@@ -81,6 +81,8 @@ export interface Doc {
   lembretes: { modo: ModoLembrete };
   /** Conversa com o banqueiro (botão + e WhatsApp), últimas mensagens. */
   conversa: MensagemConversa[];
+  /** Tentativas de senha erradas por aparelho/rede (para bloquear chutes). */
+  loginFalhas: Record<string, { n: number; desde: number; bloqueadoAte?: number }>;
 }
 
 export interface MensagemConversa {
@@ -119,6 +121,7 @@ export function emptyDoc(): Doc {
     atividade: { dias: {} },
     lembretes: { modo: "2h" },
     conversa: [],
+    loginFalhas: {},
   };
 }
 
@@ -139,6 +142,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     atividade: { dias: { ...(d.atividade?.dias ?? {}) }, ultima: d.atividade?.ultima, nadaEm: d.atividade?.nadaEm },
     lembretes: { ...base.lembretes, ...(d.lembretes ?? {}) },
     conversa: Array.isArray(d.conversa) ? d.conversa : [],
+    loginFalhas: { ...(d.loginFalhas ?? {}) },
   } as Doc;
 }
 

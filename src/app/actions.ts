@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -37,11 +38,35 @@ const cat = (f: FormData) => {
 
 // ───────── login ─────────
 
+const JANELA_LOGIN = 15 * 60_000; // 5 erros em 15 minutos bloqueiam por 15 minutos
+const MAX_ERROS = 5;
+
 export async function loginAction(_: { erro?: string } | undefined, f: FormData) {
+  const ip = ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim() || "desconhecido";
+  const chave = createHash("sha256").update(ip).digest("hex").slice(0, 16);
+  const agora = Date.now();
+  const reg = (await readDoc()).loginFalhas[chave];
+  if (reg?.bloqueadoAte && reg.bloqueadoAte > agora) {
+    return { erro: `Muitas tentativas erradas. Tente de novo em ${Math.ceil((reg.bloqueadoAte - agora) / 60_000)} min.` };
+  }
   const ok = await passwordOk(str(f, "senha"));
   if (!ok) {
+    const falhas = await mutate((d) => {
+      for (const [k, v] of Object.entries(d.loginFalhas)) if (agora - v.desde > JANELA_LOGIN && !(v.bloqueadoAte && v.bloqueadoAte > agora)) delete d.loginFalhas[k];
+      const r = d.loginFalhas[chave] && agora - d.loginFalhas[chave].desde <= JANELA_LOGIN ? d.loginFalhas[chave] : { n: 0, desde: agora };
+      r.n += 1;
+      if (r.n >= MAX_ERROS) r.bloqueadoAte = agora + JANELA_LOGIN;
+      d.loginFalhas[chave] = r;
+      return r.n;
+    });
     await new Promise((r) => setTimeout(r, 700));
-    return { erro: "Senha incorreta." };
+    if (falhas >= MAX_ERROS) return { erro: "Muitas tentativas erradas. Tente de novo em 15 min." };
+    return { erro: `Senha incorreta. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
+  }
+  if (reg) {
+    await mutate((d) => {
+      delete d.loginFalhas[chave];
+    });
   }
   (await cookies()).set(COOKIE, await makeSession(), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: MAX_AGE, path: "/" });
   const volta = str(f, "volta");
