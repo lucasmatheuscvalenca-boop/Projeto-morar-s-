@@ -84,6 +84,14 @@ export const ops = {
     d.months.sort((a, b) => a.key.localeCompare(b.key));
   },
 
+  /** Cadastra uma conta fixa (todo mês) ou parcelada. */
+  addRecurring(d: Doc, r: Omit<Recurring, "id" | "ordem">): { id: number; undo: UndoOp[] } {
+    const id = nextId(d, "recurring");
+    const ordem = d.recurring.reduce((m, x) => Math.max(m, x.ordem), 0) + 1;
+    d.recurring.push({ ...r, id, ordem });
+    return { id, undo: [{ op: "deleteRecurring", id }] };
+  },
+
   addBill(d: Doc, b: NewBill): UndoOp[] {
     ops.ensureMonth(d, b.month);
     const id = nextId(d, "bill");
@@ -187,6 +195,22 @@ export const ops = {
       case "setMetaAtual": {
         const m = d.metas.find((x) => x.id === op.id);
         if (m) m.atual = op.value;
+        return;
+      }
+      case "deleteRecurring": {
+        d.recurring = d.recurring.filter((r) => r.id !== op.id);
+        d.recurringPaid = d.recurringPaid.filter((p) => p.recurringId !== op.id);
+        return;
+      }
+      case "restoreRecurring": {
+        const i = byId(d.recurring, op.row.id);
+        if (i >= 0) d.recurring[i] = op.row;
+        else d.recurring.push(op.row);
+        return;
+      }
+      case "setDiaFixo": {
+        if (op.value == null) delete d.settings.diaFixo;
+        else d.settings.diaFixo = op.value;
         return;
       }
     }

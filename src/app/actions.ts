@@ -511,6 +511,8 @@ export async function conversaAction() {
   return {
     mensagens: d.conversa.slice(-40),
     desfazer: ultimo ? ultimo.summary : null,
+    /** ainda sem nada cadastrado: a conversa sugere colar a lista */
+    novo: d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto),
   };
 }
 

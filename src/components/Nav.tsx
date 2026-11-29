@@ -52,7 +52,7 @@ export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
   useEffect(() => {
     const f = () => {
       if (window.matchMedia("(min-width: 1100px)").matches) {
-        document.querySelector<HTMLInputElement>(".rail .composer input")?.focus();
+        document.querySelector<HTMLTextAreaElement>(".rail .composer .input")?.focus();
         return;
       }
       if (!dlg.current?.open) dlg.current?.showModal();

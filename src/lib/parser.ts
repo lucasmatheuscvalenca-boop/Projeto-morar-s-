@@ -14,6 +14,10 @@ export type Intent =
   | { kind: "recebimento"; de: string; valor: number | null }
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string }
   | { kind: "contrato"; cliente: string; valor: number }
+  /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
+  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number }
+  /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
+  | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
   | { kind: "saldo"; valor: number }
   | { kind: "lancarDiferenca" }
@@ -39,7 +43,14 @@ function findAmounts(t: string): Amount[] {
     const end = start + m[0].length;
     const before = t.slice(Math.max(0, start - 6), start);
     const after = t.slice(end, end + 2);
+    const antes = t.slice(Math.max(0, start - 24), start);
+    const depois = t.slice(end, end + 14);
     if (/\bdia\s*$/.test(before)) continue; // "dia 12"
+    // "vence 10", "faltam 5", "12 parcelas", "parcela 3 de 10": não são valores
+    if (/\b(vence|vencimento|venc\.?|faltam|faltando|restam|restando)\s*(dia\s*)?$/.test(antes)) continue;
+    if (/^\s*(parcelas|prestacoes|meses|vezes)\b/.test(depois)) continue;
+    if (/\bparcelas?\s*$/.test(antes) && /^\s*(de|\/)\s*\d{1,3}\b/.test(depois)) continue;
+    if (/\bparcelas?\s*\d{1,3}\s*(de|\/)\s*$/.test(antes)) continue;
     if (/[\/:]$/.test(before) || /^[\/:x%h]/.test(after) || /^\s*(x|vezes|h|horas?|%|º|ª)\b/.test(t.slice(end, end + 7))) continue;
     if (/[a-z]$/.test(t.slice(Math.max(0, start - 1), start))) continue; // parte de palavra
     const valor = parseValor(m[0]);
@@ -158,7 +169,7 @@ function consulta(f: string): Consulta | null {
   return null;
 }
 
-type Kind = "gasto" | "pagar" | "recebimento" | "guardar" | "contrato";
+type Kind = "gasto" | "pagar" | "recebimento" | "guardar" | "contrato" | "contaFixa" | "ganhoFixo";
 
 function segmentKind(f: string): Kind | null {
   if (RE.guardar.test(f)) return "guardar";
@@ -187,12 +198,110 @@ function normalizar(texto: string): string {
   return t;
 }
 
+// ───────── cadastro colando a lista: contas fixas, parcelas e ganhos fixos ─────────
+
+/** Diz que a conta se repete: "todo mês", "todo dia 5", "por mês", "contas fixas:". */
+const FIXA_FORTE = /\b(todo mes|todos os meses|por mes|ao mes|mensal|mensais|todo dia \d{1,2}|todos os dias \d{1,2}|contas? fixas?|gastos? fixos?|despesas? fixas?|custos? fixos?)\b|\/\s*mes\b/;
+/** Ganho que entra todo mês. */
+const GANHO_FIXO = /\b(salario|salarios|pro.?labore|recebo|ganhos? fixos?|meu fixo|minha renda|renda mensal|aposentadoria|mesada)\b|\bganho\b(?=\s*(r\$\s*)?\d|\s+(todo|por|mensal))/;
+/** Verbos de algo que já aconteceu: aí não é cadastro ("paguei a parcela do carro"). */
+const JA_ACONTECEU = /\b(paguei|quitei|gastei|recebi|recebemos|caiu|cairam|entrou|guardei|me pagou|me pagaram|depositou|fechei|vendi)\b/;
+/** Linha que só anuncia a lista: "Contas fixas:", "Meus ganhos:". */
+const TITULO_CONTAS = /^\s*(minhas?|meus?)?\s*(contas?|despesas?|gastos?|custos?|boletos?|assinaturas?|parcelas?|parcelamentos?|financiamentos?)(\s+(fixas?|fixos?|mensais|do mes|todo mes|de todo mes|que pago( todo mes)?))?(\s+(sao|e))?\s*:?\s*$/;
+const TITULO_GANHOS = /^\s*(minhas?|meus?)?\s*(ganhos?|rendas?|salarios?|entradas?|recebimentos?|receitas?)(\s+(fixos?|fixas?|mensais|do mes|todo mes))?(\s+(sao|e))?\s*:?\s*$/;
+const TITULO_NA_LINHA = /^\s*(minhas?\s+|meus?\s+)?(contas?|despesas?|gastos?|custos?|ganhos?|rendas?|entradas?)\s+(fixas?|fixos?|mensais|do mes)(\s+(sao|e))?\s*:?/;
+
+const MESES_NOME: Record<string, number> = {
+  janeiro: 1, jan: 1, fevereiro: 2, fev: 2, marco: 3, mar: 3, abril: 4, abr: 4, maio: 5, mai: 5, junho: 6, jun: 6,
+  julho: 7, jul: 7, agosto: 8, ago: 8, setembro: 9, set: 9, outubro: 10, out: 10, novembro: 11, nov: 11, dezembro: 12, dez: 12,
+};
+const ATE_MES = /\b(?:ate|termina em|acaba em|ultima (?:parcela )?em)\s+(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)(?:\s*(?:de|\/)?\s*(\d{2,4}))?\b|\bate\s+(\d{1,2})\/(\d{2,4})\b/;
+
+interface InfoParcelas {
+  parcelas: number;
+  atual: number;
+  /** o valor dito é o total da compra (divide pelas parcelas) */
+  total: boolean;
+}
+
+/** "10x de 300", "3000 em 10x", "faltam 5", "parcela 3 de 10", "12 parcelas de 800", "até fevereiro". */
+function infoParcelas(f: string, today: string): InfoParcelas | null {
+  if (/\b(cartao de credito|credito|no cartao)\b/.test(f)) return null; // no cartão é compra na fatura
+  let m = f.match(/\bparcelas?\s*(\d{1,3})\s*(?:de|\/)\s*(\d{1,3})\b/);
+  if (m && +m[1] >= 1 && +m[2] >= +m[1] && +m[2] <= 240) return { parcelas: +m[2], atual: +m[1], total: false };
+  m = f.match(/\b(?:faltam|faltando|restam|restando)\s*(\d{1,3})\b/);
+  if (m && +m[1] >= 1 && +m[1] <= 240) return { parcelas: +m[1], atual: 1, total: false };
+  m = f.match(/\b(\d{1,3})\s*(?:x|vezes)\s*(?:de\s*)?(?:r\$\s*)?\d/);
+  if (m && +m[1] >= 2 && +m[1] <= 240) return { parcelas: +m[1], atual: 1, total: false };
+  m = f.match(/\b(\d{1,3})\s*(?:parcelas|prestacoes|meses)\s*(?:de\s*)?(?:r\$\s*)?\d/);
+  if (m && +m[1] >= 2 && +m[1] <= 240) return { parcelas: +m[1], atual: 1, total: false };
+  m = f.match(/\b(?:em|parcelad[oa] em|dividid[oa] em)\s*(\d{1,3})\s*(?:x|vezes|parcelas|meses)\b/);
+  if (m && +m[1] >= 2 && +m[1] <= 240) return { parcelas: +m[1], atual: 1, total: true };
+  m = f.match(ATE_MES);
+  if (m) {
+    const hoje = parseISO(today);
+    const mes = m[1] ? MESES_NOME[m[1]] : Number(m[3]);
+    const anoTxt = m[1] ? m[2] : m[4];
+    if (mes >= 1 && mes <= 12) {
+      let ano = anoTxt ? Number(anoTxt.length === 2 ? `20${anoTxt}` : anoTxt) : hoje.y;
+      if (!anoTxt && mes < hoje.m) ano += 1;
+      const n = (ano - hoje.y) * 12 + (mes - hoje.m) + 1;
+      if (n >= 1 && n <= 240) return { parcelas: n, atual: 1, total: false };
+    }
+  }
+  return null;
+}
+
+function diaDoMes(f: string): number | null {
+  const m = f.match(/\b(?:todo |todos os )?dias? (\d{1,2})\b|\b(?:vence|vencimento|venc\.?)\s*(?:todo\s*)?(?:dia\s*)?(\d{1,2})\b|\b(\d{1,2}) de cada mes\b/);
+  const d = m ? Number(m[1] ?? m[2] ?? m[3]) : NaN;
+  return d >= 1 && d <= 31 ? d : null;
+}
+
+/** Esta linha cadastra uma conta fixa ou um ganho fixo? */
+function cadastroKind(f: string, today: string): "contaFixa" | "ganhoFixo" | null {
+  if (JA_ACONTECEU.test(f)) return null;
+  if (GANHO_FIXO.test(f)) return "ganhoFixo";
+  if (/\b(cartao de credito|no cartao)\b/.test(f)) return null;
+  if (FIXA_FORTE.test(f) || infoParcelas(f, today)) return "contaFixa";
+  return null;
+}
+
+const TIRAR_CADASTRO = [
+  RE.moeda, RE.datas, TITULO_NA_LINHA, FIXA_FORTE, ATE_MES,
+  /\b(?:todo |todos os )?dias? \d{1,2}\b|\b(?:vence|vencimento|venc\.?)\s*(?:todo\s*)?(?:dia\s*)?\d{1,2}\b|\b\d{1,2} de cada mes\b/g,
+  /\bparcelas?\s*\d{1,3}\s*(?:de|\/)\s*\d{1,3}\b|\b(?:faltam|faltando|restam|restando)\s*\d{1,3}(\s*(parcelas|prestacoes|meses|vezes))?\b/g,
+  /\b\d{1,3}\s*(?:x|vezes|parcelas|prestacoes|meses)(\s*de)?\b|\b(?:em|parcelad[oa] em|dividid[oa] em)\s*\d{1,3}\s*(?:x|vezes|parcelas|meses)\b/g,
+  /\b(fixa|fixas|fixo|fixos|tenho|tem|pago|pagamos|pagar|cai|caem|vence|vencimento|sao|todo|todos|cada)\b/g,
+  /[()\[\]]/g,
+];
+
+function parseCadastro(kind: "contaFixa" | "ganhoFixo", original: string, f: string, amt: Amount, today: string): Intent {
+  const span: [number, number][] = [[amt.start, amt.end]];
+  const dia = diaDoMes(f);
+  if (kind === "ganhoFixo") {
+    const d = clean(original, f, [...TIRAR_CADASTRO, /\b(meu|minha|meus|minhas|recebo|ganho|ganhos|renda|e|eh)\b/g], span);
+    const descricao = capitalize(d && !/^(mensal|por mes)$/i.test(d) ? d : "Salário");
+    return { kind: "ganhoFixo", descricao, valor: amt.valor, dia };
+  }
+  const p = infoParcelas(f, today);
+  const conta = capitalize(clean(original, f, [...TIRAR_CADASTRO, /\b(meu|minha|meus|minhas)\b/g], span)) || "Conta fixa";
+  if (!p) return { kind: "contaFixa", conta, valor: amt.valor, dia, parcelas: null };
+  const valor = p.total ? Math.round((amt.valor / p.parcelas) * 100) / 100 : amt.valor;
+  return { kind: "contaFixa", conta, valor, dia, parcelas: p.parcelas, ...(p.atual > 1 ? { parcelaAtual: p.atual } : {}) };
+}
+
 function parseSegment(texto: string, today: string, inherited: Kind | null): Intent | null {
-  const original = normalizar(texto);
+  const original = normalizar(texto.replace(/^\s*(?:[-•*·–—▪◦]|\d{1,2}[.)]|\d{1,2}\s*-)\s+/, ""));
   const f = fold(original);
   const amounts = findAmounts(f);
   const amt = pickAmount(amounts, f);
-  const kind = segmentKind(f) ?? inherited;
+  const cad = cadastroKind(f, today);
+  const verbo = segmentKind(f);
+  // cadastro: dito na linha, ou herdado da lista ("Contas fixas:" e as linhas sem verbo embaixo)
+  const kindCad = cad ?? (!verbo && (inherited === "contaFixa" || inherited === "ganhoFixo") ? inherited : null);
+  if (kindCad && amt) return parseCadastro(kindCad, original, f, amt, today);
+  const kind = verbo ?? (inherited === "contaFixa" || inherited === "ganhoFixo" ? null : inherited);
   const amtSpan: [number, number][] = amt ? [[amt.start, amt.end]] : [];
 
   if (!amt) {
@@ -234,6 +343,8 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
   }
 }
 
+const temValor = (s: string) => findAmounts(fold(s)).length > 0;
+
 /** Separa "gastei 50 no mercado e 20 na farmácia" em dois lançamentos. */
 function segments(text: string): string[] {
   const out: string[] = [];
@@ -242,7 +353,7 @@ function segments(text: string): string[] {
     let buf = "";
     for (const p of parts) {
       if (!buf) buf = p;
-      else if (/\d/.test(p) && /\d/.test(buf)) {
+      else if (temValor(p) && temValor(buf)) {
         out.push(buf);
         buf = p;
       } else buf = `${buf} e ${p}`;
@@ -282,11 +393,28 @@ export function parseMessage(text: string, today: string): Intent[] {
 
   const intents: Intent[] = [];
   let inherited: Kind | null = null;
-  for (const seg of segments(raw)) {
-    const it = parseSegment(seg, today, inherited);
+  const segs = segments(raw);
+  const titulo = (seg: string): Kind | null => {
+    if (temValor(seg)) return null;
+    const fs = fold(seg);
+    return TITULO_GANHOS.test(fs) ? "ganhoFixo" : TITULO_CONTAS.test(fs) ? "contaFixa" : null;
+  };
+  // Lista colada para cadastrar ("Contas fixas:", "aluguel 1200 todo dia 5", "salário 3500"):
+  // as linhas sem verbo viram contas fixas.
+  const listaDeCadastro = segs.some((seg) => titulo(seg) !== null || cadastroKind(fold(seg), today) !== null);
+  let modo: Kind | null = null;
+  for (const seg of segs) {
+    const t = titulo(seg);
+    if (t) {
+      modo = t;
+      continue;
+    }
+    const herda = modo ?? inherited ?? (listaDeCadastro ? "contaFixa" : null);
+    const it = parseSegment(seg, today, herda);
     if (it) {
       intents.push(it);
-      if (it.kind === "gasto" || it.kind === "pagar" || it.kind === "recebimento" || it.kind === "guardar" || it.kind === "contrato") inherited = it.kind;
+      // o salário no meio da lista não faz as próximas linhas virarem ganho
+      if (it.kind === "gasto" || it.kind === "pagar" || it.kind === "recebimento" || it.kind === "guardar" || it.kind === "contrato" || it.kind === "contaFixa") inherited = it.kind;
     }
   }
   return intents.length ? intents : [{ kind: "desconhecido", texto: raw }];

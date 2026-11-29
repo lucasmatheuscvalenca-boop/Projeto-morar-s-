@@ -2,8 +2,8 @@
 
 import { aiParse, recordUsage, type Anexo } from "./ai";
 import { aiState } from "./config";
-import { addMonths, formatDay, monthKeyOf, monthName, parseISO, todayISO } from "./dates";
-import { computeAll, type Computed, type IncomeView, type MonthView } from "./finance";
+import { addMonths, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
+import { computeAll, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
@@ -29,6 +29,12 @@ paguei 670 do cartão
 recebi 900 do Dr. Silva
 fechei contrato de 15 mil com Dr. Fulano (a comissão entra no mês em que cai)
 guardei 1000
+
+*Cadastro (cole a lista, uma por linha)*
+aluguel 1200 todo dia 5
+celular 10x de 300 dia 20
+carro 800, faltam 12
+salário 3500, cai dia 5
 
 *Perguntas*
 resumo · contas · a receber · gastos
@@ -176,6 +182,37 @@ interface Step {
   line: string;
   undo: UndoOp[];
   month?: string;
+  /** Item de cadastro (conta fixa, parcela, ganho fixo): vai para o resumo do cadastro, não vira uma linha solta. */
+  cadastro?: { grupo: "conta" | "ganho"; texto: string; mensal: number; nome: string; passou: boolean };
+}
+
+const ativaNoMes = (r: Recurring, key: string) => {
+  const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
+  return k >= 1 && (r.parcelas == null || k <= r.parcelas);
+};
+
+/** Junta os itens cadastrados numa resposta só, curta. */
+function resumoCadastro(itens: NonNullable<Step["cadastro"]>[]): string {
+  const contas = itens.filter((i) => i.grupo === "conta");
+  const ganhos = itens.filter((i) => i.grupo === "ganho");
+  const blocos: string[] = [];
+  if (contas.length) {
+    const total = r2(contas.reduce((s, i) => s + i.mensal, 0));
+    const titulo = contas.length === 1 ? "*Conta cadastrada*" : `*${contas.length} contas cadastradas* · ${money(total)} por mês`;
+    blocos.push(`${titulo}\n${contas.map((i) => i.texto).join("\n")}`);
+  }
+  if (ganhos.length) {
+    const titulo = ganhos.length === 1 ? "*Ganho fixo cadastrado*" : `*${ganhos.length} ganhos fixos* · ${money(r2(ganhos.reduce((s, i) => s + i.mensal, 0)))} por mês`;
+    blocos.push(`${titulo}\n${ganhos.map((i) => i.texto).join("\n")}`);
+  }
+  const nomes = (xs: typeof itens) => xs.map((i) => i.nome.toLowerCase());
+  const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}` : xs[0]);
+  const contasPassou = contas.filter((i) => i.passou);
+  const ganhosPassou = ganhos.filter((i) => i.passou);
+  if (contasPassou.length) blocos.push(`O dia de ${lista(nomes(contasPassou))} já passou este mês. Se já pagou, mande: *paguei ${nomes(contasPassou)[0]}*.`);
+  if (ganhosPassou.length) blocos.push(`O dia do ${lista(nomes(ganhosPassou))} já passou. Se já caiu, mande: *recebi o ${nomes(ganhosPassou)[0]}*.`);
+  blocos.push("Para mudar ou apagar depois: Mais → Contas fixas.");
+  return blocos.join("\n\n");
 }
 
 function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[]; texto: string } {
@@ -199,7 +236,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "desfazer", "nada", "saldo", "lancarDiferenca"]);
+const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca"]);
 
 function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string): Step | string {
   const taxa = d.settings.taxaComissao;
@@ -323,6 +360,48 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const p = cur.guardadoPrevisto ? ` · ${pct(novo / cur.guardadoPrevisto)} da meta de ${money(cur.guardadoPrevisto)}` : "";
       return { line: `Guardado: *${money(it.valor)}*. Total no mês ${money(novo)}${p}`, undo, month: cur.key };
     }
+    case "contaFixa": {
+      const atual = Math.max(1, Math.min(it.parcelaAtual ?? 1, it.parcelas ?? 1));
+      const inicioKey = addMonths(cur.key, -(atual - 1));
+      const dados = { conta: it.conta.slice(0, 60), valor: it.valor, inicio: `${inicioKey}-01`, parcelas: it.parcelas, tipo: it.parcelas ? ("Parcela" as const) : ("Fixa" as const), dia: it.dia };
+      const mesma = d.recurring.find((r) => fold(r.conta).trim() === fold(dados.conta).trim() && ativaNoMes(r, cur.key));
+      let undo: UndoOp[];
+      let era = "";
+      if (mesma) {
+        undo = [{ op: "restoreRecurring", row: { ...mesma } }];
+        if (Math.abs(mesma.valor - dados.valor) > 0.005) era = ` (era ${money(mesma.valor)})`;
+        Object.assign(mesma, { valor: dados.valor, dia: dados.dia ?? mesma.dia }, it.parcelas ? { parcelas: dados.parcelas, inicio: dados.inicio, tipo: dados.tipo } : {});
+      } else undo = ops.addRecurring(d, { ...dados, categoria: null }).undo;
+      const fim = it.parcelas ? monthShort(addMonths(inicioKey, it.parcelas - 1)).toLowerCase() : "";
+      const quanto = !it.parcelas ? money(it.valor) : atual > 1 ? `parcela ${atual} de ${it.parcelas}, ${money(it.valor)}` : `${it.parcelas}x de ${money(it.valor)}`;
+      const texto = `${dados.conta} · ${quanto}${dados.dia ? ` · dia ${dados.dia}` : ""}${fim ? ` · até ${fim}` : ""}${mesma ? ` · atualizada${era}` : ""}`;
+      const passou = Boolean(dados.dia && cur.key === monthKeyOf(today) && dados.dia < parseISO(today).d);
+      return { line: texto, undo, month: cur.key, cadastro: { grupo: "conta", texto, mensal: it.valor, nome: dados.conta, passou } };
+    }
+    case "ganhoFixo": {
+      const descricao = it.descricao.slice(0, 60);
+      const mesmo = (k: string) => d.incomes.find((i) => i.month === k && i.tipo === "Fixo" && !i.auto && fold(i.descricao).trim() === fold(descricao).trim());
+      const meses = d.months.map((m) => m.key).filter((k) => k >= cur.key);
+      if (!meses.includes(cur.key)) meses.unshift(cur.key);
+      const undo: UndoOp[] = [];
+      let era = "";
+      for (const k of meses) {
+        const ja = mesmo(k);
+        if (ja) {
+          if (k === cur.key && ja.ganhoManual != null && Math.abs(ja.ganhoManual - it.valor) > 0.005) era = ` (era ${money(ja.ganhoManual)})`;
+          undo.push(...ops.updateIncome(d, ja.id, { ganhoManual: it.valor }));
+        } else undo.push(...ops.addIncome(d, { month: k, descricao, tipo: "Fixo", valorSistema: null, ganhoManual: it.valor, status: "Pendente", valorRecebido: null, obs: null }));
+      }
+      const atualizado = Boolean(mesmo(cur.key)) && undo.every((u) => u.op === "restoreIncome");
+      const dia = it.dia ? Math.min(28, it.dia) : null;
+      if (dia && d.settings.diaFixo !== dia) {
+        undo.push({ op: "setDiaFixo", value: d.settings.diaFixo });
+        d.settings.diaFixo = dia;
+      }
+      const texto = `${descricao} · ${money(it.valor)}${dia ? ` · cai dia ${dia}` : ""}${atualizado ? ` · atualizado${era}` : ""}`;
+      const passou = Boolean(dia && cur.key === monthKeyOf(today) && dia < parseISO(today).d);
+      return { line: texto, undo, month: cur.key, cadastro: { grupo: "ganho", texto, mensal: it.valor, nome: descricao, passou } };
+    }
     case "contrato": {
       // a comissão das vendas de um mês cai no mês seguinte
       const mesRecebe = addMonths(cur.key, 1);
@@ -360,7 +439,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   const registrar = async (reply: string) => {
     const agora = new Date().toISOString();
     await mutate((d) => {
-      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 1000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
     }).catch(() => {});
   };
   if (opts.anexo && !(ai.ligado && ai.key)) {
@@ -400,6 +479,8 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   const run = (d: Doc) => {
     const lines: string[] = [];
     const undo: UndoOp[] = [];
+    const cadastro: NonNullable<Step["cadastro"]>[] = [];
+    let posCadastro = -1;
     let touched: string | undefined;
     for (const it of lista) {
       const c = computeAll(datasetOf(d), today);
@@ -407,11 +488,15 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       const r = execute(it, d, c, cur, opts.source, today);
       if (typeof r === "string") lines.push(r);
       else {
-        lines.push(r.line);
+        if (r.cadastro) {
+          if (posCadastro < 0) posCadastro = lines.length;
+          cadastro.push(r.cadastro);
+        } else lines.push(r.line);
         undo.push(...r.undo);
         touched = r.month ?? touched;
       }
     }
+    if (cadastro.length) lines.splice(posCadastro, 0, resumoCadastro(cadastro));
     if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
     const cf = computeAll(datasetOf(d), today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;

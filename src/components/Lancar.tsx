@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { audioConversaAction, conversaAction, desfazerConversaAction, fotoConversaAction, runQuickAction } from "@/app/actions";
 import { IconCamera, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
+import { MODELO_CADASTRO } from "@/lib/modelo";
 
 type Conversa = Awaited<ReturnType<typeof conversaAction>>;
 
@@ -55,16 +56,28 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const pedacos = useRef<Blob[]>([]);
   const foto = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  // no celular o Enter pula linha (como no WhatsApp); no computador, Enter manda
+  const [toque, setToque] = useState(false);
   const lista = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   useEffect(() => {
-    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null }));
+    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false }));
   }, [aberto]);
+  useEffect(() => {
+    setToque(window.matchMedia("(pointer: coarse)").matches);
+    const f = (e: Event) => {
+      const texto = (e as CustomEvent<{ texto?: string } | undefined>).detail?.texto;
+      if (texto) escrever(texto, false);
+    };
+    window.addEventListener("mb:conversa", f);
+    return () => window.removeEventListener("mb:conversa", f);
+  }, []);
   useEffect(() => {
     if (!state.n) return;
     form.current?.reset();
+    crescer();
     conversaAction()
       .then((c) => {
         setConversa(c);
@@ -125,7 +138,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           fd.append("audio", new File([blob], mime.includes("mp4") ? "audio.m4a" : "audio.webm", { type: mime }));
           try {
             const r = await audioConversaAction(fd);
-            setConversa({ mensagens: r.mensagens, desfazer: r.desfazer });
+            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false }));
             if (r.erro) setAviso(r.erro);
             router.refresh();
           } catch {
@@ -142,22 +155,32 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     }
   }
 
-  function atalho(t: string) {
+  /** A caixa cresce com o texto (até umas 5 linhas) e volta ao tamanho de uma linha depois de mandar. */
+  function crescer() {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    if (el.value) el.style.height = `${Math.min(el.scrollHeight + 2, 140)}px`;
+  }
+
+  function escrever(t: string, focar = true) {
     const el = input.current;
     if (!el) return;
     el.value = t;
-    setTemTexto(true);
-    el.focus();
+    setTemTexto(Boolean(t.trim()));
+    crescer();
+    if (focar) el.focus();
     const pos = t.includes("  ") ? t.indexOf("  ") + 1 : t.length;
     el.setSelectionRange(pos, pos);
   }
+  const atalho = (t: string) => escrever(t);
 
   const msgs = conversa?.mensagens ?? [];
   return (
     <>
       <div className="chat" ref={lista} aria-live="polite">
         {conversa == null && <div className="chat-vazio">Carregando…</div>}
-        {conversa && msgs.length === 0 && !enviando && (
+        {conversa && msgs.length === 0 && !enviando && !conversa.novo && (
           <div className="chat-vazio">Escreva como no WhatsApp: “almocei 32 no japa”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “quanto gastei com mercado?”.</div>
         )}
         {msgs.map((m, i) => (
@@ -170,6 +193,16 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             </div>
           </div>
         ))}
+        {conversa?.novo && !enviando && (
+          <div className="bolha app boas-vindas">
+            <div className="texto">
+              <b>Vamos começar?</b> Cole aqui suas contas fixas e o seu salário, uma por linha, do seu jeito. Eu cadastro tudo de uma vez.
+              <span className="modelo">{MODELO_CADASTRO}</span>
+              Parcela: “celular 10x de 300” ou “carro 800, faltam 12”.
+            </div>
+            <button type="button" className="usar-modelo" onClick={() => escrever(MODELO_CADASTRO)}>Usar este modelo</button>
+          </div>
+        )}
         {enviando && (
           <>
             <div className="bolha eu"><div className="texto">{enviando}</div></div>
@@ -197,7 +230,28 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           <IconCamera />
         </button>
         <input ref={foto} type="file" accept="image/*,application/pdf" hidden onChange={(e) => enviarFoto(e.target.files?.[0])} />
-        <input ref={input} className="input" name="texto" placeholder={gravando ? "Gravando… toque para parar" : "Escreva como no WhatsApp"} autoComplete="off" enterKeyHint="send" aria-label="Mensagem para o banqueiro" required onInput={(e) => setTemTexto(Boolean((e.target as HTMLInputElement).value.trim()))} disabled={gravando} />
+        <textarea
+          ref={input}
+          className="input"
+          name="texto"
+          rows={1}
+          placeholder={gravando ? "Gravando… toque para parar" : "Escreva como no WhatsApp"}
+          autoComplete="off"
+          enterKeyHint={toque ? "enter" : "send"}
+          aria-label="Mensagem para o banqueiro"
+          required
+          maxLength={4000}
+          onInput={(e) => {
+            setTemTexto(Boolean(e.currentTarget.value.trim()));
+            crescer();
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || toque || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (e.currentTarget.value.trim() && !pending) form.current?.requestSubmit();
+          }}
+          disabled={gravando}
+        />
         {temTexto ? (
           <button className="enviar" disabled={pending} aria-label={pending ? "Enviando" : "Enviar"}>
             <IconEnviar />

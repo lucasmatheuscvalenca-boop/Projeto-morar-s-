@@ -19,7 +19,10 @@ export type UndoOp =
   | { op: "restoreIncome"; row: Income }
   | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean }
   | { op: "setGuardado"; month: string; value: number | null }
-  | { op: "setMetaAtual"; id: number; value: number };
+  | { op: "setMetaAtual"; id: number; value: number }
+  | { op: "deleteRecurring"; id: number }
+  | { op: "restoreRecurring"; row: Recurring }
+  | { op: "setDiaFixo"; value: number | undefined };
 
 export interface ActionLog {
   id: number;

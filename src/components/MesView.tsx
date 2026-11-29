@@ -6,6 +6,7 @@ import {
 import { faturasDoCartao } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
+import { MODELO_CADASTRO } from "@/lib/modelo";
 import { souAdmin } from "@/lib/store";
 import { CatIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
@@ -146,6 +147,14 @@ export async function MesView({ mes }: { mes: string }) {
           <span><b>Ajuste dos meses pronto para revisar</b><span className="sub">Os ganhos e as contas passam para o mês em que caem na conta.</span></span>
           <IconChevR />
         </Link>
+      )}
+
+      {/* Conta nova: cadastrar tudo colando a lista na conversa */}
+      {ehAtual && doc.recurring.length === 0 && !doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto) && (
+        <AbrirConversa className="aviso-ajuste comecar" texto={MODELO_CADASTRO}>
+          <span><b>Comece em 1 minuto</b><span className="sub">Abra a conversa e cole suas contas fixas e o salário, uma por linha. O banqueiro cadastra tudo de uma vez.</span></span>
+          <IconChevR />
+        </AbrirConversa>
       )}
 
       {/* Hoje */}
