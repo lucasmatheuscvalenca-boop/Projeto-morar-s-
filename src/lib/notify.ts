@@ -20,6 +20,8 @@ async function markSent(key: string): Promise<void> {
 interface Pending {
   key: string;
   payload: PushPayload;
+  /** Texto para o WhatsApp, quando o da notificação fala de botões. */
+  zap?: string;
 }
 
 export async function buildDailyAlerts(today: string): Promise<Pending[]> {
@@ -51,15 +53,16 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     out.push({ key: `vence-hoje:${today}`, payload: { title: "Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" } });
   else
     for (const a of hoje)
-      out.push({ key: `vence-hoje:${today}:${a.id}`, payload: { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } });
+      out.push({ key: `vence-hoje:${today}:${a.id}`, payload: { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
   for (const a of lembrarDeNovo)
-    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } });
+    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
   if (amanha.length)
     out.push({
       key: `vence-amanha:${today}`,
       payload: amanha.length === 1
         ? { title: `${amanha[0].nome} vence amanhã`, body: `${money(amanha[0].valor)}. Se já pagou, toque em "Paguei".`, url: "/agenda", tag: "contas", acoes: botoes, ref: amanha[0].ref }
         : { title: "Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" },
+      zap: amanha.length === 1 ? money(amanha[0].valor) : undefined,
     });
   if (em3.length)
     out.push({
@@ -178,7 +181,7 @@ export async function runDaily(today: string): Promise<{ enviados: string[]; apa
   const doc = await readDoc();
   const chave = `bomdia:${today}`;
   if (doc.lembretes.whatsapp && novos.length && !doc.sent.includes(chave)) {
-    const texto = ["Bom dia! Seu banqueiro aqui.", ...novos.map((p) => `• ${p.payload.title}: ${p.payload.body}`), 'Para marcar uma conta, mande "paguei" e o nome dela.'].join("\n");
+    const texto = ["Bom dia! Seu banqueiro aqui.", ...novos.map((p) => `• ${p.payload.title}: ${p.zap ?? p.payload.body}`), 'Para marcar uma conta como paga, mande "paguei" e o nome dela.'].join("\n");
     whatsapp = await enviarProativo(waConfig(doc), doc.whatsapp, texto).catch((e) => {
       console.error("[bom dia whatsapp]", e);
       return false;
