@@ -55,6 +55,8 @@ export interface AiConfig {
 
 export interface Doc {
   v: 1;
+  /** Sobe a cada gravação: serve para nunca trabalhar em cima de uma leitura velha. */
+  rev?: number;
   seq: { income: number; recurring: number; bill: number; action: number; meta: number };
   months: (MonthRow & { createdAt?: string })[];
   incomes: Income[];
@@ -151,11 +153,14 @@ export class Conflict extends Error {}
 interface Driver {
   name: string;
   read(): Promise<{ text: string | null; etag: string | null }>;
-  write(text: string, etag: string | null): Promise<void>;
+  /** Grava e devolve a etag nova (quando o driver souber). */
+  write(text: string, etag: string | null): Promise<string | null>;
   backup?(name: string, text: string): Promise<void>;
 }
 
 const BLOB_PATH = "controle/dados.json";
+/** Última gravação feita por esta instância (para não confiar numa leitura atrasada). */
+let ultimaGravacao: { rev: number; text: string; etag: string } | null = null;
 let fileLock: Promise<unknown> = Promise.resolve();
 
 function blobDriver(): Driver {
@@ -163,20 +168,28 @@ function blobDriver(): Driver {
     name: "blob",
     async read() {
       const { get } = await import("@vercel/blob");
-      const r = await get(BLOB_PATH, { access: "private", useCache: false });
+      // O Next memoriza GETs iguais dentro da mesma requisição: o sinal e o cabeçalho
+      // únicos garantem que cada leitura vá mesmo até o armazenamento.
+      const r = await get(BLOB_PATH, {
+        access: "private",
+        useCache: false,
+        abortSignal: new AbortController().signal,
+        headers: { "x-leitura": crypto.randomUUID() },
+      });
       if (!r || r.statusCode !== 200 || !r.stream) return { text: null, etag: null };
       return { text: await new Response(r.stream).text(), etag: r.blob.etag };
     },
     async write(text, etag) {
       const { put, BlobPreconditionFailedError } = await import("@vercel/blob");
       try {
-        await put(BLOB_PATH, text, {
+        const res = await put(BLOB_PATH, text, {
           access: "private",
           contentType: "application/json",
           allowOverwrite: true,
           cacheControlMaxAge: 60,
           ...(etag ? { ifMatch: etag } : {}),
         });
+        return res.etag || null;
       } catch (e) {
         if (e instanceof BlobPreconditionFailedError) throw new Conflict("alterado por outra requisição");
         throw e;
@@ -211,6 +224,7 @@ function fileDriver(): Driver {
         const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
         await fs.writeFile(tmp, text);
         await fs.rename(tmp, file);
+        return sha(text);
       });
       fileLock = run.catch(() => {});
       return run;
@@ -250,7 +264,10 @@ async function seedIfEmpty(text: string | null): Promise<Doc | null> {
 export async function readDoc(): Promise<Doc> {
   const r = await driver().read();
   if (!r.text && process.env.DADOS_INICIAIS) return mutate((d) => d);
-  return normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
+  const doc = normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
+  // leitura mais velha do que a última gravação desta instância: usa a gravação
+  if (ultimaGravacao && ultimaGravacao.rev > (doc.rev ?? 0)) return normalize(JSON.parse(ultimaGravacao.text) as Doc);
+  return doc;
 }
 
 /**
@@ -259,17 +276,26 @@ export async function readDoc(): Promise<Doc> {
  */
 export async function mutate<T>(fn: (doc: Doc) => T | Promise<T>): Promise<T> {
   const d = driver();
-  for (let tentativa = 0; tentativa < 6; tentativa++) {
-    const r = await d.read();
+  for (let tentativa = 0; tentativa < 8; tentativa++) {
+    let r = await d.read();
     let doc = normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
+    // Se a leitura veio mais velha do que o que esta instância acabou de gravar, usa a gravação
+    if (ultimaGravacao && ultimaGravacao.rev > (doc.rev ?? 0)) {
+      r = { text: ultimaGravacao.text, etag: ultimaGravacao.etag };
+      doc = normalize(JSON.parse(ultimaGravacao.text) as Doc);
+    }
     if (!r.text) doc = (await seedIfEmpty(null)) ?? doc;
     const out = await fn(doc);
+    doc.rev = (doc.rev ?? 0) + 1;
+    const text = JSON.stringify(doc);
     try {
-      await d.write(JSON.stringify(doc), r.etag);
+      const etag = await d.write(text, r.etag);
+      ultimaGravacao = etag ? { rev: doc.rev, text, etag } : null;
       return out;
     } catch (e) {
       if (e instanceof Conflict) {
-        await new Promise((res) => setTimeout(res, 80 + Math.random() * 250));
+        ultimaGravacao = null;
+        await new Promise((res) => setTimeout(res, 150 * (tentativa + 1) + Math.random() * 250));
         continue;
       }
       throw e;
