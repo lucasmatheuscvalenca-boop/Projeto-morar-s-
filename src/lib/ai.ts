@@ -38,7 +38,7 @@ Tipos de ação:
 - gasto: ele gastou dinheiro com algo. "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito.
 - pagar_conta: ele pagou uma conta que já existe na lista de contas em aberto. Use em "descricao" o nome exato da conta da lista. "valor" só se ele disse o valor.
 - recebimento: ele recebeu dinheiro. Em "descricao" use o nome exato do ganho da lista quando algum combinar (ex.: "recebi do Silva" -> "Dr. Silva"); senão, de quem ou do quê recebeu. "valor" null se ele não disse quanto.
-- guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto.
+- guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto. "descricao" é o plano onde guardou, se ele disse (ex.: "guardei 500 no morar só" -> "Morar só"); senão null.
 - contrato: ele fechou um contrato novo. "descricao" é o nome do cliente e "valor" o valor do contrato.
 - resumo, contas, a_receber, gastos: ele pergunta como está o mês, quais contas faltam pagar, o que falta receber, ou quais foram os últimos lançamentos.
 - gastos_por_categoria: ele pergunta quanto gastou no mês, no total ou com algo ("quanto gastei com mercado?"). Em "descricao" vai a categoria ou o item perguntado ("Mercado", "Uber"); null para o total.
@@ -133,7 +133,7 @@ export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: stri
         intents.push({ kind: "recebimento", de: desc, valor });
         break;
       case "guardar":
-        if (valor) intents.push({ kind: "guardar", valor });
+        if (valor) intents.push(desc ? { kind: "guardar", valor, destino: desc } : { kind: "guardar", valor });
         break;
       case "contrato":
         if (valor) intents.push({ kind: "contrato", cliente: desc || "Novo contrato", valor });

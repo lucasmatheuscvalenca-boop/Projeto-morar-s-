@@ -93,3 +93,26 @@ test("segredos ficam criptografados", async () => {
   assert.ok(!e.includes("segredo"));
   assert.equal(decrypt(e), "sk-ant-segredo");
 });
+
+test("contrato novo vai para o mês em que a comissão cai; guardar num plano soma no plano e no mês", async () => {
+  const { runText } = await import("../src/lib/commands");
+  const { getComputed } = await import("../src/lib/repo");
+  const { mutate } = await import("../src/lib/store");
+  let r = await runText("fechei contrato de 20 mil com Dra. Beatriz", { source: "whatsapp", today: T });
+  assert.match(r.reply, /cai dia 15 de dezembro/);
+  const { c } = await getComputed(T);
+  assert.ok(c.months.find((m) => m.key === "2026-12")!.incomes.some((i) => i.descricao === "Dra. Beatriz"));
+  assert.ok(!c.months.find((m) => m.key === "2026-11")!.incomes.some((i) => i.descricao === "Dra. Beatriz"));
+
+  await mutate((d) => {
+    d.metas.push({ id: 77, nome: "Morar só", alvo: 20000, prazo: "2027-05", atual: 1000 });
+  });
+  const guardadoAntes = (await getComputed(T)).c.months.find((m) => m.key === "2026-11")!.guardado ?? 0;
+  r = await runText("guardei 500 no morar só", { source: "whatsapp", today: T });
+  assert.match(r.reply, /Guardado no plano \*Morar só\*/);
+  const depois = await getComputed(T);
+  assert.equal(depois.doc.metas.find((m) => m.id === 77)!.atual, 1500);
+  assert.equal(depois.c.months.find((m) => m.key === "2026-11")!.guardado, guardadoAntes + 500);
+  r = await runText("desfazer", { source: "whatsapp", today: T });
+  assert.equal((await getComputed(T)).doc.metas.find((m) => m.id === 77)!.atual, 1000, "desfazer volta o plano");
+});

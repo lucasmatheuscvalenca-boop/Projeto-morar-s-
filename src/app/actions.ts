@@ -13,13 +13,13 @@ import { STATUS_GANHO, TIPOS_GANHO, type StatusGanho, type TipoGanho } from "@/l
 import { isCategoria } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
 import { chaveDoIp, checarBloqueio, limparFalhas, MAX_ERROS, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
-import { parseValorCampo } from "@/lib/money";
+import { money, parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, ops, saveRecurring,
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { mutate, nextId, readDoc } from "@/lib/store";
+import { mutate, nextId, readDoc, type UndoOp } from "@/lib/store";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 
@@ -244,6 +244,8 @@ export async function saveSettingsAction(f: FormData) {
     metaGuardar: Math.min(0.95, pctField("metaGuardar", s.metaGuardar)),
     mesesReserva: int(f, "mesesReserva") ?? s.mesesReserva,
     diaSaldoAnterior: Math.min(28, Math.max(1, int(f, "diaSaldoAnterior") ?? s.diaSaldoAnterior)),
+    diaFixo: Math.min(28, Math.max(1, int(f, "diaFixo") ?? s.diaFixo ?? 1)),
+    diaComissao: Math.min(28, Math.max(1, int(f, "diaComissao") ?? s.diaComissao ?? 15)),
   });
   done();
 }
@@ -370,7 +372,9 @@ export async function disconnectWhatsappAction() {
 export async function saveMetaAction(f: FormData) {
   const nome = str(f, "nome");
   const alvo = parseValorCampo(f.get("alvo"));
-  const prazo = str(f, "prazo");
+  // "em quantos meses" (planos) ou "até quando" (mês)
+  const meses = int(f, "meses");
+  const prazo = meses != null && meses > 0 ? addMonths(monthKeyOf(todayISO()), Math.min(120, meses)) : str(f, "prazo");
   const atual = parseValorCampo(f.get("atual")) ?? 0;
   if (!nome || !alvo || !isMonthKey(prazo)) return;
   const id = int(f, "id");
@@ -697,4 +701,56 @@ export async function modeloWhatsappAction(_: { msg?: string; erro?: string } | 
   } catch (e) {
     return { erro: `A Meta respondeu: ${e instanceof Error ? e.message : e}` };
   }
+}
+
+// ───────── ajuste dos meses (o dinheiro conta no mês em que cai na conta) ─────────
+
+export async function aplicarAjusteMesesAction() {
+  const { aplicarAjusteMeses, copiaAntes } = await import("@/lib/ajusteMeses");
+  const { backupDoc } = await import("@/lib/store");
+  // cópia completa antes de mexer, além da cópia interna para o "desfazer"
+  await backupDoc(`antes-ajuste-meses-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}`).catch((e) => console.error("[ajuste] backup", e));
+  await mutate((d) => {
+    if (d.ajusteMeses?.aplicadoEm) return;
+    const antes = copiaAntes(d);
+    aplicarAjusteMeses(d);
+    d.ajusteMeses = { aplicadoEm: new Date().toISOString(), antes };
+    d.actions.push({ id: nextId(d, "action"), source: "app", summary: "Ajuste dos meses: ganhos e contas passaram para o mês em que caem na conta", undo: null, undone: false, createdAt: new Date().toISOString() });
+  });
+  done();
+  redirect("/ajuste?ok=1");
+}
+
+export async function desfazerAjusteMesesAction() {
+  const { desfazerAjusteMeses } = await import("@/lib/ajusteMeses");
+  await mutate((d) => {
+    if (desfazerAjusteMeses(d))
+      d.actions.push({ id: nextId(d, "action"), source: "app", summary: "Ajuste dos meses desfeito", undo: null, undone: false, createdAt: new Date().toISOString() });
+  });
+  done();
+  redirect("/ajuste");
+}
+
+// ───────── planos: guardar dinheiro num plano ─────────
+
+export async function guardarNoPlanoAction(f: FormData) {
+  const id = int(f, "id");
+  const valor = parseValorCampo(f.get("valor"));
+  if (!id || !valor || valor <= 0) return;
+  const contar = f.get("contar") === "on";
+  const mes = monthKeyOf(todayISO());
+  await mutate((d) => {
+    const m = d.metas.find((x) => x.id === id);
+    if (!m) return;
+    const undo: UndoOp[] = [{ op: "setMetaAtual", id: m.id, value: m.atual }];
+    m.atual = Math.round((m.atual + valor) * 100) / 100;
+    if (contar) {
+      ops.ensureMonth(d, mes);
+      const row = d.months.find((x) => x.key === mes);
+      undo.push({ op: "setGuardado", month: mes, value: row?.guardado ?? null });
+      if (row) row.guardado = Math.round(((row.guardado ?? 0) + valor) * 100) / 100;
+    }
+    ops.log(d, "app", `Guardado no plano ${m.nome}: ${money(valor)}`, undo);
+  });
+  done();
 }

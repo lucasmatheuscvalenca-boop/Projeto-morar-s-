@@ -2,6 +2,7 @@
 // Na Vercel fica no Blob (privado, leitura sempre da origem e gravação com ETag para não perder nada).
 // No computador (desenvolvimento e testes) fica num arquivo.
 
+import type { AjusteMesesInfo } from "./ajusteMeses";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -15,7 +16,8 @@ export type UndoOp =
   | { op: "deleteIncome"; id: number }
   | { op: "restoreIncome"; row: Income }
   | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean }
-  | { op: "setGuardado"; month: string; value: number | null };
+  | { op: "setGuardado"; month: string; value: number | null }
+  | { op: "setMetaAtual"; id: number; value: number };
 
 export interface ActionLog {
   id: number;
@@ -119,6 +121,10 @@ export interface Doc {
   stt: { provedor: "groq" | "openai" };
   /** Aparelhos que entram com Face ID ou digital. */
   passkeys: Passkey[];
+  /** Ajuste único dos meses (o dinheiro conta no mês em que cai na conta). */
+  ajusteMeses?: AjusteMesesInfo;
+  /** O antigo Morar Só já virou um plano. */
+  morarVirouPlano?: boolean;
 }
 
 export interface MorarItem {

@@ -12,7 +12,7 @@ export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string }
   | { kind: "recebimento"; de: string; valor: number | null }
-  | { kind: "guardar"; valor: number }
+  | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string }
   | { kind: "contrato"; cliente: string; valor: number }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
   | { kind: "saldo"; valor: number }
@@ -208,8 +208,10 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
   }
 
   switch (kind) {
-    case "guardar":
-      return { kind: "guardar", valor: amt.valor };
+    case "guardar": {
+      const destino = clean(original, f, [RE.guardarVerb, RE.moeda, RE.datas, /\b(botei|coloquei|mandei|joguei|transferi|passei|hoje|ontem|mais|reais|real)\b/g], amtSpan);
+      return destino ? { kind: "guardar", valor: amt.valor, destino } : { kind: "guardar", valor: amt.valor };
+    }
     case "contrato": {
       const cliente = clean(original, f, [RE.contratoVerb, RE.moeda, RE.datas], amtSpan);
       return { kind: "contrato", cliente: cliente || "Novo contrato", valor: amt.valor };

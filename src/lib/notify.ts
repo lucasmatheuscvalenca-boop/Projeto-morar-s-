@@ -26,7 +26,7 @@ interface Pending {
 
 export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   // Garante o mês que vem também, para as parcelas aparecerem cedo
-  const { c } = await getComputed(today);
+  const { c, ds } = await getComputed(today);
   const m = c.overview.atual;
   if (!m) return [];
   const { y, m: mo, d } = parseISO(today);
@@ -95,6 +95,20 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       },
     });
   }
+
+  // Dia do fixo e dia das comissões: lembrar de marcar o que caiu na conta
+  const pendentes = (tipo: string) => m.incomes.filter((i) => i.tipo === tipo && i.falta > 0.004);
+  const somaFalta = (l: { falta: number }[]) => money(l.reduce((a, i) => a + i.falta, 0));
+  const fixos = pendentes("Fixo");
+  if (d === (ds.settings.diaFixo ?? 1) && fixos.length)
+    out.push({ key: `dia-fixo:${m.key}`, payload: { title: "Hoje cai o fixo", body: `${somaFalta(fixos)}. Caiu? Mande "recebi o fixo" ou toque para marcar.`, url, tag: "ganhos" }, zap: `${somaFalta(fixos)}. Quando cair, mande "recebi o fixo".` });
+  const comissoes = pendentes("Comissão");
+  if (d === (ds.settings.diaComissao ?? 15) && comissoes.length)
+    out.push({
+      key: `dia-comissao:${m.key}`,
+      payload: { title: "Hoje caem as comissões", body: `${somaFalta(comissoes)} em ${comissoes.length} ${comissoes.length === 1 ? "comissão" : "comissões"}. Toque para marcar o que caiu.`, url, tag: "ganhos" },
+      zap: `${somaFalta(comissoes)} em ${comissoes.length} ${comissoes.length === 1 ? "comissão" : "comissões"}. Mande "recebi" e o nome do cliente quando cair.`,
+    });
 
   // Dia 1: o mês novo
   if (d === 1)

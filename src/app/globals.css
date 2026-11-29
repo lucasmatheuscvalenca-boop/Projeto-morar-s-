@@ -680,3 +680,12 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
 .agenda-tr .r { min-width: 80px; text-align: right; }
 .a-line.a-link { color: var(--tint); text-decoration: none; }
 .a-line.a-link svg { width: 16px; height: 16px; color: var(--muted); }
+.ajuste-depois { font-weight: 600; color: var(--tint); text-align: right; white-space: normal; }
+.aviso-ajuste { display: flex; align-items: center; gap: 12px; background: var(--tint-soft); color: var(--text); border-radius: var(--radius); padding: 13px 14px; text-decoration: none; }
+.aviso-ajuste b { display: block; font-size: 15px; }
+.aviso-ajuste span.sub { display: block; font-size: 13px; color: var(--muted); margin-top: 1px; }
+.aviso-ajuste svg { width: 16px; height: 16px; color: var(--tint); flex: none; margin-left: auto; }
+.plano-calc { background: var(--tint-soft); border-radius: 10px; padding: 10px 12px; font-size: 14.5px; }
+.plano-calc b { color: var(--tint); }
+details.editar { margin-top: 14px; }
+details.editar > summary { margin-bottom: 8px; }

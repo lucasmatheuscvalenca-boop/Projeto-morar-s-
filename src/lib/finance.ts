@@ -79,6 +79,10 @@ export interface Settings {
   metaGuardar: number; // 30%
   mesesReserva: number; // 6 meses de contas
   diaSaldoAnterior: number; // depois do dia 15 o que ficou a receber passa para o mês seguinte
+  /** Dia em que o fixo cai na conta (o fixo de um mês cai no mês seguinte). */
+  diaFixo?: number;
+  /** Dia em que as comissões caem na conta (as vendas de um mês caem no mês seguinte). */
+  diaComissao?: number;
   /** Cartão de crédito: com isto, as compras no cartão viram a fatura certa sozinhas. */
   cartao?: CartaoConfig | null;
 }
@@ -98,6 +102,8 @@ export const DEFAULT_SETTINGS: Settings = {
   metaGuardar: 0.3,
   mesesReserva: 6,
   diaSaldoAnterior: 15,
+  diaFixo: 1,
+  diaComissao: 15,
 };
 
 export interface Dataset {

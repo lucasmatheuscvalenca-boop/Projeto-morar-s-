@@ -2,7 +2,7 @@
 
 import { aiParse, recordUsage, type Anexo } from "./ai";
 import { aiState } from "./config";
-import { addMonths, formatDay, monthKeyOf, parseISO, todayISO } from "./dates";
+import { addMonths, formatDay, monthKeyOf, monthName, parseISO, todayISO } from "./dates";
 import { computeAll, type Computed, type IncomeView, type MonthView } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
@@ -27,7 +27,7 @@ paguei 670 do cartão
 
 *Ganhos*
 recebi 900 do Dr. Silva
-fechei contrato de 15 mil com Dr. Fulano
+fechei contrato de 15 mil com Dr. Fulano (a comissão entra no mês em que cai)
 guardei 1000
 
 *Perguntas*
@@ -309,12 +309,27 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     case "guardar": {
       const novo = r2((cur.guardado ?? 0) + it.valor);
       const undo = ops.setGuardado(d, cur.key, novo);
+      const plano = it.destino ? bestMatch(it.destino, d.metas, (m) => m.nome) : null;
+      if (plano) {
+        undo.push({ op: "setMetaAtual", id: plano.id, value: plano.atual });
+        plano.atual = r2(plano.atual + it.valor);
+        const falta = Math.max(0, plano.alvo - plano.atual);
+        return {
+          line: `Guardado no plano *${plano.nome}*: ${money(it.valor)}\nAgora ${money(plano.atual)} de ${money(plano.alvo)} (${pct(plano.alvo ? plano.atual / plano.alvo : 0)})${falta > 0.004 ? `. Faltam ${money(falta)}.` : ". Plano completo!"}\nGuardado no mês: ${money(novo)}`,
+          undo,
+          month: cur.key,
+        };
+      }
       const p = cur.guardadoPrevisto ? ` · ${pct(novo / cur.guardadoPrevisto)} da meta de ${money(cur.guardadoPrevisto)}` : "";
       return { line: `Guardado: *${money(it.valor)}*. Total no mês ${money(novo)}${p}`, undo, month: cur.key };
     }
     case "contrato": {
-      const undo = ops.addIncome(d, { month: cur.key, descricao: it.cliente, tipo: "Comissão", valorSistema: it.valor, ganhoManual: null, status: "Pendente", valorRecebido: null, obs: null });
-      return { line: `Contrato: *${it.cliente}* · ${money(it.valor)} (comissão prevista ${money(r2(it.valor * taxa))})`, undo, month: cur.key };
+      // a comissão das vendas de um mês cai no mês seguinte
+      const mesRecebe = addMonths(cur.key, 1);
+      ops.ensureMonth(d, mesRecebe);
+      const undo = ops.addIncome(d, { month: mesRecebe, descricao: it.cliente, tipo: "Comissão", valorSistema: it.valor, ganhoManual: null, status: "Pendente", valorRecebido: null, obs: null });
+      const dia = d.settings.diaComissao ?? 15;
+      return { line: `Contrato: *${it.cliente}* · ${money(it.valor)}\nComissão prevista ${money(r2(it.valor * taxa))}, cai dia ${dia} de ${monthName(mesRecebe).toLowerCase()}.`, undo, month: cur.key };
     }
   }
 }

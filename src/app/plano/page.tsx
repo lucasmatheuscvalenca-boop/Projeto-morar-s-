@@ -1,14 +1,12 @@
 import Link from "next/link";
-import { Folha } from "@/components/Folha";
-import { MetaEdit } from "@/components/forms";
 import { Simulador } from "@/components/Simulador";
 import { Anel } from "@/components/Anel";
 import { BarrasSobra } from "@/components/Graficos";
-import { computeMorar } from "@/lib/morar";
+import { garantirPlanoMorar } from "@/lib/planos";
 import { TopBar } from "@/components/TopBar";
 import { M } from "@/components/ui";
 import { Valor } from "@/components/Valor";
-import { addMonths, monthShort } from "@/lib/dates";
+import { monthShort } from "@/lib/dates";
 import { money, numBR, pct } from "@/lib/money";
 import { computePlano } from "@/lib/plano";
 import { getComputed } from "@/lib/repo";
@@ -19,13 +17,15 @@ const curto = (k: string) => monthShort(k).toLowerCase();
 const mesNome = (k: string) => monthShort(k).split("/")[0];
 
 export default async function PlanoPage() {
+  await garantirPlanoMorar();
   const { doc, ds, c } = await getComputed();
   const p = computePlano(ds, c, doc.metas);
   const ini = p.meses[0]?.key;
   const fim = p.meses[p.meses.length - 1]?.key;
   const temMedia = p.media != null;
   const r = p.reserva;
-  const mo = computeMorar(doc.morar, c, p);
+  const somaAlvo = p.metas.reduce((x, m) => x + m.alvo, 0);
+  const planosPct = somaAlvo > 0 ? Math.min(1, p.metas.reduce((x, m) => x + m.atual, 0) / somaAlvo) : 0;
 
   return (
     <main className="wrap">
@@ -37,13 +37,15 @@ export default async function PlanoPage() {
         </div>
       </header>
 
-      {/* Morar só */}
-      <Link href="/morar" className="morar-card">
-        <Anel pct={mo.pct} size={58} grossura={7}><b className="num" style={{ fontSize: 13 }}>{mo.vazio ? "—" : pct(mo.pct)}</b></Anel>
+      {/* Planos */}
+      <Link href="/planos" className="morar-card">
+        <Anel pct={planosPct} size={58} grossura={7}><b className="num" style={{ fontSize: 13 }}>{p.metas.length ? pct(planosPct) : "—"}</b></Anel>
         <span className="grow">
-          <b>Morar só</b>
+          <b>Planos</b>
           <span className="sub">
-            {mo.vazio ? "Liste os custos e veja quando dá para mudar." : mo.jaDa ? "A reserva para mudar já está pronta." : mo.prontoEm ? `Pronto em ${curto(mo.prontoEm)} · ${money(mo.custoMensal)} por mês` : `Custo de ${money(mo.custoMensal)} por mês`}
+            {p.metas.length
+              ? `${p.metas.map((m) => m.nome).slice(0, 3).join(", ")} · guardar ${money(p.metas.filter((m) => m.pct < 1).reduce((x, m) => x + m.porMes, 0))} por mês`
+              : "Quanto quer ter e em quantos meses: o app diz quanto guardar por mês."}
           </span>
         </span>
         <span className="seta" aria-hidden="true">›</span>
@@ -122,37 +124,6 @@ export default async function PlanoPage() {
             )}
           </div>
           <div className="a-note">Guardando {pct(ds.settings.metaGuardar)} do que entra todo mês.</div>
-        </div>
-      </section>
-
-      {/* Metas */}
-      <section className="a-sec">
-        <div className="a-h">Metas <span>para o que você está juntando</span></div>
-        <div className="a-tbl num">
-          {p.metas.map((m) => (
-            <Folha
-              key={m.id}
-              titulo={m.nome}
-              className="a-tr meta-tr"
-              gatilho={
-                <>
-                  <Anel pct={m.pct} size={40} grossura={5} />
-                  <span className="nome">
-                    <b>{m.nome}</b>
-                    <span className="sub"><Valor texto={money(m.atual)} /> de <Valor texto={money(m.alvo)} /> até {curto(m.prazo)} · {pct(m.pct)}</span>
-                  </span>
-                  <span className="r">
-                    {m.pct >= 1 ? <span className="chip good">Pronta</span> : m.atrasada ? <span className="chip bad">Prazo passou</span> : <><Valor texto={money(m.porMes)} /><span className="sub">por mês</span></>}
-                  </span>
-                </>
-              }
-            >
-              <MetaEdit m={m} prazoPadrao={addMonths(p.atual, 12)} />
-            </Folha>
-          ))}
-          <Folha titulo="Nova meta" className="a-tr a-add" gatilho={<span className="nome">+ Nova meta{p.metas.length === 0 ? <span className="sub">Ex.: morar só, R$ 15.000 até dez/27. O app diz quanto guardar por mês.</span> : null}</span>}>
-            <MetaEdit prazoPadrao={addMonths(p.atual, 12)} />
-          </Folha>
         </div>
       </section>
 

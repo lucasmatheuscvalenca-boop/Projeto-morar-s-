@@ -5,6 +5,7 @@ import {
 } from "@/app/actions";
 import { faturasDoCartao } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
+import { precisaAjuste } from "@/lib/ajusteMeses";
 import { CatIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
@@ -137,6 +138,14 @@ export async function MesView({ mes }: { mes: string }) {
           <h1>{MES(m.label)} <span>{m.key.slice(0, 4)}</span></h1>
         </div>
       </header>
+
+      {/* Ajuste dos meses pendente */}
+      {ehAtual && precisaAjuste(doc) && (
+        <Link href="/ajuste" className="aviso-ajuste">
+          <span><b>Ajuste dos meses pronto para revisar</b><span className="sub">Os ganhos e as contas passam para o mês em que caem na conta.</span></span>
+          <IconChevR />
+        </Link>
+      )}
 
       {/* Hoje */}
       {ehAtual && (
@@ -425,6 +434,9 @@ export async function MesView({ mes }: { mes: string }) {
                     {i.descricao}
                     {i.valorSistema != null && <span className="sub">contrato <Valor texto={money(i.valorSistema)} /></span>}
                     {i.status === "Parcial" && <span className="sub">recebeu <Valor texto={money(i.recebido)} /></span>}
+                    {i.status !== "Recebido" && (i.tipo === "Fixo" || i.tipo === "Comissão") && (
+                      <span className="sub">cai dia {i.tipo === "Fixo" ? s.diaFixo ?? 1 : s.diaComissao ?? 15}{m.status !== "aberto" ? ` de ${MES(m.label).toLowerCase()}` : ""}</span>
+                    )}
                   </span>
                   <span className="r"><Valor texto={money(i.ganho, { dash: true })} /></span>
                   <StatusGanhoChip s={i.status} />

@@ -187,7 +187,10 @@ export default async function Ajustes() {
             <label className="field"><span>Meta de guardar (%)</span><input className="input" name="metaGuardar" inputMode="decimal" defaultValue={String(s.metaGuardar * 100).replace(".", ",")} /></label>
             <label className="field"><span>Reserva: meses de contas</span><input className="input" name="mesesReserva" inputMode="numeric" defaultValue={s.mesesReserva} /></label>
             <label className="field"><span>Saldo passa para o mês seguinte após o dia</span><input className="input" name="diaSaldoAnterior" inputMode="numeric" defaultValue={s.diaSaldoAnterior} /></label>
+            <label className="field"><span>Dia que cai o fixo</span><input className="input" name="diaFixo" inputMode="numeric" defaultValue={s.diaFixo ?? 1} /></label>
+            <label className="field"><span>Dia que caem as comissões</span><input className="input" name="diaComissao" inputMode="numeric" defaultValue={s.diaComissao ?? 15} /></label>
           </div>
+          <div className="tiny muted">O dinheiro conta no mês em que cai na conta: o fixo de um mês e as comissões das vendas de um mês caem no mês seguinte. <Link href="/ajuste" className="linkbtn">Ajuste dos meses</Link></div>
           <div className="tiny muted">“Preciso ganhar” = contas ÷ (1 − {pct(s.metaGuardar)}).</div>
           <button className="btn primary small" style={{ justifySelf: "start" }}>Salvar regras</button>
         </form>

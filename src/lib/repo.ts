@@ -184,6 +184,11 @@ export const ops = {
         if (m) m.guardado = op.value;
         return;
       }
+      case "setMetaAtual": {
+        const m = d.metas.find((x) => x.id === op.id);
+        if (m) m.atual = op.value;
+        return;
+      }
     }
   },
 
@@ -249,9 +254,10 @@ export async function deleteRecurring(id: number): Promise<void> {
   });
 }
 
-export async function saveSettings(s: Settings): Promise<void> {
+export async function saveSettings(s: Partial<Settings>): Promise<void> {
   await mutate((d) => {
-    d.settings = s;
+    // junta com o que já existe (o cartão e outros ajustes ficam)
+    d.settings = { ...d.settings, ...s };
   });
 }
 

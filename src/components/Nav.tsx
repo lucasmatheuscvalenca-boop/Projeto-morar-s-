@@ -13,7 +13,7 @@ const ABAS: Item[] = [
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
 const MAIS: Item[] = [
-  { href: "/morar", label: "Morar só", icon: <IconMorar />, match: (p) => p.startsWith("/morar") },
+  { href: "/planos", label: "Planos", icon: <IconMorar />, match: (p) => p.startsWith("/planos") || p.startsWith("/morar") },
   { href: "/agenda", label: "Agenda de contas", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
   { href: "/extrato", label: "Lançamentos", icon: <IconBusca />, match: (p) => p.startsWith("/extrato") },
   { href: "/contas", label: "Contas fixas", icon: <IconContas />, match: (p) => p.startsWith("/contas") },
