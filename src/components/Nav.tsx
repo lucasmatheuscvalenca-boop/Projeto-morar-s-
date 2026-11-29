@@ -23,13 +23,13 @@ const MAIS: Item[] = [
 const semMenu = (p: string) => p.startsWith("/login") || p.startsWith("/privacidade");
 
 /** Cabeçalho da conversa (na folha do celular e na coluna fixa das telas grandes). */
-function ConversaTopo({ fechar }: { fechar?: () => void }) {
+function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsapp?: boolean }) {
   return (
     <div className="conv-topo">
       <span className="av" aria-hidden="true">MB</span>
       <div className="grow">
         <b>Seu banqueiro</b>
-        <span>no WhatsApp e aqui no app</span>
+        <span>{whatsapp ? "no WhatsApp e aqui no app" : "aqui no app, como no WhatsApp"}</span>
       </div>
       {fechar && (
         <button type="button" className="ib" onClick={fechar} aria-label="Fechar a conversa">
@@ -44,7 +44,7 @@ function ConversaTopo({ fechar }: { fechar?: () => void }) {
  * Navegação do app. Celular em pé: abas embaixo. Celular deitado: abas na lateral.
  * iPad deitado e computador: menu lateral. A conversa abre numa folha (ou fica fixa à direita nas telas largas).
  */
-export function Nav() {
+export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
   const path = usePathname() || "/";
   const dlg = useRef<HTMLDialogElement>(null);
   const [aberto, setAberto] = useState(false);
@@ -109,7 +109,7 @@ export function Nav() {
         }}
       >
         <div className="folha-corpo">
-          <ConversaTopo fechar={() => dlg.current?.close()} />
+          <ConversaTopo fechar={() => dlg.current?.close()} whatsapp={whatsapp} />
           <div className="conv">
             <Lancar aberto={aberto} />
           </div>
@@ -120,7 +120,7 @@ export function Nav() {
 }
 
 /** Conversa sempre aberta à direita, só nas telas largas (iPad deitado e computador). */
-export function Rail() {
+export function Rail({ whatsapp = true }: { whatsapp?: boolean }) {
   const path = usePathname() || "/";
   const [largo, setLargo] = useState(false);
   useEffect(() => {
@@ -133,7 +133,7 @@ export function Rail() {
   if (semMenu(path)) return null;
   return (
     <aside className="rail" aria-label="Conversa com o banqueiro">
-      <ConversaTopo />
+      <ConversaTopo whatsapp={whatsapp} />
       <div className="conv">{largo && <Lancar aberto />}</div>
     </aside>
   );

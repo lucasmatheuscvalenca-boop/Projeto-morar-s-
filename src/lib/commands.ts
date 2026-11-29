@@ -7,7 +7,7 @@ import { computeAll, type Computed, type IncomeView, type MonthView } from "./fi
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
-import { mutate, readDoc, type Doc, type UndoOp, trimTail } from "./store";
+import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp, trimTail } from "./store";
 import { bestMatch, fold, plain } from "./text";
 import { CATEGORIAS, categorizar } from "./categorias";
 import { computePlano } from "./plano";
@@ -355,7 +355,8 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   let viaClaude = false;
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca")) intents = pre;
-  const ai = aiState(doc, today);
+  // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
+  const ai = aiState((await usuarioAtual()) === ADMIN ? doc : await readDocDe(ADMIN), today);
   const registrar = async (reply: string) => {
     const agora = new Date().toISOString();
     await mutate((d) => {

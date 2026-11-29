@@ -1,4 +1,4 @@
-// Login de uma pessoa só: senha em APP_PASSWORD, cookie assinado com HMAC.
+// Login: o administrador entra com APP_PASSWORD; as outras pessoas com usuário e senha próprios. Cookie assinado com HMAC.
 // Usa Web Crypto para rodar também no middleware.
 
 export const COOKIE = "cf_sessao";
@@ -29,18 +29,34 @@ function igual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function makeSession(now = Date.now()): Promise<string> {
+export const ADMIN = "admin";
+
+/** Sessão: "<segundos>.<pessoa>.<versão>.<assinatura>". A versão muda quando a senha da pessoa muda (derruba as sessões antigas). */
+export async function makeSession(uid: string = ADMIN, versao = 0, now = Date.now()): Promise<string> {
   const ts = String(Math.floor(now / 1000));
-  return `${ts}.${await hmac(`sessao:${ts}`)}`;
+  const u = /^[a-z0-9]{1,40}$/.test(uid) ? uid : ADMIN;
+  const v = String(Math.max(0, Math.floor(versao)));
+  return `${ts}.${u}.${v}.${await hmac(`sessao:${ts}:${u}:${v}`)}`;
+}
+
+/** Lê e confere a sessão. Aceita o formato antigo ("<segundos>.<assinatura>"), que é do administrador. */
+export async function lerSessao(value: string | undefined | null, now = Date.now()): Promise<{ uid: string; versao: number } | null> {
+  if (!value || !process.env.APP_PASSWORD) return null;
+  const partes = value.split(".");
+  const ts = partes[0];
+  const age = now / 1000 - Number(ts);
+  if (!ts || !Number.isFinite(age) || age < -60 || age > MAX_AGE) return null;
+  if (partes.length === 2) {
+    return partes[1] && igual(partes[1], await hmac(`sessao:${ts}`)) ? { uid: ADMIN, versao: 0 } : null;
+  }
+  if (partes.length !== 4) return null;
+  const [, uid, v, sig] = partes;
+  if (!/^[a-z0-9]{1,40}$/.test(uid) || !/^\d{1,9}$/.test(v) || !sig) return null;
+  return igual(sig, await hmac(`sessao:${ts}:${uid}:${v}`)) ? { uid, versao: Number(v) } : null;
 }
 
 export async function checkSession(value: string | undefined | null, now = Date.now()): Promise<boolean> {
-  if (!value || !process.env.APP_PASSWORD) return false;
-  const [ts, sig] = value.split(".");
-  if (!ts || !sig) return false;
-  const age = now / 1000 - Number(ts);
-  if (!Number.isFinite(age) || age < -60 || age > MAX_AGE) return false;
-  return igual(sig, await hmac(`sessao:${ts}`));
+  return (await lerSessao(value, now)) != null;
 }
 
 export async function passwordOk(input: string): Promise<boolean> {

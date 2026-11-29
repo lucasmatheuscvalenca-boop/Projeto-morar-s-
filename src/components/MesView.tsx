@@ -6,6 +6,7 @@ import {
 import { faturasDoCartao } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
+import { souAdmin } from "@/lib/store";
 import { CatIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
@@ -140,7 +141,7 @@ export async function MesView({ mes }: { mes: string }) {
       </header>
 
       {/* Ajuste dos meses pendente */}
-      {ehAtual && precisaAjuste(doc) && (
+      {ehAtual && precisaAjuste(doc) && (await souAdmin()) && (
         <Link href="/ajuste" className="aviso-ajuste">
           <span><b>Ajuste dos meses pronto para revisar</b><span className="sub">Os ganhos e as contas passam para o mês em que caem na conta.</span></span>
           <IconChevR />

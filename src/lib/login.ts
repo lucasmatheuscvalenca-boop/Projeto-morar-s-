@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { cookies } from "next/headers";
 import { checkSession, COOKIE, MAX_AGE } from "./auth";
-import { mutate, readDoc } from "./store";
+import { ADMIN, mutateDe, readDocDe } from "./store";
 
 export const JANELA_LOGIN = 15 * 60_000; // 5 erros em 15 minutos bloqueiam por 15 minutos
 export const MAX_ERROS = 5;
@@ -23,7 +23,7 @@ export function chaveDoIp(h: Headers): string {
 
 /** Se a chave está bloqueada, devolve a mensagem; `temFalhas` diz se há erros a limpar depois de entrar. */
 export async function checarBloqueio(chave: string, agora = Date.now()): Promise<{ erro: string | null; temFalhas: boolean }> {
-  const reg = (await readDoc()).loginFalhas[chave];
+  const reg = (await readDocDe(ADMIN)).loginFalhas[chave];
   if (reg?.bloqueadoAte && reg.bloqueadoAte > agora) {
     return { erro: `Muitas tentativas erradas. Tente de novo em ${Math.ceil((reg.bloqueadoAte - agora) / 60_000)} min.`, temFalhas: true };
   }
@@ -32,7 +32,7 @@ export async function checarBloqueio(chave: string, agora = Date.now()): Promise
 
 /** Conta mais um erro (e bloqueia no 5º). Espera um pouco antes de responder. Devolve quantos erros já são. */
 export async function registrarFalha(chave: string, agora = Date.now()): Promise<number> {
-  const falhas = await mutate((d) => {
+  const falhas = await mutateDe(ADMIN, (d) => {
     for (const [k, v] of Object.entries(d.loginFalhas)) if (agora - v.desde > JANELA_LOGIN && !(v.bloqueadoAte && v.bloqueadoAte > agora)) delete d.loginFalhas[k];
     const r = d.loginFalhas[chave] && agora - d.loginFalhas[chave].desde <= JANELA_LOGIN ? d.loginFalhas[chave] : { n: 0, desde: agora };
     r.n += 1;
@@ -45,7 +45,7 @@ export async function registrarFalha(chave: string, agora = Date.now()): Promise
 }
 
 export async function limparFalhas(chave: string): Promise<void> {
-  await mutate((d) => {
+  await mutateDe(ADMIN, (d) => {
     delete d.loginFalhas[chave];
   });
 }

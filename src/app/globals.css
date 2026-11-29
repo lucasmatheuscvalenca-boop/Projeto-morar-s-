@@ -689,3 +689,6 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
 .plano-calc b { color: var(--tint); }
 details.editar { margin-top: 14px; }
 details.editar > summary { margin-bottom: 8px; }
+details.pessoa { border-top: 0.5px solid var(--sep); padding-top: 10px; }
+details.pessoa > summary { cursor: pointer; list-style: none; }
+details.pessoa > summary::-webkit-details-marker { display: none; }

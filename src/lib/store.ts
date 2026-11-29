@@ -3,11 +3,13 @@
 // No computador (desenvolvimento e testes) fica num arquivo.
 
 import type { AjusteMesesInfo } from "./ajusteMeses";
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { Bill, Income, MonthRow, Recurring, RecurringPaid, Settings } from "./finance";
 import { DEFAULT_SETTINGS } from "./finance";
+import { ADMIN, COOKIE, lerSessao } from "./auth";
 import type { Meta } from "./plano";
 
 export type UndoOp =
@@ -37,6 +39,21 @@ export interface PushSub {
 }
 
 /** Chave de acesso (passkey) de um aparelho: entrar com Face ID ou digital. */
+/** Outra pessoa que usa o app (o administrador não entra nesta lista). Fica só no documento do administrador. */
+export interface Usuario {
+  id: string;
+  nome: string;
+  /** Nome de usuário para entrar (minúsculo). */
+  login: string;
+  senha: { salt: string; hash: string };
+  criadoEm: string;
+  ativo: boolean;
+  /** Sobe quando a senha muda ou a pessoa é desativada: derruba as sessões antigas. */
+  versao: number;
+  /** Tem Face ID/digital ativado em algum aparelho (para mostrar o botão na entrada). */
+  temPasskey?: boolean;
+}
+
 export interface Passkey {
   /** ID da credencial (base64url). */
   id: string;
@@ -125,6 +142,8 @@ export interface Doc {
   ajusteMeses?: AjusteMesesInfo;
   /** O antigo Morar Só já virou um plano. */
   morarVirouPlano?: boolean;
+  /** Só no documento do administrador: as outras pessoas que usam o app. */
+  usuarios?: Usuario[];
 }
 
 export interface MorarItem {
@@ -233,14 +252,26 @@ interface Driver {
   /** Grava e devolve a etag nova (quando o driver souber). */
   write(text: string, etag: string | null): Promise<string | null>;
   backup?(name: string, text: string): Promise<void>;
+  apagar?(): Promise<void>;
 }
 
-const BLOB_PATH = "controle/dados.json";
-/** Última gravação feita por esta instância (para não confiar numa leitura atrasada). */
-let ultimaGravacao: { rev: number; text: string; etag: string } | null = null;
+export { ADMIN };
+const UID_OK = /^u[a-z0-9]{8,30}$/;
+/** O administrador fica no arquivo de sempre; cada outra pessoa num arquivo só dela. */
+function blobPath(uid: string): string {
+  if (uid === ADMIN) return "controle/dados.json";
+  if (!UID_OK.test(uid)) throw new Error("pessoa inválida");
+  return `controle/usuarios/${uid}.json`;
+}
+function nomeBackup(uid: string, name: string): string {
+  return uid === ADMIN ? name : `${uid}/${name}`;
+}
+/** Última gravação feita por esta instância, por pessoa (para não confiar numa leitura atrasada). */
+const ultimaGravacao = new Map<string, { rev: number; text: string; etag: string }>();
 let fileLock: Promise<unknown> = Promise.resolve();
 
-function blobDriver(): Driver {
+function blobDriver(uid: string): Driver {
+  const BLOB_PATH = blobPath(uid);
   return {
     name: "blob",
     async read() {
@@ -294,13 +325,19 @@ function blobDriver(): Driver {
     },
     async backup(name, text) {
       const { put } = await import("@vercel/blob");
-      await put(`controle/backups/${name}.json`, text, { access: "private", contentType: "application/json", allowOverwrite: true, ttlDays: 120 });
+      await put(`controle/backups/${nomeBackup(uid, name)}.json`, text, { access: "private", contentType: "application/json", allowOverwrite: true, ttlDays: 120 });
+    },
+    async apagar() {
+      const { del } = await import("@vercel/blob");
+      await del(BLOB_PATH);
     },
   };
 }
 
-function fileDriver(): Driver {
-  const file = path.resolve(process.env.DATA_FILE || ".data/dados.json");
+function fileDriver(uid: string): Driver {
+  const base = path.resolve(process.env.DATA_FILE || ".data/dados.json");
+  if (uid !== ADMIN && !UID_OK.test(uid)) throw new Error("pessoa inválida");
+  const file = uid === ADMIN ? base : path.join(path.dirname(base), "usuarios", `${uid}.json`);
   const sha = (t: string) => crypto.createHash("sha1").update(t).digest("hex");
   return {
     name: "arquivo",
@@ -327,20 +364,76 @@ function fileDriver(): Driver {
       return run;
     },
     async backup(name, text) {
-      const dir = path.join(path.dirname(file), "backups");
-      await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(path.join(dir, `${name}.json`), text);
+      const alvo = path.join(path.dirname(base), "backups", `${nomeBackup(uid, name)}.json`);
+      await fs.mkdir(path.dirname(alvo), { recursive: true });
+      await fs.writeFile(alvo, text);
+    },
+    async apagar() {
+      await fs.rm(file, { force: true });
     },
   };
 }
 
-function driver(): Driver {
+function driver(uid: string = ADMIN): Driver {
   const useBlob = process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID;
-  return useBlob && process.env.STORAGE !== "arquivo" ? blobDriver() : fileDriver();
+  return useBlob && process.env.STORAGE !== "arquivo" ? blobDriver(uid) : fileDriver(uid);
 }
 
 export function storageName(): string {
   return driver().name;
+}
+
+// ───────────────────────── quem está usando ─────────────────────────
+
+const contexto = new AsyncLocalStorage<string>();
+/** Roda `fn` como se fosse esta pessoa (cron, avisos, webhook). */
+export function comUsuario<T>(uid: string, fn: () => Promise<T>): Promise<T> {
+  return contexto.run(uid, fn);
+}
+/** Sessão de alguém que foi desativado ou trocou a senha: não lê nem grava nada. */
+export const BLOQUEADO = "bloqueado";
+
+let cacheUsuarios: { em: number; lista: Usuario[] } | null = null;
+/** As outras pessoas (lidas do documento do administrador, com 20 s de cache). */
+export async function listarUsuarios(fresco = false): Promise<Usuario[]> {
+  if (!fresco && cacheUsuarios && Date.now() - cacheUsuarios.em < 20_000) return cacheUsuarios.lista;
+  const lista = (await readDocDe(ADMIN)).usuarios ?? [];
+  cacheUsuarios = { em: Date.now(), lista };
+  return lista;
+}
+
+/** Quem está usando agora: contexto explícito, senão o cookie da sessão, senão o administrador (sem sessão: webhook, cron, testes). */
+export async function usuarioAtual(): Promise<string> {
+  const ctx = contexto.getStore();
+  if (ctx) return ctx;
+  let valor: string | undefined;
+  try {
+    const { cookies } = await import("next/headers");
+    valor = (await cookies()).get(COOKIE)?.value;
+  } catch {
+    return ADMIN;
+  }
+  const s = await lerSessao(valor);
+  if (!s || s.uid === ADMIN) return ADMIN;
+  const u = (await listarUsuarios()).find((x) => x.id === s.uid);
+  return u && u.ativo && u.versao === s.versao ? u.id : BLOQUEADO;
+}
+
+export async function souAdmin(): Promise<boolean> {
+  return (await usuarioAtual()) === ADMIN;
+}
+
+/** Para as ações que só o administrador pode fazer. */
+export async function exigirAdmin(): Promise<void> {
+  if (!(await souAdmin())) throw new Error("Só o administrador pode fazer isto.");
+}
+
+/** Apaga os dados de uma pessoa (não o administrador). */
+export async function apagarDadosDe(uid: string): Promise<void> {
+  if (uid === ADMIN) throw new Error("não apaga o administrador");
+  const d = driver(uid);
+  await d.apagar?.();
+  ultimaGravacao.delete(uid);
 }
 
 async function seedIfEmpty(text: string | null): Promise<Doc | null> {
@@ -357,41 +450,58 @@ async function seedIfEmpty(text: string | null): Promise<Doc | null> {
   }
 }
 
-/** Lê o documento atual. */
+/** Lê o documento de quem está usando. */
 export async function readDoc(): Promise<Doc> {
-  const r = await driver().read();
-  if (!r.text && process.env.DADOS_INICIAIS) return mutate((d) => d);
+  return readDocDe(await usuarioAtual());
+}
+
+/** Lê o documento de uma pessoa. */
+export async function readDocDe(uid: string): Promise<Doc> {
+  if (uid === BLOQUEADO) return emptyDoc();
+  const r = await driver(uid).read();
+  if (!r.text && uid === ADMIN && process.env.DADOS_INICIAIS) return mutateDe(uid, (d) => d);
   const doc = normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
   // leitura mais velha do que a última gravação desta instância: usa a gravação
-  if (ultimaGravacao && ultimaGravacao.rev > (doc.rev ?? 0)) return normalize(JSON.parse(ultimaGravacao.text) as Doc);
+  const ult = ultimaGravacao.get(uid);
+  if (ult && ult.rev > (doc.rev ?? 0)) return normalize(JSON.parse(ult.text) as Doc);
   return doc;
 }
 
 /**
- * Lê, altera e grava. Se outra requisição gravou no meio, lê de novo e repete
+ * Lê, altera e grava o documento de quem está usando. Se outra requisição gravou no meio, lê de novo e repete
  * (por isso `fn` não pode ter efeitos fora do documento).
  */
 export async function mutate<T>(fn: (doc: Doc) => T | Promise<T>): Promise<T> {
-  const d = driver();
+  return mutateDe(await usuarioAtual(), fn);
+}
+
+/** Lê, altera e grava o documento de uma pessoa. */
+export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>): Promise<T> {
+  if (uid === BLOQUEADO) throw new Error("Sessão encerrada. Entre de novo.");
+  const d = driver(uid);
   for (let tentativa = 0; tentativa < 8; tentativa++) {
     let r = await d.read();
     let doc = normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
     // Se a leitura veio mais velha do que o que esta instância acabou de gravar, usa a gravação
-    if (ultimaGravacao && ultimaGravacao.rev > (doc.rev ?? 0)) {
-      r = { text: ultimaGravacao.text, etag: ultimaGravacao.etag };
-      doc = normalize(JSON.parse(ultimaGravacao.text) as Doc);
+    const ult = ultimaGravacao.get(uid);
+    if (ult && ult.rev > (doc.rev ?? 0)) {
+      r = { text: ult.text, etag: ult.etag };
+      doc = normalize(JSON.parse(ult.text) as Doc);
     }
-    if (!r.text) doc = (await seedIfEmpty(null)) ?? doc;
+    // os dados iniciais (variável DADOS_INICIAIS) são só do administrador
+    if (!r.text && uid === ADMIN) doc = (await seedIfEmpty(null)) ?? doc;
     const out = await fn(doc);
     doc.rev = (doc.rev ?? 0) + 1;
     const text = JSON.stringify(doc);
     try {
       const etag = await d.write(text, r.etag);
-      ultimaGravacao = etag ? { rev: doc.rev, text, etag } : null;
+      if (etag) ultimaGravacao.set(uid, { rev: doc.rev, text, etag });
+      else ultimaGravacao.delete(uid);
+      if (uid === ADMIN) cacheUsuarios = null;
       return out;
     } catch (e) {
       if (e instanceof Conflict) {
-        ultimaGravacao = null;
+        ultimaGravacao.delete(uid);
         await new Promise((res) => setTimeout(res, 150 * (tentativa + 1) + Math.random() * 250));
         continue;
       }
@@ -402,7 +512,9 @@ export async function mutate<T>(fn: (doc: Doc) => T | Promise<T>): Promise<T> {
 }
 
 export async function backupDoc(name: string): Promise<void> {
-  const d = driver();
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return;
+  const d = driver(uid);
   const r = await d.read();
   if (r.text && d.backup) await d.backup(name, r.text);
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { connectWhatsappAction, modeloWhatsappAction, saveAiAction, saveSttAction } from "@/app/actions";
+import { connectWhatsappAction, criarPessoaAction, modeloWhatsappAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
   const [state, action, pending] = useActionState(connectWhatsappAction, undefined);
@@ -80,6 +80,51 @@ export function ModeloForm({ status }: { status: string | null }) {
     <form action={action} className="stack" style={{ gap: 8 }}>
       <input type="hidden" name="acao" value={status ? "verificar" : "criar"} />
       <button className="btn small" style={{ justifySelf: "start" }} disabled={pending}>{pending ? "Falando com a Meta…" : status ? "Ver se já aprovou" : "Pedir o modelo à Meta"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+export function NovaPessoaForm() {
+  const [state, action, pending] = useActionState(criarPessoaAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <b>Adicionar pessoa</b>
+      <div className="fields">
+        <label className="field full"><span>Nome</span><input className="input" name="nome" autoComplete="off" required /></label>
+        <label className="field"><span>Usuário para entrar</span><input className="input" name="login" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="ex.: ana" required /></label>
+        <label className="field"><span>Senha inicial</span><input className="input" name="senha" type="password" autoComplete="new-password" minLength={8} required /></label>
+      </div>
+      <button className="btn primary" disabled={pending}>{pending ? "Criando…" : "Criar acesso"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+export function SenhaPessoaForm({ id }: { id: string }) {
+  const [state, action, pending] = useActionState(redefinirSenhaPessoaAction, undefined);
+  return (
+    <form action={action} className="stack" style={{ gap: 6 }}>
+      <input type="hidden" name="id" value={id} />
+      <label className="field"><span>Senha nova (se ela esquecer)</span><input className="input" name="senha" type="password" autoComplete="new-password" minLength={8} required /></label>
+      <button className="btn small" style={{ justifySelf: "start" }} disabled={pending}>{pending ? "Salvando…" : "Trocar a senha"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+export function MinhaSenhaForm() {
+  const [state, action, pending] = useActionState(trocarMinhaSenhaAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <div className="fields">
+        <label className="field full"><span>Senha atual</span><input className="input" name="atual" type="password" autoComplete="current-password" required /></label>
+        <label className="field full"><span>Senha nova</span><input className="input" name="nova" type="password" autoComplete="new-password" minLength={8} required /></label>
+      </div>
+      <button className="btn primary" disabled={pending}>{pending ? "Trocando…" : "Trocar minha senha"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}
     </form>

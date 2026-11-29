@@ -4,7 +4,7 @@ import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { waConfig } from "./config";
-import { mutate, readDoc, trimTail } from "./store";
+import { ADMIN, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { enviarProativo } from "./whatsapp";
 
 async function alreadySent(key: string): Promise<boolean> {
@@ -194,7 +194,7 @@ export async function runDaily(today: string): Promise<{ enviados: string[]; apa
   let whatsapp = false;
   const doc = await readDoc();
   const chave = `bomdia:${today}`;
-  if (doc.lembretes.whatsapp && novos.length && !doc.sent.includes(chave)) {
+  if ((await usuarioAtual()) === ADMIN && doc.lembretes.whatsapp && novos.length && !doc.sent.includes(chave)) {
     const texto = ["Bom dia! Seu banqueiro aqui.", ...novos.map((p) => `• ${p.payload.title}: ${p.zap ?? p.payload.body}`), 'Para marcar uma conta como paga, mande "paguei" e o nome dela.'].join("\n");
     whatsapp = await enviarProativo(waConfig(doc), doc.whatsapp, texto).catch((e) => {
       console.error("[bom dia whatsapp]", e);

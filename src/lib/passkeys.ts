@@ -44,13 +44,18 @@ export function mensagemAtivado(nome: string): string {
   return "Entrada sem senha ativada neste computador.";
 }
 
-export function opcoesDeRegistro(rpID: string, existentes: Passkey[]) {
+/** Cada pessoa tem o próprio identificador no aparelho (o do administrador continua o de sempre). */
+function idNoAparelho(uid: string) {
+  return uid === "admin" ? USER_ID : isoUint8Array.fromUTF8String(`meu-banqueiro:${uid}`);
+}
+
+export function opcoesDeRegistro(rpID: string, existentes: Passkey[], uid = "admin", nome = RP_NOME) {
   return generateRegistrationOptions({
     rpName: RP_NOME,
     rpID,
-    userID: USER_ID,
-    userName: RP_NOME,
-    userDisplayName: RP_NOME,
+    userID: idNoAparelho(uid),
+    userName: nome,
+    userDisplayName: uid === "admin" ? RP_NOME : `${nome} · ${RP_NOME}`,
     attestationType: "none",
     // não deixa ativar de novo um aparelho que já está na lista
     excludeCredentials: existentes.map((p) => ({ id: p.id, transports: p.transports })),

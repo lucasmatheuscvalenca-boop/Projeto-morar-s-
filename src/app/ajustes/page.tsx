@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -10,9 +10,9 @@ import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
 import { getComputed } from "@/lib/repo";
-import { storageName } from "@/lib/store";
+import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, ModeloForm, SttForm, WhatsappForm } from "./forms";
+import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SenhaPessoaForm, SttForm, WhatsappForm } from "./forms";
 import { IconCheck, IconChevL } from "@/components/icons";
 import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
@@ -36,6 +36,10 @@ export default async function Ajustes() {
   const ai = aiState(doc);
   const dia = resumoDoDia(doc);
   const tema = themeById(doc.theme ?? h.get("cookie")?.match(/cf_tema=(\w+)/)?.[1]);
+  const uid = await usuarioAtual();
+  const admin = uid === ADMIN;
+  const pessoas = admin ? doc.usuarios ?? [] : [];
+  const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
 
   return (
     <main className="wrap">
@@ -60,6 +64,42 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
+      {admin && (
+        <details className="bloco"><summary><span>Pessoas</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"} além de você` : "só você"}</span></summary><div className="dentro">
+          <div className="card stack small">
+            <div className="muted">Cada pessoa entra com o próprio usuário e senha (ou Face ID) e tem os dados só dela: você não vê os dela, ela não vê os seus. WhatsApp, Claude e áudio continuam só com você; ela usa a conversa do app, que funciona igual.</div>
+            {pessoas.map((p) => (
+              <details key={p.id} className="pessoa">
+                <summary><b>{p.nome}</b> <span className="muted">· {p.login}{p.ativo ? "" : " · desativada"}</span></summary>
+                <div className="stack" style={{ gap: 10, marginTop: 10 }}>
+                  <div className="muted">Desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.temPasskey ? " · usa Face ID" : ""}</div>
+                  <SenhaPessoaForm id={p.id} />
+                  <form action={ativarPessoaAction}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="hidden" name="ativo" value={p.ativo ? "0" : "1"} />
+                    <button className="btn small">{p.ativo ? "Desativar (não entra mais)" : "Ativar de novo"}</button>
+                  </form>
+                  <form action={apagarPessoaAction} className="stack" style={{ gap: 6 }}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <label className="field"><span>Para apagar a pessoa e todos os dados dela, digite APAGAR</span><input className="input" name="confirma" autoComplete="off" /></label>
+                    <button className="btn small danger" style={{ justifySelf: "start" }}>Apagar para sempre</button>
+                  </form>
+                </div>
+              </details>
+            ))}
+            <NovaPessoaForm />
+          </div>
+        </div></details>
+      )}
+      {!admin && eu && (
+        <details className="bloco"><summary><span>Minha conta</span><span className="dir">{eu.login}</span></summary><div className="dentro">
+          <div className="card stack small">
+            <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
+            <MinhaSenhaForm />
+          </div>
+        </div></details>
+      )}
+
       <details className="bloco"><summary><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
         <div className="card stack">
           <PushManager publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
@@ -72,7 +112,7 @@ export default async function Ajustes() {
                 <option value="off">Desligados</option>
               </select>
             </label>
-            <label className="check"><input type="checkbox" name="whatsapp" defaultChecked={Boolean(doc.lembretes.whatsapp)} /> Mandar também pelo WhatsApp o bom dia com as contas e os resumos</label>
+            {admin && <label className="check"><input type="checkbox" name="whatsapp" defaultChecked={Boolean(doc.lembretes.whatsapp)} /> Mandar também pelo WhatsApp o bom dia com as contas e os resumos</label>}
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">
@@ -115,6 +155,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
+      {admin && (<>
       <details className="bloco"><summary><span>WhatsApp</span><span className="dir">{waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           {waConectado ? (
@@ -179,6 +220,8 @@ export default async function Ajustes() {
           {doc.secrets.sttKey && <form action={removeSttAction}><button className="btn small danger">Remover chave</button></form>}
         </div>
       </div></details>
+
+      </>)}
 
       <details className="bloco"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
         <form action={saveSettingsAction} className="card stack">

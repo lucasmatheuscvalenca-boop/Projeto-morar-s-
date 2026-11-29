@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { checkDesafio, COOKIE, makeSession } from "@/lib/auth";
 import { chaveDoIp, checarBloqueio, MAX_ERROS, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, voltaSegura } from "@/lib/login";
 import { COOKIE_DESAFIO, opcoesDoDesafio, rpDe, verificarEntrada } from "@/lib/passkeys";
-import { mutate, readDoc } from "@/lib/store";
+import { ADMIN, listarUsuarios, mutateDe, readDocDe } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,7 +32,21 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const resposta = body?.resposta;
   if (typeof resposta?.id !== "string") return falhou();
-  const chave = (await readDoc()).passkeys.find((p) => p.id === resposta.id);
+  // de quem é esta chave: do administrador ou de uma das pessoas ativas
+  let dono: string = ADMIN;
+  let chave = (await readDocDe(ADMIN)).passkeys.find((p) => p.id === resposta.id);
+  let versao = 0;
+  if (!chave) {
+    for (const u of (await listarUsuarios(true)).filter((x) => x.ativo && x.temPasskey)) {
+      const k = (await readDocDe(u.id)).passkeys.find((p) => p.id === resposta.id);
+      if (k) {
+        chave = k;
+        dono = u.id;
+        versao = u.versao;
+        break;
+      }
+    }
+  }
   // chave apagada em Ajustes: avisa o aparelho para esquecê-la
   if (!chave) return falhou({ desconhecida: true });
 
@@ -46,15 +60,19 @@ export async function POST(req: NextRequest) {
 
   const novo = contador;
   const agora = new Date().toISOString();
-  await mutate((d) => {
-    const p = d.passkeys.find((x) => x.id === chave.id);
+  const achada = chave;
+  await mutateDe(dono, (d) => {
+    const p = d.passkeys.find((x) => x.id === achada.id);
     if (p) {
       p.counter = novo;
       p.usadoEm = agora;
     }
-    if (temFalhas) delete d.loginFalhas[ip];
   });
+  if (temFalhas)
+    await mutateDe(ADMIN, (d) => {
+      delete d.loginFalhas[ip];
+    });
   const res = responder(200, { ok: true, volta: voltaSegura(body?.volta) });
-  res.cookies.set(COOKIE, await makeSession(), opcoesDaSessao());
+  res.cookies.set(COOKIE, await makeSession(dono, versao), opcoesDaSessao());
   return res;
 }

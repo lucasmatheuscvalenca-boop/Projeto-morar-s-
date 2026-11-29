@@ -7,7 +7,7 @@ import { z } from "zod";
 import { custoUsd } from "./config";
 import { addDays, monthKeyOf } from "./dates";
 import type { Intent } from "./parser";
-import { mutate } from "./store";
+import { ADMIN, mutateDe } from "./store";
 
 const Acao = z.object({
   tipo: z.enum([
@@ -65,7 +65,8 @@ const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s 
 
 /** Soma o custo da chamada ao total usado (para respeitar o limite de gasto). */
 export async function recordUsage(costUsd: number, today: string): Promise<void> {
-  await mutate((d) => {
+  // o gasto conta no limite do administrador (quem paga a chave)
+  await mutateDe(ADMIN, (d) => {
     const m = monthKeyOf(today);
     d.aiUsage.totalUsd = Math.round((d.aiUsage.totalUsd + costUsd) * 1e6) / 1e6;
     d.aiUsage.byMonth[m] = Math.round(((d.aiUsage.byMonth[m] ?? 0) + costUsd) * 1e6) / 1e6;

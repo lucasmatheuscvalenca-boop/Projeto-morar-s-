@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { checkDesafio } from "@/lib/auth";
 import { sessaoValida } from "@/lib/login";
 import { COOKIE_DESAFIO, mensagemAtivado, nomeDoAparelho, opcoesDoDesafio, rpDe, verificarRegistro } from "@/lib/passkeys";
-import { mutate, type Passkey } from "@/lib/store";
+import { mutate, usuarioAtual, type Passkey } from "@/lib/store";
+import { marcarPasskey } from "@/lib/usuarios";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,5 +36,6 @@ export async function POST(req: NextRequest) {
   await mutate((d) => {
     d.passkeys = [...d.passkeys.filter((p) => p.id !== nova.id), nova];
   });
+  await marcarPasskey(await usuarioAtual(), true);
   return responder(200, { ok: true, msg: mensagemAtivado(nome) });
 }

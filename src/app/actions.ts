@@ -19,7 +19,8 @@ import {
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { mutate, nextId, readDoc, type UndoOp } from "@/lib/store";
+import { ADMIN, exigirAdmin, listarUsuarios, mutate, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, type UndoOp } from "@/lib/store";
+import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 
@@ -43,14 +44,17 @@ export async function loginAction(_: { erro?: string } | undefined, f: FormData)
   const chave = chaveDoIp(await headers());
   const { erro, temFalhas } = await checarBloqueio(chave);
   if (erro) return { erro };
-  const ok = await passwordOk(str(f, "senha"));
+  // em branco: administrador (senha do app); com usuário: a pessoa com a senha dela
+  const usuario = str(f, "usuario");
+  const pessoa = usuario ? await entrarComSenha(usuario, str(f, "senha")) : null;
+  const ok = usuario ? Boolean(pessoa) : await passwordOk(str(f, "senha"));
   if (!ok) {
     const falhas = await registrarFalha(chave);
     if (falhas >= MAX_ERROS) return { erro: MSG_BLOQUEADO };
-    return { erro: `Senha incorreta. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
+    return { erro: `${usuario ? "Usuário ou senha incorretos" : "Senha incorreta"}. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
   }
   if (temFalhas) await limparFalhas(chave);
-  (await cookies()).set(COOKIE, await makeSession(), opcoesDaSessao());
+  (await cookies()).set(COOKIE, pessoa ? await makeSession(pessoa.id, pessoa.versao) : await makeSession(), opcoesDaSessao());
   redirect(voltaSegura(str(f, "volta")));
 }
 
@@ -65,10 +69,60 @@ export async function removerPasskeyAction(f: FormData) {
   if (!(await sessaoValida())) return;
   const id = str(f, "id");
   if (!id) return;
-  await mutate((d) => {
+  const restam = await mutate((d) => {
     d.passkeys = d.passkeys.filter((p) => p.id !== id);
+    return d.passkeys.length;
   });
+  await marcarPasskey(await usuarioAtual(), restam > 0);
   done();
+}
+
+// ───────── pessoas (só o administrador) ─────────
+
+type Resp = { erro?: string; msg?: string } | undefined;
+
+export async function criarPessoaAction(_: Resp, f: FormData): Promise<Resp> {
+  await exigirAdmin();
+  const r = await criarUsuario(str(f, "nome"), str(f, "login"), str(f, "senha"));
+  if (r.erro) return { erro: r.erro };
+  done();
+  return { msg: `Pronto. ${r.usuario!.nome} entra com o usuário “${r.usuario!.login}” e a senha que você criou.` };
+}
+
+export async function redefinirSenhaPessoaAction(_: Resp, f: FormData): Promise<Resp> {
+  await exigirAdmin();
+  const v = await definirSenha(str(f, "id"), str(f, "senha"));
+  if (v == null) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
+  done();
+  return { msg: "Senha nova salva. Os aparelhos onde a pessoa estava saem e ela entra de novo com a senha nova." };
+}
+
+export async function ativarPessoaAction(f: FormData) {
+  await exigirAdmin();
+  await definirAtivo(str(f, "id"), str(f, "ativo") === "1");
+  done();
+}
+
+export async function apagarPessoaAction(f: FormData) {
+  await exigirAdmin();
+  if (str(f, "confirma") !== "APAGAR") return;
+  await apagarUsuario(str(f, "id"));
+  done();
+}
+
+/** A própria pessoa troca a senha (o administrador usa a senha do app, que fica na Vercel). */
+export async function trocarMinhaSenhaAction(_: Resp, f: FormData): Promise<Resp> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN) return { erro: "A senha do administrador fica na Vercel (APP_PASSWORD)." };
+  const eu = (await listarUsuarios(true)).find((u) => u.id === uid);
+  if (!eu) return { erro: "Entre de novo." };
+  if (!(await confereSenha(str(f, "atual"), eu.senha))) return { erro: "A senha atual não confere." };
+  const v = await definirSenha(uid, str(f, "nova"));
+  if (v == null) return { erro: `A senha nova precisa ter pelo menos ${SENHA_MIN} caracteres.` };
+  // continua neste aparelho com a sessão nova; os outros saem
+  (await cookies()).set(COOKIE, await makeSession(uid, v), opcoesDaSessao());
+  done();
+  return { msg: "Senha trocada. Os outros aparelhos vão pedir a senha nova." };
 }
 
 // ───────── lançamento rápido (igual ao WhatsApp) ─────────
@@ -289,6 +343,7 @@ export async function importAction(_: { msg?: string; erro?: string } | undefine
 // ───────── Claude ─────────
 
 export async function saveAiAction(_: { msg?: string; erro?: string } | undefined, f: FormData) {
+  await exigirAdmin();
   const key = str(f, "chave");
   const model = MODELOS.some((m) => m.id === str(f, "modelo")) ? str(f, "modelo") : undefined;
   const limit = parseValorCampo(f.get("limite"));
@@ -310,6 +365,7 @@ export async function saveAiAction(_: { msg?: string; erro?: string } | undefine
 }
 
 export async function removeAiKeyAction() {
+  await exigirAdmin();
   await mutate((d) => {
     delete d.secrets.anthropic;
   });
@@ -325,6 +381,7 @@ async function baseUrl(): Promise<string> {
 }
 
 export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean; erro?: string } | undefined, f: FormData) {
+  await exigirAdmin();
   const token = str(f, "token");
   const appSecret = str(f, "appSecret");
   const numero = normalizeBR(str(f, "numero"));
@@ -359,6 +416,7 @@ export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean
 }
 
 export async function disconnectWhatsappAction() {
+  await exigirAdmin();
   await mutate((d) => {
     delete d.secrets.waToken;
     delete d.secrets.waAppSecret;
@@ -650,10 +708,10 @@ export async function fotoConversaAction(f: FormData) {
 export async function audioConversaAction(f: FormData) {
   const arq = f.get("audio");
   if (!(arq instanceof File) || arq.size === 0) return { ...(await conversaAction()), erro: null as string | null };
-  const doc = await readDoc();
+  const doc = await readDocDe(ADMIN);
   const { decrypt } = await import("@/lib/secrets");
   const chave = decrypt(doc.secrets.sttKey);
-  if (!chave) return { ...(await conversaAction()), erro: "Para usar áudio, coloque a chave de transcrição em Ajustes → Áudio." };
+  if (!chave) return { ...(await conversaAction()), erro: (await souAdmin()) ? "Para usar áudio, coloque a chave de transcrição em Ajustes → Áudio." : "O áudio ainda não foi ligado pelo administrador." };
   const { transcrever } = await import("@/lib/stt");
   let texto = "";
   try {
@@ -668,6 +726,7 @@ export async function audioConversaAction(f: FormData) {
 }
 
 export async function saveSttAction(_: { msg?: string; erro?: string } | undefined, f: FormData): Promise<{ msg?: string; erro?: string }> {
+  await exigirAdmin();
   const provedor = str(f, "provedor") === "openai" ? "openai" : "groq";
   const chave = str(f, "chave");
   await mutate((d) => {
@@ -679,6 +738,7 @@ export async function saveSttAction(_: { msg?: string; erro?: string } | undefin
 }
 
 export async function removeSttAction() {
+  await exigirAdmin();
   await mutate((d) => {
     delete d.secrets.sttKey;
   });
@@ -688,6 +748,7 @@ export async function removeSttAction() {
 // ───────── WhatsApp: o app puxa conversa ─────────
 
 export async function modeloWhatsappAction(_: { msg?: string; erro?: string } | undefined, f: FormData) {
+  await exigirAdmin();
   const { criarModelo, statusModelo } = await import("@/lib/whatsapp");
   const cfg = waConfig(await readDoc());
   try {

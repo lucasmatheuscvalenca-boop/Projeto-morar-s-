@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { ADMIN, BLOQUEADO, usuarioAtual } from "@/lib/store";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
@@ -32,12 +34,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const jar = await cookies();
   const t = themeById(jar.get(THEME_COOKIE)?.value);
   const oculto = jar.get(OCULTAR_COOKIE)?.value === "1";
+  // pessoa desativada ou senha trocada em outro aparelho: sai e pede para entrar de novo
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) redirect("/sair");
+  const whatsapp = uid === ADMIN;
   return (
     <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined}>
       <body>
-        <Nav />
+        <Nav whatsapp={whatsapp} />
         <div className="app-main">{children}</div>
-        <Rail />
+        <Rail whatsapp={whatsapp} />
         <SwRegister />
       </body>
     </html>

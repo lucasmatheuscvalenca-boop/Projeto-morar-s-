@@ -7,6 +7,8 @@ import { previaAjusteMeses, type Alteracao } from "@/lib/ajusteMeses";
 import { monthLabel } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
+import { souAdmin } from "@/lib/store";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +34,8 @@ function Lista({ titulo, nota, itens }: { titulo: string; nota?: string; itens: 
 /** Ajuste dos meses: revisar e aplicar (ou desfazer). */
 export default async function Ajuste({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
   const { ok } = await searchParams;
+  // o ajuste é só para os dados antigos do administrador (vindos da planilha)
+  if (!(await souAdmin())) redirect("/");
   const { doc } = await getComputed();
   const s = doc.settings;
   const aplicado = doc.ajusteMeses?.aplicadoEm;

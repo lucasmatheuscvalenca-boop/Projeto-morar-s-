@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { runText } from "@/lib/commands";
 import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
-import { mutate, readDoc, trimTail } from "@/lib/store";
+import { mutate, readDoc, trimTail , ADMIN, comUsuario } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { decrypt } from "@/lib/secrets";
 import { transcrever } from "@/lib/stt";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 // Verificação do webhook (a Meta chama quando o webhook é registrado)
-export async function GET(req: NextRequest) {
+async function getWa(req: NextRequest) {
   const p = req.nextUrl.searchParams;
   const cfg = waConfig(await readDoc());
   if (cfg.verifyToken && p.get("hub.mode") === "subscribe" && p.get("hub.verify_token") === cfg.verifyToken) {
@@ -77,7 +77,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function postWa(req: NextRequest) {
   const raw = await req.text();
   const doc = await readDoc();
   const cfg = waConfig(doc);
@@ -115,3 +115,7 @@ export async function POST(req: NextRequest) {
     });
   return NextResponse.json({ ok: true });
 }
+
+// O WhatsApp é só do administrador: tudo aqui lê e grava os dados dele.
+export const GET = (req: NextRequest) => comUsuario(ADMIN, () => getWa(req));
+export const POST = (req: NextRequest) => comUsuario(ADMIN, () => postWa(req));
