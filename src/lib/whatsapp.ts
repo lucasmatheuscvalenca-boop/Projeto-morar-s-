@@ -1,11 +1,8 @@
-// WhatsApp Cloud API (Meta). Docs: developers.facebook.com/docs/whatsapp/cloud-api
+// WhatsApp Cloud API (Meta).
 import crypto from "node:crypto";
+import type { WaEffective } from "./config";
 
-export function whatsappConfigured(): boolean {
-  return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
-}
-
-const version = () => process.env.WHATSAPP_API_VERSION || "v26.0";
+const GRAPH = "https://graph.facebook.com";
 
 /** Confere a assinatura X-Hub-Signature-256 que a Meta manda em cada webhook. */
 export function verifySignature(rawBody: string, header: string | null, secret: string): boolean {
@@ -33,6 +30,12 @@ export function sameNumber(a: string, b: string): boolean {
   return Boolean(bx && by && bx.ddd === by.ddd && bx.tail === by.tail);
 }
 
+export function normalizeBR(n: string): string {
+  let d = digits(n);
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  return d;
+}
+
 export interface IncomingMessage {
   id: string;
   from: string;
@@ -56,25 +59,139 @@ export function extractMessages(payload: any): IncomingMessage[] {
   return out;
 }
 
-async function graph(body: unknown): Promise<void> {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  if (!token || !phoneId) {
-    console.log("[whatsapp] sem WHATSAPP_TOKEN/WHATSAPP_PHONE_NUMBER_ID — mensagem não enviada:", JSON.stringify(body));
+async function graph(cfg: WaEffective, pathPart: string, init: { method?: string; body?: unknown; query?: Record<string, string>; token?: string } = {}) {
+  const url = new URL(`${GRAPH}/${cfg.apiVersion}/${pathPart}`);
+  for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
+  const token = init.token ?? cfg.token;
+  const res = await fetch(url, {
+    method: init.method ?? "GET",
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body ? { "Content-Type": "application/json" } : {}) },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+  });
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = json?.error?.error_user_msg || json?.error?.message || `erro ${res.status}`;
+    throw new Error(msg);
+  }
+  return json;
+}
+
+export async function sendText(cfg: WaEffective, to: string, text: string): Promise<void> {
+  if (!cfg.token || !cfg.phoneNumberId) {
+    console.log("[whatsapp] não configurado — mensagem não enviada:", text.slice(0, 200));
     return;
   }
-  const res = await fetch(`https://graph.facebook.com/${version()}/${phoneId}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) console.error("[whatsapp] erro", res.status, await res.text().catch(() => ""));
+  try {
+    await graph(cfg, `${cfg.phoneNumberId}/messages`, {
+      method: "POST",
+      body: { messaging_product: "whatsapp", recipient_type: "individual", to: digits(to), type: "text", text: { preview_url: false, body: text.slice(0, 4000) } },
+    });
+  } catch (e) {
+    console.error("[whatsapp] erro ao enviar:", e instanceof Error ? e.message : e);
+  }
 }
 
-export async function sendText(to: string, text: string): Promise<void> {
-  await graph({ messaging_product: "whatsapp", recipient_type: "individual", to: digits(to), type: "text", text: { preview_url: false, body: text.slice(0, 4000) } });
+export async function markRead(cfg: WaEffective, messageId: string): Promise<void> {
+  if (!cfg.token || !cfg.phoneNumberId) return;
+  await graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: { messaging_product: "whatsapp", status: "read", message_id: messageId } }).catch(() => {});
 }
 
-export async function markRead(messageId: string): Promise<void> {
-  await graph({ messaging_product: "whatsapp", status: "read", message_id: messageId });
+// ───────── conexão automática ─────────
+
+export interface SetupResult {
+  ok: boolean;
+  passos: string[];
+  appId?: string;
+  wabaId?: string;
+  phoneNumberId?: string;
+  displayNumber?: string;
+  webhookOk?: boolean;
+}
+
+/**
+ * Com o token e a chave secreta do app, descobre o resto sozinho
+ * (app, conta do WhatsApp Business e número) e registra o webhook.
+ */
+export async function autoSetup(cfg: WaEffective, callbackUrl: string): Promise<SetupResult> {
+  const passos: string[] = [];
+  const r: SetupResult = { ok: false, passos };
+  if (!cfg.token || !cfg.appSecret) {
+    passos.push("Falta o token de acesso ou a chave secreta do app.");
+    return r;
+  }
+  let appId = cfg.appId ?? undefined;
+  let wabaId = cfg.wabaId ?? undefined;
+  try {
+    const dbg = await graph(cfg, "debug_token", { query: { input_token: cfg.token, access_token: cfg.token }, token: "" });
+    const data = dbg?.data ?? {};
+    if (data.is_valid === false) throw new Error("token inválido ou expirado");
+    appId = appId || (data.app_id ? String(data.app_id) : undefined);
+    const scopes: any[] = data.granular_scopes ?? [];
+    const waba = scopes.find((s) => s.scope === "whatsapp_business_management")?.target_ids?.[0] ?? scopes.find((s) => s.scope === "whatsapp_business_messaging")?.target_ids?.[0];
+    wabaId = wabaId || (waba ? String(waba) : undefined);
+    passos.push(`Token válido${data.expires_at === 0 ? " (permanente)" : data.expires_at ? ` (expira em ${new Date(data.expires_at * 1000).toLocaleDateString("pt-BR")})` : ""}.`);
+  } catch (e) {
+    passos.push(`Não consegui ler o token: ${e instanceof Error ? e.message : e}.`);
+  }
+  if (!appId || !wabaId) {
+    passos.push("Não achei o app ou a conta do WhatsApp Business pelo token. Preencha o App ID e o WABA ID em “Campos avançados”.");
+    return { ...r, appId, wabaId };
+  }
+  r.appId = appId;
+  r.wabaId = wabaId;
+
+  try {
+    const nums = await graph(cfg, `${wabaId}/phone_numbers`, { query: { fields: "id,display_phone_number,verified_name" } });
+    const n = (nums?.data ?? []).find((x: any) => !cfg.phoneNumberId || x.id === cfg.phoneNumberId) ?? nums?.data?.[0];
+    if (n) {
+      r.phoneNumberId = String(n.id);
+      r.displayNumber = n.display_phone_number;
+      passos.push(`Número do app: ${n.display_phone_number}${n.verified_name ? ` (${n.verified_name})` : ""}.`);
+    } else passos.push("A conta do WhatsApp Business não tem número.");
+  } catch (e) {
+    passos.push(`Não consegui listar os números: ${e instanceof Error ? e.message : e}.`);
+  }
+
+  try {
+    await graph(cfg, `${appId}/subscriptions`, {
+      method: "POST",
+      token: "",
+      query: {
+        object: "whatsapp_business_account",
+        callback_url: callbackUrl,
+        verify_token: cfg.verifyToken ?? "",
+        fields: "messages",
+        include_values: "true",
+        access_token: `${appId}|${cfg.appSecret}`,
+      },
+    });
+    passos.push("Webhook registrado na Meta.");
+    r.webhookOk = true;
+  } catch (e) {
+    passos.push(`A Meta recusou o webhook: ${e instanceof Error ? e.message : e}.`);
+    r.webhookOk = false;
+  }
+
+  try {
+    await graph(cfg, `${wabaId}/subscribed_apps`, { method: "POST" });
+    passos.push("App inscrito para receber as mensagens.");
+  } catch (e) {
+    passos.push(`Não consegui inscrever o app na conta: ${e instanceof Error ? e.message : e}.`);
+    r.webhookOk = false;
+  }
+  r.ok = Boolean(r.phoneNumberId && r.webhookOk);
+  return r;
+}
+
+/** Manda o modelo "hello_world" (funciona mesmo fora da janela de 24h) para abrir a conversa. */
+export async function sendHello(cfg: WaEffective, to: string): Promise<string | null> {
+  try {
+    await graph(cfg, `${cfg.phoneNumberId}/messages`, {
+      method: "POST",
+      body: { messaging_product: "whatsapp", to: digits(to), type: "template", template: { name: "hello_world", language: { code: "en_US" } } },
+    });
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
 }

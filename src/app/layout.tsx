@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { Nav } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
+import { THEME_COOKIE, themeById } from "@/lib/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,24 +10,25 @@ export const metadata: Metadata = {
   description: "Meu controle financeiro pessoal",
   manifest: "/manifest.webmanifest",
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "Controle", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Controle", statusBarStyle: "black-translucent" },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   formatDetection: { telephone: false },
 };
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f6f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#0d1311" },
-  ],
-};
+export async function generateViewport(): Promise<Viewport> {
+  const t = themeById((await cookies()).get(THEME_COOKIE)?.value);
+  return { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: t.cor };
+}
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const t = themeById((await cookies()).get(THEME_COOKIE)?.value);
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" data-theme={t.id}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link rel="stylesheet" href={`https://fonts.googleapis.com/css2?${t.fontes}&display=swap`} />
+      </head>
       <body>
         {children}
         <Nav />

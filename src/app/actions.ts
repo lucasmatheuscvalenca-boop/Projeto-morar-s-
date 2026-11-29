@@ -1,18 +1,23 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { recordUsage, testKey } from "@/lib/ai";
 import { COOKIE, makeSession, MAX_AGE, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
+import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import { addMonths, isMonthKey, monthKeyOf, parseISO, todayISO } from "@/lib/dates";
 import { STATUS_GANHO, TIPOS_GANHO, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { parseValorCampo } from "@/lib/money";
 import {
-  addBill, addHoliday, addIncome, deleteBill, deleteHoliday, deleteIncome, deleteRecurring, ensureMonth,
-  importBackup, loadSettings, logAction, saveRecurring, saveSettings, setGuardado, setRecurringPaid, undoLast,
-  updateBill, updateIncome,
+  act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, ops, saveRecurring,
+  saveSettings, undoLast,
 } from "@/lib/repo";
+import { encrypt } from "@/lib/secrets";
+import { mutate, readDoc } from "@/lib/store";
+import { THEME_COOKIE, THEMES } from "@/lib/themes";
+import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string) => {
@@ -65,14 +70,9 @@ export async function addBillAction(f: FormData) {
   const data = str(f, "data");
   const month = isMonthKey(str(f, "month")) ? str(f, "month") : /^\d{4}-\d{2}-\d{2}$/.test(data) ? monthKeyOf(data) : monthKeyOf(todayISO());
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data) ? parseISO(data).d : int(f, "dia");
-  const { undo } = await addBill({
-    month, conta, valor, dia,
-    tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável",
-    pago: f.get("pago") === "on",
-    noCartao: f.get("noCartao") === "on",
-    origem: "app",
-  });
-  await logAction("app", `Lançado: ${conta} ${valor}`, undo);
+  await act("app", `Lançado: ${conta}`, (d) =>
+    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app" }),
+  );
   done();
   if (str(f, "volta")) redirect(str(f, "volta"));
 }
@@ -81,29 +81,23 @@ export async function saveBillAction(f: FormData) {
   const id = int(f, "id");
   const valor = parseValorCampo(f.get("valor"));
   if (!id || valor == null) return;
-  await updateBill(id, {
-    conta: str(f, "conta") || "Conta",
-    valor,
-    dia: int(f, "dia"),
-    tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável",
-    pago: f.get("pago") === "on",
-    noCartao: f.get("noCartao") === "on",
-  });
+  await act("app", `Conta editada: ${str(f, "conta")}`, (d) =>
+    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on" }),
+  );
   done();
 }
 
 export async function toggleBillAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  await updateBill(id, { pago: str(f, "pago") === "1" });
+  await act("app", str(f, "pago") === "1" ? "Conta marcada como paga" : "Conta desmarcada", (d) => ops.updateBill(d, id, { pago: str(f, "pago") === "1" }));
   done();
 }
 
 export async function deleteBillAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  const undo = await deleteBill(id);
-  await logAction("app", "Conta apagada", undo);
+  await act("app", "Conta apagada", (d) => ops.deleteBill(d, id));
   done();
 }
 
@@ -113,7 +107,7 @@ export async function toggleRecurringAction(f: FormData) {
   const id = int(f, "id");
   const month = str(f, "month");
   if (!id || !isMonthKey(month)) return;
-  await setRecurringPaid(id, month, str(f, "pago") === "1");
+  await act("app", str(f, "pago") === "1" ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => ops.setRecurringPaid(d, id, month, str(f, "pago") === "1"));
   done();
 }
 
@@ -162,15 +156,16 @@ export async function saveIncomeAction(f: FormData) {
   const month = str(f, "month");
   const fields = incomeFields(f);
   if (id) {
-    const patch: Parameters<typeof updateIncome>[1] = { ...fields };
+    const patch: Parameters<typeof ops.updateIncome>[2] = { ...fields };
     if (f.get("auto") === "1") {
-      // linha automática: só status, valor recebido e observação
-      delete patch.descricao; delete patch.tipo; delete patch.valorSistema; delete patch.ganhoManual;
+      delete patch.descricao;
+      delete patch.tipo;
+      delete patch.valorSistema;
+      delete patch.ganhoManual;
     }
-    await updateIncome(id, patch);
+    await act("app", `Ganho editado: ${fields.descricao}`, (d) => ops.updateIncome(d, id, patch));
   } else if (isMonthKey(month)) {
-    const { undo } = await addIncome({ month, ...fields });
-    await logAction("app", `Ganho: ${fields.descricao}`, undo);
+    await act("app", `Ganho: ${fields.descricao}`, (d) => ops.addIncome(d, { month, ...fields }));
   }
   done();
 }
@@ -178,16 +173,14 @@ export async function saveIncomeAction(f: FormData) {
 export async function receiveIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  const undo = await updateIncome(id, { status: "Recebido", valorRecebido: null });
-  await logAction("app", "Ganho recebido", undo);
+  await act("app", "Ganho recebido", (d) => ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null }));
   done();
 }
 
 export async function deleteIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  const undo = await deleteIncome(id);
-  await logAction("app", "Ganho apagado", undo);
+  await act("app", "Ganho apagado", (d) => ops.deleteIncome(d, id));
   done();
 }
 
@@ -196,8 +189,8 @@ export async function deleteIncomeAction(f: FormData) {
 export async function saveGuardadoAction(f: FormData) {
   const month = str(f, "month");
   if (!isMonthKey(month)) return;
-  const undo = await setGuardado(month, parseValorCampo(f.get("guardado")));
-  await logAction("app", "Guardado atualizado", undo);
+  const v = parseValorCampo(f.get("guardado"));
+  await act("app", "Guardado atualizado", (d) => ops.setGuardado(d, month, v));
   done();
 }
 
@@ -226,6 +219,16 @@ export async function saveSettingsAction(f: FormData) {
   done();
 }
 
+export async function setThemeAction(f: FormData) {
+  const t = str(f, "tema");
+  if (!THEMES.some((x) => x.id === t)) return;
+  await mutate((d) => {
+    d.theme = t;
+  });
+  (await cookies()).set(THEME_COOKIE, t, { httpOnly: false, sameSite: "lax", maxAge: 60 * 60 * 24 * 800, path: "/" });
+  done();
+}
+
 export async function addHolidayAction(f: FormData) {
   const date = str(f, "date");
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) await addHoliday(date, str(f, "nome") || "Feriado");
@@ -246,8 +249,87 @@ export async function importAction(_: { msg?: string; erro?: string } | undefine
     if (!text) return { erro: "Escolha o arquivo de backup (.json)." };
     await importBackup(JSON.parse(text));
     done();
-    return { msg: "Dados importados com sucesso." };
+    return { msg: "Dados importados." };
   } catch (e) {
     return { erro: e instanceof Error ? e.message : "Não consegui importar." };
   }
+}
+
+// ───────── Claude ─────────
+
+export async function saveAiAction(_: { msg?: string; erro?: string } | undefined, f: FormData) {
+  const key = str(f, "chave");
+  const model = MODELOS.some((m) => m.id === str(f, "modelo")) ? str(f, "modelo") : undefined;
+  const limit = parseValorCampo(f.get("limite"));
+  const periodo = str(f, "periodo") === "mensal" ? "mensal" : "total";
+  const doc = await readDoc();
+  const modelo = model ?? doc.ai.model;
+  if (key) {
+    if (!key.startsWith("sk-ant-")) return { erro: "Isso não parece uma chave da API do Claude (começa com sk-ant-)." };
+    const t = await testKey(key, modelo);
+    if (!t.ok) return { erro: t.erro };
+    if (t.costUsd) await recordUsage(t.costUsd, todayISO());
+  }
+  await mutate((d) => {
+    if (key) d.secrets.anthropic = encrypt(key);
+    d.ai = { model: modelo, limitUsd: limit != null && limit > 0 ? limit : d.ai.limitUsd, periodo };
+  });
+  done();
+  return { msg: key ? "Chave testada e salva. O Claude já está lendo suas mensagens." : "Configuração salva." };
+}
+
+export async function removeAiKeyAction() {
+  await mutate((d) => {
+    delete d.secrets.anthropic;
+  });
+  done();
+}
+
+// ───────── WhatsApp ─────────
+
+async function baseUrl(): Promise<string> {
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  const h = await headers();
+  return `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+}
+
+export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean; erro?: string } | undefined, f: FormData) {
+  const token = str(f, "token");
+  const appSecret = str(f, "appSecret");
+  const numero = normalizeBR(str(f, "numero"));
+  if (numero.length < 12) return { erro: "Informe o seu número de celular com DDD." };
+  await mutate((d) => {
+    if (token) d.secrets.waToken = encrypt(token);
+    if (appSecret) d.secrets.waAppSecret = encrypt(appSecret);
+    d.whatsapp.allowedNumber = numero;
+    d.whatsapp.verifyToken = d.whatsapp.verifyToken || newVerifyToken();
+    if (str(f, "appId")) d.whatsapp.appId = str(f, "appId");
+    if (str(f, "wabaId")) d.whatsapp.wabaId = str(f, "wabaId");
+    if (str(f, "phoneNumberId")) d.whatsapp.phoneNumberId = str(f, "phoneNumberId");
+  });
+  const cfg = waConfig(await readDoc());
+  const r = await autoSetup(cfg, `${await baseUrl()}/api/whatsapp`);
+  await mutate((d) => {
+    if (r.appId) d.whatsapp.appId = r.appId;
+    if (r.wabaId) d.whatsapp.wabaId = r.wabaId;
+    if (r.phoneNumberId) d.whatsapp.phoneNumberId = r.phoneNumberId;
+    if (r.displayNumber) d.whatsapp.displayNumber = r.displayNumber;
+    d.whatsapp.webhookOk = Boolean(r.webhookOk);
+    d.whatsapp.checkedAt = new Date().toISOString();
+  });
+  if (r.ok) {
+    const erro = await sendHello(waConfig(await readDoc()), numero);
+    r.passos.push(erro ? `Não consegui mandar a mensagem de teste: ${erro}` : "Mandei uma mensagem de teste para o seu WhatsApp. Responda “oi” para começar.");
+  }
+  done();
+  return { passos: r.passos, ok: r.ok };
+}
+
+export async function disconnectWhatsappAction() {
+  await mutate((d) => {
+    delete d.secrets.waToken;
+    delete d.secrets.waAppSecret;
+    d.whatsapp = { allowedNumber: d.whatsapp.allowedNumber, verifyToken: d.whatsapp.verifyToken };
+  });
+  done();
 }

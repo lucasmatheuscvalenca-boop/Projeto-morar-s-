@@ -1,15 +1,13 @@
-// Opcional: com ANTHROPIC_API_KEY, o Claude entende mensagens mais livres.
-// Sem a chave (ou se der erro), o app usa o parser próprio (parser.ts).
+// Com a chave da API do Claude, o app entende mensagens mais livres.
+// Sem chave, com o limite de gasto atingido ou se der erro, usa o leitor próprio (parser.ts).
 
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { addDays } from "./dates";
+import { custoUsd } from "./config";
+import { addDays, monthKeyOf } from "./dates";
 import type { Intent } from "./parser";
-
-export function aiConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
-}
+import { mutate } from "./store";
 
 const Acao = z.object({
   tipo: z.enum([
@@ -57,18 +55,30 @@ Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}`;
 
 const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
 
-export async function aiParse(text: string, ctx: AiContext): Promise<Intent[]> {
-  const client = new Anthropic({ timeout: 25_000, maxRetries: 1 });
+/** Soma o custo da chamada ao total usado (para respeitar o limite de gasto). */
+export async function recordUsage(costUsd: number, today: string): Promise<void> {
+  await mutate((d) => {
+    const m = monthKeyOf(today);
+    d.aiUsage.totalUsd = Math.round((d.aiUsage.totalUsd + costUsd) * 1e6) / 1e6;
+    d.aiUsage.byMonth[m] = Math.round(((d.aiUsage.byMonth[m] ?? 0) + costUsd) * 1e6) / 1e6;
+    d.aiUsage.calls += 1;
+    d.aiUsage.lastAt = new Date().toISOString();
+  });
+}
+
+export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: string; model: string }): Promise<{ intents: Intent[]; costUsd: number }> {
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 25_000, maxRetries: 1 });
   const res = await client.messages.parse({
-    model: process.env.ANTHROPIC_MODEL || "claude-opus-5-5",
+    model: opts.model,
     max_tokens: 4000,
     output_config: { effort: "low", format: zodOutputFormat(Saida) },
     system: systemPrompt(ctx),
     messages: [{ role: "user", content: text }],
   });
-  if (res.stop_reason === "refusal") throw new Error("O modelo recusou a mensagem");
+  const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
+  if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
   const out = res.parsed_output;
-  if (!out) throw new Error("Resposta sem JSON válido");
+  if (!out) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
 
   const intents: Intent[] = [];
   for (const a of out.acoes) {
@@ -109,5 +119,20 @@ export async function aiParse(text: string, ctx: AiContext): Promise<Intent[]> {
         intents.push({ kind: "desconhecido", texto: text });
     }
   }
-  return intents.length ? intents : [{ kind: "desconhecido", texto: text }];
+  return { intents: intents.length ? intents : [{ kind: "desconhecido", texto: text }], costUsd };
+}
+
+/** Testa a chave com uma chamada mínima. */
+export async function testKey(apiKey: string, model: string): Promise<{ ok: boolean; erro?: string; costUsd: number }> {
+  try {
+    const client = new Anthropic({ apiKey, timeout: 20_000, maxRetries: 0 });
+    const r = await client.messages.create({ model, max_tokens: 1000, output_config: { effort: "low" }, messages: [{ role: "user", content: "Responda só: ok" }] });
+    return { ok: true, costUsd: custoUsd(model, r.usage.input_tokens ?? 0, r.usage.output_tokens ?? 0) };
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) return { ok: false, erro: "Chave inválida.", costUsd: 0 };
+    if (e instanceof Anthropic.PermissionDeniedError) return { ok: false, erro: "A chave não tem permissão para este modelo.", costUsd: 0 };
+    if (e instanceof Anthropic.RateLimitError) return { ok: false, erro: "Limite de uso da conta atingido.", costUsd: 0 };
+    if (e instanceof Anthropic.APIError) return { ok: false, erro: `A API respondeu ${e.status}.`, costUsd: 0 };
+    return { ok: false, erro: "Não consegui falar com a API do Claude.", costUsd: 0 };
+  }
 }

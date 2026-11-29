@@ -1,60 +1,122 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, logoutAction, saveSettingsAction, undoAction } from "@/app/actions";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveSettingsAction, setThemeAction, undoAction } from "@/app/actions";
 import { PushManager } from "@/components/PushManager";
-import { Chip, Section } from "@/components/ui";
-import { aiConfigured } from "@/lib/ai";
+import { Bar, Chip, Section } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
+import { aiState, MODELOS, waConfig } from "@/lib/config";
 import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
-import { countSubscriptions, pushConfigured } from "@/lib/push";
-import { getComputed, recentActions } from "@/lib/repo";
-import { whatsappConfigured } from "@/lib/whatsapp";
+import { pushConfigured } from "@/lib/push";
+import { getComputed } from "@/lib/repo";
+import { storageName } from "@/lib/store";
+import { THEMES, themeById } from "@/lib/themes";
+import { AiForm, WhatsappForm } from "./forms";
 import { ImportForm } from "./ImportForm";
 
 export const dynamic = "force-dynamic";
 
-const ok = (b: boolean) => <Chip tone={b ? "good" : "warn"}>{b ? "Configurado" : "Falta configurar"}</Chip>;
+const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const SWATCH: Record<string, string[]> = {
+  planilha: ["#FFFFFF", "#F3F4F6", "#D1D5DB", "#DCFCE7", "#FEE2E2"],
+  noite: ["#121417", "#1B1E23", "#2B3038", "#0F2A1C", "#2E1515"],
+};
 
 export default async function Ajustes() {
-  const { ds } = await getComputed();
+  const { doc } = await getComputed();
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "seu-app.vercel.app";
-  const proto = h.get("x-forwarded-proto") ?? "https";
-  const base = `${proto}://${host}`;
-  const [aparelhos, acoes] = await Promise.all([countSubscriptions(), recentActions(8)]);
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  const base = `https://${host}`;
   const ano = parseISO(todayISO()).y;
   const nacionais = [...nationalHolidays(ano), ...nationalHolidays(ano + 1)].filter((x) => x.date >= todayISO()).slice(0, 8);
-  const s = ds.settings;
-  const numero = process.env.WHATSAPP_ALLOWED_NUMBER;
+  const s = doc.settings;
+  const wa = waConfig(doc);
+  const waConectado = Boolean(wa.token && wa.appSecret && wa.phoneNumberId);
+  const ai = aiState(doc);
+  const tema = themeById(doc.theme ?? h.get("cookie")?.match(/cf_tema=(\w+)/)?.[1]);
+  const acoes = [...doc.actions].reverse().slice(0, 8);
 
   return (
     <main className="wrap">
-      <header className="top"><h1>Ajustes</h1></header>
+      <header className="top"><div><div className="eyebrow">Configurações</div><h1>Ajustes</h1></div></header>
 
-      <Section title="Notificações no celular" aside={`${aparelhos} ${aparelhos === 1 ? "aparelho" : "aparelhos"}`}>
+      <Section title="Aparência" aside={tema.nome}>
+        <div className="list">
+          {THEMES.map((t) => (
+            <form action={setThemeAction} key={t.id}>
+              <input type="hidden" name="tema" value={t.id} />
+              <button className="item" style={{ width: "100%", textAlign: "left", background: "transparent", border: 0, borderTop: t.id === THEMES[0].id ? 0 : undefined, cursor: "pointer" }}>
+                <span className="row" style={{ gap: 3 }}>
+                  {SWATCH[t.id].map((c) => <i key={c} style={{ width: 12, height: 28, borderRadius: 3, background: c, border: "1px solid var(--line)" }} />)}
+                </span>
+                <span className="grow">
+                  <span className="title" style={{ display: "block" }}>{t.nome}</span>
+                  <span className="meta" style={{ display: "block" }}>{t.descricao}</span>
+                </span>
+                {t.id === tema.id ? <Chip tone="accent">Em uso</Chip> : <span className="linkbtn small">Usar</span>}
+              </button>
+            </form>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Notificações no celular" aside={`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}>
         <div className="card stack">
           <PushManager publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           <details>
             <summary className="linkbtn">Como instalar o app no celular</summary>
             <ol className="steps small">
-              <li><b>Samsung / Android:</b> abra este endereço no Chrome ou Samsung Internet → menu ⋮ → <i>Adicionar à tela inicial</i> / <i>Instalar app</i>.</li>
-              <li><b>iPhone:</b> abra no Safari → botão Compartilhar → <i>Adicionar à Tela de Início</i>. Abra pelo ícone e ligue as notificações aqui (precisa do iOS 16.4 ou mais novo).</li>
-              <li>Ligue as notificações em cada aparelho que quiser receber.</li>
+              <li><b>Samsung / Android:</b> abra este endereço no Chrome ou Samsung Internet, menu ⋮, <i>Adicionar à tela inicial</i>.</li>
+              <li><b>iPhone:</b> abra no Safari, botão Compartilhar, <i>Adicionar à Tela de Início</i>. Abra pelo ícone e ligue as notificações aqui.</li>
             </ol>
           </details>
         </div>
       </Section>
 
-      <Section title="WhatsApp" aside={ok(whatsappConfigured())}>
+      <Section title="WhatsApp" aside={waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}>
         <div className="card stack small">
-          <div>Mande mensagens para o número do WhatsApp do app e tudo cai aqui na hora.{numero ? <> Só o número <b>+{numero}</b> pode lançar.</> : null}</div>
-          <div>URL do webhook para colar na Meta:<br /><code>{`${base}/api/whatsapp`}</code></div>
-          <div>Assinatura (App Secret): {ok(Boolean(process.env.WHATSAPP_APP_SECRET))} · Claude para mensagens livres: {aiConfigured() ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado (usa o leitor próprio)</Chip>}</div>
+          {waConectado ? (
+            <div>
+              Mande mensagens para <b>{doc.whatsapp.displayNumber ?? "o número do app"}</b> do seu celular <b>+{wa.allowedNumber}</b>.
+              {doc.whatsapp.webhookOk === false && <div className="notice" style={{ marginTop: 8 }}>O webhook não foi confirmado pela Meta. Clique em Reconectar.</div>}
+            </div>
+          ) : (
+            <details open>
+              <summary className="linkbtn">O que pegar na Meta (uma vez só)</summary>
+              <ol className="steps">
+                <li>Em <b>developers.facebook.com</b>: Criar app, caso de uso <i>Conectar-se a clientes pelo WhatsApp</i>.</li>
+                <li>Em <i>WhatsApp → Configuração da API</i>, adicione e confirme o seu celular como destinatário.</li>
+                <li>Em <b>business.facebook.com</b>: <i>Usuários do sistema</i> → Adicionar (Admin) → atribua o app e a conta do WhatsApp → <i>Gerar token</i> com <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>, validade <i>Nunca</i>.</li>
+                <li>No app da Meta: <i>Configurações → Básico → Chave secreta do app</i>.</li>
+                <li>Cole os dois abaixo com o seu número. O resto (webhook, número, teste) o app faz sozinho.</li>
+              </ol>
+            </details>
+          )}
+          <WhatsappForm numero={wa.allowedNumber ?? ""} conectado={waConectado} />
+          <details>
+            <summary className="linkbtn">Dados do webhook (caso precise colar na Meta)</summary>
+            <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
+            <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
+          </details>
           <details>
             <summary className="linkbtn">O que posso mandar</summary>
             <div className="reply" style={{ marginTop: 8 }}>{AJUDA.replace(/[*_]/g, "")}</div>
           </details>
+          {waConectado && <form action={disconnectWhatsappAction}><button className="btn small danger">Desconectar</button></form>}
+        </div>
+      </Section>
+
+      <Section title="Claude no WhatsApp" aside={ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}>
+        <div className="card stack small">
+          <div className="muted">Com a chave, o Claude entende mensagens livres. Sem ela, ou ao bater o limite, o app usa o leitor próprio e continua anotando.</div>
+          <div>
+            <div className="row between"><span>Usado {ai.periodo === "mensal" ? "este mês" : "até agora"}</span><span className="num">{usd(ai.gasto)} de {usd(ai.limit)}</span></div>
+            <div style={{ marginTop: 6 }}><Bar value={ai.limit ? ai.gasto / ai.limit : 0} tone={ai.gasto / Math.max(ai.limit, 0.01) > 0.8 ? "warn" : ""} /></div>
+            <div className="tiny muted" style={{ marginTop: 4 }}>{doc.aiUsage.calls} {doc.aiUsage.calls === 1 ? "mensagem lida" : "mensagens lidas"} · {pct(ai.limit ? ai.gasto / ai.limit : 0)} do limite</div>
+          </div>
+          <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} modelos={MODELOS} />
+          {ai.key && !process.env.ANTHROPIC_API_KEY && <form action={removeAiKeyAction}><button className="btn small danger">Remover chave</button></form>}
         </div>
       </Section>
 
@@ -65,12 +127,12 @@ export default async function Ajustes() {
             <div className={`item ${a.undone ? "done" : ""}`} key={a.id}>
               <div className="grow">
                 <div className="small ellipsis" style={{ textDecoration: a.undone ? "line-through" : undefined }}>{a.summary}</div>
-                <div className="meta">{a.source === "whatsapp" ? "WhatsApp" : "App"} · {new Date(a.created_at).toLocaleString("pt-BR", { timeZone: process.env.APP_TIMEZONE || "America/Recife", dateStyle: "short", timeStyle: "short" })}</div>
+                <div className="meta">{a.source === "whatsapp" ? "WhatsApp" : "App"} · {new Date(a.createdAt).toLocaleString("pt-BR", { timeZone: process.env.APP_TIMEZONE || "America/Recife", dateStyle: "short", timeStyle: "short" })}</div>
               </div>
             </div>
           ))}
         </div>
-        <form action={undoAction} style={{ marginTop: 8 }}><button className="btn small">↩️ Desfazer a última</button></form>
+        <form action={undoAction} style={{ marginTop: 8 }}><button className="btn small">Desfazer a última</button></form>
       </Section>
 
       <Section title="Regras do controle">
@@ -92,9 +154,9 @@ export default async function Ajustes() {
       <Section title="Feriados" aside="usados nos dias úteis">
         <div className="card stack small">
           <div className="muted">Os nacionais (com Carnaval) entram sozinhos. Próximos: {nacionais.map((x) => `${formatDate(x.date).slice(0, 5)} ${x.nome}`).join(" · ")}.</div>
-          {ds.holidays.length > 0 && (
+          {doc.holidays.length > 0 && (
             <div className="list">
-              {ds.holidays.map((x) => (
+              {doc.holidays.map((x) => (
                 <form action={deleteHolidayAction} className="item" key={x.date}>
                   <input type="hidden" name="date" value={x.date} />
                   <div className="grow">{formatDate(x.date)} · {x.nome}</div>
@@ -111,14 +173,15 @@ export default async function Ajustes() {
         </div>
       </Section>
 
-      <Section title="Backup">
+      <Section title="Backup" aside={`dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}>
         <div className="card stack small">
+          <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias).</div>
           <div className="btns">
             <a className="btn small" href="/api/exportar">Baixar backup (.json)</a>
             <a className="btn small" href="/api/exportar?formato=csv">Planilha (.csv)</a>
           </div>
           <hr style={{ margin: "4px 0" }} />
-          <div className="muted">Restaurar um backup (substitui tudo):</div>
+          <div className="muted">Restaurar um backup (substitui os lançamentos):</div>
           <ImportForm />
         </div>
       </Section>

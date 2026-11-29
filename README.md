@@ -44,64 +44,16 @@ Sem nada configurado, um leitor próprio entende essas frases. Com a chave da AP
 
 ---
 
-## Como colocar no ar (uma vez)
+## Como está no ar
 
-Tudo cabe nos planos gratuitos da Vercel (app + cron diário) e do Neon (banco Postgres).
+- **Hospedagem:** Vercel (projeto `controle-financeiro`), com cron diário às 8h de Recife.
+- **Dados:** um documento JSON privado no **Vercel Blob** (leitura sempre da origem e gravação com ETag, para nada se perder quando duas mensagens chegam juntas). Cópia de segurança automática todo dia (120 dias).
+- **WhatsApp e Claude:** configurados em **Ajustes**, dentro do app. As chaves ficam criptografadas (AES-256-GCM).
+- **Claude no WhatsApp:** modelo escolhido em Ajustes, com **limite de gasto** (padrão US$ 20 no total). Ao bater o limite, o app volta para o leitor próprio e continua anotando.
 
-### 1. Projeto e banco na Vercel
+### WhatsApp (uma vez, na Meta)
 
-1. Em [vercel.com](https://vercel.com) → **Add New → Project** → importe este repositório.
-2. No projeto: **Storage → Create → Neon (Postgres)** → conecte ao projeto. Isso cria a variável `DATABASE_URL` sozinho. (Qualquer Postgres serve: Supabase, etc.)
-3. Gere as chaves (no seu computador, com Node 20+): `npm install && npm run vapid`. Saem `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `AUTH_SECRET`, `CRON_SECRET` e `WHATSAPP_VERIFY_TOKEN`.
-4. Em **Settings → Environment Variables**, cadastre:
-
-| Variável | Valor |
-| --- | --- |
-| `APP_PASSWORD` | a senha para entrar no app |
-| `AUTH_SECRET` | gerado no passo 3 |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | gerados no passo 3 |
-| `VAPID_SUBJECT` | `mailto:` + um e-mail seu |
-| `CRON_SECRET` | gerado no passo 3 (a Vercel usa para chamar o alerta diário) |
-| `APP_TIMEZONE` | `America/Recife` |
-
-5. **Deployments → Redeploy**. As tabelas do banco são criadas sozinhas no primeiro acesso.
-6. Opcional e recomendado: **Settings → Deployment Protection** deixa os endereços de *preview* fechados. O endereço principal fica protegido pela senha do app (o webhook do WhatsApp e o cron precisam ficar acessíveis; ambos são protegidos por assinatura/segredo).
-
-### 2. Seus dados da planilha
-
-Abra o app, entre com a senha, vá em **Ajustes → Backup → Importar backup** e escolha o arquivo `.json` com os dados da planilha (ele não fica no repositório). Depois disso o app vira o lugar oficial dos lançamentos.
-
-### 3. Instalar no celular e ligar as notificações
-
-- **Samsung / Android**: abra o endereço do app no Chrome ou Samsung Internet → menu ⋮ → **Adicionar à tela inicial / Instalar app**. Abra pelo ícone → **Ajustes → Ligar notificações**.
-- **iPhone** (iOS 16.4 ou mais novo): abra no **Safari** → **Compartilhar → Adicionar à Tela de Início**. Abra pelo ícone → **Ajustes → Ligar notificações**. (No iPhone, as notificações só funcionam com o app aberto pela Tela de Início.)
-
-O alerta diário roda às 8h de Recife (`vercel.json`).
-
-### 4. WhatsApp (Meta WhatsApp Cloud API)
-
-1. Em [developers.facebook.com](https://developers.facebook.com) → **Meus apps → Criar app** → tipo **Empresa** → adicione o produto **WhatsApp**.
-2. Em **WhatsApp → Configuração da API**: anote o **Phone number ID** do número de teste que a Meta fornece e, em “Para”, cadastre e confirme **o seu celular** (é ele que vai mandar as mensagens).
-3. Token permanente: **Configurações do negócio → Usuários do sistema → Adicionar** (admin) → **Gerar token** para o app, com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`. (O token temporário da tela de configuração expira em 24h.)
-4. **Configurações do app → Básico → Chave secreta do app** (App Secret).
-5. Na Vercel, cadastre e faça redeploy:
-
-| Variável | Valor |
-| --- | --- |
-| `WHATSAPP_TOKEN` | token do passo 3 |
-| `WHATSAPP_PHONE_NUMBER_ID` | do passo 2 |
-| `WHATSAPP_APP_SECRET` | do passo 4 |
-| `WHATSAPP_VERIFY_TOKEN` | gerado pelo `npm run vapid` |
-| `WHATSAPP_ALLOWED_NUMBER` | seu número só com dígitos, ex.: `5581999999999` |
-
-6. Em **WhatsApp → Configuração → Webhook**: URL de callback `https://SEU-APP.vercel.app/api/whatsapp` (a tela Ajustes mostra a URL certa), token de verificação = `WHATSAPP_VERIFY_TOKEN`. Clique em **Verificar e salvar** e assine o campo **messages**.
-7. Salve o número de teste da Meta nos contatos e mande **oi**.
-
-Pelas regras atuais da Meta, as respostas a mensagens que você mesmo manda (dentro de 24h) não são cobradas. O app só responde; ele não inicia conversas no WhatsApp — os avisos vão pelas notificações do celular.
-
-### 5. Claude (opcional)
-
-Crie uma chave em [platform.claude.com](https://platform.claude.com) e cadastre `ANTHROPIC_API_KEY`. O modelo padrão é `claude-opus-5-5` com esforço baixo (troque em `ANTHROPIC_MODEL`). Cada mensagem custa frações de centavo.
+Em Ajustes → WhatsApp o app pede só o **token permanente**, a **chave secreta do app** e o seu número. Com isso ele descobre a conta e o número sozinho, registra o webhook na Meta e manda uma mensagem de teste. Os passos na Meta estão na própria tela.
 
 ---
 
@@ -109,7 +61,7 @@ Crie uma chave em [platform.claude.com](https://platform.claude.com) e cadastre 
 
 ```bash
 npm install
-cp .env.example .env.local   # preencha DATABASE_URL e APP_PASSWORD
+cp .env.example .env.local   # preencha APP_PASSWORD e AUTH_SECRET (os dados ficam em .data/)
 npm run dev                  # http://localhost:3000
 npm test                     # confere as fórmulas com os números da planilha
 npm run typecheck
@@ -122,7 +74,9 @@ src/lib/finance.ts    fórmulas da planilha (função pura, testada)
 src/lib/parser.ts     leitor de mensagens em português
 src/lib/ai.ts         leitura com Claude (opcional)
 src/lib/commands.ts   executa a mensagem e monta a resposta (WhatsApp e app)
-src/lib/repo.ts       banco de dados, desfazer, backup
+src/lib/store.ts      armazenamento (Vercel Blob ou arquivo local)
+src/lib/repo.ts       operações, desfazer, backup
+src/lib/config.ts     WhatsApp e Claude configurados no app, limite de gasto
 src/lib/notify.ts     alertas diários
 src/app/api/whatsapp  webhook da Meta
 src/app/api/cron      alerta diário

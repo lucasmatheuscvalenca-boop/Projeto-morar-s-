@@ -128,7 +128,7 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
 
       <div className="grid2" style={{ marginTop: 12 }}>
         <Stat label="Ganhos do mês" hint={`${money(m.ganhoPorDiaUtil)} por dia útil`}><M v={m.ganhos} /></Stat>
-        <Stat label="Preciso ganhar" tone={m.metaBatida ? "good" : undefined} hint={m.metaBatida ? "✅ Meta batida" : `${money(m.precisoPorDiaUtil)} por dia útil`}><M v={m.precisoGanhar} /></Stat>
+        <Stat label="Preciso ganhar" tone={m.metaBatida ? "good" : undefined} hint={m.metaBatida ? "Meta batida" : `${money(m.precisoPorDiaUtil)} por dia útil`}><M v={m.precisoGanhar} /></Stat>
         <Stat label="Contas do mês" hint={`A pagar: ${money(m.aPagar)}`}><M v={m.contas} /></Stat>
         <Stat label="Restante previsto" hint="ganhos − contas" tone={m.restantePrevisto < 0 ? "bad" : undefined}><M v={m.restantePrevisto} /></Stat>
         <Stat label="Contratos fechados"><M v={m.contratosFechados} dash /></Stat>
@@ -184,7 +184,7 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
               {i.status !== "Recebido" && i.ganho > 0 && (
                 <form action={receiveIncomeAction} className="edit" style={{ paddingTop: 10, paddingBottom: 0 }}>
                   <input type="hidden" name="id" value={i.id} />
-                  <button className="btn small">✓ Marcar como recebido</button>
+                  <button className="btn small">Marcar como recebido</button>
                 </form>
               )}
               <IncomeEdit i={i} month={m.key} />

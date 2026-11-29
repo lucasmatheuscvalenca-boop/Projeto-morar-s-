@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { todayISO } from "@/lib/dates";
 import { computeAll } from "@/lib/finance";
-import { exportBackup } from "@/lib/repo";
+import { datasetOf, exportBackup } from "@/lib/repo";
+import { readDoc } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
   const b = await exportBackup();
   const hoje = todayISO();
   if (req.nextUrl.searchParams.get("formato") === "csv") {
-    const c = computeAll(b, hoje);
+    const c = computeAll(datasetOf(await readDoc()), hoje);
     const rows: unknown[][] = [["Mês", "Grupo", "Descrição", "Parcela", "Tipo", "Dia", "Valor", "Situação", "Origem"]];
     for (const m of c.months) {
       for (const i of m.incomes) rows.push([m.key, "Ganho", i.descricao, "", i.tipo, "", i.ganho, i.status, ""]);

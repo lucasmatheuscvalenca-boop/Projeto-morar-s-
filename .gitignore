@@ -12,3 +12,4 @@ next-env.d.ts
 # dados pessoais nunca vão para o git
 dados/
 *.local.json
+.data/

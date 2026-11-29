@@ -1,0 +1,57 @@
+"use client";
+import { useActionState } from "react";
+import { connectWhatsappAction, saveAiAction } from "@/app/actions";
+
+export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
+  const [state, action, pending] = useActionState(connectWhatsappAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <div className="fields">
+        <label className="field full"><span>Token de acesso permanente</span><input className="input" name="token" type="password" autoComplete="off" placeholder={conectado ? "já salvo · cole outro para trocar" : "EAAG…"} required={!conectado} /></label>
+        <label className="field full"><span>Chave secreta do app (App Secret)</span><input className="input" name="appSecret" type="password" autoComplete="off" placeholder={conectado ? "já salva · cole outra para trocar" : "32 caracteres"} required={!conectado} /></label>
+        <label className="field full"><span>Seu celular (só ele pode lançar)</span><input className="input" name="numero" inputMode="tel" defaultValue={numero} placeholder="81 99999-9999" required /></label>
+      </div>
+      <details>
+        <summary className="linkbtn small">Campos avançados (só se o app não achar sozinho)</summary>
+        <div className="fields" style={{ marginTop: 8 }}>
+          <label className="field"><span>App ID</span><input className="input" name="appId" inputMode="numeric" /></label>
+          <label className="field"><span>WABA ID</span><input className="input" name="wabaId" inputMode="numeric" /></label>
+          <label className="field full"><span>Phone number ID</span><input className="input" name="phoneNumberId" inputMode="numeric" /></label>
+        </div>
+      </details>
+      <button className="btn primary" disabled={pending}>{pending ? "Conectando…" : conectado ? "Reconectar" : "Conectar WhatsApp"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.passos && (
+        <ol className={state.ok ? "ok steps" : "notice steps"} style={{ paddingLeft: 30 }}>
+          {state.passos.map((p, i) => <li key={i}>{p}</li>)}
+        </ol>
+      )}
+    </form>
+  );
+}
+
+export function AiForm({ temChave, modelo, limite, periodo, modelos }: { temChave: boolean; modelo: string; limite: number; periodo: string; modelos: { id: string; nome: string; nota: string }[] }) {
+  const [state, action, pending] = useActionState(saveAiAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <label className="field"><span>Chave da API do Claude</span><input className="input" name="chave" type="password" autoComplete="off" placeholder={temChave ? "já salva · cole outra para trocar" : "sk-ant-…"} /></label>
+      <label className="field"><span>Modelo</span>
+        <select className="input" name="modelo" defaultValue={modelo}>
+          {modelos.map((m) => <option key={m.id} value={m.id}>{m.nome} — {m.nota}</option>)}
+        </select>
+      </label>
+      <div className="fields">
+        <label className="field"><span>Limite de gasto (US$)</span><input className="input" name="limite" inputMode="decimal" defaultValue={String(limite).replace(".", ",")} /></label>
+        <label className="field"><span>Contar</span>
+          <select className="input" name="periodo" defaultValue={periodo}>
+            <option value="total">no total</option>
+            <option value="mensal">por mês</option>
+          </select>
+        </label>
+      </div>
+      <button className="btn primary" disabled={pending}>{pending ? "Testando…" : "Salvar"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}

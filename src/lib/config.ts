@@ -1,0 +1,69 @@
+// Configurações que o dono preenche no próprio app (Ajustes). Variáveis de ambiente, se existirem, têm prioridade.
+import crypto from "node:crypto";
+import { monthKeyOf, todayISO } from "./dates";
+import { decrypt } from "./secrets";
+import type { Doc } from "./store";
+
+export interface WaEffective {
+  token: string | null;
+  appSecret: string | null;
+  phoneNumberId: string | null;
+  wabaId: string | null;
+  appId: string | null;
+  allowedNumber: string | null;
+  verifyToken: string | null;
+  apiVersion: string;
+}
+
+export function waConfig(d: Doc): WaEffective {
+  const e = process.env;
+  return {
+    token: e.WHATSAPP_TOKEN || decrypt(d.secrets.waToken),
+    appSecret: e.WHATSAPP_APP_SECRET || decrypt(d.secrets.waAppSecret),
+    phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID || d.whatsapp.phoneNumberId || null,
+    wabaId: d.whatsapp.wabaId || null,
+    appId: d.whatsapp.appId || null,
+    allowedNumber: e.WHATSAPP_ALLOWED_NUMBER || d.whatsapp.allowedNumber || null,
+    verifyToken: e.WHATSAPP_VERIFY_TOKEN || d.whatsapp.verifyToken || null,
+    apiVersion: e.WHATSAPP_API_VERSION || "v26.0",
+  };
+}
+
+export function newVerifyToken(): string {
+  return crypto.randomBytes(18).toString("base64url");
+}
+
+// Preço por milhão de tokens (entrada, saída) em US$
+const PRECOS: Record<string, [number, number]> = {
+  "claude-opus-5-5": [4, 20],
+  "claude-sonnet-5-5": [2, 10],
+  "claude-haiku-5-5": [0.1, 0.5],
+};
+
+export const MODELOS = [
+  { id: "claude-opus-5-5", nome: "Claude Opus 5.5", nota: "o mais inteligente · ~US$ 0,01 por mensagem" },
+  { id: "claude-sonnet-5-5", nome: "Claude Sonnet 5.5", nota: "equilibrado · ~US$ 0,005 por mensagem" },
+  { id: "claude-haiku-5-5", nome: "Claude Haiku 5.5", nota: "o mais econômico · ~US$ 0,0003 por mensagem" },
+];
+
+export function custoUsd(model: string, input: number, output: number): number {
+  const [pi, po] = PRECOS[model] ?? PRECOS["claude-opus-5-5"];
+  return (input * pi + output * po) / 1_000_000;
+}
+
+export interface AiState {
+  key: string | null;
+  model: string;
+  limit: number;
+  gasto: number;
+  periodo: "total" | "mensal";
+  ligado: boolean;
+  motivo: string | null;
+}
+
+export function aiState(d: Doc, today = todayISO()): AiState {
+  const key = process.env.ANTHROPIC_API_KEY || decrypt(d.secrets.anthropic);
+  const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[monthKeyOf(today)] ?? 0 : d.aiUsage.totalUsd;
+  const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : null;
+  return { key, model: process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
+}

@@ -1,17 +1,18 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
-import { q } from "./db";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO, weekday } from "./dates";
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
+import { mutate, readDoc, trimTail } from "./store";
 
 async function alreadySent(key: string): Promise<boolean> {
-  const r = await q("select 1 from notifications_sent where key = $1", [key]);
-  return r.length > 0;
+  return (await readDoc()).sent.includes(key);
 }
 
 async function markSent(key: string): Promise<void> {
-  await q("insert into notifications_sent(key) values ($1) on conflict do nothing", [key]);
+  await mutate((d) => {
+    if (!d.sent.includes(key)) d.sent = trimTail([...d.sent, key], 500);
+  });
 }
 
 interface Pending {
@@ -42,43 +43,43 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (hoje.length)
     out.push({
       key: `vence-hoje:${today}`,
-      payload: { title: "📌 Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url, tag: "contas" },
+      payload: { title: "Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url, tag: "contas" },
     });
   if (amanha.length)
     out.push({
       key: `vence-amanha:${today}`,
-      payload: { title: "⏰ Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url, tag: "contas" },
+      payload: { title: "Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url, tag: "contas" },
     });
   for (const a of vencidas)
-    out.push({ key: `vencida:${m.key}:${a.id}`, payload: { title: "⚠️ Conta vencida", body: `${a.nome} (${money(a.valor)}) ainda não foi paga.`, url, tag: `vencida-${a.id}` } });
+    out.push({ key: `vencida:${m.key}:${a.id}`, payload: { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ainda não foi paga.`, url, tag: `vencida-${a.id}` } });
 
   // Contas sem dia: lembrete 3 dias antes do fim do mês
   const semDia = abertas.filter((a) => a.dia == null);
   if (semDia.length && d === Math.max(1, last - 2))
     out.push({
       key: `fim-mes-contas:${m.key}`,
-      payload: { title: "📌 Faltam 3 dias para o mês acabar", body: `${semDia.length} ${semDia.length === 1 ? "conta" : "contas"} em aberto: ${money(semDia.reduce((s, a) => s + a.valor, 0))}`, url, tag: "contas" },
+      payload: { title: "Faltam 3 dias para o mês acabar", body: `${semDia.length} ${semDia.length === 1 ? "conta" : "contas"} em aberto: ${money(semDia.reduce((s, a) => s + a.valor, 0))}`, url, tag: "contas" },
     });
 
   // Dia 1: o mês novo
   if (d === 1)
     out.push({
       key: `mes-novo:${m.key}`,
-      payload: { title: `🗓️ ${m.label} começou`, body: `Contas do mês: ${money(m.contas)}. Preciso ganhar ${money(m.precisoGanhar)} (${m.diasUteis} dias úteis).`, url, tag: "mes" },
+      payload: { title: `${m.label} começou`, body: `Contas do mês: ${money(m.contas)}. Preciso ganhar ${money(m.precisoGanhar)} (${m.diasUteis} dias úteis).`, url, tag: "mes" },
     });
 
   // Saldo do mês anterior passou para este mês (dia 16)
   if (d === 16 && m.saldoRepassado > 0)
     out.push({
       key: `saldo-anterior:${m.key}`,
-      payload: { title: "💰 Saldo do mês anterior", body: `${money(m.saldoRepassado)} que ficou a receber passou para ${m.label.toLowerCase()}.`, url, tag: "ganhos" },
+      payload: { title: "Saldo do mês anterior", body: `${money(m.saldoRepassado)} que ficou a receber passou para ${m.label.toLowerCase()}.`, url, tag: "ganhos" },
     });
 
   // Último dia: lembrar de anotar quanto guardou
   if (d === last && !(m.guardado && m.guardado > 0))
     out.push({
       key: `guardar:${m.key}`,
-      payload: { title: "🐷 Quanto você guardou este mês?", body: `A meta de 30% é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" no WhatsApp.`, url, tag: "guardar" },
+      payload: { title: "Quanto você guardou este mês?", body: `A meta de 30% é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" no WhatsApp.`, url, tag: "guardar" },
     });
 
   // Mês no vermelho: mesmo recebendo tudo, as contas + o que vai guardar passam dos ganhos
@@ -86,12 +87,12 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (folgaPrevista < 0)
     out.push({
       key: `vermelho:${m.key}:${Math.floor(d / 7)}`,
-      payload: { title: "🚨 Mês no vermelho", body: `Contas e a meta de guardar passam dos ganhos em ${money(-folgaPrevista)}. Preciso ganhar ${money(m.precisoGanhar)}.`, url, tag: "limite" },
+      payload: { title: "Mês no vermelho", body: `Contas e a meta de guardar passam dos ganhos em ${money(-folgaPrevista)}. Preciso ganhar ${money(m.precisoGanhar)}.`, url, tag: "limite" },
     });
   else if (m.gasteComoQuiser < 0 && m.aReceber <= 0.004)
     out.push({
       key: `negativo:${m.key}:${Math.floor(d / 7)}`,
-      payload: { title: "🚨 Passou do limite", body: `Já recebeu tudo e o "gaste como quiser" está em ${money(m.gasteComoQuiser)}.`, url, tag: "limite" },
+      payload: { title: "Passou do limite", body: `Já recebeu tudo e o "gaste como quiser" está em ${money(m.gasteComoQuiser)}.`, url, tag: "limite" },
     });
 
   // Segunda-feira: resumo da semana passada
@@ -104,7 +105,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     if (semana.length)
       out.push({
         key: `semana:${today}`,
-        payload: { title: "🧾 Sua semana", body: `${semana.length} lançamentos, ${money(semana.reduce((s, b) => s + b.valor, 0))}. Gaste como quiser agora: ${money(m.gasteComoQuiser)}.`, url: "/", tag: "semana" },
+        payload: { title: "Sua semana", body: `${semana.length} lançamentos, ${money(semana.reduce((s, b) => s + b.valor, 0))}. Gaste como quiser agora: ${money(m.gasteComoQuiser)}.`, url: "/", tag: "semana" },
       });
   }
   return out;

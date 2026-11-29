@@ -16,8 +16,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
+    "@vercel/blob": "2.9.0",
     "next": "15.5.29",
-    "pg": "8.23.1",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "web-push": "4.0.0",
@@ -25,7 +25,6 @@
   },
   "devDependencies": {
     "@types/node": "22.19.1",
-    "@types/pg": "8.15.6",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.3",
     "@types/web-push": "3.6.4",

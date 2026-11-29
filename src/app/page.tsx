@@ -64,7 +64,7 @@ export default async function Inicio() {
           <Bar value={m.precisoGanhar ? m.ganhos / m.precisoGanhar : 1} tone={m.metaBatida ? "good" : ""} />
         </div>
         <div className="small muted">
-          {m.metaBatida ? "✅ Meta batida" : `Preciso de ${money(m.precisoPorDiaUtil)} por dia útil (${m.diasUteisRestantes} restantes)`} · {money(m.ganhoPorDiaUtil)} por dia útil
+          {m.metaBatida ? "Meta batida" : `Preciso de ${money(m.precisoPorDiaUtil)} por dia útil (${m.diasUteisRestantes} restantes)`} · {money(m.ganhoPorDiaUtil)} por dia útil
         </div>
       </div>
 

@@ -22,8 +22,8 @@ export function TipoGanhoChip({ t }: { t: TipoGanho }) {
   return <Chip tone={tone[t] ?? ""}>{t}</Chip>;
 }
 export function StatusMesChip({ s }: { s: StatusMes }) {
-  if (s === "finalizado") return <Chip>Finalizado</Chip>;
-  if (s === "aberto") return <Chip tone="accent">Em aberto</Chip>;
+  if (s === "finalizado") return <Chip tone="good">Finalizado</Chip>;
+  if (s === "aberto") return <Chip tone="warn">Em aberto</Chip>;
   return <Chip>A começar</Chip>;
 }
 
