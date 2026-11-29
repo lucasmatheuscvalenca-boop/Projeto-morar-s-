@@ -155,6 +155,7 @@ export async function MesView({ mes }: { mes: string }) {
               <b className="num neg"><Valor texto={money(v.valor)} /></b>
             </div>
           ))}
+          {vencendo.length > 0 && <Link href="/agenda" className="a-line a-link"><span>Ver a agenda de contas</span><IconChevR /></Link>}
           <div className="hoje-botoes">
             <AbrirConversa className="btn primary">Anotar gasto</AbrirConversa>
             {!nadaHoje && gastoHoje === 0 && (

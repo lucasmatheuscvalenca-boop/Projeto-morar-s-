@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { connectWhatsappAction, saveAiAction } from "@/app/actions";
+import { connectWhatsappAction, modeloWhatsappAction, saveAiAction, saveSttAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
   const [state, action, pending] = useActionState(connectWhatsappAction, undefined);
@@ -50,6 +50,36 @@ export function AiForm({ temChave, modelo, limite, periodo, modelos }: { temChav
         </label>
       </div>
       <button className="btn primary" disabled={pending}>{pending ? "Testando…" : "Salvar"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+export function SttForm({ temChave, provedor }: { temChave: boolean; provedor: "groq" | "openai" }) {
+  const [state, action, pending] = useActionState(saveSttAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <label className="field"><span>Serviço</span>
+        <select className="input" name="provedor" defaultValue={provedor}>
+          <option value="groq">Groq (Whisper) — grátis para uso pessoal</option>
+          <option value="openai">OpenAI (gpt-4o-mini-transcribe) — centavos por mês</option>
+        </select>
+      </label>
+      <label className="field"><span>Chave do serviço</span><input className="input" name="chave" type="password" autoComplete="off" placeholder={temChave ? "já salva · cole outra para trocar" : "gsk_… ou sk-…"} /></label>
+      <button className="btn primary" disabled={pending}>{pending ? "Salvando…" : "Salvar"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+export function ModeloForm({ status }: { status: string | null }) {
+  const [state, action, pending] = useActionState(modeloWhatsappAction, undefined);
+  return (
+    <form action={action} className="stack" style={{ gap: 8 }}>
+      <input type="hidden" name="acao" value={status ? "verificar" : "criar"} />
+      <button className="btn small" style={{ justifySelf: "start" }} disabled={pending}>{pending ? "Falando com a Meta…" : status ? "Ver se já aprovou" : "Pedir o modelo à Meta"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}
     </form>

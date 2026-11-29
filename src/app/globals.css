@@ -657,3 +657,16 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
 .morar-v { white-space: normal; }
 .morar-topo > div { min-width: 0; }
 .ver-tudo { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border-radius: var(--radius); padding: 12px 14px; color: var(--tint); font-weight: 500; margin-top: 10px; }
+.anexar { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: var(--tint); display: grid; place-items: center; cursor: pointer; flex: none; }
+.anexar svg { width: 24px; height: 24px; }
+.enviar.gravando { background: var(--bad); color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .enviar.gravando { animation: pulsa 1.2s ease-in-out infinite; } }
+@keyframes pulsa { 50% { box-shadow: 0 0 0 6px var(--bad-soft); } }
+.conv-aviso { margin: 0 12px 4px; }
+
+/* Agenda de contas */
+.kpis.duas > div:nth-child(-n+2) { border-bottom: 0; }
+.cc.agenda-tr { grid-template-columns: 30px 30px minmax(0, 1fr) auto; column-gap: 10px; }
+.agenda-tr .r { min-width: 80px; text-align: right; }
+.a-line.a-link { color: var(--tint); text-decoration: none; }
+.a-line.a-link svg { width: 16px; height: 16px; color: var(--muted); }

@@ -1,6 +1,6 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
-import { aiParse, recordUsage } from "./ai";
+import { aiParse, recordUsage, type Anexo } from "./ai";
 import { aiState } from "./config";
 import { addMonths, formatDay, monthKeyOf, parseISO, todayISO } from "./dates";
 import { computeAll, type Computed, type IncomeView, type MonthView } from "./finance";
@@ -34,6 +34,12 @@ guardei 1000
 resumo · contas · a receber · gastos
 quanto gastei esse mês? · quanto gastei com mercado?
 quanto gastei hoje? · e a minha meta?
+
+*Foto ou PDF*
+mande a foto do comprovante ou da nota: eu leio o valor, o lugar e os itens
+
+*Áudio*
+mande um áudio falando o gasto, do seu jeito
 
 *saldo 1090* confere com o saldo do banco
 *nada hoje* avisa que não gastou nada (e os lembretes param por hoje).
@@ -314,16 +320,40 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
 }
 
 /** Interpreta e executa uma mensagem. */
-export async function runText(text: string, opts: { source: "whatsapp" | "app"; today?: string } = { source: "app" }): Promise<RunResult> {
+export interface RunOpts {
+  source: "whatsapp" | "app";
+  today?: string;
+  /** Foto ou PDF de comprovante para o Claude ler. */
+  anexo?: Anexo;
+  /** Como a sua mensagem aparece na conversa (ex.: "Foto do comprovante"). */
+  rotulo?: string;
+  /** Texto antes da resposta (ex.: o que foi entendido do áudio). */
+  prefixo?: string;
+}
+
+export async function runText(text: string, opts: RunOpts = { source: "app" }): Promise<RunResult> {
   const today = opts.today ?? todayISO();
   const { doc, c: c0 } = await getComputed(today);
   const cur0 = c0.overview.atual ?? c0.months[c0.months.length - 1];
 
   let intents: Intent[] | null = null;
   let viaClaude = false;
-  const pre = parseMessage(text, today);
-  if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer")) intents = pre;
+  const pre = opts.anexo ? [] : parseMessage(text, today);
+  if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca")) intents = pre;
   const ai = aiState(doc, today);
+  const registrar = async (reply: string) => {
+    const agora = new Date().toISOString();
+    await mutate((d) => {
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 1000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
+    }).catch(() => {});
+  };
+  if (opts.anexo && !(ai.ligado && ai.key)) {
+    const reply = ai.motivo === "limite atingido"
+      ? "O limite de gasto do Claude acabou, então não consigo ler a foto agora. Escreva o valor, por exemplo: gastei 87,40 no mercado."
+      : "Para eu ler fotos e comprovantes, ligue o Claude em Ajustes → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
+    await registrar(reply);
+    return { reply, changed: false, headline: "", intents: [], claude: false };
+  }
   if (!intents && ai.ligado && ai.key) {
     try {
       const r = await aiParse(
@@ -333,7 +363,7 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
           contasEmAberto: [...cur0.recorrentes.filter((r) => !r.pago).map((r) => r.recurring.conta), ...cur0.avulsas.filter((b) => !b.pago).map((b) => b.conta)],
           ganhos: cur0.incomes.map((i) => i.descricao),
         },
-        { apiKey: ai.key, model: ai.model },
+        { apiKey: ai.key, model: ai.model, anexo: opts.anexo },
       );
       intents = r.intents;
       viaClaude = true;
@@ -342,6 +372,11 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
       if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
       console.error("[ai] falhou, usando o leitor próprio:", e instanceof Error ? e.message : e);
     }
+  }
+  if (!intents && opts.anexo) {
+    const reply = "Não consegui ler a foto. Tente outra mais nítida ou escreva o valor, por exemplo: gastei 87,40 no mercado.";
+    await registrar(reply);
+    return { reply, changed: false, headline: "", intents: [], claude: false };
   }
   if (!intents) intents = parseMessage(text, today);
   const lista = intents;
@@ -375,14 +410,11 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
     const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
     for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
   }
-  let reply = out.lines.join("\n\n");
+  let reply = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + out.lines.join("\n\n");
   if (out.changed || desfez) {
     reply += footer(out.fm);
     if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;
   }
-  const agora = new Date().toISOString();
-  await mutate((d) => {
-    d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 1000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
-  }).catch(() => {});
+  await registrar(reply);
   return { reply, changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

@@ -74,14 +74,43 @@ export async function recordUsage(costUsd: number, today: string): Promise<void>
   });
 }
 
-export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: string; model: string }): Promise<{ intents: Intent[]; costUsd: number }> {
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 25_000, maxRetries: 1 });
+/** Foto ou PDF de comprovante, nota fiscal ou boleto que o Claude vai ler. */
+export interface Anexo {
+  base64: string;
+  mime: string;
+}
+
+const MIMES_IMAGEM = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
+
+function conteudoDoAnexo(a: Anexo): Anthropic.ContentBlockParam {
+  const mime = a.mime.split(";")[0].trim().toLowerCase();
+  if (mime === "application/pdf") return { type: "document", source: { type: "base64", media_type: "application/pdf", data: a.base64 } };
+  const tipo = (MIMES_IMAGEM as readonly string[]).includes(mime) ? (mime as (typeof MIMES_IMAGEM)[number]) : "image/jpeg";
+  return { type: "image", source: { type: "base64", media_type: tipo, data: a.base64 } };
+}
+
+export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: string; model: string; anexo?: Anexo }): Promise<{ intents: Intent[]; costUsd: number }> {
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 40_000, maxRetries: 1 });
+  const content: Anthropic.ContentBlockParam[] | string = opts.anexo
+    ? [
+        conteudoDoAnexo(opts.anexo),
+        {
+          type: "text",
+          text:
+            "Esta é uma foto ou PDF de comprovante (nota fiscal, cupom, Pix, cartão) ou de um boleto que ele acabou de pagar ou gastar. " +
+            "Extraia uma ação: gasto (ou pagar_conta, se for uma conta da lista de contas em aberto). Use o valor TOTAL pago, uma descrição curta " +
+            "com o nome do lugar (ex.: \"Supermercado Boa Vista\"), a data do documento se estiver visível e no_cartao = true só se aparecer " +
+            "crédito/cartão de crédito. Se não for um comprovante, use desconhecido." +
+            (text ? ` Ele escreveu junto: "${text.slice(0, 300)}"` : ""),
+        },
+      ]
+    : text;
   const res = await client.messages.parse({
     model: opts.model,
     max_tokens: 4000,
     output_config: { effort: "low", format: zodOutputFormat(Saida) },
     system: systemPrompt(ctx),
-    messages: [{ role: "user", content: text }],
+    messages: [{ role: "user", content }],
   });
   const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
   if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });

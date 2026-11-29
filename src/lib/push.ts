@@ -19,6 +19,10 @@ export interface PushPayload {
   body: string;
   url?: string;
   tag?: string;
+  /** Botões na notificação (Android): ex. "Paguei" e "Amanhã". */
+  acoes?: { acao: string; titulo: string }[];
+  /** Qual conta os botões mexem (ex.: "rec:3:2026-11", "bill:12", "fatura:2026-12"). */
+  ref?: string;
 }
 
 export interface Subscription {
@@ -55,7 +59,7 @@ export async function pushAll(p: PushPayload): Promise<number> {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify({ title: p.title, body: p.body, url: p.url ?? "/", tag: p.tag }),
+          JSON.stringify({ title: p.title, body: p.body, url: p.url ?? "/", tag: p.tag, acoes: p.acoes, ref: p.ref }),
           { TTL: 60 * 60 * 24, urgency: "normal" },
         );
         ok++;

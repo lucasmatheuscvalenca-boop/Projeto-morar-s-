@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
@@ -11,7 +11,7 @@ import { pushConfigured } from "@/lib/push";
 import { getComputed } from "@/lib/repo";
 import { storageName } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, WhatsappForm } from "./forms";
+import { AiForm, ModeloForm, SttForm, WhatsappForm } from "./forms";
 import { IconCheck, IconChevL } from "@/components/icons";
 import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
@@ -69,6 +69,7 @@ export default async function Ajustes() {
                 <option value="off">Desligados</option>
               </select>
             </label>
+            <label className="check"><input type="checkbox" name="whatsapp" defaultChecked={Boolean(doc.lembretes.whatsapp)} /> Mandar também pelo WhatsApp o bom dia com as contas e os resumos</label>
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">
@@ -115,6 +116,16 @@ export default async function Ajustes() {
             <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
             <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
           </details>
+          {waConectado && (
+            <div className="stack" style={{ gap: 6 }}>
+              <b>O banqueiro puxar conversa</b>
+              <div className="muted">
+                Para mandar o bom dia, as contas do dia e os resumos quando você não escreveu nas últimas 24 horas, a Meta exige um modelo de mensagem aprovado.
+                {" "}Situação: <b>{doc.whatsapp.modelo ? ({ APPROVED: "aprovado", PENDING: "em análise", REJECTED: "recusado" } as Record<string, string>)[doc.whatsapp.modelo.status] ?? doc.whatsapp.modelo.status : "ainda não pedido"}</b>.
+              </div>
+              <ModeloForm status={doc.whatsapp.modelo?.status ?? null} />
+            </div>
+          )}
           <details>
             <summary className="linkbtn">O que posso mandar</summary>
             <div className="reply" style={{ marginTop: 8 }}>{AJUDA.replace(/[*_]/g, "")}</div>
@@ -136,6 +147,14 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
+
+      <details className="bloco"><summary><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
+        <div className="card stack small">
+          <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa), o app transforma o áudio em texto e depois entende como uma mensagem normal. O Claude não ouve áudio, então isso usa um serviço de transcrição à parte.</div>
+          <SttForm temChave={Boolean(doc.secrets.sttKey)} provedor={doc.stt.provedor} />
+          {doc.secrets.sttKey && <form action={removeSttAction}><button className="btn small danger">Remover chave</button></form>}
+        </div>
+      </div></details>
 
       <details className="bloco"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
         <form action={saveSettingsAction} className="card stack">

@@ -3,7 +3,9 @@ import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO, weekday
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
+import { waConfig } from "./config";
 import { mutate, readDoc, trimTail } from "./store";
+import { enviarProativo } from "./whatsapp";
 
 async function alreadySent(key: string): Promise<boolean> {
   return (await readDoc()).sent.includes(key);
@@ -30,28 +32,42 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const out: Pending[] = [];
   const url = `/mes/${m.key}`;
 
-  // Contas com dia de vencimento
+  // Contas com dia de vencimento (cada uma sabe qual conta os botões "Paguei" e "Amanhã" mexem)
   const abertas = [
-    ...m.recorrentes.filter((r) => !r.pago).map((r) => ({ id: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia })),
-    ...m.avulsas.filter((b) => !b.pago).map((b) => ({ id: `b${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia })),
+    ...m.recorrentes.filter((r) => !r.pago).map((r) => ({ id: `r${r.recurring.id}`, ref: `rec:${r.recurring.id}:${m.key}`, nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia })),
+    ...m.avulsas.filter((b) => !b.pago).map((b) => ({ id: `b${b.id}`, ref: b.fatura ? `fatura:${m.key}` : `bill:${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia })),
   ];
   const vencData = (dia: number) => isoDate(y, mo, Math.min(dia, last));
-  const hoje = abertas.filter((a) => a.dia != null && vencData(a.dia) === today);
+  const doc = await readDoc();
+  const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
+  const hoje = abertas.filter((a) => a.dia != null && vencData(a.dia) === today && !adiada(a.ref));
   const amanha = abertas.filter((a) => a.dia != null && vencData(a.dia) === addDays(today, 1));
-  const vencidas = abertas.filter((a) => a.dia != null && vencData(a.dia) < today);
+  const em3 = abertas.filter((a) => a.dia != null && vencData(a.dia) === addDays(today, 3));
+  const vencidas = abertas.filter((a) => a.dia != null && vencData(a.dia) < today && !adiada(a.ref));
+  const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));
+  const botoes = [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }];
 
-  if (hoje.length)
-    out.push({
-      key: `vence-hoje:${today}`,
-      payload: { title: "Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url, tag: "contas" },
-    });
+  if (hoje.length > 3)
+    out.push({ key: `vence-hoje:${today}`, payload: { title: "Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" } });
+  else
+    for (const a of hoje)
+      out.push({ key: `vence-hoje:${today}:${a.id}`, payload: { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } });
+  for (const a of lembrarDeNovo)
+    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } });
   if (amanha.length)
     out.push({
       key: `vence-amanha:${today}`,
-      payload: { title: "Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url, tag: "contas" },
+      payload: amanha.length === 1
+        ? { title: `${amanha[0].nome} vence amanhã`, body: `${money(amanha[0].valor)}. Se já pagou, toque em "Paguei".`, url: "/agenda", tag: "contas", acoes: botoes, ref: amanha[0].ref }
+        : { title: "Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" },
+    });
+  if (em3.length)
+    out.push({
+      key: `vence-em-3:${today}`,
+      payload: { title: em3.length === 1 ? `${em3[0].nome} vence em 3 dias` : "Daqui a 3 dias", body: em3.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas-3" },
     });
   for (const a of vencidas)
-    out.push({ key: `vencida:${m.key}:${a.id}`, payload: { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ainda não foi paga.`, url, tag: `vencida-${a.id}` } });
+    out.push({ key: `vencida:${m.key}:${a.id}`, payload: { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ainda não foi paga.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } });
 
   // Contas sem dia: lembrete 3 dias antes do fim do mês
   const semDia = abertas.filter((a) => a.dia == null);
@@ -60,6 +76,22 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       key: `fim-mes-contas:${m.key}`,
       payload: { title: "Faltam 3 dias para o mês acabar", body: `${semDia.length} ${semDia.length === 1 ? "conta" : "contas"} em aberto: ${money(semDia.reduce((s, a) => s + a.valor, 0))}`, url, tag: "contas" },
     });
+
+  // Dia 1: como foi o mês que fechou
+  const ant = c.months.find((v) => v.key === addMonths(m.key, -1));
+  if (d === 1 && ant) {
+    const gastos = ant.avulsas.filter((b) => !b.fatura).reduce((s2, b) => s2 + b.valor, 0) + ant.comprasCartao.reduce((s2, b) => s2 + b.valor, 0);
+    const top = [...ant.porCategoria].sort((p, q) => q.total - p.total)[0];
+    out.push({
+      key: `mes-fechou:${ant.key}`,
+      payload: {
+        title: `Como foi ${ant.label.split(" ")[0].toLowerCase()}`,
+        body: `Ganhou ${money(ant.ganhos)}, gastou ${money(gastos)} fora as fixas${ant.guardado ? ` e guardou ${money(ant.guardado)}` : ""}.${top ? ` Onde mais foi: ${top.categoria} (${money(top.total)}).` : ""}`,
+        url: `/mes/${ant.key}`,
+        tag: "resumo-mes",
+      },
+    });
+  }
 
   // Dia 1: o mês novo
   if (d === 1)
@@ -102,11 +134,20 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     const semana = c.months
       .filter((v) => meses.has(v.key))
       .flatMap((v) => [...v.avulsas, ...v.comprasCartao].filter((b) => b.dia != null && isoDate(...ymd(v.key), b.dia as number) >= ini && isoDate(...ymd(v.key), b.dia as number) < today));
-    if (semana.length)
+    if (semana.length) {
+      const porCat = new Map<string, number>();
+      for (const b of semana) porCat.set(b.cat, (porCat.get(b.cat) ?? 0) + b.valor);
+      const top = [...porCat.entries()].sort((p, q) => q[1] - p[1])[0];
       out.push({
         key: `semana:${today}`,
-        payload: { title: "Sua semana", body: `${semana.length} lançamentos, ${money(semana.reduce((s, b) => s + b.valor, 0))}. Gaste como quiser agora: ${money(m.gasteComoQuiser)}.`, url: "/", tag: "semana" },
+        payload: {
+          title: "Sua semana",
+          body: `${semana.length} lançamentos, ${money(semana.reduce((s, b) => s + b.valor, 0))}.${top ? ` Mais em ${top[0]} (${money(top[1])}).` : ""} Gaste como quiser agora: ${money(m.gasteComoQuiser)}.`,
+          url: "/resumo",
+          tag: "semana",
+        },
       });
+    }
   }
   return out;
 }
@@ -116,12 +157,14 @@ function ymd(key: string): [number, number] {
   return [p.y, p.m];
 }
 
-export async function runDaily(today: string): Promise<{ enviados: string[]; aparelhos: number }> {
+export async function runDaily(today: string): Promise<{ enviados: string[]; aparelhos: number; whatsapp: boolean }> {
   const pend = await buildDailyAlerts(today);
   const enviados: string[] = [];
+  const novos: Pending[] = [];
   let aparelhos = 0;
-  for (const p of pend.slice(0, 6)) {
+  for (const p of pend.slice(0, 8)) {
     if (await alreadySent(p.key)) continue;
+    novos.push(p);
     const n = await pushAll(p.payload);
     // só marca como enviado se chegou em algum aparelho
     if (n > 0) {
@@ -130,7 +173,19 @@ export async function runDaily(today: string): Promise<{ enviados: string[]; apa
       aparelhos = Math.max(aparelhos, n);
     }
   }
-  return { enviados, aparelhos };
+  // Bom dia pelo WhatsApp com o mesmo conteúdo (se ligado em Ajustes)
+  let whatsapp = false;
+  const doc = await readDoc();
+  const chave = `bomdia:${today}`;
+  if (doc.lembretes.whatsapp && novos.length && !doc.sent.includes(chave)) {
+    const texto = ["Bom dia! Seu banqueiro aqui.", ...novos.map((p) => `• ${p.payload.title}: ${p.payload.body}`), 'Para marcar uma conta, mande "paguei" e o nome dela.'].join("\n");
+    whatsapp = await enviarProativo(waConfig(doc), doc.whatsapp, texto).catch((e) => {
+      console.error("[bom dia whatsapp]", e);
+      return false;
+    });
+    if (whatsapp) await markSent(chave);
+  }
+  return { enviados, aparelhos, whatsapp };
 }
 
 /** Para conferir sem enviar nada. */

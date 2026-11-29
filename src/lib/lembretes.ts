@@ -88,8 +88,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   if (m && usados("conta") < 2) {
     const venc = (dia: number) => isoDate(y, mo, Math.min(dia, ultimoDia));
     const abertas = [
-      ...m.recorrentes.filter((r) => !r.pago && r.recurring.dia != null).map((r) => ({ nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia as number })),
-      ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number })),
+      ...m.recorrentes.filter((r) => !r.pago && r.recurring.dia != null).map((r) => ({ nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia as number, ref: `rec:${r.recurring.id}:${m.key}` })),
+      ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number, ref: b.fatura ? `fatura:${m.key}` : `bill:${b.id}` })),
     ];
     const urgente = abertas
       .map((a) => ({ ...a, data: venc(a.dia) }))
@@ -101,9 +101,11 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "conta",
         payload: {
           title: `${urgente.nome} ${quando}`,
-          body: `${money(urgente.valor)}. Já pagou? Mande "paguei ${urgente.nome.toLowerCase()}" ou toque no quadrado da conta.`,
-          url: "/",
+          body: `${money(urgente.valor)}. Já pagou? Toque em "Paguei" aqui ou mande "paguei ${urgente.nome.toLowerCase()}".`,
+          url: "/agenda",
           tag: "lembrete",
+          acoes: [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }],
+          ref: urgente.ref,
         },
       };
     }

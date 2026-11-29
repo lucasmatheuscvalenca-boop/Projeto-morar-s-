@@ -2,8 +2,8 @@
 import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { conversaAction, desfazerConversaAction, runQuickAction } from "@/app/actions";
-import { IconEnviar } from "./icons";
+import { audioConversaAction, conversaAction, desfazerConversaAction, fotoConversaAction, runQuickAction } from "@/app/actions";
+import { IconCamera, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 
 type Conversa = Awaited<ReturnType<typeof conversaAction>>;
@@ -18,6 +18,22 @@ const ATALHOS: [string, string][] = [
   ["Resumo", "resumo"],
 ];
 
+/** Diminui a foto antes de mandar (o comprovante continua legível e a conta fica mais barata). */
+async function reduzirFoto(f: File): Promise<Blob> {
+  if (!f.type.startsWith("image/") || f.type === "image/gif") return f;
+  try {
+    const bmp = await createImageBitmap(f);
+    const esc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * esc);
+    c.height = Math.round(bmp.height * esc);
+    c.getContext("2d")?.drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise<Blob>((ok) => c.toBlob((b) => ok(b ?? f), "image/jpeg", 0.85));
+  } catch {
+    return f;
+  }
+}
+
 const hora = (iso: string) => {
   const d = new Date(iso);
   const dia = (x: Date) => x.toLocaleDateString("pt-BR", { timeZone: "America/Recife" });
@@ -31,6 +47,13 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const [conversa, setConversa] = useState<Conversa | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
   const [desfazendo, startUndo] = useTransition();
+  const [, startMidia] = useTransition();
+  const [temTexto, setTemTexto] = useState(false);
+  const [gravando, setGravando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const gravador = useRef<MediaRecorder | null>(null);
+  const pedacos = useRef<Blob[]>([]);
+  const foto = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const lista = useRef<HTMLDivElement>(null);
@@ -55,10 +78,75 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [conversa, enviando, aberto]);
 
+  function enviarFoto(f: File | undefined) {
+    if (!f) return;
+    setAviso(null);
+    setEnviando("Foto do comprovante");
+    startMidia(async () => {
+      const fd = new FormData();
+      const b = await reduzirFoto(f);
+      fd.append("foto", new File([b], f.type === "application/pdf" ? "comprovante.pdf" : "comprovante.jpg", { type: f.type === "application/pdf" ? "application/pdf" : b.type || "image/jpeg" }));
+      try {
+        setConversa(await fotoConversaAction(fd));
+        router.refresh();
+      } catch {
+        setAviso("Não consegui mandar a foto. Tente de novo.");
+      }
+      setEnviando(null);
+      if (foto.current) foto.current.value = "";
+    });
+  }
+
+  async function microfone() {
+    setAviso(null);
+    if (gravando) {
+      gravador.current?.stop();
+      return;
+    }
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setAviso("Este navegador não grava áudio. Use o microfone do teclado.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((t) => MediaRecorder.isTypeSupported?.(t)) ?? "";
+      const rec = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined);
+      pedacos.current = [];
+      rec.ondataavailable = (e) => e.data.size && pedacos.current.push(e.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setGravando(false);
+        const mime = rec.mimeType || "audio/webm";
+        const blob = new Blob(pedacos.current, { type: mime });
+        if (blob.size < 800) return;
+        setEnviando("Áudio");
+        startMidia(async () => {
+          const fd = new FormData();
+          fd.append("audio", new File([blob], mime.includes("mp4") ? "audio.m4a" : "audio.webm", { type: mime }));
+          try {
+            const r = await audioConversaAction(fd);
+            setConversa({ mensagens: r.mensagens, desfazer: r.desfazer });
+            if (r.erro) setAviso(r.erro);
+            router.refresh();
+          } catch {
+            setAviso("Não consegui mandar o áudio. Tente de novo.");
+          }
+          setEnviando(null);
+        });
+      };
+      gravador.current = rec;
+      rec.start();
+      setGravando(true);
+    } catch {
+      setAviso("Sem acesso ao microfone. Libere nas permissões do navegador.");
+    }
+  }
+
   function atalho(t: string) {
     const el = input.current;
     if (!el) return;
     el.value = t;
+    setTemTexto(true);
     el.focus();
     const pos = t.includes("  ") ? t.indexOf("  ") + 1 : t.length;
     el.setSelectionRange(pos, pos);
@@ -95,16 +183,30 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           <button type="button" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
         ))}
       </div>
+      {aviso && <div className="notice conv-aviso">{aviso}</div>}
       <form
         ref={form}
         action={action}
         className="composer"
-        onSubmit={() => setEnviando(input.current?.value.trim() || null)}
+        onSubmit={() => {
+          setEnviando(input.current?.value.trim() || null);
+          setTemTexto(false);
+        }}
       >
-        <input ref={input} className="input" name="texto" placeholder="Escreva como no WhatsApp" autoComplete="off" enterKeyHint="send" aria-label="Mensagem para o banqueiro" required />
-        <button className="enviar" disabled={pending} aria-label={pending ? "Enviando" : "Enviar"}>
-          <IconEnviar />
+        <button type="button" className="anexar" onClick={() => foto.current?.click()} aria-label="Mandar foto do comprovante" disabled={pending || gravando}>
+          <IconCamera />
         </button>
+        <input ref={foto} type="file" accept="image/*,application/pdf" hidden onChange={(e) => enviarFoto(e.target.files?.[0])} />
+        <input ref={input} className="input" name="texto" placeholder={gravando ? "Gravando… toque para parar" : "Escreva como no WhatsApp"} autoComplete="off" enterKeyHint="send" aria-label="Mensagem para o banqueiro" required onInput={(e) => setTemTexto(Boolean((e.target as HTMLInputElement).value.trim()))} disabled={gravando} />
+        {temTexto ? (
+          <button className="enviar" disabled={pending} aria-label={pending ? "Enviando" : "Enviar"}>
+            <IconEnviar />
+          </button>
+        ) : (
+          <button type="button" className={`enviar ${gravando ? "gravando" : ""}`} onClick={microfone} aria-label={gravando ? "Parar e mandar o áudio" : "Gravar áudio"}>
+            {gravando ? <IconParar /> : <IconMic />}
+          </button>
+        )}
       </form>
       <div className="conv-pe">
         {conversa?.desfazer ? (

@@ -3,7 +3,9 @@ import { runText } from "@/lib/commands";
 import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, readDoc, trimTail } from "@/lib/store";
-import { extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { decrypt } from "@/lib/secrets";
+import { transcrever } from "@/lib/stt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +28,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
     d.waSeen = trimTail([...d.waSeen, msg.id], 300);
     if (msg.from && d.whatsapp.waId !== msg.from) d.whatsapp.waId = msg.from;
     if (msg.from && msg.userId && d.whatsapp.userId !== msg.userId) d.whatsapp.userId = msg.userId;
+    d.whatsapp.ultimaEntrada = new Date().toISOString();
     return true;
   });
   if (!nova) return;
@@ -34,12 +37,35 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
   // e mandar para o número com o 9 pode não chegar.
   const to = msg.from || cfg.allowedNumber || "";
   await markRead(cfg, msg.id);
-  if (msg.type !== "text" && !msg.text) {
-    await sendText(cfg, to, msg.type === "audio" ? "Ainda não entendo áudio. Manda por texto, tipo: *gastei 50 no mercado*." : "Por enquanto só entendo texto. Mande *ajuda* para ver exemplos.");
-    return;
-  }
   try {
-    const r = await runText(msg.text, { source: "whatsapp" });
+    let r;
+    if ((msg.type === "image" || msg.type === "document") && msg.media) {
+      // Foto ou PDF de comprovante: o Claude lê
+      if (msg.type === "document" && !/pdf/.test(msg.media.mime)) {
+        await sendText(cfg, to, "Desse tipo de arquivo eu não leio. Mande a foto ou o PDF do comprovante.");
+        return;
+      }
+      const m = await baixarMidia(cfg, msg.media.id);
+      r = await runText(msg.text, { source: "whatsapp", anexo: { base64: m.data.toString("base64"), mime: m.mime || msg.media.mime }, rotulo: msg.text ? `Foto do comprovante: ${msg.text}` : "Foto do comprovante" });
+    } else if (msg.type === "audio" && msg.media) {
+      // Áudio: vira texto no serviço de transcrição e segue como mensagem normal
+      const doc = await readDoc();
+      const chave = decrypt(doc.secrets.sttKey);
+      if (!chave) {
+        await sendText(cfg, to, "Para eu entender áudio, coloque a chave de transcrição em Ajustes → Áudio. Enquanto isso, mande por texto: *gastei 50 no mercado*.");
+        return;
+      }
+      const m = await baixarMidia(cfg, msg.media.id);
+      const texto = await transcrever(m.data, m.mime || msg.media.mime, doc.stt.provedor, chave);
+      if (!texto) {
+        await sendText(cfg, to, "Não consegui entender o áudio. Tente de novo, mais perto do microfone.");
+        return;
+      }
+      r = await runText(texto, { source: "whatsapp", rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` });
+    } else if (!msg.text) {
+      await sendText(cfg, to, "Desse tipo de mensagem eu ainda não entendo. Mande texto, áudio ou a foto do comprovante.");
+      return;
+    } else r = await runText(msg.text, { source: "whatsapp" });
     await sendText(cfg, to, r.reply);
     if (r.changed) {
       const gaste = r.reply.match(/Gaste como quiser: \*([^*]+)\*/)?.[1];

@@ -43,6 +43,8 @@ export interface IncomingMessage {
   userId?: string;
   type: string;
   text: string;
+  /** Foto, documento ou áudio: o id para baixar na Meta. */
+  media?: { id: string; mime: string };
 }
 
 export function extractMessages(payload: any): IncomingMessage[] {
@@ -54,7 +56,10 @@ export function extractMessages(payload: any): IncomingMessage[] {
         if (m.type === "text") text = m.text?.body ?? "";
         else if (m.type === "button") text = m.button?.text ?? "";
         else if (m.type === "interactive") text = m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? "";
-        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: m.user_id ? String(m.user_id) : undefined, type: String(m.type), text });
+        else if (m.type === "image" || m.type === "document") text = m[m.type]?.caption ?? "";
+        const md = m.type === "image" || m.type === "document" || m.type === "audio" ? m[m.type] : null;
+        const media = md?.id ? { id: String(md.id), mime: String(md.mime_type ?? "") } : undefined;
+        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: m.user_id ? String(m.user_id) : undefined, type: String(m.type), text, ...(media ? { media } : {}) });
       }
     }
   }
@@ -248,4 +253,88 @@ export async function sendHello(cfg: WaEffective, to: string): Promise<string | 
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
+}
+
+
+/** Baixa uma foto, documento ou áudio que você mandou (a Meta guarda por pouco tempo). */
+export async function baixarMidia(cfg: WaEffective, mediaId: string): Promise<{ data: Buffer; mime: string }> {
+  const info = await graph(cfg, mediaId);
+  if (!info?.url) throw new Error("a Meta não devolveu o endereço do arquivo");
+  if (info.file_size && Number(info.file_size) > 15 * 1024 * 1024) throw new Error("arquivo grande demais");
+  const res = await fetch(String(info.url), { headers: { Authorization: `Bearer ${cfg.token}` } });
+  if (!res.ok) throw new Error(`não consegui baixar o arquivo (${res.status})`);
+  return { data: Buffer.from(await res.arrayBuffer()), mime: String(info.mime_type ?? res.headers.get("content-type") ?? "") };
+}
+
+export const NOME_MODELO = "meu_banqueiro_aviso";
+
+/** Pede à Meta o modelo de mensagem que permite o app puxar conversa fora das 24 horas. */
+export async function criarModelo(cfg: WaEffective): Promise<string> {
+  if (!cfg.wabaId) throw new Error("falta o WABA ID (reconecte o WhatsApp)");
+  try {
+    const r = await graph(cfg, `${cfg.wabaId}/message_templates`, {
+      method: "POST",
+      body: {
+        name: NOME_MODELO,
+        language: "pt_BR",
+        category: "UTILITY",
+        components: [{ type: "BODY", text: "Aviso do seu Meu Banqueiro: {{1}}", example: { body_text: [["Telefone vence hoje, R$ 1.370,00. Gaste como quiser: R$ 1.132,10."]] } }],
+      },
+    });
+    return String(r?.status ?? "PENDING");
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/already exists|já existe/i.test(msg)) return statusModelo(cfg);
+    throw e;
+  }
+}
+
+export async function statusModelo(cfg: WaEffective): Promise<string> {
+  if (!cfg.wabaId) return "SEM_CONTA";
+  const r = await graph(cfg, `${cfg.wabaId}/message_templates`, { query: { name: NOME_MODELO, fields: "name,status" } });
+  return String(r?.data?.[0]?.status ?? "NAO_EXISTE");
+}
+
+async function enviarModelo(cfg: WaEffective, to: string, texto: string): Promise<void> {
+  // Variável de modelo não aceita quebra de linha nem espaços em sequência
+  const param = texto.replace(/\*/g, "").replace(/\s*\n+\s*/g, " · ").replace(/\s{2,}/g, " ").slice(0, 900);
+  for (const numero of [...new Set([...variantesBR(to)])]) {
+    try {
+      await graph(cfg, `${cfg.phoneNumberId}/messages`, {
+        method: "POST",
+        body: { messaging_product: "whatsapp", to: numero, type: "template", template: { name: NOME_MODELO, language: { code: "pt_BR" }, components: [{ type: "body", parameters: [{ type: "text", text: param }] }] } },
+      });
+      console.log("[whatsapp] aviso enviado pelo modelo");
+      return;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!msg.includes("131030")) {
+        console.error("[whatsapp] erro ao enviar o modelo:", msg);
+        return;
+      }
+    }
+  }
+}
+
+/**
+ * O app puxa conversa no WhatsApp: dentro das 24 horas depois da sua última mensagem manda texto livre;
+ * fora delas, só com o modelo aprovado pela Meta. Devolve se tentou mandar.
+ */
+export async function enviarProativo(
+  cfg: WaEffective,
+  w: { ultimaEntrada?: string; modelo?: { status: string }; waId?: string },
+  texto: string,
+): Promise<boolean> {
+  if (!cfg.token || !cfg.phoneNumberId || !cfg.allowedNumber) return false;
+  const to = w.waId || cfg.allowedNumber;
+  const dentro = w.ultimaEntrada && Date.now() - Date.parse(w.ultimaEntrada) < 23.5 * 3600_000;
+  if (dentro) {
+    await sendText(cfg, to, texto);
+    return true;
+  }
+  if (w.modelo?.status === "APPROVED") {
+    await enviarModelo(cfg, to, texto);
+    return true;
+  }
+  return false;
 }

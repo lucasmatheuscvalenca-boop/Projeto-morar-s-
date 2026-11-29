@@ -49,6 +49,10 @@ export interface WhatsappConfig {
   userId?: string;
   /** PIN de 6 dígitos usado para registrar um número próprio na API da Meta. */
   pin?: string;
+  /** Quando você mandou a última mensagem (a Meta deixa o app responder à vontade por 24 horas). */
+  ultimaEntrada?: string;
+  /** Modelo de mensagem aprovado pela Meta para o app puxar conversa fora das 24 horas. */
+  modelo?: { nome: string; status: string; checadoEm?: string };
 }
 
 export interface AiConfig {
@@ -84,7 +88,7 @@ export interface Doc {
   limites: Record<string, number>;
   /** Quantas vezes você atualizou por dia (para os lembretes). */
   atividade: { dias: Record<string, number>; ultima?: string; /** dia em que mandou "nada hoje" */ nadaEm?: string };
-  lembretes: { modo: ModoLembrete };
+  lembretes: { modo: ModoLembrete; /** resumos e avisos de contas também pelo WhatsApp */ whatsapp?: boolean };
   /** Conversa com o banqueiro (botão + e WhatsApp), últimas mensagens. */
   conversa: MensagemConversa[];
   /** Tentativas de senha erradas por aparelho/rede (para bloquear chutes). */
@@ -97,6 +101,8 @@ export interface Doc {
   saldos: ConferenciaSaldo[];
   /** Sugestões que você dispensou (para não aparecerem de novo). */
   sugestoesIgnoradas: string[];
+  /** Transcrição de áudio (serviço externo, chave em secrets.sttKey). */
+  stt: { provedor: "groq" | "openai" };
 }
 
 export interface MorarItem {
@@ -165,6 +171,7 @@ export function emptyDoc(): Doc {
     morar: { itens: [], mesesFolga: 6 },
     saldos: [],
     sugestoesIgnoradas: [],
+    stt: { provedor: "groq" },
   };
 }
 
@@ -190,6 +197,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     morar: { ...base.morar, ...(d.morar ?? {}), itens: Array.isArray(d.morar?.itens) ? d.morar!.itens : [] },
     saldos: Array.isArray(d.saldos) ? d.saldos : [],
     sugestoesIgnoradas: Array.isArray(d.sugestoesIgnoradas) ? d.sugestoesIgnoradas : [],
+    stt: { ...base.stt, ...(d.stt ?? {}) },
   } as Doc;
 }
 

@@ -443,6 +443,7 @@ export async function saveLembretesAction(f: FormData) {
   if (modo !== "2h" && modo !== "3x" && modo !== "off") return;
   await mutate((d) => {
     d.lembretes.modo = modo;
+    d.lembretes.whatsapp = f.get("whatsapp") === "on";
   });
   done();
 }
@@ -634,4 +635,73 @@ export async function nadaHojeAction() {
     d.atividade.nadaEm = hoje;
   });
   done();
+}
+
+// ───────── conversa: foto do comprovante e áudio ─────────
+
+export async function fotoConversaAction(f: FormData) {
+  const arq = f.get("foto");
+  if (!(arq instanceof File) || arq.size === 0) return conversaAction();
+  if (arq.size > 9 * 1024 * 1024) return conversaAction();
+  const buf = Buffer.from(await arq.arrayBuffer());
+  const legenda = str(f, "legenda");
+  await runText(legenda, { source: "app", anexo: { base64: buf.toString("base64"), mime: arq.type || "image/jpeg" }, rotulo: legenda ? `Foto do comprovante: ${legenda}` : "Foto do comprovante" });
+  done();
+  return conversaAction();
+}
+
+export async function audioConversaAction(f: FormData) {
+  const arq = f.get("audio");
+  if (!(arq instanceof File) || arq.size === 0) return { ...(await conversaAction()), erro: null as string | null };
+  const doc = await readDoc();
+  const { decrypt } = await import("@/lib/secrets");
+  const chave = decrypt(doc.secrets.sttKey);
+  if (!chave) return { ...(await conversaAction()), erro: "Para usar áudio, coloque a chave de transcrição em Ajustes → Áudio." };
+  const { transcrever } = await import("@/lib/stt");
+  let texto = "";
+  try {
+    texto = await transcrever(Buffer.from(await arq.arrayBuffer()), arq.type || "audio/webm", doc.stt.provedor, chave);
+  } catch (e) {
+    return { ...(await conversaAction()), erro: `Não consegui transcrever: ${e instanceof Error ? e.message : e}` };
+  }
+  if (!texto) return { ...(await conversaAction()), erro: "Não entendi o áudio. Tente de novo." };
+  await runText(texto, { source: "app", rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` });
+  done();
+  return { ...(await conversaAction()), erro: null };
+}
+
+export async function saveSttAction(_: { msg?: string; erro?: string } | undefined, f: FormData): Promise<{ msg?: string; erro?: string }> {
+  const provedor = str(f, "provedor") === "openai" ? "openai" : "groq";
+  const chave = str(f, "chave");
+  await mutate((d) => {
+    d.stt.provedor = provedor;
+    if (chave) d.secrets.sttKey = encrypt(chave);
+  });
+  done();
+  return { msg: chave ? "Chave salva. Mande um áudio para testar." : "Salvo." };
+}
+
+export async function removeSttAction() {
+  await mutate((d) => {
+    delete d.secrets.sttKey;
+  });
+  done();
+}
+
+// ───────── WhatsApp: o app puxa conversa ─────────
+
+export async function modeloWhatsappAction(_: { msg?: string; erro?: string } | undefined, f: FormData) {
+  const { criarModelo, statusModelo } = await import("@/lib/whatsapp");
+  const cfg = waConfig(await readDoc());
+  try {
+    const status = str(f, "acao") === "verificar" ? await statusModelo(cfg) : await criarModelo(cfg);
+    await mutate((d) => {
+      d.whatsapp.modelo = { nome: "meu_banqueiro_aviso", status, checadoEm: new Date().toISOString() };
+    });
+    done();
+    const txt: Record<string, string> = { APPROVED: "Aprovado pela Meta.", PENDING: "Enviado. A Meta costuma aprovar em minutos ou poucas horas.", REJECTED: "A Meta recusou o modelo." };
+    return { msg: txt[status] ?? `Situação: ${status}` };
+  } catch (e) {
+    return { erro: `A Meta respondeu: ${e instanceof Error ? e.message : e}` };
+  }
 }

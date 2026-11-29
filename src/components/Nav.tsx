@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconAjustes, IconBusca, IconChat, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
+import { IconAgenda, IconAjustes, IconBusca, IconChat, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
 import { Lancar } from "./Lancar";
 
 type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
@@ -14,6 +14,7 @@ const ABAS: Item[] = [
 ];
 const MAIS: Item[] = [
   { href: "/morar", label: "Morar só", icon: <IconMorar />, match: (p) => p.startsWith("/morar") },
+  { href: "/agenda", label: "Agenda de contas", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
   { href: "/extrato", label: "Lançamentos", icon: <IconBusca />, match: (p) => p.startsWith("/extrato") },
   { href: "/contas", label: "Contas fixas", icon: <IconContas />, match: (p) => p.startsWith("/contas") },
   { href: "/ajustes", label: "Ajustes", icon: <IconAjustes />, match: (p) => p.startsWith("/ajustes") },
