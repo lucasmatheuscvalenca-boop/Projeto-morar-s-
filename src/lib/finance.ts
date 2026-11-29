@@ -1,0 +1,444 @@
+// Motor de cálculo: reproduz as fórmulas da planilha "Controle Financeiro".
+// Função pura (sem banco), para poder testar com os números da planilha.
+
+import {
+  addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast,
+  monthShort, nationalHolidays, networkDays, parseISO,
+} from "./dates";
+import { r2 } from "./money";
+
+export const TIPOS_GANHO = ["Fixo", "Comissão", "Bônus", "Saldo anterior", "Outro"] as const;
+export const STATUS_GANHO = ["Recebido", "Parcial", "Pendente"] as const;
+export type TipoGanho = (typeof TIPOS_GANHO)[number];
+export type StatusGanho = (typeof STATUS_GANHO)[number];
+export type TipoRecorrente = "Parcela" | "Fixa";
+export type TipoAvulsa = "Fixa" | "Variável";
+export type StatusConta = "Paga" | "Vencida" | "A vencer";
+export type StatusMes = "finalizado" | "aberto" | "futuro";
+
+export interface Income {
+  id: number;
+  month: string;
+  descricao: string;
+  tipo: TipoGanho;
+  valorSistema: number | null;
+  ganhoManual: number | null;
+  status: StatusGanho;
+  valorRecebido: number | null;
+  obs: string | null;
+  /** Linha "Saldo do mês anterior": valor calculado sozinho. */
+  auto: boolean;
+  ordem: number;
+}
+
+export interface Recurring {
+  id: number;
+  conta: string;
+  valor: number;
+  inicio: string; // AAAA-MM-DD
+  parcelas: number | null; // vazio = conta fixa todo mês
+  tipo: TipoRecorrente;
+  dia: number | null;
+  ordem: number;
+}
+
+export interface RecurringPaid {
+  recurringId: number;
+  month: string;
+  pago: boolean;
+}
+
+export interface Bill {
+  id: number;
+  month: string;
+  conta: string;
+  tipo: TipoAvulsa;
+  dia: number | null;
+  valor: number;
+  pago: boolean;
+  /** Compra no cartão de crédito: entra na fatura, então não soma de novo nas contas. */
+  noCartao: boolean;
+  origem: string; // app | whatsapp | planilha
+  createdAt: string;
+}
+
+export interface MonthRow {
+  key: string;
+  guardado: number | null;
+}
+
+export interface Settings {
+  taxaComissao: number; // 10%
+  metaGuardar: number; // 30%
+  mesesReserva: number; // 6 meses de contas
+  diaSaldoAnterior: number; // depois do dia 15 o que ficou a receber passa para o mês seguinte
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  taxaComissao: 0.1,
+  metaGuardar: 0.3,
+  mesesReserva: 6,
+  diaSaldoAnterior: 15,
+};
+
+export interface Dataset {
+  months: MonthRow[];
+  incomes: Income[];
+  recurring: Recurring[];
+  recurringPaid: RecurringPaid[];
+  bills: Bill[];
+  holidays: { date: string; nome: string }[];
+  settings: Settings;
+}
+
+export interface IncomeView extends Income {
+  ganho: number;
+  recebido: number;
+  falta: number;
+}
+
+export interface RecurringItemView {
+  recurring: Recurring;
+  parcela: string; // "2/3" ou "—"
+  valor: number;
+  pago: boolean;
+  status: StatusConta;
+}
+
+export interface BillView extends Bill {
+  status: StatusConta;
+}
+
+export interface Comparacao {
+  antes: number;
+  agora: number;
+  variacao: number | null;
+}
+
+export interface MonthView {
+  key: string;
+  label: string;
+  short: string;
+  first: string;
+  last: string;
+  status: StatusMes;
+  diasUteis: number;
+  diasUteisRestantes: number;
+
+  incomes: IncomeView[];
+  recorrentes: RecurringItemView[];
+  avulsas: BillView[]; // contas avulsas e gastos (fora do cartão)
+  comprasCartao: BillView[];
+  totalCartao: number;
+
+  ganhos: number; // B8
+  precisoGanhar: number; // B12 = contas / 0,7
+  aPagar: number; // B16
+  pago: number; // B20
+  contas: number; // D20
+  guardado: number | null; // B23
+  guardadoPrevisto: number; // D23
+  guardadoPct: number | null; // D24
+  recebido: number; // B27
+  aReceber: number; // D27
+  restante: number; // B30
+  gasteComoQuiser: number; // D30
+  guardadoAcumulado: number; // B33
+  restantePrevisto: number; // D33
+  ganhoPorDiaUtil: number | null; // B36
+  metaBatida: boolean;
+  precisoPorDiaUtil: number | null; // D36 (null = "Meta batida")
+  contratosFechados: number; // B39
+  reservaPct: number | null; // D39
+  contratos: { descricao: string; valorSistema: number; ganho: number }[];
+  comparativo: { ganhos: Comparacao; contas: Comparacao; guardado: Comparacao } | null;
+  mesesComGuardado: number; // AE62
+  mediaGuardada: number | null; // G63
+  projecao6: number | null; // J63
+  saldoRepassado: number; // o que veio do mês anterior
+}
+
+export interface Overview {
+  totalGuardado: number;
+  mediaContas: number;
+  metaReserva: number;
+  reservaPct: number | null;
+  atual: MonthView | null;
+}
+
+export interface Computed {
+  today: string;
+  months: MonthView[];
+  overview: Overview;
+  holidays: Set<string>;
+}
+
+function sum(ns: number[]): number {
+  return r2(ns.reduce((a, b) => a + b, 0));
+}
+
+function byOrder<T extends { ordem: number; id: number }>(a: T, b: T) {
+  return a.ordem - b.ordem || a.id - b.id;
+}
+
+export function billStatus(pago: boolean, dia: number | null, key: string, today: string): StatusConta {
+  if (pago) return "Paga";
+  if (dia == null) return today > monthLast(key) ? "Vencida" : "A vencer";
+  const { y, m } = parseISO(key);
+  const due = isoDate(y, m, Math.min(Math.max(1, dia), daysInMonth(y, m)));
+  return today > due ? "Vencida" : "A vencer";
+}
+
+export function monthStatus(key: string, today: string): StatusMes {
+  if (today > monthLast(key)) return "finalizado";
+  if (today >= monthFirst(key)) return "aberto";
+  return "futuro";
+}
+
+export function holidaySet(ds: Pick<Dataset, "holidays" | "months">, today: string): Set<string> {
+  const years = new Set<number>([parseISO(today).y, parseISO(today).y + 1]);
+  for (const m of ds.months) years.add(parseISO(m.key).y);
+  const set = new Set<string>();
+  for (const y of years) for (const h of nationalHolidays(y)) set.add(h.date);
+  for (const h of ds.holidays) set.add(h.date);
+  return set;
+}
+
+/** Parcelas e contas fixas que aparecem no mês (aba "Contas fixas e parcelas"). */
+export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid">, key: string, today: string): RecurringItemView[] {
+  const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
+  const out: RecurringItemView[] = [];
+  for (const r of [...ds.recurring].sort(byOrder)) {
+    if (!r.conta || !r.inicio) continue;
+    const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
+    if (k < 1) continue;
+    if (r.parcelas != null && k > r.parcelas) continue;
+    const pago = paid.get(`${r.id}:${key}`) ?? false;
+    out.push({
+      recurring: r,
+      parcela: r.parcelas == null ? "—" : `${k}/${r.parcelas}`,
+      valor: r.valor,
+      pago,
+      status: billStatus(pago, r.dia, key, today),
+    });
+  }
+  return out;
+}
+
+function comparar(antes: number, agora: number): Comparacao {
+  return { antes, agora, variacao: antes === 0 || agora === 0 ? null : agora / antes - 1 };
+}
+
+export function computeAll(ds: Dataset, today: string): Computed {
+  const s = ds.settings;
+  const holidays = holidaySet(ds, today);
+  const months = [...ds.months].sort((a, b) => a.key.localeCompare(b.key));
+  const views: MonthView[] = [];
+  const byKey = new Map<string, MonthView>();
+
+  for (const m of months) {
+    const key = m.key;
+    const first = monthFirst(key);
+    const last = monthLast(key);
+    const { y, m: mo } = parseISO(key);
+    const status = monthStatus(key, today);
+    const diasUteis = networkDays(first, last, holidays);
+    const diasUteisRestantes = today > last ? 0 : networkDays(today > first ? today : first, last, holidays);
+    const prevCal = byKey.get(addMonths(key, -1)) ?? null;
+    const prevSeq = views.length ? views[views.length - 1] : null;
+
+    // Ganhos
+    const saldoAtivo = today > isoDate(y, mo, Math.min(s.diaSaldoAnterior, daysInMonth(y, mo)));
+    const incomes: IncomeView[] = ds.incomes
+      .filter((i) => i.month === key)
+      .sort(byOrder)
+      .map((i) => {
+        let ganho: number;
+        if (i.auto) ganho = saldoAtivo && prevCal ? prevCal.aReceber : 0;
+        else if (i.ganhoManual != null) ganho = i.ganhoManual;
+        else if (i.tipo === "Comissão" && i.valorSistema != null) ganho = r2(i.valorSistema * s.taxaComissao);
+        else ganho = 0;
+        const recebido = i.status === "Recebido" ? ganho : i.status === "Parcial" ? i.valorRecebido ?? 0 : 0;
+        return { ...i, ganho, recebido, falta: r2(Math.max(0, ganho - recebido)) };
+      });
+
+    // Contas
+    const recorrentes = recurringForMonth(ds, key, today);
+    const billsMonth = ds.bills
+      .filter((b) => b.month === key)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
+      .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today) }));
+    const avulsas = billsMonth.filter((b) => !b.noCartao);
+    const comprasCartao = billsMonth.filter((b) => b.noCartao);
+
+    const ganhos = sum(incomes.map((i) => i.ganho));
+    const contas = sum([...recorrentes.map((r) => r.valor), ...avulsas.map((b) => b.valor)]);
+    const pago = sum([...recorrentes.filter((r) => r.pago).map((r) => r.valor), ...avulsas.filter((b) => b.pago).map((b) => b.valor)]);
+    const guardado = m.guardado;
+    const guardadoN = guardado ?? 0;
+    const guardadoPrevisto = r2(ganhos * s.metaGuardar);
+    const recebido = sum(incomes.map((i) => i.recebido));
+    const aReceber = r2(ganhos - recebido);
+    const restante = r2(recebido - pago);
+    const precisoGanhar = contas / (1 - s.metaGuardar);
+    const metaBatida = ganhos >= precisoGanhar;
+    const guardadoAcumulado = r2((prevSeq?.guardadoAcumulado ?? 0) + guardadoN);
+    const mesesComGuardado = (prevSeq?.mesesComGuardado ?? 0) + (guardadoN > 0 ? 1 : 0);
+    const mediaGuardada = mesesComGuardado === 0 ? null : guardadoAcumulado / mesesComGuardado;
+    const contratos = incomes
+      .filter((i) => i.tipo === "Comissão" && i.valorSistema != null)
+      .map((i) => ({ descricao: i.descricao, valorSistema: i.valorSistema as number, ganho: i.ganho }));
+
+    const view: MonthView = {
+      key,
+      label: monthLabel(key),
+      short: monthShort(key),
+      first,
+      last,
+      status,
+      diasUteis,
+      diasUteisRestantes,
+      incomes,
+      recorrentes,
+      avulsas,
+      comprasCartao,
+      totalCartao: sum(comprasCartao.map((b) => b.valor)),
+      ganhos,
+      precisoGanhar,
+      aPagar: r2(contas - pago),
+      pago,
+      contas,
+      guardado,
+      guardadoPrevisto,
+      guardadoPct: guardadoPrevisto === 0 ? null : guardadoN / guardadoPrevisto,
+      recebido,
+      aReceber,
+      restante,
+      gasteComoQuiser: r2(restante - guardadoN),
+      guardadoAcumulado,
+      restantePrevisto: r2(ganhos - contas),
+      ganhoPorDiaUtil: diasUteis === 0 ? null : ganhos / diasUteis,
+      metaBatida,
+      precisoPorDiaUtil: metaBatida ? null : (precisoGanhar - ganhos) / Math.max(1, diasUteisRestantes),
+      contratosFechados: sum(incomes.map((i) => i.valorSistema ?? 0)),
+      reservaPct: null,
+      contratos,
+      comparativo: prevCal
+        ? {
+            ganhos: comparar(prevCal.ganhos, ganhos),
+            contas: comparar(prevCal.contas, contas),
+            guardado: comparar(prevCal.guardado ?? 0, guardadoN),
+          }
+        : null,
+      mesesComGuardado,
+      mediaGuardada,
+      projecao6: mediaGuardada == null ? null : guardadoAcumulado + mediaGuardada * 6,
+      saldoRepassado: sum(incomes.filter((i) => i.auto).map((i) => i.ganho)),
+    };
+    views.push(view);
+    byKey.set(key, view);
+  }
+
+  // Início: reserva de emergência = 6 × média das contas dos meses já começados
+  const totalGuardado = views.length ? views[views.length - 1].guardadoAcumulado : 0;
+  const comecados = views.filter((v) => v.status !== "futuro");
+  const mediaContas = comecados.length ? comecados.reduce((a, v) => a + v.contas, 0) / comecados.length : 0;
+  const metaReserva = r2(s.mesesReserva * mediaContas);
+  for (const v of views) v.reservaPct = metaReserva === 0 ? null : Math.min(1, v.guardadoAcumulado / metaReserva);
+
+  return {
+    today,
+    months: views,
+    holidays,
+    overview: {
+      totalGuardado,
+      mediaContas,
+      metaReserva,
+      reservaPct: metaReserva === 0 ? null : Math.min(1, totalGuardado / metaReserva),
+      atual: byKey.get(monthKeyOf(today)) ?? null,
+    },
+  };
+}
+
+export interface ResumoLinha {
+  key: string;
+  short: string;
+  ganhos: number;
+  contas: number;
+  guardado: number;
+  meta: number;
+  pct: number | null;
+  bateu: boolean | null;
+  status: StatusMes;
+  acumulado: number;
+  saldoRepassado: number;
+}
+
+export interface Resumo {
+  linhas: ResumoLinha[];
+  total: { ganhos: number; contas: number; guardado: number; meta: number; pct: number | null; bateu: string; acumulado: number; saldoRepassado: number };
+  mediaGanhos: number | null;
+  mediaContas: number | null;
+  mediaGuardado: number | null;
+  pctRenda: number | null;
+  acumulado: number;
+  projecao6: number | null;
+  receitaVar: number | null;
+  custosVar: number | null;
+  mesesBateram: string;
+  finalizados: number;
+}
+
+/** Aba "Resumo": totais e médias (as médias só contam meses finalizados). */
+export function computeResumo(views: MonthView[], s: Settings): Resumo {
+  const linhas: ResumoLinha[] = views.map((v) => {
+    const g = v.guardado ?? 0;
+    return {
+      key: v.key,
+      short: v.short,
+      ganhos: v.ganhos,
+      contas: v.contas,
+      guardado: g,
+      meta: v.guardadoPrevisto,
+      pct: v.ganhos === 0 ? null : g / v.ganhos,
+      bateu: v.status !== "finalizado" ? null : g >= v.guardadoPrevisto,
+      status: v.status,
+      acumulado: v.guardadoAcumulado,
+      saldoRepassado: v.saldoRepassado,
+    };
+  });
+  const tot = (f: (l: ResumoLinha) => number, ls = linhas) => r2(ls.reduce((a, l) => a + f(l), 0));
+  const saldo = tot((l) => l.saldoRepassado);
+  const ganhos = r2(tot((l) => l.ganhos) - saldo);
+  const guardado = tot((l) => l.guardado);
+  const fin = linhas.filter((l) => l.status === "finalizado");
+  const n = fin.length;
+  const sim = linhas.filter((l) => l.bateu === true).length;
+  const ganhosFin = tot((l) => l.ganhos, fin) - tot((l) => l.saldoRepassado, fin);
+  const mediaGuardado = n ? tot((l) => l.guardado, fin) / n : null;
+  const acumulado = linhas.length ? linhas[linhas.length - 1].acumulado : 0;
+  const lastFin = n ? fin[n - 1] : null;
+  return {
+    linhas,
+    total: {
+      ganhos,
+      contas: tot((l) => l.contas),
+      guardado,
+      meta: r2(tot((l) => l.meta) - saldo * s.metaGuardar),
+      pct: ganhos === 0 ? null : guardado / ganhos,
+      bateu: `${sim} de ${n}`,
+      acumulado,
+      saldoRepassado: saldo,
+    },
+    mediaGanhos: n ? ganhosFin / n : null,
+    mediaContas: n ? tot((l) => l.contas, fin) / n : null,
+    mediaGuardado,
+    pctRenda: n && ganhosFin ? tot((l) => l.guardado, fin) / ganhosFin : null,
+    acumulado,
+    projecao6: mediaGuardado == null ? null : acumulado + mediaGuardado * 6,
+    receitaVar: lastFin && linhas[0].ganhos ? lastFin.ganhos / linhas[0].ganhos - 1 : null,
+    custosVar: lastFin && linhas[0].contas ? lastFin.contas / linhas[0].contas - 1 : null,
+    mesesBateram: `${sim} de ${n}`,
+    finalizados: n,
+  };
+}

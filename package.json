@@ -1,0 +1,38 @@
+{
+  "name": "controle-financeiro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Controle financeiro pessoal (PWA) com lançamentos pelo WhatsApp e notificações no celular.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "vapid": "node scripts/gerar-chaves.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "next": "15.5.29",
+    "pg": "8.23.1",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "web-push": "4.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "@types/pg": "8.15.6",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.3",
+    "@types/web-push": "3.6.4",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "postcss": "8.5.34"
+  }
+}

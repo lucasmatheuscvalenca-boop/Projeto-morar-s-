@@ -1,0 +1,34 @@
+import { addBillAction } from "@/app/actions";
+import { QuickInput } from "@/components/QuickInput";
+import { Section } from "@/components/ui";
+import { todayISO } from "@/lib/dates";
+
+export const dynamic = "force-dynamic";
+
+export default function Novo() {
+  const hoje = todayISO();
+  return (
+    <main className="wrap">
+      <header className="top"><h1>Lançar</h1></header>
+      <div className="card stack">
+        <div className="small muted">Escreva do jeito que mandaria no WhatsApp: “gastei 45,90 no mercado”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “guardei 1000”.</div>
+        <QuickInput />
+      </div>
+
+      <Section title="Ou preencha">
+        <form action={addBillAction} className="card stack">
+          <input type="hidden" name="volta" value="/" />
+          <div className="fields">
+            <label className="field full"><span>O que foi</span><input className="input" name="conta" placeholder="Mercado" required /></label>
+            <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" placeholder="0,00" required /></label>
+            <label className="field"><span>Data</span><input className="input" type="date" name="data" defaultValue={hoje} /></label>
+            <label className="field"><span>Tipo</span><select className="input" name="tipo"><option>Variável</option><option>Fixa</option></select></label>
+            <label className="check"><input type="checkbox" name="pago" defaultChecked /> Já pago</label>
+            <label className="check full"><input type="checkbox" name="noCartao" /> Foi no cartão de crédito (vai para a fatura)</label>
+          </div>
+          <button className="btn primary">Lançar</button>
+        </form>
+      </Section>
+    </main>
+  );
+}

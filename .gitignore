@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.vercel
+next-env.d.ts
+*.tsbuildinfo
+# dados pessoais nunca vão para o git
+dados/
+*.local.json

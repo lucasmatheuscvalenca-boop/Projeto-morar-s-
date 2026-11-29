@@ -1,0 +1,79 @@
+/** Minúsculas e sem acento, mantendo o mesmo tamanho do texto original (posições batem). */
+export function fold(s: string): string {
+  let out = "";
+  for (const ch of s) {
+    const base = ch.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    out += base.length === ch.length ? base : ch.toLowerCase().slice(0, ch.length).padEnd(ch.length, " ");
+  }
+  return out;
+}
+
+export const STOPWORDS = new Set([
+  "a", "o", "as", "os", "um", "uma", "de", "do", "da", "dos", "das", "no", "na", "nos", "nas", "em", "com",
+  "pra", "pro", "para", "por", "e", "ao", "aos", "dr", "dra", "sr", "sra", "meu", "minha", "mais", "so", "ai", "la",
+  "que", "eu", "me", "hoje", "ontem", "agora", "reais", "real",
+]);
+
+/** Palavras genéricas: contam pouco na hora de achar a conta certa. */
+const GENERIC = new Set(["parcela", "parcelas", "conta", "contas", "fatura", "boleto", "mensalidade", "pagamento", "valor"]);
+
+const SYNONYMS: Record<string, string[]> = {
+  fatura: ["cartao"],
+  cartao: ["cartao", "fatura"],
+  salario: ["fixo", "mensal"],
+  fixo: ["fixo", "mensal", "salario"],
+  bonus: ["bonus"],
+  luz: ["energia", "luz"],
+  energia: ["energia", "luz"],
+  celular: ["telefone", "celular"],
+  telefone: ["telefone", "celular"],
+  saldo: ["saldo", "anterior"],
+};
+
+export function tokens(s: string): string[] {
+  return fold(s)
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
+}
+
+function tokenMatch(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
+  return false;
+}
+
+/** Acha o item cujo nome mais combina com o texto. Devolve null se nada combinar. */
+export function bestMatch<T>(query: string, items: T[], name: (t: T) => string): T | null {
+  const q = tokens(query);
+  if (!q.length) return null;
+  const qExpanded = q.map((t) => [t, ...(SYNONYMS[t] ?? [])]);
+  const fq = fold(query);
+  let best: T | null = null;
+  let bestScore = 0;
+  for (const it of items) {
+    const n = tokens(name(it));
+    if (!n.length) continue;
+    let score = 0;
+    for (const variants of qExpanded) {
+      const hit = n.find((nt) => variants.some((v) => tokenMatch(v, nt)));
+      if (hit) score += GENERIC.has(hit) ? 0.4 : 1;
+    }
+    const fn = fold(name(it)).trim();
+    if (fn.length >= 3 && fq.includes(fn)) score += 1.5;
+    if (score > bestScore) {
+      best = it;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 0.9 ? best : null;
+}
+
+export function capitalize(s: string): string {
+  const t = s.trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+
+/** Remove o *negrito* e _itálico_ do WhatsApp. */
+export function plain(s: string): string {
+  return s.replace(/[*_~]/g, "");
+}
