@@ -34,6 +34,20 @@ export interface PushSub {
   createdAt: string;
 }
 
+/** Chave de acesso (passkey) de um aparelho: entrar com Face ID ou digital. */
+export interface Passkey {
+  /** ID da credencial (base64url). */
+  id: string;
+  /** Chave pública COSE (base64url). */
+  publicKey: string;
+  counter: number;
+  transports?: string[];
+  /** Nome amigável do aparelho (iPhone, iPad, Android, Mac, Computador). */
+  nome: string;
+  criadoEm: string;
+  usadoEm?: string;
+}
+
 export interface WhatsappConfig {
   phoneNumberId?: string;
   wabaId?: string;
@@ -103,6 +117,8 @@ export interface Doc {
   sugestoesIgnoradas: string[];
   /** Transcrição de áudio (serviço externo, chave em secrets.sttKey). */
   stt: { provedor: "groq" | "openai" };
+  /** Aparelhos que entram com Face ID ou digital. */
+  passkeys: Passkey[];
 }
 
 export interface MorarItem {
@@ -172,6 +188,7 @@ export function emptyDoc(): Doc {
     saldos: [],
     sugestoesIgnoradas: [],
     stt: { provedor: "groq" },
+    passkeys: [],
   };
 }
 
@@ -198,6 +215,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     saldos: Array.isArray(d.saldos) ? d.saldos : [],
     sugestoesIgnoradas: Array.isArray(d.sugestoesIgnoradas) ? d.sugestoesIgnoradas : [],
     stt: { ...base.stt, ...(d.stt ?? {}) },
+    passkeys: Array.isArray(d.passkeys) ? d.passkeys : [],
   } as Doc;
 }
 

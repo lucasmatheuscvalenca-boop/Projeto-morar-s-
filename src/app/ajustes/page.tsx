@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
+import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
@@ -18,6 +19,8 @@ import { ImportForm } from "./ImportForm";
 
 export const dynamic = "force-dynamic";
 
+/** Data (no fuso do app) de um horário ISO. */
+const dataDe = (iso: string) => formatDate(todayISO(new Date(iso)));
 const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default async function Ajustes() {
@@ -88,6 +91,27 @@ export default async function Ajustes() {
               <li><b>iPhone:</b> abra no Safari, botão Compartilhar, <i>Adicionar à Tela de Início</i>. Abra pelo ícone e ligue as notificações aqui.</li>
             </ol>
           </details>
+        </div>
+      </div></details>
+
+      <details className="bloco"><summary><span>Face ID e digital</span><span className="dir">{doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}</span></summary><div className="dentro">
+        <div className="card stack small">
+          <div className="muted">Entre no app com o rosto ou a digital, sem digitar a senha. Ative em cada aparelho que você usa. A senha continua valendo.</div>
+          {doc.passkeys.length > 0 && (
+            <div className="list">
+              {doc.passkeys.map((p) => (
+                <form action={removerPasskeyAction} className="item" key={p.id}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <div className="grow">
+                    <div className="title">{p.nome}</div>
+                    <div className="meta">Ativado em {dataDe(p.criadoEm)}{p.usadoEm ? ` · último uso em ${dataDe(p.usadoEm)}` : ""}</div>
+                  </div>
+                  <button className="btn small danger">Remover</button>
+                </form>
+              ))}
+            </div>
+          )}
+          <AtivarFaceId />
         </div>
       </div></details>
 

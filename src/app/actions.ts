@@ -1,17 +1,18 @@
 "use server";
 
-import { createHash, randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { recordUsage, testKey } from "@/lib/ai";
-import { COOKIE, makeSession, MAX_AGE, passwordOk } from "@/lib/auth";
+import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import { addMonths, isMonthKey, monthKeyOf, parseISO, todayISO } from "@/lib/dates";
 import { STATUS_GANHO, TIPOS_GANHO, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { isCategoria } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
+import { chaveDoIp, checarBloqueio, limparFalhas, MAX_ERROS, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
 import { parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, ops, saveRecurring,
@@ -38,44 +39,36 @@ const cat = (f: FormData) => {
 
 // ───────── login ─────────
 
-const JANELA_LOGIN = 15 * 60_000; // 5 erros em 15 minutos bloqueiam por 15 minutos
-const MAX_ERROS = 5;
-
 export async function loginAction(_: { erro?: string } | undefined, f: FormData) {
-  const ip = ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim() || "desconhecido";
-  const chave = createHash("sha256").update(ip).digest("hex").slice(0, 16);
-  const agora = Date.now();
-  const reg = (await readDoc()).loginFalhas[chave];
-  if (reg?.bloqueadoAte && reg.bloqueadoAte > agora) {
-    return { erro: `Muitas tentativas erradas. Tente de novo em ${Math.ceil((reg.bloqueadoAte - agora) / 60_000)} min.` };
-  }
+  const chave = chaveDoIp(await headers());
+  const { erro, temFalhas } = await checarBloqueio(chave);
+  if (erro) return { erro };
   const ok = await passwordOk(str(f, "senha"));
   if (!ok) {
-    const falhas = await mutate((d) => {
-      for (const [k, v] of Object.entries(d.loginFalhas)) if (agora - v.desde > JANELA_LOGIN && !(v.bloqueadoAte && v.bloqueadoAte > agora)) delete d.loginFalhas[k];
-      const r = d.loginFalhas[chave] && agora - d.loginFalhas[chave].desde <= JANELA_LOGIN ? d.loginFalhas[chave] : { n: 0, desde: agora };
-      r.n += 1;
-      if (r.n >= MAX_ERROS) r.bloqueadoAte = agora + JANELA_LOGIN;
-      d.loginFalhas[chave] = r;
-      return r.n;
-    });
-    await new Promise((r) => setTimeout(r, 700));
-    if (falhas >= MAX_ERROS) return { erro: "Muitas tentativas erradas. Tente de novo em 15 min." };
+    const falhas = await registrarFalha(chave);
+    if (falhas >= MAX_ERROS) return { erro: MSG_BLOQUEADO };
     return { erro: `Senha incorreta. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
   }
-  if (reg) {
-    await mutate((d) => {
-      delete d.loginFalhas[chave];
-    });
-  }
-  (await cookies()).set(COOKIE, await makeSession(), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: MAX_AGE, path: "/" });
-  const volta = str(f, "volta");
-  redirect(volta.startsWith("/") && !volta.startsWith("//") ? volta : "/");
+  if (temFalhas) await limparFalhas(chave);
+  (await cookies()).set(COOKIE, await makeSession(), opcoesDaSessao());
+  redirect(voltaSegura(str(f, "volta")));
 }
 
 export async function logoutAction() {
   (await cookies()).delete(COOKIE);
   redirect("/login");
+}
+
+// ───────── Face ID e digital ─────────
+
+export async function removerPasskeyAction(f: FormData) {
+  if (!(await sessaoValida())) return;
+  const id = str(f, "id");
+  if (!id) return;
+  await mutate((d) => {
+    d.passkeys = d.passkeys.filter((p) => p.id !== id);
+  });
+  done();
 }
 
 // ───────── lançamento rápido (igual ao WhatsApp) ─────────

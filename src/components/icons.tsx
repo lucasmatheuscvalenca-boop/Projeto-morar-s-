@@ -29,3 +29,4 @@ export const IconBusca = () => (<svg {...n}><circle cx="11" cy="11" r="6" /><pat
 export const IconCamera = () => (<svg {...n}><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>);
 export const IconMic = () => (<svg {...n}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>);
 export const IconParar = () => (<svg {...n}><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>);
+export const IconFaceId = () => (<svg {...n}><path d="M4 8.5v-2A2.5 2.5 0 0 1 6.5 4h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2" /><path d="M9 9v1.5M15 9v1.5M12 9v3.8h-1M9.2 15.6c1.6 1.3 4 1.3 5.6 0" /></svg>);
