@@ -1,49 +1,91 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { IconAjustes, IconChat, IconContas, IconFechar, IconMes, IconPlano, IconResumo } from "./icons";
 import { Lancar } from "./Lancar";
 
-const items = [
-  { href: "/", label: "Mês", match: (p: string) => p === "/" || p.startsWith("/mes") },
-  { href: "/plano", label: "Plano", match: (p: string) => p.startsWith("/plano") || p.startsWith("/contas") },
-  { href: "/resumo", label: "Resumo", match: (p: string) => p.startsWith("/resumo") },
+type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
+
+const ABAS: Item[] = [
+  { href: "/", label: "Mês", icon: <IconMes />, match: (p) => p === "/" || p.startsWith("/mes") || p.startsWith("/novo") },
+  { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") },
+  { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
+];
+const MAIS: Item[] = [
+  { href: "/contas", label: "Contas fixas", icon: <IconContas />, match: (p) => p.startsWith("/contas") },
+  { href: "/ajustes", label: "Ajustes", icon: <IconAjustes />, match: (p) => p.startsWith("/ajustes") },
 ];
 
+const semMenu = (p: string) => p.startsWith("/login") || p.startsWith("/privacidade");
+
+/** Cabeçalho da conversa (na folha do celular e na coluna fixa das telas grandes). */
+function ConversaTopo({ fechar }: { fechar?: () => void }) {
+  return (
+    <div className="conv-topo">
+      <span className="av" aria-hidden="true">MB</span>
+      <div className="grow">
+        <b>Seu banqueiro</b>
+        <span>no WhatsApp e aqui no app</span>
+      </div>
+      {fechar && (
+        <button type="button" className="ib" onClick={fechar} aria-label="Fechar a conversa">
+          <IconFechar />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Navegação do app. Celular em pé: abas embaixo. Celular deitado: abas na lateral.
+ * iPad deitado e computador: menu lateral. A conversa abre numa folha (ou fica fixa à direita nas telas largas).
+ */
 export function Nav() {
   const path = usePathname() || "/";
   const dlg = useRef<HTMLDialogElement>(null);
   const [aberto, setAberto] = useState(false);
-  if (path.startsWith("/login") || path.startsWith("/privacidade")) return null;
+  if (semMenu(path)) return null;
+
+  const abrir = () => {
+    dlg.current?.showModal();
+    setAberto(true);
+  };
+  const link = (it: Item) => (
+    <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} aria-current={it.match(path) ? "page" : undefined}>
+      {it.icon}
+      <span>{it.label}</span>
+    </Link>
+  );
+
   return (
     <>
-      <nav className="nav" aria-label="Navegação">
-        <ul>
-          {items.map(({ href, label, match }) => (
-            <li key={href}>
-              <Link href={href} className={match(path) ? "on" : ""} aria-current={match(path) ? "page" : undefined}>
-                {label}
-              </Link>
-            </li>
-          ))}
-          <li>
-            <button
-              type="button"
-              className="nav-plus"
-              aria-label="Anotar"
-              onClick={() => {
-                dlg.current?.showModal();
-                setAberto(true);
-              }}
-            >
-              <span className="plus" aria-hidden="true">+</span>
-            </button>
-          </li>
-        </ul>
+      <aside className="side" aria-label="Menu">
+        <Link href="/" className="marca">
+          <img src="/icons/icon-192.png" alt="" width={30} height={30} />
+          <span>Meu Banqueiro</span>
+        </Link>
+        <nav className="side-nav">
+          {ABAS.map(link)}
+          {MAIS.map(link)}
+          <button type="button" className="side-conv" onClick={abrir}>
+            <IconChat />
+            <span>Banqueiro</span>
+          </button>
+        </nav>
+      </aside>
+
+      <nav className="tabbar" aria-label="Abas">
+        {ABAS.map(link)}
+        <button type="button" onClick={abrir} aria-label="Conversar com o banqueiro">
+          <IconChat />
+          <span>Banqueiro</span>
+        </button>
       </nav>
+
       <dialog
         ref={dlg}
-        className="folha"
+        className="folha conversa"
         aria-label="Conversa com o banqueiro"
         onClose={() => setAberto(false)}
         onClick={(e) => {
@@ -51,14 +93,32 @@ export function Nav() {
         }}
       >
         <div className="folha-corpo">
-          <div className="folha-grab" />
-          <div className="folha-topo">
-            <b>Seu banqueiro <span className="a-note" style={{ fontWeight: 400 }}>escreva como no WhatsApp</span></b>
-            <button type="button" className="folha-x" onClick={() => dlg.current?.close()} aria-label="Fechar">×</button>
+          <ConversaTopo fechar={() => dlg.current?.close()} />
+          <div className="conv">
+            <Lancar aberto={aberto} />
           </div>
-          <Lancar aberto={aberto} />
         </div>
       </dialog>
     </>
+  );
+}
+
+/** Conversa sempre aberta à direita, só nas telas largas (iPad deitado e computador). */
+export function Rail() {
+  const path = usePathname() || "/";
+  const [largo, setLargo] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1100px)");
+    const f = () => setLargo(mq.matches);
+    f();
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, []);
+  if (semMenu(path)) return null;
+  return (
+    <aside className="rail" aria-label="Conversa com o banqueiro">
+      <ConversaTopo />
+      <div className="conv">{largo && <Lancar aberto />}</div>
+    </aside>
   );
 }

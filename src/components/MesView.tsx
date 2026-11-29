@@ -5,13 +5,26 @@ import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { Folha } from "./Folha";
 import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
-import { IconWhats } from "./icons";
+import { IconChevL, IconChevR, IconWhats } from "./icons";
 import { TopBar } from "./TopBar";
-import { Chip, M, StatusGanhoChip, StatusMesChip } from "./ui";
+import { Chip, M, StatusGanhoChip } from "./ui";
 import { Valor } from "./Valor";
 
 const MES = (label: string) => label.split(" ")[0];
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** O número grande: "R$" e os centavos menores, escondível pelo olho. */
+function Grande({ v }: { v: number }) {
+  const t = money(v);
+  const p = t.match(/^(-?)R\$[\s\u00a0]?(-?[\d.]+)(,\d{2})$/);
+  if (!p) return <Valor texto={t} />;
+  return (
+    <span className="valor">
+      <span className="v-on"><span className="cur">R$</span>{p[1]}{p[2]}<span className="dec">{p[3]}</span></span>
+      <span className="v-off" aria-label="valor escondido"><span className="cur">R$</span>••••</span>
+    </span>
+  );
+}
 
 /** Aba Mês: um painel e as tabelas da planilha (Ganhos, Contas, No cartão), cada uma com total. */
 export async function MesView({ mes }: { mes: string }) {
@@ -25,15 +38,9 @@ export async function MesView({ mes }: { mes: string }) {
 
   const topo = (
     <TopBar>
-      <Link href={href(prev)}>‹ {monthShort(prev).split("/")[0]}</Link>
-      <span className="sep">·</span>
-      <Link href={href(next)}>{monthShort(next).split("/")[0]} ›</Link>
-      {mes !== atual && (
-        <>
-          <span className="sep">·</span>
-          <Link href="/">Hoje</Link>
-        </>
-      )}
+      <Link href={href(prev)} className="mes-nav" aria-label={`Ir para ${monthLabel(prev).toLowerCase()}`}><IconChevL /><span>{MES(monthLabel(prev))}</span></Link>
+      <Link href={href(next)} className="mes-nav" aria-label={`Ir para ${monthLabel(next).toLowerCase()}`}><span>{MES(monthLabel(next))}</span><IconChevR /></Link>
+      {mes !== atual && <Link href="/" className="mes-nav hoje">Hoje</Link>}
     </TopBar>
   );
 
@@ -43,7 +50,8 @@ export async function MesView({ mes }: { mes: string }) {
         {topo}
         <header className="a-head">
           <div>
-            <h1>{MES(monthLabel(mes))} <small>’{mes.slice(2, 4)}</small></h1>
+            <div className="eyb">A começar</div>
+            <h1>{MES(monthLabel(mes))} <span>{mes.slice(0, 4)}</span></h1>
             <div className="sub">Este mês ainda não começou no app.</div>
           </div>
         </header>
@@ -72,100 +80,69 @@ export async function MesView({ mes }: { mes: string }) {
       {topo}
       <header className="a-head">
         <div>
-          <h1>{MES(m.label)} <small>’{m.key.slice(2, 4)}</small></h1>
-          <div className="sub">
-            {m.diasUteis} dias úteis{m.status === "aberto" ? ` · ${m.diasUteisRestantes === 0 ? "nenhum restante" : `${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "restante" : "restantes"}`}` : ""}
+          <div className="eyb">
+            {m.status === "aberto" ? "Em aberto" : m.status === "finalizado" ? "Mês fechado" : "A começar"}
+            {" · "}
+            {m.status === "aberto"
+              ? m.diasUteisRestantes === 0 ? "nenhum dia útil restante" : `${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "dia útil restante" : "dias úteis restantes"}`
+              : `${m.diasUteis} dias úteis`}
           </div>
+          <h1>{MES(m.label)} <span>{m.key.slice(0, 4)}</span></h1>
         </div>
-        <StatusMesChip s={m.status} />
       </header>
 
       {/* Painel */}
-      <div className="a-panel num">
-        <div className="a-hero">
+      <section className="painel">
+        <div className="hero2">
           <div className="l">Gaste como quiser</div>
-          <div className={`v ${m.gasteComoQuiser < 0 ? "neg" : ""}`}><Valor texto={money(m.gasteComoQuiser)} /></div>
+          <div className={`v num ${m.gasteComoQuiser < 0 ? "neg" : ""}`}><Grande v={m.gasteComoQuiser} /></div>
+          <div className="s">{m.status === "finalizado" ? "O que sobrou no mês, depois das contas e do guardado." : `Sobra até ${ddmm(m.last)}, depois das contas e do guardado.`}</div>
         </div>
-        <div className="a-grid">
-          <div><div className="l">Recebido</div><div className="v"><Valor texto={money(m.recebido, { dash: true })} /></div></div>
-          <div><div className="l">A receber</div><div className="v"><Valor texto={money(m.aReceber, { dash: true })} /></div></div>
-          <div><div className="l">Pago</div><div className="v"><Valor texto={money(m.pago, { dash: true })} /></div></div>
-          <div><div className="l">A pagar</div><div className={`v ${m.aPagar > 0.004 ? "neg" : ""}`}><Valor texto={money(m.aPagar, { dash: true })} /></div></div>
+        <div className="kpis num">
+          <div><span className="l">Recebido</span><span className="v"><Valor texto={money(m.recebido, { dash: true })} /></span></div>
+          <div><span className="l">A receber</span><span className="v"><Valor texto={money(m.aReceber, { dash: true })} /></span></div>
+          <div><span className="l">Pago</span><span className="v"><Valor texto={money(m.pago, { dash: true })} /></span></div>
+          <div><span className="l">A pagar</span><span className={`v ${m.aPagar > 0.004 ? "neg" : ""}`}><Valor texto={money(m.aPagar, { dash: true })} /></span></div>
         </div>
-        <div className="a-line">
-          <span>Meta do mês · <M v={m.precisoGanhar} /></span>
-          {m.metaBatida ? (
-            <Chip tone="good">Batida</Chip>
-          ) : (
-            <span className="small">faltam <M v={m.precisoGanhar - m.ganhos} />{m.precisoPorDiaUtil != null && m.status === "aberto" ? <> · <M v={m.precisoPorDiaUtil} />/dia útil</> : null}</span>
-          )}
-        </div>
-        <Folha
-          titulo={`Guardado em ${m.label.toLowerCase()}`}
-          className="a-line"
-          rotulo="Editar o guardado do mês"
-          gatilho={
-            <>
-              <span>
-                {m.status === "finalizado" ? "Guardado" : `Guardar até ${ddmm(m.last)}`}
-                <span className="small muted" style={{ display: "block" }}><Valor texto={money(guardado)} /> de <M v={m.guardadoPrevisto} /></span>
-              </span>
-              {guardarChip}
-            </>
-          }
-        >
-          <GuardadoEdit month={m.key} guardado={m.guardado} />
-          <div className="folha-info num">
-            <div><span className="muted">Meta ({pct(s.metaGuardar)} dos ganhos)</span><M v={m.guardadoPrevisto} /></div>
-            <div><span className="muted">Guardado acumulado</span><M v={m.guardadoAcumulado} /></div>
-            <div><span className="muted">Média por mês · {m.mesesComGuardado} {m.mesesComGuardado === 1 ? "mês" : "meses"}</span><M v={m.mediaGuardada} /></div>
-            <div><span className="muted">Projeção em 6 meses</span><M v={m.projecao6} /></div>
+        <div className="grupo">
+          <div className="a-line">
+            <span>Meta do mês<span className="sub"><M v={m.precisoGanhar} /> para guardar {pct(s.metaGuardar)}</span></span>
+            {m.metaBatida ? (
+              <Chip tone="good">Batida</Chip>
+            ) : (
+              <span className="small muted">faltam <M v={m.precisoGanhar - m.ganhos} />{m.precisoPorDiaUtil != null && m.status === "aberto" ? <> · <M v={m.precisoPorDiaUtil} />/dia útil</> : null}</span>
+            )}
           </div>
-          <div className="a-note">Também dá para mandar “guardei 1000” no WhatsApp.</div>
-        </Folha>
-      </div>
-
-      {/* Ganhos */}
-      <section className="a-sec">
-        <div className="a-h">Ganhos <span><M v={m.ganhos} /></span></div>
-        <div className="a-tbl num">
-          <div className="a-tr h cg"><span>Ganho</span><span className="r">Valor</span><span className="r">Status</span></div>
-          {m.incomes.map((i) => (
-            <Folha
-              key={i.id}
-              titulo={i.descricao}
-              className={`a-tr cg ${i.status === "Recebido" ? "feito" : ""}`}
-              gatilho={
-                <>
-                  <span className="nome">
-                    {i.descricao}
-                    {i.valorSistema != null && <span className="sub">contrato <Valor texto={money(i.valorSistema)} /></span>}
-                    {i.status === "Parcial" && <span className="sub">recebeu <Valor texto={money(i.recebido)} /></span>}
-                  </span>
-                  <span className="r"><Valor texto={money(i.ganho, { dash: true })} /></span>
-                  <StatusGanhoChip s={i.status} />
-                </>
-              }
-            >
-              {i.status !== "Recebido" && i.ganho > 0 && (
-                <form action={receiveIncomeAction}>
-                  <input type="hidden" name="id" value={i.id} />
-                  <button className="btn primary block">Marcar como recebido</button>
-                </form>
-              )}
-              <IncomeEdit i={i} month={m.key} />
-            </Folha>
-          ))}
-          <Folha titulo="Novo ganho" className="a-tr cg a-add" gatilho={<span className="nome">+ Adicionar ganho</span>}>
-            <IncomeEdit month={m.key} />
+          <Folha
+            titulo={`Guardado em ${m.label.toLowerCase()}`}
+            className="a-line"
+            rotulo="Editar o guardado do mês"
+            gatilho={
+              <>
+                <span>
+                  {m.status === "finalizado" ? "Guardado" : `Guardar até ${ddmm(m.last)}`}
+                  <span className="sub"><Valor texto={money(guardado)} /> de <M v={m.guardadoPrevisto} /></span>
+                </span>
+                {guardarChip ?? <span className="seta" aria-hidden="true">›</span>}
+              </>
+            }
+          >
+            <GuardadoEdit month={m.key} guardado={m.guardado} />
+            <div className="folha-info num">
+              <div><span className="muted">Meta ({pct(s.metaGuardar)} dos ganhos)</span><M v={m.guardadoPrevisto} /></div>
+              <div><span className="muted">Guardado acumulado</span><M v={m.guardadoAcumulado} /></div>
+              <div><span className="muted">Média por mês · {m.mesesComGuardado} {m.mesesComGuardado === 1 ? "mês" : "meses"}</span><M v={m.mediaGuardada} /></div>
+              <div><span className="muted">Projeção em 6 meses</span><M v={m.projecao6} /></div>
+            </div>
+            <div className="a-note">Também dá para mandar “guardei 1000” no WhatsApp.</div>
           </Folha>
-          <div className="a-tr t cg"><span>Total</span><span className="r"><Valor texto={money(m.ganhos)} /></span><span /></div>
         </div>
       </section>
 
+      <div className="mes-cols">
       {/* Contas */}
       <section className="a-sec">
-        <div className="a-h">Contas <span>toque no quadrado para pagar</span></div>
+        <div className="a-h">Contas <span>toque no círculo para pagar</span></div>
         <div className="a-tbl num">
           <div className="a-tr h cc"><span /><span className="cc-h"><span>Conta</span><span className="r">Parc.</span><span className="r">Valor</span></span></div>
           {m.recorrentes.map((r) => (
@@ -236,6 +213,44 @@ export async function MesView({ mes }: { mes: string }) {
           <div className="a-tr t ci"><span>A pagar</span><span className={`r ${m.aPagar > 0.004 ? "neg" : ""}`}><Valor texto={money(m.aPagar)} /></span></div>
         </div>
         {totalAvulsas > 0 && m.recorrentes.length > 0 && <div className="a-note">Total de contas no mês: <M v={m.contas} /></div>}
+      </section>
+
+      {/* Ganhos */}
+      <section className="a-sec">
+        <div className="a-h">Ganhos <span><M v={m.ganhos} /></span></div>
+        <div className="a-tbl num">
+          <div className="a-tr h cg"><span>Ganho</span><span className="r">Valor</span><span className="r">Status</span></div>
+          {m.incomes.map((i) => (
+            <Folha
+              key={i.id}
+              titulo={i.descricao}
+              className={`a-tr cg ${i.status === "Recebido" ? "feito" : ""}`}
+              gatilho={
+                <>
+                  <span className="nome">
+                    {i.descricao}
+                    {i.valorSistema != null && <span className="sub">contrato <Valor texto={money(i.valorSistema)} /></span>}
+                    {i.status === "Parcial" && <span className="sub">recebeu <Valor texto={money(i.recebido)} /></span>}
+                  </span>
+                  <span className="r"><Valor texto={money(i.ganho, { dash: true })} /></span>
+                  <StatusGanhoChip s={i.status} />
+                </>
+              }
+            >
+              {i.status !== "Recebido" && i.ganho > 0 && (
+                <form action={receiveIncomeAction}>
+                  <input type="hidden" name="id" value={i.id} />
+                  <button className="btn primary block">Marcar como recebido</button>
+                </form>
+              )}
+              <IncomeEdit i={i} month={m.key} />
+            </Folha>
+          ))}
+          <Folha titulo="Novo ganho" className="a-tr cg a-add" gatilho={<span className="nome">+ Adicionar ganho</span>}>
+            <IncomeEdit month={m.key} />
+          </Folha>
+          <div className="a-tr t cg"><span>Total</span><span className="r"><Valor texto={money(m.ganhos)} /></span><span /></div>
+        </div>
       </section>
 
       {/* No cartão */}
@@ -321,8 +336,8 @@ export async function MesView({ mes }: { mes: string }) {
       )}
 
       {/* Números do mês */}
-      <section className="a-sec">
-        <div className="a-h">Números do mês</div>
+      <details className="a-sec dobra">
+        <summary className="a-h">Números do mês <span className="seta" aria-hidden="true">›</span></summary>
         <div className="a-tbl num">
           <div className="a-tr ci"><span>Contas do mês</span><span className="r"><M v={m.contas} /></span></div>
           <div className="a-tr ci"><span>Restante previsto (ganhos − contas)</span><span className={`r ${m.restantePrevisto < 0 ? "neg" : ""}`}><M v={m.restantePrevisto} /></span></div>
@@ -335,7 +350,8 @@ export async function MesView({ mes }: { mes: string }) {
             </div>
           )}
         </div>
-      </section>
+      </details>
+      </div>
     </>
   );
 }

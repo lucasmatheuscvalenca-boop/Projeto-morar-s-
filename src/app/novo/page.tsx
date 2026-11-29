@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { addBillAction } from "@/app/actions";
 import { TopBar } from "@/components/TopBar";
+import { IconChevL } from "@/components/icons";
 import { QuickInput } from "@/components/QuickInput";
 import { Section } from "@/components/ui";
 import { todayISO } from "@/lib/dates";
@@ -11,7 +12,7 @@ export default function Novo() {
   const hoje = todayISO();
   return (
     <main className="wrap">
-      <TopBar><Link href="/">‹ Voltar</Link></TopBar>
+      <TopBar><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></TopBar>
       <header className="a-head"><div><h1>Lançar</h1><div className="sub">Formulário completo. No dia a dia, o botão + é mais rápido.</div></div></header>
       <div className="card stack">
         <div className="small muted">Escreva do jeito que mandaria no WhatsApp: “gastei 45,90 no mercado”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “guardei 1000”.</div>

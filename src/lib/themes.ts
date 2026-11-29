@@ -1,35 +1,28 @@
-// Visuais do app (baseados na planilha). O dono escolhe em Ajustes → Aparência.
+// Aparência do app (visual Nativo): segue o claro/escuro do aparelho, ou fica fixa.
+// O dono escolhe em Ajustes → Aparência.
 export interface Theme {
-  id: string;
+  id: "auto" | "claro" | "escuro";
   nome: string;
   descricao: string;
-  modo: "claro" | "escuro";
-  fontes: string; // parâmetro "family" do Google Fonts
-  cor: string; // theme-color do navegador
 }
 
 export const THEMES: Theme[] = [
-  {
-    id: "planilha",
-    nome: "Planilha",
-    descricao: "Claro, igual à planilha: blocos cinza, bordas finas, verde e vermelho só para status.",
-    modo: "claro",
-    fontes: "family=Jost:wght@300;400;500;600;700;800",
-    cor: "#FFFFFF",
-  },
-  {
-    id: "noite",
-    nome: "Noite",
-    descricao: "A mesma planilha no escuro, para usar à noite.",
-    modo: "escuro",
-    fontes: "family=Jost:wght@300;400;500;600;700;800",
-    cor: "#121417",
-  },
+  { id: "auto", nome: "Automático", descricao: "Claro de dia e escuro à noite, igual ao celular." },
+  { id: "claro", nome: "Claro", descricao: "Sempre claro." },
+  { id: "escuro", nome: "Escuro", descricao: "Sempre escuro." },
 ];
 
-export const DEFAULT_THEME = "planilha";
+export const DEFAULT_THEME = "auto";
 export const THEME_COOKIE = "cf_tema";
 
+/** Cor da barra do navegador e da barra de status em cada modo. */
+export const COR_CLARO = "#F2F2F7";
+export const COR_ESCURO = "#000000";
+
+// Nomes antigos (visuais da planilha) continuam valendo.
+const ANTIGOS: Record<string, Theme["id"]> = { planilha: "auto", noite: "escuro" };
+
 export function themeById(id: string | undefined | null): Theme {
-  return THEMES.find((t) => t.id === id) ?? THEMES.find((t) => t.id === DEFAULT_THEME)!;
+  const k = id ? (ANTIGOS[id] ?? id) : DEFAULT_THEME;
+  return THEMES.find((t) => t.id === k) ?? THEMES.find((t) => t.id === DEFAULT_THEME)!;
 }

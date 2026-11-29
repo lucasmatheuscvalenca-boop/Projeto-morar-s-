@@ -10,3 +10,16 @@ export const IconTrash = () => (<svg {...p}><path d="M4 7h16M10 11v6M14 11v6M6 7
 export const IconWhats = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-label="WhatsApp" className="badge-wa"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.1 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.8.9c.3.1.4.2.5.3.1.2.1.7-.1 1.2Z" /></svg>
 );
+
+// Ícones do visual Nativo: traço fino, cantos redondos.
+const n = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, viewBox: "0 0 24 24", "aria-hidden": true };
+export const IconMes = () => (<svg {...n}><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>);
+export const IconPlano = () => (<svg {...n}><path d="M3.5 17.5l5.5-5.5 4 4 7.5-7.5" /><path d="M15 8.5h5.5V14" /></svg>);
+export const IconResumo = () => (<svg {...n}><path d="M5 20V11M12 20V5M19 20v-6" /></svg>);
+export const IconChat = () => (<svg {...n}><path d="M4.5 5.5h15v10.5h-9l-6 4.5z" /></svg>);
+export const IconContas = () => (<svg {...n}><path d="M9 6.5h11M9 12h11M9 17.5h11M4 6.5h1M4 12h1M4 17.5h1" /></svg>);
+export const IconAjustes = () => (<svg {...n}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>);
+export const IconChevL = () => (<svg {...n} strokeWidth={2.2}><path d="M15 5l-7 7 7 7" /></svg>);
+export const IconChevR = () => (<svg {...n} strokeWidth={2.2}><path d="M9 5l7 7-7 7" /></svg>);
+export const IconEnviar = () => (<svg {...n} strokeWidth={2.2}><path d="M12 19V5M6 11l6-6 6 6" /></svg>);
+export const IconFechar = () => (<svg {...n} strokeWidth={2.2}><path d="M6 6l12 12M18 6L6 18" /></svg>);

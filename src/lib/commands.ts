@@ -115,7 +115,9 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
       const itens = [...g.itens].sort((a, b) => b.valor - a.valor).slice(0, 8).map((i) => `${i.nome}: ${money(i.valor)}${i.cartao ? " (cartão)" : ""}`);
       const l = limites[cat];
       const sobra = l && l > 0 ? (g.total <= l ? `\nAinda cabem ${money(l - g.total)} no limite.` : `\nPassou ${money(g.total - l)} do limite.`) : "";
-      return `*${cat} · ${mes}*: ${money(g.total)}${lim(cat, g.total)}${l ? `\n${barra(g.total / l)}` : ""}\n\n${itens.join("\n")}${g.itens.length > 8 ? `\n… e mais ${g.itens.length - 8}` : ""}${sobra}`;
+      const soUm = g.itens.length === 1 && fold(g.itens[0].nome) === fold(cat);
+      const lista = soUm ? "" : `\n\n${itens.join("\n")}${g.itens.length > 8 ? `\n… e mais ${g.itens.length - 8}` : ""}`;
+      return `*${cat} · ${mes}*: ${money(g.total)}${lim(cat, g.total)}${l ? `\n${barra(g.total / l)}` : ""}${lista}${sobra}`;
     }
     // Não é categoria: procura pelo nome do gasto ("quanto gastei com uber")
     const achados = m.porCategoria.flatMap((g) => g.itens).filter((i) => fold(i.nome).includes(f));

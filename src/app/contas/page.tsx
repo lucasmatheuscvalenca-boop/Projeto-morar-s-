@@ -5,6 +5,7 @@ import { addMonths, formatDate, monthDiff, monthKeyOf, monthShort, todayISO } fr
 import type { Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
 import { TopBar } from "@/components/TopBar";
+import { IconChevL } from "@/components/icons";
 import { CategoriaSelect } from "@/components/forms";
 import { categorizar } from "@/lib/categorias";
 
@@ -43,7 +44,7 @@ export default async function Contas() {
   }).sort((x, y) => Number(x.acabou) - Number(y.acabou));
   return (
     <main className="wrap">
-      <TopBar><Link href="/plano">‹ Plano</Link></TopBar>
+      <TopBar><Link href="/plano" className="mes-nav"><IconChevL /><span>Plano</span></Link></TopBar>
       <header className="a-head">
         <div>
           <h1>Contas fixas e parcelas</h1>

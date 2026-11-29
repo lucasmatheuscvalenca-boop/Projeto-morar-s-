@@ -12,17 +12,13 @@ import { getComputed } from "@/lib/repo";
 import { storageName } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, WhatsappForm } from "./forms";
+import { IconCheck, IconChevL } from "@/components/icons";
 import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
 
 export const dynamic = "force-dynamic";
 
 const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-const SWATCH: Record<string, string[]> = {
-  planilha: ["#FFFFFF", "#F3F4F6", "#D1D5DB", "#DCFCE7", "#FEE2E2"],
-  noite: ["#121417", "#1B1E23", "#2B3038", "#0F2A1C", "#2E1515"],
-};
 
 export default async function Ajustes() {
   const { doc } = await getComputed();
@@ -40,24 +36,21 @@ export default async function Ajustes() {
 
   return (
     <main className="wrap">
-      <div className="a-top"><Link href="/">‹ Voltar</Link></div>
-      <header className="a-head"><div><h1>Ajustes</h1><div className="sub">Toque num bloco para abrir.</div></div></header>
+      <div className="a-top"><div className="meses"><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></div></div>
+      <header className="a-head"><div><h1>Ajustes</h1><div className="sub">Toque num item para abrir.</div></div></header>
       <div className="blocos">
 
       <details className="bloco"><summary><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
-        <div className="list">
+        <div className="opcoes">
           {THEMES.map((t) => (
             <form action={setThemeAction} key={t.id}>
               <input type="hidden" name="tema" value={t.id} />
-              <button className="item" style={{ width: "100%", textAlign: "left", background: "transparent", border: 0, borderTop: t.id === THEMES[0].id ? 0 : undefined, cursor: "pointer" }}>
-                <span className="row" style={{ gap: 3 }}>
-                  {SWATCH[t.id].map((c) => <i key={c} style={{ width: 12, height: 28, borderRadius: 3, background: c, border: "1px solid var(--line)" }} />)}
-                </span>
+              <button className={`opcao ${t.id === tema.id ? "on" : ""}`} aria-pressed={t.id === tema.id}>
                 <span className="grow">
-                  <span className="title" style={{ display: "block" }}>{t.nome}</span>
-                  <span className="meta" style={{ display: "block" }}>{t.descricao}</span>
+                  <span className="title">{t.nome}</span>
+                  <span className="meta">{t.descricao}</span>
                 </span>
-                {t.id === tema.id ? <Chip tone="accent">Em uso</Chip> : <span className="linkbtn small">Usar</span>}
+                {t.id === tema.id && <IconCheck />}
               </button>
             </form>
           ))}

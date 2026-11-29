@@ -3,6 +3,7 @@ import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransi
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { conversaAction, desfazerConversaAction, runQuickAction } from "@/app/actions";
+import { IconEnviar } from "./icons";
 import { ComValores } from "./Valor";
 
 type Conversa = Awaited<ReturnType<typeof conversaAction>>;
@@ -67,9 +68,9 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   return (
     <>
       <div className="chat" ref={lista} aria-live="polite">
-        {conversa == null && <div className="a-note chat-vazio">Carregando…</div>}
+        {conversa == null && <div className="chat-vazio">Carregando…</div>}
         {conversa && msgs.length === 0 && !enviando && (
-          <div className="a-note chat-vazio">Escreva como se fosse no WhatsApp: “gastei 45,90 no mercado”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “resumo”.</div>
+          <div className="chat-vazio">Escreva como no WhatsApp: “almocei 32 no japa”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “quanto gastei com mercado?”.</div>
         )}
         {msgs.map((m, i) => (
           <div key={i} className={`bolha ${m.de === "voce" ? "eu" : "app"}`}>
@@ -97,13 +98,15 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       <form
         ref={form}
         action={action}
-        className="row"
+        className="composer"
         onSubmit={() => setEnviando(input.current?.value.trim() || null)}
       >
-        <input ref={input} className="input grow" name="texto" placeholder="gastei 45,90 no mercado" autoComplete="off" enterKeyHint="send" aria-label="Mensagem para o banqueiro" required />
-        <button className="btn primary" disabled={pending}>{pending ? "…" : "Enviar"}</button>
+        <input ref={input} className="input" name="texto" placeholder="Escreva como no WhatsApp" autoComplete="off" enterKeyHint="send" aria-label="Mensagem para o banqueiro" required />
+        <button className="enviar" disabled={pending} aria-label={pending ? "Enviando" : "Enviar"}>
+          <IconEnviar />
+        </button>
       </form>
-      <div className="row between small" style={{ flexWrap: "wrap", gap: 8 }}>
+      <div className="conv-pe">
         {conversa?.desfazer ? (
           <button
             type="button"
@@ -116,12 +119,12 @@ export function Lancar({ aberto }: { aberto: boolean }) {
               })
             }
           >
-            {desfazendo ? "Desfazendo…" : "Desfazer o último lançamento"}
+            {desfazendo ? "Desfazendo…" : "Desfazer o último"}
           </button>
         ) : (
           <span />
         )}
-        <Link href="/novo" className="a-note" style={{ textDecoration: "underline", textUnderlineOffset: 3 }}>Formulário completo ›</Link>
+        <Link href="/novo" className="linkbtn">Formulário completo</Link>
       </div>
     </>
   );
