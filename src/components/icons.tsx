@@ -23,3 +23,4 @@ export const IconChevL = () => (<svg {...n} strokeWidth={2.2}><path d="M15 5l-7 
 export const IconChevR = () => (<svg {...n} strokeWidth={2.2}><path d="M9 5l7 7-7 7" /></svg>);
 export const IconEnviar = () => (<svg {...n} strokeWidth={2.2}><path d="M12 19V5M6 11l6-6 6 6" /></svg>);
 export const IconFechar = () => (<svg {...n} strokeWidth={2.2}><path d="M6 6l12 12M18 6L6 18" /></svg>);
+export const IconFaceId = () => (<svg {...n}><path d="M4 8.5v-2A2.5 2.5 0 0 1 6.5 4h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2" /><path d="M9 9v1.5M15 9v1.5M12 9v3.8h-1M9.2 15.6c1.6 1.3 4 1.3 5.6 0" /></svg>);

@@ -12,10 +12,12 @@
     "vapid": "node scripts/gerar-chaves.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "@vercel/blob": "2.9.0",
     "next": "15.5.29",
     "react": "19.2.9",

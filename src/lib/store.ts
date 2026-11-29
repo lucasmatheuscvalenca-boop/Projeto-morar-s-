@@ -34,6 +34,20 @@ export interface PushSub {
   createdAt: string;
 }
 
+/** Chave de acesso (passkey) de um aparelho: entrar com Face ID ou digital. */
+export interface Passkey {
+  /** ID da credencial (base64url). */
+  id: string;
+  /** Chave pública COSE (base64url). */
+  publicKey: string;
+  counter: number;
+  transports?: string[];
+  /** Nome amigável do aparelho (iPhone, iPad, Android, Mac, Computador). */
+  nome: string;
+  criadoEm: string;
+  usadoEm?: string;
+}
+
 export interface WhatsappConfig {
   phoneNumberId?: string;
   wabaId?: string;
@@ -89,6 +103,8 @@ export interface Doc {
   conversa: MensagemConversa[];
   /** Tentativas de senha erradas por aparelho/rede (para bloquear chutes). */
   loginFalhas: Record<string, { n: number; desde: number; bloqueadoAte?: number }>;
+  /** Aparelhos que entram com Face ID ou digital. */
+  passkeys: Passkey[];
 }
 
 export interface MensagemConversa {
@@ -128,6 +144,7 @@ export function emptyDoc(): Doc {
     lembretes: { modo: "2h" },
     conversa: [],
     loginFalhas: {},
+    passkeys: [],
   };
 }
 
@@ -149,6 +166,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     lembretes: { ...base.lembretes, ...(d.lembretes ?? {}) },
     conversa: Array.isArray(d.conversa) ? d.conversa : [],
     loginFalhas: { ...(d.loginFalhas ?? {}) },
+    passkeys: Array.isArray(d.passkeys) ? d.passkeys : [],
   } as Doc;
 }
 

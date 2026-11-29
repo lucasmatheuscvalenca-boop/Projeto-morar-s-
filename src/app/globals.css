@@ -524,6 +524,8 @@ dialog.folha.conversa .folha-corpo { height: 100%; max-height: none; display: fl
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
 .login .card { width: 100%; max-width: 380px; padding: 26px 22px; }
 .logo { width: 56px; height: 56px; border-radius: 14px; }
+.btn.faceid { gap: 8px; }
+.btn.faceid svg { width: 22px; height: 22px; }
 
 @media (max-width: 360px) {
   .fields { grid-template-columns: 1fr; }
