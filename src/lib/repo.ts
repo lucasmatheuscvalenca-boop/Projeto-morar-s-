@@ -17,6 +17,7 @@ export function datasetOf(d: Doc): Dataset {
     bills: d.bills,
     holidays: d.holidays,
     settings: d.settings,
+    faturasPagas: d.faturasPagas,
   };
 }
 
@@ -54,6 +55,7 @@ export interface NewBill {
   noCartao?: boolean;
   origem?: string;
   categoria?: string | null;
+  parcelas?: number | null;
 }
 
 const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x) => x.id === id);
@@ -89,6 +91,7 @@ export const ops = {
       id, month: b.month, conta: b.conta, tipo: b.tipo ?? "Variável", dia: b.dia ?? null, valor: b.valor,
       pago: b.pago ?? false, noCartao: b.noCartao ?? false, origem: b.origem ?? "app", createdAt: new Date().toISOString(),
       ...(b.categoria ? { categoria: b.categoria } : {}),
+      ...(b.noCartao && b.parcelas && b.parcelas > 1 ? { parcelas: Math.min(48, Math.round(b.parcelas)) } : {}),
     });
     return [{ op: "deleteBill", id }];
   },

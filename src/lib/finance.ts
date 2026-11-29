@@ -65,6 +65,8 @@ export interface Bill {
   createdAt: string;
   /** Escolhida à mão; vazio = automática pelo nome. */
   categoria?: string | null;
+  /** Compra no cartão parcelada: em quantas faturas ela se divide. */
+  parcelas?: number | null;
 }
 
 export interface MonthRow {
@@ -77,6 +79,18 @@ export interface Settings {
   metaGuardar: number; // 30%
   mesesReserva: number; // 6 meses de contas
   diaSaldoAnterior: number; // depois do dia 15 o que ficou a receber passa para o mês seguinte
+  /** Cartão de crédito: com isto, as compras no cartão viram a fatura certa sozinhas. */
+  cartao?: CartaoConfig | null;
+}
+
+export interface CartaoConfig {
+  /** Dia em que a fatura fecha (compras a partir dele vão para a próxima). */
+  fechamento: number;
+  /** Dia em que a fatura vence. */
+  vencimento: number;
+  limite: number | null;
+  /** Só as compras a partir desta data entram na fatura automática (AAAA-MM-DD). */
+  desde: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -94,6 +108,8 @@ export interface Dataset {
   bills: Bill[];
   holidays: { date: string; nome: string }[];
   settings: Settings;
+  /** Faturas do cartão já pagas, pelo mês do vencimento. */
+  faturasPagas?: Record<string, boolean>;
 }
 
 export interface IncomeView extends Income {
@@ -114,6 +130,30 @@ export interface RecurringItemView {
 export interface BillView extends Bill {
   status: StatusConta;
   cat: string;
+  /** Linha criada pelo app (a fatura do cartão), não um lançamento. */
+  fatura?: boolean;
+}
+
+export interface FaturaItem {
+  conta: string;
+  valor: number;
+  /** "2/3" quando é parcela de uma compra parcelada. */
+  parcela: string | null;
+  data: string;
+  cat: string;
+  billId: number;
+}
+
+export interface FaturaView {
+  /** Mês em que a fatura vence. */
+  month: string;
+  valor: number;
+  itens: FaturaItem[];
+  pago: boolean;
+  fecha: string;
+  vence: string;
+  /** Ainda recebe compras (não fechou). */
+  aberta: boolean;
 }
 
 export interface CategoriaMes {
@@ -171,9 +211,13 @@ export interface MonthView {
   saldoRepassado: number; // o que veio do mês anterior
   /** Contas, gastos e compras no cartão do mês, por categoria (maior primeiro). */
   porCategoria: CategoriaMes[];
+  /** Fatura do cartão que vence neste mês (quando o cartão está configurado). */
+  fatura: FaturaView | null;
 }
 
 export interface Overview {
+  /** Cartão: soma das faturas ainda não pagas (para o limite usado). */
+  cartaoEmAberto: number;
   totalGuardado: number;
   mediaContas: number;
   metaReserva: number;
@@ -256,12 +300,48 @@ function agruparCategorias(xs: { cat: string; nome: string; valor: number; carta
   return [...map.values()].sort((a, b) => b.total - a.total);
 }
 
+/** Data da compra no cartão (o dia do lançamento, ou o dia 1 do mês). */
+function dataDaCompra(b: Bill): string {
+  const { y, m } = parseISO(b.month);
+  return isoDate(y, m, Math.min(Math.max(1, b.dia ?? 1), daysInMonth(y, m)));
+}
+
+/** Mês em que vence a fatura de uma compra feita em `data`. */
+export function mesDaFatura(data: string, cfg: Pick<CartaoConfig, "fechamento" | "vencimento">): string {
+  const { d } = parseISO(data);
+  const fecha = d < cfg.fechamento ? monthKeyOf(data) : addMonths(monthKeyOf(data), 1);
+  return cfg.vencimento > cfg.fechamento ? fecha : addMonths(fecha, 1);
+}
+
+/** Distribui as compras no cartão (a partir de `desde`) pelas faturas, já com as parcelas. */
+export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig): Map<string, FaturaItem[]> {
+  const out = new Map<string, FaturaItem[]>();
+  for (const b of bills) {
+    if (!b.noCartao) continue;
+    const data = dataDaCompra(b);
+    if (data < cfg.desde) continue;
+    const n = Math.max(1, Math.min(48, Math.round(b.parcelas ?? 1)));
+    const base = Math.floor((b.valor / n) * 100) / 100;
+    const primeira = mesDaFatura(data, cfg);
+    for (let i = 0; i < n; i++) {
+      const valor = i === n - 1 ? r2(b.valor - base * (n - 1)) : base;
+      const k = addMonths(primeira, i);
+      const xs = out.get(k) ?? [];
+      xs.push({ conta: b.conta, valor, parcela: n > 1 ? `${i + 1}/${n}` : null, data, cat: b.categoria || categorizar(b.conta), billId: b.id });
+      out.set(k, xs);
+    }
+  }
+  return out;
+}
+
 export function computeAll(ds: Dataset, today: string): Computed {
   const s = ds.settings;
   const holidays = holidaySet(ds, today);
   const months = [...ds.months].sort((a, b) => a.key.localeCompare(b.key));
   const views: MonthView[] = [];
   const byKey = new Map<string, MonthView>();
+  const cartao = s.cartao && s.cartao.fechamento && s.cartao.vencimento ? s.cartao : null;
+  const faturas = cartao ? faturasDoCartao(ds.bills, cartao) : new Map<string, FaturaItem[]>();
 
   for (const m of months) {
     const key = m.key;
@@ -295,8 +375,28 @@ export function computeAll(ds: Dataset, today: string): Computed {
       .filter((b) => b.month === key)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
       .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: b.categoria || categorizar(b.conta) }));
-    const avulsas = billsMonth.filter((b) => !b.noCartao);
+    const avulsas: BillView[] = billsMonth.filter((b) => !b.noCartao);
     const comprasCartao = billsMonth.filter((b) => b.noCartao);
+
+    // Fatura do cartão que vence neste mês: entra como uma conta a pagar
+    let fatura: FaturaView | null = null;
+    if (cartao) {
+      const itens = faturas.get(key) ?? [];
+      const vence = isoDate(y, mo, Math.min(cartao.vencimento, daysInMonth(y, mo)));
+      const mesFecha = cartao.vencimento > cartao.fechamento ? key : addMonths(key, -1);
+      const pf = parseISO(mesFecha);
+      const fecha = isoDate(pf.y, pf.m, Math.min(cartao.fechamento, daysInMonth(pf.y, pf.m)));
+      const pagoF = ds.faturasPagas?.[key] ?? false;
+      fatura = { month: key, valor: sum(itens.map((i) => i.valor)), itens, pago: pagoF, fecha, vence, aberta: today < fecha };
+      if (fatura.valor > 0) {
+        const { y: fy, m: fm } = parseISO(vence);
+        avulsas.push({
+          id: -(fy * 100 + fm), month: key, conta: "Fatura do cartão", tipo: "Fixa", dia: cartao.vencimento, valor: fatura.valor,
+          pago: pagoF, noCartao: false, origem: "cartao", createdAt: "", categoria: "Fatura do cartão",
+          status: billStatus(pagoF, cartao.vencimento, key, today), cat: "Fatura do cartão", fatura: true,
+        });
+      }
+    }
 
     const ganhos = sum(incomes.map((i) => i.ganho));
     const contas = sum([...recorrentes.map((r) => r.valor), ...avulsas.map((b) => b.valor)]);
@@ -363,9 +463,10 @@ export function computeAll(ds: Dataset, today: string): Computed {
       saldoRepassado: sum(incomes.filter((i) => i.auto).map((i) => i.ganho)),
       porCategoria: agruparCategorias([
         ...recorrentes.map((r) => ({ cat: r.cat, nome: r.recurring.conta, valor: r.valor, cartao: false })),
-        ...avulsas.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false })),
+        ...avulsas.filter((b) => !b.fatura).map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false })),
         ...comprasCartao.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: true })),
       ]),
+      fatura,
     };
     views.push(view);
     byKey.set(key, view);
@@ -383,6 +484,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
     months: views,
     holidays,
     overview: {
+      cartaoEmAberto: sum(views.filter((v) => v.fatura && !v.fatura.pago).map((v) => v.fatura!.valor)),
       totalGuardado,
       mediaContas,
       metaReserva,

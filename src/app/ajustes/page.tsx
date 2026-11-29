@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
@@ -151,6 +151,22 @@ export default async function Ajustes() {
         <div className="btns" style={{ marginTop: 10 }}>
           <Link href="/contas" className="btn small">Contas fixas e parcelas</Link>
         </div>
+      </div></details>
+
+      <details className="bloco" id="cartao"><summary><span>Cartão de crédito</span><span className="dir">{s.cartao ? `fecha ${s.cartao.fechamento} · vence ${s.cartao.vencimento}` : "desligado"}</span></summary><div className="dentro">
+        <form action={saveCartaoAction} className="card stack">
+          <div className="small muted">Com o fechamento e o vencimento, cada compra no cartão entra sozinha na fatura certa (parcelada, se for o caso) e a fatura vira uma conta a pagar no mês do vencimento.</div>
+          <div className="fields">
+            <label className="field"><span>Dia que a fatura fecha</span><input className="input" name="fechamento" inputMode="numeric" defaultValue={s.cartao?.fechamento ?? ""} placeholder="3" /></label>
+            <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" defaultValue={s.cartao?.vencimento ?? ""} placeholder="10" /></label>
+            <label className="field full"><span>Limite do cartão (opcional)</span><input className="input" name="limite" inputMode="decimal" defaultValue={s.cartao?.limite ? String(s.cartao.limite).replace(".", ",") : ""} placeholder="3.000,00" /></label>
+          </div>
+          {s.cartao && <div className="tiny muted">Valendo para compras desde {formatDate(s.cartao.desde)}. As faturas de antes continuam como você lançou.</div>}
+          <div className="btns">
+            <button className="btn primary small">Salvar</button>
+            {s.cartao && <button className="btn small danger" name="desligar" value="1">Desligar</button>}
+          </div>
+        </form>
       </div></details>
 
       <details className="bloco"><summary><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">

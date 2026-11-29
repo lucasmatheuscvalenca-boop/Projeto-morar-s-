@@ -61,7 +61,7 @@ export interface Doc {
   v: 1;
   /** Sobe a cada gravação: serve para nunca trabalhar em cima de uma leitura velha. */
   rev?: number;
-  seq: { income: number; recurring: number; bill: number; action: number; meta: number };
+  seq: { income: number; recurring: number; bill: number; action: number; meta: number; morar?: number };
   months: (MonthRow & { createdAt?: string })[];
   incomes: Income[];
   recurring: Recurring[];
@@ -89,6 +89,39 @@ export interface Doc {
   conversa: MensagemConversa[];
   /** Tentativas de senha erradas por aparelho/rede (para bloquear chutes). */
   loginFalhas: Record<string, { n: number; desde: number; bloqueadoAte?: number }>;
+  /** Faturas do cartão já pagas, pelo mês do vencimento. */
+  faturasPagas: Record<string, boolean>;
+  /** Plano Morar Só: custos por mês e de uma vez só. */
+  morar: MorarConfig;
+  /** Conferências com o saldo do banco (as últimas). */
+  saldos: ConferenciaSaldo[];
+  /** Sugestões que você dispensou (para não aparecerem de novo). */
+  sugestoesIgnoradas: string[];
+}
+
+export interface MorarItem {
+  id: number;
+  nome: string;
+  valor: number;
+  tipo: "mensal" | "unico";
+}
+
+export interface MorarConfig {
+  itens: MorarItem[];
+  /** Quantos meses do custo novo guardar antes de mudar (além do custo de uma vez). */
+  mesesFolga: number;
+}
+
+export interface ConferenciaSaldo {
+  em: string;
+  saldo: number;
+  /** Totais do app no momento da conferência (para comparar com a próxima). */
+  recebido: number;
+  pago: number;
+  guardado: number;
+  /** Diferença encontrada nesta conferência (null na primeira) e se já foi lançada. */
+  diferenca?: number | null;
+  lancada?: boolean;
 }
 
 export interface MensagemConversa {
@@ -128,6 +161,10 @@ export function emptyDoc(): Doc {
     lembretes: { modo: "2h" },
     conversa: [],
     loginFalhas: {},
+    faturasPagas: {},
+    morar: { itens: [], mesesFolga: 6 },
+    saldos: [],
+    sugestoesIgnoradas: [],
   };
 }
 
@@ -149,6 +186,10 @@ function normalize(d: Partial<Doc> | null): Doc {
     lembretes: { ...base.lembretes, ...(d.lembretes ?? {}) },
     conversa: Array.isArray(d.conversa) ? d.conversa : [],
     loginFalhas: { ...(d.loginFalhas ?? {}) },
+    faturasPagas: { ...(d.faturasPagas ?? {}) },
+    morar: { ...base.morar, ...(d.morar ?? {}), itens: Array.isArray(d.morar?.itens) ? d.morar!.itens : [] },
+    saldos: Array.isArray(d.saldos) ? d.saldos : [],
+    sugestoesIgnoradas: Array.isArray(d.sugestoesIgnoradas) ? d.sugestoesIgnoradas : [],
   } as Doc;
 }
 
@@ -335,8 +376,8 @@ export async function backupDoc(name: string): Promise<void> {
 }
 
 export function nextId(doc: Doc, k: keyof Doc["seq"]): number {
-  doc.seq[k] += 1;
-  return doc.seq[k];
+  doc.seq[k] = (doc.seq[k] ?? 0) + 1;
+  return doc.seq[k] as number;
 }
 
 export function trimTail<T>(arr: T[], max: number): T[] {

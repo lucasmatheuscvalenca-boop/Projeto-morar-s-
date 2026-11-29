@@ -1,0 +1,33 @@
+// Conferir com o saldo do banco: compara o que você informa com o que o app espera
+// desde a última conferência (o que entrou − o que saiu − o que foi guardado).
+import type { Computed } from "./finance";
+import { r2 } from "./money";
+import type { ConferenciaSaldo, Doc } from "./store";
+
+export function totaisDoApp(c: Computed): { recebido: number; pago: number; guardado: number } {
+  const ms = c.months.filter((m) => m.status !== "futuro");
+  return {
+    recebido: r2(ms.reduce((a, m) => a + m.recebido, 0)),
+    pago: r2(ms.reduce((a, m) => a + m.pago, 0)),
+    guardado: r2(ms.reduce((a, m) => a + (m.guardado ?? 0), 0)),
+  };
+}
+
+export interface ResultadoSaldo {
+  primeira: boolean;
+  saldo: number;
+  esperado: number | null;
+  diferenca: number | null;
+  desde: string | null;
+}
+
+/** Calcula a conferência (sem gravar). */
+export function conferirSaldo(doc: Pick<Doc, "saldos">, c: Computed, saldo: number): { resultado: ResultadoSaldo; registro: ConferenciaSaldo } {
+  const t = totaisDoApp(c);
+  const registro: ConferenciaSaldo = { em: new Date().toISOString(), saldo: r2(saldo), ...t };
+  const ant = doc.saldos[doc.saldos.length - 1];
+  if (!ant) return { resultado: { primeira: true, saldo, esperado: null, diferenca: null, desde: null }, registro: { ...registro, diferenca: null } };
+  const esperado = r2(ant.saldo + (t.recebido - ant.recebido) - (t.pago - ant.pago) - (t.guardado - ant.guardado));
+  const diferenca = r2(saldo - esperado);
+  return { resultado: { primeira: false, saldo, esperado, diferenca, desde: ant.em }, registro: { ...registro, diferenca } };
+}

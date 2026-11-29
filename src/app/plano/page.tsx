@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Folha } from "@/components/Folha";
 import { MetaEdit } from "@/components/forms";
 import { Simulador } from "@/components/Simulador";
-import { TextBar } from "@/components/TextBar";
+import { Anel } from "@/components/Anel";
+import { BarrasSobra } from "@/components/Graficos";
+import { computeMorar } from "@/lib/morar";
 import { TopBar } from "@/components/TopBar";
 import { M } from "@/components/ui";
 import { Valor } from "@/components/Valor";
@@ -23,6 +25,7 @@ export default async function PlanoPage() {
   const fim = p.meses[p.meses.length - 1]?.key;
   const temMedia = p.media != null;
   const r = p.reserva;
+  const mo = computeMorar(doc.morar, c, p);
 
   return (
     <main className="wrap">
@@ -34,9 +37,22 @@ export default async function PlanoPage() {
         </div>
       </header>
 
+      {/* Morar só */}
+      <Link href="/morar" className="morar-card">
+        <Anel pct={mo.pct} size={58} grossura={7}><b className="num" style={{ fontSize: 13 }}>{mo.vazio ? "—" : pct(mo.pct)}</b></Anel>
+        <span className="grow">
+          <b>Morar só</b>
+          <span className="sub">
+            {mo.vazio ? "Liste os custos e veja quando dá para mudar." : mo.jaDa ? "A reserva para mudar já está pronta." : mo.prontoEm ? `Pronto em ${curto(mo.prontoEm)} · ${money(mo.custoMensal)} por mês` : `Custo de ${money(mo.custoMensal)} por mês`}
+          </span>
+        </span>
+        <span className="seta" aria-hidden="true">›</span>
+      </Link>
+
       {/* Próximos 6 meses */}
-      <section className="a-sec" style={{ marginTop: 0 }}>
+      <section className="a-sec">
         <div className="a-h">Próximos 6 meses <span>quanto sobra, em R$</span></div>
+        <BarrasSobra rotulo="Quanto sobra por mês, com a média de ganhos (ou só o fixo, sem média)" dados={p.meses.map((m) => ({ rotulo: mesNome(m.key), v: m.sobraMedia ?? m.sobraFixo, href: `/mes/${m.key}` }))} />
         <div className="a-tbl num">
           <div className="a-tr h cp"><span>Mês</span><span className="r">Contas</span><span className="r">Só fixo</span><span className="r">C/ média</span></div>
           {p.meses.map((m) => (
@@ -86,8 +102,13 @@ export default async function PlanoPage() {
       <section className="a-sec">
         <div className="a-h">Reserva de emergência <span>{ds.settings.mesesReserva} meses de contas</span></div>
         <div className="a-box num">
-          <div className="row2"><span className="tb-big"><TextBar r={r.pct} n={20} /></span><b>{pct(r.pct)}</b></div>
-          <div className="row2"><span className="muted"><Valor texto={money(r.atual)} /> de <Valor texto={money(r.meta)} /></span>{r.falta > 0 && <span className="small">faltam <M v={r.falta} /></span>}</div>
+          <div className="morar-topo" style={{ padding: 0 }}>
+            <Anel pct={r.pct ?? 0} size={76} grossura={9}><b className="num" style={{ fontSize: 14 }}>{pct(r.pct)}</b></Anel>
+            <div>
+              <div className="num morar-v" style={{ fontSize: 20 }}><Valor texto={money(r.atual)} /> <span className="muted">de <Valor texto={money(r.meta)} /></span></div>
+              {r.falta > 0 && <div className="s">faltam <M v={r.falta} /></div>}
+            </div>
+          </div>
           <div className="row2">
             <span className="muted">Pronta em</span>
             {r.falta <= 0 ? (
@@ -112,12 +133,13 @@ export default async function PlanoPage() {
             <Folha
               key={m.id}
               titulo={m.nome}
-              className="a-tr ci"
+              className="a-tr meta-tr"
               gatilho={
                 <>
+                  <Anel pct={m.pct} size={40} grossura={5} />
                   <span className="nome">
                     <b>{m.nome}</b>
-                    <span className="sub"><Valor texto={money(m.atual)} /> de <Valor texto={money(m.alvo)} /> até {curto(m.prazo)} · <span className="mono">{"█".repeat(Math.round(m.pct * 10))}{"░".repeat(10 - Math.round(m.pct * 10))}</span> {pct(m.pct)}</span>
+                    <span className="sub"><Valor texto={money(m.atual)} /> de <Valor texto={money(m.alvo)} /> até {curto(m.prazo)} · {pct(m.pct)}</span>
                   </span>
                   <span className="r">
                     {m.pct >= 1 ? <span className="chip good">Pronta</span> : m.atrasada ? <span className="chip bad">Prazo passou</span> : <><Valor texto={money(m.porMes)} /><span className="sub">por mês</span></>}

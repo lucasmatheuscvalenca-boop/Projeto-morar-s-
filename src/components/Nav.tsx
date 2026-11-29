@@ -2,17 +2,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconAjustes, IconChat, IconContas, IconFechar, IconMes, IconPlano, IconResumo } from "./icons";
+import { IconAjustes, IconBusca, IconChat, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
 import { Lancar } from "./Lancar";
 
 type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
 
 const ABAS: Item[] = [
   { href: "/", label: "Mês", icon: <IconMes />, match: (p) => p === "/" || p.startsWith("/mes") || p.startsWith("/novo") },
-  { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") },
+  { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") },
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
 const MAIS: Item[] = [
+  { href: "/morar", label: "Morar só", icon: <IconMorar />, match: (p) => p.startsWith("/morar") },
+  { href: "/extrato", label: "Lançamentos", icon: <IconBusca />, match: (p) => p.startsWith("/extrato") },
   { href: "/contas", label: "Contas fixas", icon: <IconContas />, match: (p) => p.startsWith("/contas") },
   { href: "/ajustes", label: "Ajustes", icon: <IconAjustes />, match: (p) => p.startsWith("/ajustes") },
 ];
@@ -45,6 +47,19 @@ export function Nav() {
   const path = usePathname() || "/";
   const dlg = useRef<HTMLDialogElement>(null);
   const [aberto, setAberto] = useState(false);
+  // "Anotar gasto" e outros botões pedem a conversa por um evento
+  useEffect(() => {
+    const f = () => {
+      if (window.matchMedia("(min-width: 1100px)").matches) {
+        document.querySelector<HTMLInputElement>(".rail .composer input")?.focus();
+        return;
+      }
+      if (!dlg.current?.open) dlg.current?.showModal();
+      setAberto(true);
+    };
+    window.addEventListener("mb:conversa", f);
+    return () => window.removeEventListener("mb:conversa", f);
+  }, []);
   if (semMenu(path)) return null;
 
   const abrir = () => {

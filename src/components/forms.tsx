@@ -22,13 +22,7 @@ export function CategoriaSelect({ atual, auto, full = false }: { atual?: string 
 
 export const fmtInput = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
 
-export function Tick({ on, label }: { on: boolean; label: string }) {
-  return (
-    <button className={`tick ${on ? "on" : ""}`} aria-label={label} aria-pressed={on}>
-      {on && <IconCheck />}
-    </button>
-  );
-}
+export { Tick } from "./TickButton";
 
 export function IncomeEdit({ i, month }: { i?: IncomeView; month: string }) {
   return (
@@ -79,6 +73,7 @@ export function BillEdit({ b }: { b: BillView }) {
         <CategoriaSelect atual={b.categoria} auto={categorizar(b.conta)} full />
         <label className="check"><input type="checkbox" name="pago" defaultChecked={b.pago} /> Pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" defaultChecked={b.noCartao} /> Compra no cartão (vai para a fatura)</label>
+        <label className="field"><span>Parcelas no cartão</span><input className="input" name="parcelas" inputMode="numeric" defaultValue={b.parcelas ?? ""} placeholder="1" /></label>
       </div>
       <div className="btns">
         <button className="btn primary">Salvar</button>
@@ -100,6 +95,7 @@ export function BillAdd({ month, hoje }: { month: string; hoje: string }) {
         <CategoriaSelect full />
         <label className="check"><input type="checkbox" name="pago" /> Já pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" /> Compra no cartão (vai para a fatura)</label>
+        <label className="field"><span>Parcelas no cartão</span><input className="input" name="parcelas" inputMode="numeric" placeholder="1" /></label>
       </div>
       <button className="btn primary">Adicionar</button>
     </form>

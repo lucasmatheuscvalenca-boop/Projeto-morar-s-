@@ -13,12 +13,13 @@ const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado",
-    "nada_hoje", "desfazer", "ajuda", "desconhecido",
+    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
   data: z.string().nullable(),
   no_cartao: z.boolean(),
+  parcelas: z.number().nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -44,6 +45,7 @@ Tipos de ação:
 - gastos_hoje: ele pergunta quanto gastou hoje.
 - guardado: ele pergunta quanto guardou, da reserva ou das metas.
 - nada_hoje: ele avisa que não gastou nada hoje.
+- saldo_banco: ele informa o saldo que aparece no banco agora ("meu saldo é 1.090"). "valor" é o saldo.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -51,6 +53,7 @@ Tipos de ação:
 Regras:
 - "valor" é um número em reais: "45,90" -> 45.9; "1.500" -> 1500; "1,5 mil" ou "1,5k" -> 1500.
 - "data" no formato AAAA-MM-DD, só para gasto e pagar_conta; null quando ele não falou de data (vale hoje).
+- "parcelas": em quantas vezes foi uma compra no cartão ("em 3x" -> 3); null quando não disse ou não foi no cartão.
 - Uma mensagem pode ter várias ações ("gastei 50 no mercado e 20 na farmácia" são dois gastos).
 - Campos que não se aplicam ficam null (e "no_cartao" false).
 
@@ -92,7 +95,7 @@ export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: stri
     const desc = (a.descricao ?? "").trim();
     switch (a.tipo) {
       case "gasto":
-        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao });
+        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.no_cartao && a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}) });
         break;
       case "pagar_conta":
         intents.push({ kind: "pagar", descricao: desc, valor, data });
@@ -122,6 +125,9 @@ export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: stri
         break;
       case "guardado":
         intents.push({ kind: "consulta", tipo: "guardado" });
+        break;
+      case "saldo_banco":
+        if (valor != null || a.valor === 0) intents.push({ kind: "saldo", valor: a.valor ?? 0 });
         break;
       case "nada_hoje":
         intents.push({ kind: "nada" });

@@ -29,7 +29,7 @@ const REGRAS: [Categoria, RegExp][] = [
   ["Transporte", /\b(uber|99|99 ?pop|taxi|corrida|onibus|metro|brt|vem|gasolina|combustivel|etanol|alcool|posto|abasteci|abastecer|estacionamento|pedagio|oficina|mecanico|ipva|seguro do carro|moto|lavagem|lava ?jato)\b/],
   ["Cuidados pessoais", /\b(cabelo|barbearia|barbeiro|barba|salao|manicure|unhas?|estetica|depilacao|sobrancelha|skin ?care|cosmeticos?)\b/],
   ["Viagem", /\b(passage(?:m|ns)|hotel|hospedagem|airbnb|viagem|aeroporto|pousada)\b/],
-  ["Casa", /\b(aluguel|condominio|luz|energia|celpe|agua|compesa|gas|iptu|casa|moveis|movel|reforma|faxina|diarista|lavanderia)\b/],
+  ["Casa", /\b(aluguel|condominio|luz|energia|celpe|agua|compesa|gas|iptu|casa|moveis|movel|reforma|faxina|diarista|lavanderia|geladeira|fogao|microondas|maquina de lavar|eletrodomesticos?|colchao|cama|sofa)\b/],
   ["Contas e assinaturas", /\b(telefone|celular|internet|netflix|spotify|assinatura|streaming|icloud|google one|prime video|disney|hbo|max|youtube premium|deezer|plano)\b/],
   ["Educação", /\b(curso|faculdade|mensalidade|livros?|escola|apostila|aula)\b/],
   ["Lazer", /\b(cinema|show|ingressos?|festa|bar|cerveja|chopp|balada|jogos?|teatro|praia|passeio|parque)\b/],
@@ -43,4 +43,25 @@ export function categorizar(texto: string): Categoria {
 
 export function isCategoria(s: string): s is Categoria {
   return (CATEGORIAS as readonly string[]).includes(s);
+}
+
+/** Cor (token do CSS) e ícone de cada categoria, iguais no app inteiro. */
+export const CAT_VISUAL: Record<Categoria, { cor: string; icone: string }> = {
+  Mercado: { cor: "verde", icone: "carrinho" },
+  "Alimentação": { cor: "laranja", icone: "talher" },
+  Transporte: { cor: "azul", icone: "carro" },
+  Casa: { cor: "anil", icone: "casa" },
+  "Contas e assinaturas": { cor: "ciano", icone: "raio" },
+  "Saúde": { cor: "vermelho", icone: "coracao" },
+  Lazer: { cor: "roxo", icone: "ingresso" },
+  Viagem: { cor: "turquesa", icone: "aviao" },
+  Compras: { cor: "rosa", icone: "sacola" },
+  "Educação": { cor: "amarelo", icone: "livro" },
+  "Cuidados pessoais": { cor: "lilas", icone: "tesoura" },
+  "Fatura do cartão": { cor: "grafite", icone: "cartao" },
+  Outros: { cor: "cinza", icone: "pontos" },
+};
+
+export function visualDe(cat: string | null | undefined) {
+  return CAT_VISUAL[(isCategoria(cat ?? "") ? cat : "Outros") as Categoria];
 }

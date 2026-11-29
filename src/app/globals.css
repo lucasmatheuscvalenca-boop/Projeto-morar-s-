@@ -542,3 +542,118 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
   button.a-tr:hover, a.a-tr:hover, .a-hit:hover, button.a-line:hover, .bloco > summary:hover, .opcao:hover { background: var(--press); }
   .mes-nav:hover { background: var(--press); }
 }
+
+/* ───── Categorias: ícone e cor ───── */
+:root {
+  --cat-verde: #2B8A3E; --cat-laranja: #E8590C; --cat-azul: #1971C2; --cat-anil: #3B5BDB; --cat-ciano: #0C8599;
+  --cat-vermelho: #E03131; --cat-roxo: #9C36B5; --cat-turquesa: #099268; --cat-rosa: #C2255C; --cat-amarelo: #E67700;
+  --cat-lilas: #7048E8; --cat-grafite: #495057; --cat-cinza: #868E96;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) {
+    --cat-verde: #40C057; --cat-laranja: #FD7E14; --cat-azul: #339AF0; --cat-anil: #5C7CFA; --cat-ciano: #22B8CF;
+    --cat-vermelho: #FA5252; --cat-roxo: #CC5DE8; --cat-turquesa: #20C997; --cat-rosa: #F06595; --cat-amarelo: #FAB005;
+    --cat-lilas: #845EF7; --cat-grafite: #868E96; --cat-cinza: #ADB5BD;
+  }
+}
+:root[data-theme="escuro"] {
+  --cat-verde: #40C057; --cat-laranja: #FD7E14; --cat-azul: #339AF0; --cat-anil: #5C7CFA; --cat-ciano: #22B8CF;
+  --cat-vermelho: #FA5252; --cat-roxo: #CC5DE8; --cat-turquesa: #20C997; --cat-rosa: #F06595; --cat-amarelo: #FAB005;
+  --cat-lilas: #845EF7; --cat-grafite: #868E96; --cat-cinza: #ADB5BD;
+}
+.cat-ic { display: inline-grid; place-items: center; border-radius: 50%; color: #fff; flex: none; }
+.cat-ic svg { width: 58%; height: 58%; }
+.cat-tr { grid-template-columns: auto minmax(0, 1fr) auto; }
+.limbar { display: block; height: 5px; border-radius: 3px; background: var(--fill); overflow: hidden; margin: 5px 0 2px; max-width: 220px; }
+.limbar i { display: block; height: 100%; background: var(--tint); border-radius: 3px; }
+.limbar.perto i { background: var(--warn); }
+.limbar.passou i { background: var(--bad); }
+
+/* ───── Hoje ───── */
+.hoje { background: var(--surface); border-radius: var(--radius); overflow: hidden; margin-bottom: 18px; }
+.hoje-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px 2px; }
+.hoje-topo .l { font-size: 13px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 600; }
+.hoje .a-line { min-height: 46px; }
+.hoje .a-line:first-of-type::before { display: none; }
+.hoje-botoes { display: flex; gap: 8px; padding: 6px 14px 14px; }
+.hoje-botoes > *, .hoje-botoes form, .hoje-botoes form .btn { flex: 1; width: 100%; }
+
+/* ───── Avisos inteligentes ───── */
+.sugs { display: grid; gap: 10px; margin-top: 14px; }
+.sug { display: flex; gap: 12px; align-items: flex-start; background: var(--surface); border-radius: var(--radius); padding: 14px; }
+.sug .cat-ic { width: 34px; height: 34px; }
+.sug b { display: block; font-size: 16px; }
+.sug .sub { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
+.sug-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* ───── Cartão ───── */
+.cartao-box { background: #1F2A2E; color: #fff; border-radius: 16px; padding: 16px; display: grid; gap: 8px; }
+.cartao-box .nm { font-size: 12px; opacity: 0.75; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+.cartao-box .vl { font-family: var(--font-num); font-size: 32px; font-weight: 700; letter-spacing: -0.01em; }
+.cartao-box .ft { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; opacity: 0.85; }
+.cartao-box .cbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); overflow: hidden; }
+.cartao-box .cbar i { display: block; height: 100%; background: #fff; border-radius: 3px; }
+
+/* ───── Gestos ───── */
+.swipe-mes { touch-action: pan-y; }
+@media (prefers-reduced-motion: no-preference) {
+  .swipe-mes { transition: transform 0.14s ease, opacity 0.14s ease; }
+  .swipe-mes.sai-esq { transform: translateX(-28px); opacity: 0.4; }
+  .swipe-mes.sai-dir { transform: translateX(28px); opacity: 0.4; }
+}
+.swipe-row { position: relative; overflow: hidden; }
+.swipe-row.sem { overflow: visible; }
+.swipe-acao { position: absolute; inset: 0 0 0 auto; width: 88px; display: grid; }
+.swipe-acao form { display: grid; }
+.swipe-apagar { border: 0; background: var(--bad); color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; }
+.swipe-frente { position: relative; background: var(--surface); transition: transform 0.18s ease; }
+.a-tbl > .swipe-row + .swipe-row::before, .a-tbl > .a-tr + .swipe-row::before, .a-tbl > .swipe-row + .a-tr::before, .a-tbl > .swipe-row + dialog + .a-tr::before {
+  content: ""; position: absolute; top: 0; left: 14px; right: 0; border-top: 0.5px solid var(--sep); z-index: 2;
+}
+.swipe-row .a-tr::before { display: none; }
+
+/* ───── Extrato ───── */
+.ext-filtro { display: grid; gap: 10px; margin-bottom: 8px; }
+.ext-filtro .busca { background: var(--fill); }
+.ext-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.ext-chips select.input { width: auto; flex: 1 1 160px; background-color: var(--surface); }
+.seg-tipo { display: inline-flex; background: var(--fill); border-radius: 10px; padding: 2px; }
+.seg-tipo button { border: 0; background: none; padding: 8px 14px; border-radius: 8px; font-size: 14.5px; font-weight: 500; color: var(--text); cursor: pointer; min-height: 40px; }
+.seg-tipo button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); font-weight: 600; }
+.ext-grupo { margin-top: 18px; }
+.dia-h { font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; padding: 0 4px 6px; }
+.ext-item + .ext-item > .a-tr::before, .ext-item + dialog + .ext-item > .a-tr::before { content: ""; position: absolute; top: 0; left: 56px; right: 0; border-top: 0.5px solid var(--sep); }
+.ganho-ic { background: var(--good); font-weight: 700; font-size: 18px; }
+.pos { color: var(--good); }
+
+/* ───── Morar só e anéis ───── */
+.anel { position: relative; display: inline-grid; place-items: center; flex: none; }
+.anel svg { position: absolute; inset: 0; }
+.anel-dentro { position: relative; font-size: 15px; }
+.morar-topo { display: flex; align-items: center; gap: 16px; padding: 0 4px; }
+.morar-topo .l { font-size: 13px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); font-weight: 500; }
+.morar-v { font-family: var(--font-num); font-size: 24px; font-weight: 700; margin-top: 2px; }
+.morar-v .muted { font-size: 16px; font-weight: 500; }
+.morar-topo .s { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
+
+/* ───── Gráficos ───── */
+.grafico { margin: 0; background: var(--surface); border-radius: var(--radius); padding: 14px 12px 10px; }
+.grafico svg { width: 100%; height: auto; display: block; overflow: visible; }
+.grafico .g-eixo { stroke: var(--sep); stroke-width: 1; }
+.grafico .g-a { fill: var(--tint); background: var(--tint); }
+.grafico .g-b { fill: var(--cat-vermelho); background: var(--cat-vermelho); }
+.grafico .g-neg { fill: var(--bad); }
+.grafico .g-rot { fill: var(--muted); font-size: 10px; text-anchor: middle; font-family: var(--font); }
+.grafico .g-val { fill: var(--muted); font-size: 9px; text-anchor: middle; font-family: var(--font); font-variant-numeric: tabular-nums; }
+.grafico a:hover rect { opacity: 0.8; }
+.g-leg { display: flex; gap: 14px; justify-content: center; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.g-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.morar-card { display: flex; align-items: center; gap: 14px; background: var(--surface); border-radius: var(--radius); padding: 14px; }
+.morar-card b { display: block; font-size: 17px; }
+.morar-card .sub { display: block; font-size: 14px; color: var(--muted); }
+.meta-tr { grid-template-columns: auto minmax(0, 1fr) auto; }
+
+.a-tbl .nome, .a-tbl .sub { white-space: normal; }
+.morar-v { white-space: normal; }
+.morar-topo > div { min-width: 0; }
+.ver-tudo { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border-radius: var(--radius); padding: 12px 14px; color: var(--tint); font-weight: 500; margin-top: 10px; }

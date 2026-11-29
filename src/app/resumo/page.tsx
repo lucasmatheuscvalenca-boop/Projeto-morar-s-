@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BarrasDuplas } from "@/components/Graficos";
 import { TopBar } from "@/components/TopBar";
 import { Chip, M } from "@/components/ui";
 import { Valor } from "@/components/Valor";
@@ -49,6 +50,11 @@ export default async function ResumoPage() {
         </div>
         <div className="a-line"><span>Guardado até agora</span><M v={r.acumulado} /></div>
       </div>
+
+      <section className="a-sec">
+        <div className="a-h">Ganhos e contas <span>toque num mês</span></div>
+        <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />
+      </section>
 
       <section className="a-sec">
         <div className="a-h">Mês a mês <span>em R$ · toque para abrir</span></div>

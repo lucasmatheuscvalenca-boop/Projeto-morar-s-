@@ -103,7 +103,7 @@ export async function addBillAction(f: FormData) {
   const month = isMonthKey(str(f, "month")) ? str(f, "month") : /^\d{4}-\d{2}-\d{2}$/.test(data) ? monthKeyOf(data) : monthKeyOf(todayISO());
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data) ? parseISO(data).d : int(f, "dia");
   await act("app", `Lançado: ${conta}`, (d) =>
-    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f) }),
+    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f), parcelas: int(f, "parcelas") }),
   );
   await avisarLimites(month).catch(() => []);
   done();
@@ -115,7 +115,7 @@ export async function saveBillAction(f: FormData) {
   const valor = parseValorCampo(f.get("valor"));
   if (!id || valor == null) return;
   await act("app", `Conta editada: ${str(f, "conta")}`, (d) =>
-    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f) }),
+    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null }),
   );
   const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
   if (mes) await avisarLimites(mes).catch(() => []);
@@ -468,4 +468,170 @@ export async function desfazerConversaAction() {
   }
   done();
   return conversaAction();
+}
+
+// ───────── cartão de crédito ─────────
+
+export async function saveCartaoAction(f: FormData) {
+  const fechamento = int(f, "fechamento");
+  const vencimento = int(f, "vencimento");
+  if (str(f, "desligar") === "1" || !fechamento || !vencimento) {
+    await mutate((d) => {
+      d.settings.cartao = null;
+    });
+    done();
+    return;
+  }
+  const limite = parseValorCampo(f.get("limite"));
+  await mutate((d) => {
+    const ok = (n: number) => Math.min(31, Math.max(1, n));
+    d.settings.cartao = {
+      fechamento: ok(fechamento),
+      vencimento: ok(vencimento),
+      limite: limite && limite > 0 ? limite : null,
+      desde: d.settings.cartao?.desde ?? todayISO(),
+    };
+  });
+  done();
+}
+
+export async function toggleFaturaAction(f: FormData) {
+  const month = str(f, "month");
+  if (!isMonthKey(month)) return;
+  const pago = str(f, "pago") === "1";
+  await mutate((d) => {
+    if (pago) d.faturasPagas[month] = true;
+    else delete d.faturasPagas[month];
+    ops.atividade(d);
+  });
+  done();
+}
+
+// ───────── Plano Morar Só ─────────
+
+export async function saveMorarItemAction(f: FormData) {
+  const nome = str(f, "nome");
+  const valor = parseValorCampo(f.get("valor"));
+  const tipo = str(f, "tipo") === "unico" ? "unico" : "mensal";
+  const id = int(f, "id");
+  if (!nome || valor == null || valor < 0) return;
+  await mutate((d) => {
+    if (id) {
+      const it = d.morar.itens.find((x) => x.id === id);
+      if (it) Object.assign(it, { nome, valor, tipo });
+    } else d.morar.itens.push({ id: nextId(d, "morar"), nome, valor, tipo });
+  });
+  done();
+}
+
+export async function deleteMorarItemAction(f: FormData) {
+  const id = int(f, "id");
+  if (!id) return;
+  await mutate((d) => {
+    d.morar.itens = d.morar.itens.filter((x) => x.id !== id);
+  });
+  done();
+}
+
+export async function saveMorarFolgaAction(f: FormData) {
+  const n = int(f, "meses");
+  if (n == null || n < 0 || n > 24) return;
+  await mutate((d) => {
+    d.morar.mesesFolga = n;
+  });
+  done();
+}
+
+/** Primeira vez: monta um ponto de partida que você ajusta. */
+export async function exemploMorarAction() {
+  await mutate((d) => {
+    if (d.morar.itens.length) return;
+    const xs: [string, number, "mensal" | "unico"][] = [
+      ["Aluguel", 1400, "mensal"], ["Condomínio", 350, "mensal"], ["Luz", 120, "mensal"], ["Internet", 100, "mensal"],
+      ["Mercado", 600, "mensal"], ["Caução e mudança", 3000, "unico"], ["Móveis e eletrodomésticos", 3000, "unico"],
+    ];
+    for (const [nome, valor, tipo] of xs) d.morar.itens.push({ id: nextId(d, "morar"), nome, valor, tipo });
+  });
+  done();
+}
+
+// ───────── conferir com o saldo do banco ─────────
+
+export async function conferirSaldoAction(
+  _: { resultado?: import("@/lib/saldo").ResultadoSaldo; erro?: string; feito?: string } | undefined,
+  f: FormData,
+) {
+  const saldo = parseValorCampo(f.get("saldo"));
+  if (saldo == null) return { erro: "Digite o saldo que aparece no app do banco." };
+  const { conferirSaldo } = await import("@/lib/saldo");
+  const { getComputed } = await import("@/lib/repo");
+  const { doc, c } = await getComputed();
+  const { resultado, registro } = conferirSaldo(doc, c, saldo);
+  await mutate((d) => {
+    d.saldos = [...d.saldos, registro].slice(-24);
+    ops.atividade(d);
+  });
+  done();
+  return { resultado };
+}
+
+/** Lança a diferença da conferência como gasto (faltou anotar) ou ganho (entrou sem anotar). */
+export async function lancarDiferencaAction(
+  prev: { resultado?: import("@/lib/saldo").ResultadoSaldo; erro?: string; feito?: string } | undefined,
+  f: FormData,
+) {
+  const dif = parseFloat(str(f, "diferenca"));
+  if (!Number.isFinite(dif) || Math.abs(dif) < 0.01) return prev;
+  const hoje = todayISO();
+  const month = monthKeyOf(hoje);
+  const valor = Math.round(Math.abs(dif) * 100) / 100;
+  await act("app", dif < 0 ? "Diferença do saldo lançada como gasto" : "Diferença do saldo lançada como ganho", (d) => {
+    const undo = dif < 0
+      ? ops.addBill(d, { month, conta: "Gasto não anotado (conferência do saldo)", valor, dia: parseISO(hoje).d, pago: true, origem: "app", categoria: "Outros" })
+      : ops.addIncome(d, { month, descricao: "Entrada não anotada (conferência do saldo)", tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null });
+    // a conferência passa a contar com o lançamento
+    const ult = d.saldos[d.saldos.length - 1];
+    if (ult) dif < 0 ? (ult.pago = Math.round((ult.pago + valor) * 100) / 100) : (ult.recebido = Math.round((ult.recebido + valor) * 100) / 100);
+    return undo;
+  });
+  done();
+  return { feito: dif < 0 ? "Lancei como gasto em Outros." : "Lancei como ganho." };
+}
+
+// ───────── avisos inteligentes ─────────
+
+export async function virarFixaAction(f: FormData) {
+  const conta = str(f, "conta");
+  const valor = parseValorCampo(f.get("valor"));
+  if (!conta || !valor) return;
+  const hoje = todayISO();
+  await mutate((d) => {
+    const c = str(f, "categoria");
+    d.recurring.push({
+      id: nextId(d, "recurring"), conta, valor, inicio: `${addMonths(monthKeyOf(hoje), 1)}-01`, parcelas: null, tipo: "Fixa",
+      dia: int(f, "dia"), ordem: d.recurring.length + 1, ...(isCategoria(c) ? { categoria: c } : {}),
+    });
+    d.sugestoesIgnoradas = [...d.sugestoesIgnoradas, str(f, "chave")].slice(-200);
+  });
+  done();
+}
+
+export async function ignorarSugestaoAction(f: FormData) {
+  const chave = str(f, "chave");
+  if (!chave) return;
+  await mutate((d) => {
+    d.sugestoesIgnoradas = [...d.sugestoesIgnoradas, chave].slice(-200);
+  });
+  done();
+}
+
+// ───────── bloco Hoje ─────────
+
+export async function nadaHojeAction() {
+  const hoje = todayISO();
+  await mutate((d) => {
+    ops.atividade(d);
+    d.atividade.nadaEm = hoje;
+  });
+  done();
 }

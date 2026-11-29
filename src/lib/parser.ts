@@ -9,12 +9,14 @@ import { capitalize, fold } from "./text";
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado";
 
 export type Intent =
-  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean }
+  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string }
   | { kind: "recebimento"; de: string; valor: number | null }
   | { kind: "guardar"; valor: number }
   | { kind: "contrato"; cliente: string; valor: number }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
+  | { kind: "saldo"; valor: number }
+  | { kind: "lancarDiferenca" }
   | { kind: "desfazer" }
   | { kind: "nada" }
   | { kind: "ajuda" }
@@ -74,6 +76,9 @@ const RE = {
   meio: /\b(no |via |pelo |de |em |com )?(pix|debito|dinheiro|especie)\b/g,
   datas: /\b(hoje|ontem|anteontem|agora(?: pouco)?|dia \d{1,2}(?:\/\d{1,2})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/g,
   moeda: /r\$|\b(reais|real|contos?|pilas?)\b/g,
+  parcelas: /\b(em\s*)?\d{1,2}\s*(x|vezes)\b|\bparcelad[oa]\b/g,
+  saldo: /^\s*(o\s+)?(meu\s+)?saldo(\s+(no|do|da|na)\s+(banco|conta))?(\s+(atual|hoje|agora))?(\s+(e|esta|ta|de))?\s*:?\s*(r\$\s*)?-?[\d.]+(,\d{1,2})?\s*$|^\s*tenho\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s+(reais\s+)?(na conta|no banco)\s*$/,
+  lancarDif: /^\s*(lancar|lanca|lance)\s+(a\s+)?diferenca\s*$/,
 };
 
 const EDGE_WORDS = /^(no|na|nos|nas|com|de|do|da|dos|das|em|pra|pro|para|um|uma|o|a|os|as|e|por|mais|so|ai|la|que|isso|ja|agora|com o|com a)$/;
@@ -219,8 +224,10 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
     }
     default: {
       const noCartao = /\b(cartao de credito|credito|no cartao)\b/.test(f) && !/\bdebito\b/.test(f);
-      const descricao = clean(original, f, [RE.gastoVerb, RE.moeda, RE.datas, RE.meio, RE.credito], amtSpan);
-      return { kind: "gasto", valor: amt.valor, descricao: capitalize(descricao) || "Gasto", data: resolveDate(f, today), noCartao };
+      const descricao = clean(original, f, [RE.gastoVerb, RE.moeda, RE.datas, RE.meio, RE.credito, RE.parcelas], amtSpan);
+      const px = f.match(/\b(\d{1,2})\s*(?:x|vezes)\b/);
+      const parcelas = noCartao && px ? Math.min(48, parseInt(px[1], 10)) : 0;
+      return { kind: "gasto", valor: amt.valor, descricao: capitalize(descricao) || "Gasto", data: resolveDate(f, today), noCartao, ...(parcelas > 1 ? { parcelas } : {}) };
     }
   }
 }
@@ -250,6 +257,11 @@ export function parseMessage(text: string, today: string): Intent[] {
   const hasAmount = findAmounts(f).length > 0;
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
+  if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
+  if (RE.saldo.test(f)) {
+    const a = pickAmount(findAmounts(f), f);
+    if (a) return [{ kind: "saldo", valor: a.valor }];
+  }
   if (RE.nada.test(f)) return [{ kind: "nada" }];
   if (!hasAmount) {
     if (RE.ajuda.test(f) && f.length < 25) return [{ kind: "ajuda" }];

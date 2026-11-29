@@ -1,6 +1,14 @@
 import Link from "next/link";
-import { receiveIncomeAction, saveLimiteAction, startMonthAction, toggleBillAction, toggleRecurringAction } from "@/app/actions";
-import { addMonths, monthKeyOf, monthLabel, monthShort } from "@/lib/dates";
+import {
+  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  toggleFaturaAction, toggleRecurringAction, virarFixaAction,
+} from "@/app/actions";
+import { faturasDoCartao } from "@/lib/finance";
+import { sugestoes } from "@/lib/sugestoes";
+import { CatIcon } from "./CatIcon";
+import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
+import { SaldoForm } from "./SaldoForm";
+import { addDays, addMonths, isoDate, monthKeyOf, monthLabel, monthShort, parseISO } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { Folha } from "./Folha";
@@ -20,7 +28,7 @@ function Grande({ v }: { v: number }) {
   if (!p) return <Valor texto={t} />;
   return (
     <span className="valor">
-      <span className="v-on"><span className="cur">R$</span>{p[1]}{p[2]}<span className="dec">{p[3]}</span></span>
+      <span className="v-on"><span className="cur">R$</span>{p[1]}<span className="inteiro">{p[2]}</span><span className="dec">{p[3]}</span></span>
       <span className="v-off" aria-label="valor escondido"><span className="cur">R$</span>••••</span>
     </span>
   );
@@ -74,9 +82,48 @@ export async function MesView({ mes }: { mes: string }) {
     : null;
   const totalAvulsas = m.avulsas.reduce((a, b) => a + b.valor, 0);
   const vs = m.comparativo;
+  const ehAtual = mes === atual;
+
+  // Bloco Hoje: gasto de hoje e o que vence hoje ou amanhã
+  const diaLocal = (iso: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Recife" }) : "");
+  const gastosHoje = [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaLocal(b.createdAt) === hoje);
+  const gastoHoje = gastosHoje.reduce((a, b) => a + b.valor, 0);
+  const amanha = addDays(hoje, 1);
+  const { y: my, m: mm } = parseISO(m.key);
+  const venceEm = (dia: number | null) => (dia == null ? null : isoDate(my, mm, Math.min(dia, new Date(my, mm, 0).getDate())));
+  const vencendo = [
+    ...m.recorrentes.filter((r) => !r.pago).map((r) => ({ nome: r.recurring.conta, valor: r.valor, data: venceEm(r.recurring.dia) })),
+    ...m.avulsas.filter((b) => !b.pago).map((b) => ({ nome: b.conta, valor: b.valor, data: venceEm(b.dia) })),
+  ]
+    .filter((x): x is { nome: string; valor: number; data: string } => !!x.data && x.data <= amanha)
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .slice(0, 3);
+  const nadaHoje = doc.atividade.nadaEm === hoje;
+  const diaSemana = new Date(`${hoje}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", timeZone: "UTC" });
+
+  const sugs = ehAtual ? sugestoes(c, { ignoradas: doc.sugestoesIgnoradas, limites: doc.limites, fixas: ds.recurring.map((r) => r.conta) }) : [];
+  const ultimaConf = doc.saldos[doc.saldos.length - 1];
+
+  // Cartão: fatura deste mês, a próxima e o limite usado
+  const cartao = s.cartao && s.cartao.fechamento && s.cartao.vencimento ? s.cartao : null;
+  const fats = cartao ? faturasDoCartao(ds.bills, cartao) : null;
+  const somaF = (k: string) => (fats?.get(k) ?? []).reduce((a, i) => a + i.valor, 0);
+  // No mês de hoje, a fatura em destaque é a próxima a pagar (a que está recebendo as compras)
+  const chaveF = ehAtual && fats ? [...fats.keys()].sort().find((k) => k >= m.key && !doc.faturasPagas[k] && somaF(k) > 0) ?? m.key : m.key;
+  const vF = c.months.find((x) => x.key === chaveF)?.fatura;
+  const { y: fy, m: fm } = parseISO(chaveF);
+  const venceF = cartao ? isoDate(fy, fm, Math.min(cartao.vencimento, new Date(fy, fm, 0).getDate())) : null;
+  const fechaMes = cartao ? (cartao.vencimento > cartao.fechamento ? chaveF : addMonths(chaveF, -1)) : chaveF;
+  const { y: cy, m: cm } = parseISO(fechaMes);
+  const fechaF = cartao ? isoDate(cy, cm, Math.min(cartao.fechamento, new Date(cy, cm, 0).getDate())) : null;
+  const valorF = somaF(chaveF);
+  const pagaF = doc.faturasPagas[chaveF] ?? false;
+  const proxima = somaF(addMonths(chaveF, 1));
+  const limiteUsado = fats ? [...fats.entries()].filter(([k]) => k >= atual && !doc.faturasPagas[k]).reduce((a, [, xs]) => a + xs.reduce((b, i) => b + i.valor, 0), 0) : 0;
+  const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
 
   return (
-    <>
+    <SwipeMes prev={href(prev)} next={href(next)}>
       {topo}
       <header className="a-head">
         <div>
@@ -91,11 +138,37 @@ export async function MesView({ mes }: { mes: string }) {
         </div>
       </header>
 
+      {/* Hoje */}
+      {ehAtual && (
+        <section className="hoje" aria-label="Hoje">
+          <div className="hoje-topo">
+            <span className="l">Hoje · {diaSemana}</span>
+            {nadaHoje && gastoHoje === 0 && <Chip tone="good">Sem gastos hoje</Chip>}
+          </div>
+          <div className="a-line">
+            <span>Gasto hoje{gastosHoje.length > 0 && <span className="sub">{gastosHoje.map((b) => b.conta).slice(0, 3).join(", ")}</span>}</span>
+            <b className="num"><Valor texto={money(gastoHoje)} /></b>
+          </div>
+          {vencendo.map((v, i) => (
+            <div className="a-line" key={i}>
+              <span>{v.nome}<span className="sub">{v.data < hoje ? "vencida" : v.data === hoje ? "vence hoje" : "vence amanhã"}</span></span>
+              <b className="num neg"><Valor texto={money(v.valor)} /></b>
+            </div>
+          ))}
+          <div className="hoje-botoes">
+            <AbrirConversa className="btn primary">Anotar gasto</AbrirConversa>
+            {!nadaHoje && gastoHoje === 0 && (
+              <form action={nadaHojeAction}><button className="btn">Nada hoje</button></form>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Painel */}
       <section className="painel">
         <div className="hero2">
           <div className="l">Gaste como quiser</div>
-          <div className={`v num ${m.gasteComoQuiser < 0 ? "neg" : ""}`}><Grande v={m.gasteComoQuiser} /></div>
+          <div className={`v num ${m.gasteComoQuiser < 0 ? "neg" : ""}`}><ContaNumero valor={m.gasteComoQuiser} chave={`gaste:${m.key}`}><Grande v={m.gasteComoQuiser} /></ContaNumero></div>
           <div className="s">{m.status === "finalizado" ? "O que sobrou no mês, depois das contas e do guardado." : `Sobra até ${ddmm(m.last)}, depois das contas e do guardado.`}</div>
         </div>
         <div className="kpis num">
@@ -136,8 +209,68 @@ export async function MesView({ mes }: { mes: string }) {
             </div>
             <div className="a-note">Também dá para mandar “guardei 1000” no WhatsApp.</div>
           </Folha>
+          {ehAtual && (
+            <Folha
+              titulo="Conferir com o saldo do banco"
+              className="a-line"
+              gatilho={
+                <>
+                  <span>Conferir saldo do banco<span className="sub">{ultimaConf ? `última vez em ${new Date(ultimaConf.em).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}` : "veja se faltou anotar alguma coisa"}</span></span>
+                  <span className="seta" aria-hidden="true">›</span>
+                </>
+              }
+            >
+              <SaldoForm ultima={ultimaConf ? new Date(ultimaConf.em).toLocaleDateString("pt-BR", { timeZone: "America/Recife" }) : null} />
+            </Folha>
+          )}
         </div>
       </section>
+
+      {/* Avisos inteligentes */}
+      {sugs.length > 0 && (
+        <section className="sugs" aria-label="Sugestões">
+          {sugs.map((sg) =>
+            sg.tipo === "fixa" ? (
+              <div className="sug" key={sg.chave}>
+                <CatIcon cat={sg.categoria} />
+                <div className="grow">
+                  <b>{sg.nome} apareceu {sg.meses} meses seguidos</b>
+                  <span className="sub"><Valor texto={money(sg.valor)} />{sg.dia ? ` por volta do dia ${sg.dia}` : ""}. Virar conta fixa? Assim ela entra sozinha todo mês e conta no Plano.</span>
+                  <div className="sug-botoes">
+                    <form action={virarFixaAction}>
+                      <input type="hidden" name="conta" value={sg.nome} />
+                      <input type="hidden" name="valor" value={String(sg.valor).replace(".", ",")} />
+                      <input type="hidden" name="dia" value={sg.dia ?? ""} />
+                      <input type="hidden" name="categoria" value={sg.categoria} />
+                      <input type="hidden" name="chave" value={sg.chave} />
+                      <button className="btn small primary">Virar conta fixa</button>
+                    </form>
+                    <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={sg.chave} /><button className="btn small">Agora não</button></form>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="sug" key={sg.chave}>
+                <CatIcon cat={sg.categoria} />
+                <div className="grow">
+                  <b>{sg.categoria}: <Valor texto={money(sg.total)} /> este mês</b>
+                  <span className="sub">Sua média é <Valor texto={money(sg.media)} />. Quer pôr um limite? O app avisa em 80% e quando passar.</span>
+                  <div className="sug-botoes">
+                    <Folha titulo={`Limite para ${sg.categoria}`} className="btn small primary" gatilho={<>Pôr limite</>}>
+                      <form action={saveLimiteAction} className="stack">
+                        <input type="hidden" name="categoria" value={sg.categoria} />
+                        <label className="field"><span>Limite por mês</span><input className="input" name="limite" inputMode="decimal" defaultValue={String(Math.ceil((sg.media * 1.2) / 10) * 10)} /></label>
+                        <button className="btn primary">Salvar limite</button>
+                      </form>
+                    </Folha>
+                    <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={sg.chave} /><button className="btn small">Não</button></form>
+                  </div>
+                </div>
+              </div>
+            ),
+          )}
+        </section>
+      )}
 
       <div className="mes-cols">
       {/* Contas */}
@@ -179,33 +312,92 @@ export async function MesView({ mes }: { mes: string }) {
               </Folha>
             </div>
           ))}
-          {m.avulsas.map((b) => (
-            <div className={`a-tr cc ${b.pago ? "feito" : ""}`} key={`b${b.id}`}>
-              <form action={toggleBillAction}>
-                <input type="hidden" name="id" value={b.id} />
-                <input type="hidden" name="pago" value={b.pago ? "0" : "1"} />
-                <Tick on={b.pago} label={b.pago ? `Desmarcar ${b.conta}` : `Marcar ${b.conta} como paga`} />
-              </form>
-              <Folha
-                titulo={b.conta}
-                className="a-hit"
-                gatilho={
-                  <>
-                    <span className="nome">
-                      {b.conta} {b.origem === "whatsapp" && <IconWhats />}
-                      {(b.dia || b.status === "Vencida") && (
-                        <span className="sub">{b.status === "Vencida" ? <span className="neg">vencida</span> : b.pago ? `dia ${b.dia}` : `vence dia ${b.dia}`}</span>
-                      )}
-                    </span>
-                    <span className="r">—</span>
-                    <span className="r"><Valor texto={money(b.valor)} /></span>
-                  </>
+          {m.avulsas.map((b) => {
+            if (b.fatura && m.fatura) {
+              const f = m.fatura;
+              return (
+                <div className={`a-tr cc ${b.pago ? "feito" : ""}`} key="fatura">
+                  <form action={toggleFaturaAction}>
+                    <input type="hidden" name="month" value={m.key} />
+                    <input type="hidden" name="pago" value={b.pago ? "0" : "1"} />
+                    <Tick on={b.pago} label={b.pago ? "Desmarcar a fatura do cartão" : "Marcar a fatura do cartão como paga"} />
+                  </form>
+                  <Folha
+                    titulo={`Fatura do cartão · ${MES(m.label).toLowerCase()}`}
+                    className="a-hit"
+                    gatilho={
+                      <>
+                        <span className="nome">
+                          Fatura do cartão
+                          <span className="sub">{b.status === "Vencida" ? <span className="neg">vencida</span> : `${f.aberta ? "aberta" : "fechada"} · vence dia ${b.dia}`}</span>
+                        </span>
+                        <span className="r">{f.itens.length}</span>
+                        <span className="r"><Valor texto={money(b.valor)} /></span>
+                      </>
+                    }
+                  >
+                    <div className="folha-info num">
+                      <div><span className="muted">Fecha</span><span>{ddmm(f.fecha)}</span></div>
+                      <div><span className="muted">Vence</span><span>{ddmm(f.vence)}</span></div>
+                      <div><b>Total</b><b><Valor texto={money(f.valor)} /></b></div>
+                    </div>
+                    <div className="a-tbl num">
+                      {f.itens.map((x, i) => (
+                        <div className="a-tr cat-tr" key={i}>
+                          <CatIcon cat={x.cat} size={28} />
+                          <span className="nome">{x.conta}<span className="sub">{ddmm(x.data)}{x.parcela ? ` · parcela ${x.parcela}` : ""}</span></span>
+                          <span className="r"><Valor texto={money(x.valor)} /></span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="a-note">A fatura se monta sozinha com as compras no cartão. Para mudar o fechamento ou o vencimento, vá em Ajustes → Cartão de crédito.</div>
+                  </Folha>
+                </div>
+              );
+            }
+            const linha = (
+              <div className={`a-tr cc ${b.pago ? "feito" : ""}`}>
+                <form action={toggleBillAction}>
+                  <input type="hidden" name="id" value={b.id} />
+                  <input type="hidden" name="pago" value={b.pago ? "0" : "1"} />
+                  <Tick on={b.pago} label={b.pago ? `Desmarcar ${b.conta}` : `Marcar ${b.conta} como paga`} />
+                </form>
+                <Folha
+                  titulo={b.conta}
+                  className="a-hit"
+                  gatilho={
+                    <>
+                      <span className="nome">
+                        {b.conta} {b.origem === "whatsapp" && <IconWhats />}
+                        {(b.dia || b.status === "Vencida") && (
+                          <span className="sub">{b.status === "Vencida" ? <span className="neg">vencida</span> : b.pago ? `dia ${b.dia}` : `vence dia ${b.dia}`}</span>
+                        )}
+                      </span>
+                      <span className="r">—</span>
+                      <span className="r"><Valor texto={money(b.valor)} /></span>
+                    </>
+                  }
+                >
+                  <BillEdit b={b} />
+                </Folha>
+              </div>
+            );
+            return b.origem === "planilha" ? (
+              <div key={`b${b.id}`} className="swipe-row sem">{linha}</div>
+            ) : (
+              <SwipeRow
+                key={`b${b.id}`}
+                acao={
+                  <form action={deleteBillAction}>
+                    <input type="hidden" name="id" value={b.id} />
+                    <button className="swipe-apagar">Apagar</button>
+                  </form>
                 }
               >
-                <BillEdit b={b} />
-              </Folha>
-            </div>
-          ))}
+                {linha}
+              </SwipeRow>
+            );
+          })}
           <Folha titulo="Nova conta ou gasto" className="a-tr a-add" gatilho={<span className="nome">+ Adicionar conta ou gasto</span>}>
             <BillAdd month={m.key} hoje={hoje} />
           </Folha>
@@ -213,6 +405,7 @@ export async function MesView({ mes }: { mes: string }) {
           <div className="a-tr t ci"><span>A pagar</span><span className={`r ${m.aPagar > 0.004 ? "neg" : ""}`}><Valor texto={money(m.aPagar)} /></span></div>
         </div>
         {totalAvulsas > 0 && m.recorrentes.length > 0 && <div className="a-note">Total de contas no mês: <M v={m.contas} /></div>}
+        <Link href="/extrato" className="ver-tudo"><span>Ver todos os lançamentos</span><span className="seta" aria-hidden="true">›</span></Link>
       </section>
 
       {/* Ganhos */}
@@ -253,40 +446,11 @@ export async function MesView({ mes }: { mes: string }) {
         </div>
       </section>
 
-      {/* No cartão */}
-      {m.comprasCartao.length > 0 && (
-        <section className="a-sec">
-          <div className="a-h">No cartão <span>vão para a fatura</span></div>
-          <div className="a-tbl num">
-            <div className="a-tr h cx"><span>Compra</span><span className="r">Dia</span><span className="r">Valor</span></div>
-            {m.comprasCartao.map((b) => (
-              <Folha
-                key={b.id}
-                titulo={b.conta}
-                className="a-tr cx"
-                gatilho={
-                  <>
-                    <span className="nome">{b.conta} {b.origem === "whatsapp" && <IconWhats />}</span>
-                    <span className="r">{b.dia ?? "—"}</span>
-                    <span className="r"><Valor texto={money(b.valor)} /></span>
-                  </>
-                }
-              >
-                <BillEdit b={b} />
-              </Folha>
-            ))}
-            <div className="a-tr t cx"><span>Total</span><span /><span className="r"><Valor texto={money(m.totalCartao)} /></span></div>
-          </div>
-          <div className="a-note">Não somam nas contas do mês para não contar duas vezes: o valor entra quando a fatura do cartão for lançada.</div>
-        </section>
-      )}
-
-      {/* Por categoria */}
+      {/* Para onde foi */}
       {m.porCategoria.length > 0 && (
         <section className="a-sec">
-          <div className="a-h">Por categoria <span>toque para pôr um limite</span></div>
+          <div className="a-h">Para onde foi <span><Valor texto={money(totalCats)} /></span></div>
           <div className="a-tbl num">
-            <div className="a-tr h cg"><span>Categoria</span><span className="r">Valor</span><span className="r">Limite</span></div>
             {m.porCategoria.map((g) => {
               const lim = doc.limites[g.categoria];
               const r = lim ? g.total / lim : null;
@@ -294,21 +458,22 @@ export async function MesView({ mes }: { mes: string }) {
                 <Folha
                   key={g.categoria}
                   titulo={g.categoria}
-                  className="a-tr cg"
+                  className="a-tr cat-tr"
                   gatilho={
                     <>
+                      <CatIcon cat={g.categoria} />
                       <span className="nome">
                         {g.categoria}
-                        <span className="sub">
-                          {lim ? <span className="mono">{"█".repeat(Math.min(10, Math.round((r ?? 0) * 10)))}{"░".repeat(Math.max(0, 10 - Math.round((r ?? 0) * 10)))}</span> : `${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}`}
-                        </span>
+                        {lim ? (
+                          <>
+                            <span className={`limbar ${r! >= 1 ? "passou" : r! >= 0.8 ? "perto" : ""}`}><i style={{ width: `${Math.min(100, (r ?? 0) * 100)}%` }} /></span>
+                            <span className="sub">{pct(r)} de <Valor texto={money(lim)} /></span>
+                          </>
+                        ) : (
+                          <span className="sub">{g.itens.length} {g.itens.length === 1 ? "item" : "itens"}</span>
+                        )}
                       </span>
                       <span className="r"><Valor texto={money(g.total)} /></span>
-                      {lim ? (
-                        <Chip tone={r! >= 1 ? "bad" : r! >= 0.8 ? "warn" : "good"}>{pct(r)}</Chip>
-                      ) : (
-                        <span className="r muted small">—</span>
-                      )}
                     </>
                   }
                 >
@@ -326,12 +491,57 @@ export async function MesView({ mes }: { mes: string }) {
                     </label>
                     <button className="btn primary" style={{ alignSelf: "end" }}>Salvar</button>
                   </form>
-                  <div className="a-note">O app avisa no celular quando chegar em 80% e quando passar do limite. Para mudar a categoria de um gasto, toque nele na tabela de Contas.</div>
+                  <div className="a-note">O app avisa no celular quando chegar em 80% e quando passar do limite.</div>
                 </Folha>
               );
             })}
           </div>
-          <div className="a-note">Inclui as compras no cartão; a fatura do cartão aparece como categoria própria.</div>
+          <div className="a-note">Inclui as compras no cartão pelo dia da compra. A fatura em si não entra aqui, para não contar duas vezes.</div>
+        </section>
+      )}
+
+      {/* Cartão de crédito */}
+      {(cartao || m.comprasCartao.length > 0) && (
+        <section className="a-sec">
+          <div className="a-h">Cartão de crédito {cartao ? <span>fecha dia {cartao.fechamento} · vence dia {cartao.vencimento}</span> : <Link href="/ajustes">configurar</Link>}</div>
+          {cartao && (
+            <div className="cartao-box num">
+              <div className="nm">{`Fatura de ${MES(monthLabel(chaveF)).toLowerCase()} · ${pagaF ? "paga" : fechaF && hoje < fechaF ? "aberta" : "fechada"}${venceF ? ` · vence ${ddmm(venceF)}` : ""}`}</div>
+              <div className="vl"><Valor texto={money(vF?.valor ?? valorF)} /></div>
+              {cartao.limite ? (
+                <>
+                  <div className="cbar"><i style={{ width: `${Math.min(100, (limiteUsado / cartao.limite) * 100)}%` }} /></div>
+                  <div className="ft"><span>{pct(limiteUsado / cartao.limite)} do limite</span><span>disponível <Valor texto={money(Math.max(0, cartao.limite - limiteUsado))} /></span></div>
+                </>
+              ) : null}
+              <div className="ft"><span>Fatura seguinte ({MES(monthLabel(addMonths(chaveF, 1))).toLowerCase()})</span><span><Valor texto={money(proxima)} /></span></div>
+            </div>
+          )}
+          {m.comprasCartao.length > 0 && (
+            <div className="a-tbl num">
+              {m.comprasCartao.map((b) => (
+                <Folha
+                  key={b.id}
+                  titulo={b.conta}
+                  className="a-tr cat-tr"
+                  gatilho={
+                    <>
+                      <CatIcon cat={b.cat} />
+                      <span className="nome">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<span className="sub">{b.dia ? `dia ${b.dia}` : "no mês"}{b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}</span></span>
+                      <span className="r"><Valor texto={money(b.valor)} /></span>
+                    </>
+                  }
+                >
+                  <BillEdit b={b} />
+                </Folha>
+              ))}
+            </div>
+          )}
+          <div className="a-note">
+            {cartao
+              ? "As compras no cartão entram sozinhas na fatura certa, parceladas quando for o caso, e a fatura vira uma conta a pagar no mês do vencimento."
+              : "Compras no cartão não somam nas contas do mês. Configure o fechamento e o vencimento em Ajustes → Cartão de crédito para a fatura se montar sozinha."}
+          </div>
         </section>
       )}
 
@@ -352,7 +562,7 @@ export async function MesView({ mes }: { mes: string }) {
         </div>
       </details>
       </div>
-    </>
+    </SwipeMes>
   );
 }
 

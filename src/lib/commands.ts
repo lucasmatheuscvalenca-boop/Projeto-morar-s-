@@ -12,13 +12,14 @@ import { bestMatch, fold, plain } from "./text";
 import { CATEGORIAS, categorizar } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
+import { conferirSaldo } from "./saldo";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
 *Gastos*
 gastei 45,90 no mercado
 uber 23 ontem
-comprei tênis 299 no cartão (vai para a fatura)
+comprei tênis 299 no cartão em 3x (vai para a fatura)
 
 *Contas*
 paguei o telefone
@@ -34,6 +35,7 @@ resumo · contas · a receber · gastos
 quanto gastei esse mês? · quanto gastei com mercado?
 quanto gastei hoje? · e a minha meta?
 
+*saldo 1090* confere com o saldo do banco
 *nada hoje* avisa que não gastou nada (e os lembretes param por hoje).
 *desfazer* apaga o último lançamento.`;
 
@@ -191,7 +193,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "desfazer", "nada"]);
+const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "desfazer", "nada", "saldo", "lancarDiferenca"]);
 
 function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string): Step | string {
   const taxa = d.settings.taxaComissao;
@@ -213,15 +215,39 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       d.atividade.nadaEm = today;
       return "Certo: hoje sem gastos. Hoje não cobro mais você; amanhã eu volto a perguntar.";
     }
+    case "saldo": {
+      const { resultado: r, registro } = conferirSaldo(d, c, it.valor);
+      d.saldos = [...d.saldos, registro].slice(-24);
+      ops.atividade(d);
+      if (r.primeira) return `Anotei o saldo de *${money(it.valor)}*. Na próxima conferência eu mostro se faltou anotar alguma coisa.`;
+      const dif = r.diferenca ?? 0;
+      if (Math.abs(dif) < 1) return `Bateu: o app esperava ${money(r.esperado ?? 0)} e o banco mostra ${money(it.valor)}. Tudo anotado.`;
+      return `O app esperava *${money(r.esperado ?? 0)}* e o banco mostra *${money(it.valor)}*. Diferença: *${money(dif)}*.\n\n${dif < 0 ? "Saiu mais do que o anotado: algum gasto ficou de fora." : "Entrou mais do que o anotado."} Mande o que faltou, ou *lançar diferença* para eu lançar ${dif < 0 ? "como gasto em Outros" : "como ganho"}.`;
+    }
+    case "lancarDiferenca": {
+      const ult = d.saldos[d.saldos.length - 1];
+      const dif = ult?.diferenca ?? null;
+      if (!ult || dif == null || Math.abs(dif) < 0.01 || ult.lancada) return "Não tenho diferença para lançar. Mande o saldo do banco primeiro, por exemplo *saldo 1090*.";
+      const valor = r2(Math.abs(dif));
+      const month = monthKeyOf(today);
+      const undo = dif < 0
+        ? ops.addBill(d, { month, conta: "Gasto não anotado (conferência do saldo)", valor, dia: parseISO(today).d, pago: true, origem: source, categoria: "Outros" })
+        : ops.addIncome(d, { month, descricao: "Entrada não anotada (conferência do saldo)", tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null });
+      ult.lancada = true;
+      if (dif < 0) ult.pago = r2(ult.pago + valor);
+      else ult.recebido = r2(ult.recebido + valor);
+      return { line: `Lancei a diferença: *${money(valor)}* ${dif < 0 ? "como gasto em Outros" : "como ganho"}.`, undo, month };
+    }
     case "desfazer": {
       const s = ops.undoLast(d);
       return s ? `Desfeito: ${s}` : "Não há nada para desfazer.";
     }
     case "gasto": {
       const month = monthKeyOf(it.data);
-      const undo = ops.addBill(d, { month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao: it.noCartao, origem: source });
+      const undo = ops.addBill(d, { month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao: it.noCartao, origem: source, parcelas: it.parcelas ?? null });
       const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
-      return { line: `Anotado: *${money(it.valor)}* · ${it.descricao} (${categorizar(it.descricao)})${quando}${it.noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : ""}`, undo, month };
+      const px = it.noCartao && it.parcelas && it.parcelas > 1 ? ` em ${it.parcelas}x de ${money(r2(it.valor / it.parcelas))}` : "";
+      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${categorizar(it.descricao)})${quando}${it.noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : ""}`, undo, month };
     }
     case "pagar": {
       const month = monthKeyOf(it.data);
