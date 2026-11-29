@@ -24,11 +24,14 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
   const nova = await mutate((d) => {
     if (d.waSeen.includes(msg.id)) return false;
     d.waSeen = trimTail([...d.waSeen, msg.id], 300);
+    if (msg.from && d.whatsapp.waId !== msg.from) d.whatsapp.waId = msg.from;
     return true;
   });
   if (!nova) return;
 
-  const to = cfg.allowedNumber || msg.from;
+  // Responde para o número exato que mandou: no Brasil a Meta às vezes usa o número sem o 9,
+  // e mandar para o número com o 9 pode não chegar.
+  const to = msg.from || cfg.allowedNumber || "";
   await markRead(cfg, msg.id);
   if (msg.type !== "text" && !msg.text) {
     await sendText(cfg, to, msg.type === "audio" ? "Ainda não entendo áudio. Manda por texto, tipo: *gastei 50 no mercado*." : "Por enquanto só entendo texto. Mande *ajuda* para ver exemplos.");

@@ -43,6 +43,8 @@ export interface WhatsappConfig {
   displayNumber?: string;
   webhookOk?: boolean;
   checkedAt?: string;
+  /** O número exato do seu WhatsApp como a Meta manda (no Brasil pode vir sem o 9). */
+  waId?: string;
 }
 
 export interface AiConfig {

@@ -329,7 +329,8 @@ export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean
     d.whatsapp.checkedAt = new Date().toISOString();
   });
   if (r.ok) {
-    const erro = await sendHello(waConfig(await readDoc()), numero);
+    const docAtual = await readDoc();
+    const erro = await sendHello(waConfig(docAtual), docAtual.whatsapp.waId || numero);
     r.passos.push(erro ? `Não consegui mandar a mensagem de teste: ${erro}` : "Mandei uma mensagem de teste para o seu WhatsApp. Responda “oi” para começar.");
   }
   done();
