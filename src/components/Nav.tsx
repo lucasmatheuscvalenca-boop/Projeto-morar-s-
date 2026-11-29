@@ -13,7 +13,7 @@ const items = [
 
 export function Nav() {
   const path = usePathname() || "/";
-  if (path.startsWith("/login")) return null;
+  if (path.startsWith("/login") || path.startsWith("/privacidade")) return null;
   return (
     <nav className="nav" aria-label="Navegação">
       <ul>

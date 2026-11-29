@@ -64,7 +64,6 @@
   --radius-sm: 6px;
   --font: "Jost", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --bad-strong: #B91C1C;
   --font-display: var(--font);
   --font-num: var(--font);
   --display-weight: 800;
