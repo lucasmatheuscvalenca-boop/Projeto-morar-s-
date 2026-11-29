@@ -53,6 +53,7 @@ export interface NewBill {
   pago?: boolean;
   noCartao?: boolean;
   origem?: string;
+  categoria?: string | null;
 }
 
 const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x) => x.id === id);
@@ -87,6 +88,7 @@ export const ops = {
     d.bills.push({
       id, month: b.month, conta: b.conta, tipo: b.tipo ?? "Variável", dia: b.dia ?? null, valor: b.valor,
       pago: b.pago ?? false, noCartao: b.noCartao ?? false, origem: b.origem ?? "app", createdAt: new Date().toISOString(),
+      ...(b.categoria ? { categoria: b.categoria } : {}),
     });
     return [{ op: "deleteBill", id }];
   },
@@ -183,8 +185,18 @@ export const ops = {
   },
 
   log(d: Doc, source: string, summary: string, undo: UndoOp[]): void {
+    ops.atividade(d);
     d.actions.push({ id: nextId(d, "action"), source, summary: summary.slice(0, 500), undo: undo.length ? undo : null, undone: false, createdAt: new Date().toISOString() });
     d.actions = trimTail(d.actions, 300);
+  },
+
+  /** Conta uma atualização no dia (lançou, pagou, recebeu, guardou ou mandou "nada hoje"). */
+  atividade(d: Doc): void {
+    const hoje = todayISO();
+    d.atividade.dias[hoje] = (d.atividade.dias[hoje] ?? 0) + 1;
+    d.atividade.ultima = new Date().toISOString();
+    const chaves = Object.keys(d.atividade.dias).sort();
+    for (const k of chaves.slice(0, Math.max(0, chaves.length - 60))) delete d.atividade.dias[k];
   },
 
   undoLast(d: Doc): string | null {

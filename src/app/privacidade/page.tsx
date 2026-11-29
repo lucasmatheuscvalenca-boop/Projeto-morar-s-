@@ -1,11 +1,11 @@
 // Página pública exigida pela Meta para publicar o app do WhatsApp (modo "Ao vivo").
-export const metadata = { title: "Privacidade · Controle financeiro" };
+export const metadata = { title: "Privacidade · Meu Banqueiro" };
 
 export default function Privacidade() {
   return (
     <main className="stack" style={{ maxWidth: 640, margin: "0 auto", padding: "32px 16px 48px", lineHeight: 1.55 }}>
       <h1 style={{ margin: 0, fontSize: 26, textTransform: "uppercase" }}>Política de privacidade</h1>
-      <p className="muted small" style={{ margin: 0 }}>Controle financeiro · app de uso pessoal</p>
+      <p className="muted small" style={{ margin: 0 }}>Meu Banqueiro · app de uso pessoal</p>
 
       <h2 style={{ fontSize: 18, marginBottom: 0 }}>Quem usa</h2>
       <p style={{ margin: 0 }}>Este app é de uso pessoal e atende uma única pessoa, o próprio dono. Não é oferecido ao público, não tem cadastro e só abre com senha.</p>

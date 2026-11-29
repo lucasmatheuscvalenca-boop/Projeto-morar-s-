@@ -72,7 +72,14 @@ export interface Doc {
   theme?: string;
   /** Metas do Plano (ex.: morar só). */
   metas: Meta[];
+  /** Limite por mês de cada categoria de gasto. */
+  limites: Record<string, number>;
+  /** Quantas vezes você atualizou por dia (para os lembretes). */
+  atividade: { dias: Record<string, number>; ultima?: string; /** dia em que mandou "nada hoje" */ nadaEm?: string };
+  lembretes: { modo: ModoLembrete };
 }
+
+export type ModoLembrete = "2h" | "3x" | "off";
 
 export const DEFAULT_AI: AiConfig = { model: "claude-opus-5-5", limitUsd: 20, periodo: "total" };
 
@@ -96,6 +103,9 @@ export function emptyDoc(): Doc {
     ai: { ...DEFAULT_AI },
     aiUsage: { totalUsd: 0, byMonth: {}, calls: 0, avisos: [] },
     metas: [],
+    limites: {},
+    atividade: { dias: {} },
+    lembretes: { modo: "2h" },
   };
 }
 
@@ -112,6 +122,9 @@ function normalize(d: Partial<Doc> | null): Doc {
     ai: { ...base.ai, ...(d.ai ?? {}) },
     aiUsage: { ...base.aiUsage, ...(d.aiUsage ?? {}) },
     metas: Array.isArray(d.metas) ? d.metas : [],
+    limites: { ...(d.limites ?? {}) },
+    atividade: { dias: { ...(d.atividade?.dias ?? {}) }, ultima: d.atividade?.ultima, nadaEm: d.atividade?.nadaEm },
+    lembretes: { ...base.lembretes, ...(d.lembretes ?? {}) },
   } as Doc;
 }
 

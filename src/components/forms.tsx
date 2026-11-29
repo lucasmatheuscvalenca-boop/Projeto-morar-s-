@@ -4,8 +4,21 @@ import {
   saveIncomeAction, saveMetaAction,
 } from "@/app/actions";
 import { STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
+import { CATEGORIAS, categorizar } from "@/lib/categorias";
 import type { Meta } from "@/lib/plano";
 import { IconCheck } from "./icons";
+
+export function CategoriaSelect({ atual, auto, full = false }: { atual?: string | null; auto?: string; full?: boolean }) {
+  return (
+    <label className={`field ${full ? "full" : ""}`}>
+      <span>Categoria</span>
+      <select className="input" name="categoria" defaultValue={atual ?? ""}>
+        <option value="">{auto ? `Automática (${auto})` : "Automática pelo nome"}</option>
+        {CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    </label>
+  );
+}
 
 export const fmtInput = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
 
@@ -63,6 +76,7 @@ export function BillEdit({ b }: { b: BillView }) {
         <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" defaultValue={fmtInput(b.valor)} /></label>
         <label className="field"><span>Dia</span><input className="input" name="dia" inputMode="numeric" defaultValue={b.dia ?? ""} /></label>
         <label className="field"><span>Tipo</span><select className="input" name="tipo" defaultValue={b.tipo}><option>Variável</option><option>Fixa</option></select></label>
+        <CategoriaSelect atual={b.categoria} auto={categorizar(b.conta)} full />
         <label className="check"><input type="checkbox" name="pago" defaultChecked={b.pago} /> Pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" defaultChecked={b.noCartao} /> Compra no cartão (vai para a fatura)</label>
       </div>
@@ -83,6 +97,7 @@ export function BillAdd({ month, hoje }: { month: string; hoje: string }) {
         <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" placeholder="0,00" required /></label>
         <label className="field"><span>Dia</span><input className="input" name="dia" inputMode="numeric" defaultValue={hoje.startsWith(month) ? Number(hoje.slice(8, 10)) : ""} /></label>
         <label className="field"><span>Tipo</span><select className="input" name="tipo"><option>Variável</option><option>Fixa</option></select></label>
+        <CategoriaSelect full />
         <label className="check"><input type="checkbox" name="pago" /> Já pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" /> Compra no cartão (vai para a fatura)</label>
       </div>

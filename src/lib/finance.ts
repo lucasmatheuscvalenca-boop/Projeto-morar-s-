@@ -5,6 +5,7 @@ import {
   addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast,
   monthShort, nationalHolidays, networkDays, parseISO,
 } from "./dates";
+import { categorizar } from "./categorias";
 import { r2 } from "./money";
 
 export const TIPOS_GANHO = ["Fixo", "Comissão", "Bônus", "Saldo anterior", "Outro"] as const;
@@ -40,6 +41,8 @@ export interface Recurring {
   tipo: TipoRecorrente;
   dia: number | null;
   ordem: number;
+  /** Escolhida à mão; vazio = automática pelo nome. */
+  categoria?: string | null;
 }
 
 export interface RecurringPaid {
@@ -60,6 +63,8 @@ export interface Bill {
   noCartao: boolean;
   origem: string; // app | whatsapp | planilha
   createdAt: string;
+  /** Escolhida à mão; vazio = automática pelo nome. */
+  categoria?: string | null;
 }
 
 export interface MonthRow {
@@ -103,10 +108,18 @@ export interface RecurringItemView {
   valor: number;
   pago: boolean;
   status: StatusConta;
+  cat: string;
 }
 
 export interface BillView extends Bill {
   status: StatusConta;
+  cat: string;
+}
+
+export interface CategoriaMes {
+  categoria: string;
+  total: number;
+  itens: { nome: string; valor: number; cartao: boolean }[];
 }
 
 export interface Comparacao {
@@ -156,6 +169,8 @@ export interface MonthView {
   mediaGuardada: number | null; // G63
   projecao6: number | null; // J63
   saldoRepassado: number; // o que veio do mês anterior
+  /** Contas, gastos e compras no cartão do mês, por categoria (maior primeiro). */
+  porCategoria: CategoriaMes[];
 }
 
 export interface Overview {
@@ -220,6 +235,7 @@ export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid
       valor: r.valor,
       pago,
       status: billStatus(pago, r.dia, key, today),
+      cat: r.categoria || categorizar(r.conta),
     });
   }
   return out;
@@ -227,6 +243,17 @@ export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid
 
 function comparar(antes: number, agora: number): Comparacao {
   return { antes, agora, variacao: antes === 0 || agora === 0 ? null : agora / antes - 1 };
+}
+
+function agruparCategorias(xs: { cat: string; nome: string; valor: number; cartao: boolean }[]): CategoriaMes[] {
+  const map = new Map<string, CategoriaMes>();
+  for (const x of xs) {
+    const g = map.get(x.cat) ?? { categoria: x.cat, total: 0, itens: [] };
+    g.total = r2(g.total + x.valor);
+    g.itens.push({ nome: x.nome, valor: x.valor, cartao: x.cartao });
+    map.set(x.cat, g);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
 }
 
 export function computeAll(ds: Dataset, today: string): Computed {
@@ -267,7 +294,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const billsMonth = ds.bills
       .filter((b) => b.month === key)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
-      .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today) }));
+      .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: b.categoria || categorizar(b.conta) }));
     const avulsas = billsMonth.filter((b) => !b.noCartao);
     const comprasCartao = billsMonth.filter((b) => b.noCartao);
 
@@ -334,6 +361,11 @@ export function computeAll(ds: Dataset, today: string): Computed {
       mediaGuardada,
       projecao6: mediaGuardada == null ? null : guardadoAcumulado + mediaGuardada * 6,
       saldoRepassado: sum(incomes.filter((i) => i.auto).map((i) => i.ganho)),
+      porCategoria: agruparCategorias([
+        ...recorrentes.map((r) => ({ cat: r.cat, nome: r.recurring.conta, valor: r.valor, cartao: false })),
+        ...avulsas.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false })),
+        ...comprasCartao.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: true })),
+      ]),
     };
     views.push(view);
     byKey.set(key, view);

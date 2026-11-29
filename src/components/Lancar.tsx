@@ -13,6 +13,7 @@ const ATALHOS: [string, string][] = [
   ["Recebi", "recebi "],
   ["Guardei", "guardei "],
   ["No cartão", "comprei  no cartão"],
+  ["Nada hoje", "nada hoje"],
 ];
 
 const quando = (iso: string) => {

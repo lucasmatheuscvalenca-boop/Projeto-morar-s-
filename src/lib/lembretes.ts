@@ -1,0 +1,199 @@
+// Lembretes que cobram: a cada 2 horas (9h às 21h) enquanto você não atualiza o dia.
+// Cada atualização (lançar, pagar, receber, guardar, "nada hoje") diminui os lembretes;
+// no dia seguinte tudo recomeça. Função pura (planejar) + execução (rodarLembretes).
+import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, todayISO } from "./dates";
+import type { Computed } from "./finance";
+import { money } from "./money";
+import { pushAll, type PushPayload } from "./push";
+import { getComputed } from "./repo";
+import { mutate, readDoc, trimTail, type Doc, type ModoLembrete } from "./store";
+
+export const JANELAS = [9, 11, 13, 15, 17, 19, 21];
+const POUCAS = [13, 17, 21];
+
+/** Em quais janelas do dia cobrar, conforme o modo e quantas vezes você já atualizou hoje. */
+export function janelasDoDia(modo: ModoLembrete, atualizacoes: number, nadaHoje: boolean): number[] {
+  if (modo === "off" || nadaHoje) return [];
+  const base = modo === "3x" ? POUCAS : JANELAS;
+  if (atualizacoes <= 0) return base;
+  if (atualizacoes === 1) return base.filter((h) => POUCAS.includes(h));
+  if (atualizacoes === 2) return [21];
+  return [];
+}
+
+/** Janela em que a hora cai (9 cobre 9h e 10h, 11 cobre 11h e 12h…). */
+export function janelaDaHora(hora: number): number | null {
+  for (const h of JANELAS) if (hora >= h && hora < h + 2) return h;
+  return null;
+}
+
+/** Dias seguidos sem atualizar antes de hoje (só conta depois do primeiro dia registrado). */
+export function diasSemAtualizar(dias: Record<string, number>, hoje: string): number {
+  const chaves = Object.keys(dias).sort();
+  if (!chaves.length) return 0;
+  const primeiro = chaves[0];
+  let n = 0;
+  for (let d = addDays(hoje, -1); d >= primeiro && n < 60; d = addDays(d, -1)) {
+    if ((dias[d] ?? 0) > 0) break;
+    n++;
+  }
+  return n;
+}
+
+export interface Lembrete {
+  tipo: "guardar" | "conta" | "receber" | "dia" | "mais";
+  payload: PushPayload;
+}
+
+const MES = (label: string) => label.split(" ")[0].toLowerCase();
+
+/** Escolhe o que cobrar agora, do mais urgente ao mais geral. */
+export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent">, hoje: string, janela: number): Lembrete {
+  const m = c.overview.atual;
+  const n = doc.atividade.dias[hoje] ?? 0;
+  const usados = (tipo: string) => doc.sent.filter((k) => k.startsWith(`lembtipo:${hoje}:${tipo}`)).length;
+  const { y, m: mo, d } = parseISO(hoje);
+  const ultimoDia = daysInMonth(y, mo);
+  const gaste = m ? ` Gaste como quiser: ${money(m.gasteComoQuiser)}.` : "";
+
+  // 1) Guardar: últimos 5 dias do mês sem o guardado, ou começo do mês com o anterior sem anotar
+  if (m && usados("guardar") < 3) {
+    if (ultimoDia - d <= 4 && !(m.guardado && m.guardado > 0) && m.guardadoPrevisto > 0) {
+      const falta = ultimoDia - d;
+      return {
+        tipo: "guardar",
+        payload: {
+          title: falta === 0 ? "Último dia: quanto você guardou?" : falta === 1 ? "Falta 1 dia: quanto você guardou?" : `Faltam ${falta} dias: quanto você guardou?`,
+          body: `A meta de ${MES(m.label)} é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" no WhatsApp ou toque para anotar.`,
+          url: "/",
+          tag: "lembrete",
+        },
+      };
+    }
+    const ant = c.months.find((v) => v.key === addMonths(m.key, -1));
+    if (d <= 3 && ant && ant.status === "finalizado" && !(ant.guardado && ant.guardado > 0) && ant.guardadoPrevisto > 0) {
+      return {
+        tipo: "guardar",
+        payload: {
+          title: `Quanto você guardou em ${MES(ant.label)}?`,
+          body: `Ainda não está anotado. A meta era ${money(ant.guardadoPrevisto)}. Toque para anotar.`,
+          url: `/mes/${ant.key}`,
+          tag: "lembrete",
+        },
+      };
+    }
+  }
+
+  // 2) Contas vencendo hoje ou amanhã, ou vencidas
+  if (m && usados("conta") < 2) {
+    const venc = (dia: number) => isoDate(y, mo, Math.min(dia, ultimoDia));
+    const abertas = [
+      ...m.recorrentes.filter((r) => !r.pago && r.recurring.dia != null).map((r) => ({ nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia as number })),
+      ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number })),
+    ];
+    const urgente = abertas
+      .map((a) => ({ ...a, data: venc(a.dia) }))
+      .filter((a) => a.data <= addDays(hoje, 1))
+      .sort((a, b) => a.data.localeCompare(b.data))[0];
+    if (urgente) {
+      const quando = urgente.data < hoje ? "está vencida" : urgente.data === hoje ? "vence hoje" : "vence amanhã";
+      return {
+        tipo: "conta",
+        payload: {
+          title: `${urgente.nome} ${quando}`,
+          body: `${money(urgente.valor)}. Já pagou? Mande "paguei ${urgente.nome.toLowerCase()}" ou toque no quadrado da conta.`,
+          url: "/",
+          tag: "lembrete",
+        },
+      };
+    }
+  }
+
+  // 3) Comissões a receber, da segunda quinzena em diante
+  if (m && d >= 16 && m.aReceber > 0.004 && usados("receber") < 1) {
+    const pend = m.incomes.filter((i) => i.falta > 0.004 && !i.auto);
+    if (pend.length)
+      return {
+        tipo: "receber",
+        payload: {
+          title: "Recebeu alguma coisa?",
+          body: `Faltam ${money(m.aReceber)} a receber em ${pend.length} ${pend.length === 1 ? "ganho" : "ganhos"}. Mande "recebi 900 do ${pend[0].descricao}".`,
+          url: "/",
+          tag: "lembrete",
+        },
+      };
+  }
+
+  // 4) Cobrança do dia
+  const sem = diasSemAtualizar(doc.atividade.dias, hoje);
+  if (n === 0) {
+    const prefixo = sem >= 1 ? `${sem + 1}º dia sem atualizar. ` : "";
+    const textos: Record<number, [string, string]> = {
+      9: ["Bom dia. Já gastou algo hoje?", `Café, Uber, padaria: anote agora para não esquecer.${gaste}`],
+      11: ["Seu banqueiro está esperando", `Ainda nada anotado hoje. Mande "gastei 25 no almoço" no WhatsApp.${gaste}`],
+      13: ["E o almoço?", `Anote o que gastou até agora. Leva 5 segundos pelo WhatsApp.${gaste}`],
+      15: ["Atualize o Meu Banqueiro", `Hoje ainda está em branco.${gaste}`],
+      17: ["Fim de tarde: o que saiu hoje?", `Anote os gastos do dia.${gaste}`],
+      19: ["O dia está quase fechando", `Nada anotado hoje. Gastou algo? Se não, mande "nada hoje".`],
+      21: ["Feche o dia", `Ainda não atualizou hoje. Mande os gastos ou "nada hoje" para eu parar de cobrar.`],
+    };
+    const [t, b] = textos[janela] ?? textos[15];
+    return { tipo: "dia", payload: { title: prefixo ? `${prefixo}${t}` : t, body: b, url: "/", tag: "lembrete" } };
+  }
+  return {
+    tipo: "mais",
+    payload: {
+      title: janela >= 21 ? "Fechando o dia: faltou algo?" : "Mais algum gasto hoje?",
+      body: `Você já atualizou ${n} ${n === 1 ? "vez" : "vezes"} hoje.${gaste} Se não tem mais nada, mande "nada hoje".`,
+      url: "/",
+      tag: "lembrete",
+    },
+  };
+}
+
+export interface ResultadoLembrete {
+  hoje: string;
+  hora: number;
+  janela: number | null;
+  janelasHoje: number[];
+  atualizacoes: number;
+  enviado: string | null;
+  aparelhos: number;
+  motivo: string;
+}
+
+/** Roda a cada hora (GitHub Actions / cron). Manda no máximo um lembrete por janela de 2 horas. */
+export async function rodarLembretes(opts: { hoje?: string; hora?: number; simular?: boolean } = {}): Promise<ResultadoLembrete> {
+  const hoje = opts.hoje ?? todayISO();
+  const hora = opts.hora ?? hourIn();
+  const doc = await readDoc();
+  const n = doc.atividade.dias[hoje] ?? 0;
+  const janelasHoje = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje);
+  const janela = janelaDaHora(hora);
+  const base = { hoje, hora, janela, janelasHoje, atualizacoes: n, enviado: null, aparelhos: 0 };
+  if (janela == null) return { ...base, motivo: "fora do horário (9h às 22h)" };
+  if (!janelasHoje.includes(janela)) return { ...base, motivo: janelasHoje.length ? "esta janela não precisa de lembrete" : "hoje não precisa mais cobrar" };
+  const chave = `lembrete:${hoje}:${janela}`;
+  if (doc.sent.includes(chave)) return { ...base, motivo: "já mandado nesta janela" };
+  if (doc.atividade.ultima && Date.now() - Date.parse(doc.atividade.ultima) < 90 * 60_000 && !opts.simular)
+    return { ...base, motivo: "atualizou há menos de 1h30" };
+
+  const { c } = await getComputed(hoje);
+  const l = escolherLembrete(c, doc, hoje, janela);
+  if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
+  const aparelhos = await pushAll(l.payload);
+  if (aparelhos > 0)
+    await mutate((d) => {
+      d.sent = trimTail([...d.sent, chave, `lembtipo:${hoje}:${l.tipo}:${janela}`], 500);
+    });
+  return { ...base, enviado: l.payload.title, aparelhos, motivo: aparelhos ? "enviado" : "nenhum aparelho com notificação ligada" };
+}
+
+/** Para a tela de Ajustes: como está o dia. */
+export function resumoDoDia(doc: Doc, hoje: string = todayISO(), hora: number = hourIn()) {
+  const n = doc.atividade.dias[hoje] ?? 0;
+  const janelas = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje);
+  const proximas = janelas.filter((h) => h + 2 > hora && !doc.sent.includes(`lembrete:${hoje}:${h}`));
+  return { atualizacoes: n, proximas, sem: diasSemAtualizar(doc.atividade.dias, hoje), nadaHoje: doc.atividade.nadaEm === hoje };
+}
+

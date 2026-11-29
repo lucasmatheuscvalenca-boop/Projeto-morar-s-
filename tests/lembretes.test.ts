@@ -1,0 +1,53 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { categorizar } from "../src/lib/categorias";
+import { computeAll } from "../src/lib/finance";
+import { diasSemAtualizar, escolherLembrete, janelaDaHora, janelasDoDia } from "../src/lib/lembretes";
+import { parseMessage } from "../src/lib/parser";
+import { fixture } from "./fixture";
+
+test("Lembretes: diminuem conforme você atualiza e param com 'nada hoje'", () => {
+  assert.deepEqual(janelasDoDia("2h", 0, false), [9, 11, 13, 15, 17, 19, 21]);
+  assert.deepEqual(janelasDoDia("2h", 1, false), [13, 17, 21]);
+  assert.deepEqual(janelasDoDia("2h", 2, false), [21]);
+  assert.deepEqual(janelasDoDia("2h", 3, false), []);
+  assert.deepEqual(janelasDoDia("2h", 0, true), []);
+  assert.deepEqual(janelasDoDia("3x", 0, false), [13, 17, 21]);
+  assert.deepEqual(janelasDoDia("off", 0, false), []);
+  assert.equal(janelaDaHora(8), null);
+  assert.equal(janelaDaHora(10), 9);
+  assert.equal(janelaDaHora(22), 21);
+  assert.equal(janelaDaHora(23), null);
+});
+
+test("Lembretes: conta os dias seguidos sem atualizar", () => {
+  const dias = { "2026-11-20": 2, "2026-11-25": 1 };
+  assert.equal(diasSemAtualizar(dias, "2026-11-28"), 2); // 26 e 27
+  assert.equal(diasSemAtualizar(dias, "2026-11-26"), 0);
+  assert.equal(diasSemAtualizar({}, "2026-11-28"), 0);
+});
+
+test("Lembretes: no fim do mês cobra o guardado antes de tudo", () => {
+  const ds = fixture();
+  const c = computeAll(ds, "2026-11-28");
+  const l = escolherLembrete(c, { atividade: { dias: {} }, sent: [] }, "2026-11-28", 15);
+  assert.equal(l.tipo, "guardar");
+  assert.match(l.payload.title, /Faltam 2 dias/);
+  // no meio do mês, sem nada lançado hoje, cobra o dia
+  const c2 = computeAll(ds, "2026-11-10");
+  const l2 = escolherLembrete(c2, { atividade: { dias: { "2026-11-08": 1 } }, sent: [] }, "2026-11-10", 13);
+  assert.equal(l2.tipo, "dia");
+  assert.match(l2.payload.title, /2º dia sem atualizar/);
+});
+
+test("Categorias automáticas e o comando 'nada hoje'", () => {
+  assert.equal(categorizar("Mercado"), "Mercado");
+  assert.equal(categorizar("almoço no shopping"), "Alimentação");
+  assert.equal(categorizar("mercado livre"), "Compras");
+  assert.equal(categorizar("Passagem SP"), "Viagem");
+  assert.equal(categorizar("Cartão de crédito"), "Fatura do cartão");
+  assert.equal(categorizar("Dr. Silva"), "Outros");
+  assert.deepEqual(parseMessage("nada hoje", "2026-11-28"), [{ kind: "nada" }]);
+  assert.deepEqual(parseMessage("Hoje não gastei nada!", "2026-11-28"), [{ kind: "nada" }]);
+  assert.equal(parseMessage("gastei 20 no mercado", "2026-11-28")[0].kind, "gasto");
+});

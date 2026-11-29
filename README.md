@@ -1,9 +1,11 @@
-# Controle financeiro — app pessoal
+# Meu Banqueiro — controle financeiro pessoal
 
 App de uso pessoal que faz o mesmo que a planilha *Controle Financeiro* (mesmas contas, mesmas fórmulas), com:
 
 - **App no celular** (Samsung/Android e iPhone), instalado pela tela inicial — não vai para loja nenhuma.
 - **Notificações** de contas vencendo, mês novo, saldo que passou para o mês seguinte, lembrete de guardar e cada lançamento feito pelo WhatsApp.
+- **Lembretes que cobram**: a cada 2 horas (9h às 21h) enquanto você não atualiza o dia. Com 1 atualização ficam 13h, 17h e 21h; com 2, só 21h; com 3 ou “nada hoje”, param. No dia seguinte recomeça. Disparados de hora em hora pelo GitHub Actions (`.github/workflows/lembretes.yml`), porque o cron grátis da Vercel roda só uma vez por dia.
+- **Categorias de gasto** escolhidas sozinhas pelo nome (Mercado, Alimentação, Transporte…), com limite por mês e aviso em 80% e 100%.
 - **WhatsApp**: mande “gastei 45,90 no mercado” e ele anota, recalcula tudo e responde com o novo “gaste como quiser”.
 - **Login com senha**: só você entra. O WhatsApp só aceita o seu número.
 
@@ -39,6 +41,7 @@ recebi 900 do Dr. Silva      → recebido (ou parcial, se for menos)
 fechei contrato de 15 mil com Dr. Fulano → comissão prevista de 10%
 guardei 1000
 resumo · contas · a receber · gastos
+nada hoje                        → não gastou nada (os lembretes param por hoje)
 desfazer
 ```
 

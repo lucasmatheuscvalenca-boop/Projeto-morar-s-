@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { receiveIncomeAction, startMonthAction, toggleBillAction, toggleRecurringAction } from "@/app/actions";
+import { receiveIncomeAction, saveLimiteAction, startMonthAction, toggleBillAction, toggleRecurringAction } from "@/app/actions";
 import { addMonths, monthKeyOf, monthLabel, monthShort } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
@@ -15,7 +15,7 @@ const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /** Aba Mês: um painel e as tabelas da planilha (Ganhos, Contas, No cartão), cada uma com total. */
 export async function MesView({ mes }: { mes: string }) {
-  const { ds, c } = await getComputed();
+  const { doc, ds, c } = await getComputed();
   const hoje = c.today;
   const atual = monthKeyOf(hoje);
   const m = c.months.find((v) => v.key === mes);
@@ -263,6 +263,60 @@ export async function MesView({ mes }: { mes: string }) {
             <div className="a-tr t cx"><span>Total</span><span /><span className="r"><Valor texto={money(m.totalCartao)} /></span></div>
           </div>
           <div className="a-note">Não somam nas contas do mês para não contar duas vezes: o valor entra quando a fatura do cartão for lançada.</div>
+        </section>
+      )}
+
+      {/* Por categoria */}
+      {m.porCategoria.length > 0 && (
+        <section className="a-sec">
+          <div className="a-h">Por categoria <span>toque para pôr um limite</span></div>
+          <div className="a-tbl num">
+            <div className="a-tr h cg"><span>Categoria</span><span className="r">Valor</span><span className="r">Limite</span></div>
+            {m.porCategoria.map((g) => {
+              const lim = doc.limites[g.categoria];
+              const r = lim ? g.total / lim : null;
+              return (
+                <Folha
+                  key={g.categoria}
+                  titulo={g.categoria}
+                  className="a-tr cg"
+                  gatilho={
+                    <>
+                      <span className="nome">
+                        {g.categoria}
+                        <span className="sub">
+                          {lim ? <span className="mono">{"█".repeat(Math.min(10, Math.round((r ?? 0) * 10)))}{"░".repeat(Math.max(0, 10 - Math.round((r ?? 0) * 10)))}</span> : `${g.itens.length} ${g.itens.length === 1 ? "item" : "itens"}`}
+                        </span>
+                      </span>
+                      <span className="r"><Valor texto={money(g.total)} /></span>
+                      {lim ? (
+                        <Chip tone={r! >= 1 ? "bad" : r! >= 0.8 ? "warn" : "good"}>{pct(r)}</Chip>
+                      ) : (
+                        <span className="r muted small">—</span>
+                      )}
+                    </>
+                  }
+                >
+                  <div className="a-tbl num">
+                    {g.itens.map((x, i) => (
+                      <div className="a-tr ci" key={i}><span className="nome">{x.nome}{x.cartao && <span className="sub">no cartão</span>}</span><span className="r"><Valor texto={money(x.valor)} /></span></div>
+                    ))}
+                    <div className="a-tr t ci"><span>Total</span><span className="r"><Valor texto={money(g.total)} /></span></div>
+                  </div>
+                  <form action={saveLimiteAction} className="row">
+                    <input type="hidden" name="categoria" value={g.categoria} />
+                    <label className="field grow">
+                      <span>Limite por mês para {g.categoria}</span>
+                      <input className="input" name="limite" inputMode="decimal" defaultValue={lim ? String(lim).replace(".", ",") : ""} placeholder="vazio = sem limite" />
+                    </label>
+                    <button className="btn primary" style={{ alignSelf: "end" }}>Salvar</button>
+                  </form>
+                  <div className="a-note">O app avisa no celular quando chegar em 80% e quando passar do limite. Para mudar a categoria de um gasto, toque nele na tabela de Contas.</div>
+                </Folha>
+              );
+            })}
+          </div>
+          <div className="a-note">Inclui as compras no cartão; a fatura do cartão aparece como categoria própria.</div>
         </section>
       )}
 

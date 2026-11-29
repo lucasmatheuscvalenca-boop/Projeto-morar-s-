@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveSettingsAction, setThemeAction } from "@/app/actions";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
@@ -12,6 +12,7 @@ import { getComputed } from "@/lib/repo";
 import { storageName } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, WhatsappForm } from "./forms";
+import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export default async function Ajustes() {
   const wa = waConfig(doc);
   const waConectado = Boolean(wa.token && wa.appSecret && wa.phoneNumberId);
   const ai = aiState(doc);
+  const dia = resumoDoDia(doc);
   const tema = themeById(doc.theme ?? h.get("cookie")?.match(/cf_tema=(\w+)/)?.[1]);
 
   return (
@@ -65,6 +67,26 @@ export default async function Ajustes() {
       <details className="bloco"><summary><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
         <div className="card stack">
           <PushManager publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
+          <form action={saveLembretesAction} className="stack" style={{ gap: 8 }}>
+            <label className="field">
+              <span>Lembretes para atualizar o dia</span>
+              <select className="input" name="modo" defaultValue={doc.lembretes.modo}>
+                <option value="2h">A cada 2 horas (9h às 21h)</option>
+                <option value="3x">3 vezes ao dia (13h, 17h e 21h)</option>
+                <option value="off">Desligados</option>
+              </select>
+            </label>
+            <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
+          </form>
+          <div className="small muted">
+            Quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 13h, 17h e 21h; com 2, só 21h; com 3 ou “nada hoje”, para. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e comissões a receber.
+          </div>
+          <div className="small">
+            Hoje: <b>{dia.atualizacoes} {dia.atualizacoes === 1 ? "atualização" : "atualizações"}</b>
+            {dia.nadaHoje ? " · você mandou “nada hoje”" : ""}
+            {" · "}{dia.proximas.length ? `próximos lembretes: ${dia.proximas.map((h) => `${h}h`).join(", ")}` : "sem mais lembretes hoje"}
+            {dia.sem > 0 ? ` · ${dia.sem} ${dia.sem === 1 ? "dia" : "dias"} sem atualizar antes de hoje` : ""}
+          </div>
           <details>
             <summary className="linkbtn">Como instalar o app no celular</summary>
             <ol className="steps small">

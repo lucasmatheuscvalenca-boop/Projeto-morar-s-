@@ -5,6 +5,8 @@ import { addMonths, formatDate, monthDiff, monthKeyOf, monthShort, todayISO } fr
 import type { Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
 import { TopBar } from "@/components/TopBar";
+import { CategoriaSelect } from "@/components/forms";
+import { categorizar } from "@/lib/categorias";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,7 @@ function Form({ r }: { r?: Recurring }) {
         <label className="field"><span>Mês de início</span><input className="input" type="month" name="inicio" defaultValue={r?.inicio.slice(0, 7) ?? monthKeyOf(todayISO())} required /></label>
         <label className="field"><span>Nº de parcelas</span><input className="input" name="parcelas" inputMode="numeric" defaultValue={r?.parcelas ?? ""} placeholder="vazio = fixa" /></label>
         <label className="field"><span>Dia do vencimento</span><input className="input" name="dia" inputMode="numeric" defaultValue={r?.dia ?? ""} placeholder="opcional" /></label>
+        <CategoriaSelect atual={r?.categoria} auto={r ? categorizar(r.conta) : undefined} full />
       </div>
       <div className="btns">
         <button className="btn primary small">{r ? "Salvar" : "Adicionar"}</button>

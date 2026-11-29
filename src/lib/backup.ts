@@ -15,6 +15,7 @@ export interface Backup {
   holidays: { date: string; nome: string }[];
   settings: Settings;
   metas?: Meta[];
+  limites?: Record<string, number>;
 }
 
 export function docToBackup(d: Doc): Backup {
@@ -30,6 +31,7 @@ export function docToBackup(d: Doc): Backup {
     holidays: d.holidays,
     settings: d.settings,
     metas: d.metas,
+    limites: d.limites,
   };
 }
 
@@ -46,6 +48,7 @@ export function docFromBackup(b: Backup, base: Doc): Doc {
   base.holidays = b.holidays ?? [];
   base.settings = { ...DEFAULT_SETTINGS, ...(b.settings ?? {}) };
   if (Array.isArray(b.metas)) base.metas = b.metas;
+  if (b.limites && typeof b.limites === "object") base.limites = b.limites;
   base.seq = { ...base.seq, income: max(base.incomes), recurring: max(base.recurring), bill: max(base.bills), meta: max(base.metas ?? []) };
   return base;
 }

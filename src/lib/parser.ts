@@ -16,6 +16,7 @@ export type Intent =
   | { kind: "contrato"; cliente: string; valor: number }
   | { kind: "consulta"; tipo: Consulta }
   | { kind: "desfazer" }
+  | { kind: "nada" }
   | { kind: "ajuda" }
   | { kind: "desconhecido"; texto: string };
 
@@ -56,6 +57,7 @@ function pickAmount(list: Amount[]): Amount | null {
 }
 
 const RE = {
+  nada: /^\s*(nada( hoje| por hoje| hj)?|hoje (eu )?nao gastei( nada)?|nao gastei( nada)?( hoje| hj)?|sem gastos?( hoje| hj)?|nenhum gasto( hoje| hj)?|zero (gasto|hoje)|dia sem gastos?)\s*[.!]*\s*$/,
   desfazer: /^\s*(desfaz|desfazer|desfaca|cancela|cancelar|undo|apaga(r)? (o )?ultimo|errei|volta)\b/,
   ajuda: /^\s*(oi+|ola|ajuda|menu|help|comandos|como funciona|\?|bom dia|boa tarde|boa noite|e ?ai|opa|start)\b/,
   guardar: /\b(guardei|guardar|guardo|guardado|poupei|economizei|investi|reservei|separei|apliquei|coloquei na reserva)\b/,
@@ -205,6 +207,7 @@ export function parseMessage(text: string, today: string): Intent[] {
   const hasAmount = findAmounts(f).length > 0;
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
+  if (RE.nada.test(f)) return [{ kind: "nada" }];
   if (!hasAmount) {
     if (RE.ajuda.test(f) && f.length < 25) return [{ kind: "ajuda" }];
     const acao = /^\s*(eu |ja |acabei de )?(paguei|quitei|recebi|caiu|entrou|me pagou|me pagaram|ganhei)\b/.test(f);

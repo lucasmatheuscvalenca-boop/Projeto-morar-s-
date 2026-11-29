@@ -9,6 +9,8 @@ import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import { addMonths, isMonthKey, monthKeyOf, parseISO, todayISO } from "@/lib/dates";
 import { STATUS_GANHO, TIPOS_GANHO, type StatusGanho, type TipoGanho } from "@/lib/finance";
+import { isCategoria } from "@/lib/categorias";
+import { avisarLimites } from "@/lib/limites";
 import { parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, ops, saveRecurring,
@@ -27,6 +29,11 @@ const int = (f: FormData, k: string) => {
   return Number.isFinite(n) ? n : null;
 };
 const done = () => revalidatePath("/", "layout");
+/** Categoria escolhida no formulário; vazio = automática. */
+const cat = (f: FormData) => {
+  const c = str(f, "categoria");
+  return isCategoria(c) ? c : null;
+};
 
 // ───────── login ─────────
 
@@ -71,8 +78,9 @@ export async function addBillAction(f: FormData) {
   const month = isMonthKey(str(f, "month")) ? str(f, "month") : /^\d{4}-\d{2}-\d{2}$/.test(data) ? monthKeyOf(data) : monthKeyOf(todayISO());
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data) ? parseISO(data).d : int(f, "dia");
   await act("app", `Lançado: ${conta}`, (d) =>
-    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app" }),
+    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f) }),
   );
+  await avisarLimites(month).catch(() => []);
   done();
   if (str(f, "volta")) redirect(str(f, "volta"));
 }
@@ -82,8 +90,10 @@ export async function saveBillAction(f: FormData) {
   const valor = parseValorCampo(f.get("valor"));
   if (!id || valor == null) return;
   await act("app", `Conta editada: ${str(f, "conta")}`, (d) =>
-    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on" }),
+    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f) }),
   );
+  const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
+  if (mes) await avisarLimites(mes).catch(() => []);
   done();
 }
 
@@ -125,6 +135,7 @@ export async function saveRecurringAction(f: FormData) {
     parcelas: parcelas && parcelas > 0 ? parcelas : null,
     tipo: parcelas && parcelas > 0 ? "Parcela" : "Fixa",
     dia: int(f, "dia"),
+    categoria: cat(f),
   });
   done();
 }
@@ -382,4 +393,29 @@ export async function undoQuickAction() {
   await undoLast();
   done();
   return recentesAction();
+}
+
+// ───────── categorias: limite por mês ─────────
+
+export async function saveLimiteAction(f: FormData) {
+  const c = str(f, "categoria");
+  if (!isCategoria(c)) return;
+  const v = parseValorCampo(f.get("limite"));
+  await mutate((d) => {
+    if (v && v > 0) d.limites[c] = v;
+    else delete d.limites[c];
+  });
+  await avisarLimites(monthKeyOf(todayISO())).catch(() => []);
+  done();
+}
+
+// ───────── lembretes ─────────
+
+export async function saveLembretesAction(f: FormData) {
+  const modo = str(f, "modo");
+  if (modo !== "2h" && modo !== "3x" && modo !== "off") return;
+  await mutate((d) => {
+    d.lembretes.modo = modo;
+  });
+  done();
 }

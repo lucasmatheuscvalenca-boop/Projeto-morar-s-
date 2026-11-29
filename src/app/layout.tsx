@@ -7,11 +7,11 @@ import { THEME_COOKIE, themeById } from "@/lib/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Controle financeiro",
-  description: "Meu controle financeiro pessoal",
+  title: "Meu Banqueiro",
+  description: "Meu Banqueiro: controle financeiro pessoal",
   manifest: "/manifest.webmanifest",
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "Controle", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Meu Banqueiro", statusBarStyle: "black-translucent" },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   formatDetection: { telephone: false },
 };

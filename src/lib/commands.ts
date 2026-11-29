@@ -9,8 +9,10 @@ import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
 import { mutate, readDoc, type Doc, type UndoOp } from "./store";
 import { bestMatch, plain } from "./text";
+import { categorizar } from "./categorias";
+import { avisarLimites } from "./limites";
 
-export const AJUDA = `Eu anoto tudo no seu controle financeiro. Exemplos:
+export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
 *Gastos*
 gastei 45,90 no mercado
@@ -29,6 +31,7 @@ guardei 1000
 *Consultas*
 resumo · contas · a receber · gastos
 
+*nada hoje* avisa que não gastou nada (e os lembretes param por hoje).
 *desfazer* apaga o último lançamento.`;
 
 export interface RunResult {
@@ -111,7 +114,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "desfazer"]);
+const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "desfazer", "nada"]);
 
 function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string): Step | string {
   const taxa = d.settings.taxaComissao;
@@ -125,6 +128,11 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.tipo === "receber") return receberTexto(cur);
       if (it.tipo === "gastos") return gastosTexto(cur);
       return resumoTexto(cur);
+    case "nada": {
+      ops.atividade(d);
+      d.atividade.nadaEm = today;
+      return "Certo: hoje sem gastos. Hoje não cobro mais você; amanhã eu volto a perguntar.";
+    }
     case "desfazer": {
       const s = ops.undoLast(d);
       return s ? `Desfeito: ${s}` : "Não há nada para desfazer.";
@@ -133,7 +141,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const month = monthKeyOf(it.data);
       const undo = ops.addBill(d, { month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao: it.noCartao, origem: source });
       const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
-      return { line: `Anotado: *${money(it.valor)}* · ${it.descricao}${quando}${it.noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : ""}`, undo, month };
+      return { line: `Anotado: *${money(it.valor)}* · ${it.descricao} (${categorizar(it.descricao)})${quando}${it.noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : ""}`, undo, month };
     }
     case "pagar": {
       const month = monthKeyOf(it.data);
@@ -206,8 +214,10 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
   const cur0 = c0.overview.atual ?? c0.months[c0.months.length - 1];
 
   let intents: Intent[] | null = null;
+  const pre = parseMessage(text, today);
+  if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer")) intents = pre;
   const ai = aiState(doc, today);
-  if (ai.ligado && ai.key) {
+  if (!intents && ai.ligado && ai.key) {
     try {
       const r = await aiParse(
         text,
@@ -253,6 +263,10 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
   const out = muda ? await mutate(run) : run(await readDoc());
 
   const desfez = lista.some((i) => i.kind === "desfazer");
+  if (out.changed && out.fm) {
+    const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
+    for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
+  }
   let reply = out.lines.join("\n\n");
   if (out.changed || desfez) {
     reply += footer(out.fm);

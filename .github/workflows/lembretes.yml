@@ -1,0 +1,19 @@
+# Dispara os lembretes do Meu Banqueiro de hora em hora, das 9h às 21h de Recife.
+# O app decide se precisa cobrar (no máximo um lembrete a cada 2 horas, menos quando você já atualizou).
+name: Lembretes
+
+on:
+  schedule:
+    - cron: "7 12-23 * * *" # 9h às 20h em Recife (UTC-3)
+    - cron: "7 0 * * *" # 21h em Recife
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  lembrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Chamar o app
+        run: curl -fsS --retry 2 --max-time 40 -X POST https://meubanqueiro.com/api/cron/lembretes
