@@ -1,8 +1,9 @@
 // Formulários de edição usados dentro das folhas (server actions).
 import {
-  addBillAction, deleteBillAction, deleteIncomeAction, deleteMetaAction, saveBillAction, saveGuardadoAction,
+  addBillAction, deleteBillAction, deleteIncomeAction, deleteMetaAction, moverGanhoAction, saveBillAction, saveGuardadoAction,
   saveIncomeAction, saveMetaAction,
 } from "@/app/actions";
+import { addMonths, monthName } from "@/lib/dates";
 import { STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
 import { CATEGORIAS, categorizar } from "@/lib/categorias";
 import type { Meta } from "@/lib/plano";
@@ -51,8 +52,31 @@ export function IncomeEdit({ i, month }: { i?: IncomeView; month: string }) {
           </select>
         </label>
         <label className="field"><span>Recebido (se parcial)</span><input className="input" name="valorRecebido" inputMode="decimal" defaultValue={fmtInput(i?.valorRecebido)} /></label>
+        {i && !i.auto && (
+          <label className="field"><span>Cai em</span>
+            <select className="input" name="caiEm" defaultValue={month}>
+              {[-1, 0, 1, 2].map((n) => {
+                const k = addMonths(month, n);
+                return <option key={k} value={k}>{monthName(k)}{n === 0 ? " (este mês)" : ""}</option>;
+              })}
+            </select>
+          </label>
+        )}
         <label className="field full"><span>Observações</span><input className="input" name="obs" defaultValue={i?.obs ?? ""} /></label>
       </div>
+      {i && !i.auto && i.falta > 0.004 && (
+        <div className="mover-ganho">
+          <input type="hidden" name="para" value={addMonths(month, 1)} />
+          <button className="btn block" formAction={moverGanhoAction}>
+            {i.status === "Parcial" ? `Passar o que falta para ${monthName(addMonths(month, 1)).toLowerCase()}` : `Cai em ${monthName(addMonths(month, 1)).toLowerCase()}: passar para lá`}
+          </button>
+          <span className="small muted">
+            {i.status === "Parcial"
+              ? `O que já recebeu fica em ${monthName(month).toLowerCase()}; o restante entra como a receber em ${monthName(addMonths(month, 1)).toLowerCase()}.`
+              : `O valor sai de ${monthName(month).toLowerCase()} e entra como a receber em ${monthName(addMonths(month, 1)).toLowerCase()}.`}
+          </span>
+        </div>
+      )}
       <div className="btns">
         <button className="btn primary">{i ? "Salvar" : "Adicionar ganho"}</button>
         {i && !i.auto && <button className="btn danger" formAction={deleteIncomeAction}>Excluir</button>}

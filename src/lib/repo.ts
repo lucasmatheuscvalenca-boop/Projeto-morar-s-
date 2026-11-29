@@ -1,5 +1,6 @@
 import { docFromBackup, docToBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, todayISO } from "./dates";
+import { r2 } from "./money";
 import { computeAll, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
 import { mutate, nextId, readDoc, trimTail, type Doc, type UndoOp } from "./store";
 
@@ -135,6 +136,28 @@ export const ops = {
     const ordem = d.incomes.filter((x) => x.month === i.month).reduce((m, x) => Math.max(m, x.ordem), 0) + 1;
     d.incomes.push({ ...i, id, ordem, auto: i.auto ?? false });
     return [{ op: "deleteIncome", id }];
+  },
+
+  /**
+   * Passa um ganho para o mês em que o dinheiro cai. Se já recebeu uma parte, essa parte fica
+   * no mês de origem (como recebida) e só o restante vai para o outro mês, como a receber.
+   */
+  moverGanho(d: Doc, id: number, para: string): UndoOp[] {
+    const i = d.incomes.find((x) => x.id === id);
+    if (!i || i.auto || !isMonthKey(para) || i.month === para) return [];
+    ops.ensureMonth(d, para);
+    const ordem = d.incomes.filter((x) => x.month === para).reduce((m, x) => Math.max(m, x.ordem), 0) + 1;
+    const recebido = i.status === "Parcial" ? i.valorRecebido ?? 0 : 0;
+    if (recebido > 0.004) {
+      const ganho = i.ganhoManual ?? (i.tipo === "Comissão" && i.valorSistema != null ? r2(i.valorSistema * d.settings.taxaComissao) : 0);
+      const falta = r2(ganho - recebido);
+      if (falta <= 0.004) return [];
+      const nota = `O restante (${falta.toFixed(2).replace(".", ",")}) passou para ${monthName(para).toLowerCase()}.`;
+      const undo = ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null, ganhoManual: recebido, obs: i.obs ? `${i.obs} ${nota}` : nota });
+      undo.push(...ops.addIncome(d, { month: para, descricao: `${i.descricao} (restante)`, tipo: i.tipo, valorSistema: null, ganhoManual: falta, status: "Pendente", valorRecebido: null, obs: `Restante de ${monthName(i.month).toLowerCase()}.` }));
+      return undo;
+    }
+    return ops.updateIncome(d, id, { month: para, ordem });
   },
 
   updateIncome(d: Doc, id: number, patch: Partial<Omit<Income, "id">>): UndoOp[] {

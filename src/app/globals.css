@@ -712,3 +712,6 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 .side .marca svg { display: block; }
 .login-topo .logo-titulo { margin: 0; line-height: 0; color: var(--text); }
 .faceid-hero .logo-faceid { color: var(--text); }
+
+/* passar um ganho para o mês em que ele cai */
+.mover-ganho { display: grid; gap: 6px; margin: 4px 0 10px; }

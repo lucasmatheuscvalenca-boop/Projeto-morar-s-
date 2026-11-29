@@ -8,7 +8,7 @@ import { recordUsage, testKey } from "@/lib/ai";
 import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
-import { addMonths, isMonthKey, monthKeyOf, parseISO, todayISO } from "@/lib/dates";
+import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
 import { STATUS_GANHO, TIPOS_GANHO, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { isCategoria } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
@@ -246,10 +246,25 @@ export async function saveIncomeAction(f: FormData) {
       delete patch.valorSistema;
       delete patch.ganhoManual;
     }
-    await act("app", `Ganho editado: ${fields.descricao}`, (d) => ops.updateIncome(d, id, patch));
+    // "Cai em": o mês em que o dinheiro entra na conta
+    const caiEm = str(f, "caiEm");
+    await act("app", `Ganho editado: ${fields.descricao}`, (d) => {
+      const undo = ops.updateIncome(d, id, patch);
+      if (isMonthKey(caiEm)) undo.push(...ops.moverGanho(d, id, caiEm));
+      return undo;
+    });
   } else if (isMonthKey(month)) {
     await act("app", `Ganho: ${fields.descricao}`, (d) => ops.addIncome(d, { month, ...fields }));
   }
+  done();
+}
+
+/** Passa um ganho para o mês em que o dinheiro cai de verdade (ex.: o pagamento de novembro que entra dia 1º de dezembro). */
+export async function moverGanhoAction(f: FormData) {
+  const id = int(f, "id");
+  const para = str(f, "para");
+  if (!id || !isMonthKey(para)) return;
+  await act("app", `Ganho passado para ${monthName(para).toLowerCase()}`, (d) => ops.moverGanho(d, id, para));
   done();
 }
 
