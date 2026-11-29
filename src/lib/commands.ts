@@ -7,7 +7,7 @@ import { computeAll, type Computed, type IncomeView, type MonthView } from "./fi
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
-import { mutate, readDoc, type Doc, type UndoOp } from "./store";
+import { mutate, readDoc, type Doc, type UndoOp, trimTail } from "./store";
 import { bestMatch, plain } from "./text";
 import { categorizar } from "./categorias";
 import { avisarLimites } from "./limites";
@@ -40,6 +40,8 @@ export interface RunResult {
   /** Linha curta para a notificação no celular. */
   headline: string;
   intents: Intent[];
+  /** true quando quem entendeu a mensagem foi o Claude (e não o leitor próprio). */
+  claude: boolean;
 }
 
 function footer(m: MonthView | undefined): string {
@@ -214,6 +216,7 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
   const cur0 = c0.overview.atual ?? c0.months[c0.months.length - 1];
 
   let intents: Intent[] | null = null;
+  let viaClaude = false;
   const pre = parseMessage(text, today);
   if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer")) intents = pre;
   const ai = aiState(doc, today);
@@ -229,6 +232,7 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
         { apiKey: ai.key, model: ai.model },
       );
       intents = r.intents;
+      viaClaude = true;
       await recordUsage(r.costUsd, today);
     } catch (e: any) {
       if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
@@ -272,5 +276,9 @@ export async function runText(text: string, opts: { source: "whatsapp" | "app"; 
     reply += footer(out.fm);
     if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;
   }
-  return { reply, changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista };
+  const agora = new Date().toISOString();
+  await mutate((d) => {
+    d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 1000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
+  }).catch(() => {});
+  return { reply, changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

@@ -419,3 +419,26 @@ export async function saveLembretesAction(f: FormData) {
   });
   done();
 }
+
+// ───────── botão +: conversa com o banqueiro ─────────
+
+export async function conversaAction() {
+  const d = await readDoc();
+  const ultimo = [...d.actions].reverse().find((a) => !a.undone && a.undo && a.undo.length);
+  return {
+    mensagens: d.conversa.slice(-40),
+    desfazer: ultimo ? ultimo.summary : null,
+  };
+}
+
+export async function desfazerConversaAction() {
+  const s = await undoLast();
+  if (s) {
+    const agora = new Date().toISOString();
+    await mutate((d) => {
+      d.conversa = [...d.conversa, { de: "voce" as const, texto: "desfazer", at: agora, via: "app" as const }, { de: "banqueiro" as const, texto: `Desfeito: ${s}`, at: agora, via: "app" as const }].slice(-120);
+    });
+  }
+  done();
+  return conversaAction();
+}

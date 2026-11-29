@@ -28,7 +28,7 @@ export interface AiContext {
 }
 
 function systemPrompt(ctx: AiContext): string {
-  return `Você lê mensagens de WhatsApp em português do Brasil que o dono de um controle financeiro pessoal manda para anotar a vida financeira dele, e devolve as ações que a mensagem pede.
+  return `Você lê mensagens em português do Brasil (pelo WhatsApp ou pelo app) que o dono de um controle financeiro pessoal manda para anotar a vida financeira dele, e devolve as ações que a mensagem pede.
 
 Hoje é ${ctx.today} (ontem foi ${addDays(ctx.today, -1)}).
 

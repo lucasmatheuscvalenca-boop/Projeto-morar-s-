@@ -41,9 +41,9 @@ const PRECOS: Record<string, [number, number]> = {
 };
 
 export const MODELOS = [
-  { id: "claude-opus-5-5", nome: "Claude Opus 5.5", nota: "o mais inteligente · ~US$ 0,01 por mensagem" },
-  { id: "claude-sonnet-5-5", nome: "Claude Sonnet 5.5", nota: "equilibrado · ~US$ 0,005 por mensagem" },
-  { id: "claude-haiku-5-5", nome: "Claude Haiku 5.5", nota: "o mais econômico · ~US$ 0,0003 por mensagem" },
+  { id: "claude-opus-5-5", nome: "Claude Opus 5.5", nota: "o mais inteligente · ~US$ 0,01 por mensagem (US$ 20 ≈ 2 mil mensagens)" },
+  { id: "claude-sonnet-5-5", nome: "Claude Sonnet 5.5", nota: "equilibrado · ~US$ 0,005 por mensagem (US$ 20 ≈ 4 mil)" },
+  { id: "claude-haiku-5-5", nome: "Claude Haiku 5.5", nota: "o mais econômico · ~US$ 0,0003 por mensagem (US$ 20 ≈ 60 mil)" },
 ];
 
 export function custoUsd(model: string, input: number, output: number): number {

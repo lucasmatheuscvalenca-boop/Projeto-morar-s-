@@ -1,11 +1,11 @@
 "use client";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { recentesAction, runQuickAction, undoQuickAction } from "@/app/actions";
+import { conversaAction, desfazerConversaAction, runQuickAction } from "@/app/actions";
 import { ComValores } from "./Valor";
 
-type Recente = Awaited<ReturnType<typeof recentesAction>>[number];
+type Conversa = Awaited<ReturnType<typeof conversaAction>>;
 
 const ATALHOS: [string, string][] = [
   ["Gastei", "gastei "],
@@ -14,35 +14,45 @@ const ATALHOS: [string, string][] = [
   ["Guardei", "guardei "],
   ["No cartão", "comprei  no cartão"],
   ["Nada hoje", "nada hoje"],
+  ["Resumo", "resumo"],
 ];
 
-const quando = (iso: string) => {
+const hora = (iso: string) => {
   const d = new Date(iso);
   const dia = (x: Date) => x.toLocaleDateString("pt-BR", { timeZone: "America/Recife" });
-  const mesmoDia = dia(d) === dia(new Date());
-  const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Recife" });
-  return mesmoDia ? `hoje, ${hora}` : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Recife" })}, ${hora}`;
+  const h = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Recife" });
+  return dia(d) === dia(new Date()) ? h : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Recife" })} ${h}`;
 };
-const origem = (s: string) => (s === "whatsapp" ? "WhatsApp" : s === "app" ? "app" : s);
 
-/** Conteúdo do botão +: anotar como no WhatsApp, atalhos e últimos lançamentos com desfazer. */
+/** Botão +: conversa com o banqueiro, do mesmo jeito que no WhatsApp. */
 export function Lancar({ aberto }: { aberto: boolean }) {
   const [state, action, pending] = useActionState(runQuickAction, { reply: null as string | null, n: 0 });
-  const [recentes, setRecentes] = useState<Recente[] | null>(null);
+  const [conversa, setConversa] = useState<Conversa | null>(null);
+  const [enviando, setEnviando] = useState<string | null>(null);
   const [desfazendo, startUndo] = useTransition();
   const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   useEffect(() => {
-    if (aberto) recentesAction().then(setRecentes).catch(() => setRecentes([]));
-  }, [aberto, state.n]);
+    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null }));
+  }, [aberto]);
   useEffect(() => {
-    if (state.n) {
-      form.current?.reset();
-      router.refresh();
-    }
+    if (!state.n) return;
+    form.current?.reset();
+    conversaAction()
+      .then((c) => {
+        setConversa(c);
+        setEnviando(null);
+      })
+      .catch(() => setEnviando(null));
+    router.refresh();
   }, [state.n, router]);
+  useLayoutEffect(() => {
+    const el = lista.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [conversa, enviando, aberto]);
 
   function atalho(t: string) {
     const el = input.current;
@@ -52,54 +62,67 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     const pos = t.includes("  ") ? t.indexOf("  ") + 1 : t.length;
     el.setSelectionRange(pos, pos);
   }
-  const ultimo = recentes?.find((r) => !r.undone && r.podeDesfazer);
 
+  const msgs = conversa?.mensagens ?? [];
   return (
     <>
-      <form ref={form} action={action} className="stack" style={{ gap: 10 }}>
-        <div className="row">
-          <input ref={input} className="input grow" name="texto" placeholder="gastei 45,90 no mercado" autoComplete="off" enterKeyHint="send" aria-label="O que anotar" required />
-          <button className="btn primary" disabled={pending}>{pending ? "…" : "Anotar"}</button>
-        </div>
-        <div className="atalhos">
-          {ATALHOS.map(([rotulo, texto]) => (
-            <button type="button" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
-          ))}
-        </div>
-        {state.reply && <div className="reply"><ComValores texto={state.reply.replace(/[*_]/g, "")} /></div>}
-      </form>
-
-      <div className="a-h" style={{ marginTop: 4 }}>Últimos lançamentos</div>
-      <div className="a-tbl recentes">
-        {recentes == null && <div className="a-tr"><span className="a-note">Carregando…</span></div>}
-        {recentes?.length === 0 && <div className="a-tr"><span className="a-note">Nada lançado ainda.</span></div>}
-        {recentes?.map((r) => (
-          <div className="a-tr" key={r.id}>
-            <span className="nome" style={{ textDecoration: r.undone ? "line-through" : undefined }}>
-              <ComValores texto={r.summary} />
-              <span className="sub">{quando(r.at)} · {origem(r.source)}{r.undone ? " · desfeito" : ""}</span>
-            </span>
-            {ultimo?.id === r.id ? (
-              <button
-                type="button"
-                className="desfazer"
-                disabled={desfazendo}
-                onClick={() =>
-                  startUndo(async () => {
-                    setRecentes(await undoQuickAction());
-                    router.refresh();
-                  })
-                }
-              >
-                {desfazendo ? "…" : "Desfazer"}
-              </button>
-            ) : (
-              <span />
-            )}
+      <div className="chat" ref={lista} aria-live="polite">
+        {conversa == null && <div className="a-note chat-vazio">Carregando…</div>}
+        {conversa && msgs.length === 0 && !enviando && (
+          <div className="a-note chat-vazio">Escreva como se fosse no WhatsApp: “gastei 45,90 no mercado”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “resumo”.</div>
+        )}
+        {msgs.map((m, i) => (
+          <div key={i} className={`bolha ${m.de === "voce" ? "eu" : "app"}`}>
+            <div className="texto">{m.de === "voce" ? m.texto : <ComValores texto={m.texto.replace(/[*_]/g, "")} />}</div>
+            <div className="meta">
+              {hora(m.at)}
+              {m.via === "whatsapp" ? " · WhatsApp" : ""}
+              {m.de === "banqueiro" && m.claude ? " · Claude" : ""}
+            </div>
           </div>
         ))}
+        {enviando && (
+          <>
+            <div className="bolha eu"><div className="texto">{enviando}</div></div>
+            <div className="bolha app digitando"><div className="texto">…</div></div>
+          </>
+        )}
       </div>
-      <Link href="/novo" className="a-note" style={{ textDecoration: "underline", textUnderlineOffset: 3 }}>Formulário completo ›</Link>
+
+      <div className="atalhos">
+        {ATALHOS.map(([rotulo, texto]) => (
+          <button type="button" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
+        ))}
+      </div>
+      <form
+        ref={form}
+        action={action}
+        className="row"
+        onSubmit={() => setEnviando(input.current?.value.trim() || null)}
+      >
+        <input ref={input} className="input grow" name="texto" placeholder="gastei 45,90 no mercado" autoComplete="off" enterKeyHint="send" aria-label="Mensagem para o banqueiro" required />
+        <button className="btn primary" disabled={pending}>{pending ? "…" : "Enviar"}</button>
+      </form>
+      <div className="row between small" style={{ flexWrap: "wrap", gap: 8 }}>
+        {conversa?.desfazer ? (
+          <button
+            type="button"
+            className="desfazer"
+            disabled={desfazendo}
+            onClick={() =>
+              startUndo(async () => {
+                setConversa(await desfazerConversaAction());
+                router.refresh();
+              })
+            }
+          >
+            {desfazendo ? "Desfazendo…" : "Desfazer o último lançamento"}
+          </button>
+        ) : (
+          <span />
+        )}
+        <Link href="/novo" className="a-note" style={{ textDecoration: "underline", textUnderlineOffset: 3 }}>Formulário completo ›</Link>
+      </div>
     </>
   );
 }

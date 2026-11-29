@@ -438,3 +438,13 @@ dialog.folha::backdrop { background: rgb(0 0 0 / 42%); }
 .bloco .list { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 
 .a-tbl .nome, .a-tbl .sub { white-space: normal; }
+
+/* conversa no botão + (do jeito do WhatsApp) */
+.chat { display: flex; flex-direction: column; gap: 6px; max-height: 46dvh; min-height: 160px; overflow-y: auto; padding: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; overscroll-behavior: contain; }
+.chat-vazio { margin: auto 0; text-align: center; padding: 12px; }
+.bolha { max-width: 86%; padding: 7px 10px 5px; border-radius: 12px; font-size: 14.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bolha.eu { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
+.bolha.app { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.bolha .meta { font-size: 11px; opacity: 0.65; margin-top: 2px; text-align: right; }
+.bolha.digitando .texto { letter-spacing: 0.2em; }
+.row.between { justify-content: space-between; }

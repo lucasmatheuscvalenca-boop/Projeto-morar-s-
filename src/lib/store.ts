@@ -77,6 +77,16 @@ export interface Doc {
   /** Quantas vezes você atualizou por dia (para os lembretes). */
   atividade: { dias: Record<string, number>; ultima?: string; /** dia em que mandou "nada hoje" */ nadaEm?: string };
   lembretes: { modo: ModoLembrete };
+  /** Conversa com o banqueiro (botão + e WhatsApp), últimas mensagens. */
+  conversa: MensagemConversa[];
+}
+
+export interface MensagemConversa {
+  de: "voce" | "banqueiro";
+  texto: string;
+  at: string;
+  via: "app" | "whatsapp";
+  claude?: boolean;
 }
 
 export type ModoLembrete = "2h" | "3x" | "off";
@@ -106,6 +116,7 @@ export function emptyDoc(): Doc {
     limites: {},
     atividade: { dias: {} },
     lembretes: { modo: "2h" },
+    conversa: [],
   };
 }
 
@@ -125,6 +136,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     limites: { ...(d.limites ?? {}) },
     atividade: { dias: { ...(d.atividade?.dias ?? {}) }, ultima: d.atividade?.ultima, nadaEm: d.atividade?.nadaEm },
     lembretes: { ...base.lembretes, ...(d.lembretes ?? {}) },
+    conversa: Array.isArray(d.conversa) ? d.conversa : [],
   } as Doc;
 }
 

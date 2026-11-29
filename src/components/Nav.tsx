@@ -44,7 +44,7 @@ export function Nav() {
       <dialog
         ref={dlg}
         className="folha"
-        aria-label="Anotar"
+        aria-label="Conversa com o banqueiro"
         onClose={() => setAberto(false)}
         onClick={(e) => {
           if (e.target === dlg.current) dlg.current?.close();
@@ -53,7 +53,7 @@ export function Nav() {
         <div className="folha-corpo">
           <div className="folha-grab" />
           <div className="folha-topo">
-            <b>Anotar <span className="a-note" style={{ fontWeight: 400 }}>igual ao WhatsApp</span></b>
+            <b>Seu banqueiro <span className="a-note" style={{ fontWeight: 400 }}>escreva como no WhatsApp</span></b>
             <button type="button" className="folha-x" onClick={() => dlg.current?.close()} aria-label="Fechar">×</button>
           </div>
           <Lancar aberto={aberto} />
