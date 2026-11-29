@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { StatusConta, StatusGanho, StatusMes, TipoGanho } from "@/lib/finance";
 import { money } from "@/lib/money";
+import { Valor } from "./Valor";
 
 export function M({ v, dash = false, className = "" }: { v: number | null | undefined; dash?: boolean; className?: string }) {
-  return <span className={`num ${className}`}>{money(v, { dash })}</span>;
+  return <span className={`num ${className}`}><Valor texto={money(v, { dash })} /></span>;
 }
 
 type Tone = "good" | "warn" | "bad" | "accent" | "purple" | "";

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { Nav } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
+import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { THEME_COOKIE, themeById } from "@/lib/themes";
 import "./globals.css";
 
@@ -21,9 +22,11 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const t = themeById((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const t = themeById(jar.get(THEME_COOKIE)?.value);
+  const oculto = jar.get(OCULTAR_COOKIE)?.value === "1";
   return (
-    <html lang="pt-BR" data-theme={t.id}>
+    <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

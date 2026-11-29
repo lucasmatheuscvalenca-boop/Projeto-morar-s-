@@ -12,6 +12,7 @@ import { addMonths, isMonthKey, monthLabel, monthShort, todayISO } from "@/lib/d
 import { STATUS_GANHO, TIPOS_GANHO, type Comparacao, type IncomeView } from "@/lib/finance";
 import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
+import { Valor } from "@/components/Valor";
 
 export const dynamic = "force-dynamic";
 
@@ -70,8 +71,8 @@ function Compare({ titulo, c }: { titulo: string; c: Comparacao }) {
         <div className="title">{titulo}</div>
         <Chip tone={c.variacao == null ? "" : (titulo === "Contas" ? c.variacao <= 0 : c.variacao >= 0) ? "good" : "bad"}>{pct(c.variacao, 1, true)}</Chip>
       </div>
-      <div className="row small" style={{ marginTop: 6 }}><span className="muted" style={{ width: 92 }}>Mês anterior</span><div className="grow"><Bar value={c.antes / max} tone="warn" /></div><span className="num" style={{ width: 96, textAlign: "right" }}>{money(c.antes, { dash: true })}</span></div>
-      <div className="row small" style={{ marginTop: 4 }}><span className="muted" style={{ width: 92 }}>Este mês</span><div className="grow"><Bar value={c.agora / max} /></div><span className="num" style={{ width: 96, textAlign: "right" }}>{money(c.agora, { dash: true })}</span></div>
+      <div className="row small" style={{ marginTop: 6 }}><span className="muted" style={{ width: 92 }}>Mês anterior</span><div className="grow"><Bar value={c.antes / max} tone="warn" /></div><span className="num" style={{ width: 96, textAlign: "right" }}>{<Valor texto={money(c.antes, { dash: true })} />}</span></div>
+      <div className="row small" style={{ marginTop: 4 }}><span className="muted" style={{ width: 92 }}>Este mês</span><div className="grow"><Bar value={c.agora / max} /></div><span className="num" style={{ width: 96, textAlign: "right" }}>{<Valor texto={money(c.agora, { dash: true })} />}</span></div>
     </div>
   );
 }
@@ -110,11 +111,11 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
       <Painel m={m} metaGuardar={ds.settings.metaGuardar} />
 
       <div className="kpi kpi-mini" style={{ marginTop: 10 }}>
-        <div className="kpi-cell"><div className="lbl">Contas do mês</div><div className="val num">{money(m.contas)}</div></div>
-        <div className={`kpi-cell ${m.restantePrevisto < 0 ? "is-bad" : ""}`}><div className="lbl">Restante previsto</div><div className="val num">{money(m.restantePrevisto)}</div></div>
-        <div className="kpi-cell"><div className="lbl">Ganho por dia útil</div><div className="val num">{money(m.ganhoPorDiaUtil)}</div></div>
-        <div className={`kpi-cell ${m.metaBatida ? "is-good" : ""}`}><div className="lbl">Preciso por dia útil</div><div className="val num">{m.metaBatida ? "Meta batida" : money(m.precisoPorDiaUtil)}</div></div>
-        <div className="kpi-cell"><div className="lbl">Contratos fechados</div><div className="val num">{money(m.contratosFechados, { dash: true })}</div></div>
+        <div className="kpi-cell"><div className="lbl">Contas do mês</div><div className="val num">{<Valor texto={money(m.contas)} />}</div></div>
+        <div className={`kpi-cell ${m.restantePrevisto < 0 ? "is-bad" : ""}`}><div className="lbl">Restante previsto</div><div className="val num">{<Valor texto={money(m.restantePrevisto)} />}</div></div>
+        <div className="kpi-cell"><div className="lbl">Ganho por dia útil</div><div className="val num">{<Valor texto={money(m.ganhoPorDiaUtil)} />}</div></div>
+        <div className={`kpi-cell ${m.metaBatida ? "is-good" : ""}`}><div className="lbl">Preciso por dia útil</div><div className="val num">{m.metaBatida ? "Meta batida" : <Valor texto={money(m.precisoPorDiaUtil)} />}</div></div>
+        <div className="kpi-cell"><div className="lbl">Contratos fechados</div><div className="val num">{<Valor texto={money(m.contratosFechados, { dash: true })} />}</div></div>
         <div className="kpi-cell"><div className="lbl">Reserva de emergência</div><div className="val" style={{ fontSize: 13 }}><TextBar r={m.reservaPct} n={10} sufixo={pct(m.reservaPct)} /></div></div>
       </div>
 
@@ -138,7 +139,7 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
         </div>
       </Section>
 
-      <Section title="Ganhos" aside={money(m.ganhos)}>
+      <Section title="Ganhos" aside={<Valor texto={money(m.ganhos)} />}>
         <div className="list">
           {m.incomes.length === 0 && <div className="empty">Nenhum ganho neste mês.</div>}
           {m.incomes.map((i) => (
@@ -149,13 +150,13 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
                     <div className="title ellipsis">{i.descricao}</div>
                     <div className="meta row" style={{ gap: 6, flexWrap: "wrap" }}>
                       <TipoGanhoChip t={i.tipo} />
-                      {i.valorSistema != null && <span>contrato {money(i.valorSistema)}</span>}
-                      {i.status === "Parcial" && <span>recebeu {money(i.recebido)}</span>}
+                      {i.valorSistema != null && <span>contrato {<Valor texto={money(i.valorSistema)} />}</span>}
+                      {i.status === "Parcial" && <span>recebeu {<Valor texto={money(i.recebido)} />}</span>}
                     </div>
                     {i.obs && <div className="meta">{i.obs}</div>}
                   </div>
                   <div className="right">
-                    <div className="num" style={{ fontWeight: 650 }}>{money(i.ganho, { dash: true })}</div>
+                    <div className="num" style={{ fontWeight: 650 }}>{<Valor texto={money(i.ganho, { dash: true })} />}</div>
                     <StatusGanhoChip s={i.status} />
                   </div>
                 </div>
@@ -201,7 +202,7 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
         </div>
       </Section>
 
-      <Section title="Contas avulsas e gastos" aside={money(m.avulsas.reduce((s, b) => s + b.valor, 0))}>
+      <Section title="Contas avulsas e gastos" aside={<Valor texto={money(m.avulsas.reduce((s, b) => s + b.valor, 0))} />}>
         <div className="list">
           {m.avulsas.length === 0 && <div className="empty">Nada por aqui ainda.</div>}
           {m.avulsas.map((b) => (

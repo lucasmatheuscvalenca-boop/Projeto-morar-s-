@@ -305,3 +305,15 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .tb { font-size: 13px; }
 .tb-vazio { opacity: 0.28; }
 .tb-suf { font-family: var(--font); letter-spacing: 0; font-weight: 600; }
+
+/* ───── Olhinho: esconder valores ───── */
+.valor .v-off { display: none; }
+html[data-ocultar="1"] .valor .v-on { display: none; }
+html[data-ocultar="1"] .valor .v-off { display: inline; letter-spacing: 0.06em; }
+.mhead-acoes { display: flex; align-items: center; gap: 8px; }
+.olho { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); cursor: pointer; padding: 0; }
+.olho:hover { background: var(--surface-2); }
+.olho svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.olho .olho-fechado { display: none; }
+html[data-ocultar="1"] .olho .olho-aberto { display: none; }
+html[data-ocultar="1"] .olho .olho-fechado { display: block; }

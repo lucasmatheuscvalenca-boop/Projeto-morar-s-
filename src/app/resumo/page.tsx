@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Olho } from "@/components/Olho";
 import { Chip, M, Section, Stat, StatusMesChip } from "@/components/ui";
 import { computeResumo } from "@/lib/finance";
 import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
+import { Valor } from "@/components/Valor";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,7 @@ export default async function ResumoPage() {
             {first && last ? `${first.label} a ${last.label}` : ""} · médias só dos meses finalizados ({r.finalizados})
           </div>
         </div>
+        <Olho />
       </header>
 
       <div className="grid2">
@@ -52,18 +55,18 @@ export default async function ResumoPage() {
               <div className="row small" style={{ marginTop: 8 }}>
                 <span className="muted" style={{ width: 70 }}>Ganhos</span>
                 <div className="grow"><div className="bar good"><span style={{ width: `${(l.ganhos / maxBar) * 100}%` }} /></div></div>
-                <span className="num" style={{ width: 104, textAlign: "right" }}>{money(l.ganhos)}</span>
+                <span className="num" style={{ width: 104, textAlign: "right" }}>{<Valor texto={money(l.ganhos)} />}</span>
               </div>
               <div className="row small" style={{ marginTop: 4 }}>
                 <span className="muted" style={{ width: 70 }}>Contas</span>
                 <div className="grow"><div className="bar warn"><span style={{ width: `${(l.contas / maxBar) * 100}%` }} /></div></div>
-                <span className="num" style={{ width: 104, textAlign: "right" }}>{money(l.contas)}</span>
+                <span className="num" style={{ width: 104, textAlign: "right" }}>{<Valor texto={money(l.contas)} />}</span>
               </div>
               <div className="row between tiny muted" style={{ marginTop: 6 }}>
-                <span>Guardado {money(l.guardado, { dash: true })} de {money(l.meta)} ({pct(l.pct, 1)})</span>
-                <span>Acum. {money(l.acumulado)}</span>
+                <span>Guardado {<Valor texto={money(l.guardado, { dash: true })} />} de {<Valor texto={money(l.meta)} />} ({pct(l.pct, 1)})</span>
+                <span>Acum. {<Valor texto={money(l.acumulado)} />}</span>
               </div>
-              {l.saldoRepassado > 0 && <div className="tiny muted">Saldo repassado do mês anterior: {money(l.saldoRepassado)}</div>}
+              {l.saldoRepassado > 0 && <div className="tiny muted">Saldo repassado do mês anterior: {<Valor texto={money(l.saldoRepassado)} />}</div>}
             </Link>
           ))}
           <div className="total"><span>Total</span><span><M v={r.total.ganhos} /> · <M v={r.total.contas} /></span></div>

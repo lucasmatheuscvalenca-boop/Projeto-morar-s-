@@ -1,6 +1,7 @@
 import type { StatusConta } from "@/lib/finance";
 import { money } from "@/lib/money";
 import { StatusContaChip } from "./ui";
+import { Valor } from "@/components/Valor";
 
 export interface LinhaConta {
   key: string;
@@ -21,7 +22,7 @@ export function TabelaContas({ linhas, vazio = "Nenhuma conta." }: { linhas: Lin
         <div className="tbl-row" key={l.key}>
           <span className="ellipsis">{l.conta}{l.whatsapp ? <span className="tag-wa"> · WhatsApp</span> : null}</span>
           <span className="muted">{l.parcela}</span>
-          <span className="right num">{money(l.valor)}</span>
+          <span className="right num">{<Valor texto={money(l.valor)} />}</span>
           <span className="right">{l.status === "Cartão" ? <span className="chip">Cartão</span> : <StatusContaChip s={l.status} />}</span>
         </div>
       ))}

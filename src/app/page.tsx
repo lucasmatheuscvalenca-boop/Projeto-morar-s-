@@ -7,6 +7,7 @@ import { M, Section, StatusMesChip } from "@/components/ui";
 import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { TextBar } from "@/components/TextBar";
+import { Valor } from "@/components/Valor";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export default async function Inicio() {
         <TextBar r={o.reservaPct} n={16} sufixo={pct(o.reservaPct)} />
       </div>
       <div className="tiny muted" style={{ margin: "2px 2px 0", textAlign: "right" }}>
-        Guardado {money(o.totalGuardado)} de {money(o.metaReserva)} (6 meses de contas)
+        Guardado {<Valor texto={money(o.totalGuardado)} />} de {<Valor texto={money(o.metaReserva)} />} (6 meses de contas)
       </div>
 
       <Section title="Meses" aside="toque para abrir">

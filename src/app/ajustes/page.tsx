@@ -13,6 +13,7 @@ import { storageName } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, WhatsappForm } from "./forms";
 import { ImportForm } from "./ImportForm";
+import { ComValores } from "@/components/Valor";
 
 export const dynamic = "force-dynamic";
 
@@ -126,7 +127,7 @@ export default async function Ajustes() {
           {acoes.map((a) => (
             <div className={`item ${a.undone ? "done" : ""}`} key={a.id}>
               <div className="grow">
-                <div className="small ellipsis" style={{ textDecoration: a.undone ? "line-through" : undefined }}>{a.summary}</div>
+                <div className="small ellipsis" style={{ textDecoration: a.undone ? "line-through" : undefined }}><ComValores texto={a.summary} /></div>
                 <div className="meta">{a.source === "whatsapp" ? "WhatsApp" : "App"} · {new Date(a.createdAt).toLocaleString("pt-BR", { timeZone: process.env.APP_TIMEZONE || "America/Recife", dateStyle: "short", timeStyle: "short" })}</div>
               </div>
             </div>
