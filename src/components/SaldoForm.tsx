@@ -11,7 +11,7 @@ export function SaldoForm({ ultima }: { ultima: string | null }) {
   const dif = r?.diferenca ?? 0;
   return (
     <div className="stack">
-      <form action={conferir} className="stack">
+      <form action={conferir} className="stack" data-manter>
         <label className="field">
           <span>Quanto o app do banco mostra agora</span>
           <input className="input" name="saldo" inputMode="decimal" placeholder="1.090,00" autoComplete="off" required />
@@ -29,7 +29,7 @@ export function SaldoForm({ ultima }: { ultima: string | null }) {
       )}
       {r && !r.primeira && Math.abs(dif) < 1 && <div className="ok">Bateu. Tudo anotado.</div>}
       {r && !r.primeira && Math.abs(dif) >= 1 && !st2?.feito && (
-        <form action={lancar} className="stack">
+        <form action={lancar} className="stack" data-manter>
           <input type="hidden" name="diferenca" value={String(dif)} />
           <div className="small muted">{dif < 0 ? "Saiu mais dinheiro do que o anotado. Provavelmente um gasto ficou de fora." : "Entrou mais dinheiro do que o anotado."}</div>
           <button className="btn" disabled={lancando}>{dif < 0 ? `Lançar ${money(-dif)} como gasto em Outros` : `Lançar ${money(dif)} como ganho`}</button>

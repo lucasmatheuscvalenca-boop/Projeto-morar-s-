@@ -31,7 +31,11 @@ export function Folha({
         onClick={(e) => {
           if (e.target === ref.current) ref.current?.close();
         }}
-        onSubmit={() => setTimeout(() => ref.current?.close(), 0)}
+        onSubmit={(e) => {
+          // formulários que mostram o resultado na própria folha (ex.: conferir o saldo) mantêm ela aberta
+          if ((e.target as HTMLElement).closest("[data-manter]")) return;
+          setTimeout(() => ref.current?.close(), 0);
+        }}
       >
         <div className="folha-corpo">
           <div className="folha-grab" />

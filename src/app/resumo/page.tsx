@@ -34,22 +34,24 @@ export default async function ResumoPage() {
         </div>
       </header>
 
-      <div className="a-panel num">
-        <div className="a-grid" style={{ borderTop: 0 }}>
-          <div><div className="l">Média de ganhos</div><div className="v"><Valor texto={money(r.mediaGanhos)} /></div></div>
-          <div><div className="l">Média de contas</div><div className="v"><Valor texto={money(r.mediaContas)} /></div></div>
-          <div><div className="l">Média guardada</div><div className="v"><Valor texto={money(r.mediaGuardado)} /></div></div>
-          <div><div className="l">Da renda guardado</div><div className="v">{pct(r.pctRenda, 1)}</div></div>
+      <section className="painel">
+        <div className="kpis num">
+          <div><span className="l">Média de ganhos</span><span className="v"><Valor texto={money(r.mediaGanhos)} /></span></div>
+          <div><span className="l">Média de contas</span><span className="v"><Valor texto={money(r.mediaContas)} /></span></div>
+          <div><span className="l">Média guardada</span><span className="v"><Valor texto={money(r.mediaGuardado)} /></span></div>
+          <div><span className="l">Da renda guardado</span><span className="v">{pct(r.pctRenda, 1)}</span></div>
         </div>
-        <div className="a-line">
-          <span>Meses que guardaram {pct(meta)}</span>
-          <span className="row" style={{ gap: 8 }}>
-            <span>{bateram} de {n}</span>
-            {n > 0 && <Chip tone={bateram === n ? "good" : "warn"}>{bateram === n ? "Todos" : `${n - bateram} abaixo`}</Chip>}
-          </span>
+        <div className="grupo num">
+          <div className="a-line">
+            <span>Meses que guardaram {pct(meta)}</span>
+            <span className="row" style={{ gap: 8 }}>
+              <span>{bateram} de {n}</span>
+              {n > 0 && <Chip tone={bateram === n ? "good" : "warn"}>{bateram === n ? "Todos" : `${n - bateram} abaixo`}</Chip>}
+            </span>
+          </div>
+          <div className="a-line"><span>Guardado até agora</span><M v={r.acumulado} /></div>
         </div>
-        <div className="a-line"><span>Guardado até agora</span><M v={r.acumulado} /></div>
-      </div>
+      </section>
 
       <section className="a-sec">
         <div className="a-h">Ganhos e contas <span>toque num mês</span></div>
