@@ -21,10 +21,10 @@ export function TipoGanhoChip({ t }: { t: TipoGanho }) {
   const tone: Record<string, Tone> = { Comissão: "accent", Bônus: "good", "Saldo anterior": "purple", Fixo: "", Outro: "" };
   return <Chip tone={tone[t] ?? ""}>{t}</Chip>;
 }
-export function StatusMesChip({ s }: { s: StatusMes }) {
-  if (s === "finalizado") return <Chip tone="good">Finalizado</Chip>;
-  if (s === "aberto") return <Chip tone="warn">Em aberto</Chip>;
-  return <Chip>A começar</Chip>;
+export function StatusMesChip({ s, caps = false }: { s: StatusMes; caps?: boolean }) {
+  if (s === "finalizado") return <Chip tone="good">{caps ? "MÊS FINALIZADO" : "Finalizado"}</Chip>;
+  if (s === "aberto") return <Chip tone="warn">{caps ? "MÊS EM ABERTO" : "Em aberto"}</Chip>;
+  return <Chip>{caps ? "A COMEÇAR" : "A começar"}</Chip>;
 }
 
 export function Bar({ value, tone = "", mark }: { value: number | null; tone?: "good" | "warn" | ""; mark?: number }) {

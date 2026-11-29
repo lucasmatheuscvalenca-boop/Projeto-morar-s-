@@ -14,7 +14,7 @@ export const THEMES: Theme[] = [
     nome: "Planilha",
     descricao: "Claro, igual à planilha: blocos cinza, bordas finas, verde e vermelho só para status.",
     modo: "claro",
-    fontes: "family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400",
+    fontes: "family=Jost:wght@300;400;500;600;700;800",
     cor: "#FFFFFF",
   },
   {
@@ -22,7 +22,7 @@ export const THEMES: Theme[] = [
     nome: "Noite",
     descricao: "A mesma planilha no escuro, para usar à noite.",
     modo: "escuro",
-    fontes: "family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400",
+    fontes: "family=Jost:wght@300;400;500;600;700;800",
     cor: "#121417",
   },
 ];

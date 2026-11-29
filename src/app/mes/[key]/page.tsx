@@ -5,7 +5,9 @@ import {
   saveIncomeAction, toggleBillAction, toggleRecurringAction,
 } from "@/app/actions";
 import { IconCheck, IconWhats } from "@/components/icons";
-import { Bar, Chip, M, Section, Stat, StatusContaChip, StatusGanhoChip, StatusMesChip, TipoGanhoChip } from "@/components/ui";
+import { CabecalhoMes, Painel } from "@/components/Painel";
+import { Bar, Chip, M, Section, StatusContaChip, StatusGanhoChip, TipoGanhoChip } from "@/components/ui";
+import { TextBar } from "@/components/TextBar";
 import { addMonths, isMonthKey, monthLabel, monthShort, todayISO } from "@/lib/dates";
 import { STATUS_GANHO, TIPOS_GANHO, type Comparacao, type IncomeView } from "@/lib/finance";
 import { money, pct } from "@/lib/money";
@@ -104,39 +106,16 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
         <Link href={`/mes/${nextKey}`} className={hasNext ? "" : "disabled"}>{monthShort(nextKey)} →</Link>
       </nav>
 
-      <header className="top">
-        <div>
-          <h1>{m.label}</h1>
-          <div className="sub small muted">
-            {m.diasUteis} dias úteis{m.status === "aberto" ? ` · ${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "restante" : "restantes"}` : ""}
-          </div>
-        </div>
-        <StatusMesChip s={m.status} />
-      </header>
+      <CabecalhoMes m={m} />
+      <Painel m={m} metaGuardar={ds.settings.metaGuardar} />
 
-      <div className={`card hero ${m.gasteComoQuiser < 0 ? "negativo" : ""}`}>
-        <div className="label">Gaste como quiser</div>
-        <div className="big num">{money(m.gasteComoQuiser)}</div>
-        <div className="sub">Restante {money(m.restante)} − guardado {money(m.guardado ?? 0)}</div>
-        <div className="minis">
-          <div><div className="label">Recebido</div><div className="value num">{money(m.recebido)}</div></div>
-          <div><div className="label">A receber</div><div className="value num">{money(m.aReceber)}</div></div>
-          <div><div className="label">Pago</div><div className="value num">{money(m.pago)}</div></div>
-          <div><div className="label">A pagar</div><div className="value num">{money(m.aPagar)}</div></div>
-        </div>
-      </div>
-
-      <div className="grid2" style={{ marginTop: 12 }}>
-        <Stat label="Ganhos do mês" hint={`${money(m.ganhoPorDiaUtil)} por dia útil`}><M v={m.ganhos} /></Stat>
-        <Stat label="Preciso ganhar" tone={m.metaBatida ? "good" : undefined} hint={m.metaBatida ? "Meta batida" : `${money(m.precisoPorDiaUtil)} por dia útil`}><M v={m.precisoGanhar} /></Stat>
-        <Stat label="Contas do mês" hint={`A pagar: ${money(m.aPagar)}`}><M v={m.contas} /></Stat>
-        <Stat label="Restante previsto" hint="ganhos − contas" tone={m.restantePrevisto < 0 ? "bad" : undefined}><M v={m.restantePrevisto} /></Stat>
-        <Stat label="Contratos fechados"><M v={m.contratosFechados} dash /></Stat>
-        <div className="card stat">
-          <div className="label">Reserva de emergência</div>
-          <div className="value">{pct(m.reservaPct)}</div>
-          <div style={{ marginTop: 6 }}><Bar value={m.reservaPct} tone="good" /></div>
-        </div>
+      <div className="kpi kpi-mini" style={{ marginTop: 10 }}>
+        <div className="kpi-cell"><div className="lbl">Contas do mês</div><div className="val num">{money(m.contas)}</div></div>
+        <div className={`kpi-cell ${m.restantePrevisto < 0 ? "is-bad" : ""}`}><div className="lbl">Restante previsto</div><div className="val num">{money(m.restantePrevisto)}</div></div>
+        <div className="kpi-cell"><div className="lbl">Ganho por dia útil</div><div className="val num">{money(m.ganhoPorDiaUtil)}</div></div>
+        <div className={`kpi-cell ${m.metaBatida ? "is-good" : ""}`}><div className="lbl">Preciso por dia útil</div><div className="val num">{m.metaBatida ? "Meta batida" : money(m.precisoPorDiaUtil)}</div></div>
+        <div className="kpi-cell"><div className="lbl">Contratos fechados</div><div className="val num">{money(m.contratosFechados, { dash: true })}</div></div>
+        <div className="kpi-cell"><div className="lbl">Reserva de emergência</div><div className="val" style={{ fontSize: 13 }}><TextBar r={m.reservaPct} n={10} sufixo={pct(m.reservaPct)} /></div></div>
       </div>
 
       <Section title="Guardado" aside={`meta: ${pct(ds.settings.metaGuardar)} dos ganhos`}>
