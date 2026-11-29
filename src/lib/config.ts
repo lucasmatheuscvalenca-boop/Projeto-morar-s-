@@ -12,6 +12,7 @@ export interface WaEffective {
   appId: string | null;
   allowedNumber: string | null;
   verifyToken: string | null;
+  pin: string | null;
   apiVersion: string;
 }
 
@@ -25,6 +26,7 @@ export function waConfig(d: Doc): WaEffective {
     appId: d.whatsapp.appId || null,
     allowedNumber: e.WHATSAPP_ALLOWED_NUMBER || d.whatsapp.allowedNumber || null,
     verifyToken: e.WHATSAPP_VERIFY_TOKEN || d.whatsapp.verifyToken || null,
+    pin: d.whatsapp.pin || null,
     apiVersion: e.WHATSAPP_API_VERSION || "v26.0",
   };
 }

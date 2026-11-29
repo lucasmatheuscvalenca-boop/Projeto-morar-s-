@@ -155,37 +155,56 @@ export async function autoSetup(cfg: WaEffective, callbackUrl: string): Promise<
     return r;
   }
   let appId = cfg.appId ?? undefined;
-  let wabaId = cfg.wabaId ?? undefined;
+  let wabaIds: string[] = cfg.wabaId ? [cfg.wabaId] : [];
   try {
     const dbg = await graph(cfg, "debug_token", { query: { input_token: cfg.token, access_token: cfg.token }, token: "" });
     const data = dbg?.data ?? {};
     if (data.is_valid === false) throw new Error("token inválido ou expirado");
     appId = appId || (data.app_id ? String(data.app_id) : undefined);
     const scopes: any[] = data.granular_scopes ?? [];
-    const waba = scopes.find((s) => s.scope === "whatsapp_business_management")?.target_ids?.[0] ?? scopes.find((s) => s.scope === "whatsapp_business_messaging")?.target_ids?.[0];
-    wabaId = wabaId || (waba ? String(waba) : undefined);
+    for (const sc of ["whatsapp_business_management", "whatsapp_business_messaging"])
+      for (const id of scopes.find((s) => s.scope === sc)?.target_ids ?? []) if (!wabaIds.includes(String(id))) wabaIds.push(String(id));
     passos.push(`Token válido${data.expires_at === 0 ? " (permanente)" : data.expires_at ? ` (expira em ${new Date(data.expires_at * 1000).toLocaleDateString("pt-BR")})` : ""}.`);
   } catch (e) {
     passos.push(`Não consegui ler o token: ${e instanceof Error ? e.message : e}.`);
   }
-  if (!appId || !wabaId) {
+  if (!appId || !wabaIds.length) {
     passos.push("Não achei o app ou a conta do WhatsApp Business pelo token. Preencha o App ID e o WABA ID em “Campos avançados”.");
-    return { ...r, appId, wabaId };
+    return { ...r, appId, wabaId: wabaIds[0] };
   }
   r.appId = appId;
-  r.wabaId = wabaId;
 
-  try {
-    const nums = await graph(cfg, `${wabaId}/phone_numbers`, { query: { fields: "id,display_phone_number,verified_name" } });
-    const n = (nums?.data ?? []).find((x: any) => !cfg.phoneNumberId || x.id === cfg.phoneNumberId) ?? nums?.data?.[0];
-    if (n) {
-      r.phoneNumberId = String(n.id);
-      r.displayNumber = n.display_phone_number;
-      passos.push(`Número do app: ${n.display_phone_number}${n.verified_name ? ` (${n.verified_name})` : ""}.`);
-    } else passos.push("A conta do WhatsApp Business não tem número.");
-  } catch (e) {
-    passos.push(`Não consegui listar os números: ${e instanceof Error ? e.message : e}.`);
+  // Procura o número em todas as contas que o token alcança e prefere
+  // um número do Brasil (+55): a Meta barra respostas de número estrangeiro para o Brasil.
+  type Num = { id: string; display_phone_number: string; verified_name?: string; platform_type?: string; waba: string };
+  const todos: Num[] = [];
+  for (const w of wabaIds) {
+    try {
+      const nums = await graph(cfg, `${w}/phone_numbers`, { query: { fields: "id,display_phone_number,verified_name,platform_type" } });
+      for (const x of nums?.data ?? []) todos.push({ ...x, id: String(x.id), waba: w });
+    } catch (e) {
+      passos.push(`Não consegui listar os números da conta ${w}: ${e instanceof Error ? e.message : e}.`);
+    }
   }
+  const br = (x: Num) => /^\+?55/.test(x.display_phone_number.replace(/\s/g, ""));
+  const n = todos.find(br) || (cfg.phoneNumberId && todos.find((x) => x.id === cfg.phoneNumberId)) || todos[0];
+  r.wabaId = n?.waba ?? wabaIds[0];
+  const wabaId = r.wabaId;
+  if (n) {
+    r.phoneNumberId = n.id;
+    r.displayNumber = n.display_phone_number;
+    passos.push(`Número do app: ${n.display_phone_number}${n.verified_name ? ` (${n.verified_name})` : ""}.`);
+    if (todos.length > 1) passos.push(`Números encontrados: ${todos.map((x) => x.display_phone_number).join(", ")}.`);
+    // Número próprio recém-adicionado: precisa ser registrado na API de nuvem antes de mandar mensagens.
+    if (n.platform_type && n.platform_type !== "CLOUD_API" && cfg.pin) {
+      try {
+        await graph(cfg, `${n.id}/register`, { method: "POST", body: { messaging_product: "whatsapp", pin: cfg.pin } });
+        passos.push("Número registrado na API do WhatsApp.");
+      } catch (e) {
+        passos.push(`Não consegui registrar o número: ${e instanceof Error ? e.message : e}.`);
+      }
+    }
+  } else passos.push("Nenhuma conta do WhatsApp Business tem número.");
 
   try {
     await graph(cfg, `${appId}/subscriptions`, {

@@ -1,6 +1,6 @@
 "use server";
 
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -339,6 +339,7 @@ export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean
     if (appSecret) d.secrets.waAppSecret = encrypt(appSecret);
     d.whatsapp.allowedNumber = numero;
     d.whatsapp.verifyToken = d.whatsapp.verifyToken || newVerifyToken();
+    d.whatsapp.pin = d.whatsapp.pin || String(randomInt(0, 1_000_000)).padStart(6, "0");
     if (str(f, "appId")) d.whatsapp.appId = str(f, "appId");
     if (str(f, "wabaId")) d.whatsapp.wabaId = str(f, "wabaId");
     if (str(f, "phoneNumberId")) d.whatsapp.phoneNumberId = str(f, "phoneNumberId");

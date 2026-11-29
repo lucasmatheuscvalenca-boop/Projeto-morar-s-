@@ -47,6 +47,8 @@ export interface WhatsappConfig {
   waId?: string;
   /** ID do seu WhatsApp nesta empresa (BSUID). A Meta pode mandar só ele, sem o número, se você usar nome de usuário. */
   userId?: string;
+  /** PIN de 6 dígitos usado para registrar um número próprio na API da Meta. */
+  pin?: string;
 }
 
 export interface AiConfig {
