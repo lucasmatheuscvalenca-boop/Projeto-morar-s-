@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveSettingsAction, setThemeAction, undoAction } from "@/app/actions";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, removeAiKeyAction, saveSettingsAction, setThemeAction } from "@/app/actions";
 import { PushManager } from "@/components/PushManager";
-import { Bar, Chip, Section } from "@/components/ui";
+import { Bar, Chip } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
 import { aiState, MODELOS, waConfig } from "@/lib/config";
 import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
@@ -13,7 +13,6 @@ import { storageName } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, WhatsappForm } from "./forms";
 import { ImportForm } from "./ImportForm";
-import { ComValores } from "@/components/Valor";
 
 export const dynamic = "force-dynamic";
 
@@ -36,13 +35,14 @@ export default async function Ajustes() {
   const waConectado = Boolean(wa.token && wa.appSecret && wa.phoneNumberId);
   const ai = aiState(doc);
   const tema = themeById(doc.theme ?? h.get("cookie")?.match(/cf_tema=(\w+)/)?.[1]);
-  const acoes = [...doc.actions].reverse().slice(0, 8);
 
   return (
     <main className="wrap">
-      <header className="top"><div><div className="eyebrow">Configurações</div><h1>Ajustes</h1></div></header>
+      <div className="a-top"><Link href="/">‹ Voltar</Link></div>
+      <header className="a-head"><div><h1>Ajustes</h1><div className="sub">Toque num bloco para abrir.</div></div></header>
+      <div className="blocos">
 
-      <Section title="Aparência" aside={tema.nome}>
+      <details className="bloco"><summary><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
         <div className="list">
           {THEMES.map((t) => (
             <form action={setThemeAction} key={t.id}>
@@ -60,9 +60,9 @@ export default async function Ajustes() {
             </form>
           ))}
         </div>
-      </Section>
+      </div></details>
 
-      <Section title="Notificações no celular" aside={`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}>
+      <details className="bloco"><summary><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
         <div className="card stack">
           <PushManager publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           <details>
@@ -73,9 +73,9 @@ export default async function Ajustes() {
             </ol>
           </details>
         </div>
-      </Section>
+      </div></details>
 
-      <Section title="WhatsApp" aside={waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}>
+      <details className="bloco"><summary><span>WhatsApp</span><span className="dir">{waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           {waConectado ? (
             <div>
@@ -106,9 +106,9 @@ export default async function Ajustes() {
           </details>
           {waConectado && <form action={disconnectWhatsappAction}><button className="btn small danger">Desconectar</button></form>}
         </div>
-      </Section>
+      </div></details>
 
-      <Section title="Claude no WhatsApp" aside={ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}>
+      <details className="bloco"><summary><span>Claude no WhatsApp</span><span className="dir">{ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Com a chave, o Claude entende mensagens livres. Sem ela, ou ao bater o limite, o app usa o leitor próprio e continua anotando.</div>
           <div>
@@ -119,24 +119,10 @@ export default async function Ajustes() {
           <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} modelos={MODELOS} />
           {ai.key && !process.env.ANTHROPIC_API_KEY && <form action={removeAiKeyAction}><button className="btn small danger">Remover chave</button></form>}
         </div>
-      </Section>
+      </div></details>
 
-      <Section title="Últimas alterações">
-        <div className="list">
-          {acoes.length === 0 && <div className="empty">Nada ainda.</div>}
-          {acoes.map((a) => (
-            <div className={`item ${a.undone ? "done" : ""}`} key={a.id}>
-              <div className="grow">
-                <div className="small ellipsis" style={{ textDecoration: a.undone ? "line-through" : undefined }}><ComValores texto={a.summary} /></div>
-                <div className="meta">{a.source === "whatsapp" ? "WhatsApp" : "App"} · {new Date(a.createdAt).toLocaleString("pt-BR", { timeZone: process.env.APP_TIMEZONE || "America/Recife", dateStyle: "short", timeStyle: "short" })}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-        <form action={undoAction} style={{ marginTop: 8 }}><button className="btn small">Desfazer a última</button></form>
-      </Section>
 
-      <Section title="Regras do controle">
+      <details className="bloco"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
         <form action={saveSettingsAction} className="card stack">
           <div className="fields">
             <label className="field"><span>Comissão sobre o contrato (%)</span><input className="input" name="taxaComissao" inputMode="decimal" defaultValue={String(s.taxaComissao * 100).replace(".", ",")} /></label>
@@ -150,9 +136,9 @@ export default async function Ajustes() {
         <div className="btns" style={{ marginTop: 10 }}>
           <Link href="/contas" className="btn small">Contas fixas e parcelas</Link>
         </div>
-      </Section>
+      </div></details>
 
-      <Section title="Feriados" aside="usados nos dias úteis">
+      <details className="bloco"><summary><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Os nacionais (com Carnaval) entram sozinhos. Próximos: {nacionais.map((x) => `${formatDate(x.date).slice(0, 5)} ${x.nome}`).join(" · ")}.</div>
           {doc.holidays.length > 0 && (
@@ -172,9 +158,9 @@ export default async function Ajustes() {
             <button className="btn small">Adicionar</button>
           </form>
         </div>
-      </Section>
+      </div></details>
 
-      <Section title="Backup" aside={`dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}>
+      <details className="bloco"><summary><span>Backup</span><span className="dir">{`dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias).</div>
           <div className="btns">
@@ -185,8 +171,9 @@ export default async function Ajustes() {
           <div className="muted">Restaurar um backup (substitui os lançamentos):</div>
           <ImportForm />
         </div>
-      </Section>
+      </div></details>
 
+      </div>
       <form action={logoutAction} style={{ marginTop: 20 }}><button className="btn block">Sair</button></form>
     </main>
   );

@@ -15,7 +15,7 @@ import {
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { mutate, readDoc } from "@/lib/store";
+import { mutate, nextId, readDoc } from "@/lib/store";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 
@@ -332,4 +332,54 @@ export async function disconnectWhatsappAction() {
     d.whatsapp = { allowedNumber: d.whatsapp.allowedNumber, verifyToken: d.whatsapp.verifyToken };
   });
   done();
+}
+
+// ───────── plano: metas ─────────
+
+export async function saveMetaAction(f: FormData) {
+  const nome = str(f, "nome");
+  const alvo = parseValorCampo(f.get("alvo"));
+  const prazo = str(f, "prazo");
+  const atual = parseValorCampo(f.get("atual")) ?? 0;
+  if (!nome || !alvo || !isMonthKey(prazo)) return;
+  const id = int(f, "id");
+  await mutate((d) => {
+    const m = id ? d.metas.find((x) => x.id === id) : undefined;
+    if (m) Object.assign(m, { nome, alvo, prazo, atual });
+    else d.metas.push({ id: nextId(d, "meta"), nome, alvo, prazo, atual });
+  });
+  done();
+}
+
+export async function deleteMetaAction(f: FormData) {
+  const id = int(f, "id");
+  await mutate((d) => {
+    d.metas = d.metas.filter((x) => x.id !== id);
+  });
+  done();
+}
+
+// ───────── mês ainda não criado ─────────
+
+export async function startMonthAction(f: FormData) {
+  const key = str(f, "month");
+  if (!isMonthKey(key)) return;
+  await ensureMonth(key);
+  done();
+}
+
+// ───────── botão +: últimos lançamentos ─────────
+
+export async function recentesAction() {
+  const d = await readDoc();
+  return [...d.actions]
+    .reverse()
+    .slice(0, 6)
+    .map((a) => ({ id: a.id, summary: a.summary, source: a.source, at: a.createdAt, undone: Boolean(a.undone), podeDesfazer: Boolean(a.undo && a.undo.length) }));
+}
+
+export async function undoQuickAction() {
+  await undoLast();
+  done();
+  return recentesAction();
 }

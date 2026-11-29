@@ -9,6 +9,12 @@ export function money(n: number | null | undefined, opts: { dash?: boolean } = {
   return brl.format(n).replace(/ /g, " ");
 }
 
+/** Número com 2 casas, sem "R$" (para tabelas com várias colunas de valor). */
+export function numBR(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "—";
+  return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function pct(n: number | null | undefined, digits = 0, signed = false): string {
   if (n == null || !Number.isFinite(n)) return "—";
   const s = (n * 100).toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });

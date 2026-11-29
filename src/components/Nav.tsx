@@ -1,30 +1,64 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconPlus } from "./icons";
+import { useRef, useState } from "react";
+import { Lancar } from "./Lancar";
 
 const items = [
-  { href: "/", label: "Início", match: (p: string) => p === "/" },
-  { href: "/mes", label: "Mês", match: (p: string) => p.startsWith("/mes") || p.startsWith("/contas") },
-  { href: "/novo", label: "Lançar", match: (p: string) => p.startsWith("/novo"), plus: true },
+  { href: "/", label: "Mês", match: (p: string) => p === "/" || p.startsWith("/mes") },
+  { href: "/plano", label: "Plano", match: (p: string) => p.startsWith("/plano") || p.startsWith("/contas") },
   { href: "/resumo", label: "Resumo", match: (p: string) => p.startsWith("/resumo") },
-  { href: "/ajustes", label: "Ajustes", match: (p: string) => p.startsWith("/ajustes") },
 ];
 
 export function Nav() {
   const path = usePathname() || "/";
+  const dlg = useRef<HTMLDialogElement>(null);
+  const [aberto, setAberto] = useState(false);
   if (path.startsWith("/login") || path.startsWith("/privacidade")) return null;
   return (
-    <nav className="nav" aria-label="Navegação">
-      <ul>
-        {items.map(({ href, label, match, plus }) => (
-          <li key={href}>
-            <Link href={href} className={match(path) ? "on" : ""} aria-current={match(path) ? "page" : undefined} aria-label={plus ? label : undefined}>
-              {plus ? <span className="plus"><IconPlus /></span> : label}
-            </Link>
+    <>
+      <nav className="nav" aria-label="Navegação">
+        <ul>
+          {items.map(({ href, label, match }) => (
+            <li key={href}>
+              <Link href={href} className={match(path) ? "on" : ""} aria-current={match(path) ? "page" : undefined}>
+                {label}
+              </Link>
+            </li>
+          ))}
+          <li>
+            <button
+              type="button"
+              className="nav-plus"
+              aria-label="Anotar"
+              onClick={() => {
+                dlg.current?.showModal();
+                setAberto(true);
+              }}
+            >
+              <span className="plus" aria-hidden="true">+</span>
+            </button>
           </li>
-        ))}
-      </ul>
-    </nav>
+        </ul>
+      </nav>
+      <dialog
+        ref={dlg}
+        className="folha"
+        aria-label="Anotar"
+        onClose={() => setAberto(false)}
+        onClick={(e) => {
+          if (e.target === dlg.current) dlg.current?.close();
+        }}
+      >
+        <div className="folha-corpo">
+          <div className="folha-grab" />
+          <div className="folha-topo">
+            <b>Anotar <span className="a-note" style={{ fontWeight: 400 }}>igual ao WhatsApp</span></b>
+            <button type="button" className="folha-x" onClick={() => dlg.current?.close()} aria-label="Fechar">×</button>
+          </div>
+          <Lancar aberto={aberto} />
+        </div>
+      </dialog>
+    </>
   );
 }

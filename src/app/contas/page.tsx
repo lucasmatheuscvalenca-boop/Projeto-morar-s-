@@ -4,6 +4,7 @@ import { Chip, M } from "@/components/ui";
 import { addMonths, formatDate, monthDiff, monthKeyOf, monthShort, todayISO } from "@/lib/dates";
 import type { Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
+import { TopBar } from "@/components/TopBar";
 
 export const dynamic = "force-dynamic";
 
@@ -36,14 +37,14 @@ export default async function Contas() {
     const acabou = r.parcelas != null && k > r.parcelas;
     const fim = r.parcelas != null ? addMonths(r.inicio.slice(0, 7), r.parcelas - 1) : null;
     return { r, k, acabou, fim, futura: k < 1 };
-  });
+  }).sort((x, y) => Number(x.acabou) - Number(y.acabou));
   return (
     <main className="wrap">
-      <nav className="monthnav"><Link href="/">← Início</Link><span /></nav>
-      <header className="top">
+      <TopBar><Link href="/plano">‹ Plano</Link></TopBar>
+      <header className="a-head">
         <div>
           <h1>Contas fixas e parcelas</h1>
-          <div className="sub small muted">Cadastre uma vez e cada mês mostra a conta sozinho. Nº de parcelas em branco = conta fixa todo mês. O dia do vencimento liga os avisos no celular.</div>
+          <div className="sub">Cadastre uma vez e cada mês mostra a conta sozinho. Nº de parcelas em branco = conta fixa todo mês. O dia do vencimento liga os avisos no celular.</div>
         </div>
       </header>
       <div className="list">

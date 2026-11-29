@@ -1,0 +1,123 @@
+// Formulários de edição usados dentro das folhas (server actions).
+import {
+  addBillAction, deleteBillAction, deleteIncomeAction, deleteMetaAction, saveBillAction, saveGuardadoAction,
+  saveIncomeAction, saveMetaAction,
+} from "@/app/actions";
+import { STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
+import type { Meta } from "@/lib/plano";
+import { IconCheck } from "./icons";
+
+export const fmtInput = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
+
+export function Tick({ on, label }: { on: boolean; label: string }) {
+  return (
+    <button className={`tick ${on ? "on" : ""}`} aria-label={label} aria-pressed={on}>
+      {on && <IconCheck />}
+    </button>
+  );
+}
+
+export function IncomeEdit({ i, month }: { i?: IncomeView; month: string }) {
+  return (
+    <form action={saveIncomeAction} className="edit">
+      {i && <input type="hidden" name="id" value={i.id} />}
+      <input type="hidden" name="month" value={month} />
+      {i?.auto && <input type="hidden" name="auto" value="1" />}
+      {i?.auto ? (
+        <div className="small muted">Valor calculado sozinho: o que ficou a receber no mês anterior, depois do dia 15.</div>
+      ) : (
+        <div className="fields">
+          <label className="field full"><span>Descrição</span><input className="input" name="descricao" defaultValue={i?.descricao} required /></label>
+          <label className="field"><span>Tipo</span>
+            <select className="input" name="tipo" defaultValue={i?.tipo ?? "Comissão"}>
+              {TIPOS_GANHO.filter((t) => t !== "Saldo anterior").map((t) => <option key={t}>{t}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Valor do contrato</span><input className="input" name="valorSistema" inputMode="decimal" defaultValue={fmtInput(i?.valorSistema)} placeholder="para a comissão" /></label>
+          <label className="field full"><span>Ganho manual</span><input className="input" name="ganhoManual" inputMode="decimal" defaultValue={fmtInput(i?.ganhoManual)} placeholder="vazio = 10% do contrato" /></label>
+        </div>
+      )}
+      <div className="fields">
+        <label className="field"><span>Status</span>
+          <select className="input" name="status" defaultValue={i?.status ?? "Pendente"}>
+            {STATUS_GANHO.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Recebido (se parcial)</span><input className="input" name="valorRecebido" inputMode="decimal" defaultValue={fmtInput(i?.valorRecebido)} /></label>
+        <label className="field full"><span>Observações</span><input className="input" name="obs" defaultValue={i?.obs ?? ""} /></label>
+      </div>
+      <div className="btns">
+        <button className="btn primary">{i ? "Salvar" : "Adicionar ganho"}</button>
+        {i && !i.auto && <button className="btn danger" formAction={deleteIncomeAction}>Excluir</button>}
+      </div>
+    </form>
+  );
+}
+
+export function BillEdit({ b }: { b: BillView }) {
+  return (
+    <form action={saveBillAction} className="edit">
+      <input type="hidden" name="id" value={b.id} />
+      <div className="fields">
+        <label className="field full"><span>Conta ou gasto</span><input className="input" name="conta" defaultValue={b.conta} /></label>
+        <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" defaultValue={fmtInput(b.valor)} /></label>
+        <label className="field"><span>Dia</span><input className="input" name="dia" inputMode="numeric" defaultValue={b.dia ?? ""} /></label>
+        <label className="field"><span>Tipo</span><select className="input" name="tipo" defaultValue={b.tipo}><option>Variável</option><option>Fixa</option></select></label>
+        <label className="check"><input type="checkbox" name="pago" defaultChecked={b.pago} /> Pago</label>
+        <label className="check full"><input type="checkbox" name="noCartao" defaultChecked={b.noCartao} /> Compra no cartão (vai para a fatura)</label>
+      </div>
+      <div className="btns">
+        <button className="btn primary">Salvar</button>
+        <button className="btn danger" formAction={deleteBillAction}>Excluir</button>
+      </div>
+    </form>
+  );
+}
+
+export function BillAdd({ month, hoje }: { month: string; hoje: string }) {
+  return (
+    <form action={addBillAction} className="edit">
+      <input type="hidden" name="month" value={month} />
+      <div className="fields">
+        <label className="field full"><span>Conta ou gasto</span><input className="input" name="conta" placeholder="Mercado, luz, aluguel…" required /></label>
+        <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" placeholder="0,00" required /></label>
+        <label className="field"><span>Dia</span><input className="input" name="dia" inputMode="numeric" defaultValue={hoje.startsWith(month) ? Number(hoje.slice(8, 10)) : ""} /></label>
+        <label className="field"><span>Tipo</span><select className="input" name="tipo"><option>Variável</option><option>Fixa</option></select></label>
+        <label className="check"><input type="checkbox" name="pago" /> Já pago</label>
+        <label className="check full"><input type="checkbox" name="noCartao" /> Compra no cartão (vai para a fatura)</label>
+      </div>
+      <button className="btn primary">Adicionar</button>
+    </form>
+  );
+}
+
+export function GuardadoEdit({ month, guardado }: { month: string; guardado: number | null }) {
+  return (
+    <form action={saveGuardadoAction} className="row">
+      <input type="hidden" name="month" value={month} />
+      <label className="field grow">
+        <span>Guardado neste mês</span>
+        <input className="input" name="guardado" inputMode="decimal" defaultValue={fmtInput(guardado)} placeholder="0,00" />
+      </label>
+      <button className="btn primary" style={{ alignSelf: "end" }}>Salvar</button>
+    </form>
+  );
+}
+
+export function MetaEdit({ m, prazoPadrao }: { m?: Meta; prazoPadrao: string }) {
+  return (
+    <form action={saveMetaAction} className="edit">
+      {m && <input type="hidden" name="id" value={m.id} />}
+      <div className="fields">
+        <label className="field full"><span>Nome da meta</span><input className="input" name="nome" defaultValue={m?.nome} placeholder="Morar só, viagem, carro…" required /></label>
+        <label className="field"><span>Quanto quer juntar</span><input className="input" name="alvo" inputMode="decimal" defaultValue={fmtInput(m?.alvo)} placeholder="15.000" required /></label>
+        <label className="field"><span>Até quando</span><input className="input" type="month" name="prazo" defaultValue={m?.prazo ?? prazoPadrao} required /></label>
+        <label className="field full"><span>Quanto já tem para ela</span><input className="input" name="atual" inputMode="decimal" defaultValue={fmtInput(m?.atual)} placeholder="0,00" /></label>
+      </div>
+      <div className="btns">
+        <button className="btn primary">{m ? "Salvar" : "Criar meta"}</button>
+        {m && <button className="btn danger" formAction={deleteMetaAction}>Excluir</button>}
+      </div>
+    </form>
+  );
+}

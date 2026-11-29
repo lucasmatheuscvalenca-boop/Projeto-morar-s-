@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS, type Bill, type Income, type MonthRow, type Recurring, type RecurringPaid, type Settings } from "./finance";
+import type { Meta } from "./plano";
 import type { Doc } from "./store";
 
 /** Formato do arquivo de backup (o mesmo da importação da planilha). */
@@ -13,6 +14,7 @@ export interface Backup {
   bills: Bill[];
   holidays: { date: string; nome: string }[];
   settings: Settings;
+  metas?: Meta[];
 }
 
 export function docToBackup(d: Doc): Backup {
@@ -27,6 +29,7 @@ export function docToBackup(d: Doc): Backup {
     bills: d.bills,
     holidays: d.holidays,
     settings: d.settings,
+    metas: d.metas,
   };
 }
 
@@ -42,6 +45,7 @@ export function docFromBackup(b: Backup, base: Doc): Doc {
   base.bills = (b.bills ?? []).map((x) => ({ ...x, noCartao: Boolean(x.noCartao), origem: x.origem ?? "planilha", createdAt: x.createdAt ?? now }));
   base.holidays = b.holidays ?? [];
   base.settings = { ...DEFAULT_SETTINGS, ...(b.settings ?? {}) };
-  base.seq = { ...base.seq, income: max(base.incomes), recurring: max(base.recurring), bill: max(base.bills) };
+  if (Array.isArray(b.metas)) base.metas = b.metas;
+  base.seq = { ...base.seq, income: max(base.incomes), recurring: max(base.recurring), bill: max(base.bills), meta: max(base.metas ?? []) };
   return base;
 }

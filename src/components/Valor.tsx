@@ -4,12 +4,12 @@ import { Fragment } from "react";
  * Um valor em reais que o olhinho esconde. Os dois textos ficam no HTML e o CSS
  * mostra um ou outro conforme <html data-ocultar="1">, sem piscar ao abrir a página.
  */
-export function Valor({ texto }: { texto: string }) {
+export function Valor({ texto, simbolo = true }: { texto: string; simbolo?: boolean }) {
   if (texto === "—") return <>{texto}</>;
   return (
     <span className="valor">
       <span className="v-on">{texto}</span>
-      <span className="v-off" aria-label="valor escondido">R$ ••••</span>
+      <span className="v-off" aria-label="valor escondido">{simbolo ? "R$ ••••" : "••••"}</span>
     </span>
   );
 }

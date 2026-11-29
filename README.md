@@ -11,14 +11,16 @@ App de uso pessoal que faz o mesmo que a planilha *Controle Financeiro* (mesmas 
 
 ## Telas
 
-| Tela | O que tem (equivale na planilha) |
+Três abas embaixo, como as abas de uma planilha, mais o botão **+**. No topo de toda tela ficam o **olhinho** (esconde os valores) e a **engrenagem** (Ajustes).
+
+| Tela | O que tem |
 | --- | --- |
-| **Início** | Mês atual: gaste como quiser, recebido, a receber, pago, a pagar; meta do mês; total guardado e reserva de emergência; últimos lançamentos; lista de meses (aba *Início*) |
-| **Mês** | Tudo da aba do mês: ganhos (comissão de 10% automática, status, parcial), parcelas e contas fixas com “pago”, contas avulsas e gastos, compras no cartão, guardado e meta de 30%, contratos, comparativo com o mês anterior, dias úteis, projeção |
-| **Contas fixas e parcelas** | Cadastro único; cada mês mostra a parcela certa (2/3, 4/8…) sozinho |
-| **Resumo** | Totais e médias do período (médias só dos meses finalizados), meses que bateram os 30% |
-| **Lançar** | Campo rápido (escreve como no WhatsApp) ou formulário |
-| **Ajustes** | Notificações, WhatsApp, últimas alterações com “desfazer”, regras (10%, 30%, 6 meses, dia 15), feriados, backup |
+| **Mês** | O mês aberto (‹ › troca de mês): gaste como quiser, recebido, a receber, pago, a pagar, meta do mês e quanto guardar; tabelas de **Ganhos** e **Contas** com total (tocar no quadrado paga; tocar na linha edita), compras **no cartão** e os números do mês |
+| **Plano** | Próximos 6 meses em dois cenários (só o fixo e com a média de ganhos), parcelas que acabam e quanto liberam, reserva de emergência com data prevista, **metas** (quanto guardar por mês) e a simulação **E se…** |
+| **Resumo** | Só o que já aconteceu: médias dos meses fechados, mês a mês com total |
+| **+** | Anotar do jeito do WhatsApp, atalhos e os últimos lançamentos com **Desfazer** |
+| **Ajustes** | Aparência, notificações, WhatsApp, Claude, regras (10%, 30%, 6 meses, dia 15), feriados, backup — cada um num bloco fechado |
+| **Contas fixas e parcelas** | Cadastro único (aberto pelo Plano); cada mês mostra a parcela certa (2/3, 4/8…) sozinho |
 
 As regras são as da planilha: ganho = ganho manual ou 10% do valor do sistema; *preciso ganhar* = contas ÷ 0,7; *gaste como quiser* = (recebido − pago) − guardado; depois do dia 15, o que ficou a receber passa como “Saldo do mês anterior”; reserva = 6 × média das contas dos meses já começados; dias úteis com feriados nacionais (inclui Carnaval). Os testes em `tests/` conferem esses números com os da planilha.
 

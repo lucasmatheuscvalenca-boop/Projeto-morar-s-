@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Bill, Income, MonthRow, Recurring, RecurringPaid, Settings } from "./finance";
 import { DEFAULT_SETTINGS } from "./finance";
+import type { Meta } from "./plano";
 
 export type UndoOp =
   | { op: "deleteBill"; id: number }
@@ -52,7 +53,7 @@ export interface AiConfig {
 
 export interface Doc {
   v: 1;
-  seq: { income: number; recurring: number; bill: number; action: number };
+  seq: { income: number; recurring: number; bill: number; action: number; meta: number };
   months: (MonthRow & { createdAt?: string })[];
   incomes: Income[];
   recurring: Recurring[];
@@ -69,6 +70,8 @@ export interface Doc {
   ai: AiConfig;
   aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[] };
   theme?: string;
+  /** Metas do Plano (ex.: morar só). */
+  metas: Meta[];
 }
 
 export const DEFAULT_AI: AiConfig = { model: "claude-opus-5-5", limitUsd: 20, periodo: "total" };
@@ -76,7 +79,7 @@ export const DEFAULT_AI: AiConfig = { model: "claude-opus-5-5", limitUsd: 20, pe
 export function emptyDoc(): Doc {
   return {
     v: 1,
-    seq: { income: 0, recurring: 0, bill: 0, action: 0 },
+    seq: { income: 0, recurring: 0, bill: 0, action: 0, meta: 0 },
     months: [],
     incomes: [],
     recurring: [],
@@ -92,6 +95,7 @@ export function emptyDoc(): Doc {
     whatsapp: {},
     ai: { ...DEFAULT_AI },
     aiUsage: { totalUsd: 0, byMonth: {}, calls: 0, avisos: [] },
+    metas: [],
   };
 }
 
@@ -107,6 +111,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     whatsapp: { ...(d.whatsapp ?? {}) },
     ai: { ...base.ai, ...(d.ai ?? {}) },
     aiUsage: { ...base.aiUsage, ...(d.aiUsage ?? {}) },
+    metas: Array.isArray(d.metas) ? d.metas : [],
   } as Doc;
 }
 
