@@ -2,6 +2,7 @@
 import { useActionState, useState } from "react";
 import { loginAction } from "@/app/actions";
 import { EntrarComFaceId, useFaceIdDisponivel } from "@/components/FaceId";
+import { Logo } from "@/components/Marca";
 
 export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; faceId: boolean; pessoas?: boolean }) {
   const [state, action, pending] = useActionState(loginAction, undefined);
@@ -14,11 +15,8 @@ export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; f
         <EntrarComFaceId volta={volta} />
       ) : (
         <div className="stack login-topo">
-          <img src="/icons/icon-192.png" alt="" className="logo" />
-          <div>
-            <h1 style={{ margin: 0, fontSize: 22 }}>Meu Banqueiro</h1>
-            <div className="muted small">Acesso só seu.</div>
-          </div>
+          <h1 className="logo-titulo"><Logo altura={40} /></h1>
+          <div className="muted small">Acesso só seu.</div>
         </div>
       )}
       {senhaVisivel ? (

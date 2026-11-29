@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconAgenda, IconAjustes, IconBusca, IconChat, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
 import { Lancar } from "./Lancar";
+import { Anel, Logo } from "./Marca";
 
 type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
 
@@ -26,7 +27,7 @@ const semMenu = (p: string) => p.startsWith("/login") || p.startsWith("/privacid
 function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsapp?: boolean }) {
   return (
     <div className="conv-topo">
-      <span className="av" aria-hidden="true">MB</span>
+      <span className="av" aria-hidden="true"><Anel tamanho={22} /></span>
       <div className="grow">
         <b>Seu banqueiro</b>
         <span>{whatsapp ? "no WhatsApp e aqui no app" : "aqui no app, como no WhatsApp"}</span>
@@ -77,9 +78,8 @@ export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
   return (
     <>
       <aside className="side" aria-label="Menu">
-        <Link href="/" className="marca">
-          <img src="/icons/icon-192.png" alt="" width={30} height={30} />
-          <span>Meu Banqueiro</span>
+        <Link href="/" className="marca" aria-label="Meu Banqueiro, início">
+          <Logo altura={30} />
         </Link>
         <nav className="side-nav">
           {ABAS.map(link)}

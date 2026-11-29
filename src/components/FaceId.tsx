@@ -1,4 +1,5 @@
 "use client";
+import { Logo } from "./Marca";
 // Entrar com Face ID ou digital (passkeys). O servidor está em /api/webauthn.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -101,7 +102,7 @@ export function EntrarComFaceId({ volta }: { volta: string }) {
     <div className="stack faceid-entrar" style={{ gap: 14 }}>
       <button type="button" className="faceid-hero" onClick={entrar} disabled={busy} aria-label={rotulo}>
         <span className={`faceid-glifo ${busy ? "lendo" : ""}`}><IconFaceIdGrande /></span>
-        <b>Meu Banqueiro</b>
+        <Logo altura={28} className="logo-faceid" />
         <span className="muted small">{busy ? "Conferindo…" : dica}</span>
       </button>
       <button type="button" className="btn primary block faceid" onClick={entrar} disabled={busy}>
