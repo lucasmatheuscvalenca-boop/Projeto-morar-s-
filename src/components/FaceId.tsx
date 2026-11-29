@@ -89,15 +89,37 @@ export function EntrarComFaceId({ volta }: { volta: string }) {
     }
   }
 
+  const [aparelho, setAparelho] = useState<"iphone" | "android" | "outro">("iphone");
+  useEffect(() => {
+    const ua = navigator.userAgent;
+    setAparelho(/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iphone" : /Android/.test(ua) ? "android" : "outro");
+  }, []);
+  const rotulo = aparelho === "android" ? "Entrar com a digital" : "Entrar com Face ID";
+  const dica = aparelho === "android" ? "Toque e use a digital para entrar" : aparelho === "iphone" ? "Olhe para o iPhone para entrar" : "Use o Face ID ou a digital do aparelho";
+
   return (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className="stack faceid-entrar" style={{ gap: 14 }}>
+      <button type="button" className="faceid-hero" onClick={entrar} disabled={busy} aria-label={rotulo}>
+        <span className={`faceid-glifo ${busy ? "lendo" : ""}`}><IconFaceIdGrande /></span>
+        <b>Meu Banqueiro</b>
+        <span className="muted small">{busy ? "Conferindo…" : dica}</span>
+      </button>
       <button type="button" className="btn primary block faceid" onClick={entrar} disabled={busy}>
         <IconFaceId />
-        {busy ? "Entrando…" : "Entrar com Face ID"}
+        {busy ? "Entrando…" : rotulo}
       </button>
-      <div className="tiny muted" style={{ textAlign: "center" }}>ou digital, no Android</div>
       {erro && <div className="notice">{erro}</div>}
     </div>
+  );
+}
+
+/** O símbolo grande da tela de entrada. */
+function IconFaceIdGrande() {
+  return (
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 20V12a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8" />
+      <path d="M22 24v4M42 24v4M32 24v12h-3M24 44c5 4 11 4 16 0" />
+    </svg>
   );
 }
 

@@ -62,8 +62,8 @@ export function SttForm({ temChave, provedor }: { temChave: boolean; provedor: "
     <form action={action} className="stack">
       <label className="field"><span>Serviço</span>
         <select className="input" name="provedor" defaultValue={provedor}>
-          <option value="groq">Groq (Whisper) — grátis para uso pessoal</option>
-          <option value="openai">OpenAI (gpt-4o-mini-transcribe) — centavos por mês</option>
+          <option value="groq">Groq — grátis</option>
+          <option value="openai">OpenAI — centavos por mês</option>
         </select>
       </label>
       <label className="field"><span>Chave do serviço</span><input className="input" name="chave" type="password" autoComplete="off" placeholder={temChave ? "já salva · cole outra para trocar" : "gsk_… ou sk-…"} /></label>

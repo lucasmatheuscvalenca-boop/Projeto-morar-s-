@@ -526,6 +526,14 @@ dialog.folha.conversa .folha-corpo { height: 100%; max-height: none; display: fl
 .logo { width: 56px; height: 56px; border-radius: 14px; }
 .btn.faceid { gap: 8px; }
 .btn.faceid svg { width: 22px; height: 22px; }
+.login-topo { gap: 12px; }
+.faceid-hero { display: grid; place-items: center; gap: 8px; padding: 18px 0 8px; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.faceid-hero b { font-size: 19px; letter-spacing: -0.01em; }
+.faceid-glifo { display: grid; place-items: center; width: 84px; height: 84px; color: var(--tint); margin-bottom: 4px; }
+.faceid-glifo svg { width: 64px; height: 64px; }
+.faceid-glifo.lendo svg { animation: faceid-lendo 1.1s ease-in-out infinite; }
+@keyframes faceid-lendo { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.55; transform: scale(0.94); } }
+@media (prefers-reduced-motion: reduce) { .faceid-glifo.lendo svg { animation: none; } }
 
 @media (max-width: 360px) {
   .fields { grid-template-columns: 1fr; }
