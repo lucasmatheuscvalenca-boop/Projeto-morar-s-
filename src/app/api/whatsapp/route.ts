@@ -3,7 +3,7 @@ import { runText } from "@/lib/commands";
 import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, readDoc, trimTail } from "@/lib/store";
-import { extractMessages, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,6 +64,11 @@ export async function POST(req: NextRequest) {
     payload = JSON.parse(raw);
   } catch {
     return new NextResponse("json inválido", { status: 400 });
+  }
+
+  for (const st of extractStatuses(payload)) {
+    if (st.erro) console.error(`[whatsapp] mensagem ${st.status}: ${st.erro}`);
+    else console.log(`[whatsapp] mensagem ${st.status}`);
   }
 
   const msgs = extractMessages(payload).filter((m) => {

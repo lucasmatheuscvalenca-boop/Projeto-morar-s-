@@ -59,6 +59,20 @@ export function extractMessages(payload: any): IncomingMessage[] {
   return out;
 }
 
+/** Situação das mensagens que o app mandou (entregue, lida, falhou), para o registro do servidor. */
+export function extractStatuses(payload: any): { status: string; erro: string | null }[] {
+  const out: { status: string; erro: string | null }[] = [];
+  for (const entry of payload?.entry ?? []) {
+    for (const change of entry?.changes ?? []) {
+      for (const s of change?.value?.statuses ?? []) {
+        const e = s?.errors?.[0];
+        out.push({ status: String(s?.status ?? "?"), erro: e ? `(#${e.code}) ${e.title ?? ""} ${e.error_data?.details ?? e.message ?? ""}`.trim() : null });
+      }
+    }
+  }
+  return out;
+}
+
 async function graph(cfg: WaEffective, pathPart: string, init: { method?: string; body?: unknown; query?: Record<string, string>; token?: string } = {}) {
   const url = new URL(`${GRAPH}/${cfg.apiVersion}/${pathPart}`);
   for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
@@ -98,7 +112,7 @@ export async function sendText(cfg: WaEffective, to: string, text: string): Prom
         method: "POST",
         body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, type: "text", text: { preview_url: false, body: text.slice(0, 4000) } },
       });
-      if (i > 0) console.log(`[whatsapp] enviado no formato alternativo (tentativa ${i + 1})`);
+      console.log(i > 0 ? `[whatsapp] enviado no formato alternativo (tentativa ${i + 1})` : "[whatsapp] enviado");
       return;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
