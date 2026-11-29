@@ -517,6 +517,7 @@ dialog.folha.conversa .folha-corpo { height: 100%; max-height: none; display: fl
 .composer textarea.input { display: block; resize: none; height: 40px; max-height: 140px; overflow-y: auto; line-height: 1.4; padding: 9px 16px; font: inherit; font-size: 16px; }
 .bolha.boas-vindas { max-width: 92%; }
 .bolha.boas-vindas .modelo { display: block; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: var(--bg); font-size: 14.5px; line-height: 1.45; }
+.bolha.boas-vindas .modelo-dica { display: block; margin-top: 8px; color: var(--muted); font-size: 14.5px; }
 .usar-modelo { display: block; width: 100%; margin: 4px 0 4px; height: 38px; border: 0; border-radius: 12px; background: var(--tint); color: var(--tint-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 button.aviso-ajuste { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
 .enviar { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--tint); color: var(--tint-ink); display: grid; place-items: center; cursor: pointer; flex: none; }

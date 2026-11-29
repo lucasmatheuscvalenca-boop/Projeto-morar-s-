@@ -197,10 +197,16 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           <div className="bolha app boas-vindas">
             <div className="texto">
               <b>Vamos começar?</b> Cole aqui suas contas fixas e o seu salário, uma por linha, do seu jeito. Eu cadastro tudo de uma vez.
-              <span className="modelo">{MODELO_CADASTRO}</span>
-              Parcela: “celular 10x de 300” ou “carro 800, faltam 12”.
+              {temTexto ? (
+                <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”.</span>
+              ) : (
+                <>
+                  <span className="modelo">{MODELO_CADASTRO}</span>
+                  Parcela: “celular 10x de 300” ou “carro 800, faltam 12”.
+                </>
+              )}
             </div>
-            <button type="button" className="usar-modelo" onClick={() => escrever(MODELO_CADASTRO)}>Usar este modelo</button>
+            {!temTexto && <button type="button" className="usar-modelo" onClick={() => escrever(MODELO_CADASTRO)}>Usar este modelo</button>}
           </div>
         )}
         {enviando && (

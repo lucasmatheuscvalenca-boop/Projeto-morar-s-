@@ -81,7 +81,7 @@ export async function MesView({ mes }: { mes: string }) {
   const guardarChip =
     m.guardadoPct != null && m.guardadoPct >= 1 ? <Chip tone="good">Feito</Chip>
     : m.status === "finalizado" && m.guardadoPrevisto > 0 ? <Chip tone="bad">Faltou</Chip>
-    : m.status === "aberto" && diasParaFim <= 5 ? <Chip tone="warn">{diasParaFim <= 0 ? "Hoje" : diasParaFim === 1 ? "Falta 1 dia" : `Faltam ${diasParaFim} dias`}</Chip>
+    : m.status === "aberto" && diasParaFim <= 5 && m.guardadoPrevisto > 0.004 ? <Chip tone="warn">{diasParaFim <= 0 ? "Hoje" : diasParaFim === 1 ? "Falta 1 dia" : `Faltam ${diasParaFim} dias`}</Chip>
     : null;
   const totalAvulsas = m.avulsas.reduce((a, b) => a + b.valor, 0);
   const vs = m.comparativo;
@@ -198,14 +198,18 @@ export async function MesView({ mes }: { mes: string }) {
           <div><span className="l">A pagar</span><span className={`v ${m.aPagar > 0.004 ? "neg" : ""}`}><Valor texto={money(m.aPagar, { dash: true })} /></span></div>
         </div>
         <div className="grupo">
-          <div className="a-line">
-            <span>Meta do mês<span className="sub"><M v={m.precisoGanhar} /> para guardar {pct(s.metaGuardar)}</span></span>
-            {m.metaBatida ? (
-              <Chip tone="good">Batida</Chip>
-            ) : (
-              <span className="small muted">faltam <M v={m.precisoGanhar - m.ganhos} />{m.precisoPorDiaUtil != null && m.status === "aberto" ? <> · <M v={m.precisoPorDiaUtil} />/dia útil</> : null}</span>
-            )}
-          </div>
+          {/* sem contas nem ganhos ainda (conta nova), a meta não diz nada */}
+          {(m.precisoGanhar > 0.004 || m.ganhos > 0.004) && (
+            <div className="a-line">
+              <span>Meta do mês<span className="sub"><M v={m.precisoGanhar} /> para guardar {pct(s.metaGuardar)}</span></span>
+              {m.metaBatida ? (
+                <Chip tone="good">Batida</Chip>
+              ) : (
+                <span className="small muted">faltam <M v={m.precisoGanhar - m.ganhos} />{m.precisoPorDiaUtil != null && m.status === "aberto" ? <> · <M v={m.precisoPorDiaUtil} />/dia útil</> : null}</span>
+              )}
+            </div>
+          )}
+          {(m.guardadoPrevisto > 0.004 || guardado > 0.004) && (
           <Folha
             titulo={`Guardado em ${m.label.toLowerCase()}`}
             className="a-line"
@@ -229,6 +233,7 @@ export async function MesView({ mes }: { mes: string }) {
             </div>
             <div className="a-note">Também dá para mandar “guardei 1000” no WhatsApp.</div>
           </Folha>
+          )}
           {ehAtual && (
             <Folha
               titulo="Conferir com o saldo do banco"
