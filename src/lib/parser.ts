@@ -6,7 +6,7 @@ import { addDays, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { parseValor } from "./money";
 import { capitalize, fold } from "./text";
 
-export type Consulta = "resumo" | "contas" | "receber" | "gastos";
+export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado";
 
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean }
@@ -14,7 +14,7 @@ export type Intent =
   | { kind: "recebimento"; de: string; valor: number | null }
   | { kind: "guardar"; valor: number }
   | { kind: "contrato"; cliente: string; valor: number }
-  | { kind: "consulta"; tipo: Consulta }
+  | { kind: "consulta"; tipo: Consulta; filtro?: string }
   | { kind: "desfazer" }
   | { kind: "nada" }
   | { kind: "ajuda" }
@@ -47,7 +47,9 @@ function findAmounts(t: string): Amount[] {
   return out;
 }
 
-function pickAmount(list: Amount[]): Amount | null {
+function pickAmount(list: Amount[], f = ""): Amount | null {
+  // "corrida 99 23" / "99 pop 18": o 99 é o aplicativo, não o valor
+  if (list.length > 1) list = list.filter((a) => !(a.valor === 99 && !a.marked && !a.decimals && /^99$/.test(f.slice(a.start, a.end).trim())));
   if (!list.length) return null;
   return (
     list.find((a) => a.marked) ??
@@ -60,11 +62,11 @@ const RE = {
   nada: /^\s*(nada( hoje| por hoje| hj)?|hoje (eu )?nao gastei( nada)?|nao gastei( nada)?( hoje| hj)?|sem gastos?( hoje| hj)?|nenhum gasto( hoje| hj)?|zero (gasto|hoje)|dia sem gastos?)\s*[.!]*\s*$/,
   desfazer: /^\s*(desfaz|desfazer|desfaca|cancela|cancelar|undo|apaga(r)? (o )?ultimo|errei|volta)\b/,
   ajuda: /^\s*(oi+|ola|ajuda|menu|help|comandos|como funciona|\?|bom dia|boa tarde|boa noite|e ?ai|opa|start)\b/,
-  guardar: /\b(guardei|guardar|guardo|guardado|poupei|economizei|investi|reservei|separei|apliquei|coloquei na reserva)\b/,
+  guardar: /\b(guardei|guardar|guardo|guardado|poupei|economizei|investi|reservei|separei|apliquei|coloquei na reserva)\b|\b(botei|coloquei|mandei|joguei|transferi|passei)\b.*\b(na|pra|para a|pra a|no) (poupanca|reserva|investimento|cofrinho|caixinha)\b/,
   contrato: /\b(fechei|fechamos|fechou|contratos?|vendi)\b/,
   receber: /\b(recebi|recebido|recebemos|caiu|cairam|entrou|entraram|ganhei|me pagou|me pagaram|depositou|depositaram|me transferiu|me mandou)\b/,
   pagar: /\b(paguei|pagar|pago|quitei|quitar|paga)\b/,
-  gastoVerb: /\b(acabei de |acabo de |eu |ja )?(gastei|gastar|gasto|gastou|comprei|compra|comprar|saiu|sairam|foi|foram|torrei|desembolsei|paguei|pagar|pago|quitei|paga)\b/g,
+  gastoVerb: /\b(acabei de |acabo de |eu |ja )?(gastei|gastar|gasto|gastou|comprei|compra|comprar|saiu|sairam|foi|foram|torrei|desembolsei|paguei|pagar|pago|quitei|paga|tomei|comi|bebi|botei|coloquei|deu|custou|ficou em|ficou)\b/g,
   receberVerb: /\b(recebi|recebido|recebemos|caiu|cairam|entrou|entraram|ganhei|me pagou|me pagaram|pagou|pagaram|depositou|depositaram|me transferiu|me mandou)\b/g,
   guardarVerb: /\b(guardei|guardar|guardo|guardado|poupei|economizei|investi|reservei|separei|apliquei|coloquei na reserva|na reserva|na poupanca)\b/g,
   contratoVerb: /\b(fechei|fechamos|fechou|um|novo|contratos?|vendi|no valor|valor)\b/g,
@@ -120,6 +122,29 @@ function resolveDate(folded: string, today: string): string {
   return today;
 }
 
+/** "quanto gastei com mercado" → "mercado"; "quanto gastei esse mês" → "". */
+function filtroGasto(f: string): string {
+  const m = f.match(/\b(?:gastei|gastos?|gastando|foi|saiu)\b\s+(?:(?:ate agora|esse mes|este mes|no mes|nesse mes|neste mes|em|ate hoje)\s+)*(?:com|de|em|no|na|nos|nas)\s+(.+)$/);
+  if (!m) return "";
+  return m[1]
+    .replace(/[?!.]+/g, " ")
+    .replace(/\b(esse|este|nesse|neste|no|do) mes\b|\bate agora\b|\bate hoje\b|\bem (novembro|dezembro|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro)\b/g, " ")
+    .replace(/^(o|a|os|as)\s+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function consultaComFiltro(f: string): { tipo: Consulta; filtro?: string } | null {
+  if (/\b(meta|metas|guardei|guardado|guardar|poupanca|reserva|economizei)\b/.test(f) && /\b(quanto|qual|quais|como|minha|minhas|e a|e as|ja|falta|status|esta|ta)\b/.test(f)) return { tipo: "guardado" };
+  if (/\b(gastei|gastos?)\b.*\bhoje\b|\bhoje\b.*\b(gastei|gastos?)\b/.test(f)) return { tipo: "hoje" };
+  if (/\b(quanto|qual|quais|como|onde|mostra|me (manda|mostra|diz))\b.*\b(gastei|gastos?|gastando)\b|\b(gastos?|gastei) (com|de|em|por) |\bcategorias?\b|\bonde (mais )?gastei\b/.test(f)) {
+    const filtro = filtroGasto(f);
+    return filtro ? { tipo: "categorias", filtro } : { tipo: "categorias" };
+  }
+  const c = consulta(f);
+  return c ? { tipo: c } : null;
+}
+
 function consulta(f: string): Consulta | null {
   if (/\b(a receber|receber|quem (me )?deve|falta receber|pendentes?)\b/.test(f)) return "receber";
   if (/\b(contas|a pagar|boletos?|vencimentos?|vence|falta pagar|o que falta)\b/.test(f)) return "contas";
@@ -136,14 +161,32 @@ function segmentKind(f: string): Kind | null {
   if (RE.receber.test(f) && !/\bpaguei\b/.test(f)) return "recebimento";
   if (/\b(fulano|ele|ela|cliente)\b.*\bpagou\b/.test(f) || /\bpagaram\b/.test(f)) return "recebimento";
   if (RE.pagar.test(f)) return "pagar";
-  if (/\b(gastei|gastar|gasto|comprei|compra|saiu|torrei)\b/.test(f)) return "gasto";
+  if (/\b(gastei|gastar|gasto|comprei|compra|saiu|torrei|almocei|jantei|lanchei|abasteci|tomei|comi|bebi)\b/.test(f)) return "gasto";
   return null;
 }
 
-function parseSegment(original: string, today: string, inherited: Kind | null): Intent | null {
+// Verbos que já dizem o que foi: "almocei 32 no japa" vira "Almoço no japa".
+const VERBO_NOME: [RegExp, string][] = [
+  [/\balmocei\b/i, "almoço"],
+  [/\bjantei\b/i, "jantar"],
+  [/\blanchei\b/i, "lanche"],
+  [/\b(abasteci|enchi o tanque)\b/i, "combustível"],
+  [/\bfiz (a )?feira\b/i, "feira"],
+  [/\bfiz (o )?mercado\b|\bfiz (as )?compras do m[eê]s\b/i, "mercado"],
+  [/\bcortei o cabelo\b/i, "cabelo"],
+];
+
+function normalizar(texto: string): string {
+  let t = texto;
+  for (const [re, nome] of VERBO_NOME) t = t.replace(re, nome);
+  return t;
+}
+
+function parseSegment(texto: string, today: string, inherited: Kind | null): Intent | null {
+  const original = normalizar(texto);
   const f = fold(original);
   const amounts = findAmounts(f);
-  const amt = pickAmount(amounts);
+  const amt = pickAmount(amounts, f);
   const kind = segmentKind(f) ?? inherited;
   const amtSpan: [number, number][] = amt ? [[amt.start, amt.end]] : [];
 
@@ -211,8 +254,9 @@ export function parseMessage(text: string, today: string): Intent[] {
   if (!hasAmount) {
     if (RE.ajuda.test(f) && f.length < 25) return [{ kind: "ajuda" }];
     const acao = /^\s*(eu |ja |acabei de )?(paguei|quitei|recebi|caiu|entrou|me pagou|me pagaram|ganhei)\b/.test(f);
+    const cf = consultaComFiltro(f);
+    if (cf && !acao) return [{ kind: "consulta", ...cf }];
     const c = consulta(f);
-    if (c && !acao) return [{ kind: "consulta", tipo: c }];
     const k = segmentKind(f);
     if (k === "pagar" || k === "recebimento") {
       const it = parseSegment(raw, today, null);

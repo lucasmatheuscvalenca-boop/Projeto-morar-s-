@@ -12,7 +12,8 @@ import { mutate } from "./store";
 const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato",
-    "resumo", "contas", "a_receber", "gastos", "desfazer", "ajuda", "desconhecido",
+    "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado",
+    "nada_hoje", "desfazer", "ajuda", "desconhecido",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
@@ -38,7 +39,11 @@ Tipos de ação:
 - recebimento: ele recebeu dinheiro. Em "descricao" use o nome exato do ganho da lista quando algum combinar (ex.: "recebi do Silva" -> "Dr. Silva"); senão, de quem ou do quê recebeu. "valor" null se ele não disse quanto.
 - guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto.
 - contrato: ele fechou um contrato novo. "descricao" é o nome do cliente e "valor" o valor do contrato.
-- resumo, contas, a_receber, gastos: ele pergunta como está o mês, quais contas faltam pagar, o que falta receber, ou quais foram os últimos gastos.
+- resumo, contas, a_receber, gastos: ele pergunta como está o mês, quais contas faltam pagar, o que falta receber, ou quais foram os últimos lançamentos.
+- gastos_por_categoria: ele pergunta quanto gastou no mês, no total ou com algo ("quanto gastei com mercado?"). Em "descricao" vai a categoria ou o item perguntado ("Mercado", "Uber"); null para o total.
+- gastos_hoje: ele pergunta quanto gastou hoje.
+- guardado: ele pergunta quanto guardou, da reserva ou das metas.
+- nada_hoje: ele avisa que não gastou nada hoje.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -108,6 +113,18 @@ export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: stri
         break;
       case "a_receber":
         intents.push({ kind: "consulta", tipo: "receber" });
+        break;
+      case "gastos_por_categoria":
+        intents.push(desc ? { kind: "consulta", tipo: "categorias", filtro: desc } : { kind: "consulta", tipo: "categorias" });
+        break;
+      case "gastos_hoje":
+        intents.push({ kind: "consulta", tipo: "hoje" });
+        break;
+      case "guardado":
+        intents.push({ kind: "consulta", tipo: "guardado" });
+        break;
+      case "nada_hoje":
+        intents.push({ kind: "nada" });
         break;
       case "desfazer":
         intents.push({ kind: "desfazer" });

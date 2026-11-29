@@ -8,8 +8,9 @@ import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
 import { mutate, readDoc, type Doc, type UndoOp, trimTail } from "./store";
-import { bestMatch, plain } from "./text";
-import { categorizar } from "./categorias";
+import { bestMatch, fold, plain } from "./text";
+import { CATEGORIAS, categorizar } from "./categorias";
+import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
@@ -28,8 +29,10 @@ recebi 900 do Dr. Silva
 fechei contrato de 15 mil com Dr. Fulano
 guardei 1000
 
-*Consultas*
+*Perguntas*
 resumo · contas · a receber · gastos
+quanto gastei esse mês? · quanto gastei com mercado?
+quanto gastei hoje? · e a minha meta?
 
 *nada hoje* avisa que não gastou nada (e os lembretes param por hoje).
 *desfazer* apaga o último lançamento.`;
@@ -89,6 +92,76 @@ function gastosTexto(m: MonthView): string {
   return `*Últimos lançamentos · ${m.label}*\n${linhas.join("\n")}`;
 }
 
+const barra = (r: number) => {
+  const n = Math.max(0, Math.min(10, Math.round(r * 10)));
+  return "█".repeat(n) + "░".repeat(10 - n);
+};
+
+/** "quanto gastei esse mês?" e "quanto gastei com mercado?" */
+function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?: string): string {
+  const mes = m.label.split(" ")[0].toLowerCase();
+  const lim = (cat: string, total: number) => {
+    const l = limites[cat];
+    return l && l > 0 ? ` de ${money(l)} (${pct(total / l)})` : "";
+  };
+  if (filtro) {
+    const f = fold(filtro).trim();
+    const cat =
+      CATEGORIAS.find((c) => fold(c) === f || fold(c).startsWith(f) || f.startsWith(fold(c))) ??
+      (categorizar(filtro) !== "Outros" ? categorizar(filtro) : undefined);
+    if (cat) {
+      const g = m.porCategoria.find((x) => x.categoria === cat);
+      if (!g || g.total <= 0.004) return `Nada em *${cat}* em ${mes} até agora.${limites[cat] ? ` O limite é ${money(limites[cat])}.` : ""}`;
+      const itens = [...g.itens].sort((a, b) => b.valor - a.valor).slice(0, 8).map((i) => `${i.nome}: ${money(i.valor)}${i.cartao ? " (cartão)" : ""}`);
+      const l = limites[cat];
+      const sobra = l && l > 0 ? (g.total <= l ? `\nAinda cabem ${money(l - g.total)} no limite.` : `\nPassou ${money(g.total - l)} do limite.`) : "";
+      return `*${cat} · ${mes}*: ${money(g.total)}${lim(cat, g.total)}${l ? `\n${barra(g.total / l)}` : ""}\n\n${itens.join("\n")}${g.itens.length > 8 ? `\n… e mais ${g.itens.length - 8}` : ""}${sobra}`;
+    }
+    // Não é categoria: procura pelo nome do gasto ("quanto gastei com uber")
+    const achados = m.porCategoria.flatMap((g) => g.itens).filter((i) => fold(i.nome).includes(f));
+    if (achados.length) {
+      const total = r2(achados.reduce((a, i) => a + i.valor, 0));
+      return `*“${filtro}” · ${mes}*: ${money(total)} em ${achados.length} ${achados.length === 1 ? "lançamento" : "lançamentos"}.`;
+    }
+    return `Não achei gastos com “${filtro}” em ${mes}.`;
+  }
+  const grupos = m.porCategoria.filter((g) => g.total > 0.004).sort((a, b) => b.total - a.total);
+  if (!grupos.length) return `Nenhum gasto em ${mes} ainda.`;
+  const total = r2(grupos.reduce((a, g) => a + g.total, 0));
+  const linhas = grupos.map((g) => `${g.categoria}: ${money(g.total)}${lim(g.categoria, g.total)}`);
+  return `*Gastos de ${mes} por categoria*\n${linhas.join("\n")}\nTotal *${money(total)}*${m.totalCartao ? `\n(inclui ${money(m.totalCartao)} no cartão, que entra na fatura)` : ""}\n\nPara ver uma: "quanto gastei com mercado?"`;
+}
+
+/** "quanto gastei hoje?" */
+function hojeTexto(m: MonthView, today: string): string {
+  const dia = parseISO(today).d;
+  const doDia = [...m.avulsas, ...m.comprasCartao].filter((b) => b.dia === dia && b.origem !== "planilha");
+  if (!doDia.length) return `Nada lançado hoje ainda. Se não gastou nada, mande "nada hoje".`;
+  const total = r2(doDia.reduce((a, b) => a + b.valor, 0));
+  const linhas = doDia.map((b) => `${b.conta}: ${money(b.valor)}${b.noCartao ? " (cartão)" : ""}`);
+  return `*Hoje*\n${linhas.join("\n")}\nTotal *${money(total)}*\n\nGaste como quiser no mês: ${money(m.gasteComoQuiser)}`;
+}
+
+/** "quanto já guardei?" e "e a minha meta?" */
+function guardadoTexto(d: Doc, c: Computed, m: MonthView): string {
+  const mes = m.label.split(" ")[0].toLowerCase();
+  const g = m.guardado ?? 0;
+  const linhas = [
+    `*Guardado em ${mes}*: ${money(g)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPrevisto ? g / m.guardadoPrevisto : 0)})`,
+    `Guardado até agora, somando os meses: ${money(c.overview.totalGuardado)}`,
+  ];
+  if (c.overview.metaReserva > 0) linhas.push(`Reserva de emergência: ${pct(c.overview.reservaPct ?? 0)} de ${money(c.overview.metaReserva)}`);
+  const p = computePlano(datasetOf(d), c, d.metas);
+  if (p.metas.length) {
+    linhas.push("", "*Metas*");
+    for (const mt of p.metas) {
+      const estado = mt.pct >= 1 ? "pronta" : mt.atrasada ? "o prazo passou" : `guarde ${money(mt.porMes)} por mês`;
+      linhas.push(`${mt.nome}: ${money(mt.atual)} de ${money(mt.alvo)} (${pct(mt.pct)}) · ${estado}`);
+    }
+  } else linhas.push("", `Você ainda não tem metas. Crie no app, na aba Plano (ex.: morar só).`);
+  return linhas.join("\n");
+}
+
 interface Step {
   line: string;
   undo: UndoOp[];
@@ -124,11 +197,14 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     case "ajuda":
       return AJUDA;
     case "desconhecido":
-      return `Não entendi. Tente algo como *gastei 50 no mercado*, *paguei o telefone* ou *resumo*. Mande *ajuda* para ver os exemplos.`;
+      return `Não entendi. Escreva com o valor, do seu jeito: *almocei 32 no japa*, *uber 18*, *paguei a luz*, *recebi 900 do Dr. Silva*. Ou pergunte: *quanto gastei esse mês?* Mande *ajuda* para ver mais.`;
     case "consulta":
       if (it.tipo === "contas") return contasTexto(cur);
       if (it.tipo === "receber") return receberTexto(cur);
       if (it.tipo === "gastos") return gastosTexto(cur);
+      if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro);
+      if (it.tipo === "hoje") return hojeTexto(cur, today);
+      if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
       return resumoTexto(cur);
     case "nada": {
       ops.atividade(d);

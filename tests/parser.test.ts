@@ -88,3 +88,28 @@ test("acha a conta certa pelo nome", () => {
   assert.equal(bestMatch("salário", ganhos, (x) => x), "Fixo mensal");
   assert.equal(bestMatch("bonus", ganhos, (x) => x), "Bônus");
 });
+
+test("jeitos livres de escrever, sem o Claude", () => {
+  let g = one("almocei 32 conto no japa");
+  assert.deepEqual([g.kind, g.valor, g.descricao], ["gasto", 32, "Almoço no japa"]);
+  g = one("abasteci 150");
+  assert.deepEqual([g.kind, g.valor, g.descricao], ["gasto", 150, "Combustível"]);
+  g = one("pizza deu 45");
+  assert.deepEqual([g.valor, g.descricao], [45, "Pizza"]);
+  g = one("tomei um açaí de 15");
+  assert.deepEqual([g.valor, g.descricao], [15, "Açaí"]);
+  g = one("corrida 99 23");
+  assert.deepEqual([g.kind, g.valor], ["gasto", 23]);
+  g = one("botei 500 na poupança");
+  assert.deepEqual([g.kind, g.valor], ["guardar", 500]);
+});
+
+test("perguntas", () => {
+  assert.deepEqual(one("quanto gastei com mercado esse mês?"), { kind: "consulta", tipo: "categorias", filtro: "mercado" });
+  assert.deepEqual(one("quanto gastei esse mes"), { kind: "consulta", tipo: "categorias" });
+  assert.deepEqual(one("quanto gastei hoje?"), { kind: "consulta", tipo: "hoje" });
+  assert.deepEqual(one("quanto já guardei"), { kind: "consulta", tipo: "guardado" });
+  assert.deepEqual(one("e a minha meta?"), { kind: "consulta", tipo: "guardado" });
+  assert.deepEqual(one("quanto posso gastar hoje?"), { kind: "consulta", tipo: "resumo" });
+  assert.deepEqual(one("o que falta pagar"), { kind: "consulta", tipo: "contas" });
+});

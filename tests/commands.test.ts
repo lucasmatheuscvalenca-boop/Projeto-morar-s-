@@ -51,6 +51,24 @@ test("gasto, cartão, pagar, receber, guardar e desfazer pelo texto", async () =
   assert.equal(r.changed, false);
 });
 
+test("perguntas respondidas sem o Claude", async () => {
+  const { runText } = await import("../src/lib/commands");
+  let r = await runText("almocei 32 conto no japa", { source: "whatsapp", today: T });
+  assert.match(r.reply, /Anotado: \*R\$ 32,00\* · Almoço no japa \(Alimentação\)/);
+  r = await runText("quanto gastei com mercado esse mês?", { source: "whatsapp", today: T });
+  assert.match(r.reply, /\*Mercado · novembro\*/);
+  assert.match(r.reply, /R\$ 45,90/);
+  r = await runText("quanto gastei esse mês?", { source: "whatsapp", today: T });
+  assert.match(r.reply, /Gastos de novembro por categoria/);
+  assert.match(r.reply, /Alimentação: R\$/);
+  r = await runText("quanto gastei hoje?", { source: "whatsapp", today: T });
+  assert.match(r.reply, /Almoço no japa: R\$ 32,00/);
+  r = await runText("e a minha meta?", { source: "whatsapp", today: T });
+  assert.match(r.reply, /Guardado em novembro/);
+  assert.equal(r.changed, false);
+  await runText("desfazer", { source: "whatsapp", today: T });
+});
+
 test("gravações ao mesmo tempo não se perdem", async () => {
   const { act, ops, getComputed } = await import("../src/lib/repo");
   await Promise.all(
