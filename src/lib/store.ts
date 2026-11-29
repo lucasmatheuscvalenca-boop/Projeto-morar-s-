@@ -45,6 +45,8 @@ export interface WhatsappConfig {
   checkedAt?: string;
   /** O número exato do seu WhatsApp como a Meta manda (no Brasil pode vir sem o 9). */
   waId?: string;
+  /** ID do seu WhatsApp nesta empresa (BSUID). A Meta pode mandar só ele, sem o número, se você usar nome de usuário. */
+  userId?: string;
 }
 
 export interface AiConfig {

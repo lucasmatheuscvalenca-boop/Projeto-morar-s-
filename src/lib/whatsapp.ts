@@ -38,7 +38,9 @@ export function normalizeBR(n: string): string {
 
 export interface IncomingMessage {
   id: string;
+  /** Número de quem mandou; pode vir vazio quando a Meta manda só o ID (BSUID). */
   from: string;
+  userId?: string;
   type: string;
   text: string;
 }
@@ -52,7 +54,7 @@ export function extractMessages(payload: any): IncomingMessage[] {
         if (m.type === "text") text = m.text?.body ?? "";
         else if (m.type === "button") text = m.button?.text ?? "";
         else if (m.type === "interactive") text = m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? "";
-        out.push({ id: String(m.id), from: String(m.from), type: String(m.type), text });
+        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: m.user_id ? String(m.user_id) : undefined, type: String(m.type), text });
       }
     }
   }

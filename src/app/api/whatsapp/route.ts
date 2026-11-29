@@ -25,6 +25,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
     if (d.waSeen.includes(msg.id)) return false;
     d.waSeen = trimTail([...d.waSeen, msg.id], 300);
     if (msg.from && d.whatsapp.waId !== msg.from) d.whatsapp.waId = msg.from;
+    if (msg.from && msg.userId && d.whatsapp.userId !== msg.userId) d.whatsapp.userId = msg.userId;
     return true;
   });
   if (!nova) return;
@@ -52,7 +53,8 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
 
 export async function POST(req: NextRequest) {
   const raw = await req.text();
-  const cfg = waConfig(await readDoc());
+  const doc = await readDoc();
+  const cfg = waConfig(doc);
   if (cfg.appSecret) {
     if (!verifySignature(raw, req.headers.get("x-hub-signature-256"), cfg.appSecret)) return new NextResponse("assinatura inválida", { status: 401 });
   } else if (process.env.NODE_ENV === "production") {
@@ -72,7 +74,10 @@ export async function POST(req: NextRequest) {
   }
 
   const msgs = extractMessages(payload).filter((m) => {
-    const ok = cfg.allowedNumber ? sameNumber(m.from, cfg.allowedNumber) : process.env.NODE_ENV !== "production";
+    // Pelo número; ou pelo ID do WhatsApp (BSUID) já visto junto com o seu número antes
+    const ok = cfg.allowedNumber
+      ? (m.from !== "" && sameNumber(m.from, cfg.allowedNumber)) || (!!m.userId && m.userId === doc.whatsapp.userId)
+      : process.env.NODE_ENV !== "production";
     if (!ok) console.warn("[whatsapp] mensagem ignorada de número não autorizado");
     return ok;
   });
