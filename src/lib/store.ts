@@ -167,17 +167,30 @@ function blobDriver(): Driver {
   return {
     name: "blob",
     async read() {
-      const { get } = await import("@vercel/blob");
-      // O Next memoriza GETs iguais dentro da mesma requisição: o sinal e o cabeçalho
-      // únicos garantem que cada leitura vá mesmo até o armazenamento.
-      const r = await get(BLOB_PATH, {
-        access: "private",
-        useCache: false,
-        abortSignal: new AbortController().signal,
-        headers: { "x-leitura": crypto.randomUUID() },
-      });
-      if (!r || r.statusCode !== 200 || !r.stream) return { text: null, etag: null };
-      return { text: await new Response(r.stream).text(), etag: r.blob.etag };
+      const { get, head, BlobNotFoundError } = await import("@vercel/blob");
+      // A etag vem do head() (a mesma que o put() entende); o conteúdo vem do get() direto da origem.
+      // Se o conteúdo vier mais velho que a etag, lê de novo.
+      for (let i = 0; i < 4; i++) {
+        let meta;
+        try {
+          meta = await head(BLOB_PATH);
+        } catch (e) {
+          if (e instanceof BlobNotFoundError) return { text: null, etag: null };
+          throw e;
+        }
+        const r = await get(BLOB_PATH, {
+          access: "private",
+          useCache: false,
+          abortSignal: new AbortController().signal,
+          headers: { "x-leitura": crypto.randomUUID() },
+        });
+        if (!r || r.statusCode !== 200 || !r.stream) return { text: null, etag: null };
+        const text = await new Response(r.stream).text();
+        const atrasado = r.blob.uploadedAt.getTime() + 1000 < meta.uploadedAt.getTime();
+        if (!atrasado) return { text, etag: meta.etag };
+        await new Promise((res) => setTimeout(res, 300 * (i + 1)));
+      }
+      throw new Conflict("leitura atrasada");
     },
     async write(text, etag) {
       const { put, BlobPreconditionFailedError } = await import("@vercel/blob");
