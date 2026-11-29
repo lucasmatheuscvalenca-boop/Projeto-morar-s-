@@ -2,7 +2,8 @@ import { docFromBackup, docToBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, todayISO } from "./dates";
 import { r2 } from "./money";
 import { computeAll, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
-import { mutate, nextId, readDoc, trimTail, type Doc, type UndoOp } from "./store";
+import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
+import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 
 export type { UndoOp } from "./store";
 export type { Backup } from "./backup";
@@ -26,9 +27,12 @@ export function datasetOf(d: Doc): Dataset {
 export async function getComputed(today: string = todayISO()): Promise<{ doc: Doc; ds: Dataset; c: Computed }> {
   const key = monthKeyOf(today);
   let doc = await readDoc();
-  if (!doc.months.some((m) => m.key === key)) {
+  // correções pedidas pelo administrador rodam uma vez, nos dados dele
+  const migrar = temMigracaoPendente(doc, today) && (await usuarioAtual()) === ADMIN;
+  if (!doc.months.some((m) => m.key === key) || migrar) {
     doc = await mutate((d) => {
       ops.ensureMonth(d, key);
+      if (migrar) aplicarMigracoes(d, today);
       return d;
     });
   }

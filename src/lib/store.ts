@@ -145,6 +145,8 @@ export interface Doc {
   ajusteMeses?: AjusteMesesInfo;
   /** O antigo Morar Só já virou um plano. */
   morarVirouPlano?: boolean;
+  /** Correções de dados já aplicadas (cada uma roda uma vez só). */
+  migracoes?: string[];
   /** Só no documento do administrador: as outras pessoas que usam o app. */
   usuarios?: Usuario[];
 }
