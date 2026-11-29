@@ -204,8 +204,15 @@ function blobDriver(): Driver {
         });
         return res.etag || null;
       } catch (e) {
-        if (e instanceof BlobPreconditionFailedError) throw new Conflict("alterado por outra requisição");
-        throw e;
+        if (!(e instanceof BlobPreconditionFailedError) || !etag) throw e;
+        // Conflito de verdade só se a etag mudou desde a leitura. Se não mudou, a recusa foi
+        // da comparação (formato da etag): grava sem a condição, o app tem um usuário só.
+        const { head } = await import("@vercel/blob");
+        const agora = await head(BLOB_PATH).catch(() => null);
+        if (!agora || agora.etag !== etag) throw new Conflict("alterado por outra requisição");
+        console.warn("[dados] ifMatch recusado com a etag atual; gravando sem condição");
+        const res = await put(BLOB_PATH, text, { access: "private", contentType: "application/json", allowOverwrite: true, cacheControlMaxAge: 60 });
+        return res.etag || null;
       }
     },
     async backup(name, text) {
