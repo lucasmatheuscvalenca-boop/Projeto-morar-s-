@@ -76,18 +76,37 @@ async function graph(cfg: WaEffective, pathPart: string, init: { method?: string
   return json;
 }
 
+/** Número brasileiro com e sem o 9 depois do DDD (a Meta às vezes usa um, às vezes o outro). */
+export function variantesBR(n: string): string[] {
+  const d = digits(n);
+  if (d.startsWith("55") && d.length === 12) return [d, `${d.slice(0, 4)}9${d.slice(4)}`];
+  if (d.startsWith("55") && d.length === 13 && d[4] === "9") return [d, `${d.slice(0, 4)}${d.slice(5)}`];
+  return [d];
+}
+
 export async function sendText(cfg: WaEffective, to: string, text: string): Promise<void> {
   if (!cfg.token || !cfg.phoneNumberId) {
     console.log("[whatsapp] não configurado — mensagem não enviada:", text.slice(0, 200));
     return;
   }
-  try {
-    await graph(cfg, `${cfg.phoneNumberId}/messages`, {
-      method: "POST",
-      body: { messaging_product: "whatsapp", recipient_type: "individual", to: digits(to), type: "text", text: { preview_url: false, body: text.slice(0, 4000) } },
-    });
-  } catch (e) {
-    console.error("[whatsapp] erro ao enviar:", e instanceof Error ? e.message : e);
+  // Tenta o número como veio; se a Meta disser que não está na lista de permitidos
+  // (#131030, comum no Brasil por causa do 9), tenta o outro formato e o número cadastrado.
+  const candidatos = [...new Set([...variantesBR(to), ...(cfg.allowedNumber ? variantesBR(cfg.allowedNumber) : [])])];
+  for (const [i, numero] of candidatos.entries()) {
+    try {
+      await graph(cfg, `${cfg.phoneNumberId}/messages`, {
+        method: "POST",
+        body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, type: "text", text: { preview_url: false, body: text.slice(0, 4000) } },
+      });
+      if (i > 0) console.log(`[whatsapp] enviado no formato alternativo (tentativa ${i + 1})`);
+      return;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!msg.includes("131030") || i === candidatos.length - 1) {
+        console.error("[whatsapp] erro ao enviar:", msg);
+        return;
+      }
+    }
   }
 }
 
