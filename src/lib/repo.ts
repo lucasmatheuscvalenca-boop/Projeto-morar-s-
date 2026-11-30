@@ -1,5 +1,5 @@
 import { docFromBackup, docToBackup, type Backup } from "./backup";
-import { addMonths, isMonthKey, monthKeyOf, monthName, todayISO } from "./dates";
+import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { computeAll, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
@@ -31,19 +31,30 @@ export async function getComputed(today: string = todayISO()): Promise<{ doc: Do
   const key = monthKeyOf(today);
   let doc = await readDoc();
   // correções pedidas pelo administrador rodam uma vez, nos dados dele
-  const migrar = temMigracaoPendente(doc, today) && (await usuarioAtual()) === ADMIN;
+  const admin = (await usuarioAtual()) === ADMIN;
+  const migrar = temMigracaoPendente(doc, today) && admin;
   // VR/VA que ficou como conta fixa ou gasto vira ganho (e o app confirma com a pessoa na conversa)
   const vr = temVrErrado(doc);
-  if (!doc.months.some((m) => m.key === key) || migrar || vr) {
+  // o dia em que a pessoa começou (só para as outras pessoas: os meses do administrador não mudam)
+  const comeco = !admin && !doc.settings.comecoEm;
+  if (!doc.months.some((m) => m.key === key) || migrar || vr || comeco) {
     doc = await mutate((d) => {
       ops.ensureMonth(d, key);
       if (migrar) aplicarMigracoes(d, today);
       if (temVrErrado(d)) corrigirVr(d, today);
+      if (!admin && !d.settings.comecoEm) d.settings.comecoEm = diaDoComeco(d, today);
       return d;
     });
   }
   const ds = datasetOf(doc);
   return { doc, ds, c: computeAll(ds, today) };
+}
+
+/** O dia em que a pessoa começou: o dia em que o primeiro mês dela foi criado no app (ou hoje). */
+export function diaDoComeco(d: Doc, today: string): string {
+  const primeiro = [...d.months].sort((a, b) => a.key.localeCompare(b.key))[0];
+  const dia = primeiro?.createdAt ? new Date(primeiro.createdAt).toLocaleDateString("sv-SE", { timeZone: TIMEZONE }) : "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia <= today ? dia : today;
 }
 
 export async function loadDataset(): Promise<Dataset> {
@@ -229,7 +240,7 @@ export const ops = {
   },
 
   /** Começar do zero: apaga o que é financeiro (contas, ganhos, gastos, extratos lidos, conversa) e mantém o login, os avisos e o Face ID. */
-  recomecar(d: Doc): void {
+  recomecar(d: Doc, hoje: string = todayISO()): void {
     d.months = [];
     d.incomes = [];
     d.recurring = [];
@@ -249,6 +260,8 @@ export const ops = {
     delete d.revisaoExtrato;
     delete d.cartaoPendente;
     delete d.confirmarVR;
+    // começou de novo hoje: se for depois do dia 15, este mês conta o que guardar de fato e os 30% valem a partir do próximo
+    d.settings.comecoEm = hoje;
   },
 
   applyUndo(d: Doc, op: UndoOp): void {

@@ -89,7 +89,15 @@ export interface Settings {
   cartao?: CartaoConfig | null;
   /** Como a pessoa recebe: só salário (CLT) ou salário e comissões. Vazio: administrador = comissões, outras pessoas = CLT. */
   perfil?: "clt" | "comissao";
+  /** Dia em que a pessoa começou a usar o app (ou começou do zero), AAAA-MM-DD. */
+  comecoEm?: string;
 }
+
+/**
+ * Quem começa a usar o app depois deste dia já gastou quase todo o mês antes de chegar.
+ * Nesse primeiro mês o app conta o que a pessoa guardou de fato, sem descontar dos 30% que já não dava para guardar.
+ */
+export const DIA_COMECO_TARDE = 15;
 
 export interface CartaoConfig {
   /** Dia em que a fatura fecha (compras a partir dele vão para a próxima). */
@@ -201,6 +209,8 @@ export interface MonthView {
   contas: number; // D20
   guardado: number | null; // B23
   guardadoPrevisto: number; // D23
+  /** Primeiro mês, começado depois do dia 15: o livre conta o que foi guardado de fato, e os 30% valem a partir do mês seguinte. */
+  comeco: boolean;
   guardadoPct: number | null; // D24
   recebido: number; // B27
   aReceber: number; // D27
@@ -414,6 +424,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const guardado = m.guardado;
     const guardadoN = guardado ?? 0;
     const guardadoPrevisto = r2(ganhos * s.metaGuardar);
+    const comeco = Boolean(s.comecoEm && s.comecoEm.slice(0, 7) === key && Number(s.comecoEm.slice(8, 10)) > DIA_COMECO_TARDE);
     const recebido = sum(incomes.map((i) => i.recebido));
     const aReceber = r2(ganhos - recebido);
     const restante = r2(recebido - pago);
@@ -447,6 +458,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       contas,
       guardado,
       guardadoPrevisto,
+      comeco,
       guardadoPct: guardadoPrevisto === 0 ? null : guardadoN / guardadoPrevisto,
       recebido,
       aReceber,
@@ -531,6 +543,8 @@ export interface Resumo {
   custosVar: number | null;
   mesesBateram: string;
   finalizados: number;
+  /** Meses fechados que contam para "guardou os 30%" (o primeiro mês começado no fim não conta). */
+  comMeta: number;
 }
 
 /** Aba "Resumo": totais e médias (as médias só contam meses finalizados). */
@@ -545,7 +559,8 @@ export function computeResumo(views: MonthView[], s: Settings): Resumo {
       guardado: g,
       meta: v.guardadoPrevisto,
       pct: v.ganhos === 0 ? null : g / v.ganhos,
-      bateu: v.status !== "finalizado" ? null : g >= v.guardadoPrevisto,
+      // o primeiro mês, começado no fim, não conta para "bateu os 30%"
+      bateu: v.status !== "finalizado" || v.comeco ? null : g >= v.guardadoPrevisto,
       status: v.status,
       acumulado: v.guardadoAcumulado,
       saldoRepassado: v.saldoRepassado,
@@ -558,6 +573,7 @@ export function computeResumo(views: MonthView[], s: Settings): Resumo {
   const fin = linhas.filter((l) => l.status === "finalizado");
   const n = fin.length;
   const sim = linhas.filter((l) => l.bateu === true).length;
+  const comMeta = fin.filter((l) => l.bateu !== null).length;
   const ganhosFin = tot((l) => l.ganhos, fin) - tot((l) => l.saldoRepassado, fin);
   const mediaGuardado = n ? tot((l) => l.guardado, fin) / n : null;
   const acumulado = linhas.length ? linhas[linhas.length - 1].acumulado : 0;
@@ -570,7 +586,7 @@ export function computeResumo(views: MonthView[], s: Settings): Resumo {
       guardado,
       meta: r2(tot((l) => l.meta) - saldo * s.metaGuardar),
       pct: ganhos === 0 ? null : guardado / ganhos,
-      bateu: `${sim} de ${n}`,
+      bateu: `${sim} de ${comMeta}`,
       acumulado,
       saldoRepassado: saldo,
     },
@@ -582,7 +598,8 @@ export function computeResumo(views: MonthView[], s: Settings): Resumo {
     projecao6: mediaGuardado == null ? null : acumulado + mediaGuardado * 6,
     receitaVar: lastFin && linhas[0].ganhos ? lastFin.ganhos / linhas[0].ganhos - 1 : null,
     custosVar: lastFin && linhas[0].contas ? lastFin.contas / linhas[0].contas - 1 : null,
-    mesesBateram: `${sim} de ${n}`,
+    mesesBateram: `${sim} de ${comMeta}`,
     finalizados: n,
+    comMeta,
   };
 }

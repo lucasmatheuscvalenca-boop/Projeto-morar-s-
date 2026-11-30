@@ -5,7 +5,9 @@ import { r2 } from "./money";
 
 /** Livre no mês: o que entra menos as contas e o guardado. Começa cheio e cai a cada gasto. */
 export function livreDoMes(m: MonthView): { livre: number; inicial: number; gastos: number } {
-  const livre = r2(m.restantePrevisto - Math.max(m.guardado ?? 0, m.guardadoPrevisto));
+  // no primeiro mês começado no fim, o dinheiro já tinha ido: reserva só o que foi guardado de fato
+  const reserva = m.comeco ? m.guardado ?? 0 : Math.max(m.guardado ?? 0, m.guardadoPrevisto);
+  const livre = r2(m.restantePrevisto - reserva);
   // os gastos do dia a dia (não as contas fixas nem a fatura): somando de volta, é o livre do começo do mês
   const gastos = r2(m.avulsas.filter((b) => !b.fatura).reduce((s, b) => s + b.valor, 0));
   return { livre, inicial: r2(livre + gastos), gastos };

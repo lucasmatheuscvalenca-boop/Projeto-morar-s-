@@ -153,11 +153,11 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (d === last && !(m.guardado && m.guardado > 0) && m.guardadoPrevisto > 0.004)
     out.push({
       key: `guardar:${m.key}`,
-      payload: { title: "Quanto você guardou este mês?", body: `A meta de 30% é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" ${ondeAnotar}.`, url, tag: "guardar" },
+      payload: { title: "Quanto você guardou este mês?", body: `${m.comeco ? "No primeiro mês, conta o que você guardou de fato" : `A meta de 30% é ${money(m.guardadoPrevisto)}`}. Mande "guardei 1000" ${ondeAnotar}.`, url, tag: "guardar" },
     });
 
   // Mês no vermelho: mesmo recebendo tudo, as contas + o que vai guardar passam dos ganhos
-  const folgaPrevista = m.restantePrevisto - Math.max(m.guardado ?? 0, m.guardadoPrevisto);
+  const folgaPrevista = livreDoMes(m).livre;
   if (folgaPrevista < 0)
     out.push({
       key: `vermelho:${m.key}:${Math.floor(d / 7)}`,

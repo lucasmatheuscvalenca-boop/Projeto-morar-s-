@@ -33,6 +33,7 @@ export default async function ResumoPage() {
     guardado: soma((l) => l.guardado),
   };
   const bateram = r.linhas.filter((l) => l.bateu === true).length;
+  const comMeta = r.comMeta;
   const meta = ds.settings.metaGuardar;
   const nomeAtual = atual ? monthName(atual.key).toLowerCase() : "";
   const periodo = linhas.length ? `${linhas[0].short.split("/")[0].toLowerCase()} a ${linhas[linhas.length - 1].short.split("/")[0].toLowerCase()}` : "";
@@ -67,8 +68,8 @@ export default async function ResumoPage() {
           <div className="sl"><span className="sl-n">Guardado por mês</span><b className="sl-v num"><V v={r.mediaGuardado} /></b></div>
           <div className="sl"><span className="sl-n">Da renda guardado</span><b className="sl-v num">{pct(r.pctRenda, 1)}</b></div>
           <div className="sl">
-            <span className="sl-n">Meses que guardaram {pct(meta)}<small>{bateram} de {n}</small></span>
-            {n > 0 ? <Chip tone={bateram === n ? "good" : "warn"}>{bateram === n ? "Todos" : `${n - bateram} abaixo`}</Chip> : <span />}
+            <span className="sl-n">Meses que guardaram {pct(meta)}<small>{comMeta > 0 ? `${bateram} de ${comMeta}${comMeta < n ? " · o primeiro mês não conta" : ""}` : n > 0 ? "o primeiro mês não conta" : `${bateram} de ${comMeta}`}</small></span>
+            {comMeta > 0 ? <Chip tone={bateram === comMeta ? "good" : "warn"}>{bateram === comMeta ? "Todos" : `${comMeta - bateram} abaixo`}</Chip> : <span />}
           </div>
           <div className="sl"><span className="sl-n">Guardado até agora</span><b className="sl-v num"><V v={r.acumulado} /></b></div>
           {n >= 2 && <div className="sl"><span className="sl-n">Ganhos, do primeiro ao último mês</span><b className="sl-v num">{pct(r.receitaVar, 1, true)}</b></div>}

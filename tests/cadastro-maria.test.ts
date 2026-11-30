@@ -142,3 +142,65 @@ test("Ganho e conta 'a partir de dezembro' não entram em novembro", async () =>
     assert.ok(d.incomes.some((i) => i.month === "2027-01" && i.descricao.startsWith("VR")), "janeiro herda o VR");
   });
 });
+
+test("Primeiro mês começado no fim: novembro fecha com o que ela tem, sem o negativo dos 30%, e os 30% começam em dezembro", async () => {
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { ops, getComputed, diaDoComeco } = await import("../src/lib/repo");
+  const { executarParaTeste } = await import("../src/lib/commands");
+  const { livreDoMes } = await import("../src/lib/diaADia");
+  const { computeResumo } = await import("../src/lib/finance");
+  const { computePlano } = await import("../src/lib/plano");
+  const r = await criarUsuario("Ana", "ana", "senha-da-ana");
+  await comUsuario(r.usuario!.id, async () => {
+    const ganho = (descricao: string, valor: number, tipo: "Fixo" | "Outro" = "Outro") =>
+      ({ month: "2026-11", descricao, tipo, valorSistema: null, ganhoManual: valor, status: "Recebido" as const, valorRecebido: null, obs: null });
+    await mutate((d) => {
+      ops.recomecar(d, T);
+      ops.ensureMonth(d, "2026-11");
+      ops.addIncome(d, ganho("Bolsa do estágio", 2700, "Fixo"));
+      ops.addIncome(d, ganho("Óculos (Lucas)", 250));
+      ops.addIncome(d, ganho("Ellias", 269.03));
+      ops.addIncome(d, ganho("Luana", 80));
+      ops.addIncome(d, ganho("Sobra da vaquinha", 55.01));
+      ops.addBill(d, { month: "2026-11", conta: "Gastos do mês", valor: 2960.48, dia: 15, pago: true });
+      ops.setGuardado(d, "2026-11", 571.38);
+      ops.ensureMonth(d, "2026-12");
+      ops.addIncome(d, { ...ganho("VR (vale-refeição)", 1150, "Fixo"), month: "2026-12", status: "Pendente" });
+      d.settings.cartao = { fechamento: 28, vencimento: 4, limite: null, desde: "2026-11-01" };
+      ops.addBill(d, { month: "2026-11", conta: "Compras no cartão", valor: 650.39, dia: 20, pago: true, noCartao: true });
+      return d;
+    });
+    // "recebi 177,82 que sobrou de outubro": não pode sumir no "Saldo do mês anterior" automático
+    await executarParaTeste({ kind: "recebimento", de: "sobra de outubro", valor: 177.82 }, T);
+    assert.ok((await readDoc()).incomes.some((i) => i.month === "2026-11" && !i.auto && i.ganhoManual === 177.82 && i.status === "Recebido"), "a sobra de outubro entrou");
+
+    const { c, ds, doc } = await getComputed(T);
+    assert.equal(doc.settings.comecoEm, T);
+    const nov = c.months.find((m) => m.key === "2026-11")!;
+    assert.equal(nov.comeco, true);
+    assert.equal(nov.ganhos, 3531.86);
+    assert.equal(livreDoMes(nov).livre, 0, "o que ela tem hoje: R$ 0,00");
+    assert.equal(nov.gasteComoQuiser, 0);
+    assert.equal(computeResumo(c.months, ds.settings).linhas.find((l) => l.key === "2026-11")?.bateu, null, "o primeiro mês não conta para os 30%");
+    const dez = c.months.find((m) => m.key === "2026-12")!;
+    assert.equal(dez.comeco, false, "dezembro já cobra os 30%");
+    // o Plano de dezembro conta a fatura do cartão, igual à tela do mês
+    const p = computePlano(ds, c, []);
+    assert.equal(p.meses.find((x) => x.key === "2026-12")?.contas, dez.contas);
+    // janeiro em diante ainda não existe: herda bolsa + VR de dezembro, não só a bolsa de novembro
+    assert.equal(p.meses.find((x) => x.key === "2027-02")?.entraFixo, 3850);
+    const g = await executarParaTeste({ kind: "guardar", valor: 0.01 }, T);
+    assert.match(JSON.stringify(g), /Os 30% começam em dezembro: guardar R\$ 1\.155,00/);
+  });
+  // quem entra depois do dia 15 sem ter começado do zero: o dia sai do primeiro mês criado
+  assert.equal(diaDoComeco({ months: [{ key: "2026-11", guardado: null, createdAt: "2026-11-30T15:00:00Z" }] } as never, T), "2026-11-30");
+  assert.equal(diaDoComeco({ months: [] } as never, T), T);
+});
+
+test("Os meses do administrador não mudam: sem dia de começo", async () => {
+  const { getComputed } = await import("../src/lib/repo");
+  const { c, doc } = await getComputed(T);
+  assert.equal(doc.settings.comecoEm, undefined);
+  assert.ok(c.months.every((m) => !m.comeco));
+});

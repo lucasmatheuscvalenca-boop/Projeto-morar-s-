@@ -117,7 +117,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   if (m && (janela === ABERTURA || janela === FECHAMENTO)) {
     const ate = `${String(ultimoDia).padStart(2, "0")}/${String(mo).padStart(2, "0")}`;
     // Livre no mês: o que entra menos as contas (pagas ou não) e o guardado do mês
-    const livre = r2(m.restantePrevisto - Math.max(m.guardado ?? 0, m.guardadoPrevisto));
+    const livre = livreDoMes(m).livre;
     const semGanho = m.ganhos <= 0.004;
     const faltaGanho = `Ainda não consigo te dizer quanto você tem para gastar: falta ${opcoes.clt ? "o salário" : "o ganho"} deste mês. Mande "salário 3500, cai dia 5" ${ondeAnotar}.`;
 
@@ -193,7 +193,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "guardar",
         payload: {
           title: falta === 0 ? "Último dia: quanto você guardou?" : falta === 1 ? "Falta 1 dia: quanto você guardou?" : `Faltam ${falta} dias: quanto você guardou?`,
-          body: `A meta de ${MES(m.label)} é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" ${ondeAnotar} ou toque para anotar.`,
+          body: `${m.comeco ? "No primeiro mês, conta o que você guardou de fato" : `A meta de ${MES(m.label)} é ${money(m.guardadoPrevisto)}`}. Mande "guardei 1000" ${ondeAnotar} ou toque para anotar.`,
           url: "/",
           tag: "lembrete",
         },
@@ -205,7 +205,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "guardar",
         payload: {
           title: `Quanto você guardou em ${MES(ant.label)}?`,
-          body: `Ainda não está anotado. A meta era ${money(ant.guardadoPrevisto)}. Toque para anotar.`,
+          body: `Ainda não está anotado.${ant.comeco ? "" : ` A meta era ${money(ant.guardadoPrevisto)}.`} Toque para anotar.`,
           url: `/mes/${ant.key}`,
           tag: "lembrete",
         },

@@ -179,8 +179,11 @@ export async function MesView({ mes }: { mes: string }) {
 
   // ── Guardado e metas ──
   const casal = await verMetaCasal(hoje);
+  // primeiro mês começado no fim: conta o que foi guardado; os 30% começam no mês seguinte
+  const proxMeta = c.months.find((v) => v.key === next)?.guardadoPrevisto ?? 0;
   const metaGuardado =
-    m.guardadoPct != null && m.guardadoPct >= 1 ? "feito"
+    m.comeco ? null
+    : m.guardadoPct != null && m.guardadoPct >= 1 ? "feito"
     : quando === "passado" && m.guardadoPrevisto > 0 ? "faltou"
     : ehAtual && diasParaFim <= 5 && m.guardadoPrevisto > 0.004 ? (diasParaFim <= 0 ? "último dia" : diasParaFim === 1 ? "falta 1 dia" : `faltam ${diasParaFim} dias`)
     : null;
@@ -287,6 +290,7 @@ export async function MesView({ mes }: { mes: string }) {
           <>
             <div className="cv-rot">Livre no mês</div>
             <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero></div>
+            {m.comeco && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
             <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
             <div className="cv-atalhos">
               {ATALHOS_MES.map(([rot, txt, ic]) => (
@@ -550,14 +554,21 @@ export async function MesView({ mes }: { mes: string }) {
           titulo="Guardado"
           sub={
             <>
-              {m.guardadoPrevisto > 0.004 ? <>meta <V v={m.guardadoPrevisto} />{metaGuardado ? <span className={metaGuardado === "faltou" ? "neg" : ""}> · {metaGuardado}</span> : null}</> : "sem meta este mês"}
+              {m.comeco ? "primeiro mês no app" : m.guardadoPrevisto > 0.004 ? <>meta <V v={m.guardadoPrevisto} />{metaGuardado ? <span className={metaGuardado === "faltou" ? "neg" : ""}> · {metaGuardado}</span> : null}</> : "sem meta este mês"}
               {casal ? ` · casal ${pct(casal.pct)}` : ""}
             </>
           }
           valor={<V v={guardado} />}
         >
           <div className="sl sl-form"><GuardadoEdit month={m.key} guardado={m.guardado} /></div>
-          <div className="sl"><span className="sl-n">Meta do mês<small>{pct(s.metaGuardar)} do que entra</small></span><span className="sl-v num"><V v={m.guardadoPrevisto} /></span></div>
+          {m.comeco ? (
+            <>
+              <div className="sl"><span className="sl-n">Este mês<small>primeiro mês: conta o que você guardou</small></span><span className="sl-v num">{m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : "—"}</span></div>
+              <div className="sl"><span className="sl-n">A partir de {MES(monthLabel(next)).toLowerCase()}<small>{pct(s.metaGuardar)} do que entra</small></span><span className="sl-v num">{proxMeta > 0.004 ? <V v={proxMeta} /> : "—"}</span></div>
+            </>
+          ) : (
+            <div className="sl"><span className="sl-n">Meta do mês<small>{pct(s.metaGuardar)} do que entra</small></span><span className="sl-v num"><V v={m.guardadoPrevisto} /></span></div>
+          )}
           <div className="sl"><span className="sl-n">Guardado até agora</span><span className="sl-v num"><V v={m.guardadoAcumulado} /></span></div>
           {m.mediaGuardada != null && <div className="sl"><span className="sl-n">Média por mês<small>{m.mesesComGuardado} {m.mesesComGuardado === 1 ? "mês" : "meses"}</small></span><span className="sl-v num"><V v={m.mediaGuardada} /></span></div>}
           {casal && (

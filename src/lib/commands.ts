@@ -101,7 +101,7 @@ export function resumoTexto(m: MonthView, clt = false, hoje = todayISO()): strin
     `Recebido ${money(m.recebido)} · A receber ${money(m.aReceber)}`,
     `Contas ${money(m.contas)} · Pago ${money(m.pago)} · A pagar ${money(m.aPagar)}`,
     m.totalCartao ? `No cartão (vai para a fatura) ${money(m.totalCartao)}` : null,
-    `Guardado ${money(m.guardado ?? 0)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPct)})`,
+    m.comeco ? `Guardado ${money(m.guardado ?? 0)} · primeiro mês, conta o que você guardou` : `Guardado ${money(m.guardado ?? 0)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPct)})`,
     ``,
     livreTexto(m, hoje),
   ].filter((x) => x !== null).join("\n");
@@ -183,12 +183,23 @@ function hojeTexto(m: MonthView, today: string): string {
   return `*Hoje*\n${linhas.join("\n")}\nTotal *${money(total)}*\n\nLivre no mês: ${money(livreDoMes(m).livre)}`;
 }
 
+/** Primeiro mês começado no fim: não cobra os 30% e mostra o caminho a partir do mês seguinte. */
+function caminhoTexto(c: Computed, m: MonthView): string {
+  const prox = c.months.find((v) => v.key === addMonths(m.key, 1));
+  const mes = monthName(addMonths(m.key, 1)).toLowerCase();
+  return prox && prox.guardadoPrevisto > 0.004
+    ? `Os 30% começam em ${mes}: guardar ${money(prox.guardadoPrevisto)}.`
+    : `Os 30% começam em ${mes}.`;
+}
+
 /** "quanto já guardei?" e "e a minha meta?" */
 function guardadoTexto(d: Doc, c: Computed, m: MonthView): string {
   const mes = m.label.split(" ")[0].toLowerCase();
   const g = m.guardado ?? 0;
   const linhas = [
-    `*Guardado em ${mes}*: ${money(g)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPrevisto ? g / m.guardadoPrevisto : 0)})`,
+    m.comeco
+      ? `*Guardado em ${mes}*: ${money(g)}. Primeiro mês: conta o que você guardou de fato. ${caminhoTexto(c, m)}`
+      : `*Guardado em ${mes}*: ${money(g)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPrevisto ? g / m.guardadoPrevisto : 0)})`,
     `Guardado até agora, somando os meses: ${money(c.overview.totalGuardado)}`,
   ];
   if (c.overview.metaReserva > 0) linhas.push(`Reserva de emergência: ${pct(c.overview.reservaPct ?? 0)} de ${money(c.overview.metaReserva)}`);
@@ -402,12 +413,15 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       return `Não achei a conta “${it.descricao}” em aberto.\n\n${contasTexto(m)}`;
     }
     case "recebimento": {
-      const hit = it.de ? bestMatch(it.de, cur.incomes, (i) => i.descricao) : null;
+      // só abate de um ganho que ainda falta receber: num já recebido (ou no "Saldo do mês anterior" zerado)
+      // o valor sumiria ou inflaria outro ganho de nome parecido ("sobra de outubro" × "sobra da vaquinha")
+      const hit = it.de ? bestMatch(it.de, cur.incomes.filter((i) => i.falta > 0.004), (i) => i.descricao) : null;
       if (hit) {
-        if (hit.falta <= 0.004 && it.valor == null) return `*${hit.descricao}* já está como recebido.`;
         const r = receive(d, hit, it.valor);
         return { line: `Recebido de *${hit.descricao}*: ${r.texto}`, undo: r.undo, month: cur.key };
       }
+      const ja = it.de ? bestMatch(it.de, cur.incomes.filter((i) => !i.auto && i.falta <= 0.004), (i) => i.descricao) : null;
+      if (ja && (it.valor == null || Math.abs(it.valor - ja.ganho) < 0.005)) return `*${ja.descricao}* já está como recebido.`;
       // Era de um mês anterior? Abate do "Saldo do mês anterior".
       const prev = c.months.find((v) => v.key === addMonths(cur.key, -1));
       const prevHit = prev && it.de ? bestMatch(it.de, prev.incomes.filter((i) => i.falta > 0.004), (i) => i.descricao) : null;
@@ -438,7 +452,9 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
           month: cur.key,
         };
       }
-      const p = cur.guardadoPrevisto ? ` · ${pct(novo / cur.guardadoPrevisto)} da meta de ${money(cur.guardadoPrevisto)}` : "";
+      const p = cur.comeco
+        ? `\nPrimeiro mês: conta o que você guardou de fato. ${caminhoTexto(c, cur)}`
+        : cur.guardadoPrevisto ? ` · ${pct(novo / cur.guardadoPrevisto)} da meta de ${money(cur.guardadoPrevisto)}` : "";
       return { line: `Guardado: *${money(it.valor)}*. Total no mês ${money(novo)}${p}`, undo, month: cur.key };
     }
     case "contaFixa": {
@@ -582,12 +598,14 @@ export interface RunOpts {
 const soCartao = (text: string) => !/\n/.test(text.trim()) && !/\b(salario|bolsa|gastei|paguei|recebi|caiu|aluguel|vr|va|ganho|conta fixa|guardei)\b/.test(fold(text));
 
 /** Só para os testes: executa um intent como o Claude devolveria. */
-export async function executarParaTeste(it: Intent, today: string): Promise<void> {
+export async function executarParaTeste(it: Intent, today: string): Promise<unknown> {
+  let r: unknown;
   await mutate((d) => {
     const c = computeAll(datasetOf(d), today);
     const cur = c.overview.atual ?? c.months[c.months.length - 1];
-    execute(it, d, c, cur, "app", today);
+    r = execute(it, d, c, cur, "app", today);
   });
+  return r;
 }
 
 export async function runText(text: string, opts: RunOpts = { source: "app" }): Promise<RunResult> {

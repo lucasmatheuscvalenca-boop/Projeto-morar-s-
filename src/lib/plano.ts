@@ -79,9 +79,14 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
     const view = c.months.find((m) => m.key === key);
     const recorrentes = recurringForMonth(ds, key, c.today).reduce((a, r) => a + r.valor, 0);
     const avulsas = ds.bills.filter((b) => b.month === key && !b.noCartao).reduce((a, b) => a + b.valor, 0);
-    const contas = r2(recorrentes + avulsas);
+    // a fatura do cartão que vence no mês também é conta dele (igual à tela do mês)
+    const fatura = view?.fatura?.valor ?? 0;
+    const contas = r2(recorrentes + avulsas + fatura);
     const lancado = view ? r2(view.incomes.filter((i) => !i.auto).reduce((a, i) => a + i.ganho, 0)) : 0;
-    const entraFixo = view ? Math.max(lancado, fixo) : fixo;
+    // mês que ainda não existe: herda os ganhos fixos do último mês montado (como o app faz quando ele chega), VR incluído
+    const modelo = view ? null : [...c.months].reverse().find((m) => m.key < key && m.incomes.some((i) => i.tipo === "Fixo"));
+    const fixoDoMes = modelo ? r2(modelo.incomes.filter((i) => i.tipo === "Fixo").reduce((a, i) => a + i.ganho, 0)) : fixo;
+    const entraFixo = view ? Math.max(lancado, fixo) : fixoDoMes;
     const entraMedia = media == null ? null : r2(Math.max(entraFixo, media));
     const guardarFixo = r2(entraFixo * s.metaGuardar);
     const guardarMedia = entraMedia == null ? null : r2(entraMedia * s.metaGuardar);
