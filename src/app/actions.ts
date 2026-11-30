@@ -21,7 +21,7 @@ import { avisarLimites } from "@/lib/limites";
 import { chaveDoIp, checarBloqueio, limparFalhas, MAX_ERROS, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
 import { money, parseValorCampo } from "@/lib/money";
 import {
-  act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, ops, saveRecurring,
+  act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, mesDoComeco, ops, saveRecurring,
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
@@ -590,6 +590,9 @@ export async function deleteMetaAction(f: FormData) {
 export async function startMonthAction(f: FormData) {
   const key = str(f, "month");
   if (!isMonthKey(key)) return;
+  // mês de antes de a pessoa começar no app: não cria (não contaria em nada)
+  const desde = mesDoComeco(await readDoc());
+  if (desde && key < desde) return;
   await ensureMonth(key);
   done();
 }

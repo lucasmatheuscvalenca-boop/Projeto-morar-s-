@@ -13,13 +13,22 @@ export type { Backup } from "./backup";
 
 // ───────────────────────── leitura ─────────────────────────
 
+/** O primeiro mês que conta: o mês em que a pessoa começou (o administrador não tem, conta tudo). */
+export function mesDoComeco(d: Pick<Doc, "settings">): string | null {
+  const c = d.settings.comecoEm;
+  return c && /^\d{4}-\d{2}/.test(c) ? c.slice(0, 7) : null;
+}
+
 export function datasetOf(d: Doc): Dataset {
+  // meses de antes de a pessoa começar no app não contam (o dinheiro daquele mês não está aqui)
+  const desde = mesDoComeco(d);
+  const conta = (k: string) => !desde || k >= desde;
   return {
-    months: d.months.map((m) => ({ key: m.key, guardado: m.guardado ?? null })),
-    incomes: d.incomes,
+    months: d.months.filter((m) => conta(m.key)).map((m) => ({ key: m.key, guardado: m.guardado ?? null })),
+    incomes: desde ? d.incomes.filter((i) => conta(i.month)) : d.incomes,
     recurring: d.recurring,
     recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago })),
-    bills: d.bills,
+    bills: desde ? d.bills.filter((b) => conta(b.month)) : d.bills,
     holidays: d.holidays,
     settings: d.settings,
     faturasPagas: d.faturasPagas,

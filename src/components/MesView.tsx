@@ -17,7 +17,7 @@ import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
 import { addMonths, isoDate, monthKeyOf, monthLabel, parseISO } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
-import { getComputed } from "@/lib/repo";
+import { getComputed, mesDoComeco } from "@/lib/repo";
 import { computePlano } from "@/lib/plano";
 import { Folha } from "./Folha";
 import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
@@ -88,6 +88,9 @@ export async function MesView({ mes }: { mes: string }) {
 
   // Mês que ainda não começou no app: o previsto (quando dá para prever) e o botão de começar
   if (!m) {
+    // mês de antes de a pessoa começar no app: não conta, e não dá para "começar" ele
+    const desde = mesDoComeco(doc);
+    const antesDoComeco = Boolean(desde && mes < desde);
     const p = quando === "futuro" ? computePlano(ds, c, doc.metas, 12).meses.find((x) => x.key === mes) : undefined;
     const entra = p ? (clt ? p.entraFixo : p.entraMedia ?? p.entraFixo) : 0;
     const guardar = p ? (clt ? p.guardarFixo : p.guardarMedia ?? p.guardarFixo) : 0;
@@ -102,15 +105,22 @@ export async function MesView({ mes }: { mes: string }) {
               <div className={`cv-num num ${sobra < 0 ? "neg" : ""}`}><Grande v={sobra} /></div>
               <div className="cv-sub num"><span>Entra <V v={entra} /></span> · <span>contas <V v={p.contas} /></span> · <span>guardar <V v={guardar} /></span></div>
             </>
+          ) : antesDoComeco ? (
+            <>
+              <div className="cv-rot">Antes de você começar no app</div>
+              <div className="cv-sub">O app conta a partir de {MES(monthLabel(desde!)).toLowerCase()}. O que aconteceu em {nomeMin} não entra nas contas.</div>
+            </>
           ) : (
             <div className="cv-rot">{quando === "passado" ? "Nada anotado neste mês" : "Ainda não começou"}</div>
           )}
         </section>
-        <form action={startMonthAction} className="comecar-mes">
-          <input type="hidden" name="month" value={mes} />
-          <button className="btn primary block">Começar {nomeMin}</button>
-          <span>Entram o ganho fixo, as contas fixas e as parcelas do mês.</span>
-        </form>
+        {!antesDoComeco && (
+          <form action={startMonthAction} className="comecar-mes">
+            <input type="hidden" name="month" value={mes} />
+            <button className="btn primary block">Começar {nomeMin}</button>
+            <span>Entram o ganho fixo, as contas fixas e as parcelas do mês.</span>
+          </form>
+        )}
       </SwipeMes>
     );
   }

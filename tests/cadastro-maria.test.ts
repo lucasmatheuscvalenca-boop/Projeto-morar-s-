@@ -190,6 +190,16 @@ test("Primeiro mês começado no fim: novembro fecha com o que ela tem, sem o ne
     assert.equal(p.meses.find((x) => x.key === "2026-12")?.contas, dez.contas);
     // janeiro em diante ainda não existe: herda bolsa + VR de dezembro, não só a bolsa de novembro
     assert.equal(p.meses.find((x) => x.key === "2027-02")?.entraFixo, 3850);
+    // um gasto anotado em outubro (antes de começar) cria o mês, mas outubro não conta em nada
+    await mutate((d) => {
+      ops.addBill(d, { month: "2026-10", conta: "Parcela de outubro", valor: 409.8, dia: 3, pago: true });
+      ops.ensureMonth(d, "2026-10");
+      return d;
+    });
+    const depois = await getComputed(T);
+    assert.ok(!depois.c.months.some((m) => m.key === "2026-10"), "outubro fica de fora");
+    assert.equal(livreDoMes(depois.c.months.find((m) => m.key === "2026-11")!).livre, 0);
+    assert.ok(!computeResumo(depois.c.months, depois.ds.settings).linhas.some((l) => l.key === "2026-10"));
     const g = await executarParaTeste({ kind: "guardar", valor: 0.01 }, T);
     assert.match(JSON.stringify(g), /Os 30% começam em dezembro: guardar R\$ 1\.155,00/);
   });
