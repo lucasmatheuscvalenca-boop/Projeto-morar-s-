@@ -9,7 +9,7 @@ import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
 import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp, trimTail } from "./store";
-import { bestMatch, capitalize, fold, plain } from "./text";
+import { bestMatch, fold, plain } from "./text";
 import { CATEGORIAS, categorizar } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
@@ -421,12 +421,6 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         const descricao = (it.de && nomeBeneficio(it.de)) || it.de || "Recebimento";
         const undo = ops.addIncome(d, { month: cur.key, descricao, tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Recebido", valorRecebido: null, obs: `Lançado pelo ${source === "whatsapp" ? "WhatsApp" : "app"}` });
         return { line: `Novo ganho: *${money(it.valor)}* · ${descricao} (recebido)`, undo, month: cur.key };
-      }
-      // dinheiro que entrou e não estava previsto: anota como ganho recebido do mês
-      if (it.valor != null) {
-        const descricao = (it.de || "Recebimento").slice(0, 60);
-        const undo = ops.addIncome(d, { month: cur.key, descricao: capitalize(descricao), tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Recebido", valorRecebido: null, obs: null });
-        return { line: `Recebido: *${money(it.valor)}* · ${capitalize(descricao)}`, undo, month: cur.key };
       }
       return `Não achei “${it.de}” nos ganhos de ${cur.label.toLowerCase()}.\n\n${receberTexto(cur)}`;
     }

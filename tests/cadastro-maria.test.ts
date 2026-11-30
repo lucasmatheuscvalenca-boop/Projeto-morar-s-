@@ -108,7 +108,7 @@ test("Ganho parcelado que acaba e 'recebi' de algo que não estava previsto", as
     assert.ok(jan?.incomes.some((i) => i.descricao === "Ingressos (Lucas) (3/3)"), "janeiro: 3/3");
     assert.ok(!c.months.find((m) => m.key === "2026-11")?.incomes.some((i) => i.descricao.startsWith("Ingressos")), "novembro já passou do dia 3");
     // o Claude devolve "recebimento" de algo que não estava previsto: vira ganho recebido do mês
-    await executarParaTeste({ kind: "recebimento", de: "ingressos (Lucas)", valor: 368 }, T);
+    await executarParaTeste({ kind: "recebimento", de: "Ingressos (Lucas)", valor: 368 }, T);
     assert.ok((await readDoc()).incomes.some((i) => i.month === "2026-11" && i.descricao === "Ingressos (Lucas)" && i.status === "Recebido" && i.ganhoManual === 368));
     const { ops } = await import("../src/lib/repo");
     await mutate((d) => ops.ensureMonth(d, "2027-02"));
