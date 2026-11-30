@@ -232,8 +232,38 @@ function resumoCadastro(itens: NonNullable<Step["cadastro"]>[]): string {
   if (ganhosPassou.length) blocos.push(`O dia do ${lista(nomes(ganhosPassou))} já passou. Se já caiu, mande: *recebi o ${nomes(ganhosPassou)[0]}*.`);
   if (ganhos.some((g) => nomeBeneficio(g.nome)))
     blocos.push("O VR entrou como dinheiro, em Ganhos. Se preferir deixar o VR separado do dinheiro do mês, mande *VR separado*. O valor pode mudar de um mês para outro: quando cair, mande *recebi o VR* com o valor (ex.: *recebi o VR 760*) e eu acerto o mês."); 
-  blocos.push("Para mudar ou apagar depois: Mais → Contas fixas.");
+  blocos.push("Para mudar ou apagar depois: ⋯ → Contas fixas.");
   return blocos.join("\n\n");
+}
+
+/** O que o extrato cadastrou, numerado, com a pergunta para conferir. */
+function resumoRevisao(itens: { n: number; grupo: "conta" | "ganho"; texto: string }[]): string {
+  const bloco = (titulo: string, xs: typeof itens) => (xs.length ? `*${titulo}*\n${xs.map((i) => `${i.n}. ${i.texto}`).join("\n")}` : "");
+  return [
+    bloco("Entra todo mês", itens.filter((i) => i.grupo === "ganho")),
+    bloco("Sai todo mês", itens.filter((i) => i.grupo === "conta")),
+    "Confere comigo: é tudo fixo, todo mês? Se algum não for, mande *tira o 2* (ou o nome). Se um valor estiver diferente, mande do jeito certo, por exemplo *aluguel 950 dia 10*. Se estiver tudo certo, responda *sim*.",
+  ].filter(Boolean).join("\n\n");
+}
+
+const CONFIRMA = /^(sim|isso|ok|certo|ta certo|esta certo|tudo certo|ta tudo certo|esta tudo certo|pode|pode ser|confirmo|perfeito|correto|beleza|blz|tudo fixo|e tudo fixo|sao fixos|todos)[\s!.]*$/;
+const TIRA = /\b(tira|tirar|tire|remove|remover|remova|apaga|apagar|apague|exclui|excluir|exclua)\b|\bnao (e|sao) fix/;
+
+/** Resposta à conferência do extrato: "sim" fecha; "tira o 3" (ou o nome) tira do cadastro. null = não é sobre isso. */
+function responderRevisao(text: string, rev: NonNullable<Doc["revisaoExtrato"]>): { tirar: number[] } | { ok: true } | null {
+  const f = fold(text).replace(/\s+/g, " ").trim();
+  if (CONFIRMA.test(f)) return { ok: true };
+  if (!TIRA.test(f)) return null;
+  const tirar = new Set<number>();
+  for (const m of f.matchAll(/\b(\d{1,2})\b/g)) {
+    const n = Number(m[1]);
+    if (rev.itens.some((i) => i.n === n)) tirar.add(n);
+  }
+  for (const i of rev.itens) {
+    const palavras = fold(i.nome).split(/\s+/).filter((p) => p.length >= 3);
+    if (palavras.length && palavras.some((p) => new RegExp(`\\b${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(f))) tirar.add(i.n);
+  }
+  return tirar.size ? { tirar: [...tirar] } : null;
 }
 
 function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[]; texto: string } {
@@ -497,6 +527,38 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     });
     return { reply, changed: undo.length > 0, headline: "VR separado", intents: [], claude: false };
   }
+  // conferência do que o extrato cadastrou ("sim" ou "tira o 3"), por até 3 dias
+  const rev = doc.revisaoExtrato;
+  if (!opts.anexo && rev?.itens.length && Date.now() - Date.parse(rev.em) < 3 * 86400000) {
+    const resp = responderRevisao(text, rev);
+    if (resp) {
+      const r = await mutate((d) => {
+        const atual = d.revisaoExtrato;
+        if (!atual) return { tirados: [] as string[], restam: 0 };
+        if ("ok" in resp) {
+          delete d.revisaoExtrato;
+          return { tirados: [] as string[], restam: 0 };
+        }
+        const tirados: string[] = [];
+        for (const it of atual.itens.filter((i) => resp.tirar.includes(i.n))) {
+          for (const op of [...it.undo].reverse()) ops.applyUndo(d, op);
+          tirados.push(it.nome);
+        }
+        atual.itens = atual.itens.filter((i) => !resp.tirar.includes(i.n));
+        if (!atual.itens.length) delete d.revisaoExtrato;
+        if (tirados.length) ops.atividade(d);
+        return { tirados, restam: atual.itens.length };
+      });
+      const reply = "ok" in resp
+        ? "Fechado! O que entra e o que sai todo mês já está no seu Mês e no Plano. Quando quiser mudar alguma coisa, é só me dizer aqui, ou ir em ⋯ → Contas fixas."
+        : `Tirei: ${r.tirados.join(", ")}. ${r.restam ? "O resto continua cadastrado. Mais algum? Se estiver tudo certo, responda *sim*." : "O seu Mês e o Plano já estão sem eles."}`;
+      const agora = new Date().toISOString();
+      await mutate((d) => {
+        d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+      });
+      return { reply, changed: r.tirados.length > 0, headline: r.tirados.length ? `Tirou ${r.tirados.join(", ")}` : "", intents: [], claude: false };
+    }
+  }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca")) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
@@ -651,7 +713,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     posMarcar = marcarPagas;
     posGastos = linhaGastos;
     intents = prep.novos;
-    cabecalho = `Li os extratos de ${listaMeses(prep.meses)}. O que se repete todo mês eu cadastrei; os gastos do dia a dia de meses passados eu não lancei.`;
+    cabecalho = `Li os extratos de ${listaMeses(prep.meses)} e já montei o que se repete todo mês: entra no seu Mês e no Plano. Os gastos do dia a dia de meses passados eu não lancei.`;
     if (posGastos) cabecalho += ` ${posGastos}`;
     if (prep.ja.length) posfacio = `Já estavam cadastrados: ${prep.ja.slice(0, 8).join(", ")}.`;
     vrDoExtrato = prep.novos.some((i) => i.kind === "ganhoFixo" && Boolean(nomeBeneficio(i.descricao)));
@@ -662,6 +724,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     const lines: string[] = [];
     const undo: UndoOp[] = [];
     const cadastro: NonNullable<Step["cadastro"]>[] = [];
+    const doExtrato: { grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] = [];
     let posCadastro = -1;
     let touched: string | undefined;
     for (const it of lista) {
@@ -673,12 +736,19 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
         if (r.cadastro) {
           if (posCadastro < 0) posCadastro = lines.length;
           cadastro.push(r.cadastro);
+          if (gruposExtrato) doExtrato.push({ grupo: r.cadastro.grupo, nome: r.cadastro.nome, texto: r.cadastro.texto, undo: r.undo });
         } else lines.push(r.line);
         undo.push(...r.undo);
         touched = r.month ?? touched;
       }
     }
-    if (cadastro.length) lines.splice(posCadastro, 0, resumoCadastro(cadastro));
+    if (doExtrato.length) {
+      // do extrato: a lista numerada para conferir ("sim" ou "tira o 3")
+      // numerados de cima para baixo: primeiro o que entra, depois o que sai
+      const itens = [...doExtrato.filter((x) => x.grupo === "ganho"), ...doExtrato.filter((x) => x.grupo === "conta")].map((x, i) => ({ n: i + 1, ...x }));
+      d.revisaoExtrato = { em: new Date().toISOString(), itens };
+      lines.splice(posCadastro, 0, resumoRevisao(itens));
+    } else if (cadastro.length) lines.splice(posCadastro, 0, resumoCadastro(cadastro));
     if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
     const cf = computeAll(datasetOf(d), today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;

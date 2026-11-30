@@ -145,3 +145,41 @@ test("VR que estava como conta fixa vira ganho sozinho e a conversa pergunta, se
     assert.deepEqual(vrAtual(d3, T), { nome: "VR (vale-refeição)", valor: 650, dia: 2 });
   });
 });
+
+test("Depois do extrato, a conversa confere o que montou: 'tira o 2' tira, 'sim' fecha, o resto segue normal", async () => {
+  const { comUsuario, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Lia", "lia", "senha-da-lia");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    const tres = await runText(EXTRATO, { source: "app", today: T });
+    assert.match(tres.reply, /\*Entra todo mês\*\n1\. Salário/);
+    assert.match(tres.reply, /\*Sai todo mês\*\n2\. /);
+    assert.match(tres.reply, /Confere comigo/);
+    let d = await readDoc();
+    assert.equal(d.revisaoExtrato?.itens.length, 3);
+    assert.equal(d.recurring.length, 2);
+    // uma mensagem comum no meio não é confundida com a conferência
+    const gasto = await runText("gastei 10 no café", { source: "app", today: T });
+    assert.match(gasto.reply, /Anotado/);
+    // pelo nome
+    const tira = await runText("tira a internet, não é fixa", { source: "app", today: T });
+    assert.match(tira.reply, /Tirei: Net internet/i);
+    d = await readDoc();
+    assert.equal(d.recurring.length, 1);
+    assert.ok(!d.recurring.some((x) => /internet/i.test(x.conta)));
+    // pelo número da lista (o 2 é a imobiliária)
+    const tira2 = await runText("tira o 2", { source: "app", today: T });
+    assert.match(tira2.reply, /Tirei: Imobiliaria modelo/i);
+    d = await readDoc();
+    assert.equal(d.recurring.length, 0);
+    assert.ok(d.incomes.some((i) => i.descricao === "Salário"), "o salário continua");
+    const sim = await runText("sim", { source: "app", today: T });
+    assert.match(sim.reply, /Fechado/);
+    assert.equal((await readDoc()).revisaoExtrato, undefined);
+    // depois de fechado, "sim" não é mais sobre o extrato
+    const outro = await runText("sim", { source: "app", today: T });
+    assert.doesNotMatch(outro.reply, /Fechado/);
+  });
+});
