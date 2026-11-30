@@ -269,7 +269,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     case "nada": {
       ops.atividade(d);
       d.atividade.nadaEm = today;
-      return "Certo: hoje sem gastos. Hoje não cobro mais você; amanhã eu volto a perguntar.";
+      return "Certo: hoje sem gastos. Hoje não cobro mais você: às 22h só chega o fechamento do dia, com quanto sobra.";
     }
     case "saldo": {
       const { resultado: r, registro } = conferirSaldo(d, c, it.valor);

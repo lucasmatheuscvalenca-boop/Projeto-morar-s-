@@ -2,17 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categorizar } from "../src/lib/categorias";
 import { computeAll } from "../src/lib/finance";
+import { money } from "../src/lib/money";
 import { diasSemAtualizar, escolherLembrete, janelaDaHora, janelasDoDia } from "../src/lib/lembretes";
 import { parseMessage } from "../src/lib/parser";
 import { fixture } from "./fixture";
 
 test("Lembretes: diminuem conforme você atualiza e param com 'nada hoje'", () => {
   assert.deepEqual(janelasDoDia("2h", 0, false), [6, 8, 10, 12, 14, 16, 18, 20, 22]);
-  assert.deepEqual(janelasDoDia("2h", 1, false), [12, 18, 22]);
-  assert.deepEqual(janelasDoDia("2h", 2, false), [22]);
-  assert.deepEqual(janelasDoDia("2h", 3, false), []);
-  assert.deepEqual(janelasDoDia("2h", 0, true), []);
-  assert.deepEqual(janelasDoDia("3x", 0, false), [12, 18, 22]);
+  // a abertura (8h) e o fechamento (22h) chegam todo dia, mesmo atualizando
+  assert.deepEqual(janelasDoDia("2h", 1, false), [8, 12, 18, 22]);
+  assert.deepEqual(janelasDoDia("2h", 2, false), [8, 22]);
+  assert.deepEqual(janelasDoDia("2h", 3, false), [8, 22]);
+  assert.deepEqual(janelasDoDia("2h", 0, true), [8, 22]);
+  assert.deepEqual(janelasDoDia("3x", 0, false), [8, 12, 18, 22]);
   assert.deepEqual(janelasDoDia("off", 0, false), []);
   assert.equal(janelaDaHora(0), null, "meia-noite: silêncio");
   assert.equal(janelaDaHora(5), null, "5h: silêncio");
@@ -76,4 +78,67 @@ test("Lembretes: conta nova recebe 'vamos começar' a cada janela, e quem não t
   }
   const admin = escolherLembrete(cf, { atividade: { dias: {}, ultima: null } as any, sent: [] }, "2026-11-12", 10, { canal: "whatsapp" });
   if (admin.tipo === "dia") assert.match(admin.payload.body, /WhatsApp ou aqui no app/);
+});
+
+test("Abertura do dia (8h): quanto dá para gastar hoje; sem os gastos de ontem, cobra em vez de dar o número", async () => {
+  const { emptyDoc } = await import("../src/lib/store");
+  const { ops, datasetOf } = await import("../src/lib/repo");
+  const d = emptyDoc();
+  ops.ensureMonth(d, "2026-12");
+  ops.addIncome(d, { month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 3200, status: "Recebido", valorRecebido: null, obs: null });
+  ops.addRecurring(d, { conta: "Aluguel", tipo: "Fixa", valor: 900, dia: 10, inicio: "2026-12-01", parcelas: null, parcelaAtual: null } as any);
+  const hoje = "2026-12-10";
+  const c = computeAll(datasetOf(d), hoje);
+  const m = c.overview.atual!;
+  const livre = m.restantePrevisto - m.guardadoPrevisto;
+  const doc = { atividade: { dias: { "2026-12-09": 2 }, ultima: null }, sent: [] } as any;
+  const a = escolherLembrete(c, doc, hoje, 8, { canal: "app", clt: true });
+  assert.equal(a.tipo, "abertura");
+  assert.equal(a.payload.title, "Abertura do dia");
+  assert.match(a.payload.body, new RegExp(`Hoje você pode gastar até ${money(livre / 22).replace(/[.$]/g, "\\$&")}`));
+  assert.match(a.payload.body, /até 31\/12/);
+  assert.match(a.payload.body, /Para pagar hoje: Aluguel/);
+
+  // ontem sem anotar: não dá o número, cobra
+  const sumiu = escolherLembrete(c, { atividade: { dias: { "2026-12-08": 1 }, ultima: null }, sent: [] } as any, hoje, 8, { canal: "app", clt: true });
+  assert.equal(sumiu.tipo, "abertura");
+  assert.match(sumiu.payload.title, /senti sua falta ontem/);
+  assert.match(sumiu.payload.body, /Não consigo te dizer quanto você tem para gastar hoje/);
+  assert.doesNotMatch(sumiu.payload.body, /pode gastar até/);
+
+  // sem salário cadastrado: pede o salário
+  const vazio = emptyDoc();
+  ops.ensureMonth(vazio, "2026-12");
+  ops.addRecurring(vazio, { conta: "Internet", tipo: "Fixa", valor: 100, dia: 20, inicio: "2026-12-01", parcelas: null, parcelaAtual: null } as any);
+  const cv = computeAll(datasetOf(vazio), hoje);
+  const semSalario = escolherLembrete(cv, doc, hoje, 8, { canal: "app", clt: true });
+  assert.match(semSalario.payload.body, /falta o salário/);
+});
+
+test("Fechamento do dia (22h): gastos de hoje e quanto sobra; sem nada anotado, cobra", async () => {
+  const { emptyDoc } = await import("../src/lib/store");
+  const { ops, datasetOf } = await import("../src/lib/repo");
+  const d = emptyDoc();
+  ops.ensureMonth(d, "2026-12");
+  ops.addIncome(d, { month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 3200, status: "Recebido", valorRecebido: null, obs: null });
+  ops.addRecurring(d, { conta: "Internet", tipo: "Fixa", valor: 100, dia: 11, inicio: "2026-12-01", parcelas: null, parcelaAtual: null } as any);
+  const hoje = "2026-12-10";
+  const semNada = escolherLembrete(computeAll(datasetOf(d), hoje), { atividade: { dias: { "2026-12-09": 1 }, ultima: null }, sent: [] } as any, hoje, 22, { canal: "app" });
+  assert.equal(semNada.tipo, "fechamento");
+  assert.match(semNada.payload.body, /Não consigo fechar o seu dia/);
+
+  d.bills.push({ id: 900, month: "2026-12", conta: "Mercado", tipo: "Variável", dia: 10, valor: 80, pago: true, noCartao: false, origem: "app", createdAt: "2026-12-10T15:00:00Z" } as any);
+  const c = computeAll(datasetOf(d), hoje);
+  const m = c.overview.atual!;
+  const livre = m.restantePrevisto - m.guardadoPrevisto;
+  const f = escolherLembrete(c, { atividade: { dias: { "2026-12-10": 1 }, ultima: null }, sent: [] } as any, hoje, 22, { canal: "app" });
+  assert.equal(f.tipo, "fechamento");
+  assert.match(f.payload.body, /^Hoje: R\$\s?80,00 em gastos\./);
+  assert.ok(f.payload.body.includes(`Ficam livres ${money(livre)} até 31/12`), f.payload.body);
+  assert.match(f.payload.body, /Amanhã vence: Internet/);
+
+  // "nada hoje": o fechamento ainda chega, sem cobrar
+  const nada = escolherLembrete(c, { atividade: { dias: { "2026-12-10": 1 }, nadaEm: hoje, ultima: null }, sent: [] } as any, hoje, 22, { canal: "app" });
+  assert.equal(nada.tipo, "fechamento");
+  assert.doesNotMatch(nada.payload.body, /Não consigo/);
 });

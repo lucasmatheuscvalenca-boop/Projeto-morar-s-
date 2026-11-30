@@ -111,7 +111,7 @@ export default async function Ajustes() {
               <span>Lembretes para atualizar o dia</span>
               <select className="input" name="modo" defaultValue={doc.lembretes.modo}>
                 <option value="2h">A cada 2 horas (das 6h à meia-noite)</option>
-                <option value="3x">3 vezes ao dia (12h, 18h e 22h)</option>
+                <option value="3x">Poucos (8h, 12h, 18h e 22h)</option>
                 <option value="off">Desligados</option>
               </select>
             </label>
@@ -119,7 +119,7 @@ export default async function Ajustes() {
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">
-            Quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h, 18h e 22h; com 2, só 22h; com 3 ou “nada hoje”, para. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e {clt ? "o salário que ainda não caiu" : "comissões a receber"}.
+            Todo dia chegam a abertura (8h: quanto dá para gastar hoje) e o fechamento (22h: quanto gastou e quanto sobra). Entre elas, quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h e 18h; com 2 ou “nada hoje”, só a abertura e o fechamento. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e {clt ? "o salário que ainda não caiu" : "comissões a receber"}.
           </div>
           <div className="small">
             Hoje: <b>{dia.atualizacoes} {dia.atualizacoes === 1 ? "atualização" : "atualizações"}</b>

@@ -1,9 +1,10 @@
 // Lembretes que cobram: a cada 2 horas (das 6h à meia-noite; quietos da meia-noite às 6h) enquanto você não atualiza o dia.
 // Cada atualização (lançar, pagar, receber, guardar, "nada hoje") diminui os lembretes;
-// no dia seguinte tudo recomeça. Função pura (planejar) + execução (rodarLembretes).
-import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, todayISO } from "./dates";
+// no dia seguinte tudo recomeça. Todo dia, mesmo atualizando, chegam a abertura (8h: quanto dá para gastar hoje)
+// e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
+import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, TIMEZONE, todayISO } from "./dates";
 import type { Computed } from "./finance";
-import { money } from "./money";
+import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
@@ -11,15 +12,16 @@ import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLemb
 
 export const JANELAS = [6, 8, 10, 12, 14, 16, 18, 20, 22];
 const POUCAS = [12, 18, 22];
+/** Abertura do dia (quanto dá para gastar hoje) e fechamento (quanto gastou e quanto sobra): chegam todo dia. */
+export const ABERTURA = 8;
+export const FECHAMENTO = 22;
 
 /** Em quais janelas do dia cobrar, conforme o modo e quantas vezes você já atualizou hoje. */
 export function janelasDoDia(modo: ModoLembrete, atualizacoes: number, nadaHoje: boolean): number[] {
-  if (modo === "off" || nadaHoje) return [];
+  if (modo === "off") return [];
   const base = modo === "3x" ? POUCAS : JANELAS;
-  if (atualizacoes <= 0) return base;
-  if (atualizacoes === 1) return base.filter((h) => POUCAS.includes(h));
-  if (atualizacoes === 2) return [22];
-  return [];
+  const cobrar = nadaHoje || atualizacoes >= 2 ? [] : atualizacoes <= 0 ? base : base.filter((h) => POUCAS.includes(h));
+  return [...new Set([...cobrar, ABERTURA, FECHAMENTO])].sort((a, b) => a - b);
 }
 
 /** Janela em que a hora cai (6 cobre 6h e 7h, 8 cobre 8h e 9h… 22 cobre 22h e 23h). Da meia-noite às 6h, nenhuma. */
@@ -42,7 +44,7 @@ export function diasSemAtualizar(dias: Record<string, number>, hoje: string): nu
 }
 
 export interface Lembrete {
-  tipo: "comecar" | "guardar" | "conta" | "receber" | "dia" | "mais";
+  tipo: "comecar" | "abertura" | "fechamento" | "guardar" | "conta" | "receber" | "dia" | "mais";
   payload: PushPayload;
 }
 
@@ -69,20 +71,25 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   if (opcoes.novo) {
     const titulos: Record<number, string> = {
       6: "Bom dia! Vamos começar?",
-      8: "Falta só um passo para começar",
+      8: "Abertura do dia",
       10: "Leva 1 minuto: cadastre suas contas",
-      12: "Seu banqueiro está esperando",
+      12: "Estou sentindo sua falta",
       14: "Ainda dá tempo hoje",
       16: "1 minuto e está pronto",
       18: "Vamos deixar tudo pronto?",
       20: "Antes de descansar: 1 minuto",
-      22: "Última chamada de hoje",
+      22: "Fechamento do dia",
+    };
+    const corpos: Record<number, string> = {
+      8: "Ainda não consigo te dizer quanto você tem para gastar hoje: faltam suas contas fixas e o salário. Cole na conversa, uma por linha, e em 1 minuto eu te digo. Vamos lá?",
+      12: "Ainda não sei quanto você pode gastar. Cole na conversa suas contas fixas e o salário, uma por linha, e eu faço a conta para você.",
+      22: "Hoje ainda não deu para fechar a sua conta: faltam suas contas fixas e o salário. Cole na conversa, uma por linha: leva 1 minuto.",
     };
     return {
       tipo: "comecar",
       payload: {
         title: titulos[janela] ?? "Vamos começar?",
-        body: "Cole na conversa suas contas fixas e o salário, uma por linha. Eu cadastro tudo e passo a te avisar das contas.",
+        body: corpos[janela] ?? "Cole na conversa suas contas fixas e o salário, uma por linha. Eu cadastro tudo e passo a te avisar das contas.",
         url: "/?comecar=1",
         tag: "lembrete",
       },
@@ -93,6 +100,89 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   const { y, m: mo, d } = parseISO(hoje);
   const ultimoDia = daysInMonth(y, mo);
   const gaste = m ? ` Gaste como quiser: ${money(m.gasteComoQuiser)}.` : "";
+  const sem = diasSemAtualizar(doc.atividade.dias, hoje);
+  const venc = (dia: number) => isoDate(y, mo, Math.min(dia, ultimoDia));
+  const abertas = m
+    ? [
+        ...m.recorrentes.filter((r) => !r.pago && r.recurring.dia != null).map((r) => ({ nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia as number, ref: `rec:${r.recurring.id}:${m.key}` })),
+        ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number, ref: b.fatura ? `fatura:${m.key}` : `bill:${b.id}` })),
+      ].map((a) => ({ ...a, data: venc(a.dia) }))
+    : [];
+  const listaContas = (l: { nome: string; valor: number }[]) =>
+    l.slice(0, 2).map((a) => `${a.nome} (${money(a.valor)})`).join(", ") + (l.length > 2 ? ` e mais ${l.length - 2}` : "");
+
+  // Abertura e fechamento do dia
+  if (m && (janela === ABERTURA || janela === FECHAMENTO)) {
+    const ate = `${String(ultimoDia).padStart(2, "0")}/${String(mo).padStart(2, "0")}`;
+    // Livre no mês: o que entra menos as contas (pagas ou não) e o guardado do mês
+    const livre = r2(m.restantePrevisto - Math.max(m.guardado ?? 0, m.guardadoPrevisto));
+    const semGanho = m.ganhos <= 0.004;
+    const faltaGanho = `Ainda não consigo te dizer quanto você tem para gastar: falta ${opcoes.clt ? "o salário" : "o ganho"} deste mês. Mande "salário 3500, cai dia 5" ${ondeAnotar}.`;
+
+    if (janela === ABERTURA) {
+      const hojeVence = abertas.filter((a) => a.data <= hoje);
+      const vence = hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "";
+      if (sem >= 1)
+        return {
+          tipo: "abertura",
+          payload: {
+            title: sem === 1 ? "Abertura do dia: senti sua falta ontem" : `Abertura do dia: ${sem} dias sem você`,
+            body: `Não consigo te dizer quanto você tem para gastar hoje: ${sem === 1 ? "ontem ficou" : `faz ${sem} dias que ficou`} sem anotar os gastos. Anote o que lembrar ${ondeAnotar} e eu refaço a conta.${vence}`,
+            url: "/",
+            tag: "lembrete",
+          },
+        };
+      if (semGanho) return { tipo: "abertura", payload: { title: "Abertura do dia", body: faltaGanho + vence, url: "/", tag: "lembrete" } };
+      const dias = ultimoDia - d + 1;
+      const receber = m.aReceber > 0.004 ? ` (contando ${money(m.aReceber)} que ainda vai receber)` : "";
+      return {
+        tipo: "abertura",
+        payload: {
+          title: "Abertura do dia",
+          body:
+            livre > 0.004
+              ? `Hoje você pode gastar até ${money(livre / dias)}. No mês ficam livres ${money(livre)} até ${ate}, já separando as contas e o guardado${receber}.${vence}`
+              : `Hoje o ideal é não gastar: as contas e o guardado já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`,
+          url: "/",
+          tag: "lembrete",
+        },
+      };
+    }
+
+    // Fechamento: sem nada anotado hoje, cobra; com anotação, fecha os números
+    if (n === 0 && doc.atividade.nadaEm !== hoje)
+      return {
+        tipo: "fechamento",
+        payload: {
+          title: sem >= 1 ? "Fechamento do dia: senti sua falta" : "Fechamento do dia",
+          body: `Não consigo fechar o seu dia: nada foi anotado hoje. Gastou algo? Mande agora ${ondeAnotar}. Se não gastou, mande "nada hoje".`,
+          url: "/",
+          tag: "lembrete",
+        },
+      };
+    if (semGanho) return { tipo: "fechamento", payload: { title: "Fechamento do dia", body: faltaGanho, url: "/", tag: "lembrete" } };
+    const diaLocal = (iso: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: TIMEZONE }) : "");
+    const gastoHoje = r2(
+      [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaLocal(b.createdAt) === hoje).reduce((a, b) => a + b.valor, 0),
+    );
+    const amanha = addDays(hoje, 1);
+    const venceAmanha = abertas.filter((a) => a.data === amanha);
+    const sobra =
+      d === ultimoDia
+        ? livre >= 0 ? `O mês fecha hoje com ${money(livre)} livres.` : `O mês fecha hoje ${money(-livre)} no vermelho.`
+        : livre > 0.004
+          ? `Ficam livres ${money(livre)} até ${ate}: ${money(livre / (ultimoDia - d))} por dia.`
+          : `As contas e o guardado ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
+    return {
+      tipo: "fechamento",
+      payload: {
+        title: "Fechamento do dia",
+        body: `Hoje: ${gastoHoje > 0.004 ? `${money(gastoHoje)} em gastos` : "nenhum gasto"}. ${sobra}${venceAmanha.length ? ` Amanhã vence: ${listaContas(venceAmanha)}.` : ""}`,
+        url: "/",
+        tag: "lembrete",
+      },
+    };
+  }
 
   // 1) Guardar: últimos 5 dias do mês sem o guardado, ou começo do mês com o anterior sem anotar
   if (m && usados("guardar") < 3) {
@@ -124,13 +214,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
 
   // 2) Contas vencendo hoje ou amanhã, ou vencidas
   if (m && usados("conta") < 2) {
-    const venc = (dia: number) => isoDate(y, mo, Math.min(dia, ultimoDia));
-    const abertas = [
-      ...m.recorrentes.filter((r) => !r.pago && r.recurring.dia != null).map((r) => ({ nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia as number, ref: `rec:${r.recurring.id}:${m.key}` })),
-      ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number, ref: b.fatura ? `fatura:${m.key}` : `bill:${b.id}` })),
-    ];
     const urgente = abertas
-      .map((a) => ({ ...a, data: venc(a.dia) }))
       .filter((a) => a.data <= addDays(hoje, 1))
       .sort((a, b) => a.data.localeCompare(b.data))[0];
     if (urgente) {
@@ -167,7 +251,6 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   }
 
   // 4) Cobrança do dia
-  const sem = diasSemAtualizar(doc.atividade.dias, hoje);
   if (n === 0) {
     const prefixo = sem >= 1 ? `${sem + 1}º dia sem atualizar. ` : "";
     const textos: Record<number, [string, string]> = {
@@ -181,6 +264,16 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       20: ["O dia está quase fechando", `Nada anotado hoje. Gastou algo? Se não, mande "nada hoje".`],
       22: ["Feche o dia", `Ainda não atualizou hoje. Mande os gastos ou "nada hoje" para eu parar de cobrar.`],
     };
+    if (sem >= 1 && janela === 12)
+      return {
+        tipo: "dia",
+        payload: {
+          title: "Estou sentindo sua falta",
+          body: `${sem + 1}º dia sem anotar. Sem os seus gastos eu não consigo te dizer quanto ainda dá para gastar. Mande o que lembrar ${ondeAnotar}.`,
+          url: "/",
+          tag: "lembrete",
+        },
+      };
     const [t, b] = textos[janela] ?? textos[14];
     return { tipo: "dia", payload: { title: prefixo ? `${prefixo}${t}` : t, body: b, url: "/", tag: "lembrete" } };
   }
@@ -219,7 +312,8 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   if (!janelasHoje.includes(janela)) return { ...base, motivo: janelasHoje.length ? "esta janela não precisa de lembrete" : "hoje não precisa mais cobrar" };
   const chave = `lembrete:${hoje}:${janela}`;
   if (doc.sent.includes(chave)) return { ...base, motivo: "já mandado nesta janela" };
-  if (doc.atividade.ultima && Date.now() - Date.parse(doc.atividade.ultima) < 90 * 60_000 && !opts.simular)
+  const fixa = janela === ABERTURA || janela === FECHAMENTO;
+  if (!fixa && doc.atividade.ultima && Date.now() - Date.parse(doc.atividade.ultima) < 90 * 60_000 && !opts.simular)
     return { ...base, motivo: "atualizou há menos de 1h30" };
 
   const { c } = await getComputed(hoje);
