@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Simulador } from "@/components/Simulador";
+import { ehCLT } from "@/lib/perfil";
 import { Anel } from "@/components/Anel";
 import { BarrasSobra } from "@/components/Graficos";
 import { garantirPlanoMorar } from "@/lib/planos";
@@ -22,7 +23,8 @@ export default async function PlanoPage() {
   const p = computePlano(ds, c, doc.metas);
   const ini = p.meses[0]?.key;
   const fim = p.meses[p.meses.length - 1]?.key;
-  const temMedia = p.media != null;
+  const clt = await ehCLT(ds.settings);
+  const temMedia = !clt && p.media != null;
   const r = p.reserva;
   const somaAlvo = p.metas.reduce((x, m) => x + m.alvo, 0);
   const planosPct = somaAlvo > 0 ? Math.min(1, p.metas.reduce((x, m) => x + m.atual, 0) / somaAlvo) : 0;
@@ -54,27 +56,27 @@ export default async function PlanoPage() {
       {/* Próximos 6 meses */}
       <section className="a-sec">
         <div className="a-h">Próximos 6 meses <span>quanto sobra, em R$</span></div>
-        <BarrasSobra rotulo="Quanto sobra por mês, com a média de ganhos (ou só o fixo, sem média)" dados={p.meses.map((m) => ({ rotulo: mesNome(m.key), v: m.sobraMedia ?? m.sobraFixo, href: `/mes/${m.key}` }))} />
+        <BarrasSobra rotulo={clt ? "Quanto sobra por mês com o salário" : "Quanto sobra por mês, com a média de ganhos (ou só o fixo, sem média)"} dados={p.meses.map((m) => ({ rotulo: mesNome(m.key), v: clt ? m.sobraFixo : m.sobraMedia ?? m.sobraFixo, href: `/mes/${m.key}` }))} />
         <div className="a-tbl num">
-          <div className="a-tr h cp"><span>Mês</span><span className="r">Contas</span><span className="r">Só fixo</span><span className="r">C/ média</span></div>
+          <div className={`a-tr h ${clt ? "cg" : "cp"}`}><span>Mês</span><span className="r">Contas</span><span className="r">{clt ? "Sobra" : "Só fixo"}</span>{!clt && <span className="r">C/ média</span>}</div>
           {p.meses.map((m) => (
-            <Link key={m.key} href={`/mes/${m.key}`} className="a-tr cp">
+            <Link key={m.key} href={`/mes/${m.key}`} className={`a-tr ${clt ? "cg" : "cp"}`}>
               <span>{mesNome(m.key)}</span>
               <span className="r"><Valor simbolo={false} texto={numBR(m.contas)} /></span>
               <span className={`r ${m.sobraFixo < 0 ? "neg" : ""}`}><Valor simbolo={false} texto={numBR(m.sobraFixo)} /></span>
-              <span className={`r ${m.sobraMedia != null && m.sobraMedia < 0 ? "neg" : ""}`}>{m.sobraMedia == null ? "—" : <Valor simbolo={false} texto={numBR(m.sobraMedia)} />}</span>
+              {!clt && <span className={`r ${m.sobraMedia != null && m.sobraMedia < 0 ? "neg" : ""}`}>{m.sobraMedia == null ? "—" : <Valor simbolo={false} texto={numBR(m.sobraMedia)} />}</span>}
             </Link>
           ))}
-          <div className="a-tr t cp">
+          <div className={`a-tr t ${clt ? "cg" : "cp"}`}>
             <span>Total</span>
             <span className="r"><Valor simbolo={false} texto={numBR(p.totais.contas)} /></span>
             <span className={`r ${p.totais.sobraFixo < 0 ? "neg" : ""}`}><Valor simbolo={false} texto={numBR(p.totais.sobraFixo)} /></span>
-            <span className="r">{p.totais.sobraMedia == null ? "—" : <Valor simbolo={false} texto={numBR(p.totais.sobraMedia)} />}</span>
+            {!clt && <span className="r">{p.totais.sobraMedia == null ? "—" : <Valor simbolo={false} texto={numBR(p.totais.sobraMedia)} />}</span>}
           </div>
         </div>
         <div className="a-note">
-          Sobra = o que entra − contas − {pct(ds.settings.metaGuardar)} guardado. Só fixo: <M v={p.fixo} /> por mês (mais o que já estiver lançado no mês).{" "}
-          {temMedia ? <>Com média: <M v={p.media} />, {p.mesesFechados === 1 ? "o ganho do mês fechado" : `a média dos ${p.mesesFechados} meses fechados`}.</> : "A coluna com a média aparece quando o primeiro mês fechar."}
+          Sobra = o que entra − contas − {pct(ds.settings.metaGuardar)} guardado. {clt ? "Salário" : "Só fixo"}: <M v={p.fixo} /> por mês (mais o que já estiver lançado no mês).{" "}
+          {clt ? null : temMedia ? <>Com média: <M v={p.media} />, {p.mesesFechados === 1 ? "o ganho do mês fechado" : `a média dos ${p.mesesFechados} meses fechados`}.</> : "A coluna com a média aparece quando o primeiro mês fechar."}
         </div>
       </section>
 
@@ -117,9 +119,9 @@ export default async function PlanoPage() {
               <b>já está pronta</b>
             ) : (
               <span>
-                {r.prontaMedia && <><b>{curto(r.prontaMedia)}</b> com a média</>}
-                {r.prontaMedia && r.prontaFixo && " · "}
-                {r.prontaFixo ? <><b>{curto(r.prontaFixo)}</b> só com o fixo</> : !r.prontaMedia && "lance o ganho fixo para calcular"}
+                {!clt && r.prontaMedia && <><b>{curto(r.prontaMedia)}</b> com a média</>}
+                {!clt && r.prontaMedia && r.prontaFixo && " · "}
+                {r.prontaFixo ? <><b>{curto(r.prontaFixo)}</b> {clt ? "com o salário" : "só com o fixo"}</> : (clt || !r.prontaMedia) && (clt ? "cadastre o salário para calcular" : "lance o ganho fixo para calcular")}
               </span>
             )}
           </div>
@@ -130,7 +132,7 @@ export default async function PlanoPage() {
       {/* E se… */}
       <section className="a-sec">
         <div className="a-h">E se… <span>simulação, não grava nada</span></div>
-        <Simulador meses={p.meses} />
+        <Simulador meses={p.meses} clt={clt} />
       </section>
     </main>
   );

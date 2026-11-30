@@ -29,6 +29,8 @@ export interface AiContext {
   today: string;
   contasEmAberto: string[];
   ganhos: string[];
+  /** a pessoa recebe salário (CLT): não tem contrato nem comissão */
+  clt?: boolean;
 }
 
 function systemPrompt(ctx: AiContext): string {
@@ -64,7 +66,8 @@ Regras:
 - Campos que não se aplicam ficam null (e "no_cartao" false).
 
 Contas em aberto este mês: ${ctx.contasEmAberto.length ? ctx.contasEmAberto.join("; ") : "nenhuma"}
-Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}`;
+Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}${ctx.clt ? `
+Esta pessoa é CLT: recebe salário e não tem comissão nem contratos. Nunca use "contrato"; dinheiro que entrou é recebimento ("recebi o salário", "caiu o 13º", "vendi a bicicleta por 300").` : ""}`;
 }
 
 const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);

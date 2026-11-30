@@ -5,7 +5,7 @@ import { numBR, parseValorCampo } from "@/lib/money";
 import { Valor } from "./Valor";
 
 /** "E se…": soma um gasto mensal novo a partir de um mês e mostra a sobra. Não grava nada. */
-export function Simulador({ meses }: { meses: PlanoMes[] }) {
+export function Simulador({ meses, clt = false }: { meses: PlanoMes[]; /** só salário: sem a coluna da média */ clt?: boolean }) {
   const [nome, setNome] = useState("Aluguel");
   const [valorTxt, setValorTxt] = useState("");
   const [inicio, setInicio] = useState(meses[0]?.key ?? "");
@@ -20,7 +20,7 @@ export function Simulador({ meses }: { meses: PlanoMes[] }) {
   );
   const negFixo = linhas.filter((l) => l.fixo < 0).length;
   const negMedia = linhas.filter((l) => l.media != null && l.media < 0).length;
-  const temMedia = meses.some((m) => m.sobraMedia != null);
+  const temMedia = !clt && meses.some((m) => m.sobraMedia != null);
 
   return (
     <div className="a-box">
@@ -36,18 +36,20 @@ export function Simulador({ meses }: { meses: PlanoMes[] }) {
       {valor > 0 ? (
         <>
           <div className="a-tbl num">
-            <div className="a-tr h cp"><span>Mês</span><span className="r">{nome || "Gasto"}</span><span className="r">Só fixo</span><span className="r">C/ média</span></div>
+            <div className={`a-tr h ${clt ? "cg" : "cp"}`}><span>Mês</span><span className="r">{nome || "Gasto"}</span><span className="r">{clt ? "Sobra" : "Só fixo"}</span>{!clt && <span className="r">C/ média</span>}</div>
             {linhas.map((l) => (
-              <div className="a-tr cp" key={l.key}>
+              <div className={`a-tr ${clt ? "cg" : "cp"}`} key={l.key}>
                 <span>{l.short.split("/")[0]}</span>
                 <span className="r muted">{l.extra ? <Valor simbolo={false} texto={numBR(-l.extra)} /> : "—"}</span>
                 <span className={`r ${l.fixo < 0 ? "neg" : ""}`}><Valor simbolo={false} texto={numBR(l.fixo)} /></span>
-                <span className={`r ${l.media != null && l.media < 0 ? "neg" : ""}`}>{l.media == null ? "—" : <Valor simbolo={false} texto={numBR(l.media)} />}</span>
+                {!clt && <span className={`r ${l.media != null && l.media < 0 ? "neg" : ""}`}>{l.media == null ? "—" : <Valor simbolo={false} texto={numBR(l.media)} />}</span>}
               </div>
             ))}
           </div>
           <div className="small">
-            {negFixo === 0 ? "Só com o fixo, todos os meses fecham no azul." : `Só com o fixo, ${negFixo} de ${linhas.length} meses ficam negativos.`}
+            {clt
+              ? negFixo === 0 ? "Com o salário, todos os meses fecham no azul." : `Com o salário, ${negFixo} de ${linhas.length} meses ficam negativos.`
+              : negFixo === 0 ? "Só com o fixo, todos os meses fecham no azul." : `Só com o fixo, ${negFixo} de ${linhas.length} meses ficam negativos.`}
             {temMedia && (negMedia === 0 ? " Com a média de ganhos, todos fecham no azul." : ` Com a média, ${negMedia} ficam negativos.`)}
           </div>
         </>

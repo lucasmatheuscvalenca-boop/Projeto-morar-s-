@@ -4,6 +4,7 @@
 import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, todayISO } from "./dates";
 import type { Computed } from "./finance";
 import { money } from "./money";
+import { perfilDe } from "./perfil";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
@@ -53,6 +54,8 @@ export interface OpcoesLembrete {
   canal?: "whatsapp" | "app";
   /** conta ainda sem contas fixas nem ganho fixo: o lembrete é para começar */
   novo?: boolean;
+  /** recebe salário (CLT): o lembrete de receber fala do salário, não de clientes */
+  clt?: boolean;
 }
 
 /** Conta ainda sem nada cadastrado (sem contas fixas e sem ganho fixo). */
@@ -146,7 +149,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     }
   }
 
-  // 3) Comissões a receber, da segunda quinzena em diante
+  // 3) Ganhos a receber (comissões ou salário), da segunda quinzena em diante
   if (m && d >= 16 && m.aReceber > 0.004 && usados("receber") < 1) {
     const pend = m.incomes.filter((i) => i.falta > 0.004 && !i.auto);
     if (pend.length)
@@ -154,7 +157,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "receber",
         payload: {
           title: "Recebeu alguma coisa?",
-          body: `Faltam ${money(m.aReceber)} a receber em ${pend.length} ${pend.length === 1 ? "ganho" : "ganhos"}. Mande "recebi 900 do ${pend[0].descricao}".`,
+          body: opcoes.clt
+            ? `Faltam ${money(m.aReceber)} a receber. Caiu? Mande "recebi ${pend[0].descricao.toLowerCase()}" ${ondeAnotar}.`
+            : `Faltam ${money(m.aReceber)} a receber em ${pend.length} ${pend.length === 1 ? "ganho" : "ganhos"}. Mande "recebi 900 do ${pend[0].descricao}".`,
           url: "/",
           tag: "lembrete",
         },
@@ -219,7 +224,7 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
 
   const { c } = await getComputed(hoje);
   const admin = (await usuarioAtual()) === ADMIN;
-  const l = escolherLembrete(c, doc, hoje, janela, { canal: admin ? "whatsapp" : "app", novo: contaNova(doc) });
+  const l = escolherLembrete(c, doc, hoje, janela, { canal: admin ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt" });
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   const aparelhos = await pushAll(l.payload);
   if (aparelhos > 0)

@@ -85,6 +85,8 @@ export interface Settings {
   diaComissao?: number;
   /** Cartão de crédito: com isto, as compras no cartão viram a fatura certa sozinhas. */
   cartao?: CartaoConfig | null;
+  /** Como a pessoa recebe: só salário (CLT) ou salário e comissões. Vazio: administrador = comissões, outras pessoas = CLT. */
+  perfil?: "clt" | "comissao";
 }
 
 export interface CartaoConfig {

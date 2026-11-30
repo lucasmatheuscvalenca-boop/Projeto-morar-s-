@@ -25,7 +25,7 @@ export const fmtInput = (n: number | null | undefined) => (n == null ? "" : Stri
 
 export { Tick } from "./TickButton";
 
-export function IncomeEdit({ i, month }: { i?: IncomeView; month: string }) {
+export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: string; /** só salário: sem contrato nem comissão */ clt?: boolean }) {
   return (
     <form action={saveIncomeAction} className="edit">
       {i && <input type="hidden" name="id" value={i.id} />}
@@ -33,6 +33,18 @@ export function IncomeEdit({ i, month }: { i?: IncomeView; month: string }) {
       {i?.auto && <input type="hidden" name="auto" value="1" />}
       {i?.auto ? (
         <div className="small muted">Valor calculado sozinho: o que ficou a receber no mês anterior, depois do dia 15.</div>
+      ) : clt ? (
+        <div className="fields">
+          <label className="field full"><span>Descrição</span><input className="input" name="descricao" defaultValue={i?.descricao ?? "Salário"} required /></label>
+          <label className="field"><span>Tipo</span>
+            <select className="input" name="tipo" defaultValue={i?.tipo === "Bônus" || i?.tipo === "Outro" ? i.tipo : "Fixo"}>
+              <option value="Fixo">Salário</option>
+              <option value="Bônus">Extra (13º, férias)</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </label>
+          <label className="field"><span>Valor</span><input className="input" name="ganhoManual" inputMode="decimal" defaultValue={fmtInput(i?.ganhoManual ?? i?.ganho)} placeholder="0,00" required /></label>
+        </div>
       ) : (
         <div className="fields">
           <label className="field full"><span>Descrição</span><input className="input" name="descricao" defaultValue={i?.descricao} required /></label>
@@ -53,7 +65,7 @@ export function IncomeEdit({ i, month }: { i?: IncomeView; month: string }) {
         </label>
         <label className="field"><span>Recebido (se parcial)</span><input className="input" name="valorRecebido" inputMode="decimal" defaultValue={fmtInput(i?.valorRecebido)} /></label>
         {i && !i.auto && (
-          <label className="field"><span>Cai em</span>
+          <label className="field full"><span>Cai em</span>
             <select className="input" name="caiEm" defaultValue={month}>
               {[-1, 0, 1, 2].map((n) => {
                 const k = addMonths(month, n);

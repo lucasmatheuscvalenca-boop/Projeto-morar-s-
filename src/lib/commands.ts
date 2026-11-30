@@ -2,7 +2,7 @@
 
 import { aiParse, recordUsage, type Anexo } from "./ai";
 import { aiState } from "./config";
-import { addMonths, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
+import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
 import { computeAll, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
@@ -13,6 +13,7 @@ import { CATEGORIAS, categorizar } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 import { conferirSaldo } from "./saldo";
+import { perfilDe } from "./perfil";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -51,6 +52,12 @@ mande um áudio falando o gasto, do seu jeito
 *nada hoje* avisa que não gastou nada (e os lembretes param por hoje).
 *desfazer* apaga o último lançamento.`;
 
+/** Para quem recebe salário (CLT): sem contrato nem comissão. */
+export const AJUDA_CLT = AJUDA.replace(
+  "recebi 900 do Dr. Silva\nfechei contrato de 15 mil com Dr. Fulano (a comissão entra no mês em que cai)\nguardei 1000",
+  "recebi o salário\nrecebi 300 de um extra (13º, férias, freela, venda)\nguardei 1000",
+);
+
 export interface RunResult {
   reply: string;
   changed: boolean;
@@ -66,13 +73,19 @@ function footer(m: MonthView | undefined): string {
   return `\n\nGaste como quiser: *${money(m.gasteComoQuiser)}*\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}`;
 }
 
-export function resumoTexto(m: MonthView): string {
-  const st = m.status === "finalizado" ? "finalizado" : `${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "dia útil restante" : "dias úteis restantes"}`;
+export function resumoTexto(m: MonthView, clt = false, hoje = todayISO()): string {
+  const [ano, mes] = m.key.split("-").map(Number);
+  const fim = m.status === "aberto" ? Math.max(0, Math.round((Date.parse(m.last) - Date.parse(hoje)) / 86400000)) : daysInMonth(ano, mes);
+  const st = m.status === "finalizado"
+    ? "finalizado"
+    : clt
+      ? fim === 0 ? "último dia do mês" : `${fim} ${fim === 1 ? "dia" : "dias"} até o fim do mês`
+      : `${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "dia útil restante" : "dias úteis restantes"}`;
   const meta = m.metaBatida ? "meta batida" : `faltam ${money(m.precisoGanhar - m.ganhos)}`;
   return [
     `*${m.label}* · ${st}`,
     ``,
-    `Ganhos ${money(m.ganhos)} · preciso ${money(m.precisoGanhar)} (${meta})`,
+    clt ? `Entradas ${money(m.ganhos)}` : `Ganhos ${money(m.ganhos)} · preciso ${money(m.precisoGanhar)} (${meta})`,
     `Recebido ${money(m.recebido)} · A receber ${money(m.aReceber)}`,
     `Contas ${money(m.contas)} · Pago ${money(m.pago)} · A pagar ${money(m.aPagar)}`,
     m.totalCartao ? `No cartão (vai para a fatura) ${money(m.totalCartao)}` : null,
@@ -238,13 +251,13 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
 
 const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca"]);
 
-function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string): Step | string {
+function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string, clt = false): Step | string {
   const taxa = d.settings.taxaComissao;
   switch (it.kind) {
     case "ajuda":
-      return AJUDA;
+      return clt ? AJUDA_CLT : AJUDA;
     case "desconhecido":
-      return `Não entendi. Escreva com o valor, do seu jeito: *almocei 32 no japa*, *uber 18*, *paguei a luz*, *recebi 900 do Dr. Silva*. Ou pergunte: *quanto gastei esse mês?* Mande *ajuda* para ver mais.`;
+      return `Não entendi. Escreva com o valor, do seu jeito: *almocei 32 no japa*, *uber 18*, *paguei a luz*, ${clt ? "*recebi o salário*" : "*recebi 900 do Dr. Silva*"}. Ou pergunte: *quanto gastei esse mês?* Mande *ajuda* para ver mais.`;
     case "consulta":
       if (it.tipo === "contas") return contasTexto(cur);
       if (it.tipo === "receber") return receberTexto(cur);
@@ -252,7 +265,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro);
       if (it.tipo === "hoje") return hojeTexto(cur, today);
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
-      return resumoTexto(cur);
+      return resumoTexto(cur, clt, today);
     case "nada": {
       ops.atividade(d);
       d.atividade.nadaEm = today;
@@ -403,6 +416,8 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       return { line: texto, undo, month: cur.key, cadastro: { grupo: "ganho", texto, mensal: it.valor, nome: descricao, passou } };
     }
     case "contrato": {
+      // quem é CLT não tem comissão: não lança nada e mostra como anotar um dinheiro extra
+      if (clt) return `Na sua conta não tem comissão de contrato: entram o salário e os extras. Se entrou algum dinheiro, escreva com o valor e de onde veio, por exemplo *recebi 300 de um freela*.`;
       // a comissão das vendas de um mês cai no mês seguinte
       const mesRecebe = addMonths(cur.key, 1);
       ops.ensureMonth(d, mesRecebe);
@@ -435,7 +450,9 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca")) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
-  const ai = aiState((await usuarioAtual()) === ADMIN ? doc : await readDocDe(ADMIN), today);
+  const admin = (await usuarioAtual()) === ADMIN;
+  const clt = perfilDe(doc.settings, admin) === "clt";
+  const ai = aiState(admin ? doc : await readDocDe(ADMIN), today);
   const registrar = async (reply: string) => {
     const agora = new Date().toISOString();
     await mutate((d) => {
@@ -457,6 +474,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
           today,
           contasEmAberto: [...cur0.recorrentes.filter((r) => !r.pago).map((r) => r.recurring.conta), ...cur0.avulsas.filter((b) => !b.pago).map((b) => b.conta)],
           ganhos: cur0.incomes.map((i) => i.descricao),
+          clt,
         },
         { apiKey: ai.key, model: ai.model, anexo: opts.anexo },
       );
@@ -485,7 +503,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     for (const it of lista) {
       const c = computeAll(datasetOf(d), today);
       const cur = c.overview.atual ?? c.months[c.months.length - 1];
-      const r = execute(it, d, c, cur, opts.source, today);
+      const r = execute(it, d, c, cur, opts.source, today, clt);
       if (typeof r === "string") lines.push(r);
       else {
         if (r.cadastro) {

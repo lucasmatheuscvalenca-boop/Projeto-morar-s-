@@ -1,5 +1,6 @@
 "use server";
 
+import { ehCLT } from "@/lib/perfil";
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -308,7 +309,9 @@ export async function saveSettingsAction(f: FormData) {
     const v = parseValorCampo(f.get(k));
     return v == null ? atual : v / 100;
   };
+  const perfil = str(f, "perfil");
   await saveSettings({
+    ...(perfil === "clt" || perfil === "comissao" ? { perfil } : {}),
     taxaComissao: pctField("taxaComissao", s.taxaComissao),
     metaGuardar: Math.min(0.95, pctField("metaGuardar", s.metaGuardar)),
     mesesReserva: int(f, "mesesReserva") ?? s.mesesReserva,
@@ -528,6 +531,8 @@ export async function conversaAction() {
     desfazer: ultimo ? ultimo.summary : null,
     /** ainda sem nada cadastrado: a conversa sugere colar a lista */
     novo: d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto),
+    /** recebe salário: os exemplos não falam de cliente nem comissão */
+    clt: await ehCLT(d.settings),
   };
 }
 

@@ -10,6 +10,7 @@ import { MODELO_CADASTRO } from "@/lib/modelo";
 import { AvisosCartao } from "./PushManager";
 import { pushConfigured } from "@/lib/push";
 import { souAdmin } from "@/lib/store";
+import { ehCLT } from "@/lib/perfil";
 import { CatIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
@@ -80,6 +81,7 @@ export async function MesView({ mes }: { mes: string }) {
   const s = ds.settings;
   const guardado = m.guardado ?? 0;
   const diasParaFim = Math.round((Date.parse(m.last) - Date.parse(hoje)) / 86400000);
+  const clt = await ehCLT(s);
   const guardarChip =
     m.guardadoPct != null && m.guardadoPct >= 1 ? <Chip tone="good">Feito</Chip>
     : m.status === "finalizado" && m.guardadoPrevisto > 0 ? <Chip tone="bad">Faltou</Chip>
@@ -134,10 +136,14 @@ export async function MesView({ mes }: { mes: string }) {
         <div>
           <div className="eyb">
             {m.status === "aberto" ? "Em aberto" : m.status === "finalizado" ? "Mês fechado" : "A começar"}
-            {" · "}
-            {m.status === "aberto"
-              ? m.diasUteisRestantes === 0 ? "nenhum dia útil restante" : `${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "dia útil restante" : "dias úteis restantes"}`
-              : `${m.diasUteis} dias úteis`}
+            {clt
+              ? m.status === "aberto" && (diasParaFim <= 0 ? " · último dia do mês" : ` · ${diasParaFim} ${diasParaFim === 1 ? "dia" : "dias"} até o fim do mês`)
+              : <>
+                  {" · "}
+                  {m.status === "aberto"
+                    ? m.diasUteisRestantes === 0 ? "nenhum dia útil restante" : `${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "dia útil restante" : "dias úteis restantes"}`
+                    : `${m.diasUteis} dias úteis`}
+                </>}
           </div>
           <h1>{MES(m.label)} <span>{m.key.slice(0, 4)}</span></h1>
         </div>
@@ -204,7 +210,7 @@ export async function MesView({ mes }: { mes: string }) {
         </div>
         <div className="grupo">
           {/* sem contas nem ganhos ainda (conta nova), a meta não diz nada */}
-          {(m.precisoGanhar > 0.004 || m.ganhos > 0.004) && (
+          {!clt && (m.precisoGanhar > 0.004 || m.ganhos > 0.004) && (
             <div className="a-line">
               <span>Meta do mês<span className="sub"><M v={m.precisoGanhar} /> para guardar {pct(s.metaGuardar)}</span></span>
               {m.metaBatida ? (
@@ -443,7 +449,7 @@ export async function MesView({ mes }: { mes: string }) {
         <div className="a-h">Ganhos <span><M v={m.ganhos} /></span></div>
         <div className="a-tbl num">
           <div className="a-tr h cg"><span>Ganho</span><span className="r">Valor</span><span className="r">Status</span></div>
-          {m.incomes.map((i) => (
+          {m.incomes.filter((i) => !(clt && i.auto && i.ganho < 0.005)).map((i) => (
             <Folha
               key={i.id}
               titulo={i.descricao}
@@ -469,11 +475,11 @@ export async function MesView({ mes }: { mes: string }) {
                   <button className="btn primary block">Marcar como recebido</button>
                 </form>
               )}
-              <IncomeEdit i={i} month={m.key} />
+              <IncomeEdit i={i} month={m.key} clt={clt} />
             </Folha>
           ))}
           <Folha titulo="Novo ganho" className="a-tr cg a-add" gatilho={<span className="nome">+ Adicionar ganho</span>}>
-            <IncomeEdit month={m.key} />
+            <IncomeEdit month={m.key} clt={clt} />
           </Folha>
           <div className="a-tr t cg"><span>Total</span><span className="r"><Valor texto={money(m.ganhos)} /></span><span /></div>
         </div>
@@ -584,8 +590,8 @@ export async function MesView({ mes }: { mes: string }) {
         <div className="a-tbl num">
           <div className="a-tr ci"><span>Contas do mês</span><span className="r"><M v={m.contas} /></span></div>
           <div className="a-tr ci"><span>Restante previsto (ganhos − contas)</span><span className={`r ${m.restantePrevisto < 0 ? "neg" : ""}`}><M v={m.restantePrevisto} /></span></div>
-          <div className="a-tr ci"><span>Ganho por dia útil</span><span className="r"><M v={m.ganhoPorDiaUtil} /></span></div>
-          <div className="a-tr ci"><span>Contratos fechados</span><span className="r"><M v={m.contratosFechados} dash /></span></div>
+          {!clt && <div className="a-tr ci"><span>Ganho por dia útil</span><span className="r"><M v={m.ganhoPorDiaUtil} /></span></div>}
+          {!clt && <div className="a-tr ci"><span>Contratos fechados</span><span className="r"><M v={m.contratosFechados} dash /></span></div>}
           {vs && (
             <div className="a-tr ci">
               <span>Comparado a {monthShort(prev).split("/")[0].toLowerCase()}</span>

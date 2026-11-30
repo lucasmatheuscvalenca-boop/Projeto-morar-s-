@@ -63,7 +63,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false }));
+    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false }));
   }, [aberto]);
   useEffect(() => {
     setToque(window.matchMedia("(pointer: coarse)").matches);
@@ -146,7 +146,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           fd.append("audio", new File([blob], mime.includes("mp4") ? "audio.m4a" : "audio.webm", { type: mime }));
           try {
             const r = await audioConversaAction(fd);
-            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false }));
+            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false, clt: c?.clt ?? false }));
             if (r.erro) setAviso(r.erro);
             router.refresh();
           } catch {
@@ -189,7 +189,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       <div className="chat" ref={lista} aria-live="polite">
         {conversa == null && <div className="chat-vazio">Carregando…</div>}
         {conversa && msgs.length === 0 && !enviando && !conversa.novo && (
-          <div className="chat-vazio">Escreva do seu jeito: “almocei 32 no japa”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “quanto gastei com mercado?”.</div>
+          <div className="chat-vazio">Escreva do seu jeito: “almocei 32 no japa”, “paguei o telefone”, {conversa.clt ? "“recebi o salário”" : "“recebi 900 do Dr. Silva”"}, “quanto gastei com mercado?”.</div>
         )}
         {msgs.map((m, i) => (
           <div key={i} className={`bolha ${m.de === "voce" ? "eu" : "app"}`}>

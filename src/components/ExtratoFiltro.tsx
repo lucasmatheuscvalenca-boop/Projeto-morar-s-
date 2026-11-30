@@ -42,7 +42,7 @@ export function ExtratoFiltro({ meses, categorias }: { meses: { key: string; nom
 
   return (
     <div className="ext-filtro" ref={raiz}>
-      <input className="input busca" type="search" placeholder="Buscar: uber, farmácia, Dr. Silva…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar nos lançamentos" />
+      <input className="input busca" type="search" placeholder="Buscar: uber, farmácia, mercado…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar nos lançamentos" />
       <div className="ext-chips">
         <select className="input" value={mes} onChange={(e) => setMes(e.target.value)} aria-label="Mês">
           <option value="">Todos os meses</option>

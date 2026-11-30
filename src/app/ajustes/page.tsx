@@ -9,6 +9,7 @@ import { aiState, MODELOS, waConfig } from "@/lib/config";
 import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
+import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
@@ -38,6 +39,8 @@ export default async function Ajustes() {
   const tema = themeById(doc.theme ?? h.get("cookie")?.match(/cf_tema=(\w+)/)?.[1]);
   const uid = await usuarioAtual();
   const admin = uid === ADMIN;
+  const perfil = perfilDe(s, admin);
+  const clt = perfil === "clt";
   const pessoas = admin ? doc.usuarios ?? [] : [];
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
 
@@ -116,7 +119,7 @@ export default async function Ajustes() {
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">
-            Quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h, 18h e 22h; com 2, só 22h; com 3 ou “nada hoje”, para. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e comissões a receber.
+            Quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h, 18h e 22h; com 2, só 22h; com 3 ou “nada hoje”, para. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e {clt ? "o salário que ainda não caiu" : "comissões a receber"}.
           </div>
           <div className="small">
             Hoje: <b>{dia.atualizacoes} {dia.atualizacoes === 1 ? "atualização" : "atualizações"}</b>
@@ -226,15 +229,27 @@ export default async function Ajustes() {
       <details className="bloco"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
         <form action={saveSettingsAction} className="card stack">
           <div className="fields">
-            <label className="field"><span>Comissão sobre o contrato (%)</span><input className="input" name="taxaComissao" inputMode="decimal" defaultValue={String(s.taxaComissao * 100).replace(".", ",")} /></label>
+            <label className="field full"><span>Como você recebe</span>
+              <select className="input" name="perfil" defaultValue={perfil}>
+                <option value="clt">Salário (CLT)</option>
+                <option value="comissao">Salário e comissões</option>
+              </select>
+            </label>
+            {!clt && <label className="field"><span>Comissão sobre o contrato (%)</span><input className="input" name="taxaComissao" inputMode="decimal" defaultValue={String(s.taxaComissao * 100).replace(".", ",")} /></label>}
             <label className="field"><span>Meta de guardar (%)</span><input className="input" name="metaGuardar" inputMode="decimal" defaultValue={String(s.metaGuardar * 100).replace(".", ",")} /></label>
             <label className="field"><span>Reserva: meses de contas</span><input className="input" name="mesesReserva" inputMode="numeric" defaultValue={s.mesesReserva} /></label>
-            <label className="field"><span>Saldo passa para o mês seguinte após o dia</span><input className="input" name="diaSaldoAnterior" inputMode="numeric" defaultValue={s.diaSaldoAnterior} /></label>
-            <label className="field"><span>Dia que cai o fixo</span><input className="input" name="diaFixo" inputMode="numeric" defaultValue={s.diaFixo ?? 1} /></label>
-            <label className="field"><span>Dia que caem as comissões</span><input className="input" name="diaComissao" inputMode="numeric" defaultValue={s.diaComissao ?? 15} /></label>
+            {!clt && <label className="field"><span>Saldo passa para o mês seguinte após o dia</span><input className="input" name="diaSaldoAnterior" inputMode="numeric" defaultValue={s.diaSaldoAnterior} /></label>}
+            <label className="field"><span>Dia que cai o {clt ? "salário" : "fixo"}</span><input className="input" name="diaFixo" inputMode="numeric" defaultValue={s.diaFixo ?? 1} /></label>
+            {!clt && <label className="field"><span>Dia que caem as comissões</span><input className="input" name="diaComissao" inputMode="numeric" defaultValue={s.diaComissao ?? 15} /></label>}
           </div>
-          <div className="tiny muted">O dinheiro conta no mês em que cai na conta: o fixo de um mês e as comissões das vendas de um mês caem no mês seguinte. <Link href="/ajuste" className="linkbtn">Ajuste dos meses</Link></div>
-          <div className="tiny muted">“Preciso ganhar” = contas ÷ (1 − {pct(s.metaGuardar)}).</div>
+          {clt ? (
+            <div className="tiny muted">O salário conta no mês em que cai na conta.</div>
+          ) : (
+            <>
+              <div className="tiny muted">O dinheiro conta no mês em que cai na conta: o fixo de um mês e as comissões das vendas de um mês caem no mês seguinte. {admin && <Link href="/ajuste" className="linkbtn">Ajuste dos meses</Link>}</div>
+              <div className="tiny muted">“Preciso ganhar” = contas ÷ (1 − {pct(s.metaGuardar)}).</div>
+            </>
+          )}
           <button className="btn primary small" style={{ justifySelf: "start" }}>Salvar regras</button>
         </form>
         <div className="btns" style={{ marginTop: 10 }}>
@@ -258,7 +273,7 @@ export default async function Ajustes() {
         </form>
       </div></details>
 
-      <details className="bloco"><summary><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
+      {!clt && <details className="bloco"><summary><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Os nacionais (com Carnaval) entram sozinhos. Próximos: {nacionais.map((x) => `${formatDate(x.date).slice(0, 5)} ${x.nome}`).join(" · ")}.</div>
           {doc.holidays.length > 0 && (
@@ -278,7 +293,7 @@ export default async function Ajustes() {
             <button className="btn small">Adicionar</button>
           </form>
         </div>
-      </div></details>
+      </div></details>}
 
       <details className="bloco"><summary><span>Backup</span><span className="dir">{`dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
         <div className="card stack small">

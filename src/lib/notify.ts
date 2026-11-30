@@ -6,6 +6,7 @@ import { getComputed } from "./repo";
 import { waConfig } from "./config";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { contaNova } from "./lembretes";
+import { perfilDe } from "./perfil";
 import { enviarProativo } from "./whatsapp";
 
 async function alreadySent(key: string): Promise<boolean> {
@@ -32,7 +33,10 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (!m) return [];
   // Conta nova (sem contas fixas nem ganho fixo): números zerados não ajudam; quem cobra o começo são os lembretes de 2 em 2 horas
   if (contaNova(docInicio)) return [];
-  const ondeAnotar = (await usuarioAtual()) === ADMIN ? "no WhatsApp ou aqui no app" : "na conversa do app";
+  const admin = (await usuarioAtual()) === ADMIN;
+  const ondeAnotar = admin ? "no WhatsApp ou aqui no app" : "na conversa do app";
+  // quem é CLT recebe salário: os avisos falam de salário, não de meta de ganho nem comissão
+  const clt = perfilDe(ds.settings, admin) === "clt";
   const { y, m: mo, d } = parseISO(today);
   const last = daysInMonth(y, mo);
   const out: Pending[] = [];
@@ -105,9 +109,13 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const somaFalta = (l: { falta: number }[]) => money(l.reduce((a, i) => a + i.falta, 0));
   const fixos = pendentes("Fixo");
   if (d === (ds.settings.diaFixo ?? 1) && fixos.length)
-    out.push({ key: `dia-fixo:${m.key}`, payload: { title: "Hoje cai o fixo", body: `${somaFalta(fixos)}. Caiu? Mande "recebi o fixo" ou toque para marcar.`, url, tag: "ganhos" }, zap: `${somaFalta(fixos)}. Quando cair, mande "recebi o fixo".` });
+    out.push(
+      clt
+        ? { key: `dia-fixo:${m.key}`, payload: { title: "Hoje cai o salário", body: `${somaFalta(fixos)}. Caiu? Mande "recebi o salário" ${ondeAnotar} ou toque para marcar.`, url, tag: "ganhos" } }
+        : { key: `dia-fixo:${m.key}`, payload: { title: "Hoje cai o fixo", body: `${somaFalta(fixos)}. Caiu? Mande "recebi o fixo" ou toque para marcar.`, url, tag: "ganhos" }, zap: `${somaFalta(fixos)}. Quando cair, mande "recebi o fixo".` },
+    );
   const comissoes = pendentes("Comissão");
-  if (d === (ds.settings.diaComissao ?? 15) && comissoes.length)
+  if (!clt && d === (ds.settings.diaComissao ?? 15) && comissoes.length)
     out.push({
       key: `dia-comissao:${m.key}`,
       payload: { title: "Hoje caem as comissões", body: `${somaFalta(comissoes)} em ${comissoes.length} ${comissoes.length === 1 ? "comissão" : "comissões"}. Toque para marcar o que caiu.`, url, tag: "ganhos" },
@@ -118,7 +126,14 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (d === 1 && m.contas > 0.004)
     out.push({
       key: `mes-novo:${m.key}`,
-      payload: { title: `${m.label} começou`, body: `Contas do mês: ${money(m.contas)}. Preciso ganhar ${money(m.precisoGanhar)} (${m.diasUteis} dias úteis).`, url, tag: "mes" },
+      payload: {
+        title: `${m.label} começou`,
+        body: clt
+          ? `Contas do mês: ${money(m.contas)}. Entradas previstas: ${money(m.ganhos)}.`
+          : `Contas do mês: ${money(m.contas)}. Preciso ganhar ${money(m.precisoGanhar)} (${m.diasUteis} dias úteis).`,
+        url,
+        tag: "mes",
+      },
     });
 
   // Saldo do mês anterior passou para este mês (dia 16)
@@ -140,7 +155,14 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (folgaPrevista < 0)
     out.push({
       key: `vermelho:${m.key}:${Math.floor(d / 7)}`,
-      payload: { title: "Mês no vermelho", body: `Contas e a meta de guardar passam dos ganhos em ${money(-folgaPrevista)}. Preciso ganhar ${money(m.precisoGanhar)}.`, url, tag: "limite" },
+      payload: {
+        title: "Mês no vermelho",
+        body: clt
+          ? `Contas e a meta de guardar passam do que entra em ${money(-folgaPrevista)}. Veja o que dá para cortar.`
+          : `Contas e a meta de guardar passam dos ganhos em ${money(-folgaPrevista)}. Preciso ganhar ${money(m.precisoGanhar)}.`,
+        url,
+        tag: "limite",
+      },
     });
   else if (m.gasteComoQuiser < 0 && m.aReceber <= 0.004)
     out.push({
