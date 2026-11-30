@@ -15,9 +15,9 @@ import { ehCLT } from "@/lib/perfil";
 import { CatIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
-import { addMonths, isoDate, monthKeyOf, monthLabel, parseISO } from "@/lib/dates";
+import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, parseISO } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
-import { getComputed, mesDoComeco } from "@/lib/repo";
+import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
 import { computePlano } from "@/lib/plano";
 import { Folha } from "./Folha";
 import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
@@ -58,7 +58,13 @@ type LinhaConta = {
  * e, embaixo, cada parte do mês numa linha que abre no lugar.
  */
 export async function MesView({ mes }: { mes: string }) {
-  const { doc, ds, c } = await getComputed();
+  let { doc, ds, c } = await getComputed();
+  // quem vive de salário/bolsa: o mês seguinte já continua sozinho (ganho fixo, contas fixas e parcelas),
+  // sem precisar tocar em "Começar"; até 12 meses à frente
+  if (!c.months.some((v) => v.key === mes) && mes > monthKeyOf(c.today) && monthDiff(monthKeyOf(c.today), mes) <= 12 && (await ehCLT(ds.settings))) {
+    await ensureMonth(mes);
+    ({ doc, ds, c } = await getComputed());
+  }
   const hoje = c.today;
   const atual = monthKeyOf(hoje);
   const m = c.months.find((v) => v.key === mes);
