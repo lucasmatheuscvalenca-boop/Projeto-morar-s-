@@ -81,3 +81,38 @@ test("Começar do zero apaga o financeiro e mantém o login, os avisos e o Face 
   assert.equal(d.revisaoExtrato, undefined);
   assert.equal(d.push.length, 1, "os avisos continuam");
 });
+
+test("Ganho parcelado que acaba e 'recebi' de algo que não estava previsto", async () => {
+  const { comUsuario, readDoc, mutate } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { getComputed } = await import("../src/lib/repo");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Duda", "duda", "senha-da-duda");
+  await comUsuario(r.usuario!.id, async () => {
+    // sem o Claude nos testes: o leitor próprio não entende parcelas de ganho; o intent vem pronto
+    const { ops } = await import("../src/lib/repo");
+    await mutate((d) => ops.ensureMonth(d, "2026-11"));
+    const recebi = await runText("recebi 250 do óculos", { source: "app", today: T });
+    assert.match(recebi.reply, /R\$ 250,00/);
+    const d0 = await readDoc();
+    assert.ok(d0.incomes.some((i) => i.month === "2026-11" && i.ganhoManual === 250 && i.status === "Recebido"));
+  });
+  // o ganho parcelado, direto pela execução (como o Claude devolve)
+  const { executarParaTeste } = await import("../src/lib/commands");
+  await comUsuario(r.usuario!.id, async () => {
+    await executarParaTeste({ kind: "ganhoFixo", descricao: "Ingressos (Lucas)", valor: 368, dia: 3, parcelas: 2, parcelaAtual: 2 }, T);
+    const { c } = await getComputed(T);
+    const dez = c.months.find((m) => m.key === "2026-12");
+    const jan = c.months.find((m) => m.key === "2027-01");
+    assert.ok(dez?.incomes.some((i) => i.descricao === "Ingressos (Lucas) (2/3)" && i.ganho === 368), "dezembro: 2/3");
+    assert.ok(jan?.incomes.some((i) => i.descricao === "Ingressos (Lucas) (3/3)"), "janeiro: 3/3");
+    assert.ok(!c.months.find((m) => m.key === "2026-11")?.incomes.some((i) => i.descricao.startsWith("Ingressos")), "novembro já passou do dia 3");
+    // o Claude devolve "recebimento" de algo que não estava previsto: vira ganho recebido do mês
+    await executarParaTeste({ kind: "recebimento", de: "ingressos (Lucas)", valor: 368 }, T);
+    assert.ok((await readDoc()).incomes.some((i) => i.month === "2026-11" && i.descricao === "Ingressos (Lucas)" && i.status === "Recebido" && i.ganhoManual === 368));
+    const { ops } = await import("../src/lib/repo");
+    await mutate((d) => ops.ensureMonth(d, "2027-02"));
+    const d = await readDoc();
+    assert.ok(!d.incomes.some((i) => i.month === "2027-02" && i.descricao.startsWith("Ingressos")), "não passa para fevereiro");
+  });
+});

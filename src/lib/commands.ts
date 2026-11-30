@@ -9,7 +9,7 @@ import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
 import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp, trimTail } from "./store";
-import { bestMatch, fold, plain } from "./text";
+import { bestMatch, capitalize, fold, plain } from "./text";
 import { CATEGORIAS, categorizar } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
@@ -422,6 +422,12 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         const undo = ops.addIncome(d, { month: cur.key, descricao, tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Recebido", valorRecebido: null, obs: `Lançado pelo ${source === "whatsapp" ? "WhatsApp" : "app"}` });
         return { line: `Novo ganho: *${money(it.valor)}* · ${descricao} (recebido)`, undo, month: cur.key };
       }
+      // dinheiro que entrou e não estava previsto: anota como ganho recebido do mês
+      if (it.valor != null) {
+        const descricao = (it.de || "Recebimento").slice(0, 60);
+        const undo = ops.addIncome(d, { month: cur.key, descricao: capitalize(descricao), tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Recebido", valorRecebido: null, obs: null });
+        return { line: `Recebido: *${money(it.valor)}* · ${capitalize(descricao)}`, undo, month: cur.key };
+      }
       return `Não achei “${it.de}” nos ganhos de ${cur.label.toLowerCase()}.\n\n${receberTexto(cur)}`;
     }
     case "guardar": {
@@ -460,6 +466,25 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       return { line: texto, undo, month: cur.key, cadastro: { grupo: "conta", texto, mensal: it.valor, nome: dados.conta, passou } };
     }
     case "ganhoFixo": {
+      // ganho parcelado que acaba (alguém paga em parcelas): um ganho em cada mês, sem passar para os meses seguintes
+      if (it.parcelas) {
+        const nome = it.descricao.slice(0, 50);
+        const dia = it.dia ? Math.min(28, it.dia) : null;
+        const inicio = dia && cur.key === monthKeyOf(today) && dia < parseISO(today).d ? addMonths(cur.key, 1) : cur.key;
+        const total = it.parcelaAtual ? it.parcelaAtual + it.parcelas - 1 : null;
+        const undo: UndoOp[] = [];
+        const meses: string[] = [];
+        for (let i = 0; i < it.parcelas; i++) {
+          const k = addMonths(inicio, i);
+          ops.ensureMonth(d, k);
+          const n = total ? `${it.parcelaAtual! + i}/${total}` : `${i + 1} de ${it.parcelas}`;
+          undo.push(...ops.addIncome(d, { month: k, descricao: `${nome} (${n})`, tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Pendente", valorRecebido: null, obs: null, ...(dia ? { dia } : {}) }));
+          meses.push(monthName(k).toLowerCase());
+        }
+        const lista = meses.length > 1 ? `${meses.slice(0, -1).join(", ")} e ${meses[meses.length - 1]}` : meses[0];
+        const texto = `${nome} · ${money(it.valor)} · ${it.parcelas === 1 ? "1 parcela" : `${it.parcelas} parcelas`}${dia ? ` dia ${dia}` : ""} (${lista})`;
+        return { line: texto, undo, month: inicio, cadastro: { grupo: "ganho", texto, mensal: it.valor, nome, passou: false } };
+      }
       const descricao = it.descricao.slice(0, 60);
       const mesmo = (k: string) => d.incomes.find((i) => i.month === k && i.tipo === "Fixo" && !i.auto && fold(i.descricao).trim() === fold(descricao).trim());
       const meses = d.months.map((m) => m.key).filter((k) => k >= cur.key);
@@ -553,6 +578,15 @@ export interface RunOpts {
 
 /** Mensagem só sobre o cartão (sem outras coisas junto): o app resolve sozinho, sem precisar do Claude. */
 const soCartao = (text: string) => !/\n/.test(text.trim()) && !/\b(salario|bolsa|gastei|paguei|recebi|caiu|aluguel|vr|va|ganho|conta fixa|guardei)\b/.test(fold(text));
+
+/** Só para os testes: executa um intent como o Claude devolveria. */
+export async function executarParaTeste(it: Intent, today: string): Promise<void> {
+  await mutate((d) => {
+    const c = computeAll(datasetOf(d), today);
+    const cur = c.overview.atual ?? c.months[c.months.length - 1];
+    execute(it, d, c, cur, "app", today);
+  });
+}
 
 export async function runText(text: string, opts: RunOpts = { source: "app" }): Promise<RunResult> {
   const today = opts.today ?? todayISO();

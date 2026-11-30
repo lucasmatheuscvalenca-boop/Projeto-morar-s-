@@ -125,11 +125,11 @@ Hoje é ${ctx.today} (ontem foi ${addDays(ctx.today, -1)}).
 Tipos de ação:
 - gasto: ele gastou dinheiro com algo. "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito. "categoria" é a do gasto, pelo que ele é: Alimentação é comida fora (restaurante, lanche, padaria, iFood, delivery), Mercado é supermercado, e assim por diante (null quando não der para saber).
 - pagar_conta: ele pagou uma conta que já existe na lista de contas em aberto. Use em "descricao" o nome exato da conta da lista. "valor" só se ele disse o valor.
-- recebimento: ele recebeu dinheiro. Em "descricao" use o nome exato do ganho da lista quando algum combinar (ex.: "recebi do Silva" -> "Dr. Silva"); senão, de quem ou do quê recebeu. "valor" null se ele não disse quanto.
+- recebimento: ele recebeu dinheiro (um recebimento para cada valor; se ele explicar de que é, a descrição diz: "368 dos ingressos do Lucas" -> "Ingressos (Lucas)"). Em "descricao" use o nome exato do ganho da lista quando algum combinar (ex.: "recebi do Silva" -> "Dr. Silva"); senão, de quem ou do quê recebeu. "valor" null se ele não disse quanto.
 - guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto. "descricao" é o plano onde guardou, se ele disse (ex.: "guardei 500 no morar só" -> "Morar só"); senão null.
 - contrato: ele fechou um contrato novo. "descricao" é o nome do cliente e "valor" o valor do contrato.
 - conta_fixa: ele está CADASTRANDO uma conta que se repete (não pagou agora): conta de todo mês (aluguel, luz, internet, academia, assinatura) ou parcelada (carnê, financiamento, celular em 10x). Comum quando ele cola uma lista, uma conta por linha, às vezes embaixo de "Contas fixas:". "descricao" é o nome curto da conta, "valor" é o valor de CADA mês (se ele disse o total parcelado, divida pelas parcelas), "dia" é o dia do vencimento (null se não disse), "parcelas" é quantas parcelas faltam contando a deste mês (null se é todo mês, sem fim) e "parcela_atual" é qual parcela é a deste mês quando ele disser ("parcela 3 de 10" -> parcelas 10, parcela_atual 3; senão null).
-- ganho_fixo: ele está CADASTRANDO um ganho que entra todo mês (salário, pró-labore, aposentadoria, VR/VA: vale-refeição ou vale-alimentação, inclusive quando vem em dinheiro). VR e VA são sempre ganho (ganho_fixo no cadastro, recebimento quando caiu), nunca conta_fixa nem gasto; "descricao" deles é "VR (vale-refeição)" ou "VA (vale-alimentação)". "descricao" é o nome ("Salário"), "valor" quanto entra por mês e "dia" o dia em que cai (null se não disse). Se ele diz que já recebeu ("recebi o salário"), é recebimento, não ganho_fixo.
+- ganho_fixo: ele está CADASTRANDO um ganho que entra todo mês (salário, pró-labore, aposentadoria, VR/VA: vale-refeição ou vale-alimentação, inclusive quando vem em dinheiro). VR e VA são sempre ganho (ganho_fixo no cadastro, recebimento quando caiu), nunca conta_fixa nem gasto; "descricao" deles é "VR (vale-refeição)" ou "VA (vale-alimentação)". "descricao" é o nome ("Salário"), "valor" quanto entra por mês e "dia" o dia em que cai (null se não disse). Se ele diz que já recebeu ("recebi o salário"), é recebimento, não ganho_fixo. Ganho parcelado que acaba (alguém paga a ele em parcelas: "fulano me paga os ingressos em 3 parcelas de 368, faltam 2") também é ganho_fixo: "parcelas" é quantas faltam receber contando a próxima e "parcela_atual" é o número da próxima ("a 2ª de 3" -> 2), ou null.
 - resumo, contas, a_receber, gastos: ele pergunta como está o mês, quais contas faltam pagar, o que falta receber, ou quais foram os últimos lançamentos.
 - gastos_por_categoria: ele pergunta quanto gastou no mês, no total ou com algo ("quanto gastei com mercado?"). Em "descricao" vai a categoria ou o item perguntado ("Mercado", "Uber"); null para o total.
 - gastos_hoje: ele pergunta quanto gastou hoje.
@@ -265,7 +265,9 @@ export async function aiParse(
       case "ganho_fixo": {
         if (!valor) break;
         const dia = a.dia != null && a.dia >= 1 && a.dia <= 31 ? Math.round(a.dia) : null;
-        intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc) ?? (desc || "Salário"), valor, dia });
+        const parcelas = a.parcelas != null && a.parcelas >= 1 && a.parcelas <= 120 ? Math.round(a.parcelas) : null;
+        const atual = parcelas && a.parcela_atual != null && a.parcela_atual >= 1 ? Math.round(a.parcela_atual) : null;
+        intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc) ?? (desc || "Salário"), valor, dia, ...(parcelas ? { parcelas, parcelaAtual: atual } : {}) });
         break;
       }
       case "cartao": {
