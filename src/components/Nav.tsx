@@ -81,12 +81,16 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
   // aviso "vamos começar" (/?comecar=1): abre a conversa com o modelo de cadastro
   useEffect(() => {
     const u = new URL(window.location.href);
-    if (u.searchParams.get("comecar") !== "1") return;
+    const comecar = u.searchParams.get("comecar") === "1";
+    const conversa = u.searchParams.get("conversa") === "1";
+    if (!comecar && !conversa) return;
     u.searchParams.delete("comecar");
+    u.searchParams.delete("conversa");
     window.history.replaceState(null, "", u.pathname + (u.search || ""));
-    const t = window.setTimeout(() => window.dispatchEvent(new CustomEvent("mb:conversa", { detail: { texto: MODELO_CADASTRO } })), 400);
+    // "conversa": só abre a conversa (depois de começar do zero, a dica do extrato aparece lá)
+    const t = window.setTimeout(() => window.dispatchEvent(new CustomEvent("mb:conversa", { detail: comecar ? { texto: MODELO_CADASTRO } : undefined })), 400);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [path]);
   if (semMenu(path)) return null;
 
   const abrir = () => {

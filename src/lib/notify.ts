@@ -1,4 +1,5 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
+import { livreDoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO, weekday } from "./dates";
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
@@ -190,7 +191,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         key: `semana:${today}`,
         payload: {
           title: "Sua semana",
-          body: `${semana.length} lançamentos, ${money(semana.reduce((s, b) => s + b.valor, 0))}.${top ? ` Mais em ${top[0]} (${money(top[1])}).` : ""} Gaste como quiser agora: ${money(m.gasteComoQuiser)}.`,
+          body: `${semana.length} lançamentos, ${money(semana.reduce((s, b) => s + b.valor, 0))}.${top ? ` Mais em ${top[0]} (${money(top[1])}).` : ""} Livre no mês agora: ${money(livreDoMes(m).livre)}.`,
           url: "/resumo",
           tag: "semana",
         },

@@ -1033,3 +1033,4 @@ span.tick { cursor: default; }
 .topo-sub { color: var(--muted); font-size: 15px; }
 .casal-topo .casal-pessoas { flex: 1 1 180px; }
 .casal-topo .casal-pct { font-size: 21px; }
+.recomecar { border-top: 0.5px solid var(--sep); padding-top: 14px; margin-top: 4px; }

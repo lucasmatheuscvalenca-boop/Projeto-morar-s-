@@ -6,7 +6,6 @@ import {
 import { faturasDoCartao, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
-import { MODELO_CADASTRO } from "@/lib/modelo";
 import { AvisosCartao } from "./PushManager";
 import { VrConfirmar } from "./VrConfirmar";
 import { vrAtual } from "@/lib/vr";
@@ -191,7 +190,7 @@ export async function MesView({ mes }: { mes: string }) {
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
   const passos = [
     { ok: doc.push.length > 0, texto: "Ligar os avisos", acao: null as string | null },
-    { ok: doc.recurring.length > 0 || doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto), texto: "Cadastrar contas e salário", acao: MODELO_CADASTRO },
+    { ok: doc.recurring.length > 0 || doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto), texto: "Mandar os extratos (ou cadastrar contas e salário)", acao: "" },
     { ok: doc.bills.some((b) => b.origem !== "planilha"), texto: "Anotar o primeiro gasto", acao: "gastei " },
   ];
   const feitos = passos.filter((p) => p.ok).length;
@@ -334,7 +333,7 @@ export async function MesView({ mes }: { mes: string }) {
               {passos.map((p) => (
                 <div className={`pp ${p.ok ? "pp-ok" : ""}`} key={p.texto}>
                   <span className="pp-v" aria-hidden="true">{p.ok ? "✓" : ""}</span>
-                  {p.ok ? <span className="pp-txt">{p.texto}</span> : p.acao ? <AbrirConversa className="pp-txt" texto={p.acao}>{p.texto}</AbrirConversa> : <Link href="/ajustes" className="pp-txt">{p.texto}</Link>}
+                  {p.ok ? <span className="pp-txt">{p.texto}</span> : p.acao != null ? <AbrirConversa className="pp-txt" texto={p.acao || undefined}>{p.texto}</AbrirConversa> : <Link href="/ajustes" className="pp-txt">{p.texto}</Link>}
                 </div>
               ))}
             </section>

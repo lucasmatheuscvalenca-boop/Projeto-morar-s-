@@ -22,7 +22,8 @@ export type UndoOp =
   | { op: "setMetaAtual"; id: number; value: number }
   | { op: "deleteRecurring"; id: number }
   | { op: "restoreRecurring"; row: Recurring }
-  | { op: "setDiaFixo"; value: number | undefined };
+  | { op: "setDiaFixo"; value: number | undefined }
+  | { op: "setCartao"; value: Settings["cartao"] };
 
 export interface ActionLog {
   id: number;
@@ -160,6 +161,8 @@ export interface Doc {
   /** O VR entrou nos ganhos sem a pessoa dizer o valor: o app pede para confirmar (valor, dia e se recebe em dinheiro). */
   confirmarVR?: boolean;
   /** O que o extrato acabou de cadastrar, numerado, para a pessoa conferir na conversa ("sim" ou "tira o 3"). */
+  /** Fatura do cartão informada na conversa, esperando o dia do vencimento para entrar no mês certo. */
+  cartaoPendente?: { fatura?: number | null; fechamento?: number | null; vencimento?: number | null; em: string };
   revisaoExtrato?: { em: string; itens: { n: number; grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] };
   /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */
   extrato?: ExtratoLido;

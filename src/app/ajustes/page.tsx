@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
+import { recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -100,6 +100,12 @@ export default async function Ajustes() {
           <div className="card stack small">
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />
+            <form action={recomecarAction} className="stack recomecar">
+              <b>Começar do zero</b>
+              <span className="muted">Apaga suas contas, ganhos, gastos e os extratos lidos, para cadastrar tudo de novo. O login, os avisos e o Face ID continuam.</span>
+              <label className="check"><input type="checkbox" name="certeza" value="1" required /> Quero apagar e começar de novo</label>
+              <button className="btn danger" style={{ justifySelf: "start" }}>Começar do zero</button>
+            </form>
           </div>
         </div></details>
       )}

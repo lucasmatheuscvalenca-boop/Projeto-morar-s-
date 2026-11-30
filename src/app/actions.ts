@@ -117,6 +117,15 @@ export async function apagarPessoaAction(f: FormData) {
 }
 
 /** A própria pessoa troca a senha (o administrador usa a senha do app, que fica na Vercel). */
+/** Começar do zero (só a outra pessoa, nos próprios dados): para cadastrar tudo de novo. */
+export async function recomecarAction(f: FormData) {
+  if (await souAdmin()) return;
+  if (str(f, "certeza") !== "1") return;
+  await mutate((d) => ops.recomecar(d));
+  done();
+  redirect("/?conversa=1");
+}
+
 export async function trocarMinhaSenhaAction(_: Resp, f: FormData): Promise<Resp> {
   const uid = await usuarioAtual();
   if (uid === ADMIN) return { erro: "A senha do administrador fica na Vercel (APP_PASSWORD)." };

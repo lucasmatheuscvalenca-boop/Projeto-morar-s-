@@ -1,10 +1,10 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
 import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
-import { gastosNovosDoMes, lerExtratoCompleto, listaMeses, mesclarExtrato, mesesLidos, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
+import { gastosNovosDoMes, lerExtratoCompleto, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState } from "./config";
 import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
-import { computeAll, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
+import { computeAll, mesDaFatura, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, ops } from "./repo";
@@ -74,9 +74,15 @@ export interface RunResult {
   claude: boolean;
 }
 
+/** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
+function livreTexto(m: MonthView, hoje = todayISO()): string {
+  const quando = m.key === monthKeyOf(hoje) ? "Livre no mês" : m.key > monthKeyOf(hoje) ? `Previsto para ${monthName(m.key).toLowerCase()}` : `Sobrou em ${monthName(m.key).toLowerCase()}`;
+  return `${quando}: *${money(m.key < monthKeyOf(hoje) ? m.gasteComoQuiser : livreDoMes(m).livre)}*`;
+}
+
 function footer(m: MonthView | undefined): string {
   if (!m) return "";
-  return `\n\nGaste como quiser: *${money(m.gasteComoQuiser)}*\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}`;
+  return `\n\n${livreTexto(m)}\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}`;
 }
 
 export function resumoTexto(m: MonthView, clt = false, hoje = todayISO()): string {
@@ -97,7 +103,7 @@ export function resumoTexto(m: MonthView, clt = false, hoje = todayISO()): strin
     m.totalCartao ? `No cartão (vai para a fatura) ${money(m.totalCartao)}` : null,
     `Guardado ${money(m.guardado ?? 0)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPct)})`,
     ``,
-    `Gaste como quiser: *${money(m.gasteComoQuiser)}*`,
+    livreTexto(m, hoje),
   ].filter((x) => x !== null).join("\n");
 }
 
@@ -174,7 +180,7 @@ function hojeTexto(m: MonthView, today: string): string {
   if (!doDia.length) return `Nada lançado hoje ainda. Se não gastou nada, mande "nada hoje".`;
   const total = r2(doDia.reduce((a, b) => a + b.valor, 0));
   const linhas = doDia.map((b) => `${b.conta}: ${money(b.valor)}${b.noCartao ? " (cartão)" : ""}`);
-  return `*Hoje*\n${linhas.join("\n")}\nTotal *${money(total)}*\n\nGaste como quiser no mês: ${money(m.gasteComoQuiser)}`;
+  return `*Hoje*\n${linhas.join("\n")}\nTotal *${money(total)}*\n\nLivre no mês: ${money(livreDoMes(m).livre)}`;
 }
 
 /** "quanto já guardei?" e "e a minha meta?" */
@@ -291,7 +297,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca"]);
+const MUDA = new Set(["gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao"]);
 
 function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string, clt = false): Step | string {
   const taxa = d.settings.taxaComissao;
@@ -479,6 +485,47 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const passou = Boolean(dia && cur.key === monthKeyOf(today) && dia < parseISO(today).d);
       return { line: texto, undo, month: cur.key, cadastro: { grupo: "ganho", texto, mensal: it.valor, nome: descricao, passou } };
     }
+    case "cartao": {
+      // o cartão de crédito pela conversa: fechamento, vencimento e a fatura que está aberta agora
+      const antes = d.settings.cartao ?? null;
+      // o que a pessoa já disse antes (o app perguntou o que faltava)
+      const pend = d.cartaoPendente && Date.now() - Date.parse(d.cartaoPendente.em) < 7 * 86400000 ? d.cartaoPendente : null;
+      const fechamento = it.fechamento ?? pend?.fechamento ?? antes?.fechamento ?? null;
+      const vencimento = it.vencimento ?? pend?.vencimento ?? antes?.vencimento ?? null;
+      const undo: UndoOp[] = [];
+      const fatura = it.fatura ?? pend?.fatura ?? null;
+      if (!fechamento || !vencimento) {
+        d.cartaoPendente = { fatura, fechamento, vencimento, em: new Date().toISOString() };
+        const falta = !vencimento ? "Em que dia a fatura vence? Mande, por exemplo: *vence dia 12*." : "Em que dia a fatura fecha? Mande, por exemplo: *fecha dia 5*.";
+        const sabe = [fechamento ? `fecha dia ${fechamento}` : "", vencimento ? `vence dia ${vencimento}` : "", fatura ? `fatura de ${money(fatura)}` : ""].filter(Boolean).join(", ");
+        return `Anotei o cartão${sabe ? ` (${sabe})` : ""}. ${falta} Assim eu ponho a fatura no mês em que você paga.`;
+      }
+      // a fatura de que a pessoa fala é a próxima a pagar: a que já fechou, se ainda não venceu; senão, a que está aberta
+      const { y, m, d: diaHoje } = parseISO(today);
+      const ultimoFecha = diaHoje >= fechamento ? `${y}-${String(m).padStart(2, "0")}-01` : `${addMonths(`${y}-${String(m).padStart(2, "0")}`, -1)}-01`;
+      const { y: fy, m: fm } = parseISO(ultimoFecha);
+      const dataFechada = `${ultimoFecha.slice(0, 8)}${String(Math.max(1, Math.min(fechamento, daysInMonth(fy, fm)) - 1)).padStart(2, "0")}`;
+      const mesFechada = mesDaFatura(dataFechada, { fechamento, vencimento });
+      const { y: vy, m: vm } = parseISO(`${mesFechada}-01`);
+      const venceFechada = `${mesFechada}-${String(Math.min(vencimento, daysInMonth(vy, vm))).padStart(2, "0")}`;
+      const dataFatura = venceFechada >= today ? dataFechada : today;
+      const novo = { fechamento, vencimento, limite: antes?.limite ?? null, desde: antes?.desde && antes.desde <= dataFatura ? antes.desde : dataFatura };
+      if (!antes || antes.fechamento !== novo.fechamento || antes.vencimento !== novo.vencimento || antes.desde !== novo.desde) {
+        undo.push({ op: "setCartao", value: antes });
+        d.settings.cartao = novo;
+      }
+      const mesPaga = mesDaFatura(dataFatura, novo);
+      // o mês em que a fatura vence já aparece (no Mês e no Plano)
+      ops.ensureMonth(d, mesPaga);
+      let linha = `Cartão anotado: fecha dia ${fechamento} e vence dia ${vencimento}.`;
+      if (fatura) {
+        undo.push(...ops.addBill(d, { month: monthKeyOf(dataFatura), conta: "Compras no cartão até agora", tipo: "Variável", dia: Number(dataFatura.slice(8, 10)), valor: fatura, pago: true, noCartao: true, origem: source }));
+        linha += ` A fatura de *${money(fatura)}* entra nas contas de ${monthName(mesPaga).toLowerCase()}, quando vence.`;
+      }
+      delete d.cartaoPendente;
+      linha += " Daqui pra frente, quando gastar no cartão, é só dizer \"no cartão\" que a compra vai para a fatura certa.";
+      return { line: linha, undo, month: mesPaga };
+    }
     case "contrato": {
       // quem é CLT não tem comissão: não lança nada e mostra como anotar um dinheiro extra
       if (clt) return `Na sua conta não tem comissão de contrato: entram o salário, o VR e os extras. Se entrou algum dinheiro, escreva com o valor e de onde veio, por exemplo *recebi 300 de um freela*.`;
@@ -503,6 +550,9 @@ export interface RunOpts {
   /** Texto antes da resposta (ex.: o que foi entendido do áudio). */
   prefixo?: string;
 }
+
+/** Mensagem só sobre o cartão (sem outras coisas junto): o app resolve sozinho, sem precisar do Claude. */
+const soCartao = (text: string) => !/\n/.test(text.trim()) && !/\b(salario|bolsa|gastei|paguei|recebi|caiu|aluguel|vr|va|ganho|conta fixa|guardei)\b/.test(fold(text));
 
 export async function runText(text: string, opts: RunOpts = { source: "app" }): Promise<RunResult> {
   const today = opts.today ?? todayISO();
@@ -560,7 +610,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     }
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
-  if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca")) intents = pre;
+  if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
   const admin = (await usuarioAtual()) === ADMIN;
   const clt = perfilDe(doc.settings, admin) === "clt";
@@ -644,6 +694,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   let vrDoExtrato = false;
   let posMarcar: (() => Promise<string[]>) | null = null;
   let posGastos = "";
+  let linhaRecebidos = "";
   if (gruposExtrato) {
     const grupos = gruposExtrato;
     const agora = new Date().toISOString();
@@ -677,11 +728,51 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       const pagas = (d.extrato?.grupos ?? [])
         .filter((g) => g.tipo === "saida" && !["fatura_cartao", "transferencia_propria", "investimento", "compra"].includes(g.natureza) && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)))
         .map((g) => g.nome);
-      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), pagas };
+      // o que saiu do extrato este mês mas não é gasto (Pix para pessoas, guardado, fatura, entre contas): só no resumo
+      const fora = (tipo: string) => lancsExtrato.filter((l) => l.data.startsWith(mesHoje) && !l.entrada && l.tipo === tipo);
+      const naoGasto = {
+        pix: fora("pix_pessoa"),
+        guardado: r2(fora("investimento").reduce((s, l) => s + l.valor, 0)),
+        fatura: r2(fora("fatura_cartao").reduce((s, l) => s + l.valor, 0)),
+        proprias: r2(fora("transferencia_propria").reduce((s, l) => s + l.valor, 0)),
+      };
+      // os ganhos que o extrato mostra que já caíram este mês
+      const recebidos = (d.extrato?.grupos ?? []).filter((g) => g.tipo === "entrada" && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)));
+      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), pagas, naoGasto, recebidos };
     });
-    const linhaGastos = prep.gastos ? `Lancei ${prep.gastos} ${prep.gastos === 1 ? "gasto" : "gastos"} de ${monthName(monthKeyOf(today)).toLowerCase()} que ainda não estavam anotados (${money(prep.totalGastos)}).` : "";
+    const nomesPix = [...new Set(prep.naoGasto.pix.map((l) => l.descricao))];
+    const partesFora = [
+      prep.naoGasto.pix.length ? `${money(r2(prep.naoGasto.pix.reduce((s, l) => s + l.valor, 0)))} em Pix para pessoas (${nomesPix.slice(0, 3).join(", ")}${nomesPix.length > 3 ? "…" : ""})` : "",
+      prep.naoGasto.guardado ? `${money(prep.naoGasto.guardado)} que você guardou ou investiu` : "",
+      prep.naoGasto.fatura ? `${money(prep.naoGasto.fatura)} de fatura do cartão` : "",
+      prep.naoGasto.proprias ? `${money(prep.naoGasto.proprias)} entre contas suas` : "",
+    ].filter(Boolean);
+    const linhaFora = partesFora.length
+      ? `Não contei como gasto: ${partesFora.length > 1 ? `${partesFora.slice(0, -1).join(", ")} e ${partesFora[partesFora.length - 1]}` : partesFora[0]}.${prep.naoGasto.pix.length ? ` Se algum Pix foi gasto, mande, por exemplo: *gastei ${Math.round(prep.naoGasto.pix[0].valor)} com ${prep.naoGasto.pix[0].descricao.split(" ")[0]}*.` : ""}`
+      : "";
+    const linhaGastos = [prep.gastos ? `Lancei ${prep.gastos} ${prep.gastos === 1 ? "gasto" : "gastos"} de ${monthName(monthKeyOf(today)).toLowerCase()} que ainda não estavam anotados (${money(prep.totalGastos)}).` : "", linhaFora].filter(Boolean).join(" ");
     // marca como pagas neste mês as contas fixas que o extrato mostra pagas
+    const marcarRecebidos = async () => {
+      if (!prep.recebidos.length) return [] as string[];
+      return mutate((d) => {
+        const mesHoje = monthKeyOf(today);
+        const nomes: string[] = [];
+        const undoR: UndoOp[] = [];
+        const abertos = d.incomes.filter((i) => i.month === mesHoje && i.tipo === "Fixo" && !i.auto && i.status !== "Recebido");
+        for (const g of prep.recebidos) {
+          const alvo = nomeBeneficio(g.nome) ?? (g.natureza === "salario" ? "Salário" : g.nome);
+          const inc = abertos.find((i) => fold(i.descricao).trim() === fold(alvo).trim()) ?? bestMatch(g.nome, abertos, (i) => i.descricao);
+          if (!inc || nomes.includes(inc.descricao)) continue;
+          undoR.push(...ops.updateIncome(d, inc.id, { status: "Recebido", valorRecebido: null }));
+          nomes.push(inc.descricao);
+        }
+        if (undoR.length) ops.log(d, opts.source, `Extrato: recebidos em ${monthName(mesHoje).toLowerCase()}: ${nomes.join(", ")}`, undoR);
+        return nomes;
+      });
+    };
     const marcarPagas = async () => {
+      const recebidos = await marcarRecebidos();
+      if (recebidos.length) linhaRecebidos = `Marquei como recebido este mês: ${recebidos.map(nomeCurto).join(", ")}.`;
       if (!prep.pagas.length) return [] as string[];
       return mutate((d) => {
         const mesHoje = monthKeyOf(today);
@@ -699,7 +790,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     };
     if (!prep.novos.length) {
       const pagas = await marcarPagas();
-      const extra = [linhaGastos, pagas.length ? `Marquei como pagas este mês: ${pagas.join(", ")}.` : ""].filter(Boolean).join(" ");
+      const extra = [linhaGastos, pagas.length ? `Marquei como pagas este mês: ${pagas.join(", ")}.` : "", linhaRecebidos].filter(Boolean).join(" ");
       const reply =
         prep.meses.length === 0
           ? "Não achei lançamentos com data e valor nesse arquivo. Se for um extrato, tente o PDF do banco ou um print mais nítido."
@@ -766,6 +857,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   if (posMarcar) {
     const pagas = await posMarcar();
     if (pagas.length) posfacio = `${posfacio ? `${posfacio}\n\n` : ""}Marquei como pagas este mês: ${pagas.join(", ")}.`;
+    if (linhaRecebidos) posfacio = `${posfacio ? `${posfacio}\n\n` : ""}${linhaRecebidos}`;
   }
   if (vrDoExtrato) {
     // o VR veio do extrato: o valor e o dia precisam ser confirmados por ela

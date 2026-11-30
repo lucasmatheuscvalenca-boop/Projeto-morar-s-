@@ -228,6 +228,29 @@ export const ops = {
     return [{ op: "setGuardado", month, value: prev }];
   },
 
+  /** Começar do zero: apaga o que é financeiro (contas, ganhos, gastos, extratos lidos, conversa) e mantém o login, os avisos e o Face ID. */
+  recomecar(d: Doc): void {
+    d.months = [];
+    d.incomes = [];
+    d.recurring = [];
+    d.recurringPaid = [];
+    d.bills = [];
+    d.metas = [];
+    d.limites = {};
+    d.saldos = [];
+    d.actions = [];
+    d.conversa = [];
+    d.faturasPagas = {};
+    d.sugestoesIgnoradas = [];
+    d.atividade = { dias: {} };
+    d.settings.cartao = null;
+    delete d.settings.diaFixo;
+    delete d.extrato;
+    delete d.revisaoExtrato;
+    delete d.cartaoPendente;
+    delete d.confirmarVR;
+  },
+
   applyUndo(d: Doc, op: UndoOp): void {
     switch (op.op) {
       case "deleteBill": {
@@ -274,6 +297,10 @@ export const ops = {
         const i = byId(d.recurring, op.row.id);
         if (i >= 0) d.recurring[i] = op.row;
         else d.recurring.push(op.row);
+        return;
+      }
+      case "setCartao": {
+        d.settings.cartao = op.value ?? null;
         return;
       }
       case "setDiaFixo": {

@@ -14,7 +14,7 @@ const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
-    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido",
+    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
@@ -23,6 +23,7 @@ const Acao = z.object({
   parcelas: z.number().nullable(),
   dia: z.number().nullable(),
   parcela_atual: z.number().nullable(),
+  vencimento: z.number().nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -38,7 +39,10 @@ const Grupo = z.object({
 const Extrato = z.object({
   grupos: z.array(Grupo),
   /** os lançamentos do mês de hoje, um a um (para lançar os gastos que ainda não estão anotados) */
-  lancamentos_do_mes: z.array(z.object({ data: z.string(), descricao: z.string(), valor: z.number(), entrada: z.boolean() })),
+  lancamentos_do_mes: z.array(z.object({
+    data: z.string(), descricao: z.string(), valor: z.number(), entrada: z.boolean(),
+    tipo: z.enum(["compra", "conta", "pix_pessoa", "transferencia_propria", "investimento", "fatura_cartao", "entrada"]),
+  })),
 });
 /** Fotos e extratos: o Sonnet lê bem e responde mais rápido (aprovado na auditoria). */
 export const MODELO_LEITURA = "claude-sonnet-5-5";
@@ -54,8 +58,13 @@ const COMO_LER_EXTRATO =
   "(transferencia_propria) e aplicações ou resgates (investimento); o app ignora esses. \"nome\" é curto e igual para o mesmo favorecido em todos " +
   "os meses (ex.: \"Aluguel\", \"Netflix\", \"Energia\", \"Salário\"; VR/VA: \"VR (vale-refeição)\"). Em cada ocorrência, a data (AAAA-MM-DD) e " +
   "o valor positivo. Parcela com número visível (ex.: \"03/10\"): parcela_atual 3 e parcelas_total 10 da ocorrência mais recente; senão null. " +
-  "Em lancamentos_do_mes, liste UM A UM todos os lançamentos do mês de hoje que aparecem no extrato (data AAAA-MM-DD, descrição curta do lugar, " +
-  "valor positivo, entrada true para dinheiro que entrou), menos fatura do cartão, aplicações/resgates e transferências entre contas da própria pessoa. Se o extrato não tem o mês de hoje, a lista fica vazia.";
+  "Em lancamentos_do_mes, liste UM A UM todos os lançamentos do mês de hoje que aparecem no extrato (data AAAA-MM-DD, descrição curta, " +
+  "valor positivo, entrada true para dinheiro que entrou) e dê o tipo de cada um: compra (loja, mercado, restaurante, app, Uber, iFood, farmácia, " +
+  "compra no débito, Pix ou boleto para uma EMPRESA), conta (conta de consumo, boleto ou débito automático de luz, água, internet, telefone, aluguel, " +
+  "assinatura), pix_pessoa (Pix, TED ou transferência enviada para uma PESSOA, que não é a dona do extrato), transferencia_propria (para outra conta " +
+  "da própria pessoa: o mesmo nome do titular que aparece no topo do extrato), investimento (aplicação, resgate, caixinha, cofrinho, poupança, RDB, " +
+  "CDB, \"dinheiro guardado\"), fatura_cartao (pagamento da fatura do cartão) ou entrada (qualquer dinheiro que entrou). Não some nem invente: " +
+  "o valor de cada lançamento é o que está escrito nele, nunca o saldo do dia. Se o extrato não tem o mês de hoje, a lista fica vazia.";
 
 /** Grupos do extrato no formato do app. */
 function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
@@ -76,7 +85,7 @@ function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
 function lancamentosDoExtrato(l: z.infer<typeof Extrato>["lancamentos_do_mes"]) {
   return l
     .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.data) && Number.isFinite(x.valor) && Math.abs(x.valor) > 0 && x.descricao.trim())
-    .map((x) => ({ data: x.data, descricao: x.descricao.trim().slice(0, 60), valor: Math.round(Math.abs(x.valor) * 100) / 100, entrada: x.entrada }));
+    .map((x) => ({ data: x.data, descricao: x.descricao.trim().slice(0, 60), valor: Math.round(Math.abs(x.valor) * 100) / 100, entrada: x.entrada || x.tipo === "entrada", tipo: x.tipo }));
 }
 
 /** Extrato colado em texto: os grupos (o que se repete) e os lançamentos do mês. */
@@ -122,6 +131,7 @@ Tipos de ação:
 - guardado: ele pergunta quanto guardou, da reserva ou das metas.
 - nada_hoje: ele avisa que não gastou nada hoje.
 - saldo_banco: ele informa o saldo que aparece no banco agora ("meu saldo é 1.090"). "valor" é o saldo.
+- cartao: ele informa o cartão de crédito: quanto está a fatura agora, o dia em que ela FECHA e/ou o dia em que VENCE ("a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12", "fatura de 1.200, fecha 3 e vence 10"). "valor" é o valor da fatura aberta agora (null se não disse), "dia" é o dia em que fecha (null se não disse) e "vencimento" é o dia em que vence (null se não disse). "Fecha dia X" é sempre o fechamento do cartão, nunca o nome de um gasto. A fatura não é conta_fixa nem gasto: o app põe a fatura no mês em que ela vence.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -130,7 +140,8 @@ Regras:
 - "valor" é um número em reais: "45,90" -> 45.9; "1.500" -> 1500; "1,5 mil" ou "1,5k" -> 1500.
 - "data" no formato AAAA-MM-DD, só para gasto e pagar_conta; null quando ele não falou de data (vale hoje).
 - "parcelas": em quantas vezes foi uma compra no cartão ("em 3x" -> 3), ou, em conta_fixa, quantas parcelas faltam; null quando não se aplica.
-- "dia" e "parcela_atual": só para conta_fixa e ganho_fixo; null nos outros.
+- "dia" e "parcela_atual": só para conta_fixa e ganho_fixo ("dia" também para cartao, o fechamento); null nos outros. "vencimento" só para cartao.
+- A pessoa escreve do jeito dela, sem formato: entenda pelo sentido. Uma mensagem pode misturar cadastro, gastos e o cartão; devolva uma ação para cada coisa.
 - Uma lista colada de contas, sem dizer que pagou, é cadastro (conta_fixa), não gasto. "No cartão em 3x" continua sendo gasto no cartão.
 - Uma mensagem pode ter várias ações ("gastei 50 no mercado e 20 na farmácia" são dois gastos).
 - Campos que não se aplicam ficam null (e "no_cartao" false).
@@ -249,6 +260,13 @@ export async function aiParse(
         if (!valor) break;
         const dia = a.dia != null && a.dia >= 1 && a.dia <= 31 ? Math.round(a.dia) : null;
         intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc) ?? (desc || "Salário"), valor, dia });
+        break;
+      }
+      case "cartao": {
+        const dia = (n: number | null) => (n != null && n >= 1 && n <= 31 ? Math.round(n) : null);
+        const fechamento = dia(a.dia);
+        const vencimento = dia(a.vencimento);
+        if (fechamento || vencimento || valor) intents.push({ kind: "cartao", fechamento, vencimento, fatura: valor });
         break;
       }
       case "resumo":

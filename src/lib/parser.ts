@@ -20,6 +20,8 @@ export type Intent =
   /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
   | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
+  /** Cartão de crédito: dia em que fecha, dia em que vence e/ou o valor da fatura que está aberta agora. */
+  | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null }
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
   | { kind: "possoGastar"; valor: number; descricao: string | null }
   | { kind: "saldo"; valor: number }
@@ -367,6 +369,24 @@ function segments(text: string): string[] {
   return out;
 }
 
+/** Cartão de crédito na conversa: o dia em que fecha, o dia em que vence e o valor da fatura aberta. */
+function lerCartao(f: string): Intent | null {
+  // "vence dia 12" sozinho é a resposta à pergunta do cartão
+  if (!/\b(fatura|cartao)\b/.test(f) && !/^(ela |a fatura )?(vence|fecha|vencimento|fechamento)\b/.test(f)) return null;
+  const dia = (re: RegExp) => {
+    const m = f.match(re);
+    const n = m ? Number(m[1]) : NaN;
+    return n >= 1 && n <= 31 ? n : null;
+  };
+  const fechamento = dia(/\bfecha(?:mento)?\b(?:\s+(?:no|em|todo|dia|o|a))*\s+(?:dia\s+)?(\d{1,2})\b/);
+  const vencimento = dia(/\bvenc(?:e|imento)\b(?:\s+(?:no|em|todo|dia|o|a))*\s+(?:dia\s+)?(\d{1,2})\b/);
+  if (!fechamento && !vencimento) return null;
+  // o valor da fatura: o número que não é o dia do fechamento nem do vencimento
+  const semDias = f.replace(/\b(fecha(mento)?|venc(e|imento))\b(\s+(no|em|todo|dia|o|a))*\s+(dia\s+)?\d{1,2}\b/g, " ").replace(/\bdia\s+\d{1,2}\b/g, " ");
+  const a = pickAmount(findAmounts(semDias), semDias);
+  return { kind: "cartao", fechamento, vencimento, fatura: a && a.valor >= 1 ? a.valor : null };
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const raw = (text ?? "").trim();
   if (!raw) return [{ kind: "ajuda" }];
@@ -380,6 +400,9 @@ export function parseMessage(text: string, today: string): Intent[] {
     if (a) return [{ kind: "saldo", valor: a.valor }];
   }
   if (RE.nada.test(f)) return [{ kind: "nada" }];
+  // cartão de crédito: "a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12"
+  const cartao = lerCartao(f);
+  if (cartao) return [cartao];
   // "posso gastar 200 num jantar?", "dá pra gastar 150?", "cabe um tênis de 300?"
   if (hasAmount && /^(posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu)\b|\bposso (gastar|comprar|pagar)\b/.test(f)) {
     const a = pickAmount(findAmounts(f), f);

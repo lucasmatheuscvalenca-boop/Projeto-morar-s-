@@ -2,6 +2,7 @@
 // Cada atualização (lançar, pagar, receber, guardar, "nada hoje") diminui os lembretes;
 // no dia seguinte tudo recomeça. Todo dia, mesmo atualizando, chegam a abertura (8h: quanto dá para gastar hoje)
 // e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
+import { livreDoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, TIMEZONE, todayISO } from "./dates";
 import type { Computed } from "./finance";
 import { money, r2 } from "./money";
@@ -99,7 +100,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   const usados = (tipo: string) => doc.sent.filter((k) => k.startsWith(`lembtipo:${hoje}:${tipo}`)).length;
   const { y, m: mo, d } = parseISO(hoje);
   const ultimoDia = daysInMonth(y, mo);
-  const gaste = m ? ` Gaste como quiser: ${money(m.gasteComoQuiser)}.` : "";
+  const gaste = m ? ` Livre no mês: ${money(livreDoMes(m).livre)}.` : "";
   const sem = diasSemAtualizar(doc.atividade.dias, hoje);
   const venc = (dia: number) => isoDate(y, mo, Math.min(dia, ultimoDia));
   const abertas = m

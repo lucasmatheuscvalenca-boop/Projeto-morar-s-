@@ -68,8 +68,8 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
     } else r = await runText(msg.text, { source: "whatsapp" });
     await sendText(cfg, to, r.reply);
     if (r.changed) {
-      const gaste = r.reply.match(/Gaste como quiser: \*([^*]+)\*/)?.[1];
-      await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: gaste ? `Gaste como quiser: ${gaste}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });
+      const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
+      await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });
     }
   } catch (e) {
     console.error("[whatsapp] erro ao processar:", e);

@@ -242,17 +242,14 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         {conversa?.novo && !enviando && (
           <div className="bolha app boas-vindas">
             <div className="texto">
-              <b>Vamos começar?</b> Cole aqui suas contas fixas e o seu salário, uma por linha, do seu jeito. Eu cadastro tudo de uma vez.
+              <b>Vamos começar?</b> O jeito mais fácil: mande os extratos do banco dos últimos 3 meses (PDF ou print) pelo botão da câmera aqui embaixo. Eu leio, monto o que entra e o que sai todo mês e confiro com você.
               {temTexto ? (
-                <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia. Ou mande o extrato do banco dos últimos 3 meses (PDF ou print, pelo botão da câmera): eu acho o que se repete e cadastro.</span>
+                <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia.</span>
               ) : (
-                <>
-                  <span className="modelo">{MODELO_CADASTRO}</span>
-                  Parcela: “celular 10x de 300” ou “carro 800, faltam 12”.
-                </>
+                <span className="modelo-dica">Se preferir escrever, fale do seu jeito, sem formato: “meu salário é 1.800 e cai dia 5”, “a fatura do cartão tá 650, fecha dia 5 e vence dia 12”.</span>
               )}
             </div>
-            {!temTexto && <button type="button" className="usar-modelo" onClick={() => escrever(MODELO_CADASTRO)}>Usar este modelo</button>}
+            {!temTexto && <button type="button" className="usar-modelo" onClick={() => escrever(MODELO_CADASTRO)}>Prefiro uma lista para preencher</button>}
           </div>
         )}
         {fila.map((f, i) => (

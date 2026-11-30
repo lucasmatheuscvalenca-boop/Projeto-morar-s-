@@ -15,7 +15,12 @@ export interface LancamentoExtrato {
   descricao: string;
   valor: number;
   entrada: boolean;
+  /** Do Claude: compra, conta, pix_pessoa, transferencia_propria, investimento, fatura_cartao ou entrada. */
+  tipo?: string;
 }
+
+/** O que sai do extrato mas não é gasto do mês (fica no resumo da leitura). */
+export const NAO_E_GASTO = new Set(["pix_pessoa", "transferencia_propria", "investimento", "fatura_cartao", "entrada"]);
 
 /** Fatura do cartão, dinheiro entre contas da própria pessoa, aplicações e compras do dia a dia não viram cadastro. */
 const IGNORAR = new Set(["fatura_cartao", "transferencia_propria", "investimento", "compra"]);
@@ -207,6 +212,7 @@ export function gastosNovosDoMes(
   const out: LancamentoExtrato[] = [];
   for (const l of lancs) {
     if (l.entrada || !l.data.startsWith(mes) || l.valor <= 0) continue;
+    if (l.tipo && NAO_E_GASTO.has(l.tipo)) continue;
     const nome = fold(l.descricao);
     if (IGNORAR_GASTO.test(nome)) continue;
     if (fixos.some((f) => f && (nome.includes(f) || f.includes(nome)))) continue;
