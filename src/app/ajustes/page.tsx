@@ -205,7 +205,7 @@ export default async function Ajustes() {
 
       <details className="bloco"><summary><span>Claude (entende as mensagens)</span><span className="dir">{ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
-          <div className="muted">Vale para o botão + do app e para o WhatsApp. Com a chave, o Claude entende mensagens livres. Sem ela, ou ao bater o limite, o app usa o leitor próprio e continua anotando.</div>
+          <div className="muted">A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"} (ninguém vê a chave). Com ela, o Claude entende as mensagens livres, lê fotos, comprovantes e extratos em PDF.</div>
           <div>
             <div className="row between"><span>Usado {ai.periodo === "mensal" ? "este mês" : "até agora"}</span><span className="num">{usd(ai.gasto)} de {usd(ai.limit)}</span></div>
             <div style={{ marginTop: 6 }}><Bar value={ai.limit ? ai.gasto / ai.limit : 0} tone={ai.gasto / Math.max(ai.limit, 0.01) > 0.8 ? "warn" : ""} /></div>

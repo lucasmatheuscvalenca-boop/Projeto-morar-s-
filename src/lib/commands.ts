@@ -511,9 +511,12 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     }).catch(() => {});
   };
   if (opts.anexo && !(ai.ligado && ai.key)) {
-    const reply = ai.motivo === "limite atingido"
-      ? "O limite de gasto do Claude acabou, então não consigo ler a foto agora. Escreva o valor, por exemplo: gastei 87,40 no mercado."
-      : "Para eu ler fotos e comprovantes, ligue o Claude em Ajustes → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
+    // quem não cuida da configuração não tem o que ligar: a mensagem não manda ninguém para os Ajustes
+    const reply = !admin
+      ? "Ainda não consigo ler fotos e PDFs por aqui. Tente de novo mais tarde. Enquanto isso, escreva o gasto, por exemplo: gastei 87,40 no mercado."
+      : ai.motivo === "limite atingido"
+        ? "O limite de gasto do Claude acabou, então não consigo ler fotos e PDFs agora. Aumente o limite em Ajustes → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado."
+        : "Para eu ler fotos e PDFs, ligue o Claude em Ajustes → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: [], claude: false };
   }
