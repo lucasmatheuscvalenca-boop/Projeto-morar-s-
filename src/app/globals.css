@@ -734,3 +734,8 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 .casal-pessoa b { display: block; }
 .casal-pessoa .sub { display: block; font-size: 13px; color: var(--muted); }
 .casal-pessoa .r { text-align: right; }
+.casal-topo { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.casal-topo .casal-pessoas { flex: 1 1 250px; }
+.casal-pct { font-size: 24px; font-weight: 800; line-height: 1; }
+.casal-juntos { display: block; font-size: 12px; color: var(--muted); }
+.anel-dentro:has(.casal-pct) { display: flex; flex-direction: column; align-items: center; text-align: center; }

@@ -1,6 +1,7 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
-import { aiParse, recordUsage, type Anexo } from "./ai";
+import { aiExtrato, aiParse, recordUsage, type Anexo } from "./ai";
+import { lerExtratoTexto, listaMeses, mesclarExtrato, mesesLidos, pareceExtrato, recorrentes, type GrupoExtrato } from "./extrato";
 import { aiState } from "./config";
 import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
 import { computeAll, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
@@ -15,6 +16,7 @@ import { avisarLimites } from "./limites";
 import { conferirSaldo } from "./saldo";
 import { perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
+import { PEDE_VR_SEPARADO, separarVr } from "./vr";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -45,6 +47,7 @@ quanto gastei hoje? · e a minha meta?
 
 *Foto ou PDF*
 mande a foto do comprovante ou da nota: eu leio o valor, o lugar e os itens
+mande o extrato do banco dos últimos 3 meses (PDF, print ou o texto colado): eu acho as contas e os ganhos que se repetem e cadastro
 
 *Áudio*
 mande um áudio falando o gasto, do seu jeito
@@ -226,7 +229,7 @@ function resumoCadastro(itens: NonNullable<Step["cadastro"]>[]): string {
   if (contasPassou.length) blocos.push(`O dia de ${lista(nomes(contasPassou))} já passou este mês. Se já pagou, mande: *paguei ${nomes(contasPassou)[0]}*.`);
   if (ganhosPassou.length) blocos.push(`O dia do ${lista(nomes(ganhosPassou))} já passou. Se já caiu, mande: *recebi o ${nomes(ganhosPassou)[0]}*.`);
   if (ganhos.some((g) => nomeBeneficio(g.nome)))
-    blocos.push("O valor do VR pode mudar de um mês para outro: quando cair, mande *recebi o VR* com o valor (ex.: *recebi o VR 760*) e eu acerto o mês. Para mudar o dia, toque nele em Ganhos.");
+    blocos.push("O VR entrou como dinheiro, em Ganhos. Se preferir deixar o VR separado do dinheiro do mês, mande *VR separado*. O valor pode mudar de um mês para outro: quando cair, mande *recebi o VR* com o valor (ex.: *recebi o VR 760*) e eu acerto o mês."); 
   blocos.push("Para mudar ou apagar depois: Mais → Contas fixas.");
   return blocos.join("\n\n");
 }
@@ -414,6 +417,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         } else undo.push(...ops.addIncome(d, { month: k, descricao, tipo: "Fixo", valorSistema: null, ganhoManual: it.valor, status: "Pendente", valorRecebido: null, obs: null, ...(dia ? { dia } : {}) }));
       }
       const atualizado = Boolean(mesmo(cur.key)) && undo.every((u) => u.op === "restoreIncome");
+      if (nomeBeneficio(descricao)) d.confirmarVR = false;
       // o dia do VR/VA fica só nele; o do salário também vira o dia padrão do fixo
       if (dia && !nomeBeneficio(descricao) && d.settings.diaFixo !== dia) {
         undo.push({ op: "setDiaFixo", value: d.settings.diaFixo });
@@ -455,16 +459,33 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
 
   let intents: Intent[] | null = null;
   let viaClaude = false;
+  // "VR separado": o VR sai do dinheiro do mês
+  if (!opts.anexo && PEDE_VR_SEPARADO.test(fold(text))) {
+    const undo = await mutate((d) => {
+      const u = separarVr(d, today);
+      if (u.length) ops.log(d, opts.source, "VR separado do dinheiro do mês", u);
+      return u;
+    });
+    const reply = undo.length
+      ? "Combinado: o VR fica separado do dinheiro do mês e não entra no que você pode gastar. Se mudar de ideia, mande, por exemplo, *VR 700, cai dia 3*."
+      : "Combinado: o VR fica fora do dinheiro do mês. Se um dia quiser que ele entre, mande, por exemplo, *VR 700, cai dia 3*.";
+    const agora = new Date().toISOString();
+    await mutate((d) => {
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+    });
+    return { reply, changed: undo.length > 0, headline: "VR separado", intents: [], claude: false };
+  }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca")) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
   const admin = (await usuarioAtual()) === ADMIN;
   const clt = perfilDe(doc.settings, admin) === "clt";
   const ai = aiState(admin ? doc : await readDocDe(ADMIN), today);
+  let rotulo = opts.rotulo;
   const registrar = async (reply: string) => {
     const agora = new Date().toISOString();
     await mutate((d) => {
-      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
     }).catch(() => {});
   };
   if (opts.anexo && !(ai.ligado && ai.key)) {
@@ -473,6 +494,24 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       : "Para eu ler fotos e comprovantes, ligue o Claude em Ajustes → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: [], claude: false };
+  }
+  // Extrato colado em texto: o Claude (ou o leitor próprio) agrupa; o que se repete todo mês vira cadastro
+  let gruposExtrato: GrupoExtrato[] | null = null;
+  if (!opts.anexo && !intents && pareceExtrato(text)) {
+    if (ai.ligado && ai.key) {
+      try {
+        const r = await aiExtrato(text, today, { apiKey: ai.key, model: ai.model });
+        gruposExtrato = r.grupos;
+        viaClaude = true;
+        await recordUsage(r.costUsd, today);
+      } catch (e: any) {
+        if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
+        console.error("[ai] extrato falhou, usando o leitor próprio:", e instanceof Error ? e.message : e);
+      }
+    }
+    if (!gruposExtrato) gruposExtrato = lerExtratoTexto(text, today);
+    intents = [];
+    rotulo = `Extrato colado (${text.split(/\n/).filter((l) => l.trim()).length} linhas)`;
   }
   if (!intents && ai.ligado && ai.key) {
     try {
@@ -489,6 +528,10 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       intents = r.intents;
       viaClaude = true;
       await recordUsage(r.costUsd, today);
+      if (r.extrato?.length) {
+        gruposExtrato = r.extrato;
+        rotulo = opts.anexo?.mime.includes("pdf") ? "Extrato em PDF" : "Print do extrato";
+      }
     } catch (e: any) {
       if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
       console.error("[ai] falhou, usando o leitor próprio:", e instanceof Error ? e.message : e);
@@ -500,6 +543,49 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     return { reply, changed: false, headline: "", intents: [], claude: false };
   }
   if (!intents) intents = parseMessage(text, today);
+
+  // Extrato: guarda o que leu e cadastra o que se repete (o que já está cadastrado fica como está)
+  let cabecalho = "";
+  let posfacio = "";
+  let vrDoExtrato = false;
+  if (gruposExtrato) {
+    const grupos = gruposExtrato;
+    const agora = new Date().toISOString();
+    const prep = await mutate((d) => {
+      d.extrato = mesclarExtrato(d.extrato, grupos, agora);
+      const meses = mesesLidos(d.extrato);
+      const c = computeAll(datasetOf(d), today);
+      const cur = c.overview.atual ?? c.months[c.months.length - 1];
+      const ja: string[] = [];
+      const novos: Intent[] = [];
+      for (const it of recorrentes(d.extrato, today)) {
+        if (it.kind === "contaFixa") {
+          const hit = bestMatch(it.conta, d.recurring.filter((r) => ativaNoMes(r, cur.key)), (r) => r.conta);
+          if (hit) { ja.push(hit.conta); continue; }
+        }
+        if (it.kind === "ganhoFixo") {
+          const hit = bestMatch(it.descricao, d.incomes.filter((i) => i.month === cur.key && i.tipo === "Fixo" && !i.auto), (i) => i.descricao);
+          if (hit) { ja.push(hit.descricao); continue; }
+        }
+        novos.push(it);
+      }
+      return { meses, novos, ja: [...new Set(ja)] };
+    });
+    if (!prep.novos.length) {
+      const reply =
+        prep.meses.length === 0
+          ? "Não achei lançamentos com data e valor nesse arquivo. Se for um extrato, tente o PDF do banco ou um print mais nítido."
+          : prep.meses.length === 1
+            ? `Li o extrato de ${listaMeses(prep.meses)}. Para eu achar as contas e os ganhos que se repetem todo mês, mande também os extratos dos meses anteriores (os últimos 3 é o ideal).`
+            : `Li os extratos de ${listaMeses(prep.meses)}. ${prep.ja.length ? `O que se repete já estava cadastrado: ${prep.ja.slice(0, 8).join(", ")}.` : "Não achei contas nem ganhos que se repetem todo mês."} Se faltou alguma conta, escreva, por exemplo: *aluguel 1200 dia 5*.`;
+      await registrar(reply);
+      return { reply, changed: false, headline: "", intents: [], claude: viaClaude };
+    }
+    intents = prep.novos;
+    cabecalho = `Li os extratos de ${listaMeses(prep.meses)}. O que se repete todo mês eu cadastrei; os gastos do dia a dia de meses passados eu não lancei.`;
+    if (prep.ja.length) posfacio = `Já estavam cadastrados: ${prep.ja.slice(0, 8).join(", ")}.`;
+    vrDoExtrato = prep.novos.some((i) => i.kind === "ganhoFixo" && Boolean(nomeBeneficio(i.descricao)));
+  }
   const lista = intents;
 
   const run = (d: Doc) => {
@@ -537,7 +623,14 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
     const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
     for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
   }
-  let reply = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + out.lines.join("\n\n");
+  if (vrDoExtrato) {
+    // o VR veio do extrato: o valor e o dia precisam ser confirmados por ela
+    await mutate((d) => {
+      d.confirmarVR = true;
+    });
+    posfacio = `${posfacio ? `${posfacio}\n\n` : ""}Sobre o seu VR: você vai receber em dinheiro? Se sim, confere o valor e o dia; se não for isso, mande, por exemplo, *VR 700, cai dia 3*. Se preferir deixar o VR separado do dinheiro do mês, mande *VR separado*.`;
+  }
+  let reply = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "") + out.lines.join("\n\n") + (posfacio ? `\n\n${posfacio}` : "");
   if (out.changed || desfez) {
     reply += footer(out.fm);
     if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;

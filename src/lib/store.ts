@@ -151,6 +151,23 @@ export interface Doc {
   usuarios?: Usuario[];
   /** Só no documento do administrador: a meta do casal (cada um vê só o que guardou para ela). */
   metaCasal?: MetaCasal;
+  /** O VR entrou nos ganhos sem a pessoa dizer o valor: o app pede para confirmar (valor, dia e se recebe em dinheiro). */
+  confirmarVR?: boolean;
+  /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */
+  extrato?: ExtratoLido;
+}
+
+/** Lançamentos de extrato agrupados por favorecido ou origem. */
+export interface ExtratoLido {
+  grupos: {
+    nome: string;
+    tipo: "saida" | "entrada";
+    natureza: string;
+    ocorrencias: { data: string; valor: number }[];
+    parcelaAtual?: number | null;
+    parcelasTotal?: number | null;
+  }[];
+  atualizadoEm: string;
 }
 
 /** Uma meta de guardar juntos: o alvo é dividido em partes iguais. */

@@ -26,6 +26,60 @@ const Acao = z.object({
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
+// Extrato do banco: lançamentos agrupados por favorecido ou origem (só o que pode ser conta ou ganho do mês)
+const Grupo = z.object({
+  nome: z.string(),
+  tipo: z.enum(["saida", "entrada"]),
+  natureza: z.enum(["conta", "assinatura", "parcela", "salario", "beneficio", "outro_ganho", "fatura_cartao", "transferencia_propria", "investimento", "compra"]),
+  parcela_atual: z.number().nullable(),
+  parcelas_total: z.number().nullable(),
+  ocorrencias: z.array(z.object({ data: z.string(), valor: z.number() })),
+});
+const Extrato = z.object({ grupos: z.array(Grupo) });
+/** Foto ou PDF: um comprovante (ações) ou um extrato (grupos). */
+const SaidaAnexo = z.object({ acoes: z.array(Acao), extrato: Extrato.nullable() });
+
+const COMO_LER_EXTRATO =
+  "Um EXTRATO (do banco ou da conta, com vários lançamentos de dias ou meses diferentes) serve para achar o que se repete todo mês. " +
+  "Agrupe os lançamentos por favorecido ou origem e devolva em grupos SÓ o que pode ser conta ou ganho do mês: aluguel, condomínio, luz, água, gás, " +
+  "internet, telefone, assinaturas (streaming, apps), academia, escola, plano de saúde, seguro, parcelas e financiamentos, salário, VR/VA e " +
+  "transferências recebidas que se repetem. Não inclua compras do dia a dia (mercado, restaurante, Uber, iFood, farmácia), a não ser que pareçam " +
+  "um valor fixo por mês. Marque com a natureza certa: fatura do cartão (fatura_cartao), dinheiro entre contas da própria pessoa " +
+  "(transferencia_propria) e aplicações ou resgates (investimento); o app ignora esses. \"nome\" é curto e igual para o mesmo favorecido em todos " +
+  "os meses (ex.: \"Aluguel\", \"Netflix\", \"Energia\", \"Salário\"; VR/VA: \"VR (vale-refeição)\"). Em cada ocorrência, a data (AAAA-MM-DD) e " +
+  "o valor positivo. Parcela com número visível (ex.: \"03/10\"): parcela_atual 3 e parcelas_total 10 da ocorrência mais recente; senão null.";
+
+/** Grupos do extrato no formato do app. */
+function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
+  return g
+    .map((x) => ({
+      nome: x.nome.trim().slice(0, 60),
+      tipo: x.tipo,
+      natureza: x.natureza,
+      parcelaAtual: x.parcela_atual != null && x.parcela_atual >= 1 ? Math.round(x.parcela_atual) : null,
+      parcelasTotal: x.parcelas_total != null && x.parcelas_total >= 2 ? Math.round(x.parcelas_total) : null,
+      ocorrencias: x.ocorrencias
+        .filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.data) && Number.isFinite(o.valor) && Math.abs(o.valor) > 0)
+        .map((o) => ({ data: o.data, valor: Math.round(Math.abs(o.valor) * 100) / 100 })),
+    }))
+    .filter((x) => x.nome && x.ocorrencias.length);
+}
+
+/** Extrato colado em texto: só os grupos (nada vira gasto). */
+export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; model: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; costUsd: number }> {
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 55_000, maxRetries: 0 });
+  const res = await client.messages.parse({
+    model: opts.model,
+    max_tokens: 8000,
+    output_config: { effort: "low", format: zodOutputFormat(Extrato) },
+    system: `Você lê extratos em português do Brasil colados num app de controle financeiro pessoal. Hoje é ${today}. ${COMO_LER_EXTRATO}`,
+    messages: [{ role: "user", content: texto.slice(0, 60000) }],
+  });
+  const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
+  if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
+  return { grupos: gruposDoExtrato(res.parsed_output.grupos), costUsd };
+}
+
 export interface AiContext {
   today: string;
   contasEmAberto: string[];
@@ -100,8 +154,12 @@ function conteudoDoAnexo(a: Anexo): Anthropic.ContentBlockParam {
   return { type: "image", source: { type: "base64", media_type: tipo, data: a.base64 } };
 }
 
-export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: string; model: string; anexo?: Anexo }): Promise<{ intents: Intent[]; costUsd: number }> {
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 40_000, maxRetries: 1 });
+export async function aiParse(
+  text: string,
+  ctx: AiContext,
+  opts: { apiKey: string; model: string; anexo?: Anexo },
+): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato> }> {
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.anexo ? 55_000 : 40_000, maxRetries: opts.anexo ? 0 : 1 });
   const content: Anthropic.ContentBlockParam[] | string = opts.anexo
     ? [
         conteudoDoAnexo(opts.anexo),
@@ -111,22 +169,34 @@ export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: stri
             "Esta é uma foto ou PDF de comprovante (nota fiscal, cupom, Pix, cartão) ou de um boleto que ele acabou de pagar ou gastar. " +
             "Extraia uma ação: gasto (ou pagar_conta, se for uma conta da lista de contas em aberto). Use o valor TOTAL pago, uma descrição curta " +
             "com o nome do lugar (ex.: \"Supermercado Boa Vista\"), a data do documento se estiver visível e no_cartao = true só se aparecer " +
-            "crédito/cartão de crédito. Se não for um comprovante, use desconhecido." +
+            "crédito/cartão de crédito. Se não for um comprovante nem um extrato, use desconhecido. " +
+            "Se for um EXTRATO, não devolva ações (acoes vazio) e preencha extrato. " + COMO_LER_EXTRATO + " Se for comprovante, extrato é null." +
             (text ? ` Ele escreveu junto: "${text.slice(0, 300)}"` : ""),
         },
       ]
     : text;
-  const res = await client.messages.parse({
-    model: opts.model,
-    max_tokens: 4000,
-    output_config: { effort: "low", format: zodOutputFormat(Saida) },
-    system: systemPrompt(ctx),
-    messages: [{ role: "user", content }],
-  });
+  const res = opts.anexo
+    ? await client.messages.parse({
+        model: opts.model,
+        max_tokens: 8000,
+        output_config: { effort: "low", format: zodOutputFormat(SaidaAnexo) },
+        system: systemPrompt(ctx),
+        messages: [{ role: "user", content }],
+      })
+    : await client.messages.parse({
+        model: opts.model,
+        max_tokens: 4000,
+        output_config: { effort: "low", format: zodOutputFormat(Saida) },
+        system: systemPrompt(ctx),
+        messages: [{ role: "user", content }],
+      });
   const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
   if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
   const out = res.parsed_output;
   if (!out) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
+  const extratoLido = (out as { extrato?: z.infer<typeof Extrato> | null }).extrato;
+  const ext = extratoLido ? gruposDoExtrato(extratoLido.grupos) : [];
+  if (ext.length) return { intents: [], costUsd, extrato: ext };
 
   const intents: Intent[] = [];
   for (const a of out.acoes) {

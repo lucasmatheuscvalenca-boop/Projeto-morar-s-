@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Simulador } from "@/components/Simulador";
 import { ehCLT } from "@/lib/perfil";
-import { Anel } from "@/components/Anel";
+import { Anel, AnelPartes } from "@/components/Anel";
 import { BarrasSobra } from "@/components/Graficos";
 import { garantirPlanoMorar } from "@/lib/planos";
 import { TopBar } from "@/components/TopBar";
@@ -11,7 +11,7 @@ import { monthShort } from "@/lib/dates";
 import { money, numBR, pct } from "@/lib/money";
 import { computePlano } from "@/lib/plano";
 import { getComputed } from "@/lib/repo";
-import { verMetaCasal } from "@/lib/casal";
+import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 
 export const dynamic = "force-dynamic";
 
@@ -44,13 +44,14 @@ export default async function PlanoPage() {
       {/* Meta do casal */}
       {casal && (
         <Link href="/casal" className="morar-card" style={{ marginBottom: 12 }}>
-          <Anel pct={casal.pct} size={58} grossura={7}><b className="num" style={{ fontSize: 13 }}>{pct(casal.pct)}</b></Anel>
+          <AnelPartes size={58} grossura={7} rotulo={`Juntos: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))}>
+            <b className="num" style={{ fontSize: 13 }}>{pct(casal.pct)}</b>
+          </AnelPartes>
           <span className="grow">
             <b>{casal.meta.nome}</b>
             <span className="sub">
-              {money(casal.total)} de {money(casal.meta.alvo)} até {curto(casal.meta.prazo)}
-              {casal.porMesJuntos > 0 ? ` · ${money(casal.porMesJuntos)} por mês, juntos` : " · meta batida"}
-              {casal.partes.some((x) => x.eu && x.inicial == null) ? " · informe quanto você já tem" : ""}
+              {money(casal.meta.alvo)} até {curto(casal.meta.prazo)} · sua parte: {money(casal.eu.total)} de {money(casal.eu.alvo)}
+              {casal.eu.inicial == null ? " · informe quanto você já tem" : ""}
             </span>
           </span>
           <span className="seta" aria-hidden="true">›</span>

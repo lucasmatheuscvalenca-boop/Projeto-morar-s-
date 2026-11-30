@@ -1,0 +1,142 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "extrato-"));
+process.env.DATA_FILE = path.join(dir, "dados.json");
+process.env.APP_PASSWORD = "senha-do-admin";
+process.env.AUTH_SECRET = "teste";
+delete process.env.BLOB_READ_WRITE_TOKEN;
+delete process.env.DADOS_INICIAIS;
+
+const T = "2026-11-30";
+
+// extrato fictício de 3 meses, colado em texto
+const EXTRATO = [
+  "05/09 PIX RECEBIDO EMPRESA EXEMPLO SALARIO 3.200,00 C",
+  "10/09 PIX ENVIADO IMOBILIARIA MODELO -900,00",
+  "15/09 DEBITO AUTOMATICO NET INTERNET -99,90",
+  "12/09 UBER TRIP -18,40",
+  "13/09 UBER TRIP -22,10",
+  "14/09 UBER TRIP -15,00",
+  "20/09 MERCADO BOA VISTA -230,55",
+  "05/10 PIX RECEBIDO EMPRESA EXEMPLO SALARIO 3.200,00 C",
+  "10/10 PIX ENVIADO IMOBILIARIA MODELO -900,00",
+  "15/10 DEBITO AUTOMATICO NET INTERNET -99,90",
+  "11/10 UBER TRIP -19,90",
+  "12/10 UBER TRIP -25,00",
+  "17/10 UBER TRIP -12,30",
+  "05/11 PIX RECEBIDO EMPRESA EXEMPLO SALARIO 3.200,00 C",
+  "10/11 PIX ENVIADO IMOBILIARIA MODELO -900,00",
+  "15/11 DEBITO AUTOMATICO NET INTERNET -99,90",
+  "18/11 FARMACIA CENTRAL -45,00",
+].join("\n");
+
+test("extrato colado: acha o que se repete todo mês e deixa de fora o dia a dia", async () => {
+  const { pareceExtrato, lerExtratoTexto, mesclarExtrato, recorrentes, mesesLidos } = await import("../src/lib/extrato");
+  assert.ok(pareceExtrato(EXTRATO));
+  assert.equal(pareceExtrato("gastei 20 no mercado\nuber 15"), false);
+  const e = mesclarExtrato(undefined, lerExtratoTexto(EXTRATO, T), T);
+  assert.deepEqual(mesesLidos(e), ["2026-09", "2026-10", "2026-11"]);
+  const r = recorrentes(e, T);
+  const contas = r.filter((i) => i.kind === "contaFixa").map((i: any) => [i.valor, i.dia]);
+  assert.deepEqual(contas.sort(), [[900, 10], [99.9, 15]]);
+  const ganhos = r.filter((i) => i.kind === "ganhoFixo") as any[];
+  assert.equal(ganhos.length, 1);
+  assert.equal(ganhos[0].descricao, "Salário");
+  assert.equal(ganhos[0].valor, 3200);
+  assert.equal(ganhos[0].dia, 5);
+  assert.equal(r.length, 3, "Uber (várias vezes no mês), mercado e farmácia não viram conta fixa");
+});
+
+test("parcela vista no extrato: segue com o número certo; a que já acabou fica de fora", async () => {
+  const { recorrentes } = await import("../src/lib/extrato");
+  const g = (nome: string, atual: number, total: number) => ({
+    nome, tipo: "saida" as const, natureza: "parcela", parcelaAtual: atual, parcelasTotal: total,
+    ocorrencias: [{ data: "2026-09-20", valor: 300 }, { data: "2026-10-20", valor: 300 }],
+  });
+  const r = recorrentes({ grupos: [g("Celular", 4, 10), g("Sofá", 10, 10)], atualizadoEm: "" }, T) as any[];
+  assert.equal(r.length, 1);
+  assert.equal(r[0].conta, "Celular");
+  assert.equal(r[0].parcelas, 10);
+  assert.equal(r[0].parcelaAtual, 5, "outubro era a 4ª; novembro é a 5ª");
+});
+
+test("na conversa: um mês só pede os outros; três meses cadastram o que se repete", async () => {
+  const { comUsuario, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Dani", "dani", "senha-da-dani");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    const so = EXTRATO.split("\n").filter((l) => l.includes("/09")).join("\n");
+    const um = await runText(so, { source: "app", today: T });
+    assert.equal(um.changed, false);
+    assert.match(um.reply, /mande também os extratos dos meses anteriores/);
+    const tres = await runText(EXTRATO, { source: "app", today: T });
+    assert.ok(tres.changed);
+    assert.match(tres.reply, /Li os extratos de set, out e nov/);
+    assert.match(tres.reply, /não lancei/);
+    const d = await readDoc();
+    assert.equal(d.recurring.length, 2);
+    assert.ok(d.incomes.some((i) => i.descricao === "Salário" && i.ganhoManual === 3200));
+    assert.equal(d.bills.length, 0, "nenhum gasto de meses passados virou lançamento");
+    assert.match(d.conversa[d.conversa.length - 2].texto, /Extrato colado/);
+    // mandar de novo não cadastra duas vezes
+    const de_novo = await runText(EXTRATO, { source: "app", today: T });
+    assert.equal(de_novo.changed, false);
+    assert.match(de_novo.reply, /já estava cadastrado/);
+  });
+});
+
+test("VR que estava como conta fixa vira ganho sozinho e a conversa pergunta, sem falar de mais ninguém", async () => {
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { getComputed, ops } = await import("../src/lib/repo");
+  const { runText } = await import("../src/lib/commands");
+  const { confirmarVr, vrAtual } = await import("../src/lib/vr");
+  const r = await criarUsuario("Eva", "eva", "senha-da-eva");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    await mutate((d) => {
+      ops.ensureMonth(d, "2026-11");
+      ops.addRecurring(d, { conta: "VR", valor: 800, dia: 1, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", categoria: null } as any);
+    });
+    const { doc } = await getComputed(T);
+    assert.equal(doc.recurring.length, 0, "saiu das contas");
+    assert.equal(doc.confirmarVR, true);
+    assert.ok(!doc.incomes.some((i) => i.month === "2026-11" && i.descricao.startsWith("VR")), "o dia 1º de novembro já passou: começa em dezembro");
+    assert.deepEqual(vrAtual(doc, T), { nome: "VR (vale-refeição)", valor: 800, dia: 1 });
+    const msg = doc.conversa[doc.conversa.length - 1].texto;
+    assert.match(msg, /Você vai receber o VR em dinheiro\?/);
+    assert.match(msg, /VR separado/);
+    assert.doesNotMatch(msg, /administrador|Lucas/i);
+    // a correção vale uma vez e dá para desfazer
+    assert.equal((await getComputed(T)).doc.recurring.length, 0);
+
+    // ela confirma pela conversa o valor e o dia
+    const ok = await runText("VR 720, cai dia 3", { source: "app", today: T });
+    assert.ok(ok.changed);
+    const d2 = await readDoc();
+    assert.equal(d2.confirmarVR, false);
+    assert.deepEqual(vrAtual(d2, T), { nome: "VR (vale-refeição)", valor: 720, dia: 3 });
+
+    // ou pede o VR separado do dinheiro do mês
+    const sep = await runText("quero o VR separado", { source: "app", today: T });
+    assert.ok(sep.changed);
+    assert.match(sep.reply, /fica separado/);
+    assert.equal(vrAtual(await readDoc(), T), null);
+
+    // pelo cartão do Mês também confirma
+    await mutate((d) => {
+      ops.addIncome(d, { month: "2026-12", descricao: "VR (vale-refeição)", tipo: "Fixo", valorSistema: null, ganhoManual: 800, status: "Pendente", valorRecebido: null, obs: null, dia: 1 });
+      d.confirmarVR = true;
+      confirmarVr(d, 650, 2, T);
+    });
+    const d3 = await readDoc();
+    assert.equal(d3.confirmarVR, false);
+    assert.deepEqual(vrAtual(d3, T), { nome: "VR (vale-refeição)", valor: 650, dia: 2 });
+  });
+});

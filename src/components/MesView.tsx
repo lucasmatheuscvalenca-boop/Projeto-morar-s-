@@ -8,8 +8,8 @@ import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
 import { MODELO_CADASTRO } from "@/lib/modelo";
 import { AvisosCartao } from "./PushManager";
-import { BeneficioCartao, type BeneficioErrado } from "./BeneficioCartao";
-import { nomeBeneficio } from "@/lib/beneficio";
+import { VrConfirmar } from "./VrConfirmar";
+import { vrAtual } from "@/lib/vr";
 import { pushConfigured } from "@/lib/push";
 import { souAdmin } from "@/lib/store";
 import { ehCLT } from "@/lib/perfil";
@@ -92,13 +92,8 @@ export async function MesView({ mes }: { mes: string }) {
   const totalAvulsas = m.avulsas.reduce((a, b) => a + b.valor, 0);
   const vs = m.comparativo;
   const ehAtual = mes === atual;
-  // VR/VA anotado como conta fixa ou gasto: o cartão oferece passar para Ganhos
-  const beneficioErrado: BeneficioErrado[] = ehAtual
-    ? [
-        ...doc.recurring.filter((r) => nomeBeneficio(r.conta)).map((r) => ({ tipo: "rec" as const, id: r.id, nome: r.conta, valor: money(r.valor), onde: "conta fixa" as const })),
-        ...doc.bills.filter((b) => b.month === m.key && !b.noCartao && nomeBeneficio(b.conta)).map((b) => ({ tipo: "bill" as const, id: b.id, nome: b.conta, valor: money(b.valor), onde: "gasto" as const })),
-      ]
-    : [];
+  // VR que entrou nos ganhos sem a pessoa dizer o valor: pede para confirmar
+  const vr = ehAtual && doc.confirmarVR ? vrAtual(doc, hoje) : null;
 
   // Bloco Hoje: gasto de hoje e o que vence hoje ou amanhã
   const diaLocal = (iso: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Recife" }) : "");
@@ -168,7 +163,7 @@ export async function MesView({ mes }: { mes: string }) {
 
       {/* Avisos: enquanto este aparelho não recebe */}
       {ehAtual && <AvisosCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />}
-      {beneficioErrado.length > 0 && <BeneficioCartao itens={beneficioErrado} />}
+      {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
 
       {/* Conta nova: cadastrar tudo colando a lista na conversa */}
       {ehAtual && doc.recurring.length === 0 && !doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto) && (

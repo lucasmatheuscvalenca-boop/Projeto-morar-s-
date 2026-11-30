@@ -1,6 +1,7 @@
 "use server";
 
 import { ehCLT } from "@/lib/perfil";
+import { confirmarVr, separarVr } from "@/lib/vr";
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -282,12 +283,18 @@ export async function salvarCasalAction(f: FormData) {
   done();
 }
 
-/** VR/VA que estava como conta fixa ou gasto passa para Ganhos (todo mês). */
-export async function beneficioParaGanhoAction(f: FormData) {
-  const id = int(f, "id");
-  if (!id) return;
-  const tipo = str(f, "tipo") === "bill" ? "bill" : "rec";
-  await act("app", "VR passou para Ganhos", (d) => ops.beneficioParaGanho(d, { tipo, id }, monthKeyOf(todayISO())));
+/** Confirma o VR em dinheiro (valor e dia deste mês em diante). */
+export async function confirmarVrAction(f: FormData) {
+  const valor = parseValorCampo(f.get("valor"));
+  if (!valor || valor <= 0) return;
+  const dia = int(f, "dia");
+  await act("app", `VR confirmado: ${money(valor)}`, (d) => confirmarVr(d, valor, dia && dia >= 1 && dia <= 31 ? dia : null, todayISO()));
+  done();
+}
+
+/** O VR fica separado do dinheiro do mês (sai dos ganhos). */
+export async function vrSeparadoAction() {
+  await act("app", "VR separado do dinheiro do mês", (d) => separarVr(d, todayISO()));
   done();
 }
 

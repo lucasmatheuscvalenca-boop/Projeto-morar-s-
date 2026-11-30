@@ -5,6 +5,7 @@ import { computeAll, type Bill, type Computed, type Dataset, type Income, type R
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
+import { corrigirVr, temVrErrado } from "./vr";
 import { fold } from "./text";
 
 export type { UndoOp } from "./store";
@@ -31,10 +32,13 @@ export async function getComputed(today: string = todayISO()): Promise<{ doc: Do
   let doc = await readDoc();
   // correções pedidas pelo administrador rodam uma vez, nos dados dele
   const migrar = temMigracaoPendente(doc, today) && (await usuarioAtual()) === ADMIN;
-  if (!doc.months.some((m) => m.key === key) || migrar) {
+  // VR/VA que ficou como conta fixa ou gasto vira ganho (e o app confirma com a pessoa na conversa)
+  const vr = temVrErrado(doc);
+  if (!doc.months.some((m) => m.key === key) || migrar || vr) {
     doc = await mutate((d) => {
       ops.ensureMonth(d, key);
       if (migrar) aplicarMigracoes(d, today);
+      if (temVrErrado(d)) corrigirVr(d, today);
       return d;
     });
   }
@@ -167,8 +171,10 @@ export const ops = {
   },
 
   /** VR/VA anotado por engano como conta fixa ou como gasto: vira ganho fixo, do mês dele (ou deste) em diante. */
-  beneficioParaGanho(d: Doc, de: { tipo: "rec" | "bill"; id: number }, mesAtual: string): UndoOp[] {
+  beneficioParaGanho(d: Doc, de: { tipo: "rec" | "bill"; id: number }, hoje: string): UndoOp[] {
     const undo: UndoOp[] = [];
+    // começa neste mês se o dia do VR ainda não passou; senão, no próximo
+    const desde = (dia: number | null) => (dia && dia < Number(hoje.slice(8, 10)) ? addMonths(monthKeyOf(hoje), 1) : monthKeyOf(hoje));
     let valor: number, dia: number | null, inicio: string, nome: string | null;
     if (de.tipo === "rec") {
       const i = byId(d.recurring, de.id);
@@ -178,7 +184,7 @@ export const ops = {
       if (!nome) return [];
       valor = r.valor;
       dia = r.dia;
-      inicio = monthKeyOf(r.inicio) > mesAtual ? monthKeyOf(r.inicio) : mesAtual;
+      inicio = monthKeyOf(r.inicio) > desde(r.dia) ? monthKeyOf(r.inicio) : desde(r.dia);
       d.recurring.splice(i, 1);
       undo.push({ op: "restoreRecurring", row: r });
     } else {
@@ -188,7 +194,7 @@ export const ops = {
       if (!nome) return [];
       valor = b.valor;
       dia = b.dia;
-      inicio = b.month;
+      inicio = b.month > desde(b.dia) ? b.month : desde(b.dia);
       undo.push(...ops.deleteBill(d, b.id));
     }
     const meses = [inicio, ...d.months.map((m) => m.key).filter((k) => k > inicio)];

@@ -8,6 +8,9 @@ import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
 import "./globals.css";
 
+/** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   title: "Meu Banqueiro",
   description: "Meu Banqueiro: controle financeiro pessoal",

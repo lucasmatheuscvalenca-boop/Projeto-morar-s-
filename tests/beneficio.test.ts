@@ -70,7 +70,7 @@ test("VR anotado como conta fixa ou como gasto passa para Ganhos com um toque, e
   const antes = computeAll(datasetOf(d), T).months.find((m) => m.key === "2026-11")!;
   assert.equal(antes.contas, 800);
 
-  const undo = ops.beneficioParaGanho(d, { tipo: "rec", id }, "2026-11");
+  const undo = ops.beneficioParaGanho(d, { tipo: "rec", id }, "2026-11-01");
   assert.equal(d.recurring.length, 0);
   const nov = computeAll(datasetOf(d), T).months.find((m) => m.key === "2026-11")!;
   assert.equal(nov.contas, 0);
@@ -84,10 +84,10 @@ test("VR anotado como conta fixa ou como gasto passa para Ganhos com um toque, e
   // gasto: "vr 800, cai dia 1" que tinha virado gasto
   ops.addBill(d, { month: "2026-11", conta: "Vr e cai", valor: 800, dia: 1, pago: true });
   const bill = d.bills[d.bills.length - 1];
-  ops.beneficioParaGanho(d, { tipo: "bill", id: bill.id }, "2026-11");
+  ops.beneficioParaGanho(d, { tipo: "bill", id: bill.id }, "2026-11-01");
   assert.equal(d.bills.some((b) => b.id === bill.id), false);
   assert.equal(d.incomes.filter((i) => i.descricao === "VR (vale-refeição)" && i.month >= "2026-11").length, 2);
   // o que não é VR não muda
   ops.addBill(d, { month: "2026-11", conta: "Mercado", valor: 100, pago: true });
-  assert.deepEqual(ops.beneficioParaGanho(d, { tipo: "bill", id: d.bills[d.bills.length - 1].id }, "2026-11"), []);
+  assert.deepEqual(ops.beneficioParaGanho(d, { tipo: "bill", id: d.bills[d.bills.length - 1].id }, "2026-11-01"), []);
 });

@@ -102,7 +102,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   function enviarFoto(f: File | undefined) {
     if (!f) return;
     setAviso(null);
-    setEnviando("Foto do comprovante");
+    setEnviando(f.type === "application/pdf" ? "PDF" : "Foto");
     startMidia(async () => {
       const fd = new FormData();
       const b = await reduzirFoto(f);
@@ -206,7 +206,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             <div className="texto">
               <b>Vamos começar?</b> Cole aqui suas contas fixas e o seu salário, uma por linha, do seu jeito. Eu cadastro tudo de uma vez.
               {temTexto ? (
-                <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia.</span>
+                <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia. Ou mande o extrato do banco dos últimos 3 meses (PDF ou print, pelo clipe): eu acho o que se repete e cadastro.</span>
               ) : (
                 <>
                   <span className="modelo">{MODELO_CADASTRO}</span>
@@ -254,7 +254,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           enterKeyHint={toque ? "enter" : "send"}
           aria-label="Mensagem para o banqueiro"
           required
-          maxLength={4000}
+          maxLength={60000}
           onInput={(e) => {
             setTemTexto(Boolean(e.currentTarget.value.trim()));
             crescer();
