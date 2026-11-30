@@ -116,7 +116,7 @@ export default async function Ajustes() {
           <form action={saveLembretesAction} className="stack" style={{ gap: 8 }}>
             <label className="field">
               <span>Lembretes para atualizar o dia</span>
-              <select className="input" name="modo" defaultValue={doc.lembretes.modo}>
+              <select key={doc.lembretes.modo} className="input" name="modo" defaultValue={doc.lembretes.modo}>
                 <option value="2h">A cada 2 horas (das 6h à meia-noite)</option>
                 <option value="3x">Poucos (8h, 12h, 18h e 22h)</option>
                 <option value="off">Desligados</option>
@@ -263,7 +263,7 @@ export default async function Ajustes() {
         <form action={saveSettingsAction} className="card stack">
           <div className="fields">
             <label className="field full"><span>Como você recebe</span>
-              <select className="input" name="perfil" defaultValue={perfil}>
+              <select key={perfil} className="input" name="perfil" defaultValue={perfil}>
                 <option value="clt">Salário fixo (CLT, estágio)</option>
                 <option value="comissao">Salário e comissões</option>
               </select>

@@ -36,14 +36,14 @@ export function AiForm({ temChave, modelo, limite, periodo, modelos }: { temChav
     <form action={action} className="stack">
       <label className="field"><span>Chave da API do Claude</span><input className="input" name="chave" type="password" autoComplete="off" placeholder={temChave ? "já salva · cole outra para trocar" : "sk-ant-…"} /></label>
       <label className="field"><span>Modelo</span>
-        <select className="input" name="modelo" defaultValue={modelo}>
+        <select key={modelo} className="input" name="modelo" defaultValue={modelo}>
           {modelos.map((m) => <option key={m.id} value={m.id}>{m.nome} — {m.nota}</option>)}
         </select>
       </label>
       <div className="fields">
         <label className="field"><span>Limite de gasto (US$)</span><input className="input" name="limite" inputMode="decimal" defaultValue={String(limite).replace(".", ",")} /></label>
         <label className="field"><span>Contar</span>
-          <select className="input" name="periodo" defaultValue={periodo}>
+          <select key={periodo} className="input" name="periodo" defaultValue={periodo}>
             <option value="total">no total</option>
             <option value="mensal">por mês</option>
           </select>
@@ -61,7 +61,7 @@ export function SttForm({ temChave, provedor }: { temChave: boolean; provedor: "
   return (
     <form action={action} className="stack">
       <label className="field"><span>Serviço</span>
-        <select className="input" name="provedor" defaultValue={provedor}>
+        <select key={provedor} className="input" name="provedor" defaultValue={provedor}>
           <option value="groq">Groq — grátis</option>
           <option value="openai">OpenAI — centavos por mês</option>
         </select>

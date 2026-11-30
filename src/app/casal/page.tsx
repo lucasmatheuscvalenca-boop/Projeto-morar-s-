@@ -134,7 +134,7 @@ export default async function CasalPage() {
             <div className="fields">
               <label className="field"><span>Valor da meta</span><input className="input" name="alvo" inputMode="decimal" defaultValue={fmt(meta.alvo)} /></label>
               <label className="field"><span>Até</span>
-                <select className="input" name="prazo" defaultValue={meta.prazo}>
+                <select key={meta.prazo} className="input" name="prazo" defaultValue={meta.prazo}>
                   {(prazos.includes(meta.prazo) ? prazos : [meta.prazo, ...prazos]).map((k) => <option key={k} value={k}>{monthShort(k)}</option>)}
                 </select>
               </label>

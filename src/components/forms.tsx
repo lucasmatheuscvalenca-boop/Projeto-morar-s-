@@ -9,11 +9,15 @@ import { CATEGORIAS, categorizar } from "@/lib/categorias";
 import type { Meta } from "@/lib/plano";
 import { IconCheck } from "./icons";
 
+/**
+ * As listas de escolha levam `key` com o valor salvo: depois de salvar, o formulário volta ao valor
+ * de origem, e sem a key a lista voltava para a primeira opção (ex.: "Automática") em vez do que foi salvo.
+ */
 export function CategoriaSelect({ atual, auto, full = false }: { atual?: string | null; auto?: string; full?: boolean }) {
   return (
     <label className={`field ${full ? "full" : ""}`}>
       <span>Categoria</span>
-      <select className="input" name="categoria" defaultValue={atual ?? ""}>
+      <select key={atual ?? ""} className="input" name="categoria" defaultValue={atual ?? ""}>
         <option value="">{auto ? `Automática (${auto})` : "Automática pelo nome"}</option>
         {CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}
       </select>
@@ -37,7 +41,7 @@ export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: s
         <div className="fields">
           <label className="field full"><span>Descrição</span><input className="input" name="descricao" defaultValue={i?.descricao ?? "Salário"} required /></label>
           <label className="field"><span>Tipo</span>
-            <select className="input" name="tipo" defaultValue={i?.tipo === "Bônus" || i?.tipo === "Outro" ? i.tipo : "Fixo"}>
+            <select key={i?.tipo ?? ""} className="input" name="tipo" defaultValue={i?.tipo === "Bônus" || i?.tipo === "Outro" ? i.tipo : "Fixo"}>
               <option value="Fixo">Todo mês (salário, VR)</option>
               <option value="Bônus">Extra (bônus, freela)</option>
               <option value="Outro">Outro</option>
@@ -50,7 +54,7 @@ export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: s
         <div className="fields">
           <label className="field full"><span>Descrição</span><input className="input" name="descricao" defaultValue={i?.descricao} required /></label>
           <label className="field"><span>Tipo</span>
-            <select className="input" name="tipo" defaultValue={i?.tipo ?? "Comissão"}>
+            <select key={i?.tipo ?? ""} className="input" name="tipo" defaultValue={i?.tipo ?? "Comissão"}>
               {TIPOS_GANHO.filter((t) => t !== "Saldo anterior").map((t) => <option key={t}>{t}</option>)}
             </select>
           </label>
@@ -60,14 +64,14 @@ export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: s
       )}
       <div className="fields">
         <label className="field"><span>Status</span>
-          <select className="input" name="status" defaultValue={i?.status ?? "Pendente"}>
+          <select key={i?.status ?? ""} className="input" name="status" defaultValue={i?.status ?? "Pendente"}>
             {STATUS_GANHO.map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
         <label className="field"><span>Recebido (se parcial)</span><input className="input" name="valorRecebido" inputMode="decimal" defaultValue={fmtInput(i?.valorRecebido)} /></label>
         {i && !i.auto && (
           <label className="field full"><span>Cai em</span>
-            <select className="input" name="caiEm" defaultValue={month}>
+            <select key={month} className="input" name="caiEm" defaultValue={month}>
               {[-1, 0, 1, 2].map((n) => {
                 const k = addMonths(month, n);
                 return <option key={k} value={k}>{monthName(k)}{n === 0 ? " (este mês)" : ""}</option>;
@@ -106,7 +110,7 @@ export function BillEdit({ b }: { b: BillView }) {
         <label className="field full"><span>Conta ou gasto</span><input className="input" name="conta" defaultValue={b.conta} /></label>
         <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" defaultValue={fmtInput(b.valor)} /></label>
         <label className="field"><span>Dia</span><input className="input" name="dia" inputMode="numeric" defaultValue={b.dia ?? ""} /></label>
-        <label className="field"><span>Tipo</span><select className="input" name="tipo" defaultValue={b.tipo}><option>Variável</option><option>Fixa</option></select></label>
+        <label className="field"><span>Tipo</span><select key={b.tipo} className="input" name="tipo" defaultValue={b.tipo}><option>Variável</option><option>Fixa</option></select></label>
         <CategoriaSelect atual={b.categoria} auto={categorizar(b.conta)} full />
         <label className="check"><input type="checkbox" name="pago" defaultChecked={b.pago} /> Pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" defaultChecked={b.noCartao} /> Compra no cartão (vai para a fatura)</label>
