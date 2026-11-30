@@ -38,9 +38,12 @@ export default async function Extrato() {
   const titulo = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
   return (
-    <main className="wrap">
+    <main className="wrap sub-largo">
       <TopBar titulo="Lançamentos" voltar="/" />
-      <ExtratoFiltro meses={meses.map((m) => ({ key: m.key, nome: monthLabel(m.key) }))} categorias={[...CATEGORIAS]} />
+      <div className="sub-lados">
+      <aside className="sub-lado">
+        <ExtratoFiltro meses={meses.map((m) => ({ key: m.key, nome: monthLabel(m.key) }))} categorias={[...CATEGORIAS]} />
+      </aside>
       <div className="ext-lista">
         {[...grupos.entries()].map(([dia, ls]) => (
           <section className="ext-grupo" key={dia}>
@@ -85,6 +88,7 @@ export default async function Extrato() {
           </section>
         ))}
         <div className="empty ext-vazio" hidden>Nada encontrado com esses filtros.</div>
+      </div>
       </div>
     </main>
   );

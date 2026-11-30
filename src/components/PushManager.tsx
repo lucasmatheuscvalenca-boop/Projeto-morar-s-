@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { IconSino } from "./icons";
 
 function keyToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const pad = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -118,8 +119,9 @@ export function PushManager({ publicKey }: { publicKey: string | null }) {
 }
 
 /** Cartão na tela principal enquanto este aparelho não recebe os avisos. */
-export function AvisosCartao({ publicKey }: { publicKey: string | null }) {
-  const { state, msg, busy, ligar } = usePush(publicKey);
+/** No Mês: os avisos numa linha só (ativar ou deixar para depois). */
+export function AvisosLinha({ publicKey }: { publicKey: string | null }) {
+  const { state, busy, ligar, msg } = usePush(publicKey);
   const [escondido, setEscondido] = useState(false);
   useEffect(() => {
     try {
@@ -135,20 +137,17 @@ export function AvisosCartao({ publicKey }: { publicKey: string | null }) {
     setEscondido(true);
   };
   return (
-    <div className="avisos-cartao" role="region" aria-label="Avisos">
-      <b>Ative os avisos</b>
-      {state === "instalar-ios" ? (
-        <span className="sub">No iPhone, os avisos só chegam com o app na Tela de Início: toque em <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b> e abra o app por lá.</span>
-      ) : state === "negado" ? (
-        <span className="sub">Os avisos estão bloqueados neste aparelho. Libere nos ajustes do celular, em Notificações, e abra o app de novo.</span>
+    <div className="aviso-linha" role="region" aria-label="Avisos">
+      <span className="al-ic" aria-hidden="true"><IconSino /></span>
+      <span className="al-txt">
+        {msg ?? (state === "instalar-ios" ? "Avisos: abra o app pela Tela de Início" : state === "negado" ? "Avisos bloqueados neste aparelho" : "Lembrar das contas e de anotar")}
+      </span>
+      {state === "desligado" ? (
+        <button type="button" className="al-acao" onClick={ligar} disabled={busy}>{busy ? "Ativando…" : "Ativar"}</button>
       ) : (
-        <span className="sub">Eu te lembro das contas e de anotar os gastos, de 2 em 2 horas, até você atualizar o dia.</span>
+        <a className="al-acao" href="/ajustes#avisos">Como?</a>
       )}
-      <div className="btns">
-        {state === "desligado" && <button type="button" className="btn primary" onClick={ligar} disabled={busy}>{busy ? "Ativando…" : "Ativar avisos"}</button>}
-        <button type="button" className="btn" onClick={depois}>Agora não</button>
-      </div>
-      {msg && <span className="sub">{msg}</span>}
+      <button type="button" className="al-x" onClick={depois} aria-label="Agora não">×</button>
     </div>
   );
 }

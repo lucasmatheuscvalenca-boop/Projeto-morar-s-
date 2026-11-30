@@ -26,9 +26,10 @@ export default async function CasaPage() {
   const Nome = (uid: string) => (uid === v.eu ? "Você" : v.nomes[uid] ?? "A outra pessoa");
   const outro = v.nomes[v.outro] ?? "a outra pessoa";
   return (
-    <main className="wrap">
+    <main className="wrap sub-largo">
       <TopBar titulo="Contas da casa" voltar="/plano" />
-
+      <div className="sub-2col">
+      <div>
       <section className="destaque casa-saldo" aria-label="Quem deve">
         {v.deve ? (
           <>
@@ -48,7 +49,7 @@ export default async function CasaPage() {
       </section>
 
       <div className="secoes">
-        <Secao id="casa:anotar" titulo="Anotar uma conta da casa" sub="só o que é dos dois">
+        <Secao id="casa:anotar" titulo="Anotar uma conta da casa" sub="só o que é dos dois" fixaNoPc>
           <form action={anotarCasaAction} className="stack">
             <div className="fields">
               <label className="field full"><span>O que foi</span><input className="input" name="descricao" placeholder="Mercado" required maxLength={60} /></label>
@@ -64,6 +65,7 @@ export default async function CasaPage() {
             <button className="btn primary" style={{ justifySelf: "start" }}>Anotar</button>
           </form>
         </Secao>
+      </div>
       </div>
 
       <section className="a-sec">
@@ -87,6 +89,7 @@ export default async function CasaPage() {
           ))}
         </div>
       </section>
+      </div>
     </main>
   );
 }

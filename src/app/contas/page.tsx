@@ -40,10 +40,24 @@ export default async function Contas() {
     const fim = r.parcelas != null ? addMonths(r.inicio.slice(0, 7), r.parcelas - 1) : null;
     return { r, k, acabou, fim, futura: k < 1 };
   }).sort((x, y) => Number(x.acabou) - Number(y.acabou));
+  const ativas = rows.filter((x) => !x.acabou && !x.futura);
+  const porMes = ativas.reduce((a, x) => a + x.r.valor, 0);
+  const parcelas = ativas.filter((x) => x.r.parcelas != null);
   return (
-    <main className="wrap">
+    <main className="wrap sub-largo">
       <TopBar titulo="Contas fixas" voltar="/plano" />
-      <div className="list">
+      <div className="sub-lados">
+      <aside className="sub-lado contas-resumo" aria-label="Resumo das contas fixas">
+        <div className="d-rot">Saem todo mês</div>
+        <div className="d-num num"><M v={porMes} /></div>
+        <dl className="saude-lista">
+          <dt>Todo mês</dt><dd>{ativas.length - parcelas.length}</dd>
+          <dt>Parcelas</dt><dd>{parcelas.length}</dd>
+          {rows.some((x) => x.acabou) && <><dt>Já acabaram</dt><dd>{rows.filter((x) => x.acabou).length}</dd></>}
+        </dl>
+      </aside>
+      <div className="list contas-tabela">
+        <div className="contas-cab" aria-hidden="true"><span>Conta</span><span>Período</span><span>Valor</span></div>
         {rows.length === 0 && <div className="empty">Nenhuma conta cadastrada.</div>}
         {rows.map(({ r, k, acabou, fim, futura }) => (
           <details key={r.id}>
@@ -72,6 +86,7 @@ export default async function Contas() {
           <summary><div className="item"><span className="linkbtn">+ Nova conta fixa ou parcela</span></div></summary>
           <Form />
         </details>
+      </div>
       </div>
     </main>
   );

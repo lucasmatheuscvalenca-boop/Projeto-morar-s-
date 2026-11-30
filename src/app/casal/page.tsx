@@ -30,10 +30,12 @@ export default async function CasalPage() {
   const semNome = euUid === ADMIN && !meta.pessoas.find((p) => p.uid === ADMIN)?.nome && nomeDoAdmin() === "Administrador";
 
   return (
-    <main className="wrap">
+    <main className="wrap sub-largo">
       <TopBar titulo={meta.nome} voltar="/plano" />
       <div className="d-sub topo-sub">{money(meta.alvo)} até {monthLabel(meta.prazo).toLowerCase()} · {money(eu.alvo)} para cada um</div>
 
+      <div className="sub-2col">
+      <div>
       <section className="casal-topo">
         <AnelPartes
           size={104}
@@ -66,7 +68,7 @@ export default async function CasalPage() {
       </section>
 
       {semNome && (
-        <form action={salvarCasalAction} className="avisos-cartao" style={{ marginTop: 12 }}>
+        <form action={salvarCasalAction} className="pedido">
           <b>Como você aparece na meta?</b>
           <span className="sub">Para a outra pessoa, hoje você aparece como “Administrador”.</span>
           <div className="row" style={{ gap: 8 }}>
@@ -77,7 +79,7 @@ export default async function CasalPage() {
       )}
 
       {eu.inicial == null && (
-        <form action={salvarCasalAction} className="avisos-cartao" style={{ marginTop: 12 }}>
+        <form action={salvarCasalAction} className="pedido">
           <b>Quanto você já tem guardado?</b>
           <span className="sub">É o seu ponto de partida na meta, e só você vê. Depois, o que você anotar como guardado em cada mês entra sozinho.</span>
           <div className="row" style={{ gap: 8 }}>
@@ -105,6 +107,8 @@ export default async function CasalPage() {
         )}
       </section>
 
+      </div>
+      <div>
       <section className="a-sec">
         <div className="a-h">Juntos <span>{v.meses} {v.meses === 1 ? "mês" : "meses"}, {monthShort(v.primeiroMes).toLowerCase()} a {ate}</span></div>
         <div className="grupo">
@@ -147,6 +151,8 @@ export default async function CasalPage() {
 
       <div className="a-note" style={{ marginTop: 12 }}>
         {outros.map((o) => `${o.nome} não vê o seu valor, e você não vê o de ${o.nome}: só a fatia de cada um no anel.`).join(" ")}
+      </div>
+      </div>
       </div>
     </main>
   );

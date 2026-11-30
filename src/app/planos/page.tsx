@@ -22,7 +22,7 @@ export default async function Planos() {
   const totalMes = p.metas.filter((m) => m.pct < 1).reduce((a, m) => a + m.porMes, 0);
 
   return (
-    <main className="wrap">
+    <main className="wrap sub-largo">
       <TopBar titulo="Planos" voltar="/plano" />
 
       {p.metas.length > 0 && (
@@ -33,7 +33,7 @@ export default async function Planos() {
         </section>
       )}
 
-      <section className="a-sec">
+      <section className="a-sec planos-lista">
         <div className="a-h">{p.metas.length ? "Seus planos" : "Nenhum plano ainda"}</div>
         <div className="a-tbl num">
           {p.metas.map((m) => {

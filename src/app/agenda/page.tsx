@@ -59,18 +59,23 @@ export default async function Agenda() {
   ].map((g) => ({ ...g, itens: g.itens.sort((a, b) => (a.data ?? "9").localeCompare(b.data ?? "9")) }));
 
   const soma = (l: Item[]) => l.reduce((s, i) => s + i.valor, 0);
-  const dias7 = itens.filter((i) => i.data && i.data <= semana);
+  const vencidas = itens.filter((i) => i.data && i.data < hoje);
+  const dias7 = itens.filter((i) => i.data && i.data >= hoje && i.data <= semana);
   const doMes = itens.filter((i) => i.mes === mesAtual);
 
   return (
-    <main className="wrap">
+    <main className="wrap sub-largo">
       <TopBar titulo="Agenda de contas" voltar="/" />
       <section className="destaque" aria-label="O que falta pagar">
         <div className="d-rot">Falta pagar em {monthLabel(mesAtual).split(" ")[0].toLowerCase()}</div>
         <div className="d-num num"><Grande v={soma(doMes)} /></div>
-        <div className="d-sub">{dias7.length ? <><span className="neg"><Valor texto={money(soma(dias7))} /></span> nos próximos 7 dias</> : "nada vence nos próximos 7 dias"}</div>
+        <div className="d-sub">
+          {vencidas.length > 0 && <><span className="neg"><Valor texto={money(soma(vencidas))} /> {vencidas.length === 1 ? "venceu" : "venceram"}</span> · </>}
+          {dias7.length ? <><Valor texto={money(soma(dias7))} /> nos próximos 7 dias</> : "nada vence nos próximos 7 dias"}
+        </div>
       </section>
       {itens.length === 0 && <div className="empty">Tudo pago. Nenhuma conta em aberto neste mês nem no próximo.</div>}
+      <div className="sub-grade">
       {grupos.filter((g) => g.itens.length).map((g) => (
         <section className="a-sec" key={g.titulo}>
           <div className="a-h">{g.titulo} <span>{g.nota ?? money(soma(g.itens))}</span></div>
@@ -111,6 +116,7 @@ export default async function Agenda() {
           </div>
         </section>
       ))}
+      </div>
     </main>
   );
 }

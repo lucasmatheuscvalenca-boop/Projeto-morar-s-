@@ -21,6 +21,7 @@ import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
 import { SairBotao } from "@/components/Sair";
+import { AjustesNav } from "./AjustesNav";
 import { AUDIOS_POR_MES } from "@/lib/stt";
 
 export const dynamic = "force-dynamic";
@@ -65,11 +66,14 @@ export default async function Ajustes() {
   const erros = [...(saude.erros ?? [])].reverse();
 
   return (
-    <main className="wrap">
+    <main className="wrap sub-largo">
       <TopBar titulo="Ajustes" voltar="/" />
+      <div className="sub-lados ajustes-lados">
+      <AjustesNav />
+      <div>
       <div className="blocos">
 
-      <details className="bloco"><summary><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
+      <details className="bloco" id="aparencia"><summary><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
         <div className="opcoes">
           {THEMES.map((t) => (
             <form action={setThemeAction} key={t.id}>
@@ -87,7 +91,7 @@ export default async function Ajustes() {
       </div></details>
 
       {admin && (
-        <details className="bloco"><summary><span>Pessoas</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"} além de você` : "só você"}</span></summary><div className="dentro">
+        <details className="bloco" id="pessoas"><summary><span>Pessoas</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"} além de você` : "só você"}</span></summary><div className="dentro">
           <div className="card stack small">
             <div className="muted">Cada pessoa entra com o próprio usuário e senha (ou Face ID) e tem os dados só dela: você não vê os dela, ela não vê os seus. WhatsApp, Claude e áudio continuam só com você; ela usa a conversa do app, que funciona igual.</div>
             {pessoas.map((p) => (
@@ -114,7 +118,7 @@ export default async function Ajustes() {
         </div></details>
       )}
       {!admin && eu && (
-        <details className="bloco"><summary><span>Minha conta</span><span className="dir">{eu.login}</span></summary><div className="dentro">
+        <details className="bloco" id="conta"><summary><span>Minha conta</span><span className="dir">{eu.login}</span></summary><div className="dentro">
           <div className="card stack small">
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />
@@ -128,7 +132,7 @@ export default async function Ajustes() {
         </div></details>
       )}
 
-      <details className="bloco"><summary><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
+      <details className="bloco" id="avisos"><summary><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
         <div className="card stack">
           <PushManager publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           <form action={saveLembretesAction} className="stack" style={{ gap: 8 }}>
@@ -162,7 +166,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco"><summary><span>Face ID e digital</span><span className="dir">{doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}</span></summary><div className="dentro">
+      <details className="bloco" id="faceid"><summary><span>Face ID e digital</span><span className="dir">{doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Entre no app com o rosto ou a digital, sem digitar a senha. Ative em cada aparelho que você usa. A senha continua valendo.</div>
           {doc.passkeys.length > 0 && (
@@ -184,7 +188,7 @@ export default async function Ajustes() {
       </div></details>
 
       {admin && (<>
-      <details className="bloco"><summary><span>WhatsApp</span><span className="dir">{waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}</span></summary><div className="dentro">
+      <details className="bloco" id="whatsapp"><summary><span>WhatsApp</span><span className="dir">{waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           {waConectado ? (
             <div>
@@ -227,7 +231,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco"><summary><span>Claude (entende as mensagens)</span><span className="dir">{ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}</span></summary><div className="dentro">
+      <details className="bloco" id="claude"><summary><span>Claude (entende as mensagens)</span><span className="dir">{ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"} (ninguém vê a chave). Com ela, o Claude entende as mensagens livres, lê fotos, comprovantes e extratos em PDF.</div>
           <div>
@@ -241,7 +245,7 @@ export default async function Ajustes() {
       </div></details>
 
 
-      <details className="bloco"><summary><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
+      <details className="bloco" id="audio"><summary><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa). A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"}.</div>
           {doc.secrets.sttKey && <div className="tiny muted">{doc.sttUso?.mes === todayISO().slice(0, 7) ? doc.sttUso.n : 0} de {AUDIOS_POR_MES} áudios este mês (o teto protege a chave; até uns 5 minutos por áudio).</div>}
@@ -278,7 +282,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
+      <details className="bloco" id="regras"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
         <form action={saveSettingsAction} className="card stack">
           <div className="fields">
             <label className="field full"><span>Como você recebe</span>
@@ -325,7 +329,7 @@ export default async function Ajustes() {
         </form>
       </div></details>
 
-      {!clt && <details className="bloco"><summary><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
+      {!clt && <details className="bloco" id="feriados"><summary><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Os nacionais (com Carnaval) entram sozinhos. Próximos: {nacionais.map((x) => `${formatDate(x.date).slice(0, 5)} ${x.nome}`).join(" · ")}.</div>
           {doc.holidays.length > 0 && (
@@ -396,6 +400,8 @@ export default async function Ajustes() {
       </div>
       <div style={{ marginTop: 20 }}><SairBotao /></div>
       <div style={{ marginTop: 10 }}><SairDosOutrosForm /></div>
+      </div>
+      </div>
     </main>
   );
 }

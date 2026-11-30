@@ -8,7 +8,7 @@ import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
 import { faturasDoCartao, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
-import { AvisosCartao } from "./PushManager";
+import { AvisosLinha } from "./PushManager";
 import { VrConfirmar } from "./VrConfirmar";
 import { vrAtual } from "@/lib/vr";
 import { pushConfigured } from "@/lib/push";
@@ -371,12 +371,14 @@ export async function MesView({ mes }: { mes: string }) {
               <IconChevR />
             </Link>
           )}
-          <AvisosCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
+          <AvisosLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
           {passos.length > 0 && feitos < passos.length && (
-            <section className="passos2" aria-label="Começo em 4 passos">
-              <div className="p2-tit"><b>Começo</b><span>{feitos} de {passos.length}</span></div>
-              <div className="passos-barra"><i style={{ width: `${(feitos / passos.length) * 100}%` }} /></div>
+            <details className="passos2" aria-label="Começo em 4 passos">
+              <summary>
+                <div className="p2-tit"><b>Começo · {feitos} de {passos.length}</b>{proximo && <span>agora: {proximo.texto.toLowerCase()}</span>}<span className="p2-s" aria-hidden="true"><IconChevR /></span></div>
+                <div className="passos-barra"><i style={{ width: `${(feitos / passos.length) * 100}%` }} /></div>
+              </summary>
               {passos.map((p) => (
                 <div className={`pp ${p.ok ? "pp-ok" : ""} ${p === proximo ? "pp-agora" : ""}`} key={p.chave}>
                   <span className="pp-v" aria-hidden="true">{p.ok ? "✓" : p.n}</span>
@@ -386,7 +388,7 @@ export async function MesView({ mes }: { mes: string }) {
                   )}
                 </div>
               ))}
-            </section>
+            </details>
           )}
           {sugs.map((sg) => (
             <div className="sug" key={sg.chave}>

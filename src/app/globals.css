@@ -805,7 +805,7 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 .mc { margin-top: 14px; }
 .mc-tit { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 600; margin: 0 2px 8px; min-height: 30px; }
 .mc-tit > span { font-size: 15px; font-weight: 500; color: var(--muted); }
-.mc-acao { background: none; border: 0; padding: 4px 0; color: var(--tint); font: 500 15px var(--font); cursor: pointer; }
+.mc-acao { background: none; border: 0; padding: 4px 0; min-height: 44px; color: var(--tint); font: 500 15px var(--font); cursor: pointer; }
 .mc-card { display: grid; gap: 8px; width: 100%; text-align: left; background: var(--surface); border: 0; border-radius: 16px; padding: 14px 16px; color: var(--text); font: inherit; cursor: pointer; }
 .hoje2 .h2-num { font-size: 17px; color: var(--muted); }
 .hoje2 .h2-num b { font-size: 24px; color: var(--text); font-weight: 700; }
@@ -998,8 +998,9 @@ span.tick { cursor: default; }
 /* avisos: linhas com uma faixa de cor, sem caixa */
 .aviso-ajuste { background: none; border-radius: 0; padding: 12px 0 12px 14px; border-bottom: 0.5px solid var(--sep); position: relative; }
 .aviso-ajuste::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 4px; border-radius: 2px; background: var(--tint); }
-.avisos-cartao { background: none; border: 0; border-radius: 0; padding: 12px 0 14px 14px; border-bottom: 0.5px solid var(--sep); position: relative; }
-.avisos-cartao::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 2px; background: var(--tint); }
+.avisos-cartao, .pedido { display: grid; gap: 6px; background: none; border: 0; border-radius: 0; padding: 12px 0 14px; border-bottom: 0.5px solid var(--sep); }
+.pedido b { font-size: 16px; }
+.pedido .sub { font-size: 14px; color: var(--muted); }
 .sug { background: none; border-radius: 0; padding: 12px 0; border-bottom: 0.5px solid var(--sep); }
 .passos2 { display: grid; gap: 8px; padding: 12px 0 10px; border-bottom: 0.5px solid var(--sep); }
 .p2-tit { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; }
@@ -1159,7 +1160,7 @@ span.tick { cursor: default; }
 .mlado th, .mlado td { padding: 10px 12px; text-align: right; white-space: nowrap; border-bottom: 0.5px solid var(--sep); }
 .mlado th:first-child, .mlado td:first-child { text-align: left; padding-left: 0; white-space: normal; min-width: 180px; }
 .mlado thead th { font-size: 16px; font-weight: 600; border-bottom-color: var(--sep); }
-.mlado thead th a { color: var(--text); }
+.mlado thead th a { color: var(--text); display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; justify-content: flex-end; }
 .mlado thead th small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .mlado .atual { background: var(--tint-soft); }
 .mlado tr.ml-grupo th, .mlado tr.ml-grupo td { font-weight: 600; }
@@ -1197,3 +1198,73 @@ form.inline { display: inline; }
 .guia { padding: 10px 16px 8px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
 .guia-t { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
 .guia-t span { color: var(--muted); }
+
+/* ───── Telas secundárias largas no computador (Agenda, Lançamentos, Contas fixas, Ajustes, Casa, Planos, Casal) ───── */
+.wrap.sub-largo { container-name: sub; }
+.ajustes-nav:empty { display: none; }
+.ajustes-nav { display: none; }
+.contas-cab { display: none; }
+.contas-resumo { display: none; }
+@media (min-width: 1024px) {
+  .wrap.sub-largo { max-width: 1180px; }
+}
+@container sub (min-width: 860px) {
+  /* Agenda: os grupos lado a lado */
+  .sub-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 32px; align-items: start; }
+  /* filtros e índices à esquerda, fixos; a lista à direita */
+  .sub-lados { display: grid; grid-template-columns: 250px minmax(0, 1fr); column-gap: 36px; align-items: start; margin-top: 8px; }
+  .sub-lado { position: sticky; top: 18px; }
+  .sub-lados > .sub-lado .ext-filtro { margin-bottom: 0; }
+  .sub-lados > .sub-lado .ext-chips { flex-direction: column; align-items: stretch; }
+  .sub-lados > .sub-lado .ext-chips select.input { flex: none; width: 100%; }
+  .sub-lados > .sub-lado .seg-tipo { align-self: start; }
+  /* duas colunas (Casa, Casal) */
+  .sub-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 44px; align-items: start; }
+  .sub-2col > * { min-width: 0; }
+  /* Planos: os planos em duas colunas */
+  .planos-lista > .a-tbl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  /* Contas fixas: o resumo ao lado e a lista como tabela */
+  .contas-resumo { display: grid; gap: 6px; }
+  .contas-resumo .d-num { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+  .contas-resumo .saude-lista { margin-top: 8px; }
+  .contas-cab { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 190px; gap: 14px; padding: 8px 0; font-size: 13px; color: var(--muted); border-bottom: 0.5px solid var(--sep); }
+  .contas-cab span:last-child { text-align: right; }
+  .contas-tabela .item .grow { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; align-items: center; }
+  .contas-tabela .item .right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: 190px; flex: none; }
+  /* Ajustes: o índice fixo à esquerda */
+  .ajustes-nav { display: flex; flex-direction: column; gap: 2px; }
+  .ajustes-nav a { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--text); font-size: 15.5px; }
+  .ajustes-nav a:hover { background: var(--fill); }
+  .ajustes-nav a.on { background: var(--tint-soft); color: var(--tint); font-weight: 600; }
+  /* à direita, só o bloco escolhido; o título dele vira cabeçalho */
+  .ajustes-lados[data-um] .blocos > .bloco:not([open]) { display: none; }
+  .ajustes-lados[data-um] .blocos > .bloco > summary { pointer-events: none; }
+  .ajustes-lados[data-um] .blocos > .bloco > summary > span:first-child { font-size: 22px; font-weight: 700; }
+  .ajustes-lados[data-um] .blocos { border-top: 0; }
+  .ajustes-lados[data-um] .blocos > .bloco > summary .dir::after { display: none; }
+}
+
+/* Mês no celular: avisos numa linha só e o começo recolhido */
+.aviso-linha { display: flex; align-items: center; gap: 10px; min-height: 52px; border-bottom: 0.5px solid var(--sep); font-size: 15px; }
+.aviso-linha .al-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--tint-soft); color: var(--tint); flex: none; }
+.aviso-linha .al-ic svg { width: 18px; height: 18px; }
+.aviso-linha .al-txt { flex: 1; min-width: 0; }
+.aviso-linha .al-acao { background: none; border: 0; color: var(--tint); font: 600 15px var(--font); min-height: 44px; padding: 0 6px; cursor: pointer; display: inline-flex; align-items: center; }
+.aviso-linha .al-x { background: none; border: 0; color: var(--muted); font-size: 22px; width: 44px; height: 44px; cursor: pointer; margin-right: -10px; }
+details.passos2 > summary { list-style: none; cursor: pointer; display: grid; gap: 8px; min-height: 44px; }
+details.passos2 > summary::-webkit-details-marker { display: none; }
+details.passos2 .p2-tit { align-items: center; gap: 8px; }
+details.passos2 .p2-tit > span:not(.p2-s) { flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.passos2 .p2-s { display: inline-flex; color: var(--muted); transition: transform 0.15s; }
+details.passos2 .p2-s svg { width: 16px; height: 16px; }
+details.passos2[open] .p2-s { transform: rotate(90deg); }
+details.passos2[open] > summary { margin-bottom: 4px; }
+details.passos2 { border-bottom: 0; padding-bottom: 6px; }
+/* seção sempre aberta no computador fora do Mês (Casa): sem cartão, o título é só cabeçalho */
+@media (min-width: 1024px) {
+  .sub-largo .sec.fixa-pc[open] { background: none; margin: 0; padding: 0; border-radius: 0; }
+  .sub-largo .sec.fixa-pc > summary { cursor: default; }
+  .sub-largo .sec.fixa-pc > summary:hover { background: none; }
+  .sub-largo .sec.fixa-pc > summary > .sec-s { display: none; }
+  .sub-largo .sec.fixa-pc::details-content { content-visibility: visible; }
+}

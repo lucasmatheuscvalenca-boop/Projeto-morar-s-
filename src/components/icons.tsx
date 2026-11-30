@@ -33,3 +33,4 @@ export const IconFaceId = () => (<svg {...n}><path d="M4 8.5v-2A2.5 2.5 0 0 1 6.
 export const IconPontos = () => (<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="18.5" cy="12" r="1.9" /></svg>);
 export const IconCasa = () => (<svg {...n}><path d="M4 11l8-7 8 7M6 10v10h12V10" /><path d="M9.5 15h5" /></svg>);
 export const IconSair = () => (<svg {...n}><path d="M14 5h4.5A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5H14" /><path d="M10 8l-4 4 4 4M6 12h10" /></svg>);
+export const IconSino = () => (<svg {...n}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>);
