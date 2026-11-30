@@ -189,7 +189,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       <div className="chat" ref={lista} aria-live="polite">
         {conversa == null && <div className="chat-vazio">Carregando…</div>}
         {conversa && msgs.length === 0 && !enviando && !conversa.novo && (
-          <div className="chat-vazio">Escreva como no WhatsApp: “almocei 32 no japa”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “quanto gastei com mercado?”.</div>
+          <div className="chat-vazio">Escreva do seu jeito: “almocei 32 no japa”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “quanto gastei com mercado?”.</div>
         )}
         {msgs.map((m, i) => (
           <div key={i} className={`bolha ${m.de === "voce" ? "eu" : "app"}`}>
@@ -249,7 +249,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           className="input"
           name="texto"
           rows={1}
-          placeholder={gravando ? "Gravando… toque para parar" : "Escreva como no WhatsApp"}
+          placeholder={gravando ? "Gravando… toque para parar" : "Escreva do seu jeito"}
           autoComplete="off"
           enterKeyHint={toque ? "enter" : "send"}
           aria-label="Mensagem para o banqueiro"

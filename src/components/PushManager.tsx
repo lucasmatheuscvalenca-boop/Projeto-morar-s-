@@ -96,7 +96,7 @@ export function PushManager({ publicKey }: { publicKey: string | null }) {
 
   return (
     <div className="stack">
-      {state === "ligado" ? <div className="ok">Notificações ligadas neste aparelho.</div> : <div className="muted small">Receba avisos de contas vencendo, do mês novo e de cada lançamento feito pelo WhatsApp.</div>}
+      {state === "ligado" ? <div className="ok">Notificações ligadas neste aparelho.</div> : <div className="muted small">Receba os avisos das contas, do mês novo e os lembretes para anotar o dia.</div>}
       <div className="btns">
         {state === "ligado" ? (
           <>

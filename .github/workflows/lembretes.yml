@@ -1,11 +1,11 @@
-# Dispara os lembretes do Meu Banqueiro de hora em hora, das 9h às 21h de Recife.
+# Reserva dos agendamentos da Vercel: chama os lembretes de hora em hora, das 6h às 23h de Recife.
 # O app decide se precisa cobrar (no máximo um lembrete a cada 2 horas, menos quando você já atualizou).
 name: Lembretes
 
 on:
   schedule:
-    - cron: "37 12-23 * * *" # 9h às 20h em Recife (UTC-3); reserva dos agendamentos da Vercel
-    - cron: "37 0 * * *" # 21h em Recife
+    - cron: "37 9-23 * * *" # 6h às 20h em Recife (UTC-3)
+    - cron: "37 0-2 * * *" # 21h às 23h em Recife
   workflow_dispatch:
 
 permissions: {}

@@ -236,7 +236,7 @@ export async function MesView({ mes }: { mes: string }) {
               <div><span className="muted">Média por mês · {m.mesesComGuardado} {m.mesesComGuardado === 1 ? "mês" : "meses"}</span><M v={m.mediaGuardada} /></div>
               <div><span className="muted">Projeção em 6 meses</span><M v={m.projecao6} /></div>
             </div>
-            <div className="a-note">Também dá para mandar “guardei 1000” no WhatsApp.</div>
+            <div className="a-note">Também dá para mandar “guardei 1000” na conversa.</div>
           </Folha>
           )}
           {ehAtual && (

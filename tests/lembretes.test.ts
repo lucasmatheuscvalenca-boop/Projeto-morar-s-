@@ -7,17 +7,19 @@ import { parseMessage } from "../src/lib/parser";
 import { fixture } from "./fixture";
 
 test("Lembretes: diminuem conforme você atualiza e param com 'nada hoje'", () => {
-  assert.deepEqual(janelasDoDia("2h", 0, false), [9, 11, 13, 15, 17, 19, 21]);
-  assert.deepEqual(janelasDoDia("2h", 1, false), [13, 17, 21]);
-  assert.deepEqual(janelasDoDia("2h", 2, false), [21]);
+  assert.deepEqual(janelasDoDia("2h", 0, false), [6, 8, 10, 12, 14, 16, 18, 20, 22]);
+  assert.deepEqual(janelasDoDia("2h", 1, false), [12, 18, 22]);
+  assert.deepEqual(janelasDoDia("2h", 2, false), [22]);
   assert.deepEqual(janelasDoDia("2h", 3, false), []);
   assert.deepEqual(janelasDoDia("2h", 0, true), []);
-  assert.deepEqual(janelasDoDia("3x", 0, false), [13, 17, 21]);
+  assert.deepEqual(janelasDoDia("3x", 0, false), [12, 18, 22]);
   assert.deepEqual(janelasDoDia("off", 0, false), []);
-  assert.equal(janelaDaHora(8), null);
-  assert.equal(janelaDaHora(10), 9);
-  assert.equal(janelaDaHora(22), 21);
-  assert.equal(janelaDaHora(23), null);
+  assert.equal(janelaDaHora(0), null, "meia-noite: silêncio");
+  assert.equal(janelaDaHora(5), null, "5h: silêncio");
+  assert.equal(janelaDaHora(6), 6);
+  assert.equal(janelaDaHora(9), 8);
+  assert.equal(janelaDaHora(22), 22);
+  assert.equal(janelaDaHora(23), 22, "23h ainda avisa");
 });
 
 test("Lembretes: conta os dias seguidos sem atualizar", () => {
@@ -59,7 +61,7 @@ test("Lembretes: conta nova recebe 'vamos começar' a cada janela, e quem não t
   const d = emptyDoc();
   const c = computeAll(datasetOf(d), "2026-11-30");
   assert.equal(contaNova(d), true);
-  for (const janela of [9, 11, 13, 15, 17, 19, 21]) {
+  for (const janela of [6, 8, 10, 12, 14, 16, 18, 20, 22]) {
     const l = escolherLembrete(c, d, "2026-11-30", janela, { canal: "app", novo: true });
     assert.equal(l.tipo, "comecar");
     assert.equal(l.payload.url, "/?comecar=1");
@@ -68,10 +70,10 @@ test("Lembretes: conta nova recebe 'vamos começar' a cada janela, e quem não t
   // depois de cadastrar, volta a cobrar o dia, sem falar de WhatsApp para quem não tem
   const f = fixture();
   const cf = computeAll(f, "2026-11-12");
-  for (const janela of [9, 11, 13, 15, 17, 19, 21]) {
+  for (const janela of [6, 8, 10, 12, 14, 16, 18, 20, 22]) {
     const l = escolherLembrete(cf, { atividade: { dias: {}, ultima: null } as any, sent: [] }, "2026-11-12", janela, { canal: "app" });
     assert.doesNotMatch(`${l.payload.title} ${l.payload.body}`, /WhatsApp/, `janela ${janela}`);
   }
-  const admin = escolherLembrete(cf, { atividade: { dias: {}, ultima: null } as any, sent: [] }, "2026-11-12", 11, { canal: "whatsapp" });
+  const admin = escolherLembrete(cf, { atividade: { dias: {}, ultima: null } as any, sent: [] }, "2026-11-12", 10, { canal: "whatsapp" });
   if (admin.tipo === "dia") assert.match(admin.payload.body, /WhatsApp ou aqui no app/);
 });

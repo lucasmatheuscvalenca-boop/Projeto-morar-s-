@@ -36,7 +36,7 @@ export function SaldoForm({ ultima }: { ultima: string | null }) {
         </form>
       )}
       {st2?.feito && <div className="ok">{st2.feito}</div>}
-      <div className="a-note">{ultima ? `Última conferência: ${ultima}.` : "Faça a primeira conferência hoje; a partir dela o app compara."} Também dá para mandar “saldo 1090” no WhatsApp.</div>
+      <div className="a-note">{ultima ? `Última conferência: ${ultima}.` : "Faça a primeira conferência hoje; a partir dela o app compara."} Também dá para mandar “saldo 1090” na conversa.</div>
     </div>
   );
 }

@@ -91,7 +91,7 @@ export default async function Planos() {
           </Folha>
         </div>
       </section>
-      <div className="a-note">Pelo WhatsApp também dá: mande “guardei 500 no morar só”. O que vai para os planos conta no guardado do mês, a não ser que você desmarque.</div>
+      <div className="a-note">Pela conversa também dá: mande “guardei 500 no morar só”. O que vai para os planos conta no guardado do mês, a não ser que você desmarque.</div>
     </main>
   );
 }

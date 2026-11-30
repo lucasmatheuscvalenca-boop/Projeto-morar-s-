@@ -7,31 +7,39 @@
     },
     {
       "path": "/api/cron/lembretes",
-      "schedule": "5 12 * * *"
+      "schedule": "5 9 * * *"
     },
     {
       "path": "/api/cron/lembretes",
-      "schedule": "5 14 * * *"
+      "schedule": "5 11 * * *"
     },
     {
       "path": "/api/cron/lembretes",
-      "schedule": "5 16 * * *"
+      "schedule": "5 13 * * *"
     },
     {
       "path": "/api/cron/lembretes",
-      "schedule": "5 18 * * *"
+      "schedule": "5 15 * * *"
     },
     {
       "path": "/api/cron/lembretes",
-      "schedule": "5 20 * * *"
+      "schedule": "5 17 * * *"
     },
     {
       "path": "/api/cron/lembretes",
-      "schedule": "5 22 * * *"
+      "schedule": "5 19 * * *"
     },
     {
       "path": "/api/cron/lembretes",
-      "schedule": "5 0 * * *"
+      "schedule": "5 21 * * *"
+    },
+    {
+      "path": "/api/cron/lembretes",
+      "schedule": "5 23 * * *"
+    },
+    {
+      "path": "/api/cron/lembretes",
+      "schedule": "5 1 * * *"
     }
   ]
 }

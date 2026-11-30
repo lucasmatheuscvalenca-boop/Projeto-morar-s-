@@ -31,7 +31,7 @@ function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsa
       <span className="av" aria-hidden="true"><Anel tamanho={22} /></span>
       <div className="grow">
         <b>Seu banqueiro</b>
-        <span>{whatsapp ? "no WhatsApp e aqui no app" : "aqui no app, como no WhatsApp"}</span>
+        <span>{whatsapp ? "no WhatsApp e aqui no app" : "aqui no app"}</span>
       </div>
       {fechar && (
         <button type="button" className="ib" onClick={fechar} aria-label="Fechar a conversa">

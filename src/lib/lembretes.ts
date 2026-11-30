@@ -1,4 +1,4 @@
-// Lembretes que cobram: a cada 2 horas (9h às 21h) enquanto você não atualiza o dia.
+// Lembretes que cobram: a cada 2 horas (das 6h à meia-noite; quietos da meia-noite às 6h) enquanto você não atualiza o dia.
 // Cada atualização (lançar, pagar, receber, guardar, "nada hoje") diminui os lembretes;
 // no dia seguinte tudo recomeça. Função pura (planejar) + execução (rodarLembretes).
 import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, todayISO } from "./dates";
@@ -8,8 +8,8 @@ import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
 
-export const JANELAS = [9, 11, 13, 15, 17, 19, 21];
-const POUCAS = [13, 17, 21];
+export const JANELAS = [6, 8, 10, 12, 14, 16, 18, 20, 22];
+const POUCAS = [12, 18, 22];
 
 /** Em quais janelas do dia cobrar, conforme o modo e quantas vezes você já atualizou hoje. */
 export function janelasDoDia(modo: ModoLembrete, atualizacoes: number, nadaHoje: boolean): number[] {
@@ -17,11 +17,11 @@ export function janelasDoDia(modo: ModoLembrete, atualizacoes: number, nadaHoje:
   const base = modo === "3x" ? POUCAS : JANELAS;
   if (atualizacoes <= 0) return base;
   if (atualizacoes === 1) return base.filter((h) => POUCAS.includes(h));
-  if (atualizacoes === 2) return [21];
+  if (atualizacoes === 2) return [22];
   return [];
 }
 
-/** Janela em que a hora cai (9 cobre 9h e 10h, 11 cobre 11h e 12h…). */
+/** Janela em que a hora cai (6 cobre 6h e 7h, 8 cobre 8h e 9h… 22 cobre 22h e 23h). Da meia-noite às 6h, nenhuma. */
 export function janelaDaHora(hora: number): number | null {
   for (const h of JANELAS) if (hora >= h && hora < h + 2) return h;
   return null;
@@ -65,13 +65,15 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   // 0) Conta nova: de 2 em 2 horas até cadastrar as contas
   if (opcoes.novo) {
     const titulos: Record<number, string> = {
-      9: "Bom dia! Vamos começar?",
-      11: "Falta só um passo para começar",
-      13: "Leva 1 minuto: cadastre suas contas",
-      15: "Seu banqueiro está esperando",
-      17: "Ainda dá tempo hoje",
-      19: "Vamos deixar tudo pronto?",
-      21: "Antes de dormir: 1 minuto",
+      6: "Bom dia! Vamos começar?",
+      8: "Falta só um passo para começar",
+      10: "Leva 1 minuto: cadastre suas contas",
+      12: "Seu banqueiro está esperando",
+      14: "Ainda dá tempo hoje",
+      16: "1 minuto e está pronto",
+      18: "Vamos deixar tudo pronto?",
+      20: "Antes de descansar: 1 minuto",
+      22: "Última chamada de hoje",
     };
     return {
       tipo: "comecar",
@@ -164,21 +166,23 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   if (n === 0) {
     const prefixo = sem >= 1 ? `${sem + 1}º dia sem atualizar. ` : "";
     const textos: Record<number, [string, string]> = {
-      9: ["Bom dia. Já gastou algo hoje?", `Café, Uber, padaria: anote agora para não esquecer.${gaste}`],
-      11: ["Seu banqueiro está esperando", `Ainda nada anotado hoje. Mande "gastei 25 no almoço" ${ondeAnotar}.${gaste}`],
-      13: ["E o almoço?", `Anote o que gastou até agora. Leva 5 segundos ${ondeAnotar}.${gaste}`],
-      15: ["Atualize o Meu Banqueiro", `Hoje ainda está em branco.${gaste}`],
-      17: ["Fim de tarde: o que saiu hoje?", `Anote os gastos do dia.${gaste}`],
-      19: ["O dia está quase fechando", `Nada anotado hoje. Gastou algo? Se não, mande "nada hoje".`],
-      21: ["Feche o dia", `Ainda não atualizou hoje. Mande os gastos ou "nada hoje" para eu parar de cobrar.`],
+      6: ["Bom dia!", `Hoje eu te lembro de anotar os gastos. Comece pelo café ou pelo transporte, ${ondeAnotar}.${gaste}`],
+      8: ["Já gastou algo hoje?", `Café, Uber, padaria: anote agora para não esquecer.${gaste}`],
+      10: ["Seu banqueiro está esperando", `Ainda nada anotado hoje. Mande "gastei 25 no almoço" ${ondeAnotar}.${gaste}`],
+      12: ["E o almoço?", `Anote o que gastou até agora. Leva 5 segundos ${ondeAnotar}.${gaste}`],
+      14: ["Atualize o Meu Banqueiro", `Hoje ainda está em branco.${gaste}`],
+      16: ["Como está o dia?", `Anote os gastos de hoje enquanto lembra.${gaste}`],
+      18: ["Fim de tarde: o que saiu hoje?", `Anote os gastos do dia.${gaste}`],
+      20: ["O dia está quase fechando", `Nada anotado hoje. Gastou algo? Se não, mande "nada hoje".`],
+      22: ["Feche o dia", `Ainda não atualizou hoje. Mande os gastos ou "nada hoje" para eu parar de cobrar.`],
     };
-    const [t, b] = textos[janela] ?? textos[15];
+    const [t, b] = textos[janela] ?? textos[14];
     return { tipo: "dia", payload: { title: prefixo ? `${prefixo}${t}` : t, body: b, url: "/", tag: "lembrete" } };
   }
   return {
     tipo: "mais",
     payload: {
-      title: janela >= 21 ? "Fechando o dia: faltou algo?" : "Mais algum gasto hoje?",
+      title: janela >= 22 ? "Fechando o dia: faltou algo?" : "Mais algum gasto hoje?",
       body: `Você já atualizou ${n} ${n === 1 ? "vez" : "vezes"} hoje.${gaste} Se não tem mais nada, mande "nada hoje".`,
       url: "/",
       tag: "lembrete",
@@ -206,7 +210,7 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const janelasHoje = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje);
   const janela = janelaDaHora(hora);
   const base = { hoje, hora, janela, janelasHoje, atualizacoes: n, enviado: null, aparelhos: 0 };
-  if (janela == null) return { ...base, motivo: "fora do horário (9h às 22h)" };
+  if (janela == null) return { ...base, motivo: "horário de silêncio (meia-noite às 6h)" };
   if (!janelasHoje.includes(janela)) return { ...base, motivo: janelasHoje.length ? "esta janela não precisa de lembrete" : "hoje não precisa mais cobrar" };
   const chave = `lembrete:${hoje}:${janela}`;
   if (doc.sent.includes(chave)) return { ...base, motivo: "já mandado nesta janela" };
