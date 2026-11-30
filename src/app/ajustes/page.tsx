@@ -219,7 +219,7 @@ export default async function Ajustes() {
 
       <details className="bloco"><summary><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
-          <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa), o app transforma o áudio em texto e depois entende como uma mensagem normal. O Claude não ouve áudio, então isso usa um serviço de transcrição à parte.</div>
+          <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa). A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"}.</div>
           <SttForm temChave={Boolean(doc.secrets.sttKey)} provedor={doc.stt.provedor} />
           {doc.secrets.sttKey && <form action={removeSttAction}><button className="btn small danger">Remover chave</button></form>}
         </div>

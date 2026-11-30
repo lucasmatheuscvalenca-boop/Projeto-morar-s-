@@ -236,7 +236,6 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             <div className="meta">
               {hora(m.at)}
               {m.via === "whatsapp" ? " · WhatsApp" : ""}
-              {m.de === "banqueiro" && m.claude ? " · Claude" : ""}
             </div>
           </div>
         ))}

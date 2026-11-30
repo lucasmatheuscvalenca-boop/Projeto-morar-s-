@@ -13,6 +13,18 @@ export const NOME_PROVEDOR = (p: Provedor) => CFG[p].nome;
 const extensao = (mime: string) =>
   /ogg|opus/.test(mime) ? "ogg" : /mp4|m4a|aac/.test(mime) ? "m4a" : /webm/.test(mime) ? "webm" : /mpeg|mp3/.test(mime) ? "mp3" : /wav/.test(mime) ? "wav" : "ogg";
 
+/** Confere a chave sem gastar nada: pede a lista de modelos do serviço. */
+export async function testarChaveStt(provedor: Provedor, chave: string): Promise<"ok" | "recusada" | "sem-resposta"> {
+  const base = CFG[provedor].url.replace(/\/audio\/transcriptions$/, "");
+  try {
+    const res = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${chave}` }, signal: AbortSignal.timeout(8000) });
+    if (res.ok) return "ok";
+    return res.status === 401 || res.status === 403 ? "recusada" : "sem-resposta";
+  } catch {
+    return "sem-resposta";
+  }
+}
+
 export async function transcrever(audio: Buffer | Uint8Array, mime: string, provedor: Provedor, chave: string): Promise<string> {
   const c = CFG[provedor];
   const fd = new FormData();

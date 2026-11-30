@@ -850,7 +850,7 @@ export async function audioConversaAction(f: FormData) {
   const doc = await readDocDe(ADMIN);
   const { decrypt } = await import("@/lib/secrets");
   const chave = decrypt(doc.secrets.sttKey);
-  if (!chave) return { ...(await conversaAction()), erro: (await souAdmin()) ? "Para usar áudio, coloque a chave de transcrição em Ajustes → Áudio." : "O áudio ainda não foi ligado pelo administrador." };
+  if (!chave) return { ...(await conversaAction()), erro: (await souAdmin()) ? "Para usar áudio, coloque a chave de transcrição em Ajustes → Áudio." : "O áudio ainda não está ligado por aqui. Escreva a mensagem, por exemplo: gastei 87,40 no mercado." };
   const { transcrever } = await import("@/lib/stt");
   let texto = "";
   try {
@@ -868,12 +868,20 @@ export async function saveSttAction(_: { msg?: string; erro?: string } | undefin
   await exigirAdmin();
   const provedor = str(f, "provedor") === "openai" ? "openai" : "groq";
   const chave = str(f, "chave");
+  // a chave é testada antes de salvar (sem gastar nada), como a do Claude
+  const { testarChaveStt, NOME_PROVEDOR } = await import("@/lib/stt");
+  const teste = chave ? await testarChaveStt(provedor, chave) : null;
+  if (teste === "recusada") return { erro: `O ${NOME_PROVEDOR(provedor)} não aceitou essa chave. Confira se copiou inteira e se ela é do ${NOME_PROVEDOR(provedor)}.` };
   await mutate((d) => {
     d.stt.provedor = provedor;
     if (chave) d.secrets.sttKey = encrypt(chave);
   });
   done();
-  return { msg: chave ? "Chave salva. Mande um áudio para testar." : "Salvo." };
+  return {
+    msg: teste === "ok" ? "Chave testada e salva. O áudio já funciona na conversa, para todos que usam o app."
+      : chave ? "Chave salva, mas não consegui testar agora. Mande um áudio na conversa para conferir."
+      : "Salvo.",
+  };
 }
 
 export async function removeSttAction() {

@@ -27,7 +27,7 @@ export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; f
           {pessoas && (
             <label className="field">
               <span>Usuário</span>
-              <input className="input" name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="em branco para o administrador" autoFocus={!comFaceId || usarSenha} />
+              <input className="input" name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="seu usuário" autoFocus={!comFaceId || usarSenha} />
             </label>
           )}
           <label className="field">
