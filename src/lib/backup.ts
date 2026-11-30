@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { DEFAULT_SETTINGS, type Bill, type Income, type MonthRow, type Recurring, type RecurringPaid, type Settings } from "./finance";
 import type { Meta } from "./plano";
 import type { Doc } from "./store";
@@ -35,9 +36,37 @@ export function docToBackup(d: Doc): Backup {
   };
 }
 
+const num = z.number().finite();
+const int = z.number().int();
+const mes = z.string().regex(/^\d{4}-\d{2}$/);
+const lista = <T extends z.ZodType>(t: T) => z.array(t).optional();
+
+/** O que um arquivo de backup precisa ter para entrar sem estragar os dados (campos a mais passam). */
+const SchemaBackup = z.looseObject({
+  app: z.literal("controle-financeiro"),
+  months: z.array(z.looseObject({ key: mes, guardado: num.nullable().optional() })),
+  incomes: lista(z.looseObject({ id: int, month: mes, descricao: z.string(), valorSistema: num.nullable().optional(), ganhoManual: num.nullable().optional(), valorRecebido: num.nullable().optional() })),
+  recurring: lista(z.looseObject({ id: int, conta: z.string(), valor: num, inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), parcelas: int.nullable().optional() })),
+  recurringPaid: lista(z.looseObject({ recurringId: int, month: mes, pago: z.boolean() })),
+  bills: lista(z.looseObject({ id: int, month: mes, conta: z.string(), valor: num, pago: z.boolean().optional() })),
+  holidays: lista(z.looseObject({ date: z.string(), nome: z.string() })),
+  settings: z.looseObject({}).optional(),
+  metas: lista(z.looseObject({ id: int })),
+  limites: z.record(z.string(), num).optional(),
+});
+
+/** Confere o arquivo antes de importar; o erro diz onde está o problema. */
+export function validarBackup(b: unknown): Backup {
+  const r = SchemaBackup.safeParse(b);
+  if (r.success) return r.data as unknown as Backup;
+  const p = r.error.issues[0];
+  if (!p?.path.length || p.path[0] === "app") throw new Error("Este arquivo não é um backup do app.");
+  throw new Error(`Arquivo de backup inválido (${p.path.join(".")}). Nada foi alterado.`);
+}
+
 /** Troca os dados financeiros do documento pelos do backup (mantém notificações, chaves e conexões). */
-export function docFromBackup(b: Backup, base: Doc): Doc {
-  if (b?.app !== "controle-financeiro" || !Array.isArray(b.months)) throw new Error("Arquivo de backup inválido");
+export function docFromBackup(entrada: Backup, base: Doc): Doc {
+  const b = validarBackup(entrada);
   const max = (xs: { id: number }[]) => xs.reduce((m, x) => Math.max(m, x.id), 0);
   const now = new Date().toISOString();
   base.months = b.months.map((m) => ({ key: m.key, guardado: m.guardado ?? null, createdAt: now })).sort((a, c) => a.key.localeCompare(c.key));
@@ -49,6 +78,12 @@ export function docFromBackup(b: Backup, base: Doc): Doc {
   base.settings = { ...DEFAULT_SETTINGS, ...(b.settings ?? {}) };
   if (Array.isArray(b.metas)) base.metas = b.metas;
   if (b.limites && typeof b.limites === "object") base.limites = b.limites;
+  // o que estava pela metade na conversa era sobre os dados de antes
+  base.revisaoExtrato = undefined;
+  base.cartaoPendente = undefined;
+  base.confirmarVR = undefined;
+  // desfazer depois de importar mexeria em dados que já não existem
+  for (const a of base.actions ?? []) a.undo = null;
   base.seq = { ...base.seq, income: max(base.incomes), recurring: max(base.recurring), bill: max(base.bills), meta: max(base.metas ?? []) };
   return base;
 }

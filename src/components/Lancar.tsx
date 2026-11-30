@@ -3,7 +3,7 @@ import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransi
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { audioConversaAction, conversaAction, desfazerConversaAction, enviarFilaAction, fotoConversaAction, runQuickAction } from "@/app/actions";
-import { gravarFila, lerFila } from "./SemInternet";
+import { comTravaDaFila, gravarFila, lerFila, novoIdFila, type ItemFila } from "./SemInternet";
 import { IconCamera, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 import { MODELO_CADASTRO } from "@/lib/modelo";
@@ -56,19 +56,31 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const router = useRouter();
   // anotado sem internet: fica guardado no celular e vai sozinho quando a conexão voltar
-  const [fila, setFila] = useState<{ texto: string; em: string }[]>([]);
+  const [fila, setFila] = useState<ItemFila[]>([]);
   useEffect(() => {
     setFila(lerFila());
+    // uma de cada vez, e só sai da fila depois que o servidor confirmou (se cair no meio, a próxima tentativa não repete)
     const mandar = async () => {
-      const f = lerFila();
-      if (!f.length || !navigator.onLine) return;
-      try {
-        const c = await enviarFilaAction(f.map((x) => x.texto));
-        gravarFila([]);
-        setFila([]);
-        setConversa(c);
-        router.refresh();
-      } catch {}
+      if (!lerFila().length || !navigator.onLine) return;
+      await comTravaDaFila(async () => {
+        let c: Conversa | null = null;
+        for (let i = 0; i < 50; i++) {
+          const item = lerFila()[0];
+          if (!item || !navigator.onLine) break;
+          try {
+            c = await enviarFilaAction({ id: item.id, texto: item.texto });
+          } catch {
+            break;
+          }
+          const resto = lerFila().filter((x) => x.id !== item.id);
+          gravarFila(resto);
+          setFila(resto);
+        }
+        if (c) {
+          setConversa(c);
+          router.refresh();
+        }
+      }).catch(() => {});
     };
     mandar();
     window.addEventListener("online", mandar);
@@ -259,7 +271,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           </div>
         )}
         {fila.map((f, i) => (
-          <div key={`fila-${i}`} className="bolha eu pendente">
+          <div key={`fila-${f.id}`} className="bolha eu pendente">
             <div className="texto">{f.texto}</div>
             <div className="meta">sem internet · vai quando a conexão voltar</div>
           </div>
@@ -293,7 +305,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           const t = input.current?.value.trim() || "";
           if (t && typeof navigator !== "undefined" && !navigator.onLine) {
             e.preventDefault();
-            const nova = [...lerFila(), { texto: t, em: new Date().toISOString() }];
+            const nova = [...lerFila(), { id: novoIdFila(), texto: t, em: new Date().toISOString() }];
             gravarFila(nova);
             setFila(nova);
             form.current?.reset();

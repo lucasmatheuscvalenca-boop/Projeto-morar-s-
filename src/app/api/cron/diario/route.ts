@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { todayISO } from "@/lib/dates";
 import { previewDaily, runDaily } from "@/lib/notify";
-import { ADMIN, backupDoc, comUsuario, listarUsuarios } from "@/lib/store";
+import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe } from "@/lib/store";
+import { registrarErro } from "@/lib/erros";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,12 +19,20 @@ export async function GET(req: NextRequest) {
   // para cada pessoa: os avisos do dia e a cópia de segurança diária (fica 120 dias)
   const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo).map((u) => u.id)];
   const resultado: Record<string, unknown> = {};
+  const falhas: string[] = [];
   for (const uid of pessoas) {
     resultado[uid === ADMIN ? "administrador" : uid] = await comUsuario(uid, async () => {
       const r = await runDaily(today).catch((e) => ({ erro: String(e) }));
-      await backupDoc(today).catch((e) => console.error("[backup]", uid, e));
+      await backupDoc(today).catch(async (e) => {
+        falhas.push(uid === ADMIN ? "administrador" : uid);
+        await registrarErro(`backup ${uid === ADMIN ? "administrador" : uid}`, e);
+      });
       return r;
     });
   }
-  return NextResponse.json({ hoje: today, pessoas: resultado });
+  // a data do último backup completo (o alarme avisa se passar de 36 horas)
+  await mutateDe(ADMIN, (d) => {
+    d.saude = { ...(d.saude ?? {}), ...(falhas.length ? { backupFalhou: `falhou para ${falhas.join(", ")}` } : { backupEm: new Date().toISOString(), backupFalhou: null }) };
+  }).catch((e) => registrarErro("backup: anotar a data", e));
+  return NextResponse.json({ hoje: today, pessoas: resultado, backup: falhas.length ? { falhou: falhas } : "ok" }, { status: falhas.length ? 500 : 200 });
 }

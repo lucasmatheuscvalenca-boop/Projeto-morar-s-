@@ -1,4 +1,4 @@
-import { docFromBackup, docToBackup, type Backup } from "./backup";
+import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { computeAll, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
@@ -419,6 +419,7 @@ export async function exportBackup(): Promise<Backup> {
 }
 
 export async function importBackup(b: Backup): Promise<void> {
+  validarBackup(b); // antes de qualquer gravação
   await mutate((d) => {
     docFromBackup(b, d);
     ops.log(d, "app", "Dados importados de um backup", []);

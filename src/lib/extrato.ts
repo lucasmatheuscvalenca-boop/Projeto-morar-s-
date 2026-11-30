@@ -201,6 +201,8 @@ const IGNORAR_GASTO = /\b(fatura|cartao de credito|pagamento de fatura|aplicacao
  * Os gastos deste mês que estão no extrato e ainda não foram anotados: vão para o mês, sem repetir.
  * Fica de fora o que entrou como conta fixa, a fatura do cartão, aplicações e o que já está lançado
  * (mesmo valor com data parecida, ou o mesmo nome e valor).
+ * Cada anotação cobre um só lançamento do extrato: dois cafés iguais no mesmo dia, com um só anotado,
+ * fazem entrar o outro. Duas linhas iguais no próprio extrato são duas compras.
  */
 export function gastosNovosDoMes(
   lancs: LancamentoExtrato[],
@@ -210,7 +212,7 @@ export function gastosNovosDoMes(
 ): LancamentoExtrato[] {
   const mes = hoje.slice(0, 7);
   const fixos = nomesFixos.map((n) => fold(n).trim());
-  const vistos: { dia: number | null; valor: number; conta: string }[] = [...jaLancados];
+  const livres = jaLancados.map((b) => ({ ...b, nome: fold(b.conta), usado: false }));
   const out: LancamentoExtrato[] = [];
   for (const l of lancs) {
     if (l.entrada || !l.data.startsWith(mes) || l.valor <= 0) continue;
@@ -219,9 +221,16 @@ export function gastosNovosDoMes(
     if (IGNORAR_GASTO.test(nome)) continue;
     if (fixos.some((f) => f && (nome.includes(f) || f.includes(nome)))) continue;
     const dia = Number(l.data.slice(8, 10));
-    const repetido = vistos.some((b) => Math.abs(b.valor - l.valor) < 0.01 && (b.dia == null || Math.abs((b.dia ?? 0) - dia) <= 2 || fold(b.conta) === nome));
-    if (repetido) continue;
-    vistos.push({ dia, valor: l.valor, conta: l.descricao });
+    const mesmoValor = (b: (typeof livres)[number]) => !b.usado && Math.abs(b.valor - l.valor) < 0.01;
+    // primeiro o mesmo nome; depois a data parecida; por último o anotado sem dia
+    const par =
+      livres.find((b) => mesmoValor(b) && b.nome === nome) ??
+      livres.find((b) => mesmoValor(b) && b.dia != null && Math.abs(b.dia - dia) <= 2) ??
+      livres.find((b) => mesmoValor(b) && b.dia == null);
+    if (par) {
+      par.usado = true;
+      continue;
+    }
     out.push(l);
   }
   return out;

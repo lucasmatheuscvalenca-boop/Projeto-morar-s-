@@ -6,6 +6,7 @@ import { mutate, readDoc, trimTail , ADMIN, comUsuario } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { decrypt } from "@/lib/secrets";
 import { transcrever } from "@/lib/stt";
+import { registrarErro } from "@/lib/erros";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,7 +73,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
       await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });
     }
   } catch (e) {
-    console.error("[whatsapp] erro ao processar:", e);
+    await registrarErro("whatsapp: processar a mensagem", e);
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
   }
 }
@@ -95,7 +96,7 @@ async function postWa(req: NextRequest) {
   }
 
   for (const st of extractStatuses(payload)) {
-    if (st.erro) console.error(`[whatsapp] mensagem ${st.status}: ${st.erro}`);
+    if (st.erro) await registrarErro(`whatsapp: mensagem ${st.status}`, st.erro);
     else console.log(`[whatsapp] mensagem ${st.status}`);
   }
 

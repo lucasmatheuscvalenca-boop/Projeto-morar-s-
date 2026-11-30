@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { todayISO } from "@/lib/dates";
 import { computeAll } from "@/lib/finance";
 import { datasetOf, exportBackup } from "@/lib/repo";
-import { readDoc } from "@/lib/store";
+import { mutate, readDoc } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +28,10 @@ export async function GET(req: NextRequest) {
     const csv = "﻿" + rows.map((r) => r.map(csvCell).join(";")).join("\n");
     return new NextResponse(csv, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="controle-financeiro-${hoje}.csv"` } });
   }
+  // a última cópia baixada (o lembrete mensal usa esta data)
+  await mutate((d) => {
+    d.saude = { ...(d.saude ?? {}), baixadoEm: new Date().toISOString() };
+  }).catch(() => null);
   return new NextResponse(JSON.stringify(b, null, 2), {
     headers: { "Content-Type": "application/json; charset=utf-8", "Content-Disposition": `attachment; filename="backup-controle-${hoje}.json"` },
   });

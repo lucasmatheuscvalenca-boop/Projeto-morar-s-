@@ -16,4 +16,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Chamar o app
-        run: curl -fsS --retry 2 --max-time 40 -X POST https://meubanqueiro.com/api/cron/lembretes
+        # a senha do agendamento fica em Settings → Secrets and variables → Actions → CRON_SECRET (o mesmo valor da Vercel)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: curl -fsS --retry 2 --max-time 40 -X POST -H "Authorization: Bearer $CRON_SECRET" https://meubanqueiro.com/api/cron/lembretes

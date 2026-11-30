@@ -30,13 +30,18 @@ export async function checarBloqueio(chave: string, agora = Date.now()): Promise
   return { erro: null, temFalhas: Boolean(reg) };
 }
 
-/** Conta mais um erro (e bloqueia no 5º). Espera um pouco antes de responder. Devolve quantos erros já são. */
-export async function registrarFalha(chave: string, agora = Date.now()): Promise<number> {
+/** Limite geral da senha do administrador, somando todos os aparelhos: 20 erros numa hora bloqueiam a senha por 15 min (o Face ID continua). */
+export const CHAVE_GERAL_ADMIN = "geral-admin";
+export const MAX_GERAL = 20;
+export const JANELA_GERAL = 60 * 60_000;
+
+/** Conta mais um erro (e bloqueia no 5º, ou no limite dado). Espera um pouco antes de responder. Devolve quantos erros já são. */
+export async function registrarFalha(chave: string, agora = Date.now(), max = MAX_ERROS, janela = JANELA_LOGIN): Promise<number> {
   const falhas = await mutateDe(ADMIN, (d) => {
-    for (const [k, v] of Object.entries(d.loginFalhas)) if (agora - v.desde > JANELA_LOGIN && !(v.bloqueadoAte && v.bloqueadoAte > agora)) delete d.loginFalhas[k];
-    const r = d.loginFalhas[chave] && agora - d.loginFalhas[chave].desde <= JANELA_LOGIN ? d.loginFalhas[chave] : { n: 0, desde: agora };
+    for (const [k, v] of Object.entries(d.loginFalhas)) if (agora - v.desde > (v.janela ?? JANELA_LOGIN) && !(v.bloqueadoAte && v.bloqueadoAte > agora)) delete d.loginFalhas[k];
+    const r = d.loginFalhas[chave] && agora - d.loginFalhas[chave].desde <= janela ? d.loginFalhas[chave] : { n: 0, desde: agora, ...(janela !== JANELA_LOGIN ? { janela } : {}) };
     r.n += 1;
-    if (r.n >= MAX_ERROS) r.bloqueadoAte = agora + JANELA_LOGIN;
+    if (r.n >= max) r.bloqueadoAte = agora + JANELA_LOGIN;
     d.loginFalhas[chave] = r;
     return r.n;
   });

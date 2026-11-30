@@ -18,6 +18,7 @@ import { perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
 import { diasAteFim, livreDoMes } from "./diaADia";
+import { registrarErro } from "./erros";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -797,7 +798,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
         await recordUsage(r.costUsd, today);
       } catch (e: any) {
         if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
-        console.error("[ai] extrato falhou, usando o leitor próprio:", e instanceof Error ? e.message : e);
+        await registrarErro("claude: extrato (usei o leitor próprio)", e);
       }
     }
     if (!gruposExtrato) {
@@ -831,7 +832,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       }
     } catch (e: any) {
       if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
-      console.error("[ai] falhou, usando o leitor próprio:", e instanceof Error ? e.message : e);
+      await registrarErro(opts.anexo ? "claude: foto ou arquivo (usei o leitor próprio)" : "claude: mensagem (usei o leitor próprio)", e);
     }
   }
   if (!intents && opts.anexo) {

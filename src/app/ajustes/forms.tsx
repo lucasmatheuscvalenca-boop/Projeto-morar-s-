@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { connectWhatsappAction, criarPessoaAction, modeloWhatsappAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
+import { connectWhatsappAction, criarPessoaAction, sairDosOutrosAction, modeloWhatsappAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
   const [state, action, pending] = useActionState(connectWhatsappAction, undefined);
@@ -127,6 +127,17 @@ export function MinhaSenhaForm() {
       <button className="btn primary" disabled={pending}>{pending ? "Trocando…" : "Trocar minha senha"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+export function SairDosOutrosForm() {
+  const [state, action, pending] = useActionState(sairDosOutrosAction, undefined);
+  return (
+    <form action={action} className="stack" style={{ gap: 6 }}>
+      <button className="btn block" disabled={pending}>{pending ? "Saindo dos outros…" : "Sair dos outros aparelhos"}</button>
+      {state?.msg && <div className="ok tiny" role="status">{state.msg}</div>}
+      {state?.erro && <div className="notice" role="alert">{state.erro}</div>}
     </form>
   );
 }

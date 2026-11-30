@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { checkDesafio, COOKIE, makeSession } from "@/lib/auth";
 import { chaveDoIp, checarBloqueio, MAX_ERROS, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, voltaSegura } from "@/lib/login";
 import { COOKIE_DESAFIO, opcoesDoDesafio, rpDe, verificarEntrada } from "@/lib/passkeys";
-import { ADMIN, listarUsuarios, mutateDe, readDocDe } from "@/lib/store";
+import { ADMIN, listarUsuarios, mutateDe, readDocDe, versaoDoAdmin } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,6 +73,6 @@ export async function POST(req: NextRequest) {
       delete d.loginFalhas[ip];
     });
   const res = responder(200, { ok: true, volta: voltaSegura(body?.volta) });
-  res.cookies.set(COOKIE, await makeSession(dono, versao), opcoesDaSessao());
+  res.cookies.set(COOKIE, await makeSession(dono, dono === ADMIN ? await versaoDoAdmin(true) : versao), opcoesDaSessao());
   return res;
 }

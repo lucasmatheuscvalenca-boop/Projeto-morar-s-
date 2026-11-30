@@ -101,7 +101,8 @@ function lancamentosDoExtrato(l: z.infer<typeof Extrato>["lancamentos_do_mes"]) 
 
 /** Extrato colado em texto: os grupos (o que se repete) e os lançamentos do mês. */
 export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; model: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; costUsd: number }> {
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 55_000, maxRetries: 0 });
+  // cabe nos 60 segundos da Vercel, com folga para gravar o resultado
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 50_000, maxRetries: 0 });
   const res = await client.messages.parse({
     model: opts.model,
     max_tokens: 8000,
@@ -202,7 +203,8 @@ export async function aiParse(
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo },
 ): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato> }> {
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.anexo ? 55_000 : 40_000, maxRetries: opts.anexo ? 0 : 1 });
+  // tudo precisa caber nos 60 segundos da Vercel: texto tem 2 tentativas de 24 s; foto e extrato, uma de 50 s
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.anexo ? 50_000 : 24_000, maxRetries: opts.anexo ? 0 : 1 });
   const content: Anthropic.ContentBlockParam[] | string = opts.anexo
     ? [
         conteudoDoAnexo(opts.anexo),

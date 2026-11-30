@@ -1,6 +1,7 @@
 // WhatsApp Cloud API (Meta).
 import crypto from "node:crypto";
 import type { WaEffective } from "./config";
+import { registrarErro } from "./erros";
 
 const GRAPH = "https://graph.facebook.com";
 
@@ -124,7 +125,7 @@ export async function sendText(cfg: WaEffective, to: string, text: string): Prom
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.includes("131030") || i === candidatos.length - 1) {
-        console.error("[whatsapp] erro ao enviar:", msg);
+        await registrarErro("whatsapp: enviar", msg);
         return;
       }
     }
@@ -309,7 +310,7 @@ async function enviarModelo(cfg: WaEffective, to: string, texto: string): Promis
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.includes("131030")) {
-        console.error("[whatsapp] erro ao enviar o modelo:", msg);
+        await registrarErro("whatsapp: enviar o modelo", msg);
         return;
       }
     }

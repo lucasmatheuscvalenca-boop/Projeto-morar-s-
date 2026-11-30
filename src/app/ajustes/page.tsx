@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
+import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -14,7 +14,8 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SenhaPessoaForm, SttForm, WhatsappForm } from "./forms";
+import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm } from "./forms";
+import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
@@ -24,6 +25,16 @@ export const dynamic = "force-dynamic";
 
 /** Data (no fuso do app) de um horário ISO. */
 const dataDe = (iso: string) => formatDate(todayISO(new Date(iso)));
+/** "hoje 03:12", "ontem 22:40" ou "12/11 08:00", no fuso do app. */
+const quando = (iso: string | undefined) => {
+  if (!iso) return "nunca";
+  const d = new Date(iso);
+  const hora = d.toLocaleTimeString("pt-BR", { timeZone: "America/Recife", hour: "2-digit", minute: "2-digit" });
+  const dia = todayISO(d);
+  const hoje = todayISO();
+  const ontem = todayISO(new Date(Date.now() - 86400_000));
+  return `${dia === hoje ? "hoje" : dia === ontem ? "ontem" : formatDate(dia).slice(0, 5)} ${hora}`;
+};
 const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default async function Ajustes() {
@@ -45,6 +56,11 @@ export default async function Ajustes() {
   const clt = perfil === "clt";
   const pessoas = admin ? doc.usuarios ?? [] : [];
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
+  const saude = doc.saude ?? {};
+  const semBackup = horasSemBackup(doc);
+  const backupOk = admin && !saude.backupFalhou && semBackup != null && semBackup < HORAS_BACKUP;
+  const lembretesOk = horasParado(saude.lembretesEm) < HORAS_PARADO;
+  const erros = [...(saude.erros ?? [])].reverse();
 
   return (
     <main className="wrap">
@@ -328,9 +344,13 @@ export default async function Ajustes() {
         </div>
       </div></details>}
 
-      <details className="bloco"><summary><span>Backup</span><span className="dir">{`dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
+      <details className="bloco" id="backup"><summary><span>Backup</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : `dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
         <div className="card stack small">
-          <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias).</div>
+          <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias). Uma vez por mês, baixe uma cópia para ter os dados também fora da Vercel.</div>
+          <dl className="saude-lista">
+            {admin && <><dt>Cópia automática</dt><dd>{saude.backupFalhou ? <span className="neg">{saude.backupFalhou}</span> : quando(saude.backupEm)}</dd></>}
+            <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
+          </dl>
           <div className="btns">
             <a className="btn small" href="/api/exportar">Baixar backup (.json)</a>
             <a className="btn small" href="/api/exportar?formato=csv">Planilha (.csv)</a>
@@ -341,8 +361,38 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
+      {admin && (
+        <details className="bloco" id="saude"><summary><span>Saúde do app</span><span className="dir">{backupOk && lembretesOk && !erros.length ? <Chip tone="good">Tudo certo</Chip> : !backupOk || !lembretesOk ? <Chip tone="warn">Olhar</Chip> : `${erros.length} ${erros.length === 1 ? "erro" : "erros"}`}</span></summary><div className="dentro">
+          <div className="card stack small">
+            <dl className="saude-lista">
+              <dt>Lembretes</dt><dd className={lembretesOk ? "" : "neg"}>{saude.lembretesEm ? `rodaram ${quando(saude.lembretesEm)}` : "ainda não rodaram"}</dd>
+              <dt>Backup automático</dt><dd className={backupOk ? "" : "neg"}>{saude.backupFalhou ?? quando(saude.backupEm)}</dd>
+              <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
+              <dt>Claude</dt><dd>{saude.claude?.falhas ? <span className="neg">{saude.claude.falhas} {saude.claude.falhas === 1 ? "falha" : "falhas"} seguidas{saude.claude.tipo ? ` (${saude.claude.tipo})` : ""}</span> : "respondendo"}</dd>
+            </dl>
+            {erros.length > 0 ? (
+              <>
+                <b>Últimos erros</b>
+                <ul className="saude-erros">
+                  {erros.slice(0, 12).map((e, i) => (
+                    <li key={`${e.em}-${i}`}>
+                      <span className="tiny muted">{quando(e.em)}{e.n && e.n > 1 ? ` · ${e.n} vezes` : ""}</span>
+                      <span><b>{e.onde}</b> {e.msg}</span>
+                    </li>
+                  ))}
+                </ul>
+                <form action={limparErrosAction}><button className="btn small">Limpar a lista</button></form>
+              </>
+            ) : (
+              <div className="muted">Nenhum erro guardado.</div>
+            )}
+          </div>
+        </div></details>
+      )}
+
       </div>
       <form action={logoutAction} style={{ marginTop: 20 }}><button className="btn block">Sair</button></form>
+      <div style={{ marginTop: 10 }}><SairDosOutrosForm /></div>
     </main>
   );
 }

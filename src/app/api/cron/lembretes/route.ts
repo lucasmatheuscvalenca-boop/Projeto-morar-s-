@@ -2,17 +2,20 @@ import { NextResponse, type NextRequest } from "next/server";
 import { rodarLembretes } from "@/lib/lembretes";
 import { ADMIN, comUsuario, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
+import { registrarErro } from "@/lib/erros";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Chamado de hora em hora (GitHub Actions) e pelo cron da Vercel.
- * Sem a chave, roda só no horário real e manda no máximo um lembrete por janela de 2 horas,
- * então chamar de novo não repete nada. Com a chave do cron, aceita ?simular=1, ?hoje= e ?hora= para testar.
+ * Chamado pelo cron da Vercel e, de reserva, pelo GitHub Actions, sempre com a senha do agendamento (CRON_SECRET).
+ * Manda no máximo um lembrete por janela de 2 horas, então chamar de novo não repete nada.
+ * Aceita ?simular=1, ?hoje= e ?hora= para testar.
  */
 async function handle(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   const autorizado = Boolean(secret) && req.headers.get("authorization") === `Bearer ${secret}`;
+  // só o agendamento (Vercel e GitHub, com a senha do agendamento) roda os lembretes; sem a senha configurada, só fora da produção
+  if (!autorizado && (secret || process.env.NODE_ENV === "production")) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   const q = req.nextUrl.searchParams;
   const hoje = autorizado && /^\d{4}-\d{2}-\d{2}$/.test(q.get("hoje") ?? "") ? (q.get("hoje") as string) : undefined;
   const hora = autorizado && q.get("hora") != null ? Number(q.get("hora")) : undefined;
@@ -20,7 +23,7 @@ async function handle(req: NextRequest) {
   // um lembrete por pessoa (cada uma com o próprio dia e os próprios aparelhos)
   const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo).map((u) => u.id)];
   // alarme se o agendador ficou parado (avisa quando volta)
-  if (!simular) await registrarRodada().catch((e) => console.error("[saude]", e));
+  if (!simular) await registrarRodada().catch((e) => registrarErro("lembretes: anotar a rodada", e));
   const rs = [];
   for (const uid of pessoas) rs.push(await comUsuario(uid, () => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular })));
   const r = rs[0];

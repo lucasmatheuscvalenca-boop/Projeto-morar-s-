@@ -129,7 +129,7 @@ export interface Doc {
   /** Conversa com o banqueiro (botão + e WhatsApp), últimas mensagens. */
   conversa: MensagemConversa[];
   /** Tentativas de senha erradas por aparelho/rede (para bloquear chutes). */
-  loginFalhas: Record<string, { n: number; desde: number; bloqueadoAte?: number }>;
+  loginFalhas: Record<string, { n: number; desde: number; bloqueadoAte?: number; /** janela própria (ms), para o limite geral */ janela?: number }>;
   /** Faturas do cartão já pagas, pelo mês do vencimento. */
   faturasPagas: Record<string, boolean>;
   /** Plano Morar Só: custos por mês e de uma vez só. */
@@ -157,7 +157,25 @@ export interface Doc {
   /** Pagamento por aproximação: o link pessoal da automação do iPhone e o uso do dia. */
   atalho?: { token: string; criadoEm: string; dia?: string; usos?: number };
   /** Só no documento do administrador: quando o agendador dos lembretes rodou pela última vez. */
-  saude?: { lembretesEm?: string };
+  saude?: {
+    lembretesEm?: string;
+    /** último backup automático completo, e o erro se o último falhou */
+    backupEm?: string;
+    backupFalhou?: string | null;
+    /** quando o administrador foi avisado do backup parado (no máximo um por dia) */
+    backupAvisadoEm?: string;
+    /** última cópia baixada em Ajustes → Backup, e o mês em que o app já lembrou de baixar */
+    baixadoEm?: string;
+    lembreteBaixarMes?: string;
+    /** os últimos erros do app (só para o administrador ver em Ajustes → Saúde) */
+    erros?: { em: string; onde: string; msg: string; /** quantas vezes seguidas */ n?: number }[];
+    /** falhas seguidas do Claude (chave, crédito, sobrecarga) e quando o administrador foi avisado */
+    claude?: { falhas: number; tipo?: string; ultima?: string; avisadoEm?: string };
+  };
+  /** números das anotações feitas sem internet que já entraram (para não entrarem de novo) */
+  processados?: string[];
+  /** versão das sessões do administrador: sobe em "sair de todos os aparelhos" */
+  adminVersao?: number;
   /** O VR entrou nos ganhos sem a pessoa dizer o valor: o app pede para confirmar (valor, dia e se recebe em dinheiro). */
   confirmarVR?: boolean;
   /** O que o extrato acabou de cadastrar, numerado, para a pessoa conferir na conversa ("sim" ou "tira o 3"). */
@@ -373,6 +391,16 @@ function blobDriver(uid: string): Driver {
         const { head } = await import("@vercel/blob");
         const agora = await head(BLOB_PATH).catch(() => null);
         if (!agora || agora.etag !== etag) throw new Conflict("alterado por outra requisição");
+        // a recusa pode ser só do formato da etag (com ou sem aspas): tenta o outro formato antes
+        const outra = etag.startsWith('"') ? etag.replace(/^"|"$/g, "") : `"${etag}"`;
+        try {
+          const res = await put(BLOB_PATH, text, { access: "private", contentType: "application/json", allowOverwrite: true, cacheControlMaxAge: 60, ifMatch: outra });
+          return res.etag || null;
+        } catch (e2) {
+          if (!(e2 instanceof BlobPreconditionFailedError)) throw e2;
+        }
+        const ainda = await head(BLOB_PATH).catch(() => null);
+        if (!ainda || ainda.etag !== etag) throw new Conflict("alterado por outra requisição");
         console.warn("[dados] ifMatch recusado com a etag atual; gravando sem condição");
         const res = await put(BLOB_PATH, text, { access: "private", contentType: "application/json", allowOverwrite: true, cacheControlMaxAge: 60 });
         return res.etag || null;
@@ -475,13 +503,23 @@ export async function usuarioAtual(): Promise<string> {
   return usuarioDaSessao(valor);
 }
 
+let cacheAdminVersao: { em: number; v: number } | null = null;
+/** A versão atual das sessões do administrador (guardada no documento dele). */
+export async function versaoDoAdmin(fresco = false): Promise<number> {
+  if (!fresco && cacheAdminVersao && Date.now() - cacheAdminVersao.em < 20_000) return cacheAdminVersao.v;
+  const v = (await readDocDe(ADMIN)).adminVersao ?? 0;
+  cacheAdminVersao = { em: Date.now(), v };
+  return v;
+}
+
 /** A pessoa de um cookie de sessão; sem sessão válida, BLOQUEADO. */
 export async function usuarioDaSessao(valor: string | undefined): Promise<string> {
   // só no computador de desenvolvimento, sem senha configurada, o app abre direto (igual ao middleware)
   if (!process.env.APP_PASSWORD && process.env.NODE_ENV !== "production") return ADMIN;
   const s = await lerSessao(valor);
   if (!s) return BLOQUEADO;
-  if (s.uid === ADMIN) return ADMIN;
+  // o administrador também tem versão: "sair de todos os aparelhos" derruba as sessões antigas
+  if (s.uid === ADMIN) return s.versao === (await versaoDoAdmin()) ? ADMIN : BLOQUEADO;
   const u = (await listarUsuarios()).find((x) => x.id === s.uid);
   return u && u.ativo && u.versao === s.versao ? u.id : BLOQUEADO;
 }
@@ -542,11 +580,14 @@ export async function mutate<T>(fn: (doc: Doc) => T | Promise<T>): Promise<T> {
   return mutateDe(await usuarioAtual(), fn);
 }
 
+/** Quantas vezes tenta gravar quando outra gravação entra no meio (cada tentativa relê o documento). */
+const TENTATIVAS = 12;
+
 /** Lê, altera e grava o documento de uma pessoa. */
 export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>): Promise<T> {
   if (uid === BLOQUEADO) throw new Error("Sessão encerrada. Entre de novo.");
   const d = driver(uid);
-  for (let tentativa = 0; tentativa < 8; tentativa++) {
+  for (let tentativa = 0; tentativa < TENTATIVAS; tentativa++) {
     let r = await d.read();
     let doc = normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
     // Se a leitura veio mais velha do que o que esta instância acabou de gravar, usa a gravação
@@ -564,12 +605,16 @@ export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>)
       const etag = await d.write(text, r.etag);
       if (etag) ultimaGravacao.set(uid, { rev: doc.rev, text, etag });
       else ultimaGravacao.delete(uid);
-      if (uid === ADMIN) cacheUsuarios = null;
+      if (uid === ADMIN) {
+        cacheUsuarios = null;
+        cacheAdminVersao = null;
+      }
       return out;
     } catch (e) {
       if (e instanceof Conflict) {
         ultimaGravacao.delete(uid);
-        await new Promise((res) => setTimeout(res, 150 * (tentativa + 1) + Math.random() * 250));
+        // espera um pouco mais a cada tentativa, com sorteio, para duas gravações não baterem de novo
+        await new Promise((res) => setTimeout(res, 120 * (tentativa + 1) + Math.random() * 400));
         continue;
       }
       throw e;

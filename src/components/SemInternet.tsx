@@ -5,16 +5,36 @@ import { useEffect, useState } from "react";
 
 export const FILA = "mb:fila";
 
+export interface ItemFila {
+  /** número único: o servidor não anota duas vezes o mesmo */
+  id: string;
+  texto: string;
+  em: string;
+}
+
+export const novoIdFila = () => {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+};
+
 /** O que foi anotado sem internet e ainda não foi enviado. */
-export function lerFila(): { texto: string; em: string }[] {
+export function lerFila(): ItemFila[] {
   try {
     const x = JSON.parse(localStorage.getItem(FILA) ?? "[]");
-    return Array.isArray(x) ? x.filter((i) => i && typeof i.texto === "string") : [];
+    return Array.isArray(x)
+      ? x
+          .filter((i) => i && typeof i.texto === "string")
+          // anotações de antes do número: um número fixo, tirado da hora e do texto
+          .map((i) => ({ id: typeof i.id === "string" && i.id ? i.id : `v-${i.em ?? ""}-${i.texto.length}-${i.texto.slice(0, 12)}`, texto: i.texto, em: String(i.em ?? "") }))
+      : [];
   } catch {
     return [];
   }
 }
-export function gravarFila(f: { texto: string; em: string }[]) {
+export function gravarFila(f: ItemFila[]) {
   try {
     if (f.length) localStorage.setItem(FILA, JSON.stringify(f.slice(-50)));
     else localStorage.removeItem(FILA);
@@ -60,4 +80,31 @@ export function LimparAoSair() {
     } catch {}
   }, []);
   return null;
+}
+
+/**
+ * Só uma tela manda a fila por vez (outra aba ou a conversa aberta no painel esperam).
+ * Com o Web Locks do navegador; sem ele, uma marca no aparelho que vale 1 minuto.
+ */
+export async function comTravaDaFila(fn: () => Promise<void>): Promise<void> {
+  const locks = (navigator as Navigator & { locks?: { request: (n: string, o: { ifAvailable: boolean }, cb: (l: unknown) => Promise<void>) => Promise<void> } }).locks;
+  if (locks?.request) {
+    await locks.request("mb-fila", { ifAvailable: true }, async (l) => {
+      if (l) await fn();
+    });
+    return;
+  }
+  const CHAVE = "mb:fila-trava";
+  try {
+    const t = Number(localStorage.getItem(CHAVE) ?? 0);
+    if (Date.now() - t < 60_000) return;
+    localStorage.setItem(CHAVE, String(Date.now()));
+  } catch {}
+  try {
+    await fn();
+  } finally {
+    try {
+      localStorage.removeItem("mb:fila-trava");
+    } catch {}
+  }
 }

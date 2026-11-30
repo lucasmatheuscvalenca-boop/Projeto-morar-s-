@@ -1,6 +1,8 @@
 "use server";
 
 import { ehCLT } from "@/lib/perfil";
+import { validarBackup } from "@/lib/backup";
+import { umaVezSo } from "@/lib/fila";
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
 import { csvParaTexto, ofxParaTexto } from "@/lib/extrato";
@@ -18,14 +20,14 @@ import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from
 import { STATUS_GANHO, TIPOS_GANHO, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { isCategoria } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
-import { chaveDoIp, checarBloqueio, limparFalhas, MAX_ERROS, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
+import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
 import { money, parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, mesDoComeco, ops, saveRecurring,
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { ADMIN, BLOQUEADO, backupDoc, exigirAdmin, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, type UndoOp } from "@/lib/store";
+import { ADMIN, BLOQUEADO, backupDoc, exigirAdmin, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
@@ -52,16 +54,52 @@ export async function loginAction(_: { erro?: string } | undefined, f: FormData)
   if (erro) return { erro };
   // em branco: administrador (senha do app); com usuário: a pessoa com a senha dela
   const usuario = str(f, "usuario");
+  if (!usuario) {
+    // limite geral da senha do administrador, somando todos os aparelhos
+    const geral = await checarBloqueio(CHAVE_GERAL_ADMIN);
+    if (geral.erro) return { erro: geral.erro };
+  }
   const pessoa = usuario ? await entrarComSenha(usuario, str(f, "senha")) : null;
   const ok = usuario ? Boolean(pessoa) : await passwordOk(str(f, "senha"));
   if (!ok) {
+    if (!usuario) await registrarFalha(CHAVE_GERAL_ADMIN, Date.now(), MAX_GERAL, JANELA_GERAL);
     const falhas = await registrarFalha(chave);
     if (falhas >= MAX_ERROS) return { erro: MSG_BLOQUEADO };
     return { erro: `${usuario ? "Usuário ou senha incorretos" : "Senha incorreta"}. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
   }
   if (temFalhas) await limparFalhas(chave);
-  (await cookies()).set(COOKIE, pessoa ? await makeSession(pessoa.id, pessoa.versao) : await makeSession(), opcoesDaSessao());
+  (await cookies()).set(COOKIE, pessoa ? await makeSession(pessoa.id, pessoa.versao) : await makeSession(ADMIN, await versaoDoAdmin(true)), opcoesDaSessao());
   redirect(voltaSegura(str(f, "volta")));
+}
+
+/** Sair de todos os outros aparelhos: as sessões antigas caem; este aparelho continua dentro. */
+/** Os outros aparelhos pedem a senha de novo; este continua entrando. */
+export async function sairDosOutrosAction(_?: unknown): Promise<{ msg?: string; erro?: string }> {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return { erro: "Entre de novo." };
+  let v: number;
+  if (uid === ADMIN) {
+    v = await mutateDe(ADMIN, (d) => (d.adminVersao = (d.adminVersao ?? 0) + 1));
+  } else {
+    v = await mutateDe(ADMIN, (d) => {
+      const u = d.usuarios?.find((x) => x.id === uid);
+      if (!u) return 0;
+      u.versao = (u.versao ?? 1) + 1;
+      return u.versao;
+    });
+  }
+  (await cookies()).set(COOKIE, await makeSession(uid, v), opcoesDaSessao());
+  done();
+  return { msg: "Pronto: os outros aparelhos vão pedir a senha de novo. Este continua entrando." };
+}
+
+/** Ajustes → Saúde: limpa a lista de erros já vistos. */
+export async function limparErrosAction() {
+  await exigirAdmin();
+  await mutateDe(ADMIN, (d) => {
+    d.saude = { ...(d.saude ?? {}), erros: [] };
+  });
+  done();
 }
 
 export async function logoutAction() {
@@ -204,19 +242,17 @@ export async function desligarAtalhoAction() {
   done();
 }
 
-/** Manda o que foi anotado sem internet, na ordem, e devolve a conversa. */
-export async function enviarFilaAction(textos: string[]) {
-  for (const t of textos.slice(0, 50)) {
-    const texto = String(t ?? "").trim().slice(0, 60000);
-    if (texto) await runText(texto, { source: "app" });
-  }
+/**
+ * Uma anotação feita sem internet. O número dela fica guardado: se o celular mandar de novo
+ * (a resposta se perdeu no caminho), não anota duas vezes.
+ */
+export async function enviarFilaAction(item: { id: string; texto: string }) {
+  if ((await usuarioAtual()) === BLOQUEADO) throw new Error("Entre de novo.");
+  const id = String(item?.id ?? "").slice(0, 80);
+  const texto = String(item?.texto ?? "").trim().slice(0, 60000);
+  if (id && texto) await umaVezSo(id, () => runText(texto, { source: "app" }));
   done();
   return conversaAction();
-}
-
-export async function undoAction() {
-  await undoLast();
-  done();
 }
 
 // ───────── gastos e contas avulsas ─────────
@@ -408,14 +444,6 @@ export async function saveGuardadoAction(f: FormData) {
   done();
 }
 
-export async function createNextMonthAction(f: FormData) {
-  const last = str(f, "last");
-  const key = isMonthKey(last) ? addMonths(last, 1) : monthKeyOf(todayISO());
-  await ensureMonth(key);
-  done();
-  redirect(`/mes/${key}`);
-}
-
 // ───────── ajustes ─────────
 
 export async function saveSettingsAction(f: FormData) {
@@ -466,9 +494,16 @@ export async function importAction(_: { msg?: string; erro?: string } | undefine
     let text = str(f, "json");
     if (file && typeof file === "object" && "text" in file && (file as File).size > 0) text = await (file as File).text();
     if (!text) return { erro: "Escolha o arquivo de backup (.json)." };
+    let dados: unknown;
+    try {
+      dados = JSON.parse(text);
+    } catch {
+      return { erro: "Este arquivo não é um backup do app (não abriu como .json). Nada foi alterado." };
+    }
+    const backup = validarBackup(dados);
     // cópia de segurança do que existe antes de substituir
     await backupDoc(`antes-de-importar-${new Date().toISOString().replace(/[:.]/g, "-")}`);
-    await importBackup(JSON.parse(text));
+    await importBackup(backup);
     done();
     return { msg: "Dados importados." };
   } catch (e) {
@@ -602,20 +637,6 @@ export async function startMonthAction(f: FormData) {
 
 // ───────── botão +: últimos lançamentos ─────────
 
-export async function recentesAction() {
-  const d = await readDoc();
-  return [...d.actions]
-    .reverse()
-    .slice(0, 6)
-    .map((a) => ({ id: a.id, summary: a.summary, source: a.source, at: a.createdAt, undone: Boolean(a.undone), podeDesfazer: Boolean(a.undo && a.undo.length) }));
-}
-
-export async function undoQuickAction() {
-  await undoLast();
-  done();
-  return recentesAction();
-}
-
 // ───────── categorias: limite por mês ─────────
 
 export async function saveLimiteAction(f: FormData) {
@@ -704,54 +725,6 @@ export async function toggleFaturaAction(f: FormData) {
     if (pago) d.faturasPagas[month] = true;
     else delete d.faturasPagas[month];
     ops.atividade(d);
-  });
-  done();
-}
-
-// ───────── Plano Morar Só ─────────
-
-export async function saveMorarItemAction(f: FormData) {
-  const nome = str(f, "nome");
-  const valor = parseValorCampo(f.get("valor"));
-  const tipo = str(f, "tipo") === "unico" ? "unico" : "mensal";
-  const id = int(f, "id");
-  if (!nome || valor == null || valor < 0) return;
-  await mutate((d) => {
-    if (id) {
-      const it = d.morar.itens.find((x) => x.id === id);
-      if (it) Object.assign(it, { nome, valor, tipo });
-    } else d.morar.itens.push({ id: nextId(d, "morar"), nome, valor, tipo });
-  });
-  done();
-}
-
-export async function deleteMorarItemAction(f: FormData) {
-  const id = int(f, "id");
-  if (!id) return;
-  await mutate((d) => {
-    d.morar.itens = d.morar.itens.filter((x) => x.id !== id);
-  });
-  done();
-}
-
-export async function saveMorarFolgaAction(f: FormData) {
-  const n = int(f, "meses");
-  if (n == null || n < 0 || n > 24) return;
-  await mutate((d) => {
-    d.morar.mesesFolga = n;
-  });
-  done();
-}
-
-/** Primeira vez: monta um ponto de partida que você ajusta. */
-export async function exemploMorarAction() {
-  await mutate((d) => {
-    if (d.morar.itens.length) return;
-    const xs: [string, number, "mensal" | "unico"][] = [
-      ["Aluguel", 1400, "mensal"], ["Condomínio", 350, "mensal"], ["Luz", 120, "mensal"], ["Internet", 100, "mensal"],
-      ["Mercado", 600, "mensal"], ["Caução e mudança", 3000, "unico"], ["Móveis e eletrodomésticos", 3000, "unico"],
-    ];
-    for (const [nome, valor, tipo] of xs) d.morar.itens.push({ id: nextId(d, "morar"), nome, valor, tipo });
   });
   done();
 }
