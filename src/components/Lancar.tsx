@@ -69,7 +69,12 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     setToque(window.matchMedia("(pointer: coarse)").matches);
     const f = (e: Event) => {
       const texto = (e as CustomEvent<{ texto?: string } | undefined>).detail?.texto;
-      if (texto) escrever(texto, false);
+      if (texto) {
+        escrever(texto, false);
+        // a conversa pode estar abrindo agora: mede a caixa de novo quando ela aparecer
+        window.setTimeout(crescer, 120);
+        window.setTimeout(crescer, 450);
+      }
     };
     window.addEventListener("mb:conversa", f);
     return () => window.removeEventListener("mb:conversa", f);
@@ -86,6 +91,9 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       .catch(() => setEnviando(null));
     router.refresh();
   }, [state.n, router]);
+  useEffect(() => {
+    if (aberto) requestAnimationFrame(() => crescer());
+  }, [aberto]);
   useLayoutEffect(() => {
     const el = lista.current;
     if (el) el.scrollTop = el.scrollHeight;

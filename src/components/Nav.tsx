@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconAgenda, IconAjustes, IconBusca, IconChat, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
 import { Lancar } from "./Lancar";
 import { Anel, Logo } from "./Marca";
+import { MODELO_CADASTRO } from "@/lib/modelo";
 
 type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
 
@@ -61,6 +62,15 @@ export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
     };
     window.addEventListener("mb:conversa", f);
     return () => window.removeEventListener("mb:conversa", f);
+  }, []);
+  // aviso "vamos começar" (/?comecar=1): abre a conversa com o modelo de cadastro
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("comecar") !== "1") return;
+    u.searchParams.delete("comecar");
+    window.history.replaceState(null, "", u.pathname + (u.search || ""));
+    const t = window.setTimeout(() => window.dispatchEvent(new CustomEvent("mb:conversa", { detail: { texto: MODELO_CADASTRO } })), 400);
+    return () => window.clearTimeout(t);
   }, []);
   if (semMenu(path)) return null;
 

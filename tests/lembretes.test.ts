@@ -51,3 +51,27 @@ test("Categorias automáticas e o comando 'nada hoje'", () => {
   assert.deepEqual(parseMessage("Hoje não gastei nada!", "2026-11-28"), [{ kind: "nada" }]);
   assert.equal(parseMessage("gastei 20 no mercado", "2026-11-28")[0].kind, "gasto");
 });
+
+test("Lembretes: conta nova recebe 'vamos começar' a cada janela, e quem não tem WhatsApp não lê WhatsApp", async () => {
+  const { emptyDoc } = await import("../src/lib/store");
+  const { datasetOf } = await import("../src/lib/repo");
+  const { contaNova } = await import("../src/lib/lembretes");
+  const d = emptyDoc();
+  const c = computeAll(datasetOf(d), "2026-11-30");
+  assert.equal(contaNova(d), true);
+  for (const janela of [9, 11, 13, 15, 17, 19, 21]) {
+    const l = escolherLembrete(c, d, "2026-11-30", janela, { canal: "app", novo: true });
+    assert.equal(l.tipo, "comecar");
+    assert.equal(l.payload.url, "/?comecar=1");
+    assert.match(l.payload.body, /contas fixas e o salário/);
+  }
+  // depois de cadastrar, volta a cobrar o dia, sem falar de WhatsApp para quem não tem
+  const f = fixture();
+  const cf = computeAll(f, "2026-11-12");
+  for (const janela of [9, 11, 13, 15, 17, 19, 21]) {
+    const l = escolherLembrete(cf, { atividade: { dias: {}, ultima: null } as any, sent: [] }, "2026-11-12", janela, { canal: "app" });
+    assert.doesNotMatch(`${l.payload.title} ${l.payload.body}`, /WhatsApp/, `janela ${janela}`);
+  }
+  const admin = escolherLembrete(cf, { atividade: { dias: {}, ultima: null } as any, sent: [] }, "2026-11-12", 11, { canal: "whatsapp" });
+  if (admin.tipo === "dia") assert.match(admin.payload.body, /WhatsApp ou aqui no app/);
+});

@@ -6,7 +6,7 @@ import type { Computed } from "./finance";
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
-import { mutate, readDoc, trimTail, type Doc, type ModoLembrete } from "./store";
+import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
 
 export const JANELAS = [9, 11, 13, 15, 17, 19, 21];
 const POUCAS = [13, 17, 21];
@@ -41,15 +41,48 @@ export function diasSemAtualizar(dias: Record<string, number>, hoje: string): nu
 }
 
 export interface Lembrete {
-  tipo: "guardar" | "conta" | "receber" | "dia" | "mais";
+  tipo: "comecar" | "guardar" | "conta" | "receber" | "dia" | "mais";
   payload: PushPayload;
 }
 
 const MES = (label: string) => label.split(" ")[0].toLowerCase();
 
 /** Escolhe o que cobrar agora, do mais urgente ao mais geral. */
-export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent">, hoje: string, janela: number): Lembrete {
+export interface OpcoesLembrete {
+  /** quem tem o WhatsApp ligado pode anotar por lá; os outros, na conversa do app */
+  canal?: "whatsapp" | "app";
+  /** conta ainda sem contas fixas nem ganho fixo: o lembrete é para começar */
+  novo?: boolean;
+}
+
+/** Conta ainda sem nada cadastrado (sem contas fixas e sem ganho fixo). */
+export const contaNova = (d: Pick<Doc, "recurring" | "incomes">) => d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto);
+
+export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent">, hoje: string, janela: number, opcoes: OpcoesLembrete = {}): Lembrete {
   const m = c.overview.atual;
+  const ondeAnotar = opcoes.canal === "whatsapp" ? "no WhatsApp ou aqui no app" : "na conversa do app";
+
+  // 0) Conta nova: de 2 em 2 horas até cadastrar as contas
+  if (opcoes.novo) {
+    const titulos: Record<number, string> = {
+      9: "Bom dia! Vamos começar?",
+      11: "Falta só um passo para começar",
+      13: "Leva 1 minuto: cadastre suas contas",
+      15: "Seu banqueiro está esperando",
+      17: "Ainda dá tempo hoje",
+      19: "Vamos deixar tudo pronto?",
+      21: "Antes de dormir: 1 minuto",
+    };
+    return {
+      tipo: "comecar",
+      payload: {
+        title: titulos[janela] ?? "Vamos começar?",
+        body: "Cole na conversa suas contas fixas e o salário, uma por linha. Eu cadastro tudo e passo a te avisar das contas.",
+        url: "/?comecar=1",
+        tag: "lembrete",
+      },
+    };
+  }
   const n = doc.atividade.dias[hoje] ?? 0;
   const usados = (tipo: string) => doc.sent.filter((k) => k.startsWith(`lembtipo:${hoje}:${tipo}`)).length;
   const { y, m: mo, d } = parseISO(hoje);
@@ -64,7 +97,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "guardar",
         payload: {
           title: falta === 0 ? "Último dia: quanto você guardou?" : falta === 1 ? "Falta 1 dia: quanto você guardou?" : `Faltam ${falta} dias: quanto você guardou?`,
-          body: `A meta de ${MES(m.label)} é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" no WhatsApp ou toque para anotar.`,
+          body: `A meta de ${MES(m.label)} é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" ${ondeAnotar} ou toque para anotar.`,
           url: "/",
           tag: "lembrete",
         },
@@ -132,8 +165,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     const prefixo = sem >= 1 ? `${sem + 1}º dia sem atualizar. ` : "";
     const textos: Record<number, [string, string]> = {
       9: ["Bom dia. Já gastou algo hoje?", `Café, Uber, padaria: anote agora para não esquecer.${gaste}`],
-      11: ["Seu banqueiro está esperando", `Ainda nada anotado hoje. Mande "gastei 25 no almoço" no WhatsApp.${gaste}`],
-      13: ["E o almoço?", `Anote o que gastou até agora. Leva 5 segundos pelo WhatsApp.${gaste}`],
+      11: ["Seu banqueiro está esperando", `Ainda nada anotado hoje. Mande "gastei 25 no almoço" ${ondeAnotar}.${gaste}`],
+      13: ["E o almoço?", `Anote o que gastou até agora. Leva 5 segundos ${ondeAnotar}.${gaste}`],
       15: ["Atualize o Meu Banqueiro", `Hoje ainda está em branco.${gaste}`],
       17: ["Fim de tarde: o que saiu hoje?", `Anote os gastos do dia.${gaste}`],
       19: ["O dia está quase fechando", `Nada anotado hoje. Gastou algo? Se não, mande "nada hoje".`],
@@ -181,7 +214,8 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
     return { ...base, motivo: "atualizou há menos de 1h30" };
 
   const { c } = await getComputed(hoje);
-  const l = escolherLembrete(c, doc, hoje, janela);
+  const admin = (await usuarioAtual()) === ADMIN;
+  const l = escolherLembrete(c, doc, hoje, janela, { canal: admin ? "whatsapp" : "app", novo: contaNova(doc) });
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   const aparelhos = await pushAll(l.payload);
   if (aparelhos > 0)

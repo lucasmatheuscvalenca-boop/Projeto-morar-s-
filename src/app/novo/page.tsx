@@ -15,7 +15,7 @@ export default function Novo() {
       <TopBar><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></TopBar>
       <header className="a-head"><div><h1>Lançar</h1><div className="sub">Formulário completo. No dia a dia, o botão + é mais rápido.</div></div></header>
       <div className="card stack">
-        <div className="small muted">Escreva do jeito que mandaria no WhatsApp: “gastei 45,90 no mercado”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “guardei 1000”.</div>
+        <div className="small muted">Escreva do seu jeito, como numa conversa: “gastei 45,90 no mercado”, “paguei o telefone”, “recebi 900 do Dr. Silva”, “guardei 1000”.</div>
         <QuickInput />
       </div>
 

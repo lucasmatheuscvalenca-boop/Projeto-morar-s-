@@ -7,6 +7,8 @@ import { faturasDoCartao } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
 import { MODELO_CADASTRO } from "@/lib/modelo";
+import { AvisosCartao } from "./PushManager";
+import { pushConfigured } from "@/lib/push";
 import { souAdmin } from "@/lib/store";
 import { CatIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
@@ -148,6 +150,9 @@ export async function MesView({ mes }: { mes: string }) {
           <IconChevR />
         </Link>
       )}
+
+      {/* Avisos: enquanto este aparelho não recebe */}
+      {ehAtual && <AvisosCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />}
 
       {/* Conta nova: cadastrar tudo colando a lista na conversa */}
       {ehAtual && doc.recurring.length === 0 && !doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto) && (

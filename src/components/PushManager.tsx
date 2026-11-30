@@ -11,7 +11,8 @@ function keyToBytes(base64: string): Uint8Array<ArrayBuffer> {
 
 type State = "carregando" | "sem-suporte" | "instalar-ios" | "negado" | "desligado" | "ligado";
 
-export function PushManager({ publicKey }: { publicKey: string | null }) {
+/** Estado e ações das notificações neste aparelho (usado em Ajustes e no cartão da tela principal). */
+export function usePush(publicKey: string | null) {
   const [state, setState] = useState<State>("carregando");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,11 @@ export function PushManager({ publicKey }: { publicKey: string | null }) {
     setMsg(r?.enviados ? `Enviada para ${r.enviados} ${r.enviados === 1 ? "aparelho" : "aparelhos"}.` : "Nenhum aparelho recebeu.");
     setBusy(false);
   }
+  return { state, msg, busy, ligar, desligar, testar };
+}
 
+export function PushManager({ publicKey }: { publicKey: string | null }) {
+  const { state, msg, busy, ligar, desligar, testar } = usePush(publicKey);
   if (!publicKey) return <div className="notice">Falta configurar as chaves VAPID no servidor (veja o README).</div>;
   if (state === "carregando") return <div className="muted small">Verificando…</div>;
   if (state === "instalar-ios")
@@ -103,6 +108,42 @@ export function PushManager({ publicKey }: { publicKey: string | null }) {
         )}
       </div>
       {msg && <div className="small muted">{msg}</div>}
+    </div>
+  );
+}
+
+/** Cartão na tela principal enquanto este aparelho não recebe os avisos. */
+export function AvisosCartao({ publicKey }: { publicKey: string | null }) {
+  const { state, msg, busy, ligar } = usePush(publicKey);
+  const [escondido, setEscondido] = useState(false);
+  useEffect(() => {
+    try {
+      const ate = Number(localStorage.getItem("mb:avisos-depois") ?? 0);
+      if (ate > Date.now()) setEscondido(true);
+    } catch {}
+  }, []);
+  if (!publicKey || escondido || state === "carregando" || state === "ligado" || state === "sem-suporte") return null;
+  const depois = () => {
+    try {
+      localStorage.setItem("mb:avisos-depois", String(Date.now() + 24 * 3600_000));
+    } catch {}
+    setEscondido(true);
+  };
+  return (
+    <div className="avisos-cartao" role="region" aria-label="Avisos">
+      <b>Ative os avisos</b>
+      {state === "instalar-ios" ? (
+        <span className="sub">No iPhone, os avisos só chegam com o app na Tela de Início: toque em <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b> e abra o app por lá.</span>
+      ) : state === "negado" ? (
+        <span className="sub">Os avisos estão bloqueados neste aparelho. Libere nos ajustes do celular, em Notificações, e abra o app de novo.</span>
+      ) : (
+        <span className="sub">Eu te lembro das contas e de anotar os gastos, de 2 em 2 horas, até você atualizar o dia.</span>
+      )}
+      <div className="btns">
+        {state === "desligado" && <button type="button" className="btn primary" onClick={ligar} disabled={busy}>{busy ? "Ativando…" : "Ativar avisos"}</button>}
+        <button type="button" className="btn" onClick={depois}>Agora não</button>
+      </div>
+      {msg && <span className="sub">{msg}</span>}
     </div>
   );
 }

@@ -715,3 +715,9 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 
 /* passar um ganho para o mês em que ele cai */
 .mover-ganho { display: grid; gap: 6px; margin: 4px 0 10px; }
+
+/* cartão para ativar os avisos */
+.avisos-cartao { display: grid; gap: 6px; background: var(--surface); border: 1.5px solid var(--tint); border-radius: var(--radius); padding: 14px; }
+.avisos-cartao b { font-size: 16px; }
+.avisos-cartao .sub { font-size: 14px; color: var(--muted); }
+.avisos-cartao .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }

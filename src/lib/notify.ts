@@ -5,6 +5,7 @@ import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { waConfig } from "./config";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual } from "./store";
+import { contaNova } from "./lembretes";
 import { enviarProativo } from "./whatsapp";
 
 async function alreadySent(key: string): Promise<boolean> {
@@ -26,9 +27,12 @@ interface Pending {
 
 export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   // Garante o mês que vem também, para as parcelas aparecerem cedo
-  const { c, ds } = await getComputed(today);
+  const { c, ds, doc: docInicio } = await getComputed(today);
   const m = c.overview.atual;
   if (!m) return [];
+  // Conta nova (sem contas fixas nem ganho fixo): números zerados não ajudam; quem cobra o começo são os lembretes de 2 em 2 horas
+  if (contaNova(docInicio)) return [];
+  const ondeAnotar = (await usuarioAtual()) === ADMIN ? "no WhatsApp ou aqui no app" : "na conversa do app";
   const { y, m: mo, d } = parseISO(today);
   const last = daysInMonth(y, mo);
   const out: Pending[] = [];
@@ -82,7 +86,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
 
   // Dia 1: como foi o mês que fechou
   const ant = c.months.find((v) => v.key === addMonths(m.key, -1));
-  if (d === 1 && ant) {
+  if (d === 1 && ant && (ant.ganhos > 0.004 || ant.contas > 0.004)) {
     const gastos = ant.avulsas.filter((b) => !b.fatura).reduce((s2, b) => s2 + b.valor, 0) + ant.comprasCartao.reduce((s2, b) => s2 + b.valor, 0);
     const top = [...ant.porCategoria].sort((p, q) => q.total - p.total)[0];
     out.push({
@@ -111,7 +115,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     });
 
   // Dia 1: o mês novo
-  if (d === 1)
+  if (d === 1 && m.contas > 0.004)
     out.push({
       key: `mes-novo:${m.key}`,
       payload: { title: `${m.label} começou`, body: `Contas do mês: ${money(m.contas)}. Preciso ganhar ${money(m.precisoGanhar)} (${m.diasUteis} dias úteis).`, url, tag: "mes" },
@@ -125,10 +129,10 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     });
 
   // Último dia: lembrar de anotar quanto guardou
-  if (d === last && !(m.guardado && m.guardado > 0))
+  if (d === last && !(m.guardado && m.guardado > 0) && m.guardadoPrevisto > 0.004)
     out.push({
       key: `guardar:${m.key}`,
-      payload: { title: "Quanto você guardou este mês?", body: `A meta de 30% é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" no WhatsApp.`, url, tag: "guardar" },
+      payload: { title: "Quanto você guardou este mês?", body: `A meta de 30% é ${money(m.guardadoPrevisto)}. Mande "guardei 1000" ${ondeAnotar}.`, url, tag: "guardar" },
     });
 
   // Mês no vermelho: mesmo recebendo tudo, as contas + o que vai guardar passam dos ganhos

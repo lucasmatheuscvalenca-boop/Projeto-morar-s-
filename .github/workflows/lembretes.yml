@@ -4,8 +4,8 @@ name: Lembretes
 
 on:
   schedule:
-    - cron: "7 12-23 * * *" # 9h às 20h em Recife (UTC-3)
-    - cron: "7 0 * * *" # 21h em Recife
+    - cron: "37 12-23 * * *" # 9h às 20h em Recife (UTC-3); reserva dos agendamentos da Vercel
+    - cron: "37 0 * * *" # 21h em Recife
   workflow_dispatch:
 
 permissions: {}
