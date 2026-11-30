@@ -80,3 +80,19 @@ test("os dados iniciais (DADOS_INICIAIS) nunca vão para outra pessoa", async ()
   }
   await assert.rejects(() => readDocDe("../dados"), /pessoa inválida/);
 });
+
+test("num pedido sem sessão ninguém é o administrador: não lê e não grava nada", async () => {
+  const { ADMIN, BLOQUEADO, usuarioDaSessao, readDocDe, comUsuario, readDoc, mutate } = await import("../src/lib/store");
+  const { makeSession } = await import("../src/lib/auth");
+  assert.equal(await usuarioDaSessao(undefined), BLOQUEADO, "sem cookie");
+  assert.equal(await usuarioDaSessao("lixo.qualquer"), BLOQUEADO, "cookie inválido");
+  assert.equal(await usuarioDaSessao(await makeSession()), ADMIN, "com a sessão do administrador");
+  // bloqueado não enxerga os dados do administrador e não consegue gravar
+  const doAdmin = await readDocDe(ADMIN);
+  await comUsuario(BLOQUEADO, async () => {
+    const d = await readDoc();
+    assert.equal(d.bills.length, 0);
+    assert.ok(doAdmin.bills.length > 0, "o administrador tem lançamentos");
+    await assert.rejects(() => mutate((x) => { x.bills = []; }), /Sessão encerrada/);
+  });
+});

@@ -25,7 +25,7 @@ import {
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { ADMIN, BLOQUEADO, exigirAdmin, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, type UndoOp } from "@/lib/store";
+import { ADMIN, BLOQUEADO, backupDoc, exigirAdmin, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
@@ -460,11 +460,14 @@ export async function deleteHolidayAction(f: FormData) {
 }
 
 export async function importAction(_: { msg?: string; erro?: string } | undefined, f: FormData) {
+  if ((await usuarioAtual()) === BLOQUEADO) return { erro: "Entre de novo." };
   try {
     const file = f.get("arquivo");
     let text = str(f, "json");
     if (file && typeof file === "object" && "text" in file && (file as File).size > 0) text = await (file as File).text();
     if (!text) return { erro: "Escolha o arquivo de backup (.json)." };
+    // cópia de segurança do que existe antes de substituir
+    await backupDoc(`antes-de-importar-${new Date().toISOString().replace(/[:.]/g, "-")}`);
     await importBackup(JSON.parse(text));
     done();
     return { msg: "Dados importados." };

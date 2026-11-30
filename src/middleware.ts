@@ -5,7 +5,13 @@ const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/api\/saude$/, /^\
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (PUBLIC.some((r) => r.test(pathname))) return NextResponse.next();
+  if (PUBLIC.some((r) => r.test(pathname))) {
+    // ações do app só passam sem sessão na tela de entrada (o próprio login); nas outras rotas abertas, nunca
+    if (req.method === "POST" && req.headers.has("next-action") && !pathname.startsWith("/login")) {
+      return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
+    }
+    return NextResponse.next();
+  }
 
   // Na Vercel os dados ficam no Blob: sem ele conectado, avisa em vez de quebrar
   if (process.env.VERCEL && !process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) {

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, usuarioAtual } from "@/lib/store";
+import { COOKIE } from "@/lib/auth";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
 import { AnelAnimado } from "@/components/AnelAnimado";
@@ -47,15 +48,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const conversaFechada = jar.get("mb_conversa")?.value !== "aberta";
   // pessoa desativada ou senha trocada em outro aparelho: sai e pede para entrar de novo
   const uid = await usuarioAtual();
-  if (uid === BLOQUEADO) redirect("/sair");
+  const logado = uid !== BLOQUEADO;
+  if (!logado && jar.get(COOKIE)?.value) redirect("/sair");
   const whatsapp = uid === ADMIN;
-  const casa = await temCasa().catch(() => false);
+  const casa = logado ? await temCasa().catch(() => false) : false;
   return (
     <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined}>
       <body>
-        <Nav whatsapp={whatsapp} casa={casa} />
+        {/* sem sessão (tela de entrada): sem menu e sem conversa */}
+        {logado && <Nav whatsapp={whatsapp} casa={casa} />}
         <div className="app-main">{children}</div>
-        <Rail whatsapp={whatsapp} />
+        {logado && <Rail whatsapp={whatsapp} />}
         <SwRegister />
         <AnelAnimado />
         <AvisoSemInternet />

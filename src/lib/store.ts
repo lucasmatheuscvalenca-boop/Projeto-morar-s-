@@ -457,7 +457,11 @@ export async function listarUsuarios(fresco = false): Promise<Usuario[]> {
   return lista;
 }
 
-/** Quem está usando agora: contexto explícito, senão o cookie da sessão, senão o administrador (sem sessão: webhook, cron, testes). */
+/**
+ * Quem está usando agora: o contexto explícito (cron, WhatsApp, atalho: `comUsuario`), senão o cookie da sessão.
+ * Num pedido sem sessão válida ninguém é o administrador: fica BLOQUEADO (não lê nada e não grava).
+ * Fora de um pedido (scripts e testes) vale o administrador.
+ */
 export async function usuarioAtual(): Promise<string> {
   const ctx = contexto.getStore();
   if (ctx) return ctx;
@@ -468,8 +472,16 @@ export async function usuarioAtual(): Promise<string> {
   } catch {
     return ADMIN;
   }
+  return usuarioDaSessao(valor);
+}
+
+/** A pessoa de um cookie de sessão; sem sessão válida, BLOQUEADO. */
+export async function usuarioDaSessao(valor: string | undefined): Promise<string> {
+  // só no computador de desenvolvimento, sem senha configurada, o app abre direto (igual ao middleware)
+  if (!process.env.APP_PASSWORD && process.env.NODE_ENV !== "production") return ADMIN;
   const s = await lerSessao(valor);
-  if (!s || s.uid === ADMIN) return ADMIN;
+  if (!s) return BLOQUEADO;
+  if (s.uid === ADMIN) return ADMIN;
   const u = (await listarUsuarios()).find((x) => x.id === s.uid);
   return u && u.ativo && u.versao === s.versao ? u.id : BLOQUEADO;
 }
