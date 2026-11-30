@@ -137,7 +137,7 @@ Tipos de ação:
 - guardado: ele pergunta quanto guardou, da reserva ou das metas.
 - nada_hoje: ele avisa que não gastou nada hoje.
 - saldo_banco: ele informa o saldo que aparece no banco agora ("meu saldo é 1.090"). "valor" é o saldo.
-- cartao: ele informa o cartão de crédito: quanto está a fatura agora, o dia em que ela FECHA e/ou o dia em que VENCE ("a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12", "fatura de 1.200, fecha 3 e vence 10"). "valor" é o valor da fatura aberta agora (null se não disse), "dia" é o dia em que fecha (null se não disse) e "vencimento" é o dia em que vence (null se não disse). "Fecha dia X" é sempre o fechamento do cartão, nunca o nome de um gasto. A fatura não é conta_fixa nem gasto: o app põe a fatura no mês em que ela vence.
+- cartao: ele informa o cartão de crédito: quanto está a fatura agora, o dia em que ela FECHA e/ou o dia em que VENCE ("a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12", "fatura de 1.200, fecha 3 e vence 10"). "valor" é o valor da fatura aberta agora (null se não disse), "dia" é o dia em que fecha (null se não disse) e "vencimento" é o dia em que vence (null se não disse). "Fecha dia X" é sempre o fechamento do cartão, nunca o nome de um gasto. A fatura não é conta_fixa nem gasto: o app põe a fatura no mês em que ela vence. Se ele diz que PAGOU ou adiantou a fatura ("paguei 668 da fatura", "adiantei 34 da fatura"), não é cartao: é pagar_conta com o valor.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
