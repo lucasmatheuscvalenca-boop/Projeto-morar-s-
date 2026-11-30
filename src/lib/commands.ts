@@ -443,9 +443,12 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     }
     case "contaFixa": {
       const atual = Math.max(1, Math.min(it.parcelaAtual ?? 1, it.parcelas ?? 1));
-      const inicioKey = addMonths(cur.key, -(atual - 1));
+      // "a partir de dezembro": começa naquele mês, não neste
+      const base = it.aPartirDe && it.aPartirDe > cur.key ? it.aPartirDe : cur.key;
+      if (base !== cur.key) ops.ensureMonth(d, base);
+      const inicioKey = addMonths(base, -(atual - 1));
       const dados = { conta: it.conta.slice(0, 60), valor: it.valor, inicio: `${inicioKey}-01`, parcelas: it.parcelas, tipo: it.parcelas ? ("Parcela" as const) : ("Fixa" as const), dia: it.dia };
-      const mesma = d.recurring.find((r) => fold(r.conta).trim() === fold(dados.conta).trim() && ativaNoMes(r, cur.key));
+      const mesma = d.recurring.find((r) => fold(r.conta).trim() === fold(dados.conta).trim() && ativaNoMes(r, base));
       let undo: UndoOp[];
       let era = "";
       if (mesma) {
@@ -455,9 +458,10 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       } else undo = ops.addRecurring(d, { ...dados, categoria: null }).undo;
       const fim = it.parcelas ? monthShort(addMonths(inicioKey, it.parcelas - 1)).toLowerCase() : "";
       const quanto = !it.parcelas ? money(it.valor) : atual > 1 ? `parcela ${atual} de ${it.parcelas}, ${money(it.valor)}` : `${it.parcelas}x de ${money(it.valor)}`;
-      const texto = `${dados.conta} · ${quanto}${dados.dia ? ` · dia ${dados.dia}` : ""}${fim ? ` · até ${fim}` : ""}${mesma ? ` · atualizada${era}` : ""}`;
-      const passou = Boolean(dados.dia && cur.key === monthKeyOf(today) && dados.dia < parseISO(today).d);
-      return { line: texto, undo, month: cur.key, cadastro: { grupo: "conta", texto, mensal: it.valor, nome: dados.conta, passou } };
+      const desde = base !== cur.key ? ` · a partir de ${monthName(base).toLowerCase()}` : "";
+      const texto = `${dados.conta} · ${quanto}${dados.dia ? ` · dia ${dados.dia}` : ""}${fim ? ` · até ${fim}` : ""}${desde}${mesma ? ` · atualizada${era}` : ""}`;
+      const passou = Boolean(dados.dia && base === monthKeyOf(today) && dados.dia < parseISO(today).d);
+      return { line: texto, undo, month: base, cadastro: { grupo: "conta", texto, mensal: it.valor, nome: dados.conta, passou } };
     }
     case "ganhoFixo": {
       // ganho parcelado que acaba (alguém paga em parcelas): um ganho em cada mês, sem passar para os meses seguintes
@@ -481,28 +485,32 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       }
       const descricao = it.descricao.slice(0, 60);
       const mesmo = (k: string) => d.incomes.find((i) => i.month === k && i.tipo === "Fixo" && !i.auto && fold(i.descricao).trim() === fold(descricao).trim());
-      const meses = d.months.map((m) => m.key).filter((k) => k >= cur.key);
-      if (!meses.includes(cur.key)) meses.unshift(cur.key);
+      // "a partir de dezembro": começa naquele mês, não neste
+      const base = it.aPartirDe && it.aPartirDe > cur.key ? it.aPartirDe : cur.key;
+      if (base !== cur.key) ops.ensureMonth(d, base);
+      const meses = d.months.map((m) => m.key).filter((k) => k >= base);
+      if (!meses.includes(base)) meses.unshift(base);
       const undo: UndoOp[] = [];
       let era = "";
       const dia = it.dia ? Math.min(28, it.dia) : null;
       for (const k of meses) {
         const ja = mesmo(k);
         if (ja) {
-          if (k === cur.key && ja.ganhoManual != null && Math.abs(ja.ganhoManual - it.valor) > 0.005) era = ` (era ${money(ja.ganhoManual)})`;
+          if (k === base && ja.ganhoManual != null && Math.abs(ja.ganhoManual - it.valor) > 0.005) era = ` (era ${money(ja.ganhoManual)})`;
           undo.push(...ops.updateIncome(d, ja.id, { ganhoManual: it.valor, ...(dia ? { dia } : {}) }));
         } else undo.push(...ops.addIncome(d, { month: k, descricao, tipo: "Fixo", valorSistema: null, ganhoManual: it.valor, status: "Pendente", valorRecebido: null, obs: null, ...(dia ? { dia } : {}) }));
       }
-      const atualizado = Boolean(mesmo(cur.key)) && undo.every((u) => u.op === "restoreIncome");
+      const atualizado = Boolean(mesmo(base)) && undo.every((u) => u.op === "restoreIncome");
       if (nomeBeneficio(descricao)) d.confirmarVR = false;
       // o dia do VR/VA fica só nele; o do salário também vira o dia padrão do fixo
       if (dia && !nomeBeneficio(descricao) && d.settings.diaFixo !== dia) {
         undo.push({ op: "setDiaFixo", value: d.settings.diaFixo });
         d.settings.diaFixo = dia;
       }
-      const texto = `${descricao} · ${money(it.valor)}${dia ? ` · cai dia ${dia}` : ""}${atualizado ? ` · atualizado${era}` : ""}`;
-      const passou = Boolean(dia && cur.key === monthKeyOf(today) && dia < parseISO(today).d);
-      return { line: texto, undo, month: cur.key, cadastro: { grupo: "ganho", texto, mensal: it.valor, nome: descricao, passou } };
+      const desde = base !== cur.key ? ` · a partir de ${monthName(base).toLowerCase()}` : "";
+      const texto = `${descricao} · ${money(it.valor)}${dia ? ` · cai dia ${dia}` : ""}${desde}${atualizado ? ` · atualizado${era}` : ""}`;
+      const passou = Boolean(dia && base === monthKeyOf(today) && dia < parseISO(today).d);
+      return { line: texto, undo, month: base, cadastro: { grupo: "ganho", texto, mensal: it.valor, nome: descricao, passou } };
     }
     case "cartao": {
       // o cartão de crédito pela conversa: fechamento, vencimento e a fatura que está aberta agora

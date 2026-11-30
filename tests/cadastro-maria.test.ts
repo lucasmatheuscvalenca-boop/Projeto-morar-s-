@@ -122,3 +122,23 @@ test("Hoje é o dia do gasto, não o dia em que foi anotado", async () => {
   assert.equal(diaDoGasto({ month: "2026-11", dia: 4, createdAt: "2026-11-30T15:00:00Z" }), "2026-11-04");
   assert.equal(diaDoGasto({ month: "2026-11", dia: null, createdAt: "2026-11-30T15:00:00Z" }), "2026-11-30");
 });
+
+test("Ganho e conta 'a partir de dezembro' não entram em novembro", async () => {
+  const { comUsuario, readDoc, mutate } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { ops } = await import("../src/lib/repo");
+  const { executarParaTeste } = await import("../src/lib/commands");
+  const r = await criarUsuario("Eli", "eli", "senha-do-eli");
+  await comUsuario(r.usuario!.id, async () => {
+    await mutate((d) => ops.ensureMonth(d, "2026-11"));
+    await executarParaTeste({ kind: "ganhoFixo", descricao: "VR (vale-refeição)", valor: 1150, dia: 1, aPartirDe: "2026-12" }, T);
+    await executarParaTeste({ kind: "contaFixa", conta: "Mainha", valor: 400, dia: 1, parcelas: null, aPartirDe: "2026-12" }, T);
+    let d = await readDoc();
+    assert.ok(!d.incomes.some((i) => i.month === "2026-11" && i.descricao.startsWith("VR")), "sem VR em novembro");
+    assert.ok(d.incomes.some((i) => i.month === "2026-12" && i.descricao.startsWith("VR") && i.ganhoManual === 1150));
+    assert.equal(d.recurring.find((x) => x.conta === "Mainha")?.inicio, "2026-12-01");
+    await mutate((x) => ops.ensureMonth(x, "2027-01"));
+    d = await readDoc();
+    assert.ok(d.incomes.some((i) => i.month === "2027-01" && i.descricao.startsWith("VR")), "janeiro herda o VR");
+  });
+});

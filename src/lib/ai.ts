@@ -144,7 +144,7 @@ Tipos de ação:
 
 Regras:
 - "valor" é um número em reais: "45,90" -> 45.9; "1.500" -> 1500; "1,5 mil" ou "1,5k" -> 1500.
-- "data" no formato AAAA-MM-DD, só para gasto e pagar_conta; null quando ele não falou de data (vale hoje).
+- "data" no formato AAAA-MM-DD, para gasto e pagar_conta (null quando ele não falou de data: vale hoje). Em conta_fixa e ganho_fixo, "data" é o dia 1 do mês em que começa, quando ele diz que só começa depois ("a partir de dezembro", "começo a receber em dezembro"); senão null.
 - "parcelas": em quantas vezes foi uma compra no cartão ("em 3x" -> 3), ou, em conta_fixa, quantas parcelas faltam; null quando não se aplica.
 - "dia" e "parcela_atual": só para conta_fixa e ganho_fixo ("dia" também para cartao, o fechamento); null nos outros. "vencimento" só para cartao.
 - A pessoa escreve do jeito dela, sem formato: entenda pelo sentido. Uma mensagem pode misturar cadastro, gastos e o cartão; devolva uma ação para cada coisa.
@@ -254,12 +254,13 @@ export async function aiParse(
         break;
       case "conta_fixa": {
         if (!valor) break;
+        const aPartirDe = validDate(a.data) && a.data!.slice(0, 7) > monthKeyOf(ctx.today) ? a.data!.slice(0, 7) : undefined;
         const dia = a.dia != null && a.dia >= 1 && a.dia <= 31 ? Math.round(a.dia) : null;
         const parcelas = a.parcelas != null && a.parcelas >= 1 && a.parcelas <= 240 ? Math.round(a.parcelas) : null;
         const atual = parcelas && a.parcela_atual != null && a.parcela_atual > 1 && a.parcela_atual <= parcelas ? Math.round(a.parcela_atual) : null;
         // VR/VA é dinheiro que entra: cadastra como ganho fixo, mesmo que tenha vindo como conta
-        if (nomeBeneficio(desc)) intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc)!, valor, dia });
-        else intents.push({ kind: "contaFixa", conta: desc || "Conta fixa", valor, dia, parcelas, ...(atual ? { parcelaAtual: atual } : {}) });
+        if (nomeBeneficio(desc)) intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc)!, valor, dia, ...(aPartirDe ? { aPartirDe } : {}) });
+        else intents.push({ kind: "contaFixa", conta: desc || "Conta fixa", valor, dia, parcelas, ...(atual ? { parcelaAtual: atual } : {}), ...(aPartirDe ? { aPartirDe } : {}) });
         break;
       }
       case "ganho_fixo": {
@@ -267,7 +268,8 @@ export async function aiParse(
         const dia = a.dia != null && a.dia >= 1 && a.dia <= 31 ? Math.round(a.dia) : null;
         const parcelas = a.parcelas != null && a.parcelas >= 1 && a.parcelas <= 120 ? Math.round(a.parcelas) : null;
         const atual = parcelas && a.parcela_atual != null && a.parcela_atual >= 1 ? Math.round(a.parcela_atual) : null;
-        intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc) ?? (desc || "Salário"), valor, dia, ...(parcelas ? { parcelas, parcelaAtual: atual } : {}) });
+        const aPartirDe = validDate(a.data) && a.data!.slice(0, 7) > monthKeyOf(ctx.today) ? a.data!.slice(0, 7) : undefined;
+        intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc) ?? (desc || "Salário"), valor, dia, ...(parcelas ? { parcelas, parcelaAtual: atual } : {}), ...(aPartirDe ? { aPartirDe } : {}) });
         break;
       }
       case "cartao": {

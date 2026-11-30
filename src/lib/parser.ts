@@ -16,9 +16,9 @@ export type Intent =
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string }
   | { kind: "contrato"; cliente: string; valor: number }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
-  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number }
+  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string }
   /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
-  | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null; /** ganho parcelado que acaba: quantas faltam (contando a próxima) */ parcelas?: number | null; /** qual é a próxima parcela ("a 2ª de 3") */ parcelaAtual?: number | null }
+  | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null; /** ganho parcelado que acaba: quantas faltam (contando a próxima) */ parcelas?: number | null; /** qual é a próxima parcela ("a 2ª de 3") */ parcelaAtual?: number | null; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
   /** Cartão de crédito: dia em que fecha, dia em que vence e/ou o valor da fatura que está aberta agora. */
   | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null }
