@@ -55,7 +55,7 @@ export default async function Extrato() {
                       gatilho={
                         <>
                           <CatIcon cat={l.b.cat} />
-                          <span className="nome">{l.b.conta} {l.b.origem === "whatsapp" && <IconWhats />}<span className="sub">{l.b.cat}{l.b.noCartao ? " · no cartão" : ""}{!l.b.pago && !l.b.noCartao ? " · a pagar" : ""}</span></span>
+                          <span className="nome">{l.b.conta} {l.b.origem === "whatsapp" && <IconWhats />}<span className="sub">{l.b.cat}{l.b.banco ? ` · ${l.b.banco}` : ""}{l.b.noCartao ? " · no cartão" : ""}{!l.b.pago && !l.b.noCartao ? " · a pagar" : ""}</span></span>
                           <span className="r"><Valor texto={money(l.b.valor)} /></span>
                         </>
                       }

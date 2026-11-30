@@ -15,7 +15,7 @@ const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
-    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir",
+    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
@@ -44,6 +44,8 @@ const Grupo = z.object({
   ocorrencias: z.array(z.object({ data: z.string(), valor: z.number() })),
 });
 const Extrato = z.object({
+  /** o banco do extrato (Nubank, Itaú, Inter...), se aparecer; senão null */
+  banco: z.string().nullable(),
   grupos: z.array(Grupo),
   /** os lançamentos do mês de hoje, um a um (para lançar os gastos que ainda não estão anotados) */
   lancamentos_do_mes: z.array(z.object({
@@ -100,7 +102,7 @@ function lancamentosDoExtrato(l: z.infer<typeof Extrato>["lancamentos_do_mes"]) 
 }
 
 /** Extrato colado em texto: os grupos (o que se repete) e os lançamentos do mês. */
-export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; model: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; costUsd: number }> {
+export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; model: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; banco: string | null; costUsd: number }> {
   // cabe nos 60 segundos da Vercel, com folga para gravar o resultado
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: 50_000, maxRetries: 0 });
   const res = await client.messages.parse({
@@ -112,7 +114,7 @@ export async function aiExtrato(texto: string, today: string, opts: { apiKey: st
   });
   const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
   if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
-  return { grupos: gruposDoExtrato(res.parsed_output.grupos), lancamentos: lancamentosDoExtrato(res.parsed_output.lancamentos_do_mes), costUsd };
+  return { grupos: gruposDoExtrato(res.parsed_output.grupos), lancamentos: lancamentosDoExtrato(res.parsed_output.lancamentos_do_mes), banco: res.parsed_output.banco?.trim() || null, costUsd };
 }
 
 export interface AiContext {
@@ -156,6 +158,7 @@ Tipos de ação:
 - cartao: ele informa o cartão de crédito: quanto está a fatura agora, o dia em que ela FECHA e/ou o dia em que VENCE ("a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12", "fatura de 1.200, fecha 3 e vence 10"). "valor" é o valor da fatura aberta agora (null se não disse), "dia" é o dia em que fecha (null se não disse) e "vencimento" é o dia em que vence (null se não disse). "Fecha dia X" é sempre o fechamento do cartão, nunca o nome de um gasto. A fatura não é conta_fixa nem gasto: o app põe a fatura no mês em que ela vence. Se ele diz que PAGOU ou adiantou a fatura ("paguei 668 da fatura", "adiantei 34 da fatura"), não é cartao: é pagar_conta com o valor.
 - apagar: ele quer APAGAR um lançamento que já está anotado e está errado ou não é dele ("apaga o ganho da Dock", "tira o rendimento de 0,26", "os ingressos não são meus, apaga de dezembro e janeiro", "apaga a conta fixa da academia"). "alvo" é ganho, gasto ou conta_fixa; "descricao" é o nome do lançamento como está anotado (use o nome exato das listas abaixo quando combinar); "valor" é o valor dele, se ele disse (ajuda a achar); "data" é o dia (ou o dia 1 do mês) do lançamento, se ele disse o mês ou o dia; senão null. Um apagar para cada mês ("de dezembro e janeiro" são dois).
 - corrigir: ele quer MUDAR um lançamento que já está anotado: o valor, o nome ou o dia ("o pix do Cesar do dia 3 foi 140, não 508", "o ganho de 250 é do óculos, não dos ingressos", "a Daniele é 409,80"). "alvo", "descricao", "valor" (o valor que está anotado, se ele disse) e "data" como no apagar; "valor_novo" é o valor certo (null se não muda) e "descricao_nova" o nome certo (null se não muda). Se ele está dizendo que uma conta fixa é parcelada ("a Daniele é parcela 2 de 3"), isso é conta_fixa, não corrigir.
+- repasse: dinheiro de passagem. Entrou dinheiro que não é dele e vai (ou já foi) para outra pessoa ("os 368 do Lucas são para o meu pai", "o pix de 200 da Ana era pra minha mãe", "esse dinheiro dos ingressos não é meu, passei pro painho"). "valor" é quanto; "descricao" é de quem ou de que veio (use o nome exato do ganho da lista quando combinar); "descricao_nova" é para quem vai ("meu pai"). Não é apagar: o dinheiro existiu, só não conta.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -168,7 +171,7 @@ Regras:
 - A pessoa escreve do jeito dela, sem formato: entenda pelo sentido. Uma mensagem pode misturar cadastro, gastos e o cartão; devolva uma ação para cada coisa.
 - Uma lista colada de contas, sem dizer que pagou, é cadastro (conta_fixa), não gasto. "No cartão em 3x" continua sendo gasto no cartão.
 - Uma mensagem pode ter várias ações ("gastei 50 no mercado e 20 na farmácia" são dois gastos).
-- Campos que não se aplicam ficam null (e "no_cartao" false). "alvo", "valor_novo" e "descricao_nova" só para apagar e corrigir.
+- Campos que não se aplicam ficam null (e "no_cartao" false). "alvo" e "valor_novo" só para apagar e corrigir; "descricao_nova" só para corrigir e repasse.
 - Apagar e corrigir mexem no que JÁ está anotado; gasto, recebimento e os cadastros anotam coisa nova. "Não gastei 508, foram 140" é corrigir; "esse dinheiro não é meu" sobre um ganho anotado é apagar.`;
 
 function promptDoDia(ctx: AiContext): string {
@@ -213,7 +216,7 @@ export async function aiParse(
   text: string,
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo },
-): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato> }> {
+): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato>; banco?: string | null }> {
   // tudo precisa caber nos 60 segundos da Vercel: texto tem 2 tentativas de 24 s; foto e extrato, uma de 50 s
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.anexo ? 50_000 : 24_000, maxRetries: opts.anexo ? 0 : 1 });
   const content: Anthropic.ContentBlockParam[] | string = opts.anexo
@@ -253,7 +256,7 @@ export async function aiParse(
   const extratoLido = (out as { extrato?: z.infer<typeof Extrato> | null }).extrato;
   const ext = extratoLido ? gruposDoExtrato(extratoLido.grupos) : [];
   const lancs = extratoLido ? lancamentosDoExtrato(extratoLido.lancamentos_do_mes ?? []) : [];
-  if (ext.length || lancs.length) return { intents: [], costUsd, extrato: ext, lancamentos: lancs };
+  if (ext.length || lancs.length) return { intents: [], costUsd, extrato: ext, lancamentos: lancs, banco: extratoLido?.banco?.trim() || null };
 
   const intents: Intent[] = [];
   for (const a of out.acoes) {
@@ -338,6 +341,9 @@ export async function aiParse(
         break;
       case "posso_gastar":
         if (valor) intents.push({ kind: "possoGastar", valor, descricao: desc || null });
+        break;
+      case "repasse":
+        intents.push({ kind: "repasse", valor, de: desc || null, para: (a.descricao_nova ?? "").trim() || null });
         break;
       case "nada_hoje":
         intents.push({ kind: "nada" });

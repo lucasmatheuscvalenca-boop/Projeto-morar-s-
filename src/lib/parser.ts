@@ -4,6 +4,7 @@
 
 import { addDays, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { parseValor } from "./money";
+import { saldoPorBanco } from "./bancos";
 import { capitalize, fold } from "./text";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 
@@ -26,12 +27,14 @@ export type Intent =
   | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null }
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
   | { kind: "possoGastar"; valor: number; descricao: string | null }
-  | { kind: "saldo"; valor: number }
+  | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
   /** apagar um lançamento que está errado ("apaga o ganho da Dock", "tira os ingressos de dezembro") */
   | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Cesar do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null }
   | { kind: "lancarDiferenca" }
+  /** Dinheiro de passagem: "os 368 do Lucas são para o meu pai" (entrou e sai para outra pessoa; não conta) */
+  | { kind: "repasse"; valor: number | null; de: string | null; para: string | null }
   | { kind: "desfazer" }
   | { kind: "nada" }
   | { kind: "ajuda" }
@@ -393,6 +396,29 @@ function lerCartao(f: string): Intent | null {
   return { kind: "cartao", fechamento, vencimento, fatura: a && a.valor >= 1 ? a.valor : null };
 }
 
+const V_REP = "(?:r\\$\\s*)?(\\d[\\d.]*(?:,\\d{1,2})?)(?:\\s*reais)?";
+const RE_REPASSE = [
+  // "os 368 do Lucas são para o meu pai", "o pix de 200 da Ana era pra minha mãe", "368 dos ingressos vão pro painho"
+  new RegExp(`^(?:(?:os|o|a|as)\\s+)?(?:pix\\s+(?:de\\s+)?)?${V_REP}\\s+(?:que (?:recebi|entrou|caiu)\\s+)?(?:d[oa]s?|de)\\s+(.+?)\\s+(?:sao|e|era|eram|vai|vao|foi|foram|ja foi|ja foram)\\s+(?:so\\s+)?(?:repasse\\s+)?(?:pra|para|pro|pros|do|da|de)\\s+(.+?)[.!]*$`),
+  // "dinheiro de passagem: 368 do Lucas para o meu pai"
+  new RegExp(`^(?:e\\s+)?dinheiro de passagem\\s*:?\\s*${V_REP}\\s+(?:d[oa]s?|de)\\s+(.+?)\\s+(?:pra|para|pro)\\s+(.+?)[.!]*$`),
+];
+
+/** "os 368 do Lucas são para o meu pai": entrou dinheiro que não é da pessoa e vai para outra. */
+function lerRepasse(f: string, raw: string): Intent | null {
+  for (const re of RE_REPASSE) {
+    const m = f.trim().match(re);
+    if (!m) continue;
+    const valor = parseValor(m[1]);
+    // os nomes como a pessoa escreveu (com acento): mesmas posições no texto original
+    const ini = (s: string) => raw.trim().slice(f.trim().indexOf(s), f.trim().indexOf(s) + s.length).trim();
+    const semArtigo = (s: string) => s.replace(/^(o|a|os|as)\s+/i, "").trim();
+    const de = semArtigo(ini(m[2])).replace(/^(meu|minha|meus|minhas)\s+/i, "");
+    return { kind: "repasse", valor: valor ?? null, de: de || null, para: semArtigo(ini(m[3])) || null };
+  }
+  return null;
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const raw = (text ?? "").trim();
   if (!raw) return [{ kind: "ajuda" }];
@@ -401,6 +427,12 @@ export function parseMessage(text: string, today: string): Intent[] {
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
   if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
+  // "os 368 do Lucas são para o meu pai": dinheiro de passagem
+  const rep = lerRepasse(f, raw);
+  if (rep) return [rep];
+  // "saldo Itaú 0, Nubank 0, Inter 120": soma e guarda cada banco
+  const bancos = saldoPorBanco(raw);
+  if (bancos) return [{ kind: "saldo", valor: Math.round(bancos.reduce((a, b) => a + b.valor, 0) * 100) / 100, bancos }];
   if (RE.saldo.test(f)) {
     const a = pickAmount(findAmounts(f), f);
     if (a) return [{ kind: "saldo", valor: a.valor }];

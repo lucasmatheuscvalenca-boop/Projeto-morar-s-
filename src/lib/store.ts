@@ -183,6 +183,12 @@ export interface Doc {
   /** O que o extrato acabou de cadastrar, numerado, para a pessoa conferir na conversa ("sim" ou "tira o 3"). */
   /** Fatura do cartão informada na conversa, esperando o dia do vencimento para entrar no mês certo. */
   cartaoPendente?: { fatura?: number | null; fechamento?: number | null; vencimento?: number | null; em: string };
+  /** Começo guiado: a pessoa disse que não usa cartão de crédito. */
+  semCartao?: boolean;
+  /** Começo guiado: dia em que terminou os quatro passos. */
+  comecoFeito?: string;
+  /** Lista grande colada na conversa, esperando "sim" para gravar (ou "tira o 2"). */
+  listaPendente?: { em: string; intents: import("./parser").Intent[] };
   revisaoExtrato?: { em: string; itens: { n: number; grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] };
   /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */
   extrato?: ExtratoLido;
@@ -244,6 +250,8 @@ export interface ConferenciaSaldo {
   /** Diferença encontrada nesta conferência (null na primeira) e se já foi lançada. */
   diferenca?: number | null;
   lancada?: boolean;
+  /** o saldo de cada banco, quando a pessoa mandou separado */
+  bancos?: { nome: string; valor: number }[];
 }
 
 export interface MensagemConversa {

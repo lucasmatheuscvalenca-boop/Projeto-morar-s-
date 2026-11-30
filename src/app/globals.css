@@ -1182,3 +1182,18 @@ span.tick { cursor: default; }
 .saude-erros { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .saude-erros li { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .saude-erros li:last-child { border-bottom: 0; padding-bottom: 0; }
+
+/* Dinheiro de passagem: na lista de ganhos, apagado e sem contar */
+.sl.passagem .sl-n, .sl.passagem .sl-v { color: var(--muted); }
+form.inline { display: inline; }
+/* botão com cara de link (ações pequenas dentro de uma linha) */
+.btn-texto { background: none; border: 0; padding: 12px 2px; margin: -12px 0; font: inherit; color: var(--tint); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Começo guiado: o passo da vez em destaque; na conversa, a barra no topo */
+.pp.pp-agora .pp-txt { font-weight: 600; }
+.pp.pp-agora .pp-v { border-color: var(--tint); color: var(--tint); }
+.pp form { margin-left: auto; }
+.pp .btn-texto { font-size: 15px; text-decoration: none; }
+.guia { padding: 10px 16px 8px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.guia-t { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
+.guia-t span { color: var(--muted); }

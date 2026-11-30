@@ -80,6 +80,7 @@ export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: s
           </label>
         )}
         <label className="field full"><span>Observações</span><input className="input" name="obs" defaultValue={i?.obs ?? ""} /></label>
+        {!i?.auto && <label className="check full"><input type="checkbox" name="repasse" /> Dinheiro de passagem (não é meu: vai para outra pessoa e não conta)</label>}
       </div>
       {i && !i.auto && i.falta > 0.004 && (
         <div className="mover-ganho">
@@ -115,6 +116,8 @@ export function BillEdit({ b }: { b: BillView }) {
         <label className="check"><input type="checkbox" name="pago" defaultChecked={b.pago} /> Pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" defaultChecked={b.noCartao} /> Compra no cartão (vai para a fatura)</label>
         <label className="field"><span>Parcelas no cartão</span><input className="input" name="parcelas" inputMode="numeric" defaultValue={b.parcelas ?? ""} placeholder="1" /></label>
+        <label className="check full"><input type="checkbox" name="repasse" /> Dinheiro de passagem (era de outra pessoa; não conta como gasto)</label>
+        {b.banco && <div className="small muted full">Veio do extrato do {b.banco}.</div>}
       </div>
       <div className="btns">
         <button className="btn primary">Salvar</button>

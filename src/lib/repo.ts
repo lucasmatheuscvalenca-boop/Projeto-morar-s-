@@ -25,10 +25,11 @@ export function datasetOf(d: Doc): Dataset {
   const conta = (k: string) => !desde || k >= desde;
   return {
     months: d.months.filter((m) => conta(m.key)).map((m) => ({ key: m.key, guardado: m.guardado ?? null })),
-    incomes: desde ? d.incomes.filter((i) => conta(i.month)) : d.incomes,
+    // dinheiro de passagem (entrou e saiu para outra pessoa) não conta em nada: nem ganho, nem 30%, nem gasto
+    incomes: d.incomes.filter((i) => conta(i.month) && !i.repasse),
     recurring: d.recurring,
     recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago })),
-    bills: desde ? d.bills.filter((b) => conta(b.month)) : d.bills,
+    bills: d.bills.filter((b) => conta(b.month) && !b.repasse),
     holidays: d.holidays,
     settings: d.settings,
     faturasPagas: d.faturasPagas,
@@ -87,6 +88,10 @@ export interface NewBill {
   origem?: string;
   categoria?: string | null;
   parcelas?: number | null;
+  /** de qual banco veio (extrato) */
+  banco?: string | null;
+  /** dinheiro de passagem: não conta */
+  repasse?: boolean;
 }
 
 const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x) => x.id === id);
@@ -131,6 +136,8 @@ export const ops = {
       pago: b.pago ?? false, noCartao: b.noCartao ?? false, origem: b.origem ?? "app", createdAt: new Date().toISOString(),
       ...(b.categoria ? { categoria: b.categoria } : {}),
       ...(b.noCartao && b.parcelas && b.parcelas > 1 ? { parcelas: Math.min(48, Math.round(b.parcelas)) } : {}),
+      ...(b.banco ? { banco: b.banco } : {}),
+      ...(b.repasse ? { repasse: true } : {}),
     });
     return [{ op: "deleteBill", id }];
   },

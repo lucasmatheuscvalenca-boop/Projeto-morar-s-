@@ -3,6 +3,7 @@
 import { ehCLT } from "@/lib/perfil";
 import { validarBackup } from "@/lib/backup";
 import { umaVezSo } from "@/lib/fila";
+import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "@/lib/comeco";
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
 import { csvParaTexto, ofxParaTexto } from "@/lib/extrato";
@@ -272,7 +273,7 @@ export async function saveBillAction(f: FormData) {
   const valor = parseValorCampo(f.get("valor"));
   if (!id || valor == null) return;
   await act("app", `Conta editada: ${str(f, "conta")}`, (d) =>
-    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null }),
+    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}) }),
   );
   const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
   if (mes) await avisarLimites(mes).catch(() => []);
@@ -341,6 +342,8 @@ function incomeFields(f: FormData) {
     status,
     valorRecebido: status === "Parcial" ? parseValorCampo(f.get("valorRecebido")) : null,
     obs: str(f, "obs") || null,
+    // dinheiro de passagem: marcado aqui, só volta a contar pelo botão "Voltar a contar"
+    ...(f.get("repasse") === "on" ? { repasse: true } : {}),
     // dia em que cai (só no formulário de quem recebe salário; vazio = o dia do fixo em Ajustes)
     ...(f.has("dia") ? { dia: ((n) => (n && n >= 1 && n <= 31 ? n : null))(int(f, "dia")) } : {}),
   };
@@ -368,6 +371,15 @@ export async function saveIncomeAction(f: FormData) {
   } else if (isMonthKey(month)) {
     await act("app", `Ganho: ${fields.descricao}`, (d) => ops.addIncome(d, { month, ...fields }));
   }
+  done();
+}
+
+/** Dinheiro de passagem que volta a contar (era da pessoa, afinal). */
+export async function voltarAContarAction(f: FormData) {
+  const id = int(f, "id");
+  if (!id) return;
+  const tipo = str(f, "tipo");
+  await act("app", "Voltou a contar", (d) => (tipo === "ganho" ? ops.updateIncome(d, id, { repasse: false }) : ops.updateBill(d, id, { repasse: false })));
   done();
 }
 
@@ -672,7 +684,17 @@ export async function conversaAction() {
     clt: await ehCLT(d.settings),
     /** os gastos que a pessoa mais repete, para anotar com um toque */
     deSempre: deSempre(d.bills, todayISO()),
+    /** começo guiado: em que passo está (null quando não vale ou já terminou) */
+    guia: comecoAtivo(d, todayISO()) ? ((p) => (p ? { n: p.n, total: TOTAL_PASSOS, texto: p.texto, modelo: p.modelo } : null))(proximoPasso(d)) : null,
   };
+}
+
+/** Começo guiado: "não uso cartão de crédito" pelo botão do Mês. */
+export async function semCartaoAction() {
+  await mutate((d) => {
+    d.semCartao = true;
+  });
+  done();
 }
 
 export async function desfazerConversaAction() {

@@ -32,6 +32,8 @@ export interface Income {
   ordem: number;
   /** Ganho fixo: dia em que cai (o VR pode cair num dia e o salário em outro). Vazio = o dia do fixo em Ajustes. */
   dia?: number | null;
+  /** Dinheiro de passagem: entrou mas não é da pessoa (vai para outra); não conta como ganho nem nos 30%. */
+  repasse?: boolean;
 }
 
 export interface Recurring {
@@ -69,6 +71,10 @@ export interface Bill {
   categoria?: string | null;
   /** Compra no cartão parcelada: em quantas faturas ela se divide. */
   parcelas?: number | null;
+  /** De qual banco veio (lançado por um extrato). */
+  banco?: string | null;
+  /** Dinheiro de passagem: saiu para outra pessoa e não era da pessoa; não conta em nada. */
+  repasse?: boolean;
 }
 
 export interface MonthRow {

@@ -36,7 +36,7 @@ export function lerFila(): ItemFila[] {
 }
 export function gravarFila(f: ItemFila[]) {
   try {
-    if (f.length) localStorage.setItem(FILA, JSON.stringify(f.slice(-50)));
+    if (f.length) localStorage.setItem(FILA, JSON.stringify(f.slice(-200)));
     else localStorage.removeItem(FILA);
   } catch {}
 }

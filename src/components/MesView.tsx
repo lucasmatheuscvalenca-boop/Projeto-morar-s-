@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
+import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
 import { faturasDoCartao, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
@@ -208,14 +209,17 @@ export async function MesView({ mes }: { mes: string }) {
   // ── Só no mês de hoje: primeiros passos e sugestões ──
   const sugs = ehAtual ? sugestoes(c, { ignoradas: doc.sugestoesIgnoradas, limites: doc.limites, fixas: ds.recurring.map((r) => r.conta) }) : [];
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
-  const passos = [
-    { ok: doc.push.length > 0, texto: "Ligar os avisos", acao: null as string | null },
-    { ok: doc.recurring.length > 0 || doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto), texto: "Mandar os extratos (ou cadastrar contas e salário)", acao: "" },
-    { ok: doc.bills.some((b) => b.origem !== "planilha"), texto: "Anotar o primeiro gasto", acao: "gastei " },
-  ];
+  // começo guiado: os quatro passos (só para quem chegou há pouco e ainda não terminou)
+  const passos = ehAtual && comecoAtivo(doc, hoje) ? passosDoComeco(doc) : [];
   const feitos = passos.filter((p) => p.ok).length;
+  const proximo = passos.find((p) => !p.ok);
   const ATALHOS_MES: [string, string, string][] = [["Gastei", "gastei ", "−"], ["Paguei", "paguei ", "✓"], ["Recebi", "recebi ", "+"], ["Guardei", "guardei ", "↑"]];
   const ganhos = m.incomes.filter((i) => !(i.auto && i.ganho < 0.005));
+  // dinheiro de passagem do mês (fora das contas): a entrada e a saída
+  const repasses = [
+    ...doc.incomes.filter((i) => i.repasse && i.month === m.key).map((i) => ({ tipo: "ganho" as const, id: i.id, nome: i.descricao, valor: i.ganhoManual ?? i.valorRecebido ?? 0 })),
+    ...doc.bills.filter((b) => b.repasse && b.month === m.key).map((b) => ({ tipo: "gasto" as const, id: b.id, nome: b.conta, valor: b.valor })),
+  ];
 
   // Uma conta na lista: o círculo de pagar e, tocando no nome, os detalhes ou a edição
   const linhaConta = (l: LinhaConta) => {
@@ -369,14 +373,17 @@ export async function MesView({ mes }: { mes: string }) {
           )}
           <AvisosCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
-          {feitos < passos.length && (
-            <section className="passos2" aria-label="Primeiros passos">
-              <div className="p2-tit"><b>Primeiros passos</b><span>{feitos} de {passos.length}</span></div>
+          {passos.length > 0 && feitos < passos.length && (
+            <section className="passos2" aria-label="Começo em 4 passos">
+              <div className="p2-tit"><b>Começo</b><span>{feitos} de {passos.length}</span></div>
               <div className="passos-barra"><i style={{ width: `${(feitos / passos.length) * 100}%` }} /></div>
               {passos.map((p) => (
-                <div className={`pp ${p.ok ? "pp-ok" : ""}`} key={p.texto}>
-                  <span className="pp-v" aria-hidden="true">{p.ok ? "✓" : ""}</span>
-                  {p.ok ? <span className="pp-txt">{p.texto}</span> : p.acao != null ? <AbrirConversa className="pp-txt" texto={p.acao || undefined}>{p.texto}</AbrirConversa> : <Link href="/ajustes" className="pp-txt">{p.texto}</Link>}
+                <div className={`pp ${p.ok ? "pp-ok" : ""} ${p === proximo ? "pp-agora" : ""}`} key={p.chave}>
+                  <span className="pp-v" aria-hidden="true">{p.ok ? "✓" : p.n}</span>
+                  {p.ok ? <span className="pp-txt">{p.texto}</span> : <AbrirConversa className="pp-txt" texto={p.modelo || undefined}>{p.texto}</AbrirConversa>}
+                  {!p.ok && p.chave === "cartao" && (
+                    <form action={semCartaoAction}><button className="btn-texto">Não uso cartão</button></form>
+                  )}
                 </div>
               ))}
             </section>
@@ -595,6 +602,23 @@ export async function MesView({ mes }: { mes: string }) {
           {!clt && m.contratosFechados > 0.004 && (
             <div className="sl"><span className="sl-n">Contratos fechados</span><b className="sl-v num"><V v={m.contratosFechados} /></b></div>
           )}
+          {/* dinheiro de passagem: entrou e saiu para outra pessoa; aparece aqui, sem contar em nada */}
+          {repasses.map((r) => (
+            <div className="sl passagem" key={`${r.tipo}-${r.id}`}>
+              <span className="sl-n">
+                {r.nome}
+                <small>
+                  de passagem, não conta · {r.tipo === "ganho" ? "entrou" : "saiu"} ·{" "}
+                  <form action={voltarAContarAction} className="inline">
+                    <input type="hidden" name="id" value={r.id} />
+                    <input type="hidden" name="tipo" value={r.tipo} />
+                    <button className="btn-texto" aria-label={`${r.nome}: voltar a contar`}>voltar a contar</button>
+                  </form>
+                </small>
+              </span>
+              <b className="sl-v num"><V v={r.valor} /></b>
+            </div>
+          ))}
           <Folha titulo="Novo ganho" className="sl add" gatilho={<span>+ Adicionar ganho</span>}>
             <IncomeEdit month={m.key} clt={clt} />
           </Folha>

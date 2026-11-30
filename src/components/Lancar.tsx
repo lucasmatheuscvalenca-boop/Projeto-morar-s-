@@ -64,7 +64,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       if (!lerFila().length || !navigator.onLine) return;
       await comTravaDaFila(async () => {
         let c: Conversa | null = null;
-        for (let i = 0; i < 50; i++) {
+        for (let i = 0; i < 200; i++) {
           const item = lerFila()[0];
           if (!item || !navigator.onLine) break;
           try {
@@ -96,7 +96,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const lista = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false, deSempre: [] }));
+    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false, deSempre: [], guia: null }));
   }, [aberto]);
   // começou do zero (ou outra tela pediu): busca a conversa de novo
   useEffect(() => {
@@ -191,7 +191,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           fd.append("audio", new File([blob], mime.includes("mp4") ? "audio.m4a" : "audio.webm", { type: mime }));
           try {
             const r = await audioConversaAction(fd);
-            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false, clt: c?.clt ?? false, deSempre: c?.deSempre ?? [] }));
+            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false, clt: c?.clt ?? false, deSempre: c?.deSempre ?? [], guia: c?.guia ?? null }));
             if (r.erro) setAviso(r.erro);
             router.refresh();
           } catch {
@@ -243,6 +243,12 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const msgs = conversa?.mensagens ?? [];
   return (
     <>
+      {conversa?.guia && (
+        <div className="guia" role="status">
+          <div className="guia-t"><b>Começo · passo {conversa.guia.n} de {conversa.guia.total}</b><span>{conversa.guia.texto}</span></div>
+          <div className="passos-barra"><i style={{ width: `${((conversa.guia.n - 1) / conversa.guia.total) * 100}%` }} /></div>
+        </div>
+      )}
       <div className="chat" ref={lista} aria-live="polite">
         {conversa == null && <div className="chat-vazio">Carregando…</div>}
         {conversa && msgs.length === 0 && !enviando && !conversa.novo && (
@@ -260,7 +266,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         {conversa?.novo && !enviando && (
           <div className="bolha app boas-vindas">
             <div className="texto">
-              <b>Vamos começar?</b> O jeito mais fácil: mande os extratos do banco dos últimos 3 meses (PDF ou print) pelo botão da câmera aqui embaixo. Eu leio, monto o que entra e o que sai todo mês e confiro com você.
+              <b>Vamos começar?</b> São 4 passos: os extratos, conferir o que se repete, o cartão e quanto tem em cada banco. O primeiro: mande os extratos dos últimos 3 meses de cada banco (PDF ou print) pelo botão da câmera aqui embaixo. Eu leio, monto o que entra e o que sai todo mês e confiro com você.
               {temTexto ? (
                 <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia.</span>
               ) : (
