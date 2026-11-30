@@ -20,6 +20,8 @@ export type Intent =
   /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
   | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
+  /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
+  | { kind: "possoGastar"; valor: number; descricao: string | null }
   | { kind: "saldo"; valor: number }
   | { kind: "lancarDiferenca" }
   | { kind: "desfazer" }
@@ -378,6 +380,19 @@ export function parseMessage(text: string, today: string): Intent[] {
     if (a) return [{ kind: "saldo", valor: a.valor }];
   }
   if (RE.nada.test(f)) return [{ kind: "nada" }];
+  // "posso gastar 200 num jantar?", "dá pra gastar 150?", "cabe um tênis de 300?"
+  if (hasAmount && /^(posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu)\b|\bposso (gastar|comprar|pagar)\b/.test(f)) {
+    const a = pickAmount(findAmounts(f), f);
+    if (a) {
+      const resto = raw.slice(0, a.start) + " " + raw.slice(a.end);
+      const desc = fold(resto)
+        .replace(/[?!.]/g, " ")
+        .replace(/\b(posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu|gastar|comprar|pagar|reais|real|r\$|um|uma|uns|umas|num|numa|no|na|em|de|do|da|com|pra|para|hoje|agora|esse mes|este mes|mes)\b/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      return [{ kind: "possoGastar", valor: a.valor, descricao: desc ? capitalize(desc) : null }];
+    }
+  }
   if (!hasAmount) {
     if (RE.ajuda.test(f) && f.length < 25) return [{ kind: "ajuda" }];
     const acao = /^\s*(eu |ja |acabei de )?(paguei|quitei|recebi|caiu|entrou|me pagou|me pagaram|ganhei)\b/.test(f);

@@ -102,11 +102,15 @@ export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
       </aside>
 
       <nav className="tabbar" aria-label="Abas">
-        {ABAS.map(link)}
-        <button type="button" onClick={abrir} aria-label="Conversar com o banqueiro">
-          <IconChat />
-          <span>Banqueiro</span>
+        {ABAS.slice(0, 2).map(link)}
+        {/* Anotar: o botão verde no centro (abre a conversa com o banqueiro) */}
+        <button type="button" className="anotar" onClick={abrir} aria-label="Anotar um gasto na conversa">
+          <span className="mais" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          </span>
+          <span>Anotar</span>
         </button>
+        {ABAS.slice(2).map(link)}
       </nav>
 
       <dialog

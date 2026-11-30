@@ -4,8 +4,10 @@ import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, usuarioAtual } from "@/lib/store";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
+import { AnelAnimado } from "@/components/AnelAnimado";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
+import "@fontsource-variable/jost";
 import "./globals.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
@@ -48,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="app-main">{children}</div>
         <Rail whatsapp={whatsapp} />
         <SwRegister />
+        <AnelAnimado />
       </body>
     </html>
   );

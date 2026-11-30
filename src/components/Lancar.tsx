@@ -6,6 +6,7 @@ import { audioConversaAction, conversaAction, desfazerConversaAction, fotoConver
 import { IconCamera, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 import { MODELO_CADASTRO } from "@/lib/modelo";
+import { EVENTO_ANEL } from "./AnelAnimado";
 
 type Conversa = Awaited<ReturnType<typeof conversaAction>>;
 
@@ -63,7 +64,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false }));
+    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false, deSempre: [] }));
   }, [aberto]);
   useEffect(() => {
     setToque(window.matchMedia("(pointer: coarse)").matches);
@@ -81,6 +82,8 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   }, []);
   useEffect(() => {
     if (!state.n) return;
+    // guardou dinheiro: o anel da marca se completa
+    if (state.reply && /^\*?guardad|guardei/i.test(state.reply.trim())) window.dispatchEvent(new CustomEvent(EVENTO_ANEL, { detail: { texto: "Guardado" } }));
     form.current?.reset();
     crescer();
     conversaAction()
@@ -105,8 +108,12 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     setEnviando(f.type === "application/pdf" ? "PDF" : "Foto");
     startMidia(async () => {
       const fd = new FormData();
-      const b = await reduzirFoto(f);
-      fd.append("foto", new File([b], f.type === "application/pdf" ? "comprovante.pdf" : "comprovante.jpg", { type: f.type === "application/pdf" ? "application/pdf" : b.type || "image/jpeg" }));
+      // extrato em arquivo (CSV ou OFX do banco): vai como está
+      if (/\.(csv|ofx|txt)$/i.test(f.name) || /^text\//.test(f.type) || /ofx/i.test(f.type)) fd.append("foto", f);
+      else {
+        const b = await reduzirFoto(f);
+        fd.append("foto", new File([b], f.type === "application/pdf" ? "comprovante.pdf" : "comprovante.jpg", { type: f.type === "application/pdf" ? "application/pdf" : b.type || "image/jpeg" }));
+      }
       try {
         setConversa(await fotoConversaAction(fd));
         router.refresh();
@@ -146,7 +153,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           fd.append("audio", new File([blob], mime.includes("mp4") ? "audio.m4a" : "audio.webm", { type: mime }));
           try {
             const r = await audioConversaAction(fd);
-            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false, clt: c?.clt ?? false }));
+            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false, clt: c?.clt ?? false, deSempre: c?.deSempre ?? [] }));
             if (r.erro) setAviso(r.erro);
             router.refresh();
           } catch {
@@ -182,6 +189,18 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     el.setSelectionRange(pos, pos);
   }
   const atalho = (t: string) => escrever(t);
+  // "De sempre": valor de sempre já anota; valor que muda abre a escrita com o número selecionado
+  function deSempre(t: string, fixo: boolean) {
+    if (fixo) {
+      escrever(t, false);
+      form.current?.requestSubmit();
+      return;
+    }
+    escrever(t);
+    const el = input.current;
+    const m = el ? /\d[\d,.]*/.exec(t) : null;
+    if (el && m) el.setSelectionRange(m.index, m.index + m[0].length);
+  }
 
   const msgs = conversa?.mensagens ?? [];
   return (
@@ -225,6 +244,13 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         )}
       </div>
 
+      {(conversa?.deSempre?.length ?? 0) > 0 && (
+        <div className="atalhos sempre" aria-label="De sempre: anotar com um toque">
+          {conversa!.deSempre.map((s) => (
+            <button type="button" key={s.rotulo} onClick={() => deSempre(s.texto, s.fixo)} disabled={pending}>{s.rotulo}</button>
+          ))}
+        </div>
+      )}
       <div className="atalhos">
         {ATALHOS.map(([rotulo, texto]) => (
           <button type="button" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
@@ -243,7 +269,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         <button type="button" className="anexar" onClick={() => foto.current?.click()} aria-label="Mandar foto do comprovante" disabled={pending || gravando}>
           <IconCamera />
         </button>
-        <input ref={foto} type="file" accept="image/*,application/pdf" hidden onChange={(e) => enviarFoto(e.target.files?.[0])} />
+        <input ref={foto} type="file" accept="image/*,application/pdf,.csv,.ofx,text/csv" hidden onChange={(e) => enviarFoto(e.target.files?.[0])} />
         <textarea
           ref={input}
           className="input"

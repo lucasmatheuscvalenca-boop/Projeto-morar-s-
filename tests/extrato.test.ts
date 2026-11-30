@@ -82,7 +82,12 @@ test("na conversa: um mês só pede os outros; três meses cadastram o que se re
     const d = await readDoc();
     assert.equal(d.recurring.length, 2);
     assert.ok(d.incomes.some((i) => i.descricao === "Salário" && i.ganhoManual === 3200));
-    assert.equal(d.bills.length, 0, "nenhum gasto de meses passados virou lançamento");
+    assert.equal(d.bills.length, 1, "só o gasto deste mês que não é conta fixa (a farmácia) virou lançamento");
+    assert.equal(d.bills[0].month, "2026-11");
+    assert.match(d.bills[0].conta, /farmacia/i);
+    assert.match(tres.reply, /Lancei 1 gasto de novembro/);
+    assert.match(tres.reply, /Marquei como pagas este mês/);
+    assert.equal(d.recurringPaid.filter((p) => p.month === "2026-11" && p.pago).length, 2, "aluguel e internet pagos em novembro");
     assert.match(d.conversa[d.conversa.length - 2].texto, /Extrato colado/);
     // mandar de novo não cadastra duas vezes
     const de_novo = await runText(EXTRATO, { source: "app", today: T });

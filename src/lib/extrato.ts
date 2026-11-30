@@ -9,6 +9,13 @@ import type { ExtratoLido } from "./store";
 import { capitalize, fold } from "./text";
 
 export type GrupoExtrato = ExtratoLido["grupos"][number];
+/** Um lançamento do extrato (para lançar os gastos do mês que ainda não estão anotados). */
+export interface LancamentoExtrato {
+  data: string;
+  descricao: string;
+  valor: number;
+  entrada: boolean;
+}
 
 /** Fatura do cartão, dinheiro entre contas da própria pessoa, aplicações e compras do dia a dia não viram cadastro. */
 const IGNORAR = new Set(["fatura_cartao", "transferencia_propria", "investimento", "compra"]);
@@ -99,8 +106,13 @@ const PREFIXOS = /^(pix (enviado|recebido|transf\w*)|transferencia (enviada|rece
 
 /** Sem o Claude: lê um extrato colado em texto (data, descrição e valor em cada linha). */
 export function lerExtratoTexto(texto: string, hoje: string): GrupoExtrato[] {
+  return lerExtratoCompleto(texto, hoje).grupos;
+}
+
+export function lerExtratoCompleto(texto: string, hoje: string): { grupos: GrupoExtrato[]; lancamentos: LancamentoExtrato[] } {
   const { y: anoHoje, m: mesHoje } = parseISO(hoje);
   const grupos = new Map<string, GrupoExtrato>();
+  const lancamentos: LancamentoExtrato[] = [];
   for (const bruta of texto.split(/\n/)) {
     const linha = bruta.trim();
     const d = linha.match(DATA);
@@ -141,6 +153,68 @@ export function lerExtratoTexto(texto: string, hoje: string): GrupoExtrato[] {
     const g = grupos.get(k) ?? { nome: capitalize(chave), tipo: entrada ? ("entrada" as const) : ("saida" as const), natureza, ocorrencias: [] };
     g.ocorrencias.push({ data, valor });
     grupos.set(k, g);
+    if (!["fatura_cartao", "investimento"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(desc.slice(0, 60)), valor, entrada });
   }
-  return [...grupos.values()];
+  return { grupos: [...grupos.values()], lancamentos };
+}
+
+/** Arquivo OFX do banco: vira linhas "data descrição valor" que o leitor de extrato entende. */
+export function ofxParaTexto(ofx: string): string {
+  const linhas: string[] = [];
+  for (const bloco of ofx.split(/<STMTTRN>/i).slice(1)) {
+    const campo = (n: string) => bloco.match(new RegExp(`<${n}>([^<\\r\\n]*)`, "i"))?.[1]?.trim() ?? "";
+    const dt = campo("DTPOSTED").slice(0, 8);
+    const v = Number(campo("TRNAMT").replace(",", "."));
+    if (!/^\d{8}$/.test(dt) || !Number.isFinite(v) || v === 0) continue;
+    const desc = campo("MEMO") || campo("NAME") || "Lançamento";
+    const valor = Math.abs(v).toFixed(2).replace(".", ",");
+    linhas.push(`${dt.slice(6, 8)}/${dt.slice(4, 6)}/${dt.slice(0, 4)} ${desc} ${v < 0 ? "-" : "+"}${valor}`);
+  }
+  return linhas.join("\n");
+}
+
+/** Arquivo CSV do banco: cada linha vira "data descrição valor" (o leitor acha a data e o valor). */
+export function csvParaTexto(csv: string): string {
+  const sep = (csv.split("\n")[0].match(/;/g)?.length ?? 0) > (csv.split("\n")[0].match(/,/g)?.length ?? 0) ? ";" : ",";
+  return csv
+    .split(/\r?\n/)
+    .map((l) => l.split(sep).map((c) => c.replace(/^"|"$/g, "").trim()))
+    .map((cs) => {
+      // ponto como decimal ("-12.50") vira vírgula, para o leitor
+      const iso = cs.findIndex((c) => /^\d{4}-\d{2}-\d{2}$/.test(c));
+      const out = cs.map((c, i) => (i === iso ? `${c.slice(8, 10)}/${c.slice(5, 7)}/${c.slice(0, 4)}` : /^-?\d+\.\d{1,2}$/.test(c) ? c.replace(".", ",") : c));
+      return out.join(" ");
+    })
+    .join("\n");
+}
+
+const IGNORAR_GASTO = /\b(fatura|cartao de credito|pagamento de fatura|aplicacao|resgate|investimento|poupanca|cdb|transferencia entre contas|mesma titularidade)\b/;
+
+/**
+ * Os gastos deste mês que estão no extrato e ainda não foram anotados: vão para o mês, sem repetir.
+ * Fica de fora o que entrou como conta fixa, a fatura do cartão, aplicações e o que já está lançado
+ * (mesmo valor com data parecida, ou o mesmo nome e valor).
+ */
+export function gastosNovosDoMes(
+  lancs: LancamentoExtrato[],
+  hoje: string,
+  jaLancados: { dia: number | null; valor: number; conta: string }[],
+  nomesFixos: string[],
+): LancamentoExtrato[] {
+  const mes = hoje.slice(0, 7);
+  const fixos = nomesFixos.map((n) => fold(n).trim());
+  const vistos: { dia: number | null; valor: number; conta: string }[] = [...jaLancados];
+  const out: LancamentoExtrato[] = [];
+  for (const l of lancs) {
+    if (l.entrada || !l.data.startsWith(mes) || l.valor <= 0) continue;
+    const nome = fold(l.descricao);
+    if (IGNORAR_GASTO.test(nome)) continue;
+    if (fixos.some((f) => f && (nome.includes(f) || f.includes(nome)))) continue;
+    const dia = Number(l.data.slice(8, 10));
+    const repetido = vistos.some((b) => Math.abs(b.valor - l.valor) < 0.01 && (b.dia == null || Math.abs((b.dia ?? 0) - dia) <= 2 || fold(b.conta) === nome));
+    if (repetido) continue;
+    vistos.push({ dia, valor: l.valor, conta: l.descricao });
+    out.push(l);
+  }
+  return out;
 }

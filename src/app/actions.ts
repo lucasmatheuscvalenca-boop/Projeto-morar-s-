@@ -2,6 +2,8 @@
 
 import { ehCLT } from "@/lib/perfil";
 import { confirmarVr, separarVr } from "@/lib/vr";
+import { deSempre } from "@/lib/deSempre";
+import { csvParaTexto, ofxParaTexto } from "@/lib/extrato";
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -571,6 +573,8 @@ export async function conversaAction() {
     novo: d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto),
     /** recebe salário: os exemplos não falam de cliente nem comissão */
     clt: await ehCLT(d.settings),
+    /** os gastos que a pessoa mais repete, para anotar com um toque */
+    deSempre: deSempre(d.bills, todayISO()),
   };
 }
 
@@ -760,6 +764,15 @@ export async function fotoConversaAction(f: FormData) {
   if (arq.size > 9 * 1024 * 1024) return conversaAction();
   const buf = Buffer.from(await arq.arrayBuffer());
   const legenda = str(f, "legenda");
+  // extrato em arquivo do banco (CSV ou OFX): vira texto e passa pelo leitor de extratos
+  if (/\.(csv|ofx|txt)$/i.test(arq.name) || /^text\//.test(arq.type) || /ofx/i.test(arq.type)) {
+    const bruto = buf.toString("utf8");
+    const ofx = /<OFX>|<STMTTRN>/i.test(bruto);
+    const texto = ofx ? ofxParaTexto(bruto) : csvParaTexto(bruto);
+    await runText(texto, { source: "app", rotulo: `Extrato em arquivo (${ofx ? "OFX" : "CSV"})` });
+    done();
+    return conversaAction();
+  }
   await runText(legenda, { source: "app", anexo: { base64: buf.toString("base64"), mime: arq.type || "image/jpeg" }, rotulo: legenda ? `Foto do comprovante: ${legenda}` : "Foto do comprovante" });
   done();
   return conversaAction();

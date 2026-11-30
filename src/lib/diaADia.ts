@@ -1,0 +1,91 @@
+// O livre do mês (o número que diminui a cada gasto) e o "dia a dia": os gastos pequenos que mais pesam no mês.
+import { daysInMonth, parseISO } from "./dates";
+import type { Computed, MonthView } from "./finance";
+import { r2 } from "./money";
+
+/** Livre no mês: o que entra menos as contas e o guardado. Começa cheio e cai a cada gasto. */
+export function livreDoMes(m: MonthView): { livre: number; inicial: number; gastos: number } {
+  const livre = r2(m.restantePrevisto - Math.max(m.guardado ?? 0, m.guardadoPrevisto));
+  // os gastos do dia a dia (não as contas fixas nem a fatura): somando de volta, é o livre do começo do mês
+  const gastos = r2(m.avulsas.filter((b) => !b.fatura).reduce((s, b) => s + b.valor, 0));
+  return { livre, inicial: r2(livre + gastos), gastos };
+}
+
+/** Dias que faltam no mês, contando hoje (0 se o mês acabou). */
+export function diasAteFim(m: MonthView, hoje: string): number {
+  const [y, mo] = m.key.split("-").map(Number);
+  const ultimo = daysInMonth(y, mo);
+  if (m.status === "finalizado") return 0;
+  if (m.status === "futuro") return ultimo;
+  return Math.max(1, ultimo - parseISO(hoje).d + 1);
+}
+
+/** O livre do mês dia a dia: começa no livre inicial e cai com os gastos de cada dia (para o gráfico do Resumo). */
+export function serieLivre(m: MonthView, hoje: string): { dias: number; serie: { dia: number; livre: number }[]; inicial: number } {
+  const [y, mo] = m.key.split("-").map(Number);
+  const dias = daysInMonth(y, mo);
+  const { inicial } = livreDoMes(m);
+  const ate = m.status === "aberto" ? parseISO(hoje).d : m.status === "finalizado" ? dias : 0;
+  const porDia = new Map<number, number>();
+  for (const b of m.avulsas) if (!b.fatura && b.dia) porDia.set(b.dia as number, (porDia.get(b.dia as number) ?? 0) + b.valor);
+  const serie: { dia: number; livre: number }[] = [];
+  let livre = inicial;
+  for (let d = 1; d <= ate; d++) {
+    livre = r2(livre - (porDia.get(d) ?? 0));
+    serie.push({ dia: d, livre });
+  }
+  return { dias, serie, inicial };
+}
+
+export interface GrupoDiaADia {
+  categoria: string;
+  /** os nomes que mais aparecem ("Uber, 99") */
+  nomes: string[];
+  total: number;
+  vezes: number;
+  /** quanto fecha o mês, no ritmo de agora */
+  previsao: number;
+  /** média dos meses anteriores (gastos pequenos da mesma categoria) */
+  media: number | null;
+  /** sugestão de teto quando passa bem da média (e não tem limite) */
+  teto: number | null;
+  limite: number | null;
+}
+
+/** Gasto pequeno: o café, a coxinha, o Uber. */
+const PEQUENO = 100;
+const SEM = new Set(["Fatura do cartão", "Contas e assinaturas", "Casa", "Saúde", "Educação"]);
+
+function pequenos(m: MonthView) {
+  return [...m.avulsas.filter((b) => !b.fatura), ...m.comprasCartao].filter((b) => b.valor > 0 && b.valor <= PEQUENO && !SEM.has(b.cat));
+}
+
+export function diaADia(c: Computed, m: MonthView, hoje: string, limites: Record<string, number> = {}): { total: number; vezes: number; porDia: number; grupos: GrupoDiaADia[] } {
+  const [y, mo] = m.key.split("-").map(Number);
+  const diasMes = daysInMonth(y, mo);
+  const passados = m.status === "aberto" ? parseISO(hoje).d : diasMes;
+  const itens = pequenos(m);
+  const porCat = new Map<string, { total: number; vezes: number; nomes: Map<string, number> }>();
+  for (const b of itens) {
+    const g = porCat.get(b.cat) ?? { total: 0, vezes: 0, nomes: new Map() };
+    g.total += b.valor;
+    g.vezes++;
+    const n = b.conta.trim();
+    g.nomes.set(n, (g.nomes.get(n) ?? 0) + 1);
+    porCat.set(b.cat, g);
+  }
+  const anteriores = c.months.filter((v) => v.key < m.key && v.status === "finalizado").slice(-3);
+  const grupos = [...porCat.entries()]
+    .sort((a, b) => b[1].total - a[1].total)
+    .slice(0, 3)
+    .map(([categoria, g]) => {
+      const tots = anteriores.map((v) => pequenos(v).filter((b) => b.cat === categoria).reduce((s, b) => s + b.valor, 0));
+      const media = tots.length ? r2(tots.reduce((s, x) => s + x, 0) / tots.length) : null;
+      const previsao = m.status === "aberto" ? r2((g.total / Math.max(1, passados)) * diasMes) : r2(g.total);
+      const limite = limites[categoria] ?? null;
+      const teto = !limite && media != null && media > 0 && previsao > media * 1.2 ? Math.ceil(media / 50) * 50 : null;
+      return { categoria, nomes: [...g.nomes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n), total: r2(g.total), vezes: g.vezes, previsao, media, teto, limite };
+    });
+  const total = r2(itens.reduce((s, b) => s + b.valor, 0));
+  return { total, vezes: itens.length, porDia: r2(total / Math.max(1, passados)), grupos };
+}

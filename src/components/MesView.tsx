@@ -21,7 +21,11 @@ import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { Folha } from "./Folha";
 import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
-import { IconChevL, IconChevR, IconWhats } from "./icons";
+import { IconAjustes, IconChevL, IconChevR, IconWhats } from "./icons";
+import { Olho } from "./Olho";
+import { Anel, AnelPartes } from "./Anel";
+import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
+import { diasAteFim, livreDoMes } from "@/lib/diaADia";
 import { TopBar } from "./TopBar";
 import { Chip, M, StatusGanhoChip } from "./ui";
 import { Valor } from "./Valor";
@@ -43,7 +47,7 @@ function Grande({ v }: { v: number }) {
 }
 
 /** Aba Mês: um painel e as tabelas da planilha (Ganhos, Contas, No cartão), cada uma com total. */
-export async function MesView({ mes }: { mes: string }) {
+export async function MesView({ mes, completo = false }: { mes: string; /** o mês de hoje com tudo (o "ver o mês completo") */ completo?: boolean }) {
   const { doc, ds, c } = await getComputed();
   const hoje = c.today;
   const atual = monthKeyOf(hoje);
@@ -132,6 +136,118 @@ export async function MesView({ mes }: { mes: string }) {
   const proxima = somaF(addMonths(chaveF, 1));
   const limiteUsado = fats ? [...fats.entries()].filter(([k]) => k >= atual && !doc.faturasPagas[k]).reduce((a, [, xs]) => a + xs.reduce((b, i) => b + i.valor, 0), 0) : 0;
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
+
+  // ── O mês de hoje, simples: a faixa verde com o livre do mês e cartões curtos (caminho 2, escolhido) ──
+  if (ehAtual && !completo) {
+    const { livre, inicial } = livreDoMes(m);
+    const dias = diasAteFim(m, hoje);
+    const orcHoje = dias > 0 ? Math.max(0, (livre + gastoHoje) / dias) : 0;
+    const pctLivre = inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : 0;
+    const pctHoje = orcHoje > 0 ? Math.min(1, gastoHoje / orcHoje) : gastoHoje > 0 ? 1 : 0;
+    const proximas = [
+      ...m.recorrentes.filter((r) => !r.pago).map((r) => ({ nome: r.recurring.conta, valor: r.valor, data: venceEm(r.recurring.dia) })),
+      ...m.avulsas.filter((b) => !b.pago).map((b) => ({ nome: b.conta, valor: b.valor, data: venceEm(b.dia) })),
+    ].sort((a, b) => (a.data ?? "9").localeCompare(b.data ?? "9")).slice(0, 3);
+    const casal = await verMetaCasal(hoje);
+    const reserva = c.overview.reservaPct;
+    const passos = [
+      { ok: doc.push.length > 0, texto: "Ligar os avisos", acao: null as string | null },
+      { ok: doc.recurring.length > 0 || doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto), texto: "Cadastrar contas e salário", acao: MODELO_CADASTRO },
+      { ok: doc.bills.some((b) => b.origem !== "planilha"), texto: "Anotar o primeiro gasto", acao: "gastei " },
+    ];
+    const feitos = passos.filter((p) => p.ok).length;
+    const ATALHOS_MES: [string, string, string][] = [["Gastei", "gastei ", "−"], ["Paguei", "paguei ", "✓"], ["Recebi", "recebi ", "+"], ["Guardei", "guardei ", "↑"]];
+    return (
+      <SwipeMes prev={href(prev)} next={href(next)}>
+        <section className="cab-verde" aria-label={`${MES(m.label)}: livre no mês`}>
+          <div className="cv-topo">
+            <div className="cv-mes">
+              <Link href={href(prev)} className="cv-nav" aria-label={`Ir para ${monthLabel(prev).toLowerCase()}`}><IconChevL /></Link>
+              <h1>{MES(m.label)}</h1>
+              <Link href={href(next)} className="cv-nav" aria-label={`Ir para ${monthLabel(next).toLowerCase()}`}><IconChevR /></Link>
+            </div>
+            <div className="acts">
+              <Olho />
+              <Link href="/ajustes" className="engrenagem" aria-label="Ajustes" title="Ajustes"><IconAjustes /></Link>
+            </div>
+          </div>
+          <div className="cv-rot">Livre no mês</div>
+          <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero></div>
+          <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
+          <div className="cv-atalhos">
+            {ATALHOS_MES.map(([rot, txt, ic]) => (
+              <AbrirConversa key={rot} className="cv-at" texto={txt}><i aria-hidden="true">{ic}</i><span>{rot}</span></AbrirConversa>
+            ))}
+          </div>
+        </section>
+
+        {precisaAjuste(doc) && (await souAdmin()) && (
+          <Link href="/ajuste" className="aviso-ajuste">
+            <span><b>Ajuste dos meses pronto para revisar</b><span className="sub">Os ganhos e as contas passam para o mês em que caem.</span></span>
+            <IconChevR />
+          </Link>
+        )}
+        <AvisosCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
+        {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
+        {feitos < passos.length && (
+          <section className="mc passos" aria-label="Primeiros passos">
+            <div className="mc-tit">Primeiros passos <span>{feitos} de {passos.length}</span></div>
+            <div className="mc-card">
+              <div className="passos-barra"><i style={{ width: `${(feitos / passos.length) * 100}%` }} /></div>
+              {passos.map((p) => (
+                <div className={`pp ${p.ok ? "pp-ok" : ""}`} key={p.texto}>
+                  <span className="pp-v" aria-hidden="true">{p.ok ? "✓" : ""}</span>
+                  {p.ok ? <span className="pp-txt">{p.texto}</span> : p.acao ? <AbrirConversa className="pp-txt" texto={p.acao}>{p.texto}</AbrirConversa> : <Link href="/ajustes" className="pp-txt">{p.texto}</Link>}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="mc" aria-label="Hoje">
+          <div className="mc-tit">
+            Hoje
+            {nadaHoje && gastoHoje === 0 ? <Chip tone="good">Sem gastos</Chip> : gastoHoje === 0 ? <form action={nadaHojeAction}><button className="mc-acao">Nada hoje</button></form> : null}
+          </div>
+          <AbrirConversa className="mc-card hoje2">
+            <span className="h2-num num"><b><Valor texto={money(gastoHoje)} /></b> de <Valor texto={money(orcHoje)} /></span>
+            <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
+            <span className="h2-nomes">{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : "nada anotado ainda"}</span>
+          </AbrirConversa>
+        </section>
+
+        <section className="mc" aria-label="Contas">
+          <div className="mc-tit">Contas {m.aPagar > 0.004 ? <Link href="/agenda" className="mc-acao">A pagar <Valor texto={money(m.aPagar)} /></Link> : null}</div>
+          <div className="mc-card linhas2">
+            {proximas.length ? proximas.map((p, i) => (
+              <Link href="/agenda" className="l2" key={i}>
+                <span>{p.nome}</span>
+                <span className={`l2-d ${p.data && p.data < hoje ? "neg" : ""}`}>{p.data ? (p.data < hoje ? "venceu" : ddmm(p.data)) : ""}</span>
+                <b className="num"><Valor texto={money(p.valor)} /></b>
+              </Link>
+            )) : <span className="l2 vazio">Tudo pago este mês</span>}
+          </div>
+        </section>
+
+        <section className="mc" aria-label="Metas">
+          <div className="mc-tit">Metas</div>
+          <Link href={casal ? "/casal" : "/plano"} className="mc-card metas2">
+            {casal ? (
+              <AnelPartes size={44} grossura={6} rotulo={`Meta do casal: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} />
+            ) : (
+              <Anel pct={m.guardadoPct ?? 0} size={44} grossura={6} />
+            )}
+            <span className="m2-txt">
+              {casal ? <><b>Casal {pct(casal.pct)}</b>{reserva != null ? <> · Reserva {pct(reserva)}</> : null}</> : <><b>Guardado <Valor texto={money(guardado)} /></b> de <Valor texto={money(m.guardadoPrevisto)} /></>}
+            </span>
+            <IconChevR />
+          </Link>
+        </section>
+
+        <Link href={`/mes/${m.key}?completo=1`} className="ver-mes">Ver o mês completo <IconChevR /></Link>
+      </SwipeMes>
+    );
+  }
 
   return (
     <SwipeMes prev={href(prev)} next={href(next)}>

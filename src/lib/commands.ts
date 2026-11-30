@@ -1,7 +1,7 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
-import { aiExtrato, aiParse, recordUsage, type Anexo } from "./ai";
-import { lerExtratoTexto, listaMeses, mesclarExtrato, mesesLidos, pareceExtrato, recorrentes, type GrupoExtrato } from "./extrato";
+import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
+import { gastosNovosDoMes, lerExtratoCompleto, listaMeses, mesclarExtrato, mesesLidos, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState } from "./config";
 import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
 import { computeAll, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
@@ -17,6 +17,7 @@ import { conferirSaldo } from "./saldo";
 import { perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
+import { diasAteFim, livreDoMes } from "./diaADia";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -44,6 +45,7 @@ salário 3500, cai dia 5
 resumo · contas · a receber · gastos
 quanto gastei esse mês? · quanto gastei com mercado?
 quanto gastei hoje? · e a minha meta?
+posso gastar 200 num jantar?
 
 *Foto ou PDF*
 mande a foto do comprovante ou da nota: eu leio o valor, o lugar e os itens
@@ -276,6 +278,26 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.tipo === "hoje") return hojeTexto(cur, today);
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
       return resumoTexto(cur, clt, today);
+    case "possoGastar": {
+      // sem lançar nada: cabe no livre do mês? quanto fica por dia depois?
+      const { livre } = livreDoMes(cur);
+      const dias = diasAteFim(cur, today);
+      const depois = r2(livre - it.valor);
+      const coisa = it.descricao ? `${it.descricao.toLowerCase()}` : "esse gasto";
+      const hojeDava = dias > 0 ? Math.max(0, livre / dias) : 0;
+      const restantes = Math.max(1, dias);
+      let texto =
+        depois >= 0
+          ? `Cabe. Depois de ${coisa} (${money(it.valor)}), ficam *${money(depois)}* livres até o fim do mês: ${money(depois / restantes)} por dia. Hoje dava ${money(hojeDava)} por dia.`
+          : `Não cabe sem mexer no guardado: ${coisa} (${money(it.valor)}) passa ${money(-depois)} do livre do mês, que está em ${money(livre)}.`;
+      const cat = it.descricao ? categorizar(it.descricao) : null;
+      const lim = cat ? d.limites?.[cat] : undefined;
+      if (cat && lim) {
+        const ja = cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0;
+        if (ja + it.valor > lim) texto += ` E passaria do teto de ${cat} (${money(lim)}): já foram ${money(ja)}.`;
+      }
+      return `${texto}\n\nSe for gastar, é só mandar: *gastei ${String(it.valor).replace(".", ",")}${it.descricao ? ` ${it.descricao.toLowerCase()}` : ""}*.`;
+    }
     case "nada": {
       ops.atividade(d);
       d.atividade.nadaEm = today;
@@ -497,11 +519,13 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   }
   // Extrato colado em texto: o Claude (ou o leitor próprio) agrupa; o que se repete todo mês vira cadastro
   let gruposExtrato: GrupoExtrato[] | null = null;
+  let lancsExtrato: LancamentoExtrato[] = [];
   if (!opts.anexo && !intents && pareceExtrato(text)) {
     if (ai.ligado && ai.key) {
       try {
-        const r = await aiExtrato(text, today, { apiKey: ai.key, model: ai.model });
+        const r = await aiExtrato(text, today, { apiKey: ai.key, model: MODELO_LEITURA });
         gruposExtrato = r.grupos;
+        lancsExtrato = r.lancamentos;
         viaClaude = true;
         await recordUsage(r.costUsd, today);
       } catch (e: any) {
@@ -509,9 +533,13 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
         console.error("[ai] extrato falhou, usando o leitor próprio:", e instanceof Error ? e.message : e);
       }
     }
-    if (!gruposExtrato) gruposExtrato = lerExtratoTexto(text, today);
+    if (!gruposExtrato) {
+      const lido = lerExtratoCompleto(text, today);
+      gruposExtrato = lido.grupos;
+      lancsExtrato = lido.lancamentos;
+    }
     intents = [];
-    rotulo = `Extrato colado (${text.split(/\n/).filter((l) => l.trim()).length} linhas)`;
+    rotulo = opts.rotulo ?? `Extrato colado (${text.split(/\n/).filter((l) => l.trim()).length} linhas)`;
   }
   if (!intents && ai.ligado && ai.key) {
     try {
@@ -523,13 +551,14 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
           ganhos: cur0.incomes.map((i) => i.descricao),
           clt,
         },
-        { apiKey: ai.key, model: ai.model, anexo: opts.anexo },
+        { apiKey: ai.key, model: opts.anexo ? MODELO_LEITURA : ai.model, anexo: opts.anexo },
       );
       intents = r.intents;
       viaClaude = true;
       await recordUsage(r.costUsd, today);
-      if (r.extrato?.length) {
-        gruposExtrato = r.extrato;
+      if (r.extrato?.length || r.lancamentos?.length) {
+        gruposExtrato = r.extrato ?? [];
+        lancsExtrato = r.lancamentos ?? [];
         rotulo = opts.anexo?.mime.includes("pdf") ? "Extrato em PDF" : "Print do extrato";
       }
     } catch (e: any) {
@@ -548,6 +577,8 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   let cabecalho = "";
   let posfacio = "";
   let vrDoExtrato = false;
+  let posMarcar: (() => Promise<string[]>) | null = null;
+  let posGastos = "";
   if (gruposExtrato) {
     const grupos = gruposExtrato;
     const agora = new Date().toISOString();
@@ -569,20 +600,56 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
         }
         novos.push(it);
       }
-      return { meses, novos, ja: [...new Set(ja)] };
+      // os gastos deste mês que estão no extrato e ainda não foram anotados (sem repetir)
+      const mesHoje = monthKeyOf(today);
+      const jaLancados = [...cur.avulsas.filter((b) => !b.fatura), ...cur.comprasCartao].map((b) => ({ dia: b.dia as number | null, valor: b.valor, conta: b.conta }));
+      const fixos = [...d.recurring.map((r) => r.conta), ...novos.flatMap((i) => (i.kind === "contaFixa" ? [i.conta] : []))];
+      const gastos = gastosNovosDoMes(lancsExtrato, today, jaLancados, fixos);
+      const undoG: UndoOp[] = [];
+      for (const g of gastos) undoG.push(...ops.addBill(d, { month: mesHoje, conta: g.descricao, dia: Number(g.data.slice(8, 10)), valor: g.valor, pago: true, origem: "extrato" }));
+      if (undoG.length) ops.log(d, opts.source, `Extrato: ${gastos.length} gastos de ${monthName(mesHoje).toLowerCase()} lançados`, undoG);
+      // as contas fixas que aparecem pagas no extrato deste mês
+      const pagas = (d.extrato?.grupos ?? [])
+        .filter((g) => g.tipo === "saida" && !["fatura_cartao", "transferencia_propria", "investimento", "compra"].includes(g.natureza) && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)))
+        .map((g) => g.nome);
+      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), pagas };
     });
+    const linhaGastos = prep.gastos ? `Lancei ${prep.gastos} ${prep.gastos === 1 ? "gasto" : "gastos"} de ${monthName(monthKeyOf(today)).toLowerCase()} que ainda não estavam anotados (${money(prep.totalGastos)}).` : "";
+    // marca como pagas neste mês as contas fixas que o extrato mostra pagas
+    const marcarPagas = async () => {
+      if (!prep.pagas.length) return [] as string[];
+      return mutate((d) => {
+        const mesHoje = monthKeyOf(today);
+        const nomes: string[] = [];
+        const undoP: UndoOp[] = [];
+        for (const nome of prep.pagas) {
+          const r = bestMatch(nome, d.recurring.filter((x) => ativaNoMes(x, mesHoje)), (x) => x.conta);
+          if (!r || d.recurringPaid.some((p) => p.recurringId === r.id && p.month === mesHoje && p.pago) || nomes.includes(r.conta)) continue;
+          undoP.push(...ops.setRecurringPaid(d, r.id, mesHoje, true));
+          nomes.push(r.conta);
+        }
+        if (undoP.length) ops.log(d, opts.source, `Extrato: pagas em ${monthName(mesHoje).toLowerCase()}: ${nomes.join(", ")}`, undoP);
+        return nomes;
+      });
+    };
     if (!prep.novos.length) {
+      const pagas = await marcarPagas();
+      const extra = [linhaGastos, pagas.length ? `Marquei como pagas este mês: ${pagas.join(", ")}.` : ""].filter(Boolean).join(" ");
       const reply =
         prep.meses.length === 0
           ? "Não achei lançamentos com data e valor nesse arquivo. Se for um extrato, tente o PDF do banco ou um print mais nítido."
           : prep.meses.length === 1
             ? `Li o extrato de ${listaMeses(prep.meses)}. Para eu achar as contas e os ganhos que se repetem todo mês, mande também os extratos dos meses anteriores (os últimos 3 é o ideal).`
             : `Li os extratos de ${listaMeses(prep.meses)}. ${prep.ja.length ? `O que se repete já estava cadastrado: ${prep.ja.slice(0, 8).join(", ")}.` : "Não achei contas nem ganhos que se repetem todo mês."} Se faltou alguma conta, escreva, por exemplo: *aluguel 1200 dia 5*.`;
-      await registrar(reply);
-      return { reply, changed: false, headline: "", intents: [], claude: viaClaude };
+      const tudo = extra ? `${reply}\n\n${extra}` : reply;
+      await registrar(tudo);
+      return { reply: tudo, changed: Boolean(prep.gastos || pagas.length), headline: "", intents: [], claude: viaClaude };
     }
+    posMarcar = marcarPagas;
+    posGastos = linhaGastos;
     intents = prep.novos;
     cabecalho = `Li os extratos de ${listaMeses(prep.meses)}. O que se repete todo mês eu cadastrei; os gastos do dia a dia de meses passados eu não lancei.`;
+    if (posGastos) cabecalho += ` ${posGastos}`;
     if (prep.ja.length) posfacio = `Já estavam cadastrados: ${prep.ja.slice(0, 8).join(", ")}.`;
     vrDoExtrato = prep.novos.some((i) => i.kind === "ganhoFixo" && Boolean(nomeBeneficio(i.descricao)));
   }
@@ -622,6 +689,10 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   if (out.changed && out.fm) {
     const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
     for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
+  }
+  if (posMarcar) {
+    const pagas = await posMarcar();
+    if (pagas.length) posfacio = `${posfacio ? `${posfacio}\n\n` : ""}Marquei como pagas este mês: ${pagas.join(", ")}.`;
   }
   if (vrDoExtrato) {
     // o VR veio do extrato: o valor e o dia precisam ser confirmados por ela

@@ -6,12 +6,19 @@ import { Valor } from "@/components/Valor";
 import { computeResumo } from "@/lib/finance";
 import { money, numBR, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
+import { DiaADiaCartao, GraficoLivre } from "@/components/DiaADia";
+import { diaADia, livreDoMes, serieLivre } from "@/lib/diaADia";
+import { monthName, todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 /** Aba Resumo: só o que já aconteceu (meses fechados e o mês aberto). O que vem pela frente fica no Plano. */
 export default async function ResumoPage() {
-  const { ds, c } = await getComputed();
+  const { doc, ds, c } = await getComputed();
+  const hoje = todayISO();
+  const atual = c.overview.atual;
+  const livre = atual ? serieLivre(atual, hoje) : null;
+  const dd = atual ? diaADia(c, atual, hoje, doc.limites ?? {}) : null;
   const r = computeResumo(c.months, ds.settings);
   const linhas = r.linhas.filter((l) => l.status !== "futuro");
   const n = r.finalizados;
@@ -33,6 +40,14 @@ export default async function ResumoPage() {
           <div className="sub">Médias só dos meses fechados ({n}).</div>
         </div>
       </header>
+
+      {atual && livre && livre.serie.length > 1 && (
+        <section className="a-sec">
+          <div className="a-h">Livre no mês <span>{monthName(atual.key).toLowerCase()}, dia a dia</span></div>
+          <div className="card"><GraficoLivre serie={livre.serie} dias={livre.dias} inicial={livreDoMes(atual).inicial} /></div>
+        </section>
+      )}
+      {atual && dd && <DiaADiaCartao dados={dd} mes={monthName(atual.key).toLowerCase()} />}
 
       <section className="painel">
         <div className="kpis num">
