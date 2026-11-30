@@ -37,7 +37,7 @@ self.addEventListener("push", (event) => {
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
         actions,
-        data: { url: data.url || "/", ref: data.ref || null },
+        data: { url: data.url || "/", ref: data.ref || null, dono: data.dono || null },
       }),
       badge(data.badge),
     ]),
@@ -66,9 +66,10 @@ self.addEventListener("notificationclick", (event) => {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acao: event.action, ref: dados.ref }),
+        body: JSON.stringify({ acao: event.action, ref: dados.ref, dono: dados.dono }),
       })
-        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        // 409: o aviso era de outra conta neste aparelho (a resposta explica)
+        .then((r) => (r.ok || r.status === 409 ? r.json() : Promise.reject(r.status)))
         .then((j) => self.registration.showNotification(j.titulo || "Meu Banqueiro", { body: j.texto || "", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: "confirmacao" }))
         .catch(() => abrir(url)),
     );

@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
+import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -20,6 +20,8 @@ import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
+import { SairBotao } from "@/components/Sair";
+import { AUDIOS_POR_MES } from "@/lib/stt";
 
 export const dynamic = "force-dynamic";
 
@@ -242,6 +244,7 @@ export default async function Ajustes() {
       <details className="bloco"><summary><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa). A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"}.</div>
+          {doc.secrets.sttKey && <div className="tiny muted">{doc.sttUso?.mes === todayISO().slice(0, 7) ? doc.sttUso.n : 0} de {AUDIOS_POR_MES} áudios este mês (o teto protege a chave; até uns 5 minutos por áudio).</div>}
           <SttForm temChave={Boolean(doc.secrets.sttKey)} provedor={doc.stt.provedor} />
           {doc.secrets.sttKey && <form action={removeSttAction}><button className="btn small danger">Remover chave</button></form>}
         </div>
@@ -391,7 +394,7 @@ export default async function Ajustes() {
       )}
 
       </div>
-      <form action={logoutAction} style={{ marginTop: 20 }}><button className="btn block">Sair</button></form>
+      <div style={{ marginTop: 20 }}><SairBotao /></div>
       <div style={{ marginTop: 10 }}><SairDosOutrosForm /></div>
     </main>
   );

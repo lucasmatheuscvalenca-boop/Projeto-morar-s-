@@ -140,6 +140,8 @@ export interface Doc {
   sugestoesIgnoradas: string[];
   /** Transcrição de áudio (serviço externo, chave em secrets.sttKey). */
   stt: { provedor: "groq" | "openai" };
+  /** Só no documento do administrador: quantos áudios foram transcritos no mês (há um teto por mês). */
+  sttUso?: { mes: string; n: number };
   /** Aparelhos que entram com Face ID ou digital. */
   passkeys: Passkey[];
   /** Ajuste único dos meses (o dinheiro conta no mês em que cai na conta). */

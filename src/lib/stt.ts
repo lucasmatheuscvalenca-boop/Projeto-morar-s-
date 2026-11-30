@@ -25,6 +25,32 @@ export async function testarChaveStt(provedor: Provedor, chave: string): Promise
   }
 }
 
+/** Até uns 5 minutos de áudio do celular; mais que isso o serviço demora e cobra mais. */
+export const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
+/** Teto de áudios por mês, somando todo mundo (a chave é uma só). */
+export const AUDIOS_POR_MES = 300;
+
+/** Erro com a mensagem pronta para a pessoa. */
+export class ErroAudio extends Error {}
+
+/**
+ * Transcreve com as travas do app: tamanho, teto do mês (conta o uso no documento do administrador)
+ * e 20 segundos de espera.
+ */
+export async function ouvir(audio: Buffer | Uint8Array, mime: string, provedor: Provedor, chave: string, hoje: string): Promise<string> {
+  if (audio.byteLength > MAX_AUDIO_BYTES) throw new ErroAudio("O áudio ficou longo demais. Mande um mais curto (até uns 5 minutos) ou escreva.");
+  const { ADMIN, mutateDe } = await import("./store");
+  const mes = hoje.slice(0, 7);
+  const n = await mutateDe(ADMIN, (d) => {
+    const usados = d.sttUso?.mes === mes ? d.sttUso.n : 0;
+    if (usados >= AUDIOS_POR_MES) return -1;
+    d.sttUso = { mes, n: usados + 1 };
+    return usados + 1;
+  });
+  if (n < 0) throw new ErroAudio(`Este mês já foram ${AUDIOS_POR_MES} áudios, o teto do app. Até o mês virar, mande por escrito.`);
+  return transcrever(audio, mime, provedor, chave);
+}
+
 export async function transcrever(audio: Buffer | Uint8Array, mime: string, provedor: Provedor, chave: string): Promise<string> {
   const c = CFG[provedor];
   const fd = new FormData();
@@ -33,7 +59,9 @@ export async function transcrever(audio: Buffer | Uint8Array, mime: string, prov
   fd.append("model", c.modelo);
   fd.append("language", "pt");
   fd.append("response_format", "json");
-  const res = await fetch(c.url, { method: "POST", headers: { Authorization: `Bearer ${chave}` }, body: fd });
+  const res = await fetch(c.url, { method: "POST", headers: { Authorization: `Bearer ${chave}` }, body: fd, signal: AbortSignal.timeout(20_000) }).catch((e) => {
+    throw new Error(e?.name === "TimeoutError" ? "o serviço de transcrição demorou demais" : "não consegui falar com o serviço de transcrição");
+  });
   const j: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j?.error?.message || `o serviço de transcrição respondeu ${res.status}`);
   return String(j?.text ?? "").trim();

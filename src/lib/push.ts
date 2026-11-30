@@ -1,7 +1,7 @@
 // Notificações no celular (Web Push). Funciona no Android (Samsung/Chrome) e no iPhone
 // com o app adicionado à Tela de Início (iOS 16.4+).
 import * as webpush from "web-push";
-import { mutate, readDoc } from "./store";
+import { ADMIN, listarUsuarios, mutate, mutateDe, readDoc, readDocDe, usuarioAtual } from "./store";
 
 export function pushConfigured(): boolean {
   return Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
@@ -32,11 +32,32 @@ export interface Subscription {
   keys: { p256dh: string; auth: string };
 }
 
+/**
+ * Guarda o aparelho nos avisos de quem está usando agora. Um aparelho é de uma pessoa só:
+ * se ele estava na conta de outra (alguém saiu e outra pessoa entrou no mesmo celular), sai de lá.
+ */
 export async function saveSubscription(s: Subscription, userAgent: string | null) {
-  await mutate((d) => {
-    d.push = d.push.filter((p) => p.endpoint !== s.endpoint);
-    d.push.push({ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, userAgent, createdAt: new Date().toISOString() });
-  });
+  const dono = await usuarioAtual();
+  const ja = (await readDoc()).push.some((p) => p.endpoint === s.endpoint && p.p256dh === s.keys.p256dh && p.auth === s.keys.auth);
+  if (!ja) {
+    await mutate((d) => {
+      d.push = d.push.filter((p) => p.endpoint !== s.endpoint);
+      d.push.push({ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, userAgent, createdAt: new Date().toISOString() });
+    });
+  }
+  await tirarDasOutrasContas(s.endpoint, dono);
+}
+
+async function tirarDasOutrasContas(endpoint: string, dono: string): Promise<void> {
+  const outros = [ADMIN, ...(await listarUsuarios(true)).map((u) => u.id)].filter((id) => id !== dono);
+  for (const id of outros) {
+    const d = await readDocDe(id).catch(() => null);
+    if (d?.push.some((p) => p.endpoint === endpoint)) {
+      await mutateDe(id, (x) => {
+        x.push = x.push.filter((p) => p.endpoint !== endpoint);
+      });
+    }
+  }
 }
 
 export async function removeSubscription(endpoint: string) {
@@ -55,6 +76,8 @@ export async function pushAll(p: PushPayload): Promise<number> {
   setup();
   const doc = await readDoc();
   const subs = doc.push;
+  // de quem é o aviso: o botão "Paguei" só vale na conta dessa pessoa
+  const dono = await usuarioAtual().catch(() => null);
   let badge = p.badge;
   if (badge == null) {
     try {
@@ -71,13 +94,13 @@ export async function pushAll(p: PushPayload): Promise<number> {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify({ title: p.title, body: p.body, url: p.url ?? "/", tag: p.tag, acoes: p.acoes, ref: p.ref, badge }),
+          JSON.stringify({ title: p.title, body: p.body, url: p.url ?? "/", tag: p.tag, acoes: p.acoes, ref: p.ref, dono, badge }),
           { TTL: 60 * 60 * 24, urgency: "normal" },
         );
         ok++;
       } catch (e: any) {
         if (e?.statusCode === 404 || e?.statusCode === 410) mortos.push(s.endpoint);
-        else console.error("[push] falhou:", e?.statusCode, e?.body ?? e?.message);
+        else console.error("[push] falhou:", e?.statusCode, e?.message);
       }
     }),
   );

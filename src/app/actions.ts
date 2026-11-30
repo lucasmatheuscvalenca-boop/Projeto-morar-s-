@@ -102,11 +102,6 @@ export async function limparErrosAction() {
   done();
 }
 
-export async function logoutAction() {
-  (await cookies()).delete(COOKIE);
-  redirect("/login");
-}
-
 // ───────── Face ID e digital ─────────
 
 export async function removerPasskeyAction(f: FormData) {
@@ -839,12 +834,15 @@ export async function audioConversaAction(f: FormData) {
   const { decrypt } = await import("@/lib/secrets");
   const chave = decrypt(doc.secrets.sttKey);
   if (!chave) return { ...(await conversaAction()), erro: (await souAdmin()) ? "Para usar áudio, coloque a chave de transcrição em Ajustes → Áudio." : "O áudio ainda não está ligado por aqui. Escreva a mensagem, por exemplo: gastei 87,40 no mercado." };
-  const { transcrever } = await import("@/lib/stt");
+  const { ouvir, ErroAudio } = await import("@/lib/stt");
   let texto = "";
   try {
-    texto = await transcrever(Buffer.from(await arq.arrayBuffer()), arq.type || "audio/webm", doc.stt.provedor, chave);
+    texto = await ouvir(Buffer.from(await arq.arrayBuffer()), arq.type || "audio/webm", doc.stt.provedor, chave, todayISO());
   } catch (e) {
-    return { ...(await conversaAction()), erro: `Não consegui transcrever: ${e instanceof Error ? e.message : e}` };
+    if (e instanceof ErroAudio) return { ...(await conversaAction()), erro: e.message };
+    const { registrarErro } = await import("@/lib/erros");
+    await registrarErro("áudio: transcrever", e);
+    return { ...(await conversaAction()), erro: `Não consegui transcrever: ${e instanceof Error ? e.message : e}. Tente de novo ou escreva.` };
   }
   if (!texto) return { ...(await conversaAction()), erro: "Não entendi o áudio. Tente de novo." };
   await runText(texto, { source: "app", rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` });

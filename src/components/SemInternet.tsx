@@ -77,6 +77,8 @@ export function LimparAoSair() {
     try {
       navigator.serviceWorker?.controller?.postMessage({ tipo: "limpar" });
       localStorage.removeItem(FILA);
+      // a inscrição dos avisos era de quem saiu: desliga (no servidor ela some no próximo envio)
+      navigator.serviceWorker?.getRegistration().then((r) => r?.pushManager.getSubscription()).then((s) => s?.unsubscribe()).catch(() => {});
     } catch {}
   }, []);
   return null;

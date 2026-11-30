@@ -18,7 +18,8 @@ import { perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
 import { diasAteFim, livreDoMes } from "./diaADia";
-import { registrarErro } from "./erros";
+import { anotarFalhaClaude, claudeVoltou } from "./saude";
+import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -694,6 +695,27 @@ export interface RunOpts {
 }
 
 /** Mensagem só sobre o cartão (sem outras coisas junto): o app resolve sozinho, sem precisar do Claude. */
+/** Palavras que pedem o Claude: data, cartão, parcelas, correção, mais de uma coisa. */
+const PEDE_CLAUDE = /\b(cartao|credito|parcel\w*|vezes|ontem|anteontem|dia|semana|mes|nao|fixa|fixo|todo|toda|recebi|guardei|pix|devolv\w*|reembols\w*|emprest\w*|divid\w*|metade|corrig\w*|apag\w*|mud\w*|tira\w*|era|errad\w*|faltou|sobrou)\b/;
+const VALOR = "(r\\$\\s*)?\\d{1,5}([.,]\\d{1,2})?";
+const GASTO_SIMPLES = new RegExp(`^(gastei\\s+)?${VALOR}\\s+(no |na |em |de |com )?[a-z ]{2,25}$|^[a-z ]{2,25}\\s+${VALOR}$`);
+
+/**
+ * Mensagem curta, de uma linha, que o leitor próprio entende sem dúvida: um gasto com um valor e um nome,
+ * "paguei a luz" (sem valor) ou uma pergunta. Essas não passam pelo Claude.
+ */
+export function mensagemSimples(text: string, pre: Intent[]): boolean {
+  const t = fold(text).trim().replace(/\s+/g, " ");
+  if (!t || /\n/.test(text.trim()) || t.length > 40 || pre.length !== 1) return false;
+  const i = pre[0];
+  if (i.kind === "ajuda") return true;
+  if (i.kind === "consulta") return t.length <= 30;
+  if (PEDE_CLAUDE.test(t)) return false;
+  if (i.kind === "gasto") return !i.noCartao && !i.parcelas && GASTO_SIMPLES.test(t);
+  if (i.kind === "pagar") return i.valor == null && /^paguei (a |o )?[a-z ]{2,25}$/.test(t);
+  return false;
+}
+
 const soCartao = (text: string) => !/\n/.test(text.trim()) && !/\b(salario|bolsa|gastei|paguei|recebi|caiu|aluguel|vr|va|ganho|conta fixa|guardei)\b/.test(fold(text));
 
 /** Só para os testes: executa um intent como o Claude devolveria. */
@@ -764,10 +786,17 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
+  else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
   const admin = (await usuarioAtual()) === ADMIN;
   const clt = perfilDe(doc.settings, admin) === "clt";
-  const ai = aiState(admin ? doc : await readDocDe(ADMIN), today);
+  const docAdmin = admin ? doc : await readDocDe(ADMIN);
+  const ai = aiState(docAdmin, today);
+  let falha: FalhaClaude | null = null;
+  const claudeRespondeu = async () => {
+    if (docAdmin.saude?.claude?.falhas) await claudeVoltou();
+  };
   let rotulo = opts.rotulo;
   const registrar = async (reply: string) => {
     const agora = new Date().toISOString();
@@ -796,9 +825,10 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
         lancsExtrato = r.lancamentos;
         viaClaude = true;
         await recordUsage(r.costUsd, today);
+        await claudeRespondeu();
       } catch (e: any) {
         if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
-        await registrarErro("claude: extrato (usei o leitor próprio)", e);
+        falha = await anotarFalhaClaude(e, "claude: extrato (usei o leitor próprio)");
       }
     }
     if (!gruposExtrato) {
@@ -825,6 +855,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       intents = r.intents;
       viaClaude = true;
       await recordUsage(r.costUsd, today);
+      await claudeRespondeu();
       if (r.extrato?.length || r.lancamentos?.length) {
         gruposExtrato = r.extrato ?? [];
         lancsExtrato = r.lancamentos ?? [];
@@ -832,11 +863,22 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       }
     } catch (e: any) {
       if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
-      await registrarErro(opts.anexo ? "claude: foto ou arquivo (usei o leitor próprio)" : "claude: mensagem (usei o leitor próprio)", e);
+      falha = await anotarFalhaClaude(e, opts.anexo ? "claude: foto ou arquivo" : "claude: mensagem (usei o leitor próprio)");
     }
   }
   if (!intents && opts.anexo) {
-    const reply = "Não consegui ler a foto. Tente outra mais nítida ou escreva o valor, por exemplo: gastei 87,40 no mercado.";
+    // a culpa não é da foto quando o Claude nem respondeu: diz o motivo certo
+    const ESCREVA = "Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
+    const reply =
+      falha === "ocupado" || falha === "demorou"
+        ? `Não consegui ler agora: ${TEXTO_FALHA[falha]}. Mande a foto de novo daqui a alguns minutos. ${ESCREVA}`
+        : falha === "chave" || falha === "credito"
+          ? admin
+            ? `Não consegui ler: ${TEXTO_FALHA[falha]}. Veja em Ajustes → Claude. ${ESCREVA}`
+            : `Ainda não consigo ler fotos e PDFs por aqui. ${ESCREVA}`
+          : falha
+            ? `Não consegui ler este arquivo agora. Tente de novo daqui a pouco. ${ESCREVA}`
+            : `Não consegui ler a foto. Tente outra mais nítida. ${ESCREVA}`;
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: [], claude: false };
   }

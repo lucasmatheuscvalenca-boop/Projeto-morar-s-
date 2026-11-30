@@ -48,9 +48,14 @@ export const MODELOS = [
   { id: "claude-haiku-5-5", nome: "Claude Haiku 5.5", nota: "o mais econômico · ~US$ 0,0003 por mensagem (US$ 20 ≈ 60 mil)" },
 ];
 
-export function custoUsd(model: string, input: number, output: number): number {
+/**
+ * Custo de uma chamada. O que foi guardado no cache custa 1,25x na primeira vez; o que foi lido
+ * do cache custa 0,05x no Opus e no Sonnet 5.5 e 0,1x nos outros.
+ */
+export function custoUsd(model: string, input: number, output: number, cacheGravado = 0, cacheLido = 0): number {
   const [pi, po] = PRECOS[model] ?? PRECOS["claude-opus-5-5"];
-  return (input * pi + output * po) / 1_000_000;
+  const leitura = /opus-5-5|sonnet-5-5/.test(model) ? 0.05 : 0.1;
+  return (input * pi + cacheGravado * pi * 1.25 + cacheLido * pi * leitura + output * po) / 1_000_000;
 }
 
 export interface AiState {

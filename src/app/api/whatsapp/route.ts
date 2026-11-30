@@ -5,7 +5,8 @@ import { pushAll } from "@/lib/push";
 import { mutate, readDoc, trimTail , ADMIN, comUsuario } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { decrypt } from "@/lib/secrets";
-import { transcrever } from "@/lib/stt";
+import { ErroAudio, ouvir } from "@/lib/stt";
+import { todayISO } from "@/lib/dates";
 import { registrarErro } from "@/lib/erros";
 
 export const runtime = "nodejs";
@@ -57,7 +58,14 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
         return;
       }
       const m = await baixarMidia(cfg, msg.media.id);
-      const texto = await transcrever(m.data, m.mime || msg.media.mime, doc.stt.provedor, chave);
+      let texto = "";
+      try {
+        texto = await ouvir(m.data, m.mime || msg.media.mime, doc.stt.provedor, chave, todayISO());
+      } catch (e) {
+        if (!(e instanceof ErroAudio)) throw e;
+        await sendText(cfg, to, e.message);
+        return;
+      }
       if (!texto) {
         await sendText(cfg, to, "Não consegui entender o áudio. Tente de novo, mais perto do microfone.");
         return;

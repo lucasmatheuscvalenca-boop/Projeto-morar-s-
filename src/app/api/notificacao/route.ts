@@ -3,14 +3,18 @@ import { revalidatePath } from "next/cache";
 import { addDays, todayISO } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { act, ops } from "@/lib/repo";
-import { mutate, readDoc, trimTail } from "@/lib/store";
+import { BLOQUEADO, mutate, readDoc, trimTail, usuarioAtual } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 /** Botões das notificações: "Paguei" marca a conta como paga; "Amanhã" lembra de novo amanhã. (Precisa estar logado.) */
 export async function POST(req: NextRequest) {
-  const { acao, ref } = (await req.json().catch(() => ({}))) as { acao?: string; ref?: string };
+  const { acao, ref, dono } = (await req.json().catch(() => ({}))) as { acao?: string; ref?: string; dono?: string };
   if (!acao || !ref) return NextResponse.json({ erro: "faltou a conta" }, { status: 400 });
+  const quem = await usuarioAtual();
+  if (quem === BLOQUEADO) return NextResponse.json({ erro: "entre de novo" }, { status: 401 });
+  // o aviso era de outra pessoa que usou este aparelho: não mexe na conta de quem está agora
+  if (dono && dono !== quem) return NextResponse.json({ titulo: "Não marquei", texto: "Este aviso era de outra conta que entrou neste aparelho. Abra o app para conferir." }, { status: 409 });
   const [tipo, a, b] = ref.split(":");
   const hoje = todayISO();
 

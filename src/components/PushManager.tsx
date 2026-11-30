@@ -29,6 +29,11 @@ export function usePush(publicKey: string | null) {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
       setState(sub ? "ligado" : "desligado");
+      // confere uma vez por abertura que este aparelho está na conta de quem entrou (e só nela)
+      if (sub && Notification.permission === "granted" && sessionStorage.getItem("mb:push-conferido") !== "1") {
+        sessionStorage.setItem("mb:push-conferido", "1");
+        fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) }).catch(() => {});
+      }
     })().catch(() => setState("sem-suporte"));
   }, []);
 

@@ -125,10 +125,18 @@ export interface AiContext {
   anotados?: string[];
 }
 
-function systemPrompt(ctx: AiContext): string {
-  return `Você lê mensagens em português do Brasil (pelo WhatsApp ou pelo app) que o dono de um controle financeiro pessoal manda para anotar a vida financeira dele, e devolve as ações que a mensagem pede.
+/**
+ * As instruções fixas vêm primeiro e ficam guardadas no cache do Claude (mensagens seguidas pagam
+ * só uma fração delas); a data e as listas de cada pessoa vêm depois, num bloco à parte.
+ */
+export function systemPrompt(ctx: AiContext): Anthropic.TextBlockParam[] {
+  return [
+    { type: "text", text: PROMPT_FIXO, cache_control: { type: "ephemeral" } },
+    { type: "text", text: promptDoDia(ctx) },
+  ];
+}
 
-Hoje é ${ctx.today} (ontem foi ${addDays(ctx.today, -1)}).
+const PROMPT_FIXO = `Você lê mensagens em português do Brasil (pelo WhatsApp ou pelo app) que o dono de um controle financeiro pessoal manda para anotar a vida financeira dele, e devolve as ações que a mensagem pede. A data de hoje e as listas dele vêm no fim destas instruções.
 
 Tipos de ação:
 - gasto: ele gastou dinheiro com algo. "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito. "categoria" é a do gasto, pelo que ele é: Alimentação é comida fora (restaurante, lanche, padaria, iFood, delivery), Mercado é supermercado, e assim por diante (null quando não der para saber).
@@ -161,7 +169,10 @@ Regras:
 - Uma lista colada de contas, sem dizer que pagou, é cadastro (conta_fixa), não gasto. "No cartão em 3x" continua sendo gasto no cartão.
 - Uma mensagem pode ter várias ações ("gastei 50 no mercado e 20 na farmácia" são dois gastos).
 - Campos que não se aplicam ficam null (e "no_cartao" false). "alvo", "valor_novo" e "descricao_nova" só para apagar e corrigir.
-- Apagar e corrigir mexem no que JÁ está anotado; gasto, recebimento e os cadastros anotam coisa nova. "Não gastei 508, foram 140" é corrigir; "esse dinheiro não é meu" sobre um ganho anotado é apagar.
+- Apagar e corrigir mexem no que JÁ está anotado; gasto, recebimento e os cadastros anotam coisa nova. "Não gastei 508, foram 140" é corrigir; "esse dinheiro não é meu" sobre um ganho anotado é apagar.`;
+
+function promptDoDia(ctx: AiContext): string {
+  return `Hoje é ${ctx.today} (ontem foi ${addDays(ctx.today, -1)}).
 
 Contas em aberto este mês: ${ctx.contasEmAberto.length ? ctx.contasEmAberto.join("; ") : "nenhuma"}
 Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}${ctx.anotados?.length ? `
@@ -235,7 +246,7 @@ export async function aiParse(
         system: systemPrompt(ctx),
         messages: [{ role: "user", content }],
       });
-  const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
+  const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
   if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
   const out = res.parsed_output;
   if (!out) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
@@ -343,6 +354,30 @@ export async function aiParse(
   }
   return { intents: intents.length ? intents : [{ kind: "desconhecido", texto: text }], costUsd };
 }
+
+export type FalhaClaude = "chave" | "credito" | "ocupado" | "demorou" | "outro";
+
+/** Por que o Claude não respondeu: chave recusada, sem crédito, ocupado (sobrecarga ou limite) ou demorou demais. */
+export function tipoDaFalha(e: unknown): FalhaClaude {
+  // pelo código da resposta (não por instanceof: o pacote pode vir em duas cópias, ESM e CommonJS)
+  const x = e as { status?: unknown; message?: unknown; apiMessage?: unknown; name?: unknown; constructor?: { name?: string } } | null;
+  const status = typeof x?.status === "number" ? x.status : null;
+  const nome = String(x?.constructor?.name ?? x?.name ?? "");
+  const msg = `${String(x?.apiMessage ?? "")} ${String(x?.message ?? "")}`.toLowerCase();
+  if (status === 401 || status === 403) return "chave";
+  if (status === 402 || /credit balance|billing|purchase credits/.test(msg)) return "credito";
+  if (status === 408 || /timeout/i.test(nome) || /timed out/.test(msg)) return "demorou";
+  if (status === 429 || status === 529 || (status != null && status >= 500) || /overloaded/.test(msg)) return "ocupado";
+  return "outro";
+}
+
+export const TEXTO_FALHA: Record<FalhaClaude, string> = {
+  chave: "a chave foi recusada",
+  credito: "acabou o crédito da conta do Claude",
+  ocupado: "o Claude está sobrecarregado",
+  demorou: "o Claude demorou demais para responder",
+  outro: "erro inesperado",
+};
 
 /** Testa a chave com uma chamada mínima. */
 export async function testKey(apiKey: string, model: string): Promise<{ ok: boolean; erro?: string; costUsd: number }> {
