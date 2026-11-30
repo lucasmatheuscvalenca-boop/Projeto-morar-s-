@@ -3,6 +3,7 @@
 // no dia seguinte tudo recomeça. Todo dia, mesmo atualizando, chegam a abertura (8h: quanto dá para gastar hoje)
 // e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
 import { livreDoMes } from "./diaADia";
+import { diaDoGasto } from "./diaDoGasto";
 import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, TIMEZONE, todayISO } from "./dates";
 import type { Computed } from "./finance";
 import { money, r2 } from "./money";
@@ -162,9 +163,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         },
       };
     if (semGanho) return { tipo: "fechamento", payload: { title: "Fechamento do dia", body: faltaGanho, url: "/", tag: "lembrete" } };
-    const diaLocal = (iso: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: TIMEZONE }) : "");
     const gastoHoje = r2(
-      [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaLocal(b.createdAt) === hoje).reduce((a, b) => a + b.valor, 0),
+      [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaDoGasto(b, TIMEZONE) === hoje).reduce((a, b) => a + b.valor, 0),
     );
     const amanha = addDays(hoje, 1);
     const venceAmanha = abertas.filter((a) => a.data === amanha);

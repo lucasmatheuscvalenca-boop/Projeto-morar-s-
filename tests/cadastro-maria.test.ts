@@ -116,3 +116,9 @@ test("Ganho parcelado que acaba e 'recebi' de algo que não estava previsto", as
     assert.ok(!d.incomes.some((i) => i.month === "2027-02" && i.descricao.startsWith("Ingressos")), "não passa para fevereiro");
   });
 });
+
+test("Hoje é o dia do gasto, não o dia em que foi anotado", async () => {
+  const { diaDoGasto } = await import("../src/lib/diaDoGasto");
+  assert.equal(diaDoGasto({ month: "2026-11", dia: 4, createdAt: "2026-11-30T15:00:00Z" }), "2026-11-04");
+  assert.equal(diaDoGasto({ month: "2026-11", dia: null, createdAt: "2026-11-30T15:00:00Z" }), "2026-11-30");
+});

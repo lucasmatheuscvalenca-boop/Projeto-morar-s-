@@ -34,6 +34,7 @@ import { Secao } from "./Secao";
 import { Chip } from "./ui";
 import { Valor } from "./Valor";
 import { Grande } from "./Grande";
+import { diaDoGasto } from "@/lib/diaDoGasto";
 
 const MES = (label: string) => label.split(" ")[0];
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -123,8 +124,7 @@ export async function MesView({ mes }: { mes: string }) {
   const { livre, inicial } = livreDoMes(m);
 
   // Hoje: o gasto de hoje e quanto dá para gastar por dia até o fim do mês
-  const diaLocal = (iso: string) => (iso ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Recife" }) : "");
-  const gastosHoje = [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaLocal(b.createdAt) === hoje);
+  const gastosHoje = [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaDoGasto(b) === hoje);
   const gastoHoje = gastosHoje.reduce((a, b) => a + b.valor, 0);
   const dias = diasAteFim(m, hoje);
   const orcHoje = dias > 0 ? Math.max(0, (livre + gastoHoje) / dias) : 0;
