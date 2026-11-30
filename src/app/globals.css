@@ -1268,3 +1268,4 @@ details.passos2 { border-bottom: 0; padding-bottom: 6px; }
   .sub-largo .sec.fixa-pc > summary > .sec-s { display: none; }
   .sub-largo .sec.fixa-pc::details-content { content-visibility: visible; }
 }
+.p2-pular { display: flex; justify-content: flex-end; font-size: 14px; }

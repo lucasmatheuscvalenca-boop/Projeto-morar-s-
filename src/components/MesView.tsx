@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
 import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
@@ -388,6 +388,7 @@ export async function MesView({ mes }: { mes: string }) {
                   )}
                 </div>
               ))}
+              <form action={pularComecoAction} className="p2-pular"><button className="btn-texto">Já sei usar: tirar os passos</button></form>
             </details>
           )}
           {sugs.map((sg) => (

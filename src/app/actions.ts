@@ -689,6 +689,14 @@ export async function conversaAction() {
   };
 }
 
+/** Começo guiado: a pessoa já sabe usar e quer tirar os passos do Mês. */
+export async function pularComecoAction() {
+  await mutate((d) => {
+    d.comecoFeito = todayISO();
+  });
+  done();
+}
+
 /** Começo guiado: "não uso cartão de crédito" pelo botão do Mês. */
 export async function semCartaoAction() {
   await mutate((d) => {
