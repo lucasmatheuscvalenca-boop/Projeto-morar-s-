@@ -39,8 +39,7 @@ export default async function Extrato() {
 
   return (
     <main className="wrap">
-      <TopBar />
-      <header className="a-head"><div><div className="eyb">Últimos 12 meses</div><h1>Lançamentos</h1></div></header>
+      <TopBar titulo="Lançamentos" voltar="/" />
       <ExtratoFiltro meses={meses.map((m) => ({ key: m.key, nome: monthLabel(m.key) }))} categorias={[...CATEGORIAS]} />
       <div className="ext-lista">
         {[...grupos.entries()].map(([dia, ls]) => (

@@ -4,14 +4,14 @@ import { isMonthKey, monthKeyOf, todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-export default async function Mes({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ completo?: string }> }) {
+export default async function Mes({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const { completo } = await searchParams;
   if (!isMonthKey(key)) notFound();
-  if (key === monthKeyOf(todayISO()) && !completo) redirect("/");
+  // o mês de hoje mora no início
+  if (key === monthKeyOf(todayISO())) redirect("/");
   return (
     <main className="wrap">
-      <MesView mes={key} completo={Boolean(completo)} />
+      <MesView mes={key} />
     </main>
   );
 }

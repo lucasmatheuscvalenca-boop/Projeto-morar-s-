@@ -23,7 +23,7 @@ export function Simulador({ meses, clt = false }: { meses: PlanoMes[]; /** só s
   const temMedia = !clt && meses.some((m) => m.sobraMedia != null);
 
   return (
-    <div className="a-box">
+    <div className="a-box sim">
       <div className="fields">
         <label className="field"><span>Gasto novo</span><input className="input" id="sim-nome" value={nome} onChange={(e) => setNome(e.target.value)} /></label>
         <label className="field"><span>Por mês</span><input className="input" id="sim-valor" inputMode="decimal" placeholder="1.800" value={valorTxt} onChange={(e) => setValorTxt(e.target.value)} /></label>
@@ -53,9 +53,7 @@ export function Simulador({ meses, clt = false }: { meses: PlanoMes[]; /** só s
             {temMedia && (negMedia === 0 ? " Com a média de ganhos, todos fecham no azul." : ` Com a média, ${negMedia} ficam negativos.`)}
           </div>
         </>
-      ) : (
-        <div className="a-note">Digite um valor para ver como ficaria a sobra de cada mês. É só uma simulação: nada é gravado.</div>
-      )}
+      ) : null}
     </div>
   );
 }

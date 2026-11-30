@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconAgenda, IconAjustes, IconBusca, IconChat, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
+import { IconAgenda, IconAjustes, IconBusca, IconCasa, IconChat, IconChevR, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
+import { marcarTela } from "./TopoBotoes";
 import { Lancar } from "./Lancar";
 import { Anel, Logo } from "./Marca";
 import { MODELO_CADASTRO } from "@/lib/modelo";
@@ -14,11 +15,13 @@ const ABAS: Item[] = [
   { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") },
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
+/** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes). */
 const MAIS: Item[] = [
-  { href: "/planos", label: "Planos", icon: <IconMorar />, match: (p) => p.startsWith("/planos") || p.startsWith("/morar") },
   { href: "/agenda", label: "Agenda de contas", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
   { href: "/extrato", label: "Lançamentos", icon: <IconBusca />, match: (p) => p.startsWith("/extrato") },
   { href: "/contas", label: "Contas fixas", icon: <IconContas />, match: (p) => p.startsWith("/contas") },
+  { href: "/planos", label: "Planos", icon: <IconMorar />, match: (p) => p.startsWith("/planos") || p.startsWith("/morar") },
+  { href: "/casa", label: "Contas da casa", icon: <IconCasa />, match: (p) => p.startsWith("/casa") && !p.startsWith("/casal") },
   { href: "/ajustes", label: "Ajustes", icon: <IconAjustes />, match: (p) => p.startsWith("/ajustes") },
 ];
 
@@ -46,10 +49,22 @@ function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsa
  * Navegação do app. Celular em pé: abas embaixo. Celular deitado: abas na lateral.
  * iPad deitado e computador: menu lateral. A conversa abre numa folha (ou fica fixa à direita nas telas largas).
  */
-export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
+export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /** mostra "Contas da casa" (quando há duas pessoas) */ casa?: boolean }) {
   const path = usePathname() || "/";
   const dlg = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLDialogElement>(null);
   const [aberto, setAberto] = useState(false);
+  const mais = MAIS.filter((it) => casa || it.href !== "/casa");
+  // cada troca de tela conta para a seta de voltar; e o menu "⋯" fecha ao trocar
+  useEffect(() => {
+    marcarTela();
+    menu.current?.close();
+  }, [path]);
+  useEffect(() => {
+    const f = () => menu.current?.showModal();
+    window.addEventListener("mb:menu", f);
+    return () => window.removeEventListener("mb:menu", f);
+  }, []);
   // "Anotar gasto" e outros botões pedem a conversa por um evento
   useEffect(() => {
     const f = () => {
@@ -93,7 +108,7 @@ export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
         </Link>
         <nav className="side-nav">
           {ABAS.map(link)}
-          {MAIS.map(link)}
+          {mais.map(link)}
           <button type="button" className="side-conv" onClick={abrir}>
             <IconChat />
             <span>Banqueiro</span>
@@ -112,6 +127,28 @@ export function Nav({ whatsapp = true }: { whatsapp?: boolean }) {
         </button>
         {ABAS.slice(2).map(link)}
       </nav>
+
+      <dialog
+        ref={menu}
+        className="folha menu"
+        aria-label="Mais opções"
+        onClick={(e) => {
+          if (e.target === menu.current) menu.current?.close();
+        }}
+      >
+        <div className="folha-corpo">
+          <div className="folha-grab" />
+          <nav className="menu-lista" aria-label="Mais opções">
+            {mais.map((it) => (
+              <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} onClick={() => menu.current?.close()}>
+                {it.icon}
+                <span>{it.label}</span>
+                <IconChevR />
+              </Link>
+            ))}
+          </nav>
+        </div>
+      </dialog>
 
       <dialog
         ref={dlg}

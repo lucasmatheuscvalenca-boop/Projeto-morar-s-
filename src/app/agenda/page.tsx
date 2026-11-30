@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
 import { CatIcon } from "@/components/CatIcon";
 import { Tick } from "@/components/forms";
-import { IconChevL } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
+import { Grande } from "@/components/Grande";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, monthLabel, parseISO, todayISO } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
@@ -65,13 +64,11 @@ export default async function Agenda() {
 
   return (
     <main className="wrap">
-      <TopBar><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></TopBar>
-      <header className="a-head"><div><div className="eyb">O que falta pagar</div><h1>Agenda de contas</h1></div></header>
-      <section className="painel">
-        <div className="kpis num duas">
-          <div><span className="l">Próximos 7 dias</span><span className={`v ${dias7.length ? "neg" : ""}`}><Valor texto={money(soma(dias7), { dash: true })} /></span></div>
-          <div><span className="l">Falta neste mês</span><span className="v"><Valor texto={money(soma(doMes), { dash: true })} /></span></div>
-        </div>
+      <TopBar titulo="Agenda de contas" voltar="/" />
+      <section className="destaque" aria-label="O que falta pagar">
+        <div className="d-rot">Falta pagar em {monthLabel(mesAtual).split(" ")[0].toLowerCase()}</div>
+        <div className="d-num num"><Grande v={soma(doMes)} /></div>
+        <div className="d-sub">{dias7.length ? <><span className="neg"><Valor texto={money(soma(dias7))} /></span> nos próximos 7 dias</> : "nada vence nos próximos 7 dias"}</div>
       </section>
       {itens.length === 0 && <div className="empty">Tudo pago. Nenhuma conta em aberto neste mês nem no próximo.</div>}
       {grupos.filter((g) => g.itens.length).map((g) => (
@@ -114,7 +111,6 @@ export default async function Agenda() {
           </div>
         </section>
       ))}
-      <div className="a-note">Os avisos no celular chegam às 8h: no dia, um dia antes e três dias antes. Na notificação dá para tocar em &quot;Paguei&quot; ou &quot;Amanhã&quot; sem abrir o app.</div>
     </main>
   );
 }

@@ -15,7 +15,8 @@ import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SenhaPessoaForm, SttForm, WhatsappForm } from "./forms";
-import { IconCheck, IconChevL } from "@/components/icons";
+import { IconCheck } from "@/components/icons";
+import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
 
@@ -47,8 +48,7 @@ export default async function Ajustes() {
 
   return (
     <main className="wrap">
-      <div className="a-top"><div className="meses"><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></div></div>
-      <header className="a-head"><div><h1>Ajustes</h1><div className="sub">Toque num item para abrir.</div></div></header>
+      <TopBar titulo="Ajustes" voltar="/" />
       <div className="blocos">
 
       <details className="bloco"><summary><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">

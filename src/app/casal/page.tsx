@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { salvarCasalAction } from "@/app/actions";
 import { AnelPartes } from "@/components/Anel";
-import { IconChevL } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
 import { CORES_CASAL, nomeDoAdmin, verMetaCasal } from "@/lib/casal";
@@ -18,8 +16,8 @@ export default async function CasalPage() {
   if (!v) {
     return (
       <main className="wrap">
-        <TopBar><Link href="/plano" className="mes-nav"><IconChevL /><span>Plano</span></Link></TopBar>
-        <header className="a-head"><div><h1>Meta do casal</h1><div className="sub">Você não participa de uma meta do casal.</div></div></header>
+        <TopBar titulo="Meta do casal" voltar="/plano" />
+        <div className="empty">Você não participa de uma meta do casal.</div>
       </main>
     );
   }
@@ -33,18 +31,13 @@ export default async function CasalPage() {
 
   return (
     <main className="wrap">
-      <TopBar><Link href="/plano" className="mes-nav"><IconChevL /><span>Plano</span></Link></TopBar>
-      <header className="a-head">
-        <div>
-          <h1>{meta.nome}</h1>
-          <div className="sub">{money(meta.alvo)} até {monthLabel(meta.prazo).toLowerCase()} · {money(eu.alvo)} para cada um</div>
-        </div>
-      </header>
+      <TopBar titulo={meta.nome} voltar="/plano" />
+      <div className="d-sub topo-sub">{money(meta.alvo)} até {monthLabel(meta.prazo).toLowerCase()} · {money(eu.alvo)} para cada um</div>
 
-      <section className="card casal-topo">
+      <section className="casal-topo">
         <AnelPartes
-          size={128}
-          grossura={14}
+          size={104}
+          grossura={12}
           rotulo={`Juntos: ${pct(v.pct)} da meta`}
           partes={[...aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))}
         >
@@ -69,7 +62,6 @@ export default async function CasalPage() {
               </span>
             </div>
           ))}
-          <span className="tiny muted">Cada um vê só o próprio valor. No anel, a fatia de cada um.</span>
         </div>
       </section>
 
@@ -97,7 +89,7 @@ export default async function CasalPage() {
 
       <section className="a-sec">
         <div className="a-h">Sua parte <span>só você vê</span></div>
-        <div className="card">
+        <div className="grupo">
           <div className="a-line"><span>Guardado</span><b className="num"><Valor texto={money(eu.total)} /></b></div>
           <div className="a-line"><span>Falta para {money(eu.alvo)}</span><b className="num"><Valor texto={money(Math.max(0, eu.alvo - eu.total))} /></b></div>
           <div className="a-line"><span>Por mês até {ate}</span><b className="num"><Valor texto={money(eu.porMes)} /></b></div>
@@ -115,7 +107,7 @@ export default async function CasalPage() {
 
       <section className="a-sec">
         <div className="a-h">Juntos <span>{v.meses} {v.meses === 1 ? "mês" : "meses"}, {monthShort(v.primeiroMes).toLowerCase()} a {ate}</span></div>
-        <div className="card">
+        <div className="grupo">
           <div className="a-line"><span>Já juntaram</span><b className="num">{pct(v.pct)}</b></div>
           {v.projecaoPct != null && (
             <div className="a-line"><span>No ritmo dos dois, em {ate}</span><b className="num">{v.projecaoPct >= 1 ? "meta batida" : pct(v.projecaoPct)}</b></div>
@@ -125,7 +117,7 @@ export default async function CasalPage() {
 
       <section className="a-sec">
         <div className="a-h">Seus números</div>
-        <form action={salvarCasalAction} className="card stack">
+        <form action={salvarCasalAction} className="stack">
           <div className="fields">
             <label className="field"><span>Já tinha guardado</span><input className="input" name="inicial" inputMode="decimal" defaultValue={fmt(eu.inicial)} placeholder="0,00" /></label>
             <label className="field"><span>Previsão por mês</span><input className="input" name="ritmo" inputMode="decimal" defaultValue={eu.ritmoEscolhido ? fmt(eu.ritmo) : ""} placeholder="os 30% do mês" /></label>
@@ -134,10 +126,11 @@ export default async function CasalPage() {
         </form>
       </section>
 
+      <div className="blocos" style={{ marginTop: 22 }}>
       <details className="bloco">
         <summary><span>Mudar a meta</span><span className="dir">{money(meta.alvo)} · {ate}</span></summary>
         <div className="dentro">
-          <form action={salvarCasalAction} className="card stack">
+          <form action={salvarCasalAction} className="stack">
             <div className="fields">
               <label className="field"><span>Valor da meta</span><input className="input" name="alvo" inputMode="decimal" defaultValue={fmt(meta.alvo)} /></label>
               <label className="field"><span>Até</span>
@@ -150,10 +143,10 @@ export default async function CasalPage() {
           </form>
         </div>
       </details>
+      </div>
 
-      <div className="a-note">
-        Como conta: o que cada um já tinha + o que anota como guardado em cada mês (“guardei 1000”), de {monthLabel(meta.inicio).toLowerCase()} em diante.
-        {outros.map((o) => ` ${o.nome} não vê o seu valor, e você não vê o de ${o.nome}: só a fatia de cada um no anel.`).join("")} O resto continua separado.
+      <div className="a-note" style={{ marginTop: 12 }}>
+        {outros.map((o) => `${o.nome} não vê o seu valor, e você não vê o de ${o.nome}: só a fatia de cada um no anel.`).join(" ")}
       </div>
     </main>
   );

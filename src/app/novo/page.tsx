@@ -1,7 +1,5 @@
-import Link from "next/link";
 import { addBillAction } from "@/app/actions";
 import { TopBar } from "@/components/TopBar";
-import { IconChevL } from "@/components/icons";
 import { QuickInput } from "@/components/QuickInput";
 import { Section } from "@/components/ui";
 import { todayISO } from "@/lib/dates";
@@ -15,8 +13,7 @@ export default async function Novo() {
   const clt = await ehCLT((await readDoc()).settings);
   return (
     <main className="wrap">
-      <TopBar><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></TopBar>
-      <header className="a-head"><div><h1>Lançar</h1><div className="sub">Formulário completo. No dia a dia, o botão + é mais rápido.</div></div></header>
+      <TopBar titulo="Lançar" voltar="/" />
       <div className="card stack">
         <div className="small muted">Escreva do seu jeito, como numa conversa: “gastei 45,90 no mercado”, “paguei o telefone”, {clt ? "“recebi o salário”" : "“recebi 900 do Dr. Silva”"}, “guardei 1000”.</div>
         <QuickInput />

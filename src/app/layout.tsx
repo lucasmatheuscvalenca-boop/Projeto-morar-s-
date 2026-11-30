@@ -6,6 +6,7 @@ import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
 import { AnelAnimado } from "@/components/AnelAnimado";
 import { AvisoSemInternet } from "@/components/SemInternet";
+import { temCasa } from "@/lib/casa";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
 import "@fontsource-variable/jost";
@@ -44,10 +45,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const uid = await usuarioAtual();
   if (uid === BLOQUEADO) redirect("/sair");
   const whatsapp = uid === ADMIN;
+  const casa = await temCasa().catch(() => false);
   return (
     <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined}>
       <body>
-        <Nav whatsapp={whatsapp} />
+        <Nav whatsapp={whatsapp} casa={casa} />
         <div className="app-main">{children}</div>
         <Rail whatsapp={whatsapp} />
         <SwRegister />

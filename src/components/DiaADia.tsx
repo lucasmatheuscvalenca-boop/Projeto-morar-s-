@@ -4,15 +4,14 @@ import { money } from "@/lib/money";
 import type { GrupoDiaADia } from "@/lib/diaADia";
 import { Valor } from "./Valor";
 
-export function DiaADiaCartao({ dados, mes }: { dados: { total: number; vezes: number; porDia: number; grupos: GrupoDiaADia[] }; mes: string }) {
+/** Os gastos pequenos do mês, agrupados (Uber, iFood, lanches), com a barra de cada grupo. */
+export function DiaADiaLista({ dados }: { dados: { total: number; vezes: number; porDia: number; grupos: GrupoDiaADia[] } }) {
   if (!dados.grupos.length) return null;
   const max = Math.max(...dados.grupos.map((g) => g.total), 1);
   const teto = dados.grupos.find((g) => g.teto);
   return (
-    <section className="a-sec">
-      <div className="a-h">Dia a dia <span>{mes}</span></div>
-      <div className="card diaadia">
-        <div className="dd-total"><b className="num"><Valor texto={money(dados.total)} /></b> em {dados.vezes} gastos pequenos · <Valor texto={money(dados.porDia)} /> por dia</div>
+      <div className="diaadia">
+        <div className="dd-total">{dados.vezes} gastos pequenos · <Valor texto={money(dados.porDia)} /> por dia</div>
         {dados.grupos.map((g) => (
           <div className="dd-row" key={g.categoria}>
             <span>{g.nomes.join(", ") || g.categoria} <small>{g.vezes}×</small></span>
@@ -29,7 +28,6 @@ export function DiaADiaCartao({ dados, mes }: { dados: { total: number; vezes: n
           </form>
         )}
       </div>
-    </section>
   );
 }
 
@@ -57,7 +55,7 @@ export function GraficoLivre({ serie, dias, inicial }: { serie: { dia: number; l
         <text x={x(1)} y={H - 5} className="gl-txt">1</text>
         <text x={x(dias)} y={H - 5} className="gl-txt" textAnchor="end">{dias}</text>
       </svg>
-      <figcaption>{acima ? "Acima do ritmo: está sobrando mais do que o necessário para chegar ao fim do mês." : "Abaixo do ritmo: o livre está caindo mais rápido do que os dias."}</figcaption>
+      <figcaption>{acima ? "Acima do ritmo: sobra mais do que o necessário até o fim do mês." : "Abaixo do ritmo: o livre cai mais rápido do que os dias."}</figcaption>
     </figure>
   );
 }

@@ -1,19 +1,21 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { IconAjustes } from "./icons";
+import { BotaoMenu, Voltar } from "./TopoBotoes";
 import { Olho } from "./Olho";
 
-/** Barra do topo de toda aba: à esquerda o que for da tela (meses, voltar); à direita o olho e os Ajustes. */
-export function TopBar({ children }: { children?: ReactNode }) {
+/**
+ * Topo de toda tela: o nome da tela e, à direita, o olho e o "⋯" (o resto do app).
+ * Nas telas de dentro, uma seta volta para onde a pessoa estava.
+ */
+export function TopBar({ titulo, voltar, children }: { titulo: string; /** para onde a seta volta se não houver histórico */ voltar?: string; children?: ReactNode }) {
   return (
-    <div className="a-top">
-      <div className="meses">{children}</div>
+    <header className="topo">
+      {voltar && <Voltar para={voltar} />}
+      <h1>{titulo}</h1>
       <div className="acts">
+        {children}
         <Olho />
-        <Link href="/ajustes" className="engrenagem" aria-label="Ajustes" title="Ajustes">
-          <IconAjustes />
-        </Link>
+        <BotaoMenu />
       </div>
-    </div>
+    </header>
   );
 }

@@ -1,11 +1,9 @@
-import Link from "next/link";
 import { deleteRecurringAction, saveRecurringAction } from "@/app/actions";
 import { Chip, M } from "@/components/ui";
 import { addMonths, formatDate, monthDiff, monthKeyOf, monthShort, todayISO } from "@/lib/dates";
 import type { Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
 import { TopBar } from "@/components/TopBar";
-import { IconChevL } from "@/components/icons";
 import { CategoriaSelect } from "@/components/forms";
 import { categorizar } from "@/lib/categorias";
 
@@ -44,13 +42,7 @@ export default async function Contas() {
   }).sort((x, y) => Number(x.acabou) - Number(y.acabou));
   return (
     <main className="wrap">
-      <TopBar><Link href="/plano" className="mes-nav"><IconChevL /><span>Plano</span></Link></TopBar>
-      <header className="a-head">
-        <div>
-          <h1>Contas fixas e parcelas</h1>
-          <div className="sub">Cadastre uma vez e cada mês mostra a conta sozinho. Nº de parcelas em branco = conta fixa todo mês. O dia do vencimento liga os avisos no celular.</div>
-        </div>
-      </header>
+      <TopBar titulo="Contas fixas" voltar="/plano" />
       <div className="list">
         {rows.length === 0 && <div className="empty">Nenhuma conta cadastrada.</div>}
         {rows.map(({ r, k, acabou, fim, futura }) => (
@@ -81,7 +73,6 @@ export default async function Contas() {
           <Form />
         </details>
       </div>
-      <p className="tiny muted" style={{ margin: "10px 2px" }}>Dica: não apague as que já acabaram — elas somem sozinhas dos meses seguintes e continuam nos meses passados.</p>
     </main>
   );
 }

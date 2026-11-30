@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { guardarNoPlanoAction } from "@/app/actions";
 import { Anel } from "@/components/Anel";
 import { Folha } from "@/components/Folha";
-import { IconChevL } from "@/components/icons";
 import { PlanoForm } from "@/components/PlanoForm";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
+import { Grande } from "@/components/Grande";
 import { monthDiff, monthKeyOf, monthShort, todayISO } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { garantirPlanoMorar } from "@/lib/planos";
@@ -24,26 +23,18 @@ export default async function Planos() {
 
   return (
     <main className="wrap">
-      <TopBar><Link href="/plano" className="mes-nav"><IconChevL /><span>Plano</span></Link></TopBar>
-      <header className="a-head">
-        <div>
-          <div className="eyb">Juntar dinheiro</div>
-          <h1>Planos</h1>
-          <div className="sub">Diga quanto quer ter e em quantos meses. O app calcula quanto guardar por mês, e você vai guardando.</div>
-        </div>
-      </header>
+      <TopBar titulo="Planos" voltar="/plano" />
 
       {p.metas.length > 0 && (
-        <section className="painel">
-          <div className="kpis num duas">
-            <div><span className="l">Guardar por mês</span><span className="v"><Valor texto={money(totalMes, { dash: true })} /></span></div>
-            <div><span className="l">Já guardado</span><span className="v"><Valor texto={money(p.metas.reduce((a, m) => a + m.atual, 0))} /></span></div>
-          </div>
+        <section className="destaque" aria-label="Guardar por mês">
+          <div className="d-rot">Guardar por mês</div>
+          <div className="d-num num"><Grande v={totalMes} /></div>
+          <div className="d-sub">já guardado <Valor texto={money(p.metas.reduce((a, m) => a + m.atual, 0))} /></div>
         </section>
       )}
 
       <section className="a-sec">
-        <div className="a-h">{p.metas.length ? "Seus planos" : "Nenhum plano ainda"} <span>toque para guardar ou editar</span></div>
+        <div className="a-h">{p.metas.length ? "Seus planos" : "Nenhum plano ainda"}</div>
         <div className="a-tbl num">
           {p.metas.map((m) => {
             const restam = Math.max(1, monthDiff(mesAtual, m.prazo));
@@ -91,7 +82,6 @@ export default async function Planos() {
           </Folha>
         </div>
       </section>
-      <div className="a-note">Pela conversa também dá: mande “guardei 500 no morar só”. O que vai para os planos conta no guardado do mês, a não ser que você desmarque.</div>
     </main>
   );
 }

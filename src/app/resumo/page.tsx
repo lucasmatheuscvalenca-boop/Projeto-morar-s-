@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { BarrasDuplas } from "@/components/Graficos";
+import { Grande } from "@/components/Grande";
+import { Secao } from "@/components/Secao";
 import { TopBar } from "@/components/TopBar";
-import { Chip, M } from "@/components/ui";
+import { Chip } from "@/components/ui";
 import { Valor } from "@/components/Valor";
 import { computeResumo } from "@/lib/finance";
 import { money, numBR, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
-import { DiaADiaCartao, GraficoLivre } from "@/components/DiaADia";
+import { DiaADiaLista, GraficoLivre } from "@/components/DiaADia";
 import { diaADia, livreDoMes, serieLivre } from "@/lib/diaADia";
 import { monthName, todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
-/** Aba Resumo: só o que já aconteceu (meses fechados e o mês aberto). O que vem pela frente fica no Plano. */
+const V = ({ v }: { v: number | null }) => <Valor texto={money(v, { dash: true })} />;
+
+/** Aba Resumo: o que já aconteceu. O livre do mês no topo e o resto em linhas que abrem no lugar. */
 export default async function ResumoPage() {
   const { doc, ds, c } = await getComputed();
   const hoje = todayISO();
@@ -30,83 +34,71 @@ export default async function ResumoPage() {
   };
   const bateram = r.linhas.filter((l) => l.bateu === true).length;
   const meta = ds.settings.metaGuardar;
+  const nomeAtual = atual ? monthName(atual.key).toLowerCase() : "";
+  const periodo = linhas.length ? `${linhas[0].short.split("/")[0].toLowerCase()} a ${linhas[linhas.length - 1].short.split("/")[0].toLowerCase()}` : "";
 
   return (
     <main className="wrap">
-      <TopBar>{linhas.length ? <span>{linhas[0].short} a {linhas[linhas.length - 1].short}</span> : null}</TopBar>
-      <header className="a-head">
-        <div>
-          <h1>Resumo</h1>
-          <div className="sub">Médias só dos meses fechados ({n}).</div>
-        </div>
-      </header>
+      <TopBar titulo="Resumo" />
 
-      {atual && livre && livre.serie.length > 1 && (
-        <section className="a-sec">
-          <div className="a-h">Livre no mês <span>{monthName(atual.key).toLowerCase()}, dia a dia</span></div>
-          <div className="card"><GraficoLivre serie={livre.serie} dias={livre.dias} inicial={livreDoMes(atual).inicial} /></div>
+      {atual ? (
+        <section className="destaque" aria-label="Livre no mês">
+          <div className="d-rot">Livre em {nomeAtual}, dia a dia</div>
+          <div className={`d-num num ${livreDoMes(atual).livre < 0 ? "neg" : ""}`}><Grande v={livreDoMes(atual).livre} /></div>
+          {livre && livre.serie.length > 1 && <GraficoLivre serie={livre.serie} dias={livre.dias} inicial={livreDoMes(atual).inicial} />}
+        </section>
+      ) : (
+        <section className="destaque" aria-label="Guardado">
+          <div className="d-rot">Guardado até agora</div>
+          <div className="d-num num"><Grande v={r.acumulado} /></div>
         </section>
       )}
-      {atual && dd && <DiaADiaCartao dados={dd} mes={monthName(atual.key).toLowerCase()} />}
 
-      <section className="painel">
-        <div className="kpis num">
-          <div><span className="l">Média de ganhos</span><span className="v"><Valor texto={money(r.mediaGanhos)} /></span></div>
-          <div><span className="l">Média de contas</span><span className="v"><Valor texto={money(r.mediaContas)} /></span></div>
-          <div><span className="l">Média guardada</span><span className="v"><Valor texto={money(r.mediaGuardado)} /></span></div>
-          <div><span className="l">Da renda guardado</span><span className="v">{pct(r.pctRenda, 1)}</span></div>
-        </div>
-        <div className="grupo num">
-          <div className="a-line">
-            <span>Meses que guardaram {pct(meta)}</span>
-            <span className="row" style={{ gap: 8 }}>
-              <span>{bateram} de {n}</span>
-              {n > 0 && <Chip tone={bateram === n ? "good" : "warn"}>{bateram === n ? "Todos" : `${n - bateram} abaixo`}</Chip>}
-            </span>
+      <div className="secoes">
+        {atual && dd && dd.grupos.length > 0 && (
+          <Secao id="resumo:diaadia" titulo="Dia a dia" sub={dd.grupos.flatMap((g) => g.nomes).slice(0, 3).join(", ") || "gastos pequenos"} valor={<V v={dd.total} />}>
+            <DiaADiaLista dados={dd} />
+          </Secao>
+        )}
+
+        <Secao id="resumo:medias" titulo="Médias" sub={n ? `dos ${n === 1 ? "mês fechado" : `${n} meses fechados`}` : "aparecem quando o primeiro mês fechar"} valor={r.pctRenda != null ? `${pct(r.pctRenda, 1)} guardado` : undefined}>
+          <div className="sl"><span className="sl-n">Ganhos por mês</span><b className="sl-v num"><V v={r.mediaGanhos} /></b></div>
+          <div className="sl"><span className="sl-n">Contas por mês</span><b className="sl-v num"><V v={r.mediaContas} /></b></div>
+          <div className="sl"><span className="sl-n">Guardado por mês</span><b className="sl-v num"><V v={r.mediaGuardado} /></b></div>
+          <div className="sl"><span className="sl-n">Da renda guardado</span><b className="sl-v num">{pct(r.pctRenda, 1)}</b></div>
+          <div className="sl">
+            <span className="sl-n">Meses que guardaram {pct(meta)}<small>{bateram} de {n}</small></span>
+            {n > 0 ? <Chip tone={bateram === n ? "good" : "warn"}>{bateram === n ? "Todos" : `${n - bateram} abaixo`}</Chip> : <span />}
           </div>
-          <div className="a-line"><span>Guardado até agora</span><M v={r.acumulado} /></div>
-        </div>
-      </section>
+          <div className="sl"><span className="sl-n">Guardado até agora</span><b className="sl-v num"><V v={r.acumulado} /></b></div>
+          {n >= 2 && <div className="sl"><span className="sl-n">Ganhos, do primeiro ao último mês</span><b className="sl-v num">{pct(r.receitaVar, 1, true)}</b></div>}
+          {n >= 2 && <div className="sl"><span className="sl-n">Contas, do primeiro ao último mês</span><b className="sl-v num">{pct(r.custosVar, 1, true)}</b></div>}
+        </Secao>
 
-      <section className="a-sec">
-        <div className="a-h">Ganhos e contas <span>toque num mês</span></div>
-        <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />
-      </section>
-
-      <section className="a-sec">
-        <div className="a-h">Mês a mês <span>em R$ · toque para abrir</span></div>
-        <div className="a-tbl num">
-          <div className="a-tr h cr"><span>Mês</span><span className="r">Ganhos</span><span className="r">Contas</span><span className="r">Guardado</span></div>
-          {linhas.map((l) => (
-            <Link href={`/mes/${l.key}`} className="a-tr cr" key={l.key}>
-              <span>{l.short.split("/")[0]}{l.status === "aberto" && <span className="sub">aberto</span>}</span>
-              <span className="r"><Valor simbolo={false} texto={numBR(l.ganhos)} /></span>
-              <span className="r"><Valor simbolo={false} texto={numBR(l.contas)} /></span>
-              <span className="r">
-                <Valor simbolo={false} texto={numBR(l.guardado)} />
-                {l.guardado > 0 && <span className={`sub ${l.bateu === false ? "neg" : ""}`}>{pct(l.pct, 1)}</span>}
-              </span>
-            </Link>
-          ))}
-          <div className="a-tr t cr">
-            <span>Total</span>
-            <span className="r"><Valor simbolo={false} texto={numBR(total.ganhos)} /></span>
-            <span className="r"><Valor simbolo={false} texto={numBR(total.contas)} /></span>
-            <span className="r"><Valor simbolo={false} texto={numBR(total.guardado)} /></span>
-          </div>
-        </div>
-        <div className="a-note">O total de ganhos desconta o saldo que passa de um mês para o outro, para não contar duas vezes.</div>
-      </section>
-
-      {n >= 2 && (
-        <section className="a-sec">
-          <div className="a-h">Do primeiro ao último mês fechado</div>
+        <Secao id="resumo:meses" titulo="Mês a mês" sub={periodo || "ganhos, contas e guardado"} valor={<V v={total.guardado} />}>
+          <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />
           <div className="a-tbl num">
-            <div className="a-tr ci"><span>Ganhos</span><span className="r">{pct(r.receitaVar, 1, true)}</span></div>
-            <div className="a-tr ci"><span>Contas</span><span className="r">{pct(r.custosVar, 1, true)}</span></div>
+            <div className="a-tr h cr"><span>Mês</span><span className="r">Ganhos</span><span className="r">Contas</span><span className="r">Guardado</span></div>
+            {linhas.map((l) => (
+              <Link href={`/mes/${l.key}`} className="a-tr cr" key={l.key}>
+                <span>{l.short.split("/")[0]}{l.status === "aberto" && <span className="sub">aberto</span>}</span>
+                <span className="r"><Valor simbolo={false} texto={numBR(l.ganhos)} /></span>
+                <span className="r"><Valor simbolo={false} texto={numBR(l.contas)} /></span>
+                <span className="r">
+                  <Valor simbolo={false} texto={numBR(l.guardado)} />
+                  {l.guardado > 0 && <span className={`sub ${l.bateu === false ? "neg" : ""}`}>{pct(l.pct, 1)}</span>}
+                </span>
+              </Link>
+            ))}
+            <div className="a-tr t cr">
+              <span>Total</span>
+              <span className="r"><Valor simbolo={false} texto={numBR(total.ganhos)} /></span>
+              <span className="r"><Valor simbolo={false} texto={numBR(total.contas)} /></span>
+              <span className="r"><Valor simbolo={false} texto={numBR(total.guardado)} /></span>
+            </div>
           </div>
-        </section>
-      )}
+        </Secao>
+      </div>
     </main>
   );
 }

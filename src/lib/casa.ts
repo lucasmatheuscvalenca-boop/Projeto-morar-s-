@@ -63,6 +63,17 @@ export interface VisaoCasa {
   totalMes: number;
 }
 
+/** Esta pessoa tem contas da casa? (para mostrar no menu; usa a lista de pessoas, que já vem do cache) */
+export async function temCasa(): Promise<boolean> {
+  const eu = await usuarioAtual();
+  if (eu === BLOQUEADO) return false;
+  const ativos = (await listarUsuarios()).filter((u) => u.ativo);
+  if (ativos.length === 0) return false;
+  if (ativos.length === 1) return eu === ADMIN || eu === ativos[0].id;
+  const pessoas = pessoasDaCasa(await readDocDe(ADMIN));
+  return !!pessoas && pessoas.includes(eu);
+}
+
 export async function verCasa(mes: string): Promise<VisaoCasa | null> {
   const eu = await usuarioAtual();
   if (eu === BLOQUEADO) return null;

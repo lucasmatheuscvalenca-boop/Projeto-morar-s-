@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { aplicarAjusteMesesAction, desfazerAjusteMesesAction } from "@/app/actions";
-import { IconChevL } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
 import { previaAjusteMeses, type Alteracao } from "@/lib/ajusteMeses";
@@ -44,8 +42,8 @@ export default async function Ajuste({ searchParams }: { searchParams: Promise<{
   if (aplicado) {
     return (
       <main className="wrap">
-        <TopBar><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></TopBar>
-        <header className="a-head"><div><div className="eyb">Regra dos meses</div><h1>Ajuste aplicado</h1><div className="sub">Em {new Date(aplicado).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}.</div></div></header>
+        <TopBar titulo="Ajuste aplicado" voltar="/" />
+        <div className="d-sub">Em {new Date(aplicado).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}.</div>
         {ok && <div className="ok">Pronto. Os ganhos e as contas agora estão no mês em que caem na conta.</div>}
         <div className="a-note" style={{ marginTop: 12 }}>O dinheiro conta no mês em que cai na conta. {regra} Contratos novos já entram no mês em que a comissão cai.</div>
         {doc.ajusteMeses?.antes && (
@@ -68,11 +66,9 @@ export default async function Ajuste({ searchParams }: { searchParams: Promise<{
   const vazio = !r.meses.length && !r.fixas.length && !r.telefone && !r.casa.length && !r.cartao.length;
   return (
     <main className="wrap">
-      <TopBar><Link href="/" className="mes-nav"><IconChevL /><span>Mês</span></Link></TopBar>
+      <TopBar titulo="Ajuste dos meses" voltar="/" />
       <header className="a-head">
         <div>
-          <div className="eyb">Revise antes de aplicar</div>
-          <h1>Ajuste dos meses</h1>
           <div className="sub">O dinheiro passa a contar no mês em que cai na conta. {regra} Por isso, o que estava em outubro vai para novembro, o de novembro para dezembro, e assim por diante.</div>
         </div>
       </header>
