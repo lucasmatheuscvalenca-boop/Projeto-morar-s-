@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconAgenda, IconAjustes, IconBusca, IconCasa, IconChat, IconChevR, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo } from "./icons";
+import { IconAgenda, IconAjustes, IconBusca, IconCasa, IconChat, IconChevR, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo, IconSair } from "./icons";
 import { marcarTela } from "./TopoBotoes";
 import { Lancar } from "./Lancar";
 import { Anel, Logo } from "./Marca";
@@ -113,6 +113,8 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
         <nav className="side-nav">
           {ABAS.map(link)}
           {mais.map(link)}
+          {/* <a> comum (não Link): o Link carrega a página antes do toque e isso já encerraria a sessão */}
+          <a href="/sair" className="side-sair"><IconSair /><span>Sair</span></a>
           <button type="button" className="side-conv" onClick={abrir}>
             <IconChat />
             <span>Banqueiro</span>
@@ -150,6 +152,9 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
                 <IconChevR />
               </Link>
             ))}
+          </nav>
+          <nav className="menu-lista menu-sair" aria-label="Sair">
+            <a href="/sair"><IconSair /><span>Sair</span><span /></a>
           </nav>
         </div>
       </dialog>
