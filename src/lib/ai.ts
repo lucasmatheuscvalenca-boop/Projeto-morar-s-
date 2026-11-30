@@ -15,7 +15,7 @@ const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
-    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao",
+    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
@@ -26,6 +26,11 @@ const Acao = z.object({
   parcela_atual: z.number().nullable(),
   vencimento: z.number().nullable(),
   categoria: z.enum(CATEGORIAS).nullable(),
+  /** apagar/corrigir: o que é o lançamento */
+  alvo: z.enum(["ganho", "gasto", "conta_fixa"]).nullable(),
+  /** corrigir: o valor certo e o nome certo */
+  valor_novo: z.number().nullable(),
+  descricao_nova: z.string().nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -115,6 +120,8 @@ export interface AiContext {
   ganhos: string[];
   /** a pessoa recebe salário (CLT): não tem contrato nem comissão */
   clt?: boolean;
+  /** o que já está anotado (para apagar e corrigir pelo nome certo) */
+  anotados?: string[];
 }
 
 function systemPrompt(ctx: AiContext): string {
@@ -138,6 +145,8 @@ Tipos de ação:
 - nada_hoje: ele avisa que não gastou nada hoje.
 - saldo_banco: ele informa o saldo que aparece no banco agora ("meu saldo é 1.090"). "valor" é o saldo.
 - cartao: ele informa o cartão de crédito: quanto está a fatura agora, o dia em que ela FECHA e/ou o dia em que VENCE ("a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12", "fatura de 1.200, fecha 3 e vence 10"). "valor" é o valor da fatura aberta agora (null se não disse), "dia" é o dia em que fecha (null se não disse) e "vencimento" é o dia em que vence (null se não disse). "Fecha dia X" é sempre o fechamento do cartão, nunca o nome de um gasto. A fatura não é conta_fixa nem gasto: o app põe a fatura no mês em que ela vence. Se ele diz que PAGOU ou adiantou a fatura ("paguei 668 da fatura", "adiantei 34 da fatura"), não é cartao: é pagar_conta com o valor.
+- apagar: ele quer APAGAR um lançamento que já está anotado e está errado ou não é dele ("apaga o ganho da Dock", "tira o rendimento de 0,26", "os ingressos não são meus, apaga de dezembro e janeiro", "apaga a conta fixa da academia"). "alvo" é ganho, gasto ou conta_fixa; "descricao" é o nome do lançamento como está anotado (use o nome exato das listas abaixo quando combinar); "valor" é o valor dele, se ele disse (ajuda a achar); "data" é o dia (ou o dia 1 do mês) do lançamento, se ele disse o mês ou o dia; senão null. Um apagar para cada mês ("de dezembro e janeiro" são dois).
+- corrigir: ele quer MUDAR um lançamento que já está anotado: o valor, o nome ou o dia ("o pix do Cesar do dia 3 foi 140, não 508", "o ganho de 250 é do óculos, não dos ingressos", "a Daniele é 409,80"). "alvo", "descricao", "valor" (o valor que está anotado, se ele disse) e "data" como no apagar; "valor_novo" é o valor certo (null se não muda) e "descricao_nova" o nome certo (null se não muda). Se ele está dizendo que uma conta fixa é parcelada ("a Daniele é parcela 2 de 3"), isso é conta_fixa, não corrigir.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -150,10 +159,12 @@ Regras:
 - A pessoa escreve do jeito dela, sem formato: entenda pelo sentido. Uma mensagem pode misturar cadastro, gastos e o cartão; devolva uma ação para cada coisa.
 - Uma lista colada de contas, sem dizer que pagou, é cadastro (conta_fixa), não gasto. "No cartão em 3x" continua sendo gasto no cartão.
 - Uma mensagem pode ter várias ações ("gastei 50 no mercado e 20 na farmácia" são dois gastos).
-- Campos que não se aplicam ficam null (e "no_cartao" false).
+- Campos que não se aplicam ficam null (e "no_cartao" false). "alvo", "valor_novo" e "descricao_nova" só para apagar e corrigir.
+- Apagar e corrigir mexem no que JÁ está anotado; gasto, recebimento e os cadastros anotam coisa nova. "Não gastei 508, foram 140" é corrigir; "esse dinheiro não é meu" sobre um ganho anotado é apagar.
 
 Contas em aberto este mês: ${ctx.contasEmAberto.length ? ctx.contasEmAberto.join("; ") : "nenhuma"}
-Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}${ctx.clt ? `
+Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}${ctx.anotados?.length ? `
+Já anotado (para apagar e corrigir, use estes nomes): ${ctx.anotados.join("; ")}` : ""}${ctx.clt ? `
 Esta pessoa recebe salário fixo (e pode ter VR/VA em dinheiro): não tem comissão nem contratos. Nunca use "contrato"; dinheiro que entrou é recebimento ("recebi o salário", "caiu o VR 760", "vendi a bicicleta por 300").` : ""}`;
 }
 
@@ -270,6 +281,19 @@ export async function aiParse(
         const atual = parcelas && a.parcela_atual != null && a.parcela_atual >= 1 ? Math.round(a.parcela_atual) : null;
         const aPartirDe = validDate(a.data) && a.data!.slice(0, 7) > monthKeyOf(ctx.today) ? a.data!.slice(0, 7) : undefined;
         intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc) ?? (desc || "Salário"), valor, dia, ...(parcelas ? { parcelas, parcelaAtual: atual } : {}), ...(aPartirDe ? { aPartirDe } : {}) });
+        break;
+      }
+      case "apagar":
+      case "corrigir": {
+        const mes = validDate(a.data) ? a.data!.slice(0, 7) : null;
+        const dia = validDate(a.data) && a.data!.slice(8, 10) !== "01" ? Number(a.data!.slice(8, 10)) : null;
+        const alvo = a.alvo ?? null;
+        if (a.tipo === "apagar") intents.push({ kind: "apagar", alvo, descricao: desc || null, valor, mes, dia });
+        else {
+          const valorNovo = a.valor_novo != null && Number.isFinite(a.valor_novo) && a.valor_novo > 0 ? Math.round(a.valor_novo * 100) / 100 : null;
+          const descricaoNova = (a.descricao_nova ?? "").trim() || null;
+          if (valorNovo != null || descricaoNova) intents.push({ kind: "corrigir", alvo, descricao: desc || null, valor, mes, dia, valorNovo, descricaoNova });
+        }
         break;
       }
       case "cartao": {

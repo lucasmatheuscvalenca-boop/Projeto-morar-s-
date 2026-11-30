@@ -214,3 +214,101 @@ test("Os meses do administrador não mudam: sem dia de começo", async () => {
   assert.equal(doc.settings.comecoEm, undefined);
   assert.ok(c.months.every((m) => !m.comeco));
 });
+
+test("Conversa apaga e corrige o que já está anotado (ganho, gasto e conta fixa)", async () => {
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { ops } = await import("../src/lib/repo");
+  const { executarParaTeste } = await import("../src/lib/commands");
+  const r = await criarUsuario("Fabi", "fabi", "senha-da-fabi");
+  await comUsuario(r.usuario!.id, async () => {
+    const g = (month: string, descricao: string, v: number) => ({ month, descricao, tipo: "Outro" as const, valorSistema: null, ganhoManual: v, status: "Recebido" as const, valorRecebido: null, obs: null });
+    let academia = 0;
+    await mutate((d) => {
+      ops.recomecar(d, T);
+      ops.ensureMonth(d, "2026-12");
+      ops.addIncome(d, g("2026-11", "Dock", 95.1));
+      ops.addIncome(d, g("2026-11", "Ingressos (Lucas)", 250));
+      ops.addIncome(d, g("2026-12", "Ingressos (Lucas) (2/3)", 368));
+      ops.addBill(d, { month: "2026-11", conta: "Pix para o Cesar", valor: 508, dia: 3, pago: true });
+      ops.addBill(d, { month: "2026-11", conta: "Pix para o Cesar", valor: 164, dia: 15, pago: true });
+      academia = ops.addRecurring(d, { conta: "Academia", valor: 99, dia: 10, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", categoria: null }).id;
+      ops.setRecurringPaid(d, academia, "2026-11", true);
+      return d;
+    });
+    const base = { valor: null, mes: null, dia: null };
+    let res = await executarParaTeste({ kind: "apagar", alvo: "ganho", descricao: "Dock", ...base }, T);
+    assert.match(JSON.stringify(res), /Apaguei o ganho \*Dock\*/);
+    assert.ok(!(await readDoc()).incomes.some((i) => i.descricao === "Dock"));
+    // dezembro, não novembro
+    res = await executarParaTeste({ kind: "apagar", alvo: "ganho", descricao: "ingressos", valor: null, mes: "2026-12", dia: null }, T);
+    assert.ok(!(await readDoc()).incomes.some((i) => i.month === "2026-12" && i.descricao.startsWith("Ingressos")));
+    assert.ok((await readDoc()).incomes.some((i) => i.month === "2026-11" && i.descricao.startsWith("Ingressos")), "o de novembro fica");
+    // dois Pix para o Cesar: pergunta qual
+    res = await executarParaTeste({ kind: "corrigir", alvo: "gasto", descricao: "pix do Cesar", ...base, valorNovo: 140, descricaoNova: null }, T);
+    assert.match(String(res), /Achei mais de um/);
+    res = await executarParaTeste({ kind: "corrigir", alvo: "gasto", descricao: "pix do Cesar", valor: null, mes: null, dia: 3, valorNovo: 140, descricaoNova: null }, T);
+    assert.match(JSON.stringify(res), /R\$ 508,00 → \*R\$ 140,00\*/);
+    assert.deepEqual((await readDoc()).bills.filter((b) => b.conta === "Pix para o Cesar").map((b) => b.valor).sort((a, b) => a - b), [140, 164]);
+    // renomear um ganho pelo valor
+    await executarParaTeste({ kind: "corrigir", alvo: "ganho", descricao: "ingressos", valor: 250, mes: null, dia: null, valorNovo: null, descricaoNova: "Óculos (Lucas)" }, T);
+    assert.ok((await readDoc()).incomes.some((i) => i.descricao === "Óculos (Lucas)" && i.ganhoManual === 250));
+    // conta fixa: apaga e o desfazer devolve, com o pago de novembro
+    const ap = (await executarParaTeste({ kind: "apagar", alvo: "conta_fixa", descricao: "academia", ...base }, T)) as { undo: import("../src/lib/store").UndoOp[] };
+    assert.ok(!(await readDoc()).recurring.some((x) => x.conta === "Academia"));
+    await mutate((d) => { for (const op of [...ap.undo].reverse()) ops.applyUndo(d, op); return d; });
+    const d = await readDoc();
+    assert.ok(d.recurring.some((x) => x.conta === "Academia") && d.recurringPaid.some((p) => p.recurringId === academia && p.pago));
+    // não acha: explica
+    res = await executarParaTeste({ kind: "apagar", alvo: "gasto", descricao: "farmácia", ...base }, T);
+    assert.match(String(res), /Não achei “farmácia”/);
+  });
+});
+
+test("A mesma lista mandada duas vezes (ou o mesmo gasto tocado duas vezes) não anota em dobro", async () => {
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { ops } = await import("../src/lib/repo");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Gabi", "gabi", "senha-da-gabi");
+  await comUsuario(r.usuario!.id, async () => {
+    await mutate((d) => { ops.recomecar(d, T); ops.ensureMonth(d, "2026-11"); return d; });
+    const lista = "gastei 10 na padaria\ngastei 20 no uber";
+    await runText(lista, { source: "app", today: T });
+    assert.equal((await readDoc()).bills.length, 2);
+    const de_novo = await runText(lista, { source: "app", today: T });
+    assert.match(de_novo.reply, /Esses 2 gastos já estavam anotados/);
+    assert.equal((await readDoc()).bills.length, 2, "não duplicou");
+    await runText("gastei 30 no mercado", { source: "app", today: T });
+    const toque = await runText("gastei 30 no mercado", { source: "app", today: T });
+    assert.match(toque.reply, /Já anotei esse agora há pouco/);
+    assert.equal((await readDoc()).bills.length, 3);
+    // um gasto igual a um antigo (outro dia de compra igual) anota normal
+    await mutate((d) => { d.bills.forEach((b) => (b.createdAt = "2026-11-29T10:00:00Z")); return d; });
+    await runText("gastei 30 no mercado", { source: "app", today: T });
+    assert.equal((await readDoc()).bills.length, 4);
+  });
+});
+
+test("Quem começou pelo app confere com o banco já na primeira vez ('saldo 0')", async () => {
+  const { comUsuario, mutate } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { ops } = await import("../src/lib/repo");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Hel", "hel", "senha-da-hel");
+  await comUsuario(r.usuario!.id, async () => {
+    await mutate((d) => {
+      ops.recomecar(d, T);
+      ops.ensureMonth(d, "2026-11");
+      ops.addIncome(d, { month: "2026-11", descricao: "Bolsa", tipo: "Fixo", valorSistema: null, ganhoManual: 2700, status: "Recebido", valorRecebido: null, obs: null });
+      ops.addIncome(d, { month: "2026-11", descricao: "Sobra de outubro", tipo: "Outro", valorSistema: null, ganhoManual: 177.82, status: "Recebido", valorRecebido: null, obs: null });
+      ops.addBill(d, { month: "2026-11", conta: "Gastos", valor: 2306.44, dia: 10, pago: true });
+      ops.setGuardado(d, "2026-11", 571.38);
+      return d;
+    });
+    const ok = await runText("saldo 0", { source: "app", today: T });
+    assert.match(ok.reply, /Bateu/);
+    const falta = await runText("saldo 50", { source: "app", today: T });
+    assert.match(falta.reply, /Diferença: \*R\$ 50,00\*/);
+  });
+});

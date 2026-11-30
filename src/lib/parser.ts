@@ -9,6 +9,8 @@ import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado";
 
+export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
+
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string }
@@ -25,6 +27,10 @@ export type Intent =
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
   | { kind: "possoGastar"; valor: number; descricao: string | null }
   | { kind: "saldo"; valor: number }
+  /** apagar um lançamento que está errado ("apaga o ganho da Dock", "tira os ingressos de dezembro") */
+  | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
+  /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Cesar do dia 3 foi 140") */
+  | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null }
   | { kind: "lancarDiferenca" }
   | { kind: "desfazer" }
   | { kind: "nada" }
@@ -398,6 +404,8 @@ export function parseMessage(text: string, today: string): Intent[] {
   if (RE.saldo.test(f)) {
     const a = pickAmount(findAmounts(f), f);
     if (a) return [{ kind: "saldo", valor: a.valor }];
+    // "saldo 0": conta zerada também é saldo
+    if (/(^|\s|\$)0+(,0{1,2})?\s*(reais\s+)?(na conta|no banco)?\s*$/.test(f)) return [{ kind: "saldo", valor: 0 }];
   }
   if (RE.nada.test(f)) return [{ kind: "nada" }];
   // cartão de crédito: "a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12"
