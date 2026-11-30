@@ -5,6 +5,7 @@
 import { addDays, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { parseValor } from "./money";
 import { capitalize, fold } from "./text";
+import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado";
 
@@ -261,7 +262,8 @@ function diaDoMes(f: string): number | null {
 /** Esta linha cadastra uma conta fixa ou um ganho fixo? */
 function cadastroKind(f: string, today: string): "contaFixa" | "ganhoFixo" | null {
   if (JA_ACONTECEU.test(f)) return null;
-  if (GANHO_FIXO.test(f)) return "ganhoFixo";
+  // VR/VA em dinheiro: entra todo mês como o salário (nunca é conta nem gasto)
+  if (GANHO_FIXO.test(f) || BENEFICIO_NA_LINHA.test(f)) return "ganhoFixo";
   if (/\b(cartao de credito|no cartao)\b/.test(f)) return null;
   if (FIXA_FORTE.test(f) || infoParcelas(f, today)) return "contaFixa";
   return null;
@@ -281,7 +283,7 @@ function parseCadastro(kind: "contaFixa" | "ganhoFixo", original: string, f: str
   const dia = diaDoMes(f);
   if (kind === "ganhoFixo") {
     const d = clean(original, f, [...TIRAR_CADASTRO, /\b(meu|minha|meus|minhas|recebo|ganho|ganhos|renda|e|eh)\b/g], span);
-    const descricao = capitalize(d && !/^(mensal|por mes)$/i.test(d) ? d : "Salário");
+    const descricao = nomeBeneficio(original) ?? capitalize(d && !/^(mensal|por mes)$/i.test(d) ? d : "Salário");
     return { kind: "ganhoFixo", descricao, valor: amt.valor, dia };
   }
   const p = infoParcelas(f, today);

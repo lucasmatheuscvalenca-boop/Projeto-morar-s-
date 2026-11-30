@@ -30,6 +30,8 @@ export interface Income {
   /** Linha "Saldo do mês anterior": valor calculado sozinho. */
   auto: boolean;
   ordem: number;
+  /** Ganho fixo: dia em que cai (o VR pode cair num dia e o salário em outro). Vazio = o dia do fixo em Ajustes. */
+  dia?: number | null;
 }
 
 export interface Recurring {

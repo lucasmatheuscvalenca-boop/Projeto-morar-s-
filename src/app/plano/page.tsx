@@ -11,6 +11,7 @@ import { monthShort } from "@/lib/dates";
 import { money, numBR, pct } from "@/lib/money";
 import { computePlano } from "@/lib/plano";
 import { getComputed } from "@/lib/repo";
+import { verMetaCasal } from "@/lib/casal";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export default async function PlanoPage() {
   const r = p.reserva;
   const somaAlvo = p.metas.reduce((x, m) => x + m.alvo, 0);
   const planosPct = somaAlvo > 0 ? Math.min(1, p.metas.reduce((x, m) => x + m.atual, 0) / somaAlvo) : 0;
+  const casal = await verMetaCasal();
 
   return (
     <main className="wrap">
@@ -38,6 +40,22 @@ export default async function PlanoPage() {
           <div className="sub">O que vem pela frente, se nada mudar.</div>
         </div>
       </header>
+
+      {/* Meta do casal */}
+      {casal && (
+        <Link href="/casal" className="morar-card" style={{ marginBottom: 12 }}>
+          <Anel pct={casal.pct} size={58} grossura={7}><b className="num" style={{ fontSize: 13 }}>{pct(casal.pct)}</b></Anel>
+          <span className="grow">
+            <b>{casal.meta.nome}</b>
+            <span className="sub">
+              {money(casal.total)} de {money(casal.meta.alvo)} até {curto(casal.meta.prazo)}
+              {casal.porMesJuntos > 0 ? ` · ${money(casal.porMesJuntos)} por mês, juntos` : " · meta batida"}
+              {casal.partes.some((x) => x.eu && x.inicial == null) ? " · informe quanto você já tem" : ""}
+            </span>
+          </span>
+          <span className="seta" aria-hidden="true">›</span>
+        </Link>
+      )}
 
       {/* Planos */}
       <Link href="/planos" className="morar-card">

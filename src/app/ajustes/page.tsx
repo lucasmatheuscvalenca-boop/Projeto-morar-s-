@@ -231,7 +231,7 @@ export default async function Ajustes() {
           <div className="fields">
             <label className="field full"><span>Como você recebe</span>
               <select className="input" name="perfil" defaultValue={perfil}>
-                <option value="clt">Salário (CLT)</option>
+                <option value="clt">Salário fixo (CLT, estágio)</option>
                 <option value="comissao">Salário e comissões</option>
               </select>
             </label>

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { custoUsd } from "./config";
 import { addDays, monthKeyOf } from "./dates";
 import type { Intent } from "./parser";
+import { nomeBeneficio } from "./beneficio";
 import { ADMIN, mutateDe } from "./store";
 
 const Acao = z.object({
@@ -45,7 +46,7 @@ Tipos de ação:
 - guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto. "descricao" é o plano onde guardou, se ele disse (ex.: "guardei 500 no morar só" -> "Morar só"); senão null.
 - contrato: ele fechou um contrato novo. "descricao" é o nome do cliente e "valor" o valor do contrato.
 - conta_fixa: ele está CADASTRANDO uma conta que se repete (não pagou agora): conta de todo mês (aluguel, luz, internet, academia, assinatura) ou parcelada (carnê, financiamento, celular em 10x). Comum quando ele cola uma lista, uma conta por linha, às vezes embaixo de "Contas fixas:". "descricao" é o nome curto da conta, "valor" é o valor de CADA mês (se ele disse o total parcelado, divida pelas parcelas), "dia" é o dia do vencimento (null se não disse), "parcelas" é quantas parcelas faltam contando a deste mês (null se é todo mês, sem fim) e "parcela_atual" é qual parcela é a deste mês quando ele disser ("parcela 3 de 10" -> parcelas 10, parcela_atual 3; senão null).
-- ganho_fixo: ele está CADASTRANDO um ganho que entra todo mês (salário, pró-labore, aposentadoria). "descricao" é o nome ("Salário"), "valor" quanto entra por mês e "dia" o dia em que cai (null se não disse). Se ele diz que já recebeu ("recebi o salário"), é recebimento, não ganho_fixo.
+- ganho_fixo: ele está CADASTRANDO um ganho que entra todo mês (salário, pró-labore, aposentadoria, VR/VA: vale-refeição ou vale-alimentação, inclusive quando vem em dinheiro). VR e VA são sempre ganho (ganho_fixo no cadastro, recebimento quando caiu), nunca conta_fixa nem gasto; "descricao" deles é "VR (vale-refeição)" ou "VA (vale-alimentação)". "descricao" é o nome ("Salário"), "valor" quanto entra por mês e "dia" o dia em que cai (null se não disse). Se ele diz que já recebeu ("recebi o salário"), é recebimento, não ganho_fixo.
 - resumo, contas, a_receber, gastos: ele pergunta como está o mês, quais contas faltam pagar, o que falta receber, ou quais foram os últimos lançamentos.
 - gastos_por_categoria: ele pergunta quanto gastou no mês, no total ou com algo ("quanto gastei com mercado?"). Em "descricao" vai a categoria ou o item perguntado ("Mercado", "Uber"); null para o total.
 - gastos_hoje: ele pergunta quanto gastou hoje.
@@ -67,7 +68,7 @@ Regras:
 
 Contas em aberto este mês: ${ctx.contasEmAberto.length ? ctx.contasEmAberto.join("; ") : "nenhuma"}
 Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}${ctx.clt ? `
-Esta pessoa é CLT: recebe salário e não tem comissão nem contratos. Nunca use "contrato"; dinheiro que entrou é recebimento ("recebi o salário", "caiu o 13º", "vendi a bicicleta por 300").` : ""}`;
+Esta pessoa recebe salário fixo (e pode ter VR/VA em dinheiro): não tem comissão nem contratos. Nunca use "contrato"; dinheiro que entrou é recebimento ("recebi o salário", "caiu o VR 760", "vendi a bicicleta por 300").` : ""}`;
 }
 
 const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
@@ -153,13 +154,15 @@ export async function aiParse(text: string, ctx: AiContext, opts: { apiKey: stri
         const dia = a.dia != null && a.dia >= 1 && a.dia <= 31 ? Math.round(a.dia) : null;
         const parcelas = a.parcelas != null && a.parcelas >= 1 && a.parcelas <= 240 ? Math.round(a.parcelas) : null;
         const atual = parcelas && a.parcela_atual != null && a.parcela_atual > 1 && a.parcela_atual <= parcelas ? Math.round(a.parcela_atual) : null;
-        intents.push({ kind: "contaFixa", conta: desc || "Conta fixa", valor, dia, parcelas, ...(atual ? { parcelaAtual: atual } : {}) });
+        // VR/VA é dinheiro que entra: cadastra como ganho fixo, mesmo que tenha vindo como conta
+        if (nomeBeneficio(desc)) intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc)!, valor, dia });
+        else intents.push({ kind: "contaFixa", conta: desc || "Conta fixa", valor, dia, parcelas, ...(atual ? { parcelaAtual: atual } : {}) });
         break;
       }
       case "ganho_fixo": {
         if (!valor) break;
         const dia = a.dia != null && a.dia >= 1 && a.dia <= 31 ? Math.round(a.dia) : null;
-        intents.push({ kind: "ganhoFixo", descricao: desc || "Salário", valor, dia });
+        intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc) ?? (desc || "Salário"), valor, dia });
         break;
       }
       case "resumo":

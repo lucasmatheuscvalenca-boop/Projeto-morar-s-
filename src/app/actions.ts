@@ -20,7 +20,7 @@ import {
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { ADMIN, exigirAdmin, listarUsuarios, mutate, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, type UndoOp } from "@/lib/store";
+import { ADMIN, BLOQUEADO, exigirAdmin, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
@@ -232,6 +232,8 @@ function incomeFields(f: FormData) {
     status,
     valorRecebido: status === "Parcial" ? parseValorCampo(f.get("valorRecebido")) : null,
     obs: str(f, "obs") || null,
+    // dia em que cai (só no formulário de quem recebe salário; vazio = o dia do fixo em Ajustes)
+    ...(f.has("dia") ? { dia: ((n) => (n && n >= 1 && n <= 31 ? n : null))(int(f, "dia")) } : {}),
   };
 }
 
@@ -257,6 +259,35 @@ export async function saveIncomeAction(f: FormData) {
   } else if (isMonthKey(month)) {
     await act("app", `Ganho: ${fields.descricao}`, (d) => ops.addIncome(d, { month, ...fields }));
   }
+  done();
+}
+
+/** Meta do casal: cada um muda só os próprios números; o alvo e o prazo, qualquer um dos dois. */
+export async function salvarCasalAction(f: FormData) {
+  const eu = await usuarioAtual();
+  if (eu === BLOQUEADO) return;
+  await mutateDe(ADMIN, (d) => {
+    const m = d.metaCasal;
+    const p = m?.pessoas.find((x) => x.uid === eu);
+    if (!m || !p) return;
+    if (f.has("inicial")) p.inicial = parseValorCampo(f.get("inicial"));
+    if (f.has("ritmo")) p.ritmo = parseValorCampo(f.get("ritmo"));
+    if (f.has("nome")) p.nome = str(f, "nome").slice(0, 30) || null;
+    if (f.has("alvo")) {
+      const v = parseValorCampo(f.get("alvo"));
+      if (v && v > 0) m.alvo = v;
+    }
+    if (f.has("prazo") && isMonthKey(str(f, "prazo"))) m.prazo = str(f, "prazo");
+  });
+  done();
+}
+
+/** VR/VA que estava como conta fixa ou gasto passa para Ganhos (todo mês). */
+export async function beneficioParaGanhoAction(f: FormData) {
+  const id = int(f, "id");
+  if (!id) return;
+  const tipo = str(f, "tipo") === "bill" ? "bill" : "rec";
+  await act("app", "VR passou para Ganhos", (d) => ops.beneficioParaGanho(d, { tipo, id }, monthKeyOf(todayISO())));
   done();
 }
 

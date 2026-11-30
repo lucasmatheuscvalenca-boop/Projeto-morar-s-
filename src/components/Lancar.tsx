@@ -206,7 +206,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             <div className="texto">
               <b>Vamos começar?</b> Cole aqui suas contas fixas e o seu salário, uma por linha, do seu jeito. Eu cadastro tudo de uma vez.
               {temTexto ? (
-                <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”.</span>
+                <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia.</span>
               ) : (
                 <>
                   <span className="modelo">{MODELO_CADASTRO}</span>

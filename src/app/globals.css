@@ -721,3 +721,16 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 .avisos-cartao b { font-size: 16px; }
 .avisos-cartao .sub { font-size: 14px; color: var(--muted); }
 .avisos-cartao .btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Meta do casal */
+.casal-total { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.casal-total .num { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.casal-barra { display: flex; height: 14px; border-radius: 7px; background: var(--field); overflow: hidden; }
+.casal-barra span { height: 100%; }
+.casal-pessoas { display: grid; gap: 10px; }
+.casal-pessoa { display: flex; align-items: center; gap: 10px; }
+.casal-pessoa .ponto { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.casal-pessoa .grow { min-width: 0; }
+.casal-pessoa b { display: block; }
+.casal-pessoa .sub { display: block; font-size: 13px; color: var(--muted); }
+.casal-pessoa .r { text-align: right; }

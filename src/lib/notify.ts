@@ -7,6 +7,7 @@ import { waConfig } from "./config";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { contaNova } from "./lembretes";
 import { perfilDe } from "./perfil";
+import { nomeCurto } from "./beneficio";
 import { enviarProativo } from "./whatsapp";
 
 async function alreadySent(key: string): Promise<boolean> {
@@ -107,13 +108,17 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   // Dia do fixo e dia das comissões: lembrar de marcar o que caiu na conta
   const pendentes = (tipo: string) => m.incomes.filter((i) => i.tipo === tipo && i.falta > 0.004);
   const somaFalta = (l: { falta: number }[]) => money(l.reduce((a, i) => a + i.falta, 0));
-  const fixos = pendentes("Fixo");
-  if (d === (ds.settings.diaFixo ?? 1) && fixos.length)
+  // cada ganho fixo no seu dia (o VR pode cair num dia e o salário em outro)
+  const fixos = pendentes("Fixo").filter((i) => (i.dia ?? ds.settings.diaFixo ?? 1) === d);
+  if (fixos.length) {
+    const nomes = fixos.map((i) => nomeCurto(i.descricao));
+    const quais = nomes.map((n) => `o ${n}`).join(" e ");
     out.push(
       clt
-        ? { key: `dia-fixo:${m.key}`, payload: { title: "Hoje cai o salário", body: `${somaFalta(fixos)}. Caiu? Mande "recebi o salário" ${ondeAnotar} ou toque para marcar.`, url, tag: "ganhos" } }
-        : { key: `dia-fixo:${m.key}`, payload: { title: "Hoje cai o fixo", body: `${somaFalta(fixos)}. Caiu? Mande "recebi o fixo" ou toque para marcar.`, url, tag: "ganhos" }, zap: `${somaFalta(fixos)}. Quando cair, mande "recebi o fixo".` },
+        ? { key: `dia-fixo:${m.key}:${d}`, payload: { title: `Hoje ${nomes.length > 1 ? "caem" : "cai"} ${quais}`, body: `${somaFalta(fixos)}. Caiu? Mande ${nomes.map((n) => `"recebi o ${n}"`).join(" e ")} ${ondeAnotar} ou toque para marcar.`, url, tag: "ganhos" } }
+        : { key: `dia-fixo:${m.key}:${d}`, payload: { title: "Hoje cai o fixo", body: `${somaFalta(fixos)}. Caiu? Mande "recebi o fixo" ou toque para marcar.`, url, tag: "ganhos" }, zap: `${somaFalta(fixos)}. Quando cair, mande "recebi o fixo".` },
     );
+  }
   const comissoes = pendentes("Comissão");
   if (!clt && d === (ds.settings.diaComissao ?? 15) && comissoes.length)
     out.push({

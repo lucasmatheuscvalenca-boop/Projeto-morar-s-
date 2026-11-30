@@ -4,6 +4,8 @@ import { r2 } from "./money";
 import { computeAll, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
+import { nomeBeneficio } from "./beneficio";
+import { fold } from "./text";
 
 export type { UndoOp } from "./store";
 export type { Backup } from "./backup";
@@ -162,6 +164,39 @@ export const ops = {
       return undo;
     }
     return ops.updateIncome(d, id, { month: para, ordem });
+  },
+
+  /** VR/VA anotado por engano como conta fixa ou como gasto: vira ganho fixo, do mês dele (ou deste) em diante. */
+  beneficioParaGanho(d: Doc, de: { tipo: "rec" | "bill"; id: number }, mesAtual: string): UndoOp[] {
+    const undo: UndoOp[] = [];
+    let valor: number, dia: number | null, inicio: string, nome: string | null;
+    if (de.tipo === "rec") {
+      const i = byId(d.recurring, de.id);
+      if (i < 0) return [];
+      const r = d.recurring[i];
+      nome = nomeBeneficio(r.conta);
+      if (!nome) return [];
+      valor = r.valor;
+      dia = r.dia;
+      inicio = monthKeyOf(r.inicio) > mesAtual ? monthKeyOf(r.inicio) : mesAtual;
+      d.recurring.splice(i, 1);
+      undo.push({ op: "restoreRecurring", row: r });
+    } else {
+      const b = d.bills.find((x) => x.id === de.id);
+      if (!b) return [];
+      nome = nomeBeneficio(b.conta);
+      if (!nome) return [];
+      valor = b.valor;
+      dia = b.dia;
+      inicio = b.month;
+      undo.push(...ops.deleteBill(d, b.id));
+    }
+    const meses = [inicio, ...d.months.map((m) => m.key).filter((k) => k > inicio)];
+    for (const k of meses) {
+      if (d.incomes.some((x) => x.month === k && x.tipo === "Fixo" && !x.auto && fold(x.descricao) === fold(nome!))) continue;
+      undo.push(...ops.addIncome(d, { month: k, descricao: nome, tipo: "Fixo", valorSistema: null, ganhoManual: valor, status: "Pendente", valorRecebido: null, obs: null, ...(dia ? { dia: Math.min(28, dia) } : {}) }));
+    }
+    return undo;
   },
 
   updateIncome(d: Doc, id: number, patch: Partial<Omit<Income, "id">>): UndoOp[] {

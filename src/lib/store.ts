@@ -149,6 +149,28 @@ export interface Doc {
   migracoes?: string[];
   /** Só no documento do administrador: as outras pessoas que usam o app. */
   usuarios?: Usuario[];
+  /** Só no documento do administrador: a meta do casal (cada um vê só o que guardou para ela). */
+  metaCasal?: MetaCasal;
+}
+
+/** Uma meta de guardar juntos: o alvo é dividido em partes iguais. */
+export interface MetaCasal {
+  nome: string;
+  alvo: number;
+  /** Último mês do prazo (AAAA-MM). */
+  prazo: string;
+  /** Deste mês em diante soma o "guardado" que cada um anota no mês. */
+  inicio: string;
+  pessoas: {
+    uid: string;
+    /** Como aparece para o outro (vazio: o nome do cadastro). */
+    nome: string | null;
+    /** O que já tinha guardado antes do início. */
+    inicial: number | null;
+    /** Quanto pretende guardar por mês (para a previsão). */
+    ritmo: number | null;
+  }[];
+  criadaEm: string;
 }
 
 export interface MorarItem {

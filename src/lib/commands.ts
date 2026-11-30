@@ -14,6 +14,7 @@ import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 import { conferirSaldo } from "./saldo";
 import { perfilDe } from "./perfil";
+import { nomeBeneficio, nomeCurto } from "./beneficio";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -55,8 +56,8 @@ mande um áudio falando o gasto, do seu jeito
 /** Para quem recebe salário (CLT): sem contrato nem comissão. */
 export const AJUDA_CLT = AJUDA.replace(
   "recebi 900 do Dr. Silva\nfechei contrato de 15 mil com Dr. Fulano (a comissão entra no mês em que cai)\nguardei 1000",
-  "recebi o salário\nrecebi 300 de um extra (13º, férias, freela, venda)\nguardei 1000",
-);
+  "recebi o salário · recebi o VR 760\nrecebi 300 de um extra (bônus, freela, venda)\nguardei 1000",
+).replace("salário 3500, cai dia 5", "salário 3500, cai dia 5\nVR em dinheiro 700, cai dia 3 (o valor e o dia são os seus)");
 
 export interface RunResult {
   reply: string;
@@ -218,12 +219,14 @@ function resumoCadastro(itens: NonNullable<Step["cadastro"]>[]): string {
     const titulo = ganhos.length === 1 ? "*Ganho fixo cadastrado*" : `*${ganhos.length} ganhos fixos* · ${money(r2(ganhos.reduce((s, i) => s + i.mensal, 0)))} por mês`;
     blocos.push(`${titulo}\n${ganhos.map((i) => i.texto).join("\n")}`);
   }
-  const nomes = (xs: typeof itens) => xs.map((i) => i.nome.toLowerCase());
+  const nomes = (xs: typeof itens) => xs.map((i) => nomeCurto(i.nome));
   const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}` : xs[0]);
   const contasPassou = contas.filter((i) => i.passou);
   const ganhosPassou = ganhos.filter((i) => i.passou);
   if (contasPassou.length) blocos.push(`O dia de ${lista(nomes(contasPassou))} já passou este mês. Se já pagou, mande: *paguei ${nomes(contasPassou)[0]}*.`);
   if (ganhosPassou.length) blocos.push(`O dia do ${lista(nomes(ganhosPassou))} já passou. Se já caiu, mande: *recebi o ${nomes(ganhosPassou)[0]}*.`);
+  if (ganhos.some((g) => nomeBeneficio(g.nome)))
+    blocos.push("O valor do VR pode mudar de um mês para outro: quando cair, mande *recebi o VR* com o valor (ex.: *recebi o VR 760*) e eu acerto o mês. Para mudar o dia, toque nele em Ganhos.");
   blocos.push("Para mudar ou apagar depois: Mais → Contas fixas.");
   return blocos.join("\n\n");
 }
@@ -235,6 +238,10 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   if (valor == null) {
     patch = { status: "Recebido", valorRecebido: null };
     texto = `${money(i.falta)}, agora *recebido*`;
+  } else if (nomeBeneficio(i.descricao) && i.recebido < 0.005 && !i.auto) {
+    // VR/VA: o valor muda de um mês para outro; o que caiu é o valor do mês
+    patch = { status: "Recebido", valorRecebido: null, ganhoManual: valor };
+    texto = `${money(valor)}, agora *recebido*${Math.abs(valor - i.ganho) > 0.005 ? ` (este mês veio ${valor > i.ganho ? "mais" : "menos"} que os ${money(i.ganho)} previstos)` : ""}`;
   } else {
     const total = r2(ja + valor);
     if (total >= i.ganho - 0.005) {
@@ -350,7 +357,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         return { line: `Recebido de *${prevHit.descricao}* (de ${prev.label.toLowerCase()}): ${onde}, ${r.texto}`, undo: r.undo, month: saldo ? cur.key : prev.key };
       }
       if (it.valor != null) {
-        const descricao = it.de || "Recebimento";
+        const descricao = (it.de && nomeBeneficio(it.de)) || it.de || "Recebimento";
         const undo = ops.addIncome(d, { month: cur.key, descricao, tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Recebido", valorRecebido: null, obs: `Lançado pelo ${source === "whatsapp" ? "WhatsApp" : "app"}` });
         return { line: `Novo ganho: *${money(it.valor)}* · ${descricao} (recebido)`, undo, month: cur.key };
       }
@@ -398,16 +405,17 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (!meses.includes(cur.key)) meses.unshift(cur.key);
       const undo: UndoOp[] = [];
       let era = "";
+      const dia = it.dia ? Math.min(28, it.dia) : null;
       for (const k of meses) {
         const ja = mesmo(k);
         if (ja) {
           if (k === cur.key && ja.ganhoManual != null && Math.abs(ja.ganhoManual - it.valor) > 0.005) era = ` (era ${money(ja.ganhoManual)})`;
-          undo.push(...ops.updateIncome(d, ja.id, { ganhoManual: it.valor }));
-        } else undo.push(...ops.addIncome(d, { month: k, descricao, tipo: "Fixo", valorSistema: null, ganhoManual: it.valor, status: "Pendente", valorRecebido: null, obs: null }));
+          undo.push(...ops.updateIncome(d, ja.id, { ganhoManual: it.valor, ...(dia ? { dia } : {}) }));
+        } else undo.push(...ops.addIncome(d, { month: k, descricao, tipo: "Fixo", valorSistema: null, ganhoManual: it.valor, status: "Pendente", valorRecebido: null, obs: null, ...(dia ? { dia } : {}) }));
       }
       const atualizado = Boolean(mesmo(cur.key)) && undo.every((u) => u.op === "restoreIncome");
-      const dia = it.dia ? Math.min(28, it.dia) : null;
-      if (dia && d.settings.diaFixo !== dia) {
+      // o dia do VR/VA fica só nele; o do salário também vira o dia padrão do fixo
+      if (dia && !nomeBeneficio(descricao) && d.settings.diaFixo !== dia) {
         undo.push({ op: "setDiaFixo", value: d.settings.diaFixo });
         d.settings.diaFixo = dia;
       }
@@ -417,7 +425,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     }
     case "contrato": {
       // quem é CLT não tem comissão: não lança nada e mostra como anotar um dinheiro extra
-      if (clt) return `Na sua conta não tem comissão de contrato: entram o salário e os extras. Se entrou algum dinheiro, escreva com o valor e de onde veio, por exemplo *recebi 300 de um freela*.`;
+      if (clt) return `Na sua conta não tem comissão de contrato: entram o salário, o VR e os extras. Se entrou algum dinheiro, escreva com o valor e de onde veio, por exemplo *recebi 300 de um freela*.`;
       // a comissão das vendas de um mês cai no mês seguinte
       const mesRecebe = addMonths(cur.key, 1);
       ops.ensureMonth(d, mesRecebe);
