@@ -10,6 +10,17 @@ import { MODELO_CADASTRO } from "@/lib/modelo";
 
 type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
 
+/** No computador: a barra lateral e a conversa podem ficar fechadas (o app lembra neste aparelho). */
+export const PAINEL_COOKIES = { lateral: "mb_lateral", conversa: "mb_conversa" } as const;
+function guardarPainel(qual: keyof typeof PAINEL_COOKIES, fechada: boolean) {
+  const html = document.documentElement;
+  if (fechada) html.dataset[qual] = "fechada";
+  else delete html.dataset[qual];
+  const seguro = location.protocol === "https:" ? "; secure" : "";
+  document.cookie = `${PAINEL_COOKIES[qual]}=${fechada ? "fechada" : ""}; path=/; max-age=${fechada ? 31536000 : 0}; samesite=lax${seguro}`;
+}
+const conversaFechada = () => document.documentElement.dataset.conversa === "fechada";
+
 const ABAS: Item[] = [
   { href: "/", label: "Mês", icon: <IconMes />, match: (p) => p === "/" || p.startsWith("/mes") || p.startsWith("/novo") },
   { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") },
@@ -69,7 +80,9 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
   useEffect(() => {
     const f = () => {
       if (window.matchMedia("(min-width: 1100px)").matches) {
-        document.querySelector<HTMLTextAreaElement>(".rail .composer .input")?.focus();
+        // a conversa estava fechada no computador: abre de novo ao lado
+        if (conversaFechada()) guardarPainel("conversa", false);
+        window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".rail .composer .input")?.focus(), 60);
         return;
       }
       if (!dlg.current?.open) dlg.current?.showModal();
@@ -87,13 +100,18 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
     u.searchParams.delete("comecar");
     u.searchParams.delete("conversa");
     window.history.replaceState(null, "", u.pathname + (u.search || ""));
-    // "conversa": só abre a conversa (depois de começar do zero, a dica do extrato aparece lá)
+    // "conversa": só abre a conversa (depois de começar do zero, ela recarrega limpa)
+    window.dispatchEvent(new CustomEvent("mb:conversa-recarregar"));
     const t = window.setTimeout(() => window.dispatchEvent(new CustomEvent("mb:conversa", { detail: comecar ? { texto: MODELO_CADASTRO } : undefined })), 400);
     return () => window.clearTimeout(t);
   }, [path]);
   if (semMenu(path)) return null;
 
   const abrir = () => {
+    if (window.matchMedia("(min-width: 1100px)").matches) {
+      window.dispatchEvent(new CustomEvent("mb:conversa"));
+      return;
+    }
     dlg.current?.showModal();
     setAberto(true);
   };
@@ -107,9 +125,14 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
   return (
     <>
       <aside className="side" aria-label="Menu">
-        <Link href="/" className="marca" aria-label="Meu Banqueiro, início">
-          <Logo altura={30} />
-        </Link>
+        <div className="side-topo">
+          <Link href="/" className="marca" aria-label="Meu Banqueiro, início">
+            <Logo altura={30} />
+          </Link>
+          <button type="button" className="side-recolher" onClick={() => guardarPainel("lateral", document.documentElement.dataset.lateral !== "fechada")} aria-label="Recolher ou abrir o menu" title="Recolher ou abrir o menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></svg>
+          </button>
+        </div>
         <nav className="side-nav">
           {ABAS.map(link)}
           {mais.map(link)}
@@ -193,7 +216,7 @@ export function Rail({ whatsapp = true }: { whatsapp?: boolean }) {
   if (semMenu(path)) return null;
   return (
     <aside className="rail" aria-label="Conversa com o banqueiro">
-      <ConversaTopo whatsapp={whatsapp} />
+      <ConversaTopo whatsapp={whatsapp} fechar={() => guardarPainel("conversa", true)} />
       <div className="conv">{largo && <Lancar aberto />}</div>
     </aside>
   );

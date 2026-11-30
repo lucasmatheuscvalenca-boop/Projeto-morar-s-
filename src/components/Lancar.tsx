@@ -86,6 +86,12 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   useEffect(() => {
     if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false, deSempre: [] }));
   }, [aberto]);
+  // começou do zero (ou outra tela pediu): busca a conversa de novo
+  useEffect(() => {
+    const f = () => conversaAction().then(setConversa).catch(() => {});
+    window.addEventListener("mb:conversa-recarregar", f);
+    return () => window.removeEventListener("mb:conversa-recarregar", f);
+  }, []);
   useEffect(() => {
     setToque(window.matchMedia("(pointer: coarse)").matches);
     const f = (e: Event) => {

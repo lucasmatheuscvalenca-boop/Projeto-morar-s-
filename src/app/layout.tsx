@@ -41,13 +41,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const jar = await cookies();
   const t = themeById(jar.get(THEME_COOKIE)?.value);
   const oculto = jar.get(OCULTAR_COOKIE)?.value === "1";
+  // no computador: menu lateral recolhido e conversa fechada (o que a pessoa escolheu neste aparelho)
+  const lateralFechada = jar.get("mb_lateral")?.value === "fechada";
+  const conversaFechada = jar.get("mb_conversa")?.value === "fechada";
   // pessoa desativada ou senha trocada em outro aparelho: sai e pede para entrar de novo
   const uid = await usuarioAtual();
   if (uid === BLOQUEADO) redirect("/sair");
   const whatsapp = uid === ADMIN;
   const casa = await temCasa().catch(() => false);
   return (
-    <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined}>
+    <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined}>
       <body>
         <Nav whatsapp={whatsapp} casa={casa} />
         <div className="app-main">{children}</div>

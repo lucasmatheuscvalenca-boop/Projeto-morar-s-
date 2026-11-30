@@ -1039,3 +1039,46 @@ span.tick { cursor: default; }
 .menu-sair a > svg:first-child { color: var(--bad); }
 .side-sair { margin-top: 10px; color: var(--muted) !important; }
 .side-sair svg { color: var(--muted) !important; }
+
+/* ───── Computador: menu lateral recolhível e conversa que fecha ───── */
+.side-topo { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.side-recolher { display: none; width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; place-items: center; flex: none; }
+.side-recolher svg { width: 20px; height: 20px; }
+@media (min-width: 1024px) {
+  .side-recolher { display: grid; }
+  .side-recolher:hover { background: var(--fill); color: var(--text); }
+  .side-topo .marca { padding-bottom: 18px; }
+  .side-topo .side-recolher { margin-bottom: 18px; }
+  :root[data-lateral="fechada"] { --side-w: 68px; }
+  :root[data-lateral="fechada"] .side { padding-left: 10px; padding-right: 10px; align-items: center; }
+  :root[data-lateral="fechada"] .side .marca { display: none; }
+  :root[data-lateral="fechada"] .side-topo { justify-content: center; width: 100%; }
+  :root[data-lateral="fechada"] .side-nav a, :root[data-lateral="fechada"] .side-conv { justify-content: center; padding: 0; width: 46px; }
+  :root[data-lateral="fechada"] .side-nav a > span, :root[data-lateral="fechada"] .side-conv > span { display: none; }
+  .wrap { max-width: 780px; }
+}
+@media (min-width: 1100px) {
+  :root[data-conversa="fechada"] .rail { display: none; }
+  :root[data-conversa="fechada"] body:has(.rail) .app-main { margin-right: 0; }
+  :root[data-conversa="fechada"] .side-conv { display: flex; }
+}
+
+/* ───── Seções: a aberta ganha um fundo que junta o que é dela ───── */
+:root { --sec-aberta: #F4F5F6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) { --sec-aberta: #121214; } }
+:root[data-theme="escuro"] { --sec-aberta: #121214; }
+.sec > summary:focus, .sl-cat > summary:focus { outline: none; }
+.sec > summary:focus-visible, .sl-cat > summary:focus-visible { background: var(--press); }
+.sec[open] { background: var(--sec-aberta); margin-left: calc(-1 * max(16px, env(safe-area-inset-left))); margin-right: calc(-1 * max(16px, env(safe-area-inset-right))); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); border-bottom-color: transparent; }
+.sec[open] + .sec, .sec[open] + .sec-link { border-top: 0.5px solid var(--sep); }
+.sec[open] > summary .sec-t b { font-weight: 700; }
+.sec[open] > summary > .sec-s { color: var(--tint); }
+.sec[open] .swipe-frente { background: var(--sec-aberta); }
+.sec[open] .sl:last-child { margin-bottom: 4px; }
+@media (min-width: 1024px) {
+  .sec[open] { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; border-radius: 12px; margin-top: 4px; margin-bottom: 4px; }
+}
+@media (hover: hover) {
+  .sec > summary:hover, .sec-link:hover, .sl-cat > summary:hover { background: var(--press); }
+  .sec[open] > summary:hover { background: none; }
+}
