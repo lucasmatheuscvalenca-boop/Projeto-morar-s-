@@ -368,10 +368,10 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     }
     case "gasto": {
       const month = monthKeyOf(it.data);
-      const undo = ops.addBill(d, { month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao: it.noCartao, origem: source, parcelas: it.parcelas ?? null });
+      const undo = ops.addBill(d, { month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao: it.noCartao, origem: source, parcelas: it.parcelas ?? null, ...(it.categoria && it.categoria !== categorizar(it.descricao) ? { categoria: it.categoria } : {}) });
       const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
       const px = it.noCartao && it.parcelas && it.parcelas > 1 ? ` em ${it.parcelas}x de ${money(r2(it.valor / it.parcelas))}` : "";
-      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${categorizar(it.descricao)})${quando}${it.noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : ""}`, undo, month };
+      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${it.categoria ?? categorizar(it.descricao)})${quando}${it.noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : ""}`, undo, month };
     }
     case "pagar": {
       const month = monthKeyOf(it.data);
@@ -722,7 +722,7 @@ export async function runText(text: string, opts: RunOpts = { source: "app" }): 
       const fixos = [...d.recurring.map((r) => r.conta), ...novos.flatMap((i) => (i.kind === "contaFixa" ? [i.conta] : []))];
       const gastos = gastosNovosDoMes(lancsExtrato, today, jaLancados, fixos);
       const undoG: UndoOp[] = [];
-      for (const g of gastos) undoG.push(...ops.addBill(d, { month: mesHoje, conta: g.descricao, dia: Number(g.data.slice(8, 10)), valor: g.valor, pago: true, origem: "extrato" }));
+      for (const g of gastos) undoG.push(...ops.addBill(d, { month: mesHoje, conta: g.descricao, dia: Number(g.data.slice(8, 10)), valor: g.valor, pago: true, origem: "extrato", ...(g.categoria && g.categoria !== "Outros" && g.categoria !== categorizar(g.descricao) ? { categoria: g.categoria } : {}) }));
       if (undoG.length) ops.log(d, opts.source, `Extrato: ${gastos.length} gastos de ${monthName(mesHoje).toLowerCase()} lançados`, undoG);
       // as contas fixas que aparecem pagas no extrato deste mês
       const pagas = (d.extrato?.grupos ?? [])

@@ -10,7 +10,7 @@ import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado";
 
 export type Intent =
-  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number }
+  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string }
   | { kind: "recebimento"; de: string; valor: number | null }
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string }

@@ -8,6 +8,7 @@ import { custoUsd } from "./config";
 import { addDays, monthKeyOf } from "./dates";
 import type { Intent } from "./parser";
 import { nomeBeneficio } from "./beneficio";
+import { CATEGORIAS } from "./categorias";
 import { ADMIN, mutateDe } from "./store";
 
 const Acao = z.object({
@@ -24,6 +25,7 @@ const Acao = z.object({
   dia: z.number().nullable(),
   parcela_atual: z.number().nullable(),
   vencimento: z.number().nullable(),
+  categoria: z.enum(CATEGORIAS).nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -42,6 +44,7 @@ const Extrato = z.object({
   lancamentos_do_mes: z.array(z.object({
     data: z.string(), descricao: z.string(), valor: z.number(), entrada: z.boolean(),
     tipo: z.enum(["compra", "conta", "pix_pessoa", "transferencia_propria", "investimento", "fatura_cartao", "entrada"]),
+    categoria: z.enum(CATEGORIAS).nullable(),
   })),
 });
 /** Fotos e extratos: o Sonnet lê bem e responde mais rápido (aprovado na auditoria). */
@@ -64,7 +67,10 @@ const COMO_LER_EXTRATO =
   "assinatura), pix_pessoa (Pix, TED ou transferência enviada para uma PESSOA, que não é a dona do extrato), transferencia_propria (para outra conta " +
   "da própria pessoa: o mesmo nome do titular que aparece no topo do extrato), investimento (aplicação, resgate, caixinha, cofrinho, poupança, RDB, " +
   "CDB, \"dinheiro guardado\"), fatura_cartao (pagamento da fatura do cartão) ou entrada (qualquer dinheiro que entrou). Não some nem invente: " +
-  "o valor de cada lançamento é o que está escrito nele, nunca o saldo do dia. Se o extrato não tem o mês de hoje, a lista fica vazia.";
+  "o valor de cada lançamento é o que está escrito nele, nunca o saldo do dia. Em cada compra, a categoria pelo que o lugar é: Alimentação é comida fora " +
+  "(restaurante, bar com comida, lanchonete, padaria, iFood, Rappi, delivery, açaí), Mercado é supermercado (Pão de Açúcar, Atacadão, Assaí), e assim por diante; " +
+  "null quando não der para saber. Pix recebidos de várias pessoas diferentes (rateio, vaquinha, reembolso de amigos) não são ganho fixo: " +
+  "não junte pessoas diferentes num grupo. Se o extrato não tem o mês de hoje, a lista fica vazia.";
 
 /** Grupos do extrato no formato do app. */
 function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
@@ -85,7 +91,7 @@ function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
 function lancamentosDoExtrato(l: z.infer<typeof Extrato>["lancamentos_do_mes"]) {
   return l
     .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.data) && Number.isFinite(x.valor) && Math.abs(x.valor) > 0 && x.descricao.trim())
-    .map((x) => ({ data: x.data, descricao: x.descricao.trim().slice(0, 60), valor: Math.round(Math.abs(x.valor) * 100) / 100, entrada: x.entrada || x.tipo === "entrada", tipo: x.tipo }));
+    .map((x) => ({ data: x.data, descricao: x.descricao.trim().slice(0, 60), valor: Math.round(Math.abs(x.valor) * 100) / 100, entrada: x.entrada || x.tipo === "entrada", tipo: x.tipo, categoria: x.categoria ?? undefined }));
 }
 
 /** Extrato colado em texto: os grupos (o que se repete) e os lançamentos do mês. */
@@ -117,7 +123,7 @@ function systemPrompt(ctx: AiContext): string {
 Hoje é ${ctx.today} (ontem foi ${addDays(ctx.today, -1)}).
 
 Tipos de ação:
-- gasto: ele gastou dinheiro com algo. "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito.
+- gasto: ele gastou dinheiro com algo. "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito. "categoria" é a do gasto, pelo que ele é: Alimentação é comida fora (restaurante, lanche, padaria, iFood, delivery), Mercado é supermercado, e assim por diante (null quando não der para saber).
 - pagar_conta: ele pagou uma conta que já existe na lista de contas em aberto. Use em "descricao" o nome exato da conta da lista. "valor" só se ele disse o valor.
 - recebimento: ele recebeu dinheiro. Em "descricao" use o nome exato do ganho da lista quando algum combinar (ex.: "recebi do Silva" -> "Dr. Silva"); senão, de quem ou do quê recebeu. "valor" null se ele não disse quanto.
 - guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto. "descricao" é o plano onde guardou, se ele disse (ex.: "guardei 500 no morar só" -> "Morar só"); senão null.
@@ -232,7 +238,7 @@ export async function aiParse(
     const desc = (a.descricao ?? "").trim();
     switch (a.tipo) {
       case "gasto":
-        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.no_cartao && a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}) });
+        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.no_cartao && a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}) });
         break;
       case "pagar_conta":
         intents.push({ kind: "pagar", descricao: desc, valor, data });

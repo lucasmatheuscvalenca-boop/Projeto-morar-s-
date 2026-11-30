@@ -17,6 +17,8 @@ export interface LancamentoExtrato {
   entrada: boolean;
   /** Do Claude: compra, conta, pix_pessoa, transferencia_propria, investimento, fatura_cartao ou entrada. */
   tipo?: string;
+  /** Do Claude: a categoria da compra (Alimentação = comida fora, Mercado…). */
+  categoria?: string;
 }
 
 /** O que sai do extrato mas não é gasto do mês (fica no resumo da leitura). */
