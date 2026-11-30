@@ -151,6 +151,12 @@ export interface Doc {
   usuarios?: Usuario[];
   /** Só no documento do administrador: a meta do casal (cada um vê só o que guardou para ela). */
   metaCasal?: MetaCasal;
+  /** Só no documento do administrador: as contas da casa divididas (quem pagou, quanto cada um deve). */
+  casa?: import("./casa").Casa;
+  /** Pagamento por aproximação: o link pessoal da automação do iPhone e o uso do dia. */
+  atalho?: { token: string; criadoEm: string; dia?: string; usos?: number };
+  /** Só no documento do administrador: quando o agendador dos lembretes rodou pela última vez. */
+  saude?: { lembretesEm?: string };
   /** O VR entrou nos ganhos sem a pessoa dizer o valor: o app pede para confirmar (valor, dia e se recebe em dinheiro). */
   confirmarVR?: boolean;
   /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */

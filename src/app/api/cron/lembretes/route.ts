@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { rodarLembretes } from "@/lib/lembretes";
 import { ADMIN, comUsuario, listarUsuarios } from "@/lib/store";
+import { registrarRodada } from "@/lib/saude";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,8 @@ async function handle(req: NextRequest) {
   const simular = autorizado && q.get("simular") === "1";
   // um lembrete por pessoa (cada uma com o próprio dia e os próprios aparelhos)
   const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo).map((u) => u.id)];
+  // alarme se o agendador ficou parado (avisa quando volta)
+  if (!simular) await registrarRodada().catch((e) => console.error("[saude]", e));
   const rs = [];
   for (const uid of pessoas) rs.push(await comUsuario(uid, () => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular })));
   const r = rs[0];

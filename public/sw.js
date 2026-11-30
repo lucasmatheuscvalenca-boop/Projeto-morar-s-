@@ -1,7 +1,23 @@
-// Service worker: recebe as notificações, abre o app ao tocar e responde aos botões
-// "Paguei" e "Amanhã" sem precisar abrir o app.
+// Service worker: recebe as notificações, abre o app ao tocar, responde aos botões
+// "Paguei" e "Amanhã" sem precisar abrir o app, põe o número no ícone e deixa o app abrir sem internet.
+const CACHE = "mb-v2";
+
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (event) =>
+  event.waitUntil(
+    caches
+      .keys()
+      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
+);
+
+/** Número no ícone (contas de hoje e amanhã), quando o aparelho deixa. */
+function badge(n) {
+  const nav = self.navigator;
+  if (typeof n !== "number" || !nav || !nav.setAppBadge) return Promise.resolve();
+  return (n > 0 ? nav.setAppBadge(n) : nav.clearAppBadge()).catch(() => {});
+}
 
 self.addEventListener("push", (event) => {
   let data = {};
@@ -13,15 +29,18 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Meu Banqueiro";
   const actions = Array.isArray(data.acoes) ? data.acoes.slice(0, 2).map((a) => ({ action: a.acao, title: a.titulo })) : [];
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || "",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/badge-96.png",
-      tag: data.tag || undefined,
-      renotify: Boolean(data.tag),
-      actions,
-      data: { url: data.url || "/", ref: data.ref || null },
-    }),
+    Promise.all([
+      self.registration.showNotification(title, {
+        body: data.body || "",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/badge-96.png",
+        tag: data.tag || undefined,
+        renotify: Boolean(data.tag),
+        actions,
+        data: { url: data.url || "/", ref: data.ref || null },
+      }),
+      badge(data.badge),
+    ]),
   );
 });
 
@@ -58,5 +77,42 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(abrir(url));
 });
 
-// Sem cache offline de propósito: os números precisam estar sempre atualizados.
-self.addEventListener("fetch", () => {});
+// O app limpa o que guardou quando a pessoa sai da conta.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.tipo === "limpar") event.waitUntil(caches.delete(CACHE));
+});
+
+// Sem internet: os números vêm sempre da rede; só quando ela falta o app abre a última tela do Mês
+// (com o aviso de que pode estar desatualizada) e o que for anotado fica guardado até voltar.
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/marca/") || url.pathname === "/favicon.svg") {
+    event.respondWith(
+      caches.open(CACHE).then(async (c) => {
+        const hit = await c.match(req);
+        if (hit) return hit;
+        const r = await fetch(req);
+        if (r.ok) c.put(req, r.clone());
+        return r;
+      }),
+    );
+    return;
+  }
+  if (req.mode === "navigate" && url.pathname === "/") {
+    event.respondWith(
+      fetch(req)
+        .then((r) => {
+          // só guarda a tela de quem entrou (não a página de entrada)
+          if (r.ok && !r.redirected) {
+            const copia = r.clone();
+            caches.open(CACHE).then((c) => c.put("/", copia));
+          }
+          return r;
+        })
+        .catch(async () => (await caches.match("/")) || new Response("<p style='font-family:sans-serif;padding:24px'>Sem internet. Abra o app de novo quando a conexão voltar.</p>", { headers: { "Content-Type": "text/html; charset=utf-8" } })),
+    );
+  }
+});

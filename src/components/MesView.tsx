@@ -26,6 +26,9 @@ import { Olho } from "./Olho";
 import { Anel, AnelPartes } from "./Anel";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 import { diasAteFim, livreDoMes } from "@/lib/diaADia";
+import { BadgeApp } from "./SemInternet";
+import { contasDoBadge } from "@/lib/badge";
+import { lembretesParados } from "@/lib/saude";
 import { TopBar } from "./TopBar";
 import { Chip, M, StatusGanhoChip } from "./ui";
 import { Valor } from "./Valor";
@@ -181,6 +184,13 @@ export async function MesView({ mes, completo = false }: { mes: string; /** o m�
           </div>
         </section>
 
+        <BadgeApp n={contasDoBadge(c, hoje)} />
+        {(await souAdmin()) && lembretesParados(doc) > 0 && (
+          <Link href="/ajustes" className="aviso-ajuste">
+            <span><b>Os lembretes estão parados</b><span className="sub">Há {lembretesParados(doc)} horas o agendador não roda. Confira a Vercel e o GitHub.</span></span>
+            <IconChevR />
+          </Link>
+        )}
         {precisaAjuste(doc) && (await souAdmin()) && (
           <Link href="/ajuste" className="aviso-ajuste">
             <span><b>Ajuste dos meses pronto para revisar</b><span className="sub">Os ganhos e as contas passam para o mês em que caem.</span></span>

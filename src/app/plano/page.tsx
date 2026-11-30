@@ -12,6 +12,8 @@ import { money, numBR, pct } from "@/lib/money";
 import { computePlano } from "@/lib/plano";
 import { getComputed } from "@/lib/repo";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
+import { verCasa } from "@/lib/casa";
+import { monthKeyOf as mesDe, todayISO as hojeISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,7 @@ export default async function PlanoPage() {
   const somaAlvo = p.metas.reduce((x, m) => x + m.alvo, 0);
   const planosPct = somaAlvo > 0 ? Math.min(1, p.metas.reduce((x, m) => x + m.atual, 0) / somaAlvo) : 0;
   const casal = await verMetaCasal();
+  const casa = await verCasa(mesDe(hojeISO()));
 
   return (
     <main className="wrap">
@@ -52,6 +55,20 @@ export default async function PlanoPage() {
             <span className="sub">
               {money(casal.meta.alvo)} até {curto(casal.meta.prazo)} · sua parte: {money(casal.eu.total)} de {money(casal.eu.alvo)}
               {casal.eu.inicial == null ? " · informe quanto você já tem" : ""}
+            </span>
+          </span>
+          <span className="seta" aria-hidden="true">›</span>
+        </Link>
+      )}
+
+      {/* Contas da casa divididas */}
+      {casa && (
+        <Link href="/casa" className="morar-card" style={{ marginBottom: 12 }}>
+          <span className="casa-ic" aria-hidden="true">⌂</span>
+          <span className="grow">
+            <b>Contas da casa</b>
+            <span className="sub">
+              {casa.deve ? `${casa.deve.de === casa.eu ? "Você deve" : `${casa.nomes[casa.deve.de] ?? "A outra pessoa"} deve`} ${money(casa.deve.valor)}` : "Tudo acertado"}
             </span>
           </span>
           <span className="seta" aria-hidden="true">›</span>

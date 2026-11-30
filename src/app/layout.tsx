@@ -5,6 +5,7 @@ import { ADMIN, BLOQUEADO, usuarioAtual } from "@/lib/store";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
 import { AnelAnimado } from "@/components/AnelAnimado";
+import { AvisoSemInternet } from "@/components/SemInternet";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
 import "@fontsource-variable/jost";
@@ -51,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Rail whatsapp={whatsapp} />
         <SwRegister />
         <AnelAnimado />
+        <AvisoSemInternet />
       </body>
     </html>
   );

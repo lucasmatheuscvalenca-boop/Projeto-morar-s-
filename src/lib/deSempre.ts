@@ -19,10 +19,11 @@ export function deSempre(bills: Bill[], hoje: string, max = 6): DeSempre[] {
   const grupos = new Map<string, { nome: string; valores: number[]; cartao: number }>();
   for (const b of bills) {
     if (b.origem === "planilha" || !b.createdAt || b.createdAt.slice(0, 10) < desde) continue;
-    if (b.valor <= 0 || b.valor > 500) continue; // o dia a dia; compra grande não é "de sempre"
+    if (b.valor <= 0 || b.valor > 200) continue; // o dia a dia; compra grande não é "de sempre"
     const k = fold(b.conta).trim();
     if (!k) continue;
-    const g = grupos.get(k) ?? { nome: capitalize(b.conta.trim()), valores: [], cartao: 0 };
+    const bruto = b.conta.trim();
+    const g = grupos.get(k) ?? { nome: /[A-Z]/.test(bruto.slice(1)) ? bruto : capitalize(bruto), valores: [], cartao: 0 };
     g.valores.push(b.valor);
     if (b.noCartao) g.cartao++;
     grupos.set(k, g);

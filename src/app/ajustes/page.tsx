@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction } from "@/app/actions";
+import { Copiar } from "@/components/Copiar";
+import { addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, logoutAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -225,6 +226,32 @@ export default async function Ajustes() {
       </div></details>
 
       </>)}
+
+      <details className="bloco" id="aproximacao"><summary><span>Pagamento por aproximação</span><span className="dir">{doc.atalho ? <Chip tone="good">Ligado</Chip> : "iPhone"}</span></summary><div className="dentro">
+        <div className="card stack small">
+          <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação.</div>
+          {doc.atalho ? (
+            <>
+              <div className="field"><span>Seu link pessoal (não mande para ninguém)</span><input className="input" readOnly value={doc.atalho.token} aria-label="Link pessoal da automação" /></div>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <Copiar texto={doc.atalho.token} rotulo="Copiar o link" />
+                <form action={gerarAtalhoAction}><button className="btn small">Trocar o link</button></form>
+                <form action={desligarAtalhoAction}><button className="btn small danger">Desligar</button></form>
+              </div>
+              <ol className="passos-atalho">
+                <li>No iPhone, abra <b>Atalhos</b> → <b>Automação</b> → <b>+</b> → <b>Carteira</b> (ou Transação).</li>
+                <li>Escolha os cartões, marque <b>Executar Imediatamente</b> e toque em Seguinte.</li>
+                <li>Adicione a ação <b>Obter Conteúdo do URL</b> com o endereço <code>{`https://meubanqueiro.com/api/atalho/gasto`}</code>, método <b>POST</b>.</li>
+                <li>Em Cabeçalhos, crie <b>Authorization</b> com o valor <code>Bearer</code>, um espaço e o seu link.</li>
+                <li>Em Corpo da solicitação (JSON), crie <b>valor</b> = Quantia, <b>lugar</b> = Comerciante e <b>cartao</b> = Cartão ou Passe.</li>
+                <li>Adicione <b>Mostrar Notificação</b> com o Conteúdo do URL, para ver o que foi anotado.</li>
+              </ol>
+            </>
+          ) : (
+            <form action={gerarAtalhoAction}><button className="btn primary small">Ligar e gerar meu link</button></form>
+          )}
+        </div>
+      </div></details>
 
       <details className="bloco"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
         <form action={saveSettingsAction} className="card stack">

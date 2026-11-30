@@ -23,6 +23,8 @@ export interface PushPayload {
   acoes?: { acao: string; titulo: string }[];
   /** Qual conta os botões mexem (ex.: "rec:3:2026-11", "bill:12", "fatura:2026-12"). */
   ref?: string;
+  /** Número no ícone do app (contas de hoje e amanhã). Sem ele, o app calcula. */
+  badge?: number;
 }
 
 export interface Subscription {
@@ -51,7 +53,17 @@ export async function countSubscriptions(): Promise<number> {
 export async function pushAll(p: PushPayload): Promise<number> {
   if (!pushConfigured()) return 0;
   setup();
-  const subs = (await readDoc()).push;
+  const doc = await readDoc();
+  const subs = doc.push;
+  let badge = p.badge;
+  if (badge == null) {
+    try {
+      const [{ datasetOf }, { computeAll }, { contasDoBadge }, { todayISO }] = await Promise.all([import("./repo"), import("./finance"), import("./badge"), import("./dates")]);
+      badge = contasDoBadge(computeAll(datasetOf(doc), todayISO()), todayISO());
+    } catch {
+      badge = undefined;
+    }
+  }
   const mortos: string[] = [];
   let ok = 0;
   await Promise.all(
@@ -59,7 +71,7 @@ export async function pushAll(p: PushPayload): Promise<number> {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify({ title: p.title, body: p.body, url: p.url ?? "/", tag: p.tag, acoes: p.acoes, ref: p.ref }),
+          JSON.stringify({ title: p.title, body: p.body, url: p.url ?? "/", tag: p.tag, acoes: p.acoes, ref: p.ref, badge }),
           { TTL: 60 * 60 * 24, urgency: "normal" },
         );
         ok++;

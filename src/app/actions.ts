@@ -4,6 +4,8 @@ import { ehCLT } from "@/lib/perfil";
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
 import { csvParaTexto, ofxParaTexto } from "@/lib/extrato";
+import { novoToken } from "@/lib/atalho";
+import { acertarCasa, anotarNaCasa, apagarDaCasa } from "@/lib/casa";
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -137,6 +139,70 @@ export async function runQuickAction(prev: { reply: string | null; n: number }, 
   const r = await runText(texto, { source: "app" });
   done();
   return { reply: r.reply, n: prev.n + 1 };
+}
+
+// ───────── contas da casa divididas ─────────
+
+export async function anotarCasaAction(f: FormData) {
+  const valor = parseValorCampo(f.get("valor"));
+  const descricao = str(f, "descricao");
+  if (!valor || valor <= 0 || !descricao) return;
+  const hoje = todayISO();
+  const pagouEu = str(f, "pagou") !== "outro";
+  const item = await anotarNaCasa({ descricao, valor, pagouEu, meioAMeio: str(f, "divisao") !== "tudo", data: hoje });
+  // quem pagou pode anotar também nos próprios gastos (só nos seus: nada mexe nos dados do outro)
+  if (item && pagouEu && f.get("meus") === "1") {
+    await act("app", `Casa: ${descricao}`, (d) => ops.addBill(d, { month: monthKeyOf(hoje), conta: descricao, dia: parseISO(hoje).d, valor, pago: true, origem: "casa" }));
+  }
+  done();
+}
+
+export async function acertarCasaAction(f: FormData) {
+  const hoje = todayISO();
+  const a = await acertarCasa(hoje);
+  const eu = await usuarioAtual();
+  if (a && f.get("meus") === "1") {
+    await act("app", "Acerto da casa", (d) =>
+      a.de === eu
+        ? ops.addBill(d, { month: monthKeyOf(hoje), conta: "Acerto da casa", dia: parseISO(hoje).d, valor: a.valor, pago: true, origem: "casa" })
+        : ops.addIncome(d, { month: monthKeyOf(hoje), descricao: "Acerto da casa", tipo: "Outro", valorSistema: null, ganhoManual: a.valor, status: "Recebido", valorRecebido: null, obs: null }),
+    );
+  }
+  done();
+}
+
+export async function apagarCasaAction(f: FormData) {
+  const id = str(f, "id");
+  if (id) await apagarDaCasa(id);
+  done();
+}
+
+/** Pagamento por aproximação: gera (ou troca) o link pessoal da automação do iPhone. */
+export async function gerarAtalhoAction() {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return;
+  await mutate((d) => {
+    d.atalho = { token: novoToken(uid), criadoEm: new Date().toISOString() };
+  });
+  done();
+}
+
+/** Desliga o pagamento por aproximação (o link deixa de funcionar). */
+export async function desligarAtalhoAction() {
+  await mutate((d) => {
+    delete d.atalho;
+  });
+  done();
+}
+
+/** Manda o que foi anotado sem internet, na ordem, e devolve a conversa. */
+export async function enviarFilaAction(textos: string[]) {
+  for (const t of textos.slice(0, 50)) {
+    const texto = String(t ?? "").trim().slice(0, 60000);
+    if (texto) await runText(texto, { source: "app" });
+  }
+  done();
+  return conversaAction();
 }
 
 export async function undoAction() {

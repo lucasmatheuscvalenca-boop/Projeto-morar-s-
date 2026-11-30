@@ -1,4 +1,5 @@
 "use client";
+import { LimparAoSair } from "@/components/SemInternet";
 import { useActionState, useState } from "react";
 import { loginAction } from "@/app/actions";
 import { EntrarComFaceId, useFaceIdDisponivel } from "@/components/FaceId";
@@ -11,6 +12,7 @@ export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; f
   const senhaVisivel = !comFaceId || usarSenha || Boolean(state?.erro);
   return (
     <div className="stack">
+      <LimparAoSair />
       {comFaceId ? (
         <EntrarComFaceId volta={volta} />
       ) : (

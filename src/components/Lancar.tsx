@@ -2,7 +2,8 @@
 import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { audioConversaAction, conversaAction, desfazerConversaAction, fotoConversaAction, runQuickAction } from "@/app/actions";
+import { audioConversaAction, conversaAction, desfazerConversaAction, enviarFilaAction, fotoConversaAction, runQuickAction } from "@/app/actions";
+import { gravarFila, lerFila } from "./SemInternet";
 import { IconCamera, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 import { MODELO_CADASTRO } from "@/lib/modelo";
@@ -53,6 +54,26 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const [temTexto, setTemTexto] = useState(false);
   const [gravando, setGravando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const router = useRouter();
+  // anotado sem internet: fica guardado no celular e vai sozinho quando a conexão voltar
+  const [fila, setFila] = useState<{ texto: string; em: string }[]>([]);
+  useEffect(() => {
+    setFila(lerFila());
+    const mandar = async () => {
+      const f = lerFila();
+      if (!f.length || !navigator.onLine) return;
+      try {
+        const c = await enviarFilaAction(f.map((x) => x.texto));
+        gravarFila([]);
+        setFila([]);
+        setConversa(c);
+        router.refresh();
+      } catch {}
+    };
+    mandar();
+    window.addEventListener("online", mandar);
+    return () => window.removeEventListener("online", mandar);
+  }, [router]);
   const gravador = useRef<MediaRecorder | null>(null);
   const pedacos = useRef<Blob[]>([]);
   const foto = useRef<HTMLInputElement>(null);
@@ -61,7 +82,6 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   // no celular o Enter pula linha (como no WhatsApp); no computador, Enter manda
   const [toque, setToque] = useState(false);
   const lista = useRef<HTMLDivElement>(null);
-  const router = useRouter();
 
   useEffect(() => {
     if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false, deSempre: [] }));
@@ -236,6 +256,12 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             {!temTexto && <button type="button" className="usar-modelo" onClick={() => escrever(MODELO_CADASTRO)}>Usar este modelo</button>}
           </div>
         )}
+        {fila.map((f, i) => (
+          <div key={`fila-${i}`} className="bolha eu pendente">
+            <div className="texto">{f.texto}</div>
+            <div className="meta">sem internet · vai quando a conexão voltar</div>
+          </div>
+        ))}
         {enviando && (
           <>
             <div className="bolha eu"><div className="texto">{enviando}</div></div>
@@ -261,8 +287,19 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         ref={form}
         action={action}
         className="composer"
-        onSubmit={() => {
-          setEnviando(input.current?.value.trim() || null);
+        onSubmit={(e) => {
+          const t = input.current?.value.trim() || "";
+          if (t && typeof navigator !== "undefined" && !navigator.onLine) {
+            e.preventDefault();
+            const nova = [...lerFila(), { texto: t, em: new Date().toISOString() }];
+            gravarFila(nova);
+            setFila(nova);
+            form.current?.reset();
+            setTemTexto(false);
+            crescer();
+            return;
+          }
+          setEnviando(t || null);
           setTemTexto(false);
         }}
       >
