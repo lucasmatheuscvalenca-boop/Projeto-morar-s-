@@ -17,7 +17,10 @@ function guardarPainel(qual: keyof typeof PAINEL_COOKIES, fechada: boolean) {
   if (fechada) html.dataset[qual] = "fechada";
   else delete html.dataset[qual];
   const seguro = location.protocol === "https:" ? "; secure" : "";
-  document.cookie = `${PAINEL_COOKIES[qual]}=${fechada ? "fechada" : ""}; path=/; max-age=${fechada ? 31536000 : 0}; samesite=lax${seguro}`;
+  // o menu lembra quando foi recolhido; a conversa lembra quando foi aberta (fechada é o normal)
+  const guardar = qual === "conversa" ? !fechada : fechada;
+  const valor = qual === "conversa" ? "aberta" : "fechada";
+  document.cookie = `${PAINEL_COOKIES[qual]}=${guardar ? valor : ""}; path=/; max-age=${guardar ? 31536000 : 0}; samesite=lax${seguro}`;
 }
 const conversaFechada = () => document.documentElement.dataset.conversa === "fechada";
 

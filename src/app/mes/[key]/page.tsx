@@ -10,7 +10,7 @@ export default async function Mes({ params }: { params: Promise<{ key: string }>
   // o mês de hoje mora no início
   if (key === monthKeyOf(todayISO())) redirect("/");
   return (
-    <main className="wrap">
+    <main className="wrap largo">
       <MesView mes={key} />
     </main>
   );

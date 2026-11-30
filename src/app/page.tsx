@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export default function Inicio() {
   return (
-    <main className="wrap">
+    <main className="wrap largo">
       <MesView mes={monthKeyOf(todayISO())} />
     </main>
   );

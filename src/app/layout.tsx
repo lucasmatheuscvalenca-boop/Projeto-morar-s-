@@ -43,7 +43,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const oculto = jar.get(OCULTAR_COOKIE)?.value === "1";
   // no computador: menu lateral recolhido e conversa fechada (o que a pessoa escolheu neste aparelho)
   const lateralFechada = jar.get("mb_lateral")?.value === "fechada";
-  const conversaFechada = jar.get("mb_conversa")?.value === "fechada";
+  // a conversa no computador começa fechada e abre ao lado quando a pessoa clica
+  const conversaFechada = jar.get("mb_conversa")?.value !== "aberta";
   // pessoa desativada ou senha trocada em outro aparelho: sai e pede para entrar de novo
   const uid = await usuarioAtual();
   if (uid === BLOQUEADO) redirect("/sair");

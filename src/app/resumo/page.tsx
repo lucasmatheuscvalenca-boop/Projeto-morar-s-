@@ -39,7 +39,7 @@ export default async function ResumoPage() {
   const periodo = linhas.length ? `${linhas[0].short.split("/")[0].toLowerCase()} a ${linhas[linhas.length - 1].short.split("/")[0].toLowerCase()}` : "";
 
   return (
-    <main className="wrap">
+    <main className="wrap largo">
       <TopBar titulo="Resumo" />
 
       {atual ? (
@@ -55,14 +55,17 @@ export default async function ResumoPage() {
         </section>
       )}
 
-      <div className="secoes">
+      <div className="secoes painel-secoes">
         {atual && dd && dd.grupos.length > 0 && (
-          <Secao id="resumo:diaadia" titulo="Dia a dia" sub={dd.grupos.flatMap((g) => g.nomes).slice(0, 3).join(", ") || "gastos pequenos"} valor={<V v={dd.total} />}>
+          <div className="pcol pcol-a">
+          <Secao id="resumo:diaadia" fixaNoPc titulo="Dia a dia" sub={dd.grupos.flatMap((g) => g.nomes).slice(0, 3).join(", ") || "gastos pequenos"} valor={<V v={dd.total} />}>
             <DiaADiaLista dados={dd} />
           </Secao>
+          </div>
         )}
 
-        <Secao id="resumo:medias" titulo="Médias" sub={n ? `dos ${n === 1 ? "mês fechado" : `${n} meses fechados`}` : "aparecem quando o primeiro mês fechar"} valor={r.pctRenda != null ? `${pct(r.pctRenda, 1)} guardado` : undefined}>
+        <div className="pcol pcol-b">
+        <Secao id="resumo:medias" fixaNoPc titulo="Médias" sub={n ? `dos ${n === 1 ? "mês fechado" : `${n} meses fechados`}` : "aparecem quando o primeiro mês fechar"} valor={r.pctRenda != null ? `${pct(r.pctRenda, 1)} guardado` : undefined}>
           <div className="sl"><span className="sl-n">Ganhos por mês</span><b className="sl-v num"><V v={r.mediaGanhos} /></b></div>
           <div className="sl"><span className="sl-n">Contas por mês</span><b className="sl-v num"><V v={r.mediaContas} /></b></div>
           <div className="sl"><span className="sl-n">Guardado por mês</span><b className="sl-v num"><V v={r.mediaGuardado} /></b></div>
@@ -76,7 +79,10 @@ export default async function ResumoPage() {
           {n >= 2 && <div className="sl"><span className="sl-n">Contas, do primeiro ao último mês</span><b className="sl-v num">{pct(r.custosVar, 1, true)}</b></div>}
         </Secao>
 
-        <Secao id="resumo:meses" titulo="Mês a mês" sub={periodo || "ganhos, contas e guardado"} valor={<V v={total.guardado} />}>
+        </div>
+
+        <div className="pcol pcol-c">
+        <Secao id="resumo:meses" fixaNoPc titulo="Mês a mês" sub={periodo || "ganhos, contas e guardado"} valor={<V v={total.guardado} />}>
           <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />
           <div className="a-tbl num">
             <div className="a-tr h cr"><span>Mês</span><span className="r">Ganhos</span><span className="r">Contas</span><span className="r">Guardado</span></div>
@@ -99,6 +105,7 @@ export default async function ResumoPage() {
             </div>
           </div>
         </Secao>
+        </div>
       </div>
     </main>
   );

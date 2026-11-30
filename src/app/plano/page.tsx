@@ -42,7 +42,7 @@ export default async function PlanoPage() {
   const porMesPlanos = p.metas.filter((m) => m.pct < 1).reduce((x, m) => x + m.porMes, 0);
 
   return (
-    <main className="wrap">
+    <main className="wrap largo">
       <TopBar titulo="Plano" />
 
       <section className="destaque" aria-label="Sobra prevista">
@@ -52,32 +52,9 @@ export default async function PlanoPage() {
         <BarrasSobra rotulo="Quanto sobra por mês" dados={p.meses.map((m) => ({ rotulo: mesNome(m.key), v: sobraDe(m), href: `/mes/${m.key}` }))} />
       </section>
 
-      <div className="secoes">
-        {casal && (
-          <SecaoLink
-            href="/casal"
-            antes={<AnelPartes size={40} grossura={5} rotulo={`Juntos: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} />}
-            titulo={casal.meta.nome}
-            sub={<>{pct(casal.pct)} juntos · {money(casal.meta.alvo)} até {curto(casal.meta.prazo)}{casal.eu.inicial == null ? " · informe quanto você já tem" : ""}</>}
-          />
-        )}
-        {casa && (
-          <SecaoLink
-            href="/casa"
-            antes={<span className="sec-ic casa" aria-hidden="true"><IconCasa /></span>}
-            titulo="Contas da casa"
-            sub={casa.deve ? `${casa.deve.de === casa.eu ? "Você deve" : `${casa.nomes[casa.deve.de] ?? "A outra pessoa"} deve`} ${money(casa.deve.valor)}` : "tudo acertado"}
-          />
-        )}
-        <SecaoLink
-          href="/planos"
-          antes={<Anel pct={planosPct} size={40} grossura={5} />}
-          titulo="Planos"
-          sub={p.metas.length ? <>{p.metas.length} {p.metas.length === 1 ? "plano" : "planos"} · <V v={porMesPlanos} /> por mês</> : "juntar para o que quiser"}
-          valor={p.metas.length ? pct(planosPct) : undefined}
-        />
-
-        <Secao id="plano:meses" titulo="Mês a mês" sub="o que entra, as contas e a sobra" valor={<V v={sobraTotal} />}>
+      <div className="secoes painel-secoes">
+        <div className="pcol pcol-a">
+        <Secao id="plano:meses" className="o-4" fixaNoPc titulo="Mês a mês" sub="o que entra, as contas e a sobra" valor={<V v={sobraTotal} />}>
           <div className="a-tbl num">
             <div className={`a-tr h ${comMedia ? "cp" : "cg"}`}><span>Mês</span><span className="r">Contas</span><span className="r">{comMedia ? "Só fixo" : "Sobra"}</span>{comMedia && <span className="r">C/ média</span>}</div>
             {p.meses.map((m) => (
@@ -95,10 +72,42 @@ export default async function PlanoPage() {
               {comMedia && <span className="r">{p.totais.sobraMedia == null ? "—" : <Valor simbolo={false} texto={numBR(p.totais.sobraMedia)} />}</span>}
             </div>
           </div>
+          <Link href="/plano/meses" className="sl sl-hit2"><span className="sl-n">Ver os meses lado a lado<small>conta por conta, mês a mês</small></span><IconChevR /></Link>
         </Secao>
+        </div>
+
+        <div className="pcol pcol-b">
+        {casal && (
+          <SecaoLink
+            className="o-1"
+            href="/casal"
+            antes={<AnelPartes size={40} grossura={5} rotulo={`Juntos: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} />}
+            titulo={casal.meta.nome}
+            sub={<>{pct(casal.pct)} juntos · {money(casal.meta.alvo)} até {curto(casal.meta.prazo)}{casal.eu.inicial == null ? " · informe quanto você já tem" : ""}</>}
+          />
+        )}
+        {casa && (
+          <SecaoLink
+            className="o-2"
+            href="/casa"
+            antes={<span className="sec-ic casa" aria-hidden="true"><IconCasa /></span>}
+            titulo="Contas da casa"
+            sub={casa.deve ? `${casa.deve.de === casa.eu ? "Você deve" : `${casa.nomes[casa.deve.de] ?? "A outra pessoa"} deve`} ${money(casa.deve.valor)}` : "tudo acertado"}
+          />
+        )}
+        <SecaoLink
+          className="o-3"
+          href="/planos"
+          antes={<Anel pct={planosPct} size={40} grossura={5} />}
+          titulo="Planos"
+          sub={p.metas.length ? <>{p.metas.length} {p.metas.length === 1 ? "plano" : "planos"} · <V v={porMesPlanos} /> por mês</> : "juntar para o que quiser"}
+          valor={p.metas.length ? pct(planosPct) : undefined}
+        />
 
         <Secao
           id="plano:reserva"
+          className="o-5"
+          fixaNoPc
           titulo="Reserva de emergência"
           sub={r.falta <= 0 ? "já está pronta" : r.prontaFixo || r.prontaMedia ? `pronta em ${curto((!clt && r.prontaMedia) || r.prontaFixo!)}` : `${ds.settings.mesesReserva} meses de contas`}
           valor={pct(r.pct)}
@@ -114,6 +123,8 @@ export default async function PlanoPage() {
 
         <Secao
           id="plano:parcelas"
+          className="o-6"
+          fixaNoPc
           titulo="Parcelas que acabam"
           sub={p.parcelas.length ? `${p.parcelas[0].conta} em ${curto(p.parcelas[0].ultima)}${p.parcelas.length > 1 ? ` e mais ${p.parcelas.length - 1}` : ""}` : "nenhuma nos próximos 12 meses"}
           valor={p.liberaAteFim > 0 ? <>+<V v={p.liberaAteFim} /></> : undefined}
@@ -128,9 +139,13 @@ export default async function PlanoPage() {
           <Link href="/contas" className="sl sl-hit2"><span className="sl-n">Contas fixas e parcelas</span><IconChevR /></Link>
         </Secao>
 
-        <Secao id="plano:simular" titulo="E se…" sub="um gasto novo por mês, sem gravar nada">
+        </div>
+
+        <div className="pcol pcol-c">
+        <Secao id="plano:simular" className="o-7" fixaNoPc titulo="E se…" sub="um gasto novo por mês, sem gravar nada">
           <Simulador meses={p.meses} clt={clt} />
         </Secao>
+        </div>
       </div>
     </main>
   );

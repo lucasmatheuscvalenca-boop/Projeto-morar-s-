@@ -1082,3 +1082,94 @@ span.tick { cursor: default; }
   .sec > summary:hover, .sec-link:hover, .sl-cat > summary:hover { background: var(--press); }
   .sec[open] > summary:hover { background: none; }
 }
+
+/* ───── Computador: o mês em painel (jeito A) — faixa com os números lado a lado, seções abertas em colunas ───── */
+.cv-cols, .cv-pordia { display: none; }
+/* celular: a mesma ordem de sempre (Hoje, Contas, Ganhos, Para onde foi, Cartão, Guardado) */
+.painel-secoes { display: flex; flex-direction: column; }
+.pcol { display: contents; }
+.o-1 { order: 1; } .o-2 { order: 2; } .o-3 { order: 3; } .o-4 { order: 4; } .o-5 { order: 5; } .o-6 { order: 6; } .o-7 { order: 7; }
+.painel-secoes .sec[open] { border-bottom-color: var(--sep); }
+.painel-secoes .sec[open] + .sec { border-top: 0; }
+
+@media (min-width: 1024px) {
+  /* o painel só existe no computador: o nome do container separa do celular */
+  .wrap.largo { max-width: 1240px; container-name: painel; }
+  /* a faixa verde: o livre à esquerda e entra, contas e guardar lado a lado */
+  .cab-verde.painel-cab {
+    display: grid; grid-template-columns: minmax(250px, 1.3fr) minmax(0, 3fr);
+    grid-template-areas: "topo at" "rot cols" "num cols" "dia cols" "sub cols" "barra cols";
+    column-gap: 28px; padding: 14px 24px 22px;
+  }
+  .painel-cab > .cv-topo { grid-area: topo; }
+  .painel-cab > .cv-atalhos { grid-area: at; justify-self: end; align-self: center; display: flex; gap: 8px; margin: 0; }
+  .painel-cab .cv-at { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 5px; border-radius: 19px; background: rgba(255, 255, 255, 0.12); font-size: 14.5px; }
+  .painel-cab .cv-at i { width: 28px; height: 28px; font-size: 16px; }
+  .painel-cab .cv-at:hover { background: rgba(255, 255, 255, 0.2); }
+  .painel-cab > .cv-rot { grid-area: rot; }
+  .painel-cab > .cv-num { grid-area: num; }
+  .painel-cab > .cv-pordia { grid-area: dia; display: block; font-size: 14px; color: rgba(255, 255, 255, 0.85); margin-top: 4px; }
+  .painel-cab > .cv-sub { grid-area: sub; }
+  .painel-cab > .cv-sub.so-cel { display: none; }
+  .painel-cab > .cv-barra { grid-area: barra; }
+  .painel-cab > .cv-cols { grid-area: cols; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-self: stretch; margin-top: 8px; }
+  .cv-col { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 4px 22px; border-left: 1px solid rgba(255, 255, 255, 0.16); min-width: 0; }
+  .cv-col > span { font-size: 15px; color: rgba(255, 255, 255, 0.85); }
+  .cv-col > b { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+  .cv-col > small { font-size: 14px; color: rgba(255, 255, 255, 0.85); }
+  /* as seções abertas, em colunas separadas por linhas finas */
+  .painel-secoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; margin-top: 6px; }
+  .painel-secoes:has(> .pcol:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .painel-secoes:has(> .pcol:only-child) { grid-template-columns: minmax(0, 1fr); }
+  /* Plano e Resumo: o número à esquerda e o gráfico ao lado */
+  .wrap.largo > .destaque { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); grid-template-areas: "rot graf" "num graf" "sub graf" ". graf"; column-gap: 40px; align-items: start; }
+  .wrap.largo > .destaque > .d-rot { grid-area: rot; }
+  .wrap.largo > .destaque > .d-num { grid-area: num; }
+  .wrap.largo > .destaque > .d-sub { grid-area: sub; }
+  .wrap.largo > .destaque > .grafico, .wrap.largo > .destaque > .grafico-livre { grid-area: graf; margin-top: 0; width: 100%; max-width: 640px; justify-self: end; }
+  .wrap.largo > .destaque svg { max-height: 230px; }
+  .painel-secoes .grafico svg { max-height: 220px; }
+  .pcol { display: flex; flex-direction: column; min-width: 0; align-self: stretch; padding: 0 22px; border-left: 0.5px solid var(--sep); }
+  .pcol:first-child { padding-left: 0; border-left: 0; }
+  .pcol:last-child { padding-right: 0; }
+  .painel-secoes .sec.fixa-pc[open] { background: none; margin: 0; padding: 0; border-radius: 0; }
+  .painel-secoes .sec.fixa-pc > summary { grid-template-columns: minmax(0, 1fr) auto; min-height: 58px; cursor: default; }
+  .painel-secoes .sec.fixa-pc > summary:hover { background: none; }
+  .painel-secoes .sec.fixa-pc > summary > .sec-s { display: none; }
+  .painel-secoes .sec.fixa-pc[open] .swipe-frente { background: var(--page); }
+  .painel-secoes .hoje3 { padding-top: 12px; }
+}
+/* já aberta antes do app carregar (navegadores novos) */
+@media (min-width: 1024px) {
+  .painel-secoes .sec.fixa-pc::details-content { content-visibility: visible; }
+}
+/* tela mais estreita (com a conversa aberta ao lado): duas colunas e a terceira embaixo */
+@container painel (max-width: 920px) {
+  .painel-secoes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pcol-c { grid-column: 1 / -1; padding: 0; border-left: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; align-items: start; }
+  .cab-verde.painel-cab { grid-template-columns: minmax(0, 1fr); grid-template-areas: "topo" "rot" "num" "dia" "sub" "barra" "at" "cols"; }
+  .painel-cab > .cv-atalhos { justify-self: start; margin-top: 14px; }
+  .painel-cab > .cv-cols { margin-top: 16px; }
+  .cv-col:first-child { padding-left: 0; border-left: 0; }
+}
+
+/* ───── Meses lado a lado (a partir do Plano) ───── */
+.mlado { overflow-x: auto; margin-top: 6px; border-top: 0.5px solid var(--sep); }
+.mlado table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.mlado th, .mlado td { padding: 10px 12px; text-align: right; white-space: nowrap; border-bottom: 0.5px solid var(--sep); }
+.mlado th:first-child, .mlado td:first-child { text-align: left; padding-left: 0; white-space: normal; min-width: 180px; }
+.mlado thead th { font-size: 16px; font-weight: 600; border-bottom-color: var(--sep); }
+.mlado thead th a { color: var(--text); }
+.mlado thead th small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.mlado .atual { background: var(--tint-soft); }
+.mlado tr.ml-grupo th, .mlado tr.ml-grupo td { font-weight: 600; }
+.mlado tr.ml-item th, .mlado tr.ml-item td { color: var(--muted); font-size: 14.5px; }
+.mlado tr.ml-item th { padding-left: 14px; font-weight: 400; }
+.mlado tr.ml-fim th, .mlado tr.ml-fim td { font-weight: 700; border-bottom: 0; }
+.mlado tr.ml-fim td { color: var(--tint); }
+.mlado td.vazio { color: var(--ring); }
+.mlado td.neg, .mlado tr.ml-fim td.neg { color: var(--bad); }
+.mlado-nota { font-size: 14px; color: var(--muted); margin-top: 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* no celular a tabela rola para o lado e o nome da linha fica parado */
+.mlado th:first-child, .mlado td:first-child { position: sticky; left: 0; background: var(--page); z-index: 1; }

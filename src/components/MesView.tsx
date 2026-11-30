@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
@@ -298,14 +299,30 @@ export async function MesView({ mes }: { mes: string }) {
     );
   };
 
+  const colunasFaixa: [string, number, ReactNode][] =
+    quando === "passado"
+      ? [
+          ["Entrou", m.ganhos, m.aReceber > 0.004 ? <>a receber <V v={m.aReceber} /></> : "tudo recebido"],
+          ["Gastou", m.contas, m.aPagar > 0.004 ? <>a pagar <V v={m.aPagar} /></> : "contas e gastos"],
+          ["Guardou", guardado, m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : ""],
+        ]
+      : [
+          ["Entra", m.ganhos, m.aReceber > 0.004 ? <>a receber <V v={m.aReceber} /></> : quando === "futuro" ? "previsto" : "tudo recebido"],
+          ["Contas e gastos", m.contas, m.aPagar > 0.004 ? <>a pagar <V v={m.aPagar} /></> : "tudo pago"],
+          m.comeco
+            ? ["Guardado", guardado, "primeiro mês no app"]
+            : [`Guardar ${pct(s.metaGuardar)}`, m.guardadoPrevisto, quando === "futuro" ? "do que entra" : <>guardado <V v={guardado} />{m.guardadoPrevisto > 0.004 ? ` · ${pct(guardado / m.guardadoPrevisto)}` : ""}</>],
+        ];
+
   return (
     <SwipeMes prev={href(prev)} next={href(next)}>
-      <section className="cab-verde" aria-label={nome}>
+      <section className="cab-verde painel-cab" aria-label={nome}>
         {topo}
         {ehAtual ? (
           <>
             <div className="cv-rot">Livre no mês</div>
             <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero></div>
+            {dias > 0 && <div className="cv-pordia num"><V v={orcHoje} /> por dia até o fim</div>}
             {m.comeco && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
             <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
             <div className="cv-atalhos">
@@ -318,15 +335,21 @@ export async function MesView({ mes }: { mes: string }) {
           <>
             <div className="cv-rot">Sobrou em {nomeMin}</div>
             <div className={`cv-num num ${m.gasteComoQuiser < 0 ? "neg" : ""}`}><Grande v={m.gasteComoQuiser} /></div>
-            <div className="cv-sub num"><span>Entrou <V v={m.ganhos} /></span> · <span>gastou <V v={m.contas} /></span> · <span>guardou <V v={guardado} /></span></div>
+            <div className="cv-sub num so-cel"><span>Entrou <V v={m.ganhos} /></span> · <span>gastou <V v={m.contas} /></span> · <span>guardou <V v={guardado} /></span></div>
           </>
         ) : (
           <>
             <div className="cv-rot">Previsto para {nomeMin}</div>
             <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><Grande v={livre} /></div>
-            <div className="cv-sub num"><span>Entra <V v={m.ganhos} /></span> · <span>contas <V v={m.contas} /></span> · <span>guardar <V v={m.guardadoPrevisto} /></span></div>
+            <div className="cv-sub num so-cel"><span>Entra <V v={m.ganhos} /></span> · <span>contas <V v={m.contas} /></span> · <span>guardar <V v={m.guardadoPrevisto} /></span></div>
           </>
         )}
+        {/* no computador: os números do mês lado a lado */}
+        <div className="cv-cols">
+          {colunasFaixa.map(([rot, v, sub]) => (
+            <div className="cv-col" key={rot}><span>{rot}</span><b className="num"><V v={v} /></b><small>{sub}</small></div>
+          ))}
+        </div>
       </section>
 
       {ehAtual && (
@@ -400,21 +423,12 @@ export async function MesView({ mes }: { mes: string }) {
         </>
       )}
 
-      <div className="secoes">
-        {/* Hoje */}
-        {ehAtual && (
-          <div className="sec hoje3">
-            <AbrirConversa className="h3-toque">
-              <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
-              <span className="sec-v num"><V v={gastoHoje} /> <small>de <V v={orcHoje} /></small></span>
-              <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
-            </AbrirConversa>
-            {!nadaHoje && gastoHoje === 0 && <form action={nadaHojeAction} className="h3-nada"><button className="mc-acao">Nada hoje</button></form>}
-          </div>
-        )}
-
+      <div className="secoes painel-secoes">
+        <div className="pcol pcol-a">
         {/* Contas */}
         <Secao
+          className="o-2"
+          fixaNoPc
           id="mes:contas"
           titulo="Contas"
           sub={
@@ -433,8 +447,108 @@ export async function MesView({ mes }: { mes: string }) {
           )}
         </Secao>
 
+        {/* Cartão */}
+        {(cartao || m.comprasCartao.length > 0) && (
+          <Secao
+            className="o-5"
+            fixaNoPc
+            id="mes:cartao"
+            titulo="Cartão"
+            sub={cartao ? `fatura ${estadoF}${venceF ? ` · vence ${ddmm(venceF)}` : ""}` : "sem fechamento e vencimento"}
+            valor={<V v={cartao ? valorF : m.totalCartao} />}
+          >
+            {cartao ? (
+              <>
+                {cartao.limite ? (
+                  <div className="sl">
+                    <span className="sl-n">Limite usado<span className="limbar largo"><i style={{ width: `${Math.min(100, (limiteUsado / cartao.limite) * 100)}%` }} /></span><small>{pct(limiteUsado / cartao.limite)} · disponível <V v={Math.max(0, cartao.limite - limiteUsado)} /></small></span>
+                    <b className="sl-v num"><V v={limiteUsado} /></b>
+                  </div>
+                ) : null}
+                {fechaF && <div className="sl"><span className="sl-n">Fecha</span><span className="sl-v num">{ddmm(fechaF)}</span></div>}
+                <div className="sl"><span className="sl-n">Fatura de {MES(monthLabel(addMonths(chaveF, 1))).toLowerCase()}<small>a seguinte</small></span><b className="sl-v num"><V v={proxima} /></b></div>
+              </>
+            ) : (
+              <Link href="/ajustes#cartao" className="sl sl-hit2"><span className="sl-n">Configurar o cartão<small>para a fatura se montar sozinha</small></span><IconChevR /></Link>
+            )}
+            {m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
+            {m.comprasCartao.map((b) => (
+              <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><CatIcon cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{b.dia ? `dia ${b.dia}` : "no mês"}{b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
+                <BillEdit b={b} />
+              </Folha>
+            ))}
+          </Secao>
+        )}
+
+        </div>
+        {(ehAtual || m.porCategoria.length > 0) && (
+          <div className="pcol pcol-b">
+        {/* Para onde foi */}
+        {m.porCategoria.length > 0 && (
+          <Secao className="o-4" fixaNoPc id="mes:categorias" titulo="Para onde foi" sub={m.porCategoria.slice(0, 3).map((g) => g.categoria).join(", ")} valor={<V v={totalCats} />}>
+            {m.porCategoria.map((g) => {
+              const lim = doc.limites[g.categoria];
+              const r = lim ? g.total / lim : null;
+              const itens = porCat.get(g.categoria) ?? [];
+              return (
+                <details className="sl-cat" key={g.categoria}>
+                  <summary>
+                    <CatIcon cat={g.categoria} size={30} />
+                    <span className="sl-n">
+                      {g.categoria}
+                      {lim ? (
+                        <>
+                          <span className={`limbar ${r! >= 1 ? "passou" : r! >= 0.8 ? "perto" : ""}`}><i style={{ width: `${Math.min(100, (r ?? 0) * 100)}%` }} /></span>
+                          <small>{pct(r)} de <V v={lim} /></small>
+                        </>
+                      ) : (
+                        <small>{itens.length} {itens.length === 1 ? "lançamento" : "lançamentos"}</small>
+                      )}
+                    </span>
+                    <b className="sl-v num"><V v={g.total} /></b>
+                    <span className="sec-s" aria-hidden="true"><IconChevR /></span>
+                  </summary>
+                  <div className="sl-cat-corpo">
+                    {itens.map((it) =>
+                      it.b ? (
+                        <Folha key={it.chave} titulo={it.b.conta} className="sl sl-hit2" gatilho={<><span className="sl-n">{it.nome}{it.sub && <small>{it.sub}</small>}</span><b className="sl-v num"><V v={it.valor} /></b></>}>
+                          <BillEdit b={it.b} />
+                        </Folha>
+                      ) : (
+                        <Link key={it.chave} href="/contas" className="sl sl-hit2"><span className="sl-n">{it.nome}<small>{it.sub}</small></span><b className="sl-v num"><V v={it.valor} /></b></Link>
+                      ),
+                    )}
+                    <form action={saveLimiteAction} className="sl sl-limite">
+                      <input type="hidden" name="categoria" value={g.categoria} />
+                      <label className="sl-n">Limite por mês<input className="input" name="limite" inputMode="decimal" defaultValue={lim ? String(lim).replace(".", ",") : ""} placeholder="sem limite" aria-label={`Limite por mês para ${g.categoria}`} /></label>
+                      <button className="btn small">Salvar</button>
+                    </form>
+                  </div>
+                </details>
+              );
+            })}
+          </Secao>
+        )}
+
+        {/* Hoje */}
+        {ehAtual && (
+          <div className="sec hoje3 o-1">
+            <AbrirConversa className="h3-toque">
+              <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
+              <span className="sec-v num"><V v={gastoHoje} /> <small>de <V v={orcHoje} /></small></span>
+              <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
+            </AbrirConversa>
+            {!nadaHoje && gastoHoje === 0 && <form action={nadaHojeAction} className="h3-nada"><button className="mc-acao">Nada hoje</button></form>}
+          </div>
+        )}
+
+          </div>
+        )}
+        <div className="pcol pcol-c">
         {/* Ganhos */}
         <Secao
+          className="o-3"
+          fixaNoPc
           id="mes:ganhos"
           titulo="Ganhos"
           sub={
@@ -486,86 +600,10 @@ export async function MesView({ mes }: { mes: string }) {
           </Folha>
         </Secao>
 
-        {/* Para onde foi */}
-        {m.porCategoria.length > 0 && (
-          <Secao id="mes:categorias" titulo="Para onde foi" sub={m.porCategoria.slice(0, 3).map((g) => g.categoria).join(", ")} valor={<V v={totalCats} />}>
-            {m.porCategoria.map((g) => {
-              const lim = doc.limites[g.categoria];
-              const r = lim ? g.total / lim : null;
-              const itens = porCat.get(g.categoria) ?? [];
-              return (
-                <details className="sl-cat" key={g.categoria}>
-                  <summary>
-                    <CatIcon cat={g.categoria} size={30} />
-                    <span className="sl-n">
-                      {g.categoria}
-                      {lim ? (
-                        <>
-                          <span className={`limbar ${r! >= 1 ? "passou" : r! >= 0.8 ? "perto" : ""}`}><i style={{ width: `${Math.min(100, (r ?? 0) * 100)}%` }} /></span>
-                          <small>{pct(r)} de <V v={lim} /></small>
-                        </>
-                      ) : (
-                        <small>{itens.length} {itens.length === 1 ? "lançamento" : "lançamentos"}</small>
-                      )}
-                    </span>
-                    <b className="sl-v num"><V v={g.total} /></b>
-                    <span className="sec-s" aria-hidden="true"><IconChevR /></span>
-                  </summary>
-                  <div className="sl-cat-corpo">
-                    {itens.map((it) =>
-                      it.b ? (
-                        <Folha key={it.chave} titulo={it.b.conta} className="sl sl-hit2" gatilho={<><span className="sl-n">{it.nome}{it.sub && <small>{it.sub}</small>}</span><b className="sl-v num"><V v={it.valor} /></b></>}>
-                          <BillEdit b={it.b} />
-                        </Folha>
-                      ) : (
-                        <Link key={it.chave} href="/contas" className="sl sl-hit2"><span className="sl-n">{it.nome}<small>{it.sub}</small></span><b className="sl-v num"><V v={it.valor} /></b></Link>
-                      ),
-                    )}
-                    <form action={saveLimiteAction} className="sl sl-limite">
-                      <input type="hidden" name="categoria" value={g.categoria} />
-                      <label className="sl-n">Limite por mês<input className="input" name="limite" inputMode="decimal" defaultValue={lim ? String(lim).replace(".", ",") : ""} placeholder="sem limite" aria-label={`Limite por mês para ${g.categoria}`} /></label>
-                      <button className="btn small">Salvar</button>
-                    </form>
-                  </div>
-                </details>
-              );
-            })}
-          </Secao>
-        )}
-
-        {/* Cartão */}
-        {(cartao || m.comprasCartao.length > 0) && (
-          <Secao
-            id="mes:cartao"
-            titulo="Cartão"
-            sub={cartao ? `fatura ${estadoF}${venceF ? ` · vence ${ddmm(venceF)}` : ""}` : "sem fechamento e vencimento"}
-            valor={<V v={cartao ? valorF : m.totalCartao} />}
-          >
-            {cartao ? (
-              <>
-                {cartao.limite ? (
-                  <div className="sl">
-                    <span className="sl-n">Limite usado<span className="limbar largo"><i style={{ width: `${Math.min(100, (limiteUsado / cartao.limite) * 100)}%` }} /></span><small>{pct(limiteUsado / cartao.limite)} · disponível <V v={Math.max(0, cartao.limite - limiteUsado)} /></small></span>
-                    <b className="sl-v num"><V v={limiteUsado} /></b>
-                  </div>
-                ) : null}
-                {fechaF && <div className="sl"><span className="sl-n">Fecha</span><span className="sl-v num">{ddmm(fechaF)}</span></div>}
-                <div className="sl"><span className="sl-n">Fatura de {MES(monthLabel(addMonths(chaveF, 1))).toLowerCase()}<small>a seguinte</small></span><b className="sl-v num"><V v={proxima} /></b></div>
-              </>
-            ) : (
-              <Link href="/ajustes#cartao" className="sl sl-hit2"><span className="sl-n">Configurar o cartão<small>para a fatura se montar sozinha</small></span><IconChevR /></Link>
-            )}
-            {m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
-            {m.comprasCartao.map((b) => (
-              <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><CatIcon cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{b.dia ? `dia ${b.dia}` : "no mês"}{b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
-                <BillEdit b={b} />
-              </Folha>
-            ))}
-          </Secao>
-        )}
-
         {/* Guardado */}
         <Secao
+          className="o-6"
+          fixaNoPc
           id="mes:guardado"
           titulo="Guardado"
           sub={
@@ -609,6 +647,7 @@ export async function MesView({ mes }: { mes: string }) {
             </Folha>
           )}
         </Secao>
+        </div>
       </div>
     </SwipeMes>
   );
