@@ -21,6 +21,7 @@
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.1.0",
     "@vercel/blob": "2.9.0",
+    "@vercel/oidc": "3.8.10",
     "next": "15.5.29",
     "react": "19.2.9",
     "react-dom": "19.2.9",

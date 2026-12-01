@@ -11,6 +11,14 @@ export async function GET() {
     return NextResponse.json({ ok: true, armazenamento: storageName(), comDados: d.months.length > 0 });
   } catch (e) {
     console.error("[saude]", e);
+    if (storageName() === "blob") {
+      try {
+        const { porQueOBlobRecusou } = await import("@/lib/diagnosticoBlob");
+        console.error("[saude] motivo:", (await porQueOBlobRecusou("controle/dados.json")).join(" | "));
+      } catch (e2) {
+        console.error("[saude] não consegui apurar o motivo", e2);
+      }
+    }
     return NextResponse.json({ ok: false, armazenamento: storageName() }, { status: 500 });
   }
 }
