@@ -47,6 +47,8 @@ export interface Recurring {
   ordem: number;
   /** Escolhida à mão; vazio = automática pelo nome. */
   categoria?: string | null;
+  /** Conta de toda semana: o dia da semana (0 = domingo … 6 = sábado). O valor é de cada vez; no mês soma as vezes. */
+  semana?: number | null;
 }
 
 export interface RecurringPaid {
@@ -146,6 +148,8 @@ export interface RecurringItemView {
   recurring: Recurring;
   parcela: string; // "2/3" ou "—"
   valor: number;
+  /** conta de toda semana: quantas vezes cai neste mês */
+  vezes?: number;
   pago: boolean;
   status: StatusConta;
   cat: string;
@@ -290,6 +294,26 @@ export function holidaySet(ds: Pick<Dataset, "holidays" | "months">, today: stri
 }
 
 /** Parcelas e contas fixas que aparecem no mês (aba "Contas fixas e parcelas"). */
+export const DIAS_SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** Quantas vezes o dia da semana cai no mês (contando só a partir do dia de início, se for o mesmo mês). */
+export function vezesNoMes(semana: number, key: string, inicio: string): number {
+  const { y, m } = parseISO(key);
+  const desde = inicio.slice(0, 7) === key ? Number(inicio.slice(8, 10)) || 1 : 1;
+  let n = 0;
+  for (let d = desde; d <= daysInMonth(y, m); d++) if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() === semana) n++;
+  return n;
+}
+
+/** As datas (AAAA-MM-DD) em que uma conta de toda semana cai no mês. */
+export function datasNoMes(semana: number, key: string, inicio: string): string[] {
+  const { y, m } = parseISO(key);
+  const desde = inicio.slice(0, 7) === key ? Number(inicio.slice(8, 10)) || 1 : 1;
+  const out: string[] = [];
+  for (let d = desde; d <= daysInMonth(y, m); d++) if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() === semana) out.push(isoDate(y, m, d));
+  return out;
+}
+
 export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid">, key: string, today: string): RecurringItemView[] {
   const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
   const out: RecurringItemView[] = [];
@@ -299,10 +323,14 @@ export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid
     if (k < 1) continue;
     if (r.parcelas != null && k > r.parcelas) continue;
     const pago = paid.get(`${r.id}:${key}`) ?? false;
+    // toda semana: o valor de cada vez vezes quantas vezes o dia cai no mês (a partir do começo)
+    const vezes = r.semana != null ? vezesNoMes(r.semana, key, r.inicio) : undefined;
+    if (vezes === 0) continue;
     out.push({
       recurring: r,
       parcela: r.parcelas == null ? "—" : `${k}/${r.parcelas}`,
-      valor: r.valor,
+      valor: vezes != null ? r2(r.valor * vezes) : r.valor,
+      ...(vezes != null ? { vezes } : {}),
       pago,
       status: billStatus(pago, r.dia, key, today),
       cat: r.categoria || categorizar(r.conta),

@@ -1,3 +1,4 @@
+import { datasNoMes, DIAS_SEMANA } from "@/lib/finance";
 import { toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
 import { CatIcon } from "@/components/CatIcon";
 import { Tick } from "@/components/forms";
@@ -38,7 +39,10 @@ export default async function Agenda() {
     if (!m) continue;
     const { y, m: mo } = parseISO(key);
     const dataDe = (dia: number | null) => (dia == null ? null : isoDate(y, mo, Math.min(dia, daysInMonth(y, mo))));
-    for (const r of m.recorrentes.filter((x) => !x.pago))
+    for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana != null))
+      for (const data of datasNoMes(r.recurring.semana as number, key, r.recurring.inicio))
+        itens.push({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor: r.recurring.valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
+    for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana == null))
       itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: dataDe(r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
     for (const b of m.avulsas.filter((x) => !x.pago))
       itens.push({

@@ -125,7 +125,19 @@ export interface Doc {
   limites: Record<string, number>;
   /** Quantas vezes você atualizou por dia (para os lembretes). */
   atividade: { dias: Record<string, number>; ultima?: string; /** dia em que mandou "nada hoje" */ nadaEm?: string };
-  lembretes: { modo: ModoLembrete; /** resumos e avisos de contas também pelo WhatsApp */ whatsapp?: boolean };
+  lembretes: {
+    modo: ModoLembrete;
+    /** resumos e avisos de contas também pelo WhatsApp */
+    whatsapp?: boolean;
+    /** a hora do resumo da manhã (abertura do dia), se a pessoa escolheu outra que não 8h */
+    abertura?: { h: number; m: number };
+    /** a pessoa pediu para parar o resumo da manhã */
+    semResumo?: boolean;
+  };
+  /** Como o banqueiro chama a pessoa ("me chama de Rê"). */
+  apelido?: string;
+  /** Calendário assinado no iPhone, no Mac ou no Google Agenda: o link pessoal (trocar invalida o antigo). */
+  calendario?: { token: string; criadoEm: string };
   /** Conversa com o banqueiro (botão + e WhatsApp), últimas mensagens. */
   conversa: MensagemConversa[];
   /** Tentativas de senha erradas por aparelho/rede (para bloquear chutes). */

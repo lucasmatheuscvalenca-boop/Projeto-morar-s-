@@ -44,6 +44,8 @@ test("Pela conversa: o livre que sobrou vira gasto não anotado e o mês fica ze
   await comUsuario(r.usuario!.id, async () => {
     await mutate(async (d) => {
       d.comecoFeito = DEZ1;
+      // começou em novembro (sem isso, o dia de começo vem do relógio e novembro ficaria de fora)
+      d.settings.comecoEm = "2026-11-01";
       await novembroComLivre(d);
     });
     const res = await runText(MSG, { source: "app", today: DEZ1 });

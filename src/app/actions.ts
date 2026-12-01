@@ -310,14 +310,18 @@ export async function saveRecurringAction(f: FormData) {
   const inicio = str(f, "inicio");
   if (!conta || valor == null || !/^\d{4}-\d{2}/.test(inicio)) return;
   const parcelas = int(f, "parcelas");
+  // toda semana: o dia da semana (0 a 6); vazio = todo mês
+  const sem = str(f, "semana");
+  const semana = /^[0-6]$/.test(sem) ? Number(sem) : null;
   await saveRecurring({
     id: int(f, "id") ?? undefined,
     conta,
     valor,
     inicio: inicio.length === 7 ? `${inicio}-01` : inicio,
-    parcelas: parcelas && parcelas > 0 ? parcelas : null,
-    tipo: parcelas && parcelas > 0 ? "Parcela" : "Fixa",
-    dia: int(f, "dia"),
+    parcelas: semana == null && parcelas && parcelas > 0 ? parcelas : null,
+    tipo: semana == null && parcelas && parcelas > 0 ? "Parcela" : "Fixa",
+    dia: semana == null ? int(f, "dia") : null,
+    semana,
     categoria: cat(f),
   });
   done();
@@ -663,9 +667,38 @@ export async function saveLimiteAction(f: FormData) {
 export async function saveLembretesAction(f: FormData) {
   const modo = str(f, "modo");
   if (modo !== "2h" && modo !== "3x" && modo !== "off") return;
+  // o resumo da manhã: "HH:MM" entre 5h e 11h, ou "off" para pausar
+  const ab = str(f, "abertura");
+  const hm = /^(\d{1,2}):(\d{2})$/.exec(ab);
+  const apelido = str(f, "apelido").replace(/[*_~`<>]/g, "").trim().slice(0, 30);
   await mutate((d) => {
     d.lembretes.modo = modo;
     d.lembretes.whatsapp = f.get("whatsapp") === "on";
+    if (ab === "off") d.lembretes.semResumo = true;
+    else if (hm && Number(hm[1]) >= 5 && Number(hm[1]) <= 11) {
+      d.lembretes.semResumo = false;
+      d.lembretes.abertura = { h: Number(hm[1]), m: Math.min(59, Number(hm[2])) };
+    }
+    if (f.has("apelido")) d.apelido = apelido || undefined;
+  });
+  done();
+}
+
+/** Calendário assinado (iPhone, Mac, Google Agenda): cria ou troca o link pessoal. */
+export async function gerarCalendarioAction() {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return;
+  const { novoTokenCalendario } = await import("@/lib/calendario");
+  await mutate((d) => {
+    d.calendario = { token: novoTokenCalendario(uid), criadoEm: new Date().toISOString() };
+  });
+  done();
+}
+
+/** Desliga o calendário (o link deixa de funcionar e os eventos somem dos calendários na próxima atualização). */
+export async function desligarCalendarioAction() {
+  await mutate((d) => {
+    delete d.calendario;
   });
   done();
 }

@@ -1,7 +1,7 @@
 import { deleteRecurringAction, saveRecurringAction } from "@/app/actions";
 import { Chip, M } from "@/components/ui";
 import { addMonths, formatDate, monthDiff, monthKeyOf, monthShort, todayISO } from "@/lib/dates";
-import type { Recurring } from "@/lib/finance";
+import { DIAS_SEMANA, type Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
 import { TopBar } from "@/components/TopBar";
 import { CategoriaSelect } from "@/components/forms";
@@ -21,6 +21,12 @@ function Form({ r }: { r?: Recurring }) {
         <label className="field"><span>Mês de início</span><input className="input" type="month" name="inicio" defaultValue={r?.inicio.slice(0, 7) ?? monthKeyOf(todayISO())} required /></label>
         <label className="field"><span>Nº de parcelas</span><input className="input" name="parcelas" inputMode="numeric" defaultValue={r?.parcelas ?? ""} placeholder="vazio = fixa" /></label>
         <label className="field"><span>Dia do vencimento</span><input className="input" name="dia" inputMode="numeric" defaultValue={r?.dia ?? ""} placeholder="opcional" /></label>
+        <label className="field"><span>Repete</span>
+          <select key={String(r?.semana ?? "")} className="input" name="semana" defaultValue={r?.semana != null ? String(r.semana) : ""}>
+            <option value="">Todo mês</option>
+            {DIAS_SEMANA.map((n, i) => <option key={n} value={i}>Toda {n} (valor de cada vez)</option>)}
+          </select>
+        </label>
         <CategoriaSelect atual={r?.categoria} auto={r ? categorizar(r.conta) : undefined} full />
       </div>
       <div className="btns">
@@ -67,7 +73,7 @@ export default async function Contas() {
                   <div className="title ellipsis">{r.conta}</div>
                   <div className="meta">
                     desde {formatDate(r.inicio).slice(3)}
-                    {fim ? ` · até ${monthShort(fim)}` : " · todo mês"}
+                    {r.semana != null ? ` · toda ${DIAS_SEMANA[r.semana]}` : fim ? ` · até ${monthShort(fim)}` : " · todo mês"}
                     {r.dia ? ` · vence dia ${r.dia}` : ""}
                   </div>
                 </div>

@@ -19,7 +19,13 @@ export type Intent =
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string }
   | { kind: "contrato"; cliente: string; valor: number }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
-  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string }
+  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number }
+  /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
+  | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string }
+  /** Resumo da manhã: outra hora, pausar ou voltar */
+  | { kind: "resumoHora"; h: number | null; m: number; pausar: boolean }
+  /** Como o banqueiro chama a pessoa */
+  | { kind: "apelido"; nome: string }
   /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
   | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null; /** ganho parcelado que acaba: quantas faltam (contando a próxima) */ parcelas?: number | null; /** qual é a próxima parcela ("a 2ª de 3") */ parcelaAtual?: number | null; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
@@ -445,6 +451,59 @@ function lerFecharMes(f: string, today: string): Intent | null {
   return { kind: "fecharMes", mes: `${ano}-${String(n).padStart(2, "0")}` };
 }
 
+const SEMANA: Record<string, number> = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
+const DIA_SEM = "(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?s?";
+const VAL = "(?:r\\$\\s*)?(\\d[\\d.]*(?:,\\d{1,2})?)(?:\\s*reais)?";
+/** O nome como a pessoa escreveu (com acento): as mesmas posições do texto sem acento. */
+const doOriginal = (f: string, raw: string, pedaco: string) => {
+  const i = f.indexOf(pedaco);
+  return (i >= 0 ? raw.slice(i, i + pedaco.length) : pedaco).trim();
+};
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "manda o resumo às 6h30", "para de mandar o resumo", "volta o resumo", "me chama de Rê". */
+function lerAjustesConversa(f: string, raw: string): Intent | null {
+  const t = f.trim().replace(/[.!]+$/, "");
+  const ap = t.match(/^(?:pode )?me chama(?:r)? de (.{1,30})$/);
+  if (ap) return { kind: "apelido", nome: doOriginal(f, raw.trim(), ap[1]).replace(/[.!]+$/, "") };
+  if (/\b(para|pare|parar|pausa|pausar|nao (me )?mand[ae]|desliga)\b.*\bresumo\b/.test(t)) return { kind: "resumoHora", h: null, m: 0, pausar: true };
+  if (/\b(volta|voltar|pode voltar|religa|liga de novo)\b.*\bresumo\b/.test(t)) return { kind: "resumoHora", h: null, m: 0, pausar: false };
+  const h = t.match(/\bresumo\b.*?\b(?:as|a partir das|la pelas|pelas)?\s*(\d{1,2})(?:h|:|\s*horas?)\s*(\d{2})?\b/);
+  if (h && /\b(manda|mande|mandar|quero|me envia|envia|muda|mudar)\b/.test(t)) {
+    const hh = Number(h[1]), mm = Number(h[2] ?? 0);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm < 60) return { kind: "resumoHora", h: hh, m: mm, pausar: false };
+  }
+  return null;
+}
+
+/** "me lembra de pagar o IPVA dia 20, 1.340", "tenho que pagar o IPTU dia 10 de janeiro, 620". */
+function lerContaAvulsa(f: string, raw: string, today: string): Intent | null {
+  const m = f.trim().match(new RegExp(`^(?:me lembr[ae] de |lembra(?:r)? de |me avisa de |tenho que |preciso )pagar\\s+(?:o |a |os |as )?(.+?)\\s+(?:no )?dia\\s+(\\d{1,2})(?:\\s+de\\s+(${NOMES_MES}))?(?:\\s*[,;]?\\s*(?:de |valor |no valor de )?${VAL})?[.!]*$`));
+  if (!m) return null;
+  const dia = Number(m[2]);
+  if (dia < 1 || dia > 31) return null;
+  const [ay, am, ad] = today.split("-").map(Number);
+  let mes = m[3] ? MESES_NOME[m[3]] : am;
+  let ano = ay;
+  if (!m[3] && dia < ad) mes += 1;
+  if (m[3] && mes < am) ano += 1;
+  if (mes > 12) { mes = 1; ano += 1; }
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  const data = `${ano}-${String(mes).padStart(2, "0")}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
+  const valor = m[4] ? parseValor(m[4]) : null;
+  return { kind: "contaAvulsa", conta: capital(doOriginal(f, raw.trim(), m[1])).slice(0, 60), valor: valor ?? null, data };
+}
+
+/** "toda segunda tem 89,90 da academia", "academia 89,90 toda segunda". */
+function lerSemanal(f: string, raw: string): Intent | null {
+  const t = f.trim().replace(/[.!]+$/, "");
+  let m = t.match(new RegExp(`^(?:toda|todo|todas as|todos os)\\s+${DIA_SEM}\\s+(?:tem|eu pago|pago|sai|vai|e)?\\s*(?:de\\s+)?${VAL}\\s+(?:de|da|do|na|no|pra|para)\\s+(.{2,40})$`));
+  if (m) return { kind: "contaFixa", conta: capital(doOriginal(f, raw.trim(), m[3])).slice(0, 60), valor: parseValor(m[2]) ?? 0, dia: null, parcelas: null, semana: SEMANA[m[1]] };
+  m = t.match(new RegExp(`^(.{2,40}?)\\s+${VAL}\\s+(?:toda|todo|todas as|todos os)\\s+${DIA_SEM}$`));
+  if (m) return { kind: "contaFixa", conta: capital(doOriginal(f, raw.trim(), m[1])).slice(0, 60), valor: parseValor(m[2]) ?? 0, dia: null, parcelas: null, semana: SEMANA[m[3]] };
+  return null;
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const raw = (text ?? "").trim();
   if (!raw) return [{ kind: "ajuda" }];
@@ -453,6 +512,15 @@ export function parseMessage(text: string, today: string): Intent[] {
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
   if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
+  // resumo da manhã em outra hora, pausar ou voltar; e o apelido
+  const ajuste = lerAjustesConversa(f, raw);
+  if (ajuste) return [ajuste];
+  // "me lembra de pagar o IPVA dia 20, 1.340": conta de uma vez só, com aviso
+  const avulsa = lerContaAvulsa(f, raw, today);
+  if (avulsa) return [avulsa];
+  // "toda segunda tem 89,90 da academia": conta de toda semana
+  const semanal = lerSemanal(f, raw);
+  if (semanal) return [semanal];
   // "gastei tudo de novembro, fiquei zerado", "fecha o mês": o livre que sobrou saiu sem anotar
   if (!hasAmount) {
     const fm = lerFecharMes(f, today);

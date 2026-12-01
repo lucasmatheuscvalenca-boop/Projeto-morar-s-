@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction } from "@/app/actions";
+import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -25,6 +25,8 @@ import { AjustesNav } from "./AjustesNav";
 import { AUDIOS_POR_MES } from "@/lib/stt";
 
 export const dynamic = "force-dynamic";
+
+const HORARIOS_RESUMO = ["05:00", "05:30", "06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "09:30", "10:00", "11:00"];
 
 /** Data (no fuso do app) de um horário ISO. */
 const dataDe = (iso: string) => formatDate(todayISO(new Date(iso)));
@@ -60,6 +62,8 @@ export default async function Ajustes() {
   const pessoas = admin ? doc.usuarios ?? [] : [];
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   const saude = doc.saude ?? {};
+  const abertura = doc.lembretes.semResumo ? "off" : `${String(doc.lembretes.abertura?.h ?? 8).padStart(2, "0")}:${String(doc.lembretes.abertura?.m ?? 0).padStart(2, "0")}`;
+  const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
   const semBackup = horasSemBackup(doc);
   const backupOk = admin && !saude.backupFalhou && semBackup != null && semBackup < HORAS_BACKUP;
   const lembretesOk = horasParado(saude.lembretesEm) < HORAS_PARADO;
@@ -144,11 +148,19 @@ export default async function Ajustes() {
                 <option value="off">Desligados</option>
               </select>
             </label>
+            <label className="field">
+              <span>Resumo da manhã</span>
+              <select key={abertura} className="input" name="abertura" defaultValue={abertura}>
+                {[...new Set([...HORARIOS_RESUMO, ...(abertura !== "off" ? [abertura] : [])])].sort().map((h) => <option key={h} value={h}>{h.replace(":00", "h").replace(/^0/, "").replace(":", "h")}</option>)}
+                <option value="off">Não mandar</option>
+              </select>
+            </label>
+            <label className="field"><span>Como o banqueiro te chama</span><input className="input" name="apelido" defaultValue={doc.apelido ?? ""} placeholder="seu nome ou apelido" maxLength={30} /></label>
             {admin && <label className="check"><input type="checkbox" name="whatsapp" defaultChecked={Boolean(doc.lembretes.whatsapp)} /> Mandar também pelo WhatsApp o bom dia com as contas e os resumos</label>}
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">
-            Todo dia chegam a abertura (8h: quanto dá para gastar hoje) e o fechamento (22h: quanto gastou e quanto sobra). Entre elas, quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h e 18h; com 2 ou “nada hoje”, só a abertura e o fechamento. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e {clt ? "o salário que ainda não caiu" : "comissões a receber"}.
+            Todo dia chegam a abertura ({doc.lembretes.semResumo ? "pausada" : abertura.replace(":00", "h").replace(/^0/, "").replace(":", "h")}: quanto dá para gastar hoje) e o fechamento (22h: quanto gastou e quanto sobra). Entre elas, quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h e 18h; com 2 ou “nada hoje”, só a abertura e o fechamento. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e {clt ? "o salário que ainda não caiu" : "comissões a receber"}.
           </div>
           <div className="small">
             Hoje: <b>{dia.atualizacoes} {dia.atualizacoes === 1 ? "atualização" : "atualizações"}</b>
@@ -255,6 +267,29 @@ export default async function Ajustes() {
       </div></details>
 
       </>)}
+
+      <details className="bloco" id="calendario"><summary><span>Calendário</span><span className="dir">{doc.calendario ? <Chip tone="good">Ligado</Chip> : "Apple e Google"}</span></summary><div className="dentro">
+        <div className="card stack small">
+          <div className="muted">As contas a pagar, as faturas, as contas de toda semana e os ganhos que vão cair aparecem no calendário do iPhone, do Mac ou no Google Agenda, e se atualizam sozinhos. Só leitura: o que muda é sempre aqui no app.</div>
+          {linkCal ? (
+            <>
+              <div className="btns">
+                <a className="btn small primary" href={linkCal.replace(/^https?:/, "webcal:")}>Adicionar ao iPhone ou Mac</a>
+                <a className="btn small" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(linkCal.replace(/^https?:/, "webcal:"))}`} target="_blank" rel="noopener noreferrer">Adicionar ao Google Agenda</a>
+              </div>
+              <div className="tiny muted">No iPhone, confirme em Assinar; para o calendário também avisar, desligue “Remover alertas”. O Google atualiza a cada algumas horas, e os avisos dele ficam com o app. Para outro calendário, copie o link:</div>
+              <Copiar texto={linkCal} rotulo="Copiar o link do calendário" />
+              <div className="btns">
+                <form action={gerarCalendarioAction}><button className="btn small">Trocar o link</button></form>
+                <form action={desligarCalendarioAction}><button className="btn small danger">Desligar</button></form>
+              </div>
+              <div className="tiny muted">Quem tiver o link vê as contas. Trocar o link desliga o antigo em todos os calendários.</div>
+            </>
+          ) : (
+            <form action={gerarCalendarioAction}><button className="btn small primary">Ligar o calendário</button></form>
+          )}
+        </div>
+      </div></details>
 
       <details className="bloco" id="aproximacao"><summary><span>Pagamento por aproximação</span><span className="dir">{doc.atalho ? <Chip tone="good">Ligado</Chip> : "iPhone"}</span></summary><div className="dentro">
         <div className="card stack small">

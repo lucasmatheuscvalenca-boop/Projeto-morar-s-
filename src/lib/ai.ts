@@ -15,7 +15,7 @@ const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
-    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes",
+    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "resumo_horario", "apelido",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
@@ -31,6 +31,8 @@ const Acao = z.object({
   /** corrigir: o valor certo e o nome certo */
   valor_novo: z.number().nullable(),
   descricao_nova: z.string().nullable(),
+  /** conta_fixa de toda semana: 0 = domingo … 6 = sábado */
+  dia_semana: z.number().nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -160,6 +162,9 @@ Tipos de ação:
 - apagar: ele quer APAGAR um lançamento que já está anotado e está errado ou não é dele ("apaga o ganho da Dock", "tira o rendimento de 0,26", "os ingressos não são meus, apaga de dezembro e janeiro", "apaga a conta fixa da academia"). "alvo" é ganho, gasto ou conta_fixa; "descricao" é o nome do lançamento como está anotado (use o nome exato das listas abaixo quando combinar); "valor" é o valor dele, se ele disse (ajuda a achar); "data" é o dia (ou o dia 1 do mês) do lançamento, se ele disse o mês ou o dia; senão null. Um apagar para cada mês ("de dezembro e janeiro" são dois).
 - corrigir: ele quer MUDAR um lançamento que já está anotado: o valor, o nome ou o dia ("o pix do Cesar do dia 3 foi 140, não 508", "o ganho de 250 é do óculos, não dos ingressos", "a Daniele é 409,80"). "alvo", "descricao", "valor" (o valor que está anotado, se ele disse) e "data" como no apagar; "valor_novo" é o valor certo (null se não muda) e "descricao_nova" o nome certo (null se não muda). Se ele está dizendo que uma conta fixa é parcelada ("a Daniele é parcela 2 de 3"), isso é conta_fixa, não corrigir.
 - repasse: dinheiro de passagem. Entrou dinheiro que não é dele e vai (ou já foi) para outra pessoa ("os 368 do Lucas são para o meu pai", "o pix de 200 da Ana era pra minha mãe", "esse dinheiro dos ingressos não é meu, passei pro painho"). "valor" é quanto; "descricao" é de quem ou de que veio (use o nome exato do ganho da lista quando combinar); "descricao_nova" é para quem vai ("meu pai"). Não é apagar: o dinheiro existiu, só não conta.
+- conta_avulsa: uma conta que vai vencer e ainda não foi paga, e que NÃO se repete todo mês (IPVA, IPTU, um boleto, uma vistoria): "me lembra de pagar o IPVA dia 20, 1.340". "descricao" é a conta, "valor" quanto (null se não disse) e "data" o dia do vencimento (AAAA-MM-DD; se o dia já passou neste mês, é o do mês que vem).
+- resumo_horario: ele quer o resumo da manhã em outra hora, ou parar, ou voltar ("manda o resumo às 6h30", "para de mandar o resumo"). "descricao" é a hora no formato HH:MM, ou "pausar", ou "voltar".
+- apelido: ele diz como quer ser chamado ("me chama de Rê"). "descricao" é o nome.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -168,6 +173,7 @@ Regras:
 - "valor" é um número em reais: "45,90" -> 45.9; "1.500" -> 1500; "1,5 mil" ou "1,5k" -> 1500.
 - "data" no formato AAAA-MM-DD, para gasto e pagar_conta (null quando ele não falou de data: vale hoje). Em conta_fixa e ganho_fixo, "data" é o dia 1 do mês em que começa, quando ele diz que só começa depois ("a partir de dezembro", "começo a receber em dezembro"); senão null.
 - "parcelas": em quantas vezes foi uma compra no cartão ("em 3x" -> 3), ou, em conta_fixa, quantas parcelas faltam; null quando não se aplica.
+- "dia_semana": só para conta_fixa que se repete toda semana ("toda segunda tem 89,90 da academia" -> 1); 0 = domingo … 6 = sábado; null nos outros. Nesse caso "valor" é o de cada vez e "dia" fica null.
 - "dia" e "parcela_atual": só para conta_fixa e ganho_fixo ("dia" também para cartao, o fechamento); null nos outros. "vencimento" só para cartao.
 - A pessoa escreve do jeito dela, sem formato: entenda pelo sentido. Uma mensagem pode misturar cadastro, gastos e o cartão; devolva uma ação para cada coisa.
 - Uma lista colada de contas, sem dizer que pagou, é cadastro (conta_fixa), não gasto. "No cartão em 3x" continua sendo gasto no cartão.
@@ -288,7 +294,7 @@ export async function aiParse(
         const atual = parcelas && a.parcela_atual != null && a.parcela_atual > 1 && a.parcela_atual <= parcelas ? Math.round(a.parcela_atual) : null;
         // VR/VA é dinheiro que entra: cadastra como ganho fixo, mesmo que tenha vindo como conta
         if (nomeBeneficio(desc)) intents.push({ kind: "ganhoFixo", descricao: nomeBeneficio(desc)!, valor, dia, ...(aPartirDe ? { aPartirDe } : {}) });
-        else intents.push({ kind: "contaFixa", conta: desc || "Conta fixa", valor, dia, parcelas, ...(atual ? { parcelaAtual: atual } : {}), ...(aPartirDe ? { aPartirDe } : {}) });
+        else intents.push({ kind: "contaFixa", conta: desc || "Conta fixa", valor, dia, parcelas, ...(atual ? { parcelaAtual: atual } : {}), ...(aPartirDe ? { aPartirDe } : {}), ...(a.dia_semana != null && a.dia_semana >= 0 && a.dia_semana <= 6 ? { semana: Math.round(a.dia_semana), dia: null, parcelas: null } : {}) });
         break;
       }
       case "ganho_fixo": {
@@ -342,6 +348,22 @@ export async function aiParse(
         break;
       case "posso_gastar":
         if (valor) intents.push({ kind: "possoGastar", valor, descricao: desc || null });
+        break;
+      case "conta_avulsa": {
+        const dataOk = validDate(a.data);
+        if (dataOk && desc) intents.push({ kind: "contaAvulsa", conta: desc.slice(0, 60), valor, data: dataOk });
+        break;
+      }
+      case "resumo_horario": {
+        const t = (a.descricao ?? "").trim().toLowerCase();
+        const hm = t.match(/^(\d{1,2})(?::(\d{2}))?$/);
+        if (hm) intents.push({ kind: "resumoHora", h: Number(hm[1]), m: Number(hm[2] ?? 0), pausar: false });
+        else if (t.startsWith("paus")) intents.push({ kind: "resumoHora", h: null, m: 0, pausar: true });
+        else if (t.startsWith("volt")) intents.push({ kind: "resumoHora", h: null, m: 0, pausar: false });
+        break;
+      }
+      case "apelido":
+        if (desc) intents.push({ kind: "apelido", nome: desc.slice(0, 30) });
         break;
       case "fechar_mes":
         intents.push({ kind: "fecharMes", mes: validDate(a.data) ? a.data!.slice(0, 7) : null });

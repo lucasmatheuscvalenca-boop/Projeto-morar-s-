@@ -5,6 +5,9 @@
 import { livreDoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
 import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, TIMEZONE, todayISO } from "./dates";
+
+/** Os minutos da hora agora, no fuso do app. */
+const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 import type { Computed } from "./finance";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
@@ -19,11 +22,17 @@ export const ABERTURA = 8;
 export const FECHAMENTO = 22;
 
 /** Em quais janelas do dia cobrar, conforme o modo e quantas vezes você já atualizou hoje. */
-export function janelasDoDia(modo: ModoLembrete, atualizacoes: number, nadaHoje: boolean): number[] {
+export function janelasDoDia(modo: ModoLembrete, atualizacoes: number, nadaHoje: boolean, abertura: number | null = ABERTURA): number[] {
   if (modo === "off") return [];
   const base = modo === "3x" ? POUCAS : JANELAS;
   const cobrar = nadaHoje || atualizacoes >= 2 ? [] : atualizacoes <= 0 ? base : base.filter((h) => POUCAS.includes(h));
-  return [...new Set([...cobrar, ABERTURA, FECHAMENTO])].sort((a, b) => a - b);
+  return [...new Set([...cobrar, ...(abertura != null ? [abertura] : []), FECHAMENTO])].sort((a, b) => a - b);
+}
+
+/** A janela do resumo da manhã: a da hora escolhida (6h30 → a janela das 6h), ou null se a pessoa pausou o resumo. */
+export function janelaDaAbertura(l: Pick<Doc["lembretes"], "abertura" | "semResumo">): number | null {
+  if (l.semResumo) return null;
+  return l.abertura ? janelaDaHora(l.abertura.h) ?? ABERTURA : ABERTURA;
 }
 
 /** Janela em que a hora cai (6 cobre 6h e 7h, 8 cobre 8h e 9h… 22 cobre 22h e 23h). Da meia-noite às 6h, nenhuma. */
@@ -306,20 +315,30 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const hora = opts.hora ?? hourIn();
   const doc = await readDoc();
   const n = doc.atividade.dias[hoje] ?? 0;
-  const janelasHoje = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje);
+  const abertura = janelaDaAbertura(doc.lembretes);
+  const janelasHoje = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje, abertura);
   const janela = janelaDaHora(hora);
   const base = { hoje, hora, janela, janelasHoje, atualizacoes: n, enviado: null, aparelhos: 0 };
+  // o resumo da manhã na hora escolhida: antes dos minutos pedidos, espera a próxima rodada da mesma janela
+  const ab = doc.lembretes.abertura;
+  if (janela != null && janela === abertura && ab && !opts.simular) {
+    const agoraMin = hora * 60 + minutoIn();
+    if (agoraMin < ab.h * 60 + ab.m) return { ...base, motivo: "ainda não é a hora do resumo" };
+  }
   if (janela == null) return { ...base, motivo: "horário de silêncio (meia-noite às 6h)" };
   if (!janelasHoje.includes(janela)) return { ...base, motivo: janelasHoje.length ? "esta janela não precisa de lembrete" : "hoje não precisa mais cobrar" };
   const chave = `lembrete:${hoje}:${janela}`;
   if (doc.sent.includes(chave)) return { ...base, motivo: "já mandado nesta janela" };
-  const fixa = janela === ABERTURA || janela === FECHAMENTO;
+  const fixa = janela === abertura || janela === FECHAMENTO;
   if (!fixa && doc.atividade.ultima && Date.now() - Date.parse(doc.atividade.ultima) < 90 * 60_000 && !opts.simular)
     return { ...base, motivo: "atualizou há menos de 1h30" };
 
   const { c } = await getComputed(hoje);
   const admin = (await usuarioAtual()) === ADMIN;
-  const l = escolherLembrete(c, doc, hoje, janela, { canal: admin ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt" });
+  // a janela do resumo da manhã (que pode não ser a das 8h) conta como abertura
+  const logica = janela === abertura ? ABERTURA : janela === ABERTURA ? ABERTURA + 1 : janela;
+  const l = escolherLembrete(c, doc, hoje, logica, { canal: admin ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt" });
+  if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   const aparelhos = await pushAll(l.payload);
   if (aparelhos > 0)
@@ -332,7 +351,7 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
 /** Para a tela de Ajustes: como está o dia. */
 export function resumoDoDia(doc: Doc, hoje: string = todayISO(), hora: number = hourIn()) {
   const n = doc.atividade.dias[hoje] ?? 0;
-  const janelas = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje);
+  const janelas = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje, janelaDaAbertura(doc.lembretes));
   const proximas = janelas.filter((h) => h + 2 > hora && !doc.sent.includes(`lembrete:${hoje}:${h}`));
   return { atualizacoes: n, proximas, sem: diasSemAtualizar(doc.atividade.dias, hoje), nadaHoje: doc.atividade.nadaEm === hoje };
 }

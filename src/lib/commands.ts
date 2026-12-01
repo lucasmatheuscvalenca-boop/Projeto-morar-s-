@@ -4,7 +4,7 @@ import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./a
 import { gastosNovosDoMes, lerExtratoCompleto, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState } from "./config";
 import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
-import { computeAll, mesDaFatura, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
+import { computeAll, DIAS_SEMANA, mesDaFatura, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
@@ -318,7 +318,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
+const MUDA = new Set(["contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -624,7 +624,45 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         : cur.guardadoPrevisto ? ` · ${pct(novo / cur.guardadoPrevisto)} da meta de ${money(cur.guardadoPrevisto)}` : "";
       return { line: `Guardado: *${money(it.valor)}*. Total no mês ${money(novo)}${p}`, undo, month: cur.key };
     }
+    case "contaAvulsa": {
+      const mes = it.data.slice(0, 7);
+      const dia = Number(it.data.slice(8, 10));
+      const nome = it.conta.slice(0, 60);
+      if (it.valor == null) return `Quanto é ${/^[aeiou]/i.test(nome) ? "o" : "a"} *${nome}*? Mande de novo com o valor, por exemplo: *me lembra de pagar ${nome} dia ${dia}, 350*.`;
+      ops.ensureMonth(d, mes);
+      const undo = ops.addBill(d, { month: mes, conta: nome, valor: it.valor, dia, pago: false, tipo: "Fixa", origem: source });
+      const quando = formatDay(it.data);
+      return { line: `Anotei *${nome}* · ${money(it.valor)} · vence ${quando}. Entra nas contas de ${monthName(mes).toLowerCase()}, aparece na Agenda e no seu calendário, e eu aviso no dia.`, undo, month: mes };
+    }
+    case "resumoHora": {
+      if (it.h == null) {
+        d.lembretes = { ...d.lembretes, semResumo: it.pausar };
+        return it.pausar ? "Combinado: paro o resumo da manhã. Os avisos de conta continuam. Para voltar, mande *volta o resumo*." : `Combinado: o resumo da manhã volta${d.lembretes.abertura ? ` às ${d.lembretes.abertura.h}h${d.lembretes.abertura.m ? String(d.lembretes.abertura.m).padStart(2, "0") : ""}` : " às 8h"}.`;
+      }
+      const h = Math.min(11, Math.max(5, it.h));
+      d.lembretes = { ...d.lembretes, abertura: { h, m: h === it.h ? it.m : 0 }, semResumo: false };
+      const hora = `${h}h${h === it.h && it.m ? String(it.m).padStart(2, "0") : ""}`;
+      return `Combinado: o resumo da manhã chega às *${hora}*${h !== it.h ? " (o resumo da manhã vai das 5h às 11h)" : ""}.`;
+    }
+    case "apelido": {
+      const nome = it.nome.replace(/[*_~`]/g, "").trim().slice(0, 30);
+      if (!nome) return "Como quer que eu te chame?";
+      d.apelido = nome;
+      return `Combinado, ${nome}.`;
+    }
     case "contaFixa": {
+      if (it.semana != null) {
+        const nome = it.conta.slice(0, 60);
+        const mesma = d.recurring.find((r) => fold(r.conta).trim() === fold(nome).trim() && ativaNoMes(r, cur.key));
+        let undo: UndoOp[];
+        if (mesma) {
+          undo = [{ op: "restoreRecurring", row: { ...mesma } }];
+          Object.assign(mesma, { valor: it.valor, semana: it.semana, dia: null, parcelas: null, tipo: "Fixa" });
+        } else undo = ops.addRecurring(d, { conta: nome, valor: it.valor, inicio: today, parcelas: null, tipo: "Fixa", dia: null, semana: it.semana, categoria: null }).undo;
+        const vezes = vezesNoMes(it.semana, cur.key, mesma?.inicio ?? today);
+        const texto = `${nome} · ${money(it.valor)} toda ${DIAS_SEMANA[it.semana]}${vezes ? ` · ${vezes}x em ${monthName(cur.key).toLowerCase()} (${money(r2(it.valor * vezes))})` : ""}${mesma ? " · atualizada" : ""}`;
+        return { line: texto, undo, month: cur.key, cadastro: { grupo: "conta", texto, mensal: r2(it.valor * 4), nome, passou: false } };
+      }
       const atual = Math.max(1, Math.min(it.parcelaAtual ?? 1, it.parcelas ?? 1));
       // "a partir de dezembro": começa naquele mês, não neste
       const base = it.aPartirDe && it.aPartirDe > cur.key ? it.aPartirDe : cur.key;
@@ -956,7 +994,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
   else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
