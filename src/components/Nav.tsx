@@ -26,13 +26,14 @@ function guardarPainel(qual: keyof typeof PAINEL_COOKIES, fechada: boolean) {
 const conversaFechada = () => document.documentElement.dataset.conversa === "fechada";
 
 const ABAS: Item[] = [
-  { href: "/", label: "Mês", icon: <IconMes />, match: (p) => p === "/" || p.startsWith("/mes") || p.startsWith("/novo") },
+  { href: "/", label: "Início", icon: <IconChat />, match: (p) => p === "/" },
+  { href: "/mes", label: "Mês", icon: <IconMes />, match: (p) => p.startsWith("/mes") || p.startsWith("/novo") },
   { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") },
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
 /** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes). */
 const MAIS: Item[] = [
-  { href: "/agenda", label: "Agenda de contas", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
+  { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
   { href: "/extrato", label: "Lançamentos", icon: <IconBusca />, match: (p) => p.startsWith("/extrato") },
   { href: "/contas", label: "Contas fixas", icon: <IconContas />, match: (p) => p.startsWith("/contas") },
   { href: "/planos", label: "Planos", icon: <IconMorar />, match: (p) => p.startsWith("/planos") || p.startsWith("/morar") },
@@ -83,6 +84,10 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
   // "Anotar gasto" e outros botões pedem a conversa por um evento
   useEffect(() => {
     const f = () => {
+      if (window.location.pathname === "/") {
+        window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".inicio-conv .composer .input")?.focus(), 60);
+        return;
+      }
       if (window.matchMedia("(min-width: 1100px)").matches) {
         // a conversa estava fechada no computador: abre de novo ao lado
         if (conversaFechada()) guardarPainel("conversa", false);
@@ -172,7 +177,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
         <div className="folha-corpo">
           <div className="folha-grab" />
           <nav className="menu-lista" aria-label="Mais opções">
-            {mais.map((it) => (
+            {[...ABAS, ...mais].map((it) => (
               <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} onClick={() => menu.current?.close()}>
                 {it.icon}
                 <span>{it.label}</span>
@@ -217,7 +222,8 @@ export function Rail({ whatsapp = true }: { whatsapp?: boolean }) {
     mq.addEventListener("change", f);
     return () => mq.removeEventListener("change", f);
   }, []);
-  if (semMenu(path)) return null;
+  // na tela inicial a conversa é a própria página
+  if (semMenu(path) || path === "/") return null;
   return (
     <aside className="rail" aria-label="Conversa com o banqueiro">
       <ConversaTopo whatsapp={whatsapp} fechar={() => guardarPainel("conversa", true)} />

@@ -10,8 +10,12 @@ import { AvisoSemInternet } from "@/components/SemInternet";
 import { temCasa } from "@/lib/casa";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
-import "@fontsource-variable/jost";
+import "@fontsource/poppins/400.css";
+import "@fontsource/poppins/500.css";
+import "@fontsource/poppins/600.css";
+import "@fontsource/poppins/700.css";
 import "./globals.css";
+import "./tema-conversa.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;

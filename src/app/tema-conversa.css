@@ -1,0 +1,244 @@
+/* ═══════════ Meu Banqueiro · caminho A, "Conversa" (escolhido no redesign) ═══════════
+   Fundo cinza-claro, letra Poppins, cartões brancos com borda fina, botões pretos em pílula
+   e violeta para o que pede atenção. Fica por cima do visual de antes: só troca cores, letra e formas. */
+
+:root {
+  --bg: #F4F4F6;
+  --surface: #FFFFFF;
+  --surface-2: #F3F3F6;
+  --sheet-bg: #F4F4F6;
+  --sheet-field: #FFFFFF;
+  --field: #EEEEF2;
+  --fill: #EEEEF2;
+  --press: rgba(18, 18, 22, 0.05);
+  --text: #121216;
+  --muted: #6B6B76;
+  --sep: #E4E4EA;
+  --line: #E4E4EA;
+  --ring: #C9C9D2;
+  --tint: #121216;
+  --tint-ink: #FFFFFF;
+  --tint-soft: #EEE9FF;
+  --accent: #7C5CFF;
+  --accent-ink: #5B3FD9;
+  --accent-soft: #EEE9FF;
+  --good: #1F9D6B;
+  --good-soft: rgba(31, 157, 107, 0.12);
+  --bad: #E5484D;
+  --bad-strong: #D8343A;
+  --bad-soft: rgba(229, 72, 77, 0.1);
+  --purple: #7C5CFF;
+  --purple-soft: #EEE9FF;
+  --bar-bg: rgba(244, 244, 246, 0.88);
+  --banda: #FFFFFF;
+  --banda-ink: #121216;
+  --borda: 1px solid var(--line);
+  --font: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-num: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --radius: 18px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) {
+    --bg: #0B0C0E;
+    --surface: #17181B;
+    --surface-2: #1E1F23;
+    --sheet-bg: #111214;
+    --sheet-field: #222327;
+    --field: #222327;
+    --fill: #222327;
+    --press: rgba(255, 255, 255, 0.06);
+    --text: #F2F2F4;
+    --muted: #9A9AA3;
+    --sep: #2A2B30;
+    --line: #2A2B30;
+    --ring: #4A4B52;
+    --tint: #F2F2F4;
+    --tint-ink: #0B0C0E;
+    --tint-soft: rgba(143, 117, 255, 0.2);
+    --accent: #8F75FF;
+    --accent-ink: #B6A5FF;
+    --accent-soft: rgba(143, 117, 255, 0.2);
+    --good: #2DBE86;
+    --bad: #FF6369;
+    --bad-strong: #FF6369;
+    --purple: #A48FFF;
+    --purple-soft: rgba(143, 117, 255, 0.2);
+    --bar-bg: rgba(11, 12, 14, 0.86);
+    --banda: #17181B;
+    --banda-ink: #F2F2F4;
+  }
+}
+:root[data-theme="escuro"] {
+  --bg: #0B0C0E;
+  --surface: #17181B;
+  --surface-2: #1E1F23;
+  --sheet-bg: #111214;
+  --sheet-field: #222327;
+  --field: #222327;
+  --fill: #222327;
+  --press: rgba(255, 255, 255, 0.06);
+  --text: #F2F2F4;
+  --muted: #9A9AA3;
+  --sep: #2A2B30;
+  --line: #2A2B30;
+  --ring: #4A4B52;
+  --tint: #F2F2F4;
+  --tint-ink: #0B0C0E;
+  --tint-soft: rgba(143, 117, 255, 0.2);
+  --accent: #8F75FF;
+  --accent-ink: #B6A5FF;
+  --accent-soft: rgba(143, 117, 255, 0.2);
+  --good: #2DBE86;
+  --bad: #FF6369;
+  --bad-strong: #FF6369;
+  --purple: #A48FFF;
+  --purple-soft: rgba(143, 117, 255, 0.2);
+  --bar-bg: rgba(11, 12, 14, 0.86);
+  --banda: #17181B;
+  --banda-ink: #F2F2F4;
+}
+
+body { font-family: var(--font); letter-spacing: -0.005em; }
+.num, .cv-num { letter-spacing: -0.02em; }
+
+/* ───── botões: pílulas pretas (no escuro, claras) ───── */
+.btn { border-radius: 999px; font-weight: 600; }
+.btn.small { border-radius: 999px; }
+.btn:not(.primary):not(.danger) { background: var(--surface); color: var(--text); border: var(--borda); }
+.btn.primary { background: var(--tint); color: var(--tint-ink); }
+.enviar { background: var(--tint); color: var(--tint-ink); }
+.linkbtn, .a-h a { color: var(--accent-ink); }
+.input, select.input, textarea.input { border-radius: 12px; }
+.input:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ───── cartões brancos com borda fina ───── */
+.sec { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 14px; margin-bottom: 10px; }
+.sec > summary, .sec-link { min-height: 62px; }
+.sec-link { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 10px; }
+.a-tbl, .grupo, .list, .blocos, .card:not(.bloco .card) { border: var(--borda); }
+.blocos { border-radius: var(--radius); }
+.chip.accent { background: var(--accent-soft); color: var(--accent-ink); }
+
+/* ───── o número do mês: cartão branco, número grande com centavos pequenos, barra violeta ───── */
+.cab-verde { border: var(--borda); }
+.cab-verde .olho, .cab-verde .engrenagem, .cab-verde .menu-btn { background: var(--fill); color: var(--text); }
+.cv-rot { color: var(--muted); }
+.cv-num { font-weight: 600; }
+.cv-num .cur, .cv-num .dec { color: var(--muted); }
+.cv-num.neg { color: var(--bad); }
+.cv-barra { background: #ECEBF2; }
+.cv-barra i { background: var(--accent); }
+.cv-at { color: var(--text); }
+.cv-at i { background: var(--fill); }
+.cv-at:active i { background: var(--accent-soft); }
+.painel-cab > .cv-pordia { color: var(--muted); }
+.cv-col span, .cv-col small { color: var(--muted); }
+:root[data-theme="escuro"] .cv-barra { background: #2A2B30; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .cv-barra { background: #2A2B30; } }
+
+/* ───── conversa: balões do iMessage, os seus pretos e os do banqueiro brancos com borda ───── */
+.bolha.eu { background: var(--tint); color: var(--tint-ink); }
+.bolha.app { background: var(--surface); border: var(--borda); }
+.recibo { background: var(--surface-2); }
+.atalhos button { border-radius: 999px; background: var(--fill); color: var(--text); font-weight: 600; border: 0; }
+.atalhos.sempre button { background: var(--accent-soft); color: var(--accent-ink); }
+.composer .input { border: var(--borda); border-radius: 24px; }
+.conv-topo .av { background: var(--tint); color: var(--tint-ink); }
+.pedir-grupo button:hover { background: var(--accent-soft); }
+.link-conv { color: var(--accent-ink); }
+
+/* ───── gráficos e barras: violeta ───── */
+.grafico-livre .gl-linha { stroke: var(--accent); }
+.grafico-livre .gl-area { fill: var(--accent-soft); }
+.grafico-livre .gl-ponto { fill: var(--accent); }
+.grafico .g-a { fill: var(--accent); background: var(--accent); }
+.passos-barra i, .limbar i { background: var(--accent); }
+
+/* ───── navegação: no celular a conversa é a tela principal (sem barra de abas embaixo) ───── */
+.tabbar { display: none !important; }
+.side { background: var(--bg); border-right: var(--borda); }
+.side-nav a.on, .side-nav a[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.somar-barra { border: var(--borda); }
+.btn-somar.on { background: var(--tint); color: var(--tint-ink); }
+.somando .somado { background: var(--accent-soft) !important; }
+.cat-chip { background: var(--surface); border: var(--borda); }
+.rel-totais > div, .rel-bloco { border: var(--borda); }
+
+/* sem a barra de abas: o celular deitado volta a usar a largura toda */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1023px) {
+  body:has(.tabbar) .app-main { margin-left: 0; }
+}
+.wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 40px); }
+@media (min-width: 1024px) {
+  .side { background: var(--bg); }
+  .side-nav svg { color: var(--text); }
+  .side-nav a.on { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  .rail { background: var(--bg); border-left: var(--borda); }
+  .rail .bolha.app, .rail .atalhos button, .rail .composer .input { background: var(--surface); }
+}
+
+/* ───────── Início: a conversa é a tela ───────── */
+.inicio-conv { padding-bottom: 0; }
+.ic-cols { display: block; }
+.ic-feed { display: flex; flex-direction: column; height: calc(100dvh - env(safe-area-inset-top) - 6px); min-height: 480px; }
+.ic-feed > .topo { flex: none; margin-bottom: 4px; }
+.ic-lado { display: none; }
+.ic-hero { flex: none; background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 12px 16px 12px; display: grid; gap: 2px; position: relative; }
+.ic-rot { font-size: 13.5px; color: var(--muted); }
+.ic-num { font-size: clamp(34px, 11vw, 46px); font-weight: 600; line-height: 1.08; }
+.ic-num .cur, .ic-num .dec { color: var(--muted); }
+.ic-num .cur { font-size: 0.45em; margin-right: 4px; }
+.ic-num .dec { font-size: 0.5em; }
+.ic-num.neg { color: var(--bad); }
+.ic-sub { font-size: 13px; color: var(--muted); }
+.ic-barra { height: 8px; border-radius: 4px; background: #ECEBF2; overflow: hidden; margin-top: 8px; }
+.ic-barra i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.ic-barra.fina { height: 6px; margin-top: 3px; }
+:root[data-theme="escuro"] .ic-barra { background: #2A2B30; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .ic-barra { background: #2A2B30; } }
+.ic-mes { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--fill); border-radius: 999px; padding: 5px 8px 5px 12px; }
+.ic-mes svg { width: 14px; height: 14px; }
+.ic-conv { flex: 1; min-height: 0; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left))); }
+.ic-conv .chat { padding-top: 10px; }
+.ic-conv .chat > :first-child { margin-top: 0; }
+.ic-conv .guia { margin: 6px 12px 0; }
+.ic-conv .conv-pe { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+.ic-resumo { max-width: 92%; }
+.ic-resumo .texto b { font-weight: 600; }
+.resumo-dia { display: grid; gap: 6px; }
+.resumo-dia .lin { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--muted); }
+.resumo-dia .lin span:first-child { color: var(--text); }
+.resumo-dia .lin.neg span { color: var(--bad); }
+.atalhos .chip-pedir { background: var(--tint); color: var(--tint-ink); }
+
+/* computador: a conversa à esquerda (presa na tela) e o mês inteiro à direita */
+@media (min-width: 1024px) {
+  .wrap.inicio-conv { max-width: 1320px; padding-bottom: 24px; }
+  .ic-cols { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
+  .ic-feed { position: sticky; top: calc(env(safe-area-inset-top) + 12px); height: calc(100dvh - 36px); }
+  .ic-conv { margin: 8px 0 0; background: var(--surface); border: var(--borda); border-radius: var(--radius); overflow: hidden; }
+  .ic-conv .bolha.app, .ic-conv .atalhos button:not(.chip-pedir), .ic-conv .composer .input { background: var(--bg); }
+  .ic-lado { display: block; min-width: 0; }
+  .ic-lado .painel-cab { display: none; }
+  .ic-lado .secoes.painel-secoes { display: block; }
+  .ic-lado .pcol { display: contents; }
+}
+
+/* o cabeçalho do Mês: cartão branco com margem (não encosta na borda) */
+.cab-verde { margin: 4px 0 14px; border-radius: var(--radius); padding: 10px 16px 16px; }
+.cab-verde .cv-topo h1 { color: var(--text); }
+.cab-verde .cv-nav { color: var(--text); }
+:root[data-theme="escuro"] .bolha.eu { background: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .bolha.eu { background: var(--accent); color: #fff; } }
+@media (min-width: 1024px) {
+  .painel-cab .cv-at { background: var(--fill); }
+  .painel-cab .cv-at:hover { background: var(--accent-soft); }
+  .cv-col { border-left: var(--borda); }
+  .cv-col > span, .cv-col > small { color: var(--muted); }
+  /* as seções abertas do Mês: cartões com borda, em colunas */
+  .painel-secoes .sec.fixa-pc[open] { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 16px 4px; margin: 0 0 14px; }
+  .pcol { border-left: 0; padding: 0 8px; }
+  .painel-secoes .sec.fixa-pc[open] .swipe-frente { background: var(--surface); }
+}
+.cab-verde .cv-nav { color: var(--muted); }

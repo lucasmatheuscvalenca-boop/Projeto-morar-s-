@@ -42,7 +42,7 @@ export default async function ResumoPage() {
 
   return (
     <main className="wrap largo">
-      <TopBar titulo="Resumo" />
+      <TopBar titulo="Resumo" voltar="/" />
 
       {atual ? (
         <section className="destaque" aria-label="Livre no mês">
