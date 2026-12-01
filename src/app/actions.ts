@@ -689,6 +689,24 @@ export async function conversaAction() {
   };
 }
 
+/**
+ * Fechar o mês que acabou (pergunta no Mês nos primeiros dias): "gasto" lança o que sobrou como gasto não anotado,
+ * "sobra" passa para o mês seguinte como ganho, "certo" só para de perguntar.
+ */
+export async function fecharMesAction(f: FormData) {
+  const mes = str(f, "mes");
+  if (!isMonthKey(mes) || mes >= monthKeyOf(todayISO())) return;
+  const modo = str(f, "modo");
+  const { fecharMes, marcarFechado } = await import("@/lib/fechar");
+  if (modo === "certo") {
+    await mutate((d) => marcarFechado(d, mes));
+  } else {
+    const nome = monthName(mes).toLowerCase();
+    await act("app", modo === "sobra" ? `Sobra de ${nome} passou para o mês seguinte` : `${nome[0].toUpperCase()}${nome.slice(1)} fechado: o que sobrou foi gasto sem anotar`, (d) => fecharMes(d, mes, todayISO(), modo === "sobra" ? "sobra" : "gasto").undo);
+  }
+  done();
+}
+
 /** Começo guiado: a pessoa já sabe usar e quer tirar os passos do Mês. */
 export async function pularComecoAction() {
   await mutate((d) => {

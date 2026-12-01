@@ -183,6 +183,8 @@ export interface Doc {
   /** O que o extrato acabou de cadastrar, numerado, para a pessoa conferir na conversa ("sim" ou "tira o 3"). */
   /** Fatura do cartão informada na conversa, esperando o dia do vencimento para entrar no mês certo. */
   cartaoPendente?: { fatura?: number | null; fechamento?: number | null; vencimento?: number | null; em: string };
+  /** Meses já fechados (o que sobrou de livre foi anotado como gasto, passou para o mês seguinte, ou estava certo). */
+  mesesFechados?: string[];
   /** Começo guiado: a pessoa disse que não usa cartão de crédito. */
   semCartao?: boolean;
   /** Começo guiado: dia em que terminou os quatro passos. */

@@ -21,6 +21,7 @@ import { diasAteFim, livreDoMes } from "./diaADia";
 import { anotarFalhaClaude, claudeVoltou } from "./saude";
 import { bancoDoTexto, nomeBanco } from "./bancos";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
+import { fecharMes, mesParaFechar } from "./fechar";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
@@ -317,7 +318,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
+const MUDA = new Set(["fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -507,6 +508,20 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     }
     case "repasse":
       return marcarRepasse(d, c, it, today, source);
+    case "fecharMes": {
+      const mes = it.mes ?? mesParaFechar(today);
+      const nome = monthName(mes).toLowerCase();
+      const atual = monthKeyOf(today);
+      if (mes > atual) return `${monthName(mes)} ainda nem começou. Para fechar o mês que acabou, mande *fechar ${monthName(addMonths(atual, -1)).toLowerCase()}*.`;
+      const r = fecharMes(d, mes, today, "gasto", source);
+      const segue = mes < atual ? ` ${monthName(atual)} já é o mês atual: é só anotar o dia a dia aqui.` : "";
+      if (r.valor < 0.005) return `${monthName(mes)} está fechado: não sobrou livre para lançar.${segue}`;
+      return {
+        line: `Fechei ${nome}: os *${money(r.valor)}* que sobravam saíram sem anotar, então lancei como *Gastos não anotados de ${nome}* (Outros). O livre de ${nome} ficou zerado.${segue}\n\nSe na verdade esse dinheiro passou para ${monthName(addMonths(mes, 1)).toLowerCase()}, mande *desfazer* e depois toque em *Passou para ${monthName(addMonths(mes, 1)).toLowerCase()}* no Mês.`,
+        undo: r.undo,
+        month: mes,
+      };
+    }
     case "lancarDiferenca": {
       const ult = d.saldos[d.saldos.length - 1];
       const dif = ult?.diferenca ?? null;
@@ -941,7 +956,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
   else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)

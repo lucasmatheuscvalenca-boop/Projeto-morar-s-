@@ -33,6 +33,8 @@ export type Intent =
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Cesar do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null }
   | { kind: "lancarDiferenca" }
+  /** Fechar o mês: o livre que sobrou foi gasto sem anotar ("gastei tudo de novembro", "fiquei zerado"). mes = AAAA-MM (null: o que acabou) */
+  | { kind: "fecharMes"; mes: string | null }
   /** Dinheiro de passagem: "os 368 do Lucas são para o meu pai" (entrou e sai para outra pessoa; não conta) */
   | { kind: "repasse"; valor: number | null; de: string | null; para: string | null }
   | { kind: "desfazer" }
@@ -419,6 +421,30 @@ function lerRepasse(f: string, raw: string): Intent | null {
   return null;
 }
 
+const NOMES_MES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
+const FECHAR_MES = new RegExp(
+  [
+    `\\b(fechar|fecha|fechei|feche|fechou|encerrar|encerra|encerrei)\\s+(o\\s+)?(mes|${NOMES_MES})\\b`,
+    `\\bmes (fechado|encerrado)\\b`,
+    `\\b(gastei|torrei|usei)\\s+(todo|tudo|toda)\\s+(o\\s+|a\\s+)?(dinheiro|livre|grana|sobra|que sobrou|que tinha)`,
+    `\\bfiquei (zerad[oa]|sem nada|liso|lisa)\\b`,
+    `\\bnao sobrou nada\\b`,
+  ].join("|"),
+);
+
+/** "gastei tudo de novembro e fiquei zerado", "fecha o mês": o mês dito, ou null (o app escolhe o que acabou). */
+function lerFecharMes(f: string, today: string): Intent | null {
+  if (!FECHAR_MES.test(f)) return null;
+  // falar do banco é conferência de saldo, não fechar o mês
+  if (/\b(saldo|no banco|na conta|fatura|cartao)\b/.test(f)) return null;
+  const nome = f.match(new RegExp(`\\b(${NOMES_MES})\\b`))?.[1];
+  if (!nome) return { kind: "fecharMes", mes: null };
+  const n = MESES_NOME[nome];
+  const [ay, am] = today.split("-").map(Number);
+  const ano = n > am ? ay - 1 : ay;
+  return { kind: "fecharMes", mes: `${ano}-${String(n).padStart(2, "0")}` };
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const raw = (text ?? "").trim();
   if (!raw) return [{ kind: "ajuda" }];
@@ -427,6 +453,11 @@ export function parseMessage(text: string, today: string): Intent[] {
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
   if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
+  // "gastei tudo de novembro, fiquei zerado", "fecha o mês": o livre que sobrou saiu sem anotar
+  if (!hasAmount) {
+    const fm = lerFecharMes(f, today);
+    if (fm) return [fm];
+  }
   // "os 368 do Lucas são para o meu pai": dinheiro de passagem
   const rep = lerRepasse(f, raw);
   if (rep) return [rep];

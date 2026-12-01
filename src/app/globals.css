@@ -1269,3 +1269,9 @@ details.passos2 { border-bottom: 0; padding-bottom: 6px; }
   .sub-largo .sec.fixa-pc::details-content { content-visibility: visible; }
 }
 .p2-pular { display: flex; justify-content: flex-end; font-size: 14px; }
+
+/* Fechar o mês que acabou: a pergunta nos primeiros dias do mês novo */
+.fechar-linha { display: grid; gap: 10px; padding: 14px 0; border-bottom: 0.5px solid var(--sep); }
+.fechar-linha p { margin: 0; font-size: 15.5px; line-height: 1.4; }
+.fl-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.fl-botoes .btn { min-height: 40px; }

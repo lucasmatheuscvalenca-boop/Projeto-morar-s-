@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
 import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
+import { perguntarFechamento } from "@/lib/fechar";
 import { faturasDoCartao, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
@@ -211,6 +212,8 @@ export async function MesView({ mes }: { mes: string }) {
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
   // começo guiado: os quatro passos (só para quem chegou há pouco e ainda não terminou)
   const passos = ehAtual && comecoAtivo(doc, hoje) ? passosDoComeco(doc) : [];
+  // nos primeiros dias do mês: o que houve com o livre que sobrou no mês que acabou
+  const fechamento = ehAtual ? perguntarFechamento(doc, hoje) : null;
   const feitos = passos.filter((p) => p.ok).length;
   const proximo = passos.find((p) => !p.ok);
   const ATALHOS_MES: [string, string, string][] = [["Gastei", "gastei ", "−"], ["Paguei", "paguei ", "✓"], ["Recebi", "recebi ", "+"], ["Guardei", "guardei ", "↑"]];
@@ -370,6 +373,31 @@ export async function MesView({ mes }: { mes: string }) {
               <span><b>Ajuste dos meses pronto para revisar</b><span className="sub">Os ganhos e as contas passam para o mês em que caem.</span></span>
               <IconChevR />
             </Link>
+          )}
+          {fechamento && (
+            <section className="fechar-linha" aria-label={`Fechar ${MES(monthLabel(fechamento.mes)).toLowerCase()}`}>
+              <p>
+                <b>{MES(monthLabel(fechamento.mes))} acabou com <V v={fechamento.valor} /> de livre.</b>{" "}
+                <span className="muted">O que aconteceu com esse dinheiro?</span>
+              </p>
+              <div className="fl-botoes">
+                <form action={fecharMesAction}>
+                  <input type="hidden" name="mes" value={fechamento.mes} />
+                  <input type="hidden" name="modo" value="gasto" />
+                  <button className="btn small primary">Gastei sem anotar</button>
+                </form>
+                <form action={fecharMesAction}>
+                  <input type="hidden" name="mes" value={fechamento.mes} />
+                  <input type="hidden" name="modo" value="sobra" />
+                  <button className="btn small">Passou para {nomeMin}</button>
+                </form>
+                <form action={fecharMesAction}>
+                  <input type="hidden" name="mes" value={fechamento.mes} />
+                  <input type="hidden" name="modo" value="certo" />
+                  <button className="btn-texto">Está certo assim</button>
+                </form>
+              </div>
+            </section>
           )}
           <AvisosLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
