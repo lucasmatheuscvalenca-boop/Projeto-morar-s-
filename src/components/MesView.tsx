@@ -81,7 +81,7 @@ export async function MesView({ mes }: { mes: string }) {
   const m = c.months.find((v) => v.key === mes);
   const prev = addMonths(mes, -1);
   const next = addMonths(mes, 1);
-  const href = (k: string) => (k === atual ? "/mes" : `/mes/${k}`);
+  const href = (k: string) => (k === atual ? "/" : `/mes/${k}`);
   const quando = mes < atual ? "passado" : mes === atual ? "atual" : "futuro";
   const nome = MES(monthLabel(mes));
   const nomeMin = nome.toLowerCase();

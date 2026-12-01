@@ -26,11 +26,12 @@ function guardarPainel(qual: keyof typeof PAINEL_COOKIES, fechada: boolean) {
 const conversaFechada = () => document.documentElement.dataset.conversa === "fechada";
 
 const ABAS: Item[] = [
-  { href: "/", label: "Início", icon: <IconChat />, match: (p) => p === "/" },
-  { href: "/mes", label: "Mês", icon: <IconMes />, match: (p) => p.startsWith("/mes") || p.startsWith("/novo") },
+  { href: "/", label: "Mês", icon: <IconMes />, match: (p) => p === "/" || p.startsWith("/mes") || p.startsWith("/novo") },
   { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") },
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
+/** A agenda também fica na barra de baixo (contas, compromissos e lembretes). */
+const AGENDA: Item = { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") };
 /** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes). */
 const MAIS: Item[] = [
   { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
@@ -40,6 +41,9 @@ const MAIS: Item[] = [
   { href: "/casa", label: "Contas da casa", icon: <IconCasa />, match: (p) => p.startsWith("/casa") && !p.startsWith("/casal") },
   { href: "/ajustes", label: "Ajustes", icon: <IconAjustes />, match: (p) => p.startsWith("/ajustes") },
 ];
+
+/** Computador (tela larga e mouse): a conversa fica aberta ao lado. No iPad ela abre por cima, pelo Anotar. */
+const CONVERSA_AO_LADO = "(min-width: 1100px) and (hover: hover) and (pointer: fine)";
 
 const semMenu = (p: string) => p.startsWith("/login") || p.startsWith("/privacidade");
 
@@ -84,11 +88,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
   // "Anotar gasto" e outros botões pedem a conversa por um evento
   useEffect(() => {
     const f = () => {
-      if (window.location.pathname === "/") {
-        window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".inicio-conv .composer .input")?.focus(), 60);
-        return;
-      }
-      if (window.matchMedia("(min-width: 1100px)").matches) {
+      if (window.matchMedia(CONVERSA_AO_LADO).matches) {
         // a conversa estava fechada no computador: abre de novo ao lado
         if (conversaFechada()) guardarPainel("conversa", false);
         window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(".rail .composer .input")?.focus(), 60);
@@ -117,7 +117,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
   if (semMenu(path)) return null;
 
   const abrir = () => {
-    if (window.matchMedia("(min-width: 1100px)").matches) {
+    if (window.matchMedia(CONVERSA_AO_LADO).matches) {
       window.dispatchEvent(new CustomEvent("mb:conversa"));
       return;
     }
@@ -155,7 +155,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
       </aside>
 
       <nav className="tabbar" aria-label="Abas">
-        {ABAS.slice(0, 2).map(link)}
+        {[ABAS[0], AGENDA].map(link)}
         {/* Anotar: o botão verde no centro (abre a conversa com o banqueiro) */}
         <button type="button" className="anotar" onClick={abrir} aria-label="Anotar um gasto na conversa">
           <span className="mais" aria-hidden="true">
@@ -163,7 +163,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
           </span>
           <span>Anotar</span>
         </button>
-        {ABAS.slice(2).map(link)}
+        {ABAS.slice(1).map(link)}
       </nav>
 
       <dialog
@@ -177,7 +177,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
         <div className="folha-corpo">
           <div className="folha-grab" />
           <nav className="menu-lista" aria-label="Mais opções">
-            {[...ABAS, ...mais].map((it) => (
+            {mais.map((it) => (
               <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} onClick={() => menu.current?.close()}>
                 {it.icon}
                 <span>{it.label}</span>
@@ -216,14 +216,13 @@ export function Rail({ whatsapp = true }: { whatsapp?: boolean }) {
   const path = usePathname() || "/";
   const [largo, setLargo] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1100px)");
+    const mq = window.matchMedia(CONVERSA_AO_LADO);
     const f = () => setLargo(mq.matches);
     f();
     mq.addEventListener("change", f);
     return () => mq.removeEventListener("change", f);
   }, []);
-  // na tela inicial a conversa é a própria página
-  if (semMenu(path) || path === "/") return null;
+  if (semMenu(path)) return null;
   return (
     <aside className="rail" aria-label="Conversa com o banqueiro">
       <ConversaTopo whatsapp={whatsapp} fechar={() => guardarPainel("conversa", true)} />

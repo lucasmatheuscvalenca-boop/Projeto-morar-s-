@@ -43,7 +43,7 @@ export default async function PlanoPage() {
 
   return (
     <main className="wrap largo">
-      <TopBar titulo="Plano" voltar="/" />
+      <TopBar titulo="Plano" />
 
       <section className="destaque" aria-label="Sobra prevista">
         <div className="d-rot">Sobra prevista{ini && fim ? `, ${mesNome(ini).toLowerCase()} a ${mesNome(fim).toLowerCase()}` : ""}</div>

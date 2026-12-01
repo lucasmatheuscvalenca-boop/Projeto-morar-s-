@@ -155,8 +155,7 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
 .grafico .g-a { fill: var(--accent); background: var(--accent); }
 .passos-barra i, .limbar i { background: var(--accent); }
 
-/* ───── navegação: no celular a conversa é a tela principal (sem barra de abas embaixo) ───── */
-.tabbar { display: none !important; }
+/* ───── navegação ───── */
 .side { background: var(--bg); border-right: var(--borda); }
 .side-nav a.on, .side-nav a[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
 .somar-barra { border: var(--borda); }
@@ -164,66 +163,6 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
 .somando .somado { background: var(--accent-soft) !important; }
 .cat-chip { background: var(--surface); border: var(--borda); }
 .rel-totais > div, .rel-bloco { border: var(--borda); }
-
-/* sem a barra de abas: o celular deitado volta a usar a largura toda */
-@media (orientation: landscape) and (max-height: 520px) and (max-width: 1023px) {
-  body:has(.tabbar) .app-main { margin-left: 0; }
-}
-.wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 40px); }
-@media (min-width: 1024px) {
-  .side { background: var(--bg); }
-  .side-nav svg { color: var(--text); }
-  .side-nav a.on { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
-  .rail { background: var(--bg); border-left: var(--borda); }
-  .rail .bolha.app, .rail .atalhos button, .rail .composer .input { background: var(--surface); }
-}
-
-/* ───────── Início: a conversa é a tela ───────── */
-.inicio-conv { padding-bottom: 0; }
-.ic-cols { display: block; }
-.ic-feed { display: flex; flex-direction: column; height: calc(100dvh - env(safe-area-inset-top) - 6px); min-height: 480px; }
-.ic-feed > .topo { flex: none; margin-bottom: 4px; }
-.ic-lado { display: none; }
-.ic-hero { flex: none; background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 12px 16px 12px; display: grid; gap: 2px; position: relative; }
-.ic-rot { font-size: 13.5px; color: var(--muted); }
-.ic-num { font-size: clamp(34px, 11vw, 46px); font-weight: 600; line-height: 1.08; }
-.ic-num .cur, .ic-num .dec { color: var(--muted); }
-.ic-num .cur { font-size: 0.45em; margin-right: 4px; }
-.ic-num .dec { font-size: 0.5em; }
-.ic-num.neg { color: var(--bad); }
-.ic-sub { font-size: 13px; color: var(--muted); }
-.ic-barra { height: 8px; border-radius: 4px; background: #ECEBF2; overflow: hidden; margin-top: 8px; }
-.ic-barra i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
-.ic-barra.fina { height: 6px; margin-top: 3px; }
-:root[data-theme="escuro"] .ic-barra { background: #2A2B30; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .ic-barra { background: #2A2B30; } }
-.ic-mes { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--fill); border-radius: 999px; padding: 5px 8px 5px 12px; }
-.ic-mes svg { width: 14px; height: 14px; }
-.ic-conv { flex: 1; min-height: 0; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left))); }
-.ic-conv .chat { padding-top: 10px; }
-.ic-conv .chat > :first-child { margin-top: 0; }
-.ic-conv .guia { margin: 6px 12px 0; }
-.ic-conv .conv-pe { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-.ic-resumo { max-width: 92%; }
-.ic-resumo .texto b { font-weight: 600; }
-.resumo-dia { display: grid; gap: 6px; }
-.resumo-dia .lin { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--muted); }
-.resumo-dia .lin span:first-child { color: var(--text); }
-.resumo-dia .lin.neg span { color: var(--bad); }
-.atalhos .chip-pedir { background: var(--tint); color: var(--tint-ink); }
-
-/* computador: a conversa à esquerda (presa na tela) e o mês inteiro à direita */
-@media (min-width: 1024px) {
-  .wrap.inicio-conv { max-width: 1320px; padding-bottom: 24px; }
-  .ic-cols { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
-  .ic-feed { position: sticky; top: calc(env(safe-area-inset-top) + 12px); height: calc(100dvh - 36px); }
-  .ic-conv { margin: 8px 0 0; background: var(--surface); border: var(--borda); border-radius: var(--radius); overflow: hidden; }
-  .ic-conv .bolha.app, .ic-conv .atalhos button:not(.chip-pedir), .ic-conv .composer .input { background: var(--bg); }
-  .ic-lado { display: block; min-width: 0; }
-  .ic-lado .painel-cab { display: none; }
-  .ic-lado .secoes.painel-secoes { display: block; }
-  .ic-lado .pcol { display: contents; }
-}
 
 /* o cabeçalho do Mês: cartão branco com margem (não encosta na borda) */
 .cab-verde { margin: 4px 0 14px; border-radius: var(--radius); padding: 10px 16px 16px; }
@@ -250,3 +189,74 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
 .conv-topo .av { --marca-70: #FFFFFF; --marca-30: #A48FFF; }
 :root[data-theme="escuro"] .conv-topo .av { --marca-70: #0B0C0E; --marca-30: #7C5CFF; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .conv-topo .av { --marca-70: #0B0C0E; --marca-30: #7C5CFF; } }
+
+/* ═══════ barra de baixo (celular e iPad) ═══════
+   Três jeitos para escolher (html[data-barra]): "pilula" (padrão: flutuante, branca, em pílula),
+   "classica" (colada embaixo, de ponta a ponta) e "escura" (flutuante, grafite, com o Anotar violeta).
+   Sempre com ícone e nome, área de toque de 48px e a aba atual marcada também pela forma (não só pela cor). */
+.tabbar {
+  left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
+  padding: 6px 6px; gap: 2px;
+  background: var(--surface);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  border: var(--borda); border-radius: 26px;
+  box-shadow: 0 10px 30px rgba(18, 18, 22, 0.12), 0 2px 6px rgba(18, 18, 22, 0.06);
+  max-width: 560px; margin: 0 auto;
+}
+.tabbar a, .tabbar button { min-height: 52px; border-radius: 18px; font-size: 11px; font-weight: 500; color: var(--muted); gap: 3px; }
+.tabbar svg { width: 23px; height: 23px; }
+.tabbar a.on { color: var(--text); font-weight: 600; background: var(--fill); }
+.tabbar .anotar { color: var(--text); font-weight: 600; }
+.tabbar .anotar .mais { width: 44px; height: 44px; margin: -2px 0 0; background: var(--tint); color: var(--tint-ink); box-shadow: none; }
+.tabbar .anotar span:last-child { display: none; }
+.tabbar a:focus-visible, .tabbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 108px); }
+
+/* clássica: colada embaixo, de ponta a ponta */
+:root[data-barra="classica"] .tabbar { left: 0; right: 0; bottom: 0; max-width: none; border-radius: 0; border-width: 1px 0 0; box-shadow: none; padding: 4px max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left)); }
+:root[data-barra="classica"] .tabbar a.on { background: none; color: var(--text); }
+:root[data-barra="classica"] .tabbar a.on svg { color: var(--accent); }
+:root[data-barra="classica"] .tabbar .anotar .mais { margin-top: -18px; box-shadow: 0 4px 12px rgba(18, 18, 22, 0.2); }
+:root[data-barra="classica"] .tabbar .anotar span:last-child { display: block; }
+:root[data-barra="classica"] .wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 92px); }
+
+/* escura: flutuante em grafite, a aba atual em branco e o Anotar em violeta */
+:root[data-barra="escura"] .tabbar { background: #121216; border-color: #121216; }
+:root[data-barra="escura"] .tabbar a, :root[data-barra="escura"] .tabbar button { color: #A9A9B2; }
+:root[data-barra="escura"] .tabbar a.on { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+:root[data-barra="escura"] .tabbar .anotar .mais { background: #7C5CFF; color: #FFFFFF; }
+:root[data-barra="escura"][data-theme="escuro"] .tabbar { background: #222327; border-color: #2A2B30; }
+
+/* celular deitado: a barra vira uma coluna à esquerda (como antes), no mesmo visual */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1023px) {
+  .tabbar { left: calc(8px + env(safe-area-inset-left)); right: auto; top: 8px; bottom: 8px; max-width: none; margin: 0; width: 76px; border-radius: 22px; padding: 6px; }
+  .tabbar a, .tabbar button { width: 64px; }
+  .wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 28px); }
+}
+
+/* ═══════ computador (tela larga e mouse): menu lateral e a conversa ao lado ═══════ */
+@media (min-width: 1024px) {
+  .side { background: var(--bg); }
+  .side-nav svg { color: var(--text); }
+  .side-nav a.on { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+  .rail { background: var(--bg); border-left: var(--borda); }
+  .rail .bolha.app, .rail .atalhos button, .rail .composer .input { background: var(--surface); }
+}
+/* iPad (tela larga com toque): a barra de baixo, como no celular; a conversa abre por cima, pelo Anotar */
+@media (min-width: 1024px) and (pointer: coarse) {
+  .side { display: none !important; }
+  body:has(.side) .app-main { margin-left: 0; }
+  .tabbar { display: flex !important; }
+  .rail { display: none !important; }
+  body:has(.rail) .app-main { margin-right: 0 !important; }
+  .wrap { padding-bottom: calc(env(safe-area-inset-bottom) + 108px); }
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .wrap { padding-bottom: 56px; }
+}
+/* iPad deitado: sem o menu lateral, o "⋯" do topo volta a aparecer */
+@media (min-width: 1024px) and (pointer: coarse) {
+  .menu-btn { display: grid !important; }
+}
+/* conversa ao lado (computador): o rodapé cabe numa linha */
+.rail .conv-pe-dir a[href="/novo"] { display: none; }

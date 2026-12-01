@@ -1,13 +1,6 @@
-import { MesView } from "@/components/MesView";
-import { monthKeyOf, todayISO } from "@/lib/dates";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-/** O mês de hoje, inteiro (no caminho "Conversa" o início é a conversa). */
+/** O mês de hoje mora no início. */
 export default function MesAtual() {
-  return (
-    <main className="wrap largo">
-      <MesView mes={monthKeyOf(todayISO())} />
-    </main>
-  );
+  redirect("/");
 }
