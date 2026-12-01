@@ -86,3 +86,24 @@ export async function marcarPasskey(id: string, tem: boolean): Promise<void> {
     if (u && Boolean(u.temPasskey) !== tem) u.temPasskey = tem;
   });
 }
+
+/** O WhatsApp de uma pessoa (vazio tira). Recusa um número que já é de outra pessoa (ou do administrador). */
+export async function definirWhatsapp(id: string, numero: string, numeroDoAdmin: string | null): Promise<string | null> {
+  const { sameNumber } = await import("./whatsapp");
+  let n = numero.replace(/\D/g, "");
+  if (n && n.length <= 11) n = `55${n}`;
+  if (n && (n.length < 12 || n.length > 13)) return "Número inválido. Use o DDD e o número, por exemplo 81 99999-0000.";
+  if (n && numeroDoAdmin && sameNumber(n, numeroDoAdmin)) return "Esse número já é o do administrador.";
+  let erro: string | null = null;
+  await mutateDe(ADMIN, (d) => {
+    if (n && (d.usuarios ?? []).some((x) => x.id !== id && x.whatsapp && sameNumber(x.whatsapp, n))) {
+      erro = "Esse número já está com outra pessoa.";
+      return;
+    }
+    const u = d.usuarios?.find((x) => x.id === id);
+    if (!u) return;
+    if (n) u.whatsapp = n;
+    else delete u.whatsapp;
+  });
+  return erro;
+}

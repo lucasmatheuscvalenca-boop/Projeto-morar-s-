@@ -1,7 +1,8 @@
 // Calendário assinado: o iPhone, o Mac e o Google Agenda leem por um link pessoal as contas a pagar,
 // as faturas, as contas de toda semana e os ganhos que vão cair. Só leitura: nada volta do calendário para o app.
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
+import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
+import type { Compromisso } from "./compromissos";
 import { datasNoMes, type Computed } from "./finance";
 import { money } from "./money";
 import { ADMIN, listarUsuarios, readDocDe, type Doc } from "./store";
@@ -31,10 +32,14 @@ export interface EventoCalendario {
   descricao: string;
   /** aviso às 9h do próprio dia */
   aviso: boolean;
+  /** HH:MM em Recife (sem hora, o dia inteiro) */
+  hora?: string | null;
+  /** avisos próprios (ex.: "-P1D" na véspera); no lugar do aviso das 9h */
+  alarmes?: string[];
 }
 
-/** Os eventos do mês de agora e dos dois seguintes. */
-export function eventosDoCalendario(c: Computed, hoje: string): EventoCalendario[] {
+/** Os eventos do mês de agora e dos dois seguintes (e os compromissos e lembretes da agenda). */
+export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Compromisso[] = []): EventoCalendario[] {
   const atual = monthKeyOf(hoje);
   const meses = [atual, addMonths(atual, 1), addMonths(atual, 2)];
   const out: EventoCalendario[] = [];
@@ -62,6 +67,12 @@ export function eventosDoCalendario(c: Computed, hoje: string): EventoCalendario
       if (i.auto || i.falta < 0.005 || i.dia == null) continue;
       out.push({ uid: `ganho-${i.id}`, data: dataDo(i.dia), titulo: `Cai: ${i.descricao} · ${money(i.falta)}`, descricao: "Ganho a receber · Meu Banqueiro", aviso: false });
     }
+  }
+  // compromissos: aviso na véspera e uma hora antes; lembretes: na hora
+  for (const x of compromissos) {
+    if (x.feito || x.data < addDays(hoje, -7)) continue;
+    const alarmes = x.tipo === "lembrete" ? [x.hora ? "PT0M" : "PT8H"] : x.hora ? ["-P1D", "-PT1H"] : ["-PT6H", "PT8H"];
+    out.push({ uid: `agenda-${x.id}`, data: x.data, hora: x.hora ?? null, titulo: x.tipo === "lembrete" ? `Lembrete: ${x.titulo}` : x.titulo, descricao: `${x.tipo === "lembrete" ? "Lembrete" : "Compromisso"} · Meu Banqueiro`, aviso: true, alarmes });
   }
   return out.sort((a, b) => a.data.localeCompare(b.data));
 }
@@ -101,19 +112,20 @@ export function gerarIcs(eventos: EventoCalendario[], nome: string, agora: Date 
     "X-PUBLISHED-TTL:PT1H",
   ];
   for (const e of eventos) {
-    const fim = new Date(`${e.data}T12:00:00Z`);
-    fim.setUTCDate(fim.getUTCDate() + 1);
-    linhas.push(
-      "BEGIN:VEVENT",
-      `UID:${e.uid}@meubanqueiro`,
-      `DTSTAMP:${carimbo}`,
-      `DTSTART;VALUE=DATE:${dataIcs(e.data)}`,
-      `DTEND;VALUE=DATE:${dataIcs(fim.toISOString().slice(0, 10))}`,
-      `SUMMARY:${txt(e.titulo)}`,
-      `DESCRIPTION:${txt(e.descricao)}`,
-      "TRANSP:TRANSPARENT",
-    );
-    if (e.aviso) linhas.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${txt(e.titulo)}`, "TRIGGER:PT9H", "END:VALARM");
+    linhas.push("BEGIN:VEVENT", `UID:${e.uid}@meubanqueiro`, `DTSTAMP:${carimbo}`);
+    if (e.hora) {
+      // Recife não tem horário de verão: UTC−3 o ano todo
+      const ini = new Date(`${e.data}T${e.hora}:00-03:00`);
+      const fim = new Date(ini.getTime() + 60 * 60_000);
+      const utc = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+      linhas.push(`DTSTART:${utc(ini)}`, `DTEND:${utc(fim)}`);
+    } else {
+      const fim = new Date(`${e.data}T12:00:00Z`);
+      fim.setUTCDate(fim.getUTCDate() + 1);
+      linhas.push(`DTSTART;VALUE=DATE:${dataIcs(e.data)}`, `DTEND;VALUE=DATE:${dataIcs(fim.toISOString().slice(0, 10))}`);
+    }
+    linhas.push(`SUMMARY:${txt(e.titulo)}`, `DESCRIPTION:${txt(e.descricao)}`, e.hora ? "TRANSP:OPAQUE" : "TRANSP:TRANSPARENT");
+    if (e.aviso) for (const t of e.alarmes ?? ["PT9H"]) linhas.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${txt(e.titulo)}`, `TRIGGER:${t}`, "END:VALARM");
     linhas.push("END:VEVENT");
   }
   linhas.push("END:VCALENDAR");

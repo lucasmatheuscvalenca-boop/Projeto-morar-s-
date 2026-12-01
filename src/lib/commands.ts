@@ -26,6 +26,7 @@ import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesC
 import { explicar } from "./ajuda";
 import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
 import { projecaoSaldo, textoProjecao } from "./projecao";
+import { acharCompromisso, adicionarCompromisso, agendaTexto, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
@@ -60,6 +61,11 @@ quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
 
 *Categorias*
 cria a categoria Pet · ração é sempre Pet
+
+*Agenda e lembretes*
+marca consulta no dentista dia 15 às 14h
+me lembra de ligar pro João amanhã às 10h
+o que tenho amanhã? · desmarca o dentista
 
 *Foto ou PDF*
 mande a foto do comprovante ou da nota: eu leio o valor, o lugar e os itens
@@ -331,7 +337,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
+const MUDA = new Set(["compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -745,6 +751,26 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     }
     case "quemDeve":
       return quemMeDeveTexto(d, today);
+    case "compromisso": {
+      if (!it.data) return `Para quando? Por exemplo: *${it.tipo === "lembrete" ? `me lembra de ${it.titulo.toLowerCase()} amanhã às 10h` : `marca ${it.titulo.toLowerCase()} dia 15 às 14h`}*.`;
+      if (it.data < today) return `Esse dia já passou (${it.data.slice(8, 10)}/${it.data.slice(5, 7)}). Para quando é?`;
+      const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
+      const c = adicionarCompromisso(d, { titulo: it.titulo, data: it.data, hora: it.hora, tipo: it.tipo });
+      const quando = quandoTexto(c, today);
+      const linha = it.tipo === "lembrete"
+        ? `Combinado: te lembro de *${c.titulo}* ${quando}${c.hora ? "" : " (de manhã)"}.`
+        : `Marquei na sua agenda: *${c.titulo}* · ${quando}. Te lembro na véspera, às 18h, e no dia${c.hora ? ", um pouco antes" : ""}.`;
+      return { line: `${linha} Também aparece na Agenda e no seu calendário.`, undo: [{ op: "setCompromissos", value: antes }] };
+    }
+    case "verAgenda":
+      return agendaTexto(d, today, it.data);
+    case "desmarcar": {
+      const c = acharCompromisso(d, it.titulo, today);
+      if (!c) return `Não achei “${it.titulo}” na sua agenda. ${agendaTexto(d, today, null)}`;
+      const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
+      d.compromissos = (d.compromissos ?? []).filter((x) => x.id !== c.id);
+      return { line: `Desmarquei: *${c.titulo}* (${quandoTexto(c, today)}).`, undo: [{ op: "setCompromissos", value: antes }] };
+    }
     case "apelido": {
       const nome = it.nome.replace(/[*_~`]/g, "").trim().slice(0, 30);
       if (!nome) return "Como quer que eu te chame?";
@@ -1124,7 +1150,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
   else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
@@ -1433,7 +1459,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     posfacio = `${posfacio ? `${posfacio}\n\n` : ""}Sobre o seu VR: você vai receber em dinheiro? Se sim, confere o valor e o dia; se não for isso, mande, por exemplo, *VR 700, cai dia 3*. Se preferir deixar o VR separado do dinheiro do mês, mande *VR separado*.`;
   }
   let reply = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "") + out.lines.join("\n\n") + (posfacio ? `\n\n${posfacio}` : "");
-  if (out.changed || desfez) {
+  // agenda, categorias e empréstimos não mexem no livre: sem o rodapé do mês
+  const semRodape = lista.length > 0 && lista.every((i) => ["compromisso", "desmarcar", "categoriaNova", "regraCategoria", "emprestimo", "devolucao"].includes(i.kind));
+  if ((out.changed || desfez) && !semRodape) {
     reply += footer(out.fm);
     if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;
   }

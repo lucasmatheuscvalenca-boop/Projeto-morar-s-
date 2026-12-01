@@ -10,6 +10,7 @@ export interface GrupoPedidos {
 export const PEDIDOS: GrupoPedidos[] = [
   { grupo: "Gastos", itens: ["gastei 45,90 no mercado", "uber 23 ontem", "almoço 32 no pix", "farmácia 40 no débito do Nubank", "tênis 299 no cartão em 3x", "jantar 120 no cartão do Itaú", "não gastei nada hoje"] },
   { grupo: "Contas", itens: ["paguei a luz", "paguei 670 da fatura", "me lembra de pagar o IPVA dia 20, 1.340", "aluguel 1200 todo dia 5", "celular 10x de 300 dia 20", "toda segunda tem 89,90 da academia"] },
+  { grupo: "Agenda e lembretes", itens: ["marca consulta no dentista dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h", "tenho reunião sexta às 9", "o que tenho amanhã?", "minha agenda", "desmarca o dentista"] },
   { grupo: "Ganhos e guardar", itens: ["recebi o salário", "recebi 300 de um freela", "guardei 500", "os 200 da Ana são para a minha mãe"] },
   { grupo: "Perguntas", itens: ["resumo", "quanto gastei esse mês?", "quanto gastei com mercado?", "quais os meus 3 maiores gastos?", "compara com o mês passado", "quanto já tenho comprometido no mês que vem?", "quanto gastei com mercado nos últimos meses?", "quanto gastei no pix?", "quanto foi no cartão do Itaú?", "posso gastar 200 num jantar?", "quanto gastei hoje?", "quais contas faltam pagar?"] },
   { grupo: "Cartão", itens: ["meu cartão fecha dia 5 e vence dia 12", "meu cartão do Itaú fecha dia 25 e vence dia 3", "a fatura do cartão tá 650"] },
@@ -70,6 +71,10 @@ const TEMAS: Tema[] = [
     texto: "Mande a *foto do comprovante* ou da nota pelo botão da câmera: eu leio o valor, o lugar e o dia. O *extrato do banco* (PDF, print ou o texto colado) serve para achar as contas e os ganhos que se repetem e lançar os gastos do mês que faltam.",
   },
   {
+    chaves: /\b(agenda|compromisso|compromissos|lembrete|lembretes|lembrar|consulta|agendamento)\b/,
+    texto: "Mande do seu jeito: *marca consulta no dentista dia 15 às 14h* ou *me lembra de ligar pro João amanhã às 10h*. O compromisso aparece na Agenda e no seu calendário, e eu aviso na véspera (18h), de manhã no dia e um pouco antes da hora. O lembrete chega na hora pedida. Para ver: *o que tenho amanhã?*; para cancelar: *desmarca o dentista*.",
+  },
+  {
     chaves: /\b(desfazer|errei|errado|corrigir|apagar)\b/,
     texto: "Errou? *desfazer* tira o último lançamento. Para mexer num que já passou: *apaga o gasto de 30 do mercado* ou *o uber de ontem foi 25, não 32*. Na tela, toque no lançamento para editar.",
   },
@@ -84,6 +89,7 @@ const RESUMO_PEDIDOS = `Dá para pedir quase tudo do seu jeito. Alguns exemplos:
 *Gastos* · almoço 32 no pix · tênis 299 no cartão em 3x
 *Contas* · paguei a luz · me lembra de pagar o IPVA dia 20, 1.340
 *Perguntas* · quais os meus 3 maiores gastos? · compara com o mês passado · quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
+*Agenda* · marca consulta dia 15 às 14h · me lembra de ligar pro João amanhã às 10h
 *Categorias* · cria a categoria Pet · ração é sempre Pet
 *Como funciona* · o que é o livre? · como funciona o cartão?
 

@@ -347,6 +347,10 @@ export const ops = {
         d.emprestimos = op.value;
         return;
       }
+      case "setCompromissos": {
+        d.compromissos = op.value;
+        return;
+      }
       case "setDiaFixo": {
         if (op.value == null) delete d.settings.diaFixo;
         else d.settings.diaFixo = op.value;

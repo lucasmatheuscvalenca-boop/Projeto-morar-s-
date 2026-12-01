@@ -3,6 +3,7 @@ import { rodarLembretes } from "@/lib/lembretes";
 import { ADMIN, comUsuario, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
+import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +26,19 @@ async function handle(req: NextRequest) {
   // alarme se o agendador ficou parado (avisa quando volta)
   if (!simular) await registrarRodada().catch((e) => registrarErro("lembretes: anotar a rodada", e));
   const rs = [];
-  for (const uid of pessoas) rs.push(await comUsuario(uid, () => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular })));
+  const agenda: string[] = [];
+  for (const uid of pessoas) {
+    rs.push(await comUsuario(uid, () => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular })));
+    // compromissos e lembretes pedidos na conversa (independem das janelas de 2 horas)
+    const a = await comUsuario(uid, () => rodarAvisosAgenda({ hoje, agoraMin: Number.isFinite(hora) ? (hora as number) * 60 + 5 : undefined, simular })).catch((e) => {
+      void registrarErro("agenda: avisos", e);
+      return [] as string[];
+    });
+    agenda.push(...a);
+  }
   const r = rs[0];
   // Sem a chave, não devolve o texto do lembrete
-  return NextResponse.json(autorizado ? { ...r, outras: rs.slice(1) } : { ok: true, janela: r.janela, enviado: rs.some((x) => Boolean(x.enviado)), motivo: r.motivo });
+  return NextResponse.json(autorizado ? { ...r, outras: rs.slice(1), agenda: agenda.length } : { ok: true, janela: r.janela, enviado: rs.some((x) => Boolean(x.enviado)), motivo: r.motivo });
 }
 
 export const GET = handle;

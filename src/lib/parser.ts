@@ -40,6 +40,12 @@ export type Intent =
   /** "a Ana me devolveu 100" */
   | { kind: "devolucao"; pessoa: string; valor: number | null }
   | { kind: "quemDeve" }
+  /** Agenda: "marca consulta dia 15 às 14h" (compromisso) e "me lembra de ligar pro João amanhã às 10h" (lembrete) */
+  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null }
+  /** "o que tenho na agenda?", "o que tenho amanhã?" */
+  | { kind: "verAgenda"; data: string | null }
+  /** "desmarca a consulta" */
+  | { kind: "desmarcar"; titulo: string }
   /** "o que posso pedir?", "como funciona o livre?": a conversa explica o app */
   | { kind: "explicar"; tema: string | null }
   /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
@@ -686,6 +692,121 @@ function lerEmprestimo(f: string, raw: string, today: string): Intent | null {
   return null;
 }
 
+/** Data e hora ditas do jeito de sempre ("amanhã às 10h", "dia 15 às 14h30", "sexta", "15/12"), com os trechos usados. */
+function lerQuando(t: string, today: string): { data: string | null; hora: string | null; usados: [number, number][] } {
+  const usados: [number, number][] = [];
+  const marca = (m: RegExpMatchArray | null) => {
+    if (m && m.index != null) usados.push([m.index, m.index + m[0].length]);
+    return m;
+  };
+  const [ay, am, ad] = today.split("-").map(Number);
+  const iso = (y: number, mo: number, d: number) => {
+    const ultimo = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    return `${y}-${String(mo).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+  };
+  const somar = (n: number) => {
+    const x = new Date(Date.UTC(ay, am - 1, ad + n));
+    return x.toISOString().slice(0, 10);
+  };
+  let data: string | null = null;
+  let m: RegExpMatchArray | null;
+  if ((m = marca(t.match(/\b(?:para |pra )?depois de amanha\b/)))) data = somar(2);
+  else if ((m = marca(t.match(/\b(?:para |pra )?amanha\b/)))) data = somar(1);
+  else if ((m = marca(t.match(/\b(?:para |pra )?hoje\b/)))) data = today;
+  else if ((m = marca(t.match(/\bdaqui a (\d{1,2}) dias?\b/)))) data = somar(Number(m[1]));
+  else if ((m = marca(t.match(/\b(?:no |em |pro |para o |pra o )?dia (\d{1,2})(?: de (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))?\b/)))) {
+    const dia = Number(m[1]);
+    if (dia >= 1 && dia <= 31) {
+      if (m[2]) {
+        const mes = MESES_NOME[m[2]];
+        data = iso(mes < am ? ay + 1 : ay, mes, dia);
+      } else data = dia >= ad ? iso(ay, am, dia) : am === 12 ? iso(ay + 1, 1, dia) : iso(ay, am + 1, dia);
+    }
+  } else if ((m = marca(t.match(/\b(?:no |em |dia )?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/)))) {
+    const dia = Number(m[1]), mes = Number(m[2]);
+    if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12) {
+      const ano = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : mes < am || (mes === am && dia < ad) ? ay + 1 : ay;
+      data = iso(ano, mes, dia);
+    }
+  } else if ((m = marca(t.match(/\b(?:na |no |nesta |nessa |essa |esta |este |neste |proxima |proximo |na proxima |no proximo )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?(?: que vem)?\b/)))) {
+    const alvo = SEMANA[m[1]];
+    const atual = new Date(Date.UTC(ay, am - 1, ad)).getUTCDay();
+    data = somar((alvo - atual + 7) % 7 || 7);
+  } else if ((m = marca(t.match(/\b(?:na )?semana que vem\b/)))) data = somar(7);
+  let hora: string | null = null;
+  const hh = (h: number, mi: number) => (h >= 0 && h <= 23 && mi >= 0 && mi < 60 ? `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}` : null);
+  if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta das )?(?:meio[- ]dia)(?: e meia)?\b/)))) hora = /e meia/.test(m[0]) ? "12:30" : "12:00";
+  else if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta das )(\d{1,2})(?:(?:h|:)(\d{2})?)?(?:\s*(?:h|hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/)) ?? marca(t.match(/\b(\d{1,2})(?:h|:)(\d{2})?(?:\s*(?:hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/)))) {
+    let h = Number(m[1]);
+    const mi = m[2] ? Number(m[2]) : /e meia/.test(m[0]) ? 30 : 0;
+    if (m[3] && (m[3] === "tarde" || m[3] === "noite") && h < 12) h += 12;
+    hora = hh(h, mi);
+  }
+  return { data, hora, usados };
+}
+
+/** Tira os trechos usados (data, hora, comando) do texto original, nas mesmas posições do texto sem acento. */
+function semTrechos(raw: string, usados: [number, number][]): string {
+  const tira = new Array(raw.length).fill(false);
+  for (const [a, b] of usados) for (let i = a; i < b && i < raw.length; i++) tira[i] = true;
+  return raw.split("").filter((_, i) => !tira[i]).join("");
+}
+
+const limparTitulo = (s: string) => {
+  let t = s.replace(/[.!?,;]+/g, " ").replace(/\s+/g, " ").trim();
+  // conectivos soltos que sobraram no começo e no fim
+  for (let i = 0; i < 3; i++) {
+    t = t.replace(/^(?:de|do|da|que|pra|para|um|uma|o|a|e|:)\s+/i, "").replace(/\s+(?:no|na|em|de|do|da|pra|para|as|às|a|e|pelas|dia)$/i, "").trim();
+  }
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+/** "marca na minha agenda consulta no dentista dia 15 às 14h", "tenho reunião amanhã às 10", "me lembra de ligar pro João amanhã às 10h" */
+function lerCompromisso(f: string, raw: string, today: string): Intent | null {
+  const t = f.replace(/[?!.]+\s*$/, "");
+  const r = raw.slice(0, t.length);
+  if (/^\s*(o que|quais?|quanto|qual)\b/.test(t)) return null;
+  let m = t.match(/^\s*(?:(?:me|pode me|vc pode me|voce pode me)\s+)?(?:lembr(?:a|e|ar)|avis(?:a|e|ar))\s+(?:de |que |da |do |pra |para )?/);
+  let tipo: "compromisso" | "lembrete" | null = m ? "lembrete" : null;
+  if (!m && (m = t.match(/^\s*lembrete\s*:?\s*/))) tipo = "lembrete";
+  if (!m && (m = t.match(/^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\s*:?\s*)?(?:uma?\s+|o\s+|a\s+)?/))) tipo = "compromisso";
+  // "marca ..." só vale para agenda quando tem data ou hora (senão pode ser outra coisa, como "marca a luz como paga")
+  if (!m && (m = t.match(/^\s*(?:tenho|vou ter|terei)\s+(?:uma?\s+)?/))) tipo = "compromisso";
+  if (!m || !tipo) return null;
+  const resto = t.slice(m[0].length);
+  if (!resto.trim()) return null;
+  const q = lerQuando(resto, today);
+  if (tipo === "compromisso" && !q.data && !q.hora) return null;
+  if (tipo === "compromisso" && /^\s*(tenho|vou ter|terei)\b/.test(t) && !q.data) return null;
+  // lembrete com valor e "pagar" é conta a pagar (já tratado antes); compromisso não tem valor
+  if (/\b(paguei|gastei|recebi|r\$)\b/.test(resto)) return null;
+  const base = m[0].length;
+  const titulo = limparTitulo(semTrechos(r.slice(base), q.usados));
+  if (!titulo) return null;
+  let data = q.data;
+  // lembrete só com a hora: hoje se ainda não passou, senão amanhã
+  if (!data && q.hora) {
+    const agora = new Date(Date.now() - 3 * 3600_000);
+    const agoraMin = agora.getUTCHours() * 60 + agora.getUTCMinutes();
+    const [h, mi] = q.hora.split(":").map(Number);
+    const [ay, am, ad] = today.split("-").map(Number);
+    data = h * 60 + mi > agoraMin ? today : new Date(Date.UTC(ay, am - 1, ad + 1)).toISOString().slice(0, 10);
+  }
+  return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora: q.hora };
+}
+
+/** "o que tenho na agenda?", "o que tenho amanhã?", "meus compromissos", "desmarca a consulta" */
+function lerAgenda(f: string, raw: string, today: string): Intent | null {
+  const t = f.trim().replace(/[?!.]+$/, "").trim();
+  if (/^(minha agenda|meus compromissos|meus lembretes|agenda|compromissos)$/.test(t) || /^(o que|que) (eu )?(tenho|tem)( (na|pra|para) (minha )?agenda)?( (pra|para))?( hoje| amanha| depois de amanha| (?:na |no )?(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)| dia \d{1,2})?$/.test(t)) {
+    const q = lerQuando(t, today);
+    return { kind: "verAgenda", data: q.data };
+  }
+  const m = t.match(/^(?:desmarca|desmarcar|desmarque|cancela|cancelar|cancele|apaga|tira)\s+(?:o |a |meu |minha )?(?:compromisso |lembrete |lembrete de |agendamento )(?:d[oae] )?(.{2,60})$/) ?? t.match(/^(?:desmarca|desmarcar|desmarque)\s+(?:o |a |meu |minha )?(.{2,60})$/);
+  if (m) return { kind: "desmarcar", titulo: doOriginal(f, raw.trim(), m[1]) };
+  return null;
+}
+
 /** "toda segunda tem 89,90 da academia", "academia 89,90 toda segunda". */
 function lerSemanal(f: string, raw: string): Intent | null {
   const t = f.trim().replace(/[.!]+$/, "");
@@ -713,6 +834,13 @@ export function parseMessage(text: string, today: string): Intent[] {
   // "toda segunda tem 89,90 da academia": conta de toda semana
   const semanal = lerSemanal(f, raw);
   if (semanal) return [semanal];
+  // agenda: "o que tenho amanhã?", "desmarca a consulta", "marca consulta dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h"
+  const ag = lerAgenda(f, raw, today);
+  if (ag) return [ag];
+  if (!hasAmount || /\b(as|a|pelas)\s+\d{1,2}\b|\d{1,2}(h|:\d{2})\b|\bdia \d{1,2}\b/.test(f)) {
+    const comp = lerCompromisso(f, raw, today);
+    if (comp) return [comp];
+  }
   // quem me deve: "emprestei 200 pra Ana", "a Ana me devolveu 100", "quem me deve?"
   const emp = lerEmprestimo(f, raw, today);
   if (emp) return [emp];

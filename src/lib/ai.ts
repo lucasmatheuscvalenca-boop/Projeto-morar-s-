@@ -18,6 +18,7 @@ const Acao = z.object({
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
     "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "resumo_horario", "apelido",
     "categoria_nova", "regra_categoria", "maiores_gastos", "comparar_mes", "comprometido", "categoria_meses", "por_forma", "explicar",
+    "compromisso", "lembrete", "ver_agenda", "desmarcar",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
@@ -40,6 +41,8 @@ const Acao = z.object({
   forma: z.enum(["pix", "debito", "credito", "dinheiro", "vr", "boleto"]).nullable(),
   banco: z.string().nullable(),
   cartao: z.string().nullable(),
+  /** compromisso e lembrete: HH:MM (null = sem hora) */
+  hora: z.string().nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -182,6 +185,10 @@ Tipos de ação:
 - categoria_meses: ele quer ver uma categoria ou um gasto mês a mês ("quanto gastei com mercado nos últimos meses?", "uber mês a mês"). "descricao" é a categoria ou o gasto; "valor" quantos meses (null = 4).
 - por_forma: ele pergunta quanto gastou numa forma de pagamento, num cartão ou num banco ("quanto foi no pix?", "quanto gastei no cartão do Itaú?", "quanto saiu do Nubank?"). Preencha "forma", "cartao" ou "banco"; "data" é o dia 1 do mês (null = este mês).
 - explicar: ele pergunta como o app funciona ou o que pode pedir ("o que é o livre?", "pra que serve a reserva?", "o que você faz?"). "descricao" é o assunto em poucas palavras ("livre", "reserva", "pedir").
+- compromisso: ele quer marcar algo na agenda (consulta, reunião, aniversário, viagem): "marca consulta no dentista dia 15 às 14h", "tenho entrevista sexta às 9". "descricao" é o que é, curto e com inicial maiúscula ("Consulta no dentista"); "data" é o dia (AAAA-MM-DD) e "hora" a hora (HH:MM, null se não disse).
+- lembrete: ele quer que você o lembre de algo num dia ou hora ("me lembra de ligar pro João amanhã às 10h", "me avisa sexta de comprar ração"). "descricao" é o que lembrar ("Ligar pro João"); "data" e "hora" como no compromisso (só a hora: hoje, se ainda não passou; senão amanhã). Pagar uma conta com valor é conta_avulsa, não lembrete.
+- ver_agenda: ele pergunta o que tem na agenda ("o que tenho amanhã?"). "data" é o dia perguntado ou null.
+- desmarcar: ele quer cancelar um compromisso ou lembrete marcado ("desmarca o dentista"). "descricao" é qual.
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -430,6 +437,18 @@ export async function aiParse(
       }
       case "explicar":
         intents.push({ kind: "explicar", tema: desc || null });
+        break;
+      case "compromisso":
+      case "lembrete": {
+        const hora = a.hora && /^\d{1,2}:\d{2}$/.test(a.hora.trim()) ? a.hora.trim().padStart(5, "0") : null;
+        if (desc) intents.push({ kind: "compromisso", tipo: a.tipo, titulo: desc.slice(0, 80), data: validDate(a.data), hora });
+        break;
+      }
+      case "ver_agenda":
+        intents.push({ kind: "verAgenda", data: validDate(a.data) });
+        break;
+      case "desmarcar":
+        if (desc) intents.push({ kind: "desmarcar", titulo: desc });
         break;
       default:
         intents.push({ kind: "desconhecido", texto: text });

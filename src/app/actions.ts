@@ -1175,3 +1175,49 @@ export async function apagarMesAction(f: FormData) {
   });
   done();
 }
+
+// ───────── agenda: compromissos e lembretes ─────────
+
+export async function addCompromissoAction(f: FormData) {
+  const titulo = str(f, "titulo").replace(/\s+/g, " ").slice(0, 80).trim();
+  const data = str(f, "data");
+  const hora = /^\d{2}:\d{2}$/.test(str(f, "hora")) ? str(f, "hora") : null;
+  if (!titulo || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return;
+  const { adicionarCompromisso } = await import("@/lib/compromissos");
+  await mutate((d) => {
+    adicionarCompromisso(d, { titulo, data, hora, tipo: str(f, "tipo") === "lembrete" ? "lembrete" : "compromisso" });
+  });
+  done();
+}
+
+export async function concluirCompromissoAction(f: FormData) {
+  const id = int(f, "id");
+  await mutate((d) => {
+    const c = (d.compromissos ?? []).find((x) => x.id === id);
+    if (c) c.feito = f.get("feito") !== "0";
+  });
+  done();
+}
+
+export async function apagarCompromissoAction(f: FormData) {
+  const id = int(f, "id");
+  await mutate((d) => {
+    d.compromissos = (d.compromissos ?? []).filter((x) => x.id !== id);
+  });
+  done();
+}
+
+// ───────── WhatsApp de cada pessoa ─────────
+
+/** A pessoa cadastra o próprio WhatsApp (o administrador pode cadastrar o de outra pessoa). */
+export async function salvarWhatsappPessoaAction(_: Resp, f: FormData): Promise<Resp> {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return { erro: "Entre de novo." };
+  const alvo = uid === ADMIN ? str(f, "id") : uid;
+  if (!alvo || alvo === ADMIN) return { erro: "O WhatsApp do administrador fica no bloco WhatsApp." };
+  const { definirWhatsapp } = await import("@/lib/usuarios");
+  const erro = await definirWhatsapp(alvo, str(f, "numero"), waConfig(await readDocDe(ADMIN)).allowedNumber);
+  if (erro) return { erro };
+  done();
+  return { msg: str(f, "numero").trim() ? "Pronto: as mensagens desse número vão para os seus dados." : "WhatsApp tirado." };
+}

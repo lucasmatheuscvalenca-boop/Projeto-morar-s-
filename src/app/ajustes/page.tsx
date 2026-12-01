@@ -14,7 +14,7 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm } from "./forms";
+import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { IconCheck } from "@/components/icons";
@@ -108,13 +108,14 @@ export default async function Ajustes() {
       {admin && (
         <details className="bloco" id="pessoas"><summary><span>Pessoas</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"} além de você` : "só você"}</span></summary><div className="dentro">
           <div className="card stack small">
-            <div className="muted">Cada pessoa entra com o próprio usuário e senha (ou Face ID) e tem os dados só dela: você não vê os dela, ela não vê os seus. WhatsApp, Claude e áudio continuam só com você; ela usa a conversa do app, que funciona igual.</div>
+            <div className="muted">Cada pessoa entra com o próprio usuário e senha (ou Face ID) e tem os dados só dela: você não vê os dela, ela não vê os seus. A chave do Claude e a do áudio são suas e valem para todos. Com o WhatsApp dela cadastrado aqui (ou por ela, em Minha conta), ela conversa com o mesmo número do banqueiro, e cada mensagem vai para os dados de quem mandou.</div>
             {pessoas.map((p) => (
               <details key={p.id} className="pessoa">
                 <summary><b>{p.nome}</b> <span className="muted">· {p.login}{p.ativo ? "" : " · desativada"}</span></summary>
                 <div className="stack" style={{ gap: 10, marginTop: 10 }}>
                   <div className="muted">Desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.temPasskey ? " · usa Face ID" : ""}</div>
                   <SenhaPessoaForm id={p.id} />
+                  <WhatsappPessoaForm id={p.id} numero={p.whatsapp ?? ""} />
                   <form action={ativarPessoaAction}>
                     <input type="hidden" name="id" value={p.id} />
                     <input type="hidden" name="ativo" value={p.ativo ? "0" : "1"} />
@@ -137,6 +138,8 @@ export default async function Ajustes() {
           <div className="card stack small">
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />
+            <div className="muted">Cadastre o seu WhatsApp para conversar com o banqueiro por lá também (anotar gastos, marcar compromissos, receber lembretes). As mensagens do seu número vão só para os seus dados.</div>
+            <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />
             <form action={recomecarAction} className="stack recomecar">
               <b>Começar do zero</b>
               <span className="muted">Apaga suas contas, ganhos, gastos e os extratos lidos, para cadastrar tudo de novo. O login, os avisos e o Face ID continuam.</span>

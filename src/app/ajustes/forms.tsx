@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { connectWhatsappAction, criarPessoaAction, sairDosOutrosAction, modeloWhatsappAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
+import { connectWhatsappAction, criarPessoaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, modeloWhatsappAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
   const [state, action, pending] = useActionState(connectWhatsappAction, undefined);
@@ -138,6 +138,21 @@ export function SairDosOutrosForm() {
       <button className="btn block" disabled={pending}>{pending ? "Saindo dos outros…" : "Sair dos outros aparelhos"}</button>
       {state?.msg && <div className="ok tiny" role="status">{state.msg}</div>}
       {state?.erro && <div className="notice" role="alert">{state.erro}</div>}
+    </form>
+  );
+}
+
+export function WhatsappPessoaForm({ numero, id }: { numero: string; /** o administrador cadastrando o de outra pessoa */ id?: string }) {
+  const [state, action, pending] = useActionState(salvarWhatsappPessoaAction, undefined);
+  return (
+    <form action={action} className="stack">
+      {id && <input type="hidden" name="id" value={id} />}
+      <div className="fields">
+        <label className="field full"><span>{id ? "WhatsApp da pessoa" : "Seu WhatsApp"}</span><input className="input" name="numero" inputMode="tel" defaultValue={numero} placeholder="81 99999-0000" /></label>
+      </div>
+      <button className="btn small" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Salvando…" : "Salvar"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
     </form>
   );
 }

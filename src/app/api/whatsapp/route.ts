@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { runText } from "@/lib/commands";
 import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
-import { mutate, readDoc, trimTail , ADMIN, comUsuario } from "@/lib/store";
+import { mutate, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
@@ -51,7 +51,8 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
       r = await runText(msg.text, { source: "whatsapp", anexo: { base64: m.data.toString("base64"), mime: m.mime || msg.media.mime }, rotulo: msg.text ? `Foto do comprovante: ${msg.text}` : "Foto do comprovante" });
     } else if (msg.type === "audio" && msg.media) {
       // Áudio: vira texto no serviço de transcrição e segue como mensagem normal
-      const doc = await readDoc();
+      // a chave de transcrição é do administrador (vale para todos)
+      const doc = await readDocDe(ADMIN);
       const chave = decrypt(doc.secrets.sttKey);
       if (!chave) {
         await sendText(cfg, to, "Para eu entender áudio, coloque a chave de transcrição em Ajustes → Áudio. Enquanto isso, mande por texto: *gastei 50 no mercado*.");
@@ -108,23 +109,31 @@ async function postWa(req: NextRequest) {
     else console.log(`[whatsapp] mensagem ${st.status}`);
   }
 
-  const msgs = extractMessages(payload).filter((m) => {
-    // Pelo número; ou pelo ID do WhatsApp (BSUID) já visto junto com o seu número antes
-    const ok = cfg.allowedNumber
+  // De quem é cada mensagem: o administrador (o número dos Ajustes) ou uma pessoa que cadastrou o WhatsApp dela.
+  // Número que ninguém cadastrou é ignorado (não responde e não custa nada).
+  const pessoas = (await listarUsuarios(true)).filter((u) => u.ativo && u.whatsapp);
+  const donoDe = (m: IncomingMessage): string | null => {
+    const doAdmin = cfg.allowedNumber
       ? (m.from !== "" && sameNumber(m.from, cfg.allowedNumber)) || (!!m.userId && m.userId === doc.whatsapp.userId)
       : process.env.NODE_ENV !== "production";
-    if (!ok) console.warn("[whatsapp] mensagem ignorada de número não autorizado");
-    return ok;
-  });
+    if (doAdmin) return ADMIN;
+    return pessoas.find((u) => m.from !== "" && sameNumber(m.from, u.whatsapp!))?.id ?? null;
+  };
+  const msgs = extractMessages(payload)
+    .map((m) => ({ m, uid: donoDe(m) }))
+    .filter((x) => {
+      if (!x.uid) console.warn("[whatsapp] mensagem ignorada de número não autorizado");
+      return Boolean(x.uid);
+    });
 
-  // Responde 200 na hora (a Meta reenvia se demorar) e processa logo depois
+  // Responde 200 na hora (a Meta reenvia se demorar) e processa logo depois, nos dados de quem mandou
   if (msgs.length)
     after(async () => {
-      for (const m of msgs) await handle(cfg, m);
+      for (const x of msgs) await comUsuario(x.uid!, () => handle(cfg, x.m));
     });
   return NextResponse.json({ ok: true });
 }
 
-// O WhatsApp é só do administrador: tudo aqui lê e grava os dados dele.
+// A configuração do WhatsApp é do administrador; cada mensagem é processada nos dados de quem mandou.
 export const GET = (req: NextRequest) => comUsuario(ADMIN, () => getWa(req));
 export const POST = (req: NextRequest) => comUsuario(ADMIN, () => postWa(req));

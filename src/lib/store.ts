@@ -13,6 +13,7 @@ import { ADMIN, COOKIE, lerSessao } from "./auth";
 import type { Meta } from "./plano";
 import type { RegraCat } from "./categorias";
 import type { Emprestimo } from "./emprestimos";
+import type { Compromisso } from "./compromissos";
 
 export type UndoOp =
   | { op: "deleteBill"; id: number }
@@ -27,7 +28,8 @@ export type UndoOp =
   | { op: "setDiaFixo"; value: number | undefined }
   | { op: "setCartao"; value: Settings["cartao"] }
   | { op: "setCartoes"; value: NonNullable<Settings["cartoes"]> }
-  | { op: "setEmprestimos"; value: Emprestimo[] };
+  | { op: "setEmprestimos"; value: Emprestimo[] }
+  | { op: "setCompromissos"; value: Compromisso[] };
 
 export interface ActionLog {
   id: number;
@@ -60,6 +62,8 @@ export interface Usuario {
   versao: number;
   /** Tem Face ID/digital ativado em algum aparelho (para mostrar o botão na entrada). */
   temPasskey?: boolean;
+  /** O WhatsApp da pessoa (só números, com 55): as mensagens desse número vão para os dados dela. */
+  whatsapp?: string;
 }
 
 export interface Passkey {
@@ -127,6 +131,8 @@ export interface Doc {
   metas: Meta[];
   /** Limite por mês de cada categoria de gasto. */
   limites: Record<string, number>;
+  /** Agenda: compromissos e lembretes pedidos na conversa ou no WhatsApp. */
+  compromissos?: Compromisso[];
   /** Quem me deve: dinheiro emprestado (não é gasto nem ganho). */
   emprestimos?: Emprestimo[];
   /** Categorias criadas pela pessoa, além das do app ("Pet", "Bebê"). */

@@ -1,0 +1,93 @@
+// Agenda: compromissos e lembretes pela conversa (e pelo WhatsApp), avisos na véspera e no dia, calendário.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agenda-"));
+process.env.DATA_FILE = path.join(dir, "dados.json");
+process.env.APP_PASSWORD = "senha-do-admin";
+process.env.AUTH_SECRET = "teste";
+delete process.env.BLOB_READ_WRITE_TOKEN;
+delete process.env.DADOS_INICIAIS;
+
+const T = "2026-12-10"; // quinta-feira
+
+async function pessoa(nome: string) {
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const r = await criarUsuario(nome, nome.toLowerCase(), `senha-${nome.toLowerCase()}-123`);
+  assert.ok(r.usuario, r.erro);
+  return r.usuario!.id;
+}
+
+test("Leitor: compromisso, lembrete, ver e desmarcar", async () => {
+  const { parseMessage } = await import("../src/lib/parser");
+  const um = (t: string) => parseMessage(t, T)[0];
+  assert.deepEqual(um("marca na minha agenda consulta no dentista dia 15 às 14h"), { kind: "compromisso", tipo: "compromisso", titulo: "Consulta no dentista", data: "2026-12-15", hora: "14:00" });
+  assert.deepEqual(um("me lembra de ligar pro João amanhã às 10h"), { kind: "compromisso", tipo: "lembrete", titulo: "Ligar pro João", data: "2026-12-11", hora: "10:00" });
+  assert.deepEqual(um("tenho reunião sexta às 9"), { kind: "compromisso", tipo: "compromisso", titulo: "Reunião", data: "2026-12-11", hora: "09:00" });
+  assert.deepEqual(um("me lembre de comprar ração na segunda"), { kind: "compromisso", tipo: "lembrete", titulo: "Comprar ração", data: "2026-12-14", hora: null });
+  assert.deepEqual(um("marca aniversário da Ana 20/01"), { kind: "compromisso", tipo: "compromisso", titulo: "Aniversário da Ana", data: "2027-01-20", hora: null });
+  assert.deepEqual(um("agenda academia amanhã às 7h30"), { kind: "compromisso", tipo: "compromisso", titulo: "Academia", data: "2026-12-11", hora: "07:30" });
+  assert.deepEqual(um("o que tenho amanhã?"), { kind: "verAgenda", data: "2026-12-11" });
+  assert.deepEqual(um("minha agenda"), { kind: "verAgenda", data: null });
+  assert.deepEqual(um("desmarca o dentista"), { kind: "desmarcar", titulo: "dentista" });
+  // o que já existia continua igual
+  assert.equal(um("me lembra de pagar o IPVA dia 20, 1.340").kind, "contaAvulsa");
+  assert.equal(um("gastei 45 no mercado").kind, "gasto");
+  assert.equal(um("tenho 300 na conta").kind !== "compromisso", true);
+});
+
+test("Avisos: véspera às 18h, no dia de manhã, um pouco antes; lembrete na hora", async () => {
+  const { avisosDevidos } = await import("../src/lib/compromissos");
+  const c = { id: 1, titulo: "Dentista", data: "2026-12-15", hora: "14:00", tipo: "compromisso" as const, criadoEm: "" };
+  assert.deepEqual(avisosDevidos(c, "2026-12-14", 17 * 60, []), []);
+  assert.equal(avisosDevidos(c, "2026-12-14", 18 * 60 + 5, [])[0].titulo, "Amanhã: Dentista");
+  assert.deepEqual(avisosDevidos(c, "2026-12-14", 19 * 60, ["comp:1:vespera"]), []);
+  assert.equal(avisosDevidos(c, "2026-12-15", 8 * 60 + 30, [])[0].titulo, "Hoje: Dentista");
+  const antes = avisosDevidos(c, "2026-12-15", 12 * 60 + 5, ["comp:1:dia"]);
+  assert.equal(antes[0].titulo, "Daqui a pouco: Dentista");
+  assert.deepEqual(avisosDevidos(c, "2026-12-15", 15 * 60, ["comp:1:dia"]), []);
+  const l = { id: 2, titulo: "Ligar pro João", data: "2026-12-11", hora: "10:00", tipo: "lembrete" as const, criadoEm: "" };
+  assert.deepEqual(avisosDevidos(l, "2026-12-11", 9 * 60 + 37, []), []);
+  assert.equal(avisosDevidos(l, "2026-12-11", 10 * 60 + 5, [])[0].titulo, "Lembrete: Ligar pro João");
+});
+
+test("Pela conversa: marca, vê, desmarca; no calendário com a hora e o aviso na véspera", async () => {
+  const { comUsuario, readDoc, mutate } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const { eventosDoCalendario, gerarIcs } = await import("../src/lib/calendario");
+  const { computeAll } = await import("../src/lib/finance");
+  const { datasetOf } = await import("../src/lib/repo");
+  await comUsuario(await pessoa("Duda"), async () => {
+    await mutate((d) => { d.comecoFeito = T; });
+    const a = await runText("marca consulta no dentista dia 15 às 14h", { source: "whatsapp", today: T });
+    assert.match(a.reply, /Marquei na sua agenda: \*Consulta no dentista\* · ter, 15\/12 às 14h/);
+    const b = await runText("me lembra de ligar pro João amanhã às 10h", { source: "app", today: T });
+    assert.match(b.reply, /te lembro de \*Ligar pro João\* amanhã às 10h/);
+    const v = await runText("minha agenda", { source: "app", today: T });
+    assert.match(v.reply, /amanhã às 10h · Ligar pro João \(lembrete\)\nter, 15\/12 às 14h · Consulta no dentista/);
+    const d1 = await readDoc();
+    const ics = gerarIcs(eventosDoCalendario(computeAll(datasetOf(d1), T), T, d1.compromissos), "Meu Banqueiro");
+    assert.match(ics, /DTSTART:20261215T170000Z\r\nDTEND:20261215T180000Z\r\nSUMMARY:Consulta no dentista/);
+    assert.match(ics, /TRIGGER:-P1D/);
+    assert.match(ics, /SUMMARY:Lembrete: Ligar pro João/);
+    const x = await runText("desmarca o dentista", { source: "app", today: T });
+    assert.match(x.reply, /Desmarquei: \*Consulta no dentista\*/);
+    assert.equal((await readDoc()).compromissos?.length, 1);
+  });
+});
+
+test("WhatsApp de cada pessoa: número único e longe do administrador", async () => {
+  const { definirWhatsapp } = await import("../src/lib/usuarios");
+  const { listarUsuarios } = await import("../src/lib/store");
+  const a = await pessoa("Bel");
+  const b = await pessoa("Cris");
+  assert.equal(await definirWhatsapp(a, "(81) 98888-7777", "5581999990000"), null);
+  assert.equal((await listarUsuarios(true)).find((u) => u.id === a)?.whatsapp, "5581988887777");
+  assert.match((await definirWhatsapp(b, "81 8888-7777", null)) ?? "", /outra pessoa/);
+  assert.match((await definirWhatsapp(b, "81 99999-0000", "5581999990000")) ?? "", /administrador/);
+  assert.equal(await definirWhatsapp(a, "", null), null);
+  assert.equal((await listarUsuarios(true)).find((u) => u.id === a)?.whatsapp, undefined);
+});

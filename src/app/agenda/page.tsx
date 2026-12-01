@@ -1,5 +1,7 @@
 import { datasNoMes, DIAS_SEMANA } from "@/lib/finance";
-import { toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
+import { addCompromissoAction, apagarCompromissoAction, concluirCompromissoAction, toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
+import { proximosCompromissos, quandoTexto } from "@/lib/compromissos";
+import { Folha } from "@/components/Folha";
 import { MarcaIcon } from "@/components/CatIcon";
 import { Tick } from "@/components/forms";
 import { TopBar } from "@/components/TopBar";
@@ -32,7 +34,8 @@ const quando = (data: string, hoje: string) => {
 export default async function Agenda() {
   const hoje = todayISO();
   const mesAtual = monthKeyOf(hoje);
-  const { c } = await getComputed(hoje);
+  const { c, doc } = await getComputed(hoje);
+  const agenda = proximosCompromissos(doc, hoje, 90);
   const itens: Item[] = [];
   for (const key of [mesAtual, addMonths(mesAtual, 1)]) {
     const m = c.months.find((v) => v.key === key);
@@ -69,13 +72,53 @@ export default async function Agenda() {
 
   return (
     <main className="wrap sub-largo">
-      <TopBar titulo="Agenda de contas" voltar="/" />
+      <TopBar titulo="Agenda" voltar="/" />
       <section className="destaque" aria-label="O que falta pagar">
         <div className="d-rot">Falta pagar em {monthLabel(mesAtual).split(" ")[0].toLowerCase()}</div>
         <div className="d-num num"><Grande v={soma(doMes)} /></div>
         <div className="d-sub">
           {vencidas.length > 0 && <><span className="neg"><Valor texto={money(soma(vencidas))} /> {vencidas.length === 1 ? "venceu" : "venceram"}</span> · </>}
           {dias7.length ? <><Valor texto={money(soma(dias7))} /> nos próximos 7 dias</> : "nada vence nos próximos 7 dias"}
+        </div>
+      </section>
+      <section className="a-sec ag-comp">
+        <div className="a-h">Compromissos e lembretes <span>{agenda.length ? `${agenda.length} ${agenda.length === 1 ? "marcado" : "marcados"}` : "na conversa ou no WhatsApp"}</span></div>
+        <div className="a-tbl">
+          {agenda.length === 0 && <div className="ag-vazio muted small">Mande na conversa ou no WhatsApp: “marca consulta no dentista dia 15 às 14h” ou “me lembra de ligar pro João amanhã às 10h”. Eu aviso na véspera e no dia.</div>}
+          {agenda.slice(0, 12).map((x) => (
+            <div className="a-tr cc agenda-tr" key={x.id}>
+              <form action={concluirCompromissoAction}>
+                <input type="hidden" name="id" value={x.id} />
+                <input type="hidden" name="feito" value="1" />
+                <Tick on={false} label={`Marcar ${x.titulo} como feito`} />
+              </form>
+              <span className={`ag-ic ${x.tipo}`} aria-hidden="true">{x.tipo === "lembrete" ? "!" : new Date(`${x.data}T12:00:00Z`).getUTCDate()}</span>
+              <span className="nome">
+                {x.titulo}
+                <span className="sub">{quandoTexto(x, hoje)}{x.tipo === "lembrete" ? " · lembrete" : " · aviso na véspera"}</span>
+              </span>
+              <form action={apagarCompromissoAction} className="r">
+                <input type="hidden" name="id" value={x.id} />
+                <button className="btn-texto" aria-label={`Desmarcar ${x.titulo}`}>Desmarcar</button>
+              </form>
+            </div>
+          ))}
+          <Folha titulo="Marcar na agenda" className="a-tr ag-add" gatilho={<span>+ Marcar compromisso ou lembrete</span>}>
+            <form action={addCompromissoAction} className="edit">
+              <div className="fields">
+                <label className="field full"><span>O quê</span><input className="input" name="titulo" placeholder="Consulta no dentista" required maxLength={80} /></label>
+                <label className="field"><span>Dia</span><input className="input" type="date" name="data" defaultValue={hoje} min={hoje} required /></label>
+                <label className="field"><span>Hora (opcional)</span><input className="input" type="time" name="hora" /></label>
+                <label className="field full"><span>Tipo</span>
+                  <select className="input" name="tipo" defaultValue="compromisso">
+                    <option value="compromisso">Compromisso (aviso na véspera e no dia)</option>
+                    <option value="lembrete">Lembrete (aviso na hora)</option>
+                  </select>
+                </label>
+              </div>
+              <button className="btn primary">Marcar</button>
+            </form>
+          </Folha>
         </div>
       </section>
       {itens.length === 0 && <div className="empty">Tudo pago. Nenhuma conta em aberto neste mês nem no próximo.</div>}
