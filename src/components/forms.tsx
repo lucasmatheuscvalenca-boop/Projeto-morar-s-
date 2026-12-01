@@ -5,7 +5,7 @@ import {
 } from "@/app/actions";
 import { addMonths, monthName } from "@/lib/dates";
 import { FORMAS, NOME_FORMA, STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
-import { CATEGORIAS, categorizar } from "@/lib/categorias";
+import { categorizarCom, todasCategorias, type CatsDaPessoa } from "@/lib/categorias";
 import type { Meta } from "@/lib/plano";
 import { IconCheck } from "./icons";
 
@@ -13,13 +13,15 @@ import { IconCheck } from "./icons";
  * As listas de escolha levam `key` com o valor salvo: depois de salvar, o formulário volta ao valor
  * de origem, e sem a key a lista voltava para a primeira opção (ex.: "Automática") em vez do que foi salvo.
  */
-export function CategoriaSelect({ atual, auto, full = false }: { atual?: string | null; auto?: string; full?: boolean }) {
+export function CategoriaSelect({ atual, auto, full = false, proprias = [] }: { atual?: string | null; auto?: string; full?: boolean; /** as categorias criadas pela pessoa */ proprias?: string[] }) {
+  const lista = todasCategorias(proprias);
   return (
     <label className={`field ${full ? "full" : ""}`}>
       <span>Categoria</span>
       <select key={atual ?? ""} className="input" name="categoria" defaultValue={atual ?? ""}>
         <option value="">{auto ? `Automática (${auto})` : "Automática pelo nome"}</option>
-        {CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}
+        {atual && !lista.includes(atual) && <option value={atual}>{atual}</option>}
+        {lista.map((c) => <option key={c} value={c}>{c}</option>)}
       </select>
     </label>
   );
@@ -103,7 +105,7 @@ export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: s
   );
 }
 
-export function BillEdit({ b, cartoes = [] }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi) */ cartoes?: { id: string; nome: string }[] }) {
+export function BillEdit({ b, cartoes = [], cats }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi) */ cartoes?: { id: string; nome: string }[]; /** as categorias e regras da pessoa */ cats?: CatsDaPessoa }) {
   return (
     <form action={saveBillAction} className="edit">
       <input type="hidden" name="id" value={b.id} />
@@ -112,7 +114,7 @@ export function BillEdit({ b, cartoes = [] }: { b: BillView; /** os cartões cad
         <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" defaultValue={fmtInput(b.valor)} /></label>
         <label className="field"><span>Dia</span><input className="input" name="dia" inputMode="numeric" defaultValue={b.dia ?? ""} /></label>
         <label className="field"><span>Tipo</span><select key={b.tipo} className="input" name="tipo" defaultValue={b.tipo}><option>Variável</option><option>Fixa</option></select></label>
-        <CategoriaSelect atual={b.categoria} auto={categorizar(b.conta)} full />
+        <CategoriaSelect atual={b.categoria} auto={categorizarCom(b.conta, cats?.regras)} proprias={cats?.proprias} full />
         <label className="check"><input type="checkbox" name="pago" defaultChecked={b.pago} /> Pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" defaultChecked={b.noCartao} /> Compra no cartão (vai para a fatura)</label>
         <label className="field"><span>Parcelas no cartão</span><input className="input" name="parcelas" inputMode="numeric" defaultValue={b.parcelas ?? ""} placeholder="1" /></label>
@@ -141,7 +143,7 @@ export function BillEdit({ b, cartoes = [] }: { b: BillView; /** os cartões cad
   );
 }
 
-export function BillAdd({ month, hoje }: { month: string; hoje: string }) {
+export function BillAdd({ month, hoje, cats }: { month: string; hoje: string; cats?: CatsDaPessoa }) {
   return (
     <form action={addBillAction} className="edit">
       <input type="hidden" name="month" value={month} />
@@ -150,7 +152,7 @@ export function BillAdd({ month, hoje }: { month: string; hoje: string }) {
         <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" placeholder="0,00" required /></label>
         <label className="field"><span>Dia</span><input className="input" name="dia" inputMode="numeric" defaultValue={hoje.startsWith(month) ? Number(hoje.slice(8, 10)) : ""} /></label>
         <label className="field"><span>Tipo</span><select className="input" name="tipo"><option>Variável</option><option>Fixa</option></select></label>
-        <CategoriaSelect full />
+        <CategoriaSelect proprias={cats?.proprias} full />
         <label className="check"><input type="checkbox" name="pago" /> Já pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" /> Compra no cartão (vai para a fatura)</label>
         <label className="field"><span>Parcelas no cartão</span><input className="input" name="parcelas" inputMode="numeric" placeholder="1" /></label>

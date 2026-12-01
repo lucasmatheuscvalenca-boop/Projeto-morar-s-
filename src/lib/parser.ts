@@ -13,6 +13,8 @@ export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias"
 
 export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 
+export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaMeses" | "porForma";
+
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string }
@@ -27,6 +29,14 @@ export type Intent =
   | { kind: "resumoHora"; h: number | null; m: number; pausar: boolean }
   /** Como o banqueiro chama a pessoa */
   | { kind: "apelido"; nome: string }
+  /** "cria a categoria Pet" */
+  | { kind: "categoriaNova"; nome: string }
+  /** "padaria é sempre Mercado": o gasto com o termo no nome vai sempre para a categoria */
+  | { kind: "regraCategoria"; termo: string; categoria: string }
+  /** Perguntas prontas: maiores gastos, comparar meses, quanto já está comprometido, uma categoria nos últimos meses, por forma de pagamento */
+  | { kind: "pergunta"; tipo: TipoPergunta; filtro?: string; mes?: string; n?: number }
+  /** "o que posso pedir?", "como funciona o livre?": a conversa explica o app */
+  | { kind: "explicar"; tema: string | null }
   /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
   | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null; /** ganho parcelado que acaba: quantas faltam (contando a próxima) */ parcelas?: number | null; /** qual é a próxima parcela ("a 2ª de 3") */ parcelaAtual?: number | null; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
@@ -536,6 +546,100 @@ function lerContaAvulsa(f: string, raw: string, today: string): Intent | null {
   return { kind: "contaAvulsa", conta: capital(doOriginal(f, raw.trim(), m[1])).slice(0, 60), valor: valor ?? null, data };
 }
 
+const FIM_REGRA = /\s+(?:a partir de agora|daqui pra frente|daqui para frente|de agora em diante|por favor|pfv|pf)$/;
+
+/** "cria a categoria Pet", "nova categoria: Presentes" */
+function lerCategoriaNova(f: string, raw: string): Intent | null {
+  const t = f.trim().replace(/[.!]+$/, "");
+  const m =
+    t.match(/^(?:cria|criar|crie|adiciona|adicionar|adicione|faz|faca|quero|bota|coloca)\s+(?:uma\s+|a\s+)?(?:nova\s+)?categoria\s*(?:chamada\s+|com o nome\s+|de\s+|:\s*)?(.{2,24})$/) ??
+    t.match(/^(?:nova|outra) categoria\s*:?\s*(.{2,24})$/);
+  if (!m) return null;
+  const nome = doOriginal(f, raw.trim(), m[1]).replace(/["“”']/g, "").trim();
+  return nome ? { kind: "categoriaNova", nome: capital(nome) } : null;
+}
+
+/** "padaria é sempre Mercado", "uber vai sempre pra Transporte", "coloca ração sempre em Pet", "sempre que for farmácia é Saúde" */
+function lerRegraCategoria(f: string, raw: string): Intent | null {
+  const t = f.trim().replace(/[.!]+$/, "").replace(FIM_REGRA, "");
+  const SUJ = "(?:(?:o|a|os|as|tudo de|tudo que for|tudo com|gasto com|gastos com|gasto de|gastos de)\\s+)?";
+  const CAT = "(?:em|na|no|pra|para|pro|como|de|da|do)?\\s*(?:a\\s+)?(?:categoria\\s+)?";
+  const res = [
+    new RegExp(`^sempre que (?:for|tiver|aparecer|vier)\\s+${SUJ}(.{2,40}?)\\s*,?\\s*(?:e|eh|coloca|poe|bota|vai|joga|manda)\\s+${CAT}(.{2,24})$`),
+    new RegExp(`^(?:coloca|poe|bota|joga|manda|deixa|lanca)\\s+${SUJ}(.{2,40}?)\\s+sempre\\s+${CAT}(.{2,24})$`),
+    new RegExp(`^(?:coloca|poe|bota|joga|manda|deixa|lanca)\\s+${SUJ}(.{2,40}?)\\s+(?:em|na|no|pra|para|como)\\s+(?:a\\s+)?(?:categoria\\s+)?(.{2,24}?)\\s+sempre$`),
+    new RegExp(`^${SUJ}(.{2,40}?)\\s+(?:e|eh|vai|fica|entra|conta|cai)\\s+sempre\\s+${CAT}(.{2,24})$`),
+    new RegExp(`^${SUJ}(.{2,40}?)\\s+(?:e|eh|fica|entra|vai)\\s+(?:sempre\\s+)?(?:na|da|para a|pra)\\s+categoria\\s+(.{2,24})$`),
+  ];
+  for (const re of res) {
+    const m = t.match(re);
+    if (!m) continue;
+    const termo = doOriginal(f, raw.trim(), m[1]).replace(/["“”']/g, "").trim();
+    const categoria = doOriginal(f, raw.trim(), m[2]).replace(/["“”']/g, "").trim();
+    if (termo && categoria && !/\d/.test(termo)) return { kind: "regraCategoria", termo, categoria };
+  }
+  return null;
+}
+
+/** "quais os meus 3 maiores gastos?", "compara com o mês passado", "quanto já tenho comprometido em janeiro?",
+ *  "quanto gastei com mercado nos últimos meses?", "quanto gastei no pix?" */
+function lerPergunta(f: string, today: string): Intent | null {
+  const t = f.trim().replace(/[?!.]+$/, "").trim();
+  if (!/^(quanto|quantos|quais|qual|onde|com o que|em que|compara|comparar|compare|me mostra|mostra|me diz|me fala|top|o que|como (estou|to|ta|esta)|to gastando|estou gastando|gastei mais|ja tenho|tenho)\b/.test(t)) return null;
+  const [ay, am] = today.split("-").map(Number);
+  const atual = `${ay}-${String(am).padStart(2, "0")}`;
+  const anterior = am === 1 ? `${ay - 1}-12` : `${ay}-${String(am - 1).padStart(2, "0")}`;
+  const proximo = am === 12 ? `${ay + 1}-01` : `${ay}-${String(am + 1).padStart(2, "0")}`;
+  const mesDito = (): string | null => {
+    if (/\b(mes passado|mes anterior|ultimo mes)\b/.test(t)) return anterior;
+    if (/\b(mes que vem|proximo mes|mes seguinte)\b/.test(t)) return proximo;
+    const nome = t.match(new RegExp(`\\b(${NOMES_MES})\\b`))?.[1];
+    if (!nome) return null;
+    const n = MESES_NOME[nome];
+    return `${n < am - 5 ? ay + 1 : n > am + 6 ? ay - 1 : ay}-${String(n).padStart(2, "0")}`;
+  };
+  const numero = (re: RegExp, padrao: number, max: number) => {
+    const m = t.match(re);
+    const n = m ? Number(m[1]) : padrao;
+    return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : padrao;
+  };
+  // comparar com o mês passado
+  if (/\bcompar/.test(t) && /\b(mes passado|mes anterior|ultimo mes)\b/.test(t) || /\b(mais|menos) (ou menos |ou mais )?(do )?que (o |no )?mes passado\b/.test(t) || /\b(em relacao|comparado) (ao|com o) mes passado\b/.test(t))
+    return { kind: "pergunta", tipo: "comparar" };
+  // maiores gastos
+  if (/\bmaior(es)? (gastos?|compras?|despesas?)\b|\bonde (eu )?(mais )?gastei( mais)?\b|\bcom o que (eu )?(mais )?gastei\b|\bem que (eu )?(mais )?gastei\b|\btop \d{1,2}\b/.test(t)) {
+    const n = numero(/\b(?:top|os|meus|as|minhas)?\s*(\d{1,2})\s*(?:maiores|maior|gastos|compras)?\b/, 3, 10);
+    return { kind: "pergunta", tipo: "maiores", n, mes: mesDito() ?? atual };
+  }
+  // quanto já está comprometido num mês
+  if (/\b(comprometid[oa]s?|comprometi)\b/.test(t) || /\bja (tenho|tem) (de |em )?contas?\b/.test(t)) {
+    const mes = mesDito();
+    return { kind: "pergunta", tipo: "comprometido", mes: mes && mes >= atual ? mes : proximo };
+  }
+  // uma categoria (ou um gasto) mês a mês
+  const mm = t.match(/\b(?:gast(?:ei|o|amos|ando|ou)|foi|foram|saiu|sairam|paguei)\s+(?:com|de|em|no|na|nos|nas)\s+(.+?)\s+(?:por mes|mes a mes|em cada mes|cada mes|nos ultimos|nos meses|ultimos)\b/);
+  if (mm && !/\b(pix|debito|credito|dinheiro|boleto)\b/.test(mm[1])) {
+    const n = numero(/\bultimos (\d{1,2}) meses\b/, 4, 12);
+    return { kind: "pergunta", tipo: "categoriaMeses", filtro: mm[1].replace(/^(o|a|os|as)\s+/, ""), n };
+  }
+  // pix, débito, um cartão ou um banco
+  if (/^(quanto|quantos|qual o total)\b/.test(t)) {
+    const meio = lerMeio(t);
+    const filtro = meio.cartao ? `cartao:${meio.cartao}` : meio.forma && meio.forma !== "credito" ? `forma:${meio.forma}` : meio.forma === "credito" && /\bcredito\b/.test(t) ? "forma:credito" : meio.banco ? `banco:${meio.banco}` : null;
+    if (filtro) return { kind: "pergunta", tipo: "porForma", filtro, mes: mesDito() ?? atual };
+  }
+  return null;
+}
+
+/** "o que posso pedir?", "o que é o livre?", "como funciona o cartão?", "como ligo o calendário?" */
+function lerExplicar(f: string): Intent | null {
+  const t = f.trim().replace(/[?!.]+$/, "").trim();
+  if (/^(o que (eu )?posso (pedir|fazer|mandar|perguntar|falar)|o que (voce|vc) (faz|sabe fazer|entende|sabe)|o que da (pra|para) (fazer|pedir)|lista de comandos|quais (sao )?(os )?comandos|me ajuda a usar)\b/.test(t))
+    return { kind: "explicar", tema: null };
+  const m = t.match(/^(?:o que (?:e|eh|significa|quer dizer)|como (?:e que )?funciona|como (?:eu )?(?:faco|ligo|uso|coloco|vejo|mudo|cadastro|conecto|desligo|confiro|apago|corrijo|somo)|pra que serve|para que serve|me explica|explica)\s+(?:o |a |os |as |um |uma |esse |essa |isso de )?(.{2,60})$/);
+  return m ? { kind: "explicar", tema: m[1] } : null;
+}
+
 /** "toda segunda tem 89,90 da academia", "academia 89,90 toda segunda". */
 function lerSemanal(f: string, raw: string): Intent | null {
   const t = f.trim().replace(/[.!]+$/, "");
@@ -563,6 +667,17 @@ export function parseMessage(text: string, today: string): Intent[] {
   // "toda segunda tem 89,90 da academia": conta de toda semana
   const semanal = lerSemanal(f, raw);
   if (semanal) return [semanal];
+  // categorias da pessoa: "cria a categoria Pet", "padaria é sempre Mercado"
+  const catNova = lerCategoriaNova(f, raw);
+  if (catNova) return [catNova];
+  const regra = lerRegraCategoria(f, raw);
+  if (regra) return [regra];
+  // "o que posso pedir?", "o que é o livre?"
+  const expl = lerExplicar(f);
+  if (expl) return [expl];
+  // perguntas prontas: maiores gastos, comparar, comprometido, mês a mês, pix
+  const perg = lerPergunta(f, today);
+  if (perg) return [perg];
   // "gastei tudo de novembro, fiquei zerado", "fecha o mês": o livre que sobrou saiu sem anotar
   if (!hasAmount) {
     const fm = lerFecharMes(f, today);

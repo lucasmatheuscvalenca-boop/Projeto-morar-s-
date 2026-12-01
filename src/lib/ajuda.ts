@@ -1,0 +1,99 @@
+// "O que posso pedir" (a lista que dá para buscar na conversa) e a conversa explicando o app.
+import { fold } from "./text";
+
+export interface GrupoPedidos {
+  grupo: string;
+  itens: string[];
+}
+
+/** Frases que o banqueiro entende, por assunto. Tocar numa delas põe o texto na caixa da conversa. */
+export const PEDIDOS: GrupoPedidos[] = [
+  { grupo: "Gastos", itens: ["gastei 45,90 no mercado", "uber 23 ontem", "almoço 32 no pix", "farmácia 40 no débito do Nubank", "tênis 299 no cartão em 3x", "jantar 120 no cartão do Itaú", "não gastei nada hoje"] },
+  { grupo: "Contas", itens: ["paguei a luz", "paguei 670 da fatura", "me lembra de pagar o IPVA dia 20, 1.340", "aluguel 1200 todo dia 5", "celular 10x de 300 dia 20", "toda segunda tem 89,90 da academia"] },
+  { grupo: "Ganhos e guardar", itens: ["recebi o salário", "recebi 300 de um freela", "guardei 500", "os 200 da Ana são para a minha mãe"] },
+  { grupo: "Perguntas", itens: ["resumo", "quanto gastei esse mês?", "quanto gastei com mercado?", "quais os meus 3 maiores gastos?", "compara com o mês passado", "quanto já tenho comprometido no mês que vem?", "quanto gastei com mercado nos últimos meses?", "quanto gastei no pix?", "quanto foi no cartão do Itaú?", "posso gastar 200 num jantar?", "quanto gastei hoje?", "quais contas faltam pagar?"] },
+  { grupo: "Cartão", itens: ["meu cartão fecha dia 5 e vence dia 12", "meu cartão do Itaú fecha dia 25 e vence dia 3", "a fatura do cartão tá 650"] },
+  { grupo: "Categorias", itens: ["cria a categoria Pet", "ração é sempre Pet", "padaria é sempre Alimentação"] },
+  { grupo: "Corrigir", itens: ["desfazer", "apaga o gasto de 30 do mercado", "o uber de ontem foi 25, não 32", "apaga a conta fixa da academia"] },
+  { grupo: "Do seu jeito", itens: ["manda o resumo às 6h30", "para de mandar o resumo", "me chama de Rê", "saldo 1.090", "fecha o mês"] },
+  { grupo: "Como funciona", itens: ["o que é o livre?", "como funciona o guardar?", "como funciona o cartão?", "o que é dinheiro de passagem?", "como ligo o calendário?", "como confiro com o banco?"] },
+];
+
+interface Tema {
+  chaves: RegExp;
+  texto: string;
+}
+
+const TEMAS: Tema[] = [
+  {
+    chaves: /\b(livre|por dia|quanto posso gastar|numero verde|numero grande)\b/,
+    texto: "O *livre* é o que dá para gastar no mês sem mexer no guardado: o que entra, menos as contas (fixas, parcelas, faturas e avulsas), menos a parte de guardar, menos os gastos do dia a dia já anotados. Dividido pelos dias que faltam, vira o *por dia*. Num mês que ainda vem, o mesmo número aparece como *previsto*.",
+  },
+  {
+    chaves: /\b(guardar|guardado|30|meta|reserva|poupar|poupanca)\b/,
+    texto: "A *meta de guardar* é a parte do que entra que fica separada antes de tudo (30% para começar; muda em Ajustes → Regras do controle). O livre já desconta essa parte. Quando guardar de fato, mande *guardei 500*. A *reserva* é quanto você já guardou contado em meses de contas: a meta é ter alguns meses guardados.",
+  },
+  {
+    chaves: /\b(cartao|fatura|credito|fechamento|vencimento)\b/,
+    texto: "Cada compra no cartão entra na fatura do mês em que vence (pelo fechamento) e não soma duas vezes: a fatura vira uma conta a pagar no mês do vencimento. Cadastre com *meu cartão fecha dia 5 e vence dia 12*. Tem mais de um? *meu cartão do Itaú fecha dia 25 e vence dia 3*, e depois *jantar 120 no cartão do Itaú*.",
+  },
+  {
+    chaves: /\b(passagem|repasse|nao e meu|de outra pessoa)\b/,
+    texto: "*Dinheiro de passagem* é o que entra na sua conta mas é de outra pessoa e vai para ela (um Pix para repassar, uma vaquinha). Ele não conta como ganho nem como gasto. Mande, por exemplo, *os 200 da Ana são para a minha mãe*.",
+  },
+  {
+    chaves: /\b(calendario|agenda|google|icloud|iphone|mac)\b/,
+    texto: "Ajustes → Calendário → *Ligar o calendário*. Depois toque em *Adicionar ao iPhone ou Mac* ou *Google Agenda*. Aparecem as contas, as faturas e os ganhos do mês e dos dois seguintes, com aviso às 9h no dia. É só leitura: pagar continua sendo aqui.",
+  },
+  {
+    chaves: /\b(fechar|fecha o mes|fechamento do mes|virar o mes|mes acabou)\b/,
+    texto: "Quando o mês acaba e o livre que sobrou foi gasto sem anotar, mande *fecha o mês*: o app lança a diferença como gasto e o mês seguinte começa certo. Se sobrou dinheiro de verdade, toque em *Sobrou* no aviso que aparece no Mês: ele passa para o mês seguinte.",
+  },
+  {
+    chaves: /\b(saldo|conferir|confiro|banco bate|bater com o banco)\b/,
+    texto: "Mande *saldo 1.090* com a soma das suas contas no banco (ou separado: *saldo Itaú 300, Nubank 790*). O app compara com o que esperava e mostra a diferença; se faltou anotar algo, *lançar diferença* lança de uma vez.",
+  },
+  {
+    chaves: /\b(categoria|categorias|regra|regras)\b/,
+    texto: "A categoria sai sozinha pelo nome do gasto. Crie as suas (*cria a categoria Pet*) e regras (*ração é sempre Pet*): tudo com aquele nome vai para lá, inclusive o que já estava anotado. Para ver e apagar: Ajustes → Categorias e regras.",
+  },
+  {
+    chaves: /\b(resumo|manha|aviso|avisos|lembrete|lembretes|notificac)\b/,
+    texto: "O *resumo da manhã* chega às 8h com o livre do dia e as contas que vencem. Mude a hora com *manda o resumo às 6h30*, ou pare com *para de mandar o resumo*. Os lembretes do dia ficam em Ajustes → Notificações.",
+  },
+  {
+    chaves: /\b(plano|proximos meses|meses que vem|futuro)\b/,
+    texto: "O *Plano* mostra os próximos meses: o que entra, as contas que já se sabe (fixas, parcelas e faturas) e quanto sobra em cada um. Pergunte também: *quanto já tenho comprometido no mês que vem?*",
+  },
+  {
+    chaves: /\b(foto|comprovante|nota|extrato|pdf|print)\b/,
+    texto: "Mande a *foto do comprovante* ou da nota pelo botão da câmera: eu leio o valor, o lugar e o dia. O *extrato do banco* (PDF, print ou o texto colado) serve para achar as contas e os ganhos que se repetem e lançar os gastos do mês que faltam.",
+  },
+  {
+    chaves: /\b(desfazer|errei|errado|corrigir|apagar)\b/,
+    texto: "Errou? *desfazer* tira o último lançamento. Para mexer num que já passou: *apaga o gasto de 30 do mercado* ou *o uber de ontem foi 25, não 32*. Na tela, toque no lançamento para editar.",
+  },
+  {
+    chaves: /\b(somar|soma|selecionar|selecionados)\b/,
+    texto: "Em Lançamentos e no Mês, toque em *Somar* e depois nos lançamentos que quer juntar: a soma aparece embaixo.",
+  },
+];
+
+const RESUMO_PEDIDOS = `Dá para pedir quase tudo do seu jeito. Alguns exemplos:
+
+*Gastos* · almoço 32 no pix · tênis 299 no cartão em 3x
+*Contas* · paguei a luz · me lembra de pagar o IPVA dia 20, 1.340
+*Perguntas* · quais os meus 3 maiores gastos? · compara com o mês passado · quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
+*Categorias* · cria a categoria Pet · ração é sempre Pet
+*Como funciona* · o que é o livre? · como funciona o cartão?
+
+No app, toque em *O que posso pedir* embaixo da conversa para ver a lista toda e buscar.`;
+
+/** "o que posso pedir?", "o que é o livre?", "como ligo o calendário?" */
+export function explicar(tema: string | null): string {
+  const f = fold(tema ?? "").trim();
+  if (!f || /^(pedir|fazer|perguntar|mandar|comandos?)$/.test(f)) return RESUMO_PEDIDOS;
+  const achado = TEMAS.find((t) => t.chaves.test(f));
+  if (achado) return achado.texto;
+  return `Ainda não sei explicar isso direito. ${RESUMO_PEDIDOS}`;
+}

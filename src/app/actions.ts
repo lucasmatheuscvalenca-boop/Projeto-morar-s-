@@ -19,7 +19,7 @@ import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
 import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
-import { isCategoria } from "@/lib/categorias";
+import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
 import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
 import { money, parseValorCampo } from "@/lib/money";
@@ -42,10 +42,7 @@ const int = (f: FormData, k: string) => {
 };
 const done = () => revalidatePath("/", "layout");
 /** Categoria escolhida no formulário; vazio = automática. */
-const cat = (f: FormData) => {
-  const c = str(f, "categoria");
-  return isCategoria(c) ? c : null;
-};
+const cat = (f: FormData, proprias?: string[]) => categoriaValida(str(f, "categoria"), proprias);
 
 // ───────── login ─────────
 
@@ -261,7 +258,7 @@ export async function addBillAction(f: FormData) {
   const month = isMonthKey(str(f, "month")) ? str(f, "month") : /^\d{4}-\d{2}-\d{2}$/.test(data) ? monthKeyOf(data) : monthKeyOf(todayISO());
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data) ? parseISO(data).d : int(f, "dia");
   await act("app", `Lançado: ${conta}`, (d) =>
-    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f), parcelas: int(f, "parcelas") }),
+    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f, d.categoriasProprias), parcelas: int(f, "parcelas") }),
   );
   await avisarLimites(month).catch(() => []);
   done();
@@ -273,7 +270,7 @@ export async function saveBillAction(f: FormData) {
   const valor = parseValorCampo(f.get("valor"));
   if (!id || valor == null) return;
   await act("app", `Conta editada: ${str(f, "conta")}`, (d) =>
-    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}), ...formaDoForm(f) }),
+    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f, d.categoriasProprias), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}), ...formaDoForm(f) }),
   );
   const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
   if (mes) await avisarLimites(mes).catch(() => []);
@@ -322,7 +319,7 @@ export async function saveRecurringAction(f: FormData) {
     tipo: semana == null && parcelas && parcelas > 0 ? "Parcela" : "Fixa",
     dia: semana == null ? int(f, "dia") : null,
     semana,
-    categoria: cat(f),
+    categoria: cat(f, (await readDoc()).categoriasProprias),
   });
   done();
 }
@@ -666,13 +663,16 @@ export async function startMonthAction(f: FormData) {
 // ───────── categorias: limite por mês ─────────
 
 export async function saveLimiteAction(f: FormData) {
-  const c = str(f, "categoria");
-  if (!isCategoria(c)) return;
   const v = parseValorCampo(f.get("limite"));
+  let ok = false;
   await mutate((d) => {
+    const c = categoriaValida(str(f, "categoria"), d.categoriasProprias);
+    if (!c) return;
+    ok = true;
     if (v && v > 0) d.limites[c] = v;
     else delete d.limites[c];
   });
+  if (!ok) return;
   await avisarLimites(monthKeyOf(todayISO())).catch(() => []);
   done();
 }
@@ -883,7 +883,7 @@ export async function virarFixaAction(f: FormData) {
     const c = str(f, "categoria");
     d.recurring.push({
       id: nextId(d, "recurring"), conta, valor, inicio: `${addMonths(monthKeyOf(hoje), 1)}-01`, parcelas: null, tipo: "Fixa",
-      dia: int(f, "dia"), ordem: d.recurring.length + 1, ...(isCategoria(c) ? { categoria: c } : {}),
+      dia: int(f, "dia"), ordem: d.recurring.length + 1, ...(categoriaValida(c, d.categoriasProprias) ? { categoria: categoriaValida(c, d.categoriasProprias)! } : {}),
     });
     d.sugestoesIgnoradas = [...d.sugestoesIgnoradas, str(f, "chave")].slice(-200);
   });
@@ -1050,6 +1050,55 @@ export async function guardarNoPlanoAction(f: FormData) {
       if (row) row.guardado = Math.round(((row.guardado ?? 0) + valor) * 100) / 100;
     }
     ops.log(d, "app", `Guardado no plano ${m.nome}: ${money(valor)}`, undo);
+  });
+  done();
+}
+
+// ───────── categorias próprias e regras ─────────
+
+const NOME_CAT_MAX = 24;
+
+export async function addCategoriaAction(f: FormData) {
+  const nome = str(f, "nome").replace(/\s+/g, " ").slice(0, NOME_CAT_MAX).trim();
+  if (!nome) return;
+  await mutate((d) => {
+    if (categoriaValida(nome, d.categoriasProprias)) return;
+    d.categoriasProprias = [...(d.categoriasProprias ?? []), nome.charAt(0).toUpperCase() + nome.slice(1)].slice(0, 30);
+  });
+  done();
+}
+
+/** Apaga uma categoria criada pela pessoa: o que estava nela volta para a automática. */
+export async function apagarCategoriaAction(f: FormData) {
+  const nome = str(f, "nome");
+  await mutate((d) => {
+    const proprias = d.categoriasProprias ?? [];
+    if (!proprias.includes(nome)) return;
+    d.categoriasProprias = proprias.filter((c) => c !== nome);
+    d.regrasCategoria = (d.regrasCategoria ?? []).filter((r) => r.categoria !== nome);
+    for (const b of d.bills) if (b.categoria === nome) b.categoria = null;
+    for (const r of d.recurring) if (r.categoria === nome) delete r.categoria;
+    delete d.limites[nome];
+  });
+  done();
+}
+
+export async function addRegraAction(f: FormData) {
+  const termo = str(f, "termo").replace(/\s+/g, " ").slice(0, 40).trim();
+  if (!termo) return;
+  await mutate((d) => {
+    const categoria = categoriaValida(str(f, "categoria"), d.categoriasProprias);
+    if (!categoria) return;
+    const outras = (d.regrasCategoria ?? []).filter((r) => r.termo.toLowerCase() !== termo.toLowerCase());
+    d.regrasCategoria = [...outras, { termo, categoria }].slice(-100);
+  });
+  done();
+}
+
+export async function apagarRegraAction(f: FormData) {
+  const termo = str(f, "termo");
+  await mutate((d) => {
+    d.regrasCategoria = (d.regrasCategoria ?? []).filter((r) => r.termo !== termo);
   });
   done();
 }

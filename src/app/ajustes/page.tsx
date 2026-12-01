@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction } from "@/app/actions";
+import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -24,6 +24,8 @@ import { ImportForm } from "./ImportForm";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AUDIOS_POR_MES } from "@/lib/stt";
+import { todasCategorias } from "@/lib/categorias";
+import { CatIcon } from "@/components/CatIcon";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +66,9 @@ export default async function Ajustes() {
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   const saude = doc.saude ?? {};
   const cartoesCfg = listaCartoes(s);
+  const proprias = doc.categoriasProprias ?? [];
+  const regrasCat = doc.regrasCategoria ?? [];
+  const todasCat = todasCategorias(proprias);
   const abertura = doc.lembretes.semResumo ? "off" : `${String(doc.lembretes.abertura?.h ?? 8).padStart(2, "0")}:${String(doc.lembretes.abertura?.m ?? 0).padStart(2, "0")}`;
   const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
   const semBackup = horasSemBackup(doc);
@@ -347,6 +352,55 @@ export default async function Ajustes() {
         </form>
         <div className="btns" style={{ marginTop: 10 }}>
           <Link href="/contas" className="btn small">Contas fixas e parcelas</Link>
+        </div>
+      </div></details>
+
+      <details className="bloco" id="categorias"><summary><span>Categorias e regras</span><span className="dir">{proprias.length || regrasCat.length ? [proprias.length ? `${proprias.length} ${proprias.length === 1 ? "sua" : "suas"}` : "", regrasCat.length ? `${regrasCat.length} ${regrasCat.length === 1 ? "regra" : "regras"}` : ""].filter(Boolean).join(" · ") : "as do app"}</span></summary><div className="dentro">
+        <div className="card stack small">
+          <div className="muted">Crie categorias suas e diga para onde vai cada gasto. Pela conversa também: “cria a categoria Pet” ou “padaria é sempre Mercado”.</div>
+          <div className="cat-chips">
+            {todasCat.map((c) => (
+              <span className="cat-chip" key={c}>
+                <CatIcon cat={c} size={22} />
+                <span>{c}</span>
+                {proprias.includes(c) && (
+                  <form action={apagarCategoriaAction}>
+                    <input type="hidden" name="nome" value={c} />
+                    <button className="cat-x" aria-label={`Apagar a categoria ${c}`}>×</button>
+                  </form>
+                )}
+              </span>
+            ))}
+          </div>
+          <form action={addCategoriaAction} className="row" style={{ flexWrap: "wrap" }}>
+            <input className="input grow" name="nome" placeholder="Nova categoria (ex.: Pet)" maxLength={24} required />
+            <button className="btn small">Criar</button>
+          </form>
+          <div className="sec-rot">Regras</div>
+          {regrasCat.length > 0 ? (
+            <div className="list">
+              {regrasCat.map((r) => (
+                <form action={apagarRegraAction} className="item" key={r.termo}>
+                  <input type="hidden" name="termo" value={r.termo} />
+                  <CatIcon cat={r.categoria} size={22} />
+                  <div className="grow">“{r.termo}” vai para <b>{r.categoria}</b></div>
+                  <button className="btn small danger">Tirar</button>
+                </form>
+              ))}
+            </div>
+          ) : (
+            <div className="muted">Nenhuma ainda. Sem regra, a categoria sai pelo nome do gasto.</div>
+          )}
+          <form action={addRegraAction} className="fields">
+            <label className="field"><span>Quando o nome tiver</span><input className="input" name="termo" placeholder="padaria, ração, Uber…" maxLength={40} required /></label>
+            <label className="field"><span>Vai para</span>
+              <select className="input" name="categoria" defaultValue="">
+                <option value="" disabled>Escolha</option>
+                {todasCat.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <button className="btn small primary full" style={{ justifySelf: "start" }}>Salvar regra</button>
+          </form>
         </div>
       </div></details>
 

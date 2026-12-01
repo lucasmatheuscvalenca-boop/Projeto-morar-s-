@@ -8,6 +8,19 @@ import { IconCamera, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 import { MODELO_CADASTRO } from "@/lib/modelo";
 import { EVENTO_ANEL } from "./AnelAnimado";
+import { MarcaIcon } from "./CatIcon";
+import { PEDIDOS } from "@/lib/ajuda";
+import { money } from "@/lib/money";
+import { fold } from "@/lib/text";
+
+/** Com o recibo na tela, as linhas "Anotado: …" do texto ficam repetidas: saem da bolha (no WhatsApp continuam). */
+const semAnotado = (t: string) =>
+  t
+    .split("\n")
+    .filter((l) => !/^Anotado: /.test(l) && !/^No cartão: entra na fatura/.test(l))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
 type Conversa = Awaited<ReturnType<typeof conversaAction>>;
 
@@ -54,6 +67,8 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const [temTexto, setTemTexto] = useState(false);
   const [gravando, setGravando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [pedir, setPedir] = useState(false);
+  const [busca, setBusca] = useState("");
   const router = useRouter();
   // anotado sem internet: fica guardado no celular e vai sozinho quando a conexão voltar
   const [fila, setFila] = useState<ItemFila[]>([]);
@@ -255,8 +270,25 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           <div className="chat-vazio">Escreva do seu jeito: “almocei 32 no japa”, “paguei o telefone”, {conversa.clt ? "“recebi o salário”" : "“recebi 900 do Dr. Silva”"}, “quanto gastei com mercado?”.</div>
         )}
         {msgs.map((m, i) => (
-          <div key={i} className={`bolha ${m.de === "voce" ? "eu" : "app"}`}>
-            <div className="texto">{m.de === "voce" ? m.texto : <ComValores texto={m.texto.replace(/[*_]/g, "")} />}</div>
+          <div key={i} className={`bolha ${m.de === "voce" ? "eu" : "app"} ${m.recibos?.length ? "com-recibo" : ""}`}>
+            {m.recibos?.length ? (
+              <div className="recibos">
+                {m.recibos.map((r, j) => (
+                  <div className="recibo" key={j}>
+                    <MarcaIcon nome={r.conta} cat={r.cat} size={36} />
+                    <div className="rc-meio">
+                      <b>{r.conta}</b>
+                      <span>{[r.cat, r.como, r.parcelas ? `${r.parcelas}x` : ""].filter(Boolean).join(" · ")}</span>
+                    </div>
+                    <div className="rc-valor num">{money(r.valor)}</div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {(() => {
+              const t = m.de === "voce" ? m.texto : (m.recibos?.length ? semAnotado(m.texto.replace(/[*_]/g, "")) : m.texto.replace(/[*_]/g, ""));
+              return t ? <div className="texto">{m.de === "voce" ? t : <ComValores texto={t} />}</div> : null;
+            })()}
             <div className="meta">
               {hora(m.at)}
               {m.via === "whatsapp" ? " · WhatsApp" : ""}
@@ -302,6 +334,29 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           <button type="button" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
         ))}
       </div>
+      {pedir && (
+        <div className="pedir" role="dialog" aria-label="O que posso pedir">
+          <div className="pedir-topo">
+            <input className="input" type="search" placeholder="Buscar: cartão, pix, categoria…" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
+            <button type="button" className="linkbtn" onClick={() => { setPedir(false); setBusca(""); }}>Fechar</button>
+          </div>
+          <div className="pedir-lista">
+            {(() => {
+              const q = fold(busca).trim();
+              const grupos = PEDIDOS.map((g) => ({ ...g, itens: q ? g.itens.filter((x) => fold(x).includes(q) || fold(g.grupo).includes(q)) : g.itens })).filter((g) => g.itens.length);
+              if (!grupos.length) return <div className="muted pedir-vazio">Nada com “{busca}”. Escreva do seu jeito: eu tento entender.</div>;
+              return grupos.map((g) => (
+                <div key={g.grupo} className="pedir-grupo">
+                  <div className="pedir-rot">{g.grupo}</div>
+                  {g.itens.map((x) => (
+                    <button type="button" key={x} onClick={() => { setPedir(false); setBusca(""); escrever(x); }}>{x}</button>
+                  ))}
+                </div>
+              ));
+            })()}
+          </div>
+        </div>
+      )}
       {aviso && <div className="notice conv-aviso">{aviso}</div>}
       <form
         ref={form}
@@ -377,7 +432,10 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         ) : (
           <span />
         )}
-        <Link href="/novo" className="linkbtn">Formulário completo</Link>
+        <span className="conv-pe-dir">
+          <button type="button" className="linkbtn" onClick={() => setPedir((v) => !v)} aria-expanded={pedir}>O que posso pedir</button>
+          <Link href="/novo" className="linkbtn">Formulário</Link>
+        </span>
       </div>
     </>
   );

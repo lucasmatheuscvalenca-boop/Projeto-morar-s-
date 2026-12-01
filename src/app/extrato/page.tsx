@@ -1,11 +1,12 @@
 import { BillEdit, IncomeEdit } from "@/components/forms";
+import { Somar } from "@/components/Somar";
 import { MarcaIcon } from "@/components/CatIcon";
 import { ExtratoFiltro } from "@/components/ExtratoFiltro";
 import { Folha } from "@/components/Folha";
 import { IconWhats } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
-import { CATEGORIAS } from "@/lib/categorias";
+import { catsDe, todasCategorias } from "@/lib/categorias";
 import { daysInMonth, isoDate, monthLabel, parseISO } from "@/lib/dates";
 import { cartaoDaCompra, listaCartoes, NOME_FORMA, type BillView, type IncomeView } from "@/lib/finance";
 import { money } from "@/lib/money";
@@ -25,8 +26,9 @@ const dataDe = (month: string, dia: number | null) => {
 
 /** Todos os lançamentos, com busca e filtros. */
 export default async function Extrato() {
-  const { c, ds } = await getComputed();
+  const { c, ds, doc } = await getComputed();
   const cartoes = listaCartoes(ds.settings);
+  const cats = catsDe(doc);
   const meses = c.months.filter((m) => m.status !== "futuro").slice(-12).reverse();
   const linhas: Linha[] = [];
   for (const m of meses) {
@@ -43,9 +45,10 @@ export default async function Extrato() {
       <TopBar titulo="Lançamentos" voltar="/" />
       <div className="sub-lados">
       <aside className="sub-lado">
-        <ExtratoFiltro meses={meses.map((m) => ({ key: m.key, nome: monthLabel(m.key) }))} categorias={[...CATEGORIAS]} />
+        <ExtratoFiltro meses={meses.map((m) => ({ key: m.key, nome: monthLabel(m.key) }))} categorias={todasCategorias(cats.proprias)} />
       </aside>
       <div className="ext-lista">
+        <div className="somar-linha"><Somar alvo=".ext-lista" item=".ext-item" /></div>
         {[...grupos.entries()].map(([dia, ls]) => (
           <section className="ext-grupo" key={dia}>
             <div className="dia-h">{titulo(dia)}</div>
@@ -64,7 +67,7 @@ export default async function Extrato() {
                         </>
                       }
                     >
-                      <BillEdit b={l.b} cartoes={cartoes} />
+                      <BillEdit b={l.b} cartoes={cartoes} cats={cats} />
                     </Folha>
                   </div>
                 ) : (

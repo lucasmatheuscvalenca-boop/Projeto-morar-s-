@@ -5,7 +5,7 @@ import {
   addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast,
   monthShort, nationalHolidays, networkDays, parseISO,
 } from "./dates";
-import { categorizar } from "./categorias";
+import { categorizar, categorizarCom, type RegraCat } from "./categorias";
 import { r2 } from "./money";
 
 export const TIPOS_GANHO = ["Fixo", "Comissão", "Bônus", "Saldo anterior", "Outro"] as const;
@@ -148,6 +148,8 @@ export interface Dataset {
   settings: Settings;
   /** Faturas do cartão já pagas, pelo mês do vencimento. */
   faturasPagas?: Record<string, boolean>;
+  /** As regras de categoria da pessoa ("padaria" → Mercado). */
+  regras?: RegraCat[];
 }
 
 export interface IncomeView extends Income {
@@ -328,7 +330,8 @@ export function datasNoMes(semana: number, key: string, inicio: string): string[
   return out;
 }
 
-export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid">, key: string, today: string): RecurringItemView[] {
+export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid" | "regras">, key: string, today: string): RecurringItemView[] {
+  const regras = ds.regras;
   const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
   const out: RecurringItemView[] = [];
   for (const r of [...ds.recurring].sort(byOrder)) {
@@ -347,7 +350,7 @@ export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid
       ...(vezes != null ? { vezes } : {}),
       pago,
       status: billStatus(pago, r.dia, key, today),
-      cat: r.categoria || categorizar(r.conta),
+      cat: r.categoria || categorizarCom(r.conta, regras),
     });
   }
   return out;
@@ -405,7 +408,7 @@ export function mesDaFatura(data: string, cfg: Pick<CartaoConfig, "fechamento" |
 }
 
 /** Distribui as compras no cartão (a partir de `desde`) pelas faturas, já com as parcelas. */
-export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig): Map<string, FaturaItem[]> {
+export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig, regras?: RegraCat[]): Map<string, FaturaItem[]> {
   const out = new Map<string, FaturaItem[]>();
   for (const b of bills) {
     if (!b.noCartao) continue;
@@ -418,7 +421,7 @@ export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig): Map<string, F
       const valor = i === n - 1 ? r2(b.valor - base * (n - 1)) : base;
       const k = addMonths(primeira, i);
       const xs = out.get(k) ?? [];
-      xs.push({ conta: b.conta, valor, parcela: n > 1 ? `${i + 1}/${n}` : null, data, cat: b.categoria || categorizar(b.conta), billId: b.id });
+      xs.push({ conta: b.conta, valor, parcela: n > 1 ? `${i + 1}/${n}` : null, data, cat: b.categoria || categorizarCom(b.conta, regras), billId: b.id });
       out.set(k, xs);
     }
   }
@@ -433,7 +436,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
   const byKey = new Map<string, MonthView>();
   const cartoes = listaCartoes(s);
   // as compras de cada cartão viram as faturas daquele cartão
-  const porCartao = cartoes.map((cart) => ({ cart, mapa: faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart) }));
+  const porCartao = cartoes.map((cart) => ({ cart, mapa: faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart, ds.regras) }));
 
   for (const m of months) {
     const key = m.key;
@@ -466,7 +469,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const billsMonth = ds.bills
       .filter((b) => b.month === key)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
-      .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: b.categoria || categorizar(b.conta) }));
+      .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: b.categoria || categorizarCom(b.conta, ds.regras) }));
     const avulsas: BillView[] = billsMonth.filter((b) => !b.noCartao);
     const comprasCartao = billsMonth.filter((b) => b.noCartao);
 

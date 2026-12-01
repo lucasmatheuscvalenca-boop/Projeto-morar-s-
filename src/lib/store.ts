@@ -11,6 +11,7 @@ import type { Bill, Income, MonthRow, Recurring, RecurringPaid, Settings } from 
 import { DEFAULT_SETTINGS } from "./finance";
 import { ADMIN, COOKIE, lerSessao } from "./auth";
 import type { Meta } from "./plano";
+import type { RegraCat } from "./categorias";
 
 export type UndoOp =
   | { op: "deleteBill"; id: number }
@@ -124,6 +125,10 @@ export interface Doc {
   metas: Meta[];
   /** Limite por mês de cada categoria de gasto. */
   limites: Record<string, number>;
+  /** Categorias criadas pela pessoa, além das do app ("Pet", "Bebê"). */
+  categoriasProprias?: string[];
+  /** Regras: o gasto que tiver o termo no nome vai sempre para a categoria ("padaria" → Mercado). */
+  regrasCategoria?: RegraCat[];
   /** Quantas vezes você atualizou por dia (para os lembretes). */
   atividade: { dias: Record<string, number>; ultima?: string; /** dia em que mandou "nada hoje" */ nadaEm?: string };
   lembretes: {
@@ -269,12 +274,25 @@ export interface ConferenciaSaldo {
   bancos?: { nome: string; valor: number }[];
 }
 
+/** O recibo de um gasto anotado pela conversa (aparece como um cartão na resposta). */
+export interface Recibo {
+  conta: string;
+  valor: number;
+  cat: string;
+  /** "pix", "cartão Itaú", "débito Nubank"… */
+  como?: string;
+  data: string;
+  parcelas?: number;
+}
+
 export interface MensagemConversa {
   de: "voce" | "banqueiro";
   texto: string;
   at: string;
   via: "app" | "whatsapp";
   claude?: boolean;
+  /** os gastos anotados nesta resposta */
+  recibos?: Recibo[];
 }
 
 export type ModoLembrete = "2h" | "3x" | "off";

@@ -33,6 +33,7 @@ export function datasetOf(d: Doc): Dataset {
     holidays: d.holidays,
     settings: d.settings,
     faturasPagas: d.faturasPagas,
+    regras: d.regrasCategoria ?? [],
   };
 }
 

@@ -17,6 +17,7 @@ const Acao = z.object({
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
     "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "resumo_horario", "apelido",
+    "categoria_nova", "regra_categoria", "maiores_gastos", "comparar_mes", "comprometido", "categoria_meses", "por_forma", "explicar",
   ]),
   valor: z.number().nullable(),
   descricao: z.string().nullable(),
@@ -26,7 +27,8 @@ const Acao = z.object({
   dia: z.number().nullable(),
   parcela_atual: z.number().nullable(),
   vencimento: z.number().nullable(),
-  categoria: z.enum(CATEGORIAS).nullable(),
+  /** uma das categorias da lista (as do app e as da pessoa) */
+  categoria: z.string().nullable(),
   /** apagar/corrigir: o que é o lançamento */
   alvo: z.enum(["ganho", "gasto", "conta_fixa"]).nullable(),
   /** corrigir: o valor certo e o nome certo */
@@ -132,6 +134,8 @@ export interface AiContext {
   clt?: boolean;
   /** o que já está anotado (para apagar e corrigir pelo nome certo) */
   anotados?: string[];
+  /** as categorias que valem (as do app e as da pessoa) */
+  categorias?: string[];
 }
 
 /**
@@ -170,6 +174,14 @@ Tipos de ação:
 - conta_avulsa: uma conta que vai vencer e ainda não foi paga, e que NÃO se repete todo mês (IPVA, IPTU, um boleto, uma vistoria): "me lembra de pagar o IPVA dia 20, 1.340". "descricao" é a conta, "valor" quanto (null se não disse) e "data" o dia do vencimento (AAAA-MM-DD; se o dia já passou neste mês, é o do mês que vem).
 - resumo_horario: ele quer o resumo da manhã em outra hora, ou parar, ou voltar ("manda o resumo às 6h30", "para de mandar o resumo"). "descricao" é a hora no formato HH:MM, ou "pausar", ou "voltar".
 - apelido: ele diz como quer ser chamado ("me chama de Rê"). "descricao" é o nome.
+- categoria_nova: ele quer criar uma categoria de gasto dele ("cria a categoria Pet"). "descricao" é o nome.
+- regra_categoria: ele quer que um tipo de gasto vá SEMPRE para uma categoria ("ração é sempre Pet", "joga tudo de padaria em Alimentação daqui pra frente"). "descricao" é o termo do nome do gasto ("ração") e "categoria" a categoria (da lista).
+- maiores_gastos: ele pergunta quais foram os maiores gastos ("onde mais gastei?", "top 5 gastos de novembro"). "valor" é quantos (null = 3); "data" é o dia 1 do mês perguntado (null = este mês).
+- comparar_mes: ele quer comparar os gastos deste mês com o mês passado ("tô gastando mais que no mês passado?").
+- comprometido: ele pergunta quanto de um mês que vem já está comprometido com contas, parcelas e faturas ("quanto já devo de janeiro?"). "data" é o dia 1 desse mês (null = o mês que vem).
+- categoria_meses: ele quer ver uma categoria ou um gasto mês a mês ("quanto gastei com mercado nos últimos meses?", "uber mês a mês"). "descricao" é a categoria ou o gasto; "valor" quantos meses (null = 4).
+- por_forma: ele pergunta quanto gastou numa forma de pagamento, num cartão ou num banco ("quanto foi no pix?", "quanto gastei no cartão do Itaú?", "quanto saiu do Nubank?"). Preencha "forma", "cartao" ou "banco"; "data" é o dia 1 do mês (null = este mês).
+- explicar: ele pergunta como o app funciona ou o que pode pedir ("o que é o livre?", "pra que serve a reserva?", "o que você faz?"). "descricao" é o assunto em poucas palavras ("livre", "reserva", "pedir").
 - desfazer: ele quer desfazer o último lançamento.
 - ajuda: cumprimento ou pedido de ajuda.
 - desconhecido: não dá para saber o que ele quer.
@@ -190,6 +202,7 @@ Regras:
 function promptDoDia(ctx: AiContext): string {
   return `Hoje é ${ctx.today} (ontem foi ${addDays(ctx.today, -1)}).
 
+Categorias (use só estas em "categoria"): ${(ctx.categorias?.length ? ctx.categorias : [...CATEGORIAS]).join(", ")}
 Contas em aberto este mês: ${ctx.contasEmAberto.length ? ctx.contasEmAberto.join("; ") : "nenhuma"}
 Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}${ctx.anotados?.length ? `
 Já anotado (para apagar e corrigir, use estes nomes): ${ctx.anotados.join("; ")}` : ""}${ctx.clt ? `
@@ -386,6 +399,37 @@ export async function aiParse(
         break;
       case "ajuda":
         intents.push({ kind: "ajuda" });
+        break;
+      case "categoria_nova":
+        if (desc) intents.push({ kind: "categoriaNova", nome: desc.slice(0, 24) });
+        break;
+      case "regra_categoria": {
+        const cat = (a.categoria ?? a.descricao_nova ?? "").trim();
+        if (desc && cat) intents.push({ kind: "regraCategoria", termo: desc.slice(0, 40), categoria: cat });
+        break;
+      }
+      case "maiores_gastos":
+        intents.push({ kind: "pergunta", tipo: "maiores", n: valor ? Math.max(1, Math.min(10, Math.round(valor))) : 3, mes: validDate(a.data) ? a.data!.slice(0, 7) : monthKeyOf(ctx.today) });
+        break;
+      case "comparar_mes":
+        intents.push({ kind: "pergunta", tipo: "comparar" });
+        break;
+      case "comprometido": {
+        const prox = monthKeyOf(addDays(`${monthKeyOf(ctx.today)}-28`, 7));
+        const mes = validDate(a.data) && a.data!.slice(0, 7) >= monthKeyOf(ctx.today) ? a.data!.slice(0, 7) : prox;
+        intents.push({ kind: "pergunta", tipo: "comprometido", mes });
+        break;
+      }
+      case "categoria_meses":
+        if (desc) intents.push({ kind: "pergunta", tipo: "categoriaMeses", filtro: desc, n: valor ? Math.max(2, Math.min(12, Math.round(valor))) : 4 });
+        break;
+      case "por_forma": {
+        const filtro = a.cartao?.trim() ? `cartao:${nomeBanco(a.cartao)}` : a.forma ? `forma:${a.forma}` : a.banco?.trim() ? `banco:${nomeBanco(a.banco)}` : null;
+        if (filtro) intents.push({ kind: "pergunta", tipo: "porForma", filtro, mes: validDate(a.data) ? a.data!.slice(0, 7) : monthKeyOf(ctx.today) });
+        break;
+      }
+      case "explicar":
+        intents.push({ kind: "explicar", tema: desc || null });
         break;
       default:
         intents.push({ kind: "desconhecido", texto: text });

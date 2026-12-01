@@ -20,6 +20,12 @@ const P: Record<string, React.ReactNode> = {
 /** Bolinha colorida com o ícone da categoria. */
 export function CatIcon({ cat, size = 30 }: { cat: string | null | undefined; size?: number }) {
   const v = visualDe(cat);
+  if (v.letra)
+    return (
+      <span className="cat-ic marca-ic" style={{ width: size, height: size, background: `var(--cat-${v.cor})`, fontSize: size * 0.46 }} aria-hidden="true">
+        {v.letra}
+      </span>
+    );
   return (
     <span className="cat-ic" style={{ width: size, height: size, background: `var(--cat-${v.cor})` }} aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{P[v.icone]}</svg>

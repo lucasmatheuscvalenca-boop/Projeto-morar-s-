@@ -47,6 +47,55 @@ export function isCategoria(s: string): s is Categoria {
   return (CATEGORIAS as readonly string[]).includes(s);
 }
 
+/** Regra da pessoa: o gasto que tiver este termo no nome vai sempre para esta categoria. */
+export interface RegraCat {
+  termo: string;
+  categoria: string;
+}
+
+const palavras = (t: string) => ` ${fold(t ?? "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+
+/** As categorias que valem: as do app e as criadas pela pessoa (Outros sempre no fim). */
+export function todasCategorias(proprias: readonly string[] = []): string[] {
+  const base: string[] = CATEGORIAS.filter((c) => c !== "Outros");
+  const extras: string[] = [];
+  for (const p of proprias) {
+    const nome = p.trim();
+    if (nome && fold(nome) !== "outros" && ![...base, ...extras].some((b) => fold(b) === fold(nome))) extras.push(nome);
+  }
+  return [...base, ...extras, "Outros"];
+}
+
+/** O nome certo de uma categoria (do app ou da pessoa), ou null se não existe. */
+export function categoriaValida(c: string | null | undefined, proprias: readonly string[] = []): string | null {
+  const f = fold(c ?? "").trim();
+  if (!f) return null;
+  return todasCategorias(proprias).find((x) => fold(x) === f) ?? null;
+}
+
+/** A regra que vale para um nome (o termo mais comprido vence: "uber eats" antes de "uber"). */
+export function regraDe(texto: string, regras: readonly RegraCat[] | null | undefined): RegraCat | null {
+  if (!regras?.length) return null;
+  const f = palavras(texto);
+  const ordem = [...regras].sort((a, b) => b.termo.length - a.termo.length);
+  return ordem.find((r) => palavras(r.termo).trim() && f.includes(palavras(r.termo))) ?? null;
+}
+
+/** As categorias e as regras de uma pessoa (para os formulários). */
+export interface CatsDaPessoa {
+  proprias: string[];
+  regras: RegraCat[];
+}
+export const catsDe = (d: { categoriasProprias?: string[]; regrasCategoria?: RegraCat[] }): CatsDaPessoa => ({
+  proprias: d.categoriasProprias ?? [],
+  regras: d.regrasCategoria ?? [],
+});
+
+/** A categoria automática: primeiro as regras da pessoa, depois as do app. */
+export function categorizarCom(texto: string, regras?: readonly RegraCat[] | null): string {
+  return regraDe(texto, regras)?.categoria ?? categorizar(texto);
+}
+
 /** Cor (token do CSS) e ícone de cada categoria, iguais no app inteiro. */
 export const CAT_VISUAL: Record<Categoria, { cor: string; icone: string }> = {
   Mercado: { cor: "verde", icone: "carrinho" },
@@ -64,6 +113,14 @@ export const CAT_VISUAL: Record<Categoria, { cor: string; icone: string }> = {
   Outros: { cor: "cinza", icone: "pontos" },
 };
 
-export function visualDe(cat: string | null | undefined) {
-  return CAT_VISUAL[(isCategoria(cat ?? "") ? cat : "Outros") as Categoria];
+const CORES_PROPRIAS = ["verde", "laranja", "azul", "anil", "ciano", "vermelho", "roxo", "turquesa", "rosa", "amarelo", "lilas"];
+
+/** O visual de uma categoria; as criadas pela pessoa ganham a primeira letra e uma cor que é sempre a mesma para o nome. */
+export function visualDe(cat: string | null | undefined): { cor: string; icone: string; letra?: string } {
+  if (cat && isCategoria(cat)) return CAT_VISUAL[cat];
+  const nome = (cat ?? "").trim();
+  if (!nome || fold(nome) === "outros") return CAT_VISUAL.Outros;
+  let h = 0;
+  for (const ch of fold(nome)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return { cor: CORES_PROPRIAS[h % CORES_PROPRIAS.length], icone: "", letra: nome.charAt(0).toUpperCase() };
 }

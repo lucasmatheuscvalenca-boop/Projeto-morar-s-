@@ -8,9 +8,9 @@ import { computeAll, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNo
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
-import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp, trimTail } from "./store";
+import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, fold, plain } from "./text";
-import { CATEGORIAS, categorizar } from "./categorias";
+import { categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 import { conferirSaldo } from "./saldo";
@@ -22,6 +22,8 @@ import { anotarFalhaClaude, claudeVoltou } from "./saude";
 import { bancoDoTexto, nomeBanco } from "./bancos";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { fecharMes, mesParaFechar } from "./fechar";
+import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, porForma } from "./perguntas";
+import { explicar } from "./ajuda";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
@@ -51,6 +53,11 @@ resumo · contas · a receber · gastos
 quanto gastei esse mês? · quanto gastei com mercado?
 quanto gastei hoje? · e a minha meta?
 posso gastar 200 num jantar?
+quais os meus 3 maiores gastos? · compara com o mês passado
+quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
+
+*Categorias*
+cria a categoria Pet · ração é sempre Pet
 
 *Foto ou PDF*
 mande a foto do comprovante ou da nota: eu leio o valor, o lugar e os itens
@@ -147,7 +154,7 @@ const barra = (r: number) => {
 };
 
 /** "quanto gastei esse mês?" e "quanto gastei com mercado?" */
-function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?: string): string {
+function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?: string, d?: Pick<Doc, "categoriasProprias" | "regrasCategoria">): string {
   const mes = m.label.split(" ")[0].toLowerCase();
   const lim = (cat: string, total: number) => {
     const l = limites[cat];
@@ -155,9 +162,11 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
   };
   if (filtro) {
     const f = fold(filtro).trim();
+    const todas = todasCategorias(d?.categoriasProprias);
+    const auto = categorizarCom(filtro, d?.regrasCategoria);
     const cat =
-      CATEGORIAS.find((c) => fold(c) === f || fold(c).startsWith(f) || f.startsWith(fold(c))) ??
-      (categorizar(filtro) !== "Outros" ? categorizar(filtro) : undefined);
+      todas.find((c) => fold(c) === f || fold(c).startsWith(f) || f.startsWith(fold(c))) ??
+      (auto !== "Outros" ? auto : undefined);
     if (cat) {
       const g = m.porCategoria.find((x) => x.categoria === cat);
       if (!g || g.total <= 0.004) return `Nada em *${cat}* em ${mes} até agora.${limites[cat] ? ` O limite é ${money(limites[cat])}.` : ""}`;
@@ -230,6 +239,8 @@ interface Step {
   month?: string;
   /** Item de cadastro (conta fixa, parcela, ganho fixo): vai para o resumo do cadastro, não vira uma linha solta. */
   cadastro?: { grupo: "conta" | "ganho"; texto: string; mensal: number; nome: string; passou: boolean };
+  /** Gasto anotado: o recibo que aparece na conversa do app */
+  recibo?: Recibo;
 }
 
 const ativaNoMes = (r: Recurring, key: string) => {
@@ -318,7 +329,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
+const MUDA = new Set(["categoriaNova", "regraCategoria", "contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -454,7 +465,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.tipo === "contas") return contasTexto(cur);
       if (it.tipo === "receber") return receberTexto(cur);
       if (it.tipo === "gastos") return gastosTexto(cur);
-      if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro);
+      if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro, d);
       if (it.tipo === "hoje") return hojeTexto(cur, today);
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
       return resumoTexto(cur, clt, today);
@@ -551,9 +562,13 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const noCartao = it.noCartao || it.forma === "credito" || Boolean(it.cartao);
       const cart = noCartao && it.cartao ? bestMatch(it.cartao, cartoes, (x) => x.nome) : null;
       const naoAchou = noCartao && it.cartao && !cart && cartoes.length > 0;
+      const catAuto = categorizarCom(it.descricao, d.regrasCategoria);
+      const catDita = it.categoria ? categoriaValida(it.categoria, d.categoriasProprias) : null;
+      // a regra da pessoa vale mais que o palpite do Claude
+      const catEscolhida = catDita && catDita !== catAuto && !regraDe(it.descricao, d.regrasCategoria) ? catDita : null;
       const undo = ops.addBill(d, {
         month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao, origem: source, parcelas: it.parcelas ?? null,
-        ...(it.categoria && it.categoria !== categorizar(it.descricao) ? { categoria: it.categoria } : {}),
+        ...(catEscolhida ? { categoria: catEscolhida } : {}),
         ...(it.forma || noCartao ? { forma: it.forma ?? "credito" } : {}),
         ...(it.banco ? { banco: it.banco } : {}),
         ...(cart && cart.id !== "principal" ? { cartaoId: cart.id } : {}),
@@ -562,7 +577,9 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const px = noCartao && it.parcelas && it.parcelas > 1 ? ` em ${it.parcelas}x de ${money(r2(it.valor / it.parcelas))}` : "";
       const como = noCartao ? (cartoes.length > 1 && (cart ?? cartoes[0]) && (cart ?? cartoes[0]).nome !== "Cartão" ? ` · cartão ${(cart ?? cartoes[0]).nome}` : " · no cartão") : it.forma ? ` · ${NOME_FORMA[it.forma]}${it.banco ? ` ${it.banco}` : ""}` : it.banco ? ` · ${it.banco}` : "";
       const aviso = naoAchou ? `\nNão achei o cartão ${it.cartao}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${it.cartao} fecha dia 20 e vence dia 27*.` : noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : "";
-      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${it.categoria ?? categorizar(it.descricao)})${como}${quando}${aviso}`, undo, month };
+      const cat = catEscolhida ?? catAuto;
+      const recibo: Recibo = { conta: it.descricao, valor: it.valor, cat, data: it.data, ...(como ? { como: como.replace(/^ · /, "") } : {}), ...(noCartao && it.parcelas && it.parcelas > 1 ? { parcelas: it.parcelas } : {}) };
+      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${cat})${como}${quando}${aviso}`, undo, month, recibo };
     }
     case "pagar": {
       const month = monthKeyOf(it.data);
@@ -657,6 +674,38 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const hora = `${h}h${h === it.h && it.m ? String(it.m).padStart(2, "0") : ""}`;
       return `Combinado: o resumo da manhã chega às *${hora}*${h !== it.h ? " (o resumo da manhã vai das 5h às 11h)" : ""}.`;
     }
+    case "categoriaNova": {
+      const nome = it.nome.replace(/[*_~`]/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
+      if (!nome) return "Qual o nome da categoria? Por exemplo: *cria a categoria Pet*.";
+      const ja = categoriaValida(nome, d.categoriasProprias);
+      if (ja) return `A categoria *${ja}* já existe. Para mandar gastos para ela: *${ja === "Outros" ? "padaria" : "ração"} é sempre ${ja}*.`;
+      d.categoriasProprias = [...(d.categoriasProprias ?? []), nome.charAt(0).toUpperCase() + nome.slice(1)].slice(0, 30);
+      const criada = d.categoriasProprias[d.categoriasProprias.length - 1];
+      return `Categoria *${criada}* criada. Para os gastos irem sozinhos para ela, mande uma regra: *ração é sempre ${criada}*. Também dá para escolher ao editar um gasto.`;
+    }
+    case "regraCategoria": {
+      const termo = it.termo.replace(/[*_~`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+      const cat = categoriaValida(it.categoria, d.categoriasProprias);
+      if (!cat) return `Não tenho a categoria *${it.categoria}*. Para criar: *cria a categoria ${it.categoria}*. As que existem: ${todasCategorias(d.categoriasProprias).join(", ")}.`;
+      if (!termo) return "Qual nome vai sempre para essa categoria? Por exemplo: *padaria é sempre Alimentação*.";
+      d.regrasCategoria = [...(d.regrasCategoria ?? []).filter((r) => fold(r.termo) !== fold(termo)), { termo, categoria: cat }].slice(-100);
+      // o que já estava anotado (sem categoria escolhida à mão) muda junto
+      const afetados = d.bills.filter((b) => !b.categoria && regraDe(b.conta, d.regrasCategoria)?.categoria === cat).length;
+      return `Combinado: tudo com “${termo}” no nome vai para *${cat}*.${afetados ? ` Já mudei ${afetados === 1 ? "1 lançamento que estava anotado" : `${afetados} lançamentos que estavam anotados`}.` : ""}`;
+    }
+    case "pergunta": {
+      if (it.tipo === "maiores") return maioresGastos(c, it.mes ?? cur.key, it.n ?? 3);
+      if (it.tipo === "comparar") return compararComPassado(c, today);
+      if (it.tipo === "comprometido") {
+        const mes = it.mes ?? addMonths(cur.key, 1);
+        const m = mesCalculado(c, datasetOf(d), mes, today);
+        return m ? comprometido(m, d.settings.metaGuardar) : `Ainda não consigo ver ${monthName(mes).toLowerCase()}.`;
+      }
+      if (it.tipo === "categoriaMeses") return categoriaMesAMes(c, it.filtro ?? "", it.n ?? 4, today, d);
+      return porForma(c, it.mes ?? cur.key, it.filtro ?? "", d.settings);
+    }
+    case "explicar":
+      return explicar(it.tema);
     case "apelido": {
       const nome = it.nome.replace(/[*_~`]/g, "").trim().slice(0, 30);
       if (!nome) return "Como quer que eu te chame?";
@@ -1036,7 +1085,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
   else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
@@ -1049,10 +1098,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (docAdmin.saude?.claude?.falhas) await claudeVoltou();
   };
   let rotulo = opts.rotulo;
-  const registrar = async (reply: string) => {
+  const registrar = async (reply: string, recibos?: Recibo[]) => {
     const agora = new Date().toISOString();
     await mutate((d) => {
-      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude }], 120);
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude, ...(recibos?.length ? { recibos: recibos.slice(0, 12) } : {}) }], 120);
     }).catch(() => {});
   };
   if (opts.anexo && !(ai.ligado && ai.key)) {
@@ -1104,6 +1153,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           ganhos: cur0.incomes.map((i) => i.descricao),
           clt,
           anotados: anotadosParaIa(c0, cur0, doc),
+          categorias: todasCategorias(doc.categoriasProprias),
         },
         { apiKey: ai.key, model: opts.anexo ? MODELO_LEITURA : ai.model, anexo: opts.anexo },
       );
@@ -1279,6 +1329,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const lines: string[] = [];
     const undo: UndoOp[] = [];
     const cadastro: NonNullable<Step["cadastro"]>[] = [];
+    const recibos: Recibo[] = [];
     const doExtrato: { grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] = [];
     let posCadastro = -1;
     let touched: string | undefined;
@@ -1303,6 +1354,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           cadastro.push(r.cadastro);
           if (gruposExtrato) doExtrato.push({ grupo: r.cadastro.grupo, nome: r.cadastro.nome, texto: r.cadastro.texto, undo: r.undo });
         } else lines.push(r.line);
+        if (r.recibo) recibos.push(r.recibo);
         undo.push(...r.undo);
         touched = r.month ?? touched;
       }
@@ -1317,7 +1369,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
     const cf = computeAll(datasetOf(d), today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
-    return { lines, changed: undo.length > 0, fm };
+    return { lines, changed: undo.length > 0, fm, recibos };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind));
@@ -1346,6 +1398,6 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     reply += footer(out.fm);
     if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;
   }
-  await registrar(reply);
+  await registrar(reply, out.recibos);
   return { reply, changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

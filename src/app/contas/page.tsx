@@ -5,13 +5,13 @@ import { DIAS_SEMANA, type Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
 import { TopBar } from "@/components/TopBar";
 import { CategoriaSelect } from "@/components/forms";
-import { categorizar } from "@/lib/categorias";
+import { categorizarCom, catsDe, type CatsDaPessoa } from "@/lib/categorias";
 
 export const dynamic = "force-dynamic";
 
 const fmt = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
 
-function Form({ r }: { r?: Recurring }) {
+function Form({ r, cats }: { r?: Recurring; cats?: CatsDaPessoa }) {
   return (
     <form action={saveRecurringAction} className="edit">
       {r && <input type="hidden" name="id" value={r.id} />}
@@ -27,7 +27,7 @@ function Form({ r }: { r?: Recurring }) {
             {DIAS_SEMANA.map((n, i) => <option key={n} value={i}>Toda {n} (valor de cada vez)</option>)}
           </select>
         </label>
-        <CategoriaSelect atual={r?.categoria} auto={r ? categorizar(r.conta) : undefined} full />
+        <CategoriaSelect atual={r?.categoria} auto={r ? categorizarCom(r.conta, cats?.regras) : undefined} proprias={cats?.proprias} full />
       </div>
       <div className="btns">
         <button className="btn primary small">{r ? "Salvar" : "Adicionar"}</button>
@@ -38,7 +38,8 @@ function Form({ r }: { r?: Recurring }) {
 }
 
 export default async function Contas() {
-  const { ds } = await getComputed();
+  const { ds, doc } = await getComputed();
+  const cats = catsDe(doc);
   const hoje = monthKeyOf(todayISO());
   const rows = ds.recurring.map((r) => {
     const k = monthDiff(r.inicio.slice(0, 7), hoje) + 1;
@@ -85,12 +86,12 @@ export default async function Contas() {
                 </div>
               </div>
             </summary>
-            <Form r={r} />
+            <Form r={r} cats={cats} />
           </details>
         ))}
         <details>
           <summary><div className="item"><span className="linkbtn">+ Nova conta fixa ou parcela</span></div></summary>
-          <Form />
+          <Form cats={cats} />
         </details>
       </div>
       </div>

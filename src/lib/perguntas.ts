@@ -1,0 +1,163 @@
+// Perguntas prontas pela conversa: os maiores gastos, comparar com o mês passado, quanto já está
+// comprometido num mês que vem, uma categoria mês a mês e quanto foi no pix, no débito ou num cartão.
+import { addMonths, monthKeyOf, monthName, parseISO } from "./dates";
+import { cartaoDaCompra, computeAll, listaCartoes, NOME_FORMA, type BillView, type Computed, type Dataset, type Forma, type MonthView } from "./finance";
+import { categorizarCom, todasCategorias, type RegraCat } from "./categorias";
+import { livreDoMes } from "./diaADia";
+import { money, pct, r2 } from "./money";
+import { bestMatch, fold } from "./text";
+
+type Pessoa = { categoriasProprias?: string[]; regrasCategoria?: RegraCat[] };
+
+const nomeMes = (k: string) => monthName(k).toLowerCase();
+const soma = (xs: { valor: number }[]) => r2(xs.reduce((a, x) => a + x.valor, 0));
+/** Os gastos de um mês: o dia a dia, as contas avulsas e as compras no cartão (sem a linha da fatura nem as contas fixas). */
+export const gastosDoMes = (m: MonthView): BillView[] => [...m.avulsas.filter((b) => !b.fatura), ...m.comprasCartao];
+
+const barra = (r: number) => {
+  const n = Math.max(0, Math.min(10, Math.round(r * 10)));
+  return "▓".repeat(n) + "░".repeat(10 - n);
+};
+
+/** O mês que a pessoa quer (mesmo um que ainda não foi aberto no app): calcula sem gravar nada. */
+export function mesCalculado(c: Computed, ds: Dataset, key: string, today: string): MonthView | null {
+  const ja = c.months.find((m) => m.key === key);
+  if (ja) return ja;
+  const months = [...ds.months, { key, guardado: null }].sort((a, b) => a.key.localeCompare(b.key));
+  return computeAll({ ...ds, months }, today).months.find((m) => m.key === key) ?? null;
+}
+
+export function maioresGastos(c: Computed, key: string, n = 3): string {
+  const m = c.months.find((v) => v.key === key);
+  const nome = nomeMes(key);
+  if (!m) return `Ainda não tenho ${nome} aqui.`;
+  const todos = gastosDoMes(m);
+  if (!todos.length) return `Nenhum gasto anotado em ${nome} ainda.`;
+  const top = [...todos].sort((a, b) => b.valor - a.valor).slice(0, Math.max(1, Math.min(10, n)));
+  const total = soma(todos);
+  const linhas = top.map((x, i) => `${i + 1}. ${x.conta} · *${money(x.valor)}* · ${x.cat}${x.dia ? ` · dia ${x.dia}` : ""}${x.noCartao ? " (cartão)" : ""}`);
+  const titulo = top.length === 1 ? `*O maior gasto de ${nome}*` : `*Os ${top.length} maiores gastos de ${nome}*`;
+  return `${titulo}\n${linhas.join("\n")}\n\nJuntos: ${money(soma(top))}, ${pct(soma(top) / total)} dos ${money(total)} em gastos do mês (as contas fixas ficam de fora).`;
+}
+
+/** Este mês até hoje contra o mês passado até o mesmo dia (e as categorias que mais mudaram). */
+export function compararComPassado(c: Computed, today: string): string {
+  const atual = monthKeyOf(today);
+  const ant = addMonths(atual, -1);
+  const ma = c.months.find((m) => m.key === atual);
+  const mp = c.months.find((m) => m.key === ant);
+  if (!ma) return "Ainda não tenho o mês de hoje aqui.";
+  if (!mp) return `Ainda não tenho ${nomeMes(ant)} anotado para comparar. No mês que vem eu já consigo.`;
+  const dia = parseISO(today).d;
+  const ate = (m: MonthView) => gastosDoMes(m).filter((b) => (b.dia ?? 1) <= dia);
+  const agora = ate(ma);
+  const antes = ate(mp);
+  const tA = soma(agora);
+  const tP = soma(antes);
+  const porCat = (xs: BillView[]) => {
+    const mapa = new Map<string, number>();
+    for (const b of xs) mapa.set(b.cat, r2((mapa.get(b.cat) ?? 0) + b.valor));
+    return mapa;
+  };
+  const cA = porCat(agora);
+  const cP = porCat(antes);
+  const difs = [...new Set([...cA.keys(), ...cP.keys()])]
+    .map((cat) => ({ cat, d: r2((cA.get(cat) ?? 0) - (cP.get(cat) ?? 0)) }))
+    .filter((x) => Math.abs(x.d) >= 1);
+  const mais = difs.filter((x) => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 3);
+  const menos = difs.filter((x) => x.d < 0).sort((a, b) => a.d - b.d).slice(0, 3);
+  const nA = monthName(atual);
+  const nP = nomeMes(ant);
+  const variacao = tP > 0 ? ` (${tA >= tP ? "+" : "−"}${pct(Math.abs(tA / tP - 1))})` : "";
+  const linhas = [
+    `*${nA} até o dia ${dia} × ${nP} até o dia ${dia}*`,
+    `Gastos: *${money(tA)}* agora, ${money(tP)} no mesmo ponto de ${nP}${variacao}.`,
+  ];
+  if (mais.length) linhas.push(`Mais que em ${nP}: ${mais.map((x) => `${x.cat} +${money(x.d)}`).join(" · ")}`);
+  if (menos.length) linhas.push(`Menos: ${menos.map((x) => `${x.cat} −${money(-x.d)}`).join(" · ")}`);
+  const fixasA = soma(ma.recorrentes);
+  const fixasP = soma(mp.recorrentes);
+  linhas.push(`${monthName(ant)} inteiro: ${money(soma(gastosDoMes(mp)))} em gastos.${Math.abs(fixasA - fixasP) >= 1 ? ` Contas fixas: ${money(fixasA)} agora, ${money(fixasP)} em ${nP}.` : ""}`);
+  return linhas.join("\n");
+}
+
+/** Quanto de um mês que vem já está comprometido: contas fixas, parcelas, faturas e contas avulsas. */
+export function comprometido(m: MonthView, metaGuardar: number): string {
+  const nome = nomeMes(m.key);
+  const fixas = m.recorrentes.filter((r) => r.parcela === "—");
+  const parcelas = m.recorrentes.filter((r) => r.parcela !== "—");
+  const faturas = m.avulsas.filter((b) => b.fatura);
+  const avulsas = m.avulsas.filter((b) => !b.fatura);
+  const total = r2(soma(fixas) + soma(parcelas) + soma(faturas) + soma(avulsas));
+  const partes = [
+    fixas.length ? `contas fixas ${money(soma(fixas))}` : "",
+    parcelas.length ? `${parcelas.length === 1 ? "1 parcela" : `${parcelas.length} parcelas`} ${money(soma(parcelas))}` : "",
+    faturas.some((f) => f.valor > 0) ? `${faturas.length > 1 ? "faturas" : "fatura do cartão"} ${money(soma(faturas))}` : "",
+    avulsas.length ? `contas avulsas ${money(soma(avulsas))}` : "",
+  ].filter(Boolean);
+  const linhas = [`*${monthName(m.key)} já tem ${money(total)} comprometidos*`];
+  if (partes.length) linhas.push(partes.join(" · "));
+  if (m.ganhos > 0) {
+    const { livre } = livreDoMes(m);
+    linhas.push(`Entra previsto: ${money(m.ganhos)}. Separando ${pct(metaGuardar)} para guardar, ficam *${money(livre)}* para o dia a dia de ${nome}${total > 0 ? ` (${pct(total / m.ganhos)} do que entra já tem destino)` : ""}.`);
+  } else linhas.push(`Ainda não tem ganho previsto para ${nome}.`);
+  if (parcelas.length) {
+    const fim = parcelas.filter((r) => r.parcela.split("/")[0] === r.parcela.split("/")[1]).map((r) => r.recurring.conta);
+    if (fim.length) linhas.push(`Última parcela em ${nome}: ${fim.join(", ")}.`);
+  }
+  return linhas.join("\n");
+}
+
+/** Uma categoria (ou um nome de gasto) mês a mês. */
+export function categoriaMesAMes(c: Computed, filtro: string, n: number, today: string, d: Pessoa): string {
+  const atual = monthKeyOf(today);
+  const meses = c.months.filter((m) => m.key <= atual).slice(-Math.max(2, Math.min(12, n)));
+  if (!meses.length) return "Ainda não tenho meses anotados para comparar.";
+  const f = fold(filtro).trim();
+  const todas = todasCategorias(d.categoriasProprias);
+  const auto = categorizarCom(filtro, d.regrasCategoria);
+  const cat = todas.find((x) => fold(x) === f || fold(x).startsWith(f) || f.startsWith(fold(x))) ?? (auto !== "Outros" ? auto : null);
+  const valorDo = (m: MonthView) =>
+    cat
+      ? (m.porCategoria.find((g) => g.categoria === cat)?.total ?? 0)
+      : soma(m.porCategoria.flatMap((g) => g.itens).filter((i) => fold(i.nome).includes(f)));
+  const vals = meses.map((m) => ({ k: m.key, v: r2(valorDo(m)) }));
+  const max = Math.max(...vals.map((x) => x.v), 0.01);
+  const rotulo = cat ?? `“${filtro}”`;
+  const linhas = vals.map((x) => `${monthName(x.k).slice(0, 3).toLowerCase()}${x.k === atual ? "*" : " "} ${barra(x.v / max)} ${money(x.v)}`);
+  const fechados = vals.filter((x) => x.k < atual);
+  const media = fechados.length ? r2(soma(fechados.map((x) => ({ valor: x.v }))) / fechados.length) : null;
+  const agora = vals.find((x) => x.k === atual);
+  let pe = media != null ? `Média dos meses fechados: ${money(media)}.` : "";
+  if (media != null && agora) pe += agora.v > media ? ` ${monthName(atual)} já passou da média em ${money(agora.v - media)}.` : ` Em ${nomeMes(atual)} ainda cabem ${money(media - agora.v)} para ficar na média.`;
+  return `*${rotulo} · últimos ${vals.length} meses*\n${linhas.join("\n")}\n(* o mês de hoje, até agora)${pe ? `\n${pe}` : ""}`;
+}
+
+/** "forma:pix", "cartao:Itaú", "banco:Nubank" */
+export function porForma(c: Computed, key: string, filtro: string, settings: Parameters<typeof listaCartoes>[0]): string {
+  const m = c.months.find((v) => v.key === key);
+  const nome = nomeMes(key);
+  if (!m) return `Ainda não tenho ${nome} aqui.`;
+  const [tipo, valor] = [filtro.split(":")[0], filtro.slice(filtro.indexOf(":") + 1)];
+  const todos = gastosDoMes(m);
+  let xs: BillView[] = [];
+  let rotulo = "";
+  if (tipo === "forma") {
+    const forma = valor as Forma;
+    xs = todos.filter((b) => b.forma === forma || (forma === "credito" && b.noCartao));
+    rotulo = forma === "credito" ? "no crédito" : forma === "dinheiro" ? "em dinheiro" : `no ${NOME_FORMA[forma] ?? valor}`;
+  } else if (tipo === "cartao") {
+    const cartoes = listaCartoes(settings);
+    const cart = bestMatch(valor, cartoes, (x) => x.nome);
+    if (!cart) return cartoes.length ? `Não achei o cartão ${valor}. Os cadastrados: ${cartoes.map((x) => x.nome).join(", ")}.` : "Ainda não tem cartão cadastrado. Mande, por exemplo: *meu cartão fecha dia 5 e vence dia 12*.";
+    xs = todos.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id);
+    rotulo = `no cartão ${cart.nome}`;
+  } else {
+    xs = todos.filter((b) => b.banco && fold(b.banco) === fold(valor));
+    rotulo = `pelo ${valor}`;
+  }
+  const semForma = todos.filter((b) => !b.forma && !b.noCartao).length;
+  if (!xs.length) return `Nada ${rotulo} em ${nome}. Eu só sei como foi pago quando você diz: *mercado 80 no pix*.`;
+  const top = [...xs].sort((a, b) => b.valor - a.valor).slice(0, 5).map((x) => `${x.conta}: ${money(x.valor)}${x.dia ? ` (dia ${x.dia})` : ""}`);
+  return `*${rotulo.charAt(0).toUpperCase()}${rotulo.slice(1)} · ${nome}*: ${money(soma(xs))} em ${xs.length} ${xs.length === 1 ? "lançamento" : "lançamentos"}.\n\n${top.join("\n")}${xs.length > 5 ? `\n… e mais ${xs.length - 5}` : ""}${semForma && tipo === "forma" ? `\n\n${semForma} ${semForma === 1 ? "gasto está" : "gastos estão"} sem a forma anotada.` : ""}`;
+}

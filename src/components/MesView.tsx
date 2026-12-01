@@ -38,6 +38,8 @@ import { Chip } from "./ui";
 import { Valor } from "./Valor";
 import { Grande } from "./Grande";
 import { diaDoGasto } from "@/lib/diaDoGasto";
+import { catsDe } from "@/lib/categorias";
+import { Somar } from "./Somar";
 
 const MES = (label: string) => label.split(" ")[0];
 const minusc = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -190,6 +192,7 @@ export async function MesView({ mes }: { mes: string }) {
 
   // ── Cartões: de cada um, a fatura em destaque (no mês de hoje, a próxima a pagar), a seguinte e o limite usado ──
   const cartoes = listaCartoes(s);
+  const cats = catsDe(doc);
   const infoCartoes = cartoes.map((cart) => {
     const fats = faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart);
     const paga = (k: string) => doc.faturasPagas[chaveFaturaPaga(k, cart.id)] ?? false;
@@ -248,7 +251,7 @@ export async function MesView({ mes }: { mes: string }) {
     if (l.tipo === "rec") {
       const r = m.recorrentes.find((x) => x.recurring.id === l.id)!;
       return (
-        <div className={`sl ck ${l.pago ? "feito" : ""}`} key={l.chave}>
+        <div className={`sl ck ${l.pago ? "feito" : ""}`} key={l.chave} data-v={l.valor} data-tipo="gasto">
           <form action={toggleRecurringAction}>
             <input type="hidden" name="id" value={l.id} />
             <input type="hidden" name="month" value={m.key} />
@@ -271,7 +274,7 @@ export async function MesView({ mes }: { mes: string }) {
     if (l.tipo === "fatura" && fl) {
       const f = fl;
       return (
-        <div className={`sl ck ${l.pago ? "feito" : ""}`} key={l.chave}>
+        <div className={`sl ck ${l.pago ? "feito" : ""}`} key={l.chave} data-v={l.valor} data-tipo="gasto">
           <form action={toggleFaturaAction}>
             <input type="hidden" name="month" value={m.key} />
             <input type="hidden" name="cartao" value={l.cartao} />
@@ -299,14 +302,14 @@ export async function MesView({ mes }: { mes: string }) {
     }
     const b = l.b!;
     const linha = (
-      <div className={`sl ck ${l.pago ? "feito" : ""}`}>
+      <div className={`sl ck ${l.pago ? "feito" : ""}`} data-v={l.valor} data-tipo="gasto">
         <form action={toggleBillAction}>
           <input type="hidden" name="id" value={b.id} />
           <input type="hidden" name="pago" value={b.pago ? "0" : "1"} />
           <Tick on={b.pago} label={b.pago ? `Desmarcar ${b.conta}` : `Marcar ${b.conta} como paga`} />
         </form>
         <Folha titulo={b.conta} className="sl-hit" gatilho={gatilho}>
-          <BillEdit b={b} cartoes={cartoes} />
+          <BillEdit b={b} cartoes={cartoes} cats={cats} />
         </Folha>
       </div>
     );
@@ -489,12 +492,12 @@ export async function MesView({ mes }: { mes: string }) {
           }
           valor={<V v={abertas.length ? somaL(abertas) : somaL(linhas)} />}
         >
-          {linhas.map(linhaConta)}
+          <div className="somar-box" data-somar={`contas-${m.key}`}>{linhas.map(linhaConta)}</div>
           <Folha titulo="Nova conta ou gasto" className="sl add" gatilho={<span>+ Adicionar conta ou gasto</span>}>
-            <BillAdd month={m.key} hoje={hoje} />
+            <BillAdd month={m.key} hoje={hoje} cats={cats} />
           </Folha>
           {linhas.length > 0 && (
-            <div className="sl tot num"><span>Pago <V v={somaL(linhas.filter((l) => l.pago))} /></span><span>A pagar <b className={abertas.length ? "neg" : ""}><V v={somaL(abertas)} /></b></span></div>
+            <div className="sl tot num"><span>Pago <V v={somaL(linhas.filter((l) => l.pago))} /></span><Somar alvo={`[data-somar="contas-${m.key}"]`} item=".sl[data-v]" /><span>A pagar <b className={abertas.length ? "neg" : ""}><V v={somaL(abertas)} /></b></span></div>
           )}
         </Secao>
 
@@ -534,7 +537,7 @@ export async function MesView({ mes }: { mes: string }) {
             {m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
             {m.comprasCartao.map((b) => (
               <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><MarcaIcon nome={b.conta} cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{[nomeCartao(b.cartaoId), b.dia ? `dia ${b.dia}` : "no mês", b.parcelas && b.parcelas > 1 ? `em ${b.parcelas}x` : ""].filter(Boolean).join(" · ")}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
-                <BillEdit b={b} cartoes={cartoes} />
+                <BillEdit b={b} cartoes={cartoes} cats={cats} />
               </Folha>
             ))}
           </Secao>
@@ -572,7 +575,7 @@ export async function MesView({ mes }: { mes: string }) {
                     {itens.map((it) =>
                       it.b ? (
                         <Folha key={it.chave} titulo={it.b.conta} className="sl sl-hit2" gatilho={<><span className="sl-n">{it.nome}{it.sub && <small>{it.sub}</small>}</span><b className="sl-v num"><V v={it.valor} /></b></>}>
-                          <BillEdit b={it.b} cartoes={cartoes} />
+                          <BillEdit b={it.b} cartoes={cartoes} cats={cats} />
                         </Folha>
                       ) : (
                         <Link key={it.chave} href="/contas" className="sl sl-hit2"><span className="sl-n">{it.nome}<small>{it.sub}</small></span><b className="sl-v num"><V v={it.valor} /></b></Link>
