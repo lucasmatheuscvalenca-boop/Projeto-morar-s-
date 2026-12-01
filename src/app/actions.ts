@@ -18,7 +18,7 @@ import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
-import { STATUS_GANHO, TIPOS_GANHO, type StatusGanho, type TipoGanho } from "@/lib/finance";
+import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { isCategoria } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
 import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
@@ -273,7 +273,7 @@ export async function saveBillAction(f: FormData) {
   const valor = parseValorCampo(f.get("valor"));
   if (!id || valor == null) return;
   await act("app", `Conta editada: ${str(f, "conta")}`, (d) =>
-    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}) }),
+    ops.updateBill(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}), ...formaDoForm(f) }),
   );
   const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
   if (mes) await avisarLimites(mes).catch(() => []);
@@ -331,6 +331,21 @@ export async function deleteRecurringAction(f: FormData) {
   const id = int(f, "id");
   if (id) await deleteRecurring(id);
   done();
+}
+
+/** Como pagou, banco e cartão vindos do formulário do gasto (só o que veio no formulário). */
+function formaDoForm(f: FormData): { forma?: Forma | null; banco?: string | null; cartaoId?: string | null } {
+  const out: { forma?: Forma | null; banco?: string | null; cartaoId?: string | null } = {};
+  if (f.has("forma")) {
+    const v = str(f, "forma");
+    out.forma = (FORMAS as readonly string[]).includes(v) ? (v as Forma) : f.get("noCartao") === "on" ? "credito" : null;
+  }
+  if (f.has("banco")) out.banco = str(f, "banco").replace(/[<>*_~`]/g, "").trim().slice(0, 30) || null;
+  if (f.has("cartaoId")) {
+    const c = str(f, "cartaoId");
+    out.cartaoId = c && c !== "principal" ? c.slice(0, 40) : null;
+  }
+  return out;
 }
 
 // ───────── ganhos ─────────
@@ -770,25 +785,32 @@ export async function desfazerConversaAction() {
 
 // ───────── cartão de crédito ─────────
 
+/** Um cartão: o principal (id "principal" ou vazio) ou outro (id dele, ou "novo" para criar). */
 export async function saveCartaoAction(f: FormData) {
+  const id = str(f, "id") || "principal";
   const fechamento = int(f, "fechamento");
   const vencimento = int(f, "vencimento");
-  if (str(f, "desligar") === "1" || !fechamento || !vencimento) {
-    await mutate((d) => {
-      d.settings.cartao = null;
-    });
-    done();
-    return;
-  }
+  const nome = str(f, "nome").replace(/[<>*_~`]/g, "").trim().slice(0, 30);
+  const desligar = str(f, "desligar") === "1" || !fechamento || !vencimento;
   const limite = parseValorCampo(f.get("limite"));
+  const ok = (n: number) => Math.min(31, Math.max(1, n));
   await mutate((d) => {
-    const ok = (n: number) => Math.min(31, Math.max(1, n));
-    d.settings.cartao = {
-      fechamento: ok(fechamento),
-      vencimento: ok(vencimento),
-      limite: limite && limite > 0 ? limite : null,
-      desde: d.settings.cartao?.desde ?? todayISO(),
-    };
+    if (id === "principal") {
+      if (desligar) d.settings.cartao = null;
+      else d.settings.cartao = { fechamento: ok(fechamento!), vencimento: ok(vencimento!), limite: limite && limite > 0 ? limite : null, desde: d.settings.cartao?.desde ?? todayISO(), ...(nome ? { nome } : {}) };
+      return;
+    }
+    const lista = d.settings.cartoes ?? [];
+    if (desligar) {
+      d.settings.cartoes = lista.filter((c) => c.id !== id);
+      // as compras desse cartão passam para o principal
+      for (const b of d.bills) if (b.cartaoId === id) b.cartaoId = null;
+      return;
+    }
+    const dados = { fechamento: ok(fechamento!), vencimento: ok(vencimento!), limite: limite && limite > 0 ? limite : null, nome: nome || "Cartão" };
+    const atual = lista.find((c) => c.id === id);
+    if (atual) Object.assign(atual, dados);
+    else d.settings.cartoes = [...lista, { ...dados, id: `c${Date.now().toString(36)}`, desde: todayISO() }];
   });
   done();
 }
@@ -797,9 +819,11 @@ export async function toggleFaturaAction(f: FormData) {
   const month = str(f, "month");
   if (!isMonthKey(month)) return;
   const pago = str(f, "pago") === "1";
+  const { chaveFaturaPaga } = await import("@/lib/finance");
+  const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal");
   await mutate((d) => {
-    if (pago) d.faturasPagas[month] = true;
-    else delete d.faturasPagas[month];
+    if (pago) d.faturasPagas[chave] = true;
+    else delete d.faturasPagas[chave];
     ops.atividade(d);
   });
   done();

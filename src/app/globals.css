@@ -1275,3 +1275,5 @@ details.passos2 { border-bottom: 0; padding-bottom: 6px; }
 .fechar-linha p { margin: 0; font-size: 15.5px; line-height: 1.4; }
 .fl-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .fl-botoes .btn { min-height: 40px; }
+.marca-ic { font-weight: 800; letter-spacing: -0.02em; line-height: 1; text-transform: none; }
+.cartao-form + .cartao-form { border-top: 0.5px solid var(--sep); padding-top: 12px; }

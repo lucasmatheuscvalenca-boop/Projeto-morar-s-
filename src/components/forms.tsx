@@ -4,7 +4,7 @@ import {
   saveIncomeAction, saveMetaAction,
 } from "@/app/actions";
 import { addMonths, monthName } from "@/lib/dates";
-import { STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
+import { FORMAS, NOME_FORMA, STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
 import { CATEGORIAS, categorizar } from "@/lib/categorias";
 import type { Meta } from "@/lib/plano";
 import { IconCheck } from "./icons";
@@ -103,7 +103,7 @@ export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: s
   );
 }
 
-export function BillEdit({ b }: { b: BillView }) {
+export function BillEdit({ b, cartoes = [] }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi) */ cartoes?: { id: string; nome: string }[] }) {
   return (
     <form action={saveBillAction} className="edit">
       <input type="hidden" name="id" value={b.id} />
@@ -116,6 +116,20 @@ export function BillEdit({ b }: { b: BillView }) {
         <label className="check"><input type="checkbox" name="pago" defaultChecked={b.pago} /> Pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" defaultChecked={b.noCartao} /> Compra no cartão (vai para a fatura)</label>
         <label className="field"><span>Parcelas no cartão</span><input className="input" name="parcelas" inputMode="numeric" defaultValue={b.parcelas ?? ""} placeholder="1" /></label>
+        <label className="field"><span>Como pagou</span>
+          <select key={b.forma ?? ""} className="input" name="forma" defaultValue={b.forma ?? (b.noCartao ? "credito" : "")}>
+            <option value="">Não sei</option>
+            {FORMAS.map((f) => <option key={f} value={f}>{NOME_FORMA[f]}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Banco</span><input className="input" name="banco" defaultValue={b.banco ?? ""} placeholder="Nubank, Itaú…" maxLength={30} /></label>
+        {cartoes.length > 1 && (
+          <label className="field full"><span>Cartão</span>
+            <select key={b.cartaoId ?? "principal"} className="input" name="cartaoId" defaultValue={b.cartaoId ?? "principal"}>
+              {cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+        )}
         <label className="check full"><input type="checkbox" name="repasse" /> Dinheiro de passagem (era de outra pessoa; não conta como gasto)</label>
         {b.banco && <div className="small muted full">Veio do extrato do {b.banco}.</div>}
       </div>

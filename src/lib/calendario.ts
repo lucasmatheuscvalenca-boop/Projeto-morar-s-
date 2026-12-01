@@ -52,7 +52,10 @@ export function eventosDoCalendario(c: Computed, hoje: string): EventoCalendario
     }
     for (const b of m.avulsas) {
       if (b.dia == null || b.pago) continue;
-      if (b.fatura) out.push({ uid: `fatura-${m.key}`, data: m.fatura?.vence ?? dataDo(b.dia), titulo: `Fatura do cartão · ${money(b.valor)}`, descricao: `${m.fatura?.itens.length ?? 0} compras · Meu Banqueiro`, aviso: true });
+      if (b.fatura) {
+        const f = b.cartaoId && b.cartaoId !== "principal" ? m.faturasExtras.find((x) => x.cartaoId === b.cartaoId) : m.fatura;
+        out.push({ uid: `fatura-${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `-${b.cartaoId}` : ""}`, data: f?.vence ?? dataDo(b.dia), titulo: `${b.conta} · ${money(b.valor)}`, descricao: `${f?.itens.length ?? 0} compras · Meu Banqueiro`, aviso: true });
+      }
       else out.push({ uid: `bill-${b.id}`, data: dataDo(b.dia), titulo: `${b.conta} · ${money(b.valor)}`, descricao: "Conta a pagar · Meu Banqueiro", aviso: true });
     }
     for (const i of m.incomes) {

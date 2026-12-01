@@ -1,6 +1,6 @@
 import { datasNoMes, DIAS_SEMANA } from "@/lib/finance";
 import { toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
-import { CatIcon } from "@/components/CatIcon";
+import { MarcaIcon } from "@/components/CatIcon";
 import { Tick } from "@/components/forms";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
@@ -19,7 +19,7 @@ type Item = {
   data: string | null;
   mes: string;
   sub?: string;
-  form: { tipo: "rec"; id: number } | { tipo: "bill"; id: number } | { tipo: "fatura" };
+  form: { tipo: "rec"; id: number } | { tipo: "bill"; id: number } | { tipo: "fatura"; cartao: string };
 };
 
 const quando = (data: string, hoje: string) => {
@@ -46,9 +46,9 @@ export default async function Agenda() {
       itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: dataDe(r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
     for (const b of m.avulsas.filter((x) => !x.pago))
       itens.push({
-        chave: b.fatura ? `f:${key}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.valor, data: dataDe(b.dia), mes: key,
+        chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.valor, data: dataDe(b.dia), mes: key,
         sub: b.fatura && m.fatura ? `${m.fatura.itens.length} compras` : undefined,
-        form: b.fatura ? { tipo: "fatura" } : { tipo: "bill", id: b.id },
+        form: b.fatura ? { tipo: "fatura", cartao: b.cartaoId ?? "principal" } : { tipo: "bill", id: b.id },
       });
   }
   const semana = addDays(hoje, 7);
@@ -102,11 +102,12 @@ export default async function Agenda() {
                 ) : (
                   <form action={toggleFaturaAction}>
                     <input type="hidden" name="month" value={i.mes} />
+                    <input type="hidden" name="cartao" value={i.form.tipo === "fatura" ? i.form.cartao : "principal"} />
                     <input type="hidden" name="pago" value="1" />
-                    <Tick on={false} label="Marcar a fatura do cartão como paga" />
+                    <Tick on={false} label={`Marcar ${i.nome} como paga`} />
                   </form>
                 )}
-                <CatIcon cat={i.cat} size={30} />
+                <MarcaIcon nome={i.nome} cat={i.cat} size={30} />
                 <span className="nome">
                   {i.nome}
                   <span className="sub">

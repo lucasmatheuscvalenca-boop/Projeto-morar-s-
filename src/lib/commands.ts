@@ -4,7 +4,7 @@ import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./a
 import { gastosNovosDoMes, lerExtratoCompleto, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState } from "./config";
 import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
-import { computeAll, DIAS_SEMANA, mesDaFatura, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
+import { computeAll, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
@@ -546,10 +546,23 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     }
     case "gasto": {
       const month = monthKeyOf(it.data);
-      const undo = ops.addBill(d, { month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao: it.noCartao, origem: source, parcelas: it.parcelas ?? null, ...(it.categoria && it.categoria !== categorizar(it.descricao) ? { categoria: it.categoria } : {}) });
+      // de qual cartão: o nome dito, entre os cartões cadastrados (senão, o principal)
+      const cartoes = listaCartoes(d.settings);
+      const noCartao = it.noCartao || it.forma === "credito" || Boolean(it.cartao);
+      const cart = noCartao && it.cartao ? bestMatch(it.cartao, cartoes, (x) => x.nome) : null;
+      const naoAchou = noCartao && it.cartao && !cart && cartoes.length > 0;
+      const undo = ops.addBill(d, {
+        month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao, origem: source, parcelas: it.parcelas ?? null,
+        ...(it.categoria && it.categoria !== categorizar(it.descricao) ? { categoria: it.categoria } : {}),
+        ...(it.forma || noCartao ? { forma: it.forma ?? "credito" } : {}),
+        ...(it.banco ? { banco: it.banco } : {}),
+        ...(cart && cart.id !== "principal" ? { cartaoId: cart.id } : {}),
+      });
       const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
-      const px = it.noCartao && it.parcelas && it.parcelas > 1 ? ` em ${it.parcelas}x de ${money(r2(it.valor / it.parcelas))}` : "";
-      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${it.categoria ?? categorizar(it.descricao)})${quando}${it.noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : ""}`, undo, month };
+      const px = noCartao && it.parcelas && it.parcelas > 1 ? ` em ${it.parcelas}x de ${money(r2(it.valor / it.parcelas))}` : "";
+      const como = noCartao ? (cartoes.length > 1 && (cart ?? cartoes[0]) && (cart ?? cartoes[0]).nome !== "Cartão" ? ` · cartão ${(cart ?? cartoes[0]).nome}` : " · no cartão") : it.forma ? ` · ${NOME_FORMA[it.forma]}${it.banco ? ` ${it.banco}` : ""}` : it.banco ? ` · ${it.banco}` : "";
+      const aviso = naoAchou ? `\nNão achei o cartão ${it.cartao}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${it.cartao} fecha dia 20 e vence dia 27*.` : noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : "";
+      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${it.categoria ?? categorizar(it.descricao)})${como}${quando}${aviso}`, undo, month };
     }
     case "pagar": {
       const month = monthKeyOf(it.data);
@@ -734,6 +747,35 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       return { line: texto, undo, month: base, cadastro: { grupo: "ganho", texto, mensal: it.valor, nome: descricao, passou } };
     }
     case "cartao": {
+      // outro cartão pelo nome ("meu cartão do Itaú fecha dia 3 e vence dia 10"), quando já existe um principal com outro nome
+      if (it.nome && d.settings.cartao && fold(d.settings.cartao.nome ?? "") !== fold(it.nome)) {
+        const extras = d.settings.cartoes ?? [];
+        const existe = bestMatch(it.nome, extras, (x) => x.nome);
+        // o principal ainda sem nome e as mesmas datas (ou nenhuma): é só dar nome a ele; datas diferentes, é outro cartão
+        const p = d.settings.cartao;
+        const mesmasDatas = (it.fechamento == null || it.fechamento === p.fechamento) && (it.vencimento == null || it.vencimento === p.vencimento);
+        const principalSemNome = !p.nome && extras.length === 0 && !existe && mesmasDatas;
+        if (!principalSemNome) {
+          const fech = it.fechamento ?? existe?.fechamento ?? null;
+          const venc = it.vencimento ?? existe?.vencimento ?? null;
+          if (!fech || !venc) return `Para o cartão ${it.nome}, me diga o fechamento e o vencimento juntos, por exemplo: *meu cartão ${it.nome} fecha dia 20 e vence dia 27*.`;
+          const antesSettings = { ...d.settings };
+          let cartao = existe;
+          if (cartao) Object.assign(cartao, { fechamento: fech, vencimento: venc });
+          else {
+            cartao = { id: `c${Date.now().toString(36)}`, nome: it.nome, fechamento: fech, vencimento: venc, limite: null, desde: today };
+            d.settings.cartoes = [...extras, cartao];
+          }
+          const undoC: UndoOp[] = [{ op: "setCartoes", value: antesSettings.cartoes ?? [] }];
+          let linha = `Cartão *${cartao.nome}*: fecha dia ${fech} e vence dia ${venc}.`;
+          if (it.fatura) {
+            undoC.push(...ops.addBill(d, { month: monthKeyOf(today), conta: "Compras no cartão até agora", tipo: "Variável", dia: parseISO(today).d, valor: it.fatura, pago: true, noCartao: true, forma: "credito", cartaoId: cartao.id, origem: source }));
+            linha += ` A fatura de *${money(it.fatura)}* entra no mês em que vence.`;
+          }
+          linha += ` Para lançar nele, diga "no cartão ${cartao.nome}".`;
+          return { line: linha, undo: undoC, month: cur.key };
+        }
+      }
       // o cartão de crédito pela conversa: fechamento, vencimento e a fatura que está aberta agora
       const antes = d.settings.cartao ?? null;
       // o que a pessoa já disse antes (o app perguntou o que faltava)
@@ -757,15 +799,15 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const { y: vy, m: vm } = parseISO(`${mesFechada}-01`);
       const venceFechada = `${mesFechada}-${String(Math.min(vencimento, daysInMonth(vy, vm))).padStart(2, "0")}`;
       const dataFatura = venceFechada >= today ? dataFechada : today;
-      const novo = { fechamento, vencimento, limite: antes?.limite ?? null, desde: antes?.desde && antes.desde <= dataFatura ? antes.desde : dataFatura };
-      if (!antes || antes.fechamento !== novo.fechamento || antes.vencimento !== novo.vencimento || antes.desde !== novo.desde) {
+      const novo = { fechamento, vencimento, limite: antes?.limite ?? null, desde: antes?.desde && antes.desde <= dataFatura ? antes.desde : dataFatura, ...(it.nome || antes?.nome ? { nome: it.nome ?? antes?.nome } : {}) };
+      if (!antes || antes.fechamento !== novo.fechamento || antes.vencimento !== novo.vencimento || antes.desde !== novo.desde || antes.nome !== novo.nome) {
         undo.push({ op: "setCartao", value: antes });
         d.settings.cartao = novo;
       }
       const mesPaga = mesDaFatura(dataFatura, novo);
       // o mês em que a fatura vence já aparece (no Mês e no Plano)
       ops.ensureMonth(d, mesPaga);
-      let linha = `Cartão anotado: fecha dia ${fechamento} e vence dia ${vencimento}.`;
+      let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} anotado: fecha dia ${fechamento} e vence dia ${vencimento}.`;
       if (fatura) {
         undo.push(...ops.addBill(d, { month: monthKeyOf(dataFatura), conta: "Compras no cartão até agora", tipo: "Variável", dia: Number(dataFatura.slice(8, 10)), valor: fatura, pago: true, noCartao: true, origem: source }));
         linha += ` A fatura de *${money(fatura)}* entra nas contas de ${monthName(mesPaga).toLowerCase()}, quando vence.`;

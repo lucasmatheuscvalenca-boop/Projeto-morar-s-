@@ -8,6 +8,7 @@ import { custoUsd } from "./config";
 import { addDays, monthKeyOf } from "./dates";
 import type { Intent } from "./parser";
 import { nomeBeneficio } from "./beneficio";
+import { nomeBanco } from "./bancos";
 import { CATEGORIAS } from "./categorias";
 import { ADMIN, mutateDe } from "./store";
 
@@ -33,6 +34,10 @@ const Acao = z.object({
   descricao_nova: z.string().nullable(),
   /** conta_fixa de toda semana: 0 = domingo … 6 = sábado */
   dia_semana: z.number().nullable(),
+  /** gasto: como pagou, de qual banco e de qual cartão */
+  forma: z.enum(["pix", "debito", "credito", "dinheiro", "vr", "boleto"]).nullable(),
+  banco: z.string().nullable(),
+  cartao: z.string().nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -178,6 +183,7 @@ Regras:
 - A pessoa escreve do jeito dela, sem formato: entenda pelo sentido. Uma mensagem pode misturar cadastro, gastos e o cartão; devolva uma ação para cada coisa.
 - Uma lista colada de contas, sem dizer que pagou, é cadastro (conta_fixa), não gasto. "No cartão em 3x" continua sendo gasto no cartão.
 - Uma mensagem pode ter várias ações ("gastei 50 no mercado e 20 na farmácia" são dois gastos).
+- "forma", "banco" e "cartao" (só em gasto): como pagou (pix, debito, credito, dinheiro, vr, boleto), de qual banco saiu ("no débito do Nubank" -> banco "Nubank") e o nome do cartão quando ele diz ("no cartão do Itaú" -> cartao "Itaú", forma "credito", no_cartao true). Null quando ele não disse. Em "cartao" (o cadastro do cartão), "descricao" é o nome do cartão quando ele disser ("meu cartão do Itaú fecha dia 3").
 - Campos que não se aplicam ficam null (e "no_cartao" false). "alvo" e "valor_novo" só para apagar e corrigir; "descricao_nova" só para corrigir e repasse.
 - Apagar e corrigir mexem no que JÁ está anotado; gasto, recebimento e os cadastros anotam coisa nova. "Não gastei 508, foram 140" é corrigir; "esse dinheiro não é meu" sobre um ganho anotado é apagar.`;
 
@@ -272,7 +278,7 @@ export async function aiParse(
     const desc = (a.descricao ?? "").trim();
     switch (a.tipo) {
       case "gasto":
-        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.no_cartao && a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}) });
+        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.no_cartao && a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}), ...(a.forma ? { forma: a.forma } : {}), ...(a.banco?.trim() ? { banco: nomeBanco(a.banco) } : {}), ...(a.cartao?.trim() ? { cartao: nomeBanco(a.cartao) } : {}) });
         break;
       case "pagar_conta":
         intents.push({ kind: "pagar", descricao: desc, valor, data });
@@ -323,7 +329,8 @@ export async function aiParse(
         const dia = (n: number | null) => (n != null && n >= 1 && n <= 31 ? Math.round(n) : null);
         const fechamento = dia(a.dia);
         const vencimento = dia(a.vencimento);
-        if (fechamento || vencimento || valor) intents.push({ kind: "cartao", fechamento, vencimento, fatura: valor });
+        const nomeC = (a.cartao ?? a.descricao ?? "").trim();
+        if (fechamento || vencimento || valor) intents.push({ kind: "cartao", fechamento, vencimento, fatura: valor, ...(nomeC && !/^(cart[aã]o|fatura)/i.test(nomeC) ? { nome: nomeBanco(nomeC).slice(0, 30) } : {}) });
         break;
       }
       case "resumo":

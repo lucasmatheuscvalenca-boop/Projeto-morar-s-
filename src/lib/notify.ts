@@ -48,7 +48,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   // Contas com dia de vencimento (cada uma sabe qual conta os botões "Paguei" e "Amanhã" mexem)
   const abertas = [
     ...m.recorrentes.filter((r) => !r.pago).map((r) => ({ id: `r${r.recurring.id}`, ref: `rec:${r.recurring.id}:${m.key}`, nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia })),
-    ...m.avulsas.filter((b) => !b.pago).map((b) => ({ id: `b${b.id}`, ref: b.fatura ? `fatura:${m.key}` : `bill:${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia })),
+    ...m.avulsas.filter((b) => !b.pago).map((b) => ({ id: `b${b.id}`, ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia })),
   ];
   const vencData = (dia: number) => isoDate(y, mo, Math.min(dia, last));
   const doc = await readDoc();

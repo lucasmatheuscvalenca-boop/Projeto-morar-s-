@@ -116,7 +116,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   const abertas = m
     ? [
         ...m.recorrentes.filter((r) => !r.pago && r.recurring.dia != null).map((r) => ({ nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia as number, ref: `rec:${r.recurring.id}:${m.key}` })),
-        ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number, ref: b.fatura ? `fatura:${m.key}` : `bill:${b.id}` })),
+        ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number, ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}` })),
       ].map((a) => ({ ...a, data: venc(a.dia) }))
     : [];
   const listaContas = (l: { nome: string; valor: number }[]) =>

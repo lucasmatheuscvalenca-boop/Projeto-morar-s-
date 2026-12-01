@@ -90,6 +90,10 @@ export interface NewBill {
   parcelas?: number | null;
   /** de qual banco veio (extrato) */
   banco?: string | null;
+  /** como pagou */
+  forma?: import("./finance").Forma | null;
+  /** de qual cartão (vazio = o principal) */
+  cartaoId?: string | null;
   /** dinheiro de passagem: não conta */
   repasse?: boolean;
 }
@@ -137,6 +141,8 @@ export const ops = {
       ...(b.categoria ? { categoria: b.categoria } : {}),
       ...(b.noCartao && b.parcelas && b.parcelas > 1 ? { parcelas: Math.min(48, Math.round(b.parcelas)) } : {}),
       ...(b.banco ? { banco: b.banco } : {}),
+      ...(b.forma ? { forma: b.forma } : {}),
+      ...(b.cartaoId ? { cartaoId: b.cartaoId } : {}),
       ...(b.repasse ? { repasse: true } : {}),
     });
     return [{ op: "deleteBill", id }];
@@ -330,6 +336,10 @@ export const ops = {
       }
       case "setCartao": {
         d.settings.cartao = op.value ?? null;
+        return;
+      }
+      case "setCartoes": {
+        d.settings.cartoes = op.value;
         return;
       }
       case "setDiaFixo": {

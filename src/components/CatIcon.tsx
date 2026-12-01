@@ -1,3 +1,4 @@
+import { marcaDe } from "@/lib/marcas";
 import { visualDe } from "@/lib/categorias";
 
 const P: Record<string, React.ReactNode> = {
@@ -22,6 +23,17 @@ export function CatIcon({ cat, size = 30 }: { cat: string | null | undefined; si
   return (
     <span className="cat-ic" style={{ width: size, height: size, background: `var(--cat-${v.cor})` }} aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{P[v.icone]}</svg>
+    </span>
+  );
+}
+
+/** A marca (Uber, iFood, Nubank…) com a cor e a letra dela; se não for uma marca conhecida, o ícone da categoria. */
+export function MarcaIcon({ nome, cat, size = 30 }: { nome: string; cat: string | null | undefined; size?: number }) {
+  const m = marcaDe(nome);
+  if (!m) return <CatIcon cat={cat} size={size} />;
+  return (
+    <span className="cat-ic marca-ic" style={{ width: size, height: size, background: m.cor, color: m.escura ? "#111" : "#fff", fontSize: m.letra.length > 1 ? size * 0.36 : size * 0.46 }} aria-hidden="true">
+      {m.letra}
     </span>
   );
 }

@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   } else if (tipo === "fatura") {
     nome = "Fatura do cartão";
     await mutate((d) => {
-      d.faturasPagas[a] = true;
+      d.faturasPagas[b ? `${a}:${b}` : a] = true;
     });
   } else return NextResponse.json({ erro: "conta desconhecida" }, { status: 400 });
   await mutate((d) => ops.atividade(d));

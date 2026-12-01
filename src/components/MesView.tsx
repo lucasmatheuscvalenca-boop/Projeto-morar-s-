@@ -6,7 +6,7 @@ import {
 } from "@/app/actions";
 import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
 import { perguntarFechamento } from "@/lib/fechar";
-import { faturasDoCartao, type BillView } from "@/lib/finance";
+import { cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { precisaAjuste } from "@/lib/ajusteMeses";
 import { AvisosLinha } from "./PushManager";
@@ -15,7 +15,7 @@ import { vrAtual } from "@/lib/vr";
 import { pushConfigured } from "@/lib/push";
 import { souAdmin } from "@/lib/store";
 import { ehCLT } from "@/lib/perfil";
-import { CatIcon } from "./CatIcon";
+import { CatIcon, MarcaIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
 import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, parseISO } from "@/lib/dates";
@@ -40,6 +40,7 @@ import { Grande } from "./Grande";
 import { diaDoGasto } from "@/lib/diaDoGasto";
 
 const MES = (label: string) => label.split(" ")[0];
+const minusc = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const V = ({ v }: { v: number }) => <Valor texto={money(v)} />;
 
@@ -53,6 +54,8 @@ type LinhaConta = {
   tipo: "rec" | "bill" | "fatura";
   id: number;
   b?: BillView;
+  /** a fatura de qual cartão ("principal" ou o id do cartão extra) */
+  cartao?: string;
 };
 
 /**
@@ -154,17 +157,23 @@ export async function MesView({ mes }: { mes: string }) {
   const { y: my, m: mm } = parseISO(m.key);
   const venceEm = (dia: number | null) => (dia == null ? null : isoDate(my, mm, Math.min(dia, new Date(my, mm, 0).getDate())));
 
+  const faturaDoCartao = (cartao: string) => (cartao === "principal" ? m.fatura : m.faturasExtras.find((x) => x.cartaoId === cartao) ?? null);
+
   // ── Contas: as fixas, as parcelas, a fatura e as contas avulsas (os gastos do dia a dia ficam em "Para onde foi") ──
   const linhas: LinhaConta[] = [
     ...m.recorrentes.map((r) => ({
       chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, data: venceEm(r.recurring.dia), pago: r.pago,
       sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, tipo: "rec" as const, id: r.recurring.id,
     })),
-    ...m.avulsas.filter((b) => b.fatura || b.tipo === "Fixa" || !b.pago).map((b) => ({
-      chave: b.fatura ? "fatura" : `b${b.id}`, nome: b.conta, valor: b.valor, data: venceEm(b.dia), pago: b.pago,
-      sub: b.fatura && m.fatura ? `${m.fatura.itens.length} ${m.fatura.itens.length === 1 ? "compra" : "compras"}` : undefined,
-      tipo: b.fatura ? ("fatura" as const) : ("bill" as const), id: b.id, b,
-    })),
+    ...m.avulsas.filter((b) => b.fatura || b.tipo === "Fixa" || !b.pago).map((b) => {
+      const cartao = b.fatura ? (b.cartaoId ?? "principal") : undefined;
+      const fv = cartao ? faturaDoCartao(cartao) : null;
+      return {
+        chave: b.fatura ? `fatura:${cartao}` : `b${b.id}`, nome: b.conta, valor: b.valor, data: venceEm(b.dia), pago: b.pago,
+        sub: fv ? `${fv.itens.length} ${fv.itens.length === 1 ? "compra" : "compras"}` : undefined,
+        tipo: b.fatura ? ("fatura" as const) : ("bill" as const), id: b.id, b, cartao,
+      };
+    }),
   ].sort((a, b) => Number(a.pago) - Number(b.pago) || (a.data ?? "9").localeCompare(b.data ?? "9"));
   const abertas = linhas.filter((l) => !l.pago);
   const vencidas = abertas.filter((l) => l.data && l.data < hoje).length;
@@ -179,22 +188,24 @@ export async function MesView({ mes }: { mes: string }) {
   for (const b of m.comprasCartao) poe(b.cat, { chave: `c${b.id}`, nome: b.conta, valor: b.valor, sub: `no cartão${b.dia ? ` · dia ${b.dia}` : ""}${b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}`, b });
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
 
-  // ── Cartão: a fatura em destaque (no mês de hoje, a próxima a pagar), a seguinte e o limite usado ──
-  const cartao = s.cartao && s.cartao.fechamento && s.cartao.vencimento ? s.cartao : null;
-  const fats = cartao ? faturasDoCartao(ds.bills, cartao) : null;
-  const somaF = (k: string) => (fats?.get(k) ?? []).reduce((a, i) => a + i.valor, 0);
-  const chaveF = ehAtual && fats ? [...fats.keys()].sort().find((k) => k >= m.key && !doc.faturasPagas[k] && somaF(k) > 0) ?? m.key : m.key;
-  const vF = c.months.find((x) => x.key === chaveF)?.fatura;
-  const { y: fy, m: fm } = parseISO(chaveF);
-  const venceF = cartao ? isoDate(fy, fm, Math.min(cartao.vencimento, new Date(fy, fm, 0).getDate())) : null;
-  const fechaMes = cartao ? (cartao.vencimento > cartao.fechamento ? chaveF : addMonths(chaveF, -1)) : chaveF;
-  const { y: cy, m: cm } = parseISO(fechaMes);
-  const fechaF = cartao ? isoDate(cy, cm, Math.min(cartao.fechamento, new Date(cy, cm, 0).getDate())) : null;
-  const valorF = vF?.valor ?? somaF(chaveF);
-  const pagaF = doc.faturasPagas[chaveF] ?? false;
-  const proxima = somaF(addMonths(chaveF, 1));
-  const limiteUsado = fats ? [...fats.entries()].filter(([k]) => k >= atual && !doc.faturasPagas[k]).reduce((a, [, xs]) => a + xs.reduce((b, i) => b + i.valor, 0), 0) : 0;
-  const estadoF = pagaF ? "paga" : fechaF && hoje < fechaF ? "aberta" : "fechada";
+  // ── Cartões: de cada um, a fatura em destaque (no mês de hoje, a próxima a pagar), a seguinte e o limite usado ──
+  const cartoes = listaCartoes(s);
+  const infoCartoes = cartoes.map((cart) => {
+    const fats = faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart);
+    const paga = (k: string) => doc.faturasPagas[chaveFaturaPaga(k, cart.id)] ?? false;
+    const somaF = (k: string) => (fats.get(k) ?? []).reduce((a, i) => a + i.valor, 0);
+    const chaveF = ehAtual ? [...fats.keys()].sort().find((k) => k >= m.key && !paga(k) && somaF(k) > 0) ?? m.key : m.key;
+    const { y: fy, m: fm } = parseISO(chaveF);
+    const venceF = isoDate(fy, fm, Math.min(cart.vencimento, new Date(fy, fm, 0).getDate()));
+    const fechaMes = cart.vencimento > cart.fechamento ? chaveF : addMonths(chaveF, -1);
+    const { y: cy, m: cm } = parseISO(fechaMes);
+    const fechaF = isoDate(cy, cm, Math.min(cart.fechamento, new Date(cy, cm, 0).getDate()));
+    const pagaF = paga(chaveF);
+    const limiteUsado = [...fats.entries()].filter(([k]) => k >= atual && !paga(k)).reduce((a, [, xs]) => a + xs.reduce((b, i) => b + i.valor, 0), 0);
+    return { cart, chaveF, venceF, fechaF, valorF: somaF(chaveF), pagaF, proxima: somaF(addMonths(chaveF, 1)), limiteUsado, estadoF: pagaF ? "paga" : hoje < fechaF ? "aberta" : "fechada" };
+  });
+  const cartao = infoCartoes[0] ?? null;
+  const nomeCartao = (id: string | null | undefined) => (cartoes.length > 1 ? cartoes.find((x) => x.id === cartaoDaCompra({ cartaoId: id }, cartoes))?.nome ?? "" : "");
 
   // ── Guardado e metas ──
   const casal = await verMetaCasal(hoje);
@@ -256,16 +267,18 @@ export async function MesView({ mes }: { mes: string }) {
         </div>
       );
     }
-    if (l.tipo === "fatura" && m.fatura) {
-      const f = m.fatura;
+    const fl = l.tipo === "fatura" && l.cartao ? faturaDoCartao(l.cartao) : null;
+    if (l.tipo === "fatura" && fl) {
+      const f = fl;
       return (
         <div className={`sl ck ${l.pago ? "feito" : ""}`} key={l.chave}>
           <form action={toggleFaturaAction}>
             <input type="hidden" name="month" value={m.key} />
+            <input type="hidden" name="cartao" value={l.cartao} />
             <input type="hidden" name="pago" value={l.pago ? "0" : "1"} />
-            <Tick on={l.pago} label={l.pago ? "Desmarcar a fatura do cartão" : "Marcar a fatura do cartão como paga"} />
+            <Tick on={l.pago} label={l.pago ? `Desmarcar a ${minusc(l.nome)}` : `Marcar a ${minusc(l.nome)} como paga`} />
           </form>
-          <Folha titulo={`Fatura do cartão · ${nomeMin}`} className="sl-hit" gatilho={gatilho}>
+          <Folha titulo={`${l.nome} · ${nomeMin}`} className="sl-hit" gatilho={gatilho}>
             <div className="folha-info num">
               <div><span className="muted">Fecha</span><span>{ddmm(f.fecha)}</span></div>
               <div><span className="muted">Vence</span><span>{ddmm(f.vence)}</span></div>
@@ -274,7 +287,7 @@ export async function MesView({ mes }: { mes: string }) {
             <div className="a-tbl num">
               {f.itens.map((x, i) => (
                 <div className="a-tr cat-tr" key={i}>
-                  <CatIcon cat={x.cat} size={28} />
+                  <MarcaIcon nome={x.conta} cat={x.cat} size={28} />
                   <span className="nome">{x.conta}<span className="sub">{ddmm(x.data)}{x.parcela ? ` · parcela ${x.parcela}` : ""}</span></span>
                   <span className="r"><V v={x.valor} /></span>
                 </div>
@@ -293,7 +306,7 @@ export async function MesView({ mes }: { mes: string }) {
           <Tick on={b.pago} label={b.pago ? `Desmarcar ${b.conta}` : `Marcar ${b.conta} como paga`} />
         </form>
         <Folha titulo={b.conta} className="sl-hit" gatilho={gatilho}>
-          <BillEdit b={b} />
+          <BillEdit b={b} cartoes={cartoes} />
         </Folha>
       </div>
     );
@@ -485,34 +498,43 @@ export async function MesView({ mes }: { mes: string }) {
           )}
         </Secao>
 
-        {/* Cartão */}
+        {/* Cartões */}
         {(cartao || m.comprasCartao.length > 0) && (
           <Secao
             className="o-5"
             fixaNoPc
             id="mes:cartao"
-            titulo="Cartão"
-            sub={cartao ? `fatura ${estadoF}${venceF ? ` · vence ${ddmm(venceF)}` : ""}` : "sem fechamento e vencimento"}
-            valor={<V v={cartao ? valorF : m.totalCartao} />}
+            titulo={infoCartoes.length > 1 ? "Cartões" : "Cartão"}
+            sub={
+              infoCartoes.length > 1 ? `${infoCartoes.length} cartões · a próxima fatura de cada um`
+              : cartao ? `fatura ${cartao.estadoF} · vence ${ddmm(cartao.venceF)}`
+              : "sem fechamento e vencimento"
+            }
+            valor={<V v={cartao ? infoCartoes.reduce((a, x) => a + x.valorF, 0) : m.totalCartao} />}
           >
             {cartao ? (
-              <>
-                {cartao.limite ? (
-                  <div className="sl">
-                    <span className="sl-n">Limite usado<span className="limbar largo"><i style={{ width: `${Math.min(100, (limiteUsado / cartao.limite) * 100)}%` }} /></span><small>{pct(limiteUsado / cartao.limite)} · disponível <V v={Math.max(0, cartao.limite - limiteUsado)} /></small></span>
-                    <b className="sl-v num"><V v={limiteUsado} /></b>
-                  </div>
-                ) : null}
-                {fechaF && <div className="sl"><span className="sl-n">Fecha</span><span className="sl-v num">{ddmm(fechaF)}</span></div>}
-                <div className="sl"><span className="sl-n">Fatura de {MES(monthLabel(addMonths(chaveF, 1))).toLowerCase()}<small>a seguinte</small></span><b className="sl-v num"><V v={proxima} /></b></div>
-              </>
+              infoCartoes.map((x) => (
+                <div className="cartao-bloco" key={x.cart.id}>
+                  {infoCartoes.length > 1 && (
+                    <div className="sl"><span className="sl-n"><b>{x.cart.nome}</b><small>fatura {x.estadoF} · vence {ddmm(x.venceF)}</small></span><b className="sl-v num"><V v={x.valorF} /></b></div>
+                  )}
+                  {x.cart.limite ? (
+                    <div className="sl">
+                      <span className="sl-n">Limite usado<span className="limbar largo"><i style={{ width: `${Math.min(100, (x.limiteUsado / x.cart.limite) * 100)}%` }} /></span><small>{pct(x.limiteUsado / x.cart.limite)} · disponível <V v={Math.max(0, x.cart.limite - x.limiteUsado)} /></small></span>
+                      <b className="sl-v num"><V v={x.limiteUsado} /></b>
+                    </div>
+                  ) : null}
+                  <div className="sl"><span className="sl-n">Fecha</span><span className="sl-v num">{ddmm(x.fechaF)}</span></div>
+                  <div className="sl"><span className="sl-n">Fatura de {MES(monthLabel(addMonths(x.chaveF, 1))).toLowerCase()}<small>a seguinte</small></span><b className="sl-v num"><V v={x.proxima} /></b></div>
+                </div>
+              ))
             ) : (
               <Link href="/ajustes#cartao" className="sl sl-hit2"><span className="sl-n">Configurar o cartão<small>para a fatura se montar sozinha</small></span><IconChevR /></Link>
             )}
             {m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
             {m.comprasCartao.map((b) => (
-              <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><CatIcon cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{b.dia ? `dia ${b.dia}` : "no mês"}{b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
-                <BillEdit b={b} />
+              <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><MarcaIcon nome={b.conta} cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{[nomeCartao(b.cartaoId), b.dia ? `dia ${b.dia}` : "no mês", b.parcelas && b.parcelas > 1 ? `em ${b.parcelas}x` : ""].filter(Boolean).join(" · ")}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
+                <BillEdit b={b} cartoes={cartoes} />
               </Folha>
             ))}
           </Secao>
@@ -550,7 +572,7 @@ export async function MesView({ mes }: { mes: string }) {
                     {itens.map((it) =>
                       it.b ? (
                         <Folha key={it.chave} titulo={it.b.conta} className="sl sl-hit2" gatilho={<><span className="sl-n">{it.nome}{it.sub && <small>{it.sub}</small>}</span><b className="sl-v num"><V v={it.valor} /></b></>}>
-                          <BillEdit b={it.b} />
+                          <BillEdit b={it.b} cartoes={cartoes} />
                         </Folha>
                       ) : (
                         <Link key={it.chave} href="/contas" className="sl sl-hit2"><span className="sl-n">{it.nome}<small>{it.sub}</small></span><b className="sl-v num"><V v={it.valor} /></b></Link>

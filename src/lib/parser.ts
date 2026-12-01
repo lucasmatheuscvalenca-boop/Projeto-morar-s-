@@ -4,7 +4,8 @@
 
 import { addDays, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { parseValor } from "./money";
-import { saldoPorBanco } from "./bancos";
+import { nomeBanco, saldoPorBanco } from "./bancos";
+import type { Forma } from "./finance";
 import { capitalize, fold } from "./text";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 
@@ -13,7 +14,7 @@ export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias"
 export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 
 export type Intent =
-  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string }
+  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string }
   | { kind: "recebimento"; de: string; valor: number | null }
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string }
@@ -30,7 +31,7 @@ export type Intent =
   | { kind: "ganhoFixo"; descricao: string; valor: number; dia: number | null; /** ganho parcelado que acaba: quantas faltam (contando a próxima) */ parcelas?: number | null; /** qual é a próxima parcela ("a 2ª de 3") */ parcelaAtual?: number | null; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string }
   | { kind: "consulta"; tipo: Consulta; filtro?: string }
   /** Cartão de crédito: dia em que fecha, dia em que vence e/ou o valor da fatura que está aberta agora. */
-  | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null }
+  | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null; /** o nome do cartão, quando a pessoa disse ("meu cartão do Itaú") */ nome?: string }
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
   | { kind: "possoGastar"; valor: number; descricao: string | null }
   | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
@@ -361,7 +362,10 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
       const descricao = clean(original, f, [RE.gastoVerb, RE.moeda, RE.datas, RE.meio, RE.credito, RE.parcelas], amtSpan);
       const px = f.match(/\b(\d{1,2})\s*(?:x|vezes)\b/);
       const parcelas = noCartao && px ? Math.min(48, parseInt(px[1], 10)) : 0;
-      return { kind: "gasto", valor: amt.valor, descricao: capitalize(descricao) || "Gasto", data: resolveDate(f, today), noCartao, ...(parcelas > 1 ? { parcelas } : {}) };
+      // como pagou, de qual banco e de qual cartão ("no débito do Nubank", "no cartão do Itaú")
+      const meio = lerMeio(f);
+      const desc = tirarBancoDaDescricao(capitalize(descricao), meio);
+      return { kind: "gasto", valor: amt.valor, descricao: desc || "Gasto", data: resolveDate(f, today), noCartao: noCartao || meio.forma === "credito" || Boolean(meio.cartao), ...(parcelas > 1 ? { parcelas } : {}), ...(meio.forma ? { forma: meio.forma } : {}), ...(meio.banco ? { banco: meio.banco } : {}), ...(meio.cartao ? { cartao: meio.cartao } : {}) };
     }
   }
 }
@@ -387,6 +391,43 @@ function segments(text: string): string[] {
 }
 
 /** Cartão de crédito na conversa: o dia em que fecha, o dia em que vence e o valor da fatura aberta. */
+const NAO_E_NOME = new Set(["de", "do", "da", "credito", "fecha", "fechamento", "vence", "vencimento", "ta", "esta", "com", "que", "e", "novo", "nova", "fatura", "dia", "hoje", "agora", "em", "no", "na", "meu", "minha", "esse", "este", "tem", "foi", "deu"]);
+const BANCOS_RE = "nubank|nu|itau|inter|bradesco|caixa|santander|c6|picpay|mercado pago|banco do brasil|bb|neon|next|sicoob|sicredi|btg|xp|will bank|pagbank";
+
+/** O nome do cartão: "meu cartão do Itaú", "cartão Nubank", "no crédito do Inter". */
+function nomeDoCartao(f: string): string | undefined {
+  const m = f.match(/\b(?:cartao|credito)(?: de credito)?(?: do| da| de)? ([a-z0-9]+(?: [a-z0-9]+)?)\b/);
+  if (!m) return undefined;
+  const palavras = m[1].split(" ").filter((p) => !NAO_E_NOME.has(p));
+  const nome = palavras[0];
+  if (!nome || /^\d+$/.test(nome)) return undefined;
+  return nomeBanco(new RegExp(`^(${BANCOS_RE})$`).test(palavras.join(" ")) ? palavras.join(" ") : nome);
+}
+
+/** Como pagou e de onde: forma (pix, débito, crédito, dinheiro, VR, boleto), banco e cartão. */
+export function lerMeio(f: string): { forma?: Forma; banco?: string; cartao?: string } {
+  const forma: Forma | undefined =
+    /\bpix\b/.test(f) ? "pix"
+    : /\bdebito\b/.test(f) ? "debito"
+    : /\b(credito|cartao de credito|no cartao)\b/.test(f) ? "credito"
+    : /\b(dinheiro|especie|em maos)\b/.test(f) ? "dinheiro"
+    : /\b(no vr|no va|vale refeicao|vale alimentacao|com o vr|com o va)\b/.test(f) ? "vr"
+    : /\bboleto\b/.test(f) ? "boleto"
+    : undefined;
+  const b = f.match(new RegExp(`\\b(?:no|na|do|da|pelo|pela|via|com o|com a) (${BANCOS_RE})\\b`));
+  const cartao = forma === "credito" || /\bcartao\b/.test(f) ? nomeDoCartao(f) : undefined;
+  return { ...(forma ? { forma } : {}), ...(b && !cartao ? { banco: nomeBanco(b[1]) } : {}), ...(cartao ? { cartao } : {}) };
+}
+
+/** Tira "do Itaú", "no Nubank" do fim da descrição (já viraram banco ou cartão). */
+function tirarBancoDaDescricao(desc: string, meio: { banco?: string; cartao?: string }): string {
+  if (!meio.banco && !meio.cartao) return desc;
+  const alvo = fold(meio.cartao ?? meio.banco ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // procura no texto sem acento (mesmas posições) e corta o original
+  const m = new RegExp(`(?:\\s+(?:no|na|do|da|pelo|pela|via|com o|com a))?\\s+(?:${BANCOS_RE}|${alvo})\\b.*$`).exec(fold(desc));
+  return (m ? desc.slice(0, m.index) : desc).trim() || desc;
+}
+
 function lerCartao(f: string): Intent | null {
   // "vence dia 12" sozinho é a resposta à pergunta do cartão
   if (!/\b(fatura|cartao)\b/.test(f) && !/^(ela |a fatura )?(vence|fecha|vencimento|fechamento)\b/.test(f)) return null;
@@ -401,7 +442,8 @@ function lerCartao(f: string): Intent | null {
   // o valor da fatura: o número que não é o dia do fechamento nem do vencimento
   const semDias = f.replace(/\b(fecha(mento)?|venc(e|imento))\b(\s+(no|em|todo|dia|o|a))*\s+(dia\s+)?\d{1,2}\b/g, " ").replace(/\bdia\s+\d{1,2}\b/g, " ");
   const a = pickAmount(findAmounts(semDias), semDias);
-  return { kind: "cartao", fechamento, vencimento, fatura: a && a.valor >= 1 ? a.valor : null };
+  const nome = nomeDoCartao(f);
+  return { kind: "cartao", fechamento, vencimento, fatura: a && a.valor >= 1 ? a.valor : null, ...(nome ? { nome } : {}) };
 }
 
 const V_REP = "(?:r\\$\\s*)?(\\d[\\d.]*(?:,\\d{1,2})?)(?:\\s*reais)?";

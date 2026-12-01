@@ -1,5 +1,5 @@
 import { BillEdit, IncomeEdit } from "@/components/forms";
-import { CatIcon } from "@/components/CatIcon";
+import { MarcaIcon } from "@/components/CatIcon";
 import { ExtratoFiltro } from "@/components/ExtratoFiltro";
 import { Folha } from "@/components/Folha";
 import { IconWhats } from "@/components/icons";
@@ -7,7 +7,7 @@ import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
 import { CATEGORIAS } from "@/lib/categorias";
 import { daysInMonth, isoDate, monthLabel, parseISO } from "@/lib/dates";
-import type { BillView, IncomeView } from "@/lib/finance";
+import { cartaoDaCompra, listaCartoes, NOME_FORMA, type BillView, type IncomeView } from "@/lib/finance";
 import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { fold } from "@/lib/text";
@@ -25,7 +25,8 @@ const dataDe = (month: string, dia: number | null) => {
 
 /** Todos os lançamentos, com busca e filtros. */
 export default async function Extrato() {
-  const { c } = await getComputed();
+  const { c, ds } = await getComputed();
+  const cartoes = listaCartoes(ds.settings);
   const meses = c.months.filter((m) => m.status !== "futuro").slice(-12).reverse();
   const linhas: Linha[] = [];
   for (const m of meses) {
@@ -57,13 +58,13 @@ export default async function Extrato() {
                       className="a-tr cat-tr"
                       gatilho={
                         <>
-                          <CatIcon cat={l.b.cat} />
-                          <span className="nome">{l.b.conta} {l.b.origem === "whatsapp" && <IconWhats />}<span className="sub">{l.b.cat}{l.b.banco ? ` · ${l.b.banco}` : ""}{l.b.noCartao ? " · no cartão" : ""}{!l.b.pago && !l.b.noCartao ? " · a pagar" : ""}</span></span>
+                          <MarcaIcon nome={l.b.conta} cat={l.b.cat} />
+                          <span className="nome">{l.b.conta} {l.b.origem === "whatsapp" && <IconWhats />}<span className="sub">{l.b.cat}{l.b.forma ? ` · ${NOME_FORMA[l.b.forma]}` : l.b.noCartao ? " · no cartão" : ""}{l.b.noCartao && cartoes.length > 1 ? ` ${cartoes.find((x) => x.id === cartaoDaCompra(l.b, cartoes))?.nome ?? ""}` : ""}{l.b.banco ? ` · ${l.b.banco}` : ""}{!l.b.pago && !l.b.noCartao ? " · a pagar" : ""}</span></span>
                           <span className="r"><Valor texto={money(l.b.valor)} /></span>
                         </>
                       }
                     >
-                      <BillEdit b={l.b} />
+                      <BillEdit b={l.b} cartoes={cartoes} />
                     </Folha>
                   </div>
                 ) : (

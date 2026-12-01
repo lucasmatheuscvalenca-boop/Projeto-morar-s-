@@ -23,7 +23,8 @@ export type UndoOp =
   | { op: "deleteRecurring"; id: number }
   | { op: "restoreRecurring"; row: Recurring }
   | { op: "setDiaFixo"; value: number | undefined }
-  | { op: "setCartao"; value: Settings["cartao"] };
+  | { op: "setCartao"; value: Settings["cartao"] }
+  | { op: "setCartoes"; value: NonNullable<Settings["cartoes"]> };
 
 export interface ActionLog {
   id: number;
