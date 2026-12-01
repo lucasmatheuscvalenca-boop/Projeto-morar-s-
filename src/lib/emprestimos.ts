@@ -1,0 +1,59 @@
+// Quem me deve: dinheiro emprestado a alguém. Não é gasto nem ganho: fica numa lista à parte, com o dia
+// combinado para devolver, aviso no dia e baixa quando a pessoa devolve (tudo ou uma parte).
+import { money, r2 } from "./money";
+import { bestMatch, fold } from "./text";
+
+export interface Emprestimo {
+  id: number;
+  pessoa: string;
+  valor: number;
+  /** AAAA-MM-DD em que emprestou */
+  data: string;
+  /** quanto já voltou */
+  devolvido: number;
+  /** AAAA-MM-DD combinado para devolver */
+  vence?: string | null;
+  quitadoEm?: string | null;
+}
+
+type ComEmprestimos = { emprestimos?: Emprestimo[] };
+
+export const emAberto = (e: Emprestimo) => r2(e.valor - e.devolvido);
+export const abertos = (d: ComEmprestimos) => (d.emprestimos ?? []).filter((e) => emAberto(e) > 0.004);
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** O empréstimo aberto de uma pessoa (pelo nome, sem acento e sem "a"/"o" na frente). */
+export function acharEmprestimo(d: ComEmprestimos, pessoa: string): Emprestimo | null {
+  const nome = fold(pessoa).replace(/^(o|a|do|da|de)\s+/, "").trim();
+  if (!nome) return null;
+  const xs = abertos(d);
+  return xs.find((e) => fold(e.pessoa) === nome) ?? bestMatch(nome, xs, (e) => e.pessoa);
+}
+
+export function emprestar(d: ComEmprestimos, pessoa: string, valor: number, data: string, vence: string | null): Emprestimo {
+  const id = Math.max(0, ...(d.emprestimos ?? []).map((e) => e.id)) + 1;
+  const e: Emprestimo = { id, pessoa: pessoa.slice(0, 40), valor: r2(valor), data, devolvido: 0, ...(vence ? { vence } : {}) };
+  d.emprestimos = [...(d.emprestimos ?? []), e].slice(-200);
+  return e;
+}
+
+/** Dá baixa (tudo, ou só uma parte). Devolve o quanto foi abatido. */
+export function devolver(e: Emprestimo, valor: number | null, hoje: string): number {
+  const v = r2(Math.min(emAberto(e), valor ?? emAberto(e)));
+  e.devolvido = r2(e.devolvido + v);
+  if (emAberto(e) <= 0.004) e.quitadoEm = hoje;
+  return v;
+}
+
+export function linhaEmprestimo(e: Emprestimo, hoje: string): string {
+  const quando = e.vence ? (e.vence < hoje ? ` · venceu ${ddmm(e.vence)}` : ` · devolve ${ddmm(e.vence)}`) : "";
+  const parte = e.devolvido > 0.004 ? ` (de ${money(e.valor)}; já voltou ${money(e.devolvido)})` : "";
+  return `${e.pessoa}: *${money(emAberto(e))}*${parte}${quando}`;
+}
+
+export function quemMeDeveTexto(d: ComEmprestimos, hoje: string): string {
+  const xs = abertos(d).sort((a, b) => (a.vence ?? "9").localeCompare(b.vence ?? "9"));
+  if (!xs.length) return "Ninguém te deve nada agora. Para anotar: *emprestei 200 pra Ana, ela devolve dia 20*.";
+  const total = r2(xs.reduce((a, e) => a + emAberto(e), 0));
+  return `*Quem te deve: ${money(total)}*\n${xs.map((e) => linhaEmprestimo(e, hoje)).join("\n")}\n\nQuando voltar: *a ${xs[0].pessoa} me devolveu ${String(emAberto(xs[0])).replace(".", ",")}*.`;
+}

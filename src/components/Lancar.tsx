@@ -13,6 +13,24 @@ import { PEDIDOS } from "@/lib/ajuda";
 import { money } from "@/lib/money";
 import { fold } from "@/lib/text";
 
+/** Texto da resposta com os valores escondíveis e os links do próprio app clicáveis. */
+function ComLinks({ texto }: { texto: string }) {
+  const partes = texto.split(/(https?:\/\/[^\s]+)/g);
+  return (
+    <>
+      {partes.map((p, i) => {
+        if (!/^https?:\/\//.test(p)) return <ComValores key={i} texto={p} />;
+        let href = p;
+        try {
+          const u = new URL(p);
+          if (u.pathname.startsWith("/relatorio/")) href = u.pathname;
+        } catch {}
+        return <a key={i} href={href} className="link-conv">{href.startsWith("/") ? "Abrir o relatório" : p}</a>;
+      })}
+    </>
+  );
+}
+
 /** Com o recibo na tela, as linhas "Anotado: …" do texto ficam repetidas: saem da bolha (no WhatsApp continuam). */
 const semAnotado = (t: string) =>
   t
@@ -287,7 +305,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             ) : null}
             {(() => {
               const t = m.de === "voce" ? m.texto : (m.recibos?.length ? semAnotado(m.texto.replace(/[*_]/g, "")) : m.texto.replace(/[*_]/g, ""));
-              return t ? <div className="texto">{m.de === "voce" ? t : <ComValores texto={t} />}</div> : null;
+              return t ? <div className="texto">{m.de === "voce" ? t : <ComLinks texto={t} />}</div> : null;
             })()}
             <div className="meta">
               {hora(m.at)}
@@ -381,7 +399,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         <button type="button" className="anexar" onClick={() => foto.current?.click()} aria-label="Mandar foto do comprovante" disabled={pending || gravando}>
           <IconCamera />
         </button>
-        <input ref={foto} type="file" accept="image/*,application/pdf,.csv,.ofx,text/csv" hidden onChange={(e) => enviarFoto(e.target.files?.[0])} />
+        <input ref={foto} type="file" accept="image/*,application/pdf,.csv,.ofx,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => enviarFoto(e.target.files?.[0])} />
         <textarea
           ref={input}
           className="input"

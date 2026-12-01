@@ -74,3 +74,9 @@ export function aiState(d: Doc, today = todayISO()): AiState {
   const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : null;
   return { key, model: process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
 }
+
+/** O endereço do app (para links nas respostas): o domínio de produção na Vercel, ou o de sempre. */
+export function urlDoApp(): string {
+  const v = process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://meubanqueiro.com");
+  return v.replace(/\/+$/, "");
+}

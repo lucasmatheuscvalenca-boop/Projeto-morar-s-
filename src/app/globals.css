@@ -1321,3 +1321,54 @@ details.passos2 { border-bottom: 0; padding-bottom: 6px; }
 button.linkbtn { border: 0; background: none; padding: 0; font-family: inherit; }
 .conv-pe-dir { align-items: center; }
 .recibo .rc-meio span { white-space: normal; }
+
+/* Saldo na conta dia a dia */
+.saldo-dias svg { touch-action: pan-y; cursor: crosshair; }
+.saldo-dias .sd-zero { stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.6; }
+.saldo-dias .sd-mira { stroke: var(--muted); stroke-width: 1; opacity: 0.5; }
+.saldo-dias .gl-ponto.neg { fill: var(--bad); }
+.saldo-dias .sd-dica { min-height: 2.6em; }
+
+/* Relatório do mês (tela e PDF) */
+.relatorio .rel-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin: 6px 0 10px; }
+.relatorio .rel-cab h1 { font-size: 28px; margin: 2px 0; }
+.relatorio .rel-marca { font-size: 13px; font-weight: 600; color: var(--tint); letter-spacing: .02em; }
+.relatorio .rel-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.relatorio .rel-nav { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 12px; }
+.relatorio .rel-nav a { color: var(--tint); font-weight: 600; }
+.rel-totais { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 16px; }
+.rel-totais > div { background: var(--surface); border-radius: 14px; padding: 10px 12px; display: grid; gap: 2px; }
+.rel-totais span { font-size: 12.5px; color: var(--muted); }
+.rel-totais b { font-size: 18px; }
+.rel-totais .neg b { color: var(--bad); }
+.rel-bloco { background: var(--surface); border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; overflow-x: auto; }
+.rel-bloco h2 { font-size: 16px; margin: 0 0 8px; }
+.rel-tab { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rel-tab th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 6px 6px; border-bottom: 0.5px solid var(--sep); white-space: nowrap; }
+.rel-tab td { padding: 7px 6px; border-bottom: 0.5px solid var(--sep); vertical-align: middle; }
+.rel-tab tr:last-child td { border-bottom: 0; }
+.rel-tab .r { text-align: right; white-space: nowrap; }
+.rel-tab .neg { color: var(--bad); }
+.rel-cat { display: inline-flex; align-items: center; gap: 8px; }
+@media print {
+  @page { margin: 14mm; }
+  html, body { background: #fff !important; color: #000 !important; }
+  .so-tela, .tabbar, aside.side, .rail, .somar-barra, .conv-sheet { display: none !important; }
+  .app-main { margin: 0 !important; padding: 0 !important; }
+  .relatorio { max-width: none !important; padding: 0 !important; }
+  .rel-bloco, .rel-totais > div { background: #fff !important; border: 1px solid #ddd; break-inside: avoid; }
+  .rel-tab td, .rel-tab th { border-color: #ddd; }
+}
+
+/* Categorias mês a mês (Resumo) */
+.cm { display: grid; }
+.cm-linha { display: grid; grid-template-columns: auto 1fr 76px auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 0.5px solid var(--sep); }
+.cm-linha:last-of-type { border-bottom: 0; }
+.cm-nome { display: grid; min-width: 0; line-height: 1.2; }
+.cm-nome small { font-size: 12px; color: var(--muted); }
+.cm-barras { display: flex; align-items: flex-end; gap: 3px; height: 30px; }
+.cm-barras i { flex: 1; border-radius: 3px 3px 1px 1px; opacity: 0.45; min-height: 2px; }
+.cm-barras i.ult { opacity: 1; }
+.cm-v { min-width: 84px; text-align: right; }
+.cm-pe { padding-top: 8px; }
+.link-conv { color: var(--tint); font-weight: 600; text-decoration: underline; }

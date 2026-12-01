@@ -22,8 +22,14 @@ export interface ResultadoSaldo {
 }
 
 /** Calcula a conferência (sem gravar). */
-export function conferirSaldo(doc: Pick<Doc, "saldos">, c: Computed, saldo: number, /** mês em que a pessoa começou no app (AAAA-MM) */ comeco: string | null = null): { resultado: ResultadoSaldo; registro: ConferenciaSaldo } {
+export function conferirSaldo(doc: Pick<Doc, "saldos" | "emprestimos">, c: Computed, saldo: number, /** mês em que a pessoa começou no app (AAAA-MM) */ comeco: string | null = null): { resultado: ResultadoSaldo; registro: ConferenciaSaldo } {
   const t = totaisDoApp(c);
+  // dinheiro emprestado saiu da conta e o que voltou entrou (não é gasto nem ganho, mas mexe no saldo)
+  for (const e of doc.emprestimos ?? []) {
+    if (comeco && e.data.slice(0, 7) < comeco) continue;
+    t.pago = r2(t.pago + e.valor);
+    t.recebido = r2(t.recebido + e.devolvido);
+  }
   const registro: ConferenciaSaldo = { em: new Date().toISOString(), saldo: r2(saldo), ...t };
   const ant = doc.saldos[doc.saldos.length - 1];
   // quem começou pelo app (com o que sobrou do mês anterior anotado como ganho): já na primeira dá para conferir

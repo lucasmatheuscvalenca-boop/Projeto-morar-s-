@@ -2,7 +2,7 @@
 
 import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
 import { gastosNovosDoMes, lerExtratoCompleto, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
-import { aiState } from "./config";
+import { aiState, urlDoApp } from "./config";
 import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
 import { computeAll, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
@@ -24,6 +24,8 @@ import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { fecharMes, mesParaFechar } from "./fechar";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, porForma } from "./perguntas";
 import { explicar } from "./ajuda";
+import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
+import { projecaoSaldo, textoProjecao } from "./projecao";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
@@ -329,7 +331,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["categoriaNova", "regraCategoria", "contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
+const MUDA = new Set(["emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -628,6 +630,14 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         const onde = saldo ? "abati do *saldo do mês anterior*" : `anotei em ${prev.label.toLowerCase()}`;
         return { line: `Recebido de *${prevHit.descricao}* (de ${prev.label.toLowerCase()}): ${onde}, ${r.texto}`, undo: r.undo, month: saldo ? cur.key : prev.key };
       }
+      // dinheiro de quem te devia: dá baixa no empréstimo (não é ganho)
+      const emp = it.de ? acharEmprestimo(d, it.de) : null;
+      if (emp && it.valor != null) {
+        const antes = [...(d.emprestimos ?? [])].map((x) => ({ ...x }));
+        const v = devolver(emp, it.valor, today);
+        const falta = emAberto(emp);
+        return { line: `Era do empréstimo: *${emp.pessoa}* devolveu ${money(v)}${falta > 0.004 ? `; ainda falta *${money(falta)}*` : " e quitou"}. Não conta como ganho.`, undo: [{ op: "setEmprestimos", value: antes }] };
+      }
       if (it.valor != null) {
         const descricao = (it.de && nomeBeneficio(it.de)) || it.de || "Recebimento";
         const undo = ops.addIncome(d, { month: cur.key, descricao, tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Recebido", valorRecebido: null, obs: `Lançado pelo ${source === "whatsapp" ? "WhatsApp" : "app"}` });
@@ -702,10 +712,39 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         return m ? comprometido(m, d.settings.metaGuardar) : `Ainda não consigo ver ${monthName(mes).toLowerCase()}.`;
       }
       if (it.tipo === "categoriaMeses") return categoriaMesAMes(c, it.filtro ?? "", it.n ?? 4, today, d);
+      if (it.tipo === "saldoDias") return textoProjecao(projecaoSaldo(c, cur, d, today), monthName(cur.key).toLowerCase());
+      if (it.tipo === "relatorio") {
+        const mes = it.mes ?? cur.key;
+        if (!c.months.some((v) => v.key === mes)) return `Ainda não tenho ${monthName(mes).toLowerCase()} anotado.`;
+        return `Relatório de ${monthName(mes).toLowerCase()}: ${urlDoApp()}/relatorio/${mes}\nAbre no app; lá dá para salvar em PDF ou baixar a planilha. Também fica no Resumo → Relatório do mês.`;
+      }
       return porForma(c, it.mes ?? cur.key, it.filtro ?? "", d.settings);
     }
     case "explicar":
       return explicar(it.tema);
+    case "emprestimo": {
+      if (!(it.valor > 0)) return "Quanto você emprestou? Por exemplo: *emprestei 200 pra Ana*.";
+      const antes = [...(d.emprestimos ?? [])].map((e) => ({ ...e }));
+      const e = emprestar(d, it.pessoa, it.valor, today, it.vence);
+      const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+      return {
+        line: `Anotado: *${e.pessoa}* te deve *${money(e.valor)}*${e.vence ? `, devolve dia ${ddmm(e.vence)} (eu aviso no dia)` : ""}. Não entra como gasto; quando voltar, também não conta como ganho. Para dar baixa: *${e.pessoa} me devolveu ${String(e.valor).replace(".", ",")}*.`,
+        undo: [{ op: "setEmprestimos", value: antes }],
+      };
+    }
+    case "devolucao": {
+      const e = acharEmprestimo(d, it.pessoa);
+      if (!e) return `Não achei empréstimo aberto com ${it.pessoa}. ${quemMeDeveTexto(d, today)}`;
+      const antes = [...(d.emprestimos ?? [])].map((x) => ({ ...x }));
+      const v = devolver(e, it.valor, today);
+      const falta = emAberto(e);
+      return {
+        line: falta > 0.004 ? `Baixa: *${e.pessoa}* devolveu ${money(v)}. Ainda falta *${money(falta)}*.` : `Baixa: *${e.pessoa}* devolveu ${money(v)} e quitou o empréstimo.`,
+        undo: [{ op: "setEmprestimos", value: antes }],
+      };
+    }
+    case "quemDeve":
+      return quemMeDeveTexto(d, today);
     case "apelido": {
       const nome = it.nome.replace(/[*_~`]/g, "").trim().slice(0, 30);
       if (!nome) return "Como quer que eu te chame?";
@@ -1085,7 +1124,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
   else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)

@@ -12,6 +12,7 @@ import { DEFAULT_SETTINGS } from "./finance";
 import { ADMIN, COOKIE, lerSessao } from "./auth";
 import type { Meta } from "./plano";
 import type { RegraCat } from "./categorias";
+import type { Emprestimo } from "./emprestimos";
 
 export type UndoOp =
   | { op: "deleteBill"; id: number }
@@ -25,7 +26,8 @@ export type UndoOp =
   | { op: "restoreRecurring"; row: Recurring }
   | { op: "setDiaFixo"; value: number | undefined }
   | { op: "setCartao"; value: Settings["cartao"] }
-  | { op: "setCartoes"; value: NonNullable<Settings["cartoes"]> };
+  | { op: "setCartoes"; value: NonNullable<Settings["cartoes"]> }
+  | { op: "setEmprestimos"; value: Emprestimo[] };
 
 export interface ActionLog {
   id: number;
@@ -125,6 +127,8 @@ export interface Doc {
   metas: Meta[];
   /** Limite por mês de cada categoria de gasto. */
   limites: Record<string, number>;
+  /** Quem me deve: dinheiro emprestado (não é gasto nem ganho). */
+  emprestimos?: Emprestimo[];
   /** Categorias criadas pela pessoa, além das do app ("Pet", "Bebê"). */
   categoriasProprias?: string[];
   /** Regras: o gasto que tiver o termo no nome vai sempre para a categoria ("padaria" → Mercado). */

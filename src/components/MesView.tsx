@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  deleteBillAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  deleteBillAction, devolverEmprestimoAction, apagarEmprestimoAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
 import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
@@ -40,6 +40,9 @@ import { Grande } from "./Grande";
 import { diaDoGasto } from "@/lib/diaDoGasto";
 import { catsDe } from "@/lib/categorias";
 import { Somar } from "./Somar";
+import { SaldoDias } from "./SaldoDias";
+import { projecaoSaldo } from "@/lib/projecao";
+import { abertos, emAberto } from "@/lib/emprestimos";
 
 const MES = (label: string) => label.split(" ")[0];
 const minusc = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -142,6 +145,8 @@ export async function MesView({ mes }: { mes: string }) {
   const guardado = m.guardado ?? 0;
   const diasParaFim = Math.round((Date.parse(m.last) - Date.parse(hoje)) / 86400000);
   const ehAtual = quando === "atual";
+  const projecao = ehAtual ? projecaoSaldo(c, m, doc, hoje) : null;
+  const devendo = ehAtual ? abertos(doc).sort((a, b) => (a.vence ?? "9").localeCompare(b.vence ?? "9")) : [];
   const admin = await souAdmin();
   // VR que entrou nos ganhos sem a pessoa dizer o valor: pede para confirmar
   const vr = ehAtual && doc.confirmarVR ? vrAtual(doc, hoje) : null;
@@ -501,6 +506,20 @@ export async function MesView({ mes }: { mes: string }) {
           )}
         </Secao>
 
+        {/* Saldo na conta dia a dia (só no mês de hoje) */}
+        {projecao && (
+          <Secao
+            className="o-3"
+            id="mes:saldo"
+            titulo="Saldo até o fim do mês"
+            sub={projecao.negativoEm ? <span className="neg">fica negativo dia {ddmm(projecao.negativoEm.data)}</span> : `mais apertado: ${ddmm(projecao.menor.data)}`}
+            valor={<V v={projecao.fim.saldo} />}
+            neg={projecao.fim.saldo < 0}
+          >
+            <div className="sl-graf"><SaldoDias p={projecao} /></div>
+          </Secao>
+        )}
+
         {/* Cartões */}
         {(cartao || m.comprasCartao.length > 0) && (
           <Secao
@@ -608,6 +627,47 @@ export async function MesView({ mes }: { mes: string }) {
           </div>
         )}
         <div className="pcol pcol-c">
+        {/* Quem me deve (no mês de hoje, quando tem alguém devendo) */}
+        {ehAtual && devendo.length > 0 && (
+          <Secao
+            className="o-6"
+            id="mes:devendo"
+            titulo="Quem me deve"
+            sub={devendo.map((e) => e.pessoa).slice(0, 3).join(", ")}
+            valor={<V v={devendo.reduce((a, e) => a + emAberto(e), 0)} />}
+          >
+            {devendo.map((e) => {
+              const venceu = e.vence != null && e.vence < hoje;
+              return (
+                <Folha
+                  key={e.id}
+                  titulo={`${e.pessoa} te deve`}
+                  className="sl sl-hit2"
+                  gatilho={
+                    <>
+                      <span className="sl-n">{e.pessoa}<small>{e.devolvido > 0.004 ? `de ${money(e.valor)} · ` : ""}emprestado {ddmm(e.data)}</small></span>
+                      <span className={`sl-d ${venceu ? "neg" : ""}`}>{e.vence ? (venceu ? "venceu" : ddmm(e.vence)) : ""}</span>
+                      <b className="sl-v num"><V v={emAberto(e)} /></b>
+                    </>
+                  }
+                >
+                  <form action={devolverEmprestimoAction} className="edit">
+                    <input type="hidden" name="id" value={e.id} />
+                    <div className="fields">
+                      <label className="field full"><span>Quanto voltou (vazio = tudo)</span><input className="input" name="valor" inputMode="decimal" placeholder={String(emAberto(e)).replace(".", ",")} /></label>
+                    </div>
+                    <div className="small muted">Não conta como ganho: só dá baixa no que {e.pessoa} te deve.</div>
+                    <div className="btns">
+                      <button className="btn primary">Dar baixa</button>
+                      <button className="btn danger" formAction={apagarEmprestimoAction}>Apagar</button>
+                    </div>
+                  </form>
+                </Folha>
+              );
+            })}
+          </Secao>
+        )}
+
         {/* Ganhos */}
         <Secao
           className="o-3"

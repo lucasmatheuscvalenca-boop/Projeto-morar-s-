@@ -18,6 +18,7 @@ import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
+import { fold } from "@/lib/text";
 import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
@@ -918,6 +919,20 @@ export async function fotoConversaAction(f: FormData) {
   if (arq.size > 9 * 1024 * 1024) return conversaAction();
   const buf = Buffer.from(await arq.arrayBuffer());
   const legenda = str(f, "legenda");
+  // planilha do Excel (.xlsx): a primeira aba vira texto e passa pelo leitor de extratos
+  if (/\.xlsx$/i.test(arq.name) || /spreadsheetml/.test(arq.type)) {
+    const { xlsxParaCsv } = await import("@/lib/xlsx");
+    let csv = "";
+    try {
+      csv = xlsxParaCsv(buf);
+    } catch {
+      await runText("", { source: "app", rotulo: `Planilha (${arq.name})`, prefixo: "Não consegui abrir essa planilha. Salve como .xlsx ou CSV e mande de novo." });
+      return conversaAction();
+    }
+    await runText(csvParaTexto(csv), { source: "app", rotulo: `Planilha (${arq.name})` });
+    done();
+    return conversaAction();
+  }
   // extrato em arquivo do banco (CSV ou OFX): vira texto e passa pelo leitor de extratos
   if (/\.(csv|ofx|txt)$/i.test(arq.name) || /^text\//.test(arq.type) || /ofx/i.test(arq.type)) {
     const bruto = buf.toString("utf8");
@@ -1099,6 +1114,64 @@ export async function apagarRegraAction(f: FormData) {
   const termo = str(f, "termo");
   await mutate((d) => {
     d.regrasCategoria = (d.regrasCategoria ?? []).filter((r) => r.termo !== termo);
+  });
+  done();
+}
+
+// ───────── quem me deve ─────────
+
+export async function addEmprestimoAction(f: FormData) {
+  const pessoa = str(f, "pessoa").replace(/\s+/g, " ").slice(0, 40).trim();
+  const valor = parseValorCampo(f.get("valor"));
+  const vence = /^\d{4}-\d{2}-\d{2}$/.test(str(f, "vence")) ? str(f, "vence") : null;
+  if (!pessoa || !valor || valor <= 0) return;
+  const { emprestar } = await import("@/lib/emprestimos");
+  await mutate((d) => {
+    emprestar(d, pessoa, valor, todayISO(), vence);
+  });
+  done();
+}
+
+/** Baixa: a pessoa devolveu tudo (valor vazio) ou uma parte. */
+export async function devolverEmprestimoAction(f: FormData) {
+  const id = int(f, "id");
+  const valor = parseValorCampo(f.get("valor"));
+  const { devolver } = await import("@/lib/emprestimos");
+  await mutate((d) => {
+    const e = (d.emprestimos ?? []).find((x) => x.id === id);
+    if (e) devolver(e, valor && valor > 0 ? valor : null, todayISO());
+  });
+  done();
+}
+
+export async function apagarEmprestimoAction(f: FormData) {
+  const id = int(f, "id");
+  await mutate((d) => {
+    d.emprestimos = (d.emprestimos ?? []).filter((x) => x.id !== id);
+  });
+  done();
+}
+
+// ───────── apagar um mês de teste ─────────
+
+/** Apaga os gastos, contas avulsas, ganhos e marcas de pago de um mês (as contas fixas ficam). Dá para desfazer. */
+export async function apagarMesAction(f: FormData) {
+  const mes = str(f, "mes");
+  if (!isMonthKey(mes) || fold(str(f, "confirma")).trim() !== "apagar") return;
+  await mutate((d) => {
+    const undo: UndoOp[] = [];
+    for (const b of d.bills.filter((x) => x.month === mes)) undo.push({ op: "restoreBill", row: { ...b } });
+    for (const i of d.incomes.filter((x) => x.month === mes)) undo.push({ op: "restoreIncome", row: { ...i } });
+    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago });
+    const m = d.months.find((x) => x.key === mes);
+    if (m && m.guardado != null) undo.push({ op: "setGuardado", month: mes, value: m.guardado });
+    d.bills = d.bills.filter((x) => x.month !== mes);
+    d.incomes = d.incomes.filter((x) => x.month !== mes);
+    d.recurringPaid = d.recurringPaid.filter((x) => x.month !== mes);
+    if (m) m.guardado = null;
+    for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) delete d.faturasPagas[k];
+    d.mesesFechados = (d.mesesFechados ?? []).filter((x) => x !== mes);
+    ops.log(d, "app", `Mês apagado: ${mes}`, undo);
   });
   done();
 }

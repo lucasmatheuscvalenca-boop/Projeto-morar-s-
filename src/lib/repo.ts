@@ -343,6 +343,10 @@ export const ops = {
         d.settings.cartoes = op.value;
         return;
       }
+      case "setEmprestimos": {
+        d.emprestimos = op.value;
+        return;
+      }
       case "setDiaFixo": {
         if (op.value == null) delete d.settings.diaFixo;
         else d.settings.diaFixo = op.value;

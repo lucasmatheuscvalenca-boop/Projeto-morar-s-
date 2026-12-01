@@ -11,6 +11,7 @@ import { perfilDe } from "./perfil";
 import { nomeCurto } from "./beneficio";
 import { enviarProativo } from "./whatsapp";
 import { registrarErro } from "./erros";
+import { abertos, emAberto } from "./emprestimos";
 
 async function alreadySent(key: string): Promise<boolean> {
   return (await readDoc()).sent.includes(key);
@@ -82,6 +83,15 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     });
   for (const a of vencidas)
     out.push({ key: `vencida:${m.key}:${a.id}`, payload: { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ainda não foi paga.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } });
+
+  // Quem me deve: no dia combinado (e uma vez quando passa uma semana sem voltar)
+  for (const e of abertos(doc)) {
+    if (!e.vence) continue;
+    if (e.vence === today)
+      out.push({ key: `emprestimo:${e.id}:${today}`, payload: { title: `${e.pessoa} ficou de devolver hoje`, body: `${money(emAberto(e))}. Voltou? Mande "${e.pessoa} me devolveu" ${ondeAnotar}.`, url, tag: `emprestimo-${e.id}` } });
+    else if (addDays(e.vence, 7) === today)
+      out.push({ key: `emprestimo-atrasado:${e.id}`, payload: { title: `${e.pessoa} ainda te deve`, body: `${money(emAberto(e))}, combinado para ${e.vence.slice(8, 10)}/${e.vence.slice(5, 7)}.`, url, tag: `emprestimo-${e.id}` } });
+  }
 
   // Contas sem dia: lembrete 3 dias antes do fim do mês
   const semDia = abertas.filter((a) => a.dia == null);

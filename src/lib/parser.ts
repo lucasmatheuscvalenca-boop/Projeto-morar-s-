@@ -13,7 +13,7 @@ export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias"
 
 export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 
-export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaMeses" | "porForma";
+export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaMeses" | "porForma" | "saldoDias" | "relatorio";
 
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string }
@@ -35,6 +35,11 @@ export type Intent =
   | { kind: "regraCategoria"; termo: string; categoria: string }
   /** Perguntas prontas: maiores gastos, comparar meses, quanto já está comprometido, uma categoria nos últimos meses, por forma de pagamento */
   | { kind: "pergunta"; tipo: TipoPergunta; filtro?: string; mes?: string; n?: number }
+  /** Quem me deve: "emprestei 200 pra Ana, ela devolve dia 20" */
+  | { kind: "emprestimo"; pessoa: string; valor: number; vence: string | null }
+  /** "a Ana me devolveu 100" */
+  | { kind: "devolucao"; pessoa: string; valor: number | null }
+  | { kind: "quemDeve" }
   /** "o que posso pedir?", "como funciona o livre?": a conversa explica o app */
   | { kind: "explicar"; tema: string | null }
   /** Cadastro de ganho fixo (salário, pró-labore): entra todo mês. */
@@ -585,6 +590,17 @@ function lerRegraCategoria(f: string, raw: string): Intent | null {
  *  "quanto gastei com mercado nos últimos meses?", "quanto gastei no pix?" */
 function lerPergunta(f: string, today: string): Intent | null {
   const t = f.trim().replace(/[?!.]+$/, "").trim();
+  // o relatório do mês ("manda o relatório de novembro", "quero o relatório do mês")
+  if (/\brelatorio\b/.test(t) && t.split(" ").length <= 8) {
+    const [ry, rm] = today.split("-").map(Number);
+    const nomeR = t.match(new RegExp(`\\b(${NOMES_MES})\\b`))?.[1];
+    const ant = rm === 1 ? `${ry - 1}-12` : `${ry}-${String(rm - 1).padStart(2, "0")}`;
+    const mesR = /\b(mes passado|mes anterior|ultimo mes)\b/.test(t) ? ant : nomeR ? `${MESES_NOME[nomeR] > rm ? ry - 1 : ry}-${String(MESES_NOME[nomeR]).padStart(2, "0")}` : `${ry}-${String(rm).padStart(2, "0")}`;
+    return { kind: "pergunta", tipo: "relatorio", mes: mesR };
+  }
+  // saldo na conta dia a dia até o fim do mês ("como fica meu saldo até o fim do mês?", "vou ficar no vermelho?")
+  if (!/\d/.test(t) && (/\bsaldo\b.*\b(fim do mes|dia a dia|ate o fim|previsto|prevista|daqui pra frente)\b|\b(vou|vai) ficar (no vermelho|negativo|sem dinheiro|zerad[oa])\b|\bcomo (fica|vai ficar|ficara) (o |meu )?saldo\b/.test(t)))
+    return { kind: "pergunta", tipo: "saldoDias" };
   if (!/^(quanto|quantos|quais|qual|onde|com o que|em que|compara|comparar|compare|me mostra|mostra|me diz|me fala|top|o que|como (estou|to|ta|esta)|to gastando|estou gastando|gastei mais|ja tenho|tenho)\b/.test(t)) return null;
   const [ay, am] = today.split("-").map(Number);
   const atual = `${ay}-${String(am).padStart(2, "0")}`;
@@ -640,6 +656,36 @@ function lerExplicar(f: string): Intent | null {
   return m ? { kind: "explicar", tema: m[1] } : null;
 }
 
+/** "emprestei 200 pra Ana, ela devolve dia 20", "a Ana me deve 150", "a Ana me devolveu 100", "quem me deve?" */
+function lerEmprestimo(f: string, raw: string, today: string): Intent | null {
+  const t = f.trim().replace(/[?!.]+$/, "").trim();
+  if (/^(quem (me )?deve|quem (esta|ta) me devendo|quanto me devem|o que me devem|meus emprestimos|emprestimos)\b/.test(t)) return { kind: "quemDeve" };
+  const nome = (pedaco: string) => doOriginal(f, raw.trim(), pedaco).replace(/^(o|a|os|as)\s+/i, "").replace(/[.,;!]+$/, "").trim();
+  const diaVence = (s: string | undefined): string | null => {
+    if (!s) return null;
+    const dia = Number(s);
+    if (!(dia >= 1 && dia <= 31)) return null;
+    const [ay, am, ad] = today.split("-").map(Number);
+    let ano = ay, mes = am;
+    if (dia < ad) mes += 1;
+    if (mes > 12) { mes = 1; ano += 1; }
+    const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+    return `${ano}-${String(mes).padStart(2, "0")}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
+  };
+  const VENCE = "(?:\\s*[,;]?\\s*(?:e\\s+)?(?:ela|ele)?\\s*(?:vai\\s+|ficou de\\s+|fica de\\s+)?(?:me\\s+)?(?:devolve|devolver|paga|pagar|acerta|acertar)(?:\\s+(?:ate|no|ate o))?\\s+dia\\s+(\\d{1,2}))?";
+  let m = t.match(new RegExp(`^(?:eu\\s+)?emprestei\\s+${VAL}\\s+(?:pr[oa]s?|para|pro|ao|a|pra)\\s+(?:o |a )?(.{2,40}?)${VENCE}$`));
+  if (m) return { kind: "emprestimo", pessoa: nome(m[2]), valor: parseValor(m[1]) ?? 0, vence: diaVence(m[3]) };
+  m = t.match(new RegExp(`^(?:eu\\s+)?emprestei\\s+(?:pr[oa]s?|para|pro|ao|pra)\\s+(?:o |a )?(.{2,40}?)\\s+${VAL}${VENCE}$`));
+  if (m) return { kind: "emprestimo", pessoa: nome(m[1]), valor: parseValor(m[2]) ?? 0, vence: diaVence(m[3]) };
+  m = t.match(new RegExp(`^(?:o |a )?(.{2,40}?)\\s+(?:me deve|ta me devendo|esta me devendo|ficou me devendo)\\s+${VAL}${VENCE}$`));
+  if (m) return { kind: "emprestimo", pessoa: nome(m[1]), valor: parseValor(m[2]) ?? 0, vence: diaVence(m[3]) };
+  m = t.match(new RegExp(`^(?:o |a )?(.{2,40}?)\\s+(?:me\\s+)?(?:devolveu|pagou o que (?:me )?devia|acertou(?: comigo)?|quitou(?: o emprestimo)?)(?:\\s+(?:os |as )?${VAL})?(?:\\s+(?:do|de) emprestimo)?$`));
+  if (m) return { kind: "devolucao", pessoa: nome(m[1]), valor: m[2] ? parseValor(m[2]) ?? null : null };
+  m = t.match(new RegExp(`^(?:recebi|caiu|voltou)\\s+${VAL}\\s+(?:d[oa]s?|de)\\s+(.{2,40}?)\\s+(?:do|de) emprestimo$`));
+  if (m) return { kind: "devolucao", pessoa: nome(m[2]), valor: parseValor(m[1]) ?? null };
+  return null;
+}
+
 /** "toda segunda tem 89,90 da academia", "academia 89,90 toda segunda". */
 function lerSemanal(f: string, raw: string): Intent | null {
   const t = f.trim().replace(/[.!]+$/, "");
@@ -667,6 +713,9 @@ export function parseMessage(text: string, today: string): Intent[] {
   // "toda segunda tem 89,90 da academia": conta de toda semana
   const semanal = lerSemanal(f, raw);
   if (semanal) return [semanal];
+  // quem me deve: "emprestei 200 pra Ana", "a Ana me devolveu 100", "quem me deve?"
+  const emp = lerEmprestimo(f, raw, today);
+  if (emp) return [emp];
   // categorias da pessoa: "cria a categoria Pet", "padaria é sempre Mercado"
   const catNova = lerCategoriaNova(f, raw);
   if (catNova) return [catNova];

@@ -1,13 +1,13 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction } from "@/app/actions";
+import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarMesAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
 import { aiState, MODELOS, waConfig } from "@/lib/config";
-import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
+import { formatDate, monthLabel, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
 import { perfilDe } from "@/lib/perfil";
@@ -69,6 +69,10 @@ export default async function Ajustes() {
   const proprias = doc.categoriasProprias ?? [];
   const regrasCat = doc.regrasCategoria ?? [];
   const todasCat = todasCategorias(proprias);
+  const mesesComDados = [...new Set([...doc.bills.map((b) => b.month), ...doc.incomes.map((i) => i.month)])]
+    .sort()
+    .reverse()
+    .map((key) => ({ key, nome: monthLabel(key), n: doc.bills.filter((b) => b.month === key).length + doc.incomes.filter((i) => i.month === key).length }));
   const abertura = doc.lembretes.semResumo ? "off" : `${String(doc.lembretes.abertura?.h ?? 8).padStart(2, "0")}:${String(doc.lembretes.abertura?.m ?? 0).padStart(2, "0")}`;
   const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
   const semBackup = horasSemBackup(doc);
@@ -462,6 +466,22 @@ export default async function Ajustes() {
           </form>
         </div>
       </div></details>}
+
+      <details className="bloco" id="apagar-mes"><summary><span>Apagar um mês de teste</span><span className="dir">com confirmação</span></summary><div className="dentro">
+        <form action={apagarMesAction} className="card stack small">
+          <div className="muted">Apaga os gastos, as contas avulsas, os ganhos, o guardado e as marcas de pago do mês escolhido. As contas fixas e os cartões ficam. Se apagar sem querer, “Desfazer o último” na conversa traz tudo de volta.</div>
+          <div className="fields">
+            <label className="field"><span>Mês</span>
+              <select className="input" name="mes" defaultValue="" required>
+                <option value="" disabled>Escolha</option>
+                {mesesComDados.map((x) => <option key={x.key} value={x.key}>{x.nome} · {x.n} {x.n === 1 ? "lançamento" : "lançamentos"}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Para confirmar, escreva APAGAR</span><input className="input" name="confirma" autoComplete="off" required pattern="[Aa][Pp][Aa][Gg][Aa][Rr]" /></label>
+          </div>
+          <button className="btn small danger" style={{ justifySelf: "start" }}>Apagar o mês</button>
+        </form>
+      </div></details>
 
       <details className="bloco" id="backup"><summary><span>Backup</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : `dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
         <div className="card stack small">

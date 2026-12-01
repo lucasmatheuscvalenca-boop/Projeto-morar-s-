@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { BarrasDuplas } from "@/components/Graficos";
 import { Grande } from "@/components/Grande";
-import { Secao } from "@/components/Secao";
+import { Secao, SecaoLink } from "@/components/Secao";
+import { CategoriasMeses, categoriasPorMes } from "@/components/CategoriasMeses";
 import { TopBar } from "@/components/TopBar";
 import { Chip } from "@/components/ui";
 import { Valor } from "@/components/Valor";
@@ -10,7 +11,7 @@ import { money, numBR, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { DiaADiaLista, GraficoLivre } from "@/components/DiaADia";
 import { diaADia, livreDoMes, serieLivre } from "@/lib/diaADia";
-import { monthName, todayISO } from "@/lib/dates";
+import { monthKeyOf, monthName, todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function ResumoPage() {
   const livre = atual ? serieLivre(atual, hoje) : null;
   const dd = atual ? diaADia(c, atual, hoje, doc.limites ?? {}) : null;
   const r = computeResumo(c.months, ds.settings);
+  const cats = categoriasPorMes(c.months.filter((m) => m.key <= monthKeyOf(hoje)).slice(-4));
   const linhas = r.linhas.filter((l) => l.status !== "futuro");
   const n = r.finalizados;
   const soma = (f: (l: (typeof linhas)[number]) => number) => linhas.reduce((a, l) => a + f(l), 0);
@@ -82,6 +84,12 @@ export default async function ResumoPage() {
         </div>
 
         <div className="pcol pcol-c">
+        {cats.linhas.length > 0 && (
+          <Secao id="resumo:categorias" fixaNoPc titulo="Categorias mês a mês" sub={cats.meses.map((k) => monthName(k).slice(0, 3).toLowerCase()).join(" · ")} valor={undefined}>
+            <CategoriasMeses dados={cats} />
+          </Secao>
+        )}
+        <SecaoLink href={`/relatorio/${atual?.key ?? linhas[linhas.length - 1]?.key ?? ""}`} titulo="Relatório do mês" sub="para salvar em PDF ou baixar a planilha" />
         <Secao id="resumo:meses" fixaNoPc titulo="Mês a mês" sub={periodo || "ganhos, contas e guardado"} valor={<V v={total.guardado} />}>
           <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />
           <div className="a-tbl num">
