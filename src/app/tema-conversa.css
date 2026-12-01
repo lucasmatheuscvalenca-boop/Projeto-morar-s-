@@ -260,3 +260,6 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
 }
 /* conversa ao lado (computador): o rodapé cabe numa linha */
 .rail .conv-pe-dir a[href="/novo"] { display: none; }
+/* começo em 4 passos: o texto longo não alarga a tela (no celular empurrava a página para o lado) */
+.passos2, details.passos2 > summary { grid-template-columns: minmax(0, 1fr); }
+.p2-tit, .passos2 .pp { min-width: 0; }
