@@ -242,3 +242,11 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
   .painel-secoes .sec.fixa-pc[open] .swipe-frente { background: var(--surface); }
 }
 .cab-verde .cv-nav { color: var(--muted); }
+
+/* a marca (o anel dos 30%): o mesmo desenho, nas cores do caminho Conversa */
+:root { --marca-70: #121216; --marca-30: #7C5CFF; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) { --marca-70: #F2F2F4; --marca-30: #8F75FF; } }
+:root[data-theme="escuro"] { --marca-70: #F2F2F4; --marca-30: #8F75FF; }
+.conv-topo .av { --marca-70: #FFFFFF; --marca-30: #A48FFF; }
+:root[data-theme="escuro"] .conv-topo .av { --marca-70: #0B0C0E; --marca-30: #7C5CFF; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .conv-topo .av { --marca-70: #0B0C0E; --marca-30: #7C5CFF; } }

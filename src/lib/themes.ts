@@ -16,8 +16,8 @@ export const DEFAULT_THEME = "auto";
 export const THEME_COOKIE = "cf_tema";
 
 /** Cor da barra do navegador e da barra de status em cada modo. */
-export const COR_CLARO = "#F2F2F7";
-export const COR_ESCURO = "#000000";
+export const COR_CLARO = "#F4F4F6";
+export const COR_ESCURO = "#0B0C0E";
 
 // Nomes antigos (visuais da planilha) continuam valendo.
 const ANTIGOS: Record<string, Theme["id"]> = { planilha: "auto", noite: "escuro" };
