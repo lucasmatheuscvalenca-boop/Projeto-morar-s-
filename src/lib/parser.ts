@@ -117,7 +117,8 @@ function pickAmount(list: Amount[], f = ""): Amount | null {
 
 const RE = {
   nada: /^\s*(nada( hoje| por hoje| hj)?|hoje (eu )?nao gastei( nada)?|nao gastei( nada)?( hoje| hj)?|sem gastos?( hoje| hj)?|nenhum gasto( hoje| hj)?|zero (gasto|hoje)|dia sem gastos?)\s*[.!]*\s*$/,
-  desfazer: /^\s*(desfaz|desfazer|desfaca|cancela|cancelar|undo|apaga(r)? (o )?ultimo|errei|volta)\b/,
+  // só quando a mensagem é o pedido de desfazer e mais nada: "cancela a Netflix" ou "volta o resumo" são outra coisa
+  desfazer: /^\s*(desfaz|desfazer|desfaca|cancela|cancelar|undo|apaga(r)? (o |a )?ultim[oa]|errei|volta|voltar)( (isso|isto|ai|esse|essa|este|esta|o ultimo|a ultima|o ultimo lancamento|esse ultimo|essa ultima|o que (eu )?(fiz|mandei|anotei)|por favor|pfv))*\s*[.!]*\s*$/,
   ajuda: /^\s*(oi+|ola|ajuda|menu|help|comandos|como funciona|\?|bom dia|boa tarde|boa noite|e ?ai|opa|start)\b/,
   guardar: /\b(guardei|guardar|guardo|guardado|poupei|economizei|investi|reservei|separei|apliquei|coloquei na reserva)\b|\b(botei|coloquei|mandei|joguei|transferi|passei)\b.*\b(na|pra|para a|pra a|no) (poupanca|reserva|investimento|cofrinho|caixinha)\b/,
   contrato: /\b(fechei|fechamos|fechou|contratos?|vendi)\b/,
@@ -769,7 +770,11 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   let m = t.match(/^\s*(?:(?:me|pode me|vc pode me|voce pode me)\s+)?(?:lembr(?:a|e|ar)|avis(?:a|e|ar))\s+(?:de |que |da |do |pra |para )?/);
   let tipo: "compromisso" | "lembrete" | null = m ? "lembrete" : null;
   if (!m && (m = t.match(/^\s*lembrete\s*:?\s*/))) tipo = "lembrete";
-  if (!m && (m = t.match(/^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\s*:?\s*)?(?:uma?\s+|o\s+|a\s+)?/))) tipo = "compromisso";
+  // "na agenda" dito com todas as letras vale para qualquer verbo; sem isso, só "marca" e "agenda" (anota, coloca e bota são de gasto)
+  const naAgenda = /^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:ai\s+)?(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\b/.test(t);
+  if (!m && (m = t.match(naAgenda
+    ? /^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:ai\s+)?(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\s*:?\s*(?:uma?\s+|o\s+|a\s+)?/
+    : /^\s*(?:marca|marcar|marque|agenda|agendar|agende)\s+(?:uma?\s+|o\s+|a\s+)?/))) tipo = "compromisso";
   // "marca ..." só vale para agenda quando tem data ou hora (senão pode ser outra coisa, como "marca a luz como paga")
   if (!m && (m = t.match(/^\s*(?:tenho|vou ter|terei)\s+(?:uma?\s+)?/))) tipo = "compromisso";
   if (!m || !tipo) return null;
@@ -783,6 +788,9 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   const base = m[0].length;
   const titulo = limparTitulo(semTrechos(r.slice(base), q.usados));
   if (!titulo) return null;
+  // "marca a luz como paga dia 15" é pagamento; sobrou número no título ("50 de gasolina", "2 boletos") é dinheiro, não agenda
+  if (tipo === "compromisso" && /\bcomo pag[ao]s?\b/.test(t)) return null;
+  if (tipo === "compromisso" && !naAgenda && /\d/.test(titulo)) return null;
   let data = q.data;
   // lembrete só com a hora: hoje se ainda não passou, senão amanhã
   if (!data && q.hora) {

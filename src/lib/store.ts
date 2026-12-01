@@ -4,6 +4,7 @@
 
 import type { AjusteMesesInfo } from "./ajusteMeses";
 import { AsyncLocalStorage } from "node:async_hooks";
+import * as React from "react";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -396,35 +397,45 @@ function nomeBackup(uid: string, name: string): string {
 const ultimaGravacao = new Map<string, { rev: number; text: string; etag: string }>();
 let fileLock: Promise<unknown> = Promise.resolve();
 
+/** O que a leitura usa do @vercel/blob (trocável nos testes). */
+export interface ApiDeLeitura {
+  head(path: string): Promise<{ etag: string; uploadedAt: Date }>;
+  get(path: string, opts: Record<string, unknown>): Promise<{ statusCode: number; stream: ReadableStream<Uint8Array> | null; blob: { uploadedAt: Date } } | null>;
+  BlobNotFoundError: new (...args: never[]) => Error;
+}
+
+/**
+ * Lê um arquivo do Blob: a etag vem do head() (a mesma que o put() entende) e o conteúdo do get(), direto da origem.
+ * Os dois pedidos saem ao mesmo tempo (metade da espera). Se o conteúdo vier mais velho que a etag, lê de novo.
+ */
+export async function lerDoBlob(api: ApiDeLeitura, caminho: string, espera: (ms: number) => Promise<void> = (ms) => new Promise((res) => setTimeout(res, ms))): Promise<{ text: string | null; etag: string | null }> {
+  for (let i = 0; i < 4; i++) {
+    const [m, g] = await Promise.allSettled([
+      api.head(caminho),
+      api.get(caminho, { access: "private", useCache: false, abortSignal: new AbortController().signal, headers: { "x-leitura": crypto.randomUUID() } }),
+    ]);
+    for (const x of [m, g]) {
+      if (x.status !== "rejected") continue;
+      if (x.reason instanceof api.BlobNotFoundError) return { text: null, etag: null };
+      throw x.reason;
+    }
+    const meta = (m as PromiseFulfilledResult<Awaited<ReturnType<ApiDeLeitura["head"]>>>).value;
+    const r = (g as PromiseFulfilledResult<Awaited<ReturnType<ApiDeLeitura["get"]>>>).value;
+    if (!r || r.statusCode !== 200 || !r.stream) return { text: null, etag: null };
+    const text = await new Response(r.stream).text();
+    const atrasado = r.blob.uploadedAt.getTime() + 1000 < meta.uploadedAt.getTime();
+    if (!atrasado) return { text, etag: meta.etag };
+    await espera(300 * (i + 1));
+  }
+  throw new Conflict("leitura atrasada");
+}
+
 function blobDriver(uid: string): Driver {
   const BLOB_PATH = blobPath(uid);
   return {
     name: "blob",
     async read() {
-      const { get, head, BlobNotFoundError } = await import("@vercel/blob");
-      // A etag vem do head() (a mesma que o put() entende); o conteúdo vem do get() direto da origem.
-      // Se o conteúdo vier mais velho que a etag, lê de novo.
-      for (let i = 0; i < 4; i++) {
-        let meta;
-        try {
-          meta = await head(BLOB_PATH);
-        } catch (e) {
-          if (e instanceof BlobNotFoundError) return { text: null, etag: null };
-          throw e;
-        }
-        const r = await get(BLOB_PATH, {
-          access: "private",
-          useCache: false,
-          abortSignal: new AbortController().signal,
-          headers: { "x-leitura": crypto.randomUUID() },
-        });
-        if (!r || r.statusCode !== 200 || !r.stream) return { text: null, etag: null };
-        const text = await new Response(r.stream).text();
-        const atrasado = r.blob.uploadedAt.getTime() + 1000 < meta.uploadedAt.getTime();
-        if (!atrasado) return { text, etag: meta.etag };
-        await new Promise((res) => setTimeout(res, 300 * (i + 1)));
-      }
-      throw new Conflict("leitura atrasada");
+      return lerDoBlob((await import("@vercel/blob")) as unknown as ApiDeLeitura, BLOB_PATH);
     },
     async write(text, etag) {
       const { put, BlobPreconditionFailedError } = await import("@vercel/blob");
@@ -592,6 +603,7 @@ export async function apagarDadosDe(uid: string): Promise<void> {
   const d = driver(uid);
   await d.apagar?.();
   ultimaGravacao.delete(uid);
+  gravou(uid, null);
 }
 
 async function seedIfEmpty(text: string | null): Promise<Doc | null> {
@@ -608,6 +620,55 @@ async function seedIfEmpty(text: string | null): Promise<Doc | null> {
   }
 }
 
+// ───────────────────────── leituras juntas ─────────────────────────
+// Uma tela (ou uma mensagem da conversa) pede o mesmo documento várias vezes: o menu, o mês, a meta do casal…
+// Em vez de buscar no armazenamento a cada pedido, a primeira leitura vale para os outros da mesma tela ou da
+// mesma mensagem. Nunca passa de um pedido para outro nem de uma pessoa para outra, e uma gravação desta
+// instância invalida na hora o que foi lido antes.
+
+type Leitura = { text: string | null; etag: string | null };
+/** Quantas idas ao armazenamento esta instância fez (os testes conferem que as leituras se juntam). */
+export const idasAoArmazenamento = { leituras: 0, gravacoes: 0 };
+interface Memo { g: number; em: number; p: Promise<Leitura> }
+/** Quanto tempo uma leitura vale dentro do mesmo pedido (uma espera longa, como a do Claude, lê de novo). */
+const LEITURA_VALE_MS = 3000;
+/** Sobe a cada gravação (ou conflito) desta instância: o que foi lido antes deixa de valer. */
+const geracao = new Map<string, number>();
+const escopo = new AsyncLocalStorage<Map<string, Memo>>();
+/** Durante o desenho de uma tela, o React guarda um mapa por pedido; fora dele, vem um mapa novo (sem juntar nada). */
+const mapaDaTela: () => Map<string, Memo> = typeof React.cache === "function" ? React.cache(() => new Map<string, Memo>()) : () => new Map<string, Memo>();
+const mapaAtual = () => escopo.getStore() ?? mapaDaTela();
+
+/** Roda `fn` juntando as leituras repetidas (uma mensagem da conversa, um aviso do agendador). */
+export function juntarLeituras<T>(fn: () => Promise<T>): Promise<T> {
+  return escopo.getStore() ? fn() : escopo.run(new Map(), fn);
+}
+
+function lerJunto(uid: string): Promise<Leitura> {
+  const mapa = mapaAtual();
+  const g = geracao.get(uid) ?? 0;
+  const m = mapa.get(uid);
+  if (m && m.g === g && Date.now() - m.em < LEITURA_VALE_MS) return m.p;
+  idasAoArmazenamento.leituras += 1;
+  if (process.env.CONTAR_LEITURAS) console.log("[leitura]", uid);
+  const p = driver(uid).read();
+  mapa.set(uid, { g, em: Date.now(), p });
+  // leitura que falhou não fica guardada
+  p.catch(() => {
+    if (mapa.get(uid)?.p === p) mapa.delete(uid);
+  });
+  return p;
+}
+
+/** Depois de gravar: o que foi lido antes não vale mais; o que acabou de ser gravado já serve de leitura. */
+function gravou(uid: string, novo: Leitura | null): void {
+  const g = (geracao.get(uid) ?? 0) + 1;
+  geracao.set(uid, g);
+  const mapa = mapaAtual();
+  if (novo?.etag) mapa.set(uid, { g, em: Date.now(), p: Promise.resolve(novo) });
+  else mapa.delete(uid);
+}
+
 /** Lê o documento de quem está usando. */
 export async function readDoc(): Promise<Doc> {
   return readDocDe(await usuarioAtual());
@@ -616,7 +677,7 @@ export async function readDoc(): Promise<Doc> {
 /** Lê o documento de uma pessoa. */
 export async function readDocDe(uid: string): Promise<Doc> {
   if (uid === BLOQUEADO) return emptyDoc();
-  const r = await driver(uid).read();
+  const r = await lerJunto(uid);
   if (!r.text && uid === ADMIN && process.env.DADOS_INICIAIS) return mutateDe(uid, (d) => d);
   const doc = normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
   // leitura mais velha do que a última gravação desta instância: usa a gravação
@@ -641,6 +702,8 @@ export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>)
   if (uid === BLOQUEADO) throw new Error("Sessão encerrada. Entre de novo.");
   const d = driver(uid);
   for (let tentativa = 0; tentativa < TENTATIVAS; tentativa++) {
+    idasAoArmazenamento.leituras += 1;
+    if (process.env.CONTAR_LEITURAS) console.log("[leitura para gravar]", uid);
     let r = await d.read();
     let doc = normalize(r.text ? (JSON.parse(r.text) as Doc) : null);
     // Se a leitura veio mais velha do que o que esta instância acabou de gravar, usa a gravação
@@ -655,9 +718,11 @@ export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>)
     doc.rev = (doc.rev ?? 0) + 1;
     const text = JSON.stringify(doc);
     try {
+      idasAoArmazenamento.gravacoes += 1;
       const etag = await d.write(text, r.etag);
       if (etag) ultimaGravacao.set(uid, { rev: doc.rev, text, etag });
       else ultimaGravacao.delete(uid);
+      gravou(uid, etag ? { text, etag } : null);
       if (uid === ADMIN) {
         cacheUsuarios = null;
         cacheAdminVersao = null;
@@ -666,6 +731,7 @@ export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>)
     } catch (e) {
       if (e instanceof Conflict) {
         ultimaGravacao.delete(uid);
+        gravou(uid, null);
         // espera um pouco mais a cada tentativa, com sorteio, para duas gravações não baterem de novo
         await new Promise((res) => setTimeout(res, 120 * (tentativa + 1) + Math.random() * 400));
         continue;

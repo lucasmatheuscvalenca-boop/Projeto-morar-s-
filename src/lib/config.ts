@@ -42,10 +42,11 @@ const PRECOS: Record<string, [number, number]> = {
   "claude-haiku-5-5": [0.1, 0.5],
 };
 
+/** As estimativas contam a mensagem inteira: as instruções (em cache quando as mensagens vêm seguidas), as listas da pessoa e a resposta. */
 export const MODELOS = [
-  { id: "claude-opus-5-5", nome: "Claude Opus 5.5", nota: "o mais inteligente · ~US$ 0,01 por mensagem (US$ 20 ≈ 2 mil mensagens)" },
-  { id: "claude-sonnet-5-5", nome: "Claude Sonnet 5.5", nota: "equilibrado · ~US$ 0,005 por mensagem (US$ 20 ≈ 4 mil)" },
-  { id: "claude-haiku-5-5", nome: "Claude Haiku 5.5", nota: "o mais econômico · ~US$ 0,0003 por mensagem (US$ 20 ≈ 60 mil)" },
+  { id: "claude-opus-5-5", nome: "Claude Opus 5.5", nota: "o mais inteligente dos três · cerca de US$ 0,02 a 0,04 por mensagem" },
+  { id: "claude-sonnet-5-5", nome: "Claude Sonnet 5.5", nota: "equilibrado · cerca de US$ 0,01 a 0,02 por mensagem" },
+  { id: "claude-haiku-5-5", nome: "Claude Haiku 5.5", nota: "o mais econômico · menos de US$ 0,001 por mensagem" },
 ];
 
 /**

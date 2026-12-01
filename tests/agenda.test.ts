@@ -91,3 +91,23 @@ test("WhatsApp de cada pessoa: número único e longe do administrador", async (
   assert.equal(await definirWhatsapp(a, "", null), null);
   assert.equal((await listarUsuarios(true)).find((u) => u.id === a)?.whatsapp, undefined);
 });
+
+test("Leitor: gasto com dia não vira compromisso, e desfazer só quando é só isso", async () => {
+  const { parseMessage } = await import("../src/lib/parser");
+  const tipo = (t: string) => parseMessage(t, T)[0].kind;
+  // dinheiro continua sendo dinheiro, mesmo com "anota", "coloca" e um dia
+  assert.equal(tipo("anota 50 de gasolina dia 3"), "gasto");
+  assert.equal(tipo("coloca 30 de uber dia 5"), "gasto");
+  assert.equal(tipo("bota mercado 120 dia 8"), "gasto");
+  assert.equal(tipo("marca a luz como paga dia 15"), "pagar");
+  // com "na agenda" dito, qualquer verbo marca (e o título pode ter número)
+  assert.deepEqual(parseMessage("bota na agenda dentista amanhã 9h", T)[0], { kind: "compromisso", tipo: "compromisso", titulo: "Dentista", data: "2026-12-11", hora: "09:00" });
+  assert.equal((parseMessage("marca na agenda reunião 2 dia 15 às 10h", T)[0] as { titulo: string }).titulo, "Reunião 2");
+  // desfazer: só a palavra (ou "cancela isso", "apaga o último")
+  for (const f of ["desfazer", "cancela", "cancela isso", "errei", "volta", "apaga o último", "desfaz o último lançamento"]) assert.equal(tipo(f), "desfazer", f);
+  // o que começa igual mas é outra coisa não desfaz nada
+  assert.notEqual(tipo("cancela a netflix"), "desfazer");
+  assert.notEqual(tipo("cancela o dentista"), "desfazer");
+  assert.notEqual(tipo("errei, o uber foi 25"), "desfazer");
+  assert.deepEqual(parseMessage("volta o resumo", T)[0], { kind: "resumoHora", h: null, m: 0, pausar: false });
+});

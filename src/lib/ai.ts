@@ -139,6 +139,8 @@ export interface AiContext {
   anotados?: string[];
   /** as categorias que valem (as do app e as da pessoa) */
   categorias?: string[];
+  /** compromissos e lembretes marcados (para desmarcar pelo nome certo) */
+  agenda?: string[];
 }
 
 /**
@@ -212,7 +214,8 @@ function promptDoDia(ctx: AiContext): string {
 Categorias (use só estas em "categoria"): ${(ctx.categorias?.length ? ctx.categorias : [...CATEGORIAS]).join(", ")}
 Contas em aberto este mês: ${ctx.contasEmAberto.length ? ctx.contasEmAberto.join("; ") : "nenhuma"}
 Ganhos do mês: ${ctx.ganhos.length ? ctx.ganhos.join("; ") : "nenhum"}${ctx.anotados?.length ? `
-Já anotado (para apagar e corrigir, use estes nomes): ${ctx.anotados.join("; ")}` : ""}${ctx.clt ? `
+Já anotado (para apagar e corrigir, use estes nomes): ${ctx.anotados.join("; ")}` : ""}${ctx.agenda?.length ? `
+Na agenda (para desmarcar, use estes nomes; "cancela o dentista" é desmarcar quando está aqui, e apagar conta_fixa quando é uma conta): ${ctx.agenda.join("; ")}` : ""}${ctx.clt ? `
 Esta pessoa recebe salário fixo (e pode ter VR/VA em dinheiro): não tem comissão nem contratos. Nunca use "contrato"; dinheiro que entrou é recebimento ("recebi o salário", "caiu o VR 760", "vendi a bicicleta por 300").` : ""}`;
 }
 

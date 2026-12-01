@@ -14,6 +14,7 @@ import { perfilDe } from "./perfil";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
+import { usaWhatsapp } from "./usuarios";
 
 export const JANELAS = [6, 8, 10, 12, 14, 16, 18, 20, 22];
 const POUCAS = [12, 18, 22];
@@ -334,10 +335,11 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
     return { ...base, motivo: "atualizou há menos de 1h30" };
 
   const { c } = await getComputed(hoje);
-  const admin = (await usuarioAtual()) === ADMIN;
+  const uid = await usuarioAtual();
+  const admin = uid === ADMIN;
   // a janela do resumo da manhã (que pode não ser a das 8h) conta como abertura
   const logica = janela === abertura ? ABERTURA : janela === ABERTURA ? ABERTURA + 1 : janela;
-  const l = escolherLembrete(c, doc, hoje, logica, { canal: admin ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt" });
+  const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt" });
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   const aparelhos = await pushAll(l.payload);

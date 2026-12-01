@@ -8,7 +8,7 @@ import { computeAll, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNo
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
-import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
+import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, fold, plain } from "./text";
 import { categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
@@ -26,7 +26,7 @@ import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesC
 import { explicar } from "./ajuda";
 import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
 import { projecaoSaldo, textoProjecao } from "./projecao";
-import { acharCompromisso, adicionarCompromisso, agendaTexto, quandoTexto } from "./compromissos";
+import { acharCompromisso, adicionarCompromisso, agendaTexto, proximosCompromissos, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
@@ -1027,7 +1027,12 @@ const SEM_CARTAO = /^(eu )?(nao tenho|nao uso|sem|nunca uso|nao tenho nenhum) ca
  * Lê a mensagem e responde. No começo guiado, depois da resposta vem o próximo passo
  * ("Passo 3 de 4: ..."); quando os quatro terminam, o começo fica marcado como feito.
  */
-export async function runText(text: string, opts: RunOpts = { source: "app" }): Promise<RunResult> {
+export function runText(text: string, opts: RunOpts = { source: "app" }): Promise<RunResult> {
+  // uma mensagem pede o mesmo documento várias vezes: as leituras repetidas valem uma só
+  return juntarLeituras(() => runTextJunto(text, opts));
+}
+
+async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   const today = opts.today ?? todayISO();
   const antes = await readDoc();
   if (!comecoAtivo(antes, today)) return responder(text, opts);
@@ -1219,6 +1224,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           clt,
           anotados: anotadosParaIa(c0, cur0, doc),
           categorias: todasCategorias(doc.categoriasProprias),
+          agenda: proximosCompromissos(doc, today, 120).slice(0, 20).map((x) => `${x.titulo} (${x.data.slice(8, 10)}/${x.data.slice(5, 7)}${x.hora ? ` ${x.hora}` : ""})`),
         },
         { apiKey: ai.key, model: opts.anexo ? MODELO_LEITURA : ai.model, anexo: opts.anexo },
       );

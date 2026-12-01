@@ -76,7 +76,7 @@ const hora = (iso: string) => {
 };
 
 /** Botão +: conversa com o banqueiro, do mesmo jeito que no WhatsApp. */
-export function Lancar({ aberto, topo, chips }: { aberto: boolean; /** o que vem antes das mensagens (na tela inicial: o número do mês e o resumo do dia) */ topo?: React.ReactNode; /** atalhos próprios (na tela inicial: as perguntas mais usadas) */ chips?: [string, string][] }) {
+export function Lancar({ aberto }: { aberto: boolean }) {
   const [state, action, pending] = useActionState(runQuickAction, { reply: null as string | null, n: 0 });
   const [conversa, setConversa] = useState<Conversa | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
@@ -283,7 +283,6 @@ export function Lancar({ aberto, topo, chips }: { aberto: boolean; /** o que vem
         </div>
       )}
       <div className="chat" ref={lista} aria-live="polite">
-        {topo}
         {conversa == null && <div className="chat-vazio">Carregando…</div>}
         {conversa && msgs.length === 0 && !enviando && !conversa.novo && (
           <div className="chat-vazio">Escreva do seu jeito: “almocei 32 no japa”, “paguei o telefone”, {conversa.clt ? "“recebi o salário”" : "“recebi 900 do Dr. Silva”"}, “quanto gastei com mercado?”.</div>
@@ -349,10 +348,9 @@ export function Lancar({ aberto, topo, chips }: { aberto: boolean; /** o que vem
         </div>
       )}
       <div className="atalhos">
-        {(chips ?? ATALHOS).map(([rotulo, texto]) => (
+        {ATALHOS.map(([rotulo, texto]) => (
           <button type="button" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
         ))}
-        {chips && <button type="button" className="chip-pedir" onClick={() => setPedir((v) => !v)}>O que posso pedir</button>}
       </div>
       {pedir && (
         <div className="pedir" role="dialog" aria-label="O que posso pedir">

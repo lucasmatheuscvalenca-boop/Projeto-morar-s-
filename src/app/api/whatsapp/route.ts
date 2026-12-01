@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { runText } from "@/lib/commands";
 import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
-import { mutate, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios } from "@/lib/store";
+import { mutate, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
@@ -55,7 +55,10 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
       const doc = await readDocDe(ADMIN);
       const chave = decrypt(doc.secrets.sttKey);
       if (!chave) {
-        await sendText(cfg, to, "Para eu entender áudio, coloque a chave de transcrição em Ajustes → Áudio. Enquanto isso, mande por texto: *gastei 50 no mercado*.");
+        // só quem cuida da configuração recebe o caminho dos Ajustes
+        await sendText(cfg, to, (await usuarioAtual()) === ADMIN
+          ? "Para eu entender áudio, coloque a chave de transcrição em Ajustes → Áudio. Enquanto isso, mande por texto: *gastei 50 no mercado*."
+          : "Ainda não consigo ouvir áudio por aqui. Mande por texto, por exemplo: *gastei 50 no mercado*.");
         return;
       }
       const m = await baixarMidia(cfg, msg.media.id);

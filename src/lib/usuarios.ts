@@ -2,7 +2,7 @@
 // O administrador cria, desativa, redefine a senha ou apaga, mas não vê os dados de ninguém.
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { ADMIN, apagarDadosDe, mutateDe, readDocDe, type Usuario } from "./store";
+import { ADMIN, apagarDadosDe, listarUsuarios, mutateDe, readDocDe, type Usuario } from "./store";
 
 const scrypt = promisify(scryptCb) as (senha: string, salt: Buffer, tamanho: number) => Promise<Buffer>;
 
@@ -106,4 +106,10 @@ export async function definirWhatsapp(id: string, numero: string, numeroDoAdmin:
     else delete u.whatsapp;
   });
   return erro;
+}
+
+/** A pessoa conversa com o banqueiro também pelo WhatsApp? (o administrador, ou quem cadastrou o próprio número) */
+export async function usaWhatsapp(uid: string): Promise<boolean> {
+  if (uid === ADMIN) return true;
+  return Boolean((await listarUsuarios()).find((u) => u.id === uid)?.whatsapp);
 }

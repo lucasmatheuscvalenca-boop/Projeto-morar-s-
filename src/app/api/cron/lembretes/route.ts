@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { rodarLembretes } from "@/lib/lembretes";
-import { ADMIN, comUsuario, listarUsuarios } from "@/lib/store";
+import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
 import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
@@ -28,9 +28,9 @@ async function handle(req: NextRequest) {
   const rs = [];
   const agenda: string[] = [];
   for (const uid of pessoas) {
-    rs.push(await comUsuario(uid, () => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular })));
+    rs.push(await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular }))));
     // compromissos e lembretes pedidos na conversa (independem das janelas de 2 horas)
-    const a = await comUsuario(uid, () => rodarAvisosAgenda({ hoje, agoraMin: Number.isFinite(hora) ? (hora as number) * 60 + 5 : undefined, simular })).catch((e) => {
+    const a = await comUsuario(uid, () => juntarLeituras(() => rodarAvisosAgenda({ hoje, agoraMin: Number.isFinite(hora) ? (hora as number) * 60 + 5 : undefined, simular }))).catch((e) => {
       void registrarErro("agenda: avisos", e);
       return [] as string[];
     });

@@ -66,6 +66,9 @@ export default async function Ajustes() {
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   const saude = doc.saude ?? {};
   const cartoesCfg = listaCartoes(s);
+  // o custo de verdade por leitura do Claude (com 5 ou mais, para a média valer)
+  const mediaIa = doc.aiUsage.calls >= 5 && doc.aiUsage.totalUsd > 0 ? doc.aiUsage.totalUsd / doc.aiUsage.calls : null;
+  const restamIa = mediaIa && ai.limit > ai.gasto ? Math.floor((ai.limit - ai.gasto) / mediaIa / 10) * 10 : null;
   const proprias = doc.categoriasProprias ?? [];
   const regrasCat = doc.regrasCategoria ?? [];
   const todasCat = todasCategorias(proprias);
@@ -264,6 +267,11 @@ export default async function Ajustes() {
             <div className="row between"><span>Usado {ai.periodo === "mensal" ? "este mês" : "até agora"}</span><span className="num">{usd(ai.gasto)} de {usd(ai.limit)}</span></div>
             <div style={{ marginTop: 6 }}><Bar value={ai.limit ? ai.gasto / ai.limit : 0} tone={ai.gasto / Math.max(ai.limit, 0.01) > 0.8 ? "warn" : ""} /></div>
             <div className="tiny muted" style={{ marginTop: 4 }}>{doc.aiUsage.calls} {doc.aiUsage.calls === 1 ? "mensagem lida" : "mensagens lidas"} · {pct(ai.limit ? ai.gasto / ai.limit : 0)} do limite</div>
+            {mediaIa != null && (
+              <div className="tiny muted" style={{ marginTop: 2 }}>
+                Média real: US$ {mediaIa.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} por leitura (mensagens, fotos e extratos).{restamIa != null ? ` Nesse ritmo, o que falta do limite dá para umas ${restamIa.toLocaleString("pt-BR")} leituras.` : ""}
+              </div>
+            )}
           </div>
           <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} modelos={MODELOS} />
           {ai.key && !process.env.ANTHROPIC_API_KEY && <form action={removeAiKeyAction}><button className="btn small danger">Remover chave</button></form>}

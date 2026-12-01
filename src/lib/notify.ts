@@ -11,6 +11,7 @@ import { perfilDe } from "./perfil";
 import { nomeCurto } from "./beneficio";
 import { enviarProativo } from "./whatsapp";
 import { registrarErro } from "./erros";
+import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
 
 async function alreadySent(key: string): Promise<boolean> {
@@ -37,8 +38,9 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (!m) return [];
   // Conta nova (sem contas fixas nem ganho fixo): números zerados não ajudam; quem cobra o começo são os lembretes de 2 em 2 horas
   if (contaNova(docInicio)) return [];
-  const admin = (await usuarioAtual()) === ADMIN;
-  const ondeAnotar = admin ? "no WhatsApp ou aqui no app" : "na conversa do app";
+  const uid = await usuarioAtual();
+  const admin = uid === ADMIN;
+  const ondeAnotar = (await usaWhatsapp(uid)) ? "no WhatsApp ou aqui no app" : "na conversa do app";
   // quem é CLT recebe salário: os avisos falam de salário, não de meta de ganho nem comissão
   const clt = perfilDe(ds.settings, admin) === "clt";
   const { y, m: mo, d } = parseISO(today);
