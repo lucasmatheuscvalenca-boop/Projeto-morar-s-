@@ -13,7 +13,7 @@ const ehPc = () => typeof window !== "undefined" && window.matchMedia(PC).matche
  * Com `fixaNoPc`, no computador ela fica sempre aberta e o título vira só cabeçalho.
  */
 export function Secao({
-  id, titulo, sub, valor, neg = false, children, className = "", fixaNoPc = false,
+  id, titulo, sub, valor, neg = false, children, className = "", fixaNoPc = false, abertaNoCelular = false,
 }: {
   id: string;
   titulo: ReactNode;
@@ -23,11 +23,16 @@ export function Secao({
   children: ReactNode;
   className?: string;
   fixaNoPc?: boolean;
+  /** começa aberta no celular (a pessoa pode fechar, e o aparelho lembra) */
+  abertaNoCelular?: boolean;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     try {
-      if (localStorage.getItem(`mb:sec:${id}`) === "1" && ref.current) ref.current.open = true;
+      const salvo = localStorage.getItem(`mb:sec:${id}`);
+      if (salvo === "1" && ref.current) ref.current.open = true;
+      // a que começa aberta no celular fecha se a pessoa tinha fechado
+      if (salvo === "0" && abertaNoCelular && !ehPc() && ref.current) ref.current.open = false;
     } catch {}
     if (!fixaNoPc) return;
     const mq = window.matchMedia(PC);
@@ -37,10 +42,12 @@ export function Secao({
     abre();
     mq.addEventListener("change", abre);
     return () => mq.removeEventListener("change", abre);
-  }, [id, fixaNoPc]);
+  }, [id, fixaNoPc, abertaNoCelular]);
   return (
     <details
       ref={ref}
+      data-sec={id}
+      open={abertaNoCelular || undefined}
       className={`sec ${fixaNoPc ? "fixa-pc" : ""} ${className}`}
       onToggle={(e) => {
         if (fixaNoPc && ehPc()) return;

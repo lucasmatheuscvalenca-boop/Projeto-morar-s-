@@ -1,0 +1,126 @@
+/* ═══════════ Mês no celular e no iPad em pé ═══════════
+   A organização da referência "Carteira" com as cores do app: faixa no topo com o livre,
+   o por dia, a carteira e os atalhos em blocos; a meta de guardar logo abaixo; as contas já abertas.
+   No computador e no iPad deitado (1024px ou mais) nada daqui vale: lá o painel continua como era. */
+
+.cv-carteira, .meta-topo, .ver-todas { display: none; }
+/* o embrulho de cada conta não muda nada no desenho: só marca quais entram na prévia do celular */
+.lc { display: contents; }
+.sec[open] .lc:not(:last-child) > .sl:last-child { margin-bottom: 0; }
+
+:root {
+  --faixa: #121216;
+  --faixa-ink: #FFFFFF;
+  --faixa-apoio: rgba(255, 255, 255, 0.74);
+  --faixa-botao: rgba(255, 255, 255, 0.14);
+  --faixa-trilho: rgba(255, 255, 255, 0.2);
+  --faixa-barra: #8F75FF;
+  --faixa-borda: transparent;
+  --bloco: #FFFFFF;
+  --bloco-ink: #121216;
+  --bloco-ic: #7C5CFF;
+  --bloco-ic-ink: #FFFFFF;
+  --cart-fundo: #4A33B8;
+  --cart-nota: #C9BEFF;
+  --cart-nota2: #E9E4FF;
+  --cart-corpo: #7C5CFF;
+  --cart-aba: #6B4EF0;
+  --cart-fecho: #5B3FD9;
+  --cart-botao: #EEE9FF;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) { --faixa: #1B1C21; --bloco: #2A2B31; --bloco-ink: #F2F2F4; --faixa-borda: #26272D; }
+}
+:root[data-theme="escuro"] { --faixa: #1B1C21; --bloco: #2A2B31; --bloco-ink: #F2F2F4; --faixa-borda: #26272D; }
+
+/* ── em escolha (2/12): as outras duas cores de faixa. Sai o que não for escolhido. ── */
+:root[data-faixa="violeta"] {
+  --faixa: #5B3FD9; --faixa-barra: #FFFFFF; --faixa-trilho: rgba(255, 255, 255, 0.26); --faixa-botao: rgba(255, 255, 255, 0.18); --faixa-borda: transparent;
+  --bloco: #FFFFFF; --bloco-ink: #121216; --bloco-ic: #5B3FD9;
+  --cart-fundo: #A996FF; --cart-nota: #FFFFFF; --cart-nota2: #F3EFFF; --cart-corpo: #EEE9FF; --cart-aba: #DCD3FF; --cart-fecho: #C4B7FF; --cart-botao: #5B3FD9;
+}
+:root[data-faixa="clara"] {
+  --faixa: #FFFFFF; --faixa-ink: #121216; --faixa-apoio: #6B6B76; --faixa-botao: #EEEEF2; --faixa-trilho: #ECEBF2; --faixa-barra: #7C5CFF; --faixa-borda: #E4E4EA;
+  --bloco: #F1F0F6; --bloco-ink: #121216;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-faixa="violeta"]:not([data-theme="claro"]) { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
+  :root[data-faixa="clara"]:not([data-theme="claro"]) { --faixa: #17181B; --faixa-ink: #F2F2F4; --faixa-apoio: #9A9AA6; --faixa-botao: #24252A; --faixa-trilho: #2A2B30; --faixa-borda: #26272D; --bloco: #24252A; --bloco-ink: #F2F2F4; }
+}
+:root[data-faixa="violeta"][data-theme="escuro"] { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
+:root[data-faixa="clara"][data-theme="escuro"] { --faixa: #17181B; --faixa-ink: #F2F2F4; --faixa-apoio: #9A9AA6; --faixa-botao: #24252A; --faixa-trilho: #2A2B30; --faixa-borda: #26272D; --bloco: #24252A; --bloco-ink: #F2F2F4; }
+
+@media (max-width: 1023px) {
+  /* ── a faixa ── */
+  .cab-verde {
+    position: relative; overflow: hidden;
+    background: var(--faixa); color: var(--faixa-ink);
+    border: 1px solid var(--faixa-borda); border-radius: 26px;
+    margin: 4px 0 12px; padding: 12px 18px 18px;
+  }
+  .cab-verde > * { position: relative; z-index: 1; }
+  .cab-verde > .cv-carteira {
+    display: block; position: absolute; z-index: 0; pointer-events: none;
+    right: 4px; top: 60px; width: clamp(104px, 31vw, 136px); height: auto;
+  }
+  .cab-verde .cv-topo h1 { color: var(--faixa-ink); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .cab-verde .cv-nav { color: var(--faixa-apoio); }
+  .cab-verde .olho, .cab-verde .engrenagem, .cab-verde .menu-btn { background: var(--faixa-botao); color: var(--faixa-ink); }
+  .cab-verde .cv-rot { color: var(--faixa-apoio); font-size: 14.5px; margin-top: 10px; }
+  .cab-verde .cv-num { color: var(--faixa-ink); font-size: clamp(38px, 11.5vw, 46px); }
+  .cab-verde .cv-num .cur, .cab-verde .cv-num .dec { color: var(--faixa-ink); opacity: 0.82; }
+  .cab-verde .cv-num.neg, .cab-verde .cv-num.neg .cur, .cab-verde .cv-num.neg .dec { color: #FF9A9E; opacity: 1; }
+  :root[data-faixa="clara"] .cab-verde .cv-num.neg, :root[data-faixa="clara"] .cab-verde .cv-num.neg .cur, :root[data-faixa="clara"] .cab-verde .cv-num.neg .dec { color: var(--bad); }
+  .cab-verde > .cv-pordia { display: block; color: var(--faixa-apoio); font-size: 14.5px; margin-top: 2px; }
+  .cab-verde .cv-sub { color: var(--faixa-apoio); }
+  .cab-verde .cv-barra { background: var(--faixa-trilho); height: 8px; margin: 14px 0 0; }
+  .cab-verde .cv-barra i { background: var(--faixa-barra); }
+
+  /* ── os quatro atalhos em blocos ── */
+  .cab-verde .cv-atalhos { gap: 10px; margin-top: 16px; }
+  .cab-verde .cv-at { background: var(--bloco); color: var(--bloco-ink); border-radius: 16px; padding: 11px 2px 9px; gap: 6px; font-size: 12.5px; font-weight: 500; }
+  .cab-verde .cv-at i, .cab-verde .cv-at:active i { width: 30px; height: 30px; background: var(--bloco-ic); color: var(--bloco-ic-ink); font-size: 17px; font-weight: 600; }
+  .cab-verde .cv-at:active { opacity: 0.86; }
+
+  /* ── a meta de guardar, logo abaixo ── */
+  .meta-topo {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; align-items: center; gap: 12px;
+    width: 100%; margin: 0 0 12px; padding: 12px 14px;
+    background: var(--surface); border: var(--borda); border-radius: var(--radius);
+    color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .meta-topo:active { background: var(--surface-2); }
+  .mt-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .mt-txt b { font-size: 15.5px; font-weight: 600; }
+  .mt-txt > span { font-size: 14.5px; color: var(--muted); }
+  .mt-txt strong { color: var(--text); font-weight: 600; }
+  .meta-topo > svg { width: 16px; height: 16px; color: var(--ring); }
+
+  /* ── as contas: primeiro bloco da lista, já aberto, começando pelas próximas ── */
+  .secoes.painel-secoes { border-top: 0; margin-top: 0; }
+  .painel-secoes .contas-cel { order: 0; }
+  .painel-secoes .contas-cel[open] { background: var(--surface); margin: 0 0 10px; padding: 0 14px; border-radius: var(--radius); }
+  .contas-cel[open] .swipe-frente { background: var(--surface); }
+  .contas-cel .prox { display: none; }
+  .contas-cel > summary .sec-t { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  .contas-cel > summary .sec-t small { margin: 0; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12.5px; font-weight: 500; }
+  .contas-cel.so-previa .lc:not(.na-previa),
+  .contas-cel.so-previa .sl.add,
+  .contas-cel.so-previa .sl.tot { display: none; }
+  .contas-cel.so-previa .ver-todas { display: flex; }
+  .ver-todas {
+    align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 46px;
+    background: none; border: 0; border-top: 0.5px solid var(--sep);
+    font: inherit; font-weight: 500; color: var(--tint); cursor: pointer;
+  }
+  .ver-todas svg { width: 15px; height: 15px; color: var(--ring); }
+}
+
+/* celular: a faixa vai de ponta a ponta e sobe até a borda de cima */
+@media (max-width: 759px) {
+  .cab-verde {
+    border-width: 0 0 1px; border-radius: 0 0 26px 26px;
+    margin: calc(-6px - env(safe-area-inset-top)) calc(-1 * max(16px, env(safe-area-inset-right))) 12px calc(-1 * max(16px, env(safe-area-inset-left)));
+    padding: calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left));
+  }
+}

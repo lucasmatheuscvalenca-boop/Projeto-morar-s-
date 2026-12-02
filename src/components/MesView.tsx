@@ -27,7 +27,9 @@ import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
 import { IconCheck, IconChevL, IconChevR, IconMorar, IconWhats } from "./icons";
 import { Olho } from "./Olho";
 import { BotaoMenu } from "./TopoBotoes";
-import { AnelPartes } from "./Anel";
+import { Anel, AnelPartes } from "./Anel";
+import { Carteira } from "./Carteira";
+import { IrParaSecao, VerTodas } from "./MesCelular";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 import { diasAteFim, livreDoMes } from "@/lib/diaADia";
 import { BadgeApp } from "./SemInternet";
@@ -184,6 +186,8 @@ export async function MesView({ mes }: { mes: string }) {
   ].sort((a, b) => Number(a.pago) - Number(b.pago) || (a.data ?? "9").localeCompare(b.data ?? "9"));
   const abertas = linhas.filter((l) => !l.pago);
   const vencidas = abertas.filter((l) => l.data && l.data < hoje).length;
+  // no celular a lista começa pelas três próximas (ou, com tudo pago, pelas três primeiras)
+  const naPrevia = new Set((abertas.length ? abertas : linhas).slice(0, 3).map((l) => l.chave));
   const somaL = (ls: LinhaConta[]) => ls.reduce((a, l) => a + l.valor, 0);
 
   // ── Para onde foi: por categoria, com cada lançamento ──
@@ -348,6 +352,7 @@ export async function MesView({ mes }: { mes: string }) {
         {topo}
         {ehAtual ? (
           <>
+            {Math.abs(livre) < 100000 && <Carteira className="cv-carteira" />}
             <div className="cv-rot">Livre no mês</div>
             <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero></div>
             {dias > 0 && <div className="cv-pordia num"><V v={orcHoje} /> por dia até o fim</div>}
@@ -379,6 +384,20 @@ export async function MesView({ mes }: { mes: string }) {
           ))}
         </div>
       </section>
+
+      {/* no celular: a meta de guardar logo abaixo dos atalhos; tocou, abre "Guardado" */}
+      {ehAtual && (
+        <IrParaSecao alvo="mes:guardado" className="meta-topo">
+          <Anel pct={m.guardadoPrevisto > 0.004 ? guardado / m.guardadoPrevisto : guardado > 0.004 ? 1 : 0} size={44} grossura={7} cor="var(--accent)" />
+          <span className="mt-txt">
+            <b>{!m.comeco && m.guardadoPrevisto > 0.004 ? `Meta de guardar (${pct(s.metaGuardar)})` : "Guardado"}</b>
+            <span className="num">
+              {!m.comeco && m.guardadoPrevisto > 0.004 ? <><strong><V v={guardado} /></strong> de <V v={m.guardadoPrevisto} /></> : <><strong><V v={guardado} /></strong>{m.comeco ? " · primeiro mês no app" : " · sem meta este mês"}</>}
+            </span>
+          </span>
+          <IconChevR />
+        </IrParaSecao>
+      )}
 
       {ehAtual && (
         <>
@@ -486,18 +505,22 @@ export async function MesView({ mes }: { mes: string }) {
         <div className="pcol pcol-a">
         {/* Contas */}
         <Secao
-          className="o-2"
+          className={`o-2 contas-cel ${linhas.length > naPrevia.size ? "so-previa" : ""}`}
           fixaNoPc
+          abertaNoCelular={ehAtual}
           id="mes:contas"
           titulo="Contas"
           sub={
             abertas.length
-              ? <>{abertas.length} para pagar{vencidas ? <span className="neg"> · {vencidas} {vencidas === 1 ? "vencida" : "vencidas"}</span> : abertas[0].data ? ` · próxima ${ddmm(abertas[0].data)}` : ""}</>
+              ? <>{abertas.length} para pagar{vencidas ? <span className="neg"> · {vencidas} {vencidas === 1 ? "vencida" : "vencidas"}</span> : abertas[0].data ? <span className="prox"> · próxima {ddmm(abertas[0].data)}</span> : ""}</>
               : linhas.length ? "tudo pago" : "nenhuma conta"
           }
           valor={<V v={abertas.length ? somaL(abertas) : somaL(linhas)} />}
         >
-          <div className="somar-box" data-somar={`contas-${m.key}`}>{linhas.map(linhaConta)}</div>
+          <div className="somar-box" data-somar={`contas-${m.key}`}>
+            {linhas.map((l) => <div className={`lc ${naPrevia.has(l.chave) ? "na-previa" : ""}`} key={l.chave}>{linhaConta(l)}</div>)}
+          </div>
+          {linhas.length > naPrevia.size && <VerTodas>Ver todas as contas</VerTodas>}
           <Folha titulo="Nova conta ou gasto" className="sl add" gatilho={<span>+ Adicionar conta ou gasto</span>}>
             <BillAdd month={m.key} hoje={hoje} cats={cats} />
           </Folha>
