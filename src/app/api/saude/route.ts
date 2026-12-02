@@ -9,8 +9,10 @@ export const dynamic = "force-dynamic";
 // e devolve só as contagens.
 export async function GET(req: NextRequest) {
   try {
+    const inicio = Date.now();
     const d = await comUsuario(ADMIN, () => readDoc());
-    const corpo: Record<string, unknown> = { ok: true, armazenamento: storageName(), comDados: d.months.length > 0 };
+    // `ms` é quanto a leitura demorou: mostra se o banco está perto do app
+    const corpo: Record<string, unknown> = { ok: true, armazenamento: storageName(), comDados: d.months.length > 0, ms: Date.now() - inicio };
     if (storageName() === "redis" && req.nextUrl.searchParams.get("conferir") === "mudanca") {
       const m = await conferirMudanca();
       corpo.mudanca = m && Date.now() - Date.parse(m.quando) < 3 * 86400_000 ? m : m ? { quando: m.quando } : null;
