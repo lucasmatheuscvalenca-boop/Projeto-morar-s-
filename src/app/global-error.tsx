@@ -1,0 +1,52 @@
+"use client";
+
+// Quando nem a casca do app consegue abrir (por exemplo, o armazenamento recusando o acesso),
+// a pessoa vê o que aconteceu e que nada foi apagado, em vez de uma tela de erro em inglês.
+import { useEffect, useState } from "react";
+
+const CSS = `
+  html, body { margin: 0; height: 100%; }
+  body { background: #F4F4F6; color: #121216; font-family: Poppins, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  main { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: 30rem; margin: 0 auto; padding: 32px 24px; }
+  h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+  p { margin: 0; font-size: 1rem; line-height: 1.55; color: #55555F; }
+  button { align-self: flex-start; margin-top: 10px; border: 0; border-radius: 999px; background: #121216; color: #fff; font: inherit; font-weight: 600; padding: 12px 22px; cursor: pointer; }
+  small { color: #7C7C88; font-size: .85rem; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121216; color: #F4F4F6; }
+    p { color: #B4B4BE; }
+    button { background: #7C5CFF; }
+    small { color: #8A8A96; }
+  }
+`;
+
+export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const [estado, setEstado] = useState<"vendo" | "armazenamento" | "outro">("vendo");
+  useEffect(() => {
+    fetch("/api/saude", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j: { ok?: boolean }) => setEstado(j?.ok ? "outro" : "armazenamento"))
+      .catch(() => setEstado("outro"));
+  }, []);
+  return (
+    <html lang="pt-BR">
+      <head>
+        <title>Meu Banqueiro</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <style>{CSS}</style>
+      </head>
+      <body>
+        <main>
+          <h1>Não consegui abrir seus dados agora</h1>
+          {estado === "armazenamento" ? (
+            <p>O serviço onde os dados ficam guardados não está liberando o acesso neste momento. Nada foi apagado: quando o acesso voltar, tudo aparece como estava.</p>
+          ) : (
+            <p>Deu um erro ao montar esta tela. Seus dados continuam guardados.</p>
+          )}
+          <button type="button" onClick={() => (estado === "armazenamento" ? window.location.reload() : reset())}>Tentar de novo</button>
+          {estado === "armazenamento" && <small>Enquanto isso, anote o que gastar em outro lugar para lançar depois.</small>}
+        </main>
+      </body>
+    </html>
+  );
+}
