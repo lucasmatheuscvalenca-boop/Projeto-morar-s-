@@ -21,4 +21,6 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         # (em bloco: uma linha solta com "Authorization: Bearer" tem dois-pontos e o arquivo deixa de ser válido)
         run: |
+          # sem a senha cadastrada no GitHub, não chama (o app recusaria): os lembretes seguem pelos agendamentos da Vercel
+          if [ -z "$CRON_SECRET" ]; then echo "Falta cadastrar CRON_SECRET no GitHub. Nada a fazer."; exit 0; fi
           curl -fsS --retry 2 --max-time 40 -X POST -H "Authorization: Bearer $CRON_SECRET" https://meubanqueiro.com/api/cron/lembretes
