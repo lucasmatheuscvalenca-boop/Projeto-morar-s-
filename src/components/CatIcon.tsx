@@ -33,6 +33,9 @@ export function CatIcon({ cat, size = 30 }: { cat: string | null | undefined; si
   );
 }
 
+// O arquivo dos desenhos fica guardado no aparelho. Ao incluir marcas, suba este número para todos pegarem o arquivo novo.
+const LOGOS = "/marca/logos.svg?v=1";
+
 /** A marca (Uber, iFood, Nubank…) com o desenho dela na cor dela; sem desenho, a cor e a letra; se não for uma marca conhecida, o ícone da categoria. */
 export function MarcaIcon({ nome, cat, size = 30 }: { nome: string; cat: string | null | undefined; size?: number }) {
   const m = marcaDe(nome);
@@ -41,7 +44,7 @@ export function MarcaIcon({ nome, cat, size = 30 }: { nome: string; cat: string 
   if (m.logo)
     return (
       <span className="cat-ic marca-ic com-logo" style={{ width: size, height: size, background: m.cor, color: tinta }} aria-hidden="true">
-        <svg viewBox="0 0 24 24"><use href={`/marca/logos.svg#m-${m.logo}`} /></svg>
+        <svg viewBox="0 0 24 24"><use href={`${LOGOS}#m-${m.logo}`} /></svg>
       </span>
     );
   return (
