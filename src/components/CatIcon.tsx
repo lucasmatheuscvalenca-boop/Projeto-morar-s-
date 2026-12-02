@@ -33,12 +33,19 @@ export function CatIcon({ cat, size = 30 }: { cat: string | null | undefined; si
   );
 }
 
-/** A marca (Uber, iFood, Nubank…) com a cor e a letra dela; se não for uma marca conhecida, o ícone da categoria. */
+/** A marca (Uber, iFood, Nubank…) com o desenho dela na cor dela; sem desenho, a cor e a letra; se não for uma marca conhecida, o ícone da categoria. */
 export function MarcaIcon({ nome, cat, size = 30 }: { nome: string; cat: string | null | undefined; size?: number }) {
   const m = marcaDe(nome);
   if (!m) return <CatIcon cat={cat} size={size} />;
+  const tinta = m.tinta ?? (m.escura ? "#111" : "#fff");
+  if (m.logo)
+    return (
+      <span className="cat-ic marca-ic com-logo" style={{ width: size, height: size, background: m.cor, color: tinta }} aria-hidden="true">
+        <svg viewBox="0 0 24 24"><use href={`/marca/logos.svg#m-${m.logo}`} /></svg>
+      </span>
+    );
   return (
-    <span className="cat-ic marca-ic" style={{ width: size, height: size, background: m.cor, color: m.escura ? "#111" : "#fff", fontSize: m.letra.length > 1 ? size * 0.36 : size * 0.46 }} aria-hidden="true">
+    <span className="cat-ic marca-ic" style={{ width: size, height: size, background: m.cor, color: tinta, fontSize: m.letra.length > 1 ? size * 0.36 : size * 0.46 }} aria-hidden="true">
       {m.letra}
     </span>
   );

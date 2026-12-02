@@ -3,7 +3,7 @@
    o por dia, a carteira e os atalhos em blocos; a meta de guardar logo abaixo; as contas já abertas.
    No computador e no iPad deitado (1024px ou mais) nada daqui vale: lá o painel continua como era. */
 
-.cv-carteira, .meta-topo, .ver-todas { display: none; }
+.cv-carteira, .meta-topo, .ver-todas, .sl-ic { display: none; }
 /* o embrulho de cada conta não muda nada no desenho: só marca quais entram na prévia do celular */
 .lc { display: contents; }
 .sec[open] .lc:not(:last-child) > .sl:last-child { margin-bottom: 0; }
@@ -86,6 +86,9 @@
   .painel-secoes .contas-cel[open] { background: var(--surface); margin: 0 0 10px; padding: 0 14px; border-radius: var(--radius); }
   .contas-cel[open] .swipe-frente { background: var(--surface); }
   .contas-cel .prox { display: none; }
+  /* a marca (ou a categoria) de cada conta, para reconhecer de relance */
+  .contas-cel .sl-ic { display: grid; }
+  .contas-cel .sl-hit { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   .contas-cel > summary .sec-t { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
   .contas-cel > summary .sec-t small { margin: 0; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12.5px; font-weight: 500; }
   .contas-cel.so-previa .lc:not(.na-previa),

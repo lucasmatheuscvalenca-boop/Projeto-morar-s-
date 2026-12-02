@@ -60,6 +60,8 @@ type LinhaConta = {
   sub?: string;
   tipo: "rec" | "bill" | "fatura";
   id: number;
+  /** a categoria, para o ícone da linha no celular */
+  cat?: string | null;
   b?: BillView;
   /** a fatura de qual cartão ("principal" ou o id do cartão extra) */
   cartao?: string;
@@ -172,7 +174,7 @@ export async function MesView({ mes }: { mes: string }) {
   const linhas: LinhaConta[] = [
     ...m.recorrentes.map((r) => ({
       chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, data: venceEm(r.recurring.dia), pago: r.pago,
-      sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, tipo: "rec" as const, id: r.recurring.id,
+      sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, tipo: "rec" as const, id: r.recurring.id, cat: r.cat,
     })),
     ...m.avulsas.filter((b) => b.fatura || b.tipo === "Fixa" || !b.pago).map((b) => {
       const cartao = b.fatura ? (b.cartaoId ?? "principal") : undefined;
@@ -180,7 +182,7 @@ export async function MesView({ mes }: { mes: string }) {
       return {
         chave: b.fatura ? `fatura:${cartao}` : `b${b.id}`, nome: b.conta, valor: b.valor, data: venceEm(b.dia), pago: b.pago,
         sub: fv ? `${fv.itens.length} ${fv.itens.length === 1 ? "compra" : "compras"}` : undefined,
-        tipo: b.fatura ? ("fatura" as const) : ("bill" as const), id: b.id, b, cartao,
+        tipo: b.fatura ? ("fatura" as const) : ("bill" as const), id: b.id, b, cartao, cat: b.cat,
       };
     }),
   ].sort((a, b) => Number(a.pago) - Number(b.pago) || (a.data ?? "9").localeCompare(b.data ?? "9"));
@@ -252,6 +254,7 @@ export async function MesView({ mes }: { mes: string }) {
     const venceu = !l.pago && l.data != null && l.data < hoje;
     const gatilho = (
       <>
+        <span className="sl-ic"><MarcaIcon nome={l.nome} cat={l.cat} size={30} /></span>
         <span className="sl-n">{l.nome} {l.b?.origem === "whatsapp" && <IconWhats />}{l.sub && <small>{l.sub}</small>}</span>
         <span className={`sl-d ${venceu ? "neg" : ""}`}>{venceu ? "venceu" : l.data ? ddmm(l.data) : ""}</span>
         <b className="sl-v num"><V v={l.valor} /></b>

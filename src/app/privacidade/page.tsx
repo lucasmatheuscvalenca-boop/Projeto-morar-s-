@@ -18,6 +18,8 @@ export default function Privacidade() {
 
       <h2 id="exclusao" style={{ fontSize: 18, marginBottom: 0 }}>Exclusão de dados</h2>
       <p style={{ margin: 0 }}>O dono pode exportar ou substituir todos os dados em Ajustes → Backup e apagar o armazenamento a qualquer momento no painel da hospedagem. Como o app não coleta dados de outras pessoas, não há dados de terceiros a excluir.</p>
+      <h2 style={{ fontSize: 18, marginBottom: 0 }}>Marcas e créditos</h2>
+      <p style={{ margin: 0 }}>Os desenhos das marcas que aparecem nos lançamentos servem só para reconhecer cada gasto; as marcas pertencem aos seus donos. Os desenhos vêm das coleções Simple Icons (CC0) e Arcticons (CC BY-SA 4.0).</p>
     </main>
   );
 }

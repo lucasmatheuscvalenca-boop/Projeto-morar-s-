@@ -1276,6 +1276,7 @@ details.passos2 { border-bottom: 0; padding-bottom: 6px; }
 .fl-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .fl-botoes .btn { min-height: 40px; }
 .marca-ic { font-weight: 800; letter-spacing: -0.02em; line-height: 1; text-transform: none; }
+.marca-ic.com-logo svg { width: 62%; height: 62%; }
 .cartao-form + .cartao-form { border-top: 0.5px solid var(--sep); padding-top: 12px; }
 
 /* Categorias e regras (Ajustes) */
