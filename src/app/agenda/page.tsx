@@ -1,6 +1,7 @@
 import { datasNoMes, DIAS_SEMANA } from "@/lib/finance";
 import { addCompromissoAction, apagarCompromissoAction, concluirCompromissoAction, toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
-import { proximosCompromissos, quandoTexto } from "@/lib/compromissos";
+import { horaBonita, proximosCompromissos, quandoTexto } from "@/lib/compromissos";
+import { Calendario, type MarcaDoDia } from "@/components/Calendario";
 import { Folha } from "@/components/Folha";
 import { MarcaIcon } from "@/components/CatIcon";
 import { Tick } from "@/components/forms";
@@ -70,8 +71,94 @@ export default async function Agenda() {
   const dias7 = itens.filter((i) => i.data && i.data >= hoje && i.data <= semana);
   const doMes = itens.filter((i) => i.mes === mesAtual);
 
+  // uma conta e um compromisso na lista (as mesmas linhas no celular e no computador)
+  const linhaItem = (i: Item) => (
+    <div className="a-tr cc agenda-tr" key={i.chave}>
+      {i.form.tipo === "rec" ? (
+        <form action={toggleRecurringAction}>
+          <input type="hidden" name="id" value={i.form.id} />
+          <input type="hidden" name="month" value={i.mes} />
+          <input type="hidden" name="pago" value="1" />
+          <Tick on={false} label={`Marcar ${i.nome} como paga`} />
+        </form>
+      ) : i.form.tipo === "bill" ? (
+        <form action={toggleBillAction}>
+          <input type="hidden" name="id" value={i.form.id} />
+          <input type="hidden" name="pago" value="1" />
+          <Tick on={false} label={`Marcar ${i.nome} como paga`} />
+        </form>
+      ) : (
+        <form action={toggleFaturaAction}>
+          <input type="hidden" name="month" value={i.mes} />
+          <input type="hidden" name="cartao" value={i.form.tipo === "fatura" ? i.form.cartao : "principal"} />
+          <input type="hidden" name="pago" value="1" />
+          <Tick on={false} label={`Marcar ${i.nome} como paga`} />
+        </form>
+      )}
+      <MarcaIcon nome={i.nome} cat={i.cat} size={30} />
+      <span className="nome">
+        {i.nome}
+        <span className="sub">
+          {i.data ? <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `venceu ${quando(i.data, hoje)}` : `vence ${quando(i.data, hoje)}`}</span> : "sem dia"}
+          {i.sub ? ` · ${i.sub}` : ""}
+        </span>
+      </span>
+      <span className="r"><Valor texto={money(i.valor)} /></span>
+    </div>
+  );
+  const linhaComp = (x: (typeof agenda)[number], noDia = false) => (
+    <div className="a-tr cc agenda-tr" key={x.id}>
+      <form action={concluirCompromissoAction}>
+        <input type="hidden" name="id" value={x.id} />
+        <input type="hidden" name="feito" value="1" />
+        <Tick on={false} label={`Marcar ${x.titulo} como feito`} />
+      </form>
+      <span className={`ag-ic ${x.tipo}`} aria-hidden="true">{x.tipo === "lembrete" ? "!" : new Date(`${x.data}T12:00:00Z`).getUTCDate()}</span>
+      <span className="nome">
+        {x.titulo}
+        <span className="sub">{noDia ? (x.hora ? `às ${horaBonita(x.hora)}` : "o dia todo") : quandoTexto(x, hoje)}{x.tipo === "lembrete" ? " · lembrete" : " · aviso na véspera"}</span>
+      </span>
+      <form action={apagarCompromissoAction} className="r">
+        <input type="hidden" name="id" value={x.id} />
+        <button className="btn-texto" aria-label={`Desmarcar ${x.titulo}`}>Desmarcar</button>
+      </form>
+    </div>
+  );
+  const formMarcar = (
+    <form action={addCompromissoAction} className="edit">
+      <div className="fields">
+        <label className="field full"><span>O quê</span><input className="input" name="titulo" placeholder="Consulta no dentista" required maxLength={80} /></label>
+        <label className="field"><span>Dia</span><input className="input" type="date" name="data" defaultValue={hoje} min={hoje} required /></label>
+        <label className="field"><span>Hora (opcional)</span><input className="input" type="time" name="hora" /></label>
+        <label className="field full"><span>Tipo</span>
+          <select className="input" name="tipo" defaultValue="compromisso">
+            <option value="compromisso">Compromisso (aviso na véspera e no dia)</option>
+            <option value="lembrete">Lembrete (aviso na hora)</option>
+          </select>
+        </label>
+      </div>
+      <button className="btn primary">Marcar</button>
+    </form>
+  );
+
+  // ── celular: o calendário do mês e a lista dia a dia ──
+  const rotuloDia = (data: string) => {
+    const curto = new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" }).replace(".", "");
+    if (data === hoje) return `Hoje, ${curto}`;
+    if (data === addDays(hoje, 1)) return `Amanhã, ${curto}`;
+    const longo = new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/\./g, "");
+    return longo.charAt(0).toUpperCase() + longo.slice(1);
+  };
+  const marcas: Record<string, MarcaDoDia> = {};
+  const marca = (data: string) => (marcas[data] ??= { contas: 0, compromissos: 0 });
+  for (const i of itens) if (i.data) { marca(i.data).contas += 1; if (i.data < hoje) marca(i.data).vencida = true; }
+  for (const x of agenda) marca(x.data).compromissos += 1;
+  const datas = [...new Set([...itens.filter((i) => i.data && i.data >= hoje).map((i) => i.data as string), ...agenda.map((x) => x.data)])].sort();
+  const semDia = itens.filter((i) => !i.data);
+
   return (
     <main className="wrap sub-largo">
+      <div className="faixa">
       <TopBar titulo="Agenda" voltar="/" />
       <section className="destaque" aria-label="O que falta pagar">
         <div className="d-rot">Falta pagar em {monthLabel(mesAtual).split(" ")[0].toLowerCase()}</div>
@@ -81,43 +168,50 @@ export default async function Agenda() {
           {dias7.length ? <><Valor texto={money(soma(dias7))} /> nos próximos 7 dias</> : "nada vence nos próximos 7 dias"}
         </div>
       </section>
+      </div>
+
+      {/* celular e iPad em pé: calendário do mês e a lista dia a dia */}
+      <div className="ag-cel">
+        <Calendario mes={mesAtual} hoje={hoje} marcas={marcas} />
+        <Folha titulo="Marcar na agenda" className="ag-marcar" gatilho={<span>+ Marcar compromisso ou lembrete</span>}>
+          {formMarcar}
+        </Folha>
+        {vencidas.length > 0 && (
+          <section className="a-sec" id="dia-vencidas">
+            <div className="a-h"><span className="neg">Vencidas</span> <span>{money(soma(vencidas))}</span></div>
+            <div className="a-tbl num">{vencidas.sort((a, b) => (a.data ?? "").localeCompare(b.data ?? "")).map(linhaItem)}</div>
+          </section>
+        )}
+        {datas.map((data) => {
+          const contas = itens.filter((i) => i.data === data);
+          const comps = agenda.filter((x) => x.data === data);
+          return (
+            <section className="a-sec" id={`dia-${data}`} key={data}>
+              <div className="a-h">{rotuloDia(data)} <span>{contas.length ? money(soma(contas)) : ""}</span></div>
+              <div className="a-tbl num">
+                {comps.map((x) => linhaComp(x, true))}
+                {contas.map(linhaItem)}
+              </div>
+            </section>
+          );
+        })}
+        {semDia.length > 0 && (
+          <section className="a-sec">
+            <div className="a-h">Sem dia certo <span>{money(soma(semDia))}</span></div>
+            <div className="a-tbl num">{semDia.map(linhaItem)}</div>
+          </section>
+        )}
+        {itens.length === 0 && agenda.length === 0 && <div className="empty">Nada marcado e nenhuma conta em aberto neste mês nem no próximo.</div>}
+      </div>
+
+      <div className="ag-pc">
       <section className="a-sec ag-comp">
         <div className="a-h">Compromissos e lembretes <span>{agenda.length ? `${agenda.length} ${agenda.length === 1 ? "marcado" : "marcados"}` : "na conversa ou no WhatsApp"}</span></div>
         <div className="a-tbl">
           {agenda.length === 0 && <div className="ag-vazio muted small">Mande na conversa ou no WhatsApp: “marca consulta no dentista dia 15 às 14h” ou “me lembra de ligar pro João amanhã às 10h”. Eu aviso na véspera e no dia.</div>}
-          {agenda.slice(0, 12).map((x) => (
-            <div className="a-tr cc agenda-tr" key={x.id}>
-              <form action={concluirCompromissoAction}>
-                <input type="hidden" name="id" value={x.id} />
-                <input type="hidden" name="feito" value="1" />
-                <Tick on={false} label={`Marcar ${x.titulo} como feito`} />
-              </form>
-              <span className={`ag-ic ${x.tipo}`} aria-hidden="true">{x.tipo === "lembrete" ? "!" : new Date(`${x.data}T12:00:00Z`).getUTCDate()}</span>
-              <span className="nome">
-                {x.titulo}
-                <span className="sub">{quandoTexto(x, hoje)}{x.tipo === "lembrete" ? " · lembrete" : " · aviso na véspera"}</span>
-              </span>
-              <form action={apagarCompromissoAction} className="r">
-                <input type="hidden" name="id" value={x.id} />
-                <button className="btn-texto" aria-label={`Desmarcar ${x.titulo}`}>Desmarcar</button>
-              </form>
-            </div>
-          ))}
+          {agenda.slice(0, 12).map((x) => linhaComp(x))}
           <Folha titulo="Marcar na agenda" className="a-tr ag-add" gatilho={<span>+ Marcar compromisso ou lembrete</span>}>
-            <form action={addCompromissoAction} className="edit">
-              <div className="fields">
-                <label className="field full"><span>O quê</span><input className="input" name="titulo" placeholder="Consulta no dentista" required maxLength={80} /></label>
-                <label className="field"><span>Dia</span><input className="input" type="date" name="data" defaultValue={hoje} min={hoje} required /></label>
-                <label className="field"><span>Hora (opcional)</span><input className="input" type="time" name="hora" /></label>
-                <label className="field full"><span>Tipo</span>
-                  <select className="input" name="tipo" defaultValue="compromisso">
-                    <option value="compromisso">Compromisso (aviso na véspera e no dia)</option>
-                    <option value="lembrete">Lembrete (aviso na hora)</option>
-                  </select>
-                </label>
-              </div>
-              <button className="btn primary">Marcar</button>
-            </form>
+            {formMarcar}
           </Folha>
         </div>
       </section>
@@ -127,43 +221,11 @@ export default async function Agenda() {
         <section className="a-sec" key={g.titulo}>
           <div className="a-h">{g.titulo} <span>{g.nota ?? money(soma(g.itens))}</span></div>
           <div className="a-tbl num">
-            {g.itens.map((i) => (
-              <div className="a-tr cc agenda-tr" key={i.chave}>
-                {i.form.tipo === "rec" ? (
-                  <form action={toggleRecurringAction}>
-                    <input type="hidden" name="id" value={i.form.id} />
-                    <input type="hidden" name="month" value={i.mes} />
-                    <input type="hidden" name="pago" value="1" />
-                    <Tick on={false} label={`Marcar ${i.nome} como paga`} />
-                  </form>
-                ) : i.form.tipo === "bill" ? (
-                  <form action={toggleBillAction}>
-                    <input type="hidden" name="id" value={i.form.id} />
-                    <input type="hidden" name="pago" value="1" />
-                    <Tick on={false} label={`Marcar ${i.nome} como paga`} />
-                  </form>
-                ) : (
-                  <form action={toggleFaturaAction}>
-                    <input type="hidden" name="month" value={i.mes} />
-                    <input type="hidden" name="cartao" value={i.form.tipo === "fatura" ? i.form.cartao : "principal"} />
-                    <input type="hidden" name="pago" value="1" />
-                    <Tick on={false} label={`Marcar ${i.nome} como paga`} />
-                  </form>
-                )}
-                <MarcaIcon nome={i.nome} cat={i.cat} size={30} />
-                <span className="nome">
-                  {i.nome}
-                  <span className="sub">
-                    {i.data ? <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `venceu ${quando(i.data, hoje)}` : `vence ${quando(i.data, hoje)}`}</span> : "sem dia"}
-                    {i.sub ? ` · ${i.sub}` : ""}
-                  </span>
-                </span>
-                <span className="r"><Valor texto={money(i.valor)} /></span>
-              </div>
-            ))}
+            {g.itens.map(linhaItem)}
           </div>
         </section>
       ))}
+      </div>
       </div>
     </main>
   );

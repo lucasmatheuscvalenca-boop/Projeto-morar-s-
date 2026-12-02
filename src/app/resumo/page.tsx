@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarrasDuplas } from "@/components/Graficos";
+import { BarrasDuplas, Rosca } from "@/components/Graficos";
 import { Grande } from "@/components/Grande";
 import { Secao, SecaoLink } from "@/components/Secao";
 import { CategoriasMeses, categoriasPorMes } from "@/components/CategoriasMeses";
@@ -38,14 +38,43 @@ export default async function ResumoPage() {
   const comMeta = r.comMeta;
   const meta = ds.settings.metaGuardar;
   const nomeAtual = atual ? monthName(atual.key).toLowerCase() : "";
+  // celular: para onde foi o dinheiro do mês, as quatro maiores categorias e o resto junto
+  const catsMes = atual ? [...atual.porCategoria].sort((x, y) => y.total - x.total) : [];
+  const fatias = catsMes.length > 5 ? [...catsMes.slice(0, 4), { categoria: "Demais", total: catsMes.slice(4).reduce((x, g) => x + g.total, 0) }] : catsMes;
+  const totalCat = fatias.reduce((x, g) => x + g.total, 0);
   const periodo = linhas.length ? `${linhas[0].short.split("/")[0].toLowerCase()} a ${linhas[linhas.length - 1].short.split("/")[0].toLowerCase()}` : "";
 
   return (
     <main className="wrap largo">
       <TopBar titulo="Resumo" />
 
+      {/* celular e iPad em pé: o que entrou, saiu e ficou guardado, e a rosca de para onde foi */}
+      {atual && (
+        <div className="rs-cel">
+          <section className="esg" aria-label={`Entradas, saídas e guardado em ${nomeAtual}`}>
+            <div className="esg-tit">Em {nomeAtual}</div>
+            <div className="esg-l"><span className="esg-ic entra" aria-hidden="true">↑</span><span className="esg-n">Entradas</span><b className="num"><V v={atual.ganhos} /></b></div>
+            <div className="esg-l"><span className="esg-ic sai" aria-hidden="true">↓</span><span className="esg-n">Saídas</span><b className="num"><V v={atual.contas} /></b></div>
+            <div className="esg-l"><span className="esg-ic guarda" aria-hidden="true">✓</span><span className="esg-n">Guardado</span><b className="num"><V v={atual.guardado ?? 0} /></b></div>
+          </section>
+          {totalCat > 0.004 && (
+            <section className="rosca-box" aria-label="Para onde foi o dinheiro">
+              <div className="esg-tit">Para onde foi</div>
+              <div className="rosca-l">
+                <Rosca rotulo={`Gastos de ${nomeAtual} por categoria`} partes={fatias.map((f) => f.total)} />
+                <ul className="rosca-leg">
+                  {fatias.map((f, i) => (
+                    <li key={f.categoria}><i style={{ background: `var(--rosca-${Math.min(i, 4) + 1})` }} aria-hidden="true" /><span>{f.categoria}</span><b className="num">{pct(f.total / totalCat)}</b></li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
       {atual ? (
-        <section className="destaque" aria-label="Livre no mês">
+        <section className="destaque rs-evol" aria-label="Livre no mês">
           <div className="d-rot">Livre em {nomeAtual}, dia a dia</div>
           <div className={`d-num num ${livreDoMes(atual).livre < 0 ? "neg" : ""}`}><Grande v={livreDoMes(atual).livre} /></div>
           {livre && livre.serie.length > 1 && <GraficoLivre serie={livre.serie} dias={livre.dias} inicial={livreDoMes(atual).inicial} />}

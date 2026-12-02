@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Simulador } from "@/components/Simulador";
 import { ehCLT } from "@/lib/perfil";
 import { Anel, AnelPartes } from "@/components/Anel";
-import { BarrasSobra } from "@/components/Graficos";
+import { BarrasSobra, LinhaMeses } from "@/components/Graficos";
+import { IrParaSecao } from "@/components/MesCelular";
 import { Grande } from "@/components/Grande";
 import { Secao, SecaoLink } from "@/components/Secao";
 import { garantirPlanoMorar } from "@/lib/planos";
@@ -45,7 +46,42 @@ export default async function PlanoPage() {
     <main className="wrap largo">
       <TopBar titulo="Plano" />
 
-      <section className="destaque" aria-label="Sobra prevista">
+      {/* celular e iPad em pé: a projeção em linha, a sobra prevista e as metas com a barra de progresso */}
+      <div className="pl-cel">
+        <LinhaMeses rotulo="Quanto sobra por mês" dados={p.meses.map((m) => ({ rotulo: mesNome(m.key), v: sobraDe(m), href: `/mes/${m.key}` }))} />
+        <section className="cartao-num" aria-label="Sobra prevista">
+          <span className="cn-rot">Sobra prevista{ini && fim ? `, ${mesNome(ini).toLowerCase()} a ${mesNome(fim).toLowerCase()}` : ""}</span>
+          <b className={`cn-num num ${sobraTotal < 0 ? "neg" : ""}`}><Grande v={sobraTotal} /></b>
+          <span className="cn-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas e dos {pct(ds.settings.metaGuardar)} guardados</span>
+        </section>
+        <section className="a-sec">
+          <div className="a-h">Minhas metas</div>
+          <div className="metas-l">
+            {p.metas.map((m) => (
+              <Link href="/planos" className="meta-l" key={m.id}>
+                <span className="ml-n">{m.nome}<small><V v={m.atual} /> de <V v={m.alvo} /></small></span>
+                <b className="ml-p num">{pct(Math.min(1, m.pct))}</b>
+                <span className="ml-b" aria-hidden="true"><i style={{ width: `${(Math.min(1, Math.max(0, m.pct)) * 100).toFixed(1)}%` }} /></span>
+              </Link>
+            ))}
+            <IrParaSecao alvo="plano:reserva" className="meta-l">
+              <span className="ml-n">Reserva de emergência<small><V v={r.atual} /> de <V v={r.meta} /></small></span>
+              <b className="ml-p num">{pct(r.pct)}</b>
+              <span className="ml-b" aria-hidden="true"><i style={{ width: `${(Math.min(1, Math.max(0, r.pct ?? 0)) * 100).toFixed(1)}%` }} /></span>
+            </IrParaSecao>
+            {casal && (
+              <Link href="/casal" className="meta-l">
+                <span className="ml-n">{casal.meta.nome}<small>juntos · {money(casal.meta.alvo)} até {curto(casal.meta.prazo)}</small></span>
+                <b className="ml-p num">{pct(casal.pct)}</b>
+                <span className="ml-b" aria-hidden="true"><i style={{ width: `${(Math.min(1, Math.max(0, casal.pct)) * 100).toFixed(1)}%` }} /></span>
+              </Link>
+            )}
+            <Link href="/planos" className="meta-nova">+ Nova meta</Link>
+          </div>
+        </section>
+      </div>
+
+      <section className="destaque pl-pc" aria-label="Sobra prevista">
         <div className="d-rot">Sobra prevista{ini && fim ? `, ${mesNome(ini).toLowerCase()} a ${mesNome(fim).toLowerCase()}` : ""}</div>
         <div className={`d-num num ${sobraTotal < 0 ? "neg" : ""}`}><Grande v={sobraTotal} /></div>
         <div className="d-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas e dos {pct(ds.settings.metaGuardar)} guardados</div>
@@ -79,7 +115,7 @@ export default async function PlanoPage() {
         <div className="pcol pcol-b">
         {casal && (
           <SecaoLink
-            className="o-1"
+            className="o-1 pl-pc"
             href="/casal"
             antes={<AnelPartes size={40} grossura={5} rotulo={`Juntos: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} />}
             titulo={casal.meta.nome}
@@ -96,7 +132,7 @@ export default async function PlanoPage() {
           />
         )}
         <SecaoLink
-          className="o-3"
+          className="o-3 pl-pc"
           href="/planos"
           antes={<Anel pct={planosPct} size={40} grossura={5} />}
           titulo="Planos"

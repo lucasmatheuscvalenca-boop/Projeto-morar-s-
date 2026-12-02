@@ -19,6 +19,7 @@ type Linha =
   | { tipo: "gasto"; data: string; b: BillView; mes: string }
   | { tipo: "ganho"; data: string; i: IncomeView; mes: string };
 
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const dataDe = (month: string, dia: number | null) => {
   const { y, m } = parseISO(month);
   return isoDate(y, m, Math.min(Math.max(1, dia ?? 1), daysInMonth(y, m)));
@@ -62,7 +63,7 @@ export default async function Extrato() {
                       gatilho={
                         <>
                           <MarcaIcon nome={l.b.conta} cat={l.b.cat} />
-                          <span className="nome">{l.b.conta} {l.b.origem === "whatsapp" && <IconWhats />}<span className="sub">{l.b.cat}{l.b.forma ? ` · ${NOME_FORMA[l.b.forma]}` : l.b.noCartao ? " · no cartão" : ""}{l.b.noCartao && cartoes.length > 1 ? ` ${cartoes.find((x) => x.id === cartaoDaCompra(l.b, cartoes))?.nome ?? ""}` : ""}{l.b.banco ? ` · ${l.b.banco}` : ""}{!l.b.pago && !l.b.noCartao ? " · a pagar" : ""}</span></span>
+                          <span className="nome">{l.b.conta} {l.b.origem === "whatsapp" && <IconWhats />}<span className="sub"><span className="data-cel">{ddmm(l.data)} · </span>{l.b.cat}{l.b.forma ? ` · ${NOME_FORMA[l.b.forma]}` : l.b.noCartao ? " · no cartão" : ""}{l.b.noCartao && cartoes.length > 1 ? ` ${cartoes.find((x) => x.id === cartaoDaCompra(l.b, cartoes))?.nome ?? ""}` : ""}{l.b.banco ? ` · ${l.b.banco}` : ""}{!l.b.pago && !l.b.noCartao ? " · a pagar" : ""}</span></span>
                           <span className="r"><Valor texto={money(l.b.valor)} /></span>
                         </>
                       }
@@ -78,7 +79,7 @@ export default async function Extrato() {
                       gatilho={
                         <>
                           <span className="cat-ic ganho-ic" style={{ width: 30, height: 30 }} aria-hidden="true">+</span>
-                          <span className="nome">{l.i.descricao}<span className="sub">{l.i.tipo} · {l.i.status === "Recebido" ? "recebido" : l.i.status === "Parcial" ? "parcial" : "a receber"} · {monthLabel(l.mes).toLowerCase()}</span></span>
+                          <span className="nome">{l.i.descricao}<span className="sub"><span className="data-cel">{ddmm(l.data)} · </span>{l.i.tipo} · {l.i.status === "Recebido" ? "recebido" : l.i.status === "Parcial" ? "parcial" : "a receber"} · {monthLabel(l.mes).toLowerCase()}</span></span>
                           <span className="r pos"><Valor texto={money(l.i.ganho)} /></span>
                         </>
                       }

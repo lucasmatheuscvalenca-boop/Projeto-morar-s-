@@ -61,3 +61,60 @@ export function BarrasSobra({ dados, rotulo }: { dados: { rotulo: string; v: num
     </figure>
   );
 }
+
+/** Linha com área, mês a mês (o Plano no celular). Aceita valores negativos. */
+export function LinhaMeses({ dados, rotulo }: { dados: { rotulo: string; v: number; href?: string }[]; rotulo: string }) {
+  if (!dados.length) return null;
+  const W = 320, H = 150, topo = 28, fundo = 118, lado = 20;
+  const max = Math.max(0, ...dados.map((d) => d.v));
+  const min = Math.min(0, ...dados.map((d) => d.v));
+  const esc = (fundo - topo) / Math.max(1, max - min);
+  const y = (v: number) => topo + (max - v) * esc;
+  const x = (i: number) => (dados.length <= 1 ? W / 2 : lado + (i * (W - 2 * lado)) / (dados.length - 1));
+  const pts = dados.map((d, i) => `${x(i).toFixed(1)},${y(d.v).toFixed(1)}`).join(" ");
+  const zero = y(0).toFixed(1);
+  const ultimo = dados.length - 1;
+  return (
+    <figure className="grafico linha" aria-label={rotulo}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={rotulo}>
+        <line x1="0" x2={W} y1={zero} y2={zero} className="g-eixo" />
+        {dados.length > 1 && <polygon className="g-area" points={`${x(0).toFixed(1)},${zero} ${pts} ${x(ultimo).toFixed(1)},${zero}`} />}
+        {dados.length > 1 && <polyline className="g-linha" points={pts} />}
+        {dados.map((d, i) => {
+          const g = (
+            <g key={i}>
+              <title>{`${d.rotulo}: ${k(d.v)}`}</title>
+              <circle cx={x(i)} cy={y(d.v)} r={i === ultimo ? 4.5 : 3.2} className={`g-ponto ${d.v < 0 ? "neg" : ""}`} />
+              <text x={x(i)} y={d.v >= 0 ? y(d.v) - 9 : y(d.v) + 15} className="g-val">{k(d.v)}</text>
+              <text x={x(i)} y={H - 8} className="g-rot">{d.rotulo}</text>
+            </g>
+          );
+          return d.href ? <a key={i} href={d.href}>{g}</a> : g;
+        })}
+      </svg>
+    </figure>
+  );
+}
+
+/** Rosca: as partes de um total (para onde foi o dinheiro). As cores vêm de --rosca-1 a --rosca-5. */
+export function Rosca({ partes, rotulo, size = 128, grossura = 22 }: { partes: number[]; rotulo: string; size?: number; grossura?: number }) {
+  const total = partes.reduce((a, v) => a + Math.max(0, v), 0);
+  const r = (size - grossura) / 2;
+  const c = 2 * Math.PI * r;
+  let ini = 0;
+  return (
+    <svg className="rosca" viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" aria-label={rotulo}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--fill)" strokeWidth={grossura} />
+      {total > 0 && partes.map((v, i) => {
+        const len = (Math.max(0, v) / total) * c;
+        if (len <= 0) return null;
+        const el = (
+          <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`var(--rosca-${Math.min(i, 4) + 1})`} strokeWidth={grossura}
+            strokeDasharray={`${Math.max(0.5, len - 1.5).toFixed(2)} ${c.toFixed(2)}`} strokeDashoffset={(-ini).toFixed(2)} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        );
+        ini += len;
+        return el;
+      })}
+    </svg>
+  );
+}

@@ -17,6 +17,7 @@ import "@fontsource/poppins/700.css";
 import "./globals.css";
 import "./tema-conversa.css";
 import "./mes-celular.css";
+import "./telas-celular.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
