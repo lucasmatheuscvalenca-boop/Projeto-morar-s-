@@ -17,6 +17,7 @@ import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
+import { calcularUso } from "@/lib/redis";
 import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
@@ -82,6 +83,10 @@ export default async function Ajustes() {
   const backupOk = admin && !saude.backupFalhou && semBackup != null && semBackup < HORAS_BACKUP;
   const lembretesOk = horasParado(saude.lembretesEm) < HORAS_PARADO;
   const erros = [...(saude.erros ?? [])].reverse();
+  const lugar = storageName();
+  // o uso do banco no mês (medido a cada rodada dos lembretes); a conta do mês só vale para a medida deste mês
+  const usoBanco = lugar === "redis" && saude.banco && saude.banco.em.slice(0, 7) === new Date().toISOString().slice(0, 7) ? calcularUso(saude.banco.usados) : null;
+  const bancoOk = !usoBanco || usoBanco.fracao < 0.8;
 
   return (
     <main className="wrap sub-largo">
@@ -494,9 +499,9 @@ export default async function Ajustes() {
         </form>
       </div></details>
 
-      <details className="bloco" id="backup"><summary><span>Backup</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : `dados em ${storageName() === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
+      <details className="bloco" id="backup"><summary><span>Backup</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : `dados em ${lugar === "redis" ? "banco privado (Upstash)" : lugar === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
         <div className="card stack small">
-          <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias). Uma vez por mês, baixe uma cópia para ter os dados também fora da Vercel.</div>
+          <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias). Uma vez por mês, baixe uma cópia para ter os dados também com você.</div>
           <dl className="saude-lista">
             {admin && <><dt>Cópia automática</dt><dd>{saude.backupFalhou ? <span className="neg">{saude.backupFalhou}</span> : quando(saude.backupEm)}</dd></>}
             <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
@@ -512,12 +517,14 @@ export default async function Ajustes() {
       </div></details>
 
       {admin && (
-        <details className="bloco" id="saude"><summary><span>Saúde do app</span><span className="dir">{backupOk && lembretesOk && !erros.length ? <Chip tone="good">Tudo certo</Chip> : !backupOk || !lembretesOk ? <Chip tone="warn">Olhar</Chip> : `${erros.length} ${erros.length === 1 ? "erro" : "erros"}`}</span></summary><div className="dentro">
+        <details className="bloco" id="saude"><summary><span>Saúde do app</span><span className="dir">{backupOk && lembretesOk && bancoOk && !erros.length ? <Chip tone="good">Tudo certo</Chip> : !backupOk || !lembretesOk || !bancoOk ? <Chip tone="warn">Olhar</Chip> : `${erros.length} ${erros.length === 1 ? "erro" : "erros"}`}</span></summary><div className="dentro">
           <div className="card stack small">
             <dl className="saude-lista">
               <dt>Lembretes</dt><dd className={lembretesOk ? "" : "neg"}>{saude.lembretesEm ? `rodaram ${quando(saude.lembretesEm)}` : "ainda não rodaram"}</dd>
               <dt>Backup automático</dt><dd className={backupOk ? "" : "neg"}>{saude.backupFalhou ?? quando(saude.backupEm)}</dd>
+              {lugar === "redis" && (saude.copiaForaEm || saude.copiaForaFalhou) && <><dt>Segunda cópia (fora do banco)</dt><dd>{saude.copiaForaFalhou ? "não foi na última vez" : quando(saude.copiaForaEm)}</dd></>}
               <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
+              {lugar === "redis" && <><dt>Banco de dados</dt><dd className={bancoOk ? "" : "neg"}>{usoBanco ? `${usoBanco.fracao < 0.01 ? "menos de 1" : Math.round(usoBanco.fracao * 100)}% do limite grátis do mês` : "medindo"}</dd></>}
               <dt>Claude</dt><dd>{saude.claude?.falhas ? <span className="neg">{saude.claude.falhas} {saude.claude.falhas === 1 ? "falha" : "falhas"} seguidas{saude.claude.tipo ? ` (${saude.claude.tipo})` : ""}</span> : "respondendo"}</dd>
             </dl>
             {erros.length > 0 ? (

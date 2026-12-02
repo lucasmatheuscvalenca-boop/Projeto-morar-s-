@@ -13,13 +13,14 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  // Na Vercel os dados ficam no Blob: sem ele conectado, avisa em vez de quebrar
-  if (process.env.VERCEL && !process.env.BLOB_READ_WRITE_TOKEN && !process.env.BLOB_STORE_ID) {
+  // Na Vercel os dados ficam num banco conectado ao projeto (Redis da Upstash, ou o Blob antigo): sem nenhum, avisa em vez de quebrar
+  const temBanco = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID;
+  if (process.env.VERCEL && !temBanco) {
     return new NextResponse(
       `<!doctype html><html lang="pt-BR"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Falta um passo</title>
       <body style="font-family:system-ui,sans-serif;max-width:420px;margin:40px auto;padding:0 16px;color:#111827">
       <h1 style="font-size:22px">Falta conectar o armazenamento</h1>
-      <p>Na Vercel, abra o projeto <b>controle-financeiro</b> → <b>Storage</b> → <b>Create</b> → <b>Blob</b>, escolha <b>Private</b> e conecte ao projeto. Depois faça um novo deploy.</p>
+      <p>Na Vercel, abra o projeto <b>controle-financeiro</b> → <b>Storage</b> → <b>Create Database</b> → <b>Upstash</b> → <b>Redis</b>, escolha o plano <b>Free</b> e conecte ao projeto. Depois faça um novo deploy.</p>
       </body></html>`,
       { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
     );

@@ -14,7 +14,7 @@ export default function Privacidade() {
       <p style={{ margin: 0 }}>Os lançamentos financeiros que o dono faz pelo app ou pelo WhatsApp (valores, descrições e datas). As mensagens do WhatsApp são lidas só para fazer esses lançamentos. Mensagens de qualquer outro número são ignoradas e não são guardadas.</p>
 
       <h2 style={{ fontSize: 18, marginBottom: 0 }}>Onde fica e com quem é compartilhado</h2>
-      <p style={{ margin: 0 }}>Os dados ficam num armazenamento privado na hospedagem do app, com chaves de acesso criptografadas. Nada é vendido nem compartilhado. Quando o dono liga o Claude no WhatsApp, o texto da mensagem é enviado à API da Anthropic apenas para ser interpretado.</p>
+      <p style={{ margin: 0 }}>Os dados ficam num banco de dados privado (Upstash), ligado à hospedagem do app (Vercel), com chaves de acesso criptografadas. Nada é vendido nem compartilhado. Quando o dono liga o Claude no WhatsApp, o texto da mensagem é enviado à API da Anthropic apenas para ser interpretado.</p>
 
       <h2 id="exclusao" style={{ fontSize: 18, marginBottom: 0 }}>Exclusão de dados</h2>
       <p style={{ margin: 0 }}>O dono pode exportar ou substituir todos os dados em Ajustes → Backup e apagar o armazenamento a qualquer momento no painel da hospedagem. Como o app não coleta dados de outras pessoas, não há dados de terceiros a excluir.</p>

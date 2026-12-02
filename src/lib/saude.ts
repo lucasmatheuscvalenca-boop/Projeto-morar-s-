@@ -4,7 +4,8 @@ import { TEXTO_FALHA, tipoDaFalha, type FalhaClaude } from "./ai";
 import { hourIn } from "./dates";
 import { registrarErro } from "./erros";
 import { pushAll } from "./push";
-import { ADMIN, comUsuario, mutateDe, readDocDe, type Doc } from "./store";
+import { nivelDoAviso, usoDoBanco, type UsoDoBanco } from "./redis";
+import { ADMIN, comUsuario, mutateDe, readDocDe, storageName, type Doc } from "./store";
 
 export const HORAS_PARADO = 3;
 
@@ -20,19 +21,46 @@ export function horasParado(ultima: string | undefined, agora: Date = new Date()
 }
 
 /** Chamado a cada rodada dos lembretes. Devolve as horas que ficou parado (0 se estava tudo bem). */
-export async function registrarRodada(agora: Date = new Date()): Promise<number> {
-  const antes = (await readDocDe(ADMIN)).saude?.lembretesEm;
-  const parado = horasParado(antes, agora);
+export async function registrarRodada(agora: Date = new Date(), medir: (d: Date) => Promise<UsoDoBanco> = usoDoBanco): Promise<number> {
+  const antes = (await readDocDe(ADMIN)).saude ?? {};
+  const parado = horasParado(antes.lembretesEm, agora);
+  // o uso do banco no mês entra na mesma gravação (uma ida a mais por rodada, só para medir)
+  const uso = storageName() === "redis" ? await medir(agora).catch((e) => (console.error("[banco] não medi o uso:", e instanceof Error ? e.message : e), null)) : null;
+  const aviso = uso ? avisoDoBanco(uso, antes.bancoAvisado, agora) : null;
   await mutateDe(ADMIN, (d) => {
-    d.saude = { ...(d.saude ?? {}), lembretesEm: agora.toISOString() };
+    d.saude = { ...(d.saude ?? {}), lembretesEm: agora.toISOString(), ...(uso ? { banco: { usados: uso.usados, em: agora.toISOString() } } : {}), ...(aviso ? { bancoAvisado: aviso.marca } : {}) };
   });
   if (parado >= HORAS_PARADO) {
     await comUsuario(ADMIN, () =>
       pushAll({ title: "Os lembretes ficaram parados", body: `O agendador ficou ${parado} horas sem rodar e já voltou. Se acontecer de novo, confira a Vercel e o GitHub.`, url: "/ajustes", tag: "saude" }),
     ).catch(() => 0);
   }
+  if (aviso) await comUsuario(ADMIN, () => pushAll({ title: aviso.title, body: aviso.body, url: "/ajustes#saude", tag: "saude" })).catch(() => 0);
   await conferirBackup(agora).catch(() => 0);
   return parado;
+}
+
+const TEXTO_DO_BANCO: Record<"50" | "80" | "ritmo", (pc: number) => { title: string; body: string }> = {
+  "50": (pc) => ({ title: "O banco de dados passou da metade do mês", body: `Já usou ${pc}% do limite grátis deste mês. Nada parou; vale olhar o que está gastando em Ajustes → Saúde.` }),
+  "80": (pc) => ({ title: "O banco de dados está perto do limite", body: `Já usou ${pc}% do limite grátis deste mês. Se chegar a 100%, o app para de abrir até o mês virar. Veja em Ajustes → Saúde.` }),
+  ritmo: (pc) => ({ title: "O banco de dados está gastando rápido", body: `Usou ${pc}% do limite grátis até agora e, neste ritmo, ele acaba antes do fim do mês. Veja em Ajustes → Saúde.` }),
+};
+
+/**
+ * O aviso do uso do banco que cabe agora, ou nenhum: passou da metade, passou de 80%, ou o ritmo estoura antes do
+ * fim do mês. Um aviso por nível por mês; o do ritmo não repete se já houve algum aviso no mês.
+ */
+export function avisoDoBanco(u: UsoDoBanco, jaAvisado: string | undefined, agora: Date = new Date()): { marca: string; title: string; body: string } | null {
+  const nivel = nivelDoAviso(u);
+  if (!nivel) return null;
+  const mes = agora.toISOString().slice(0, 7);
+  const marca = `${mes}:${nivel}`;
+  if (jaAvisado === marca) return null;
+  const jaNoMes = jaAvisado?.startsWith(`${mes}:`) ? jaAvisado.slice(mes.length + 1) : null;
+  // não volta de um aviso mais forte para um mais fraco
+  if (nivel === "ritmo" && jaNoMes) return null;
+  if (nivel === "50" && jaNoMes === "80") return null;
+  return { marca, ...TEXTO_DO_BANCO[nivel](Math.round(u.fracao * 100)) };
 }
 
 export const HORAS_BACKUP = 36;

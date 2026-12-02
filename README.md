@@ -52,7 +52,7 @@ Sem nada configurado, um leitor próprio entende essas frases. Com a chave da AP
 ## Como está no ar
 
 - **Hospedagem:** Vercel (projeto `controle-financeiro`), com cron diário às 8h de Recife.
-- **Dados:** um documento JSON privado no **Vercel Blob** (leitura sempre da origem e gravação com ETag, para nada se perder quando duas mensagens chegam juntas). Cópia de segurança automática todo dia (120 dias).
+- **Dados:** um documento JSON privado por pessoa no **Redis da Upstash** (criado em Vercel → Storage, plano grátis de 500 mil comandos por mês). Ler custa um comando; gravar compara a versão e grava num passo só, para nada se perder quando duas mensagens chegam juntas. O app mede o uso do mês e avisa o administrador na metade, em 80% ou se o ritmo estourar. Cópia de segurança automática todo dia (120 dias no banco, mais uma segunda cópia no Vercel Blob por 60 dias). Sem o Redis configurado, o app usa o Vercel Blob (o armazenamento antigo), de onde os dados são trazidos uma vez na primeira leitura em produção.
 - **WhatsApp e Claude:** configurados em **Ajustes**, dentro do app. As chaves ficam criptografadas (AES-256-GCM).
 - **Claude no WhatsApp:** modelo escolhido em Ajustes, com **limite de gasto** (padrão US$ 20 no total). Ao bater o limite, o app volta para o leitor próprio e continua anotando.
 
@@ -79,7 +79,8 @@ src/lib/finance.ts    fórmulas da planilha (função pura, testada)
 src/lib/parser.ts     leitor de mensagens em português
 src/lib/ai.ts         leitura com Claude (opcional)
 src/lib/commands.ts   executa a mensagem e monta a resposta (WhatsApp e app)
-src/lib/store.ts      armazenamento (Vercel Blob ou arquivo local)
+src/lib/store.ts      armazenamento (Redis da Upstash, Vercel Blob ou arquivo local)
+src/lib/redis.ts      cliente do Redis (REST) e medidor do uso do mês
 src/lib/repo.ts       operações, desfazer, backup
 src/lib/config.ts     WhatsApp e Claude configurados no app, limite de gasto
 src/lib/notify.ts     alertas diários

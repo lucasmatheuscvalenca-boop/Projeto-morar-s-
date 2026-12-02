@@ -1,5 +1,6 @@
-// Armazenamento: um documento JSON só, privado.
-// Na Vercel fica no Blob (privado, leitura sempre da origem e gravação com ETag para não perder nada).
+// Armazenamento: um documento JSON por pessoa, privado.
+// Em produção fica no Redis da Upstash (ler custa um comando; gravar compara a versão e grava num passo só).
+// Sem o Redis configurado, fica no Blob da Vercel (o armazenamento antigo, de onde os dados são trazidos uma vez).
 // No computador (desenvolvimento e testes) fica num arquivo.
 
 import type { AjusteMesesInfo } from "./ajusteMeses";
@@ -8,6 +9,7 @@ import * as React from "react";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import zlib from "node:zlib";
 import type { Bill, Income, MonthRow, Recurring, RecurringPaid, Settings } from "./finance";
 import { DEFAULT_SETTINGS } from "./finance";
 import { ADMIN, COOKIE, lerSessao } from "./auth";
@@ -15,6 +17,7 @@ import type { Meta } from "./plano";
 import type { RegraCat } from "./categorias";
 import type { Emprestimo } from "./emprestimos";
 import type { Compromisso } from "./compromissos";
+import { redis, redisConfig } from "./redis";
 
 export type UndoOp =
   | { op: "deleteBill"; id: number }
@@ -195,6 +198,12 @@ export interface Doc {
     backupFalhou?: string | null;
     /** quando o administrador foi avisado do backup parado (no máximo um por dia) */
     backupAvisadoEm?: string;
+    /** a segunda cópia do dia, fora do banco (no armazenamento antigo): quando deu certo e se a última falhou */
+    copiaForaEm?: string;
+    copiaForaFalhou?: boolean;
+    /** uso do banco no mês (medido por amostra) e o último aviso dado ao administrador ("2026-12:50") */
+    banco?: { usados: number; em: string };
+    bancoAvisado?: string;
     /** última cópia baixada em Ajustes → Backup, e o mês em que o app já lembrou de baixar */
     baixadoEm?: string;
     lembreteBaixarMes?: string;
@@ -481,6 +490,211 @@ function blobDriver(uid: string): Driver {
   };
 }
 
+// ───────────────────────── Redis (Upstash) ─────────────────────────
+// Um registro por pessoa, com a versão (`v`) e o texto (`t`, compactado). Ler custa um comando; gravar compara a
+// versão e grava num passo só, então duas gravações ao mesmo tempo nunca se atropelam.
+
+function chaveDoc(uid: string): string {
+  if (uid !== ADMIN && !UID_OK.test(uid)) throw new Error("pessoa inválida");
+  return `mb:doc:${uid}`;
+}
+const MARCA_DA_MUDANCA = "mb:mudanca";
+const MARCA_NO_BLOB = "controle/mudou-para-o-redis.json";
+
+/**
+ * Grava só se a versão ainda é a que foi lida. Repetir a mesma gravação (nova tentativa depois de uma falha de
+ * rede) dá certo sem gravar duas vezes.
+ */
+export const SCRIPT_GRAVAR = `local v = redis.call('HGET', KEYS[1], 'v')
+if v == ARGV[2] then return 1 end
+if (v or '') ~= ARGV[1] then return 0 end
+redis.call('HSET', KEYS[1], 'v', ARGV[2], 't', ARGV[3])
+return 1`;
+
+/** O texto vai compactado (umas cinco vezes menor): menos tráfego e menos espaço no banco. */
+export function compactar(texto: string): string {
+  return `gz:${zlib.gzipSync(texto).toString("base64")}`;
+}
+export function abrir(guardado: string): string {
+  return guardado.startsWith("gz:") ? zlib.gunzipSync(Buffer.from(guardado.slice(3), "base64")).toString("utf8") : guardado;
+}
+const novaVersao = (prefixo = "") => `${prefixo}${Date.now().toString(36)}-${crypto.randomBytes(6).toString("hex")}`;
+
+/** O que esta instância leu por último, por pessoa: se a versão no banco é a mesma, não baixa o texto de novo. */
+const lidoDoRedis = new Map<string, { v: string; text: string }>();
+
+function redisDriver(uid: string): Driver {
+  const K = chaveDoc(uid);
+  const lerTudo = async (): Promise<{ text: string; etag: string } | null> => {
+    const [r] = (await redis([["HMGET", K, "v", "t"]])) as [[string | null, string | null] | null];
+    if (!r || !r[0] || !r[1]) return null;
+    const text = abrir(r[1]);
+    lidoDoRedis.set(uid, { v: r[0], text });
+    return { text, etag: r[0] };
+  };
+  return {
+    name: "redis",
+    async read() {
+      const tem = lidoDoRedis.get(uid);
+      if (tem) {
+        const [v] = await redis([["HGET", K, "v"]]);
+        if (v === tem.v) return { text: tem.text, etag: tem.v };
+      }
+      const r = await lerTudo();
+      if (r) return r;
+      lidoDoRedis.delete(uid);
+      // nada no banco para esta pessoa: se os dados ainda estão no armazenamento antigo, traz (uma vez só)
+      if (await trazerDoBlob()) return (await lerTudo()) ?? { text: null, etag: null };
+      return { text: null, etag: null };
+    },
+    async write(text, etag) {
+      const nova = novaVersao();
+      const [ok] = await redis([["EVAL", SCRIPT_GRAVAR, 1, K, etag ?? "", nova, compactar(text)]], 3);
+      if (ok !== 1) {
+        lidoDoRedis.delete(uid);
+        throw new Conflict("alterado por outra requisição");
+      }
+      lidoDoRedis.set(uid, { v: nova, text });
+      return nova;
+    },
+    async backup(name, text) {
+      await redis([["SET", `mb:copia:${uid}:${name}`, compactar(text), "EX", 120 * 86400]]);
+    },
+    async apagar() {
+      lidoDoRedis.delete(uid);
+      await redis([["DEL", K]]);
+    },
+  };
+}
+
+// ───────────────────────── a mudança do Blob para o Redis ─────────────────────────
+
+/** O que a mudança usa do @vercel/blob (trocável nos testes). */
+export interface ApiDoBlob extends ApiDeLeitura {
+  put(path: string, body: string, opts: Record<string, unknown>): Promise<unknown>;
+}
+/** O registro da mudança: quando foi, de onde vieram os dados e a revisão de cada pessoa na hora da cópia. */
+export interface Mudanca {
+  em: string;
+  de: "blob" | "nada";
+  revs: Record<string, number>;
+}
+
+const temBlob = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+const revDe = (texto: string): number => (JSON.parse(texto) as Partial<Doc>).rev ?? 0;
+const blobDeVerdade = async () => (await import("@vercel/blob")) as unknown as ApiDoBlob;
+
+let mudancaVista = false;
+let mudando: Promise<boolean> | null = null;
+/** Chamado quando uma leitura não acha nada no Redis. Devolve true se trouxe os dados agora. */
+function trazerDoBlob(): Promise<boolean> {
+  if (mudancaVista) return Promise.resolve(false);
+  mudando ??= mudarParaORedis().finally(() => {
+    mudando = null;
+  });
+  return mudando;
+}
+
+/** Só para os testes: esquece o que esta instância sabe do Redis. */
+export function esquecerRedis(): void {
+  mudancaVista = false;
+  mudando = null;
+  lidoDoRedis.clear();
+}
+
+/**
+ * Traz os dados de todo mundo do Blob para o Redis, uma vez só. Cada pessoa só é gravada se ainda não houver nada
+ * dela no Redis, então rodar duas vezes (ou em duas instâncias ao mesmo tempo) não estraga nada.
+ */
+export async function mudarParaORedis(api?: ApiDoBlob): Promise<boolean> {
+  const [marca] = await redis([["GET", MARCA_DA_MUDANCA]]);
+  if (marca) {
+    mudancaVista = true;
+    return false;
+  }
+  if (!api && !temBlob()) {
+    // instalação nova, sem armazenamento antigo: não há o que trazer
+    await redis([["SET", MARCA_DA_MUDANCA, JSON.stringify({ em: new Date().toISOString(), de: "nada", revs: {} } satisfies Mudanca), "NX"]]);
+    mudancaVista = true;
+    return false;
+  }
+  // só a produção traz os dados: um teste publicado não pode copiar cedo demais e deixar a produção para trás
+  if (!api && process.env.VERCEL && process.env.VERCEL_ENV !== "production") {
+    throw new Error("O banco novo ainda não recebeu os dados: a mudança roda na produção.");
+  }
+  const blob = api ?? (await blobDeVerdade());
+  // os dados já foram mudados uma vez e o banco voltou vazio? não traz dados velhos por conta própria
+  if ((await lerDoBlob(blob, MARCA_NO_BLOB)).text) {
+    throw new Error("O banco novo está vazio, mas os dados já tinham sido mudados para ele. É preciso restaurar a última cópia.");
+  }
+  const admin = await lerDoBlob(blob, blobPath(ADMIN));
+  const outros = admin.text ? ((JSON.parse(admin.text) as Partial<Doc>).usuarios ?? []).map((u) => u.id).filter((id) => UID_OK.test(id)) : [];
+  const revs: Record<string, number> = {};
+  for (const uid of [ADMIN, ...outros]) {
+    const r = uid === ADMIN ? admin : await lerDoBlob(blob, blobPath(uid));
+    if (!r.text) continue;
+    revs[uid] = revDe(r.text);
+    await redis([["EVAL", SCRIPT_GRAVAR, 1, chaveDoc(uid), "", novaVersao("mudanca-"), compactar(r.text)]], 3);
+  }
+  const m: Mudanca = { em: new Date().toISOString(), de: "blob", revs };
+  await redis([["SET", MARCA_DA_MUDANCA, JSON.stringify(m), "NX"]]);
+  await blob
+    .put(MARCA_NO_BLOB, JSON.stringify({ em: m.em }), { access: "private", contentType: "application/json", allowOverwrite: true })
+    .catch((e) => console.error("[mudança] não marquei o armazenamento antigo:", e instanceof Error ? e.message : e));
+  console.log(`[mudança] ${Object.keys(revs).length} pessoa(s) no banco novo`);
+  mudancaVista = true;
+  return true;
+}
+
+export interface ConferenciaDaMudanca {
+  quando: string;
+  pessoas: number;
+  /** pessoas com o mesmo conteúdo nos dois lugares, ou com o banco novo mais à frente */
+  certas: number;
+  /** gravações que ainda caíram no armazenamento antigo depois da cópia: as que deu para trazer e as que não */
+  trazidas: number;
+  conflitos: number;
+}
+
+/**
+ * Depois da mudança: confere pessoa por pessoa. Se alguma gravação atrasada ainda caiu no armazenamento antigo
+ * e o banco novo não mudou desde a cópia, traz; se os dois mudaram, registra o conflito (não escolhe sozinho).
+ */
+export async function conferirMudanca(api?: ApiDoBlob): Promise<ConferenciaDaMudanca | null> {
+  const [marca] = await redis([["GET", MARCA_DA_MUDANCA]]);
+  if (!marca) return null;
+  const m = JSON.parse(String(marca)) as Mudanca;
+  const res: ConferenciaDaMudanca = { quando: m.em, pessoas: Object.keys(m.revs).length, certas: 0, trazidas: 0, conflitos: 0 };
+  if (m.de !== "blob") return res;
+  const blob = api ?? (await blobDeVerdade());
+  for (const [uid, rev] of Object.entries(m.revs)) {
+    const b = await lerDoBlob(blob, blobPath(uid));
+    const [r] = (await redis([["HMGET", chaveDoc(uid), "v", "t"]])) as [[string | null, string | null] | null];
+    const noRedis = r && r[0] && r[1] ? { v: r[0], text: abrir(r[1]) } : null;
+    const revBlob = b.text ? revDe(b.text) : -1;
+    const revRedis = noRedis ? revDe(noRedis.text) : -1;
+    if (revBlob <= rev) {
+      // nada novo no armazenamento antigo: o banco novo tem a cópia igual ou já andou
+      if (noRedis && (revRedis > rev || noRedis.text === b.text)) res.certas += 1;
+      else res.conflitos += 1;
+      continue;
+    }
+    if (noRedis && revRedis === rev) {
+      const [ok] = await redis([["EVAL", SCRIPT_GRAVAR, 1, chaveDoc(uid), noRedis.v, novaVersao("mudanca-"), compactar(b.text!)]], 3);
+      if (ok === 1) {
+        m.revs[uid] = revBlob;
+        lidoDoRedis.delete(uid);
+        res.trazidas += 1;
+        continue;
+      }
+    }
+    res.conflitos += 1;
+    console.error(`[mudança] ${uid === ADMIN ? "administrador" : uid}: gravação atrasada no armazenamento antigo (rev ${revBlob}) e o banco novo já mudou (rev ${revRedis})`);
+  }
+  if (res.trazidas) await redis([["SET", MARCA_DA_MUDANCA, JSON.stringify(m)]]);
+  return res;
+}
+
 function fileDriver(uid: string): Driver {
   const base = path.resolve(process.env.DATA_FILE || ".data/dados.json");
   if (uid !== ADMIN && !UID_OK.test(uid)) throw new Error("pessoa inválida");
@@ -522,8 +736,9 @@ function fileDriver(uid: string): Driver {
 }
 
 function driver(uid: string = ADMIN): Driver {
-  const useBlob = process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID;
-  return useBlob && process.env.STORAGE !== "arquivo" ? blobDriver(uid) : fileDriver(uid);
+  if (process.env.STORAGE === "arquivo") return fileDriver(uid);
+  if (redisConfig()) return redisDriver(uid);
+  return temBlob() ? blobDriver(uid) : fileDriver(uid);
 }
 
 export function storageName(): string {
@@ -720,7 +935,8 @@ export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>)
     try {
       idasAoArmazenamento.gravacoes += 1;
       const etag = await d.write(text, r.etag);
-      if (etag) ultimaGravacao.set(uid, { rev: doc.rev, text, etag });
+      // (no Redis a leitura nunca vem atrasada: não precisa lembrar a última gravação, e lembrar atrapalharia uma restauração)
+      if (etag && d.name !== "redis") ultimaGravacao.set(uid, { rev: doc.rev, text, etag });
       else ultimaGravacao.delete(uid);
       gravou(uid, etag ? { text, etag } : null);
       if (uid === ADMIN) {
@@ -742,12 +958,28 @@ export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>)
   throw new Error("Não consegui salvar: muitas alterações ao mesmo tempo. Tente de novo.");
 }
 
-export async function backupDoc(name: string): Promise<void> {
+export type CopiaFora = "feita" | "falhou" | "sem-lugar";
+
+/**
+ * Guarda uma cópia dos dados de quem está usando. Com `comCopiaFora` (a cópia diária), guarda também uma segunda
+ * cópia fora do banco, no armazenamento antigo da Vercel, sem travar nem quebrar se ele estiver bloqueado.
+ */
+export async function backupDoc(name: string, comCopiaFora = false): Promise<CopiaFora> {
   const uid = await usuarioAtual();
-  if (uid === BLOQUEADO) return;
+  if (uid === BLOQUEADO) return "sem-lugar";
   const d = driver(uid);
   const r = await d.read();
-  if (r.text && d.backup) await d.backup(name, r.text);
+  if (!r.text) return "sem-lugar";
+  if (d.backup) await d.backup(name, r.text);
+  if (!comCopiaFora || d.name !== "redis" || !temBlob()) return "sem-lugar";
+  try {
+    const { put } = await import("@vercel/blob");
+    await put(`controle/backups/${nomeBackup(uid, name)}.json`, r.text, { access: "private", contentType: "application/json", allowOverwrite: true, ttlDays: 60, abortSignal: AbortSignal.timeout(8000) });
+    return "feita";
+  } catch (e) {
+    console.error("[cópia fora do banco]", e instanceof Error ? `${e.name}: ${e.message}` : e);
+    return "falhou";
+  }
 }
 
 export function nextId(doc: Doc, k: keyof Doc["seq"]): number {
