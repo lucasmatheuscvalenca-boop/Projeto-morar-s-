@@ -9,54 +9,39 @@
 .sec[open] .lc:not(:last-child) > .sl:last-child { margin-bottom: 0; }
 
 :root {
-  --faixa: #121216;
+  /* faixa violeta (escolhida em 2/12) */
+  --faixa: #5B3FD9;
   --faixa-ink: #FFFFFF;
-  --faixa-apoio: rgba(255, 255, 255, 0.74);
-  --faixa-botao: rgba(255, 255, 255, 0.14);
-  --faixa-trilho: rgba(255, 255, 255, 0.2);
-  --faixa-barra: #8F75FF;
-  --faixa-borda: transparent;
+  --faixa-apoio: rgba(255, 255, 255, 0.78);
+  --faixa-botao: rgba(255, 255, 255, 0.18);
+  --faixa-trilho: rgba(255, 255, 255, 0.26);
+  --faixa-barra: #FFFFFF;
   --bloco: #FFFFFF;
   --bloco-ink: #121216;
-  --bloco-ic: #7C5CFF;
+  --bloco-ic: #5B3FD9;
   --bloco-ic-ink: #FFFFFF;
-  --cart-fundo: #4A33B8;
-  --cart-nota: #C9BEFF;
-  --cart-nota2: #E9E4FF;
-  --cart-corpo: #7C5CFF;
-  --cart-aba: #6B4EF0;
-  --cart-fecho: #5B3FD9;
-  --cart-botao: #EEE9FF;
+  --cart-fundo: #A996FF;
+  --cart-nota: #FFFFFF;
+  --cart-nota2: #F3EFFF;
+  --cart-corpo: #EEE9FF;
+  --cart-aba: #DCD3FF;
+  --cart-fecho: #C4B7FF;
+  --cart-botao: #5B3FD9;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="claro"]) { --faixa: #1B1C21; --bloco: #2A2B31; --bloco-ink: #F2F2F4; --faixa-borda: #26272D; }
+  :root:not([data-theme="claro"]) { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
 }
-:root[data-theme="escuro"] { --faixa: #1B1C21; --bloco: #2A2B31; --bloco-ink: #F2F2F4; --faixa-borda: #26272D; }
-
-/* ── em escolha (2/12): as outras duas cores de faixa. Sai o que não for escolhido. ── */
-:root[data-faixa="violeta"] {
-  --faixa: #5B3FD9; --faixa-barra: #FFFFFF; --faixa-trilho: rgba(255, 255, 255, 0.26); --faixa-botao: rgba(255, 255, 255, 0.18); --faixa-borda: transparent;
-  --bloco: #FFFFFF; --bloco-ink: #121216; --bloco-ic: #5B3FD9;
-  --cart-fundo: #A996FF; --cart-nota: #FFFFFF; --cart-nota2: #F3EFFF; --cart-corpo: #EEE9FF; --cart-aba: #DCD3FF; --cart-fecho: #C4B7FF; --cart-botao: #5B3FD9;
-}
-:root[data-faixa="clara"] {
-  --faixa: #FFFFFF; --faixa-ink: #121216; --faixa-apoio: #6B6B76; --faixa-botao: #EEEEF2; --faixa-trilho: #ECEBF2; --faixa-barra: #7C5CFF; --faixa-borda: #E4E4EA;
-  --bloco: #F1F0F6; --bloco-ink: #121216;
-}
-@media (prefers-color-scheme: dark) {
-  :root[data-faixa="violeta"]:not([data-theme="claro"]) { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
-  :root[data-faixa="clara"]:not([data-theme="claro"]) { --faixa: #17181B; --faixa-ink: #F2F2F4; --faixa-apoio: #9A9AA6; --faixa-botao: #24252A; --faixa-trilho: #2A2B30; --faixa-borda: #26272D; --bloco: #24252A; --bloco-ink: #F2F2F4; }
-}
-:root[data-faixa="violeta"][data-theme="escuro"] { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
-:root[data-faixa="clara"][data-theme="escuro"] { --faixa: #17181B; --faixa-ink: #F2F2F4; --faixa-apoio: #9A9AA6; --faixa-botao: #24252A; --faixa-trilho: #2A2B30; --faixa-borda: #26272D; --bloco: #24252A; --bloco-ink: #F2F2F4; }
+:root[data-theme="escuro"] { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
 
 @media (max-width: 1023px) {
   /* ── a faixa ── */
   .cab-verde {
     position: relative; overflow: hidden;
     background: var(--faixa); color: var(--faixa-ink);
-    border: 1px solid var(--faixa-borda); border-radius: 26px;
-    margin: 4px 0 12px; padding: 12px 18px 18px;
+    border: 0; border-radius: 0 0 26px 26px;
+    /* de ponta a ponta e até a borda de cima, no celular e no iPad em pé */
+    margin: calc(-6px - env(safe-area-inset-top)) calc(-1 * var(--margem-d, max(16px, env(safe-area-inset-right)))) 12px calc(-1 * var(--margem-e, max(16px, env(safe-area-inset-left))));
+    padding: calc(env(safe-area-inset-top) + 8px) var(--margem-d, max(16px, env(safe-area-inset-right))) 18px var(--margem-e, max(16px, env(safe-area-inset-left)));
   }
   .cab-verde > * { position: relative; z-index: 1; }
   .cab-verde > .cv-carteira {
@@ -69,8 +54,7 @@
   .cab-verde .cv-rot { color: var(--faixa-apoio); font-size: 14.5px; margin-top: 10px; }
   .cab-verde .cv-num { color: var(--faixa-ink); font-size: clamp(38px, 11.5vw, 46px); }
   .cab-verde .cv-num .cur, .cab-verde .cv-num .dec { color: var(--faixa-ink); opacity: 0.82; }
-  .cab-verde .cv-num.neg, .cab-verde .cv-num.neg .cur, .cab-verde .cv-num.neg .dec { color: #FF9A9E; opacity: 1; }
-  :root[data-faixa="clara"] .cab-verde .cv-num.neg, :root[data-faixa="clara"] .cab-verde .cv-num.neg .cur, :root[data-faixa="clara"] .cab-verde .cv-num.neg .dec { color: var(--bad); }
+  .cab-verde .cv-num.neg, .cab-verde .cv-num.neg .cur, .cab-verde .cv-num.neg .dec { color: #FFD3D5; opacity: 1; }
   .cab-verde > .cv-pordia { display: block; color: var(--faixa-apoio); font-size: 14.5px; margin-top: 2px; }
   .cab-verde .cv-sub { color: var(--faixa-apoio); }
   .cab-verde .cv-barra { background: var(--faixa-trilho); height: 8px; margin: 14px 0 0; }
@@ -116,11 +100,14 @@
   .ver-todas svg { width: 15px; height: 15px; color: var(--ring); }
 }
 
-/* celular: a faixa vai de ponta a ponta e sobe até a borda de cima */
-@media (max-width: 759px) {
-  .cab-verde {
-    border-width: 0 0 1px; border-radius: 0 0 26px 26px;
-    margin: calc(-6px - env(safe-area-inset-top)) calc(-1 * max(16px, env(safe-area-inset-right))) 12px calc(-1 * max(16px, env(safe-area-inset-left)));
-    padding: calc(env(safe-area-inset-top) + 8px) max(16px, env(safe-area-inset-right)) 18px max(16px, env(safe-area-inset-left));
-  }
+/* iPad em pé: a tela usa a largura toda (sem faixas vazias nas laterais), com uma margem um pouco maior */
+@media (min-width: 700px) and (max-width: 1023px) {
+  .wrap { max-width: none; --margem-e: max(24px, env(safe-area-inset-left)); --margem-d: max(24px, env(safe-area-inset-right)); padding-left: var(--margem-e); padding-right: var(--margem-d); }
+  .cab-verde { border-radius: 0 0 30px 30px; padding-bottom: 22px; }
+  .cab-verde > .cv-carteira { width: 150px; right: 16px; top: 44px; }
+  .cab-verde .cv-num { font-size: 52px; }
+  .cab-verde .cv-topo h1 { font-size: 24px; }
+  .cab-verde .cv-atalhos { gap: 14px; margin-top: 18px; }
+  .cab-verde .cv-at { padding: 14px 4px 12px; font-size: 14px; }
+  .cab-verde .cv-at i, .cab-verde .cv-at:active i { width: 34px; height: 34px; font-size: 19px; }
 }
