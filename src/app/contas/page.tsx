@@ -4,6 +4,8 @@ import { addMonths, formatDate, monthDiff, monthKeyOf, monthShort, todayISO } fr
 import { DIAS_SEMANA, type Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
 import { TopBar } from "@/components/TopBar";
+import { MarcaIcon } from "@/components/CatIcon";
+import { Grande } from "@/components/Grande";
 import { CategoriaSelect } from "@/components/forms";
 import { categorizarCom, catsDe, type CatsDaPessoa } from "@/lib/categorias";
 
@@ -52,7 +54,15 @@ export default async function Contas() {
   const parcelas = ativas.filter((x) => x.r.parcelas != null);
   return (
     <main className="wrap sub-largo">
-      <TopBar titulo="Contas fixas" voltar="/plano" />
+      <div className="faixa">
+        <TopBar titulo="Contas fixas" voltar="/plano" />
+        {/* celular: o total do mês mora na faixa (no computador ele fica na coluna ao lado) */}
+        <section className="destaque cel-so" aria-label="Saem todo mês">
+          <div className="d-rot">Saem todo mês</div>
+          <div className="d-num num"><Grande v={porMes} /></div>
+          <div className="d-sub">{ativas.length - parcelas.length} todo mês{parcelas.length ? ` · ${parcelas.length} ${parcelas.length === 1 ? "parcela" : "parcelas"}` : ""}</div>
+        </section>
+      </div>
       <div className="sub-lados">
       <aside className="sub-lado contas-resumo" aria-label="Resumo das contas fixas">
         <div className="d-rot">Saem todo mês</div>
@@ -70,17 +80,24 @@ export default async function Contas() {
           <details key={r.id}>
             <summary>
               <div className={`item ${acabou ? "done" : ""}`}>
+                <span className="cf-ic cel-so"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} size={36} /></span>
                 <div className="grow">
                   <div className="title ellipsis">{r.conta}</div>
                   <div className="meta">
+                    <span className="pc-so">
                     desde {formatDate(r.inicio).slice(3)}
                     {r.semana != null ? ` · toda ${DIAS_SEMANA[r.semana]}` : fim ? ` · até ${monthShort(fim)}` : " · todo mês"}
                     {r.dia ? ` · vence dia ${r.dia}` : ""}
+                    </span>
+                    <span className="cel-so">
+                      {r.semana != null ? `Toda ${DIAS_SEMANA[r.semana]}` : r.parcelas ? (futura ? `Começa em ${formatDate(r.inicio).slice(3)}` : `Parcela ${Math.min(k, r.parcelas)} de ${r.parcelas}${fim ? ` · até ${monthShort(fim).toLowerCase()}` : ""}`) : "Todo mês"}
+                      {r.dia ? ` · vence dia ${r.dia}` : ""}
+                    </span>
                   </div>
                 </div>
                 <div className="right">
                   <M v={r.valor} />
-                  <div>
+                  <div className={acabou || futura ? undefined : "cf-rotina"}>
                     {acabou ? <Chip>Acabou</Chip> : futura ? <Chip>Começa depois</Chip> : r.parcelas ? <Chip tone="accent">{k}/{r.parcelas}</Chip> : <Chip>Fixa</Chip>}
                   </div>
                 </div>

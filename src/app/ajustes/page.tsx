@@ -24,6 +24,7 @@ import { resumoDoDia } from "@/lib/lembretes";
 import { ImportForm } from "./ImportForm";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
+import { AjIc } from "@/components/AjIc";
 import { AUDIOS_POR_MES } from "@/lib/stt";
 import { todasCategorias } from "@/lib/categorias";
 import { CatIcon } from "@/components/CatIcon";
@@ -96,7 +97,7 @@ export default async function Ajustes() {
       <div>
       <div className="blocos">
 
-      <details className="bloco" id="aparencia"><summary><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
+      <details className="bloco" id="aparencia"><summary><AjIc n="aparencia" /><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
         <div className="opcoes">
           {THEMES.map((t) => (
             <form action={setThemeAction} key={t.id}>
@@ -114,7 +115,7 @@ export default async function Ajustes() {
       </div></details>
 
       {admin && (
-        <details className="bloco" id="pessoas"><summary><span>Pessoas</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"} além de você` : "só você"}</span></summary><div className="dentro">
+        <details className="bloco" id="pessoas"><summary><AjIc n="pessoas" /><span>Pessoas</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"} além de você` : "só você"}</span></summary><div className="dentro">
           <div className="card stack small">
             <div className="muted">Cada pessoa entra com o próprio usuário e senha (ou Face ID) e tem os dados só dela: você não vê os dela, ela não vê os seus. A chave do Claude e a do áudio são suas e valem para todos. Com o WhatsApp dela cadastrado aqui (ou por ela, em Minha conta), ela conversa com o mesmo número do banqueiro, e cada mensagem vai para os dados de quem mandou.</div>
             {pessoas.map((p) => (
@@ -142,7 +143,7 @@ export default async function Ajustes() {
         </div></details>
       )}
       {!admin && eu && (
-        <details className="bloco" id="conta"><summary><span>Minha conta</span><span className="dir">{eu.login}</span></summary><div className="dentro">
+        <details className="bloco" id="conta"><summary><AjIc n="conta" /><span>Minha conta</span><span className="dir">{eu.login}</span></summary><div className="dentro">
           <div className="card stack small">
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />
@@ -158,7 +159,7 @@ export default async function Ajustes() {
         </div></details>
       )}
 
-      <details className="bloco" id="avisos"><summary><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
+      <details className="bloco" id="avisos"><summary><AjIc n="avisos" /><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
         <div className="card stack">
           <PushManager publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           <form action={saveLembretesAction} className="stack" style={{ gap: 8 }}>
@@ -200,7 +201,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco" id="faceid"><summary><span>Face ID e digital</span><span className="dir">{doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}</span></summary><div className="dentro">
+      <details className="bloco" id="faceid"><summary><AjIc n="faceid" /><span>Face ID e digital</span><span className="dir">{doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Entre no app com o rosto ou a digital, sem digitar a senha. Ative em cada aparelho que você usa. A senha continua valendo.</div>
           {doc.passkeys.length > 0 && (
@@ -222,7 +223,7 @@ export default async function Ajustes() {
       </div></details>
 
       {admin && (<>
-      <details className="bloco" id="whatsapp"><summary><span>WhatsApp</span><span className="dir">{waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}</span></summary><div className="dentro">
+      <details className="bloco" id="whatsapp"><summary><AjIc n="whatsapp" /><span>WhatsApp</span><span className="dir">{waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           {waConectado ? (
             <div>
@@ -265,7 +266,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco" id="claude"><summary><span>Claude (entende as mensagens)</span><span className="dir">{ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}</span></summary><div className="dentro">
+      <details className="bloco" id="claude"><summary><AjIc n="claude" /><span>Claude (entende as mensagens)</span><span className="dir">{ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"} (ninguém vê a chave). Com ela, o Claude entende as mensagens livres, lê fotos, comprovantes e extratos em PDF.</div>
           <div>
@@ -284,7 +285,7 @@ export default async function Ajustes() {
       </div></details>
 
 
-      <details className="bloco" id="audio"><summary><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
+      <details className="bloco" id="audio"><summary><AjIc n="audio" /><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa). A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"}.</div>
           {doc.secrets.sttKey && <div className="tiny muted">{doc.sttUso?.mes === todayISO().slice(0, 7) ? doc.sttUso.n : 0} de {AUDIOS_POR_MES} áudios este mês (o teto protege a chave; até uns 5 minutos por áudio).</div>}
@@ -295,7 +296,7 @@ export default async function Ajustes() {
 
       </>)}
 
-      <details className="bloco" id="calendario"><summary><span>Calendário</span><span className="dir">{doc.calendario ? <Chip tone="good">Ligado</Chip> : "Apple e Google"}</span></summary><div className="dentro">
+      <details className="bloco" id="calendario"><summary><AjIc n="calendario" /><span>Calendário</span><span className="dir">{doc.calendario ? <Chip tone="good">Ligado</Chip> : "Apple e Google"}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">As contas a pagar, as faturas, as contas de toda semana e os ganhos que vão cair aparecem no calendário do iPhone, do Mac ou no Google Agenda, e se atualizam sozinhos. Só leitura: o que muda é sempre aqui no app.</div>
           {linkCal ? (
@@ -318,7 +319,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco" id="aproximacao"><summary><span>Pagamento por aproximação</span><span className="dir">{doc.atalho ? <Chip tone="good">Ligado</Chip> : "iPhone"}</span></summary><div className="dentro">
+      <details className="bloco" id="aproximacao"><summary><AjIc n="aproximacao" /><span>Pagamento por aproximação</span><span className="dir">{doc.atalho ? <Chip tone="good">Ligado</Chip> : "iPhone"}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação.</div>
           {doc.atalho ? (
@@ -344,7 +345,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco" id="regras"><summary><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
+      <details className="bloco" id="regras"><summary><AjIc n="regras" /><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
         <form action={saveSettingsAction} className="card stack">
           <div className="fields">
             <label className="field full"><span>Como você recebe</span>
@@ -375,7 +376,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco" id="categorias"><summary><span>Categorias e regras</span><span className="dir">{proprias.length || regrasCat.length ? [proprias.length ? `${proprias.length} ${proprias.length === 1 ? "sua" : "suas"}` : "", regrasCat.length ? `${regrasCat.length} ${regrasCat.length === 1 ? "regra" : "regras"}` : ""].filter(Boolean).join(" · ") : "as do app"}</span></summary><div className="dentro">
+      <details className="bloco" id="categorias"><summary><AjIc n="categorias" /><span>Categorias e regras</span><span className="dir">{proprias.length || regrasCat.length ? [proprias.length ? `${proprias.length} ${proprias.length === 1 ? "sua" : "suas"}` : "", regrasCat.length ? `${regrasCat.length} ${regrasCat.length === 1 ? "regra" : "regras"}` : ""].filter(Boolean).join(" · ") : "as do app"}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Crie categorias suas e diga para onde vai cada gasto. Pela conversa também: “cria a categoria Pet” ou “padaria é sempre Mercado”.</div>
           <div className="cat-chips">
@@ -424,7 +425,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      <details className="bloco" id="cartao"><summary><span>{cartoesCfg.length > 1 ? "Cartões de crédito" : "Cartão de crédito"}</span><span className="dir">{cartoesCfg.length > 1 ? `${cartoesCfg.length} cartões` : s.cartao ? `fecha ${s.cartao.fechamento} · vence ${s.cartao.vencimento}` : "desligado"}</span></summary><div className="dentro">
+      <details className="bloco" id="cartao"><summary><AjIc n="cartao" /><span>{cartoesCfg.length > 1 ? "Cartões de crédito" : "Cartão de crédito"}</span><span className="dir">{cartoesCfg.length > 1 ? `${cartoesCfg.length} cartões` : s.cartao ? `fecha ${s.cartao.fechamento} · vence ${s.cartao.vencimento}` : "desligado"}</span></summary><div className="dentro">
         <div className="card stack">
           <div className="small muted">Com o fechamento e o vencimento, cada compra no cartão entra sozinha na fatura certa (parcelada, se for o caso) e a fatura vira uma conta a pagar no mês do vencimento. Na conversa, diga qual: “almoço 42 no cartão do Itaú”.</div>
           {[{ id: "principal", c: s.cartao }, ...(s.cartoes ?? []).map((c) => ({ id: c.id, c }))].map(({ id, c }) => (
@@ -461,7 +462,7 @@ export default async function Ajustes() {
         </div>
       </div></details>
 
-      {!clt && <details className="bloco" id="feriados"><summary><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
+      {!clt && <details className="bloco" id="feriados"><summary><AjIc n="feriados" /><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Os nacionais (com Carnaval) entram sozinhos. Próximos: {nacionais.map((x) => `${formatDate(x.date).slice(0, 5)} ${x.nome}`).join(" · ")}.</div>
           {doc.holidays.length > 0 && (
@@ -483,7 +484,7 @@ export default async function Ajustes() {
         </div>
       </div></details>}
 
-      <details className="bloco" id="apagar-mes"><summary><span>Apagar um mês de teste</span><span className="dir">com confirmação</span></summary><div className="dentro">
+      <details className="bloco" id="apagar-mes"><summary><AjIc n="apagar-mes" /><span>Apagar um mês de teste</span><span className="dir">com confirmação</span></summary><div className="dentro">
         <form action={apagarMesAction} className="card stack small">
           <div className="muted">Apaga os gastos, as contas avulsas, os ganhos, o guardado e as marcas de pago do mês escolhido. As contas fixas e os cartões ficam. Se apagar sem querer, “Desfazer o último” na conversa traz tudo de volta.</div>
           <div className="fields">
@@ -499,7 +500,7 @@ export default async function Ajustes() {
         </form>
       </div></details>
 
-      <details className="bloco" id="backup"><summary><span>Backup</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : `dados em ${lugar === "redis" ? "banco privado (Upstash)" : lugar === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
+      <details className="bloco" id="backup"><summary><AjIc n="backup" /><span>Backup</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : `dados em ${lugar === "redis" ? "banco privado (Upstash)" : lugar === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
         <div className="card stack small">
           <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias). Uma vez por mês, baixe uma cópia para ter os dados também com você.</div>
           <dl className="saude-lista">
@@ -517,7 +518,7 @@ export default async function Ajustes() {
       </div></details>
 
       {admin && (
-        <details className="bloco" id="saude"><summary><span>Saúde do app</span><span className="dir">{backupOk && lembretesOk && bancoOk && !erros.length ? <Chip tone="good">Tudo certo</Chip> : !backupOk || !lembretesOk || !bancoOk ? <Chip tone="warn">Olhar</Chip> : `${erros.length} ${erros.length === 1 ? "erro" : "erros"}`}</span></summary><div className="dentro">
+        <details className="bloco" id="saude"><summary><AjIc n="saude" /><span>Saúde do app</span><span className="dir">{backupOk && lembretesOk && bancoOk && !erros.length ? <Chip tone="good">Tudo certo</Chip> : !backupOk || !lembretesOk || !bancoOk ? <Chip tone="warn">Olhar</Chip> : `${erros.length} ${erros.length === 1 ? "erro" : "erros"}`}</span></summary><div className="dentro">
           <div className="card stack small">
             <dl className="saude-lista">
               <dt>Lembretes</dt><dd className={lembretesOk ? "" : "neg"}>{saude.lembretesEm ? `rodaram ${quando(saude.lembretesEm)}` : "ainda não rodaram"}</dd>

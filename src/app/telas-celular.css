@@ -6,6 +6,10 @@
 
 .faixa, .ag-pc { display: contents; }
 .ag-cel, .pl-cel, .rs-cel, .data-cel { display: none; }
+/* peças que só existem no celular (e no iPad em pé) ou só no computador */
+.cel-so, .aj-ic { display: none; }
+.pc-so { display: contents; }
+@media (min-width: 1024px) { .cel-so, .aj-ic { display: none !important; } }
 
 :root { --rosca-1: #5B3FD9; --rosca-2: #8F75FF; --rosca-3: #B9A8FF; --rosca-4: #DCD3FF; --rosca-5: #C9C9D2; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) { --rosca-1: #8F75FF; --rosca-2: #6B4EF0; --rosca-3: #B9A8FF; --rosca-4: #4A33B8; --rosca-5: #5A5A66; } }
@@ -127,6 +131,85 @@
   :root[data-theme="escuro"] .somar-barra { background: #2A2440; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .somar-barra { background: #2A2440; } }
 
+  /* ═══ As telas de dentro: Contas fixas, Planos, Meta do casal, Contas da casa, Ajustes e Entrar ═══ */
+  .cel-so { display: revert; }
+  .pc-so { display: none; }
+  .faixa .topo-sub { margin: 0; color: var(--faixa-apoio); font-size: 14.5px; }
+
+  /* ── Contas fixas: o total na faixa e a lista num cartão, com o ícone de cada conta ── */
+  .contas-tabela.list { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 14px; }
+  .contas-tabela .item { gap: 12px; min-height: 66px; padding: 11px 0; }
+  .contas-tabela > * + * .item::before { left: 48px; }
+  .cf-ic { display: block; flex: none; line-height: 0; }
+  .contas-tabela .item .title { font-weight: 600; }
+  .contas-tabela .item .meta { font-size: 13.5px; margin-top: 1px; }
+  .contas-tabela .item .right { font-weight: 600; white-space: nowrap; }
+  .contas-tabela .item.done .cf-ic { opacity: 0.5; }
+  .cf-rotina { display: none; }
+  .contas-tabela > details:last-child > summary .item { justify-content: center; min-height: 48px; margin: 12px 0 14px; padding: 0 14px; border-radius: 12px; background: var(--accent-soft); }
+  .contas-tabela > details:last-child > summary .item::before { display: none; }
+  .contas-tabela > details:last-child > summary .linkbtn { color: var(--accent-ink); }
+  .contas-tabela > details:only-child > summary .item { margin-top: 14px; }
+
+  /* ── Planos: cada plano num cartão com a barra, como as metas da tela Plano ── */
+  .planos-lista { margin-top: 4px; }
+  .planos-lista .a-h { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+  .planos-lista .a-tbl { display: grid; gap: 10px; border: 0; background: none; overflow: visible; }
+  .planos-lista .a-tr { display: block; width: 100%; min-height: 0; padding: 14px 16px 15px; background: var(--surface); border: var(--borda); border-radius: var(--radius); text-align: left; }
+  .planos-lista .a-tr::before { display: none; }
+  .planos-lista .a-tr:active { background: var(--surface-2); }
+  .pl2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; }
+  .pl2-pe { grid-column: 1 / -1; font-size: 14px; color: var(--muted); }
+  .pl2-pe b { color: var(--text); font-weight: 600; }
+  .pl2-pe .neg { color: var(--bad); }
+  .planos-lista .a-tr.a-add { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); text-align: center; }
+  .planos-lista .a-tr.a-add:active { background: var(--accent-soft); filter: brightness(0.96); }
+  .planos-lista .a-tr.a-add .nome { font-weight: 600; }
+  .planos-lista .a-tr.a-add .sub { color: inherit; opacity: 0.85; margin-top: 4px; }
+
+  /* ── Meta do casal e Contas da casa: cada parte num cartão ── */
+  .casal-topo { flex-wrap: nowrap; gap: 16px; padding: 16px; background: var(--surface); border: var(--borda); border-radius: var(--radius); }
+  .sub-2col .pedido { margin-top: 10px; padding: 14px 16px 16px; background: var(--accent-soft); border: 0; border-radius: var(--radius); }
+  .sub-2col .pedido .sub { color: var(--text); opacity: 0.72; }
+  .sub-2col .pedido .input { background: var(--surface); }
+  .sub-2col .a-sec { margin-top: 20px; }
+  .sub-2col .a-h { font-size: 16px; font-weight: 600; letter-spacing: 0; }
+  .sub-2col .grupo, .sub-2col .blocos, .sub-2col .a-sec > form.stack { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 16px; }
+  .sub-2col .a-sec > form.stack { padding: 14px 16px 16px; }
+  .sub-2col .a-line + .a-line::before { left: 0; }
+  .casa-pc { display: none; }
+  .faixa .destaque.casa-saldo .d-num { font-size: clamp(30px, 9vw, 40px); }
+  .faixa .casa-acerto { margin-top: 12px; }
+  .faixa .casa-acerto .check { color: var(--faixa-apoio); }
+  .faixa .casa-acerto .check input { accent-color: #FFFFFF; }
+  .faixa .casa-acerto .btn { background: #FFFFFF; color: var(--faixa); }
+  .sub-2col .secoes { border-top: 0; margin-top: 0; }
+  .sub-2col .secoes .sec { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 16px; }
+  .casa-lista { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 16px; }
+  .sl.casa-l { grid-template-columns: auto minmax(0, 1fr) auto 28px; gap: 12px; min-height: 64px; --sl-in: 48px; }
+  .casa-lista > .sl:first-child::before { display: none; }
+  .casa-ic2 { display: block; line-height: 0; }
+  .casa-ic2.acerto { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--good-soft); color: var(--good); font-size: 17px; font-weight: 700; line-height: 1; }
+
+  /* ── Ajustes: a lista num cartão, com o ícone de cada linha ── */
+  .ajustes-lados .blocos { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 14px; }
+  .ajustes-lados .bloco > summary { gap: 12px; min-height: 60px; padding: 10px 0; font-size: 16px; }
+  .aj-ic { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
+  .aj-ic svg { width: 20px; height: 20px; }
+  .ajustes-lados .bloco > summary > span:first-of-type { flex: 1; min-width: 0; font-weight: 500; }
+  .ajustes-lados .bloco > summary .dir { font-size: 14.5px; max-width: 48%; }
+  .ajustes-lados .bloco + .bloco::before { left: 48px; }
+
+  /* ── Entrar: a marca na faixa e o formulário num cartão que sobe sobre ela ── */
+  .login { display: block; padding: 0 0 32px; }
+  .login-faixa { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; position: relative; overflow: hidden; padding: calc(env(safe-area-inset-top) + 64px) 24px 92px; background: var(--faixa); color: var(--faixa-ink); border-radius: 0 0 28px 28px; --marca-70: #FFFFFF; --marca-30: #C9BEFF; }
+  .login-faixa > svg:first-child { display: block; }
+  .login-faixa p { margin: 14px 0 0; max-width: 52%; font-size: 16px; line-height: 1.4; color: var(--faixa-apoio); }
+  .login-carteira { position: absolute; right: 14px; bottom: 50px; width: 118px; height: auto; }
+  .login .card { position: relative; width: auto; max-width: 440px; margin: -44px 16px 0; padding: 22px 20px 24px; background: var(--surface); border: var(--borda); border-radius: 20px; }
+  .login-topo .logo-titulo, .faceid-hero .logo-faceid { display: none; }
+  .login-topo .muted.small { font-size: 18px; font-weight: 600; color: var(--text); }
+
   /* ── Conversa (a folha que sobe pelo botão do meio) ── */
   dialog.folha.conversa .conv-topo { background: var(--faixa); color: var(--faixa-ink); border-bottom: 0; }
   dialog.folha.conversa .conv-topo .grow span { color: var(--faixa-apoio); }
@@ -145,4 +228,9 @@
 }
 @media (max-width: 1023px) {
   :root[data-theme="escuro"] dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  .login-faixa { padding-left: 40px; padding-right: 40px; }
+  .login-carteira { right: 40px; width: 160px; }
+  .login .card { margin-left: auto; margin-right: auto; }
 }

@@ -23,6 +23,7 @@ export default async function Planos() {
 
   return (
     <main className="wrap sub-largo">
+      <div className="faixa">
       <TopBar titulo="Planos" voltar="/plano" />
 
       {p.metas.length > 0 && (
@@ -32,6 +33,7 @@ export default async function Planos() {
           <div className="d-sub">já guardado <Valor texto={money(p.metas.reduce((a, m) => a + m.atual, 0))} /></div>
         </section>
       )}
+      </div>
 
       <section className="a-sec planos-lista">
         <div className="a-h">{p.metas.length ? "Seus planos" : "Nenhum plano ainda"}</div>
@@ -45,6 +47,7 @@ export default async function Planos() {
                 className="a-tr meta-tr"
                 gatilho={
                   <>
+                    <span className="pc-so">
                     <Anel pct={m.pct} size={44} grossura={5} />
                     <span className="nome">
                       <b>{m.nome}</b>
@@ -52,6 +55,16 @@ export default async function Planos() {
                     </span>
                     <span className="r">
                       {m.pct >= 1 ? <span className="chip good">Pronto</span> : m.atrasada ? <span className="chip bad">Prazo passou</span> : <><Valor texto={money(m.porMes)} /><span className="sub">por mês</span></>}
+                    </span>
+                    </span>
+                    {/* celular: o cartão da meta, com a barra (como na tela Plano) */}
+                    <span className="cel-so pl2">
+                      <span className="ml-n">{m.nome}<small><Valor texto={money(m.atual)} /> de <Valor texto={money(m.alvo)} /></small></span>
+                      <span className="ml-p">{m.pct >= 1 ? <span className="chip good">Pronto</span> : pct(m.pct)}</span>
+                      <span className="ml-b"><i style={{ width: `${Math.min(100, Math.round(m.pct * 100))}%` }} /></span>
+                      <span className="pl2-pe">
+                        {m.pct >= 1 ? "Meta batida" : m.atrasada ? <span className="neg">O prazo era {monthShort(m.prazo).toLowerCase()}</span> : <>Guardar <b><Valor texto={money(m.porMes)} /></b> por mês até {monthShort(m.prazo).toLowerCase()}</>}
+                      </span>
                     </span>
                   </>
                 }

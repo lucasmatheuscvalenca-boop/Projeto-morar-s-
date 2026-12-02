@@ -1239,7 +1239,7 @@ form.inline { display: inline; }
   /* à direita, só o bloco escolhido; o título dele vira cabeçalho */
   .ajustes-lados[data-um] .blocos > .bloco:not([open]) { display: none; }
   .ajustes-lados[data-um] .blocos > .bloco > summary { pointer-events: none; }
-  .ajustes-lados[data-um] .blocos > .bloco > summary > span:first-child { font-size: 22px; font-weight: 700; }
+  .ajustes-lados[data-um] .blocos > .bloco > summary > span:first-of-type { font-size: 22px; font-weight: 700; }
   .ajustes-lados[data-um] .blocos { border-top: 0; }
   .ajustes-lados[data-um] .blocos > .bloco > summary .dir::after { display: none; }
 }

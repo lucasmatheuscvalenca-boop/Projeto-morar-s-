@@ -31,8 +31,10 @@ export default async function CasalPage() {
 
   return (
     <main className="wrap sub-largo">
+      <div className="faixa">
       <TopBar titulo={meta.nome} voltar="/plano" />
       <div className="d-sub topo-sub">{money(meta.alvo)} até {monthLabel(meta.prazo).toLowerCase()} · {money(eu.alvo)} para cada um</div>
+      </div>
 
       <div className="sub-2col">
       <div>
