@@ -238,7 +238,7 @@ test("o vídeo de apresentação vai uma vez: quem já conversava recebe depois 
       const v = enviados[enviados.length - 1];
       assert.equal(v.interactive.type, "button");
       assert.match(v.interactive.header.video.link, /\/video\/boas-vindas\.mp4$/);
-      assert.equal(v.interactive.body.text, "Lia, não te mandei antes: esta é a apresentação do Meu Banqueiro. Em menos de 3 minutos, você vê tudo o que eu faço por você, aqui no WhatsApp e no app.");
+      assert.equal(v.interactive.body.text, "Lia, esta é a apresentação do Meu Banqueiro: em menos de 3 minutos, você vê tudo o que eu faço por você, aqui no WhatsApp e no app.\n\n(Ela não foi enviada antes, mas deveria ter chegado já na sua primeira mensagem. Isso foi ajustado, assim como todas as outras mensagens.)");
       assert.ok((await readDoc()).zapVideo);
       // mensagem 2 (e um oi): sem vídeo de novo
       const n = enviados.length;
