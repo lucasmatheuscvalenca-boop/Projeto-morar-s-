@@ -170,6 +170,8 @@ export interface Doc {
   saldos: ConferenciaSaldo[];
   /** Sugestões que você dispensou (para não aparecerem de novo). */
   sugestoesIgnoradas: string[];
+  /** Assinaturas no cartão que a pessoa já respondeu ("ainda uso" ou "cancelei"), pela chave da assinatura. */
+  assinaturas?: Record<string, { status: "uso" | "cancelei"; em: string }>;
   /** Transcrição de áudio (serviço externo, chave em secrets.sttKey). */
   stt: { provedor: "groq" | "openai" };
   /** Só no documento do administrador: quantos áudios foram transcritos no mês (há um teto por mês). */

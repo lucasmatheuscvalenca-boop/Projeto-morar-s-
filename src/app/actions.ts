@@ -892,6 +892,17 @@ export async function virarFixaAction(f: FormData) {
   done();
 }
 
+/** Assinatura no cartão: "ainda uso" (não pergunta por 6 meses) ou "cancelei" (some até aparecer de novo). */
+export async function responderAssinaturaAction(f: FormData) {
+  const chave = str(f, "chave");
+  const status = str(f, "status");
+  if (!chave.startsWith("a:") || (status !== "uso" && status !== "cancelei")) return;
+  await mutate((d) => {
+    d.assinaturas = { ...(d.assinaturas ?? {}), [chave]: { status, em: new Date().toISOString() } };
+  });
+  done();
+}
+
 export async function ignorarSugestaoAction(f: FormData) {
   const chave = str(f, "chave");
   if (!chave) return;

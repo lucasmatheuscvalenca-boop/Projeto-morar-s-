@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  deleteBillAction, devolverEmprestimoAction, apagarEmprestimoAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  deleteBillAction, devolverEmprestimoAction, responderAssinaturaAction, apagarEmprestimoAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
 import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
 import { perguntarFechamento } from "@/lib/fechar";
 import { cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
+import { assinaturasDoCartao } from "@/lib/assinaturas";
 import { precisaAjuste } from "@/lib/ajusteMeses";
 import { AvisosLinha } from "./PushManager";
 import { VrConfirmar } from "./VrConfirmar";
@@ -234,6 +235,9 @@ export async function MesView({ mes }: { mes: string }) {
 
   // ── Só no mês de hoje: primeiros passos e sugestões ──
   const sugs = ehAtual ? sugestoes(c, { ignoradas: doc.sugestoesIgnoradas, limites: doc.limites, fixas: ds.recurring.map((r) => r.conta) }) : [];
+  // assinaturas que se repetem nas faturas: o app pergunta se ainda usa
+  const assin = ehAtual ? assinaturasDoCartao(c, { fixas: ds.recurring.map((r) => r.conta), respostas: doc.assinaturas ?? {}, hoje }) : [];
+  const totalAssin = assin.reduce((s, a) => s + a.valor, 0);
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
   // começo guiado: os quatro passos (só para quem chegou há pouco e ainda não terminou)
   const passos = ehAtual && comecoAtivo(doc, hoje) ? passosDoComeco(doc) : [];
@@ -461,6 +465,42 @@ export async function MesView({ mes }: { mes: string }) {
               ))}
               <form action={pularComecoAction} className="p2-pular"><button className="btn-texto">Já sei usar: tirar os passos</button></form>
             </details>
+          )}
+          {assin.length > 0 && (
+            <div className="sug assin">
+              <span className="assin-logos" aria-hidden="true">
+                {assin.slice(0, 3).map((a) => <MarcaIcon key={a.chave} nome={a.nome} cat={a.cat} size={34} />)}
+              </span>
+              <div className="grow">
+                <b>{assin.length === 1 ? `${assin[0].nome} se repete todo mês no cartão` : `${assin.length} assinaturas no cartão`}</b>
+                <span className="sub"><V v={totalAssin} /> por mês. {assin.length === 1 ? "Ainda usa?" : "Ainda usa todas?"}</span>
+                <div className="sug-botoes">
+                  {assin.length === 1 ? (
+                    <>
+                      <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">Ainda uso</button></form>
+                      <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small">Cancelei</button></form>
+                    </>
+                  ) : (
+                    <Folha titulo="Assinaturas no cartão" className="btn small primary" gatilho={<>Ver uma por uma</>}>
+                      <div className="assin-lista">
+                        {assin.map((a) => (
+                          <div className="assin-l" key={a.chave}>
+                            <MarcaIcon nome={a.nome} cat={a.cat} size={36} />
+                            <span className="sl-n">{a.nome}<small>apareceu em {a.meses} faturas</small></span>
+                            <b className="sl-v num"><V v={a.valor} /></b>
+                            <div className="assin-bt">
+                              <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small">Ainda uso</button></form>
+                              <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small">Cancelei</button></form>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="small muted" style={{ margin: "12px 0 0" }}>O que você cancelar some daqui. Se voltar a aparecer na fatura, eu pergunto de novo.</p>
+                    </Folha>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
           {sugs.map((sg) => (
             <div className="sug" key={sg.chave}>

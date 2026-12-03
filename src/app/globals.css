@@ -610,6 +610,14 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
 .sug b { display: block; font-size: 16px; }
 .sug .sub { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; }
 .sug-botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* assinaturas no cartão: as marcas lado a lado, uma sobre a outra */
+.assin-logos { display: flex; flex: none; }
+.assin-logos > * + * { margin-left: -12px; }
+.assin-logos > * { box-shadow: 0 0 0 2px var(--surface); border-radius: 50%; }
+.assin-lista { display: grid; }
+.assin-l { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 0.5px solid var(--sep); }
+.assin-l:last-child { border-bottom: 0; }
+.assin-bt { grid-column: 2 / -1; display: flex; gap: 8px; }
 
 /* ───── Cartão ───── */
 .cartao-box { background: #1F2A2E; color: #fff; border-radius: 16px; padding: 16px; display: grid; gap: 8px; }
