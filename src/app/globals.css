@@ -1303,6 +1303,12 @@ details.passos2 { border-bottom: 0; padding-bottom: 6px; }
 .recibo .rc-meio b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recibo .rc-meio span { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recibo .rc-valor { font-weight: 700; font-size: 16px; }
+.recibo .rc-tipo { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: 0.01em; }
+.recibo .rc-ic { width: 36px; height: 36px; font-size: 18px; font-weight: 700; }
+.recibo.rc-recebido .rc-ic { background: var(--good-soft); color: var(--good); }
+.recibo.rc-recebido .rc-valor { color: var(--good); }
+.recibo.rc-guardado .rc-ic { background: var(--accent-soft, var(--tint-soft)); color: var(--accent-ink, var(--tint)); }
+.recibo.rc-paga .rc-tipo { color: var(--good); }
 .rail .recibo { background: var(--surface); }
 
 /* Conversa: o que posso pedir */

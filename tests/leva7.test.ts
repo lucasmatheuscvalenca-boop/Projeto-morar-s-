@@ -83,7 +83,7 @@ test("Pela conversa: categoria nova, regra, recibo e perguntas", async () => {
     assert.match(g.reply, /Anotado: \*R\$\s?32,00\* · Almoço \(Alimentação\) · pix/);
     const d = await readDoc();
     const ult = d.conversa[d.conversa.length - 1];
-    assert.deepEqual(ult.recibos?.[0], { conta: "Almoço", valor: 32, cat: "Alimentação", data: T, como: "pix" });
+    assert.deepEqual(ult.recibos?.[0], { tipo: "gasto", conta: "Almoço", valor: 32, cat: "Alimentação", data: T, como: "pix" });
     assert.deepEqual(d.regrasCategoria, [{ termo: "ração", categoria: "Pet" }]);
 
     const maiores = await runText("quais os meus 2 maiores gastos?", { source: "app", today: T });

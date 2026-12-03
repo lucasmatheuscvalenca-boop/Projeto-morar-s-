@@ -303,6 +303,8 @@ export interface ConferenciaSaldo {
 
 /** O recibo de um gasto anotado pela conversa (aparece como um cartão na resposta). */
 export interface Recibo {
+  /** o que aconteceu (sem tipo: um gasto anotado) */
+  tipo?: "gasto" | "paga" | "recebido" | "guardado";
   conta: string;
   valor: number;
   cat: string;

@@ -12,6 +12,7 @@ import { MarcaIcon } from "./CatIcon";
 import { PEDIDOS } from "@/lib/ajuda";
 import { money } from "@/lib/money";
 import { fold } from "@/lib/text";
+import { detalheRecibo, ROTULO_RECIBO, semLinhasDoRecibo } from "@/lib/reciboTexto";
 
 /** Texto da resposta com os valores escondíveis e os links do próprio app clicáveis. */
 function ComLinks({ texto }: { texto: string }) {
@@ -31,14 +32,8 @@ function ComLinks({ texto }: { texto: string }) {
   );
 }
 
-/** Com o recibo na tela, as linhas "Anotado: …" do texto ficam repetidas: saem da bolha (no WhatsApp continuam). */
-const semAnotado = (t: string) =>
-  t
-    .split("\n")
-    .filter((l) => !/^Anotado: /.test(l) && !/^No cartão: entra na fatura/.test(l))
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+/** Com o cartão na tela, as linhas "Anotado: …", "Paga: …" do texto ficam repetidas: saem da bolha. */
+const semAnotado = semLinhasDoRecibo;
 
 type Conversa = Awaited<ReturnType<typeof conversaAction>>;
 
@@ -292,13 +287,16 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             {m.recibos?.length ? (
               <div className="recibos">
                 {m.recibos.map((r, j) => (
-                  <div className="recibo" key={j}>
-                    <MarcaIcon nome={r.conta} cat={r.cat} size={36} />
+                  <div className={`recibo rc-${r.tipo ?? "gasto"}`} key={j}>
+                    {r.tipo === "recebido" ? <span className="cat-ic rc-ic" aria-hidden="true">+</span>
+                      : r.tipo === "guardado" ? <span className="cat-ic rc-ic" aria-hidden="true">↑</span>
+                      : <MarcaIcon nome={r.conta} cat={r.cat} size={36} />}
                     <div className="rc-meio">
+                      <small className="rc-tipo">{ROTULO_RECIBO[r.tipo ?? "gasto"]}</small>
                       <b>{r.conta}</b>
-                      <span>{[r.cat, r.como, r.parcelas ? `${r.parcelas}x` : ""].filter(Boolean).join(" · ")}</span>
+                      <span>{detalheRecibo(r)}</span>
                     </div>
-                    <div className="rc-valor num">{money(r.valor)}</div>
+                    <div className="rc-valor num">{r.tipo === "recebido" ? "+" : ""}{money(r.valor)}</div>
                   </div>
                 ))}
               </div>

@@ -28,6 +28,7 @@ import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from 
 import { projecaoSaldo, textoProjecao } from "./projecao";
 import { acharCompromisso, adicionarCompromisso, agendaTexto, proximosCompromissos, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
+import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -97,6 +98,8 @@ export interface RunResult {
   intents: Intent[];
   /** true quando quem entendeu a mensagem foi o Claude (e não o leitor próprio). */
   claude: boolean;
+  /** A resposta para o WhatsApp, quando é diferente (com o cartãozinho em texto no lugar das linhas "Anotado: …"). */
+  whatsapp?: string;
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -617,7 +620,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const como = noCartao ? (cartoes.length > 1 && (cart ?? cartoes[0]) && (cart ?? cartoes[0]).nome !== "Cartão" ? ` · cartão ${(cart ?? cartoes[0]).nome}` : " · no cartão") : it.forma ? ` · ${NOME_FORMA[it.forma]}${it.banco ? ` ${it.banco}` : ""}` : it.banco ? ` · ${it.banco}` : "";
       const aviso = naoAchou ? `\nNão achei o cartão ${it.cartao}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${it.cartao} fecha dia 20 e vence dia 27*.` : noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : "";
       const cat = catEscolhida ?? catAuto;
-      const recibo: Recibo = { conta: it.descricao, valor: it.valor, cat, data: it.data, ...(como ? { como: como.replace(/^ · /, "") } : {}), ...(noCartao && it.parcelas && it.parcelas > 1 ? { parcelas: it.parcelas } : {}) };
+      const recibo: Recibo = { tipo: "gasto", conta: it.descricao, valor: it.valor, cat, data: it.data, ...(como ? { como: como.replace(/^ · /, "") } : {}), ...(noCartao && it.parcelas && it.parcelas > 1 ? { parcelas: it.parcelas } : {}) };
       return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${cat})${como}${quando}${aviso}`, undo, month, recibo };
     }
     case "pagar": {
@@ -632,19 +635,22 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (hit?.rec) {
         const undo = ops.setRecurringPaid(d, hit.rec.recurring.id, m.key, true);
         const dif = it.valor != null && Math.abs(it.valor - hit.rec.valor) > 0.005 ? `\nO valor cadastrado é ${money(hit.rec.valor)}; para mudar, edite em Contas fixas e parcelas.` : "";
-        return { line: `Paga: *${hit.rec.recurring.conta}*${hit.rec.parcela !== "—" ? ` (${hit.rec.parcela})` : ""} · ${money(hit.rec.valor)}${dif}`, undo, month: m.key };
+        const recibo: Recibo = { tipo: "paga", conta: hit.rec.recurring.conta, valor: hit.rec.valor, cat: hit.rec.cat, data: it.data, ...(hit.rec.parcela !== "—" ? { como: `parcela ${hit.rec.parcela}` } : {}) };
+        return { line: `Paga: *${hit.rec.recurring.conta}*${hit.rec.parcela !== "—" ? ` (${hit.rec.parcela})` : ""} · ${money(hit.rec.valor)}${dif}`, undo, month: m.key, recibo };
       }
       if (hit?.bill) {
         const novoValor = it.valor ?? hit.bill.valor;
         const undo = ops.updateBill(d, hit.bill.id, { pago: true, valor: novoValor });
         const ajuste = Math.abs(novoValor - hit.bill.valor) > 0.005 ? ` (era ${money(hit.bill.valor)})` : "";
-        return { line: `Paga: *${hit.bill.conta}* · ${money(novoValor)}${ajuste}`, undo, month: m.key };
+        const recibo: Recibo = { tipo: "paga", conta: hit.bill.conta, valor: novoValor, cat: hit.bill.cat, data: it.data, ...(ajuste ? { como: `era ${money(hit.bill.valor)}` } : {}) };
+        return { line: `Paga: *${hit.bill.conta}* · ${money(novoValor)}${ajuste}`, undo, month: m.key, recibo };
       }
       const jaPaga = bestMatch(it.descricao, [...m.recorrentes.filter((r) => r.pago).map((r) => r.recurring.conta), ...m.avulsas.filter((b) => b.pago && b.origem === "planilha").map((b) => b.conta)], (x) => x);
       if (jaPaga && it.valor == null) return `*${jaPaga}* já estava paga em ${m.label.toLowerCase()}.`;
       if (it.valor != null) {
         const undo = ops.addBill(d, { month, conta: it.descricao || "Pagamento", dia: parseISO(it.data).d, valor: it.valor, pago: true, origem: source });
-        return { line: `Anotado: *${money(it.valor)}* · ${it.descricao || "Pagamento"}`, undo, month };
+        const recibo: Recibo = { tipo: "gasto", conta: it.descricao || "Pagamento", valor: it.valor, cat: categorizarCom(it.descricao || "Pagamento", d.regrasCategoria), data: it.data };
+        return { line: `Anotado: *${money(it.valor)}* · ${it.descricao || "Pagamento"}`, undo, month, recibo };
       }
       return `Não achei a conta “${it.descricao}” em aberto.\n\n${contasTexto(m)}`;
     }
@@ -654,7 +660,8 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const hit = it.de ? bestMatch(it.de, cur.incomes.filter((i) => i.falta > 0.004), (i) => i.descricao) : null;
       if (hit) {
         const r = receive(d, hit, it.valor);
-        return { line: `Recebido de *${hit.descricao}*: ${r.texto}`, undo: r.undo, month: cur.key };
+        const recibo: Recibo = { tipo: "recebido", conta: hit.descricao, valor: it.valor ?? hit.falta, cat: "Ganho", data: today, como: plain(r.texto).replace(/^R\$ [\d.,]+,?\s*/, "") };
+        return { line: `Recebido de *${hit.descricao}*: ${r.texto}`, undo: r.undo, month: cur.key, recibo };
       }
       const ja = it.de ? bestMatch(it.de, cur.incomes.filter((i) => !i.auto && i.falta <= 0.004), (i) => i.descricao) : null;
       if (ja && (it.valor == null || Math.abs(it.valor - ja.ganho) < 0.005)) return `*${ja.descricao}* já está como recebido.`;
@@ -665,7 +672,8 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         const saldo = cur.incomes.find((i) => i.auto && i.ganho > 0.004);
         const r = receive(d, saldo ?? prevHit, it.valor ?? prevHit.falta);
         const onde = saldo ? "abati do *saldo do mês anterior*" : `anotei em ${prev.label.toLowerCase()}`;
-        return { line: `Recebido de *${prevHit.descricao}* (de ${prev.label.toLowerCase()}): ${onde}, ${r.texto}`, undo: r.undo, month: saldo ? cur.key : prev.key };
+        const recibo: Recibo = { tipo: "recebido", conta: prevHit.descricao, valor: it.valor ?? prevHit.falta, cat: "Ganho", data: today, como: `de ${prev.label.toLowerCase()}` };
+        return { line: `Recebido de *${prevHit.descricao}* (de ${prev.label.toLowerCase()}): ${onde}, ${r.texto}`, undo: r.undo, month: saldo ? cur.key : prev.key, recibo };
       }
       // dinheiro de quem te devia: dá baixa no empréstimo (não é ganho)
       const emp = it.de ? acharEmprestimo(d, it.de) : null;
@@ -678,7 +686,8 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.valor != null) {
         const descricao = (it.de && nomeBeneficio(it.de)) || it.de || "Recebimento";
         const undo = ops.addIncome(d, { month: cur.key, descricao, tipo: "Outro", valorSistema: null, ganhoManual: it.valor, status: "Recebido", valorRecebido: null, obs: `Lançado pelo ${source === "whatsapp" ? "WhatsApp" : "app"}` });
-        return { line: `Novo ganho: *${money(it.valor)}* · ${descricao} (recebido)`, undo, month: cur.key };
+        const recibo: Recibo = { tipo: "recebido", conta: descricao, valor: it.valor, cat: "Ganho", data: today, como: "ganho novo" };
+        return { line: `Novo ganho: *${money(it.valor)}* · ${descricao} (recebido)`, undo, month: cur.key, recibo };
       }
       return `Não achei “${it.de}” nos ganhos de ${cur.label.toLowerCase()}.\n\n${receberTexto(cur)}`;
     }
@@ -694,12 +703,14 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
           line: `Guardado no plano *${plano.nome}*: ${money(it.valor)}\nAgora ${money(plano.atual)} de ${money(plano.alvo)} (${pct(plano.alvo ? plano.atual / plano.alvo : 0)})${falta > 0.004 ? `. Faltam ${money(falta)}.` : ". Plano completo!"}\nGuardado no mês: ${money(novo)}`,
           undo,
           month: cur.key,
+          recibo: { tipo: "guardado", conta: `Plano ${plano.nome}`, valor: it.valor, cat: "Guardado", data: today, como: `${pct(plano.alvo ? plano.atual / plano.alvo : 0)} do plano` },
         };
       }
       const p = cur.comeco
         ? `\nPrimeiro mês: conta o que você guardou de fato. ${caminhoTexto(c, cur)}`
         : cur.guardadoPrevisto ? ` · ${pct(novo / cur.guardadoPrevisto)} da meta de ${money(cur.guardadoPrevisto)}` : "";
-      return { line: `Guardado: *${money(it.valor)}*. Total no mês ${money(novo)}${p}`, undo, month: cur.key };
+      const recibo: Recibo = { tipo: "guardado", conta: "Guardado no mês", valor: it.valor, cat: "Guardado", data: today, como: `total ${money(novo)}${!cur.comeco && cur.guardadoPrevisto ? ` · ${pct(novo / cur.guardadoPrevisto)} da meta` : ""}` };
+      return { line: `Guardado: *${money(it.valor)}*. Total no mês ${money(novo)}${p}`, undo, month: cur.key, recibo };
     }
     case "contaAvulsa": {
       const mes = it.data.slice(0, 7);
@@ -1575,5 +1586,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;
   }
   await registrar(reply, out.recibos);
-  return { reply, changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
+  const zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

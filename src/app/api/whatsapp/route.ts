@@ -79,7 +79,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
       await sendText(cfg, to, "Desse tipo de mensagem eu ainda não entendo. Mande texto, áudio ou a foto do comprovante.");
       return;
     } else r = await runText(msg.text, { source: "whatsapp" });
-    await sendText(cfg, to, r.reply);
+    await sendText(cfg, to, r.whatsapp ?? r.reply);
     if (r.changed) {
       const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
       await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });
