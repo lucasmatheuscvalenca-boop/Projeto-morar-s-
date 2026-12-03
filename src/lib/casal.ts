@@ -130,7 +130,8 @@ export function calcularCasal(meta: MetaCasal, dados: Record<string, DadosPessoa
         desdeInicio,
         total,
         alvo: alvoCada,
-        porMes: meses > 0 ? r2(Math.max(0, alvoCada - total) / meses) : 0,
+        // o que falta dividido pelos meses que faltam (o mês de hoje, se já guardou nele, já foi feito)
+        porMes: futuros > 0 ? r2(Math.max(0, alvoCada - total) / futuros) : 0,
         ritmo,
         ritmoEscolhido: p.ritmo != null,
         projecao: ritmo != null ? r2(total + ritmo * futuros) : null,

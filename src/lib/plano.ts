@@ -1,6 +1,6 @@
 // Aba "Plano": o que vem pela frente. Função pura, testada em tests/plano.test.ts.
 import { addMonths, monthDiff, monthKeyOf, monthShort } from "./dates";
-import { computeResumo, recurringForMonth, type Computed, type Dataset } from "./finance";
+import { computeResumo, faturasDoMes, recurringForMonth, type Computed, type Dataset } from "./finance";
 import { r2 } from "./money";
 
 export interface Meta {
@@ -79,8 +79,9 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
     const view = c.months.find((m) => m.key === key);
     const recorrentes = recurringForMonth(ds, key, c.today).reduce((a, r) => a + r.valor, 0);
     const avulsas = ds.bills.filter((b) => b.month === key && !b.noCartao).reduce((a, b) => a + b.valor, 0);
-    // a fatura do cartão que vence no mês também é conta dele (igual à tela do mês)
-    const fatura = view?.fatura?.valor ?? 0;
+    // as faturas de todos os cartões que vencem no mês também são contas dele (igual à tela do mês),
+    // mesmo num mês que ainda não foi montado (compra parcelada no cartão)
+    const fatura = faturasDoMes(ds, key);
     const contas = r2(recorrentes + avulsas + fatura);
     const lancado = view ? r2(view.incomes.filter((i) => !i.auto).reduce((a, i) => a + i.ganho, 0)) : 0;
     // mês que ainda não existe: herda os ganhos fixos do último mês montado (como o app faz quando ele chega), VR incluído

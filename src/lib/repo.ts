@@ -188,13 +188,14 @@ export const ops = {
    * já foi paga nele; senão, o mês passado — e o histórico e a conferência com o banco não mudam.
    * Se nunca foi paga, sai de vez (foi cadastrada por engano).
    */
-  encerrarFixa(d: Doc, id: number, mesAtual: string): UndoOp[] {
+  encerrarFixa(d: Doc, id: number, mesAtual: string, ultimoMes?: string): UndoOp[] {
     const i = byId(d.recurring, id);
     if (i < 0) return [];
     const r = d.recurring[i];
     const pagos = d.recurringPaid.filter((p) => p.recurringId === id && p.pago && p.month <= mesAtual);
-    const ate = pagos.some((p) => p.month === mesAtual) ? mesAtual : addMonths(mesAtual, -1);
-    const fim = pagos.length && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
+    // ultimoMes: o último mês em que ela ainda vale (outra coisa passa a cobrir os meses seguintes)
+    const ate = ultimoMes ?? (pagos.some((p) => p.month === mesAtual) ? mesAtual : addMonths(mesAtual, -1));
+    const fim = (ultimoMes || pagos.length) && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
     const sai = d.recurringPaid.filter((p) => p.recurringId === id && (!fim || p.month > fim));
     const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true }))];
     d.recurringPaid = d.recurringPaid.filter((p) => !sai.includes(p));

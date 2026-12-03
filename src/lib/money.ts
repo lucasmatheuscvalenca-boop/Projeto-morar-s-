@@ -1,4 +1,5 @@
-export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+// "+ 0" tira o −0 (que aparecia como "-R$ 0,00")
+export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100 + 0;
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 

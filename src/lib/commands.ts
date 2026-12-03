@@ -480,6 +480,9 @@ function marcarRepasse(d: Doc, c: Computed, it: Extract<Intent, { kind: "repasse
   };
 }
 
+/** Conta fixa que é a fatura do cartão ("Fatura", "Fatura Nubank", "Cartão de crédito", "Cartão Itaú"). */
+const EH_FATURA = (nome: string) => /\bfatura\b/.test(fold(nome)) || /^cartao( de credito)?( [a-z0-9]+)?$/.test(fold(nome).trim());
+
 function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string, clt = false): Step | string {
   const taxa = d.settings.taxaComissao;
   switch (it.kind) {
@@ -602,7 +605,12 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
       const px = noCartao && it.parcelas && it.parcelas > 1 ? ` em ${it.parcelas}x de ${money(r2(it.valor / it.parcelas))}` : "";
       const como = noCartao ? (cartoes.length > 1 && (cart ?? cartoes[0]) && (cart ?? cartoes[0]).nome !== "Cartão" ? ` · cartão ${(cart ?? cartoes[0]).nome}` : " · no cartão") : it.forma ? ` · ${NOME_FORMA[it.forma]}${it.banco ? ` ${it.banco}` : ""}` : it.banco ? ` · ${it.banco}` : "";
-      const aviso = naoAchou ? `\nNão achei o cartão ${it.cartao}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${it.cartao} fecha dia 20 e vence dia 27*.` : noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes." : "";
+      const aviso = naoAchou
+        ? `\nNão achei o cartão ${it.cartao}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${it.cartao} fecha dia 20 e vence dia 27*.`
+        : noCartao && !cartoes.length
+          ? "\nNo cartão: entra nas contas quando você pagar a fatura (*paguei 650 da fatura*). Se mandar quando ela fecha e vence (*meu cartão fecha dia 5 e vence dia 12*), eu ponho a fatura no mês certo sozinho."
+          : noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes."
+          : it.forma === "vr" && !d.incomes.some((i) => i.month === month && !i.auto && nomeBeneficio(i.descricao)) ? "\nNo VR: não sai do dinheiro do mês." : "";
       const cat = catEscolhida ?? catAuto;
       const recibo: Recibo = { tipo: "gasto", conta: it.descricao, valor: it.valor, cat, data: it.data, ...(como ? { como: como.replace(/^ · /, "") } : {}), ...(noCartao && it.parcelas && it.parcelas > 1 ? { parcelas: it.parcelas } : {}) };
       return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${cat})${como}${quando}${aviso}`, undo, month, recibo };
@@ -836,6 +844,10 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         const texto = `${nome} · ${money(it.valor)} toda ${DIAS_SEMANA[it.semana]}${vezes ? ` · ${vezes}x em ${monthName(cur.key).toLowerCase()} (${money(r2(it.valor * vezes))})` : ""}${mesma ? " · atualizada" : ""}`;
         return { line: texto, undo, month: cur.key, cadastro: { grupo: "conta", texto, mensal: r2(it.valor * 4), nome, passou: false } };
       }
+      // com o cartão cadastrado, a fatura já vem das compras no cartão: como conta fixa, contaria duas vezes
+      if (!it.parcelas && EH_FATURA(it.conta) && listaCartoes(d.settings).length) {
+        return `O seu cartão já está cadastrado: a fatura entra sozinha nas contas do mês em que vence, com as compras que você anota *no cartão*. Por isso não pus *${it.conta.slice(0, 60)}* como conta fixa (contaria duas vezes). Quando pagar, é só mandar *paguei a fatura*.`;
+      }
       const atual = Math.max(1, Math.min(it.parcelaAtual ?? 1, it.parcelas ?? 1));
       // "a partir de dezembro": começa naquele mês, não neste
       const base = it.aPartirDe && it.aPartirDe > cur.key ? it.aPartirDe : cur.key;
@@ -962,7 +974,10 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const { y: vy, m: vm } = parseISO(`${mesFechada}-01`);
       const venceFechada = `${mesFechada}-${String(Math.min(vencimento, daysInMonth(vy, vm))).padStart(2, "0")}`;
       const dataFatura = venceFechada >= today ? dataFechada : today;
-      const novo = { fechamento, vencimento, limite: antes?.limite ?? null, desde: antes?.desde && antes.desde <= dataFatura ? antes.desde : dataFatura, ...(it.nome || antes?.nome ? { nome: it.nome ?? antes?.nome } : {}) };
+      // sem o valor da fatura, as compras no cartão já anotadas (da fatura aberta e da que fechou) entram nas faturas;
+      // com o valor, ele já cobre as compras até aqui
+      const desdeNovo = fatura ? dataFatura : `${addMonths(monthKeyOf(dataFatura), -1)}-01`;
+      const novo = { fechamento, vencimento, limite: antes?.limite ?? null, desde: antes?.desde && antes.desde <= desdeNovo ? antes.desde : desdeNovo, ...(it.nome || antes?.nome ? { nome: it.nome ?? antes?.nome } : {}) };
       if (!antes || antes.fechamento !== novo.fechamento || antes.vencimento !== novo.vencimento || antes.desde !== novo.desde || antes.nome !== novo.nome) {
         undo.push({ op: "setCartao", value: antes });
         d.settings.cartao = novo;
@@ -971,6 +986,14 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       // o mês em que a fatura vence já aparece (no Mês e no Plano)
       ops.ensureMonth(d, mesPaga);
       let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} anotado: fecha dia ${fechamento} e vence dia ${vencimento}.`;
+      // o primeiro cartão: a fatura que estava como conta fixa sai a partir do mês em que a fatura do cartão começa
+      // (senão ela contaria duas vezes)
+      if (!antes && !(d.settings.cartoes ?? []).length) {
+        const ateMes = addMonths(mesPaga, -1);
+        const velhas = d.recurring.filter((r) => EH_FATURA(r.conta) && r.parcelas == null && !(r.fim && r.fim <= ateMes));
+        for (const r of velhas) undo.push(...ops.encerrarFixa(d, r.id, monthKeyOf(today), ateMes));
+        if (velhas.length) linha += ` Tirei ${velhas.map((r) => `*${r.conta}*`).join(", ")} das contas fixas de ${monthName(mesPaga).toLowerCase()} em diante: agora a fatura vem do cartão.`;
+      }
       if (fatura) {
         undo.push(...ops.addBill(d, { month: monthKeyOf(dataFatura), conta: "Compras no cartão até agora", tipo: "Variável", dia: Number(dataFatura.slice(8, 10)), valor: fatura, pago: true, noCartao: true, origem: source }));
         linha += ` A fatura de *${money(fatura)}* entra nas contas de ${monthName(mesPaga).toLowerCase()}, quando vence.`;

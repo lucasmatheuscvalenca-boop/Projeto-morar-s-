@@ -15,10 +15,13 @@ export function mesParaFechar(hoje: string): string {
   return parseISO(hoje).d <= 7 ? addMonths(atual, -1) : atual;
 }
 
-/** Quanto sobrou de livre no mês (0 se não sobrou ou se o mês não existe). */
+/**
+ * Quanto sobrou de livre no mês (0 se não sobrou ou se o mês não existe). Só o dinheiro que entrou de fato:
+ * o ganho que ficou a receber passa para o mês seguinte ("Saldo do mês anterior") e não pode virar gasto aqui.
+ */
 export function livreQueSobrou(d: Doc, mes: string, hoje: string): number {
   const m = computeAll(datasetOf(d), hoje).months.find((v) => v.key === mes);
-  return m ? r2(Math.max(0, livreDoMes(m).livre)) : 0;
+  return m ? r2(Math.max(0, Math.min(livreDoMes(m).livre, m.gasteComoQuiser))) : 0;
 }
 
 /**

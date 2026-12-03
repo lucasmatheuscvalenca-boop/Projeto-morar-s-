@@ -27,6 +27,8 @@ export function valorDoAtalho(v: unknown): number | null {
   if (typeof v !== "string") return null;
   let t = v.replace(/[^\d,.-]/g, "");
   if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  // "1.090" e "12.500" são milhar (jeito brasileiro); "12.50" é centavo
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
   else t = t.replace(/,/g, "");
   const n = Math.abs(Number(t));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;

@@ -29,7 +29,13 @@ export function serieLivre(m: MonthView, hoje: string): { dias: number; serie: {
   const { inicial } = livreDoMes(m);
   const ate = m.status === "aberto" ? parseISO(hoje).d : m.status === "finalizado" ? dias : 0;
   const porDia = new Map<number, number>();
-  for (const b of m.avulsas) if (!b.fatura && b.dia) porDia.set(b.dia as number, (porDia.get(b.dia as number) ?? 0) + b.valor);
+  // cada gasto no dia dele; sem dia, no dia 1; com dia depois de hoje (conta avulsa a pagar), hoje: o livre já conta
+  // com ele, então a linha termina hoje no mesmo número do topo
+  for (const b of m.avulsas) {
+    if (b.fatura) continue;
+    const d = Math.min(Math.max(1, b.dia ?? 1), Math.max(1, ate));
+    porDia.set(d, (porDia.get(d) ?? 0) + b.valor);
+  }
   const serie: { dia: number; livre: number }[] = [];
   let livre = inicial;
   for (let d = 1; d <= ate; d++) {

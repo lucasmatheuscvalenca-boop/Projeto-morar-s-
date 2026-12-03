@@ -1,6 +1,7 @@
 // Motor de cálculo: reproduz as fórmulas da planilha "Controle Financeiro".
 // Função pura (sem banco), para poder testar com os números da planilha.
 
+import { nomeBeneficio } from "./beneficio";
 import {
   addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast,
   monthShort, nationalHolidays, networkDays, parseISO,
@@ -417,6 +418,17 @@ export function cartaoDaCompra(b: Pick<Bill, "cartaoId">, cartoes: CartaoCfg[]):
   return cartoes[0]?.id ?? null;
 }
 
+/** Quanto vence de fatura num mês, somando todos os cartões (também num mês que ainda não foi montado). */
+export function faturasDoMes(ds: Pick<Dataset, "bills" | "settings" | "regras">, key: string): number {
+  const cartoes = listaCartoes(ds.settings);
+  let total = 0;
+  for (const cart of cartoes) {
+    const mapa = faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart, ds.regras);
+    for (const i of mapa.get(key) ?? []) total += i.valor;
+  }
+  return r2(total);
+}
+
 /** A marca de fatura paga: o principal usa só o mês (como sempre foi); os outros, mês e cartão. */
 export const chaveFaturaPaga = (mes: string, cartaoId: string) => (cartaoId === "principal" ? mes : `${mes}:${cartaoId}`);
 
@@ -486,10 +498,13 @@ export function computeAll(ds: Dataset, today: string): Computed {
 
     // Contas
     const recorrentes = recurringForMonth(ds, key, today);
+    // gasto pago com o VR, quando o VR não entra como dinheiro do mês (VR separado): não sai do dinheiro do mês
+    const vrNoMes = incomes.some((i) => !i.auto && nomeBeneficio(i.descricao) != null);
     const billsMonth = ds.bills
-      .filter((b) => b.month === key)
+      .filter((b) => b.month === key && (b.forma !== "vr" || vrNoMes))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
       .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: b.categoria || categorizarCom(b.conta, ds.regras) }));
+    // sem cartão cadastrado (o jeito da planilha), a compra no cartão conta quando a fatura é paga ("paguei 650 da fatura")
     const avulsas: BillView[] = billsMonth.filter((b) => !b.noCartao);
     const comprasCartao = billsMonth.filter((b) => b.noCartao);
 
