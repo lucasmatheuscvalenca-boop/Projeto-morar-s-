@@ -13,6 +13,12 @@ export async function GET(req: NextRequest) {
     const d = await comUsuario(ADMIN, () => readDoc());
     // `ms` é quanto a leitura demorou: mostra se o banco está perto do app
     const corpo: Record<string, unknown> = { ok: true, armazenamento: storageName(), comDados: d.months.length > 0, ms: Date.now() - inicio };
+    // quanto do limite grátis do banco o mês já gastou (em %), para conferir a folga sem abrir o app
+    if (storageName() === "redis") {
+      const { usoDoBanco } = await import("@/lib/redis");
+      const u = await usoDoBanco().catch(() => null);
+      if (u) corpo.bancoMes = { pct: Math.round(u.fracao * 1000) / 10, ritmoPct: Math.round(u.projecao * 1000) / 10 };
+    }
     if (storageName() === "redis" && req.nextUrl.searchParams.get("conferir") === "mudanca") {
       const m = await conferirMudanca();
       corpo.mudanca = m && Date.now() - Date.parse(m.quando) < 3 * 86400_000 ? m : m ? { quando: m.quando } : null;

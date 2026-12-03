@@ -68,8 +68,34 @@ const Extrato = z.object({
 });
 /** Fotos e extratos: o Sonnet lê bem e responde mais rápido (aprovado na auditoria). */
 export const MODELO_LEITURA = "claude-sonnet-5-5";
-/** Foto ou PDF: um comprovante (ações) ou um extrato (grupos). */
-const SaidaAnexo = z.object({ acoes: z.array(Acao), extrato: Extrato.nullable() });
+/**
+ * Foto ou PDF: um comprovante (ações) ou um extrato (grupos).
+ * A API aceita no máximo 16 campos que podem ser null num formato de resposta, e as ações já usam 16. Por isso o
+ * extrato daqui não tem nenhum: vem numa lista (vazia quando é comprovante) e usa "", 0 e "sem_categoria" no lugar
+ * de null. O teste em tests/ai-formato.test.ts confere a conta.
+ */
+const SEM_CATEGORIA = "sem_categoria";
+const ExtratoAnexo = z.object({
+  banco: z.string(),
+  grupos: z.array(Grupo.extend({ parcela_atual: z.number(), parcelas_total: z.number() })),
+  lancamentos_do_mes: z.array(z.object({
+    data: z.string(), descricao: z.string(), valor: z.number(), entrada: z.boolean(),
+    tipo: z.enum(["compra", "conta", "pix_pessoa", "transferencia_propria", "investimento", "fatura_cartao", "entrada"]),
+    categoria: z.enum([...CATEGORIAS, SEM_CATEGORIA]),
+  })),
+});
+const SaidaAnexo = z.object({ acoes: z.array(Acao), extrato: z.array(ExtratoAnexo) });
+/** O extrato lido da foto ou do PDF no mesmo formato do extrato colado em texto. */
+function extratoDoAnexo(e: z.infer<typeof ExtratoAnexo> | undefined): z.infer<typeof Extrato> | null {
+  if (!e) return null;
+  return {
+    banco: e.banco.trim() || null,
+    grupos: e.grupos.map((g) => ({ ...g, parcela_atual: g.parcela_atual > 0 ? g.parcela_atual : null, parcelas_total: g.parcelas_total > 0 ? g.parcelas_total : null })),
+    lancamentos_do_mes: e.lancamentos_do_mes.map((l) => ({ ...l, categoria: l.categoria === SEM_CATEGORIA ? null : l.categoria })),
+  };
+}
+/** Os formatos de resposta (exportados para o teste que confere o limite da API). */
+export const FORMATOS = { Saida, SaidaAnexo, Extrato };
 
 const COMO_LER_EXTRATO =
   "Um EXTRATO (do banco ou da conta, com vários lançamentos de dias ou meses diferentes) serve para achar o que se repete todo mês. " +
@@ -265,7 +291,9 @@ export async function aiParse(
             "Extraia uma ação: gasto (ou pagar_conta, se for uma conta da lista de contas em aberto). Use o valor TOTAL pago, uma descrição curta " +
             "com o nome do lugar (ex.: \"Supermercado Boa Vista\"), a data do documento se estiver visível e no_cartao = true só se aparecer " +
             "crédito/cartão de crédito. Se não for um comprovante nem um extrato, use desconhecido. " +
-            "Se for um EXTRATO, não devolva ações (acoes vazio) e preencha extrato. " + COMO_LER_EXTRATO + " Se for comprovante, extrato é null." +
+            "Se for um EXTRATO, não devolva ações (acoes vazio) e devolva o extrato como o único item da lista extrato. " + COMO_LER_EXTRATO +
+            " Neste formato não existe null no extrato: banco desconhecido é \"\", parcela sem número é 0 e categoria desconhecida é \"sem_categoria\"." +
+            " Se for comprovante, a lista extrato fica vazia." +
             (text ? ` Ele escreveu junto: "${text.slice(0, 300)}"` : ""),
         },
       ]
@@ -289,7 +317,7 @@ export async function aiParse(
   if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
   const out = res.parsed_output;
   if (!out) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
-  const extratoLido = (out as { extrato?: z.infer<typeof Extrato> | null }).extrato;
+  const extratoLido = opts.anexo ? extratoDoAnexo((out as z.infer<typeof SaidaAnexo>).extrato?.[0]) : null;
   const ext = extratoLido ? gruposDoExtrato(extratoLido.grupos) : [];
   const lancs = extratoLido ? lancamentosDoExtrato(extratoLido.lancamentos_do_mes ?? []) : [];
   if (ext.length || lancs.length) return { intents: [], costUsd, extrato: ext, lancamentos: lancs, banco: extratoLido?.banco?.trim() || null };

@@ -1,6 +1,7 @@
 // Service worker: recebe as notificações, abre o app ao tocar, responde aos botões
 // "Paguei" e "Amanhã" sem precisar abrir o app, põe o número no ícone e deixa o app abrir sem internet.
-const CACHE = "mb-v2";
+// Mudou um ícone ou um desenho guardado? Suba a versão aqui e no endereço deles (?v=): o aparelho joga fora o que tinha guardado.
+const CACHE = "mb-v3";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
@@ -32,8 +33,8 @@ self.addEventListener("push", (event) => {
     Promise.all([
       self.registration.showNotification(title, {
         body: data.body || "",
-        icon: "/icons/icon-192.png",
-        badge: "/icons/badge-96.png",
+        icon: "/icons/icon-192.png?v=3",
+        badge: "/icons/badge-96.png?v=3",
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
         actions,
@@ -70,7 +71,7 @@ self.addEventListener("notificationclick", (event) => {
       })
         // 409: o aviso era de outra conta neste aparelho (a resposta explica)
         .then((r) => (r.ok || r.status === 409 ? r.json() : Promise.reject(r.status)))
-        .then((j) => self.registration.showNotification(j.titulo || "Meu Banqueiro", { body: j.texto || "", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: "confirmacao" }))
+        .then((j) => self.registration.showNotification(j.titulo || "Meu Banqueiro", { body: j.texto || "", icon: "/icons/icon-192.png?v=3", badge: "/icons/badge-96.png?v=3", tag: "confirmacao" }))
         .catch(() => abrir(url)),
     );
     return;
