@@ -2,7 +2,7 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng } from "./cartaoZap";
+import { cartaoPng, resumoPng } from "./cartaoZap";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Cabecalho } from "./whatsapp";
@@ -85,6 +85,15 @@ export async function mandarTexto(cfg: WaEffective, to: string, texto: string): 
 
 /** A resposta de uma mensagem: com o cartão em imagem quando algo foi anotado. */
 export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
+  if (r.resumo) {
+    // o resumo do mês: o cartão em imagem, com uma linha de legenda (se falhar, vai o texto organizado)
+    try {
+      const id = await uploadMedia(cfg, await resumoPng(r.resumo.dados), "image/png", "resumo.png");
+      if (await sendImage(cfg, to, id, r.resumo.legenda)) return;
+    } catch (e) {
+      await registrarErro("whatsapp: resumo em imagem", e);
+    }
+  }
   if (r.recibos?.length) {
     try {
       const { faixa, linha, resto } = partesDoCartao(r.recibos, r.reply);

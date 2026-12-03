@@ -44,8 +44,8 @@ test("na conta CLT a conversa fala de salário: sem contrato, sem comissão, sem
 
     const resumo = await runText("resumo", { source: "app", today: T });
     assert.doesNotMatch(resumo.reply, /preciso|dias? úte/i);
-    assert.match(resumo.reply, /Entradas/);
-    assert.match(resumo.reply, /10 dias até o fim do mês/);
+    assert.match(resumo.reply, /\*Entra:\* R\$ 3\.500,00/);
+    assert.match(resumo.reply, /faltam 11 dias/);
 
     const recebi = await runText("recebi o salário", { source: "app", today: T });
     assert.ok(recebi.changed);

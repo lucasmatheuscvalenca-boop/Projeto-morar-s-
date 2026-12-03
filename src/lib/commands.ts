@@ -29,6 +29,7 @@ import { projecaoSaldo, textoProjecao } from "./projecao";
 import { acharCompromisso, adicionarCompromisso, agendaTexto, proximosCompromissos, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
+import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -102,6 +103,8 @@ export interface RunResult {
   whatsapp?: string;
   /** O que foi anotado, para o cartão em imagem do WhatsApp. */
   recibos?: Recibo[];
+  /** Pedido de resumo: os números para o cartão em imagem do WhatsApp e a legenda dele. */
+  resumo?: { dados: ResumoDados; legenda: string };
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -115,26 +118,9 @@ function footer(m: MonthView | undefined): string {
   return `\n\n${livreTexto(m)}\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}`;
 }
 
-export function resumoTexto(m: MonthView, clt = false, hoje = todayISO()): string {
-  const [ano, mes] = m.key.split("-").map(Number);
-  const fim = m.status === "aberto" ? Math.max(0, Math.round((Date.parse(m.last) - Date.parse(hoje)) / 86400000)) : daysInMonth(ano, mes);
-  const st = m.status === "finalizado"
-    ? "finalizado"
-    : clt
-      ? fim === 0 ? "último dia do mês" : `${fim} ${fim === 1 ? "dia" : "dias"} até o fim do mês`
-      : `${m.diasUteisRestantes} ${m.diasUteisRestantes === 1 ? "dia útil restante" : "dias úteis restantes"}`;
-  const meta = m.metaBatida ? "meta batida" : `faltam ${money(m.precisoGanhar - m.ganhos)}`;
-  return [
-    `*${m.label}* · ${st}`,
-    ``,
-    clt ? `Entradas ${money(m.ganhos)}` : `Ganhos ${money(m.ganhos)} · preciso ${money(m.precisoGanhar)} (${meta})`,
-    `Recebido ${money(m.recebido)} · A receber ${money(m.aReceber)}`,
-    `Contas ${money(m.contas)} · Pago ${money(m.pago)} · A pagar ${money(m.aPagar)}`,
-    m.totalCartao ? `No cartão (vai para a fatura) ${money(m.totalCartao)}` : null,
-    m.comeco ? `Guardado ${money(m.guardado ?? 0)} · primeiro mês, conta o que você guardou` : `Guardado ${money(m.guardado ?? 0)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPct)})`,
-    ``,
-    livreTexto(m, hoje),
-  ].filter((x) => x !== null).join("\n");
+/** O resumo do mês: o livre em destaque e três linhas (entra, contas e gastos, guardar), como na tela do Mês. */
+export function resumoTexto(m: MonthView, metaGuardar = 0.3, hoje = todayISO(), whatsapp = false): string {
+  return textoResumo(dadosResumo(m, metaGuardar, hoje), whatsapp);
 }
 
 function contasTexto(m: MonthView): string {
@@ -514,7 +500,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro, d);
       if (it.tipo === "hoje") return hojeTexto(cur, today);
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
-      return resumoTexto(cur, clt, today);
+      return resumoTexto(cur, d.settings.metaGuardar, today);
     case "possoGastar": {
       // sem lançar nada: cabe no livre do mês? quanto fica por dia depois?
       const { livre } = livreDoMes(cur);
@@ -1569,7 +1555,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
     const cf = computeAll(datasetOf(d), today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
-    return { lines, changed: undo.length > 0, fm, recibos };
+    return { lines, changed: undo.length > 0, fm, recibos, metaGuardar: d.settings.metaGuardar };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind));
@@ -1603,6 +1589,15 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   await registrar(reply, out.recibos);
   // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
-  const zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
-  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  let zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
+  // só o resumo: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto com as linhas em destaque)
+  const soResumo = lista.length === 1 && lista[0].kind === "consulta" && (!lista[0].tipo || lista[0].tipo === "resumo");
+  let resumo: RunResult["resumo"];
+  if (soResumo && opts.source === "whatsapp" && out.fm) {
+    const dados = dadosResumo(out.fm, out.metaGuardar, today);
+    const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
+    resumo = { dados, legenda: `${antes}${legendaResumo(dados)}` };
+    zap = `${antes}${textoResumo(dados, true)}${posfacio ? `\n\n${posfacio}` : ""}`;
+  }
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

@@ -10,6 +10,7 @@ import { detalheRecibo, tituloRecibos } from "./reciboTexto";
 import { marcaDe } from "./marcas";
 import { visualDe } from "./categorias";
 import { ICONES_CAT } from "@/components/CatIcon";
+import type { ResumoDados } from "./resumoMes";
 
 // As cores do tema escuro do app
 const C = {
@@ -20,6 +21,7 @@ const C = {
   apagado: "#9A9AA3",
   verde: "#2DBE86",
   violeta: "#8F75FF",
+  vermelho: "#FF6B6B",
 };
 const COR_CAT: Record<string, string> = {
   verde: "#40C057", laranja: "#FD7E14", azul: "#339AF0", anil: "#5C7CFA", ciano: "#22B8CF", vermelho: "#FA5252",
@@ -198,5 +200,56 @@ export async function cartaoPng(recibos: Recibo[], faixa?: FaixaCartao): Promise
   if (!recibos.length) throw new Error("sem lançamentos para o cartão");
   const el = recibos.length === 1 ? await UmCartao({ r: recibos[0], faixa }) : await Lista({ recibos, faixa });
   const res = new ImageResponse(el, { width: LARGURA, height: alturaDe(recibos, Boolean(faixa)), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── o resumo do mês em imagem ─────────
+
+/** O cartão do resumo: o mês, o livre em destaque (com o por dia e a barra) e as três linhas da tela do Mês. */
+function CartaoResumo({ r }: { r: ResumoDados }) {
+  const neg = r.valor < 0;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Poppins", padding: "28px 32px 20px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+        <span style={{ fontSize: 30, lineHeight: "40px", fontWeight: 600, color: C.texto }}>{r.mes}</span>
+        <span style={{ fontSize: 22, lineHeight: "40px", color: C.apagado }}>{r.quando}</span>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 18, flexShrink: 0 }}>
+        <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r.rotulo}</span>
+        <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: neg ? C.vermelho : C.texto }}>{brl(r.valor)}</span>
+        {r.porDia ? <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r.porDia}</span> : null}
+      </div>
+      {r.barra != null ? (
+        <div style={{ display: "flex", height: 12, borderRadius: 6, background: C.linha, marginTop: 16, flexShrink: 0 }}>
+          <div style={{ display: "flex", width: `${(r.barra * 100).toFixed(1)}%`, height: 12, borderRadius: 6, background: C.violeta }} />
+        </div>
+      ) : null}
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
+        {r.linhas.map((l, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "center", gap: 18, padding: "18px 0", borderTop: `2px solid ${C.linha}`, flexShrink: 0 }}>
+            <div style={MIOLO}>
+              <span style={{ ...UMA_LINHA, fontSize: 27, lineHeight: "38px", fontWeight: 600, color: C.texto }}>{l.rotulo}</span>
+              <span style={{ ...UMA_LINHA, fontSize: 21, lineHeight: "30px", color: C.apagado }}>{l.sub || " "}</span>
+            </div>
+            <span style={{ fontSize: 29, lineHeight: "38px", fontWeight: 700, color: C.texto, flexShrink: 0 }}>{brl(l.valor)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A altura do cartão do resumo: cada parte tem altura fixa. */
+function alturaResumo(r: ResumoDados): number {
+  const topo = 28 + 40;
+  const livre = 18 + 34 + 66 + (r.porDia ? 34 : 0);
+  const barra = r.barra != null ? 16 + 12 : 0;
+  const linhas = 16 + r.linhas.length * (18 + 38 + 30 + 18 + 2);
+  return topo + livre + barra + linhas + 20;
+}
+
+/** O PNG do resumo do mês. */
+export async function resumoPng(r: ResumoDados): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoResumo r={r} />, { width: LARGURA, height: alturaResumo(r), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }

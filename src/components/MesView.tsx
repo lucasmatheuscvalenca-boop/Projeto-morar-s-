@@ -161,7 +161,10 @@ export async function MesView({ mes }: { mes: string }) {
   const gastosHoje = [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaDoGasto(b) === hoje);
   const gastoHoje = gastosHoje.reduce((a, b) => a + b.valor, 0);
   const dias = diasAteFim(m, hoje);
+  // o limite de hoje é fixo no dia (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim"
+  // é o livre de agora dividido pelos mesmos dias: cai na hora a cada gasto
   const orcHoje = dias > 0 ? Math.max(0, (livre + gastoHoje) / dias) : 0;
+  const porDiaAgora = dias > 0 ? Math.max(0, livre / dias) : 0;
   const pctLivre = inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : 0;
   const pctHoje = orcHoje > 0 ? Math.min(1, gastoHoje / orcHoje) : gastoHoje > 0 ? 1 : 0;
   const nadaHoje = doc.atividade.nadaEm === hoje;
@@ -362,7 +365,7 @@ export async function MesView({ mes }: { mes: string }) {
             {Math.abs(livre) < 100000 && <Carteira className="cv-carteira" />}
             <div className="cv-rot">Livre no mês</div>
             <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero></div>
-            {dias > 0 && <div className="cv-pordia num"><V v={orcHoje} /> por dia até o fim</div>}
+            {dias > 0 && <div className="cv-pordia num">{livre < -0.004 ? "Sem folga até o fim do mês" : <><V v={porDiaAgora} /> por dia até o fim</>}</div>}
             {m.comeco && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
             <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
             <div className="cv-atalhos">
@@ -578,7 +581,7 @@ export async function MesView({ mes }: { mes: string }) {
             className="o-3"
             id="mes:saldo"
             titulo="Saldo até o fim do mês"
-            sub={projecao.negativoEm ? <span className="neg">fica negativo dia {ddmm(projecao.negativoEm.data)}</span> : `mais apertado: ${ddmm(projecao.menor.data)}`}
+            sub={projecao.negativoEm ? <span className="neg">fica negativo dia {ddmm(projecao.negativoEm.data)}</span> : `mais apertado: ${projecao.menor.data === hoje ? "hoje" : ddmm(projecao.menor.data)}`}
             valor={<V v={projecao.fim.saldo} />}
             neg={projecao.fim.saldo < 0}
           >

@@ -1394,3 +1394,14 @@ button.linkbtn { border: 0; background: none; padding: 0; font-family: inherit; 
 .ag-ic.lembrete { background: var(--warn-soft); color: var(--warn); }
 .ag-vazio { padding: 10px 2px; }
 .ag-add { color: var(--tint); font-weight: 600; padding: 12px 2px; cursor: pointer; }
+
+/* saldo até o fim do mês: o desenho na largura real (letras sempre do mesmo tamanho) e os valores em texto */
+.saldo-dias .sd-topo { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.saldo-dias .sd-topo span { display: flex; flex-direction: column; min-width: 0; }
+.saldo-dias .sd-topo span:last-child { text-align: right; }
+.saldo-dias .sd-topo small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.saldo-dias .sd-topo .neg { color: var(--bad); }
+.saldo-dias .sd-caixa { width: 100%; overflow: hidden; }
+.saldo-dias .sd-caixa svg { width: 100%; height: 120px; display: block; overflow: visible; }
+.saldo-dias .sd-rot { font-size: 12px; font-weight: 600; fill: var(--text); font-family: var(--font-num); }
+.saldo-dias .sd-datas { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
