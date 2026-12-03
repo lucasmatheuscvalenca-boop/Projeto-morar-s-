@@ -689,7 +689,8 @@ export async function saveLembretesAction(f: FormData) {
   const apelido = str(f, "apelido").replace(/[*_~`<>]/g, "").trim().slice(0, 30);
   await mutate((d) => {
     d.lembretes.modo = modo;
-    d.lembretes.whatsapp = f.get("whatsapp") === "on";
+    // avisos só pelo celular: o WhatsApp só responde (a Meta cobra as mensagens que o app manda sozinho)
+    d.lembretes.whatsapp = false;
     if (ab === "off") d.lembretes.semResumo = true;
     else if (hm && Number(hm[1]) >= 5 && Number(hm[1]) <= 11) {
       d.lembretes.semResumo = false;
@@ -996,25 +997,6 @@ export async function removeSttAction() {
     delete d.secrets.sttKey;
   });
   done();
-}
-
-// ───────── WhatsApp: o app puxa conversa ─────────
-
-export async function modeloWhatsappAction(_: { msg?: string; erro?: string } | undefined, f: FormData) {
-  await exigirAdmin();
-  const { criarModelo, statusModelo } = await import("@/lib/whatsapp");
-  const cfg = waConfig(await readDoc());
-  try {
-    const status = str(f, "acao") === "verificar" ? await statusModelo(cfg) : await criarModelo(cfg);
-    await mutate((d) => {
-      d.whatsapp.modelo = { nome: "meu_banqueiro_aviso", status, checadoEm: new Date().toISOString() };
-    });
-    done();
-    const txt: Record<string, string> = { APPROVED: "Aprovado pela Meta.", PENDING: "Enviado. A Meta costuma aprovar em minutos ou poucas horas.", REJECTED: "A Meta recusou o modelo." };
-    return { msg: txt[status] ?? `Situação: ${status}` };
-  } catch (e) {
-    return { erro: `A Meta respondeu: ${e instanceof Error ? e.message : e}` };
-  }
 }
 
 // ───────── ajuste dos meses (o dinheiro conta no mês em que cai na conta) ─────────

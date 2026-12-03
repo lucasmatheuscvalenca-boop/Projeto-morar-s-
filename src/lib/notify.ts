@@ -9,7 +9,6 @@ import { ADMIN, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { contaNova } from "./lembretes";
 import { perfilDe } from "./perfil";
 import { nomeCurto } from "./beneficio";
-import { enviarProativo } from "./whatsapp";
 import { registrarErro } from "./erros";
 import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
@@ -235,18 +234,9 @@ export async function runDaily(today: string): Promise<{ enviados: string[]; apa
       aparelhos = Math.max(aparelhos, n);
     }
   }
-  // Bom dia pelo WhatsApp com o mesmo conteúdo (se ligado em Ajustes)
-  let whatsapp = false;
-  const doc = await readDoc();
-  const chave = `bomdia:${today}`;
-  if ((await usuarioAtual()) === ADMIN && doc.lembretes.whatsapp && novos.length && !doc.sent.includes(chave)) {
-    const texto = ["Bom dia! Seu banqueiro aqui.", ...novos.map((p) => `• ${p.payload.title}: ${p.zap ?? p.payload.body}`), 'Para marcar uma conta como paga, mande "paguei" e o nome dela.'].join("\n");
-    whatsapp = await enviarProativo(waConfig(doc), doc.whatsapp, texto).catch((e) => {
-      void registrarErro("whatsapp: bom dia", e);
-      return false;
-    });
-    if (whatsapp) await markSent(chave);
-  }
+  // O WhatsApp só responde ao que a pessoa manda (mensagem que o app manda sozinho a Meta cobra):
+  // avisos e lembretes chegam só pelas notificações do celular, que não têm custo.
+  const whatsapp = false;
   return { enviados, aparelhos, whatsapp };
 }
 

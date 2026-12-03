@@ -56,12 +56,12 @@ test("Cartão: fatura que já fechou e ainda não venceu fica no mês do vencime
 });
 
 test("Extrato: Pix para pessoas, dinheiro guardado, fatura e transferências entre contas não viram gasto", async () => {
-  const { gastosNovosDoMes } = await import("../src/lib/extrato");
+  const { compararComAnotados } = await import("../src/lib/extrato");
   const l = (descricao: string, valor: number, tipo: string, entrada = false) => ({ data: "2026-11-10", descricao, valor, entrada, tipo });
-  const gastos = gastosNovosDoMes(
+  const gastos = compararComAnotados(
     [l("Mercado Boa Vista", 230.55, "compra"), l("Ana Souza", 1500, "pix_pessoa"), l("Caixinha", 2000, "investimento"), l("Fatura Nubank", 640, "fatura_cartao"), l("Maria (outra conta)", 300, "transferencia_propria"), l("Salário", 1800, "entrada", true)],
     T, [], [],
-  );
+  ).novos;
   assert.deepEqual(gastos.map((g) => g.descricao), ["Mercado Boa Vista"]);
 });
 

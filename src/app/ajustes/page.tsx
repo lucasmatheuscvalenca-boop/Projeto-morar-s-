@@ -14,7 +14,7 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MinhaSenhaForm, ModeloForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
+import { AiForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { calcularUso } from "@/lib/redis";
@@ -179,7 +179,6 @@ export default async function Ajustes() {
               </select>
             </label>
             <label className="field"><span>Como o banqueiro te chama</span><input className="input" name="apelido" defaultValue={doc.apelido ?? ""} placeholder="seu nome ou apelido" maxLength={30} /></label>
-            {admin && <label className="check"><input type="checkbox" name="whatsapp" defaultChecked={Boolean(doc.lembretes.whatsapp)} /> Mandar também pelo WhatsApp o bom dia com as contas e os resumos</label>}
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">
@@ -248,16 +247,7 @@ export default async function Ajustes() {
             <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
             <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
           </details>
-          {waConectado && (
-            <div className="stack" style={{ gap: 6 }}>
-              <b>O banqueiro puxar conversa</b>
-              <div className="muted">
-                Para mandar o bom dia, as contas do dia e os resumos quando você não escreveu nas últimas 24 horas, a Meta exige um modelo de mensagem aprovado.
-                {" "}Situação: <b>{doc.whatsapp.modelo ? ({ APPROVED: "aprovado", PENDING: "em análise", REJECTED: "recusado" } as Record<string, string>)[doc.whatsapp.modelo.status] ?? doc.whatsapp.modelo.status : "ainda não pedido"}</b>.
-              </div>
-              <ModeloForm status={doc.whatsapp.modelo?.status ?? null} />
-            </div>
-          )}
+          <div className="small muted">O WhatsApp só responde ao que vocês mandarem. Avisos e lembretes chegam pelas notificações do celular, que não têm custo (mensagem que o app manda sozinho pelo WhatsApp a Meta cobra).</div>
           <details>
             <summary className="linkbtn">O que posso mandar</summary>
             <div className="reply" style={{ marginTop: 8 }}>{AJUDA.replace(/[*_]/g, "")}</div>

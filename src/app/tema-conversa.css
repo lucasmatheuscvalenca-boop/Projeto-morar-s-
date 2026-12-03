@@ -22,11 +22,12 @@
   --accent: #7C5CFF;
   --accent-ink: #5B3FD9;
   --accent-soft: #EEE9FF;
-  --good: #1F9D6B;
-  --good-soft: rgba(31, 157, 107, 0.12);
-  --bad: #E5484D;
-  --bad-strong: #D8343A;
-  --bad-soft: rgba(229, 72, 77, 0.1);
+  /* verde e vermelho um tom mais escuros: contraste acima de 4,5 no branco e no fundo cinza (texto pequeno legível) */
+  --good: #137B55;
+  --good-soft: rgba(19, 123, 85, 0.12);
+  --bad: #CC2F35;
+  --bad-strong: #C42A30;
+  --bad-soft: rgba(204, 47, 53, 0.1);
   --purple: #7C5CFF;
   --purple-soft: #EEE9FF;
   --bar-bg: rgba(244, 244, 246, 0.88);

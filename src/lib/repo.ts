@@ -281,6 +281,7 @@ export const ops = {
     delete d.settings.diaFixo;
     delete d.extrato;
     delete d.revisaoExtrato;
+    delete d.duvidasExtrato;
     delete d.cartaoPendente;
     delete d.confirmarVR;
     // começou de novo hoje: se for depois do dia 15, este mês conta o que guardar de fato e os 30% valem a partir do próximo

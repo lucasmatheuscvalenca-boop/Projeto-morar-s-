@@ -160,7 +160,8 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
     const g = grupos.get(k) ?? { nome: capitalize(chave), tipo: entrada ? ("entrada" as const) : ("saida" as const), natureza, ocorrencias: [] };
     g.ocorrencias.push({ data, valor });
     grupos.set(k, g);
-    if (!["fatura_cartao", "investimento"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(desc.slice(0, 60)), valor, entrada });
+    const legivel = /[a-zà-ú]/.test(desc) ? desc : desc.toLowerCase();
+    if (!["fatura_cartao", "investimento"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(legivel.slice(0, 60)), valor, entrada });
   }
   return { grupos: [...grupos.values()], lancamentos };
 }
@@ -197,41 +198,85 @@ export function csvParaTexto(csv: string): string {
 
 const IGNORAR_GASTO = /\b(fatura|cartao de credito|pagamento de fatura|aplicacao|resgate|investimento|poupanca|cdb|transferencia entre contas|mesma titularidade)\b/;
 
+/** Os meses cujos gastos o extrato lança: o de hoje e, nos 10 primeiros dias, também o que acabou. */
+export function mesesDoExtrato(hoje: string): string[] {
+  const mes = hoje.slice(0, 7);
+  if (Number(hoje.slice(8, 10)) > 10) return [mes];
+  const [y, m] = mes.split("-").map(Number);
+  const ant = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  return [ant, mes];
+}
+
+export interface AnotadoParecido {
+  /** o que está no extrato */
+  l: LancamentoExtrato;
+  /** o que já estava anotado no app, com o mesmo valor */
+  anotado: { conta: string; dia: number | null };
+}
+export interface ComparacaoExtrato {
+  /** não estavam anotados: entram no mês */
+  novos: LancamentoExtrato[];
+  /** mesmo valor e o mesmo nome (ou nome parecido): já estavam anotados */
+  jaAnotados: AnotadoParecido[];
+  /** mesmo valor e dia perto, mas com outro nome: o app pergunta antes */
+  duvidas: AnotadoParecido[];
+}
+
+/** Nome parecido: igual, um dentro do outro, ou a primeira palavra (de 3 letras ou mais) em comum. */
+function nomeParecido(a: string, b: string): boolean {
+  const x = fold(a).replace(PREFIXOS, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const y = fold(b).replace(PREFIXOS, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  if (!x || !y) return false;
+  if (x === y || (x.length >= 3 && y.includes(x)) || (y.length >= 3 && x.includes(y))) return true;
+  const px = x.split(" ").filter((w) => w.length >= 3);
+  const py = new Set(y.split(" ").filter((w) => w.length >= 3));
+  return px.some((w) => py.has(w));
+}
+
 /**
- * Os gastos deste mês que estão no extrato e ainda não foram anotados: vão para o mês, sem repetir.
- * Fica de fora o que entrou como conta fixa, a fatura do cartão, aplicações e o que já está lançado
- * (mesmo valor com data parecida, ou o mesmo nome e valor).
- * Cada anotação cobre um só lançamento do extrato: dois cafés iguais no mesmo dia, com um só anotado,
- * fazem entrar o outro. Duas linhas iguais no próprio extrato são duas compras.
+ * Compara os gastos do extrato com o que já está anotado (o de hoje e, no começo do mês, o mês que acabou).
+ * Cada anotação cobre um só lançamento do extrato. Mesmo valor e nome parecido: já anotado. Mesmo valor e dia
+ * perto (até 3 dias), mas outro nome: dúvida (o app pergunta). O resto é novo. Fica de fora o que não é gasto
+ * (Pix para pessoas, fatura, aplicações, entre contas) e as contas fixas.
  */
-export function gastosNovosDoMes(
+export function compararComAnotados(
   lancs: LancamentoExtrato[],
   hoje: string,
-  jaLancados: { dia: number | null; valor: number; conta: string }[],
+  jaLancados: { mes: string; dia: number | null; valor: number; conta: string }[],
   nomesFixos: string[],
-): LancamentoExtrato[] {
-  const mes = hoje.slice(0, 7);
+): ComparacaoExtrato {
+  const meses = mesesDoExtrato(hoje);
   const fixos = nomesFixos.map((n) => fold(n).trim());
-  const livres = jaLancados.map((b) => ({ ...b, nome: fold(b.conta), usado: false }));
-  const out: LancamentoExtrato[] = [];
+  const livres = jaLancados.map((b) => ({ ...b, usado: false }));
+  const out: ComparacaoExtrato = { novos: [], jaAnotados: [], duvidas: [] };
+  // primeiro os que batem pelo nome (para uma anotação não ser "gasta" numa dúvida antes da hora)
+  const pendentes: LancamentoExtrato[] = [];
   for (const l of lancs) {
-    if (l.entrada || !l.data.startsWith(mes) || l.valor <= 0) continue;
+    if (l.entrada || l.valor <= 0 || !meses.includes(l.data.slice(0, 7))) continue;
     if (l.tipo && NAO_E_GASTO.has(l.tipo)) continue;
     const nome = fold(l.descricao);
     if (IGNORAR_GASTO.test(nome)) continue;
     if (fixos.some((f) => f && (nome.includes(f) || f.includes(nome)))) continue;
+    pendentes.push(l);
+  }
+  const perto = (b: (typeof livres)[number], l: LancamentoExtrato) => b.dia == null || Math.abs(b.dia - Number(l.data.slice(8, 10))) <= 3;
+  const candidatos = (l: LancamentoExtrato) => livres.filter((b) => !b.usado && b.mes === l.data.slice(0, 7) && Math.abs(b.valor - l.valor) < 0.01 && perto(b, l));
+  const resto: LancamentoExtrato[] = [];
+  for (const l of pendentes) {
+    const b = candidatos(l).find((x) => nomeParecido(x.conta, l.descricao));
+    if (b) {
+      b.usado = true;
+      out.jaAnotados.push({ l, anotado: { conta: b.conta, dia: b.dia } });
+    } else resto.push(l);
+  }
+  for (const l of resto) {
     const dia = Number(l.data.slice(8, 10));
-    const mesmoValor = (b: (typeof livres)[number]) => !b.usado && Math.abs(b.valor - l.valor) < 0.01;
-    // primeiro o mesmo nome; depois a data parecida; por último o anotado sem dia
-    const par =
-      livres.find((b) => mesmoValor(b) && b.nome === nome) ??
-      livres.find((b) => mesmoValor(b) && b.dia != null && Math.abs(b.dia - dia) <= 2) ??
-      livres.find((b) => mesmoValor(b) && b.dia == null);
-    if (par) {
-      par.usado = true;
-      continue;
-    }
-    out.push(l);
+    const b = candidatos(l).sort((x, y) => Math.abs((x.dia ?? dia) - dia) - Math.abs((y.dia ?? dia) - dia))[0];
+    if (b) {
+      b.usado = true;
+      out.duvidas.push({ l, anotado: { conta: b.conta, dia: b.dia } });
+    } else out.novos.push(l);
   }
   return out;
 }
+

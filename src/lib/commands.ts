@@ -1,7 +1,7 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
 import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
-import { gastosNovosDoMes, lerExtratoCompleto, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
+import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
 import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
 import { computeAll, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
@@ -294,6 +294,37 @@ function resumoRevisao(itens: { n: number; grupo: "conta" | "ganho"; texto: stri
 
 const CONFIRMA = /^(sim|isso|ok|certo|ta certo|esta certo|tudo certo|ta tudo certo|esta tudo certo|pode|pode ser|confirmo|perfeito|correto|beleza|blz|tudo fixo|e tudo fixo|sao fixos|todos)[\s!.]*$/;
 const TIRA = /\b(tira|tirar|tire|remove|remover|remova|apaga|apagar|apague|exclui|excluir|exclua)\b|\bnao (e|sao) fix/;
+
+/** Um gasto do extrato no formato do Mês (pago, com o dia e a categoria que o Claude deu, se for diferente da do nome). */
+function gastoDoExtrato(g: { data: string; descricao: string; valor: number; categoria?: string }, banco?: string) {
+  return {
+    month: g.data.slice(0, 7), conta: g.descricao, dia: Number(g.data.slice(8, 10)), valor: g.valor, pago: true, origem: "extrato" as const,
+    ...(banco ? { banco } : {}),
+    ...(g.categoria && g.categoria !== "Outros" && g.categoria !== categorizar(g.descricao) ? { categoria: g.categoria } : {}),
+  };
+}
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/** "Padaria R$ 18,50 (01/12), Uber R$ 23,90 (01/12) e mais 3"; ou um por linha. */
+function listaGastos(xs: { data: string; descricao: string; valor: number }[], max = 6, linhas = false): string {
+  const it = xs.slice(0, max).map((x) => `${x.descricao} ${money(x.valor)} (${ddmm(x.data)})`);
+  const resto = xs.length > max ? `e mais ${xs.length - max}` : "";
+  if (linhas) return [...it, resto].filter(Boolean).map((x) => `• ${x}`).join("\n");
+  return it.join(", ") + (resto ? ` ${resto}` : "");
+}
+
+const DUV_MESMO = /^(sim|s|isso|e o mesmo|eh o mesmo|sao os mesmos|e mesmo|o mesmo|os mesmos|mesmo|mesmos|ja anotei|ja estava|ja estavam|ok|certo|pode deixar|deixa)[\s!.]*$/;
+const DUV_OUTRO = /^(nao|n|nao e|nao e o mesmo|nao sao|nao sao os mesmos|e outro|sao outros|outro|outros|lanca|lancar|lance|pode lancar|lanca todos|lanca tudo|lanca eles|lanca os dois|lanca os tres)[\s!.]*$/;
+/** Resposta às dúvidas do extrato: os números a lançar (vazio = eram os mesmos). null = não é sobre isso. */
+export function responderDuvidas(text: string, itens: { n: number }[]): { lancar: number[] } | null {
+  const f = fold(text).replace(/[,;]/g, " ").replace(/\s+/g, " ").trim();
+  if (DUV_MESMO.test(f)) return { lancar: [] };
+  if (DUV_OUTRO.test(f)) return { lancar: itens.map((i) => i.n) };
+  const nums = [...f.matchAll(/\b(\d{1,2})\b/g)].map((m) => Number(m[1])).filter((n) => itens.some((i) => i.n === n));
+  if (!nums.length) return null;
+  if (/\b(lanca|lancar|lance|outro|outra|outros|diferente|nao e)\b/.test(f)) return { lancar: [...new Set(nums)] };
+  if (/\bmesmo|mesma|mesmos|ja anotei|ja estava\b/.test(f)) return { lancar: itens.map((i) => i.n).filter((n) => !nums.includes(n)) };
+  return null;
+}
 
 /** Resposta à conferência do extrato: "sim" fecha; "tira o 3" (ou o nome) tira do cadastro. null = não é sobre isso. */
 function responderRevisao(text: string, rev: NonNullable<Doc["revisaoExtrato"]>): { tirar: number[] } | { ok: true } | null {
@@ -1122,6 +1153,36 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       d.listaPendente = undefined;
     });
   }
+  // dúvidas do extrato (mesmo valor de algo anotado, outro nome): "é o mesmo", "lança" ou "lança o 2"
+  const duv = doc.duvidasExtrato;
+  if (!opts.anexo && !opts.intents && duv?.itens.length && Date.now() - Date.parse(duv.em) < 3 * 86400000) {
+    const resp = responderDuvidas(text, duv.itens);
+    if (resp) {
+      const r = await mutate((d) => {
+        const atual = d.duvidasExtrato;
+        delete d.duvidasExtrato;
+        if (!atual) return { lancados: [] as NonNullable<Doc["duvidasExtrato"]>["itens"], total: 0, livre: "" };
+        const lancados = atual.itens.filter((i) => resp.lancar.includes(i.n));
+        const undo: UndoOp[] = [];
+        for (const g of lancados) undo.push(...ops.addBill(d, gastoDoExtrato(g, atual.banco)));
+        if (undo.length) {
+          ops.log(d, opts.source, `Extrato: ${lancados.length} ${lancados.length === 1 ? "gasto lançado" : "gastos lançados"} depois da conferência`, undo);
+          ops.atividade(d);
+        }
+        const c = computeAll(datasetOf(d), today);
+        const cur = c.overview.atual ?? c.months[c.months.length - 1];
+        return { lancados, total: atual.itens.length, livre: cur ? livreTexto(cur, today) : "" };
+      });
+      const reply = r.lancados.length
+        ? `Lancei ${r.lancados.length === 1 ? "o gasto" : `os ${r.lancados.length} gastos`}: ${listaGastos(r.lancados)}.${r.lancados.length < r.total ? " Os outros eu deixei como já anotados." : ""}${r.livre ? `\n\n${r.livre}` : ""}`
+        : `Certo, ${r.total === 1 ? "era o mesmo" : "eram os mesmos"}. Não lancei nada de novo.`;
+      const agora = new Date().toISOString();
+      await mutate((d) => {
+        d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+      });
+      return { reply, changed: r.lancados.length > 0, headline: r.lancados.length ? `Lançou ${r.lancados.length} do extrato` : "", intents: [], claude: false };
+    }
+  }
   const rev = doc.revisaoExtrato;
   if (!opts.anexo && !opts.intents && rev?.itens.length && Date.now() - Date.parse(rev.em) < 3 * 86400000) {
     const resp = responderRevisao(text, rev);
@@ -1278,6 +1339,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   let vrDoExtrato = false;
   let posMarcar: (() => Promise<string[]>) | null = null;
   let posGastos = "";
+  let linhaDuvidasPos = "";
   let linhaRecebidos = "";
   if (gruposExtrato) {
     const grupos = gruposExtrato;
@@ -1300,14 +1362,31 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         }
         novos.push(it);
       }
-      // os gastos deste mês que estão no extrato e ainda não foram anotados (sem repetir)
+      // os gastos do extrato (deste mês e, no começo do mês, do que acabou) comparados com o que já está anotado:
+      // o que não está anotado entra; mesmo valor e nome parecido já estava; mesmo valor com outro nome, pergunta
       const mesHoje = monthKeyOf(today);
-      const jaLancados = [...cur.avulsas.filter((b) => !b.fatura), ...cur.comprasCartao, ...d.bills.filter((b) => b.repasse && b.month === cur.key)].map((b) => ({ dia: b.dia as number | null, valor: b.valor, conta: b.conta }));
+      const mesesG = mesesDoExtrato(today).filter((mk) => mk === mesHoje || c.months.some((v) => v.key === mk));
+      const jaLancados = mesesG.flatMap((mk) => {
+        const mv = c.months.find((v) => v.key === mk);
+        if (!mv) return [];
+        return [...mv.avulsas.filter((b) => !b.fatura), ...mv.comprasCartao, ...d.bills.filter((b) => b.repasse && b.month === mk)].map((b) => ({ mes: mk, dia: b.dia as number | null, valor: b.valor, conta: b.conta }));
+      });
       const fixos = [...d.recurring.map((r) => r.conta), ...novos.flatMap((i) => (i.kind === "contaFixa" ? [i.conta] : []))];
-      const gastos = gastosNovosDoMes(lancsExtrato, today, jaLancados, fixos);
+      const noMes = (l: { data: string }) => mesesG.includes(l.data.slice(0, 7));
+      const cmp = compararComAnotados(lancsExtrato, today, jaLancados, fixos);
+      const gastos = cmp.novos.filter(noMes);
       const undoG: UndoOp[] = [];
-      for (const g of gastos) undoG.push(...ops.addBill(d, { month: mesHoje, conta: g.descricao, dia: Number(g.data.slice(8, 10)), valor: g.valor, pago: true, origem: "extrato", ...(bancoExtrato ? { banco: bancoExtrato } : {}), ...(g.categoria && g.categoria !== "Outros" && g.categoria !== categorizar(g.descricao) ? { categoria: g.categoria } : {}) }));
-      if (undoG.length) ops.log(d, opts.source, `Extrato: ${gastos.length} gastos de ${monthName(mesHoje).toLowerCase()} lançados`, undoG);
+      for (const g of gastos) undoG.push(...ops.addBill(d, gastoDoExtrato(g, bancoExtrato ?? undefined)));
+      if (undoG.length) ops.log(d, opts.source, `Extrato: ${gastos.length} ${gastos.length === 1 ? "gasto lançado" : "gastos lançados"}`, undoG);
+      const duvidas = cmp.duvidas.filter((x) => noMes(x.l));
+      if (duvidas.length) {
+        d.duvidasExtrato = {
+          em: agora,
+          ...(bancoExtrato ? { banco: bancoExtrato } : {}),
+          itens: duvidas.map((x, i) => ({ n: i + 1, data: x.l.data, descricao: x.l.descricao, valor: x.l.valor, ...(x.l.categoria ? { categoria: x.l.categoria } : {}), anotado: x.anotado.conta, diaAnotado: x.anotado.dia })),
+        };
+      } else delete d.duvidasExtrato;
+      const jaAnotados = cmp.jaAnotados.filter((x) => noMes(x.l)).map((x) => x.l);
       // as contas fixas que aparecem pagas no extrato deste mês
       const pagas = (d.extrato?.grupos ?? [])
         .filter((g) => g.tipo === "saida" && !["fatura_cartao", "transferencia_propria", "investimento", "compra"].includes(g.natureza) && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)))
@@ -1323,7 +1402,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       // os ganhos que o extrato mostra que já caíram este mês
       // (dinheiro que volta de aplicação ou de outra conta sua não é ganho)
       const recebidos = (d.extrato?.grupos ?? []).filter((g) => g.tipo === "entrada" && !["transferencia_propria", "investimento"].includes(g.natureza) && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)));
-      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), pagas, naoGasto, recebidos };
+      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, listaGastos: gastos, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), jaAnotados, duvidas: d.duvidasExtrato?.itens ?? [], pagas, naoGasto, recebidos };
     });
     const nomesPix = [...new Set(prep.naoGasto.pix.map((l) => l.descricao))];
     const partesFora = [
@@ -1335,7 +1414,24 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const linhaFora = partesFora.length
       ? `Não contei como gasto: ${partesFora.length > 1 ? `${partesFora.slice(0, -1).join(", ")} e ${partesFora[partesFora.length - 1]}` : partesFora[0]}.${prep.naoGasto.pix.length ? ` Se algum Pix foi gasto, mande, por exemplo: *gastei ${Math.round(prep.naoGasto.pix[0].valor)} com ${prep.naoGasto.pix[0].descricao.split(" ")[0]}*.` : ""}`
       : "";
-    const linhaGastos = [prep.gastos ? `Lancei ${prep.gastos} ${prep.gastos === 1 ? "gasto" : "gastos"} de ${monthName(monthKeyOf(today)).toLowerCase()} que ainda não estavam anotados (${money(prep.totalGastos)}).` : "", linhaFora].filter(Boolean).join(" ");
+    const mesesDosGastos = [...new Set(prep.listaGastos.map((g) => monthName(g.data.slice(0, 7)).toLowerCase()))];
+    const linhaGastos = [
+      prep.gastos ? `Lancei ${prep.gastos} ${prep.gastos === 1 ? "gasto" : "gastos"} de ${mesesDosGastos.join(" e ")} que ainda não ${prep.gastos === 1 ? "estava anotado" : "estavam anotados"} (${money(prep.totalGastos)}):\n${listaGastos(prep.listaGastos, 10, true)}` : "",
+      prep.jaAnotados.length ? `Já estavam anotados, então não lancei de novo:\n${listaGastos(prep.jaAnotados, 10, true)}` : "",
+      linhaFora,
+    ].filter(Boolean).join("\n\n");
+    // mesmo valor de algo anotado, mas outro nome: pergunta antes de lançar
+    const linhaDuvidas = prep.duvidas.length
+      ? [
+          prep.duvidas.length === 1
+            ? "Fiquei em dúvida em um: o valor bate com algo que você já anotou, mas o nome é outro."
+            : `Fiquei em dúvida em ${prep.duvidas.length}: o valor bate com algo que você já anotou, mas o nome é outro.`,
+          ...prep.duvidas.map((i) => `${i.n}. ${ddmm(i.data)} · ${i.descricao} · ${money(i.valor)} (você anotou “${i.anotado}”${i.diaAnotado ? ` no dia ${i.diaAnotado}` : ""})`),
+          prep.duvidas.length === 1
+            ? "É o mesmo? Responda *é o mesmo* (não lanço) ou *lança* (é outro gasto)."
+            : "São os mesmos? Responda *são os mesmos* (não lanço), *lança* (são outros) ou, por exemplo, *lança o 2*.",
+        ].join("\n")
+      : "";
     // marca como pagas neste mês as contas fixas que o extrato mostra pagas
     const marcarRecebidos = async () => {
       if (!prep.recebidos.length) return [] as string[];
@@ -1376,18 +1472,24 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (!prep.novos.length) {
       const pagas = await marcarPagas();
       const extra = [linhaGastos, pagas.length ? `Marquei como pagas este mês: ${pagas.join(", ")}.` : "", linhaRecebidos].filter(Boolean).join(" ");
+      // extrato só dos últimos dias (para anotar o que faltou): não pede os meses anteriores
+      const doDia = prep.gastos > 0 || prep.jaAnotados.length > 0 || prep.duvidas.length > 0;
       const reply =
         prep.meses.length === 0
           ? "Não achei lançamentos com data e valor nesse arquivo. Se for um extrato, tente o PDF do banco ou um print mais nítido."
+          : doDia && !prep.ja.length
+            ? "Li o extrato e comparei com o que você já anotou."
           : prep.meses.length === 1
             ? `Li o extrato de ${listaMeses(prep.meses)}. Para eu achar as contas e os ganhos que se repetem todo mês, mande também os extratos dos meses anteriores (os últimos 3 é o ideal).`
             : `Li os extratos de ${listaMeses(prep.meses)}. ${prep.ja.length ? `O que se repete já estava cadastrado: ${prep.ja.slice(0, 8).join(", ")}.` : "Não achei contas nem ganhos que se repetem todo mês."} Se faltou alguma conta, escreva, por exemplo: *aluguel 1200 dia 5*.`;
-      const tudo = [reply, extra, prep.meses.length ? CONFERIR_SALDO : ""].filter(Boolean).join("\n\n");
+      const livreAgora = prep.gastos ? await readDoc().then((d) => { const c = computeAll(datasetOf(d), today); const cur = c.overview.atual ?? c.months[c.months.length - 1]; return cur ? livreTexto(cur, today) : ""; }) : "";
+      const tudo = [reply, extra, livreAgora, linhaDuvidas || (prep.meses.length ? CONFERIR_SALDO : "")].filter(Boolean).join("\n\n");
       await registrar(tudo);
-      return { reply: tudo, changed: Boolean(prep.gastos || pagas.length), headline: "", intents: [], claude: viaClaude };
+      return { reply: tudo, changed: Boolean(prep.gastos || pagas.length), headline: prep.gastos ? `Lançou ${prep.gastos} do extrato` : "", intents: [], claude: viaClaude };
     }
     posMarcar = marcarPagas;
     posGastos = linhaGastos;
+    linhaDuvidasPos = linhaDuvidas;
     intents = prep.novos;
     cabecalho = `Li os extratos de ${listaMeses(prep.meses)} e já montei o que se repete todo mês: entra no seu Mês e no Plano. Os gastos do dia a dia de meses passados eu não lancei.`;
     if (posGastos) cabecalho += ` ${posGastos}`;
@@ -1456,6 +1558,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (pagas.length) posfacio = `${posfacio ? `${posfacio}\n\n` : ""}Marquei como pagas este mês: ${pagas.join(", ")}.`;
     if (linhaRecebidos) posfacio = `${posfacio ? `${posfacio}\n\n` : ""}${linhaRecebidos}`;
     posfacio = `${posfacio ? `${posfacio}\n\n` : ""}${CONFERIR_SALDO}`;
+    if (linhaDuvidasPos) posfacio = `${posfacio}\n\n${linhaDuvidasPos}`;
   }
   if (vrDoExtrato) {
     // o VR veio do extrato: o valor e o dia precisam ser confirmados por ela

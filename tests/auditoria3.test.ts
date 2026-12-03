@@ -56,15 +56,15 @@ test("Sem internet: a mesma anotação mandada duas vezes entra uma vez só; se 
 });
 
 test("Extrato: duas compras iguais no mesmo dia entram as duas; a já anotada cobre só uma", async () => {
-  const { gastosNovosDoMes } = await import("../src/lib/extrato");
+  const { compararComAnotados } = await import("../src/lib/extrato");
   const cafe = { data: "2026-11-10", descricao: "Café Central", valor: 5, entrada: false, tipo: "compra" };
+  const novos = (ja: { dia: number; valor: number; conta: string }[]) => compararComAnotados([cafe, { ...cafe }], T, ja.map((x) => ({ ...x, mes: "2026-11" })), []).novos.length;
   // nada anotado: as duas linhas iguais do extrato são duas compras
-  assert.equal(gastosNovosDoMes([cafe, { ...cafe }], T, [], []).length, 2);
+  assert.equal(novos([]), 2);
   // um café anotado: entra o outro
-  assert.equal(gastosNovosDoMes([cafe, { ...cafe }], T, [{ dia: 10, valor: 5, conta: "café" }], []).length, 1);
+  assert.equal(novos([{ dia: 10, valor: 5, conta: "café" }]), 1);
   // mandou o mesmo extrato de novo (os dois já entraram): nada entra
-  const ja = [{ dia: 10, valor: 5, conta: "Café Central" }, { dia: 10, valor: 5, conta: "Café Central" }];
-  assert.equal(gastosNovosDoMes([cafe, { ...cafe }], T, ja, []).length, 0);
+  assert.equal(novos([{ dia: 10, valor: 5, conta: "Café Central" }, { dia: 10, valor: 5, conta: "Café Central" }]), 0);
 });
 
 test("Lembretes: sem a senha do agendamento, não roda", async () => {

@@ -230,6 +230,11 @@ export interface Doc {
   /** Lista grande colada na conversa, esperando "sim" para gravar (ou "tira o 2"). */
   listaPendente?: { em: string; intents: import("./parser").Intent[] };
   revisaoExtrato?: { em: string; itens: { n: number; grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] };
+  /**
+   * Gastos do extrato com o mesmo valor de algo já anotado, mas com outro nome: o app pergunta se é o mesmo
+   * antes de lançar ("é o mesmo", "lança" ou "lança o 2").
+   */
+  duvidasExtrato?: { em: string; banco?: string; itens: { n: number; data: string; descricao: string; valor: number; categoria?: string; anotado: string; diaAnotado: number | null }[] };
   /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */
   extrato?: ExtratoLido;
 }
