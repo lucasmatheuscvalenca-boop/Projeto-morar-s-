@@ -66,6 +66,8 @@ export type Intent =
   /** Dinheiro de passagem: "os 368 do Lucas são para o meu pai" (entrou e sai para outra pessoa; não conta) */
   | { kind: "repasse"; valor: number | null; de: string | null; para: string | null }
   | { kind: "desfazer" }
+  /** "foi ontem", "uber e lanche foram ontem", "o pix foi dia 2": o gasto anotado no dia errado vai para o dia certo */
+  | { kind: "mudarDia"; nomes: string[]; data: string }
   | { kind: "nada" }
   | { kind: "ajuda" }
   | { kind: "desconhecido"; texto: string };
@@ -826,6 +828,66 @@ function lerSemanal(f: string, raw: string): Intent | null {
   return null;
 }
 
+/** "ontem", "anteontem", "hoje", "dia 2", "2/12" → a data (dias à frente de hoje voltam para o mês anterior). */
+function dataDoDia(q: string, today: string): string | null {
+  if (q === "hoje") return today;
+  if (q === "ontem") return addDays(today, -1);
+  if (q === "anteontem") return addDays(today, -2);
+  const { y, m, d } = parseISO(today);
+  const dm = q.match(/^(?:dia\s+)?(\d{1,2})(?:\/(\d{1,2}))?$/);
+  if (!dm) return null;
+  const dia = Number(dm[1]);
+  if (dm[2]) {
+    const mes = Number(dm[2]);
+    if (mes < 1 || mes > 12 || dia < 1 || dia > daysInMonth(y, mes)) return null;
+    const data = isoDate(y, mes, dia);
+    return data > today ? isoDate(y - 1, mes, Math.min(dia, daysInMonth(y - 1, mes))) : data;
+  }
+  if (dia < 1 || dia > 31) return null;
+  if (dia <= d) return isoDate(y, m, dia);
+  const ant = parseISO(`${monthKeyOf(addDays(isoDate(y, m, 1), -1))}-01`);
+  return dia > daysInMonth(ant.y, ant.m) ? null : isoDate(ant.y, ant.m, dia);
+}
+
+/** O que sobra quando a pessoa não diz qual gasto ("isso", "esses gastos", "os de hoje", "tudo"). */
+const SEM_NOME = /^(isso|isto|esse|essa|esses|essas|este|esta|estes|estas|tudo|todos|todas|eles|elas|o gasto|os gastos|esse gasto|esses gastos|os gastos de hoje|gastos de hoje|os de hoje|o de hoje|o ultimo|os ultimos|o que (eu )?anotei|o que (eu )?mandei|tudo isso)?$/;
+
+function lerMudarDia(f: string, raw: string, today: string): Intent | null {
+  const t = f.trim().replace(/[.!]+$/, "").replace(/^(na verdade|ops|opa|corrigindo|errei)[,:]?\s+/, "");
+  // "passa pra ontem", "muda isso para ontem", "joga tudo pra anteontem"
+  let m = t.match(/^(?:passa|passe|passar|muda|mude|mudar|joga|jogue|coloca|coloque|bota|bote|lanca|lance)\s+(.*?)\s*(?:pra|para|pro|em|no)\s+(?:dia de\s+|o dia de\s+)?(ontem|anteontem|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})$/);
+  let nomes = m ? m[1] : null;
+  let quando = m ? m[2] : null;
+  if (!m) {
+    // "foi ontem", "foram de ontem", "isso é de ontem", "uber, pix e lanche foram ontem", "o pix foi dia 2"
+    m = t.match(/^(.*?)\s*\b(foi|foram|era|eram|e|sao)\s+(?:tudo\s+|todos\s+)?(?:de\s+|do dia\s+|no dia\s+)?(ontem|anteontem|hoje|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})$/);
+    if (!m) return null;
+    // "é dia 8" é o vencimento de uma conta; o dia de um gasto que já passou é "foi"
+    if (/\d/.test(m[3]) && !/^(foi|foram|era|eram)$/.test(m[2])) return null;
+    // "e ontem" sozinho é pergunta ("quanto gastei hoje? e ontem"), não correção
+    if (/^(e|sao)$/.test(m[2]) && !m[1].trim()) return null;
+    nomes = m[1];
+    quando = m[3];
+  }
+  if (nomes == null || quando == null) return null;
+  // com valor no meio ("uber 30 foi ontem") é um gasto novo, não uma correção; "o que foi ontem" é pergunta
+  if (/\d/.test(nomes) || /^(o que|que|quanto|quantos|quantas|qual|quais|como|onde|quando|quem|por que|porque)\b/.test(nomes.trim())) return null;
+  const data = dataDoDia(quando.replace(/\s+/g, " "), today);
+  if (!data) return null;
+  const limpo = nomes.replace(/^(eu\s+)?(anotei|lancei|mandei)\s+/, "").replace(/\s+(que (eu )?(anotei|lancei|mandei)( hoje)?)$/, "").trim();
+  if (SEM_NOME.test(limpo)) return { kind: "mudarDia", nomes: [], data };
+  // nome por nome: "uber, pix rael e lanche" (sem os artigos)
+  const lista = limpo
+    .split(/\s*,\s*|\s+e\s+/)
+    .map((x) => x.replace(/^(o|a|os|as|esse|essa|esses|essas|aquele|aquela|do|da|de|meu|minha|o do|a do|o da|a da|o gasto (do|da|de|com)|gasto (do|da|de|com))\s+/, "").trim())
+    .filter((x) => x.length >= 2 && !SEM_NOME.test(x));
+  if (!lista.length) return null;
+  // nomes longos demais são uma frase, não uma lista de gastos
+  if (lista.some((x) => x.split(/\s+/).length > 4)) return null;
+  void raw;
+  return { kind: "mudarDia", nomes: lista, data };
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const raw = (text ?? "").trim();
   if (!raw) return [{ kind: "ajuda" }];
@@ -834,6 +896,8 @@ export function parseMessage(text: string, today: string): Intent[] {
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
   if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
+  const mudarDia = lerMudarDia(f, raw, today);
+  if (mudarDia) return [mudarDia];
   // resumo da manhã em outra hora, pausar ou voltar; e o apelido
   const ajuste = lerAjustesConversa(f, raw);
   if (ajuste) return [ajuste];

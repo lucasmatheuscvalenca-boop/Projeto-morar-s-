@@ -49,7 +49,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
         return;
       }
       const m = await baixarMidia(cfg, msg.media.id);
-      r = await runText(msg.text, { source: "whatsapp", anexo: { base64: m.data.toString("base64"), mime: m.mime || msg.media.mime }, rotulo: msg.text ? `Foto do comprovante: ${msg.text}` : "Foto do comprovante" });
+      r = await runText(msg.text, { source: "whatsapp", agora: msg.enviadaEm, anexo: { base64: m.data.toString("base64"), mime: m.mime || msg.media.mime }, rotulo: msg.text ? `Foto do comprovante: ${msg.text}` : "Foto do comprovante" });
     } else if (msg.type === "audio" && msg.media) {
       // Áudio: vira texto no serviço de transcrição e segue como mensagem normal
       // a chave de transcrição é do administrador (vale para todos)
@@ -75,14 +75,14 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
         await sendText(cfg, to, "Não consegui entender o áudio. Tente de novo, mais perto do microfone.");
         return;
       }
-      r = await runText(texto, { source: "whatsapp", rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` });
+      r = await runText(texto, { source: "whatsapp", agora: msg.enviadaEm, rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` });
     } else if (!msg.text) {
       await sendText(cfg, to, "Desse tipo de mensagem eu ainda não entendo. Mande texto, áudio ou a foto do comprovante.");
       return;
     } else {
       // oi, ajuda e os assuntos da ajuda: com botões e lista
       if (await responderConversa(cfg, to, msg.text)) return;
-      r = await runText(msg.text, { source: "whatsapp" });
+      r = await runText(msg.text, { source: "whatsapp", agora: msg.enviadaEm });
     }
     await mandarResposta(cfg, to, r);
     if (r.changed) {

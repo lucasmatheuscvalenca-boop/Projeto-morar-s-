@@ -3,7 +3,7 @@
 import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
-import { addDays, addMonths, daysInMonth, isoDate, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
+import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
 import { chaveFaturaPaga, computeAll, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
@@ -30,7 +30,7 @@ import { acharCompromisso, adicionarCompromisso, agendaTexto, proximosCompromiss
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
-import { gastosDoDia } from "./diaDoGasto";
+import { diaDoGasto, gastosDoDia } from "./diaDoGasto";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -354,7 +354,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir"]);
+const MUDA = new Set(["compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir", "mudarDia"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -580,6 +580,60 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       return apagarLancamento(d, c, cur, it, today);
     case "corrigir":
       return corrigirLancamento(d, c, cur, it, today);
+    case "mudarDia": {
+      const alvo = it.data;
+      const ontem = addDays(today, -1);
+      const nomeDia = alvo === today ? "hoje" : alvo === ontem ? `ontem (${formatDay(alvo)})` : `o dia ${formatDay(alvo)}`;
+      // os gastos da última semana (sem a fatura, as contas a pagar e o que veio da planilha), do mais novo ao mais velho
+      const gastos = d.bills
+        .filter((b) => !b.repasse && (b.pago || b.noCartao) && b.origem !== "planilha")
+        .map((b) => ({ b, dia: diaDoGasto(b) }))
+        .filter((x) => x.dia >= addDays(today, -7) && x.dia <= today && x.dia !== alvo)
+        .sort((a, b) => b.dia.localeCompare(a.dia) || b.b.id - a.b.id);
+      let escolhidos: typeof gastos = [];
+      const naoAchei: string[] = [];
+      if (!it.nomes.length) {
+        // sem nome: o que acabou de ser anotado; senão, os gastos de hoje (ou, para "foi hoje", nada sem nome)
+        const ult = [...d.actions].reverse().find((a) => !a.undone && a.undo?.length);
+        const ids = ult && Date.now() - Date.parse(ult.createdAt) < 30 * 60_000 ? ult.undo!.flatMap((u) => (u.op === "deleteBill" ? [u.id] : [])) : [];
+        escolhidos = gastos.filter((x) => ids.includes(x.b.id));
+        if (!escolhidos.length && alvo < today) escolhidos = gastos.filter((x) => x.dia === today);
+        if (!escolhidos.length) {
+          return alvo === today
+            ? "Qual gasto foi hoje? Mande o nome, por exemplo: *o uber foi hoje*."
+            : "Não achei gasto anotado hoje para passar para outro dia. Para um gasto de outro dia, mande o nome: *o uber foi ontem*.";
+        }
+      } else {
+        for (const nome of it.nomes) {
+          const n = fold(nome).trim();
+          // o nome inteiro no gasto ("pix rael" em "Pix Rael"); senão, o mais parecido (e os de mesmo nome)
+          let bate = gastos.filter((x) => fold(x.b.conta).includes(n));
+          if (!bate.length) {
+            const melhor = bestMatch(nome, gastos, (x) => x.b.conta);
+            bate = melhor ? gastos.filter((x) => fold(x.b.conta).trim() === fold(melhor.b.conta).trim()) : [];
+          }
+          if (!bate.length) { naoAchei.push(nome); continue; }
+          // o do dia mais recente (dois ubers de hoje vão juntos)
+          for (const x of bate.filter((y) => y.dia === bate[0].dia)) if (!escolhidos.includes(x)) escolhidos.push(x);
+        }
+        if (!escolhidos.length) return `Não achei ${it.nomes.length === 1 ? `o gasto *${it.nomes[0]}*` : "esses gastos"} nos últimos dias. Confira o nome em Lançamentos.`;
+      }
+      const undo: UndoOp[] = [];
+      for (const x of escolhidos) undo.push(...ops.updateBill(d, x.b.id, { month: monthKeyOf(alvo), dia: parseISO(alvo).d }));
+      // na ordem em que foram anotados
+      const itens = [...escolhidos].sort((a, b) => a.b.id - b.b.id).map((x) => `${x.b.conta} ${money(x.b.valor)}`);
+      const lista = itens.length > 1 ? `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}` : itens[0];
+      let line = `Passei para ${nomeDia}: ${lista}.`;
+      if (naoAchei.length) line += `
+Não achei: ${naoAchei.join(", ")}.`;
+      if (escolhidos.some((x) => x.dia === today)) {
+        const cv = computeAll(datasetOf(d), today).months.find((v) => v.key === monthKeyOf(today));
+        const hojeTotal = cv ? r2(gastosDoDia(cv, today).reduce((a, b) => a + b.valor, 0)) : 0;
+        line += `
+Gasto de hoje agora: *${money(hojeTotal)}*.`;
+      }
+      return { line, undo, month: monthKeyOf(today) };
+    }
     case "desfazer": {
       const s = ops.undoLast(d);
       return s ? `Desfeito: ${s}` : "Não há nada para desfazer.";
@@ -1027,6 +1081,10 @@ export interface RunOpts {
   prefixo?: string;
   /** O que fazer, já entendido (a lista grande que a pessoa confirmou com "sim"). */
   intents?: Intent[];
+  /** Quando a mensagem foi mandada (no WhatsApp, a hora dela, mesmo que chegue atrasada). */
+  agora?: Date;
+  /** A hora do dia (0-23) da mensagem; nos testes, para não depender do relógio. */
+  hora?: number;
 }
 
 /** Lista colada com tantos lançamentos ou mais: o app mostra antes de gravar. */
@@ -1105,7 +1163,7 @@ export function runText(text: string, opts: RunOpts = { source: "app" }): Promis
 }
 
 async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
-  const today = opts.today ?? todayISO();
+  const today = opts.today ?? todayISO(opts.agora);
   const antes = await readDoc();
   if (!comecoAtivo(antes, today)) return responder(text, opts);
   const passoAntes = proximoPasso(antes);
@@ -1130,7 +1188,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
 }
 
 async function responder(text: string, opts: RunOpts): Promise<RunResult> {
-  const today = opts.today ?? todayISO();
+  const today = opts.today ?? todayISO(opts.agora);
   const { doc, c: c0 } = await getComputed(today);
   const cur0 = c0.overview.atual ?? c0.months[c0.months.length - 1];
 
@@ -1269,7 +1327,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
   else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)
@@ -1375,6 +1433,20 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   if (!intents) intents = parseMessage(text, today);
 
+  // o dia do gasto sem data: de madrugada (até as 5h) ainda é a noite de ontem; de manhã, pode ser o de ontem
+  // anotado agora (a pessoa corrige com "foi ontem")
+  let avisoDia = "";
+  if (!opts.intents && !opts.anexo && !gruposExtrato) {
+    const hora = opts.hora ?? (opts.today ? 12 : hourIn(opts.agora ?? new Date()));
+    const semData = intents.filter((i): i is Extract<Intent, { kind: "gasto" }> => i.kind === "gasto" && i.data === today);
+    if (semData.length && !/\bhoje\b/.test(fold(text))) {
+      if (hora < 5) {
+        for (const g of semData) g.data = addDays(today, -1);
+        avisoDia = `De madrugada conta no dia anterior (${formatDay(addDays(today, -1))}). Se foi hoje, mande *foi hoje*.`;
+      } else if (hora < 10) avisoDia = "Se foi ontem, mande *foi ontem*.";
+    }
+  }
+
   // lista grande colada: mostra numerada antes de gravar (evita o vai e volta de corrigir depois)
   if (!gruposExtrato && !opts.anexo && !opts.intents && intents.filter((i) => LANCAMENTO.has(i.kind)).length >= LISTA_GRANDE) {
     const itens = intents;
@@ -1388,7 +1460,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
 
   // Extrato: guarda o que leu e cadastra o que se repete (o que já está cadastrado fica como está)
   let cabecalho = "";
-  let posfacio = "";
+  let posfacio = avisoDia;
   let vrDoExtrato = false;
   let posMarcar: (() => Promise<string[]>) | null = null;
   let posGastos = "";
