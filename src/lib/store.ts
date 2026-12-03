@@ -158,6 +158,10 @@ export interface Doc {
   apelido?: string;
   /** Quando a pessoa recebeu as boas-vindas no WhatsApp (o primeiro oi tem vídeo e botões; os outros, uma linha). */
   zapBoasVindas?: string;
+  /** Quando a pessoa recebeu o vídeo de apresentação (no primeiro oi ou depois da resposta da próxima mensagem). */
+  zapVideo?: string;
+  /** Envios do vídeo que a Meta recusou (depois de 3, para de tentar). */
+  zapVideoFalhas?: number;
   /** Calendário assinado no iPhone, no Mac ou no Google Agenda: o link pessoal (trocar invalida o antigo). */
   calendario?: { token: string; criadoEm: string };
   /** Conversa com o banqueiro (botão + e WhatsApp), últimas mensagens. */

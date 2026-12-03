@@ -137,6 +137,7 @@ test("o que vai para a Meta: cartão em imagem, botões, lista e boas-vindas só
   const original = globalThis.fetch;
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     const u = String(url);
+    if (init?.method === "HEAD") return new Response(null, { status: 200, headers: { "content-type": "video/mp4" } });
     if (u.endsWith("/PN/media")) {
       const fd = init!.body as FormData;
       const arq = fd.get("file") as Blob;
@@ -181,6 +182,8 @@ test("o que vai para a Meta: cartão em imagem, botões, lista e boas-vindas só
       assert.equal(await responderConversa(cfg, "5500000000000", "oi"), true);
       assert.match(enviados[0].interactive.body.text, /^Oi, Rafa! Eu anoto seus gastos/);
       assert.deepEqual(enviados[0].interactive.action.buttons.map((b: any) => [b.reply.id, b.reply.title]), [["cmd:ajuda", "Ver exemplos"], ["cmd:resumo", "Meu resumo"]]);
+      assert.match(enviados[0].interactive.header.video.link, /\/video\/boas-vindas\.mp4$/, "o primeiro oi leva o vídeo em cima");
+      assert.equal(enviados[0].interactive.footer.text, "Assista: tudo em menos de 3 minutos");
       assert.equal(await responderConversa(cfg, "5500000000000", "bom dia"), true);
       assert.equal(enviados[1].interactive.body.text, "Oi, Rafa! Me manda um gasto, uma conta ou uma pergunta.");
       // ajuda: a lista; o toque num assunto: os exemplos
@@ -190,6 +193,60 @@ test("o que vai para a Meta: cartão em imagem, botões, lista e boas-vindas só
       await responderConversa(cfg, "5500000000000", "ajuda gastos");
       assert.match(enviados[3].text.body, /^\*Gastos\*/);
       assert.equal(await responderConversa(cfg, "5500000000000", "uber 30"), false, "lançamento segue o caminho normal");
+    });
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("o vídeo de apresentação vai uma vez: quem já conversava recebe depois da resposta da próxima mensagem", async () => {
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const { mandarResposta, mandarVideoSeFaltar, responderConversa } = await import("../src/lib/zapResposta");
+  const cfg = { token: "t", appSecret: null, phoneNumberId: "PN", wabaId: null, appId: null, allowedNumber: null, verifyToken: null, pin: null, apiVersion: "v21.0" };
+  const enviados: any[] = [];
+  let noAr = true;
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    if (init?.method === "HEAD") return new Response(null, { status: noAr ? 200 : 404, headers: { "content-type": noAr ? "video/mp4" : "text/html" } });
+    if (String(url).endsWith("/PN/media")) return new Response(JSON.stringify({ id: "MID" }), { status: 200 });
+    enviados.push(JSON.parse(String(init!.body)));
+    return new Response(JSON.stringify({ messages: [{ id: "w" }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const u = await criarUsuario("Lia Teste", "liateste", "senha-da-lia-123");
+    await comUsuario(u.usuario!.id, async () => {
+      // já conversava antes do vídeo existir (já teve as boas-vindas, sem vídeo)
+      await mutate((d) => {
+        d.comecoFeito = "2026-11-01";
+        d.settings.comecoEm = "2026-11-01";
+        d.zapBoasVindas = "2026-11-20T10:00:00.000Z";
+      });
+      // sem o arquivo no ar: nada de vídeo, e fica para a próxima
+      process.env.WHATSAPP_VIDEO_BOAS_VINDAS = "https://exemplo.test/fora-do-ar.mp4";
+      noAr = false;
+      await mandarVideoSeFaltar(cfg, "5500000000001");
+      assert.equal(enviados.length, 0);
+      assert.equal((await readDoc()).zapVideo, undefined);
+      delete process.env.WHATSAPP_VIDEO_BOAS_VINDAS;
+      noAr = true;
+      // mensagem 1: a resposta normal e, logo depois, o vídeo
+      await mandarResposta(cfg, "5500000000001", await runText("uber 30", { source: "whatsapp", today: "2026-12-03" }));
+      await mandarVideoSeFaltar(cfg, "5500000000001");
+      assert.equal(enviados[0].type, "image", "primeiro a resposta (o cartão)");
+      const v = enviados[enviados.length - 1];
+      assert.equal(v.interactive.type, "button");
+      assert.match(v.interactive.header.video.link, /\/video\/boas-vindas\.mp4$/);
+      assert.equal(v.interactive.body.text, "Lia, não te mandei antes: esta é a apresentação do Meu Banqueiro. Em menos de 3 minutos, você vê tudo o que eu faço por você, aqui no WhatsApp e no app.");
+      assert.ok((await readDoc()).zapVideo);
+      // mensagem 2 (e um oi): sem vídeo de novo
+      const n = enviados.length;
+      await mandarVideoSeFaltar(cfg, "5500000000001");
+      await responderConversa(cfg, "5500000000001", "oi");
+      await mandarVideoSeFaltar(cfg, "5500000000001");
+      assert.equal(enviados.length, n + 1);
+      assert.equal(enviados[n].interactive.header, undefined, "o oi seguinte vai sem vídeo");
     });
   } finally {
     globalThis.fetch = original;

@@ -161,6 +161,14 @@ export function textoBoasVindas(nome: string): string {
   return `${saudacao(nome)} Eu anoto seus gastos, contas e ganhos e te digo quanto ainda dá para gastar no mês.\n\nMe manda do seu jeito: *uber 23*, um áudio ou a foto do comprovante.`;
 }
 
+/** Embaixo do vídeo de apresentação. */
+export const RODAPE_VIDEO = "Assista: tudo em menos de 3 minutos";
+
+/** Quem já conversava antes do vídeo existir recebe ele uma vez, depois da resposta da próxima mensagem. */
+export function textoVideoAtrasado(nome: string): string {
+  return `${nome ? `${nome}, n` : "N"}ão te mandei antes: esta é a apresentação do Meu Banqueiro. Em menos de 3 minutos, você vê tudo o que eu faço por você, aqui no WhatsApp e no app.`;
+}
+
 /** Os outros oi: uma linha só. */
 export function textoOi(nome: string): string {
   return `${saudacao(nome)} Me manda um gasto, uma conta ou uma pergunta.`;

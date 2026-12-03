@@ -1,22 +1,73 @@
 // O que vai de volta pelo WhatsApp: o cartão em imagem, os botões no lugar do "responda sim",
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
-import type { WaEffective } from "./config";
+import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
 import { cartaoPng } from "./cartaoZap";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Cabecalho } from "./whatsapp";
-import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, saudacao, textoBoasVindas, textoOi, tipoDeConversa, topicoDe } from "./zapUi";
+import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, topicoDe } from "./zapUi";
 import { ADMIN, listarUsuarios, mutate, readDoc, usuarioAtual } from "./store";
 import { perfilDe } from "./perfil";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { todayISO } from "./dates";
 
 /**
- * O vídeo de boas-vindas (mp4 de até 16 MB, num endereço público). Enquanto não houver,
- * o primeiro oi vai sem o vídeo em cima.
+ * O vídeo de apresentação (mp4 de até 16 MB, num endereço público): o de public/video, ou outro endereço
+ * na variável WHATSAPP_VIDEO_BOAS_VINDAS ("nenhum" tira o vídeo).
  */
-const VIDEO_BOAS_VINDAS: string | null = process.env.WHATSAPP_VIDEO_BOAS_VINDAS || null;
+function enderecoDoVideo(): string | null {
+  const v = process.env.WHATSAPP_VIDEO_BOAS_VINDAS?.trim();
+  if (v === "nenhum") return null;
+  return v || `${urlDoApp()}/video/boas-vindas.mp4`;
+}
+
+let conferido: { url: string; ok: boolean; em: number } | null = null;
+
+/**
+ * O endereço do vídeo, se ele estiver mesmo no ar (a Meta busca o arquivo depois de aceitar a mensagem:
+ * com o arquivo fora do ar, a mensagem inteira se perderia). Confere no máximo uma vez por hora.
+ */
+async function videoNoAr(): Promise<string | null> {
+  const url = enderecoDoVideo();
+  if (!url) return null;
+  if (conferido && conferido.url === url && Date.now() - conferido.em < 3_600_000) return conferido.ok ? url : null;
+  let ok = false;
+  try {
+    const r = await fetch(url, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(4000) });
+    ok = r.ok && /video\/mp4/.test(r.headers.get("content-type") ?? "");
+  } catch {
+    ok = false;
+  }
+  conferido = { url, ok, em: Date.now() };
+  return ok ? url : null;
+}
+
+/**
+ * O vídeo de apresentação vai uma vez para cada pessoa. Quem não recebeu no primeiro oi (porque já conversava
+ * antes do vídeo existir, ou porque a primeira mensagem foi outra coisa) recebe depois da resposta da próxima
+ * mensagem. Vai sempre logo depois de a pessoa escrever, dentro das 24 horas da conversa: não tem custo na Meta.
+ */
+export async function mandarVideoSeFaltar(cfg: WaEffective, to: string): Promise<void> {
+  const doc = await readDoc();
+  if (doc.zapVideo || (doc.zapVideoFalhas ?? 0) >= 3) return;
+  const video = await videoNoAr();
+  if (!video) return;
+  // marca antes de mandar: duas mensagens chegando juntas não mandam o vídeo duas vezes
+  const marcou = await mutate((d) => {
+    if (d.zapVideo) return false;
+    d.zapVideo = new Date().toISOString();
+    return true;
+  });
+  if (!marcou) return;
+  const nome = await nomeDaPessoa(doc.apelido);
+  const foi = await sendButtons(cfg, to, textoVideoAtrasado(nome), BOTOES_OI, { cabecalho: { tipo: "video", link: video }, rodape: RODAPE_VIDEO });
+  if (!foi)
+    await mutate((d) => {
+      delete d.zapVideo;
+      d.zapVideoFalhas = (d.zapVideoFalhas ?? 0) + 1;
+    });
+}
 
 /** Texto com botões quando ele pede confirmação; senão, texto simples. */
 export async function mandarTexto(cfg: WaEffective, to: string, texto: string): Promise<void> {
@@ -94,11 +145,14 @@ export async function responderConversa(cfg: WaEffective, to: string, text: stri
   }
   // no começo guiado, o "me manda do seu jeito" dá lugar ao passo que falta, numa mensagem logo depois
   const texto = passo ? textoBoasVindas(nome).split("\n\n")[0] : textoBoasVindas(nome);
-  const cabecalho: Cabecalho | undefined = VIDEO_BOAS_VINDAS ? { tipo: "video", link: VIDEO_BOAS_VINDAS } : undefined;
-  if (!(await sendButtons(cfg, to, texto, BOTOES_OI, { cabecalho, rodape: cabecalho ? "O vídeo mostra tudo em 1 minuto" : undefined }))) await sendText(cfg, to, texto);
+  const video = doc.zapVideo ? null : await videoNoAr();
+  const cabecalho: Cabecalho | undefined = video ? { tipo: "video", link: video } : undefined;
+  const comVideo = Boolean(cabecalho) && (await sendButtons(cfg, to, texto, BOTOES_OI, { cabecalho, rodape: RODAPE_VIDEO }));
+  if (!comVideo && !(await sendButtons(cfg, to, texto, BOTOES_OI))) await sendText(cfg, to, texto);
   if (passo) await mandarTexto(cfg, to, passoTexto);
   await mutate((d) => {
     d.zapBoasVindas = new Date().toISOString();
+    if (comVideo) d.zapVideo = d.zapBoasVindas;
   });
   return true;
 }

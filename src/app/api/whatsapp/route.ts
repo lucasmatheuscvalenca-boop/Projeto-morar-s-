@@ -4,7 +4,7 @@ import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
-import { mandarResposta, responderConversa } from "@/lib/zapResposta";
+import { mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
@@ -92,6 +92,9 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
   } catch (e) {
     await registrarErro("whatsapp: processar a mensagem", e);
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
+  } finally {
+    // o vídeo de apresentação, uma vez por pessoa, depois da resposta (quem não recebeu no primeiro oi)
+    await mandarVideoSeFaltar(cfg, to).catch((e) => registrarErro("whatsapp: vídeo de apresentação", e));
   }
 }
 
