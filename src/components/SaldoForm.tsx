@@ -16,6 +16,7 @@ export function SaldoForm({ ultima }: { ultima: string | null }) {
           <span>Quanto o app do banco mostra agora</span>
           <input className="input" name="saldo" inputMode="decimal" placeholder="1.090,00" autoComplete="off" required />
         </label>
+        <label className="check"><input type="checkbox" name="negativo" /> Está negativo (no vermelho)</label>
         <button className="btn primary" disabled={conferindo}>{conferindo ? "Conferindo…" : "Conferir"}</button>
       </form>
       {st?.erro && <div className="notice">{st.erro}</div>}

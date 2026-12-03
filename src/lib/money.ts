@@ -50,3 +50,13 @@ export function parseValorCampo(v: FormDataEntryValue | null): number | null {
   if (!s) return null;
   return parseValor(s);
 }
+
+/** Saldo de banco: aceita o sinal de menos ("-250", "−1.090,50", "R$ -80"). */
+export function parseSaldoCampo(v: FormDataEntryValue | null): number | null {
+  if (v == null) return null;
+  const s = String(v).trim();
+  if (!s) return null;
+  const neg = /^(r\$\s*)?[-−–]|^[-−–]\s*r\$/i.test(s);
+  const n = parseValor(s.replace(/[-−–]/g, "").trim());
+  return n == null ? null : neg ? -n : n;
+}

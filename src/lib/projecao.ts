@@ -7,7 +7,7 @@ import { daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { datasNoMes, type Computed, type MonthView } from "./finance";
 import { livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
-import { conferirSaldo } from "./saldo";
+import { saldoDeHoje } from "./saldo";
 import type { Doc } from "./store";
 
 export interface DiaSaldo {
@@ -35,9 +35,9 @@ export interface Projecao {
 export function projecaoSaldo(c: Computed, m: MonthView, doc: Pick<Doc, "saldos" | "settings" | "emprestimos">, hoje: string): Projecao | null {
   if (m.key !== monthKeyOf(hoje) || !doc.saldos.length) return null;
   const comeco = doc.settings.comecoEm && /^\d{4}-\d{2}/.test(doc.settings.comecoEm) ? doc.settings.comecoEm.slice(0, 7) : null;
-  const r = conferirSaldo(doc, c, 0, comeco).resultado;
-  if (r.esperado == null) return null;
-  const base = r.esperado;
+  // o saldo de hoje parte do que o banco mostrou na última conferência (não do que o app esperava)
+  const base = saldoDeHoje(doc, c, comeco);
+  if (base == null) return null;
   const { y, m: mo, d: hojeDia } = parseISO(hoje);
   const ultimo = daysInMonth(y, mo);
   const dia = (n: number | null | undefined) => Math.min(ultimo, Math.max(hojeDia, n ?? ultimo));

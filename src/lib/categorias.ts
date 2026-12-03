@@ -124,3 +124,25 @@ export function visualDe(cat: string | null | undefined): { cor: string; icone: 
   for (const ch of fold(nome)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return { cor: CORES_PROPRIAS[h % CORES_PROPRIAS.length], icone: "", letra: nome.charAt(0).toUpperCase() };
 }
+
+/**
+ * De que a pessoa fala em "quanto gastei com X": a categoria com esse nome; senão, os gastos com X no nome
+ * (null: "mercado livre", "casamento", "uber" não viram Mercado, Casa e Transporte); senão, a categoria que
+ * começa com X ("transp") ou em que X cai ("comida" → Alimentação).
+ */
+export function categoriaDaPergunta(
+  filtro: string,
+  nomesDosGastos: readonly string[],
+  d?: { categoriasProprias?: readonly string[]; regrasCategoria?: readonly RegraCat[] | null },
+): string | null {
+  const f = fold(filtro).trim();
+  if (!f) return null;
+  const todas = todasCategorias(d?.categoriasProprias ?? []);
+  const exata = todas.find((c) => fold(c) === f);
+  if (exata) return exata;
+  if (nomesDosGastos.some((n) => fold(n).includes(f))) return null;
+  const comeco = f.length >= 4 ? todas.find((c) => fold(c).startsWith(f)) : undefined;
+  if (comeco) return comeco;
+  const auto = categorizarCom(filtro, d?.regrasCategoria);
+  return auto !== "Outros" ? auto : null;
+}

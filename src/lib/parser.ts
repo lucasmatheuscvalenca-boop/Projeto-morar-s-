@@ -133,6 +133,7 @@ const RE = {
   datas: /\b(hoje|ontem|anteontem|agora(?: pouco)?|dia \d{1,2}(?:\/\d{1,2})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/g,
   moeda: /r\$|\b(reais|real|contos?|pilas?)\b/g,
   parcelas: /\b(em\s*)?\d{1,2}\s*(x|vezes)\b|\bparcelad[oa]\b/g,
+  saldoNegativo: /^\s*(o\s+)?(meu\s+)?saldo(\s+(no|do|da|na)\s+(banco|conta))?\s+(e|esta|ta|ficou|de)?\s*(negativo|no vermelho)\s*(em|de)?\s*:?\s*(r\$\s*)?[\d.]+(,\d{1,2})?\s*(reais)?\s*$|^\s*(estou|to|tou|fiquei|ta|esta)\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s+(reais\s+)?(no vermelho|negativo)(\s+(na conta|no banco))?\s*$|^\s*(estou|to|tou|fiquei)\s+(no vermelho|negativo)\s+(em|de)\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s*(reais)?(\s+(na conta|no banco))?\s*$/,
   saldo: /^\s*(o\s+)?(meu\s+)?saldo(\s+(no|do|da|na)\s+(banco|conta))?(\s+(atual|hoje|agora))?(\s+(e|esta|ta|de))?\s*:?\s*(r\$\s*)?-?[\d.]+(,\d{1,2})?\s*$|^\s*tenho\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s+(reais\s+)?(na conta|no banco)\s*$/,
   lancarDif: /^\s*(lancar|lanca|lance)\s+(a\s+)?diferenca\s*$/,
 };
@@ -874,9 +875,12 @@ export function parseMessage(text: string, today: string): Intent[] {
   // "saldo Itaú 0, Nubank 0, Inter 120": soma e guarda cada banco
   const bancos = saldoPorBanco(raw);
   if (bancos) return [{ kind: "saldo", valor: Math.round(bancos.reduce((a, b) => a + b.valor, 0) * 100) / 100, bancos }];
-  if (RE.saldo.test(f)) {
+  // "saldo -250", "meu saldo tá negativo em 250", "tô 300 no vermelho na conta": saldo com sinal de menos
+  const negativo = RE.saldoNegativo.test(f);
+  if (negativo || RE.saldo.test(f)) {
     const a = pickAmount(findAmounts(f), f);
-    if (a) return [{ kind: "saldo", valor: a.valor }];
+    const menos = negativo || /(^|[\s:$])[-−–]\s*(r\$\s*)?\d/.test(f);
+    if (a) return [{ kind: "saldo", valor: menos ? -a.valor : a.valor }];
     // "saldo 0": conta zerada também é saldo
     if (/(^|\s|\$)0+(,0{1,2})?\s*(reais\s+)?(na conta|no banco)?\s*$/.test(f)) return [{ kind: "saldo", valor: 0 }];
   }

@@ -3,14 +3,14 @@
 import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
-import { addMonths, daysInMonth, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
-import { computeAll, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
+import { addDays, addMonths, daysInMonth, isoDate, formatDay, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO } from "./dates";
+import { chaveFaturaPaga, computeAll, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, fold, plain } from "./text";
-import { categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
+import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 import { conferirSaldo } from "./saldo";
@@ -30,6 +30,7 @@ import { acharCompromisso, adicionarCompromisso, agendaTexto, proximosCompromiss
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
+import { gastosDoDia } from "./diaDoGasto";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -161,11 +162,7 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
   };
   if (filtro) {
     const f = fold(filtro).trim();
-    const todas = todasCategorias(d?.categoriasProprias);
-    const auto = categorizarCom(filtro, d?.regrasCategoria);
-    const cat =
-      todas.find((c) => fold(c) === f || fold(c).startsWith(f) || f.startsWith(fold(c))) ??
-      (auto !== "Outros" ? auto : undefined);
+    const cat = categoriaDaPergunta(filtro, m.porCategoria.flatMap((g) => g.itens.map((i) => i.nome)), d);
     if (cat) {
       const g = m.porCategoria.find((x) => x.categoria === cat);
       if (!g || g.total <= 0.004) return `Nada em *${cat}* em ${mes} até agora.${limites[cat] ? ` O limite é ${money(limites[cat])}.` : ""}`;
@@ -193,8 +190,7 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
 
 /** "quanto gastei hoje?" */
 function hojeTexto(m: MonthView, today: string): string {
-  const dia = parseISO(today).d;
-  const doDia = [...m.avulsas, ...m.comprasCartao].filter((b) => b.dia === dia && b.origem !== "planilha");
+  const doDia = gastosDoDia(m, today);
   if (!doDia.length) return `Nada lançado hoje ainda. Se não gastou nada, mande "nada hoje".`;
   const total = r2(doDia.reduce((a, b) => a + b.valor, 0));
   const linhas = doDia.map((b) => `${b.conta}: ${money(b.valor)}${b.noCartao ? " (cartão)" : ""}`);
@@ -242,10 +238,7 @@ interface Step {
   recibo?: Recibo;
 }
 
-const ativaNoMes = (r: Recurring, key: string) => {
-  const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
-  return k >= 1 && (r.parcelas == null || k <= r.parcelas);
-};
+const ativaNoMes = (r: Recurring, key: string) => contaNoMes(r, key);
 
 /** Junta os itens cadastrados numa resposta só, curta. */
 function resumoCadastro(itens: NonNullable<Step["cadastro"]>[]): string {
@@ -371,7 +364,7 @@ function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
   for (const m of c.months.filter((x) => x.key >= addMonths(cur.key, -1) && x.key <= addMonths(cur.key, 2)))
     for (const i of m.incomes.filter((x) => !x.auto && x.ganho > 0)) out.push(`ganho ${curto(m.key)}: ${i.descricao} ${v(i.ganho)}`);
   for (const b of d.bills.filter((x) => x.month === cur.key).slice(-60)) out.push(`gasto ${curto(cur.key)}${b.dia ? ` dia ${b.dia}` : ""}: ${b.conta} ${v(b.valor)}`);
-  for (const r of d.recurring) out.push(`conta fixa: ${r.conta} ${v(r.valor)}`);
+  for (const r of d.recurring.filter((x) => !x.fim || x.fim >= cur.key)) out.push(`conta fixa: ${r.conta} ${v(r.valor)}`);
   return out.slice(0, 120);
 }
 
@@ -393,7 +386,7 @@ function acharLancamento(d: Doc, c: Computed, cur: MonthView, it: Procura): Acha
   const view = c.months.find((m) => m.key === mes);
   const ganhos: Achado[] = (view?.incomes ?? []).filter((i) => !i.auto).map((i) => ({ tipo: "ganho", id: i.id, nome: i.descricao, valor: i.ganho, dia: i.dia ?? null, mes }));
   const gastos: Achado[] = d.bills.filter((b) => b.month === mes).map((b) => ({ tipo: "gasto", id: b.id, nome: b.conta, valor: b.valor, dia: b.dia, mes }));
-  const contas: Achado[] = d.recurring.map((r) => ({ tipo: "conta", id: r.id, nome: r.conta, valor: r.valor, dia: r.dia ?? null, mes: null }));
+  const contas: Achado[] = d.recurring.filter((r) => !r.fim || r.fim >= cur.key).map((r) => ({ tipo: "conta", id: r.id, nome: r.conta, valor: r.valor, dia: r.dia ?? null, mes: null }));
   const filtra = (xs: Achado[]) =>
     xs.filter((x) => (it.valor == null || Math.abs(x.valor - it.valor) < 0.006) && (it.dia == null || x.dia == null || x.dia === it.dia));
   const escolhe = (xs: Achado[]): Achado[] => {
@@ -415,23 +408,23 @@ function acharLancamento(d: Doc, c: Computed, cur: MonthView, it: Procura): Acha
   return achados[0];
 }
 
-function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "apagar" }>): Step | string {
+function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "apagar" }>, today: string): Step | string {
   const a = acharLancamento(d, c, cur, it);
   if (typeof a === "string") return a;
   let undo: UndoOp[] = [];
   if (a.tipo === "ganho") undo = ops.deleteIncome(d, a.id);
   else if (a.tipo === "gasto") undo = ops.deleteBill(d, a.id);
-  else {
-    const row = d.recurring.find((r) => r.id === a.id)!;
-    const pagos = d.recurringPaid.filter((p) => p.recurringId === a.id && p.pago);
-    d.recurring = d.recurring.filter((r) => r.id !== a.id);
-    d.recurringPaid = d.recurringPaid.filter((p) => p.recurringId !== a.id);
-    undo = [{ op: "restoreRecurring", row: { ...row } }, ...pagos.map((p) => ({ op: "setRecurringPaid" as const, recurringId: a.id, month: p.month, pago: true }))];
+  // conta fixa paga em meses que passaram: acaba no mês passado (o histórico fica); senão, sai de vez
+  else undo = ops.encerrarFixa(d, a.id, monthKeyOf(today));
+  const fim = a.tipo === "conta" ? d.recurring.find((r) => r.id === a.id)?.fim : null;
+  if (fim) {
+    const mes = monthName(addMonths(fim, 1)).toLowerCase();
+    return { line: `Tirei a conta fixa ${descreve(a)} de ${mes} em diante. Os meses em que ela foi paga ficam como estão.`, undo, month: cur.key };
   }
   return { line: `Apaguei ${QUE[a.tipo]} ${descreve(a)}.`, undo, month: a.mes ?? cur.key };
 }
 
-function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "corrigir" }>): Step | string {
+function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "corrigir" }>, today: string): Step | string {
   const a = acharLancamento(d, c, cur, it);
   if (typeof a === "string") return a;
   const mudou: string[] = [];
@@ -445,7 +438,8 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
   else {
     const row = d.recurring.find((r) => r.id === a.id)!;
     undo = [{ op: "restoreRecurring", row: { ...row } }];
-    if (it.valorNovo != null) row.valor = it.valorNovo;
+    // o valor novo vale deste mês em diante: os meses que passaram ficam com o de antes
+    if (it.valorNovo != null) ops.mudarValorFixa(d, a.id, it.valorNovo, monthKeyOf(today));
     if (nome) row.conta = nome;
   }
   return { line: `Corrigi ${QUE[a.tipo]} *${a.nome}*${a.mes ? ` de ${monthName(a.mes).toLowerCase()}` : ""}: ${mudou.join(" · ")}.`, undo, month: a.mes ?? cur.key };
@@ -580,9 +574,9 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       return { line: `Lancei a diferença: *${money(valor)}* ${dif < 0 ? "como gasto em Outros" : "como ganho"}.`, undo, month };
     }
     case "apagar":
-      return apagarLancamento(d, c, cur, it);
+      return apagarLancamento(d, c, cur, it, today);
     case "corrigir":
-      return corrigirLancamento(d, c, cur, it);
+      return corrigirLancamento(d, c, cur, it, today);
     case "desfazer": {
       const s = ops.undoLast(d);
       return s ? `Desfeito: ${s}` : "Não há nada para desfazer.";
@@ -621,7 +615,26 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         ...m.recorrentes.filter((r) => !r.pago).map((r) => ({ nome: r.recurring.conta, rec: r })),
         ...m.avulsas.filter((b) => !b.pago).map((b) => ({ nome: b.conta, bill: b })),
       ];
-      const hit = bestMatch(it.descricao, abertas, (x) => x.nome);
+      let hit = bestMatch(it.descricao, abertas, (x) => x.nome);
+      // "paguei a fatura", "paguei 300 do cartão": é a fatura do cartão que vence no mês (a linha dela é calculada,
+      // então o pago vai para faturasPagas; uma conta nova com o valor contaria a fatura duas vezes)
+      const pedeFatura = /\b(fatura|cartao|cartoes|credito)\b/.test(fold(it.descricao ?? ""));
+      const faturas = m.avulsas.filter((b) => b.fatura);
+      if (pedeFatura && faturas.length && !/\b(fatura|cartao|credito)\b/.test(fold(hit?.nome ?? ""))) {
+        const abertasF = faturas.filter((b) => !b.pago);
+        if (!abertasF.length) return `A *${faturas[0].conta}* de ${m.label.toLowerCase()} já estava paga.`;
+        const f = abertasF.length === 1 ? abertasF[0] : bestMatch(it.descricao, abertasF, (b) => b.conta) ?? abertasF[0];
+        hit = { nome: f.conta, bill: f };
+      }
+      if (hit?.bill?.fatura) {
+        const f = hit.bill;
+        const undo = ops.setFaturaPaga(d, chaveFaturaPaga(m.key, f.cartaoId ?? "principal"), true);
+        const dif = it.valor != null && Math.abs(it.valor - f.valor) > 0.005
+          ? `\nNo app, a fatura é ${money(f.valor)} (as compras anotadas no cartão). Se faltou alguma, anote, por exemplo: *farmácia 40 no cartão*.`
+          : "";
+        const recibo: Recibo = { tipo: "paga", conta: f.conta, valor: f.valor, cat: "Fatura do cartão", data: it.data };
+        return { line: `Paga: *${f.conta}* · ${money(f.valor)}${dif}`, undo, month: m.key, recibo };
+      }
       if (hit?.rec) {
         const undo = ops.setRecurringPaid(d, hit.rec.recurring.id, m.key, true);
         const dif = it.valor != null && Math.abs(it.valor - hit.rec.valor) > 0.005 ? `\nO valor cadastrado é ${money(hit.rec.valor)}; para mudar, edite em Contas fixas e parcelas.` : "";
@@ -816,7 +829,8 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         let undo: UndoOp[];
         if (mesma) {
           undo = [{ op: "restoreRecurring", row: { ...mesma } }];
-          Object.assign(mesma, { valor: it.valor, semana: it.semana, dia: null, parcelas: null, tipo: "Fixa" });
+          ops.mudarValorFixa(d, mesma.id, it.valor, monthKeyOf(today));
+          Object.assign(mesma, { semana: it.semana, dia: null, parcelas: null, tipo: "Fixa" });
         } else undo = ops.addRecurring(d, { conta: nome, valor: it.valor, inicio: today, parcelas: null, tipo: "Fixa", dia: null, semana: it.semana, categoria: null }).undo;
         const vezes = vezesNoMes(it.semana, cur.key, mesma?.inicio ?? today);
         const texto = `${nome} · ${money(it.valor)} toda ${DIAS_SEMANA[it.semana]}${vezes ? ` · ${vezes}x em ${monthName(cur.key).toLowerCase()} (${money(r2(it.valor * vezes))})` : ""}${mesma ? " · atualizada" : ""}`;
@@ -834,7 +848,9 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (mesma) {
         undo = [{ op: "restoreRecurring", row: { ...mesma } }];
         if (Math.abs(mesma.valor - dados.valor) > 0.005) era = ` (era ${money(mesma.valor)})`;
-        Object.assign(mesma, { valor: dados.valor, dia: dados.dia ?? mesma.dia }, it.parcelas ? { parcelas: dados.parcelas, inicio: dados.inicio, tipo: dados.tipo } : {});
+        // o valor novo vale deste mês em diante (a não ser que as parcelas sejam refeitas)
+        if (!it.parcelas) ops.mudarValorFixa(d, mesma.id, dados.valor, monthKeyOf(today));
+        Object.assign(mesma, { dia: dados.dia ?? mesma.dia }, it.parcelas ? { valor: dados.valor, parcelas: dados.parcelas, inicio: dados.inicio, tipo: dados.tipo } : {});
       } else undo = ops.addRecurring(d, { ...dados, categoria: null }).undo;
       const fim = it.parcelas ? monthShort(addMonths(inicioKey, it.parcelas - 1)).toLowerCase() : "";
       const quanto = !it.parcelas ? money(it.valor) : atual > 1 ? `parcela ${atual} de ${it.parcelas}, ${money(it.valor)}` : `${it.parcelas}x de ${money(it.valor)}`;
@@ -940,7 +956,8 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const { y, m, d: diaHoje } = parseISO(today);
       const ultimoFecha = diaHoje >= fechamento ? `${y}-${String(m).padStart(2, "0")}-01` : `${addMonths(`${y}-${String(m).padStart(2, "0")}`, -1)}-01`;
       const { y: fy, m: fm } = parseISO(ultimoFecha);
-      const dataFechada = `${ultimoFecha.slice(0, 8)}${String(Math.max(1, Math.min(fechamento, daysInMonth(fy, fm)) - 1)).padStart(2, "0")}`;
+      // o último dia de compras da fatura que fechou: a véspera do fechamento (com "fecha dia 1", o fim do mês anterior)
+      const dataFechada = addDays(isoDate(fy, fm, Math.min(fechamento, daysInMonth(fy, fm))), -1);
       const mesFechada = mesDaFatura(dataFechada, { fechamento, vencimento });
       const { y: vy, m: vm } = parseISO(`${mesFechada}-01`);
       const venceFechada = `${mesFechada}-${String(Math.min(vencimento, daysInMonth(vy, vm))).padStart(2, "0")}`;

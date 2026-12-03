@@ -254,11 +254,14 @@ test("Conversa apaga e corrige o que já está anotado (ganho, gasto e conta fix
     await executarParaTeste({ kind: "corrigir", alvo: "ganho", descricao: "ingressos", valor: 250, mes: null, dia: null, valorNovo: null, descricaoNova: "Óculos (Lucas)" }, T);
     assert.ok((await readDoc()).incomes.some((i) => i.descricao === "Óculos (Lucas)" && i.ganhoManual === 250));
     // conta fixa: apaga e o desfazer devolve, com o pago de novembro
-    const ap = (await executarParaTeste({ kind: "apagar", alvo: "conta_fixa", descricao: "academia", ...base }, T)) as { undo: import("../src/lib/store").UndoOp[] };
-    assert.ok(!(await readDoc()).recurring.some((x) => x.conta === "Academia"));
+    // paga em novembro: sai de dezembro em diante, e novembro continua com ela (o histórico e o banco não mudam)
+    const ap = (await executarParaTeste({ kind: "apagar", alvo: "conta_fixa", descricao: "academia", ...base }, T)) as { line: string; undo: import("../src/lib/store").UndoOp[] };
+    assert.match(ap.line, /Tirei a conta fixa \*Academia\*/);
+    assert.equal((await readDoc()).recurring.find((x) => x.conta === "Academia")?.fim, "2026-11");
+    assert.ok((await readDoc()).recurringPaid.some((p) => p.recurringId === academia && p.month === "2026-11" && p.pago));
     await mutate((d) => { for (const op of [...ap.undo].reverse()) ops.applyUndo(d, op); return d; });
     const d = await readDoc();
-    assert.ok(d.recurring.some((x) => x.conta === "Academia") && d.recurringPaid.some((p) => p.recurringId === academia && p.pago));
+    assert.ok(d.recurring.some((x) => x.conta === "Academia" && !x.fim) && d.recurringPaid.some((p) => p.recurringId === academia && p.pago));
     // não acha: explica
     res = await executarParaTeste({ kind: "apagar", alvo: "gasto", descricao: "farmácia", ...base }, T);
     assert.match(String(res), /Não achei “farmácia”/);

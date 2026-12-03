@@ -10,7 +10,7 @@ import { fold } from "./text";
 /** Gasto cujo nome começa com o benefício ("Vr e cai", "VR 800"): foi o leitor antigo que errou. */
 const COMECA = /^(vr|va|vale[\s-]*(refeicao|refeicoes|alimentacao)|auxilio[\s-]*(refeicao|alimentacao))\b/;
 
-const contasVr = (d: Doc) => d.recurring.filter((r) => nomeBeneficio(r.conta));
+const contasVr = (d: Doc) => d.recurring.filter((r) => nomeBeneficio(r.conta) && !r.fim);
 const gastosVr = (d: Doc) => d.bills.filter((b) => !b.noCartao && COMECA.test(fold(b.conta)));
 
 /** Tem VR como conta fixa ou como gasto? */

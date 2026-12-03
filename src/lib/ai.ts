@@ -196,7 +196,7 @@ Tipos de ação:
 - posso_gastar: ele pergunta se pode gastar um valor, sem ter gastado ainda ("posso gastar 200 num jantar?", "cabe um tênis de 300?"). "valor" é quanto; "descricao" é com o quê (ou null). Não é gasto.
 - guardado: ele pergunta quanto guardou, da reserva ou das metas.
 - nada_hoje: ele avisa que não gastou nada hoje.
-- saldo_banco: ele informa o saldo que aparece no banco agora ("meu saldo é 1.090", "tenho 300 na conta"). "valor" é o saldo. Só quando ele fala do banco ou da conta: "fiquei zerado", "gastei tudo" ou "não sobrou nada" sem falar do banco é fechar_mes.
+- saldo_banco: ele informa o saldo que aparece no banco agora ("meu saldo é 1.090", "tenho 300 na conta"). "valor" é o saldo; saldo negativo vai com sinal de menos ("tô 300 no vermelho", "saldo -300", "estou no cheque especial em 300" -> -300). Só quando ele fala do banco ou da conta: "fiquei zerado", "gastei tudo" ou "não sobrou nada" sem falar do banco é fechar_mes.
 - fechar_mes: ele diz que o mês acabou e que gastou todo o livre que sobrava ("gastei todo o dinheiro de novembro, fiquei zerado", "fecha o mês", "não sobrou nada para dezembro"). "data" é o dia 1 do mês que ele está fechando (null quando não disse qual).
 - cartao: ele informa o cartão de crédito: quanto está a fatura agora, o dia em que ela FECHA e/ou o dia em que VENCE ("a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12", "fatura de 1.200, fecha 3 e vence 10"). "valor" é o valor da fatura aberta agora (null se não disse), "dia" é o dia em que fecha (null se não disse) e "vencimento" é o dia em que vence (null se não disse). "Fecha dia X" é sempre o fechamento do cartão, nunca o nome de um gasto. A fatura não é conta_fixa nem gasto: o app põe a fatura no mês em que ela vence. Se ele diz que PAGOU ou adiantou a fatura ("paguei 668 da fatura", "adiantei 34 da fatura"), não é cartao: é pagar_conta com o valor.
 - apagar: ele quer APAGAR um lançamento que já está anotado e está errado ou não é dele ("apaga o ganho da Dock", "tira o rendimento de 0,26", "os ingressos não são meus, apaga de dezembro e janeiro", "apaga a conta fixa da academia"). "alvo" é ganho, gasto ou conta_fixa; "descricao" é o nome do lançamento como está anotado (use o nome exato das listas abaixo quando combinar); "valor" é o valor dele, se ele disse (ajuda a achar); "data" é o dia (ou o dia 1 do mês) do lançamento, se ele disse o mês ou o dia; senão null. Um apagar para cada mês ("de dezembro e janeiro" são dois).
@@ -402,7 +402,8 @@ export async function aiParse(
         intents.push({ kind: "consulta", tipo: "guardado" });
         break;
       case "saldo_banco":
-        if (valor != null || a.valor === 0) intents.push({ kind: "saldo", valor: a.valor ?? 0 });
+        // saldo pode ser negativo (no vermelho, cheque especial): vai com o sinal
+        if (a.valor != null && Number.isFinite(a.valor)) intents.push({ kind: "saldo", valor: Math.round(a.valor * 100) / 100 });
         break;
       case "posso_gastar":
         if (valor) intents.push({ kind: "possoGastar", valor, descricao: desc || null });

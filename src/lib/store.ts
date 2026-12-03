@@ -33,7 +33,8 @@ export type UndoOp =
   | { op: "setCartao"; value: Settings["cartao"] }
   | { op: "setCartoes"; value: NonNullable<Settings["cartoes"]> }
   | { op: "setEmprestimos"; value: Emprestimo[] }
-  | { op: "setCompromissos"; value: Compromisso[] };
+  | { op: "setCompromissos"; value: Compromisso[] }
+  | { op: "setFaturaPaga"; chave: string; pago: boolean };
 
 export interface ActionLog {
   id: number;

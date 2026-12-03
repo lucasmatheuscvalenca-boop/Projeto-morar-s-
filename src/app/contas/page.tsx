@@ -45,8 +45,9 @@ export default async function Contas() {
   const hoje = monthKeyOf(todayISO());
   const rows = ds.recurring.map((r) => {
     const k = monthDiff(r.inicio.slice(0, 7), hoje) + 1;
-    const acabou = r.parcelas != null && k > r.parcelas;
-    const fim = r.parcelas != null ? addMonths(r.inicio.slice(0, 7), r.parcelas - 1) : null;
+    // tirada (acabou antes deste mês) ou parcelas que terminaram
+    const acabou = (r.parcelas != null && k > r.parcelas) || Boolean(r.fim && r.fim < hoje);
+    const fim = r.fim ?? (r.parcelas != null ? addMonths(r.inicio.slice(0, 7), r.parcelas - 1) : null);
     return { r, k, acabou, fim, futura: k < 1 };
   }).sort((x, y) => Number(x.acabou) - Number(y.acabou));
   const ativas = rows.filter((x) => !x.acabou && !x.futura);

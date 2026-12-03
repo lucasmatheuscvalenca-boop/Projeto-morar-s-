@@ -106,7 +106,7 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
 
   // Parcelas que terminam do mês atual até um ano à frente
   const parcelas: ParcelaFim[] = ds.recurring
-    .filter((r) => r.parcelas != null && r.inicio)
+    .filter((r) => r.parcelas != null && r.inicio && !(r.fim && r.fim < atual))
     .map((r) => {
       const ultima = addMonths(r.inicio.slice(0, 7), (r.parcelas as number) - 1);
       return { conta: r.conta, valor: r.valor, ultima, libera: addMonths(ultima, 1), parcelas: r.parcelas as number };

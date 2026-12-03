@@ -23,7 +23,7 @@ import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type T
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
 import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
-import { money, parseValorCampo } from "@/lib/money";
+import { money, parseSaldoCampo, parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, mesDoComeco, ops, saveRecurring,
   saveSettings, undoLast,
@@ -837,12 +837,15 @@ export async function conferirSaldoAction(
   _: { resultado?: import("@/lib/saldo").ResultadoSaldo; erro?: string; feito?: string } | undefined,
   f: FormData,
 ) {
-  const saldo = parseValorCampo(f.get("saldo"));
-  if (saldo == null) return { erro: "Digite o saldo que aparece no app do banco." };
+  const lido = parseSaldoCampo(f.get("saldo"));
+  if (lido == null) return { erro: "Digite o saldo que aparece no app do banco." };
+  // "Está negativo" marcado: o saldo vai com sinal de menos (no teclado do celular nem sempre tem o "-")
+  const saldo = f.get("negativo") ? -Math.abs(lido) : lido;
   const { conferirSaldo } = await import("@/lib/saldo");
-  const { getComputed } = await import("@/lib/repo");
+  const { getComputed, mesDoComeco } = await import("@/lib/repo");
   const { doc, c } = await getComputed();
-  const { resultado, registro } = conferirSaldo(doc, c, saldo);
+  // o mesmo cálculo da conversa (com o mês em que a pessoa começou)
+  const { resultado, registro } = conferirSaldo(doc, c, saldo, mesDoComeco(doc));
   await mutate((d) => {
     d.saldos = [...d.saldos, registro].slice(-24);
     ops.atividade(d);
@@ -856,18 +859,28 @@ export async function lancarDiferencaAction(
   prev: { resultado?: import("@/lib/saldo").ResultadoSaldo; erro?: string; feito?: string } | undefined,
   f: FormData,
 ) {
-  const dif = parseFloat(str(f, "diferenca"));
-  if (!Number.isFinite(dif) || Math.abs(dif) < 0.01) return prev;
+  const pedida = parseFloat(str(f, "diferenca"));
+  if (!Number.isFinite(pedida) || Math.abs(pedida) < 0.01) return prev;
   const hoje = todayISO();
   const month = monthKeyOf(hoje);
+  // a diferença é a da última conferência, e vai uma vez só (aqui ou pela conversa)
+  const ultima = (await readDoc()).saldos.at(-1);
+  if (!ultima || ultima.lancada || ultima.diferenca == null || Math.abs(ultima.diferenca - pedida) >= 0.01) return { feito: "Essa diferença já foi lançada." };
+  const dif = ultima.diferenca;
   const valor = Math.round(Math.abs(dif) * 100) / 100;
   await act("app", dif < 0 ? "Diferença do saldo lançada como gasto" : "Diferença do saldo lançada como ganho", (d) => {
+    const ult0 = d.saldos[d.saldos.length - 1];
+    if (!ult0 || ult0.lancada) return [];
     const undo = dif < 0
       ? ops.addBill(d, { month, conta: "Gasto não anotado (conferência do saldo)", valor, dia: parseISO(hoje).d, pago: true, origem: "app", categoria: "Outros" })
       : ops.addIncome(d, { month, descricao: "Entrada não anotada (conferência do saldo)", tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null });
     // a conferência passa a contar com o lançamento
     const ult = d.saldos[d.saldos.length - 1];
-    if (ult) dif < 0 ? (ult.pago = Math.round((ult.pago + valor) * 100) / 100) : (ult.recebido = Math.round((ult.recebido + valor) * 100) / 100);
+    if (ult) {
+      ult.lancada = true;
+      if (dif < 0) ult.pago = Math.round((ult.pago + valor) * 100) / 100;
+      else ult.recebido = Math.round((ult.recebido + valor) * 100) / 100;
+    }
     return undo;
   });
   done();

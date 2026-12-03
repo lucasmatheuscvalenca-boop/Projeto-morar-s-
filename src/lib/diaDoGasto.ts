@@ -10,3 +10,13 @@ export function diaDoGasto(b: Pick<Bill, "month" | "dia" | "createdAt">, timeZon
   }
   return b.createdAt ? new Date(b.createdAt).toLocaleDateString("sv-SE", { timeZone }) : "";
 }
+
+type ComGastos = { avulsas: (Pick<Bill, "month" | "dia" | "createdAt" | "valor" | "pago" | "origem"> & { fatura?: boolean })[]; comprasCartao: Pick<Bill, "month" | "dia" | "createdAt" | "valor">[] };
+
+/**
+ * O que foi gasto num dia: as contas avulsas pagas (sem a linha da fatura, que é a soma das compras no cartão,
+ * e sem as contas ainda a pagar) e as compras no cartão. O mesmo número no app, no WhatsApp e nos avisos.
+ */
+export function gastosDoDia<M extends ComGastos>(m: M, dia: string, timeZone = "America/Recife"): (M["avulsas"][number] | M["comprasCartao"][number])[] {
+  return [...m.avulsas.filter((b) => !b.fatura && b.pago && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaDoGasto(b, timeZone) === dia);
+}

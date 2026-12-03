@@ -29,7 +29,8 @@ export function datasetOf(d: Doc): Dataset {
     incomes: d.incomes.filter((i) => conta(i.month) && !i.repasse),
     recurring: d.recurring,
     recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago })),
-    bills: d.bills.filter((b) => conta(b.month) && !b.repasse),
+    // compra no cartão de antes do começo entra (só) na fatura que vence depois dele
+    bills: d.bills.filter((b) => (conta(b.month) || b.noCartao) && !b.repasse),
     holidays: d.holidays,
     settings: d.settings,
     faturasPagas: d.faturasPagas,
@@ -163,6 +164,52 @@ export const ops = {
     if (i < 0) return [];
     const [prev] = d.bills.splice(i, 1);
     return [{ op: "restoreBill", row: prev }];
+  },
+
+  /**
+   * Muda o valor de uma conta fixa deste mês em diante: os meses que já passaram ficam com o valor de antes
+   * (o que foi pago naqueles meses não muda, e a conferência com o banco continua batendo).
+   */
+  mudarValorFixa(d: Doc, id: number, valor: number, mesAtual: string): UndoOp[] {
+    const i = byId(d.recurring, id);
+    if (i < 0) return [];
+    const r = d.recurring[i];
+    if (Math.abs(r.valor - valor) < 0.005) return [];
+    const prev = { ...r };
+    const ultimoPassado = addMonths(mesAtual, -1);
+    if (monthKeyOf(r.inicio) <= ultimoPassado && !(r.valoresAntes ?? []).some((v) => v.ate >= ultimoPassado))
+      r.valoresAntes = [...(r.valoresAntes ?? []), { ate: ultimoPassado, valor: r.valor }];
+    r.valor = valor;
+    return [{ op: "restoreRecurring", row: prev }];
+  },
+
+  /**
+   * Tira uma conta fixa. Se ela já foi paga (neste mês ou antes), ela acaba no último mês que conta — este, se
+   * já foi paga nele; senão, o mês passado — e o histórico e a conferência com o banco não mudam.
+   * Se nunca foi paga, sai de vez (foi cadastrada por engano).
+   */
+  encerrarFixa(d: Doc, id: number, mesAtual: string): UndoOp[] {
+    const i = byId(d.recurring, id);
+    if (i < 0) return [];
+    const r = d.recurring[i];
+    const pagos = d.recurringPaid.filter((p) => p.recurringId === id && p.pago && p.month <= mesAtual);
+    const ate = pagos.some((p) => p.month === mesAtual) ? mesAtual : addMonths(mesAtual, -1);
+    const fim = pagos.length && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
+    const sai = d.recurringPaid.filter((p) => p.recurringId === id && (!fim || p.month > fim));
+    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true }))];
+    d.recurringPaid = d.recurringPaid.filter((p) => !sai.includes(p));
+    if (fim) r.fim = fim;
+    else d.recurring.splice(i, 1);
+    return undo;
+  },
+
+  /** Fatura de um cartão paga (ou não) num mês: a chave é a de chaveFaturaPaga. */
+  setFaturaPaga(d: Doc, chave: string, pago: boolean): UndoOp[] {
+    d.faturasPagas ??= {};
+    const prev = d.faturasPagas[chave] ?? false;
+    if (pago) d.faturasPagas[chave] = true;
+    else delete d.faturasPagas[chave];
+    return [{ op: "setFaturaPaga", chave, pago: prev }];
   },
 
   setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean): UndoOp[] {
@@ -352,6 +399,9 @@ export const ops = {
         d.compromissos = op.value;
         return;
       }
+      case "setFaturaPaga":
+        ops.setFaturaPaga(d, op.chave, op.pago);
+        return;
       case "setDiaFixo": {
         if (op.value == null) delete d.settings.diaFixo;
         else d.settings.diaFixo = op.value;
@@ -407,7 +457,12 @@ export async function saveRecurring(r: Omit<Recurring, "id" | "ordem"> & { id?: 
   await mutate((d) => {
     if (r.id) {
       const i = byId(d.recurring, r.id);
-      if (i >= 0) d.recurring[i] = { ...d.recurring[i], ...r, id: r.id };
+      if (i >= 0) {
+        // o valor novo vale deste mês em diante (os meses que passaram ficam com o de antes)
+        const mesmoComeco = monthKeyOf(d.recurring[i].inicio) === monthKeyOf(r.inicio);
+        if (mesmoComeco) ops.mudarValorFixa(d, r.id, r.valor, monthKeyOf(todayISO()));
+        d.recurring[i] = { ...d.recurring[i], ...r, id: r.id, ...(mesmoComeco ? { valoresAntes: d.recurring[i].valoresAntes } : {}) };
+      }
     } else {
       const ordem = d.recurring.reduce((m, x) => Math.max(m, x.ordem), 0) + 1;
       d.recurring.push({ ...r, id: nextId(d, "recurring"), ordem } as Recurring);
@@ -417,8 +472,7 @@ export async function saveRecurring(r: Omit<Recurring, "id" | "ordem"> & { id?: 
 
 export async function deleteRecurring(id: number): Promise<void> {
   await mutate((d) => {
-    d.recurring = d.recurring.filter((r) => r.id !== id);
-    d.recurringPaid = d.recurringPaid.filter((p) => p.recurringId !== id);
+    ops.encerrarFixa(d, id, monthKeyOf(todayISO()));
   });
 }
 

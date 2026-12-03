@@ -49,6 +49,24 @@ export interface Recurring {
   categoria?: string | null;
   /** Conta de toda semana: o dia da semana (0 = domingo … 6 = sábado). O valor é de cada vez; no mês soma as vezes. */
   semana?: number | null;
+  /** Último mês em que a conta vale (AAAA-MM): a conta que acabou continua nos meses em que existiu. */
+  fim?: string | null;
+  /** Valores de antes: até o mês `ate` (inclusive), valia `valor`. Mudar o valor não reescreve os meses que passaram. */
+  valoresAntes?: { ate: string; valor: number }[];
+}
+
+/** O valor de uma conta fixa num mês (o de antes, nos meses que já passaram quando ela mudou). */
+export function valorNoMes(r: Pick<Recurring, "valor" | "valoresAntes">, key: string): number {
+  let melhor: { ate: string; valor: number } | null = null;
+  for (const v of r.valoresAntes ?? []) if (key <= v.ate && (!melhor || v.ate < melhor.ate)) melhor = v;
+  return melhor ? melhor.valor : r.valor;
+}
+
+/** A conta fixa vale neste mês? (depois do começo, dentro das parcelas e antes do fim) */
+export function contaNoMes(r: Pick<Recurring, "inicio" | "parcelas" | "fim">, key: string): boolean {
+  if (!r.inicio) return false;
+  const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
+  return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim);
 }
 
 export interface RecurringPaid {
@@ -339,14 +357,16 @@ export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid
     const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
     if (k < 1) continue;
     if (r.parcelas != null && k > r.parcelas) continue;
+    if (r.fim && key > r.fim) continue;
     const pago = paid.get(`${r.id}:${key}`) ?? false;
     // toda semana: o valor de cada vez vezes quantas vezes o dia cai no mês (a partir do começo)
     const vezes = r.semana != null ? vezesNoMes(r.semana, key, r.inicio) : undefined;
     if (vezes === 0) continue;
+    const valor = valorNoMes(r, key);
     out.push({
       recurring: r,
       parcela: r.parcelas == null ? "—" : `${k}/${r.parcelas}`,
-      valor: vezes != null ? r2(r.valor * vezes) : r.valor,
+      valor: vezes != null ? r2(valor * vezes) : valor,
       ...(vezes != null ? { vezes } : {}),
       pago,
       status: billStatus(pago, r.dia, key, today),

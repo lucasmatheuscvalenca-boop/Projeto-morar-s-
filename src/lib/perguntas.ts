@@ -2,7 +2,7 @@
 // comprometido num mês que vem, uma categoria mês a mês e quanto foi no pix, no débito ou num cartão.
 import { addMonths, monthKeyOf, monthName, parseISO } from "./dates";
 import { cartaoDaCompra, computeAll, listaCartoes, NOME_FORMA, type BillView, type Computed, type Dataset, type Forma, type MonthView } from "./finance";
-import { categorizarCom, todasCategorias, type RegraCat } from "./categorias";
+import { categoriaDaPergunta, type RegraCat } from "./categorias";
 import { livreDoMes } from "./diaADia";
 import { money, pct, r2 } from "./money";
 import { bestMatch, fold } from "./text";
@@ -114,9 +114,7 @@ export function categoriaMesAMes(c: Computed, filtro: string, n: number, today: 
   const meses = c.months.filter((m) => m.key <= atual).slice(-Math.max(2, Math.min(12, n)));
   if (!meses.length) return "Ainda não tenho meses anotados para comparar.";
   const f = fold(filtro).trim();
-  const todas = todasCategorias(d.categoriasProprias);
-  const auto = categorizarCom(filtro, d.regrasCategoria);
-  const cat = todas.find((x) => fold(x) === f || fold(x).startsWith(f) || f.startsWith(fold(x))) ?? (auto !== "Outros" ? auto : null);
+  const cat = categoriaDaPergunta(filtro, meses.flatMap((m) => m.porCategoria.flatMap((g) => g.itens.map((i) => i.nome))), d);
   const valorDo = (m: MonthView) =>
     cat
       ? (m.porCategoria.find((g) => g.categoria === cat)?.total ?? 0)

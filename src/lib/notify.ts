@@ -1,6 +1,7 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
 import { livreDoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO, weekday } from "./dates";
+import { diaDoGasto } from "./diaDoGasto";
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
@@ -194,7 +195,10 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     const meses = new Set([monthKeyOf(ini), m.key, addMonths(m.key, -1)]);
     const semana = c.months
       .filter((v) => meses.has(v.key))
-      .flatMap((v) => [...v.avulsas, ...v.comprasCartao].filter((b) => b.dia != null && isoDate(...ymd(v.key), b.dia as number) >= ini && isoDate(...ymd(v.key), b.dia as number) < today));
+      .flatMap((v) => [...v.avulsas.filter((b) => !b.fatura && b.pago && b.origem !== "planilha"), ...v.comprasCartao].filter((b) => {
+        const dia = diaDoGasto(b);
+        return dia >= ini && dia < today;
+      }));
     if (semana.length) {
       const porCat = new Map<string, number>();
       for (const b of semana) porCat.set(b.cat, (porCat.get(b.cat) ?? 0) + b.valor);
@@ -211,11 +215,6 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     }
   }
   return out;
-}
-
-function ymd(key: string): [number, number] {
-  const p = parseISO(key);
-  return [p.y, p.m];
 }
 
 export async function runDaily(today: string): Promise<{ enviados: string[]; aparelhos: number; whatsapp: boolean }> {

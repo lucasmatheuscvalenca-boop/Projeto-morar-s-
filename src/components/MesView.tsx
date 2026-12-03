@@ -40,7 +40,7 @@ import { Secao } from "./Secao";
 import { Chip } from "./ui";
 import { Valor } from "./Valor";
 import { Grande } from "./Grande";
-import { diaDoGasto } from "@/lib/diaDoGasto";
+import { gastosDoDia } from "@/lib/diaDoGasto";
 import { catsDe } from "@/lib/categorias";
 import { Somar } from "./Somar";
 import { SaldoDias } from "./SaldoDias";
@@ -158,7 +158,7 @@ export async function MesView({ mes }: { mes: string }) {
   const { livre, inicial } = livreDoMes(m);
 
   // Hoje: o gasto de hoje e quanto dá para gastar por dia até o fim do mês
-  const gastosHoje = [...m.avulsas.filter((b) => !b.fatura && b.origem !== "planilha"), ...m.comprasCartao].filter((b) => diaDoGasto(b) === hoje);
+  const gastosHoje = gastosDoDia(m, hoje);
   const gastoHoje = gastosHoje.reduce((a, b) => a + b.valor, 0);
   const dias = diasAteFim(m, hoje);
   // o limite de hoje é fixo no dia (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim"
