@@ -4,6 +4,7 @@ import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { mandarResposta, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
@@ -78,8 +79,12 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
     } else if (!msg.text) {
       await sendText(cfg, to, "Desse tipo de mensagem eu ainda não entendo. Mande texto, áudio ou a foto do comprovante.");
       return;
-    } else r = await runText(msg.text, { source: "whatsapp" });
-    await sendText(cfg, to, r.whatsapp ?? r.reply);
+    } else {
+      // oi, ajuda e os assuntos da ajuda: com botões e lista
+      if (await responderConversa(cfg, to, msg.text)) return;
+      r = await runText(msg.text, { source: "whatsapp" });
+    }
+    await mandarResposta(cfg, to, r);
     if (r.changed) {
       const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
       await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });

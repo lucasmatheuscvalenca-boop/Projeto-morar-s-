@@ -56,7 +56,12 @@ export function extractMessages(payload: any): IncomingMessage[] {
         let text = "";
         if (m.type === "text") text = m.text?.body ?? "";
         else if (m.type === "button") text = m.button?.text ?? "";
-        else if (m.type === "interactive") text = m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? "";
+        else if (m.type === "interactive") {
+          // botões e listas do app mandam um id "cmd:…" com a mensagem que o toque representa ("cmd:sim" → "sim")
+          const r = m.interactive?.button_reply ?? m.interactive?.list_reply;
+          const id = String(r?.id ?? "");
+          text = id.startsWith("cmd:") ? id.slice(4) : String(r?.title ?? "");
+        }
         else if (m.type === "image" || m.type === "document") text = m[m.type]?.caption ?? "";
         const md = m.type === "image" || m.type === "document" || m.type === "audio" ? m[m.type] : null;
         const media = md?.id ? { id: String(md.id), mime: String(md.mime_type ?? "") } : undefined;
@@ -106,30 +111,102 @@ export function variantesBR(n: string): string[] {
   return [d];
 }
 
-export async function sendText(cfg: WaEffective, to: string, text: string): Promise<void> {
+/** Manda uma mensagem (texto, botões, lista ou imagem). Devolve true se a Meta aceitou. */
+async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknown>, oque: string): Promise<boolean> {
   if (!cfg.token || !cfg.phoneNumberId) {
-    console.log("[whatsapp] não configurado — mensagem não enviada:", text.slice(0, 200));
-    return;
+    console.log(`[whatsapp] não configurado — ${oque} não enviado`);
+    return false;
   }
   // Tenta o número como veio; se a Meta disser que não está na lista de permitidos
   // (#131030, comum no Brasil por causa do 9), tenta o outro formato e o número cadastrado.
   const candidatos = [...new Set([...variantesBR(to), ...(cfg.allowedNumber ? variantesBR(cfg.allowedNumber) : [])])];
   for (const [i, numero] of candidatos.entries()) {
     try {
-      await graph(cfg, `${cfg.phoneNumberId}/messages`, {
-        method: "POST",
-        body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, type: "text", text: { preview_url: false, body: text.slice(0, 4000) } },
-      });
-      console.log(i > 0 ? `[whatsapp] enviado no formato alternativo (tentativa ${i + 1})` : "[whatsapp] enviado");
-      return;
+      await graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, ...corpo } });
+      console.log(i > 0 ? `[whatsapp] ${oque} enviado no formato alternativo (tentativa ${i + 1})` : `[whatsapp] ${oque} enviado`);
+      return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.includes("131030") || i === candidatos.length - 1) {
-        await registrarErro("whatsapp: enviar", msg);
-        return;
+        await registrarErro(`whatsapp: enviar ${oque}`, msg);
+        return false;
       }
     }
   }
+  return false;
+}
+
+export async function sendText(cfg: WaEffective, to: string, text: string): Promise<void> {
+  await enviar(cfg, to, { type: "text", text: { preview_url: false, body: text.slice(0, 4000) } }, "texto");
+}
+
+/** Um botão de resposta: o id volta para o app quando a pessoa toca ("cmd:sim" vira a mensagem "sim"). */
+export interface Botao {
+  id: string;
+  /** até 20 letras */
+  titulo: string;
+}
+
+export type Cabecalho = { tipo: "video" | "image"; link: string } | { tipo: "text"; texto: string };
+
+/** Mensagem com até 3 botões embaixo (e, se quiser, um vídeo ou imagem em cima). */
+export async function sendButtons(cfg: WaEffective, to: string, texto: string, botoes: Botao[], extra: { cabecalho?: Cabecalho; rodape?: string } = {}): Promise<boolean> {
+  const h = extra.cabecalho;
+  const header = !h ? undefined : h.tipo === "text" ? { type: "text", text: h.texto.slice(0, 60) } : { type: h.tipo, [h.tipo]: { link: h.link } };
+  return enviar(cfg, to, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      ...(header ? { header } : {}),
+      body: { text: texto.slice(0, 1024) },
+      ...(extra.rodape ? { footer: { text: extra.rodape.slice(0, 60) } } : {}),
+      action: { buttons: botoes.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.titulo.slice(0, 20) } })) },
+    },
+  }, "botões");
+}
+
+export interface LinhaLista {
+  id: string;
+  /** até 24 letras */
+  titulo: string;
+  /** até 72 letras */
+  descricao?: string;
+}
+
+/** Mensagem com um botão que abre uma lista de opções (até 10). */
+export async function sendList(cfg: WaEffective, to: string, texto: string, botao: string, secoes: { titulo: string; linhas: LinhaLista[] }[], rodape?: string): Promise<boolean> {
+  return enviar(cfg, to, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: texto.slice(0, 1024) },
+      ...(rodape ? { footer: { text: rodape.slice(0, 60) } } : {}),
+      action: {
+        button: botao.slice(0, 20),
+        sections: secoes.map((s) => ({
+          title: s.titulo.slice(0, 24),
+          rows: s.linhas.map((l) => ({ id: l.id.slice(0, 200), title: l.titulo.slice(0, 24), ...(l.descricao ? { description: l.descricao.slice(0, 72) } : {}) })),
+        })),
+      },
+    },
+  }, "lista");
+}
+
+/** Sobe uma imagem para a Meta e devolve o id dela (vale por 30 dias). */
+export async function uploadMedia(cfg: WaEffective, data: Buffer, mime: string, nome: string): Promise<string> {
+  const fd = new FormData();
+  fd.set("messaging_product", "whatsapp");
+  fd.set("type", mime);
+  fd.set("file", new Blob([new Uint8Array(data)], { type: mime }), nome);
+  const res = await fetch(`${GRAPH}/${cfg.apiVersion}/${cfg.phoneNumberId}/media`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}` }, body: fd });
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok || !json?.id) throw new Error(json?.error?.message || `erro ${res.status} ao subir a imagem`);
+  return String(json.id);
+}
+
+/** Manda uma imagem já subida, com a legenda embaixo. */
+export async function sendImage(cfg: WaEffective, to: string, mediaId: string, legenda: string): Promise<boolean> {
+  return enviar(cfg, to, { type: "image", image: { id: mediaId, ...(legenda ? { caption: legenda.slice(0, 1024) } : {}) } }, "imagem");
 }
 
 export async function markRead(cfg: WaEffective, messageId: string): Promise<void> {

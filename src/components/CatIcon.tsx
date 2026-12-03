@@ -1,7 +1,8 @@
 import { marcaDe } from "@/lib/marcas";
 import { visualDe } from "@/lib/categorias";
 
-const P: Record<string, React.ReactNode> = {
+/** Os desenhos das categorias (também usados no cartão em imagem do WhatsApp). */
+export const ICONES_CAT: Record<string, React.ReactNode> = {
   carrinho: <><path d="M4 5h2l2 10h10l2-7H7" /><circle cx="10" cy="19" r="1.3" /><circle cx="17" cy="19" r="1.3" /></>,
   talher: <path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 3c-2 2-2 6 0 8v10" />,
   carro: <><path d="M5 16v-5l2-5h10l2 5v5M5 16h14M7 19v-3M17 19v-3" /><circle cx="8.5" cy="13" r=".9" /><circle cx="15.5" cy="13" r=".9" /></>,
@@ -28,7 +29,7 @@ export function CatIcon({ cat, size = 30 }: { cat: string | null | undefined; si
     );
   return (
     <span className="cat-ic" style={{ width: size, height: size, background: `var(--cat-${v.cor})` }} aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{P[v.icone]}</svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{ICONES_CAT[v.icone]}</svg>
     </span>
   );
 }

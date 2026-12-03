@@ -100,6 +100,8 @@ export interface RunResult {
   claude: boolean;
   /** A resposta para o WhatsApp, quando é diferente (com o cartãozinho em texto no lugar das linhas "Anotado: …"). */
   whatsapp?: string;
+  /** O que foi anotado, para o cartão em imagem do WhatsApp. */
+  recibos?: Recibo[];
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -296,6 +298,8 @@ function resumoRevisao(itens: { n: number; grupo: "conta" | "ganho"; texto: stri
 }
 
 const CONFIRMA = /^(sim|isso|ok|certo|ta certo|esta certo|tudo certo|ta tudo certo|esta tudo certo|pode|pode ser|confirmo|perfeito|correto|beleza|blz|tudo fixo|e tudo fixo|sao fixos|todos)[\s!.]*$/;
+/** O botão "Cancelar" da lista (ou escrito): não grava nada. "cancela" sozinho é o desfazer. */
+const CANCELA_LISTA = /^(cancelar lista|cancela a lista|nao grava|nao grave|nao precisa gravar|esquece a lista|esquece)[\s!.]*$/;
 const TIRA = /\b(tira|tirar|tire|remove|remover|remova|apaga|apagar|apague|exclui|excluir|exclua)\b|\bnao (e|sao) fix/;
 
 /** Um gasto do extrato no formato do Mês (pago, com o dia e a categoria que o Claude deu, se for diferente da do nome). */
@@ -1147,6 +1151,15 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       });
       return responder(text, { ...opts, intents: pend.intents, rotulo: opts.rotulo ?? text });
     }
+    if (CANCELA_LISTA.test(f)) {
+      const reply = "Tudo bem, não gravei nada.";
+      const agora = new Date().toISOString();
+      await mutate((d) => {
+        d.listaPendente = undefined;
+        d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+      });
+      return { reply, changed: false, headline: "", intents: [], claude: false };
+    }
     if (tirar.length) {
       const resto = pend.intents.filter((_, n) => !tirar.includes(n + 1));
       await mutate((d) => {
@@ -1163,6 +1176,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     await mutate((d) => {
       d.listaPendente = undefined;
     });
+  }
+  if (!opts.anexo && !opts.intents && fold(text).trim() === "cancelar lista") {
+    return { reply: "Essa lista já não estava esperando. Nada foi gravado.", changed: false, headline: "", intents: [], claude: false };
   }
   // dúvidas do extrato (mesmo valor de algo anotado, outro nome): "é o mesmo", "lança" ou "lança o 2"
   const duv = doc.duvidasExtrato;
@@ -1588,5 +1604,5 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   await registrar(reply, out.recibos);
   // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
   const zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
-  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

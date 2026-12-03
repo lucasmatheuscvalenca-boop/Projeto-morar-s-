@@ -3,6 +3,8 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   serverExternalPackages: ["pg", "web-push"],
+  // o cartão em imagem do WhatsApp lê as fontes e os desenhos das marcas do disco
+  outputFileTracingIncludes: { "/api/whatsapp": ["./assets/fonts/*.woff", "./public/marca/logos.svg"] },
   // fotos de comprovante e áudios enviados pelo chat do app
   experimental: { serverActions: { bodySizeLimit: "10mb" } },
   async headers() {

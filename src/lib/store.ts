@@ -156,6 +156,8 @@ export interface Doc {
   };
   /** Como o banqueiro chama a pessoa ("me chama de Rê"). */
   apelido?: string;
+  /** Quando a pessoa recebeu as boas-vindas no WhatsApp (o primeiro oi tem vídeo e botões; os outros, uma linha). */
+  zapBoasVindas?: string;
   /** Calendário assinado no iPhone, no Mac ou no Google Agenda: o link pessoal (trocar invalida o antigo). */
   calendario?: { token: string; criadoEm: string };
   /** Conversa com o banqueiro (botão + e WhatsApp), últimas mensagens. */

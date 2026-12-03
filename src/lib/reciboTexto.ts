@@ -34,18 +34,42 @@ export function detalheRecibo(r: Recibo): string {
 
 const valorRecibo = (r: Recibo) => (r.tipo === "recebido" ? "+" : "") + brl(r.valor);
 
+/** O título do cartão: "Gasto anotado", "3 gastos anotados", "2 contas pagas", "4 lançamentos anotados". */
+export function tituloRecibos(recibos: Recibo[]): string {
+  const tipos = [...new Set(recibos.map((r) => r.tipo ?? "gasto"))];
+  const n = recibos.length;
+  return n === 1 ? ROTULO_RECIBO[tipos[0]]
+    : tipos.length === 1 && tipos[0] === "gasto" ? `${n} gastos anotados`
+    : tipos.length === 1 && tipos[0] === "paga" ? `${n} contas pagas`
+    : `${n} lançamentos anotados`;
+}
+
+const RE_FAIXA = /^(Livre no mês|Previsto para [^:\n]+|Sobrou em [^:\n]+): \*([^*\n]+)\*$/m;
+
+/**
+ * O cartão em imagem do WhatsApp: a faixa de baixo ("Livre no mês") e a legenda.
+ * A legenda começa com o que foi anotado numa linha (é o que aparece na notificação) e traz o resto da resposta,
+ * sem as linhas que o cartão já mostra.
+ */
+export function partesDoCartao(recibos: Recibo[], resposta: string): { faixa?: { rotulo: string; valor: string }; linha: string; resto: string } {
+  let resto = semLinhasDoRecibo(resposta);
+  const m = resto.match(RE_FAIXA);
+  // a faixa mostra o livre; o "A pagar · A receber" fica no app (a legenda fica curta, como no cartão do app)
+  if (m) resto = resto.replace(RE_FAIXA, "").replace(/^A pagar R\$ [^\n]* · A receber R\$ [^\n]*$/m, "").replace(/\n{3,}/g, "\n\n").trim();
+  const linha = recibos.length === 1
+    ? `${recibos[0].conta} · ${valorRecibo(recibos[0])}`
+    : `${tituloRecibos(recibos)}: ${recibos.slice(0, 3).map((r) => r.conta).join(", ")}${recibos.length > 3 ? "…" : ""}`;
+  return { ...(m ? { faixa: { rotulo: m[1], valor: m[2] } } : {}), linha, resto };
+}
+
 /**
  * O cartão em texto para o WhatsApp: o título, e cada lançamento num bloco em destaque.
  * Com mais de 3 (uma lista confirmada), cada um vira uma linha só, para a mensagem não ficar enorme.
  */
 export function recibosWhatsApp(recibos: Recibo[]): string {
   if (!recibos.length) return "";
-  const tipos = [...new Set(recibos.map((r) => r.tipo ?? "gasto"))];
   const n = recibos.length;
-  const titulo = n === 1 ? ROTULO_RECIBO[tipos[0]]
-    : tipos.length === 1 && tipos[0] === "gasto" ? `${n} gastos anotados`
-    : tipos.length === 1 && tipos[0] === "paga" ? `${n} contas pagas`
-    : `${n} lançamentos anotados`;
+  const titulo = tituloRecibos(recibos);
   if (n > 3) return `✅ *${titulo}*\n${recibos.map((r) => `> ${r.conta} · ${valorRecibo(r)}`).join("\n")}`;
   const blocos = recibos.map((r) => `> *${r.conta}* · ${valorRecibo(r)}\n> ${detalheRecibo(r)}`);
   return `✅ *${titulo}*\n${blocos.join("\n>\n")}`;
