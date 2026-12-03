@@ -32,11 +32,21 @@ export function detalheRecibo(r: Recibo): string {
   return partes.filter(Boolean).join(" · ");
 }
 
-/** O cartão em texto para o WhatsApp: o título, e cada lançamento num bloco em destaque. */
+const valorRecibo = (r: Recibo) => (r.tipo === "recebido" ? "+" : "") + brl(r.valor);
+
+/**
+ * O cartão em texto para o WhatsApp: o título, e cada lançamento num bloco em destaque.
+ * Com mais de 3 (uma lista confirmada), cada um vira uma linha só, para a mensagem não ficar enorme.
+ */
 export function recibosWhatsApp(recibos: Recibo[]): string {
   if (!recibos.length) return "";
   const tipos = [...new Set(recibos.map((r) => r.tipo ?? "gasto"))];
-  const titulo = recibos.length > 1 && tipos.length === 1 && tipos[0] === "gasto" ? `${recibos.length} gastos anotados` : tipos.map((t) => ROTULO_RECIBO[t]).join(" e ");
-  const blocos = recibos.map((r) => `> *${r.conta}* · ${(r.tipo === "recebido" ? "+" : "") + brl(r.valor)}\n> ${detalheRecibo(r)}`);
+  const n = recibos.length;
+  const titulo = n === 1 ? ROTULO_RECIBO[tipos[0]]
+    : tipos.length === 1 && tipos[0] === "gasto" ? `${n} gastos anotados`
+    : tipos.length === 1 && tipos[0] === "paga" ? `${n} contas pagas`
+    : `${n} lançamentos anotados`;
+  if (n > 3) return `✅ *${titulo}*\n${recibos.map((r) => `> ${r.conta} · ${valorRecibo(r)}`).join("\n")}`;
+  const blocos = recibos.map((r) => `> *${r.conta}* · ${valorRecibo(r)}\n> ${detalheRecibo(r)}`);
   return `✅ *${titulo}*\n${blocos.join("\n>\n")}`;
 }

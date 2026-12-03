@@ -22,6 +22,15 @@ test("o cartão em texto para o WhatsApp e as linhas que ele cobre", async () =>
   assert.equal(zap, "✅ *Gasto anotado*\n> *Uber* · R$ 23,90\n> Transporte · cartão Nubank · 02/12");
   assert.match(recibosWhatsApp([{ tipo: "recebido", conta: "Salário", valor: 3000, cat: "Ganho", data: "2026-12-05", como: "agora recebido" }]), /\*Salário\* · \+R\$ 3\.000,00\n> agora recebido · 05\/12/);
   assert.match(recibosWhatsApp([{ conta: "A", valor: 1, cat: "Outros", data: T }, { conta: "B", valor: 2, cat: "Outros", data: T }]), /^✅ \*2 gastos anotados\*/);
+  // lista confirmada (mais de 3): uma linha por lançamento, e o título não junta os tipos
+  const lista = recibosWhatsApp([
+    { conta: "Uber", valor: 4.98, cat: "Transporte", data: T },
+    { tipo: "recebido", conta: "Rafael", valor: 100, cat: "Ganho", data: T },
+    { conta: "Lanche", valor: 16, cat: "Alimentação", data: T },
+    { conta: "Tapioca", valor: 16, cat: "Alimentação", data: T },
+  ]);
+  assert.equal(lista, "✅ *4 lançamentos anotados*\n> Uber · R$ 4,98\n> Rafael · +R$ 100,00\n> Lanche · R$ 16,00\n> Tapioca · R$ 16,00");
+  assert.match(recibosWhatsApp([{ tipo: "paga", conta: "Luz", valor: 1, cat: "Contas", data: T }, { tipo: "recebido", conta: "B", valor: 2, cat: "Ganho", data: T }]), /^✅ \*2 lançamentos anotados\*/);
   const texto = "Anotado: *R$ 23,90* · Uber (Transporte) · no cartão\nNo cartão: entra na fatura, não soma duas vezes.\n\nPaga: *Luz* · R$ 186,40\nO valor cadastrado é R$ 180,00\n\nLivre no mês: *R$ 500,00*";
   assert.equal(semLinhasDoRecibo(texto), "O valor cadastrado é R$ 180,00\n\nLivre no mês: *R$ 500,00*");
 });
