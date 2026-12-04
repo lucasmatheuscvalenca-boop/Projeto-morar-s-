@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { depoisDaAproximacao } from "@/lib/aproximacao";
 import { donoDoToken, valorDoAtalho } from "@/lib/atalho";
 import { runText } from "@/lib/commands";
 import { money } from "@/lib/money";
@@ -39,9 +40,14 @@ export async function POST(req: NextRequest) {
     if (n > 60) return null;
     const credito = /cr[eé]dito|credit/.test(cartao);
     const texto = `gastei ${String(valor).replace(".", ",")} no ${lugar}${credito ? " no cartão" : ""}`;
-    return runText(texto, { source: "app", rotulo: `Pagamento por aproximação: ${lugar} ${money(valor)}` });
+    const res = await runText(texto, { source: "app", rotulo: `Pagamento por aproximação: ${lugar} ${money(valor)}`, aproximacao: true });
+    // confirma: no WhatsApp com botões quando não custa nada (janela de 24 horas aberta); senão, pela notificação
+    const nada = { billId: null, whatsapp: false };
+    const conf = res.changed ? await depoisDaAproximacao(uid, valor, lugar).catch(() => nada) : nada;
+    return { res, conf };
   });
   if (!r) return new NextResponse("Muitos pagamentos hoje por este link.", { status: 429 });
-  const linha = r.reply.split("\n").filter(Boolean)[0]?.replace(/[*_]/g, "") ?? "Anotado.";
-  return new NextResponse(`Anotado no Meu Banqueiro: ${linha}`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  const linha = r.res.reply.split("\n").filter(Boolean)[0]?.replace(/[*_]/g, "") ?? "Anotado.";
+  const depois = r.conf.whatsapp ? " Confirme no WhatsApp." : r.conf.billId != null ? " Errado? Mande corrigir na conversa." : "";
+  return new NextResponse(`Anotado no Meu Banqueiro: ${linha}${depois}`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }

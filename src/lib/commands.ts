@@ -10,6 +10,7 @@ import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, fold, plain } from "./text";
+import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
@@ -1188,6 +1189,8 @@ export interface RunOpts {
   agora?: Date;
   /** A hora do dia (0-23) da mensagem; nos testes, para não depender do relógio. */
   hora?: number;
+  /** Veio do pagamento por aproximação (atalho do iPhone): cada chamada é um pagamento, não anota em dobro por engano. */
+  aproximacao?: boolean;
 }
 
 /** Lista colada com tantos lançamentos ou mais: o app mostra antes de gravar. */
@@ -1359,6 +1362,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
     });
     return { reply, changed: undo.length > 0, headline: "VR separado", intents: [], claude: false };
+  }
+  // pagamento por aproximação: os botões da confirmação (Certo, Corrigir, Apagar) e a correção que vem depois
+  if (!opts.anexo && !opts.intents) {
+    const ap = await responderAproximacao(text, opts.source);
+    if (ap) {
+      const agora = new Date().toISOString();
+      await mutate((d) => {
+        d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? rotuloDoBotao(text) ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: ap.reply, at: agora, via: opts.source }], 120);
+      });
+      return { ...ap, intents: [], claude: false };
+    }
   }
   // conferência do que o extrato cadastrou ("sim" ou "tira o 3"), por até 3 dias
   // lista grande esperando a conferência: "sim" grava, "tira o 2" tira; outra mensagem deixa a lista de lado
@@ -1777,7 +1791,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         (!recente || (fold(b.conta).trim() === fold(it.descricao).trim() && Date.now() - Date.parse(b.createdAt) < 3 * 60_000)));
     const gastosDaLista = lista.filter((i): i is Extract<Intent, { kind: "gasto" }> => i.kind === "gasto");
     // "outro uber 4,98", "mais um", "de novo": a pessoa avisou que é mais um igual (duas corridas do mesmo valor)
-    const outraVez = /\b(outr[oa]s?|mais (um|uma)|de novo|outra vez|novamente)\b/.test(fold(text));
+    // (no pagamento por aproximação cada pagamento é um: dois cafés iguais seguidos são dois)
+    const outraVez = Boolean(opts.aproximacao) || /\b(outr[oa]s?|mais (um|uma)|de novo|outra vez|novamente)\b/.test(fold(text));
     const repetidos = outraVez ? [] : gastosDaLista.length >= 2 ? (gastosDaLista.every((g) => jaAnotado(g)) ? gastosDaLista : []) : gastosDaLista.filter((g) => jaAnotado(g, true));
     if (repetidos.length) lines.push(repetidos.length > 1
       ? `Esses ${repetidos.length} gastos já estavam anotados (mesmo dia e valor), então não anotei de novo. Se foram outros, mande um por vez.`

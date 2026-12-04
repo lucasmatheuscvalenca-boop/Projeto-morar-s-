@@ -311,7 +311,7 @@ export default async function Ajustes() {
 
       <details className="bloco" id="aproximacao"><summary><AjIc n="aproximacao" /><span>Pagamento por aproximação</span><span className="dir">{doc.atalho ? <Chip tone="good">Ligado</Chip> : "iPhone"}</span></summary><div className="dentro">
         <div className="card stack small">
-          <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação.</div>
+          <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação. Depois de cada pagamento, o Banqueiro pergunta no WhatsApp se está certo, com os botões Certo, Corrigir e Apagar (quando você falou com ele nas últimas 24 horas; fora disso a Meta cobraria). Errou? Mande “corrigir” na conversa.</div>
           {doc.atalho ? (
             <>
               <div className="field"><span>Seu link pessoal (não mande para ninguém)</span><input className="input" readOnly value={doc.atalho.token} aria-label="Link pessoal da automação" /></div>
