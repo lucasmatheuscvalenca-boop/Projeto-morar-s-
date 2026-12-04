@@ -14,7 +14,7 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
+import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { calcularUso } from "@/lib/redis";
@@ -22,6 +22,7 @@ import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
 import { COTA_GRATIS, enviadasNoMes, LIMITE_AVISOS_MES } from "@/lib/zapAvisos";
+import { previaResumo } from "@/lib/resumoZap";
 import { ImportForm } from "./ImportForm";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
@@ -69,6 +70,7 @@ export default async function Ajustes() {
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   const saude = doc.saude ?? {};
   const zapNoMes = enviadasNoMes(doc);
+  const previaSemana = admin && waConectado ? await previaResumo("semana").catch(() => null) : null;
   const cartoesCfg = listaCartoes(s);
   // o custo de verdade por leitura do Claude (com 5 ou mais, para a média valer)
   const mediaIa = doc.aiUsage.calls >= 5 && doc.aiUsage.totalUsd > 0 ? doc.aiUsage.totalUsd / doc.aiUsage.calls : null;
@@ -255,6 +257,7 @@ export default async function Ajustes() {
             <Bar value={Math.min(1, zapNoMes / COTA_GRATIS)} tone={zapNoMes >= LIMITE_AVISOS_MES ? "warn" : "good"} mark={LIMITE_AVISOS_MES / COTA_GRATIS} />
             <span className="muted">{zapNoMes >= LIMITE_AVISOS_MES ? "Os resumos pararam até o mês virar. As respostas continuam normais." : `Em ${LIMITE_AVISOS_MES} os resumos param até o mês virar e as respostas continuam. Em ${LIMITE_AVISOS_MES} e em ${COTA_GRATIS.toLocaleString("pt-BR")} você recebe um aviso no celular.`}</span>
           </div>
+          {waConectado && <MandarResumoForm previa={previaSemana} />}
           <details>
             <summary className="linkbtn">O que posso mandar</summary>
             <div className="reply" style={{ marginTop: 8 }}>{AJUDA.replace(/[*_]/g, "")}</div>

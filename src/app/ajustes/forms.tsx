@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { connectWhatsappAction, criarPessoaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
+import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
   const [state, action, pending] = useActionState(connectWhatsappAction, undefined);
@@ -141,6 +141,29 @@ export function WhatsappPessoaForm({ numero, id }: { numero: string; /** o admin
       <button className="btn small" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Salvando…" : "Salvar"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+/** Ajustes → WhatsApp: a prévia do seu resumo da semana e o botão que manda agora para quem está com a janela aberta. */
+export function MandarResumoForm({ previa }: { previa: string | null }) {
+  const [state, action, pending] = useActionState(mandarResumoSemanaAction, undefined);
+  return (
+    <form
+      action={action}
+      className="stack"
+      onSubmit={(e) => {
+        if (!confirm("Mandar agora o resumo da semana no WhatsApp de cada pessoa que falou com o banqueiro nas últimas 24 horas? Cada uma recebe o dela.")) e.preventDefault();
+      }}
+    >
+      {previa && (
+        <details>
+          <summary className="linkbtn small">Ver como fica o seu resumo da semana</summary>
+          <div className="reply" style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{previa.replace(/\*/g, "")}</div>
+        </details>
+      )}
+      <button className="btn small" disabled={pending}>{pending ? "Mandando…" : "Mandar o resumo da semana agora"}</button>
+      {state?.texto && <div className="small muted">{state.texto}</div>}
     </form>
   );
 }

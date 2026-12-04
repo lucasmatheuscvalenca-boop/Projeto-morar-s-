@@ -14,8 +14,9 @@ import { getComputed } from "./repo";
 import { mutate, readDoc, trimTail } from "./store";
 import { avisoNoZap, janelaAberta } from "./zapAvisos";
 
-export type TipoResumo = "manha" | "meio" | "noite";
-export const TIPOS_RESUMO: TipoResumo[] = ["manha", "meio", "noite"];
+/** "semana" só vai quando alguém pede (o botão em Ajustes ou o agendamento com a senha). */
+export type TipoResumo = "manha" | "meio" | "noite" | "semana";
+export const TIPOS_RESUMO: TipoResumo[] = ["manha", "meio", "noite", "semana"];
 
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -45,11 +46,13 @@ function gastosEntre(c: Computed, ini: string, fim: string) {
     });
 }
 
-/** Sexta: a semana de segunda até o dia, comparada com o mesmo pedaço da semana passada. */
-function semanaTexto(c: Computed, dia: string): string {
-  const seg = addDays(dia, -((weekday(dia) + 6) % 7));
+const segundaDe = (dia: string) => addDays(dia, -((weekday(dia) + 6) % 7));
+
+/** A semana de segunda até o dia, comparada com o mesmo pedaço da semana passada. */
+function semanaTexto(c: Computed, dia: string, comTitulo = true): string {
+  const seg = segundaDe(dia);
   const semana = gastosEntre(c, seg, dia);
-  const linhas = [`*Semana* · ${dm(seg)} a ${dm(dia)}`];
+  const linhas = comTitulo ? [`*Semana* · ${dm(seg)} a ${dm(dia)}`] : [];
   if (!semana.length) return [...linhas, "Nada lançado nesta semana ainda."].join("\n");
   const total = semana.reduce((s, b) => s + b.valor, 0);
   const antes = gastosEntre(c, addDays(seg, -7), addDays(dia, -7)).reduce((s, b) => s + b.valor, 0);
@@ -111,12 +114,30 @@ function contasTexto(c: Computed, hoje: string): string {
 export function textoResumo(c: Computed, dia: string, tipo: TipoResumo, o: { semGastos?: boolean } = {}): string | null {
   const m = c.months.find((v) => v.key === monthKeyOf(dia));
   if (!m) return null;
+  if (tipo === "semana") {
+    const h = hojeDoMes(m, dia);
+    const { livre } = livreDoMes(m);
+    const contas = contasTexto(c, dia);
+    return [
+      `📅 *Resumo da semana* · ${dm(segundaDe(dia))} a ${dm(dia)}`,
+      semanaTexto(c, dia, false),
+      `Livre no mês: ${money(livre)}${livre > 0.004 ? ` · ${money(h.porDia)} por dia até o fim` : ""}`,
+      ...(contas ? [contas] : []),
+    ].join("\n\n");
+  }
   const partes = [tipo === "manha" ? "☀️ *Bom dia!* Resumo para hoje" : tipo === "meio" ? "📊 *Resumo do dia até agora*" : "🌙 *Resumo da noite*"];
   if (weekday(dia) === 5) partes.push(semanaTexto(c, dia));
   partes.push(tipo === "manha" ? manhaTexto(m, dia) : tipo === "meio" ? hojeTexto(m, dia) : noiteTexto(m, dia, Boolean(o.semGastos)));
   const contas = contasTexto(c, dia);
   if (contas) partes.push(contas);
   return partes.join("\n\n");
+}
+
+/** O texto que iria agora para quem está usando (a prévia em Ajustes; não manda nada). */
+export async function previaResumo(tipo: TipoResumo, hoje: string = todayISO()): Promise<string | null> {
+  const doc = await readDoc();
+  const { c } = await getComputed(hoje);
+  return textoResumo(c, hoje, tipo, { semGastos: doc.atividade.nadaEm === hoje });
 }
 
 export interface ResultadoResumo {

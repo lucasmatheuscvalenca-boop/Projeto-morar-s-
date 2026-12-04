@@ -209,6 +209,16 @@ test("resumos: manhã, meio-dia e noite; na sexta, com a semana; um de cada por 
         assert.equal(agora.enviado, true, agora.motivo);
         assert.match(enviados.at(-1)!.texto, /^📊 \*Resumo do dia até agora\*\n\n\*Semana\*/);
 
+        // o resumo da semana, pedido em Ajustes: a prévia é igual ao que vai; uma vez por dia
+        const { previaResumo } = await import("../src/lib/resumoZap");
+        const previa = await previaResumo("semana", "2026-12-04");
+        assert.match(previa ?? "", /^📅 \*Resumo da semana\* · 30\/11 a 04\/12\n\n3 lançamentos: \*R\$ 150,00\*/);
+        assert.match(previa ?? "", /Livre no mês: R\$ [\d.,]+ · R\$ [\d.,]+ por dia até o fim/);
+        const semana = await rodarResumoZap({ hoje: "2026-12-04", forcar: "semana" });
+        assert.equal(semana.enviado, true, semana.motivo);
+        assert.equal(enviados.at(-1)!.texto, previa);
+        assert.equal((await rodarResumoZap({ hoje: "2026-12-04", forcar: "semana" })).motivo, "já mandado");
+
         // janela fechada: não manda
         await mutate((d) => {
           d.whatsapp.ultimaEntrada = new Date(Date.now() - 26 * 3600_000).toISOString();

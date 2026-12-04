@@ -29,10 +29,11 @@ import {
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { ADMIN, BLOQUEADO, backupDoc, exigirAdmin, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
+import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
+import { rodarResumoZap } from "@/lib/resumoZap";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string) => {
@@ -608,6 +609,19 @@ export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean
   }
   done();
   return { passos: r.passos, ok: r.ok };
+}
+
+/** Ajustes → WhatsApp: manda agora o resumo da semana para cada pessoa com a janela de 24 horas aberta (grátis). */
+export async function mandarResumoSemanaAction(_prev: { texto: string } | undefined): Promise<{ texto: string }> {
+  await exigirAdmin();
+  const outras = (await listarUsuarios(true)).filter((u) => u.ativo);
+  const pessoas = [{ id: ADMIN, nome: "Você" }, ...outras.map((u) => ({ id: u.id, nome: u.nome }))];
+  const linhas: string[] = [];
+  for (const p of pessoas) {
+    const r = await comUsuario(p.id, () => juntarLeituras(() => rodarResumoZap({ forcar: "semana" }))).catch(() => ({ enviado: false, motivo: "deu erro (anotado nos erros do app)" }));
+    linhas.push(`${p.nome}: ${r.enviado ? "enviado ✅" : r.motivo}`);
+  }
+  return { texto: linhas.join(" · ") };
 }
 
 export async function disconnectWhatsappAction() {
