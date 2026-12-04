@@ -409,7 +409,9 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
       const parcelas = noCartao && px ? Math.min(48, parseInt(px[1], 10)) : 0;
       // como pagou, de qual banco e de qual cartão ("no débito do Nubank", "no cartão do Itaú")
       const meio = lerMeio(f);
-      const desc = tirarBancoDaDescricao(capitalize(descricao), meio);
+      // "outro uber 4,98", "mais um uber 4,98", "uber 4,98 de novo": mais uma vez o mesmo gasto (o nome é "Uber")
+      const semOutro = descricao.replace(/^\s*(?:outr[oa]s?|mais\s+(?:um|uma))\s+/i, "").replace(/\s+(?:de\s+novo|outra\s+vez|novamente)\s*$/i, "").trim() || descricao;
+      const desc = tirarBancoDaDescricao(capitalize(semOutro), meio);
       return { kind: "gasto", valor: amt.valor, descricao: desc || "Gasto", data: resolveDate(f, today), noCartao: noCartao || meio.forma === "credito" || Boolean(meio.cartao), ...(parcelas > 1 ? { parcelas } : {}), ...(meio.forma ? { forma: meio.forma } : {}), ...(meio.banco ? { banco: meio.banco } : {}), ...(meio.cartao ? { cartao: meio.cartao } : {}) };
     }
   }
@@ -989,6 +991,31 @@ function lerMudarDia(f: string, raw: string, today: string): Intent | null {
   return { kind: "mudarDia", nomes: lista, data };
 }
 
+/**
+ * "apaga o uber de 4,98", "exclui o ganho da Dock": quem resolve é o Claude; quando ele não responde, o leitor
+ * próprio procura pelo nome, valor e dia (antes, a mensagem virava um gasto chamado "Apaga o uber").
+ */
+function lerApagar(f: string): Intent | null {
+  const m = f.match(/^\s*(?:apaga|apague|apagar|exclui|exclua|excluir|deleta|delete|deletar|remove|remova|remover)\s+(.+?)\s*[.!]*\s*$/);
+  if (!m) return null;
+  let resto = m[1];
+  const alvo: AlvoLancamento | null = /\bconta fixa\b/.test(resto) ? "conta_fixa" : /\b(ganho|recebimento|entrada)\b/.test(resto) ? "ganho" : /\b(gasto|compra)\b/.test(resto) ? "gasto" : null;
+  const diaM = resto.match(/\bdia\s+(\d{1,2})\b/);
+  const dia = diaM ? parseInt(diaM[1], 10) : null;
+  resto = resto.replace(/\bdia\s+\d{1,2}\b/g, " ");
+  const amt = findAmounts(resto)[0];
+  const valor = amt ? amt.valor : null;
+  if (amt) resto = `${resto.slice(0, amt.start)} ${resto.slice(amt.end)}`;
+  const descricao = resto
+    .replace(/\b(conta fixa|ganho|recebimento|entrada|gasto|compra|lancamento|valor)\b/g, " ")
+    .replace(/\b(o|a|os|as|esse|essa|aquele|aquela|de|do|da|dos|das|no|na|com|r\$|reais)\b/g, " ")
+    .replace(/[^a-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!descricao && valor == null) return null;
+  return { kind: "apagar", alvo, descricao: descricao ? capitalize(descricao) : null, valor, mes: null, dia };
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const raw = (text ?? "").trim();
   if (!raw) return [{ kind: "ajuda" }];
@@ -998,6 +1025,8 @@ export function parseMessage(text: string, today: string): Intent[] {
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
   if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
   if (RE.recomecarConf.test(f)) return [{ kind: "recomecarConferencia" }];
+  const apagar = lerApagar(f);
+  if (apagar) return [apagar];
   const mudarDia = lerMudarDia(f, raw, today);
   if (mudarDia) return [mudarDia];
   // resumo da manhã em outra hora, pausar ou voltar; e o apelido

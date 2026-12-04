@@ -121,3 +121,59 @@ test("estorno que o Claude leu como gasto volta a ser entrada", async () => {
   const semEstorno = [{ kind: "gasto", valor: 4.98, descricao: "Uber", data: T, noCartao: false }] as never;
   assert.deepEqual(estornoComoEntrada(semEstorno, parseMessage("uber 4,98", T)), semEstorno);
 });
+
+test("apagar um de dois gastos idênticos: vai o mais recente, sem perguntar qual", async () => {
+  const { runText } = await import("../src/lib/commands");
+  const { readDoc } = await import("../src/lib/store");
+  const { todayISO } = await import("../src/lib/dates");
+  const hoje = todayISO();
+  await comPessoa(hoje, async () => {
+    // o mesmo gasto anotado duas vezes (por mensagens diferentes, em momentos diferentes)
+    const { mutate } = await import("../src/lib/store");
+    const { ops } = await import("../src/lib/repo");
+    const { monthKeyOf } = await import("../src/lib/dates");
+    await mutate((d) => {
+      for (const valor of [4.98, 4.98, 12]) ops.addBill(d, { month: monthKeyOf(hoje), conta: "Uber", valor, dia: 1, pago: true, origem: "whatsapp", categoria: "Transporte" });
+    });
+    const ubers = () => readDoc().then((d) => d.bills.filter((b) => b.conta === "Uber"));
+    const antes = await ubers();
+    assert.equal(antes.filter((b) => b.valor === 4.98).length, 2);
+    const r = await runText("apaga o uber de 4,98", { source: "whatsapp", today: hoje });
+    assert.match(r.reply, /Apaguei o gasto \*Uber\* \(R\$ 4,98/, r.reply);
+    assert.match(r.reply, /Eram 2 iguais: ficou 1/, r.reply);
+    const depois = await ubers();
+    assert.equal(depois.filter((b) => b.valor === 4.98).length, 1);
+    assert.equal(depois.find((b) => b.valor === 4.98)!.id, Math.min(...antes.filter((b) => b.valor === 4.98).map((b) => b.id)));
+    // diferentes continuam perguntando
+    await mutate((d) => {
+      for (const dia of [2, 3]) ops.addBill(d, { month: monthKeyOf(hoje), conta: "Uber", valor: 7, dia, pago: true, origem: "whatsapp", categoria: "Transporte" });
+    });
+    assert.match((await runText("apaga o uber de 7", { source: "whatsapp", today: hoje })).reply, /Achei mais de um/);
+    // "apaga" nunca vira gasto (nem sem o Claude)
+    assert.ok(!(await readDoc()).bills.some((b) => /apaga/i.test(b.conta)));
+  });
+});
+
+test("duas corridas iguais: o toque duplo não anota em dobro, mas \"outro uber\" anota", async () => {
+  const { runText } = await import("../src/lib/commands");
+  const { readDoc } = await import("../src/lib/store");
+  const { todayISO } = await import("../src/lib/dates");
+  const { parseMessage } = await import("../src/lib/parser");
+  const hoje = todayISO();
+  assert.equal((parseMessage("outro uber 4,98", hoje)[0] as { descricao: string }).descricao, "Uber");
+  assert.equal((parseMessage("mais um uber 4,98", hoje)[0] as { descricao: string }).descricao, "Uber");
+  assert.equal((parseMessage("uber 4,98 de novo", hoje)[0] as { descricao: string }).descricao, "Uber");
+  assert.deepEqual(parseMessage("apaga o uber de 4,98", hoje), [{ kind: "apagar", alvo: null, descricao: "Uber", valor: 4.98, mes: null, dia: null }]);
+  assert.deepEqual(parseMessage("exclui o ganho da Dock dia 5", hoje), [{ kind: "apagar", alvo: "ganho", descricao: "Dock", valor: null, mes: null, dia: 5 }]);
+  assert.equal(parseMessage("apaga o último", hoje)[0].kind, "desfazer");
+  await comPessoa(hoje, async () => {
+    await runText("uber 4,98", { source: "whatsapp", today: hoje });
+    const dobro = await runText("uber 4,98", { source: "whatsapp", today: hoje });
+    assert.match(dobro.reply, /Já anotei esse agora há pouco/, dobro.reply);
+    assert.match(dobro.reply, /\*outro uber 4,98\*/, dobro.reply);
+    const outro = await runText("outro uber 4,98", { source: "whatsapp", today: hoje });
+    assert.match(outro.reply, /Anotado/, outro.reply);
+    const ubers = (await readDoc()).bills.filter((b) => b.conta === "Uber" && b.valor === 4.98);
+    assert.equal(ubers.length, 2);
+  });
+});

@@ -383,10 +383,11 @@ function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
 const CONFERIR_SALDO = "Para conferir se bateu com o banco: some o que você tem hoje em todas as contas (sem o que está investido) e mande, por exemplo, *saldo 250*.";
 
 // ── Apagar e corrigir pela conversa: acha o lançamento pelo nome, valor, mês e dia ──
-type Achado =
+type Achado = (
   | { tipo: "ganho"; id: number; nome: string; valor: number; dia: number | null; mes: string }
   | { tipo: "gasto"; id: number; nome: string; valor: number; dia: number | null; mes: string }
-  | { tipo: "conta"; id: number; nome: string; valor: number; dia: number | null; mes: null };
+  | { tipo: "conta"; id: number; nome: string; valor: number; dia: number | null; mes: null }
+) & { /** havia outros iguais (mesmo nome, valor e dia): vale o mais recente */ iguais?: number };
 type Procura = Extract<Intent, { kind: "apagar" }> | Extract<Intent, { kind: "corrigir" }>;
 
 const QUE: Record<Achado["tipo"], string> = { ganho: "o ganho", gasto: "o gasto", conta: "a conta fixa" };
@@ -414,6 +415,10 @@ function acharLancamento(d: Doc, c: Computed, cur: MonthView, it: Procura): Acha
   }
   const oQue = it.descricao ? `“${it.descricao}”${it.valor != null ? ` de ${money(it.valor)}` : ""}` : it.valor != null ? `um lançamento de ${money(it.valor)}` : "esse lançamento";
   if (!achados.length) return `Não achei ${oQue} em ${monthName(mes).toLowerCase()}. Confira o nome no Mês, em Ganhos ou em Para onde foi, e mande de novo com o valor.`;
+  // dois lançamentos idênticos (o mesmo gasto anotado duas vezes): tanto faz qual, vai o mais recente
+  const [a0] = achados;
+  if (achados.length > 1 && a0.tipo !== "conta" && achados.every((a) => a.tipo === a0.tipo && fold(a.nome).trim() === fold(a0.nome).trim() && Math.abs(a.valor - a0.valor) < 0.006 && a.dia === a0.dia))
+    return { ...achados.reduce((x, y) => (y.id > x.id ? y : x)), iguais: achados.length };
   if (achados.length > 1)
     return `Achei mais de um:\n${achados.slice(0, 6).map((a, n) => `${n + 1}. ${descreve(a)}`).join("\n")}\n\nDiga qual com o valor ou o dia, por exemplo: *${it.kind === "apagar" ? "apaga" : "corrige"} ${achados[0].nome.toLowerCase()} de ${String(achados[0].valor).replace(".", ",")}*.`;
   return achados[0];
@@ -432,7 +437,8 @@ function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Inten
     const mes = monthName(addMonths(fim, 1)).toLowerCase();
     return { line: `Tirei a conta fixa ${descreve(a)} de ${mes} em diante. Os meses em que ela foi paga ficam como estão.`, undo, month: cur.key };
   }
-  return { line: `Apaguei ${QUE[a.tipo]} ${descreve(a)}.`, undo, month: a.mes ?? cur.key };
+  const restam = a.iguais ? a.iguais - 1 : 0;
+  return { line: `Apaguei ${QUE[a.tipo]} ${descreve(a)}.${restam ? ` Eram ${a.iguais} iguais: ${restam === 1 ? "ficou 1" : `ficaram ${restam}`}.` : ""}`, undo, month: a.mes ?? cur.key };
 }
 
 function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "corrigir" }>, today: string): Step | string {
@@ -1770,10 +1776,12 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       d.bills.some((b) => b.month === monthKeyOf(it.data) && b.dia === parseISO(it.data).d && Math.abs(b.valor - it.valor) < 0.006 && b.noCartao === it.noCartao &&
         (!recente || (fold(b.conta).trim() === fold(it.descricao).trim() && Date.now() - Date.parse(b.createdAt) < 3 * 60_000)));
     const gastosDaLista = lista.filter((i): i is Extract<Intent, { kind: "gasto" }> => i.kind === "gasto");
-    const repetidos = gastosDaLista.length >= 2 ? (gastosDaLista.every((g) => jaAnotado(g)) ? gastosDaLista : []) : gastosDaLista.filter((g) => jaAnotado(g, true));
+    // "outro uber 4,98", "mais um", "de novo": a pessoa avisou que é mais um igual (duas corridas do mesmo valor)
+    const outraVez = /\b(outr[oa]s?|mais (um|uma)|de novo|outra vez|novamente)\b/.test(fold(text));
+    const repetidos = outraVez ? [] : gastosDaLista.length >= 2 ? (gastosDaLista.every((g) => jaAnotado(g)) ? gastosDaLista : []) : gastosDaLista.filter((g) => jaAnotado(g, true));
     if (repetidos.length) lines.push(repetidos.length > 1
       ? `Esses ${repetidos.length} gastos já estavam anotados (mesmo dia e valor), então não anotei de novo. Se foram outros, mande um por vez.`
-      : `Já anotei esse agora há pouco (${money(repetidos[0].valor)} · ${repetidos[0].descricao}), então não anotei de novo. Se foi outro, mande de novo daqui a pouco.`);
+      : `Já anotei esse agora há pouco (${money(repetidos[0].valor)} · ${repetidos[0].descricao}), então não anotei de novo. Se foi outro igual, mande *outro ${fold(repetidos[0].descricao).trim()} ${String(repetidos[0].valor).replace(".", ",")}*.`);
     for (const it of lista) {
       if (it.kind === "gasto" && repetidos.includes(it)) continue;
       const c = computeAll(datasetOf(d), today);
