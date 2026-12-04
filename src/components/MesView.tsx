@@ -686,7 +686,7 @@ export async function MesView({ mes }: { mes: string }) {
           <div className="sec hoje3 o-1">
             <AbrirConversa className="h3-toque">
               <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
-              <span className="sec-v num"><V v={gastoHoje} /> <small>de <V v={orcHoje} /></small></span>
+              <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : "sem folga hoje"}</small></span>
               <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
             </AbrirConversa>
             {hojeM.noCartaoDepois > 0.004 && <p className="h3-nota">+ <V v={hojeM.noCartaoDepois} /> no cartão, na fatura do mês que vem</p>}

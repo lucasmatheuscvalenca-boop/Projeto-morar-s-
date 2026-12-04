@@ -234,3 +234,87 @@
   .login-carteira { right: 40px; width: 160px; }
   .login .card { margin-left: auto; margin-right: auto; }
 }
+
+/* ───────── Auditoria das telas (4/12): 360 a 1920px, claro e escuro ───────── */
+/* 1 · Mês › Contas: a linha "Pago · Somar · A pagar" quebra em vez de vazar do cartão (globals.css:973) */
+.sl.tot { flex-wrap: wrap; column-gap: 10px; row-gap: 2px; }
+.sl.tot > span:last-child { margin-left: auto; }
+
+/* 2 · Mês › Para onde foi › limite: o campo não some (globals.css:995-996) */
+.sl-limite .sl-n { flex-wrap: wrap; row-gap: 6px; }
+.sl-limite .input { flex: 1 1 120px; }
+
+/* 3a · listas com borda dentro de um cartão de seção: sem as linhas laterais (tema-conversa.css:120) */
+.sec-corpo .a-tbl { border-left: 0; border-right: 0; }
+/* 3b · Ajuste dos meses: o grupo com borda ganha respiro e o nome quebra (globals.css:277/278) */
+.grupo { padding: 0 14px; border-radius: var(--radius); }
+.grupo .a-line > span:first-child { white-space: normal; min-width: 0; }
+.grupo .a-line > b { flex: none; }
+/* 3c · Lançar: os dois cartões com borda (globals.css:876) */
+main.wrap > .card, main.wrap > .section > .card { padding: 14px 16px; border-radius: var(--radius); }
+/* 3d · computador: as listas com borda das telas de dentro, com respiro como no celular */
+@media (min-width: 1024px) {
+  .ag-pc .a-tbl, .ext-lista .a-tbl, .contas-tabela.list, .ajustes-lados .blocos, .planos-lista > .a-tbl { padding-left: 16px; padding-right: 16px; border-radius: var(--radius); background: var(--surface); }
+}
+
+/* 4 · menu lateral: o botão de recolher cabe (globals.css:202-204, 1053-1060) */
+.side-topo .marca { padding-right: 0; min-width: 0; }
+.side-topo .marca svg { height: 26px; width: auto; }
+
+/* 5 · Lançamentos no celular: os dois filtros um embaixo do outro (telas-celular.css:122) */
+@media (max-width: 430px) { .ext-chips { grid-template-columns: minmax(0, 1fr); } }
+
+/* 6 · Resumo: o nome da categoria na legenda da rosca quebra em vez de cortar (telas-celular.css:113) */
+.rosca-leg span { white-space: normal; overflow: visible; line-height: 1.25; }
+
+/* 7 · letras menores que 12px */
+.tabbar a, .tabbar button { font-size: 12px; }
+.grafico .g-rot { font-size: 14px; }
+.grafico .g-val { font-size: 13px; }
+.grafico-livre .gl-txt { font-size: 14px; }
+
+/* 8 · áreas de toque */
+.cv-nav { width: 40px; }
+.topo-voltar { width: 40px; margin-left: -12px; }
+.btn-somar { position: relative; }
+.btn-somar::after { content: ""; position: absolute; inset: -6px -2px; }
+.sl-hit { position: relative; }
+.sl-hit::after { content: ""; position: absolute; inset: -7px 0; }
+.btn.small { position: relative; }
+.btn.small::after { content: ""; position: absolute; inset: -4px 0; }
+.ext-chips .seg-tipo button { min-height: 40px; }
+.relatorio .rel-nav a { display: inline-flex; align-items: center; min-height: 40px; }
+details > summary.linkbtn { display: flex; align-items: center; min-height: 40px; }
+@media (min-width: 1024px) and (pointer: coarse) { .painel-cab .cv-at { height: 40px; border-radius: 20px; } }
+
+/* 9 · escuro: o trilho da barra na faixa violeta (mes-celular.css:60 perde para tema-conversa.css:138-139) */
+@media (max-width: 1023px) { :root .cab-verde .cv-barra { background: var(--faixa-trilho); } }
+
+/* 10 · Contas fixas: sem a linha dupla no topo do cartão (telas-celular.css:142) */
+.contas-tabela > .contas-cab + * .item::before { display: none; }
+
+/* 11 · Mês em duas colunas (janela 1024-1224px ou conversa aberta): a terceira coluna alinha (tema-conversa.css:181) */
+@container painel (max-width: 920px) { .pcol-b { padding-right: 0; } .pcol-c { padding: 0; column-gap: 16px; } }
+
+/* 12 · Relatório no celular: as tabelas cabem (globals.css:1359-1365) */
+@media (max-width: 480px) {
+  .rel-tab { font-size: 13px; }
+  .rel-tab th, .rel-tab td:not(.r) { white-space: normal; }
+  .rel-tab th, .rel-tab td { padding: 6px 4px; }
+  .rel-tab th:first-child, .rel-tab td:first-child { padding-left: 0; }
+  .rel-tab th:last-child, .rel-tab td:last-child { padding-right: 0; }
+}
+@media (max-width: 380px) { .rel-bloco { padding-left: 12px; padding-right: 12px; } .rel-tab { font-size: 12.5px; } }
+
+/* 14 · Lançar: o campo de data não passa da coluna (globals.css:406) */
+input[type="date"].input { min-width: 0; }
+
+/* 13 · linhas longas */
+.a-note, .ag-vazio, .mlado-nota, .ajustes-lados .card .muted { max-width: 72ch; }
+
+/* 7b · letras da conversa ao lado e do recibo em 12px */
+.bolha .meta { font-size: 12px; }
+.recibo .rc-tipo { font-size: 12px; }
+
+/* 15 · Relatório no computador grande: tabela numa largura de leitura */
+@media (min-width: 1440px) { main.wrap.relatorio { max-width: 920px; } }

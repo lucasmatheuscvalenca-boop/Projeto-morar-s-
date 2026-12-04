@@ -194,12 +194,16 @@ function hojeTexto(m: MonthView, today: string): string {
   const h = hojeDoMes(m, today);
   const { livre } = livreDoMes(m);
   const porDia = livre < -0.004 ? "sem folga até o fim do mês" : `${money(h.porDia)} por dia até o fim`;
-  if (!h.itens.length) return `Nada lançado hoje ainda. Para hoje dá *${money(h.limite)}*.\nSe não gastou nada, mande "nada hoje".`;
+  const semFolga = h.limite <= 0.004;
+  if (!h.itens.length)
+    return semFolga
+      ? `Nada lançado hoje ainda. Hoje o ideal é não gastar: o mês está sem folga (livre ${money(livre)}).\nSe não gastou nada, mande "nada hoje".`
+      : `Nada lançado hoje ainda. Para hoje dá *${money(h.limite)}*.\nSe não gastou nada, mande "nada hoje".`;
   const linhas = h.itens.map((b) => `${b.conta}: ${money(b.valor)}${b.noCartao ? " (cartão)" : ""}`);
   const sobra = r2(h.limite - h.gasto);
-  const conta = sobra >= -0.004 ? `sobram ${money(sobra)} para hoje` : `passou ${money(-sobra)} do de hoje`;
+  const conta = semFolga ? "o mês está sem folga" : sobra >= -0.004 ? `sobram ${money(sobra)} para hoje` : `passou ${money(-sobra)} do de hoje`;
   const cartao = h.noCartaoDepois > 0.004 ? `\n${money(h.noCartaoDepois)} no cartão vão para a fatura do mês que vem.` : "";
-  return `*Hoje*\n${linhas.join("\n")}\nSaiu *${money(h.gasto)}* de ${money(h.limite)}: ${conta}.${cartao}\n\nLivre no mês: ${money(livre)} · ${porDia}`;
+  return `*Hoje*\n${linhas.join("\n")}\nSaiu *${money(h.gasto)}*${semFolga ? "" : ` de ${money(h.limite)}`}: ${conta}.${cartao}\n\nLivre no mês: ${money(livre)} · ${porDia}`;
 }
 
 /** Primeiro mês começado no fim: não cobra os 30% e mostra o caminho a partir do mês seguinte. */
