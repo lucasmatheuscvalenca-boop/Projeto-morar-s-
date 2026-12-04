@@ -98,6 +98,8 @@ export interface NewBill {
   cartaoId?: string | null;
   /** dinheiro de passagem: não conta */
   repasse?: boolean;
+  /** gasto previsto / conta avulsa: já separado do livre */
+  previsto?: boolean;
 }
 
 const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x) => x.id === id);
@@ -147,6 +149,7 @@ export const ops = {
       ...(b.forma ? { forma: b.forma } : {}),
       ...(b.cartaoId ? { cartaoId: b.cartaoId } : {}),
       ...(b.repasse ? { repasse: true } : {}),
+      ...(b.previsto ? { previsto: true } : {}),
     });
     return [{ op: "deleteBill", id }];
   },

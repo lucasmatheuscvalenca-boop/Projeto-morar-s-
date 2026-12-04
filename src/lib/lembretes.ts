@@ -132,8 +132,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     const faltaGanho = `Ainda não consigo te dizer quanto você tem para gastar: falta ${opcoes.clt ? "o salário" : "o ganho"} deste mês. Mande "salário 3500, cai dia 5" ${ondeAnotar}.`;
 
     if (janela === ABERTURA) {
-      const hojeVence = abertas.filter((a) => a.data <= hoje);
-      const vence = hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "";
+      const hojeVence = abertas.filter((a) => a.data <= hoje && !a.previsto);
+      const hojePrevisto = abertas.filter((a) => a.data === hoje && a.previsto);
+      const vence = (hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "") + (hojePrevisto.length ? ` Previsto para hoje (já separado): ${listaContas(hojePrevisto)}.` : "");
       if (sem >= 1)
         return {
           tipo: "abertura",
@@ -233,12 +234,14 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       .filter((a) => a.data <= addDays(hoje, 1))
       .sort((a, b) => a.data.localeCompare(b.data))[0];
     if (urgente) {
-      const quando = urgente.data < hoje ? "está vencida" : urgente.data === hoje ? "vence hoje" : "vence amanhã";
+      const quando = urgente.previsto
+        ? urgente.data < hoje ? `estava previsto para ${urgente.data.slice(8, 10)}/${urgente.data.slice(5, 7)}` : urgente.data === hoje ? "está previsto para hoje" : "está previsto para amanhã"
+        : urgente.data < hoje ? "está vencida" : urgente.data === hoje ? "vence hoje" : "vence amanhã";
       return {
         tipo: "conta",
         payload: {
           title: `${urgente.nome} ${quando}`,
-          body: `${money(urgente.valor)}. Já pagou? Toque em "Paguei" aqui ou mande "paguei ${urgente.nome.toLowerCase()}".`,
+          body: `${money(urgente.valor)}${urgente.previsto ? ", já separado do livre. Gastou?" : ". Já pagou?"} Toque em "Paguei" aqui ou mande "paguei ${urgente.nome.toLowerCase()}".`,
           url: "/agenda",
           tag: "lembrete",
           acoes: [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }],

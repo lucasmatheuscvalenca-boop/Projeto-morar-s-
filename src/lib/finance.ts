@@ -105,6 +105,11 @@ export interface Bill {
   cartaoId?: string | null;
   /** Dinheiro de passagem: saiu para outra pessoa e não era da pessoa; não conta em nada. */
   repasse?: boolean;
+  /** Gasto previsto ("quarta vou gastar 200 no mercado") ou conta avulsa: já estava separado do livre, então
+   *  quando é pago não entra no gasto do dia (não come o valor de hoje). */
+  previsto?: boolean;
+  /** O valor que estava previsto, quando saiu diferente (a diferença é gasto do dia: a mais tira, a menos devolve). */
+  previstoValor?: number;
 }
 
 export interface MonthRow {

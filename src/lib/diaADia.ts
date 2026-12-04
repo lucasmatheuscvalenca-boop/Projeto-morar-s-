@@ -36,6 +36,9 @@ export interface HojeDoMes {
   /** o livre de agora dividido pelos dias que faltam: cai a cada gasto */
   porDia: number;
   dias: number;
+  /** o que saiu hoje e já estava previsto ("quarta vou gastar 200 no mercado"): já tinha saído do livre, não conta no
+   *  limite (o que passou do previsto conta, e está em "gasto") */
+  previsto: number;
 }
 
 /**
@@ -48,22 +51,30 @@ export function hojeDoMes(m: MonthView, hoje: string, timeZone?: string): HojeDo
   const itens = gastosDoDia(m, hoje, timeZone);
   const { livre } = livreDoMes(m);
   const dias = diasAteFim(m, hoje);
-  const doCartao = new Set(itens.filter((b) => b.noCartao).map((b) => b.id));
+  // o gasto previsto (e a conta avulsa) já tinha saído do livre quando foi anotado: pagar no dia não come o valor de hoje
+  const previstos = itens.filter((b) => b.previsto);
+  const contam = itens.filter((b) => !b.previsto);
+  const doCartao = new Set(contam.filter((b) => b.noCartao).map((b) => b.id));
   // a parte das compras de hoje que está nas faturas que vencem neste mês (a 1ª parcela, quando cai aqui)
   const naFatura = [m.fatura, ...m.faturasExtras]
     .flatMap((f) => f?.itens ?? [])
     .filter((i) => i.billId != null && doCartao.has(i.billId))
     .reduce((a, i) => a + i.valor, 0);
-  const noCartao = itens.filter((b) => b.noCartao).reduce((a, b) => a + b.valor, 0);
-  const fora = itens.filter((b) => !b.noCartao).reduce((a, b) => a + b.valor, 0);
-  const gasto = r2(fora + naFatura);
+  const noCartao = contam.filter((b) => b.noCartao).reduce((a, b) => a + b.valor, 0);
+  const fora = contam.filter((b) => !b.noCartao).reduce((a, b) => a + b.valor, 0);
+  // previsto que saiu diferente: o que passou é gasto de hoje; o que sobrou volta ao livre sem mexer no limite do dia
+  const difs = previstos.filter((b) => !b.noCartao).map((b) => b.valor - (b.previstoValor ?? b.valor));
+  const acima = difs.reduce((a, x) => a + Math.max(0, x), 0);
+  const abaixo = difs.reduce((a, x) => a + Math.min(0, x), 0);
+  const gasto = r2(fora + naFatura + acima);
   return {
     itens,
     gasto,
-    limite: dias > 0 ? r2(Math.max(0, (livre + gasto) / dias)) : 0,
+    limite: dias > 0 ? r2(Math.max(0, (livre + gasto + abaixo) / dias)) : 0,
     noCartaoDepois: r2(Math.max(0, noCartao - naFatura)),
     porDia: dias > 0 ? r2(Math.max(0, livre / dias)) : 0,
     dias,
+    previsto: r2(previstos.reduce((a, b) => a + Math.min(b.valor, b.previstoValor ?? b.valor), 0)),
   };
 }
 

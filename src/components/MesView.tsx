@@ -185,7 +185,7 @@ export async function MesView({ mes }: { mes: string }) {
       const fv = cartao ? faturaDoCartao(cartao) : null;
       return {
         chave: b.fatura ? `fatura:${cartao}` : `b${b.id}`, nome: b.conta, valor: b.valor, data: venceEm(b.dia), pago: b.pago,
-        sub: fv ? `${fv.itens.length} ${fv.itens.length === 1 ? "compra" : "compras"}` : undefined,
+        sub: fv ? `${fv.itens.length} ${fv.itens.length === 1 ? "compra" : "compras"}` : b.previsto && b.tipo === "Variável" ? "previsto" : undefined,
         tipo: b.fatura ? ("fatura" as const) : ("bill" as const), id: b.id, b, cartao, cat: b.cat,
       };
     }),
@@ -201,7 +201,7 @@ export async function MesView({ mes }: { mes: string }) {
   const porCat = new Map<string, ItemCat[]>();
   const poe = (cat: string, it: ItemCat) => porCat.set(cat, [...(porCat.get(cat) ?? []), it]);
   for (const r of m.recorrentes) poe(r.cat, { chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : "conta fixa" });
-  for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: b.dia ? `dia ${b.dia}` : "", b });
+  for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: `${b.previsto && !b.pago && b.tipo === "Variável" ? "previsto" : ""}${b.previsto && !b.pago && b.tipo === "Variável" && b.dia ? " · " : ""}${b.dia ? `dia ${b.dia}` : ""}`, b });
   for (const b of m.comprasCartao) poe(b.cat, { chave: `c${b.id}`, nome: b.conta, valor: b.valor, sub: `no cartão${b.dia ? ` · dia ${b.dia}` : ""}${b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}`, b });
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
 
@@ -689,6 +689,7 @@ export async function MesView({ mes }: { mes: string }) {
               <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : "sem folga hoje"}</small></span>
               <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
             </AbrirConversa>
+            {hojeM.previsto > 0.004 && <p className="h3-nota">+ <V v={hojeM.previsto} /> que já estava previsto (não conta no de hoje)</p>}
             {hojeM.noCartaoDepois > 0.004 && <p className="h3-nota">+ <V v={hojeM.noCartaoDepois} /> no cartão, na fatura do mês que vem</p>}
             {!nadaHoje && gastosHoje.length === 0 && <form action={nadaHojeAction} className="h3-nada"><button className="mc-acao">Nada hoje</button></form>}
           </div>

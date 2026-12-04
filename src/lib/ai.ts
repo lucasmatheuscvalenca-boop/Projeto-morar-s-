@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { custoUsd } from "./config";
-import { addDays, monthKeyOf } from "./dates";
+import { addDays, monthKeyOf, weekday } from "./dates";
 import type { Intent } from "./parser";
 import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
@@ -16,7 +16,7 @@ const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
-    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "resumo_horario", "apelido",
+    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "gasto_previsto", "resumo_horario", "apelido",
     "categoria_nova", "regra_categoria", "maiores_gastos", "comparar_mes", "comprometido", "categoria_meses", "por_forma", "explicar",
     "compromisso", "lembrete", "ver_agenda", "desmarcar",
   ]),
@@ -183,7 +183,7 @@ export function systemPrompt(ctx: AiContext): Anthropic.TextBlockParam[] {
 const PROMPT_FIXO = `Você lê mensagens em português do Brasil (pelo WhatsApp ou pelo app) que o dono de um controle financeiro pessoal manda para anotar a vida financeira dele, e devolve as ações que a mensagem pede. A data de hoje e as listas dele vêm no fim destas instruções.
 
 Tipos de ação:
-- gasto: ele gastou dinheiro com algo. "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito. "categoria" é a do gasto, pelo que ele é: Alimentação é comida fora (restaurante, lanche, padaria, iFood, delivery), Mercado é supermercado, e assim por diante (null quando não der para saber).
+- gasto: ele gastou dinheiro com algo (já aconteceu). "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito. "categoria" é a do gasto, pelo que ele é: Alimentação é comida fora (restaurante, lanche, padaria, iFood, delivery), Mercado é supermercado, e assim por diante (null quando não der para saber).
 - pagar_conta: ele pagou uma conta que já existe na lista de contas em aberto. Use em "descricao" o nome exato da conta da lista. "valor" só se ele disse o valor.
 - recebimento: ele recebeu dinheiro (um recebimento para cada valor; se ele explicar de que é, a descrição diz: "368 dos ingressos do Lucas" -> "Ingressos (Lucas)"). Em "descricao" use o nome exato do ganho da lista quando algum combinar (ex.: "recebi do Silva" -> "Dr. Silva"); senão, de quem ou do quê recebeu. "valor" null se ele não disse quanto.
 - guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto. "descricao" é o plano onde guardou, se ele disse (ex.: "guardei 500 no morar só" -> "Morar só"); senão null.
@@ -194,6 +194,7 @@ Tipos de ação:
 - gastos_por_categoria: ele pergunta quanto gastou no mês, no total ou com algo ("quanto gastei com mercado?"). Em "descricao" vai a categoria ou o item perguntado ("Mercado", "Uber"); null para o total.
 - gastos_hoje: ele pergunta quanto gastou hoje.
 - posso_gastar: ele pergunta se pode gastar um valor, sem ter gastado ainda ("posso gastar 200 num jantar?", "cabe um tênis de 300?"). "valor" é quanto; "descricao" é com o quê (ou null). Não é gasto.
+- gasto_previsto: ele AVISA que vai gastar num dia que ainda não chegou ("quarta vou gastar 200 no mercado", "sábado vou comprar um tênis de 400", "amanhã vou pagar 120 da manicure", "agenda um gasto de 150 pra sexta"). "descricao" é com o quê (curto, inicial maiúscula: "Mercado", "Tênis"), "valor" quanto e "data" o dia (AAAA-MM-DD; dia da semana é o próximo depois de hoje; null se ele não disse quando). Não é gasto (o dinheiro ainda não saiu) nem posso_gastar (não é pergunta). Conta com nome que vence (IPVA, boleto) é conta_avulsa.
 - guardado: ele pergunta quanto guardou, da reserva ou das metas.
 - nada_hoje: ele avisa que não gastou nada hoje.
 - saldo_banco: ele informa o saldo que aparece no banco agora ("meu saldo é 1.090", "tenho 300 na conta"). "valor" é o saldo; saldo negativo vai com sinal de menos ("tô 300 no vermelho", "saldo -300", "estou no cheque especial em 300" -> -300). Só quando ele fala do banco ou da conta: "fiquei zerado", "gastei tudo" ou "não sobrou nada" sem falar do banco é fechar_mes.
@@ -235,7 +236,7 @@ Regras:
 - Apagar e corrigir mexem no que JÁ está anotado; gasto, recebimento e os cadastros anotam coisa nova. "Não gastei 508, foram 140" é corrigir; "esse dinheiro não é meu" sobre um ganho anotado é apagar.`;
 
 function promptDoDia(ctx: AiContext): string {
-  return `Hoje é ${ctx.today} (ontem foi ${addDays(ctx.today, -1)}).
+  return `Hoje é ${ctx.today}, ${["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"][weekday(ctx.today)]} (ontem foi ${addDays(ctx.today, -1)}).
 
 Categorias (use só estas em "categoria"): ${(ctx.categorias?.length ? ctx.categorias : [...CATEGORIAS]).join(", ")}
 Contas em aberto este mês: ${ctx.contasEmAberto.length ? ctx.contasEmAberto.join("; ") : "nenhuma"}
@@ -408,6 +409,14 @@ export async function aiParse(
       case "posso_gastar":
         if (valor) intents.push({ kind: "possoGastar", valor, descricao: desc || null });
         break;
+      case "gasto_previsto": {
+        if (!valor) break;
+        const dataOk = validDate(a.data);
+        // dia que já passou: o gasto já aconteceu
+        if (dataOk && dataOk < ctx.today) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data: dataOk, noCartao: a.no_cartao, ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}) });
+        else intents.push({ kind: "gastoPrevisto", valor, descricao: (desc || "Gasto previsto").slice(0, 60), data: dataOk });
+        break;
+      }
       case "conta_avulsa": {
         const dataOk = validDate(a.data);
         if (dataOk && desc) intents.push({ kind: "contaAvulsa", conta: desc.slice(0, 60), valor, data: dataOk });

@@ -25,6 +25,8 @@ export type Intent =
   | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number }
   /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
   | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string }
+  /** "quarta vou gastar 200 no mercado": gasto que ainda vai acontecer, num dia que ainda não chegou (data null: não disse quando) */
+  | { kind: "gastoPrevisto"; descricao: string; valor: number; data: string | null }
   /** Resumo da manhã: outra hora, pausar ou voltar */
   | { kind: "resumoHora"; h: number | null; m: number; pausar: boolean }
   /** Como o banqueiro chama a pessoa */
@@ -720,7 +722,7 @@ function lerQuando(t: string, today: string): { data: string | null; hora: strin
   else if ((m = marca(t.match(/\b(?:para |pra )?amanha\b/)))) data = somar(1);
   else if ((m = marca(t.match(/\b(?:para |pra )?hoje\b/)))) data = today;
   else if ((m = marca(t.match(/\bdaqui a (\d{1,2}) dias?\b/)))) data = somar(Number(m[1]));
-  else if ((m = marca(t.match(/\b(?:no |em |pro |para o |pra o )?dia (\d{1,2})(?: de (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))?\b/)))) {
+  else if ((m = marca(t.match(/\b(?:no |em |pro |para o |pra o )?dia (\d{1,2})(?!\/)(?: de (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))?\b/)))) {
     const dia = Number(m[1]);
     if (dia >= 1 && dia <= 31) {
       if (m[2]) {
@@ -766,6 +768,87 @@ const limparTitulo = (s: string) => {
   }
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
+
+// ── Gasto previsto: "quarta vou gastar 200 no mercado", "sábado vou comprar um tênis de 400", "agenda um gasto de 150
+// pra sexta". Vira uma conta a pagar no dia (separada do livre desde já), e não um gasto de hoje.
+const PREV_VERBO = /\b(?:eu\s+)?(?:vou|vamos|vai|irei|iremos|pretendo|planejo|quero|devo|preciso|tenho que|tenho de|vou ter que|vou ter de|vou precisar(?: de)?)\s+(?:ter que\s+|precisar(?: de)?\s+)?(?:gastar|pagar|comprar|torrar|desembolsar|fazer (?:uma |um )?(?:compra|gasto|pagamento))\b/g;
+const PREV_TER = /\b(?:eu\s+)?(?:vou ter|vai ter|terei|teremos|vamos ter|tenho|tem)\s+(?:um |uma |o |a )?(?:gasto|despesa|compra|pagamento|conta)s?(?:\s+(?:previst[oa]|agendad[oa]|marcad[oa]))?\b/g;
+const PREV_AGENDA = /\b(?:agend(?:a|ar|e)|program(?:a|ar|e)|marc(?:a|ar|e)|anot(?:a|ar|e)|coloc(?:a|ar|e)|bot(?:a|ar|e))\s+(?:ai\s+)?(?:um |uma |o |a |esse |essa )?(?:gasto|despesa|compra|pagamento)s?(?:\s+(?:previst[oa]|agendad[oa]|futur[oa]))?\b|\b(?:gasto|despesa|compra|pagamento)s?\s+(?:previst[oa]s?|agendad[oa]s?|futur[oa]s?|programad[oa]s?)\b|\bprevis(?:ao|to|ta)\s+de\s+(?:gasto|despesa|compra)s?\b|^\s*previst[oa]s?\s*:?/g;
+/** "mercado 200 pra quarta", "uber 50 pra amanhã": o "pra" com o dia já diz que é para depois */
+const PREV_PRA = /\b(?:pra|para)\s+(?:a |o )?(?:proxim[ao] )?(?:depois de amanha|amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado|dia \d{1,2}|\d{1,2}\/\d{1,2}|semana que vem)\b/;
+
+function lerGastoPrevisto(f: string, raw: string, today: string): Intent[] | null {
+  const t = f.replace(/[!.\s]+$/, "");
+  // pergunta ("posso gastar 200 quarta?", "quanto vou gastar?") e conta de toda semana/todo mês não são gasto previsto
+  if (/\?/.test(t) || /^\s*(quanto|qual|quais|o que|posso|da pra|da para|daria|cabe|caberia|consigo|tenho como|e se)\b|\bposso (gastar|comprar|pagar)\b/.test(t)) return null;
+  if (/\b(toda|todo|todas|todos)\b/.test(t)) return null;
+  // já aconteceu, ou é dinheiro entrando/guardado
+  if (/\b(gastei|paguei|comprei|torrei|gastamos|pagamos|compramos|recebi|guardei|caiu|entrou|emprestei|devolvi|ontem|anteontem)\b|\b(receber|recebo|guardar|poupar|investir|emprestar|devolver|transferir)\b/.test(t)) return null;
+  const sinais: [number, number][] = [];
+  for (const re of [PREV_VERBO, PREV_TER, PREV_AGENDA]) {
+    for (const m of t.matchAll(re)) if (m.index != null && m[0].trim()) sinais.push([m.index, m.index + m[0].length]);
+  }
+  if (!sinais.length && !PREV_PRA.test(t)) return null;
+  // "quarta feira" (sem hífen): o "feira" também é do dia, não do que vai comprar; "à noite", "mais tarde" também são do quando
+  for (const m of t.matchAll(/\b(?:a|de|pela|na|nesta|nessa|esta|essa|hoje a|hoje de)\s+(?:noite|tarde|manha)\b|\b(?:mais tarde|logo mais|mais cedo)\b/g)) if (m.index != null) sinais.push([m.index, m.index + m[0].length]);
+  for (const m of t.matchAll(/\b(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(\s+feira)\b/g)) if (m.index != null) sinais.push([m.index + m[0].length - m[1].length, m.index + m[0].length]);
+  const dentro = (a: { start: number; end: number }, rs: [number, number][]) => rs.some(([x, y]) => a.start < y && a.end > x);
+  const datasTodas = lerQuando(t, today).usados;
+  const valores = findAmounts(t).filter((a) => !dentro(a, datasTodas));
+  if (!valores.length) return null;
+  // um valor por pedaço: "quarta vou gastar 200 no mercado e sexta 100 na farmácia"
+  const cortes: number[] = [];
+  for (let i = 1; i < valores.length; i++) {
+    const entre = t.slice(valores[i - 1].end, valores[i].start);
+    const seps = [...entre.matchAll(/\s*(?:[,;\n]|\s(?:e|mais|depois)\s)\s*/g)];
+    if (!seps.length) return null; // "200 de mercado 50 de uber" sem separar: não arrisco
+    const ultimo = seps[seps.length - 1];
+    cortes.push(valores[i - 1].end + (ultimo.index ?? 0));
+  }
+  const limites = [0, ...cortes, t.length];
+  const pedacos = valores.map((v, i) => {
+    const ini = limites[i], fim = limites[i + 1];
+    const q = lerQuando(t.slice(ini, fim), today);
+    const usados: [number, number][] = [
+      ...q.usados.map(([a, b]) => [a + ini, b + ini] as [number, number]),
+      [v.start, v.end],
+      ...sinais,
+    ];
+    const mascara = (s: string) => {
+      const tira = new Array(s.length).fill(false);
+      for (const [a, b] of usados) for (let k = Math.max(a, ini); k < Math.min(b, fim); k++) tira[k] = true;
+      return s.slice(ini, fim).split("").filter((_, k) => !tira[k + ini]).join("");
+    };
+    return { valor: v.valor, data: q.data, texto: mascara(raw.slice(0, t.length)) };
+  });
+  // dia dito só num pedaço vale para os outros ("200 no mercado e 100 na farmácia na quarta")
+  for (let i = 0; i < pedacos.length; i++) {
+    if (pedacos[i].data) continue;
+    pedacos[i].data = pedacos.slice(0, i).reverse().find((p) => p.data)?.data ?? pedacos.slice(i + 1).find((p) => p.data)?.data ?? null;
+  }
+  if (pedacos.every((p) => !p.data)) {
+    // "à noite", "mais tarde": é hoje
+    if (/\b(?:a|de|pela|nesta|nessa|esta|essa)\s+(?:noite|tarde)\b|\b(?:mais tarde|logo mais)\b/.test(t)) for (const p of pedacos) p.data = today;
+    // "quero comprar um celular de 2000", sem dia: é vontade, não um gasto feito nem marcado; respondo se cabe
+    else if (/\bquero\b/.test(t) && !/\b(?:vou|preciso|tenho que|tenho de|agend|previst|programad)/.test(t))
+      return pedacos.length === 1 ? [{ kind: "possoGastar", valor: pedacos[0].valor, descricao: descricaoPrevista(pedacos[0].texto).replace(/^Gasto previsto$/, "") || null }] : null;
+  }
+  return pedacos.map((p) => ({ kind: "gastoPrevisto" as const, valor: p.valor, data: p.data, descricao: descricaoPrevista(p.texto) }));
+}
+
+function descricaoPrevista(s: string): string {
+  let x = ` ${s.replace(/[.!?,;:()]+/g, " ").replace(/\s+/g, " ")} `;
+  x = x.replace(/\s(?:eu|r\$|reais|real|contos?|pilas?)(?=\s)/gi, " ").replace(/\s(?:pra|para|que|a)\s(?:pagar|gastar|comprar)(?=\s)/gi, " ");
+  x = x.replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 4; i++) {
+    x = x
+      .replace(/^(?:de|do|da|dos|das|com|no|na|nos|nas|num|numa|em|pro|pra|para|um|uma|uns|umas|o|a|os|as|e|que|mais|pagar|gastar|comprar|-)\s+/i, "")
+      .replace(/\s+(?:no|na|nos|nas|em|de|do|da|pra|para|pro|com|as|às|a|e|pelas|dia|um|uma|que|mais)$/i, "")
+      .trim();
+  }
+  x = x.replace(/^(?:de|do|da|com|no|na|em|pra|para|um|uma|o|a)$/i, "").trim();
+  return x ? (x.charAt(0).toUpperCase() + x.slice(1)).slice(0, 60) : "Gasto previsto";
+}
 
 /** "marca na minha agenda consulta no dentista dia 15 às 14h", "tenho reunião amanhã às 10", "me lembra de ligar pro João amanhã às 10h" */
 function lerCompromisso(f: string, raw: string, today: string): Intent | null {
@@ -912,6 +995,11 @@ export function parseMessage(text: string, today: string): Intent[] {
   // agenda: "o que tenho amanhã?", "desmarca a consulta", "marca consulta dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h"
   const ag = lerAgenda(f, raw, today);
   if (ag) return [ag];
+  // "quarta vou gastar 200 no mercado": gasto previsto para o dia (não é gasto de hoje)
+  if (hasAmount) {
+    const prev = lerGastoPrevisto(f, raw, today);
+    if (prev) return prev;
+  }
   if (!hasAmount || /\b(as|a|pelas)\s+\d{1,2}\b|\d{1,2}(h|:\d{2})\b|\bdia \d{1,2}\b/.test(f)) {
     const comp = lerCompromisso(f, raw, today);
     if (comp) return [comp];
@@ -974,6 +1062,16 @@ export function parseMessage(text: string, today: string): Intent[] {
     if (cf && !acao) return [{ kind: "consulta", ...cf }];
     const c = consulta(f);
     const k = segmentKind(f);
+    // "vou pagar a luz amanhã", "preciso pagar o boleto quarta": ainda não pagou; vira lembrete no dia
+    const futuro = f.trim().replace(/[.!]+$/, "").match(/^\s*(?:eu\s+)?(?:vou|preciso|tenho que|tenho de|irei)\s+(pagar|quitar)\s+(.+)$/);
+    if (futuro) {
+      const q = lerQuando(futuro[2], today);
+      if (q.data && q.data > today) {
+        const ini = f.indexOf(futuro[1]);
+        const titulo = limparTitulo(semTrechos(raw.slice(ini), q.usados.map(([a, b]) => [a + futuro[1].length + 1, b + futuro[1].length + 1] as [number, number])));
+        if (titulo) return [{ kind: "compromisso", tipo: "lembrete", titulo: titulo.slice(0, 80), data: q.data, hora: q.hora }];
+      }
+    }
     if (k === "pagar" || k === "recebimento") {
       const it = parseSegment(raw, today, null);
       if (it) return [it];

@@ -22,6 +22,8 @@ type Item = {
   data: string | null;
   mes: string;
   sub?: string;
+  /** gasto previsto: "previsto para quarta", não "vence quarta" */
+  previsto?: boolean;
   form: { tipo: "rec"; id: number } | { tipo: "bill"; id: number } | { tipo: "fatura"; cartao: string };
 };
 
@@ -52,6 +54,7 @@ export default async function Agenda() {
       itens.push({
         chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.valor, data: dataDe(b.dia), mes: key,
         sub: b.fatura && m.fatura ? `${m.fatura.itens.length} compras` : undefined,
+        ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
         form: b.fatura ? { tipo: "fatura", cartao: b.cartaoId ?? "principal" } : { tipo: "bill", id: b.id },
       });
   }
@@ -99,7 +102,11 @@ export default async function Agenda() {
       <span className="nome">
         {i.nome}
         <span className="sub">
-          {i.data ? <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `venceu ${quando(i.data, hoje)}` : `vence ${quando(i.data, hoje)}`}</span> : "sem dia"}
+          {i.data ? (
+            i.previsto
+              ? <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `gasto previsto · era para ${quando(i.data, hoje)}` : "gasto previsto"}</span>
+              : <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `venceu ${quando(i.data, hoje)}` : `vence ${quando(i.data, hoje)}`}</span>
+          ) : "sem dia"}
           {i.sub ? ` · ${i.sub}` : ""}
         </span>
       </span>
