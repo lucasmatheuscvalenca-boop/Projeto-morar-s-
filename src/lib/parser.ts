@@ -223,9 +223,16 @@ function consulta(f: string): Consulta | null {
 
 type Kind = "gasto" | "pagar" | "recebimento" | "guardar" | "contrato" | "contaFixa" | "ganhoFixo";
 
+/** Dinheiro que voltou: estorno, reembolso, cashback. Entra na conta (não é gasto). */
+const ESTORNO = /\b(estorn\w*|reembols\w*|cashback)\b/;
+/** ...a não ser que seja ele mandando o dinheiro ("reembolsei a Ana 50") ou ainda não tenha caído ("pedi reembolso"). */
+const ESTORNO_NAO = /\b(paguei|pagar|pago|mandei|enviei|transferi|devolvi|reembolsei|estornei|pedi|pedir|solicitei|solicitar|vou|vai|cade|quando|falta|faltam|aguardando|esperando)\b/;
+const ehEstorno = (f: string) => ESTORNO.test(f) && !ESTORNO_NAO.test(f) && !/\?/.test(f);
+
 function segmentKind(f: string): Kind | null {
   if (RE.guardar.test(f)) return "guardar";
   if (RE.contrato.test(f)) return "contrato";
+  if (ehEstorno(f)) return "recebimento";
   if (RE.receber.test(f) && !/\bpaguei\b/.test(f)) return "recebimento";
   if (/\b(fulano|ele|ela|cliente)\b.*\bpagou\b/.test(f) || /\bpagaram\b/.test(f)) return "recebimento";
   if (RE.pagar.test(f)) return "pagar";
@@ -379,6 +386,12 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
       return { kind: "contrato", cliente: cliente || "Novo contrato", valor: amt.valor };
     }
     case "recebimento": {
+      if (ehEstorno(f)) {
+        // "estorno uber 4,98", "o uber estornou 1,93", "reembolso da passagem 59,90" -> "Estorno (Uber)"
+        const tipo = /\bcashback\b/.test(f) ? "Cashback" : /\breembols/.test(f) ? "Reembolso" : "Estorno";
+        const deQue = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, /\b(estorn\w*|reembols\w*|cashback|me|um|uma|o|a|de|do|da|no|na|compra)\b/g], amtSpan);
+        return { kind: "recebimento", de: deQue ? `${tipo} (${capitalize(deQue)})` : tipo, valor: amt.valor };
+      }
       const de = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio], amtSpan);
       return { kind: "recebimento", de, valor: amt.valor };
     }
