@@ -2,6 +2,7 @@
 import { daysInMonth, parseISO } from "./dates";
 import type { Computed, MonthView } from "./finance";
 import { r2 } from "./money";
+import { gastosDoDia } from "./diaDoGasto";
 
 /** Livre no mês: o que entra menos as contas e o guardado. Começa cheio e cai a cada gasto. */
 export function livreDoMes(m: MonthView): { livre: number; inicial: number; gastos: number } {
@@ -20,6 +21,50 @@ export function diasAteFim(m: MonthView, hoje: string): number {
   if (m.status === "finalizado") return 0;
   if (m.status === "futuro") return ultimo;
   return Math.max(1, ultimo - parseISO(hoje).d + 1);
+}
+
+/** O dia de hoje no mês: o que já saiu, quanto dava para gastar e quanto dá por dia daqui até o fim. */
+export interface HojeDoMes {
+  /** os gastos de hoje (também os no cartão) */
+  itens: ReturnType<typeof gastosDoDia<MonthView>>;
+  /** o que os gastos de hoje tiraram do livre deste mês: é o que conta contra o limite do dia */
+  gasto: number;
+  /** quanto dava para gastar hoje: o livre de antes dos gastos de hoje dividido pelos dias que faltam (com hoje) */
+  limite: number;
+  /** compras de hoje no cartão que vão para a fatura de um mês que vem (não tiram do livre deste mês) */
+  noCartaoDepois: number;
+  /** o livre de agora dividido pelos dias que faltam: cai a cada gasto */
+  porDia: number;
+  dias: number;
+}
+
+/**
+ * O "hoje" do mês, igual no app, no WhatsApp e nos avisos. O limite do dia é fixo no dia (muda só se entrar
+ * um ganho ou uma conta nova); no dia seguinte recomeça com o livre que sobrou dividido pelos dias que faltam.
+ * A compra no cartão conta no mês em que a fatura vence: a que cai na fatura deste mês tira do livre de hoje;
+ * a que vai para a fatura do mês que vem não muda o limite de hoje (antes, ela fazia o limite subir).
+ */
+export function hojeDoMes(m: MonthView, hoje: string, timeZone?: string): HojeDoMes {
+  const itens = gastosDoDia(m, hoje, timeZone);
+  const { livre } = livreDoMes(m);
+  const dias = diasAteFim(m, hoje);
+  const doCartao = new Set(itens.filter((b) => b.noCartao).map((b) => b.id));
+  // a parte das compras de hoje que está nas faturas que vencem neste mês (a 1ª parcela, quando cai aqui)
+  const naFatura = [m.fatura, ...m.faturasExtras]
+    .flatMap((f) => f?.itens ?? [])
+    .filter((i) => i.billId != null && doCartao.has(i.billId))
+    .reduce((a, i) => a + i.valor, 0);
+  const noCartao = itens.filter((b) => b.noCartao).reduce((a, b) => a + b.valor, 0);
+  const fora = itens.filter((b) => !b.noCartao).reduce((a, b) => a + b.valor, 0);
+  const gasto = r2(fora + naFatura);
+  return {
+    itens,
+    gasto,
+    limite: dias > 0 ? r2(Math.max(0, (livre + gasto) / dias)) : 0,
+    noCartaoDepois: r2(Math.max(0, noCartao - naFatura)),
+    porDia: dias > 0 ? r2(Math.max(0, livre / dias)) : 0,
+    dias,
+  };
 }
 
 /** O livre do mês dia a dia: começa no livre inicial e cai com os gastos de cada dia (para o gráfico do Resumo). */

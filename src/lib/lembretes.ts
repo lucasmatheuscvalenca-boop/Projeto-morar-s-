@@ -2,8 +2,8 @@
 // Cada atualização (lançar, pagar, receber, guardar, "nada hoje") diminui os lembretes;
 // no dia seguinte tudo recomeça. Todo dia, mesmo atualizando, chegam a abertura (8h: quanto dá para gastar hoje)
 // e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
-import { livreDoMes } from "./diaADia";
-import { diaDoGasto, gastosDoDia } from "./diaDoGasto";
+import { hojeDoMes, livreDoMes } from "./diaADia";
+import { diaDoGasto } from "./diaDoGasto";
 import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, TIMEZONE, todayISO } from "./dates";
 
 /** Os minutos da hora agora, no fuso do app. */
@@ -145,7 +145,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
           },
         };
       if (semGanho) return { tipo: "abertura", payload: { title: "Abertura do dia", body: faltaGanho + vence, url: "/", tag: "lembrete" } };
-      const dias = ultimoDia - d + 1;
+      // a mesma conta do cartão Hoje do app: o que já foi anotado hoje não diminui o valor do dia
+      const h = hojeDoMes(m, hoje, TIMEZONE);
+      const jaSaiu = h.gasto > 0.004 ? ` Já saiu ${money(h.gasto)}.` : "";
       const receber = m.aReceber > 0.004 ? ` (contando ${money(m.aReceber)} que ainda vai receber)` : "";
       return {
         tipo: "abertura",
@@ -153,7 +155,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
           title: "Abertura do dia",
           body:
             livre > 0.004
-              ? `Hoje você pode gastar até ${money(livre / dias)}. No mês ficam livres ${money(livre)} até ${ate}, já separando as contas e o guardado${receber}.${vence}`
+              ? `Hoje você pode gastar até ${money(h.limite)}.${jaSaiu} No mês ficam livres ${money(livre)} até ${ate}, já separando as contas e o guardado${receber}.${vence}`
               : `Hoje o ideal é não gastar: as contas e o guardado já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`,
           url: "/",
           tag: "lembrete",
@@ -173,22 +175,24 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         },
       };
     if (semGanho) return { tipo: "fechamento", payload: { title: "Fechamento do dia", body: faltaGanho, url: "/", tag: "lembrete" } };
-    const gastoHoje = r2(
-      gastosDoDia(m, hoje, TIMEZONE).reduce((a, b) => a + b.valor, 0),
-    );
+    // o que saiu hoje do livre deste mês (compra no cartão que vai para a fatura do mês que vem fica à parte)
+    const h = hojeDoMes(m, hoje, TIMEZONE);
+    const gastoHoje = h.gasto;
+    const doDia = gastoHoje > 0.004 && h.limite > 0.004 ? (gastoHoje <= h.limite + 0.004 ? ` (de ${money(h.limite)} do dia)` : ` (passou ${money(gastoHoje - h.limite)} do de hoje)`) : "";
+    const cartaoDepois = h.noCartaoDepois > 0.004 ? ` Mais ${money(h.noCartaoDepois)} no cartão, para a fatura do mês que vem.` : "";
     const amanha = addDays(hoje, 1);
     const venceAmanha = abertas.filter((a) => a.data === amanha);
     const sobra =
       d === ultimoDia
         ? livre >= 0 ? `O mês fecha hoje com ${money(livre)} livres.` : `O mês fecha hoje ${money(-livre)} no vermelho.`
         : livre > 0.004
-          ? `Ficam livres ${money(livre)} até ${ate}: ${money(livre / (ultimoDia - d))} por dia.`
+          ? `Amanhã você pode gastar até ${money(livre / (ultimoDia - d))}: ficam livres ${money(livre)} até ${ate}.`
           : `As contas e o guardado ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
     return {
       tipo: "fechamento",
       payload: {
         title: "Fechamento do dia",
-        body: `Hoje: ${gastoHoje > 0.004 ? `${money(gastoHoje)} em gastos` : "nenhum gasto"}. ${sobra}${venceAmanha.length ? ` Amanhã vence: ${listaContas(venceAmanha)}.` : ""}`,
+        body: `Hoje: ${gastoHoje > 0.004 ? `${money(gastoHoje)} em gastos${doDia}` : "nenhum gasto"}.${cartaoDepois} ${sobra}${venceAmanha.length ? ` Amanhã vence: ${listaContas(venceAmanha)}.` : ""}`,
         url: "/",
         tag: "lembrete",
       },

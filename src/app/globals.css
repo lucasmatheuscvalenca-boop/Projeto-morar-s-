@@ -1001,6 +1001,7 @@ span.tick { cursor: default; }
 .h3-toque .h2-barra { grid-column: 1 / -1; margin-top: 6px; }
 .hoje3:has(.h3-nada) .h3-toque { padding-right: 0; }
 .h3-nada { position: absolute; right: 0; top: 38px; }
+.h3-nota { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .hoje3:has(.h3-nada) .sec-t small { padding-right: 90px; }
 
 /* avisos: linhas com uma faixa de cor, sem caixa */

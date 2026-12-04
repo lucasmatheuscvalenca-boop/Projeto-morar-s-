@@ -110,6 +110,7 @@ test("perguntas", () => {
   assert.deepEqual(one("quanto gastei hoje?"), { kind: "consulta", tipo: "hoje" });
   assert.deepEqual(one("quanto já guardei"), { kind: "consulta", tipo: "guardado" });
   assert.deepEqual(one("e a minha meta?"), { kind: "consulta", tipo: "guardado" });
-  assert.deepEqual(one("quanto posso gastar hoje?"), { kind: "consulta", tipo: "resumo" });
+  assert.deepEqual(one("quanto posso gastar hoje?"), { kind: "consulta", tipo: "hoje" });
+  assert.deepEqual(one("quanto posso gastar?"), { kind: "consulta", tipo: "resumo" });
   assert.deepEqual(one("o que falta pagar"), { kind: "consulta", tipo: "contas" });
 });

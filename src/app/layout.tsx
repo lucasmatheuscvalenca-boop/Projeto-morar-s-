@@ -7,6 +7,7 @@ import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
 import { AnelAnimado } from "@/components/AnelAnimado";
 import { AvisoSemInternet } from "@/components/SemInternet";
+import { AtualizaSozinho } from "@/components/AtualizaSozinho";
 import { temCasa } from "@/lib/casa";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
@@ -68,6 +69,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SwRegister />
         <AnelAnimado />
         <AvisoSemInternet />
+        {logado && <AtualizaSozinho />}
       </body>
     </html>
   );

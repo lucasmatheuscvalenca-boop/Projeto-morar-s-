@@ -133,8 +133,8 @@ test("Fechamento do dia (22h): gastos de hoje e quanto sobra; sem nada anotado, 
   const livre = m.restantePrevisto - m.guardadoPrevisto;
   const f = escolherLembrete(c, { atividade: { dias: { "2026-12-10": 1 }, ultima: null }, sent: [] } as any, hoje, 22, { canal: "app" });
   assert.equal(f.tipo, "fechamento");
-  assert.match(f.payload.body, /^Hoje: R\$\s?80,00 em gastos\./);
-  assert.ok(f.payload.body.includes(`Ficam livres ${money(livre)} até 31/12`), f.payload.body);
+  assert.match(f.payload.body, /^Hoje: R\$\s?80,00 em gastos \(de R\$\s?[\d.,]+ do dia\)\./);
+  assert.ok(f.payload.body.includes(`Amanhã você pode gastar até ${money(livre / 21)}: ficam livres ${money(livre)} até 31/12`), f.payload.body);
   assert.match(f.payload.body, /Amanhã vence: Internet/);
 
   // "nada hoje": o fechamento ainda chega, sem cobrar

@@ -112,7 +112,7 @@ test("'quanto gastei hoje?' soma só os gastos do dia (sem a fatura e sem conta 
   const { runText } = await import("../src/lib/commands");
   await comDados(async () => {
     const r = await runText("quanto gastei hoje?", { source: "whatsapp", today: T });
-    assert.match(r.reply, /Total \*R\$ 150,00\*/, r.reply);
+    assert.match(r.reply, /Saiu \*R\$ 150,00\*/, r.reply);
     assert.doesNotMatch(r.reply, /IPTU|Fatura/);
   });
 });

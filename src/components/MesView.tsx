@@ -32,7 +32,7 @@ import { Anel, AnelPartes } from "./Anel";
 import { Carteira } from "./Carteira";
 import { IrParaSecao, VerTodas } from "./MesCelular";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
-import { diasAteFim, livreDoMes } from "@/lib/diaADia";
+import { hojeDoMes, livreDoMes } from "@/lib/diaADia";
 import { BadgeApp } from "./SemInternet";
 import { contasDoBadge } from "@/lib/badge";
 import { lembretesParados } from "@/lib/saude";
@@ -40,7 +40,6 @@ import { Secao } from "./Secao";
 import { Chip } from "./ui";
 import { Valor } from "./Valor";
 import { Grande } from "./Grande";
-import { gastosDoDia } from "@/lib/diaDoGasto";
 import { catsDe } from "@/lib/categorias";
 import { Somar } from "./Somar";
 import { SaldoDias } from "./SaldoDias";
@@ -157,14 +156,15 @@ export async function MesView({ mes }: { mes: string }) {
   const vr = ehAtual && doc.confirmarVR ? vrAtual(doc, hoje) : null;
   const { livre, inicial } = livreDoMes(m);
 
-  // Hoje: o gasto de hoje e quanto dá para gastar por dia até o fim do mês
-  const gastosHoje = gastosDoDia(m, hoje);
-  const gastoHoje = gastosHoje.reduce((a, b) => a + b.valor, 0);
-  const dias = diasAteFim(m, hoje);
-  // o limite de hoje é fixo no dia (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim"
-  // é o livre de agora dividido pelos mesmos dias: cai na hora a cada gasto
-  const orcHoje = dias > 0 ? Math.max(0, (livre + gastoHoje) / dias) : 0;
-  const porDiaAgora = dias > 0 ? Math.max(0, livre / dias) : 0;
+  // Hoje: o gasto de hoje e quanto dá para gastar por dia até o fim do mês. O limite de hoje é fixo no dia
+  // (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim" é o livre de agora dividido pelos
+  // mesmos dias: cai na hora a cada gasto. A conta é a mesma do WhatsApp (hojeDoMes).
+  const hojeM = hojeDoMes(m, hoje);
+  const gastosHoje = hojeM.itens;
+  const gastoHoje = hojeM.gasto;
+  const dias = hojeM.dias;
+  const orcHoje = hojeM.limite;
+  const porDiaAgora = hojeM.porDia;
   const pctLivre = inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : 0;
   const pctHoje = orcHoje > 0 ? Math.min(1, gastoHoje / orcHoje) : gastoHoje > 0 ? 1 : 0;
   const nadaHoje = doc.atividade.nadaEm === hoje;
@@ -689,7 +689,8 @@ export async function MesView({ mes }: { mes: string }) {
               <span className="sec-v num"><V v={gastoHoje} /> <small>de <V v={orcHoje} /></small></span>
               <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
             </AbrirConversa>
-            {!nadaHoje && gastoHoje === 0 && <form action={nadaHojeAction} className="h3-nada"><button className="mc-acao">Nada hoje</button></form>}
+            {hojeM.noCartaoDepois > 0.004 && <p className="h3-nota">+ <V v={hojeM.noCartaoDepois} /> no cartão, na fatura do mês que vem</p>}
+            {!nadaHoje && gastosHoje.length === 0 && <form action={nadaHojeAction} className="h3-nada"><button className="mc-acao">Nada hoje</button></form>}
           </div>
         )}
 

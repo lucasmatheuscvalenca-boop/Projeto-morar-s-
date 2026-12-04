@@ -17,7 +17,7 @@ import { conferirSaldo } from "./saldo";
 import { perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
-import { diasAteFim, livreDoMes } from "./diaADia";
+import { diasAteFim, hojeDoMes, livreDoMes } from "./diaADia";
 import { anotarFalhaClaude, claudeVoltou } from "./saude";
 import { bancoDoTexto, nomeBanco } from "./bancos";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
@@ -189,12 +189,17 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
 }
 
 /** "quanto gastei hoje?" */
+/** "Quanto gastei hoje?": os gastos do dia contra o limite do dia (a mesma conta do cartão Hoje do app). */
 function hojeTexto(m: MonthView, today: string): string {
-  const doDia = gastosDoDia(m, today);
-  if (!doDia.length) return `Nada lançado hoje ainda. Se não gastou nada, mande "nada hoje".`;
-  const total = r2(doDia.reduce((a, b) => a + b.valor, 0));
-  const linhas = doDia.map((b) => `${b.conta}: ${money(b.valor)}${b.noCartao ? " (cartão)" : ""}`);
-  return `*Hoje*\n${linhas.join("\n")}\nTotal *${money(total)}*\n\nLivre no mês: ${money(livreDoMes(m).livre)}`;
+  const h = hojeDoMes(m, today);
+  const { livre } = livreDoMes(m);
+  const porDia = livre < -0.004 ? "sem folga até o fim do mês" : `${money(h.porDia)} por dia até o fim`;
+  if (!h.itens.length) return `Nada lançado hoje ainda. Para hoje dá *${money(h.limite)}*.\nSe não gastou nada, mande "nada hoje".`;
+  const linhas = h.itens.map((b) => `${b.conta}: ${money(b.valor)}${b.noCartao ? " (cartão)" : ""}`);
+  const sobra = r2(h.limite - h.gasto);
+  const conta = sobra >= -0.004 ? `sobram ${money(sobra)} para hoje` : `passou ${money(-sobra)} do de hoje`;
+  const cartao = h.noCartaoDepois > 0.004 ? `\n${money(h.noCartaoDepois)} no cartão vão para a fatura do mês que vem.` : "";
+  return `*Hoje*\n${linhas.join("\n")}\nSaiu *${money(h.gasto)}* de ${money(h.limite)}: ${conta}.${cartao}\n\nLivre no mês: ${money(livre)} · ${porDia}`;
 }
 
 /** Primeiro mês começado no fim: não cobra os 30% e mostra o caminho a partir do mês seguinte. */

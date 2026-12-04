@@ -201,6 +201,8 @@ function filtroGasto(f: string): string {
 function consultaComFiltro(f: string): { tipo: Consulta; filtro?: string } | null {
   if (/\b(meta|metas|guardei|guardado|guardar|poupanca|reserva|economizei)\b/.test(f) && /\b(quanto|qual|quais|como|minha|minhas|e a|e as|ja|falta|status|esta|ta)\b/.test(f)) return { tipo: "guardado" };
   if (/\b(gastei|gastos?)\b.*\bhoje\b|\bhoje\b.*\b(gastei|gastos?)\b/.test(f)) return { tipo: "hoje" };
+  // "quanto posso gastar hoje?", "quanto tenho pra gastar hoje": o limite do dia (sem valor; com valor é "posso gastar 200?")
+  if (/\bhoje\b/.test(f) && /\b(posso|tenho|da|resta|sobra|ainda) (pra |para |de )?gastar\b|\bgastar quanto\b|\bposso gastar\b/.test(f) && !/\d/.test(f)) return { tipo: "hoje" };
   if (/\b(quanto|qual|quais|como|onde|mostra|me (manda|mostra|diz))\b.*\b(gastei|gastos?|gastando)\b|\b(gastos?|gastei) (com|de|em|por) |\bcategorias?\b|\bonde (mais )?gastei\b/.test(f)) {
     const filtro = filtroGasto(f);
     return filtro ? { tipo: "categorias", filtro } : { tipo: "categorias" };
