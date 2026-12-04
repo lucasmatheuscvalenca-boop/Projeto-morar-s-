@@ -52,7 +52,7 @@ const TEMAS: Tema[] = [
   },
   {
     chaves: /\b(saldo|conferir|confiro|banco bate|bater com o banco)\b/,
-    texto: "Mande *saldo 1.090* com a soma das suas contas no banco (ou separado: *saldo Itaú 300, Nubank 790*). O app compara com o que esperava e mostra a diferença; se faltou anotar algo, *lançar diferença* lança de uma vez.",
+    texto: "Mande *saldo 1.090* com a soma das suas contas no banco (ou separado: *saldo Itaú 300, Nubank 790*). O app compara com o que esperava e mostra a diferença; se faltou anotar algo, *lançar diferença* lança de uma vez. Se as anotações estão certas e a diferença vem de conferências antigas, *recomeçar conferência* compara de novo do zero.",
   },
   {
     chaves: /\b(categoria|categorias|regra|regras)\b/,

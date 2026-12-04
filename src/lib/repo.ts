@@ -409,6 +409,10 @@ export const ops = {
       case "setFaturaPaga":
         ops.setFaturaPaga(d, op.chave, op.pago);
         return;
+      case "setSaldos": {
+        d.saldos = op.value;
+        return;
+      }
       case "setDiaFixo": {
         if (op.value == null) delete d.settings.diaFixo;
         else d.settings.diaFixo = op.value;

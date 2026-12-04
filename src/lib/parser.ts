@@ -63,6 +63,8 @@ export type Intent =
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Cesar do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null }
   | { kind: "lancarDiferenca" }
+  /** "recomeçar a conferência": as conferências antigas saem; a próxima compara com tudo o que está anotado */
+  | { kind: "recomecarConferencia" }
   /** Fechar o mês: o livre que sobrou foi gasto sem anotar ("gastei tudo de novembro", "fiquei zerado"). mes = AAAA-MM (null: o que acabou) */
   | { kind: "fecharMes"; mes: string | null }
   /** Dinheiro de passagem: "os 368 do Lucas são para o meu pai" (entrou e sai para outra pessoa; não conta) */
@@ -140,6 +142,7 @@ const RE = {
   saldoNegativo: /^\s*(o\s+)?(meu\s+)?saldo(\s+(no|do|da|na)\s+(banco|conta))?\s+(e|esta|ta|ficou|de)?\s*(negativo|no vermelho)\s*(em|de)?\s*:?\s*(r\$\s*)?[\d.]+(,\d{1,2})?\s*(reais)?\s*$|^\s*(estou|to|tou|fiquei|ta|esta)\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s+(reais\s+)?(no vermelho|negativo)(\s+(na conta|no banco))?\s*$|^\s*(estou|to|tou|fiquei)\s+(no vermelho|negativo)\s+(em|de)\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s*(reais)?(\s+(na conta|no banco))?\s*$/,
   saldo: /^\s*(o\s+)?(meu\s+)?saldo(\s+(no|do|da|na)\s+(banco|conta))?(\s+(atual|hoje|agora))?(\s+(e|esta|ta|de))?\s*:?\s*(r\$\s*)?-?[\d.]+(,\d{1,2})?\s*$|^\s*tenho\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s+(reais\s+)?(na conta|no banco)\s*$/,
   lancarDif: /^\s*(lancar|lanca|lance)\s+(a\s+)?diferenca\s*$/,
+  recomecarConf: /^\s*(?:(?:recomecar|recomeca|recomece|reiniciar|reinicia|reinicie|zerar|zera|zere|limpar|limpa|limpe|apagar|apaga|apague)\s+(?:a\s+|as\s+)?conferencias?(?:\s+do\s+saldo)?|(?:comecar|comeca|comece)\s+(?:a\s+)?conferencia(?:\s+do\s+saldo)?\s+(?:do\s+zero|de\s+novo))\s*[.!]*\s*$/,
 };
 
 const EDGE_WORDS = /^(no|na|nos|nas|com|de|do|da|dos|das|em|pra|pro|para|um|uma|o|a|os|as|e|por|mais|so|ai|la|que|isso|ja|agora|com o|com a)$/;
@@ -994,6 +997,7 @@ export function parseMessage(text: string, today: string): Intent[] {
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
   if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
+  if (RE.recomecarConf.test(f)) return [{ kind: "recomecarConferencia" }];
   const mudarDia = lerMudarDia(f, raw, today);
   if (mudarDia) return [mudarDia];
   // resumo da manhã em outra hora, pausar ou voltar; e o apelido

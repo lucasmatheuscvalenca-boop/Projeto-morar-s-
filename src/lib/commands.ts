@@ -365,7 +365,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "cartao", "apagar", "corrigir", "mudarDia"]);
+const MUDA = new Set(["compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -586,6 +586,19 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (dif < 0) ult.pago = r2(ult.pago + valor);
       else ult.recebido = r2(ult.recebido + valor);
       return { line: `Lancei a diferença: *${money(valor)}* ${dif < 0 ? "como gasto em Outros" : "como ganho"}.`, undo, month };
+    }
+    case "recomecarConferencia": {
+      if (!d.saldos.length) return "Ainda não tem conferência para recomeçar. Mande quanto o banco mostra, por exemplo *saldo 1090*.";
+      // as conferências antigas saem (nenhum ganho ou gasto muda): a próxima compara com o que está anotado
+      const antes = d.saldos;
+      d.saldos = [];
+      ops.atividade(d);
+      const comeco = mesDoComeco(d);
+      const desdeOComeco = comeco != null && c.months.some((m) => m.status !== "futuro" && m.recebido > 0);
+      return {
+        line: `Recomecei a conferência do saldo. Nenhum ganho ou gasto mudou: só as conferências antigas saíram.\n\nAgora mande quanto o banco mostra, por exemplo *saldo 1090*${desdeOComeco ? `: eu comparo com tudo o que está anotado desde ${monthName(comeco).toLowerCase()}` : ": esse vira o novo ponto de partida"}.`,
+        undo: [{ op: "setSaldos", value: antes }],
+      };
     }
     case "apagar":
       return apagarLancamento(d, c, cur, it, today);
@@ -1221,6 +1234,41 @@ export function mensagemSimples(text: string, pre: Intent[]): boolean {
   return false;
 }
 
+const ESTORNO_DE = /^(Estorno|Reembolso|Cashback)\b/;
+const ESTORNO_NOME = /estorn|reembols|cashback/i;
+
+/**
+ * Estorno, reembolso e cashback são dinheiro que voltou. Se o Claude leu como gasto o que o leitor próprio leu
+ * como estorno ("estorno uber 4,98"), vale o estorno: senão o app espera o dobro a menos do que o banco mostra.
+ */
+export function estornoComoEntrada(intents: Intent[], pre: Intent[]): Intent[] {
+  type Rec = Extract<Intent, { kind: "recebimento" }>;
+  const estornos = pre.filter((i): i is Rec => i.kind === "recebimento" && i.valor != null && ESTORNO_DE.test(i.de));
+  if (!estornos.length) return intents;
+  const out = [...intents];
+  const conta = (lista: Intent[], kind: Intent["kind"], v: number) => lista.filter((i) => i.kind === kind && "valor" in i && i.valor != null && Math.abs(i.valor - v) < 0.005).length;
+  for (const v of [...new Set(estornos.map((e) => e.valor!))]) {
+    const desseValor = estornos.filter((e) => Math.abs(e.valor! - v) < 0.005);
+    // quantas entradas desse valor o Claude deixou de fora, e quantos gastos desse valor ele pôs a mais
+    const faltam = conta(pre, "recebimento", v) - conta(out, "recebimento", v);
+    const sobram = conta(out, "gasto", v) - conta(pre, "gasto", v);
+    let k = Math.min(faltam, sobram, desseValor.length);
+    if (k <= 0) continue;
+    // troca primeiro o gasto que tem estorno no nome
+    const idx = out
+      .map((i, n) => ({ i, n }))
+      .filter((x) => x.i.kind === "gasto" && Math.abs(x.i.valor - v) < 0.005)
+      .sort((a, b) => Number(ESTORNO_NOME.test((b.i as { descricao: string }).descricao)) - Number(ESTORNO_NOME.test((a.i as { descricao: string }).descricao)))
+      .map((x) => x.n);
+    for (const n of idx) {
+      if (k <= 0) break;
+      out[n] = { ...desseValor[desseValor.length - k] };
+      k--;
+    }
+  }
+  return out;
+}
+
 /** Mensagem só sobre o cartão (sem outras coisas junto): o app resolve sozinho, sem precisar do Claude. */
 const soCartao = (text: string) => !/\n/.test(text.trim()) && !/\b(salario|bolsa|gastei|paguei|recebi|caiu|aluguel|vr|va|ganho|conta fixa|guardei)\b/.test(fold(text));
 
@@ -1411,7 +1459,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // "quarta vou gastar 200 no mercado" (e vários de uma vez): gasto previsto, o leitor próprio já resolve
   else if (pre.length > 0 && pre.every((i) => i.kind === "gastoPrevisto")) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
@@ -1486,7 +1534,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         },
         { apiKey: ai.key, model: opts.anexo ? MODELO_LEITURA : ai.model, anexo: opts.anexo },
       );
-      intents = r.intents;
+      intents = estornoComoEntrada(r.intents, pre);
       viaClaude = true;
       await recordUsage(r.costUsd, today);
       await claudeRespondeu();

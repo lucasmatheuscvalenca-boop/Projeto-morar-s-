@@ -887,6 +887,18 @@ export async function lancarDiferencaAction(
   return { feito: dif < 0 ? "Lancei como gasto em Outros." : "Lancei como ganho." };
 }
 
+/** Recomeça a conferência: as conferências antigas saem (nada mais muda); a próxima compara com o que está anotado. */
+export async function recomecarConferenciaAction() {
+  await act("app", "Conferência do saldo recomeçada", (d) => {
+    if (!d.saldos.length) return [];
+    const antes = d.saldos;
+    d.saldos = [];
+    ops.atividade(d);
+    return [{ op: "setSaldos", value: antes }];
+  });
+  done();
+}
+
 // ───────── avisos inteligentes ─────────
 
 export async function virarFixaAction(f: FormData) {

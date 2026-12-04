@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { conferirSaldoAction, lancarDiferencaAction } from "@/app/actions";
+import { conferirSaldoAction, lancarDiferencaAction, recomecarConferenciaAction } from "@/app/actions";
 import { money } from "@/lib/money";
 
 /** Conferir com o saldo do banco: digita o saldo, o app compara com o que esperava. */
@@ -38,6 +38,16 @@ export function SaldoForm({ ultima }: { ultima: string | null }) {
       )}
       {st2?.feito && <div className="ok">{st2.feito}</div>}
       <div className="a-note">{ultima ? `Última conferência: ${ultima}.` : "Faça a primeira conferência hoje; a partir dela o app compara."} Também dá para mandar “saldo 1090” na conversa.</div>
+      {ultima && (
+        <form
+          action={recomecarConferenciaAction}
+          onSubmit={(e) => {
+            if (!window.confirm("Recomeçar a conferência? As conferências antigas saem; nenhum ganho ou gasto muda. A próxima compara com tudo o que está anotado.")) e.preventDefault();
+          }}
+        >
+          <button className="btn small">Recomeçar a conferência</button>
+        </form>
+      )}
     </div>
   );
 }
