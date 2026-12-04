@@ -140,7 +140,8 @@ async function postWa(req: NextRequest) {
   // Responde 200 na hora (a Meta reenvia se demorar) e processa logo depois, nos dados de quem mandou
   if (msgs.length)
     after(async () => {
-      for (const x of msgs) await comUsuario(x.uid!, () => handle(cfg, x.m));
+      // uma mensagem com erro (no banco, por exemplo) não derruba as outras do mesmo lote
+      for (const x of msgs) await comUsuario(x.uid!, () => handle(cfg, x.m)).catch((e) => registrarErro("whatsapp: processar mensagem", e));
     });
   return NextResponse.json({ ok: true });
 }

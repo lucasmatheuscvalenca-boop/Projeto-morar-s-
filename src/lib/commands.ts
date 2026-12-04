@@ -745,6 +745,24 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         const recibo: Recibo = { tipo: "recebido", conta: prevHit.descricao, valor: it.valor ?? prevHit.falta, cat: "Ganho", data: today, como: `de ${prev.label.toLowerCase()}` };
         return { line: `Recebido de *${prevHit.descricao}* (de ${prev.label.toLowerCase()}): ${onde}, ${r.texto}`, undo: r.undo, month: saldo ? cur.key : prev.key, recibo };
       }
+      // Caiu antes do previsto? A comissão de um contrato fica no mês seguinte: se o dinheiro já chegou,
+      // ela vem para este mês (senão contaria duas vezes: um ganho novo aqui e a comissão lá)
+      const prox = c.months.find((v) => v.key === addMonths(cur.key, 1));
+      const proxHit = prox && it.de ? bestMatch(it.de, prox.incomes.filter((i) => i.tipo === "Comissão" && i.falta > 0.004 && i.recebido < 0.005), (i) => i.descricao) : null;
+      const bruto = proxHit ? d.incomes.find((i) => i.id === proxHit.id) : undefined;
+      if (prox && proxHit && bruto) {
+        const original = { ...bruto };
+        const ordem = d.incomes.filter((x) => x.month === cur.key).reduce((mx, x) => Math.max(mx, x.ordem), 0) + 1;
+        ops.updateIncome(d, proxHit.id, { month: cur.key, ordem, movidoDe: prox.key });
+        const r = receive(d, { ...proxHit, month: cur.key }, it.valor);
+        const recibo: Recibo = { tipo: "recebido", conta: proxHit.descricao, valor: it.valor ?? proxHit.falta, cat: "Ganho", data: today, como: `previsto para ${prox.label.toLowerCase()}` };
+        return {
+          line: `Recebido de *${proxHit.descricao}*: ${r.texto}. Estava previsto para ${prox.label.toLowerCase()}; como já caiu, passei para ${cur.label.toLowerCase()}.`,
+          undo: [{ op: "restoreIncome", row: original }],
+          month: cur.key,
+          recibo,
+        };
+      }
       // dinheiro de quem te devia: dá baixa no empréstimo (não é ganho)
       const emp = it.de ? acharEmprestimo(d, it.de) : null;
       if (emp && it.valor != null) {
@@ -934,7 +952,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       // ganho parcelado que acaba (alguém paga em parcelas): um ganho em cada mês, sem passar para os meses seguintes
       if (it.parcelas) {
         const nome = it.descricao.slice(0, 50);
-        const dia = it.dia ? Math.min(28, it.dia) : null;
+        const dia = it.dia ? Math.min(31, it.dia) : null;
         const inicio = dia && cur.key === monthKeyOf(today) && dia < parseISO(today).d ? addMonths(cur.key, 1) : cur.key;
         const total = it.parcelaAtual ? it.parcelaAtual + it.parcelas - 1 : null;
         const undo: UndoOp[] = [];
@@ -959,7 +977,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (!meses.includes(base)) meses.unshift(base);
       const undo: UndoOp[] = [];
       let era = "";
-      const dia = it.dia ? Math.min(28, it.dia) : null;
+      const dia = it.dia ? Math.min(31, it.dia) : null;
       for (const k of meses) {
         const ja = mesmo(k);
         if (ja) {

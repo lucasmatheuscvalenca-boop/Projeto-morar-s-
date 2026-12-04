@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { rodarLembretes } from "@/lib/lembretes";
+import { rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
 import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
@@ -28,7 +28,14 @@ async function handle(req: NextRequest) {
   const rs = [];
   const agenda: string[] = [];
   for (const uid of pessoas) {
-    rs.push(await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular }))));
+    // o erro de uma pessoa não pode parar os lembretes das outras
+    rs.push(
+      await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular }))).catch((e) => {
+        void registrarErro("lembretes: rodar", e);
+        const erro: ResultadoLembrete = { hoje: hoje ?? "", hora: Number.isFinite(hora) ? (hora as number) : -1, janela: null, janelasHoje: [], atualizacoes: 0, enviado: null, aparelhos: 0, motivo: "erro (anotado nos erros do app)" };
+        return erro;
+      }),
+    );
     // compromissos e lembretes pedidos na conversa (independem das janelas de 2 horas)
     const a = await comUsuario(uid, () => juntarLeituras(() => rodarAvisosAgenda({ hoje, agoraMin: Number.isFinite(hora) ? (hora as number) * 60 + 5 : undefined, simular }))).catch((e) => {
       void registrarErro("agenda: avisos", e);

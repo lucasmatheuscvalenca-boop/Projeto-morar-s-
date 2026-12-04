@@ -483,8 +483,8 @@ export async function saveSettingsAction(f: FormData) {
     metaGuardar: Math.min(0.95, pctField("metaGuardar", s.metaGuardar)),
     mesesReserva: int(f, "mesesReserva") ?? s.mesesReserva,
     diaSaldoAnterior: Math.min(28, Math.max(1, int(f, "diaSaldoAnterior") ?? s.diaSaldoAnterior)),
-    diaFixo: Math.min(28, Math.max(1, int(f, "diaFixo") ?? s.diaFixo ?? 1)),
-    diaComissao: Math.min(28, Math.max(1, int(f, "diaComissao") ?? s.diaComissao ?? 15)),
+    diaFixo: Math.min(31, Math.max(1, int(f, "diaFixo") ?? s.diaFixo ?? 1)),
+    diaComissao: Math.min(31, Math.max(1, int(f, "diaComissao") ?? s.diaComissao ?? 15)),
   });
   done();
 }

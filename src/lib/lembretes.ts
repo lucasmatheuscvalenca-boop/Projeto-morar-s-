@@ -4,11 +4,12 @@
 // e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
 import { hojeDoMes, livreDoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
-import { addDays, addMonths, daysInMonth, hourIn, isoDate, parseISO, TIMEZONE, todayISO } from "./dates";
+import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
 
 /** Os minutos da hora agora, no fuso do app. */
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
-import type { Computed } from "./finance";
+import type { Computed, Dataset } from "./finance";
+import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
 import { pushAll, type PushPayload } from "./push";
@@ -70,6 +71,8 @@ export interface OpcoesLembrete {
   novo?: boolean;
   /** recebe salário (CLT): o lembrete de receber fala do salário, não de clientes */
   clt?: boolean;
+  /** os dados, para montar as contas do começo do mês que vem (aluguel do dia 1 lembrado no dia 31) */
+  ds?: Dataset;
 }
 
 /** Conta ainda sem nada cadastrado (sem contas fixas e sem ganho fixo). */
@@ -113,12 +116,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   const ultimoDia = daysInMonth(y, mo);
   const gaste = m ? ` Livre no mês: ${money(livreDoMes(m).livre)}.` : "";
   const sem = diasSemAtualizar(doc.atividade.dias, hoje);
-  const venc = (dia: number) => isoDate(y, mo, Math.min(dia, ultimoDia));
+  // as contas com dia deste mês e, no fim do mês, as do começo do mês que vem que vencem até amanhã
   const abertas = m
-    ? [
-        ...m.recorrentes.filter((r) => !r.pago && r.recurring.dia != null).map((r) => ({ nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia as number, ref: `rec:${r.recurring.id}:${m.key}` })),
-        ...m.avulsas.filter((b) => !b.pago && b.dia != null).map((b) => ({ nome: b.conta, valor: b.valor, dia: b.dia as number, ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}` })),
-      ].map((a) => ({ ...a, data: venc(a.dia) }))
+    ? [...contasAbertasDoMes(m), ...contasDoProximoMes(c, opcoes.ds, hoje, addDays(hoje, 1))].filter((a): a is typeof a & { data: string } => a.data != null)
     : [];
   const listaContas = (l: { nome: string; valor: number }[]) =>
     l.slice(0, 2).map((a) => `${a.nome} (${money(a.valor)})`).join(", ") + (l.length > 2 ? ` e mais ${l.length - 2}` : "");
@@ -338,12 +338,12 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   if (!fixa && doc.atividade.ultima && Date.now() - Date.parse(doc.atividade.ultima) < 90 * 60_000 && !opts.simular)
     return { ...base, motivo: "atualizou há menos de 1h30" };
 
-  const { c } = await getComputed(hoje);
+  const { c, ds } = await getComputed(hoje);
   const uid = await usuarioAtual();
   const admin = uid === ADMIN;
   // a janela do resumo da manhã (que pode não ser a das 8h) conta como abertura
   const logica = janela === abertura ? ABERTURA : janela === ABERTURA ? ABERTURA + 1 : janela;
-  const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt" });
+  const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", ds });
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   const aparelhos = await pushAll(l.payload);

@@ -1,7 +1,7 @@
 // Perguntas prontas pela conversa: os maiores gastos, comparar com o mês passado, quanto já está
 // comprometido num mês que vem, uma categoria mês a mês e quanto foi no pix, no débito ou num cartão.
 import { addMonths, monthKeyOf, monthName, parseISO } from "./dates";
-import { cartaoDaCompra, computeAll, listaCartoes, NOME_FORMA, type BillView, type Computed, type Dataset, type Forma, type MonthView } from "./finance";
+import { cartaoDaCompra, computeAll, fixoDeTodoMes, listaCartoes, NOME_FORMA, type BillView, type Computed, type Dataset, type Forma, type MonthView } from "./finance";
 import { categoriaDaPergunta, type RegraCat } from "./categorias";
 import { livreDoMes } from "./diaADia";
 import { money, pct, r2 } from "./money";
@@ -24,7 +24,12 @@ export function mesCalculado(c: Computed, ds: Dataset, key: string, today: strin
   const ja = c.months.find((m) => m.key === key);
   if (ja) return ja;
   const months = [...ds.months, { key, guardado: null }].sort((a, b) => a.key.localeCompare(b.key));
-  return computeAll({ ...ds, months }, today).months.find((m) => m.key === key) ?? null;
+  // como o app faz quando o mês chega: os ganhos fixos do último mês montado vêm junto
+  const modelo = ds.months.map((m) => m.key).filter((k) => k < key).sort().pop();
+  const copias = modelo
+    ? ds.incomes.filter((i) => i.month === modelo && fixoDeTodoMes(i)).map((i, n) => ({ ...i, id: -(n + 1), month: key, status: "Pendente" as const, valorRecebido: null, obs: null }))
+    : [];
+  return computeAll({ ...ds, months, incomes: [...ds.incomes, ...copias] }, today).months.find((m) => m.key === key) ?? null;
 }
 
 export function maioresGastos(c: Computed, key: string, n = 3): string {

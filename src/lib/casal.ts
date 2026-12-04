@@ -164,7 +164,8 @@ export async function verMetaCasal(hoje: string = todayISO()): Promise<VisaoCasa
   const meta = await lerMetaCasal();
   if (!meta || !meta.pessoas.some((p) => p.uid === eu)) return null;
   const usuarios = await listarUsuarios();
-  const nomes: Record<string, string> = { [ADMIN]: nomeDoAdmin() };
+  // quem não é o administrador nunca vê a palavra "Administrador": sem nome, aparece "A outra pessoa"
+  const nomes: Record<string, string> = { [ADMIN]: eu === ADMIN || nomeDoAdmin() !== "Administrador" ? nomeDoAdmin() : "A outra pessoa" };
   for (const u of usuarios) nomes[u.id] = u.nome;
   const dados: Record<string, DadosPessoa> = {};
   for (const p of meta.pessoas) {

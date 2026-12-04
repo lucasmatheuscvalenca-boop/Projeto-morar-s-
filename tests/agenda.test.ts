@@ -87,7 +87,7 @@ test("WhatsApp de cada pessoa: número único e longe do administrador", async (
   assert.equal(await definirWhatsapp(a, "(81) 98888-7777", "5581999990000"), null);
   assert.equal((await listarUsuarios(true)).find((u) => u.id === a)?.whatsapp, "5581988887777");
   assert.match((await definirWhatsapp(b, "81 8888-7777", null)) ?? "", /outra pessoa/);
-  assert.match((await definirWhatsapp(b, "81 99999-0000", "5581999990000")) ?? "", /administrador/);
+  assert.match((await definirWhatsapp(b, "81 99999-0000", "5581999990000")) ?? "", /outra pessoa/);
   assert.equal(await definirWhatsapp(a, "", null), null);
   assert.equal((await listarUsuarios(true)).find((u) => u.id === a)?.whatsapp, undefined);
 });

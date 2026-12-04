@@ -1,6 +1,6 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
 import { livreDoMes } from "./diaADia";
-import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO, weekday } from "./dates";
+import { addDays, addMonths, daysInMonth, monthKeyOf, parseISO, weekday } from "./dates";
 import { diaDoGasto } from "./diaDoGasto";
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
@@ -13,6 +13,7 @@ import { nomeCurto } from "./beneficio";
 import { registrarErro } from "./erros";
 import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
+import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
 
 async function alreadySent(key: string): Promise<boolean> {
   return (await readDoc()).sent.includes(key);
@@ -49,17 +50,14 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const url = `/mes/${m.key}`;
 
   // Contas com dia de vencimento (cada uma sabe qual conta os botões "Paguei" e "Amanhã" mexem)
-  const abertas = [
-    ...m.recorrentes.filter((r) => !r.pago).map((r) => ({ id: `r${r.recurring.id}`, ref: `rec:${r.recurring.id}:${m.key}`, nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia })),
-    ...m.avulsas.filter((b) => !b.pago).map((b) => ({ id: `b${b.id}`, ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia })),
-  ];
-  const vencData = (dia: number) => isoDate(y, mo, Math.min(dia, last));
+  // as deste mês e, no fim do mês, as do começo do mês que vem (aluguel do dia 1 avisado no dia 29)
+  const abertas = [...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))];
   const doc = await readDoc();
   const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
-  const hoje = abertas.filter((a) => a.dia != null && vencData(a.dia) === today && !adiada(a.ref));
-  const amanha = abertas.filter((a) => a.dia != null && vencData(a.dia) === addDays(today, 1));
-  const em3 = abertas.filter((a) => a.dia != null && vencData(a.dia) === addDays(today, 3));
-  const vencidas = abertas.filter((a) => a.dia != null && vencData(a.dia) < today && !adiada(a.ref));
+  const hoje = abertas.filter((a) => a.data === today && !adiada(a.ref));
+  const amanha = abertas.filter((a) => a.data === addDays(today, 1));
+  const em3 = abertas.filter((a) => a.data === addDays(today, 3));
+  const vencidas = abertas.filter((a) => a.data != null && a.data < today && !adiada(a.ref));
   const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));
   const botoes = [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }];
 
@@ -122,8 +120,9 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   // Dia do fixo e dia das comissões: lembrar de marcar o que caiu na conta
   const pendentes = (tipo: string) => m.incomes.filter((i) => i.tipo === tipo && i.falta > 0.004);
   const somaFalta = (l: { falta: number }[]) => money(l.reduce((a, i) => a + i.falta, 0));
-  // cada ganho fixo no seu dia (o VR pode cair num dia e o salário em outro)
-  const fixos = pendentes("Fixo").filter((i) => (i.dia ?? ds.settings.diaFixo ?? 1) === d);
+  // cada ganho fixo no seu dia (o VR pode cair num dia e o salário em outro); dia 31 em mês de 30 cai no 30
+  const noMes = (dia: number) => Math.min(dia, last);
+  const fixos = pendentes("Fixo").filter((i) => noMes(i.dia ?? ds.settings.diaFixo ?? 1) === d);
   if (fixos.length) {
     const nomes = fixos.map((i) => nomeCurto(i.descricao));
     const quais = nomes.map((n) => `o ${n}`).join(" e ");
@@ -134,7 +133,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     );
   }
   const comissoes = pendentes("Comissão");
-  if (!clt && d === (ds.settings.diaComissao ?? 15) && comissoes.length)
+  if (!clt && d === noMes(ds.settings.diaComissao ?? 15) && comissoes.length)
     out.push({
       key: `dia-comissao:${m.key}`,
       payload: { title: "Hoje caem as comissões", body: `${somaFalta(comissoes)} em ${comissoes.length} ${comissoes.length === 1 ? "comissão" : "comissões"}. Toque para marcar o que caiu.`, url, tag: "ganhos" },

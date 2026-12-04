@@ -3,7 +3,7 @@ import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
 import { livreDoMes } from "@/lib/diaADia";
 import { monthKeyOf, monthLabel } from "@/lib/dates";
-import { recurringForMonth } from "@/lib/finance";
+import { fixoDeTodoMes, recurringForMonth } from "@/lib/finance";
 import { numBR } from "@/lib/money";
 import { ehCLT } from "@/lib/perfil";
 import { computePlano } from "@/lib/plano";
@@ -45,8 +45,8 @@ export default async function MesesLadoALado() {
   const ganhosDe = (key: string) => {
     const mapa = new Map<string, number>();
     const view = c.months.find((m) => m.key === key);
-    const modelo = view ?? [...c.months].reverse().find((m) => m.key < key && m.incomes.some((i) => i.tipo === "Fixo"));
-    for (const i of modelo?.incomes ?? []) if (!i.auto && i.ganho > 0.004 && (view || i.tipo === "Fixo")) mapa.set(i.descricao, (mapa.get(i.descricao) ?? 0) + i.ganho);
+    const modelo = view ?? [...c.months].reverse().find((m) => m.key < key && m.incomes.some(fixoDeTodoMes));
+    for (const i of modelo?.incomes ?? []) if (!i.auto && i.ganho > 0.004 && (view || fixoDeTodoMes(i))) mapa.set(i.descricao, (mapa.get(i.descricao) ?? 0) + i.ganho);
     return mapa;
   };
 

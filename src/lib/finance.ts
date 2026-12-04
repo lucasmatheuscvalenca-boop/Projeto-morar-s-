@@ -35,7 +35,12 @@ export interface Income {
   dia?: number | null;
   /** Dinheiro de passagem: entrou mas não é da pessoa (vai para outra); não conta como ganho nem nos 30%. */
   repasse?: boolean;
+  /** Ganho de outro mês que caiu neste ("Cai em janeiro"): vale só aqui, não vira modelo dos meses seguintes. */
+  movidoDe?: string;
 }
+
+/** Ganho fixo que se repete todo mês (o que os meses novos copiam). */
+export const fixoDeTodoMes = (i: Pick<Income, "tipo" | "auto" | "movidoDe">) => i.tipo === "Fixo" && !i.auto && !i.movidoDe;
 
 export interface Recurring {
   id: number;
@@ -434,8 +439,10 @@ export const chaveFaturaPaga = (mes: string, cartaoId: string) => (cartaoId === 
 
 /** Mês em que vence a fatura de uma compra feita em `data`. */
 export function mesDaFatura(data: string, cfg: Pick<CartaoConfig, "fechamento" | "vencimento">): string {
-  const { d } = parseISO(data);
-  const fecha = d < cfg.fechamento ? monthKeyOf(data) : addMonths(monthKeyOf(data), 1);
+  const { y, m, d } = parseISO(data);
+  // fecha dia 30 em fevereiro fecha no dia 28: a compra do dia em que fecha já vai para a próxima (como nos outros meses)
+  const fechaNoMes = Math.min(cfg.fechamento, daysInMonth(y, m));
+  const fecha = d < fechaNoMes ? monthKeyOf(data) : addMonths(monthKeyOf(data), 1);
   return cfg.vencimento > cfg.fechamento ? fecha : addMonths(fecha, 1);
 }
 

@@ -82,7 +82,8 @@ export async function pushAll(p: PushPayload): Promise<number> {
   if (badge == null) {
     try {
       const [{ datasetOf }, { computeAll }, { contasDoBadge }, { todayISO }] = await Promise.all([import("./repo"), import("./finance"), import("./badge"), import("./dates")]);
-      badge = contasDoBadge(computeAll(datasetOf(doc), todayISO()), todayISO());
+      const ds = datasetOf(doc);
+      badge = contasDoBadge(computeAll(ds, todayISO()), todayISO(), ds);
     } catch {
       badge = undefined;
     }

@@ -123,8 +123,11 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
     return false;
   }
   // Tenta o número como veio; se a Meta disser que não está na lista de permitidos
-  // (#131030, comum no Brasil por causa do 9), tenta o outro formato e o número cadastrado.
-  const candidatos = [...new Set([...variantesBR(to), ...(cfg.allowedNumber ? variantesBR(cfg.allowedNumber) : [])])];
+  // (#131030, comum no Brasil por causa do 9), tenta o outro formato e o número cadastrado,
+  // este só quando é o mesmo telefone (mesmos 8 últimos dígitos): nunca manda a resposta de uma pessoa para outra.
+  const mesmoTelefone = (a: string, b: string) => digits(a).slice(-8) === digits(b).slice(-8) && digits(a).length >= 8;
+  const cadastrado = cfg.allowedNumber && mesmoTelefone(cfg.allowedNumber, to) ? variantesBR(cfg.allowedNumber) : [];
+  const candidatos = [...new Set([...variantesBR(to), ...cadastrado])];
   for (const [i, numero] of candidatos.entries()) {
     try {
       await graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, ...corpo } });

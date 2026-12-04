@@ -57,7 +57,7 @@ export function corrigirVr(d: Doc, hoje: string): boolean {
 /** Confirma o VR em dinheiro: valor e dia deste mês em diante. */
 export function confirmarVr(d: Doc, valor: number, dia: number | null, hoje: string): UndoOp[] {
   const undo: UndoOp[] = [];
-  for (const i of ganhosVr(d, monthKeyOf(hoje))) undo.push(...ops.updateIncome(d, i.id, { ganhoManual: valor, ...(dia ? { dia: Math.min(28, dia) } : {}) }));
+  for (const i of ganhosVr(d, monthKeyOf(hoje))) undo.push(...ops.updateIncome(d, i.id, { ganhoManual: valor, ...(dia ? { dia: Math.min(31, dia) } : {}) }));
   d.confirmarVR = false;
   return undo;
 }

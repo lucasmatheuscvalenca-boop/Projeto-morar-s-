@@ -1,7 +1,7 @@
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
-import { computeAll, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
+import { computeAll, fixoDeTodoMes, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
@@ -118,7 +118,8 @@ export const ops = {
         obs: `Automático: o que ficar a receber em ${monthName(addMonths(k, -1)).toLowerCase()} depois do dia ${d.settings.diaSaldoAnterior}.`,
       });
       if (modelo) {
-        for (const i of d.incomes.filter((x) => x.month === modelo && x.tipo === "Fixo" && !x.auto)) {
+        // só o que se repete: o ganho que veio de outro mês ("Cai em janeiro") não se copia
+        for (const i of d.incomes.filter((x) => x.month === modelo && fixoDeTodoMes(x))) {
           d.incomes.push({ ...i, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null });
         }
       }
@@ -246,10 +247,12 @@ export const ops = {
       if (falta <= 0.004) return [];
       const nota = `O restante (${falta.toFixed(2).replace(".", ",")}) passou para ${monthName(para).toLowerCase()}.`;
       const undo = ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null, ganhoManual: recebido, obs: i.obs ? `${i.obs} ${nota}` : nota });
-      undo.push(...ops.addIncome(d, { month: para, descricao: `${i.descricao} (restante)`, tipo: i.tipo, valorSistema: null, ganhoManual: falta, status: "Pendente", valorRecebido: null, obs: `Restante de ${monthName(i.month).toLowerCase()}.` }));
+      undo.push(...ops.addIncome(d, { month: para, descricao: `${i.descricao} (restante)`, tipo: i.tipo, valorSistema: null, ganhoManual: falta, status: "Pendente", valorRecebido: null, obs: `Restante de ${monthName(i.month).toLowerCase()}.`, movidoDe: i.month }));
       return undo;
     }
-    return ops.updateIncome(d, id, { month: para, ordem });
+    // voltando para o mês de origem, volta a ser o ganho de todo mês
+    const movidoDe = i.movidoDe === para ? undefined : i.movidoDe ?? i.month;
+    return ops.updateIncome(d, id, { month: para, ordem, movidoDe });
   },
 
   /** VR/VA anotado por engano como conta fixa ou como gasto: vira ganho fixo, do mês dele (ou deste) em diante. */
@@ -282,7 +285,7 @@ export const ops = {
     const meses = [inicio, ...d.months.map((m) => m.key).filter((k) => k > inicio)];
     for (const k of meses) {
       if (d.incomes.some((x) => x.month === k && x.tipo === "Fixo" && !x.auto && fold(x.descricao) === fold(nome!))) continue;
-      undo.push(...ops.addIncome(d, { month: k, descricao: nome, tipo: "Fixo", valorSistema: null, ganhoManual: valor, status: "Pendente", valorRecebido: null, obs: null, ...(dia ? { dia: Math.min(28, dia) } : {}) }));
+      undo.push(...ops.addIncome(d, { month: k, descricao: nome, tipo: "Fixo", valorSistema: null, ganhoManual: valor, status: "Pendente", valorRecebido: null, obs: null, ...(dia ? { dia: Math.min(31, dia) } : {}) }));
     }
     return undo;
   },

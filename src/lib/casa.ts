@@ -81,7 +81,11 @@ export async function verCasa(mes: string): Promise<VisaoCasa | null> {
   const pessoas = pessoasDaCasa(d);
   if (!pessoas || !pessoas.includes(eu)) return null;
   const outro = pessoas.find((p) => p !== eu)!;
-  const nomes: Record<string, string> = { [ADMIN]: nomeDoAdmin() };
+  // o nome do administrador: o da meta do casal ou o configurado; sem nenhum, a tela diz "a outra pessoa"
+  // (quem não é o administrador nunca vê a palavra "Administrador")
+  const nomes: Record<string, string> = {};
+  const doAdmin = d.metaCasal?.pessoas.find((p) => p.uid === ADMIN)?.nome?.trim() || (nomeDoAdmin() !== "Administrador" ? nomeDoAdmin() : "");
+  if (doAdmin) nomes[ADMIN] = doAdmin;
   for (const u of await listarUsuarios()) nomes[u.id] = u.nome;
   const casa = d.casa ?? { itens: [], acertos: [] };
   const s = saldoCasa(casa, eu, outro);
