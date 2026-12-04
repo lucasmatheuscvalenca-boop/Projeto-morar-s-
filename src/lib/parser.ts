@@ -1116,7 +1116,9 @@ export function parseMessage(text: string, today: string): Intent[] {
     if (it) {
       intents.push(it);
       // o salário no meio da lista não faz as próximas linhas virarem ganho
-      if (it.kind === "gasto" || it.kind === "pagar" || it.kind === "recebimento" || it.kind === "guardar" || it.kind === "contrato" || it.kind === "contaFixa") inherited = it.kind;
+      // o estorno também não: "estorno uber 4,98" e embaixo "uber 0,60" é um gasto
+      const estorno = it.kind === "recebimento" && ehEstorno(fold(seg));
+      if (!estorno && (it.kind === "gasto" || it.kind === "pagar" || it.kind === "recebimento" || it.kind === "guardar" || it.kind === "contrato" || it.kind === "contaFixa")) inherited = it.kind;
     }
   }
   return intents.length ? intents : [{ kind: "desconhecido", texto: raw }];

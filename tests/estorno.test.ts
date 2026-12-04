@@ -62,6 +62,10 @@ test("o leitor entende estorno, reembolso e cashback como dinheiro que entrou", 
   assert.notEqual(parseMessage("reembolsei a Ana 50", T)[0].kind, "recebimento");
   assert.notEqual(parseMessage("paguei 50 de reembolso pra Ana", T)[0].kind, "recebimento");
   assert.notEqual(parseMessage("pedi reembolso de 59,90", T)[0].kind, "recebimento");
+  // numa lista, a linha sem verbo depois do estorno continua sendo gasto
+  const lista = parseMessage("estorno uber 4,98\nuber 0,60 dia 01/12", T);
+  assert.deepEqual(lista.map((i) => i.kind), ["recebimento", "gasto"]);
+  assert.deepEqual(parseMessage("recebi 100 do Raphael\nestorno uber 1,93\nrecebi 6 da Rayelle", T).map((i) => i.kind), ["recebimento", "recebimento", "recebimento"]);
   // o resto continua igual
   assert.equal(parseMessage("uber 4,98", T)[0].kind, "gasto");
   assert.deepEqual(parseMessage("recebi 100 do Raphael", T)[0], { kind: "recebimento", de: "Raphael", valor: 100 });
