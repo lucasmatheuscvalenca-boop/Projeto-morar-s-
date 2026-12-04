@@ -1,4 +1,4 @@
-// Os 3 resumos do dia no WhatsApp: às 8h30, ao meio-dia e às 20h. Só com a janela de 24 horas aberta: aí a
+// Os 3 resumos do dia no WhatsApp: às 8h30, ao meio-dia e às 22h30. Só com a janela de 24 horas aberta: aí a
 // mensagem é grátis. Fora da janela não manda nada (a Meta cobraria). Na sexta, cada resumo traz a semana
 // (de segunda até ali).
 // Os outros avisos (contas, lembretes, agenda, limites) ficam só nas notificações do celular.
@@ -25,7 +25,7 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 export const HORAS_RESUMO: { tipo: TipoResumo; h: number; m: number }[] = [
   { tipo: "manha", h: 8, m: 30 },
   { tipo: "meio", h: 12, m: 0 },
-  { tipo: "noite", h: 20, m: 0 },
+  { tipo: "noite", h: 22, m: 30 },
 ];
 
 /** Qual resumo cabe agora: da hora dele até 1h30 depois (se uma rodada falhar, a seguinte pega). */

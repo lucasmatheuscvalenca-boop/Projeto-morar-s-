@@ -1,4 +1,4 @@
-// Pelo WhatsApp, só os 3 resumos do dia (8h30, 12h e 20h; na sexta, com a semana) e só com a janela de 24 horas
+// Pelo WhatsApp, só os 3 resumos do dia (8h30, 12h e 22h30; na sexta, com a semana) e só com a janela de 24 horas
 // da Meta aberta (grátis), com trava de 900 mensagens no mês. Os outros avisos ficam no celular. Dados inventados.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -67,12 +67,12 @@ async function noAdmin<R>(prep: (d: any) => void, fn: () => Promise<R>): Promise
   });
 }
 
-test("os resumos vão às 8h30, 12h e 20h (a rodada seguinte ainda pega)", async () => {
+test("os resumos vão às 8h30, 12h e 22h30 (a rodada seguinte ainda pega)", async () => {
   const { resumoDaHora } = await import("../src/lib/resumoZap");
   const casos: [number, number, string | null][] = [
     [8, 5, null], [8, 30, "manha"], [8, 37, "manha"], [9, 59, "manha"], [10, 0, null],
     [12, 5, "meio"], [13, 29, "meio"], [13, 30, null], [17, 18, null],
-    [20, 5, "noite"], [21, 29, "noite"], [21, 30, null], [0, 5, null],
+    [20, 5, null], [22, 5, null], [22, 30, "noite"], [22, 35, "noite"], [23, 37, "noite"], [0, 5, null],
   ];
   for (const [h, m, esperado] of casos) assert.equal(resumoDaHora(h, m), esperado, `${h}:${m}`);
 });
@@ -193,8 +193,8 @@ test("resumos: manhã, meio-dia e noite; na sexta, com a semana; um de cada por 
         assert.equal((await rodarResumoZap({ hoje: "2026-12-03", hora: 13, minuto: 5 })).motivo, "já mandado");
         assert.equal((await rodarResumoZap({ hoje: "2026-12-03", hora: 15, minuto: 5 })).enviado, false);
 
-        // sexta, 20h: a noite, com a semana (segunda a sexta) comparada com a semana passada
-        const noite = await rodarResumoZap({ hoje: "2026-12-04", hora: 20, minuto: 5 });
+        // sexta, 22h30: a noite, com a semana (segunda a sexta) comparada com a semana passada
+        const noite = await rodarResumoZap({ hoje: "2026-12-04", hora: 22, minuto: 35 });
         assert.equal(noite.enviado, true, noite.motivo);
         const t2 = enviados.at(-1)!.texto;
         assert.match(t2, /^🌙 \*Resumo da noite\*/);

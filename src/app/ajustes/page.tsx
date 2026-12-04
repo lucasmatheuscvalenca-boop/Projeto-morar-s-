@@ -251,7 +251,7 @@ export default async function Ajustes() {
             <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
             <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
           </details>
-          <div className="small muted">Pelo WhatsApp o banqueiro manda 3 resumos por dia, às 8h30, 12h e 20h (na sexta, com a semana), quando a pessoa falou com ele nas últimas 24 horas: aí é grátis. Os outros avisos e lembretes chegam só pela notificação do celular, que também não custa nada.</div>
+          <div className="small muted">Pelo WhatsApp o banqueiro manda 3 resumos por dia, às 8h30, 12h e 22h30 (na sexta, com a semana), quando a pessoa falou com ele nas últimas 24 horas: aí é grátis. Os outros avisos e lembretes chegam só pela notificação do celular, que também não custa nada.</div>
           <div className="small">
             <b>Mensagens do banqueiro este mês: {zapNoMes.toLocaleString("pt-BR")} de {COTA_GRATIS.toLocaleString("pt-BR")} grátis</b>
             <Bar value={Math.min(1, zapNoMes / COTA_GRATIS)} tone={zapNoMes >= LIMITE_AVISOS_MES ? "warn" : "good"} mark={LIMITE_AVISOS_MES / COTA_GRATIS} />

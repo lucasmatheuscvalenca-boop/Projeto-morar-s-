@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /**
  * Chamado pelo cron da Vercel e, de reserva, pelo GitHub Actions, sempre com a senha do agendamento (CRON_SECRET).
  * Manda no máximo um lembrete por janela de 2 horas, então chamar de novo não repete nada.
- * Com a janela de 24 horas do WhatsApp aberta, manda também os resumos das 8h30, 12h e 20h (na sexta, com a semana).
+ * Com a janela de 24 horas do WhatsApp aberta, manda também os resumos das 8h30, 12h e 22h30 (na sexta, com a semana).
  * Aceita ?simular=1, ?hoje= e ?hora= para testar, e ?resumo=manha|meio|noite para mandar só aquele resumo agora.
  */
 async function handle(req: NextRequest) {
