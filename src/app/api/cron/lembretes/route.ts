@@ -4,12 +4,14 @@ import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
 import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
+import { rodarResumoZap, type ResultadoResumo } from "@/lib/resumoZap";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Chamado pelo cron da Vercel e, de reserva, pelo GitHub Actions, sempre com a senha do agendamento (CRON_SECRET).
  * Manda no máximo um lembrete por janela de 2 horas, então chamar de novo não repete nada.
+ * Com a janela de 24 horas do WhatsApp aberta, manda também o resumo das 9h, 15h e 21h (na sexta, o da semana).
  * Aceita ?simular=1, ?hoje= e ?hora= para testar.
  */
 async function handle(req: NextRequest) {
@@ -27,10 +29,18 @@ async function handle(req: NextRequest) {
   if (!simular) await registrarRodada().catch((e) => registrarErro("lembretes: anotar a rodada", e));
   const rs = [];
   const agenda: string[] = [];
+  const resumos: ResultadoResumo[] = [];
+  const horaOk = Number.isFinite(hora) ? hora : undefined;
   for (const uid of pessoas) {
+    // o resumo no WhatsApp (só com a janela aberta); se foi agora, o lembrete desta rodada vai só no celular
+    const resumo = await comUsuario(uid, () => juntarLeituras(() => rodarResumoZap({ hoje, hora: horaOk, simular }))).catch((e) => {
+      void registrarErro("resumo no WhatsApp", e);
+      return { hora: null, enviado: false, motivo: "erro (anotado nos erros do app)" } as ResultadoResumo;
+    });
+    resumos.push(resumo);
     // o erro de uma pessoa não pode parar os lembretes das outras
     rs.push(
-      await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: Number.isFinite(hora) ? hora : undefined, simular }))).catch((e) => {
+      await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular, semZap: resumo.enviado }))).catch((e) => {
         void registrarErro("lembretes: rodar", e);
         const erro: ResultadoLembrete = { hoje: hoje ?? "", hora: Number.isFinite(hora) ? (hora as number) : -1, janela: null, janelasHoje: [], atualizacoes: 0, enviado: null, aparelhos: 0, motivo: "erro (anotado nos erros do app)" };
         return erro;
@@ -45,7 +55,7 @@ async function handle(req: NextRequest) {
   }
   const r = rs[0];
   // Sem a chave, não devolve o texto do lembrete
-  return NextResponse.json(autorizado ? { ...r, outras: rs.slice(1), agenda: agenda.length } : { ok: true, janela: r.janela, enviado: rs.some((x) => Boolean(x.enviado)), motivo: r.motivo });
+  return NextResponse.json(autorizado ? { ...r, outras: rs.slice(1), agenda: agenda.length, resumos: resumos.map(({ texto: _t, ...x }) => x) } : { ok: true, janela: r.janela, enviado: rs.some((x) => Boolean(x.enviado)), motivo: r.motivo });
 }
 
 export const GET = handle;

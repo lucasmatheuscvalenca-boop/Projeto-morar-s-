@@ -1,9 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { addDays, todayISO } from "@/lib/dates";
+import { adiarPorRef, pagarPorRef } from "@/lib/contaPorRef";
 import { money } from "@/lib/money";
-import { act, ops } from "@/lib/repo";
-import { BLOQUEADO, mutate, readDoc, trimTail, usuarioAtual } from "@/lib/store";
+import { BLOQUEADO, usuarioAtual } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -15,39 +14,13 @@ export async function POST(req: NextRequest) {
   if (quem === BLOQUEADO) return NextResponse.json({ erro: "entre de novo" }, { status: 401 });
   // o aviso era de outra pessoa que usou este aparelho: não mexe na conta de quem está agora
   if (dono && dono !== quem) return NextResponse.json({ titulo: "Não marquei", texto: "Este aviso era de outra conta que entrou neste aparelho. Abra o app para conferir." }, { status: 409 });
-  const [tipo, a, b] = ref.split(":");
-  const hoje = todayISO();
-
   if (acao === "amanha") {
-    await mutate((d) => {
-      d.sent = trimTail([...d.sent, `adiado:${ref}:${addDays(hoje, 1)}`], 500);
-    });
+    await adiarPorRef(ref);
     return NextResponse.json({ titulo: "Certo", texto: "Eu lembro de novo amanhã." });
   }
   if (acao !== "paguei") return NextResponse.json({ erro: "ação desconhecida" }, { status: 400 });
-
-  const doc = await readDoc();
-  let nome = "Conta";
-  let valor: number | null = null;
-  if (tipo === "rec") {
-    const r = doc.recurring.find((x) => x.id === Number(a));
-    if (!r) return NextResponse.json({ erro: "conta não encontrada" }, { status: 404 });
-    nome = r.conta;
-    valor = r.valor;
-    await act("app", `Paga pela notificação: ${r.conta}`, (d) => ops.setRecurringPaid(d, r.id, b, true));
-  } else if (tipo === "bill") {
-    const x = doc.bills.find((y) => y.id === Number(a));
-    if (!x) return NextResponse.json({ erro: "conta não encontrada" }, { status: 404 });
-    nome = x.conta;
-    valor = x.valor;
-    await act("app", `Paga pela notificação: ${x.conta}`, (d) => ops.updateBill(d, x.id, { pago: true }));
-  } else if (tipo === "fatura") {
-    nome = "Fatura do cartão";
-    await mutate((d) => {
-      d.faturasPagas[b ? `${a}:${b}` : a] = true;
-    });
-  } else return NextResponse.json({ erro: "conta desconhecida" }, { status: 400 });
-  await mutate((d) => ops.atividade(d));
+  const r = await pagarPorRef(ref, "app");
+  if (!r.ok) return NextResponse.json({ erro: r.erro }, { status: r.status });
   revalidatePath("/", "layout");
-  return NextResponse.json({ titulo: "Paga", texto: `${nome}${valor != null ? ` · ${money(valor)}` : ""} marcada como paga.` });
+  return NextResponse.json({ titulo: "Paga", texto: `${r.nome}${r.valor != null ? ` · ${money(r.valor)}` : ""} marcada como paga.` });
 }

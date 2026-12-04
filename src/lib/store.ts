@@ -241,6 +241,8 @@ export interface Doc {
   listaPendente?: { em: string; intents: import("./parser").Intent[] };
   /** O último pagamento por aproximação (do atalho do iPhone), para confirmar ou corrigir; corrigindo: quando tocou em Corrigir. */
   aprox?: { billId: number; valor: number; lugar: string; em: string; corrigindo?: string };
+  /** Só no documento do administrador: quantas mensagens o app mandou no WhatsApp no mês (a Meta dá 1.000 grátis por número). */
+  zapMes?: { mes: string; n: number };
   revisaoExtrato?: { em: string; itens: { n: number; grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] };
   /**
    * Gastos do extrato com o mesmo valor de algo já anotado, mas com outro nome: o app pergunta se é o mesmo

@@ -1,7 +1,9 @@
 // WhatsApp Cloud API (Meta).
 import crypto from "node:crypto";
 import type { WaEffective } from "./config";
+import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
+import { ADMIN, mutateDe } from "./store";
 
 const GRAPH = "https://graph.facebook.com";
 
@@ -131,6 +133,7 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
   for (const [i, numero] of candidatos.entries()) {
     try {
       await graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, ...corpo } });
+      await contarEnvio();
       console.log(i > 0 ? `[whatsapp] ${oque} enviado no formato alternativo (tentativa ${i + 1})` : `[whatsapp] ${oque} enviado`);
       return true;
     } catch (e) {
@@ -144,8 +147,19 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
   return false;
 }
 
-export async function sendText(cfg: WaEffective, to: string, text: string): Promise<void> {
-  await enviar(cfg, to, { type: "text", text: { preview_url: false, body: text.slice(0, 4000) } }, "texto");
+export async function sendText(cfg: WaEffective, to: string, text: string): Promise<boolean> {
+  return enviar(cfg, to, { type: "text", text: { preview_url: false, body: text.slice(0, 4000) } }, "texto");
+}
+
+/**
+ * Conta as mensagens que o app mandou no mês (no documento do administrador: o número do Banqueiro é um só).
+ * A Meta dá 1.000 grátis por mês; os avisos param antes (as respostas seguem).
+ */
+async function contarEnvio(): Promise<void> {
+  const mes = monthKeyOf(todayISO());
+  await mutateDe(ADMIN, (d) => {
+    d.zapMes = d.zapMes?.mes === mes ? { mes, n: d.zapMes.n + 1 } : { mes, n: 1 };
+  }).catch((e) => console.error("[whatsapp] não contei o envio:", e instanceof Error ? e.message : e));
 }
 
 /** Um botão de resposta: o id volta para o app quando a pessoa toca ("cmd:sim" vira a mensagem "sim"). */
@@ -352,4 +366,5 @@ export async function baixarMidia(cfg: WaEffective, mediaId: string): Promise<{ 
   return { data: Buffer.from(await res.arrayBuffer()), mime: String(info.mime_type ?? res.headers.get("content-type") ?? "") };
 }
 
-// O app não manda mensagem sozinho pelo WhatsApp (a Meta cobra): avisos e lembretes vão só pelas notificações do celular.
+// Mensagem que o app manda sozinho só vai com a janela de 24 horas aberta e abaixo da trava do mês (zapAvisos.ts):
+// aí é atendimento, grátis. Fora disso, avisos e lembretes vão só pelas notificações do celular.

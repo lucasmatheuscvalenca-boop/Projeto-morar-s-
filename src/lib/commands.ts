@@ -11,6 +11,7 @@ import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, fold, plain } from "./text";
 import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
+import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
@@ -192,7 +193,7 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
 
 /** "quanto gastei hoje?" */
 /** "Quanto gastei hoje?": os gastos do dia contra o limite do dia (a mesma conta do cartão Hoje do app). */
-function hojeTexto(m: MonthView, today: string): string {
+export function hojeTexto(m: MonthView, today: string): string {
   const h = hojeDoMes(m, today);
   const { livre } = livreDoMes(m);
   const porDia = livre < -0.004 ? "sem folga até o fim do mês" : `${money(h.porDia)} por dia até o fim`;
@@ -1363,13 +1364,13 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     });
     return { reply, changed: undo.length > 0, headline: "VR separado", intents: [], claude: false };
   }
-  // pagamento por aproximação: os botões da confirmação (Certo, Corrigir, Apagar) e a correção que vem depois
+  // botões dos avisos no WhatsApp (Paguei, Amanhã) e do pagamento por aproximação (Certo, Corrigir, Apagar, e a correção que vem depois)
   if (!opts.anexo && !opts.intents) {
-    const ap = await responderAproximacao(text, opts.source);
+    const ap = (await responderBotaoConta(text, opts.source)) ?? (await responderAproximacao(text, opts.source));
     if (ap) {
       const agora = new Date().toISOString();
       await mutate((d) => {
-        d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? rotuloDoBotao(text) ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: ap.reply, at: agora, via: opts.source }], 120);
+        d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? rotuloDoAviso(text) ?? rotuloDoBotao(text) ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: ap.reply, at: agora, via: opts.source }], 120);
       });
       return { ...ap, intents: [], claude: false };
     }
@@ -1832,7 +1833,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
 
   const desfez = lista.some((i) => i.kind === "desfazer");
   if (out.changed && out.fm) {
-    const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
+    // a resposta já fala do limite: o aviso vai só no celular
+    const avisos = await avisarLimites(out.fm.key, today, true, false).catch(() => []);
     for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
   }
   if (posMarcar) {

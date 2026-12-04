@@ -1,26 +1,20 @@
 // Pagamento por aproximação: depois que o atalho do iPhone anota o gasto, o app pergunta se está certo.
 // No WhatsApp, com botões (Certo, Corrigir, Apagar), só quando a janela de 24 horas da Meta está aberta
-// (a pessoa mandou mensagem para o Banqueiro nas últimas 24 horas): aí a resposta entra na cota grátis.
+// (a pessoa mandou mensagem para o Banqueiro nas últimas 24 horas) e abaixo da trava do mês: aí entra na cota grátis.
 // Fora da janela a Meta só aceita modelo aprovado, que é cobrado: aí quem avisa é a notificação do atalho
 // e a conversa do app ("Errado? Mande corrigir").
 import { valorDoAtalho } from "./atalho";
 import { categorizarCom } from "./categorias";
-import { waConfig } from "./config";
-import { registrarErro } from "./erros";
 import { money } from "./money";
 import { ops } from "./repo";
 import type { Bill } from "./finance";
-import { ADMIN, mutate, readDoc, readDocDe, type Doc } from "./store";
+import { mutate, readDoc, type Doc } from "./store";
 import { fold } from "./text";
 import { usaWhatsapp } from "./usuarios";
-import { sendButtons, type Botao } from "./whatsapp";
+import type { Botao } from "./whatsapp";
+import { avisoNoZap } from "./zapAvisos";
 
-/** A Meta deixa o app responder por 24 horas depois da última mensagem da pessoa (aqui, com 30 minutos de folga). */
-export function janelaAberta(d: Pick<Doc, "whatsapp">, agora = Date.now()): boolean {
-  const u = d.whatsapp?.ultimaEntrada;
-  const t = u ? Date.parse(u) : NaN;
-  return Number.isFinite(t) && agora - t >= 0 && agora - t < 23.5 * 3600_000;
-}
+export { janelaAberta } from "./zapAvisos";
 
 /** Os botões voltam como mensagem ("cmd:aprox ok 12" vira "aprox ok 12"). */
 export const botoesAproximacao = (id: number): Botao[] => [
@@ -58,17 +52,9 @@ export async function depoisDaAproximacao(uid: string, valor: number, lugar: str
     return op.id;
   });
   if (billId == null) return { billId, whatsapp: false };
-  const d = await readDoc();
-  const to = d.whatsapp?.waId;
-  if (!to || !janelaAberta(d) || !(await usaWhatsapp(uid))) return { billId, whatsapp: false };
-  const cfg = waConfig(await readDocDe(ADMIN));
-  if (!cfg.token || !cfg.phoneNumberId) return { billId, whatsapp: false };
-  try {
-    return { billId, whatsapp: await sendButtons(cfg, to, textoAproximacao(valor, lugar), botoesAproximacao(billId)) };
-  } catch (e) {
-    await registrarErro("aproximação: confirmar no WhatsApp", e);
-    return { billId, whatsapp: false };
-  }
+  // só com a janela aberta e abaixo da trava do mês (o avisoNoZap confere tudo)
+  if (!(await usaWhatsapp(uid))) return { billId, whatsapp: false };
+  return { billId, whatsapp: await avisoNoZap(textoAproximacao(valor, lugar), botoesAproximacao(billId), { naConversa: false }) };
 }
 
 /** "32,50", "foi na Farmácia", "32,50 na Farmácia São João", "o valor é 32,50": o valor e/ou o lugar certo. */

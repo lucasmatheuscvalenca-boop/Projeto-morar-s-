@@ -21,6 +21,7 @@ import { calcularUso } from "@/lib/redis";
 import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
+import { COTA_GRATIS, enviadasNoMes, LIMITE_AVISOS_MES } from "@/lib/zapAvisos";
 import { ImportForm } from "./ImportForm";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
@@ -67,6 +68,7 @@ export default async function Ajustes() {
   const pessoas = admin ? doc.usuarios ?? [] : [];
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   const saude = doc.saude ?? {};
+  const zapNoMes = enviadasNoMes(doc);
   const cartoesCfg = listaCartoes(s);
   // o custo de verdade por leitura do Claude (com 5 ou mais, para a média valer)
   const mediaIa = doc.aiUsage.calls >= 5 && doc.aiUsage.totalUsd > 0 ? doc.aiUsage.totalUsd / doc.aiUsage.calls : null;
@@ -247,7 +249,12 @@ export default async function Ajustes() {
             <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
             <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
           </details>
-          <div className="small muted">O WhatsApp só responde ao que vocês mandarem. Avisos e lembretes chegam pelas notificações do celular, que não têm custo (mensagem que o app manda sozinho pelo WhatsApp a Meta cobra).</div>
+          <div className="small muted">Avisos, lembretes e o resumo das 9h, 15h e 21h (na sexta, o da semana) vão também pelo WhatsApp quando a pessoa falou com o banqueiro nas últimas 24 horas: aí é grátis. Fora disso, só pela notificação do celular, que também não custa nada.</div>
+          <div className="small">
+            <b>Mensagens do banqueiro este mês: {zapNoMes.toLocaleString("pt-BR")} de {COTA_GRATIS.toLocaleString("pt-BR")} grátis</b>
+            <Bar value={Math.min(1, zapNoMes / COTA_GRATIS)} tone={zapNoMes >= LIMITE_AVISOS_MES ? "warn" : "good"} mark={LIMITE_AVISOS_MES / COTA_GRATIS} />
+            <span className="muted">{zapNoMes >= LIMITE_AVISOS_MES ? "Os avisos pararam de ir pelo WhatsApp até o mês virar (seguem no celular). As respostas continuam normais." : `Perto de ${LIMITE_AVISOS_MES} os avisos param de ir pelo WhatsApp e as respostas continuam: nunca passa da cota grátis.`}</span>
+          </div>
           <details>
             <summary className="linkbtn">O que posso mandar</summary>
             <div className="reply" style={{ marginTop: 8 }}>{AJUDA.replace(/[*_]/g, "")}</div>
