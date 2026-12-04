@@ -60,7 +60,7 @@ const TEMAS: Tema[] = [
   },
   {
     chaves: /\b(resumo|manha|aviso|avisos|lembrete|lembretes|notificac)\b/,
-    texto: "O *resumo da manhã* chega às 8h com o livre do dia e as contas que vencem. Mude a hora com *manda o resumo às 6h30*, ou pare com *para de mandar o resumo*. Os lembretes do dia ficam em Ajustes → Notificações. Se você falou comigo no WhatsApp nas últimas 24 horas, os avisos chegam também por aqui, com o resumo das 9h, 15h e 21h (na sexta, o da semana).",
+    texto: "O *resumo da manhã* chega às 8h com o livre do dia e as contas que vencem. Mude a hora com *manda o resumo às 6h30*, ou pare com *para de mandar o resumo*. Os lembretes do dia ficam em Ajustes → Notificações. Se você falou comigo no WhatsApp nas últimas 24 horas, eu mando por aqui o resumo das 8h30, 12h e 20h (na sexta, com a semana).",
   },
   {
     chaves: /\b(plano|proximos meses|meses que vem|futuro)\b/,

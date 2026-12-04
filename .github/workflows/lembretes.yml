@@ -7,6 +7,11 @@ on:
     - cron: "37 9-23 * * *" # 6h às 20h em Recife (UTC-3)
     - cron: "37 0-2 * * *" # 21h às 23h em Recife
   workflow_dispatch:
+    inputs:
+      resumo:
+        description: "Mandar agora só um resumo no WhatsApp (manha, meio ou noite). Vazio: rodada normal."
+        required: false
+        default: ""
 
 permissions: {}
 
@@ -19,8 +24,11 @@ jobs:
         # a senha do agendamento fica em Settings → Secrets and variables → Actions → CRON_SECRET (o mesmo valor da Vercel)
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          RESUMO: ${{ inputs.resumo }}
         # (em bloco: uma linha solta com "Authorization: Bearer" tem dois-pontos e o arquivo deixa de ser válido)
         run: |
           # sem a senha cadastrada no GitHub, não chama (o app recusaria): os lembretes seguem pelos agendamentos da Vercel
           if [ -z "$CRON_SECRET" ]; then echo "Falta cadastrar CRON_SECRET no GitHub. Nada a fazer."; exit 0; fi
-          curl -fsS --retry 2 --max-time 40 -X POST -H "Authorization: Bearer $CRON_SECRET" https://meubanqueiro.com/api/cron/lembretes
+          URL=https://meubanqueiro.com/api/cron/lembretes
+          case "$RESUMO" in manha|meio|noite) URL="$URL?resumo=$RESUMO" ;; esac
+          curl -fsS --retry 2 --max-time 40 -X POST -H "Authorization: Bearer $CRON_SECRET" "$URL"

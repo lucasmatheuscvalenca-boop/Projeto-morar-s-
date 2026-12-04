@@ -3,7 +3,7 @@
 import { TEXTO_FALHA, tipoDaFalha, type FalhaClaude } from "./ai";
 import { hourIn } from "./dates";
 import { registrarErro } from "./erros";
-import { avisar } from "./zapAvisos";
+import { pushAll } from "./push";
 import { nivelDoAviso, usoDoBanco, type UsoDoBanco } from "./redis";
 import { ADMIN, comUsuario, mutateDe, readDocDe, storageName, type Doc } from "./store";
 
@@ -32,10 +32,10 @@ export async function registrarRodada(agora: Date = new Date(), medir: (d: Date)
   });
   if (parado >= HORAS_PARADO) {
     await comUsuario(ADMIN, () =>
-      avisar({ title: "Os lembretes ficaram parados", body: `O agendador ficou ${parado} horas sem rodar e já voltou. Se acontecer de novo, confira a Vercel e o GitHub.`, url: "/ajustes", tag: "saude" }),
+      pushAll({ title: "Os lembretes ficaram parados", body: `O agendador ficou ${parado} horas sem rodar e já voltou. Se acontecer de novo, confira a Vercel e o GitHub.`, url: "/ajustes", tag: "saude" }),
     ).catch(() => 0);
   }
-  if (aviso) await comUsuario(ADMIN, () => avisar({ title: aviso.title, body: aviso.body, url: "/ajustes#saude", tag: "saude" })).catch(() => 0);
+  if (aviso) await comUsuario(ADMIN, () => pushAll({ title: aviso.title, body: aviso.body, url: "/ajustes#saude", tag: "saude" })).catch(() => 0);
   await conferirBackup(agora).catch(() => 0);
   return parado;
 }
@@ -86,7 +86,7 @@ async function conferirBackup(agora: Date): Promise<void> {
       x.saude = { ...(x.saude ?? {}), backupAvisadoEm: agora.toISOString() };
     });
     await comUsuario(ADMIN, () =>
-      avisar({ title: "O backup não está rodando", body: s.backupFalhou ? `O último backup ${s.backupFalhou}. Veja em Ajustes → Saúde.` : `Faz ${h} horas sem backup automático. Veja em Ajustes → Saúde.`, url: "/ajustes#saude", tag: "saude" }),
+      pushAll({ title: "O backup não está rodando", body: s.backupFalhou ? `O último backup ${s.backupFalhou}. Veja em Ajustes → Saúde.` : `Faz ${h} horas sem backup automático. Veja em Ajustes → Saúde.`, url: "/ajustes#saude", tag: "saude" }),
     ).catch(() => 0);
     return;
   }
@@ -98,7 +98,7 @@ async function conferirBackup(agora: Date): Promise<void> {
       x.saude = { ...(x.saude ?? {}), lembreteBaixarMes: mes };
     });
     await comUsuario(ADMIN, () =>
-      avisar({ title: "Guarde a cópia do mês", body: "Um toque em Ajustes → Backup → Baixar backup guarda os dados também fora da Vercel.", url: "/ajustes#backup", tag: "backup" }),
+      pushAll({ title: "Guarde a cópia do mês", body: "Um toque em Ajustes → Backup → Baixar backup guarda os dados também fora da Vercel.", url: "/ajustes#backup", tag: "backup" }),
     ).catch(() => 0);
   }
 }
@@ -127,7 +127,7 @@ export async function anotarFalhaClaude(e: unknown, onde: string): Promise<Falha
   }).catch(() => ({ falhas: 0, avisar: false }));
   if (r.avisar) {
     await comUsuario(ADMIN, () =>
-      avisar({
+      pushAll({
         title: "O Claude não está respondendo",
         body: `${TEXTO_FALHA[tipo][0].toUpperCase()}${TEXTO_FALHA[tipo].slice(1)} (${r.falhas} falhas seguidas). As mensagens seguem pelo leitor próprio; fotos e extratos esperam. Veja Ajustes → Claude.`,
         url: "/ajustes#saude",

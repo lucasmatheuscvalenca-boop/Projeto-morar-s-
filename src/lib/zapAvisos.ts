@@ -1,23 +1,19 @@
-// Avisos também no WhatsApp, sem custo: só quando a janela de 24 horas da Meta está aberta (a pessoa mandou
-// mensagem para o Banqueiro nas últimas 24 horas). Aí a mensagem entra no atendimento, que é grátis até
-// 1.000 por mês no número do Banqueiro (um número só para todo mundo). Fora da janela, só a notificação do
-// celular, que também não custa nada.
-// Trava: o app conta cada mensagem que manda no mês; perto de 900, os avisos param de ir pelo WhatsApp e as
-// respostas seguem normais. Assim nunca passa da cota grátis.
+// Mensagens que o app manda sozinho no WhatsApp (os 3 resumos do dia e a confirmação do pagamento por aproximação):
+// só quando a janela de 24 horas da Meta está aberta (a pessoa mandou mensagem para o Banqueiro nas últimas 24
+// horas). Aí entram no atendimento, grátis até 1.000 por mês no número do Banqueiro (um número só para todo mundo).
+// Os outros avisos ficam só nas notificações do celular, que não custam nada.
+// Trava: o app conta cada mensagem que manda no mês; a partir de 900, nada sai sozinho pelo WhatsApp e as
+// respostas seguem normais.
 import { waConfig } from "./config";
 import { adiarPorRef, pagarPorRef } from "./contaPorRef";
 import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
 import { money } from "./money";
-import { pushAll, type PushPayload } from "./push";
 import { ADMIN, mutate, readDoc, readDocDe, trimTail, usuarioAtual, type Doc } from "./store";
 import { usaWhatsapp } from "./usuarios";
-import { sendButtons, sendText, type Botao } from "./whatsapp";
+import { LIMITE_AVISOS_MES, sendButtons, sendText, type Botao } from "./whatsapp";
 
-/** A Meta dá 1.000 mensagens de atendimento grátis por mês no número. */
-export const COTA_GRATIS = 1000;
-/** Daqui para cima, os avisos param de ir pelo WhatsApp (as respostas seguem). */
-export const LIMITE_AVISOS_MES = 900;
+export { COTA_GRATIS, LIMITE_AVISOS_MES } from "./whatsapp";
 
 /** A Meta deixa o app responder por 24 horas depois da última mensagem da pessoa (aqui, com 30 minutos de folga). */
 export function janelaAberta(d: Pick<Doc, "whatsapp">, agora = Date.now()): boolean {
@@ -60,41 +56,6 @@ export async function avisoNoZap(texto: string, botoes: Botao[] = [], o: { naCon
   }
 }
 
-/** A notificação fala de tocar nela; no WhatsApp, o jeito é mandar a mensagem (ou tocar no botão embaixo). */
-export function textoParaZap(body: string, comBotao: boolean): string {
-  return body
-    .replace(/ Toque em "Paguei" aqui ou mande "([^"]+)"\./, comBotao ? ' Toque em "Paguei" aqui embaixo ou mande "$1".' : ' Mande "$1".')
-    .replace(/ ou toque para (anotar|marcar)/g, "")
-    .replace(/ Toque para anotar\./, ' Mande, por exemplo, "guardei 500".')
-    .replace(/ Toque para marcar o que caiu\./, ' Quando cair, mande "recebi" e o nome do cliente.')
-    .replace(/([Tt])oque em "Paguei"(?! aqui)/g, (_m, t: string) => (comBotao ? `${t}oque em "Paguei" aqui embaixo` : `${t === "T" ? "M" : "m"}ande "paguei" e o nome`))
-    .replace(/ no WhatsApp ou aqui no app| na conversa do app/g, " aqui");
-}
-
-/** Os botões da notificação ("Paguei", "Amanhã") viram botões no WhatsApp: "cmd:conta paguei rec:3:2026-12". */
-export function botoesDoAviso(p: PushPayload): Botao[] {
-  if (!p.ref || !p.acoes?.length) return [];
-  return p.acoes
-    .filter((a) => a.acao === "paguei" || a.acao === "amanha")
-    .map((a) => ({ id: `cmd:conta ${a.acao} ${p.ref}`, titulo: a.acao === "paguei" ? "✅ Paguei" : "⏰ Amanhã" }));
-}
-
-/**
- * Um aviso: a notificação no celular (sempre) e, com a janela aberta, a mesma mensagem no WhatsApp.
- * `zap` troca o texto do WhatsApp; `semZap` manda só a notificação.
- */
-export async function avisar(payload: PushPayload, o: { zap?: string; semZap?: boolean; naConversa?: boolean } = {}): Promise<{ aparelhos: number; zap: boolean }> {
-  const aparelhos = await pushAll(payload).catch(async (e) => {
-    await registrarErro("aviso no celular", e);
-    return 0;
-  });
-  if (o.semZap) return { aparelhos, zap: false };
-  const botoes = botoesDoAviso(payload);
-  const corpo = o.zap ?? textoParaZap(payload.body, botoes.length > 0);
-  const zap = await avisoNoZap(`*${payload.title}*${corpo ? `\n${corpo}` : ""}`, botoes, { naConversa: o.naConversa });
-  return { aparelhos, zap };
-}
-
 const BOTAO_CONTA = /^\s*conta (paguei|amanha) ((?:rec|bill|fatura):\S+)\s*$/i;
 
 /** Como o toque no botão aparece na conversa ("conta paguei rec:3:2026-12" → "✅ Paguei"). */
@@ -103,7 +64,10 @@ export function rotuloDoAviso(text: string): string | null {
   return m ? (m[1].toLowerCase() === "paguei" ? "✅ Paguei" : "⏰ Amanhã") : null;
 }
 
-/** Os botões "Paguei" e "Amanhã" dos avisos no WhatsApp. Devolve null quando a mensagem não é um deles. */
+/**
+ * Os botões "Paguei" e "Amanhã" de avisos de conta que foram pelo WhatsApp (hoje os avisos vão só na notificação;
+ * fica para os que já chegaram). Devolve null quando a mensagem não é um deles.
+ */
 export async function responderBotaoConta(text: string, source: string): Promise<{ reply: string; changed: boolean; headline: string } | null> {
   const m = BOTAO_CONTA.exec(text);
   if (!m) return null;

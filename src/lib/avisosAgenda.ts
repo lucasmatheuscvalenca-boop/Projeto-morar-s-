@@ -1,11 +1,10 @@
 // Avisos da agenda: roda junto com os lembretes (de hora em hora ou de 2 em 2 horas) para cada pessoa.
-// Manda no celular (notificação, sem custo), no WhatsApp quando a janela de 24 horas está aberta (grátis, até a
-// trava do mês) e deixa a mensagem na conversa do app.
+// Manda no celular (notificação, sem custo) e deixa a mensagem na conversa do app. O WhatsApp só responde.
 import { avisosDevidos } from "./compromissos";
 import { hourIn, TIMEZONE, todayISO } from "./dates";
 import { registrarErro } from "./erros";
+import { pushAll } from "./push";
 import { mutate, readDoc, trimTail } from "./store";
-import { avisar } from "./zapAvisos";
 
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 
@@ -16,7 +15,7 @@ export async function rodarAvisosAgenda(opts: { hoje?: string; agoraMin?: number
   const avisos = (doc.compromissos ?? []).flatMap((c) => avisosDevidos(c, hoje, agoraMin, doc.sent));
   if (!avisos.length || opts.simular) return avisos.map((a) => a.titulo);
   for (const a of avisos) {
-    await avisar({ title: a.titulo, body: a.corpo, url: "/agenda", tag: `agenda-${a.chaves[0]}` }, { naConversa: false }).catch((e) => registrarErro("agenda: aviso", e));
+    await pushAll({ title: a.titulo, body: a.corpo, url: "/agenda", tag: `agenda-${a.chaves[0]}` }).catch((e) => registrarErro("agenda: aviso no celular", e));
   }
   const agora = new Date().toISOString();
   await mutate((d) => {

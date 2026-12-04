@@ -689,7 +689,7 @@ export async function saveLembretesAction(f: FormData) {
   const apelido = str(f, "apelido").replace(/[*_~`<>]/g, "").trim().slice(0, 30);
   await mutate((d) => {
     d.lembretes.modo = modo;
-    // a opção antiga fica desligada: a cópia dos avisos no WhatsApp depende só da janela de 24 horas (grátis)
+    // avisos só pelo celular; pelo WhatsApp vão só os 3 resumos do dia, com a janela de 24 horas aberta (grátis)
     d.lembretes.whatsapp = false;
     if (ab === "off") d.lembretes.semResumo = true;
     else if (hm && Number(hm[1]) >= 5 && Number(hm[1]) <= 11) {

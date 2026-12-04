@@ -3,7 +3,8 @@ import crypto from "node:crypto";
 import type { WaEffective } from "./config";
 import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
-import { ADMIN, mutateDe } from "./store";
+import { pushAll } from "./push";
+import { ADMIN, comUsuario, mutateDe } from "./store";
 
 const GRAPH = "https://graph.facebook.com";
 
@@ -151,15 +152,28 @@ export async function sendText(cfg: WaEffective, to: string, text: string): Prom
   return enviar(cfg, to, { type: "text", text: { preview_url: false, body: text.slice(0, 4000) } }, "texto");
 }
 
+/** A Meta dá 1.000 mensagens de atendimento grátis por mês no número. */
+export const COTA_GRATIS = 1000;
+/** Daqui para cima, nada sai sozinho pelo WhatsApp (as respostas seguem). */
+export const LIMITE_AVISOS_MES = 900;
+
 /**
  * Conta as mensagens que o app mandou no mês (no documento do administrador: o número do Banqueiro é um só).
- * A Meta dá 1.000 grátis por mês; os avisos param antes (as respostas seguem).
+ * Ao chegar em 900 e em 1.000, avisa o administrador no celular.
  */
 async function contarEnvio(): Promise<void> {
   const mes = monthKeyOf(todayISO());
-  await mutateDe(ADMIN, (d) => {
+  const n = await mutateDe(ADMIN, (d) => {
     d.zapMes = d.zapMes?.mes === mes ? { mes, n: d.zapMes.n + 1 } : { mes, n: 1 };
-  }).catch((e) => console.error("[whatsapp] não contei o envio:", e instanceof Error ? e.message : e));
+    return d.zapMes.n;
+  }).catch((e) => (console.error("[whatsapp] não contei o envio:", e instanceof Error ? e.message : e), 0));
+  const aviso =
+    n === LIMITE_AVISOS_MES
+      ? { title: `WhatsApp: ${LIMITE_AVISOS_MES} mensagens no mês`, body: "Os resumos pararam até o mês virar. As respostas seguem; a partir de 1.000 a Meta cobra cada mensagem." }
+      : n === COTA_GRATIS
+        ? { title: "WhatsApp passou da cota grátis", body: "1.000 mensagens neste mês: até o mês virar, a Meta cobra cada resposta. Veja em Ajustes → WhatsApp." }
+        : null;
+  if (aviso) await comUsuario(ADMIN, () => pushAll({ ...aviso, url: "/ajustes#whatsapp", tag: "whatsapp-cota" })).catch(() => 0);
 }
 
 /** Um botão de resposta: o id volta para o app quando a pessoa toca ("cmd:sim" vira a mensagem "sim"). */
@@ -366,5 +380,6 @@ export async function baixarMidia(cfg: WaEffective, mediaId: string): Promise<{ 
   return { data: Buffer.from(await res.arrayBuffer()), mime: String(info.mime_type ?? res.headers.get("content-type") ?? "") };
 }
 
-// Mensagem que o app manda sozinho só vai com a janela de 24 horas aberta e abaixo da trava do mês (zapAvisos.ts):
-// aí é atendimento, grátis. Fora disso, avisos e lembretes vão só pelas notificações do celular.
+// Mensagem que o app manda sozinho (os 3 resumos do dia e a confirmação da aproximação) só vai com a janela de 24
+// horas aberta e abaixo da trava do mês (zapAvisos.ts): aí é atendimento, grátis. Avisos e lembretes vão só pelas
+// notificações do celular.

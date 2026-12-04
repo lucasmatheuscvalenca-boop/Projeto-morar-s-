@@ -12,8 +12,7 @@ import type { Computed, Dataset } from "./finance";
 import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
-import type { PushPayload } from "./push";
-import { avisar } from "./zapAvisos";
+import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
 import { usaWhatsapp } from "./usuarios";
@@ -315,16 +314,11 @@ export interface ResultadoLembrete {
   atualizacoes: number;
   enviado: string | null;
   aparelhos: number;
-  /** Foi também no WhatsApp (janela aberta). */
-  whatsapp?: boolean;
   motivo: string;
 }
 
-/**
- * Roda a cada hora (GitHub Actions / cron). Manda no máximo um lembrete por janela de 2 horas: no celular e,
- * com a janela de 24 horas aberta, também no WhatsApp (`semZap`: só no celular, quando o resumo acabou de ir).
- */
-export async function rodarLembretes(opts: { hoje?: string; hora?: number; simular?: boolean; semZap?: boolean } = {}): Promise<ResultadoLembrete> {
+/** Roda a cada hora (GitHub Actions / cron). Manda no máximo um lembrete por janela de 2 horas. */
+export async function rodarLembretes(opts: { hoje?: string; hora?: number; simular?: boolean } = {}): Promise<ResultadoLembrete> {
   const hoje = opts.hoje ?? todayISO();
   const hora = opts.hora ?? hourIn();
   const doc = await readDoc();
@@ -355,12 +349,12 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", ds });
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
-  const { aparelhos, zap } = await avisar(l.payload, { semZap: opts.semZap });
-  if (aparelhos > 0 || zap)
+  const aparelhos = await pushAll(l.payload);
+  if (aparelhos > 0)
     await mutate((d) => {
       d.sent = trimTail([...d.sent, chave, `lembtipo:${hoje}:${l.tipo}:${janela}`], 500);
     });
-  return { ...base, enviado: l.payload.title, aparelhos, whatsapp: zap, motivo: aparelhos || zap ? "enviado" : "nenhum aparelho com notificação ligada" };
+  return { ...base, enviado: l.payload.title, aparelhos, motivo: aparelhos ? "enviado" : "nenhum aparelho com notificação ligada" };
 }
 
 /** Para a tela de Ajustes: como está o dia. */

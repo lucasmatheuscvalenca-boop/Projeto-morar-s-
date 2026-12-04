@@ -3,8 +3,7 @@ import { livreDoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, monthKeyOf, parseISO, weekday } from "./dates";
 import { diaDoGasto } from "./diaDoGasto";
 import { money } from "./money";
-import type { PushPayload } from "./push";
-import { avisar } from "./zapAvisos";
+import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { waConfig } from "./config";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual } from "./store";
@@ -29,7 +28,7 @@ async function markSent(key: string): Promise<void> {
 interface Pending {
   key: string;
   payload: PushPayload;
-  /** Texto para o WhatsApp, quando o da notificação não serve lá (os botões "Paguei" e "Amanhã" vão como botões). */
+  /** Texto para o WhatsApp, quando o da notificação fala de botões. */
   zap?: string;
 }
 
@@ -71,9 +70,10 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         payload: a.previsto
           ? { title: `Previsto para hoje: ${a.nome}`, body: `${money(a.valor)}, já separado do livre. Quando gastar, toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
           : { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
+        zap: money(a.valor),
       });
   for (const a of lembrarDeNovo)
-    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } });
+    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
   if (amanha.length)
     out.push({
       key: `vence-amanha:${today}`,
@@ -82,6 +82,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
           ? { title: `Previsto para amanhã: ${amanha[0].nome}`, body: `${money(amanha[0].valor)}, já separado do livre.`, url: "/agenda", tag: "contas" }
           : { title: `${amanha[0].nome} vence amanhã`, body: `${money(amanha[0].valor)}. Se já pagou, toque em "Paguei".`, url: "/agenda", tag: "contas", acoes: botoes, ref: amanha[0].ref }
         : { title: "Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" },
+      zap: amanha.length === 1 ? money(amanha[0].valor) : undefined,
     });
   if (em3.length)
     out.push({
@@ -233,20 +234,20 @@ export async function runDaily(today: string): Promise<{ enviados: string[]; apa
   const enviados: string[] = [];
   const novos: Pending[] = [];
   let aparelhos = 0;
-  let whatsapp = false;
   for (const p of pend.slice(0, 8)) {
     if (await alreadySent(p.key)) continue;
     novos.push(p);
-    // no celular sempre; no WhatsApp só com a janela de 24 horas aberta (grátis) e abaixo da trava do mês
-    const r = await avisar(p.payload, { zap: p.zap });
-    // só marca como enviado se chegou em algum lugar
-    if (r.aparelhos > 0 || r.zap) {
+    const n = await pushAll(p.payload);
+    // só marca como enviado se chegou em algum aparelho
+    if (n > 0) {
       await markSent(p.key);
       enviados.push(p.payload.title);
-      aparelhos = Math.max(aparelhos, r.aparelhos);
-      whatsapp ||= r.zap;
+      aparelhos = Math.max(aparelhos, n);
     }
   }
+  // O WhatsApp só responde ao que a pessoa manda (mensagem que o app manda sozinho a Meta cobra):
+  // avisos e lembretes chegam só pelas notificações do celular, que não têm custo.
+  const whatsapp = false;
   return { enviados, aparelhos, whatsapp };
 }
 

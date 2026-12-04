@@ -2,7 +2,7 @@
 import { todayISO } from "./dates";
 import { computeAll } from "./finance";
 import { money, pct } from "./money";
-import { avisar } from "./zapAvisos";
+import { pushAll } from "./push";
 import { datasetOf } from "./repo";
 import { mutate, readDoc, type Doc } from "./store";
 
@@ -44,8 +44,7 @@ function limitesParaAvisar(d: Pick<Doc, "limites" | "sent"> & Parameters<typeof 
   return out;
 }
 
-/** `noZap`: também no WhatsApp com a janela aberta (não quando a resposta da conversa já fala do limite). */
-export async function avisarLimites(month: string, today: string = todayISO(), enviarPush = true, noZap = true): Promise<AvisoLimite[]> {
+export async function avisarLimites(month: string, today: string = todayISO(), enviarPush = true): Promise<AvisoLimite[]> {
   // na maioria das vezes não há aviso novo: só olha, sem gravar nada
   if (!limitesParaAvisar(await readDoc(), month, today).length) return [];
   const avisos: AvisoLimite[] = await mutate((d) => {
@@ -55,7 +54,7 @@ export async function avisarLimites(month: string, today: string = todayISO(), e
   });
   if (enviarPush) {
     for (const a of avisos) {
-      await avisar({ title: a.passou ? `${a.categoria}: passou do limite` : `${a.categoria}: ${pct(a.total / a.limite)} do limite`, body: `${money(a.total)} de ${money(a.limite)} este mês.`, url: "/", tag: `limite-${a.categoria}` }, { semZap: !noZap }).catch(() => null);
+      await pushAll({ title: a.passou ? `${a.categoria}: passou do limite` : `${a.categoria}: ${pct(a.total / a.limite)} do limite`, body: `${money(a.total)} de ${money(a.limite)} este mês.`, url: "/", tag: `limite-${a.categoria}` }).catch(() => 0);
     }
   }
   return avisos;

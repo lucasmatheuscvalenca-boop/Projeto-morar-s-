@@ -1833,8 +1833,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
 
   const desfez = lista.some((i) => i.kind === "desfazer");
   if (out.changed && out.fm) {
-    // a resposta já fala do limite: o aviso vai só no celular
-    const avisos = await avisarLimites(out.fm.key, today, true, false).catch(() => []);
+    const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
     for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
   }
   if (posMarcar) {
