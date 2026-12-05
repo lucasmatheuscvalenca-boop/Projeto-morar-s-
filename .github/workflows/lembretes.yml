@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       resumo:
-        description: "Mandar agora só um resumo no WhatsApp (manha, meio ou noite). Vazio: rodada normal."
+        description: "Mandar agora o fechamento da semana no WhatsApp (escreva semana). Vazio: rodada normal."
         required: false
         default: ""
 
@@ -30,5 +30,5 @@ jobs:
           # sem a senha cadastrada no GitHub, não chama (o app recusaria): os lembretes seguem pelos agendamentos da Vercel
           if [ -z "$CRON_SECRET" ]; then echo "Falta cadastrar CRON_SECRET no GitHub. Nada a fazer."; exit 0; fi
           URL=https://meubanqueiro.com/api/cron/lembretes
-          case "$RESUMO" in manha|meio|noite) URL="$URL?resumo=$RESUMO" ;; esac
+          case "$RESUMO" in semana) URL="$URL?resumo=semana" ;; esac
           curl -fsS --retry 2 --max-time 40 -X POST -H "Authorization: Bearer $CRON_SECRET" "$URL"

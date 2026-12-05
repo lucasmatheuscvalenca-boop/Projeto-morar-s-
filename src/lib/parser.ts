@@ -9,7 +9,7 @@ import type { Forma } from "./finance";
 import { capitalize, fold } from "./text";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 
-export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado";
+export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado" | "semana";
 
 export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 
@@ -204,6 +204,8 @@ function filtroGasto(f: string): string {
 }
 
 function consultaComFiltro(f: string): { tipo: Consulta; filtro?: string } | null {
+  // "resumo da semana", "como foi minha semana", "quanto gastei essa semana": o fechamento dos últimos 7 dias
+  if (/\bsemana\b/.test(f) && !/\d/.test(f) && !/\b(semana que vem|proxima semana|semana passada|toda semana|por semana)\b/.test(f) && /\b(resumo|fechamento|como foi|balanco|gastei|gastos?)\b/.test(f)) return { tipo: "semana" };
   if (/\b(meta|metas|guardei|guardado|guardar|poupanca|reserva|economizei)\b/.test(f) && /\b(quanto|qual|quais|como|minha|minhas|e a|e as|ja|falta|status|esta|ta)\b/.test(f)) return { tipo: "guardado" };
   if (/\b(gastei|gastos?)\b.*\bhoje\b|\bhoje\b.*\b(gastei|gastos?)\b/.test(f)) return { tipo: "hoje" };
   // "quanto posso gastar hoje?", "quanto tenho pra gastar hoje": o limite do dia (sem valor; com valor é "posso gastar 200?")

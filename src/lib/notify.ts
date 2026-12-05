@@ -1,7 +1,6 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
 import { livreDoMes } from "./diaADia";
-import { addDays, addMonths, daysInMonth, monthKeyOf, parseISO, weekday } from "./dates";
-import { diaDoGasto } from "./diaDoGasto";
+import { addDays, addMonths, daysInMonth, monthKeyOf, parseISO } from "./dates";
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
@@ -201,31 +200,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       payload: { title: "Passou do limite", body: `Já recebeu tudo e o "gaste como quiser" está em ${money(m.gasteComoQuiser)}.`, url, tag: "limite" },
     });
 
-  // Segunda-feira: resumo da semana passada
-  if (weekday(today) === 1) {
-    const ini = addDays(today, -7);
-    const meses = new Set([monthKeyOf(ini), m.key, addMonths(m.key, -1)]);
-    const semana = c.months
-      .filter((v) => meses.has(v.key))
-      .flatMap((v) => [...v.avulsas.filter((b) => !b.fatura && b.pago && b.origem !== "planilha"), ...v.comprasCartao].filter((b) => {
-        const dia = diaDoGasto(b);
-        return dia >= ini && dia < today;
-      }));
-    if (semana.length) {
-      const porCat = new Map<string, number>();
-      for (const b of semana) porCat.set(b.cat, (porCat.get(b.cat) ?? 0) + b.valor);
-      const top = [...porCat.entries()].sort((p, q) => q[1] - p[1])[0];
-      out.push({
-        key: `semana:${today}`,
-        payload: {
-          title: "Sua semana",
-          body: `${semana.length} lançamentos, ${money(semana.reduce((s, b) => s + b.valor, 0))}.${top ? ` Mais em ${top[0]} (${money(top[1])}).` : ""} Livre no mês agora: ${money(livreDoMes(m).livre)}.`,
-          url: "/resumo",
-          tag: "semana",
-        },
-      });
-    }
-  }
+  // a semana: o fechamento vai na sexta às 22h30 (resumoZap), no WhatsApp ou na notificação
   return out;
 }
 

@@ -1,5 +1,6 @@
-// Pelo WhatsApp, só os 3 resumos do dia (8h30, 12h e 22h30; na sexta, com a semana) e só com a janela de 24 horas
-// da Meta aberta (grátis), com trava de 900 mensagens no mês. Os outros avisos ficam no celular. Dados inventados.
+// Pelo WhatsApp, sozinho, só o fechamento da semana (sexta, 22h30, em cartão) e só com a janela de 24 horas da Meta
+// aberta (grátis), com trava de 900 mensagens no mês; com a janela fechada, vai na notificação. Os outros avisos
+// ficam no celular. Dados inventados.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,24 +19,30 @@ const gasto = (id: number, month: string, dia: number, conta: string, valor: num
 
 type Enviado = { to: string; tipo: string; texto: string; ids: string[] };
 
-/** Finge a Meta: guarda o que o app mandou. */
-async function comZap<R>(fn: (enviados: Enviado[]) => Promise<R>): Promise<R> {
+/** Finge a Meta: guarda o que o app mandou (a imagem subida aparece como "upload"). */
+async function comZap<R>(fn: (enviados: Enviado[], meta: { uploadFalha: boolean }) => Promise<R>): Promise<R> {
   const enviados: Enviado[] = [];
+  const meta = { uploadFalha: false };
   const antes = globalThis.fetch;
   process.env.WHATSAPP_TOKEN = "token-de-teste";
   process.env.WHATSAPP_PHONE_NUMBER_ID = "123";
-  globalThis.fetch = (async (_url: unknown, init: { body: string }) => {
+  globalThis.fetch = (async (_url: unknown, init: { body: string | FormData }) => {
+    if (init.body instanceof FormData) {
+      const f = init.body.get("file") as Blob;
+      enviados.push({ to: "", tipo: "upload", texto: `${f.type} ${f.size}`, ids: [] });
+      return meta.uploadFalha ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ id: "midia-1" }), { status: 200 });
+    }
     const b = JSON.parse(init.body);
     enviados.push({
       to: String(b.to),
       tipo: String(b.type),
-      texto: b.text?.body ?? b.interactive?.body?.text ?? "",
+      texto: b.text?.body ?? b.interactive?.body?.text ?? b.image?.caption ?? "",
       ids: (b.interactive?.action?.buttons ?? []).map((x: { reply: { id: string } }) => x.reply.id),
     });
     return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 });
   }) as typeof fetch;
   try {
-    return await fn(enviados);
+    return await fn(enviados, meta);
   } finally {
     globalThis.fetch = antes;
     delete process.env.WHATSAPP_TOKEN;
@@ -67,14 +74,13 @@ async function noAdmin<R>(prep: (d: any) => void, fn: () => Promise<R>): Promise
   });
 }
 
-test("os resumos vão às 8h30, 12h e 22h30 (a rodada seguinte ainda pega)", async () => {
-  const { resumoDaHora } = await import("../src/lib/resumoZap");
-  const casos: [number, number, string | null][] = [
-    [8, 5, null], [8, 30, "manha"], [8, 37, "manha"], [9, 59, "manha"], [10, 0, null],
-    [12, 5, "meio"], [13, 29, "meio"], [13, 30, null], [17, 18, null],
-    [20, 5, null], [22, 5, null], [22, 30, "noite"], [22, 35, "noite"], [23, 37, "noite"], [0, 5, null],
+test("o fechamento vai na sexta às 22h30 (a rodada seguinte ainda pega); nos outros dias, nada", async () => {
+  const { ehHoraDoFechamento } = await import("../src/lib/resumoZap");
+  const casos: [string, number, number, boolean][] = [
+    ["2026-12-04", 8, 30, false], ["2026-12-04", 12, 5, false], ["2026-12-04", 22, 5, false], ["2026-12-04", 22, 30, true],
+    ["2026-12-04", 22, 35, true], ["2026-12-04", 23, 59, true], ["2026-12-03", 22, 35, false], ["2026-12-05", 0, 5, false], ["2026-12-05", 22, 35, false],
   ];
-  for (const [h, m, esperado] of casos) assert.equal(resumoDaHora(h, m), esperado, `${h}:${m}`);
+  for (const [dia, h, m, esperado] of casos) assert.equal(ehHoraDoFechamento(dia, h, m), esperado, `${dia} ${h}:${m}`);
 });
 
 test("botões de aviso que já foram pelo WhatsApp aparecem certos na conversa", async () => {
@@ -159,10 +165,10 @@ test("os outros avisos ficam só no celular, mesmo com a janela aberta", async (
   );
 });
 
-test("resumos: manhã, meio-dia e noite; na sexta, com a semana; um de cada por dia e só com a janela aberta", async () => {
-  const { rodarResumoZap } = await import("../src/lib/resumoZap");
-  const { mutate } = await import("../src/lib/store");
-  await comZap((enviados) =>
+test("fechamento da semana: cartão em imagem na sexta, de sábado a sexta, um por semana e só com a janela aberta", async () => {
+  const { rodarResumoZap, previaFechamento } = await import("../src/lib/resumoZap");
+  const { mutate, readDoc } = await import("../src/lib/store");
+  await comZap((enviados, meta) =>
     noAdmin(
       (d) => {
         d.recurring = [rec(10, "Luz", 180, 4)];
@@ -176,57 +182,71 @@ test("resumos: manhã, meio-dia e noite; na sexta, com a semana; um de cada por 
         d.seq.bill = 104;
       },
       async () => {
-        // quinta, 8h30: quanto dá para hoje (já com o mercado da manhã)
-        assert.equal((await rodarResumoZap({ hoje: "2026-12-03", hora: 8, minuto: 5 })).tipo, null);
-        const manha = await rodarResumoZap({ hoje: "2026-12-03", hora: 8, minuto: 30 });
-        assert.equal(manha.enviado, true, manha.motivo);
-        assert.match(enviados.at(-1)!.texto, /^☀️ \*Bom dia!\* Resumo para hoje/);
-        // quinta, meio-dia: o dia até agora
-        const meio = await rodarResumoZap({ hoje: "2026-12-03", hora: 12, minuto: 5 });
-        assert.equal(meio.enviado, true, meio.motivo);
-        const t1 = enviados.at(-1)!.texto;
-        assert.match(t1, /^📊 \*Resumo do dia até agora\*/);
-        assert.match(t1, /Mercado Bom Preço: R\$ 80,00/);
-        assert.match(t1, /\*Amanhã\*: Luz R\$ 180,00/);
-        assert.doesNotMatch(t1, /Semana/);
-        // um de cada por dia; fora do horário, nada
-        assert.equal((await rodarResumoZap({ hoje: "2026-12-03", hora: 13, minuto: 5 })).motivo, "já mandado");
-        assert.equal((await rodarResumoZap({ hoje: "2026-12-03", hora: 15, minuto: 5 })).enviado, false);
+        // nos outros dias e horários, nada (os resumos do dia saíram)
+        for (const [dia, h, m] of [["2026-12-03", 8, 30], ["2026-12-03", 12, 5], ["2026-12-03", 22, 35], ["2026-12-04", 12, 5]] as const)
+          assert.equal((await rodarResumoZap({ hoje: dia, hora: h, minuto: m })).motivo, "não é hora do fechamento");
+        assert.equal(enviados.length, 0);
 
-        // sexta, 22h30: a noite, com a semana (segunda a sexta) comparada com a semana passada
-        const noite = await rodarResumoZap({ hoje: "2026-12-04", hora: 22, minuto: 35 });
-        assert.equal(noite.enviado, true, noite.motivo);
-        const t2 = enviados.at(-1)!.texto;
-        assert.match(t2, /^🌙 \*Resumo da noite\*/);
-        assert.match(t2, /\*Semana\* · 30\/11 a 04\/12\n3 lançamentos: \*R\$ 150,00\*/);
-        assert.match(t2, /Mais em: Mercado R\$ 80,00/);
-        assert.match(t2, /Semana passada, no mesmo período: R\$ 60,00 \(R\$ 90,00 a mais agora\)/);
-        assert.match(t2, /Nada anotado hoje\./);
-        assert.match(t2, /\*Vence hoje\*: Luz R\$ 180,00/);
+        // sexta, 22h35: o cartão (sábado 28/11 a sexta 04/12) com a legenda curta
+        const r = await rodarResumoZap({ hoje: "2026-12-04", hora: 22, minuto: 35 });
+        assert.equal(r.enviado, true, r.motivo);
+        assert.equal(r.via, "whatsapp");
+        assert.equal(enviados.length, 2);
+        assert.match(enviados[0].texto, /^image\/png \d{4,}/);
+        assert.equal(enviados[1].tipo, "image");
+        const legenda = enviados[1].texto;
+        assert.equal(legenda, "Sua semana: *R$ 150,00* em 3 gastos (R$ 90,00 a mais que a semana anterior).\n*Próximos dias*: Luz hoje R$ 180,00");
+        // na conversa do app fica o texto completo
+        const conversa = (await readDoc()).conversa.at(-1)!.texto;
+        assert.match(conversa, /^📅 \*Sua semana\* · 28\/11 a 04\/12\n3 gastos: \*R\$ 150,00\*\nMais em: Mercado R\$ 80,00/);
+        assert.match(conversa, /R\$ 90,00 a mais que a semana anterior\./);
+        assert.match(conversa, /Livre no mês: R\$ [\d.,]+ · R\$ [\d.,]+ por dia até o fim/);
 
-        // mandar um agora, fora do horário (pedido pelo agendamento)
-        const agora = await rodarResumoZap({ hoje: "2026-12-04", hora: 17, minuto: 18, forcar: "meio" });
-        assert.equal(agora.enviado, true, agora.motivo);
-        assert.match(enviados.at(-1)!.texto, /^📊 \*Resumo do dia até agora\*\n\n\*Semana\*/);
+        // um por semana; a prévia de Ajustes é a mesma legenda
+        assert.equal((await rodarResumoZap({ hoje: "2026-12-04", hora: 23, minuto: 5 })).motivo, "já mandado");
+        assert.equal((await previaFechamento("2026-12-04"))?.legenda, legenda);
 
-        // o resumo da semana, pedido em Ajustes: a prévia é igual ao que vai; uma vez por dia
-        const { previaResumo } = await import("../src/lib/resumoZap");
-        const previa = await previaResumo("semana", "2026-12-04");
-        assert.match(previa ?? "", /^📅 \*Resumo da semana\* · 30\/11 a 04\/12\n\n3 lançamentos: \*R\$ 150,00\*/);
-        assert.match(previa ?? "", /Livre no mês: R\$ [\d.,]+ · R\$ [\d.,]+ por dia até o fim/);
-        const semana = await rodarResumoZap({ hoje: "2026-12-04", forcar: "semana" });
-        assert.equal(semana.enviado, true, semana.motivo);
-        assert.equal(enviados.at(-1)!.texto, previa);
-        assert.equal((await rodarResumoZap({ hoje: "2026-12-04", forcar: "semana" })).motivo, "já mandado");
+        // o botão em Ajustes manda de novo, na hora; se a imagem falha, vai o texto
+        meta.uploadFalha = true;
+        const forcado = await rodarResumoZap({ hoje: "2026-12-04", forcar: true });
+        assert.equal(forcado.enviado, true, forcado.motivo);
+        assert.equal(enviados.at(-1)!.tipo, "text");
+        assert.equal(enviados.at(-1)!.texto, conversa);
+        meta.uploadFalha = false;
 
-        // janela fechada: não manda
+        // janela fechada: nada no WhatsApp (sem aparelho com notificação, não vai por lugar nenhum)
         await mutate((d) => {
           d.whatsapp.ultimaEntrada = new Date(Date.now() - 26 * 3600_000).toISOString();
         });
-        const fechada = await rodarResumoZap({ hoje: "2026-12-05", hora: 12, minuto: 5 });
+        const n = enviados.length;
+        const fechada = await rodarResumoZap({ hoje: "2026-12-11", hora: 22, minuto: 35 });
         assert.equal(fechada.enviado, false);
-        assert.equal(fechada.motivo, "janela do WhatsApp fechada");
+        assert.equal(fechada.via, undefined);
+        assert.equal((await rodarResumoZap({ hoje: "2026-12-04", forcar: true })).motivo, "janela do WhatsApp fechada");
+        assert.equal(enviados.length, n);
       },
     ),
+  );
+});
+
+test("\"resumo da semana\" na conversa: o fechamento dos últimos 7 dias (no WhatsApp, em cartão)", async () => {
+  const { parseMessage } = await import("../src/lib/parser");
+  for (const t of ["resumo da semana", "como foi minha semana?", "quanto gastei essa semana", "fechamento da semana", "gastos da semana"])
+    assert.deepEqual(parseMessage(t, "2026-12-04"), [{ kind: "consulta", tipo: "semana" }], t);
+  for (const t of ["academia toda semana 100", "quanto gastei semana passada", "resumo"]) assert.notDeepEqual(parseMessage(t, "2026-12-04"), [{ kind: "consulta", tipo: "semana" }], t);
+  const { runText } = await import("../src/lib/commands");
+  await noAdmin(
+    (d) => {
+      d.bills = [gasto(201, "2026-12", 2, "Padaria Pão Quente", 12.5), gasto(202, "2026-12", 4, "Uber", 30)];
+      d.seq.bill = 202;
+    },
+    async () => {
+      const r = await runText("resumo da semana", { source: "whatsapp", today: "2026-12-04" });
+      assert.equal(r.claude, false);
+      assert.match(r.reply, /^📅 \*Sua semana\* · 28\/11 a 04\/12\n2 gastos: \*R\$ 42,50\*/);
+      assert.match(r.semana?.legenda ?? "", /^Sua semana: \*R\$ 42,50\* em 2 gastos\./);
+      const app = await runText("resumo da semana", { source: "app", today: "2026-12-04" });
+      assert.equal(app.semana, undefined);
+    },
   );
 });

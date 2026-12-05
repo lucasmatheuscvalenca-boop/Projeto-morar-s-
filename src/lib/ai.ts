@@ -15,7 +15,7 @@ import { ADMIN, mutateDe } from "./store";
 const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
-    "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "guardado", "posso_gastar",
+    "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "resumo_semana", "guardado", "posso_gastar",
     "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "gasto_previsto", "resumo_horario", "apelido",
     "categoria_nova", "regra_categoria", "maiores_gastos", "comparar_mes", "comprometido", "categoria_meses", "por_forma", "explicar",
     "compromisso", "lembrete", "ver_agenda", "desmarcar",
@@ -193,6 +193,7 @@ Tipos de ação:
 - resumo, contas, a_receber, gastos: ele pergunta como está o mês, quais contas faltam pagar, o que falta receber, ou quais foram os últimos lançamentos.
 - gastos_por_categoria: ele pergunta quanto gastou no mês, no total ou com algo ("quanto gastei com mercado?"). Em "descricao" vai a categoria ou o item perguntado ("Mercado", "Uber"); null para o total.
 - gastos_hoje: ele pergunta quanto gastou hoje.
+- resumo_semana: ele pede o resumo ou o fechamento da semana, ou pergunta como foi a semana ou quanto gastou nesta semana.
 - posso_gastar: ele pergunta se pode gastar um valor, sem ter gastado ainda ("posso gastar 200 num jantar?", "cabe um tênis de 300?"). "valor" é quanto; "descricao" é com o quê (ou null). Não é gasto.
 - gasto_previsto: ele AVISA que vai gastar num dia que ainda não chegou ("quarta vou gastar 200 no mercado", "sábado vou comprar um tênis de 400", "amanhã vou pagar 120 da manicure", "agenda um gasto de 150 pra sexta"). "descricao" é com o quê (curto, inicial maiúscula: "Mercado", "Tênis"), "valor" quanto e "data" o dia (AAAA-MM-DD; dia da semana é o próximo depois de hoje; null se ele não disse quando). Não é gasto (o dinheiro ainda não saiu) nem posso_gastar (não é pergunta). Conta com nome que vence (IPVA, boleto) é conta_avulsa.
 - guardado: ele pergunta quanto guardou, da reserva ou das metas.
@@ -398,6 +399,9 @@ export async function aiParse(
         break;
       case "gastos_hoje":
         intents.push({ kind: "consulta", tipo: "hoje" });
+        break;
+      case "resumo_semana":
+        intents.push({ kind: "consulta", tipo: "semana" });
         break;
       case "guardado":
         intents.push({ kind: "consulta", tipo: "guardado" });

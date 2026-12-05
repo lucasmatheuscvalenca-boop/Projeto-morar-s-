@@ -380,6 +380,6 @@ export async function baixarMidia(cfg: WaEffective, mediaId: string): Promise<{ 
   return { data: Buffer.from(await res.arrayBuffer()), mime: String(info.mime_type ?? res.headers.get("content-type") ?? "") };
 }
 
-// Mensagem que o app manda sozinho (os 3 resumos do dia e a confirmação da aproximação) só vai com a janela de 24
+// Mensagem que o app manda sozinho (o fechamento da semana e a confirmação da aproximação) só vai com a janela de 24
 // horas aberta e abaixo da trava do mês (zapAvisos.ts): aí é atendimento, grátis. Avisos e lembretes vão só pelas
 // notificações do celular.

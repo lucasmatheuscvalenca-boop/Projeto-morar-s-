@@ -611,14 +611,14 @@ export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean
   return { passos: r.passos, ok: r.ok };
 }
 
-/** Ajustes → WhatsApp: manda agora o resumo da semana para cada pessoa com a janela de 24 horas aberta (grátis). */
+/** Ajustes → WhatsApp: manda agora o fechamento da semana para cada pessoa com a janela de 24 horas aberta (grátis). */
 export async function mandarResumoSemanaAction(_prev: { texto: string } | undefined): Promise<{ texto: string }> {
   await exigirAdmin();
   const outras = (await listarUsuarios(true)).filter((u) => u.ativo);
   const pessoas = [{ id: ADMIN, nome: "Você" }, ...outras.map((u) => ({ id: u.id, nome: u.nome }))];
   const linhas: string[] = [];
   for (const p of pessoas) {
-    const r = await comUsuario(p.id, () => juntarLeituras(() => rodarResumoZap({ forcar: "semana" }))).catch(() => ({ enviado: false, motivo: "deu erro (anotado nos erros do app)" }));
+    const r = await comUsuario(p.id, () => juntarLeituras(() => rodarResumoZap({ forcar: true }))).catch(() => ({ enviado: false, motivo: "deu erro (anotado nos erros do app)" }));
     linhas.push(`${p.nome}: ${r.enviado ? "enviado ✅" : r.motivo}`);
   }
   return { texto: linhas.join(" · ") };
@@ -703,7 +703,7 @@ export async function saveLembretesAction(f: FormData) {
   const apelido = str(f, "apelido").replace(/[*_~`<>]/g, "").trim().slice(0, 30);
   await mutate((d) => {
     d.lembretes.modo = modo;
-    // avisos só pelo celular; pelo WhatsApp vão só os 3 resumos do dia (8h30, 12h e 22h30), com a janela de 24 horas aberta (grátis)
+    // avisos só pelo celular; pelo WhatsApp vai só o fechamento da semana (sexta, 22h30), com a janela de 24 horas aberta (grátis)
     d.lembretes.whatsapp = false;
     if (ab === "off") d.lembretes.semResumo = true;
     else if (hm && Number(hm[1]) >= 5 && Number(hm[1]) <= 11) {

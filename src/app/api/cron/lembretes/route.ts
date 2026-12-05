@@ -4,15 +4,16 @@ import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
 import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
-import { rodarResumoZap, TIPOS_RESUMO, type ResultadoResumo, type TipoResumo } from "@/lib/resumoZap";
+import { rodarResumoZap, type ResultadoResumo } from "@/lib/resumoZap";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Chamado pelo cron da Vercel e, de reserva, pelo GitHub Actions, sempre com a senha do agendamento (CRON_SECRET).
  * Manda no máximo um lembrete por janela de 2 horas, então chamar de novo não repete nada.
- * Com a janela de 24 horas do WhatsApp aberta, manda também os resumos das 8h30, 12h e 22h30 (na sexta, com a semana).
- * Aceita ?simular=1, ?hoje= e ?hora= para testar, e ?resumo=manha|meio|noite para mandar só aquele resumo agora.
+ * Na sexta às 22h30 manda o fechamento da semana: no WhatsApp (cartão em imagem) com a janela de 24 horas aberta,
+ * senão na notificação do celular.
+ * Aceita ?simular=1, ?hoje= e ?hora= para testar, e ?resumo=semana para mandar o fechamento agora (só pelo WhatsApp).
  */
 async function handle(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -24,7 +25,7 @@ async function handle(req: NextRequest) {
   const hora = autorizado && q.get("hora") != null ? Number(q.get("hora")) : undefined;
   const simular = autorizado && q.get("simular") === "1";
   // só o resumo, agora (fora do horário), sem lembretes nem agenda
-  const forcar = autorizado && TIPOS_RESUMO.includes(q.get("resumo") as TipoResumo) ? (q.get("resumo") as TipoResumo) : undefined;
+  const forcar = autorizado && q.get("resumo") === "semana";
   // um lembrete por pessoa (cada uma com o próprio dia e os próprios aparelhos)
   const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo).map((u) => u.id)];
   // alarme se o agendador ficou parado (avisa quando volta)
@@ -34,10 +35,10 @@ async function handle(req: NextRequest) {
   const resumos: ResultadoResumo[] = [];
   const horaOk = Number.isFinite(hora) ? hora : undefined;
   for (const uid of pessoas) {
-    // o resumo no WhatsApp (só com a janela aberta); o erro de uma pessoa não pode parar o das outras
+    // o fechamento da semana (na sexta); o erro de uma pessoa não pode parar o das outras
     const resumo = await comUsuario(uid, () => juntarLeituras(() => rodarResumoZap({ hoje, hora: horaOk, simular, forcar }))).catch((e) => {
-      void registrarErro("resumo no WhatsApp", e);
-      return { tipo: null, enviado: false, motivo: "erro (anotado nos erros do app)" } as ResultadoResumo;
+      void registrarErro("fechamento da semana", e);
+      return { enviado: false, motivo: "erro (anotado nos erros do app)" } as ResultadoResumo;
     });
     resumos.push(resumo);
     if (forcar) continue;
@@ -57,7 +58,7 @@ async function handle(req: NextRequest) {
     agenda.push(...a);
   }
   // (só se sabe quantos resumos foram, nunca o texto: a resposta aparece no registro do GitHub)
-  const res = resumos.map((x) => ({ tipo: x.tipo, enviado: x.enviado, motivo: x.motivo }));
+  const res = resumos.map((x) => ({ enviado: x.enviado, via: x.via ?? null, motivo: x.motivo }));
   if (forcar) return NextResponse.json({ resumos: res });
   const r = rs[0];
   // Sem a chave, não devolve o texto do lembrete

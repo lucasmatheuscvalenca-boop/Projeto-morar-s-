@@ -2,7 +2,7 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng, resumoPng } from "./cartaoZap";
+import { cartaoPng, resumoPng, semanaPng } from "./cartaoZap";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Cabecalho } from "./whatsapp";
@@ -92,6 +92,15 @@ export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult)
       if (await sendImage(cfg, to, id, r.resumo.legenda)) return;
     } catch (e) {
       await registrarErro("whatsapp: resumo em imagem", e);
+    }
+  }
+  if (r.semana) {
+    // o fechamento da semana pedido na conversa: o cartão em imagem (se falhar, vai o texto)
+    try {
+      const id = await uploadMedia(cfg, await semanaPng(r.semana.dados), "image/png", "semana.png");
+      if (await sendImage(cfg, to, id, r.semana.legenda)) return;
+    } catch (e) {
+      await registrarErro("whatsapp: semana em imagem", e);
     }
   }
   if (r.recibos?.length) {

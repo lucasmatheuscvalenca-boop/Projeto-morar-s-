@@ -32,6 +32,7 @@ import { acharCompromisso, adicionarCompromisso, agendaTexto, proximosCompromiss
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
+import { dadosSemana, legendaSemana, textoSemana, type SemanaDados } from "./semana";
 import { diaDoGasto, gastosDoDia } from "./diaDoGasto";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
@@ -109,6 +110,8 @@ export interface RunResult {
   recibos?: Recibo[];
   /** Pedido de resumo: os números para o cartão em imagem do WhatsApp e a legenda dele. */
   resumo?: { dados: ResumoDados; legenda: string };
+  /** Pedido do fechamento da semana: os números para o cartão em imagem do WhatsApp e a legenda dele. */
+  semana?: { dados: SemanaDados; legenda: string };
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -516,6 +519,10 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro, d);
       if (it.tipo === "hoje") return hojeTexto(cur, today);
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
+      if (it.tipo === "semana") {
+        const s = dadosSemana(c, today);
+        return s ? textoSemana(s) : "Ainda não tenho o mês de hoje para fazer o fechamento da semana.";
+      }
       return resumoTexto(cur, d.settings.metaGuardar, today);
     case "possoGastar": {
       // sem lançar nada: cabe no livre do mês? quanto fica por dia depois?
@@ -1480,7 +1487,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && (pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && ((pre[0].kind === "consulta" && pre[0].tipo === "semana") || pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // "quarta vou gastar 200 no mercado" (e vários de uma vez): gasto previsto, o leitor próprio já resolve
   else if (pre.length > 0 && pre.every((i) => i.kind === "gastoPrevisto")) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
@@ -1825,7 +1832,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
     const cf = computeAll(datasetOf(d), today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
-    return { lines, changed: undo.length > 0, fm, recibos, metaGuardar: d.settings.metaGuardar };
+    return { lines, changed: undo.length > 0, fm, cf, recibos, metaGuardar: d.settings.metaGuardar };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind));
@@ -1869,5 +1876,13 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     resumo = { dados, legenda: `${antes}${legendaResumo(dados)}` };
     zap = `${antes}${textoResumo(dados, true)}${posfacio ? `\n\n${posfacio}` : ""}`;
   }
-  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  // só o fechamento da semana: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto)
+  let semana: RunResult["semana"];
+  const soSemana = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "semana";
+  const dadosSem = soSemana && opts.source === "whatsapp" && out.cf ? dadosSemana(out.cf, today) : null;
+  if (dadosSem) {
+    const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
+    semana = { dados: dadosSem, legenda: `${antes}${legendaSemana(dadosSem)}` };
+  }
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(semana ? { semana } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

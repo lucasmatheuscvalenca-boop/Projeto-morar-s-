@@ -145,24 +145,25 @@ export function WhatsappPessoaForm({ numero, id }: { numero: string; /** o admin
   );
 }
 
-/** Ajustes → WhatsApp: a prévia do seu resumo da semana e o botão que manda agora para quem está com a janela aberta. */
-export function MandarResumoForm({ previa }: { previa: string | null }) {
+/** Ajustes → WhatsApp: a prévia do seu fechamento da semana (o cartão e a legenda) e o botão que manda agora para quem está com a janela aberta. */
+export function MandarResumoForm({ previa }: { previa: { legenda: string } | null }) {
   const [state, action, pending] = useActionState(mandarResumoSemanaAction, undefined);
   return (
     <form
       action={action}
       className="stack"
       onSubmit={(e) => {
-        if (!confirm("Mandar agora o resumo da semana no WhatsApp de cada pessoa que falou com o banqueiro nas últimas 24 horas? Cada uma recebe o dela.")) e.preventDefault();
+        if (!confirm("Mandar agora o fechamento da semana no WhatsApp de cada pessoa que falou com o banqueiro nas últimas 24 horas? Cada uma recebe o dela.")) e.preventDefault();
       }}
     >
       {previa && (
         <details>
-          <summary className="linkbtn small">Ver como fica o seu resumo da semana</summary>
-          <div className="reply" style={{ marginTop: 8, whiteSpace: "pre-wrap" }}>{previa.replace(/\*/g, "")}</div>
+          <summary className="linkbtn small">Ver como fica o seu fechamento da semana</summary>
+          <img src="/api/cartao-semana" alt="O cartão do fechamento da semana" loading="lazy" style={{ display: "block", width: "100%", maxWidth: 360, borderRadius: 12, marginTop: 8 }} />
+          <div className="reply" style={{ marginTop: 8, whiteSpace: "pre-wrap", maxWidth: 360 }}>{previa.legenda.replace(/\*/g, "")}</div>
         </details>
       )}
-      <button className="btn small" disabled={pending}>{pending ? "Mandando…" : "Mandar o resumo da semana agora"}</button>
+      <button className="btn small" disabled={pending}>{pending ? "Mandando…" : "Mandar o fechamento da semana agora"}</button>
       {state?.texto && <div className="small muted">{state.texto}</div>}
     </form>
   );

@@ -22,7 +22,7 @@ import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
 import { COTA_GRATIS, enviadasNoMes, LIMITE_AVISOS_MES } from "@/lib/zapAvisos";
-import { previaResumo } from "@/lib/resumoZap";
+import { previaFechamento } from "@/lib/resumoZap";
 import { ImportForm } from "./ImportForm";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
@@ -70,7 +70,7 @@ export default async function Ajustes() {
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   const saude = doc.saude ?? {};
   const zapNoMes = enviadasNoMes(doc);
-  const previaSemana = admin && waConectado ? await previaResumo("semana").catch(() => null) : null;
+  const previaSemana = admin && waConectado ? await previaFechamento().catch(() => null) : null;
   const cartoesCfg = listaCartoes(s);
   // o custo de verdade por leitura do Claude (com 5 ou mais, para a média valer)
   const mediaIa = doc.aiUsage.calls >= 5 && doc.aiUsage.totalUsd > 0 ? doc.aiUsage.totalUsd / doc.aiUsage.calls : null;
@@ -251,11 +251,11 @@ export default async function Ajustes() {
             <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
             <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
           </details>
-          <div className="small muted">Pelo WhatsApp o banqueiro manda 3 resumos por dia, às 8h30, 12h e 22h30 (na sexta, com a semana), quando a pessoa falou com ele nas últimas 24 horas: aí é grátis. Os outros avisos e lembretes chegam só pela notificação do celular, que também não custa nada.</div>
+          <div className="small muted">Pelo WhatsApp o banqueiro manda sozinho só o fechamento da semana, toda sexta às 22h30, num cartão em imagem, para quem falou com ele nas últimas 24 horas: aí é grátis. Com a janela fechada, o fechamento chega pela notificação do celular. Os outros avisos e lembretes chegam só pela notificação, que também não custa nada.</div>
           <div className="small">
             <b>Mensagens do banqueiro este mês: {zapNoMes.toLocaleString("pt-BR")} de {COTA_GRATIS.toLocaleString("pt-BR")} grátis</b>
             <Bar value={Math.min(1, zapNoMes / COTA_GRATIS)} tone={zapNoMes >= LIMITE_AVISOS_MES ? "warn" : "good"} mark={LIMITE_AVISOS_MES / COTA_GRATIS} />
-            <span className="muted">{zapNoMes >= LIMITE_AVISOS_MES ? "Os resumos pararam até o mês virar. As respostas continuam normais." : `Em ${LIMITE_AVISOS_MES} os resumos param até o mês virar e as respostas continuam. Em ${LIMITE_AVISOS_MES} e em ${COTA_GRATIS.toLocaleString("pt-BR")} você recebe um aviso no celular.`}</span>
+            <span className="muted">{zapNoMes >= LIMITE_AVISOS_MES ? "O fechamento da semana parou até o mês virar. As respostas continuam normais." : `Em ${LIMITE_AVISOS_MES} o fechamento da semana para até o mês virar e as respostas continuam. Em ${LIMITE_AVISOS_MES} e em ${COTA_GRATIS.toLocaleString("pt-BR")} você recebe um aviso no celular.`}</span>
           </div>
           {waConectado && <MandarResumoForm previa={previaSemana} />}
           <details>

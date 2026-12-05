@@ -11,6 +11,7 @@ import { marcaDe } from "./marcas";
 import { visualDe } from "./categorias";
 import { ICONES_CAT } from "@/components/CatIcon";
 import type { ResumoDados } from "./resumoMes";
+import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
 
 // As cores do tema escuro do app
 const C = {
@@ -84,7 +85,13 @@ async function Bolinha({ r, tam }: { r: Recibo; tam: number }) {
       </div>
     );
   }
-  const v = visualDe(r.cat);
+  return BolinhaCat({ cat: r.cat, tam });
+}
+
+/** A bolinha da categoria: a cor e o ícone dela (ou a letra). */
+function BolinhaCat({ cat, tam }: { cat: string; tam: number }) {
+  const base = { width: tam, height: tam, borderRadius: tam, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } as const;
+  const v = visualDe(cat);
   const fundo = COR_CAT[v.cor] ?? COR_CAT.cinza;
   if (v.letra || !ICONES_CAT[v.icone])
     return <div style={{ ...base, background: fundo, color: "#FFFFFF", fontSize: tam * 0.46, fontWeight: 600 }}>{v.letra ?? "•"}</div>;
@@ -251,5 +258,90 @@ function alturaResumo(r: ResumoDados): number {
 /** O PNG do resumo do mês. */
 export async function resumoPng(r: ResumoDados): Promise<Buffer> {
   const res = new ImageResponse(<CartaoResumo r={r} />, { width: LARGURA, height: alturaResumo(r), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── o fechamento da semana em imagem ─────────
+
+const LINHA_CAT = 16 + 54 + 16 + 2;
+
+/** O cartão da semana: o total em destaque, a comparação, onde mais saiu (com a barra da parte de cada um) e o livre. */
+function CartaoSemana({ s }: { s: SemanaDados }) {
+  const comp = comparacaoSemana(s);
+  const linhas = [...s.cats.map((x) => ({ ...x, outras: false })), ...(s.outras > 0.004 ? [{ cat: "Outras", valor: s.outras, outras: true }] : [])];
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Poppins" }}>
+      <div style={{ display: "flex", flexDirection: "column", padding: "28px 32px 20px", flexGrow: 1 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+          <span style={{ fontSize: 30, lineHeight: "40px", fontWeight: 600, color: C.texto }}>Sua semana</span>
+          <span style={{ fontSize: 22, lineHeight: "40px", color: C.apagado }}>{periodoSemana(s)}</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 18, flexShrink: 0 }}>
+          <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{rotuloSemana(s)}</span>
+          <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: C.texto }}>{brl(s.total)}</span>
+          <span style={{ ...UMA_LINHA, fontSize: 24, lineHeight: "34px", color: C.apagado }}>
+            {s.n ? `${s.n} ${s.n === 1 ? "gasto anotado" : "gastos anotados"}` : "Nenhum gasto anotado"}
+          </span>
+          {comp ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, height: 34 }}>
+              {/* a seta desenhada: a fonte não tem ↑ e ↓ (e buscar outra fonte na hora atrasaria a imagem) */}
+              {comp.texto.startsWith("igual") ? null : (
+                <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={comp.menos ? C.verde : C.vermelho} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                  <path d={comp.menos ? "M12 4v16M5 13l7 7 7-7" : "M12 20V4M5 11l7-7 7 7"} />
+                </svg>
+              )}
+              <span style={{ ...UMA_LINHA, ...MIOLO, display: "block", fontSize: 24, lineHeight: "34px", fontWeight: 500, color: comp.menos ? C.verde : C.vermelho }}>{comp.texto}</span>
+            </div>
+          ) : null}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 14 }}>
+          {linhas.length ? (
+            linhas.map((l, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 18, padding: "16px 0", borderTop: `2px solid ${C.linha}`, flexShrink: 0 }}>
+                {l.outras ? (
+                  <div style={{ width: 52, height: 52, borderRadius: 52, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, background: C.linha, color: C.apagado, fontSize: 26, fontWeight: 600 }}>+</div>
+                ) : (
+                  BolinhaCat({ cat: l.cat, tam: 52 })
+                )}
+                <div style={{ ...MIOLO, height: 54, justifyContent: "space-between" }}>
+                  <span style={{ ...UMA_LINHA, fontSize: 27, lineHeight: "38px", fontWeight: 600, color: C.texto }}>{l.cat}</span>
+                  <div style={{ display: "flex", height: 8, borderRadius: 4, background: C.linha }}>
+                    <div style={{ display: "flex", width: `${Math.max(2, Math.min(100, (l.valor / Math.max(s.total, 0.01)) * 100)).toFixed(1)}%`, height: 8, borderRadius: 4, background: l.outras ? C.apagado : COR_CAT[visualDe(l.cat).cor] ?? COR_CAT.cinza }} />
+                  </div>
+                </div>
+                {/* largura mínima: as barras terminam no mesmo lugar */}
+                <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 176, flexShrink: 0 }}>
+                  <span style={{ fontSize: 29, lineHeight: "38px", fontWeight: 700, color: C.texto }}>{brl(l.valor)}</span>
+                </div>
+              </div>
+            ))
+          ) : (
+            <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado, paddingTop: 0 }}>Faltou algo? Mande agora pelo WhatsApp.</span>
+          )}
+        </div>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: C.faixa, padding: "20px 32px", flexShrink: 0 }}>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <span style={{ fontSize: 25, lineHeight: "36px", color: C.apagado }}>Livre no mês</span>
+          {s.porDia ? <span style={{ fontSize: 21, lineHeight: "30px", color: C.apagado }}>{`${brl(s.porDia)} por dia até o fim`}</span> : null}
+        </div>
+        <span style={{ fontSize: 30, lineHeight: "40px", fontWeight: 600, color: s.livre < 0 ? C.vermelho : C.texto }}>{brl(s.livre)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** A altura do cartão da semana: cada parte tem altura fixa. */
+function alturaSemana(s: SemanaDados): number {
+  const topo = 28 + 40 + 18 + 34 + 66 + 34 + (comparacaoSemana(s) ? 34 : 0);
+  const n = s.cats.length + (s.outras > 0.004 ? 1 : 0);
+  const lista = 14 + (n ? n * LINHA_CAT : 34);
+  const faixa = 20 + 36 + (s.porDia ? 30 : 0) + 20;
+  return topo + lista + 20 + faixa;
+}
+
+/** O PNG do fechamento da semana. */
+export async function semanaPng(s: SemanaDados): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoSemana s={s} />, { width: LARGURA, height: alturaSemana(s), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }

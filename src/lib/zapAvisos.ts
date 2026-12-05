@@ -1,7 +1,7 @@
-// Mensagens que o app manda sozinho no WhatsApp (os 3 resumos do dia e a confirmação do pagamento por aproximação):
-// só quando a janela de 24 horas da Meta está aberta (a pessoa mandou mensagem para o Banqueiro nas últimas 24
-// horas). Aí entram no atendimento, grátis até 1.000 por mês no número do Banqueiro (um número só para todo mundo).
-// Os outros avisos ficam só nas notificações do celular, que não custam nada.
+// Mensagens que o app manda sozinho no WhatsApp (o fechamento da semana, na sexta, e a confirmação do pagamento por
+// aproximação): só quando a janela de 24 horas da Meta está aberta (a pessoa mandou mensagem para o Banqueiro nas
+// últimas 24 horas). Aí entram no atendimento, grátis até 1.000 por mês no número do Banqueiro (um número só para
+// todo mundo). Os outros avisos ficam só nas notificações do celular, que não custam nada.
 // Trava: o app conta cada mensagem que manda no mês; a partir de 900, nada sai sozinho pelo WhatsApp e as
 // respostas seguem normais.
 import { waConfig } from "./config";
@@ -11,7 +11,7 @@ import { registrarErro } from "./erros";
 import { money } from "./money";
 import { ADMIN, mutate, readDoc, readDocDe, trimTail, usuarioAtual, type Doc } from "./store";
 import { usaWhatsapp } from "./usuarios";
-import { LIMITE_AVISOS_MES, sendButtons, sendText, type Botao } from "./whatsapp";
+import { LIMITE_AVISOS_MES, sendButtons, sendImage, sendText, uploadMedia, type Botao } from "./whatsapp";
 
 export { COTA_GRATIS, LIMITE_AVISOS_MES } from "./whatsapp";
 
@@ -30,8 +30,14 @@ export function enviadasNoMes(admin: Pick<Doc, "zapMes">, hoje: string = todayIS
 /**
  * Manda um aviso no WhatsApp de quem está usando, se não custar nada: janela aberta, pessoa que usa o WhatsApp,
  * número configurado e o mês abaixo da trava. Devolve true se a Meta aceitou.
+ * Com `imagem`, vai a imagem com o texto de legenda; se a imagem falhar, vai `semImagem` (ou o texto) no lugar.
+ * Na conversa do app fica `semImagem` (o texto completo), quando houver.
  */
-export async function avisoNoZap(texto: string, botoes: Botao[] = [], o: { naConversa?: boolean } = {}): Promise<boolean> {
+export async function avisoNoZap(
+  texto: string,
+  botoes: Botao[] = [],
+  o: { naConversa?: boolean; imagem?: () => Promise<Buffer>; semImagem?: string } = {},
+): Promise<boolean> {
   try {
     const uid = await usuarioAtual();
     const d = await readDoc();
@@ -41,12 +47,23 @@ export async function avisoNoZap(texto: string, botoes: Botao[] = [], o: { naCon
     if (enviadasNoMes(admin) >= LIMITE_AVISOS_MES) return false;
     const cfg = waConfig(admin);
     if (!cfg.token || !cfg.phoneNumberId) return false;
-    const ok = botoes.length ? await sendButtons(cfg, to, texto, botoes.slice(0, 3)) : await sendText(cfg, to, texto);
+    let ok = false;
+    if (o.imagem) {
+      try {
+        const id = await uploadMedia(cfg, await o.imagem(), "image/png", "cartao.png");
+        ok = await sendImage(cfg, to, id, texto);
+      } catch (e) {
+        await registrarErro("aviso no WhatsApp: imagem", e);
+      }
+    }
+    const textoSo = o.imagem ? (o.semImagem ?? texto) : texto;
+    if (!ok) ok = botoes.length ? await sendButtons(cfg, to, textoSo, botoes.slice(0, 3)) : await sendText(cfg, to, textoSo);
     // na conversa do app também (e o Claude vê o aviso se a pessoa responder sobre ele)
     if (ok && o.naConversa !== false) {
       const at = new Date().toISOString();
+      const naConversa = o.semImagem ?? texto;
       await mutate((x) => {
-        x.conversa = trimTail([...x.conversa, { de: "banqueiro" as const, texto: texto.slice(0, 3000), at, via: "whatsapp" as const }], 120);
+        x.conversa = trimTail([...x.conversa, { de: "banqueiro" as const, texto: naConversa.slice(0, 3000), at, via: "whatsapp" as const }], 120);
       });
     }
     return ok;
