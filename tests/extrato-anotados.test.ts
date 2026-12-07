@@ -114,3 +114,65 @@ test("na conversa: lança o que falta, avisa o que já estava, pergunta a dúvid
     assert.equal(d.bills.length, 7);
   });
 });
+
+test("comparar: o mesmo nome com o valor arredondado já estava anotado", async () => {
+  const { compararComAnotados } = await import("../src/lib/extrato");
+  const lancs = [
+    g("2026-12-01", "Uber", 4.98),
+    g("2026-12-01", "Uber", 5.9),
+    g("2026-12-02", "Uber", 21.94),
+    g("2026-12-02", "Restaurante Sabor", 193.93),
+    g("2026-12-02", "Padaria Pão Quente", 12.4),
+    g("2026-12-02", "Mercado Boa Vista", 30),
+  ];
+  const ja = [
+    // "uber 6" anotado: fica com o de 5,90 (o mais parecido), não com o de 4,98
+    { mes: "2026-12", dia: 1, valor: 6, conta: "uber" },
+    { mes: "2026-12", dia: 2, valor: 22, conta: "Uber" },
+    { mes: "2026-12", dia: 2, valor: 190, conta: "restaurante sabor" },
+    // nome diferente e valor só parecido: não é o mesmo
+    { mes: "2026-12", dia: 2, valor: 12, conta: "lanche" },
+    // o mesmo nome, mas longe demais no valor: é outro gasto
+    { mes: "2026-12", dia: 2, valor: 45, conta: "mercado" },
+  ];
+  const r = compararComAnotados(lancs, T, ja, []);
+  assert.deepEqual(r.jaAnotados.map((x) => [x.l.valor, x.anotado.valor]), [[5.9, 6], [21.94, 22], [193.93, 190]]);
+  assert.deepEqual(r.novos.map((x) => x.valor), [4.98, 12.4, 30]);
+  assert.equal(r.duvidas.length, 0);
+  // o valor exato vem antes do arredondado
+  const r2 = compararComAnotados([g("2026-12-01", "Uber", 5.9), g("2026-12-01", "Uber", 6)], T, [{ mes: "2026-12", dia: 1, valor: 6, conta: "uber" }], []);
+  assert.deepEqual(r2.jaAnotados.map((x) => x.l.valor), [6]);
+  assert.deepEqual(r2.novos.map((x) => x.valor), [5.9]);
+});
+
+test("extrato colado: o Uber anotado com o valor arredondado não é lançado de novo", async () => {
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { ops } = await import("../src/lib/repo");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Rui", "rui", "senha-do-rui-123");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    await mutate((d) => {
+      d.comecoFeito = "2026-11-01";
+      d.settings.comecoEm = "2026-11-01";
+      ops.ensureMonth(d, "2026-12");
+      ops.addIncome(d, { month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 3000, status: "Recebido", valorRecebido: null, obs: null } as never);
+      ops.addBill(d, { month: "2026-12", conta: "uber", dia: 5, valor: 22, pago: true } as never);
+      ops.addBill(d, { month: "2026-12", conta: "restaurante", dia: 4, valor: 190, pago: true } as never);
+    });
+    const extrato = [
+      "04/12 RESTAURANTE BOM PRATO -193,93",
+      "05/12 UBER -21,94",
+      "05/12 UBER -21,95",
+      "05/12 UBER -3,00",
+      "05/12 LOJA DE PRESENTES -47,30",
+      "06/12 DOACAO -10,00",
+    ].join("\n");
+    const lido = await runText(extrato, { source: "app", today: "2026-12-07" });
+    assert.match(lido.reply, /Já estavam anotados, então não lancei de novo:\n• Restaurante bom prato R\$ 193,93 \(04\/12\) · você anotou R\$ 190,00\n• Uber R\$ 21,95 \(05\/12\) · você anotou R\$ 22,00/);
+    assert.match(lido.reply, /Lancei 4 gastos de dezembro que ainda não estavam anotados \(R\$ 82,24\):\n• Uber R\$ 21,94 \(05\/12\)/);
+    const d = await readDoc();
+    assert.equal(d.bills.filter((b) => b.month === "2026-12" && /uber/i.test(b.conta)).length, 3, "o anotado e os dois que faltavam");
+  });
+});

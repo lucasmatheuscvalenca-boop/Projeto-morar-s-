@@ -327,8 +327,8 @@ function gastoDoExtrato(g: { data: string; descricao: string; valor: number; cat
 }
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 /** "Padaria R$ 18,50 (01/12), Uber R$ 23,90 (01/12) e mais 3"; ou um por linha. */
-function listaGastos(xs: { data: string; descricao: string; valor: number }[], max = 6, linhas = false): string {
-  const it = xs.slice(0, max).map((x) => `${x.descricao} ${money(x.valor)} (${ddmm(x.data)})`);
+function listaGastos(xs: { data: string; descricao: string; valor: number; obs?: string }[], max = 6, linhas = false): string {
+  const it = xs.slice(0, max).map((x) => `${x.descricao} ${money(x.valor)} (${ddmm(x.data)})${x.obs ? ` · ${x.obs}` : ""}`);
   const resto = xs.length > max ? `e mais ${xs.length - max}` : "";
   if (linhas) return [...it, resto].filter(Boolean).map((x) => `• ${x}`).join("\n");
   return it.join(", ") + (resto ? ` ${resto}` : "");
@@ -1729,7 +1729,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           itens: duvidas.map((x, i) => ({ n: i + 1, data: x.l.data, descricao: x.l.descricao, valor: x.l.valor, ...(x.l.categoria ? { categoria: x.l.categoria } : {}), anotado: x.anotado.conta, diaAnotado: x.anotado.dia })),
         };
       } else delete d.duvidasExtrato;
-      const jaAnotados = cmp.jaAnotados.filter((x) => noMes(x.l)).map((x) => x.l);
+      // anotado com o valor arredondado: mostra o que estava anotado
+      const jaAnotados = cmp.jaAnotados.filter((x) => noMes(x.l)).map((x) => (Math.abs(x.anotado.valor - x.l.valor) >= 0.01 ? { ...x.l, obs: `você anotou ${money(x.anotado.valor)}` } : x.l));
       // as contas fixas que aparecem pagas no extrato deste mês
       const pagas = (d.extrato?.grupos ?? [])
         .filter((g) => g.tipo === "saida" && !["fatura_cartao", "transferencia_propria", "investimento", "compra"].includes(g.natureza) && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)))

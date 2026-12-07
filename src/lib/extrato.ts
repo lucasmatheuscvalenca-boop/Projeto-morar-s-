@@ -213,8 +213,8 @@ export function mesesDoExtrato(hoje: string): string[] {
 export interface AnotadoParecido {
   /** o que está no extrato */
   l: LancamentoExtrato;
-  /** o que já estava anotado no app, com o mesmo valor */
-  anotado: { conta: string; dia: number | null };
+  /** o que já estava anotado no app: o mesmo valor (ou quase, com o mesmo nome) */
+  anotado: { conta: string; dia: number | null; valor: number };
 }
 export interface ComparacaoExtrato {
   /** não estavam anotados: entram no mês */
@@ -238,7 +238,8 @@ function nomeParecido(a: string, b: string): boolean {
 
 /**
  * Compara os gastos do extrato com o que já está anotado (o de hoje e, no começo do mês, o mês que acabou).
- * Cada anotação cobre um só lançamento do extrato. Mesmo valor e nome parecido: já anotado. Mesmo valor e dia
+ * Cada anotação cobre um só lançamento do extrato. Mesmo valor e nome parecido: já anotado (com o nome parecido, o
+ * valor arredondado também vale: até R$ 1 ou 5% de diferença). Mesmo valor e dia
  * perto (até 3 dias), mas outro nome: dúvida (o app pergunta). O resto é novo. Fica de fora o que não é gasto
  * (Pix para pessoas, fatura, aplicações, entre contas) e as contas fixas.
  */
@@ -264,20 +265,47 @@ export function compararComAnotados(
   }
   const perto = (b: (typeof livres)[number], l: LancamentoExtrato) => b.dia == null || Math.abs(b.dia - Number(l.data.slice(8, 10))) <= 3;
   const candidatos = (l: LancamentoExtrato) => livres.filter((b) => !b.usado && b.mes === l.data.slice(0, 7) && Math.abs(b.valor - l.valor) < 0.01 && perto(b, l));
-  const resto: LancamentoExtrato[] = [];
+  const anotado = (b: (typeof livres)[number]) => ({ conta: b.conta, dia: b.dia, valor: b.valor });
+  const achados = new Map<LancamentoExtrato, AnotadoParecido>();
+  // 1) o mesmo valor e o nome parecido
   for (const l of pendentes) {
     const b = candidatos(l).find((x) => nomeParecido(x.conta, l.descricao));
     if (b) {
       b.usado = true;
-      out.jaAnotados.push({ l, anotado: { conta: b.conta, dia: b.dia } });
-    } else resto.push(l);
+      achados.set(l, { l, anotado: anotado(b) });
+    }
   }
+  // 2) o nome parecido e o valor arredondado ("uber 22" para 21,94; "loa 190" para 193,93): até R$ 1 ou 5%.
+  // Os pares mais parecidos primeiro, para um valor redondo não ficar com o gasto errado.
+  const pares: { l: LancamentoExtrato; b: (typeof livres)[number]; dif: number; dias: number }[] = [];
+  for (const l of pendentes) {
+    if (achados.has(l)) continue;
+    const dia = Number(l.data.slice(8, 10));
+    for (const b of livres) {
+      if (b.usado || b.mes !== l.data.slice(0, 7) || !perto(b, l)) continue;
+      const dif = Math.abs(b.valor - l.valor);
+      if (dif > Math.max(1, l.valor * 0.05) + 0.001 || !nomeParecido(b.conta, l.descricao)) continue;
+      pares.push({ l, b, dif, dias: Math.abs((b.dia ?? dia) - dia) });
+    }
+  }
+  for (const p of pares.sort((x, y) => x.dif - y.dif || x.dias - y.dias)) {
+    if (p.b.usado || achados.has(p.l)) continue;
+    p.b.usado = true;
+    achados.set(p.l, { l: p.l, anotado: anotado(p.b) });
+  }
+  const resto: LancamentoExtrato[] = [];
+  for (const l of pendentes) {
+    const a = achados.get(l);
+    if (a) out.jaAnotados.push(a);
+    else resto.push(l);
+  }
+  // 3) o mesmo valor e o dia perto, mas outro nome: o app pergunta
   for (const l of resto) {
     const dia = Number(l.data.slice(8, 10));
     const b = candidatos(l).sort((x, y) => Math.abs((x.dia ?? dia) - dia) - Math.abs((y.dia ?? dia) - dia))[0];
     if (b) {
       b.usado = true;
-      out.duvidas.push({ l, anotado: { conta: b.conta, dia: b.dia } });
+      out.duvidas.push({ l, anotado: anotado(b) });
     } else out.novos.push(l);
   }
   return out;
