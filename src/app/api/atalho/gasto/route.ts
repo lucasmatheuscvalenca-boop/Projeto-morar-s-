@@ -4,6 +4,7 @@ import { donoDoToken, valorDoAtalho } from "@/lib/atalho";
 import { runText } from "@/lib/commands";
 import { money } from "@/lib/money";
 import { comUsuario, mutate } from "@/lib/store";
+import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +29,8 @@ export async function POST(req: NextRequest) {
   const cartao = String(corpo.cartao ?? corpo.card ?? "").toLowerCase();
   if (!valor) return new NextResponse("Não veio o valor. Confira a automação.", { status: 400 });
   const r = await comUsuario(uid, async () => {
-    // limite simples: 60 por dia, para um link vazado não lotar a conta
-    const hoje = new Date().toISOString().slice(0, 10);
+    // limite simples: 60 por dia (o dia daqui, não o de Londres: antes virava às 21h), para um link vazado não lotar a conta
+    const hoje = todayISO();
     const n = await mutate((d) => {
       const a = d.atalho;
       if (!a) return 0;
