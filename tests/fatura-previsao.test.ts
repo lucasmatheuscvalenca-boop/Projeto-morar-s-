@@ -125,8 +125,15 @@ test("pela conversa, datas que não existem ganham o aviso; datas normais, não"
     await mutate((d) => { d.comecoFeito = HOJE; d.settings.comecoEm = "2026-11-01"; });
     const a = await runText("meu cartão fecha dia 3 e vence dia 2", { source: "app", today: HOJE });
     assert.match(a.reply, /fecha dia 3 e vence dia 2\. Atenção: assim a fatura só vence 29 dias depois de fechar/);
+    // as compras do dia 7 já estão no cartão (foram para a fatura de fevereiro, com as datas erradas)
+    await mutate((d) => {
+      for (const [i, [conta, valor]] of ([["Assinatura de IA", 570], ["Hospedagem", 120], ["Encargos do cartão", 7.37]] as const).entries())
+        d.bills.push({ id: 900 + i, month: "2026-12", conta, tipo: "Variável", dia: 7, valor, pago: true, noCartao: true, origem: "app", createdAt: "2026-12-07T12:00:00Z" });
+    });
     const b = await runText("meu cartão fecha dia 26 e vence dia 2", { source: "app", today: HOJE });
-    assert.match(b.reply, /fecha dia 26 e vence dia 2\./);
+    assert.match(b.reply, /Cartão atualizado: fecha dia 26 e vence dia 2 \(antes: fecha dia 3 e vence dia 2\)\./);
     assert.doesNotMatch(b.reply, /Atenção/);
+    assert.match(b.reply, /As compras que já estão no cartão ficaram na fatura de janeiro \(vence 02\/01\): R\$\s697,37 em 3 compras\./);
+    assert.doesNotMatch(b.reply, /Daqui pra frente/, "quem já anota no cartão não precisa da dica");
   });
 });

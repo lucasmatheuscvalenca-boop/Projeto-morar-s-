@@ -4,7 +4,7 @@ import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./a
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
 import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
-import { chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
+import { cartaoDaCompra, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
@@ -1214,7 +1214,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const mesPaga = mesDaFatura(dataFatura, novo);
       // o mês em que a fatura vence já aparece (no Mês e no Plano)
       ops.ensureMonth(d, mesPaga);
-      let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} anotado: fecha dia ${fechamento} e vence dia ${vencimento}.${avisoDatasCartao(fechamento, vencimento)}`;
+      const mudouDatas = antes && (antes.fechamento !== fechamento || antes.vencimento !== vencimento);
+      let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} ${antes ? "atualizado" : "anotado"}: fecha dia ${fechamento} e vence dia ${vencimento}${mudouDatas ? ` (antes: fecha dia ${antes.fechamento} e vence dia ${antes.vencimento})` : ""}.${avisoDatasCartao(fechamento, vencimento)}`;
       // o primeiro cartão: a fatura que estava como conta fixa sai a partir do mês em que a fatura do cartão começa
       // (senão ela contaria duas vezes)
       if (!antes && !(d.settings.cartoes ?? []).length) {
@@ -1227,8 +1228,23 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         undo.push(...ops.addBill(d, { month: monthKeyOf(dataFatura), conta: "Compras no cartão até agora", tipo: "Variável", dia: Number(dataFatura.slice(8, 10)), valor: fatura, pago: true, noCartao: true, origem: source }));
         linha += ` A fatura de *${money(fatura)}* entra nas contas de ${monthName(mesPaga).toLowerCase()}, quando vence.`;
       }
+      // as compras que já estão no cartão: com as datas de agora, em que fatura cada uma ficou (as que faltam pagar)
+      const doPrincipal = d.bills.filter((b) => b.noCartao && cartaoDaCompra(b, listaCartoes(d.settings)) === "principal");
+      if (!fatura) {
+        const abertas = [...faturasDoCartao(doPrincipal, novo, d.regrasCategoria)]
+          .filter(([k]) => k >= monthKeyOf(today) && !d.faturasPagas?.[chaveFaturaPaga(k, "principal")])
+          .sort(([a], [b]) => a.localeCompare(b))
+          .slice(0, 3);
+        const partes = abertas.map(([k, itens]) => {
+          const { y: ay, m: am } = parseISO(`${k}-01`);
+          const n = itens.length;
+          return `${monthName(k).toLowerCase()} (vence ${ddmm(isoDate(ay, am, Math.min(vencimento, daysInMonth(ay, am))))}): ${money(r2(itens.reduce((a, i) => a + i.valor, 0)))} em ${n} ${n === 1 ? "compra" : "compras"}`;
+        });
+        if (partes.length) linha += `\nAs compras que já estão no cartão ficaram na fatura de ${partes.join(" · ")}.`;
+      }
       delete d.cartaoPendente;
-      linha += " Daqui pra frente, quando gastar no cartão, é só dizer \"no cartão\" que a compra vai para a fatura certa.";
+      // quem já anota no cartão não precisa da dica
+      if (!doPrincipal.length) linha += " Daqui pra frente, quando gastar no cartão, é só dizer \"no cartão\" que a compra vai para a fatura certa.";
       return { line: linha, undo, month: mesPaga };
     }
     case "contrato": {
