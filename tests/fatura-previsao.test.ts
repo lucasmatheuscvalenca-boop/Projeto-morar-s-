@@ -66,6 +66,15 @@ test("enquanto a fatura está aberta e menor que a previsão, a previsão conta 
   assert.equal(mes(ds, "2027-01", "2026-12-27").contas, 120 + 900);
 });
 
+test("fatura fechada sem nenhuma compra anotada: a previsão fica (o app não sabe se ela veio vazia)", () => {
+  // fecha 3 e vence 10, cartão valendo desde 1/11: a fatura de dezembro fechou em 3/12 sem compras no app
+  const ds = dados({ fechamento: 3, vencimento: 10, desde: "2026-11-01" });
+  assert.equal(fixa(ds, "2026-12")!.valor, 650);
+  // as compras do dia 7/12 vencem em 10/1: em janeiro, a fatura (697,37) toma o lugar da previsão
+  assert.equal(fatura(ds, "2027-01"), 697.37);
+  assert.equal(fixa(ds, "2027-01"), undefined);
+});
+
 test("fatura paga: a previsão sai; antes do cartão ser cadastrado, a previsão fica como era", () => {
   const ds = dados({ fechamento: 26, vencimento: 2, desde: "2026-11-01" }, { faturasPagas: { "2027-01": true } });
   ds.bills = ds.bills.filter((b) => b.id === 11);

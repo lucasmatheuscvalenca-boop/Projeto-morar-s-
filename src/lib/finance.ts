@@ -380,8 +380,8 @@ type DsContas = Pick<Dataset, "recurring" | "recurringPaid" | "regras"> & Partia
 /**
  * Com cartão cadastrado, a conta fixa da fatura ("Cartão de crédito 650") é só a previsão: a fatura de verdade (as compras
  * anotadas no cartão) toma o lugar dela, senão o mês contaria as duas. Enquanto a fatura está aberta, a previsão conta só
- * o que falta para chegar nela (o mês fica com o maior dos dois); paga, ou fechada, a fatura já é o valor certo e a
- * previsão sai. No primeiro mês de fatura que o app conhece, a fatura pode ter só parte das compras (as de antes de o
+ * o que falta para chegar nela (o mês fica com o maior dos dois); paga, ou fechada com compras, a fatura já é o valor
+ * certo e a previsão sai. No primeiro mês de fatura que o app conhece, a fatura pode ter só parte das compras (as de antes de o
  * cartão ser cadastrado não estão nela): ali a previsão continua valendo até a fatura ser paga.
  */
 function semFaturaDupla(ds: DsContas, key: string, today: string, itens: RecurringItemView[]): RecurringItemView[] {
@@ -397,8 +397,10 @@ function semFaturaDupla(ds: DsContas, key: string, today: string, itens: Recurri
     const pf = parseISO(c.vencimento > c.fechamento ? key : addMonths(key, -1));
     return today >= isoDate(pf.y, pf.m, Math.min(c.fechamento, daysInMonth(pf.y, pf.m)));
   };
-  const final = cartoes.every(paga) || (key > primeiro && cartoes.every((c) => paga(c) || fechada(c)));
   let resto = faturasDoMes({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
+  // fechada sem nenhuma compra anotada nela, o app não sabe se ela veio vazia ou se as compras não foram anotadas: a
+  // previsão fica (melhor sobrar do que faltar)
+  const final = cartoes.every(paga) || (key > primeiro && resto > 0.004 && cartoes.every((c) => paga(c) || fechada(c)));
   const out: RecurringItemView[] = [];
   for (const r of itens) {
     // a que já foi marcada como paga fica como está (foi um pagamento de verdade)
