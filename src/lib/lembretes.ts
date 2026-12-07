@@ -34,7 +34,8 @@ export function janelasDoDia(modo: ModoLembrete, atualizacoes: number, nadaHoje:
 /** A janela do resumo da manhã: a da hora escolhida (6h30 → a janela das 6h), ou null se a pessoa pausou o resumo. */
 export function janelaDaAbertura(l: Pick<Doc["lembretes"], "abertura" | "semResumo">): number | null {
   if (l.semResumo) return null;
-  return l.abertura ? janelaDaHora(l.abertura.h) ?? ABERTURA : ABERTURA;
+  // antes das 6h (5h, 5h30) é a primeira janela do dia, a das 6h
+  return l.abertura ? (l.abertura.h < JANELAS[0] ? JANELAS[0] : janelaDaHora(l.abertura.h) ?? ABERTURA) : ABERTURA;
 }
 
 /** Janela em que a hora cai (6 cobre 6h e 7h, 8 cobre 8h e 9h… 22 cobre 22h e 23h). Da meia-noite às 6h, nenhuma. */
@@ -325,14 +326,17 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const n = doc.atividade.dias[hoje] ?? 0;
   const abertura = janelaDaAbertura(doc.lembretes);
   const janelasHoje = janelasDoDia(doc.lembretes.modo, n, doc.atividade.nadaEm === hoje, abertura);
-  const janela = janelaDaHora(hora);
-  const base = { hoje, hora, janela, janelasHoje, atualizacoes: n, enviado: null, aparelhos: 0 };
-  // o resumo da manhã na hora escolhida: antes dos minutos pedidos, espera a próxima rodada da mesma janela
   const ab = doc.lembretes.abertura;
-  if (janela != null && janela === abertura && ab && !opts.simular) {
-    const agoraMin = hora * 60 + minutoIn();
-    if (agoraMin < ab.h * 60 + ab.m) return { ...base, motivo: "ainda não é a hora do resumo" };
-  }
+  const agoraMin = hora * 60 + (opts.simular ? 59 : minutoIn());
+  // o resumo da manhã que ainda não foi (a rodada da janela dele passou antes da hora escolhida, ou falhou): vai
+  // na rodada seguinte, até o meio-dia, no lugar do lembrete dela (senão as 7h30 e as 9h30 nunca chegavam)
+  const atrasado =
+    abertura != null && janelaDaHora(hora) != null && (janelaDaHora(hora) as number) > abertura && hora <= 12 &&
+    !doc.sent.includes(`lembrete:${hoje}:${abertura}`) && (!ab || agoraMin >= ab.h * 60 + ab.m);
+  const janela = atrasado ? abertura : janelaDaHora(hora);
+  const base = { hoje, hora, janela, janelasHoje, atualizacoes: n, enviado: null, aparelhos: 0 };
+  // o resumo da manhã na hora escolhida: antes dos minutos pedidos, espera a próxima rodada
+  if (janela != null && janela === abertura && ab && !opts.simular && agoraMin < ab.h * 60 + ab.m) return { ...base, motivo: "ainda não é a hora do resumo" };
   if (janela == null) return { ...base, motivo: "horário de silêncio (meia-noite às 6h)" };
   if (!janelasHoje.includes(janela)) return { ...base, motivo: janelasHoje.length ? "esta janela não precisa de lembrete" : "hoje não precisa mais cobrar" };
   const chave = `lembrete:${hoje}:${janela}`;
@@ -349,11 +353,18 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", ds });
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
+  // marca antes de mandar: duas rodadas ao mesmo tempo não mandam o mesmo lembrete duas vezes
+  const daVez = await mutate((d) => {
+    if (d.sent.includes(chave)) return false;
+    d.sent = trimTail([...d.sent, chave, ...(atrasado ? [`lembrete:${hoje}:${janelaDaHora(hora)}`] : [])], 500);
+    return true;
+  });
+  if (!daVez) return { ...base, motivo: "já mandado nesta janela" };
   const aparelhos = await pushAll(l.payload);
-  if (aparelhos > 0)
-    await mutate((d) => {
-      d.sent = trimTail([...d.sent, chave, `lembtipo:${hoje}:${l.tipo}:${janela}`], 500);
-    });
+  await mutate((d) => {
+    // sem nenhum aparelho, a janela fica livre de novo (como antes); com aparelho, registra o tipo
+    d.sent = aparelhos > 0 ? trimTail([...d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`], 500) : d.sent.filter((k) => k !== chave);
+  });
   return { ...base, enviado: l.payload.title, aparelhos, motivo: aparelhos ? "enviado" : "nenhum aparelho com notificação ligada" };
 }
 

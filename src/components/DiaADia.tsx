@@ -50,8 +50,8 @@ export function GraficoLivre({ serie, dias, inicial }: { serie: { dia: number; l
         <path d={area} className="gl-area" />
         <path d={linha} className="gl-linha" />
         <circle cx={x(ult.dia)} cy={y(ult.livre)} r={4} className="gl-ponto" />
-        <text x={ml} y={13} className="gl-txt">{money(inicial)}</text>
-        <text x={Math.min(x(ult.dia), W - 70)} y={Math.max(14, y(ult.livre) - 9)} className="gl-txt forte">{money(ult.livre)}</text>
+        <text x={ml} y={13} className="gl-txt gl-v">{money(inicial)}</text>
+        <text x={Math.min(x(ult.dia), W - 70)} y={Math.max(14, y(ult.livre) - 9)} className="gl-txt gl-v forte">{money(ult.livre)}</text>
         <text x={x(1)} y={H - 5} className="gl-txt">1</text>
         <text x={x(dias)} y={H - 5} className="gl-txt" textAnchor="end">{dias}</text>
       </svg>

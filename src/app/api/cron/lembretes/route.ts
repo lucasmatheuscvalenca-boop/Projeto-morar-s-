@@ -7,6 +7,7 @@ import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
 import { rodarResumoZap, type ResultadoResumo } from "@/lib/resumoZap";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /**
  * Chamado pelo cron da Vercel e, de reserva, pelo GitHub Actions, sempre com a senha do agendamento (CRON_SECRET).

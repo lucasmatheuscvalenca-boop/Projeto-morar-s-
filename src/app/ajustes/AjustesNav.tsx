@@ -3,7 +3,7 @@
 // No celular nada muda: a lista de blocos que abrem no lugar.
 import { useEffect, useState } from "react";
 
-const PC = "(min-width: 1024px)";
+const PC = "(min-width: 1101px)";
 
 export function AjustesNav() {
   const [itens, setItens] = useState<{ id: string; nome: string }[]>([]);

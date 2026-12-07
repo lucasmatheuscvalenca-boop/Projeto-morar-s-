@@ -153,7 +153,10 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
           ? "fatura_cartao"
           : /\b(aplicacao|resgate|investimento|poupanca|cdb|tesouro)\b/.test(chave)
             ? "investimento"
-            : entrada
+            // dinheiro entre as contas da própria pessoa: não é ganho nem gasto
+            : /\b(mesma titularidade|mesmo titular|entre contas|transferencia propria|conta propria|contas proprias|para mim mesm[oa]|de mim mesm[oa])\b/.test(chave)
+              ? "transferencia_propria"
+              : entrada
               ? "outro_ganho"
               : "outro";
     const k = `${entrada ? "e" : "s"}:${chave}`;
@@ -161,7 +164,7 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
     g.ocorrencias.push({ data, valor });
     grupos.set(k, g);
     const legivel = /[a-zà-ú]/.test(desc) ? desc : desc.toLowerCase();
-    if (!["fatura_cartao", "investimento"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(legivel.slice(0, 60)), valor, entrada });
+    if (!["fatura_cartao", "investimento", "transferencia_propria"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(legivel.slice(0, 60)), valor, entrada });
   }
   return { grupos: [...grupos.values()], lancamentos };
 }

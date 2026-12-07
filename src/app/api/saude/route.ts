@@ -1,13 +1,12 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { ADMIN, comUsuario, conferirMudanca, readDoc, storageName } from "@/lib/store";
+import { NextResponse } from "next/server";
+import { ADMIN, comUsuario, readDoc, storageName } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Só confere se o armazenamento responde. Não mostra nenhum valor.
-// Com ?conferir=mudanca (nos três dias depois de os dados irem para o banco novo), confere a cópia pessoa por pessoa
-// e devolve só as contagens.
-export async function GET(req: NextRequest) {
+// Só confere se o armazenamento responde. Não mostra nenhum valor. (A conferência da mudança para o banco novo,
+// que relia os arquivos antigos a cada chamada, saiu: a mudança terminou em 3/12.)
+export async function GET() {
   try {
     const inicio = Date.now();
     const d = await comUsuario(ADMIN, () => readDoc());
@@ -18,11 +17,6 @@ export async function GET(req: NextRequest) {
       const { usoDoBanco } = await import("@/lib/redis");
       const u = await usoDoBanco().catch(() => null);
       if (u) corpo.bancoMes = { pct: Math.round(u.fracao * 1000) / 10, ritmoPct: Math.round(u.projecao * 1000) / 10 };
-    }
-    if (storageName() === "redis" && req.nextUrl.searchParams.get("conferir") === "mudanca") {
-      const m = await conferirMudanca();
-      corpo.mudanca = m && Date.now() - Date.parse(m.quando) < 3 * 86400_000 ? m : m ? { quando: m.quando } : null;
-      return NextResponse.json(corpo);
     }
     // a resposta vale 30 segundos na rede da Vercel: chamadas repetidas de fora não viram idas ao banco
     return NextResponse.json(corpo, { headers: { "Cache-Control": "public, s-maxage=30" } });

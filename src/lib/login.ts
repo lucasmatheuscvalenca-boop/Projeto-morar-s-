@@ -37,7 +37,17 @@ export const JANELA_GERAL = 60 * 60_000;
 
 /** Conta mais um erro (e bloqueia no 5º, ou no limite dado). Espera um pouco antes de responder. Devolve quantos erros já são. */
 export async function registrarFalha(chave: string, agora = Date.now(), max = MAX_ERROS, janela = JANELA_LOGIN): Promise<number> {
-  const falhas = await mutateDe(ADMIN, (d) => {
+  const falhas = await contarTentativa(chave, agora, max, janela);
+  await new Promise((r) => setTimeout(r, 700));
+  return falhas;
+}
+
+/**
+ * Conta a tentativa ANTES de conferir a senha: várias tentativas ao mesmo tempo não passam do limite (antes, todas
+ * liam "0 erros" e passavam). Se a senha estiver certa, limparFalhas zera. Devolve quantas tentativas já são.
+ */
+export async function contarTentativa(chave: string, agora = Date.now(), max = MAX_ERROS, janela = JANELA_LOGIN): Promise<number> {
+  return mutateDe(ADMIN, (d) => {
     for (const [k, v] of Object.entries(d.loginFalhas)) if (agora - v.desde > (v.janela ?? JANELA_LOGIN) && !(v.bloqueadoAte && v.bloqueadoAte > agora)) delete d.loginFalhas[k];
     const r = d.loginFalhas[chave] && agora - d.loginFalhas[chave].desde <= janela ? d.loginFalhas[chave] : { n: 0, desde: agora, ...(janela !== JANELA_LOGIN ? { janela } : {}) };
     r.n += 1;
@@ -45,8 +55,6 @@ export async function registrarFalha(chave: string, agora = Date.now(), max = MA
     d.loginFalhas[chave] = r;
     return r.n;
   });
-  await new Promise((r) => setTimeout(r, 700));
-  return falhas;
 }
 
 export async function limparFalhas(chave: string): Promise<void> {

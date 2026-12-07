@@ -9,6 +9,9 @@ import {
 import { categorizar, categorizarCom, type RegraCat } from "./categorias";
 import { r2 } from "./money";
 
+/** O nome que o app dá ao dinheiro de gasto que voltou ("Estorno (Uber)", "Reembolso", "Cashback"). */
+export const DEVOLVIDO = /^(Estorno|Reembolso|Cashback)\b/i;
+
 export const TIPOS_GANHO = ["Fixo", "Comissão", "Bônus", "Saldo anterior", "Outro"] as const;
 export const STATUS_GANHO = ["Recebido", "Parcial", "Pendente"] as const;
 export type TipoGanho = (typeof TIPOS_GANHO)[number];
@@ -177,6 +180,8 @@ export interface Dataset {
   settings: Settings;
   /** Faturas do cartão já pagas, pelo mês do vencimento. */
   faturasPagas?: Record<string, boolean>;
+  /** Parte já paga das faturas que ainda não foram pagas todas. */
+  faturasParciais?: Record<string, number>;
   /** As regras de categoria da pessoa ("padaria" → Mercado). */
   regras?: RegraCat[];
 }
@@ -203,6 +208,8 @@ export interface BillView extends Bill {
   cat: string;
   /** Linha criada pelo app (a fatura do cartão), não um lançamento. */
   fatura?: boolean;
+  /** Na fatura ainda em aberto: a parte que já foi paga ("paguei 300 da fatura"). Falta valor − pagoParcial. */
+  pagoParcial?: number;
 }
 
 export interface FaturaItem {
@@ -225,6 +232,8 @@ export interface FaturaView {
   vence: string;
   /** Ainda recebe compras (não fechou). */
   aberta: boolean;
+  /** A parte já paga, quando ainda não foi paga toda. */
+  pagoParcial?: number;
 }
 
 export interface CategoriaMes {
@@ -529,8 +538,13 @@ export function computeAll(ds: Dataset, today: string): Computed {
       const mesFecha = cart.vencimento > cart.fechamento ? key : addMonths(key, -1);
       const pf = parseISO(mesFecha);
       const fecha = isoDate(pf.y, pf.m, Math.min(cart.fechamento, daysInMonth(pf.y, pf.m)));
-      const pagoF = ds.faturasPagas?.[chaveFaturaPaga(key, cart.id)] ?? false;
-      const fv: FaturaView = { month: key, valor: sum(itens.map((i) => i.valor)), itens, pago: pagoF, fecha, vence, aberta: today < fecha };
+      const chaveF = chaveFaturaPaga(key, cart.id);
+      const valorF = sum(itens.map((i) => i.valor));
+      // pagou uma parte ("paguei 300 da fatura"): o resto continua a pagar; se a parte já cobre tudo, está paga
+      const parcialF = ds.faturasParciais?.[chaveF] ?? 0;
+      const pagoF = (ds.faturasPagas?.[chaveF] ?? false) || (valorF > 0.004 && parcialF >= valorF - 0.005);
+      const parcial = pagoF ? 0 : r2(Math.min(parcialF, valorF));
+      const fv: FaturaView = { month: key, valor: valorF, itens, pago: pagoF, fecha, vence, aberta: today < fecha, ...(parcial > 0.004 ? { pagoParcial: parcial } : {}) };
       if (idx === 0) fatura = fv;
       else faturasExtras.push({ ...fv, cartaoId: cart.id, nome: cart.nome });
       if (fv.valor > 0) {
@@ -540,16 +554,20 @@ export function computeAll(ds: Dataset, today: string): Computed {
           conta: cartoes.length > 1 || cart.nome !== "Cartão" ? `Fatura ${cart.nome}` : "Fatura do cartão", tipo: "Fixa", dia: cart.vencimento, valor: fv.valor,
           pago: pagoF, noCartao: false, origem: "cartao", createdAt: "", categoria: "Fatura do cartão", cartaoId: cart.id,
           status: billStatus(pagoF, cart.vencimento, key, today), cat: "Fatura do cartão", fatura: true,
+          ...(parcial > 0.004 ? { pagoParcial: parcial } : {}),
         });
       }
     });
 
     const ganhos = sum(incomes.map((i) => i.ganho));
     const contas = sum([...recorrentes.map((r) => r.valor), ...avulsas.map((b) => b.valor)]);
-    const pago = sum([...recorrentes.filter((r) => r.pago).map((r) => r.valor), ...avulsas.filter((b) => b.pago).map((b) => b.valor)]);
+    const pago = sum([...recorrentes.filter((r) => r.pago).map((r) => r.valor), ...avulsas.map((b) => (b.pago ? b.valor : b.pagoParcial ?? 0))]);
     const guardado = m.guardado;
     const guardadoN = guardado ?? 0;
-    const guardadoPrevisto = r2(ganhos * s.metaGuardar);
+    // estorno, reembolso e cashback é dinheiro de gasto que voltou, não ganho: não entra na meta de guardar
+    // (senão 30% dele iria para a meta e o livre não voltaria inteiro)
+    const devolvido = sum(incomes.filter((i) => !i.auto && DEVOLVIDO.test(i.descricao)).map((i) => i.ganho));
+    const guardadoPrevisto = r2(Math.max(0, ganhos - devolvido) * s.metaGuardar);
     const comeco = Boolean(s.comecoEm && s.comecoEm.slice(0, 7) === key && Number(s.comecoEm.slice(8, 10)) > DIA_COMECO_TARDE);
     const recebido = sum(incomes.map((i) => i.recebido));
     const aReceber = r2(ganhos - recebido);
@@ -633,7 +651,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
     months: views,
     holidays,
     overview: {
-      cartaoEmAberto: sum(views.flatMap((v) => [...(v.fatura ? [v.fatura] : []), ...v.faturasExtras]).filter((f) => !f.pago).map((f) => f.valor)),
+      cartaoEmAberto: sum(views.flatMap((v) => [...(v.fatura ? [v.fatura] : []), ...v.faturasExtras]).filter((f) => !f.pago).map((f) => f.valor - (f.pagoParcial ?? 0))),
       totalGuardado,
       mediaContas,
       metaReserva,

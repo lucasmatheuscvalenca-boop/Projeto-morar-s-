@@ -96,7 +96,7 @@ export default async function ResumoPage() {
         )}
 
         <div className="pcol pcol-b">
-        <Secao id="resumo:medias" fixaNoPc titulo="Médias" sub={n ? `dos ${n === 1 ? "mês fechado" : `${n} meses fechados`}` : "aparecem quando o primeiro mês fechar"} valor={r.pctRenda != null ? `${pct(r.pctRenda, 1)} guardado` : undefined}>
+        <Secao id="resumo:medias" fixaNoPc titulo="Médias" sub={n ? (n === 1 ? "do mês fechado" : `dos ${n} meses fechados`) : "aparecem quando o primeiro mês fechar"} valor={r.pctRenda != null ? `${pct(r.pctRenda, 1)} guardado` : undefined}>
           <div className="sl"><span className="sl-n">Ganhos por mês</span><b className="sl-v num"><V v={r.mediaGanhos} /></b></div>
           <div className="sl"><span className="sl-n">Contas por mês</span><b className="sl-v num"><V v={r.mediaContas} /></b></div>
           <div className="sl"><span className="sl-n">Guardado por mês</span><b className="sl-v num"><V v={r.mediaGuardado} /></b></div>

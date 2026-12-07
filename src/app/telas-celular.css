@@ -2,14 +2,14 @@
    A organização da referência com as cores do app: faixa violeta no topo de toda tela;
    Agenda com o calendário do mês e a lista dia a dia; Plano com a projeção em linha e as metas;
    Resumo com entradas, saídas, guardado e a rosca; Lançamentos com filtros compactos; Conversa.
-   No computador e no iPad deitado (1024px ou mais) nada daqui vale. */
+   No computador e no iPad deitado (mais de 1100px; o iPad de 13" em pé tem 1032px e fica com o jeito do celular) nada daqui vale. */
 
 .faixa, .ag-pc { display: contents; }
 .ag-cel, .pl-cel, .rs-cel, .data-cel { display: none; }
 /* peças que só existem no celular (e no iPad em pé) ou só no computador */
 .cel-so, .aj-ic { display: none; }
 .pc-so { display: contents; }
-@media (min-width: 1024px) { .cel-so, .aj-ic { display: none !important; } }
+@media (min-width: 1101px) { .cel-so, .aj-ic { display: none !important; } }
 
 :root { --rosca-1: #5B3FD9; --rosca-2: #8F75FF; --rosca-3: #B9A8FF; --rosca-4: #DCD3FF; --rosca-5: #C9C9D2; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) { --rosca-1: #8F75FF; --rosca-2: #6B4EF0; --rosca-3: #B9A8FF; --rosca-4: #4A33B8; --rosca-5: #5A5A66; } }
@@ -21,7 +21,7 @@
 .grafico.linha .g-ponto { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .grafico.linha .g-ponto.neg { fill: var(--bad); }
 
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   /* ── a faixa do topo ── */
   .wrap > .topo, .faixa {
     background: var(--faixa); color: var(--faixa-ink);
@@ -56,7 +56,8 @@
   .cal-dia { display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 44px; padding-top: 2px; color: var(--text); text-decoration: none; }
   .cal-dia b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14.5px; font-weight: 500; }
   .cal-dia.passou b { color: var(--muted); font-weight: 400; }
-  .cal-dia.hoje b { background: var(--accent); color: #FFFFFF; font-weight: 600; }
+  /* violeta um pouco mais escuro: o branco em cima passa de 4,5:1 (no escuro ficava 3,4:1) */
+  .cal-dia.hoje b { background: #6A4CF0; color: #FFFFFF; font-weight: 600; }
   .cal-dia.tem:active b { background: var(--fill); }
   .cal-dia.hoje.tem:active b { background: var(--accent-ink); }
   .cal-pts { display: flex; gap: 3px; height: 5px; }
@@ -223,13 +224,13 @@
   dialog.folha.conversa .atalhos.sempre button { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
   dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 }
-@media (prefers-color-scheme: dark) and (max-width: 1023px) {
+@media (prefers-color-scheme: dark) and (max-width: 1100px) {
   :root:not([data-theme="claro"]) dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
 }
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   :root[data-theme="escuro"] dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
 }
-@media (min-width: 700px) and (max-width: 1023px) {
+@media (min-width: 700px) and (max-width: 1100px) {
   .login-faixa { padding-left: 40px; padding-right: 40px; }
   .login-carteira { right: 40px; width: 160px; }
   .login .card { margin-left: auto; margin-right: auto; }
@@ -253,7 +254,7 @@
 /* 3c · Lançar: os dois cartões com borda (globals.css:876) */
 main.wrap > .card, main.wrap > .section > .card { padding: 14px 16px; border-radius: var(--radius); }
 /* 3d · computador: as listas com borda das telas de dentro, com respiro como no celular */
-@media (min-width: 1024px) {
+@media (min-width: 1101px) {
   .ag-pc .a-tbl, .ext-lista .a-tbl, .contas-tabela.list, .ajustes-lados .blocos, .planos-lista > .a-tbl { padding-left: 16px; padding-right: 16px; border-radius: var(--radius); background: var(--surface); }
 }
 
@@ -285,10 +286,10 @@ main.wrap > .card, main.wrap > .section > .card { padding: 14px 16px; border-rad
 .ext-chips .seg-tipo button { min-height: 40px; }
 .relatorio .rel-nav a { display: inline-flex; align-items: center; min-height: 40px; }
 details > summary.linkbtn { display: flex; align-items: center; min-height: 40px; }
-@media (min-width: 1024px) and (pointer: coarse) { .painel-cab .cv-at { height: 40px; border-radius: 20px; } }
+@media (min-width: 1101px) and (pointer: coarse) { .painel-cab .cv-at { height: 40px; border-radius: 20px; } }
 
 /* 9 · escuro: o trilho da barra na faixa violeta (mes-celular.css:60 perde para tema-conversa.css:138-139) */
-@media (max-width: 1023px) { :root .cab-verde .cv-barra { background: var(--faixa-trilho); } }
+@media (max-width: 1100px) { :root .cab-verde .cv-barra { background: var(--faixa-trilho); } }
 
 /* 10 · Contas fixas: sem a linha dupla no topo do cartão (telas-celular.css:142) */
 .contas-tabela > .contas-cab + * .item::before { display: none; }

@@ -59,7 +59,7 @@ export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Com
       if (b.dia == null || b.pago) continue;
       if (b.fatura) {
         const f = b.cartaoId && b.cartaoId !== "principal" ? m.faturasExtras.find((x) => x.cartaoId === b.cartaoId) : m.fatura;
-        out.push({ uid: `fatura-${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `-${b.cartaoId}` : ""}`, data: f?.vence ?? dataDo(b.dia), titulo: `${b.conta} · ${money(b.valor)}`, descricao: `${f?.itens.length ?? 0} compras · Meu Banqueiro`, aviso: true });
+        out.push({ uid: `fatura-${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `-${b.cartaoId}` : ""}`, data: f?.vence ?? dataDo(b.dia), titulo: `${b.conta} · ${money(b.valor - (b.pagoParcial ?? 0))}`, descricao: `${f?.itens.length ?? 0} compras${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""} · Meu Banqueiro`, aviso: true });
       }
       else out.push({ uid: `bill-${b.id}`, data: dataDo(b.dia), titulo: `${b.conta} · ${money(b.valor)}`, descricao: "Conta a pagar · Meu Banqueiro", aviso: true });
     }

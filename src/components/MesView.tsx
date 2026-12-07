@@ -184,8 +184,10 @@ export async function MesView({ mes }: { mes: string }) {
       const cartao = b.fatura ? (b.cartaoId ?? "principal") : undefined;
       const fv = cartao ? faturaDoCartao(cartao) : null;
       return {
-        chave: b.fatura ? `fatura:${cartao}` : `b${b.id}`, nome: b.conta, valor: b.valor, data: venceEm(b.dia), pago: b.pago,
-        sub: fv ? `${fv.itens.length} ${fv.itens.length === 1 ? "compra" : "compras"}` : b.previsto && b.tipo === "Variável" ? "previsto" : undefined,
+        chave: b.fatura ? `fatura:${cartao}` : `b${b.id}`, nome: b.conta, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: venceEm(b.dia), pago: b.pago,
+        sub: fv
+          ? `${fv.itens.length} ${fv.itens.length === 1 ? "compra" : "compras"}${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""}`
+          : b.previsto && b.tipo === "Variável" ? "previsto" : undefined,
         tipo: b.fatura ? ("fatura" as const) : ("bill" as const), id: b.id, b, cartao, cat: b.cat,
       };
     }),

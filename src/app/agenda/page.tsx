@@ -52,8 +52,8 @@ export default async function Agenda() {
       itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: dataDe(r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
     for (const b of m.avulsas.filter((x) => !x.pago))
       itens.push({
-        chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.valor, data: dataDe(b.dia), mes: key,
-        sub: b.fatura && m.fatura ? `${m.fatura.itens.length} compras` : undefined,
+        chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: dataDe(b.dia), mes: key,
+        sub: b.fatura && m.fatura ? `${m.fatura.itens.length} compras${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""}` : undefined,
         ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
         form: b.fatura ? { tipo: "fatura", cartao: b.cartaoId ?? "principal" } : { tipo: "bill", id: b.id },
       });
@@ -185,7 +185,7 @@ export default async function Agenda() {
         </Folha>
         {vencidas.length > 0 && (
           <section className="a-sec" id="dia-vencidas">
-            <div className="a-h"><span className="neg">Vencidas</span> <span>{money(soma(vencidas))}</span></div>
+            <div className="a-h"><span className="neg">Vencidas</span> <span><Valor texto={money(soma(vencidas))} /></span></div>
             <div className="a-tbl num">{vencidas.sort((a, b) => (a.data ?? "").localeCompare(b.data ?? "")).map(linhaItem)}</div>
           </section>
         )}
@@ -194,7 +194,7 @@ export default async function Agenda() {
           const comps = agenda.filter((x) => x.data === data);
           return (
             <section className="a-sec" id={`dia-${data}`} key={data}>
-              <div className="a-h">{rotuloDia(data)} <span>{contas.length ? money(soma(contas)) : ""}</span></div>
+              <div className="a-h">{rotuloDia(data)} <span>{contas.length ? <Valor texto={money(soma(contas))} /> : ""}</span></div>
               <div className="a-tbl num">
                 {comps.map((x) => linhaComp(x, true))}
                 {contas.map(linhaItem)}
@@ -204,7 +204,7 @@ export default async function Agenda() {
         })}
         {semDia.length > 0 && (
           <section className="a-sec">
-            <div className="a-h">Sem dia certo <span>{money(soma(semDia))}</span></div>
+            <div className="a-h">Sem dia certo <span><Valor texto={money(soma(semDia))} /></span></div>
             <div className="a-tbl num">{semDia.map(linhaItem)}</div>
           </section>
         )}
@@ -226,7 +226,7 @@ export default async function Agenda() {
       <div className="sub-grade">
       {grupos.filter((g) => g.itens.length).map((g) => (
         <section className="a-sec" key={g.titulo}>
-          <div className="a-h">{g.titulo} <span>{g.nota ?? money(soma(g.itens))}</span></div>
+          <div className="a-h">{g.titulo} <span>{g.nota ?? <Valor texto={money(soma(g.itens))} />}</span></div>
           <div className="a-tbl num">
             {g.itens.map(linhaItem)}
           </div>

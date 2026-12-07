@@ -1,7 +1,7 @@
 /* ═══════════ Mês no celular e no iPad em pé ═══════════
    A organização da referência "Carteira" com as cores do app: faixa no topo com o livre,
    o por dia, a carteira e os atalhos em blocos; a meta de guardar logo abaixo; as contas já abertas.
-   No computador e no iPad deitado (1024px ou mais) nada daqui vale: lá o painel continua como era. */
+   No computador e no iPad deitado (mais de 1100px; o iPad de 13" em pé tem 1032px e fica com o jeito do celular) nada daqui vale: lá o painel continua como era. */
 
 .cv-carteira, .meta-topo, .ver-todas, .sl-ic { display: none; }
 /* o embrulho de cada conta não muda nada no desenho: só marca quais entram na prévia do celular */
@@ -33,7 +33,7 @@
 }
 :root[data-theme="escuro"] { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
 
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   /* ── a faixa ── */
   .cab-verde {
     position: relative; overflow: hidden;
@@ -104,7 +104,7 @@
 }
 
 /* iPad em pé: a tela usa a largura toda (sem faixas vazias nas laterais), com uma margem um pouco maior */
-@media (min-width: 700px) and (max-width: 1023px) {
+@media (min-width: 700px) and (max-width: 1100px) {
   .wrap { max-width: none; --margem-e: max(24px, env(safe-area-inset-left)); --margem-d: max(24px, env(safe-area-inset-right)); padding-left: var(--margem-e); padding-right: var(--margem-d); }
   .cab-verde { border-radius: 0 0 30px 30px; padding-bottom: 22px; }
   .cab-verde > .cv-carteira { width: 150px; right: 16px; top: 44px; }
@@ -116,6 +116,6 @@
 }
 
 /* iPad em pé: a mesma folga dos outros cartões */
-@media (min-width: 700px) and (max-width: 1023px) {
+@media (min-width: 700px) and (max-width: 1100px) {
   .painel-secoes .contas-cel[open] { padding-left: 20px; padding-right: 20px; }
 }

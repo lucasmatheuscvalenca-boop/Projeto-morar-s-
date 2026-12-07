@@ -296,7 +296,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
                       <b>{r.conta}</b>
                       <span>{detalheRecibo(r)}</span>
                     </div>
-                    <div className="rc-valor num">{r.tipo === "recebido" ? "+" : ""}{money(r.valor)}</div>
+                    <div className="rc-valor num"><ComValores texto={`${r.tipo === "recebido" ? "+" : ""}${money(r.valor)}`} /></div>
                   </div>
                 ))}
               </div>

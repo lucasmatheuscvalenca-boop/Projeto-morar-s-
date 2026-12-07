@@ -31,4 +31,5 @@ jobs:
           if [ -z "$CRON_SECRET" ]; then echo "Falta cadastrar CRON_SECRET no GitHub. Nada a fazer."; exit 0; fi
           URL=https://meubanqueiro.com/api/cron/lembretes
           case "$RESUMO" in semana) URL="$URL?resumo=semana" ;; esac
-          curl -fsS --retry 2 --max-time 40 -X POST -H "Authorization: Bearer $CRON_SECRET" "$URL"
+          # só o código da resposta: o repositório é público, e a resposta tem os títulos dos avisos
+          curl -fsS --retry 2 --max-time 55 -o /dev/null -w "HTTP %{http_code}\n" -X POST -H "Authorization: Bearer $CRON_SECRET" "$URL"

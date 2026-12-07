@@ -11,8 +11,12 @@ type Pessoa = { categoriasProprias?: string[]; regrasCategoria?: RegraCat[] };
 
 const nomeMes = (k: string) => monthName(k).toLowerCase();
 const soma = (xs: { valor: number }[]) => r2(xs.reduce((a, x) => a + x.valor, 0));
-/** Os gastos de um mês: o dia a dia, as contas avulsas e as compras no cartão (sem a linha da fatura nem as contas fixas). */
-export const gastosDoMes = (m: MonthView): BillView[] => [...m.avulsas.filter((b) => !b.fatura), ...m.comprasCartao];
+/**
+ * Os gastos de um mês: o dia a dia, as contas avulsas e as compras no cartão (sem a linha da fatura nem as contas fixas).
+ * Sem cartão cadastrado, "paguei 650 da fatura" vira uma conta paga: com as compras no cartão anotadas, ela as contaria
+ * de novo, então fica de fora (valem as compras, cada uma no seu dia).
+ */
+export const gastosDoMes = (m: MonthView): BillView[] => [...m.avulsas.filter((b) => !b.fatura && !(m.comprasCartao.length && b.cat === "Fatura do cartão")), ...m.comprasCartao];
 
 const barra = (r: number) => {
   const n = Math.max(0, Math.min(10, Math.round(r * 10)));

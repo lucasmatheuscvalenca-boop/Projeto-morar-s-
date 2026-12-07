@@ -29,7 +29,7 @@ export function contasAbertasDoMes(m: MonthView, outroMes = false): ContaAberta[
     ...m.avulsas.filter((b) => !b.pago).map((b) => ({
       id: `b${b.id}${suf}`,
       ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}`,
-      nome: b.conta, valor: b.valor, dia: b.dia ?? null, data: data(b.dia),
+      nome: b.conta, valor: b.pagoParcial ? Math.round((b.valor - b.pagoParcial) * 100) / 100 : b.valor, dia: b.dia ?? null, data: data(b.dia),
       ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
     })),
   ];

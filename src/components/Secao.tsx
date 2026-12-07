@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { IconChevR } from "./icons";
 
 /** No computador (tela larga), as seções do painel ficam sempre abertas, lado a lado. */
-const PC = "(min-width: 1024px)";
+const PC = "(min-width: 1101px)";
 const ehPc = () => typeof window !== "undefined" && window.matchMedia(PC).matches;
 
 /**

@@ -2,11 +2,11 @@
 // fora de um fechamento), comparados com os 7 dias antes, onde mais saiu, o livre do mês e as contas dos próximos
 // dias. Daqui saem o cartão em imagem do WhatsApp (cartaoZap), a legenda dele, o texto (quando a imagem falha) e a
 // notificação do celular (quando a janela do WhatsApp está fechada).
-import { contasAbertasDoMes } from "./contasAbertas";
-import { addDays, monthKeyOf, weekday } from "./dates";
+import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
+import { addDays, addMonths, monthKeyOf, weekday } from "./dates";
 import { hojeDoMes, livreDoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
-import type { Computed } from "./finance";
+import type { Computed, Dataset } from "./finance";
 import { money } from "./money";
 
 export interface SemanaDados {
@@ -35,20 +35,24 @@ export const periodoSemana = (s: Pick<SemanaDados, "ini" | "fim">) => `${dm(s.in
 /** "de sábado a sexta" no fechamento de sexta; "dos últimos 7 dias" quando pedido em outro dia. */
 export const rotuloSemana = (s: Pick<SemanaDados, "fim">) => (weekday(s.fim) === 5 ? "Gastos de sábado a sexta" : "Gastos dos últimos 7 dias");
 
-/** Os gastos do dia a dia (avulsos pagos e compras no cartão) entre duas datas, inclusive. */
+/**
+ * Os gastos do dia a dia (avulsos pagos e compras no cartão) entre duas datas, inclusive. Sem cartão cadastrado,
+ * "paguei 650 da fatura" é uma conta paga: com as compras no cartão anotadas, ela contaria as compras de novo.
+ */
 export function gastosEntre(c: Computed, ini: string, fim: string) {
   const meses = new Set([monthKeyOf(ini), monthKeyOf(fim)]);
-  return c.months
-    .filter((v) => meses.has(v.key))
-    .flatMap((v) => [...v.avulsas.filter((b) => !b.fatura && b.pago && b.origem !== "planilha"), ...v.comprasCartao])
+  const vs = c.months.filter((v) => meses.has(v.key));
+  const anotaCartao = c.months.some((v) => (meses.has(v.key) || v.key === addMonths(monthKeyOf(ini), -1)) && v.comprasCartao.length);
+  return vs
+    .flatMap((v) => [...v.avulsas.filter((b) => !b.fatura && b.pago && b.origem !== "planilha" && !(anotaCartao && b.cat === "Fatura do cartão")), ...v.comprasCartao])
     .filter((b) => {
       const dia = diaDoGasto(b);
       return dia >= ini && dia <= fim;
     });
 }
 
-/** Os números do fechamento dos 7 dias que terminam em `dia`. */
-export function dadosSemana(c: Computed, dia: string): SemanaDados | null {
+/** Os números do fechamento dos 7 dias que terminam em `dia` (com `ds`, as contas do mês que vem saem mesmo se ele não foi aberto). */
+export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null): SemanaDados | null {
   const m = c.months.find((v) => v.key === monthKeyOf(dia));
   if (!m) return null;
   const ini = addDays(dia, -6);
@@ -62,8 +66,7 @@ export function dadosSemana(c: Computed, dia: string): SemanaDados | null {
   const { livre } = livreDoMes(m);
   // as contas em aberto de hoje até 3 dias depois (no fim do mês, as do mês seguinte também)
   const ate = addDays(dia, 3);
-  const prox = monthKeyOf(ate) !== m.key ? c.months.find((v) => v.key === monthKeyOf(ate)) : undefined;
-  const contas = [...contasAbertasDoMes(m), ...(prox ? contasAbertasDoMes(prox, true) : [])]
+  const contas = [...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, dia, ate)]
     .filter((a): a is typeof a & { data: string } => a.data != null && a.data >= dia && a.data <= ate)
     .sort((a, b) => a.data.localeCompare(b.data))
     .map((a) => ({ nome: a.nome, valor: a.valor, data: a.data }));

@@ -13,7 +13,7 @@ export function verifySignature(rawBody: string, header: string | null, secret: 
   if (!header?.startsWith("sha256=")) return false;
   const expected = crypto.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
   const got = header.slice(7);
-  if (got.length !== expected.length) return false;
+  if (got.length !== expected.length || !/^[0-9a-f]+$/i.test(got)) return false;
   return crypto.timingSafeEqual(Buffer.from(got, "hex"), Buffer.from(expected, "hex"));
 }
 
@@ -102,6 +102,8 @@ async function graph(cfg: WaEffective, pathPart: string, init: { method?: string
     method: init.method ?? "GET",
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body ? { "Content-Type": "application/json" } : {}) },
     body: init.body ? JSON.stringify(init.body) : undefined,
+    // a Meta travada não pode comer o tempo da mensagem inteira (a função tem 60 s para tudo)
+    signal: AbortSignal.timeout(15_000),
   });
   const json: any = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -234,7 +236,7 @@ export async function uploadMedia(cfg: WaEffective, data: Buffer, mime: string, 
   fd.set("messaging_product", "whatsapp");
   fd.set("type", mime);
   fd.set("file", new Blob([new Uint8Array(data)], { type: mime }), nome);
-  const res = await fetch(`${GRAPH}/${cfg.apiVersion}/${cfg.phoneNumberId}/media`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}` }, body: fd });
+  const res = await fetch(`${GRAPH}/${cfg.apiVersion}/${cfg.phoneNumberId}/media`, { method: "POST", headers: { Authorization: `Bearer ${cfg.token}` }, body: fd, signal: AbortSignal.timeout(20_000) });
   const json: any = await res.json().catch(() => ({}));
   if (!res.ok || !json?.id) throw new Error(json?.error?.message || `erro ${res.status} ao subir a imagem`);
   return String(json.id);
@@ -375,7 +377,7 @@ export async function baixarMidia(cfg: WaEffective, mediaId: string): Promise<{ 
   const info = await graph(cfg, mediaId);
   if (!info?.url) throw new Error("a Meta não devolveu o endereço do arquivo");
   if (info.file_size && Number(info.file_size) > 15 * 1024 * 1024) throw new Error("arquivo grande demais");
-  const res = await fetch(String(info.url), { headers: { Authorization: `Bearer ${cfg.token}` } });
+  const res = await fetch(String(info.url), { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`não consegui baixar o arquivo (${res.status})`);
   return { data: Buffer.from(await res.arrayBuffer()), mime: String(info.mime_type ?? res.headers.get("content-type") ?? "") };
 }

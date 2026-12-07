@@ -16,7 +16,7 @@ const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("e
 /** Quando vai o fechamento (Recife): sexta (5) às 22h30. */
 export const HORA_FECHAMENTO = { dia: 5, h: 22, m: 30 };
 
-/** É hora do fechamento: na sexta, da hora dele até 1h30 depois (se uma rodada falhar, a seguinte pega). */
+/** É hora do fechamento: na sexta, da hora dele até 1h30 depois (rodadas às 22h35 e às 23h05: se uma falhar, a outra pega). */
 export function ehHoraDoFechamento(dia: string, hora: number, minuto: number): boolean {
   if (weekday(dia) !== HORA_FECHAMENTO.dia) return false;
   const agora = hora * 60 + minuto;
@@ -26,8 +26,8 @@ export function ehHoraDoFechamento(dia: string, hora: number, minuto: number): b
 
 /** A legenda e o texto do fechamento de quem está usando (a prévia em Ajustes; não manda nada). */
 export async function previaFechamento(hoje: string = todayISO()): Promise<{ legenda: string; texto: string } | null> {
-  const { c } = await getComputed(hoje);
-  const s = dadosSemana(c, hoje);
+  const { c, ds } = await getComputed(hoje);
+  const s = dadosSemana(c, hoje, ds);
   return s ? { legenda: legendaSemana(s), texto: textoSemana(s) } : null;
 }
 
@@ -54,17 +54,27 @@ export async function rodarResumoZap(opts: { hoje?: string; hora?: number; minut
   if (contaNova(doc)) return { enviado: false, motivo: "conta nova" };
   const zap = Boolean(doc.whatsapp?.waId) && janelaAberta(doc);
   if (opts.forcar && !zap) return { enviado: false, motivo: "janela do WhatsApp fechada" };
-  const { c } = await getComputed(hoje);
-  const s = dadosSemana(c, hoje);
+  const { c, ds } = await getComputed(hoje);
+  const s = dadosSemana(c, hoje, ds);
   if (!s) return { enviado: false, motivo: "sem o mês" };
   const texto = textoSemana(s);
   if (opts.simular) return { enviado: false, motivo: `simulação (nada enviado; iria ${zap ? "no WhatsApp" : "na notificação"})`, texto };
+  // marca antes de mandar: duas rodadas ao mesmo tempo (a das 22h35 e a reserva das 23h05) não mandam duas vezes
+  if (!opts.forcar) {
+    const daVez = await mutate((d) => {
+      if (d.sent.includes(chave)) return false;
+      d.sent = trimTail([...d.sent, chave], 500);
+      return true;
+    });
+    if (!daVez) return { enviado: false, motivo: "já mandado" };
+  }
   let via: ResultadoResumo["via"];
   if (zap && (await avisoNoZap(legendaSemana(s), [], { imagem: () => semanaPng(s), semImagem: texto }))) via = "whatsapp";
   else if (!opts.forcar && (await pushAll(pushSemana(s)).catch(() => 0)) > 0) via = "notificacao";
-  if (via)
+  // não foi por nenhum dos dois: solta a marca, para a rodada seguinte tentar de novo
+  if (!via && !opts.forcar)
     await mutate((d) => {
-      d.sent = trimTail([...d.sent, chave], 500);
+      d.sent = d.sent.filter((k) => k !== chave);
     });
   return {
     enviado: via === "whatsapp",

@@ -43,7 +43,7 @@ const MAIS: Item[] = [
 ];
 
 /** Computador (tela larga e mouse): a conversa fica aberta ao lado. No iPad ela abre por cima, pelo Anotar. */
-const CONVERSA_AO_LADO = "(min-width: 1100px) and (hover: hover) and (pointer: fine)";
+const CONVERSA_AO_LADO = "(min-width: 1101px) and (hover: hover) and (pointer: fine)";
 
 const semMenu = (p: string) => p.startsWith("/login") || p.startsWith("/privacidade");
 
@@ -63,6 +63,11 @@ function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsa
       )}
     </div>
   );
+}
+
+/** Depois de abrir a conversa, o foco vai para a caixa de texto (o showModal põe no botão Fechar e o teclado do iPhone não abria). */
+function focarCaixa(d: HTMLDialogElement | null) {
+  d?.querySelector<HTMLTextAreaElement>(".composer .input")?.focus();
 }
 
 /**
@@ -95,6 +100,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
         return;
       }
       if (!dlg.current?.open) dlg.current?.showModal();
+      focarCaixa(dlg.current);
       setAberto(true);
     };
     window.addEventListener("mb:conversa", f);
@@ -122,6 +128,7 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
       return;
     }
     dlg.current?.showModal();
+    focarCaixa(dlg.current);
     setAberto(true);
   };
   const link = (it: Item) => (

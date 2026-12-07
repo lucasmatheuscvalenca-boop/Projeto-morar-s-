@@ -22,7 +22,7 @@ import { fold } from "@/lib/text";
 import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
-import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
+import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
 import { money, parseSaldoCampo, parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, mesDoComeco, ops, saveRecurring,
@@ -50,7 +50,7 @@ const cat = (f: FormData, proprias?: string[]) => categoriaValida(str(f, "catego
 
 export async function loginAction(_: { erro?: string } | undefined, f: FormData) {
   const chave = chaveDoIp(await headers());
-  const { erro, temFalhas } = await checarBloqueio(chave);
+  const { erro } = await checarBloqueio(chave);
   if (erro) return { erro };
   // em branco: administrador (senha do app); com usuário: a pessoa com a senha dela
   const usuario = str(f, "usuario");
@@ -59,15 +59,18 @@ export async function loginAction(_: { erro?: string } | undefined, f: FormData)
     const geral = await checarBloqueio(CHAVE_GERAL_ADMIN);
     if (geral.erro) return { erro: geral.erro };
   }
+  // conta a tentativa antes de conferir: várias ao mesmo tempo não passam do limite
+  const falhas = await contarTentativa(chave);
+  if (falhas > MAX_ERROS) return { erro: MSG_BLOQUEADO };
   const pessoa = usuario ? await entrarComSenha(usuario, str(f, "senha")) : null;
   const ok = usuario ? Boolean(pessoa) : await passwordOk(str(f, "senha"));
   if (!ok) {
     if (!usuario) await registrarFalha(CHAVE_GERAL_ADMIN, Date.now(), MAX_GERAL, JANELA_GERAL);
-    const falhas = await registrarFalha(chave);
+    else await new Promise((r) => setTimeout(r, 700));
     if (falhas >= MAX_ERROS) return { erro: MSG_BLOQUEADO };
     return { erro: `${usuario ? "Usuário ou senha incorretos" : "Senha incorreta"}. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
   }
-  if (temFalhas) await limparFalhas(chave);
+  await limparFalhas(chave);
   (await cookies()).set(COOKIE, pessoa ? await makeSession(pessoa.id, pessoa.versao) : await makeSession(ADMIN, await versaoDoAdmin(true)), opcoesDaSessao());
   redirect(voltaSegura(str(f, "volta")));
 }
@@ -176,6 +179,7 @@ export async function trocarMinhaSenhaAction(_: Resp, f: FormData): Promise<Resp
 // ───────── lançamento rápido (igual ao WhatsApp) ─────────
 
 export async function runQuickAction(prev: { reply: string | null; n: number }, f: FormData) {
+  if ((await usuarioAtual()) === BLOQUEADO) throw new Error("Entre de novo.");
   const texto = str(f, "texto");
   if (!texto) return prev;
   const r = await runText(texto, { source: "app" });
@@ -964,7 +968,13 @@ export async function nadaHojeAction() {
 
 // ───────── conversa: foto do comprovante e áudio ─────────
 
+/** Sem sessão (uma ação chamada pela tela de login, que é aberta): para antes de gastar com o Claude ou a transcrição. */
+async function exigirSessao() {
+  if ((await usuarioAtual()) === BLOQUEADO) throw new Error("Entre de novo.");
+}
+
 export async function fotoConversaAction(f: FormData) {
+  await exigirSessao();
   const arq = f.get("foto");
   if (!(arq instanceof File) || arq.size === 0) return conversaAction();
   if (arq.size > 9 * 1024 * 1024) return conversaAction();
@@ -999,6 +1009,7 @@ export async function fotoConversaAction(f: FormData) {
 }
 
 export async function audioConversaAction(f: FormData) {
+  await exigirSessao();
   const arq = f.get("audio");
   if (!(arq instanceof File) || arq.size === 0) return { ...(await conversaAction()), erro: null as string | null };
   const doc = await readDocDe(ADMIN);
@@ -1202,6 +1213,7 @@ export async function apagarMesAction(f: FormData) {
     d.recurringPaid = d.recurringPaid.filter((x) => x.month !== mes);
     if (m) m.guardado = null;
     for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) delete d.faturasPagas[k];
+    for (const k of Object.keys(d.faturasParciais ?? {})) if (k.startsWith(mes)) delete d.faturasParciais![k];
     d.mesesFechados = (d.mesesFechados ?? []).filter((x) => x !== mes);
     ops.log(d, "app", `Mês apagado: ${mes}`, undo);
   });

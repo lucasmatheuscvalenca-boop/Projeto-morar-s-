@@ -34,6 +34,7 @@ export function datasetOf(d: Doc): Dataset {
     holidays: d.holidays,
     settings: d.settings,
     faturasPagas: d.faturasPagas,
+    faturasParciais: d.faturasParciais ?? {},
     regras: d.regrasCategoria ?? [],
   };
 }
@@ -216,6 +217,14 @@ export const ops = {
     else delete d.faturasPagas[chave];
     return [{ op: "setFaturaPaga", chave, pago: prev }];
   },
+  /** O quanto já foi pago de uma fatura que ainda não foi paga toda (0 apaga). */
+  setFaturaParcial(d: Doc, chave: string, valor: number): UndoOp[] {
+    d.faturasParciais ??= {};
+    const prev = d.faturasParciais[chave] ?? 0;
+    if (valor > 0.004) d.faturasParciais[chave] = Math.round(valor * 100) / 100;
+    else delete d.faturasParciais[chave];
+    return [{ op: "setFaturaParcial", chave, valor: prev }];
+  },
 
   setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean): UndoOp[] {
     const i = d.recurringPaid.findIndex((p) => p.recurringId === recurringId && p.month === month);
@@ -329,6 +338,7 @@ export const ops = {
     d.actions = [];
     d.conversa = [];
     d.faturasPagas = {};
+    d.faturasParciais = {};
     d.sugestoesIgnoradas = [];
     d.atividade = { dias: {} };
     d.settings.cartao = null;
@@ -408,6 +418,9 @@ export const ops = {
       }
       case "setFaturaPaga":
         ops.setFaturaPaga(d, op.chave, op.pago);
+        return;
+      case "setFaturaParcial":
+        ops.setFaturaParcial(d, op.chave, op.valor);
         return;
       case "setSaldos": {
         d.saldos = op.value;

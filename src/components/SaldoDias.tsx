@@ -4,6 +4,7 @@
 // no iPad e no computador. Os valores de hoje e do fim e as datas ficam fora do desenho, em texto normal.
 import { useEffect, useRef, useState } from "react";
 import { money } from "@/lib/money";
+import { ComValores } from "./Valor";
 import type { Projecao } from "@/lib/projecao";
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -69,8 +70,8 @@ export function SaldoDias({ p }: { p: Projecao }) {
       <figcaption className="sd-dica" aria-live="polite">
         {atual ? (
           <>
-            <b>{ddmm(atual.data)}: {money(atual.saldo)}</b>
-            {atual.eventos.length ? ` · ${atual.eventos.map((e) => `${e.nome} ${e.valor > 0 ? "+" : "−"}${money(Math.abs(e.valor))}`).join(", ")}` : ""}
+            <b>{ddmm(atual.data)}: <ComValores texto={money(atual.saldo)} /></b>
+            {atual.eventos.length ? <> · <ComValores texto={atual.eventos.map((e) => `${e.nome} ${e.valor > 0 ? "+" : "−"}${money(Math.abs(e.valor))}`).join(", ")} /></> : ""}
           </>
         ) : p.negativoEm ? (
           <>Fica negativo no dia {ddmm(p.negativoEm.data)}, mesmo {gastando}.{p.negativoEm.eventos.some((e) => e.valor < 0) ? " Vencem contas antes de o dinheiro entrar." : ""}</>

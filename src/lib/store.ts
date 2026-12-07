@@ -35,6 +35,7 @@ export type UndoOp =
   | { op: "setEmprestimos"; value: Emprestimo[] }
   | { op: "setCompromissos"; value: Compromisso[] }
   | { op: "setFaturaPaga"; chave: string; pago: boolean }
+  | { op: "setFaturaParcial"; chave: string; valor: number }
   | { op: "setSaldos"; value: ConferenciaSaldo[] };
 
 export interface ActionLog {
@@ -172,6 +173,8 @@ export interface Doc {
   loginFalhas: Record<string, { n: number; desde: number; bloqueadoAte?: number; /** janela própria (ms), para o limite geral */ janela?: number }>;
   /** Faturas do cartão já pagas, pelo mês do vencimento. */
   faturasPagas: Record<string, boolean>;
+  /** Parte da fatura já paga ("paguei 300 da fatura", "adiantei 34"), pela mesma chave de faturasPagas. */
+  faturasParciais?: Record<string, number>;
   /** Plano Morar Só: custos por mês e de uma vez só. */
   morar: MorarConfig;
   /** Conferências com o saldo do banco (as últimas). */
@@ -366,6 +369,7 @@ export function emptyDoc(): Doc {
     conversa: [],
     loginFalhas: {},
     faturasPagas: {},
+    faturasParciais: {},
     morar: { itens: [], mesesFolga: 6 },
     saldos: [],
     sugestoesIgnoradas: [],
@@ -393,6 +397,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     conversa: Array.isArray(d.conversa) ? d.conversa : [],
     loginFalhas: { ...(d.loginFalhas ?? {}) },
     faturasPagas: { ...(d.faturasPagas ?? {}) },
+    faturasParciais: { ...(d.faturasParciais ?? {}) },
     morar: { ...base.morar, ...(d.morar ?? {}), itens: Array.isArray(d.morar?.itens) ? d.morar!.itens : [] },
     saldos: Array.isArray(d.saldos) ? d.saldos : [],
     sugestoesIgnoradas: Array.isArray(d.sugestoesIgnoradas) ? d.sugestoesIgnoradas : [],
