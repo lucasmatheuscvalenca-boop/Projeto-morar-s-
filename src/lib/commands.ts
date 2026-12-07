@@ -4,7 +4,7 @@ import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./a
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
 import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
-import { chaveFaturaPaga, computeAll, DEVOLVIDO, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
+import { chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
@@ -523,7 +523,14 @@ function marcarRepasse(d: Doc, c: Computed, it: Extract<Intent, { kind: "repasse
 }
 
 /** Conta fixa que é a fatura do cartão ("Fatura", "Fatura Nubank", "Cartão de crédito", "Cartão Itaú"). */
-const EH_FATURA = (nome: string) => /\bfatura\b/.test(fold(nome)) || /^cartao( de credito)?( [a-z0-9]+)?$/.test(fold(nome).trim());
+const EH_FATURA = ehContaDaFatura;
+
+/** Fecha e vence muito longe um do outro ("fecha dia 3 e vence dia 2"): quase sempre uma das datas está errada. */
+function avisoDatasCartao(fechamento: number, vencimento: number): string {
+  const c = { fechamento, vencimento };
+  if (!datasDoCartaoEstranhas(c)) return "";
+  return ` Atenção: assim a fatura só vence ${diasFechaVence(c)} dias depois de fechar, e as compras de agora vão para a fatura de daqui a quase dois meses. Nos bancos ela vence uns 7 a 10 dias depois de fechar (no Nubank, 7). Confira as duas datas na fatura, no app do banco, e mande de novo: *meu cartão fecha dia __ e vence dia __*.`;
+}
 
 function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string, today: string, clt = false): Step | string {
   const taxa = d.settings.taxaComissao;
@@ -1163,7 +1170,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
             d.settings.cartoes = [...extras, cartao];
           }
           const undoC: UndoOp[] = [{ op: "setCartoes", value: antesSettings.cartoes ?? [] }];
-          let linha = `Cartão *${cartao.nome}*: fecha dia ${fech} e vence dia ${venc}.`;
+          let linha = `Cartão *${cartao.nome}*: fecha dia ${fech} e vence dia ${venc}.${avisoDatasCartao(fech, venc)}`;
           if (it.fatura) {
             undoC.push(...ops.addBill(d, { month: monthKeyOf(today), conta: "Compras no cartão até agora", tipo: "Variável", dia: parseISO(today).d, valor: it.fatura, pago: true, noCartao: true, forma: "credito", cartaoId: cartao.id, origem: source }));
             linha += ` A fatura de *${money(it.fatura)}* entra no mês em que vence.`;
@@ -1207,7 +1214,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const mesPaga = mesDaFatura(dataFatura, novo);
       // o mês em que a fatura vence já aparece (no Mês e no Plano)
       ops.ensureMonth(d, mesPaga);
-      let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} anotado: fecha dia ${fechamento} e vence dia ${vencimento}.`;
+      let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} anotado: fecha dia ${fechamento} e vence dia ${vencimento}.${avisoDatasCartao(fechamento, vencimento)}`;
       // o primeiro cartão: a fatura que estava como conta fixa sai a partir do mês em que a fatura do cartão começa
       // (senão ela contaria duas vezes)
       if (!antes && !(d.settings.cartoes ?? []).length) {

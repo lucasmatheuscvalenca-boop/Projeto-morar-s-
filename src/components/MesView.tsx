@@ -6,7 +6,7 @@ import {
 } from "@/app/actions";
 import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
 import { perguntarFechamento } from "@/lib/fechar";
-import { cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
+import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { assinaturasDoCartao } from "@/lib/assinaturas";
 import { precisaAjuste } from "@/lib/ajusteMeses";
@@ -179,7 +179,8 @@ export async function MesView({ mes }: { mes: string }) {
   const linhas: LinhaConta[] = [
     ...m.recorrentes.map((r) => ({
       chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, data: venceEm(r.recurring.dia), pago: r.pago,
-      sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, tipo: "rec" as const, id: r.recurring.id, cat: r.cat,
+      sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? (r.valor < r.previsaoFatura - 0.004 ? `resto da previsão de ${money(r.previsaoFatura)}` : "previsão do cartão") : undefined,
+      tipo: "rec" as const, id: r.recurring.id, cat: r.cat,
     })),
     ...m.avulsas.filter((b) => b.fatura || b.tipo === "Fixa" || !b.pago).map((b) => {
       const cartao = b.fatura ? (b.cartaoId ?? "principal") : undefined;
@@ -203,7 +204,7 @@ export async function MesView({ mes }: { mes: string }) {
   type ItemCat = { chave: string; nome: string; valor: number; sub: string; b?: BillView };
   const porCat = new Map<string, ItemCat[]>();
   const poe = (cat: string, it: ItemCat) => porCat.set(cat, [...(porCat.get(cat) ?? []), it]);
-  for (const r of m.recorrentes) poe(r.cat, { chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : "conta fixa" });
+  for (const r of m.recorrentes) poe(r.cat, { chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? "previsão do cartão" : "conta fixa" });
   for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: `${b.previsto && !b.pago && b.tipo === "Variável" ? "previsto" : ""}${b.previsto && !b.pago && b.tipo === "Variável" && b.dia ? " · " : ""}${b.dia ? `dia ${b.dia}` : ""}`, b });
   for (const b of m.comprasCartao) poe(b.cat, { chave: `c${b.id}`, nome: b.conta, valor: b.valor, sub: `no cartão${b.dia ? ` · dia ${b.dia}` : ""}${b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}`, b });
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
@@ -619,6 +620,9 @@ export async function MesView({ mes }: { mes: string }) {
                     </div>
                   ) : null}
                   <div className="sl"><span className="sl-n">Fecha</span><span className="sl-v num">{ddmm(x.fechaF)}</span></div>
+                  {datasDoCartaoEstranhas(x.cart) && (
+                    <Link href="/ajustes#cartao" className="sl sl-hit2"><span className="sl-n neg">Confira as datas do cartão<small>assim a fatura vence {diasFechaVence(x.cart)} dias depois de fechar; nos bancos são 7 a 10</small></span><IconChevR /></Link>
+                  )}
                   <div className="sl"><span className="sl-n">Fatura de {MES(monthLabel(addMonths(x.chaveF, 1))).toLowerCase()}<small>a seguinte</small></span><b className="sl-v num"><V v={x.proxima} /></b></div>
                 </div>
               ))

@@ -8,6 +8,7 @@ import {
 } from "./dates";
 import { categorizar, categorizarCom, type RegraCat } from "./categorias";
 import { r2 } from "./money";
+import { fold } from "./text";
 
 /** O nome que o app dá ao dinheiro de gasto que voltou ("Estorno (Uber)", "Reembolso", "Cashback"). */
 export const DEVOLVIDO = /^(Estorno|Reembolso|Cashback)\b/i;
@@ -201,6 +202,9 @@ export interface RecurringItemView {
   pago: boolean;
   status: StatusConta;
   cat: string;
+  /** a conta fixa da fatura ("Cartão de crédito"), com cartão cadastrado: é a previsão (este é o valor dela); `valor` é
+   *  o que ainda falta dela além da fatura de verdade */
+  previsaoFatura?: number;
 }
 
 export interface BillView extends Bill {
@@ -368,7 +372,48 @@ export function datasNoMes(semana: number, key: string, inicio: string): string[
   return out;
 }
 
-export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid" | "regras">, key: string, today: string): RecurringItemView[] {
+/** A conta fixa que é a fatura do cartão ("Cartão de crédito", "Fatura do cartão", "Fatura Nubank"). */
+export const ehContaDaFatura = (nome: string) => /\bfatura\b/.test(fold(nome)) || /^cartao( de credito)?( [a-z0-9]+)?$/.test(fold(nome).trim());
+
+type DsContas = Pick<Dataset, "recurring" | "recurringPaid" | "regras"> & Partial<Pick<Dataset, "settings" | "bills" | "faturasPagas">>;
+
+/**
+ * Com cartão cadastrado, a conta fixa da fatura ("Cartão de crédito 650") é só a previsão: a fatura de verdade (as compras
+ * anotadas no cartão) toma o lugar dela, senão o mês contaria as duas. Enquanto a fatura está aberta, a previsão conta só
+ * o que falta para chegar nela (o mês fica com o maior dos dois); paga, ou fechada, a fatura já é o valor certo e a
+ * previsão sai. No primeiro mês de fatura que o app conhece, a fatura pode ter só parte das compras (as de antes de o
+ * cartão ser cadastrado não estão nela): ali a previsão continua valendo até a fatura ser paga.
+ */
+function semFaturaDupla(ds: DsContas, key: string, today: string, itens: RecurringItemView[]): RecurringItemView[] {
+  if (!ds.settings || !ds.bills) return itens;
+  const ehPrevisao = (r: RecurringItemView) => r.recurring.parcelas == null && ehContaDaFatura(r.recurring.conta);
+  if (!itens.some(ehPrevisao)) return itens;
+  const cartoes = listaCartoes(ds.settings);
+  if (!cartoes.length) return itens;
+  const primeiro = cartoes.map((c) => mesDaFatura(c.desde, c)).sort()[0];
+  if (key < primeiro) return itens;
+  const paga = (c: CartaoCfg) => ds.faturasPagas?.[chaveFaturaPaga(key, c.id)] ?? false;
+  const fechada = (c: CartaoCfg) => {
+    const pf = parseISO(c.vencimento > c.fechamento ? key : addMonths(key, -1));
+    return today >= isoDate(pf.y, pf.m, Math.min(c.fechamento, daysInMonth(pf.y, pf.m)));
+  };
+  const final = cartoes.every(paga) || (key > primeiro && cartoes.every((c) => paga(c) || fechada(c)));
+  let resto = faturasDoMes({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
+  const out: RecurringItemView[] = [];
+  for (const r of itens) {
+    // a que já foi marcada como paga fica como está (foi um pagamento de verdade)
+    if (!ehPrevisao(r) || r.pago) {
+      out.push(r);
+      continue;
+    }
+    const valor = final ? 0 : r2(Math.max(0, r.valor - resto));
+    resto = Math.max(0, resto - r.valor);
+    if (valor > 0.004) out.push({ ...r, valor, previsaoFatura: r.valor });
+  }
+  return out;
+}
+
+export function recurringForMonth(ds: DsContas, key: string, today: string): RecurringItemView[] {
   const regras = ds.regras;
   const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
   const out: RecurringItemView[] = [];
@@ -393,7 +438,7 @@ export function recurringForMonth(ds: Pick<Dataset, "recurring" | "recurringPaid
       cat: r.categoria || categorizarCom(r.conta, regras),
     });
   }
-  return out;
+  return semFaturaDupla(ds, key, today, out);
 }
 
 function comparar(antes: number, agora: number): Comparacao {
@@ -450,6 +495,14 @@ export function faturasDoMes(ds: Pick<Dataset, "bills" | "settings" | "regras">,
 
 /** A marca de fatura paga: o principal usa só o mês (como sempre foi); os outros, mês e cartão. */
 export const chaveFaturaPaga = (mes: string, cartaoId: string) => (cartaoId === "principal" ? mes : `${mes}:${cartaoId}`);
+
+/** Quantos dias depois de fechar a fatura vence (fecha 26 e vence 2: uns 7; fecha 3 e vence 2: uns 29). */
+export function diasFechaVence(c: Pick<CartaoConfig, "fechamento" | "vencimento">): number {
+  return c.vencimento > c.fechamento ? c.vencimento - c.fechamento : c.vencimento + 30 - c.fechamento;
+}
+
+/** Fecha e vence com mais de 20 dias entre um e outro: quase sempre uma das datas está errada (os bancos dão 7 a 10). */
+export const datasDoCartaoEstranhas = (c: Pick<CartaoConfig, "fechamento" | "vencimento">) => diasFechaVence(c) > 20;
 
 /** Mês em que vence a fatura de uma compra feita em `data`. */
 export function mesDaFatura(data: string, cfg: Pick<CartaoConfig, "fechamento" | "vencimento">): string {

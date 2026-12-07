@@ -15,7 +15,7 @@ import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
-import { listaCartoes } from "@/lib/finance";
+import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { calcularUso } from "@/lib/redis";
 import { IconCheck } from "@/components/icons";
@@ -438,6 +438,7 @@ export default async function Ajustes() {
                 <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" defaultValue={c?.limite ? String(c.limite).replace(".", ",") : ""} placeholder="3.000,00" /></label>
               </div>
               {c && <div className="tiny muted">Valendo para compras desde {formatDate(c.desde)}.</div>}
+              {c && datasDoCartaoEstranhas(c) && <div className="small neg" role="note">Assim a fatura só vence {diasFechaVence(c)} dias depois de fechar, e as compras de agora vão para a fatura de daqui a quase dois meses. Nos bancos ela vence uns 7 a 10 dias depois de fechar (no Nubank, 7). Confira as duas datas na fatura, no app do banco.</div>}
               <div className="btns">
                 <button className="btn primary small">Salvar</button>
                 {c && <button className="btn small danger" name="desligar" value="1">{id === "principal" ? "Desligar" : "Tirar este cartão"}</button>}
