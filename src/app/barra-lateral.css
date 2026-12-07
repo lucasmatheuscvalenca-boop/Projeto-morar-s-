@@ -1,0 +1,233 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Barra lateral flutuante (computador), carinha do banqueiro, foto do perfil
+   e a barra de baixo de vidro (celular e iPad). Vem por último: manda nas regras antigas.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --vidro: rgba(255, 255, 255, 0.64);
+  --vidro-forte: rgba(255, 255, 255, 0.86);
+  --vidro-barra: rgba(255, 255, 255, 0.88);
+  --vidro-borda: rgba(124, 92, 255, 0.16);
+  --vidro-ativo: rgba(124, 92, 255, 0.13);
+  --vidro-hover: rgba(124, 92, 255, 0.07);
+  --vidro-sombra: 0 26px 50px -14px rgba(52, 32, 140, 0.2), 0 2px 8px rgba(52, 32, 140, 0.06);
+  --brilho-1: rgba(124, 92, 255, 0.16);
+  --brilho-2: rgba(255, 154, 213, 0.13);
+}
+:root[data-theme="escuro"] {
+  --vidro: rgba(30, 27, 44, 0.62);
+  --vidro-forte: rgba(40, 36, 58, 0.82);
+  --vidro-barra: rgba(30, 28, 42, 0.88);
+  --vidro-borda: rgba(166, 146, 255, 0.17);
+  --vidro-ativo: rgba(143, 117, 255, 0.24);
+  --vidro-hover: rgba(143, 117, 255, 0.11);
+  --vidro-sombra: 0 26px 50px -14px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --brilho-1: rgba(124, 92, 255, 0.24);
+  --brilho-2: rgba(255, 110, 190, 0.09);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) {
+    --vidro: rgba(30, 27, 44, 0.62);
+    --vidro-forte: rgba(40, 36, 58, 0.82);
+    --vidro-barra: rgba(30, 28, 42, 0.88);
+    --vidro-borda: rgba(166, 146, 255, 0.17);
+    --vidro-ativo: rgba(143, 117, 255, 0.24);
+    --vidro-hover: rgba(143, 117, 255, 0.11);
+    --vidro-sombra: 0 26px 50px -14px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --brilho-1: rgba(124, 92, 255, 0.24);
+    --brilho-2: rgba(255, 110, 190, 0.09);
+  }
+}
+
+/* ───── a carinha ───── */
+.carinha { display: inline-grid; place-items: center; flex: none; border-radius: 50%; box-shadow: 0 6px 16px -5px rgba(124, 92, 255, 0.6); }
+.carinha > svg { display: block; overflow: visible; width: 100% !important; height: 100% !important; }
+.carinha .cr-olhos { transform: translate(var(--ox, 0px), var(--oy, 0px)); transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.carinha[data-parado] .cr-olhos { transition-duration: 0.9s; }
+.carinha .cr-olho { transform-box: fill-box; transform-origin: center; transition: transform 0.07s ease-in; }
+.carinha[data-piscar] .cr-olho { transform: scaleY(0.1); }
+.carinha[data-pulo] { animation: cr-pulo 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes cr-pulo {
+  0% { transform: none; }
+  35% { transform: translate(var(--hx, 0px), var(--hy, 0px)) scale(1.12); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carinha[data-pulo] { animation: none; }
+  .carinha .cr-olhos, .carinha .cr-olho { transition: none; }
+}
+
+/* ───── foto do perfil (ou a inicial) ───── */
+.avatar { display: block; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px rgba(124, 92, 255, 0.35); }
+.avatar.ini { display: grid; place-items: center; background: linear-gradient(140deg, #B9A8FF, #7C5CFF 58%, #5B3FD9); color: #FFFFFF; font-weight: 700; line-height: 1; }
+
+/* ───── cabeçalho da conversa: a carinha no lugar do anel ───── */
+.conv-topo .av-carinha { flex: none; }
+dialog.folha.conversa .conv-topo .carinha { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55), 0 6px 16px -5px rgba(0, 0, 0, 0.35); }
+
+/* ───── menu ⋯ (celular e iPad): o perfil no alto ───── */
+.menu-perfil { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 2px 0 10px; border-radius: 14px; background: var(--sheet-field); color: var(--text); }
+.menu-perfil b { display: block; font-size: 17px; font-weight: 600; }
+.menu-perfil small { display: block; font-size: 13.5px; color: var(--muted); }
+.menu-perfil > svg { width: 16px; height: 16px; color: var(--ring); flex: none; }
+.menu-perfil:active { background: var(--press); }
+
+/* ───── barra de baixo (celular e iPad): vidro, e a carinha no meio ───── */
+.tabbar {
+  background: var(--vidro-barra);
+  -webkit-backdrop-filter: blur(22px) saturate(1.8);
+  backdrop-filter: blur(22px) saturate(1.8);
+  border: 1px solid var(--vidro-borda);
+  box-shadow: 0 16px 36px -12px rgba(40, 24, 110, 0.28), 0 2px 6px rgba(40, 24, 110, 0.06);
+}
+.tabbar a.on { background: var(--vidro-ativo); color: var(--accent-ink); }
+.tabbar .anotar .mais { position: relative; width: 50px; height: 50px; margin: -3px 0 0; background: none; box-shadow: none; display: grid; place-items: center; }
+.tabbar .anotar .anotar-mais { position: absolute; right: -2px; bottom: -1px; width: 19px; height: 19px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); color: var(--tint-ink); box-shadow: 0 0 0 2px var(--surface); }
+.tabbar .anotar .mais .anotar-mais svg { width: 11px; height: 11px; }
+.tabbar .anotar:active .carinha { transform: scale(0.94); }
+
+/* ───── computador: a barra lateral flutuante ───── */
+@media (min-width: 1101px) {
+  :root { --side-w: 248px; --side-m: 12px; --rail-w: 356px; }
+  :root[data-lateral="fechada"] { --side-w: 66px; }
+
+  .side {
+    left: calc(var(--side-m) + env(safe-area-inset-left)); top: var(--side-m); bottom: var(--side-m);
+    width: var(--side-w);
+    padding: 12px 10px 10px; gap: 2px;
+    border-radius: 26px;
+    background: var(--vidro);
+    -webkit-backdrop-filter: blur(24px) saturate(1.7);
+    backdrop-filter: blur(24px) saturate(1.7);
+    border: 1px solid var(--vidro-borda);
+    box-shadow: var(--vidro-sombra);
+    overflow: visible;
+    transition: width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  body:has(.side) .app-main { margin-left: calc(var(--side-w) + var(--side-m)); }
+
+  .side-topo { padding: 0 0 10px 10px; min-height: 40px; }
+  .side-topo .marca { padding: 0; }
+  .side-topo .side-recolher { margin: 0; }
+  .side-recolher { width: 30px; height: 30px; border-radius: 50%; background: var(--vidro-forte); border: 1px solid var(--vidro-borda); color: var(--muted); }
+  .side-recolher svg { width: 15px; height: 15px; transition: transform 0.22s; }
+  .side-recolher:hover { color: var(--text); background: var(--vidro-forte); box-shadow: 0 4px 12px -4px rgba(52, 32, 140, 0.3); }
+
+  /* "Pergunte ao banqueiro": a carinha abre a conversa ao lado */
+  .side-ask {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px;
+    padding: 0 8px 0 8px; margin: 0 0 6px;
+    border-radius: 18px; border: 1px solid var(--vidro-borda); background: var(--vidro-forte);
+    color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer;
+    transition: background 0.15s, box-shadow 0.15s;
+  }
+  .side-ask:hover { box-shadow: 0 8px 20px -8px rgba(124, 92, 255, 0.55); }
+  .side-ask .ask-txt { flex: 1; min-width: 0; line-height: 1.2; }
+  .side-ask .ask-txt b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-ask .ask-txt small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-ask kbd { font: 600 10.5px/1 var(--font); color: var(--muted); background: var(--fill); border-radius: 6px; padding: 4px 5px; flex: none; letter-spacing: 0.02em; }
+  :root:not([data-conversa="fechada"]) .side-ask { background: var(--vidro-ativo); border-color: transparent; }
+
+  .side-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 1px; }
+  .side-nav::-webkit-scrollbar { display: none; }
+  .side-tit { display: block; padding: 14px 12px 5px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .side-tit:first-child { padding-top: 6px; }
+  .side-nav a, .side-pe > a {
+    display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px;
+    border-radius: 13px; font-size: 15px; color: var(--text); flex: none;
+  }
+  .side-nav a svg, .side-pe > a svg { width: 20px; height: 20px; color: var(--muted); flex: none; }
+  .side-nav a.on, .side-nav a[aria-current="page"], .side-pe > a.on { background: var(--vidro-ativo); color: var(--accent-ink); font-weight: 600; box-shadow: none; }
+  .side-nav a.on svg, .side-pe > a.on svg { color: var(--accent-ink); }
+  .side-nav a:not(.on):hover, .side-pe > a:not(.on):hover { background: var(--vidro-hover); }
+
+  /* o pé: Ajustes e o perfil (foto, nome e o ⋯) */
+  .side-pe { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; margin-top: 6px; border-top: 1px solid var(--vidro-borda); }
+  .side-perfil { position: relative; margin-top: 4px; }
+  .side-perfil > summary {
+    list-style: none; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 0 6px 0 8px;
+    border-radius: 17px; cursor: pointer; background: var(--vidro-forte); border: 1px solid var(--vidro-borda);
+  }
+  .side-perfil > summary::-webkit-details-marker { display: none; }
+  .side-perfil > summary::marker { content: ""; }
+  .side-perfil > summary:hover, .side-perfil[open] > summary { background: var(--vidro-ativo); }
+  .pf-nome { flex: 1; min-width: 0; line-height: 1.25; }
+  .pf-nome b { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pf-nome small { display: block; font-size: 12px; color: var(--muted); }
+  .pf-mais { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--muted); flex: none; }
+  .pf-mais svg { width: 18px; height: 18px; }
+  .pf-menu {
+    position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 40;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px;
+    border-radius: 16px; background: var(--surface); border: var(--borda);
+    box-shadow: 0 18px 40px -10px rgba(20, 14, 60, 0.3);
+    animation: pf-abre 0.14s ease-out;
+  }
+  @keyframes pf-abre { from { opacity: 0; transform: translateY(4px); } }
+  .pf-menu a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 10px; font-size: 14.5px; color: var(--text); }
+  .pf-menu a:hover { background: var(--fill); }
+  .pf-menu svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+  .pf-menu .pf-sair, .pf-menu .pf-sair svg { color: var(--bad); }
+
+  /* o nome de cada item quando o menu está recolhido */
+  .side-dica {
+    position: fixed; left: calc(var(--side-m) + var(--side-w) + 10px + env(safe-area-inset-left)); z-index: 60;
+    transform: translateY(-50%); padding: 6px 10px; border-radius: 9px;
+    background: var(--text); color: var(--page); font-size: 13px; font-weight: 600; white-space: nowrap;
+    pointer-events: none; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+    animation: dica-in 0.12s ease-out;
+  }
+  @keyframes dica-in { from { opacity: 0; transform: translate(-4px, -50%); } }
+
+  /* recolhido: só os ícones, numa pílula */
+  :root[data-lateral="fechada"] .side { padding: 10px 8px 8px; align-items: stretch; }
+  :root[data-lateral="fechada"] .side .rot { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  :root[data-lateral="fechada"] .side .marca { display: none; }
+  :root[data-lateral="fechada"] .side-topo { justify-content: center; padding: 0 0 8px; min-height: 0; }
+  :root[data-lateral="fechada"] .side-recolher svg { transform: rotate(180deg); }
+  :root[data-lateral="fechada"] .side-ask { justify-content: center; padding: 0; border-color: transparent; background: none; min-height: 50px; margin-bottom: 2px; }
+  :root[data-lateral="fechada"] .side-ask:hover { box-shadow: none; }
+  :root[data-lateral="fechada"] .side-ask .carinha { width: 38px !important; height: 38px !important; }
+  :root[data-lateral="fechada"] .side-nav a, :root[data-lateral="fechada"] .side-pe > a { justify-content: center; padding: 0; width: 46px; min-height: 44px; margin: 0 auto; }
+  :root[data-lateral="fechada"] .side-tit { font-size: 0; padding: 0; height: 1px; margin: 8px 12px; background: var(--vidro-borda); }
+  :root[data-lateral="fechada"] .side-perfil > summary { justify-content: center; padding: 0; background: none; border-color: transparent; min-height: 50px; }
+  :root[data-lateral="fechada"] .pf-menu { right: auto; width: 210px; }
+
+  /* a conversa ao lado: o mesmo vidro, flutuando à direita */
+  .rail {
+    top: var(--side-m); right: calc(var(--side-m) + env(safe-area-inset-right)); bottom: var(--side-m);
+    width: var(--rail-w); padding-right: 0;
+    border-radius: 26px;
+    background: var(--vidro);
+    -webkit-backdrop-filter: blur(24px) saturate(1.7);
+    backdrop-filter: blur(24px) saturate(1.7);
+    border: 1px solid var(--vidro-borda);
+    box-shadow: var(--vidro-sombra);
+    overflow: hidden;
+  }
+  body:has(.rail) .app-main { margin-right: calc(var(--rail-w) + var(--side-m)); }
+  .rail .conv-topo { padding: 14px 12px 12px 14px; background: none; border-bottom: 1px solid var(--vidro-borda); }
+  .rail .conv-topo .ib { background: var(--vidro-forte); }
+}
+
+/* iPad deitado (tela larga com toque): sem a barra lateral nem a conversa ao lado; a barra de baixo manda */
+@media (min-width: 1101px) and (pointer: coarse) {
+  body:has(.side) .app-main { margin-left: 0; }
+}
+
+/* computador com mouse: um brilho violeta bem leve no fundo, que aparece através do vidro */
+@media (min-width: 1101px) and (hover: hover) and (pointer: fine) {
+  body {
+    background:
+      radial-gradient(62vw 72vh at -10% -14%, var(--brilho-1), transparent 62%),
+      radial-gradient(52vw 62vh at 110% 114%, var(--brilho-2), transparent 60%),
+      var(--page);
+    background-attachment: fixed;
+  }
+}
+
+/* ───── Ajustes: a foto do perfil ───── */
+.foto-perfil { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 2px 0 6px; }
+.foto-acoes { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.foto-acoes .btn { display: inline-flex; align-items: center; gap: 8px; }
+.foto-acoes .btn svg { width: 18px; height: 18px; }

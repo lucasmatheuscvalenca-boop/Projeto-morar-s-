@@ -719,6 +719,28 @@ export async function saveLembretesAction(f: FormData) {
   done();
 }
 
+/** O nome do perfil: como o banqueiro chama a pessoa (o mesmo apelido do "me chama de..."). */
+export async function salvarApelidoAction(f: FormData) {
+  const apelido = str(f, "apelido").replace(/[*_~`<>]/g, "").trim().slice(0, 30);
+  await mutate((d) => {
+    d.apelido = apelido || undefined;
+  });
+  done();
+}
+
+/** Foto do perfil (já reduzida no aparelho). Vazia: tira a foto. */
+export async function salvarFotoAction(dados: string): Promise<{ erro?: string }> {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return { erro: "Entre de novo para trocar a foto." };
+  const { fotoValida } = await import("@/lib/foto");
+  if (dados && !fotoValida(dados)) return { erro: "Não deu para usar essa imagem. Tente outra foto (JPG ou PNG)." };
+  await mutate((d) => {
+    d.foto = dados ? { dados, em: new Date().toISOString() } : undefined;
+  });
+  done();
+  return {};
+}
+
 /** Calendário assinado (iPhone, Mac, Google Agenda): cria ou troca o link pessoal. */
 export async function gerarCalendarioAction() {
   const uid = await usuarioAtual();

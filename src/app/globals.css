@@ -1075,7 +1075,6 @@ span.tick { cursor: default; }
   :root[data-lateral="fechada"] .side .marca { display: none; }
   :root[data-lateral="fechada"] .side-topo { justify-content: center; width: 100%; }
   :root[data-lateral="fechada"] .side-nav a, :root[data-lateral="fechada"] .side-conv { justify-content: center; padding: 0; width: 46px; }
-  :root[data-lateral="fechada"] .side-nav a > span, :root[data-lateral="fechada"] .side-conv > span { display: none; }
   .wrap { max-width: 780px; }
 }
 @media (min-width: 1101px) {

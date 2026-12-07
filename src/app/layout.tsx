@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ADMIN, BLOQUEADO, usuarioAtual } from "@/lib/store";
+import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, usuarioAtual } from "@/lib/store";
+import { versaoDaFoto } from "@/lib/foto";
 import { COOKIE } from "@/lib/auth";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
@@ -19,6 +20,7 @@ import "./globals.css";
 import "./tema-conversa.css";
 import "./mes-celular.css";
 import "./telas-celular.css";
+import "./barra-lateral.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
@@ -59,11 +61,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (!logado && jar.get(COOKIE)?.value) redirect("/sair");
   const whatsapp = uid === ADMIN;
   const casa = logado ? await temCasa().catch(() => false) : false;
+  // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)
+  let perfil = { nome: "Você", foto: null as string | null };
+  if (logado) {
+    const doc = await readDoc().catch(() => null);
+    const nome = doc?.apelido || (uid === ADMIN ? "" : (await listarUsuarios().catch(() => [])).find((u) => u.id === uid)?.nome) || "Você";
+    perfil = { nome, foto: doc?.foto ? `/api/foto?v=${versaoDaFoto(doc.foto.em)}` : null };
+  }
   return (
     <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined}>
       <body>
         {/* sem sessão (tela de entrada): sem menu e sem conversa */}
-        {logado && <Nav whatsapp={whatsapp} casa={casa} />}
+        {logado && <Nav whatsapp={whatsapp} casa={casa} perfil={perfil} />}
         <div className="app-main">{children}</div>
         {logado && <Rail whatsapp={whatsapp} />}
         <SwRegister />

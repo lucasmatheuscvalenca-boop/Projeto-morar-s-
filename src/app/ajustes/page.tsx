@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarMesAction } from "@/app/actions";
+import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarMesAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -24,6 +24,8 @@ import { resumoDoDia } from "@/lib/lembretes";
 import { COTA_GRATIS, enviadasNoMes, LIMITE_AVISOS_MES } from "@/lib/zapAvisos";
 import { previaFechamento } from "@/lib/resumoZap";
 import { ImportForm } from "./ImportForm";
+import { FotoPerfil } from "./FotoPerfil";
+import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AjIc } from "@/components/AjIc";
@@ -68,6 +70,7 @@ export default async function Ajustes() {
   const clt = perfil === "clt";
   const pessoas = admin ? doc.usuarios ?? [] : [];
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
+  const nomePerfil = doc.apelido || eu?.nome || "Você";
   const saude = doc.saude ?? {};
   const zapNoMes = enviadasNoMes(doc);
   const previaSemana = admin && waConectado ? await previaFechamento().catch(() => null) : null;
@@ -100,6 +103,15 @@ export default async function Ajustes() {
       <AjustesNav />
       <div>
       <div className="blocos">
+
+      <details className="bloco" id="perfil"><summary><AjIc n="perfil" /><span>Seu perfil</span><span className="dir">{doc.foto ? "com foto" : "sem foto"}</span></summary><div className="dentro">
+        <FotoPerfil foto={doc.foto ? `/api/foto?v=${versaoDaFoto(doc.foto.em)}` : null} nome={nomePerfil} />
+        <form action={salvarApelidoAction} className="row" style={{ alignItems: "end", flexWrap: "wrap" }}>
+          <label className="field grow"><span>Seu nome (é assim que o banqueiro te chama)</span><input className="input" name="apelido" defaultValue={doc.apelido ?? ""} placeholder={eu?.nome ?? "seu nome ou apelido"} maxLength={30} /></label>
+          <button className="btn small">Salvar</button>
+        </form>
+        <div className="small muted">A foto aparece só para você, no menu do app. Ela fica pequena e guardada junto com os seus dados.</div>
+      </div></details>
 
       <details className="bloco" id="aparencia"><summary><AjIc n="aparencia" /><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
         <div className="opcoes">
@@ -182,7 +194,6 @@ export default async function Ajustes() {
                 <option value="off">Não mandar</option>
               </select>
             </label>
-            <label className="field"><span>Como o banqueiro te chama</span><input className="input" name="apelido" defaultValue={doc.apelido ?? ""} placeholder="seu nome ou apelido" maxLength={30} /></label>
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">

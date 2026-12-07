@@ -38,7 +38,16 @@ export function AjustesNav() {
     modo();
     if (!mq.matches && location.hash) abrir(location.hash.slice(1), true);
     mq.addEventListener("change", modo);
-    return () => mq.removeEventListener("change", modo);
+    // já nos Ajustes e veio um link para um bloco (ex.: "Trocar a foto", no menu): abre esse bloco
+    const hash = () => {
+      const alvo = location.hash.slice(1);
+      if (blocos.some((b) => b.id === alvo)) abrir(alvo, true);
+    };
+    window.addEventListener("hashchange", hash);
+    return () => {
+      mq.removeEventListener("change", modo);
+      window.removeEventListener("hashchange", hash);
+    };
   }, []);
 
   if (!itens.length) return <nav className="ajustes-nav" aria-label="Índice dos ajustes" />;

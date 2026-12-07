@@ -135,6 +135,11 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   useEffect(() => {
     setToque(window.matchMedia("(pointer: coarse)").matches);
     const f = (e: Event) => {
+      // no computador a conversa estava escondida ao lado: ao aparecer, vai para a última mensagem
+      window.setTimeout(() => {
+        const el = lista.current;
+        if (el) el.scrollTop = el.scrollHeight;
+      }, 60);
       const texto = (e as CustomEvent<{ texto?: string } | undefined>).detail?.texto;
       if (texto) {
         escrever(texto, false);

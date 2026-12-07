@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 const traco = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, viewBox: "0 0 24 24" };
 
 const DESENHOS: Record<string, ReactNode> = {
+  perfil: (<><circle cx="12" cy="9" r="3.6" /><path d="M5 20c1.3-3.1 3.9-4.7 7-4.7s5.7 1.6 7 4.7" /></>),
   aparencia: (<><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>),
   pessoas: (<><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><circle cx="17" cy="10" r="2.5" /><path d="M16.5 14.6a4.5 4.5 0 0 1 4 4.4" /></>),
   conta: (<><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>),

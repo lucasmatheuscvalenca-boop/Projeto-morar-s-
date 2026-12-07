@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { SairLink } from "./Sair";
-import { IconAgenda, IconAjustes, IconBusca, IconCasa, IconChat, IconChevR, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconResumo, IconSair } from "./icons";
+import { IconAgenda, IconAjustes, IconBusca, IconCamera, IconCasa, IconChevL, IconChevR, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconPontos, IconResumo, IconSair } from "./icons";
 import { marcarTela } from "./TopoBotoes";
 import { Lancar } from "./Lancar";
-import { Anel, Logo } from "./Marca";
+import { Logo } from "./Marca";
+import { Carinha } from "./Carinha";
 import { MODELO_CADASTRO } from "@/lib/modelo";
 
 type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
@@ -42,6 +43,31 @@ const MAIS: Item[] = [
   { href: "/ajustes", label: "Ajustes", icon: <IconAjustes />, match: (p) => p.startsWith("/ajustes") },
 ];
 
+const AJUSTES = MAIS[MAIS.length - 1];
+
+/** O link para a foto do perfil: se já está nos Ajustes, só abre o bloco (sem recarregar a tela). */
+function irParaPerfil(e: { preventDefault: () => void }) {
+  if (location.pathname !== "/ajustes") return;
+  e.preventDefault();
+  history.replaceState(null, "", "/ajustes#perfil");
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/** Quem está usando: o nome (ou apelido) e a foto do perfil, se tiver. */
+export type Perfil = { nome: string; foto: string | null };
+
+/** A foto do perfil, ou a inicial do nome numa bolinha violeta. */
+function Avatar({ perfil, tamanho = 34 }: { perfil: Perfil; tamanho?: number }) {
+  if (perfil.foto)
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className="avatar" src={perfil.foto} alt="" width={tamanho} height={tamanho} style={{ width: tamanho, height: tamanho }} />;
+  return (
+    <span className="avatar ini" style={{ width: tamanho, height: tamanho, fontSize: Math.round(tamanho * 0.42) }} aria-hidden="true">
+      {(perfil.nome.trim()[0] || "?").toUpperCase()}
+    </span>
+  );
+}
+
 /** Computador (tela larga e mouse): a conversa fica aberta ao lado. No iPad ela abre por cima, pelo Anotar. */
 const CONVERSA_AO_LADO = "(min-width: 1101px) and (hover: hover) and (pointer: fine)";
 
@@ -51,7 +77,7 @@ const semMenu = (p: string) => p.startsWith("/login") || p.startsWith("/privacid
 function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsapp?: boolean }) {
   return (
     <div className="conv-topo">
-      <span className="av" aria-hidden="true"><Anel tamanho={22} /></span>
+      <Carinha tamanho={36} className="av-carinha" />
       <div className="grow">
         <b>Seu banqueiro</b>
         <span>{whatsapp ? "no WhatsApp e aqui no app" : "aqui no app"}</span>
@@ -74,17 +100,52 @@ function focarCaixa(d: HTMLDialogElement | null) {
  * Navegação do app. Celular em pé: abas embaixo. Celular deitado: abas na lateral.
  * iPad deitado e computador: menu lateral. A conversa abre numa folha (ou fica fixa à direita nas telas largas).
  */
-export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /** mostra "Contas da casa" (quando há duas pessoas) */ casa?: boolean }) {
+export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", foto: null } }: { whatsapp?: boolean; /** mostra "Contas da casa" (quando há duas pessoas) */ casa?: boolean; perfil?: Perfil }) {
   const path = usePathname() || "/";
   const dlg = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
+  const perfilMenu = useRef<HTMLDetailsElement>(null);
+  const lado = useRef<HTMLElement>(null);
   const [aberto, setAberto] = useState(false);
+  // o atalho da conversa no teclado: ⌘J no Mac, Ctrl J no resto (só aparece depois de saber o aparelho)
+  const [atalho, setAtalho] = useState<string | null>(null);
+  // o nome de cada item quando o menu está recolhido (só os ícones): aparece ao lado, ao passar o mouse
+  const [dica, setDica] = useState<{ texto: string; top: number } | null>(null);
   const mais = MAIS.filter((it) => casa || it.href !== "/casa");
+  const organizar = mais.filter((it) => it.href !== AJUSTES.href);
   // cada troca de tela conta para a seta de voltar; e o menu "⋯" fecha ao trocar
   useEffect(() => {
     marcarTela();
     menu.current?.close();
+    if (perfilMenu.current) perfilMenu.current.open = false;
+    setDica(null);
   }, [path]);
+  useEffect(() => {
+    setAtalho(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘J" : "Ctrl J");
+    // ⌘J (ou Ctrl J): abre a conversa com o banqueiro, de qualquer tela
+    const tecla = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("mb:conversa"));
+      }
+    };
+    // o menu do perfil fecha ao clicar fora dele ou com Esc
+    const fora = (e: PointerEvent) => {
+      const d = perfilMenu.current;
+      if (d?.open && !d.contains(e.target as Node)) d.open = false;
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && perfilMenu.current?.open) perfilMenu.current.open = false;
+    };
+    window.addEventListener("keydown", tecla);
+    window.addEventListener("keydown", esc);
+    window.addEventListener("pointerdown", fora);
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      window.removeEventListener("keydown", esc);
+      window.removeEventListener("pointerdown", fora);
+    };
+  }, []);
   useEffect(() => {
     const f = () => menu.current?.showModal();
     window.addEventListener("mb:menu", f);
@@ -131,34 +192,90 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
     focarCaixa(dlg.current);
     setAberto(true);
   };
+  // no computador, a carinha do menu abre e fecha a conversa ao lado
+  const alternarConversa = () => {
+    if (window.matchMedia(CONVERSA_AO_LADO).matches && !conversaFechada()) guardarPainel("conversa", true);
+    else abrir();
+  };
+  const recolhido = () => document.documentElement.dataset.lateral === "fechada";
+  const mostrarDica = (e: ReactPointerEvent | FocusEvent) => {
+    const alvo = (e.target as HTMLElement).closest<HTMLElement>("[data-dica]");
+    if (!alvo || !recolhido() || !lado.current?.contains(alvo)) return setDica(null);
+    const r = alvo.getBoundingClientRect();
+    setDica({ texto: alvo.dataset.dica ?? "", top: r.top + r.height / 2 });
+  };
   const link = (it: Item) => (
-    <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} aria-current={it.match(path) ? "page" : undefined}>
+    <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} aria-current={it.match(path) ? "page" : undefined} data-dica={it.label}>
       {it.icon}
-      <span>{it.label}</span>
+      <span className="rot">{it.label}</span>
     </Link>
   );
 
   return (
     <>
-      <aside className="side" aria-label="Menu">
+      <aside className="side" aria-label="Menu" ref={lado} onPointerOver={mostrarDica} onPointerLeave={() => setDica(null)} onFocus={mostrarDica} onBlur={() => setDica(null)}>
         <div className="side-topo">
           <Link href="/" className="marca" aria-label="Meu Banqueiro, início">
-            <Logo altura={30} />
+            <Logo altura={26} />
           </Link>
-          <button type="button" className="side-recolher" onClick={() => guardarPainel("lateral", document.documentElement.dataset.lateral !== "fechada")} aria-label="Recolher ou abrir o menu" title="Recolher ou abrir o menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></svg>
+          <button
+            type="button"
+            className="side-recolher"
+            onClick={() => {
+              setDica(null);
+              guardarPainel("lateral", !recolhido());
+            }}
+            aria-label="Recolher ou abrir o menu"
+            data-dica="Abrir o menu"
+          >
+            <IconChevL />
           </button>
         </div>
-        <nav className="side-nav">
+        <button type="button" className="side-ask" onClick={alternarConversa} data-dica={atalho ? `Pergunte ao banqueiro (${atalho})` : "Pergunte ao banqueiro"}>
+          <Carinha tamanho={32} />
+          <span className="rot ask-txt">
+            <b>Seu banqueiro</b>
+            <small>pergunte ou anote</small>
+          </span>
+          {atalho && <kbd className="rot">{atalho}</kbd>}
+        </button>
+        <nav className="side-nav" aria-label="Telas">
+          <span className="side-tit">Dinheiro</span>
           {ABAS.map(link)}
-          {mais.map(link)}
-          {/* <a> comum (não Link): o Link carrega a página antes do toque e isso já encerraria a sessão */}
-          <SairLink className="side-sair"><IconSair /><span>Sair</span></SairLink>
-          <button type="button" className="side-conv" onClick={abrir}>
-            <IconChat />
-            <span>Banqueiro</span>
-          </button>
+          <span className="side-tit">Organizar</span>
+          {organizar.map(link)}
         </nav>
+        <div className="side-pe">
+          {link(AJUSTES)}
+          <details className="side-perfil" ref={perfilMenu}>
+            <summary data-dica={perfil.nome} aria-label={`${perfil.nome}: perfil e sair`}>
+              <Avatar perfil={perfil} />
+              <span className="rot pf-nome">
+                <b>{perfil.nome}</b>
+                <small>Perfil e foto</small>
+              </span>
+              <span className="rot pf-mais" aria-hidden="true"><IconPontos /></span>
+            </summary>
+            <div className="pf-menu">
+              <Link
+                href="/ajustes#perfil"
+                onClick={(e) => {
+                  irParaPerfil(e);
+                  if (perfilMenu.current) perfilMenu.current.open = false;
+                }}
+              >
+                <IconCamera /><span>{perfil.foto ? "Trocar a foto" : "Pôr uma foto"}</span></Link>
+              <Link href="/ajustes"><IconAjustes /><span>Ajustes</span></Link>
+              {/* <a> comum (não Link): o Link carrega a página antes do toque e isso já encerraria a sessão */}
+              <SairLink className="pf-sair"><IconSair /><span>Sair</span></SairLink>
+            </div>
+          </details>
+        </div>
+        {dica && (
+          <span className="side-dica" style={{ top: dica.top }} role="tooltip">
+            {dica.texto}
+          </span>
+        )}
       </aside>
 
       <nav className="tabbar" aria-label="Abas">
@@ -166,7 +283,10 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
         {/* Anotar: o botão verde no centro (abre a conversa com o banqueiro) */}
         <button type="button" className="anotar" onClick={abrir} aria-label="Anotar um gasto na conversa">
           <span className="mais" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            <Carinha tamanho={46} />
+            <i className="anotar-mais">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 6v12M6 12h12" /></svg>
+            </i>
           </span>
           <span>Anotar</span>
         </button>
@@ -183,6 +303,21 @@ export function Nav({ whatsapp = true, casa = false }: { whatsapp?: boolean; /**
       >
         <div className="folha-corpo">
           <div className="folha-grab" />
+          <Link
+            href="/ajustes#perfil"
+            className="menu-perfil"
+            onClick={(e) => {
+              irParaPerfil(e);
+              menu.current?.close();
+            }}
+          >
+            <Avatar perfil={perfil} tamanho={44} />
+            <span className="grow">
+              <b>{perfil.nome}</b>
+              <small>{perfil.foto ? "Trocar a foto" : "Pôr uma foto no perfil"}</small>
+            </span>
+            <IconChevR />
+          </Link>
           <nav className="menu-lista" aria-label="Mais opções">
             {mais.map((it) => (
               <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} onClick={() => menu.current?.close()}>

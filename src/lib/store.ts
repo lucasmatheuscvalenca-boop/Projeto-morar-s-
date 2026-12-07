@@ -159,6 +159,8 @@ export interface Doc {
   };
   /** Como o banqueiro chama a pessoa ("me chama de Rê"). */
   apelido?: string;
+  /** Foto do perfil (pequena, já reduzida no aparelho): aparece no menu. `em` muda a cada troca (o endereço da foto muda junto). */
+  foto?: { dados: string; em: string };
   /** Quando a pessoa recebeu as boas-vindas no WhatsApp (o primeiro oi tem vídeo e botões; os outros, uma linha). */
   zapBoasVindas?: string;
   /** Quando a pessoa recebeu o vídeo de apresentação (no primeiro oi ou depois da resposta da próxima mensagem). */
