@@ -95,10 +95,11 @@ test("Pela conversa: empréstimo com baixa, não vira ganho, e o saldo dia a dia
     assert.match(semSaldo.reply, /preciso do saldo do banco uma vez/);
     await runText("saldo 1000", { source: "app", today: T });
     const p = await runText("como fica meu saldo até o fim do mês?", { source: "app", today: T });
-    // hoje 1000; dia 15 sai o aluguel; dia 20 entra o salário; nos 21 dias seguintes sai o livre do mês
-    // (3000 − 1200 − 200 − 900 de guardar = 700) repartido: R$ 33,33 por dia; termina com 1000 + 3000 − 1200 − 700
-    assert.match(p.reply, /15\/12: Aluguel −R\$\s?1\.200,00 → -R\$\s?366,67/);
-    assert.match(p.reply, /gastando só o livre \(R\$\s?33,33 por dia\), fica negativo no dia 15\/12, quando vencem contas antes de o dinheiro entrar. O mais apertado é 19\/12: -R\$\s?500,00/);
+    // hoje 1000; dia 15 sai o aluguel (1200) antes de o salário cair, dia 20: até lá não sobra nada por dia na conta
+    // (o aperto), e o livre do mês (3000 − 1200 − 200 − 900 de guardar = 700) se reparte do dia 20 em diante
+    assert.match(p.reply, /15\/12: Aluguel −R\$\s?1\.200,00 → -R\$\s?200,00/);
+    assert.match(p.reply, /20\/12: Salário \+R\$\s?3\.000,00 → R\$\s?2\.741,67/);
+    assert.match(p.reply, /mesmo sem gastar mais nada, fica negativo no dia 15\/12, quando vencem contas antes de o dinheiro entrar. O mais apertado é 15\/12: -R\$\s?200,00/);
 
     const a = await runText("emprestei 200 pra Ana, ela devolve dia 20", { source: "app", today: T });
     assert.match(a.reply, /\*Ana\* te deve \*R\$\s?200,00\*, devolve dia 20\/12/);

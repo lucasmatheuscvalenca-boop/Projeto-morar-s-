@@ -43,7 +43,7 @@ export function SaldoDias({ p }: { p: Projecao }) {
     const i = Math.round(((px - ml) / (W - ml - mr)) * (n - 1));
     setSel(Math.max(0, Math.min(n - 1, i)));
   };
-  const gastando = p.porDia > 0 ? `gastando só o livre (${money(p.porDia)} por dia)` : "sem gastar mais nada";
+  const gastando = p.porDia <= 0 ? "sem gastar mais nada" : p.aperto ? `gastando só o de cada dia (${money(p.porDia)} por dia até o dinheiro cair, dia ${p.aperto.entra})` : `gastando só o livre (${money(p.porDia)} por dia)`;
   return (
     <figure className="grafico-livre saldo-dias" aria-label={`Saldo na conta até o fim do mês: termina com ${money(p.fim.saldo)}; o dia mais apertado é ${ddmm(p.menor.data)} com ${money(p.menor.saldo)}`}>
       <div className="sd-topo num">

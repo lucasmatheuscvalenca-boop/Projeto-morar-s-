@@ -56,6 +56,9 @@
   .cab-verde .cv-num .cur, .cab-verde .cv-num .dec { color: var(--faixa-ink); opacity: 0.82; }
   .cab-verde .cv-num.neg, .cab-verde .cv-num.neg .cur, .cab-verde .cv-num.neg .dec { color: #FFD3D5; opacity: 1; }
   .cab-verde > .cv-pordia { display: block; color: var(--faixa-apoio); font-size: 14.5px; margin-top: 2px; }
+  /* a frase não passa por baixo da carteira: o fim ("até o dinheiro cair (dia 15)") desce inteiro para a linha de baixo */
+  .cab-verde > .cv-pordia { padding-right: calc(clamp(104px, 31vw, 136px) - 8px); white-space: normal; }
+  .cab-verde > .cv-pordia .cv-ate { white-space: nowrap; }
   .cab-verde .cv-sub { color: var(--faixa-apoio); }
   .cab-verde .cv-barra { background: var(--faixa-trilho); height: 8px; margin: 14px 0 0; }
   .cab-verde .cv-barra i { background: var(--faixa-barra); }

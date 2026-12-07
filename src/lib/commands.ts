@@ -27,7 +27,7 @@ import { fecharMes, mesParaFechar } from "./fechar";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, porForma } from "./perguntas";
 import { explicar } from "./ajuda";
 import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
-import { projecaoSaldo, textoProjecao } from "./projecao";
+import { apertoDeHoje, apertoDoMes, projecaoSaldo, textoProjecao, type Aperto } from "./projecao";
 import { acharCompromisso, adicionarCompromisso, agendaTexto, proximosCompromissos, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
@@ -126,8 +126,8 @@ function footer(m: MonthView | undefined): string {
 }
 
 /** O resumo do mês: o livre em destaque e três linhas (entra, contas e gastos, guardar), como na tela do Mês. */
-export function resumoTexto(m: MonthView, metaGuardar = 0.3, hoje = todayISO(), whatsapp = false): string {
-  return textoResumo(dadosResumo(m, metaGuardar, hoje), whatsapp);
+export function resumoTexto(m: MonthView, metaGuardar = 0.3, hoje = todayISO(), whatsapp = false, aperto: Aperto | null = null): string {
+  return textoResumo(dadosResumo(m, metaGuardar, hoje, aperto), whatsapp);
 }
 
 function contasTexto(m: MonthView): string {
@@ -216,15 +216,15 @@ function periodoTexto(c: Computed, de: string, ate: string, today: string, filtr
 
 /** "quanto gastei hoje?" */
 /** "Quanto gastei hoje?": os gastos do dia contra o limite do dia (a mesma conta do cartão Hoje do app). */
-export function hojeTexto(m: MonthView, today: string): string {
-  const h = hojeDoMes(m, today);
+export function hojeTexto(m: MonthView, today: string, aperto: Aperto | null = null): string {
+  const h = hojeDoMes(m, today, undefined, aperto);
   const { livre } = livreDoMes(m);
-  const porDia = livre < -0.004 ? "sem folga até o fim do mês" : `${money(h.porDia)} por dia até o fim`;
+  const porDia = livre < -0.004 ? "sem folga até o fim do mês" : `${money(h.porDia)} por dia ${h.entra ? `até o dinheiro cair (dia ${h.entra})` : "até o fim"}`;
   const semFolga = h.limite <= 0.004;
   if (!h.itens.length)
     return semFolga
       ? `Nada lançado hoje ainda. Hoje o ideal é não gastar: o mês está sem folga (livre ${money(livre)}).\nSe não gastou nada, mande "nada hoje".`
-      : `Nada lançado hoje ainda. Para hoje dá *${money(h.limite)}*.\nSe não gastou nada, mande "nada hoje".`;
+      : `Nada lançado hoje ainda. Para hoje dá *${money(h.limite)}*.${h.entra ? ` Até o dinheiro cair (dia ${h.entra}), conto só o que está na conta.` : ""}\nSe não gastou nada, mande "nada hoje".`;
   const linhas = h.itens.map((b) => `${b.conta}: ${money(b.valor)}${b.previsto ? " (previsto)" : b.noCartao ? " (cartão)" : ""}`);
   const sobra = r2(h.limite - h.gasto);
   const previsto = h.previsto > 0.004 ? `\n${money(h.previsto)} já estavam previstos: saíram do livre quando você anotou, não contam no de hoje.` : "";
@@ -542,13 +542,13 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       }
       if (it.tipo === "categorias" && it.de && it.ate) return periodoTexto(c, it.de, it.ate, today, it.filtro, d);
       if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro, d);
-      if (it.tipo === "hoje") return hojeTexto(cur, today);
+      if (it.tipo === "hoje") return hojeTexto(cur, today, apertoDoMes(c, cur, d, today));
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
       if (it.tipo === "semana") {
-        const s = dadosSemana(c, it.ate ?? today, datasetOf(d));
+        const s = dadosSemana(c, it.ate ?? today, datasetOf(d), (it.ate ?? today) === today ? apertoDeHoje(c, d, today) : null);
         return s ? textoSemana(s) : "Ainda não tenho o mês de hoje para fazer o fechamento da semana.";
       }
-      return resumoTexto(cur, d.settings.metaGuardar, today);
+      return resumoTexto(cur, d.settings.metaGuardar, today, false, apertoDoMes(c, cur, d, today));
     case "possoGastar": {
       // sem lançar nada: cabe no livre do mês? quanto fica por dia depois?
       const { livre } = livreDoMes(cur);
@@ -1890,7 +1890,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const dsf = datasetOf(d);
     const cf = computeAll(dsf, today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
-    return { lines, changed: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar };
+    const aperto = fm ? apertoDoMes(cf, fm, d, today) : null;
+    return { lines, changed: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind));
@@ -1929,7 +1930,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const soResumo = lista.length === 1 && lista[0].kind === "consulta" && (!lista[0].tipo || lista[0].tipo === "resumo");
   let resumo: RunResult["resumo"];
   if (soResumo && opts.source === "whatsapp" && out.fm) {
-    const dados = dadosResumo(out.fm, out.metaGuardar, today);
+    const dados = dadosResumo(out.fm, out.metaGuardar, today, out.aperto);
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
     resumo = { dados, legenda: `${antes}${legendaResumo(dados)}` };
     zap = `${antes}${textoResumo(dados, true)}${posfacio ? `\n\n${posfacio}` : ""}`;
@@ -1937,7 +1938,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // só o fechamento da semana: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto)
   let semana: RunResult["semana"];
   const soSemana = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "semana";
-  const dadosSem = soSemana && opts.source === "whatsapp" && out.cf ? dadosSemana(out.cf, today, out.dsf) : null;
+  const dadosSem = soSemana && opts.source === "whatsapp" && out.cf ? dadosSemana(out.cf, today, out.dsf, out.aperto) : null;
   if (dadosSem) {
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
     semana = { dados: dadosSem, legenda: `${antes}${legendaSemana(dadosSem)}` };

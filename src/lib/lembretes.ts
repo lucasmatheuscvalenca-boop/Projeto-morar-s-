@@ -2,13 +2,14 @@
 // Cada atualização (lançar, pagar, receber, guardar, "nada hoje") diminui os lembretes;
 // no dia seguinte tudo recomeça. Todo dia, mesmo atualizando, chegam a abertura (8h: quanto dá para gastar hoje)
 // e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
+import { apertoDoMes } from "./projecao";
 import { hojeDoMes, livreDoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
 import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
 
 /** Os minutos da hora agora, no fuso do app. */
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
-import type { Computed, Dataset } from "./finance";
+import type { Computed, Dataset, MonthView } from "./finance";
 import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
@@ -79,7 +80,9 @@ export interface OpcoesLembrete {
 /** Conta ainda sem nada cadastrado (sem contas fixas e sem ganho fixo). */
 export const contaNova = (d: Pick<Doc, "recurring" | "incomes">) => d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto);
 
-export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent">, hoje: string, janela: number, opcoes: OpcoesLembrete = {}): Lembrete {
+export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent"> & Partial<Pick<Doc, "saldos" | "settings" | "emprestimos">>, hoje: string, janela: number, opcoes: OpcoesLembrete = {}): Lembrete {
+  // até o próximo dinheiro cair, o valor do dia vem do que está na conta (precisa de uma conferência com o banco)
+  const apertoDe = (mv: MonthView) => (doc.saldos && doc.settings ? apertoDoMes(c, mv, { saldos: doc.saldos, settings: doc.settings, emprestimos: doc.emprestimos }, hoje) : null);
   const m = c.overview.atual;
   const ondeAnotar = opcoes.canal === "whatsapp" ? "no WhatsApp ou aqui no app" : "na conversa do app";
 
@@ -148,7 +151,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         };
       if (semGanho) return { tipo: "abertura", payload: { title: "Abertura do dia", body: faltaGanho + vence, url: "/", tag: "lembrete" } };
       // a mesma conta do cartão Hoje do app: o que já foi anotado hoje não diminui o valor do dia
-      const h = hojeDoMes(m, hoje, TIMEZONE);
+      // (até o próximo dinheiro cair, o valor do dia vem do que está na conta)
+      const h = hojeDoMes(m, hoje, TIMEZONE, apertoDe(m));
+      const ateCair = h.entra ? ` Até o dinheiro cair (dia ${h.entra}), conte só com o que está na conta.` : "";
       const jaSaiu = h.gasto > 0.004 ? ` Já saiu ${money(h.gasto)}.` : "";
       const receber = m.aReceber > 0.004 ? ` (contando ${money(m.aReceber)} que ainda vai receber)` : "";
       return {
@@ -157,7 +162,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
           title: "Abertura do dia",
           body:
             livre > 0.004
-              ? `Hoje você pode gastar até ${money(h.limite)}.${jaSaiu} No mês ficam livres ${money(livre)} até ${ate}, já separando as contas e o guardado${receber}.${vence}`
+              ? `Hoje você pode gastar até ${money(h.limite)}.${jaSaiu}${ateCair} No mês ficam livres ${money(livre)} até ${ate}, já separando as contas e o guardado${receber}.${vence}`
               : `Hoje o ideal é não gastar: as contas e o guardado já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`,
           url: "/",
           tag: "lembrete",
@@ -178,7 +183,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       };
     if (semGanho) return { tipo: "fechamento", payload: { title: "Fechamento do dia", body: faltaGanho, url: "/", tag: "lembrete" } };
     // o que saiu hoje do livre deste mês (compra no cartão que vai para a fatura do mês que vem fica à parte)
-    const h = hojeDoMes(m, hoje, TIMEZONE);
+    const aperto = apertoDe(m);
+    const h = hojeDoMes(m, hoje, TIMEZONE, aperto);
     const gastoHoje = h.gasto;
     const doDia = gastoHoje > 0.004 && h.limite > 0.004 ? (gastoHoje <= h.limite + 0.004 ? ` (de ${money(h.limite)} do dia)` : ` (passou ${money(gastoHoje - h.limite)} do de hoje)`) : "";
     const cartaoDepois = h.noCartaoDepois > 0.004 ? ` Mais ${money(h.noCartaoDepois)} no cartão, para a fatura do mês que vem.` : "";
@@ -188,7 +194,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       d === ultimoDia
         ? livre >= 0 ? `O mês fecha hoje com ${money(livre)} livres.` : `O mês fecha hoje ${money(-livre)} no vermelho.`
         : livre > 0.004
-          ? `Amanhã você pode gastar até ${money(livre / (ultimoDia - d))}: ficam livres ${money(livre)} até ${ate}.`
+          ? aperto && aperto.ate > d && Math.max(0, aperto.disponivel) / (aperto.ate - d) < livre / (ultimoDia - d)
+            ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.ate - d))}: até o dinheiro cair (dia ${aperto.entra}), só o que está na conta. No mês ficam livres ${money(livre)} até ${ate}.`
+            : `Amanhã você pode gastar até ${money(livre / (ultimoDia - d))}: ficam livres ${money(livre)} até ${ate}.`
           : `As contas e o guardado ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
     return {
       tipo: "fechamento",

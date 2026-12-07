@@ -8,6 +8,7 @@ import { hojeDoMes, livreDoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
 import type { Computed, Dataset } from "./finance";
 import { money } from "./money";
+import type { Aperto } from "./projecao";
 
 export interface SemanaDados {
   /** o primeiro e o último dia (o último é hoje) */
@@ -23,6 +24,8 @@ export interface SemanaDados {
   livre: number;
   /** quanto dá por dia até o fim do mês (null sem folga) */
   porDia: number | null;
+  /** com aperto: o dia em que o próximo dinheiro cai (até lá, o valor do dia vem do que está na conta) */
+  entra: number | null;
   /** as contas em aberto de hoje até 3 dias depois */
   contas: { nome: string; valor: number; data: string }[];
 }
@@ -52,7 +55,7 @@ export function gastosEntre(c: Computed, ini: string, fim: string) {
 }
 
 /** Os números do fechamento dos 7 dias que terminam em `dia` (com `ds`, as contas do mês que vem saem mesmo se ele não foi aberto). */
-export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null): SemanaDados | null {
+export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null, aperto: Aperto | null = null): SemanaDados | null {
   const m = c.months.find((v) => v.key === monthKeyOf(dia));
   if (!m) return null;
   const ini = addDays(dia, -6);
@@ -79,7 +82,8 @@ export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null): Sema
     cats,
     outras: r2(ordem.slice(cats.length).reduce((s, x) => s + x.valor, 0)),
     livre,
-    porDia: livre > 0.004 ? hojeDoMes(m, dia).porDia : null,
+    porDia: livre > 0.004 ? hojeDoMes(m, dia, undefined, aperto).porDia : null,
+    entra: livre > 0.004 ? hojeDoMes(m, dia, undefined, aperto).entra : null,
     contas,
   };
 }
@@ -100,7 +104,7 @@ export function contasSemana(s: SemanaDados): string {
   return `*Próximos dias*: ${s.contas.map((a) => `${a.nome} ${quando(a.data, s.fim)} ${money(a.valor)}`).join(" · ")}`;
 }
 
-const livreLinha = (s: SemanaDados) => `Livre no mês: ${money(s.livre)}${s.porDia ? ` · ${money(s.porDia)} por dia até o fim` : ""}`;
+const livreLinha = (s: SemanaDados) => `Livre no mês: ${money(s.livre)}${s.porDia ? ` · ${money(s.porDia)} por dia ${s.entra ? `até o dinheiro cair (dia ${s.entra})` : "até o fim"}` : ""}`;
 
 /** A legenda do cartão: uma linha com o total e a comparação, e as contas dos próximos dias. */
 export function legendaSemana(s: SemanaDados): string {

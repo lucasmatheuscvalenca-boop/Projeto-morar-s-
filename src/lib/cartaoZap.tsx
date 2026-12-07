@@ -323,7 +323,7 @@ function CartaoSemana({ s }: { s: SemanaDados }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: C.faixa, padding: "20px 32px", flexShrink: 0 }}>
         <div style={{ display: "flex", flexDirection: "column" }}>
           <span style={{ fontSize: 25, lineHeight: "36px", color: C.apagado }}>Livre no mês</span>
-          {s.porDia ? <span style={{ fontSize: 21, lineHeight: "30px", color: C.apagado }}>{`${brl(s.porDia)} por dia até o fim`}</span> : null}
+          {s.porDia ? <span style={{ fontSize: 21, lineHeight: "30px", color: C.apagado }}>{`${brl(s.porDia)} por dia ${s.entra ? "até o dinheiro cair" : "até o fim"}`}</span> : null}
         </div>
         <span style={{ fontSize: 30, lineHeight: "40px", fontWeight: 600, color: s.livre < 0 ? C.vermelho : C.texto }}>{brl(s.livre)}</span>
       </div>

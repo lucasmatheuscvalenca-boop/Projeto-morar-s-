@@ -159,7 +159,8 @@ export async function MesView({ mes }: { mes: string }) {
   // Hoje: o gasto de hoje e quanto dá para gastar por dia até o fim do mês. O limite de hoje é fixo no dia
   // (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim" é o livre de agora dividido pelos
   // mesmos dias: cai na hora a cada gasto. A conta é a mesma do WhatsApp (hojeDoMes).
-  const hojeM = hojeDoMes(m, hoje);
+  // até o próximo dinheiro cair, o valor do dia vem do que está na conta (precisa de uma conferência com o banco)
+  const hojeM = hojeDoMes(m, hoje, undefined, projecao?.aperto);
   const gastosHoje = hojeM.itens;
   const gastoHoje = hojeM.gasto;
   const dias = hojeM.dias;
@@ -367,7 +368,7 @@ export async function MesView({ mes }: { mes: string }) {
             {Math.abs(livre) < 100000 && <Carteira className="cv-carteira" />}
             <div className="cv-rot">Livre no mês</div>
             <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero></div>
-            {dias > 0 && <div className="cv-pordia num">{livre < -0.004 ? "Sem folga até o fim do mês" : <><V v={porDiaAgora} /> por dia até o fim</>}</div>}
+            {dias > 0 && <div className="cv-pordia num">{livre < -0.004 ? "Sem folga até o fim do mês" : <><V v={porDiaAgora} /> por dia <span className="cv-ate">{hojeM.entra ? `até o dinheiro cair (dia ${hojeM.entra})` : "até o fim"}</span></>}</div>}
             {m.comeco && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
             <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
             <div className="cv-atalhos">

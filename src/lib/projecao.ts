@@ -1,11 +1,14 @@
 // Saldo na conta dia a dia até o fim do mês: parte do saldo que o app espera hoje (a última conferência
 // com o banco mais o que entrou e saiu desde então), soma os ganhos que vão cair, tira as contas que vão
-// vencer e, nos dias que faltam, o livre do mês repartido por dia (o mesmo "por dia" da tela do Mês).
+// vencer e, nos dias que faltam, o que dá para gastar por dia (o mesmo "por dia" da tela do Mês).
 // Não usa a média dos dias que passaram: no começo do mês, um gasto grande (uma viagem) viraria um ritmo
 // absurdo repetido até o dia 31.
+//
+// Até o próximo dinheiro cair, o "por dia" é o que está na conta (menos as contas que vencem antes) dividido pelos
+// dias até lá, quando isso é menos que o livre do mês por dia: o livre conta com o ganho que ainda não caiu.
 import { daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { datasNoMes, type Computed, type MonthView } from "./finance";
-import { livreDoMes } from "./diaADia";
+import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
 import { saldoDeHoje } from "./saldo";
 import type { Doc } from "./store";
@@ -18,10 +21,26 @@ export interface DiaSaldo {
   eventos: { nome: string; valor: number }[];
 }
 
+/** Até o próximo dinheiro cair, só com o que está na conta: quando dá menos por dia que o livre do mês. */
+export interface Aperto {
+  /** quanto dá por dia, de hoje até `ate`, com o que está na conta */
+  porDia: number;
+  /** o que está na conta hoje menos as contas que vencem antes de o dinheiro cair */
+  disponivel: number;
+  /** o último dia contado (o dia antes de o próximo ganho cair) */
+  ate: number;
+  /** o dia em que o próximo ganho cai */
+  entra: number;
+  /** quantos dias, com hoje, até `ate` */
+  dias: number;
+}
+
 export interface Projecao {
   base: number;
-  /** quanto sai por dia nos dias que faltam: o livre do mês dividido por eles */
+  /** quanto sai por dia nos dias que faltam: o livre do mês dividido por eles (ou o aperto, até o dinheiro cair) */
   porDia: number;
+  /** até o dinheiro cair, o valor do dia vem do que está na conta (null quando não aperta) */
+  aperto: Aperto | null;
   dias: DiaSaldo[];
   menor: DiaSaldo;
   fim: DiaSaldo;
@@ -31,8 +50,10 @@ export interface Projecao {
   conferidoEm: string;
 }
 
-/** null quando ainda não houve nenhuma conferência com o banco (sem ela não dá para saber o saldo). */
-export function projecaoSaldo(c: Computed, m: MonthView, doc: Pick<Doc, "saldos" | "settings" | "emprestimos">, hoje: string): Projecao | null {
+type DocSaldo = Pick<Doc, "saldos" | "settings" | "emprestimos">;
+
+/** O saldo de hoje e o que entra e sai em cada dia que falta (null sem conferência com o banco). */
+function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string) {
   if (m.key !== monthKeyOf(hoje) || !doc.saldos.length) return null;
   const comeco = doc.settings.comecoEm && /^\d{4}-\d{2}/.test(doc.settings.comecoEm) ? doc.settings.comecoEm.slice(0, 7) : null;
   // o saldo de hoje parte do que o banco mostrou na última conferência (não do que o app esperava)
@@ -57,19 +78,66 @@ export function projecaoSaldo(c: Computed, m: MonthView, doc: Pick<Doc, "saldos"
     } else poe(dia(rv.recurring.dia), rv.recurring.conta, -rv.valor);
   }
   for (const b of m.avulsas) if (!b.pago) poe(dia(b.dia), b.conta, -b.valor);
-  // gastos do dia a dia nos dias que faltam (os de hoje já estão anotados): o livre do mês repartido por dia
+  return { base, eventos, hojeDia, ultimo, y, mo };
+}
+
+function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<typeof montar>>): Aperto | null {
+  const { base, eventos, hojeDia, ultimo } = b;
+  // o próximo dia em que entra dinheiro (o atrasado conta como hoje: aí não aperta)
+  let entra: number | null = null;
+  for (let d = hojeDia; d <= ultimo && entra == null; d++) if ((eventos.get(d) ?? []).some((e) => e.valor > 0)) entra = d;
+  if (entra == null || entra <= hojeDia) return null;
+  let disponivel = base;
+  for (let d = hojeDia; d < entra; d++) disponivel += (eventos.get(d) ?? []).reduce((a, e) => a + e.valor, 0);
+  const dias = entra - hojeDia;
+  const porDia = Math.max(0, disponivel) / dias;
+  const diasMes = diasAteFim(m, hoje);
+  const porDiaMes = diasMes > 0 ? Math.max(0, livreDoMes(m).livre) / diasMes : 0;
+  if (porDia >= porDiaMes - 0.005) return null;
+  return { porDia: r2(porDia), disponivel: r2(disponivel), ate: entra - 1, entra, dias };
+}
+
+/** Até o próximo dinheiro cair, quanto dá por dia com o que está na conta (null se não aperta ou sem conferência). */
+export function apertoDoMes(c: Computed, m: MonthView, doc: DocSaldo, hoje: string): Aperto | null {
+  const b = montar(c, m, doc, hoje);
+  return b ? calcularAperto(m, hoje, b) : null;
+}
+
+/** O mesmo, achando o mês de hoje. */
+export function apertoDeHoje(c: Computed, doc: DocSaldo, hoje: string): Aperto | null {
+  const m = c.months.find((v) => v.key === monthKeyOf(hoje));
+  return m ? apertoDoMes(c, m, doc, hoje) : null;
+}
+
+/** null quando ainda não houve nenhuma conferência com o banco (sem ela não dá para saber o saldo). */
+export function projecaoSaldo(c: Computed, m: MonthView, doc: DocSaldo, hoje: string): Projecao | null {
+  const b = montar(c, m, doc, hoje);
+  if (!b) return null;
+  const { base, eventos, hojeDia, ultimo, y, mo } = b;
+  // gastos do dia a dia nos dias que faltam (os de hoje já estão anotados): o livre do mês repartido por dia; com
+  // aperto, até o dinheiro cair vai o valor do dia que cabe na conta, e o resto do livre se reparte depois
+  const aperto = calcularAperto(m, hoje, b);
+  const livre = Math.max(0, livreDoMes(m).livre);
   const restantes = ultimo - hojeDia;
-  const passo = restantes > 0 ? Math.max(0, livreDoMes(m).livre) / restantes : 0;
+  const passoMes = restantes > 0 ? livre / restantes : 0;
+  const depois = aperto ? (ultimo - aperto.ate > 0 ? Math.max(0, livre - aperto.porDia * (aperto.ate - hojeDia)) / (ultimo - aperto.ate) : 0) : passoMes;
+  const passo = (d: number) => (d <= hojeDia ? 0 : aperto && d <= aperto.ate ? aperto.porDia : depois);
   const dias: DiaSaldo[] = [];
   let saldo = base;
   for (let d = hojeDia; d <= ultimo; d++) {
     const ev = eventos.get(d) ?? [];
     // a conta corre sem arredondar (centavo a centavo, 28 dias de R$ 33,333… desviariam); arredonda só o que mostra
-    saldo += ev.reduce((a, e) => a + e.valor, 0) - (d > hojeDia ? passo : 0);
+    saldo += ev.reduce((a, e) => a + e.valor, 0) - passo(d);
     dias.push({ data: isoDate(y, mo, d), dia: d, saldo: r2(saldo), eventos: ev });
   }
-  const menor = dias.reduce((a, b) => (b.saldo < a.saldo ? b : a), dias[0]);
-  return { base, porDia: r2(passo), dias, menor, fim: dias[dias.length - 1], negativoEm: dias.find((x) => x.saldo < 0) ?? null, conferidoEm: doc.saldos[doc.saldos.length - 1].em };
+  const menor = dias.reduce((a, x) => (x.saldo < a.saldo ? x : a), dias[0]);
+  return { base, porDia: r2(aperto ? aperto.porDia : passoMes), aperto, dias, menor, fim: dias[dias.length - 1], negativoEm: dias.find((x) => x.saldo < 0) ?? null, conferidoEm: doc.saldos[doc.saldos.length - 1].em };
+}
+
+/** "gastando só o livre (R$ 80,00 por dia)" ou, com aperto, "gastando só o de cada dia (R$ 33,00 até o dia 14)". */
+export function gastandoTexto(p: Pick<Projecao, "porDia" | "aperto">): string {
+  if (p.porDia <= 0) return "sem gastar mais nada";
+  return p.aperto ? `gastando só o de cada dia (${money(p.porDia)} por dia até o dinheiro cair, dia ${p.aperto.entra})` : `gastando só o livre (${money(p.porDia)} por dia)`;
 }
 
 /** A resposta da conversa: "como fica meu saldo até o fim do mês?" */
@@ -79,7 +147,7 @@ export function textoProjecao(p: Projecao | null, nomeMes: string): string {
   const linhas = [`*Saldo na conta até o fim de ${nomeMes}*`, `Hoje: ${money(p.base)} (pelo que foi anotado desde a última conferência).`];
   const marcos = p.dias.filter((d) => d.eventos.length).slice(0, 6);
   for (const d of marcos) linhas.push(`${ddmm(d.data)}: ${d.eventos.map((e) => `${e.nome} ${e.valor > 0 ? "+" : "−"}${money(Math.abs(e.valor))}`).join(", ")} → ${money(d.saldo)}`);
-  const gastando = p.porDia > 0 ? `gastando só o livre (${money(p.porDia)} por dia)` : "sem gastar mais nada";
+  const gastando = gastandoTexto(p);
   if (p.negativoEm) linhas.push(`\nAtenção: mesmo ${gastando}, fica negativo no dia ${ddmm(p.negativoEm.data)}${p.negativoEm.eventos.some((e) => e.valor < 0) ? ", quando vencem contas antes de o dinheiro entrar" : ""}. O mais apertado é ${ddmm(p.menor.data)}: ${money(p.menor.saldo)}.`);
   else linhas.push(`\n${gastando[0].toUpperCase()}${gastando.slice(1)}, termina o mês com *${money(p.fim.saldo)}*. O dia mais apertado é ${ddmm(p.menor.data)}: ${money(p.menor.saldo)}.`);
   return linhas.join("\n");

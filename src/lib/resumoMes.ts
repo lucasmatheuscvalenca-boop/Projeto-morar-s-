@@ -5,6 +5,7 @@ import { monthKeyOf, monthName } from "./dates";
 import { livreDoMes, diasAteFim } from "./diaADia";
 import type { MonthView } from "./finance";
 import { money, pct } from "./money";
+import type { Aperto } from "./projecao";
 
 export interface LinhaResumo {
   rotulo: string;
@@ -28,7 +29,7 @@ export interface ResumoDados {
   linhas: LinhaResumo[];
 }
 
-export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string): ResumoDados {
+export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, aperto: Aperto | null = null): ResumoDados {
   const atual = monthKeyOf(hoje);
   const passado = m.key < atual || m.status === "finalizado";
   const futuro = !passado && m.key > atual;
@@ -55,7 +56,13 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string): Re
     quando,
     rotulo: passado ? `Sobrou em ${nome}` : futuro ? `Previsto para ${nome}` : "Livre no mês",
     valor: passado ? m.gasteComoQuiser : livre,
-    porDia: passado || futuro || dias <= 0 ? null : livre < -0.004 ? "Sem folga até o fim do mês" : `${money(livre / dias)} por dia até o fim`,
+    porDia: passado || futuro || dias <= 0
+      ? null
+      : livre < -0.004
+        ? "Sem folga até o fim do mês"
+        : aperto && aperto.porDia < livre / dias
+          ? `${money(aperto.porDia)} por dia até o dinheiro cair (dia ${aperto.entra})`
+          : `${money(livre / dias)} por dia até o fim`,
     barra: !passado && !futuro && inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : null,
     linhas,
   };
