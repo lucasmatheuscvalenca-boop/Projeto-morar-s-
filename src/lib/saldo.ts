@@ -36,20 +36,25 @@ function totaisComEmprestimos(doc: Pick<Doc, "emprestimos">, c: Computed, comeco
 }
 
 /**
- * O saldo da conta hoje, a partir do que o banco mostrou na última conferência e do que mudou desde então.
- * Gasto anotado depois da conferência, mas de um dia anterior a ela ("uber 300 ontem"), já estava no saldo
- * que o banco mostrou: não sai de novo.
+ * Gasto anotado depois da conferência, mas de um dia anterior a ela ("uber 300 ontem", ou o extrato colado depois),
+ * já estava no saldo que o banco mostrou: não sai de novo.
  */
+function jaNoSaldoDoBanco(c: Computed, em: string): number {
+  const diaDaConferencia = new Date(em).toLocaleDateString("sv-SE", { timeZone: TIMEZONE });
+  let total = 0;
+  for (const m of c.months) {
+    if (m.status === "futuro") continue;
+    for (const b of m.avulsas) if (b.pago && !b.fatura && b.createdAt > em && diaDoGasto(b) < diaDaConferencia) total += b.valor;
+  }
+  return r2(total);
+}
+
+/** O saldo da conta hoje, a partir do que o banco mostrou na última conferência e do que mudou desde então. */
 export function saldoDeHoje(doc: Pick<Doc, "saldos" | "emprestimos">, c: Computed, comeco: string | null = null): number | null {
   const ant = doc.saldos[doc.saldos.length - 1];
   if (!ant) return null;
   const t = totaisComEmprestimos(doc, c, comeco);
-  const diaDaConferencia = new Date(ant.em).toLocaleDateString("sv-SE", { timeZone: TIMEZONE });
-  let jaNoBanco = 0;
-  for (const m of c.months) {
-    if (m.status === "futuro") continue;
-    for (const b of m.avulsas) if (b.pago && !b.fatura && b.createdAt > ant.em && diaDoGasto(b) < diaDaConferencia) jaNoBanco += b.valor;
-  }
+  const jaNoBanco = jaNoSaldoDoBanco(c, ant.em);
   return r2(ant.saldo + (t.recebido - ant.recebido) - (t.pago - ant.pago - jaNoBanco) - (t.guardado - ant.guardado));
 }
 
@@ -69,7 +74,11 @@ export function conferirSaldo(doc: Pick<Doc, "saldos" | "emprestimos">, c: Compu
   // e é anotado depois (um gasto de ontem, por exemplo) fecha a conta, em vez de virar uma diferença nova ao contrário.
   // Se a diferença foi lançada, o lançamento já entrou nos totais guardados: aí o ponto de partida é o saldo do banco.
   const base = ant.lancada || ant.diferenca == null ? ant.saldo : r2(ant.saldo - ant.diferenca);
-  const esperado = r2(base + (t.recebido - ant.recebido) - (t.pago - ant.pago) - (t.guardado - ant.guardado));
+  // a primeira conferência (sem diferença) parte do saldo do banco: o gasto de um dia anterior a ela, anotado depois
+  // (o extrato colado depois, por exemplo), já estava nesse saldo e não sai de novo. Com a diferença lançada, o gasto
+  // anotado depois continua contando: é o aviso de que ele e o "Gasto não anotado" são a mesma coisa.
+  const jaNoBanco = !ant.lancada && ant.diferenca == null ? jaNoSaldoDoBanco(c, ant.em) : 0;
+  const esperado = r2(base + (t.recebido - ant.recebido) - (t.pago - ant.pago - jaNoBanco) - (t.guardado - ant.guardado));
   const diferenca = r2(saldo - esperado);
   return { resultado: { primeira: false, saldo, esperado, diferenca, desde: ant.em }, registro: { ...registro, diferenca } };
 }
