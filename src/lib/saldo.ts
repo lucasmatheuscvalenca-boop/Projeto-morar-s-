@@ -27,21 +27,17 @@ export function sobraJaNaConta(i: Pick<Income, "descricao" | "month" | "tipo" | 
 }
 
 export function totaisDoApp(c: Computed, versao: number = VERSAO_TOTAIS): { recebido: number; pago: number; guardado: number } {
-  if (versao < 2) {
-    // a conta antiga (para comparar com as conferências guardadas antes): só os meses já começados. A sobra marcada
-    // é sempre posterior a essas conferências, então já sai daqui também
-    const ms = c.months.filter((m) => m.status !== "futuro");
-    const sobra = (m: Computed["months"][number]) => m.incomes.filter((i) => i.jaNaConta).reduce((a, i) => a + i.recebido, 0);
-    return {
-      recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m), 0)),
-      pago: r2(ms.reduce((a, m) => a + m.pago, 0)),
-      guardado: r2(ms.reduce((a, m) => a + (m.guardado ?? 0), 0)),
-    };
-  }
-  // todos os meses: o aluguel de janeiro pago em 31/12 saiu da conta em 31/12 (antes, só contava quando janeiro
+  // v1, a conta antiga (para comparar com as conferências guardadas antes): só os meses já começados. A sobra marcada
+  // é sempre posterior a essas conferências, então já sai daqui também.
+  // v2, todos os meses: o aluguel de janeiro pago em 31/12 saiu da conta em 31/12 (antes, só contava quando janeiro
   // começava, e o saldo de 1/1 caía de novo); a sobra que passou de um mês para o outro já estava na conta
-  const ms = c.months;
-  const sobra = (m: Computed["months"][number]) => m.incomes.filter(sobraJaNaConta).reduce((a, i) => a + i.recebido, 0);
+  const ms = versao < 2 ? c.months.filter((m) => m.status !== "futuro") : c.months;
+  const naConta = new Set(ms.map((m) => m.key));
+  const ehSobra = versao < 2 ? (i: Income) => Boolean(i.jaNaConta) : sobraJaNaConta;
+  // a sobra só sai quando o mês de onde ela veio está na conta (lá o dinheiro já entrou). Sem ele (quem começou
+  // pelo app com "Sobra de outubro"), ela é o dinheiro que já estava no banco no começo e conta como entrada.
+  const sobra = (m: Computed["months"][number]) =>
+    (m.incomes ?? []).filter((i) => ehSobra(i) && naConta.has(addMonths(m.key, -1))).reduce((a, i) => a + i.recebido, 0);
   return {
     recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m), 0)),
     pago: r2(ms.reduce((a, m) => a + m.pago, 0)),

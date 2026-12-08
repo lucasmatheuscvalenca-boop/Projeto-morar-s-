@@ -11,6 +11,7 @@ import { Grande } from "@/components/Grande";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, monthLabel, parseISO, todayISO } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
+import { DIAS_DO_MES_PASSADO } from "@/lib/contasAbertas";
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +41,11 @@ export default async function Agenda() {
   const { c, doc } = await getComputed(hoje);
   const agenda = proximosCompromissos(doc, hoje, 90);
   const itens: Item[] = [];
-  // do mês passado, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o gasto previsto que não
-  // aconteceu não é conta vencida
+  // do mês passado, na primeira semana, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o
+  // gasto previsto que não aconteceu não é conta vencida
   const mesPassado = addMonths(mesAtual, -1);
-  for (const key of [mesPassado, mesAtual, addMonths(mesAtual, 1)]) {
+  const meses = parseISO(hoje).d <= DIAS_DO_MES_PASSADO ? [mesPassado, mesAtual] : [mesAtual];
+  for (const key of [...meses, addMonths(mesAtual, 1)]) {
     const m = c.months.find((v) => v.key === key);
     if (!m) continue;
     const poe = (i: Item) => {

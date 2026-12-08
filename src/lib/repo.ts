@@ -209,10 +209,19 @@ export const ops = {
     return undo;
   },
 
+  /**
+   * Pagou uma conta de um mês que ainda não foi montado (o aluguel de 1/1 pago em 31/12, pelo aviso): o mês passa a
+   * existir, para o pagamento entrar no saldo da conta no dia em que saiu (e não só quando o mês chegar).
+   */
+  mesDoPagamento(d: Doc, month: string): void {
+    if (isMonthKey(month) && !d.months.some((m) => m.key === month) && d.months.some((m) => m.key < month)) ops.ensureMonth(d, month);
+  },
+
   /** Fatura de um cartão paga (ou não) num mês: a chave é a de chaveFaturaPaga. */
   setFaturaPaga(d: Doc, chave: string, pago: boolean): UndoOp[] {
     d.faturasPagas ??= {};
     const prev = d.faturasPagas[chave] ?? false;
+    if (pago) ops.mesDoPagamento(d, chave.slice(0, 7));
     if (pago) d.faturasPagas[chave] = true;
     else delete d.faturasPagas[chave];
     return [{ op: "setFaturaPaga", chave, pago: prev }];
@@ -221,6 +230,7 @@ export const ops = {
   setFaturaParcial(d: Doc, chave: string, valor: number): UndoOp[] {
     d.faturasParciais ??= {};
     const prev = d.faturasParciais[chave] ?? 0;
+    if (valor > 0.004) ops.mesDoPagamento(d, chave.slice(0, 7));
     if (valor > 0.004) d.faturasParciais[chave] = Math.round(valor * 100) / 100;
     else delete d.faturasParciais[chave];
     return [{ op: "setFaturaParcial", chave, valor: prev }];
@@ -236,6 +246,7 @@ export const ops = {
     return ops.setRecurringPaid(d, recurringId, month, pago);
   },
   setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean): UndoOp[] {
+    if (pago) ops.mesDoPagamento(d, month);
     const i = d.recurringPaid.findIndex((p) => p.recurringId === recurringId && p.month === month);
     const prev = i >= 0 ? d.recurringPaid[i].pago : false;
     const row = { recurringId, month, pago, paidAt: pago ? new Date().toISOString() : null };

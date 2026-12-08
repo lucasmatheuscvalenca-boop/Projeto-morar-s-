@@ -27,8 +27,9 @@ export async function pagarPorRef(ref: string, source: string): Promise<Pagou> {
     await act(source, `Paga pelo aviso: ${x.conta}`, (d) => ops.updateBill(d, x.id, { pago: true }));
   } else if (tipo === "fatura") {
     nome = "Fatura do cartão";
+    // (a fatura de um mês ainda não montado faz o mês existir, para o pagamento entrar no saldo no dia certo)
     await mutate((d) => {
-      d.faturasPagas[b ? `${a}:${b}` : a] = true;
+      ops.setFaturaPaga(d, b ? `${a}:${b}` : a, true);
     });
   } else return { ok: false, erro: "conta desconhecida", status: 400 };
   await mutate((d) => ops.atividade(d));
