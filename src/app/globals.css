@@ -32,9 +32,9 @@
   --purple-soft: rgba(123, 63, 191, 0.12);
   --bar-bg: rgba(248, 248, 250, 0.86);
   --backdrop: rgba(0, 0, 0, 0.32);
-  /* Jost: a fonte do primeiro visual (aprovada); números com algarismos de mesma largura */
-  --font: "Jost Variable", "Jost", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-num: "Jost Variable", "Jost", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Geist (escolhida em 8/12): letras e números; tem algarismos de mesma largura para as listas */
+  --font: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-num: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 12px;
   --side-w: 248px;

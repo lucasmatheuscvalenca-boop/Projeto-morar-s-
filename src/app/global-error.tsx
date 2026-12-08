@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 const CSS = `
   html, body { margin: 0; height: 100%; }
-  body { background: #F4F4F6; color: #121216; font-family: Poppins, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  body { background: #F4F4F6; color: #121216; font-family: "Geist Sans", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
   main { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: 30rem; margin: 0 auto; padding: 32px 24px; }
   h1 { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
   p { margin: 0; font-size: 1rem; line-height: 1.55; color: #55555F; }

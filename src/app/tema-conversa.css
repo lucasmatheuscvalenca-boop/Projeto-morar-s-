@@ -1,5 +1,5 @@
 /* ═══════════ Meu Banqueiro · caminho A, "Conversa" (escolhido no redesign) ═══════════
-   Fundo cinza-claro, letra Poppins, cartões brancos com borda fina, botões pretos em pílula
+   Fundo cinza-claro, letra Geist, cartões brancos com borda fina, botões pretos em pílula
    e violeta para o que pede atenção. Fica por cima do visual de antes: só troca cores, letra e formas. */
 
 :root {
@@ -34,8 +34,8 @@
   --banda: #FFFFFF;
   --banda-ink: #121216;
   --borda: 1px solid var(--line);
-  --font: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-num: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-num: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --radius: 18px;
 }
 

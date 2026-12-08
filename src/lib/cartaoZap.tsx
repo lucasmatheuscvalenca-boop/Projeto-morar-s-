@@ -43,8 +43,8 @@ let fontes: Promise<{ name: string; data: Buffer; weight: 400 | 500 | 600 | 700;
 function carregarFontes() {
   fontes ??= Promise.all(
     ([400, 500, 600, 700] as const).map(async (weight) => ({
-      name: "Poppins",
-      data: await readFile(path.join(process.cwd(), "assets/fonts", `poppins-latin-${weight}-normal.woff`)),
+      name: "Geist",
+      data: await readFile(path.join(process.cwd(), "assets/fonts", `geist-sans-latin-${weight}-normal.woff`)),
       weight,
       style: "normal" as const,
     })),
@@ -132,7 +132,7 @@ function Faixa({ f }: { f: FaixaCartao }) {
 async function UmCartao({ r, faixa }: { r: Recibo; faixa?: FaixaCartao }) {
   const t = tituloDe([r]);
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Poppins" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
       <div style={{ display: "flex", alignItems: "center", padding: "28px 28px 24px", gap: 22, flexGrow: 1 }}>
         {await Bolinha({ r, tam: 92 })}
         <div style={MIOLO}>
@@ -170,7 +170,7 @@ async function Lista({ recibos, faixa }: { recibos: Recibo[]; faixa?: FaixaCarta
       </div>,
     );
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Poppins" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
       <div style={{ display: "flex", flexDirection: "column", padding: "26px 28px 10px", flexShrink: 0 }}>
         <span style={{ fontSize: 22, lineHeight: "30px", fontWeight: 600, letterSpacing: 1.3, color: t.cor, textTransform: "uppercase" }}>{t.texto}</span>
         <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado, marginTop: 2 }}>
@@ -216,7 +216,7 @@ export async function cartaoPng(recibos: Recibo[], faixa?: FaixaCartao): Promise
 function CartaoResumo({ r }: { r: ResumoDados }) {
   const neg = r.valor < 0;
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Poppins", padding: "28px 32px 20px" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist", padding: "28px 32px 20px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
         <span style={{ fontSize: 30, lineHeight: "40px", fontWeight: 600, color: C.texto }}>{r.mes}</span>
         <span style={{ fontSize: 22, lineHeight: "40px", color: C.apagado }}>{r.quando}</span>
@@ -270,7 +270,7 @@ function CartaoSemana({ s }: { s: SemanaDados }) {
   const comp = comparacaoSemana(s);
   const linhas = [...s.cats.map((x) => ({ ...x, outras: false })), ...(s.outras > 0.004 ? [{ cat: "Outras", valor: s.outras, outras: true }] : [])];
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Poppins" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
       <div style={{ display: "flex", flexDirection: "column", padding: "28px 32px 20px", flexGrow: 1 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
           <span style={{ fontSize: 30, lineHeight: "40px", fontWeight: 600, color: C.texto }}>Sua semana</span>
