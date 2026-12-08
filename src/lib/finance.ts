@@ -1,6 +1,7 @@
 // Motor de cálculo: reproduz as fórmulas da planilha "Controle Financeiro".
 // Função pura (sem banco), para poder testar com os números da planilha.
 
+import { bancoConhecido } from "./bancos";
 import { nomeBeneficio } from "./beneficio";
 import {
   addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast,
@@ -41,6 +42,9 @@ export interface Income {
   repasse?: boolean;
   /** Ganho de outro mês que caiu neste ("Cai em janeiro"): vale só aqui, não vira modelo dos meses seguintes. */
   movidoDe?: string;
+  /** O livre que sobrou no mês anterior e passou para este ("Sobra de novembro"): o dinheiro já estava na conta,
+   *  então não mexe na conferência do saldo. */
+  jaNaConta?: boolean;
 }
 
 /** Ganho fixo que se repete todo mês (o que os meses novos copiam). */
@@ -372,10 +376,56 @@ export function datasNoMes(semana: number, key: string, inicio: string): string[
   return out;
 }
 
-/** A conta fixa que é a fatura do cartão ("Cartão de crédito", "Fatura do cartão", "Fatura Nubank"). */
-export const ehContaDaFatura = (nome: string) => /\bfatura\b/.test(fold(nome)) || /^cartao( de credito)?( [a-z0-9]+)?$/.test(fold(nome).trim());
+/** "Cartão de crédito", "Cartão", "Fatura", "Fatura do cartão": o nome não diz de qual cartão é. */
+const PREVISAO_SEM_NOME = /^(?:fatura(?: (?:do|de|da))?(?: cartao(?: de credito)?)?|cartao(?: de credito)?)$/;
+const limpaNome = (s: string) => fold(s).trim().replace(/\s+/g, " ");
+const semNomeProprio = (c: CartaoCfg) => limpaNome(c.nome) === "cartao";
 
-type DsContas = Pick<Dataset, "recurring" | "recurringPaid" | "regras"> & Partial<Pick<Dataset, "settings" | "bills" | "faturasPagas">>;
+/**
+ * De qual cartão é a conta fixa que prevê a fatura: "*" quando o nome não diz ("Cartão de crédito 650"), o id do cartão
+ * quando o nome traz o nome dele ("Fatura Nubank" com o cartão Nubank cadastrado), ou null quando não é previsão de
+ * fatura ("Fatura da Claro" é o celular; "Cartão Riachuelo" sem esse cartão cadastrado é outro cartão).
+ */
+export function cartaoDaPrevisao(nome: string, cartoes: CartaoCfg[]): string | null {
+  const n = limpaNome(nome);
+  if (!n || !cartoes.length) return null;
+  if (PREVISAO_SEM_NOME.test(n)) return "*";
+  const falaDeFatura = /\b(fatura|cartao)\b/.test(n);
+  for (const c of cartoes) {
+    if (semNomeProprio(c)) continue;
+    const cn = limpaNome(c.nome);
+    if (!cn) continue;
+    const temNome = new RegExp(`(^|[^a-z0-9])${cn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(n);
+    if (n === cn || (temNome && falaDeFatura)) return c.id;
+  }
+  // um cartão sem nome: "Fatura Nubank" ou "Cartão Itaú" (o nome de um banco) é a fatura dele
+  const semNome = cartoes.filter(semNomeProprio);
+  const banco = n.match(/^(?:fatura|cartao)(?: de credito)?(?: (?:do|da|de))? (.+)$/);
+  if (semNome.length === 1 && banco && bancoConhecido(banco[1])) return semNome[0].id;
+  return null;
+}
+
+/** A conta fixa que é a fatura do cartão ("Cartão de crédito", "Fatura do cartão", "Fatura Nubank"), com os cartões de agora. */
+export const ehContaDaFatura = (nome: string, cartoes: CartaoCfg[]) => cartaoDaPrevisao(nome, cartoes) != null;
+
+/**
+ * Os cartões que cada previsão cobre (null quando não é previsão): a que diz o cartão cobre só ele; a sem nome cobre os
+ * cartões que não têm previsão própria (ou todos, se cada um já tem a sua).
+ */
+function cartoesDasPrevisoes(nomes: (string | null)[], cartoes: CartaoCfg[]): (string[] | null)[] {
+  const alvo = nomes.map((nome) => (nome == null ? null : cartaoDaPrevisao(nome, cartoes)));
+  const comPropria = new Set(alvo.filter((a): a is string => a != null && a !== "*"));
+  const resto = cartoes.filter((c) => !comPropria.has(c.id)).map((c) => c.id);
+  return alvo.map((a) => (a == null ? null : a === "*" ? (resto.length ? resto : cartoes.map((c) => c.id)) : [a]));
+}
+
+type DsContas = Pick<Dataset, "recurring" | "recurringPaid" | "regras"> & Partial<Pick<Dataset, "settings" | "bills" | "faturasPagas" | "faturasParciais">>;
+
+/** A fatura do cartão no mês está paga: marcada como paga, ou paga em partes até cobrir tudo. */
+function faturaPaga(ds: Pick<DsContas, "faturasPagas" | "faturasParciais">, key: string, cartaoId: string, valor: number): boolean {
+  const chave = chaveFaturaPaga(key, cartaoId);
+  return (ds.faturasPagas?.[chave] ?? false) || (valor > 0.004 && (ds.faturasParciais?.[chave] ?? 0) >= valor - 0.005);
+}
 
 /**
  * Com cartão cadastrado, a conta fixa da fatura ("Cartão de crédito 650") é só a previsão: a fatura de verdade (as compras
@@ -383,36 +433,64 @@ type DsContas = Pick<Dataset, "recurring" | "recurringPaid" | "regras"> & Partia
  * o que falta para chegar nela (o mês fica com o maior dos dois); paga, ou fechada com compras, a fatura já é o valor
  * certo e a previsão sai. No primeiro mês de fatura que o app conhece, a fatura pode ter só parte das compras (as de antes de o
  * cartão ser cadastrado não estão nela): ali a previsão continua valendo até a fatura ser paga.
+ * Com mais de um cartão, a previsão que diz o cartão ("Fatura Inter") é comparada só com a fatura dele.
  */
 function semFaturaDupla(ds: DsContas, key: string, today: string, itens: RecurringItemView[]): RecurringItemView[] {
   if (!ds.settings || !ds.bills) return itens;
-  const ehPrevisao = (r: RecurringItemView) => r.recurring.parcelas == null && ehContaDaFatura(r.recurring.conta);
-  if (!itens.some(ehPrevisao)) return itens;
   const cartoes = listaCartoes(ds.settings);
   if (!cartoes.length) return itens;
-  const primeiro = cartoes.map((c) => mesDaFatura(c.desde, c)).sort()[0];
-  if (key < primeiro) return itens;
-  const paga = (c: CartaoCfg) => ds.faturasPagas?.[chaveFaturaPaga(key, c.id)] ?? false;
+  const cobre = cartoesDasPrevisoes(itens.map((r) => (r.recurring.parcelas == null ? r.recurring.conta : null)), cartoes);
+  if (!cobre.some(Boolean)) return itens;
+  const valorDe = faturaDoMesPorCartao({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
+  const paga = (c: CartaoCfg) => faturaPaga(ds, key, c.id, valorDe.get(c.id) ?? 0);
   const fechada = (c: CartaoCfg) => {
     const pf = parseISO(c.vencimento > c.fechamento ? key : addMonths(key, -1));
     return today >= isoDate(pf.y, pf.m, Math.min(c.fechamento, daysInMonth(pf.y, pf.m)));
   };
-  let resto = faturasDoMes({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
-  // fechada sem nenhuma compra anotada nela, o app não sabe se ela veio vazia ou se as compras não foram anotadas: a
-  // previsão fica (melhor sobrar do que faltar)
-  const final = cartoes.every(paga) || (key > primeiro && resto > 0.004 && cartoes.every((c) => paga(c) || fechada(c)));
+  // o que ainda sobra da fatura de cada grupo de cartões para abater das previsões dele
+  const restos = new Map<string, number>();
   const out: RecurringItemView[] = [];
-  for (const r of itens) {
+  itens.forEach((r, i) => {
+    const ids = cobre[i];
     // a que já foi marcada como paga fica como está (foi um pagamento de verdade)
-    if (!ehPrevisao(r) || r.pago) {
+    if (!ids || r.pago) {
       out.push(r);
-      continue;
+      return;
     }
+    const grupo = cartoes.filter((c) => ids.includes(c.id));
+    const primeiro = grupo.map((c) => mesDaFatura(c.desde, c)).sort()[0];
+    // antes de o cartão valer, é conta fixa comum
+    if (key < primeiro) {
+      out.push(r);
+      return;
+    }
+    const total = r2(grupo.reduce((s, c) => s + (valorDe.get(c.id) ?? 0), 0));
+    const g = ids.join(",");
+    const resto = restos.get(g) ?? total;
+    // fechada sem nenhuma compra anotada nela, o app não sabe se ela veio vazia ou se as compras não foram anotadas: a
+    // previsão fica (melhor sobrar do que faltar)
+    const final = grupo.every(paga) || (key > primeiro && total > 0.004 && grupo.every((c) => paga(c) || fechada(c)));
     const valor = final ? 0 : r2(Math.max(0, r.valor - resto));
-    resto = Math.max(0, resto - r.valor);
+    restos.set(g, Math.max(0, resto - r.valor));
     if (valor > 0.004) out.push({ ...r, valor, previsaoFatura: r.valor });
-  }
+  });
   return out;
+}
+
+/**
+ * As faturas (as chaves de faturasPagas) que uma previsão representa no mês: as dos cartões dela com compras e ainda não
+ * pagas. Marcar a previsão como paga é pagar essas faturas (vazio: não há fatura de verdade, marca a previsão mesmo).
+ */
+export function faturasDaPrevisao(ds: DsContas, recurringId: number, key: string): string[] {
+  if (!ds.settings || !ds.bills) return [];
+  const r = ds.recurring.find((x) => x.id === recurringId);
+  if (!r || r.parcelas != null) return [];
+  const cartoes = listaCartoes(ds.settings);
+  const ativas = ds.recurring.filter((x) => x.parcelas == null && !(x.fim && key > x.fim) && x.inicio && x.inicio.slice(0, 7) <= key);
+  const cobre = cartoesDasPrevisoes(ativas.map((x) => x.conta), cartoes)[ativas.indexOf(r)];
+  if (!cobre) return [];
+  const valorDe = faturaDoMesPorCartao({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
+  return cobre.filter((id) => (valorDe.get(id) ?? 0) > 0.004 && !faturaPaga(ds, key, id, valorDe.get(id) ?? 0)).map((id) => chaveFaturaPaga(key, id));
 }
 
 export function recurringForMonth(ds: DsContas, key: string, today: string): RecurringItemView[] {
@@ -484,15 +562,20 @@ export function cartaoDaCompra(b: Pick<Bill, "cartaoId">, cartoes: CartaoCfg[]):
   return cartoes[0]?.id ?? null;
 }
 
-/** Quanto vence de fatura num mês, somando todos os cartões (também num mês que ainda não foi montado). */
-export function faturasDoMes(ds: Pick<Dataset, "bills" | "settings" | "regras">, key: string): number {
+/** Quanto vence de fatura num mês em cada cartão (id do cartão → valor; também num mês que ainda não foi montado). */
+export function faturaDoMesPorCartao(ds: Pick<Dataset, "bills" | "settings" | "regras">, key: string): Map<string, number> {
   const cartoes = listaCartoes(ds.settings);
-  let total = 0;
+  const out = new Map<string, number>();
   for (const cart of cartoes) {
     const mapa = faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart, ds.regras);
-    for (const i of mapa.get(key) ?? []) total += i.valor;
+    out.set(cart.id, r2((mapa.get(key) ?? []).reduce((s, i) => s + i.valor, 0)));
   }
-  return r2(total);
+  return out;
+}
+
+/** Quanto vence de fatura num mês, somando todos os cartões (também num mês que ainda não foi montado). */
+export function faturasDoMes(ds: Pick<Dataset, "bills" | "settings" | "regras">, key: string): number {
+  return r2([...faturaDoMesPorCartao(ds, key).values()].reduce((s, v) => s + v, 0));
 }
 
 /** A marca de fatura paga: o principal usa só o mês (como sempre foi); os outros, mês e cartão. */

@@ -40,18 +40,24 @@ export default async function Agenda() {
   const { c, doc } = await getComputed(hoje);
   const agenda = proximosCompromissos(doc, hoje, 90);
   const itens: Item[] = [];
-  for (const key of [mesAtual, addMonths(mesAtual, 1)]) {
+  // do mês passado, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o gasto previsto que não
+  // aconteceu não é conta vencida
+  const mesPassado = addMonths(mesAtual, -1);
+  for (const key of [mesPassado, mesAtual, addMonths(mesAtual, 1)]) {
     const m = c.months.find((v) => v.key === key);
     if (!m) continue;
+    const poe = (i: Item) => {
+      if (key !== mesPassado || (i.data != null && i.data < hoje && !i.previsto)) itens.push(i);
+    };
     const { y, m: mo } = parseISO(key);
     const dataDe = (dia: number | null) => (dia == null ? null : isoDate(y, mo, Math.min(dia, daysInMonth(y, mo))));
     for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana != null))
       for (const data of datasNoMes(r.recurring.semana as number, key, r.recurring.inicio))
-        itens.push({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor: r.recurring.valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
+        poe({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor: r.recurring.valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
     for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana == null))
-      itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: dataDe(r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
+      poe({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: dataDe(r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
     for (const b of m.avulsas.filter((x) => !x.pago))
-      itens.push({
+      poe({
         chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: dataDe(b.dia), mes: key,
         sub: b.fatura && m.fatura ? `${m.fatura.itens.length} compras${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""}` : undefined,
         ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),

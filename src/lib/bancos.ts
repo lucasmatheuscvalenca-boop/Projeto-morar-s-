@@ -9,6 +9,12 @@ const CONHECIDOS: [RegExp, string][] = [
   [/^sicoob\b/, "Sicoob"], [/^sicredi\b/, "Sicredi"], [/^btg\b/, "BTG"], [/^xp\b/, "XP"], [/^will ?bank\b/, "Will Bank"],
 ];
 
+/** O texto é o nome de um banco conhecido ("nubank", "itaú", "banco do brasil"). */
+export function bancoConhecido(s: string): boolean {
+  const f = fold(s).trim().replace(/\s+/g, " ");
+  return CONHECIDOS.some(([re]) => re.test(f));
+}
+
 /** Nome bonito de um banco ("itau" → "Itaú"); desconhecido fica com inicial maiúscula. */
 export function nomeBanco(s: string): string {
   const f = fold(s).trim().replace(/\s+/g, " ");

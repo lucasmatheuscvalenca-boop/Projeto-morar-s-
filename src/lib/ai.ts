@@ -11,6 +11,7 @@ import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
 import { CATEGORIAS } from "./categorias";
 import { ADMIN, mutateDe } from "./store";
+import { cortar } from "./text";
 
 const Acao = z.object({
   tipo: z.enum([
@@ -435,7 +436,7 @@ export async function aiParse(
         break;
       }
       case "apelido":
-        if (desc) intents.push({ kind: "apelido", nome: desc.slice(0, 30) });
+        if (desc) intents.push({ kind: "apelido", nome: cortar(desc, 30) });
         break;
       case "fechar_mes":
         intents.push({ kind: "fecharMes", mes: validDate(a.data) ? a.data!.slice(0, 7) : null });

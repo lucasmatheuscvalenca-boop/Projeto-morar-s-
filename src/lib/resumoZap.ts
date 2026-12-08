@@ -7,7 +7,8 @@ import { hourIn, TIMEZONE, todayISO, weekday } from "./dates";
 import { contaNova } from "./lembretes";
 import { pushAll } from "./push";
 import { getComputed } from "./repo";
-import { dadosSemana, legendaSemana, pushSemana, textoSemana } from "./semana";
+import { apertoDeHoje } from "./projecao";
+import { dadosSemana, legendaSemana, pushSemana, textoSemana, type SemanaDados } from "./semana";
 import { mutate, readDoc, trimTail } from "./store";
 import { avisoNoZap, janelaAberta } from "./zapAvisos";
 
@@ -24,10 +25,18 @@ export function ehHoraDoFechamento(dia: string, hora: number, minuto: number): b
   return agora >= ini && agora < ini + 90;
 }
 
+/**
+ * A semana de quem está usando, com o mesmo "por dia" da conversa e da tela do Mês: até o dinheiro cair, o que está na
+ * conta (o aperto), não o livre do mês repartido até o fim.
+ */
+export async function semanaDeHoje(hoje: string = todayISO()): Promise<SemanaDados | null> {
+  const { c, ds, doc } = await getComputed(hoje);
+  return dadosSemana(c, hoje, ds, apertoDeHoje(c, doc, hoje));
+}
+
 /** A legenda e o texto do fechamento de quem está usando (a prévia em Ajustes; não manda nada). */
 export async function previaFechamento(hoje: string = todayISO()): Promise<{ legenda: string; texto: string } | null> {
-  const { c, ds } = await getComputed(hoje);
-  const s = dadosSemana(c, hoje, ds);
+  const s = await semanaDeHoje(hoje);
   return s ? { legenda: legendaSemana(s), texto: textoSemana(s) } : null;
 }
 
@@ -54,8 +63,7 @@ export async function rodarResumoZap(opts: { hoje?: string; hora?: number; minut
   if (contaNova(doc)) return { enviado: false, motivo: "conta nova" };
   const zap = Boolean(doc.whatsapp?.waId) && janelaAberta(doc);
   if (opts.forcar && !zap) return { enviado: false, motivo: "janela do WhatsApp fechada" };
-  const { c, ds } = await getComputed(hoje);
-  const s = dadosSemana(c, hoje, ds);
+  const s = await semanaDeHoje(hoje);
   if (!s) return { enviado: false, motivo: "sem o mês" };
   const texto = textoSemana(s);
   if (opts.simular) return { enviado: false, motivo: `simulação (nada enviado; iria ${zap ? "no WhatsApp" : "na notificação"})`, texto };

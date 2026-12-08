@@ -316,6 +316,8 @@ export interface ConferenciaSaldo {
   lancada?: boolean;
   /** o saldo de cada banco, quando a pessoa mandou separado */
   bancos?: { nome: string; valor: number }[];
+  /** a conta dos totais (VERSAO_TOTAIS em saldo.ts); sem número, a antiga (só os meses já começados) */
+  v?: number;
 }
 
 /** O recibo de um gasto anotado pela conversa (aparece como um cartão na resposta). */

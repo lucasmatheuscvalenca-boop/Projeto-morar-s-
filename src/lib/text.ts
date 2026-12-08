@@ -73,6 +73,15 @@ export function capitalize(s: string): string {
   return t ? t[0].toUpperCase() + t.slice(1) : t;
 }
 
+/**
+ * Corta o texto em `max` caracteres sem partir um emoji no meio: cortado entre as duas partes dele, sobrava meia letra
+ * (um texto quebrado, que o WhatsApp e o banco de dados recusam).
+ */
+export function cortar(s: string, max: number): string {
+  if (s.length <= max) return s;
+  return s.slice(0, max).replace(/[\uD800-\uDBFF]$/, "").replace(/\u200D$/, "");
+}
+
 /** Remove o *negrito* e _itálico_ do WhatsApp. */
 export function plain(s: string): string {
   return s.replace(/[*_~]/g, "");

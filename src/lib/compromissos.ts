@@ -1,7 +1,7 @@
 // Compromissos e lembretes: "marca consulta no dentista dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h".
 // Ficam na Agenda e no calendário assinado; o compromisso avisa na véspera (18h), de manhã no dia e um pouco antes
 // da hora; o lembrete avisa na hora pedida (ou às 8h do dia, sem hora).
-import { addDays, parseISO } from "./dates";
+import { addDays, hourIn, parseISO, TIMEZONE } from "./dates";
 import { bestMatch } from "./text";
 
 export interface Compromisso {
@@ -56,6 +56,33 @@ const MANHA_MIN = 7 * 60;
 const LEMBRETE_SEM_HORA_MIN = 8 * 60;
 /** Quanto antes da hora vai o "daqui a pouco" (os avisos rodam de 1 em 1 ou de 2 em 2 horas). */
 const ANTES_MIN = 150;
+/** Os avisos rodam das 6h05 às 23h05 (e a reserva do GitHub até 23h37): de madrugada não sai nada. */
+export const ULTIMA_RODADA_MIN = 23 * 60;
+export const PRIMEIRA_RODADA_MIN = 6 * 60;
+
+/** O minuto do dia agora, no horário daqui. */
+export function minutoDoDia(agora: Date = new Date()): number {
+  return hourIn(agora) * 60 + Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
+}
+
+/**
+ * Quando o lembrete sai de fato, se não for na hora pedida (null quando sai na hora): depois das 23h vai na última
+ * rodada do dia (um pouco antes); de madrugada, na última rodada da noite anterior (ou às 6h, se ela já passou).
+ */
+export function avisoDoLembrete(c: Pick<Compromisso, "data" | "hora">, hoje: string, agoraMin: number): string | null {
+  if (!c.hora) return null;
+  const h = minutos(c.hora);
+  if (h > ULTIMA_RODADA_MIN) {
+    if (c.data === hoje && agoraMin >= ULTIMA_RODADA_MIN) return "Já passou do último aviso de hoje (às 23h): ele sai na próxima rodada, no mais tardar amanhã às 6h.";
+    return "Os avisos vão até as 23h, então este sai por volta das 23h, um pouco antes da hora.";
+  }
+  if (h < PRIMEIRA_RODADA_MIN) {
+    if (c.data === hoje || (c.data === addDays(hoje, 1) && agoraMin >= ULTIMA_RODADA_MIN))
+      return "De madrugada eu não mando avisos: este sai na primeira rodada da manhã, por volta das 6h (ou ainda hoje, se der).";
+    return "De madrugada eu não mando avisos: este sai na noite anterior, por volta das 23h.";
+  }
+  return null;
+}
 
 export interface AvisoCompromisso {
   chaves: string[];
@@ -72,8 +99,18 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
   if (c.tipo === "lembrete") {
     const k = `lemb:${c.id}`;
     const hora = c.hora ? minutos(c.hora) : LEMBRETE_SEM_HORA_MIN;
-    // na hora pedida (ou depois, se o aviso atrasou, mas não no dia seguinte)
-    if (c.data === hoje && agoraMin >= hora && !ja(k)) out.push({ chaves: [k], titulo: `Lembrete: ${c.titulo}`, corpo: c.hora ? `Você pediu para eu lembrar às ${horaBonita(c.hora)}.` : "Você pediu para eu lembrar hoje." });
+    if (ja(k)) return out;
+    // na hora pedida (ou depois, se o aviso atrasou, mas não no dia seguinte). Depois das 23h não roda mais nada:
+    // o das 23h50 sai na última rodada do dia, e o de madrugada (0h a 6h), na última da noite anterior; antes, o
+    // "31/12 às 23h50" se perdia e o "amanhã às 0h" só saía às 6h
+    const pedido = c.hora ? `Você pediu para eu lembrar ${c.data === hoje ? "" : `${quando.replace(/ às .*$/, "")} `}às ${horaBonita(c.hora)}` : "";
+    if (c.data === hoje && agoraMin >= Math.min(hora, ULTIMA_RODADA_MIN))
+      out.push({ chaves: [k], titulo: `Lembrete: ${c.titulo}`, corpo: c.hora ? `${pedido}${agoraMin < hora ? " (depois das 23h não mando avisos, então vai agora)" : ""}.` : "Você pediu para eu lembrar hoje." });
+    else if (c.hora && hora < PRIMEIRA_RODADA_MIN && c.data === addDays(hoje, 1) && agoraMin >= ULTIMA_RODADA_MIN)
+      out.push({ chaves: [k], titulo: `Lembrete: ${c.titulo}`, corpo: `${pedido} (de madrugada não mando avisos, então vai agora).` });
+    // passou da última rodada do dia sem sair: vai na primeira da manhã seguinte, em vez de se perder
+    else if (c.hora && hora > ULTIMA_RODADA_MIN && c.data === addDays(hoje, -1))
+      out.push({ chaves: [k], titulo: `Lembrete: ${c.titulo}`, corpo: `Era para ontem às ${horaBonita(c.hora)}: depois das 23h não mando avisos.` });
     return out;
   }
   const kV = `comp:${c.id}:vespera`, kD = `comp:${c.id}:dia`, kA = `comp:${c.id}:antes`;

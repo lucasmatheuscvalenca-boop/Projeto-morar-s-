@@ -47,3 +47,15 @@ export function contasDoProximoMes(c: Computed, ds: Dataset | null | undefined, 
   if (!m) return [];
   return contasAbertasDoMes(m, true).filter((a) => a.data != null && a.data <= ate);
 }
+
+/**
+ * As contas do mês passado que venceram e continuam sem pagar (a luz do dia 28 que ficou para trás): seguem no
+ * ícone, na Agenda e nos avisos depois da virada, até serem pagas. Antes, no dia 1 elas sumiam de tudo.
+ * O gasto previsto que não aconteceu não entra (não é conta vencida).
+ */
+export function vencidasDoMesPassado(c: Computed, hoje: string): ContaAberta[] {
+  const key = addMonths(monthKeyOf(hoje), -1);
+  const m = c.months.find((v) => v.key === key);
+  if (!m) return [];
+  return contasAbertasDoMes(m, true).filter((a) => a.data != null && a.data < hoje && !a.previsto);
+}

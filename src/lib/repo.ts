@@ -1,7 +1,7 @@
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
-import { computeAll, fixoDeTodoMes, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
+import { computeAll, faturasDaPrevisao, fixoDeTodoMes, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
@@ -226,6 +226,15 @@ export const ops = {
     return [{ op: "setFaturaParcial", chave, valor: prev }];
   },
 
+  /**
+   * O "pago" de uma conta fixa na tela. A previsão da fatura ("Cartão de crédito 650") com a fatura de verdade em aberto
+   * no mês: quem fica paga é a fatura (marcar só a previsão deixaria a fatura a pagar, e o mês contaria as duas).
+   */
+  pagarFixa(d: Doc, recurringId: number, month: string, pago: boolean): UndoOp[] {
+    const faturas = pago ? faturasDaPrevisao(datasetOf(d), recurringId, month) : [];
+    if (faturas.length) return faturas.flatMap((chave) => ops.setFaturaPaga(d, chave, true));
+    return ops.setRecurringPaid(d, recurringId, month, pago);
+  },
   setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean): UndoOp[] {
     const i = d.recurringPaid.findIndex((p) => p.recurringId === recurringId && p.month === month);
     const prev = i >= 0 ? d.recurringPaid[i].pago : false;

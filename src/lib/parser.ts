@@ -194,6 +194,9 @@ function resolveDate(folded: string, today: string): string {
     if (m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m)) {
       let iso = isoDate(y, m, d);
       if (!dm[3] && iso > today) iso = isoDate(y - 1, m, d);
+      // sem o ano e quase um ano para trás ("uber 20 2/1" escrito em 31/12): é o do ano que vem, não o de janeiro
+      // passado (ia para um mês que ninguém mais olha)
+      else if (!dm[3] && iso < addDays(today, -300) && d <= daysInMonth(y + 1, m)) iso = isoDate(y + 1, m, d);
       return iso;
     }
   }
@@ -322,6 +325,18 @@ function normalizar(texto: string): string {
 const FIXA_FORTE = /\b(todo mes|todos os meses|por mes|ao mes|mensal|mensais|todo dia \d{1,2}|todos os dias \d{1,2}|contas? fixas?|gastos? fixos?|despesas? fixas?|custos? fixos?)\b|\/\s*mes\b/;
 /** Ganho que entra todo mês. */
 const GANHO_FIXO = /\b(salario|salarios|pro.?labore|recebo|ganhos? fixos?|meu fixo|minha renda|renda mensal|aposentadoria|mesada)\b|\bganho\b(?=\s*(r\$\s*)?\d|\s+(todo|por|mensal))/;
+/**
+ * Ganho de uma vez só, que não se repete (13º, PLR, férias): entra no mês em que cai. Antes, "13º salário 2500 cai
+ * dia 18" virava ganho fixo de todo mês, e "décimo terceiro 2500 cai dia 18" virava gasto.
+ */
+function ganhoUnico(f: string): string | null {
+  if (/(?:\b13\s*[º°o]|\b13\s+salario|\bdecimo[- ]?terceiro)(?![a-z0-9])/.test(f)) return "13º salário";
+  if (/\b(plr|ppr|participacao nos lucros)\b/.test(f)) return "PLR";
+  if (/\b(?:salario|pagamento|adiantamento|terco) de ferias\b/.test(f)) return "Férias";
+  return null;
+}
+/** "vou receber 300 do João dia 18": dinheiro que ainda vai entrar (ganho a receber), não gasto. */
+const VOU_RECEBER = /\b(vou receber|vamos receber)\b/;
 /** Verbos de algo que já aconteceu: aí não é cadastro ("paguei a parcela do carro"). */
 const JA_ACONTECEU = /\b(paguei|quitei|gastei|recebi|recebemos|caiu|cairam|entrou|guardei|me pagou|me pagaram|depositou|fechei|vendi)\b/;
 /** Linha que só anuncia a lista: "Contas fixas:", "Meus ganhos:". */
@@ -379,8 +394,8 @@ function diaDoMes(f: string): number | null {
 /** Esta linha cadastra uma conta fixa ou um ganho fixo? */
 function cadastroKind(f: string, today: string): "contaFixa" | "ganhoFixo" | null {
   if (JA_ACONTECEU.test(f)) return null;
-  // VR/VA em dinheiro: entra todo mês como o salário (nunca é conta nem gasto)
-  if (GANHO_FIXO.test(f) || BENEFICIO_NA_LINHA.test(f)) return "ganhoFixo";
+  // VR/VA em dinheiro: entra todo mês como o salário (nunca é conta nem gasto); 13º e o que "vou receber" entram uma vez
+  if (GANHO_FIXO.test(f) || BENEFICIO_NA_LINHA.test(f) || ganhoUnico(f) || VOU_RECEBER.test(f)) return "ganhoFixo";
   if (/\b(cartao de credito|no cartao)\b/.test(f)) return null;
   if (FIXA_FORTE.test(f) || infoParcelas(f, today)) return "contaFixa";
   return null;
@@ -399,6 +414,12 @@ function parseCadastro(kind: "contaFixa" | "ganhoFixo", original: string, f: str
   const span: [number, number][] = [[amt.start, amt.end]];
   const dia = diaDoMes(f);
   if (kind === "ganhoFixo") {
+    // uma vez só (parcelas: 1): o 13º, a PLR, as férias e o que a pessoa "vai receber"
+    const unico = ganhoUnico(f);
+    if (unico || VOU_RECEBER.test(f)) {
+      const nome = unico ?? capitalize(clean(original, f, [...TIRAR_CADASTRO, /\b(vou|vamos|receber|o|a|os|as|de|do|da|dos|das)\b/g], span));
+      return { kind: "ganhoFixo", descricao: nome || "Ganho a receber", valor: amt.valor, dia, parcelas: 1 };
+    }
     const d = clean(original, f, [...TIRAR_CADASTRO, /\b(meu|minha|meus|minhas|recebo|ganho|ganhos|renda|e|eh)\b/g], span);
     const descricao = nomeBeneficio(original) ?? capitalize(d && !/^(mensal|por mes)$/i.test(d) ? d : "Salário");
     return { kind: "ganhoFixo", descricao, valor: amt.valor, dia };
@@ -781,7 +802,7 @@ function lerEmprestimo(f: string, raw: string, today: string): Intent | null {
 }
 
 /** Data e hora ditas do jeito de sempre ("amanhã às 10h", "dia 15 às 14h30", "sexta", "15/12"), com os trechos usados. */
-function lerQuando(t: string, today: string): { data: string | null; hora: string | null; usados: [number, number][] } {
+function lerQuando(t: string, today: string): { data: string | null; hora: string | null; usados: [number, number][]; meiaNoite: boolean } {
   const usados: [number, number][] = [];
   const marca = (m: RegExpMatchArray | null) => {
     if (m && m.index != null) usados.push([m.index, m.index + m[0].length]);
@@ -823,14 +844,19 @@ function lerQuando(t: string, today: string): { data: string | null; hora: strin
   } else if ((m = marca(t.match(/\b(?:na )?semana que vem\b/)))) data = somar(7);
   let hora: string | null = null;
   const hh = (h: number, mi: number) => (h >= 0 && h <= 23 && mi >= 0 && mi < 60 ? `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}` : null);
-  if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta das )?(?:meio[- ]dia)(?: e meia)?\b/)))) hora = /e meia/.test(m[0]) ? "12:30" : "12:00";
+  // "à meia-noite": 0h do fim do dia dito ("hoje à meia-noite" e "dia 31 à meia-noite" são a virada para o dia seguinte)
+  let meiaNoite = false;
+  if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta da |por volta das )?(?:meia[- ]?noite)(?: e meia)?\b/)))) {
+    hora = /e meia/.test(m[0]) ? "00:30" : "00:00";
+    meiaNoite = true;
+  } else if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta das )?(?:meio[- ]dia)(?: e meia)?\b/)))) hora = /e meia/.test(m[0]) ? "12:30" : "12:00";
   else if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta das )(\d{1,2})(?:(?:h|:)(\d{2})?)?(?:\s*(?:h|hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/)) ?? marca(t.match(/\b(\d{1,2})(?:h|:)(\d{2})?(?:\s*(?:hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/)))) {
     let h = Number(m[1]);
     const mi = m[2] ? Number(m[2]) : /e meia/.test(m[0]) ? 30 : 0;
     if (m[3] && (m[3] === "tarde" || m[3] === "noite") && h < 12) h += 12;
     hora = hh(h, mi);
   }
-  return { data, hora, usados };
+  return { data, hora, usados, meiaNoite };
 }
 
 /** Tira os trechos usados (data, hora, comando) do texto original, nas mesmas posições do texto sem acento. */
@@ -959,7 +985,8 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   // "marca a luz como paga dia 15" é pagamento; sobrou número no título ("50 de gasolina", "2 boletos") é dinheiro, não agenda
   if (tipo === "compromisso" && /\bcomo pag[ao]s?\b/.test(t)) return null;
   if (tipo === "compromisso" && !naAgenda && /\d/.test(titulo)) return null;
-  let data = q.data;
+  // "dia 31 à meia-noite": a virada do dia 31 para o 1º (sem dia, a próxima meia-noite, logo abaixo)
+  let data = q.data && q.meiaNoite ? addDays(q.data, 1) : q.data;
   // lembrete só com a hora: hoje se ainda não passou, senão amanhã
   if (!data && q.hora) {
     const agora = new Date(Date.now() - 3 * 3600_000);
@@ -1006,7 +1033,9 @@ function dataDoDia(q: string, today: string): string | null {
     const mes = Number(dm[2]);
     if (mes < 1 || mes > 12 || dia < 1 || dia > daysInMonth(y, mes)) return null;
     const data = isoDate(y, mes, dia);
-    return data > today ? isoDate(y - 1, mes, Math.min(dia, daysInMonth(y - 1, mes))) : data;
+    if (data > today) return isoDate(y - 1, mes, Math.min(dia, daysInMonth(y - 1, mes)));
+    // quase um ano para trás ("foi dia 2/1" em 31/12): é o do ano que vem
+    return data < addDays(today, -300) ? isoDate(y + 1, mes, Math.min(dia, daysInMonth(y + 1, mes))) : data;
   }
   if (dia < 1 || dia > 31) return null;
   if (dia <= d) return isoDate(y, m, dia);

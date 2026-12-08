@@ -1,20 +1,56 @@
 // Conferir com o saldo do banco: compara o que você informa com o que o app espera
 // desde a última conferência (o que entrou − o que saiu − o que foi guardado). A diferença acumula até ser
 // explicada: anotar depois o gasto que faltava zera a diferença na conferência seguinte.
-import type { Computed } from "./finance";
+import type { Computed, Income } from "./finance";
 import { r2 } from "./money";
-import { TIMEZONE } from "./dates";
+import { addMonths, monthName, TIMEZONE } from "./dates";
 import { diaDoGasto } from "./diaDoGasto";
+import { fold } from "./text";
 import type { ConferenciaSaldo, Doc } from "./store";
 
-export function totaisDoApp(c: Computed): { recebido: number; pago: number; guardado: number } {
-  const ms = c.months.filter((m) => m.status !== "futuro");
+/**
+ * A conta dos totais que cada conferência guarda. 1 (as antigas, sem número): só os meses já começados.
+ * 2: todos os meses, sem a sobra que passou de um mês para o outro. Cada conferência é comparada com a conta dela,
+ * então as guardadas antes da mudança não pulam; a próxima já vem na conta nova.
+ */
+export const VERSAO_TOTAIS = 2;
+
+/**
+ * "Sobra de novembro" (fechar o mês com "passou para dezembro"): o dinheiro já estava na conta, não entra de novo.
+ * As novas vêm marcadas; as de antes da marca, pelo nome que o fechamento dá (e só as que ele cria: sem observação,
+ * do tipo Outro, no mês seguinte ao do nome; "recebi 500 sobra de outubro" anotado na conversa é dinheiro novo).
+ */
+export function sobraJaNaConta(i: Pick<Income, "descricao" | "month" | "tipo" | "obs" | "jaNaConta">): boolean {
+  if (i.jaNaConta != null) return i.jaNaConta;
+  const m = /^sobra de (\S+)$/i.exec(i.descricao.trim());
+  return Boolean(m && i.tipo === "Outro" && i.obs == null && fold(m[1]) === fold(monthName(addMonths(i.month, -1))));
+}
+
+export function totaisDoApp(c: Computed, versao: number = VERSAO_TOTAIS): { recebido: number; pago: number; guardado: number } {
+  if (versao < 2) {
+    // a conta antiga (para comparar com as conferências guardadas antes): só os meses já começados. A sobra marcada
+    // é sempre posterior a essas conferências, então já sai daqui também
+    const ms = c.months.filter((m) => m.status !== "futuro");
+    const sobra = (m: Computed["months"][number]) => m.incomes.filter((i) => i.jaNaConta).reduce((a, i) => a + i.recebido, 0);
+    return {
+      recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m), 0)),
+      pago: r2(ms.reduce((a, m) => a + m.pago, 0)),
+      guardado: r2(ms.reduce((a, m) => a + (m.guardado ?? 0), 0)),
+    };
+  }
+  // todos os meses: o aluguel de janeiro pago em 31/12 saiu da conta em 31/12 (antes, só contava quando janeiro
+  // começava, e o saldo de 1/1 caía de novo); a sobra que passou de um mês para o outro já estava na conta
+  const ms = c.months;
+  const sobra = (m: Computed["months"][number]) => m.incomes.filter(sobraJaNaConta).reduce((a, i) => a + i.recebido, 0);
   return {
-    recebido: r2(ms.reduce((a, m) => a + m.recebido, 0)),
+    recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m), 0)),
     pago: r2(ms.reduce((a, m) => a + m.pago, 0)),
     guardado: r2(ms.reduce((a, m) => a + (m.guardado ?? 0), 0)),
   };
 }
+
+/** A conta com que esta conferência foi guardada. */
+const versaoDe = (x: Pick<ConferenciaSaldo, "v">) => x.v ?? 1;
 
 export interface ResultadoSaldo {
   primeira: boolean;
@@ -25,8 +61,8 @@ export interface ResultadoSaldo {
 }
 
 /** Os totais do app com os empréstimos: o que saiu para alguém e o que voltou mexem no saldo (sem ser gasto nem ganho). */
-function totaisComEmprestimos(doc: Pick<Doc, "emprestimos">, c: Computed, comeco: string | null) {
-  const t = totaisDoApp(c);
+function totaisComEmprestimos(doc: Pick<Doc, "emprestimos">, c: Computed, comeco: string | null, versao: number = VERSAO_TOTAIS) {
+  const t = totaisDoApp(c, versao);
   for (const e of doc.emprestimos ?? []) {
     if (comeco && e.data.slice(0, 7) < comeco) continue;
     t.pago = r2(t.pago + e.valor);
@@ -53,7 +89,8 @@ function jaNoSaldoDoBanco(c: Computed, em: string): number {
 export function saldoDeHoje(doc: Pick<Doc, "saldos" | "emprestimos">, c: Computed, comeco: string | null = null): number | null {
   const ant = doc.saldos[doc.saldos.length - 1];
   if (!ant) return null;
-  const t = totaisComEmprestimos(doc, c, comeco);
+  // na mesma conta com que ela foi guardada
+  const t = totaisComEmprestimos(doc, c, comeco, versaoDe(ant));
   const jaNoBanco = jaNoSaldoDoBanco(c, ant.em);
   return r2(ant.saldo + (t.recebido - ant.recebido) - (t.pago - ant.pago - jaNoBanco) - (t.guardado - ant.guardado));
 }
@@ -61,7 +98,7 @@ export function saldoDeHoje(doc: Pick<Doc, "saldos" | "emprestimos">, c: Compute
 /** Calcula a conferência (sem gravar). */
 export function conferirSaldo(doc: Pick<Doc, "saldos" | "emprestimos">, c: Computed, saldo: number, /** mês em que a pessoa começou no app (AAAA-MM) */ comeco: string | null = null): { resultado: ResultadoSaldo; registro: ConferenciaSaldo } {
   const t = totaisComEmprestimos(doc, c, comeco);
-  const registro: ConferenciaSaldo = { em: new Date().toISOString(), saldo: r2(saldo), ...t };
+  const registro: ConferenciaSaldo = { em: new Date().toISOString(), saldo: r2(saldo), ...t, v: VERSAO_TOTAIS };
   const ant = doc.saldos[doc.saldos.length - 1];
   // quem começou pelo app (com o que sobrou do mês anterior anotado como ganho): já na primeira dá para conferir
   if (!ant && comeco && t.recebido > 0) {
@@ -78,7 +115,9 @@ export function conferirSaldo(doc: Pick<Doc, "saldos" | "emprestimos">, c: Compu
   // (o extrato colado depois, por exemplo), já estava nesse saldo e não sai de novo. Com a diferença lançada, o gasto
   // anotado depois continua contando: é o aviso de que ele e o "Gasto não anotado" são a mesma coisa.
   const jaNoBanco = !ant.lancada && ant.diferenca == null ? jaNoSaldoDoBanco(c, ant.em) : 0;
-  const esperado = r2(base + (t.recebido - ant.recebido) - (t.pago - ant.pago - jaNoBanco) - (t.guardado - ant.guardado));
+  // compara com a anterior na conta dela (a guardada antes da mudança, na conta antiga); a nova já vai na conta nova
+  const ta = versaoDe(ant) === VERSAO_TOTAIS ? t : totaisComEmprestimos(doc, c, comeco, versaoDe(ant));
+  const esperado = r2(base + (ta.recebido - ant.recebido) - (ta.pago - ant.pago - jaNoBanco) - (ta.guardado - ant.guardado));
   const diferenca = r2(saldo - esperado);
   return { resultado: { primeira: false, saldo, esperado, diferenca, desde: ant.em }, registro: { ...registro, diferenca } };
 }

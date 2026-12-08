@@ -3,7 +3,8 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import type { Compromisso } from "./compromissos";
-import { datasNoMes, type Computed } from "./finance";
+import { datasNoMes, type Computed, type Dataset, type MonthView } from "./finance";
+import { mesCalculado } from "./perguntas";
 import { money } from "./money";
 import { ADMIN, listarUsuarios, readDocDe, type Doc } from "./store";
 
@@ -39,11 +40,16 @@ export interface EventoCalendario {
 }
 
 /** Os eventos do mês de agora e dos dois seguintes (e os compromissos e lembretes da agenda). */
-export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Compromisso[] = []): EventoCalendario[] {
+export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Compromisso[] = [], ds?: Dataset | null): EventoCalendario[] {
   const atual = monthKeyOf(hoje);
   const meses = [atual, addMonths(atual, 1), addMonths(atual, 2)];
+  // o mês que ainda não foi montado (no fim de dezembro, janeiro ainda não existe) é calculado como vai ficar, como
+  // nos avisos: antes, o aluguel do dia 1 só aparecia no calendário depois da virada
+  const views = meses
+    .map((k) => c.months.find((v) => v.key === k) ?? (ds ? mesCalculado(c, ds, k, hoje) : null))
+    .filter((v): v is MonthView => v != null);
   const out: EventoCalendario[] = [];
-  for (const m of c.months.filter((v) => meses.includes(v.key))) {
+  for (const m of views) {
     const { y, m: mo } = parseISO(m.key);
     const dataDo = (dia: number) => isoDate(y, mo, Math.min(Math.max(1, dia), daysInMonth(y, mo)));
     for (const r of m.recorrentes) {

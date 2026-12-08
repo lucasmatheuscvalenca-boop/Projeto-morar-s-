@@ -43,7 +43,9 @@ export const rotuloSemana = (s: Pick<SemanaDados, "fim">) => (weekday(s.fim) ===
  * "paguei 650 da fatura" é uma conta paga: com as compras no cartão anotadas, ela contaria as compras de novo.
  */
 export function gastosEntre(c: Computed, ini: string, fim: string) {
-  const meses = new Set([monthKeyOf(ini), monthKeyOf(fim)]);
+  // todos os meses do período ("os últimos 40 dias" passam por três), não só o primeiro e o último
+  const meses = new Set<string>();
+  for (let k = monthKeyOf(ini); k <= monthKeyOf(fim); k = addMonths(k, 1)) meses.add(k);
   const vs = c.months.filter((v) => meses.has(v.key));
   const anotaCartao = c.months.some((v) => (meses.has(v.key) || v.key === addMonths(monthKeyOf(ini), -1)) && v.comprasCartao.length);
   return vs

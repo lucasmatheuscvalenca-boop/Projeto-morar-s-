@@ -37,7 +37,8 @@ export function fecharMes(d: Doc, mes: string, hoje: string, modo: ModoFechar, o
       const { y, m } = parseISO(mes);
       undo.push(...ops.addBill(d, { month: mes, conta: `Gastos não anotados de ${nome}`, valor, dia: daysInMonth(y, m), pago: true, categoria: "Outros", origem }));
     } else {
-      undo.push(...ops.addIncome(d, { month: addMonths(mes, 1), descricao: `Sobra de ${nome}`, tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null }));
+      // o dinheiro já está na conta: entra como ganho do mês seguinte, mas não mexe na conferência do saldo
+      undo.push(...ops.addIncome(d, { month: addMonths(mes, 1), descricao: `Sobra de ${nome}`, tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null, jaNaConta: true }));
     }
   }
   // passou para o mês seguinte: o livre do mês continua na conta dele, então o app marca o mês como resolvido

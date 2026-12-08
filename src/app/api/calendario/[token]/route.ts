@@ -16,8 +16,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ token: str
   if (!uid) return new NextResponse("Calendário não encontrado. Gere um novo link em Ajustes → Calendário.", { status: 404 });
   const ics = await comUsuario(uid, async () => {
     const hoje = todayISO();
-    const { c, doc } = await getComputed(hoje);
-    return gerarIcs(eventosDoCalendario(c, hoje, doc.compromissos ?? []), "Meu Banqueiro");
+    const { c, doc, ds } = await getComputed(hoje);
+    return gerarIcs(eventosDoCalendario(c, hoje, doc.compromissos ?? [], ds), "Meu Banqueiro");
   });
   return new NextResponse(ics, {
     headers: {

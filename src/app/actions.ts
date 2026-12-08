@@ -18,7 +18,7 @@ import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
-import { fold } from "@/lib/text";
+import { cortar, fold } from "@/lib/text";
 import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
@@ -303,7 +303,8 @@ export async function toggleRecurringAction(f: FormData) {
   const id = int(f, "id");
   const month = str(f, "month");
   if (!id || !isMonthKey(month)) return;
-  await act("app", str(f, "pago") === "1" ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => ops.setRecurringPaid(d, id, month, str(f, "pago") === "1"));
+  // a previsão da fatura marcada como paga vira a fatura de verdade paga (veja ops.pagarFixa)
+  await act("app", str(f, "pago") === "1" ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => ops.pagarFixa(d, id, month, str(f, "pago") === "1"));
   done();
 }
 
@@ -704,7 +705,7 @@ export async function saveLembretesAction(f: FormData) {
   // o resumo da manhã: "HH:MM" entre 5h e 11h, ou "off" para pausar
   const ab = str(f, "abertura");
   const hm = /^(\d{1,2}):(\d{2})$/.exec(ab);
-  const apelido = str(f, "apelido").replace(/[*_~`<>]/g, "").trim().slice(0, 30);
+  const apelido = cortar(str(f, "apelido").replace(/[*_~`<>]/g, "").trim(), 30).trim();
   await mutate((d) => {
     d.lembretes.modo = modo;
     // avisos só pelo celular; pelo WhatsApp vai só o fechamento da semana (sexta, 22h30), com a janela de 24 horas aberta (grátis)
@@ -721,7 +722,7 @@ export async function saveLembretesAction(f: FormData) {
 
 /** O nome do perfil: como o banqueiro chama a pessoa (o mesmo apelido do "me chama de..."). */
 export async function salvarApelidoAction(f: FormData) {
-  const apelido = str(f, "apelido").replace(/[*_~`<>]/g, "").trim().slice(0, 30);
+  const apelido = cortar(str(f, "apelido").replace(/[*_~`<>]/g, "").trim(), 30).trim();
   await mutate((d) => {
     d.apelido = apelido || undefined;
   });

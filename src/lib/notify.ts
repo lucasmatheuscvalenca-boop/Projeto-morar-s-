@@ -12,7 +12,7 @@ import { nomeCurto } from "./beneficio";
 import { registrarErro } from "./erros";
 import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
-import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
+import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
 
 async function alreadySent(key: string): Promise<boolean> {
   return (await readDoc()).sent.includes(key);
@@ -49,8 +49,10 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const url = `/mes/${m.key}`;
 
   // Contas com dia de vencimento (cada uma sabe qual conta os botões "Paguei" e "Amanhã" mexem)
-  // as deste mês e, no fim do mês, as do começo do mês que vem (aluguel do dia 1 avisado no dia 29)
-  const abertas = [...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))];
+  // as deste mês e, no fim do mês, as do começo do mês que vem (aluguel do dia 1 avisado no dia 29); no começo do
+  // mês, as do mês passado que venceram e ficaram sem pagar (a do dia 31 só vira vencida no dia 1)
+  const doPassado = vencidasDoMesPassado(c, today);
+  const abertas = [...doPassado, ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))];
   const doc = await readDoc();
   const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
   const hoje = abertas.filter((a) => a.data === today && !adiada(a.ref));
@@ -90,7 +92,8 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     });
   for (const a of vencidas)
     out.push({
-      key: `vencida:${m.key}:${a.id}`,
+      // a do mês passado usa a chave daquele mês: o aviso que já saiu lá não se repete
+      key: doPassado.includes(a) ? `vencida:${addMonths(m.key, -1)}:${a.id.split(":")[0]}` : `vencida:${m.key}:${a.id}`,
       payload: a.previsto
         ? { title: `Previsto para ${a.data!.slice(8, 10)}/${a.data!.slice(5, 7)}: ${a.nome}`, body: `${money(a.valor)} ainda separados. Gastou? Toque em "Paguei". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
         : { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ainda não foi paga.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },

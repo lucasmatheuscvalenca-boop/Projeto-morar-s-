@@ -10,7 +10,7 @@ import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO }
 /** Os minutos da hora agora, no fuso do app. */
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 import type { Computed, Dataset, MonthView } from "./finance";
-import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
+import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
 import { pushAll, type PushPayload } from "./push";
@@ -120,9 +120,10 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   const ultimoDia = daysInMonth(y, mo);
   const gaste = m ? ` Livre no mês: ${money(livreDoMes(m).livre)}.` : "";
   const sem = diasSemAtualizar(doc.atividade.dias, hoje);
-  // as contas com dia deste mês e, no fim do mês, as do começo do mês que vem que vencem até amanhã
+  // as contas com dia deste mês, as do mês passado que ficaram vencidas e, no fim do mês, as do começo do mês que
+  // vem que vencem até amanhã
   const abertas = m
-    ? [...contasAbertasDoMes(m), ...contasDoProximoMes(c, opcoes.ds, hoje, addDays(hoje, 1))].filter((a): a is typeof a & { data: string } => a.data != null)
+    ? [...vencidasDoMesPassado(c, hoje), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, opcoes.ds, hoje, addDays(hoje, 1))].filter((a): a is typeof a & { data: string } => a.data != null)
     : [];
   const listaContas = (l: { nome: string; valor: number }[]) =>
     l.slice(0, 2).map((a) => `${a.nome} (${money(a.valor)})`).join(", ") + (l.length > 2 ? ` e mais ${l.length - 2}` : "");
@@ -194,8 +195,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       d === ultimoDia
         ? livre >= 0 ? `O mês fecha hoje com ${money(livre)} livres.` : `O mês fecha hoje ${money(-livre)} no vermelho.`
         : livre > 0.004
-          ? aperto && aperto.ate > d && Math.max(0, aperto.disponivel) / (aperto.ate - d) < livre / (ultimoDia - d)
-            ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.ate - d))}: até o dinheiro cair (dia ${aperto.entra}), só o que está na conta. No mês ficam livres ${money(livre)} até ${ate}.`
+          // os dias de amanhã até a véspera de o dinheiro cair (com os do mês que vem, quando ele só cai lá)
+          ? aperto && aperto.dias > 1 && Math.max(0, aperto.disponivel) / (aperto.dias - 1) < livre / (ultimoDia - d)
+            ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.dias - 1))}: até o dinheiro cair (dia ${aperto.entra}), só o que está na conta. No mês ficam livres ${money(livre)} até ${ate}.`
             : `Amanhã você pode gastar até ${money(livre / (ultimoDia - d))}: ficam livres ${money(livre)} até ${ate}.`
           : `As contas e o guardado ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
     return {

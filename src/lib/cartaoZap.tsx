@@ -320,12 +320,13 @@ function CartaoSemana({ s }: { s: SemanaDados }) {
           )}
         </div>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: C.faixa, padding: "20px 32px", flexShrink: 0 }}>
-        <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", flexDirection: "column", background: C.faixa, padding: "20px 32px", flexShrink: 0 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontSize: 25, lineHeight: "36px", color: C.apagado }}>Livre no mês</span>
-          {s.porDia ? <span style={{ fontSize: 21, lineHeight: "30px", color: C.apagado }}>{`${brl(s.porDia)} por dia ${s.entra ? "até o dinheiro cair" : "até o fim"}`}</span> : null}
+          <span style={{ fontSize: 30, lineHeight: "36px", fontWeight: 600, color: s.livre < 0 ? C.vermelho : C.texto }}>{brl(s.livre)}</span>
         </div>
-        <span style={{ fontSize: 30, lineHeight: "40px", fontWeight: 600, color: s.livre < 0 ? C.vermelho : C.texto }}>{brl(s.livre)}</span>
+        {/* na largura toda: "R$ 30,00 por dia até o dinheiro cair (dia 20)", como no app, não cabe ao lado do valor */}
+        {s.porDia ? <span style={{ ...UMA_LINHA, fontSize: 21, lineHeight: "30px", color: C.apagado }}>{`${brl(s.porDia)} por dia ${s.entra ? `até o dinheiro cair (dia ${s.entra})` : "até o fim"}`}</span> : null}
       </div>
     </div>
   );
