@@ -1,6 +1,7 @@
 // Conferência do saldo depois de colar o extrato: os gastos de dias anteriores à primeira conferência já estavam
 // no saldo que o banco mostrou e não saem de novo. Dados fictícios.
-import { test } from "node:test";
+// O relógio fica parado em 7/12 (o "hoje" do teste): com o relógio real, o teste quebrava no dia seguinte.
+import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,6 +13,7 @@ process.env.APP_PASSWORD = "senha-do-admin";
 process.env.AUTH_SECRET = "teste";
 for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "KV_REST_API_TOKEN", "DADOS_INICIAIS", "ANTHROPIC_API_KEY"]) delete process.env[k];
 globalThis.fetch = (async () => { throw new Error("sem rede nos testes"); }) as typeof fetch;
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-07T15:00:00.000Z") });
 
 async function cenario(login: string, antes: (d: any, ops: any) => void) {
   const { comUsuario, mutate } = await import("../src/lib/store");
@@ -29,7 +31,7 @@ async function cenario(login: string, antes: (d: any, ops: any) => void) {
       ops.addBill(d, { month: "2026-12", conta: "Mercado", dia: 2, valor: 200, pago: true } as never);
       antes(d, ops);
     });
-    await new Promise((ok) => setTimeout(ok, 15));
+    mock.timers.tick(15);
     // depois da conferência: cola o extrato com dois Ubers de dias antes dela e anota a padaria de hoje
     await mutate((d) => {
       ops.addBill(d, { month: "2026-12", conta: "Uber", dia: 1, valor: 40, pago: true, origem: "extrato" } as never);

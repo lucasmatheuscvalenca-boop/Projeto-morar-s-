@@ -3,7 +3,8 @@ import { runText } from "@/lib/commands";
 import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
-import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { baixarMidia, extractMessages, extractStatuses, markRead, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
@@ -24,7 +25,7 @@ async function getWa(req: NextRequest) {
   return new NextResponse("forbidden", { status: 403 });
 }
 
-async function handle(cfg: WaEffective, msg: IncomingMessage) {
+async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: string | undefined) {
   // A Meta pode reenviar o mesmo webhook: cada mensagem é processada uma vez só
   const nova = await mutate((d) => {
     if (d.waSeen.includes(msg.id)) return false;
@@ -37,8 +38,8 @@ async function handle(cfg: WaEffective, msg: IncomingMessage) {
   if (!nova) return;
 
   // Responde para o número exato que mandou: no Brasil a Meta às vezes usa o número sem o 9,
-  // e mandar para o número com o 9 pode não chegar.
-  const to = msg.from || cfg.allowedNumber || "";
+  // e mandar para o número com o 9 pode não chegar. Sem o número (só o ID), vai para o número cadastrado da própria pessoa.
+  const to = responderPara(msg, numeroDaPessoa);
   await markRead(cfg, msg.id);
   try {
     let r;
@@ -122,16 +123,18 @@ async function postWa(req: NextRequest) {
 
   // De quem é cada mensagem: o administrador (o número dos Ajustes) ou uma pessoa que cadastrou o WhatsApp dela.
   // Número que ninguém cadastrou é ignorado (não responde e não custa nada).
+  // Com nome de usuário no WhatsApp a Meta pode mandar só o ID (BSUID), sem o número: vale o ID guardado
+  // da última conversa de cada pessoa (lido só nesse caso, que é raro).
+  const recebidas = extractMessages(payload);
+  const soId = recebidas.some((m) => m.from === "" && m.userId);
   const pessoas = (await listarUsuarios(true)).filter((u) => u.ativo && u.whatsapp);
-  const donoDe = (m: IncomingMessage): string | null => {
-    const doAdmin = cfg.allowedNumber
-      ? (m.from !== "" && sameNumber(m.from, cfg.allowedNumber)) || (!!m.userId && m.userId === doc.whatsapp.userId)
-      : process.env.NODE_ENV !== "production";
-    if (doAdmin) return ADMIN;
-    return pessoas.find((u) => m.from !== "" && sameNumber(m.from, u.whatsapp!))?.id ?? null;
-  };
-  const msgs = extractMessages(payload)
-    .map((m) => ({ m, uid: donoDe(m) }))
+  const remetentes: Remetente[] = [
+    { id: ADMIN, numero: cfg.allowedNumber ?? "", userId: cfg.allowedNumber ? doc.whatsapp.userId : undefined },
+    ...(await Promise.all(pessoas.map(async (u) => ({ id: u.id, numero: u.whatsapp!, userId: soId ? (await readDocDe(u.id)).whatsapp?.userId : undefined })))),
+  ];
+  const semNumero = !cfg.allowedNumber && process.env.NODE_ENV !== "production";
+  const msgs = recebidas
+    .map((m) => ({ m, uid: quemMandou(m, remetentes, semNumero) }))
     .filter((x) => {
       if (!x.uid) console.warn("[whatsapp] mensagem ignorada de número não autorizado");
       return Boolean(x.uid);
@@ -141,7 +144,7 @@ async function postWa(req: NextRequest) {
   if (msgs.length)
     after(async () => {
       // uma mensagem com erro (no banco, por exemplo) não derruba as outras do mesmo lote
-      for (const x of msgs) await comUsuario(x.uid!, () => handle(cfg, x.m)).catch((e) => registrarErro("whatsapp: processar mensagem", e));
+      for (const x of msgs) await comUsuario(x.uid!, () => handle(cfg, x.m, remetentes.find((r) => r.id === x.uid)?.numero || undefined)).catch((e) => registrarErro("whatsapp: processar mensagem", e));
     });
   return NextResponse.json({ ok: true });
 }

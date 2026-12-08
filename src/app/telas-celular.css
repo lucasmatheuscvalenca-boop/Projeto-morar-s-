@@ -287,6 +287,23 @@ main.wrap > .card, main.wrap > .section > .card { padding: 14px 16px; border-rad
 .relatorio .rel-nav a { display: inline-flex; align-items: center; min-height: 40px; }
 details > summary.linkbtn { display: flex; align-items: center; min-height: 40px; }
 @media (min-width: 1101px) and (pointer: coarse) { .painel-cab .cv-at { height: 40px; border-radius: 20px; } }
+/* 8b · auditoria 8/12: "Desfazer o último" é .desfazer, não .linkbtn (a regra de 7/12 não pegava); 44px de toque */
+.conv-pe .desfazer { min-height: 44px; display: inline-flex; align-items: center; }
+.conv-pe .linkbtn { min-height: 44px; }
+/* botões de 40px ganham 2px invisíveis em volta (44px de toque), sem mudar o desenho */
+.cv-nav, .topo-voltar, .enviar, .anexar { position: relative; }
+.cv-nav::after, .topo-voltar::after, .enviar::after, .anexar::after { content: ""; position: absolute; inset: -2px; }
+.btn-somar::after { inset: -8px -2px; }
+/* atalhos da conversa: 36px de desenho, 44px de toque (o toque cabe no respiro da faixa, que corta o que passa dele) */
+.atalhos.sempre { padding-bottom: 4px; }
+.atalhos button { position: relative; height: 36px; border-radius: 18px; }
+/* inset conta da borda de dentro: na conversa os atalhos têm 1px de borda */
+.atalhos button::after { content: ""; position: absolute; inset: -5px 0; }
+
+/* 8c · contraste (claro): textos cinza sobre fundos tingidos ficavam em 4.25–4.48 (mínimo 4.5) */
+.mlado .atual { --muted: color-mix(in srgb, var(--muted) 80%, var(--text)); }
+.planos-lista .a-tr.a-add .sub { opacity: 1; }
+.btn.danger { color: color-mix(in srgb, var(--bad) 85%, var(--text)); }
 
 /* 9 · escuro: o trilho da barra na faixa violeta (mes-celular.css:60 perde para tema-conversa.css:138-139) */
 @media (max-width: 1100px) { :root .cab-verde .cv-barra { background: var(--faixa-trilho); } }
