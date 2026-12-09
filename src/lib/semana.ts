@@ -49,7 +49,7 @@ export function gastosEntre(c: Computed, ini: string, fim: string) {
   const vs = c.months.filter((v) => meses.has(v.key));
   const anotaCartao = c.months.some((v) => (meses.has(v.key) || v.key === addMonths(monthKeyOf(ini), -1)) && v.comprasCartao.length);
   return vs
-    .flatMap((v) => [...v.avulsas.filter((b) => !b.fatura && b.pago && b.origem !== "planilha" && !(anotaCartao && b.cat === "Fatura do cartão")), ...v.comprasCartao])
+    .flatMap((v) => [...v.avulsas.filter((b) => !b.fatura && b.pago && b.origem !== "planilha" && !(anotaCartao && b.cat === "Fatura do cartão")), ...v.comprasCartao.filter((b) => !b.ajusteFatura)])
     .filter((b) => {
       const dia = diaDoGasto(b);
       return dia >= ini && dia <= fim;

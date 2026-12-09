@@ -64,6 +64,8 @@ export type Intent =
     }
   /** Cartão de crédito: dia em que fecha, dia em que vence e/ou o valor da fatura que está aberta agora. */
   | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null; /** o nome do cartão, quando a pessoa disse ("meu cartão do Itaú") */ nome?: string }
+  /** O valor da fatura que a pessoa vai pagar num mês ("fatura de janeiro 1800"): não é gasto de hoje. mes null = a próxima a pagar. */
+  | { kind: "faturaMes"; mes: string | null; valor: number; cartao?: string }
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
   | { kind: "possoGastar"; valor: number; descricao: string | null }
   | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
@@ -515,7 +517,9 @@ function segments(text: string): string[] {
 }
 
 /** Cartão de crédito na conversa: o dia em que fecha, o dia em que vence e o valor da fatura aberta. */
-const NAO_E_NOME = new Set(["de", "do", "da", "credito", "fecha", "fechamento", "vence", "vencimento", "ta", "esta", "com", "que", "e", "novo", "nova", "fatura", "dia", "hoje", "agora", "em", "no", "na", "meu", "minha", "esse", "este", "tem", "foi", "deu"]);
+const NAO_E_NOME = new Set(["de", "do", "da", "credito", "fecha", "fechamento", "vence", "vencimento", "ta", "esta", "com", "que", "e", "novo", "nova", "fatura", "dia", "hoje", "agora", "em", "no", "na", "meu", "minha", "esse", "este", "tem", "foi", "deu",
+  // "cartão de janeiro", "cartão do mês que vem": é o mês da fatura, não o nome do cartão
+  "janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro", "mes", "proximo", "proxima", "seguinte", "vem", "vai", "ser", "para", "pra"]);
 const BANCOS_RE = "nubank|nu|itau|inter|bradesco|caixa|santander|c6|picpay|mercado pago|banco do brasil|bb|neon|next|sicoob|sicredi|btg|xp|will bank|pagbank";
 
 /** O nome do cartão: "meu cartão do Itaú", "cartão Nubank", "no crédito do Inter". */
@@ -594,6 +598,53 @@ function lerRepasse(f: string, raw: string): Intent | null {
 }
 
 const NOMES_MES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
+const NUM_MES: Record<string, number> = { janeiro: 1, fevereiro: 2, marco: 3, abril: 4, maio: 5, junho: 6, julho: 7, agosto: 8, setembro: 9, outubro: 10, novembro: 11, dezembro: 12 };
+
+/**
+ * "fatura de janeiro 1800", "a fatura do mês que vem vai ser 1.800", "próxima fatura 1800", "a fatura do Nubank que vence
+ * em janeiro é 1.800", "cartão de janeiro 1800": o valor da fatura que a pessoa vai pagar naquele mês. Não é um gasto de
+ * hoje (antes virava gasto do mês de agora, como se a fatura de janeiro fosse paga em dezembro).
+ */
+function lerFaturaDoMes(f: string, today: string): Intent | null {
+  if (!/\b(fatura|cartao)\b/.test(f)) return null;
+  // pagou, adiantou ou comprou: é pagamento ou compra, não o valor da fatura
+  if (/\b(paguei|pagamos|quitei|quitamos|adiantei|adiantamos|antecipei|antecipamos|gastei|gastamos|comprei|compramos|parcelei|parcelamos)\b/.test(f)) return null;
+  // todo mês: é conta fixa; com o dia do fechamento ou do vencimento, é o cadastro do cartão
+  if (/\b(a partir d[eo]|todo mes|todos os meses|por mes|mensal)\b/.test(f)) return null;
+  if (/\b(fecha(mento)?|venc(e|imento))\b(\s+(no|em|todo|dia|o|a))*\s+(dia\s+)?\d{1,2}\b/.test(f)) return null;
+  const temFatura = /\bfatura\b/.test(f);
+  const temCartao = /\b(cartao|credito)\b/.test(f);
+  // "cartão de janeiro 1800": sem a palavra fatura, só com o mês logo depois do cartão
+  if (!temFatura && !new RegExp(`\\bcartao(?: de credito)?(?: (?:do|da) [a-z0-9]+)? (?:de|em|para|pra) (?:${NOMES_MES})\\b`).test(f)) return null;
+  // "fatura da Claro", "fatura de luz": é outra conta, não a do cartão
+  const apos = f.match(/\bfatura\s+(?:(?:do|da|de)\s+)?(.*)$/);
+  if (temFatura && !temCartao && apos?.[1] && !/^(\d|r\$)/.test(apos[1]) &&
+    !new RegExp(`^(?:${NOMES_MES}|${BANCOS_RE}|meu|minha|mes|proxim[oa]|que|seguinte|vai|vem|e|esta|ta|ficou|deu|fica|atual|aberta|desse|deste|esse|este|nesse|neste|em|para|pra|no|na|sera)\\b`).test(apos[1]))
+    return null;
+  const { y, m } = parseISO(today);
+  const atual = monthKeyOf(today);
+  let mes: string | null;
+  const nm = f.match(new RegExp(`\\b(${NOMES_MES})\\b(?:\\s*(?:de\\s+(20\\d\\d)|\\/\\s*(\\d{2}|20\\d\\d))\\b)?`));
+  if (nm) {
+    const n = NUM_MES[nm[1]];
+    const anoDito = nm[2] ? Number(nm[2]) : nm[3] ? (nm[3].length === 2 ? 2000 + Number(nm[3]) : Number(nm[3])) : null;
+    // sem o ano: o mês de agora ou um dos que vêm ("janeiro" em dezembro é o do ano que vem); o mês passado não é deste caso
+    if (anoDito == null && (n - m + 12) % 12 === 11) return null;
+    const ano = anoDito ?? (n >= m ? y : y + 1);
+    mes = `${ano}-${String(n).padStart(2, "0")}`;
+    if (mes < atual) return null;
+  } else if (/\b(mes que vem|proximo mes|mes seguinte)\b/.test(f)) mes = addMonths(atual, 1);
+  else if (/\b(desse|deste|esse|este|nesse|neste) mes\b/.test(f)) mes = atual;
+  else if (/\b(proxima fatura|fatura (que vem|seguinte))\b/.test(f) || (temFatura && /\b(vai (ser|vir|dar|ficar|fechar)|vem|sera)\b/.test(f))) mes = null;
+  else return null;
+  // o valor: sem o mês e o ano, e sem "dia 8"
+  const semDatas = f.replace(new RegExp(`\\b(${NOMES_MES})\\b(\\s*(de\\s+20\\d\\d|\\/\\s*\\d{2,4})\\b)?`, "g"), " ").replace(/\bdia\s+\d{1,2}\b/g, " ");
+  const a = pickAmount(findAmounts(semDatas), semDatas);
+  if (!a || a.valor < 1) return null;
+  const banco = f.match(new RegExp(`\\b(${BANCOS_RE})\\b`));
+  const cartao = banco ? nomeBanco(banco[1]) : temCartao ? nomeDoCartao(f) : undefined;
+  return { kind: "faturaMes", mes, valor: a.valor, ...(cartao ? { cartao } : {}) };
+}
 const FECHAR_MES = new RegExp(
   [
     `\\b(fechar|fecha|fechei|feche|fechou|encerrar|encerra|encerrei)\\s+(o\\s+)?(mes|${NOMES_MES})\\b`,
@@ -1123,6 +1174,11 @@ export function parseMessage(text: string, today: string): Intent[] {
   // resumo da manhã em outra hora, pausar ou voltar; e o apelido
   const ajuste = lerAjustesConversa(f, raw);
   if (ajuste) return [ajuste];
+  // "fatura de janeiro 1800", "a fatura do mês que vem vai ser 1.800": o valor da fatura daquele mês (não é gasto de hoje)
+  if (hasAmount) {
+    const fm = lerFaturaDoMes(f, today);
+    if (fm) return [fm];
+  }
   // "me lembra de pagar o IPVA dia 20, 1.340": conta de uma vez só, com aviso
   const avulsa = lerContaAvulsa(f, raw, today);
   if (avulsa) return [avulsa];

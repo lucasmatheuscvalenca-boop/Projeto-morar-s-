@@ -101,6 +101,8 @@ export interface NewBill {
   repasse?: boolean;
   /** gasto previsto / conta avulsa: já separado do livre */
   previsto?: boolean;
+  /** o valor que a pessoa disse da fatura deste mês (AAAA-MM) */
+  ajusteFatura?: string;
 }
 
 const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x) => x.id === id);
@@ -151,6 +153,7 @@ export const ops = {
       ...(b.cartaoId ? { cartaoId: b.cartaoId } : {}),
       ...(b.repasse ? { repasse: true } : {}),
       ...(b.previsto ? { previsto: true } : {}),
+      ...(b.ajusteFatura ? { ajusteFatura: b.ajusteFatura } : {}),
     });
     return [{ op: "deleteBill", id }];
   },

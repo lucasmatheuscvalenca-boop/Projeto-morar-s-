@@ -67,10 +67,14 @@ export interface Recurring {
   fim?: string | null;
   /** Valores de antes: até o mês `ate` (inclusive), valia `valor`. Mudar o valor não reescreve os meses que passaram. */
   valoresAntes?: { ate: string; valor: number }[];
+  /** O valor só de um mês (AAAA-MM → valor): "a fatura de janeiro vai ser 1.800" muda janeiro e deixa os outros meses. */
+  valoresMes?: Record<string, number>;
 }
 
-/** O valor de uma conta fixa num mês (o de antes, nos meses que já passaram quando ela mudou). */
-export function valorNoMes(r: Pick<Recurring, "valor" | "valoresAntes">, key: string): number {
+/** O valor de uma conta fixa num mês (o de antes, nos meses que já passaram quando ela mudou; o só daquele mês, se tem). */
+export function valorNoMes(r: Pick<Recurring, "valor" | "valoresAntes" | "valoresMes">, key: string): number {
+  const doMes = r.valoresMes?.[key];
+  if (doMes != null && Number.isFinite(doMes)) return doMes;
   let melhor: { ate: string; valor: number } | null = null;
   for (const v of r.valoresAntes ?? []) if (key <= v.ate && (!melhor || v.ate < melhor.ate)) melhor = v;
   return melhor ? melhor.valor : r.valor;
@@ -118,6 +122,9 @@ export interface Bill {
   previsto?: boolean;
   /** O valor que estava previsto, quando saiu diferente (a diferença é gasto do dia: a mais tira, a menos devolve). */
   previstoValor?: number;
+  /** O valor que a pessoa disse da fatura de um mês (AAAA-MM): no cartão, é a parte da fatura que não foi anotada
+   *  compra a compra (a data é só para cair na fatura certa, não é gasto daquele dia); sem cartão, é a conta da fatura. */
+  ajusteFatura?: string;
 }
 
 export interface MonthRow {
@@ -403,6 +410,15 @@ export function cartaoDaPrevisao(nome: string, cartoes: CartaoCfg[]): string | n
   const banco = n.match(/^(?:fatura|cartao)(?: de credito)?(?: (?:do|da|de))? (.+)$/);
   if (semNome.length === 1 && banco && bancoConhecido(banco[1])) return semNome[0].id;
   return null;
+}
+
+/** Sem cartão cadastrado: o nome é de uma conta de fatura de cartão ("Cartão de crédito", "Fatura", "Fatura Nubank"; "Fatura da Claro" não). */
+export function ehNomeDeFatura(nome: string): boolean {
+  const n = limpaNome(nome);
+  if (!n) return false;
+  if (PREVISAO_SEM_NOME.test(n)) return true;
+  const banco = n.match(/^(?:fatura|cartao)(?: de credito)?(?: (?:do|da|de))?(?: cartao(?: de credito)?)?(?: (?:do|da|de))? (.+)$/);
+  return Boolean(banco && bancoConhecido(banco[1]));
 }
 
 /** A conta fixa que é a fatura do cartão ("Cartão de crédito", "Fatura do cartão", "Fatura Nubank"), com os cartões de agora. */
