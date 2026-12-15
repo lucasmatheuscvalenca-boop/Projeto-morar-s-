@@ -328,6 +328,8 @@ describe("primeiro pagamento espera a conferência", () => {
     assert.equal(L.resumoDoAcesso(agora, HOJE), "pagou, falta você conferir e liberar");
     // o mesmo aviso de novo não conta duas vezes
     assert.equal(await A.confirmarPagamento("chk_conf_1", HOJE), null);
+    assert.equal(await A.cobrancaConhecida("chk_conf_1"), true);
+    assert.equal(await A.cobrancaConhecida("chk_de_outro_lugar"), false);
     // devolvido antes da conferência: volta a faltar pagar, e não há o que liberar
     assert.equal(await A.desfazerPagamento("chk_conf_1", HOJE), true);
     agora = await ler();

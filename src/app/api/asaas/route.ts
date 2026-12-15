@@ -1,6 +1,6 @@
 // Os avisos do Asaas: quando um pagamento cai, quem cuida do app recebe um aviso. O primeiro pagamento espera a conferência; a renovação soma sozinha.
 import { NextResponse, type NextRequest } from "next/server";
-import { avisoEhDoAsaas, confirmarPagamento, desfazerPagamento } from "@/lib/asaas";
+import { avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento } from "@/lib/asaas";
 import { anotarContestacao } from "@/lib/suporte";
 import { registrarErro } from "@/lib/erros";
 import { pushAll } from "@/lib/push";
@@ -30,9 +30,10 @@ export async function POST(req: NextRequest) {
   // só o pagamento confirmado interessa; o resto é aceito e ignorado, para o Asaas não ficar reenviando
   if (corpo?.event !== "CHECKOUT_PAID" || typeof corpo.checkout?.id !== "string") return NextResponse.json({ ok: true });
   try {
-    const pago = await confirmarPagamento(corpo.checkout.id.slice(0, 100));
-    // pagamento que não é de nenhuma página nossa (ou já confirmado): se não era repetido, fica anotado para conferir à mão
-    if (pago === null) await registrarErro("asaas: pagamento sem dono", new Error("chegou um aviso de pagamento de uma página que o app não conhece; confira no Asaas"));
+    const pagina = corpo.checkout.id.slice(0, 100);
+    const pago = await confirmarPagamento(pagina);
+    // pagamento que não é de nenhuma página nossa fica anotado para conferir à mão; o aviso repetido de um já contado, não
+    if (pago === null && !(await cobrancaConhecida(pagina))) await registrarErro("asaas: pagamento sem dono", new Error("chegou um aviso de pagamento de uma página que o app não conhece; confira no Asaas"));
     if (pago) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       await comUsuario(ADMIN, () => pushAll({ title: "Pagamento recebido", body: pago.conferir ? `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). Confira se caiu e libere o acesso na Gestão.` : `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já está aberto.`, url: "/gestao", tag: "pagamento" })).catch((e) => registrarErro("asaas: avisar", e));

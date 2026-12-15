@@ -100,6 +100,11 @@ export async function confirmarPagamento(checkoutId: string, hoje = todayISO()):
   return { nome: marcada.nome, plano: marcada.plano, valor: marcada.valor, conferir: marcada.conferir };
 }
 
+/** A página de pagamento é nossa? (serve para um aviso repetido do Asaas não virar alarme falso) */
+export async function cobrancaConhecida(checkoutId: string): Promise<boolean> {
+  return Boolean((await readDocDe(ADMIN)).venda?.cobrancas?.some((x) => x.id === checkoutId));
+}
+
 /** Tira do acesso o período de uma cobrança devolvida (uma vez só por cobrança). Devolve se mexeu. */
 export async function desfazerPagamento(checkoutId: string, hoje = todayISO()): Promise<boolean> {
   return mutateDe(ADMIN, (d) => {
