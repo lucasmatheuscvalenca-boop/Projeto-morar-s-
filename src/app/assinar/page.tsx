@@ -5,6 +5,7 @@ import { diasRestantes, precoAnualDe, situacao, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
+import { EsperaLiberacao } from "@/components/EsperaLiberacao";
 import { Planos } from "./Planos";
 import "../site.css";
 
@@ -39,7 +40,8 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
         {conferindo ? (
           <>
             <h1>Pagamento recebido. Obrigado, {nome}!</h1>
-            <p>Estamos conferindo e liberando o seu acesso, normalmente no mesmo dia. Depois é só abrir esta página de novo: ela vira o seu passo a passo.</p>
+            <p>Estamos conferindo e liberando o seu acesso, normalmente no mesmo dia. Avisamos você pelo WhatsApp assim que sair.</p>
+            <EsperaLiberacao />
             <a href="/acesso" className="s-btn claro" style={{ marginTop: 24, width: "100%" }}>Já fui liberado? Atualizar</a>
           </>
         ) : voltou && pagouAgora ? (

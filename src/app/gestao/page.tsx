@@ -7,7 +7,7 @@ import { NovaPessoaForm, SenhaPessoaForm, WhatsappPessoaForm } from "@/app/ajust
 import { TopBar } from "@/components/TopBar";
 import { CUPOM_DIAS, diasRestantes, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
 import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
-import { todayISO } from "@/lib/dates";
+import { addDays, todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
 import { pedidosAbertos, ROTULO_MOTIVO } from "@/lib/suporte";
 
@@ -39,9 +39,11 @@ export default async function Gestao() {
     const d = diasRestantes(u, hoje);
     return (u.acesso?.status === "teste" || u.acesso?.status === "ativa") && situacao(u, hoje) === "liberado" && d != null && d <= 7;
   });
-  const urgentes = new Set([...pagaram, ...semPagar, ...esperando, ...venceu, ...estaSemana].map((u) => u.id));
+  // liberadas por você nos últimos 3 dias que ainda não ligaram o WhatsApp: falta avisar
+  const avisar = vivas.filter((u) => u.acesso?.liberadoEm && u.acesso.liberadoEm >= addDays(hoje, -3) && !u.whatsapp && u.zapPedido && situacao(u, hoje) === "liberado");
+  const urgentes = new Set([...avisar, ...pagaram, ...semPagar, ...esperando, ...venceu, ...estaSemana].map((u) => u.id));
   const certo = todas.filter((u) => !urgentes.has(u.id));
-  const precisa = pedidos.length + pagaram.length + esperando.length + venceu.length + semPagar.length;
+  const precisa = pedidos.length + avisar.length + pagaram.length + esperando.length + venceu.length + semPagar.length;
   const usouMuito = (u: Usuario) => teto > 0 && usoDaPessoa(doc, u.id, hoje) >= teto;
 
   const acoes = (p: Usuario) => (
@@ -72,7 +74,7 @@ export default async function Gestao() {
   const linha = (p: Usuario, botao?: React.ReactNode) => (
     <details key={p.id} className="g-linha">
       <summary>
-        <span className="g-quem"><b>{p.nome}</b><small>{p.acesso ? resumoDoAcesso(p, hoje) : "sem prazo"}{p.ativo ? "" : " · desativada"}{usouMuito(p) ? " · usou muito o assistente" : ""}</small></span>
+        <span className="g-quem"><b>{p.nome}</b><small>{p.acesso ? resumoDoAcesso(p, hoje) : "sem prazo"}{p.ativo ? "" : " · desativada"}{usouMuito(p) ? " · usou muito o assistente" : ""}{avisar.includes(p) ? " · liberada, falta avisar" : ""}</small></span>
         {botao ?? <i className="g-seta" aria-hidden>›</i>}
       </summary>
       {acoes(p)}
@@ -101,6 +103,7 @@ export default async function Gestao() {
               <span className="g-chip">Responder</span>
             </Link>
           ))}
+          {avisar.map((p) => linha(p, cobrar(p, "Avisar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso foi liberado. É só entrar para começar: ${base}/login`)))}
           {pagaram.map((p) => linha(p, <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Conferi, liberar</button></form>))}
           {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
           {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}

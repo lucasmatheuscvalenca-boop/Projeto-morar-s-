@@ -4,6 +4,7 @@ import { Logo } from "@/components/Marca";
 import { situacao, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import { EsperaLiberacao } from "@/components/EsperaLiberacao";
 import { precoTexto } from "@/lib/vitrine";
 import "../site.css";
 
@@ -32,7 +33,8 @@ export default async function Acesso() {
         {sit === "aguardando" ? (
           <>
             <h1>{nome}, seu pedido chegou.</h1>
-            <p>Estamos liberando as contas aos poucos, para cuidar bem de cada pessoa. Assim que a sua for liberada, é só abrir esta página de novo: ela vira o seu passo a passo.</p>
+            <p>Estamos liberando as contas aos poucos, para cuidar bem de cada pessoa. Avisamos você pelo WhatsApp assim que a sua for liberada.</p>
+            <EsperaLiberacao />
             <ol className="s-lista">
               <li className="feito"><span className="n">✓</span><div><b>Conta criada</b><p>Você entra com o seu WhatsApp e a senha que escolheu.</p></div></li>
               <li className="agora"><span className="n">2</span><div><b>Liberação</b><p>Normalmente no mesmo dia.{eu.acesso?.origem === "cupom" ? " O seu mês de presente só começa a contar depois dela." : ""}</p></div></li>

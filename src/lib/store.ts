@@ -98,6 +98,8 @@ export interface Acesso {
   pagoEm?: string;
   /** O primeiro pagamento chegou e espera a conferência de quem cuida do app (o acesso só abre depois dela). */
   pagou?: { em: string; meses: number };
+  /** O dia em que quem cuida do app liberou (para lembrar de avisar a pessoa). */
+  liberadoEm?: string;
 }
 
 export interface Cobranca {

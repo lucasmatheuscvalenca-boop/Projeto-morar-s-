@@ -129,7 +129,7 @@ export async function liberarComTeste(id: string, hoje = todayISO()): Promise<vo
     if (!u) return;
     // quem veio por cupom ganha o mês de presente, contado a partir da liberação
     const dias = u.acesso?.origem === "cupom" ? Math.max(CUPOM_DIAS, vendaDe(d).diasGratis) : vendaDe(d).diasGratis;
-    u.acesso = { status: "teste", ate: addDays(hoje, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site" };
+    u.acesso = { status: "teste", ate: addDays(hoje, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", liberadoEm: hoje };
   });
 }
 
@@ -151,6 +151,10 @@ export async function liberarPagamentoConferido(id: string, hoje = todayISO()): 
   });
   if (meses == null) return false;
   await anotarPagamento(id, meses, hoje);
+  await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === id);
+    if (u?.acesso) u.acesso = { ...u.acesso, liberadoEm: hoje };
+  });
   return true;
 }
 
