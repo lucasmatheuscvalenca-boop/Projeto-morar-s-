@@ -5,6 +5,7 @@ import { Anel, Logo } from "@/components/Marca";
 import { Carteira } from "@/components/Carteira";
 import { precoTexto, vitrine } from "@/lib/vitrine";
 import { Dia } from "./Dia";
+import { Cena } from "./Cena";
 import { Movimento } from "./Movimento";
 import "../site.css";
 
@@ -110,11 +111,15 @@ export default async function Conheca() {
                 <p>A compra de hoje entra na fatura em que ela vai ser paga. As parcelas aparecem nos meses seguintes e somem sozinhas quando acabam.</p>
                 <ul className="s-tem"><li>Vários cartões</li><li>Parcelas mês a mês</li><li>Fatura do mês que vem</li></ul>
               </div>
-              <div className="s-mostra" aria-hidden="true">
-                <div className="s-bolha eu">tênis 539,40 em 6x no cartão</div>
-                <div className="s-bolha ele"><span className="certo">✓ Anotado</span><br />Entra na fatura de janeiro, em 6 parcelas.</div>
-                <dl className="s-prova"><div><dt>Fatura de janeiro</dt><i /><dd className="s-num">R$ 1.240,00</dd></div><div><dt>Tênis · 1 de 6</dt><i /><dd className="s-num">R$ 89,90</dd></div></dl>
-              </div>
+              <Cena className="s-mostra">
+                <div className="s-bolha eu" data-passo>tênis 539,40 em 6x no cartão</div>
+                <div className="s-bolha ele" data-passo="1300"><span className="certo">✓ Anotado</span><br />Entra na fatura de janeiro, em 6 parcelas.</div>
+                <dl className="s-prova" data-passo="1100">
+                  <div data-passo="500"><dt>Fatura de janeiro</dt><i /><dd className="s-num">R$ 1.240,00</dd></div>
+                  <div data-passo="700"><dt>Tênis · 1 de 6</dt><i /><dd className="s-num">R$ 89,90</dd></div>
+                  <div data-passo="700"><dt>Fevereiro a junho</dt><i /><dd className="s-num">R$ 89,90 por mês</dd></div>
+                </dl>
+              </Cena>
             </div>
 
             <div className="s-feito vira" data-ver>
@@ -123,10 +128,14 @@ export default async function Conheca() {
                 <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
                 <ul className="s-tem"><li>Meta de guardar</li><li>Reserva</li><li>Planos: viagem, casa, carro</li></ul>
               </div>
-              <div className="s-mostra s-guarda" aria-hidden="true">
-                <Anel tamanho={150} />
-                <dl className="s-prova"><div><dt>Guardado este mês</dt><i /><dd className="s-num verde">R$ 1.260,00</dd></div><div><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540,00</dd></div><div><dt>Para viver</dt><i /><dd className="s-num">R$ 1.680,00</dd></div></dl>
-              </div>
+              <Cena className="s-mostra s-guarda">
+                <div className="s-anel" data-passo><Anel tamanho={150} /></div>
+                <dl className="s-prova" data-passo="900">
+                  <div data-passo="500"><dt>Guardado este mês</dt><i /><dd className="s-num verde">R$ 1.260,00</dd></div>
+                  <div data-passo="700"><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540,00</dd></div>
+                  <div data-passo="700"><dt>Para viver</dt><i /><dd className="s-num">R$ 1.680,00</dd></div>
+                </dl>
+              </Cena>
             </div>
 
             <div className="s-feito" data-ver>
@@ -135,11 +144,15 @@ export default async function Conheca() {
                 <p>As contas do mês ficam numa lista só. Na véspera chega um aviso no celular, e para dar baixa é só dizer que pagou.</p>
                 <ul className="s-tem"><li>Contas do mês</li><li>Aviso no celular</li><li>No seu calendário</li></ul>
               </div>
-              <div className="s-mostra" aria-hidden="true">
-                <div className="s-bolha eu">paguei a internet</div>
-                <div className="s-bolha ele"><span className="certo">✓ Internet paga</span><br />Falta o aluguel, que vence dia 10.</div>
-                <dl className="s-prova"><div><dt>Internet</dt><i /><dd className="verde">pago</dd></div><div><dt>Aluguel</dt><i /><dd className="av">vence dia 10</dd></div></dl>
-              </div>
+              <Cena className="s-mostra">
+                <div className="s-bolha ele" data-passo>Amanhã vence a internet, <b>R$ 99,90</b>.</div>
+                <div className="s-bolha eu" data-passo="1500">paguei a internet</div>
+                <div className="s-bolha ele" data-passo="1300"><span className="certo">✓ Internet paga</span><br />Falta o aluguel, que vence dia 10.</div>
+                <dl className="s-prova" data-passo="1100">
+                  <div data-passo="500"><dt>Internet</dt><i /><dd className="verde">pago</dd></div>
+                  <div data-passo="700"><dt>Aluguel</dt><i /><dd className="av">vence dia 10</dd></div>
+                </dl>
+              </Cena>
             </div>
 
             <div className="s-feito vira" data-ver>
@@ -148,11 +161,15 @@ export default async function Conheca() {
                 <p>Mande o extrato e ele cadastra o que você recebe e paga todo mês. Você só confere. Não pedimos a senha do banco nem ligamos na sua conta.</p>
                 <ul className="s-tem"><li>PDF</li><li>Foto</li><li>Arquivo do banco</li></ul>
               </div>
-              <div className="s-mostra" aria-hidden="true">
-                <div className="s-bolha eu arquivo"><span>PDF</span>extrato-novembro.pdf</div>
-                <div className="s-bolha ele">Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
-                <dl className="s-prova"><div><dt>Salário</dt><i /><dd className="s-num verde">R$ 4.200,00</dd></div><div><dt>Aluguel</dt><i /><dd className="s-num">R$ 1.100,00</dd></div><div><dt>Internet</dt><i /><dd className="s-num">R$ 99,90</dd></div></dl>
-              </div>
+              <Cena className="s-mostra">
+                <div className="s-bolha eu arquivo" data-passo><span>PDF</span>extrato-novembro.pdf</div>
+                <div className="s-bolha ele" data-passo="1500">Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
+                <dl className="s-prova" data-passo="1100">
+                  <div data-passo="500"><dt>Salário</dt><i /><dd className="s-num verde">R$ 4.200,00</dd></div>
+                  <div data-passo="600"><dt>Aluguel</dt><i /><dd className="s-num">R$ 1.100,00</dd></div>
+                  <div data-passo="600"><dt>Internet</dt><i /><dd className="s-num">R$ 99,90</dd></div>
+                </dl>
+              </Cena>
             </div>
           </div>
         </section>
