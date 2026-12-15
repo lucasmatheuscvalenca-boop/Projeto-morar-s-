@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { situacao } from "@/lib/acesso";
+import { avisoDeVencimento, contasAbandonadas, situacao } from "@/lib/acesso";
+import { pushAll } from "@/lib/push";
+import { apagarUsuario } from "@/lib/usuarios";
 import { todayISO } from "@/lib/dates";
 import { previewDaily, runDaily } from "@/lib/notify";
-import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe } from "@/lib/store";
+import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe, trimTail } from "@/lib/store";
 import { registrarErro } from "@/lib/erros";
 
 export const runtime = "nodejs";
@@ -38,6 +40,24 @@ export async function GET(req: NextRequest) {
       return r;
     });
   }
+  // quem está com o acesso acabando recebe um aviso no celular (uma vez por marco: 3 dias antes, no dia, e no fim da tolerância)
+  for (const u of (await listarUsuarios()).filter((x) => x.ativo)) {
+    const aviso = avisoDeVencimento(u, hojeDasPessoas);
+    if (!aviso) continue;
+    try {
+      const novo = await mutateDe(u.id, (d) => {
+        if (d.sent.includes(aviso.chave)) return false;
+        d.sent = trimTail([...d.sent, aviso.chave], 500);
+        return true;
+      });
+      if (novo) await comUsuario(u.id, () => pushAll({ title: aviso.titulo, body: aviso.corpo, url: "/assinar", tag: "acesso" }));
+    } catch (e) {
+      await registrarErro("acesso: avisar vencimento", e);
+    }
+  }
+  // conta criada sem cupom que nunca pagou sai depois de 30 dias (o número fica livre para a pessoa se cadastrar de novo)
+  for (const u of contasAbandonadas(await listarUsuarios(true), hojeDasPessoas)) await apagarUsuario(u.id).catch((e) => registrarErro("acesso: limpar conta sem pagamento", e));
+
   // a data do último backup completo (o alarme avisa se passar de 36 horas)
   await mutateDe(ADMIN, (d) => {
     const agora = new Date().toISOString();

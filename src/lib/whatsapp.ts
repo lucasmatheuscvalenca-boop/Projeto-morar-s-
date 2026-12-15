@@ -35,7 +35,8 @@ export function sameNumber(a: string, b: string): boolean {
 }
 
 export function normalizeBR(n: string): string {
-  let d = digits(n);
+  // "081 99999-0000" (com o zero da operadora) e "0055…" são o mesmo número
+  let d = digits(n).replace(/^0+/, "");
   if (d.length === 10 || d.length === 11) d = `55${d}`;
   return d;
 }

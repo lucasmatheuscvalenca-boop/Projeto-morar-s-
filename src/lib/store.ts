@@ -81,6 +81,8 @@ export interface Usuario {
   aceitouEm?: string;
   /** O cupom de presente pelo qual a pessoa entrou. */
   cupom?: string;
+  /** "Esqueci minha senha" pelo WhatsApp: o pedido, a confirmação e a impressão do link (o link em si nunca é guardado). */
+  troca?: { estado: "nada" | "confirmar" | "link"; ate: number; hash?: string; dia: string; vezes: number; msg?: string };
 }
 
 /** O acesso de uma pessoa que chegou pelo site. */

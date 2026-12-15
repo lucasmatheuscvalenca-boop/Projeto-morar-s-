@@ -16,14 +16,14 @@ import { cadastrar } from "@/lib/usuarios";
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const done = () => revalidatePath("/", "layout");
 
-/** Cadastro aberto no site. No máximo 5 por hora por rede; campo-isca contra robôs. */
+/** Cadastro aberto no site. No máximo 20 por hora por rede (operadora de celular divide o mesmo endereço entre muita gente); campo-isca contra robôs. */
 export async function cadastrarAction(_: { erro?: string } | undefined, f: FormData): Promise<{ erro?: string }> {
   // campo escondido que gente não preenche
   if (str(f, "site")) return { erro: "Não deu certo. Tente de novo." };
   if (f.get("aceito") !== "on") return { erro: "Marque que você leu os termos e a privacidade." };
   const chave = `cad:${chaveDoIp(await headers())}`;
   if ((await checarBloqueio(chave)).erro) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
-  if ((await contarTentativa(chave, Date.now(), 6, 60 * 60_000)) > 5) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
+  if ((await contarTentativa(chave, Date.now(), 21, 60 * 60_000)) > 20) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
   const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: String(f.get("senha") ?? ""), convite: str(f, "convite").slice(0, 40) || null, cupom: str(f, "cupom").slice(0, 40) || null });
   if (!r.usuario) return { erro: r.erro ?? "Não deu certo. Tente de novo." };
   const u = r.usuario;

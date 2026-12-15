@@ -1,9 +1,10 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { runText } from "@/lib/commands";
-import { waConfig, type WaEffective } from "@/lib/config";
+import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
-import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
@@ -100,6 +101,37 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
   }
 }
 
+/** As três mensagens do "esqueci minha senha": mostra os dados da conta, espera o "sou eu" e manda o link. */
+async function atenderSenha(cfg: WaEffective, m: IncomingMessage) {
+  const para = m.from;
+  await markRead(cfg, m.id);
+  if (pedeSenha(m.text)) {
+    const r = await pedirTroca(para, m.id);
+    if (r.tipo === "repetida") return;
+    if (r.tipo === "semconta") {
+      await sendText(cfg, para, "Não achei uma conta do Meu Banqueiro neste número. A senha é trocada pelo WhatsApp usado no cadastro. Se você ainda não tem conta, crie em meubanqueiro.com");
+      return;
+    }
+    if (r.tipo === "limite") {
+      await sendText(cfg, para, "Você já pediu para trocar a senha algumas vezes hoje. Por segurança, tente de novo amanhã.");
+      return;
+    }
+    const criada = `${r.desde.slice(8, 10)}/${r.desde.slice(5, 7)}/${r.desde.slice(0, 4)}`;
+    await sendButtons(cfg, para, `Vamos trocar a sua senha. Antes, confira os dados da conta:\n\n• Nome: *${r.nome}*\n• WhatsApp com final *${r.final}*\n• Conta criada em *${criada}*\n\nÉ você quem está pedindo?`, [
+      { id: "cmd:senha sou eu", titulo: "Sim, sou eu" },
+      { id: "cmd:senha nao fui eu", titulo: "Não fui eu" },
+    ]);
+    return;
+  }
+  if (respostaDaTroca(m.text) === "nao") {
+    if (await negarTroca(para)) await sendText(cfg, para, "Certo, não troquei nada. A sua senha continua a mesma.");
+    return;
+  }
+  const token = await confirmarTroca(para);
+  if (!token) return;
+  await sendText(cfg, para, `Confirmado. Abra este link para criar a senha nova:\n\n${urlDoApp()}/login/nova-senha?t=${token}\n\nEle vale por ${TROCA_LINK_MIN} minutos e só funciona uma vez. Não encaminhe para ninguém.`);
+}
+
 async function postWa(req: NextRequest) {
   const raw = await req.text();
   const doc = await readDoc();
@@ -126,7 +158,24 @@ async function postWa(req: NextRequest) {
   // Número que ninguém cadastrou é ignorado (não responde e não custa nada).
   // Com nome de usuário no WhatsApp a Meta pode mandar só o ID (BSUID), sem o número: vale o ID guardado
   // da última conversa de cada pessoa (lido só nesse caso, que é raro).
-  const recebidas = extractMessages(payload);
+  const todas = extractMessages(payload);
+  // "Esqueci minha senha": resolvido aqui mesmo, antes de qualquer outra coisa, para qualquer número que tenha conta
+  // (até quem está com o acesso parado precisa conseguir entrar para pagar). Quem cuida do app não passa por isto.
+  const deSenha = new Set<string>();
+  {
+    const textos = todas.filter((m) => m.from && m.text && (m.type === "text" || m.type === "interactive" || m.type === "button") && !(cfg.allowedNumber && sameNumber(m.from, cfg.allowedNumber)));
+    const candidatas = textos.filter((m) => pedeSenha(m.text) || respostaDaTroca(m.text));
+    if (candidatas.length) {
+      const lista = await listarUsuarios(true);
+      const daTroca = candidatas.filter((m) => pedeSenha(m.text) || trocaEsperando(lista, m.from));
+      for (const m of daTroca) deSenha.add(m.id);
+      if (daTroca.length)
+        after(async () => {
+          for (const m of daTroca) await atenderSenha(cfg, m).catch((e) => registrarErro("whatsapp: esqueci a senha", e));
+        });
+    }
+  }
+  const recebidas = todas.filter((m) => !deSenha.has(m.id));
   const soId = recebidas.some((m) => m.from === "" && m.userId);
   // quem se cadastrou pelo site só fala com o bot enquanto o acesso está liberado (período grátis ou pago)
   const hoje = todayISO();

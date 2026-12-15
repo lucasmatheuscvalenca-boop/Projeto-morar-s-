@@ -69,6 +69,30 @@ export function diasRestantes(u: Pick<Usuario, "acesso">, hoje: string): number 
   return Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86_400_000);
 }
 
+/**
+ * O aviso de que o acesso está acabando (notificação no celular, sem custo): 3 dias antes, no último dia e,
+ * para quem paga, no último dia da tolerância. Cada um sai uma vez só (a chave guarda a data do vencimento).
+ */
+export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { chave: string; titulo: string; corpo: string } | null {
+  const a = u.acesso;
+  if (!a?.ate || (a.status !== "teste" && a.status !== "ativa") || situacao(u, hoje) !== "liberado") return null;
+  const dias = diasRestantes(u, hoje);
+  if (dias == null) return null;
+  const oque = a.status === "teste" ? "Seus dias grátis" : "O seu plano";
+  const chave = `acesso:${a.ate}:${dias}`;
+  if (dias === 3) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} em 3 dias`, corpo: a.status === "teste" ? "Para continuar anotando, escolha o plano: mensal ou anual com desconto." : "Renove para continuar anotando sem parar. Nada é cobrado sozinho." };
+  if (dias === 0) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} hoje`, corpo: a.status === "teste" ? "A partir de amanhã o app e o WhatsApp param de anotar. Escolha o plano para continuar." : "Renove hoje para não ficar sem anotar." };
+  if (a.status === "ativa" && dias === -TOLERANCIA_DIAS) return { chave, titulo: "Último dia antes de o acesso fechar", corpo: "O plano venceu e o app fecha amanhã. Seus dados ficam guardados; é só renovar." };
+  return null;
+}
+
+/** Conta criada sem cupom que nunca pagou fica guardada por este tempo; depois sai (nunca teve acesso, então não tem dados). */
+export const DIAS_SEM_PAGAR = 30;
+export function contasAbandonadas<T extends Pick<Usuario, "id" | "acesso" | "whatsapp">>(pessoas: T[], hoje: string): T[] {
+  const corte = addDays(hoje, -DIAS_SEM_PAGAR);
+  return pessoas.filter((u) => u.acesso?.status === "pagar" && !u.whatsapp && !u.acesso.pagoEm && u.acesso.desde.slice(0, 10) < corte);
+}
+
 /** Uma linha sobre o acesso, para a lista de pessoas. */
 export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string {
   const a = u.acesso;

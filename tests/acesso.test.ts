@@ -409,3 +409,32 @@ describe("quem não está liberado não grava nem gasta", () => {
     assert.ok(await A.confirmarPagamento("chk_muitas_0"));
   });
 });
+
+describe("avisos de vencimento e limpeza", () => {
+  test("avisa 3 dias antes, no dia e no fim da tolerância de quem paga", async () => {
+    const L = await libs();
+    const teste = (ate: string) => ({ acesso: { status: "teste" as const, ate, desde: "2026-11-01T00:00:00Z", origem: "site" as const } });
+    const paga = (ate: string) => ({ acesso: { status: "ativa" as const, ate, desde: "2026-11-01T00:00:00Z", origem: "site" as const } });
+    assert.match(L.avisoDeVencimento(teste("2026-12-18"), HOJE)!.titulo, /dias grátis acabam em 3 dias/);
+    assert.match(L.avisoDeVencimento(paga(HOJE), HOJE)!.titulo, /plano acaba hoje/);
+    assert.equal(L.avisoDeVencimento(paga("2026-12-20"), HOJE), null);
+    assert.match(L.avisoDeVencimento(paga("2026-12-12"), HOJE)!.titulo, /Último dia/);
+    // grátis não tem tolerância: venceu, não avisa mais
+    assert.equal(L.avisoDeVencimento(teste("2026-12-12"), HOJE), null);
+    assert.equal(L.avisoDeVencimento({}, HOJE), null);
+  });
+
+  test("conta sem pagamento sai só depois de 30 dias, e só se nunca pagou nem ligou o WhatsApp", async () => {
+    const L = await libs();
+    const p = (id: string, desde: string, extra: object = {}) => ({ id, acesso: { status: "pagar" as const, desde, origem: "site" as const }, ...extra });
+    const lista = [p("velha", "2026-11-01T10:00:00Z"), p("nova", "2026-12-01T10:00:00Z"), p("ligada", "2026-10-01T10:00:00Z", { whatsapp: "5511900000000" }),
+      { id: "paga", acesso: { status: "ativa" as const, ate: "2027-01-01", desde: "2026-10-01T10:00:00Z", origem: "site" as const } }];
+    assert.deepEqual(L.contasAbandonadas(lista, HOJE).map((u) => u.id), ["velha"]);
+  });
+
+  test("o zero da operadora na frente do DDD não atrapalha o cadastro", async () => {
+    const { normalizeBR } = await import("../src/lib/whatsapp");
+    assert.equal(normalizeBR("081 99999-0000"), "5581999990000");
+    assert.equal(normalizeBR("+55 (81) 99999-0000"), "5581999990000");
+  });
+});

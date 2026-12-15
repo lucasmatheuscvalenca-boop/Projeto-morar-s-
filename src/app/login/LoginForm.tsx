@@ -36,6 +36,7 @@ export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; f
           </label>
           {state?.erro && <div className="notice">{state.erro}</div>}
           <button className={comFaceId ? "btn block" : "btn primary block"} disabled={pending}>{pending ? "Entrando…" : "Entrar"}</button>
+          {pessoas && <a href="/login/esqueci" className="muted small" style={{ textAlign: "center", textDecoration: "underline", minHeight: 44, display: "grid", placeItems: "center" }}>Esqueci minha senha</a>}
         </form>
       ) : (
         <button type="button" className="btn block" onClick={() => setUsarSenha(true)}>Usar senha</button>

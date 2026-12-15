@@ -45,7 +45,10 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
             <div className="linha-btn"><Link href="/conheca" className="s-btn claro">Voltar para o site</Link></div>
           </div>
         ) : (
+          <>
+          {convite && !comConvite && <div className="s-erro s-aviso-convite" role="status">Este convite já foi usado ou venceu. Você ainda pode criar a conta normalmente.</div>}
           <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} />
+          </>
         )}
       </main>
     </div>
