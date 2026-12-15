@@ -23,12 +23,34 @@ function Fone({ nome, alt }: { nome: string; alt: string }) {
   return (
     <div className="s-fone">
       <div className="tela">
-        <img className="so-claro" src={`/lp/${nome}-claro.jpg`} alt={alt} loading="lazy" decoding="async" />
-        <img className="so-escuro" src={`/lp/${nome}-escuro.jpg`} alt="" aria-hidden="true" loading="lazy" decoding="async" />
+        <img src={`/lp/${nome}-claro.jpg`} alt={alt} loading="lazy" decoding="async" />
       </div>
     </div>
   );
 }
+
+// ícones de traço para as etiquetas de cada recurso
+const TRACOS = {
+  cartao: "M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5zM3 10h18",
+  lista: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  calendario: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3v4M16 3v4",
+  alvo: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  escudo: "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z",
+  bandeira: "M5 21V4M5 4h11l-2 4 2 4H5",
+  sino: "M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0",
+  arquivo: "M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v5h5",
+  foto: "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 16a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
+  banco: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
+  cadeado: "M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM8 11V8a4 4 0 0 1 8 0v3",
+  certo: "M5 12.5l4.5 4.5L19 7.5",
+} as const;
+function Ic({ n }: { n: keyof typeof TRACOS }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TRACOS[n]} /></svg>;
+}
+function Etiquetas({ itens }: { itens: [keyof typeof TRACOS, string][] }) {
+  return <ul className="s-tem">{itens.map(([n, t]) => <li key={t}><Ic n={n} />{t}</li>)}</ul>;
+}
+const Seguro = ({ children }: { children: React.ReactNode }) => <p className="s-seguro"><Ic n="cadeado" />{children}</p>;
 
 export default async function Conheca() {
   const { preco, diasGratis } = await vitrine();
@@ -94,9 +116,10 @@ export default async function Conheca() {
 
         <section className="s-sec cinza" id="como">
           <div className="s-dentro">
-            <div data-ver><h2>Um dia normal, com a conta sempre feita.</h2>
-            <p className="lead">Você manda do seu jeito, por texto, áudio ou foto. Ele anota e já devolve quanto ainda dá para gastar.</p></div>
-            <Dia />
+            <Dia>
+              <h2>Um dia normal, com a conta sempre feita.</h2>
+              <p className="lead">Você manda do seu jeito, por texto, áudio ou foto. Ele anota e já devolve quanto ainda dá para gastar, no celular, no iPad e no computador.</p>
+            </Dia>
           </div>
         </section>
 
@@ -109,16 +132,22 @@ export default async function Conheca() {
               <div>
                 <h3>Cartão no mês certo.</h3>
                 <p>A compra de hoje entra na fatura em que ela vai ser paga. As parcelas aparecem nos meses seguintes e somem sozinhas quando acabam.</p>
-                <ul className="s-tem"><li>Vários cartões</li><li>Parcelas mês a mês</li><li>Fatura do mês que vem</li></ul>
+                <Etiquetas itens={[["cartao", "Vários cartões"], ["lista", "Parcelas mês a mês"], ["calendario", "Fatura do mês que vem"]]} />
+                <Link href="/comecar" className="s-seta">{chamar}</Link>
+                <Seguro>Você anota a compra. Não ligamos no seu cartão nem no seu banco.</Seguro>
               </div>
               <Cena className="s-mostra">
                 <div className="s-bolha eu" data-passo>tênis 539,40 em 6x no cartão</div>
-                <div className="s-bolha ele" data-passo="1300"><span className="certo">✓ Anotado</span><br />Entra na fatura de janeiro, em 6 parcelas.</div>
-                <dl className="s-prova" data-passo="1100">
-                  <div data-passo="500"><dt>Fatura de janeiro</dt><i /><dd className="s-num">R$ 1.240,00</dd></div>
-                  <div data-passo="700"><dt>Tênis · 1 de 6</dt><i /><dd className="s-num">R$ 89,90</dd></div>
-                  <div data-passo="700"><dt>Fevereiro a junho</dt><i /><dd className="s-num">R$ 89,90 por mês</dd></div>
-                </dl>
+                <div className="s-bolha ele" data-passo="900" data-digita><span className="certo">✓ Anotado</span><br />6x de <b>R$ 89,90</b>. A primeira cai em janeiro.</div>
+                <div className="s-quadro" data-passo="1000">
+                  <div className="s-fat">
+                    <div><small>Fatura de janeiro</small><b className="s-num">R$ 1.240,00</b></div>
+                    <span className="s-cc" />
+                  </div>
+                  <div className="s-item" data-passo="500"><i className="a">T</i><div>Tênis<small>parcela 1 de 6</small></div><b className="s-num">R$ 89,90</b></div>
+                  <div className="s-item" data-passo="550"><i className="b">M</i><div>Mercado<small>à vista</small></div><b className="s-num">R$ 312,40</b></div>
+                  <div className="s-meses" data-passo="700"><small>Parcelas do tênis</small><span><i className="on">jan</i><i>fev</i><i>mar</i><i>abr</i><i>mai</i><i>jun</i></span></div>
+                </div>
               </Cena>
             </div>
 
@@ -126,15 +155,19 @@ export default async function Conheca() {
               <div>
                 <h3>Guardar vem primeiro.</h3>
                 <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
-                <ul className="s-tem"><li>Meta de guardar</li><li>Reserva</li><li>Planos: viagem, casa, carro</li></ul>
+                <Etiquetas itens={[["alvo", "Meta de guardar"], ["escudo", "Reserva"], ["bandeira", "Planos: viagem, casa, carro"]]} />
+                <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra s-guarda">
-                <div className="s-anel" data-passo><Anel tamanho={150} /></div>
-                <dl className="s-prova" data-passo="900">
-                  <div data-passo="500"><dt>Guardado este mês</dt><i /><dd className="s-num verde">R$ 1.260,00</dd></div>
-                  <div data-passo="700"><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540,00</dd></div>
-                  <div data-passo="700"><dt>Para viver</dt><i /><dd className="s-num">R$ 1.680,00</dd></div>
-                </dl>
+                <div className="s-guardado" data-passo>
+                  <div className="s-anel"><Anel tamanho={96} /></div>
+                  <div><small>Guardado este mês</small><b className="s-num">R$ 1.260,00</b><span className="s-etq ok">meta de 30% batida</span></div>
+                </div>
+                <div className="s-quadro" data-passo="1000">
+                  <div className="s-junta" data-passo="500"><div><span>Viagem</span><b className="s-num">R$ 2.400 de R$ 6.000</b></div><u><em /></u></div>
+                  <div className="s-item" data-passo="900"><i className="c"><Ic n="escudo" /></i><div>Reserva<small>para imprevistos</small></div><b className="s-num verde">R$ 3.540,00</b></div>
+                  <div className="s-item" data-passo="600"><i className="a"><Ic n="certo" /></i><div>Para viver<small>livre no mês</small></div><b className="s-num">R$ 1.680,00</b></div>
+                </div>
               </Cena>
             </div>
 
@@ -142,33 +175,38 @@ export default async function Conheca() {
               <div>
                 <h3>Avisa antes de vencer.</h3>
                 <p>As contas do mês ficam numa lista só. Na véspera chega um aviso no celular, e para dar baixa é só dizer que pagou.</p>
-                <ul className="s-tem"><li>Contas do mês</li><li>Aviso no celular</li><li>No seu calendário</li></ul>
+                <Etiquetas itens={[["lista", "Contas do mês"], ["sino", "Aviso no celular"], ["calendario", "No seu calendário"]]} />
+                <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra">
-                <div className="s-bolha ele" data-passo>Amanhã vence a internet, <b>R$ 99,90</b>.</div>
+                <div className="s-notif" data-passo><Anel tamanho={30} /><div><small>Meu Banqueiro · agora</small><span>Amanhã vence a internet, <b>R$ 99,90</b>.</span></div></div>
                 <div className="s-bolha eu" data-passo="1500">paguei a internet</div>
-                <div className="s-bolha ele" data-passo="1300"><span className="certo">✓ Internet paga</span><br />Falta o aluguel, que vence dia 10.</div>
-                <dl className="s-prova" data-passo="1100">
-                  <div data-passo="500"><dt>Internet</dt><i /><dd className="verde">pago</dd></div>
-                  <div data-passo="700"><dt>Aluguel</dt><i /><dd className="av">vence dia 10</dd></div>
-                </dl>
+                <div className="s-bolha ele" data-passo="900" data-digita><span className="certo">✓ Internet paga</span><br />Falta o aluguel, que vence dia 10.</div>
+                <div className="s-quadro" data-passo="1000">
+                  <div className="s-item" data-passo="450"><i className="c"><Ic n="certo" /></i><div>Internet<small>R$ 99,90</small></div><span className="s-etq ok">pago</span></div>
+                  <div className="s-item" data-passo="550"><i className="d">A</i><div>Aluguel<small>R$ 1.100,00</small></div><span className="s-etq av">vence dia 10</span></div>
+                  <div className="s-item" data-passo="550"><i className="d">L</i><div>Luz<small>R$ 160,00</small></div><span className="s-etq av">vence dia 15</span></div>
+                </div>
               </Cena>
             </div>
 
             <div className="s-feito vira" data-ver>
               <div>
                 <h3>Lê o extrato do banco.</h3>
-                <p>Mande o extrato e ele cadastra o que você recebe e paga todo mês. Você só confere. Não pedimos a senha do banco nem ligamos na sua conta.</p>
-                <ul className="s-tem"><li>PDF</li><li>Foto</li><li>Arquivo do banco</li></ul>
+                <p>Mande o extrato e ele cadastra o que você recebe e paga todo mês. Você só confere.</p>
+                <Etiquetas itens={[["arquivo", "PDF"], ["foto", "Foto"], ["banco", "Arquivo do banco"]]} />
+                <Link href="/comecar" className="s-seta">{chamar}</Link>
+                <Seguro>Não pedimos a senha do banco nem ligamos na sua conta. O dinheiro continua no seu banco.</Seguro>
               </div>
               <Cena className="s-mostra">
                 <div className="s-bolha eu arquivo" data-passo><span>PDF</span>extrato-novembro.pdf</div>
-                <div className="s-bolha ele" data-passo="1500">Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
-                <dl className="s-prova" data-passo="1100">
-                  <div data-passo="500"><dt>Salário</dt><i /><dd className="s-num verde">R$ 4.200,00</dd></div>
-                  <div data-passo="600"><dt>Aluguel</dt><i /><dd className="s-num">R$ 1.100,00</dd></div>
-                  <div data-passo="600"><dt>Internet</dt><i /><dd className="s-num">R$ 99,90</dd></div>
-                </dl>
+                <div className="s-bolha ele" data-passo="900" data-digita>Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
+                <div className="s-quadro" data-passo="1000">
+                  <div className="s-item" data-passo="450"><i className="c">S</i><div>Salário<small>todo dia 5</small></div><b className="s-num verde">+ R$ 4.200,00</b></div>
+                  <div className="s-item" data-passo="500"><i className="d">A</i><div>Aluguel<small>todo dia 10</small></div><b className="s-num">R$ 1.100,00</b></div>
+                  <div className="s-item" data-passo="500"><i className="b">I</i><div>Internet<small>todo dia 20</small></div><b className="s-num">R$ 99,90</b></div>
+                  <div className="s-confirma" data-passo="700"><small>e mais 6 itens</small><span>Confirmar tudo</span></div>
+                </div>
               </Cena>
             </div>
           </div>

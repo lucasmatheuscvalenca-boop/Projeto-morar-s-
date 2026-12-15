@@ -20,12 +20,20 @@ export function Cena({ className, children }: { className?: string; children: Re
       if (!naTela || document.hidden) return;
       if (n >= passos.length) {
         // fim: apaga tudo e recomeça
-        passos.forEach((p) => p.classList.remove("on"));
+        passos.forEach((p) => p.classList.remove("on", "dig"));
         n = 0;
         t = setTimeout(proximo, 900);
         return;
       }
-      passos[n].classList.add("on");
+      const agora = passos[n];
+      if ("digita" in agora.dataset && !agora.classList.contains("dig")) {
+        // primeiro os três pontinhos no lugar da resposta, depois a resposta
+        agora.classList.add("dig");
+        t = setTimeout(proximo, 1100);
+        return;
+      }
+      agora.classList.remove("dig");
+      agora.classList.add("on");
       n++;
       const espera = n >= passos.length ? 3800 : Number(passos[n].dataset.passo) || 800;
       t = setTimeout(proximo, espera);
@@ -39,7 +47,7 @@ export function Cena({ className, children }: { className?: string; children: Re
       document.removeEventListener("visibilitychange", ver);
       if (t) clearTimeout(t);
       el.classList.remove("anda");
-      passos.forEach((p) => p.classList.remove("on"));
+      passos.forEach((p) => p.classList.remove("on", "dig"));
     };
   }, []);
 

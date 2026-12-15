@@ -61,7 +61,7 @@ const ROTEIRO: Passo[] = MOMENTOS.flatMap((m, cena) => {
 });
 const PARADO = ROTEIRO.findIndex((p) => p.cena === 0 && p.falas === MOMENTOS[0].falas.length);
 
-export function Dia() {
+export function Dia({ children }: { children?: ReactNode }) {
   const [n, setN] = useState(PARADO);
   const [volta, setVolta] = useState(0);
   const [anda, setAnda] = useState(false);
@@ -97,6 +97,7 @@ export function Dia() {
   return (
     <div className="s-dia" ref={caixa}>
       <div className="s-dia-agora">
+        {children}
         <div className="s-dia-texto" key={p.cena} aria-hidden="true">
           <time className="s-num">{m.hora}</time>
           <b>{m.titulo}</b>
@@ -110,6 +111,10 @@ export function Dia() {
           {MOMENTOS.map((x) => <li key={x.hora}>{x.hora}: {x.titulo}. {x.sub}</li>)}
         </ul>
       </div>
+      {/* os três aparelhos: o computador e o iPad com o app parado, o celular na frente com a conversa passando */}
+      <div className="s-apar" aria-hidden="true">
+      <div className="s-note"><div className="tela"><img src="/lp/pc-claro.jpg" alt="" loading="lazy" decoding="async" /></div></div>
+      <div className="s-tab"><img src="/lp/ipad-claro.jpg" alt="" loading="lazy" decoding="async" /></div>
       <div className="s-fone" aria-hidden="true">
         <div className="tela">
           <div className="s-chat">
@@ -127,6 +132,7 @@ export function Dia() {
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
