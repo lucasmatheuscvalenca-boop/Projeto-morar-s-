@@ -25,10 +25,6 @@ function Fone({ nome, alt }: { nome: string; alt: string }) {
   );
 }
 
-const Ic = ({ d }: { d: string }) => (
-  <span className="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>
-);
-
 export default async function Conheca() {
   const { preco, diasGratis } = await vitrine();
   const gratis = diasGratis > 0 ? `${diasGratis} dias grátis` : "Comece hoje";
@@ -37,7 +33,7 @@ export default async function Conheca() {
       <Movimento />
       <header className="s-topo">
         <div className="s-dentro">
-          <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} className="logo" /></Link>
+          <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={30} className="logo" /></Link>
           <nav aria-label="Seções">
             <a href="#como">Como funciona</a>
             <a href="#conta">A conta</a>
@@ -69,6 +65,24 @@ export default async function Conheca() {
           </div>
         </section>
 
+        <section className="s-sec s-centro" id="conta">
+          <div className="s-dentro">
+            <div data-ver><div className="s-olho">A conta que ninguém faz</div>
+            <h2>O mês inteiro vira um número por dia.</h2>
+            <p className="lead">Do que entra, ele separa as contas e o que você decidiu guardar. O que sobra é dividido pelos dias até o próximo salário.</p></div>
+            <div className="s-conta" data-ver>
+              <div className="s-linha" style={{ ["--i" as string]: 0 }}><span>Entrou no mês</span><span className="barra"><i style={{ ["--w" as string]: "100%", ["--cor" as string]: "var(--s-verde)" }} /></span><b className="s-num">R$ 4.200</b></div>
+              <div className="s-linha" style={{ ["--i" as string]: 1 }}><span>Contas e cartão</span><span className="barra"><i style={{ ["--w" as string]: "46%" }} /></span><b className="s-num">− R$ 1.930</b></div>
+              <div className="s-linha" style={{ ["--i" as string]: 2 }}><span>Para guardar</span><span className="barra"><i style={{ ["--w" as string]: "14%", ["--cor" as string]: "var(--s-violeta)" }} /></span><b className="s-num">− R$ 590</b></div>
+              <div className="s-linha" style={{ ["--i" as string]: 3 }}><span>Livre no mês</span><span className="barra"><i style={{ ["--w" as string]: "40%", ["--cor" as string]: "var(--s-verde)" }} /></span><b className="s-num">R$ 1.680</b></div>
+            </div>
+            <div className="s-resultado" data-ver="escala">
+              <div><small>Dividido por 20 dias, dá para gastar</small><strong className="s-num">R$ <span data-conta="84">84</span> por dia</strong></div>
+              <Anel tamanho={120} className="anel" />
+            </div>
+          </div>
+        </section>
+
         <section className="s-cena" id="como" data-cena="4">
           <div className="fixo">
             <div className="s-dentro grade">
@@ -88,14 +102,14 @@ export default async function Conheca() {
                   <div className="s-chat" aria-hidden="true">
                     <div className="cab"><Anel tamanho={26} /><div>Meu Banqueiro<small>online</small></div></div>
                     <div className="msgs">
-                      <div className="s-bolha eu" data-de="1">gastei 42 no mercado</div>
-                      <div className="s-bolha ele" data-de="1"><span className="certo">✓ Anotado</span><br />Mercado · <b>R$ 42,00</b><br />Livre hoje: <b>R$ 42</b></div>
-                      <div className="s-bolha eu audio" data-de="2"><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:06</div>
-                      <div className="s-bolha ele" data-de="2">Ouvi: “uber 18 e almoço 27”<br /><span className="certo">✓ 2 gastos anotados</span></div>
-                      <div className="s-bolha eu foto" data-de="3"><div className="s-nota">FARMÁCIA BOA<u />1x dipirona 9,90<br />1x protetor 39,90<u /><b><span>TOTAL</span><span>49,80</span></b></div></div>
-                      <div className="s-bolha ele" data-de="3"><span className="certo">✓ Anotado</span><br />Farmácia · <b>R$ 49,80</b></div>
-                      <div className="s-bolha eu" data-de="4">quanto posso gastar hoje?</div>
-                      <div className="s-bolha ele" data-de="4">Hoje dá <b>R$ 84</b>.<br />Até o salário, dia 5, são <b>R$ 1.680</b> livres.</div>
+                      <div className="s-bolha eu" data-de="1" data-b="1">gastei 42 no mercado</div>
+                      <div className="s-bolha ele" data-de="1" data-b="2"><span className="certo">✓ Anotado</span><br />Mercado · <b>R$ 42,00</b><br />Livre hoje: <b>R$ 42</b></div>
+                      <div className="s-bolha eu audio" data-de="2" data-b="3"><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:06</div>
+                      <div className="s-bolha ele" data-de="2" data-b="4">Ouvi: “uber 18 e almoço 27”<br /><span className="certo">✓ 2 gastos anotados</span></div>
+                      <div className="s-bolha eu foto" data-de="3" data-b="5"><div className="s-nota">FARMÁCIA BOA<u />1x dipirona 9,90<br />1x protetor 39,90<u /><b><span>TOTAL</span><span>49,80</span></b></div></div>
+                      <div className="s-bolha ele" data-de="3" data-b="6"><span className="certo">✓ Anotado</span><br />Farmácia · <b>R$ 49,80</b></div>
+                      <div className="s-bolha eu" data-de="4" data-b="7">quanto posso gastar hoje?</div>
+                      <div className="s-bolha ele" data-de="4" data-b="8">Hoje dá <b>R$ 84</b>.<br />Até o salário, dia 5, são <b>R$ 1.680</b> livres.</div>
                     </div>
                   </div>
                 </div>
@@ -105,57 +119,40 @@ export default async function Conheca() {
           </div>
         </section>
 
-        <section className="s-sec s-centro" id="conta">
-          <div className="s-dentro">
-            <div data-ver><div className="s-olho">A conta que ninguém faz</div>
-            <h2>O mês inteiro vira um número por dia.</h2>
-            <p className="lead">Do que entra, ele separa as contas e o que você decidiu guardar. O que sobra é dividido pelos dias até o próximo salário.</p></div>
-            <div className="s-conta" data-ver>
-              <div className="s-linha" style={{ ["--i" as string]: 0 }}><span>Entrou no mês</span><span className="barra"><i style={{ ["--w" as string]: "100%", ["--cor" as string]: "var(--s-verde)" }} /></span><b className="s-num">R$ 4.200</b></div>
-              <div className="s-linha" style={{ ["--i" as string]: 1 }}><span>Contas e cartão</span><span className="barra"><i style={{ ["--w" as string]: "46%" }} /></span><b className="s-num">− R$ 1.930</b></div>
-              <div className="s-linha" style={{ ["--i" as string]: 2 }}><span>Para guardar</span><span className="barra"><i style={{ ["--w" as string]: "14%", ["--cor" as string]: "var(--s-violeta)" }} /></span><b className="s-num">− R$ 590</b></div>
-              <div className="s-linha" style={{ ["--i" as string]: 3 }}><span>Livre no mês</span><span className="barra"><i style={{ ["--w" as string]: "40%", ["--cor" as string]: "var(--s-verde)" }} /></span><b className="s-num">R$ 1.680</b></div>
-            </div>
-            <div className="s-resultado" data-ver="escala">
-              <div><small>Dividido por 20 dias, dá para gastar</small><strong className="s-num">R$ <span data-conta="84">84</span> por dia</strong></div>
-              <Anel tamanho={120} className="anel" />
-            </div>
-          </div>
-        </section>
-
-        <section className="s-sec cinza">
+        <section className="s-sec">
           <div className="s-dentro">
             <div data-ver><div className="s-olho">O que ele cuida</div>
             <h2>Menos susto no fim do mês.</h2></div>
-            <div className="s-quadros">
-              <article className="s-quadro largo" data-ver style={{ ["--i" as string]: 0 }}>
-                <Ic d="M3 8.5h18M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM7 15h4" />
+            <div className="s-lista">
+              <div className="s-item" data-ver>
                 <h3>Cartão no mês certo</h3>
-                <p>A compra de hoje entra na fatura em que ela vai ser paga. E as parcelas somem sozinhas quando acabam.</p>
-                <div className="s-mini"><div><span>Fatura de janeiro</span><b className="s-num">R$ 1.240</b></div><div><span>Tênis · 3 de 6</span><b className="s-num">R$ 89,90</b></div></div>
-              </article>
-              <article className="s-quadro largo roxo" data-ver style={{ ["--i" as string]: 1 }}>
-                <Ic d="M12 3a9 9 0 1 0 9 9M12 3v9l6.4-6.4" />
+                <div>
+                  <p>A compra de hoje entra na fatura em que ela vai ser paga. E as parcelas somem sozinhas quando acabam.</p>
+                  <dl className="s-prova"><div><dt>Fatura de janeiro</dt><i /><dd className="s-num">R$ 1.240</dd></div><div><dt>Tênis · 3 de 6</dt><i /><dd className="s-num">R$ 89,90</dd></div></dl>
+                </div>
+              </div>
+              <div className="s-item" data-ver>
                 <h3>Guardar vem primeiro</h3>
-                <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
-                <div className="s-mini"><div><span>Reserva</span><b className="s-num">R$ 3.540</b></div></div>
-              </article>
-              <article className="s-quadro" data-ver style={{ ["--i" as string]: 0 }}>
-                <Ic d="M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />
+                <div>
+                  <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
+                  <dl className="s-prova"><div><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540</dd></div></dl>
+                </div>
+              </div>
+              <div className="s-item" data-ver>
                 <h3>Avisa antes de vencer</h3>
-                <p>As contas do mês numa lista só, com aviso no celular antes do vencimento.</p>
-                <div className="s-mini"><div><span>Internet</span><em className="av">vence amanhã</em></div><div><span>Aluguel</span><em>pago</em></div></div>
-              </article>
-              <article className="s-quadro" data-ver style={{ ["--i" as string]: 1 }}>
-                <Ic d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />
+                <div>
+                  <p>As contas do mês numa lista só, com aviso no celular antes do vencimento.</p>
+                  <dl className="s-prova"><div><dt>Internet</dt><i /><dd className="av">vence amanhã</dd></div><div><dt>Aluguel</dt><i /><dd className="verde">pago</dd></div></dl>
+                </div>
+              </div>
+              <div className="s-item" data-ver>
                 <h3>Lê o extrato do banco</h3>
-                <p>Mande o PDF do extrato e ele cadastra o que você recebe e paga todo mês. Você só confere.</p>
-              </article>
-              <article className="s-quadro" data-ver style={{ ["--i" as string]: 2 }}>
-                <Ic d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6zM9 12l2.2 2.2L15.5 10" />
+                <div><p>Mande o PDF do extrato e ele cadastra o que você recebe e paga todo mês. Você só confere.</p></div>
+              </div>
+              <div className="s-item" data-ver>
                 <h3>Seus dados são só seus</h3>
-                <p>Não pedimos a senha do banco nem ligamos na sua conta. Você apaga tudo quando quiser.</p>
-              </article>
+                <div><p>Não pedimos a senha do banco nem ligamos na sua conta. Você apaga tudo quando quiser.</p></div>
+              </div>
             </div>
           </div>
         </section>

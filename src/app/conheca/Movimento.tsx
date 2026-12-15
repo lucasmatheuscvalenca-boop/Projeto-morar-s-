@@ -47,21 +47,39 @@ export function Movimento() {
     const cenas = [...raiz.querySelectorAll<HTMLElement>("[data-cena]")];
     const paralaxes = [...raiz.querySelectorAll<HTMLElement>("[data-rola]")];
     const topo = raiz.querySelector<HTMLElement>(".s-topo");
+    // cada cena guarda onde está (atual) e para onde vai (alvo): o atual persegue o alvo, e a rolagem fica macia
+    const estado = cenas.map((c) => ({ c, atual: -1, alvo: 0, baloes: [...c.querySelectorAll<HTMLElement>("[data-b]")] }));
     let pedido = 0;
+    const suave = (x: number) => x * x * (3 - 2 * x);
+    const pintar = (e: (typeof estado)[number]) => {
+      const { c, atual: p, baloes } = e;
+      c.style.setProperty("--p", p.toFixed(4));
+      // os balões entram um depois do outro entre 4% e 88% da rolagem
+      const total = baloes.length;
+      baloes.forEach((b, i) => {
+        const ini = 0.04 + (i / total) * 0.84;
+        b.style.setProperty("--k", suave(Math.min(1, Math.max(0, (p - ini) / 0.07))).toFixed(3));
+      });
+      const n = Number(c.dataset.cena);
+      const passo = String(Math.min(n, 1 + Math.floor(Math.max(0, (p - 0.04) / 0.84) * n * 0.999)));
+      if (c.dataset.passo !== passo) {
+        c.dataset.passo = passo;
+        c.querySelectorAll<HTMLElement>("[data-liga]").forEach((li) => li.classList.toggle("ligado", li.dataset.liga === passo));
+      }
+    };
     const medir = () => {
       pedido = 0;
       const h = window.innerHeight;
       topo?.classList.toggle("rolou", window.scrollY > 8);
-      for (const c of cenas) {
-        const r = c.getBoundingClientRect();
-        const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - h)));
-        c.style.setProperty("--p", p.toFixed(4));
-        const n = Number(c.dataset.cena);
-        const passo = String(Math.min(n, 1 + Math.floor(p * n * 0.999)));
-        if (c.dataset.passo !== passo) {
-          c.dataset.passo = passo;
-          c.querySelectorAll<HTMLElement>("[data-liga]").forEach((li) => li.classList.toggle("ligado", li.dataset.liga === passo));
-        }
+      let falta = false;
+      for (const e of estado) {
+        const r = e.c.getBoundingClientRect();
+        e.alvo = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - h)));
+        const antes = e.atual;
+        e.atual = e.atual < 0 ? e.alvo : e.atual + (e.alvo - e.atual) * 0.16;
+        if (Math.abs(e.alvo - e.atual) < 0.0008) e.atual = e.alvo;
+        else falta = true;
+        if (e.atual !== antes) pintar(e);
       }
       // 0 quando o bloco entra por baixo, 1 quando sai por cima
       for (const el of paralaxes) {
@@ -69,6 +87,7 @@ export function Movimento() {
         if (r.bottom < -200 || r.top > h + 200) continue;
         el.style.setProperty("--p", Math.min(1, Math.max(0, (h - r.top) / (h + r.height))).toFixed(4));
       }
+      if (falta) pedido = requestAnimationFrame(medir);
     };
     const aoRolar = () => {
       if (!pedido) pedido = requestAnimationFrame(medir);
@@ -79,6 +98,7 @@ export function Movimento() {
     return () => {
       window.removeEventListener("scroll", aoRolar);
       window.removeEventListener("resize", aoRolar);
+      if (pedido) cancelAnimationFrame(pedido);
       visto.disconnect();
       raiz.classList.remove("mov");
     };
