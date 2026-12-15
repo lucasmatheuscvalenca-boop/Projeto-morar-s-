@@ -96,6 +96,16 @@ export interface Acesso {
   pagoEm?: string;
 }
 
+export interface Cobranca {
+  /** O id do checkout no Asaas. */
+  id: string;
+  uid: string;
+  plano: "mensal" | "anual";
+  valor: number;
+  criadoEm: string;
+  pagoEm?: string;
+}
+
 export interface Cupom {
   /** O que vai no link (ex.: "mariaclara"). */
   codigo: string;
@@ -122,6 +132,12 @@ export interface Venda {
   convites?: { codigo: string; criadoEm: string; ate: string; nota?: string; usadoPor?: string }[];
   /** Cupons de presente: cada um leva o nome de quem dá. Quem entra por ele ganha um mês grátis e é liberado na hora. */
   cupons?: Cupom[];
+  /** O plano anual, pago de uma vez (sem valor: 12 mensalidades com 30% de desconto). */
+  precoAnual?: number;
+  /** Pagamento pelo Asaas: a chave da conta e o segredo que o Asaas manda junto de cada aviso. Nunca vai para a tela. */
+  asaas?: { chave?: string; token: string };
+  /** As cobranças abertas no Asaas, para saber de quem é o pagamento que chegou. */
+  cobrancas?: Cobranca[];
   /** O contato que aparece nos termos e na privacidade (um e-mail, por exemplo). */
   contato?: string;
 }

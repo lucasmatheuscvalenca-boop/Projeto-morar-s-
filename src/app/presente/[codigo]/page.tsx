@@ -20,7 +20,7 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
       <div className="s-presente-dentro">
         <p className="de">Um presente de</p>
         <h1>{cupom.nome}</h1>
-        <div className="s-cartao">
+        <div className="s-mimo">
           <Anel tamanho={52} />
           <strong>1 mês</strong>
           <span>de Meu Banqueiro, um presente para você começar</span>

@@ -1,5 +1,5 @@
 "use client";
-import { criarCupomAction, salvarVendaAction } from "@/app/acesso-actions";
+import { criarCupomAction, salvarAsaasAction, salvarVendaAction } from "@/app/acesso-actions";
 import { useActionState, useState } from "react";
 import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
@@ -170,7 +170,7 @@ export function MandarResumoForm({ previa }: { previa: { legenda: string } | nul
   );
 }
 
-export function VendaForm({ modo, preco, diasGratis, linkPagamento, contato }: { modo: string; preco: number; diasGratis: number; linkPagamento: string; contato: string }) {
+export function VendaForm({ modo, preco, precoAnual, diasGratis, linkPagamento, contato }: { modo: string; preco: number; precoAnual: number; diasGratis: number; linkPagamento: string; contato: string }) {
   const [state, action, pending] = useActionState(salvarVendaAction, undefined);
   return (
     <form action={action} className="stack">
@@ -183,6 +183,7 @@ export function VendaForm({ modo, preco, diasGratis, linkPagamento, contato }: {
           </select>
         </label>
         <label className="field"><span>Mensalidade (R$)</span><input className="input" name="preco" inputMode="decimal" defaultValue={preco.toFixed(2).replace(".", ",")} required /></label>
+        <label className="field"><span>Anual, de uma vez (R$)</span><input className="input" name="precoAnual" inputMode="decimal" defaultValue={precoAnual.toFixed(2).replace(".", ",")} /></label>
         <label className="field"><span>Dias grátis</span><input className="input" name="diasGratis" inputMode="numeric" defaultValue={diasGratis} required /></label>
         <label className="field full"><span>Link de pagamento (aparece quando os dias grátis acabam)</span><input className="input" name="linkPagamento" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={linkPagamento} placeholder="https://" /></label>
         <label className="field full"><span>Contato que aparece nos termos e na privacidade (um e-mail do Meu Banqueiro)</span><input className="input" name="contato" maxLength={80} autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={contato} placeholder="ex.: um e-mail criado só para o Meu Banqueiro" /></label>
@@ -211,6 +212,22 @@ export function CupomForm({ pessoas }: { pessoas: { id: string; nome: string }[]
       </div>
       <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Criando…" : "Criar cupom"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
+    </form>
+  );
+}
+
+/** A chave do Asaas: com ela, a pessoa paga pelo site e o acesso abre sozinho. A chave guardada nunca volta para a tela. */
+export function AsaasForm({ ligado }: { ligado: boolean }) {
+  const [state, action, pending] = useActionState(salvarAsaasAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <label className="field"><span>{ligado ? "Trocar a chave do Asaas" : "Chave do Asaas (API)"}</span><input className="input" name="chave" type="password" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={ligado ? "guardada (cole outra para trocar)" : "cole aqui a chave"} /></label>
+      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <button className="btn" disabled={pending}>{pending ? "Guardando…" : "Guardar a chave"}</button>
+        {ligado && <button className="btn small" name="apagar" value="1" disabled={pending}>Desligar o pagamento pelo site</button>}
+      </div>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
     </form>
   );
 }

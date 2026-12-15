@@ -13,6 +13,14 @@ export const MAX_NA_FILA = 40;
 export const CONVITE_DIAS = 14;
 /** O código do WhatsApp vale por este tempo depois de aparecer na tela. */
 export const CODIGO_MINUTOS = 30;
+/** Desconto do plano anual quando o valor não foi escolhido à mão. */
+export const DESCONTO_ANUAL = 0.3;
+/** O anual: o valor escolhido, ou 12 mensalidades com 30% de desconto, arredondado para terminar em 9 (29,90 → 249). */
+export function precoAnualDe(v: Pick<Venda, "preco" | "precoAnual">): number {
+  if (v.precoAnual) return v.precoAnual;
+  const cheio = v.preco * 12 * (1 - DESCONTO_ANUAL);
+  return cheio >= 20 ? Math.floor(cheio / 10) * 10 - 1 : Math.round(cheio * 100) / 100;
+}
 /** O presente do cupom: um mês grátis. */
 export const CUPOM_DIAS = 30;
 /** Cada pessoa pode dar o presente a este tanto de gente. */
@@ -36,6 +44,9 @@ export function vendaDe(d: { venda?: Venda }): Venda {
     convites: v?.convites ?? [],
     cupons: v?.cupons ?? [],
     contato: v?.contato || undefined,
+    precoAnual: typeof v?.precoAnual === "number" && v.precoAnual > 0 && v.precoAnual < 100_000 ? v.precoAnual : undefined,
+    asaas: v?.asaas,
+    cobrancas: v?.cobrancas ?? [],
   };
 }
 
@@ -94,13 +105,13 @@ export async function liberarComTeste(id: string, hoje = todayISO()): Promise<vo
   });
 }
 
-/** Anota um pagamento: mais um mês a partir do fim do período (ou de hoje, se já venceu). */
+/** Anota um pagamento: mais um mês (ou um ano, com 12) a partir do fim do período (ou de hoje, se já venceu). */
 export async function anotarPagamento(id: string, meses = 1, hoje = todayISO()): Promise<void> {
   await mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === id);
     if (!u) return;
     const base = u.acesso?.ate && u.acesso.ate > hoje ? u.acesso.ate : hoje;
-    u.acesso = { status: "ativa", ate: addDays(base, 30 * Math.max(1, Math.min(12, meses))), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje };
+    u.acesso = { status: "ativa", ate: addDays(base, meses >= 12 ? 365 : 30 * Math.max(1, meses)), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje };
   });
 }
 

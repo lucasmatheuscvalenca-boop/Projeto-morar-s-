@@ -306,3 +306,57 @@ describe("painel de pessoas", () => {
     assert.deepEqual(n, { ativas: 4, noGratis: 1, esperando: 1, pagando: 2, porMes: 59.8 });
   });
 });
+
+describe("pagamento pelo Asaas", () => {
+  test("o anual sai com 30% de desconto e termina em 9; dá para escolher outro valor", async () => {
+    const L = await libs();
+    assert.equal(L.precoAnualDe({ preco: 29.9 }), 249);
+    assert.equal(L.precoAnualDe({ preco: 29.9, precoAnual: 199 }), 199);
+  });
+
+  test("sem chave não abre pagamento; com chave abre, guarda a cobrança e o aviso libera uma vez só", async () => {
+    const L = await libs();
+    const A = await import("../src/lib/asaas");
+    const u = (await L.cadastrar({ nome: "Paga Teste", whatsapp: numero(), senha: "senha-da-paga-123", cupom: null }, HOJE)).usuario!;
+    await L.liberarComTeste(u.id, HOJE);
+    assert.ok((await A.abrirPagamento(u.id, "anual", "https://exemplo.test")).erro);
+
+    const token = await A.guardarChaveAsaas("chave-inventada-para-o-teste-0001");
+    assert.equal(await A.avisoEhDoAsaas(token), true);
+    assert.equal(await A.avisoEhDoAsaas("outro-segredo"), false);
+    assert.equal(await A.avisoEhDoAsaas(null), false);
+
+    const pedidos: { url: string; corpo: Record<string, unknown>; chave: string | null }[] = [];
+    const antes = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      const corpo = JSON.parse(String(init.body));
+      pedidos.push({ url, corpo, chave: new Headers(init.headers).get("access_token") });
+      // a conta do teste não aceita parcelado: a segunda tentativa (à vista) passa
+      if ((corpo.chargeTypes as string[]).includes("INSTALLMENT")) return new Response(JSON.stringify({ errors: [{ description: "parcelamento indisponível" }] }), { status: 400 });
+      return new Response(JSON.stringify({ id: "chk_teste_1" }), { status: 200 });
+    }) as never;
+    try {
+      const r = await A.abrirPagamento(u.id, "anual", "https://exemplo.test");
+      assert.equal(r.link, "https://asaas.com/checkoutSession/show?id=chk_teste_1");
+    } finally {
+      globalThis.fetch = antes;
+    }
+    assert.equal(pedidos.length, 2);
+    assert.equal(pedidos[1].url, "https://api.asaas.com/v3/checkouts");
+    assert.equal(pedidos[1].chave, "chave-inventada-para-o-teste-0001");
+    assert.equal((pedidos[1].corpo.items as { value: number }[])[0].value, 249);
+    // nada da pessoa vai para o Asaas: nem nome, nem número
+    assert.ok(!JSON.stringify(pedidos[1].corpo).includes("Paga") && !JSON.stringify(pedidos[1].corpo).includes(u.login));
+
+    assert.equal(await A.confirmarPagamento("chk_de_outro_lugar", HOJE), null);
+    const pago = await A.confirmarPagamento("chk_teste_1", HOJE);
+    assert.deepEqual(pago, { nome: "Paga Teste", plano: "anual", valor: 249 });
+    const depois = (await L.listarUsuarios(true)).find((x) => x.id === u.id)!;
+    assert.equal(depois.acesso?.status, "ativa");
+    // o ano pago começa depois dos 30 dias grátis: 14/01/2027 + 365
+    assert.equal(depois.acesso?.ate, "2028-01-14");
+    // o Asaas pode avisar duas vezes: a segunda não soma outro ano
+    assert.equal(await A.confirmarPagamento("chk_teste_1", HOJE), null);
+    assert.equal((await L.listarUsuarios(true)).find((x) => x.id === u.id)!.acesso?.ate, "2028-01-14");
+  });
+});

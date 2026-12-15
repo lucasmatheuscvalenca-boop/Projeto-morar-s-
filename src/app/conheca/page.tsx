@@ -123,7 +123,7 @@ export default async function Conheca() {
           <div className="s-dentro">
             <div data-ver><div className="s-olho">O que ele cuida</div>
             <h2>Menos susto no fim do mês.</h2></div>
-            <div className="s-lista">
+            <div className="s-cuida">
               <div className="s-item" data-ver>
                 <h3>Cartão no mês certo</h3>
                 <div>

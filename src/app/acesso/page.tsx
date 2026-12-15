@@ -42,7 +42,9 @@ export default async function Acesso() {
           <>
             <h1>{nome}, {eu.acesso?.status === "teste" ? "seus dias grátis acabaram." : "seu acesso está parado."}</h1>
             <p>Seus dados continuam guardados. Para voltar a anotar e ver o seu mês, é só continuar com a mensalidade de <b>R$ {precoTexto(venda.preco)}</b>. Sem multa e sem fidelidade.</p>
-            {venda.linkPagamento ? (
+            {venda.asaas?.chave ? (
+              <a href="/assinar" className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>Escolher o plano e continuar</a>
+            ) : venda.linkPagamento ? (
               <>
                 <a href={venda.linkPagamento} className="s-btn cheio" style={{ marginTop: 24, width: "100%" }} rel="noopener noreferrer">Pagar R$ {precoTexto(venda.preco)} e continuar</a>
                 <p style={{ fontSize: 14 }}>Depois de pagar, a liberação pode levar algumas horas.</p>

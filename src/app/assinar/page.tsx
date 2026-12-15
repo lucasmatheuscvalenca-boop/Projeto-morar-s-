@@ -1,0 +1,66 @@
+// Escolher o plano e pagar: mensal, ou anual com desconto. O pagamento acontece na página do Asaas (Pix ou cartão).
+import { redirect } from "next/navigation";
+import { Logo } from "@/components/Marca";
+import { diasRestantes, precoAnualDe, situacao, vendaDe } from "@/lib/acesso";
+import { todayISO } from "@/lib/dates";
+import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import { precoTexto } from "@/lib/vitrine";
+import { Planos } from "./Planos";
+import "../site.css";
+
+export const metadata = { title: "Continuar · Meu Banqueiro" };
+export const dynamic = "force-dynamic";
+
+export default async function Assinar({ searchParams }: { searchParams: Promise<{ volta?: string }> }) {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) redirect("/login");
+  if (uid === ADMIN) redirect("/ajustes#pessoas");
+  const admin = await readDocDe(ADMIN);
+  const eu = (admin.usuarios ?? []).find((u) => u.id === uid);
+  // quem foi criado à mão não paga por aqui
+  if (!eu?.acesso || eu.acesso.status === "cortesia" || eu.acesso.status === "aguardando") redirect("/");
+  const venda = vendaDe(admin);
+  const hoje = todayISO();
+  const liberado = situacao(eu, hoje) === "liberado";
+  const voltou = (await searchParams).volta === "pago";
+  const pagouAgora = eu.acesso.status === "ativa" && eu.acesso.pagoEm === hoje && liberado;
+  const anual = precoAnualDe(venda);
+  const cheio = venda.preco * 12;
+  const desconto = Math.floor((1 - anual / cheio) * 100);
+  const dias = diasRestantes(eu, hoje);
+  const nome = eu.nome.split(" ")[0];
+  return (
+    <div className="site s-meio">
+      <main className="s-cartao s-assinar">
+        <Logo altura={28} />
+        {voltou && pagouAgora ? (
+          <>
+            <h1>Pagamento recebido. Obrigado, {nome}!</h1>
+            <p>Seu acesso está liberado até {eu.acesso.ate!.slice(8, 10)}/{eu.acesso.ate!.slice(5, 7)}/{eu.acesso.ate!.slice(0, 4)}.</p>
+            <a href="/" className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>Abrir o app</a>
+          </>
+        ) : voltou ? (
+          <>
+            <h1>Estamos conferindo o seu pagamento.</h1>
+            <p>O Pix costuma confirmar em menos de um minuto. O cartão pode levar um pouco mais. Assim que cair, seu acesso abre sozinho.</p>
+            <a href="/assinar?volta=pago" className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>Atualizar</a>
+            <a href="/assinar" className="s-sair">Escolher de novo</a>
+          </>
+        ) : !venda.asaas?.chave ? (
+          <>
+            <h1>O pagamento pelo site ainda não abriu.</h1>
+            <p>Fale com a gente pelo WhatsApp do Meu Banqueiro para continuar.</p>
+            <a href="/acesso" className="s-btn claro" style={{ marginTop: 24, width: "100%" }}>Voltar</a>
+          </>
+        ) : (
+          <>
+            <h1>{liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
+            <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
+            <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} />
+          </>
+        )}
+        <a href={liberado ? "/" : "/sair"} className="s-sair">{liberado ? "Agora não" : "Sair"}</a>
+      </main>
+    </div>
+  );
+}

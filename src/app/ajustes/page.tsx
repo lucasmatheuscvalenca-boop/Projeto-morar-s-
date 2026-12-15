@@ -14,7 +14,7 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { readDocDe, ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, VendaForm, CupomForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
+import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, VendaForm, CupomForm, AsaasForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { calcularUso } from "@/lib/redis";
@@ -29,7 +29,7 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AjIc } from "@/components/AjIc";
-import { corDoAcesso, CUPOM_DIAS, limiteDoCupom, numerosDoPainel, ordemDoPainel, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
+import { corDoAcesso, CUPOM_DIAS, limiteDoCupom, numerosDoPainel, precoAnualDe, ordemDoPainel, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
 import { apagarConviteAction, apagarCupomAction, cortesiaPessoaAction, criarConviteAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
 import { AUDIOS_POR_MES } from "@/lib/stt";
 import { todasCategorias } from "@/lib/categorias";
@@ -81,6 +81,7 @@ export default async function Ajustes() {
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   // o cupom de presente de quem está usando (só existe se foi criado para ela)
   const meuCupom = admin ? null : (vendaDe(await readDocDe(ADMIN).catch(() => ({}))).cupons ?? []).find((c) => c.de === uid) ?? null;
+  const temPagamento = admin ? false : Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
   const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
   const nomePerfil = doc.apelido || eu?.nome || "Você";
   const saude = doc.saude ?? {};
@@ -191,7 +192,19 @@ export default async function Ajustes() {
           <div className="card stack small" id="entrada">
             <b>Quem chega pelo site</b>
             <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Você recebe um aviso e libera aqui em cima. Com um convite, a pessoa entra na hora com os dias grátis.</div>
-            <VendaForm modo={venda.modo} preco={venda.preco} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} contato={venda.contato ?? ""} />
+            <VendaForm modo={venda.modo} preco={venda.preco} precoAnual={precoAnualDe(venda)} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} contato={venda.contato ?? ""} />
+            <b>Pagamento pelo site (Asaas)</b>
+            <div className="muted">{venda.asaas?.chave ? "Ligado: a pessoa escolhe mensal ou anual, paga por Pix ou cartão, e o acesso abre sozinho. Você recebe um aviso." : "Desligado. Com a chave do Asaas, a pessoa paga pelo site e o acesso abre sozinho."}</div>
+            <AsaasForm ligado={Boolean(venda.asaas?.chave)} />
+            {venda.asaas?.token && (
+              <div className="stack" style={{ gap: 6 }}>
+                <div className="muted">No Asaas, em Integrações → Webhooks, crie um aviso com o endereço e o token abaixo e marque o evento de checkout pago.</div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <Copiar texto={`${origem}/api/asaas`} rotulo="Copiar o endereço" />
+                  <Copiar texto={venda.asaas.token} rotulo="Copiar o token" />
+                </div>
+              </div>
+            )}
             <b>Cupons de presente</b>
             <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e entra na hora com {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
             {cupons.map((c) => (
@@ -247,6 +260,7 @@ export default async function Ajustes() {
             <div className="muted">Cadastre o seu WhatsApp para conversar com o banqueiro por lá também (anotar gastos, marcar compromissos, receber lembretes). As mensagens do seu número vão só para os seus dados.</div>
             {eu.acesso && !eu.whatsapp ? <Link href="/bem-vindo" className="btn" style={{ justifySelf: "start" }}>Ligar o meu WhatsApp</Link> : <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />}
             {eu.acesso && <div className="muted">Seu acesso: <b>{resumoDoAcesso(eu, hojeISO)}</b>.</div>}
+            {eu.acesso && (eu.acesso.status === "teste" || eu.acesso.status === "ativa") && temPagamento && <Link href="/assinar" className="btn" style={{ justifySelf: "start" }}>{eu.acesso.status === "teste" ? "Continuar depois do grátis" : "Renovar"}</Link>}
             <form action={recomecarAction} className="stack recomecar">
               <b>Começar do zero</b>
               <span className="muted">Apaga suas contas, ganhos, gastos e os extratos lidos, para cadastrar tudo de novo. O login, os avisos e o Face ID continuam.</span>

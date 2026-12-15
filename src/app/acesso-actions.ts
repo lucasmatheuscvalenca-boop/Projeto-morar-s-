@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { anotarPagamento, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomVale, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { abrirPagamento, guardarChaveAsaas } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
 import { chaveDoIp, checarBloqueio, contarTentativa, opcoesDaSessao } from "@/lib/login";
@@ -44,6 +45,26 @@ export async function trocarMeuZapAction(_: { erro?: string; ok?: boolean } | un
   if (erro) return { erro };
   revalidatePath("/bem-vindo");
   return { ok: true };
+}
+
+/** A pessoa escolheu o plano: abre a página de pagamento dela no Asaas. No máximo 6 por hora por pessoa. */
+export async function pagarAction(_: { erro?: string } | undefined, f: FormData): Promise<{ erro?: string }> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN || uid === BLOQUEADO) return { erro: "Entre de novo." };
+  const chave = `pagar:${uid}`;
+  if ((await checarBloqueio(chave)).erro || (await contarTentativa(chave, Date.now(), 7, 60 * 60_000)) > 6) return { erro: "Muitas tentativas seguidas. Tente de novo mais tarde." };
+  const h = await headers();
+  const base = `https://${h.get("x-forwarded-host") ?? h.get("host") ?? "meubanqueiro.com"}`;
+  let link: string | undefined;
+  try {
+    const r = await abrirPagamento(uid, str(f, "plano") === "mensal" ? "mensal" : "anual", base);
+    if (r.erro) return { erro: r.erro };
+    link = r.link;
+  } catch (e) {
+    await registrarErro("asaas: abrir pagamento", e);
+    return { erro: "Não deu para abrir o pagamento agora. Tente de novo em instantes." };
+  }
+  redirect(link!);
 }
 
 // ───────── quem cuida do app ─────────
@@ -101,12 +122,30 @@ export async function salvarVendaAction(_: { erro?: string; msg?: string } | und
   if (!Number.isFinite(dias) || dias < 0 || dias > 365) return { erro: "Dias grátis: de 0 a 365." };
   const link = str(f, "linkPagamento").slice(0, 300);
   if (link && !/^https:\/\/[^\s]+$/.test(link)) return { erro: "O link de pagamento precisa começar com https://" };
+  const anualTxt = str(f, "precoAnual");
+  const precoAnual = anualTxt ? parseValorCampo(anualTxt) : null;
+  if (anualTxt && (precoAnual == null || precoAnual < 5 || precoAnual > 99_999)) return { erro: "Confira o preço do anual." };
   const contato = str(f, "contato").replace(/\s+/g, " ").slice(0, 80);
   if (/[<>]/.test(contato)) return { erro: "Confira o contato." };
   const modo = str(f, "modo");
   await mutateDe(ADMIN, (d) => {
-    d.venda = { ...vendaDe(d), modo: modo === "automatico" || modo === "fechado" ? modo : "fila", preco, diasGratis: dias, linkPagamento: link || undefined, contato: contato || undefined };
+    d.venda = { ...vendaDe(d), modo: modo === "automatico" || modo === "fechado" ? modo : "fila", preco, diasGratis: dias, linkPagamento: link || undefined, contato: contato || undefined, precoAnual: precoAnual ?? undefined };
   });
   done();
   return { msg: "Salvo." };
+}
+
+/** Guarda a chave do Asaas (o pagamento pelo site passa a funcionar). Vazio com "apagar" desliga. */
+export async function salvarAsaasAction(_: { erro?: string; msg?: string } | undefined, f: FormData): Promise<{ erro?: string; msg?: string }> {
+  await exigirAdmin();
+  const chave = String(f.get("chave") ?? "").trim();
+  if (f.get("apagar") === "1") {
+    await guardarChaveAsaas("");
+    done();
+    return { msg: "Pagamento pelo site desligado." };
+  }
+  if (chave.length < 20 || chave.length > 400 || /\s/.test(chave)) return { erro: "Cole a chave inteira, do jeito que o Asaas mostrou." };
+  await guardarChaveAsaas(chave);
+  done();
+  return { msg: "Chave guardada. Falta só cadastrar o aviso no Asaas (passo abaixo)." };
 }
