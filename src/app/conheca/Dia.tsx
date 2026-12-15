@@ -14,8 +14,8 @@ const MOMENTOS: Momento[] = [
     conversa: (
       <>
         <div className="s-bolha eu">quanto dá pra gastar hoje?</div>
-        <div className="s-bolha ele">Bom dia! Hoje dá <b>R$ 84</b>.<br />Até o salário, dia 5, são <b>R$ 1.680</b> livres.</div>
-        <div className="s-bolha ele">As contas do mês já estão separadas, e os <b>R$ 590</b> de guardar também.</div>
+        <div className="s-bolha ele">Bom dia! Hoje dá <b>R$ 84</b>.<br />Até o fim do mês são <b>R$ 1.680</b> livres.</div>
+        <div className="s-bolha ele">As contas do mês já estão separadas, e os <b>R$ 1.260</b> de guardar também.</div>
       </>
     ),
   },

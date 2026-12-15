@@ -83,7 +83,8 @@
 .s-topo .logo { flex: none; width: auto; height: 30px; border-radius: 0; }
 .s-topo nav { min-width: 0; white-space: nowrap; }
 @media (max-width: 980px) { .s-topo nav { gap: 18px; font-size: 14.5px; } }
-@media (max-width: 760px) { .s-topo nav { display: none; } .s-topo .entrar { margin-left: auto; } .s-topo .s-dentro { gap: 10px; height: 58px; } .s-topo .logo { height: 26px; width: auto; } }
+@media (max-width: 920px) { .s-topo nav { display: none; } .s-topo .entrar { margin-left: auto; } }
+@media (max-width: 760px) { .s-topo .entrar { margin-left: auto; } .s-topo .s-dentro { gap: 10px; height: 58px; } .s-topo .logo { height: 26px; width: auto; } }
 
 /* abertura */
 .s-abre { position: relative; padding: clamp(40px, 8vw, 96px) 0 0; text-align: center; }
@@ -111,7 +112,7 @@
   .s-palco { height: 470px; }
   .s-flut { padding: 10px 13px; font-size: 13px; border-radius: 16px; }
   .s-flut b { font-size: 20px; }
-  .s-flut.a { left: -4px; top: 30%; } .s-flut.b { right: -4px; top: 8%; } .s-flut.c { right: -4px; top: 66%; }
+  .s-flut.a { left: -4px; top: 50%; } .s-flut.b { right: -4px; top: 31%; } .s-flut.c { right: -4px; top: 70%; }
 }
 
 
@@ -361,7 +362,7 @@
 
 /* ───────── "O que ele cuida": o assunto de um lado, a conversa dele do outro ───────── */
 .s-feito { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(26px, 7vw, 110px); align-items: center; padding: clamp(40px, 6vw, 76px) 0; border-top: 1px solid var(--s-linha); }
-.s-feitos .s-feito:first-of-type { margin-top: clamp(36px, 5vw, 60px); }
+.s-feitos .s-dentro > .s-feito:nth-child(2) { margin-top: clamp(36px, 5vw, 60px); }
 .s-feitos .s-feito:last-child { padding-bottom: 0; }
 .s-feito.vira > :first-child { order: 2; }
 .s-feito h3 { font-size: clamp(27px, 3.6vw, 44px); letter-spacing: -0.038em; line-height: 1.05; font-weight: 700; text-wrap: balance; }
@@ -427,3 +428,7 @@
 .s-roteiro + .s-btn.s-largo { margin-top: 0; }
 .s-cartao .s-miudo { font-size: 14.5px; margin-top: 18px; }
 .s-aviso-convite { width: min(440px, 100%); margin: 0 auto 18px; background: var(--s-violeta-suave); color: var(--s-ink); }
+
+/* a conversa do dia: o aparelho mais baixo, para as mensagens não ficarem perdidas num espaço vazio */
+.s-dia .s-fone { aspect-ratio: 390 / 640; }
+@media (max-width: 600px) { .s-pe .s-dentro > :first-child { flex-basis: 100%; } .s-pe .s-dentro { gap: 4px 22px; } }

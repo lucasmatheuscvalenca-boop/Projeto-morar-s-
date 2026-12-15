@@ -79,14 +79,14 @@ export default async function Conheca() {
           <div className="s-dentro s-duas">
             <div data-ver>
               <h2>O mês inteiro vira um número por dia.</h2>
-              <p className="lead">Do que entra, ele separa as contas e o que você decidiu guardar. O que sobra é dividido pelos dias até o próximo salário. Cada gasto que você anota refaz a conta.</p>
+              <p className="lead">Do que entra, ele separa as contas e o que você decidiu guardar. O que sobra é dividido pelos dias que faltam no mês. Cada gasto que você anota refaz a conta.</p>
             </div>
             <div className="s-papel" data-ver>
               <div><span>Entrou no mês</span><i /><b className="s-num">4.200,00</b></div>
-              <div><span>Contas e cartão</span><i /><b className="s-num">− 1.930,00</b></div>
-              <div className="guarda"><span>Para guardar</span><i /><b className="s-num">− 590,00</b></div>
+              <div><span>Contas e cartão</span><i /><b className="s-num">− 1.260,00</b></div>
+              <div className="guarda"><span>Para guardar (30%)</span><i /><b className="s-num">− 1.260,00</b></div>
               <div className="soma"><span>Livre no mês</span><i /><b className="s-num">1.680,00</b></div>
-              <div><span>Dias até o salário</span><i /><b className="s-num">÷ 20</b></div>
+              <div><span>Dias que faltam no mês</span><i /><b className="s-num">÷ 20</b></div>
               <div className="fim"><span>Dá para gastar por dia</span><strong className="s-num">R$ <span data-conta="84">84</span></strong></div>
             </div>
           </div>
@@ -126,7 +126,7 @@ export default async function Conheca() {
               </div>
               <div className="s-mostra s-guarda" aria-hidden="true">
                 <Anel tamanho={150} />
-                <dl className="s-prova"><div><dt>Guardado este mês</dt><i /><dd className="s-num verde">R$ 590,00</dd></div><div><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540,00</dd></div><div><dt>Para viver</dt><i /><dd className="s-num">R$ 1.680,00</dd></div></dl>
+                <dl className="s-prova"><div><dt>Guardado este mês</dt><i /><dd className="s-num verde">R$ 1.260,00</dd></div><div><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540,00</dd></div><div><dt>Para viver</dt><i /><dd className="s-num">R$ 1.680,00</dd></div></dl>
               </div>
             </div>
 
