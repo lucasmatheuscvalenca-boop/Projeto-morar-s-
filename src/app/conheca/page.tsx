@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Anel, Logo } from "@/components/Marca";
 import { Carteira } from "@/components/Carteira";
 import { precoTexto, vitrine } from "@/lib/vitrine";
+import { Dia } from "./Dia";
 import { Movimento } from "./Movimento";
 import "../site.css";
 
@@ -43,8 +44,9 @@ export default async function Conheca() {
         <div className="s-dentro">
           <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={30} className="logo" /></Link>
           <nav aria-label="Seções">
-            <a href="#como">Como funciona</a>
             <a href="#conta">A conta</a>
+            <a href="#como">Como funciona</a>
+            <a href="#app">O app</a>
             <a href="#preco">Preço</a>
             <a href="#duvidas">Dúvidas</a>
           </nav>
@@ -54,22 +56,21 @@ export default async function Conheca() {
       </header>
 
       <main>
-        <section className="s-abre">
-          <div className="s-dentro s-abre-grade">
-            <div className="s-abre-txt">
-              <h1>Quanto dá para gastar <em>hoje?</em></h1>
-              <p className="sub">Você conta o que gastou pelo WhatsApp, por texto, áudio ou foto. O Meu Banqueiro tira as contas do mês, separa o que você quer guardar e responde com um número só.</p>
-              <div className="acoes">
-                <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
-                <a href="#como" className="s-seta">Ver como funciona</a>
-              </div>
-              <p className="nota">{temGratis ? `${gratis}, sem cartão. Depois, a partir de R$ ${precoTexto(porMesNoAnual)} por mês.` : `A partir de R$ ${precoTexto(porMesNoAnual)} por mês. 7 dias para desistir.`} Sem pedir a senha do seu banco.</p>
+        <section className="s-abre" data-rola>
+          <div className="s-dentro">
+            <span className="s-selo"><i />Pelo WhatsApp, do seu jeito</span>
+            <h1>Quanto dá para <em>gastar hoje?</em></h1>
+            <p className="sub">Você conta o que gastou, por texto, áudio ou foto. O Meu Banqueiro tira as contas do mês, guarda a sua parte e responde com um número só.</p>
+            <div className="acoes">
+              <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
+              <a href="#como" className="s-btn claro">Ver como funciona</a>
             </div>
-            <div className="s-fala" role="img" aria-label="Exemplo de conversa. Você pergunta: quanto dá pra gastar hoje? O Meu Banqueiro responde: hoje dá 84 reais. Você avisa: gastei 42 no mercado. Ele responde: anotado, hoje ainda dá 42 reais.">
-              <div className="s-f eu" aria-hidden="true">quanto dá pra gastar hoje?</div>
-              <div className="s-f ele grande" aria-hidden="true"><small><Anel tamanho={18} />Meu Banqueiro</small>Hoje dá<strong className="s-num">R$ 84</strong><span>Contas do mês separadas e R$ 590 guardados.</span></div>
-              <div className="s-f eu" aria-hidden="true">gastei 42 no mercado</div>
-              <div className="s-f ele" aria-hidden="true"><span className="certo">✓ Anotado.</span> Hoje ainda dá <b className="s-num">R$ 42</b>.</div>
+            <p className="nota">{temGratis ? `${gratis}. Sem cartão. Sem pedir a senha do seu banco.` : `A partir de R$ ${precoTexto(porMesNoAnual)} por mês. 7 dias para desistir. Sem pedir a senha do seu banco.`}</p>
+            <div className="s-palco" aria-hidden="true">
+              <Fone nome="mes" alt="" />
+              <div className="s-flut a"><small>Livre por dia</small><b className="s-num verde">R$ <span data-conta="84">84</span></b></div>
+              <div className="s-flut b">gastei 42 no mercado</div>
+              <div className="s-flut c"><Anel tamanho={38} /><div><small>Meta de guardar</small><b className="s-num"><span data-conta="30">30</span>%</b></div></div>
             </div>
           </div>
         </section>
@@ -91,82 +92,76 @@ export default async function Conheca() {
           </div>
         </section>
 
-        <section className="s-cena" id="como" data-cena="4">
-          <div className="fixo">
-            <div className="s-dentro grade">
+        <section className="s-sec cinza" id="como">
+          <div className="s-dentro">
+            <div data-ver><h2>Um dia normal, com a conta sempre feita.</h2>
+            <p className="lead">Escolha um momento do dia e veja a conversa. Você manda do seu jeito, ele anota e já devolve quanto ainda dá para gastar.</p></div>
+            <Dia />
+          </div>
+        </section>
+
+        <section className="s-sec s-feitos">
+          <div className="s-dentro">
+            <div data-ver><h2>Menos susto no fim do mês.</h2>
+            <p className="lead">Ele cuida das partes do dinheiro que dão trabalho de acompanhar. Você só conversa.</p></div>
+
+            <div className="s-feito" data-ver>
               <div>
-                <h2>Anote do jeito que você fala.</h2>
-                <p className="lead">Sem planilha e sem formulário. É uma conversa: você manda, ele anota e já devolve a conta feita.</p>
-                <ul className="s-passos">
-                  <li data-liga="1"><b>Escreva</b><span>“gastei 42 no mercado” já basta.</span></li>
-                  <li data-liga="2"><b>Fale</b><span>Mande um áudio no meio da correria.</span></li>
-                  <li data-liga="3"><b>Fotografe</b><span>A foto do comprovante vira lançamento.</span></li>
-                  <li data-liga="4"><b>Pergunte</b><span>“E amanhã?” Ele já refez a conta.</span></li>
-                </ul>
+                <h3>Cartão no mês certo.</h3>
+                <p>A compra de hoje entra na fatura em que ela vai ser paga. As parcelas aparecem nos meses seguintes e somem sozinhas quando acabam.</p>
+                <ul className="s-tem"><li>Vários cartões</li><li>Parcelas mês a mês</li><li>Fatura do mês que vem</li></ul>
               </div>
-              <div className="s-fone" role="img" aria-label="Exemplo de conversa com o Meu Banqueiro: um gasto por texto, um por áudio, um por foto e uma pergunta">
-                <div className="tela">
-                  <div className="s-chat" aria-hidden="true">
-                    <div className="cab"><Anel tamanho={26} /><div>Meu Banqueiro<small>online</small></div></div>
-                    <div className="msgs">
-                      <div className="s-bolha eu" data-de="1" data-b="1">gastei 42 no mercado</div>
-                      <div className="s-bolha ele" data-de="1" data-b="2"><span className="certo">✓ Anotado</span><br />Mercado · <b>R$ 42,00</b><br />Hoje ainda dá <b>R$ 42</b></div>
-                      <div className="s-bolha eu audio" data-de="2" data-b="3"><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:04</div>
-                      <div className="s-bolha ele" data-de="2" data-b="4">Ouvi: “uber, dezoito reais”<br /><span className="certo">✓ Anotado</span> · Hoje ainda dá <b>R$ 24</b></div>
-                      <div className="s-bolha eu foto" data-de="3" data-b="5"><div className="s-nota">FARMÁCIA BOA<u />1x dipirona 9,90<br />1x soro 9,90<u /><b><span>TOTAL</span><span>19,80</span></b></div></div>
-                      <div className="s-bolha ele" data-de="3" data-b="6"><span className="certo">✓ Anotado</span><br />Farmácia · <b>R$ 19,80</b><br />Hoje ainda dá <b>R$ 4,20</b></div>
-                      <div className="s-bolha eu" data-de="4" data-b="7">e amanhã?</div>
-                      <div className="s-bolha ele" data-de="4" data-b="8">Amanhã dá <b>R$ 84,22</b>.<br />O que sobrou hoje foi dividido pelos dias que faltam.</div>
-                    </div>
-                  </div>
-                </div>
+              <div className="s-mostra" aria-hidden="true">
+                <div className="s-bolha eu">tênis 539,40 em 6x no cartão</div>
+                <div className="s-bolha ele"><span className="certo">✓ Anotado</span><br />Entra na fatura de janeiro, em 6 parcelas.</div>
+                <dl className="s-prova"><div><dt>Fatura de janeiro</dt><i /><dd className="s-num">R$ 1.240,00</dd></div><div><dt>Tênis · 1 de 6</dt><i /><dd className="s-num">R$ 89,90</dd></div></dl>
               </div>
             </div>
-            <div className="trilho" aria-hidden="true"><i /></div>
-          </div>
-        </section>
 
-        <section className="s-sec">
-          <div className="s-dentro">
-            <div data-ver><h2>Menos susto no fim do mês.</h2></div>
-            <div className="s-cuida">
-              <div className="s-item" data-ver>
-                <h3>Cartão no mês certo</h3>
-                <div>
-                  <p>A compra de hoje entra na fatura em que ela vai ser paga. E as parcelas somem sozinhas quando acabam.</p>
-                  <dl className="s-prova"><div><dt>Fatura de janeiro</dt><i /><dd className="s-num">R$ 1.240</dd></div><div><dt>Tênis · 3 de 6</dt><i /><dd className="s-num">R$ 89,90</dd></div></dl>
-                </div>
+            <div className="s-feito vira" data-ver>
+              <div>
+                <h3>Guardar vem primeiro.</h3>
+                <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
+                <ul className="s-tem"><li>Meta de guardar</li><li>Reserva</li><li>Planos: viagem, casa, carro</li></ul>
               </div>
-              <div className="s-item" data-ver>
-                <h3>Guardar vem primeiro</h3>
-                <div>
-                  <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
-                  <dl className="s-prova"><div><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540</dd></div></dl>
-                </div>
+              <div className="s-mostra s-guarda" aria-hidden="true">
+                <Anel tamanho={150} />
+                <dl className="s-prova"><div><dt>Guardado este mês</dt><i /><dd className="s-num verde">R$ 590,00</dd></div><div><dt>Reserva</dt><i /><dd className="s-num verde">R$ 3.540,00</dd></div><div><dt>Para viver</dt><i /><dd className="s-num">R$ 1.680,00</dd></div></dl>
               </div>
-              <div className="s-item" data-ver>
-                <h3>Avisa antes de vencer</h3>
-                <div>
-                  <p>As contas do mês numa lista só, com aviso no celular antes do vencimento.</p>
-                  <dl className="s-prova"><div><dt>Internet</dt><i /><dd className="av">vence amanhã</dd></div><div><dt>Aluguel</dt><i /><dd className="verde">pago</dd></div></dl>
-                </div>
+            </div>
+
+            <div className="s-feito" data-ver>
+              <div>
+                <h3>Avisa antes de vencer.</h3>
+                <p>As contas do mês ficam numa lista só. Na véspera chega um aviso no celular, e para dar baixa é só dizer que pagou.</p>
+                <ul className="s-tem"><li>Contas do mês</li><li>Aviso no celular</li><li>No seu calendário</li></ul>
               </div>
-              <div className="s-item" data-ver>
-                <h3>Lê o extrato do banco</h3>
-                <div><p>Mande o PDF do extrato e ele cadastra o que você recebe e paga todo mês. Você só confere.</p></div>
+              <div className="s-mostra" aria-hidden="true">
+                <div className="s-bolha eu">paguei a internet</div>
+                <div className="s-bolha ele"><span className="certo">✓ Internet paga</span><br />Falta o aluguel, que vence dia 10.</div>
+                <dl className="s-prova"><div><dt>Internet</dt><i /><dd className="verde">pago</dd></div><div><dt>Aluguel</dt><i /><dd className="av">vence dia 10</dd></div></dl>
               </div>
-              <div className="s-item" data-ver>
-                <h3>Seus dados são só seus</h3>
-                <div><p>Não pedimos a senha do banco nem ligamos na sua conta. Você apaga tudo quando quiser.</p></div>
+            </div>
+
+            <div className="s-feito vira" data-ver>
+              <div>
+                <h3>Lê o extrato do banco.</h3>
+                <p>Mande o extrato e ele cadastra o que você recebe e paga todo mês. Você só confere. Não pedimos a senha do banco nem ligamos na sua conta.</p>
+                <ul className="s-tem"><li>PDF</li><li>Foto</li><li>Arquivo do banco</li></ul>
+              </div>
+              <div className="s-mostra" aria-hidden="true">
+                <div className="s-bolha eu arquivo"><span>PDF</span>extrato-novembro.pdf</div>
+                <div className="s-bolha ele">Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
+                <dl className="s-prova"><div><dt>Salário</dt><i /><dd className="s-num verde">R$ 4.200,00</dd></div><div><dt>Aluguel</dt><i /><dd className="s-num">R$ 1.100,00</dd></div><div><dt>Internet</dt><i /><dd className="s-num">R$ 99,90</dd></div></dl>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="s-sec cinza">
+        <section className="s-sec cinza" id="app">
           <div className="s-dentro">
-            <div data-ver><h2>Tudo que você mandou, organizado.</h2>
-            <p className="lead">O WhatsApp é para anotar. O app é para ver: o mês, as contas e para onde o dinheiro está indo.</p></div>
+            <div data-ver><h2>Você conversa. Tudo ganha lugar.</h2>
+            <p className="lead">O WhatsApp é para anotar. O app é para enxergar o todo: o mês, as contas e para onde o dinheiro está indo.</p></div>
           </div>
           <div className="s-telas" tabIndex={0} role="group" aria-label="Telas do app, com dados de exemplo">
             <figure><Fone nome="mes" alt="Tela do mês com o valor livre por dia, com dados de exemplo" /><figcaption><b>O mês</b>Quanto entrou, o que falta pagar e o livre por dia.</figcaption></figure>
