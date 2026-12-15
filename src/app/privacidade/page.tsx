@@ -1,11 +1,15 @@
 // Política de privacidade (página aberta; a Meta exige uma para o app do WhatsApp).
 import Link from "next/link";
 import { Logo } from "@/components/Marca";
+import { vitrine } from "@/lib/vitrine";
 import "../site.css";
 
 export const metadata = { title: "Privacidade · Meu Banqueiro", robots: { index: true, follow: true } };
 
-export default function Privacidade() {
+export const dynamic = "force-dynamic";
+
+export default async function Privacidade() {
+  const { contato } = await vitrine();
   return (
     <div className="site">
       <main className="s-texto">
@@ -39,6 +43,9 @@ export default function Privacidade() {
 
         <h2 id="exclusao">Seus direitos e a exclusão dos dados</h2>
         <p>Você pode pedir para ver, corrigir, levar ou apagar os seus dados a qualquer momento, por mensagem no WhatsApp do Meu Banqueiro ou pelo app (Ajustes). Respondemos em até 15 dias. No app, você também pode apagar lançamentos e começar do zero sozinho.</p>
+
+        <h2>Quem responde pelos dados</h2>
+        <p>O Meu Banqueiro é o responsável pelos dados que você anota aqui. Para pedir uma cópia, corrigir ou apagar, fale pelo WhatsApp do Meu Banqueiro, pelo app{contato ? <> ou por <b>{contato}</b></> : null}.</p>
 
         <h2>Segurança</h2>
         <p>A conexão é protegida, as chaves ficam cifradas e o acesso é por senha, Face ID ou digital. Se acontecer um incidente que possa te afetar, avisamos você e a autoridade de proteção de dados.</p>

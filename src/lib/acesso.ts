@@ -15,8 +15,13 @@ export const CONVITE_DIAS = 14;
 export const CODIGO_MINUTOS = 30;
 /** O presente do cupom: um mês grátis. */
 export const CUPOM_DIAS = 30;
-/** Teto de pessoas por cupom (um link que vazou não abre a porta para todo mundo). */
-export const CUPOM_MAX_USOS = 30;
+/** Cada pessoa pode dar o presente a este tanto de gente. */
+export const CUPOM_MAX_USOS = 3;
+/** O cupom de quem cuida do app vale para mais gente (com teto, para um link que vazou não abrir a porta para todo mundo). */
+export const CUPOM_MAX_USOS_ADMIN = 30;
+export const limiteDoCupom = (c: Pick<Cupom, "de">) => (c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+/** Quantos presentes ainda dá para dar com este cupom. */
+export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
 
 export type Situacao = "liberado" | "aguardando" | "vencido";
 
@@ -30,6 +35,7 @@ export function vendaDe(d: { venda?: Venda }): Venda {
     linkPagamento: v?.linkPagamento || undefined,
     convites: v?.convites ?? [],
     cupons: v?.cupons ?? [],
+    contato: v?.contato || undefined,
   };
 }
 
@@ -144,7 +150,7 @@ export function cupomVale(v: Venda, codigo: string | undefined | null): Cupom | 
   const c = codigoDoCupom(codigo ?? "");
   if (!c) return null;
   const achado = (v.cupons ?? []).find((x) => x.codigo === c);
-  return achado && achado.usos.length < CUPOM_MAX_USOS ? achado : null;
+  return achado && vagasDoCupom(achado) > 0 ? achado : null;
 }
 
 /** Cria o cupom de uma pessoa (ou do administrador). Cada um tem no máximo um; o nome vira o código. */

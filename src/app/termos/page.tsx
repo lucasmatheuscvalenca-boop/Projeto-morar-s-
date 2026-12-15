@@ -8,7 +8,7 @@ export const metadata = { title: "Termos de uso · Meu Banqueiro", robots: { ind
 export const dynamic = "force-dynamic";
 
 export default async function Termos() {
-  const { preco, diasGratis } = await vitrine();
+  const { preco, diasGratis, contato } = await vitrine();
   return (
     <div className="site">
       <main className="s-texto">
@@ -57,7 +57,7 @@ export default async function Termos() {
         <p>Se algo importante mudar, avisamos pelo app ou pelo WhatsApp antes de valer.</p>
 
         <h2>Fale com a gente</h2>
-        <p>Pelo próprio WhatsApp do Meu Banqueiro, ou pelo app.</p>
+        <p>O serviço é oferecido pelo Meu Banqueiro. Fale com a gente pelo próprio WhatsApp do Meu Banqueiro, pelo app{contato ? <> ou por <b>{contato}</b></> : null}.</p>
       </main>
     </div>
   );

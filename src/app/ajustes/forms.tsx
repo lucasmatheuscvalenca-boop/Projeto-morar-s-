@@ -170,7 +170,7 @@ export function MandarResumoForm({ previa }: { previa: { legenda: string } | nul
   );
 }
 
-export function VendaForm({ modo, preco, diasGratis, linkPagamento }: { modo: string; preco: number; diasGratis: number; linkPagamento: string }) {
+export function VendaForm({ modo, preco, diasGratis, linkPagamento, contato }: { modo: string; preco: number; diasGratis: number; linkPagamento: string; contato: string }) {
   const [state, action, pending] = useActionState(salvarVendaAction, undefined);
   return (
     <form action={action} className="stack">
@@ -185,6 +185,7 @@ export function VendaForm({ modo, preco, diasGratis, linkPagamento }: { modo: st
         <label className="field"><span>Mensalidade (R$)</span><input className="input" name="preco" inputMode="decimal" defaultValue={preco.toFixed(2).replace(".", ",")} required /></label>
         <label className="field"><span>Dias grátis</span><input className="input" name="diasGratis" inputMode="numeric" defaultValue={diasGratis} required /></label>
         <label className="field full"><span>Link de pagamento (aparece quando os dias grátis acabam)</span><input className="input" name="linkPagamento" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={linkPagamento} placeholder="https://" /></label>
+        <label className="field full"><span>Contato que aparece nos termos e na privacidade (um e-mail do Meu Banqueiro)</span><input className="input" name="contato" maxLength={80} autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={contato} placeholder="ex.: um e-mail criado só para o Meu Banqueiro" /></label>
       </div>
       <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Salvando…" : "Salvar"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}

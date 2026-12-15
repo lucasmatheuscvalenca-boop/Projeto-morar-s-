@@ -12,7 +12,7 @@ import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
 import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
-import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
+import { readDocDe, ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, VendaForm, CupomForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
@@ -29,7 +29,7 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AjIc } from "@/components/AjIc";
-import { corDoAcesso, CUPOM_DIAS, numerosDoPainel, ordemDoPainel, resumoDoAcesso, vendaDe } from "@/lib/acesso";
+import { corDoAcesso, CUPOM_DIAS, limiteDoCupom, numerosDoPainel, ordemDoPainel, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
 import { apagarConviteAction, apagarCupomAction, cortesiaPessoaAction, criarConviteAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
 import { AUDIOS_POR_MES } from "@/lib/stt";
 import { todasCategorias } from "@/lib/categorias";
@@ -79,6 +79,9 @@ export default async function Ajustes() {
   const convites = (venda.convites ?? []).filter((c) => !c.usadoPor && c.ate >= hojeISO);
   const origem = base;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
+  // o cupom de presente de quem está usando (só existe se foi criado para ela)
+  const meuCupom = admin ? null : (vendaDe(await readDocDe(ADMIN).catch(() => ({}))).cupons ?? []).find((c) => c.de === uid) ?? null;
+  const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
   const nomePerfil = doc.apelido || eu?.nome || "Você";
   const saude = doc.saude ?? {};
   const zapNoMes = enviadasNoMes(doc);
@@ -188,14 +191,15 @@ export default async function Ajustes() {
           <div className="card stack small" id="entrada">
             <b>Quem chega pelo site</b>
             <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Você recebe um aviso e libera aqui em cima. Com um convite, a pessoa entra na hora com os dias grátis.</div>
-            <VendaForm modo={venda.modo} preco={venda.preco} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} />
+            <VendaForm modo={venda.modo} preco={venda.preco} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} contato={venda.contato ?? ""} />
             <b>Cupons de presente</b>
-            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e entra na hora com {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui.</div>
+            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e entra na hora com {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
             {cupons.map((c) => (
               <div key={c.codigo} className="stack" style={{ gap: 6 }}>
-                <div><b>{c.nome}</b> <span className="muted">· {c.usos.length === 0 ? "ninguém usou ainda" : c.usos.length === 1 ? "1 pessoa entrou" : `${c.usos.length} pessoas entraram`}</span></div>
+                <div><b>{c.nome}</b> <span className="muted">· {c.usos.length} de {limiteDoCupom(c)} usados</span></div>
                 <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                   <Copiar texto={`${origem}/presente/${c.codigo}`} rotulo="Copiar o link" />
+                  <a className="btn small" href={`https://wa.me/?text=${encodeURIComponent(textoDoPresente(c.codigo))}`} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
                   <a className="btn small" href={`/presente/${c.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
                   <form action={apagarCupomAction}><input type="hidden" name="codigo" value={c.codigo} /><button className="btn small">Apagar</button></form>
                 </div>
@@ -217,6 +221,21 @@ export default async function Ajustes() {
               <label className="field" style={{ flex: "1 1 160px" }}><span>Para quem é (só para você lembrar)</span><input className="input" name="nota" maxLength={40} autoComplete="off" placeholder="ex.: Ana" /></label>
               <button className="btn">Criar convite</button>
             </form>
+          </div>
+        </div></details>
+      )}
+      {!admin && meuCupom && (
+        <details className="bloco" id="cupom"><summary><AjIc n="conta" /><span>Meu cupom de presente</span><span className="dir">{vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}</span></summary><div className="dentro">
+          <div className="card stack small">
+            <div><b>Dê 1 mês grátis de Meu Banqueiro</b></div>
+            <div className="muted">Quem abrir o seu link vê um presente com o seu nome e ganha {CUPOM_DIAS} dias grátis. Você tem {limiteDoCupom(meuCupom)} presentes para dar{meuCupom.usos.length > 0 ? ` e já deu ${meuCupom.usos.length}` : ""}.</div>
+            {vagasDoCupom(meuCupom) > 0 ? (
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(textoDoPresente(meuCupom.codigo))}`} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
+                <Copiar texto={`${origem}/presente/${meuCupom.codigo}`} rotulo="Copiar o link" />
+                <a className="btn small" href={`/presente/${meuCupom.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
+              </div>
+            ) : <div className="muted">Você já deu os seus {limiteDoCupom(meuCupom)} presentes. Obrigado por espalhar.</div>}
           </div>
         </div></details>
       )}

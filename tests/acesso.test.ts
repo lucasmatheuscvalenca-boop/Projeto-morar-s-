@@ -263,11 +263,28 @@ describe("cupom de presente", () => {
     const L = await libs();
     await L.mutateDe(L.ADMIN, (d) => {
       const c = d.venda!.cupons!.find((x) => x.codigo === "liapresente")!;
-      c.usos = Array.from({ length: L.CUPOM_MAX_USOS }, (_, i) => ({ id: `x${i}`, em: "2026-12-15T12:00:00.000Z" }));
+      c.usos = Array.from({ length: L.limiteDoCupom(c) }, (_, i) => ({ id: `x${i}`, em: "2026-12-15T12:00:00.000Z" }));
     });
     assert.equal(L.cupomVale(L.vendaDe(await L.readDocDe(L.ADMIN)), "liapresente"), null);
     await L.apagarCupom("liapresente");
     assert.equal((L.vendaDe(await L.readDocDe(L.ADMIN)).cupons ?? []).length, 0);
+  });
+});
+
+describe("cupom de cada pessoa", () => {
+  test("vale para 3 presentes: a quarta pessoa já não entra por ele", async () => {
+    const L = await libs();
+    const dona = (await L.cadastrar({ nome: "Duda Teste", whatsapp: numero(), senha: "senha-da-duda-123" }, HOJE)).usuario!;
+    assert.equal((await L.criarCupom(dona.id, "Duda Teste")).codigo, "dudateste");
+    for (let i = 0; i < 3; i++) {
+      const r = await L.cadastrar({ nome: `Amiga ${i}`, whatsapp: numero(), senha: "senha-da-amiga-123", cupom: "dudateste" }, HOJE);
+      assert.equal(r.usuario!.acesso?.status, "teste");
+    }
+    const c = L.vendaDe(await L.readDocDe(L.ADMIN)).cupons!.find((x) => x.codigo === "dudateste")!;
+    assert.equal(L.vagasDoCupom(c), 0);
+    const quarta = await L.cadastrar({ nome: "Quarta Teste", whatsapp: numero(), senha: "senha-da-quarta-123", cupom: "dudateste" }, HOJE);
+    assert.equal(quarta.usuario!.acesso?.status, "aguardando");
+    assert.equal(quarta.usuario!.cupom, undefined);
   });
 });
 

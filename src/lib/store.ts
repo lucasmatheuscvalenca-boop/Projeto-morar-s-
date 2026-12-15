@@ -122,6 +122,8 @@ export interface Venda {
   convites?: { codigo: string; criadoEm: string; ate: string; nota?: string; usadoPor?: string }[];
   /** Cupons de presente: cada um leva o nome de quem dá. Quem entra por ele ganha um mês grátis e é liberado na hora. */
   cupons?: Cupom[];
+  /** O contato que aparece nos termos e na privacidade (um e-mail, por exemplo). */
+  contato?: string;
 }
 
 export interface Passkey {

@@ -101,9 +101,11 @@ export async function salvarVendaAction(_: { erro?: string; msg?: string } | und
   if (!Number.isFinite(dias) || dias < 0 || dias > 365) return { erro: "Dias grátis: de 0 a 365." };
   const link = str(f, "linkPagamento").slice(0, 300);
   if (link && !/^https:\/\/[^\s]+$/.test(link)) return { erro: "O link de pagamento precisa começar com https://" };
+  const contato = str(f, "contato").replace(/\s+/g, " ").slice(0, 80);
+  if (/[<>]/.test(contato)) return { erro: "Confira o contato." };
   const modo = str(f, "modo");
   await mutateDe(ADMIN, (d) => {
-    d.venda = { ...vendaDe(d), modo: modo === "automatico" || modo === "fechado" ? modo : "fila", preco, diasGratis: dias, linkPagamento: link || undefined };
+    d.venda = { ...vendaDe(d), modo: modo === "automatico" || modo === "fechado" ? modo : "fila", preco, diasGratis: dias, linkPagamento: link || undefined, contato: contato || undefined };
   });
   done();
   return { msg: "Salvo." };
