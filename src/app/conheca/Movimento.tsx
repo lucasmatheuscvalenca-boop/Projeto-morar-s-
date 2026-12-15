@@ -68,10 +68,14 @@ export function Movimento() {
         c.querySelectorAll<HTMLElement>("[data-liga]").forEach((li) => li.classList.toggle("ligado", li.dataset.liga === passo));
       }
     };
+    const barra = document.querySelector<HTMLElement>("[data-barra]");
     const medir = () => {
       pedido = 0;
       const h = window.innerHeight;
       topo?.classList.toggle("rolou", window.scrollY > 8);
+      // a barra do celular: aparece depois da abertura e some perto do fim, onde já há um botão grande
+      const fim = document.documentElement.scrollHeight - window.scrollY - h;
+      barra?.classList.toggle("vis", window.scrollY > h * 0.9 && fim > 700);
       let falta = false;
       for (const e of estado) {
         const r = e.c.getBoundingClientRect();

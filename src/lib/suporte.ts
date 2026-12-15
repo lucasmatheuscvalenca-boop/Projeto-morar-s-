@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { estornar } from "./asaas";
 import { addDays, todayISO } from "./dates";
 import { ADMIN, mutateDe, readDocDe, type Doc, type Pedido } from "./store";
+import { situacao } from "./acesso";
 
 export type Motivo = Pedido["motivo"];
 /** O que a pessoa pode escolher (a contestação só nasce do aviso do Asaas). */
@@ -154,4 +155,11 @@ export async function anotarContestacao(checkoutId: string): Promise<{ nome: str
     todos.push({ id, uid: u.id, nome: u.nome, motivo: "contestacao", criadoEm: agora, estado: "aberto", pagamento: { id: c.id, plano: c.plano, valor: c.valor, pagoEm: c.pagoEm ?? agora.slice(0, 10) }, msgs: [{ de: "sistema", texto: "O Asaas avisou que esta cobrança foi contestada no banco ou no cartão. Veja os detalhes e o prazo no painel do Asaas.", at: agora }] });
     return { nome: u.nome, id };
   });
+}
+
+/** Tudo o que espera por quem cuida do app: pedidos de suporte, quem aguarda liberação, quem está atrasado e quem criou a conta e não pagou. */
+export function precisaDeVoce(d: Doc, hoje: string = todayISO()): number {
+  const vivas = (d.usuarios ?? []).filter((u) => u.ativo && u.acesso);
+  const parados = vivas.filter((u) => u.acesso!.status === "pagar" || u.acesso!.status === "aguardando" || situacao(u, hoje) === "vencido");
+  return pedidosAbertos(d).length + parados.length;
 }

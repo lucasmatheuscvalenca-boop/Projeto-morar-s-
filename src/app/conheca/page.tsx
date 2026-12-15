@@ -30,10 +30,7 @@ function Fone({ nome, alt }: { nome: string; alt: string }) {
 }
 
 export default async function Conheca() {
-  const { preco, anual, diasGratis } = await vitrine();
-  // a ancoragem: o anual dividido por 12, ao lado do mensal cheio
-  const porMesNoAnual = Math.floor((anual / 12) * 100) / 100;
-  const desconto = Math.floor((1 - anual / (preco * 12)) * 100);
+  const { preco, diasGratis } = await vitrine();
   const gratis = diasGratis > 0 ? `${diasGratis} dias grátis` : "Comece hoje";
   const temGratis = diasGratis > 0;
   const chamar = temGratis ? "Começar grátis" : "Criar minha conta";
@@ -58,6 +55,7 @@ export default async function Conheca() {
       <main>
         <section className="s-abre" data-rola>
           <div className="s-dentro">
+            <div className="s-abre-texto">
             <span className="s-selo"><i />Pelo WhatsApp, do seu jeito</span>
             <h1>Quanto dá para <em>gastar hoje?</em></h1>
             <p className="sub">Você conta o que gastou, por texto, áudio ou foto. O Meu Banqueiro tira as contas do mês, guarda a sua parte e responde com um número só.</p>
@@ -65,7 +63,8 @@ export default async function Conheca() {
               <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
               <a href="#como" className="s-btn claro">Ver como funciona</a>
             </div>
-            <p className="nota">{temGratis ? `${gratis}. Sem cartão. Sem pedir a senha do seu banco.` : `A partir de R$ ${precoTexto(porMesNoAnual)} por mês. 7 dias para desistir. Sem pedir a senha do seu banco.`}</p>
+            <p className="nota">{temGratis ? `${gratis}. Sem cartão. Sem pedir a senha do seu banco.` : `R$ ${precoTexto(preco)} por mês. 7 dias para desistir. Sem pedir a senha do seu banco.`}</p>
+            </div>
             <div className="s-palco" aria-hidden="true">
               <Fone nome="mes" alt="" />
               <div className="s-flut a"><small>Livre por dia</small><b className="s-num verde">R$ <span data-conta="84">84</span></b></div>
@@ -182,33 +181,38 @@ export default async function Conheca() {
           </div>
         </section>
 
+        <section className="s-sec s-confia">
+          <div className="s-dentro">
+            <div data-ver><h2>Feito para você confiar.</h2>
+            <p className="lead">Ele sabe só o que você conta. O dinheiro continua no seu banco.</p></div>
+            <ul className="s-garantias" data-ver>
+              <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="10" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></i><b>Sem a senha do banco</b><span>Ele não se liga à sua conta. Você anota, ou manda o extrato se quiser.</span></li>
+              <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z" /><path d="M9 12l2 2 4-4" /></svg></i><b>Não mexe no seu dinheiro</b><span>Não faz Pix, não paga conta e não guarda valor. Só faz as contas.</span></li>
+              <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.2-4 4.2-6 8-6s6.8 2 8 6" /></svg></i><b>Seus dados são só seus</b><span>Cada pessoa tem os dados separados. Nada é vendido e não tem anúncio.</span></li>
+              <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4v4h4" /></svg></i><b>7 dias para desistir</b><span>Não gostou, é só pedir pelo suporte e o dinheiro volta.</span></li>
+            </ul>
+          </div>
+        </section>
+
         <section className="s-sec cinza" id="preco">
           <div className="s-dentro">
-            <div data-ver><h2>Um app, tudo dentro. Você escolhe como pagar.</h2>
-            <p className="lead">{temGratis ? `Você começa com ${diasGratis} dias grátis, sem cartão. Só paga se quiser continuar.` : "Nada é renovado sozinho, e você tem 7 dias para desistir com o dinheiro de volta."}</p></div>
-            <div className="s-precos" data-ver>
-              <div className="p anual">
-                <b>Anual{desconto > 0 && <em>{desconto}% de desconto</em>}</b>
-                <strong className="s-num">R$ {precoTexto(porMesNoAnual)}<small> por mês</small></strong>
-                <span><s>R$ {precoTexto(preco)} por mês</s> · R$ {precoTexto(anual)} por ano, em até 12x ou à vista no Pix</span>
-              </div>
-              <div className="p">
-                <b>Mensal</b>
+            <div className="s-preco-um">
+              <div data-ver><h2>Um app, tudo dentro. Um preço só.</h2>
+              <p className="lead">{temGratis ? `Você começa com ${diasGratis} dias grátis, sem cartão. Só paga se quiser continuar.` : "Sem taxa escondida e sem fidelidade. Você tem 7 dias para desistir com o dinheiro de volta."}</p></div>
+              <div className="s-cartao-preco" data-ver>
+                <b>Meu Banqueiro completo</b>
                 <strong className="s-num">R$ {precoTexto(preco)}<small> por mês</small></strong>
-                <span>Paga mês a mês e para quando quiser, sem multa</span>
+                <ul className="s-inclui">
+                  <li>WhatsApp por texto, áudio e foto</li>
+                  <li>App no celular e no computador</li>
+                  <li>Cartões, parcelas e contas do mês</li>
+                  <li>Avisos antes do vencimento</li>
+                  <li>Leitura do extrato do banco</li>
+                  <li>Sem anúncio e sem venda de dados</li>
+                </ul>
+                <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
+                <p>{temGratis ? "Sem cartão para começar." : "7 dias para testar. Não gostou, devolvemos o dinheiro."}</p>
               </div>
-            </div>
-            <ul className="s-inclui" data-ver>
-              <li>WhatsApp por texto, áudio e foto</li>
-              <li>App no celular e no computador</li>
-              <li>Cartões, parcelas e contas do mês</li>
-              <li>Avisos antes do vencimento</li>
-              <li>Leitura do extrato do banco</li>
-              <li>Sem anúncio e sem venda de dados</li>
-            </ul>
-            <div className="s-preco-fim" data-ver>
-              <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
-              <p>{temGratis ? "Sem cartão para começar." : "Recebeu um cupom de presente? Use no cadastro e ganhe um mês."}</p>
             </div>
           </div>
         </section>
@@ -219,7 +223,7 @@ export default async function Conheca() {
             <div className="s-duvidas" data-ver>
               <details><summary>Preciso dar a senha do meu banco?</summary><p>Não. O Meu Banqueiro não se liga à sua conta do banco. Ele sabe só o que você conta para ele, ou o extrato que você mesmo decide mandar.</p></details>
               <details><summary>Ele mexe no meu dinheiro?</summary><p>Não. Ele não faz Pix, não paga conta e não guarda dinheiro. É um caderno que faz as contas por você. Também não indica investimento.</p></details>
-              {temGratis ? (<details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>) : (<><details><summary>Como funciona o pagamento?</summary><p>Você cria a conta e escolhe o plano: mensal, ou anual com desconto, por Pix ou cartão. Nada é renovado sozinho: perto do fim, o app avisa e você decide se continua. Quem recebe um cupom de presente começa com um mês grátis.</p></details>
+              {temGratis ? (<details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>) : (<><details><summary>Como funciona o pagamento?</summary><p>Você cria a conta e, na hora de pagar, escolhe entre mensal e anual (o anual sai mais barato), por Pix ou cartão. Nada é renovado sozinho: perto do fim, o app avisa e você decide se continua. Quem recebe um cupom de presente começa com um mês grátis.</p></details>
               <details><summary>E se eu esquecer a senha?</summary><p>Você pede pelo próprio WhatsApp. O banqueiro confirma que é você e manda um link para criar a senha nova.</p></details></>)}
               <details><summary>Como eu cancelo?</summary><p>Por uma mensagem no próprio WhatsApp do Meu Banqueiro ou pelo app, sem multa. Pela lei, compra feita pela internet pode ser desfeita em até 7 dias com o dinheiro de volta.</p></details>
               <details><summary>Quem vê os meus dados?</summary><p>Só você. Cada pessoa tem os dados separados. As mensagens são lidas por um serviço de inteligência artificial apenas para entender o que anotar. Nada é vendido e não tem anúncio.</p></details>
@@ -235,6 +239,11 @@ export default async function Conheca() {
           <Carteira className="cart" />
         </section>
       </main>
+
+      <div className="s-barra" data-barra>
+        <span><b>R$ {precoTexto(preco)}</b> por mês · 7 dias para desistir</span>
+        <Link href="/comecar" className="s-btn cheio pequeno">{chamar}</Link>
+      </div>
 
       <footer className="s-pe">
         <div className="s-dentro">

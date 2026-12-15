@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, readDocDe, usuarioAtual } from "@/lib/store";
-import { pedidosAbertos, temRespostaNova } from "@/lib/suporte";
+import { precisaDeVoce, temRespostaNova } from "@/lib/suporte";
 import { Passeio } from "@/components/Passeio";
 
 /** Contas criadas a partir deste dia veem o passo a passo na primeira entrada (quem já usava o app não é interrompido). */
@@ -75,7 +75,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const casa = logado ? await temCasa().catch(() => false) : false;
   // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)
   let perfil = { nome: "Você", foto: null as string | null };
-  // a bolinha do menu: pedidos esperando (para quem cuida do app) ou resposta nova do suporte (para a pessoa)
+  // a bolinha do menu: tudo o que espera por quem cuida do app (suporte, atrasados, quem não pagou) ou resposta nova do suporte (para a pessoa)
   let aviso = 0;
   // o passo a passo aparece sozinho só na primeira entrada de quem criou a conta depois que ele existe
   let primeiraVez = false;
@@ -85,8 +85,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     const nome = doc?.apelido || eu?.nome || "Você";
     if (casca) {
       const central = uid === ADMIN ? doc : await readDocDe(ADMIN).catch(() => null);
-      if (central) aviso = uid === ADMIN ? pedidosAbertos(central).length + (central.usuarios ?? []).filter((u) => u.ativo && u.acesso?.status === "aguardando").length : temRespostaNova(central, uid) ? 1 : 0;
-      primeiraVez = Boolean(eu && doc && !doc.passeioEm && eu.criadoEm >= PASSEIO_DESDE);
+      if (central) aviso = uid === ADMIN ? precisaDeVoce(central) : temRespostaNova(central, uid) ? 1 : 0;
+      // só depois que a pessoa contou o mês dela (um ganho fixo ou uma conta): o passeio mostra telas com conteúdo, não um app vazio
+      const temMes = Boolean(doc && (doc.recurring.length > 0 || doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto)));
+      primeiraVez = Boolean(eu && doc && !doc.passeioEm && eu.criadoEm >= PASSEIO_DESDE && temMes);
     }
     perfil = { nome, foto: doc?.foto ? `/api/foto?v=${versaoDaFoto(doc.foto.em)}` : null };
   }
