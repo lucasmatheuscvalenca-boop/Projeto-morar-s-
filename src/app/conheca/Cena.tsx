@@ -20,17 +20,25 @@ export function Cena({ className, children }: { className?: string; children: Re
       if (!naTela || document.hidden) return;
       if (n >= passos.length) {
         // fim: apaga tudo e recomeça
-        passos.forEach((p) => p.classList.remove("on", "dig"));
+        passos.forEach((p) => { p.classList.remove("on", "dig"); delete p.dataset.feito; delete p.dataset.agora; });
         n = 0;
         t = setTimeout(proximo, 900);
         return;
       }
       const agora = passos[n];
-      if ("digita" in agora.dataset && !agora.classList.contains("dig")) {
-        // primeiro os três pontinhos no lugar da resposta, depois a resposta
-        agora.classList.add("dig");
-        t = setTimeout(proximo, 1100);
-        return;
+      if ("digita" in agora.dataset) {
+        // antes da resposta: os três pontinhos ou, se a cena disser, o que ele está fazendo, um passo de cada vez
+        const fazendo = (agora.dataset.digita || "").split("|").filter(Boolean);
+        const ja = Number(agora.dataset.feito || 0);
+        if (ja < Math.max(1, fazendo.length)) {
+          if (fazendo.length) agora.dataset.agora = fazendo[ja];
+          agora.dataset.feito = String(ja + 1);
+          agora.classList.add("dig");
+          t = setTimeout(proximo, fazendo.length ? 950 : 1100);
+          return;
+        }
+        delete agora.dataset.feito;
+        delete agora.dataset.agora;
       }
       agora.classList.remove("dig");
       agora.classList.add("on");
@@ -47,7 +55,7 @@ export function Cena({ className, children }: { className?: string; children: Re
       document.removeEventListener("visibilitychange", ver);
       if (t) clearTimeout(t);
       el.classList.remove("anda");
-      passos.forEach((p) => p.classList.remove("on", "dig"));
+      passos.forEach((p) => { p.classList.remove("on", "dig"); delete p.dataset.feito; delete p.dataset.agora; });
     };
   }, []);
 

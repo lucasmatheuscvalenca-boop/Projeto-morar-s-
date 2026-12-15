@@ -43,6 +43,8 @@ const TRACOS = {
   banco: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18",
   cadeado: "M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM8 11V8a4 4 0 0 1 8 0v3",
   certo: "M5 12.5l4.5 4.5L19 7.5",
+  texto: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
+  audio: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4",
 } as const;
 function Ic({ n }: { n: keyof typeof TRACOS }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TRACOS[n]} /></svg>;
@@ -87,6 +89,7 @@ export default async function Conheca() {
               <a href="#como" className="s-btn claro">Ver como funciona</a>
             </div>
             <p className="nota">{temGratis ? `${gratis}. Sem cartão. Sem pedir a senha do seu banco.` : `R$ ${precoTexto(preco)} por mês. 7 dias para desistir. Sem pedir a senha do seu banco.`}</p>
+            <div className="s-jeito"><span>Mande do seu jeito</span><ul><li><Ic n="texto" />Texto</li><li><Ic n="audio" />Áudio</li><li><Ic n="foto" />Foto</li><li><Ic n="arquivo" />PDF</li></ul></div>
             </div>
             <div className="s-palco" aria-hidden="true">
               <Fone nome="mes" alt="" />
@@ -138,7 +141,7 @@ export default async function Conheca() {
               </div>
               <Cena className="s-mostra">
                 <div className="s-bolha eu" data-passo>tênis 539,40 em 6x no cartão</div>
-                <div className="s-bolha ele" data-passo="900" data-digita><span className="certo">✓ Anotado</span><br />6x de <b>R$ 89,90</b>. A primeira cai em janeiro.</div>
+                <div className="s-bolha ele" data-passo="900" data-digita="Anotando…|Dividindo em 6 parcelas…"><span className="certo">✓ Anotado</span><br />6x de <b>R$ 89,90</b>. A primeira cai em janeiro.</div>
                 <div className="s-quadro" data-passo="1000">
                   <div className="s-fat">
                     <div><small>Fatura de janeiro</small><b className="s-num">R$ 1.240,00</b></div>
@@ -200,7 +203,7 @@ export default async function Conheca() {
               </div>
               <Cena className="s-mostra">
                 <div className="s-bolha eu arquivo" data-passo><span>PDF</span>extrato-novembro.pdf</div>
-                <div className="s-bolha ele" data-passo="900" data-digita>Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
+                <div className="s-bolha ele" data-passo="900" data-digita="Lendo o extrato…|Procurando o que se repete…">Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
                 <div className="s-quadro" data-passo="1000">
                   <div className="s-item" data-passo="450"><i className="c">S</i><div>Salário<small>todo dia 5</small></div><b className="s-num verde">+ R$ 4.200,00</b></div>
                   <div className="s-item" data-passo="500"><i className="d">A</i><div>Aluguel<small>todo dia 10</small></div><b className="s-num">R$ 1.100,00</b></div>
@@ -280,6 +283,9 @@ export default async function Conheca() {
               <details><summary>Ele mexe no meu dinheiro?</summary><p>Não. Ele não faz Pix, não paga conta e não guarda dinheiro. É um caderno que faz as contas por você. Também não indica investimento.</p></details>
               {temGratis ? (<details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>) : (<><details><summary>Como funciona o pagamento?</summary><p>Você cria a conta e, na hora de pagar, escolhe entre mensal e anual (o anual sai mais barato), por Pix ou cartão. Nada é renovado sozinho: perto do fim, o app avisa e você decide se continua. Quem recebe um cupom de presente começa com um mês grátis.</p></details>
               <details><summary>E se eu esquecer a senha?</summary><p>Você pede pelo próprio WhatsApp. O banqueiro confirma que é você e manda um link para criar a senha nova.</p></details></>)}
+              <details><summary>É seguro?</summary><p>Sim. A conexão é protegida e o acesso é por senha, Face ID ou digital. E como ele não se liga ao seu banco, não existe como tirar dinheiro da sua conta por aqui.</p></details>
+              <details><summary>Posso usar com outra pessoa?</summary><p>Cada pessoa cria a sua própria conta, com entrada e dados separados. Um não vê o que o outro anota.</p></details>
+              <details><summary>Como falo com o suporte?</summary><p>Dentro do app tem uma página de Suporte. Você escolhe o motivo, escreve e acompanha a resposta ali mesmo.</p></details>
               <details><summary>Como eu cancelo?</summary><p>Por uma mensagem no próprio WhatsApp do Meu Banqueiro ou pelo app, sem multa. Pela lei, compra feita pela internet pode ser desfeita em até 7 dias com o dinheiro de volta.</p></details>
               <details><summary>Quem vê os meus dados?</summary><p>Só você. Cada pessoa tem os dados separados. As mensagens são lidas por um serviço de inteligência artificial apenas para entender o que anotar. Nada é vendido e não tem anúncio.</p></details>
               <details><summary>Funciona no iPhone e no Android?</summary><p>Sim. O WhatsApp funciona em qualquer celular. O app abre no navegador e pode ser colocado na tela de início, como um aplicativo.</p></details>
@@ -288,8 +294,8 @@ export default async function Conheca() {
         </section>
 
         <section className="s-fecho" data-rola>
-          <h2 data-ver>Seu dinheiro em boas mãos.</h2>
-          <p data-ver>Comece hoje e descubra, ainda esta semana, quanto dá para gastar por dia.</p>
+          <h2 data-ver>Pare de fazer conta de cabeça.</h2>
+          <p data-ver>Crie sua conta em uns cinco minutos e saiba, ainda hoje, quanto dá para gastar por dia.</p>
           <Link href="/comecar" className="s-btn branco">{chamar}</Link>
           <Carteira className="cart" />
         </section>

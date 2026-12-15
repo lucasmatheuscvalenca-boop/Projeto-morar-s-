@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Anel } from "@/components/Marca";
 
-type Fala = { de: "eu" | "ele"; tipo?: string; corpo: ReactNode };
+// "fazendo": o que ele mostra que está fazendo antes de responder (no lugar dos três pontinhos)
+type Fala = { de: "eu" | "ele"; tipo?: string; fazendo?: string[]; corpo: ReactNode };
 type Momento = { hora: string; titulo: string; sub: string; falas: Fala[] };
 
 const Certo = ({ children }: { children: ReactNode }) => <span className="certo">✓ {children}</span>;
@@ -29,14 +30,14 @@ const MOMENTOS: Momento[] = [
     hora: "14:10", titulo: "Anotar falando", sub: "Um áudio no meio da correria.",
     falas: [
       { de: "eu", tipo: "audio", corpo: <><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:04</> },
-      { de: "ele", corpo: <>Ouvi: “uber, dezoito reais”<br /><Certo>Anotado</Certo><br />Uber · <b>R$ 18,00</b><br />Hoje ainda dá <b>R$ 24</b></> },
+      { de: "ele", fazendo: ["Ouvindo o áudio…", "Anotando…"], corpo: <>Ouvi: “uber, dezoito reais”<br /><Certo>Anotado</Certo><br />Uber · <b>R$ 18,00</b><br />Hoje ainda dá <b>R$ 24</b></> },
     ],
   },
   {
     hora: "18:20", titulo: "Mandar a foto", sub: "O comprovante vira lançamento.",
     falas: [
       { de: "eu", tipo: "foto", corpo: <div className="s-nota">FARMÁCIA BOA<u />1x dipirona 9,90<br />1x soro 9,90<u /><b><span>TOTAL</span><span>19,80</span></b></div> },
-      { de: "ele", corpo: <><Certo>Anotado</Certo><br />Farmácia · <b>R$ 19,80</b><br />Hoje ainda dá <b>R$ 4,20</b></> },
+      { de: "ele", fazendo: ["Lendo a foto…", "Anotando…"], corpo: <><Certo>Anotado</Certo><br />Farmácia · <b>R$ 19,80</b><br />Hoje ainda dá <b>R$ 4,20</b></> },
     ],
   },
   {
@@ -50,11 +51,12 @@ const MOMENTOS: Momento[] = [
 ];
 
 // O roteiro: cada passo diz quantas falas do momento já apareceram, se ele está "digitando" e quanto dura.
-type Passo = { cena: number; falas: number; digitando: boolean; dura: number };
+type Passo = { cena: number; falas: number; digitando: boolean; fazendo?: string; dura: number };
 const ROTEIRO: Passo[] = MOMENTOS.flatMap((m, cena) => {
   const passos: Passo[] = [{ cena, falas: 0, digitando: false, dura: 650 }];
   m.falas.forEach((f, n) => {
-    if (f.de === "ele") passos.push({ cena, falas: n, digitando: true, dura: 1050 });
+    if (f.de === "ele" && f.fazendo) f.fazendo.forEach((fazendo) => passos.push({ cena, falas: n, digitando: true, fazendo, dura: 950 }));
+    else if (f.de === "ele") passos.push({ cena, falas: n, digitando: true, dura: 1050 });
     passos.push({ cena, falas: n + 1, digitando: false, dura: n === m.falas.length - 1 ? 2700 : f.de === "eu" ? 750 : 500 });
   });
   return passos;
@@ -126,7 +128,9 @@ export function Dia({ children }: { children?: ReactNode }) {
                   {x.falas.slice(0, c < p.cena ? x.falas.length : p.falas).map((f, k) => (
                     <div key={k} className={`s-bolha ${f.de}${f.tipo ? " " + f.tipo : ""}`}>{f.corpo}</div>
                   ))}
-                  {c === p.cena && p.digitando && <div className="s-bolha ele s-digita"><i /><i /><i /></div>}
+                  {c === p.cena && p.digitando && (p.fazendo
+                    ? <div className="s-bolha ele s-fazendo" key={p.fazendo}>{p.fazendo}</div>
+                    : <div className="s-bolha ele s-digita"><i /><i /><i /></div>)}
                 </div>
               ))}
             </div>
