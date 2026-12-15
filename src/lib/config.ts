@@ -69,10 +69,25 @@ export interface AiState {
   motivo: string | null;
 }
 
-export function aiState(d: Doc, today = todayISO()): AiState {
+/** Teto do Claude por pessoa, por mês, quando o administrador não escolheu outro (US$). */
+export const TETO_PESSOA_PADRAO = 1;
+/** Fotos e PDFs só o Claude lê: eles seguem até o dobro do teto, para a pessoa não ficar sem resposta cedo. */
+export const FOLGA_DO_ANEXO = 2;
+
+export const tetoPorPessoa = (d: Doc): number => (typeof d.ai.tetoPessoaUsd === "number" && d.ai.tetoPessoaUsd >= 0 ? d.ai.tetoPessoaUsd : TETO_PESSOA_PADRAO);
+/** Quanto a pessoa já usou do Claude no mês (lido do documento do administrador). */
+export const usoDaPessoa = (d: Doc, id: string, today = todayISO()): number => d.aiUsage.porPessoa?.[monthKeyOf(today)]?.[id] ?? 0;
+
+/**
+ * "pessoa" é quem está mandando a mensagem, quando não é o administrador: ela tem um teto por mês.
+ * Passou do teto, o app segue respondendo com o leitor próprio, sem avisar nada.
+ */
+export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo?: boolean }): AiState {
   const key = process.env.ANTHROPIC_API_KEY || decrypt(d.secrets.anthropic);
   const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[monthKeyOf(today)] ?? 0 : d.aiUsage.totalUsd;
-  const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : null;
+  const teto = tetoPorPessoa(d) * (pessoa?.anexo ? FOLGA_DO_ANEXO : 1);
+  const noTeto = Boolean(pessoa) && teto > 0 && usoDaPessoa(d, pessoa!.id, today) >= teto;
+  const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : noTeto ? "teto da pessoa" : null;
   return { key, model: process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
 }
 

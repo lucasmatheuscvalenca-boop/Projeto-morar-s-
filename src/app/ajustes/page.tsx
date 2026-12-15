@@ -6,7 +6,7 @@ import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
 import { AJUDA } from "@/lib/commands";
-import { aiState, MODELOS, waConfig } from "@/lib/config";
+import { aiState, MODELOS, tetoPorPessoa, waConfig } from "@/lib/config";
 import { formatDate, monthLabel, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
@@ -386,7 +386,7 @@ export default async function Ajustes() {
               </div>
             )}
           </div>
-          <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} modelos={MODELOS} />
+          <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} teto={tetoPorPessoa(doc)} modelos={MODELOS} />
           {ai.key && !process.env.ANTHROPIC_API_KEY && <form action={removeAiKeyAction}><button className="btn small danger">Remover chave</button></form>}
         </div>
       </div></details>

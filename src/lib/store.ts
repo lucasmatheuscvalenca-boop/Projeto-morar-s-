@@ -182,6 +182,8 @@ export interface AiConfig {
   model: string;
   limitUsd: number;
   periodo: "total" | "mensal";
+  /** Quanto cada pessoa (fora quem administra) pode usar do Claude por mês, em US$. 0 = sem teto. Sem valor, vale o padrão. */
+  tetoPessoaUsd?: number;
 }
 
 export interface Doc {
@@ -203,7 +205,7 @@ export interface Doc {
   secrets: Record<string, string>;
   whatsapp: WhatsappConfig;
   ai: AiConfig;
-  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[] };
+  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[]; /** uso de cada pessoa, por mês (AAAA-MM -> id -> US$); guarda os 3 últimos meses */ porPessoa?: Record<string, Record<string, number>> };
   theme?: string;
   /** Metas do Plano (ex.: morar só). */
   metas: Meta[];

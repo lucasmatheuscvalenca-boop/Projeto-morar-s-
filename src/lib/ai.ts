@@ -10,7 +10,7 @@ import type { Intent } from "./parser";
 import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
 import { CATEGORIAS } from "./categorias";
-import { ADMIN, mutateDe } from "./store";
+import { ADMIN, mutateDe, usuarioAtual } from "./store";
 import { cortar } from "./text";
 
 const Acao = z.object({
@@ -253,8 +253,16 @@ const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s 
 /** Soma o custo da chamada ao total usado (para respeitar o limite de gasto). */
 export async function recordUsage(costUsd: number, today: string): Promise<void> {
   // o gasto conta no limite do administrador (quem paga a chave)
+  const quem = await usuarioAtual().catch(() => ADMIN);
   await mutateDe(ADMIN, (d) => {
     const m = monthKeyOf(today);
+    if (quem !== ADMIN) {
+      // o uso de cada pessoa no mês (para o teto por pessoa); guarda só os 3 últimos meses
+      const pp = (d.aiUsage.porPessoa ??= {});
+      const mes = (pp[m] ??= {});
+      mes[quem] = Math.round(((mes[quem] ?? 0) + costUsd) * 1e6) / 1e6;
+      for (const k of Object.keys(pp).sort().slice(0, -3)) delete pp[k];
+    }
     d.aiUsage.totalUsd = Math.round((d.aiUsage.totalUsd + costUsd) * 1e6) / 1e6;
     d.aiUsage.byMonth[m] = Math.round(((d.aiUsage.byMonth[m] ?? 0) + costUsd) * 1e6) / 1e6;
     d.aiUsage.calls += 1;

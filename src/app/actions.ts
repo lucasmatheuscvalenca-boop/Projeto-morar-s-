@@ -549,6 +549,7 @@ export async function saveAiAction(_: { msg?: string; erro?: string } | undefine
   const model = MODELOS.some((m) => m.id === str(f, "modelo")) ? str(f, "modelo") : undefined;
   const limit = parseValorCampo(f.get("limite"));
   const periodo = str(f, "periodo") === "mensal" ? "mensal" : "total";
+  const teto = parseValorCampo(f.get("teto"));
   const doc = await readDoc();
   const modelo = model ?? doc.ai.model;
   if (key) {
@@ -559,7 +560,7 @@ export async function saveAiAction(_: { msg?: string; erro?: string } | undefine
   }
   await mutate((d) => {
     if (key) d.secrets.anthropic = encrypt(key);
-    d.ai = { model: modelo, limitUsd: limit != null && limit > 0 ? limit : d.ai.limitUsd, periodo };
+    d.ai = { model: modelo, limitUsd: limit != null && limit > 0 ? limit : d.ai.limitUsd, periodo, ...(teto != null && teto >= 0 ? { tetoPessoaUsd: teto } : d.ai.tetoPessoaUsd != null ? { tetoPessoaUsd: d.ai.tetoPessoaUsd } : {}) };
   });
   done();
   return { msg: key ? "Chave testada e salva. O Claude já está lendo suas mensagens." : "Configuração salva." };

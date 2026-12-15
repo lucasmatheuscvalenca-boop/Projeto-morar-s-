@@ -1751,7 +1751,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const admin = (await usuarioAtual()) === ADMIN;
   const clt = perfilDe(doc.settings, admin) === "clt";
   const docAdmin = admin ? doc : await readDocDe(ADMIN);
-  const ai = aiState(docAdmin, today);
+  const ai = aiState(docAdmin, today, admin ? undefined : { id: await usuarioAtual(), anexo: Boolean(opts.anexo) });
   let falha: FalhaClaude | null = null;
   const claudeRespondeu = async () => {
     if (docAdmin.saude?.claude?.falhas) await claudeVoltou();

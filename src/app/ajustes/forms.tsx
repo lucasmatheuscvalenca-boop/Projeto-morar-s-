@@ -31,7 +31,7 @@ export function WhatsappForm({ numero, conectado }: { numero: string; conectado:
   );
 }
 
-export function AiForm({ temChave, modelo, limite, periodo, modelos }: { temChave: boolean; modelo: string; limite: number; periodo: string; modelos: { id: string; nome: string; nota: string }[] }) {
+export function AiForm({ temChave, modelo, limite, periodo, teto, modelos }: { temChave: boolean; modelo: string; limite: number; periodo: string; teto: number; modelos: { id: string; nome: string; nota: string }[] }) {
   const [state, action, pending] = useActionState(saveAiAction, undefined);
   return (
     <form action={action} className="stack">
@@ -50,6 +50,8 @@ export function AiForm({ temChave, modelo, limite, periodo, modelos }: { temChav
           </select>
         </label>
       </div>
+      <label className="field"><span>Teto por pessoa, por mês (US$)</span><input className="input" name="teto" inputMode="decimal" defaultValue={String(teto).replace(".", ",")} /></label>
+      <div className="tiny muted">Vale para cada pessoa que usa o app, fora você. Quem passa do teto continua sendo atendido pelo leitor próprio do app, sem aviso nenhum. Fotos e PDFs seguem até o dobro. Use 0 para não ter teto.</div>
       <button className="btn primary" disabled={pending}>{pending ? "Testando…" : "Salvar"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}
