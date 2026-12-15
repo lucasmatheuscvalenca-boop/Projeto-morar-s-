@@ -1,25 +1,53 @@
-// Página pública exigida pela Meta para publicar o app do WhatsApp (modo "Ao vivo").
-export const metadata = { title: "Privacidade · Meu Banqueiro" };
+// Política de privacidade (página aberta; a Meta exige uma para o app do WhatsApp).
+import Link from "next/link";
+import { Logo } from "@/components/Marca";
+import "../site.css";
+
+export const metadata = { title: "Privacidade · Meu Banqueiro", robots: { index: true, follow: true } };
 
 export default function Privacidade() {
   return (
-    <main className="stack" style={{ maxWidth: 640, margin: "0 auto", padding: "32px 16px 48px", lineHeight: 1.55 }}>
-      <h1 style={{ margin: 0, fontSize: 26, textTransform: "uppercase" }}>Política de privacidade</h1>
-      <p className="muted small" style={{ margin: 0 }}>Meu Banqueiro · app de uso pessoal</p>
+    <div className="site">
+      <main className="s-texto">
+        <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
+        <h1>Política de privacidade</h1>
+        <p>Versão de 15 de dezembro de 2026.</p>
 
-      <h2 style={{ fontSize: 18, marginBottom: 0 }}>Quem usa</h2>
-      <p style={{ margin: 0 }}>Este app é de uso pessoal e atende uma única pessoa, o próprio dono. Não é oferecido ao público, não tem cadastro e só abre com senha.</p>
+        <h2>O que guardamos</h2>
+        <ul>
+          <li><b>Do cadastro:</b> seu nome, seu número de WhatsApp e a senha (guardada embaralhada, ninguém consegue ler).</li>
+          <li><b>Do uso:</b> os ganhos, gastos, contas, cartões e saldos que você informa, e as últimas mensagens trocadas com o banqueiro.</li>
+          <li><b>Do aparelho:</b> o necessário para mandar avisos no celular, se você ativar.</li>
+        </ul>
+        <p>Não pedimos nem guardamos senha de banco, número de cartão ou documento. Mensagens de números sem conta são ignoradas e não ficam guardadas.</p>
 
-      <h2 style={{ fontSize: 18, marginBottom: 0 }}>O que é guardado</h2>
-      <p style={{ margin: 0 }}>Os lançamentos financeiros que o dono faz pelo app ou pelo WhatsApp (valores, descrições e datas). As mensagens do WhatsApp são lidas só para fazer esses lançamentos. Mensagens de qualquer outro número são ignoradas e não são guardadas.</p>
+        <h2>Para que usamos</h2>
+        <p>Só para o serviço funcionar: anotar o que você manda, fazer as contas, mostrar o seu mês e avisar de vencimentos. A base é o contrato com você (os termos de uso). Não vendemos dados, não mostramos anúncios e não mandamos propaganda.</p>
 
-      <h2 style={{ fontSize: 18, marginBottom: 0 }}>Onde fica e com quem é compartilhado</h2>
-      <p style={{ margin: 0 }}>Os dados ficam num banco de dados privado (Upstash), ligado à hospedagem do app (Vercel), com chaves de acesso criptografadas. Nada é vendido nem compartilhado. Quando o dono liga o Claude no WhatsApp, o texto da mensagem é enviado à API da Anthropic apenas para ser interpretado.</p>
+        <h2>Quem vê</h2>
+        <p>Os dados de cada pessoa ficam separados, e outras pessoas que usam o app não veem os seus. Para funcionar, usamos estes serviços, que recebem apenas o necessário:</p>
+        <ul>
+          <li><b>Meta (WhatsApp):</b> entrega as mensagens.</li>
+          <li><b>Anthropic (Claude):</b> lê o texto da mensagem, a foto ou o extrato para entender o que anotar.</li>
+          <li><b>Serviço de transcrição (Groq ou OpenAI):</b> transforma o áudio em texto.</li>
+          <li><b>Vercel e Upstash:</b> hospedagem e banco de dados.</li>
+        </ul>
+        <p>Alguns desses serviços ficam fora do Brasil.</p>
 
-      <h2 id="exclusao" style={{ fontSize: 18, marginBottom: 0 }}>Exclusão de dados</h2>
-      <p style={{ margin: 0 }}>O dono pode exportar ou substituir todos os dados em Ajustes → Backup e apagar o armazenamento a qualquer momento no painel da hospedagem. Como o app não coleta dados de outras pessoas, não há dados de terceiros a excluir.</p>
-      <h2 style={{ fontSize: 18, marginBottom: 0 }}>Marcas e créditos</h2>
-      <p style={{ margin: 0 }}>Os desenhos das marcas que aparecem nos lançamentos servem só para reconhecer cada gasto; as marcas pertencem aos seus donos. Os desenhos vêm das coleções Simple Icons (CC0) e Arcticons (CC BY-SA 4.0).</p>
-    </main>
+        <h2>Por quanto tempo</h2>
+        <p>Enquanto a sua conta existir. Se você cancelar e pedir, apagamos tudo. Cópias de segurança são trocadas em poucos dias.</p>
+
+        <h2 id="exclusao">Seus direitos e a exclusão dos dados</h2>
+        <p>Você pode pedir para ver, corrigir, levar ou apagar os seus dados a qualquer momento, por mensagem no WhatsApp do Meu Banqueiro ou pelo app (Ajustes). Respondemos em até 15 dias. No app, você também pode apagar lançamentos e começar do zero sozinho.</p>
+
+        <h2>Segurança</h2>
+        <p>A conexão é protegida, as chaves ficam cifradas e o acesso é por senha, Face ID ou digital. Se acontecer um incidente que possa te afetar, avisamos você e a autoridade de proteção de dados.</p>
+
+        <h2>Marcas e créditos</h2>
+        <p>Os desenhos das marcas que aparecem nos lançamentos servem só para reconhecer cada gasto; as marcas pertencem aos seus donos. Os desenhos vêm das coleções Simple Icons (CC0) e Arcticons (CC BY-SA 4.0).</p>
+
+        <p><Link href="/termos">Termos de uso</Link></p>
+      </main>
+    </div>
   );
 }

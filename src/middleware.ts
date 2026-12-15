@@ -1,16 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { checkSession, COOKIE } from "@/lib/auth";
 
-const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp/, /^\/api\/cron\//, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/];
+const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/conheca$/, /^\/comecar$/, /^\/lp\//, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp/, /^\/api\/cron\//, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (PUBLIC.some((r) => r.test(pathname))) {
     // ações do app só passam sem sessão na tela de entrada (o próprio login); nas outras rotas abertas, nunca
-    if (req.method === "POST" && req.headers.has("next-action") && !pathname.startsWith("/login")) {
+    if (req.method === "POST" && req.headers.has("next-action") && !pathname.startsWith("/login") && pathname !== "/comecar") {
       return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
     }
-    return NextResponse.next();
+    const hp = new Headers(req.headers);
+    hp.set("x-mb-path", pathname);
+    return NextResponse.next({ request: { headers: hp } });
   }
 
   // Na Vercel os dados ficam num banco conectado ao projeto (Redis da Upstash, ou o Blob antigo): sem nenhum, avisa em vez de quebrar
@@ -33,11 +35,17 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  if (await checkSession(req.cookies.get(COOKIE)?.value)) return NextResponse.next();
+  if (await checkSession(req.cookies.get(COOKIE)?.value)) {
+    // o layout precisa saber a página para mandar quem ainda não foi liberado para a tela do acesso
+    const h = new Headers(req.headers);
+    h.set("x-mb-path", pathname);
+    return NextResponse.next({ request: { headers: h } });
+  }
 
   if (pathname.startsWith("/api/")) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   const url = req.nextUrl.clone();
-  url.pathname = "/login";
+  // quem chega sem conta vê primeiro o site; o app instalado vai direto para a entrada (o site cuida disso)
+  url.pathname = pathname === "/" ? "/conheca" : "/login";
   url.search = pathname === "/" ? "" : `?volta=${encodeURIComponent(pathname)}`;
   return NextResponse.redirect(url);
 }

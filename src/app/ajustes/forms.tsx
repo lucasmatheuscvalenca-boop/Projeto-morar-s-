@@ -1,4 +1,5 @@
 "use client";
+import { salvarVendaAction } from "@/app/acesso-actions";
 import { useActionState } from "react";
 import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
@@ -165,6 +166,29 @@ export function MandarResumoForm({ previa }: { previa: { legenda: string } | nul
       )}
       <button className="btn small" disabled={pending}>{pending ? "Mandando…" : "Mandar o fechamento da semana agora"}</button>
       {state?.texto && <div className="small muted">{state.texto}</div>}
+    </form>
+  );
+}
+
+export function VendaForm({ modo, preco, diasGratis, linkPagamento }: { modo: string; preco: number; diasGratis: number; linkPagamento: string }) {
+  const [state, action, pending] = useActionState(salvarVendaAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <div className="fields">
+        <label className="field full"><span>Quem se cadastra pelo site</span>
+          <select className="input" name="modo" defaultValue={modo}>
+            <option value="fila">Espera eu liberar</option>
+            <option value="automatico">Entra na hora, com os dias grátis</option>
+            <option value="fechado">Só entra com convite</option>
+          </select>
+        </label>
+        <label className="field"><span>Mensalidade (R$)</span><input className="input" name="preco" inputMode="decimal" defaultValue={preco.toFixed(2).replace(".", ",")} required /></label>
+        <label className="field"><span>Dias grátis</span><input className="input" name="diasGratis" inputMode="numeric" defaultValue={diasGratis} required /></label>
+        <label className="field full"><span>Link de pagamento (aparece quando os dias grátis acabam)</span><input className="input" name="linkPagamento" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={linkPagamento} placeholder="https://" /></label>
+      </div>
+      <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Salvando…" : "Salvar"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
     </form>
   );
 }

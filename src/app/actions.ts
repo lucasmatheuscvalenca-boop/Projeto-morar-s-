@@ -1282,6 +1282,8 @@ export async function salvarWhatsappPessoaAction(_: Resp, f: FormData): Promise<
   if (uid === BLOQUEADO) return { erro: "Entre de novo." };
   const alvo = uid === ADMIN ? str(f, "id") : uid;
   if (!alvo || alvo === ADMIN) return { erro: "O WhatsApp do administrador fica no bloco WhatsApp." };
+  // quem se cadastrou pelo site só liga o número mandando o código pelo próprio WhatsApp (prova que o número é dela); tirar, pode
+  if (uid !== ADMIN && str(f, "numero") && (await listarUsuarios(true)).find((u) => u.id === uid)?.acesso) return { erro: "Ligue o seu WhatsApp pelo passo a passo, em Primeiros passos." };
   const { definirWhatsapp } = await import("@/lib/usuarios");
   const erro = await definirWhatsapp(alvo, str(f, "numero"), waConfig(await readDocDe(ADMIN)).allowedNumber);
   if (erro) return { erro };

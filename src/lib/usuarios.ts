@@ -26,7 +26,10 @@ export const normalizaLogin = (s: string) => s.trim().toLowerCase();
 /** Acha a pessoa ativa pelo usuário e confere a senha. */
 export async function entrarComSenha(login: string, senha: string): Promise<Usuario | null> {
   const l = normalizaLogin(login);
-  const u = ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.login === l && x.ativo);
+  // quem se cadastrou pelo site entra com o número do WhatsApp (com ou sem DDI, com ou sem o 9)
+  const tel = /^[\d\s()+.-]{10,20}$/.test(l) ? l.replace(/\D/g, "") : "";
+  const { sameNumber, normalizeBR } = await import("./whatsapp");
+  const u = ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.ativo && (x.login === l || (tel !== "" && /^\d{12,13}$/.test(x.login) && sameNumber(x.login, normalizeBR(tel)))));
   // confere mesmo sem achar, para não revelar pelo tempo de resposta se o usuário existe
   const ok = await confereSenha(senha, u?.senha ?? { salt: "AAAAAAAAAAAAAAAAAAAAAA==", hash: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
   return u && ok ? u : null;
@@ -112,4 +115,44 @@ export async function definirWhatsapp(id: string, numero: string, numeroDoAdmin:
 export async function usaWhatsapp(uid: string): Promise<boolean> {
   if (uid === ADMIN) return true;
   return Boolean((await listarUsuarios()).find((u) => u.id === uid)?.whatsapp);
+}
+
+/**
+ * Cadastro pelo site: a conta nasce com o número do WhatsApp como usuário.
+ * Com convite válido (ou no modo automático) já entra com o período grátis; senão fica esperando a liberação.
+ */
+export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null }, hoje?: string): Promise<{ erro?: string; usuario?: Usuario }> {
+  const { sameNumber, normalizeBR } = await import("./whatsapp");
+  const { conviteVale, MAX_NA_FILA, vendaDe } = await import("./acesso");
+  const { addDays, todayISO } = await import("./dates");
+  const dia = hoje ?? todayISO();
+  const nome = dados.nome.replace(/\s+/g, " ").trim();
+  if (nome.length < 2 || nome.length > 60) return { erro: "Digite seu nome." };
+  const n = normalizeBR(dados.whatsapp);
+  if (!/^55\d{10,11}$/.test(n)) return { erro: "Confira o número: DDD e número, por exemplo 81 99999-0000." };
+  if (dados.senha.length < SENHA_MIN) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
+  if (dados.senha.length > 200) return { erro: "Senha longa demais." };
+  const senhaHash = await hashSenha(dados.senha);
+  return mutateDe(ADMIN, (d) => {
+    d.usuarios ??= [];
+    const v = vendaDe(d);
+    const comConvite = conviteVale(v, dados.convite, dia);
+    if (v.modo === "fechado" && !comConvite) return { erro: "No momento a entrada é só por convite." };
+    const doAdmin = d.whatsapp.allowedNumber;
+    const jaTem = (doAdmin && sameNumber(doAdmin, n)) || d.usuarios.some((u) => sameNumber(u.login, n) || (u.whatsapp && sameNumber(u.whatsapp, n)) || (u.zapPedido && sameNumber(u.zapPedido, n)));
+    if (jaTem) return { erro: "Esse número já tem conta. É só entrar com ele." };
+    const direto = comConvite || v.modo === "automatico";
+    if (!direto && d.usuarios.filter((u) => u.acesso?.status === "aguardando").length >= MAX_NA_FILA) return { erro: "Muita gente pediu acesso agora. Tente de novo amanhã." };
+    const agora = new Date().toISOString();
+    const usuario: Usuario = {
+      id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora,
+      acesso: direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: comConvite ? "convite" : "site" } : { status: "aguardando", desde: agora, origem: "site" },
+    };
+    d.usuarios.push(usuario);
+    if (comConvite) {
+      const c = d.venda?.convites?.find((x) => x.codigo === dados.convite);
+      if (c) c.usadoPor = usuario.id;
+    }
+    return { usuario };
+  });
 }

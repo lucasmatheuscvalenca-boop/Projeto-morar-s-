@@ -1,0 +1,94 @@
+"use server";
+// Cadastro pelo site, liberação e pagamento (por enquanto anotado à mão por quem cuida do app).
+import { revalidatePath } from "next/cache";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { anotarPagamento, apagarConvite, criarConvite, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { COOKIE, makeSession } from "@/lib/auth";
+import { registrarErro } from "@/lib/erros";
+import { chaveDoIp, checarBloqueio, contarTentativa, opcoesDaSessao } from "@/lib/login";
+import { parseValorCampo } from "@/lib/money";
+import { pushAll } from "@/lib/push";
+import { ADMIN, BLOQUEADO, comUsuario, exigirAdmin, mutateDe, usuarioAtual } from "@/lib/store";
+import { cadastrar } from "@/lib/usuarios";
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const done = () => revalidatePath("/", "layout");
+
+/** Cadastro aberto no site. No máximo 5 por hora por rede; campo-isca contra robôs. */
+export async function cadastrarAction(_: { erro?: string } | undefined, f: FormData): Promise<{ erro?: string }> {
+  // campo escondido que gente não preenche
+  if (str(f, "site")) return { erro: "Não deu certo. Tente de novo." };
+  if (f.get("aceito") !== "on") return { erro: "Marque que você leu os termos e a privacidade." };
+  const chave = `cad:${chaveDoIp(await headers())}`;
+  if ((await checarBloqueio(chave)).erro) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
+  if ((await contarTentativa(chave, Date.now(), 6, 60 * 60_000)) > 5) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
+  const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: String(f.get("senha") ?? ""), convite: str(f, "convite").slice(0, 40) || null });
+  if (!r.usuario) return { erro: r.erro ?? "Não deu certo. Tente de novo." };
+  const u = r.usuario;
+  (await cookies()).set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());
+  const esperando = u.acesso?.status === "aguardando";
+  // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
+  await comUsuario(ADMIN, () =>
+    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.` : `${u.nome.split(" ")[0]} entrou com o período grátis.`, url: "/ajustes#pessoas", tag: "cadastro" }),
+  ).catch((e) => registrarErro("cadastro: avisar", e));
+  redirect(esperando ? "/acesso" : "/bem-vindo");
+}
+
+/** A própria pessoa corrige o número antes de ligar o WhatsApp. */
+export async function trocarMeuZapAction(_: { erro?: string; ok?: boolean } | undefined, f: FormData): Promise<{ erro?: string; ok?: boolean }> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN || uid === BLOQUEADO) return { erro: "Entre de novo." };
+  const erro = await trocarZapPedido(uid, str(f, "whatsapp").slice(0, 30));
+  if (erro) return { erro };
+  revalidatePath("/bem-vindo");
+  return { ok: true };
+}
+
+// ───────── quem cuida do app ─────────
+
+export async function liberarPessoaAction(f: FormData) {
+  await exigirAdmin();
+  await liberarComTeste(str(f, "id"));
+  done();
+}
+
+export async function pagamentoPessoaAction(f: FormData) {
+  await exigirAdmin();
+  await anotarPagamento(str(f, "id"), 1);
+  done();
+}
+
+export async function cortesiaPessoaAction(f: FormData) {
+  await exigirAdmin();
+  await darCortesia(str(f, "id"));
+  done();
+}
+
+export async function criarConviteAction(f: FormData) {
+  await exigirAdmin();
+  await criarConvite(str(f, "nota"));
+  done();
+}
+
+export async function apagarConviteAction(f: FormData) {
+  await exigirAdmin();
+  await apagarConvite(str(f, "codigo"));
+  done();
+}
+
+export async function salvarVendaAction(_: { erro?: string; msg?: string } | undefined, f: FormData): Promise<{ erro?: string; msg?: string }> {
+  await exigirAdmin();
+  const preco = parseValorCampo(str(f, "preco"));
+  if (preco == null || preco < 0 || preco > 9999) return { erro: "Confira o preço." };
+  const dias = parseInt(str(f, "diasGratis"), 10);
+  if (!Number.isFinite(dias) || dias < 0 || dias > 365) return { erro: "Dias grátis: de 0 a 365." };
+  const link = str(f, "linkPagamento").slice(0, 300);
+  if (link && !/^https:\/\/[^\s]+$/.test(link)) return { erro: "O link de pagamento precisa começar com https://" };
+  const modo = str(f, "modo");
+  await mutateDe(ADMIN, (d) => {
+    d.venda = { ...vendaDe(d), modo: modo === "automatico" || modo === "fechado" ? modo : "fila", preco, diasGratis: dias, linkPagamento: link || undefined };
+  });
+  done();
+  return { msg: "Salvo." };
+}

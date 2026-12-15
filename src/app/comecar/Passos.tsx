@@ -1,0 +1,96 @@
+"use client";
+// O cadastro em 4 passos curtos. Só o último envia; os anteriores conferem o que foi digitado e avançam.
+import Link from "next/link";
+import { useActionState, useRef, useState } from "react";
+import { cadastrarAction } from "@/app/acesso-actions";
+
+const soNumeros = (s: string) => s.replace(/\D/g, "");
+function mascara(v: string) {
+  let d = soNumeros(v);
+  if (d.startsWith("55") && d.length > 11) d = d.slice(2);
+  d = d.slice(0, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+export function Passos({ convite, preco, diasGratis, direto }: { convite: string; preco: string; diasGratis: number; direto: boolean }) {
+  const [state, action, pending] = useActionState(cadastrarAction, undefined);
+  const [passo, setPasso] = useState(0);
+  const [nome, setNome] = useState("");
+  const [zap, setZap] = useState("");
+  const [senha, setSenha] = useState("");
+  const [aceito, setAceito] = useState(false);
+  const [erro, setErro] = useState("");
+  const forma = useRef<HTMLFormElement>(null);
+
+  function avancar() {
+    setErro("");
+    if (passo === 0 && nome.trim().length < 2) return setErro("Digite como quer ser chamado.");
+    if (passo === 1 && ![10, 11].includes(soNumeros(zap).length)) return setErro("Confira o número: DDD e número, por exemplo (81) 99999-0000.");
+    if (passo === 2 && senha.length < 8) return setErro("A senha precisa ter pelo menos 8 caracteres.");
+    if (passo === 2 && !aceito) return setErro("Marque que você leu os termos e a privacidade.");
+    setPasso((p) => p + 1);
+    window.setTimeout(() => forma.current?.querySelector<HTMLElement>(".s-etapa:not([hidden]) input, .s-etapa:not([hidden]) .s-btn.cheio")?.focus(), 60);
+  }
+  const mostra = erro || (passo === 3 ? state?.erro : "");
+  const primeiro = nome.trim().split(/\s+/)[0];
+
+  return (
+    <form
+      ref={forma}
+      action={action}
+      className="caixa"
+      noValidate
+      onSubmit={(e) => {
+        if (passo < 3) {
+          e.preventDefault();
+          avancar();
+        }
+      }}
+    >
+      <div className="s-pontos" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>
+      <input type="hidden" name="convite" value={convite} />
+      <input className="s-isca" name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" />
+
+      <div className="s-etapa" hidden={passo !== 0}>
+        <h2>Como podemos te chamar?</h2>
+        <p className="ajuda">Passo 1 de 4. Leva um minuto.</p>
+        <label className="s-campo">Seu nome<input name="nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="given-name" maxLength={60} autoFocus enterKeyHint="next" /></label>
+      </div>
+
+      <div className="s-etapa" hidden={passo !== 1}>
+        <h2>{primeiro ? `${primeiro}, qual é o seu WhatsApp?` : "Qual é o seu WhatsApp?"}</h2>
+        <p className="ajuda">Passo 2 de 4. É por ele que você vai anotar os gastos, e é com ele que você entra no app.</p>
+        <label className="s-campo">WhatsApp com DDD<input name="whatsapp" value={zap} onChange={(e) => setZap(mascara(e.target.value))} inputMode="tel" autoComplete="tel-national" placeholder="(81) 99999-0000" enterKeyHint="next" /><small>Não mandamos propaganda.</small></label>
+      </div>
+
+      <div className="s-etapa" hidden={passo !== 2}>
+        <h2>Crie uma senha</h2>
+        <p className="ajuda">Passo 3 de 4. Para abrir o app no celular e no computador.</p>
+        <label className="s-campo">Senha<input name="senha" type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="new-password" minLength={8} maxLength={200} enterKeyHint="next" /><small>Pelo menos 8 caracteres.</small></label>
+        <label className="s-aceito"><input type="checkbox" name="aceito" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /><span>Li e aceito os <Link href="/termos" target="_blank">termos de uso</Link> e a <Link href="/privacidade" target="_blank">política de privacidade</Link>.</span></label>
+      </div>
+
+      <div className="s-etapa" hidden={passo !== 3}>
+        <h2>{direto ? "Tudo certo. Vamos começar?" : "Tudo certo. Peça o seu acesso."}</h2>
+        <p className="ajuda">Passo 4 de 4. {direto ? "Seu acesso abre agora." : "Estamos liberando as contas aos poucos. Você recebe o acesso assim que a sua for liberada."}</p>
+        <div className="s-resumo">
+          <div><span>Nome</span><b>{nome.trim()}</b></div>
+          <div><span>WhatsApp</span><b>{zap}</b></div>
+          {diasGratis > 0 && <div><span>Primeiros {diasGratis} dias</span><b>Grátis</b></div>}
+          <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>
+        </div>
+        <p className="ajuda" style={{ fontSize: 14 }}>Depois dos dias grátis, R$ {preco} por mês, só se você quiser continuar. Não pedimos cartão agora.</p>
+      </div>
+
+      {mostra && <div className="s-erro" role="alert">{mostra}</div>}
+      <div className="linha-btn">
+        {passo > 0 && <button type="button" className="s-btn claro" onClick={() => { setErro(""); setPasso((p) => p - 1); }} disabled={pending}>Voltar</button>}
+        <button className="s-btn cheio" disabled={pending}>{passo < 3 ? "Continuar" : pending ? "Criando…" : direto ? "Criar minha conta" : "Pedir meu acesso"}</button>
+      </div>
+      <p className="s-ja">Já tem conta? <Link href="/login">Entrar</Link></p>
+    </form>
+  );
+}

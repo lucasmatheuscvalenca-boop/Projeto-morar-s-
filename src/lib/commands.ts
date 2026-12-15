@@ -1563,6 +1563,11 @@ export function runText(text: string, opts: RunOpts = { source: "app" }): Promis
 
 async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   const today = opts.today ?? todayISO(opts.agora);
+  // quem ainda não foi liberado (ou o período acabou) não anota nem gasta leitura do Claude
+  const { situacaoAtual } = await import("./acesso");
+  if ((await situacaoAtual(todayISO())) !== "liberado") {
+    return { reply: "Seu acesso ainda não está liberado. Abra o Meu Banqueiro para ver o que falta.", changed: false, headline: "", intents: [], claude: false };
+  }
   const antes = await readDoc();
   if (!comecoAtivo(antes, today)) return responder(text, opts);
   const passoAntes = proximoPasso(antes);

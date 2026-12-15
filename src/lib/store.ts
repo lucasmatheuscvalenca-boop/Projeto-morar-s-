@@ -71,6 +71,41 @@ export interface Usuario {
   temPasskey?: boolean;
   /** O WhatsApp da pessoa (só números, com 55): as mensagens desse número vão para os dados dela. */
   whatsapp?: string;
+  /** O acesso de quem se cadastrou pelo site (mês grátis, pagamento). Sem isto, a pessoa foi criada à mão e entra sem prazo. */
+  acesso?: Acesso;
+  /** O número que a pessoa digitou no cadastro: só vira `whatsapp` depois que ela manda o código por esse número. */
+  zapPedido?: string;
+  /** Código para ligar o WhatsApp (vale por pouco tempo; a pessoa vê na tela e manda pelo WhatsApp). */
+  zapCodigo?: { codigo: string; ate: number };
+  /** Quando aceitou os termos e a política de privacidade no cadastro. */
+  aceitouEm?: string;
+}
+
+/** O acesso de uma pessoa que chegou pelo site. */
+export interface Acesso {
+  /** aguardando: pediu e ainda não foi liberada · teste: período grátis · ativa: pagando · cortesia: sem prazo · cancelada: vale até o fim do período */
+  status: "aguardando" | "teste" | "ativa" | "cortesia" | "cancelada";
+  /** Até que dia vale (AAAA-MM-DD, o próprio dia ainda vale). Sem data: sem prazo. */
+  ate?: string;
+  /** Quando pediu o acesso. */
+  desde: string;
+  origem: "site" | "convite";
+  /** O último pagamento anotado. */
+  pagoEm?: string;
+}
+
+/** Só no documento do administrador: como as pessoas novas entram e quanto custa. */
+export interface Venda {
+  /** fila: cada cadastro espera a liberação · automatico: entra na hora com o período grátis · fechado: só com convite */
+  modo: "fila" | "automatico" | "fechado";
+  /** Mensalidade em reais. */
+  preco: number;
+  /** Dias grátis de quem entra. */
+  diasGratis: number;
+  /** Link de pagamento (enquanto o pagamento automático não chega). */
+  linkPagamento?: string;
+  /** Convites: quem entra por um deles é liberado na hora. Cada um vale para uma pessoa. */
+  convites?: { codigo: string; criadoEm: string; ate: string; nota?: string; usadoPor?: string }[];
 }
 
 export interface Passkey {
@@ -199,6 +234,8 @@ export interface Doc {
   migracoes?: string[];
   /** Só no documento do administrador: as outras pessoas que usam o app. */
   usuarios?: Usuario[];
+  /** Só no documento do administrador: a entrada de pessoas novas (cadastro pelo site, preço, convites). */
+  venda?: Venda;
   /** Só no documento do administrador: a meta do casal (cada um vê só o que guardou para ela). */
   metaCasal?: MetaCasal;
   /** Só no documento do administrador: as contas da casa divididas (quem pagou, quanto cada um deve). */

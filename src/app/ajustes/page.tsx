@@ -14,7 +14,7 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
+import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, VendaForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { calcularUso } from "@/lib/redis";
@@ -29,6 +29,8 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AjIc } from "@/components/AjIc";
+import { resumoDoAcesso, vendaDe } from "@/lib/acesso";
+import { apagarConviteAction, cortesiaPessoaAction, criarConviteAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
 import { AUDIOS_POR_MES } from "@/lib/stt";
 import { todasCategorias } from "@/lib/categorias";
 import { CatIcon } from "@/components/CatIcon";
@@ -69,6 +71,10 @@ export default async function Ajustes() {
   const perfil = perfilDe(s, admin);
   const clt = perfil === "clt";
   const pessoas = admin ? doc.usuarios ?? [] : [];
+  const hojeISO = todayISO();
+  const venda = vendaDe(admin ? doc : {});
+  const convites = (venda.convites ?? []).filter((c) => !c.usadoPor && c.ate >= hojeISO);
+  const origem = base;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   const nomePerfil = doc.apelido || eu?.nome || "Você";
   const saude = doc.saude ?? {};
@@ -136,9 +142,19 @@ export default async function Ajustes() {
             <div className="muted">Cada pessoa entra com o próprio usuário e senha (ou Face ID) e tem os dados só dela: você não vê os dela, ela não vê os seus. A chave do Claude e a do áudio são suas e valem para todos. Com o WhatsApp dela cadastrado aqui (ou por ela, em Minha conta), ela conversa com o mesmo número do banqueiro, e cada mensagem vai para os dados de quem mandou.</div>
             {pessoas.map((p) => (
               <details key={p.id} className="pessoa">
-                <summary><b>{p.nome}</b> <span className="muted">· {p.login}{p.ativo ? "" : " · desativada"}</span></summary>
+                <summary><b>{p.nome}</b> <span className="muted">· {p.login}{p.ativo ? "" : " · desativada"}{p.acesso ? ` · ${resumoDoAcesso(p, hojeISO)}` : ""}</span></summary>
                 <div className="stack" style={{ gap: 10, marginTop: 10 }}>
                   <div className="muted">Desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.temPasskey ? " · usa Face ID" : ""}</div>
+                  {p.acesso && (
+                    <div className="stack" style={{ gap: 6 }}>
+                      <div>Acesso: <b>{resumoDoAcesso(p, hojeISO)}</b>{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
+                      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                        <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className={p.acesso.status === "aguardando" ? "btn small primary" : "btn small"}>{p.acesso.status === "aguardando" ? `Liberar com ${venda.diasGratis} dias grátis` : `Dar mais ${venda.diasGratis} dias grátis`}</button></form>
+                        <form action={pagamentoPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Pagou: mais 30 dias</button></form>
+                        <form action={cortesiaPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Sem prazo (cortesia)</button></form>
+                      </div>
+                    </div>
+                  )}
                   <SenhaPessoaForm id={p.id} />
                   <WhatsappPessoaForm id={p.id} numero={p.whatsapp ?? ""} />
                   <form action={ativarPessoaAction}>
@@ -156,6 +172,26 @@ export default async function Ajustes() {
             ))}
             <NovaPessoaForm />
           </div>
+          <div className="card stack small" id="entrada">
+            <b>Quem chega pelo site</b>
+            <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Você recebe um aviso e libera aqui em cima. Com um convite, a pessoa entra na hora com os dias grátis.</div>
+            <VendaForm modo={venda.modo} preco={venda.preco} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} />
+            <b>Convites</b>
+            {convites.length === 0 && <div className="muted">Nenhum convite aberto.</div>}
+            {convites.map((c) => (
+              <div key={c.codigo} className="stack" style={{ gap: 6 }}>
+                <div>{c.nota ? <b>{c.nota}</b> : "Convite"} <span className="muted">· vale até {c.ate.slice(8, 10)}/{c.ate.slice(5, 7)}</span></div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <Copiar texto={`${origem}/comecar?convite=${c.codigo}`} rotulo="Copiar o link" />
+                  <form action={apagarConviteAction}><input type="hidden" name="codigo" value={c.codigo} /><button className="btn small">Apagar</button></form>
+                </div>
+              </div>
+            ))}
+            <form action={criarConviteAction} className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "end" }}>
+              <label className="field" style={{ flex: "1 1 160px" }}><span>Para quem é (só para você lembrar)</span><input className="input" name="nota" maxLength={40} autoComplete="off" placeholder="ex.: Ana" /></label>
+              <button className="btn">Criar convite</button>
+            </form>
+          </div>
         </div></details>
       )}
       {!admin && eu && (
@@ -164,7 +200,8 @@ export default async function Ajustes() {
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />
             <div className="muted">Cadastre o seu WhatsApp para conversar com o banqueiro por lá também (anotar gastos, marcar compromissos, receber lembretes). As mensagens do seu número vão só para os seus dados.</div>
-            <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />
+            {eu.acesso && !eu.whatsapp ? <Link href="/bem-vindo" className="btn" style={{ justifySelf: "start" }}>Ligar o meu WhatsApp</Link> : <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />}
+            {eu.acesso && <div className="muted">Seu acesso: <b>{resumoDoAcesso(eu, hojeISO)}</b>.</div>}
             <form action={recomecarAction} className="stack recomecar">
               <b>Começar do zero</b>
               <span className="muted">Apaga suas contas, ganhos, gastos e os extratos lidos, para cadastrar tudo de novo. O login, os avisos e o Face ID continuam.</span>

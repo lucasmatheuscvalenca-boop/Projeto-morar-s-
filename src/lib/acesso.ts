@@ -1,0 +1,201 @@
+// O acesso de quem chega pelo site: pede a conta, ganha o período grátis, depois paga a mensalidade.
+// Quem foi criado à mão (sem `acesso`) entra sem prazo, como sempre foi.
+import { randomBytes, randomInt } from "node:crypto";
+import { addDays, todayISO } from "./dates";
+import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Acesso, type Usuario, type Venda } from "./store";
+
+export const PRECO_PADRAO = 29.9;
+export const DIAS_GRATIS = 30;
+/** Pagamento atrasado: o app ainda abre por estes dias antes de fechar. */
+export const TOLERANCIA_DIAS = 3;
+/** Teto de cadastros esperando liberação (contra cadastros em massa). */
+export const MAX_NA_FILA = 40;
+export const CONVITE_DIAS = 14;
+/** O código do WhatsApp vale por este tempo depois de aparecer na tela. */
+export const CODIGO_MINUTOS = 30;
+
+export type Situacao = "liberado" | "aguardando" | "vencido";
+
+/** A venda com os valores padrão (documento antigo, sem nada configurado). */
+export function vendaDe(d: { venda?: Venda }): Venda {
+  const v = d.venda;
+  return {
+    modo: v?.modo === "automatico" || v?.modo === "fechado" ? v.modo : "fila",
+    preco: typeof v?.preco === "number" && v.preco >= 0 && v.preco < 10_000 ? v.preco : PRECO_PADRAO,
+    diasGratis: typeof v?.diasGratis === "number" && v.diasGratis >= 0 && v.diasGratis <= 365 ? Math.floor(v.diasGratis) : DIAS_GRATIS,
+    linkPagamento: v?.linkPagamento || undefined,
+    convites: v?.convites ?? [],
+  };
+}
+
+/** Pode usar o app e o WhatsApp hoje? */
+export function situacao(u: Pick<Usuario, "acesso">, hoje: string): Situacao {
+  const a = u.acesso;
+  if (!a || a.status === "cortesia") return "liberado";
+  if (a.status === "aguardando") return "aguardando";
+  if (!a.ate) return "liberado";
+  const limite = a.status === "ativa" ? addDays(a.ate, TOLERANCIA_DIAS) : a.ate;
+  return hoje <= limite ? "liberado" : "vencido";
+}
+
+/** Quantos dias ainda tem (0 = acaba hoje). Sem prazo: null. */
+export function diasRestantes(u: Pick<Usuario, "acesso">, hoje: string): number | null {
+  const ate = u.acesso?.ate;
+  if (!ate || u.acesso?.status === "cortesia" || u.acesso?.status === "aguardando") return null;
+  return Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86_400_000);
+}
+
+/** Uma linha sobre o acesso, para a lista de pessoas. */
+export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string {
+  const a = u.acesso;
+  if (!a) return "sem prazo";
+  const dia = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  if (a.status === "aguardando") return "esperando liberação";
+  if (a.status === "cortesia") return "cortesia, sem prazo";
+  const venceu = situacao(u, hoje) === "vencido";
+  if (a.status === "teste") return venceu ? `grátis acabou em ${dia(a.ate!)}` : `grátis até ${dia(a.ate!)}`;
+  if (a.status === "cancelada") return venceu ? `cancelou, acabou em ${dia(a.ate!)}` : `cancelou, usa até ${dia(a.ate!)}`;
+  return venceu ? `pagamento atrasado desde ${dia(a.ate!)}` : a.ate ? `pago até ${dia(a.ate)}` : "pagando";
+}
+
+/** A situação de quem está usando agora (o administrador e quem está sem sessão não passam por isto). */
+export async function situacaoAtual(hoje = todayISO()): Promise<Situacao> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN || uid === BLOQUEADO) return "liberado";
+  return situacaoDe(uid, hoje);
+}
+
+export async function situacaoDe(uid: string, hoje = todayISO()): Promise<Situacao> {
+  if (uid === ADMIN) return "liberado";
+  const u = (await listarUsuarios()).find((x) => x.id === uid);
+  return u ? situacao(u, hoje) : "liberado";
+}
+
+// ───────── o que o administrador faz ─────────
+
+/** Libera quem está esperando (ou recomeça o período grátis). */
+export async function liberarComTeste(id: string, hoje = todayISO()): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === id);
+    if (!u) return;
+    const dias = vendaDe(d).diasGratis;
+    u.acesso = { status: "teste", ate: addDays(hoje, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site" };
+  });
+}
+
+/** Anota um pagamento: mais um mês a partir do fim do período (ou de hoje, se já venceu). */
+export async function anotarPagamento(id: string, meses = 1, hoje = todayISO()): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === id);
+    if (!u) return;
+    const base = u.acesso?.ate && u.acesso.ate > hoje ? u.acesso.ate : hoje;
+    u.acesso = { status: "ativa", ate: addDays(base, 30 * Math.max(1, Math.min(12, meses))), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje };
+  });
+}
+
+/** Deixa a pessoa sem prazo (presente, família). */
+export async function darCortesia(id: string): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === id);
+    if (!u) return;
+    u.acesso = { status: "cortesia", desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site" };
+  });
+}
+
+/** Cria um convite (vale para uma pessoa, por alguns dias). Devolve o código. */
+export async function criarConvite(nota = "", hoje = todayISO()): Promise<string> {
+  const codigo = randomBytes(9).toString("base64url");
+  await mutateDe(ADMIN, (d) => {
+    const v = vendaDe(d);
+    // os vencidos e os já usados há mais de 60 dias saem
+    const vivos = (v.convites ?? []).filter((c) => (c.usadoPor ? c.criadoEm.slice(0, 10) >= addDays(hoje, -60) : c.ate >= hoje)).slice(-30);
+    d.venda = { ...v, convites: [...vivos, { codigo, criadoEm: new Date().toISOString(), ate: addDays(hoje, CONVITE_DIAS), ...(nota.trim() ? { nota: nota.trim().slice(0, 40) } : {}) }] };
+  });
+  return codigo;
+}
+
+export async function apagarConvite(codigo: string): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    if (!d.venda?.convites) return;
+    d.venda.convites = d.venda.convites.filter((c) => c.codigo !== codigo);
+  });
+}
+
+/** O convite vale hoje? (existe, não foi usado e não venceu) */
+export function conviteVale(v: Venda, codigo: string | undefined | null, hoje: string): boolean {
+  if (!codigo) return false;
+  return (v.convites ?? []).some((c) => c.codigo === codigo && !c.usadoPor && c.ate >= hoje);
+}
+
+// ───────── o WhatsApp de quem se cadastrou ─────────
+
+/**
+ * O código para ligar o WhatsApp: a pessoa vê na tela (já dentro da conta) e manda pelo próprio WhatsApp.
+ * Reaproveita o código que ainda vale por mais de 5 minutos, para a tela não trocar o número a cada visita.
+ */
+export async function codigoDoZap(uid: string, agora = Date.now()): Promise<string | null> {
+  if (uid === ADMIN || uid === BLOQUEADO) return null;
+  return mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === uid);
+    if (!u) return null;
+    if (u.zapCodigo && u.zapCodigo.ate - agora > 5 * 60_000) return u.zapCodigo.codigo;
+    const emUso = new Set((d.usuarios ?? []).map((x) => x.zapCodigo?.codigo));
+    let codigo = "";
+    do codigo = String(randomInt(100_000, 1_000_000));
+    while (emUso.has(codigo));
+    u.zapCodigo = { codigo, ate: agora + CODIGO_MINUTOS * 60_000 };
+    return codigo;
+  });
+}
+
+/** O código dentro de uma mensagem ("Meu código é 123456"). */
+export function codigoNaMensagem(texto: string): string | null {
+  return texto.match(/(?<!\d)(\d{6})(?!\d)/)?.[1] ?? null;
+}
+
+/**
+ * Mensagem de um número que ainda não é de ninguém: se traz o código de uma pessoa liberada E vem do número
+ * que ela digitou no cadastro, o WhatsApp fica ligado à conta dela. Devolve a pessoa, ou null (aí a mensagem é ignorada).
+ */
+export async function ligarZapPorCodigo(de: string, texto: string, numeroDoAdmin: string | null, agora = Date.now(), hoje = todayISO(new Date(agora))): Promise<Usuario | null> {
+  const codigo = codigoNaMensagem(texto);
+  if (!codigo || !de) return null;
+  const { sameNumber } = await import("./whatsapp");
+  if (numeroDoAdmin && sameNumber(de, numeroDoAdmin)) return null;
+  // sem ninguém esperando esse código, nem grava
+  const candidato = (await listarUsuarios(true)).find((u) => u.ativo && u.zapCodigo?.codigo === codigo);
+  if (!candidato) return null;
+  return mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === candidato.id);
+    if (!u || !u.ativo || !u.zapCodigo || u.zapCodigo.codigo !== codigo || u.zapCodigo.ate < agora) return null;
+    if (situacao(u, hoje) !== "liberado") return null;
+    if (!u.zapPedido || !sameNumber(de, u.zapPedido)) return null;
+    if ((d.usuarios ?? []).some((x) => x.id !== u.id && x.whatsapp && sameNumber(x.whatsapp, de))) return null;
+    u.whatsapp = de.replace(/\D/g, "");
+    delete u.zapCodigo;
+    return { ...u };
+  });
+}
+
+/** Troca o número que a pessoa digitou no cadastro (antes de ligar o WhatsApp). */
+export async function trocarZapPedido(uid: string, numero: string): Promise<string | null> {
+  const { sameNumber, normalizeBR } = await import("./whatsapp");
+  const n = normalizeBR(numero);
+  if (n.length < 12 || n.length > 13 || !n.startsWith("55")) return "Número inválido. Use o DDD e o número, por exemplo 81 99999-0000.";
+  const admin = await readDocDe(ADMIN);
+  if (admin.whatsapp.allowedNumber && sameNumber(n, admin.whatsapp.allowedNumber)) return "Esse número já está em outra conta.";
+  let erro: string | null = null;
+  await mutateDe(ADMIN, (d) => {
+    if ((d.usuarios ?? []).some((x) => x.id !== uid && ((x.whatsapp && sameNumber(x.whatsapp, n)) || (x.zapPedido && sameNumber(x.zapPedido, n))))) {
+      erro = "Esse número já está em outra conta.";
+      return;
+    }
+    const u = d.usuarios?.find((x) => x.id === uid);
+    if (!u) return;
+    u.zapPedido = n;
+    delete u.zapCodigo;
+  });
+  return erro;
+}
+
+export type { Acesso };

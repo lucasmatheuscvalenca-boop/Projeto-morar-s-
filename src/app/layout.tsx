@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, usuarioAtual } from "@/lib/store";
 import { versaoDaFoto } from "@/lib/foto";
@@ -10,6 +10,7 @@ import { AnelAnimado } from "@/components/AnelAnimado";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
 import { temCasa } from "@/lib/casa";
+import { situacaoAtual } from "@/lib/acesso";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
 import "@fontsource/geist-sans/400.css";
@@ -60,6 +61,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const logado = uid !== BLOQUEADO;
   if (!logado && jar.get(COOKIE)?.value) redirect("/sair");
   const whatsapp = uid === ADMIN;
+  // quem se cadastrou e ainda não foi liberado (ou o período acabou) só vê a tela do acesso
+  const liberado = !logado || uid === ADMIN || (await situacaoAtual().catch(() => "liberado")) === "liberado";
+  const caminho = (await headers()).get("x-mb-path") ?? "";
+  if (!liberado && caminho && !/^\/(acesso|sair|privacidade|termos|conheca)$/.test(caminho)) redirect("/acesso");
+  const casca = logado && liberado && !/^\/(conheca|comecar|termos|bem-vindo)$/.test(caminho);
   const casa = logado ? await temCasa().catch(() => false) : false;
   // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)
   let perfil = { nome: "Você", foto: null as string | null };
@@ -72,9 +78,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined}>
       <body>
         {/* sem sessão (tela de entrada): sem menu e sem conversa */}
-        {logado && <Nav whatsapp={whatsapp} casa={casa} perfil={perfil} />}
+        {casca && <Nav whatsapp={whatsapp} casa={casa} perfil={perfil} />}
         <div className="app-main">{children}</div>
-        {logado && <Rail whatsapp={whatsapp} />}
+        {casca && <Rail whatsapp={whatsapp} />}
         <SwRegister />
         <AnelAnimado />
         <AvisoSemInternet />

@@ -1,0 +1,71 @@
+// Primeiros passos de quem acabou de ser liberado: ligar o WhatsApp, pôr o app na tela de início e contar o mês.
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Logo } from "@/components/Marca";
+import { codigoDoZap, diasRestantes, situacao } from "@/lib/acesso";
+import { todayISO } from "@/lib/dates";
+import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import { TrocarNumero } from "./TrocarNumero";
+import "../site.css";
+
+export const metadata = { title: "Bem-vindo · Meu Banqueiro" };
+export const dynamic = "force-dynamic";
+
+const bonito = (n: string) => {
+  const d = n.replace(/^55/, "");
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+};
+
+export default async function BemVindo() {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) redirect("/login");
+  if (uid === ADMIN) redirect("/");
+  const admin = await readDocDe(ADMIN);
+  const eu = (admin.usuarios ?? []).find((u) => u.id === uid);
+  if (!eu) redirect("/");
+  const hoje = todayISO();
+  if (situacao(eu, hoje) !== "liberado") redirect("/acesso");
+  const ligado = Boolean(eu.whatsapp);
+  const bot = (admin.whatsapp.displayNumber ?? "").replace(/\D/g, "");
+  const codigo = !ligado && bot ? await codigoDoZap(uid) : null;
+  const link = codigo ? `https://wa.me/${bot}?text=${encodeURIComponent(`Oi! Meu código é ${codigo}`)}` : null;
+  const dias = diasRestantes(eu, hoje);
+  return (
+    <div className="site s-meio">
+      <main className="s-cartao">
+        <Logo altura={28} />
+        <h1>{eu.nome.split(" ")[0]}, seu acesso está liberado.</h1>
+        <p>{eu.acesso?.status === "teste" && dias != null ? `Você tem ${dias} dias grátis. ` : ""}Faltam três passos rápidos.</p>
+        <ol className="s-lista">
+          <li className={ligado ? "feito" : "agora"}>
+            <span className="n">{ligado ? "✓" : "1"}</span>
+            <div>
+              <b>{ligado ? "WhatsApp ligado" : "Ligue o seu WhatsApp"}</b>
+              {ligado ? (
+                <p>Tudo que você mandar pelo seu número vai para os seus dados.</p>
+              ) : link ? (
+                <>
+                  <p>Toque no botão e envie a mensagem que já vem pronta, pelo número <b>{eu.zapPedido ? bonito(eu.zapPedido) : "do cadastro"}</b>.</p>
+                  <span className="s-codigo s-num" aria-label={`Seu código: ${codigo}`}>{codigo}</span>
+                  <a href={link} className="s-btn cheio" rel="noopener noreferrer">Abrir o WhatsApp</a>
+                  <p style={{ fontSize: 14 }}>O código vale por 30 minutos. Depois de enviar, <a href="/bem-vindo" style={{ textDecoration: "underline" }}>atualize esta página</a>.</p>
+                  <TrocarNumero />
+                </>
+              ) : (
+                <p>O WhatsApp do Meu Banqueiro ainda está sendo preparado. Enquanto isso, você já pode usar o app.</p>
+              )}
+            </div>
+          </li>
+          <li>
+            <span className="n">2</span>
+            <div><b>Coloque o app na tela de início</b><p>No iPhone: botão de compartilhar e “Adicionar à Tela de Início”. No Android: menu do navegador e “Instalar app”.</p></div>
+          </li>
+          <li>
+            <span className="n">3</span>
+            <div><b>Conte o seu mês</b><p>O banqueiro faz 4 perguntas: o que você recebe, o que paga todo mês, o cartão e o saldo. Dá para responder pelo WhatsApp ou pelo app.</p><Link href="/" className={ligado ? "s-btn cheio" : "s-btn claro"}>Abrir o app</Link></div>
+          </li>
+        </ol>
+      </main>
+    </div>
+  );
+}

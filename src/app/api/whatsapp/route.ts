@@ -10,6 +10,7 @@ import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
 import { registrarErro } from "@/lib/erros";
+import { ligarZapPorCodigo, situacao } from "@/lib/acesso";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -127,14 +128,27 @@ async function postWa(req: NextRequest) {
   // da última conversa de cada pessoa (lido só nesse caso, que é raro).
   const recebidas = extractMessages(payload);
   const soId = recebidas.some((m) => m.from === "" && m.userId);
-  const pessoas = (await listarUsuarios(true)).filter((u) => u.ativo && u.whatsapp);
+  // quem se cadastrou pelo site só fala com o bot enquanto o acesso está liberado (período grátis ou pago)
+  const hoje = todayISO();
+  const pessoas = (await listarUsuarios(true)).filter((u) => u.ativo && u.whatsapp && situacao(u, hoje) === "liberado");
   const remetentes: Remetente[] = [
     { id: ADMIN, numero: cfg.allowedNumber ?? "", userId: cfg.allowedNumber ? doc.whatsapp.userId : undefined },
     ...(await Promise.all(pessoas.map(async (u) => ({ id: u.id, numero: u.whatsapp!, userId: soId ? (await readDocDe(u.id)).whatsapp?.userId : undefined })))),
   ];
   const semNumero = !cfg.allowedNumber && process.env.NODE_ENV !== "production";
-  const msgs = recebidas
-    .map((m) => ({ m, uid: quemMandou(m, remetentes, semNumero) }))
+  const lidas = recebidas.map((m) => ({ m, uid: quemMandou(m, remetentes, semNumero), ligou: false }));
+  // número novo com o código da tela "Ligar o WhatsApp": fica ligado à conta de quem gerou o código
+  for (const x of lidas) {
+    if (x.uid || x.m.type !== "text" || !x.m.text || x.m.text.length > 200) continue;
+    const u = await ligarZapPorCodigo(x.m.from, x.m.text, cfg.allowedNumber).catch(() => null);
+    if (!u) continue;
+    x.uid = u.id;
+    x.ligou = true;
+    remetentes.push({ id: u.id, numero: u.whatsapp! });
+  }
+  const msgs = lidas
+    // a mensagem do código vira o primeiro "oi": a pessoa recebe as boas-vindas e o primeiro passo
+    .map((x) => (x.ligou ? { ...x, m: { ...x.m, text: "oi" } } : x))
     .filter((x) => {
       if (!x.uid) console.warn("[whatsapp] mensagem ignorada de número não autorizado");
       return Boolean(x.uid);

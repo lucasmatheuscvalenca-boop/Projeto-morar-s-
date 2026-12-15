@@ -26,8 +26,8 @@ export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; f
           <input type="hidden" name="volta" value={volta} />
           {pessoas && (
             <label className="field">
-              <span>Usuário</span>
-              <input className="input" name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="seu usuário" autoFocus={!comFaceId || usarSenha} />
+              <span>Usuário ou WhatsApp</span>
+              <input className="input" name="usuario" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="seu usuário ou número" autoFocus={!comFaceId || usarSenha} />
             </label>
           )}
           <label className="field">
@@ -40,6 +40,7 @@ export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; f
       ) : (
         <button type="button" className="btn block" onClick={() => setUsarSenha(true)}>Usar senha</button>
       )}
+      <div className="muted small" style={{ textAlign: "center" }}>Ainda não tem conta? <a href="/comecar" style={{ textDecoration: "underline" }}>Criar agora</a></div>
     </div>
   );
 }

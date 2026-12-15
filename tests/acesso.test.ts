@@ -1,0 +1,229 @@
+// Cadastro pelo site: a conta nova espera a liberação (ou entra na hora com convite), ganha os dias grátis,
+// o WhatsApp só liga com o código mandado pelo número do cadastro, e quem não está liberado não anota nada.
+// Tudo com dados inventados.
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acesso-"));
+process.env.DATA_FILE = path.join(dir, "dados.json");
+process.env.APP_PASSWORD = "senha-do-admin";
+process.env.AUTH_SECRET = "teste";
+for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "KV_REST_API_TOKEN", "DADOS_INICIAIS", "ANTHROPIC_API_KEY", "ADMIN_NOME",
+  "WHATSAPP_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ALLOWED_NUMBER", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "NEXT_PUBLIC_VAPID_PUBLIC_KEY"]) delete process.env[k];
+globalThis.fetch = (async () => {
+  throw new Error("rede bloqueada no teste");
+}) as typeof fetch;
+
+const HOJE = "2026-12-15";
+let seq = 0;
+/** Números inventados (DDD 11, prefixo 90000). */
+const numero = () => `1190000${String(1000 + ++seq)}`;
+
+async function libs() {
+  const [u, a, s] = await Promise.all([import("../src/lib/usuarios"), import("../src/lib/acesso"), import("../src/lib/store")]);
+  return { ...u, ...a, ...s };
+}
+
+describe("cadastro pelo site", () => {
+  test("sem convite: a conta nasce esperando a liberação, e o número ainda não fala com o bot", async () => {
+    const L = await libs();
+    const n = numero();
+    const r = await L.cadastrar({ nome: "Ana Teste", whatsapp: `(11) 9${n.slice(3, 7)}-${n.slice(7)}`, senha: "senha-da-ana-123" }, HOJE);
+    assert.ok(r.usuario, r.erro);
+    assert.equal(r.usuario!.acesso?.status, "aguardando");
+    assert.equal(r.usuario!.login, `55${n}`);
+    assert.equal(r.usuario!.whatsapp, undefined);
+    assert.equal(L.situacao(r.usuario!, HOJE), "aguardando");
+  });
+
+  test("o mesmo número não cria duas contas (com ou sem o 9, com ou sem o 55)", async () => {
+    const L = await libs();
+    const n = numero();
+    assert.ok((await L.cadastrar({ nome: "Bia", whatsapp: n, senha: "senha-da-bia-123" }, HOJE)).usuario);
+    for (const outro of [n, `55${n}`, `+55 ${n}`, n.slice(0, 2) + n.slice(3)]) {
+      const r = await L.cadastrar({ nome: "Outra", whatsapp: outro, senha: "senha-outra-12345" }, HOJE);
+      assert.match(r.erro ?? "", /já tem conta/);
+    }
+  });
+
+  test("recusa nome vazio, número curto e senha curta", async () => {
+    const L = await libs();
+    assert.ok((await L.cadastrar({ nome: " ", whatsapp: numero(), senha: "senha-boa-12345" }, HOJE)).erro);
+    assert.ok((await L.cadastrar({ nome: "Caio", whatsapp: "99999", senha: "senha-boa-12345" }, HOJE)).erro);
+    assert.ok((await L.cadastrar({ nome: "Caio", whatsapp: numero(), senha: "curta" }, HOJE)).erro);
+  });
+
+  test("entra com o número do WhatsApp e a senha, digitando do jeito que quiser", async () => {
+    const L = await libs();
+    const n = numero();
+    await L.cadastrar({ nome: "Duda", whatsapp: n, senha: "senha-da-duda-123" }, HOJE);
+    for (const jeito of [n, `55${n}`, `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`, n.slice(0, 2) + n.slice(3)]) {
+      assert.equal((await L.entrarComSenha(jeito, "senha-da-duda-123"))?.nome, "Duda", jeito);
+    }
+    assert.equal(await L.entrarComSenha(n, "senha-errada-123"), null);
+  });
+
+  test("com convite: entra na hora com os dias grátis, e o convite vale uma vez só", async () => {
+    const L = await libs();
+    const codigo = await L.criarConvite("Eva", HOJE);
+    const r = await L.cadastrar({ nome: "Eva", whatsapp: numero(), senha: "senha-da-eva-1234", convite: codigo }, HOJE);
+    assert.equal(r.usuario!.acesso?.status, "teste");
+    assert.equal(r.usuario!.acesso?.ate, "2027-01-14");
+    assert.equal(r.usuario!.acesso?.origem, "convite");
+    const de_novo = await L.cadastrar({ nome: "Fred", whatsapp: numero(), senha: "senha-do-fred-123", convite: codigo }, HOJE);
+    assert.equal(de_novo.usuario!.acesso?.status, "aguardando");
+  });
+
+  test("convite vencido ou inventado não libera", async () => {
+    const L = await libs();
+    const codigo = await L.criarConvite("", "2026-11-01");
+    assert.equal((await L.cadastrar({ nome: "Gil", whatsapp: numero(), senha: "senha-do-gil-1234", convite: codigo }, HOJE)).usuario!.acesso?.status, "aguardando");
+    assert.equal((await L.cadastrar({ nome: "Hugo", whatsapp: numero(), senha: "senha-do-hugo-123", convite: "inventado" }, HOJE)).usuario!.acesso?.status, "aguardando");
+  });
+
+  test("modo fechado: sem convite não cria conta; modo automático: entra com os dias grátis", async () => {
+    const L = await libs();
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "fechado" }; });
+    assert.match((await L.cadastrar({ nome: "Iara", whatsapp: numero(), senha: "senha-da-iara-123" }, HOJE)).erro ?? "", /convite/);
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "automatico", diasGratis: 7 }; });
+    const r = await L.cadastrar({ nome: "Iara", whatsapp: numero(), senha: "senha-da-iara-123" }, HOJE);
+    assert.equal(r.usuario!.acesso?.ate, "2026-12-22");
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "fila", diasGratis: 30 }; });
+  });
+
+  test("a fila tem teto: depois de 40 esperando, o cadastro pede para voltar depois", async () => {
+    const L = await libs();
+    const antes = (await L.listarUsuarios(true)).filter((u: any) => u.acesso?.status === "aguardando").length;
+    await L.mutateDe(L.ADMIN, (d: any) => {
+      for (let i = antes; i < L.MAX_NA_FILA; i++) d.usuarios.push({ id: `ufila${i}`, nome: "Fila", login: `5511800${String(10000 + i)}`, senha: { salt: "", hash: "" }, criadoEm: "", ativo: true, versao: 1, acesso: { status: "aguardando", desde: "", origem: "site" } });
+    });
+    assert.match((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123" }, HOJE)).erro ?? "", /Tente de novo amanhã/);
+    await L.mutateDe(L.ADMIN, (d: any) => { d.usuarios = d.usuarios.filter((u: any) => !u.id.startsWith("ufila")); });
+  });
+});
+
+describe("dias grátis, pagamento e prazo", () => {
+  test("quem foi criado à mão continua sem prazo", async () => {
+    const L = await libs();
+    const r = await L.criarUsuario("Maria Teste", "mariateste", "senha-maria-12345");
+    assert.equal(L.situacao(r.usuario!, "2030-01-01"), "liberado");
+    assert.equal(await L.situacaoDe(L.ADMIN, "2030-01-01"), "liberado");
+  });
+
+  test("liberar dá os dias grátis; no último dia ainda vale, no seguinte vence", async () => {
+    const L = await libs();
+    const r = await L.cadastrar({ nome: "Kiko", whatsapp: numero(), senha: "senha-do-kiko-123" }, HOJE);
+    await L.liberarComTeste(r.usuario!.id, HOJE);
+    const u = (await L.listarUsuarios(true)).find((x: any) => x.id === r.usuario!.id)!;
+    assert.equal(u.acesso!.ate, "2027-01-14");
+    assert.equal(L.situacao(u, "2027-01-14"), "liberado");
+    assert.equal(L.situacao(u, "2027-01-15"), "vencido");
+    assert.equal(L.diasRestantes(u, "2027-01-11"), 3);
+  });
+
+  test("pagamento soma 30 dias no fim do período; atrasado, conta de hoje; tem 3 dias de tolerância", async () => {
+    const L = await libs();
+    const r = await L.cadastrar({ nome: "Lia", whatsapp: numero(), senha: "senha-da-lia-1234" }, HOJE);
+    await L.liberarComTeste(r.usuario!.id, HOJE);
+    await L.anotarPagamento(r.usuario!.id, 1, "2027-01-10");
+    let u = (await L.listarUsuarios(true)).find((x: any) => x.id === r.usuario!.id)!;
+    assert.equal(u.acesso!.status, "ativa");
+    assert.equal(u.acesso!.ate, "2027-02-13");
+    assert.equal(L.situacao(u, "2027-02-16"), "liberado");
+    assert.equal(L.situacao(u, "2027-02-17"), "vencido");
+    await L.anotarPagamento(r.usuario!.id, 1, "2027-03-01");
+    u = (await L.listarUsuarios(true)).find((x: any) => x.id === r.usuario!.id)!;
+    assert.equal(u.acesso!.ate, "2027-03-31");
+  });
+
+  test("virada de ano e fevereiro: 30 dias grátis a partir de 31/01 acabam em 02/03", async () => {
+    const L = await libs();
+    const r = await L.cadastrar({ nome: "Mel", whatsapp: numero(), senha: "senha-da-mel-1234" }, "2027-01-31");
+    await L.liberarComTeste(r.usuario!.id, "2027-01-31");
+    assert.equal((await L.listarUsuarios(true)).find((x: any) => x.id === r.usuario!.id)!.acesso!.ate, "2027-03-02");
+  });
+
+  test("quem não está liberado não anota nada pela conversa", async () => {
+    const L = await libs();
+    const { runText } = await import("../src/lib/commands");
+    const r = await L.cadastrar({ nome: "Nina", whatsapp: numero(), senha: "senha-da-nina-123" }, HOJE);
+    const resp = await L.comUsuario(r.usuario!.id, () => runText("gastei 50 no mercado", { source: "app", today: HOJE }));
+    assert.equal(resp.changed, false);
+    assert.match(resp.reply, /não está liberado/);
+    assert.equal((await L.readDocDe(r.usuario!.id)).bills.length, 0);
+    await L.darCortesia(r.usuario!.id);
+    await L.listarUsuarios(true);
+    const depois = await L.comUsuario(r.usuario!.id, () => runText("gastei 50 no mercado", { source: "app", today: HOJE }));
+    assert.equal(depois.changed, true);
+  });
+});
+
+describe("ligar o WhatsApp com o código", () => {
+  async function liberada(nome: string) {
+    const L = await libs();
+    const n = numero();
+    const r = await L.cadastrar({ nome, whatsapp: n, senha: "senha-de-teste-123" }, HOJE);
+    await L.liberarComTeste(r.usuario!.id, HOJE);
+    return { L, id: r.usuario!.id, zap: `55${n}` };
+  }
+  const AGORA = Date.parse("2026-12-15T15:00:00Z");
+
+  test("código certo, do número do cadastro: liga (mesmo quando a Meta manda o número sem o 9)", async () => {
+    const { L, id, zap } = await liberada("Olga");
+    const codigo = (await L.codigoDoZap(id, AGORA))!;
+    assert.match(codigo, /^\d{6}$/);
+    assert.equal(await L.codigoDoZap(id, AGORA + 60_000), codigo);
+    const sem9 = zap.slice(0, 4) + zap.slice(5);
+    const u = await L.ligarZapPorCodigo(sem9, `Oi! Meu código é ${codigo}`, null, AGORA + 120_000, HOJE);
+    assert.equal(u?.id, id);
+    assert.equal(u?.whatsapp, sem9);
+    assert.equal((await L.listarUsuarios(true)).find((x: any) => x.id === id)!.zapCodigo, undefined);
+  });
+
+  test("código certo vindo de outro número: não liga", async () => {
+    const { L, id } = await liberada("Paulo");
+    const codigo = (await L.codigoDoZap(id, AGORA))!;
+    assert.equal(await L.ligarZapPorCodigo("5521900001234", `Meu código é ${codigo}`, null, AGORA, HOJE), null);
+  });
+
+  test("código errado, vencido ou sem código: não liga", async () => {
+    const { L, id, zap } = await liberada("Quel");
+    const codigo = (await L.codigoDoZap(id, AGORA))!;
+    const errado = codigo === "123456" ? "654321" : "123456";
+    assert.equal(await L.ligarZapPorCodigo(zap, `Meu código é ${errado}`, null, AGORA, HOJE), null);
+    assert.equal(await L.ligarZapPorCodigo(zap, "oi, quero usar", null, AGORA, HOJE), null);
+    assert.equal(await L.ligarZapPorCodigo(zap, `Meu código é ${codigo}`, null, AGORA + 31 * 60_000, HOJE), null);
+  });
+
+  test("quem ainda espera a liberação não liga o WhatsApp, mesmo com o código", async () => {
+    const L = await libs();
+    const n = numero();
+    const r = await L.cadastrar({ nome: "Rui", whatsapp: n, senha: "senha-do-rui-1234" }, HOJE);
+    const codigo = (await L.codigoDoZap(r.usuario!.id, AGORA))!;
+    assert.equal(await L.ligarZapPorCodigo(`55${n}`, `Meu código é ${codigo}`, null, AGORA, HOJE), null);
+  });
+
+  test("trocar o número do cadastro: vale o novo, e não aceita o número de outra conta", async () => {
+    const { L, id } = await liberada("Sara");
+    const outra = await liberada("Tina");
+    assert.match((await L.trocarZapPedido(id, outra.zap)) ?? "", /outra conta/);
+    const novo = numero();
+    assert.equal(await L.trocarZapPedido(id, novo), null);
+    const codigo = (await L.codigoDoZap(id, AGORA))!;
+    assert.equal((await L.ligarZapPorCodigo(`55${novo}`, codigo, null, AGORA, HOJE))?.id, id);
+  });
+
+  test("as mensagens da pessoa nova vão só para os dados dela", async () => {
+    const { L, id, zap } = await liberada("Ugo");
+    const codigo = (await L.codigoDoZap(id, AGORA))!;
+    await L.ligarZapPorCodigo(zap, codigo, null, AGORA, HOJE);
+    const { runText } = await import("../src/lib/commands");
+    await L.listarUsuarios(true);
+    await L.comUsuario(id, () => runText("gastei 37 no mercado", { source: "whatsapp", today: HOJE }));
+    assert.equal((await L.readDocDe(id)).bills.length, 1);
+    assert.equal((await L.readDocDe(L.ADMIN)).bills.length, 0);
+  });
+});
