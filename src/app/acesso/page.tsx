@@ -33,7 +33,7 @@ export default async function Acesso() {
             <p>Estamos liberando as contas aos poucos, para cuidar bem de cada pessoa. Assim que a sua for liberada, é só abrir esta página de novo: ela vira o seu passo a passo.</p>
             <ol className="s-lista">
               <li className="feito"><span className="n">✓</span><div><b>Conta criada</b><p>Você entra com o seu WhatsApp e a senha que escolheu.</p></div></li>
-              <li className="agora"><span className="n">2</span><div><b>Liberação</b><p>Normalmente no mesmo dia.{venda.diasGratis > 0 ? ` Os ${venda.diasGratis} dias grátis só começam a contar depois dela.` : ""}</p></div></li>
+              <li className="agora"><span className="n">2</span><div><b>Liberação</b><p>Normalmente no mesmo dia.</p></div></li>
               <li><span className="n">3</span><div><b>Ligar o WhatsApp e começar</b><p>Um toque, e você já anota o primeiro gasto.</p></div></li>
             </ol>
             <a href="/acesso" className="s-btn claro" style={{ marginTop: 24, width: "100%" }}>Já fui liberado? Atualizar</a>

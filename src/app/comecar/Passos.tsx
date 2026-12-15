@@ -92,7 +92,7 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
         ) : (
           <button type="button" className="s-tem-cupom" onClick={() => setTemCupom(true)}>Tenho um cupom de presente</button>
         ))}
-        <p className="ajuda" style={{ fontSize: 14 }}>{pagar && !comCupom ? "Mensal ou anual com desconto, por Pix ou cartão. Sem multa e sem fidelidade." : `${presenteDe || comCupom ? "Depois do mês de presente" : "Depois dos dias grátis"}, R$ ${preco} por mês, só se você quiser continuar. Não pedimos cartão agora.`}</p>
+        <p className="ajuda" style={{ fontSize: 14 }}>{pagar && !comCupom ? "Mensal ou anual com desconto, por Pix ou cartão. Sem multa e sem fidelidade." : presenteDe || comCupom || diasGratis > 0 ? `${presenteDe || comCupom ? "Depois do mês de presente" : "Depois dos dias grátis"}, R$ ${preco} por mês, só se você quiser continuar. Não pedimos cartão agora.` : `R$ ${preco} por mês. Não pedimos cartão agora.`}</p>
       </div>
 
       {mostra && <div className="s-erro" role="alert">{mostra}</div>}

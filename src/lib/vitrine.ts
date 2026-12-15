@@ -9,8 +9,8 @@ export async function vitrine(): Promise<Vitrine> {
   if (cache && Date.now() - cache.em < 5 * 60_000) return cache.v;
   try {
     const v = vendaDe(await readDocDe(ADMIN));
-    cache = { em: Date.now(), // na entrada automática ninguém ganha dias grátis sem cupom: o site não promete
-    v: { preco: v.preco, anual: precoAnualDe(v), diasGratis: v.modo === "automatico" ? 0 : v.diasGratis, modo: v.modo, contato: v.contato } };
+    // dias grátis só existem para quem chega com cupom ou convite: o site aberto nunca promete, em nenhum modo de entrada
+    cache = { em: Date.now(), v: { preco: v.preco, anual: precoAnualDe(v), diasGratis: 0, modo: v.modo, contato: v.contato } };
     return cache.v;
   } catch {
     return { preco: PRECO_PADRAO, anual: precoAnualDe({ preco: PRECO_PADRAO }), diasGratis: 0, modo: "fila" };
