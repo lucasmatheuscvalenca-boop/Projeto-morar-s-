@@ -94,7 +94,7 @@ export default async function Conheca() {
         <section className="s-sec cinza" id="como">
           <div className="s-dentro">
             <div data-ver><h2>Um dia normal, com a conta sempre feita.</h2>
-            <p className="lead">Escolha um momento do dia e veja a conversa. Você manda do seu jeito, ele anota e já devolve quanto ainda dá para gastar.</p></div>
+            <p className="lead">Você manda do seu jeito, por texto, áudio ou foto. Ele anota e já devolve quanto ainda dá para gastar.</p></div>
             <Dia />
           </div>
         </section>

@@ -1,114 +1,130 @@
 "use client";
-// "Um dia com o Meu Banqueiro": a pessoa escolhe um momento do dia e vê a conversa daquele momento.
-// Passa sozinho até alguém tocar; com "reduzir movimento" ligado, fica parado no primeiro. Tudo inventado.
+// "Um dia com o Meu Banqueiro": a conversa de um dia inteiro passa sozinha, como um vídeo, e recomeça no fim.
+// Só anda com a seção na tela; com "reduzir movimento" ligado, fica parada na primeira conversa. Tudo inventado.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Anel } from "@/components/Marca";
 
-type Momento = { hora: string; titulo: string; sub: string; conversa: ReactNode };
+type Fala = { de: "eu" | "ele"; tipo?: string; corpo: ReactNode };
+type Momento = { hora: string; titulo: string; sub: string; falas: Fala[] };
 
 const Certo = ({ children }: { children: ReactNode }) => <span className="certo">✓ {children}</span>;
 
 const MOMENTOS: Momento[] = [
   {
     hora: "07:40", titulo: "Começar o dia sabendo", sub: "O número do dia, antes do primeiro gasto.",
-    conversa: (
-      <>
-        <div className="s-bolha eu">quanto dá pra gastar hoje?</div>
-        <div className="s-bolha ele">Bom dia! Hoje dá <b>R$ 84</b>.<br />Até o fim do mês são <b>R$ 1.680</b> livres.</div>
-        <div className="s-bolha ele">As contas do mês já estão separadas, e os <b>R$ 1.260</b> de guardar também.</div>
-      </>
-    ),
+    falas: [
+      { de: "eu", corpo: "quanto dá pra gastar hoje?" },
+      { de: "ele", corpo: <>Bom dia! Hoje dá <b>R$ 84</b>.<br />Até o fim do mês são <b>R$ 1.680</b> livres.</> },
+      { de: "ele", corpo: <>As contas do mês já estão separadas, e os <b>R$ 1.260</b> de guardar também.</> },
+    ],
   },
   {
     hora: "12:30", titulo: "Anotar escrevendo", sub: "Uma frase curta já basta.",
-    conversa: (
-      <>
-        <div className="s-bolha eu">gastei 42 no mercado</div>
-        <div className="s-bolha ele"><Certo>Anotado</Certo><br />Mercado · <b>R$ 42,00</b><br />Hoje ainda dá <b>R$ 42</b></div>
-      </>
-    ),
+    falas: [
+      { de: "eu", corpo: "gastei 42 no mercado" },
+      { de: "ele", corpo: <><Certo>Anotado</Certo><br />Mercado · <b>R$ 42,00</b><br />Hoje ainda dá <b>R$ 42</b></> },
+    ],
   },
   {
     hora: "14:10", titulo: "Anotar falando", sub: "Um áudio no meio da correria.",
-    conversa: (
-      <>
-        <div className="s-bolha eu audio"><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:04</div>
-        <div className="s-bolha ele">Ouvi: “uber, dezoito reais”<br /><Certo>Anotado</Certo><br />Uber · <b>R$ 18,00</b><br />Hoje ainda dá <b>R$ 24</b></div>
-      </>
-    ),
+    falas: [
+      { de: "eu", tipo: "audio", corpo: <><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:04</> },
+      { de: "ele", corpo: <>Ouvi: “uber, dezoito reais”<br /><Certo>Anotado</Certo><br />Uber · <b>R$ 18,00</b><br />Hoje ainda dá <b>R$ 24</b></> },
+    ],
   },
   {
     hora: "18:20", titulo: "Mandar a foto", sub: "O comprovante vira lançamento.",
-    conversa: (
-      <>
-        <div className="s-bolha eu foto"><div className="s-nota">FARMÁCIA BOA<u />1x dipirona 9,90<br />1x soro 9,90<u /><b><span>TOTAL</span><span>19,80</span></b></div></div>
-        <div className="s-bolha ele"><Certo>Anotado</Certo><br />Farmácia · <b>R$ 19,80</b><br />Hoje ainda dá <b>R$ 4,20</b></div>
-      </>
-    ),
+    falas: [
+      { de: "eu", tipo: "foto", corpo: <div className="s-nota">FARMÁCIA BOA<u />1x dipirona 9,90<br />1x soro 9,90<u /><b><span>TOTAL</span><span>19,80</span></b></div> },
+      { de: "ele", corpo: <><Certo>Anotado</Certo><br />Farmácia · <b>R$ 19,80</b><br />Hoje ainda dá <b>R$ 4,20</b></> },
+    ],
   },
   {
     hora: "21:00", titulo: "Fechar o dia", sub: "O que sobrou já entra na conta de amanhã.",
-    conversa: (
-      <>
-        <div className="s-bolha eu">e amanhã?</div>
-        <div className="s-bolha ele">Amanhã dá <b>R$ 84,22</b>.<br />O que sobrou hoje foi dividido pelos dias que faltam.</div>
-        <div className="s-bolha ele">Lembrete: a internet vence amanhã, <b>R$ 99,90</b>.</div>
-      </>
-    ),
+    falas: [
+      { de: "eu", corpo: "e amanhã?" },
+      { de: "ele", corpo: <>Amanhã dá <b>R$ 84,22</b>.<br />O que sobrou hoje foi dividido pelos dias que faltam.</> },
+      { de: "ele", corpo: <>Lembrete: a internet vence amanhã, <b>R$ 99,90</b>.</> },
+    ],
   },
 ];
 
-export function Dia() {
-  const [i, setI] = useState(0);
-  const [sozinho, setSozinho] = useState(true);
-  const caixa = useRef<HTMLDivElement>(null);
-  const visivel = useRef(false);
+// O roteiro: cada passo diz quantas falas do momento já apareceram, se ele está "digitando" e quanto dura.
+type Passo = { cena: number; falas: number; digitando: boolean; dura: number };
+const ROTEIRO: Passo[] = MOMENTOS.flatMap((m, cena) => {
+  const passos: Passo[] = [{ cena, falas: 0, digitando: false, dura: 650 }];
+  m.falas.forEach((f, n) => {
+    if (f.de === "ele") passos.push({ cena, falas: n, digitando: true, dura: 1050 });
+    passos.push({ cena, falas: n + 1, digitando: false, dura: n === m.falas.length - 1 ? 2700 : f.de === "eu" ? 750 : 500 });
+  });
+  return passos;
+});
+const PARADO = ROTEIRO.findIndex((p) => p.cena === 0 && p.falas === MOMENTOS[0].falas.length);
 
+export function Dia() {
+  const [n, setN] = useState(PARADO);
+  const [volta, setVolta] = useState(0);
+  const [anda, setAnda] = useState(false);
+  const caixa = useRef<HTMLDivElement>(null);
+
+  // só passa com a seção na tela e a aba aberta
   useEffect(() => {
-    if (!sozinho || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const el = caixa.current;
     if (!el) return;
-    const ob = new IntersectionObserver(([e]) => (visivel.current = e.isIntersecting), { threshold: 0.35 });
-    ob.observe(el);
-    const t = setInterval(() => {
-      if (visivel.current && !document.hidden) setI((x) => (x + 1) % MOMENTOS.length);
-    }, 5200);
-    return () => {
-      clearInterval(t);
-      ob.disconnect();
+    let naTela = false, comecou = false;
+    const ver = () => {
+      const liga = naTela && !document.hidden;
+      if (liga && !comecou) { comecou = true; setN(0); }
+      setAnda(liga);
     };
-  }, [sozinho]);
+    const ob = new IntersectionObserver(([e]) => { naTela = e.isIntersecting; ver(); }, { threshold: 0.35 });
+    ob.observe(el);
+    document.addEventListener("visibilitychange", ver);
+    return () => { ob.disconnect(); document.removeEventListener("visibilitychange", ver); };
+  }, []);
 
-  const escolher = (n: number) => {
-    setSozinho(false);
-    setI((n + MOMENTOS.length) % MOMENTOS.length);
-    // no celular a fila desliza: o escolhido vem para o meio
-    caixa.current?.querySelector<HTMLElement>(`#dia-${n}`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  };
-  const m = MOMENTOS[i];
+  useEffect(() => {
+    if (!anda) return;
+    const t = setTimeout(() => {
+      if (n + 1 >= ROTEIRO.length) { setVolta((v) => v + 1); setN(0); } else setN(n + 1);
+    }, ROTEIRO[n].dura);
+    return () => clearTimeout(t);
+  }, [n, anda]);
+
+  const p = ROTEIRO[n];
+  const m = MOMENTOS[p.cena];
   return (
     <div className="s-dia" ref={caixa}>
-      <div className="s-dia-lista" role="tablist" aria-label="Momentos do dia" aria-orientation="vertical"
-        onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-          e.preventDefault();
-          const n = (i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1) + MOMENTOS.length) % MOMENTOS.length;
-          escolher(n);
-          (e.currentTarget.children[n] as HTMLElement | undefined)?.focus();
-        }}>
-        {MOMENTOS.map((x, n) => (
-          <button key={x.hora} type="button" role="tab" id={`dia-${n}`} aria-selected={n === i} aria-controls="dia-conversa" tabIndex={n === i ? 0 : -1} className={n === i ? "ligado" : undefined} onClick={() => escolher(n)}>
-            <time className="s-num">{x.hora}</time>
-            <b>{x.titulo}</b>
-            <span>{x.sub}</span>
-          </button>
-        ))}
+      <div className="s-dia-agora">
+        <div className="s-dia-texto" key={p.cena} aria-hidden="true">
+          <time className="s-num">{m.hora}</time>
+          <b>{m.titulo}</b>
+          <span>{m.sub}</span>
+        </div>
+        <div className="s-dia-passo" aria-hidden="true">
+          {MOMENTOS.map((x, c) => <i key={x.hora} className={c < p.cena ? "foi" : c === p.cena ? "agora" : undefined} />)}
+        </div>
+        {/* para quem usa leitor de tela, o dia inteiro em texto, sem depender do movimento */}
+        <ul className="s-so-leitor">
+          {MOMENTOS.map((x) => <li key={x.hora}>{x.hora}: {x.titulo}. {x.sub}</li>)}
+        </ul>
       </div>
-      <div className="s-fone" id="dia-conversa" role="tabpanel" aria-labelledby={`dia-${i}`}>
+      <div className="s-fone" aria-hidden="true">
         <div className="tela">
           <div className="s-chat">
-            <div className="cab"><Anel tamanho={26} /><div>Meu Banqueiro<small>online</small></div><time className="s-num">{m.hora}</time></div>
-            <div className="msgs" key={i}>{m.conversa}</div>
+            <div className="cab"><Anel tamanho={26} /><div>Meu Banqueiro<small>{p.digitando ? "digitando…" : "online"}</small></div><time className="s-num">{m.hora}</time></div>
+            <div className="msgs" key={volta}>
+              {MOMENTOS.slice(0, p.cena + 1).map((x, c) => (
+                <div className="s-cena-dia" key={x.hora}>
+                  <div className="s-hora s-num">{x.hora}</div>
+                  {x.falas.slice(0, c < p.cena ? x.falas.length : p.falas).map((f, k) => (
+                    <div key={k} className={`s-bolha ${f.de}${f.tipo ? " " + f.tipo : ""}`}>{f.corpo}</div>
+                  ))}
+                  {c === p.cena && p.digitando && <div className="s-bolha ele s-digita"><i /><i /><i /></div>}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
