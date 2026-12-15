@@ -34,3 +34,6 @@ export const IconPontos = () => (<svg viewBox="0 0 24 24" fill="currentColor" ar
 export const IconCasa = () => (<svg {...n}><path d="M4 11l8-7 8 7M6 10v10h12V10" /><path d="M9.5 15h5" /></svg>);
 export const IconSair = () => (<svg {...n}><path d="M14 5h4.5A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5H14" /><path d="M10 8l-4 4 4 4M6 12h10" /></svg>);
 export const IconSino = () => (<svg {...n}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>);
+export const IconGestao = () => (<svg {...n}><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19.5c.6-3.2 2.7-5 5.5-5s4.9 1.8 5.5 5" /><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.8c1.7.6 2.7 2.2 3 4.7" /></svg>);
+export const IconSuporte = () => (<svg {...n}><path d="M4.5 5.5h15v10.5h-9l-6 4.5z" /><path d="M10 9.2a2 2 0 1 1 2.9 1.8c-.6.3-.9.7-.9 1.3M12 14.2v.1" /></svg>);
+export const IconAjuda = () => (<svg {...n} strokeWidth={2.2}><path d="M9 9.2a3.1 3.1 0 1 1 4.6 2.7c-1 .6-1.6 1.2-1.6 2.3M12 17.6v.2" /></svg>);

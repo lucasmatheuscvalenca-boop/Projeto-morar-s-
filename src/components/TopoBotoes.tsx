@@ -1,12 +1,21 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { IconChevL, IconPontos } from "./icons";
+import { IconAjuda, IconChevL, IconPontos } from "./icons";
 
 /** "⋯": abre a folha com o resto do app (Agenda, Lançamentos, Contas fixas…). */
 export function BotaoMenu({ claro = false }: { claro?: boolean }) {
   return (
     <button type="button" className={`menu-btn ${claro ? "claro" : ""}`} aria-label="Mais opções" title="Mais opções" onClick={() => window.dispatchEvent(new CustomEvent("mb:menu"))}>
       <IconPontos />
+    </button>
+  );
+}
+
+/** "?": repete o passo a passo do app. */
+export function BotaoAjuda() {
+  return (
+    <button type="button" className="menu-btn ajuda-btn" aria-label="Ver o passo a passo de novo" title="Como usar" onClick={() => window.dispatchEvent(new CustomEvent("mb:passeio"))}>
+      <IconAjuda />
     </button>
   );
 }

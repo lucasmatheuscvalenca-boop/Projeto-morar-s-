@@ -106,6 +106,25 @@ export interface Cobranca {
   valor: number;
   criadoEm: string;
   pagoEm?: string;
+  /** Quando o dinheiro foi devolvido (pelo app ou direto no Asaas). */
+  devolvidoEm?: string;
+}
+
+/** Um pedido de suporte (só no documento do administrador). A pessoa só vê os dela. */
+export interface Pedido {
+  id: string;
+  uid: string;
+  nome: string;
+  /** contestacao: aberta pelo aviso do Asaas, quando a pessoa reclama direto no banco */
+  motivo: "devolver" | "cobranca" | "nao_reconheco" | "duvida" | "outro" | "contestacao";
+  criadoEm: string;
+  estado: "aberto" | "respondido" | "fechado";
+  /** O último pagamento da pessoa na hora do pedido. */
+  pagamento?: { id: string; plano: "mensal" | "anual"; valor: number; pagoEm: string };
+  devolvido?: { em: string; valor: number };
+  msgs: { de: "pessoa" | "equipe" | "sistema"; texto: string; at: string }[];
+  /** Tem resposta que a pessoa ainda não abriu. */
+  novoParaPessoa?: boolean;
 }
 
 export interface Cupom {
@@ -274,6 +293,10 @@ export interface Doc {
   usuarios?: Usuario[];
   /** Só no documento do administrador: a entrada de pessoas novas (cadastro pelo site, preço, convites). */
   venda?: Venda;
+  /** Só no documento do administrador: os pedidos de suporte de todo mundo. */
+  suporte?: Pedido[];
+  /** Quando a pessoa viu (ou pulou) o passo a passo da primeira entrada. */
+  passeioEm?: string;
   /** Só no documento do administrador: a meta do casal (cada um vê só o que guardou para ela). */
   metaCasal?: MetaCasal;
   /** Só no documento do administrador: as contas da casa divididas (quem pagou, quanto cada um deve). */

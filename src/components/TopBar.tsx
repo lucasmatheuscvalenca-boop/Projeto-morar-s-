@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BotaoMenu, Voltar } from "./TopoBotoes";
+import { BotaoAjuda, BotaoMenu, Voltar } from "./TopoBotoes";
 import { Olho } from "./Olho";
 
 /**
@@ -14,6 +14,7 @@ export function TopBar({ titulo, voltar, children }: { titulo: string; /** para 
       <div className="acts">
         {children}
         <Olho />
+        <BotaoAjuda />
         <BotaoMenu />
       </div>
     </header>

@@ -27,7 +27,7 @@ import { Folha } from "./Folha";
 import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
 import { IconCheck, IconChevL, IconChevR, IconMorar, IconWhats } from "./icons";
 import { Olho } from "./Olho";
-import { BotaoMenu } from "./TopoBotoes";
+import { BotaoAjuda, BotaoMenu } from "./TopoBotoes";
 import { Anel, AnelPartes } from "./Anel";
 import { Carteira } from "./Carteira";
 import { IrParaSecao, VerTodas } from "./MesCelular";
@@ -102,6 +102,7 @@ export async function MesView({ mes }: { mes: string }) {
       </div>
       <div className="acts">
         <Olho />
+        <BotaoAjuda />
         <BotaoMenu />
       </div>
     </div>

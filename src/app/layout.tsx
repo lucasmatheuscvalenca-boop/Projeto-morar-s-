@@ -1,7 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, usuarioAtual } from "@/lib/store";
+import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, readDocDe, usuarioAtual } from "@/lib/store";
+import { pedidosAbertos, temRespostaNova } from "@/lib/suporte";
+import { Passeio } from "@/components/Passeio";
+
+/** Contas criadas a partir deste dia veem o passo a passo na primeira entrada (quem já usava o app não é interrompido). */
+const PASSEIO_DESDE = "2026-12-15";
 import { versaoDaFoto } from "@/lib/foto";
 import { COOKIE } from "@/lib/auth";
 import { Nav, Rail } from "@/components/Nav";
@@ -22,6 +27,7 @@ import "./tema-conversa.css";
 import "./mes-celular.css";
 import "./telas-celular.css";
 import "./barra-lateral.css";
+import "./gestao.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
@@ -64,23 +70,34 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // quem se cadastrou e ainda não foi liberado (ou o período acabou) só vê a tela do acesso
   const liberado = !logado || uid === ADMIN || (await situacaoAtual().catch(() => "liberado")) === "liberado";
   const caminho = (await headers()).get("x-mb-path") ?? "";
-  if (!liberado && caminho && !/^\/(acesso|assinar|sair|privacidade|termos|conheca)$/.test(caminho) && !caminho.startsWith("/presente/")) redirect("/acesso");
+  if (!liberado && caminho && !/^\/(acesso|assinar|suporte|sair|privacidade|termos|conheca)$/.test(caminho) && !caminho.startsWith("/presente/")) redirect("/acesso");
   const casca = logado && liberado && !/^\/(conheca|comecar|termos|bem-vindo|assinar)$/.test(caminho) && !caminho.startsWith("/presente/");
   const casa = logado ? await temCasa().catch(() => false) : false;
   // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)
   let perfil = { nome: "Você", foto: null as string | null };
+  // a bolinha do menu: pedidos esperando (para quem cuida do app) ou resposta nova do suporte (para a pessoa)
+  let aviso = 0;
+  // o passo a passo aparece sozinho só na primeira entrada de quem criou a conta depois que ele existe
+  let primeiraVez = false;
   if (logado) {
     const doc = await readDoc().catch(() => null);
-    const nome = doc?.apelido || (uid === ADMIN ? "" : (await listarUsuarios().catch(() => [])).find((u) => u.id === uid)?.nome) || "Você";
+    const eu = uid === ADMIN ? null : (await listarUsuarios().catch(() => [])).find((u) => u.id === uid);
+    const nome = doc?.apelido || eu?.nome || "Você";
+    if (casca) {
+      const central = uid === ADMIN ? doc : await readDocDe(ADMIN).catch(() => null);
+      if (central) aviso = uid === ADMIN ? pedidosAbertos(central).length + (central.usuarios ?? []).filter((u) => u.ativo && u.acesso?.status === "aguardando").length : temRespostaNova(central, uid) ? 1 : 0;
+      primeiraVez = Boolean(eu && doc && !doc.passeioEm && eu.criadoEm >= PASSEIO_DESDE);
+    }
     perfil = { nome, foto: doc?.foto ? `/api/foto?v=${versaoDaFoto(doc.foto.em)}` : null };
   }
   return (
     <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined}>
       <body>
         {/* sem sessão (tela de entrada): sem menu e sem conversa */}
-        {casca && <Nav whatsapp={whatsapp} casa={casa} perfil={perfil} />}
+        {casca && <Nav whatsapp={whatsapp} casa={casa} perfil={perfil} papel={uid === ADMIN ? "admin" : "pessoa"} aviso={aviso} />}
         <div className="app-main">{children}</div>
         {casca && <Rail whatsapp={whatsapp} />}
+        {casca && <Passeio primeiraVez={primeiraVez} />}
         <SwRegister />
         {logado && liberado && <AnelAnimado />}
         <AvisoSemInternet />

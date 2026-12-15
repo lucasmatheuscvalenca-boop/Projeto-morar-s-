@@ -2,7 +2,7 @@
 // quando o Asaas avisa que foi pago, libera o acesso sozinho. A chave fica só no servidor.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { anotarPagamento, precoAnualDe, vendaDe } from "./acesso";
-import { todayISO } from "./dates";
+import { addDays, todayISO } from "./dates";
 import { ADMIN, mutateDe, readDocDe, type Cobranca } from "./store";
 
 const API = "https://api.asaas.com/v3";
@@ -94,4 +94,53 @@ export async function confirmarPagamento(checkoutId: string, hoje = todayISO()):
   if (!marcada) return null;
   await anotarPagamento(marcada.uid, marcada.plano === "anual" ? 12 : 1, hoje);
   return { nome: marcada.nome, plano: marcada.plano, valor: marcada.valor };
+}
+
+/** Tira do acesso o período de uma cobrança devolvida (uma vez só por cobrança). Devolve se mexeu. */
+export async function desfazerPagamento(checkoutId: string, hoje = todayISO()): Promise<boolean> {
+  return mutateDe(ADMIN, (d) => {
+    const c = d.venda?.cobrancas?.find((x) => x.id === checkoutId);
+    if (!c || !c.pagoEm || c.devolvidoEm) return false;
+    c.devolvidoEm = hoje;
+    const u = d.usuarios?.find((x) => x.id === c.uid);
+    if (u?.acesso?.ate && (u.acesso.status === "ativa" || u.acesso.status === "cancelada")) {
+      const ate = addDays(u.acesso.ate, c.plano === "anual" ? -365 : -30);
+      // sobrou período pago (pagou duas vezes, por exemplo): só encurta; senão, o acesso acaba hoje
+      u.acesso = ate > hoje ? { ...u.acesso, ate } : { ...u.acesso, status: "cancelada", ate: addDays(hoje, -1) };
+    }
+    return true;
+  });
+}
+
+/**
+ * Devolve o dinheiro de uma página de pagamento: acha as cobranças dela no Asaas e pede o estorno
+ * (o parcelado é estornado inteiro, de uma vez). O acesso é ajustado em seguida.
+ */
+export async function estornar(checkoutId: string, motivo: string, hoje = todayISO()): Promise<{ ok: true; valor: number } | { erro: string }> {
+  const doc = await readDocDe(ADMIN);
+  const chave = vendaDe(doc).asaas?.chave;
+  const c = doc.venda?.cobrancas?.find((x) => x.id === checkoutId);
+  if (!chave) return { erro: "O pagamento pelo Asaas não está ligado." };
+  if (!c?.pagoEm) return { erro: "Não achei esse pagamento." };
+  if (c.devolvidoEm) return { erro: "Esse pagamento já foi devolvido." };
+  const cab = { "Content-Type": "application/json", "User-Agent": "meu-banqueiro", access_token: chave };
+  const falha = (j: { errors?: { description?: string }[] }, status: number) => (j.errors ?? []).map((e) => e.description).filter(Boolean).join(" ").slice(0, 300) || `o Asaas respondeu ${status}`;
+  try {
+    const r = await fetch(`${API}/payments?checkoutSession=${encodeURIComponent(checkoutId)}&limit=100`, { headers: cab, signal: AbortSignal.timeout(15_000) });
+    const j = (await r.json().catch(() => ({}))) as { data?: { id?: string; status?: string; installment?: string | null }[]; errors?: { description?: string }[] };
+    if (!r.ok) return { erro: `Não consegui consultar o pagamento: ${falha(j, r.status)}` };
+    const pagas = (j.data ?? []).filter((p) => p.id && (p.status === "RECEIVED" || p.status === "CONFIRMED"));
+    if (!pagas.length) return { erro: "O Asaas não tem cobrança paga para devolver nessa página (pode já ter sido devolvida por lá)." };
+    const parcelamento = pagas.find((p) => p.installment)?.installment;
+    const alvos = parcelamento ? [`${API}/installments/${encodeURIComponent(parcelamento)}/refund`] : pagas.map((p) => `${API}/payments/${encodeURIComponent(p.id!)}/refund`);
+    for (const url of alvos) {
+      const e = await fetch(url, { method: "POST", headers: cab, body: JSON.stringify({ description: motivo.slice(0, 200) }), signal: AbortSignal.timeout(20_000) });
+      const ej = (await e.json().catch(() => ({}))) as { errors?: { description?: string }[] };
+      if (!e.ok) return { erro: `O Asaas não aceitou a devolução: ${falha(ej, e.status)}` };
+    }
+  } catch {
+    return { erro: "Não consegui falar com o Asaas agora. Tente de novo em instantes." };
+  }
+  await desfazerPagamento(checkoutId, hoje);
+  return { ok: true, valor: c.valor };
 }

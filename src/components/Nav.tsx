@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { SairLink } from "./Sair";
-import { IconAgenda, IconAjustes, IconBusca, IconCamera, IconCasa, IconChevL, IconChevR, IconContas, IconFechar, IconMes, IconMorar, IconPlano, IconPontos, IconResumo, IconSair } from "./icons";
+import { IconAgenda, IconAjustes, IconBusca, IconCamera, IconCasa, IconChevL, IconChevR, IconContas, IconFechar, IconGestao, IconSuporte, IconMes, IconMorar, IconPlano, IconPontos, IconResumo, IconSair, IconAjuda } from "./icons";
 import { marcarTela } from "./TopoBotoes";
 import { Lancar } from "./Lancar";
 import { Logo } from "./Marca";
@@ -100,7 +100,7 @@ function focarCaixa(d: HTMLDialogElement | null) {
  * Navegação do app. Celular em pé: abas embaixo. Celular deitado: abas na lateral.
  * iPad deitado e computador: menu lateral. A conversa abre numa folha (ou fica fixa à direita nas telas largas).
  */
-export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", foto: null } }: { whatsapp?: boolean; /** mostra "Contas da casa" (quando há duas pessoas) */ casa?: boolean; perfil?: Perfil }) {
+export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", foto: null }, papel = null, aviso = 0 }: { /** admin vê "Gestão"; quem usa o app vê "Suporte" */ papel?: "admin" | "pessoa" | null; /** quantos itens esperam por ela ali (a bolinha) */ aviso?: number; whatsapp?: boolean; /** mostra "Contas da casa" (quando há duas pessoas) */ casa?: boolean; perfil?: Perfil }) {
   const path = usePathname() || "/";
   const dlg = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
@@ -111,7 +111,12 @@ export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", f
   const [atalho, setAtalho] = useState<string | null>(null);
   // o nome de cada item quando o menu está recolhido (só os ícones): aparece ao lado, ao passar o mouse
   const [dica, setDica] = useState<{ texto: string; top: number } | null>(null);
-  const mais = MAIS.filter((it) => casa || it.href !== "/casa");
+  const extra: Item | null =
+    papel === "admin" ? { href: "/gestao", label: "Gestão", icon: <IconGestao />, match: (p) => p.startsWith("/gestao") }
+    : papel === "pessoa" ? { href: "/suporte", label: "Suporte", icon: <IconSuporte />, match: (p) => p.startsWith("/suporte") }
+    : null;
+  const bola = (it: Item) => (extra && it.href === extra.href && aviso > 0 ? <b className="g-bola" aria-label={`${aviso} esperando`}>{aviso}</b> : null);
+  const mais = [...MAIS.filter((it) => (casa || it.href !== "/casa") && it.href !== AJUSTES.href), ...(extra ? [extra] : []), AJUSTES];
   const organizar = mais.filter((it) => it.href !== AJUSTES.href);
   // cada troca de tela conta para a seta de voltar; e o menu "⋯" fecha ao trocar
   useEffect(() => {
@@ -207,7 +212,7 @@ export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", f
   const link = (it: Item) => (
     <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} aria-current={it.match(path) ? "page" : undefined} data-dica={it.label}>
       {it.icon}
-      <span className="rot">{it.label}</span>
+      <span className="rot">{it.label}{bola(it)}</span>
     </Link>
   );
 
@@ -246,6 +251,10 @@ export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", f
           {organizar.map(link)}
         </nav>
         <div className="side-pe">
+          <a href="#como-usar" role="button" className="ajuda-lado" data-dica="Como usar" onClick={(e) => { e.preventDefault(); window.dispatchEvent(new Event("mb:passeio")); }}>
+            <IconAjuda />
+            <span className="rot">Como usar</span>
+          </a>
           {link(AJUSTES)}
           <details className="side-perfil" ref={perfilMenu}>
             <summary data-dica={perfil.nome} aria-label={`${perfil.nome}: perfil e sair`}>
@@ -322,7 +331,7 @@ export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", f
             {mais.map((it) => (
               <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} onClick={() => menu.current?.close()}>
                 {it.icon}
-                <span>{it.label}</span>
+                <span>{it.label}{bola(it)}</span>
                 <IconChevR />
               </Link>
             ))}

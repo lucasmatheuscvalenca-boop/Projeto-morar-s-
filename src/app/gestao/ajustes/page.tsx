@@ -1,0 +1,78 @@
+// Gestão · preço, pagamento, cupons e convites (o que antes ficava dentro dos Ajustes).
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { apagarConviteAction, apagarCupomAction, criarConviteAction } from "@/app/acesso-actions";
+import { AsaasForm, CupomForm, VendaForm } from "@/app/ajustes/forms";
+import { Copiar } from "@/components/Copiar";
+import { TopBar } from "@/components/TopBar";
+import { CUPOM_DIAS, limiteDoCupom, precoAnualDe, vendaDe } from "@/lib/acesso";
+import { todayISO } from "@/lib/dates";
+import { ADMIN, readDocDe, usuarioAtual } from "@/lib/store";
+
+export const metadata = { title: "Preço e cupons · Meu Banqueiro" };
+export const dynamic = "force-dynamic";
+
+export default async function GestaoAjustes() {
+  if ((await usuarioAtual()) !== ADMIN) redirect("/");
+  const doc = await readDocDe(ADMIN);
+  const h = await headers();
+  const origem = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? h.get("x-forwarded-host") ?? h.get("host") ?? "meubanqueiro.com"}`;
+  const hojeISO = todayISO();
+  const venda = vendaDe(doc);
+  const pessoas = doc.usuarios ?? [];
+  const cupons = venda.cupons ?? [];
+  const semCupom = [{ id: "admin", nome: doc.apelido || "Eu" }, ...pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))].filter((x) => !cupons.some((c) => c.de === x.id));
+  const convites = (venda.convites ?? []).filter((c) => !c.usadoPor && c.ate >= hojeISO);
+  const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
+  return (
+    <main className="wrap g-tela">
+      <TopBar titulo="Preço e cupons" voltar="/gestao" />
+      <div className="g-acoes g-cfg" id="entrada">
+            <b>Quem chega pelo site</b>
+            <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Você recebe um aviso e libera aqui em cima. Com um convite, a pessoa entra na hora com os dias grátis.</div>
+            <VendaForm modo={venda.modo} preco={venda.preco} precoAnual={precoAnualDe(venda)} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} contato={venda.contato ?? ""} />
+            <b>Pagamento pelo site (Asaas)</b>
+            <div className="muted">{venda.asaas?.chave ? "Ligado: a pessoa escolhe mensal ou anual, paga por Pix ou cartão, e o acesso abre sozinho. Você recebe um aviso." : "Desligado. Com a chave do Asaas, a pessoa paga pelo site e o acesso abre sozinho."}</div>
+            <AsaasForm ligado={Boolean(venda.asaas?.chave)} />
+            {venda.asaas?.token && (
+              <div className="stack" style={{ gap: 6 }}>
+                <div className="muted">No Asaas, em Integrações → Webhooks, crie um aviso com o endereço e o token abaixo. Marque o evento de checkout pago e, em Cobranças, os de estorno e de chargeback (para devolução e contestação aparecerem aqui).</div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <Copiar texto={`${origem}/api/asaas`} rotulo="Copiar o endereço" />
+                  <Copiar texto={venda.asaas.token} rotulo="Copiar o token" />
+                </div>
+              </div>
+            )}
+            <b>Cupons de presente</b>
+            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e entra na hora com {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
+            {cupons.map((c) => (
+              <div key={c.codigo} className="stack" style={{ gap: 6 }}>
+                <div><b>{c.nome}</b> <span className="muted">· {c.usos.length} de {limiteDoCupom(c)} usados</span></div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <Copiar texto={`${origem}/presente/${c.codigo}`} rotulo="Copiar o link" />
+                  <a className="btn small" href={`https://wa.me/?text=${encodeURIComponent(textoDoPresente(c.codigo))}`} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
+                  <a className="btn small" href={`/presente/${c.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
+                  <form action={apagarCupomAction}><input type="hidden" name="codigo" value={c.codigo} /><button className="btn small">Apagar</button></form>
+                </div>
+              </div>
+            ))}
+            {semCupom.length > 0 && <CupomForm pessoas={semCupom} />}
+            <b>Convites</b>
+            {convites.length === 0 && <div className="muted">Nenhum convite aberto.</div>}
+            {convites.map((c) => (
+              <div key={c.codigo} className="stack" style={{ gap: 6 }}>
+                <div>{c.nota ? <b>{c.nota}</b> : "Convite"} <span className="muted">· vale até {c.ate.slice(8, 10)}/{c.ate.slice(5, 7)}</span></div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <Copiar texto={`${origem}/comecar?convite=${c.codigo}`} rotulo="Copiar o link" />
+                  <form action={apagarConviteAction}><input type="hidden" name="codigo" value={c.codigo} /><button className="btn small">Apagar</button></form>
+                </div>
+              </div>
+            ))}
+            <form action={criarConviteAction} className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "end" }}>
+              <label className="field" style={{ flex: "1 1 160px" }}><span>Para quem é (só para você lembrar)</span><input className="input" name="nota" maxLength={40} autoComplete="off" placeholder="ex.: Ana" /></label>
+              <button className="btn">Criar convite</button>
+            </form>
+          </div>
+    </main>
+  );
+}

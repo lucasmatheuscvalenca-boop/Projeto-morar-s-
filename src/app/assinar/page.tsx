@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function Assinar({ searchParams }: { searchParams: Promise<{ volta?: string }> }) {
   const uid = await usuarioAtual();
   if (uid === BLOQUEADO) redirect("/login");
-  if (uid === ADMIN) redirect("/ajustes#pessoas");
+  if (uid === ADMIN) redirect("/gestao");
   const admin = await readDocDe(ADMIN);
   const eu = (admin.usuarios ?? []).find((u) => u.id === uid);
   // quem foi criado à mão não paga por aqui
