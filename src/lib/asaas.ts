@@ -79,21 +79,25 @@ export async function avisoEhDoAsaas(recebido: string | null): Promise<boolean> 
 }
 
 /**
- * O Asaas avisou que um checkout foi pago: libera a pessoa (30 dias, ou um ano) uma vez só.
+ * O Asaas avisou que um checkout foi pago (conta uma vez só). Renovação: soma o período na hora.
+ * Primeiro pagamento de quem criou a conta sem cupom: fica anotado e espera a conferência de quem cuida do app (`conferir`).
  * Devolve quem pagou, ou null se a cobrança não é nossa ou já tinha sido contada.
  */
-export async function confirmarPagamento(checkoutId: string, hoje = todayISO()): Promise<{ nome: string; plano: Plano; valor: number } | null> {
+export async function confirmarPagamento(checkoutId: string, hoje = todayISO()): Promise<{ nome: string; plano: Plano; valor: number; conferir: boolean } | null> {
   const marcada = await mutateDe(ADMIN, (d) => {
     const c = d.venda?.cobrancas?.find((x) => x.id === checkoutId);
     if (!c || c.pagoEm) return null;
     const u = d.usuarios?.find((x) => x.id === c.uid);
     if (!u) return null;
     c.pagoEm = hoje;
-    return { uid: c.uid, nome: u.nome, plano: c.plano, valor: c.valor };
+    const conferir = u.acesso?.status === "pagar";
+    // pagou duas vezes antes da conferência: os períodos somam
+    if (conferir) u.acesso = { ...u.acesso!, pagou: { em: hoje, meses: (u.acesso!.pagou?.meses ?? 0) + (c.plano === "anual" ? 12 : 1) } };
+    return { uid: c.uid, nome: u.nome, plano: c.plano, valor: c.valor, conferir };
   });
   if (!marcada) return null;
-  await anotarPagamento(marcada.uid, marcada.plano === "anual" ? 12 : 1, hoje);
-  return { nome: marcada.nome, plano: marcada.plano, valor: marcada.valor };
+  if (!marcada.conferir) await anotarPagamento(marcada.uid, marcada.plano === "anual" ? 12 : 1, hoje);
+  return { nome: marcada.nome, plano: marcada.plano, valor: marcada.valor, conferir: marcada.conferir };
 }
 
 /** Tira do acesso o período de uma cobrança devolvida (uma vez só por cobrança). Devolve se mexeu. */
@@ -103,6 +107,12 @@ export async function desfazerPagamento(checkoutId: string, hoje = todayISO()): 
     if (!c || !c.pagoEm || c.devolvidoEm) return false;
     c.devolvidoEm = hoje;
     const u = d.usuarios?.find((x) => x.id === c.uid);
+    // devolvido antes da conferência: o pagamento deixa de esperar a liberação
+    if (u?.acesso?.status === "pagar" && u.acesso.pagou) {
+      const meses = u.acesso.pagou.meses - (c.plano === "anual" ? 12 : 1);
+      const { pagou: _, ...resto } = u.acesso;
+      u.acesso = meses > 0 ? { ...resto, pagou: { ...u.acesso.pagou, meses } } : resto;
+    }
     if (u?.acesso?.ate && (u.acesso.status === "ativa" || u.acesso.status === "cancelada")) {
       const ate = addDays(u.acesso.ate, c.plano === "anual" ? -365 : -30);
       // sobrou período pago (pagou duas vezes, por exemplo): só encurta; senão, o acesso acaba hoje

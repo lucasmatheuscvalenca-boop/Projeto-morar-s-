@@ -96,6 +96,8 @@ export interface Acesso {
   origem: "site" | "convite" | "cupom";
   /** O último pagamento anotado. */
   pagoEm?: string;
+  /** O primeiro pagamento chegou e espera a conferência de quem cuida do app (o acesso só abre depois dela). */
+  pagou?: { em: string; meses: number };
 }
 
 export interface Cobranca {

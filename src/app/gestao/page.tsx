@@ -2,10 +2,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { apagarPessoaAction, ativarPessoaAction } from "@/app/actions";
-import { cortesiaPessoaAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
+import { conferiPagamentoAction, cortesiaPessoaAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
 import { NovaPessoaForm, SenhaPessoaForm, WhatsappPessoaForm } from "@/app/ajustes/forms";
 import { TopBar } from "@/components/TopBar";
-import { diasRestantes, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
+import { CUPOM_DIAS, diasRestantes, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
 import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
@@ -29,16 +29,19 @@ export default async function Gestao() {
   const pedidos = pedidosAbertos(doc);
   const teto = tetoPorPessoa(doc);
   const vivas = todas.filter((u) => u.ativo);
-  const semPagar = vivas.filter((u) => u.acesso?.status === "pagar");
+  // pagou pelo site e espera você conferir se o dinheiro caiu
+  const pagaram = vivas.filter((u) => u.acesso?.status === "pagar" && u.acesso.pagou);
+  const semPagar = vivas.filter((u) => u.acesso?.status === "pagar" && !u.acesso.pagou);
+  const diasDe = (u: Usuario) => (u.acesso?.origem === "cupom" ? Math.max(CUPOM_DIAS, venda.diasGratis) : venda.diasGratis);
   const esperando = vivas.filter((u) => u.acesso?.status === "aguardando");
   const venceu = vivas.filter((u) => u.acesso && u.acesso.status !== "pagar" && u.acesso.status !== "aguardando" && situacao(u, hoje) === "vencido");
   const estaSemana = vivas.filter((u) => {
     const d = diasRestantes(u, hoje);
     return (u.acesso?.status === "teste" || u.acesso?.status === "ativa") && situacao(u, hoje) === "liberado" && d != null && d <= 7;
   });
-  const urgentes = new Set([...semPagar, ...esperando, ...venceu, ...estaSemana].map((u) => u.id));
+  const urgentes = new Set([...pagaram, ...semPagar, ...esperando, ...venceu, ...estaSemana].map((u) => u.id));
   const certo = todas.filter((u) => !urgentes.has(u.id));
-  const precisa = pedidos.length + esperando.length + venceu.length + semPagar.length;
+  const precisa = pedidos.length + pagaram.length + esperando.length + venceu.length + semPagar.length;
   const usouMuito = (u: Usuario) => teto > 0 && usoDaPessoa(doc, u.id, hoje) >= teto;
 
   const acoes = (p: Usuario) => (
@@ -46,7 +49,7 @@ export default async function Gestao() {
       <div className="muted">Entra com {p.login}{p.cupom ? ` · veio pelo cupom ${p.cupom}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
       {p.acesso && (
         <div className="g-botoes">
-          <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">{p.acesso.status === "aguardando" ? `Liberar com ${venda.diasGratis} dias grátis` : `Dar mais ${venda.diasGratis} dias grátis`}</button></form>
+          <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">{p.acesso.status === "aguardando" ? `Liberar com ${diasDe(p)} dias grátis` : `Dar ${venda.diasGratis} dias grátis`}</button></form>
           <form action={pagamentoPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Pagou: mais 30 dias</button></form>
           <form action={cortesiaPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Sem prazo (cortesia)</button></form>
         </div>
@@ -98,7 +101,8 @@ export default async function Gestao() {
               <span className="g-chip">Responder</span>
             </Link>
           ))}
-          {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar</button></form>))}
+          {pagaram.map((p) => linha(p, <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Conferi, liberar</button></form>))}
+          {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
           {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}
           {semPagar.map((p) => linha(p, cobrar(p, "Lembrar", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. A sua conta está criada, falta só escolher o plano para começar: ${base}/assinar`)))}
         </section>

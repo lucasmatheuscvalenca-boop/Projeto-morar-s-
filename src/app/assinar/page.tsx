@@ -30,11 +30,19 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   const dias = diasRestantes(eu, hoje);
   const nome = eu.nome.split(" ")[0];
   const novo = eu.acesso.status === "pagar";
+  // o primeiro pagamento chegou: falta a conferência de quem cuida do app
+  const conferindo = novo && Boolean(eu.acesso.pagou);
   return (
     <div className="site s-meio">
       <main className="s-cartao s-assinar">
         <Logo altura={28} />
-        {voltou && pagouAgora ? (
+        {conferindo ? (
+          <>
+            <h1>Pagamento recebido. Obrigado, {nome}!</h1>
+            <p>Estamos conferindo e liberando o seu acesso, normalmente no mesmo dia. Depois é só abrir esta página de novo: ela vira o seu passo a passo.</p>
+            <a href="/acesso" className="s-btn claro" style={{ marginTop: 24, width: "100%" }}>Já fui liberado? Atualizar</a>
+          </>
+        ) : voltou && pagouAgora ? (
           <>
             <h1>Pagamento recebido. Obrigado, {nome}!</h1>
             <p>Seu acesso está liberado até {eu.acesso.ate!.slice(8, 10)}/{eu.acesso.ate!.slice(5, 7)}/{eu.acesso.ate!.slice(0, 4)}.</p>
@@ -43,7 +51,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
         ) : voltou ? (
           <>
             <h1>Estamos conferindo o seu pagamento.</h1>
-            <p>O Pix costuma confirmar em menos de um minuto. O cartão pode levar um pouco mais. Assim que cair, seu acesso abre sozinho.</p>
+            <p>O Pix costuma confirmar em menos de um minuto. O cartão pode levar um pouco mais. {novo ? "Assim que cair, conferimos e liberamos o seu acesso." : "Assim que cair, seu acesso abre sozinho."}</p>
             <a href="/assinar?volta=pago" className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>Atualizar</a>
             <a href="/assinar" className="s-sair">Escolher de novo</a>
           </>
@@ -56,8 +64,8 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
         ) : (
           <>
             <h1>{novo ? `${nome}, escolha o seu plano.` : liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
-            <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Assim que o pagamento cair, você já começa a usar." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
-            <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} />
+            <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Depois do pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
+            <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} novo={novo} />
           </>
         )}
         <a href={liberado ? "/" : "/sair"} className="s-sair">{liberado ? "Agora não" : "Sair"}</a>

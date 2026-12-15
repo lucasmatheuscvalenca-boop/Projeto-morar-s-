@@ -98,8 +98,8 @@ export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string
   const a = u.acesso;
   if (!a) return "sem prazo";
   const dia = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-  if (a.status === "aguardando") return "esperando liberação";
-  if (a.status === "pagar") return "criou a conta, falta pagar";
+  if (a.status === "aguardando") return a.origem === "cupom" ? "veio por cupom, esperando liberação" : "esperando liberação";
+  if (a.status === "pagar") return a.pagou ? "pagou, falta você conferir e liberar" : "criou a conta, falta pagar";
   if (a.status === "cortesia") return "cortesia, sem prazo";
   const venceu = situacao(u, hoje) === "vencido";
   if (a.status === "teste") return venceu ? `grátis acabou em ${dia(a.ate!)}` : `grátis até ${dia(a.ate!)}`;
@@ -127,7 +127,8 @@ export async function liberarComTeste(id: string, hoje = todayISO()): Promise<vo
   await mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === id);
     if (!u) return;
-    const dias = vendaDe(d).diasGratis;
+    // quem veio por cupom ganha o mês de presente, contado a partir da liberação
+    const dias = u.acesso?.origem === "cupom" ? Math.max(CUPOM_DIAS, vendaDe(d).diasGratis) : vendaDe(d).diasGratis;
     u.acesso = { status: "teste", ate: addDays(hoje, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site" };
   });
 }
@@ -140,6 +141,17 @@ export async function anotarPagamento(id: string, meses = 1, hoje = todayISO()):
     const base = u.acesso?.ate && u.acesso.ate > hoje ? u.acesso.ate : hoje;
     u.acesso = { status: "ativa", ate: addDays(base, meses >= 12 ? 365 : 30 * Math.max(1, meses)), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje };
   });
+}
+
+/** O primeiro pagamento foi conferido: abre o acesso pelo período pago, contado a partir de hoje. Devolve se liberou. */
+export async function liberarPagamentoConferido(id: string, hoje = todayISO()): Promise<boolean> {
+  const meses = await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === id);
+    return u?.acesso?.status === "pagar" && u.acesso.pagou ? u.acesso.pagou.meses : null;
+  });
+  if (meses == null) return false;
+  await anotarPagamento(id, meses, hoje);
+  return true;
 }
 
 /** Deixa a pessoa sem prazo (presente, família). */

@@ -78,8 +78,8 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
       </div>
 
       <div className="s-etapa" hidden={passo !== 3}>
-        <h2>{direto || comCupom ? "Tudo certo. Vamos começar?" : pagar ? "Tudo certo. Falta escolher o plano." : "Tudo certo. Peça o seu acesso."}</h2>
-        <p className="ajuda">Passo 4 de 4. {direto || comCupom ? "Seu acesso abre agora." : pagar ? "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual." : "Estamos liberando as contas aos poucos. Você recebe o acesso assim que a sua for liberada."}</p>
+        <h2>{convite ? "Tudo certo. Vamos começar?" : direto || comCupom ? "Tudo certo. Peça o seu acesso." : "Tudo certo. Falta escolher o plano."}</h2>
+        <p className="ajuda">Passo 4 de 4. {convite ? "Seu acesso abre agora." : direto || comCupom ? "Liberamos o seu acesso normalmente no mesmo dia, e o mês grátis só começa a contar depois disso." : "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual. Depois do pagamento, liberamos o seu acesso."}</p>
         <div className="s-resumo">
           <div><span>Nome</span><b>{nome.trim()}</b></div>
           <div><span>WhatsApp</span><b>{zap}</b></div>
@@ -88,7 +88,7 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
           {pagar && !comCupom ? <><div><span>Mensal</span><b>R$ {preco}</b></div><div><span>Anual, com desconto</span><b>R$ {anual}</b></div></> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
         </div>
         {podeCupom && (temCupom ? (
-          <label className="s-campo" style={{ marginTop: 14 }}>Cupom de presente<input name="cupom" value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="o nome que veio no convite" /><small>Com um cupom que vale, você entra com 1 mês grátis.</small></label>
+          <label className="s-campo" style={{ marginTop: 14 }}>Cupom de presente<input name="cupom" value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="o nome que veio no convite" /><small>Com um cupom que vale, você ganha 1 mês grátis.</small></label>
         ) : (
           <button type="button" className="s-tem-cupom" onClick={() => setTemCupom(true)}>Tenho um cupom de presente</button>
         ))}

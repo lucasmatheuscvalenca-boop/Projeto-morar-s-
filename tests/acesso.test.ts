@@ -28,15 +28,15 @@ async function libs() {
 }
 
 describe("cadastro pelo site", () => {
-  test("sem convite: a conta nasce esperando a liberação, e o número ainda não fala com o bot", async () => {
+  test("sem cupom nem convite: a conta nasce fechada até pagar, e o número ainda não fala com o bot", async () => {
     const L = await libs();
     const n = numero();
     const r = await L.cadastrar({ nome: "Ana Teste", whatsapp: `(11) 9${n.slice(3, 7)}-${n.slice(7)}`, senha: "senha-da-ana-123" }, HOJE);
     assert.ok(r.usuario, r.erro);
-    assert.equal(r.usuario!.acesso?.status, "aguardando");
+    assert.equal(r.usuario!.acesso?.status, "pagar");
     assert.equal(r.usuario!.login, `55${n}`);
     assert.equal(r.usuario!.whatsapp, undefined);
-    assert.equal(L.situacao(r.usuario!, HOJE), "aguardando");
+    assert.equal(L.situacao(r.usuario!, HOJE), "vencido");
   });
 
   test("o mesmo número não cria duas contas (com ou sem o 9, com ou sem o 55)", async () => {
@@ -74,14 +74,14 @@ describe("cadastro pelo site", () => {
     assert.equal(r.usuario!.acesso?.ate, "2027-01-14");
     assert.equal(r.usuario!.acesso?.origem, "convite");
     const de_novo = await L.cadastrar({ nome: "Fred", whatsapp: numero(), senha: "senha-do-fred-123", convite: codigo }, HOJE);
-    assert.equal(de_novo.usuario!.acesso?.status, "aguardando");
+    assert.equal(de_novo.usuario!.acesso?.status, "pagar");
   });
 
   test("convite vencido ou inventado não libera", async () => {
     const L = await libs();
     const codigo = await L.criarConvite("", "2026-11-01");
-    assert.equal((await L.cadastrar({ nome: "Gil", whatsapp: numero(), senha: "senha-do-gil-1234", convite: codigo }, HOJE)).usuario!.acesso?.status, "aguardando");
-    assert.equal((await L.cadastrar({ nome: "Hugo", whatsapp: numero(), senha: "senha-do-hugo-123", convite: "inventado" }, HOJE)).usuario!.acesso?.status, "aguardando");
+    assert.equal((await L.cadastrar({ nome: "Gil", whatsapp: numero(), senha: "senha-do-gil-1234", convite: codigo }, HOJE)).usuario!.acesso?.status, "pagar");
+    assert.equal((await L.cadastrar({ nome: "Hugo", whatsapp: numero(), senha: "senha-do-hugo-123", convite: "inventado" }, HOJE)).usuario!.acesso?.status, "pagar");
   });
 
   test("modo fechado: sem convite não cria conta; modo automático: cria a conta, mas só usa depois de pagar (grátis é só com cupom)", async () => {
@@ -108,8 +108,15 @@ describe("cadastro pelo site", () => {
     await L.mutateDe(L.ADMIN, (d: any) => {
       for (let i = antes; i < L.MAX_NA_FILA; i++) d.usuarios.push({ id: `ufila${i}`, nome: "Fila", login: `5511800${String(10000 + i)}`, senha: { salt: "", hash: "" }, criadoEm: "", ativo: true, versao: 1, acesso: { status: "aguardando", desde: "", origem: "site" } });
     });
-    assert.match((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123" }, HOJE)).erro ?? "", /Tente de novo amanhã/);
-    await L.mutateDe(L.ADMIN, (d: any) => { d.usuarios = d.usuarios.filter((u: any) => !u.id.startsWith("ufila")); });
+    // quem espera liberação é quem vem por cupom; sem cupom a pessoa vai direto para o pagamento e não entra na fila
+    await L.criarCupom(L.ADMIN, "Fila Teste");
+    try {
+      assert.match((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123", cupom: "filateste" }, HOJE)).erro ?? "", /Tente de novo amanhã/);
+      assert.equal((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123" }, HOJE)).usuario!.acesso?.status, "pagar");
+    } finally {
+      await L.apagarCupom("filateste");
+      await L.mutateDe(L.ADMIN, (d: any) => { d.usuarios = d.usuarios.filter((u: any) => !u.id.startsWith("ufila")); });
+    }
   });
 });
 
@@ -247,15 +254,24 @@ describe("cupom de presente", () => {
     assert.ok((await L.criarCupom(L.ADMIN, " ")).erro);
   });
 
-  test("quem entra pelo cupom é liberado na hora com um mês grátis, e o uso fica anotado", async () => {
+  test("quem entra pelo cupom espera a liberação; liberado, ganha um mês grátis a partir desse dia, e o uso fica anotado", async () => {
     const L = await libs();
     const n = numero();
     const r = await L.cadastrar({ nome: "Bia Teste", whatsapp: n, senha: "senha-da-bia-123", cupom: "LiaPresente" }, HOJE);
     assert.ok(r.usuario, r.erro);
-    assert.equal(r.usuario!.acesso?.status, "teste");
+    assert.equal(r.usuario!.acesso?.status, "aguardando");
     assert.equal(r.usuario!.acesso?.origem, "cupom");
-    assert.equal(r.usuario!.acesso?.ate, "2027-01-14");
+    assert.equal(r.usuario!.acesso?.ate, undefined);
+    assert.equal(L.situacao(r.usuario!, HOJE), "aguardando");
     assert.equal(r.usuario!.cupom, "liapresente");
+    // o mês conta do dia da liberação (aqui, 3 dias depois), mesmo com os dias grátis da casa menores
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), diasGratis: 7 }; });
+    await L.liberarComTeste(r.usuario!.id, "2026-12-18");
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), diasGratis: 30 }; });
+    const livre = (await L.listarUsuarios(true)).find((u: any) => u.id === r.usuario!.id)!;
+    assert.equal(livre.acesso?.status, "teste");
+    assert.equal(livre.acesso?.origem, "cupom");
+    assert.equal(livre.acesso?.ate, "2027-01-17");
     const v = L.vendaDe(await L.readDocDe(L.ADMIN));
     assert.deepEqual(v.cupons!.find((c) => c.codigo === "liapresente")!.usos.map((u) => u.id), [r.usuario!.id]);
   });
@@ -286,13 +302,47 @@ describe("cupom de cada pessoa", () => {
     assert.equal((await L.criarCupom(dona.id, "Duda Teste")).codigo, "dudateste");
     for (let i = 0; i < 3; i++) {
       const r = await L.cadastrar({ nome: `Amiga ${i}`, whatsapp: numero(), senha: "senha-da-amiga-123", cupom: "dudateste" }, HOJE);
-      assert.equal(r.usuario!.acesso?.status, "teste");
+      assert.equal(r.usuario!.acesso?.status, "aguardando");
     }
     const c = L.vendaDe(await L.readDocDe(L.ADMIN)).cupons!.find((x) => x.codigo === "dudateste")!;
     assert.equal(L.vagasDoCupom(c), 0);
     const quarta = await L.cadastrar({ nome: "Quarta Teste", whatsapp: numero(), senha: "senha-da-quarta-123", cupom: "dudateste" }, HOJE);
     assert.equal(quarta.usuario, undefined);
     assert.match(quarta.erro!, /cupom/);
+  });
+});
+
+describe("primeiro pagamento espera a conferência", () => {
+  test("quem criou a conta sem cupom paga, continua fechado, e só abre quando o pagamento é conferido", async () => {
+    const L = await libs();
+    const A = await import("../src/lib/asaas");
+    const u = (await L.cadastrar({ nome: "Nova Teste", whatsapp: numero(), senha: "senha-da-nova-123" }, HOJE)).usuario!;
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), cobrancas: [...(L.vendaDe(d).cobrancas ?? []), { id: "chk_conf_1", uid: u.id, plano: "mensal", valor: 29.9, criadoEm: new Date().toISOString() }, { id: "chk_conf_2", uid: u.id, plano: "mensal", valor: 29.9, criadoEm: new Date().toISOString() }] }; });
+    const pago = await A.confirmarPagamento("chk_conf_1", HOJE);
+    assert.deepEqual(pago, { nome: "Nova Teste", plano: "mensal", valor: 29.9, conferir: true });
+    const ler = async () => (await L.listarUsuarios(true)).find((x: any) => x.id === u.id)!;
+    let agora = await ler();
+    assert.equal(agora.acesso?.status, "pagar");
+    assert.deepEqual(agora.acesso?.pagou, { em: HOJE, meses: 1 });
+    assert.equal(L.situacao(agora, HOJE), "vencido");
+    assert.equal(L.resumoDoAcesso(agora, HOJE), "pagou, falta você conferir e liberar");
+    // o mesmo aviso de novo não conta duas vezes
+    assert.equal(await A.confirmarPagamento("chk_conf_1", HOJE), null);
+    // devolvido antes da conferência: volta a faltar pagar, e não há o que liberar
+    assert.equal(await A.desfazerPagamento("chk_conf_1", HOJE), true);
+    agora = await ler();
+    assert.equal(agora.acesso?.pagou, undefined);
+    assert.equal(await L.liberarPagamentoConferido(u.id, HOJE), false);
+    // paga de novo; conferido dois dias depois, os 30 dias contam da liberação
+    await A.confirmarPagamento("chk_conf_2", HOJE);
+    assert.equal(await L.liberarPagamentoConferido(u.id, "2026-12-17"), true);
+    agora = await ler();
+    assert.equal(agora.acesso?.status, "ativa");
+    assert.equal(agora.acesso?.ate, "2027-01-16");
+    assert.equal(agora.acesso?.pagou, undefined);
+    assert.equal(L.situacao(agora, "2026-12-17"), "liberado");
+    // liberar de novo não soma outro mês
+    assert.equal(await L.liberarPagamentoConferido(u.id, "2026-12-17"), false);
   });
 });
 
@@ -358,7 +408,7 @@ describe("pagamento pelo Asaas", () => {
 
     assert.equal(await A.confirmarPagamento("chk_de_outro_lugar", HOJE), null);
     const pago = await A.confirmarPagamento("chk_teste_1", HOJE);
-    assert.deepEqual(pago, { nome: "Paga Teste", plano: "anual", valor: 249 });
+    assert.deepEqual(pago, { nome: "Paga Teste", plano: "anual", valor: 249, conferir: false });
     const depois = (await L.listarUsuarios(true)).find((x) => x.id === u.id)!;
     assert.equal(depois.acesso?.status, "ativa");
     // o ano pago começa depois dos 30 dias grátis: 14/01/2027 + 365

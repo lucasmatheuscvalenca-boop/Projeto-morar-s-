@@ -1,4 +1,4 @@
-// Os avisos do Asaas: quando um pagamento cai, o acesso da pessoa é liberado e quem cuida do app recebe um aviso.
+// Os avisos do Asaas: quando um pagamento cai, quem cuida do app recebe um aviso. O primeiro pagamento espera a conferência; a renovação soma sozinha.
 import { NextResponse, type NextRequest } from "next/server";
 import { avisoEhDoAsaas, confirmarPagamento, desfazerPagamento } from "@/lib/asaas";
 import { anotarContestacao } from "@/lib/suporte";
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     if (pago === null) await registrarErro("asaas: pagamento sem dono", new Error("chegou um aviso de pagamento de uma página que o app não conhece; confira no Asaas"));
     if (pago) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-      await comUsuario(ADMIN, () => pushAll({ title: "Pagamento recebido", body: `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já foi liberado.`, url: "/gestao", tag: "pagamento" })).catch((e) => registrarErro("asaas: avisar", e));
+      await comUsuario(ADMIN, () => pushAll({ title: "Pagamento recebido", body: pago.conferir ? `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). Confira se caiu e libere o acesso na Gestão.` : `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já está aberto.`, url: "/gestao", tag: "pagamento" })).catch((e) => registrarErro("asaas: avisar", e));
     }
   } catch (e) {
     await registrarErro("asaas: confirmar", e);

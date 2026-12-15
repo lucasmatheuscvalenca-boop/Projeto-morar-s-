@@ -21,8 +21,8 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   const comConvite = conviteVale(venda, convite, todayISO());
   const cupom = comConvite ? null : cupomVale(venda, (sp.cupom ?? "").slice(0, 40));
   const direto = comConvite || Boolean(cupom);
-  // sem cupom nem convite, na entrada automática: cria a conta e escolhe o plano
-  const pagar = !direto && venda.modo === "automatico";
+  // sem cupom nem convite: cria a conta e escolhe o plano (o acesso abre depois do pagamento conferido)
+  const pagar = !direto;
   const fechado = venda.modo === "fechado" && !comConvite && !cupom;
   const dias = cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : direto ? venda.diasGratis : 0;
   return (
@@ -30,7 +30,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
       <aside className="s-lado">
         <Link href="/conheca" aria-label="Voltar para o site"><Logo altura={30} /></Link>
         <h1>{cupom ? `Presente de ${cupom.nome}.` : comConvite ? "Você foi convidado." : "Seu dinheiro em boas mãos."}</h1>
-        <p>{cupom ? "Um mês grátis já está aplicado. É só criar a conta." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
+        <p>{cupom ? "Um mês grátis já está aplicado. É só criar a conta e esperar a liberação." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
         <ul>
           <li>{pagar ? "Pix ou cartão, sem fidelidade" : "Sem cartão para começar"}</li>
           <li>Sem senha de banco</li>

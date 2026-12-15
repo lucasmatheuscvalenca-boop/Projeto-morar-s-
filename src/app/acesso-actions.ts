@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { anotarPagamento, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomVale, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomVale, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
 import { abrirPagamento, guardarChaveAsaas } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
@@ -34,7 +34,7 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const presente = u.cupom ? cupomVale(vendaDe(await readDocDe(ADMIN).catch(() => ({}))), u.cupom)?.nome : undefined;
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
   await comUsuario(ADMIN, () =>
-    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.` : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : presente ? `${u.nome.split(" ")[0]} entrou com o presente de ${presente}.` : `${u.nome.split(" ")[0]} entrou com o período grátis.`, url: "/ajustes#pessoas", tag: "cadastro" }),
+    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" }),
   ).catch((e) => registrarErro("cadastro: avisar", e));
   redirect(esperando ? "/acesso" : pagar ? (temPagamento ? "/assinar" : "/acesso") : "/bem-vindo");
 }
@@ -55,6 +55,7 @@ export async function pagarAction(_: { erro?: string } | undefined, f: FormData)
   if (uid === ADMIN || uid === BLOQUEADO) return { erro: "Entre de novo." };
   const eu = (await readDocDe(ADMIN)).usuarios?.find((u) => u.id === uid);
   if (!eu?.acesso || eu.acesso.status === "aguardando" || eu.acesso.status === "cortesia" || !eu.ativo) return { erro: "O pagamento ainda não está aberto para a sua conta." };
+  if (eu.acesso.status === "pagar" && eu.acesso.pagou) return { erro: "Seu pagamento já chegou. Estamos conferindo para liberar o seu acesso." };
   const chave = `pagar:${uid}`;
   if ((await checarBloqueio(chave)).erro || (await contarTentativa(chave, Date.now(), 7, 60 * 60_000)) > 6) return { erro: "Muitas tentativas seguidas. Tente de novo mais tarde." };
   const h = await headers();
@@ -76,6 +77,13 @@ export async function pagarAction(_: { erro?: string } | undefined, f: FormData)
 export async function liberarPessoaAction(f: FormData) {
   await exigirAdmin();
   await liberarComTeste(str(f, "id"));
+  done();
+}
+
+/** O primeiro pagamento foi conferido: abre o acesso pelo período que a pessoa pagou. */
+export async function conferiPagamentoAction(f: FormData) {
+  await exigirAdmin();
+  await liberarPagamentoConferido(str(f, "id"));
   done();
 }
 

@@ -29,10 +29,10 @@ export default async function GestaoAjustes() {
       <TopBar titulo="Preço e cupons" voltar="/gestao" />
       <div className="g-acoes g-cfg" id="entrada">
             <b>Quem chega pelo site</b>
-            <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Você recebe um aviso e libera aqui em cima. Com um convite, a pessoa entra na hora com os dias grátis.</div>
+            <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Sem cupom, ela paga pelo site e você confere e libera na Gestão. Com cupom, ela espera você liberar e ganha o mês grátis. Com um convite seu, entra na hora com os dias grátis.</div>
             <VendaForm modo={venda.modo} preco={venda.preco} precoAnual={precoAnualDe(venda)} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} contato={venda.contato ?? ""} />
             <b>Pagamento pelo site (Asaas)</b>
-            <div className="muted">{venda.asaas?.chave ? "Ligado: a pessoa escolhe mensal ou anual, paga por Pix ou cartão, e o acesso abre sozinho. Você recebe um aviso." : "Desligado. Com a chave do Asaas, a pessoa paga pelo site e o acesso abre sozinho."}</div>
+            <div className="muted">{venda.asaas?.chave ? "Ligado: a pessoa escolhe mensal ou anual e paga por Pix ou cartão. Você recebe um aviso, confere se caiu e libera o primeiro acesso. As renovações abrem sozinhas." : "Desligado. Com a chave do Asaas, a pessoa paga pelo site e o acesso abre sozinho."}</div>
             <AsaasForm ligado={Boolean(venda.asaas?.chave)} />
             {venda.asaas?.token && (
               <div className="stack" style={{ gap: 6 }}>
@@ -44,7 +44,7 @@ export default async function GestaoAjustes() {
               </div>
             )}
             <b>Cupons de presente</b>
-            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e entra na hora com {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
+            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e, quando você libera, ganha {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
             {cupons.map((c) => (
               <div key={c.codigo} className="stack" style={{ gap: 6 }}>
                 <div><b>{c.nome}</b> <span className="muted">· {c.usos.length} de {limiteDoCupom(c)} usados</span></div>
