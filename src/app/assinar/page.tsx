@@ -38,7 +38,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
           <>
             <h1>Pagamento recebido. Obrigado, {nome}!</h1>
             <p>Seu acesso está liberado até {eu.acesso.ate!.slice(8, 10)}/{eu.acesso.ate!.slice(5, 7)}/{eu.acesso.ate!.slice(0, 4)}.</p>
-            <a href="/" className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>Abrir o app</a>
+            <a href={eu.whatsapp ? "/" : "/bem-vindo"} className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>{eu.whatsapp ? "Abrir o app" : "Continuar"}</a>
           </>
         ) : voltou ? (
           <>

@@ -236,6 +236,8 @@ export function numerosDoPainel(pessoas: Pick<Usuario, "acesso" | "ativo">[], ho
  */
 export async function codigoDoZap(uid: string, agora = Date.now()): Promise<string | null> {
   if (uid === ADMIN || uid === BLOQUEADO) return null;
+  const atual = (await listarUsuarios(true)).find((x) => x.id === uid)?.zapCodigo;
+  if (atual && atual.ate - agora > 5 * 60_000) return atual.codigo;
   return mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === uid);
     if (!u) return null;
@@ -283,8 +285,9 @@ export async function trocarZapPedido(uid: string, numero: string): Promise<stri
   const { sameNumber, normalizeBR } = await import("./whatsapp");
   const n = normalizeBR(numero);
   if (n.length < 12 || n.length > 13 || !n.startsWith("55")) return "Número inválido. Use o DDD e o número, por exemplo 81 99999-0000.";
-  const admin = await readDocDe(ADMIN);
-  if (admin.whatsapp.allowedNumber && sameNumber(n, admin.whatsapp.allowedNumber)) return "Esse número já está em outra conta.";
+  const { waConfig } = await import("./config");
+  const doAdmin = waConfig(await readDocDe(ADMIN)).allowedNumber;
+  if (doAdmin && sameNumber(n, doAdmin)) return "Esse número já está em outra conta.";
   let erro: string | null = null;
   await mutateDe(ADMIN, (d) => {
     if ((d.usuarios ?? []).some((x) => x.id !== uid && ((x.whatsapp && sameNumber(x.whatsapp, n)) || (x.zapPedido && sameNumber(x.zapPedido, n))))) {

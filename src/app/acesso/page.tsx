@@ -41,7 +41,7 @@ export default async function Acesso() {
         ) : (
           <>
             <h1>{nome}, {eu.acesso?.status === "pagar" ? "sua conta está criada." : eu.acesso?.status === "teste" ? "seus dias grátis acabaram." : "seu acesso está parado."}</h1>
-            <p>{eu.acesso?.status === "pagar" ? "Falta só escolher o plano para começar a usar:" : "Seus dados continuam guardados. Para voltar a anotar e ver o seu mês, é só continuar com"} a mensalidade de <b>R$ {precoTexto(venda.preco)}</b>. Sem multa e sem fidelidade.</p>
+            <p>{eu.acesso?.status === "pagar" ? "Falta só escolher o plano para começar a usar. O mensal custa" : "Seus dados continuam guardados. Para voltar a anotar e ver o seu mês, é só continuar com a mensalidade de"} <b>R$ {precoTexto(venda.preco)}</b>. Sem multa e sem fidelidade.</p>
             {venda.asaas?.chave ? (
               <a href="/assinar" className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>Escolher o plano e continuar</a>
             ) : venda.linkPagamento ? (

@@ -53,6 +53,8 @@ export async function trocarMeuZapAction(_: { erro?: string; ok?: boolean } | un
 export async function pagarAction(_: { erro?: string } | undefined, f: FormData): Promise<{ erro?: string }> {
   const uid = await usuarioAtual();
   if (uid === ADMIN || uid === BLOQUEADO) return { erro: "Entre de novo." };
+  const eu = (await readDocDe(ADMIN)).usuarios?.find((u) => u.id === uid);
+  if (!eu?.acesso || eu.acesso.status === "aguardando" || eu.acesso.status === "cortesia" || !eu.ativo) return { erro: "O pagamento ainda não está aberto para a sua conta." };
   const chave = `pagar:${uid}`;
   if ((await checarBloqueio(chave)).erro || (await contarTentativa(chave, Date.now(), 7, 60 * 60_000)) > 6) return { erro: "Muitas tentativas seguidas. Tente de novo mais tarde." };
   const h = await headers();

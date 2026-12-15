@@ -855,6 +855,8 @@ export function comUsuario<T>(uid: string, fn: () => Promise<T>): Promise<T> {
 }
 /** Sessão de alguém que foi desativado ou trocou a senha: não lê nem grava nada. */
 export const BLOQUEADO = "bloqueado";
+/** O erro de quem tenta gravar sem estar liberado. */
+export const ACESSO_PARADO = "Seu acesso não está liberado.";
 
 let cacheUsuarios: { em: number; lista: Usuario[] } | null = null;
 /** As outras pessoas (lidas do documento do administrador, com 20 s de cache). */
@@ -1010,7 +1012,18 @@ export async function readDocDe(uid: string): Promise<Doc> {
  * (por isso `fn` não pode ter efeitos fora do documento).
  */
 export async function mutate<T>(fn: (doc: Doc) => T | Promise<T>): Promise<T> {
-  return mutateDe(await usuarioAtual(), fn);
+  const uid = await usuarioAtual();
+  // quem chegou pelo site e ainda não foi liberado (ou não pagou, ou venceu) não grava nos próprios dados:
+  // a trava das telas não basta, porque uma ação pode ser chamada direto
+  if (uid !== ADMIN && uid !== BLOQUEADO) {
+    const u = (await listarUsuarios()).find((x) => x.id === uid);
+    if (u?.acesso) {
+      const { situacao } = await import("./acesso");
+      const { todayISO } = await import("./dates");
+      if (situacao(u, todayISO()) !== "liberado") throw new Error(ACESSO_PARADO);
+    }
+  }
+  return mutateDe(uid, fn);
 }
 
 /** Quantas vezes tenta gravar quando outra gravação entra no meio (cada tentativa relê o documento). */

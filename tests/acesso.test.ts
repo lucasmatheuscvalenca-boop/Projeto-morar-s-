@@ -368,3 +368,44 @@ describe("pagamento pelo Asaas", () => {
     assert.equal((await L.listarUsuarios(true)).find((x) => x.id === u.id)!.acesso?.ate, "2028-01-14");
   });
 });
+
+describe("quem não está liberado não grava nem gasta", () => {
+  test("conta que ainda não pagou não grava nos próprios dados; depois de pagar, grava", async () => {
+    const L = await libs();
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "automatico" }; });
+    const u = (await L.cadastrar({ nome: "Trava Teste", whatsapp: numero(), senha: "senha-da-trava-123" }, HOJE)).usuario!;
+    await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "fila" }; });
+    assert.equal(u.acesso?.status, "pagar");
+    await assert.rejects(() => L.comUsuario(u.id, () => L.mutate((d: any) => { d.apelido = "x"; })), /não está liberado/);
+    await L.anotarPagamento(u.id, 1);
+    await L.comUsuario(u.id, () => L.mutate((d: any) => { d.apelido = "Trava"; }));
+    assert.equal((await L.readDocDe(u.id)).apelido, "Trava");
+  });
+
+  test("cobrança aberta há pouco não some, mesmo com centenas de outras depois", async () => {
+    const L = await libs();
+    const A = await import("../src/lib/asaas");
+    await A.guardarChaveAsaas("chave-inventada-para-o-teste-0002");
+    const u = (await L.cadastrar({ nome: "Fila Longa", whatsapp: numero(), senha: "senha-da-fila-123", cupom: null }, HOJE)).usuario!;
+    await L.liberarComTeste(u.id, HOJE);
+    const antes = globalThis.fetch;
+    let n = 0;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ id: `chk_muitas_${n++}` }), { status: 200 })) as never;
+    try {
+      await A.abrirPagamento(u.id, "mensal", "https://exemplo.test");
+      await L.mutateDe(L.ADMIN, (d: any) => {
+        const agora = new Date().toISOString();
+        for (let i = 0; i < 400; i++) d.venda.cobrancas.push({ id: `outra_${i}`, uid: "x", plano: "mensal", valor: 29.9, criadoEm: agora });
+        // uma aberta de 5 dias atrás e esquecida: essa pode sair
+        d.venda.cobrancas.unshift({ id: "velha", uid: "x", plano: "mensal", valor: 29.9, criadoEm: new Date(Date.now() - 5 * 86_400_000).toISOString() });
+      });
+      await A.abrirPagamento(u.id, "mensal", "https://exemplo.test");
+    } finally {
+      globalThis.fetch = antes;
+    }
+    const cob = L.vendaDe(await L.readDocDe(L.ADMIN)).cobrancas!;
+    assert.ok(cob.some((c) => c.id === "chk_muitas_0"));
+    assert.ok(!cob.some((c) => c.id === "velha"));
+    assert.ok(await A.confirmarPagamento("chk_muitas_0"));
+  });
+});

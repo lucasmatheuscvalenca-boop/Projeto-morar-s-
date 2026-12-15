@@ -57,7 +57,8 @@ export function Movimento() {
       // os balões entram um depois do outro entre 4% e 88% da rolagem
       const total = baloes.length;
       baloes.forEach((b, i) => {
-        const ini = 0.04 + (i / total) * 0.84;
+        // os dois primeiros já estão lá quando a cena chega (quem pula direto para cá não vê um celular vazio)
+        const ini = i < 2 ? -1 : 0.04 + ((i - 2) / Math.max(1, total - 2)) * 0.84;
         b.style.setProperty("--k", suave(Math.min(1, Math.max(0, (p - ini) / 0.07))).toFixed(3));
       });
       const n = Number(c.dataset.cena);

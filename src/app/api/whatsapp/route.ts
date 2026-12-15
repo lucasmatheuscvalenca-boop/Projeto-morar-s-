@@ -2,8 +2,8 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { runText } from "@/lib/commands";
 import { waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
-import { mutate, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
-import { baixarMidia, extractMessages, extractStatuses, markRead, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
+import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
@@ -153,6 +153,34 @@ async function postWa(req: NextRequest) {
       if (!x.uid) console.warn("[whatsapp] mensagem ignorada de número não autorizado");
       return Boolean(x.uid);
     });
+
+  // Quem já teve o WhatsApp ligado e está com o acesso parado: em vez do silêncio (parece que o bot quebrou),
+  // uma resposta curta por dia, dentro da janela aberta pela mensagem da própria pessoa.
+  const parados = lidas.filter((x) => !x.uid && x.m.from);
+  if (parados.length) {
+    const fechados = (await listarUsuarios()).filter((u) => u.ativo && u.whatsapp && situacao(u, hoje) !== "liberado");
+    const avisar = new Map<string, string>();
+    for (const x of parados) {
+      const u = fechados.find((f) => sameNumber(f.whatsapp!, x.m.from));
+      if (u) avisar.set(u.id, x.m.from);
+    }
+    if (avisar.size)
+      after(async () => {
+        for (const [id, para] of avisar) {
+          try {
+            const chave = `acessoparado:${hoje}`;
+            const primeira = await mutateDe(id, (d) => {
+              if (d.sent.includes(chave)) return false;
+              d.sent = trimTail([...d.sent, chave], 500);
+              return true;
+            });
+            if (primeira) await sendText(cfg, para, "Seu acesso ao Meu Banqueiro está parado, por isso não anotei esta mensagem. Seus dados continuam guardados. Para voltar, entre em meubanqueiro.com/assinar");
+          } catch (e) {
+            await registrarErro("whatsapp: avisar acesso parado", e);
+          }
+        }
+      });
+  }
 
   // Responde 200 na hora (a Meta reenvia se demorar) e processa logo depois, nos dados de quem mandou
   if (msgs.length)

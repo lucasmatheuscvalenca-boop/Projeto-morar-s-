@@ -363,6 +363,8 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", ds });
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
+  // sem aparelho com notificação não há o que mandar: sai antes de gravar
+  if (!doc.push?.length) return { ...base, motivo: "nenhum aparelho com notificação ligada" };
   // marca antes de mandar: duas rodadas ao mesmo tempo não mandam o mesmo lembrete duas vezes
   const daVez = await mutate((d) => {
     if (d.sent.includes(chave)) return false;

@@ -82,7 +82,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="app-main">{children}</div>
         {casca && <Rail whatsapp={whatsapp} />}
         <SwRegister />
-        <AnelAnimado />
+        {logado && liberado && <AnelAnimado />}
         <AvisoSemInternet />
         {logado && <AtualizaSozinho />}
       </body>

@@ -59,9 +59,12 @@ export async function abrirPagamento(uid: string, plano: Plano, base: string): P
   const id = r.j.id;
   await mutateDe(ADMIN, (d) => {
     const venda = vendaDe(d);
-    // só as últimas 300 ficam guardadas (as pagas e as abertas recentes)
-    const cobranca: Cobranca = { id, uid, plano, valor, criadoEm: new Date().toISOString() };
-    d.venda = { ...venda, cobrancas: [...(venda.cobrancas ?? []), cobranca].slice(-300) };
+    const agora = Date.now();
+    const cobranca: Cobranca = { id, uid, plano, valor, criadoEm: new Date(agora).toISOString() };
+    // a limpeza é por idade, nunca por quantidade: uma página aberta há pouco não pode sumir antes de ser paga
+    // (abertas valem 2 dias, bem mais que a página do Asaas; pagas ficam 120 dias)
+    const vivas = (venda.cobrancas ?? []).filter((c) => agora - Date.parse(c.criadoEm) < (c.pagoEm ? 120 : 2) * 86_400_000);
+    d.venda = { ...venda, cobrancas: [...vivas, cobranca] };
   });
   return { link: typeof r.j.link === "string" && r.j.link.startsWith("https://") ? r.j.link : `https://asaas.com/checkoutSession/show?id=${encodeURIComponent(id)}` };
 }

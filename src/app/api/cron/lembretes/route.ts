@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { todayISO } from "@/lib/dates";
+import { situacao } from "@/lib/acesso";
 import { rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
 import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
@@ -28,7 +30,9 @@ async function handle(req: NextRequest) {
   // só o resumo, agora (fora do horário), sem lembretes nem agenda
   const forcar = autorizado && q.get("resumo") === "semana";
   // um lembrete por pessoa (cada uma com o próprio dia e os próprios aparelhos)
-  const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo).map((u) => u.id)];
+  // quem espera liberação, não pagou ou venceu não recebe aviso nem gasta leitura do banco
+  const hojeDasPessoas = todayISO();
+  const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo && situacao(u, hojeDasPessoas) === "liberado").map((u) => u.id)];
   // alarme se o agendador ficou parado (avisa quando volta)
   if (!simular && !forcar) await registrarRodada().catch((e) => registrarErro("lembretes: anotar a rodada", e));
   const rs = [];

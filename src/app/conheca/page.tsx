@@ -180,7 +180,7 @@ export default async function Conheca() {
             <div data-ver><div className="s-olho">Para começar</div>
             <h2>Três passos. Uns cinco minutos.</h2></div>
             <ol className="s-tres">
-              <li data-ver style={{ ["--i" as string]: 0 }}><b>Crie sua conta</b><span>Nome, WhatsApp e uma senha. Não pedimos cartão.</span><small>1 minuto</small></li>
+              <li data-ver style={{ ["--i" as string]: 0 }}><b>Crie sua conta</b><span>{temGratis ? "Nome, WhatsApp e uma senha. Não pedimos cartão." : "Nome, WhatsApp e uma senha. Depois você escolhe o plano, mensal ou anual."}</span><small>1 minuto</small></li>
               <li data-ver style={{ ["--i" as string]: 1 }}><b>Ligue o seu WhatsApp</b><span>Um toque abre a conversa com o código pronto para enviar.</span><small>1 toque</small></li>
               <li data-ver style={{ ["--i" as string]: 2 }}><b>Conte o seu mês</b><span>Ele pergunta o que você recebe e paga. Dali em diante é só anotar o dia a dia.</span><small>4 perguntas</small></li>
             </ol>

@@ -134,6 +134,9 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
   if (dados.senha.length < SENHA_MIN) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
   if (dados.senha.length > 200) return { erro: "Senha longa demais." };
   const senhaHash = await hashSenha(dados.senha);
+  const { waConfig } = await import("./config");
+  // o número de quem cuida do app pode estar nos Ajustes ou na configuração do servidor
+  const numeroDoAdmin = (d: Parameters<typeof waConfig>[0]) => waConfig(d).allowedNumber;
   return mutateDe(ADMIN, (d) => {
     d.usuarios ??= [];
     const v = vendaDe(d);
@@ -142,7 +145,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     // cupom digitado que não vale: avisa, para a pessoa não perder o presente sem saber
     if (!comConvite && dados.cupom?.trim() && !cupom) return { erro: "Esse cupom não existe ou já foi todo usado. Confira o nome ou apague o cupom para continuar sem ele." };
     if (v.modo === "fechado" && !comConvite && !cupom) return { erro: "No momento a entrada é só por convite." };
-    const doAdmin = d.whatsapp.allowedNumber;
+    const doAdmin = numeroDoAdmin(d);
     const jaTem = (doAdmin && sameNumber(doAdmin, n)) || d.usuarios.some((u) => sameNumber(u.login, n) || (u.whatsapp && sameNumber(u.whatsapp, n)) || (u.zapPedido && sameNumber(u.zapPedido, n)));
     if (jaTem) return { erro: "Esse número já tem conta. É só entrar com ele." };
     const direto = comConvite || Boolean(cupom);

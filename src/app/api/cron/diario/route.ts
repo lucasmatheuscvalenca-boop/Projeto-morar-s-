@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { situacao } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { previewDaily, runDaily } from "@/lib/notify";
 import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe } from "@/lib/store";
@@ -17,7 +18,9 @@ export async function GET(req: NextRequest) {
   const today = hoje && /^\d{4}-\d{2}-\d{2}$/.test(hoje) ? hoje : todayISO();
   if (req.nextUrl.searchParams.get("simular") === "1") return NextResponse.json({ hoje: today, alertas: await previewDaily(today) });
   // para cada pessoa: os avisos do dia e a cópia de segurança diária (fica 120 dias)
-  const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo).map((u) => u.id)];
+  // quem espera liberação, não pagou ou venceu não recebe aviso nem gasta leitura do banco
+  const hojeDasPessoas = todayISO();
+  const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo && situacao(u, hojeDasPessoas) === "liberado").map((u) => u.id)];
   const resultado: Record<string, unknown> = {};
   const falhas: string[] = [];
   // a segunda cópia, fora do banco: vale quando deu certo para todo mundo

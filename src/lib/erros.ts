@@ -8,6 +8,8 @@ const MAX = 50;
 export async function registrarErro(onde: string, e: unknown): Promise<void> {
   console.error(`[${onde}]`, e);
   const msg = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 300);
+  // pedido de quem não está dentro (ou não pode): não é defeito do app e não merece uma gravação por pedido
+  if (/^(Entre de novo\.|Sessão encerrada\. Entre de novo\.|Só o administrador pode fazer isto\.|Seu acesso não está liberado\.)$/.test(msg)) return;
   try {
     await mutateDe(ADMIN, (d) => {
       const erros = d.saude?.erros ?? [];

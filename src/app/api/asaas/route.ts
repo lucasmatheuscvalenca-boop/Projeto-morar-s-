@@ -14,6 +14,8 @@ export async function POST(req: NextRequest) {
   if (corpo?.event !== "CHECKOUT_PAID" || typeof corpo.checkout?.id !== "string") return NextResponse.json({ ok: true });
   try {
     const pago = await confirmarPagamento(corpo.checkout.id.slice(0, 100));
+    // pagamento que não é de nenhuma página nossa (ou já confirmado): se não era repetido, fica anotado para conferir à mão
+    if (pago === null) await registrarErro("asaas: pagamento sem dono", new Error("chegou um aviso de pagamento de uma página que o app não conhece; confira no Asaas"));
     if (pago) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       await comUsuario(ADMIN, () => pushAll({ title: "Pagamento recebido", body: `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já foi liberado.`, url: "/ajustes#pessoas", tag: "pagamento" })).catch((e) => registrarErro("asaas: avisar", e));

@@ -994,6 +994,9 @@ export async function nadaHojeAction() {
 /** Sem sessão (uma ação chamada pela tela de login, que é aberta): para antes de gastar com o Claude ou a transcrição. */
 async function exigirSessao() {
   if ((await usuarioAtual()) === BLOQUEADO) throw new Error("Entre de novo.");
+  // áudio, foto e arquivo gastam serviços pagos: só para quem está liberado
+  const { situacaoAtual } = await import("@/lib/acesso");
+  if ((await situacaoAtual()) !== "liberado") throw new Error("Seu acesso não está liberado.");
 }
 
 export async function fotoConversaAction(f: FormData) {

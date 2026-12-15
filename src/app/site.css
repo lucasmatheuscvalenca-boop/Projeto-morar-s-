@@ -132,11 +132,11 @@
 
 /* a conversa que anda com a rolagem */
 .s-cena { height: 340vh; position: relative; }
-.s-cena .fixo { position: sticky; top: 0; height: 100dvh; display: flex; align-items: center; overflow: hidden; }
+.s-cena .fixo { position: sticky; top: 0; height: 100dvh; padding-top: 64px; display: flex; align-items: center; overflow: hidden; }
 .s-cena .grade { display: grid; grid-template-columns: 1fr auto; gap: clamp(30px, 6vw, 90px); align-items: center; }
-.s-cena .s-fone { width: clamp(250px, 26vw, 320px); }
+.s-cena .s-fone { width: clamp(250px, 26vw, 320px); max-height: calc(100dvh - 140px); }
 .s-passos { list-style: none; margin: 34px 0 0; padding: 0; display: grid; gap: 6px; }
-.s-passos li { padding: 16px 18px; border-radius: 18px; opacity: 0.38; transition: opacity 0.5s, background 0.5s, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.s-passos li { padding: 16px 18px; border-radius: 18px; opacity: 0.6; transition: opacity 0.5s, background 0.5s, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .s-passos li b { display: block; font-size: clamp(19px, 2.2vw, 24px); letter-spacing: -0.02em; }
 .s-passos li span { color: var(--s-ink2); font-size: 16px; }
 .s-passos li.ligado { opacity: 1; background: var(--s-card); box-shadow: 0 10px 30px -18px rgba(18, 18, 22, 0.35); transform: translateX(6px); }
@@ -367,7 +367,7 @@
 .s-prova i { flex: 1; border-bottom: 2px dotted var(--s-linha); translate: 0 -4px; min-width: 20px; }
 .s-prova dd { margin: 0; font-weight: 600; }
 .s-prova dd.verde { color: var(--s-verde); }
-.s-prova dd.av { color: #A86A00; }
+.s-prova dd.av { color: #8F5A00; }
 :root[data-theme="escuro"] .s-prova dd.av { color: #F0B84A; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .s-prova dd.av { color: #F0B84A; } }
 @media (max-width: 700px) { .s-item { grid-template-columns: 1fr; gap: 10px; } }
@@ -397,7 +397,7 @@
 .s-plano s { color: var(--s-ink2); font-size: 14px; }
 .s-plano strong { font-size: clamp(26px, 6vw, 32px); letter-spacing: -0.035em; line-height: 1.1; }
 .s-plano span { color: var(--s-ink2); font-size: 14.5px; }
-.s-plano em { position: absolute; right: 14px; top: -12px; font-style: normal; font-size: 12.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; background: var(--s-verde); color: #fff; }
+.s-plano em { position: absolute; right: 14px; top: -12px; font-style: normal; font-size: 12.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; background: #1C7A4B; color: #fff; }
 .s-planos .miudo { font-size: 13.5px; color: var(--s-ink2); text-align: center; }
 
 /* "Tenho um cupom": um link discreto no fim do cadastro */
@@ -407,3 +407,9 @@
 .s-dois { display: grid; gap: 16px; margin-top: 20px; }
 .s-dois .s-plano { cursor: default; }
 .s-plano strong small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--s-ink2); }
+
+/* contraste do botão cheio no tema escuro (branco sobre #7C5CFF dava 4,35:1) */
+:root[data-theme="escuro"] .s-btn.cheio { background: #6A4BEA; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .s-btn.cheio { background: #6A4BEA; } }
+/* áreas de toque do topo e do rodapé */
+.s-topo a, .s-rodape a, .s-ja a { min-height: 44px; display: inline-flex; align-items: center; }
