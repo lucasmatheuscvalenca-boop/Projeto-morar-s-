@@ -29,12 +29,14 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const u = r.usuario;
   (await cookies()).set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());
   const esperando = u.acesso?.status === "aguardando";
+  const pagar = u.acesso?.status === "pagar";
+  const temPagamento = pagar && Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
   const presente = u.cupom ? cupomVale(vendaDe(await readDocDe(ADMIN).catch(() => ({}))), u.cupom)?.nome : undefined;
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
   await comUsuario(ADMIN, () =>
-    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.` : presente ? `${u.nome.split(" ")[0]} entrou com o presente de ${presente}.` : `${u.nome.split(" ")[0]} entrou com o período grátis.`, url: "/ajustes#pessoas", tag: "cadastro" }),
+    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.` : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : presente ? `${u.nome.split(" ")[0]} entrou com o presente de ${presente}.` : `${u.nome.split(" ")[0]} entrou com o período grátis.`, url: "/ajustes#pessoas", tag: "cadastro" }),
   ).catch((e) => registrarErro("cadastro: avisar", e));
-  redirect(esperando ? "/acesso" : "/bem-vindo");
+  redirect(esperando ? "/acesso" : pagar ? (temPagamento ? "/assinar" : "/acesso") : "/bem-vindo");
 }
 
 /** A própria pessoa corrige o número antes de ligar o WhatsApp. */

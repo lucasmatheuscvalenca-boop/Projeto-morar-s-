@@ -84,13 +84,21 @@ describe("cadastro pelo site", () => {
     assert.equal((await L.cadastrar({ nome: "Hugo", whatsapp: numero(), senha: "senha-do-hugo-123", convite: "inventado" }, HOJE)).usuario!.acesso?.status, "aguardando");
   });
 
-  test("modo fechado: sem convite não cria conta; modo automático: entra com os dias grátis", async () => {
+  test("modo fechado: sem convite não cria conta; modo automático: cria a conta, mas só usa depois de pagar (grátis é só com cupom)", async () => {
     const L = await libs();
     await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "fechado" }; });
     assert.match((await L.cadastrar({ nome: "Iara", whatsapp: numero(), senha: "senha-da-iara-123" }, HOJE)).erro ?? "", /convite/);
     await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "automatico", diasGratis: 7 }; });
     const r = await L.cadastrar({ nome: "Iara", whatsapp: numero(), senha: "senha-da-iara-123" }, HOJE);
-    assert.equal(r.usuario!.acesso?.ate, "2026-12-22");
+    assert.equal(r.usuario!.acesso?.status, "pagar");
+    assert.equal(r.usuario!.acesso?.ate, undefined);
+    assert.equal(L.situacao(r.usuario!, HOJE), "vencido");
+    assert.equal(L.resumoDoAcesso(r.usuario!, HOJE), "criou a conta, falta pagar");
+    // o primeiro pagamento abre o acesso por 30 dias a partir de hoje
+    await L.anotarPagamento(r.usuario!.id, 1, HOJE);
+    const pago = (await L.listarUsuarios(true)).find((u: any) => u.id === r.usuario!.id)!;
+    assert.equal(pago.acesso?.status, "ativa");
+    assert.equal(pago.acesso?.ate, "2027-01-14");
     await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), modo: "fila", diasGratis: 30 }; });
   });
 
@@ -252,11 +260,11 @@ describe("cupom de presente", () => {
     assert.deepEqual(v.cupons!.find((c) => c.codigo === "liapresente")!.usos.map((u) => u.id), [r.usuario!.id]);
   });
 
-  test("cupom que não existe não libera: a pessoa cai na fila como qualquer cadastro", async () => {
+  test("cupom que não existe não libera e avisa, para a pessoa conferir", async () => {
     const L = await libs();
     const r = await L.cadastrar({ nome: "Caio Teste", whatsapp: numero(), senha: "senha-do-caio-123", cupom: "inventado" }, HOJE);
-    assert.equal(r.usuario!.acesso?.status, "aguardando");
-    assert.equal(r.usuario!.cupom, undefined);
+    assert.equal(r.usuario, undefined);
+    assert.match(r.erro!, /cupom/);
   });
 
   test("cupom apagado para de valer, e o cupom cheio também", async () => {
@@ -283,8 +291,8 @@ describe("cupom de cada pessoa", () => {
     const c = L.vendaDe(await L.readDocDe(L.ADMIN)).cupons!.find((x) => x.codigo === "dudateste")!;
     assert.equal(L.vagasDoCupom(c), 0);
     const quarta = await L.cadastrar({ nome: "Quarta Teste", whatsapp: numero(), senha: "senha-da-quarta-123", cupom: "dudateste" }, HOJE);
-    assert.equal(quarta.usuario!.acesso?.status, "aguardando");
-    assert.equal(quarta.usuario!.cupom, undefined);
+    assert.equal(quarta.usuario, undefined);
+    assert.match(quarta.erro!, /cupom/);
   });
 });
 

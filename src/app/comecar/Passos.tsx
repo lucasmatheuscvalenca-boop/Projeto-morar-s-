@@ -15,13 +15,16 @@ function mascara(v: string) {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-export function Passos({ convite, cupom, presenteDe, preco, diasGratis, direto }: { convite: string; cupom: string; presenteDe: string; preco: string; diasGratis: number; direto: boolean }) {
+export function Passos({ convite, cupom, presenteDe, preco, diasGratis, direto, pagar, podeCupom }: { convite: string; cupom: string; presenteDe: string; preco: string; diasGratis: number; direto: boolean; pagar: boolean; podeCupom: boolean }) {
   const [state, action, pending] = useActionState(cadastrarAction, undefined);
   const [passo, setPasso] = useState(0);
   const [nome, setNome] = useState("");
   const [zap, setZap] = useState("");
   const [senha, setSenha] = useState("");
   const [aceito, setAceito] = useState(false);
+  const [temCupom, setTemCupom] = useState(false);
+  const [digitado, setDigitado] = useState("");
+  const comCupom = podeCupom && temCupom && digitado.trim().length > 0;
   const [erro, setErro] = useState("");
   const forma = useRef<HTMLFormElement>(null);
 
@@ -52,7 +55,7 @@ export function Passos({ convite, cupom, presenteDe, preco, diasGratis, direto }
     >
       <div className="s-pontos" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>
       <input type="hidden" name="convite" value={convite} />
-      <input type="hidden" name="cupom" value={cupom} />
+      {!podeCupom && <input type="hidden" name="cupom" value={cupom} />}
       <input className="s-isca" name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" />
 
       <div className="s-etapa" hidden={passo !== 0}>
@@ -75,22 +78,27 @@ export function Passos({ convite, cupom, presenteDe, preco, diasGratis, direto }
       </div>
 
       <div className="s-etapa" hidden={passo !== 3}>
-        <h2>{direto ? "Tudo certo. Vamos começar?" : "Tudo certo. Peça o seu acesso."}</h2>
-        <p className="ajuda">Passo 4 de 4. {direto ? "Seu acesso abre agora." : "Estamos liberando as contas aos poucos. Você recebe o acesso assim que a sua for liberada."}</p>
+        <h2>{direto || comCupom ? "Tudo certo. Vamos começar?" : pagar ? "Tudo certo. Falta escolher o plano." : "Tudo certo. Peça o seu acesso."}</h2>
+        <p className="ajuda">Passo 4 de 4. {direto || comCupom ? "Seu acesso abre agora." : pagar ? "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual." : "Estamos liberando as contas aos poucos. Você recebe o acesso assim que a sua for liberada."}</p>
         <div className="s-resumo">
           <div><span>Nome</span><b>{nome.trim()}</b></div>
           <div><span>WhatsApp</span><b>{zap}</b></div>
           {presenteDe && <div><span>Presente de {presenteDe}</span><b className="verde">1 mês grátis</b></div>}
           {!presenteDe && diasGratis > 0 && <div><span>Primeiros {diasGratis} dias</span><b>Grátis</b></div>}
-          <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>
+          {pagar && !comCupom ? <div className="total"><span>Plano mensal</span><span>R$ {preco}</span></div> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
         </div>
-        <p className="ajuda" style={{ fontSize: 14 }}>{presenteDe ? "Depois do mês de presente" : "Depois dos dias grátis"}, R$ {preco} por mês, só se você quiser continuar. Não pedimos cartão agora.</p>
+        {podeCupom && (temCupom ? (
+          <label className="s-campo" style={{ marginTop: 14 }}>Cupom de presente<input name="cupom" value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="o nome que veio no convite" /><small>Com um cupom que vale, você entra com 1 mês grátis.</small></label>
+        ) : (
+          <button type="button" className="s-tem-cupom" onClick={() => setTemCupom(true)}>Tenho um cupom de presente</button>
+        ))}
+        <p className="ajuda" style={{ fontSize: 14 }}>{pagar && !comCupom ? "Mensal ou anual com desconto, por Pix ou cartão. Sem multa e sem fidelidade." : `${presenteDe || comCupom ? "Depois do mês de presente" : "Depois dos dias grátis"}, R$ ${preco} por mês, só se você quiser continuar. Não pedimos cartão agora.`}</p>
       </div>
 
       {mostra && <div className="s-erro" role="alert">{mostra}</div>}
       <div className="linha-btn">
         {passo > 0 && <button type="button" className="s-btn claro" onClick={() => { setErro(""); setPasso((p) => p - 1); }} disabled={pending}>Voltar</button>}
-        <button className="s-btn cheio" disabled={pending}>{passo < 3 ? "Continuar" : pending ? "Criando…" : direto ? "Criar minha conta" : "Pedir meu acesso"}</button>
+        <button className="s-btn cheio" disabled={pending}>{passo < 3 ? "Continuar" : pending ? "Criando…" : direto || comCupom ? "Criar minha conta" : pagar ? "Escolher o plano" : "Pedir meu acesso"}</button>
       </div>
       <p className="s-ja">Já tem conta? <Link href="/login">Entrar</Link></p>
     </form>

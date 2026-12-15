@@ -28,6 +28,8 @@ function Fone({ nome, alt }: { nome: string; alt: string }) {
 export default async function Conheca() {
   const { preco, diasGratis } = await vitrine();
   const gratis = diasGratis > 0 ? `${diasGratis} dias grátis` : "Comece hoje";
+  const temGratis = diasGratis > 0;
+  const chamar = temGratis ? "Começar grátis" : "Criar minha conta";
   return (
     <div className="site">
       <Movimento />
@@ -41,7 +43,7 @@ export default async function Conheca() {
             <a href="#duvidas">Dúvidas</a>
           </nav>
           <Link href="/login" className="entrar">Entrar</Link>
-          <Link href="/comecar" className="s-btn cheio pequeno">Começar grátis</Link>
+          <Link href="/comecar" className="s-btn cheio pequeno">{chamar}</Link>
         </div>
       </header>
 
@@ -52,10 +54,10 @@ export default async function Conheca() {
             <h1>Quanto dá para <em>gastar hoje?</em></h1>
             <p className="sub">Você conta o que gastou, por texto, áudio ou foto. O Meu Banqueiro tira as contas do mês, guarda a sua parte e responde com um número só.</p>
             <div className="acoes">
-              <Link href="/comecar" className="s-btn cheio">Começar grátis</Link>
+              <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
               <a href="#como" className="s-btn claro">Ver como funciona</a>
             </div>
-            <p className="nota">{gratis}. Sem cartão. Sem pedir a senha do seu banco.</p>
+            <p className="nota">{temGratis ? `${gratis}. Sem cartão. Sem pedir a senha do seu banco.` : "Sem fidelidade. Sem pedir a senha do seu banco."}</p>
             <div className="s-palco" aria-hidden="true">
               <Fone nome="mes" alt="" />
               <div className="s-flut a"><small>Livre por dia</small><b className="s-num verde">R$ <span data-conta="250">250</span></b></div>
@@ -196,8 +198,8 @@ export default async function Conheca() {
                 <li>Avisos antes do vencimento</li>
                 <li>Cancele quando quiser, sem multa</li>
               </ul>
-              <Link href="/comecar" className="s-btn cheio">Começar grátis</Link>
-              <p className="miudo">Sem cartão para começar. Você só paga se quiser continuar.</p>
+              <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
+              <p className="miudo">{temGratis ? "Sem cartão para começar. Você só paga se quiser continuar." : "Mensal ou anual com desconto. Recebeu um cupom de presente? Use no cadastro."}</p>
             </div>
           </div>
         </section>
@@ -208,7 +210,7 @@ export default async function Conheca() {
             <div className="s-duvidas" data-ver>
               <details><summary>Preciso dar a senha do meu banco?</summary><p>Não. O Meu Banqueiro não se liga à sua conta do banco. Ele sabe só o que você conta para ele, ou o extrato que você mesmo decide mandar.</p></details>
               <details><summary>Ele mexe no meu dinheiro?</summary><p>Não. Ele não faz Pix, não paga conta e não guarda dinheiro. É um caderno que faz as contas por você. Também não indica investimento.</p></details>
-              <details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>
+              {temGratis ? (<details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>) : (<details><summary>Como funciona o pagamento?</summary><p>Você cria a conta e escolhe o plano: mensal, ou anual com desconto, por Pix ou cartão. Nada é renovado sozinho. Quem recebe um cupom de presente começa com um mês grátis.</p></details>)}
               <details><summary>Como eu cancelo?</summary><p>Por uma mensagem no próprio WhatsApp do Meu Banqueiro ou pelo app, sem multa. Pela lei, compra feita pela internet pode ser desfeita em até 7 dias com o dinheiro de volta.</p></details>
               <details><summary>Quem vê os meus dados?</summary><p>Só você. Cada pessoa tem os dados separados. As mensagens são lidas por um serviço de inteligência artificial apenas para entender o que anotar. Nada é vendido e não tem anúncio.</p></details>
               <details><summary>Funciona no iPhone e no Android?</summary><p>Sim. O WhatsApp funciona em qualquer celular. O app abre no navegador e pode ser colocado na tela de início, como um aplicativo.</p></details>
@@ -220,7 +222,7 @@ export default async function Conheca() {
         <section className="s-fecho" data-rola>
           <h2 data-ver>Seu dinheiro em boas mãos.</h2>
           <p data-ver>Comece hoje e descubra, ainda esta semana, quanto dá para gastar por dia.</p>
-          <Link href="/comecar" className="s-btn branco">Começar grátis</Link>
+          <Link href="/comecar" className="s-btn branco">{chamar}</Link>
           <Carteira className="cart" />
         </section>
       </main>

@@ -20,9 +20,11 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   const venda = vendaDe(await readDocDe(ADMIN).catch(() => ({})));
   const comConvite = conviteVale(venda, convite, todayISO());
   const cupom = comConvite ? null : cupomVale(venda, (sp.cupom ?? "").slice(0, 40));
-  const direto = comConvite || Boolean(cupom) || venda.modo === "automatico";
+  const direto = comConvite || Boolean(cupom);
+  // sem cupom nem convite, na entrada automática: cria a conta e escolhe o plano
+  const pagar = !direto && venda.modo === "automatico";
   const fechado = venda.modo === "fechado" && !comConvite && !cupom;
-  const dias = cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : venda.diasGratis;
+  const dias = cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : direto ? venda.diasGratis : 0;
   return (
     <div className="site s-passo-pagina">
       <aside className="s-lado">
@@ -30,7 +32,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
         <h1>{cupom ? `Presente de ${cupom.nome}.` : comConvite ? "Você foi convidado." : "Seu dinheiro em boas mãos."}</h1>
         <p>{cupom ? "Um mês grátis já está aplicado. É só criar a conta." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
         <ul>
-          <li>Sem cartão para começar</li>
+          <li>{pagar ? "Pix ou cartão, sem fidelidade" : "Sem cartão para começar"}</li>
           <li>Sem senha de banco</li>
           <li>Cancele quando quiser</li>
         </ul>
@@ -43,7 +45,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
             <div className="linha-btn"><Link href="/conheca" className="s-btn claro">Voltar para o site</Link></div>
           </div>
         ) : (
-          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} diasGratis={dias} direto={direto} />
+          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} />
         )}
       </main>
     </div>

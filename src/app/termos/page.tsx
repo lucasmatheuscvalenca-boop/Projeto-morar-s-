@@ -29,7 +29,8 @@ export default async function Termos() {
         <h2>Período grátis e mensalidade</h2>
         <ul>
           {diasGratis > 0 && <li>Quem entra ganha {diasGratis} dias grátis, contados a partir da liberação do acesso.</li>}
-          <li>Depois, a mensalidade é de R$ {precoTexto(preco)}. Não pedimos cartão no cadastro e nada é cobrado sozinho: você só paga se quiser continuar.</li>
+          <li>{diasGratis > 0 ? "Depois, a" : "A"} mensalidade é de R$ {precoTexto(preco)}. Nada é cobrado sozinho: você só paga se quiser continuar.</li>
+          <li>Quem entra com um cupom de presente ou um convite ganha o período grátis que vem com ele.</li>
           <li>Se o preço mudar, avisamos antes. O período já pago não muda.</li>
         </ul>
 

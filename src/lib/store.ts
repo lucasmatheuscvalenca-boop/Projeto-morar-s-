@@ -85,8 +85,8 @@ export interface Usuario {
 
 /** O acesso de uma pessoa que chegou pelo site. */
 export interface Acesso {
-  /** aguardando: pediu e ainda não foi liberada · teste: período grátis · ativa: pagando · cortesia: sem prazo · cancelada: vale até o fim do período */
-  status: "aguardando" | "teste" | "ativa" | "cortesia" | "cancelada";
+  /** aguardando: pediu e ainda não foi liberada · pagar: criou a conta sem cupom e ainda não pagou · teste: período grátis · ativa: pagando · cortesia: sem prazo · cancelada: vale até o fim do período */
+  status: "aguardando" | "pagar" | "teste" | "ativa" | "cortesia" | "cancelada";
   /** Até que dia vale (AAAA-MM-DD, o próprio dia ainda vale). Sem data: sem prazo. */
   ate?: string;
   /** Quando pediu o acesso. */
@@ -900,8 +900,11 @@ export async function usuarioDaSessao(valor: string | undefined): Promise<string
   if (!s) return BLOQUEADO;
   // o administrador também tem versão: "sair de todos os aparelhos" derruba as sessões antigas
   if (s.uid === ADMIN) return s.versao === (await versaoDoAdmin()) ? ADMIN : BLOQUEADO;
-  const u = (await listarUsuarios()).find((x) => x.id === s.uid);
-  return u && u.ativo && u.versao === s.versao ? u.id : BLOQUEADO;
+  const vale = (u: Usuario | undefined) => Boolean(u && u.ativo && u.versao === s.versao);
+  let u = (await listarUsuarios()).find((x) => x.id === s.uid);
+  // a lista guardada por 20 s pode ser de antes desta pessoa se cadastrar (ou trocar a senha): confere de novo antes de derrubar a sessão
+  if (!vale(u)) u = (await listarUsuarios(true)).find((x) => x.id === s.uid);
+  return vale(u) ? u!.id : BLOQUEADO;
 }
 
 export async function souAdmin(): Promise<boolean> {

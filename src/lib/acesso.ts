@@ -55,6 +55,8 @@ export function situacao(u: Pick<Usuario, "acesso">, hoje: string): Situacao {
   const a = u.acesso;
   if (!a || a.status === "cortesia") return "liberado";
   if (a.status === "aguardando") return "aguardando";
+  // criou a conta sem cupom: só abre depois do primeiro pagamento
+  if (a.status === "pagar") return "vencido";
   if (!a.ate) return "liberado";
   const limite = a.status === "ativa" ? addDays(a.ate, TOLERANCIA_DIAS) : a.ate;
   return hoje <= limite ? "liberado" : "vencido";
@@ -73,6 +75,7 @@ export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string
   if (!a) return "sem prazo";
   const dia = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
   if (a.status === "aguardando") return "esperando liberação";
+  if (a.status === "pagar") return "criou a conta, falta pagar";
   if (a.status === "cortesia") return "cortesia, sem prazo";
   const venceu = situacao(u, hoje) === "vencido";
   if (a.status === "teste") return venceu ? `grátis acabou em ${dia(a.ate!)}` : `grátis até ${dia(a.ate!)}`;
@@ -195,6 +198,7 @@ export function ordemDoPainel<T extends Pick<Usuario, "acesso">>(pessoas: T[], h
   const peso = (u: T) => {
     const a = u.acesso;
     if (a?.status === "aguardando") return -100_000;
+    if (a?.status === "pagar") return -50_000;
     const dias = diasRestantes(u, hoje);
     return dias == null ? 100_000 : dias;
   };
@@ -205,7 +209,7 @@ export function ordemDoPainel<T extends Pick<Usuario, "acesso">>(pessoas: T[], h
 export function corDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): "vermelho" | "amarelo" | "verde" | "neutro" {
   const a = u.acesso;
   if (!a || a.status === "cortesia") return "neutro";
-  if (a.status === "aguardando") return "amarelo";
+  if (a.status === "aguardando" || a.status === "pagar") return "amarelo";
   const dias = diasRestantes(u, hoje);
   if (dias == null) return "neutro";
   return dias < 0 ? "vermelho" : dias <= 7 ? "amarelo" : "verde";

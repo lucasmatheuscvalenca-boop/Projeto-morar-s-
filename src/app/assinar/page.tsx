@@ -29,6 +29,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   const desconto = Math.floor((1 - anual / cheio) * 100);
   const dias = diasRestantes(eu, hoje);
   const nome = eu.nome.split(" ")[0];
+  const novo = eu.acesso.status === "pagar";
   return (
     <div className="site s-meio">
       <main className="s-cartao s-assinar">
@@ -54,8 +55,8 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
           </>
         ) : (
           <>
-            <h1>{liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
-            <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
+            <h1>{novo ? `${nome}, escolha o seu plano.` : liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
+            <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Assim que o pagamento cair, você já começa a usar." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
             <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} />
           </>
         )}
