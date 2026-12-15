@@ -402,3 +402,8 @@
 
 /* "Tenho um cupom": um link discreto no fim do cadastro */
 .s-tem-cupom { margin-top: 14px; background: none; border: 0; padding: 10px 0; min-height: 44px; font: inherit; font-size: 15px; font-weight: 600; color: var(--s-violeta); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+
+/* O preço no site: o anual em destaque ao lado do mensal (só mostra; a escolha é depois do cadastro) */
+.s-dois { display: grid; gap: 16px; margin-top: 20px; }
+.s-dois .s-plano { cursor: default; }
+.s-plano strong small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--s-ink2); }

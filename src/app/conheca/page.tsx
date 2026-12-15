@@ -26,7 +26,10 @@ function Fone({ nome, alt }: { nome: string; alt: string }) {
 }
 
 export default async function Conheca() {
-  const { preco, diasGratis } = await vitrine();
+  const { preco, anual, diasGratis } = await vitrine();
+  // a ancoragem: o anual dividido por 12, ao lado do mensal cheio
+  const porMesNoAnual = Math.floor((anual / 12) * 100) / 100;
+  const desconto = Math.floor((1 - anual / (preco * 12)) * 100);
   const gratis = diasGratis > 0 ? `${diasGratis} dias grátis` : "Comece hoje";
   const temGratis = diasGratis > 0;
   const chamar = temGratis ? "Começar grátis" : "Criar minha conta";
@@ -187,10 +190,23 @@ export default async function Conheca() {
         <section className="s-sec s-centro" id="preco">
           <div className="s-dentro">
             <div data-ver><div className="s-olho">Preço</div>
-            <h2>Um plano só. Tudo dentro.</h2></div>
+            <h2>Tudo dentro. Você escolhe como pagar.</h2></div>
             <div className="s-preco" data-ver="escala">
               {diasGratis > 0 && <span className="tag">{diasGratis} dias grátis</span>}
-              <div className="valor"><strong className="s-num">R$ {precoTexto(preco)}</strong><span>por mês</span></div>
+              <div className="s-dois">
+                <div className="s-plano escolhido">
+                  {desconto > 0 && <em>{desconto}% de desconto</em>}
+                  <b>Anual</b>
+                  <s>R$ {precoTexto(preco)} por mês</s>
+                  <strong className="s-num">R$ {precoTexto(porMesNoAnual)} <small>por mês</small></strong>
+                  <span>R$ {precoTexto(anual)} por ano, em até 12x ou à vista no Pix</span>
+                </div>
+                <div className="s-plano">
+                  <b>Mensal</b>
+                  <strong className="s-num">R$ {precoTexto(preco)} <small>por mês</small></strong>
+                  <span>paga mês a mês, para quando quiser</span>
+                </div>
+              </div>
               <ul>
                 <li>WhatsApp por texto, áudio e foto</li>
                 <li>App no celular e no computador</li>

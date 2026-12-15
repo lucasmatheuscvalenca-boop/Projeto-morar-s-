@@ -15,7 +15,7 @@ function mascara(v: string) {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-export function Passos({ convite, cupom, presenteDe, preco, diasGratis, direto, pagar, podeCupom }: { convite: string; cupom: string; presenteDe: string; preco: string; diasGratis: number; direto: boolean; pagar: boolean; podeCupom: boolean }) {
+export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, direto, pagar, podeCupom }: { convite: string; cupom: string; presenteDe: string; preco: string; anual: string; diasGratis: number; direto: boolean; pagar: boolean; podeCupom: boolean }) {
   const [state, action, pending] = useActionState(cadastrarAction, undefined);
   const [passo, setPasso] = useState(0);
   const [nome, setNome] = useState("");
@@ -85,7 +85,7 @@ export function Passos({ convite, cupom, presenteDe, preco, diasGratis, direto, 
           <div><span>WhatsApp</span><b>{zap}</b></div>
           {presenteDe && <div><span>Presente de {presenteDe}</span><b className="verde">1 mês grátis</b></div>}
           {!presenteDe && diasGratis > 0 && <div><span>Primeiros {diasGratis} dias</span><b>Grátis</b></div>}
-          {pagar && !comCupom ? <div className="total"><span>Plano mensal</span><span>R$ {preco}</span></div> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
+          {pagar && !comCupom ? <><div><span>Mensal</span><b>R$ {preco}</b></div><div><span>Anual, com desconto</span><b>R$ {anual}</b></div></> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
         </div>
         {podeCupom && (temCupom ? (
           <label className="s-campo" style={{ marginTop: 14 }}>Cupom de presente<input name="cupom" value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="o nome que veio no convite" /><small>Com um cupom que vale, você entra com 1 mês grátis.</small></label>

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
-import { conviteVale, CUPOM_DIAS, cupomVale, vendaDe } from "@/lib/acesso";
+import { conviteVale, CUPOM_DIAS, cupomVale, precoAnualDe, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
@@ -45,7 +45,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
             <div className="linha-btn"><Link href="/conheca" className="s-btn claro">Voltar para o site</Link></div>
           </div>
         ) : (
-          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} />
+          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} />
         )}
       </main>
     </div>
