@@ -2,7 +2,7 @@
 // Quem foi criado à mão (sem `acesso`) entra sem prazo, como sempre foi.
 import { randomBytes, randomInt } from "node:crypto";
 import { addDays, todayISO } from "./dates";
-import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Acesso, type Usuario, type Venda } from "./store";
+import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Acesso, type Cupom, type Usuario, type Venda } from "./store";
 
 export const PRECO_PADRAO = 29.9;
 export const DIAS_GRATIS = 30;
@@ -13,6 +13,10 @@ export const MAX_NA_FILA = 40;
 export const CONVITE_DIAS = 14;
 /** O código do WhatsApp vale por este tempo depois de aparecer na tela. */
 export const CODIGO_MINUTOS = 30;
+/** O presente do cupom: um mês grátis. */
+export const CUPOM_DIAS = 30;
+/** Teto de pessoas por cupom (um link que vazou não abre a porta para todo mundo). */
+export const CUPOM_MAX_USOS = 30;
 
 export type Situacao = "liberado" | "aguardando" | "vencido";
 
@@ -25,6 +29,7 @@ export function vendaDe(d: { venda?: Venda }): Venda {
     diasGratis: typeof v?.diasGratis === "number" && v.diasGratis >= 0 && v.diasGratis <= 365 ? Math.floor(v.diasGratis) : DIAS_GRATIS,
     linkPagamento: v?.linkPagamento || undefined,
     convites: v?.convites ?? [],
+    cupons: v?.cupons ?? [],
   };
 }
 
@@ -125,6 +130,81 @@ export async function apagarConvite(codigo: string): Promise<void> {
 export function conviteVale(v: Venda, codigo: string | undefined | null, hoje: string): boolean {
   if (!codigo) return false;
   return (v.convites ?? []).some((c) => c.codigo === codigo && !c.usadoPor && c.ate >= hoje);
+}
+
+// ───────── cupons de presente ─────────
+
+/** "Maria Clara" → "mariaclara": o que vai no link. */
+export function codigoDoCupom(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 24);
+}
+
+/** O cupom, se existe e ainda tem vaga. */
+export function cupomVale(v: Venda, codigo: string | undefined | null): Cupom | null {
+  const c = codigoDoCupom(codigo ?? "");
+  if (!c) return null;
+  const achado = (v.cupons ?? []).find((x) => x.codigo === c);
+  return achado && achado.usos.length < CUPOM_MAX_USOS ? achado : null;
+}
+
+/** Cria o cupom de uma pessoa (ou do administrador). Cada um tem no máximo um; o nome vira o código. */
+export async function criarCupom(de: string, nome: string): Promise<{ erro?: string; codigo?: string }> {
+  const limpo = nome.replace(/\s+/g, " ").trim().slice(0, 40);
+  const base = codigoDoCupom(limpo);
+  if (base.length < 2) return { erro: "Escreva o nome que vai aparecer no presente." };
+  return mutateDe(ADMIN, (d) => {
+    const v = vendaDe(d);
+    if (de !== ADMIN && !d.usuarios?.some((u) => u.id === de)) return { erro: "Pessoa não encontrada." };
+    const cupons = v.cupons ?? [];
+    if (cupons.some((c) => c.de === de)) return { erro: "Essa pessoa já tem um cupom." };
+    let codigo = base;
+    for (let i = 2; cupons.some((c) => c.codigo === codigo); i++) codigo = `${base}${i}`;
+    d.venda = { ...v, cupons: [...cupons, { codigo, de, nome: limpo, criadoEm: new Date().toISOString(), usos: [] }] };
+    return { codigo };
+  });
+}
+
+export async function apagarCupom(codigo: string): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    if (!d.venda?.cupons) return;
+    d.venda.cupons = d.venda.cupons.filter((c) => c.codigo !== codigo);
+  });
+}
+
+// ───────── o painel de quem cuida do app ─────────
+
+/** Ordem do painel: quem precisa de atenção primeiro (esperando, atrasado, perto de vencer), sem prazo por último. */
+export function ordemDoPainel<T extends Pick<Usuario, "acesso">>(pessoas: T[], hoje: string): T[] {
+  const peso = (u: T) => {
+    const a = u.acesso;
+    if (a?.status === "aguardando") return -100_000;
+    const dias = diasRestantes(u, hoje);
+    return dias == null ? 100_000 : dias;
+  };
+  return pessoas.map((u, i) => ({ u, i })).sort((x, y) => peso(x.u) - peso(y.u) || x.i - y.i).map((x) => x.u);
+}
+
+/** A cor da linha: vermelho venceu, amarelo falta pouco (até 7 dias) ou espera liberação, verde em dia. */
+export function corDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): "vermelho" | "amarelo" | "verde" | "neutro" {
+  const a = u.acesso;
+  if (!a || a.status === "cortesia") return "neutro";
+  if (a.status === "aguardando") return "amarelo";
+  const dias = diasRestantes(u, hoje);
+  if (dias == null) return "neutro";
+  return dias < 0 ? "vermelho" : dias <= 7 ? "amarelo" : "verde";
+}
+
+/** Os números do topo do painel. */
+export function numerosDoPainel(pessoas: Pick<Usuario, "acesso" | "ativo">[], hoje: string, preco: number) {
+  const vivos = pessoas.filter((u) => u.ativo);
+  const pagando = vivos.filter((u) => u.acesso?.status === "ativa" && situacao(u, hoje) === "liberado").length;
+  return {
+    ativas: vivos.filter((u) => situacao(u, hoje) === "liberado").length,
+    noGratis: vivos.filter((u) => u.acesso?.status === "teste" && situacao(u, hoje) === "liberado").length,
+    esperando: vivos.filter((u) => u.acesso?.status === "aguardando").length,
+    pagando,
+    porMes: Math.round(pagando * preco * 100) / 100,
+  };
 }
 
 // ───────── o WhatsApp de quem se cadastrou ─────────

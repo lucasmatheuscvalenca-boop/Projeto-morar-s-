@@ -79,6 +79,8 @@ export interface Usuario {
   zapCodigo?: { codigo: string; ate: number };
   /** Quando aceitou os termos e a política de privacidade no cadastro. */
   aceitouEm?: string;
+  /** O cupom de presente pelo qual a pessoa entrou. */
+  cupom?: string;
 }
 
 /** O acesso de uma pessoa que chegou pelo site. */
@@ -89,9 +91,21 @@ export interface Acesso {
   ate?: string;
   /** Quando pediu o acesso. */
   desde: string;
-  origem: "site" | "convite";
+  origem: "site" | "convite" | "cupom";
   /** O último pagamento anotado. */
   pagoEm?: string;
+}
+
+export interface Cupom {
+  /** O que vai no link (ex.: "mariaclara"). */
+  codigo: string;
+  /** De quem é: o id da pessoa, ou "admin". */
+  de: string;
+  /** O nome que aparece no presente. */
+  nome: string;
+  criadoEm: string;
+  /** Quem já entrou por ele. */
+  usos: { id: string; em: string }[];
 }
 
 /** Só no documento do administrador: como as pessoas novas entram e quanto custa. */
@@ -106,6 +120,8 @@ export interface Venda {
   linkPagamento?: string;
   /** Convites: quem entra por um deles é liberado na hora. Cada um vale para uma pessoa. */
   convites?: { codigo: string; criadoEm: string; ate: string; nota?: string; usadoPor?: string }[];
+  /** Cupons de presente: cada um leva o nome de quem dá. Quem entra por ele ganha um mês grátis e é liberado na hora. */
+  cupons?: Cupom[];
 }
 
 export interface Passkey {

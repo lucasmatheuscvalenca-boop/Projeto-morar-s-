@@ -227,3 +227,65 @@ describe("ligar o WhatsApp com o código", () => {
     assert.equal((await L.readDocDe(L.ADMIN)).bills.length, 0);
   });
 });
+
+describe("cupom de presente", () => {
+  test("o nome vira o link, e cada pessoa tem no máximo um cupom", async () => {
+    const L = await libs();
+    assert.equal(L.codigoDoCupom("Maria Clára "), "mariaclara");
+    const r = await L.criarCupom(L.ADMIN, "Lia Presente");
+    assert.equal(r.codigo, "liapresente");
+    assert.ok((await L.criarCupom(L.ADMIN, "Outro Nome")).erro);
+    assert.ok((await L.criarCupom("u-nao-existe", "Fulano")).erro);
+    assert.ok((await L.criarCupom(L.ADMIN, " ")).erro);
+  });
+
+  test("quem entra pelo cupom é liberado na hora com um mês grátis, e o uso fica anotado", async () => {
+    const L = await libs();
+    const n = numero();
+    const r = await L.cadastrar({ nome: "Bia Teste", whatsapp: n, senha: "senha-da-bia-123", cupom: "LiaPresente" }, HOJE);
+    assert.ok(r.usuario, r.erro);
+    assert.equal(r.usuario!.acesso?.status, "teste");
+    assert.equal(r.usuario!.acesso?.origem, "cupom");
+    assert.equal(r.usuario!.acesso?.ate, "2027-01-14");
+    assert.equal(r.usuario!.cupom, "liapresente");
+    const v = L.vendaDe(await L.readDocDe(L.ADMIN));
+    assert.deepEqual(v.cupons!.find((c) => c.codigo === "liapresente")!.usos.map((u) => u.id), [r.usuario!.id]);
+  });
+
+  test("cupom que não existe não libera: a pessoa cai na fila como qualquer cadastro", async () => {
+    const L = await libs();
+    const r = await L.cadastrar({ nome: "Caio Teste", whatsapp: numero(), senha: "senha-do-caio-123", cupom: "inventado" }, HOJE);
+    assert.equal(r.usuario!.acesso?.status, "aguardando");
+    assert.equal(r.usuario!.cupom, undefined);
+  });
+
+  test("cupom apagado para de valer, e o cupom cheio também", async () => {
+    const L = await libs();
+    await L.mutateDe(L.ADMIN, (d) => {
+      const c = d.venda!.cupons!.find((x) => x.codigo === "liapresente")!;
+      c.usos = Array.from({ length: L.CUPOM_MAX_USOS }, (_, i) => ({ id: `x${i}`, em: "2026-12-15T12:00:00.000Z" }));
+    });
+    assert.equal(L.cupomVale(L.vendaDe(await L.readDocDe(L.ADMIN)), "liapresente"), null);
+    await L.apagarCupom("liapresente");
+    assert.equal((L.vendaDe(await L.readDocDe(L.ADMIN)).cupons ?? []).length, 0);
+  });
+});
+
+describe("painel de pessoas", () => {
+  test("quem espera e quem vence primeiro ficam em cima; sem prazo fica por último", async () => {
+    const L = await libs();
+    const p = (nome: string, acesso?: unknown) => ({ nome, ativo: true, acesso }) as never as { nome: string; ativo: boolean; acesso?: import("../src/lib/store").Acesso };
+    const lista = [
+      p("semprazo"),
+      p("emdia", { status: "ativa", ate: "2027-01-10", desde: "" }),
+      p("perto", { status: "teste", ate: "2026-12-17", desde: "" }),
+      p("atrasado", { status: "ativa", ate: "2026-12-13", desde: "" }),
+      p("fila", { status: "aguardando", desde: "" }),
+    ];
+    assert.deepEqual(L.ordemDoPainel(lista, HOJE).map((x) => x.nome), ["fila", "atrasado", "perto", "emdia", "semprazo"]);
+    assert.deepEqual(lista.map((x) => L.corDoAcesso(x, HOJE)), ["neutro", "verde", "amarelo", "vermelho", "amarelo"]);
+    const n = L.numerosDoPainel(lista, HOJE, 29.9);
+    // o atrasado ainda abre o app (3 dias de tolerância) e ainda conta como pagando
+    assert.deepEqual(n, { ativas: 4, noGratis: 1, esperando: 1, pagando: 2, porMes: 59.8 });
+  });
+});

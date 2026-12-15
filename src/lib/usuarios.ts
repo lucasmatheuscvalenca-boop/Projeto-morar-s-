@@ -121,9 +121,9 @@ export async function usaWhatsapp(uid: string): Promise<boolean> {
  * Cadastro pelo site: a conta nasce com o número do WhatsApp como usuário.
  * Com convite válido (ou no modo automático) já entra com o período grátis; senão fica esperando a liberação.
  */
-export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null }, hoje?: string): Promise<{ erro?: string; usuario?: Usuario }> {
+export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null; cupom?: string | null }, hoje?: string): Promise<{ erro?: string; usuario?: Usuario }> {
   const { sameNumber, normalizeBR } = await import("./whatsapp");
-  const { conviteVale, MAX_NA_FILA, vendaDe } = await import("./acesso");
+  const { conviteVale, cupomVale, CUPOM_DIAS, MAX_NA_FILA, vendaDe } = await import("./acesso");
   const { addDays, todayISO } = await import("./dates");
   const dia = hoje ?? todayISO();
   const nome = dados.nome.replace(/\s+/g, " ").trim();
@@ -137,18 +137,22 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     d.usuarios ??= [];
     const v = vendaDe(d);
     const comConvite = conviteVale(v, dados.convite, dia);
-    if (v.modo === "fechado" && !comConvite) return { erro: "No momento a entrada é só por convite." };
+    const cupom = comConvite ? null : cupomVale(v, dados.cupom);
+    if (v.modo === "fechado" && !comConvite && !cupom) return { erro: "No momento a entrada é só por convite." };
     const doAdmin = d.whatsapp.allowedNumber;
     const jaTem = (doAdmin && sameNumber(doAdmin, n)) || d.usuarios.some((u) => sameNumber(u.login, n) || (u.whatsapp && sameNumber(u.whatsapp, n)) || (u.zapPedido && sameNumber(u.zapPedido, n)));
     if (jaTem) return { erro: "Esse número já tem conta. É só entrar com ele." };
-    const direto = comConvite || v.modo === "automatico";
+    const direto = comConvite || Boolean(cupom) || v.modo === "automatico";
     if (!direto && d.usuarios.filter((u) => u.acesso?.status === "aguardando").length >= MAX_NA_FILA) return { erro: "Muita gente pediu acesso agora. Tente de novo amanhã." };
     const agora = new Date().toISOString();
     const usuario: Usuario = {
       id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora,
-      acesso: direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: comConvite ? "convite" : "site" } : { status: "aguardando", desde: agora, origem: "site" },
+      acesso: direto ? { status: "teste", ate: addDays(dia, cupom ? Math.max(CUPOM_DIAS, v.diasGratis) : v.diasGratis), desde: agora, origem: comConvite ? "convite" : cupom ? "cupom" : "site" } : { status: "aguardando", desde: agora, origem: "site" },
+      ...(cupom ? { cupom: cupom.codigo } : {}),
     };
     d.usuarios.push(usuario);
+    // o uso fica anotado no cupom de verdade (o `cupom` acima pode ser uma cópia)
+    if (cupom) d.venda?.cupons?.find((x) => x.codigo === cupom.codigo)?.usos.push({ id: usuario.id, em: agora });
     if (comConvite) {
       const c = d.venda?.convites?.find((x) => x.codigo === dados.convite);
       if (c) c.usadoPor = usuario.id;

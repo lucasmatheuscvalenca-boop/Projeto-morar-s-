@@ -1416,3 +1416,13 @@ button.linkbtn { border: 0; background: none; padding: 0; font-family: inherit; 
 .saldo-dias .sd-caixa svg { width: 100%; height: 120px; display: block; overflow: visible; }
 .saldo-dias .sd-rot { font-size: 12px; font-weight: 600; fill: var(--text); font-family: var(--font-num); }
 .saldo-dias .sd-datas { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+/* Painel de pessoas (só quem cuida do app): números em cima e a cor de quem vence primeiro */
+.painel-n { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.painel-n > div { background: var(--fill, rgba(120, 120, 128, 0.12)); border-radius: 14px; padding: 10px 8px; text-align: center; display: grid; gap: 2px; min-width: 0; }
+.painel-n b { font-size: 20px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.painel-n span { font-size: 12px; color: var(--muted); }
+details.pessoa[class*="cor-"] { border-left: 4px solid transparent; padding-left: 10px; }
+details.pessoa.cor-vermelho { border-left-color: #D64545; }
+details.pessoa.cor-amarelo { border-left-color: #D99A1C; }
+details.pessoa.cor-verde { border-left-color: #34C47C; }

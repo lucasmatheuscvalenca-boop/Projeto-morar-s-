@@ -64,8 +64,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // quem se cadastrou e ainda não foi liberado (ou o período acabou) só vê a tela do acesso
   const liberado = !logado || uid === ADMIN || (await situacaoAtual().catch(() => "liberado")) === "liberado";
   const caminho = (await headers()).get("x-mb-path") ?? "";
-  if (!liberado && caminho && !/^\/(acesso|sair|privacidade|termos|conheca)$/.test(caminho)) redirect("/acesso");
-  const casca = logado && liberado && !/^\/(conheca|comecar|termos|bem-vindo)$/.test(caminho);
+  if (!liberado && caminho && !/^\/(acesso|sair|privacidade|termos|conheca)$/.test(caminho) && !caminho.startsWith("/presente/")) redirect("/acesso");
+  const casca = logado && liberado && !/^\/(conheca|comecar|termos|bem-vindo)$/.test(caminho) && !caminho.startsWith("/presente/");
   const casa = logado ? await temCasa().catch(() => false) : false;
   // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)
   let perfil = { nome: "Você", foto: null as string | null };

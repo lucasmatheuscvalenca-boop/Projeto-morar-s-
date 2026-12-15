@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { anotarPagamento, apagarConvite, criarConvite, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { anotarPagamento, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomVale, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
 import { chaveDoIp, checarBloqueio, contarTentativa, opcoesDaSessao } from "@/lib/login";
 import { parseValorCampo } from "@/lib/money";
 import { pushAll } from "@/lib/push";
-import { ADMIN, BLOQUEADO, comUsuario, exigirAdmin, mutateDe, usuarioAtual } from "@/lib/store";
+import { ADMIN, BLOQUEADO, comUsuario, exigirAdmin, mutateDe, readDocDe, usuarioAtual } from "@/lib/store";
 import { cadastrar } from "@/lib/usuarios";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -23,14 +23,15 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const chave = `cad:${chaveDoIp(await headers())}`;
   if ((await checarBloqueio(chave)).erro) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
   if ((await contarTentativa(chave, Date.now(), 6, 60 * 60_000)) > 5) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
-  const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: String(f.get("senha") ?? ""), convite: str(f, "convite").slice(0, 40) || null });
+  const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: String(f.get("senha") ?? ""), convite: str(f, "convite").slice(0, 40) || null, cupom: str(f, "cupom").slice(0, 40) || null });
   if (!r.usuario) return { erro: r.erro ?? "Não deu certo. Tente de novo." };
   const u = r.usuario;
   (await cookies()).set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());
   const esperando = u.acesso?.status === "aguardando";
+  const presente = u.cupom ? cupomVale(vendaDe(await readDocDe(ADMIN).catch(() => ({}))), u.cupom)?.nome : undefined;
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
   await comUsuario(ADMIN, () =>
-    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.` : `${u.nome.split(" ")[0]} entrou com o período grátis.`, url: "/ajustes#pessoas", tag: "cadastro" }),
+    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.` : presente ? `${u.nome.split(" ")[0]} entrou com o presente de ${presente}.` : `${u.nome.split(" ")[0]} entrou com o período grátis.`, url: "/ajustes#pessoas", tag: "cadastro" }),
   ).catch((e) => registrarErro("cadastro: avisar", e));
   redirect(esperando ? "/acesso" : "/bem-vindo");
 }
@@ -74,6 +75,21 @@ export async function criarConviteAction(f: FormData) {
 export async function apagarConviteAction(f: FormData) {
   await exigirAdmin();
   await apagarConvite(str(f, "codigo"));
+  done();
+}
+
+export async function criarCupomAction(_: { erro?: string; msg?: string } | undefined, f: FormData): Promise<{ erro?: string; msg?: string }> {
+  await exigirAdmin();
+  const de = str(f, "de") || ADMIN;
+  const r = await criarCupom(de, str(f, "nome"));
+  if (r.erro) return { erro: r.erro };
+  done();
+  return { msg: "Cupom criado." };
+}
+
+export async function apagarCupomAction(f: FormData) {
+  await exigirAdmin();
+  await apagarCupom(str(f, "codigo"));
   done();
 }
 

@@ -1,0 +1,34 @@
+// O cartão-presente: quem recebe o link de alguém vê de quem é o presente antes de criar a conta.
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Anel } from "@/components/Marca";
+import { cupomVale, vendaDe } from "@/lib/acesso";
+import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import "../../site.css";
+
+export const metadata = { title: "Um presente para você · Meu Banqueiro", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+export default async function Presente({ params }: { params: Promise<{ codigo: string }> }) {
+  if ((await usuarioAtual()) !== BLOQUEADO) redirect("/");
+  const { codigo } = await params;
+  const cupom = cupomVale(vendaDe(await readDocDe(ADMIN).catch(() => ({}))), codigo);
+  if (!cupom) redirect("/conheca");
+  return (
+    <main className="site s-presente">
+      <div className="s-confete" aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map((i) => <i key={i} />)}</div>
+      <div className="s-presente-dentro">
+        <p className="de">Um presente de</p>
+        <h1>{cupom.nome}</h1>
+        <div className="s-cartao">
+          <Anel tamanho={52} />
+          <strong>1 mês</strong>
+          <span>de Meu Banqueiro, um presente para você começar</span>
+        </div>
+        <p className="oque">Você conta o que gastou pelo WhatsApp. Ele responde quanto ainda dá para gastar hoje.</p>
+        <Link href={`/comecar?cupom=${cupom.codigo}`} className="s-btn branco">Abrir meu presente</Link>
+        <Link href="/conheca" className="saber">Ver como funciona</Link>
+      </div>
+    </main>
+  );
+}

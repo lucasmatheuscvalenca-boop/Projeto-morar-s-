@@ -15,7 +15,7 @@ function mascara(v: string) {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-export function Passos({ convite, preco, diasGratis, direto }: { convite: string; preco: string; diasGratis: number; direto: boolean }) {
+export function Passos({ convite, cupom, presenteDe, preco, diasGratis, direto }: { convite: string; cupom: string; presenteDe: string; preco: string; diasGratis: number; direto: boolean }) {
   const [state, action, pending] = useActionState(cadastrarAction, undefined);
   const [passo, setPasso] = useState(0);
   const [nome, setNome] = useState("");
@@ -52,6 +52,7 @@ export function Passos({ convite, preco, diasGratis, direto }: { convite: string
     >
       <div className="s-pontos" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>
       <input type="hidden" name="convite" value={convite} />
+      <input type="hidden" name="cupom" value={cupom} />
       <input className="s-isca" name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" />
 
       <div className="s-etapa" hidden={passo !== 0}>
@@ -79,10 +80,11 @@ export function Passos({ convite, preco, diasGratis, direto }: { convite: string
         <div className="s-resumo">
           <div><span>Nome</span><b>{nome.trim()}</b></div>
           <div><span>WhatsApp</span><b>{zap}</b></div>
-          {diasGratis > 0 && <div><span>Primeiros {diasGratis} dias</span><b>Grátis</b></div>}
+          {presenteDe && <div><span>Presente de {presenteDe}</span><b className="verde">1 mês grátis</b></div>}
+          {!presenteDe && diasGratis > 0 && <div><span>Primeiros {diasGratis} dias</span><b>Grátis</b></div>}
           <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>
         </div>
-        <p className="ajuda" style={{ fontSize: 14 }}>Depois dos dias grátis, R$ {preco} por mês, só se você quiser continuar. Não pedimos cartão agora.</p>
+        <p className="ajuda" style={{ fontSize: 14 }}>{presenteDe ? "Depois do mês de presente" : "Depois dos dias grátis"}, R$ {preco} por mês, só se você quiser continuar. Não pedimos cartão agora.</p>
       </div>
 
       {mostra && <div className="s-erro" role="alert">{mostra}</div>}

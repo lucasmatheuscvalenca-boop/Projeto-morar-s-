@@ -1,6 +1,6 @@
 "use client";
-import { salvarVendaAction } from "@/app/acesso-actions";
-import { useActionState } from "react";
+import { criarCupomAction, salvarVendaAction } from "@/app/acesso-actions";
+import { useActionState, useState } from "react";
 import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
@@ -189,6 +189,27 @@ export function VendaForm({ modo, preco, diasGratis, linkPagamento }: { modo: st
       <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Salvando…" : "Salvar"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+/** Cria o cupom de presente de uma pessoa: o nome escolhido aparece no cartão e vira o link. */
+export function CupomForm({ pessoas }: { pessoas: { id: string; nome: string }[] }) {
+  const [state, action, pending] = useActionState(criarCupomAction, undefined);
+  const [de, setDe] = useState(pessoas[0]?.id ?? "");
+  const [nome, setNome] = useState(pessoas[0]?.nome === "Eu" ? "" : pessoas[0]?.nome ?? "");
+  return (
+    <form action={action} className="stack">
+      <div className="fields">
+        <label className="field"><span>Cupom de quem</span>
+          <select className="input" name="de" value={de} onChange={(e) => { setDe(e.target.value); const p = pessoas.find((x) => x.id === e.target.value); setNome(p && p.nome !== "Eu" ? p.nome : ""); }}>
+            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Nome que aparece no presente</span><input className="input" name="nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} autoComplete="off" required /></label>
+      </div>
+      <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Criando…" : "Criar cupom"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
     </form>
   );
 }

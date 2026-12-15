@@ -14,7 +14,7 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, VendaForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
+import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, VendaForm, CupomForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { calcularUso } from "@/lib/redis";
@@ -29,8 +29,8 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AjIc } from "@/components/AjIc";
-import { resumoDoAcesso, vendaDe } from "@/lib/acesso";
-import { apagarConviteAction, cortesiaPessoaAction, criarConviteAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
+import { corDoAcesso, CUPOM_DIAS, numerosDoPainel, ordemDoPainel, resumoDoAcesso, vendaDe } from "@/lib/acesso";
+import { apagarConviteAction, apagarCupomAction, cortesiaPessoaAction, criarConviteAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
 import { AUDIOS_POR_MES } from "@/lib/stt";
 import { todasCategorias } from "@/lib/categorias";
 import { CatIcon } from "@/components/CatIcon";
@@ -70,9 +70,12 @@ export default async function Ajustes() {
   const admin = uid === ADMIN;
   const perfil = perfilDe(s, admin);
   const clt = perfil === "clt";
-  const pessoas = admin ? doc.usuarios ?? [] : [];
   const hojeISO = todayISO();
+  const pessoas = admin ? ordemDoPainel(doc.usuarios ?? [], hojeISO) : [];
   const venda = vendaDe(admin ? doc : {});
+  const painel = numerosDoPainel(pessoas, hojeISO, venda.preco);
+  const cupons = venda.cupons ?? [];
+  const semCupom = [{ id: "admin", nome: doc.apelido || "Eu" }, ...pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))].filter((x) => !cupons.some((c) => c.de === x.id));
   const convites = (venda.convites ?? []).filter((c) => !c.usadoPor && c.ate >= hojeISO);
   const origem = base;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
@@ -140,10 +143,20 @@ export default async function Ajustes() {
         <details className="bloco" id="pessoas"><summary><AjIc n="pessoas" /><span>Pessoas</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"} além de você` : "só você"}</span></summary><div className="dentro">
           <div className="card stack small">
             <div className="muted">Cada pessoa entra com o próprio usuário e senha (ou Face ID) e tem os dados só dela: você não vê os dela, ela não vê os seus. A chave do Claude e a do áudio são suas e valem para todos. Com o WhatsApp dela cadastrado aqui (ou por ela, em Minha conta), ela conversa com o mesmo número do banqueiro, e cada mensagem vai para os dados de quem mandou.</div>
+            {pessoas.length > 0 && (
+              <div className="painel-n">
+                <div><b>{painel.ativas}</b><span>{painel.ativas === 1 ? "ativa" : "ativas"}</span></div>
+                <div><b>{painel.noGratis}</b><span>no grátis</span></div>
+                <div><b className="num">{painel.porMes.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</b><span>por mês ({painel.pagando} pagando)</span></div>
+              </div>
+            )}
+            {painel.esperando > 0 && <div className="notice">{painel.esperando === 1 ? "1 pessoa espera" : `${painel.esperando} pessoas esperam`} a sua liberação.</div>}
+            {pessoas.length > 0 && <div className="muted" style={{ fontSize: 13 }}>Quem vence primeiro fica em cima.</div>}
             {pessoas.map((p) => (
-              <details key={p.id} className="pessoa">
-                <summary><b>{p.nome}</b> <span className="muted">· {p.login}{p.ativo ? "" : " · desativada"}{p.acesso ? ` · ${resumoDoAcesso(p, hojeISO)}` : ""}</span></summary>
+              <details key={p.id} className={`pessoa cor-${corDoAcesso(p, hojeISO)}`}>
+                <summary><b>{p.nome}</b> <span className="muted">· {p.acesso ? resumoDoAcesso(p, hojeISO) : "sem prazo"}{p.ativo ? "" : " · desativada"}</span></summary>
                 <div className="stack" style={{ gap: 10, marginTop: 10 }}>
+                  <div className="muted">Entra com {p.login}{p.cupom ? ` · veio pelo cupom ${p.cupom}` : ""}</div>
                   <div className="muted">Desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.temPasskey ? " · usa Face ID" : ""}</div>
                   {p.acesso && (
                     <div className="stack" style={{ gap: 6 }}>
@@ -176,6 +189,19 @@ export default async function Ajustes() {
             <b>Quem chega pelo site</b>
             <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Você recebe um aviso e libera aqui em cima. Com um convite, a pessoa entra na hora com os dias grátis.</div>
             <VendaForm modo={venda.modo} preco={venda.preco} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} />
+            <b>Cupons de presente</b>
+            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e entra na hora com {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui.</div>
+            {cupons.map((c) => (
+              <div key={c.codigo} className="stack" style={{ gap: 6 }}>
+                <div><b>{c.nome}</b> <span className="muted">· {c.usos.length === 0 ? "ninguém usou ainda" : c.usos.length === 1 ? "1 pessoa entrou" : `${c.usos.length} pessoas entraram`}</span></div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <Copiar texto={`${origem}/presente/${c.codigo}`} rotulo="Copiar o link" />
+                  <a className="btn small" href={`/presente/${c.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
+                  <form action={apagarCupomAction}><input type="hidden" name="codigo" value={c.codigo} /><button className="btn small">Apagar</button></form>
+                </div>
+              </div>
+            ))}
+            {semCupom.length > 0 && <CupomForm pessoas={semCupom} />}
             <b>Convites</b>
             {convites.length === 0 && <div className="muted">Nenhum convite aberto.</div>}
             {convites.map((c) => (

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
-import { conviteVale, vendaDe } from "@/lib/acesso";
+import { conviteVale, CUPOM_DIAS, cupomVale, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
@@ -12,20 +12,23 @@ import "../site.css";
 export const metadata = { title: "Criar conta · Meu Banqueiro" };
 export const dynamic = "force-dynamic";
 
-export default async function Comecar({ searchParams }: { searchParams: Promise<{ convite?: string }> }) {
+export default async function Comecar({ searchParams }: { searchParams: Promise<{ convite?: string; cupom?: string }> }) {
   // quem já está dentro não precisa de outra conta
   if ((await usuarioAtual()) !== BLOQUEADO) redirect("/");
-  const convite = ((await searchParams).convite ?? "").slice(0, 40);
+  const sp = await searchParams;
+  const convite = (sp.convite ?? "").slice(0, 40);
   const venda = vendaDe(await readDocDe(ADMIN).catch(() => ({})));
   const comConvite = conviteVale(venda, convite, todayISO());
-  const direto = comConvite || venda.modo === "automatico";
-  const fechado = venda.modo === "fechado" && !comConvite;
+  const cupom = comConvite ? null : cupomVale(venda, (sp.cupom ?? "").slice(0, 40));
+  const direto = comConvite || Boolean(cupom) || venda.modo === "automatico";
+  const fechado = venda.modo === "fechado" && !comConvite && !cupom;
+  const dias = cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : venda.diasGratis;
   return (
     <div className="site s-passo-pagina">
       <aside className="s-lado">
         <Link href="/conheca" aria-label="Voltar para o site"><Logo altura={30} /></Link>
-        <h1>{comConvite ? "Você foi convidado." : "Seu dinheiro em boas mãos."}</h1>
-        <p>{venda.diasGratis > 0 ? `${venda.diasGratis} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
+        <h1>{cupom ? `Presente de ${cupom.nome}.` : comConvite ? "Você foi convidado." : "Seu dinheiro em boas mãos."}</h1>
+        <p>{cupom ? "Um mês grátis já está aplicado. É só criar a conta." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
         <ul>
           <li>Sem cartão para começar</li>
           <li>Sem senha de banco</li>
@@ -40,7 +43,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
             <div className="linha-btn"><Link href="/conheca" className="s-btn claro">Voltar para o site</Link></div>
           </div>
         ) : (
-          <Passos convite={comConvite ? convite : ""} preco={precoTexto(venda.preco)} diasGratis={venda.diasGratis} direto={direto} />
+          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} diasGratis={dias} direto={direto} />
         )}
       </main>
     </div>
