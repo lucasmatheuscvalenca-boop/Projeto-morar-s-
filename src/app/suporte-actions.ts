@@ -66,6 +66,10 @@ export async function devolverPedidoAction(_: Estado, f: FormData): Promise<Esta
   if (r.erro || !r.uid) return { erro: r.erro };
   await comUsuario(r.uid, () => pushAll({ title: "Dinheiro devolvido", body: "Fizemos a devolução do seu pagamento. Toque para ver.", url: "/suporte", tag: "suporte" })).catch((e) => registrarErro("suporte: avisar a pessoa", e));
   done();
+  if (r.aviso) {
+    await registrarErro("asaas: devolução sem cancelar a assinatura", new Error(r.aviso));
+    return { erro: r.aviso };
+  }
   return { msg: "Devolução feita no Asaas. A pessoa foi avisada e o acesso dela foi ajustado." };
 }
 

@@ -191,7 +191,10 @@ describe("mensal que renova sozinho no cartão", () => {
       { id: "pay_alheio", status: "CONFIRMED", subscription: "sub_outra", dueDate: HOJE },
     ] } });
     assert.equal(await L.conferirAssinatura(id, depois), true);
-    assert.equal((await pessoa(L, id)).acesso?.ate, L_addDays(depois, 30));
+    // (os dias grátis que ela tinha ao assinar continuam somados)
+    const folga = (await pessoa(L, id)).acesso!.assinatura!.folga ?? 0;
+    assert.ok(folga > 0);
+    assert.equal((await pessoa(L, id)).acesso?.ate, L_addDays(depois, 30 + folga));
     assert.equal(await L.conferirAssinatura(id, depois), false, "conferir de novo não soma nada");
   });
 
@@ -234,6 +237,81 @@ describe("mensal que renova sozinho no cartão", () => {
     // uma cobrança que ainda chegue depois fica marcada como de conta apagada, para devolver
     const tarde = await L.pagamentoDaAssinatura({ id: "pay_7a", subscription: "sub_7", dueDate: HOJE }, HOJE);
     assert.equal(tarde.tipo === "primeiro" && tarde.semConta, true);
+  });
+
+  test("devolução feita no Asaas: tira o mês uma vez, cancela a renovação, e uma cobrança que ainda venha não deixa a pessoa de fora", async () => {
+    const L = await libs();
+    await ligar(L);
+    const id = await assinante(L, "Dora Devolve", "chk_rec_8", true);
+    await L.anotarAssinatura({ id: "sub_8", checkoutSession: "chk_rec_8" }, HOJE);
+    await L.pagamentoDaAssinatura({ id: "pay_8a", subscription: "sub_8", dueDate: HOJE }, HOJE);
+    await L.pagamentoDaAssinatura({ id: "pay_8b", subscription: "sub_8", dueDate: "2027-01-16" }, "2027-01-16");
+    const antes = (await pessoa(L, id)).acesso!.ate!;
+    pedidos.length = 0;
+    asaas = () => ({ json: { deleted: true } });
+    const r = await L.devolucaoDaAssinatura("sub_8", "pay_8b", "2027-01-17");
+    assert.deepEqual({ mexeu: r.mexeu, cancelou: r.cancelou }, { mexeu: true, cancelou: true });
+    assert.ok(pedidos.some((p) => p.metodo === "DELETE" && p.url.endsWith("/subscriptions/sub_8")), "a renovação é cancelada no Asaas");
+    let eu = await pessoa(L, id);
+    assert.equal(eu.acesso?.ate, L_addDays(antes, -30));
+    assert.equal(eu.acesso?.assinatura, undefined);
+    // o mesmo aviso de devolução repetido não tira outro mês
+    assert.equal((await L.devolucaoDaAssinatura("sub_8", "pay_8b", "2027-01-17")).mexeu, false);
+    assert.equal((await pessoa(L, id)).acesso?.ate, L_addDays(antes, -30));
+    // o cancelamento falhou no Asaas e veio mais uma cobrança: quem pagou tem acesso
+    assert.equal((await L.pagamentoDaAssinatura({ id: "pay_8c", subscription: "sub_8", dueDate: "2027-02-16" }, "2027-02-16")).tipo, "renovacao");
+    eu = await pessoa(L, id);
+    assert.equal(L.situacao(eu, "2027-03-10"), "liberado");
+    // e a devolução dessa outra cobrança também conta
+    assert.equal((await L.devolucaoDaAssinatura("sub_8", "pay_8c", "2027-02-17")).mexeu, true);
+  });
+
+  test("devolução pelo suporte: se o Asaas não cancelar a renovação, quem cuida do app é avisado", async () => {
+    const L = await libs();
+    await ligar(L);
+    const id = await assinante(L, "Saulo Suporte", "chk_rec_9", true);
+    await L.anotarAssinatura({ id: "sub_9", checkoutSession: "chk_rec_9" }, HOJE);
+    await L.pagamentoDaAssinatura({ id: "pay_9a", subscription: "sub_9", dueDate: HOJE }, HOJE);
+    asaas = (p) => p.metodo === "DELETE" ? { status: 500, json: {} } : p.metodo === "POST" ? { json: { id: "pay_9a", status: "REFUNDED" } } : { json: { data: [{ id: "pay_9a", status: "CONFIRMED", dueDate: HOJE }] } };
+    const r = await L.estornar("chk_rec_9", "teste", HOJE);
+    assert.ok("ok" in r && r.aviso, "devolveu, mas avisa que a renovação continua");
+    assert.equal((await pessoa(L, id)).acesso?.assinatura?.id, "sub_9", "o vínculo fica, para dar para cancelar depois");
+    asaas = (p) => p.metodo === "POST" ? { json: { status: "REFUNDED" } } : p.metodo === "DELETE" ? { json: { deleted: true } } : { json: { data: [{ id: "pay_9a", status: "CONFIRMED", dueDate: HOJE }] } };
+    assert.ok("ok" in (await L.cancelarRenovacao(id)));
+  });
+
+  test("quem assina ainda com dias grátis não perde esses dias nas renovações", async () => {
+    const L = await libs();
+    await ligar(L);
+    const id = await assinante(L, "Tina Teste", "chk_rec_10", true);
+    const gratisAte = (await pessoa(L, id)).acesso!.ate!;
+    const sobra = Math.round((Date.parse(gratisAte) - Date.parse(HOJE)) / 86_400_000);
+    assert.ok(sobra > 0);
+    await L.anotarAssinatura({ id: "sub_10", checkoutSession: "chk_rec_10" }, HOJE);
+    await L.pagamentoDaAssinatura({ id: "pay_10a", subscription: "sub_10", dueDate: HOJE }, HOJE);
+    assert.equal((await pessoa(L, id)).acesso?.ate, L_addDays(gratisAte, 30));
+    await L.pagamentoDaAssinatura({ id: "pay_10b", subscription: "sub_10", dueDate: "2027-01-16" }, "2027-01-16");
+    await L.pagamentoDaAssinatura({ id: "pay_10c", subscription: "sub_10", dueDate: "2027-02-16" }, "2027-02-16");
+    assert.equal((await pessoa(L, id)).acesso?.ate, L_addDays("2027-02-16", 31 + sobra), "três meses pagos e os dias grátis continuam somados");
+  });
+
+  test("a primeira cobrança avisada com atraso (ou achada na conferência) não vira um mês a mais", async () => {
+    const L = await libs();
+    await ligar(L);
+    const id = await assinante(L, "Abel Atraso", "chk_rec_11", true);
+    await L.confirmarPagamento("chk_rec_11", HOJE);
+    await L.anotarAssinatura({ id: "sub_11", checkoutSession: "chk_rec_11" }, HOJE);
+    const ate = (await pessoa(L, id)).acesso!.ate;
+    // o aviso da cobrança do primeiro mês só chega 10 dias depois: é a mesma que a página paga já contou
+    assert.equal((await L.pagamentoDaAssinatura({ id: "pay_11a", subscription: "sub_11", dueDate: HOJE }, L_addDays(HOJE, 10))).tipo, "repetido");
+    assert.equal((await pessoa(L, id)).acesso?.ate, ate);
+  });
+
+  test("a limpeza de contas sem pagamento não pega quem tem assinatura nascendo", async () => {
+    const L = await libs();
+    const velha = { id: "u1", whatsapp: undefined, acesso: { status: "pagar" as const, desde: "2026-10-01T10:00:00.000Z", origem: "site" as const } };
+    assert.equal(L.contasAbandonadas([velha], HOJE).length, 1);
+    assert.equal(L.contasAbandonadas([{ ...velha, acesso: { ...velha.acesso, assinatura: { id: "sub_x", desde: HOJE } } }], HOJE).length, 0);
   });
 });
 

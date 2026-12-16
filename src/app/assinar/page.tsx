@@ -70,10 +70,10 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
             <p>Fale com a gente pelo WhatsApp do Meu Banqueiro para continuar.</p>
             <a href="/acesso" className="s-btn claro" style={{ marginTop: 24, width: "100%" }}>Voltar</a>
           </>
-        ) : eu.acesso.assinatura && eu.acesso.status === "ativa" ? (
+        ) : eu.acesso.assinatura ? (
           <>
-            <h1>{liberado ? `${nome}, seu plano renova sozinho.` : `${nome}, a renovação não passou no cartão.`}</h1>
-            <p>{liberado ? `Todo mês, R$ ${precoTexto(venda.preco)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
+            <h1>{liberado ? `${nome}, seu plano renova sozinho.` : eu.acesso.status === "ativa" ? `${nome}, a renovação não passou no cartão.` : `${nome}, sua renovação no cartão está ligada.`}</h1>
+            <p>{liberado ? `Todo mês, R$ ${precoTexto(venda.preco)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
             <CancelarRenovacao />
           </>
         ) : (

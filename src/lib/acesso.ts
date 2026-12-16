@@ -42,7 +42,6 @@ export function vendaDe(d: { venda?: Venda }): Venda {
     modo: v?.modo === "automatico" || v?.modo === "fechado" ? v.modo : "fila",
     preco: typeof v?.preco === "number" && v.preco >= 0 && v.preco < 10_000 ? v.preco : PRECO_PADRAO,
     diasGratis: typeof v?.diasGratis === "number" && v.diasGratis >= 0 && v.diasGratis <= 365 ? Math.floor(v.diasGratis) : DIAS_GRATIS,
-    linkPagamento: v?.linkPagamento || undefined,
     convites: v?.convites ?? [],
     cupons: v?.cupons ?? [],
     contato: v?.contato || undefined,
@@ -94,7 +93,7 @@ export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { c
 export const DIAS_SEM_PAGAR = 30;
 export function contasAbandonadas<T extends Pick<Usuario, "id" | "acesso" | "whatsapp">>(pessoas: T[], hoje: string): T[] {
   const corte = addDays(hoje, -DIAS_SEM_PAGAR);
-  return pessoas.filter((u) => u.acesso?.status === "pagar" && !u.whatsapp && !u.acesso.pagoEm && !u.acesso.pagou && u.acesso.desde.slice(0, 10) < corte);
+  return pessoas.filter((u) => u.acesso?.status === "pagar" && !u.whatsapp && !u.acesso.pagoEm && !u.acesso.pagou && !u.acesso.assinatura && u.acesso.desde.slice(0, 10) < corte);
 }
 
 /** Uma linha sobre o acesso, para a lista de pessoas. */

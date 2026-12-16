@@ -30,9 +30,13 @@ export default async function GestaoAjustes() {
       <div className="g-acoes g-cfg" id="entrada">
             <b>Quem chega pelo site</b>
             <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Sem cupom, ela paga pelo site e você confere e libera na Gestão. Com cupom, ela espera você liberar e ganha o mês grátis. Com um convite seu, entra na hora com os dias grátis.</div>
-            <VendaForm modo={venda.modo} preco={venda.preco} precoAnual={precoAnualDe(venda)} diasGratis={venda.diasGratis} linkPagamento={venda.linkPagamento ?? ""} contato={venda.contato ?? ""} />
+            <VendaForm modo={venda.modo} preco={venda.preco} precoAnual={precoAnualDe(venda)} diasGratis={venda.diasGratis} contato={venda.contato ?? ""} />
             <b>Pagamento pelo site (Asaas)</b>
             <div className="muted">{venda.asaas?.chave ? "Ligado: a pessoa escolhe mensal ou anual e paga por Pix ou cartão. Você recebe um aviso, confere se caiu e libera o primeiro acesso. As renovações abrem sozinhas." : "Desligado. Com a chave do Asaas, a pessoa paga pelo site e o acesso abre sozinho."}</div>
+            {venda.asaas?.chave ? (
+              <details className="g-avancado">
+                <summary>Avançado: trocar a chave, aviso do Asaas, desligar</summary>
+                <div className="stack" style={{ gap: 12, marginTop: 10 }}>
             <AsaasForm ligado={Boolean(venda.asaas?.chave)} />
             {venda.asaas?.token && (
               <div className="stack" style={{ gap: 6 }}>
@@ -42,6 +46,22 @@ export default async function GestaoAjustes() {
                   <Copiar texto={venda.asaas.token} rotulo="Copiar o token" />
                 </div>
               </div>
+            )}
+                </div>
+              </details>
+            ) : (
+              <>
+            <AsaasForm ligado={Boolean(venda.asaas?.chave)} />
+            {venda.asaas?.token && (
+              <div className="stack" style={{ gap: 6 }}>
+                <div className="muted">No Asaas, em Integrações → Webhooks, crie um aviso com o endereço e o token abaixo. Marque o evento de checkout pago e, em Cobranças, os de estorno e de chargeback (para devolução e contestação aparecerem aqui).</div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <Copiar texto={`${origem}/api/asaas`} rotulo="Copiar o endereço" />
+                  <Copiar texto={venda.asaas.token} rotulo="Copiar o token" />
+                </div>
+              </div>
+            )}
+              </>
             )}
             {venda.asaas?.chave && (
               <>

@@ -172,23 +172,22 @@ export function MandarResumoForm({ previa }: { previa: { legenda: string } | nul
   );
 }
 
-export function VendaForm({ modo, preco, precoAnual, diasGratis, linkPagamento, contato }: { modo: string; preco: number; precoAnual: number; diasGratis: number; linkPagamento: string; contato: string }) {
+export function VendaForm({ modo, preco, precoAnual, diasGratis, contato }: { modo: string; preco: number; precoAnual: number; diasGratis: number; contato: string }) {
   const [state, action, pending] = useActionState(salvarVendaAction, undefined);
   return (
     <form action={action} className="stack">
       <div className="fields">
-        <label className="field full"><span>Quem se cadastra pelo site</span>
-          <select className="input" name="modo" defaultValue={modo === "fechado" ? "fechado" : "automatico"}>
-            <option value="automatico">Cria a conta e paga para usar (grátis só com cupom)</option>
-            <option value="fechado">Só entra com cupom ou convite</option>
-          </select>
-        </label>
         <label className="field"><span>Mensalidade (R$)</span><input className="input" name="preco" inputMode="decimal" defaultValue={preco.toFixed(2).replace(".", ",")} required /></label>
         <label className="field"><span>Anual, de uma vez (R$)</span><input className="input" name="precoAnual" inputMode="decimal" defaultValue={precoAnual.toFixed(2).replace(".", ",")} /></label>
-        <label className="field"><span>Dias grátis (convite e quando eu dou à mão)</span><input className="input" name="diasGratis" inputMode="numeric" defaultValue={diasGratis} required /></label>
-        <label className="field full"><span>Link de pagamento (aparece quando os dias grátis acabam)</span><input className="input" name="linkPagamento" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={linkPagamento} placeholder="https://" /></label>
-        <label className="field full"><span>Contato que aparece nos termos e na privacidade (um e-mail do Meu Banqueiro)</span><input className="input" name="contato" maxLength={80} autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={contato} placeholder="ex.: um e-mail criado só para o Meu Banqueiro" /></label>
       </div>
+      <label className="g-liga"><input type="checkbox" name="aberto" value="1" defaultChecked={modo !== "fechado"} /><span><b>Cadastro aberto pelo site</b><small>Ligado: qualquer pessoa cria a conta e paga para usar. Desligado: só entra quem tem cupom ou convite.</small></span></label>
+      <details className="g-avancado">
+        <summary>Avançado</summary>
+        <div className="fields">
+          <label className="field"><span>Dias grátis (convite e quando eu dou à mão)</span><input className="input" name="diasGratis" inputMode="numeric" defaultValue={diasGratis} required /></label>
+          <label className="field full"><span>Contato que aparece nos termos e na privacidade (um e-mail do Meu Banqueiro)</span><input className="input" name="contato" maxLength={80} autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={contato} placeholder="ex.: um e-mail criado só para o Meu Banqueiro" /></label>
+        </div>
+      </details>
       <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Salvando…" : "Salvar"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}

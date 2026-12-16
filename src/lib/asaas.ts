@@ -118,10 +118,15 @@ export async function cobrancaConhecida(checkoutId: string): Promise<boolean> {
 }
 
 /** Tira do acesso o período de uma cobrança devolvida (uma vez só por cobrança). Devolve se mexeu. */
-export async function desfazerPagamento(checkoutId: string, hoje = todayISO()): Promise<boolean> {
+export async function desfazerPagamento(checkoutId: string, hoje = todayISO(), cobrancaDaAssinatura?: string | null): Promise<boolean> {
   return mutateDe(ADMIN, (d) => {
     const c = d.venda?.cobrancas?.find((x) => x.id === checkoutId);
-    if (!c || !c.pagoEm || c.devolvidoEm) return false;
+    if (!c || !c.pagoEm) return false;
+    // a página que renova sozinha tem uma cobrança por mês: cada devolução conta pela cobrança, não pela página
+    if (c.recorrente && cobrancaDaAssinatura) {
+      if (c.devolvidos?.includes(cobrancaDaAssinatura)) return false;
+      c.devolvidos = [...(c.devolvidos ?? []), cobrancaDaAssinatura].slice(-40);
+    } else if (c.devolvidoEm) return false;
     c.devolvidoEm = hoje;
     const u = d.usuarios?.find((x) => x.id === c.uid);
     // devolvido antes da conferência: o pagamento deixa de esperar a liberação
@@ -143,7 +148,7 @@ export async function desfazerPagamento(checkoutId: string, hoje = todayISO()): 
  * Devolve o dinheiro de uma página de pagamento: acha as cobranças dela no Asaas e pede o estorno
  * (o parcelado é estornado inteiro, de uma vez). O acesso é ajustado em seguida.
  */
-export async function estornar(checkoutId: string, motivo: string, hoje = todayISO()): Promise<{ ok: true; valor: number } | { erro: string }> {
+export async function estornar(checkoutId: string, motivo: string, hoje = todayISO()): Promise<{ ok: true; valor: number; aviso?: string } | { erro: string }> {
   const doc = await readDocDe(ADMIN);
   const chave = vendaDe(doc).asaas?.chave;
   const c = doc.venda?.cobrancas?.find((x) => x.id === checkoutId);
@@ -151,6 +156,7 @@ export async function estornar(checkoutId: string, motivo: string, hoje = todayI
   if (!c?.pagoEm) return { erro: "Não achei esse pagamento." };
   if (c.devolvidoEm) return { erro: "Esse pagamento já foi devolvido." };
   const cab = { "Content-Type": "application/json", "User-Agent": "meu-banqueiro", access_token: chave };
+  let devolvida: string | null = null;
   const falha = (j: { errors?: { description?: string }[] }, status: number) => (j.errors ?? []).map((e) => e.description).filter(Boolean).join(" ").slice(0, 300) || `o Asaas respondeu ${status}`;
   try {
     // a página que renova sozinha: as cobranças ficam na assinatura; devolve a mais recente e para de cobrar
@@ -160,6 +166,7 @@ export async function estornar(checkoutId: string, motivo: string, hoje = todayI
     if (!r.ok) return { erro: `Não consegui consultar o pagamento: ${falha(j, r.status)}` };
     let pagas = (j.data ?? []).filter((p) => p.id && (p.status === "RECEIVED" || p.status === "CONFIRMED"));
     if (daAssinatura) pagas = pagas.sort((a, b) => String(b.dueDate).localeCompare(String(a.dueDate))).slice(0, 1);
+    if (daAssinatura) devolvida = pagas[0]?.id ?? null;
     if (!pagas.length) return { erro: "O Asaas não tem cobrança paga para devolver nessa página (pode já ter sido devolvida por lá)." };
     const parcelamento = pagas.find((p) => p.installment)?.installment;
     const alvos = parcelamento ? [`${API}/installments/${encodeURIComponent(parcelamento)}/refund`] : pagas.map((p) => `${API}/payments/${encodeURIComponent(p.id!)}/refund`);
@@ -171,7 +178,10 @@ export async function estornar(checkoutId: string, motivo: string, hoje = todayI
   } catch {
     return { erro: "Não consegui falar com o Asaas agora. Tente de novo em instantes." };
   }
-  if (c.recorrente) await cancelarRenovacao(c.uid).catch(() => {});
+  if (c.recorrente && c.assinatura) {
+    const fim = await devolucaoDaAssinatura(c.assinatura, devolvida, hoje);
+    return { ok: true, valor: c.valor, ...(fim.cancelou ? {} : { aviso: "O dinheiro foi devolvido, mas não consegui cancelar a renovação no cartão. Cancele a assinatura dessa pessoa no Asaas, senão ela é cobrada de novo no mês que vem." }) };
+  }
   await desfazerPagamento(checkoutId, hoje);
   return { ok: true, valor: c.valor };
 }
@@ -227,7 +237,11 @@ async function paginaDaAssinatura(sub: string, pistas: { pagina?: string | null;
     if (!c) return null;
     c.assinatura = sub;
     const u = d.usuarios?.find((x) => x.id === c.uid);
-    if (u?.acesso) u.acesso = { ...u.acesso, assinatura: { id: sub, desde: hoje } };
+    if (u?.acesso) {
+      // os dias que a pessoa já tinha (grátis ou pagos) antes desta assinatura: guardados para somar em toda renovação
+      const sobra = u.acesso.ate && u.acesso.status !== "pagar" ? Math.round((Date.parse(`${u.acesso.ate}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86_400_000) - (c.pagoEm ? 30 : 0) : 0;
+      u.acesso = { ...u.acesso, assinatura: { id: sub, desde: hoje, ...(sobra > 0 ? { folga: Math.min(sobra, 400) } : {}) } };
+    }
     return c.id;
   });
   const achou = await ligar(pistas);
@@ -236,7 +250,8 @@ async function paginaDaAssinatura(sub: string, pistas: { pagina?: string | null;
   const chave = vendaDe(await readDocDe(ADMIN)).asaas?.chave;
   if (!chave) return null;
   const r = await fetch(`${API}/subscriptions/${encodeURIComponent(sub)}`, { headers: cabecalho(chave), signal: AbortSignal.timeout(15_000) });
-  if (r.status === 404) return null;
+  // não existe, ou a chave não vale mais: não é nossa (repetir o aviso não resolveria e travaria a fila do Asaas)
+  if (r.status === 404 || r.status === 401 || r.status === 403) return null;
   const j = (await r.json().catch(() => ({}))) as { checkoutSession?: string | null; externalReference?: string | null };
   if (!r.ok) throw new Error(`asaas assinatura ${r.status}`);
   return ligar({ pagina: j.checkoutSession, ref: j.externalReference });
@@ -260,22 +275,23 @@ export type PagoDaAssinatura =
 export async function pagamentoDaAssinatura(p: { id: string; subscription: string; checkoutSession?: string | null; externalReference?: string | null; dueDate?: string | null }, hoje = todayISO()): Promise<PagoDaAssinatura> {
   const pagina = await paginaDaAssinatura(p.subscription, { pagina: p.checkoutSession, ref: p.externalReference }, hoje);
   if (!pagina) return { tipo: "desconhecida" };
-  const venc = typeof p.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.dueDate) && p.dueDate <= addDays(hoje, 5) && p.dueDate >= addDays(hoje, -40) ? p.dueDate : hoje;
+  const vencDito = typeof p.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.dueDate) && p.dueDate <= addDays(hoje, 5) ? p.dueDate : null;
+  const venc = vencDito ?? hoje;
   const passo = await mutateDe(ADMIN, (d) => {
     const c = d.venda?.cobrancas?.find((x) => x.id === pagina);
     if (!c || c.pagamentos?.includes(p.id)) return null;
     c.pagamentos = [...(c.pagamentos ?? []), p.id].slice(-40);
     if (!c.pagoEm) return { tipo: "primeiro" as const };
     // a primeira cobrança já foi contada pelo aviso da página paga: é a mesma, não soma de novo
-    if (c.pagamentos.length === 1 && c.pagoEm >= addDays(hoje, -3)) return null;
-    if (c.devolvidoEm) return null;
+    const perto = (dia: string) => dia >= addDays(c.pagoEm!, -3) && dia <= addDays(c.pagoEm!, 3);
+    if (c.pagamentos.length === 1 && (perto(hoje) || (vencDito && perto(vencDito)))) return null;
     const u = d.usuarios?.find((x) => x.id === c.uid);
     if (!u?.acesso) return { tipo: "renovacao" as const, nome: "", valor: c.valor, uid: c.uid, semConta: true as const };
     const a = u.acesso;
     // quem cuida do app ainda não conferiu o primeiro: o mês novo soma no que espera a conferência
     if (a.status === "pagar") u.acesso = { ...a, pagou: { em: hoje, meses: (a.pagou?.meses ?? 0) + 1 } };
     else {
-      const ate = addDays(venc, 31);
+      const ate = addDays(venc, 31 + (a.assinatura?.folga ?? 0));
       u.acesso = { ...a, status: "ativa", ate: a.ate && a.ate > ate ? a.ate : ate, pagoEm: hoje };
     }
     return { tipo: "renovacao" as const, nome: u.nome, valor: c.valor, uid: c.uid };
@@ -345,4 +361,22 @@ export async function conferirAssinatura(uid: string, hoje = todayISO()): Promis
     if (x.tipo === "primeiro" || x.tipo === "renovacao") mudou = true;
   }
   return mudou;
+}
+
+/**
+ * Uma cobrança da assinatura foi devolvida (pelo suporte ou direto no Asaas): tira o período dela uma vez só e
+ * cancela a renovação, para a pessoa não ser cobrada de novo. Devolve se mexeu no acesso e se conseguiu cancelar.
+ */
+export async function devolucaoDaAssinatura(sub: string, cobranca: string | null, hoje = todayISO()): Promise<{ mexeu: boolean; cancelou: boolean; nome: string }> {
+  const dono = await donoDaAssinatura(sub);
+  if (!dono) return { mexeu: false, cancelou: true, nome: "" };
+  const mexeu = await desfazerPagamento(dono.pagina, hoje, cobranca ?? `sem-id-${hoje}`);
+  const temVinculo = Boolean((await readDocDe(ADMIN)).usuarios?.find((x) => x.id === dono.uid)?.acesso?.assinatura);
+  const r = temVinculo ? await cancelarRenovacao(dono.uid).catch(() => ({ erro: "sem resposta" })) : { ok: true as const };
+  return { mexeu, cancelou: "ok" in r, nome: dono.nome };
+}
+
+/** Quantas pessoas renovam sozinhas hoje (enquanto houver, a chave do Asaas não pode ser apagada: elas não conseguiriam cancelar). */
+export async function assinantesVivos(): Promise<number> {
+  return ((await readDocDe(ADMIN)).usuarios ?? []).filter((u) => u.acesso?.assinatura).length;
 }

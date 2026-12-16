@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomVale, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
-import { abrirPagamento, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
+import { abrirPagamento, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
 import { chaveDoIp, checarBloqueio, contarTentativa, opcoesDaSessao } from "@/lib/login";
@@ -86,8 +86,23 @@ export async function cancelarRenovacaoAction(_: { erro?: string; msg?: string }
 
 // ───────── quem cuida do app ─────────
 
+/**
+ * Dar dias grátis ou cortesia a quem renova sozinho no cartão: primeiro para a cobrança no Asaas
+ * (senão a pessoa ganharia o presente e seguiria sendo cobrada). Devolve se pode continuar.
+ */
+async function pararCobranca(id: string): Promise<boolean> {
+  const u = (await readDocDe(ADMIN)).usuarios?.find((x) => x.id === id);
+  if (!u?.acesso?.assinatura) return true;
+  const r = await cancelarRenovacao(id).catch(() => ({ erro: "sem resposta" }));
+  if ("ok" in r) return true;
+  await registrarErro("asaas: presente sem cancelar a assinatura", new Error(`não deu para cancelar a renovação no cartão de ${u.nome.split(" ")[0]}; o presente não foi dado. Tente de novo ou cancele a assinatura no Asaas`));
+  await comUsuario(ADMIN, () => pushAll({ title: "Não deu para dar o presente", body: `${u.nome.split(" ")[0]} renova no cartão e o Asaas não respondeu ao cancelamento. Nada mudou; tente de novo em instantes.`, url: "/gestao", tag: "assinatura" })).catch(() => {});
+  return false;
+}
+
 export async function liberarPessoaAction(f: FormData) {
   await exigirAdmin();
+  if (!(await pararCobranca(str(f, "id")))) return done();
   await liberarComTeste(str(f, "id"));
   done();
 }
@@ -108,6 +123,7 @@ export async function pagamentoPessoaAction(f: FormData) {
 
 export async function cortesiaPessoaAction(f: FormData) {
   await exigirAdmin();
+  if (!(await pararCobranca(str(f, "id")))) return done();
   await darCortesia(str(f, "id"));
   done();
 }
@@ -145,16 +161,14 @@ export async function salvarVendaAction(_: { erro?: string; msg?: string } | und
   if (preco == null || preco < 0 || preco > 9999) return { erro: "Confira o preço." };
   const dias = parseInt(str(f, "diasGratis"), 10);
   if (!Number.isFinite(dias) || dias < 0 || dias > 365) return { erro: "Dias grátis: de 0 a 365." };
-  const link = str(f, "linkPagamento").slice(0, 300);
-  if (link && !/^https:\/\/[^\s]+$/.test(link)) return { erro: "O link de pagamento precisa começar com https://" };
   const anualTxt = str(f, "precoAnual");
   const precoAnual = anualTxt ? parseValorCampo(anualTxt) : null;
   if (anualTxt && (precoAnual == null || precoAnual < 5 || precoAnual > 99_999)) return { erro: "Confira o preço do anual." };
   const contato = str(f, "contato").replace(/\s+/g, " ").slice(0, 80);
   if (/[<>]/.test(contato)) return { erro: "Confira o contato." };
-  const modo = str(f, "modo");
+  const modo = f.get("aberto") === "1" ? "automatico" as const : "fechado" as const;
   await mutateDe(ADMIN, (d) => {
-    d.venda = { ...vendaDe(d), modo: modo === "automatico" || modo === "fechado" ? modo : "fila", preco, diasGratis: dias, linkPagamento: link || undefined, contato: contato || undefined, precoAnual: precoAnual ?? undefined };
+    d.venda = { ...vendaDe(d), modo, preco, diasGratis: dias, contato: contato || undefined, precoAnual: precoAnual ?? undefined };
   });
   done();
   return { msg: "Salvo." };
@@ -165,6 +179,9 @@ export async function salvarAsaasAction(_: { erro?: string; msg?: string } | und
   await exigirAdmin();
   const chave = String(f.get("chave") ?? "").trim();
   if (f.get("apagar") === "1") {
+    // com gente renovando no cartão, apagar a chave deixaria essas pessoas sendo cobradas sem conseguir cancelar
+    const vivos = await assinantesVivos();
+    if (vivos > 0) return { erro: `${vivos === 1 ? "Uma pessoa renova" : `${vivos} pessoas renovam`} sozinho no cartão. Antes de desligar o pagamento, cancele essas renovações (no Asaas ou pedindo para cada uma cancelar no app).` };
     await guardarChaveAsaas("");
     done();
     return { msg: "Pagamento pelo site desligado." };
@@ -172,7 +189,7 @@ export async function salvarAsaasAction(_: { erro?: string; msg?: string } | und
   if (chave.length < 20 || chave.length > 400 || /\s/.test(chave)) return { erro: "Cole a chave inteira, do jeito que o Asaas mostrou." };
   await guardarChaveAsaas(chave);
   done();
-  return { msg: "Chave guardada. Falta só cadastrar o aviso no Asaas (passo abaixo)." };
+  return { msg: "Chave guardada. Se for a primeira vez, falta cadastrar o aviso no Asaas (em Avançado, logo abaixo)." };
 }
 
 /** Liga ou desliga o mensal que renova sozinho no cartão. Ao ligar, o app marca no Asaas os avisos que faltam. */

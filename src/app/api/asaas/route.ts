@@ -1,6 +1,6 @@
 // Os avisos do Asaas: quando um pagamento cai, quem cuida do app recebe um aviso. O primeiro pagamento espera a conferência; a renovação soma sozinha.
 import { NextResponse, type NextRequest } from "next/server";
-import { anotarAssinatura, assinaturaEncerrada, avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento, donoDaAssinatura, pagamentoDaAssinatura } from "@/lib/asaas";
+import { anotarAssinatura, assinaturaEncerrada, devolucaoDaAssinatura, avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento, donoDaAssinatura, pagamentoDaAssinatura } from "@/lib/asaas";
 import { anotarContestacao } from "@/lib/suporte";
 import { registrarErro } from "@/lib/erros";
 import { pushAll } from "@/lib/push";
@@ -36,6 +36,12 @@ export async function POST(req: NextRequest) {
         await avisar("Pagamento de conta apagada", `Chegou uma cobrança de ${brl(r.valor)} de uma conta que não existe mais. Cancele a assinatura e devolva o dinheiro pelo Asaas.`, "pagamento");
       } else if (r.tipo === "primeiro") await avisar("Pagamento recebido", r.conferir ? `${r.nome.split(" ")[0]} assinou o mensal no cartão (${brl(r.valor)}), renovando sozinho. Confira se caiu e libere o acesso na Gestão.` : `${r.nome.split(" ")[0]} assinou o mensal no cartão (${brl(r.valor)}), renovando sozinho. O acesso já está aberto.`, "pagamento");
       else if (r.tipo === "renovacao") await avisar("Renovação recebida", `O mensal de ${r.nome.split(" ")[0]} renovou sozinho no cartão (${brl(r.valor)}).`, "pagamento");
+      return NextResponse.json({ ok: true });
+    }
+    if (sub && ev === "PAYMENT_REFUNDED") {
+      const r = await devolucaoDaAssinatura(sub, curto(corpo?.payment?.id));
+      if (r.mexeu) await avisar("Pagamento devolvido", r.cancelou ? `Uma devolução feita no Asaas foi anotada: o acesso de ${r.nome.split(" ")[0] || "uma pessoa"} foi ajustado e a renovação no cartão foi cancelada.` : `Uma devolução feita no Asaas foi anotada, mas não consegui cancelar a renovação no cartão de ${r.nome.split(" ")[0] || "uma pessoa"}. Cancele a assinatura no Asaas.`, "devolucao");
+      if (!r.cancelou) await registrarErro("asaas: devolução sem cancelar a assinatura", new Error("uma cobrança de assinatura foi devolvida, mas a renovação não foi cancelada; cancele a assinatura no Asaas"));
       return NextResponse.json({ ok: true });
     }
     if (sub && (ev === "PAYMENT_OVERDUE" || ev === "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED")) {

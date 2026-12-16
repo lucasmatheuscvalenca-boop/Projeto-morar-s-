@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, apagarPessoaAction, ativarPessoaAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarMesAction } from "@/app/actions";
+import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarMesAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
@@ -14,7 +14,7 @@ import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { readDocDe, ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MandarResumoForm, MinhaSenhaForm, NovaPessoaForm, SairDosOutrosForm, SenhaPessoaForm, SttForm, VendaForm, CupomForm, AsaasForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
+import { AiForm, MandarResumoForm, MinhaSenhaForm, SairDosOutrosForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
 import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { calcularUso } from "@/lib/redis";
@@ -29,8 +29,8 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AjIc } from "@/components/AjIc";
-import { corDoAcesso, CUPOM_DIAS, limiteDoCupom, numerosDoPainel, precoAnualDe, ordemDoPainel, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
-import { apagarConviteAction, apagarCupomAction, cortesiaPessoaAction, criarConviteAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
+import { CUPOM_DIAS, limiteDoCupom, ordemDoPainel, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
+
 import { AUDIOS_POR_MES } from "@/lib/stt";
 import { todasCategorias } from "@/lib/categorias";
 import { CatIcon } from "@/components/CatIcon";
@@ -73,10 +73,7 @@ export default async function Ajustes() {
   const hojeISO = todayISO();
   const pessoas = admin ? ordemDoPainel(doc.usuarios ?? [], hojeISO) : [];
   const venda = vendaDe(admin ? doc : {});
-  const painel = numerosDoPainel(pessoas, hojeISO, venda.preco);
   const cupons = venda.cupons ?? [];
-  const semCupom = [{ id: "admin", nome: doc.apelido || "Eu" }, ...pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))].filter((x) => !cupons.some((c) => c.de === x.id));
-  const convites = (venda.convites ?? []).filter((c) => !c.usadoPor && c.ate >= hojeISO);
   const origem = base;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   // o cupom de presente de quem está usando (só existe se foi criado para ela)
@@ -261,12 +258,29 @@ export default async function Ajustes() {
               </ol>
             </details>
           )}
-          <WhatsappForm numero={wa.allowedNumber ?? ""} conectado={waConectado} />
-          <details>
-            <summary className="linkbtn">Dados do webhook (caso precise colar na Meta)</summary>
-            <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
-            <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
-          </details>
+          {waConectado ? (
+            <details className="g-avancado">
+              <summary>Avançado: reconectar, trocar os dados, desconectar</summary>
+              <div className="stack" style={{ gap: 12, marginTop: 10 }}>
+              <WhatsappForm numero={wa.allowedNumber ?? ""} conectado={waConectado} />
+              <details>
+                <summary className="linkbtn">Dados do webhook (caso precise colar na Meta)</summary>
+                <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
+                <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
+              </details>
+              <form action={disconnectWhatsappAction}><button className="btn small danger">Desconectar</button></form>
+              </div>
+            </details>
+          ) : (
+            <>
+              <WhatsappForm numero={wa.allowedNumber ?? ""} conectado={waConectado} />
+              <details>
+                <summary className="linkbtn">Dados do webhook (caso precise colar na Meta)</summary>
+                <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
+                <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
+              </details>
+            </>
+          )}
           <div className="small muted">Pelo WhatsApp o banqueiro manda sozinho só o fechamento da semana, toda sexta às 22h30, num cartão em imagem, para quem falou com ele nas últimas 24 horas: aí é grátis. Com a janela fechada, o fechamento chega pela notificação do celular. Os outros avisos e lembretes chegam só pela notificação, que também não custa nada.</div>
           <div className="small">
             <b>Mensagens do banqueiro este mês: {zapNoMes.toLocaleString("pt-BR")} de {COTA_GRATIS.toLocaleString("pt-BR")} grátis</b>
@@ -278,7 +292,6 @@ export default async function Ajustes() {
             <summary className="linkbtn">O que posso mandar</summary>
             <div className="reply" style={{ marginTop: 8 }}>{AJUDA.replace(/[*_]/g, "")}</div>
           </details>
-          {waConectado && <form action={disconnectWhatsappAction}><button className="btn small danger">Desconectar</button></form>}
         </div>
       </div></details>
 
@@ -296,7 +309,12 @@ export default async function Ajustes() {
             )}
           </div>
           <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} teto={tetoPorPessoa(doc)} modelos={MODELOS} />
-          {ai.key && !process.env.ANTHROPIC_API_KEY && <form action={removeAiKeyAction}><button className="btn small danger">Remover chave</button></form>}
+          {ai.key && !process.env.ANTHROPIC_API_KEY && (
+            <details className="g-avancado">
+              <summary>Avançado: remover a chave</summary>
+              <form action={removeAiKeyAction} style={{ marginTop: 10 }}><button className="btn small danger">Remover chave</button></form>
+            </details>
+          )}
         </div>
       </div></details>
 
@@ -305,8 +323,15 @@ export default async function Ajustes() {
         <div className="card stack small">
           <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa). A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"}.</div>
           {doc.secrets.sttKey && <div className="tiny muted">{doc.sttUso?.mes === todayISO().slice(0, 7) ? doc.sttUso.n : 0} de {AUDIOS_POR_MES} áudios este mês (o teto protege a chave; até uns 5 minutos por áudio).</div>}
-          <SttForm temChave={Boolean(doc.secrets.sttKey)} provedor={doc.stt.provedor} />
-          {doc.secrets.sttKey && <form action={removeSttAction}><button className="btn small danger">Remover chave</button></form>}
+          {doc.secrets.sttKey ? (
+            <details className="g-avancado">
+              <summary>Avançado: trocar ou remover a chave</summary>
+              <div className="stack" style={{ gap: 12, marginTop: 10 }}>
+                <SttForm temChave provedor={doc.stt.provedor} />
+                <form action={removeSttAction}><button className="btn small danger">Remover chave</button></form>
+              </div>
+            </details>
+          ) : <SttForm temChave={false} provedor={doc.stt.provedor} />}
         </div>
       </div></details>
 

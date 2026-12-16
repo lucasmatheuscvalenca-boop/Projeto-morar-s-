@@ -133,8 +133,9 @@ export async function criarPessoaAction(_: Resp, f: FormData): Promise<Resp> {
 
 export async function redefinirSenhaPessoaAction(_: Resp, f: FormData): Promise<Resp> {
   await exigirAdmin();
+  if (str(f, "senha").length < SENHA_MIN) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
   const v = await definirSenha(str(f, "id"), str(f, "senha"));
-  if (v == null) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
+  if (v == null) return { erro: "Essa pessoa não existe mais. Atualize a tela." };
   done();
   return { msg: "Senha nova salva. Os aparelhos onde a pessoa estava saem e ela entra de novo com a senha nova." };
 }
@@ -1289,6 +1290,7 @@ export async function salvarWhatsappPessoaAction(_: Resp, f: FormData): Promise<
   if (!alvo || alvo === ADMIN) return { erro: "O WhatsApp do administrador fica no bloco WhatsApp." };
   // quem se cadastrou pelo site só liga o número mandando o código pelo próprio WhatsApp (prova que o número é dela); tirar, pode
   if (uid !== ADMIN && str(f, "numero") && (await listarUsuarios(true)).find((u) => u.id === uid)?.acesso) return { erro: "Ligue o seu WhatsApp pelo passo a passo, em Primeiros passos." };
+  if (!(await listarUsuarios(true)).some((u) => u.id === alvo)) return { erro: "Essa pessoa não existe mais. Atualize a tela." };
   const { definirWhatsapp } = await import("@/lib/usuarios");
   const erro = await definirWhatsapp(alvo, str(f, "numero"), waConfig(await readDocDe(ADMIN)).allowedNumber);
   if (erro) return { erro };

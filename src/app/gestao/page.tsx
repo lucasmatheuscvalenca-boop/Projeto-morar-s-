@@ -46,34 +46,48 @@ export default async function Gestao() {
   const precisa = pedidos.length + avisar.length + pagaram.length + esperando.length + venceu.length + semPagar.length;
   const usouMuito = (u: Usuario) => teto > 0 && usoDaPessoa(doc, u.id, hoje) >= teto;
 
-  const acoes = (p: Usuario) => (
-    <div className="g-acoes">
-      <div className="muted">Entra com {p.login}{p.cupom ? ` · veio pelo cupom ${p.cupom}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
-      {p.acesso?.status === "pagar" && p.acesso.pagou ? (
-        <div className="g-botoes">
-          <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Conferi o pagamento, liberar</button></form>
-        </div>
-      ) : p.acesso && (
-        <div className="g-botoes">
-          <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">{p.acesso.status === "aguardando" ? `Liberar com ${diasDe(p)} dias grátis` : `Dar ${venda.diasGratis} dias grátis`}</button></form>
-          <form action={pagamentoPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Pagou: mais 30 dias</button></form>
-          <form action={cortesiaPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Sem prazo (cortesia)</button></form>
-        </div>
-      )}
-      <SenhaPessoaForm id={p.id} />
-      <WhatsappPessoaForm id={p.id} numero={p.whatsapp ?? ""} />
-      <form action={ativarPessoaAction}>
-        <input type="hidden" name="id" value={p.id} />
-        <input type="hidden" name="ativo" value={p.ativo ? "0" : "1"} />
-        <button className="btn small">{p.ativo ? "Desativar (não entra mais)" : "Ativar de novo"}</button>
-      </form>
-      <form action={apagarPessoaAction} className="stack" style={{ gap: 6 }}>
-        <input type="hidden" name="id" value={p.id} />
-        <label className="field"><span>Para apagar a pessoa e todos os dados dela, digite APAGAR</span><input className="input" name="confirma" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} required pattern="\s*[Aa][Pp][Aa][Gg][Aa][Rr]\s*" title="Escreva APAGAR para confirmar" /></label>
-        <button className="btn small danger" style={{ justifySelf: "start" }}>Apagar para sempre</button>
-      </form>
-    </div>
-  );
+  /** As ações de uma pessoa: só as que fazem sentido para a situação dela. O que é raro fica em "Mais opções". */
+  const acoes = (p: Usuario, jaTemBotao: boolean) => {
+    const st = p.acesso?.status;
+    const emDia = Boolean(p.acesso) && situacao(p, hoje) === "liberado";
+    // o botão da linha já faz a liberação: aqui não repete
+    const conferir = st === "pagar" && Boolean(p.acesso?.pagou);
+    const liberar = st === "aguardando";
+    const darGratis = Boolean(st) && !conferir && !liberar && st !== "cortesia" && !(st === "ativa" && emDia);
+    const pagou = Boolean(st) && !conferir && !liberar && st !== "cortesia";
+    const cortesia = Boolean(st) && !conferir && st !== "cortesia";
+    return (
+      <div className="g-acoes">
+        <div className="muted">Entra com {p.login}{p.cupom ? ` · veio pelo cupom ${p.cupom}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
+        {p.acesso && (
+          <div className="g-botoes">
+            {conferir && !jaTemBotao && <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Conferi o pagamento, liberar</button></form>}
+            {liberar && !jaTemBotao && <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Liberar com {diasDe(p)} dias grátis</button></form>}
+            {darGratis && <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Dar {venda.diasGratis} dias grátis</button></form>}
+            {pagou && <form action={pagamentoPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Pagou por fora: mais 30 dias</button></form>}
+            {cortesia && <form action={cortesiaPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Sem prazo (cortesia)</button></form>}
+          </div>
+        )}
+        <details className="g-avancado">
+          <summary>Mais opções: senha, WhatsApp, desativar, apagar</summary>
+          <div className="stack" style={{ gap: 14, marginTop: 10 }}>
+            <SenhaPessoaForm id={p.id} />
+            <WhatsappPessoaForm id={p.id} numero={p.whatsapp ?? ""} />
+            <form action={ativarPessoaAction}>
+              <input type="hidden" name="id" value={p.id} />
+              <input type="hidden" name="ativo" value={p.ativo ? "0" : "1"} />
+              <button className="btn small">{p.ativo ? "Desativar (não entra mais)" : "Ativar de novo"}</button>
+            </form>
+            <form action={apagarPessoaAction} className="stack" style={{ gap: 6 }}>
+              <input type="hidden" name="id" value={p.id} />
+              <label className="field"><span>Para apagar a pessoa e todos os dados dela, digite APAGAR</span><input className="input" name="confirma" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} required pattern="\s*[Aa][Pp][Aa][Gg][Aa][Rr]\s*" title="Escreva APAGAR para confirmar" /></label>
+              <button className="btn small danger" style={{ justifySelf: "start" }}>Apagar para sempre</button>
+            </form>
+          </div>
+        </details>
+      </div>
+    );
+  };
   /** Uma pessoa numa linha: o nome, a situação e (quando cabe) o botão pronto. Tocar abre as ações dela. */
   const linha = (p: Usuario, botao?: React.ReactNode) => (
     <details key={p.id} className="g-linha">
@@ -81,7 +95,7 @@ export default async function Gestao() {
         <span className="g-quem"><b>{p.nome}</b><small>{p.acesso ? resumoDoAcesso(p, hoje) : "sem prazo"}{p.ativo ? "" : " · desativada"}{usouMuito(p) ? " · usou muito o assistente" : ""}{avisar.includes(p) ? " · liberada, falta avisar" : ""}</small></span>
         {botao ?? <i className="g-seta" aria-hidden>›</i>}
       </summary>
-      {acoes(p)}
+      {acoes(p, Boolean(botao))}
     </details>
   );
   const cobrar = (p: Usuario, rotulo: string, texto: string) => {

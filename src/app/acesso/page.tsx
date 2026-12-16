@@ -48,11 +48,6 @@ export default async function Acesso() {
             <p>{eu.acesso?.status === "pagar" ? "Falta só escolher o plano para começar a usar. O mensal custa" : "Seus dados continuam guardados. Para voltar a anotar e ver o seu mês, é só continuar com a mensalidade de"} <b>R$ {precoTexto(venda.preco)}</b>. Sem multa e sem fidelidade.</p>
             {venda.asaas?.chave ? (
               <a href="/assinar" className="s-btn cheio" style={{ marginTop: 24, width: "100%" }}>Escolher o plano e continuar</a>
-            ) : venda.linkPagamento ? (
-              <>
-                <a href={venda.linkPagamento} className="s-btn cheio" style={{ marginTop: 24, width: "100%" }} rel="noopener noreferrer">Pagar R$ {precoTexto(venda.preco)} e continuar</a>
-                <p style={{ fontSize: 14 }}>Depois de pagar, a liberação pode levar algumas horas.</p>
-              </>
             ) : falar ? (
               <a href={falar} className="s-btn cheio" style={{ marginTop: 24, width: "100%" }} rel="noopener noreferrer">Quero continuar</a>
             ) : null}

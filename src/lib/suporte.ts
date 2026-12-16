@@ -124,7 +124,7 @@ export async function fecharPedido(id: string): Promise<void> {
 }
 
 /** Devolve o dinheiro do pagamento que veio com o pedido e avisa a pessoa dentro do pedido. */
-export async function devolverPedido(id: string, hoje = todayISO()): Promise<{ uid?: string; valor?: number; erro?: string }> {
+export async function devolverPedido(id: string, hoje = todayISO()): Promise<{ uid?: string; valor?: number; erro?: string; aviso?: string }> {
   const p = ((await readDocDe(ADMIN)).suporte ?? []).find((x) => x.id === id);
   if (!p?.pagamento) return { erro: "Esse pedido não tem pagamento para devolver." };
   if (p.devolvido) return { erro: "Esse pagamento já foi devolvido." };
@@ -139,7 +139,7 @@ export async function devolverPedido(id: string, hoje = todayISO()): Promise<{ u
     x.estado = "respondido";
     x.novoParaPessoa = true;
   });
-  return { uid: p.uid, valor: r.valor };
+  return { uid: p.uid, valor: r.valor, ...(r.aviso ? { aviso: r.aviso } : {}) };
 }
 
 /** O Asaas avisou de uma contestação no banco: vira um pedido na gestão (um por cobrança). */

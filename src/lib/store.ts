@@ -101,7 +101,7 @@ export interface Acesso {
   /** O dia em que quem cuida do app liberou (para lembrar de avisar a pessoa). */
   liberadoEm?: string;
   /** O mensal renova sozinho no cartão: a assinatura da pessoa no Asaas. */
-  assinatura?: { id: string; desde: string };
+  assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number };
 }
 
 export interface Cobranca {
@@ -120,6 +120,8 @@ export interface Cobranca {
   assinatura?: string;
   /** As cobranças da assinatura já contadas (para um aviso repetido não somar duas vezes). */
   pagamentos?: string[];
+  /** As cobranças da assinatura já devolvidas (cada devolução tira o período uma vez só). */
+  devolvidos?: string[];
 }
 
 /** Um pedido de suporte (só no documento do administrador). A pessoa só vê os dela. */
@@ -159,8 +161,6 @@ export interface Venda {
   preco: number;
   /** Dias grátis de quem entra. */
   diasGratis: number;
-  /** Link de pagamento (enquanto o pagamento automático não chega). */
-  linkPagamento?: string;
   /** Convites: quem entra por um deles é liberado na hora. Cada um vale para uma pessoa. */
   convites?: { codigo: string; criadoEm: string; ate: string; nota?: string; usadoPor?: string }[];
   /** Cupons de presente: cada um leva o nome de quem dá. Quem entra por ele ganha um mês grátis e é liberado na hora. */
