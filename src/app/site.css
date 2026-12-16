@@ -494,6 +494,8 @@
 .s-item small, .s-fat small, .s-meses small, .s-guardado small, .s-notif small, .s-confirma small { font-size: 12px; font-weight: 400; color: var(--s-ink2); }
 .s-item > i { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 700; color: #fff; }
 .s-item > i svg { width: 18px; height: 18px; }
+.s-item > i.marca { font-size: 12px; font-weight: 800; letter-spacing: -0.02em; }
+.s-item > i.marca svg { width: 21px; height: 21px; fill: currentColor; }
 .s-item > i.a { background: #5B3FD9; } .s-item > i.b { background: #2F7DD1; } .s-item > i.c { background: #1C7A4B; } .s-item > i.d { background: #C9781F; }
 .s-item > b { font-weight: 600; white-space: nowrap; }
 .s-item > b.verde { color: var(--s-verde); }

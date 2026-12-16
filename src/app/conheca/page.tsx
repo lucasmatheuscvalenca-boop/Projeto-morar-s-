@@ -1,4 +1,5 @@
 // O site do Meu Banqueiro: o que vê quem ainda não tem conta. Todos os números e conversas são inventados.
+import { marcaDe } from "@/lib/marcas";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Anel, Logo } from "@/components/Marca";
@@ -46,6 +47,12 @@ const TRACOS = {
   texto: "M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z",
   audio: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4",
 } as const;
+/** A marca conhecida (Uber, iFood, Smart Fit…) com o desenho e a cor dela, igual ao app. */
+function Marca({ nome }: { nome: string }) {
+  const m = marcaDe(nome);
+  if (!m) return <i className="a">{nome[0]}</i>;
+  return <i className="marca" style={{ background: m.cor, color: m.tinta ?? (m.escura ? "#111" : "#fff") }}>{m.logo ? <svg viewBox="0 0 24 24" aria-hidden="true"><use href={`/marca/logos.svg?v=1#m-${m.logo}`} /></svg> : m.letra}</i>;
+}
 function Ic({ n }: { n: keyof typeof TRACOS }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={TRACOS[n]} /></svg>;
 }
@@ -140,15 +147,16 @@ export default async function Conheca() {
                 <Seguro>Você anota a compra. Não ligamos no seu cartão nem no seu banco.</Seguro>
               </div>
               <Cena className="s-mostra">
-                <div className="s-bolha eu" data-passo>tênis 539,40 em 6x no cartão</div>
+                <div className="s-bolha eu" data-passo>tênis da Nike 539,40 em 6x no cartão</div>
                 <div className="s-bolha ele" data-passo="900" data-digita="Anotando…|Dividindo em 6 parcelas…"><span className="certo">✓ Anotado</span><br />6x de <b>R$ 89,90</b>. A primeira cai em janeiro.</div>
                 <div className="s-quadro" data-passo="1000">
                   <div className="s-fat">
                     <div><small>Fatura de janeiro</small><b className="s-num">R$ 1.240,00</b></div>
                     <span className="s-cc" />
                   </div>
-                  <div className="s-item" data-passo="500"><i className="a">T</i><div>Tênis<small>parcela 1 de 6</small></div><b className="s-num">R$ 89,90</b></div>
-                  <div className="s-item" data-passo="550"><i className="b">M</i><div>Mercado<small>à vista</small></div><b className="s-num">R$ 312,40</b></div>
+                  <div className="s-item" data-passo="500"><Marca nome="nike" /><div>Nike<small>tênis · parcela 1 de 6</small></div><b className="s-num">R$ 89,90</b></div>
+                  <div className="s-item" data-passo="450"><Marca nome="ifood" /><div>iFood<small>à vista</small></div><b className="s-num">R$ 42,50</b></div>
+                  <div className="s-item" data-passo="450"><Marca nome="uber" /><div>Uber<small>à vista</small></div><b className="s-num">R$ 18,90</b></div>
                   <div className="s-meses" data-passo="700"><small>Parcelas do tênis</small><span><i className="on">jan</i><i>fev</i><i>mar</i><i>abr</i><i>mai</i><i>jun</i></span></div>
                 </div>
               </Cena>
@@ -182,13 +190,13 @@ export default async function Conheca() {
                 <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra">
-                <div className="s-notif" data-passo><Anel tamanho={30} /><div><small>Meu Banqueiro · agora</small><span>Amanhã vence a internet, <b>R$ 99,90</b>.</span></div></div>
-                <div className="s-bolha eu" data-passo="1500">paguei a internet</div>
-                <div className="s-bolha ele" data-passo="900" data-digita><span className="certo">✓ Internet paga</span><br />Falta o aluguel, que vence dia 10.</div>
+                <div className="s-notif" data-passo><Anel tamanho={30} /><div><small>Meu Banqueiro · agora</small><span>Amanhã vence a Smart Fit, <b>R$ 119,90</b>.</span></div></div>
+                <div className="s-bolha eu" data-passo="1500">paguei a academia</div>
+                <div className="s-bolha ele" data-passo="900" data-digita><span className="certo">✓ Smart Fit paga</span><br />Falta a Netflix, que vence dia 10.</div>
                 <div className="s-quadro" data-passo="1000">
-                  <div className="s-item" data-passo="450"><i className="c"><Ic n="certo" /></i><div>Internet<small>R$ 99,90</small></div><span className="s-etq ok">pago</span></div>
-                  <div className="s-item" data-passo="550"><i className="d">A</i><div>Aluguel<small>R$ 1.100,00</small></div><span className="s-etq av">vence dia 10</span></div>
-                  <div className="s-item" data-passo="550"><i className="d">L</i><div>Luz<small>R$ 160,00</small></div><span className="s-etq av">vence dia 15</span></div>
+                  <div className="s-item" data-passo="450"><Marca nome="smart fit" /><div>Smart Fit<small>R$ 119,90</small></div><span className="s-etq ok">pago</span></div>
+                  <div className="s-item" data-passo="550"><Marca nome="netflix" /><div>Netflix<small>R$ 44,90</small></div><span className="s-etq av">vence dia 10</span></div>
+                  <div className="s-item" data-passo="550"><Marca nome="vivo" /><div>Vivo<small>internet · R$ 99,90</small></div><span className="s-etq av">vence dia 15</span></div>
                 </div>
               </Cena>
             </div>
@@ -205,10 +213,11 @@ export default async function Conheca() {
                 <div className="s-bolha eu arquivo" data-passo><span>PDF</span>extrato-novembro.pdf</div>
                 <div className="s-bolha ele" data-passo="900" data-digita="Lendo o extrato…|Procurando o que se repete…">Achei <b>2 ganhos</b> e <b>7 contas</b> que se repetem todo mês. Confere a lista?</div>
                 <div className="s-quadro" data-passo="1000">
-                  <div className="s-item" data-passo="450"><i className="c">S</i><div>Salário<small>todo dia 5</small></div><b className="s-num verde">+ R$ 4.200,00</b></div>
-                  <div className="s-item" data-passo="500"><i className="d">A</i><div>Aluguel<small>todo dia 10</small></div><b className="s-num">R$ 1.100,00</b></div>
-                  <div className="s-item" data-passo="500"><i className="b">I</i><div>Internet<small>todo dia 20</small></div><b className="s-num">R$ 99,90</b></div>
-                  <div className="s-confirma" data-passo="700"><small>e mais 6 itens</small><span>Confirmar tudo</span></div>
+                  <div className="s-item" data-passo="450"><i className="c"><Ic n="banco" /></i><div>Salário<small>todo dia 5</small></div><b className="s-num verde">+ R$ 4.200,00</b></div>
+                  <div className="s-item" data-passo="500"><Marca nome="smart fit" /><div>Smart Fit<small>todo dia 10</small></div><b className="s-num">R$ 119,90</b></div>
+                  <div className="s-item" data-passo="450"><Marca nome="spotify" /><div>Spotify<small>todo dia 12</small></div><b className="s-num">R$ 23,90</b></div>
+                  <div className="s-item" data-passo="450"><Marca nome="vivo" /><div>Vivo<small>todo dia 20</small></div><b className="s-num">R$ 99,90</b></div>
+                  <div className="s-confirma" data-passo="700"><small>e mais 5 itens</small><span>Confirmar tudo</span></div>
                 </div>
               </Cena>
             </div>
