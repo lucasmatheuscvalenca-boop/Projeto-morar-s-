@@ -76,6 +76,12 @@ export async function definirAtivo(id: string, ativo: boolean): Promise<void> {
 export async function apagarUsuario(id: string): Promise<void> {
   const u = ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.id === id);
   if (!u) return;
+  // renova sozinho no cartão: para de cobrar antes de a conta sumir (se o Asaas não responder, fica anotado para cancelar à mão)
+  if (u.acesso?.assinatura) {
+    const { cancelarRenovacao } = await import("./asaas");
+    const r = await cancelarRenovacao(id).catch(() => ({ erro: "sem resposta" }));
+    if ("erro" in r) await (await import("./erros")).registrarErro("asaas: cancelar assinatura de conta apagada", new Error("a conta foi apagada, mas a renovação no cartão não foi cancelada; cancele a assinatura no Asaas"));
+  }
   await mutateDe(ADMIN, (d) => {
     d.usuarios = (d.usuarios ?? []).filter((x) => x.id !== id);
     // a vaga do cupom volta para quem deu

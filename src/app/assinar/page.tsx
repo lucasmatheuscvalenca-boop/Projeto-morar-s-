@@ -6,7 +6,9 @@ import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
 import { EsperaLiberacao } from "@/components/EsperaLiberacao";
-import { Planos } from "./Planos";
+import { conferirAssinatura } from "@/lib/asaas";
+import { registrarErro } from "@/lib/erros";
+import { CancelarRenovacao, Planos } from "./Planos";
 import "../site.css";
 
 export const metadata = { title: "Continuar · Meu Banqueiro" };
@@ -16,8 +18,13 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   const uid = await usuarioAtual();
   if (uid === BLOQUEADO) redirect("/login");
   if (uid === ADMIN) redirect("/gestao");
-  const admin = await readDocDe(ADMIN);
-  const eu = (admin.usuarios ?? []).find((u) => u.id === uid);
+  let admin = await readDocDe(ADMIN);
+  let eu = (admin.usuarios ?? []).find((u) => u.id === uid);
+  // renova sozinho e o período acabou sem a renovação aparecer: confere direto no Asaas (um aviso pode ter se perdido)
+  if (eu?.acesso?.assinatura && eu.acesso.ate && eu.acesso.ate < todayISO()) {
+    const mudou = await conferirAssinatura(uid).catch(async (e) => { await registrarErro("asaas: conferir assinatura", e); return false; });
+    if (mudou) { admin = await readDocDe(ADMIN); eu = (admin.usuarios ?? []).find((u) => u.id === uid); }
+  }
   // quem foi criado à mão não paga por aqui
   if (!eu?.acesso || eu.acesso.status === "cortesia" || eu.acesso.status === "aguardando") redirect("/");
   const venda = vendaDe(admin);
@@ -63,11 +70,17 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
             <p>Fale com a gente pelo WhatsApp do Meu Banqueiro para continuar.</p>
             <a href="/acesso" className="s-btn claro" style={{ marginTop: 24, width: "100%" }}>Voltar</a>
           </>
+        ) : eu.acesso.assinatura && eu.acesso.status === "ativa" ? (
+          <>
+            <h1>{liberado ? `${nome}, seu plano renova sozinho.` : `${nome}, a renovação não passou no cartão.`}</h1>
+            <p>{liberado ? `Todo mês, R$ ${precoTexto(venda.preco)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
+            <CancelarRenovacao />
+          </>
         ) : (
           <>
             <h1>{novo ? `${nome}, escolha o seu plano.` : liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
             <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Depois do pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
-            <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} novo={novo} />
+            <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} novo={novo} sozinho={Boolean(venda.asaas.recorrente)} />
           </>
         )}
         <a href={liberado ? "/" : "/sair"} className="s-sair">{liberado ? "Agora não" : "Sair"}</a>

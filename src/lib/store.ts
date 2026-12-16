@@ -100,6 +100,8 @@ export interface Acesso {
   pagou?: { em: string; meses: number };
   /** O dia em que quem cuida do app liberou (para lembrar de avisar a pessoa). */
   liberadoEm?: string;
+  /** O mensal renova sozinho no cartão: a assinatura da pessoa no Asaas. */
+  assinatura?: { id: string; desde: string };
 }
 
 export interface Cobranca {
@@ -112,6 +114,12 @@ export interface Cobranca {
   pagoEm?: string;
   /** Quando o dinheiro foi devolvido (pelo app ou direto no Asaas). */
   devolvidoEm?: string;
+  /** Página de cartão que renova todo mês. */
+  recorrente?: true;
+  /** A assinatura que o Asaas criou a partir desta página. */
+  assinatura?: string;
+  /** As cobranças da assinatura já contadas (para um aviso repetido não somar duas vezes). */
+  pagamentos?: string[];
 }
 
 /** Um pedido de suporte (só no documento do administrador). A pessoa só vê os dela. */
@@ -160,7 +168,7 @@ export interface Venda {
   /** O plano anual, pago de uma vez (sem valor: 12 mensalidades com 30% de desconto). */
   precoAnual?: number;
   /** Pagamento pelo Asaas: a chave da conta e o segredo que o Asaas manda junto de cada aviso. Nunca vai para a tela. */
-  asaas?: { chave?: string; token: string };
+  asaas?: { chave?: string; token: string; /** O mensal no cartão renova sozinho (liga na Gestão). */ recorrente?: boolean };
   /** As cobranças abertas no Asaas, para saber de quem é o pagamento que chegou. */
   cobrancas?: Cobranca[];
   /** O contato que aparece nos termos e na privacidade (um e-mail, por exemplo). */

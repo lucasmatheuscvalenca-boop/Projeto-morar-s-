@@ -1,5 +1,5 @@
 "use client";
-import { criarCupomAction, salvarAsaasAction, salvarVendaAction } from "@/app/acesso-actions";
+import { criarCupomAction, renovacaoAction, salvarAsaasAction, salvarVendaAction } from "@/app/acesso-actions";
 import { useActionState, useState } from "react";
 import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
@@ -226,6 +226,20 @@ export function AsaasForm({ ligado }: { ligado: boolean }) {
       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <button className="btn" disabled={pending}>{pending ? "Guardando…" : "Guardar a chave"}</button>
         {ligado && <button className="btn small" name="apagar" value="1" disabled={pending}>Desligar o pagamento pelo site</button>}
+      </div>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+/** O mensal que renova sozinho no cartão: um botão liga (o app marca no Asaas os avisos que faltam) e outro desliga. */
+export function RenovacaoForm({ ligado }: { ligado: boolean }) {
+  const [state, action, pending] = useActionState(renovacaoAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <button className={ligado ? "btn small" : "btn"} name="liga" value={ligado ? "0" : "1"} disabled={pending}>{pending ? "Um instante…" : ligado ? "Desligar a renovação automática" : "Ligar a renovação automática no cartão"}</button>
       </div>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}

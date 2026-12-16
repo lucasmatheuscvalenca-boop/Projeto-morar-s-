@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { apagarConviteAction, apagarCupomAction, criarConviteAction } from "@/app/acesso-actions";
-import { AsaasForm, CupomForm, VendaForm } from "@/app/ajustes/forms";
+import { AsaasForm, CupomForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
 import { Copiar } from "@/components/Copiar";
 import { TopBar } from "@/components/TopBar";
 import { CUPOM_DIAS, limiteDoCupom, precoAnualDe, vendaDe } from "@/lib/acesso";
@@ -42,6 +42,13 @@ export default async function GestaoAjustes() {
                   <Copiar texto={venda.asaas.token} rotulo="Copiar o token" />
                 </div>
               </div>
+            )}
+            {venda.asaas?.chave && (
+              <>
+                <b>Mensal que renova sozinho (cartão)</b>
+                <div className="muted">{venda.asaas.recorrente ? "Ligado: quem escolhe o mensal pode pagar no cartão com renovação automática (ou por Pix, mês a mês). Cada renovação abre o acesso sozinha e você recebe um aviso. A pessoa cancela quando quiser, pelo app." : "Desligado: o mensal é pago mês a mês. Ao ligar, quem escolher o mensal pode cadastrar o cartão uma vez e o Asaas cobra todo mês sozinho. O app marca no Asaas os avisos que faltam; você não precisa mexer lá."}</div>
+                <RenovacaoForm ligado={Boolean(venda.asaas.recorrente)} />
+              </>
             )}
             <b>Cupons de presente</b>
             <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e, quando você libera, ganha {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>

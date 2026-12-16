@@ -80,6 +80,8 @@ export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { c
   if (!a?.ate || (a.status !== "teste" && a.status !== "ativa") || situacao(u, hoje) !== "liberado") return null;
   const dias = diasRestantes(u, hoje);
   if (dias == null) return null;
+  // renova sozinho no cartão: só avisa se a cobrança não veio (último dia da tolerância)
+  if (a.assinatura && dias !== -TOLERANCIA_DIAS) return null;
   const oque = a.status === "teste" ? "Seus dias grátis" : "O seu plano";
   const chave = `acesso:${a.ate}:${dias}`;
   if (dias === 3) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} em 3 dias`, corpo: a.status === "teste" ? "Para continuar anotando, escolha o plano: mensal ou anual com desconto." : "Renove para continuar anotando sem parar. Nada é cobrado sozinho." };
@@ -106,6 +108,7 @@ export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string
   const venceu = situacao(u, hoje) === "vencido";
   if (a.status === "teste") return venceu ? `grátis acabou em ${dia(a.ate!)}` : `grátis até ${dia(a.ate!)}`;
   if (a.status === "cancelada") return venceu ? `cancelou, acabou em ${dia(a.ate!)}` : `cancelou, usa até ${dia(a.ate!)}`;
+  if (a.assinatura && a.status === "ativa") return venceu ? `cartão não renovou, atrasado desde ${dia(a.ate!)}` : a.ate && a.ate < hoje ? "esperando a renovação no cartão" : `renova sozinho no cartão (pago até ${dia(a.ate!)})`;
   return venceu ? `pagamento atrasado desde ${dia(a.ate!)}` : a.ate ? `pago até ${dia(a.ate)}` : "pagando";
 }
 
@@ -143,7 +146,7 @@ export async function anotarPagamento(id: string, meses = 1, hoje = todayISO()):
     const base = u.acesso?.ate && u.acesso.ate > hoje ? u.acesso.ate : hoje;
     // 12 meses valem um ano inteiro; o que passar disso (pagou o anual e mais um mês antes da conferência) soma 30 dias por mês
     const dias = Math.floor(meses / 12) * 365 + 30 * (meses >= 12 ? meses % 12 : Math.max(1, meses));
-    u.acesso = { status: "ativa", ate: addDays(base, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje };
+    u.acesso = { status: "ativa", ate: addDays(base, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje, ...(u.acesso?.assinatura ? { assinatura: u.acesso.assinatura } : {}) };
   });
 }
 

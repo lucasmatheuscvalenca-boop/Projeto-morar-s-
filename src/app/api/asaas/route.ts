@@ -1,6 +1,6 @@
 // Os avisos do Asaas: quando um pagamento cai, quem cuida do app recebe um aviso. O primeiro pagamento espera a conferência; a renovação soma sozinha.
 import { NextResponse, type NextRequest } from "next/server";
-import { avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento } from "@/lib/asaas";
+import { anotarAssinatura, assinaturaEncerrada, avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento, donoDaAssinatura, pagamentoDaAssinatura } from "@/lib/asaas";
 import { anotarContestacao } from "@/lib/suporte";
 import { registrarErro } from "@/lib/erros";
 import { pushAll } from "@/lib/push";
@@ -10,9 +10,48 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   if (!(await avisoEhDoAsaas(req.headers.get("asaas-access-token")))) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
-  const corpo = (await req.json().catch(() => null)) as { event?: string; checkout?: { id?: string }; payment?: { checkoutSession?: string | null } } | null;
+  const corpo = (await req.json().catch(() => null)) as { event?: string; checkout?: { id?: string }; payment?: { id?: string; checkoutSession?: string | null; subscription?: string | null; externalReference?: string | null; dueDate?: string | null }; subscription?: { id?: string; checkoutSession?: string | null; externalReference?: string | null } } | null;
+  const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const avisar = (title: string, body: string, tag: string, url = "/gestao") => comUsuario(ADMIN, () => pushAll({ title, body, url, tag })).catch(() => {});
+  const curto = (x: unknown) => (typeof x === "string" && x ? x.slice(0, 100) : null);
+  const ev = corpo?.event ?? "";
+  const sub = curto(corpo?.payment?.subscription);
+  // o mensal que renova sozinho: a assinatura nasceu, uma cobrança dela foi paga ou recusada, ou ela acabou
+  try {
+    if (ev === "SUBSCRIPTION_CREATED" && curto(corpo?.subscription?.id)) {
+      await anotarAssinatura({ id: curto(corpo!.subscription!.id)!, checkoutSession: curto(corpo!.subscription!.checkoutSession), externalReference: curto(corpo!.subscription!.externalReference) });
+      return NextResponse.json({ ok: true });
+    }
+    if ((ev === "SUBSCRIPTION_DELETED" || ev === "SUBSCRIPTION_INACTIVATED") && curto(corpo?.subscription?.id)) {
+      const nome = await assinaturaEncerrada(curto(corpo!.subscription!.id)!);
+      if (nome) await avisar("Renovação automática encerrada", `A renovação no cartão de ${nome.split(" ")[0]} foi encerrada. O acesso segue até o fim do que já foi pago.`, "assinatura");
+      return NextResponse.json({ ok: true });
+    }
+    if (sub && curto(corpo?.payment?.id) && (ev === "PAYMENT_CONFIRMED" || ev === "PAYMENT_RECEIVED")) {
+      const p = corpo!.payment!;
+      const r = await pagamentoDaAssinatura({ id: curto(p.id)!, subscription: sub, checkoutSession: curto(p.checkoutSession), externalReference: curto(p.externalReference), dueDate: curto(p.dueDate) });
+      if (r.tipo === "desconhecida") await registrarErro("asaas: assinatura sem dono", new Error("chegou o pagamento de uma assinatura que o app não conhece; confira no Asaas"));
+      else if (r.tipo === "repetido") { /* já contado */ } else if (r.semConta) {
+        await registrarErro("asaas: pagamento de conta apagada", new Error(`chegou uma cobrança de assinatura de ${brl(r.valor)} de uma conta que já foi apagada; cancele a assinatura e devolva o dinheiro pelo Asaas`));
+        await avisar("Pagamento de conta apagada", `Chegou uma cobrança de ${brl(r.valor)} de uma conta que não existe mais. Cancele a assinatura e devolva o dinheiro pelo Asaas.`, "pagamento");
+      } else if (r.tipo === "primeiro") await avisar("Pagamento recebido", r.conferir ? `${r.nome.split(" ")[0]} assinou o mensal no cartão (${brl(r.valor)}), renovando sozinho. Confira se caiu e libere o acesso na Gestão.` : `${r.nome.split(" ")[0]} assinou o mensal no cartão (${brl(r.valor)}), renovando sozinho. O acesso já está aberto.`, "pagamento");
+      else if (r.tipo === "renovacao") await avisar("Renovação recebida", `O mensal de ${r.nome.split(" ")[0]} renovou sozinho no cartão (${brl(r.valor)}).`, "pagamento");
+      return NextResponse.json({ ok: true });
+    }
+    if (sub && (ev === "PAYMENT_OVERDUE" || ev === "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED")) {
+      const dono = await donoDaAssinatura(sub);
+      if (dono?.nome) {
+        await avisar("Cartão não passou na renovação", `A cobrança do mensal de ${dono.nome.split(" ")[0]} não passou no cartão. O Asaas tenta de novo; se não passar, o acesso fecha depois da tolerância.`, "assinatura");
+        await comUsuario(dono.uid, () => pushAll({ title: "O cartão não passou na renovação", body: "Não conseguimos cobrar o seu plano no cartão. Confira o cartão ou renove pelo app para não ficar sem anotar.", url: "/assinar", tag: "assinatura" })).catch(() => {});
+      }
+      return NextResponse.json({ ok: true });
+    }
+  } catch (e) {
+    await registrarErro("asaas: assinatura", e);
+    return NextResponse.json({ erro: "tente de novo" }, { status: 500 });
+  }
   // devolução feita direto no Asaas e contestação no banco: chegam como eventos da cobrança, com a página de pagamento dentro
-  const pagina = typeof corpo?.payment?.checkoutSession === "string" ? corpo.payment.checkoutSession.slice(0, 100) : null;
+  const pagina = curto(corpo?.payment?.checkoutSession) ?? (sub && /^PAYMENT_(REFUNDED|CHARGEBACK_)/.test(ev) ? (await donoDaAssinatura(sub).catch(() => null))?.pagina ?? null : null);
   if (pagina && corpo?.event) {
     try {
       if (corpo.event === "PAYMENT_REFUNDED") {
