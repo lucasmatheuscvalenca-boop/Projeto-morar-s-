@@ -69,7 +69,7 @@ export default async function Gestao() {
       </form>
       <form action={apagarPessoaAction} className="stack" style={{ gap: 6 }}>
         <input type="hidden" name="id" value={p.id} />
-        <label className="field"><span>Para apagar a pessoa e todos os dados dela, digite APAGAR</span><input className="input" name="confirma" autoComplete="off" /></label>
+        <label className="field"><span>Para apagar a pessoa e todos os dados dela, digite APAGAR</span><input className="input" name="confirma" autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} required pattern="\s*[Aa][Pp][Aa][Gg][Aa][Rr]\s*" title="Escreva APAGAR para confirmar" /></label>
         <button className="btn small danger" style={{ justifySelf: "start" }}>Apagar para sempre</button>
       </form>
     </div>

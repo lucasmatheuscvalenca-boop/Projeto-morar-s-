@@ -147,7 +147,8 @@ export async function ativarPessoaAction(f: FormData) {
 
 export async function apagarPessoaAction(f: FormData) {
   await exigirAdmin();
-  if (str(f, "confirma") !== "APAGAR") return;
+  // o teclado do celular e do iPad escreve "Apagar": vale com qualquer maiúscula e com espaço sobrando
+  if (str(f, "confirma").trim().toUpperCase() !== "APAGAR") return;
   await apagarUsuario(str(f, "id"));
   done();
 }
