@@ -39,6 +39,9 @@ const REGRAS: { re: RegExp; frase: string; botoes: Botao[] }[] = [
 
 /** A resposta com os botões no lugar da instrução "responda *sim*" (ou null se ela não pede confirmação). */
 export function comBotoes(texto: string): { texto: string; botoes: Botao[] } | null {
+  // a pergunta antes de anotar (conferir.ts): as duas respostas prontas viram os botões
+  const duas = texto.match(/\n*Para confirmar, responda \*([^*]{1,200})\* \(([^)]{1,20})\) ou \*([^*]{1,200})\* \(([^)]{1,20})\)\./);
+  if (duas) return { texto: texto.replace(duas[0], "").trim(), botoes: [{ id: `cmd:${duas[1]}`, titulo: duas[2] }, { id: `cmd:${duas[3]}`, titulo: duas[4] }] };
   for (const r of REGRAS) if (r.re.test(texto)) return { texto: texto.replace(r.re, r.frase), botoes: r.botoes };
   return null;
 }

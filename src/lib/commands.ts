@@ -12,6 +12,8 @@ import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type D
 import { bestMatch, cortar, fold, plain } from "./text";
 import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
+import { perguntaAntes } from "./conferir";
+import { dicaDaVez, pedidoSobreDicas } from "./dicas";
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
@@ -1569,7 +1571,40 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     return { reply: "Seu acesso ainda não está liberado. Abra o Meu Banqueiro para ver o que falta.", changed: false, headline: "", intents: [], claude: false };
   }
   const antes = await readDoc();
-  if (!comecoAtivo(antes, today)) return responder(text, opts);
+  const digitada = !opts.anexo && !opts.intents && !opts.aproximacao;
+  /** resposta que não passa pelo leitor: guarda a conversa e devolve */
+  const direto = async (reply: string, grava?: (d: Doc) => void): Promise<RunResult> => {
+    const agora = new Date().toISOString();
+    await mutate((d) => {
+      grava?.(d);
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+    });
+    return { reply, changed: false, headline: "", intents: [], claude: false };
+  };
+  if (digitada) {
+    const sobreDicas = pedidoSobreDicas(text);
+    if (sobreDicas) {
+      return direto(sobreDicas === "desligar" ? "Combinado, sem dicas. Se quiser de volta, mande *quero dicas*." : "Combinado, volto a mandar uma dica de vez em quando.", (d) => {
+        d.dicas = { vistas: d.dicas?.vistas ?? [], ...(d.dicas?.dia ? { dia: d.dicas.dia } : {}), ...(sobreDicas === "desligar" ? { desligadas: true } : {}) };
+      });
+    }
+  }
+  if (!comecoAtivo(antes, today)) {
+    // pode cair no mês errado: pergunta antes de anotar (a lista esperando conferência tem a vez dela)
+    const duvida = digitada && !antes.listaPendente?.intents.length ? perguntaAntes(text, today) : null;
+    if (duvida) return direto(opts.prefixo ? `${opts.prefixo}\n\n${duvida}` : duvida);
+    const r = await responder(text, opts);
+    // dica na hora: uma linha depois do que foi anotado
+    const dica = r.changed ? dicaDaVez(antes.dicas, { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? "") }, today) : null;
+    if (!dica) return r;
+    const reply = `${r.reply}\n\n${dica.linha}`;
+    await mutate((d) => {
+      d.dicas = dica.estado;
+      const ult = [...d.conversa].reverse().find((m) => m.de === "banqueiro");
+      if (ult && ult.texto === r.reply.slice(0, 3000)) ult.texto = reply.slice(0, 3000);
+    }).catch(() => null);
+    return { ...r, reply, ...(r.whatsapp ? { whatsapp: `${r.whatsapp}\n\n${dica.linha}` } : {}) };
+  }
   const passoAntes = proximoPasso(antes);
   const r = await responder(text, opts);
   const depois = await readDoc();

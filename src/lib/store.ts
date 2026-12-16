@@ -342,6 +342,8 @@ export interface Doc {
   mesesFechados?: string[];
   /** Começo guiado: a pessoa disse que não usa cartão de crédito. */
   semCartao?: boolean;
+  /** As dicas que a pessoa já recebeu na conversa (uma por dia, cada uma uma vez). */
+  dicas?: { vistas: string[]; dia?: string; desligadas?: boolean };
   /** Começo guiado: dia em que terminou os quatro passos. */
   comecoFeito?: string;
   /** Lista grande colada na conversa, esperando "sim" para gravar (ou "tira o 2"). */
