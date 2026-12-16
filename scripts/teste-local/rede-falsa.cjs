@@ -1,0 +1,24 @@
+// rede falsa para o servidor local: nada sai para Asaas, Meta nem Claude
+const fs = require("node:fs");
+const LOG = (process.env.MB_TESTE_DIR || require("node:os").tmpdir()) + "/rede.log";
+const orig = globalThis.fetch;
+let n = 0;
+globalThis.fetch = async (u, init) => {
+  const url = typeof u === "string" ? u : u.url ?? String(u);
+  const host = (() => { try { return new URL(url).host; } catch { return "?"; } })();
+  if (host.startsWith("127.0.0.1") || host.startsWith("localhost")) return orig(u, init);
+  const corpo = typeof init?.body === "string" ? init.body.slice(0, 900) : "";
+  fs.appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), host, caminho: new URL(url).pathname, corpo }) + "\n");
+  const j = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+  const cam = new URL(url).pathname;
+  if (host === "api.asaas.com" && cam === "/v3/webhooks") return j({ data: [{ id: "wh_falso", url: "https://localhost:3300/api/asaas", enabled: true, events: ["CHECKOUT_PAID"] }] });
+  if (host === "api.asaas.com" && cam.startsWith("/v3/webhooks/")) return j({ id: "wh_falso", events: JSON.parse(init.body).events });
+  if (host === "api.asaas.com" && cam.startsWith("/v3/subscriptions/")) return (init?.method === "DELETE") ? j({ deleted: true }) : j({}, 404);
+  if (host === "api.asaas.com" && new URL(url).pathname === "/v3/payments") return j({ data: [{ id: "pay_falso", status: "RECEIVED", installment: null }] });
+  if (host === "api.asaas.com" && /refund$/.test(new URL(url).pathname)) return j({ id: "pay_falso", status: "REFUNDED" });
+  if (host === "api.asaas.com") return j({ id: "chk_srv_" + process.hrtime.bigint() + "_" + ++n, link: "https://asaas.exemplo/c/" + n });
+  if (host === "graph.facebook.com") return j({ messages: [{ id: "wamid.falso" + ++n }] });
+  if (host === "api.groq.com" || host === "api.openai.com") return j({ text: "gastei 10 no teste de audio" });
+  if (host === "api.anthropic.com") return j({ type: "error", error: { type: "authentication_error", message: "falso" } }, 401);
+  return j({ erro: "rede bloqueada" }, 503);
+};

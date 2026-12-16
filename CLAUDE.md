@@ -42,3 +42,24 @@ Ele já pediu várias vezes e o escopo é sempre o mesmo. Não precisa perguntar
   - `npm test`
   - `env -u KV_REST_API_URL -u KV_REST_API_TOKEN -u BLOB_READ_WRITE_TOKEN -u ANTHROPIC_API_KEY -u DADOS_INICIAIS npm run build`
 - Publicar = enviar para a branch padrão do GitHub (a de produção na Vercel). Um app já aberto só pega a versão nova depois de fechar e abrir de novo.
+
+## Ambiente de teste (dados fictícios)
+
+Para abrir as telas sem tocar na produção:
+
+- `npm ci`, depois o build do jeito acima, depois `scripts/teste-local/subir.sh`.
+- Fica em `http://127.0.0.1:3300`, com rede falsa (nada sai para Asaas, Meta nem Claude) e o relógio parado em 12/12/2026.
+- Entrar como quem administra: deixar o usuário vazio, senha `teste123`. Pessoas de mentira (bruno, carla, diego, elisa, fabio, gabi, heitor, nina): senha `senha-teste-123`.
+- Parar: `kill $(cat /tmp/mb-teste/pid)`. Não rodar o build com ele no ar.
+
+## Agentes automáticos (tarefas agendadas)
+
+Cada um roda numa sessão nova e segue as regras deste arquivo. Nenhum lê dados reais nem manda WhatsApp.
+
+- **Vigia de erros** (todo dia): erros da Vercel, tipos, testes e build; corrige o que for erro confirmado e pequeno; o resto só relata.
+- **Design** (toda semana): telas em 5 aparelhos e 2 temas, no ambiente de teste.
+- **Pendências** (toda semana): atualiza `docs/pendencias.md` e manda a lista.
+- **Mudanças de fora** (todo mês): Meta, Apple (PWA), Vercel e Asaas, com fontes.
+- **Custos e proteção** (todo mês): gasto na Vercel, pacotes com falha conhecida, segredos no código, repositório.
+
+A lista do que está parado fica em `docs/pendencias.md`.

@@ -1,0 +1,1166 @@
+{
+ "v": 1,
+ "seq": {
+  "income": 9,
+  "recurring": 4,
+  "bill": 10,
+  "action": 19,
+  "meta": 0
+ },
+ "months": [
+  {
+   "key": "2026-11",
+   "guardado": 800,
+   "createdAt": "2026-12-03T06:03:03.723Z"
+  },
+  {
+   "key": "2026-12",
+   "guardado": null,
+   "createdAt": "2026-12-03T06:03:03.723Z"
+  },
+  {
+   "key": "2027-01",
+   "guardado": null,
+   "createdAt": "2026-12-03T06:04:58.480Z"
+  },
+  {
+   "key": "2027-02",
+   "guardado": null,
+   "createdAt": "2026-12-04T02:14:37.518Z"
+  }
+ ],
+ "incomes": [
+  {
+   "id": 1,
+   "month": "2026-11",
+   "descricao": "Saldo do mês anterior",
+   "tipo": "Saldo anterior",
+   "valorSistema": null,
+   "ganhoManual": null,
+   "status": "Pendente",
+   "valorRecebido": null,
+   "auto": true,
+   "ordem": 0,
+   "obs": "Automático: o que ficar a receber em outubro depois do dia 15."
+  },
+  {
+   "id": 2,
+   "month": "2026-12",
+   "descricao": "Saldo do mês anterior",
+   "tipo": "Saldo anterior",
+   "valorSistema": null,
+   "ganhoManual": null,
+   "status": "Pendente",
+   "valorRecebido": null,
+   "auto": true,
+   "ordem": 0,
+   "obs": "Automático: o que ficar a receber em novembro depois do dia 15."
+  },
+  {
+   "month": "2026-11",
+   "descricao": "Salário",
+   "tipo": "Fixo",
+   "valorSistema": null,
+   "ganhoManual": 4200,
+   "status": "Recebido",
+   "valorRecebido": null,
+   "obs": null,
+   "dia": 5,
+   "id": 3,
+   "ordem": 1,
+   "auto": false
+  },
+  {
+   "month": "2026-12",
+   "descricao": "Salário",
+   "tipo": "Fixo",
+   "valorSistema": null,
+   "ganhoManual": 4200,
+   "status": "Recebido",
+   "valorRecebido": null,
+   "obs": null,
+   "dia": 5,
+   "id": 4,
+   "ordem": 1,
+   "auto": false
+  },
+  {
+   "id": 5,
+   "month": "2027-01",
+   "descricao": "Saldo do mês anterior",
+   "tipo": "Saldo anterior",
+   "valorSistema": null,
+   "ganhoManual": null,
+   "status": "Pendente",
+   "valorRecebido": null,
+   "auto": true,
+   "ordem": 0,
+   "obs": "Automático: o que ficar a receber em dezembro depois do dia 15."
+  },
+  {
+   "month": "2027-01",
+   "descricao": "Salário",
+   "tipo": "Fixo",
+   "valorSistema": null,
+   "ganhoManual": 4200,
+   "status": "Pendente",
+   "valorRecebido": null,
+   "obs": null,
+   "dia": 5,
+   "id": 6,
+   "ordem": 1,
+   "auto": false
+  },
+  {
+   "id": 7,
+   "month": "2027-02",
+   "descricao": "Saldo do mês anterior",
+   "tipo": "Saldo anterior",
+   "valorSistema": null,
+   "ganhoManual": null,
+   "status": "Pendente",
+   "valorRecebido": null,
+   "auto": true,
+   "ordem": 0,
+   "obs": "Automático: o que ficar a receber em janeiro depois do dia 15."
+  },
+  {
+   "month": "2027-02",
+   "descricao": "Salário",
+   "tipo": "Fixo",
+   "valorSistema": null,
+   "ganhoManual": 4200,
+   "status": "Pendente",
+   "valorRecebido": null,
+   "obs": null,
+   "dia": 5,
+   "id": 8,
+   "ordem": 1,
+   "auto": false
+  },
+  {
+   "month": "2026-12",
+   "descricao": "freela",
+   "tipo": "Outro",
+   "valorSistema": null,
+   "ganhoManual": 3000,
+   "status": "Recebido",
+   "valorRecebido": null,
+   "obs": "Lançado pelo app",
+   "id": 9,
+   "ordem": 2,
+   "auto": false
+  },
+  {
+   "id": 10,
+   "month": "2026-12",
+   "descricao": "Cliente Exemplo",
+   "tipo": "Fixo",
+   "valorSistema": null,
+   "ganhoManual": 4000,
+   "status": "Pendente",
+   "valorRecebido": null,
+   "obs": null,
+   "dia": 15
+  }
+ ],
+ "recurring": [
+  {
+   "conta": "Aluguel",
+   "valor": 1300,
+   "inicio": "2026-11-01",
+   "parcelas": null,
+   "tipo": "Fixa",
+   "dia": 10,
+   "categoria": null,
+   "id": 1,
+   "ordem": 1
+  },
+  {
+   "conta": "Luz",
+   "valor": 160,
+   "inicio": "2026-11-01",
+   "parcelas": null,
+   "tipo": "Fixa",
+   "dia": 15,
+   "categoria": null,
+   "id": 2,
+   "ordem": 2
+  },
+  {
+   "conta": "Internet",
+   "valor": 100,
+   "inicio": "2026-11-01",
+   "parcelas": null,
+   "tipo": "Fixa",
+   "dia": 12,
+   "categoria": null,
+   "id": 3,
+   "ordem": 3
+  },
+  {
+   "conta": "Celular",
+   "valor": 189,
+   "inicio": "2026-11-01",
+   "parcelas": 10,
+   "tipo": "Parcela",
+   "dia": 20,
+   "categoria": null,
+   "id": 4,
+   "ordem": 4
+  }
+ ],
+ "recurringPaid": [
+  {
+   "recurringId": 1,
+   "month": "2026-11",
+   "pago": true,
+   "paidAt": "2026-12-03T06:03:03.817Z"
+  },
+  {
+   "recurringId": 3,
+   "month": "2026-11",
+   "pago": true,
+   "paidAt": "2026-12-03T06:03:03.825Z"
+  },
+  {
+   "recurringId": 2,
+   "month": "2026-11",
+   "pago": true,
+   "paidAt": "2026-12-03T06:03:03.831Z"
+  },
+  {
+   "recurringId": 4,
+   "month": "2026-11",
+   "pago": true,
+   "paidAt": "2026-12-03T06:03:03.839Z"
+  },
+  {
+   "recurringId": 1,
+   "month": "2026-12",
+   "pago": true,
+   "paidAt": "2026-12-08T20:55:12.203Z"
+  }
+ ],
+ "bills": [
+  {
+   "id": 1,
+   "month": "2026-11",
+   "conta": "Mercado",
+   "tipo": "Variável",
+   "dia": 6,
+   "valor": 320,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.850Z"
+  },
+  {
+   "id": 2,
+   "month": "2026-11",
+   "conta": "Mercado",
+   "tipo": "Variável",
+   "dia": 14,
+   "valor": 240,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.860Z"
+  },
+  {
+   "id": 3,
+   "month": "2026-11",
+   "conta": "Uber",
+   "tipo": "Variável",
+   "dia": 18,
+   "valor": 31,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.871Z"
+  },
+  {
+   "id": 4,
+   "month": "2026-11",
+   "conta": "Gastos não anotados de novembro",
+   "tipo": "Variável",
+   "dia": 30,
+   "valor": 600,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.889Z",
+   "categoria": "Outros"
+  },
+  {
+   "id": 5,
+   "month": "2026-12",
+   "conta": "Mercado",
+   "tipo": "Variável",
+   "dia": 1,
+   "valor": 186.4,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.893Z"
+  },
+  {
+   "id": 6,
+   "month": "2026-12",
+   "conta": "Passagem de avião",
+   "tipo": "Variável",
+   "dia": 2,
+   "valor": 900,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.902Z"
+  },
+  {
+   "id": 7,
+   "month": "2026-12",
+   "conta": "Hotel",
+   "tipo": "Variável",
+   "dia": 2,
+   "valor": 650,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.940Z"
+  },
+  {
+   "id": 8,
+   "month": "2026-12",
+   "conta": "Padaria",
+   "tipo": "Variável",
+   "dia": 3,
+   "valor": 12,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-03T06:03:03.950Z"
+  },
+  {
+   "id": 9,
+   "month": "2026-12",
+   "conta": "Farmácia",
+   "tipo": "Variável",
+   "dia": 6,
+   "valor": 38,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-07T04:54:10.032Z"
+  },
+  {
+   "id": 10,
+   "month": "2026-12",
+   "conta": "Mercado",
+   "tipo": "Variável",
+   "dia": 8,
+   "valor": 45.9,
+   "pago": true,
+   "noCartao": false,
+   "origem": "app",
+   "createdAt": "2026-12-08T20:55:05.916Z"
+  }
+ ],
+ "holidays": [],
+ "settings": {
+  "taxaComissao": 0.1,
+  "metaGuardar": 0.3,
+  "mesesReserva": 6,
+  "diaSaldoAnterior": 15,
+  "diaFixo": 5,
+  "diaComissao": 15,
+  "comecoEm": "2026-11-01",
+  "perfil": "clt"
+ },
+ "actions": [
+  {
+   "id": 1,
+   "source": "app",
+   "summary": "4 contas cadastradas · R$ 1.749,00 por mês\nAluguel · R$ 1.300,00 · dia 10\nLuz · R$ 160,00 · dia 15\nInternet · R$ 100,00 · dia 12\nCelular · 10x de R$ 189,00 · dia 20 · até ago/27\n\nGanho fixo cadastrado\nSalário · R$ 4.200,00 · cai dia 5\n\nPara mudar ou apagar depois: ⋯ → Contas fixas.",
+   "undo": [
+    {
+     "op": "deleteIncome",
+     "id": 3
+    },
+    {
+     "op": "deleteIncome",
+     "id": 4
+    },
+    {
+     "op": "setDiaFixo",
+     "value": 1
+    },
+    {
+     "op": "deleteRecurring",
+     "id": 1
+    },
+    {
+     "op": "deleteRecurring",
+     "id": 2
+    },
+    {
+     "op": "deleteRecurring",
+     "id": 3
+    },
+    {
+     "op": "deleteRecurring",
+     "id": 4
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.783Z"
+  },
+  {
+   "id": 2,
+   "source": "app",
+   "summary": "Recebido de Salário: R$ 4.200,00, agora recebido",
+   "undo": [
+    {
+     "op": "restoreIncome",
+     "row": {
+      "month": "2026-11",
+      "descricao": "Salário",
+      "tipo": "Fixo",
+      "valorSistema": null,
+      "ganhoManual": 4200,
+      "status": "Pendente",
+      "valorRecebido": null,
+      "obs": null,
+      "dia": 5,
+      "id": 3,
+      "ordem": 1,
+      "auto": false
+     }
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.807Z"
+  },
+  {
+   "id": 3,
+   "source": "app",
+   "summary": "Paga: Aluguel · R$ 1.300,00",
+   "undo": [
+    {
+     "op": "setRecurringPaid",
+     "recurringId": 1,
+     "month": "2026-11",
+     "pago": false
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.818Z"
+  },
+  {
+   "id": 4,
+   "source": "app",
+   "summary": "Paga: Internet · R$ 100,00",
+   "undo": [
+    {
+     "op": "setRecurringPaid",
+     "recurringId": 3,
+     "month": "2026-11",
+     "pago": false
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.825Z"
+  },
+  {
+   "id": 5,
+   "source": "app",
+   "summary": "Paga: Luz · R$ 160,00",
+   "undo": [
+    {
+     "op": "setRecurringPaid",
+     "recurringId": 2,
+     "month": "2026-11",
+     "pago": false
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.831Z"
+  },
+  {
+   "id": 6,
+   "source": "app",
+   "summary": "Paga: Celular (1/10) · R$ 189,00",
+   "undo": [
+    {
+     "op": "setRecurringPaid",
+     "recurringId": 4,
+     "month": "2026-11",
+     "pago": false
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.839Z"
+  },
+  {
+   "id": 7,
+   "source": "app",
+   "summary": "Anotado: R$ 320,00 · Mercado (Mercado)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 1
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.850Z"
+  },
+  {
+   "id": 8,
+   "source": "app",
+   "summary": "Anotado: R$ 240,00 · Mercado (Mercado)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 2
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.860Z"
+  },
+  {
+   "id": 9,
+   "source": "app",
+   "summary": "Anotado: R$ 31,00 · Uber (Transporte)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 3
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.871Z"
+  },
+  {
+   "id": 10,
+   "source": "app",
+   "summary": "Guardado: R$ 800,00. Total no mês R$ 800,00 · 63% da meta de R$ 1.260,00",
+   "undo": [
+    {
+     "op": "setGuardado",
+     "month": "2026-11",
+     "value": null
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.882Z"
+  },
+  {
+   "id": 11,
+   "source": "app",
+   "summary": "Novembro fechado: R$ 600,00 gastos sem anotar",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 4
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.889Z"
+  },
+  {
+   "id": 12,
+   "source": "app",
+   "summary": "Anotado: R$ 186,40 · Mercado (Mercado)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 5
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.893Z"
+  },
+  {
+   "id": 13,
+   "source": "app",
+   "summary": "Anotado: R$ 900,00 · Passagem de avião (Viagem)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 6
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.902Z"
+  },
+  {
+   "id": 14,
+   "source": "app",
+   "summary": "Anotado: R$ 650,00 · Hotel (Viagem)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 7
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.940Z"
+  },
+  {
+   "id": 15,
+   "source": "app",
+   "summary": "Anotado: R$ 12,00 · Padaria (Alimentação)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 8
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-03T06:03:03.950Z"
+  },
+  {
+   "id": 16,
+   "source": "app",
+   "summary": "Novo ganho: R$ 3.000,00 · freela (recebido)",
+   "undo": [
+    {
+     "op": "deleteIncome",
+     "id": 9
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-07T04:54:07.467Z"
+  },
+  {
+   "id": 17,
+   "source": "app",
+   "summary": "Anotado: R$ 38,00 · Farmácia (Saúde) (06/12)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 9
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-07T04:54:10.032Z"
+  },
+  {
+   "id": 18,
+   "source": "app",
+   "summary": "Anotado: R$ 45,90 · Mercado (Mercado)",
+   "undo": [
+    {
+     "op": "deleteBill",
+     "id": 10
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-08T20:55:05.916Z"
+  },
+  {
+   "id": 19,
+   "source": "app",
+   "summary": "Parcela marcada como paga",
+   "undo": [
+    {
+     "op": "setRecurringPaid",
+     "recurringId": 1,
+     "month": "2026-12",
+     "pago": false
+    }
+   ],
+   "undone": false,
+   "createdAt": "2026-12-08T20:55:12.204Z"
+  }
+ ],
+ "waSeen": [],
+ "sent": [],
+ "secrets": {},
+ "whatsapp": {},
+ "ai": {
+  "model": "claude-opus-5-5",
+  "limitUsd": 20,
+  "periodo": "total"
+ },
+ "aiUsage": {
+  "totalUsd": 0,
+  "byMonth": {},
+  "calls": 0,
+  "avisos": []
+ },
+ "metas": [],
+ "limites": {},
+ "atividade": {
+  "dias": {
+   "2026-12-03": 16,
+   "2026-12-07": 2,
+   "2026-12-08": 2
+  },
+  "ultima": "2026-12-08T20:55:12.204Z"
+ },
+ "lembretes": {
+  "modo": "2h"
+ },
+ "conversa": [
+  {
+   "de": "voce",
+   "texto": "salário 4200, cai dia 5\naluguel 1300 todo dia 10\nluz 160 todo dia 15\ninternet 100 todo dia 12\ncelular 10x de 189 dia 20",
+   "at": "2026-12-03T06:03:03.786Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "*4 contas cadastradas* · R$ 1.749,00 por mês\nAluguel · R$ 1.300,00 · dia 10\nLuz · R$ 160,00 · dia 15\nInternet · R$ 100,00 · dia 12\nCelular · 10x de R$ 189,00 · dia 20 · até ago/27\n\n*Ganho fixo cadastrado*\nSalário · R$ 4.200,00 · cai dia 5\n\nPara mudar ou apagar depois: ⋯ → Contas fixas.\n\nSobrou em novembro: *R$ 0,00*\nA pagar R$ 1.749,00 · A receber R$ 4.200,00",
+   "at": "2026-12-03T06:03:03.786Z",
+   "via": "app",
+   "claude": false
+  },
+  {
+   "de": "voce",
+   "texto": "sim",
+   "at": "2026-12-03T06:03:03.796Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Não entendi. Escreva com o valor, do seu jeito: *almocei 32 no japa*, *uber 18*, *paguei a luz*, *recebi o salário*. Ou pergunte: *quanto gastei esse mês?* Mande *ajuda* para ver mais.",
+   "at": "2026-12-03T06:03:03.796Z",
+   "via": "app",
+   "claude": false
+  },
+  {
+   "de": "voce",
+   "texto": "recebi o salário",
+   "at": "2026-12-03T06:03:03.810Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Recebido de *Salário*: R$ 4.200,00, agora *recebido*\n\nSobrou em novembro: *R$ 4.200,00*\nA pagar R$ 1.749,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.810Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "recebido",
+     "conta": "Salário",
+     "valor": 4200,
+     "cat": "Ganho",
+     "data": "2026-11-05",
+     "como": "agora recebido"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "paguei o aluguel",
+   "at": "2026-12-03T06:03:03.820Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Paga: *Aluguel* · R$ 1.300,00\n\nSobrou em novembro: *R$ 2.900,00*\nA pagar R$ 449,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.820Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "paga",
+     "conta": "Aluguel",
+     "valor": 1300,
+     "cat": "Casa",
+     "data": "2026-11-10"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "paguei a internet",
+   "at": "2026-12-03T06:03:03.827Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Paga: *Internet* · R$ 100,00\n\nSobrou em novembro: *R$ 2.800,00*\nA pagar R$ 349,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.827Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "paga",
+     "conta": "Internet",
+     "valor": 100,
+     "cat": "Contas e assinaturas",
+     "data": "2026-11-12"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "paguei a luz",
+   "at": "2026-12-03T06:03:03.833Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Paga: *Luz* · R$ 160,00\n\nSobrou em novembro: *R$ 2.640,00*\nA pagar R$ 189,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.833Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "paga",
+     "conta": "Luz",
+     "valor": 160,
+     "cat": "Casa",
+     "data": "2026-11-15"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "paguei o celular",
+   "at": "2026-12-03T06:03:03.841Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Paga: *Celular* (1/10) · R$ 189,00\n\nSobrou em novembro: *R$ 2.451,00*\nA pagar R$ 0,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.841Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "paga",
+     "conta": "Celular",
+     "valor": 189,
+     "cat": "Contas e assinaturas",
+     "data": "2026-11-20",
+     "como": "parcela 1/10"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "mercado 320",
+   "at": "2026-12-03T06:03:03.852Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 320,00* · Mercado (Mercado)\n\nSobrou em novembro: *R$ 2.131,00*\nA pagar R$ 0,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.852Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Mercado",
+     "valor": 320,
+     "cat": "Mercado",
+     "data": "2026-11-06"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "mercado 240",
+   "at": "2026-12-03T06:03:03.862Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 240,00* · Mercado (Mercado)\n\nSobrou em novembro: *R$ 1.891,00*\nA pagar R$ 0,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.862Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Mercado",
+     "valor": 240,
+     "cat": "Mercado",
+     "data": "2026-11-14"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "uber 31",
+   "at": "2026-12-03T06:03:03.873Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 31,00* · Uber (Transporte)\n\nSobrou em novembro: *R$ 1.860,00*\nA pagar R$ 0,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.873Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Uber",
+     "valor": 31,
+     "cat": "Transporte",
+     "data": "2026-11-18"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "guardei 800",
+   "at": "2026-12-03T06:03:03.884Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Guardado: *R$ 800,00*. Total no mês R$ 800,00 · 63% da meta de R$ 1.260,00\n\nSobrou em novembro: *R$ 1.060,00*\nA pagar R$ 0,00 · A receber R$ 0,00",
+   "at": "2026-12-03T06:03:03.884Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "guardado",
+     "conta": "Guardado no mês",
+     "valor": 800,
+     "cat": "Guardado",
+     "data": "2026-11-28",
+     "como": "total R$ 800,00 · 63% da meta"
+    }
+   ]
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Fechei novembro como você disse: os *R$ 600,00* que sobravam entraram como *Gastos não anotados de novembro* (Outros), e o livre de novembro ficou zerado. Se não for isso, mande *desfazer*.\n\nDezembro já é o mês atual: é só anotar o dia a dia aqui. Nos próximos meses, basta mandar *fechar o mês*, ou responder à pergunta que aparece no Mês nos primeiros dias.",
+   "at": "2026-12-03T06:03:03.889Z",
+   "via": "app"
+  },
+  {
+   "de": "voce",
+   "texto": "mercado 186,40",
+   "at": "2026-12-03T06:03:03.895Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 186,40* · Mercado (Mercado)\n\nLivre no mês: *R$ 1.004,60*\nA pagar R$ 1.749,00 · A receber R$ 4.200,00",
+   "at": "2026-12-03T06:03:03.895Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Mercado",
+     "valor": 186.4,
+     "cat": "Mercado",
+     "data": "2026-12-01"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "passagem de avião 900",
+   "at": "2026-12-03T06:03:03.904Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 900,00* · Passagem de avião (Viagem)\n\nLivre no mês: *R$ 104,60*\nA pagar R$ 1.749,00 · A receber R$ 4.200,00",
+   "at": "2026-12-03T06:03:03.904Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Passagem de avião",
+     "valor": 900,
+     "cat": "Viagem",
+     "data": "2026-12-02"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "hotel 650",
+   "at": "2026-12-03T06:03:03.943Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 650,00* · Hotel (Viagem)\n\nLivre no mês: *-R$ 545,40*\nA pagar R$ 1.749,00 · A receber R$ 4.200,00",
+   "at": "2026-12-03T06:03:03.943Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Hotel",
+     "valor": 650,
+     "cat": "Viagem",
+     "data": "2026-12-02"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "padaria 12",
+   "at": "2026-12-03T06:03:03.952Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 12,00* · Padaria (Alimentação)\n\nLivre no mês: *-R$ 557,40*\nA pagar R$ 1.749,00 · A receber R$ 4.200,00",
+   "at": "2026-12-03T06:03:03.952Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Padaria",
+     "valor": 12,
+     "cat": "Alimentação",
+     "data": "2026-12-03"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "meu saldo é 1850",
+   "at": "2026-12-03T06:03:03.961Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "O app esperava *-R$ 1.288,40* e o banco mostra *R$ 1.850,00*. Diferença: *R$ 3.138,40*.\n\nEntrou mais do que o anotado (pode ser o que sobrou do mês anterior, ou dinheiro que voltou de uma aplicação e foi anotado como gasto). Mande o que faltou, ou *lançar diferença* para eu lançar como ganho.",
+   "at": "2026-12-03T06:03:03.961Z",
+   "via": "app",
+   "claude": false
+  },
+  {
+   "de": "voce",
+   "texto": "resumo",
+   "at": "2026-12-03T06:03:03.967Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "*Dezembro 2026* · faltam 29 dias\n\nLivre no mês: *-R$ 557,40*\nR$ 0,00 por dia até o fim\n\n*Entra:* R$ 4.200,00\na receber R$ 4.200,00\n\n*Contas e gastos:* R$ 3.497,40\na pagar R$ 1.749,00\n\n*Guardar 30%:* R$ 1.260,00\nguardado R$ 0,00 (0%)",
+   "at": "2026-12-03T06:03:03.967Z",
+   "via": "app",
+   "claude": false
+  },
+  {
+   "de": "voce",
+   "texto": "como fica meu saldo até o fim do mês?",
+   "at": "2026-12-03T06:03:03.975Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "*Saldo na conta até o fim de dezembro*\nHoje: R$ 1.850,00 (pelo que foi anotado desde a última conferência).\n05/12: Salário +R$ 4.200,00 → R$ 6.050,00\n10/12: Aluguel −R$ 1.300,00 → R$ 4.750,00\n12/12: Internet −R$ 100,00 → R$ 4.650,00\n15/12: Luz −R$ 160,00 → R$ 4.490,00\n20/12: Celular −R$ 189,00 → R$ 4.301,00\n\nSem gastar mais nada, termina o mês com *R$ 4.301,00*. O dia mais apertado é 03/12: R$ 1.850,00.",
+   "at": "2026-12-03T06:03:03.975Z",
+   "via": "app",
+   "claude": false
+  },
+  {
+   "de": "voce",
+   "texto": "recebi 3000 de freela",
+   "at": "2026-12-07T04:54:07.472Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Novo ganho: *R$ 3.000,00* · freela (recebido)\n\nLivre no mês: *R$ 1.542,60*\nA pagar R$ 1.749,00 · A receber R$ 4.200,00",
+   "at": "2026-12-07T04:54:07.472Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "recebido",
+     "conta": "freela",
+     "valor": 3000,
+     "cat": "Ganho",
+     "data": "2026-12-07",
+     "como": "ganho novo"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "gastei 38 na farmácia",
+   "at": "2026-12-07T04:54:10.035Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 38,00* · Farmácia (Saúde) (06/12)\n\nDe madrugada conta no dia anterior (06/12). Se foi hoje, mande *foi hoje*.\n\nLivre no mês: *R$ 1.504,60*\nA pagar R$ 1.749,00 · A receber R$ 4.200,00",
+   "at": "2026-12-07T04:54:10.035Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Farmácia",
+     "valor": 38,
+     "cat": "Saúde",
+     "data": "2026-12-06"
+    }
+   ]
+  },
+  {
+   "de": "voce",
+   "texto": "gastei 45,90 no mercado",
+   "at": "2026-12-08T20:55:05.924Z",
+   "via": "app"
+  },
+  {
+   "de": "banqueiro",
+   "texto": "Anotado: *R$ 45,90* · Mercado (Mercado)\n\nLivre no mês: *R$ 4.258,70*\nA pagar R$ 1.749,00 · A receber R$ 4.000,00",
+   "at": "2026-12-08T20:55:05.924Z",
+   "via": "app",
+   "claude": false,
+   "recibos": [
+    {
+     "tipo": "gasto",
+     "conta": "Mercado",
+     "valor": 45.9,
+     "cat": "Mercado",
+     "data": "2026-12-08"
+    }
+   ]
+  }
+ ],
+ "faturasPagas": {},
+ "faturasParciais": {},
+ "morar": {
+  "itens": [],
+  "mesesFolga": 6
+ },
+ "saldos": [
+  {
+   "em": "2026-12-07T14:48:55.768Z",
+   "saldo": 1670,
+   "recebido": 11400,
+   "pago": 4726.4,
+   "guardado": 800,
+   "diferenca": null
+  }
+ ],
+ "sugestoesIgnoradas": [],
+ "stt": {
+  "provedor": "groq"
+ },
+ "comecoFeito": "2026-11-01",
+ "apelido": "Bia",
+ "rev": 259,
+ "migracoes": [
+  "2026-11-a-receber-para-dezembro:nada-a-mover",
+  "2026-11-zerado-fechar-novembro:sem-saldo:600.00"
+ ],
+ "emprestimos": [],
+ "venda": {
+  "modo": "automatico",
+  "preco": 29.9,
+  "diasGratis": 30
+ }
+}
