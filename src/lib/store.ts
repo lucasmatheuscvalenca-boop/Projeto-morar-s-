@@ -344,6 +344,8 @@ export interface Doc {
   semCartao?: boolean;
   /** As dicas que a pessoa já recebeu na conversa (uma por dia, cada uma uma vez). */
   dicas?: { vistas: string[]; dia?: string; desligadas?: boolean };
+  /** Os vídeos curtos por assunto que a pessoa já recebeu (um por dia, cada um uma vez). */
+  videos?: { vistos: string[]; dia?: string };
   /** Começo guiado: dia em que terminou os quatro passos. */
   comecoFeito?: string;
   /** Lista grande colada na conversa, esperando "sim" para gravar (ou "tira o 2"). */

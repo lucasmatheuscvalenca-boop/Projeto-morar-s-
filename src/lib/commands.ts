@@ -14,6 +14,7 @@ import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { perguntaAntes } from "./conferir";
 import { dicaDaVez, pedidoSobreDicas } from "./dicas";
+import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, videoDe } from "./videos";
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
@@ -114,6 +115,10 @@ export interface RunResult {
   resumo?: { dados: ResumoDados; legenda: string };
   /** Pedido do fechamento da semana: os números para o cartão em imagem do WhatsApp e a legenda dele. */
   semana?: { dados: SemanaDados; legenda: string };
+  /** Vídeo curto de um assunto para mandar no WhatsApp: pedido pela pessoa, ou o da primeira vez que ela usa o assunto. */
+  video?: { id: string; pedido: boolean };
+  /** A pessoa pediu a lista dos vídeos curtos. */
+  videoLista?: true;
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -1588,14 +1593,39 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
         d.dicas = { vistas: d.dicas?.vistas ?? [], ...(d.dicas?.dia ? { dia: d.dicas.dia } : {}), ...(sobreDicas === "desligar" ? { desligadas: true } : {}) };
       });
     }
+    // vídeos curtos por assunto: a lista, ou o do assunto pedido
+    const pedido = pedidoDeVideo(text);
+    if (pedido === "lista") return { ...(await direto(listaEmTexto())), videoLista: true };
+    const v = pedido ? videoDe(pedido) : undefined;
+    if (v) {
+      const legenda = `*${v.titulo}*: ${v.ensina}`;
+      // na conversa do app fica o endereço para tocar; no WhatsApp o vídeo vai junto
+      const r = await direto(`${legenda}\n${urlDoApp()}${arquivoDoVideo(v.id)}`, (d) => {
+        d.videos = { ...d.videos, vistos: [...new Set([...(d.videos?.vistos ?? []), v.id])] };
+      });
+      return opts.source === "whatsapp" ? { ...r, reply: legenda, video: { id: v.id, pedido: true } } : r;
+    }
   }
   if (!comecoAtivo(antes, today)) {
     // pode cair no mês errado: pergunta antes de anotar (a lista esperando conferência tem a vez dela)
     const duvida = digitada && !antes.listaPendente?.intents.length ? perguntaAntes(text, today) : null;
     if (duvida) return direto(opts.prefixo ? `${opts.prefixo}\n\n${duvida}` : duvida);
     const r = await responder(text, opts);
+    const uso = { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? "") };
+    // vídeo curto na primeira vez de cada assunto (no lugar da dica do dia)
+    const video = r.changed && !opts.aproximacao && antes.dicas?.dia !== today && (opts.source !== "whatsapp" || antes.zapVideo) ? videoDaVez(antes.videos, uso, today, { semDicas: antes.dicas?.desligadas, apresentacaoEm: antes.zapVideo }) : null;
+    if (video) {
+      const linha = `${legendaDaVez(video.id)}\n${urlDoApp()}${arquivoDoVideo(video.id)}`;
+      await mutate((d) => {
+        d.videos = video.estado;
+        d.dicas = { ...d.dicas, vistas: d.dicas?.vistas ?? [], dia: today };
+        const ult = [...d.conversa].reverse().find((m) => m.de === "banqueiro");
+        if (ult && ult.texto === r.reply.slice(0, 3000)) ult.texto = `${r.reply}\n\n${linha}`.slice(0, 3000);
+      }).catch(() => null);
+      return opts.source === "whatsapp" ? { ...r, video: { id: video.id, pedido: false } } : { ...r, reply: `${r.reply}\n\n${linha}` };
+    }
     // dica na hora: uma linha depois do que foi anotado
-    const dica = r.changed ? dicaDaVez(antes.dicas, { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? "") }, today) : null;
+    const dica = r.changed ? dicaDaVez(antes.dicas, uso, today) : null;
     if (!dica) return r;
     const reply = `${r.reply}\n\n${dica.linha}`;
     await mutate((d) => {

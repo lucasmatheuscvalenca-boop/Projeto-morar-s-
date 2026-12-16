@@ -11,6 +11,7 @@ import { ADMIN, listarUsuarios, mutate, readDoc, usuarioAtual } from "./store";
 import { perfilDe } from "./perfil";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { todayISO } from "./dates";
+import { arquivoDoVideo, legendaDaVez, VIDEOS } from "./videos";
 
 /**
  * O vídeo de apresentação (mp4 de até 16 MB, num endereço público): o de public/video, ou outro endereço
@@ -83,8 +84,35 @@ export async function mandarTexto(cfg: WaEffective, to: string, texto: string): 
   await sendText(cfg, to, texto);
 }
 
-/** A resposta de uma mensagem: com o cartão em imagem quando algo foi anotado. */
+/** O vídeo curto de um assunto, com o botão para ver os outros. Devolve false quando não foi. */
+async function mandarVideoCurto(cfg: WaEffective, to: string, id: string, texto: string): Promise<boolean> {
+  const url = `${urlDoApp()}${arquivoDoVideo(id)}`;
+  try {
+    const h = await fetch(url, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(4000) });
+    if (!h.ok || !/video\/mp4/.test(h.headers.get("content-type") ?? "")) return false;
+  } catch {
+    return false;
+  }
+  return sendButtons(cfg, to, texto, [{ id: "cmd:ver outros assuntos", titulo: "Ver outros assuntos" }], { cabecalho: { tipo: "video", link: url } });
+}
+
+/** A resposta de uma mensagem, e depois dela o vídeo curto do assunto usado pela primeira vez. */
 export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
+  if (r.videoLista) {
+    const linhas = VIDEOS.map((v) => ({ id: `cmd:${v.pedido}`, titulo: v.titulo, descricao: v.ensina }));
+    if (await sendList(cfg, to, "Vídeos curtos, menos de 20 segundos cada. Escolha o assunto:", "Ver assuntos", [{ titulo: "Vídeos curtos", linhas }])) return;
+  }
+  if (r.video?.pedido) {
+    if (await mandarVideoCurto(cfg, to, r.video.id, r.reply)) return;
+    await sendText(cfg, to, `${r.reply}\n${urlDoApp()}${arquivoDoVideo(r.video.id)}`);
+    return;
+  }
+  await mandarAResposta(cfg, to, r);
+  if (r.video) await mandarVideoCurto(cfg, to, r.video.id, legendaDaVez(r.video.id)).catch((e) => registrarErro("whatsapp: vídeo curto", e));
+}
+
+/** A resposta em si: com o cartão em imagem quando algo foi anotado. */
+async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
   if (r.resumo) {
     // o resumo do mês: o cartão em imagem, com uma linha de legenda (se falhar, vai o texto organizado)
     try {
