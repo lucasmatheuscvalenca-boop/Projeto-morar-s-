@@ -14,7 +14,7 @@ import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { perguntaAntes } from "./conferir";
 import { dicaDaVez, pedidoSobreDicas } from "./dicas";
-import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, videoDe } from "./videos";
+import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, videoDe, VIDEOS_NO_AR } from "./videos";
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
@@ -1594,7 +1594,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       });
     }
     // vídeos curtos por assunto: a lista, ou o do assunto pedido
-    const pedido = pedidoDeVideo(text);
+    const pedido = VIDEOS_NO_AR ? pedidoDeVideo(text) : null;
     if (pedido === "lista") return { ...(await direto(listaEmTexto())), videoLista: true };
     const v = pedido ? videoDe(pedido) : undefined;
     if (v) {
@@ -1613,7 +1613,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const r = await responder(text, opts);
     const uso = { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? "") };
     // vídeo curto na primeira vez de cada assunto (no lugar da dica do dia)
-    const video = r.changed && !opts.aproximacao && antes.dicas?.dia !== today && (opts.source !== "whatsapp" || antes.zapVideo) ? videoDaVez(antes.videos, uso, today, { semDicas: antes.dicas?.desligadas, apresentacaoEm: antes.zapVideo }) : null;
+    const video = VIDEOS_NO_AR && r.changed && !opts.aproximacao && antes.dicas?.dia !== today && (opts.source !== "whatsapp" || antes.zapVideo) ? videoDaVez(antes.videos, uso, today, { semDicas: antes.dicas?.desligadas, apresentacaoEm: antes.zapVideo }) : null;
     if (video) {
       const linha = `${legendaDaVez(video.id)}\n${urlDoApp()}${arquivoDoVideo(video.id)}`;
       await mutate((d) => {

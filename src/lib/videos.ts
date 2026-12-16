@@ -21,6 +21,9 @@ export const VIDEOS: VideoCurto[] = [
   { id: "guardar", titulo: "Guardar dinheiro", ensina: "Anotar o que guardou e criar um plano.", pedido: "vídeo de guardar" },
 ];
 
+/** Os vídeos curtos ainda não vão para ninguém: o Lucas vai regravar a narração. Ligar aqui quando ele aprovar. */
+export const VIDEOS_NO_AR = false;
+
 export const videoDe = (id: string): VideoCurto | undefined => VIDEOS.find((v) => v.id === id);
 export const arquivoDoVideo = (id: string): string => `/video/curto-${id}.mp4`;
 
