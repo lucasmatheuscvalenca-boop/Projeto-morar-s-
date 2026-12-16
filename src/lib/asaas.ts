@@ -62,8 +62,8 @@ export async function abrirPagamento(uid: string, plano: Plano, base: string): P
     const agora = Date.now();
     const cobranca: Cobranca = { id, uid, plano, valor, criadoEm: new Date(agora).toISOString() };
     // a limpeza é por idade, nunca por quantidade: uma página aberta há pouco não pode sumir antes de ser paga
-    // (abertas valem 2 dias, bem mais que a página do Asaas; pagas ficam 120 dias)
-    const vivas = (venda.cobrancas ?? []).filter((c) => agora - Date.parse(c.criadoEm) < (c.pagoEm ? 120 : 2) * 86_400_000);
+    // (abertas valem 2 dias, bem mais que a página do Asaas; pagas ficam 400 dias, para a devolução de um anual ainda achar a cobrança)
+    const vivas = (venda.cobrancas ?? []).filter((c) => agora - Date.parse(c.criadoEm) < (c.pagoEm ? 400 : 2) * 86_400_000);
     d.venda = { ...venda, cobrancas: [...vivas, cobranca] };
   });
   return { link: typeof r.j.link === "string" && r.j.link.startsWith("https://") ? r.j.link : `https://asaas.com/checkoutSession/show?id=${encodeURIComponent(id)}` };
@@ -83,19 +83,21 @@ export async function avisoEhDoAsaas(recebido: string | null): Promise<boolean> 
  * Primeiro pagamento de quem criou a conta sem cupom: fica anotado e espera a conferência de quem cuida do app (`conferir`).
  * Devolve quem pagou, ou null se a cobrança não é nossa ou já tinha sido contada.
  */
-export async function confirmarPagamento(checkoutId: string, hoje = todayISO()): Promise<{ nome: string; plano: Plano; valor: number; conferir: boolean } | null> {
+export async function confirmarPagamento(checkoutId: string, hoje = todayISO()): Promise<{ nome: string; plano: Plano; valor: number; conferir: boolean; semConta?: true } | null> {
   const marcada = await mutateDe(ADMIN, (d) => {
     const c = d.venda?.cobrancas?.find((x) => x.id === checkoutId);
     if (!c || c.pagoEm) return null;
     const u = d.usuarios?.find((x) => x.id === c.uid);
-    if (!u) return null;
     c.pagoEm = hoje;
+    // a conta foi apagada antes de o pagamento cair: fica anotado, para quem cuida do app devolver o dinheiro
+    if (!u) return { uid: c.uid, nome: "", plano: c.plano, valor: c.valor, conferir: false, semConta: true as const };
     const conferir = u.acesso?.status === "pagar";
     // pagou duas vezes antes da conferência: os períodos somam
     if (conferir) u.acesso = { ...u.acesso!, pagou: { em: hoje, meses: (u.acesso!.pagou?.meses ?? 0) + (c.plano === "anual" ? 12 : 1) } };
     return { uid: c.uid, nome: u.nome, plano: c.plano, valor: c.valor, conferir };
   });
   if (!marcada) return null;
+  if ("semConta" in marcada) return { nome: "", plano: marcada.plano, valor: marcada.valor, conferir: false, semConta: true };
   if (!marcada.conferir) await anotarPagamento(marcada.uid, marcada.plano === "anual" ? 12 : 1, hoje);
   return { nome: marcada.nome, plano: marcada.plano, valor: marcada.valor, conferir: marcada.conferir };
 }

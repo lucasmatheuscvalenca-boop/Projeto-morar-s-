@@ -34,7 +34,8 @@ export interface Casa {
 /** As duas pessoas da casa: as da meta do casal, ou o administrador e a única outra pessoa. */
 export function pessoasDaCasa(d: Doc): string[] | null {
   if (d.metaCasal && d.metaCasal.pessoas.length === 2) return d.metaCasal.pessoas.map((p) => p.uid);
-  const outros = (d.usuarios ?? []).filter((u) => u.ativo);
+  // só quem foi colocado à mão, por convite ou sem prazo: uma conta criada pelo site nunca entra na casa de ninguém
+  const outros = (d.usuarios ?? []).filter((u) => u.ativo && (!u.acesso || u.acesso.origem === "convite" || u.acesso.status === "cortesia"));
   return outros.length === 1 ? [ADMIN, outros[0].id] : null;
 }
 

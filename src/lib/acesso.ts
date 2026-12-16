@@ -10,6 +10,8 @@ export const DIAS_GRATIS = 30;
 export const TOLERANCIA_DIAS = 3;
 /** Teto de cadastros esperando liberação (contra cadastros em massa). */
 export const MAX_NA_FILA = 40;
+/** Teto de contas criadas sem cupom que ainda não pagaram. */
+export const MAX_SEM_PAGAR = 200;
 export const CONVITE_DIAS = 14;
 /** O código do WhatsApp vale por este tempo depois de aparecer na tela. */
 export const CODIGO_MINUTOS = 30;
@@ -90,7 +92,7 @@ export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { c
 export const DIAS_SEM_PAGAR = 30;
 export function contasAbandonadas<T extends Pick<Usuario, "id" | "acesso" | "whatsapp">>(pessoas: T[], hoje: string): T[] {
   const corte = addDays(hoje, -DIAS_SEM_PAGAR);
-  return pessoas.filter((u) => u.acesso?.status === "pagar" && !u.whatsapp && !u.acesso.pagoEm && u.acesso.desde.slice(0, 10) < corte);
+  return pessoas.filter((u) => u.acesso?.status === "pagar" && !u.whatsapp && !u.acesso.pagoEm && !u.acesso.pagou && u.acesso.desde.slice(0, 10) < corte);
 }
 
 /** Uma linha sobre o acesso, para a lista de pessoas. */
@@ -139,7 +141,9 @@ export async function anotarPagamento(id: string, meses = 1, hoje = todayISO()):
     const u = d.usuarios?.find((x) => x.id === id);
     if (!u) return;
     const base = u.acesso?.ate && u.acesso.ate > hoje ? u.acesso.ate : hoje;
-    u.acesso = { status: "ativa", ate: addDays(base, meses >= 12 ? 365 : 30 * Math.max(1, meses)), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje };
+    // 12 meses valem um ano inteiro; o que passar disso (pagou o anual e mais um mês antes da conferência) soma 30 dias por mês
+    const dias = Math.floor(meses / 12) * 365 + 30 * (meses >= 12 ? meses % 12 : Math.max(1, meses));
+    u.acesso = { status: "ativa", ate: addDays(base, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje };
   });
 }
 

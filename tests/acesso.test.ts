@@ -490,3 +490,15 @@ describe("avisos de vencimento e limpeza", () => {
     assert.equal(normalizeBR("+55 (81) 99999-0000"), "5581999990000");
   });
 });
+
+describe("auditoria de 16/12", () => {
+  test("a limpeza de 30 dias não apaga quem já pagou e espera a conferência", async () => {
+    const L = await libs();
+    const base = { whatsapp: undefined };
+    const lista = [
+      { id: "pagou", ...base, acesso: { status: "pagar" as const, desde: "2026-10-01T10:00:00.000Z", origem: "site" as const, pagou: { em: HOJE, meses: 12 } } },
+      { id: "nunca", ...base, acesso: { status: "pagar" as const, desde: "2026-10-01T10:00:00.000Z", origem: "site" as const } },
+    ];
+    assert.deepEqual(L.contasAbandonadas(lista, HOJE).map((u) => u.id), ["nunca"]);
+  });
+});

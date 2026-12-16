@@ -642,6 +642,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
   const views: MonthView[] = [];
   const byKey = new Map<string, MonthView>();
   const cartoes = listaCartoes(s);
+  // sem escolha feita: quem tem "dia em que começou" é uma pessoa convidada, que por padrão vive de salário fixo
+  const salarioFixo = (s.perfil ?? (s.comecoEm ? "clt" : "comissao")) === "clt";
   // as compras de cada cartão viram as faturas daquele cartão
   const porCartao = cartoes.map((cart) => ({ cart, mapa: faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart, ds.regras) }));
 
@@ -663,7 +665,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
       .sort(byOrder)
       .map((i) => {
         let ganho: number;
-        if (i.auto) ganho = saldoAtivo && prevCal ? prevCal.aReceber : 0;
+        // quem vive de salário fixo: o salário não marcado como recebido não entra de novo no mês seguinte (só o que não é fixo passa)
+        if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => p.auto || p.tipo !== "Fixo").reduce((t, p) => t + p.falta, 0)) : prevCal.aReceber;
         else if (i.ganhoManual != null) ganho = i.ganhoManual;
         else if (i.tipo === "Comissão" && i.valorSistema != null) ganho = r2(i.valorSistema * s.taxaComissao);
         else ganho = 0;

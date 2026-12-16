@@ -49,7 +49,11 @@ export default async function Gestao() {
   const acoes = (p: Usuario) => (
     <div className="g-acoes">
       <div className="muted">Entra com {p.login}{p.cupom ? ` · veio pelo cupom ${p.cupom}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
-      {p.acesso && (
+      {p.acesso?.status === "pagar" && p.acesso.pagou ? (
+        <div className="g-botoes">
+          <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Conferi o pagamento, liberar</button></form>
+        </div>
+      ) : p.acesso && (
         <div className="g-botoes">
           <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">{p.acesso.status === "aguardando" ? `Liberar com ${diasDe(p)} dias grátis` : `Dar ${venda.diasGratis} dias grátis`}</button></form>
           <form action={pagamentoPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Pagou: mais 30 dias</button></form>

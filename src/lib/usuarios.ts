@@ -78,6 +78,8 @@ export async function apagarUsuario(id: string): Promise<void> {
   if (!u) return;
   await mutateDe(ADMIN, (d) => {
     d.usuarios = (d.usuarios ?? []).filter((x) => x.id !== id);
+    // a vaga do cupom volta para quem deu
+    for (const c of d.venda?.cupons ?? []) c.usos = c.usos.filter((x) => x.id !== id);
   });
   await apagarDadosDe(id);
 }
@@ -124,7 +126,7 @@ export async function usaWhatsapp(uid: string): Promise<boolean> {
  */
 export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null; cupom?: string | null }, hoje?: string): Promise<{ erro?: string; usuario?: Usuario }> {
   const { sameNumber, normalizeBR } = await import("./whatsapp");
-  const { conviteVale, cupomVale, CUPOM_DIAS, MAX_NA_FILA, vendaDe } = await import("./acesso");
+  const { conviteVale, cupomVale, CUPOM_DIAS, MAX_NA_FILA, MAX_SEM_PAGAR, vendaDe } = await import("./acesso");
   const { addDays, todayISO } = await import("./dates");
   const dia = hoje ?? todayISO();
   const nome = dados.nome.replace(/\s+/g, " ").trim();
@@ -153,6 +155,8 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     const direto = comConvite;
     const pagar = !comConvite && !cupom;
     if (!direto && !pagar && d.usuarios.filter((u) => u.acesso?.status === "aguardando").length >= MAX_NA_FILA) return { erro: "Muita gente pediu acesso agora. Tente de novo amanhã." };
+    // contas criadas e nunca pagas também têm teto (cada uma prende um número por 30 dias)
+    if (pagar && d.usuarios.filter((u) => u.acesso?.status === "pagar" && !u.acesso.pagou).length >= MAX_SEM_PAGAR) return { erro: "Muita gente criou conta agora. Tente de novo amanhã." };
     const agora = new Date().toISOString();
     const usuario: Usuario = {
       id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora,

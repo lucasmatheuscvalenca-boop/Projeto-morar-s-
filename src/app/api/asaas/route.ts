@@ -34,7 +34,11 @@ export async function POST(req: NextRequest) {
     const pago = await confirmarPagamento(pagina);
     // pagamento que não é de nenhuma página nossa fica anotado para conferir à mão; o aviso repetido de um já contado, não
     if (pago === null && !(await cobrancaConhecida(pagina))) await registrarErro("asaas: pagamento sem dono", new Error("chegou um aviso de pagamento de uma página que o app não conhece; confira no Asaas"));
-    if (pago) {
+    if (pago?.semConta) {
+      const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      await registrarErro("asaas: pagamento de conta apagada", new Error(`chegou um pagamento de ${valor} (plano ${pago.plano}) de uma conta que já foi apagada; devolva o dinheiro pelo Asaas`));
+      await comUsuario(ADMIN, () => pushAll({ title: "Pagamento de conta apagada", body: `Chegou um pagamento de ${valor} de uma conta que não existe mais. Devolva o dinheiro pelo Asaas.`, url: "/gestao", tag: "pagamento" })).catch(() => {});
+    } else if (pago) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       await comUsuario(ADMIN, () => pushAll({ title: "Pagamento recebido", body: pago.conferir ? `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). Confira se caiu e libere o acesso na Gestão.` : `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já está aberto.`, url: "/gestao", tag: "pagamento" })).catch((e) => registrarErro("asaas: avisar", e));
     }

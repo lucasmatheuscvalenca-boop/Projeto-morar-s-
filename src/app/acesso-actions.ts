@@ -89,7 +89,8 @@ export async function conferiPagamentoAction(f: FormData) {
 
 export async function pagamentoPessoaAction(f: FormData) {
   await exigirAdmin();
-  await anotarPagamento(str(f, "id"), 1);
+  // quem já pagou e espera a conferência recebe o período que pagou, não só 30 dias
+  if (!(await liberarPagamentoConferido(str(f, "id")))) await anotarPagamento(str(f, "id"), 1);
   done();
 }
 
