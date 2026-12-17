@@ -171,3 +171,47 @@ test("no WhatsApp, os botões só vão com a janela de 24 horas aberta (sem cust
     delete process.env.WHATSAPP_PHONE_NUMBER_ID;
   }
 });
+
+test("depois de 3 \"Certo\" seguidos no mesmo lugar, para de perguntar ali; corrigir volta a perguntar", async () => {
+  const { ADMIN, comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  let enviados = 0;
+  const fetchAntes = globalThis.fetch;
+  process.env.WHATSAPP_TOKEN = "token-de-teste";
+  process.env.WHATSAPP_PHONE_NUMBER_ID = "123";
+  globalThis.fetch = (async () => { enviados++; return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 }); }) as typeof fetch;
+  try {
+    await comUsuario(ADMIN, async () => {
+      await mutate((d) => {
+        d.whatsapp.waId = "5581900000001";
+        d.whatsapp.ultimaEntrada = new Date(Date.now() - 3600_000).toISOString();
+        delete d.aproxCertos;
+      });
+      for (let i = 1; i <= 3; i++) {
+        const { conf } = await pagar(ADMIN, 9 + i, "Padaria Sol");
+        assert.equal(conf.whatsapp, true, `na ${i}ª vez ainda pergunta`);
+        const ok = await runText(`aprox ok ${conf.billId}`, { source: "whatsapp" });
+        if (i === 3) assert.match(ok.reply, /não pergunto mais aí/);
+        else assert.doesNotMatch(ok.reply, /não pergunto mais/);
+      }
+      assert.equal(enviados, 3);
+      // 4ª vez no mesmo lugar: anota e não pergunta; em outro lugar, pergunta
+      const quarta = await pagar(ADMIN, 20, "padaria  sol");
+      assert.ok(quarta.conf.billId);
+      assert.equal(quarta.conf.whatsapp, false);
+      assert.equal(enviados, 3);
+      assert.equal((await pagar(ADMIN, 30, "Mercado Mar")).conf.whatsapp, true);
+      // veio errado nesse lugar: "corrigir" zera a confiança e a próxima volta a perguntar
+      const errada = await pagar(ADMIN, 55, "Padaria Sol");
+      assert.equal(errada.conf.whatsapp, false);
+      await runText(`aprox corrigir ${errada.conf.billId}`, { source: "whatsapp" });
+      await runText("5,50", { source: "whatsapp" });
+      assert.equal((await readDoc()).bills.find((x) => x.id === errada.conf.billId)!.valor, 5.5);
+      assert.equal((await pagar(ADMIN, 12, "Padaria Sol")).conf.whatsapp, true);
+    });
+  } finally {
+    globalThis.fetch = fetchAntes;
+    delete process.env.WHATSAPP_TOKEN;
+    delete process.env.WHATSAPP_PHONE_NUMBER_ID;
+  }
+});

@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     }
     if ((ev === "SUBSCRIPTION_DELETED" || ev === "SUBSCRIPTION_INACTIVATED") && curto(corpo?.subscription?.id)) {
       const nome = await assinaturaEncerrada(curto(corpo!.subscription!.id)!);
-      if (nome) await avisar("Renovação automática encerrada", `A renovação no cartão de ${nome.split(" ")[0]} foi encerrada. O acesso segue até o fim do que já foi pago.`, "assinatura");
+      if (nome) await avisar("Renovação automática encerrada", `A renovação automática de ${nome.split(" ")[0]} foi encerrada. O acesso segue até o fim do que já foi pago.`, "assinatura");
       return NextResponse.json({ ok: true });
     }
     if (sub && curto(corpo?.payment?.id) && (ev === "PAYMENT_CONFIRMED" || ev === "PAYMENT_RECEIVED")) {
@@ -34,19 +34,25 @@ export async function POST(req: NextRequest) {
       else if (r.tipo === "repetido") { /* já contado */ } else if (r.semConta) {
         await registrarErro("asaas: pagamento de conta apagada", new Error(`chegou uma cobrança de assinatura de ${brl(r.valor)} de uma conta que já foi apagada; cancele a assinatura e devolva o dinheiro pelo Asaas`));
         await avisar("Pagamento de conta apagada", `Chegou uma cobrança de ${brl(r.valor)} de uma conta que não existe mais. Cancele a assinatura e devolva o dinheiro pelo Asaas.`, "pagamento");
-      } else if (r.tipo === "primeiro") await avisar("Pagamento recebido", r.conferir ? `${r.nome.split(" ")[0]} assinou o mensal no cartão (${brl(r.valor)}), renovando sozinho. Confira se caiu e libere o acesso na Gestão.` : `${r.nome.split(" ")[0]} assinou o mensal no cartão (${brl(r.valor)}), renovando sozinho. O acesso já está aberto.`, "pagamento");
-      else if (r.tipo === "renovacao") await avisar("Renovação recebida", `O mensal de ${r.nome.split(" ")[0]} renovou sozinho no cartão (${brl(r.valor)}).`, "pagamento");
+      } else if (r.tipo === "primeiro") await avisar("Pagamento recebido", r.conferir ? `${r.nome.split(" ")[0]} assinou o mensal ${r.pix ? "por Pix" : "no cartão"} (${brl(r.valor)}), renovando sozinho. Confira se caiu e libere o acesso na Gestão.` : `${r.nome.split(" ")[0]} assinou o mensal ${r.pix ? "por Pix" : "no cartão"} (${brl(r.valor)}), renovando sozinho. O acesso já está aberto.`, "pagamento");
+      else if (r.tipo === "renovacao") await avisar("Renovação recebida", `O mensal de ${r.nome.split(" ")[0]} renovou ${r.pix ? "por Pix" : "sozinho no cartão"} (${brl(r.valor)}).`, "pagamento");
       return NextResponse.json({ ok: true });
     }
     if (sub && ev === "PAYMENT_REFUNDED") {
       const r = await devolucaoDaAssinatura(sub, curto(corpo?.payment?.id));
-      if (r.mexeu) await avisar("Pagamento devolvido", r.cancelou ? `Uma devolução feita no Asaas foi anotada: o acesso de ${r.nome.split(" ")[0] || "uma pessoa"} foi ajustado e a renovação no cartão foi cancelada.` : `Uma devolução feita no Asaas foi anotada, mas não consegui cancelar a renovação no cartão de ${r.nome.split(" ")[0] || "uma pessoa"}. Cancele a assinatura no Asaas.`, "devolucao");
+      if (r.mexeu) await avisar("Pagamento devolvido", r.cancelou ? `Uma devolução feita no Asaas foi anotada: o acesso de ${r.nome.split(" ")[0] || "uma pessoa"} foi ajustado e a renovação automática foi cancelada.` : `Uma devolução feita no Asaas foi anotada, mas não consegui cancelar a renovação automática de ${r.nome.split(" ")[0] || "uma pessoa"}. Cancele a assinatura no Asaas.`, "devolucao");
       if (!r.cancelou) await registrarErro("asaas: devolução sem cancelar a assinatura", new Error("uma cobrança de assinatura foi devolvida, mas a renovação não foi cancelada; cancele a assinatura no Asaas"));
       return NextResponse.json({ ok: true });
     }
     if (sub && (ev === "PAYMENT_OVERDUE" || ev === "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED")) {
       const dono = await donoDaAssinatura(sub);
-      if (dono?.nome) {
+      if (dono?.nome && dono.pix) {
+        // no Pix a cobrança do mês venceu sem pagamento: a pessoa não ativou o Pix Automático (ou o débito não passou)
+        if (ev === "PAYMENT_OVERDUE") {
+          await avisar("Pix do mês não foi pago", `O Pix do mensal de ${dono.nome.split(" ")[0]} venceu sem pagamento. Se não pagar, o acesso fecha depois da tolerância.`, "assinatura");
+          await comUsuario(dono.uid, () => pushAll({ title: "O Pix deste mês está em aberto", body: "Pague o Pix do seu plano pelo app para não ficar sem anotar.", url: "/assinar", tag: "assinatura" })).catch(() => {});
+        }
+      } else if (dono?.nome) {
         await avisar("Cartão não passou na renovação", `A cobrança do mensal de ${dono.nome.split(" ")[0]} não passou no cartão. O Asaas tenta de novo; se não passar, o acesso fecha depois da tolerância.`, "assinatura");
         await comUsuario(dono.uid, () => pushAll({ title: "O cartão não passou na renovação", body: "Não conseguimos cobrar o seu plano no cartão. Confira o cartão ou renove pelo app para não ficar sem anotar.", url: "/assinar", tag: "assinatura" })).catch(() => {});
       }

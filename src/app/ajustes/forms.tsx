@@ -1,5 +1,5 @@
 "use client";
-import { criarCupomAction, renovacaoAction, salvarAsaasAction, salvarVendaAction } from "@/app/acesso-actions";
+import { criarCupomAction, pixAutoAction, renovacaoAction, salvarAsaasAction, salvarVendaAction } from "@/app/acesso-actions";
 import { useActionState, useState } from "react";
 import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
@@ -239,6 +239,19 @@ export function RenovacaoForm({ ligado }: { ligado: boolean }) {
     <form action={action} className="stack">
       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <button className={ligado ? "btn small" : "btn"} name="liga" value={ligado ? "0" : "1"} disabled={pending}>{pending ? "Um instante…" : ligado ? "Desligar a renovação automática" : "Ligar a renovação automática no cartão"}</button>
+      </div>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
+    </form>
+  );
+}
+
+export function PixAutoForm({ ligado }: { ligado: boolean }) {
+  const [state, action, pending] = useActionState(pixAutoAction, undefined);
+  return (
+    <form action={action} className="stack">
+      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <button className={ligado ? "btn small" : "btn"} name="liga" value={ligado ? "0" : "1"} disabled={pending}>{pending ? "Um instante…" : ligado ? "Desligar o Pix que renova sozinho" : "Ligar o Pix que renova sozinho"}</button>
       </div>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}

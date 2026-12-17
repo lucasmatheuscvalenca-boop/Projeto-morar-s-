@@ -6,7 +6,7 @@ import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
 import { EsperaLiberacao } from "@/components/EsperaLiberacao";
-import { conferirAssinatura } from "@/lib/asaas";
+import { conferirAssinatura, conferirPixAberto, faturaDoMes } from "@/lib/asaas";
 import { registrarErro } from "@/lib/erros";
 import { CancelarRenovacao, Planos } from "./Planos";
 import "../site.css";
@@ -25,6 +25,11 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
     const mudou = await conferirAssinatura(uid).catch(async (e) => { await registrarErro("asaas: conferir assinatura", e); return false; });
     if (mudou) { admin = await readDocDe(ADMIN); eu = (admin.usuarios ?? []).find((u) => u.id === uid); }
   }
+  // abriu o Pix que renova sozinho e ainda não consta pago: confere direto no Asaas (o aviso pode ter se perdido)
+  if (eu && !eu.acesso?.assinatura && (admin.venda?.cobrancas ?? []).some((c) => c.uid === uid && c.pix && !c.pagoEm)) {
+    const mudou = await conferirPixAberto(uid).catch(async (e) => { await registrarErro("asaas: conferir pix", e); return false; });
+    if (mudou) { admin = await readDocDe(ADMIN); eu = (admin.usuarios ?? []).find((u) => u.id === uid); }
+  }
   // quem foi criado à mão não paga por aqui
   if (!eu?.acesso || eu.acesso.status === "cortesia" || eu.acesso.status === "aguardando") redirect("/");
   const venda = vendaDe(admin);
@@ -40,6 +45,9 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   const novo = eu.acesso.status === "pagar";
   // o primeiro pagamento chegou: falta a conferência de quem cuida do app
   const conferindo = novo && Boolean(eu.acesso.pagou);
+  const noPix = Boolean(eu.acesso.assinatura?.pix);
+  // assina por Pix e o período acabou (ou acaba em 5 dias): se a cobrança do mês está aberta, mostra o link para pagar
+  const fatura = noPix && !conferindo && dias != null && dias <= 5 ? await faturaDoMes(uid) : null;
   return (
     <div className="site s-meio">
       <main className="s-cartao s-assinar">
@@ -70,6 +78,13 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
             <p>Fale com a gente pelo WhatsApp do Meu Banqueiro para continuar.</p>
             <a href="/acesso" className="s-btn claro" style={{ marginTop: 24, width: "100%" }}>Voltar</a>
           </>
+        ) : noPix ? (
+          <>
+            <h1>{fatura ? `${nome}, o Pix deste mês está em aberto.` : `${nome}, seu plano renova por Pix.`}</h1>
+            <p>{fatura ? "O Pix Automático não está ativo no seu banco, então o mês é pago por aqui. Ao pagar, você pode ativar o débito automático no app do banco e não precisar mais lembrar." : `Todo mês, R$ ${precoTexto(venda.preco)} por Pix. Com o Pix Automático ativo no seu banco, você não precisa fazer nada.`}</p>
+            {fatura && <a href={fatura} className="s-btn cheio" style={{ marginTop: 8, width: "100%" }}>Pagar o Pix deste mês</a>}
+            <CancelarRenovacao />
+          </>
         ) : eu.acesso.assinatura ? (
           <>
             <h1>{liberado ? `${nome}, seu plano renova sozinho.` : eu.acesso.status === "ativa" ? `${nome}, a renovação não passou no cartão.` : `${nome}, sua renovação no cartão está ligada.`}</h1>
@@ -80,7 +95,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
           <>
             <h1>{novo ? `${nome}, escolha o seu plano.` : liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
             <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Depois do pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
-            <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} novo={novo} sozinho={Boolean(venda.asaas.recorrente)} />
+            <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} novo={novo} sozinho={Boolean(venda.asaas.recorrente)} pix={Boolean(venda.asaas.pixAuto)} />
           </>
         )}
         <a href={liberado ? "/" : "/sair"} className="s-sair">{liberado ? "Agora não" : "Sair"}</a>

@@ -52,6 +52,8 @@ export async function depoisDaAproximacao(uid: string, valor: number, lugar: str
     return op.id;
   });
   if (billId == null) return { billId, whatsapp: false };
+  // a pessoa já confirmou este lugar 3 vezes seguidas: não pergunta mais (corrigir continua valendo)
+  if (((await readDoc()).aproxCertos?.[chaveDoLugar(lugar)] ?? 0) >= CERTOS_PARA_CONFIAR) return { billId, whatsapp: false };
   // só com a janela aberta e abaixo da trava do mês (o avisoNoZap confere tudo)
   if (!(await usaWhatsapp(uid))) return { billId, whatsapp: false };
   return { billId, whatsapp: await avisoNoZap(textoAproximacao(valor, lugar), botoesAproximacao(billId), { naConversa: false }) };
@@ -80,10 +82,29 @@ export function lerCorrecao(raw: string): { valor: number | null; lugar: string 
 
 type Resposta = { reply: string; changed: boolean; headline: string };
 
+/** Depois de 3 "Certo" seguidos no mesmo lugar, o app confia e para de perguntar ali. Corrigir ou apagar zera a conta. */
+export const CERTOS_PARA_CONFIAR = 3;
+const chaveDoLugar = (lugar: string) => fold(lugar).replace(/\s+/g, " ").trim().slice(0, 60);
+function contarCerto(d: Doc, lugar: string): number {
+  const k = chaveDoLugar(lugar);
+  if (!k) return 0;
+  const todos = { ...(d.aproxCertos ?? {}) };
+  delete todos[k];
+  const n = Math.min((d.aproxCertos?.[k] ?? 0) + 1, CERTOS_PARA_CONFIAR);
+  // guarda os 150 lugares mais recentes
+  d.aproxCertos = Object.fromEntries([...Object.entries(todos).slice(-149), [k, n]]);
+  return n;
+}
+function zerarCertos(d: Doc, lugar: string): void {
+  const k = chaveDoLugar(lugar);
+  if (d.aproxCertos && k in d.aproxCertos) delete d.aproxCertos[k];
+}
+
 function corrigir(d: Doc, id: number, c: { valor: number | null; lugar: string | null }, source: string): Resposta {
   delete d.aprox;
   const b = d.bills.find((x) => x.id === id);
   if (!b) return { reply: SUMIU, changed: false, headline: "" };
+  zerarCertos(d, b.conta);
   const patch: Partial<Omit<Bill, "id" | "createdAt">> = {};
   if (c.valor != null && Math.abs(c.valor - b.valor) > 0.005) patch.valor = c.valor;
   if (c.lugar && fold(c.lugar).trim() !== fold(b.conta).trim()) {
@@ -141,10 +162,12 @@ export async function responderAproximacao(text: string, source: string): Promis
     }
     if (acao === "ok") {
       if (d.aprox?.billId === id) delete d.aprox;
-      return { reply: `Fechado ✅ Ficou anotado: *${money(b.valor)}* em *${b.conta}*.`, changed: false, headline: "" };
+      const confia = contarCerto(d, b.conta) >= CERTOS_PARA_CONFIAR;
+      return { reply: `Fechado ✅ Ficou anotado: *${money(b.valor)}* em *${b.conta}*.${confia ? `\n\nJá acertei ${CERTOS_PARA_CONFIAR} vezes em *${b.conta}*: não pergunto mais aí. Se um dia vier errado, mande *corrigir*.` : ""}`, changed: false, headline: "" };
     }
     if (acao === "apagar") {
       if (d.aprox?.billId === id) delete d.aprox;
+      zerarCertos(d, b.conta);
       const undo = ops.deleteBill(d, id);
       ops.log(d, source, `Apagou o pagamento por aproximação: ${b.conta} ${money(b.valor)}`, undo);
       return { reply: `Apaguei *${b.conta}* (${money(b.valor)}). Se foi engano, mande *desfazer*.`, changed: true, headline: `Apagou ${b.conta}` };

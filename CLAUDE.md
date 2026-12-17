@@ -56,10 +56,13 @@ Para abrir as telas sem tocar na produção:
 
 Cada um roda numa sessão nova e segue as regras deste arquivo. Nenhum lê dados reais nem manda WhatsApp.
 
-- **Vigia de erros** (todo dia): erros da Vercel, tipos, testes e build; corrige o que for erro confirmado e pequeno; o resto só relata.
-- **Design** (toda semana): telas em 5 aparelhos e 2 temas, no ambiente de teste.
+- **Vigia de erros** e **Design**: pausados para não gastar o plano do Claude. O Lucas pede no chat quando quiser ("roda o vigia", "roda o design"); a receita de cada um está guardada na tarefa agendada, é só disparar.
 - **Pendências** (toda semana): atualiza `docs/pendencias.md` e manda a lista.
 - **Mudanças de fora** (todo mês): Meta, Apple (PWA), Vercel e Asaas, com fontes.
 - **Custos e proteção** (todo mês): gasto na Vercel, pacotes com falha conhecida, segredos no código, repositório.
 
 A lista do que está parado fica em `docs/pendencias.md`.
+
+## Cópia de segurança fora da Vercel
+
+`.github/workflows/copia.yml` chama `/api/cron/copia` uma vez por dia e guarda o pacote trancado por 30 dias. Só roda com o repositório privado e com `COPIA_SENHA` (12 caracteres ou mais) cadastrada na Vercel. Para abrir um pacote: `scripts/abrir-copia.mjs`. A senha fica só com o Lucas e na Vercel: nunca pedir no chat, nunca imprimir.

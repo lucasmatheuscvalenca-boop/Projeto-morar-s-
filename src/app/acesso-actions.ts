@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomVale, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
-import { abrirPagamento, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
+import { abrirPagamento, abrirPixAutomatico, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
 import { chaveDoIp, checarBloqueio, contarTentativa, opcoesDaSessao } from "@/lib/login";
@@ -56,14 +56,15 @@ export async function pagarAction(_: { erro?: string } | undefined, f: FormData)
   const eu = (await readDocDe(ADMIN)).usuarios?.find((u) => u.id === uid);
   if (!eu?.acesso || eu.acesso.status === "aguardando" || eu.acesso.status === "cortesia" || !eu.ativo) return { erro: "O pagamento ainda não está aberto para a sua conta." };
   if (eu.acesso.status === "pagar" && eu.acesso.pagou) return { erro: "Seu pagamento já chegou. Estamos conferindo para liberar o seu acesso." };
-  if (eu.acesso.assinatura) return { erro: "Seu plano já renova sozinho no cartão. Para trocar, cancele a renovação primeiro." };
+  if (eu.acesso.assinatura) return { erro: "Seu plano já renova sozinho. Para trocar, cancele a renovação primeiro." };
   const chave = `pagar:${uid}`;
   if ((await checarBloqueio(chave)).erro || (await contarTentativa(chave, Date.now(), 7, 60 * 60_000)) > 6) return { erro: "Muitas tentativas seguidas. Tente de novo mais tarde." };
   const h = await headers();
   const base = `https://${h.get("x-forwarded-host") ?? h.get("host") ?? "meubanqueiro.com"}`;
   let link: string | undefined;
   try {
-    const r = await abrirPagamento(uid, str(f, "plano") === "mensal" ? "mensal" : "anual", base, str(f, "modo") === "sozinho");
+    const mensal = str(f, "plano") === "mensal";
+    const r = mensal && str(f, "modo") === "pix" ? await abrirPixAutomatico(uid, str(f, "cpf")) : await abrirPagamento(uid, mensal ? "mensal" : "anual", base, str(f, "modo") === "sozinho");
     if (r.erro) return { erro: r.erro };
     link = r.link;
   } catch (e) {
@@ -79,7 +80,7 @@ export async function cancelarRenovacaoAction(_: { erro?: string; msg?: string }
   if (uid === ADMIN || uid === BLOQUEADO) return { erro: "Entre de novo." };
   const r = await cancelarRenovacao(uid);
   if ("erro" in r) return { erro: r.erro };
-  await comUsuario(ADMIN, () => pushAll({ title: "Renovação cancelada", body: `${r.nome.split(" ")[0]} cancelou a renovação automática no cartão. O acesso segue até o fim do que já foi pago.`, url: "/gestao", tag: "assinatura" })).catch(() => {});
+  await comUsuario(ADMIN, () => pushAll({ title: "Renovação cancelada", body: `${r.nome.split(" ")[0]} cancelou a renovação automática. O acesso segue até o fim do que já foi pago.`, url: "/gestao", tag: "assinatura" })).catch(() => {});
   revalidatePath("/assinar");
   return { msg: "Renovação cancelada. Você não será mais cobrado e o seu acesso segue até o fim do período pago." };
 }
@@ -190,6 +191,17 @@ export async function salvarAsaasAction(_: { erro?: string; msg?: string } | und
   await guardarChaveAsaas(chave);
   done();
   return { msg: "Chave guardada. Se for a primeira vez, falta cadastrar o aviso no Asaas (em Avançado, logo abaixo)." };
+}
+
+/** Liga ou desliga o mensal por Pix que renova sozinho (Pix Automático). Ao ligar, o app marca no Asaas os avisos que faltam. */
+export async function pixAutoAction(_: { erro?: string; msg?: string } | undefined, f: FormData): Promise<{ erro?: string; msg?: string }> {
+  await exigirAdmin();
+  const liga = f.get("liga") === "1";
+  const h = await headers();
+  const r = await ligarRenovacao(liga, `https://${h.get("x-forwarded-host") ?? h.get("host") ?? "meubanqueiro.com"}`, "pixAuto");
+  if ("erro" in r) return { erro: r.erro };
+  done();
+  return { msg: liga ? "Ligado. Quem escolher o mensal já pode pagar por Pix com renovação automática." : "Desligado. Quem já assinou continua renovando; os novos não veem mais essa opção." };
 }
 
 /** Liga ou desliga o mensal que renova sozinho no cartão. Ao ligar, o app marca no Asaas os avisos que faltam. */

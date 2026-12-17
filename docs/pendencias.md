@@ -1,35 +1,38 @@
 # Pendências do Meu Banqueiro
 
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
-Regras: nada de dado pessoal aqui (o repositório pode ser visto por outras pessoas). Item feito sai da lista
-e vai para "Feito há pouco" com a data; depois de um mês, some.
+Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 16/12/2026
+Atualizado em: 17/12/2026
 
 ## Com o Lucas
 
-1. Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility).
-2. Decidir o plano da Vercel antes do fim de dezembro (o plano grátis é só para uso pessoal, sem cobrança de clientes).
-3. Criar o e-mail de contato do Meu Banqueiro e mandar no chat do Claude (não no app).
-4. Trocar a chave de testes do Asaas (a que foi colada no chat).
-5. Pedir ao Asaas para liberar o Pix Automático na conta.
-6. Apagar o usuário "Teste" na Gestão (agora apaga com "Apagar" escrito de qualquer jeito).
-7. Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro.
-8. Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho".
-9. Aprovar na Meta o modelo de mensagem "acesso liberado".
-10. Responder sim ou não: vibração própria no Android; aviso no WhatsApp quando alguém cria conta ou paga.
-11. Decisões A a G do painel da auditoria de 16/12.
-12. Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
+- [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility).
+- [ ] Ligar o Pix que renova sozinho: no Asaas, conferir que a conta tem chave Pix cadastrada; depois, no app, Gestão → Preço e cupons → "Ligar o Pix que renova sozinho". Antes de divulgar, assinar com o próprio CPF e cancelar.
+- [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
+- [ ] Decidir o plano da Vercel antes do fim de dezembro (o grátis é só para uso pessoal, sem cobrança de clientes).
+- [ ] Criar o e-mail de contato do Meu Banqueiro e mandar no chat do Claude (não no app).
+- [ ] Trocar a chave de testes do Asaas (a que foi colada no chat).
+- [ ] Apagar o usuário "Teste" na Gestão.
+- [ ] Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro.
+- [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
+- [ ] Aprovar na Meta o modelo de mensagem "acesso liberado".
+- [ ] Responder sim ou não: vibração própria no Android; aviso no WhatsApp quando alguém cria conta ou paga.
+- [ ] Decisões A a G do painel da auditoria de 16/12.
+- [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
+- [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
 ## Com o Claude
 
-1. Pix Automático como terceira opção de pagamento (depende do item 5 do Lucas).
-2. Registrar o e-mail de contato em todos os lugares (depende do item 3 do Lucas).
-3. Montar os vídeos curtos (depende do item 12 do Lucas).
-4. Parar de perguntar depois de três usos certos (antigo).
-5. Segunda cópia de segurança fora da Vercel (antigo; ganha importância se o plano da Vercel mudar).
+- [ ] Registrar o e-mail de contato em todos os lugares (depende do e-mail do Lucas).
+- [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
+- [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
 
 ## Feito há pouco
 
-- 16/12: sete erros da renovação no cartão corrigidos; telas de gestão mais limpas.
-- 16/12: agentes automáticos criados (vigia diário, design, pendências, mudanças de fora, custos e proteção).
+- [x] 17/12: Pix que renova sozinho (Pix Automático pelo Asaas) como opção do mensal; desligado até ligar na Gestão.
+- [x] 17/12: pagamento por aproximação para de perguntar depois de 3 "Certo" seguidos no mesmo lugar.
+- [x] 17/12: cópia de segurança fora da Vercel (pacote trancado com senha, guardado no GitHub por 30 dias); desligada até cadastrar a senha.
+- [x] 17/12: tela "Assinar" não esquece mais a opção escolhida depois de uma mensagem de erro.
+- [x] 16/12: sete erros da renovação no cartão corrigidos; telas de gestão mais limpas.
+- [x] 16/12: agentes automáticos criados. O Vigia diário e o Design semanal ficam pausados (o Lucas pede quando quiser); seguem ligados: Pendências (sexta), Mudanças de fora (dia 1) e Custos e proteção (dia 3).

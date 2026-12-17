@@ -19,7 +19,7 @@ export async function guardarChaveAsaas(chave: string | null): Promise<string> {
     const v = vendaDe(d);
     const token = v.asaas?.token || randomBytes(24).toString("base64url");
     const nova = chave === null ? v.asaas?.chave : chave.trim() || undefined;
-    d.venda = { ...v, asaas: { token, ...(nova ? { chave: nova, ...(v.asaas?.recorrente ? { recorrente: true } : {}) } : {}) } };
+    d.venda = { ...v, asaas: { token, ...(nova ? { chave: nova, ...(v.asaas?.recorrente ? { recorrente: true } : {}), ...(v.asaas?.pixAuto ? { pixAuto: true } : {}) } : {}) } };
     return token;
   });
 }
@@ -73,7 +73,7 @@ export async function abrirPagamento(uid: string, plano: Plano, base: string, so
     const cobranca: Cobranca = { id, uid, plano, valor, criadoEm: new Date(agora).toISOString(), ...(recorrente ? { recorrente: true as const } : {}) };
     // a limpeza é por idade, nunca por quantidade: uma página aberta há pouco não pode sumir antes de ser paga
     // (abertas valem 2 dias, bem mais que a página do Asaas; pagas ficam 400 dias, para a devolução de um anual ainda achar a cobrança)
-    const vivas = (venda.cobrancas ?? []).filter((c) => (c.assinatura && (d.usuarios ?? []).some((u) => u.acesso?.assinatura?.id === c.assinatura)) || agora - Date.parse(c.criadoEm) < (c.pagoEm ? 400 : 2) * 86_400_000);
+    const vivas = (venda.cobrancas ?? []).filter((c) => (c.assinatura && (d.usuarios ?? []).some((u) => u.acesso?.assinatura?.id === c.assinatura)) || agora - Date.parse(c.criadoEm) < (c.pagoEm ? 400 : c.pix ? 10 : 2) * 86_400_000);
     d.venda = { ...venda, cobrancas: [...vivas, cobranca] };
   });
   return { link: typeof r.j.link === "string" && r.j.link.startsWith("https://") ? r.j.link : `https://asaas.com/checkoutSession/show?id=${encodeURIComponent(id)}` };
@@ -198,7 +198,7 @@ export const AVISOS_DA_RENOVACAO = ["CHECKOUT_PAID", "PAYMENT_CONFIRMED", "PAYME
  * Liga ou desliga o mensal que renova sozinho. Para ligar, o app confere o aviso cadastrado no Asaas e
  * marca nele os eventos de cobrança e de assinatura que faltam: sem eles, a renovação seria cobrada e o app não saberia.
  */
-export async function ligarRenovacao(liga: boolean, base: string): Promise<{ ok: true } | { erro: string }> {
+export async function ligarRenovacao(liga: boolean, base: string, qual: "recorrente" | "pixAuto" = "recorrente"): Promise<{ ok: true } | { erro: string }> {
   const chave = vendaDe(await readDocDe(ADMIN)).asaas?.chave;
   if (!chave) return { erro: "Guarde a chave do Asaas primeiro." };
   if (liga) {
@@ -221,8 +221,8 @@ export async function ligarRenovacao(liga: boolean, base: string): Promise<{ ok:
   await mutateDe(ADMIN, (d) => {
     const v = vendaDe(d);
     if (!v.asaas?.chave) return;
-    const { recorrente: _, ...resto } = v.asaas;
-    d.venda = { ...v, asaas: liga ? { ...resto, recorrente: true } : resto };
+    const { [qual]: _, ...resto } = v.asaas;
+    d.venda = { ...v, asaas: liga ? { ...resto, [qual]: true } : resto };
   });
   return { ok: true };
 }
@@ -265,8 +265,8 @@ export async function anotarAssinatura(s: { id: string; checkoutSession?: string
 export type PagoDaAssinatura =
   | { tipo: "desconhecida" }
   | { tipo: "repetido" }
-  | { tipo: "primeiro"; nome: string; valor: number; conferir: boolean; semConta?: true }
-  | { tipo: "renovacao"; nome: string; valor: number; uid: string; semConta?: true };
+  | { tipo: "primeiro"; nome: string; valor: number; conferir: boolean; pix?: boolean; semConta?: true }
+  | { tipo: "renovacao"; nome: string; valor: number; uid: string; pix?: boolean; semConta?: true };
 
 /**
  * Uma cobrança da assinatura foi paga (cada uma conta uma vez só). A primeira segue o caminho de sempre
@@ -281,12 +281,20 @@ export async function pagamentoDaAssinatura(p: { id: string; subscription: strin
     const c = d.venda?.cobrancas?.find((x) => x.id === pagina);
     if (!c || c.pagamentos?.includes(p.id)) return null;
     c.pagamentos = [...(c.pagamentos ?? []), p.id].slice(-40);
-    if (!c.pagoEm) return { tipo: "primeiro" as const };
+    if (!c.pagoEm) {
+      // no Pix a assinatura nasce antes do pagamento: só agora, com o primeiro Pix pago, ela passa a valer para a pessoa
+      const dono = c.pix ? d.usuarios?.find((x) => x.id === c.uid) : undefined;
+      if (dono?.acesso && !dono.acesso.assinatura) {
+        const sobra = dono.acesso.ate && dono.acesso.status !== "pagar" ? Math.round((Date.parse(`${dono.acesso.ate}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86_400_000) : 0;
+        dono.acesso = { ...dono.acesso, assinatura: { id: p.subscription, desde: hoje, pix: true, ...(sobra > 0 ? { folga: Math.min(sobra, 400) } : {}) } };
+      }
+      return { tipo: "primeiro" as const, pix: Boolean(c.pix) };
+    }
     // a primeira cobrança já foi contada pelo aviso da página paga: é a mesma, não soma de novo
     const perto = (dia: string) => dia >= addDays(c.pagoEm!, -3) && dia <= addDays(c.pagoEm!, 3);
     if (c.pagamentos.length === 1 && (perto(hoje) || (vencDito && perto(vencDito)))) return null;
     const u = d.usuarios?.find((x) => x.id === c.uid);
-    if (!u?.acesso) return { tipo: "renovacao" as const, nome: "", valor: c.valor, uid: c.uid, semConta: true as const };
+    if (!u?.acesso) return { tipo: "renovacao" as const, nome: "", valor: c.valor, uid: c.uid, pix: Boolean(c.pix), semConta: true as const };
     const a = u.acesso;
     // quem cuida do app ainda não conferiu o primeiro: o mês novo soma no que espera a conferência
     if (a.status === "pagar") u.acesso = { ...a, pagou: { em: hoje, meses: (a.pagou?.meses ?? 0) + 1 } };
@@ -294,21 +302,21 @@ export async function pagamentoDaAssinatura(p: { id: string; subscription: strin
       const ate = addDays(venc, 31 + (a.assinatura?.folga ?? 0));
       u.acesso = { ...a, status: "ativa", ate: a.ate && a.ate > ate ? a.ate : ate, pagoEm: hoje };
     }
-    return { tipo: "renovacao" as const, nome: u.nome, valor: c.valor, uid: c.uid };
+    return { tipo: "renovacao" as const, nome: u.nome, valor: c.valor, uid: c.uid, pix: Boolean(c.pix) };
   });
   if (!passo) return { tipo: "repetido" };
   if (passo.tipo === "renovacao") return passo;
   const pago = await confirmarPagamento(pagina, hoje);
   if (!pago) return { tipo: "repetido" };
-  return { tipo: "primeiro", nome: pago.nome, valor: pago.valor, conferir: pago.conferir, ...(pago.semConta ? { semConta: true as const } : {}) };
+  return { tipo: "primeiro", nome: pago.nome, valor: pago.valor, conferir: pago.conferir, pix: passo.pix, ...(pago.semConta ? { semConta: true as const } : {}) };
 }
 
 /** De quem é a assinatura (para os avisos de cartão recusado e de assinatura encerrada). */
-export async function donoDaAssinatura(sub: string): Promise<{ uid: string; nome: string; pagina: string } | null> {
+export async function donoDaAssinatura(sub: string): Promise<{ uid: string; nome: string; pagina: string; pix?: boolean } | null> {
   const d = await readDocDe(ADMIN);
   const c = d.venda?.cobrancas?.find((x) => x.assinatura === sub);
   if (!c) return null;
-  return { uid: c.uid, nome: d.usuarios?.find((x) => x.id === c.uid)?.nome ?? "", pagina: c.id };
+  return { uid: c.uid, nome: d.usuarios?.find((x) => x.id === c.uid)?.nome ?? "", pagina: c.id, pix: Boolean(c.pix) };
 }
 
 /** A assinatura acabou no Asaas (cancelada lá ou aqui): o acesso segue até o fim do período pago e não renova mais. */
@@ -379,4 +387,125 @@ export async function devolucaoDaAssinatura(sub: string, cobranca: string | null
 /** Quantas pessoas renovam sozinhas hoje (enquanto houver, a chave do Asaas não pode ser apagada: elas não conseguiriam cancelar). */
 export async function assinantesVivos(): Promise<number> {
   return ((await readDocDe(ADMIN)).usuarios ?? []).filter((u) => u.acesso?.assinatura).length;
+}
+
+// ───────── o mensal por Pix que renova sozinho (Pix Automático) ─────────
+// O app cria uma assinatura por Pix no Asaas. A primeira cobrança sai com um QR Code que, além de pagar o mês,
+// oferece no banco da pessoa a autorização do Pix Automático. Quem autoriza é debitado sozinho todo mês;
+// quem não autoriza recebe a cobrança do mês para pagar por Pix (o link fica em /assinar).
+
+/** O CPF tem 11 números e os dois dígitos finais conferem? */
+export function cpfValido(bruto: string): string | null {
+  const c = bruto.replace(/\D/g, "");
+  if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return null;
+  const dv = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === Number(c[9]) && dv(10) === Number(c[10]) ? c : null;
+}
+
+const faturaBoa = (u: unknown): string | null => (typeof u === "string" && /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//.test(u) ? u : null);
+
+/** Cancela no Asaas uma assinatura que não vale mais (404 conta como cancelada). */
+async function apagarAssinaturaNoAsaas(chave: string, sub: string): Promise<boolean> {
+  const r = await fetch(`${API}/subscriptions/${encodeURIComponent(sub)}`, { method: "DELETE", headers: cabecalho(chave), signal: AbortSignal.timeout(15_000) });
+  return r.ok || r.status === 404;
+}
+
+/**
+ * Abre o mensal por Pix com renovação automática: cadastra a pessoa no Asaas (o CPF vai só para lá, o app não guarda),
+ * cria a assinatura e devolve o link da primeira cobrança. Uma página aberta há pouco e ainda não paga é reaproveitada.
+ */
+export async function abrirPixAutomatico(uid: string, cpfBruto: string): Promise<{ link?: string; erro?: string }> {
+  const doc = await readDocDe(ADMIN);
+  const v = vendaDe(doc);
+  const chave = v.asaas?.chave;
+  if (!chave || !v.asaas?.pixAuto) return { erro: "O Pix que renova sozinho ainda não está ligado." };
+  const u = doc.usuarios?.find((x) => x.id === uid && x.ativo);
+  if (!u) return { erro: "Entre de novo." };
+  if (!(v.preco >= 5)) return { erro: "Valor do plano inválido." };
+  const aberta = (v.cobrancas ?? []).filter((c) => c.uid === uid && c.pix && !c.pagoEm);
+  const boa = aberta.find((c) => c.valor === v.preco && c.fatura && Date.now() - Date.parse(c.criadoEm) < 20 * 3600_000);
+  if (boa) return { link: boa.fatura };
+  const cpf = cpfValido(cpfBruto);
+  if (!cpf) return { erro: "Confira o CPF: são 11 números." };
+  // páginas antigas desta pessoa que não foram pagas: cancela no Asaas antes de abrir outra
+  for (const c of aberta) if (c.assinatura && (await apagarAssinaturaNoAsaas(chave, c.assinatura).catch(() => false))) await mutateDe(ADMIN, (d) => { if (d.venda?.cobrancas) d.venda.cobrancas = d.venda.cobrancas.filter((x) => x.id !== c.id); });
+  const pedir = async (caminho: string, corpo: unknown) => {
+    const r = await fetch(`${API}${caminho}`, { method: "POST", headers: cabecalho(chave), body: JSON.stringify(corpo), signal: AbortSignal.timeout(15_000) });
+    const j = (await r.json().catch(() => ({}))) as { id?: string; errors?: { code?: string; description?: string }[] };
+    return { ok: r.ok && typeof j.id === "string", status: r.status, j };
+  };
+  const cli = await pedir("/customers", { name: u.nome.slice(0, 100), cpfCnpj: cpf, notificationDisabled: true, externalReference: uid });
+  if (!cli.ok) {
+    if (cli.status === 400) return { erro: "O Asaas não aceitou esse CPF. Confira os números e tente de novo." };
+    throw new Error(`asaas cliente ${cli.status}: ${textoDoErro(cli.j, cli.status)}`);
+  }
+  const ass = await pedir("/subscriptions", { customer: cli.j.id, billingType: "PIX", value: v.preco, nextDueDate: todayISO(), cycle: "MONTHLY", description: "Meu Banqueiro · mensal", externalReference: uid });
+  if (!ass.ok) throw new Error(`asaas assinatura pix ${ass.status}: ${textoDoErro(ass.j, ass.status)}`);
+  const sub = ass.j.id!;
+  // a assinatura já existe no Asaas: guarda antes de qualquer outra coisa, para nunca ficar uma cobrança sem dono
+  const id = `pix_${sub}`;
+  await mutateDe(ADMIN, (d) => {
+    const venda = vendaDe(d);
+    // se o aviso de "assinatura criada" chegou antes e se ligou a outra página aberta desta pessoa, desfaz: só o Pix pago vale
+    const outras = (venda.cobrancas ?? []).map((c) => { if (c.assinatura !== sub) return c; const { assinatura: _, ...resto } = c; return resto; });
+    const dono = d.usuarios?.find((x) => x.id === uid);
+    if (dono?.acesso?.assinatura?.id === sub) { const { assinatura: _, ...resto } = dono.acesso; dono.acesso = resto; }
+    d.venda = { ...venda, cobrancas: [...outras, { id, uid, plano: "mensal", valor: v.preco, criadoEm: new Date().toISOString(), recorrente: true, pix: true, assinatura: sub } satisfies Cobranca] };
+  });
+  const link = await faturaAbertaDe(chave, sub);
+  if (!link) throw new Error("asaas assinatura pix: a primeira cobrança não apareceu");
+  await mutateDe(ADMIN, (d) => { const c = d.venda?.cobrancas?.find((x) => x.id === id); if (c) c.fatura = link; });
+  return { link };
+}
+
+async function faturaAbertaDe(chave: string, sub: string): Promise<string | null> {
+  // a cobrança nasce junto com a assinatura, mas pode levar um instante para aparecer
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(`${API}/payments?subscription=${encodeURIComponent(sub)}&limit=20`, { headers: cabecalho(chave), signal: AbortSignal.timeout(10_000) });
+    const j = (await r.json().catch(() => ({}))) as { data?: { status?: string; dueDate?: string; invoiceUrl?: string; subscription?: string }[] };
+    const abertas = (j.data ?? []).filter((p) => p.subscription === sub && (p.status === "PENDING" || p.status === "OVERDUE") && faturaBoa(p.invoiceUrl)).sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
+    if (abertas[0]) return faturaBoa(abertas[0].invoiceUrl);
+    if (i < 2) await new Promise((ok) => setTimeout(ok, 700));
+  }
+  return null;
+}
+
+/** Quem assina por Pix e tem a cobrança do mês em aberto (não ativou o Pix Automático no banco): o link para pagar. */
+export async function faturaDoMes(uid: string): Promise<string | null> {
+  const d = await readDocDe(ADMIN);
+  const a = d.usuarios?.find((x) => x.id === uid)?.acesso?.assinatura;
+  const chave = vendaDe(d).asaas?.chave;
+  if (!a?.pix || !chave) return null;
+  return faturaAbertaDe(chave, a.id).catch(() => null);
+}
+
+/** Uma vez por dia: páginas de Pix abertas há mais de 2 dias e nunca pagas têm a assinatura cancelada no Asaas. */
+export async function limparPixAbandonado(agora = Date.now()): Promise<number> {
+  const d = await readDocDe(ADMIN);
+  const chave = vendaDe(d).asaas?.chave;
+  if (!chave) return 0;
+  let n = 0;
+  for (const c of (d.venda?.cobrancas ?? []).filter((x) => x.pix && !x.pagoEm && x.assinatura && agora - Date.parse(x.criadoEm) > 2 * 86_400_000)) {
+    if (!(await apagarAssinaturaNoAsaas(chave, c.assinatura!).catch(() => false))) continue;
+    await mutateDe(ADMIN, (doc) => { if (doc.venda?.cobrancas) doc.venda.cobrancas = doc.venda.cobrancas.filter((x) => x.id !== c.id || x.pagoEm); });
+    n++;
+  }
+  return n;
+}
+
+/** Rede de segurança do primeiro Pix: a pessoa pagou e o aviso se perdeu? Confere direto no Asaas. Devolve se mudou algo. */
+export async function conferirPixAberto(uid: string, hoje = todayISO()): Promise<boolean> {
+  const d = await readDocDe(ADMIN);
+  const chave = vendaDe(d).asaas?.chave;
+  const c = (d.venda?.cobrancas ?? []).find((x) => x.uid === uid && x.pix && !x.pagoEm && x.assinatura);
+  if (!c || !chave) return false;
+  const r = await fetch(`${API}/payments?subscription=${encodeURIComponent(c.assinatura!)}&limit=20`, { headers: cabecalho(chave), signal: AbortSignal.timeout(10_000) });
+  const j = (await r.json().catch(() => ({}))) as { data?: { id?: string; status?: string; dueDate?: string; subscription?: string }[] };
+  if (!r.ok) return false;
+  let mudou = false;
+  for (const p of (j.data ?? []).filter((x) => x.id && x.subscription === c.assinatura && (x.status === "CONFIRMED" || x.status === "RECEIVED"))) {
+    const x = await pagamentoDaAssinatura({ id: p.id!, subscription: c.assinatura!, dueDate: p.dueDate }, hoje);
+    if (x.tipo === "primeiro" || x.tipo === "renovacao") mudou = true;
+  }
+  return mudou;
 }

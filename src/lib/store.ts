@@ -101,7 +101,7 @@ export interface Acesso {
   /** O dia em que quem cuida do app liberou (para lembrar de avisar a pessoa). */
   liberadoEm?: string;
   /** O mensal renova sozinho no cartão: a assinatura da pessoa no Asaas. */
-  assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number };
+  assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number; /** Paga por Pix (o banco debita sozinho se a pessoa ativou o Pix Automático). */ pix?: true };
 }
 
 export interface Cobranca {
@@ -116,6 +116,9 @@ export interface Cobranca {
   devolvidoEm?: string;
   /** Página de cartão que renova todo mês. */
   recorrente?: true;
+  /** Mensal por Pix com Pix Automático: a assinatura é criada direto no Asaas; fatura é a página do primeiro Pix. */
+  pix?: true;
+  fatura?: string;
   /** A assinatura que o Asaas criou a partir desta página. */
   assinatura?: string;
   /** As cobranças da assinatura já contadas (para um aviso repetido não somar duas vezes). */
@@ -168,7 +171,7 @@ export interface Venda {
   /** O plano anual, pago de uma vez (sem valor: 12 mensalidades com 30% de desconto). */
   precoAnual?: number;
   /** Pagamento pelo Asaas: a chave da conta e o segredo que o Asaas manda junto de cada aviso. Nunca vai para a tela. */
-  asaas?: { chave?: string; token: string; /** O mensal no cartão renova sozinho (liga na Gestão). */ recorrente?: boolean };
+  asaas?: { chave?: string; token: string; /** O mensal no cartão renova sozinho (liga na Gestão). */ recorrente?: boolean; /** O mensal por Pix que renova sozinho (Pix Automático; liga na Gestão). */ pixAuto?: boolean };
   /** As cobranças abertas no Asaas, para saber de quem é o pagamento que chegou. */
   cobrancas?: Cobranca[];
   /** O contato que aparece nos termos e na privacidade (um e-mail, por exemplo). */
@@ -325,6 +328,8 @@ export interface Doc {
     backupAvisadoEm?: string;
     /** a segunda cópia do dia, fora do banco (no armazenamento antigo): quando deu certo e se a última falhou */
     copiaForaEm?: string;
+    /** Quando o GitHub buscou a última cópia trancada (a que fica fora da Vercel). */
+    copiaGithubEm?: string;
     copiaForaFalhou?: boolean;
     /** uso do banco no mês (medido por amostra) e o último aviso dado ao administrador ("2026-12:50") */
     banco?: { usados: number; em: string };
@@ -360,6 +365,8 @@ export interface Doc {
   listaPendente?: { em: string; intents: import("./parser").Intent[] };
   /** O último pagamento por aproximação (do atalho do iPhone), para confirmar ou corrigir; corrigindo: quando tocou em Corrigir. */
   aprox?: { billId: number; valor: number; lugar: string; em: string; corrigindo?: string };
+  /** Por lugar: quantas vezes seguidas a pessoa respondeu "Certo" na confirmação da aproximação. Com 3, o app para de perguntar nesse lugar. */
+  aproxCertos?: Record<string, number>;
   /** Só no documento do administrador: quantas mensagens o app mandou no WhatsApp no mês (a Meta dá 1.000 grátis por número). */
   zapMes?: { mes: string; n: number };
   revisaoExtrato?: { em: string; itens: { n: number; grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] };

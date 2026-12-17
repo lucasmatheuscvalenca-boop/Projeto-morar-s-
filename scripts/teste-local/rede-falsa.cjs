@@ -11,8 +11,12 @@ globalThis.fetch = async (u, init) => {
   fs.appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), host, caminho: new URL(url).pathname, corpo }) + "\n");
   const j = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
   const cam = new URL(url).pathname;
-  if (host === "api.asaas.com" && cam === "/v3/webhooks") return j({ data: [{ id: "wh_falso", url: "https://localhost:3300/api/asaas", enabled: true, events: ["CHECKOUT_PAID"] }] });
+  if (host === "api.asaas.com" && cam === "/v3/webhooks") return j({ data: ["localhost", "127.0.0.1"].map((h) => ({ id: "wh_falso", url: `https://${h}:3300/api/asaas`, enabled: true, events: ["CHECKOUT_PAID"] })) });
   if (host === "api.asaas.com" && cam.startsWith("/v3/webhooks/")) return j({ id: "wh_falso", events: JSON.parse(init.body).events });
+  // o mensal por Pix que renova sozinho: cliente, assinatura e a primeira cobrança em aberto
+  if (host === "api.asaas.com" && cam === "/v3/customers") return j({ id: "cus_falso_" + ++n });
+  if (host === "api.asaas.com" && cam === "/v3/subscriptions" && init?.method === "POST") return j({ id: "sub_pix_falso_" + ++n, pixAutomaticAuthorizationMode: "OPTIONAL" });
+  if (host === "api.asaas.com" && cam === "/v3/payments" && (new URL(url).searchParams.get("subscription") || "").startsWith("sub_pix_falso_")) { const sub = new URL(url).searchParams.get("subscription"); return j({ data: [{ id: "pay_pix_falso", status: "PENDING", dueDate: "2026-12-12", subscription: sub, invoiceUrl: "https://www.asaas.com/i/falso" }] }); }
   if (host === "api.asaas.com" && cam.startsWith("/v3/subscriptions/")) return (init?.method === "DELETE") ? j({ deleted: true }) : j({}, 404);
   if (host === "api.asaas.com" && new URL(url).pathname === "/v3/payments") return j({ data: [{ id: "pay_falso", status: "RECEIVED", installment: null }] });
   if (host === "api.asaas.com" && /refund$/.test(new URL(url).pathname)) return j({ id: "pay_falso", status: "REFUNDED" });

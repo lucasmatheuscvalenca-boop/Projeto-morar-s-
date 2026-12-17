@@ -107,7 +107,9 @@ export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string
   const venceu = situacao(u, hoje) === "vencido";
   if (a.status === "teste") return venceu ? `grátis acabou em ${dia(a.ate!)}` : `grátis até ${dia(a.ate!)}`;
   if (a.status === "cancelada") return venceu ? `cancelou, acabou em ${dia(a.ate!)}` : `cancelou, usa até ${dia(a.ate!)}`;
-  if (a.assinatura && a.status === "ativa") return venceu ? `cartão não renovou, atrasado desde ${dia(a.ate!)}` : a.ate && a.ate < hoje ? "esperando a renovação no cartão" : `renova sozinho no cartão (pago até ${dia(a.ate!)})`;
+  if (a.assinatura && a.status === "ativa") return a.assinatura.pix
+    ? venceu ? `Pix do mês não pago, atrasado desde ${dia(a.ate!)}` : a.ate && a.ate < hoje ? "esperando o Pix do mês" : `renova por Pix (pago até ${dia(a.ate!)})`
+    : venceu ? `cartão não renovou, atrasado desde ${dia(a.ate!)}` : a.ate && a.ate < hoje ? "esperando a renovação no cartão" : `renova sozinho no cartão (pago até ${dia(a.ate!)})`;
   return venceu ? `pagamento atrasado desde ${dia(a.ate!)}` : a.ate ? `pago até ${dia(a.ate)}` : "pagando";
 }
 

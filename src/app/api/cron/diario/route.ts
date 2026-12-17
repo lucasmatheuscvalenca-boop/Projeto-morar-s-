@@ -58,6 +58,8 @@ export async function GET(req: NextRequest) {
   // conta criada sem cupom que nunca pagou sai depois de 30 dias (o número fica livre para a pessoa se cadastrar de novo)
   // quem abriu uma página de pagamento nos últimos 2 dias pode estar pagando agora: fica
   const pagando = new Set(((await readDocDe(ADMIN)).venda?.cobrancas ?? []).filter((c) => Date.now() - Date.parse(c.criadoEm) < 2 * 86_400_000).map((c) => c.uid));
+  // páginas de Pix que ninguém pagou: cancela a assinatura delas no Asaas
+  await (await import("@/lib/asaas")).limparPixAbandonado().catch((e) => registrarErro("asaas: limpar pix abandonado", e));
   for (const u of contasAbandonadas(await listarUsuarios(true), hojeDasPessoas).filter((x) => !pagando.has(x.id))) await apagarUsuario(u.id).catch((e) => registrarErro("acesso: limpar conta sem pagamento", e));
 
   // a data do último backup completo (o alarme avisa se passar de 36 horas)

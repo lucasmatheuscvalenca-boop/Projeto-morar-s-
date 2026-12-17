@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { apagarConviteAction, apagarCupomAction, criarConviteAction } from "@/app/acesso-actions";
-import { AsaasForm, CupomForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
+import { AsaasForm, CupomForm, PixAutoForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
 import { Copiar } from "@/components/Copiar";
 import { TopBar } from "@/components/TopBar";
 import { CUPOM_DIAS, limiteDoCupom, precoAnualDe, vendaDe } from "@/lib/acesso";
@@ -68,6 +68,9 @@ export default async function GestaoAjustes() {
                 <b>Mensal que renova sozinho (cartão)</b>
                 <div className="muted">{venda.asaas.recorrente ? "Ligado: quem escolhe o mensal pode pagar no cartão com renovação automática (ou por Pix, mês a mês). Cada renovação abre o acesso sozinha e você recebe um aviso. A pessoa cancela quando quiser, pelo app." : "Desligado: o mensal é pago mês a mês. Ao ligar, quem escolher o mensal pode cadastrar o cartão uma vez e o Asaas cobra todo mês sozinho. O app marca no Asaas os avisos que faltam; você não precisa mexer lá."}</div>
                 <RenovacaoForm ligado={Boolean(venda.asaas.recorrente)} />
+                <b>Mensal que renova sozinho (Pix Automático)</b>
+                <div className="muted">{venda.asaas.pixAuto ? "Ligado: quem escolhe o mensal pode pagar por Pix e autorizar, no app do banco, o débito automático dos próximos meses. Quem não autorizar recebe o Pix de cada mês para pagar pelo app." : "Desligado. Ao ligar, quem escolher o mensal informa o CPF (vai só para o Asaas, o app não guarda), paga o primeiro mês por Pix e o banco oferece o débito automático dos próximos. Sua conta no Asaas precisa ter chave Pix cadastrada e o Pix Automático liberado; sem isso, a pessoa paga o Pix mês a mês."}</div>
+                <PixAutoForm ligado={Boolean(venda.asaas.pixAuto)} />
               </>
             )}
             <b>Cupons de presente</b>
