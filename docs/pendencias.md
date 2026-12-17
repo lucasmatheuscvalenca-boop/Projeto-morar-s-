@@ -8,10 +8,9 @@ Atualizado em: 17/12/2026
 ## Com o Lucas
 
 - [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility).
-- [ ] Ligar o Pix que renova sozinho: no Asaas, conferir que a conta tem chave Pix cadastrada; depois, no app, Gestão → Preço e cupons → "Ligar o Pix que renova sozinho". Antes de divulgar, assinar com o próprio CPF e cancelar.
+- [ ] Ligar o Pix que renova sozinho (a chave Pix no Asaas já foi criada em 16/12): no app, Gestão → Preço e cupons → "Ligar o Pix que renova sozinho". Antes de divulgar, assinar com o próprio CPF e cancelar.
 - [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
 - [ ] Decidir o plano da Vercel antes do fim de dezembro (o grátis é só para uso pessoal, sem cobrança de clientes).
-- [ ] Criar o e-mail de contato do Meu Banqueiro e mandar no chat do Claude (não no app).
 - [ ] Trocar a chave de testes do Asaas (a que foi colada no chat).
 - [ ] Apagar o usuário "Teste" na Gestão.
 - [ ] Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro.
@@ -24,12 +23,13 @@ Atualizado em: 17/12/2026
 
 ## Com o Claude
 
-- [ ] Registrar o e-mail de contato em todos os lugares (depende do e-mail do Lucas).
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
 - [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
 
 ## Feito há pouco
 
+- [x] 17/12: e-mail de contato do Meu Banqueiro criado e registrado nos Termos, na Privacidade e em "Esqueci a senha" (o endereço fica guardado na Vercel, fora do código).
+- [x] 16/12: chave Pix cadastrada no Asaas (o que faltava para o Pix que renova sozinho).
 - [x] 17/12: Pix que renova sozinho (Pix Automático pelo Asaas) como opção do mensal; desligado até ligar na Gestão.
 - [x] 17/12: pagamento por aproximação para de perguntar depois de 3 "Certo" seguidos no mesmo lugar.
 - [x] 17/12: cópia de segurança fora da Vercel (pacote trancado com senha, guardado no GitHub por 30 dias); desligada até cadastrar a senha.
