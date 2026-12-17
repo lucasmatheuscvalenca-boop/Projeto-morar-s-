@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { anotarAssinatura, assinaturaEncerrada, devolucaoDaAssinatura, avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento, donoDaAssinatura, pagamentoDaAssinatura } from "@/lib/asaas";
 import { anotarContestacao } from "@/lib/suporte";
 import { registrarErro } from "@/lib/erros";
+import { avisarDono } from "@/lib/avisarDono";
 import { pushAll } from "@/lib/push";
-import { ADMIN, comUsuario } from "@/lib/store";
+import { comUsuario } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   if (!(await avisoEhDoAsaas(req.headers.get("asaas-access-token")))) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   const corpo = (await req.json().catch(() => null)) as { event?: string; checkout?: { id?: string }; payment?: { id?: string; checkoutSession?: string | null; subscription?: string | null; externalReference?: string | null; dueDate?: string | null }; subscription?: { id?: string; checkoutSession?: string | null; externalReference?: string | null } } | null;
   const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const avisar = (title: string, body: string, tag: string, url = "/gestao") => comUsuario(ADMIN, () => pushAll({ title, body, url, tag })).catch(() => {});
+  const avisar = (title: string, body: string, tag: string, url = "/gestao") => avisarDono({ title, body, url, tag }).catch(() => {});
   const curto = (x: unknown) => (typeof x === "string" && x ? x.slice(0, 100) : null);
   const ev = corpo?.event ?? "";
   const sub = curto(corpo?.payment?.subscription);
@@ -67,10 +68,10 @@ export async function POST(req: NextRequest) {
   if (pagina && corpo?.event) {
     try {
       if (corpo.event === "PAYMENT_REFUNDED") {
-        if (await desfazerPagamento(pagina)) await comUsuario(ADMIN, () => pushAll({ title: "Pagamento devolvido", body: "Uma devolução feita no Asaas foi anotada e o acesso da pessoa foi ajustado.", url: "/gestao", tag: "devolucao" })).catch(() => {});
+        if (await desfazerPagamento(pagina)) await avisarDono({ title: "Pagamento devolvido", body: "Uma devolução feita no Asaas foi anotada e o acesso da pessoa foi ajustado.", url: "/gestao", tag: "devolucao" }).catch(() => {});
       } else if (corpo.event === "PAYMENT_CHARGEBACK_REQUESTED" || corpo.event === "PAYMENT_CHARGEBACK_DISPUTE") {
         const c = await anotarContestacao(pagina);
-        if (c) await comUsuario(ADMIN, () => pushAll({ title: "Cobrança contestada", body: `${c.nome.split(" ")[0]} contestou uma cobrança no banco. Veja na gestão.`, url: `/gestao/suporte/${c.id}`, tag: "contestacao" })).catch(() => {});
+        if (c) await avisarDono({ title: "Cobrança contestada", body: `${c.nome.split(" ")[0]} contestou uma cobrança no banco. Veja na gestão.`, url: `/gestao/suporte/${c.id}`, tag: "contestacao" }).catch(() => {});
       }
     } catch (e) {
       await registrarErro("asaas: devolução ou contestação", e);
@@ -88,10 +89,10 @@ export async function POST(req: NextRequest) {
     if (pago?.semConta) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       await registrarErro("asaas: pagamento de conta apagada", new Error(`chegou um pagamento de ${valor} (plano ${pago.plano}) de uma conta que já foi apagada; devolva o dinheiro pelo Asaas`));
-      await comUsuario(ADMIN, () => pushAll({ title: "Pagamento de conta apagada", body: `Chegou um pagamento de ${valor} de uma conta que não existe mais. Devolva o dinheiro pelo Asaas.`, url: "/gestao", tag: "pagamento" })).catch(() => {});
+      await avisarDono({ title: "Pagamento de conta apagada", body: `Chegou um pagamento de ${valor} de uma conta que não existe mais. Devolva o dinheiro pelo Asaas.`, url: "/gestao", tag: "pagamento" }).catch(() => {});
     } else if (pago) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-      await comUsuario(ADMIN, () => pushAll({ title: "Pagamento recebido", body: pago.conferir ? `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). Confira se caiu e libere o acesso na Gestão.` : `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já está aberto.`, url: "/gestao", tag: "pagamento" })).catch((e) => registrarErro("asaas: avisar", e));
+      await avisarDono({ title: "Pagamento recebido", body: pago.conferir ? `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). Confira se caiu e libere o acesso na Gestão.` : `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já está aberto.`, url: "/gestao", tag: "pagamento" }).catch((e) => registrarErro("asaas: avisar", e));
     }
   } catch (e) {
     await registrarErro("asaas: confirmar", e);

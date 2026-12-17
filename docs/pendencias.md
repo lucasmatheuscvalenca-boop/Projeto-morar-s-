@@ -15,7 +15,6 @@ Atualizado em: 17/12/2026
 - [ ] Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro.
 - [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
 - [ ] Aprovar na Meta o modelo de mensagem "acesso liberado".
-- [ ] Responder sim ou não: vibração própria no Android; aviso no WhatsApp quando alguém cria conta ou paga.
 - [ ] Decisões A a G do painel da auditoria de 16/12.
 - [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
@@ -27,6 +26,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 18/12: vibração própria no Android nas notificações; conta nova e pagamento avisam também no WhatsApp de quem cuida do app (só com a janela de 24 horas aberta, sem custo).
 - [x] 17/12: usuário "Teste" apagado pelo Lucas.
 - [x] 17/12: Pix que renova sozinho ligado (o app ligou sozinho, com a mesma conferência do botão da Gestão).
 - [x] 17/12: e-mail de contato do Meu Banqueiro criado e registrado nos Termos, na Privacidade e em "Esqueci a senha" (o endereço fica guardado na Vercel, fora do código).

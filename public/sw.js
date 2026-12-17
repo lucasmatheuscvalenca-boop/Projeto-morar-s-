@@ -37,6 +37,8 @@ self.addEventListener("push", (event) => {
         badge: "/icons/badge-96.png?v=3",
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
+        // vibração própria (Android): dois toques curtos e um longo para dinheiro e gente nova; dois toques para o resto
+        vibrate: ["pagamento", "cadastro", "assinatura", "acesso", "pix-auto"].includes(data.tag) ? [90, 60, 90, 60, 260] : [120, 80, 120],
         actions,
         data: { url: data.url || "/", ref: data.ref || null, dono: data.dono || null },
       }),

@@ -1,4 +1,5 @@
 "use server";
+import { avisarDono } from "@/lib/avisarDono";
 // Cadastro pelo site, liberação e pagamento (por enquanto anotado à mão por quem cuida do app).
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -33,8 +34,8 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const temPagamento = pagar && Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
   const presente = u.cupom ? cupomVale(vendaDe(await readDocDe(ADMIN).catch(() => ({}))), u.cupom)?.nome : undefined;
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
-  await comUsuario(ADMIN, () =>
-    pushAll({ title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" }),
+  await avisarDono(
+    { title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" },
   ).catch((e) => registrarErro("cadastro: avisar", e));
   redirect(esperando ? "/acesso" : pagar ? (temPagamento ? "/assinar" : "/acesso") : "/bem-vindo");
 }
