@@ -130,7 +130,7 @@ export async function usaWhatsapp(uid: string): Promise<boolean> {
  * Com convite ou cupom válido já entra com o período grátis. Sem eles: espera a liberação (fila) ou, na entrada
  * automática, cria a conta e só usa depois de pagar. Dias grátis são só de quem tem cupom ou convite.
  */
-export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null; cupom?: string | null }, hoje?: string): Promise<{ erro?: string; usuario?: Usuario }> {
+export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null; cupom?: string | null; google?: string | null }, hoje?: string): Promise<{ erro?: string; usuario?: Usuario }> {
   const { sameNumber, normalizeBR } = await import("./whatsapp");
   const { conviteVale, cupomVale, CUPOM_DIAS, MAX_NA_FILA, MAX_SEM_PAGAR, vendaDe } = await import("./acesso");
   const { addDays, todayISO } = await import("./dates");
@@ -156,6 +156,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     const doAdmin = numeroDoAdmin(d);
     const jaTem = (doAdmin && sameNumber(doAdmin, n)) || d.usuarios.some((u) => sameNumber(u.login, n) || (u.whatsapp && sameNumber(u.whatsapp, n)) || (u.zapPedido && sameNumber(u.zapPedido, n)));
     if (jaTem) return { erro: "Esse número já tem conta. É só entrar com ele." };
+    if (dados.google && d.usuarios.some((u) => u.google === dados.google)) return { erro: "Essa conta do Google já tem cadastro. É só entrar com ela." };
     // convite (feito à mão para uma pessoa): entra na hora. Cupom: espera a liberação, e o mês grátis conta a partir dela.
     // Sem nenhum dos dois: cria a conta e paga antes de usar.
     const direto = comConvite;
@@ -168,6 +169,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
       id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora,
       acesso: direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: "convite" } : { status: pagar ? "pagar" : "aguardando", desde: agora, origem: cupom ? "cupom" : "site" },
       ...(cupom ? { cupom: cupom.codigo } : {}),
+      ...(dados.google ? { google: dados.google } : {}),
     };
     d.usuarios.push(usuario);
     // o uso fica anotado no cupom de verdade (o `cupom` acima pode ser uma cópia)
@@ -177,5 +179,29 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
       if (c) c.usadoPor = usuario.id;
     }
     return { usuario };
+  });
+}
+
+/** Quem entra com esta conta do Google (só pessoas ativas). */
+export async function acharPorGoogle(sub: string): Promise<Usuario | null> {
+  if (!sub) return null;
+  return (await listarUsuarios(true)).find((u) => u.ativo && u.google === sub) ?? null;
+}
+
+/** Liga a conta do Google à pessoa. Devolve o motivo quando não dá (essa conta do Google já é de outra pessoa). */
+export async function ligarGoogle(id: string, sub: string): Promise<string | null> {
+  return mutateDe(ADMIN, (d) => {
+    const u = (d.usuarios ?? []).find((x) => x.id === id);
+    if (!u) return "Entre de novo.";
+    if ((d.usuarios ?? []).some((x) => x.id !== id && x.google === sub)) return "Essa conta do Google já está ligada a outra conta.";
+    u.google = sub;
+    return null;
+  });
+}
+
+export async function desligarGoogle(id: string): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    const u = (d.usuarios ?? []).find((x) => x.id === id);
+    if (u) delete u.google;
   });
 }

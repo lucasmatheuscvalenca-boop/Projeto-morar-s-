@@ -7,6 +7,7 @@ Atualizado em: 17/12/2026
 
 ## Com o Lucas
 
+- [ ] **Prioridade 1 · Ligar o "Continuar com Google"** (o código já está publicado; o botão só aparece depois disto, uma vez só, uns 10 minutos): no Google Cloud (console.cloud.google.com), criar um projeto, configurar a tela de consentimento como "Externo" e publicar, e criar uma credencial "ID do cliente OAuth" do tipo "Aplicativo da Web" com os dois endereços de retorno: `https://meubanqueiro.com/api/google/volta` e `https://www.meubanqueiro.com/api/google/volta`. Depois, guardar na Vercel (Settings → Environment Variables, Production) o ID como `GOOGLE_CLIENT_ID` e a chave secreta como `GOOGLE_CLIENT_SECRET`, e publicar de novo (Redeploy). Nunca colar essas chaves no chat.
 - [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility).
 - [ ] Testar o Pix que renova sozinho (já ligado): assinar o mensal com o próprio CPF, ver se o banco oferece o Pix Automático, e cancelar.
 - [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
@@ -16,7 +17,6 @@ Atualizado em: 17/12/2026
 - [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
 - [ ] Aprovar na Meta o modelo de mensagem "acesso liberado".
 - [ ] Decisões da auditoria de 16/12 que faltam: A (modelo "acesso liberado", em espera) e C (bot para quem esconder o telefone, o Lucas pediu mais explicação). G (plano casal) não vai ser feito.
-- [ ] Agenda nova: escolher uma das 5 propostas visuais (A a E), aprovar o bloco "Também é a sua agenda" do site e decidir sobre entrar com Google (Apple fica para depois: exige conta paga de desenvolvedor).
 - [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
@@ -27,6 +27,9 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: agenda nova. No celular, mês com pontos coloridos (vermelho a pagar, verde a receber, violeta compromisso); no iPad e no computador, mês cheio com os nomes. O site ganhou o bloco "Também é a sua agenda" no lugar do "Avisa antes de vencer" (o do extrato ficou).
+- [x] 17/12: "Continuar com Google" pronto no cadastro, na entrada e em Ajustes (cada pessoa liga e desliga sozinha; só o identificador é guardado, sem e-mail). Fica escondido até o Lucas cadastrar as duas chaves. Entrar com Apple fica para depois (exige conta paga de desenvolvedor).
+- [x] 17/12: "indique e os dois ganham 30 dias" não vai ser feito (decisão do Lucas).
 - [x] 17/12: agenda avisa 2 dias antes, na véspera (18h), de manhã no dia (6h se for de manhã, 9h se for depois) e cerca de 1 hora antes; com a janela do WhatsApp aberta, o aviso vai por lá também.
 - [x] Oferta do site: botão que troca entre anual (em destaque, com o desconto) e mensal, e garantia de 7 dias. Escolha do Lucas: variação B. Substitui a decisão F. (17/12)
 - [x] 18/12: decisão D: área de toque de 44 px nos botões que tinham de 36 a 42 px (o desenho não mudou).

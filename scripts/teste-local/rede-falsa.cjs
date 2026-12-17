@@ -21,6 +21,8 @@ globalThis.fetch = async (u, init) => {
   if (host === "api.asaas.com" && new URL(url).pathname === "/v3/payments") return j({ data: [{ id: "pay_falso", status: "RECEIVED", installment: null }] });
   if (host === "api.asaas.com" && /refund$/.test(new URL(url).pathname)) return j({ id: "pay_falso", status: "REFUNDED" });
   if (host === "api.asaas.com") return j({ id: "chk_srv_" + process.hrtime.bigint() + "_" + ++n, link: "https://asaas.exemplo/c/" + n });
+  // o Google de mentira: o código "codigo-<id>-<nome>" vira a identidade dessa pessoa inventada
+  if (host === "oauth2.googleapis.com") { const m = /^codigo-(\d+)-(.+)$/.exec(new URLSearchParams(init.body).get("code") || ""); if (!m) return j({ error: "invalid_grant" }, 400); const p = { sub: m[1], name: m[2], aud: process.env.GOOGLE_CLIENT_ID, iss: "https://accounts.google.com", exp: Math.floor(Date.now() / 1000) + 600 }; return j({ id_token: "x." + Buffer.from(JSON.stringify(p)).toString("base64url") + ".y" }); }
   if (host === "graph.facebook.com") return j({ messages: [{ id: "wamid.falso" + ++n }] });
   if (host === "api.groq.com" || host === "api.openai.com") return j({ text: "gastei 10 no teste de audio" });
   if (host === "api.anthropic.com") return j({ type: "error", error: { type: "authentication_error", message: "falso" } }, 401);

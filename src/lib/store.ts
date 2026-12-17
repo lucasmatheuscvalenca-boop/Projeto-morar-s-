@@ -77,6 +77,8 @@ export interface Usuario {
   zapPedido?: string;
   /** Código para ligar o WhatsApp (vale por pouco tempo; a pessoa vê na tela e manda pelo WhatsApp). */
   zapCodigo?: { codigo: string; ate: number };
+  /** A conta do Google ligada (só o identificador que o Google dá; o e-mail não é guardado). */
+  google?: string;
   /** Quando aceitou os termos e a política de privacidade no cadastro. */
   aceitouEm?: string;
   /** O cupom de presente pelo qual a pessoa entrou. */

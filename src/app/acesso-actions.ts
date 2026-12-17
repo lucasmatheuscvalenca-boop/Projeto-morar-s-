@@ -1,4 +1,6 @@
 "use server";
+import { randomBytes } from "node:crypto";
+import { abrir, COOKIE_NOVO, googleLigado } from "@/lib/google";
 import { avisarDono } from "@/lib/avisarDono";
 // Cadastro pelo site, liberação e pagamento (por enquanto anotado à mão por quem cuida do app).
 import { revalidatePath } from "next/cache";
@@ -25,10 +27,15 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const chave = `cad:${chaveDoIp(await headers())}`;
   if ((await checarBloqueio(chave)).erro) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
   if ((await contarTentativa(chave, Date.now(), 21, 60 * 60_000)) > 20) return { erro: "Muitos cadastros seguidos daqui. Tente de novo mais tarde." };
-  const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: String(f.get("senha") ?? ""), convite: str(f, "convite").slice(0, 40) || null, cupom: str(f, "cupom").slice(0, 40) || null });
+  // veio do "Continuar com Google": a identidade está no bilhete guardado no aparelho, e a senha nasce sorteada
+  // (a pessoa entra pelo Google; se um dia quiser senha, cria pelo "Esqueci minha senha")
+  const jar = await cookies();
+  const doGoogle = googleLigado() ? abrir(jar.get(COOKIE_NOVO)?.value) : null;
+  const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: doGoogle?.sub ? randomBytes(24).toString("hex") : String(f.get("senha") ?? ""), google: doGoogle?.sub ?? null, convite: str(f, "convite").slice(0, 40) || null, cupom: str(f, "cupom").slice(0, 40) || null });
   if (!r.usuario) return { erro: r.erro ?? "Não deu certo. Tente de novo." };
   const u = r.usuario;
-  (await cookies()).set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());
+  jar.delete(COOKIE_NOVO);
+  jar.set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());
   const esperando = u.acesso?.status === "aguardando";
   const pagar = u.acesso?.status === "pagar";
   const temPagamento = pagar && Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
@@ -214,4 +221,13 @@ export async function renovacaoAction(_: { erro?: string; msg?: string } | undef
   if ("erro" in r) return { erro: r.erro };
   done();
   return { msg: liga ? "Ligado. Quem escolher o mensal já pode pagar no cartão com renovação automática." : "Desligado. Quem já assinou continua renovando; os novos pagam mês a mês." };
+}
+
+/** A pessoa desliga a conta do Google (a senha continua valendo). */
+export async function desligarGoogleAction(): Promise<void> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN || uid === BLOQUEADO) return;
+  const { desligarGoogle } = await import("@/lib/usuarios");
+  await desligarGoogle(uid);
+  revalidatePath("/ajustes");
 }

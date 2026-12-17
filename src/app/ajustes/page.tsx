@@ -29,6 +29,9 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AjustesNav } from "./AjustesNav";
 import { AjIc } from "@/components/AjIc";
+import { BotaoGoogle } from "@/components/BotaoGoogle";
+import { googleLigado } from "@/lib/google";
+import { desligarGoogleAction } from "@/app/acesso-actions";
 import { CUPOM_DIAS, limiteDoCupom, ordemDoPainel, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
 
 import { AUDIOS_POR_MES } from "@/lib/stt";
@@ -53,7 +56,8 @@ const quando = (iso: string | undefined) => {
 };
 const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export default async function Ajustes() {
+export default async function Ajustes({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
+  const sp = await searchParams;
   const { doc } = await getComputed();
   const h = await headers();
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? h.get("x-forwarded-host") ?? h.get("host") ?? "";
@@ -216,6 +220,21 @@ export default async function Ajustes() {
           </details>
         </div>
       </div></details>
+
+      {!admin && eu && googleLigado() && (
+        <details className="bloco" id="google"><summary><AjIc n="perfil" /><span>Entrar com Google</span><span className="dir">{eu.google ? "Ligado" : "Desligado"}</span></summary><div className="dentro">
+          <div className="card stack small">
+            <div className="muted">Entre no app com a sua conta do Google, sem digitar a senha. Guardamos só o identificador da conta: não vemos o seu e-mail nem nada do seu Google. A senha continua valendo.</div>
+            {sp.google === "outra" && <div className="notice">Essa conta do Google já está ligada a outra conta do Meu Banqueiro.</div>}
+            {sp.google === "falhou" && <div className="notice">Não deu para ligar agora. Tente de novo.</div>}
+            {eu.google ? (
+              <form action={desligarGoogleAction}><button className="btn block">Desligar o Google</button></form>
+            ) : (
+              <BotaoGoogle href="/api/google/ir?modo=ligar">Ligar minha conta do Google</BotaoGoogle>
+            )}
+          </div>
+        </div></details>
+      )}
 
       <details className="bloco" id="faceid"><summary><AjIc n="faceid" /><span>Face ID e digital</span><span className="dir">{doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}</span></summary><div className="dentro">
         <div className="card stack small">

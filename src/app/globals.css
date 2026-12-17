@@ -1432,3 +1432,10 @@ button.btn.small, a.btn.small, .seg-tipo button, summary.linkbtn { position: rel
 /* -5px: a borda de 1 px não conta na conta do navegador */
 button.btn.small::after, a.btn.small::after { content: ""; position: absolute; inset: -5px 0; }
 .seg-tipo button::after, summary.linkbtn::after { content: ""; position: absolute; inset: -2px 0; }
+
+/* entrar ou criar conta com o Google: botão claro, igual no site e no app */
+.g-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 18px; border-radius: 999px; background: #FFFFFF; color: #1F1F1F; border: 1px solid #C9C9D2; font: inherit; font-size: 16px; font-weight: 600; text-decoration: none; }
+.g-btn svg { width: 20px; height: 20px; flex: none; }
+.g-btn:active { background: #F2F2F4; }
+.g-ou { display: flex; align-items: center; gap: 12px; margin: 20px 0 0; font-size: 13.5px; color: var(--muted, #6B6B76); }
+.g-ou::before, .g-ou::after { content: ""; flex: 1; border-top: 1px solid var(--line, #E4E4EA); }

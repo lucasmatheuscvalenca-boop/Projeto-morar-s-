@@ -15,11 +15,12 @@ export default async function Privacidade() {
       <main className="s-texto">
         <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
         <h1>Política de privacidade</h1>
-        <p>Versão de 15 de dezembro de 2026.</p>
+        <p>Versão de 17 de dezembro de 2026.</p>
 
         <h2>O que guardamos</h2>
         <ul>
           <li><b>Do cadastro:</b> seu nome, seu número de WhatsApp e a senha (guardada embaralhada, ninguém consegue ler).</li>
+          <li><b>Se você entrar com o Google:</b> o nome da conta e o identificador que o Google nos dá para reconhecer você. Não guardamos o seu e-mail e não vemos mais nada da sua conta do Google.</li>
           <li><b>Do uso:</b> os ganhos, gastos, contas, cartões e saldos que você informa, e as últimas mensagens trocadas com o banqueiro.</li>
           <li><b>Do aparelho:</b> o necessário para mandar avisos no celular, se você ativar.</li>
         </ul>
@@ -32,6 +33,7 @@ export default async function Privacidade() {
         <p>Os dados de cada pessoa ficam separados, e outras pessoas que usam o app não veem os seus. Para funcionar, usamos estes serviços, que recebem apenas o necessário:</p>
         <ul>
           <li><b>Meta (WhatsApp):</b> entrega as mensagens.</li>
+          <li><b>Google:</b> confirma quem é você, só se você escolher entrar com o Google.</li>
           <li><b>Anthropic (Claude):</b> lê o texto da mensagem, a foto ou o extrato para entender o que anotar.</li>
           <li><b>Serviço de transcrição (Groq ou OpenAI):</b> transforma o áudio em texto.</li>
           <li><b>Vercel e Upstash:</b> hospedagem e banco de dados.</li>

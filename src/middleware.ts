@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { checkSession, COOKIE } from "@/lib/auth";
 
-const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/conheca$/, /^\/comecar$/, /^\/presente\/[^/]{1,60}$/, /^\/lp\//, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp/, /^\/api\/asaas$/, /^\/api\/cron\//, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/];
+const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/conheca$/, /^\/comecar$/, /^\/presente\/[^/]{1,60}$/, /^\/lp\//, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp/, /^\/api\/asaas$/, /^\/api\/google\/(ir|volta)$/, /^\/api\/cron\//, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

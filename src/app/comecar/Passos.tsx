@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { cadastrarAction } from "@/app/acesso-actions";
+import { BotaoGoogle } from "@/components/BotaoGoogle";
 
 const soNumeros = (s: string) => s.replace(/\D/g, "");
 function mascara(v: string) {
@@ -15,10 +16,12 @@ function mascara(v: string) {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, direto, pagar, podeCupom }: { convite: string; cupom: string; presenteDe: string; preco: string; anual: string; diasGratis: number; direto: boolean; pagar: boolean; podeCupom: boolean }) {
+export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, direto, pagar, podeCupom, google, nomeGoogle }: { google: boolean; nomeGoogle: string; convite: string; cupom: string; presenteDe: string; preco: string; anual: string; diasGratis: number; direto: boolean; pagar: boolean; podeCupom: boolean }) {
   const [state, action, pending] = useActionState(cadastrarAction, undefined);
-  const [passo, setPasso] = useState(0);
-  const [nome, setNome] = useState("");
+  // veio do Google: o nome já chegou e não tem senha; falta só o WhatsApp
+  const peloGoogle = nomeGoogle.length > 0;
+  const [passo, setPasso] = useState(peloGoogle ? 1 : 0);
+  const [nome, setNome] = useState(peloGoogle && nomeGoogle !== "Você" ? nomeGoogle : "");
   const [zap, setZap] = useState("");
   const [senha, setSenha] = useState("");
   const [aceito, setAceito] = useState(false);
@@ -32,6 +35,9 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
     setErro("");
     if (passo === 0 && nome.trim().length < 2) return setErro("Digite como quer ser chamado.");
     if (passo === 1 && ![10, 11].includes(soNumeros(zap).length)) return setErro("Confira o número: DDD e número, por exemplo (81) 99999-0000.");
+    if (passo === 1 && peloGoogle && nome.trim().length < 2) return setErro("Digite como quer ser chamado.");
+    if (passo === 1 && peloGoogle && !aceito) return setErro("Marque que você leu os termos e a privacidade.");
+    if (passo === 1 && peloGoogle) { setPasso(3); return; }
     if (passo === 2 && senha.length < 8) return setErro("A senha precisa ter pelo menos 8 caracteres.");
     if (passo === 2 && !aceito) return setErro("Marque que você leu os termos e a privacidade.");
     setPasso((p) => p + 1);
@@ -53,7 +59,7 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
         }
       }}
     >
-      <div className="s-pontos" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>
+      <div className="s-pontos" aria-hidden="true">{(peloGoogle ? [1, 3] : [0, 1, 2, 3]).map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>
       <input type="hidden" name="convite" value={convite} />
       {!podeCupom && <input type="hidden" name="cupom" value={cupom} />}
       <input className="s-isca" name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" />
@@ -61,25 +67,28 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
       <div className="s-etapa" hidden={passo !== 0}>
         <h2>Como podemos te chamar?</h2>
         <p className="ajuda">Passo 1 de 4. Leva um minuto.</p>
+        {google && <><div style={{ marginTop: 18 }}><BotaoGoogle href={`/api/google/ir?modo=criar${convite ? `&convite=${encodeURIComponent(convite)}` : ""}${cupom ? `&cupom=${encodeURIComponent(cupom)}` : ""}`}>Continuar com Google</BotaoGoogle></div><p className="g-ou">ou preencha</p></>}
         <label className="s-campo">Seu nome<input name="nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="given-name" maxLength={60} autoFocus enterKeyHint="next" /></label>
       </div>
 
       <div className="s-etapa" hidden={passo !== 1}>
         <h2>{primeiro ? `${primeiro}, qual é o seu WhatsApp?` : "Qual é o seu WhatsApp?"}</h2>
-        <p className="ajuda">Passo 2 de 4. É por ele que você vai anotar os gastos, e é com ele que você entra no app.</p>
+        <p className="ajuda">{peloGoogle ? "Sua conta do Google já está ligada. Falta só o WhatsApp: é por ele que você vai anotar os gastos." : "Passo 2 de 4. É por ele que você vai anotar os gastos, e é com ele que você entra no app."}</p>
+        {peloGoogle && nomeGoogle === "Você" && <label className="s-campo">Seu nome<input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="given-name" maxLength={60} /></label>}
         <label className="s-campo">WhatsApp com DDD<input name="whatsapp" value={zap} onChange={(e) => setZap(mascara(e.target.value))} inputMode="tel" autoComplete="tel-national" placeholder="(81) 99999-0000" enterKeyHint="next" /><small>Não mandamos propaganda.</small></label>
+        {peloGoogle && <label className="s-aceito"><input type="checkbox" name="aceito" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /><span>Li e aceito os <Link href="/termos" target="_blank">termos de uso</Link> e a <Link href="/privacidade" target="_blank">política de privacidade</Link>.</span></label>}
       </div>
 
-      <div className="s-etapa" hidden={passo !== 2}>
+      {!peloGoogle && <div className="s-etapa" hidden={passo !== 2}>
         <h2>Crie uma senha</h2>
         <p className="ajuda">Passo 3 de 4. Para abrir o app no celular e no computador.</p>
         <label className="s-campo">Senha<input name="senha" type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="new-password" minLength={8} maxLength={200} enterKeyHint="next" /><small>Pelo menos 8 caracteres.</small></label>
-        <label className="s-aceito"><input type="checkbox" name="aceito" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /><span>Li e aceito os <Link href="/termos" target="_blank">termos de uso</Link> e a <Link href="/privacidade" target="_blank">política de privacidade</Link>.</span></label>
-      </div>
+        {!peloGoogle && <label className="s-aceito"><input type="checkbox" name="aceito" checked={aceito} onChange={(e) => setAceito(e.target.checked)} /><span>Li e aceito os <Link href="/termos" target="_blank">termos de uso</Link> e a <Link href="/privacidade" target="_blank">política de privacidade</Link>.</span></label>}
+      </div>}
 
       <div className="s-etapa" hidden={passo !== 3}>
         <h2>{convite ? "Tudo certo. Vamos começar?" : direto || comCupom ? "Tudo certo. Peça o seu acesso." : "Tudo certo. Falta escolher o plano."}</h2>
-        <p className="ajuda">Passo 4 de 4. {convite ? "Seu acesso abre agora." : direto || comCupom ? "Liberamos o seu acesso normalmente no mesmo dia, e o mês grátis só começa a contar depois disso." : "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual. Depois do pagamento, liberamos o seu acesso."}</p>
+        <p className="ajuda">{peloGoogle ? "" : "Passo 4 de 4. "}{convite ? "Seu acesso abre agora." : direto || comCupom ? "Liberamos o seu acesso normalmente no mesmo dia, e o mês grátis só começa a contar depois disso." : "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual. Depois do pagamento, liberamos o seu acesso."}</p>
         <div className="s-resumo">
           <div><span>Nome</span><b>{nome.trim()}</b></div>
           <div><span>WhatsApp</span><b>{zap}</b></div>
@@ -97,7 +106,7 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
 
       {mostra && <div className="s-erro" role="alert">{mostra}</div>}
       <div className="linha-btn">
-        {passo > 0 && <button type="button" className="s-btn claro" onClick={() => { setErro(""); setPasso((p) => p - 1); }} disabled={pending}>Voltar</button>}
+        {passo > (peloGoogle ? 1 : 0) && <button type="button" className="s-btn claro" onClick={() => { setErro(""); setPasso((p) => (peloGoogle ? 1 : p - 1)); }} disabled={pending}>Voltar</button>}
         <button className="s-btn cheio" disabled={pending}>{passo < 3 ? "Continuar" : pending ? "Criando…" : direto || comCupom ? "Criar minha conta" : pagar ? "Escolher o plano" : "Pedir meu acesso"}</button>
       </div>
       <p className="s-ja">Já tem conta? <Link href="/login">Entrar</Link></p>

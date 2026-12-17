@@ -3,7 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { conviteVale, CUPOM_DIAS, cupomVale, precoAnualDe, vendaDe } from "@/lib/acesso";
+import { cookies } from "next/headers";
 import { todayISO } from "@/lib/dates";
+import { abrir, COOKIE_NOVO, googleLigado } from "@/lib/google";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
 import { Passos } from "./Passos";
@@ -23,6 +25,8 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   const direto = comConvite || Boolean(cupom);
   // sem cupom nem convite: cria a conta e escolhe o plano (o acesso abre depois do pagamento conferido)
   const pagar = !direto;
+  const comGoogle = googleLigado();
+  const doGoogle = comGoogle ? abrir((await cookies()).get(COOKIE_NOVO)?.value) : null;
   const fechado = venda.modo === "fechado" && !comConvite && !cupom;
   const dias = cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : direto ? venda.diasGratis : 0;
   return (
@@ -47,7 +51,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
         ) : (
           <>
           {convite && !comConvite && <div className="s-erro s-aviso-convite" role="status">Este convite já foi usado ou venceu. Você ainda pode criar a conta normalmente.</div>}
-          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} />
+          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} google={comGoogle} nomeGoogle={doGoogle ? doGoogle.nome || "Você" : ""} />
           </>
         )}
       </main>

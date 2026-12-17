@@ -4,8 +4,9 @@ import { useActionState, useState } from "react";
 import { loginAction } from "@/app/actions";
 import { EntrarComFaceId, useFaceIdDisponivel } from "@/components/FaceId";
 import { Logo } from "@/components/Marca";
+import { BotaoGoogle } from "@/components/BotaoGoogle";
 
-export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; faceId: boolean; pessoas?: boolean }) {
+export function LoginForm({ volta, faceId, pessoas = false, google = false, googleFalhou = false }: { volta: string; faceId: boolean; pessoas?: boolean; google?: boolean; googleFalhou?: boolean }) {
   const [state, action, pending] = useActionState(loginAction, undefined);
   const comFaceId = useFaceIdDisponivel() && faceId;
   const [usarSenha, setUsarSenha] = useState(false);
@@ -21,6 +22,8 @@ export function LoginForm({ volta, faceId, pessoas = false }: { volta: string; f
           <div className="muted small">Acesso só seu.</div>
         </div>
       )}
+      {google && <><BotaoGoogle href="/api/google/ir?modo=entrar">Entrar com Google</BotaoGoogle><p className="g-ou" style={{ margin: 0 }}>ou</p></>}
+      {googleFalhou && <div className="notice">Não deu para entrar com o Google agora. Tente de novo ou use a senha.</div>}
       {senhaVisivel ? (
         <form action={action} className="stack">
           <input type="hidden" name="volta" value={volta} />
