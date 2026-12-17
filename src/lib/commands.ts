@@ -1231,7 +1231,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const saiQuando = it.tipo === "lembrete" ? avisoDoLembrete(c, today, minutoDoDia()) : null;
       const linha = it.tipo === "lembrete"
         ? `Combinado: te lembro de *${c.titulo}* ${quando}${c.hora ? "" : " (de manhã)"}.${saiQuando ? ` ${saiQuando}` : ""}`
-        : `Marquei na sua agenda: *${c.titulo}* · ${quando}. Te lembro na véspera, às 18h, e no dia${c.hora ? ", um pouco antes" : ""}.`;
+        : `Marquei na sua agenda: *${c.titulo}* · ${quando}. Te lembro 2 dias antes, na véspera e no dia${c.hora ? ", de manhã e cerca de 1 hora antes" : ""}.`;
       return { line: `${linha} Também aparece na Agenda e no seu calendário.`, undo: [{ op: "setCompromissos", value: antes }] };
     }
     case "verAgenda":

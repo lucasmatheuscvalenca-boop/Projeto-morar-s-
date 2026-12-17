@@ -131,7 +131,7 @@ export default async function Agenda() {
       <span className={`ag-ic ${x.tipo}`} aria-hidden="true">{x.tipo === "lembrete" ? "!" : new Date(`${x.data}T12:00:00Z`).getUTCDate()}</span>
       <span className="nome">
         {x.titulo}
-        <span className="sub">{noDia ? (x.hora ? `às ${horaBonita(x.hora)}` : "o dia todo") : quandoTexto(x, hoje)}{x.tipo === "lembrete" ? " · lembrete" : " · aviso na véspera"}</span>
+        <span className="sub">{noDia ? (x.hora ? `às ${horaBonita(x.hora)}` : "o dia todo") : quandoTexto(x, hoje)}{x.tipo === "lembrete" ? " · lembrete" : " · aviso antes e no dia"}</span>
       </span>
       <form action={apagarCompromissoAction} className="r">
         <input type="hidden" name="id" value={x.id} />
@@ -147,7 +147,7 @@ export default async function Agenda() {
         <label className="field"><span>Hora (opcional)</span><input className="input" type="time" name="hora" /></label>
         <label className="field full"><span>Tipo</span>
           <select className="input" name="tipo" defaultValue="compromisso">
-            <option value="compromisso">Compromisso (aviso na véspera e no dia)</option>
+            <option value="compromisso">Compromisso (aviso 2 dias antes, na véspera e no dia)</option>
             <option value="lembrete">Lembrete (aviso na hora)</option>
           </select>
         </label>
@@ -223,7 +223,7 @@ export default async function Agenda() {
       <section className="a-sec ag-comp">
         <div className="a-h">Compromissos e lembretes <span>{agenda.length ? `${agenda.length} ${agenda.length === 1 ? "marcado" : "marcados"}` : "na conversa ou no WhatsApp"}</span></div>
         <div className="a-tbl">
-          {agenda.length === 0 && <div className="ag-vazio muted small">Mande na conversa ou no WhatsApp: “marca consulta no dentista dia 15 às 14h” ou “me lembra de ligar pro João amanhã às 10h”. Eu aviso na véspera e no dia.</div>}
+          {agenda.length === 0 && <div className="ag-vazio muted small">Mande na conversa ou no WhatsApp: “marca consulta no dentista dia 15 às 14h” ou “me lembra de ligar pro João amanhã às 10h”. Eu aviso 2 dias antes, na véspera e no dia.</div>}
           {agenda.slice(0, 12).map((x) => linhaComp(x))}
           <Folha titulo="Marcar na agenda" className="a-tr ag-add" gatilho={<span>+ Marcar compromisso ou lembrete</span>}>
             {formMarcar}

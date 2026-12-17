@@ -105,7 +105,7 @@ export const TOPICOS: TopicoAjuda[] = [
     id: "agenda",
     titulo: "Agenda e lembretes",
     descricao: "dentista dia 15, me lembra amanhã",
-    texto: () => "*Agenda e lembretes*: eu aviso na véspera.\n• marca dentista dia 15 às 14h\n• me lembra de ligar pro João amanhã às 10h\n• o que tenho amanhã?\n• desmarca o dentista",
+    texto: () => "*Agenda e lembretes*: eu aviso 2 dias antes, na véspera e no dia.\n• marca dentista dia 15 às 14h\n• me lembra de ligar pro João amanhã às 10h\n• o que tenho amanhã?\n• desmarca o dentista",
   },
   {
     id: "arquivos",

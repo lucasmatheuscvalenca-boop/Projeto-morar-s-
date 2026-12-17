@@ -1,6 +1,7 @@
 // Compromissos e lembretes: "marca consulta no dentista dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h".
-// Ficam na Agenda e no calendário assinado; o compromisso avisa na véspera (18h), de manhã no dia e um pouco antes
-// da hora; o lembrete avisa na hora pedida (ou às 8h do dia, sem hora).
+// Ficam na Agenda e no calendário assinado; o compromisso avisa 2 dias antes e na véspera (18h), de manhã no dia
+// (6h se for de manhã, 9h se for de tarde ou de noite) e cerca de 1 hora antes; o lembrete avisa na hora pedida
+// (ou às 8h do dia, sem hora).
 import { addDays, hourIn, parseISO, TIMEZONE } from "./dates";
 import { bestMatch } from "./text";
 
@@ -52,10 +53,11 @@ export function acharCompromisso(d: ComCompromissos, titulo: string, hoje: strin
 
 const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
 export const VESPERA_MIN = 18 * 60;
-const MANHA_MIN = 7 * 60;
+/** O aviso do dia: bem cedo quando o compromisso é de manhã; às 9h quando é de tarde ou de noite; às 7h sem hora. */
+const manhaDe = (hora?: string | null) => (!hora ? 7 * 60 : minutos(hora) < 12 * 60 ? PRIMEIRA_RODADA_MIN : 9 * 60);
 const LEMBRETE_SEM_HORA_MIN = 8 * 60;
-/** Quanto antes da hora vai o "daqui a pouco" (os avisos rodam de 1 em 1 ou de 2 em 2 horas). */
-const ANTES_MIN = 150;
+/** Quanto antes da hora vai o "daqui a pouco" (os avisos rodam de hora em hora: sai entre 30 e 90 minutos antes). */
+const ANTES_MIN = 90;
 /** Os avisos rodam das 6h05 às 23h05 (e a reserva do GitHub até 23h37): de madrugada não sai nada. */
 export const ULTIMA_RODADA_MIN = 23 * 60;
 export const PRIMEIRA_RODADA_MIN = 6 * 60;
@@ -113,15 +115,19 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
       out.push({ chaves: [k], titulo: `Lembrete: ${c.titulo}`, corpo: `Era para ontem às ${horaBonita(c.hora)}: depois das 23h não mando avisos.` });
     return out;
   }
-  const kV = `comp:${c.id}:vespera`, kD = `comp:${c.id}:dia`, kA = `comp:${c.id}:antes`;
+  const kV = `comp:${c.id}:vespera`, kD = `comp:${c.id}:dia`, kA = `comp:${c.id}:antes`, k2 = `comp:${c.id}:2dias`;
+  const Quando = `${quando.charAt(0).toUpperCase()}${quando.slice(1)}`;
+  // 2 dias antes (não para o que foi marcado hoje mesmo: a pessoa acabou de falar dele)
+  if (c.data === addDays(hoje, 2) && agoraMin >= VESPERA_MIN && !ja(k2) && c.criadoEm.slice(0, 10) !== hoje)
+    out.push({ chaves: [k2], titulo: `Depois de amanhã: ${c.titulo}`, corpo: `${Quando}. Te lembro amanhã e no dia.` });
   if (c.data === addDays(hoje, 1) && agoraMin >= VESPERA_MIN && !ja(kV))
-    out.push({ chaves: [kV], titulo: `Amanhã: ${c.titulo}`, corpo: `${quando.charAt(0).toUpperCase()}${quando.slice(1)}. Te lembro de novo no dia.` });
+    out.push({ chaves: [kV], titulo: `Amanhã: ${c.titulo}`, corpo: `${Quando}. Te lembro de novo no dia.` });
   if (c.data === hoje) {
     const falta = c.hora ? minutos(c.hora) - agoraMin : null;
     if (falta != null && falta > 0 && falta <= ANTES_MIN && !ja(kA))
       out.push({ chaves: [kA, kD], titulo: `Daqui a pouco: ${c.titulo}`, corpo: `Hoje às ${horaBonita(c.hora!)}.` });
-    else if (agoraMin >= MANHA_MIN && (falta == null || falta > 0) && !ja(kD) && !ja(kA))
-      out.push({ chaves: [kD], titulo: `Hoje: ${c.titulo}`, corpo: c.hora ? `Às ${horaBonita(c.hora)}.` : "Está na sua agenda para hoje." });
+    else if (agoraMin >= manhaDe(c.hora) && (falta == null || falta > 0) && !ja(kD) && !ja(kA))
+      out.push({ chaves: [kD], titulo: `Hoje: ${c.titulo}`, corpo: c.hora ? `Às ${horaBonita(c.hora)}. Te aviso de novo cerca de 1 hora antes.` : "Está na sua agenda para hoje." });
   }
   return out;
 }

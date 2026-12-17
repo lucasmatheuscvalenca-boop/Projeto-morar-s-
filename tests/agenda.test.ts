@@ -39,16 +39,35 @@ test("Leitor: compromisso, lembrete, ver e desmarcar", async () => {
   assert.equal(um("tenho 300 na conta").kind !== "compromisso", true);
 });
 
-test("Avisos: véspera às 18h, no dia de manhã, um pouco antes; lembrete na hora", async () => {
+test("Avisos: 2 dias antes, véspera, de manhã no dia e 1 hora antes; lembrete na hora", async () => {
   const { avisosDevidos } = await import("../src/lib/compromissos");
   const c = { id: 1, titulo: "Dentista", data: "2026-12-15", hora: "14:00", tipo: "compromisso" as const, criadoEm: "" };
+  // 2 dias antes, às 18h (uma vez só; e não para o que foi marcado no próprio dia)
+  assert.deepEqual(avisosDevidos(c, "2026-12-13", 17 * 60, []), []);
+  const dois = avisosDevidos(c, "2026-12-13", 18 * 60 + 5, []);
+  assert.equal(dois[0].titulo, "Depois de amanhã: Dentista");
+  assert.match(dois[0].corpo, /^Ter, 15\/12 às 14h\. Te lembro amanhã e no dia\.$/);
+  assert.deepEqual(avisosDevidos(c, "2026-12-13", 19 * 60 + 5, ["comp:1:2dias"]), []);
+  assert.deepEqual(avisosDevidos({ ...c, criadoEm: "2026-12-13T15:00:00.000Z" }, "2026-12-13", 18 * 60 + 5, []), []);
+  // véspera
   assert.deepEqual(avisosDevidos(c, "2026-12-14", 17 * 60, []), []);
   assert.equal(avisosDevidos(c, "2026-12-14", 18 * 60 + 5, [])[0].titulo, "Amanhã: Dentista");
   assert.deepEqual(avisosDevidos(c, "2026-12-14", 19 * 60, ["comp:1:vespera"]), []);
-  assert.equal(avisosDevidos(c, "2026-12-15", 8 * 60 + 30, [])[0].titulo, "Hoje: Dentista");
-  const antes = avisosDevidos(c, "2026-12-15", 12 * 60 + 5, ["comp:1:dia"]);
-  assert.equal(antes[0].titulo, "Daqui a pouco: Dentista");
+  // no dia: compromisso de tarde avisa às 9h, e de novo cerca de 1 hora antes
+  assert.deepEqual(avisosDevidos(c, "2026-12-15", 8 * 60 + 30, []), []);
+  assert.equal(avisosDevidos(c, "2026-12-15", 9 * 60 + 5, [])[0].titulo, "Hoje: Dentista");
+  assert.deepEqual(avisosDevidos(c, "2026-12-15", 12 * 60 + 5, ["comp:1:dia"]), []);
+  assert.equal(avisosDevidos(c, "2026-12-15", 13 * 60 + 5, ["comp:1:dia"])[0].titulo, "Daqui a pouco: Dentista");
   assert.deepEqual(avisosDevidos(c, "2026-12-15", 15 * 60, ["comp:1:dia"]), []);
+  // de manhã: avisa na primeira rodada (6h) e de novo 1 hora antes
+  const m = { ...c, id: 3, hora: "10:30" };
+  assert.equal(avisosDevidos(m, "2026-12-15", 6 * 60 + 5, [])[0].titulo, "Hoje: Dentista");
+  assert.deepEqual(avisosDevidos(m, "2026-12-15", 8 * 60 + 30, ["comp:3:dia"]), []);
+  assert.equal(avisosDevidos(m, "2026-12-15", 9 * 60 + 5, ["comp:3:dia"])[0].titulo, "Daqui a pouco: Dentista");
+  // bem cedo: um aviso só (o das 6h já é o de 1 hora antes)
+  const cedo = avisosDevidos({ ...c, id: 4, hora: "07:00" }, "2026-12-15", 6 * 60 + 5, []);
+  assert.deepEqual(cedo.map((a) => a.titulo), ["Daqui a pouco: Dentista"]);
+  assert.deepEqual(avisosDevidos({ ...c, id: 4, hora: "07:00" }, "2026-12-15", 7 * 60 + 5, cedo[0].chaves), []);
   const l = { id: 2, titulo: "Ligar pro João", data: "2026-12-11", hora: "10:00", tipo: "lembrete" as const, criadoEm: "" };
   assert.deepEqual(avisosDevidos(l, "2026-12-11", 9 * 60 + 37, []), []);
   assert.equal(avisosDevidos(l, "2026-12-11", 10 * 60 + 5, [])[0].titulo, "Lembrete: Ligar pro João");
