@@ -506,3 +506,19 @@ describe("auditoria de 16/12", () => {
     assert.deepEqual(L.contasAbandonadas(lista, HOJE).map((u) => u.id), ["nunca"]);
   });
 });
+
+test("o presente leva o nome da dona do cupom, mesmo se foi criado com o nome de outra pessoa", async () => {
+  const { nomeDoPresente, cupomVale } = await import("../src/lib/acesso");
+  const pessoas = [{ id: "u1", nome: "Maria Clara Souza" }, { id: "u2", nome: "Bruno Lima" }];
+  const c = (de: string, nome: string, codigo = "x") => ({ codigo, de, nome, criadoEm: "2026-12-01T12:00:00.000Z", usos: [] });
+  assert.equal(nomeDoPresente(c("u1", "Lucas"), pessoas), "Maria Clara", "criado por engano com o nome de quem cuida do app");
+  assert.equal(nomeDoPresente(c("u1", "Maria Clara"), pessoas), "Maria Clara");
+  assert.equal(nomeDoPresente(c("u1", "Maria"), pessoas), "Maria", "só o primeiro nome: fica como foi escrito");
+  assert.equal(nomeDoPresente(c("u1", "Mari"), pessoas), "Mari", "apelido que começa igual: fica");
+  assert.equal(nomeDoPresente(c("u2", "Bruninho"), pessoas), "Bruno Lima");
+  assert.equal(nomeDoPresente(c("admin", "Lucas"), pessoas), "Lucas", "o de quem cuida do app não muda");
+  assert.equal(nomeDoPresente(c("u9", "Lucas"), pessoas), "Lucas", "dona não encontrada: fica o que está escrito");
+  const v = { cupons: [c("u1", "Lucas", "lucas2")] } as never;
+  assert.equal(cupomVale(v, "lucas2", pessoas)?.nome, "Maria Clara", "o link já enviado passa a mostrar o nome dela");
+  assert.equal(cupomVale(v, "lucas2")?.nome, "Lucas", "sem a lista das pessoas nada muda no que está guardado");
+});

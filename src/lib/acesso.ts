@@ -207,12 +207,28 @@ export function codigoDoCupom(texto: string): string {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 24);
 }
 
-/** O cupom, se existe e ainda tem vaga. */
-export function cupomVale(v: Venda, codigo: string | undefined | null): Cupom | null {
+/**
+ * O nome que aparece no presente. O cupom de uma pessoa leva o nome dela: se ele foi criado com o nome de outra
+ * (o de quem cuida do app, por engano), vale o nome do cadastro da dona do cupom, inclusive nos links já enviados.
+ */
+export function nomeDoPresente(c: Cupom, pessoas: { id: string; nome: string }[] | undefined): string {
+  if (c.de === ADMIN) return c.nome;
+  const dona = (pessoas ?? []).find((u) => u.id === c.de);
+  const partes = (dona?.nome ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (!partes.length) return c.nome;
+  const escrito = codigoDoCupom(c.nome);
+  // o que foi escrito já é o nome dela (inteiro, só o primeiro ou um apelido que começa igual): fica como está
+  if (escrito.startsWith(codigoDoCupom(partes[0])) || codigoDoCupom(partes.join("")).startsWith(escrito)) return c.nome;
+  return partes.slice(0, 2).join(" ").slice(0, 40);
+}
+
+/** O cupom, se existe e ainda tem vaga. Com a lista das pessoas, já vem com o nome certo de quem dá. */
+export function cupomVale(v: Venda, codigo: string | undefined | null, pessoas?: { id: string; nome: string }[]): Cupom | null {
   const c = codigoDoCupom(codigo ?? "");
   if (!c) return null;
   const achado = (v.cupons ?? []).find((x) => x.codigo === c);
-  return achado && vagasDoCupom(achado) > 0 ? achado : null;
+  if (!achado || vagasDoCupom(achado) <= 0) return null;
+  return pessoas ? { ...achado, nome: nomeDoPresente(achado, pessoas) } : achado;
 }
 
 /** Cria o cupom de uma pessoa (ou do administrador). Cada um tem no máximo um; o nome vira o código. */

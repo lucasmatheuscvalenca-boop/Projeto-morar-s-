@@ -27,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: o presente leva o nome da dona do cupom: um cupom de pessoa criado com outro nome passa a mostrar o nome dela, inclusive nos links já enviados.
 - [x] 17/12: tela aberta desde antes de uma atualização (aconteceu na entrada em 10/12, 18 tentativas seguidas) agora abre a versão nova sozinha, em vez de prender a pessoa numa tela de erro; isso deixou de contar como erro na Saúde.
 - [x] 17/12: Ajustes das pessoas enxugado: saiu "Apagar um mês" (fica só para quem cuida do app) e "Backup" virou "Meus dados" (só baixar, sem restaurar nem termos técnicos).
 - [x] 17/12: colocar o app na tela do aparelho virou o passo 1 das boas-vindas, com os passos certos para iPhone, iPad, Android e computador (e botão de instalar onde o navegador deixa); convite na primeira tela para quem ainda usa pelo navegador; mesmo guia em Ajustes → Notificações.

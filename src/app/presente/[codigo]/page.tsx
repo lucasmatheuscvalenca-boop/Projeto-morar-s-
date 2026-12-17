@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 export default async function Presente({ params }: { params: Promise<{ codigo: string }> }) {
   if ((await usuarioAtual()) !== BLOQUEADO) redirect("/");
   const { codigo } = await params;
-  const cupom = cupomVale(vendaDe(await readDocDe(ADMIN).catch(() => ({}))), codigo);
+  const docAdmin = await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] }));
+  const cupom = cupomVale(vendaDe(docAdmin), codigo, docAdmin.usuarios ?? []);
   if (!cupom) redirect("/conheca");
   return (
     <main className="site s-presente">

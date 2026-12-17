@@ -19,9 +19,10 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   if ((await usuarioAtual()) !== BLOQUEADO) redirect("/");
   const sp = await searchParams;
   const convite = (sp.convite ?? "").slice(0, 40);
-  const venda = vendaDe(await readDocDe(ADMIN).catch(() => ({})));
+  const docAdmin = await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] }));
+  const venda = vendaDe(docAdmin);
   const comConvite = conviteVale(venda, convite, todayISO());
-  const cupom = comConvite ? null : cupomVale(venda, (sp.cupom ?? "").slice(0, 40));
+  const cupom = comConvite ? null : cupomVale(venda, (sp.cupom ?? "").slice(0, 40), docAdmin.usuarios ?? []);
   const direto = comConvite || Boolean(cupom);
   // sem cupom nem convite: cria a conta e escolhe o plano (o acesso abre depois do pagamento conferido)
   const pagar = !direto;

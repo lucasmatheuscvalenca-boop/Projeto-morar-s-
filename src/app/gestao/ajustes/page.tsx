@@ -5,7 +5,7 @@ import { apagarConviteAction, apagarCupomAction, criarConviteAction } from "@/ap
 import { AsaasForm, CupomForm, PixAutoForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
 import { Copiar } from "@/components/Copiar";
 import { TopBar } from "@/components/TopBar";
-import { CUPOM_DIAS, limiteDoCupom, precoAnualDe, vendaDe } from "@/lib/acesso";
+import { CUPOM_DIAS, limiteDoCupom, nomeDoPresente, precoAnualDe, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual } from "@/lib/store";
 
@@ -77,7 +77,7 @@ export default async function GestaoAjustes() {
             <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e, quando você libera, ganha {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
             {cupons.map((c) => (
               <div key={c.codigo} className="stack" style={{ gap: 6 }}>
-                <div><b>{c.nome}</b> <span className="muted">· {c.usos.length} de {limiteDoCupom(c)} usados</span></div>
+                <div><b>{nomeDoPresente(c, pessoas)}</b> <span className="muted">· {c.usos.length} de {limiteDoCupom(c)} usados</span></div>
                 <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
                   <Copiar texto={`${origem}/presente/${c.codigo}`} rotulo="Copiar o link" />
                   <a className="btn small" href={`https://wa.me/?text=${encodeURIComponent(textoDoPresente(c.codigo))}`} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>

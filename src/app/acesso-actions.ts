@@ -41,7 +41,8 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const esperando = u.acesso?.status === "aguardando";
   const pagar = u.acesso?.status === "pagar";
   const temPagamento = pagar && Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
-  const presente = u.cupom ? cupomVale(vendaDe(await readDocDe(ADMIN).catch(() => ({}))), u.cupom)?.nome : undefined;
+  const docDono = u.cupom ? await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] })) : null;
+  const presente = docDono ? cupomVale(vendaDe(docDono), u.cupom, docDono.usuarios ?? [])?.nome : undefined;
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
   await avisarDono(
     { title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : presente ? `${u.nome.split(" ")[0]} entrou com o cupom de ${presente} e já está usando: 1 mês grátis a partir de hoje.` : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" },
