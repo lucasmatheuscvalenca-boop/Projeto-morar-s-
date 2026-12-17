@@ -1444,7 +1444,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
     }
     case "contrato": {
       // quem é CLT não tem comissão: não lança nada e mostra como anotar um dinheiro extra
-      if (clt) return `Na sua conta não tem comissão de contrato: entram o salário, o VR e os extras. Se entrou algum dinheiro, escreva com o valor e de onde veio, por exemplo *recebi 300 de um freela*.`;
+      if (clt) return `Na sua conta não tem comissão de contrato: entram o salário, o VR e os extras. Se entrou algum dinheiro, escreva com o valor e de onde veio, por exemplo *recebi 300 de um freela*.\nRecebe comissão? Mude em *Ajustes → Regras do controle → Como você recebe* e coloque a sua porcentagem.`;
       // a comissão das vendas de um mês cai no mês seguinte
       const mesRecebe = addMonths(cur.key, 1);
       ops.ensureMonth(d, mesRecebe);

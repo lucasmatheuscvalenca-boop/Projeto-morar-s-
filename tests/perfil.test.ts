@@ -78,3 +78,31 @@ test("lembrete de receber: CLT fala do salário; comissão fala do cliente", asy
   const com = escolherLembrete(c, d, T, 14, { canal: "app" });
   assert.match(com.payload.body, /recebi 900 do Salário/);
 });
+
+test("pessoa que recebe fixo e comissão com outra porcentagem: o contrato rende a porcentagem dela, não a de quem cuida do app", async () => {
+  const { comUsuario, readDoc, mutate } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Fabio Teste", "fabioteste", "senha-do-fabio");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    await mutate((d) => {
+      d.settings = { ...d.settings, perfil: "comissao", taxaComissao: 0.07 };
+    });
+    const ajuda = await runText("ajuda", { source: "app", today: T });
+    assert.match(ajuda.reply, /contrato/i, "a conversa dela fala de contrato e comissão");
+    const c = await runText("fechei contrato de 10 mil com Dr. Teste", { source: "app", today: T });
+    assert.ok(c.changed, c.reply);
+    assert.match(c.reply, /700/, c.reply);
+    const doc = await readDoc();
+    const i = doc.incomes[doc.incomes.length - 1];
+    assert.equal(i.tipo, "Comissão");
+    assert.equal(i.valorSistema, 10000);
+    assert.equal(i.month, "2026-12", "a comissão de novembro cai em dezembro");
+    // comissão de valor diferente num contrato só: ela diz o valor que recebeu
+    const m = await runText("recebi 450 do Dr. Outro", { source: "app", today: T });
+    assert.ok(m.changed, m.reply);
+  });
+  // a porcentagem de quem cuida do app continua a dele
+  assert.equal((await readDoc()).settings.taxaComissao, 0.1);
+});
