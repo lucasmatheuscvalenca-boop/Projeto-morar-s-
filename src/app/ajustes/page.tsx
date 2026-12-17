@@ -81,7 +81,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const origem = base;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   // o cupom de presente de quem está usando (só existe se foi criado para ela)
-  const meuCupom = admin ? null : (vendaDe(await readDocDe(ADMIN).catch(() => ({}))).cupons ?? []).find((c) => c.de === uid) ?? null;
+  const meuCupom = (vendaDe(admin ? doc : await readDocDe(ADMIN).catch(() => ({}))).cupons ?? []).find((c) => c.de === (admin ? ADMIN : uid)) ?? null;
   const temPagamento = admin ? false : Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
   const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
   const nomePerfil = doc.apelido || eu?.nome || "Você";
@@ -145,9 +145,12 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
       </div></details>
 
       {admin && (
-        <Link href="/gestao" className="bloco g-atalho" id="pessoas"><AjIc n="pessoas" /><span>Gestão: pessoas, preço e suporte</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"}` : "só você"} ›</span></Link>
+        <Link href="/gestao" className="bloco g-atalho" id="pessoas"><AjIc n="pessoas" /><span className="g-nome">Gestão: pessoas, preço e suporte</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"}` : "só você"}</span></Link>
       )}
-      {!admin && meuCupom && (
+      {admin && !meuCupom && (
+        <Link href="/gestao/ajustes#cupons" className="bloco g-atalho" id="cupom"><AjIc n="conta" /><span className="g-nome">Meu cupom de presente</span><span className="dir">criar</span></Link>
+      )}
+      {meuCupom && (
         <details className="bloco" id="cupom"><summary><AjIc n="conta" /><span>Meu cupom de presente</span><span className="dir">{vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}</span></summary><div className="dentro">
           <div className="card stack small">
             <div><b>Dê 1 mês grátis de Meu Banqueiro</b></div>
@@ -545,7 +548,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
         </div>
       </div></details>}
 
-      <details className="bloco" id="apagar-mes"><summary><AjIc n="apagar-mes" /><span>Apagar um mês de teste</span><span className="dir">com confirmação</span></summary><div className="dentro">
+      <details className="bloco" id="apagar-mes"><summary><AjIc n="apagar-mes" /><span>{admin ? "Apagar um mês de teste" : "Apagar um mês"}</span><span className="dir">com confirmação</span></summary><div className="dentro">
         <form action={apagarMesAction} className="card stack small">
           <div className="muted">Apaga os gastos, as contas avulsas, os ganhos, o guardado e as marcas de pago do mês escolhido. As contas fixas e os cartões ficam. Se apagar sem querer, “Desfazer o último” na conversa traz tudo de volta.</div>
           <div className="fields">

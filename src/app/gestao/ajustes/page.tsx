@@ -73,7 +73,7 @@ export default async function GestaoAjustes() {
                 <PixAutoForm ligado={Boolean(venda.asaas.pixAuto)} />
               </>
             )}
-            <b>Cupons de presente</b>
+            <b id="cupons">Cupons de presente</b>
             <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e, quando você libera, ganha {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
             {cupons.map((c) => (
               <div key={c.codigo} className="stack" style={{ gap: 6 }}>

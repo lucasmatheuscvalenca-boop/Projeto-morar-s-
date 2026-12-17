@@ -27,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: Ajustes: linha da Gestão alinhada com as outras; "Meu cupom de presente" aparece também para quem cuida do app (mandar no WhatsApp, copiar o link); para as pessoas a linha virou "Apagar um mês".
 - [x] 17/12: cupom abre o acesso na hora (1 mês grátis contando do dia do cadastro), sem esperar liberação; quem cuida do app continua recebendo o aviso de quem entrou.
 - [x] 17/12: revisão das novidades. Compromisso antes das 6h10 agora avisa às 21h da véspera (antes prometia avisar no dia e não avisava); contas vencidas deste mês voltam a aparecer no topo da agenda; "Marcar" abre no dia tocado; o botão do Google some dentro do Instagram/Facebook/TikTok (o Google recusa por ali); conta desativada não entra pelo Google.
 - [x] 17/12: agenda nova. No celular, mês com pontos coloridos (vermelho a pagar, verde a receber, violeta compromisso); no iPad e no computador, mês cheio com os nomes. O site ganhou o bloco "Também é a sua agenda" no lugar do "Avisa antes de vencer" (o do extrato ficou).
