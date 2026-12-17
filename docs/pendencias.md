@@ -8,7 +8,7 @@ Atualizado em: 17/12/2026
 ## Com o Lucas
 
 - [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility).
-- [ ] Ligar o Pix que renova sozinho (a chave Pix no Asaas já foi criada em 16/12): no app, Gestão → Preço e cupons → "Ligar o Pix que renova sozinho". Antes de divulgar, assinar com o próprio CPF e cancelar.
+- [ ] Testar o Pix que renova sozinho (já ligado): assinar o mensal com o próprio CPF, ver se o banco oferece o Pix Automático, e cancelar.
 - [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
 - [ ] Decidir o plano da Vercel antes do fim de dezembro (o grátis é só para uso pessoal, sem cobrança de clientes).
 - [ ] Trocar a chave de testes do Asaas (a que foi colada no chat).
@@ -28,6 +28,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: Pix que renova sozinho ligado (o app ligou sozinho, com a mesma conferência do botão da Gestão).
 - [x] 17/12: e-mail de contato do Meu Banqueiro criado e registrado nos Termos, na Privacidade e em "Esqueci a senha" (o endereço fica guardado na Vercel, fora do código).
 - [x] 16/12: chave Pix cadastrada no Asaas (o que faltava para o Pix que renova sozinho).
 - [x] 17/12: Pix que renova sozinho (Pix Automático pelo Asaas) como opção do mensal; desligado até ligar na Gestão.
