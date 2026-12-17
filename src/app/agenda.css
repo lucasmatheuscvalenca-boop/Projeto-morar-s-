@@ -22,6 +22,7 @@
 @media (max-width: 359px) { .ag-resumo b { font-size: 14px; } }
 
 .ag-venc { margin-bottom: 16px; }
+.ag-venc .a-h .neg { color: var(--bad); }
 .agm { display: grid; gap: 16px; align-items: start; }
 .agm-cal { background: var(--surface); border: var(--borda, 1px solid var(--line)); border-radius: var(--radius); padding: 12px 10px 10px; min-width: 0; }
 .agm-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 0 4px 10px; }
@@ -60,8 +61,8 @@
 .ag-seguir { margin-top: 22px; }
 .ag-seguir-h { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: none; }
 .ag-seguir .a-sec { margin-top: 14px; }
-.ag-seguir .a-sec .a-h { font-size: 15px; font-weight: 600; letter-spacing: 0; }
-.ag-seguir .a-tbl { background: var(--surface); border: var(--borda, 1px solid var(--line)); border-radius: var(--radius); padding: 0 14px; }
+.ag-seguir .a-sec .a-h, .ag-bloco .a-h { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.ag-seguir .a-tbl, .ag-bloco .a-tbl { background: var(--surface); border: var(--borda, 1px solid var(--line)); border-radius: var(--radius); padding: 0 14px; }
 
 /* iPad e computador: o mês cheio, com os nomes dentro */
 @media (min-width: 700px) {

@@ -107,3 +107,12 @@ test("conta criada pelo Google entra pelo Google; a mesma conta do Google não s
   // o e-mail não é guardado em lugar nenhum
   assert.ok(!JSON.stringify(await listarUsuarios(true)).includes("@"));
 });
+
+test("Google: o botão some no navegador de dentro de outro app", async () => {
+  const { navegadorEmbutido } = await import("../src/lib/google");
+  assert.equal(navegadorEmbutido("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0"), true);
+  assert.equal(navegadorEmbutido("Mozilla/5.0 (Linux; Android 14; SM-A155M Build/UP1A; wv) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"), true);
+  assert.equal(navegadorEmbutido("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"), false);
+  assert.equal(navegadorEmbutido("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"), false);
+  assert.equal(navegadorEmbutido(null), false);
+});

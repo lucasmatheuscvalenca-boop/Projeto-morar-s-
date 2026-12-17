@@ -33,6 +33,12 @@ export function abrir(bilhete: string | undefined | null, agora = Date.now()): R
   }
 }
 
+/**
+ * Navegador de dentro de outro app (Instagram, Facebook, TikTok…): o Google recusa a entrada por ali, então o botão
+ * nem aparece e a pessoa segue pelo cadastro normal.
+ */
+export const navegadorEmbutido = (ua: string | null | undefined) => /Instagram|FBAN|FBAV|FB_IAB|Messenger|TikTok|musical_ly|Bytedance|Line\/|Snapchat|Pinterest|LinkedInApp|; wv\)/i.test(ua ?? "");
+
 export const novoEstado = () => randomBytes(16).toString("hex");
 
 /** O endereço de onde a pessoa veio, se for o do app (com ou sem www); senão, o endereço oficial. O Google exige o mesmo na ida e na volta. */

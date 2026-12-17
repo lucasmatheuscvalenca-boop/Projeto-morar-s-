@@ -61,6 +61,7 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
     >
       <div className="s-pontos" aria-hidden="true">{(peloGoogle ? [1, 3] : [0, 1, 2, 3]).map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>
       <input type="hidden" name="convite" value={convite} />
+      {peloGoogle && <input type="hidden" name="google" value="1" />}
       {!podeCupom && <input type="hidden" name="cupom" value={cupom} />}
       <input className="s-isca" name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" />
 

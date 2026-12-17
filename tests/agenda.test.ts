@@ -130,3 +130,22 @@ test("Leitor: gasto com dia não vira compromisso, e desfazer só quando é só 
   assert.notEqual(tipo("errei, o uber foi 25"), "desfazer");
   assert.deepEqual(parseMessage("volta o resumo", T)[0], { kind: "resumoHora", h: null, m: 0, pausar: false });
 });
+
+test("compromisso bem cedo: o aviso do dia sai às 21h da véspera", async () => {
+  const { avisosDevidos } = await import("../src/lib/compromissos");
+  const c = { id: 9, tipo: "compromisso" as const, titulo: "Voo", data: "2026-12-16", hora: "05:00", criadoEm: "2026-12-10T12:00:00.000Z" };
+  const v = avisosDevidos(c, "2026-12-15", 18 * 60 + 5, []);
+  assert.equal(v[0].titulo, "Amanhã: Voo");
+  assert.match(v[0].corpo, /hoje às 21h/);
+  const n = avisosDevidos(c, "2026-12-15", 21 * 60 + 5, ["comp:9:vespera"]);
+  assert.equal(n[0].titulo, "Amanhã cedo: Voo");
+  assert.deepEqual(n[0].chaves, ["comp:9:vespera", "comp:9:dia", "comp:9:antes"]);
+  // marcado tarde da noite: um aviso só, não dois de uma vez
+  assert.equal(avisosDevidos(c, "2026-12-15", 22 * 60 + 5, []).length, 1);
+  assert.deepEqual(avisosDevidos(c, "2026-12-15", 22 * 60 + 5, n[0].chaves), []);
+  assert.deepEqual(avisosDevidos(c, "2026-12-16", 6 * 60 + 5, n[0].chaves), []);
+  // o das 8h continua igual: véspera às 18h e de manhã no dia
+  const oito = { ...c, hora: "08:00" };
+  assert.match(avisosDevidos(oito, "2026-12-15", 21 * 60 + 5, [])[0].corpo, /de novo no dia/);
+  assert.equal(avisosDevidos(oito, "2026-12-16", 6 * 60 + 5, ["comp:9:vespera"])[0].titulo, "Hoje: Voo");
+});

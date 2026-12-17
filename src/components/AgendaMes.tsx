@@ -2,7 +2,7 @@
 // A agenda do mês: no celular, o mês com um ponto de cada cor no dia; no iPad e no computador, o mês cheio com os
 // nomes dentro de cada dia. Tocar num dia abre o que tem nele. As linhas do dia vêm prontas da página.
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type TipoAgenda = "sai" | "entra" | "comp" | "lemb";
 export type MarcaAgenda = { t: TipoAgenda; rot: string };
@@ -25,6 +25,12 @@ export function AgendaMes(p: {
   marcar: ReactNode;
 }) {
   const [sel, setSel] = useState(p.inicial);
+  // "Marcar" já abre no dia tocado (o que passou fica em hoje)
+  const marcar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const campo = marcar.current?.querySelector<HTMLInputElement>('input[name="data"]');
+    if (campo) campo.value = sel >= p.hoje ? sel : p.hoje;
+  }, [sel, p.hoje]);
   const [y, m] = p.mes.split("-").map(Number);
   const vazios = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   const total = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -68,7 +74,7 @@ export function AgendaMes(p: {
       <section className="agm-dia" aria-live="polite">
         <div className="a-h">{p.rotulos[sel] ?? ""}</div>
         {p.linhas[sel] ? <div className="a-tbl num">{p.linhas[sel]}</div> : <div className="agm-nada">Nada marcado neste dia.</div>}
-        {p.marcar}
+        <div ref={marcar}>{p.marcar}</div>
       </section>
     </div>
   );

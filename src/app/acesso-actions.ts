@@ -31,8 +31,10 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   // (a pessoa entra pelo Google; se um dia quiser senha, cria pelo "Esqueci minha senha")
   const jar = await cookies();
   const doGoogle = googleLigado() ? abrir(jar.get(COOKIE_NOVO)?.value) : null;
+  // a tela estava no modo Google, mas o bilhete venceu (20 minutos parado)
+  if (str(f, "google") && !doGoogle?.sub) return { erro: "Demorou um pouco e o Google desligou. Volte e toque em Continuar com Google de novo." };
   const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: doGoogle?.sub ? randomBytes(24).toString("hex") : String(f.get("senha") ?? ""), google: doGoogle?.sub ?? null, convite: str(f, "convite").slice(0, 40) || null, cupom: str(f, "cupom").slice(0, 40) || null });
-  if (!r.usuario) return { erro: r.erro ?? "Não deu certo. Tente de novo." };
+  if (!r.usuario) return { erro: doGoogle?.sub && /número já tem conta/.test(r.erro ?? "") ? "Esse número já tem conta. Entre com a sua senha e ligue o Google em Ajustes." : (r.erro ?? "Não deu certo. Tente de novo.") };
   const u = r.usuario;
   jar.delete(COOKIE_NOVO);
   jar.set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());

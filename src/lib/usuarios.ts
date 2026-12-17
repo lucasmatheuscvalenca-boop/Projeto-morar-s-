@@ -182,6 +182,11 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
   });
 }
 
+/** Esta conta do Google já é de alguém (mesmo de uma conta desativada)? */
+export async function googleEmUso(sub: string): Promise<boolean> {
+  return Boolean(sub) && (await listarUsuarios(true)).some((u) => u.google === sub);
+}
+
 /** Quem entra com esta conta do Google (só pessoas ativas). */
 export async function acharPorGoogle(sub: string): Promise<Usuario | null> {
   if (!sub) return null;

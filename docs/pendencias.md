@@ -27,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: revisão das novidades. Compromisso antes das 6h10 agora avisa às 21h da véspera (antes prometia avisar no dia e não avisava); contas vencidas deste mês voltam a aparecer no topo da agenda; "Marcar" abre no dia tocado; o botão do Google some dentro do Instagram/Facebook/TikTok (o Google recusa por ali); conta desativada não entra pelo Google.
 - [x] 17/12: agenda nova. No celular, mês com pontos coloridos (vermelho a pagar, verde a receber, violeta compromisso); no iPad e no computador, mês cheio com os nomes. O site ganhou o bloco "Também é a sua agenda" no lugar do "Avisa antes de vencer" (o do extrato ficou).
 - [x] 17/12: "Continuar com Google" pronto no cadastro, na entrada e em Ajustes (cada pessoa liga e desliga sozinha; só o identificador é guardado, sem e-mail). Fica escondido até o Lucas cadastrar as duas chaves. Entrar com Apple fica para depois (exige conta paga de desenvolvedor).
 - [x] 17/12: "indique e os dois ganham 30 dias" não vai ser feito (decisão do Lucas).

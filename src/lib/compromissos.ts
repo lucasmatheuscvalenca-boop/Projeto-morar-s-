@@ -2,7 +2,7 @@
 // Ficam na Agenda e no calendário assinado; o compromisso avisa 2 dias antes e na véspera (18h), de manhã no dia
 // (6h se for de manhã, 9h se for de tarde ou de noite) e cerca de 1 hora antes; o lembrete avisa na hora pedida
 // (ou às 8h do dia, sem hora).
-import { addDays, hourIn, parseISO, TIMEZONE } from "./dates";
+import { addDays, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
 import { bestMatch } from "./text";
 
 export interface Compromisso {
@@ -53,6 +53,12 @@ export function acharCompromisso(d: ComCompromissos, titulo: string, hoje: strin
 
 const minutos = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
 export const VESPERA_MIN = 18 * 60;
+const CEDO_VESPERA_MIN = 21 * 60;
+/** O dia em que foi marcado, no horário daqui (o guardado é o de Londres: às 22h já seria "amanhã"). Sem data válida, vazio. */
+const diaDaCriacao = (criadoEm?: string) => {
+  const t = criadoEm ? new Date(criadoEm) : null;
+  return t && !Number.isNaN(t.getTime()) ? todayISO(t) : "";
+};
 /** O aviso do dia: bem cedo quando o compromisso é de manhã; às 9h quando é de tarde ou de noite; às 7h sem hora. */
 const manhaDe = (hora?: string | null) => (!hora ? 7 * 60 : minutos(hora) < 12 * 60 ? PRIMEIRA_RODADA_MIN : 9 * 60);
 const LEMBRETE_SEM_HORA_MIN = 8 * 60;
@@ -118,10 +124,15 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
   const kV = `comp:${c.id}:vespera`, kD = `comp:${c.id}:dia`, kA = `comp:${c.id}:antes`, k2 = `comp:${c.id}:2dias`;
   const Quando = `${quando.charAt(0).toUpperCase()}${quando.slice(1)}`;
   // 2 dias antes (não para o que foi marcado hoje mesmo: a pessoa acabou de falar dele)
-  if (c.data === addDays(hoje, 2) && agoraMin >= VESPERA_MIN && !ja(k2) && c.criadoEm.slice(0, 10) !== hoje)
+  if (c.data === addDays(hoje, 2) && agoraMin >= VESPERA_MIN && !ja(k2) && diaDaCriacao(c.criadoEm) !== hoje)
     out.push({ chaves: [k2], titulo: `Depois de amanhã: ${c.titulo}`, corpo: `${Quando}. Te lembro amanhã e no dia.` });
-  if (c.data === addDays(hoje, 1) && agoraMin >= VESPERA_MIN && !ja(kV))
-    out.push({ chaves: [kV], titulo: `Amanhã: ${c.titulo}`, corpo: `${Quando}. Te lembro de novo no dia.` });
+  // antes da primeira rodada da manhã (6h05) não sai aviso: o de "no dia" do compromisso bem cedo vai às 21h da
+  // véspera; antes, o das 5h prometia "te lembro de novo no dia" e não lembrava
+  const cedo = c.hora != null && minutos(c.hora) <= PRIMEIRA_RODADA_MIN + 10;
+  if (c.data === addDays(hoje, 1) && cedo && agoraMin >= CEDO_VESPERA_MIN && !ja(kD))
+    out.push({ chaves: [kV, kD, kA], titulo: `Amanhã cedo: ${c.titulo}`, corpo: `Às ${horaBonita(c.hora!)}. De madrugada eu não mando avisos, então este é o último.` });
+  else if (c.data === addDays(hoje, 1) && agoraMin >= VESPERA_MIN && !ja(kV))
+    out.push({ chaves: [kV], titulo: `Amanhã: ${c.titulo}`, corpo: `${Quando}. ${cedo ? "Te lembro de novo hoje às 21h." : "Te lembro de novo no dia."}` });
   if (c.data === hoje) {
     const falta = c.hora ? minutos(c.hora) - agoraMin : null;
     if (falta != null && falta > 0 && falta <= ANTES_MIN && !ja(kA))

@@ -77,7 +77,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     .map((i) => ({ id: i.id, nome: i.descricao, valor: i.falta, data: dataEm(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
 
   const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + i.valor, 0);
-  const vencidas = itens.filter((i) => i.data && i.data < hoje && !i.data.startsWith(mes)).sort((a, b) => (a.data ?? "").localeCompare(b.data ?? ""));
+  // também as deste mês: no celular elas ficavam só como um ponto num dia que já passou
+  const vencidas = (mes === mesAtual ? itens : []).filter((i) => i.data && i.data < hoje && !i.previsto).sort((a, b) => (a.data ?? "").localeCompare(b.data ?? ""));
   const doMes = itens.filter((i) => i.mes === mes);
 
   const linhaItem = (i: Item) => (
@@ -206,7 +207,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
       </div>
 
       {vencidas.length > 0 && (
-        <section className="a-sec ag-venc" id="dia-vencidas">
+        <section className="a-sec ag-venc ag-bloco" id="dia-vencidas">
           <div className="a-h"><span className="neg">Vencidas</span> <span><Valor texto={money(soma(vencidas))} /></span></div>
           <div className="a-tbl num">{vencidas.map(linhaItem)}</div>
         </section>
@@ -244,7 +245,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
         </div>
       )}
       {semDia.length > 0 && (
-        <section className="a-sec">
+        <section className="a-sec ag-bloco">
           <div className="a-h">Sem dia certo <span>em {nomeMes}</span></div>
           <div className="a-tbl num">{semDia}</div>
         </section>

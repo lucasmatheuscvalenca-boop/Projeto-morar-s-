@@ -6,7 +6,7 @@ import { registrarErro } from "@/lib/erros";
 import { abrir, baseDoPedido, COOKIE_ESTADO, COOKIE_NOVO, googleLigado, identidade, selar } from "@/lib/google";
 import { opcoesDaSessao } from "@/lib/login";
 import { ADMIN, BLOQUEADO, usuarioAtual } from "@/lib/store";
-import { acharPorGoogle, ligarGoogle } from "@/lib/usuarios";
+import { acharPorGoogle, googleEmUso, ligarGoogle } from "@/lib/usuarios";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +43,8 @@ export async function GET(req: Request) {
     r.cookies.set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());
     return r;
   }
+  // conta desativada: não entra nem abre outra por cima
+  if (await googleEmUso(quem.sub)) return ir("/login?google=falhou");
   // conta nova: falta só o WhatsApp (e o aceite dos termos)
   const sp = new URLSearchParams({ google: "1" });
   if (bilhete.cupom) sp.set("cupom", bilhete.cupom);

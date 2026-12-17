@@ -1,6 +1,7 @@
 import { ADMIN, readDocDe } from "@/lib/store";
 import { LoginForm } from "./LoginForm";
-import { googleLigado } from "@/lib/google";
+import { headers } from "next/headers";
+import { googleLigado, navegadorEmbutido } from "@/lib/google";
 import { Carteira } from "@/components/Carteira";
 import { Logo } from "@/components/Marca";
 
@@ -23,7 +24,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <Carteira className="login-carteira" />
       </div>
       <div className="card stack">
-        <LoginForm volta={volta ?? "/"} faceId={faceId} pessoas={temPessoas} google={googleLigado() && temPessoas} googleFalhou={google === "falhou"} />
+        <LoginForm volta={volta ?? "/"} faceId={faceId} pessoas={temPessoas} google={googleLigado() && temPessoas && !navegadorEmbutido((await headers()).get("user-agent"))} googleFalhou={google === "falhou"} />
       </div>
     </main>
   );
