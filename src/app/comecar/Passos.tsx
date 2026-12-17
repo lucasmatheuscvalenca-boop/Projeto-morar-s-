@@ -88,8 +88,8 @@ export function Passos({ convite, cupom, presenteDe, preco, anual, diasGratis, d
       </div>}
 
       <div className="s-etapa" hidden={passo !== 3}>
-        <h2>{convite ? "Tudo certo. Vamos começar?" : direto || comCupom ? "Tudo certo. Peça o seu acesso." : "Tudo certo. Falta escolher o plano."}</h2>
-        <p className="ajuda">{peloGoogle ? "" : "Passo 4 de 4. "}{convite ? "Seu acesso abre agora." : direto || comCupom ? "Liberamos o seu acesso normalmente no mesmo dia, e o mês grátis só começa a contar depois disso." : "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual. Depois do pagamento, liberamos o seu acesso."}</p>
+        <h2>{convite || direto || comCupom ? "Tudo certo. Vamos começar?" : "Tudo certo. Falta escolher o plano."}</h2>
+        <p className="ajuda">{peloGoogle ? "" : "Passo 4 de 4. "}{convite ? "Seu acesso abre agora." : direto || comCupom ? "Seu acesso abre agora, e o mês grátis começa a contar hoje." : "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual. Depois do pagamento, liberamos o seu acesso."}</p>
         <div className="s-resumo">
           <div><span>Nome</span><b>{nome.trim()}</b></div>
           <div><span>WhatsApp</span><b>{zap}</b></div>

@@ -127,7 +127,7 @@ export async function usaWhatsapp(uid: string): Promise<boolean> {
 
 /**
  * Cadastro pelo site: a conta nasce com o número do WhatsApp como usuário.
- * Com convite ou cupom válido já entra com o período grátis. Sem eles: espera a liberação (fila) ou, na entrada
+ * Com convite ou cupom válido já entra na hora com o período grátis. Sem eles: espera a liberação (fila) ou, na entrada
  * automática, cria a conta e só usa depois de pagar. Dias grátis são só de quem tem cupom ou convite.
  */
 export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null; cupom?: string | null; google?: string | null }, hoje?: string): Promise<{ erro?: string; usuario?: Usuario }> {
@@ -157,9 +157,9 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     const jaTem = (doAdmin && sameNumber(doAdmin, n)) || d.usuarios.some((u) => sameNumber(u.login, n) || (u.whatsapp && sameNumber(u.whatsapp, n)) || (u.zapPedido && sameNumber(u.zapPedido, n)));
     if (jaTem) return { erro: "Esse número já tem conta. É só entrar com ele." };
     if (dados.google && d.usuarios.some((u) => u.google === dados.google)) return { erro: "Essa conta do Google já tem cadastro. É só entrar com ela." };
-    // convite (feito à mão para uma pessoa): entra na hora. Cupom: espera a liberação, e o mês grátis conta a partir dela.
+    // convite e cupom: entra na hora, com o período grátis contando de hoje (o cupom tem teto de usos; quem cuida do app é avisado)
     // Sem nenhum dos dois: cria a conta e paga antes de usar.
-    const direto = comConvite;
+    const direto = comConvite || Boolean(cupom);
     const pagar = !comConvite && !cupom;
     if (!direto && !pagar && d.usuarios.filter((u) => u.acesso?.status === "aguardando").length >= MAX_NA_FILA) return { erro: "Muita gente pediu acesso agora. Tente de novo amanhã." };
     // contas criadas e nunca pagas também têm teto (cada uma prende um número por 30 dias)
@@ -167,7 +167,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     const agora = new Date().toISOString();
     const usuario: Usuario = {
       id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora,
-      acesso: direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: "convite" } : { status: pagar ? "pagar" : "aguardando", desde: agora, origem: cupom ? "cupom" : "site" },
+      acesso: cupom ? { status: "teste", ate: addDays(dia, Math.max(CUPOM_DIAS, v.diasGratis)), desde: agora, origem: "cupom", liberadoEm: dia } : direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: "convite" } : { status: pagar ? "pagar" : "aguardando", desde: agora, origem: cupom ? "cupom" : "site" },
       ...(cupom ? { cupom: cupom.codigo } : {}),
       ...(dados.google ? { google: dados.google } : {}),
     };

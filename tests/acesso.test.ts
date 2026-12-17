@@ -108,10 +108,10 @@ describe("cadastro pelo site", () => {
     await L.mutateDe(L.ADMIN, (d: any) => {
       for (let i = antes; i < L.MAX_NA_FILA; i++) d.usuarios.push({ id: `ufila${i}`, nome: "Fila", login: `5511800${String(10000 + i)}`, senha: { salt: "", hash: "" }, criadoEm: "", ativo: true, versao: 1, acesso: { status: "aguardando", desde: "", origem: "site" } });
     });
-    // quem espera liberação é quem vem por cupom; sem cupom a pessoa vai direto para o pagamento e não entra na fila
+    // ninguém mais entra na fila: com cupom a pessoa entra na hora; sem cupom vai direto para o pagamento
     await L.criarCupom(L.ADMIN, "Fila Teste");
     try {
-      assert.match((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123", cupom: "filateste" }, HOJE)).erro ?? "", /Tente de novo amanhã/);
+      assert.equal((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123", cupom: "filateste" }, HOJE)).usuario!.acesso?.status, "teste");
       assert.equal((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123" }, HOJE)).usuario!.acesso?.status, "pagar");
     } finally {
       await L.apagarCupom("filateste");
@@ -254,17 +254,17 @@ describe("cupom de presente", () => {
     assert.ok((await L.criarCupom(L.ADMIN, " ")).erro);
   });
 
-  test("quem entra pelo cupom espera a liberação; liberado, ganha um mês grátis a partir desse dia, e o uso fica anotado", async () => {
+  test("quem entra pelo cupom entra na hora, com um mês grátis a partir de hoje, e o uso fica anotado", async () => {
     const L = await libs();
     const n = numero();
     const r = await L.cadastrar({ nome: "Bia Teste", whatsapp: n, senha: "senha-da-bia-123", cupom: "LiaPresente" }, HOJE);
     assert.ok(r.usuario, r.erro);
-    assert.equal(r.usuario!.acesso?.status, "aguardando");
+    assert.equal(r.usuario!.acesso?.status, "teste");
     assert.equal(r.usuario!.acesso?.origem, "cupom");
-    assert.equal(r.usuario!.acesso?.ate, undefined);
-    assert.equal(L.situacao(r.usuario!, HOJE), "aguardando");
+    assert.equal(r.usuario!.acesso?.ate, "2027-01-14");
+    assert.equal(L.situacao(r.usuario!, HOJE), "liberado");
     assert.equal(r.usuario!.cupom, "liapresente");
-    // o mês conta do dia da liberação (aqui, 3 dias depois), mesmo com os dias grátis da casa menores
+    // liberar de novo recomeça o mês a partir desse dia, mesmo com os dias grátis da casa menores
     await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), diasGratis: 7 }; });
     await L.liberarComTeste(r.usuario!.id, "2026-12-18");
     await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), diasGratis: 30 }; });
@@ -302,7 +302,7 @@ describe("cupom de cada pessoa", () => {
     assert.equal((await L.criarCupom(dona.id, "Duda Teste")).codigo, "dudateste");
     for (let i = 0; i < 3; i++) {
       const r = await L.cadastrar({ nome: `Amiga ${i}`, whatsapp: numero(), senha: "senha-da-amiga-123", cupom: "dudateste" }, HOJE);
-      assert.equal(r.usuario!.acesso?.status, "aguardando");
+      assert.equal(r.usuario!.acesso?.status, "teste");
     }
     const c = L.vendaDe(await L.readDocDe(L.ADMIN)).cupons!.find((x) => x.codigo === "dudateste")!;
     assert.equal(L.vagasDoCupom(c), 0);
