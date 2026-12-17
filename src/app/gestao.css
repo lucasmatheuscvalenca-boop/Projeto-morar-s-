@@ -84,3 +84,7 @@ a.g-atalho .dir { font-size: 15px; color: var(--muted); }
 @media (min-width: 1000px) { .g-passeio { bottom: 28px; } }
 @media (prefers-reduced-motion: reduce) { .g-passeio, .g-alvo { animation: none; } }
 .g-preco { justify-self: start; margin-top: 8px; }
+
+/* Área de toque de 44 px nos atalhos (o tamanho visível não muda). */
+.g-chip { position: relative; }
+.g-chip::after { content: ""; position: absolute; inset: -4px 0; }

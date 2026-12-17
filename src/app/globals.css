@@ -1426,3 +1426,9 @@ details.pessoa[class*="cor-"] { border-left: 4px solid transparent; padding-left
 details.pessoa.cor-vermelho { border-left-color: #D64545; }
 details.pessoa.cor-amarelo { border-left-color: #D99A1C; }
 details.pessoa.cor-verde { border-left-color: #34C47C; }
+
+/* Área de toque de 44 px nos controles que ficavam com 36 a 42 px (o tamanho visível não muda). */
+button.btn.small, a.btn.small, .seg-tipo button, summary.linkbtn { position: relative; }
+/* -5px: a borda de 1 px não conta na conta do navegador */
+button.btn.small::after, a.btn.small::after { content: ""; position: absolute; inset: -5px 0; }
+.seg-tipo button::after, summary.linkbtn::after { content: ""; position: absolute; inset: -2px 0; }

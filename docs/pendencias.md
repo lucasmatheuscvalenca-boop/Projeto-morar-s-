@@ -26,6 +26,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 18/12: decisão D: área de toque de 44 px nos botões que tinham de 36 a 42 px (o desenho não mudou).
 - [x] 18/12: decisão E: "quero guardar 400 por mês" na conversa muda a meta de guardar (antes virava conta fixa).
 - [x] 18/12: vibração própria no Android nas notificações; conta nova e pagamento avisam também no WhatsApp de quem cuida do app (só com a janela de 24 horas aberta, sem custo).
 - [x] 17/12: usuário "Teste" apagado pelo Lucas.
