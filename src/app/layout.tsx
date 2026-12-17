@@ -28,6 +28,7 @@ import "./mes-celular.css";
 import "./telas-celular.css";
 import "./barra-lateral.css";
 import "./gestao.css";
+import "./agenda.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;

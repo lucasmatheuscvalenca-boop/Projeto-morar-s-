@@ -8,7 +8,7 @@ import { passeioVistoAction } from "@/app/suporte-actions";
 type Passo = { rota: string; /** o que acende: o link da aba, ou um botão */ alvo: string; titulo: string; texto: string };
 const PASSOS: Passo[] = [
   { rota: "/", alvo: '.side-nav a[href="/"], .tabbar a[href="/"]', titulo: "Mês", texto: "Tudo do mês numa tela: o que entrou, as contas a pagar e quanto dá para gastar por dia. Toque na bolinha da conta quando pagar." },
-  { rota: "/agenda", alvo: 'a[href="/agenda"]', titulo: "Agenda", texto: "Os vencimentos e os seus compromissos, dia a dia. Na véspera chega um aviso no celular." },
+  { rota: "/agenda", alvo: 'a[href="/agenda"]', titulo: "Agenda", texto: "O mês com o que tem para pagar, para receber e os seus compromissos, cada um na sua cor. Eu aviso antes." },
   { rota: "/agenda", alvo: ".anotar, .side-ask", titulo: "Anotar", texto: "Este botão abre a conversa: escreva, fale ou mande a foto do comprovante. Pelo WhatsApp funciona igual." },
   { rota: "/plano", alvo: 'a[href="/plano"]', titulo: "Plano", texto: "Os próximos meses: as parcelas que acabam, as suas metas e quanto vai sobrar em cada mês." },
   { rota: "/resumo", alvo: 'a[href="/resumo"]', titulo: "Resumo", texto: "Para onde o dinheiro foi, por categoria, sem você classificar nada." },

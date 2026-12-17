@@ -185,20 +185,20 @@ export default async function Conheca() {
 
             <div className="s-feito" data-ver>
               <div>
-                <h3>Avisa antes de vencer.</h3>
-                <p>As contas do mês ficam numa lista só. Na véspera chega um aviso no celular, e para dar baixa é só dizer que pagou.</p>
-                <Etiquetas itens={[["lista", "Contas do mês"], ["sino", "Aviso no celular"], ["calendario", "No seu calendário"]]} />
+                <h3>Também é a sua agenda.</h3>
+                <p>Fale o compromisso por áudio e ele marca no dia e na hora. As contas do mês entram na mesma agenda. Ele lembra você 2 dias antes, na véspera e no dia, e para dar baixa numa conta é só dizer que pagou.</p>
+                <Etiquetas itens={[["audio", "Marca por áudio"], ["sino", "Lembra antes"], ["lista", "Contas e compromissos juntos"], ["calendario", "No seu calendário"]]} />
                 <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra">
-                <div className="s-notif" data-passo><Anel tamanho={30} /><div><small>Meu Banqueiro · agora</small><span>Amanhã vence a Smart Fit, <b>R$ 119,90</b>.</span></div></div>
-                <div className="s-bolha eu" data-passo="1500">paguei a academia</div>
-                <div className="s-bolha ele" data-passo="900" data-digita><span className="certo">✓ Smart Fit paga</span><br />Falta a Netflix, que vence dia 10.</div>
+                <div className="s-bolha eu audio" data-passo><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:05</div>
+                <div className="s-bolha ele" data-passo="900" data-digita="Ouvindo…|Marcando na agenda…"><span className="certo">✓ Marcado</span><br /><b>Dentista</b>, terça, 15/12 às 14h. Te lembro antes.</div>
                 <div className="s-quadro" data-passo="1000">
-                  <div className="s-item" data-passo="450"><Marca nome="smart fit" /><div>Smart Fit<small>R$ 119,90</small></div><span className="s-etq ok">pago</span></div>
-                  <div className="s-item" data-passo="550"><Marca nome="netflix" /><div>Netflix<small>R$ 44,90</small></div><span className="s-etq av">vence dia 10</span></div>
-                  <div className="s-item" data-passo="550"><Marca nome="vivo" /><div>Vivo<small>internet · R$ 99,90</small></div><span className="s-etq av">vence dia 15</span></div>
+                  <div className="s-item" data-passo="450"><span className="s-dnum ag">15</span><div>Dentista<small>terça às 14h</small></div><span className="s-etq ag">compromisso</span></div>
+                  <div className="s-item" data-passo="500"><span className="s-dnum sai">15</span><div>Luz<small>vence no mesmo dia</small></div><b className="s-num vermelho">− R$ 160,00</b></div>
+                  <div className="s-item" data-passo="500"><span className="s-dnum entra">18</span><div>Freela<small>a receber</small></div><b className="s-num verde">+ R$ 800,00</b></div>
                 </div>
+                <div className="s-notif" data-passo="1200"><Anel tamanho={30} /><div><small>Meu Banqueiro · terça, 13h</small><span>Daqui a pouco: <b>Dentista</b>, hoje às 14h.</span></div></div>
               </Cena>
             </div>
 

@@ -1,14 +1,13 @@
 import { datasNoMes, DIAS_SEMANA } from "@/lib/finance";
-import { addCompromissoAction, apagarCompromissoAction, concluirCompromissoAction, toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
+import { addCompromissoAction, apagarCompromissoAction, concluirCompromissoAction, receiveIncomeAction, toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
 import { horaBonita, proximosCompromissos, quandoTexto } from "@/lib/compromissos";
-import { Calendario, type MarcaDoDia } from "@/components/Calendario";
+import { AgendaMes, type MarcaAgenda } from "@/components/AgendaMes";
 import { Folha } from "@/components/Folha";
 import { MarcaIcon } from "@/components/CatIcon";
 import { Tick } from "@/components/forms";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
-import { Grande } from "@/components/Grande";
-import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, monthLabel, parseISO, todayISO } from "@/lib/dates";
+import { addDays, addMonths, daysInMonth, isMonthKey, isoDate, monthKeyOf, monthLabel, parseISO, todayISO } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { DIAS_DO_MES_PASSADO } from "@/lib/contasAbertas";
@@ -34,25 +33,31 @@ const quando = (data: string, hoje: string) => {
   return new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(".", "");
 };
 
-/** Agenda de contas: o que falta pagar, em ordem de vencimento, deste mês e do próximo. */
-export default async function Agenda() {
+/** Agenda: o mês com o que tem para pagar, para receber, os compromissos e os lembretes, cada um na sua cor. */
+export default async function Agenda({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
   const hoje = todayISO();
   const mesAtual = monthKeyOf(hoje);
+  const pedido = (await searchParams).mes ?? "";
+  // do mês de agora até 11 meses à frente
+  const mes = isMonthKey(pedido) && pedido >= mesAtual && pedido <= addMonths(mesAtual, 11) ? pedido : mesAtual;
   const { c, doc } = await getComputed(hoje);
-  const agenda = proximosCompromissos(doc, hoje, 90);
+  const agenda = proximosCompromissos(doc, hoje, 400).filter((x) => x.data.startsWith(mes));
   const itens: Item[] = [];
   // do mês passado, na primeira semana, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o
   // gasto previsto que não aconteceu não é conta vencida
   const mesPassado = addMonths(mesAtual, -1);
-  const meses = parseISO(hoje).d <= DIAS_DO_MES_PASSADO ? [mesPassado, mesAtual] : [mesAtual];
-  for (const key of [...meses, addMonths(mesAtual, 1)]) {
+  const meses = mes === mesAtual && parseISO(hoje).d <= DIAS_DO_MES_PASSADO ? [mesPassado, mes] : [mes];
+  const dataEm = (key: string, dia: number | null | undefined) => {
+    const { y, m: mo } = parseISO(key);
+    return dia == null ? null : isoDate(y, mo, Math.min(dia, daysInMonth(y, mo)));
+  };
+  for (const key of meses) {
     const m = c.months.find((v) => v.key === key);
     if (!m) continue;
     const poe = (i: Item) => {
       if (key !== mesPassado || (i.data != null && i.data < hoje && !i.previsto)) itens.push(i);
     };
-    const { y, m: mo } = parseISO(key);
-    const dataDe = (dia: number | null) => (dia == null ? null : isoDate(y, mo, Math.min(dia, daysInMonth(y, mo))));
+    const dataDe = (dia: number | null) => dataEm(key, dia);
     for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana != null))
       for (const data of datasNoMes(r.recurring.semana as number, key, r.recurring.inicio))
         poe({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor: r.recurring.valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
@@ -66,25 +71,17 @@ export default async function Agenda() {
         form: b.fatura ? { tipo: "fatura", cartao: b.cartaoId ?? "principal" } : { tipo: "bill", id: b.id },
       });
   }
-  const semana = addDays(hoje, 7);
-  const proxMes = addMonths(mesAtual, 1);
-  const grupos: { titulo: string; nota?: string; itens: Item[] }[] = [
-    { titulo: "Vencidas", nota: "ainda sem pagar", itens: itens.filter((i) => i.data && i.data < hoje) },
-    { titulo: "Hoje e amanhã", itens: itens.filter((i) => i.data && i.data >= hoje && i.data <= addDays(hoje, 1)) },
-    { titulo: "Próximos 7 dias", itens: itens.filter((i) => i.data && i.data > addDays(hoje, 1) && i.data <= semana) },
-    { titulo: `Até o fim de ${monthLabel(mesAtual).split(" ")[0].toLowerCase()}`, itens: itens.filter((i) => i.mes === mesAtual && i.data && i.data > semana) },
-    { titulo: "Sem dia certo", nota: "deste mês", itens: itens.filter((i) => i.mes === mesAtual && !i.data) },
-    { titulo: monthLabel(proxMes), nota: "o que já está previsto", itens: itens.filter((i) => i.mes === proxMes && (!i.data || i.data > semana)) },
-  ].map((g) => ({ ...g, itens: g.itens.sort((a, b) => (a.data ?? "9").localeCompare(b.data ?? "9")) }));
+  // o que falta receber no mês: o fixo cai no dia dele (ou no dia do fixo em Ajustes); o resto fica sem dia certo
+  const receber = (c.months.find((v) => v.key === mes)?.incomes ?? [])
+    .filter((i) => !i.auto && i.falta > 0)
+    .map((i) => ({ id: i.id, nome: i.descricao, valor: i.falta, data: dataEm(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
 
-  const soma = (l: Item[]) => l.reduce((s, i) => s + i.valor, 0);
-  const vencidas = itens.filter((i) => i.data && i.data < hoje);
-  const dias7 = itens.filter((i) => i.data && i.data >= hoje && i.data <= semana);
-  const doMes = itens.filter((i) => i.mes === mesAtual);
+  const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + i.valor, 0);
+  const vencidas = itens.filter((i) => i.data && i.data < hoje && !i.data.startsWith(mes)).sort((a, b) => (a.data ?? "").localeCompare(b.data ?? ""));
+  const doMes = itens.filter((i) => i.mes === mes);
 
-  // uma conta e um compromisso na lista (as mesmas linhas no celular e no computador)
   const linhaItem = (i: Item) => (
-    <div className="a-tr cc agenda-tr" key={i.chave}>
+    <div className="a-tr cc agenda-tr ag-l sai" key={i.chave}>
       {i.form.tipo === "rec" ? (
         <form action={toggleRecurringAction}>
           <input type="hidden" name="id" value={i.form.id} />
@@ -114,15 +111,26 @@ export default async function Agenda() {
             i.previsto
               ? <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `gasto previsto · era para ${quando(i.data, hoje)}` : "gasto previsto"}</span>
               : <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `venceu ${quando(i.data, hoje)}` : `vence ${quando(i.data, hoje)}`}</span>
-          ) : "sem dia"}
+          ) : "para pagar, sem dia"}
           {i.sub ? ` · ${i.sub}` : ""}
         </span>
       </span>
-      <span className="r"><Valor texto={money(i.valor)} /></span>
+      <span className="r ag-v">− <Valor texto={money(i.valor)} /></span>
     </div>
   );
-  const linhaComp = (x: (typeof agenda)[number], noDia = false) => (
-    <div className="a-tr cc agenda-tr" key={x.id}>
+  const linhaReceber = (r: (typeof receber)[number]) => (
+    <div className="a-tr cc agenda-tr ag-l entra" key={`g${r.id}`}>
+      <form action={receiveIncomeAction}>
+        <input type="hidden" name="id" value={r.id} />
+        <Tick on={false} label={`Marcar ${r.nome} como recebido`} />
+      </form>
+      <span className="ag-ic entra" aria-hidden="true">+</span>
+      <span className="nome">{r.nome}<span className="sub">{r.data ? (r.data < hoje ? `era para ${quando(r.data, hoje)}` : `a receber ${quando(r.data, hoje)}`) : "a receber, sem dia"}</span></span>
+      <span className="r ag-v">+ <Valor texto={money(r.valor)} /></span>
+    </div>
+  );
+  const linhaComp = (x: (typeof agenda)[number]) => (
+    <div className={`a-tr cc agenda-tr ag-l ${x.tipo === "lembrete" ? "lemb" : "comp"}`} key={`c${x.id}`}>
       <form action={concluirCompromissoAction}>
         <input type="hidden" name="id" value={x.id} />
         <input type="hidden" name="feito" value="1" />
@@ -131,7 +139,7 @@ export default async function Agenda() {
       <span className={`ag-ic ${x.tipo}`} aria-hidden="true">{x.tipo === "lembrete" ? "!" : new Date(`${x.data}T12:00:00Z`).getUTCDate()}</span>
       <span className="nome">
         {x.titulo}
-        <span className="sub">{noDia ? (x.hora ? `às ${horaBonita(x.hora)}` : "o dia todo") : quandoTexto(x, hoje)}{x.tipo === "lembrete" ? " · lembrete" : " · aviso antes e no dia"}</span>
+        <span className="sub">{x.hora ? `às ${horaBonita(x.hora)}` : "o dia todo"}{x.tipo === "lembrete" ? " · lembrete" : " · aviso antes e no dia"}</span>
       </span>
       <form action={apagarCompromissoAction} className="r">
         <input type="hidden" name="id" value={x.id} />
@@ -156,92 +164,91 @@ export default async function Agenda() {
     </form>
   );
 
-  // ── celular: o calendário do mês e a lista dia a dia ──
   const rotuloDia = (data: string) => {
-    const curto = new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" }).replace(".", "");
-    if (data === hoje) return `Hoje, ${curto}`;
-    if (data === addDays(hoje, 1)) return `Amanhã, ${curto}`;
-    const longo = new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(/\./g, "");
-    return longo.charAt(0).toUpperCase() + longo.slice(1);
+    const longo = new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    const bonito = longo.charAt(0).toUpperCase() + longo.slice(1);
+    return data === hoje ? `Hoje, ${bonito.toLowerCase()}` : data === addDays(hoje, 1) ? `Amanhã, ${bonito.toLowerCase()}` : bonito;
   };
-  const marcas: Record<string, MarcaDoDia> = {};
-  const marca = (data: string) => (marcas[data] ??= { contas: 0, compromissos: 0 });
-  for (const i of itens) if (i.data) { marca(i.data).contas += 1; if (i.data < hoje) marca(i.data).vencida = true; }
-  for (const x of agenda) marca(x.data).compromissos += 1;
-  const datas = [...new Set([...itens.filter((i) => i.data && i.data >= hoje).map((i) => i.data as string), ...agenda.map((x) => x.data)])].sort();
-  const semDia = itens.filter((i) => !i.data);
+  // o que tem em cada dia do mês: as marcas da grade e as linhas prontas
+  const { y, m: mo } = parseISO(mes);
+  const marcas: Record<string, MarcaAgenda[]> = {};
+  const linhas: Record<string, React.ReactNode> = {};
+  const rotulos: Record<string, string> = {};
+  for (let d = 1; d <= daysInMonth(y, mo); d++) {
+    const dia = isoDate(y, mo, d);
+    rotulos[dia] = rotuloDia(dia);
+    const comps = agenda.filter((x) => x.data === dia);
+    const contas = doMes.filter((i) => i.data === dia);
+    const entram = receber.filter((r) => r.data === dia);
+    if (!comps.length && !contas.length && !entram.length) continue;
+    marcas[dia] = [
+      ...comps.map((x): MarcaAgenda => ({ t: x.tipo === "lembrete" ? "lemb" : "comp", rot: `${x.hora ? `${horaBonita(x.hora)} ` : ""}${x.titulo}` })),
+      ...contas.map((i): MarcaAgenda => ({ t: "sai", rot: i.nome })),
+      ...entram.map((r): MarcaAgenda => ({ t: "entra", rot: r.nome })),
+    ];
+    linhas[dia] = <>{comps.map(linhaComp)}{contas.map(linhaItem)}{entram.map(linhaReceber)}</>;
+  }
+  const comDia = Object.keys(marcas).sort();
+  const inicial = mes === mesAtual ? hoje : (comDia[0] ?? `${mes}-01`);
+  const semDia = [...doMes.filter((i) => !i.data).map(linhaItem), ...receber.filter((r) => !r.data).map(linhaReceber)];
+  const aSeguir = comDia.filter((d) => d > hoje);
+  const nomeMes = monthLabel(mes).split(" ")[0].toLowerCase();
 
   return (
     <main className="wrap sub-largo">
       <div className="faixa">
-      <TopBar titulo="Agenda" voltar="/" />
-      <section className="destaque" aria-label="O que falta pagar">
-        <div className="d-rot">Falta pagar em {monthLabel(mesAtual).split(" ")[0].toLowerCase()}</div>
-        <div className="d-num num"><Grande v={soma(doMes)} /></div>
-        <div className="d-sub">
-          {vencidas.length > 0 && <><span className="neg"><Valor texto={money(soma(vencidas))} /> {vencidas.length === 1 ? "venceu" : "venceram"}</span> · </>}
-          {dias7.length ? <><Valor texto={money(soma(dias7))} /> nos próximos 7 dias</> : "nada vence nos próximos 7 dias"}
-        </div>
-      </section>
+        <TopBar titulo="Agenda" voltar="/" />
+        <section className="ag-resumo" aria-label={`Resumo de ${nomeMes}`}>
+          <div><small>A pagar</small><b className="num"><Valor texto={money(soma(doMes))} /></b></div>
+          <div><small>A receber</small><b className="num"><Valor texto={money(soma(receber))} /></b></div>
+          <div><small>Marcados</small><b>{agenda.length} no mês</b></div>
+        </section>
       </div>
 
-      {/* celular e iPad em pé: calendário do mês e a lista dia a dia */}
-      <div className="ag-cel">
-        <Calendario mes={mesAtual} hoje={hoje} marcas={marcas} />
-        <Folha titulo="Marcar na agenda" className="ag-marcar" gatilho={<span>+ Marcar compromisso ou lembrete</span>}>
-          {formMarcar}
-        </Folha>
-        {vencidas.length > 0 && (
-          <section className="a-sec" id="dia-vencidas">
-            <div className="a-h"><span className="neg">Vencidas</span> <span><Valor texto={money(soma(vencidas))} /></span></div>
-            <div className="a-tbl num">{vencidas.sort((a, b) => (a.data ?? "").localeCompare(b.data ?? "")).map(linhaItem)}</div>
-          </section>
-        )}
-        {datas.map((data) => {
-          const contas = itens.filter((i) => i.data === data);
-          const comps = agenda.filter((x) => x.data === data);
-          return (
-            <section className="a-sec" id={`dia-${data}`} key={data}>
-              <div className="a-h">{rotuloDia(data)} <span>{contas.length ? <Valor texto={money(soma(contas))} /> : ""}</span></div>
-              <div className="a-tbl num">
-                {comps.map((x) => linhaComp(x, true))}
-                {contas.map(linhaItem)}
-              </div>
-            </section>
-          );
-        })}
-        {semDia.length > 0 && (
-          <section className="a-sec">
-            <div className="a-h">Sem dia certo <span><Valor texto={money(soma(semDia))} /></span></div>
-            <div className="a-tbl num">{semDia.map(linhaItem)}</div>
-          </section>
-        )}
-        {itens.length === 0 && agenda.length === 0 && <div className="empty">Nada marcado e nenhuma conta em aberto neste mês nem no próximo.</div>}
-      </div>
+      {vencidas.length > 0 && (
+        <section className="a-sec ag-venc" id="dia-vencidas">
+          <div className="a-h"><span className="neg">Vencidas</span> <span><Valor texto={money(soma(vencidas))} /></span></div>
+          <div className="a-tbl num">{vencidas.map(linhaItem)}</div>
+        </section>
+      )}
 
-      <div className="ag-pc">
-      <section className="a-sec ag-comp">
-        <div className="a-h">Compromissos e lembretes <span>{agenda.length ? `${agenda.length} ${agenda.length === 1 ? "marcado" : "marcados"}` : "na conversa ou no WhatsApp"}</span></div>
-        <div className="a-tbl">
-          {agenda.length === 0 && <div className="ag-vazio muted small">Mande na conversa ou no WhatsApp: “marca consulta no dentista dia 15 às 14h” ou “me lembra de ligar pro João amanhã às 10h”. Eu aviso 2 dias antes, na véspera e no dia.</div>}
-          {agenda.slice(0, 12).map((x) => linhaComp(x))}
-          <Folha titulo="Marcar na agenda" className="a-tr ag-add" gatilho={<span>+ Marcar compromisso ou lembrete</span>}>
+      <AgendaMes
+        key={mes}
+        mes={mes}
+        rotuloMes={monthLabel(mes)}
+        hoje={hoje}
+        anterior={mes > mesAtual ? addMonths(mes, -1) : null}
+        proximo={mes < addMonths(mesAtual, 11) ? addMonths(mes, 1) : null}
+        inicial={inicial}
+        marcas={marcas}
+        linhas={linhas}
+        rotulos={rotulos}
+        marcar={
+          <Folha titulo="Marcar na agenda" className="ag-marcar" gatilho={<span>+ Marcar compromisso ou lembrete</span>}>
             {formMarcar}
           </Folha>
+        }
+      />
+      <p className="agm-dica muted small">Ou fale na conversa ou no WhatsApp: “marca dentista dia 15 às 14h”. Eu aviso 2 dias antes, na véspera e no dia.</p>
+
+      {/* celular: os próximos dias do mês, um embaixo do outro */}
+      {aSeguir.length > 0 && (
+        <div className="ag-seguir">
+          <div className="a-h ag-seguir-h">A seguir em {nomeMes}</div>
+          {aSeguir.map((dia) => (
+            <section className="a-sec" key={dia}>
+              <div className="a-h">{rotulos[dia]}</div>
+              <div className="a-tbl num">{linhas[dia]}</div>
+            </section>
+          ))}
         </div>
-      </section>
-      {itens.length === 0 && <div className="empty">Tudo pago. Nenhuma conta em aberto neste mês nem no próximo.</div>}
-      <div className="sub-grade">
-      {grupos.filter((g) => g.itens.length).map((g) => (
-        <section className="a-sec" key={g.titulo}>
-          <div className="a-h">{g.titulo} <span>{g.nota ?? <Valor texto={money(soma(g.itens))} />}</span></div>
-          <div className="a-tbl num">
-            {g.itens.map(linhaItem)}
-          </div>
+      )}
+      {semDia.length > 0 && (
+        <section className="a-sec">
+          <div className="a-h">Sem dia certo <span>em {nomeMes}</span></div>
+          <div className="a-tbl num">{semDia}</div>
         </section>
-      ))}
-      </div>
-      </div>
+      )}
     </main>
   );
 }

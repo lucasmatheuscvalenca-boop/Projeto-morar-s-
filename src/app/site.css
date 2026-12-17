@@ -569,3 +569,11 @@
   .s-dia-texto { margin-top: 12px; }
   .s-dia-texto span { min-height: 1.5em; }
 }
+
+/* a agenda no site: o dia na cor do tipo (compromisso, pagar, receber) */
+.s-item > .s-dnum { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+.s-dnum.ag { background: var(--s-violeta-suave); color: var(--s-violeta-txt); }
+.s-dnum.sai { background: #FBE9EA; color: #C42A30; }
+.s-dnum.entra { background: var(--s-verde-suave); color: var(--s-verde); }
+.s-etq.ag { background: var(--s-violeta-suave); color: var(--s-violeta-txt); }
+.s-num.vermelho { color: #C42A30; }
