@@ -167,7 +167,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     const agora = new Date().toISOString();
     const usuario: Usuario = {
       id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora,
-      acesso: cupom ? { status: "teste", ate: addDays(dia, Math.max(CUPOM_DIAS, v.diasGratis)), desde: agora, origem: "cupom", liberadoEm: dia } : direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: "convite" } : { status: pagar ? "pagar" : "aguardando", desde: agora, origem: cupom ? "cupom" : "site" },
+      acesso: cupom ? { status: "teste", ate: addDays(dia, Math.max(CUPOM_DIAS, v.diasGratis)), desde: agora, origem: "cupom" } : direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: "convite" } : { status: pagar ? "pagar" : "aguardando", desde: agora, origem: cupom ? "cupom" : "site" },
       ...(cupom ? { cupom: cupom.codigo } : {}),
       ...(dados.google ? { google: dados.google } : {}),
     };

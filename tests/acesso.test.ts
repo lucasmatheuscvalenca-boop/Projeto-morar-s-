@@ -72,6 +72,8 @@ describe("cadastro pelo site", () => {
     const r = await L.cadastrar({ nome: "Eva", whatsapp: numero(), senha: "senha-da-eva-1234", convite: codigo }, HOJE);
     assert.equal(r.usuario!.acesso?.status, "teste");
     assert.equal(r.usuario!.acesso?.ate, "2027-01-14");
+    // entrou sozinha: não vai para a lista de "liberada, falta avisar" de quem cuida do app
+    assert.equal(r.usuario!.acesso?.liberadoEm, undefined);
     assert.equal(r.usuario!.acesso?.origem, "convite");
     const de_novo = await L.cadastrar({ nome: "Fred", whatsapp: numero(), senha: "senha-do-fred-123", convite: codigo }, HOJE);
     assert.equal(de_novo.usuario!.acesso?.status, "pagar");
@@ -262,6 +264,8 @@ describe("cupom de presente", () => {
     assert.equal(r.usuario!.acesso?.status, "teste");
     assert.equal(r.usuario!.acesso?.origem, "cupom");
     assert.equal(r.usuario!.acesso?.ate, "2027-01-14");
+    // entrou sozinha: não vai para a lista de "liberada, falta avisar" de quem cuida do app
+    assert.equal(r.usuario!.acesso?.liberadoEm, undefined);
     assert.equal(L.situacao(r.usuario!, HOJE), "liberado");
     assert.equal(r.usuario!.cupom, "liapresente");
     // liberar de novo recomeça o mês a partir desse dia, mesmo com os dias grátis da casa menores
