@@ -474,6 +474,15 @@
 .s-cartao-preco > b { font-size: 16px; color: var(--s-violeta-txt); }
 .s-cartao-preco strong { font-size: clamp(52px, 6vw, 72px); letter-spacing: -0.02em; line-height: 1.02; font-weight: 700; }
 .s-cartao-preco strong small { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--s-ink2); }
+/* a oferta: botão que troca entre anual e mensal, e a garantia */
+.s-oferta .s-sub { font-size: 15px; line-height: 1.45; color: var(--s-ink2); margin-top: 4px; }
+.s-oferta .s-sub b { color: var(--s-ink); }
+.s-troca em { font-style: normal; font-size: 12.5px; font-weight: 700; background: var(--s-verde-suave); color: var(--s-verde); padding: 3px 9px; border-radius: 999px; margin-left: 6px; white-space: nowrap; }
+.s-troca { display: grid; grid-template-columns: 1.5fr 1fr; background: var(--s-bg2); border-radius: 999px; padding: 4px; margin-bottom: 14px; }
+.s-troca button { border: 0; background: none; font: inherit; font-weight: 600; font-size: 15px; min-height: 44px; border-radius: 999px; cursor: pointer; color: var(--s-ink2); }
+.s-troca button[aria-pressed="true"] { background: var(--s-card); color: var(--s-ink); box-shadow: 0 1px 4px rgba(18, 18, 22, 0.14); }
+.s-cartao-preco > p.s-garantia { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--s-verde-suave); color: var(--s-ink); font-size: 14.5px; line-height: 1.4; }
+.s-garantia svg { width: 22px; height: 22px; flex: none; color: var(--s-verde); }
 .s-cartao-preco .s-inclui { grid-template-columns: 1fr; margin: 18px 0 22px; padding-top: 18px; border-top: 1px solid var(--s-linha); gap: 11px; }
 .s-cartao-preco .s-btn { width: 100%; }
 .s-cartao-preco > p { color: var(--s-ink2); font-size: 14px; text-align: center; margin-top: 8px; }

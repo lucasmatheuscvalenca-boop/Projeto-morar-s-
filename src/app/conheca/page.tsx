@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Anel, Logo } from "@/components/Marca";
 import { Carteira } from "@/components/Carteira";
 import { precoTexto, vitrine } from "@/lib/vitrine";
+import { Oferta } from "./Oferta";
 import { Dia } from "./Dia";
 import { Cena } from "./Cena";
 import { Movimento } from "./Movimento";
@@ -62,7 +63,7 @@ function Etiquetas({ itens }: { itens: [keyof typeof TRACOS, string][] }) {
 const Seguro = ({ children }: { children: React.ReactNode }) => <p className="s-seguro"><Ic n="cadeado" />{children}</p>;
 
 export default async function Conheca() {
-  const { preco, diasGratis } = await vitrine();
+  const { preco, anual, diasGratis } = await vitrine();
   const gratis = diasGratis > 0 ? `${diasGratis} dias grátis` : "Comece hoje";
   const temGratis = diasGratis > 0;
   const chamar = temGratis ? "Começar grátis" : "Criar minha conta";
@@ -264,22 +265,26 @@ export default async function Conheca() {
         <section className="s-sec cinza" id="preco">
           <div className="s-dentro">
             <div className="s-preco-um">
-              <div data-ver><h2>Um app, tudo dentro. Um preço só.</h2>
+              <div data-ver><h2>{temGratis ? "Um app, tudo dentro. Um preço só." : "Um app, tudo dentro. Você escolhe como pagar."}</h2>
               <p className="lead">{temGratis ? `Você começa com ${diasGratis} dias grátis, sem cartão. Só paga se quiser continuar.` : "Sem taxa escondida e sem fidelidade. Você tem 7 dias para desistir com o dinheiro de volta."}</p></div>
-              <div className="s-cartao-preco" data-ver>
-                <b>Meu Banqueiro completo</b>
-                <strong className="s-num">R$ {precoTexto(preco)}<small> por mês</small></strong>
-                <ul className="s-inclui">
-                  <li>WhatsApp por texto, áudio e foto</li>
-                  <li>App no celular e no computador</li>
-                  <li>Cartões, parcelas e contas do mês</li>
-                  <li>Avisos antes do vencimento</li>
-                  <li>Leitura do extrato do banco</li>
-                  <li>Sem anúncio e sem venda de dados</li>
-                </ul>
-                <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
-                <p>{temGratis ? "Sem cartão para começar." : "7 dias para testar. Não gostou, devolvemos o dinheiro."}</p>
-              </div>
+              {temGratis ? (
+                <div className="s-cartao-preco" data-ver>
+                  <b>Meu Banqueiro completo</b>
+                  <strong className="s-num">R$ {precoTexto(preco)}<small> por mês</small></strong>
+                  <ul className="s-inclui">
+                    <li>WhatsApp por texto, áudio e foto</li>
+                    <li>App no celular e no computador</li>
+                    <li>Cartões, parcelas e contas do mês</li>
+                    <li>Avisos antes do vencimento</li>
+                    <li>Leitura do extrato do banco</li>
+                    <li>Sem anúncio e sem venda de dados</li>
+                  </ul>
+                  <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
+                  <p>{temGratis ? "Sem cartão para começar." : "7 dias para testar. Não gostou, devolvemos o dinheiro."}</p>
+                </div>
+              ) : (
+                <Oferta mensal={precoTexto(preco)} anual={precoTexto(anual).replace(/,00$/, "")} porMes={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={Math.round((1 - anual / (preco * 12)) * 100)} chamar={chamar} />
+              )}
             </div>
           </div>
         </section>
