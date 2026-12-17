@@ -116,3 +116,29 @@ test("contrato novo vai para o mês em que a comissão cai; guardar num plano so
   r = await runText("desfazer", { source: "whatsapp", today: T });
   assert.equal((await getComputed(T)).doc.metas.find((m) => m.id === 77)!.atual, 1000, "desfazer volta o plano");
 });
+
+test("\"quero guardar 400 por mês\" muda a meta de guardar; não vira conta fixa", async () => {
+  const { runText } = await import("../src/lib/commands");
+  const { getComputed } = await import("../src/lib/repo");
+  const { readDoc } = await import("../src/lib/store");
+  const fixasAntes = (await readDoc()).recurring.length;
+  const ganhos = (await getComputed(T)).c.months.find((m) => m.key === "2026-11")!.ganhos;
+  assert.ok(ganhos > 400);
+  const esperado = Math.ceil((400 / ganhos) * 100 - 1e-9) / 100;
+
+  let r = await runText("quero guardar 400 por mês", { source: "whatsapp", today: T });
+  assert.match(r.reply, /Mudei a sua meta de guardar de 30% para/);
+  let d = await readDoc();
+  assert.equal(d.recurring.length, fixasAntes, "não cria conta fixa");
+  assert.ok(Math.abs(d.settings.metaGuardar - esperado) < 1e-9);
+  assert.ok(ganhos * d.settings.metaGuardar >= 400 - 0.005, "o valor pedido cabe na meta");
+
+  r = await runText("quero guardar 30% por mês", { source: "whatsapp", today: T });
+  assert.match(r.reply, /para \*30%\*/);
+  d = await readDoc();
+  assert.ok(Math.abs(d.settings.metaGuardar - 0.3) < 1e-9);
+
+  r = await runText("quero guardar 99% por mês", { source: "whatsapp", today: T });
+  assert.match(r.reply, /de 1% a 95%/);
+  assert.ok(Math.abs((await readDoc()).settings.metaGuardar - 0.3) < 1e-9);
+});

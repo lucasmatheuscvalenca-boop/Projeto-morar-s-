@@ -29,6 +29,8 @@ export type Intent =
   | { kind: "gastoPrevisto"; descricao: string; valor: number; data: string | null }
   /** Resumo da manhã: outra hora, pausar ou voltar */
   | { kind: "resumoHora"; h: number | null; m: number; pausar: boolean }
+  /** "quero guardar 400 por mês", "quero guardar 20%": muda a meta de guardar (não é conta fixa nem dinheiro já guardado) */
+  | { kind: "metaGuardar"; pct?: number; valor?: number }
   /** Como o banqueiro chama a pessoa */
   | { kind: "apelido"; nome: string }
   /** "cria a categoria Pet" */
@@ -683,6 +685,12 @@ function lerAjustesConversa(f: string, raw: string): Intent | null {
   const t = f.trim().replace(/[.!]+$/, "");
   const ap = t.match(/^(?:pode )?me chama(?:r)? de (.{1,30})$/);
   if (ap) return { kind: "apelido", nome: doOriginal(f, raw.trim(), ap[1]).replace(/[.!]+$/, "") };
+  // a meta de guardar: "quero guardar 400 por mês", "minha meta é poupar 20%"
+  const mg = t.match(/^(?:eu )?(?:(?:quero|queria|vou|preciso|pretendo)(?: comecar a)? |(?:a |minha )?meta(?: do mes)?(?: e| vai ser| agora e)?(?: de)? )?(?:guardar|poupar|economizar|juntar|reservar) (?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?) ?(%|por cento)?(?: reais)?(?: do que (?:entra|ganho|recebo))?( (?:por|todo|ao|a cada|cada) mes| mensais| mensal|\/mes)?$/);
+  if (mg && (mg[2] || mg[3])) {
+    const n = Number(mg[1].replace(/\./g, "").replace(",", "."));
+    if (Number.isFinite(n) && n > 0) return mg[2] ? { kind: "metaGuardar", pct: n } : { kind: "metaGuardar", valor: n };
+  }
   if (/\b(para|pare|parar|pausa|pausar|nao (me )?mand[ae]|desliga)\b.*\bresumo\b/.test(t)) return { kind: "resumoHora", h: null, m: 0, pausar: true };
   if (/\b(volta|voltar|pode voltar|religa|liga de novo)\b.*\bresumo\b/.test(t)) return { kind: "resumoHora", h: null, m: 0, pausar: false };
   const h = t.match(/\bresumo\b.*?\b(?:as|a partir das|la pelas|pelas)?\s*(\d{1,2})(?:h|:|\s*horas?)\s*(\d{2})?\b/);

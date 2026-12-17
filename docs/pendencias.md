@@ -15,7 +15,7 @@ Atualizado em: 17/12/2026
 - [ ] Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro.
 - [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
 - [ ] Aprovar na Meta o modelo de mensagem "acesso liberado".
-- [ ] Decisões A a G do painel da auditoria de 16/12.
+- [ ] Decisões da auditoria de 16/12 que faltam: A (modelo "acesso liberado", em espera) e C (bot para quem esconder o telefone, o Lucas pediu mais explicação). G (plano casal) não vai ser feito.
 - [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
@@ -26,6 +26,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 18/12: decisão E: "quero guardar 400 por mês" na conversa muda a meta de guardar (antes virava conta fixa).
 - [x] 18/12: vibração própria no Android nas notificações; conta nova e pagamento avisam também no WhatsApp de quem cuida do app (só com a janela de 24 horas aberta, sem custo).
 - [x] 17/12: usuário "Teste" apagado pelo Lucas.
 - [x] 17/12: Pix que renova sozinho ligado (o app ligou sozinho, com a mesma conferência do botão da Gestão).

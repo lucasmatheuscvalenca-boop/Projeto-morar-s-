@@ -404,7 +404,7 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
 
-const MUDA = new Set(["faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
+const MUDA = new Set(["faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "metaGuardar", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -1132,6 +1132,23 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         undo,
         month: mes,
       };
+    }
+    case "metaGuardar": {
+      const antes = d.settings.metaGuardar;
+      let nova: number;
+      let conta = "";
+      if (it.pct != null) nova = it.pct / 100;
+      else {
+        const valor = it.valor ?? 0;
+        if (!(cur.ganhos > 0.004)) return `Para guardar ${money(valor)} por mês eu preciso saber quanto entra. Mande o seu ganho (por exemplo: *salário 3000 dia 5*) e peça de novo. Ou diga em porcentagem: *quero guardar 20% por mês*.`;
+        // a meta é uma parte do que entra: arredonda para cima, para o valor pedido caber
+        nova = Math.ceil((valor / cur.ganhos) * 100 - 1e-9) / 100;
+        conta = `Com ${money(cur.ganhos)} entrando em ${monthName(cur.key).toLowerCase()}, guardar ${money(valor)} é ${pct(nova)} do que entra (${money(r2(cur.ganhos * nova))}). `;
+      }
+      if (!(nova >= 0.01) || nova > 0.95) return it.pct != null ? "A meta de guardar vai de 1% a 95% do que entra. Por exemplo: *quero guardar 20% por mês*." : `${conta}Isso passa do que dá para guardar (o máximo é 95% do que entra). Mande um valor menor.`;
+      if (Math.abs(nova - antes) < 0.0005) return `${conta}A sua meta de guardar já é *${pct(nova)}* do que entra.`;
+      d.settings = { ...d.settings, metaGuardar: nova };
+      return `${conta}Mudei a sua meta de guardar de ${pct(antes)} para *${pct(nova)}* do que entra. O livre dos meses já conta com isso.\nPara voltar: *quero guardar ${String(Math.round(antes * 1000) / 10).replace(".", ",")}% por mês*.`;
     }
     case "resumoHora": {
       if (it.h == null) {
