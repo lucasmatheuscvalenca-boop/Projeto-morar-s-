@@ -27,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: site público fala dos extratos de 3 meses no passo 3 ("Mande os extratos, ou só anote") e no bloco "Lê o extrato do banco", aprovado pelo Lucas.
 - 17/12: extratos de 3 meses conferidos com dados fictícios. Corrigido: "saldo Nubank 1200" virava gasto; a comissão que varia era marcada pela média e não pelo que caiu no mês; quem não tem valor fixo ficava sem os ganhos avulsos do mês; o "Livre no mês" da resposta saía atrasado. O começo agora recomenda mandar os extratos, explica o porquê e diz que não é obrigatório.
 - [x] 17/12: WhatsApp das pessoas novas auditado (simulação com rede falsa): quem escrevia para o bot sem ter ligado o número (sem o código, com código vencido ou de outro número) ficava sem resposta; agora recebe uma orientação por dia de como ligar. Número que ninguém cadastrou continua sem resposta.
 - [x] 17/12: erro real de hoje no app (1 vez): pessoa sem acesso liberado abriu a tela inicial e o app tentou montar o mês antes de levar para a tela do acesso. Agora vai direto; e quem acabou de pagar ou de ser liberado não fica barrado pelos 20 segundos da lista guardada.
