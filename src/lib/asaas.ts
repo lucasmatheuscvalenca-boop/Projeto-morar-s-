@@ -4,6 +4,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { anotarPagamento, precoAnualDe, vendaDe } from "./acesso";
 import { addDays, todayISO } from "./dates";
 import { ADMIN, mutateDe, readDocDe, type Cobranca } from "./store";
+import { urlDoApp } from "./config";
 
 const API = "https://api.asaas.com/v3";
 export type Plano = "mensal" | "anual";
@@ -508,4 +509,25 @@ export async function conferirPixAberto(uid: string, hoje = todayISO()): Promise
     if (x.tipo === "primeiro" || x.tipo === "renovacao") mudou = true;
   }
   return mudou;
+}
+
+/**
+ * O Pix que renova sozinho ligado a pedido de quem cuida do app, sem precisar apertar o botão da Gestão.
+ * Faz a mesma conferência do botão (os avisos no Asaas) e liga uma vez só: depois disso, quem manda é o botão.
+ */
+export async function ligarPixPedido(): Promise<"ligado" | "feito" | "sem chave" | { erro: string }> {
+  const d = await readDocDe(ADMIN);
+  if (d.saude?.pixPedidoEm) return "feito";
+  const v = vendaDe(d);
+  if (!v.asaas?.chave) return "sem chave";
+  const marcar = () => mutateDe(ADMIN, (x) => { x.saude = { ...(x.saude ?? {}), pixPedidoEm: new Date().toISOString() }; });
+  if (v.asaas.pixAuto) { await marcar(); return "feito"; }
+  const base = urlDoApp();
+  let erro = "";
+  for (const b of [base, base.includes("://www.") ? base.replace("://www.", "://") : base.replace("://", "://www.")]) {
+    const r = await ligarRenovacao(true, b, "pixAuto");
+    if ("ok" in r) { await marcar(); return "ligado"; }
+    erro = r.erro;
+  }
+  return { erro };
 }

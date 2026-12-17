@@ -179,3 +179,16 @@ describe("mensal por Pix que renova sozinho", () => {
     assert.equal((await cobrancas(L, uid)).length, 0);
   });
 });
+
+test("ligado a pedido: liga uma vez só e depois respeita o botão da Gestão", async () => {
+  const { ligarPixPedido, ligarRenovacao } = await import("../src/lib/asaas");
+  const { readDocDe, mutateDe, ADMIN } = await import("../src/lib/store");
+  process.env.APP_URL = "https://exemplo.test";
+  await mutateDe(ADMIN, (d) => { if (d.venda?.asaas) delete d.venda.asaas.pixAuto; if (d.saude) delete d.saude.pixPedidoEm; });
+  assert.equal(await ligarPixPedido(), "ligado");
+  assert.equal((await readDocDe(ADMIN)).venda?.asaas?.pixAuto, true);
+  await ligarRenovacao(false, "https://exemplo.test", "pixAuto");
+  assert.equal(await ligarPixPedido(), "feito");
+  assert.equal((await readDocDe(ADMIN)).venda?.asaas?.pixAuto, undefined, "desligado na Gestão continua desligado");
+  await ligarRenovacao(true, "https://exemplo.test", "pixAuto");
+});

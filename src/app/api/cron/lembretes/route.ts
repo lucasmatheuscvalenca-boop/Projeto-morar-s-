@@ -5,6 +5,7 @@ import { rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
 import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
+import { pushAll } from "@/lib/push";
 import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
 import { rodarResumoZap, type ResultadoResumo } from "@/lib/resumoZap";
 
@@ -35,6 +36,18 @@ async function handle(req: NextRequest) {
   const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo && situacao(u, hojeDasPessoas) === "liberado").map((u) => u.id)];
   // alarme se o agendador ficou parado (avisa quando volta)
   if (!simular && !forcar) await registrarRodada().catch((e) => registrarErro("lembretes: anotar a rodada", e));
+  // o Pix que renova sozinho, ligado a pedido (uma vez só; ver ligarPixPedido)
+  if (!simular && !forcar && autorizado) {
+    try {
+      const pix = await (await import("@/lib/asaas")).ligarPixPedido();
+      if (pix === "ligado") {
+        console.log("pix que renova sozinho: ligado");
+        await comUsuario(ADMIN, () => pushAll({ title: "Pix que renova sozinho: ligado", body: "Quem escolher o mensal já pode pagar por Pix e autorizar no banco.", url: "/gestao/ajustes", tag: "pix-auto" }));
+      } else if (typeof pix === "object") console.log("pix que renova sozinho: ainda não ligou:", pix.erro);
+    } catch (e) {
+      void registrarErro("pix que renova sozinho: ligar", e);
+    }
+  }
   const rs = [];
   const agenda: string[] = [];
   const resumos: ResultadoResumo[] = [];

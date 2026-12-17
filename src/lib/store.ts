@@ -330,6 +330,8 @@ export interface Doc {
     copiaForaEm?: string;
     /** Quando o GitHub buscou a última cópia trancada (a que fica fora da Vercel). */
     copiaGithubEm?: string;
+    /** O Pix que renova sozinho foi ligado a pedido (uma vez só; depois vale o botão da Gestão). */
+    pixPedidoEm?: string;
     copiaForaFalhou?: boolean;
     /** uso do banco no mês (medido por amostra) e o último aviso dado ao administrador ("2026-12:50") */
     banco?: { usados: number; em: string };
