@@ -71,7 +71,7 @@ export interface TopicoAjuda {
   id: string;
   titulo: string;
   descricao: string;
-  texto: (clt: boolean) => string;
+  texto: (clt: boolean, recebe?: "fixo" | "comissao" | "variavel") => string;
 }
 
 export const TOPICOS: TopicoAjuda[] = [
@@ -91,7 +91,11 @@ export const TOPICOS: TopicoAjuda[] = [
     id: "ganhos",
     titulo: "Ganhos",
     descricao: "recebi, caiu, guardei",
-    texto: (clt) => clt
+    texto: (clt, recebe) => recebe === "variavel"
+      ? "*Ganhos*: caiu dinheiro, me avisa.\n• recebi 300 de um serviço\n• vou receber 800 do Carlos dia 20\n• guardei 1000"
+      : recebe === "comissao" && !clt
+      ? "*Ganhos*: caiu dinheiro, me avisa.\n• recebi o salário\n• recebi 900 do João\n• fechei contrato de 15 mil com a Ana\n• guardei 1000"
+      : clt
       ? "*Ganhos*: caiu dinheiro, me avisa.\n• recebi o salário\n• recebi o VR 760\n• recebi 300 de um extra\n• guardei 1000"
       : "*Ganhos*: caiu dinheiro, me avisa.\n• recebi 900 do Dr. Silva\n• fechei contrato de 15 mil com Dr. Fulano\n• guardei 1000",
   },

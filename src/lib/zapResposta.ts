@@ -169,7 +169,7 @@ export async function responderConversa(cfg: WaEffective, to: string, text: stri
   const doc = await readDoc();
   const admin = (await usuarioAtual()) === ADMIN;
   if (topico) {
-    await sendText(cfg, to, topico.texto(perfilDe(doc.settings, admin) === "clt"));
+    await sendText(cfg, to, topico.texto(perfilDe(doc.settings, admin) === "clt", doc.settings.recebe));
     return true;
   }
   if (tipo === "ajuda") {

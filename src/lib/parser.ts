@@ -292,12 +292,17 @@ const ESTORNO = /\b(estorn\w*|reembols\w*|cashback)\b/;
 const ESTORNO_NAO = /\b(paguei|pagar|pago|mandei|enviei|transferi|devolvi|reembolsei|estornei|pedi|pedir|solicitei|solicitar|vou|vai|cade|quando|falta|faltam|aguardando|esperando)\b/;
 const ehEstorno = (f: string) => ESTORNO.test(f) && !ESTORNO_NAO.test(f) && !/\?/.test(f);
 
+const COMISSAO_QUE_ENTROU = /^(a |minha |uma |a minha )?comiss(ao|oes)\b/;
+const COMISSAO_QUE_SAIU = /\b(paguei|pagar|pago|gastei|dei|mandei|transferi|taxa|corretor|corretora|vendedor|vendedora|garcom)\b/;
+
 function segmentKind(f: string): Kind | null {
   if (RE.guardar.test(f)) return "guardar";
   if (RE.contrato.test(f)) return "contrato";
   if (ehEstorno(f)) return "recebimento";
   if (RE.receber.test(f) && !/\bpaguei\b/.test(f)) return "recebimento";
   if (/\b(fulano|ele|ela|cliente)\b.*\bpagou\b/.test(f) || /\bpagaram\b/.test(f)) return "recebimento";
+  // "comissão de 800 do Pedro", "a comissão do João foi 450": é dinheiro que entra (antes virava gasto)
+  if (COMISSAO_QUE_ENTROU.test(f) && !COMISSAO_QUE_SAIU.test(f)) return "recebimento";
   if (RE.pagar.test(f)) return "pagar";
   if (/\b(gastei|gastar|gasto|comprei|compra|saiu|torrei|almocei|jantei|lanchei|abasteci|tomei|comi|bebi)\b/.test(f)) return "gasto";
   return null;
@@ -475,6 +480,10 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
         const tipo = /\bcashback\b/.test(f) ? "Cashback" : /\breembols/.test(f) ? "Reembolso" : "Estorno";
         const deQue = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, /\b(estorn\w*|reembols\w*|cashback|me|um|uma|o|a|de|do|da|no|na|compra)\b/g], amtSpan);
         return { kind: "recebimento", de: deQue ? `${tipo} (${capitalize(deQue)})` : tipo, valor: amt.valor };
+      }
+      if (COMISSAO_QUE_ENTROU.test(f) && !RE.receber.test(f)) {
+        const quem = clean(original, f, [RE.moeda, RE.datas, RE.meio, /\b(a|minha|uma|comiss(ao|oes)|de|do|da|dos|das|foi|deu|ficou|em)\b/g], amtSpan);
+        return { kind: "recebimento", de: quem || "Comissão", valor: amt.valor };
       }
       const de = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio], amtSpan);
       return { kind: "recebimento", de, valor: amt.valor };

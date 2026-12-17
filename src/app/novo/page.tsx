@@ -3,19 +3,20 @@ import { TopBar } from "@/components/TopBar";
 import { QuickInput } from "@/components/QuickInput";
 import { Section } from "@/components/ui";
 import { todayISO } from "@/lib/dates";
-import { ehCLT } from "@/lib/perfil";
+import { ehCLT, exemploDeReceber } from "@/lib/perfil";
 import { readDoc } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 export default async function Novo() {
   const hoje = todayISO();
-  const clt = await ehCLT((await readDoc()).settings);
+  const s = (await readDoc()).settings;
+  const clt = await ehCLT(s);
   return (
     <main className="wrap">
       <TopBar titulo="Lançar" voltar="/" />
       <div className="card stack">
-        <div className="small muted">Escreva do seu jeito, como numa conversa: “gastei 45,90 no mercado”, “paguei o telefone”, {clt ? "“recebi o salário”" : "“recebi 900 do Dr. Silva”"}, “guardei 1000”.</div>
+        <div className="small muted">Escreva do seu jeito, como numa conversa: “gastei 45,90 no mercado”, “paguei o telefone”, “{exemploDeReceber(s, clt)}”, “guardei 1000”.</div>
         <QuickInput />
       </div>
 

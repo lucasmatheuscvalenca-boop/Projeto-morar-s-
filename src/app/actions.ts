@@ -1,6 +1,6 @@
 "use server";
 
-import { ehCLT } from "@/lib/perfil";
+import { ehCLT, exemploDeReceber } from "@/lib/perfil";
 import { validarBackup } from "@/lib/backup";
 import { umaVezSo } from "@/lib/fila";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "@/lib/comeco";
@@ -800,6 +800,8 @@ export async function conversaAction() {
     novo: d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto),
     /** recebe salário: os exemplos não falam de cliente nem comissão */
     clt: await ehCLT(d.settings),
+    /** o exemplo de "caiu dinheiro" do jeito que a pessoa recebe */
+    exemplo: exemploDeReceber(d.settings, await ehCLT(d.settings)),
     /** os gastos que a pessoa mais repete, para anotar com um toque */
     deSempre: deSempre(d.bills, todayISO()),
     /** começo guiado: em que passo está (null quando não vale ou já terminou) */

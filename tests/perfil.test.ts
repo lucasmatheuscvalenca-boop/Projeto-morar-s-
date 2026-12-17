@@ -124,3 +124,73 @@ test("comissão que muda a cada venda: o contrato fica anotado sem chutar valor,
     assert.equal((await readDoc()).incomes.at(-1)?.valorSistema, 8000);
   });
 });
+
+test("comissão dita sem verbo é dinheiro que entra, não gasto", async () => {
+  const { comUsuario, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const { saveSettings } = await import("../src/lib/repo");
+  const r = await criarUsuario("Caio", "caio", "senha-do-caio");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    await saveSettings({ recebe: "comissao", perfil: "comissao", taxaComissao: 0.07 });
+    for (const frase of ["comissão de 800 do Pedro", "comissão 800 Pedro", "a comissão do Pedro foi 800"]) {
+      const x = await runText(frase, { source: "app", today: T });
+      assert.equal(x.intents[0]?.kind, "recebimento", frase);
+      assert.match(x.reply, /Novo ganho: \*R\$ 800,00\* · Pedro/, frase);
+      await runText("desfazer", { source: "app", today: T });
+    }
+    assert.equal((await readDoc()).bills.length, 0, "nada virou gasto");
+    const paga = await runText("paguei 200 de comissão ao corretor", { source: "app", today: T });
+    assert.notEqual(paga.intents[0]?.kind, "recebimento", "comissão que a pessoa paga continua saindo");
+  });
+});
+
+test("comissão que muda a cada venda: o que caiu preenche o contrato, sem sobrar contrato de R$ 0", async () => {
+  const { comUsuario, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const { saveSettings } = await import("../src/lib/repo");
+  const r = await criarUsuario("Duda", "duda", "senha-da-duda");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    await saveSettings({ recebe: "comissao", perfil: "comissao", taxaComissao: 0 });
+    await runText("fechei contrato de 10 mil com João", { source: "app", today: T });
+    const semValor = await runText("recebi o João", { source: "app", today: T });
+    assert.equal(semValor.changed, false);
+    assert.match(semValor.reply, /Quanto caiu de \*João\*/);
+    const caiu = await runText("recebi 450 do João", { source: "app", today: T });
+    assert.match(caiu.reply, /Recebido de \*João\*: R\$ 450,00, a comissão do contrato de R\$ 10\.000,00/);
+    const joao = (await readDoc()).incomes.filter((i) => i.descricao === "João");
+    assert.equal(joao.length, 1, "um lançamento só");
+    assert.deepEqual([joao[0].month, joao[0].ganhoManual, joao[0].status], ["2026-11", 450, "Recebido"]);
+    await runText("desfazer", { source: "app", today: T });
+    const volta = (await readDoc()).incomes.filter((i) => i.descricao === "João");
+    assert.deepEqual([volta[0].month, volta[0].ganhoManual ?? null, volta[0].status], ["2026-12", null, "Pendente"]);
+    const ajuda = await runText("ajuda", { source: "app", today: T });
+    assert.match(ajuda.reply, /você me diz a comissão quando ela cair/);
+    assert.doesNotMatch(ajuda.reply, /Dr\./);
+  });
+});
+
+test("quem não tem valor fixo: a ajuda e os exemplos não falam de salário", async () => {
+  const { comUsuario } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const { saveSettings } = await import("../src/lib/repo");
+  const { exemploDeReceber } = await import("../src/lib/perfil");
+  const r = await criarUsuario("Enzo", "enzo", "senha-do-enzo");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    await saveSettings({ recebe: "variavel", perfil: "clt" });
+    const ajuda = await runText("ajuda", { source: "app", today: T });
+    assert.doesNotMatch(ajuda.reply, /sal[aá]rio|VR|contrato|Dr\./i);
+    assert.match(ajuda.reply, /recebi 300 de um serviço/);
+    const x = await runText("recebi 300 de um serviço", { source: "app", today: T });
+    assert.match(x.reply, /Novo ganho: \*R\$ 300,00\*/);
+  });
+  assert.equal(exemploDeReceber({ recebe: "variavel" }, true), "recebi 300 de um serviço");
+  assert.equal(exemploDeReceber({}, true), "recebi o salário");
+  assert.equal(exemploDeReceber({}, false), "recebi 900 do Dr. Silva");
+  assert.equal(exemploDeReceber({ recebe: "comissao" }, false), "recebi 900 do João");
+});

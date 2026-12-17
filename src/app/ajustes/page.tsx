@@ -6,7 +6,7 @@ import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayActi
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { Bar, Chip } from "@/components/ui";
-import { AJUDA } from "@/lib/commands";
+import { AJUDA, AJUDA_CLT, AJUDA_SEM_FIXO, AJUDA_VENDAS, AJUDA_VENDAS_MUDA } from "@/lib/commands";
 import { aiState, MODELOS, tetoPorPessoa, waConfig } from "@/lib/config";
 import { formatDate, monthLabel, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
@@ -310,7 +310,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           {waConectado && <MandarResumoForm previa={previaSemana} />}
           <details>
             <summary className="linkbtn">O que posso mandar</summary>
-            <div className="reply" style={{ marginTop: 8 }}>{AJUDA.replace(/[*_]/g, "")}</div>
+            <div className="reply" style={{ marginTop: 8 }}>{(s.recebe === "variavel" ? AJUDA_SEM_FIXO : clt ? AJUDA_CLT : s.recebe === "comissao" ? (s.taxaComissao ? AJUDA_VENDAS : AJUDA_VENDAS_MUDA) : AJUDA).replace(/[*_]/g, "")}</div>
           </details>
         </div>
       </div></details>

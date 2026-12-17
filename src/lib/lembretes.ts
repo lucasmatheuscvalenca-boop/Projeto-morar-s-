@@ -73,6 +73,8 @@ export interface OpcoesLembrete {
   novo?: boolean;
   /** recebe salário (CLT): o lembrete de receber fala do salário, não de clientes */
   clt?: boolean;
+  /** não tem valor fixo: os avisos não pedem salário */
+  semFixo?: boolean;
   /** os dados, para montar as contas do começo do mês que vem (aluguel do dia 1 lembrado no dia 31) */
   ds?: Dataset;
 }
@@ -134,7 +136,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     // Livre no mês: o que entra menos as contas (pagas ou não) e o guardado do mês
     const livre = livreDoMes(m).livre;
     const semGanho = m.ganhos <= 0.004;
-    const faltaGanho = `Ainda não consigo te dizer quanto você tem para gastar: falta ${opcoes.clt ? "o salário" : "o ganho"} deste mês. Mande "salário 3500, cai dia 5" ${ondeAnotar}.`;
+    const faltaGanho = `Ainda não consigo te dizer quanto você tem para gastar: falta ${opcoes.semFixo ? "o que você recebeu" : opcoes.clt ? "o salário" : "o ganho"} deste mês. Mande ${opcoes.semFixo ? '"recebi 300 de um serviço" quando entrar dinheiro,' : '"salário 3500, cai dia 5"'} ${ondeAnotar}.`;
 
     if (janela === ABERTURA) {
       const hojeVence = abertas.filter((a) => a.data <= hoje && !a.previsto);
@@ -360,7 +362,7 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const admin = uid === ADMIN;
   // a janela do resumo da manhã (que pode não ser a das 8h) conta como abertura
   const logica = janela === abertura ? ABERTURA : janela === ABERTURA ? ABERTURA + 1 : janela;
-  const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", ds });
+  const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", semFixo: doc.settings.recebe === "variavel", ds });
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   // sem aparelho com notificação não há o que mandar: sai antes de gravar

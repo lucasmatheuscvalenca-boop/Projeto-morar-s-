@@ -19,7 +19,7 @@ import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regr
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 import { conferirSaldo } from "./saldo";
-import { perfilDe } from "./perfil";
+import { exemploDeReceber, perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
 import { diasAteFim, hojeDoMes, livreDoMes } from "./diaADia";
@@ -98,6 +98,12 @@ export const AJUDA_CLT = AJUDA.replace(
   "recebi 900 do Dr. Silva\nfechei contrato de 15 mil com Dr. Fulano (a comissão entra no mês em que cai)\nguardei 1000",
   "recebi o salário · recebi o VR 760\nrecebi 300 de um extra (bônus, freela, venda)\nguardei 1000",
 ).replace("salário 3500, cai dia 5", "salário 3500, cai dia 5\nVR em dinheiro 700, cai dia 3 (o valor e o dia são os seus)");
+
+/** Quem não tem valor fixo: sem salário nem VR nos exemplos. */
+export const AJUDA_SEM_FIXO = AJUDA_CLT.replace("recebi o salário · recebi o VR 760\nrecebi 300 de um extra (bônus, freela, venda)", "recebi 300 de um serviço\nvou receber 800 do Carlos dia 20 (fica a receber até cair)").replace("salário 3500, cai dia 5\nVR em dinheiro 700, cai dia 3 (o valor e o dia são os seus)\n", "");
+/** Quem escolheu "fixo e comissão" no começo: salário e venda nos exemplos, com nomes comuns. */
+export const AJUDA_VENDAS = AJUDA.replace("recebi 900 do Dr. Silva\nfechei contrato de 15 mil com Dr. Fulano (a comissão entra no mês em que cai)", "recebi o salário · recebi 900 do João\nfechei contrato de 15 mil com a Ana (a comissão entra no mês em que cai)");
+export const AJUDA_VENDAS_MUDA = AJUDA_VENDAS.replace("(a comissão entra no mês em que cai)", "(você me diz a comissão quando ela cair)");
 
 export interface RunResult {
   reply: string;
@@ -679,9 +685,11 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
   const taxa = d.settings.taxaComissao;
   switch (it.kind) {
     case "ajuda":
-      return clt ? AJUDA_CLT : AJUDA;
+      if (d.settings.recebe === "variavel") return AJUDA_SEM_FIXO;
+      if (clt) return AJUDA_CLT;
+      return d.settings.recebe === "comissao" ? (taxa ? AJUDA_VENDAS : AJUDA_VENDAS_MUDA) : AJUDA;
     case "desconhecido":
-      return `Não entendi. Escreva com o valor, do seu jeito: *almocei 32 no japa*, *uber 18*, *paguei a luz*, ${clt ? "*recebi o salário*" : "*recebi 900 do Dr. Silva*"}. Ou pergunte: *quanto gastei esse mês?* Mande *ajuda* para ver mais.`;
+      return `Não entendi. Escreva com o valor, do seu jeito: *almocei 32 no japa*, *uber 18*, *paguei a luz*, *${exemploDeReceber(d.settings, clt)}*. Ou pergunte: *quanto gastei esse mês?* Mande *ajuda* para ver mais.`;
     case "consulta":
       if (it.tipo === "contas") return contasTexto(cur);
       if (it.tipo === "receber") return receberTexto(cur);
@@ -1019,6 +1027,20 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       // dezembro passava para janeiro como "Saldo do mês anterior" (o salário contava duas vezes)
       const doPassado = Boolean(prevHit && doMes && !prevHit.auto && !doMes.auto && fold(prevHit.descricao).trim() === fold(doMes.descricao).trim());
       const hit = doPassado ? null : doMes;
+      // comissão que muda a cada venda: o contrato fica anotado sem valor; o que a pessoa disser que caiu é a comissão dele
+      // (antes o contrato ficava para sempre em R$ 0 e o dinheiro entrava como um ganho solto)
+      const semValor = (v?: MonthView) => (v ? v.incomes.filter((i) => i.tipo === "Comissão" && i.valorSistema != null && i.ganhoManual == null && i.ganho < 0.005 && i.status === "Pendente") : []);
+      const aberto = !hit && it.de ? bestMatch(it.de, [...semValor(cur), ...semValor(c.months.find((v) => v.key === addMonths(cur.key, 1)))], (i) => i.descricao) : null;
+      const abertoBruto = aberto ? d.incomes.find((i) => i.id === aberto.id) : undefined;
+      if (aberto && abertoBruto) {
+        if (it.valor == null) return `Quanto caiu de *${aberto.descricao}*? Mande com o valor: *recebi 450 do ${aberto.descricao}*.`;
+        const original = { ...abertoBruto };
+        const muda = aberto.month !== cur.key;
+        const ordem = d.incomes.filter((x) => x.month === cur.key).reduce((mx, x) => Math.max(mx, x.ordem), 0) + 1;
+        ops.updateIncome(d, aberto.id, { ganhoManual: it.valor, status: "Recebido", valorRecebido: null, ...(muda ? { month: cur.key, ordem, movidoDe: aberto.month } : {}) });
+        const recibo: Recibo = { tipo: "recebido", conta: aberto.descricao, valor: it.valor, cat: "Ganho", data: today, como: "comissão do contrato" };
+        return { line: `Recebido de *${aberto.descricao}*: ${money(it.valor)}, a comissão do contrato de ${money(aberto.valorSistema ?? 0)}.`, undo: [{ op: "restoreIncome", row: original }], month: cur.key, recibo };
+      }
       if (hit) {
         const r = receive(d, hit, it.valor);
         const recibo: Recibo = { tipo: "recebido", conta: hit.descricao, valor: it.valor ?? hit.falta, cat: "Ganho", data: today, como: plain(r.texto).replace(/^R\$ [\d.,]+,?\s*/, "") };
