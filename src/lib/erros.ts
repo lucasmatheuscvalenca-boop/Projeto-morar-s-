@@ -10,6 +10,8 @@ export async function registrarErro(onde: string, e: unknown): Promise<void> {
   const msg = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 300);
   // pedido de quem não está dentro (ou não pode): não é defeito do app e não merece uma gravação por pedido
   if (/^(Entre de novo\.|Sessão encerrada\. Entre de novo\.|Só o administrador pode fazer isto\.|Seu acesso não está liberado\.)$/.test(msg)) return;
+  // tela aberta desde antes de uma atualização: o app recarrega sozinho, não é defeito
+  if (/^Failed to find Server Action/.test(msg)) return;
   try {
     await mutateDe(ADMIN, (d) => {
       const erros = d.saude?.erros ?? [];
