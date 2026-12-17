@@ -1,10 +1,11 @@
-// Primeiros passos de quem acabou de ser liberado: ligar o WhatsApp, pôr o app na tela de início e contar o mês.
+// Primeiros passos de quem acabou de ser liberado: pôr o app na tela do aparelho (o primeiro), ligar o WhatsApp e contar o mês.
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { codigoDoZap, diasRestantes, situacao } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import { InstalarApp } from "@/components/InstalarApp";
 import { TrocarNumero } from "./TrocarNumero";
 import "../site.css";
 
@@ -37,8 +38,12 @@ export default async function BemVindo() {
         <h1>{eu.nome.split(" ")[0]}, seu acesso está liberado.</h1>
         <p>{eu.acesso?.status === "teste" && dias != null ? `Você tem ${dias} dias grátis. ` : ""}Faltam três passos rápidos.</p>
         <ol className="s-lista">
-          <li className={ligado ? "feito" : "agora"}>
-            <span className="n">{ligado ? "✓" : "1"}</span>
+          <li className="agora">
+            <span className="n">1</span>
+            <div><b>Coloque o app na tela do seu aparelho</b><p>Assim ele abre com um toque, como um aplicativo, e os avisos chegam.</p><InstalarApp /></div>
+          </li>
+          <li className={ligado ? "feito" : undefined}>
+            <span className="n">{ligado ? "✓" : "2"}</span>
             <div>
               <b>{ligado ? "WhatsApp ligado" : "Ligue o seu WhatsApp"}</b>
               {ligado ? (
@@ -55,10 +60,6 @@ export default async function BemVindo() {
                 <p>O WhatsApp do Meu Banqueiro ainda está sendo preparado. Enquanto isso, você já pode usar o app.</p>
               )}
             </div>
-          </li>
-          <li>
-            <span className="n">2</span>
-            <div><b>Coloque o app na tela de início</b><p>No iPhone: botão de compartilhar e “Adicionar à Tela de Início”. No Android: menu do navegador e “Instalar app”.</p></div>
           </li>
           <li>
             <span className="n">3</span>

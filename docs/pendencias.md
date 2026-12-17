@@ -27,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: colocar o app na tela do aparelho virou o passo 1 das boas-vindas, com os passos certos para iPhone, iPad, Android e computador (e botão de instalar onde o navegador deixa); convite na primeira tela para quem ainda usa pelo navegador; mesmo guia em Ajustes → Notificações.
 - [x] 17/12: Ajustes: linha da Gestão alinhada com as outras; "Meu cupom de presente" aparece também para quem cuida do app (mandar no WhatsApp, copiar o link); para as pessoas a linha virou "Apagar um mês".
 - [x] 17/12: cupom abre o acesso na hora (1 mês grátis contando do dia do cadastro), sem esperar liberação; quem cuida do app continua recebendo o aviso de quem entrou.
 - [x] 17/12: revisão das novidades. Compromisso antes das 6h10 agora avisa às 21h da véspera (antes prometia avisar no dia e não avisava); contas vencidas deste mês voltam a aparecer no topo da agenda; "Marcar" abre no dia tocado; o botão do Google some dentro do Instagram/Facebook/TikTok (o Google recusa por ali); conta desativada não entra pelo Google.

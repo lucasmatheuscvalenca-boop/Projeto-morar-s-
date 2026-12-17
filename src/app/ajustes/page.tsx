@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { InstalarApp } from "@/components/InstalarApp";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
 import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarMesAction } from "@/app/actions";
@@ -214,12 +215,9 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             {" · "}{dia.proximas.length ? `próximos lembretes: ${dia.proximas.map((h) => `${h}h`).join(", ")}` : "sem mais lembretes hoje"}
             {dia.sem > 0 ? ` · ${dia.sem} ${dia.sem === 1 ? "dia" : "dias"} sem atualizar antes de hoje` : ""}
           </div>
-          <details>
-            <summary className="linkbtn">Como instalar o app no celular</summary>
-            <ol className="steps small">
-              <li><b>Samsung / Android:</b> abra este endereço no Chrome ou Samsung Internet, menu ⋮, <i>Adicionar à tela inicial</i>.</li>
-              <li><b>iPhone:</b> abra no Safari, botão Compartilhar, <i>Adicionar à Tela de Início</i>. Abra pelo ícone e ligue as notificações aqui.</li>
-            </ol>
+          <details id="instalar">
+            <summary className="linkbtn">Como colocar o app na tela do aparelho</summary>
+            <InstalarApp />
           </details>
         </div>
       </div></details>
