@@ -577,3 +577,14 @@
 .s-dnum.entra { background: var(--s-verde-suave); color: var(--s-verde); }
 .s-etq.ag { background: var(--s-violeta-suave); color: var(--s-violeta-txt); }
 .s-num.vermelho { color: #C42A30; }
+
+/* Boas-vindas: a pergunta de como a pessoa recebe */
+.s-renda-lista { display: grid; gap: 10px; margin-top: 24px; }
+.s-renda-op { position: relative; display: grid; gap: 3px; padding: 16px 18px; border-radius: 20px; border: 2px solid var(--s-linha); cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.s-renda-op input { position: absolute; opacity: 0; pointer-events: none; }
+.s-renda-op b { font-size: 17px; letter-spacing: -0.01em; }
+.s-renda-op span { color: var(--s-ink2); font-size: 15px; }
+.s-renda-op.marcada { border-color: var(--s-violeta); background: var(--s-violeta-suave); }
+.s-renda-op:has(input:focus-visible) { outline: 3px solid var(--s-violeta-txt); outline-offset: 3px; }
+.s-renda-mais { margin-top: 4px; }
+.s-renda-nota { margin-top: 14px; font-size: 15px; color: var(--s-ink2); }

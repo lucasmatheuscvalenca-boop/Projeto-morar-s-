@@ -415,8 +415,8 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
                 <option value="comissao">Salário e comissões</option>
               </select>
             </label>
-            {!clt && <label className="field"><span>Comissão sobre o contrato (%)</span><input className="input" name="taxaComissao" inputMode="decimal" defaultValue={String(s.taxaComissao * 100).replace(".", ",")} /></label>}
-            <label className="field"><span>Meta de guardar (%)</span><input className="input" name="metaGuardar" inputMode="decimal" defaultValue={String(s.metaGuardar * 100).replace(".", ",")} /></label>
+            {!clt && <label className="field"><span>Comissão sobre o contrato (%)</span><input className="input" name="taxaComissao" inputMode="decimal" defaultValue={String(Number((s.taxaComissao * 100).toFixed(4))).replace(".", ",")} /></label>}
+            <label className="field"><span>Meta de guardar (%)</span><input className="input" name="metaGuardar" inputMode="decimal" defaultValue={String(Number((s.metaGuardar * 100).toFixed(4))).replace(".", ",")} /></label>
             <label className="field"><span>Reserva: meses de contas</span><input className="input" name="mesesReserva" inputMode="numeric" defaultValue={s.mesesReserva} /></label>
             {!clt && <label className="field"><span>Saldo passa para o mês seguinte após o dia</span><input className="input" name="diaSaldoAnterior" inputMode="numeric" defaultValue={s.diaSaldoAnterior} /></label>}
             <label className="field"><span>Dia que cai o {clt ? "salário" : "fixo"}</span><input className="input" name="diaFixo" inputMode="numeric" defaultValue={s.diaFixo ?? 1} /></label>

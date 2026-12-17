@@ -147,6 +147,8 @@ export interface Settings {
   cartao?: CartaoConfig | null;
   /** Como a pessoa recebe: só salário (CLT) ou salário e comissões. Vazio: administrador = comissões, outras pessoas = CLT. */
   perfil?: "clt" | "comissao";
+  /** O que a pessoa respondeu no começo sobre como recebe (quem não tem valor fixo usa as regras do salário, sem salário cadastrado). */
+  recebe?: "fixo" | "comissao" | "variavel";
   /** Dia em que a pessoa começou a usar o app (ou começou do zero), AAAA-MM-DD. */
   comecoEm?: string;
 }

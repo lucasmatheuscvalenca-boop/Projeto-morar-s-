@@ -497,6 +497,30 @@ export async function saveSettingsAction(f: FormData) {
   done();
 }
 
+/** A pergunta do começo: como a pessoa recebe. Deixa a conta pronta (salário, comissão com a porcentagem dela, ou sem valor fixo). */
+export async function salvarComoRecebeAction(_: { erro?: string } | undefined, f: FormData): Promise<{ erro?: string }> {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return { erro: "Entre de novo." };
+  const recebe = str(f, "recebe");
+  if (recebe !== "fixo" && recebe !== "comissao" && recebe !== "variavel") return { erro: "Escolha uma das opções." };
+  const muda = f.get("muda") === "on";
+  const pct = parseValorCampo(f.get("taxa"));
+  if (recebe === "comissao" && !muda && (pct == null || pct <= 0 || pct > 100)) return { erro: "Escreva a sua porcentagem (por exemplo 5) ou marque que ela muda a cada venda." };
+  await saveSettings({
+    recebe,
+    perfil: recebe === "comissao" ? "comissao" : "clt",
+    // porcentagem que muda a cada venda: fica zero, e a pessoa diz quanto recebeu em cada uma
+    ...(recebe === "comissao" ? { taxaComissao: muda ? 0 : (pct as number) / 100 } : {}),
+  });
+  if (uid !== ADMIN)
+    await mutateDe(ADMIN, (d) => {
+      const u = (d.usuarios ?? []).find((x) => x.id === uid);
+      if (u) delete u.perguntarRenda;
+    });
+  done();
+  redirect("/bem-vindo");
+}
+
 export async function setThemeAction(f: FormData) {
   const t = str(f, "tema");
   if (!THEMES.some((x) => x.id === t)) return;

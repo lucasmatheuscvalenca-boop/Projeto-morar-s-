@@ -67,6 +67,8 @@ export interface Usuario {
   ativo: boolean;
   /** Sobe quando a senha muda ou a pessoa é desativada: derruba as sessões antigas. */
   versao: number;
+  /** Conta nova que ainda não respondeu como recebe: o app pergunta antes de abrir. */
+  perguntarRenda?: boolean;
   /** Tem Face ID/digital ativado em algum aparelho (para mostrar o botão na entrada). */
   temPasskey?: boolean;
   /** O WhatsApp da pessoa (só números, com 55): as mensagens desse número vão para os dados dela. */

@@ -1450,6 +1450,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       ops.ensureMonth(d, mesRecebe);
       const undo = ops.addIncome(d, { month: mesRecebe, descricao: it.cliente, tipo: "Comissão", valorSistema: it.valor, ganhoManual: null, status: "Pendente", valorRecebido: null, obs: null });
       const dia = d.settings.diaComissao ?? 15;
+      // a porcentagem dela muda a cada venda: o app não chuta, ela diz quanto caiu
+      if (!taxa) return { line: `Contrato: *${it.cliente}* · ${money(it.valor)}\nComo a sua comissão muda a cada venda, me diga o valor quando cair: *recebi 450 do ${it.cliente}*.`, undo, month: cur.key };
       return { line: `Contrato: *${it.cliente}* · ${money(it.valor)}\nComissão prevista ${money(r2(it.valor * taxa))}, cai dia ${dia} de ${monthName(mesRecebe).toLowerCase()}.`, undo, month: cur.key };
     }
   }

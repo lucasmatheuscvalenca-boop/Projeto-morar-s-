@@ -522,3 +522,14 @@ test("o presente leva o nome da dona do cupom, mesmo se foi criado com o nome de
   assert.equal(cupomVale(v, "lucas2", pessoas)?.nome, "Maria Clara", "o link já enviado passa a mostrar o nome dela");
   assert.equal(cupomVale(v, "lucas2")?.nome, "Lucas", "sem a lista das pessoas nada muda no que está guardado");
 });
+
+test("conta criada pelo site nasce com a pergunta de como a pessoa recebe pendente", async () => {
+  const { cadastrar } = await import("../src/lib/usuarios");
+  const { mutateDe, ADMIN } = await import("../src/lib/store");
+  await mutateDe(ADMIN, (d) => {
+    d.venda = { ...(d.venda ?? {}), cupons: [...(d.venda?.cupons ?? []), { codigo: "perguntateste", de: ADMIN, nome: "Teste", criadoEm: "2026-12-01T12:00:00.000Z", usos: [] }] } as never;
+  });
+  const r = await cadastrar({ nome: "Heitor Pergunta", whatsapp: "81 98888-1234", senha: "senha-forte-123", cupom: "perguntateste" } as never);
+  assert.ok(r.usuario, r.erro);
+  assert.equal(r.usuario!.perguntarRenda, true);
+});

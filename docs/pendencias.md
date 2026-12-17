@@ -27,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: conta nova começa com uma pergunta só, "como você recebe?" (salário fixo, fixo e comissão, sem valor fixo), e o app já se arruma sozinho; quem tem comissão escreve a porcentagem ou marca que ela muda a cada venda. Quem já usava não é perguntado.
 - [x] 17/12: o presente leva o nome da dona do cupom: um cupom de pessoa criado com outro nome passa a mostrar o nome dela, inclusive nos links já enviados.
 - [x] 17/12: tela aberta desde antes de uma atualização (aconteceu na entrada em 10/12, 18 tentativas seguidas) agora abre a versão nova sozinha, em vez de prender a pessoa numa tela de erro; isso deixou de contar como erro na Saúde.
 - [x] 17/12: Ajustes das pessoas enxugado: saiu "Apagar um mês" (fica só para quem cuida do app) e "Backup" virou "Meus dados" (só baixar, sem restaurar nem termos técnicos).

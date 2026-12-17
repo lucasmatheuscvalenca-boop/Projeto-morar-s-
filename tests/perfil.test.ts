@@ -106,3 +106,21 @@ test("pessoa que recebe fixo e comissão com outra porcentagem: o contrato rende
   // a porcentagem de quem cuida do app continua a dele
   assert.equal((await readDoc()).settings.taxaComissao, 0.1);
 });
+
+test("comissão que muda a cada venda: o contrato fica anotado sem chutar valor, e a pessoa diz quanto caiu", async () => {
+  const { comUsuario, readDoc, mutate } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario("Gabi Teste", "gabiteste", "senha-da-gabi");
+  assert.ok(r.usuario, r.erro);
+  await comUsuario(r.usuario!.id, async () => {
+    await mutate((d) => {
+      d.settings = { ...d.settings, perfil: "comissao", recebe: "comissao", taxaComissao: 0 };
+    });
+    const c = await runText("fechei contrato de 8 mil com Dr. Variado", { source: "app", today: T });
+    assert.ok(c.changed, c.reply);
+    assert.match(c.reply, /muda a cada venda/);
+    assert.doesNotMatch(c.reply, /prevista R\$ 0/);
+    assert.equal((await readDoc()).incomes.at(-1)?.valorSistema, 8000);
+  });
+});

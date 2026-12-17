@@ -7,6 +7,7 @@ import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { InstalarApp } from "@/components/InstalarApp";
 import { TrocarNumero } from "./TrocarNumero";
+import { ComoRecebe } from "./ComoRecebe";
 import "../site.css";
 
 export const metadata = { title: "Bem-vindo · Meu Banqueiro" };
@@ -26,6 +27,18 @@ export default async function BemVindo() {
   if (!eu) redirect("/");
   const hoje = todayISO();
   if (situacao(eu, hoje) !== "liberado") redirect("/acesso");
+  // conta nova: antes de tudo, como a pessoa recebe (para o app já nascer do jeito dela)
+  if (eu.perguntarRenda)
+    return (
+      <div className="site s-meio">
+        <main className="s-cartao">
+          <Logo altura={28} />
+          <h1>{eu.nome.split(" ")[0]}, como você recebe?</h1>
+          <p>Uma pergunta só, para o Meu Banqueiro já começar do seu jeito. Dá para mudar depois em Ajustes.</p>
+          <ComoRecebe />
+        </main>
+      </div>
+    );
   const ligado = Boolean(eu.whatsapp);
   const bot = (admin.whatsapp.displayNumber ?? "").replace(/\D/g, "");
   const codigo = !ligado && bot ? await codigoDoZap(uid) : null;
