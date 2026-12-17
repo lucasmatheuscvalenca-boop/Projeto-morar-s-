@@ -12,7 +12,6 @@ Atualizado em: 17/12/2026
 - [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
 - [ ] Decidir o plano da Vercel antes do fim de dezembro (o grátis é só para uso pessoal, sem cobrança de clientes).
 - [ ] Trocar a chave de testes do Asaas (a que foi colada no chat).
-- [ ] Apagar o usuário "Teste" na Gestão.
 - [ ] Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro.
 - [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
 - [ ] Aprovar na Meta o modelo de mensagem "acesso liberado".
@@ -28,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: usuário "Teste" apagado pelo Lucas.
 - [x] 17/12: Pix que renova sozinho ligado (o app ligou sozinho, com a mesma conferência do botão da Gestão).
 - [x] 17/12: e-mail de contato do Meu Banqueiro criado e registrado nos Termos, na Privacidade e em "Esqueci a senha" (o endereço fica guardado na Vercel, fora do código).
 - [x] 16/12: chave Pix cadastrada no Asaas (o que faltava para o Pix que renova sozinho).
