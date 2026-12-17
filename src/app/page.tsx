@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, listarUsuarios, usuarioAtual } from "@/lib/store";
 import { InstalarAviso } from "@/components/InstalarApp";
 import { monthKeyOf, todayISO } from "@/lib/dates";
+import { situacaoAtual } from "@/lib/acesso";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export default async function Inicio() {
   // (a lista das pessoas fica guardada por alguns segundos; antes de mandar alguém de volta, confere a de agora)
   const falta = async (fresco: boolean) => Boolean((await listarUsuarios(fresco)).find((u) => u.id === uid)?.perguntarRenda);
   if (uid !== ADMIN && uid !== BLOQUEADO && (await falta(false)) && (await falta(true))) redirect("/bem-vindo");
+  // sem acesso liberado: a tela do acesso (sem montar o mês, que tentaria gravar e daria erro)
+  if (uid !== ADMIN && uid !== BLOQUEADO && (await situacaoAtual()) !== "liberado") redirect("/acesso");
   return (
     <main className="wrap largo">
       <InstalarAviso />

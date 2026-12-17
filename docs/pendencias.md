@@ -27,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: erro real de hoje no app (1 vez): pessoa sem acesso liberado abriu a tela inicial e o app tentou montar o mês antes de levar para a tela do acesso. Agora vai direto; e quem acabou de pagar ou de ser liberado não fica barrado pelos 20 segundos da lista guardada.
 - [x] 17/12: auditoria das formas de receber (4 pessoas de mentira, do cadastro a todas as telas). Corrigido: "comissão de 800 do Pedro" virava gasto, agora é ganho; com comissão que muda a cada venda, o valor que caiu preenche o contrato (antes sobrava um contrato de R$ 0); ajuda, dicas e avisos com exemplos de cada forma de receber (sem "salário" para quem não tem fixo).
 - [x] 17/12: conta nova começa com uma pergunta só, "como você recebe?" (salário fixo, fixo e comissão, sem valor fixo), e o app já se arruma sozinho; quem tem comissão escreve a porcentagem ou marca que ela muda a cada venda. Quem já usava não é perguntado.
 - [x] 17/12: o presente leva o nome da dona do cupom: um cupom de pessoa criado com outro nome passa a mostrar o nome dela, inclusive nos links já enviados.

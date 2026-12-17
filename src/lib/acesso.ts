@@ -123,7 +123,12 @@ export async function situacaoAtual(hoje = todayISO()): Promise<Situacao> {
 export async function situacaoDe(uid: string, hoje = todayISO()): Promise<Situacao> {
   if (uid === ADMIN) return "liberado";
   const u = (await listarUsuarios()).find((x) => x.id === uid);
-  return u ? situacao(u, hoje) : "liberado";
+  const s = u ? situacao(u, hoje) : "liberado";
+  if (s === "liberado") return s;
+  // a lista das pessoas fica guardada por alguns segundos: antes de barrar alguém (que pode ter acabado
+  // de pagar ou de ser liberado), confere a de agora
+  const agora = (await listarUsuarios(true)).find((x) => x.id === uid);
+  return agora ? situacao(agora, hoje) : "liberado";
 }
 
 // ───────── o que o administrador faz ─────────

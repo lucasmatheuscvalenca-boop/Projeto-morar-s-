@@ -533,3 +533,17 @@ test("conta criada pelo site nasce com a pergunta de como a pessoa recebe penden
   assert.ok(r.usuario, r.erro);
   assert.equal(r.usuario!.perguntarRenda, true);
 });
+
+test("quem acabou de ser liberado não fica barrado pela lista guardada", async () => {
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { mutateDe, ADMIN, listarUsuarios } = await import("../src/lib/store");
+  const { situacaoDe } = await import("../src/lib/acesso");
+  const r = await criarUsuario("Rui", "ruiteste", "senha-do-rui");
+  assert.ok(r.usuario, r.erro);
+  const id = r.usuario!.id;
+  await mutateDe(ADMIN, (d) => { d.usuarios!.find((u) => u.id === id)!.acesso = { desde: "2026-12-01T12:00:00.000Z", origem: "site", status: "pagar" }; });
+  await listarUsuarios(true); // a lista guardada diz "falta pagar"
+  assert.equal(await situacaoDe(id, "2026-12-17"), "vencido");
+  await mutateDe(ADMIN, (d) => { d.usuarios!.find((u) => u.id === id)!.acesso = { desde: "2026-12-01T12:00:00.000Z", origem: "site", status: "cortesia" }; });
+  assert.equal(await situacaoDe(id, "2026-12-17"), "liberado", "vale a lista de agora");
+});

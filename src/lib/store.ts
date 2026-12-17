@@ -1076,7 +1076,11 @@ export async function mutate<T>(fn: (doc: Doc) => T | Promise<T>): Promise<T> {
     if (u?.acesso) {
       const { situacao } = await import("./acesso");
       const { todayISO } = await import("./dates");
-      if (situacao(u, todayISO()) !== "liberado") throw new Error(ACESSO_PARADO);
+      if (situacao(u, todayISO()) !== "liberado") {
+        // pode ter acabado de pagar ou de ser liberado: confere a lista de agora antes de barrar
+        const agora = (await listarUsuarios(true)).find((x) => x.id === uid);
+        if (agora?.acesso && situacao(agora, todayISO()) !== "liberado") throw new Error(ACESSO_PARADO);
+      }
     }
   }
   return mutateDe(uid, fn);
