@@ -76,7 +76,7 @@ export default async function BemVindo() {
           </li>
           <li>
             <span className="n">3</span>
-            <div><b>Conte o seu mês</b><p>O banqueiro faz 4 perguntas: o que você recebe, o que paga todo mês, o cartão e o saldo. Dá para responder pelo WhatsApp ou pelo app.</p><Link href="/" className={ligado ? "s-btn cheio" : "s-btn claro"}>Abrir o app</Link></div>
+            <div><b>Comece pelos extratos (recomendado)</b><p>Mande os extratos dos últimos 3 meses do seu banco, pelo WhatsApp ou pelo app. Com eles o banqueiro acha sozinho o que entra e o que sai todo mês, e você não precisa cadastrar conta por conta.</p><p>Não é obrigatório: se preferir, comece só anotando os gastos do dia e cadastre o resto aos poucos.</p><Link href="/" className={ligado ? "s-btn cheio" : "s-btn claro"}>Abrir o app</Link></div>
           </li>
         </ol>
       </main>

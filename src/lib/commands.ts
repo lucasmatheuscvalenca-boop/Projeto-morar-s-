@@ -1990,6 +1990,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   let posGastos = "";
   let linhaDuvidasPos = "";
   let linhaRecebidos = "";
+  let linhaAvulsos = "";
   if (gruposExtrato) {
     const grupos = gruposExtrato;
     const agora = new Date().toISOString();
@@ -2088,22 +2089,39 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       return mutate((d) => {
         const mesHoje = monthKeyOf(today);
         const nomes: string[] = [];
+        const avulsos: string[] = [];
         const undoR: UndoOp[] = [];
         const abertos = d.incomes.filter((i) => i.month === mesHoje && i.tipo === "Fixo" && !i.auto && i.status !== "Recebido");
         for (const g of prep.recebidos) {
           const alvo = nomeBeneficio(g.nome) ?? (g.natureza === "salario" ? "Salário" : g.nome);
           const inc = abertos.find((i) => fold(i.descricao).trim() === fold(alvo).trim()) ?? bestMatch(g.nome, abertos, (i) => i.descricao);
-          if (!inc || nomes.includes(inc.descricao)) continue;
-          undoR.push(...ops.updateIncome(d, inc.id, { status: "Recebido", valorRecebido: null }));
-          nomes.push(inc.descricao);
+          const doMes = g.ocorrencias.filter((o) => o.data.startsWith(mesHoje) && o.valor > 0);
+          if (inc && !nomes.includes(inc.descricao)) {
+            // o que caiu de verdade este mês (comissão e salário mudam): vale o valor do extrato, não a média
+            const caiu = r2(doMes.reduce((t, o) => t + o.valor, 0));
+            const mudou = caiu > 0 && Math.abs(caiu - (inc.ganhoManual ?? 0)) > 0.005;
+            undoR.push(...ops.updateIncome(d, inc.id, { status: "Recebido", valorRecebido: null, ...(mudou ? { ganhoManual: caiu } : {}) }));
+            nomes.push(mudou ? `${inc.descricao} (${money(caiu)})` : inc.descricao);
+            continue;
+          }
+          if (inc) continue;
+          // quem não tem valor fixo (ou vive de comissão): o que entrou este mês e não se repete também é ganho do mês
+          const umaVez = new Set(g.ocorrencias.map((o) => o.data.slice(0, 7))).size < 2;
+          if (!umaVez || !(d.settings.recebe === "variavel" || d.settings.recebe === "comissao") || /\b(estorn|reembols|devolu|cashback)/.test(fold(g.nome))) continue;
+          for (const o of doMes) {
+            if (d.incomes.some((i) => i.month === mesHoje && !i.auto && Math.abs((i.ganhoManual ?? 0) - o.valor) < 0.006)) continue;
+            undoR.push(...ops.addIncome(d, { month: mesHoje, descricao: g.nome, tipo: "Outro", valorSistema: null, ganhoManual: o.valor, status: "Recebido", valorRecebido: null, obs: "Do extrato" }));
+            avulsos.push(`${g.nome} ${money(o.valor)} (${o.data.slice(8, 10)}/${o.data.slice(5, 7)})`);
+          }
         }
-        if (undoR.length) ops.log(d, opts.source, `Extrato: recebidos em ${monthName(mesHoje).toLowerCase()}: ${nomes.join(", ")}`, undoR);
+        if (undoR.length) ops.log(d, opts.source, `Extrato: recebidos em ${monthName(mesHoje).toLowerCase()}: ${[...nomes, ...avulsos].join(", ")}`, undoR);
+        if (avulsos.length) linhaAvulsos = `Também entrou este mês e eu anotei como recebido:\n${avulsos.slice(0, 10).map((x) => `• ${x}`).join("\n")}${avulsos.length > 10 ? `\n… e mais ${avulsos.length - 10}` : ""}`;
         return nomes;
       });
     };
     const marcarPagas = async () => {
       const recebidos = await marcarRecebidos();
-      if (recebidos.length) linhaRecebidos = `Marquei como recebido este mês: ${recebidos.map(nomeCurto).join(", ")}.`;
+      linhaRecebidos = [recebidos.length ? `Marquei como recebido este mês: ${recebidos.map(nomeCurto).join(", ")}.` : "", linhaAvulsos].filter(Boolean).join("\n\n");
       if (!prep.pagas.length) return [] as string[];
       return mutate((d) => {
         const mesHoje = monthKeyOf(today);
@@ -2132,10 +2150,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           : prep.meses.length === 1
             ? `Li o extrato de ${listaMeses(prep.meses)}. Para eu achar as contas e os ganhos que se repetem todo mês, mande também os extratos dos meses anteriores (os últimos 3 é o ideal).`
             : `Li os extratos de ${listaMeses(prep.meses)}. ${prep.ja.length ? `O que se repete já estava cadastrado: ${prep.ja.slice(0, 8).join(", ")}.` : "Não achei contas nem ganhos que se repetem todo mês."} Se faltou alguma conta, escreva, por exemplo: *aluguel 1200 dia 5*.`;
-      const livreAgora = prep.gastos ? await readDoc().then((d) => { const c = computeAll(datasetOf(d), today); const cur = c.overview.atual ?? c.months[c.months.length - 1]; return cur ? livreTexto(cur, today) : ""; }) : "";
+      const livreAgora = prep.gastos || linhaAvulsos ? await readDoc().then((d) => { const c = computeAll(datasetOf(d), today); const cur = c.overview.atual ?? c.months[c.months.length - 1]; return cur ? livreTexto(cur, today) : ""; }) : "";
       const tudo = [reply, extra, livreAgora, linhaDuvidas || (prep.meses.length ? CONFERIR_SALDO : "")].filter(Boolean).join("\n\n");
       await registrar(tudo);
-      return { reply: tudo, changed: Boolean(prep.gastos || pagas.length), headline: prep.gastos ? `Lançou ${prep.gastos} do extrato` : "", intents: [], claude: viaClaude };
+      return { reply: tudo, changed: Boolean(prep.gastos || pagas.length || linhaAvulsos), headline: prep.gastos ? `Lançou ${prep.gastos} do extrato` : "", intents: [], claude: viaClaude };
     }
     posMarcar = marcarPagas;
     posGastos = linhaGastos;
@@ -2214,6 +2232,12 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (linhaRecebidos) posfacio = `${posfacio ? `${posfacio}\n\n` : ""}${linhaRecebidos}`;
     posfacio = `${posfacio ? `${posfacio}\n\n` : ""}${CONFERIR_SALDO}`;
     if (linhaDuvidasPos) posfacio = `${posfacio}\n\n${linhaDuvidasPos}`;
+    // o que o extrato mostrou que caiu pode mudar o livre (valor real da comissão, ganho que só entrou este mês): o rodapé usa a conta de agora
+    if (out.fm) {
+      const chave = out.fm.key;
+      const agora = computeAll(datasetOf(await readDoc()), today).months.find((v) => v.key === chave);
+      if (agora) out.fm = agora;
+    }
   }
   if (vrDoExtrato) {
     // o VR veio do extrato: o valor e o dia precisam ser confirmados por ela

@@ -183,3 +183,50 @@ test("Depois do extrato, a conversa confere o que montou: 'tira o 2' tira, 'sim'
     assert.doesNotMatch(outro.reply, /Fechado/);
   });
 });
+
+test("extrato de quem não tem valor fixo: o que entrou este mês vira ganho, e a comissão fica com o valor que caiu de verdade", async () => {
+  const { comUsuario, readDoc } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  const { saveSettings } = await import("../src/lib/repo");
+  const HOJE = "2026-12-17";
+  const AUTONOMO = [
+    "03/10 PIX RECEBIDO MARIA SOUZA 300,00 C", "09/10 PIX RECEBIDO JOAO LIMA 450,00 C", "10/10 PIX ENVIADO IMOBILIARIA MODELO -900,00", "15/10 DEBITO AUTOMATICO NET INTERNET -99,90",
+    "04/11 PIX RECEBIDO ANA REIS 620,00 C", "18/11 PIX RECEBIDO JOAO LIMA 500,00 C", "10/11 PIX ENVIADO IMOBILIARIA MODELO -900,00", "15/11 DEBITO AUTOMATICO NET INTERNET -99,90",
+    "02/12 PIX RECEBIDO PEDRO ALVES 700,00 C", "12/12 PIX RECEBIDO JOAO LIMA 480,00 C", "10/12 PIX ENVIADO IMOBILIARIA MODELO -900,00", "15/12 DEBITO AUTOMATICO NET INTERNET -99,90",
+  ].join("\n");
+  const a = await criarUsuario("Auto", "autonomo", "senha-do-auto");
+  assert.ok(a.usuario, a.erro);
+  await comUsuario(a.usuario!.id, async () => {
+    await saveSettings({ recebe: "variavel", perfil: "clt" });
+    const r = await runText(AUTONOMO, { source: "whatsapp", today: HOJE });
+    assert.match(r.reply, /Também entrou este mês e eu anotei como recebido:\n• Pedro alves R\$ 700,00 \(02\/12\)/);
+    assert.match(r.reply, /Livre no mês: \*R\$ 180,10\*/, "o livre da resposta já conta o que entrou");
+    const d = await readDoc();
+    assert.ok(d.incomes.some((i) => i.month === "2026-12" && i.descricao === "Pedro alves" && i.ganhoManual === 700 && i.status === "Recebido"));
+    assert.ok(!d.incomes.some((i) => /maria|ana reis/i.test(i.descricao)), "o que entrou em meses passados não é lançado");
+    const de_novo = await runText(AUTONOMO, { source: "whatsapp", today: HOJE });
+    assert.equal((await readDoc()).incomes.filter((i) => i.descricao === "Pedro alves").length, 1, "mandar de novo não lança duas vezes");
+    assert.doesNotMatch(de_novo.reply, /Também entrou/);
+  });
+  const VENDEDOR = [
+    "05/10 PIX RECEBIDO LOJA EXEMPLO SALARIO 2.000,00 C", "15/10 PIX RECEBIDO LOJA EXEMPLO COMISSAO 850,00 C", "10/10 PIX ENVIADO IMOBILIARIA MODELO -900,00",
+    "05/11 PIX RECEBIDO LOJA EXEMPLO SALARIO 2.000,00 C", "16/11 PIX RECEBIDO LOJA EXEMPLO COMISSAO 1.420,00 C", "10/11 PIX ENVIADO IMOBILIARIA MODELO -900,00",
+    "05/12 PIX RECEBIDO LOJA EXEMPLO SALARIO 2.000,00 C", "15/12 PIX RECEBIDO LOJA EXEMPLO COMISSAO 610,00 C", "10/12 PIX ENVIADO IMOBILIARIA MODELO -900,00",
+  ].join("\n");
+  const v = await criarUsuario("Vende", "vendedor", "senha-do-vende");
+  assert.ok(v.usuario, v.erro);
+  await comUsuario(v.usuario!.id, async () => {
+    await saveSettings({ recebe: "comissao", perfil: "comissao", taxaComissao: 0 });
+    await runText(VENDEDOR, { source: "whatsapp", today: HOJE });
+    const com = (await readDoc()).incomes.find((i) => i.month === "2026-12" && /comissao/i.test(i.descricao));
+    assert.equal(com?.ganhoManual, 610, "dezembro fica com os 610 que caíram, não com a média dos 3 meses");
+    assert.equal(com?.status, "Recebido");
+  });
+});
+
+test("saldo de um banco só é conferência, não gasto", async () => {
+  const { saldoPorBanco } = await import("../src/lib/bancos");
+  assert.deepEqual(saldoPorBanco("saldo Nubank 1200")?.map((b) => b.valor), [1200]);
+  assert.equal(saldoPorBanco("saldo mercado 1200"), null, "o que não é banco conhecido segue como antes");
+});

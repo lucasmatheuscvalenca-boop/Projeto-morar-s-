@@ -24,7 +24,7 @@ export function passosDoComeco(d: Pick<Doc, "extrato" | "recurring" | "revisaoEx
     {
       chave: "extratos",
       texto: "Mandar os extratos dos últimos 3 meses",
-      pedido: "Mande aqui os extratos dos últimos 3 meses de cada banco que você usa (PDF, print ou o texto copiado do app do banco). Eu acho o que entra e o que sai todo mês.",
+      pedido: "O jeito mais fácil de começar é mandar aqui os extratos dos últimos 3 meses de cada banco que você usa (PDF, print ou o texto copiado do app do banco). Com eles eu acho sozinho o que entra e o que sai todo mês, e você não precisa cadastrar conta por conta. Não é obrigatório: se preferir, é só ir anotando, por exemplo *gastei 30 no almoço*.",
       modelo: "",
       ok: extratos,
     },

@@ -37,7 +37,8 @@ export function saldoPorBanco(texto: string): { nome: string; valor: number }[] 
   if (!m) return null;
   // vírgula com espaço (ou antes de letra) separa bancos; "1.090,50" é decimal
   const partes = m[1].split(/\s*;\s*|,\s+|,(?=[a-z])|\s+e\s+|\s*\n\s*/).map((p) => p.trim()).filter(Boolean);
-  if (partes.length < 2) return null;
+  // um banco só vale quando é um banco conhecido ("saldo Nubank 1200"); antes isso virava um gasto de 1.200
+  if (partes.length < 1) return null;
   const out: { nome: string; valor: number }[] = [];
   for (const p of partes) {
     const a = p.match(PAR_NOME_VALOR);
@@ -45,6 +46,7 @@ export function saldoPorBanco(texto: string): { nome: string; valor: number }[] 
     const nome = a ? a[1] : b?.[2];
     const valorTxt = a ? a[2] : b?.[1];
     if (!nome || valorTxt == null) return null;
+    if (partes.length === 1 && !bancoConhecido(nome)) return null;
     const abs = parseValor(valorTxt.replace(/^-|r\$\s*/g, ""));
     if (abs == null || !Number.isFinite(abs)) return null;
     const valor = valorTxt.trim().startsWith("-") ? -abs : abs;
