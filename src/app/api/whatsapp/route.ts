@@ -231,6 +231,45 @@ async function postWa(req: NextRequest) {
       });
   }
 
+  // Quem se cadastrou e escreve sem ter ligado o WhatsApp (sem o código, com o código vencido, ou de outro número):
+  // em vez do silêncio (parece que o bot não funciona), uma orientação por dia, na janela aberta pela própria pessoa.
+  if (parados.length) {
+    const { codigoNaMensagem } = await import("@/lib/acesso");
+    const abertos = (await listarUsuarios()).filter((u) => u.ativo && !u.whatsapp && situacao(u, hoje) === "liberado");
+    const orientar = new Map<string, { para: string; texto: string }>();
+    for (const x of parados) {
+      const codigo = x.m.text ? codigoNaMensagem(x.m.text) : null;
+      const doNumero = abertos.find((u) => u.zapPedido && sameNumber(u.zapPedido, x.m.from));
+      const doCodigo = codigo ? abertos.find((u) => u.zapCodigo?.codigo === codigo) : undefined;
+      if (doNumero)
+        orientar.set(doNumero.id, {
+          para: x.m.from,
+          texto: `${codigo ? "Esse código já venceu ou não é o mais novo." : "Achei o seu cadastro, mas falta ligar este número a ele."} Abra ${urlDoApp()}/bem-vindo, toque em *Abrir o WhatsApp* e envie a mensagem que já vem pronta (ela leva um código que vale 30 minutos).`,
+        });
+      else if (doCodigo)
+        orientar.set(doCodigo.id, {
+          para: x.m.from,
+          texto: `Esse código é de um cadastro feito com outro número de WhatsApp. Envie a mensagem pelo número que você colocou no cadastro, ou troque o número em ${urlDoApp()}/bem-vindo (em *O número está errado? Trocar*) e mande de novo.`,
+        });
+    }
+    if (orientar.size)
+      after(async () => {
+        for (const [id, o] of orientar) {
+          try {
+            const chave = `ligarzap:${hoje}`;
+            const primeira = await mutateDe(id, (d) => {
+              if (d.sent.includes(chave)) return false;
+              d.sent = trimTail([...d.sent, chave], 500);
+              return true;
+            });
+            if (primeira) await sendText(cfg, o.para, o.texto);
+          } catch (e) {
+            await registrarErro("whatsapp: orientar a ligar o número", e);
+          }
+        }
+      });
+  }
+
   // Responde 200 na hora (a Meta reenvia se demorar) e processa logo depois, nos dados de quem mandou
   if (msgs.length)
     after(async () => {
