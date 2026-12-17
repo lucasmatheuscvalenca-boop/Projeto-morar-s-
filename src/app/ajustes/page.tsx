@@ -382,7 +382,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
 
       <details className="bloco" id="aproximacao"><summary><AjIc n="aproximacao" /><span>Pagamento por aproximação</span><span className="dir">{doc.atalho ? <Chip tone="good">Ligado</Chip> : "iPhone"}</span></summary><div className="dentro">
         <div className="card stack small">
-          <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação. Depois de cada pagamento, o Banqueiro pergunta no WhatsApp se está certo, com os botões Certo, Corrigir e Apagar (quando você falou com ele nas últimas 24 horas; fora disso a Meta cobraria). Errou? Mande “corrigir” na conversa.</div>
+          <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação. Depois de cada pagamento, o Banqueiro pergunta no WhatsApp se está certo, com os botões Certo, Corrigir e Apagar (quando você falou com ele nas últimas 24 horas{admin ? "; fora disso a Meta cobraria" : ""}). Errou? Mande “corrigir” na conversa.</div>
           {doc.atalho ? (
             <>
               <div className="field"><span>Seu link pessoal (não mande para ninguém)</span><input className="input" readOnly value={doc.atalho.token} aria-label="Link pessoal da automação" /></div>
@@ -546,7 +546,8 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
         </div>
       </div></details>}
 
-      <details className="bloco" id="apagar-mes"><summary><AjIc n="apagar-mes" /><span>{admin ? "Apagar um mês de teste" : "Apagar um mês"}</span><span className="dir">com confirmação</span></summary><div className="dentro">
+      {admin && (
+      <details className="bloco" id="apagar-mes"><summary><AjIc n="apagar-mes" /><span>Apagar um mês de teste</span><span className="dir">com confirmação</span></summary><div className="dentro">
         <form action={apagarMesAction} className="card stack small">
           <div className="muted">Apaga os gastos, as contas avulsas, os ganhos, o guardado e as marcas de pago do mês escolhido. As contas fixas e os cartões ficam. Se apagar sem querer, “Desfazer o último” na conversa traz tudo de volta.</div>
           <div className="fields">
@@ -561,21 +562,26 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           <button className="btn small danger" style={{ justifySelf: "start" }}>Apagar o mês</button>
         </form>
       </div></details>
+      )}
 
-      <details className="bloco" id="backup"><summary><AjIc n="backup" /><span>Backup</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : `dados em ${lugar === "redis" ? "banco privado (Upstash)" : lugar === "blob" ? "Vercel Blob (privado)" : "arquivo local"}`}</span></summary><div className="dentro">
+      <details className="bloco" id="backup"><summary><AjIc n="backup" /><span>{admin ? "Backup" : "Meus dados"}</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : "baixar uma cópia"}</span></summary><div className="dentro">
         <div className="card stack small">
-          <div className="muted">Uma cópia é guardada sozinha todo dia (120 dias). Uma vez por mês, baixe uma cópia para ter os dados também com você.</div>
-          <dl className="saude-lista">
-            {admin && <><dt>Cópia automática</dt><dd>{saude.backupFalhou ? <span className="neg">{saude.backupFalhou}</span> : quando(saude.backupEm)}</dd></>}
-            <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
-          </dl>
+          <div className="muted">{admin ? "Uma cópia é guardada sozinha todo dia (120 dias). Uma vez por mês, baixe uma cópia para ter os dados também com você." : "Os seus dados são seus. Uma cópia é guardada sozinha todo dia, e você pode baixar a sua quando quiser, em planilha ou em arquivo."}</div>
+          {admin && (
+            <dl className="saude-lista">
+              <dt>Cópia automática</dt><dd>{saude.backupFalhou ? <span className="neg">{saude.backupFalhou}</span> : quando(saude.backupEm)}</dd>
+              <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
+            </dl>
+          )}
           <div className="btns">
-            <a className="btn small" href="/api/exportar">Baixar backup (.json)</a>
-            <a className="btn small" href="/api/exportar?formato=csv">Planilha (.csv)</a>
+            {admin ? <a className="btn small" href="/api/exportar">Baixar backup (.json)</a> : <a className="btn small primary" href="/api/exportar?formato=csv">Baixar em planilha</a>}
+            {admin ? <a className="btn small" href="/api/exportar?formato=csv">Planilha (.csv)</a> : <a className="btn small" href="/api/exportar">Baixar em arquivo</a>}
           </div>
-          <hr style={{ margin: "4px 0" }} />
-          <div className="muted">Restaurar um backup (substitui os lançamentos):</div>
-          <ImportForm />
+          {admin && (<>
+            <hr style={{ margin: "4px 0" }} />
+            <div className="muted">Restaurar um backup (substitui os lançamentos):</div>
+            <ImportForm />
+          </>)}
         </div>
       </div></details>
 
