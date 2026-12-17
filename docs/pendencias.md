@@ -16,6 +16,7 @@ Atualizado em: 17/12/2026
 - [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
 - [ ] Aprovar na Meta o modelo de mensagem "acesso liberado".
 - [ ] Decisões da auditoria de 16/12 que faltam: A (modelo "acesso liberado", em espera) e C (bot para quem esconder o telefone, o Lucas pediu mais explicação). G (plano casal) não vai ser feito.
+- [ ] Agenda nova: escolher uma das 5 propostas visuais (A a E), aprovar o bloco "Também é a sua agenda" do site e decidir sobre entrar com Google (Apple fica para depois: exige conta paga de desenvolvedor).
 - [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
@@ -26,6 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
+- [x] 17/12: agenda avisa 2 dias antes, na véspera (18h), de manhã no dia (6h se for de manhã, 9h se for depois) e cerca de 1 hora antes; com a janela do WhatsApp aberta, o aviso vai por lá também.
 - [x] Oferta do site: botão que troca entre anual (em destaque, com o desconto) e mensal, e garantia de 7 dias. Escolha do Lucas: variação B. Substitui a decisão F. (17/12)
 - [x] 18/12: decisão D: área de toque de 44 px nos botões que tinham de 36 a 42 px (o desenho não mudou).
 - [x] 18/12: decisão E: "quero guardar 400 por mês" na conversa muda a meta de guardar (antes virava conta fixa).
