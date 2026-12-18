@@ -60,3 +60,4 @@ Atualizado em: 17/12/2026
 - [x] 16/12: sete erros da renovação no cartão corrigidos; telas de gestão mais limpas.
 - [x] 16/12: agentes automáticos criados. O Vigia diário e o Design semanal ficam pausados (o Lucas pede quando quiser); seguem ligados: Pendências (sexta), Mudanças de fora (dia 1) e Custos e proteção (dia 3).
 - [x] 18/12: Resumo ganhou "Para onde vai o seu dinheiro" (rosca por mês, média e comparação com o mês anterior), no lugar de "Para onde foi" e "Categorias mês a mês".
+- [x] 18/12: "Para onde vai o seu dinheiro" ajustado: rosca ao lado da lista em tela larga, "Média" só com dois meses fechados, "O resto" sem comparação, fatura do cartão em violeta. Conferido em 6 tamanhos de tela.
