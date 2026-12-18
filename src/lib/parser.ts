@@ -8,6 +8,7 @@ import { nomeBanco, saldoPorBanco } from "./bancos";
 import type { Forma } from "./finance";
 import { capitalize, fold } from "./text";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
+import { lerBoleto } from "./boleto";
 
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado" | "semana";
 
@@ -24,7 +25,7 @@ export type Intent =
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
   | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number }
   /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
-  | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string }
+  | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string; /** boleto: a linha digitável */ codigo?: string; /** boleto sem vencimento no código: caiu em hoje */ semVencimento?: boolean }
   /** "quarta vou gastar 200 no mercado": gasto que ainda vai acontecer, num dia que ainda não chegou (data null: não disse quando) */
   | { kind: "gastoPrevisto"; descricao: string; valor: number; data: string | null }
   /** Resumo da manhã: outra hora, pausar ou voltar */
@@ -1175,7 +1176,21 @@ function lerApagar(f: string): Intent | null {
   return { kind: "apagar", alvo, descricao: descricao ? capitalize(descricao) : null, valor, mes: null, dia };
 }
 
+/** A linha digitável colada na conversa: vira conta a pagar no vencimento, com o código para copiar. */
+function boletoColado(raw: string, today: string): Intent | null {
+  const digitos = raw.replace(/\D/g, "").length;
+  if (digitos < 44 || digitos > 60) return null;
+  const b = lerBoleto(raw, today);
+  if (!b || !b.confere) return null;
+  const resto = raw.replace(/[\d .\-\n]{40,}/g, " ").replace(/r\$\s*[\d.,]+/gi, " ").replace(/\b(boleto|paga|pagar|pagamento|codigo|código|linha|digitavel|digitável|de|do|da|o|a|esse|este|me|lembra|vence|dia)\b/gi, " ").replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  const nome = resto ? capitalize(resto.slice(0, 40)) : b.banco ? `Boleto ${b.banco}` : "Boleto";
+  const v = b.valor ?? pickAmount(findAmounts(fold(raw).replace(/[\d .\-]{40,}/g, " ")))?.valor ?? null;
+  return { kind: "contaAvulsa", conta: nome, valor: v, data: b.vencimento ?? today, codigo: b.linha, ...(b.vencimento ? {} : { semVencimento: true }) };
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
+  const boleto = boletoColado(text, today);
+  if (boleto) return [boleto];
   const raw = juntarCentavos((text ?? "").trim());
   if (!raw) return [{ kind: "ajuda" }];
   const f = fold(raw);

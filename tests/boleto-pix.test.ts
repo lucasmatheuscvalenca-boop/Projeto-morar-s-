@@ -72,3 +72,21 @@ test("chave: CPF, celular, e-mail e o tipo escolhido pela pessoa", () => {
   assert.deepEqual(normalizarChave("52998224725", "telefone"), { chave: "+5552998224725", tipo: "telefone" });
   assert.equal(normalizarChave("123", "cpf"), null);
 });
+
+// ───────── a linha colada na conversa vira conta a pagar ─────────
+import { parseMessage } from "../src/lib/parser";
+
+test("linha digitável colada vira conta no vencimento, com o código", () => {
+  const [it] = parseMessage("34191.79001 10104.351001 47910.201509 6 16870000064000", "2026-12-18");
+  assert.equal(it.kind, "contaAvulsa");
+  if (it.kind !== "contaAvulsa") return;
+  assert.equal(it.valor, 640);
+  assert.equal(it.data, "2027-01-10");
+  assert.equal(it.conta, "Boleto Itaú");
+  assert.match(it.codigo ?? "", /^34191\.79001 /);
+  const [com] = parseMessage("boleto da escola 34191.79001 10104.351001 47910.201509 6 16870000064000", "2026-12-18");
+  assert.ok(com.kind === "contaAvulsa" && com.conta === "Escola");
+  // número com um dígito errado não vira boleto
+  const [errado] = parseMessage("34191.79001 10104.351001 47910.201509 6 16870000064001", "2026-12-18");
+  assert.notEqual(errado?.kind === "contaAvulsa" && errado.codigo, true);
+});

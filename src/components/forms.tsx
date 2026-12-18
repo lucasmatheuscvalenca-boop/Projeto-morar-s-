@@ -1,8 +1,9 @@
 // Formulários de edição usados dentro das folhas (server actions).
 import {
   addBillAction, deleteBillAction, deleteIncomeAction, deleteMetaAction, moverGanhoAction, saveBillAction, saveGuardadoAction,
-  saveIncomeAction, saveMetaAction,
+  saveIncomeAction, saveMetaAction, toggleBillAction,
 } from "@/app/actions";
+import { Copiar } from "./Copiar";
 import { addMonths, monthName } from "@/lib/dates";
 import { FORMAS, NOME_FORMA, STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
 import { categorizarCom, todasCategorias, type CatsDaPessoa } from "@/lib/categorias";
@@ -105,8 +106,31 @@ export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: s
   );
 }
 
+/** O boleto da conta: a linha digitável para copiar e pagar no banco, e o "Já paguei". */
+function BoletoDaConta({ b }: { b: BillView }) {
+  if (!b.codigo) return null;
+  return (
+    <div className="boleto-cx">
+      <span className="muted small">Código do boleto</span>
+      <code className="boleto-cod num">{b.codigo}</code>
+      <div className="boleto-btns">
+        <Copiar texto={b.codigo.replace(/\D/g, "")} rotulo="Copiar código" />
+        {!b.pago && (
+          <form action={toggleBillAction}>
+            <input type="hidden" name="id" value={b.id} />
+            <input type="hidden" name="pago" value="1" />
+            <button className="btn small primary">Já paguei</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function BillEdit({ b, cartoes = [], cats }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi) */ cartoes?: { id: string; nome: string }[]; /** as categorias e regras da pessoa */ cats?: CatsDaPessoa }) {
   return (
+    <>
+    <BoletoDaConta b={b} />
     <form action={saveBillAction} className="edit">
       <input type="hidden" name="id" value={b.id} />
       <div className="fields">
@@ -140,6 +164,7 @@ export function BillEdit({ b, cartoes = [], cats }: { b: BillView; /** os cartõ
         <button className="btn danger" formAction={deleteBillAction}>Excluir</button>
       </div>
     </form>
+    </>
   );
 }
 

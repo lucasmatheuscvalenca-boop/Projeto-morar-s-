@@ -1137,8 +1137,13 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const nome = it.conta.slice(0, 60);
       if (it.valor == null) return `Quanto é ${/^[aeiou]/i.test(nome) ? "o" : "a"} *${nome}*? Mande de novo com o valor, por exemplo: *me lembra de pagar ${nome} dia ${dia}, 350*.`;
       ops.ensureMonth(d, mes);
-      const undo = ops.addBill(d, { month: mes, conta: nome, valor: it.valor, dia, pago: false, tipo: "Fixa", origem: source, previsto: true });
+      const undo = ops.addBill(d, { month: mes, conta: nome, valor: it.valor, dia, pago: false, tipo: "Fixa", origem: source, previsto: true, ...(it.codigo ? { codigo: it.codigo, forma: "boleto" as const } : {}) });
       const quando = formatDay(it.data);
+      if (it.codigo) {
+        const pagou = it.data < today ? `\nO vencimento já passou: se já pagou, mande *paguei ${nome.toLowerCase()}*.` : `\nSe já pagou, mande *paguei ${nome.toLowerCase()}*.`;
+        const dia = it.semVencimento ? `\nO código não traz o vencimento: coloquei para hoje. Se for outro dia, toque na conta no Mês e mude o dia.` : "";
+        return { line: `Anotei o boleto *${nome}* · ${money(it.valor)} · vence ${quando}. No dia eu aviso com o código para copiar; ele também fica na conta, no Mês.${dia}${pagou}`, undo, month: mes };
+      }
       return { line: `Anotei *${nome}* · ${money(it.valor)} · vence ${quando}. Entra nas contas de ${monthName(mes).toLowerCase()}, aparece na Agenda e no seu calendário, e eu aviso no dia.`, undo, month: mes };
     }
     case "gastoPrevisto": {

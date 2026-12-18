@@ -97,6 +97,8 @@ export interface NewBill {
   forma?: import("./finance").Forma | null;
   /** de qual cartão (vazio = o principal) */
   cartaoId?: string | null;
+  /** boleto: a linha digitável */
+  codigo?: string | null;
   /** dinheiro de passagem: não conta */
   repasse?: boolean;
   /** gasto previsto / conta avulsa: já separado do livre */
@@ -154,6 +156,7 @@ export const ops = {
       ...(b.repasse ? { repasse: true } : {}),
       ...(b.previsto ? { previsto: true } : {}),
       ...(b.ajusteFatura ? { ajusteFatura: b.ajusteFatura } : {}),
+      ...(b.codigo ? { codigo: b.codigo.slice(0, 64) } : {}),
     });
     return [{ op: "deleteBill", id }];
   },

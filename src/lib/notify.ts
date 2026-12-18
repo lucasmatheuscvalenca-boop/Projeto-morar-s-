@@ -70,7 +70,9 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         key: `vence-hoje:${today}:${a.id}`,
         payload: a.previsto
           ? { title: `Previsto para hoje: ${a.nome}`, body: `${money(a.valor)}, já separado do livre. Quando gastar, toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
-          : { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
+          : a.codigo && a.ref.startsWith("bill:")
+            ? { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Toque para copiar o código do boleto.`, url: `/boleto/${a.ref.slice(5)}`, tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
+            : { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
         zap: money(a.valor),
       });
   for (const a of lembrarDeNovo)
@@ -81,7 +83,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       payload: amanha.length === 1
         ? amanha[0].previsto
           ? { title: `Previsto para amanhã: ${amanha[0].nome}`, body: `${money(amanha[0].valor)}, já separado do livre.`, url: "/agenda", tag: "contas" }
-          : { title: `${amanha[0].nome} vence amanhã`, body: `${money(amanha[0].valor)}. Se já pagou, toque em "Paguei".`, url: "/agenda", tag: "contas", acoes: botoes, ref: amanha[0].ref }
+          : { title: `${amanha[0].nome} vence amanhã`, body: `${money(amanha[0].valor)}. ${amanha[0].codigo ? "Toque para copiar o código do boleto." : `Se já pagou, toque em "Paguei".`}`, url: amanha[0].codigo && amanha[0].ref.startsWith("bill:") ? `/boleto/${amanha[0].ref.slice(5)}` : "/agenda", tag: "contas", acoes: botoes, ref: amanha[0].ref }
         : { title: "Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" },
       zap: amanha.length === 1 ? money(amanha[0].valor) : undefined,
     });

@@ -127,6 +127,8 @@ export interface Bill {
   /** O valor que a pessoa disse da fatura de um mês (AAAA-MM): no cartão, é a parte da fatura que não foi anotada
    *  compra a compra (a data é só para cair na fatura certa, não é gasto daquele dia); sem cartão, é a conta da fatura. */
   ajusteFatura?: string;
+  /** Boleto: a linha digitável (para copiar e pagar no banco). */
+  codigo?: string;
 }
 
 export interface MonthRow {

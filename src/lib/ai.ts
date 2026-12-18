@@ -5,6 +5,7 @@ import type { ParcelaRetrato } from "./retrato";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { lerBoleto } from "./boleto";
 import { custoUsd } from "./config";
 import { addDays, monthKeyOf, weekday } from "./dates";
 import type { Intent } from "./parser";
@@ -45,6 +46,8 @@ const Acao = z.object({
   cartao: z.string().nullable(),
   /** compromisso e lembrete: HH:MM (null = sem hora) */
   hora: z.string().nullable(),
+  /** conta_avulsa de um boleto: a linha digitável inteira, como está no papel (null se não tem) */
+  codigo_boleto: z.string().nullable(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -328,8 +331,11 @@ export async function aiParse(
         {
           type: "text",
           text:
-            "Esta é uma foto ou PDF de comprovante (nota fiscal, cupom, Pix, cartão) ou de um boleto que ele acabou de pagar ou gastar. " +
-            "Extraia uma ação: gasto (ou pagar_conta, se for uma conta da lista de contas em aberto). Use o valor TOTAL pago, uma descrição curta " +
+            "Esta é uma foto ou PDF de comprovante (nota fiscal, cupom, Pix, cartão), de um boleto ou de uma conta (luz, água, internet). " +
+            "Se for um BOLETO ou uma CONTA AINDA PARA PAGAR (tem vencimento, código de barras e nenhuma autenticação, carimbo ou comprovante de pagamento), " +
+            "use conta_avulsa: \"descricao\" é quem cobra (curto: \"Energia Neoenergia\", \"Condomínio\"), \"valor\" o valor do documento, \"data\" o vencimento (AAAA-MM-DD) " +
+            "e \"codigo_boleto\" a linha digitável inteira, exatamente como está impressa (só os números, pontos e espaços). " +
+            "Se for o comprovante de um boleto já pago, ou qualquer outro comprovante, extraia uma ação: gasto (ou pagar_conta, se for uma conta da lista de contas em aberto). Use o valor TOTAL pago, uma descrição curta " +
             "com o nome do lugar (ex.: \"Supermercado Boa Vista\"), a data do documento se estiver visível e no_cartao = true só se aparecer " +
             "crédito/cartão de crédito. Se não for um comprovante nem um extrato, use desconhecido. " +
             "Se for um EXTRATO, não devolva ações (acoes vazio) e devolva o extrato como o único item da lista extrato. " + COMO_LER_EXTRATO +
@@ -467,8 +473,12 @@ export async function aiParse(
         break;
       }
       case "conta_avulsa": {
-        const dataOk = validDate(a.data);
-        if (dataOk && desc) intents.push({ kind: "contaAvulsa", conta: desc.slice(0, 60), valor, data: dataOk });
+        // boleto: a linha só vale se os dígitos conferem; o valor e o vencimento do código completam o que faltar
+        const b = a.codigo_boleto ? lerBoleto(a.codigo_boleto, ctx.today) : null;
+        const boleto = b?.confere ? b : null;
+        const dataOk = validDate(a.data) ?? boleto?.vencimento ?? null;
+        const nome = desc || (boleto ? (boleto.banco ? `Boleto ${boleto.banco}` : "Boleto") : "");
+        if (dataOk && nome) intents.push({ kind: "contaAvulsa", conta: nome.slice(0, 60), valor: valor ?? boleto?.valor ?? null, data: dataOk, ...(boleto ? { codigo: boleto.linha } : {}) });
         break;
       }
       case "resumo_horario": {

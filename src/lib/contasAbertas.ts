@@ -15,6 +15,8 @@ export interface ContaAberta {
   data: string | null;
   /** gasto previsto ("quarta vou gastar 200 no mercado"): o aviso fala "previsto para hoje", não "vence" */
   previsto?: boolean;
+  /** boleto: a linha digitável (o aviso leva para a página de copiar o código) */
+  codigo?: string;
 }
 
 export function contasAbertasDoMes(m: MonthView, outroMes = false): ContaAberta[] {
@@ -31,6 +33,7 @@ export function contasAbertasDoMes(m: MonthView, outroMes = false): ContaAberta[
       ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}`,
       nome: b.conta, valor: b.pagoParcial ? Math.round((b.valor - b.pagoParcial) * 100) / 100 : b.valor, dia: b.dia ?? null, data: data(b.dia),
       ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
+      ...(b.codigo ? { codigo: b.codigo } : {}),
     })),
   ];
 }
