@@ -64,7 +64,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
       if (!chave) {
         // só quem cuida da configuração recebe o caminho dos Ajustes
         await sendText(cfg, to, (await usuarioAtual()) === ADMIN
-          ? "Para eu entender áudio, coloque a chave de transcrição em Ajustes → Áudio. Enquanto isso, mande por texto: *gastei 50 no mercado*."
+          ? "Para eu entender áudio, coloque a chave de transcrição em Gestão → O app → Áudio. Enquanto isso, mande por texto: *gastei 50 no mercado*."
           : "Ainda não consigo ouvir áudio por aqui. Mande por texto, por exemplo: *gastei 50 no mercado*.");
         return;
       }

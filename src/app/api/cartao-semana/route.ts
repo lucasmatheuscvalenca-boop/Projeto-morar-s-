@@ -5,7 +5,7 @@ import { semanaDeHoje } from "@/lib/resumoZap";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** O cartão do fechamento da semana de quem está logado (a prévia em Ajustes → WhatsApp). */
+/** O cartão do fechamento da semana de quem está logado (a prévia em Gestão → O app → WhatsApp). */
 export async function GET() {
   // o mesmo "por dia" do fechamento que vai na sexta (e da conversa)
   const s = await semanaDeHoje(todayISO());

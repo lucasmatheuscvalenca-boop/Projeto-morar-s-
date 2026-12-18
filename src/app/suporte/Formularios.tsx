@@ -46,7 +46,7 @@ export function SuporteTela({ motivos, pagamento, abertos, fechados, passeio }: 
     <div className="sp qd-enche">
       <div className="sp-esq">
         {abertos.length > 0 && (
-          <section className="qd-grupo qd-so-pc" aria-label="Seus pedidos em andamento">
+          <section className="qd-grupo qd-so-pc" aria-label="Seus pedidos em andamento" style={{ flexGrow: abertos.length }}>
             <h2 className="qd-tit">Em andamento</h2>
             <div className="qd-cartao">
               {abertos.map((p) => (
@@ -59,7 +59,8 @@ export function SuporteTela({ motivos, pagamento, abertos, fechados, passeio }: 
           </section>
         )}
         {abertos.length > 0 && <h2 className="sp-outro sp-o1 qd-so-cel">Outro assunto?</h2>}
-        <section className="qd-grupo sp-o2">
+        {/* em tela larga cada grupo cresce na medida das linhas que tem: as linhas ficam todas da mesma altura */}
+        <section className="qd-grupo sp-o2" style={{ flexGrow: cobranca.length }}>
           <h2 className="qd-tit">Cobrança</h2>
           <div className="qd-cartao">
             <div className="sp-pag qd-topo-linha">
@@ -69,7 +70,7 @@ export function SuporteTela({ motivos, pagamento, abertos, fechados, passeio }: 
             {cobranca.map(linha)}
           </div>
         </section>
-        <section className="qd-grupo sp-o4">
+        <section className="qd-grupo sp-o4" style={{ flexGrow: uso.length + (passeio ? 1 : 0) }}>
           <h2 className="qd-tit">Uso do app</h2>
           <div className="qd-cartao">
             {uso.map(linha)}
@@ -82,7 +83,7 @@ export function SuporteTela({ motivos, pagamento, abertos, fechados, passeio }: 
           </div>
         </section>
         {fechados.length > 0 && (
-          <section className={`qd-grupo sp-enc sp-o6 ${verEncerrados ? "aberta" : ""}`}>
+          <section className={`qd-grupo sp-enc sp-o6 ${verEncerrados ? "aberta" : ""}`} style={{ flexGrow: fechados.length }}>
             <h2 className="qd-tit">Pedidos encerrados · {fechados.length}</h2>
             <button type="button" className="sp-enc-botao" aria-expanded={verEncerrados} onClick={() => setVerEncerrados((v) => !v)}>Pedidos encerrados · {fechados.length}</button>
             <div className="qd-cartao">

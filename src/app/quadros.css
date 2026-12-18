@@ -29,6 +29,10 @@ div.qd-linha { cursor: default; }
   .wrap.qd-tela { max-width: 1640px; min-height: 100dvh; padding-bottom: 28px; }
   .qd-enche { flex: 1; }
 }
+/* iPad deitado (toque): a barra de baixo continua por cima, então as colunas terminam logo acima dela */
+@media (min-width: 1101px) and (pointer: coarse) {
+  .wrap.qd-tela { padding-bottom: calc(env(safe-area-inset-bottom) + 108px); }
+}
 
 /* ───── Suporte ───── */
 .sp { display: grid; gap: 18px; align-content: start; }
@@ -75,6 +79,27 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
 .rc:not(.aberta) > .rc-lista { display: none; }
 .rc.aberta > .rc-botao { border-bottom: 0.5px solid var(--sep); }
 
+/* ───── Ajustes ───── */
+.aj, .aj-col { display: grid; gap: 18px; align-content: start; min-width: 0; }
+.aj-desc { display: none; }
+.aj-linha .aj-ic { flex: none; }
+.aj-linha ~ .aj-linha::before { left: 48px; }
+.aj-sair { display: grid; gap: 10px; margin-top: 20px; }
+.aj-sair .btn { background: var(--surface); border: var(--borda, 1px solid var(--line)); color: var(--text); border-radius: 999px; }
+.aj-conteudo { min-width: 0; }
+.aj-conteudo > .dentro { padding: 0; }
+.aj-conteudo .recomecar { margin: 0; padding-top: 0; border-top: 0; }
+@media (min-width: 1101px) {
+  /* no computador a folha dos Ajustes entra pelo lado e ocupa a altura toda: a lista continua à vista */
+  dialog.folha.aj-folha { margin: 12px 12px 12px auto; width: min(560px, 46vw); max-width: none; height: calc(100dvh - 24px); max-height: none; }
+  dialog.folha.aj-folha .folha-corpo { height: 100%; max-height: none; align-content: start; padding: 18px 22px 24px; border-radius: 20px; }
+  dialog.folha.aj-folha .folha-topo b { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+}
+@media (min-width: 1101px) and (prefers-reduced-motion: no-preference) {
+  dialog.folha.aj-folha[open] .folha-corpo { animation: aj-entra 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@keyframes aj-entra { from { transform: translateX(28px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+
 /* tela larga: só com o menu lateral (computador e iPad deitado) e com espaço de verdade para duas colunas */
 @media (min-width: 1101px) {
 @container (min-width: 760px) {
@@ -82,7 +107,7 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
   .qd-so-cel { display: none !important; }
   .qd-linha { min-height: 62px; }
   .sp { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); gap: 20px; align-items: stretch; align-content: stretch; }
-  .sp-esq, .sp-dir { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .sp-esq, .sp-dir { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .sp-esq > .qd-grupo { flex: 1 1 auto; }
   .sp-esq > .qd-grupo > .qd-cartao { flex: 1; }
   .sp-esq > .qd-grupo > .qd-cartao > .qd-linha { flex: 1; }
@@ -111,6 +136,14 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
   .gs-app .aj-ic { display: none !important; }
   .rc > .rc-botao { display: none; }
   .rc:not(.aberta) > .rc-lista, .rc > .rc-lista { display: block; }
-  .sp .qd-linha { min-height: 54px; }
+  .sp .qd-linha { min-height: 52px; }
+  .aj { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: stretch; align-content: stretch; }
+  .aj-col { display: flex; flex-direction: column; }
+  .aj-col > .qd-grupo { flex: 1 1 auto; }
+  .aj-col > .qd-grupo > .qd-cartao { flex: 1; }
+  .aj-col > .qd-grupo > .qd-cartao > .qd-linha { flex: 1; min-height: 58px; }
+  .aj-desc { display: block; }
+  .aj-linha ~ .aj-linha::before { left: 0; }
+  .aj-sair { grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 }
 }

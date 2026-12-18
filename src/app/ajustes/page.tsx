@@ -2,42 +2,35 @@ import { headers } from "next/headers";
 import { InstalarApp } from "@/components/InstalarApp";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { limparErrosAction, recomecarAction, addHolidayAction, deleteHolidayAction, disconnectWhatsappAction, removeAiKeyAction, removerPasskeyAction, removeSttAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarMesAction } from "@/app/actions";
+import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction } from "@/app/actions";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
-import { Bar, Chip } from "@/components/ui";
 import { AJUDA, AJUDA_CLT, AJUDA_SEM_FIXO, AJUDA_VENDAS, AJUDA_VENDAS_MUDA } from "@/lib/commands";
-import { aiState, MODELOS, tetoPorPessoa, waConfig } from "@/lib/config";
-import { formatDate, monthLabel, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
+import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
 import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
-import { readDocDe, ADMIN, listarUsuarios, storageName, usuarioAtual } from "@/lib/store";
+import { readDocDe, ADMIN, listarUsuarios, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
-import { AiForm, MandarResumoForm, MinhaSenhaForm, SairDosOutrosForm, SttForm, WhatsappForm, WhatsappPessoaForm } from "./forms";
+import { MinhaSenhaForm, SairDosOutrosForm, WhatsappPessoaForm } from "./forms";
 import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
-import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
-import { calcularUso } from "@/lib/redis";
 import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { resumoDoDia } from "@/lib/lembretes";
-import { COTA_GRATIS, enviadasNoMes, LIMITE_AVISOS_MES } from "@/lib/zapAvisos";
-import { previaFechamento } from "@/lib/resumoZap";
-import { ImportForm } from "./ImportForm";
 import { FotoPerfil } from "./FotoPerfil";
 import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
-import { AjustesNav } from "./AjustesNav";
+import { AncorasQueMudaram, LinhaAjuste } from "./LinhaAjuste";
 import { AjIc } from "@/components/AjIc";
 import { BotaoGoogle } from "@/components/BotaoGoogle";
 import { googleLigado } from "@/lib/google";
 import { desligarGoogleAction } from "@/app/acesso-actions";
-import { CUPOM_DIAS, limiteDoCupom, ordemDoPainel, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
-
-import { AUDIOS_POR_MES } from "@/lib/stt";
+import { CUPOM_DIAS, limiteDoCupom, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
+import { quando } from "@/lib/appGeral";
 import { todasCategorias } from "@/lib/categorias";
 import { CatIcon } from "@/components/CatIcon";
+import "../quadros.css";
 
 export const dynamic = "force-dynamic";
 
@@ -45,18 +38,25 @@ const HORARIOS_RESUMO = ["05:00", "05:30", "06:00", "06:30", "07:00", "07:30", "
 
 /** Data (no fuso do app) de um horário ISO. */
 const dataDe = (iso: string) => formatDate(todayISO(new Date(iso)));
-/** "hoje 03:12", "ontem 22:40" ou "12/11 08:00", no fuso do app. */
-const quando = (iso: string | undefined) => {
-  if (!iso) return "nunca";
-  const d = new Date(iso);
-  const hora = d.toLocaleTimeString("pt-BR", { timeZone: "America/Recife", hour: "2-digit", minute: "2-digit" });
-  const dia = todayISO(d);
-  const hoje = todayISO();
-  const ontem = todayISO(new Date(Date.now() - 86400_000));
-  return `${dia === hoje ? "hoje" : dia === ontem ? "ontem" : formatDate(dia).slice(0, 5)} ${hora}`;
-};
-const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/**
+ * O que é do app inteiro (e não de cada pessoa) saiu daqui: mora no quadro "O app" da Gestão, que abre cada parte
+ * numa folha. Links e avisos antigos de quem cuida do app vão para lá.
+ */
+const ANCORAS_DO_APP: Record<string, string> = {
+  whatsapp: "/gestao#whatsapp",
+  claude: "/gestao#claude",
+  audio: "/gestao#audio",
+  saude: "/gestao#saude",
+  "apagar-mes": "/gestao#apagar-mes",
+  pessoas: "/gestao",
+};
+
+/**
+ * Ajustes: quatro grupos iguais para todo mundo (Você, Avisos, Seu dinheiro, Seus dados). Cada linha mostra o estado
+ * atual e abre o conteúdo numa folha. Aqui só entra o que é de quem está usando; o que vale para o app inteiro
+ * (WhatsApp, Claude, áudio, cópias automáticas, saúde) fica na Gestão, que só quem cuida do app enxerga.
+ */
 export default async function Ajustes({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
   const sp = await searchParams;
   const { doc } = await getComputed();
@@ -66,9 +66,6 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const ano = parseISO(todayISO()).y;
   const nacionais = [...nationalHolidays(ano), ...nationalHolidays(ano + 1)].filter((x) => x.date >= todayISO()).slice(0, 8);
   const s = doc.settings;
-  const wa = waConfig(doc);
-  const waConectado = Boolean(wa.token && wa.appSecret && wa.phoneNumberId);
-  const ai = aiState(doc);
   const dia = resumoDoDia(doc);
   const tema = themeById(doc.theme ?? h.get("cookie")?.match(/cf_tema=(\w+)/)?.[1]);
   const uid = await usuarioAtual();
@@ -76,59 +73,42 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const perfil = perfilDe(s, admin);
   const clt = perfil === "clt";
   const hojeISO = todayISO();
-  const pessoas = admin ? ordemDoPainel(doc.usuarios ?? [], hojeISO) : [];
-  const venda = vendaDe(admin ? doc : {});
-  const cupons = venda.cupons ?? [];
   const origem = base;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   // o cupom de presente de quem está usando (só existe se foi criado para ela)
-  const meuCupom = (vendaDe(admin ? doc : await readDocDe(ADMIN).catch(() => ({}))).cupons ?? []).find((c) => c.de === (admin ? ADMIN : uid)) ?? null;
-  const temPagamento = admin ? false : Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
+  const central = admin ? doc : await readDocDe(ADMIN).catch(() => ({}));
+  const meuCupom = (vendaDe(central).cupons ?? []).find((c) => c.de === (admin ? ADMIN : uid)) ?? null;
+  const temPagamento = admin ? false : Boolean(vendaDe(central).asaas?.chave);
   const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
   const nomePerfil = doc.apelido || eu?.nome || "Você";
-  const saude = doc.saude ?? {};
-  const zapNoMes = enviadasNoMes(doc);
-  const previaSemana = admin && waConectado ? await previaFechamento().catch(() => null) : null;
   const cartoesCfg = listaCartoes(s);
-  // o custo de verdade por leitura do Claude (com 5 ou mais, para a média valer)
-  const mediaIa = doc.aiUsage.calls >= 5 && doc.aiUsage.totalUsd > 0 ? doc.aiUsage.totalUsd / doc.aiUsage.calls : null;
-  const restamIa = mediaIa && ai.limit > ai.gasto ? Math.floor((ai.limit - ai.gasto) / mediaIa / 10) * 10 : null;
   const proprias = doc.categoriasProprias ?? [];
   const regrasCat = doc.regrasCategoria ?? [];
   const todasCat = todasCategorias(proprias);
-  const mesesComDados = [...new Set([...doc.bills.map((b) => b.month), ...doc.incomes.map((i) => i.month)])]
-    .sort()
-    .reverse()
-    .map((key) => ({ key, nome: monthLabel(key), n: doc.bills.filter((b) => b.month === key).length + doc.incomes.filter((i) => i.month === key).length }));
   const abertura = doc.lembretes.semResumo ? "off" : `${String(doc.lembretes.abertura?.h ?? 8).padStart(2, "0")}:${String(doc.lembretes.abertura?.m ?? 0).padStart(2, "0")}`;
+  // quantas linhas cada grupo tem: no computador a altura de cada quadro acompanha
+  const pessoa = !admin && Boolean(eu);
+  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin || meuCupom ? 1 : 0), avisos: 3, dinheiro: 4 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
   const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
-  const semBackup = horasSemBackup(doc);
-  const backupOk = admin && !saude.backupFalhou && semBackup != null && semBackup < HORAS_BACKUP;
-  const lembretesOk = horasParado(saude.lembretesEm) < HORAS_PARADO;
-  const erros = [...(saude.erros ?? [])].reverse();
-  const lugar = storageName();
-  // o uso do banco no mês (medido a cada rodada dos lembretes); a conta do mês só vale para a medida deste mês
-  const usoBanco = lugar === "redis" && saude.banco && saude.banco.em.slice(0, 7) === new Date().toISOString().slice(0, 7) ? calcularUso(saude.banco.usados) : null;
-  const bancoOk = !usoBanco || usoBanco.fracao < 0.8;
 
   return (
-    <main className="wrap sub-largo">
+    <main className="wrap qd-tela">
       <TopBar titulo="Ajustes" voltar="/" />
-      <div className="sub-lados ajustes-lados">
-      <AjustesNav />
-      <div>
-      <div className="blocos">
-
-      <details className="bloco" id="perfil"><summary><AjIc n="perfil" /><span>Seu perfil</span><span className="dir">{doc.foto ? "com foto" : "sem foto"}</span></summary><div className="dentro">
+      {admin && <AncorasQueMudaram para={ANCORAS_DO_APP} />}
+      <div className="aj qd-enche">
+        <div className="aj-col">
+          <section className="qd-grupo" style={{ flexGrow: linhas.voce }}>
+            <h2 className="qd-tit">Você</h2>
+            <div className="qd-cartao">
+              <LinhaAjuste id="perfil" icone={<AjIc n="perfil" />} nome="Seu perfil" desc="Seu nome e a sua foto" estado={doc.foto ? "com foto" : "sem foto"}>
         <FotoPerfil foto={doc.foto ? `/api/foto?v=${versaoDaFoto(doc.foto.em)}` : null} nome={nomePerfil} />
         <form action={salvarApelidoAction} className="row" style={{ alignItems: "end", flexWrap: "wrap" }}>
           <label className="field grow"><span>Seu nome (é assim que o banqueiro te chama)</span><input className="input" name="apelido" defaultValue={doc.apelido ?? ""} placeholder={eu?.nome ?? "seu nome ou apelido"} maxLength={30} /></label>
           <button className="btn small">Salvar</button>
         </form>
         <div className="small muted">A foto aparece só para você, no menu do app. Ela fica pequena e guardada junto com os seus dados.</div>
-      </div></details>
-
-      <details className="bloco" id="aparencia"><summary><AjIc n="aparencia" /><span>Aparência</span><span className="dir">{tema.nome}</span></summary><div className="dentro">
+              </LinhaAjuste>
+              <LinhaAjuste id="aparencia" icone={<AjIc n="aparencia" />} nome="Aparência" desc="Claro, escuro ou igual ao aparelho" estado={tema.nome}>
         <div className="opcoes">
           {THEMES.map((t) => (
             <form action={setThemeAction} key={t.id}>
@@ -143,16 +123,58 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             </form>
           ))}
         </div>
-      </div></details>
-
-      {admin && (
-        <Link href="/gestao" className="bloco g-atalho" id="pessoas"><AjIc n="pessoas" /><span className="g-nome">Gestão: pessoas, preço e suporte</span><span className="dir">{pessoas.length ? `${pessoas.length} ${pessoas.length === 1 ? "pessoa" : "pessoas"}` : "só você"}</span></Link>
-      )}
-      {admin && !meuCupom && (
-        <Link href="/gestao/ajustes#cupons" className="bloco g-atalho" id="cupom"><AjIc n="conta" /><span className="g-nome">Meu cupom de presente</span><span className="dir">criar</span></Link>
-      )}
-      {meuCupom && (
-        <details className="bloco" id="cupom"><summary><AjIc n="conta" /><span>Meu cupom de presente</span><span className="dir">{vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}</span></summary><div className="dentro">
+              </LinhaAjuste>
+              {!admin && eu && (
+              <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha conta" desc="A sua senha e o seu acesso" estado={eu.acesso ? resumoDoAcesso(eu, hojeISO) : eu.login}>
+          <div className="card stack small">
+            <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
+            <MinhaSenhaForm />
+            {eu.acesso && <div className="muted">Seu acesso: <b>{resumoDoAcesso(eu, hojeISO)}</b>.</div>}
+            {eu.acesso && (eu.acesso.status === "teste" || eu.acesso.status === "ativa") && temPagamento && <Link href="/assinar" className="btn" style={{ justifySelf: "start" }}>{eu.acesso.status === "teste" ? "Continuar depois do grátis" : "Renovar"}</Link>}
+          </div>
+  
+              </LinhaAjuste>
+              )}
+              <LinhaAjuste id="faceid" icone={<AjIc n="faceid" />} nome="Face ID e digital" desc="Entrar sem digitar a senha" estado={doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}>
+        <div className="card stack small">
+          <div className="muted">Entre no app com o rosto ou a digital, sem digitar a senha. Ative em cada aparelho que você usa. A senha continua valendo.</div>
+          {doc.passkeys.length > 0 && (
+            <div className="list">
+              {doc.passkeys.map((p) => (
+                <form action={removerPasskeyAction} className="item" key={p.id}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <div className="grow">
+                    <div className="title">{p.nome}</div>
+                    <div className="meta">Ativado em {dataDe(p.criadoEm)}{p.usadoEm ? ` · último uso em ${dataDe(p.usadoEm)}` : ""}</div>
+                  </div>
+                  <button className="btn small danger">Remover</button>
+                </form>
+              ))}
+            </div>
+          )}
+          <AtivarFaceId />
+        </div>
+              </LinhaAjuste>
+              {!admin && eu && googleLigado() && (
+              <LinhaAjuste id="google" icone={<AjIc n="perfil" />} nome="Entrar com Google" desc="Entrar com a sua conta do Google" estado={eu?.google ? "Ligado" : "Desligado"}>
+          <div className="card stack small">
+            <div className="muted">Entre no app com a sua conta do Google, sem digitar a senha. Guardamos só o identificador da conta: não vemos o seu e-mail nem nada do seu Google. A senha continua valendo.</div>
+            {sp.google === "outra" && <div className="notice">Essa conta do Google já está ligada a outra conta do Meu Banqueiro.</div>}
+            {sp.google === "falhou" && <div className="notice">Não deu para ligar agora. Tente de novo.</div>}
+            {eu.google ? (
+              <form action={desligarGoogleAction}><button className="btn block">Desligar o Google</button></form>
+            ) : (
+              <BotaoGoogle href="/api/google/ir?modo=ligar">Ligar minha conta do Google</BotaoGoogle>
+            )}
+          </div>
+  
+              </LinhaAjuste>
+              )}
+              {admin && !meuCupom && (
+                <Link href="/gestao/ajustes#cupons" id="cupom" className="qd-linha aj-linha"><AjIc n="cupom" /><span className="qd-n"><b>Meu cupom de presente</b><small className="aj-desc">Dar 1 mês grátis para alguém</small></span><span className="qd-d"><span>criar</span></span></Link>
+              )}
+              {meuCupom && (
+              <LinhaAjuste id="cupom" icone={<AjIc n="cupom" />} nome="Meu cupom de presente" desc="Dar 1 mês grátis para alguém" estado={vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}>
           <div className="card stack small">
             <div><b>Dê 1 mês grátis de Meu Banqueiro</b></div>
             <div className="muted">Quem abrir o seu link vê um presente com o seu nome e ganha {CUPOM_DIAS} dias grátis. Você tem {limiteDoCupom(meuCupom)} presentes para dar{meuCupom.usos.length > 0 ? ` e já deu ${meuCupom.usos.length}` : ""}.</div>
@@ -164,28 +186,15 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </div>
             ) : <div className="muted">Você já deu os seus {limiteDoCupom(meuCupom)} presentes. Obrigado por espalhar.</div>}
           </div>
-        </div></details>
-      )}
-      {!admin && eu && (
-        <details className="bloco" id="conta"><summary><AjIc n="conta" /><span>Minha conta</span><span className="dir">{eu.login}</span></summary><div className="dentro">
-          <div className="card stack small">
-            <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
-            <MinhaSenhaForm />
-            <div className="muted">Cadastre o seu WhatsApp para conversar com o banqueiro por lá também (anotar gastos, marcar compromissos, receber lembretes). As mensagens do seu número vão só para os seus dados.</div>
-            {eu.acesso && !eu.whatsapp ? <Link href="/bem-vindo" className="btn" style={{ justifySelf: "start" }}>Ligar o meu WhatsApp</Link> : <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />}
-            {eu.acesso && <div className="muted">Seu acesso: <b>{resumoDoAcesso(eu, hojeISO)}</b>.</div>}
-            {eu.acesso && (eu.acesso.status === "teste" || eu.acesso.status === "ativa") && temPagamento && <Link href="/assinar" className="btn" style={{ justifySelf: "start" }}>{eu.acesso.status === "teste" ? "Continuar depois do grátis" : "Renovar"}</Link>}
-            <form action={recomecarAction} className="stack recomecar">
-              <b>Começar do zero</b>
-              <span className="muted">Apaga suas contas, ganhos, gastos e os extratos lidos, para cadastrar tudo de novo. O login, os avisos e o Face ID continuam.</span>
-              <label className="check"><input type="checkbox" name="certeza" value="1" required /> Quero apagar e começar de novo</label>
-              <button className="btn danger" style={{ justifySelf: "start" }}>Começar do zero</button>
-            </form>
-          </div>
-        </div></details>
-      )}
-
-      <details className="bloco" id="avisos"><summary><AjIc n="avisos" /><span>Notificações no celular</span><span className="dir">{`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`}</span></summary><div className="dentro">
+  
+              </LinhaAjuste>
+              )}
+            </div>
+          </section>
+          <section className="qd-grupo" style={{ flexGrow: linhas.avisos }}>
+            <h2 className="qd-tit">Avisos</h2>
+            <div className="qd-cartao">
+              <LinhaAjuste id="avisos" outros={["instalar"]} icone={<AjIc n="avisos" />} nome="Notificações" desc="Lembretes do dia e o resumo da manhã, no celular" estado={`${doc.push.length} ${doc.push.length === 1 ? "aparelho" : "aparelhos"}`} titulo="Notificações no celular">
         <div className="card stack">
           <PushManager publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
           <form action={saveLembretesAction} className="stack" style={{ gap: 8 }}>
@@ -220,144 +229,20 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <InstalarApp />
           </details>
         </div>
-      </div></details>
-
-      {!admin && eu && googleLigado() && (
-        <details className="bloco" id="google"><summary><AjIc n="perfil" /><span>Entrar com Google</span><span className="dir">{eu.google ? "Ligado" : "Desligado"}</span></summary><div className="dentro">
-          <div className="card stack small">
-            <div className="muted">Entre no app com a sua conta do Google, sem digitar a senha. Guardamos só o identificador da conta: não vemos o seu e-mail nem nada do seu Google. A senha continua valendo.</div>
-            {sp.google === "outra" && <div className="notice">Essa conta do Google já está ligada a outra conta do Meu Banqueiro.</div>}
-            {sp.google === "falhou" && <div className="notice">Não deu para ligar agora. Tente de novo.</div>}
-            {eu.google ? (
-              <form action={desligarGoogleAction}><button className="btn block">Desligar o Google</button></form>
-            ) : (
-              <BotaoGoogle href="/api/google/ir?modo=ligar">Ligar minha conta do Google</BotaoGoogle>
-            )}
-          </div>
-        </div></details>
-      )}
-
-      <details className="bloco" id="faceid"><summary><AjIc n="faceid" /><span>Face ID e digital</span><span className="dir">{doc.passkeys.length ? `${doc.passkeys.length} ${doc.passkeys.length === 1 ? "aparelho" : "aparelhos"}` : "Desligado"}</span></summary><div className="dentro">
+              </LinhaAjuste>
+              <LinhaAjuste id="zap" outros={admin ? [] : ["whatsapp"]} icone={<AjIc n="whatsapp" />} nome="WhatsApp" desc="O que dá para mandar ao banqueiro" estado={admin ? "o que mandar" : eu?.whatsapp ? "ligado" : "ligar"}>
         <div className="card stack small">
-          <div className="muted">Entre no app com o rosto ou a digital, sem digitar a senha. Ative em cada aparelho que você usa. A senha continua valendo.</div>
-          {doc.passkeys.length > 0 && (
-            <div className="list">
-              {doc.passkeys.map((p) => (
-                <form action={removerPasskeyAction} className="item" key={p.id}>
-                  <input type="hidden" name="id" value={p.id} />
-                  <div className="grow">
-                    <div className="title">{p.nome}</div>
-                    <div className="meta">Ativado em {dataDe(p.criadoEm)}{p.usadoEm ? ` · último uso em ${dataDe(p.usadoEm)}` : ""}</div>
-                  </div>
-                  <button className="btn small danger">Remover</button>
-                </form>
-              ))}
-            </div>
-          )}
-          <AtivarFaceId />
+          <div className="muted">Pelo WhatsApp você conversa com o banqueiro do mesmo jeito que aqui: anota gastos, marca compromissos e pergunta quanto dá para gastar.</div>
+          {!admin && eu && (<>
+            <div className="muted">Cadastre o seu WhatsApp para conversar com o banqueiro por lá também (anotar gastos, marcar compromissos, receber lembretes). As mensagens do seu número vão só para os seus dados.</div>
+            {eu.acesso && !eu.whatsapp ? <Link href="/bem-vindo" className="btn" style={{ justifySelf: "start" }}>Ligar o meu WhatsApp</Link> : <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />}
+          </>)}
+          {admin && <div className="muted">A ligação do número do app com a Meta fica em <Link href="/gestao#whatsapp" className="linkbtn">Gestão, O app</Link>.</div>}
+          <b>O que posso mandar</b>
+          <div className="reply">{(s.recebe === "variavel" ? AJUDA_SEM_FIXO : clt ? AJUDA_CLT : s.recebe === "comissao" ? (s.taxaComissao ? AJUDA_VENDAS : AJUDA_VENDAS_MUDA) : AJUDA).replace(/[*_]/g, "")}</div>
         </div>
-      </div></details>
-
-      {admin && (<>
-      <details className="bloco" id="whatsapp"><summary><AjIc n="whatsapp" /><span>WhatsApp</span><span className="dir">{waConectado ? <Chip tone="good">Conectado</Chip> : <Chip tone="warn">Desconectado</Chip>}</span></summary><div className="dentro">
-        <div className="card stack small">
-          {waConectado ? (
-            <div>
-              Mande mensagens para <b>{doc.whatsapp.displayNumber ?? "o número do app"}</b> do seu celular <b>+{wa.allowedNumber}</b>.
-              {doc.whatsapp.webhookOk === false && <div className="notice" style={{ marginTop: 8 }}>O webhook não foi confirmado pela Meta. Clique em Reconectar.</div>}
-            </div>
-          ) : (
-            <details open>
-              <summary className="linkbtn">O que pegar na Meta (uma vez só)</summary>
-              <ol className="steps">
-                <li>Em <b>developers.facebook.com</b>: Criar app, caso de uso <i>Conectar-se a clientes pelo WhatsApp</i>.</li>
-                <li>Em <i>WhatsApp → Configuração da API</i>, adicione e confirme o seu celular como destinatário.</li>
-                <li>Em <b>business.facebook.com</b>: <i>Usuários do sistema</i> → Adicionar (Admin) → atribua o app e a conta do WhatsApp → <i>Gerar token</i> com <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>, validade <i>Nunca</i>.</li>
-                <li>No app da Meta: <i>Configurações → Básico → Chave secreta do app</i>.</li>
-                <li>Cole os dois abaixo com o seu número. O resto (webhook, número, teste) o app faz sozinho.</li>
-              </ol>
-            </details>
-          )}
-          {waConectado ? (
-            <details className="g-avancado">
-              <summary>Avançado: reconectar, trocar os dados, desconectar</summary>
-              <div className="stack" style={{ gap: 12, marginTop: 10 }}>
-              <WhatsappForm numero={wa.allowedNumber ?? ""} conectado={waConectado} />
-              <details>
-                <summary className="linkbtn">Dados do webhook (caso precise colar na Meta)</summary>
-                <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
-                <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
-              </details>
-              <form action={disconnectWhatsappAction}><button className="btn small danger">Desconectar</button></form>
-              </div>
-            </details>
-          ) : (
-            <>
-              <WhatsappForm numero={wa.allowedNumber ?? ""} conectado={waConectado} />
-              <details>
-                <summary className="linkbtn">Dados do webhook (caso precise colar na Meta)</summary>
-                <div style={{ marginTop: 6 }}>URL: <code>{`${base}/api/whatsapp`}</code></div>
-                <div style={{ marginTop: 4 }}>Token de verificação: <code>{wa.verifyToken ?? "aparece depois de conectar"}</code></div>
-              </details>
-            </>
-          )}
-          <div className="small muted">Pelo WhatsApp o banqueiro manda sozinho só o fechamento da semana, toda sexta às 22h30, num cartão em imagem, para quem falou com ele nas últimas 24 horas: aí é grátis. Com a janela fechada, o fechamento chega pela notificação do celular. Os outros avisos e lembretes chegam só pela notificação, que também não custa nada.</div>
-          <div className="small">
-            <b>Mensagens do banqueiro este mês: {zapNoMes.toLocaleString("pt-BR")} de {COTA_GRATIS.toLocaleString("pt-BR")} grátis</b>
-            <Bar value={Math.min(1, zapNoMes / COTA_GRATIS)} tone={zapNoMes >= LIMITE_AVISOS_MES ? "warn" : "good"} mark={LIMITE_AVISOS_MES / COTA_GRATIS} />
-            <span className="muted">{zapNoMes >= LIMITE_AVISOS_MES ? "O fechamento da semana parou até o mês virar. As respostas continuam normais." : `Em ${LIMITE_AVISOS_MES} o fechamento da semana para até o mês virar e as respostas continuam. Em ${LIMITE_AVISOS_MES} e em ${COTA_GRATIS.toLocaleString("pt-BR")} você recebe um aviso no celular.`}</span>
-          </div>
-          {waConectado && <MandarResumoForm previa={previaSemana} />}
-          <details>
-            <summary className="linkbtn">O que posso mandar</summary>
-            <div className="reply" style={{ marginTop: 8 }}>{(s.recebe === "variavel" ? AJUDA_SEM_FIXO : clt ? AJUDA_CLT : s.recebe === "comissao" ? (s.taxaComissao ? AJUDA_VENDAS : AJUDA_VENDAS_MUDA) : AJUDA).replace(/[*_]/g, "")}</div>
-          </details>
-        </div>
-      </div></details>
-
-      <details className="bloco" id="claude"><summary><AjIc n="claude" /><span>Claude (entende as mensagens)</span><span className="dir">{ai.ligado ? <Chip tone="good">Ligado</Chip> : <Chip>{ai.motivo === "limite atingido" ? "Limite atingido" : "Desligado"}</Chip>}</span></summary><div className="dentro">
-        <div className="card stack small">
-          <div className="muted">A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"} (ninguém vê a chave). Com ela, o Claude entende as mensagens livres, lê fotos, comprovantes e extratos em PDF.</div>
-          <div>
-            <div className="row between"><span>Usado {ai.periodo === "mensal" ? "este mês" : "até agora"}</span><span className="num">{usd(ai.gasto)} de {usd(ai.limit)}</span></div>
-            <div style={{ marginTop: 6 }}><Bar value={ai.limit ? ai.gasto / ai.limit : 0} tone={ai.gasto / Math.max(ai.limit, 0.01) > 0.8 ? "warn" : ""} /></div>
-            <div className="tiny muted" style={{ marginTop: 4 }}>{doc.aiUsage.calls} {doc.aiUsage.calls === 1 ? "mensagem lida" : "mensagens lidas"} · {pct(ai.limit ? ai.gasto / ai.limit : 0)} do limite</div>
-            {mediaIa != null && (
-              <div className="tiny muted" style={{ marginTop: 2 }}>
-                Média real: US$ {mediaIa.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} por leitura (mensagens, fotos e extratos).{restamIa != null ? ` Nesse ritmo, o que falta do limite dá para umas ${restamIa.toLocaleString("pt-BR")} leituras.` : ""}
-              </div>
-            )}
-          </div>
-          <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} teto={tetoPorPessoa(doc)} modelos={MODELOS} />
-          {ai.key && !process.env.ANTHROPIC_API_KEY && (
-            <details className="g-avancado">
-              <summary>Avançado: remover a chave</summary>
-              <form action={removeAiKeyAction} style={{ marginTop: 10 }}><button className="btn small danger">Remover chave</button></form>
-            </details>
-          )}
-        </div>
-      </div></details>
-
-
-      <details className="bloco" id="audio"><summary><AjIc n="audio" /><span>Áudio (mensagem de voz)</span><span className="dir">{doc.secrets.sttKey ? <Chip tone="good">Ligado</Chip> : <Chip>Desligado</Chip>}</span></summary><div className="dentro">
-        <div className="card stack small">
-          <div className="muted">Para lançar falando (no WhatsApp ou no microfone da conversa). A chave fica só aqui e vale para todos que usam o app: você e {pessoas.length ? pessoas.map((p) => p.nome).join(", ") : "quem você chamar"}.</div>
-          {doc.secrets.sttKey && <div className="tiny muted">{doc.sttUso?.mes === todayISO().slice(0, 7) ? doc.sttUso.n : 0} de {AUDIOS_POR_MES} áudios este mês (o teto protege a chave; até uns 5 minutos por áudio).</div>}
-          {doc.secrets.sttKey ? (
-            <details className="g-avancado">
-              <summary>Avançado: trocar ou remover a chave</summary>
-              <div className="stack" style={{ gap: 12, marginTop: 10 }}>
-                <SttForm temChave provedor={doc.stt.provedor} />
-                <form action={removeSttAction}><button className="btn small danger">Remover chave</button></form>
-              </div>
-            </details>
-          ) : <SttForm temChave={false} provedor={doc.stt.provedor} />}
-        </div>
-      </div></details>
-
-      </>)}
-
-      <details className="bloco" id="calendario"><summary><AjIc n="calendario" /><span>Calendário</span><span className="dir">{doc.calendario ? <Chip tone="good">Ligado</Chip> : "Apple e Google"}</span></summary><div className="dentro">
+              </LinhaAjuste>
+              <LinhaAjuste id="calendario" icone={<AjIc n="calendario" />} nome="Calendário" desc="Suas contas no calendário do celular" estado={doc.calendario ? "Ligado" : "Apple e Google"}>
         <div className="card stack small">
           <div className="muted">As contas a pagar, as faturas, as contas de toda semana e os ganhos que vão cair aparecem no calendário do iPhone, do Mac ou no Google Agenda, e se atualizam sozinhos. Só leitura: o que muda é sempre aqui no app.</div>
           {linkCal ? (
@@ -378,35 +263,15 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <form action={gerarCalendarioAction}><button className="btn small primary">Ligar o calendário</button></form>
           )}
         </div>
-      </div></details>
-
-      <details className="bloco" id="aproximacao"><summary><AjIc n="aproximacao" /><span>Pagamento por aproximação</span><span className="dir">{doc.atalho ? <Chip tone="good">Ligado</Chip> : "iPhone"}</span></summary><div className="dentro">
-        <div className="card stack small">
-          <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação. Depois de cada pagamento, o Banqueiro pergunta no WhatsApp se está certo, com os botões Certo, Corrigir e Apagar (quando você falou com ele nas últimas 24 horas{admin ? "; fora disso a Meta cobraria" : ""}). Errou? Mande “corrigir” na conversa.</div>
-          {doc.atalho ? (
-            <>
-              <div className="field"><span>Seu link pessoal (não mande para ninguém)</span><input className="input" readOnly value={doc.atalho.token} aria-label="Link pessoal da automação" /></div>
-              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                <Copiar texto={doc.atalho.token} rotulo="Copiar o link" />
-                <form action={gerarAtalhoAction}><button className="btn small">Trocar o link</button></form>
-                <form action={desligarAtalhoAction}><button className="btn small danger">Desligar</button></form>
-              </div>
-              <ol className="passos-atalho">
-                <li>No iPhone, abra <b>Atalhos</b> → <b>Automação</b> → <b>+</b> → <b>Carteira</b> (ou Transação).</li>
-                <li>Escolha os cartões, marque <b>Executar Imediatamente</b> e toque em Seguinte.</li>
-                <li>Adicione a ação <b>Obter Conteúdo do URL</b> com o endereço <code>{`https://meubanqueiro.com/api/atalho/gasto`}</code>, método <b>POST</b>.</li>
-                <li>Em Cabeçalhos, crie <b>Authorization</b> com o valor <code>Bearer</code>, um espaço e o seu link.</li>
-                <li>Em Corpo da solicitação (JSON), crie <b>valor</b> = Quantia, <b>lugar</b> = Comerciante e <b>cartao</b> = Cartão ou Passe.</li>
-                <li>Adicione <b>Mostrar Notificação</b> com o Conteúdo do URL, para ver o que foi anotado.</li>
-              </ol>
-            </>
-          ) : (
-            <form action={gerarAtalhoAction}><button className="btn primary small">Ligar e gerar meu link</button></form>
-          )}
+              </LinhaAjuste>
+            </div>
+          </section>
         </div>
-      </div></details>
-
-      <details className="bloco" id="regras"><summary><AjIc n="regras" /><span>Regras do controle</span><span className="dir"></span></summary><div className="dentro">
+        <div className="aj-col">
+          <section className="qd-grupo" style={{ flexGrow: linhas.dinheiro }}>
+            <h2 className="qd-tit">Seu dinheiro</h2>
+            <div className="qd-cartao">
+              <LinhaAjuste id="regras" icone={<AjIc n="regras" />} nome="Regras do controle" desc="Como você recebe e quanto quer guardar" estado={`guardar ${pct(s.metaGuardar)}`}>
         <form action={saveSettingsAction} className="card stack">
           <div className="fields">
             <label className="field full"><span>Como você recebe</span>
@@ -435,9 +300,45 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
         <div className="btns" style={{ marginTop: 10 }}>
           <Link href="/contas" className="btn small">Contas fixas e parcelas</Link>
         </div>
-      </div></details>
-
-      <details className="bloco" id="categorias"><summary><AjIc n="categorias" /><span>Categorias e regras</span><span className="dir">{proprias.length || regrasCat.length ? [proprias.length ? `${proprias.length} ${proprias.length === 1 ? "sua" : "suas"}` : "", regrasCat.length ? `${regrasCat.length} ${regrasCat.length === 1 ? "regra" : "regras"}` : ""].filter(Boolean).join(" · ") : "as do app"}</span></summary><div className="dentro">
+              </LinhaAjuste>
+              <LinhaAjuste id="cartao" icone={<AjIc n="cartao" />} nome={cartoesCfg.length > 1 ? "Cartões de crédito" : "Cartão de crédito"} desc="Dia que a fatura fecha e vence" estado={cartoesCfg.length > 1 ? `${cartoesCfg.length} cartões` : s.cartao ? `fecha ${s.cartao.fechamento} · vence ${s.cartao.vencimento}` : "desligado"}>
+        <div className="card stack">
+          <div className="small muted">Com o fechamento e o vencimento, cada compra no cartão entra sozinha na fatura certa (parcelada, se for o caso) e a fatura vira uma conta a pagar no mês do vencimento. Na conversa, diga qual: “almoço 42 no cartão do Itaú”.</div>
+          {[{ id: "principal", c: s.cartao }, ...(s.cartoes ?? []).map((c) => ({ id: c.id, c }))].map(({ id, c }) => (
+            <form action={saveCartaoAction} className="stack cartao-form" key={id}>
+              <input type="hidden" name="id" value={id} />
+              <div className="fields">
+                <label className="field full"><span>Nome do cartão</span><input className="input" name="nome" defaultValue={c?.nome ?? ""} placeholder={id === "principal" ? "Nubank, Itaú…" : "Itaú"} maxLength={30} /></label>
+                <label className="field"><span>Dia que a fatura fecha</span><input className="input" name="fechamento" inputMode="numeric" defaultValue={c?.fechamento ?? ""} placeholder="3" /></label>
+                <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" defaultValue={c?.vencimento ?? ""} placeholder="10" /></label>
+                <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" defaultValue={c?.limite ? String(c.limite).replace(".", ",") : ""} placeholder="3.000,00" /></label>
+              </div>
+              {c && <div className="tiny muted">Valendo para compras desde {formatDate(c.desde)}.</div>}
+              {c && datasDoCartaoEstranhas(c) && <div className="small neg" role="note">Assim a fatura só vence {diasFechaVence(c)} dias depois de fechar, e as compras de agora vão para a fatura de daqui a quase dois meses. Nos bancos ela vence uns 7 a 10 dias depois de fechar (no Nubank, 7). Confira as duas datas na fatura, no app do banco.</div>}
+              <div className="btns">
+                <button className="btn primary small">Salvar</button>
+                {c && <button className="btn small danger" name="desligar" value="1">{id === "principal" ? "Desligar" : "Tirar este cartão"}</button>}
+              </div>
+            </form>
+          ))}
+          {s.cartao && (
+            <details>
+              <summary className="linkbtn">+ Adicionar outro cartão</summary>
+              <form action={saveCartaoAction} className="stack" style={{ marginTop: 8 }}>
+                <input type="hidden" name="id" value="novo" />
+                <div className="fields">
+                  <label className="field full"><span>Nome do cartão</span><input className="input" name="nome" placeholder="Itaú" maxLength={30} required /></label>
+                  <label className="field"><span>Dia que a fatura fecha</span><input className="input" name="fechamento" inputMode="numeric" placeholder="20" required /></label>
+                  <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" placeholder="27" required /></label>
+                  <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" placeholder="3.000,00" /></label>
+                </div>
+                <button className="btn primary small" style={{ justifySelf: "start" }}>Adicionar</button>
+              </form>
+            </details>
+          )}
+        </div>
+              </LinhaAjuste>
+              <LinhaAjuste id="categorias" icone={<AjIc n="categorias" />} nome="Categorias e regras" desc="Para onde vai cada gasto" estado={proprias.length || regrasCat.length ? [proprias.length ? `${proprias.length} ${proprias.length === 1 ? "sua" : "suas"}` : "", regrasCat.length ? `${regrasCat.length} ${regrasCat.length === 1 ? "regra" : "regras"}` : ""].filter(Boolean).join(" · ") : "as do app"}>
         <div className="card stack small">
           <div className="muted">Crie categorias suas e diga para onde vai cada gasto. Pela conversa também: “cria a categoria Pet” ou “padaria é sempre Mercado”.</div>
           <div className="cat-chips">
@@ -484,47 +385,34 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <button className="btn small primary full" style={{ justifySelf: "start" }}>Salvar regra</button>
           </form>
         </div>
-      </div></details>
-
-      <details className="bloco" id="cartao"><summary><AjIc n="cartao" /><span>{cartoesCfg.length > 1 ? "Cartões de crédito" : "Cartão de crédito"}</span><span className="dir">{cartoesCfg.length > 1 ? `${cartoesCfg.length} cartões` : s.cartao ? `fecha ${s.cartao.fechamento} · vence ${s.cartao.vencimento}` : "desligado"}</span></summary><div className="dentro">
-        <div className="card stack">
-          <div className="small muted">Com o fechamento e o vencimento, cada compra no cartão entra sozinha na fatura certa (parcelada, se for o caso) e a fatura vira uma conta a pagar no mês do vencimento. Na conversa, diga qual: “almoço 42 no cartão do Itaú”.</div>
-          {[{ id: "principal", c: s.cartao }, ...(s.cartoes ?? []).map((c) => ({ id: c.id, c }))].map(({ id, c }) => (
-            <form action={saveCartaoAction} className="stack cartao-form" key={id}>
-              <input type="hidden" name="id" value={id} />
-              <div className="fields">
-                <label className="field full"><span>Nome do cartão</span><input className="input" name="nome" defaultValue={c?.nome ?? ""} placeholder={id === "principal" ? "Nubank, Itaú…" : "Itaú"} maxLength={30} /></label>
-                <label className="field"><span>Dia que a fatura fecha</span><input className="input" name="fechamento" inputMode="numeric" defaultValue={c?.fechamento ?? ""} placeholder="3" /></label>
-                <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" defaultValue={c?.vencimento ?? ""} placeholder="10" /></label>
-                <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" defaultValue={c?.limite ? String(c.limite).replace(".", ",") : ""} placeholder="3.000,00" /></label>
+              </LinhaAjuste>
+              <LinhaAjuste id="aproximacao" icone={<AjIc n="aproximacao" />} nome="Pagamento por aproximação" desc="O gasto entra sozinho ao pagar com o iPhone" estado={doc.atalho ? "Ligado" : "iPhone"}>
+        <div className="card stack small">
+          <div className="muted">Pagou com o iPhone ou o relógio, o gasto entra sozinho: valor e lugar. Não pega Uber e iFood (cobrados no próprio app) nem o cartão físico. Às vezes o iPhone atrasa a automação. Depois de cada pagamento, o Banqueiro pergunta no WhatsApp se está certo, com os botões Certo, Corrigir e Apagar (quando você falou com ele nas últimas 24 horas{admin ? "; fora disso a Meta cobraria" : ""}). Errou? Mande “corrigir” na conversa.</div>
+          {doc.atalho ? (
+            <>
+              <div className="field"><span>Seu link pessoal (não mande para ninguém)</span><input className="input" readOnly value={doc.atalho.token} aria-label="Link pessoal da automação" /></div>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <Copiar texto={doc.atalho.token} rotulo="Copiar o link" />
+                <form action={gerarAtalhoAction}><button className="btn small">Trocar o link</button></form>
+                <form action={desligarAtalhoAction}><button className="btn small danger">Desligar</button></form>
               </div>
-              {c && <div className="tiny muted">Valendo para compras desde {formatDate(c.desde)}.</div>}
-              {c && datasDoCartaoEstranhas(c) && <div className="small neg" role="note">Assim a fatura só vence {diasFechaVence(c)} dias depois de fechar, e as compras de agora vão para a fatura de daqui a quase dois meses. Nos bancos ela vence uns 7 a 10 dias depois de fechar (no Nubank, 7). Confira as duas datas na fatura, no app do banco.</div>}
-              <div className="btns">
-                <button className="btn primary small">Salvar</button>
-                {c && <button className="btn small danger" name="desligar" value="1">{id === "principal" ? "Desligar" : "Tirar este cartão"}</button>}
-              </div>
-            </form>
-          ))}
-          {s.cartao && (
-            <details>
-              <summary className="linkbtn">+ Adicionar outro cartão</summary>
-              <form action={saveCartaoAction} className="stack" style={{ marginTop: 8 }}>
-                <input type="hidden" name="id" value="novo" />
-                <div className="fields">
-                  <label className="field full"><span>Nome do cartão</span><input className="input" name="nome" placeholder="Itaú" maxLength={30} required /></label>
-                  <label className="field"><span>Dia que a fatura fecha</span><input className="input" name="fechamento" inputMode="numeric" placeholder="20" required /></label>
-                  <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" placeholder="27" required /></label>
-                  <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" placeholder="3.000,00" /></label>
-                </div>
-                <button className="btn primary small" style={{ justifySelf: "start" }}>Adicionar</button>
-              </form>
-            </details>
+              <ol className="passos-atalho">
+                <li>No iPhone, abra <b>Atalhos</b> → <b>Automação</b> → <b>+</b> → <b>Carteira</b> (ou Transação).</li>
+                <li>Escolha os cartões, marque <b>Executar Imediatamente</b> e toque em Seguinte.</li>
+                <li>Adicione a ação <b>Obter Conteúdo do URL</b> com o endereço <code>{`https://meubanqueiro.com/api/atalho/gasto`}</code>, método <b>POST</b>.</li>
+                <li>Em Cabeçalhos, crie <b>Authorization</b> com o valor <code>Bearer</code>, um espaço e o seu link.</li>
+                <li>Em Corpo da solicitação (JSON), crie <b>valor</b> = Quantia, <b>lugar</b> = Comerciante e <b>cartao</b> = Cartão ou Passe.</li>
+                <li>Adicione <b>Mostrar Notificação</b> com o Conteúdo do URL, para ver o que foi anotado.</li>
+              </ol>
+            </>
+          ) : (
+            <form action={gerarAtalhoAction}><button className="btn primary small">Ligar e gerar meu link</button></form>
           )}
         </div>
-      </div></details>
-
-      {!clt && <details className="bloco" id="feriados"><summary><AjIc n="feriados" /><span>Feriados</span><span className="dir">usados nos dias úteis</span></summary><div className="dentro">
+              </LinhaAjuste>
+              {!clt && (
+              <LinhaAjuste id="feriados" icone={<AjIc n="feriados" />} nome="Feriados" desc="Usados na conta dos dias úteis" estado={doc.holidays.length ? `${doc.holidays.length} ${doc.holidays.length === 1 ? "seu" : "seus"}` : "os nacionais"}>
         <div className="card stack small">
           <div className="muted">Os nacionais (com Carnaval) entram sozinhos. Próximos: {nacionais.map((x) => `${formatDate(x.date).slice(0, 5)} ${x.nome}`).join(" · ")}.</div>
           {doc.holidays.length > 0 && (
@@ -544,83 +432,41 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <button className="btn small">Adicionar</button>
           </form>
         </div>
-      </div></details>}
-
-      {admin && (
-      <details className="bloco" id="apagar-mes"><summary><AjIc n="apagar-mes" /><span>Apagar um mês de teste</span><span className="dir">com confirmação</span></summary><div className="dentro">
-        <form action={apagarMesAction} className="card stack small">
-          <div className="muted">Apaga os gastos, as contas avulsas, os ganhos, o guardado e as marcas de pago do mês escolhido. As contas fixas e os cartões ficam. Se apagar sem querer, “Desfazer o último” na conversa traz tudo de volta.</div>
-          <div className="fields">
-            <label className="field"><span>Mês</span>
-              <select className="input" name="mes" defaultValue="" required>
-                <option value="" disabled>Escolha</option>
-                {mesesComDados.map((x) => <option key={x.key} value={x.key}>{x.nome} · {x.n} {x.n === 1 ? "lançamento" : "lançamentos"}</option>)}
-              </select>
-            </label>
-            <label className="field"><span>Para confirmar, escreva APAGAR</span><input className="input" name="confirma" autoComplete="off" required pattern="[Aa][Pp][Aa][Gg][Aa][Rr]" /></label>
-          </div>
-          <button className="btn small danger" style={{ justifySelf: "start" }}>Apagar o mês</button>
-        </form>
-      </div></details>
-      )}
-
-      <details className="bloco" id="backup"><summary><AjIc n="backup" /><span>{admin ? "Backup" : "Meus dados"}</span><span className="dir">{admin ? (saude.backupFalhou || (semBackup != null && semBackup >= HORAS_BACKUP) ? <Chip tone="warn">Parado</Chip> : `cópia ${quando(saude.backupEm)}`) : "baixar uma cópia"}</span></summary><div className="dentro">
+              </LinhaAjuste>
+              )}
+            </div>
+          </section>
+          <section className="qd-grupo" style={{ flexGrow: linhas.dados }}>
+            <h2 className="qd-tit">Seus dados</h2>
+            <div className="qd-cartao">
+              <LinhaAjuste id="backup" icone={<AjIc n="backup" />} nome="Cópia dos dados" desc="Baixar em planilha ou em arquivo" estado={doc.saude?.baixadoEm ? `baixada ${quando(doc.saude.baixadoEm)}` : "baixar"}>
         <div className="card stack small">
-          <div className="muted">{admin ? "Uma cópia é guardada sozinha todo dia (120 dias). Uma vez por mês, baixe uma cópia para ter os dados também com você." : "Os seus dados são seus. Uma cópia é guardada sozinha todo dia, e você pode baixar a sua quando quiser, em planilha ou em arquivo."}</div>
-          {admin && (
-            <dl className="saude-lista">
-              <dt>Cópia automática</dt><dd>{saude.backupFalhou ? <span className="neg">{saude.backupFalhou}</span> : quando(saude.backupEm)}</dd>
-              <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
-            </dl>
-          )}
+          <div className="muted">Os seus dados são seus. Uma cópia é guardada sozinha todo dia, e você pode baixar a sua quando quiser, em planilha ou em arquivo.</div>
           <div className="btns">
-            {admin ? <a className="btn small" href="/api/exportar">Baixar backup (.json)</a> : <a className="btn small primary" href="/api/exportar?formato=csv">Baixar em planilha</a>}
-            {admin ? <a className="btn small" href="/api/exportar?formato=csv">Planilha (.csv)</a> : <a className="btn small" href="/api/exportar">Baixar em arquivo</a>}
+            <a className="btn small primary" href="/api/exportar?formato=csv">Baixar em planilha</a>
+            <a className="btn small" href="/api/exportar">Baixar em arquivo</a>
           </div>
-          {admin && (<>
-            <hr style={{ margin: "4px 0" }} />
-            <div className="muted">Restaurar um backup (substitui os lançamentos):</div>
-            <ImportForm />
-          </>)}
+          {admin && <div className="muted">As cópias automáticas de todo dia e o restaurar ficam em <Link href="/gestao#backup" className="linkbtn">Gestão, O app</Link>.</div>}
         </div>
-      </div></details>
-
-      {admin && (
-        <details className="bloco" id="saude"><summary><AjIc n="saude" /><span>Saúde do app</span><span className="dir">{backupOk && lembretesOk && bancoOk && !erros.length ? <Chip tone="good">Tudo certo</Chip> : !backupOk || !lembretesOk || !bancoOk ? <Chip tone="warn">Olhar</Chip> : `${erros.length} ${erros.length === 1 ? "erro" : "erros"}`}</span></summary><div className="dentro">
-          <div className="card stack small">
-            <dl className="saude-lista">
-              <dt>Lembretes</dt><dd className={lembretesOk ? "" : "neg"}>{saude.lembretesEm ? `rodaram ${quando(saude.lembretesEm)}` : "ainda não rodaram"}</dd>
-              <dt>Backup automático</dt><dd className={backupOk ? "" : "neg"}>{saude.backupFalhou ?? quando(saude.backupEm)}</dd>
-              {lugar === "redis" && (saude.copiaForaEm || saude.copiaForaFalhou) && <><dt>Segunda cópia (fora do banco)</dt><dd>{saude.copiaForaFalhou ? "não foi na última vez" : quando(saude.copiaForaEm)}</dd></>}
-              {saude.copiaGithubEm && <><dt>Cópia fora da Vercel (GitHub)</dt><dd>{quando(saude.copiaGithubEm)}</dd></>}
-              <dt>Cópia baixada</dt><dd>{quando(saude.baixadoEm)}</dd>
-              {lugar === "redis" && <><dt>Banco de dados</dt><dd className={bancoOk ? "" : "neg"}>{usoBanco ? `${usoBanco.fracao < 0.01 ? "menos de 1" : Math.round(usoBanco.fracao * 100)}% do limite grátis do mês` : "medindo"}</dd></>}
-              <dt>Claude</dt><dd>{saude.claude?.falhas ? <span className="neg">{saude.claude.falhas} {saude.claude.falhas === 1 ? "falha" : "falhas"} seguidas{saude.claude.tipo ? ` (${saude.claude.tipo})` : ""}</span> : "respondendo"}</dd>
-            </dl>
-            {erros.length > 0 ? (
-              <>
-                <b>Últimos erros</b>
-                <ul className="saude-erros">
-                  {erros.slice(0, 12).map((e, i) => (
-                    <li key={`${e.em}-${i}`}>
-                      <span className="tiny muted">{quando(e.em)}{e.n && e.n > 1 ? ` · ${e.n} vezes` : ""}</span>
-                      <span><b>{e.onde}</b> {e.msg}</span>
-                    </li>
-                  ))}
-                </ul>
-                <form action={limparErrosAction}><button className="btn small">Limpar a lista</button></form>
-              </>
-            ) : (
-              <div className="muted">Nenhum erro guardado.</div>
-            )}
-          </div>
-        </div></details>
-      )}
-
+              </LinhaAjuste>
+              {!admin && eu && (
+              <LinhaAjuste id="recomecar" icone={<AjIc n="apagar-mes" />} nome="Começar do zero" desc="Apaga tudo para cadastrar de novo">
+        <div className="card stack small">
+            <form action={recomecarAction} className="stack recomecar">
+              <span className="muted">Apaga suas contas, ganhos, gastos e os extratos lidos, para cadastrar tudo de novo. O login, os avisos e o Face ID continuam.</span>
+              <label className="check"><input type="checkbox" name="certeza" value="1" required /> Quero apagar e começar de novo</label>
+              <button className="btn danger" style={{ justifySelf: "start" }}>Começar do zero</button>
+            </form>
+        </div>
+              </LinhaAjuste>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
-      <div style={{ marginTop: 20 }}><SairBotao /></div>
-      <div style={{ marginTop: 10 }}><SairDosOutrosForm /></div>
-      </div>
+      <div className="aj-sair">
+        <SairBotao />
+        <SairDosOutrosForm />
       </div>
     </main>
   );

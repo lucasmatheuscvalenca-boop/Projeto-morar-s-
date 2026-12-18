@@ -1,4 +1,4 @@
-// Os últimos erros do app ficam guardados no documento do administrador (Ajustes → Saúde),
+// Os últimos erros do app ficam guardados no documento do administrador (Gestão → O app → Saúde),
 // porque o plano gratuito da Vercel apaga os registros em 1 hora. Só o lugar e a mensagem do erro, sem valores.
 import { ADMIN, mutateDe } from "./store";
 

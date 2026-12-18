@@ -1,4 +1,5 @@
 // Gestão: quanto entra por mês e só o que precisa de uma ação. O resto fica recolhido.
+// O quadro "O app" (vale para todo mundo) abre cada parte numa folha, aqui mesmo: /gestao#saude abre a Saúde.
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { apagarPessoaAction, ativarPessoaAction } from "@/app/actions";
@@ -14,6 +15,8 @@ import { estadoDoApp } from "@/lib/appGeral";
 import { AjIc } from "@/components/AjIc";
 import { Folha } from "@/components/Folha";
 import { Recolhe } from "@/components/Recolhe";
+import { LinhaAjuste } from "@/app/ajustes/LinhaAjuste";
+import { conteudoDoApp } from "./OApp";
 import "../quadros.css";
 
 export const metadata = { title: "Gestão · Meu Banqueiro" };
@@ -21,6 +24,8 @@ export const dynamic = "force-dynamic";
 
 const reais = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: n % 1 ? 2 : 0 });
 const primeiro = (nome: string) => nome.split(" ")[0];
+/** O título da folha de cada parte do app (a linha usa o nome curto). */
+const TITULO_DO_APP = { whatsapp: "WhatsApp do app", claude: "Claude (entende as mensagens)", audio: "Áudio (mensagem de voz)", backup: "Cópias de segurança", saude: "Saúde do app" } as const;
 const zap = (numero: string | undefined, texto: string) => (numero ? `https://wa.me/${numero.replace(/\D/g, "")}?text=${encodeURIComponent(texto)}` : null);
 
 export default async function Gestao() {
@@ -51,6 +56,7 @@ export default async function Gestao() {
   // o app em si (WhatsApp, Claude, áudio, cópias, saúde): o que estiver com problema também espera por você
   const app = estadoDoApp(doc);
   const problemas = app.filter((i) => i.problema);
+  const dentroDoApp = await conteudoDoApp(doc, todas, base);
   const precisa = pedidos.length + avisar.length + pagaram.length + esperando.length + venceu.length + semPagar.length + problemas.length;
   // dia sem pendência: quem é o próximo a vencer
   const proximo = vivas.filter((u) => u.acesso?.ate && u.acesso.ate >= hoje && (u.acesso.status === "teste" || u.acesso.status === "ativa" || u.acesso.status === "cancelada")).sort((a, b) => (a.acesso!.ate! < b.acesso!.ate! ? -1 : 1))[0];
@@ -144,11 +150,12 @@ export default async function Gestao() {
                 {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
                 {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}
                 {semPagar.map((p) => linha(p, cobrar(p, "Lembrar", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. A sua conta está criada, falta só escolher o plano para começar: ${base}/assinar`)))}
+                {/* <a> comum: a âncora abre a folha da parte do app, no quadro "O app" desta tela */}
                 {problemas.map((i) => (
-                  <Link key={i.id} href={`/gestao/app#${i.id}`} className="gs-pessoa">
+                  <a key={i.id} href={`#${i.id}`} className="gs-pessoa">
                     <span className="g-quem"><b>O app</b><small>{i.problema}</small></span>
                     <span className="g-chip">Ver</span>
-                  </Link>
+                  </a>
                 ))}
               </div>
             </section>
@@ -203,12 +210,13 @@ export default async function Gestao() {
             <h2 className="qd-tit">O app (vale para todo mundo)</h2>
             <div className="qd-cartao gs-app">
               {app.map((i) => (
-                <Link key={i.id} href={`/gestao/app#${i.id}`} className="qd-linha">
-                  <AjIc n={i.id} />
-                  <span className="qd-n"><b>{i.nome}</b><small>{i.uso}</small></span>
-                  <span className="qd-d"><span className={`chip ${i.tom}`}>{i.estado}</span></span>
-                </Link>
+                <LinhaAjuste key={i.id} id={i.id} icone={<AjIc n={i.id} />} nome={i.nome} desc={i.uso} descSempre estado={<span className={`chip ${i.tom}`}>{i.estado}</span>} titulo={TITULO_DO_APP[i.id]}>
+                  {dentroDoApp[i.id]}
+                </LinhaAjuste>
               ))}
+              <LinhaAjuste id="apagar-mes" icone={<AjIc n="apagar-mes" />} nome="Apagar um mês de teste" desc="Só nos seus lançamentos, pede confirmação" descSempre>
+                {dentroDoApp["apagar-mes"]}
+              </LinhaAjuste>
             </div>
           </section>
         </div>

@@ -7,6 +7,7 @@ import { calcularUso } from "./redis";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "./saude";
 import { storageName, type Doc } from "./store";
 import { AUDIOS_POR_MES } from "./stt";
+import { precisaDeVoce } from "./suporte";
 import { COTA_GRATIS, enviadasNoMes, LIMITE_AVISOS_MES } from "./zapAvisos";
 
 export type ItemDoApp = {
@@ -104,3 +105,10 @@ export function estadoDoApp(d: Doc, agora: Date = new Date(), lugar: string = st
 
 /** O que no app espera por quem cuida dele (entra em "Precisa de você" e na bolinha do menu). */
 export const problemasDoApp = (d: Doc, agora: Date = new Date(), lugar: string = storageName()): ItemDoApp[] => estadoDoApp(d, agora, lugar).filter((i) => i.problema);
+
+/**
+ * A bolinha do menu de quem cuida do app: as pessoas e os pedidos que esperam por ela (suporte, atrasados,
+ * quem não pagou) mais cada parte do app com problema.
+ */
+export const bolinhaDeQuemCuida = (d: Doc, agora: Date = new Date(), lugar: string = storageName()): number =>
+  precisaDeVoce(d, todayISO(agora)) + problemasDoApp(d, agora, lugar).length;

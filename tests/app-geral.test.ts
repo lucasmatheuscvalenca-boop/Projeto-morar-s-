@@ -101,4 +101,20 @@ describe("o app (vale para todo mundo)", () => {
       for (const k of ["ANTHROPIC_API_KEY", "WHATSAPP_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_PHONE_NUMBER_ID"]) delete process.env[k];
     }
   });
+
+  test("a bolinha do menu soma quem espera por você e cada parte do app com problema", async () => {
+    const { bolinhaDeQuemCuida, emptyDoc } = await libs();
+    const d = emptyDoc();
+    d.saude = { lembretesEm: horasAtras(1), backupEm: horasAtras(2) };
+    assert.equal(bolinhaDeQuemCuida(d, AGORA, "redis"), 0);
+    // um pedido de suporte aberto (pessoa inventada)
+    d.suporte = [{ id: "ped_1", uid: "u_teste", nome: "Pessoa Teste", motivo: "duvida", criadoEm: horasAtras(3), estado: "aberto", msgs: [{ de: "pessoa", texto: "Como mudo o dia do cartão?", at: horasAtras(3) }] }];
+    assert.equal(bolinhaDeQuemCuida(d, AGORA, "redis"), 1);
+    // a cópia parou: mais um
+    d.saude.backupEm = horasAtras(40);
+    assert.equal(bolinhaDeQuemCuida(d, AGORA, "redis"), 2);
+    // e os lembretes também: a saúde conta como mais um
+    d.saude.lembretesEm = horasAtras(5);
+    assert.equal(bolinhaDeQuemCuida(d, AGORA, "redis"), 3);
+  });
 });

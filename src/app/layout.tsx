@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, readDocDe, usuarioAtual } from "@/lib/store";
-import { precisaDeVoce, temRespostaNova } from "@/lib/suporte";
-import { problemasDoApp } from "@/lib/appGeral";
+import { temRespostaNova } from "@/lib/suporte";
+import { bolinhaDeQuemCuida } from "@/lib/appGeral";
 import { Passeio } from "@/components/Passeio";
 
 /** Contas criadas a partir deste dia veem o passo a passo na primeira entrada (quem já usava o app não é interrompido). */
@@ -87,7 +87,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     const nome = doc?.apelido || eu?.nome || "Você";
     if (casca) {
       const central = uid === ADMIN ? doc : await readDocDe(ADMIN).catch(() => null);
-      if (central) aviso = uid === ADMIN ? precisaDeVoce(central) + problemasDoApp(central).length : temRespostaNova(central, uid) ? 1 : 0;
+      if (central) aviso = uid === ADMIN ? bolinhaDeQuemCuida(central) : temRespostaNova(central, uid) ? 1 : 0;
       // só depois que a pessoa contou o mês dela (um ganho fixo ou uma conta): o passeio mostra telas com conteúdo, não um app vazio
       const temMes = Boolean(doc && (doc.recurring.length > 0 || doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto)));
       primeiraVez = Boolean(eu && doc && !doc.passeioEm && eu.criadoEm >= PASSEIO_DESDE && temMes);

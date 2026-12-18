@@ -179,9 +179,9 @@ async function contarEnvio(): Promise<void> {
     n === LIMITE_AVISOS_MES
       ? { title: `WhatsApp: ${LIMITE_AVISOS_MES} mensagens no mês`, body: "Os resumos pararam até o mês virar. As respostas seguem; a partir de 1.000 a Meta cobra cada mensagem." }
       : n === COTA_GRATIS
-        ? { title: "WhatsApp passou da cota grátis", body: "1.000 mensagens neste mês: até o mês virar, a Meta cobra cada resposta. Veja em Ajustes → WhatsApp." }
+        ? { title: "WhatsApp passou da cota grátis", body: "1.000 mensagens neste mês: até o mês virar, a Meta cobra cada resposta. Veja em Gestão → O app → WhatsApp." }
         : null;
-  if (aviso) await comUsuario(ADMIN, () => pushAll({ ...aviso, url: "/ajustes#whatsapp", tag: "whatsapp-cota" })).catch(() => 0);
+  if (aviso) await comUsuario(ADMIN, () => pushAll({ ...aviso, url: "/gestao#whatsapp", tag: "whatsapp-cota" })).catch(() => 0);
 }
 
 /** Um botão de resposta: o id volta para o app quando a pessoa toca ("cmd:sim" vira a mensagem "sim"). */
