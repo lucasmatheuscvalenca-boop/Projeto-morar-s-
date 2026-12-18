@@ -26,7 +26,7 @@ Atualizado em: 18/12/2026
 
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
 - [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
-- [ ] Vigiar um erro raro do teste: ao abrir "/comecar" já estando dentro (o app manda para o início), a tela às vezes avisa que o desenho do servidor e o do aparelho não bateram e se refaz sozinha. Foram 6 vezes em cerca de 5.600 telas nas rodadas de 18/12, sem repetir em mais de 500 tentativas. Se voltar, guardar o HTML do servidor e o da tela (`scratchpad/hidra/repro.js` faz isso) para comparar.
+- [ ] Vigiar um erro raro do teste: ao abrir "/comecar" já estando dentro (o app manda para o início), a tela às vezes avisa que o desenho do servidor e o do aparelho não bateram e se refaz sozinha. Foram 6 vezes em cerca de 5.600 telas nas rodadas de 18/12, sem repetir em mais de 500 tentativas. Se voltar, guardar o HTML do servidor e o da tela para comparar.
 
 ## Feito há pouco
 
