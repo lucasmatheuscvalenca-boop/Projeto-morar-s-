@@ -87,14 +87,14 @@ export interface AvisoDoAno<T extends R = R> extends ContaDoAno<T> {
 
 /**
  * As contas de uma vez por ano que chegam nos próximos `janela` dias e ainda não foram pagas.
- * Só as de um mês que vem (a deste mês já está nas contas do mês).
+ * Só as de um mês que vem (a deste mês já está nas contas do mês), a não ser com `incluirEsteMes`.
  */
-export function avisosDoAno<T extends R>(recurring: T[], pagas: Pick<RecurringPaid, "recurringId" | "month" | "pago">[], hoje: string, janela = 60): AvisoDoAno<T>[] {
+export function avisosDoAno<T extends R>(recurring: T[], pagas: Pick<RecurringPaid, "recurringId" | "month" | "pago">[], hoje: string, janela = 60, incluirEsteMes = false): AvisoDoAno<T>[] {
   const mesHoje = monthKeyOf(hoje);
   const t0 = Date.UTC(parseISO(hoje).y, parseISO(hoje).m - 1, parseISO(hoje).d);
   const out: AvisoDoAno<T>[] = [];
   for (const x of contasDoAno(recurring, mesHoje)) {
-    if (x.faltam < 1) continue;
+    if (x.faltam < 1 && !incluirEsteMes) continue;
     if (pagas.some((p) => p.recurringId === x.r.id && p.month === x.mes && p.pago)) continue;
     const { y, m } = parseISO(`${x.mes}-01`);
     const data = isoDate(y, m, Math.min(x.r.dia ?? 1, daysInMonth(y, m)));

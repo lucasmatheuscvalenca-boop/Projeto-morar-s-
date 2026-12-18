@@ -1,4 +1,5 @@
-import { deleteRecurringAction, saveRecurringAction } from "@/app/actions";
+import { deleteRecurringAction, responderAssinaturaAction, saveRecurringAction } from "@/app/actions";
+import { painelDeAssinaturas, type AssinaturaDoPainel } from "@/lib/assinaturas";
 import { Chip, M } from "@/components/ui";
 import { monthKeyOf, monthName, monthShort, todayISO } from "@/lib/dates";
 import { DIAS_SEMANA, vezesNoMes, type Recurring } from "@/lib/finance";
@@ -136,6 +137,44 @@ function LinhaAnual({ x, cats, mesHoje }: { x: ContaDoAno<Recurring>; cats: Cats
   );
 }
 
+/** Uma assinatura: o valor por mês e, ao tocar, "ainda uso" ou "cancelei". */
+function LinhaAssinatura({ a }: { a: AssinaturaDoPainel }) {
+  const partes = [
+    a.origem === "fixa" ? (a.anual ? "conta do ano" : "conta fixa") : "no cartão",
+    a.repetida ? "veio 2 vezes este mês" : "",
+    a.antes != null ? "o preço subiu" : "",
+    a.status === "uso" ? "você usa" : "",
+  ].filter(Boolean);
+  return (
+    <details className="cf-l ativa">
+      <summary>
+        <span className="cf-ic"><MarcaIcon nome={a.nome} cat={a.cat} size={34} /></span>
+        <span className="cf-nome">
+          <b>{a.nome}</b>
+          <small>{partes.map((p) => p.replace(/ /g, "\u00a0")).join(" · ")}</small>
+        </span>
+        <span className="cf-v">
+          <M v={a.valor} />
+          {a.antes != null ? <small>antes <M v={a.antes} /></small> : <small><M v={a.valor * 12} /> no ano</small>}
+        </span>
+      </summary>
+      <div className="edit cf-assin-bt">
+        <p className="small muted">{a.origem === "fixa" ? "Cancelou? Tirando daqui, ela deixa de entrar nas contas dos próximos meses." : "Cancelou? Ela some daqui; se voltar a aparecer na fatura, eu aviso."}</p>
+        <div className="btns">
+          {a.origem === "cartao" && (
+            <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small">Ainda uso</button></form>
+          )}
+          {a.origem === "fixa" && a.recurringId ? (
+            <form action={deleteRecurringAction}><input type="hidden" name="id" value={a.recurringId} /><button className="btn small danger">Cancelei</button></form>
+          ) : (
+            <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small danger">Cancelei</button></form>
+          )}
+        </div>
+      </div>
+    </details>
+  );
+}
+
 /** Contas fixas: o que sai todo mês e quando acaba cada parcela. */
 export default async function Contas() {
   const { ds, doc, c } = await getComputed();
@@ -146,6 +185,7 @@ export default async function Contas() {
   const mensais = ds.recurring.filter((r) => !r.anual);
   const vivas = linhas.filter((x) => x.estado !== "acabou" && x.grupo !== "anual");
   const anuais = contasDoAno(ds.recurring, mesHoje);
+  const assinaturas = painelDeAssinaturas(c, ds.recurring, doc.assinaturas ?? {});
   const totalAno = anuais.reduce((a, x) => a + x.r.valor, 0);
   const todoMes = vivas.filter((x) => x.grupo === "todoMes");
   const parcelas = vivas.filter((x) => x.grupo === "parcela");
@@ -174,7 +214,7 @@ export default async function Contas() {
   const somaTodo = soma(todoMes), somaParc = soma(parcelas);
   // a barra do topo: o ganho inteiro (ou as contas, se passam dele)
   const base = Math.max(ganho, porMes, 1);
-  const menos = 20 + (peso != null ? 89 + 46 : 62) + 45 * (Number(todoMes.length > 0) + Number(parcelas.length > 0) + Number(anuais.length > 0)) + (anuais.length ? 40 : 0) + 86 + 58 + (acabaram.length ? 49 : 0);
+  const menos = 20 + (peso != null ? 89 + 46 : 62) + 45 * (Number(todoMes.length > 0) + Number(parcelas.length > 0) + Number(anuais.length > 0) + Number(assinaturas.lista.length > 0)) + (anuais.length ? 40 : 0) + (assinaturas.lista.length ? 40 : 0) + 86 + 58 + (acabaram.length ? 49 : 0);
   // as frases embaixo do gráfico: o que acaba (e quanto sobra depois) e o que começa, na ordem dos meses
   const eventos = [
     ...proj.comecos.map((x) => ({ ...x, tipo: "comeco" as const, n: 0 })),
@@ -267,7 +307,7 @@ export default async function Contas() {
               )}
             </section>
 
-            <section className="cf-card cf-lista" aria-label="As contas" style={{ "--n": Math.max(1, vivas.length), "--cf-menos": `${menos}px` } as React.CSSProperties}>
+            <section className="cf-card cf-lista" aria-label="As contas" style={{ "--n": Math.max(1, vivas.length + anuais.length + assinaturas.lista.length), "--cf-menos": `${menos}px` } as React.CSSProperties}>
               <header className="cf-topo">
                 <div><span>Saem todo mês</span><b className="num"><M v={porMes} /></b></div>
                 {peso != null && (
@@ -302,6 +342,13 @@ export default async function Contas() {
                   <h2 className="cf-h"><span>Uma vez por ano</span><span className="num"><M v={totalAno} /></span></h2>
                   <p className="cf-ano-guardar">Separando <b className="num"><M v={totalAno / 12} /></b> por mês, o ano todo fica coberto.</p>
                   <div className="cf-rows">{anuais.map((x) => <LinhaAnual key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
+                </>
+              )}
+              {assinaturas.lista.length > 0 && (
+                <>
+                  <h2 className="cf-h"><span>Assinaturas</span><span className="num"><M v={assinaturas.porMes} /> por mês</span></h2>
+                  <p className="cf-ano-guardar">No ano dá <b className="num"><M v={assinaturas.porAno} /></b>. Toque numa para dizer se ainda usa.</p>
+                  <div className="cf-rows">{assinaturas.lista.map((a) => <LinhaAssinatura key={a.chave} a={a} />)}</div>
                 </>
               )}
               {/* tela larga: o que sobra de altura vira o convite para a próxima conta (no celular é só a linha) */}

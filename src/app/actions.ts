@@ -1057,9 +1057,12 @@ export async function virarFixaAction(f: FormData) {
 export async function responderAssinaturaAction(f: FormData) {
   const chave = str(f, "chave");
   const status = str(f, "status");
-  if (!chave.startsWith("a:") || (status !== "uso" && status !== "cancelei")) return;
+  // "a:" a assinatura; "subiu:a:...:valor" e "rep:a:...:mês" os avisos de preço que subiu e de cobrança repetida
+  if (!/^(a:|subiu:a:|rep:a:)/.test(chave) || chave.length > 120 || (status !== "uso" && status !== "cancelei")) return;
   await mutate((d) => {
-    d.assinaturas = { ...(d.assinaturas ?? {}), [chave]: { status, em: new Date().toISOString() } };
+    const todas = { ...(d.assinaturas ?? {}), [chave]: { status, em: new Date().toISOString() } } as Record<string, { status: "uso" | "cancelei"; em: string }>;
+    // guarda as 300 respostas mais novas
+    d.assinaturas = Object.fromEntries(Object.entries(todas).sort((a, b) => b[1].em.localeCompare(a[1].em)).slice(0, 300));
   });
   done();
 }

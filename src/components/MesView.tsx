@@ -8,7 +8,7 @@ import { comecoAtivo, contaVazia, passosDoComeco } from "@/lib/comeco";
 import { perguntarFechamento } from "@/lib/fechar";
 import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
-import { assinaturasDoCartao } from "@/lib/assinaturas";
+import { assinaturasDoCartao, avisosDeAssinatura, painelDeAssinaturas } from "@/lib/assinaturas";
 import { avisosDoAno } from "@/lib/contasFixas";
 import { precisaAjuste } from "@/lib/ajusteMeses";
 import { AvisosLinha } from "./PushManager";
@@ -265,6 +265,8 @@ export async function MesView({ mes }: { mes: string }) {
   const totalAssin = assin.reduce((s, a) => s + a.valor, 0);
   // conta de uma vez por ano chegando (60 dias): o susto vira parcela de guardar
   const doAno = ehAtual ? avisosDoAno(ds.recurring, ds.recurringPaid, hoje) : [];
+  // assinatura com preço que subiu ou cobrada duas vezes no mês
+  const avisoAssin = ehAtual ? avisosDeAssinatura(painelDeAssinaturas(c, ds.recurring, doc.assinaturas ?? {}), doc.assinaturas ?? {}, atual)[0] ?? null : null;
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
   // começo guiado: os quatro passos (só para quem chegou há pouco e ainda não terminou)
   const passos = ehAtual && comecoAtivo(doc, hoje) ? passosDoComeco(doc) : [];
@@ -548,6 +550,31 @@ export async function MesView({ mes }: { mes: string }) {
                 </span>
                 <div className="sug-botoes">
                   <Link href="/contas" className="btn small">Ver as do ano</Link>
+                </div>
+              </div>
+            </div>
+          )}
+          {avisoAssin && (
+            <div className="sug assin-aviso">
+              <MarcaIcon nome={avisoAssin.a.nome} cat={avisoAssin.a.cat} size={34} />
+              <div className="grow">
+                {avisoAssin.tipo === "repetida" ? (
+                  <>
+                    <b>{avisoAssin.a.nome} veio 2 vezes na fatura</b>
+                    <span className="sub">Duas cobranças de <V v={avisoAssin.a.valor} /> em poucos dias. Se for erro, peça o estorno no app do cartão.</span>
+                  </>
+                ) : (
+                  <>
+                    <b>{avisoAssin.a.nome} subiu: <V v={avisoAssin.a.antes ?? 0} /> → <V v={avisoAssin.a.valor} /></b>
+                    <span className="sub">São <V v={(avisoAssin.a.valor - (avisoAssin.a.antes ?? 0)) * 12} /> a mais no ano. Ainda vale a pena?</span>
+                  </>
+                )}
+                <div className="sug-botoes">
+                  <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">{avisoAssin.tipo === "repetida" ? "Já vi" : "Ainda vale"}</button></form>
+                  {avisoAssin.tipo === "subiu" && avisoAssin.a.origem === "cartao" && (
+                    <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.a.chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small">Cancelei</button></form>
+                  )}
+                  <Link href="/contas" className="btn small">Ver assinaturas</Link>
                 </div>
               </div>
             </div>

@@ -14,6 +14,7 @@ import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
 import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
 import { avisosDoAno } from "./contasFixas";
+import { ehAssinatura } from "./assinaturas";
 
 async function alreadySent(key: string): Promise<boolean> {
   return (await readDoc()).sent.includes(key);
@@ -112,9 +113,16 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   }
 
   // Contas de uma vez por ano (IPVA, IPTU, seguro): uma vez ao entrar nos 60 dias e outra com 15 dias
-  for (const a of avisosDoAno(ds.recurring, ds.recurringPaid, today)) {
+  for (const a of avisosDoAno(ds.recurring, ds.recurringPaid, today, 60, true)) {
     const quando = `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}`;
     const corpo = a.faltam > 1 ? `${money(a.r.valor)}. Separe ${money(a.guardarAteLa)} por mês até lá e ela chega sem apertar.` : `${money(a.r.valor)}. Ela entra nas contas do mês que vem.`;
+    // assinatura do ano (Amazon Prime, anuidade de app): mais um aviso 7 dias antes de renovar, para dar tempo de cancelar
+    if (ehAssinatura(a.r.conta) && a.dias <= 7) {
+      out.push({ key: `anual:${a.r.id}:${a.mes}:7`, payload: { title: `${a.r.conta} renova ${a.dias === 0 ? "hoje" : a.dias === 1 ? "amanhã" : `em ${a.dias} dias`}`, body: `${money(a.r.valor)}. Se não usa mais, cancele antes para não pagar o ano todo.`, url: "/contas", tag: `anual-${a.r.id}` } });
+      continue;
+    }
+    // a deste mês já está nas contas do mês (e nos avisos de vencimento)
+    if (a.faltam < 1) continue;
     const janela = a.dias <= 15 ? "15" : "60";
     out.push({ key: `anual:${a.r.id}:${a.mes}:${janela}`, payload: { title: `${a.r.conta} chega em ${a.r.dia ? quando : monthName(a.mes).toLowerCase()}`, body: corpo, url: "/contas", tag: `anual-${a.r.id}` } });
   }
