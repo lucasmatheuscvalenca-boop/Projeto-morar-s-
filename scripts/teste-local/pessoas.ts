@@ -94,6 +94,51 @@ await comUsuario(ids.gabi, () => mutate((d) => {
   ];
   d.seq.meta = 6;
 }));
+// mais quatro pessoas (tudo inventado), para a auditoria passar por 13 contas com jeitos diferentes:
+// Ivo pediu e espera a liberação; Júlia usa muito (muitos gastos, cartão, parcelas); Lara tem nome comprido,
+// valores enormes e cancelou (vale até o fim do período); Otto chegou agora pelo link de presente, sem nada anotado
+if (!calmo) {
+  const mais: [string, string, any][] = [
+    ["Ivo Santos", "ivo", { status: "aguardando" }],
+    ["Júlia Martins", "julia", { status: "ativa", ate: addDays(hoje, 18), pagoEm: addDays(hoje, -12), assinatura: { id: "sub_ficticia_j", desde: addDays(hoje, -40) } }],
+    ["Lara Cristina de Albuquerque Vasconcelos", "lara", { status: "cancelada", ate: addDays(hoje, 10), pagoEm: addDays(hoje, -20) }],
+    ["Otto Kim", "otto", { status: "teste", ate: addDays(hoje, 29), origem: "convite" }],
+  ];
+  for (const [nome, login, a] of mais) {
+    const r = await criarUsuario(nome, login, "senha-teste-123");
+    if (!r.usuario) throw new Error(r.erro);
+    ids[login] = r.usuario.id;
+    await mutateDe(ADMIN, (d) => {
+      const u = d.usuarios!.find((x) => x.id === r.usuario!.id)!;
+      u.acesso = { desde: new Date().toISOString(), origem: "site", ...a };
+      u.whatsapp = login === "ivo" ? undefined : `55119${String(20000000 + Object.keys(ids).length * 1111)}`;
+      u.criadoEm = login === "otto" ? new Date().toISOString() : "2026-10-02T12:00:00.000Z";
+    });
+  }
+  // Júlia: o mês do exemplo e mais 36 gastos de dezembro, metade no cartão, com nomes compridos
+  await comUsuario(ids.julia, () => mutate((d) => {
+    Object.assign(d, JSON.parse(JSON.stringify(base)));
+    const lugares = ["Mercado", "Padaria", "Uber", "Farmácia", "iFood", "Posto de gasolina", "Academia", "Restaurante japonês da esquina perto do trabalho", "Presente de aniversário", "Cinema"];
+    let id = d.seq.bill;
+    for (let i = 0; i < 36; i++) {
+      d.bills.push({ id: ++id, month: "2026-12", conta: lugares[i % lugares.length], tipo: "Variável", dia: 1 + (i % 12), valor: 12 + ((i * 37) % 260), pago: true, noCartao: i % 2 === 0, origem: "app", createdAt: new Date().toISOString() } as any);
+    }
+    d.seq.bill = id;
+    d.recurring.push({ conta: "Notebook", valor: 389.9, inicio: "2026-08-01", parcelas: 10, tipo: "Parcela", dia: 20, categoria: null, id: 5, ordem: 5 } as any);
+    d.recurring.push({ conta: "Plano de saúde", valor: 612, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 7, categoria: null, id: 6, ordem: 6 } as any);
+    d.recurring.push({ conta: "Streaming", valor: 55.9, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 3, categoria: null, id: 7, ordem: 7 } as any);
+    d.seq.recurring = 7;
+  }));
+  // Lara: valores na casa dos milhões (para ver se algum número estoura a tela)
+  await comUsuario(ids.lara, () => mutate((d) => {
+    Object.assign(d, JSON.parse(JSON.stringify(base)));
+    for (const i of d.incomes) if (i.descricao === "Salário") i.ganhoManual = 1234567.89;
+    for (const r of d.recurring) r.valor = r.valor * 75.5;
+    for (const b of d.bills) b.valor = b.valor * 310.7;
+    d.metas = [{ id: 1, nome: "Apartamento na praia com vista para o mar", alvo: 2500000, prazo: "2029-12", atual: 987654.32 }];
+    d.seq.meta = 1;
+  }));
+}
 console.log(Object.keys(ids).join(", "));
 
 })();
