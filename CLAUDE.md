@@ -62,6 +62,7 @@ Na auditoria completa, a parte de design (item 2 acima) também usa essa rodada 
   - `npx tsc --noEmit`
   - `npm test`
   - `env -u KV_REST_API_URL -u KV_REST_API_TOKEN -u BLOB_READ_WRITE_TOKEN -u ANTHROPIC_API_KEY -u DADOS_INICIAIS npm run build`
+- Depois de cada atualização não precisa da auditoria pesada (pedido do Lucas em 18/12): basta conferir se tem bug, com os três comandos acima e uma olhada nas telas que mudaram. A auditoria mecânica completa só roda quando ele pedir.
 - Publicar = enviar para a branch padrão do GitHub (a de produção na Vercel). Um app já aberto só pega a versão nova depois de fechar e abrir de novo.
 
 ## Ambiente de teste (dados fictícios)
