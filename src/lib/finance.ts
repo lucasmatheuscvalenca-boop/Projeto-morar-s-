@@ -69,6 +69,8 @@ export interface Recurring {
   valoresAntes?: { ate: string; valor: number }[];
   /** O valor só de um mês (AAAA-MM → valor): "a fatura de janeiro vai ser 1.800" muda janeiro e deixa os outros meses. */
   valoresMes?: Record<string, number>;
+  /** Conta de todo ano (IPVA, seguro, anuidade): cai só no mês do começo, um ano depois do outro. */
+  anual?: boolean;
 }
 
 /** O valor de uma conta fixa num mês (o de antes, nos meses que já passaram quando ela mudou; o só daquele mês, se tem). */
@@ -81,10 +83,10 @@ export function valorNoMes(r: Pick<Recurring, "valor" | "valoresAntes" | "valore
 }
 
 /** A conta fixa vale neste mês? (depois do começo, dentro das parcelas e antes do fim) */
-export function contaNoMes(r: Pick<Recurring, "inicio" | "parcelas" | "fim">, key: string): boolean {
+export function contaNoMes(r: Pick<Recurring, "inicio" | "parcelas" | "fim"> & { anual?: boolean }, key: string): boolean {
   if (!r.inicio) return false;
   const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
-  return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim);
+  return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim) && (!r.anual || (k - 1) % 12 === 0);
 }
 
 export interface RecurringPaid {
@@ -523,6 +525,7 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
     if (k < 1) continue;
     if (r.parcelas != null && k > r.parcelas) continue;
     if (r.fim && key > r.fim) continue;
+    if (r.anual && (k - 1) % 12 !== 0) continue;
     const pago = paid.get(`${r.id}:${key}`) ?? false;
     // toda semana: o valor de cada vez vezes quantas vezes o dia cai no mês (a partir do começo)
     const vezes = r.semana != null ? vezesNoMes(r.semana, key, r.inicio) : undefined;

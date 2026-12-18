@@ -15,6 +15,7 @@ import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato
 import type { RitmoCartao } from "./ritmo";
 import type { RetroDados } from "./retro";
 import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
+import type { CartaoConsultor } from "./cartaoConversa";
 
 // As cores do tema escuro do app
 const C = {
@@ -532,6 +533,68 @@ export async function avisoPng(a: AvisoCartao): Promise<Buffer> {
     </div>
   );
   const res = new ImageResponse(el, { width: LARGURA, height: altura, fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── o consultor: à vista ou parcelado ─────────
+
+/** O card do "à vista ou parcelado?": a decisão, os dois lados da conta, os meses com a parcela e o porquê. */
+function CartaoConsultor({ k }: { k: CartaoConsultor }) {
+  const cor = k.decisao === "parcelar" ? C.violeta : k.decisao === "esperar" || k.decisao === "quite_antes" || k.decisao === "nao_parcelar" ? "#FAB005" : C.verde;
+  const ganhaVista = k.decisao === "vista" || k.decisao === "nao_parcelar" || k.decisao === "quite_antes";
+  const maior = Math.max(1, ...k.meses.map((m) => Math.abs(m.livre)));
+  const lado = (rotulo: string, valor: string, sub: string, forte: boolean) => (
+    <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0, padding: "14px 18px", borderRadius: 16, background: forte ? "rgba(143,117,255,0.14)" : C.faixa, border: forte ? `2px solid ${cor}` : `2px solid ${C.faixa}` }}>
+      <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>{rotulo}</span>
+      <span style={{ fontSize: 32, lineHeight: "42px", fontWeight: 700, color: C.texto }}>{valor}</span>
+      <span style={{ fontSize: 18, lineHeight: "26px", color: C.apagado }}>{sub || " "}</span>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
+      <div style={{ display: "flex", flexDirection: "column", padding: "28px 32px 0", flexGrow: 1 }}>
+        <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: cor }}>{k.descricao ? `${k.descricao.toUpperCase()} · ` : ""}À VISTA OU PARCELADO</span>
+        <span style={{ fontSize: 38, lineHeight: "48px", fontWeight: 700, color: C.texto, marginTop: 8 }}>{k.veredito}</span>
+        {k.vista != null && k.escolha ? (
+          <div style={{ display: "flex", gap: 14, marginTop: 18 }}>
+            {lado(k.juros != null ? "À vista" : k.vista < k.preco - 0.004 ? "No Pix" : "À vista", brl(k.vista), k.vista < k.preco - 0.004 && k.juros == null ? `${Math.round((1 - k.vista / k.preco) * 1000) / 10}% de desconto`.replace(".", ",") : "", ganhaVista)}
+            {lado(`${k.escolha.n}x de ${brl(k.escolha.parcela)}`, k.juros != null ? brl(k.escolha.parcela * k.escolha.n) : brl(k.escolha.valorHoje), k.juros != null ? `${(k.juros * 100).toFixed(1).replace(".", ",")}% de juros ao mês` : "valem hoje, rendendo", k.decisao === "parcelar")}
+          </div>
+        ) : null}
+        {k.meses.length ? (
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 20 }}>
+            <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>Livre nos próximos meses, com a parcela</span>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 92, marginTop: 8 }}>
+              {k.meses.map((m, i) => (
+                <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexGrow: 1, flexBasis: 0 }}>
+                  <div style={{ display: "flex", width: "100%", height: Math.max(6, Math.round((Math.max(0, m.livre) / maior) * 62)), borderRadius: 6, background: m.livre < 0 ? C.vermelho : m.apertado ? "#FAB005" : "rgba(45,190,134,0.7)" }} />
+                  <span style={{ fontSize: 16, lineHeight: "24px", color: m.apertado ? "#FAB005" : C.apagado }}>{m.rotulo}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
+          {k.porque.map((t, i) => (
+            <span key={i} style={{ fontSize: 22, lineHeight: "32px", color: i === 0 ? C.texto : C.apagado, marginTop: i ? 6 : 0 }}>{t}</span>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", padding: "14px 32px 18px", marginTop: 18, background: C.faixa }}>
+        <span style={{ fontSize: 17, lineHeight: "24px", color: C.apagado }}>{k.aviso}</span>
+      </div>
+    </div>
+  );
+}
+
+function alturaConsultor(k: CartaoConsultor): number {
+  const porque = k.porque.reduce((a, t) => a + linhasDe(t, 48) * 32 + 6, 0);
+  return 28 + 34 + 8 + linhasDe(k.veredito, 28) * 48 + (k.vista != null && k.escolha ? 18 + 112 : 0) + (k.meses.length ? 20 + 28 + 8 + 92 : 0) + 16 + porque + 18 + 14 + linhasDe(k.aviso, 62) * 24 + 18 + 8;
+}
+
+/** O PNG do consultor (o mesmo cartão do app, no tema escuro). */
+export async function consultorPng(k: CartaoConsultor): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoConsultor k={k} />, { width: LARGURA, height: alturaConsultor(k), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }
 

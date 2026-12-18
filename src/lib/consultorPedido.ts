@@ -1,0 +1,142 @@
+// Lê a pergunta "à vista ou parcelado?" da conversa (app e WhatsApp), sem o Claude: o preço, em quantas vezes, a
+// parcela, o desconto ou o preço no Pix. E as respostas curtas do que faltava ("5%", "não tem", "10x").
+// Sem nada de servidor; testado em tests/consultor.test.ts.
+import type { Pergunta } from "./consultor";
+import { parseValor } from "./money";
+import { capitalize, fold } from "./text";
+
+const NUM = String.raw`(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(\s*(?:mil|k)\b)?`;
+const valorDe = (n: string, mil?: string) => {
+  const v = parseValor(n.replace(/\s/g, ""));
+  return v == null ? null : mil ? v * 1000 : v;
+};
+const VISTA = String.raw`(?:a vista|avista|no pix|via pix|pelo pix|de uma vez|no debito|no dinheiro|em dinheiro)`;
+
+/** A mensagem pergunta se compensa parcelar ou pagar à vista? */
+export function ehPerguntaConsultor(texto: string): boolean {
+  const f = fold(texto).replace(/\s+/g, " ").trim();
+  if (f.length > 280) return false;
+  const parcela = /\b\d{1,2}\s*(?:x|vezes)\b|\bparcel|\bprestac/.test(f);
+  const vista = /\ba vista\b|\bavista\b|\bpix\b|\bdesconto\b|\bde uma vez\b/.test(f);
+  const pergunta = /\?|\b(?:ou|vale|compensa|melhor|devo|valeria|compensaria)\b/.test(f);
+  // "comprei a TV em 10x" é gasto, não pergunta
+  if (/^(?:comprei|gastei|paguei|parcelei|passei)\b/.test(f) && !/\?/.test(f)) return false;
+  if (/\b(?:vale a pena|compensa|devo|melhor|e melhor|valeria a pena|compensaria) (?:eu )?(?:parcelar|pagar a vista|pagar no pix|parcelado|a vista)\b/.test(f)) return true;
+  if (/\b(?:parcelo|parcelar|parcelado) ou\b|\bou (?:parcelo|parcelar|parcelado)\b/.test(f)) return true;
+  return parcela && vista && pergunta;
+}
+
+/** Os números e o nome da coisa, do jeito que a pessoa escreveu. */
+export function lerPerguntaConsultor(texto: string): Pergunta {
+  const f = fold(texto).replace(/\s+/g, " ").trim();
+  const usado: [number, number][] = [];
+  const marca = (m: RegExpMatchArray) => usado.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
+
+  let vezes: number | null = null;
+  let parcela: number | null = null;
+  // "12x de 299", "12 vezes de R$ 299"
+  const mp = f.match(new RegExp(String.raw`\b(\d{1,2})\s*(?:x|vezes)\s*(?:de\s*)?(?:r\$\s*)?${NUM}`));
+  if (mp && !/^\s*%/.test(f.slice((mp.index ?? 0) + mp[0].length))) {
+    vezes = Number(mp[1]);
+    parcela = valorDe(mp[2], mp[3]);
+    marca(mp);
+  }
+  if (vezes == null) {
+    const mv = f.match(/\b(?:em\s*(?:ate\s*)?)?(\d{1,2})\s*(?:x|vezes|parcelas|prestacoes)\b/);
+    if (mv) {
+      vezes = Number(mv[1]);
+      marca(mv);
+    }
+  }
+  if (vezes != null && (vezes < 1 || vezes > 24)) vezes = null;
+
+  let descontoPct: number | null = null;
+  const md = f.match(/(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)/);
+  if (md) {
+    descontoPct = Number(md[1].replace(",", "."));
+    marca(md);
+  }
+  const semDesconto = /\b(?:sem desconto|nao tem desconto|nao da desconto|nenhum desconto|mesmo preco|mesmo valor|preco igual)\b/.test(f);
+
+  // o preço no Pix: "2850 no pix", "à vista sai 2850", "no pix por 2.850"
+  let vista: number | null = null;
+  for (const re of [
+    new RegExp(String.raw`(?:r\$\s*)?${NUM}\s*(?:reais\s*)?${VISTA}`),
+    new RegExp(String.raw`${VISTA}\s*(?:sai|fica|custa|e|por|de|=|:)?\s*(?:por|em)?\s*(?:r\$\s*)?${NUM}(?!\s*%)`),
+  ]) {
+    const m = f.match(re);
+    if (!m) continue;
+    const ini = m.index ?? 0;
+    if (usado.some(([a, b]) => ini < b && ini + m[0].length > a)) continue;
+    const v = valorDe(m[1], m[2]);
+    if (v && v >= 10) {
+      vista = v;
+      marca(m);
+      break;
+    }
+  }
+
+  // o preço: o maior valor que sobrou
+  let preco: number | null = null;
+  for (const m of f.matchAll(new RegExp(String.raw`(?:r\$\s*)?${NUM}`, "g"))) {
+    const ini = m.index ?? 0;
+    if (usado.some(([a, b]) => ini < b && ini + m[0].length > a)) continue;
+    if (/^\s*(?:x|vezes|%|por cento|parcelas)/.test(f.slice(ini + m[0].length))) continue;
+    if (/[a-z]$/.test(f.slice(Math.max(0, ini - 1), ini))) continue;
+    const v = valorDe(m[1], m[2]);
+    if (v && v >= 10 && (preco == null || v > preco)) preco = v;
+  }
+  if (preco == null && parcela && vezes) preco = vista ?? Math.round(parcela * vezes * 100) / 100;
+  if (preco == null && vista) preco = descontoPct ? Math.round((vista / (1 - descontoPct / 100)) * 100) / 100 : vista;
+  // "12x de 299" e o preço igual à soma: é sem juros, sem preço à vista dito
+  return {
+    descricao: descricaoDe(texto),
+    preco: preco ?? 0,
+    vezes,
+    parcela,
+    vista,
+    descontoPct,
+    ...(semDesconto ? { semDesconto: true } : {}),
+  };
+}
+
+const VAZIAS = new Set(
+  "vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora".split(" "),
+);
+
+/** "TV", "Geladeira nova", "Celular": o que vem depois de comprar ou antes do preço. */
+function descricaoDe(texto: string): string {
+  const palavras = texto
+    .replace(/r\$\s*/gi, " ")
+    .replace(/\d+(?:[.,]\d+)*\s*(?:mil|k|x|vezes|%)?/gi, " ")
+    .replace(/[?!.,;:()]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const boas = palavras.filter((p) => !VAZIAS.has(fold(p)) && fold(p).length >= 2);
+  return boas.length ? capitalize(boas.slice(0, 2).join(" ").toLowerCase()) : "";
+}
+
+/** A resposta curta ao que faltava: devolve a pergunta completa, ou null se a mensagem é outra coisa. */
+export function completarPergunta(p: Pergunta, falta: "preco" | "vezes" | "desconto", texto: string): Pergunta | null {
+  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+  if (f.length > 40) return null;
+  if (falta === "vezes") {
+    const m = f.match(/^(?:em\s*)?(?:ate\s*)?(\d{1,2})\s*(?:x|vezes)?(?:\s*sem juros)?$/);
+    const n = m ? Number(m[1]) : null;
+    return n && n >= 1 && n <= 24 ? { ...p, vezes: n } : null;
+  }
+  if (falta === "desconto") {
+    if (/^(?:nao|nao tem|nao tem nao|sem desconto|nenhum|nada|zero|0|0%|mesmo preco|mesmo valor|nao da)$/.test(f)) return { ...p, semDesconto: true, descontoPct: null };
+    const pct = f.match(/^(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)?(?:\s*(?:de desconto|no pix|a vista))?$/);
+    if (pct) {
+      const v = Number(pct[1].replace(",", "."));
+      if (v > 0 && v <= 50 && (/%|cento/.test(f) || v <= 30)) return { ...p, descontoPct: v };
+    }
+    const m = f.match(new RegExp(String.raw`^(?:r\$\s*)?${NUM}\s*(?:reais)?(?:\s*${VISTA})?$`));
+    const v = m ? valorDe(m[1], m[2]) : null;
+    return v && v > 50 && v <= p.preco ? { ...p, vista: v } : null;
+  }
+  const m = f.match(new RegExp(String.raw`^(?:custa\s*|e\s*)?(?:r\$\s*)?${NUM}\s*(?:reais)?$`));
+  const v = m ? valorDe(m[1], m[2]) : null;
+  return v && v >= 10 ? { ...p, preco: v } : null;
+}

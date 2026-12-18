@@ -2,7 +2,7 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
+import { cartaoPng, consultorPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
 import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
@@ -140,6 +140,23 @@ export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult)
 
 /** A resposta em si: com o cartão em imagem quando algo foi anotado. */
 async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
+  if (r.consultor) {
+    // "à vista ou parcelado?": o cartão em imagem e, depois, os botões do próximo passo (até 3)
+    const botoes = r.consultor.botoes.slice(0, 3).map((b) => ({ id: `cmd:${b.texto}`.slice(0, 256), titulo: b.titulo.slice(0, 20) }));
+    let foi = false;
+    if (r.consultor.cartao) {
+      try {
+        const id = await uploadMedia(cfg, await consultorPng(r.consultor.cartao), "image/png", "consultor.png");
+        foi = await sendImage(cfg, to, id, r.consultor.cartao.veredito);
+      } catch (e) {
+        await registrarErro("whatsapp: consultor em imagem", e);
+      }
+    }
+    const corpo = foi ? "Quando decidir, me conte:" : r.reply.replace(/\n?Responda .+ ou outro valor\.$/, "");
+    if (botoes.length && (await sendButtons(cfg, to, corpo, botoes))) return;
+    if (!foi) await sendText(cfg, to, r.reply);
+    return;
+  }
   if (r.resumo) {
     // o resumo do mês: o cartão em imagem, com uma linha de legenda (se falhar, vai o texto organizado)
     try {

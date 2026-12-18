@@ -134,6 +134,8 @@ export interface RunResult {
   video?: { id: string; pedido: boolean };
   /** A pessoa pediu a lista dos vídeos curtos. */
   videoLista?: true;
+  /** "À vista ou parcelado?": o cartão em imagem e os botões do próximo passo (no WhatsApp). */
+  consultor?: { cartao?: import("./cartaoConversa").CartaoConsultor; botoes: import("./cartaoConversa").BotaoConversa[] };
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -1644,6 +1646,13 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       return direto(sobreDicas === "desligar" ? "Combinado, sem dicas. Se quiser de volta, mande *quero dicas*." : "Combinado, volto a mandar uma dica de vez em quando.", (d) => {
         d.dicas = { vistas: d.dicas?.vistas ?? [], ...(d.dicas?.dia ? { dia: d.dicas.dia } : {}), ...(sobreDicas === "desligar" ? { desligadas: true } : {}) };
       });
+    }
+    // "à vista ou parcelado?": a conta com o plano da pessoa (e as respostas do que faltava)
+    const { responderConsultor, guardarNaConversa } = await import("./consultorConversa");
+    const cons = await responderConsultor(text, today);
+    if (cons) {
+      await guardarNaConversa(opts.rotulo ?? text, cons, opts.source);
+      return { reply: cons.reply, changed: false, headline: "", intents: [], claude: false, consultor: { ...(cons.cartao ? { cartao: cons.cartao } : {}), botoes: cons.cartoes.botoes ?? [] } };
     }
     // vídeos curtos por assunto: a lista, ou o do assunto pedido
     const pedido = VIDEOS_NO_AR ? pedidoDeVideo(text) : null;

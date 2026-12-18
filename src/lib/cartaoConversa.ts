@@ -52,7 +52,37 @@ export interface RitmoConversa {
   texto: string;
 }
 
+export interface BotaoConversa {
+  titulo: string;
+  texto: string;
+}
+
+/** "À vista ou parcelado?": a decisão, a comparação e como ficam os meses com a parcela. */
+export interface CartaoConsultor {
+  descricao: string;
+  decisao: "vista" | "parcelar" | "esperar" | "nao_parcelar" | "quite_antes";
+  empate: boolean;
+  /** "Parcele em 7x.", "Vá de Pix." */
+  veredito: string;
+  preco: number;
+  vista: number | null;
+  /** a opção de parcelas da conta (a escolhida, ou a comparada) */
+  escolha: { n: number; parcela: number; valorHoje: number } | null;
+  diferenca: number | null;
+  juros: number | null;
+  meses: { rotulo: string; livre: number; apertado: boolean }[];
+  guardar: { porMes: number; rotulo: string } | null;
+  /** o porquê, em até três frases (sem o veredito) */
+  porque: string[];
+  aviso: string;
+  /** o texto da resposta que o cartão substitui */
+  texto: string;
+}
+
 export interface CartoesConversa {
+  /** botões de resposta rápida: o rótulo e o texto que o toque manda na conversa */
+  botoes?: BotaoConversa[];
+  consultor?: CartaoConsultor;
   gastar?: CartaoGastar;
   rodape?: RodapeConversa;
   ritmo?: RitmoConversa;
@@ -107,6 +137,8 @@ export interface PartesDaResposta {
   /** o livre do mês: dentro do cartão dos gastos; sem o cartão, numa linha curta no fim do texto */
   livre?: { rotulo: string; valor: string };
   acao?: number;
+  consultor?: CartaoConsultor;
+  botoes?: BotaoConversa[];
 }
 
 /**
@@ -124,6 +156,11 @@ export function partesDaResposta(m: Pick<MensagemConversa, "texto" | "recibos" |
     t = t.slice(i + c.gastar.texto.length);
     out.gastar = c.gastar;
   }
+  if (c.consultor && t.includes(c.consultor.texto)) {
+    t = t.replace(c.consultor.texto, "");
+    out.consultor = c.consultor;
+  }
+  if (c.botoes?.length) out.botoes = c.botoes;
   if (c.ritmo && t.includes(c.ritmo.texto)) {
     t = t.replace(c.ritmo.texto, "");
     out.ritmo = c.ritmo;

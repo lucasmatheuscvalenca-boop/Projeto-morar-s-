@@ -384,6 +384,12 @@ export interface Doc {
   duvidasExtrato?: { em: string; banco?: string; itens: { n: number; data: string; descricao: string; valor: number; categoria?: string; anotado: string; diaAnotado: number | null }[] };
   /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */
   extrato?: ExtratoLido;
+  /** Só no documento do administrador: o CDI do Banco Central (ao ano, 0,1365) e o dia, para a conta do consultor. */
+  taxas?: { cdi: number; em: string };
+  /** "À vista ou parcelado?" esperando o que falta (as vezes, o desconto ou o preço). */
+  consultaPendente?: { em: string; falta: "preco" | "vezes" | "desconto"; pergunta: import("./consultor").Pergunta };
+  /** A pessoa disse que viaja e usa as milhas (o consultor conta os pontos do cartão). */
+  viajaMilhas?: boolean;
   /** A média dos gastos por categoria nos meses passados que o extrato mostrou (o card "Seu retrato"). */
   retrato?: RetratoGuardado;
 }

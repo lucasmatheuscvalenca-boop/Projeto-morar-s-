@@ -6,6 +6,7 @@ import { todayISO } from "@/lib/dates";
 import { previewDaily, runDaily } from "@/lib/notify";
 import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe, readDocDe, trimTail } from "@/lib/store";
 import { registrarErro } from "@/lib/erros";
+import { atualizarTaxas } from "@/lib/taxas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,8 @@ export async function GET(req: NextRequest) {
   const hoje = req.nextUrl.searchParams.get("hoje");
   const today = hoje && /^\d{4}-\d{2}-\d{2}$/.test(hoje) ? hoje : todayISO();
   if (req.nextUrl.searchParams.get("simular") === "1") return NextResponse.json({ hoje: today, alertas: await previewDaily(today) });
+  // o CDI do dia para a conta do "à vista ou parcelado?" (sem o Banco Central, fica o último)
+  await atualizarTaxas(today).catch((e) => registrarErro("taxas: CDI do Banco Central", e));
   // para cada pessoa: os avisos do dia e a cópia de segurança diária (fica 120 dias)
   // quem espera liberação, não pagou ou venceu não recebe aviso nem gasta leitura do banco
   const hojeDasPessoas = todayISO();

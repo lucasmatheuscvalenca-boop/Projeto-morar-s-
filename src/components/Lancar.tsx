@@ -11,7 +11,7 @@ import { EVENTO_ANEL } from "./AnelAnimado";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
-import { CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
+import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDoConsultor, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
 
 /** Texto da resposta com os valores escondíveis e os links do próprio app clicáveis. */
 function ComLinks({ texto }: { texto: string }) {
@@ -346,10 +346,22 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             : conversa?.desfeitas?.includes(acao) ? ({ estado: "feito" } as const)
             : conversa?.desfazerAcao === acao ? ({ estado: "pode", ocupado: desfazendo, fazer: () => desfazerCartao(acao) } as const)
             : undefined;
+          // os botões de resposta rápida só valem na última mensagem
+          const botoes = p.botoes?.length && i === msgs.length - 1 && !enviando ? <BotoesConversa botoes={p.botoes} ocupado={pending} tocar={(t) => { escrever(t, false); form.current?.requestSubmit(); }} /> : null;
+          if (p.consultor)
+            return (
+              <div key={i} className="cc-msg">
+                <CartaoDoConsultor k={p.consultor} />
+                {p.resto && <div className="bolha app"><div className="texto"><ComLinks texto={p.resto} /></div></div>}
+                {botoes}
+                {meta(m)}
+              </div>
+            );
           if (!p.gastar && !p.recibos && !p.ritmo)
             return (
               <div key={i} className="bolha app">
                 {p.resto ? <div className="texto"><ComLinks texto={p.resto} /></div> : null}
+                {botoes}
                 {p.livre && <LinhaLivre livre={p.livre} />}
                 {desfazer?.estado === "pode" && (
                   <button type="button" className="cc-desf so-texto" onClick={desfazer.fazer} disabled={desfazer.ocupado}>

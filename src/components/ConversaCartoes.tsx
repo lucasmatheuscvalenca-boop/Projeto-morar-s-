@@ -8,7 +8,7 @@ import { Grande } from "./Grande";
 import { IconCamera, IconChevR } from "./icons";
 import { Valor } from "./Valor";
 import { money } from "@/lib/money";
-import { detalheNoApp, totalDosRecibos, type CartaoGastar, type RitmoConversa } from "@/lib/cartaoConversa";
+import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoConsultor, type CartaoGastar, type RitmoConversa } from "@/lib/cartaoConversa";
 import { ROTULO_RECIBO, tituloRecibos } from "@/lib/reciboTexto";
 import type { Recibo } from "@/lib/store";
 
@@ -120,6 +120,64 @@ export function CartaoRitmo({ r }: { r: RitmoConversa }) {
           r.segue
         )}
       </span>
+    </div>
+  );
+}
+
+/** "À vista ou parcelado?": o veredito, os dois lados da conta, o livre dos próximos meses com a parcela e o porquê. */
+export function CartaoDoConsultor({ k }: { k: CartaoConsultor }) {
+  const tom = k.decisao === "parcelar" ? "parc" : k.decisao === "vista" ? "vista" : "espera";
+  const ganhaVista = k.decisao === "vista" || k.decisao === "nao_parcelar" || k.decisao === "quite_antes";
+  const maior = Math.max(1, ...k.meses.map((m) => Math.max(0, m.livre)));
+  const pctDesc = k.vista != null && k.juros == null && k.vista < k.preco - 0.004 ? Math.round((1 - k.vista / k.preco) * 1000) / 10 : null;
+  return (
+    <div className={`cc-cartao cc-cons ${tom}`} role="group" aria-label={`À vista ou parcelado: ${k.veredito}`}>
+      <span className="cc-rot">{k.descricao ? `${k.descricao} · ` : ""}à vista ou parcelado</span>
+      <b className="cc-cons-v">{k.veredito}</b>
+      {k.vista != null && k.escolha && (
+        <div className="cc-cons-lados">
+          <div className={ganhaVista ? "ganha" : ""}>
+            <small>{pctDesc != null ? "No Pix" : "À vista"}</small>
+            <b className="num"><V v={k.vista} /></b>
+            <span>{pctDesc != null ? `${String(pctDesc).replace(".", ",")}% de desconto` : " "}</span>
+          </div>
+          <div className={k.decisao === "parcelar" ? "ganha" : ""}>
+            <small>{k.escolha.n}x de <span className="num"><V v={k.escolha.parcela} /></span></small>
+            <b className="num"><V v={k.juros != null ? k.escolha.parcela * k.escolha.n : k.escolha.valorHoje} /></b>
+            <span>{k.juros != null ? `${(k.juros * 100).toFixed(1).replace(".", ",")}% de juros ao mês` : "valem hoje, rendendo"}</span>
+          </div>
+        </div>
+      )}
+      {k.meses.length > 0 && (
+        <div className="cc-cons-meses" aria-label="Livre nos próximos meses, com a parcela">
+          <small>Livre nos próximos meses, com a parcela</small>
+          <div className="cc-cons-barras">
+            {k.meses.map((m, i) => (
+              <div key={i} className={m.livre < 0 ? "neg" : m.apertado ? "aperta" : ""} title={`${m.rotulo}: ${money(m.livre)}`}>
+                <i style={{ height: `${Math.max(8, Math.round((Math.max(0, m.livre) / maior) * 100))}%` }} />
+                <span>{m.rotulo}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="cc-cons-pq">
+        {k.porque.map((t, i) => <p key={i}>{t}</p>)}
+      </div>
+      <small className="cc-cons-aviso">{k.aviso}</small>
+    </div>
+  );
+}
+
+/** Os botões de resposta rápida da última mensagem (cada um manda o próprio texto). */
+export function BotoesConversa({ botoes, tocar, ocupado }: { botoes: BotaoConversa[]; tocar: (t: string) => void; ocupado: boolean }) {
+  return (
+    <div className="cc-botoes" role="group" aria-label="Respostas rápidas">
+      {botoes.map((b) => (
+        <button key={b.titulo} type="button" className="cc-chip sempre" disabled={ocupado} onClick={() => tocar(b.texto)}>
+          {b.titulo}
+        </button>
+      ))}
     </div>
   );
 }

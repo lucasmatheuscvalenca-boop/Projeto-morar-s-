@@ -126,7 +126,7 @@ function proximoDinheiro(c: Computed, m: MonthView, settings: DocSaldo["settings
   const montado = Boolean(prox ?? previsto);
   const continua = (r: MonthView["recorrentes"][number]["recurring"]) => {
     const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
-    return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim);
+    return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim) && (!r.anual || (k - 1) % 12 === 0);
   };
   let antes = 0;
   for (const rv of origem.recorrentes) {
