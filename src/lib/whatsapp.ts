@@ -58,7 +58,12 @@ export function extractMessages(payload: any): IncomingMessage[] {
   const out: IncomingMessage[] = [];
   for (const entry of payload?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
+      // o ID do WhatsApp (BSUID) vem em messages[].from_user_id e em contacts[].user_id; com nome de usuário e o número
+      // escondido, `from` e `wa_id` podem não vir
+      const contatos: any[] = change?.value?.contacts ?? [];
+      const idDoContato = (m: any): unknown => (m.from ? contatos.find((c) => c?.wa_id === m.from) : contatos.length === 1 ? contatos[0] : undefined)?.user_id;
       for (const m of change?.value?.messages ?? []) {
+        const bsuid = m.from_user_id ?? m.user_id ?? idDoContato(m);
         let text = "";
         if (m.type === "text") text = m.text?.body ?? "";
         else if (m.type === "button") text = m.button?.text ?? "";
@@ -74,7 +79,7 @@ export function extractMessages(payload: any): IncomingMessage[] {
         // a hora em que foi mandada (segundos); só vale se for plausível (até 3 dias atrás, não no futuro)
         const ts = Number(m.timestamp) * 1000;
         const enviadaEm = Number.isFinite(ts) && ts > Date.now() - 3 * 86400000 && ts <= Date.now() + 60_000 ? new Date(ts) : undefined;
-        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: m.user_id ? String(m.user_id) : undefined, type: String(m.type), text, ...(media ? { media } : {}), ...(enviadaEm ? { enviadaEm } : {}) });
+        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: bsuid ? String(bsuid) : undefined, type: String(m.type), text, ...(media ? { media } : {}), ...(enviadaEm ? { enviadaEm } : {}) });
       }
     }
   }

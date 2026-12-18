@@ -74,7 +74,7 @@ export default async function ResumoPage() {
                 </div>
               </section>
               {linhas.length > 0 && (
-                <section className="rs3-card" aria-label="Como foi cada mês">
+                <section className="rs3-card rs3-meses" aria-label="Como foi cada mês">
                   <h2>Como foi cada mês</h2>
                   <p className="rs3-sub">{periodo || "ganhos, contas e guardado"}</p>
                   <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />

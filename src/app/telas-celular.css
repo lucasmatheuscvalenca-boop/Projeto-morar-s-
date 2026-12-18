@@ -389,7 +389,7 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
 .convite-vazio .cz-ex { font-size: 14px; }
 
 /* Resumo: para onde vai de um lado; o que guardou, cada mês e o relatório do outro. Estreito: um embaixo do outro. */
-.rs3 { container-type: inline-size; }
+.rs3 { container: rs3 / inline-size; }
 .rs3-grade, .rs3-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .rs3 .po { margin: 0; }
 .rs3-card { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
@@ -399,8 +399,23 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
 .rs3-tres > div { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-width: 0; }
 .rs3-tres > div > span { font-size: 13px; color: var(--muted); }
 .rs3-tres > div > b { font-size: 19px; font-weight: 600; white-space: nowrap; }
-.rs3-rel { margin: 0; }
-@container (min-width: 800px) {
-  .rs3-grade:not(.so) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.rs3-rel { margin: 0; border-top: 0; }
+/* tela larga: as duas colunas terminam na mesma linha. A que for mais baixa estica: do lado do gráfico a rosca
+   cresce e as linhas respiram; do outro lado, o bloco de cada mês ocupa o que sobrar. */
+@container rs3 (min-width: 800px) {
+  .rs3-grade:not(.so) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
   .rs3-grade.so .rs3-col { max-width: 640px; }
+  .rs3-grade:not(.so) > .rs3-col { display: flex; flex-direction: column; gap: 12px; }
+  .rs3-grade:not(.so) .po { flex: 1; display: flex; flex-direction: column; }
+  .rs3-grade:not(.so) .po-corpo { flex: 1; display: flex; flex-direction: column; gap: 0; }
+  .rs3-grade:not(.so) .po-rosca { flex: 1 1 250px; width: 100%; height: auto; min-height: 250px; max-height: 360px; margin: 6px auto 14px; display: flex; justify-content: center; }
+  .rs3-grade:not(.so) .po-rosca svg { height: 100%; width: auto; max-width: 100%; }
+  .rs3-grade:not(.so) .po-miolo > span { font-size: 15px; }
+  .rs3-grade:not(.so) .po-miolo b { font-size: 29px; }
+  .rs3-grade:not(.so) .po-linhas { display: flex; flex-direction: column; }
+  .rs3-grade:not(.so) .po-linhas li { flex: 1 1 auto; max-height: 92px; }
+  .rs3-grade:not(.so) .po-linhas li:first-child { border-top: 1px solid var(--sep); }
+  .rs3-grade:not(.so) .po-frase { margin-top: auto; }
+  .rs3-grade:not(.so) .rs3-meses { flex: 1; display: flex; flex-direction: column; }
+  .rs3-grade:not(.so) .rs3-meses > .grafico { margin-block: auto; }
 }

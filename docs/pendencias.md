@@ -70,7 +70,7 @@ Atualizado em: 18/12/2026
 
 ## Decisões da auditoria de 18/12 (respondidas pelo Lucas)
 
-- Feito e publicado: Resumo novo (para onde vai de um lado; o que guardou, cada mês e o relatório do outro), explicações ao tocar no Livre e no valor por dia, convite da conta vazia, toque de 44 px nos chips de mês, nomes e contrastes, aproximação em card com botões, retrospectiva do ano (1 a 15 de janeiro), aviso de suporte fora da conversa.
+- Feito e publicado: Resumo novo (para onde vai de um lado; o que guardou, cada mês e o relatório do outro), explicações ao tocar no Livre e no valor por dia, convite da conta vazia, toque de 44 px nos chips de mês, nomes e contrastes, aproximação em card com botões, retrospectiva do ano (1 a 15 de janeiro), aviso de suporte fora da conversa, blocos do Resumo alinhados em tela larga (rosca maior), pessoa que chega no WhatsApp só com nome de usuário reconhecida, e aviso para quem cuida quando alguém escreve e não é atendido (com o motivo; uma vez por pessoa por dia, até 5 por dia).
 - Decidido NÃO fazer: botão para desligar o puxão de orelha (é função do app e vale para todos).
-- Esperando o Lucas: pessoa que chega no WhatsApp sem telefone (nome de usuário); conferir a fatura da Meta de outubro e novembro.
-- Falta ver num telefone de verdade: o card da aproximação com os botões e a retrospectiva.
+- Esperando o Lucas: conferir a fatura da Meta de outubro e novembro.
+- Falta ver num telefone de verdade: o card da aproximação com os botões, a retrospectiva e uma mensagem real de alguém só com nome de usuário.

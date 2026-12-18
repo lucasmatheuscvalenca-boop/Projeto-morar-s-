@@ -5,7 +5,8 @@ import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
-import { quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
+import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
+import { avisarDono } from "@/lib/avisarDono";
 import { mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
@@ -204,6 +205,31 @@ async function postWa(req: NextRequest) {
       if (!x.uid) console.warn("[whatsapp] mensagem ignorada de número não autorizado");
       return Boolean(x.uid);
     });
+
+  // Alguém escreveu e não foi atendido (acesso parado, número não ligado, só o nome de usuário, número sem conta):
+  // quem cuida do app fica sabendo na hora, com o motivo. Uma vez por dia por remetente, e poucos por dia.
+  {
+    const semAcesso = lidas.filter((x) => !x.uid && (x.m.from || x.m.userId));
+    if (semAcesso.length) {
+      const todos = (await listarUsuarios()).map((u) => ({ nome: u.nome, ativo: u.ativo, whatsapp: u.whatsapp, zapPedido: u.zapPedido, liberado: situacao(u, hoje) === "liberado" }));
+      const avisos = new Map(semAcesso.map((x) => { const a = avisoSemAcesso(x.m, todos); return [a.chave, a] as const; }));
+      after(async () => {
+        for (const a of avisos.values()) {
+          try {
+            const prefixo = `semacesso:${hoje}:`;
+            const daVez = await mutateDe(ADMIN, (d) => {
+              if (d.sent.includes(prefixo + a.chave) || d.sent.filter((k) => k.startsWith(prefixo)).length >= MAX_AVISOS_SEM_ACESSO) return false;
+              d.sent = trimTail([...d.sent, prefixo + a.chave], 500);
+              return true;
+            });
+            if (daVez) await avisarDono({ title: a.title, body: a.body, url: "/gestao", tag: "sem-acesso" });
+          } catch (e) {
+            await registrarErro("whatsapp: avisar mensagem sem acesso", e);
+          }
+        }
+      });
+    }
+  }
 
   // Quem já teve o WhatsApp ligado e está com o acesso parado: em vez do silêncio (parece que o bot quebrou),
   // uma resposta curta por dia, dentro da janela aberta pela mensagem da própria pessoa.
