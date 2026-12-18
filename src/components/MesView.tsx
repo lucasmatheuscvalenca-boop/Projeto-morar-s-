@@ -740,6 +740,7 @@ export async function MesView({ mes }: { mes: string }) {
                 </details>
               );
             })}
+            {m.avulsas.some((b) => !b.fatura) || m.comprasCartao.length > 0 ? <Link href={`/extrato?mes=${m.key}`} className="sl-ver-todos">ver todos os lançamentos</Link> : null}
           </Secao>
         )}
 

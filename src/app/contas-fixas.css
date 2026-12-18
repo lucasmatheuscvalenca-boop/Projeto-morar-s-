@@ -1,0 +1,127 @@
+/* ═══ Contas fixas (/contas): o que sai todo mês, os próximos 12 meses e quando acaba cada parcela ═══ */
+.cf-tela { --cf-fora: 150px; --cf-parc: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+.cf-dois { display: grid; gap: 12px; min-width: 0; }
+.cf-card { min-width: 0; padding: 14px 16px; background: var(--surface); border: var(--borda); border-radius: var(--radius); }
+.cf-card > h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+.cf-sub { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+
+/* o gráfico: barras empilhadas, desenhadas em porcentagem (esticam sem deformar o texto) */
+.grafico.empilhado { display: flex; flex-direction: column; padding: 0; background: none; border-radius: 0; }
+.grafico.empilhado .ge-plot { flex: 1 1 auto; display: flex; height: 160px; min-height: 160px; padding-top: 22px; }
+.grafico.empilhado .ge-plot svg { flex: 1; min-height: 0; }
+.grafico.empilhado svg { width: 100%; height: 100%; max-width: none; overflow: visible; }
+.grafico.empilhado .g-b2 { fill: var(--cf-parc); background: var(--cf-parc); }
+.grafico.empilhado .ge-vao { fill: var(--surface); }
+.grafico.empilhado .g-val { font-size: 10.5px; font-weight: 600; fill: var(--text); }
+.grafico.empilhado .ge-largo { display: none; }
+.grafico.empilhado .ge-eixo { display: grid; margin-top: 5px; font-size: 11.5px; color: var(--muted); text-align: center; }
+.grafico.empilhado .ge-eixo span { overflow: hidden; white-space: nowrap; }
+.grafico.empilhado .g-leg { justify-content: flex-start; margin-top: 10px; }
+.cf-fins { list-style: none; margin: 12px 0 0; padding: 0; }
+.cf-fins li { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; padding: 10px 0; border-top: 1px solid var(--sep); font-size: 14.5px; line-height: 1.4; }
+.cf-fins li:last-child { padding-bottom: 2px; }
+.cf-fins li > b { font-weight: 600; }
+.cf-fins li span b { font-weight: 600; }
+
+/* sem parcela que acabe: no lugar do gráfico (que seria todo igual), o total do ano e quanto cada conta leva */
+.cf-ano { margin: 2px 0 12px; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.cf-anos { list-style: none; margin: 0; padding: 0; }
+.cf-anos li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-content: center; padding: 10px 0; border-top: 1px solid var(--sep); font-size: 15px; }
+.cf-ano-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-ano-v { font-weight: 600; }
+.cf-ano-b { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.cf-ano-b i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.cf-nota { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+
+/* a lista: "Todo mês" e "Parcelas que acabam", na ordem do dia de vencimento */
+.cf-topo { display: none; }
+.cf-lista { padding-top: 4px; padding-bottom: 4px; }
+.cf-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0; padding: 14px 0 6px; font-size: 15px; font-weight: 600; }
+.cf-h span:last-child { font-size: 14.5px; }
+.cf-l { border-top: 1px solid var(--sep); }
+.cf-l > summary, .cf-nova > summary, .cf-acabaram > summary { list-style: none; cursor: pointer; }
+.cf-l > summary::-webkit-details-marker, .cf-nova > summary::-webkit-details-marker, .cf-acabaram > summary::-webkit-details-marker { display: none; }
+.cf-l > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
+.cf-ic { display: flex; }
+.cf-nome { display: grid; gap: 2px; min-width: 0; }
+.cf-nome b { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-nome small { font-size: 13.5px; color: var(--muted); line-height: 1.3; }
+.cf-barra { display: block; width: min(100%, 220px); height: 5px; margin-top: 4px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.cf-barra i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.cf-v { display: grid; justify-items: end; gap: 3px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.cf-v small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.cf-v .chip { font-weight: 500; }
+.cf-l.futura .cf-nome b, .cf-l.acabou .cf-nome b, .cf-l.acabou .cf-v { color: var(--muted); }
+.cf-l.futura .cf-v > .num, .cf-l.acabou .cf-v > .num { font-weight: 500; color: var(--muted); }
+.cf-l[open] > summary { background: var(--surface-2, transparent); margin-inline: -16px; padding-inline: 16px; }
+.cf-l .edit, .cf-nova .edit { margin-inline: -16px; padding: 8px 16px 16px; background: var(--surface-2, transparent); }
+.cf-nova { border-top: 1px solid var(--sep); }
+.cf-nova > summary { display: flex; align-items: center; min-height: 52px; }
+.cf-acabaram { border-top: 1px solid var(--sep); }
+.cf-acabaram > summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; font-size: 14.5px; color: var(--muted); }
+.cf-acabaram > summary::after { content: "›"; margin-left: 10px; font-size: 22px; line-height: 1; transition: transform 0.18s; }
+.cf-acabaram > summary span:first-child { flex: 1; }
+.cf-acabaram[open] > summary::after { transform: rotate(90deg); }
+.cf-l > summary:focus-visible, .cf-nova > summary:focus-visible, .cf-acabaram > summary:focus-visible, .cf-frase:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+/* conta sem nenhuma conta fixa: o convite, com exemplo e a frase para dizer ao banqueiro */
+.cf-convite { display: grid; gap: 10px; padding: 18px 16px; background: var(--surface); border: var(--borda); border-radius: var(--radius); }
+.cf-convite > b { font-size: 17px; font-weight: 600; }
+.cf-convite p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.cf-exemplos { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 8px; }
+.cf-exemplos li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 1px dashed var(--ring, var(--sep)); border-radius: 14px; color: var(--muted); font-size: 15px; }
+.cf-exemplos li span:first-child { display: grid; gap: 1px; min-width: 0; text-align: left; }
+.cf-exemplos b { font-weight: 500; }
+.cf-exemplos small { font-size: 13px; }
+.cf-nova.primeira { border-top: 0; }
+.cf-nova.primeira > summary { display: block; min-height: 0; }
+.cf-nova.primeira > summary .btn { width: 100%; }
+.cf-nova.primeira[open] > summary { display: none; }
+.cf-nova.primeira .edit { margin: 0; padding: 4px 0 0; background: none; text-align: left; }
+.cf-diga { font-size: 14px !important; }
+.cf-frase { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* ── tela larga: a lista de um lado e os 12 meses do outro; as duas colunas vão até o fim da tela e
+      quem estica é o gráfico (as linhas da lista respiram até um limite) ── */
+@media (min-width: 1101px) {
+  .wrap.sub-largo.cf-tela { max-width: 1240px; }
+  .cf-topo { display: block; padding: 12px 0 14px; border-bottom: 1px solid var(--sep); }
+  .cf-topo > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .cf-topo > div > span { font-size: 16px; font-weight: 600; }
+  .cf-topo > div > b { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .cf-topo > p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+  .cf-topo > p > b { color: var(--text); font-weight: 600; }
+}
+@media (min-width: 1101px) and (pointer: fine) {
+  .wrap.cf-tela { padding-bottom: 24px; }
+  .cf-tela { --cf-fora: 104px; }
+}
+@media (min-width: 1101px) and (pointer: coarse) {
+  .wrap.cf-tela { padding-bottom: calc(env(safe-area-inset-bottom) + 90px); }
+  .cf-tela { --cf-fora: 170px; }
+}
+@container sub (min-width: 860px) {
+  .cf-dois { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 16px; align-items: stretch; min-height: calc(100dvh - var(--cf-fora) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .cf-card { padding: 16px 18px; }
+  .cf-lista { order: -1; display: flex; flex-direction: column; padding-top: 4px; padding-bottom: 6px; }
+  .cf-l > summary { min-height: clamp(60px, calc((100dvh - var(--cf-fora) - var(--cf-menos, 260px)) / var(--n, 6)), 136px); }
+  .cf-lista > .cf-nova { margin-top: auto; }
+  .cf-l[open] > summary, .cf-l .edit, .cf-nova .edit { margin-inline: -18px; padding-inline: 18px; }
+  .cf-graf { display: flex; flex-direction: column; }
+  .cf-graf .grafico.empilhado { flex: 1; min-height: 240px; }
+  .cf-graf .grafico.empilhado .ge-plot { height: auto; min-height: 200px; }
+  .grafico.empilhado .g-val { font-size: 13px; }
+  .grafico.empilhado .ge-largo { display: inline; }
+  .grafico.empilhado .ge-estreito { display: none; }
+  .grafico.empilhado .ge-eixo { font-size: 13px; margin-top: 8px; }
+  .cf-fins li { grid-template-columns: 64px minmax(0, 1fr); font-size: 15px; padding: 12px 0; }
+  .cf-ano { font-size: 40px; }
+  .cf-anos { flex: 1; display: flex; flex-direction: column; }
+  .cf-anos li { flex: 1 1 auto; max-height: 96px; }
+  .cf-ano-b { height: 8px; border-radius: 4px; }
+  .cf-nota { margin-top: auto; padding-top: 12px; }
+  .cf-convite { min-height: calc(100dvh - var(--cf-fora) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); align-content: center; justify-items: center; text-align: center; padding: 32px 24px; }
+  .cf-convite > * { width: min(100%, 460px); }
+  .cf-convite > b { font-size: 22px; }
+  .cf-convite p { font-size: 16px; }
+}

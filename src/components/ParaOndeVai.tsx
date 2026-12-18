@@ -1,7 +1,8 @@
 "use client";
 // "Para onde vai o seu dinheiro": a rosca do mês escolhido (ou da média), as 4 maiores categorias e o resto,
 // a média de cada uma e o quanto subiu ou baixou do mês anterior.
-import { useState } from "react";
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
 import { visualDe } from "@/lib/categorias";
 import type { LinhaPO, VisaoPO } from "@/lib/paraOnde";
 import { Valor } from "./Valor";
@@ -64,13 +65,22 @@ export function ParaOndeVai({ visoes, inicial }: { visoes: VisaoPO[]; inicial: s
         <div className="po-miolo"><span>{v.titulo}</span><b className="num"><Valor texto={reais(v.total)} /></b></div>
       </div>
       <ul className="po-linhas">
-        {v.linhas.map((l) => (
-          <li key={l.nome}>
-            <i style={{ background: cor(l) }} aria-hidden="true" />
-            <span className="po-nome">{l.nome}{l.sub && l.sub.valor > 0 && <small>{l.sub.rotulo} <Valor texto={reais(l.sub.valor)} /></small>}</span>
-            <span className="po-valor"><b className="num"><Valor texto={reais(l.valor)} /></b><Selo l={l} anterior={anterior} /></span>
-          </li>
-        ))}
+        {v.linhas.map((l) => {
+          const dentro: ReactNode = (
+            <>
+              <i style={{ background: cor(l) }} aria-hidden="true" />
+              <span className="po-nome">{l.nome}{l.sub && l.sub.valor > 0 && <small>{l.sub.rotulo} <Valor texto={reais(l.sub.valor)} /></small>}</span>
+              <span className="po-valor"><b className="num"><Valor texto={reais(l.valor)} /></b><Selo l={l} anterior={anterior} /></span>
+            </>
+          );
+          // tocar numa categoria abre os lançamentos dela naquele mês ("O resto" e a fatura não são uma categoria de lançamento)
+          const abre = !l.resto && l.nome !== "Fatura do cartão";
+          return (
+            <li key={l.nome}>
+              {abre ? <Link className="po-lk" href={`/extrato?cat=${encodeURIComponent(l.nome)}&mes=${v.chave === "media" ? "tudo" : v.chave}`} aria-label={`${l.nome}: ver os lançamentos`}>{dentro}</Link> : dentro}
+            </li>
+          );
+        })}
       </ul>
       </div>
       <Frase v={v} />

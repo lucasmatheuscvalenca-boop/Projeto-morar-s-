@@ -2,7 +2,7 @@
  "v": 1,
  "seq": {
   "income": 9,
-  "recurring": 4,
+  "recurring": 5,
   "bill": 10,
   "action": 19,
   "meta": 0
@@ -208,9 +208,26 @@
    "categoria": null,
    "id": 4,
    "ordem": 4
+  },
+  {
+   "conta": "Notebook",
+   "valor": 250,
+   "inicio": "2026-08-01",
+   "parcelas": 12,
+   "tipo": "Parcela",
+   "dia": 8,
+   "categoria": null,
+   "id": 5,
+   "ordem": 5
   }
  ],
  "recurringPaid": [
+  {
+   "recurringId": 5,
+   "month": "2026-11",
+   "pago": true,
+   "paidAt": "2026-12-03T06:03:03.840Z"
+  },
   {
    "recurringId": 1,
    "month": "2026-11",
