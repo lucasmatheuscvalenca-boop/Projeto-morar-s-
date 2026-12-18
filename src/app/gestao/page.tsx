@@ -10,6 +10,11 @@ import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
 import { pedidosAbertos, ROTULO_MOTIVO } from "@/lib/suporte";
+import { estadoDoApp } from "@/lib/appGeral";
+import { AjIc } from "@/components/AjIc";
+import { Folha } from "@/components/Folha";
+import { Recolhe } from "@/components/Recolhe";
+import "../quadros.css";
 
 export const metadata = { title: "Gestão · Meu Banqueiro" };
 export const dynamic = "force-dynamic";
@@ -43,7 +48,13 @@ export default async function Gestao() {
   const avisar = vivas.filter((u) => u.acesso?.liberadoEm && u.acesso.liberadoEm >= addDays(hoje, -3) && !u.whatsapp && u.zapPedido && situacao(u, hoje) === "liberado");
   const urgentes = new Set([...avisar, ...pagaram, ...semPagar, ...esperando, ...venceu, ...estaSemana].map((u) => u.id));
   const certo = todas.filter((u) => !urgentes.has(u.id));
-  const precisa = pedidos.length + avisar.length + pagaram.length + esperando.length + venceu.length + semPagar.length;
+  // o app em si (WhatsApp, Claude, áudio, cópias, saúde): o que estiver com problema também espera por você
+  const app = estadoDoApp(doc);
+  const problemas = app.filter((i) => i.problema);
+  const precisa = pedidos.length + avisar.length + pagaram.length + esperando.length + venceu.length + semPagar.length + problemas.length;
+  // dia sem pendência: quem é o próximo a vencer
+  const proximo = vivas.filter((u) => u.acesso?.ate && u.acesso.ate >= hoje && (u.acesso.status === "teste" || u.acesso.status === "ativa" || u.acesso.status === "cancelada")).sort((a, b) => (a.acesso!.ate! < b.acesso!.ate! ? -1 : 1))[0];
+  const nomes = (l: Usuario[]) => { const p = l.map((u) => primeiro(u.nome)); return p.length <= 1 ? p.join("") : p.length <= 5 ? `${p.slice(0, -1).join(", ")} e ${p[p.length - 1]}` : `${p.slice(0, 4).join(", ")} e mais ${p.length - 4}`; };
   const usouMuito = (u: Usuario) => teto > 0 && usoDaPessoa(doc, u.id, hoje) >= teto;
 
   /** As ações de uma pessoa: só as que fazem sentido para a situação dela. O que é raro fica em "Mais opções". */
@@ -71,8 +82,8 @@ export default async function Gestao() {
         <details className="g-avancado">
           <summary>Mais opções: senha, WhatsApp, desativar, apagar</summary>
           <div className="stack" style={{ gap: 14, marginTop: 10 }}>
-            <SenhaPessoaForm id={p.id} />
-            <WhatsappPessoaForm id={p.id} numero={p.whatsapp ?? ""} />
+            <div data-manter><SenhaPessoaForm id={p.id} /></div>
+            <div data-manter><WhatsappPessoaForm id={p.id} numero={p.whatsapp ?? ""} /></div>
             <form action={ativarPessoaAction}>
               <input type="hidden" name="id" value={p.id} />
               <input type="hidden" name="ativo" value={p.ativo ? "0" : "1"} />
@@ -88,15 +99,17 @@ export default async function Gestao() {
       </div>
     );
   };
-  /** Uma pessoa numa linha: o nome, a situação e (quando cabe) o botão pronto. Tocar abre as ações dela. */
+  /** Uma pessoa numa linha: o nome, a situação e (quando cabe) o botão pronto. Tocar no nome abre as ações dela numa folha. */
   const linha = (p: Usuario, botao?: React.ReactNode) => (
-    <details key={p.id} className="g-linha">
-      <summary>
+    <div key={p.id} className="gs-pessoa">
+      <Folha titulo={p.nome} className="gs-quem" gatilho={<>
         <span className="g-quem"><b>{p.nome}</b><small>{p.acesso ? resumoDoAcesso(p, hoje) : "sem prazo"}{p.ativo ? "" : " · desativada"}{usouMuito(p) ? " · usou muito o assistente" : ""}{avisar.includes(p) ? " · liberada, falta avisar" : ""}</small></span>
-        {botao ?? <i className="g-seta" aria-hidden>›</i>}
-      </summary>
-      {acoes(p, Boolean(botao))}
-    </details>
+        {!botao && <i className="g-seta" aria-hidden>›</i>}
+      </>}>
+        {acoes(p, Boolean(botao))}
+      </Folha>
+      {botao}
+    </div>
   );
   const cobrar = (p: Usuario, rotulo: string, texto: string) => {
     const link = zap(p.whatsapp ?? p.zapPedido, texto);
@@ -104,51 +117,102 @@ export default async function Gestao() {
   };
 
   return (
-    <main className="wrap g-tela">
-      <TopBar titulo="Gestão" voltar="/ajustes" />
-      <section className="g-topo" aria-label="Quanto entra por mês">
-        <p className="g-num num">{reais(n.porMes)}<span> por mês</span></p>
-        <p className="g-sub">{n.pagando} pagando · {n.noGratis} no grátis · {semPagar.length} sem pagar</p>
-        <Link href="/gestao/ajustes" className="g-chip claro g-preco">Preço e cupons</Link>
-      </section>
-
-      {precisa > 0 && (
-        <section className="g-grupo">
-          <h2 className="ruim">Precisa de você · {precisa}</h2>
-          {pedidos.map((p) => (
-            <Link key={p.id} href={`/gestao/suporte/${p.id}`} className="g-linha g-link">
-              <span className="g-quem"><b>{p.nome}</b><small>suporte: {ROTULO_MOTIVO[p.motivo].toLowerCase()}</small></span>
-              <span className="g-chip">Responder</span>
-            </Link>
-          ))}
-          {avisar.map((p) => linha(p, cobrar(p, "Avisar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso foi liberado. É só entrar para começar: ${base}/login`)))}
-          {pagaram.map((p) => linha(p, <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Conferi, liberar</button></form>))}
-          {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
-          {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}
-          {semPagar.map((p) => linha(p, cobrar(p, "Lembrar", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. A sua conta está criada, falta só escolher o plano para começar: ${base}/assinar`)))}
+    <main className="wrap qd-tela">
+      <div className="faixa">
+        <TopBar titulo="Gestão" voltar="/" />
+        <section className="gs-nums qd-so-cel" aria-label="Os números do negócio">
+          <div><small>Por mês</small><b className="num">{reais(n.porMes)}</b></div>
+          <div><small>Pagando</small><b>{n.pagando}</b></div>
+          <div><small>Grátis</small><b>{n.noGratis}</b></div>
+          <div><small>Sem pagar</small><b>{semPagar.length}</b></div>
         </section>
-      )}
+      </div>
+      <div className="gs qd-enche">
+        <div className="gs-col">
+          {precisa > 0 && (
+            <section className="qd-grupo">
+              <h2 className="qd-tit ruim">Precisa de você · {precisa}</h2>
+              <div className="qd-cartao gs-lista">
+                {pedidos.map((p) => (
+                  <Link key={p.id} href={`/gestao/suporte/${p.id}`} className="gs-pessoa">
+                    <span className="g-quem"><b>{p.nome}</b><small>suporte: {ROTULO_MOTIVO[p.motivo].toLowerCase()}</small></span>
+                    <span className="g-chip">Responder</span>
+                  </Link>
+                ))}
+                {avisar.map((p) => linha(p, cobrar(p, "Avisar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso foi liberado. É só entrar para começar: ${base}/login`)))}
+                {pagaram.map((p) => linha(p, <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Conferi, liberar</button></form>))}
+                {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
+                {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}
+                {semPagar.map((p) => linha(p, cobrar(p, "Lembrar", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. A sua conta está criada, falta só escolher o plano para começar: ${base}/assinar`)))}
+                {problemas.map((i) => (
+                  <Link key={i.id} href={`/gestao/app#${i.id}`} className="gs-pessoa">
+                    <span className="g-quem"><b>O app</b><small>{i.problema}</small></span>
+                    <span className="g-chip">Ver</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
 
-      {estaSemana.length > 0 && (
-        <section className="g-grupo">
-          <h2 className="aviso">Vence esta semana · {estaSemana.length}</h2>
-          {estaSemana.map((p) => linha(p))}
-        </section>
-      )}
+          {precisa === 0 && (
+            <section className="qd-grupo gs-estica">
+              <h2 className="qd-tit">Precisa de você</h2>
+              <div className="qd-cartao solto gs-calmo">
+                <b>Ninguém precisa de você agora</b>
+                <span>{estaSemana.length > 0 ? `${estaSemana.length === 1 ? "Uma pessoa vence" : `${estaSemana.length} pessoas vencem`} nesta semana (logo abaixo).` : proximo ? `Próximo vencimento: ${primeiro(proximo.nome)}, em ${proximo.acesso!.ate!.slice(8, 10)}/${proximo.acesso!.ate!.slice(5, 7)}.` : "Ninguém com vencimento marcado."}</span>
+              </div>
+            </section>
+          )}
 
-      {precisa === 0 && estaSemana.length === 0 && <p className="g-vazio">Nada pendente. Ninguém vence nos próximos 7 dias.</p>}
+          {estaSemana.length > 0 && (
+            <section className="qd-grupo">
+              <h2 className="qd-tit aviso">Vence esta semana · {estaSemana.length}</h2>
+              <div className="qd-cartao gs-lista">{estaSemana.map((p) => linha(p))}</div>
+            </section>
+          )}
 
-      {certo.length > 0 && (
-        <details className="g-grupo g-certo">
-          <summary><h2>Tudo certo · {certo.length}</h2><span>ver</span></summary>
-          {certo.map((p) => linha(p))}
-        </details>
-      )}
+          {certo.length > 0 && (
+            <section className={`qd-grupo ${precisa > 0 ? "gs-estica" : ""}`}>
+              <h2 className="qd-tit">Tudo certo · {certo.length}</h2>
+              <div className="qd-cartao gs-lista">
+                <Recolhe resumo={nomes(certo)}>{certo.map((p) => linha(p))}</Recolhe>
+              </div>
+            </section>
+          )}
+        </div>
 
-      <details className="g-grupo g-certo">
-        <summary><h2>Criar uma pessoa à mão</h2><span>abrir</span></summary>
-        <div className="g-acoes"><NovaPessoaForm /></div>
-      </details>
+        <div className="gs-col">
+          <section className="qd-grupo">
+            <h2 className="qd-tit">O negócio</h2>
+            <div className="qd-cartao">
+              <div className="gs-negocio" aria-label="Quanto entra por mês">
+                <p className="g-num num">{reais(n.porMes)}<span> por mês</span></p>
+                <div className="gs-tres">
+                  <div><b>{n.pagando}</b><span>pagando</span></div>
+                  <div><b>{n.noGratis}</b><span>no grátis</span></div>
+                  <div><b>{semPagar.length}</b><span>sem pagar</span></div>
+                </div>
+              </div>
+              <Link href="/gestao/ajustes" className="qd-linha"><span className="qd-n"><b>Preço e cupons</b></span><span className="qd-d"><span>{reais(venda.preco)}</span></span></Link>
+              <Folha titulo="Criar uma pessoa à mão" className="qd-linha" gatilho={<><span className="qd-n"><b>Criar uma pessoa à mão</b></span><span className="qd-d" /></>}>
+                <div data-manter><NovaPessoaForm /></div>
+              </Folha>
+            </div>
+          </section>
+          <section className="qd-grupo gs-estica">
+            <h2 className="qd-tit">O app (vale para todo mundo)</h2>
+            <div className="qd-cartao gs-app">
+              {app.map((i) => (
+                <Link key={i.id} href={`/gestao/app#${i.id}`} className="qd-linha">
+                  <AjIc n={i.id} />
+                  <span className="qd-n"><b>{i.nome}</b><small>{i.uso}</small></span>
+                  <span className="qd-d"><span className={`chip ${i.tom}`}>{i.estado}</span></span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
     </main>
   );
 }
