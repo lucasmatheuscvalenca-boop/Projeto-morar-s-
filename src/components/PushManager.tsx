@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState } from "react";
-import { IconSino } from "./icons";
 
 function keyToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const pad = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -38,12 +37,13 @@ export function usePush(publicKey: string | null) {
     })().catch(() => setState("sem-suporte"));
   }, []);
 
-  async function ligar() {
+  /** `pedido`: o pedido de permissão já feito no toque (o "Ligar tudo" pede junto com outras coisas). */
+  async function ligar(pedido?: Promise<NotificationPermission>) {
     if (!publicKey) return;
     setBusy(true);
     setMsg(null);
     try {
-      const perm = await Notification.requestPermission();
+      const perm = await (pedido ?? Notification.requestPermission());
       if (perm !== "granted") {
         setState(perm === "denied" ? "negado" : "desligado");
         return;
@@ -110,44 +110,10 @@ export function PushManager({ publicKey }: { publicKey: string | null }) {
             <button className="btn small danger" onClick={desligar} disabled={busy}>Desligar</button>
           </>
         ) : (
-          <button className="btn primary" onClick={ligar} disabled={busy}>Ligar notificações</button>
+          <button className="btn primary" onClick={() => ligar()} disabled={busy}>Ligar notificações</button>
         )}
       </div>
       {msg && <div className="small muted">{msg}</div>}
-    </div>
-  );
-}
-
-/** Cartão na tela principal enquanto este aparelho não recebe os avisos. */
-/** No Mês: os avisos numa linha só (ativar ou deixar para depois). */
-export function AvisosLinha({ publicKey }: { publicKey: string | null }) {
-  const { state, busy, ligar, msg } = usePush(publicKey);
-  const [escondido, setEscondido] = useState(false);
-  useEffect(() => {
-    try {
-      const ate = Number(localStorage.getItem("mb:avisos-depois") ?? 0);
-      if (ate > Date.now()) setEscondido(true);
-    } catch {}
-  }, []);
-  if (!publicKey || escondido || state === "carregando" || state === "ligado" || state === "sem-suporte") return null;
-  const depois = () => {
-    try {
-      localStorage.setItem("mb:avisos-depois", String(Date.now() + 24 * 3600_000));
-    } catch {}
-    setEscondido(true);
-  };
-  return (
-    <div className="aviso-linha" role="region" aria-label="Avisos">
-      <span className="al-ic" aria-hidden="true"><IconSino /></span>
-      <span className="al-txt">
-        {msg ?? (state === "instalar-ios" ? "Avisos: abra o app pela Tela de Início" : state === "negado" ? "Avisos bloqueados neste aparelho" : "Lembrar das contas e de anotar")}
-      </span>
-      {state === "desligado" ? (
-        <button type="button" className="al-acao" onClick={ligar} disabled={busy}>{busy ? "Ativando…" : "Ativar"}</button>
-      ) : (
-        <a className="al-acao" href="/ajustes#avisos">Como?</a>
-      )}
-      <button type="button" className="al-x" onClick={depois} aria-label="Agora não">×</button>
     </div>
   );
 }

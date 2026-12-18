@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { depoisDaAproximacao } from "@/lib/aproximacao";
-import { donoDoToken, valorDoAtalho } from "@/lib/atalho";
+import { contarUsoDoAtalho, donoDoToken, valorDoAtalho } from "@/lib/atalho";
 import { runText } from "@/lib/commands";
 import { money } from "@/lib/money";
 import { comUsuario, mutate } from "@/lib/store";
@@ -31,13 +31,7 @@ export async function POST(req: NextRequest) {
   const r = await comUsuario(uid, async () => {
     // limite simples: 60 por dia (o dia daqui, não o de Londres: antes virava às 21h), para um link vazado não lotar a conta
     const hoje = todayISO();
-    const n = await mutate((d) => {
-      const a = d.atalho;
-      if (!a) return 0;
-      a.usos = a.dia === hoje ? (a.usos ?? 0) + 1 : 1;
-      a.dia = hoje;
-      return a.usos;
-    });
+    const n = await mutate((d) => contarUsoDoAtalho(d, hoje));
     if (n > 60) return null;
     const credito = /cr[eé]dito|credit/.test(cartao);
     const texto = `gastei ${String(valor).replace(".", ",")} no ${lugar}${credito ? " no cartão" : ""}`;

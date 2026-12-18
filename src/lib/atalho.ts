@@ -33,3 +33,34 @@ export function valorDoAtalho(v: unknown): number | null {
   const n = Math.abs(Number(t));
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
 }
+
+/** O link do iCloud do atalho "Mandar comprovante" (montado uma vez por quem administra, o mesmo para todos). */
+export async function linkDoAtalhoComprovante(): Promise<string | null> {
+  return (await readDocDe(ADMIN)).atalhoComprovante?.link ?? null;
+}
+
+/** Conta um uso do código pessoal no dia (o dia daqui). Passou de 60, a rota recusa: um código vazado não lota a conta. */
+export function contarUsoDoAtalho(d: Doc, hoje: string): number {
+  const a = d.atalho;
+  if (!a) return 0;
+  a.usos = a.dia === hoje ? (a.usos ?? 0) + 1 : 1;
+  a.dia = hoje;
+  return a.usos;
+}
+
+/** O que o atalho do comprovante pode mandar (o Claude lê imagem comum e PDF). */
+export const TIPOS_DO_COMPROVANTE = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"] as const;
+
+/** O tipo do arquivo, pelo cabeçalho ou pelo nome (o Atalhos às vezes manda "application/octet-stream"). */
+export function tipoDoComprovante(tipo: string, nome: string): (typeof TIPOS_DO_COMPROVANTE)[number] | "heic" | null {
+  const t = tipo.split(";")[0].trim().toLowerCase();
+  if ((TIPOS_DO_COMPROVANTE as readonly string[]).includes(t)) return t as (typeof TIPOS_DO_COMPROVANTE)[number];
+  if (t === "image/jpg") return "image/jpeg";
+  if (/heic|heif/.test(t) || /\.(heic|heif)$/i.test(nome)) return "heic";
+  const ext = /\.([a-z0-9]+)$/i.exec(nome)?.[1]?.toLowerCase();
+  if (ext === "pdf") return "application/pdf";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  return null;
+}

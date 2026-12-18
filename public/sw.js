@@ -2,13 +2,15 @@
 // "Paguei" e "Amanhã" sem precisar abrir o app, põe o número no ícone e deixa o app abrir sem internet.
 // Mudou um ícone ou um desenho guardado? Suba a versão aqui e no endereço deles (?v=): o aparelho joga fora o que tinha guardado.
 const CACHE = "mb-v3";
+// O comprovante que chega pelo Compartilhar (Android) espera aqui até a tela /compartilhado pegar.
+const COMPARTILHADO = "mb-compartilhado";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
   event.waitUntil(
     caches
       .keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== COMPARTILHADO).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   ),
 );
@@ -83,15 +85,35 @@ self.addEventListener("notificationclick", (event) => {
 
 // O app limpa o que guardou quando a pessoa sai da conta.
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.tipo === "limpar") event.waitUntil(caches.delete(CACHE));
+  if (event.data && event.data.tipo === "limpar") event.waitUntil(Promise.all([caches.delete(CACHE), caches.delete(COMPARTILHADO)]));
 });
 
 // Sem internet: os números vêm sempre da rede; só quando ela falta o app abre a última tela do Mês
 // (com o aviso de que pode estar desatualizada) e o que for anotado fica guardado até voltar.
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // Compartilhar (Android): o comprovante fica guardado no aparelho e a tela /compartilhado anota (com o Desfazer)
+  if (req.method === "POST" && url.origin === self.location.origin && url.pathname === "/compartilhado") {
+    event.respondWith(
+      (async () => {
+        try {
+          const f = await req.formData();
+          const a = f.get("arquivo");
+          const nota = [f.get("titulo"), f.get("texto")].filter((x) => typeof x === "string" && x.trim()).join(" ").slice(0, 300);
+          const c = await caches.open(COMPARTILHADO);
+          if (a && typeof a !== "string" && a.size > 0) {
+            await c.put("/compartilhado/arquivo", new Response(a, { headers: { "Content-Type": a.type || "application/octet-stream", "X-Nome": encodeURIComponent(a.name || ""), "X-Nota": encodeURIComponent(nota) } }));
+          } else if (nota) {
+            await c.put("/compartilhado/arquivo", new Response("", { headers: { "Content-Type": "text/plain", "X-Nota": encodeURIComponent(nota) } }));
+          }
+        } catch {}
+        return Response.redirect("/compartilhado?r=" + Date.now(), 303);
+      })(),
+    );
+    return;
+  }
+  if (req.method !== "GET") return;
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/marca/") || url.pathname === "/favicon.svg") {
     event.respondWith(

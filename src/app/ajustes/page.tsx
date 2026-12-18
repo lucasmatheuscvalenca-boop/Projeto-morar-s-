@@ -2,12 +2,13 @@ import { headers } from "next/headers";
 import { InstalarApp } from "@/components/InstalarApp";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
+import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, salvarAtalhoComprovanteAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
 import { PixForm } from "@/components/PixForm";
 import { chaveEscondida } from "@/lib/cobrar";
 import { temCasa } from "@/lib/casa";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
+import { LigarTudoCartao } from "@/components/LigarTudo";
 import { AJUDA, AJUDA_CLT, AJUDA_SEM_FIXO, AJUDA_VENDAS, AJUDA_VENDAS_MUDA } from "@/lib/commands";
 import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
@@ -77,6 +78,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const clt = perfil === "clt";
   const hojeISO = todayISO();
   const origem = base;
+  const linkComprovante = (await readDocDe(ADMIN)).atalhoComprovante?.link ?? null;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   // o cupom de presente de quem está usando (só existe se foi criado para ela)
   const central = admin ? doc : await readDocDe(ADMIN).catch(() => ({}));
@@ -91,7 +93,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const abertura = doc.lembretes.semResumo ? "off" : `${String(doc.lembretes.abertura?.h ?? 8).padStart(2, "0")}:${String(doc.lembretes.abertura?.m ?? 0).padStart(2, "0")}`;
   // quantas linhas cada grupo tem: no computador a altura de cada quadro acompanha
   const pessoa = !admin && Boolean(eu);
-  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin || meuCupom ? 1 : 0), avisos: 3, dinheiro: 5 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
+  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin || meuCupom ? 1 : 0), avisos: 4, dinheiro: 5 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
   const emCasa = await temCasa();
   const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
 
@@ -232,6 +234,29 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <summary className="linkbtn">Como colocar o app na tela do aparelho</summary>
             <InstalarApp />
           </details>
+        </div>
+              </LinhaAjuste>
+              <LinhaAjuste id="comprovante" icone={<AjIc n="comprovante" />} nome="Compartilhar comprovante" desc="Do app do banco direto para cá, sem abrir o Meu Banqueiro" estado={linkComprovante ? "iPhone e Android" : "Android"}>
+        <div className="stack">
+          <div className="muted small">No comprovante do banco (Pix, boleto, cartão), toque em <b>Compartilhar</b> e escolha <b>Meu Banqueiro</b>{linkComprovante ? " (no iPhone, o atalho Mandar comprovante)" : ""}. O gasto ou a conta entra sozinho, com o botão de desfazer. Também dá para encaminhar a foto para o WhatsApp do banqueiro.</div>
+          <LigarTudoCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={linkComprovante} codigo={doc.atalho?.token ?? null} />
+          {admin && (
+            <details className="card stack small">
+              <summary className="linkbtn">O atalho do iPhone (montar uma vez para todos)</summary>
+              <ol className="passos-atalho">
+                <li>No iPhone, abra <b>Atalhos</b> → <b>+</b> e dê o nome <b>Mandar comprovante</b>. Em ⓘ, ligue <b>Mostrar na Folha de Compartilhamento</b> (Imagens e PDF).</li>
+                <li><b>Obter Arquivo</b> “mb-codigo.txt” na pasta do Atalhos (sem erro se não existir). <b>Se</b> não tiver nada: <b>Obter Área de Transferência</b> e <b>Salvar Arquivo</b> “mb-codigo.txt” (sem perguntar onde).</li>
+                <li><b>Se</b> a Entrada do Atalho não for PDF: <b>Redimensionar Imagem</b> para 1600 de largura e <b>Converter Imagem</b> em JPEG (a foto do iPhone vem em HEIC).</li>
+                <li><b>Obter Conteúdo do URL</b>: <code>https://meubanqueiro.com/api/atalho/comprovante</code>, método <b>POST</b>, cabeçalho <b>Authorization</b> = <code>Bearer</code>, espaço e o arquivo do passo 2; corpo <b>Formulário</b> com <b>arquivo</b> = o arquivo do passo 3.</li>
+                <li><b>Mostrar Notificação</b> com o Conteúdo do URL. Depois, em ⋯ → <b>Compartilhar</b> → <b>Copiar link do iCloud</b> e cole abaixo.</li>
+              </ol>
+              <form action={salvarAtalhoComprovanteAction} className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <input className="input grow" name="link" type="url" inputMode="url" placeholder="https://www.icloud.com/shortcuts/…" defaultValue={linkComprovante ?? ""} aria-label="Link do iCloud do atalho" />
+                <button className="btn small">Salvar</button>
+              </form>
+              <div className="tiny muted">Com o link salvo, o botão Ligar tudo passa a instalar o atalho no iPhone de cada pessoa. Ninguém precisa montar nada.</div>
+            </details>
+          )}
         </div>
               </LinhaAjuste>
               <LinhaAjuste id="zap" outros={admin ? [] : ["whatsapp"]} icone={<AjIc n="whatsapp" />} nome="WhatsApp" desc="O que dá para mandar ao banqueiro" estado={admin ? "o que mandar" : eu?.whatsapp ? "ligado" : "ligar"}>

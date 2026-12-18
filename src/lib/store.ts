@@ -323,6 +323,8 @@ export interface Doc {
   casa?: import("./casa").Casa;
   /** Pagamento por aproximação: o link pessoal da automação do iPhone e o uso do dia. */
   atalho?: { token: string; criadoEm: string; dia?: string; usos?: number };
+  /** Só no documento do administrador: o link do iCloud do atalho "Mandar comprovante" (o mesmo para todos). */
+  atalhoComprovante?: { link: string; em: string };
   /** Só no documento do administrador: quando o agendador dos lembretes rodou pela última vez. */
   saude?: {
     lembretesEm?: string;

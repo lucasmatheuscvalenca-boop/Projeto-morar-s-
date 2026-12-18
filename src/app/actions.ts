@@ -268,6 +268,35 @@ export async function gerarAtalhoAction() {
   done();
 }
 
+/**
+ * O código pessoal que o atalho "Mandar comprovante" do iPhone usa (o mesmo do pagamento por aproximação).
+ * Cria na primeira vez; depois devolve o mesmo, para não quebrar o atalho que já está no celular.
+ */
+export async function prepararAtalhoAction(): Promise<string | null> {
+  const uid = await usuarioAtual();
+  if (uid === BLOQUEADO) return null;
+  try {
+    return await mutate((d) => {
+      if (!d.atalho?.token) d.atalho = { token: novoToken(uid), criadoEm: new Date().toISOString() };
+      return d.atalho.token;
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Gestão: guarda o link do iCloud do atalho "Mandar comprovante" (o Lucas monta o atalho uma vez e compartilha). */
+export async function salvarAtalhoComprovanteAction(f: FormData) {
+  await exigirAdmin();
+  const link = str(f, "link").trim();
+  if (link && !/^https:\/\/www\.icloud\.com\/shortcuts\/[A-Za-z0-9]{16,64}\/?$/.test(link)) return;
+  await mutateDe(ADMIN, (d) => {
+    if (link) d.atalhoComprovante = { link, em: new Date().toISOString() };
+    else delete d.atalhoComprovante;
+  });
+  done();
+}
+
 /** Desliga o pagamento por aproximação (o link deixa de funcionar). */
 export async function desligarAtalhoAction() {
   await mutate((d) => {

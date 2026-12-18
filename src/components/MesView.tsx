@@ -11,7 +11,8 @@ import { sugestoes } from "@/lib/sugestoes";
 import { assinaturasDoCartao, avisosDeAssinatura, painelDeAssinaturas } from "@/lib/assinaturas";
 import { avisosDoAno } from "@/lib/contasFixas";
 import { precisaAjuste } from "@/lib/ajusteMeses";
-import { AvisosLinha } from "./PushManager";
+import { LigarTudoLinha } from "./LigarTudo";
+import { linkDoAtalhoComprovante } from "@/lib/atalho";
 import { VrConfirmar } from "./VrConfirmar";
 import { vrAtual } from "@/lib/vr";
 import { pushConfigured } from "@/lib/push";
@@ -519,7 +520,7 @@ export async function MesView({ mes }: { mes: string }) {
               </div>
             </section>
           )}
-          <AvisosLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} />
+          <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={ehAtual ? await linkDoAtalhoComprovante() : null} />
           {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
           {passos.length > 0 && feitos < passos.length && (
             <details className="passos2" aria-label="Começo em 4 passos">

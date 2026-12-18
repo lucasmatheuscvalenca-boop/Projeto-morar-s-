@@ -6,6 +6,8 @@ import { codigoDoZap, diasRestantes, situacao } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { InstalarApp } from "@/components/InstalarApp";
+import { LigarTudoPasso } from "@/components/LigarTudo";
+import { pushConfigured } from "@/lib/push";
 import { TrocarNumero } from "./TrocarNumero";
 import { ComoRecebe } from "./ComoRecebe";
 import "../site.css";
@@ -53,7 +55,7 @@ export default async function BemVindo() {
         <ol className="s-lista">
           <li className="agora">
             <span className="n">1</span>
-            <div><b>Coloque o app na tela do seu aparelho</b><p>Assim ele abre com um toque, como um aplicativo, e os avisos chegam.</p><InstalarApp /></div>
+            <div><b>Coloque o app na tela do seu aparelho</b><p>Assim ele abre com um toque, como um aplicativo, e os avisos chegam.</p><InstalarApp /><LigarTudoPasso publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={admin.atalhoComprovante?.link ?? null} /></div>
           </li>
           <li className={ligado ? "feito" : undefined}>
             <span className="n">{ligado ? "✓" : "2"}</span>

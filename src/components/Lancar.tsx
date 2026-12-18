@@ -1,4 +1,5 @@
 "use client";
+import { reduzirFoto } from "./reduzirFoto";
 import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -47,21 +48,6 @@ const ATALHOS: [string, string][] = [
 ];
 
 /** Diminui a foto antes de mandar (o comprovante continua legível e a conta fica mais barata). */
-async function reduzirFoto(f: File): Promise<Blob> {
-  if (!f.type.startsWith("image/") || f.type === "image/gif") return f;
-  try {
-    const bmp = await createImageBitmap(f);
-    const esc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * esc);
-    c.height = Math.round(bmp.height * esc);
-    c.getContext("2d")?.drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise<Blob>((ok) => c.toBlob((b) => ok(b ?? f), "image/jpeg", 0.85));
-  } catch {
-    return f;
-  }
-}
-
 const hora = (iso: string) => {
   const d = new Date(iso);
   const dia = (x: Date) => x.toLocaleDateString("pt-BR", { timeZone: "America/Recife" });

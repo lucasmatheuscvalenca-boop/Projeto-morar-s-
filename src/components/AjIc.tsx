@@ -16,6 +16,7 @@ const DESENHOS: Record<string, ReactNode> = {
   claude: (<><path d="M11 4l1.8 4.9 4.9 1.8-4.9 1.8L11 17.4l-1.8-4.9-4.9-1.8 4.9-1.8z" /><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" /></>),
   audio: (<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></>),
   calendario: (<><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>),
+  comprovante: (<><path d="M12 3.5v11M8 7.2l4-3.7 4 3.7" /><path d="M8.5 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v7a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-2" /></>),
   aproximacao: (<><path d="M9 8.8a4.6 4.6 0 0 1 0 6.4" /><path d="M12.4 6.2a8.3 8.3 0 0 1 0 11.6" /><path d="M15.8 3.8a11.8 11.8 0 0 1 0 16.4" /><circle cx="5.3" cy="12" r="1.1" fill="currentColor" stroke="none" /></>),
   regras: (<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>),
   categorias: (<><path d="M3.5 11.8V5A1.5 1.5 0 0 1 5 3.5h6.8a1.5 1.5 0 0 1 1.1.4l7.2 7.2a1.5 1.5 0 0 1 0 2.2l-6.8 6.8a1.5 1.5 0 0 1-2.2 0l-7.2-7.2a1.5 1.5 0 0 1-.4-1.1z" /><circle cx="8" cy="8" r="1.3" /></>),
