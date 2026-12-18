@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { SairLink } from "./Sair";
-import { IconAgenda, IconAjustes, IconBusca, IconCamera, IconCasa, IconChevL, IconChevR, IconContas, IconFechar, IconGestao, IconSuporte, IconMes, IconMorar, IconPlano, IconPontos, IconResumo, IconSair, IconAjuda } from "./icons";
+import { IconAgenda, IconAjustes, IconBusca, IconCamera, IconChevL, IconChevR, IconContas, IconFechar, IconGestao, IconSuporte, IconMes, IconPlano, IconPontos, IconResumo, IconSair, IconAjuda } from "./icons";
 import { marcarTela } from "./TopoBotoes";
 import { Lancar } from "./Lancar";
 import { Logo } from "./Marca";
@@ -28,18 +28,17 @@ const conversaFechada = () => document.documentElement.dataset.conversa === "fec
 
 const ABAS: Item[] = [
   { href: "/", label: "Mês", icon: <IconMes />, match: (p) => p === "/" || p.startsWith("/mes") || p.startsWith("/novo") },
-  { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") },
+  { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") || p.startsWith("/casa") },
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
 /** A agenda também fica na barra de baixo (contas, compromissos e lembretes). */
 const AGENDA: Item = { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") };
-/** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes). */
+/** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes).
+ *  Planos, Contas da casa e Meta do casal moram dentro do Plano (um cartão para cada), não no menu. */
 const MAIS: Item[] = [
   { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
   { href: "/extrato", label: "Lançamentos", icon: <IconBusca />, match: (p) => p.startsWith("/extrato") },
   { href: "/contas", label: "Contas fixas", icon: <IconContas />, match: (p) => p.startsWith("/contas") },
-  { href: "/planos", label: "Planos", icon: <IconMorar />, match: (p) => p.startsWith("/planos") || p.startsWith("/morar") },
-  { href: "/casa", label: "Contas da casa", icon: <IconCasa />, match: (p) => p.startsWith("/casa") && !p.startsWith("/casal") },
   { href: "/ajustes", label: "Ajustes", icon: <IconAjustes />, match: (p) => p.startsWith("/ajustes") },
 ];
 
@@ -100,7 +99,7 @@ function focarCaixa(d: HTMLDialogElement | null) {
  * Navegação do app. Celular em pé: abas embaixo. Celular deitado: abas na lateral.
  * iPad deitado e computador: menu lateral. A conversa abre numa folha (ou fica fixa à direita nas telas largas).
  */
-export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", foto: null }, papel = null, aviso = 0 }: { /** admin vê "Gestão"; quem usa o app vê "Suporte" */ papel?: "admin" | "pessoa" | null; /** quantos itens esperam por ela ali (a bolinha) */ aviso?: number; whatsapp?: boolean; /** mostra "Contas da casa" (quando há duas pessoas) */ casa?: boolean; perfil?: Perfil }) {
+export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, papel = null, aviso = 0 }: { /** admin vê "Gestão"; quem usa o app vê "Suporte" */ papel?: "admin" | "pessoa" | null; /** quantos itens esperam por ela ali (a bolinha) */ aviso?: number; whatsapp?: boolean; /** não é mais usado no menu (Contas da casa mora no Plano) */ casa?: boolean; perfil?: Perfil }) {
   const path = usePathname() || "/";
   const dlg = useRef<HTMLDialogElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
@@ -116,7 +115,7 @@ export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", f
     : papel === "pessoa" ? { href: "/suporte", label: "Suporte", icon: <IconSuporte />, match: (p) => p.startsWith("/suporte") }
     : null;
   const bola = (it: Item) => (extra && it.href === extra.href && aviso > 0 ? <b className="g-bola" aria-label={`${aviso} esperando`}>{aviso}</b> : null);
-  const mais = [...MAIS.filter((it) => (casa || it.href !== "/casa") && it.href !== AJUSTES.href), ...(extra ? [extra] : []), AJUSTES];
+  const mais = [...MAIS.filter((it) => it.href !== AJUSTES.href), ...(extra ? [extra] : []), AJUSTES];
   const organizar = mais.filter((it) => it.href !== AJUSTES.href);
   // cada troca de tela conta para a seta de voltar; e o menu "⋯" fecha ao trocar
   useEffect(() => {
@@ -328,7 +327,8 @@ export function Nav({ whatsapp = true, casa = false, perfil = { nome: "Você", f
             <IconChevR />
           </Link>
           <nav className="menu-lista" aria-label="Mais opções">
-            {mais.map((it) => (
+            {/* no celular a Agenda já está na barra de baixo */}
+            {mais.filter((it) => it.href !== AGENDA.href).map((it) => (
               <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} onClick={() => menu.current?.close()}>
                 {it.icon}
                 <span>{it.label}{bola(it)}</span>
