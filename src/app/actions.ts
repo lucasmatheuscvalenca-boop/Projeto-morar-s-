@@ -6,6 +6,7 @@ import { umaVezSo } from "@/lib/fila";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "@/lib/comeco";
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
+import { desfazerDoCartao, estadoDosCartoes } from "@/lib/desfazerCartao";
 import { csvParaTexto, ofxParaTexto } from "@/lib/extrato";
 import { novoToken } from "@/lib/atalho";
 import { acertarCasa, anotarNaCasa, apagarDaCasa } from "@/lib/casa";
@@ -793,9 +794,13 @@ export async function desligarCalendarioAction() {
 export async function conversaAction() {
   const d = await readDoc();
   const ultimo = [...d.actions].reverse().find((a) => !a.undone && a.undo && a.undo.length);
+  const mensagens = d.conversa.slice(-40);
   return {
-    mensagens: d.conversa.slice(-40),
+    mensagens,
     desfazer: ultimo ? ultimo.summary : null,
+    /** o Desfazer dos cartões: desfazerAcao é o registro que o "desfazer" desfaria agora (o cartão dele mostra o
+     *  botão); desfeitas, os dos cartões que já foram desfeitos ("Desfeito") */
+    ...estadoDosCartoes(d, mensagens),
     /** ainda sem nada cadastrado: a conversa sugere colar a lista */
     novo: d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto),
     /** recebe salário: os exemplos não falam de cliente nem comissão */
@@ -843,8 +848,9 @@ export async function semCartaoAction() {
   done();
 }
 
-export async function desfazerConversaAction() {
-  const s = await undoLast();
+/** Desfaz o último registro. Pelo cartão (com `acao`): só se o que ele anotou ainda for o último (senão não mexe em nada). */
+export async function desfazerConversaAction(acao?: number) {
+  const s = acao == null ? await undoLast() : typeof acao === "number" ? await mutate((d) => desfazerDoCartao(d, acao)) : null;
   if (s) {
     const agora = new Date().toISOString();
     await mutate((d) => {

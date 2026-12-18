@@ -29,6 +29,21 @@ export interface ResumoDados {
   linhas: LinhaResumo[];
 }
 
+/**
+ * Quanto dá por dia no mês de hoje: o número do resumo (o texto e o cartão da conversa do app usam este mesmo).
+ * Com aperto, é o que cabe na conta até o dinheiro cair (`entra` é o dia). null fora do mês de hoje.
+ */
+export function porDiaDoResumo(m: MonthView, hoje: string, aperto: Aperto | null = null): { valor: number; entra: number | null } | "sem folga" | null {
+  const atual = monthKeyOf(hoje);
+  const passado = m.key < atual || m.status === "finalizado";
+  const futuro = !passado && m.key > atual;
+  const { livre } = livreDoMes(m);
+  const dias = diasAteFim(m, hoje);
+  if (passado || futuro || dias <= 0) return null;
+  if (livre < -0.004) return "sem folga";
+  return aperto && aperto.porDia < livre / dias ? { valor: aperto.porDia, entra: aperto.entra } : { valor: livre / dias, entra: null };
+}
+
 export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, aperto: Aperto | null = null): ResumoDados {
   const atual = monthKeyOf(hoje);
   const passado = m.key < atual || m.status === "finalizado";
@@ -36,6 +51,7 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
   const nome = monthName(m.key).toLowerCase();
   const { livre, inicial } = livreDoMes(m);
   const dias = diasAteFim(m, hoje);
+  const pd = porDiaDoResumo(m, hoje, aperto);
   const guardado = m.guardado ?? 0;
   const quando = passado ? "mês fechado" : futuro ? "mês que vem" : dias <= 1 ? "último dia do mês" : `faltam ${dias} dias`;
   const linhas: LinhaResumo[] = passado
@@ -56,13 +72,13 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
     quando,
     rotulo: passado ? `Sobrou em ${nome}` : futuro ? `Previsto para ${nome}` : "Livre no mês",
     valor: passado ? m.gasteComoQuiser : livre,
-    porDia: passado || futuro || dias <= 0
+    porDia: pd == null
       ? null
-      : livre < -0.004
+      : pd === "sem folga"
         ? "Sem folga até o fim do mês"
-        : aperto && aperto.porDia < livre / dias
-          ? `${money(aperto.porDia)} por dia até o dinheiro cair (dia ${aperto.entra})`
-          : `${money(livre / dias)} por dia até o fim`,
+        : pd.entra != null
+          ? `${money(pd.valor)} por dia até o dinheiro cair (dia ${pd.entra})`
+          : `${money(pd.valor)} por dia até o fim`,
     barra: !passado && !futuro && inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : null,
     linhas,
   };

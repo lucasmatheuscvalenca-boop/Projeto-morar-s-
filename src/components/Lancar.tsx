@@ -4,15 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { audioConversaAction, conversaAction, desfazerConversaAction, enviarFilaAction, fotoConversaAction, runQuickAction } from "@/app/actions";
 import { comTravaDaFila, gravarFila, lerFila, novoIdFila, type ItemFila } from "./SemInternet";
-import { IconCamera, IconEnviar, IconMic, IconParar } from "./icons";
+import { IconCamera, IconChevR, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 import { MODELO_CADASTRO } from "@/lib/modelo";
 import { EVENTO_ANEL } from "./AnelAnimado";
-import { MarcaIcon } from "./CatIcon";
 import { PEDIDOS } from "@/lib/ajuda";
-import { money } from "@/lib/money";
 import { fold } from "@/lib/text";
-import { detalheRecibo, ROTULO_RECIBO, semLinhasDoRecibo } from "@/lib/reciboTexto";
+import { partesDaResposta } from "@/lib/cartaoConversa";
+import { CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
 
 /** Texto da resposta com os valores escondíveis e os links do próprio app clicáveis. */
 function ComLinks({ texto }: { texto: string }) {
@@ -32,10 +31,10 @@ function ComLinks({ texto }: { texto: string }) {
   );
 }
 
-/** Com o cartão na tela, as linhas "Anotado: …", "Paga: …" do texto ficam repetidas: saem da bolha. */
-const semAnotado = semLinhasDoRecibo;
-
 type Conversa = Awaited<ReturnType<typeof conversaAction>>;
+
+/** O dia (AAAA-MM-DD) no horário do app: o cartão dos gastos diz "hoje" e "ontem". */
+const diaRecife = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Recife" });
 
 const ATALHOS: [string, string][] = [
   ["Gastei", "gastei "],
@@ -122,9 +121,14 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   // no celular o Enter pula linha (como no WhatsApp); no computador, Enter manda
   const [toque, setToque] = useState(false);
   const lista = useRef<HTMLDivElement>(null);
+  /** Vai para a última mensagem. Conversa vazia (o convite, o começo): fica no topo, para o título aparecer em tela baixa. */
+  function rolarAoFim() {
+    const el = lista.current;
+    if (el) el.scrollTop = el.querySelector(".cc-convite, .cc-comeco.sozinho") ? 0 : el.scrollHeight;
+  }
 
   useEffect(() => {
-    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, novo: false, clt: false, exemplo: "recebi o salário", deSempre: [], guia: null }));
+    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, desfazerAcao: null, desfeitas: [], novo: false, clt: false, exemplo: "recebi o salário", deSempre: [], guia: null }));
   }, [aberto]);
   // começou do zero (ou outra tela pediu): busca a conversa de novo
   useEffect(() => {
@@ -136,10 +140,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     setToque(window.matchMedia("(pointer: coarse)").matches);
     const f = (e: Event) => {
       // no computador a conversa estava escondida ao lado: ao aparecer, vai para a última mensagem
-      window.setTimeout(() => {
-        const el = lista.current;
-        if (el) el.scrollTop = el.scrollHeight;
-      }, 60);
+      window.setTimeout(rolarAoFim, 60);
       const texto = (e as CustomEvent<{ texto?: string } | undefined>).detail?.texto;
       if (texto) {
         escrever(texto, false);
@@ -169,9 +170,42 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     if (aberto) requestAnimationFrame(() => crescer());
   }, [aberto]);
   useLayoutEffect(() => {
-    const el = lista.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    rolarAoFim();
   }, [conversa, enviando, aberto]);
+  // a fileira de atalhos rola para o lado: a borda que esconde mais atalhos fica esmaecida (o atalho cortado não fica
+  // parecendo o fim); com o mouse, a rodinha rola a fileira
+  const trilho = useRef<HTMLDivElement>(null);
+  const nSempre = conversa?.deSempre?.length ?? 0;
+  useEffect(() => {
+    const el = trilho.current;
+    if (!el) return;
+    const marcar = () => {
+      el.toggleAttribute("data-mais-esq", el.scrollLeft > 2);
+      el.toggleAttribute("data-mais-dir", el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    };
+    const roda = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    };
+    marcar();
+    el.addEventListener("scroll", marcar, { passive: true });
+    el.addEventListener("wheel", roda, { passive: false });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(marcar);
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener("scroll", marcar);
+      el.removeEventListener("wheel", roda);
+      ro?.disconnect();
+    };
+  }, [nSempre, aberto]);
+
+  /** O Desfazer do cartão: desfaz o que aquele cartão anotou (o servidor confere que ainda é o último). */
+  const desfazerCartao = (acao: number) =>
+    startUndo(async () => {
+      setConversa(await desfazerConversaAction(acao));
+      router.refresh();
+    });
 
   function enviarFoto(f: File | undefined) {
     if (!f) return;
@@ -224,7 +258,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           fd.append("audio", new File([blob], mime.includes("mp4") ? "audio.m4a" : "audio.webm", { type: mime }));
           try {
             const r = await audioConversaAction(fd);
-            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, novo: c?.novo ?? false, clt: c?.clt ?? false, exemplo: c?.exemplo ?? "recebi o salário", deSempre: c?.deSempre ?? [], guia: c?.guia ?? null }));
+            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, desfazerAcao: r.desfazerAcao, desfeitas: r.desfeitas, novo: c?.novo ?? false, clt: c?.clt ?? false, exemplo: c?.exemplo ?? "recebi o salário", deSempre: c?.deSempre ?? [], guia: c?.guia ?? null }));
             if (r.erro) setAviso(r.erro);
             router.refresh();
           } catch {
@@ -274,6 +308,15 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   }
 
   const msgs = conversa?.mensagens ?? [];
+  const agora = new Date();
+  const hoje = diaRecife(agora);
+  const ontem = diaRecife(new Date(agora.getTime() - 86_400_000));
+  const meta = (m: (typeof msgs)[number]) => (
+    <div className="meta">
+      {hora(m.at)}
+      {m.via === "whatsapp" ? " · WhatsApp" : ""}
+    </div>
+  );
   return (
     <>
       {conversa?.guia && (
@@ -284,40 +327,52 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       )}
       <div className="chat" ref={lista} aria-live="polite">
         {conversa == null && <div className="chat-vazio">Carregando…</div>}
-        {conversa && msgs.length === 0 && !enviando && !conversa.novo && (
-          <div className="chat-vazio">Escreva do seu jeito: “almocei 32 no japa”, “paguei o telefone”, “{conversa.exemplo}”, “quanto gastei com mercado?”.</div>
+        {conversa && msgs.length === 0 && !enviando && !conversa.novo && !fila.length && (
+          <ConviteConversa escrever={(t) => escrever(t)} foto={() => foto.current?.click()} />
         )}
-        {msgs.map((m, i) => (
-          <div key={i} className={`bolha ${m.de === "voce" ? "eu" : "app"} ${m.recibos?.length ? "com-recibo" : ""}`}>
-            {m.recibos?.length ? (
-              <div className="recibos">
-                {m.recibos.map((r, j) => (
-                  <div className={`recibo rc-${r.tipo ?? "gasto"}`} key={j}>
-                    {r.tipo === "recebido" ? <span className="cat-ic rc-ic" aria-hidden="true">+</span>
-                      : r.tipo === "guardado" ? <span className="cat-ic rc-ic" aria-hidden="true">↑</span>
-                      : <MarcaIcon nome={r.conta} cat={r.cat} size={36} />}
-                    <div className="rc-meio">
-                      <small className="rc-tipo">{ROTULO_RECIBO[r.tipo ?? "gasto"]}</small>
-                      <b>{r.conta}</b>
-                      <span>{detalheRecibo(r)}</span>
-                    </div>
-                    <div className="rc-valor num"><ComValores texto={`${r.tipo === "recebido" ? "+" : ""}${money(r.valor)}`} /></div>
-                  </div>
-                ))}
+        {msgs.map((m, i) => {
+          if (m.de === "voce")
+            return (
+              <div key={i} className="bolha eu">
+                <div className="texto">{m.texto}</div>
+                {meta(m)}
               </div>
-            ) : null}
-            {(() => {
-              const t = m.de === "voce" ? m.texto : (m.recibos?.length ? semAnotado(m.texto.replace(/[*_]/g, "")) : m.texto.replace(/[*_]/g, ""));
-              return t ? <div className="texto">{m.de === "voce" ? t : <ComLinks texto={t} />}</div> : null;
-            })()}
-            <div className="meta">
-              {hora(m.at)}
-              {m.via === "whatsapp" ? " · WhatsApp" : ""}
+            );
+          // a resposta do banqueiro: o que tem cartão vira cartão; o texto que sobra continua na bolha
+          const p = partesDaResposta(m);
+          const acao = p.acao;
+          const desfazer =
+            acao == null ? undefined
+            : conversa?.desfeitas?.includes(acao) ? ({ estado: "feito" } as const)
+            : conversa?.desfazerAcao === acao ? ({ estado: "pode", ocupado: desfazendo, fazer: () => desfazerCartao(acao) } as const)
+            : undefined;
+          if (!p.gastar && !p.recibos && !p.ritmo)
+            return (
+              <div key={i} className="bolha app">
+                {p.resto ? <div className="texto"><ComLinks texto={p.resto} /></div> : null}
+                {p.livre && <LinhaLivre livre={p.livre} />}
+                {desfazer?.estado === "pode" && (
+                  <button type="button" className="cc-desf so-texto" onClick={desfazer.fazer} disabled={desfazer.ocupado}>
+                    {desfazer.ocupado ? "Desfazendo…" : "Desfazer"}
+                  </button>
+                )}
+                {meta(m)}
+              </div>
+            );
+          return (
+            <div key={i} className="cc-msg">
+              {p.antes && <div className="bolha app"><div className="texto"><ComLinks texto={p.antes} /></div></div>}
+              {p.gastar && <CartaoDeGastar c={p.gastar} />}
+              {p.recibos && <CartaoAnotados recibos={p.recibos} livre={p.livre} hoje={hoje} ontem={ontem} desfazer={desfazer} />}
+              {p.ritmo && <CartaoRitmo r={p.ritmo} />}
+              {p.resto && <div className="bolha app"><div className="texto"><ComLinks texto={p.resto} /></div></div>}
+              {!p.recibos && p.livre && <LinhaLivre livre={p.livre} />}
+              {meta(m)}
             </div>
-          </div>
-        ))}
+          );
+        })}
         {conversa?.novo && !enviando && (
-          <div className="bolha app boas-vindas">
+          <CartaoComeco sozinho={msgs.length === 0 && !fila.length}>
             <div className="texto">
               <b>Vamos começar?</b> São 4 passos: os extratos, conferir o que se repete, o cartão e quanto tem em cada banco. O primeiro: mande os extratos dos últimos 3 meses de cada banco (PDF ou print) pelo botão da câmera aqui embaixo. Eu leio, monto o que entra e o que sai todo mês e confiro com você.
               {temTexto ? (
@@ -327,7 +382,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
               )}
             </div>
             {!temTexto && <button type="button" className="usar-modelo" onClick={() => escrever(MODELO_CADASTRO)}>Prefiro uma lista para preencher</button>}
-          </div>
+          </CartaoComeco>
         )}
         {fila.map((f, i) => (
           <div key={`fila-${f.id}`} className="bolha eu pendente">
@@ -343,17 +398,23 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         )}
       </div>
 
-      {(conversa?.deSempre?.length ?? 0) > 0 && (
-        <div className="atalhos sempre" aria-label="De sempre: anotar com um toque">
-          {conversa!.deSempre.map((s) => (
-            <button type="button" key={s.rotulo} onClick={() => deSempre(s.texto, s.fixo)} disabled={pending}>{s.rotulo}</button>
-          ))}
-        </div>
-      )}
-      <div className="atalhos">
-        {ATALHOS.map(([rotulo, texto]) => (
-          <button type="button" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
+      {/* uma fileira só, que rola para o lado: o que posso pedir, os de sempre, os atalhos e o formulário */}
+      <div className="cc-atalhos-caixa">
+      <div className="cc-atalhos" ref={trilho} role="group" aria-label="Atalhos">
+        <button type="button" className="cc-chip outro" onClick={() => setPedir((v) => !v)} aria-expanded={pedir}>O que posso pedir</button>
+        {(conversa?.deSempre ?? []).map((s) => (
+          <button type="button" className="cc-chip sempre" key={s.rotulo} onClick={() => deSempre(s.texto, s.fixo)} disabled={pending} title="De sempre: anota com um toque">{s.rotulo}</button>
         ))}
+        {ATALHOS.map(([rotulo, texto]) => (
+          <button type="button" className="cc-chip" key={rotulo} onClick={() => atalho(texto)}>{rotulo}</button>
+        ))}
+        {/* na folha, fecha a conversa para o formulário aparecer */}
+        <Link href="/novo" className="cc-chip outro" onClick={(e) => e.currentTarget.closest("dialog")?.close()}>Formulário</Link>
+      </div>
+      {/* tem mais atalhos à direita: a seta mostra (e rola a fileira) */}
+      <button type="button" className="cc-mais" aria-label="Mais atalhos" tabIndex={-1} onClick={() => trilho.current?.scrollBy({ left: trilho.current.clientWidth * 0.7, behavior: "smooth" })}>
+        <IconChevR />
+      </button>
       </div>
       {pedir && (
         <div className="pedir" role="dialog" aria-label="O que posso pedir">
@@ -435,29 +496,6 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           </button>
         )}
       </form>
-      <div className="conv-pe">
-        {conversa?.desfazer ? (
-          <button
-            type="button"
-            className="desfazer"
-            disabled={desfazendo}
-            onClick={() =>
-              startUndo(async () => {
-                setConversa(await desfazerConversaAction());
-                router.refresh();
-              })
-            }
-          >
-            {desfazendo ? "Desfazendo…" : "Desfazer o último"}
-          </button>
-        ) : (
-          <span />
-        )}
-        <span className="conv-pe-dir">
-          <button type="button" className="linkbtn" onClick={() => setPedir((v) => !v)} aria-expanded={pedir}>O que posso pedir</button>
-          <Link href="/novo" className="linkbtn">Formulário</Link>
-        </span>
-      </div>
     </>
   );
 }

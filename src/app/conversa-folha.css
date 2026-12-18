@@ -11,3 +11,169 @@ dialog.folha.conversa[data-teclado] {
   top: var(--conv-topo, 8px); bottom: auto; margin: 0 auto;
   height: min(780px, var(--conv-altura, 88dvh));
 }
+
+/* ═══════════ Conversa, variação A: cartões no lugar dos blocos de texto ═══════════ */
+
+/* A mesma folha em toda largura: o iPad deitado ficava com o cabeçalho branco (as cores eram só até 1100 px).
+   Do iPad em diante, a folha fica no meio com 600 px. */
+dialog.folha.conversa .conv-topo { background: var(--faixa); color: var(--faixa-ink); border-bottom: 0; }
+dialog.folha.conversa .conv-topo .grow span { color: var(--faixa-apoio); }
+dialog.folha.conversa .conv-topo .ib { background: var(--faixa-botao); color: var(--faixa-ink); }
+dialog.folha.conversa .conv-topo .ib:focus-visible { outline-color: #FFFFFF; }
+dialog.folha.conversa .bolha.eu { background: var(--accent-soft); color: var(--text); }
+dialog.folha.conversa .bolha.eu .meta { color: var(--muted); }
+dialog.folha.conversa .bolha.app { background: none; border: 0; padding-left: 2px; padding-right: 2px; }
+dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
+}
+:root[data-theme="escuro"] dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
+@media (min-width: 640px) {
+  dialog.folha.conversa { max-width: 600px; }
+}
+
+/* a caixa de texto é a última coisa da conversa (o rodapé de links saiu): o respiro de baixo fica com ela */
+.conv > .composer { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+
+/* ───── uma resposta com cartões: os cartões, o texto que sobra e a hora ───── */
+.cc-msg { display: flex; flex-direction: column; gap: 6px; align-self: stretch; flex: none; }
+.cc-msg > .meta { font-size: 12px; color: var(--muted); padding: 0 4px; }
+
+.cc-cartao {
+  display: grid; gap: 2px; padding: 12px 14px;
+  background: var(--surface); border: var(--borda); border-radius: 18px;
+  color: var(--text); font-size: 15px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
+}
+
+/* "Quanto posso gastar": o valor por dia em destaque e três números de apoio */
+.cc-gastar { container-type: inline-size; }
+.cc-rot { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.cc-num { font-size: 40px; font-weight: 600; line-height: 1.08; letter-spacing: -0.02em; margin-top: 2px; }
+.cc-num .cur { font-size: 20px; color: var(--muted); margin-right: 3px; }
+.cc-num .dec { font-size: 20px; color: var(--muted); }
+.cc-num.txt { font-size: 28px; }
+.cc-sub { font-size: 13.5px; color: var(--muted); }
+.cc-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--sep); }
+.cc-tres.dois { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cc-tres small { display: block; font-size: 12px; color: var(--muted); }
+.cc-tres b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+@container (max-width: 300px) {
+  .cc-tres b { font-size: 13px; }
+}
+
+/* Os gastos anotados: um cartão só, com a lista, a soma, o livre do mês e o Desfazer */
+.cc-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-bottom: 6px; }
+.cc-cab b { font-weight: 600; }
+.cc-cab b.num { white-space: nowrap; }
+.cc-rec { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--sep); }
+.cc-rec-m { display: grid; min-width: 0; line-height: 1.25; }
+.cc-rec-m b { font-weight: 600; font-size: 15px; }
+.cc-rec-m > span { font-size: 12.5px; color: var(--muted); }
+.cc-rec-m .rc-tipo { font-size: 12px; font-weight: 600; color: var(--muted); }
+.cc-rec-v { font-size: 15.5px; font-weight: 700; white-space: nowrap; }
+.cc-rec .rc-ic { width: 36px; height: 36px; font-size: 18px; font-weight: 700; }
+.cc-rec.rc-recebido .rc-ic { background: var(--good-soft); color: var(--good); }
+.cc-rec.rc-recebido .cc-rec-v { color: var(--good); }
+.cc-rec.rc-guardado .rc-ic { background: var(--accent-soft); color: var(--accent-ink); }
+.cc-pe { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--sep); font-size: 13.5px; color: var(--muted); }
+.cc-pe b { color: var(--text); font-weight: 600; }
+.cc-desf {
+  position: relative; flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 14px;
+  border: var(--borda); border-radius: 18px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+/* 36 px de desenho, 44 px de toque */
+.cc-desf::after { content: ""; position: absolute; inset: -4px -2px; }
+.cc-desf:disabled { opacity: 0.6; cursor: default; }
+.cc-desf:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .cc-desf:not(:disabled):hover { background: var(--fill); } }
+.cc-desf.so-texto { margin-top: 8px; }
+.cc-desfeito { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.cc-anotados.desfeito .cc-rec-m b, .cc-anotados.desfeito .cc-rec-v, .cc-anotados.desfeito .cc-cab b.num { text-decoration: line-through; }
+
+/* Passou do valor do dia: curto, com a faixa vermelha */
+.cc-aviso { gap: 3px; border-left: 4px solid var(--bad); border-radius: 14px 18px 18px 14px; }
+.cc-aviso > b { font-size: 15px; font-weight: 600; }
+.cc-aviso > span { font-size: 14px; line-height: 1.4; color: var(--muted); }
+.cc-aviso > span b { color: var(--text); font-weight: 600; }
+
+/* o livre do mês numa linha curta (resposta sem cartão de anotados) */
+.cc-livre { margin-top: 6px; font-size: 13.5px; color: var(--muted); white-space: normal; }
+.cc-livre b { color: var(--text); font-weight: 600; }
+.cc-msg > .cc-livre { margin-top: 0; padding: 0 4px; }
+
+/* ───── os atalhos: uma fileira só, que rola para o lado ───── */
+.cc-atalhos-caixa { position: relative; flex: none; min-width: 0; }
+/* a seta da direita: aparece enquanto tem atalho escondido (e rola a fileira) */
+.cc-mais {
+  display: none; position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; padding: 0; place-items: center; cursor: pointer;
+  border: var(--borda); border-radius: 50%; background: var(--surface); color: var(--text);
+  box-shadow: 0 2px 10px rgba(18, 18, 22, 0.14);
+}
+.cc-mais::after { content: ""; position: absolute; inset: -4px; }
+.cc-mais svg { width: 18px; height: 18px; }
+.cc-atalhos[data-mais-dir] + .cc-mais { display: grid; }
+.cc-atalhos {
+  display: flex; gap: 8px; flex: none; padding: 6px 12px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.cc-atalhos::-webkit-scrollbar { display: none; }
+/* a borda que ainda esconde atalhos fica esmaecida: dá para ver que a fileira continua */
+.cc-atalhos[data-mais-dir] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+.cc-atalhos[data-mais-esq] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px); mask-image: linear-gradient(90deg, transparent, #000 48px); }
+.cc-atalhos[data-mais-esq][data-mais-dir] {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent);
+}
+.cc-chip {
+  position: relative; flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 14px;
+  border: var(--borda); border-radius: 18px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 14.5px; font-weight: 500; line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer;
+}
+/* 36 px de desenho, 46 px de toque (cabe no respiro da fileira) */
+.cc-chip::after { content: ""; position: absolute; inset: -5px 0; }
+.cc-chip.sempre { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+.cc-chip.outro { background: none; border-style: dashed; border-color: var(--ring); color: var(--muted); }
+.cc-chip.outro[aria-expanded="true"] { border-style: solid; border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); }
+.cc-chip:disabled { opacity: 0.6; cursor: default; }
+.cc-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .cc-chip:not(.sempre):not(:disabled):hover { background: var(--fill); }
+  .cc-chip.sempre:not(:disabled):hover { filter: brightness(0.97); }
+}
+.rail .cc-chip:not(.sempre):not(.outro) { background: var(--surface); }
+
+/* ───── conversa vazia: o convite, os exemplos e a foto ───── */
+.cc-convite {
+  margin: auto 0; flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 12px 6px; text-align: center; white-space: normal;
+}
+.cc-convite h2 { margin: 6px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; color: var(--text); }
+.cc-convite p { margin: 0 0 6px; max-width: 320px; font-size: 15px; line-height: 1.4; color: var(--muted); }
+.cc-exemplos { display: grid; gap: 10px; width: 100%; max-width: 460px; }
+.cc-ex {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 56px; padding: 11px 14px;
+  border: var(--borda); border-radius: 16px; background: var(--surface); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.cc-ex > span { display: block; min-width: 0; }
+.cc-ex b { display: block; font-size: 15.5px; font-weight: 600; }
+.cc-ex > span > span { display: block; font-size: 13.5px; color: var(--muted); }
+.cc-ex svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.cc-ex:focus-visible, .cc-foto:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .cc-ex:hover { background: var(--fill); } }
+.cc-foto {
+  margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px;
+  border: 0; border-radius: 22px; background: var(--tint); color: var(--tint-ink);
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.cc-foto svg { width: 20px; height: 20px; }
+
+/* conta nova: a orientação do começo num cartão (no meio da tela quando a conversa está vazia) */
+.cc-comeco { gap: 8px; flex: none; font-size: 15px; line-height: 1.45; }
+.cc-comeco .texto { white-space: normal; }
+.cc-comeco .modelo-dica { display: block; margin-top: 8px; color: var(--muted); font-size: 14.5px; }
+.cc-comeco .usar-modelo { height: auto; min-height: 44px; margin: 4px 0 0; }
+.cc-comeco.sozinho { margin: auto 0; padding: 18px 16px 16px; }
+.cc-comeco.sozinho > .carinha { justify-self: center; margin-bottom: 4px; }

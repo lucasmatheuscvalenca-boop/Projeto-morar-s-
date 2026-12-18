@@ -5,11 +5,14 @@ import type { Recibo } from "./store";
 
 const RE_LINHA = /^(Anotado|Paga|Novo ganho|Guardado|Guardado no plano .+?): |^Recebido de /;
 
+/** Uma linha que o cartão já mostra ("Anotado: …", "Paga: …") ou o aviso do cartão de crédito, que o cartão também diz. */
+export const ehLinhaDoRecibo = (l: string) => RE_LINHA.test(l.replace(/[*_]/g, "")) || /^No cartão: entra na fatura/.test(l);
+
 /** Tira as linhas que o cartão já mostra (e o aviso do cartão de crédito, que o cartão também diz). */
 export function semLinhasDoRecibo(t: string): string {
   return t
     .split("\n")
-    .filter((l) => !RE_LINHA.test(l.replace(/[*_]/g, "")) && !/^No cartão: entra na fatura/.test(l))
+    .filter((l) => !ehLinhaDoRecibo(l))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
