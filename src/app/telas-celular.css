@@ -336,3 +336,32 @@ input[type="date"].input { min-width: 0; }
 
 /* 15 · Relatório no computador grande: tabela numa largura de leitura */
 @media (min-width: 1440px) { main.wrap.relatorio { max-width: 920px; } }
+
+/* Resumo: "Para onde vai o seu dinheiro" (a rosca do mês ou da média, com a comparação) */
+.po { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 14px 16px 14px; }
+.po-pc { margin-bottom: 10px; }
+@media (max-width: 1100px) { .po-pc { display: none; } }
+.po-tit { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+.po-chips { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; }
+.po-chips button { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill); color: var(--muted); font: inherit; font-size: 14.5px; cursor: pointer; }
+.po-chips button.on { background: var(--rosca-1); color: #fff; font-weight: 600; }
+.po-chips button:focus-visible { outline: 2px solid var(--rosca-1); outline-offset: 2px; }
+.po-rosca { position: relative; width: 190px; height: 190px; margin: 2px auto 10px; }
+.po-miolo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.po-miolo > span { font-size: 13px; color: var(--muted); }
+.po-miolo b { font-size: 23px; font-weight: 600; color: var(--text); }
+.po-linhas { list-style: none; margin: 0; padding: 0; }
+.po-linhas li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--sep); }
+.po-linhas i { width: 10px; height: 10px; border-radius: 50%; }
+.po-nome { display: flex; flex-direction: column; min-width: 0; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-nome small { font-size: 12.5px; color: var(--muted); }
+.po-valor { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.po-valor b { font-size: 15.5px; font-weight: 600; }
+.po-selo { font-size: 12px; font-weight: 600; white-space: nowrap; padding: 2px 7px; border-radius: 999px; }
+.po-selo.b { color: var(--good); background: var(--good-soft); }
+.po-selo.r { color: var(--bad); background: var(--bad-soft); }
+.po-selo.n { color: var(--muted); background: var(--fill); }
+.po-frase { margin: 4px 0 0; padding-top: 12px; border-top: 1px solid var(--sep); font-size: 14px; line-height: 20px; color: var(--muted); }
+.po-frase b { font-weight: 600; color: var(--text); }
+.po-frase b.b { color: var(--good); }
+.po-frase b.r { color: var(--bad); }

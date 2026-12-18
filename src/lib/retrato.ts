@@ -155,3 +155,15 @@ export function retratoTexto(r: RetratoDados): string {
     r.fatura ? NOTA_FATURA : "",
   ].filter(Boolean).join("\n");
 }
+
+/** O total de cada categoria em cada mês que o extrato mostrou (para a aba Resumo). */
+export function catsPorMesGuardado(g: RetratoGuardado | undefined): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const [k, f] of Object.entries(g?.fontes ?? {})) {
+    const mes = k.split("|")[1];
+    if (!MES.test(mes)) continue;
+    out[mes] ??= {};
+    for (const [c, v] of Object.entries(f.cats)) out[mes][c] = r2((out[mes][c] ?? 0) + v);
+  }
+  return out;
+}
