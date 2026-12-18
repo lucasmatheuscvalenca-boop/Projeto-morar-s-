@@ -3,6 +3,7 @@
 //  - ENCOSTADO: dois textos de blocos diferentes colados na mesma linha (menos de 3 px entre eles)
 //  - BARRA: número do gráfico em cima de uma barra
 //  - BORDA: texto a menos de 4 px de uma linha de borda de uma caixa em volta dele
+//  - TELA: texto passando da borda da tela (a página não rola para o lado: o resto some)
 //  - SAI: texto passando para fora da caixa (com fundo ou borda) em que ele está
 //  - QUEBRA: rótulo curto (até 3 palavras) quebrado em duas linhas
 //  - CORTADO: texto cortado sem reticências (escondido pela caixa)
@@ -13,7 +14,9 @@ module.exports = function colisoes() {
   const sy = window.scrollY, sx = window.scrollX;
   const onde = (...rs) => { const l = Math.min(...rs.map((r) => r.l)), t = Math.min(...rs.map((r) => r.t)), r2 = Math.max(...rs.map((r) => r.r)), b = Math.max(...rs.map((r) => r.b)); return { x: l + sx, y: t + sy, w: r2 - l, h: b - t }; };
   const R = (q) => ({ l: q.left, t: q.top, r: q.right, b: q.bottom });
-  const W = window.innerWidth;
+  // a largura que a pessoa vê. No celular, quando algo passa da largura, o innerWidth cresce junto (o navegador afasta
+  // a tela para caber) e esconderia o defeito: a largura da página (clientWidth) continua a do aparelho
+  const W = document.documentElement.clientWidth || window.innerWidth;
   const raiz = document.body;
   const vis = (el) => {
     // dentro de um <details> fechado (fora do <summary>) nada aparece, mas o navegador ainda devolve as caixas
@@ -101,6 +104,22 @@ module.exports = function colisoes() {
     if ((larg > cs2.r + 1.5 || ini < cs2.l - 1.5) && cs.textOverflow !== 'ellipsis' && /\d/.test(txt)) {
       let pai = el; while (pai && getComputedStyle(pai).textOverflow !== 'ellipsis' && pai !== document.body) pai = pai.parentElement;
       if (!pai || pai === document.body) achados.push({ tipo: 'CORTADO', a: `${nome(el)} "${txt.slice(0, 30)}"`, detalhe: `passa ${Math.round(Math.max(larg - cs2.r, cs2.l - ini))}px`, onde: onde(...rs.map(R)) });
+    }
+    // TELA: texto passando da borda da tela. A página não rola para o lado, então o resto some (o código do boleto
+    // numa linha só, 18/12). Num carrossel (caixa que rola ou corta) o texto fica dentro dela e não conta.
+    // O app esconde o que passa da largura da página (overflow na página toda): isso não segura o texto, só some com ele.
+    if ((larg > W + 1 && ini < W - 1) || (ini < -1 && larg > 1)) {
+      let dir = larg > W + 1 && ini < W - 1, esq = ini < -1 && larg > 1;
+      for (let e = el; e && e !== document.body && (dir || esq); e = e.parentElement) {
+        const ox = getComputedStyle(e).overflowX;
+        if (ox === 'visible') continue;
+        if (/auto|scroll/.test(ox)) { dir = esq = false; break; }
+        const q = e.getBoundingClientRect();
+        if (q.right < W - 1) dir = false; // corta antes da borda da tela: aí é o CORTADO
+        if (q.left > 1) esq = false;
+      }
+      const passaDir = dir, passaEsq = esq;
+      if (passaDir || passaEsq) achados.push({ tipo: 'TELA', a: `${nome(el)} "${txt.slice(0, 30)}"`, detalhe: `passa ${Math.round(passaDir ? larg - W : -ini)}px da borda da tela`, onde: onde(...rs.map(R)) });
     }
     for (const q of rs) {
       const r = corta(q, c);

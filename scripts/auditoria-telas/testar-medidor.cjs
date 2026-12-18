@@ -28,6 +28,27 @@ const CASOS = [
     html: '<div style="display:flex;width:300px"><div><b>R$ 3.000,00</b></div><div><span>33,1%</span></div></div>',
   },
   {
+    nome: 'código do boleto numa linha só, passando da tela (18/12)',
+    espera: ['TELA'],
+    html: '<div style="background:#eee;padding:10px;width:300px"><code style="white-space:nowrap;font-size:18px">34191790010104351004791020150008616870000064000</code></div>',
+  },
+  {
+    nome: 'o mesmo código, com a página escondendo o que passa da largura (como no app)',
+    espera: ['TELA'],
+    html: '<div style="overflow-x:hidden;margin:0 -20px;padding:0 20px"><div style="background:#eee;padding:10px;width:300px"><code style="white-space:nowrap;font-size:18px">34191790010104351004791020150008616870000064000</code></div></div>',
+  },
+  {
+    nome: 'o mesmo código no celular (lá a tela se afasta para caber e o innerWidth cresce junto)',
+    espera: ['TELA'],
+    celular: true,
+    html: '<div style="background:#eee;padding:10px;width:300px"><code style="white-space:nowrap;font-size:18px">34191790010104351004791020150008616870000064000</code></div>',
+  },
+  {
+    nome: 'carrossel que rola para o lado (sem defeito)',
+    espera: [],
+    html: '<div style="overflow-x:auto;white-space:nowrap;width:360px"><span style="display:inline-block;width:260px">Primeiro cartão do carrossel</span><span style="display:inline-block;width:260px">Segundo cartão do carrossel</span></div>',
+  },
+  {
     nome: 'parágrafo com o preço em negrito no fim (sem defeito)',
     espera: [],
     html: '<p style="width:300px;font-size:15px">Seus dados continuam guardados. Para voltar a anotar e ver o seu mês, é só continuar com a mensalidade de <b>R$ 49,90</b>. Sem multa.</p>',
@@ -39,14 +60,16 @@ const CASOS = [
   },
 ];
 
-const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'SOZINHA'];
+const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'SOZINHA'];
 
 (async () => {
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 420, height: 400 } });
+  const pc = await b.newPage({ viewport: { width: 420, height: 400 } });
+  const cel = await (await b.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true })).newPage();
   let falhas = 0;
   for (const c of CASOS) {
-    await p.setContent(`<!doctype html><html><body style="margin:20px;font:14px sans-serif"><main>${c.html}</main></body></html>`);
+    const p = c.celular ? cel : pc;
+    await p.setContent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:20px;font:14px sans-serif"><main>${c.html}</main></body></html>`);
     const achados = await p.evaluate(`(${colisoes.toString()})()`);
     const tipos = [...new Set(achados.map((x) => x.tipo).filter((t) => ERROS.includes(t)))];
     const faltou = c.espera.filter((t) => !tipos.includes(t));

@@ -157,6 +157,18 @@ if (!calmo) {
     d.seq.meta = 1;
   }));
 }
+// boleto (18/12): a tela do código para copiar. Id fixo (900) para a auditoria abrir /boleto/900 em todas as contas;
+// quem não tem esse boleto vê o "Não achei esse boleto". Códigos inventados: bancário (47) e de concessionária (48).
+const boleto = (conta: string, valor: number, codigo: string, dia: number) => (d: any) => {
+  d.bills.push({ id: 900, month: "2026-12", conta, valor, dia, pago: false, tipo: "Fixa", origem: "app", previsto: true, codigo, forma: "boleto", createdAt: new Date().toISOString() });
+  d.seq.bill = Math.max(d.seq.bill ?? 0, 900);
+};
+await mutateDe(ADMIN, boleto("Escola Aurora", 640, "34191790010104351004791020150008616870000064000", 15));
+await comUsuario(ids.gabi, () => mutate(boleto("Condomínio do Edifício Jardim das Acácias", 1287.45, "846700000017128745001091040012026121500000003001", 12)));
+if (!calmo) {
+  await comUsuario(ids.lara, () => mutate(boleto("IPTU do apartamento", 1234567.89, "34191790010104351004791020150008612345678900000", 20)));
+  await comUsuario(ids.julia, () => mutate(boleto("Conta de luz", 187.3, "836200000015873000481000180975657313001589636081", 9)));
+}
 console.log(Object.keys(ids).join(", "));
 
 })();

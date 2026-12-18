@@ -35,10 +35,10 @@ Ele já pediu várias vezes e o escopo é sempre o mesmo. Não precisa perguntar
 Faça no modelo aprovado em 18/12 e corrija o que achar, sem perguntar. As ferramentas e o passo a passo estão em `scripts/auditoria-telas/LEIAME.md`. Em resumo:
 
 1. Suba o ambiente de teste com as 14 contas de mentira.
-2. Rode a rodada completa: 19 telas, 5 tamanhos, claro e escuro, cerca de 1.862 telas. O medidor acusa:
+2. Rode a rodada completa: 21 telas, 5 tamanhos, claro e escuro, cerca de 2.058 telas. O medidor acusa:
    - texto sobreposto ou encostado;
    - número em cima de barra;
-   - texto colado na borda, saindo da caixa ou cortado;
+   - texto colado na borda, saindo da caixa, saindo da tela ou cortado;
    - pedaço sozinho na linha.
 3. Confira cada achado com foto de perto antes de chamá-lo de defeito.
 4. Corrija no app. Se for falso alarme, corrija o medidor.

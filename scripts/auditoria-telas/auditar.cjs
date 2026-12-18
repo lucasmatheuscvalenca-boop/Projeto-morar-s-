@@ -9,14 +9,15 @@ const fs = require('fs');
 // desenho: texto em cima de texto, número em cima de barra, texto colado na borda, rótulo quebrado (colisoes.js)
 const colisoes = require('./colisoes.cjs');
 const COLISOES = `(${colisoes.toString()})()`;
-const ERROS_DESENHO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'SOZINHA'];
+const ERROS_DESENHO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'SOZINHA'];
 const PORTA = process.argv[2] || '3300';
 const OUT = process.argv[3] || '.';
 const BASE = `http://127.0.0.1:${PORTA}`;
 const TODAS = ['admin', 'bruno', 'carla', 'diego', 'elisa', 'fabio', 'gabi', 'heitor', 'nina', 'ivo', 'julia', 'lara', 'otto', 'rui'];
 const CONTAS = (process.argv[4] ? process.argv[4].split(',') : TODAS);
 const ROTAS = ['/', '/agenda', '/plano', '/resumo', '/extrato', '/contas', '/ajustes', '/a-dois', '/gestao', '/suporte',
-  '/relatorio/2026-12', '/planos', '/casa', '/casal', '/morar', '/comecar', '/assinar', '/plano/meses', '/mes/2026-11'];
+  '/relatorio/2026-12', '/planos', '/casa', '/casal', '/morar', '/comecar', '/assinar', '/plano/meses', '/mes/2026-11',
+  '/boleto/900', '/compartilhado'];
 const TAMANHOS = [['iphone', 390, 844], ['android', 360, 740], ['ipadp', 820, 1180], ['ipadl', 1180, 820], ['pc', 1440, 900]];
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -94,7 +95,7 @@ async function anotar(p, texto) {
             const r = el.getBoundingClientRect(); if (r.height > 0 && r.width > 40) fundo = Math.max(fundo, r.bottom + window.scrollY);
           });
           return {
-            lateral: se.scrollWidth - window.innerWidth,
+            lateral: se.scrollWidth - document.documentElement.clientWidth, // no celular o innerWidth cresce com o que passa
             altura: se.scrollHeight,
             sobraEmbaixo: Math.round(window.innerHeight - fundo),
             administrador: /administrador/i.test(txt),
