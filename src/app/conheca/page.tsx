@@ -167,7 +167,7 @@ export default async function Conheca() {
               <div>
                 <h3>Guardar vem primeiro.</h3>
                 <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
-                <Etiquetas itens={[["alvo", "Meta de guardar"], ["escudo", "Reserva"], ["bandeira", "Planos: viagem, casa, carro"]]} />
+                <Etiquetas itens={[["alvo", "Meta de guardar"], ["escudo", "Reserva"], ["bandeira", "Metas: viagem, casa, carro"]]} />
                 <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra s-guarda">

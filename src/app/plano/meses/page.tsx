@@ -86,7 +86,7 @@ export default async function MesesLadoALado() {
 
   return (
     <main className="wrap largo">
-      <TopBar titulo="Meses lado a lado" voltar="/plano" />
+      <TopBar titulo="Conta por conta" voltar="/plano" />
       <div className="mlado">
         <table>
           <thead>
