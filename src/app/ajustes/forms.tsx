@@ -148,7 +148,7 @@ export function WhatsappPessoaForm({ numero, id }: { numero: string; /** o admin
   );
 }
 
-/** Ajustes → WhatsApp: a prévia do seu fechamento da semana (o cartão e a legenda) e o botão que manda agora para quem está com a janela aberta. */
+/** Gestão → O app → WhatsApp: a prévia do seu fechamento da semana (o cartão e a legenda) e o botão que manda agora para quem está com a janela aberta. */
 export function MandarResumoForm({ previa }: { previa: { legenda: string } | null }) {
   const [state, action, pending] = useActionState(mandarResumoSemanaAction, undefined);
   return (

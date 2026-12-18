@@ -96,7 +96,7 @@ export async function sairDosOutrosAction(_?: unknown): Promise<{ msg?: string; 
   return { msg: "Pronto: os outros aparelhos vão pedir a senha de novo. Este continua entrando." };
 }
 
-/** Ajustes → Saúde: limpa a lista de erros já vistos. */
+/** Gestão → O app → Saúde: limpa a lista de erros já vistos. */
 export async function limparErrosAction() {
   await exigirAdmin();
   await mutateDe(ADMIN, (d) => {
@@ -643,7 +643,7 @@ export async function connectWhatsappAction(_: { passos?: string[]; ok?: boolean
   return { passos: r.passos, ok: r.ok };
 }
 
-/** Ajustes → WhatsApp: manda agora o fechamento da semana para cada pessoa com a janela de 24 horas aberta (grátis). */
+/** Gestão → O app → WhatsApp: manda agora o fechamento da semana para cada pessoa com a janela de 24 horas aberta (grátis). */
 export async function mandarResumoSemanaAction(_prev: { texto: string } | undefined): Promise<{ texto: string }> {
   await exigirAdmin();
   const outras = (await listarUsuarios(true)).filter((u) => u.ativo);
@@ -1070,7 +1070,7 @@ export async function audioConversaAction(f: FormData) {
   const doc = await readDocDe(ADMIN);
   const { decrypt } = await import("@/lib/secrets");
   const chave = decrypt(doc.secrets.sttKey);
-  if (!chave) return { ...(await conversaAction()), erro: (await souAdmin()) ? "Para usar áudio, coloque a chave de transcrição em Ajustes → Áudio." : "O áudio ainda não está ligado por aqui. Escreva a mensagem, por exemplo: gastei 87,40 no mercado." };
+  if (!chave) return { ...(await conversaAction()), erro: (await souAdmin()) ? "Para usar áudio, coloque a chave de transcrição em Gestão → O app → Áudio." : "O áudio ainda não está ligado por aqui. Escreva a mensagem, por exemplo: gastei 87,40 no mercado." };
   const { ouvir, ErroAudio } = await import("@/lib/stt");
   let texto = "";
   try {

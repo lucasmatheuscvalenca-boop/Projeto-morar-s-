@@ -1896,8 +1896,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const reply = !admin
       ? "Ainda não consigo ler fotos e PDFs por aqui. Tente de novo mais tarde. Enquanto isso, escreva o gasto, por exemplo: gastei 87,40 no mercado."
       : ai.motivo === "limite atingido"
-        ? "O limite de gasto do Claude acabou, então não consigo ler fotos e PDFs agora. Aumente o limite em Ajustes → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado."
-        : "Para eu ler fotos e PDFs, ligue o Claude em Ajustes → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
+        ? "O limite de gasto do Claude acabou, então não consigo ler fotos e PDFs agora. Aumente o limite em Gestão → O app → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado."
+        : "Para eu ler fotos e PDFs, ligue o Claude em Gestão → O app → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: [], claude: false };
   }
@@ -1972,7 +1972,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         ? `Não consegui ler agora: ${TEXTO_FALHA[falha]}. Mande a foto de novo daqui a alguns minutos. ${ESCREVA}`
         : falha === "chave" || falha === "credito"
           ? admin
-            ? `Não consegui ler: ${TEXTO_FALHA[falha]}. Veja em Ajustes → Claude. ${ESCREVA}`
+            ? `Não consegui ler: ${TEXTO_FALHA[falha]}. Veja em Gestão → O app → Claude. ${ESCREVA}`
             : `Ainda não consigo ler fotos e PDFs por aqui. ${ESCREVA}`
           : falha
             ? `Não consegui ler este arquivo agora. Tente de novo daqui a pouco. ${ESCREVA}`

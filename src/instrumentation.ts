@@ -1,4 +1,4 @@
-// Erros que escapam de uma tela ou rota ficam anotados em Ajustes → Saúde (a Vercel gratuita apaga os registros em 1 hora).
+// Erros que escapam de uma tela ou rota ficam anotados em Gestão → O app → Saúde (a Vercel gratuita apaga os registros em 1 hora).
 import type { Instrumentation } from "next";
 
 export function register() {}

@@ -341,10 +341,10 @@ export interface Doc {
     /** uso do banco no mês (medido por amostra) e o último aviso dado ao administrador ("2026-12:50") */
     banco?: { usados: number; em: string };
     bancoAvisado?: string;
-    /** última cópia baixada em Ajustes → Backup, e o mês em que o app já lembrou de baixar */
+    /** última cópia baixada (Gestão → O app → Cópias de segurança, ou Ajustes → Seus dados), e o mês em que o app já lembrou de baixar */
     baixadoEm?: string;
     lembreteBaixarMes?: string;
-    /** os últimos erros do app (só para o administrador ver em Ajustes → Saúde) */
+    /** os últimos erros do app (só para o administrador ver em Gestão → O app → Saúde) */
     erros?: { em: string; onde: string; msg: string; /** quantas vezes seguidas */ n?: number }[];
     /** falhas seguidas do Claude (chave, crédito, sobrecarga) e quando o administrador foi avisado */
     claude?: { falhas: number; tipo?: string; ultima?: string; avisadoEm?: string };

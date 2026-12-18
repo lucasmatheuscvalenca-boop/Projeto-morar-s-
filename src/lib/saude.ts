@@ -32,18 +32,18 @@ export async function registrarRodada(agora: Date = new Date(), medir: (d: Date)
   });
   if (parado >= HORAS_PARADO) {
     await comUsuario(ADMIN, () =>
-      pushAll({ title: "Os lembretes ficaram parados", body: `O agendador ficou ${parado} horas sem rodar e já voltou. Se acontecer de novo, confira a Vercel e o GitHub.`, url: "/ajustes", tag: "saude" }),
+      pushAll({ title: "Os lembretes ficaram parados", body: `O agendador ficou ${parado} horas sem rodar e já voltou. Se acontecer de novo, confira a Vercel e o GitHub.`, url: "/gestao#saude", tag: "saude" }),
     ).catch(() => 0);
   }
-  if (aviso) await comUsuario(ADMIN, () => pushAll({ title: aviso.title, body: aviso.body, url: "/ajustes#saude", tag: "saude" })).catch(() => 0);
+  if (aviso) await comUsuario(ADMIN, () => pushAll({ title: aviso.title, body: aviso.body, url: "/gestao#saude", tag: "saude" })).catch(() => 0);
   await conferirBackup(agora).catch(() => 0);
   return parado;
 }
 
 const TEXTO_DO_BANCO: Record<"50" | "80" | "ritmo", (pc: number) => { title: string; body: string }> = {
-  "50": (pc) => ({ title: "O banco de dados passou da metade do mês", body: `Já usou ${pc}% do limite grátis deste mês. Nada parou; vale olhar o que está gastando em Ajustes → Saúde.` }),
-  "80": (pc) => ({ title: "O banco de dados está perto do limite", body: `Já usou ${pc}% do limite grátis deste mês. Se chegar a 100%, o app para de abrir até o mês virar. Veja em Ajustes → Saúde.` }),
-  ritmo: (pc) => ({ title: "O banco de dados está gastando rápido", body: `Usou ${pc}% do limite grátis até agora e, neste ritmo, ele acaba antes do fim do mês. Veja em Ajustes → Saúde.` }),
+  "50": (pc) => ({ title: "O banco de dados passou da metade do mês", body: `Já usou ${pc}% do limite grátis deste mês. Nada parou; vale olhar o que está gastando em Gestão → O app → Saúde.` }),
+  "80": (pc) => ({ title: "O banco de dados está perto do limite", body: `Já usou ${pc}% do limite grátis deste mês. Se chegar a 100%, o app para de abrir até o mês virar. Veja em Gestão → O app → Saúde.` }),
+  ritmo: (pc) => ({ title: "O banco de dados está gastando rápido", body: `Usou ${pc}% do limite grátis até agora e, neste ritmo, ele acaba antes do fim do mês. Veja em Gestão → O app → Saúde.` }),
 };
 
 /**
@@ -86,7 +86,7 @@ async function conferirBackup(agora: Date): Promise<void> {
       x.saude = { ...(x.saude ?? {}), backupAvisadoEm: agora.toISOString() };
     });
     await comUsuario(ADMIN, () =>
-      pushAll({ title: "O backup não está rodando", body: s.backupFalhou ? `O último backup ${s.backupFalhou}. Veja em Ajustes → Saúde.` : `Faz ${h} horas sem backup automático. Veja em Ajustes → Saúde.`, url: "/ajustes#saude", tag: "saude" }),
+      pushAll({ title: "O backup não está rodando", body: s.backupFalhou ? `O último backup ${s.backupFalhou}. Veja em Gestão → O app → Cópias de segurança.` : `Faz ${h} horas sem backup automático. Veja em Gestão → O app → Cópias de segurança.`, url: "/gestao#backup", tag: "saude" }),
     ).catch(() => 0);
     return;
   }
@@ -98,7 +98,7 @@ async function conferirBackup(agora: Date): Promise<void> {
       x.saude = { ...(x.saude ?? {}), lembreteBaixarMes: mes };
     });
     await comUsuario(ADMIN, () =>
-      pushAll({ title: "Guarde a cópia do mês", body: "Um toque em Ajustes → Backup → Baixar backup guarda os dados também fora da Vercel.", url: "/ajustes#backup", tag: "backup" }),
+      pushAll({ title: "Guarde a cópia do mês", body: "Um toque em Gestão → O app → Cópias de segurança → Baixar backup guarda os dados também fora da Vercel.", url: "/gestao#backup", tag: "backup" }),
     ).catch(() => 0);
   }
 }
@@ -129,8 +129,8 @@ export async function anotarFalhaClaude(e: unknown, onde: string): Promise<Falha
     await comUsuario(ADMIN, () =>
       pushAll({
         title: "O Claude não está respondendo",
-        body: `${TEXTO_FALHA[tipo][0].toUpperCase()}${TEXTO_FALHA[tipo].slice(1)} (${r.falhas} falhas seguidas). As mensagens seguem pelo leitor próprio; fotos e extratos esperam. Veja Ajustes → Claude.`,
-        url: "/ajustes#saude",
+        body: `${TEXTO_FALHA[tipo][0].toUpperCase()}${TEXTO_FALHA[tipo].slice(1)} (${r.falhas} falhas seguidas). As mensagens seguem pelo leitor próprio; fotos e extratos esperam. Veja Gestão → O app → Claude.`,
+        url: "/gestao#claude",
         tag: "saude",
       }),
     ).catch(() => 0);
