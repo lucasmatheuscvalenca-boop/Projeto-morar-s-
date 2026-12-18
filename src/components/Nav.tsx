@@ -9,6 +9,7 @@ import { Lancar } from "./Lancar";
 import { Logo } from "./Marca";
 import { Carinha } from "./Carinha";
 import { MODELO_CADASTRO } from "@/lib/modelo";
+import { encaixeNoTeclado, TABLET_TOQUE } from "@/lib/conversaTeclado";
 
 type Item = { href: string; label: string; icon: ReactNode; match: (p: string) => boolean };
 
@@ -90,8 +91,11 @@ function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsa
   );
 }
 
-/** Depois de abrir a conversa, o foco vai para a caixa de texto (o showModal põe no botão Fechar e o teclado do iPhone não abria). */
+/** Depois de abrir a conversa, o foco vai para a caixa de texto (o showModal põe no botão Fechar e o teclado do iPhone não abria).
+ *  No iPad não: lá a folha abre no meio da tela e o teclado, subindo sozinho, empurrava tudo para cima e de volta.
+ *  O teclado sobe quando a pessoa toca na caixa (ou num atalho); com teclado físico, é só começar a escrever. */
 function focarCaixa(d: HTMLDialogElement | null) {
+  if (window.matchMedia(TABLET_TOQUE).matches) return;
   d?.querySelector<HTMLTextAreaElement>(".composer .input")?.focus();
 }
 
@@ -171,6 +175,31 @@ export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, p
     window.addEventListener("mb:conversa", f);
     return () => window.removeEventListener("mb:conversa", f);
   }, []);
+  // iPad com o teclado na tela: a folha se encaixa no que sobrou acima dele (e volta ao meio quando o teclado some)
+  useEffect(() => {
+    const d = dlg.current;
+    const vv = window.visualViewport;
+    if (!aberto || !d || !vv) return;
+    const tablet = window.matchMedia(TABLET_TOQUE);
+    const f = () => {
+      const e = tablet.matches ? encaixeNoTeclado({ alturaTela: window.innerHeight, alturaVisivel: vv.height, deslocamento: vv.offsetTop, zoom: vv.scale }) : null;
+      if (!e) {
+        delete d.dataset.teclado;
+        return;
+      }
+      d.style.setProperty("--conv-topo", `${e.topo}px`);
+      d.style.setProperty("--conv-altura", `${e.altura}px`);
+      d.dataset.teclado = "1";
+    };
+    f();
+    vv.addEventListener("resize", f);
+    vv.addEventListener("scroll", f);
+    return () => {
+      vv.removeEventListener("resize", f);
+      vv.removeEventListener("scroll", f);
+      delete d.dataset.teclado;
+    };
+  }, [aberto]);
   // aviso "vamos começar" (/?comecar=1): abre a conversa com o modelo de cadastro
   useEffect(() => {
     const u = new URL(window.location.href);
@@ -349,6 +378,11 @@ export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, p
         onClose={() => setAberto(false)}
         onClick={(e) => {
           if (e.target === dlg.current) dlg.current?.close();
+        }}
+        onKeyDown={(e) => {
+          // teclado físico (iPad): começou a escrever fora da caixa, a letra já cai nela
+          if (e.key.length !== 1 || e.key === " " || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
+          dlg.current?.querySelector<HTMLTextAreaElement>(".composer .input")?.focus();
         }}
       >
         <div className="folha-corpo">

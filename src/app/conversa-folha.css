@@ -1,0 +1,13 @@
+/* A folha da conversa nas telas largas de toque (iPad): abre parada no meio e, com o teclado, cabe no que sobrou da tela. */
+
+/* Folha no meio da tela (640 px ou mais): só clareia ao abrir. A subida de 24 px é da folha que nasce de baixo (celular). */
+@media (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+  dialog.folha.conversa[open] .folha-corpo { animation: conversa-aparece 0.18s ease-out; }
+}
+@keyframes conversa-aparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* Teclado na tela (o Nav mede e avisa): a folha fica inteira acima dele, com a caixa de texto à vista. */
+dialog.folha.conversa[data-teclado] {
+  top: var(--conv-topo, 8px); bottom: auto; margin: 0 auto;
+  height: min(780px, var(--conv-altura, 88dvh));
+}
