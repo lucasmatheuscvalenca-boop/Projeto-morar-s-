@@ -39,6 +39,7 @@ import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
 import { dadosSemana, gastosEntre, legendaSemana, textoSemana, type SemanaDados } from "./semana";
 import { diaDoGasto, gastosDoDia } from "./diaDoGasto";
+import { cartaoGastar, livreConversa, rodapeConversa, type CartoesConversa } from "./cartaoConversa";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -137,13 +138,13 @@ export interface RunResult {
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
 function livreTexto(m: MonthView, hoje = todayISO()): string {
-  const quando = m.key === monthKeyOf(hoje) ? "Livre no mês" : m.key > monthKeyOf(hoje) ? `Previsto para ${monthName(m.key).toLowerCase()}` : `Sobrou em ${monthName(m.key).toLowerCase()}`;
-  return `${quando}: *${money(m.key < monthKeyOf(hoje) ? m.gasteComoQuiser : livreDoMes(m).livre)}*`;
+  const l = livreConversa(m, hoje);
+  return `${l.rotulo}: *${money(l.valor)}*`;
 }
 
 function footer(m: MonthView | undefined): string {
   if (!m) return "";
-  return `\n\n${livreTexto(m)}\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}`;
+  return `\n\n${rodapeConversa(m).texto}`;
 }
 
 /** O resumo do mês: o livre em destaque e três linhas (entra, contas e gastos, guardar), como na tela do Mês. */
@@ -1885,10 +1886,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (docAdmin.saude?.claude?.falhas) await claudeVoltou();
   };
   let rotulo = opts.rotulo;
-  const registrar = async (reply: string, recibos?: Recibo[]) => {
+  const registrar = async (reply: string, recibos?: Recibo[], cartoes?: CartoesConversa) => {
     const agora = new Date().toISOString();
     await mutate((d) => {
-      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude, ...(recibos?.length ? { recibos: recibos.slice(0, 12) } : {}) }], 120);
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply.slice(0, 3000), at: agora, via: opts.source, claude: viaClaude, ...(recibos?.length ? { recibos: recibos.slice(0, 12) } : {}), ...(cartoes && Object.keys(cartoes).length ? { cartoes } : {}) }], 120);
     }).catch(() => {});
   };
   if (opts.anexo && !(ai.ligado && ai.key)) {
@@ -2245,17 +2246,21 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       lines.splice(posCadastro, 0, resumoRevisao(itens));
     } else if (cadastro.length) lines.splice(posCadastro, 0, resumoCadastro(cadastro));
     if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
+    // o Desfazer do cartão da conversa desfaz este registro (se ele ainda for o último)
+    const acao = undo.length ? d.actions[d.actions.length - 1]?.id : undefined;
     const dsf = datasetOf(d);
     const cf = computeAll(dsf, today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
     const aperto = fm ? apertoDoMes(cf, fm, d, today) : null;
-    return { lines, changed: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto };
+    return { lines, changed: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, acao };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind));
   const out = muda ? await mutate(run) : run(await readDoc());
 
   const desfez = lista.some((i) => i.kind === "desfazer");
+  // o que a conversa do app desenha em cartões (o texto continua inteiro: é o do WhatsApp e o do app antigo)
+  const cartoes: CartoesConversa = out.acao ? { acao: out.acao } : {};
   let ritmoCartao: RunResult["ritmo"];
   if (out.changed && out.fm) {
     const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
@@ -2266,7 +2271,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const ritmo = await avisarRitmo(today, opts.source).catch(() => null);
     // pelo WhatsApp vai em card, depois da resposta; na conversa do app, numa linha
     if (ritmo && opts.source === "whatsapp") ritmoCartao = { cartao: ritmo.cartao, texto: `⚠️ *${ritmo.titulo}*\n${ritmo.texto}` };
-    else if (ritmo) out.lines.push(`Atenção: ${ritmo.texto}`);
+    else if (ritmo) {
+      out.lines.push(`Atenção: ${ritmo.texto}`);
+      if (ritmo.numeros) cartoes.ritmo = { ...ritmo.numeros, texto: `Atenção: ${ritmo.texto}` };
+    }
   }
   if (posMarcar) {
     const pagas = await posMarcar();
@@ -2293,13 +2301,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const semRodape = lista.length > 0 && lista.every((i) => ["compromisso", "desmarcar", "categoriaNova", "regraCategoria", "emprestimo", "devolucao"].includes(i.kind));
   if ((out.changed || desfez) && !semRodape) {
     reply += footer(out.fm);
+    if (out.fm) cartoes.rodape = rodapeConversa(out.fm);
     if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;
   }
-  await registrar(reply, out.recibos);
-  // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
-  let zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
   // só o resumo: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto com as linhas em destaque)
   const soResumo = lista.length === 1 && lista[0].kind === "consulta" && (!lista[0].tipo || lista[0].tipo === "resumo");
+  // "quanto posso gastar": no app, o cartão com o valor por dia (vale só se o texto dele é o mesmo da resposta)
+  const gastar = soResumo && out.fm ? cartaoGastar(out.fm, out.metaGuardar, today, out.aperto) : null;
+  if (gastar && reply.includes(gastar.texto)) cartoes.gastar = gastar;
+  await registrar(reply, out.recibos, cartoes);
+  // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
+  let zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
   let resumo: RunResult["resumo"];
   if (soResumo && opts.source === "whatsapp" && out.fm) {
     const dados = dadosResumo(out.fm, out.metaGuardar, today, out.aperto);

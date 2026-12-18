@@ -471,6 +471,8 @@ export interface MensagemConversa {
   claude?: boolean;
   /** os gastos anotados nesta resposta */
   recibos?: Recibo[];
+  /** os números dos cartões do app (o texto acima continua inteiro: WhatsApp, histórico e o app antigo) */
+  cartoes?: import("./cartaoConversa").CartoesConversa;
 }
 
 export type ModoLembrete = "2h" | "3x" | "off";

@@ -1,0 +1,174 @@
+// Os cartões da conversa do app: "quanto posso gastar", os gastos anotados (com o livre e o Desfazer) e o aviso de
+// quando passou do valor do dia. O servidor guarda os números junto da mensagem; o texto continua inteiro (é o que
+// vai para o WhatsApp, o que fica no histórico e o que o app antigo mostra). O app novo desenha os cartões e tira do
+// texto só o pedaço que cada cartão já mostra. Sem nada de servidor: roda no app e no servidor.
+import { monthKeyOf, monthName, todayISO } from "./dates";
+import { livreDoMes } from "./diaADia";
+import type { MonthView } from "./finance";
+import { money } from "./money";
+import type { Aperto } from "./projecao";
+import { dadosResumo, porDiaDoResumo, textoResumo } from "./resumoMes";
+import { ehLinhaDoRecibo } from "./reciboTexto";
+import type { MensagemConversa, Recibo } from "./store";
+
+/** "Quanto posso gastar": o valor por dia em destaque e três números de apoio. */
+export interface CartaoGastar {
+  /** quanto dá por dia (null: sem folga, ou fora do mês de hoje) */
+  porDia: number | null;
+  /** com aperto: o dia em que o dinheiro cai (até lá, conta só o que está na conta) */
+  entra: number | null;
+  semFolga: boolean;
+  livre: { rotulo: string; valor: number };
+  aPagar: number;
+  aReceber: number;
+  /** o texto da resposta que o cartão substitui (o resumo do mês) */
+  texto: string;
+}
+
+/** O livre do mês depois do que mudou (o "rodapé" das respostas). */
+export interface RodapeConversa {
+  rotulo: string;
+  valor: number;
+  aPagar: number;
+  aReceber: number;
+  /** como está no texto da resposta */
+  texto: string;
+}
+
+/** Passou do valor do dia: o aviso curto, com a faixa vermelha. */
+export interface RitmoConversa {
+  gasto: number;
+  /** o valor do dia (0: não havia folga para hoje) */
+  limite: number;
+  /** quanto ainda dá por dia, a partir de amanhã (null: não sobra, ou o dinheiro cai amanhã, ou o mês fecha hoje) */
+  porDia: number | null;
+  /** até quando: "o fim do mês" ou "o dinheiro cair (dia 15)" */
+  ate: string;
+  /** true: segurando, ainda dá; false: mesmo nesse ritmo, chega lá */
+  segurando: boolean;
+  /** a frase de depois, quando não tem valor por dia ("Amanhã o dinheiro cai e a conta recomeça.") */
+  segue: string;
+  /** a linha da resposta que o cartão substitui ("Atenção: Hoje já saíram…") */
+  texto: string;
+}
+
+export interface CartoesConversa {
+  gastar?: CartaoGastar;
+  rodape?: RodapeConversa;
+  ritmo?: RitmoConversa;
+  /** o registro do que foi anotado: o Desfazer do cartão desfaz este, se ele ainda for o último */
+  acao?: number;
+}
+
+/** O livre do mês do jeito das respostas: "Livre no mês", "Previsto para janeiro" ou "Sobrou em novembro". */
+export function livreConversa(m: MonthView, hoje = todayISO()): { rotulo: string; valor: number } {
+  const quando = m.key === monthKeyOf(hoje) ? "Livre no mês" : m.key > monthKeyOf(hoje) ? `Previsto para ${monthName(m.key).toLowerCase()}` : `Sobrou em ${monthName(m.key).toLowerCase()}`;
+  return { rotulo: quando, valor: m.key < monthKeyOf(hoje) ? m.gasteComoQuiser : livreDoMes(m).livre };
+}
+
+/** O rodapé das respostas que mudam o mês (o texto é o mesmo de sempre; os números vão para o cartão). */
+export function rodapeConversa(m: MonthView, hoje = todayISO()): RodapeConversa {
+  const l = livreConversa(m, hoje);
+  return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}` };
+}
+
+/** O cartão do "quanto posso gastar": os mesmos números do resumo em texto (que vai junto, para o WhatsApp). */
+export function cartaoGastar(m: MonthView, metaGuardar: number, hoje: string, aperto: Aperto | null): CartaoGastar {
+  const dados = dadosResumo(m, metaGuardar, hoje, aperto);
+  const pd = porDiaDoResumo(m, hoje, aperto);
+  const dia = pd && pd !== "sem folga" ? pd : null;
+  return {
+    porDia: dia ? dia.valor : null,
+    entra: dia ? dia.entra : null,
+    semFolga: pd === "sem folga",
+    livre: { rotulo: dados.rotulo, valor: dados.valor },
+    aPagar: m.aPagar,
+    aReceber: m.aReceber,
+    texto: textoResumo(dados),
+  };
+}
+
+// ───────── no app: o que vira cartão e o que continua texto ─────────
+
+/** O rodapé de uma mensagem antiga (de antes dos cartões), para o livre ir para o cartão dos gastos. */
+const RE_RODAPE = /(Livre no mês|Previsto para [^:\n]+|Sobrou em [^:\n]+): \*(-?R\$ [^*\n]+)\*\nA pagar -?R\$ [^\n]+ · A receber -?R\$ [^\n]+/;
+
+const limpar = (t: string) => t.replace(/[*_]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+
+export interface PartesDaResposta {
+  /** o texto que vem antes dos cartões (o que foi ouvido no áudio, por exemplo) */
+  antes: string;
+  /** o texto que sobra depois dos cartões (avisos, dicas, notas) */
+  resto: string;
+  gastar?: CartaoGastar;
+  /** os lançamentos do cartão (um cartão só para todos) */
+  recibos?: Recibo[];
+  ritmo?: RitmoConversa;
+  /** o livre do mês: dentro do cartão dos gastos; sem o cartão, numa linha curta no fim do texto */
+  livre?: { rotulo: string; valor: string };
+  acao?: number;
+}
+
+/**
+ * Separa a resposta do banqueiro no que o app desenha em cartões e no texto que sobra. O texto guardado continua o
+ * mesmo: aqui só sai o pedaço que cada cartão já mostra. Mensagem antiga, só texto: continua igual (só tira os *).
+ */
+export function partesDaResposta(m: Pick<MensagemConversa, "texto" | "recibos" | "cartoes">): PartesDaResposta {
+  const c = m.cartoes ?? {};
+  const recibos = m.recibos?.length ? m.recibos : undefined;
+  let t = m.texto;
+  const out: PartesDaResposta = { antes: "", resto: "" };
+  if (c.gastar && t.includes(c.gastar.texto)) {
+    const i = t.indexOf(c.gastar.texto);
+    out.antes = limpar(t.slice(0, i));
+    t = t.slice(i + c.gastar.texto.length);
+    out.gastar = c.gastar;
+  }
+  if (c.ritmo && t.includes(c.ritmo.texto)) {
+    t = t.replace(c.ritmo.texto, "");
+    out.ritmo = c.ritmo;
+  }
+  if (c.rodape && t.includes(c.rodape.texto)) {
+    t = t.replace(c.rodape.texto, "");
+    out.livre = { rotulo: c.rodape.rotulo, valor: money(c.rodape.valor) };
+  } else if (recibos && !c.rodape) {
+    // de antes dos cartões: o livre sai do fim do texto e vai para o cartão
+    const x = RE_RODAPE.exec(t);
+    if (x) {
+      t = t.replace(x[0], "");
+      out.livre = { rotulo: x[1], valor: x[2] };
+    }
+  }
+  if (recibos) {
+    out.recibos = recibos;
+    // o que vem antes da primeira linha que o cartão mostra ("Ouvi: …") fica em cima do cartão
+    const linhas = t.split("\n");
+    const primeira = linhas.findIndex((l) => ehLinhaDoRecibo(l));
+    if (primeira > 0 && !out.antes) {
+      out.antes = limpar(linhas.slice(0, primeira).join("\n"));
+      t = linhas.slice(primeira).join("\n");
+    }
+    t = t
+      .split("\n")
+      .filter((l) => !ehLinhaDoRecibo(l))
+      .join("\n");
+  }
+  if (c.acao) out.acao = c.acao;
+  out.resto = limpar(t);
+  return out;
+}
+
+/** Os gastos do cartão somados (só quando são todos do mesmo tipo e mais de um: gastos, ou contas pagas). */
+export function totalDosRecibos(recibos: Recibo[]): number | null {
+  if (recibos.length < 2) return null;
+  const tipos = new Set(recibos.map((r) => r.tipo ?? "gasto"));
+  if (tipos.size !== 1 || !(tipos.has("gasto") || tipos.has("paga"))) return null;
+  return Math.round(recibos.reduce((s, r) => s + r.valor, 0) * 100) / 100;
+}
+
+/** A segunda linha de cada lançamento no cartão do app: a categoria, como pagou, parcelas e "hoje", "ontem" ou o dia. */
+export function detalheNoApp(r: Recibo, hoje: string, ontem: string): string {
+  const tipo = r.tipo ?? "gasto";
+  const dia = r.data === hoje ? "hoje" : r.data === ontem ? "ontem" : `${r.data.slice(8, 10)}/${r.data.slice(5, 7)}`;
+  return [tipo === "gasto" || tipo === "paga" ? r.cat : "", r.como ?? "", r.parcelas ? `${r.parcelas}x` : "", dia].filter(Boolean).join(" · ");
+}

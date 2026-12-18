@@ -21,6 +21,8 @@ export interface Ritmo {
   curto: string;
   /** os números do card em imagem do WhatsApp */
   cartao: RitmoCartao;
+  /** passou do valor do dia: os números do cartão da conversa do app (os mesmos do texto) */
+  numeros?: { gasto: number; limite: number; porDia: number | null; ate: string; segurando: boolean; segue: string };
 }
 
 /** Um dia da fileira do card: com dinheiro, sem, ou o dia em que o dinheiro cai (null = dias pulados, "…"). */
@@ -108,7 +110,9 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
       texto: segue.replace(/ Segurando, ainda dá .* por dia a partir de amanhã\.$/, ""),
       ...(faltam > 0 && resto > 0.004 ? { faixa: { rotulo: "Segurando, por dia a partir de amanhã", valor: money(resto / faltam) } } : {}),
     };
-    return { tipo: "acima", titulo: "Atenção ao ritmo de hoje", texto: `${abre} ${segue}`, curto: "", cartao };
+    const ate = comDia ? `o dinheiro cair (dia ${aperto.entra}${aperto.proximoMes ? " do mês que vem" : ""})` : "o fim do mês";
+    const numeros = { gasto: h.gasto, limite: h.limite, porDia: faltam > 0 && resto > 0.004 ? resto / faltam : null, ate, segurando: dura < faltam, segue };
+    return { tipo: "acima", titulo: "Atenção ao ritmo de hoje", texto: `${abre} ${segue}`, curto: "", cartao, numeros };
   }
 
   if (!anotouHoje || h.limite <= 0.004) return null;
