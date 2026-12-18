@@ -20,13 +20,6 @@
   --bloco-ink: #121216;
   --bloco-ic: #5B3FD9;
   --bloco-ic-ink: #FFFFFF;
-  --cart-fundo: #A996FF;
-  --cart-nota: #FFFFFF;
-  --cart-nota2: #F3EFFF;
-  --cart-corpo: #EEE9FF;
-  --cart-aba: #DCD3FF;
-  --cart-fecho: #C4B7FF;
-  --cart-botao: #5B3FD9;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="claro"]) { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
