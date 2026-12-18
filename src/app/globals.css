@@ -1480,8 +1480,7 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .boleto-pag { display: grid; gap: 6px; max-width: 520px; margin: 8px auto 0; padding: 18px 16px; border-radius: 18px; background: var(--surface); border: var(--borda); }
 .boleto-valor { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
 .boleto-pag .boleto-cx { margin-top: 10px; }
-.boleto-vazio { padding: 16px; }
-/* Boleto: embaixo dele, o que mais falta pagar no mês; na tela larga, os dois lado a lado até perto do fim da tela,
+/* Boleto: embaixo dele, o que mais falta pagar no mês; na tela larga, os dois lado a lado no meio da tela,
    com o código de barras para pagar pelo celular (o app do banco lê a tela). Sem buraco vazio embaixo (18/12). */
 .boleto-tela { display: grid; gap: 12px; max-width: 520px; margin: 8px auto 0; }
 .boleto-tela .boleto-pag { margin: 0; max-width: none; }
@@ -1493,6 +1492,10 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .boleto-outras .bo-d { grid-column: 1; font-size: 13px; }
 .boleto-outras .bo-v { grid-column: 2; grid-row: 1 / span 2; align-self: center; white-space: nowrap; }
 .boleto-falta { margin: 6px 0 0; font-size: 14px; }
+/* Boleto que não existe mais: um cartão com o que ainda falta pagar no mês e o caminho para a Agenda */
+.boleto-nao > p { margin: 0; }
+.boleto-nao h3 { margin: 10px 0 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.boleto-nao .btn { justify-self: start; align-self: flex-start; margin-top: 10px; }
 .boleto-barras { display: none; }
 @media (min-width: 760px) {
   .boleto-barras { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
@@ -1504,6 +1507,9 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
   .boleto-tela .boleto-pag, .boleto-lado { display: flex; flex-direction: column; gap: 6px; }
   .boleto-pag .boleto-barras { margin-top: 6px; padding-top: 14px; border-top: 0.5px solid var(--sep); }
   .boleto-lado .boleto-falta { margin-top: auto; padding-top: 10px; }
+  .boleto-tela.boleto-so { max-width: 620px; grid-template-columns: minmax(0, 1fr); }
+  .boleto-so .boleto-lado { padding: 28px; }
+  .boleto-so .boleto-falta { margin-top: 6px; }
 }
 
 /* Cobrar com Pix: mandar cobrança, copiar o código e o QR code (Quem me deve, A dois e a conversa) */
@@ -1529,7 +1535,7 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .comp-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .comp-nota { display: grid; gap: 10px; width: 100%; text-align: left; }
 .comp-resp { width: 100%; text-align: left; white-space: pre-line; }
-/* Sem comprovante: os três jeitos de ele chegar, num cartão; na tela larga o cartão vai até perto do fim (18/12) */
+/* Sem comprovante: os três jeitos de ele chegar, num cartão; na tela larga, no meio da tela (18/12) */
 .comp-cx { border: var(--borda); }
 .comp-vazio .comp-tit { margin: 0; font-size: 17px; font-weight: 600; }
 .comp-vazio > p { margin: 0; }

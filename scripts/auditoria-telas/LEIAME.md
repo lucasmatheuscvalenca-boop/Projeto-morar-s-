@@ -26,6 +26,7 @@ Defeitos (a meta é zero):
 - **CORTADO**: valor escondido pela metade, sem reticências.
 - **TELA**: texto passando da borda da tela. A página não rola para o lado, então o resto some (como o código do boleto numa linha só, em 18/12). Carrossel que rola não conta.
 - **SOZINHA**: um pedaço de 1 ou 2 letras sozinho na última linha, como o "8" de "dia 8".
+- **VAZA**: numa linha que se arrasta para o lado (Pagar, Apagar), o fundo de trás aparece por baixo da frente, como a faixa vermelha embaixo da "Escola Aurora" em 18/12. O texto escondido atrás ("Apagar") não conta como sobreposto.
 
 Avisos (olhar caso a caso):
 
