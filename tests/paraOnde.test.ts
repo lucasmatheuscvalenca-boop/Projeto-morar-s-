@@ -19,7 +19,8 @@ test("mês fechado: 4 maiores, o resto, e quanto subiu ou baixou do mês anterio
   assert.deepEqual(dez.linhas[0].variacao, { tipo: "igual" });
   assert.deepEqual(dez.linhas[1].variacao, { tipo: "baixou", pct: 25 });
   assert.deepEqual(dez.linhas[2].variacao, { tipo: "subiu", pct: 10 });
-  assert.deepEqual(dez.linhas[4].variacao, { tipo: "baixou", pct: 40 }); // resto: 200 -> 120
+  assert.equal(dez.linhas[4].variacao, undefined); // "O resto" não se compara
+  assert.equal(dez.linhas[4].sub, undefined);
   assert.deepEqual(dez.frase, { tipo: "menos", pct: 10, dif: 250, outro: "novembro" });
   // a média é dos dois meses fechados
   assert.equal(dez.linhas[1].sub?.valor, 700);
@@ -37,10 +38,10 @@ test("mês de hoje, pela metade: nunca diz que baixou; só avisa quando já pass
   assert.deepEqual(dez.linhas.find((l) => l.nome === "Transporte")!.variacao, { tipo: "subiu", pct: 17 });
   assert.equal(dez.frase?.tipo, "ateHoje");
   assert.equal(dez.frase?.totalOutro, 2500);
-  // a média só conta o mês fechado
-  const media = r.visoes.find((v) => v.chave === "media")!;
-  assert.equal(media.total, 2500);
-  assert.equal(media.frase?.outro, "nov");
+  // com um mês fechado só não há "Média": a linha mostra o mês anterior
+  assert.deepEqual(r.visoes.map((v) => v.chave), ["2026-11", "2026-12"]);
+  assert.deepEqual(dez.linhas.find((l) => l.nome === "Mercado")!.sub, { rotulo: "em novembro", valor: 800 });
+  assert.ok(r.visoes[0].linhas.every((l) => !l.sub && !l.variacao));
 });
 
 test("primeiro mês: sem comparação e sem média", () => {

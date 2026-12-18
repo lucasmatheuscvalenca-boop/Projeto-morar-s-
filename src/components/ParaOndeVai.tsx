@@ -7,7 +7,8 @@ import type { LinhaPO, VisaoPO } from "@/lib/paraOnde";
 import { Valor } from "./Valor";
 
 const reais = (v: number) => `R$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
-const cor = (l: LinhaPO) => (l.resto ? "var(--rosca-5)" : `var(--cat-${visualDe(l.nome).cor})`);
+// a fatura do cartão é cinza no resto do app; aqui ganha o violeta para não se confundir com "O resto"
+const cor = (l: LinhaPO) => (l.resto ? "var(--rosca-5)" : l.nome === "Fatura do cartão" ? "var(--rosca-1)" : `var(--cat-${visualDe(l.nome).cor})`);
 
 function Selo({ l, anterior }: { l: LinhaPO; anterior: string }) {
   const v = l.variacao;
@@ -48,6 +49,7 @@ export function ParaOndeVai({ visoes, inicial }: { visoes: VisaoPO[]; inicial: s
           ))}
         </div>
       )}
+      <div className="po-corpo">
       <div className="po-rosca">
         <svg viewBox={`0 0 ${tam} ${tam}`} width={tam} height={tam} role="img" aria-label={`Gastos de ${v.titulo} por categoria`}>
           <circle cx={tam / 2} cy={tam / 2} r={r} fill="none" stroke="var(--fill)" strokeWidth={esp} />
@@ -70,6 +72,7 @@ export function ParaOndeVai({ visoes, inicial }: { visoes: VisaoPO[]; inicial: s
           </li>
         ))}
       </ul>
+      </div>
       <Frase v={v} />
     </section>
   );

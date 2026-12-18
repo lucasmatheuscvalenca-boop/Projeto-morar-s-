@@ -69,8 +69,9 @@ export function paraOnde(todos: MesCats[]): { visoes: VisaoPO[]; inicial: string
       nome: n ?? "O resto",
       valor: int(valor),
       ...(n == null ? { resto: true } : {}),
-      ...(fechados.length ? { sub: { rotulo: "média", valor: int(valorDe(media, nomes, n)) } } : {}),
-      ...(() => { const v = variacao(valor, ant ? valorDe(ant.cats, nomes, n) : null, Boolean(m.aberto)); return v ? { variacao: v } : {}; })(),
+      // "O resto" junta categorias diferentes a cada mês: comparar um com o outro engana, então fica só o valor
+      ...(n == null ? {} : fechados.length > 1 ? { sub: { rotulo: "média", valor: int(media[n] ?? 0) } } : ant ? { sub: { rotulo: `em ${nome(ant.key)}`, valor: int(ant.cats[n] ?? 0) } } : {}),
+      ...(() => { const v = n == null ? undefined : variacao(valor, ant ? ant.cats[n] ?? 0 : null, Boolean(m.aberto)); return v ? { variacao: v } : {}; })(),
     });
     const linhas = [...nomes.map((n) => linha(n, m.cats[n])), ...(resto > 0.004 ? [linha(null, resto)] : [])];
     const total = linhas.reduce((s, l) => s + l.valor, 0);
@@ -86,10 +87,11 @@ export function paraOnde(todos: MesCats[]): { visoes: VisaoPO[]; inicial: string
     return { chave: m.key, rotulo: curto(m.key), titulo: nome(m.key), total, linhas, ...(frase ? { frase } : {}) };
   });
 
-  if (fechados.length) {
+  // com um mês fechado só, a média seria esse mês repetido: ela aparece a partir de dois
+  if (fechados.length > 1) {
     const { nomes, resto } = maiores(media);
     const ult = meses[meses.length - 1];
-    const linha = (n: string | null, valor: number): LinhaPO => ({ nome: n ?? "O resto", valor: int(valor), ...(n == null ? { resto: true } : {}), sub: { rotulo: `em ${nome(ult.key)}`, valor: int(valorDe(ult.cats, nomes, n)) } });
+    const linha = (n: string | null, valor: number): LinhaPO => ({ nome: n ?? "O resto", valor: int(valor), ...(n == null ? { resto: true } : { sub: { rotulo: `em ${nome(ult.key)}`, valor: int(ult.cats[n] ?? 0) } }) });
     const linhas = [...nomes.map((n) => linha(n, media[n])), ...(resto > 0.004 ? [linha(null, resto)] : [])];
     const ks = fechados.map((m) => curto(m.key).toLowerCase());
     visoes.push({
