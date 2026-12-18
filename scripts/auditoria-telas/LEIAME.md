@@ -57,6 +57,10 @@ Avisos (olhar caso a caso):
    - Só fotos de contas de mentira.
 9. Compare com a rodada anterior e atualize `docs/pendencias.md`.
 
+## Animações
+
+As telas são medidas com o aparelho pedindo "menos movimento" (`reducedMotion: 'reduce'`). Assim a abertura do dia, os gráficos crescendo e os números contando não atrapalham a medida: cada tela é medida parada, do jeito que fica depois da animação. As animações em si são conferidas à parte, em vídeo (veja `src/components/Movimento.tsx`).
+
 ## Tamanhos e telas
 
 | Tamanho | Largura × altura | Tema |

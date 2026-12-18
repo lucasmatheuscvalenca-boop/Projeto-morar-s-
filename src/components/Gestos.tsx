@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { contarNumero } from "./Movimento";
 
 const semMovimento = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -41,32 +42,26 @@ export function SwipeMes({ prev, next, children }: { prev: string; next: string;
   );
 }
 
-/** O número grande sobe (ou desce) contando quando muda. */
+/**
+ * O número grande conta quando muda. Com a tela aberta, quem conta é o Movimento (e ele espera a folha fechar);
+ * aqui fica só a volta para a tela: anotou em outra aba, o número conta do valor de antes até o novo.
+ */
 export function ContaNumero({ valor, chave, children }: { valor: number; chave: string; children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const montou = useRef(false);
   useEffect(() => {
-    const el = ref.current?.querySelector<HTMLElement>(".inteiro");
-    if (!el) return;
     let antes: number | null = null;
     try {
       const s = sessionStorage.getItem(chave);
       antes = s == null ? null : Number(s);
       sessionStorage.setItem(chave, String(valor));
     } catch {}
-    if (antes == null || antes === valor || semMovimento()) return;
-    const fim = Math.trunc(valor);
-    const comeco = Math.trunc(antes);
-    const t0 = performance.now();
-    const fmt = (n: number) => n.toLocaleString("pt-BR");
-    let raf = 0;
-    const passo = (t: number) => {
-      const p = Math.min(1, (t - t0) / 650);
-      const e = 1 - Math.pow(1 - p, 3);
-      el.textContent = fmt(Math.round(comeco + (fim - comeco) * e));
-      if (p < 1) raf = requestAnimationFrame(passo);
-    };
-    raf = requestAnimationFrame(passo);
-    return () => cancelAnimationFrame(raf);
+    const primeira = !montou.current;
+    montou.current = true;
+    if (!primeira || antes == null || !Number.isFinite(antes) || antes === valor) return;
+    // na abertura do dia o número já conta de zero
+    if (document.documentElement.hasAttribute("data-abrindo")) return;
+    contarNumero(ref.current?.querySelector<HTMLElement>(".v-on"), antes, valor);
   }, [valor, chave]);
   return <span ref={ref}>{children}</span>;
 }

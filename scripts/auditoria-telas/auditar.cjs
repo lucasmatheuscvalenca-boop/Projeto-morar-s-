@@ -61,7 +61,7 @@ async function anotar(p, texto) {
     const r = rel.contas[conta] = { login: null, anotar: null, telas: [] };
     // 1) entra no celular e anota o marcador
     {
-      const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      const c = await b.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
       const p = await c.newPage();
       r.login = await entrar(p, conta);
       await p.goto(BASE + '/'); await p.waitForTimeout(900); await fecharAvisos(p);
@@ -73,7 +73,7 @@ async function anotar(p, texto) {
     }
     // 2) todas as telas em 5 tamanhos, tema claro; escuro também no computador e no iphone
     for (const [nome, w, h] of TAMANHOS) for (const tema of (nome === 'pc' || nome === 'iphone') ? ['light', 'dark'] : ['light']) {
-      const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, hasTouch: w < 1100, isMobile: w < 700 });
+      const c = await b.newContext({ reducedMotion: 'reduce', viewport: { width: w, height: h }, colorScheme: tema, hasTouch: w < 1100, isMobile: w < 700 });
       const p = await c.newPage();
       const erros = [];
       p.on('console', (m) => { if (m.type() === 'error') erros.push(m.text().slice(0, 200)); });
@@ -133,7 +133,7 @@ async function anotar(p, texto) {
   await Promise.all(Array.from({ length: PAR }, trabalhador));
   // isolamento: no fim, cada conta volta aos lançamentos e só pode ver o próprio marcador
   for (const conta of Object.keys(marcadores)) {
-    const c = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    const c = await b.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
     const p = await c.newPage();
     await entrar(p, conta);
     await p.goto(BASE + '/extrato?mes=tudo', { waitUntil: 'load' }).catch(() => {}); await p.waitForTimeout(1500);

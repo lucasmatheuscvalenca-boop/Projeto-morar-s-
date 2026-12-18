@@ -1,6 +1,6 @@
 "use client";
 
-// O anel da marca se completa: ao abrir o app (uma vez por sessão) e quando você guarda dinheiro.
+// O anel da marca se completa quando você guarda dinheiro. (A abertura do app agora é do Movimento: uma vez por dia.)
 // Os 70% se desenham, depois os 30% (o que fica guardado). Some sozinho; quem pediu menos movimento não vê.
 import { useEffect, useState } from "react";
 import { ANEL_30, ANEL_70, TRACO } from "./marcaGeometria";
@@ -12,12 +12,6 @@ export function AnelAnimado() {
   useEffect(() => {
     const calmo = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (calmo) return;
-    let primeira = false;
-    try {
-      primeira = !sessionStorage.getItem("mb:anel-visto");
-      sessionStorage.setItem("mb:anel-visto", "1");
-    } catch {}
-    if (primeira) setVez({ n: 1, texto: null });
     const mostrar = (e: Event) => setVez((v) => ({ n: (v?.n ?? 0) + 1, texto: (e as CustomEvent<{ texto?: string }>).detail?.texto ?? null }));
     window.addEventListener(EVENTO_ANEL, mostrar);
     return () => window.removeEventListener(EVENTO_ANEL, mostrar);

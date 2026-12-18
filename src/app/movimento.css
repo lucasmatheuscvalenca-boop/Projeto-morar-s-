@@ -1,0 +1,59 @@
+/* As animações escolhidas em 18/12 (o comportamento fica em components/Movimento.tsx). */
+
+/* ── abrir o app (primeira vez do dia): o anel se desenha enquanto o app carrega ──
+   data-abrindo: 1 = o <head> escondeu a tela; 2 = o app assumiu; 3 = a tela está entrando.
+   Se algo der errado, em 2,5 s a tela aparece sozinha. */
+.mv-capa { display: none; }
+html[data-abrindo] .mv-capa {
+  display: grid; place-items: center; position: fixed; inset: 0; z-index: 2147483000;
+  background: var(--bg); pointer-events: none;
+}
+html[data-abrindo] .mv-capa svg { overflow: visible; }
+html[data-abrindo] .mv-capa path { stroke-dasharray: 100; stroke-dashoffset: 100; }
+html[data-abrindo] .mv-capa .a70 { animation: mv-traca 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+html[data-abrindo] .mv-capa .a30 { animation: mv-traca 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) 0.34s forwards; }
+@keyframes mv-traca { to { stroke-dashoffset: 0; } }
+html[data-abrindo="1"] :is(.app-main, .tabbar, aside.side, .rail),
+html[data-abrindo="2"] :is(.app-main, .tabbar, aside.side, .rail) { opacity: 0; }
+html[data-abrindo="1"] :is(.app-main, .tabbar, aside.side, .rail) { animation: mv-revela 0s linear 2.5s forwards; }
+html[data-abrindo="1"] .mv-capa { animation: mv-some 0.25s ease 2.5s forwards; }
+@keyframes mv-revela { to { opacity: 1; } }
+@keyframes mv-some { to { opacity: 0; visibility: hidden; } }
+/* o anel antigo da abertura não aparece junto */
+html[data-abrindo] .anel-anima { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* trocar de tela: enquanto a tela anda de lado, a página não alarga */
+  html[data-mv-andando] .app-main { overflow-x: clip; }
+
+  /* a pílula da aba atual desliza até a aba nova (celular e iPad: com mola; computador: direto) */
+  .side-nav[data-mv-pil] { position: relative; }
+  .tabbar[data-mv-pil]::before, .side-nav[data-mv-pil]::before {
+    content: ""; position: absolute; z-index: 0; pointer-events: none;
+    left: var(--mv-l, 0); top: var(--mv-t, 0); width: var(--mv-w, 0); height: var(--mv-h, 0);
+    opacity: var(--mv-o, 0); border-radius: var(--mv-r, 14px); background: var(--vidro-ativo);
+  }
+  .tabbar[data-mv-pil]::before {
+    transition: left 0.34s cubic-bezier(0.3, 1.35, 0.5, 1), top 0.34s cubic-bezier(0.3, 1.35, 0.5, 1),
+      width 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s;
+  }
+  .side-nav[data-mv-pil]::before { transition: left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+  [data-mv-parada]::before { transition: none !important; }
+  .tabbar[data-mv-pil] > a, .tabbar[data-mv-pil] > button, .side-nav[data-mv-pil] a { position: relative; z-index: 1; }
+  .tabbar[data-mv-pil] a.on, .side-nav[data-mv-pil] a.on, .side-nav[data-mv-pil] a[aria-current="page"] { background: transparent; }
+
+  /* folhas: a subida agora é feita pelo Movimento (B); sai a animação antiga para não somar */
+  html[data-mov] dialog.folha[open] .folha-corpo, html[data-mov] dialog.folha[open]::backdrop { animation: none !important; }
+
+  /* seção: a setinha gira junto com a abertura (e volta logo que começa a fechar) */
+  html[data-mov] .sec > summary > .sec-s { transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s; }
+  html[data-mov] .sec[data-mv-fechando] > summary > .sec-s { transform: none; }
+
+  /* gráficos: crescem a partir da base */
+  .pn-mes .tr > i, .cv-barra > i { transform-origin: left center; }
+  svg[role="img"] rect:is(.g-a, .g-b, .g-b2) { transform-box: fill-box; transform-origin: center bottom; }
+  svg[role="img"] rect.g-neg { transform-box: fill-box; transform-origin: center top; }
+}
+
+/* os pontinhos de quando paga uma conta */
+.mv-ponto { position: fixed; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; z-index: 2147482500; }

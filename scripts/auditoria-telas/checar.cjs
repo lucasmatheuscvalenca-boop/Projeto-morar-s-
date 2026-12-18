@@ -6,7 +6,7 @@ const [w, h] = tam.split('x').map(Number);
 const BASE = `http://127.0.0.1:${porta}`;
 (async () => {
   const b = await chromium.launch();
-  const c = await b.newContext({ viewport: { width: w, height: h }, colorScheme: tema, hasTouch: w < 1100, isMobile: w < 700 });
+  const c = await b.newContext({ reducedMotion: 'reduce', viewport: { width: w, height: h }, colorScheme: tema, hasTouch: w < 1100, isMobile: w < 700 });
   const p = await c.newPage();
   await p.goto(BASE + '/login');
   if (conta !== 'admin') await p.fill('input[name=usuario]', conta);

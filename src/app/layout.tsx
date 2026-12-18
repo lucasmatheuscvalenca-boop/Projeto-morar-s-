@@ -13,6 +13,7 @@ import { COOKIE } from "@/lib/auth";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
 import { AnelAnimado } from "@/components/AnelAnimado";
+import { Movimento, SCRIPT_ABERTURA } from "@/components/Movimento";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
 import { temCasa } from "@/lib/casa";
@@ -31,6 +32,7 @@ import "./barra-lateral.css";
 import "./gestao.css";
 import "./agenda.css";
 import "./conversa-folha.css";
+import "./movimento.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
@@ -96,7 +98,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     perfil = { nome, foto: doc?.foto ? `/api/foto?v=${versaoDaFoto(doc.foto.em)}` : null };
   }
   return (
-    <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined}>
+    // suppressHydrationWarning: o roteirinho da abertura marca o <html> antes de o app carregar
+    <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
+      <head>
+        {/* abrir o app (primeira vez do dia): esconde a tela até o anel se desenhar; não aparece junto com o passo a passo */}
+        {casca && !primeiraVez && <script dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}
+      </head>
       <body>
         {/* sem sessão (tela de entrada): sem menu e sem conversa */}
         {casca && <Nav whatsapp={whatsapp} casa={casa} perfil={perfil} papel={uid === ADMIN ? "admin" : "pessoa"} aviso={aviso} />}
@@ -105,6 +112,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {casca && <Passeio primeiraVez={primeiraVez} />}
         <SwRegister />
         {logado && liberado && <AnelAnimado />}
+        {casca && <Movimento />}
         <AvisoSemInternet />
         {logado && <AtualizaSozinho />}
       </body>
