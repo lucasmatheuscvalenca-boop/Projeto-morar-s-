@@ -30,6 +30,27 @@ Ele já pediu várias vezes e o escopo é sempre o mesmo. Não precisa perguntar
 5. **Agir**: o que for erro confirmado, corrigir, testar e publicar (o Lucas autorizou de antemão publicar correções e melhorias). O que for decisão de produto ou custo vai para um painel de decisão: uma página com o que mudar e por quê.
 6. **Entregar** em português simples e visual, sem jargão.
 
+## Quando o Lucas pedir uma "auditoria mecânica"
+
+Faça no modelo aprovado em 18/12 e corrija o que achar, sem perguntar. As ferramentas e o passo a passo estão em `scripts/auditoria-telas/LEIAME.md`. Em resumo:
+
+1. Suba o ambiente de teste com as 14 contas de mentira.
+2. Rode a rodada completa: 19 telas, 5 tamanhos, claro e escuro, cerca de 1.862 telas. O medidor acusa:
+   - texto sobreposto ou encostado;
+   - número em cima de barra;
+   - texto colado na borda, saindo da caixa ou cortado;
+   - pedaço sozinho na linha.
+3. Confira cada achado com foto de perto antes de chamá-lo de defeito.
+4. Corrija no app. Se for falso alarme, corrija o medidor.
+5. Rode de novo até dar 0 defeitos.
+6. Publique seguindo as regras abaixo.
+7. Entregue uma página de antes e depois:
+   - números no topo;
+   - fotos lado a lado;
+   - "Ficou anotado" para o que não deu para resolver ou é decisão dele.
+
+Na auditoria completa, a parte de design (item 2 acima) também usa essa rodada como base.
+
 ## Regras fixas
 
 - Só dados fictícios em telas, testes, vídeos e páginas. Nunca ler dados reais nem de produção.

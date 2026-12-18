@@ -1,0 +1,198 @@
+// Roda dentro da página (page.evaluate). Procura defeitos de desenho que a vista pega e o resto da auditoria não:
+//  - SOBREPOSTO: dois textos de lugares diferentes um em cima do outro (ou o número do gráfico em cima de outro número)
+//  - ENCOSTADO: dois textos de blocos diferentes colados na mesma linha (menos de 3 px entre eles)
+//  - BARRA: número do gráfico em cima de uma barra
+//  - BORDA: texto a menos de 4 px de uma linha de borda de uma caixa em volta dele
+//  - SAI: texto passando para fora da caixa (com fundo ou borda) em que ele está
+//  - QUEBRA: rótulo curto (até 3 palavras) quebrado em duas linhas
+//  - CORTADO: texto cortado sem reticências (escondido pela caixa)
+//  - SOZINHA: a última linha de um bloco ficou com um pedaço de 1 ou 2 letras (o "8" de "dia 8" descendo sozinho)
+// Devolve uma lista de achados { tipo, a, b?, detalhe }.
+module.exports = function colisoes() {
+  const achados = [];
+  const sy = window.scrollY, sx = window.scrollX;
+  const onde = (...rs) => { const l = Math.min(...rs.map((r) => r.l)), t = Math.min(...rs.map((r) => r.t)), r2 = Math.max(...rs.map((r) => r.r)), b = Math.max(...rs.map((r) => r.b)); return { x: l + sx, y: t + sy, w: r2 - l, h: b - t }; };
+  const R = (q) => ({ l: q.left, t: q.top, r: q.right, b: q.bottom });
+  const W = window.innerWidth;
+  const raiz = document.body;
+  const vis = (el) => {
+    // dentro de um <details> fechado (fora do <summary>) nada aparece, mas o navegador ainda devolve as caixas
+    for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) {
+      const sum = d.querySelector(':scope > summary');
+      if (!sum || !sum.contains(el)) return false;
+    }
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+      if (cs.clipPath && cs.clipPath !== 'none' && /inset\(50%|circle\(0/.test(cs.clipPath)) return false;
+      if (cs.clip && cs.clip !== 'auto') return false;
+    }
+    return true;
+  };
+  const fixo = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === 'fixed' || p === 'sticky') return e; } return null; };
+  const blocoDe = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const d = getComputedStyle(e).display; if (!/^inline($|-block)|^contents/.test(d) || e.tagName === 'svg') return e; } return document.body; };
+  // a área visível: o retângulo cortado pelas caixas com overflow escondido acima dele
+  // so=true: só as caixas que escondem de vez (overflow hidden/clip); a que rola (auto/scroll) mostra o resto ao rolar
+  const cortes = (el, so) => {
+    let r = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      const ox = so ? /hidden|clip/.test(cs.overflowX) : cs.overflowX !== 'visible', oy = so ? /hidden|clip/.test(cs.overflowY) : cs.overflowY !== 'visible';
+      if (ox || oy) {
+        const q = e.getBoundingClientRect();
+        if (ox) { r.l = Math.max(r.l, q.left); r.r = Math.min(r.r, q.right); }
+        if (oy) { r.t = Math.max(r.t, q.top); r.b = Math.min(r.b, q.bottom); }
+      }
+    }
+    return r;
+  };
+  const corta = (q, c) => ({ l: Math.max(q.left, c.l), t: Math.max(q.top, c.t), r: Math.min(q.right, c.r), b: Math.min(q.bottom, c.b) });
+  const nome = (el) => {
+    const t = (el.getAttribute && (el.getAttribute('class') || '')).toString().split(' ').filter(Boolean).slice(0, 2).join('.');
+    return `${el.tagName.toLowerCase()}${t ? '.' + t : ''}`;
+  };
+  const caixas = [];
+  // 1) textos do HTML (cada nó de texto, linha por linha)
+  const it = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() && n.parentElement && !n.parentElement.closest('svg, script, style, noscript, title, option, template') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+  const rng = document.createRange();
+  let n;
+  const cacheVis = new Map();
+  while ((n = it.nextNode())) {
+    const el = n.parentElement;
+    let v = cacheVis.get(el); if (v === undefined) { v = vis(el); cacheVis.set(el, v); }
+    if (!v) continue;
+    // mede só o texto, sem os espaços das pontas (o espaço antes de um botão não é "encostar")
+    { const tx = n.textContent; const ini = tx.length - tx.trimStart().length; const fim = tx.trimEnd().length;
+      rng.setStart(n, ini); rng.setEnd(n, Math.max(ini, fim)); }
+    const rs = [...rng.getClientRects()].filter((q) => q.width > 0.5 && q.height > 0.5);
+    if (!rs.length) continue;
+    const c = cortes(el);
+    const txt = n.textContent.trim().replace(/\s+/g, ' ');
+    const cs = getComputedStyle(el);
+    // QUEBRA: rótulo curto que ocupou duas linhas
+    const linhas = new Set(rs.map((q) => Math.round(q.top)));
+    const palavras = txt.split(' ').length;
+    const doBloco = (blocoDe(el).textContent || '').trim().replace(/\s+/g, ' ');
+    if (linhas.size > 1 && palavras <= 3 && txt.length <= 22 && doBloco.length <= 24 && cs.whiteSpace !== 'pre-line' && !el.closest('p, li > p, .cf-fins, dialog, textarea')) achados.push({ tipo: 'QUEBRA', a: `${nome(el)} "${txt}"`, detalhe: `${linhas.size} linhas`, onde: onde(...rs.map(R)) });
+    // SOZINHA: a última linha do bloco ficou com um pedaço de 1 ou 2 letras (ex.: o "8" de "dia 8" descendo sozinho).
+    // Mede a linha inteira do bloco (todos os pedaços de texto dela), não só este pedaço.
+    if (!el.closest('dialog, textarea')) {
+      const bl = blocoDe(el);
+      const tw = document.createTreeWalker(bl, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+      const nos = []; let t; while ((t = tw.nextNode())) nos.push(t);
+      if (nos[nos.length - 1] === n && (bl.textContent || '').trim().length > 3) {
+        const r2 = document.createRange(); const todos = [];
+        for (const t2 of nos) {
+          const tx = t2.textContent; const a = tx.length - tx.trimStart().length; const b = tx.trimEnd().length;
+          r2.setStart(t2, a); r2.setEnd(t2, Math.max(a, b));
+          for (const q of r2.getClientRects()) if (q.width > 0.5 && q.height > 0.5) todos.push(q);
+        }
+        const fs = parseFloat(cs.fontSize) || 14;
+        const ultBase = Math.max(...todos.map((q) => q.bottom));
+        const naUltima = todos.filter((q) => q.bottom > ultBase - fs * 0.6);
+        const tops = new Set(todos.map((q) => Math.round(q.bottom / (fs * 0.6))));
+        const w = naUltima.reduce((x, q) => x + q.width, 0);
+        if (tops.size > 1 && todos.length > naUltima.length && w < fs * 1.4) achados.push({ tipo: 'SOZINHA', a: `${nome(el)} "${(bl.textContent || '').trim().slice(0, 40)}"`, detalhe: `a última linha ficou só com ${Math.round(w)}px de texto`, onde: onde(...naUltima.map(R)) });
+      }
+    }
+    // CORTADO: texto que passa da caixa e é escondido sem reticências (perde o fim do número)
+    const larg = Math.max(...rs.map((q) => q.right)), ini = Math.min(...rs.map((q) => q.left));
+    const cs2 = cortes(el, true);
+    if ((larg > cs2.r + 1.5 || ini < cs2.l - 1.5) && cs.textOverflow !== 'ellipsis' && /\d/.test(txt)) {
+      let pai = el; while (pai && getComputedStyle(pai).textOverflow !== 'ellipsis' && pai !== document.body) pai = pai.parentElement;
+      if (!pai || pai === document.body) achados.push({ tipo: 'CORTADO', a: `${nome(el)} "${txt.slice(0, 30)}"`, detalhe: `passa ${Math.round(Math.max(larg - cs2.r, cs2.l - ini))}px`, onde: onde(...rs.map(R)) });
+    }
+    for (const q of rs) {
+      const r = corta(q, c);
+      if (r.r - r.l < 1 || r.b - r.t < 1) continue;
+      caixas.push({ r, el, no: n, txt, fixo: fixo(el), bloco: blocoDe(el), svg: false });
+    }
+  }
+  // 2) números e textos dos gráficos (SVG)
+  document.querySelectorAll('svg text').forEach((t) => {
+    if (!vis(t) || !t.textContent.trim()) return;
+    const q = t.getBoundingClientRect(); if (q.width < 0.5) return;
+    caixas.push({ r: { l: q.left, t: q.top, r: q.right, b: q.bottom }, el: t, no: t, txt: t.textContent.trim(), fixo: fixo(t), bloco: t.closest('svg'), svg: true });
+    // BARRA: número em cima de uma barra do mesmo gráfico (retângulos com cor)
+    const svg = t.closest('svg');
+    // a caixa do SVG inclui o espaço da fonte acima e abaixo do algarismo: aperta 22% em cima e 8% embaixo
+    const h = q.bottom - q.top, tq = { l: q.left + 0.5, r: q.right - 0.5, t: q.top + h * 0.22, b: q.bottom - h * 0.08 };
+    svg.querySelectorAll('rect, path, circle').forEach((f) => {
+      const cs = getComputedStyle(f);
+      if (cs.fill === 'none' || cs.fill === 'transparent' || /rgba\(.*,\s*0\)$/.test(cs.fill) || Number(cs.fillOpacity) === 0 || Number(cs.opacity) === 0) return;
+      if (f.tagName !== 'rect') return;
+      const b = f.getBoundingClientRect(); if (b.width < 1 || b.height < 1) return;
+      const iw = Math.min(tq.r, b.right) - Math.max(tq.l, b.left), ih = Math.min(tq.b, b.bottom) - Math.max(tq.t, b.top);
+      if (iw > 1 && ih > 1) achados.push({ tipo: 'BARRA', a: `"${t.textContent.trim()}"`, detalhe: `em cima de uma barra (${Math.round(iw)}x${Math.round(ih)}px)`, onde: onde(R(q), R(b)) });
+    });
+  });
+  // 3) pares: sobreposto ou encostado
+  const ja = new Set();
+  for (let i = 0; i < caixas.length; i++) {
+    const A = caixas[i];
+    for (let j = i + 1; j < caixas.length; j++) {
+      const B = caixas[j];
+      if (A.no === B.no) continue;
+      if (A.fixo !== B.fixo) continue; // a barra de baixo passando por cima do conteúdo rolado não conta
+      const iw = Math.min(A.r.r, B.r.r) - Math.max(A.r.l, B.r.l);
+      const ih = Math.min(A.r.b, B.r.b) - Math.max(A.r.t, B.r.t);
+      const hA = A.r.b - A.r.t, hB = B.r.b - B.r.t;
+      // a caixa da linha inclui o espaço da fonte: só conta quando entram mais de 30% da altura do menor
+      if (iw > 1.5 && ih > Math.min(hA, hB) * 0.3) {
+        const k = `S${A.txt}|${B.txt}`; if (ja.has(k)) continue; ja.add(k);
+        achados.push({ tipo: 'SOBREPOSTO', a: `${nome(A.el)} "${A.txt.slice(0, 24)}"`, b: `${nome(B.el)} "${B.txt.slice(0, 24)}"`, detalhe: `${Math.round(iw)}x${Math.round(ih)}px`, onde: onde(A.r, B.r) });
+        continue;
+      }
+      // encostado: mesma linha, blocos diferentes, menos de 3 px entre os dois (e pelo menos um é número)
+      if (ih > Math.min(hA, hB) * 0.6 && A.bloco !== B.bloco && (/\d/.test(A.txt) || /\d/.test(B.txt))) {
+        const vao = Math.max(A.r.l, B.r.l) - Math.min(A.r.r, B.r.r);
+        if (vao >= -1.5 && vao < 3) {
+          const k = `E${A.txt}|${B.txt}`; if (ja.has(k)) continue; ja.add(k);
+          achados.push({ tipo: 'ENCOSTADO', a: `${nome(A.el)} "${A.txt.slice(0, 24)}"`, b: `${nome(B.el)} "${B.txt.slice(0, 24)}"`, detalhe: `${vao.toFixed(1)}px`, onde: onde(A.r, B.r) });
+        }
+      }
+    }
+  }
+  // 4) texto colado numa linha de borda, ou saindo da caixa
+  const bordas = new Map();
+  const bordaDe = (e) => {
+    if (bordas.has(e)) return bordas.get(e);
+    const cs = getComputedStyle(e);
+    const lado = (w, s, c) => parseFloat(w) > 0 && s !== 'none' && s !== 'hidden' && !/rgba\(.*,\s*0\)$|transparent/.test(c);
+    const b = { t: lado(cs.borderTopWidth, cs.borderTopStyle, cs.borderTopColor), r: lado(cs.borderRightWidth, cs.borderRightStyle, cs.borderRightColor), b: lado(cs.borderBottomWidth, cs.borderBottomStyle, cs.borderBottomColor), l: lado(cs.borderLeftWidth, cs.borderLeftStyle, cs.borderLeftColor) };
+    const fundo = !/rgba\(.*,\s*0\)$|transparent/.test(cs.backgroundColor);
+    const v = { ...b, algum: b.t || b.r || b.b || b.l, fundo, raio: parseFloat(cs.borderTopLeftRadius) || 0, q: e.getBoundingClientRect(), bw: { t: parseFloat(cs.borderTopWidth), r: parseFloat(cs.borderRightWidth), b: parseFloat(cs.borderBottomWidth), l: parseFloat(cs.borderLeftWidth) } };
+    bordas.set(e, v); return v;
+  };
+  const vistos = new Set();
+  for (const A of caixas) {
+    if (A.svg) continue;
+    for (let e = A.el; e && e !== document.body; e = e.parentElement) {
+      const b = bordaDe(e);
+      if (!b.algum && !b.fundo) continue;
+      const q = b.q;
+      // só as caixas de verdade (não a página inteira nem um campo de texto)
+      if (q.width >= W - 2 && !b.algum) continue;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) break;
+      const d = { l: A.r.l - (q.left + b.bw.l), r: (q.right - b.bw.r) - A.r.r, t: A.r.t - (q.top + b.bw.t), b: (q.bottom - b.bw.b) - A.r.b };
+      const dentroV = A.r.b > q.top + 2 && A.r.t < q.bottom - 2, dentroH = A.r.r > q.left + 2 && A.r.l < q.right - 2;
+      const perto = [];
+      // linhas de cima e de baixo: a caixa da linha de texto já tem respiro da fonte, então 0 px ainda não encosta
+      if (b.l && dentroV && d.l < 4) perto.push(`esquerda ${d.l.toFixed(1)}px`);
+      if (b.r && dentroV && d.r < 4) perto.push(`direita ${d.r.toFixed(1)}px`);
+      if (b.t && dentroH && d.t < 0) perto.push(`em cima ${d.t.toFixed(1)}px`);
+      if (b.b && dentroH && d.b < 0) perto.push(`embaixo ${d.b.toFixed(1)}px`);
+      // botões e chips pequenos têm a borda colada de propósito (o próprio botão): só caixas maiores que uma linha
+      const caixaGrande = q.height > (A.r.b - A.r.t) * 1.9 || q.width > 160;
+      if (perto.length && caixaGrande) {
+        const k = `B${nome(e)}|${A.txt}`; if (!vistos.has(k)) { vistos.add(k); achados.push({ tipo: 'BORDA', a: `${nome(A.el)} "${A.txt.slice(0, 24)}"`, b: nome(e), detalhe: perto.join(', '), onde: onde(A.r, R(q)) }); }
+      }
+      const sai = Math.max(-d.l, -d.r);
+      if (sai > 1.5 && (b.algum || b.fundo) && caixaGrande && getComputedStyle(e).overflowX === 'visible') {
+        const k = `O${nome(e)}|${A.txt}`; if (!vistos.has(k)) { vistos.add(k); achados.push({ tipo: 'SAI', a: `${nome(A.el)} "${A.txt.slice(0, 24)}"`, b: nome(e), detalhe: `${sai.toFixed(1)}px para fora`, onde: onde(A.r, R(q)) }); }
+      }
+      break; // só a caixa mais próxima
+    }
+  }
+  return achados;
+};
