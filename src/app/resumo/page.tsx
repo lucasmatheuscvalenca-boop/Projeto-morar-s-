@@ -14,6 +14,8 @@ import { getComputed } from "@/lib/repo";
 import { DiaADiaLista } from "@/components/DiaADia";
 import { diaADia } from "@/lib/diaADia";
 import { monthKeyOf, monthName, todayISO } from "@/lib/dates";
+import { contaVazia } from "@/lib/comeco";
+import { AbrirConversa } from "@/components/Gestos";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +51,16 @@ export default async function ResumoPage() {
   return (
     <main className="wrap largo">
       <TopBar titulo="Resumo" />
+
+      {/* quem acabou de entrar e ainda não anotou nada: o convite para o primeiro ganho */}
+      {contaVazia(ds) && (
+        <section className="convite-vazio" aria-label="Comece pelo primeiro ganho">
+          <b>Seu resumo começa aqui</b>
+          <p>Quando você anotar o primeiro ganho, eu mostro quanto entrou, quanto saiu e para onde vai o seu dinheiro.</p>
+          <AbrirConversa className="btn primary" texto="recebi ">Anotar meu primeiro ganho</AbrirConversa>
+          <p className="cz-ex">Pode ser do seu jeito, por exemplo: “recebi 2.500 de salário”.</p>
+        </section>
+      )}
 
       {/* celular e iPad em pé: o que entrou, saiu e ficou guardado, e a rosca de para onde foi */}
       {atual && (
@@ -101,7 +113,7 @@ export default async function ResumoPage() {
 
         <div className="pcol pcol-c">
         <SecaoLink href={`/relatorio/${atual?.key ?? linhas[linhas.length - 1]?.key ?? ""}`} titulo="Relatório do mês" sub="para salvar em PDF ou baixar a planilha" />
-        <Secao id="resumo:meses" fixaNoPc titulo="Mês a mês" sub={periodo || "ganhos, contas e guardado"} valor={<V v={total.guardado} />}>
+        <Secao id="resumo:meses" fixaNoPc titulo="Como foi cada mês" sub={periodo || "ganhos, contas e guardado"} valor={<V v={total.guardado} />}>
           <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />
           <div className="a-tbl num">
             <div className="a-tr h cr"><span>Mês</span><span className="r">Ganhos</span><span className="r">Contas</span><span className="r">Guardado</span></div>

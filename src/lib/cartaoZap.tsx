@@ -13,6 +13,7 @@ import { ICONES_CAT } from "@/components/CatIcon";
 import type { ResumoDados } from "./resumoMes";
 import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato";
 import type { RitmoCartao } from "./ritmo";
+import type { RetroDados } from "./retro";
 import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
 
 // As cores do tema escuro do app
@@ -531,5 +532,75 @@ export async function avisoPng(a: AvisoCartao): Promise<Buffer> {
     </div>
   );
   const res = new ImageResponse(el, { width: LARGURA, height: altura, fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── a retrospectiva do ano ─────────
+
+/** Quem acompanhou o ano quase todo e quem começou há pouco: a frase muda, o tom não. */
+const FECHO_RETRO = (ano: number, meses = 12) => (meses >= 10 ? `Um ano olhando para o seu dinheiro. Em ${ano + 1} eu sigo com você.` : `Você começou a olhar para o seu dinheiro em ${ano}. Em ${ano + 1} eu sigo com você.`);
+
+function CartaoRetro({ r }: { r: RetroDados }) {
+  const guardou = r.guardado > 0.004;
+  const maior = Math.max(...r.cats.map((x) => x.valor), 0.01);
+  const linha = (rotulo: string, valor: string) => (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", height: 44, flexShrink: 0 }}>
+      <span style={{ fontSize: 25, lineHeight: "36px", color: C.apagado }}>{rotulo}</span>
+      <span style={{ fontSize: 27, lineHeight: "36px", fontWeight: 600, color: C.texto }}>{valor}</span>
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
+      <div style={{ display: "flex", flexDirection: "column", padding: "28px 32px 20px", flexGrow: 1 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+          <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: C.violeta }}>{`SEU ${r.ano}`}</span>
+          <span style={{ fontSize: 22, lineHeight: "34px", color: C.apagado }}>{`${r.meses} meses anotados`}</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 18, flexShrink: 0 }}>
+          <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{guardou ? "Você guardou" : "Você acompanhou o seu dinheiro por"}</span>
+          <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: guardou ? C.verde : C.texto }}>{guardou ? brl(r.guardado) : `${r.meses} meses`}</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 12, flexShrink: 0 }}>
+          {linha("Entrou no ano", brl(r.entrou))}
+          {linha("Saiu no ano", brl(r.saiu))}
+          {r.melhorMes ? linha("Mês em que mais guardou", r.melhorMes) : null}
+        </div>
+        {r.cats.length ? (
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 14 }}>
+            <span style={{ fontSize: 22, lineHeight: "34px", color: C.apagado, flexShrink: 0 }}>Para onde mais foi</span>
+            {r.cats.map((l, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 18, padding: "16px 0", borderTop: i ? `2px solid ${C.linha}` : "2px solid transparent", flexShrink: 0 }}>
+                {BolinhaCat({ cat: l.cat, tam: 52 })}
+                <div style={{ ...MIOLO, height: 54, justifyContent: "space-between" }}>
+                  <span style={{ ...UMA_LINHA, fontSize: 27, lineHeight: "38px", fontWeight: 600, color: C.texto }}>{l.cat}</span>
+                  <div style={{ display: "flex", height: 8, borderRadius: 4, background: C.linha }}>
+                    <div style={{ display: "flex", width: `${Math.max(2, Math.min(100, (l.valor / maior) * 100)).toFixed(1)}%`, height: 8, borderRadius: 4, background: COR_CAT[visualDe(l.cat).cor] ?? COR_CAT.cinza }} />
+                  </div>
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", minWidth: 176, flexShrink: 0 }}>
+                  <span style={{ fontSize: 29, lineHeight: "38px", fontWeight: 700, color: C.texto }}>{brl(l.valor)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div style={{ display: "flex", background: C.faixa, padding: "20px 32px", flexShrink: 0 }}>
+        <span style={{ fontSize: 24, lineHeight: "34px", color: C.texto }}>{FECHO_RETRO(r.ano, r.meses)}</span>
+      </div>
+    </div>
+  );
+}
+
+function alturaRetro(r: RetroDados): number {
+  const topo = 28 + 34 + 18 + 34 + 66 + 12 + 44 * (r.melhorMes ? 3 : 2);
+  const lista = r.cats.length ? 14 + 34 + r.cats.length * LINHA_CAT : 0;
+  const faixa = 20 + linhasDe(FECHO_RETRO(r.ano, r.meses), LETRAS_24) * 34 + 20;
+  return topo + lista + 20 + faixa;
+}
+
+/** O PNG da retrospectiva do ano. */
+export async function retroPng(r: RetroDados): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoRetro r={r} />, { width: LARGURA, height: alturaRetro(r), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }

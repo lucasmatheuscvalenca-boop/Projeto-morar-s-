@@ -90,7 +90,7 @@ export default async function PlanoPage() {
 
       <div className="secoes painel-secoes">
         <div className="pcol pcol-a">
-        <Secao id="plano:meses" className="o-4" fixaNoPc titulo="Mês a mês" sub="o que entra, as contas e a sobra" valor={<V v={sobraTotal} />}>
+        <Secao id="plano:meses" className="o-4" fixaNoPc titulo="Próximos meses" sub="o que entra, as contas e a sobra" valor={<V v={sobraTotal} />}>
           <div className="a-tbl num">
             <div className={`a-tr h ${comMedia ? "cp" : "cg"}`}><span>Mês</span><span className="r">Contas</span><span className="r">{comMedia ? "Só fixo" : "Sobra"}</span>{comMedia && <span className="r">C/ média</span>}</div>
             {p.meses.map((m) => (

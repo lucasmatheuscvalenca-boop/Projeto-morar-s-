@@ -469,7 +469,7 @@ function acharLancamento(d: Doc, c: Computed, cur: MonthView, it: Procura): Acha
     if (achados.length) break;
   }
   const oQue = it.descricao ? `“${it.descricao}”${it.valor != null ? ` de ${money(it.valor)}` : ""}` : it.valor != null ? `um lançamento de ${money(it.valor)}` : "esse lançamento";
-  if (!achados.length) return `Não achei ${oQue} em ${monthName(mes).toLowerCase()}. Confira o nome no Mês, em Ganhos ou em Para onde foi, e mande de novo com o valor.`;
+  if (!achados.length) return `Não achei ${oQue} em ${monthName(mes).toLowerCase()}. Confira o nome no Mês, em Ganhos ou em Para onde vai, e mande de novo com o valor.`;
   // dois lançamentos idênticos (o mesmo gasto anotado duas vezes): tanto faz qual, vai o mais recente
   const [a0] = achados;
   if (achados.length > 1 && a0.tipo !== "conta" && achados.every((a) => a.tipo === a0.tipo && fold(a.nome).trim() === fold(a0.nome).trim() && Math.abs(a.valor - a0.valor) < 0.006 && a.dia === a0.dia))

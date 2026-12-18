@@ -4,7 +4,7 @@ import {
   deleteBillAction, devolverEmprestimoAction, responderAssinaturaAction, apagarEmprestimoAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
-import { comecoAtivo, passosDoComeco } from "@/lib/comeco";
+import { comecoAtivo, contaVazia, passosDoComeco } from "@/lib/comeco";
 import { perguntarFechamento } from "@/lib/fechar";
 import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
@@ -19,7 +19,7 @@ import { ehCLT } from "@/lib/perfil";
 import { CatIcon, MarcaIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
-import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, parseISO } from "@/lib/dates";
+import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, parseISO, TIMEZONE } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
 import { computePlano } from "@/lib/plano";
@@ -161,7 +161,12 @@ export async function MesView({ mes }: { mes: string }) {
   // (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim" é o livre de agora dividido pelos
   // mesmos dias: cai na hora a cada gasto. A conta é a mesma do WhatsApp (hojeDoMes).
   // até o próximo dinheiro cair, o valor do dia vem do que está na conta (do saldo do banco ou, sem conferência, do que foi anotado)
-  const hojeM = hojeDoMes(m, hoje, undefined, projecao ? projecao.aperto : ehAtual ? apertoDoMes(c, m, doc, hoje) : null);
+  const aperto = projecao ? projecao.aperto : ehAtual ? apertoDoMes(c, m, doc, hoje) : null;
+  const hojeM = hojeDoMes(m, hoje, undefined, aperto);
+  // quem acabou de entrar e ainda não anotou nada: em vez de "R$ 0,00 por dia", o convite para o primeiro ganho
+  const vazia = ehAtual && contaVazia(ds);
+  // o que o livre separa para guardar (a mesma conta de livreDoMes), para a explicação ao tocar no número
+  const reserva = m.comeco ? guardado : Math.max(guardado, m.guardadoPrevisto);
   const gastosHoje = hojeM.itens;
   const gastoHoje = hojeM.gasto;
   const dias = hojeM.dias;
@@ -176,7 +181,7 @@ export async function MesView({ mes }: { mes: string }) {
 
   const faturaDoCartao = (cartao: string) => (cartao === "principal" ? m.fatura : m.faturasExtras.find((x) => x.cartaoId === cartao) ?? null);
 
-  // ── Contas: as fixas, as parcelas, a fatura e as contas avulsas (os gastos do dia a dia ficam em "Para onde foi") ──
+  // ── Contas: as fixas, as parcelas, a fatura e as contas avulsas (os gastos do dia a dia ficam em "Para onde vai") ──
   const linhas: LinhaConta[] = [
     ...m.recorrentes.map((r) => ({
       chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, data: venceEm(r.recurring.dia), pago: r.pago,
@@ -201,7 +206,7 @@ export async function MesView({ mes }: { mes: string }) {
   const naPrevia = new Set((abertas.length ? abertas : linhas).slice(0, 3).map((l) => l.chave));
   const somaL = (ls: LinhaConta[]) => ls.reduce((a, l) => a + l.valor, 0);
 
-  // ── Para onde foi: por categoria, com cada lançamento ──
+  // ── Para onde vai: por categoria, com cada lançamento ──
   type ItemCat = { chave: string; nome: string; valor: number; sub: string; b?: BillView };
   const porCat = new Map<string, ItemCat[]>();
   const poe = (cat: string, it: ItemCat) => porCat.set(cat, [...(porCat.get(cat) ?? []), it]);
@@ -369,8 +374,52 @@ export async function MesView({ mes }: { mes: string }) {
           <>
             {Math.abs(livre) < 100000 && <Carteira className="cv-carteira" />}
             <div className="cv-rot">Livre no mês</div>
-            <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero></div>
-            {dias > 0 && <div className="cv-pordia num">{livre < -0.004 ? "Sem folga até o fim do mês" : <><V v={porDiaAgora} /> por dia <span className="cv-ate">{hojeM.entra ? `até o dinheiro cair (dia ${hojeM.entra})` : "até o fim"}</span></>}</div>}
+            <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}>
+              {vazia ? (
+                <ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero>
+              ) : (
+                /* tocou no número, a conta dele aparece (o desenho do painel não muda) */
+                <Folha titulo="Livre no mês" classeFolha="explica" className="cv-toque" gatilho={<ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero>}>
+                  <p>É o que sobra para gastar em {nomeMin}, depois das contas e do que é para guardar.</p>
+                  <div className="folha-info num">
+                    <div><span className="muted">Entra no mês</span><V v={m.ganhos} /></div>
+                    <div><span className="muted">Contas e gastos</span><span>− <V v={m.contas} /></span></div>
+                    <div><span className="muted">{m.comeco ? "Guardado" : "Para guardar"}</span><span>− <V v={reserva} /></span></div>
+                    <div><b>Livre no mês</b><b><V v={livre} /></b></div>
+                  </div>
+                  <p className="muted">
+                    Não é o dinheiro que está no banco hoje: esta conta já inclui o que ainda vai cair{m.aReceber > 0.004 ? <> (<V v={m.aReceber} /> a receber)</> : null} e as contas que ainda vão vencer.
+                    {projecao ? " O dinheiro de verdade na conta, dia a dia, fica em “Saldo até o fim do mês”, mais abaixo. Por isso os dois números podem ser bem diferentes." : ""}
+                  </p>
+                </Folha>
+              )}
+            </div>
+            {dias > 0 && vazia && (
+              <div className="cv-pordia"><AbrirConversa className="cv-toque cv-convite" texto="recebi ">Anote seu primeiro ganho e eu digo quanto dá para gastar por dia <span aria-hidden="true">›</span></AbrirConversa></div>
+            )}
+            {dias > 0 && !vazia && (
+              <div className="cv-pordia num">
+                {livre < -0.004 ? "Sem folga até o fim do mês" : (
+                  <Folha titulo="De onde vem o valor por dia" classeFolha="explica" className="cv-toque" gatilho={<><V v={porDiaAgora} /> por dia <span className="cv-ate">{hojeM.entra ? `até o dinheiro cair (dia ${hojeM.entra})` : "até o fim"}</span></>}>
+                    {hojeM.entra && aperto ? (
+                      <>
+                        <p>
+                          Hoje há <b><V v={Math.max(0, aperto.disponivel)} /></b> na conta para gastar, já tirando as contas que vencem antes de o próximo dinheiro cair.
+                          {" "}Dividindo {aperto.dias === 1 ? "por 1 dia" : `pelos ${aperto.dias} dias`} {aperto.proximoMes ? `até o dinheiro cair, no dia ${aperto.entra} do mês que vem` : aperto.semData ? "até o fim do mês (o ganho que falta não tem dia marcado)" : `até o dia ${aperto.ate}, a véspera de o dinheiro cair`}, dá <b><V v={porDiaAgora} /> por dia</b>.
+                        </p>
+                        <p className="muted">O Livre no mês (<V v={livre} />) conta com dinheiro que ainda não entrou. Até ele cair, só dá para gastar o que já está na conta.</p>
+                        <p className="muted">Se você paga adiantado uma conta que só vence {aperto.proximoMes || aperto.semData ? "depois de o dinheiro cair" : `no dia ${aperto.entra} ou depois`}, este valor diminui: o dinheiro sai da conta agora e sobra menos até lá. Quando o dinheiro cair, o valor sobe de novo.</p>
+                      </>
+                    ) : (
+                      <>
+                        <p>É o Livre no mês (<b><V v={livre} /></b>) dividido {dias === 1 ? "por 1 dia, o de hoje" : `pelos ${dias} dias que faltam em ${nomeMin}, contando hoje`}: <b><V v={porDiaAgora} /> por dia</b>.</p>
+                        <p className="muted">Ele cai na hora a cada gasto que você anota e sobe quando entra um ganho.</p>
+                      </>
+                    )}
+                  </Folha>
+                )}
+              </div>
+            )}
             {m.comeco && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
             <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
             <div className="cv-atalhos">
@@ -591,6 +640,11 @@ export async function MesView({ mes }: { mes: string }) {
             neg={projecao.fim.saldo < 0}
           >
             <div className="sl-graf"><SaldoDias p={projecao} /></div>
+            <p className="sl-explica">
+              É o dinheiro na conta do banco, dia a dia, se você pagar as contas e gastar todo o Livre. Parte do saldo conferido em {ddmm(new Date(projecao.conferidoEm).toLocaleDateString("sv-SE", { timeZone: TIMEZONE }))}.
+              {" "}O Livre no mês é outra conta: o que entra no mês menos as contas e o que é para guardar.
+              {projecao.fim.saldo < -0.004 && livre > 0.004 ? " Se termina abaixo de zero com Livre sobrando, há menos dinheiro no banco do que o anotado aqui: pode faltar anotar um gasto. Confira o saldo de novo." : ""}
+            </p>
           </Secao>
         )}
 
@@ -642,9 +696,9 @@ export async function MesView({ mes }: { mes: string }) {
         </div>
         {(ehAtual || m.porCategoria.length > 0) && (
           <div className="pcol pcol-b">
-        {/* Para onde foi */}
+        {/* Para onde vai */}
         {m.porCategoria.length > 0 && (
-          <Secao className="o-4" fixaNoPc id="mes:categorias" titulo="Para onde foi" sub={m.porCategoria.slice(0, 3).map((g) => g.categoria).join(", ")} valor={<V v={totalCats} />}>
+          <Secao className="o-4" fixaNoPc id="mes:categorias" titulo="Para onde vai" sub={m.porCategoria.slice(0, 3).map((g) => g.categoria).join(", ")} valor={<V v={totalCats} />}>
             {m.porCategoria.map((g) => {
               const lim = doc.limites[g.categoria];
               const r = lim ? g.total / lim : null;
@@ -694,7 +748,7 @@ export async function MesView({ mes }: { mes: string }) {
           <div className="sec hoje3 o-1">
             <AbrirConversa className="h3-toque">
               <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
-              <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : "sem folga hoje"}</small></span>
+              <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : vazia ? "anote um ganho" : "sem folga hoje"}</small></span>
               <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
             </AbrirConversa>
             {hojeM.previsto > 0.004 && <p className="h3-nota">+ <V v={hojeM.previsto} /> que já estava previsto (não conta no de hoje)</p>}

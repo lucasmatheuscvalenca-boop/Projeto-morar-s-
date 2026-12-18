@@ -63,6 +63,7 @@
     --good: #2DBE86;
     --bad: #FF6369;
     --bad-strong: #FF6369;
+    --bad-ink: #1F0A0B;
     --purple: #A48FFF;
     --purple-soft: rgba(143, 117, 255, 0.2);
     --bar-bg: rgba(11, 12, 14, 0.86);
@@ -93,6 +94,7 @@
   --good: #2DBE86;
   --bad: #FF6369;
   --bad-strong: #FF6369;
+  --bad-ink: #1F0A0B;
   --purple: #A48FFF;
   --purple-soft: rgba(143, 117, 255, 0.2);
   --bar-bg: rgba(11, 12, 14, 0.86);

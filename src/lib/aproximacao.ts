@@ -13,6 +13,7 @@ import { fold } from "./text";
 import { usaWhatsapp } from "./usuarios";
 import type { Botao } from "./whatsapp";
 import { avisoNoZap } from "./zapAvisos";
+import { avisoPng } from "./cartaoZap";
 
 export { janelaAberta } from "./zapAvisos";
 
@@ -56,7 +57,12 @@ export async function depoisDaAproximacao(uid: string, valor: number, lugar: str
   if (((await readDoc()).aproxCertos?.[chaveDoLugar(lugar)] ?? 0) >= CERTOS_PARA_CONFIAR) return { billId, whatsapp: false };
   // só com a janela aberta e abaixo da trava do mês (o avisoNoZap confere tudo)
   if (!(await usaWhatsapp(uid))) return { billId, whatsapp: false };
-  return { billId, whatsapp: await avisoNoZap(textoAproximacao(valor, lugar), botoesAproximacao(billId), { naConversa: false }) };
+  return { billId, whatsapp: await avisoNoZap("Está certo?", botoesAproximacao(billId), {
+      naConversa: false,
+      imagem: () => avisoPng({ tag: "APROXIMAÇÃO", titulo: `${money(valor)} em ${lugar}`, corpo: "Anotei este pagamento por aproximação." }),
+      semImagem: textoAproximacao(valor, lugar),
+    }),
+  };
 }
 
 /** "32,50", "foi na Farmácia", "32,50 na Farmácia São João", "o valor é 32,50": o valor e/ou o lugar certo. */

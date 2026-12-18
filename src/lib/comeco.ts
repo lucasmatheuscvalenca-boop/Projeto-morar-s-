@@ -66,3 +66,8 @@ export function comecoAtivo(d: Pick<Doc, "extrato" | "recurring" | "revisaoExtra
 export function proximoPasso(d: Parameters<typeof passosDoComeco>[0]): PassoComeco | null {
   return passosDoComeco(d).find((p) => !p.ok) ?? null;
 }
+
+/** Conta sem nada anotado ainda: nenhum ganho (os automáticos não contam), nenhuma conta fixa e nenhum gasto. */
+export function contaVazia(d: { incomes: { auto?: boolean }[]; recurring: unknown[]; bills: unknown[] }): boolean {
+  return !d.incomes.some((i) => !i.auto) && d.recurring.length === 0 && d.bills.length === 0;
+}

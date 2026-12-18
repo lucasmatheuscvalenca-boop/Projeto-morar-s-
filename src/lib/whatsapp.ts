@@ -186,12 +186,12 @@ export interface Botao {
   titulo: string;
 }
 
-export type Cabecalho = { tipo: "video" | "image"; link: string } | { tipo: "text"; texto: string };
+export type Cabecalho = { tipo: "video" | "image"; link: string } | { tipo: "image"; id: string } | { tipo: "text"; texto: string };
 
 /** Mensagem com até 3 botões embaixo (e, se quiser, um vídeo ou imagem em cima). */
 export async function sendButtons(cfg: WaEffective, to: string, texto: string, botoes: Botao[], extra: { cabecalho?: Cabecalho; rodape?: string } = {}): Promise<boolean> {
   const h = extra.cabecalho;
-  const header = !h ? undefined : h.tipo === "text" ? { type: "text", text: h.texto.slice(0, 60) } : { type: h.tipo, [h.tipo]: { link: h.link } };
+  const header = !h ? undefined : h.tipo === "text" ? { type: "text", text: h.texto.slice(0, 60) } : { type: h.tipo, [h.tipo]: "id" in h ? { id: h.id } : { link: h.link } };
   return enviar(cfg, to, {
     type: "interactive",
     interactive: {

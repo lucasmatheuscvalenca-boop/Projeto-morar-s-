@@ -65,7 +65,7 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
       </section>
 
       <section className="rel-bloco">
-        <h2>Para onde foi</h2>
+        <h2>Para onde vai</h2>
         <table className="rel-tab num">
           <thead><tr><th>Categoria</th><th className="r">Total</th><th className="r">Do total</th><th className="r">Limite</th></tr></thead>
           <tbody>

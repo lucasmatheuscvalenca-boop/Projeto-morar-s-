@@ -1107,7 +1107,7 @@ span.tick { cursor: default; }
 
 /* ───── Computador: o mês em painel (jeito A) — faixa com os números lado a lado, seções abertas em colunas ───── */
 .cv-cols, .cv-pordia { display: none; }
-/* celular: a mesma ordem de sempre (Hoje, Contas, Ganhos, Para onde foi, Cartão, Guardado) */
+/* celular: a mesma ordem de sempre (Hoje, Contas, Ganhos, Para onde vai, Cartão, Guardado) */
 .painel-secoes { display: flex; flex-direction: column; }
 .pcol { display: contents; }
 .o-1 { order: 1; } .o-2 { order: 2; } .o-3 { order: 3; } .o-4 { order: 4; } .o-5 { order: 5; } .o-6 { order: 6; } .o-7 { order: 7; }

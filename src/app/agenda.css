@@ -15,7 +15,8 @@
 .ag-resumo b { display: block; font-size: 15.5px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1100px) {
   .faixa .ag-resumo div { background: rgba(255, 255, 255, 0.14); border: 0; }
-  .faixa .ag-resumo small { color: var(--faixa-apoio); }
+  /* sobre o bloco mais claro da faixa, o apoio (78%) ficava em 3,7:1; com a tinta cheia passa de 4,5:1 */
+  .faixa .ag-resumo small { color: var(--faixa-ink); }
   .faixa .ag-resumo b { color: var(--faixa-ink); }
 }
 @media (min-width: 1101px) { .ag-resumo { max-width: 560px; margin: 0 0 16px; } }

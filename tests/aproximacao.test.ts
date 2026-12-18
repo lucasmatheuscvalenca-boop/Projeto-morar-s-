@@ -179,7 +179,15 @@ test("depois de 3 \"Certo\" seguidos no mesmo lugar, para de perguntar ali; corr
   const fetchAntes = globalThis.fetch;
   process.env.WHATSAPP_TOKEN = "token-de-teste";
   process.env.WHATSAPP_PHONE_NUMBER_ID = "123";
-  globalThis.fetch = (async () => { enviados++; return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 }); }) as typeof fetch;
+  // a confirmação vai em card: primeiro sobe a imagem, depois manda uma mensagem só, com a imagem no topo e os botões
+  let comImagem = 0;
+  globalThis.fetch = (async (url: unknown, init: { body: unknown }) => {
+    if (String(url).endsWith("/media")) return new Response(JSON.stringify({ id: "midia-1" }), { status: 200 });
+    enviados++;
+    const corpo = JSON.parse(String(init.body));
+    if (corpo.interactive?.header?.image?.id === "midia-1" && corpo.interactive.action.buttons.length === 3) comImagem++;
+    return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 });
+  }) as typeof fetch;
   try {
     await comUsuario(ADMIN, async () => {
       await mutate((d) => {
@@ -195,6 +203,7 @@ test("depois de 3 \"Certo\" seguidos no mesmo lugar, para de perguntar ali; corr
         else assert.doesNotMatch(ok.reply, /não pergunto mais/);
       }
       assert.equal(enviados, 3);
+      assert.equal(comImagem, 3, "as três confirmações foram em card com os botões");
       // 4ª vez no mesmo lugar: anota e não pergunta; em outro lugar, pergunta
       const quarta = await pagar(ADMIN, 20, "padaria  sol");
       assert.ok(quarta.conf.billId);

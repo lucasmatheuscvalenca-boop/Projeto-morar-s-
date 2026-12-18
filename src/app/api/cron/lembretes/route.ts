@@ -8,6 +8,7 @@ import { registrarErro } from "@/lib/erros";
 import { pushAll } from "@/lib/push";
 import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
 import { rodarResumoZap, type ResultadoResumo } from "@/lib/resumoZap";
+import { rodarRetro } from "@/lib/retro";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -60,6 +61,8 @@ async function handle(req: NextRequest) {
     });
     resumos.push(resumo);
     if (forcar) continue;
+    // em janeiro, a retrospectiva do ano que acabou (uma vez)
+    await comUsuario(uid, () => juntarLeituras(() => rodarRetro({ hoje, hora: horaOk, simular }))).catch((e) => void registrarErro("retrospectiva do ano", e));
     // os lembretes e avisos vão só no celular
     rs.push(
       await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular }))).catch((e) => {

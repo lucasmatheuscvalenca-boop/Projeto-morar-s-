@@ -1,0 +1,107 @@
+// A retrospectiva do ano: um cartão em imagem, nos primeiros dias de janeiro, com o ano que passou.
+// Só com o que a pessoa anotou e em tom gentil: mostra o que entrou, o que saiu, o que ficou guardado e para onde
+// mais foi. Não compara com ninguém e não julga gasto nenhum.
+// No WhatsApp vai só com a janela de 24 horas aberta (uma vez); no celular chega uma notificação (uma vez).
+import { retroPng } from "./cartaoZap";
+import { hourIn, monthName, todayISO } from "./dates";
+import { computeResumo, type Computed, type Settings } from "./finance";
+import { contaNova } from "./lembretes";
+import { money } from "./money";
+import { pushAll } from "./push";
+import { getComputed } from "./repo";
+import { mutate, readDoc, trimTail } from "./store";
+import { avisoNoZap, janelaAberta } from "./zapAvisos";
+
+export interface RetroDados {
+  ano: number;
+  /** os meses do ano com alguma coisa anotada */
+  meses: number;
+  entrou: number;
+  saiu: number;
+  guardado: number;
+  /** para onde mais foi (até 3) */
+  cats: { cat: string; valor: number }[];
+  /** o mês em que mais guardou (null se não guardou em nenhum) */
+  melhorMes: string | null;
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** O ano de quem está usando. Null com menos de 2 meses anotados: ainda não tem ano para contar. */
+export function dadosRetro(c: Computed, s: Settings, ano: number): RetroDados | null {
+  const doAno = c.months.filter((m) => m.key.startsWith(`${ano}-`));
+  const linhas = computeResumo(doAno, s).linhas.filter((l) => l.status !== "futuro" && (l.ganhos > 0.004 || l.contas > 0.004));
+  if (linhas.length < 2) return null;
+  const cats = new Map<string, number>();
+  for (const m of doAno) if (linhas.some((l) => l.key === m.key)) for (const g of m.porCategoria) cats.set(g.categoria, (cats.get(g.categoria) ?? 0) + g.total);
+  const melhor = [...linhas].sort((a, b) => b.guardado - a.guardado)[0];
+  return {
+    ano,
+    meses: linhas.length,
+    entrou: r2(linhas.reduce((a, l) => a + l.ganhos - l.saldoRepassado, 0)),
+    saiu: r2(linhas.reduce((a, l) => a + l.contas, 0)),
+    guardado: r2(linhas.reduce((a, l) => a + l.guardado, 0)),
+    cats: [...cats.entries()].filter(([, v]) => v > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([cat, valor]) => ({ cat, valor: r2(valor) })),
+    melhorMes: melhor && melhor.guardado > 0.004 ? monthName(melhor.key) : null,
+  };
+}
+
+/** A frase principal: o que ficou guardado ou, sem nada guardado, o tempo acompanhando. */
+export function tituloRetro(r: RetroDados): string {
+  return r.guardado > 0.004 ? `Você guardou ${money(r.guardado)} em ${r.ano}` : `Você acompanhou o seu dinheiro por ${r.meses} meses em ${r.ano}`;
+}
+
+export function textoRetro(r: RetroDados): string {
+  const linhas = [`*Seu ${r.ano}*`, tituloRetro(r) + ".", `Entrou ${money(r.entrou)} e saiu ${money(r.saiu)}.`];
+  if (r.cats.length) linhas.push(`Para onde mais foi: ${r.cats.map((x) => `${x.cat} (${money(x.valor)})`).join(", ")}.`);
+  if (r.melhorMes) linhas.push(`O mês em que você mais guardou: ${r.melhorMes.toLowerCase()}.`);
+  linhas.push(`Em ${r.ano + 1} eu sigo com você.`);
+  return linhas.join("\n");
+}
+
+/** Quando vai: de 1 a 15 de janeiro, das 9h às 21h, sobre o ano que acabou. */
+export function anoDaRetro(hoje: string, hora: number): number | null {
+  const [a, m, d] = hoje.split("-").map(Number);
+  return m === 1 && d <= 15 && hora >= 9 && hora < 21 ? a - 1 : null;
+}
+
+export async function retroDeHoje(ano: number, hoje: string = todayISO()): Promise<RetroDados | null> {
+  const { c, ds } = await getComputed(hoje);
+  return dadosRetro(c, ds.settings, ano);
+}
+
+/** Roda junto com os lembretes, para cada pessoa. Cada caminho (WhatsApp e notificação) vai uma vez só. */
+export async function rodarRetro(opts: { hoje?: string; hora?: number; simular?: boolean } = {}): Promise<string> {
+  const hoje = opts.hoje ?? todayISO();
+  const ano = anoDaRetro(hoje, opts.hora ?? hourIn());
+  if (ano == null) return "fora da época";
+  const doc = await readDoc();
+  const kZap = `retro:zap:${ano}`;
+  const kPush = `retro:push:${ano}`;
+  if (doc.sent.includes(kZap) && doc.sent.includes(kPush)) return "já mandado";
+  if (contaNova(doc)) return "conta nova";
+  const r = await retroDeHoje(ano, hoje);
+  if (!r) return "menos de 2 meses anotados";
+  if (opts.simular) return "simulação (nada enviado)";
+  // marca antes de mandar (duas rodadas ao mesmo tempo não mandam duas vezes) e solta a marca se não foi
+  const pegar = (k: string) =>
+    mutate((d) => {
+      if (d.sent.includes(k)) return false;
+      d.sent = trimTail([...d.sent, k], 500);
+      return true;
+    });
+  const soltar = (k: string) =>
+    mutate((d) => {
+      d.sent = d.sent.filter((x) => x !== k);
+    });
+  const foi: string[] = [];
+  if (!doc.sent.includes(kPush) && (await pegar(kPush))) {
+    if ((await pushAll({ title: `Seu ${ano} no Meu Banqueiro`, body: `${tituloRetro(r)}. Toque para ver o seu ano.`, url: "/api/cartao-retro", tag: "retro" }).catch(() => 0)) > 0) foi.push("notificação");
+    else await soltar(kPush);
+  }
+  if (!doc.sent.includes(kZap) && Boolean(doc.whatsapp?.waId) && janelaAberta(doc) && (await pegar(kZap))) {
+    if (await avisoNoZap(`Seu ${ano}`, [], { imagem: () => retroPng(r), semImagem: textoRetro(r) })) foi.push("WhatsApp");
+    else await soltar(kZap);
+  }
+  return foi.length ? `enviado (${foi.join(" e ")})` : "não foi agora";
+}

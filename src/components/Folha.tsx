@@ -11,12 +11,15 @@ export function Folha({
   className,
   children,
   rotulo,
+  classeFolha,
 }: {
   titulo: string;
   gatilho: ReactNode;
   className?: string;
   children: ReactNode;
   rotulo?: string;
+  /** uma classe a mais na folha (a explicação de um número usa "explica": letra de texto, não a do número) */
+  classeFolha?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   return (
@@ -26,7 +29,7 @@ export function Folha({
       </button>
       <dialog
         ref={ref}
-        className="folha"
+        className={classeFolha ? `folha ${classeFolha}` : "folha"}
         aria-label={titulo}
         onClick={(e) => {
           if (e.target === ref.current) ref.current?.close();

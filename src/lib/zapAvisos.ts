@@ -55,7 +55,8 @@ export async function avisoNoZap(
     if (o.imagem) {
       try {
         const id = await uploadMedia(cfg, await o.imagem(), "image/png", "cartao.png");
-        ok = await sendImage(cfg, to, id, texto);
+        // com botões: a imagem vai no topo da própria mensagem de botões (uma mensagem só)
+        ok = botoes.length ? await sendButtons(cfg, to, texto, botoes.slice(0, 3), { cabecalho: { tipo: "image", id } }) : await sendImage(cfg, to, id, texto);
       } catch (e) {
         await registrarErro("aviso no WhatsApp: imagem", e);
       }
