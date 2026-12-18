@@ -87,12 +87,31 @@ test("gasto de hoje: o limite do dia fica fixo e o por dia cai", async () => {
   assert.equal(h.porDia, 33.75);
 });
 
-test("sem conferência com o banco, ou com dinheiro de sobra na conta, nada muda", async () => {
+test("com dinheiro de sobra na conta, nada muda", async () => {
   const { apertoDoMes } = await import("../src/lib/projecao");
-  const semConf = await pessoa("fabi", null);
-  assert.equal(apertoDoMes(semConf.c, semConf.m, semConf.d, HOJE), null);
   const folgado = await pessoa("gil", 6000);
   assert.equal(apertoDoMes(folgado.c, folgado.m, folgado.d, HOJE), null);
+});
+
+test("sem conferência com o banco: parte do que já entrou, menos o que saiu e a parte de guardar de cada valor", async () => {
+  const { apertoDoMes, projecaoSaldo } = await import("../src/lib/projecao");
+  const { hojeDoMes } = await import("../src/lib/diaADia");
+  // entrou 2.000, saiu 1.500 de aluguel; a meta de guardar (30%) separa 600 dos 2.000: não sobra para o dia a dia
+  const semFolga = await pessoa("fabi", null);
+  assert.equal(apertoDoMes(semFolga.c, semFolga.m, semFolga.d, HOJE)!.porDia, 0);
+  // com a meta em 10%: 2.000 - 1.500 - 200 = 300 para 8 dias, até o dia 15
+  const p = await pessoa("ivo", null, (d) => { d.settings.metaGuardar = 0.1; });
+  const ap = apertoDoMes(p.c, p.m, p.d, HOJE)!;
+  assert.deepEqual({ porDia: ap.porDia, disponivel: ap.disponivel, entra: ap.entra, dias: ap.dias }, { porDia: 37.5, disponivel: 300, entra: 15, dias: 8 });
+  assert.equal(hojeDoMes(p.m, HOJE, undefined, ap).porDia, 37.5);
+  // a previsão do saldo dia a dia continua precisando da conferência com o banco
+  assert.equal(projecaoSaldo(p.c, p.m, p.d, HOJE), null);
+});
+
+test("sem conferência e sem nada marcado como recebido no mês: vale o livre do mês", async () => {
+  const { apertoDoMes } = await import("../src/lib/projecao");
+  const p = await pessoa("jade", null, (d) => { for (const i of d.incomes) if (i.descricao === "Salário") i.status = "Pendente"; });
+  assert.equal(apertoDoMes(p.c, p.m, p.d, HOJE), null);
 });
 
 test("as mensagens: hoje, resumo e o aviso da manhã falam até o dinheiro cair", async () => {

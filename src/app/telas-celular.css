@@ -339,7 +339,7 @@ input[type="date"].input { min-width: 0; }
 
 /* Resumo: "Para onde vai o seu dinheiro" (a rosca do mês ou da média, com a comparação) */
 .po { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 14px 16px 14px; }
-.po-pc { margin-bottom: 10px; }
+.po-pc { margin-bottom: 14px; }
 .po { container-type: inline-size; }
 @container (min-width: 640px) {
   .po-corpo { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: center; }

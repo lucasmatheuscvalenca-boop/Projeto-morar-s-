@@ -10,7 +10,7 @@ import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from
 import { datasNoMes, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
-import { saldoDeHoje } from "./saldo";
+import { saldoDeHoje, saldoPeloAnotado } from "./saldo";
 import type { Doc } from "./store";
 
 export interface DiaSaldo {
@@ -55,11 +55,20 @@ export interface Projecao {
 type DocSaldo = Pick<Doc, "saldos" | "settings" | "emprestimos">;
 
 /** O saldo de hoje e o que entra e sai em cada dia que falta (null sem conferência com o banco). */
-function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string) {
-  if (m.key !== monthKeyOf(hoje) || !doc.saldos.length) return null;
+function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar = false) {
+  if (m.key !== monthKeyOf(hoje)) return null;
   const comeco = doc.settings.comecoEm && /^\d{4}-\d{2}/.test(doc.settings.comecoEm) ? doc.settings.comecoEm.slice(0, 7) : null;
-  // o saldo de hoje parte do que o banco mostrou na última conferência (não do que o app esperava)
-  const base = saldoDeHoje(doc, c, comeco);
+  let base: number | null;
+  if (doc.saldos.length) {
+    // o saldo de hoje parte do que o banco mostrou na última conferência (não do que o app esperava)
+    base = saldoDeHoje(doc, c, comeco);
+  } else {
+    // sem conferência: o que já entrou menos o que saiu, pelo anotado, e separando de cada valor recebido a parte
+    // de guardar. Só quando algo já foi marcado como recebido neste mês (sem isso não há de onde partir).
+    if (!estimar || m.recebido < 0.005) return null;
+    const parte = m.comeco || m.ganhos < 0.005 ? 0 : Math.max(0, (m.guardadoPrevisto / m.ganhos) * m.recebido - (m.guardado ?? 0));
+    base = r2(saldoPeloAnotado(doc, c, comeco) - parte);
+  }
   if (base == null) return null;
   const { y, m: mo, d: hojeDia } = parseISO(hoje);
   const ultimo = daysInMonth(y, mo);
@@ -143,9 +152,12 @@ function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<ty
   return { porDia: r2(porDia), disponivel: r2(disponivel), ate: entra - 1, entra, dias };
 }
 
-/** Até o próximo dinheiro cair, quanto dá por dia com o que está na conta (null se não aperta ou sem conferência). */
+/**
+ * Até o próximo dinheiro cair, quanto dá por dia com o que está na conta (null se não aperta). Com conferência, parte
+ * do saldo do banco; sem ela, do que foi anotado como recebido, pago e guardado.
+ */
 export function apertoDoMes(c: Computed, m: MonthView, doc: DocSaldo, hoje: string): Aperto | null {
-  const b = montar(c, m, doc, hoje);
+  const b = montar(c, m, doc, hoje, true);
   return b ? calcularAperto(m, hoje, b) : null;
 }
 

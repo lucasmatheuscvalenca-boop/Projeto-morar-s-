@@ -81,6 +81,12 @@ function jaNoSaldoDoBanco(c: Computed, em: string): number {
   return r2(total);
 }
 
+/** Sem conferência com o banco: o que deve estar na conta só pelo que foi anotado (recebido menos pago e guardado). */
+export function saldoPeloAnotado(doc: Pick<Doc, "emprestimos">, c: Computed, comeco: string | null = null): number {
+  const t = totaisComEmprestimos(doc, c, comeco);
+  return r2(t.recebido - t.pago - t.guardado);
+}
+
 /** O saldo da conta hoje, a partir do que o banco mostrou na última conferência e do que mudou desde então. */
 export function saldoDeHoje(doc: Pick<Doc, "saldos" | "emprestimos">, c: Computed, comeco: string | null = null): number | null {
   const ant = doc.saldos[doc.saldos.length - 1];

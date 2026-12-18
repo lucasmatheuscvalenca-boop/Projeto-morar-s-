@@ -61,3 +61,4 @@ Atualizado em: 17/12/2026
 - [x] 16/12: agentes automáticos criados. O Vigia diário e o Design semanal ficam pausados (o Lucas pede quando quiser); seguem ligados: Pendências (sexta), Mudanças de fora (dia 1) e Custos e proteção (dia 3).
 - [x] 18/12: Resumo ganhou "Para onde vai o seu dinheiro" (rosca por mês, média e comparação com o mês anterior), no lugar de "Para onde foi" e "Categorias mês a mês".
 - [x] 18/12: "Para onde vai o seu dinheiro" ajustado: rosca ao lado da lista em tela larga, "Média" só com dois meses fechados, "O resto" sem comparação, fatura do cartão em violeta. Conferido em 6 tamanhos de tela.
+- [x] 18/12: Resumo sem o gráfico "Livre dia a dia" (fica só "Para onde vai o seu dinheiro", que abre a tela no computador). O "por dia até o dinheiro cair" passou a valer também sem saldo do banco: parte do que já entrou, menos o que saiu e a parte de guardar.

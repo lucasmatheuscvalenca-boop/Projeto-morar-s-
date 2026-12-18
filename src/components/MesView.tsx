@@ -43,7 +43,7 @@ import { Grande } from "./Grande";
 import { catsDe } from "@/lib/categorias";
 import { Somar } from "./Somar";
 import { SaldoDias } from "./SaldoDias";
-import { projecaoSaldo } from "@/lib/projecao";
+import { apertoDoMes, projecaoSaldo } from "@/lib/projecao";
 import { abertos, emAberto } from "@/lib/emprestimos";
 
 const MES = (label: string) => label.split(" ")[0];
@@ -160,8 +160,8 @@ export async function MesView({ mes }: { mes: string }) {
   // Hoje: o gasto de hoje e quanto dá para gastar por dia até o fim do mês. O limite de hoje é fixo no dia
   // (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim" é o livre de agora dividido pelos
   // mesmos dias: cai na hora a cada gasto. A conta é a mesma do WhatsApp (hojeDoMes).
-  // até o próximo dinheiro cair, o valor do dia vem do que está na conta (precisa de uma conferência com o banco)
-  const hojeM = hojeDoMes(m, hoje, undefined, projecao?.aperto);
+  // até o próximo dinheiro cair, o valor do dia vem do que está na conta (do saldo do banco ou, sem conferência, do que foi anotado)
+  const hojeM = hojeDoMes(m, hoje, undefined, projecao ? projecao.aperto : ehAtual ? apertoDoMes(c, m, doc, hoje) : null);
   const gastosHoje = hojeM.itens;
   const gastoHoje = hojeM.gasto;
   const dias = hojeM.dias;

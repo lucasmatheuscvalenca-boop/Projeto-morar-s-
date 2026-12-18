@@ -11,20 +11,19 @@ import { Valor } from "@/components/Valor";
 import { computeResumo } from "@/lib/finance";
 import { money, numBR, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
-import { DiaADiaLista, GraficoLivre } from "@/components/DiaADia";
-import { diaADia, livreDoMes, serieLivre } from "@/lib/diaADia";
+import { DiaADiaLista } from "@/components/DiaADia";
+import { diaADia } from "@/lib/diaADia";
 import { monthKeyOf, monthName, todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 const V = ({ v }: { v: number | null }) => <Valor texto={money(v, { dash: true })} />;
 
-/** Aba Resumo: o que já aconteceu. O livre do mês no topo e o resto em linhas que abrem no lugar. */
+/** Aba Resumo: o que já aconteceu. Para onde vai o dinheiro no topo e o resto em linhas que abrem no lugar. */
 export default async function ResumoPage() {
   const { doc, ds, c } = await getComputed();
   const hoje = todayISO();
   const atual = c.overview.atual;
-  const livre = atual ? serieLivre(atual, hoje) : null;
   const dd = atual ? diaADia(c, atual, hoje, doc.limites ?? {}) : null;
   const r = computeResumo(c.months, ds.settings);
   const linhas = r.linhas.filter((l) => l.status !== "futuro");
@@ -64,18 +63,15 @@ export default async function ResumoPage() {
         </div>
       )}
 
-      {atual ? (
-        <section className="destaque rs-evol" aria-label="Livre no mês">
-          <div className="d-rot">Livre em {nomeAtual}, dia a dia</div>
-          <div className={`d-num num ${livreDoMes(atual).livre < 0 ? "neg" : ""}`}><Grande v={livreDoMes(atual).livre} /></div>
-          {livre && livre.serie.length > 1 && <GraficoLivre serie={livre.serie} dias={livre.dias} inicial={livreDoMes(atual).inicial} />}
-        </section>
-      ) : (
+      {/* computador e iPad deitado: para onde vai o dinheiro abre a tela */}
+      {po ? (
+        <div className="po-pc"><ParaOndeVai visoes={po.visoes} inicial={po.inicial} /></div>
+      ) : !atual ? (
         <section className="destaque" aria-label="Guardado">
           <div className="d-rot">Guardado até agora</div>
           <div className="d-num num"><Grande v={r.acumulado} /></div>
         </section>
-      )}
+      ) : null}
 
       <div className="secoes painel-secoes">
         {atual && dd && dd.grupos.length > 0 && (
@@ -104,7 +100,6 @@ export default async function ResumoPage() {
         </div>
 
         <div className="pcol pcol-c">
-        {po && <div className="po-pc"><ParaOndeVai visoes={po.visoes} inicial={po.inicial} /></div>}
         <SecaoLink href={`/relatorio/${atual?.key ?? linhas[linhas.length - 1]?.key ?? ""}`} titulo="Relatório do mês" sub="para salvar em PDF ou baixar a planilha" />
         <Secao id="resumo:meses" fixaNoPc titulo="Mês a mês" sub={periodo || "ganhos, contas e guardado"} valor={<V v={total.guardado} />}>
           <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />

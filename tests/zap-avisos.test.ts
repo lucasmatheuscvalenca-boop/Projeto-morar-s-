@@ -200,7 +200,7 @@ test("fechamento da semana: cartão em imagem na sexta, de sábado a sexta, um p
         const conversa = (await readDoc()).conversa.at(-1)!.texto;
         assert.match(conversa, /^📅 \*Sua semana\* · 28\/11 a 04\/12\n3 gastos: \*R\$ 150,00\*\nMais em: Mercado R\$ 80,00/);
         assert.match(conversa, /R\$ 90,00 a mais que a semana anterior\./);
-        assert.match(conversa, /Livre no mês: R\$ [\d.,]+ · R\$ [\d.,]+ por dia até o fim/);
+        assert.match(conversa, /Livre no mês: R\$ [\d.,]+ · R\$ [\d.,]+ por dia até (o fim|o dinheiro cair \(dia 5\))/);
 
         // um por semana; a prévia de Ajustes é a mesma legenda
         assert.equal((await rodarResumoZap({ hoje: "2026-12-04", hora: 23, minuto: 5 })).motivo, "já mandado");
