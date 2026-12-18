@@ -19,6 +19,7 @@ import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, 
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
+import { avisarRitmo } from "./ritmo";
 import { conferirSaldo } from "./saldo";
 import { exemploDeReceber, perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
@@ -2256,6 +2257,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   if (out.changed && out.fm) {
     const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
     for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
+  }
+  // passou do valor do dia: o puxão de orelha, uma vez por dia (notificação, e WhatsApp com a janela aberta)
+  if (out.changed && out.fm?.key === monthKeyOf(today)) {
+    const ritmo = await avisarRitmo(today, opts.source).catch(() => null);
+    if (ritmo) out.lines.push(`Atenção: ${ritmo}`);
   }
   if (posMarcar) {
     const pagas = await posMarcar();

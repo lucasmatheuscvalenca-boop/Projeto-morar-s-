@@ -62,3 +62,4 @@ Atualizado em: 17/12/2026
 - [x] 18/12: Resumo ganhou "Para onde vai o seu dinheiro" (rosca por mês, média e comparação com o mês anterior), no lugar de "Para onde foi" e "Categorias mês a mês".
 - [x] 18/12: "Para onde vai o seu dinheiro" ajustado: rosca ao lado da lista em tela larga, "Média" só com dois meses fechados, "O resto" sem comparação, fatura do cartão em violeta. Conferido em 6 tamanhos de tela.
 - [x] 18/12: Resumo sem o gráfico "Livre dia a dia" (fica só "Para onde vai o seu dinheiro", que abre a tela no computador). O "por dia até o dinheiro cair" passou a valer também sem saldo do banco: parte do que já entrou, menos o que saiu e a parte de guardar.
+- [x] 18/12: avisos de ritmo: puxão de orelha quando o gasto de hoje passa do valor do dia (uma vez por dia, na notificação e, com a janela aberta, no WhatsApp) e elogio no fechamento do dia (no WhatsApp, no máximo a cada 3 dias).

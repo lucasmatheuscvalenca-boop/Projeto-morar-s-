@@ -17,6 +17,7 @@ import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
 import { usaWhatsapp } from "./usuarios";
+import { elogioDoDia } from "./ritmo";
 
 export const JANELAS = [6, 8, 10, 12, 14, 16, 18, 20, 22];
 const POUCAS = [12, 18, 22];
@@ -364,6 +365,11 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const logica = janela === abertura ? ABERTURA : janela === ABERTURA ? ABERTURA + 1 : janela;
   const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", semFixo: doc.settings.recebe === "variavel", ds });
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
+  // fechamento com o dia dentro do valor: o elogio entra na notificação e, com a janela aberta, vai no WhatsApp
+  if (l.tipo === "fechamento" && janela === FECHAMENTO && !contaNova(doc)) {
+    const elogio = await elogioDoDia(hoje, n > 0 || doc.atividade.nadaEm === hoje, !opts.simular).catch(() => null);
+    if (elogio) l.payload = { ...l.payload, body: `${l.payload.body} ${elogio}` };
+  }
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   // sem aparelho com notificação não há o que mandar: sai antes de gravar
   if (!doc.push?.length) return { ...base, motivo: "nenhum aparelho com notificação ligada" };
