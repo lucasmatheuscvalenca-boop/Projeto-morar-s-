@@ -1,6 +1,7 @@
 // Com a chave da API do Claude, o app entende mensagens mais livres.
 // Sem chave, com o limite de gasto atingido ou se der erro, usa o leitor próprio (parser.ts).
 
+import type { ParcelaRetrato } from "./retrato";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
@@ -47,6 +48,14 @@ const Acao = z.object({
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
+const SEM_CATEGORIA = "sem_categoria";
+/** O retrato: em cada mês do extrato, os valores de cada classe e categoria, um por lançamento (quem soma é o app). */
+const ResumoMes = z.object({
+  mes: z.string(),
+  classe: z.enum(["gasto", "entrada", "fatura_cartao", "pix_pessoa"]),
+  categoria: z.enum([...CATEGORIAS, SEM_CATEGORIA]),
+  valores: z.array(z.number()),
+});
 // Extrato do banco: lançamentos agrupados por favorecido ou origem (só o que pode ser conta ou ganho do mês)
 const Grupo = z.object({
   nome: z.string(),
@@ -66,6 +75,7 @@ const Extrato = z.object({
     tipo: z.enum(["compra", "conta", "pix_pessoa", "transferencia_propria", "investimento", "fatura_cartao", "entrada"]),
     categoria: z.enum(CATEGORIAS).nullable(),
   })),
+  resumo_meses: z.array(ResumoMes),
 });
 /** Fotos e extratos: o Sonnet lê bem e responde mais rápido (aprovado na auditoria). */
 export const MODELO_LEITURA = "claude-sonnet-5-5";
@@ -75,7 +85,6 @@ export const MODELO_LEITURA = "claude-sonnet-5-5";
  * extrato daqui não tem nenhum: vem numa lista (vazia quando é comprovante) e usa "", 0 e "sem_categoria" no lugar
  * de null. O teste em tests/ai-formato.test.ts confere a conta.
  */
-const SEM_CATEGORIA = "sem_categoria";
 const ExtratoAnexo = z.object({
   banco: z.string(),
   grupos: z.array(Grupo.extend({ parcela_atual: z.number(), parcelas_total: z.number() })),
@@ -84,6 +93,7 @@ const ExtratoAnexo = z.object({
     tipo: z.enum(["compra", "conta", "pix_pessoa", "transferencia_propria", "investimento", "fatura_cartao", "entrada"]),
     categoria: z.enum([...CATEGORIAS, SEM_CATEGORIA]),
   })),
+  resumo_meses: z.array(ResumoMes),
 });
 const SaidaAnexo = z.object({ acoes: z.array(Acao), extrato: z.array(ExtratoAnexo) });
 /** O extrato lido da foto ou do PDF no mesmo formato do extrato colado em texto. */
@@ -93,6 +103,7 @@ function extratoDoAnexo(e: z.infer<typeof ExtratoAnexo> | undefined): z.infer<ty
     banco: e.banco.trim() || null,
     grupos: e.grupos.map((g) => ({ ...g, parcela_atual: g.parcela_atual > 0 ? g.parcela_atual : null, parcelas_total: g.parcelas_total > 0 ? g.parcelas_total : null })),
     lancamentos_do_mes: e.lancamentos_do_mes.map((l) => ({ ...l, categoria: l.categoria === SEM_CATEGORIA ? null : l.categoria })),
+    resumo_meses: e.resumo_meses ?? [],
   };
 }
 /** Os formatos de resposta (exportados para o teste que confere o limite da API). */
@@ -116,7 +127,13 @@ const COMO_LER_EXTRATO =
   "o valor de cada lançamento é o que está escrito nele, nunca o saldo do dia. Em cada compra, a categoria pelo que o lugar é: Alimentação é comida fora " +
   "(restaurante, bar com comida, lanchonete, padaria, iFood, Rappi, delivery, açaí), Mercado é supermercado (Pão de Açúcar, Atacadão, Assaí), e assim por diante; " +
   "null quando não der para saber. Pix recebidos de várias pessoas diferentes (rateio, vaquinha, reembolso de amigos) não são ganho fixo: " +
-  "não junte pessoas diferentes num grupo. Se o extrato não tem esses dias, a lista fica vazia.";
+  "não junte pessoas diferentes num grupo. Se o extrato não tem esses dias, a lista fica vazia. " +
+  "Em resumo_meses, para CADA mês que aparece no extrato (mes no formato AAAA-MM), junte TODOS os lançamentos daquele mês por classe e categoria " +
+  "e liste em valores só os números (positivos), um por lançamento, SEM somar: classe gasto (toda compra e toda conta paga, do dia a dia ou fixa, " +
+  "com a categoria pelo que o lugar é; \"sem_categoria\" quando não der para saber), entrada (dinheiro que entrou de fora: salário, benefício, " +
+  "Pix ou transferência recebida de outra pessoa ou empresa), fatura_cartao (pagamento da fatura do cartão) e pix_pessoa (Pix, TED ou transferência " +
+  "enviada para outra PESSOA); nessas três a categoria é \"sem_categoria\". Dinheiro entre contas da própria pessoa, aplicações e resgates " +
+  "ficam de fora do resumo_meses. Um item para cada combinação de mês, classe e categoria.";
 
 /** Grupos do extrato no formato do app. */
 function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
@@ -134,6 +151,19 @@ function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
     .filter((x) => x.nome && x.ocorrencias.length);
 }
 
+/** O resumo dos meses no formato do app (para o retrato). */
+function resumoDoExtrato(r: z.infer<typeof ResumoMes>[] | undefined): ParcelaRetrato[] {
+  return (r ?? [])
+    .filter((x) => /^\d{4}-\d{2}$/.test(x.mes))
+    .map((x) => ({
+      mes: x.mes,
+      classe: x.classe,
+      ...(x.classe === "gasto" && x.categoria !== SEM_CATEGORIA ? { categoria: x.categoria } : {}),
+      valores: x.valores.filter((v) => Number.isFinite(v) && Math.abs(v) > 0).map((v) => Math.round(Math.abs(v) * 100) / 100),
+    }))
+    .filter((x) => x.valores.length);
+}
+
 function lancamentosDoExtrato(l: z.infer<typeof Extrato>["lancamentos_do_mes"]) {
   return l
     .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.data) && Number.isFinite(x.valor) && Math.abs(x.valor) > 0 && x.descricao.trim())
@@ -141,7 +171,7 @@ function lancamentosDoExtrato(l: z.infer<typeof Extrato>["lancamentos_do_mes"]) 
 }
 
 /** Extrato colado em texto: os grupos (o que se repete) e os lançamentos do mês. */
-export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; model: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; banco: string | null; costUsd: number }> {
+export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; model: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; resumo: ParcelaRetrato[]; banco: string | null; costUsd: number }> {
   // cabe nos 60 segundos da Vercel, com folga para gravar o resultado
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: 50_000, maxRetries: 0 });
   const res = await client.messages.parse({
@@ -153,7 +183,7 @@ export async function aiExtrato(texto: string, today: string, opts: { apiKey: st
   });
   const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
   if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
-  return { grupos: gruposDoExtrato(res.parsed_output.grupos), lancamentos: lancamentosDoExtrato(res.parsed_output.lancamentos_do_mes), banco: res.parsed_output.banco?.trim() || null, costUsd };
+  return { grupos: gruposDoExtrato(res.parsed_output.grupos), lancamentos: lancamentosDoExtrato(res.parsed_output.lancamentos_do_mes), resumo: resumoDoExtrato(res.parsed_output.resumo_meses), banco: res.parsed_output.banco?.trim() || null, costUsd };
 }
 
 export interface AiContext {
@@ -289,7 +319,7 @@ export async function aiParse(
   text: string,
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo },
-): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato>; banco?: string | null }> {
+): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato>; resumo?: ParcelaRetrato[]; banco?: string | null }> {
   // tudo precisa caber nos 60 segundos da Vercel: texto tem 2 tentativas de 24 s; foto e extrato, uma de 50 s
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.anexo ? 50_000 : 24_000, maxRetries: opts.anexo ? 0 : 1 });
   const content: Anthropic.ContentBlockParam[] | string = opts.anexo
@@ -331,7 +361,7 @@ export async function aiParse(
   const extratoLido = opts.anexo ? extratoDoAnexo((out as z.infer<typeof SaidaAnexo>).extrato?.[0]) : null;
   const ext = extratoLido ? gruposDoExtrato(extratoLido.grupos) : [];
   const lancs = extratoLido ? lancamentosDoExtrato(extratoLido.lancamentos_do_mes ?? []) : [];
-  if (ext.length || lancs.length) return { intents: [], costUsd, extrato: ext, lancamentos: lancs, banco: extratoLido?.banco?.trim() || null };
+  if (ext.length || lancs.length) return { intents: [], costUsd, extrato: ext, lancamentos: lancs, resumo: resumoDoExtrato(extratoLido?.resumo_meses), banco: extratoLido?.banco?.trim() || null };
 
   const intents: Intent[] = [];
   for (const a of out.acoes) {

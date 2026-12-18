@@ -3,6 +3,7 @@
 // Sem o Redis configurado, fica no Blob da Vercel (o armazenamento antigo, de onde os dados são trazidos uma vez).
 // No computador (desenvolvimento e testes) fica num arquivo.
 
+import type { RetratoGuardado } from "./retrato";
 import type { AjusteMesesInfo } from "./ajusteMeses";
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as React from "react";
@@ -383,6 +384,8 @@ export interface Doc {
   duvidasExtrato?: { em: string; banco?: string; itens: { n: number; data: string; descricao: string; valor: number; categoria?: string; anotado: string; diaAnotado: number | null }[] };
   /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */
   extrato?: ExtratoLido;
+  /** A média dos gastos por categoria nos meses passados que o extrato mostrou (o card "Seu retrato"). */
+  retrato?: RetratoGuardado;
 }
 
 /** Lançamentos de extrato agrupados por favorecido ou origem. */

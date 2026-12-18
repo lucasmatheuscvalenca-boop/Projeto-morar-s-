@@ -11,6 +11,7 @@ import { marcaDe } from "./marcas";
 import { visualDe } from "./categorias";
 import { ICONES_CAT } from "@/components/CatIcon";
 import type { ResumoDados } from "./resumoMes";
+import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato";
 import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
 
 // As cores do tema escuro do app
@@ -344,5 +345,85 @@ function alturaSemana(s: SemanaDados): number {
 /** O PNG do fechamento da semana. */
 export async function semanaPng(s: SemanaDados): Promise<Buffer> {
   const res = new ImageResponse(<CartaoSemana s={s} />, { width: LARGURA, height: alturaSemana(s), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── o retrato (a média dos meses passados do extrato) em imagem ─────────
+
+const COR_RESTO = "#5A5B63";
+const corDaFatia = (f: RetratoDados["fatias"][number]) => (f.resto ? COR_RESTO : COR_CAT[visualDe(f.nome).cor] ?? COR_CAT.cinza);
+const LINHA_RETRATO = 44;
+
+/** A rosca: cada fatia é um arco do mesmo círculo, com um respiro entre elas. */
+function Rosca({ fatias, tam, esp }: { fatias: RetratoDados["fatias"]; tam: number; esp: number }) {
+  const r = (tam - esp) / 2;
+  const c = 2 * Math.PI * r;
+  const total = Math.max(1, fatias.reduce((s, f) => s + f.valor, 0));
+  let antes = 0;
+  return (
+    <svg width={tam} height={tam} viewBox={`0 0 ${tam} ${tam}`} style={{ flexShrink: 0 }}>
+      <circle cx={tam / 2} cy={tam / 2} r={r} fill="none" stroke={C.linha} strokeWidth={esp} />
+      {fatias.map((f, i) => {
+        const len = (f.valor / total) * c;
+        const el = (
+          <circle key={i} cx={tam / 2} cy={tam / 2} r={r} fill="none" stroke={corDaFatia(f)} strokeWidth={esp}
+            strokeDasharray={`${Math.max(len - (fatias.length > 1 ? 3 : 0), 1)} ${c}`} strokeDashoffset={-antes} transform={`rotate(-90 ${tam / 2} ${tam / 2})`} />
+        );
+        antes += len;
+        return el;
+      })}
+    </svg>
+  );
+}
+
+/** O cartão do retrato: o total em destaque, a rosca com as 4 maiores e o resto, e a faixa do que entra, sai e sobra. */
+function CartaoRetrato({ r }: { r: RetratoDados }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "28px 32px 0", height: 62, flexShrink: 0 }}>
+        <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: C.violeta }}>SEU RETRATO</span>
+        <span style={{ fontSize: 21, lineHeight: "34px", color: C.apagado }}>{`média de ${mesesDoRetrato(r)}`}</span>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", padding: "10px 32px 0", height: 142, flexShrink: 0 }}>
+        <span style={{ fontSize: 23, lineHeight: "32px", color: C.apagado }}>Você gasta em média</span>
+        <span style={{ fontSize: 60, lineHeight: "68px", fontWeight: 600, color: C.texto }}>{reais(r.sai)}</span>
+        <span style={{ fontSize: 23, lineHeight: "32px", color: C.apagado }}>por mês</span>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 32, padding: "0 32px", flexGrow: 1 }}>
+        <Rosca fatias={r.fatias} tam={190} esp={28} />
+        <div style={{ ...MIOLO }}>
+          {r.fatias.map((f, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, height: LINHA_RETRATO }}>
+              <div style={{ display: "flex", width: 16, height: 16, borderRadius: 8, background: corDaFatia(f), flexShrink: 0 }} />
+              <span style={{ ...UMA_LINHA, flexGrow: 1, flexShrink: 1, flexBasis: 0, fontSize: 24, lineHeight: "32px", color: C.texto }}>{f.nome}</span>
+              <span style={{ fontSize: 24, lineHeight: "32px", fontWeight: 600, color: C.texto, flexShrink: 0 }}>{reais(f.valor)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      {r.fatura ? (
+        <div style={{ display: "flex", padding: "0 32px 18px", height: 78, flexShrink: 0 }}>
+          <span style={{ fontSize: 20, lineHeight: "30px", color: C.apagado }}>{NOTA_FATURA}</span>
+        </div>
+      ) : null}
+      {r.entra ? (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: C.faixa, padding: "0 32px", height: 76, flexShrink: 0 }}>
+          <div style={{ display: "flex", gap: 8, fontSize: 23 }}><span style={{ color: C.apagado }}>Entra</span><span style={{ fontWeight: 600, color: C.verde }}>{reais(r.entra)}</span></div>
+          <div style={{ display: "flex", gap: 8, fontSize: 23 }}><span style={{ color: C.apagado }}>Sai</span><span style={{ fontWeight: 600, color: C.texto }}>{reais(r.sai)}</span></div>
+          <div style={{ display: "flex", gap: 8, fontSize: 23 }}><span style={{ color: C.apagado }}>{r.sobra >= 0 ? "Sobra" : "Falta"}</span><span style={{ fontWeight: 600, color: r.sobra >= 0 ? C.texto : C.vermelho }}>{reais(r.sobra)}</span></div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function alturaRetrato(r: RetratoDados): number {
+  const corpo = Math.max(190, r.fatias.length * LINHA_RETRATO) + 44;
+  return 62 + 142 + corpo + (r.fatura ? 78 : 0) + (r.entra ? 76 : 0);
+}
+
+/** O PNG do retrato. */
+export async function retratoPng(r: RetratoDados): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoRetrato r={r} />, { width: LARGURA, height: alturaRetrato(r), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }

@@ -2,7 +2,8 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng, resumoPng, semanaPng } from "./cartaoZap";
+import { cartaoPng, resumoPng, retratoPng, semanaPng } from "./cartaoZap";
+import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Cabecalho } from "./whatsapp";
@@ -107,7 +108,18 @@ export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult)
     await sendText(cfg, to, `${r.reply}\n${urlDoApp()}${arquivoDoVideo(r.video.id)}`);
     return;
   }
-  await mandarAResposta(cfg, to, r);
+  if (!r.soRetrato) await mandarAResposta(cfg, to, r);
+  if (r.retrato) {
+    // o retrato vai num card em imagem, depois da resposta do extrato (se a imagem falhar, vai o texto)
+    let foi = false;
+    try {
+      const id = await uploadMedia(cfg, await retratoPng(r.retrato), "image/png", "retrato.png");
+      foi = await sendImage(cfg, to, id, legendaRetrato(r.retrato));
+    } catch (e) {
+      await registrarErro("whatsapp: retrato em imagem", e);
+    }
+    if (!foi) await mandarTexto(cfg, to, retratoTexto(r.retrato));
+  }
   if (r.video) await mandarVideoCurto(cfg, to, r.video.id, legendaDaVez(r.video.id)).catch((e) => registrarErro("whatsapp: vídeo curto", e));
 }
 

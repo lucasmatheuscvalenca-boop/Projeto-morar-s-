@@ -1,6 +1,7 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
 import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
+import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
 import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
@@ -119,6 +120,10 @@ export interface RunResult {
   recibos?: Recibo[];
   /** Pedido de resumo: os números para o cartão em imagem do WhatsApp e a legenda dele. */
   resumo?: { dados: ResumoDados; legenda: string };
+  /** O retrato (média dos meses passados do extrato): vai num card em imagem, depois da resposta. */
+  retrato?: RetratoDados;
+  /** A pessoa pediu só o retrato: no WhatsApp vai só o card, sem a resposta em texto antes. */
+  soRetrato?: true;
   /** Pedido do fechamento da semana: os números para o cartão em imagem do WhatsApp e a legenda dele. */
   semana?: { dados: SemanaDados; legenda: string };
   /** Vídeo curto de um assunto para mandar no WhatsApp: pedido pela pessoa, ou o da primeira vez que ela usa o assunto. */
@@ -354,6 +359,8 @@ function listaGastos(xs: { data: string; descricao: string; valor: number; obs?:
   return it.join(", ") + (resto ? ` ${resto}` : "");
 }
 
+/** "meu retrato", "ver meu retrato", "quanto gasto em média" */
+const PEDE_RETRATO = /^(ver |mostra |mostrar |manda |qual e )?(o )?(meu |seu )?(retrato|perfil de gastos?)[\s?!.]*$|^quanto (eu )?gasto (em media|por mes)[\s?!.]*$/;
 const DUV_MESMO = /^(sim|s|isso|e o mesmo|eh o mesmo|sao os mesmos|e mesmo|o mesmo|os mesmos|mesmo|mesmos|ja anotei|ja estava|ja estavam|ok|certo|pode deixar|deixa)[\s!.]*$/;
 const DUV_OUTRO = /^(nao|n|nao e|nao e o mesmo|nao sao|nao sao os mesmos|e outro|sao outros|outro|outros|lanca|lancar|lance|pode lancar|lanca todos|lanca tudo|lanca eles|lanca os dois|lanca os tres)[\s!.]*$/;
 /** Resposta às dúvidas do extrato: os números a lançar (vazio = eram os mesmos). null = não é sobre isso. */
@@ -1743,6 +1750,18 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       return { ...ap, intents: [], claude: false };
     }
   }
+  // "meu retrato": a média dos meses passados que o extrato mostrou (no WhatsApp vai o card em imagem)
+  if (!opts.anexo && !opts.intents && PEDE_RETRATO.test(fold(text).replace(/\s+/g, " ").trim())) {
+    const r = retratoDe(doc.retrato, today);
+    const reply = r
+      ? opts.source === "whatsapp" ? legendaRetrato(r) : retratoTexto(r)
+      : "Ainda não tenho o seu retrato. Mande os extratos dos últimos 3 meses do seu banco (PDF, print ou o texto copiado) e eu mostro quanto você gasta em média com cada coisa.";
+    const agora = new Date().toISOString();
+    await mutate((d) => {
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: r ? retratoTexto(r) : reply, at: agora, via: opts.source }], 120);
+    });
+    return { reply: r ? retratoTexto(r) : reply, changed: false, headline: "", intents: [], claude: false, ...(r ? { retrato: r, soRetrato: true as const } : {}) };
+  }
   // conferência do que o extrato cadastrou ("sim" ou "tira o 3"), por até 3 dias
   // lista grande esperando a conferência: "sim" grava, "tira o 2" tira; outra mensagem deixa a lista de lado
   const pend = doc.listaPendente;
@@ -1882,6 +1901,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // Extrato colado em texto: o Claude (ou o leitor próprio) agrupa; o que se repete todo mês vira cadastro
   let gruposExtrato: GrupoExtrato[] | null = null;
   let lancsExtrato: LancamentoExtrato[] = [];
+  /** o que cada mês do extrato mostrou, por categoria (para o retrato); null = tira dos grupos do leitor próprio */
+  let resumoExtrato: ParcelaRetrato[] | null = null;
   /** de qual banco é o extrato (os gastos lançados por ele guardam o banco) */
   let bancoExtrato: string | null = null;
   if (!opts.anexo && !intents && pareceExtrato(text)) {
@@ -1890,6 +1911,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         const r = await aiExtrato(text, today, { apiKey: ai.key, model: MODELO_LEITURA });
         gruposExtrato = r.grupos;
         lancsExtrato = r.lancamentos;
+        resumoExtrato = r.resumo;
         bancoExtrato = r.banco ? nomeBanco(r.banco) : null;
         viaClaude = true;
         await recordUsage(r.costUsd, today);
@@ -1930,6 +1952,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       if (r.extrato?.length || r.lancamentos?.length) {
         gruposExtrato = r.extrato ?? [];
         lancsExtrato = r.lancamentos ?? [];
+        resumoExtrato = r.resumo ?? [];
         bancoExtrato = r.banco ? nomeBanco(r.banco) : null;
         rotulo = opts.anexo?.mime.includes("pdf") ? "Extrato em PDF" : "Print do extrato";
       }
@@ -1991,11 +2014,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   let linhaDuvidasPos = "";
   let linhaRecebidos = "";
   let linhaAvulsos = "";
+  let retratoNovo: RetratoDados | null = null;
   if (gruposExtrato) {
     const grupos = gruposExtrato;
     const agora = new Date().toISOString();
     const prep = await mutate((d) => {
       d.extrato = mesclarExtrato(d.extrato, grupos, agora);
+      // o retrato: guarda o total de cada categoria nos meses do extrato; o card só vai quando a média muda
+      const retratoAntes = JSON.stringify(retratoDe(d.retrato, today));
+      d.retrato = guardarRetrato(d.retrato, resumoExtrato ?? parcelasDosGrupos(grupos, d.regrasCategoria), bancoExtrato, agora);
+      const retratoAgora = retratoDe(d.retrato, today);
+      const retrato = retratoAgora && JSON.stringify(retratoAgora) !== retratoAntes ? retratoAgora : null;
       const meses = mesesLidos(d.extrato);
       const c = computeAll(datasetOf(d), today);
       const cur = c.overview.atual ?? c.months[c.months.length - 1];
@@ -2053,8 +2082,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       // os ganhos que o extrato mostra que já caíram este mês
       // (dinheiro que volta de aplicação ou de outra conta sua não é ganho)
       const recebidos = (d.extrato?.grupos ?? []).filter((g) => g.tipo === "entrada" && !["transferencia_propria", "investimento"].includes(g.natureza) && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)));
-      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, listaGastos: gastos, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), jaAnotados, duvidas: d.duvidasExtrato?.itens ?? [], pagas, naoGasto, recebidos };
+      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, listaGastos: gastos, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), jaAnotados, duvidas: d.duvidasExtrato?.itens ?? [], pagas, naoGasto, recebidos, retrato };
     });
+    retratoNovo = prep.retrato;
     const nomesPix = [...new Set(prep.naoGasto.pix.map((l) => l.descricao))];
     const partesFora = [
       prep.naoGasto.pix.length ? `${money(r2(prep.naoGasto.pix.reduce((s, l) => s + l.valor, 0)))} em Pix para pessoas (${nomesPix.slice(0, 3).join(", ")}${nomesPix.length > 3 ? "…" : ""})` : "",
@@ -2151,9 +2181,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
             ? `Li o extrato de ${listaMeses(prep.meses)}. Para eu achar as contas e os ganhos que se repetem todo mês, mande também os extratos dos meses anteriores (os últimos 3 é o ideal).`
             : `Li os extratos de ${listaMeses(prep.meses)}. ${prep.ja.length ? `O que se repete já estava cadastrado: ${prep.ja.slice(0, 8).join(", ")}.` : "Não achei contas nem ganhos que se repetem todo mês."} Se faltou alguma conta, escreva, por exemplo: *aluguel 1200 dia 5*.`;
       const livreAgora = prep.gastos || linhaAvulsos ? await readDoc().then((d) => { const c = computeAll(datasetOf(d), today); const cur = c.overview.atual ?? c.months[c.months.length - 1]; return cur ? livreTexto(cur, today) : ""; }) : "";
-      const tudo = [reply, extra, livreAgora, linhaDuvidas || (prep.meses.length ? CONFERIR_SALDO : "")].filter(Boolean).join("\n\n");
+      const tudo = [reply, extra, livreAgora, retratoNovo && opts.source !== "whatsapp" ? retratoTexto(retratoNovo) : "", linhaDuvidas || (prep.meses.length ? CONFERIR_SALDO : "")].filter(Boolean).join("\n\n");
       await registrar(tudo);
-      return { reply: tudo, changed: Boolean(prep.gastos || pagas.length || linhaAvulsos), headline: prep.gastos ? `Lançou ${prep.gastos} do extrato` : "", intents: [], claude: viaClaude };
+      return { ...(retratoNovo ? { retrato: retratoNovo } : {}), reply: tudo, changed: Boolean(prep.gastos || pagas.length || linhaAvulsos), headline: prep.gastos ? `Lançou ${prep.gastos} do extrato` : "", intents: [], claude: viaClaude };
     }
     posMarcar = marcarPagas;
     posGastos = linhaGastos;
@@ -2162,6 +2192,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     cabecalho = `Li os extratos de ${listaMeses(prep.meses)} e já montei o que se repete todo mês: entra no seu Mês e no Plano. Os gastos do dia a dia de meses passados eu não lancei.`;
     if (posGastos) cabecalho += ` ${posGastos}`;
     if (prep.ja.length) posfacio = `Já estavam cadastrados: ${prep.ja.slice(0, 8).join(", ")}.`;
+    if (retratoNovo && opts.source !== "whatsapp") posfacio = [posfacio, retratoTexto(retratoNovo)].filter(Boolean).join("\n\n");
     vrDoExtrato = prep.novos.some((i) => i.kind === "ganhoFixo" && Boolean(nomeBeneficio(i.descricao)));
   }
   const lista = intents;
@@ -2273,5 +2304,5 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
     semana = { dados: dadosSem, legenda: `${antes}${legendaSemana(dadosSem)}` };
   }
-  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(semana ? { semana } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(semana ? { semana } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }
