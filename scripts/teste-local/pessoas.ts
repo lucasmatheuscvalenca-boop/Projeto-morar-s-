@@ -81,9 +81,11 @@ const base = await mutateDe(ADMIN, (d) => JSON.parse(JSON.stringify({ months: d.
 await comUsuario(ids.gabi, () => mutate((d) => {
   Object.assign(d, base);
   d.settings = { ...d.settings, perfil: "comissao", comecoEm: "2026-11-01" };
-  d.recurring.push({ conta: "Carro", valor: 2900, inicio: "2027-03-01", parcelas: 24, tipo: "Parcela", dia: 8, categoria: null, id: 5, ordem: 5 } as any);
-  d.recurring.push({ conta: "Geladeira", valor: 240, inicio: "2026-11-01", parcelas: 6, tipo: "Parcela", dia: 18, categoria: null, id: 6, ordem: 6 } as any);
-  d.seq.recurring = 6;
+  // ids depois dos que já existem no exemplo (o exemplo pode ganhar contas novas)
+  const r0 = d.seq.recurring;
+  d.recurring.push({ conta: "Carro", valor: 2900, inicio: "2027-03-01", parcelas: 24, tipo: "Parcela", dia: 8, categoria: null, id: r0 + 1, ordem: r0 + 1 } as any);
+  d.recurring.push({ conta: "Geladeira", valor: 240, inicio: "2026-11-01", parcelas: 6, tipo: "Parcela", dia: 18, categoria: null, id: r0 + 2, ordem: r0 + 2 } as any);
+  d.seq.recurring = r0 + 2;
   d.metas = [
     { id: 1, nome: "Morar só", alvo: 20000, prazo: "2027-06", atual: 14600 },
     { id: 2, nome: "Viagem", alvo: 3000, prazo: "2027-12", atual: 900 },
@@ -124,10 +126,11 @@ if (!calmo) {
       d.bills.push({ id: ++id, month: "2026-12", conta: lugares[i % lugares.length], tipo: "Variável", dia: 1 + (i % 12), valor: 12 + ((i * 37) % 260), pago: true, noCartao: i % 2 === 0, origem: "app", createdAt: new Date().toISOString() } as any);
     }
     d.seq.bill = id;
-    d.recurring.push({ conta: "Notebook", valor: 389.9, inicio: "2026-08-01", parcelas: 10, tipo: "Parcela", dia: 20, categoria: null, id: 5, ordem: 5 } as any);
-    d.recurring.push({ conta: "Plano de saúde", valor: 612, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 7, categoria: null, id: 6, ordem: 6 } as any);
-    d.recurring.push({ conta: "Streaming", valor: 55.9, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 3, categoria: null, id: 7, ordem: 7 } as any);
-    d.seq.recurring = 7;
+    const r0 = d.seq.recurring;
+    d.recurring.push({ conta: "Óculos", valor: 389.9, inicio: "2026-08-01", parcelas: 10, tipo: "Parcela", dia: 20, categoria: null, id: r0 + 1, ordem: r0 + 1 } as any);
+    d.recurring.push({ conta: "Plano de saúde", valor: 612, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 7, categoria: null, id: r0 + 2, ordem: r0 + 2 } as any);
+    d.recurring.push({ conta: "Streaming", valor: 55.9, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 3, categoria: null, id: r0 + 3, ordem: r0 + 3 } as any);
+    d.seq.recurring = r0 + 3;
   }));
   // Lara: valores na casa dos milhões (para ver se algum número estoura a tela)
   await comUsuario(ids.lara, () => mutate((d) => {
