@@ -221,7 +221,7 @@ export async function MesView({ mes }: { mes: string }) {
   const porCat = new Map<string, ItemCat[]>();
   const poe = (cat: string, it: ItemCat) => porCat.set(cat, [...(porCat.get(cat) ?? []), it]);
   for (const r of m.recorrentes) poe(r.cat, { chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? "previsão do cartão" : "conta fixa" });
-  for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: `${b.previsto && !b.pago && b.tipo === "Variável" ? "previsto" : ""}${b.previsto && !b.pago && b.tipo === "Variável" && b.dia ? " · " : ""}${b.dia ? `dia ${b.dia}` : ""}`, b });
+  for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: `${b.previsto && !b.pago && b.tipo === "Variável" ? "previsto" : ""}${b.previsto && !b.pago && b.tipo === "Variável" && b.dia ? " · " : ""}${b.dia ? `dia\u00a0${b.dia}` : ""}`, b });
   for (const b of m.comprasCartao) poe(b.cat, { chave: `c${b.id}`, nome: b.conta, valor: b.valor, sub: `no cartão${b.dia ? ` · dia ${b.dia}` : ""}${b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}`, b });
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
 
@@ -696,7 +696,7 @@ export async function MesView({ mes }: { mes: string }) {
             )}
             {m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
             {m.comprasCartao.map((b) => (
-              <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><MarcaIcon nome={b.conta} cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{[nomeCartao(b.cartaoId), b.dia ? `dia ${b.dia}` : "no mês", b.parcelas && b.parcelas > 1 ? `em ${b.parcelas}x` : ""].filter(Boolean).join(" · ")}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
+              <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><MarcaIcon nome={b.conta} cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{[nomeCartao(b.cartaoId), b.dia ? `dia\u00a0${b.dia}` : "no mês", b.parcelas && b.parcelas > 1 ? `em ${b.parcelas}x` : ""].filter(Boolean).join(" · ")}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
                 <BillEdit b={b} cartoes={cartoes} cats={cats} />
               </Folha>
             ))}

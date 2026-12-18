@@ -68,7 +68,7 @@ function Linha({ x, cats, mesHoje }: { x: LinhaConta<Recurring>; cats: CatsDaPes
         <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} size={34} /></span>
         <span className="cf-nome">
           <b>{r.conta}</b>
-          <small>{partes.join(" · ")}</small>
+          <small>{partes.map((x) => x.replace(/ /g, "\u00a0")).join(" · ")}</small>
           {parcela && estado === "ativa" && (
             <span className="cf-and">
               <span className="cf-barra" aria-hidden="true"><i style={{ width: `${(feitas / r.parcelas!) * 100}%` }} /></span>
