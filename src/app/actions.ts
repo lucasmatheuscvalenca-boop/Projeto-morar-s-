@@ -1088,8 +1088,11 @@ export async function responderAssinaturaAction(f: FormData) {
   const status = str(f, "status");
   // "a:" a assinatura; "subiu:a:...:valor" e "rep:a:...:mês" os avisos de preço que subiu e de cobrança repetida
   if (!/^(a:|subiu:a:|rep:a:)/.test(chave) || chave.length > 120 || (status !== "uso" && status !== "cancelei")) return;
+  // o valor de quando cancelou: o Resumo soma o que deixou de sair (a economia achada do ano)
+  const valor = status === "cancelei" && chave.startsWith("a:") ? parseValorCampo(f.get("valor")) : null;
   await mutate((d) => {
-    const todas = { ...(d.assinaturas ?? {}), [chave]: { status, em: new Date().toISOString() } } as Record<string, { status: "uso" | "cancelei"; em: string }>;
+    const resposta = { status, em: new Date().toISOString(), ...(valor && valor > 0 && valor < 100000 ? { valor } : {}) };
+    const todas = { ...(d.assinaturas ?? {}), [chave]: resposta } as Record<string, { status: "uso" | "cancelei"; em: string; valor?: number }>;
     // guarda as 300 respostas mais novas
     d.assinaturas = Object.fromEntries(Object.entries(todas).sort((a, b) => b[1].em.localeCompare(a[1].em)).slice(0, 300));
   });

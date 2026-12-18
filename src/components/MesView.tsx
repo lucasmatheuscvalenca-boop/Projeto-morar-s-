@@ -10,6 +10,7 @@ import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence
 import { sugestoes } from "@/lib/sugestoes";
 import { assinaturasDoCartao, avisosDeAssinatura, painelDeAssinaturas } from "@/lib/assinaturas";
 import { avisosDoAno } from "@/lib/contasFixas";
+import { achadoParaMostrar, chaveDoAchado, COMO_EVITAR, fraseDoAchado } from "@/lib/economia";
 import { precisaAjuste } from "@/lib/ajusteMeses";
 import { LigarTudoLinha } from "./LigarTudo";
 import { linkDoAtalhoComprovante } from "@/lib/atalho";
@@ -266,6 +267,8 @@ export async function MesView({ mes }: { mes: string }) {
   const totalAssin = assin.reduce((s, a) => s + a.valor, 0);
   // conta de uma vez por ano chegando (60 dias): o susto vira parcela de guardar
   const doAno = ehAtual ? avisosDoAno(ds.recurring, ds.recurringPaid, hoje) : [];
+  // a economia achada do mês que passou (juros, multa, tarifa, anuidade, IOF): só nos primeiros 10 dias
+  const achado = ehAtual ? achadoParaMostrar(c, hoje, doc.sugestoesIgnoradas) : null;
   // assinatura com preço que subiu ou cobrada duas vezes no mês
   const avisoAssin = ehAtual ? avisosDeAssinatura(painelDeAssinaturas(c, ds.recurring, doc.assinaturas ?? {}), doc.assinaturas ?? {}, atual)[0] ?? null : null;
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
@@ -540,6 +543,31 @@ export async function MesView({ mes }: { mes: string }) {
               <form action={pularComecoAction} className="p2-pular"><button className="btn-texto">Já sei usar: tirar os passos</button></form>
             </details>
           )}
+          {achado && (
+            <div className="sug eco">
+              <span className="eco-ic" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></svg>
+              </span>
+              <div className="grow">
+                <b>Achei <V v={achado.total} /> em {monthName(achado.mes).toLowerCase()}</b>
+                <span className="sub">{fraseDoAchado(achado).replace(/R\$ /g, "R$\u00a0")}. Dinheiro que dá para não pagar.</span>
+                <div className="sug-botoes">
+                  <Folha titulo="Como evitar" className="btn small primary" gatilho={<>Como evitar</>}>
+                    <div className="eco-dicas">
+                      {achado.grupos.map((g) => (
+                        <div className="eco-dica" key={g.tipo}>
+                          <b>{g.rotulo}: <V v={g.valor} /></b>
+                          <p>{COMO_EVITAR[g.tipo]}</p>
+                        </div>
+                      ))}
+                      <p className="small muted">Achei nos gastos que você anotou e nos extratos. O total do ano fica no Resumo.</p>
+                    </div>
+                  </Folha>
+                  <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={chaveDoAchado(achado.mes)} /><button className="btn small">Dispensar</button></form>
+                </div>
+              </div>
+            </div>
+          )}
           {doAno.length > 0 && (
             <div className="sug ano">
               <MarcaIcon nome={doAno[0].r.conta} cat={doAno[0].r.categoria ?? categorizarCom(doAno[0].r.conta, cats.regras)} size={34} />
@@ -573,7 +601,7 @@ export async function MesView({ mes }: { mes: string }) {
                 <div className="sug-botoes">
                   <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">{avisoAssin.tipo === "repetida" ? "Já vi" : "Ainda vale"}</button></form>
                   {avisoAssin.tipo === "subiu" && avisoAssin.a.origem === "cartao" && (
-                    <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.a.chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small">Cancelei</button></form>
+                    <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.a.chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={avisoAssin.a.valor} /><button className="btn small">Cancelei</button></form>
                   )}
                   <Link href="/contas" className="btn small">Ver assinaturas</Link>
                 </div>
@@ -592,7 +620,7 @@ export async function MesView({ mes }: { mes: string }) {
                   {assin.length === 1 ? (
                     <>
                       <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">Ainda uso</button></form>
-                      <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small">Cancelei</button></form>
+                      <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={assin[0].valor} /><button className="btn small">Cancelei</button></form>
                     </>
                   ) : (
                     <Folha titulo="Assinaturas no cartão" className="btn small primary" gatilho={<>Ver uma por uma</>}>
@@ -604,7 +632,7 @@ export async function MesView({ mes }: { mes: string }) {
                             <b className="sl-v num"><V v={a.valor} /></b>
                             <div className="assin-bt">
                               <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small">Ainda uso</button></form>
-                              <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small">Cancelei</button></form>
+                              <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={a.valor} /><button className="btn small">Cancelei</button></form>
                             </div>
                           </div>
                         ))}

@@ -226,7 +226,7 @@ test("o Claude também anota o gasto previsto (e manda o dia da semana de hoje)"
   let pedido = "";
   const acao = (o: Record<string, unknown>) => ({
     tipo: "gasto", valor: null, descricao: null, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null,
-    categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, ...o,
+    categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "", ...o,
   });
   globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     pedido = String(init?.body ?? "");

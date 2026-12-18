@@ -28,6 +28,8 @@ export interface SemanaDados {
   entra: number | null;
   /** as contas em aberto de hoje até 3 dias depois */
   contas: { nome: string; valor: number; data: string }[];
+  /** na primeira sexta do mês: a economia achada no mês que passou (uma linha, sem mensagem nova) */
+  economia?: string | null;
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -114,7 +116,7 @@ export function legendaSemana(s: SemanaDados): string {
   const topo = s.n
     ? `Sua semana: *${money(s.total)}* em ${s.n} ${s.n === 1 ? "gasto" : "gastos"}${comp ? ` (${comp.texto})` : ""}.`
     : "Sua semana: nenhum gasto anotado. Faltou algo? Mande agora.";
-  return [topo, contasSemana(s)].filter(Boolean).join("\n");
+  return [topo, contasSemana(s), s.economia].filter(Boolean).join("\n");
 }
 
 /** O fechamento em texto (quando a imagem não vai, e na conversa do app). */
@@ -127,7 +129,7 @@ export function textoSemana(s: SemanaDados): string {
     linhas.push(`Mais em: ${s.cats.slice(0, 3).map((x) => `${x.cat} ${money(x.valor)}`).join(" · ")}`);
     if (comp) linhas.push(`${comp.texto[0].toUpperCase()}${comp.texto.slice(1)}.`);
   }
-  return [linhas.join("\n"), livreLinha(s), contasSemana(s)].filter(Boolean).join("\n\n");
+  return [linhas.join("\n"), livreLinha(s), contasSemana(s), s.economia].filter(Boolean).join("\n\n");
 }
 
 /** A notificação do celular, quando o cartão não pode ir pelo WhatsApp. */

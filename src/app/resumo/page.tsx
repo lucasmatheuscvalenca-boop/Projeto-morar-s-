@@ -10,9 +10,10 @@ import { computeResumo } from "@/lib/finance";
 import { emDoTexto, formatoDaTabela } from "@/lib/larguraNum";
 import { money, pct } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
-import { monthKeyOf, todayISO } from "@/lib/dates";
+import { monthKeyOf, monthName, todayISO } from "@/lib/dates";
 import { contaVazia } from "@/lib/comeco";
 import { AbrirConversa } from "@/components/Gestos";
+import { economiaDoAno } from "@/lib/economia";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,9 @@ export default async function ResumoPage() {
   const periodo = linhas.length ? `${linhas[0].short.split("/")[0].toLowerCase()} a ${linhas[linhas.length - 1].short.split("/")[0].toLowerCase()}` : "";
 
   const vazia = contaVazia(ds);
+  // a economia achada no ano: juros, multa, tarifa, anuidade e IOF dos gastos, e as assinaturas canceladas
+  const eco = economiaDoAno(c, hoje, doc.assinaturas ?? {});
+  const ecoMax = eco ? Math.max(...eco.porMes.map((x) => x.valor)) : 0;
   // a tabela de cada mês: com valores de seis dígitos ou mais, sem centavos; e a letra diminui só o quanto precisa
   // para o número mais comprido caber na coluna (--em: a largura dele em "em"; o CSS faz a conta com a largura da tabela)
   const todosDaTabela = [...linhas.flatMap((l) => [l.ganhos, l.contas, l.guardado]), total.ganhos, total.contas, total.guardado];
@@ -84,6 +88,29 @@ export default async function ResumoPage() {
                   </div>
                 </div>
               </section>
+              {eco && (
+                <section className="rs3-card eco-ano" aria-label="Economia achada no ano">
+                  <h2>Economia achada em {eco.ano}</h2>
+                  <p className="rs3-sub">juros, tarifas e assinaturas que dá para não pagar</p>
+                  <b className="eco-total num"><V v={eco.total} /></b>
+                  <div className="eco-barras" role="img" aria-label={`Mês a mês: ${eco.porMes.filter((x) => x.valor > 0).map((x) => `${monthName(x.mes)} ${money(x.valor)}`).join(", ")}`}>
+                    {eco.porMes.map((x) => (
+                      <span key={x.mes} className={x.mes > mesHoje ? "fut" : ""}>
+                        <i style={{ height: `${ecoMax > 0 ? Math.max(x.valor > 0 ? 8 : 2, (x.valor / ecoMax) * 100) : 2}%` }} />
+                        <small>{monthName(x.mes).charAt(0)}</small>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="eco-fontes">
+                    {eco.fontes.map((f) => (
+                      <div key={f.rotulo}>
+                        <span>{f.rotulo}<small>{f.meses} {f.meses === 1 ? "mês" : "meses"}</small></span>
+                        <b className="num"><V v={f.valor} /></b>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
               {linhas.length > 0 && (
                 <section className="rs3-card rs3-meses" aria-label="Como foi cada mês">
                   <h2>Como foi cada mês</h2>

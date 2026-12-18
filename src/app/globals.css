@@ -1506,3 +1506,20 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .ligar-tudo .lt-lista li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; }
 .ligar-tudo .lt-lista li > span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--fill); font-size: 12px; font-weight: 600; }
 .ligar-tudo .lt-lista li.feito > span { background: var(--good); color: #fff; }
+
+/* Economia achada: o cartão do Mês (começo do mês) e o contador do ano no Resumo */
+.sug.eco .eco-ic { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--good-soft); color: var(--good); }
+.eco-dicas { display: grid; gap: 14px; }
+.eco-dica b { display: block; font-size: 16px; }
+.eco-dica p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
+.eco-ano .eco-total { display: block; font-size: 26px; letter-spacing: -0.01em; line-height: 1.15; color: var(--good); }
+.eco-barras { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; align-items: end; height: 64px; margin: 12px 0 4px; }
+.eco-barras > span { display: grid; grid-template-rows: 1fr auto; height: 100%; gap: 3px; min-width: 0; }
+.eco-barras i { align-self: end; display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: var(--good); opacity: 0.85; }
+.eco-barras .fut i { background: var(--fill); opacity: 1; }
+.eco-barras small { text-align: center; font-size: 11px; color: var(--muted); line-height: 1; }
+.eco-fontes { display: grid; margin-top: 8px; }
+.eco-fontes > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 0.5px solid var(--sep); }
+.eco-fontes span { display: flex; flex-direction: column; min-width: 0; font-size: 15px; }
+.eco-fontes small { font-size: 13px; color: var(--muted); }
+.eco-fontes b { white-space: nowrap; font-size: 15px; font-weight: 600; }

@@ -46,8 +46,9 @@ const Acao = z.object({
   cartao: z.string().nullable(),
   /** compromisso e lembrete: HH:MM (null = sem hora) */
   hora: z.string().nullable(),
-  /** conta_avulsa de um boleto: a linha digitável inteira, como está no papel (null se não tem) */
-  codigo_boleto: z.string().nullable(),
+  /** conta_avulsa de um boleto: a linha digitável inteira, como está no papel ("" se não tem). Texto vazio em vez de
+   *  null de propósito: a API aceita no máximo 16 campos que podem ser null em cada formato. */
+  codigo_boleto: z.string(),
 });
 const Saida = z.object({ acoes: z.array(Acao) });
 
@@ -334,7 +335,7 @@ export async function aiParse(
             "Esta é uma foto ou PDF de comprovante (nota fiscal, cupom, Pix, cartão), de um boleto ou de uma conta (luz, água, internet). " +
             "Se for um BOLETO ou uma CONTA AINDA PARA PAGAR (tem vencimento, código de barras e nenhuma autenticação, carimbo ou comprovante de pagamento), " +
             "use conta_avulsa: \"descricao\" é quem cobra (curto: \"Energia Neoenergia\", \"Condomínio\"), \"valor\" o valor do documento, \"data\" o vencimento (AAAA-MM-DD) " +
-            "e \"codigo_boleto\" a linha digitável inteira, exatamente como está impressa (só os números, pontos e espaços). " +
+            "e \"codigo_boleto\" a linha digitável inteira, exatamente como está impressa (só os números, pontos e espaços). Em qualquer outra ação, \"codigo_boleto\" é \"\" (vazio). " +
             "Se for o comprovante de um boleto já pago, ou qualquer outro comprovante, extraia uma ação: gasto (ou pagar_conta, se for uma conta da lista de contas em aberto). Use o valor TOTAL pago, uma descrição curta " +
             "com o nome do lugar (ex.: \"Supermercado Boa Vista\"), a data do documento se estiver visível e no_cartao = true só se aparecer " +
             "crédito/cartão de crédito. Se não for um comprovante nem um extrato, use desconhecido. " +
@@ -474,7 +475,7 @@ export async function aiParse(
       }
       case "conta_avulsa": {
         // boleto: a linha só vale se os dígitos conferem; o valor e o vencimento do código completam o que faltar
-        const b = a.codigo_boleto ? lerBoleto(a.codigo_boleto, ctx.today) : null;
+        const b = a.codigo_boleto?.trim() ? lerBoleto(a.codigo_boleto, ctx.today) : null;
         const boleto = b?.confere ? b : null;
         const dataOk = validDate(a.data) ?? boleto?.vencimento ?? null;
         const nome = desc || (boleto ? (boleto.banco ? `Boleto ${boleto.banco}` : "Boleto") : "");

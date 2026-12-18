@@ -3,7 +3,8 @@
 // é grátis); com a janela fechada (ou para quem não usa o WhatsApp), chega como notificação no celular.
 // Os outros avisos (contas, lembretes, agenda, limites) ficam só nas notificações do celular.
 import { semanaPng } from "./cartaoZap";
-import { hourIn, TIMEZONE, todayISO, weekday } from "./dates";
+import { economiaDoMes, linhaDoAchado } from "./economia";
+import { addMonths, hourIn, TIMEZONE, todayISO, weekday } from "./dates";
 import { contaNova } from "./lembretes";
 import { pushAll } from "./push";
 import { getComputed } from "./repo";
@@ -31,7 +32,13 @@ export function ehHoraDoFechamento(dia: string, hora: number, minuto: number): b
  */
 export async function semanaDeHoje(hoje: string = todayISO()): Promise<SemanaDados | null> {
   const { c, ds, doc } = await getComputed(hoje);
-  return dadosSemana(c, hoje, ds, apertoDeHoje(c, doc, hoje));
+  const s = dadosSemana(c, hoje, ds, apertoDeHoje(c, doc, hoje));
+  // na primeira semana do mês, a economia achada no mês que passou entra no mesmo fechamento
+  if (s && Number(hoje.slice(8, 10)) <= 7) {
+    const e = economiaDoMes(c, addMonths(hoje.slice(0, 7), -1));
+    if (e) s.economia = linhaDoAchado(e);
+  }
+  return s;
 }
 
 /** A legenda e o texto do fechamento de quem está usando (a prévia em Ajustes; não manda nada). */

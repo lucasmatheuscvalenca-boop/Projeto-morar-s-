@@ -167,7 +167,7 @@ function LinhaAssinatura({ a }: { a: AssinaturaDoPainel }) {
           {a.origem === "fixa" && a.recurringId ? (
             <form action={deleteRecurringAction}><input type="hidden" name="id" value={a.recurringId} /><button className="btn small danger">Cancelei</button></form>
           ) : (
-            <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><button className="btn small danger">Cancelei</button></form>
+            <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={a.valor} /><button className="btn small danger">Cancelei</button></form>
           )}
         </div>
       </div>
