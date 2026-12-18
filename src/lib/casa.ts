@@ -53,6 +53,13 @@ export function saldoCasa(casa: Casa, a: string, b: string): number {
   return r2(s);
 }
 
+/** Quanto cada um pagou das contas da casa num mês (só para mostrar; quem deve quanto vem de saldoCasa). */
+export function pagoNoMes(casa: Casa, mes: string): Record<string, number> {
+  const r: Record<string, number> = {};
+  for (const i of casa.itens) if (i.data.startsWith(mes)) r[i.pagou] = r2((r[i.pagou] ?? 0) + i.valor);
+  return r;
+}
+
 export interface VisaoCasa {
   eu: string;
   outro: string;
@@ -62,6 +69,8 @@ export interface VisaoCasa {
   itens: ItemCasa[];
   acertos: AcertoCasa[];
   totalMes: number;
+  /** quanto cada um pagou neste mês */
+  pagoMes: Record<string, number>;
 }
 
 /** Esta pessoa tem contas da casa? (para mostrar no menu; usa a lista de pessoas, que já vem do cache) */
@@ -99,6 +108,7 @@ export async function verCasa(mes: string): Promise<VisaoCasa | null> {
     itens: [...casa.itens].sort((x, y) => y.data.localeCompare(x.data)).slice(0, 40),
     acertos: [...casa.acertos].sort((x, y) => y.data.localeCompare(x.data)).slice(0, 10),
     totalMes: r2(casa.itens.filter((i) => i.data.startsWith(mes)).reduce((t, i) => t + i.valor, 0)),
+    pagoMes: pagoNoMes(casa, mes),
   };
 }
 

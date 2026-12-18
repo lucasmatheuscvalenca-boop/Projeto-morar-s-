@@ -1,0 +1,175 @@
+/* Plano e A dois (visual novo, prefixo pn-). Usa as variáveis de cor do app, então vale para o claro e o escuro.
+   Estreito (celular, iPad em pé): um cartão embaixo do outro. Largo: duas colunas que terminam na mesma linha
+   e chegam até o fim da tela; quem estica são as linhas (até um limite) e o que sobra fica dividido em cima e embaixo. */
+.pn { container: pn / inline-size; min-width: 0; }
+.pn-grade, .pn-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.pn-card { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px; background: var(--surface); border: var(--borda); border-radius: var(--radius); }
+.pn-card > h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+.pn-card > h2 > span { font-size: 13.5px; font-weight: 400; color: var(--muted); }
+.pn-sub { margin: 0 0 10px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.pn-sub.solto { margin: 0; }
+.pn-rot { font-size: 14px; color: var(--muted); }
+.pn-big { margin: 2px 0 4px; font-size: 34px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
+.pn-big.txt { font-size: 28px; letter-spacing: -0.01em; }
+.pn-big.neg { color: var(--bad); }
+.pn-big .cur { margin-right: 4px; font-size: 0.55em; font-weight: 600; color: var(--muted); }
+.pn-big .dec { font-size: 0.55em; color: var(--muted); }
+.pn .neg { color: var(--bad); }
+
+/* os meses: cada mês é uma linha com a sua barra */
+.pn-mlista { display: flex; flex-direction: column; }
+.pn-mes { display: grid; grid-template-columns: 34px minmax(20px, 1fr) 70px 76px; gap: 10px; align-items: center; min-height: 44px; border-top: 1px solid var(--sep); font-size: 15px; color: inherit; text-decoration: none; }
+.pn-mes.cp { grid-template-columns: 30px minmax(14px, 1fr) 62px 62px 66px; gap: 7px; font-size: 13.5px; }
+.pn-mes > span:nth-child(n+3) { text-align: right; white-space: nowrap; }
+.pn-mes.h { min-height: 28px; border-top: 0; font-size: 13px; color: var(--muted); }
+.pn-mes.cp.h { font-size: 12px; }
+.pn-mes.t { font-weight: 600; }
+.pn-mes .c { color: var(--muted); }
+.pn-mes .tr { display: block; height: 14px; }
+.pn-mes .tr i { display: block; height: 100%; min-width: 0; border-radius: 4px; background: var(--accent); }
+.pn-mes .tr i.neg { background: var(--bad); }
+a.pn-mes:active { background: var(--surface-2); }
+@media (hover: hover) { a.pn-mes:hover { background: var(--surface-2); } }
+
+.pn-aviso { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 14px; line-height: 1.45; color: var(--text); }
+.pn-aviso b { font-weight: 600; }
+.pn-aviso.falta { background: var(--bad-soft); }
+/* cada parcela que acaba numa linha */
+.pn-aviso > span { display: block; }
+.pn-aviso a { color: var(--accent-ink); font-weight: 600; }
+.pn-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.pn-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: inherit; font-size: 15px; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+.pn-btn.cheio { display: flex; width: 100%; border-radius: var(--radius); }
+.pn-btn:active { filter: brightness(0.95); }
+.pn-fim { margin-top: auto; padding-top: 12px; }
+.pn-folha-sub { margin: 0 0 12px; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+
+/* linhas (metas, contas da casa, números da meta juntos) */
+.pn-rows { display: flex; flex-direction: column; }
+.pn-rows.borda { margin-top: 14px; border-top: 1px solid var(--sep); }
+.pn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-top: 1px solid var(--sep); background: none; color: inherit; font: inherit; font-size: 16px; text-align: left; text-decoration: none; }
+.pn-rows > .pn-row:first-child { border-top: 0; }
+.pn-row.pn-meta { grid-template-columns: auto minmax(0, 1fr) auto 18px; gap: 12px; cursor: pointer; }
+.pn-row.pn-casa-l { grid-template-columns: minmax(0, 1fr) auto 32px; }
+.pn-row > svg { width: 18px; height: 18px; color: var(--muted); opacity: 0.6; }
+.pn-nome { min-width: 0; overflow-wrap: anywhere; }
+.pn-row small { display: block; margin-top: 1px; font-size: 13.5px; font-weight: 400; color: var(--muted); }
+.pn-row small.neg { color: var(--bad); }
+.pn-v { text-align: right; white-space: nowrap; font-weight: 600; }
+.pn-v b { font-weight: 600; }
+.pn-v small { text-align: right; }
+.pn-v.muted { color: var(--muted); font-weight: 500; }
+.pn-anel { display: grid; place-items: center; }
+.pn-anel .anel { display: block; }
+button.pn-row:active, a.pn-row:active { background: var(--surface-2); }
+@media (hover: hover) { button.pn-row:hover, a.pn-row:hover { background: var(--surface-2); } }
+.pn-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--fill); color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; position: relative; }
+/* a área de toque do "×" chega aos 44 px sem aumentar o desenho */
+.pn-x::after { content: ""; position: absolute; inset: -6px; }
+.pn-x-vago { width: 32px; }
+.pn-mais { border-top: 1px solid var(--sep); }
+.pn-mais > summary { display: flex; align-items: center; min-height: 44px; color: var(--accent-ink); font-size: 15px; font-weight: 600; cursor: pointer; list-style: none; }
+.pn-mais > summary::-webkit-details-marker { display: none; }
+.pn-mais[open] > summary { display: none; }
+
+/* convite (lista vazia ou conta vazia) */
+.pn-convite { gap: 8px; align-items: flex-start; }
+.pn-convite.dentro, .pn-convite-corpo { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pn-convite.dentro { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--sep); }
+.pn-convite.dentro { padding-bottom: 6px; }
+.pn-convite-corpo { margin-top: 8px; }
+.pn-convite b.t { font-size: 17px; font-weight: 600; }
+.pn-convite p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.pn-convite p.ex { font-size: 14px; }
+.pn-convite .btn { margin-top: 6px; }
+.pn-convite .pn-acoes { margin-top: 6px; }
+.pn-convite .pn-acoes .btn { margin-top: 0; }
+.pn-tela-vazia { padding: 22px 18px; }
+
+.pn-nq, .pn-q { white-space: nowrap; }
+
+/* a dois */
+.pn-saldo { margin-top: 8px; }
+/* quanto cada um pagou no mês: só na tela larga, quando a casa ocupa a largura toda */
+.pn-casa-mes { display: none; }
+.pn-acerto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
+.pn-acerto .check { min-height: 44px; font-size: 14.5px; color: var(--muted); }
+.pn-acerto .btn.small { min-height: 44px; padding: 0 18px; border-radius: 999px; }
+.pn-anel-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin: 12px 0 2px; }
+.pn-anel-topo .casal-pessoas { flex: 1 1 180px; }
+.pn-pedido { display: grid; gap: 6px; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--surface-2); }
+.pn-pedido b { font-size: 16px; }
+.pn-pedido .sub { font-size: 14px; line-height: 1.4; color: var(--muted); }
+.pn-juntos .pn-aviso { margin: 0 0 10px; }
+
+/* tela larga: duas colunas que terminam juntas e vão até o fim da área visível */
+@container pn (min-width: 800px) {
+  .pn-grade.duas { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: stretch; align-content: stretch; min-height: calc(100dvh - var(--pn-fora, 137px)); }
+  .pn-grade.duas.iguais { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pn-grade.uma { min-height: calc(100dvh - var(--pn-fora, 137px)); align-content: stretch; }
+  .pn-grade.duas > .pn-col { display: flex; flex-direction: column; gap: 12px; }
+  .pn-card { padding: 18px 20px; }
+  .pn-big { font-size: 40px; }
+  .pn-metas { flex: 1; }
+
+  /* as linhas respiram até um limite; o que ainda sobrar fica em cima e embaixo, por igual */
+  .pn-mlista { flex: 1 1 auto; max-height: calc(var(--n, 7) * 96px + 28px); margin-block: auto; }
+  .pn-mlista > .pn-mes { flex: 1 1 46px; }
+  .pn-mlista > .pn-mes.h { flex: 0 0 28px; }
+  .pn-mes { grid-template-columns: 40px minmax(0, 1fr) 84px 92px; gap: 14px; font-size: 15.5px; }
+  .pn-mes.cp { grid-template-columns: 40px minmax(0, 1fr) 80px 84px 96px; gap: 12px; font-size: 15px; }
+  .pn-mes.cp.h { font-size: 13px; }
+  .pn-mes .tr { height: clamp(14px, 2.4vh, 26px); }
+  .pn-mes .tr i { border-radius: 5px; }
+  .pn-rows.estica { flex: 1 1 auto; max-height: calc(var(--n, 3) * min(170px, 18vh)); margin-block: auto; }
+  .pn-rows.estica.borda { margin-top: 14px; margin-bottom: auto; }
+  .pn-rows.estica > .pn-row { flex: 1 1 56px; font-size: clamp(16px, 1.6vh, 17.5px); }
+  .pn-rows.estica > .pn-row small { font-size: clamp(13.5px, 1.3vh, 14.5px); }
+  /* as metas: em tela alta as linhas ocupam o cartão (o anel cresce junto), sem sobra em cima e embaixo */
+  .pn-metas .pn-rows.estica { max-height: calc(var(--n, 3) * min(200px, 20vh)); }
+  .pn-metas .pn-anel:not(.fixo) .anel { width: clamp(56px, 6.4vh, 72px) !important; height: clamp(56px, 6.4vh, 72px) !important; }
+  .pn-metas .pn-anel:not(.fixo) .anel svg { width: 100%; height: 100%; }
+  .pn-anel-topo { margin: 18px 0 6px; gap: 24px; }
+  .pn-anel-topo > .anel { width: clamp(104px, 12vh, 136px) !important; height: clamp(104px, 12vh, 136px) !important; }
+  .pn-anel-topo > .anel svg { width: 100%; height: 100%; }
+
+  /* sem nenhuma meta: a reserva fica em cima e o convite ocupa o resto do cartão, no meio */
+  .pn-metas > .pn-rows:not(.estica) { margin-top: 8px; }
+  .pn-metas > .pn-convite.dentro { flex: 1; justify-content: center; align-items: center; text-align: center; margin-bottom: 0; padding-bottom: 14px; }
+  .pn-metas > .pn-convite.dentro > p { max-width: 440px; }
+  .pn-metas > .pn-convite.dentro b.t { font-size: 19px; }
+  /* um cartão inteiro que é convite (meses ainda vazios, contas da casa sem nada): o convite no meio, centralizado */
+  .pn-grade > .pn-convite { align-items: center; text-align: center; }
+  .pn-grade > .pn-convite > h2 { align-self: stretch; }
+  .pn-grade > .pn-convite > .pn-convite-corpo { margin-block: auto; align-items: center; max-width: 520px; }
+  .pn-grade > .pn-convite b.t { font-size: 22px; }
+  .pn-metas .pn-nome { font-size: 16.5px; }
+  /* conta vazia: o convite, centralizado, ocupa a tela */
+  .pn-tela-vazia { min-height: calc(100dvh - var(--pn-fora, 137px)); align-items: center; justify-content: center; text-align: center; }
+  .pn-tela-vazia .pn-acoes { justify-content: center; }
+  .pn-tela-vazia > p { max-width: 520px; }
+  .pn-tela-vazia > b.t { font-size: 22px; }
+
+  /* só a casa (sem meta juntos): a largura toda. De um lado quem deve e quanto cada um pagou no mês (as linhas
+     esticam), do outro as contas; os dois lados terminam juntos */
+  .pn-grade.uma > .pn-casa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto auto 1fr auto; column-gap: 32px; grid-template-areas: "h h" "saldo lista" "mes lista" "fim lista"; }
+  .pn-grade.uma > .pn-casa > h2 { grid-area: h; }
+  .pn-grade.uma > .pn-casa > .pn-saldo { grid-area: saldo; align-self: start; }
+  .pn-grade.uma > .pn-casa > .pn-casa-mes { grid-area: mes; display: flex; flex-direction: column; min-height: 0; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--sep); }
+  .pn-grade.uma > .pn-casa > .pn-casa-mes > .pn-rows { margin-top: 4px; }
+  .pn-grade.uma > .pn-casa > .pn-saldo .pn-big { font-size: 52px; }
+  .pn-grade.uma > .pn-casa > .pn-lista { grid-area: lista; }
+  .pn-grade.uma > .pn-casa > .pn-fim { grid-area: fim; }
+  .pn-grade.uma > .pn-casa .pn-rows.borda { margin-top: 0; border-top: 0; }
+  .pn-lista { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+}
+/* celular bem estreito: a segunda informação da meta desce para a linha de baixo */
+@container pn (max-width: 420px) {
+  .pn-row .pn-q { display: block; }
+  .pn-row .pn-sep { display: none; }
+}
+/* tela larga mas com as colunas apertadas (iPad deitado): a mesma quebra, para o texto não partir no meio */
+@container pn (min-width: 800px) and (max-width: 1000px) {
+  .pn-row .pn-q { display: block; }
+  .pn-row .pn-sep { display: none; }
+}

@@ -899,15 +899,15 @@ export async function MesView({ mes }: { mes: string }) {
           <div className="sl"><span className="sl-n">Guardado até agora</span><span className="sl-v num"><V v={m.guardadoAcumulado} /></span></div>
           {m.mediaGuardada != null && <div className="sl"><span className="sl-n">Média por mês<small>{m.mesesComGuardado} {m.mesesComGuardado === 1 ? "mês" : "meses"}</small></span><span className="sl-v num"><V v={m.mediaGuardada} /></span></div>}
           {casal && (
-            <Link href="/casal" className="sl sl-hit2 com-ic">
-              <AnelPartes size={30} grossura={4} rotulo={`Meta do casal: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} />
+            <Link href="/a-dois" className="sl sl-hit2 com-ic">
+              <AnelPartes size={30} grossura={4} rotulo={`Meta juntos: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} />
               <span className="sl-n">{casal.meta.nome}<small>{pct(casal.pct)} juntos · sua parte <V v={casal.eu.total} /></small></span>
               <IconChevR />
             </Link>
           )}
-          <Link href="/planos" className="sl sl-hit2 com-ic">
+          <Link href="/plano" className="sl sl-hit2 com-ic">
             <span className="sec-ic mini" aria-hidden="true"><IconMorar /></span>
-            <span className="sl-n">Planos<small>juntar para o que quiser</small></span>
+            <span className="sl-n">Minhas metas<small>juntar para o que quiser</small></span>
             <IconChevR />
           </Link>
           {ehAtual && (
