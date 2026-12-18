@@ -64,6 +64,8 @@ export interface Projecao {
   meses: MesProjetado[];
   /** as contas que acabam dentro do período, a que acaba primeiro antes */
   fins: FimProjetado[];
+  /** as contas que começam depois do primeiro mês, dentro do período (`mes` = o primeiro mês em que é paga) */
+  comecos: FimProjetado[];
   /** a soma de todos os meses */
   totalPeriodo: number;
   /** existe alguma mudança de um mês para o outro por causa de conta que acaba ou começa (sem contar as de toda semana) */
@@ -86,21 +88,28 @@ export function projecaoContas(recurring: R[], inicio: string, n = 12): Projecao
   }
   const ultimo = addMonths(inicio, n - 1);
   const fins: FimProjetado[] = [];
-  let comecaDepois = false;
+  const comecos: FimProjetado[] = [];
   for (const r of validas) {
     const ini = r.inicio.slice(0, 7);
-    if (ini > inicio && ini <= ultimo) comecaDepois = true;
+    if (ini > inicio && ini <= ultimo) {
+      // a de toda semana pode não cair no primeiro mês (começa depois do último dia da semana dela): vale o primeiro que paga
+      const primeiro = Array.from({ length: monthDiff(ini, ultimo) + 1 }, (_, i) => addMonths(ini, i)).find((k) => valorDaContaNoMes(r, k) > 0);
+      if (primeiro) comecos.push({ id: r.id, conta: r.conta, mes: primeiro, valor: valorDaContaNoMes(r, primeiro) });
+    }
     const fim = ultimoMes(r);
     if (!fim || fim < inicio || fim > ultimo || ini > fim) continue;
     const valor = valorDaContaNoMes(r, fim);
     if (valor > 0) fins.push({ id: r.id, conta: r.conta, mes: fim, valor });
   }
-  fins.sort((a, b) => a.mes.localeCompare(b.mes) || b.valor - a.valor);
+  const ordem = (a: FimProjetado, b: FimProjetado) => a.mes.localeCompare(b.mes) || b.valor - a.valor;
+  fins.sort(ordem);
+  comecos.sort(ordem);
   return {
     meses,
     fins,
+    comecos,
     totalPeriodo: r2(meses.reduce((s, m) => s + m.total, 0)),
-    temDegrau: comecaDepois || fins.some((f) => f.mes < ultimo),
+    temDegrau: comecos.length > 0 || fins.some((f) => f.mes < ultimo),
   };
 }
 

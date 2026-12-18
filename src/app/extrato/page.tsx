@@ -90,6 +90,10 @@ export default async function Extrato({ searchParams }: { searchParams: Promise<
   const mesPedido = um(sp.mes);
   const curto = (k: string) => { const n = monthName(k).slice(0, 3); return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); };
   const anos = new Set(comLanc.map((k) => k.slice(0, 4)));
+  const inicial = { mes: mesInicial(comLanc, mesHoje, catPedida || mesPedido ? mesPedido || "tudo" : null), cat };
+  // veio do Resumo: o valor de lá soma também as contas fixas da categoria, que não são lançamentos (ficam em Contas fixas)
+  const mesDasFixas = inicial.mes ? c.months.find((m) => m.key === inicial.mes) : null;
+  const fixasDaCat = cat && mesDasFixas ? mesDasFixas.recorrentes.filter((r) => r.cat === cat).reduce((s, r) => s + r.valor, 0) : 0;
 
   return (
     <main className="wrap sub-largo lx-tela">
@@ -105,8 +109,13 @@ export default async function Extrato({ searchParams }: { searchParams: Promise<
         <LancTela
           itens={itens}
           meses={comLanc.map((k) => ({ key: k, rotulo: anos.size > 1 ? `${curto(k)}/${k.slice(2, 4)}` : curto(k), nome: monthName(k).toLowerCase() }))}
-          inicial={{ mes: mesInicial(comLanc, mesHoje, catPedida || mesPedido ? mesPedido || "tudo" : null), cat }}
+          inicial={inicial}
           deResumo={Boolean(cat)}
+          fixas={
+            fixasDaCat > 0.004 && mesDasFixas ? (
+              <>Fora desta lista: <b className="num"><Valor texto={money(fixasDaCat)} /></b> de contas fixas de {cat} em {monthName(mesDasFixas.key).toLowerCase()}, que ficam em <Link href="/contas">Contas fixas</Link>.</>
+            ) : null
+          }
           semNada={
             catPedida && !cat ? (
               <p className="lx-aviso">

@@ -23,7 +23,10 @@
 .lx-ficha { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px 0 8px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
 .lx-ficha::after { content: ""; position: absolute; inset: -4px 0; }
 .lx-ficha > svg { width: 14px; height: 14px; }
-.lx-de a, .lx-volta a, .lx-aviso a { color: var(--accent-ink); font-weight: 600; }
+.lx-de { display: none; }
+.lx-de a, .lx-volta a, .lx-aviso a, .lx-fixas a { color: var(--accent-ink); font-weight: 600; }
+.lx-fixas { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.lx-fixas b { color: var(--text); font-weight: 600; }
 .lx-aviso { margin: 10px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
 .lx-aviso b { color: var(--text); font-weight: 600; }
 .lx-volta { margin: 0; padding: 18px 0 6px; text-align: center; font-size: 15px; }
@@ -86,6 +89,7 @@
 }
 @container sub (min-width: 860px) {
   .lx-cel, .lx-estreito { display: none !important; }
+  .lx-de { display: inline; }
   .lx-dois { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 16px; height: calc(100dvh - var(--lx-fora) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 480px; }
   .lx-lista { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px 18px 0; background: var(--surface); border: var(--borda); border-radius: var(--radius); overflow: hidden; }
   .lx-cab { flex-wrap: nowrap; gap: 12px; padding-bottom: 4px; }
@@ -111,7 +115,7 @@
   .lx-par dd.pos { color: var(--good); }
   .lx-estica { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .lx-estica .lx-cats { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; margin-inline: -8px; padding-inline: 8px; }
-  .lx-estica .lx-cats li { flex: 1 0 auto; display: flex; max-height: 62px; }
+  .lx-estica .lx-cats li { flex: 1 0 auto; display: flex; max-height: 72px; }
   .lx-estica .lx-cats button { flex: 1; }
   .lx-estica .lx-cats:not(:has(li:nth-child(9))) { flex: 1 1 auto; }
   .lx-pe { display: flex; justify-content: flex-end; margin-top: auto; padding-top: 12px; }

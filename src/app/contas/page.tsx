@@ -6,7 +6,7 @@ import { getComputed } from "@/lib/repo";
 import { TopBar } from "@/components/TopBar";
 import { MarcaIcon } from "@/components/CatIcon";
 import { Grande } from "@/components/Grande";
-import { BarrasEmpilhadas } from "@/components/Graficos";
+import { BarrasEmpilhadas, Rosca } from "@/components/Graficos";
 import { AbrirConversa } from "@/components/Gestos";
 import { CategoriaSelect } from "@/components/forms";
 import { categorizarCom, catsDe, type CatsDaPessoa } from "@/lib/categorias";
@@ -55,13 +55,10 @@ function Linha({ x, cats, mesHoje }: { x: LinhaConta<Recurring>; cats: CatsDaPes
   else if (estado === "futura") {
     partes.push(`começa em ${curto(r.inicio.slice(0, 7))}`);
     if (parcela) partes.push(`${r.parcelas} ${r.parcelas === 1 ? "parcela" : "parcelas"}`);
-  } else if (parcela) {
-    partes.push(`${feitas} de ${r.parcelas}`);
-    if (fim) partes.push(feitas === r.parcelas ? "esta é a última" : `acaba em ${curto(fim)}`);
-  }
+  } else if (parcela && fim) partes.push(feitas === r.parcelas ? "esta é a última" : `acaba em ${curto(fim)}`);
   if (r.semana != null) {
     partes.push(`toda ${DIAS_SEMANA[r.semana]}`);
-    if (estado === "ativa" && vezes != null) partes.push(`${vezes} ${vezes === 1 ? "vez" : "vezes"} em ${monthName(mesHoje).toLowerCase()}`);
+    if (estado === "ativa" && vezes) partes.push(`${vezes} ${vezes === 1 ? "vez" : "vezes"} em ${monthName(mesHoje).toLowerCase()}`);
   } else if (r.dia) partes.push(parcela || estado !== "ativa" ? `dia ${r.dia}` : `vence dia ${r.dia}`);
   else if (!parcela && estado === "ativa") partes.push("todo mês");
   if (!parcela && estado !== "acabou" && fim) partes.push(`até ${curto(fim)}`);
@@ -72,7 +69,12 @@ function Linha({ x, cats, mesHoje }: { x: LinhaConta<Recurring>; cats: CatsDaPes
         <span className="cf-nome">
           <b>{r.conta}</b>
           <small>{partes.join(" · ")}</small>
-          {parcela && estado === "ativa" && <span className="cf-barra" role="img" aria-label={`${feitas} de ${r.parcelas} parcelas`}><i style={{ width: `${(feitas / r.parcelas!) * 100}%` }} /></span>}
+          {parcela && estado === "ativa" && (
+            <span className="cf-and">
+              <span className="cf-barra" aria-hidden="true"><i style={{ width: `${(feitas / r.parcelas!) * 100}%` }} /></span>
+              <small className="num">{feitas} de {r.parcelas}</small>
+            </span>
+          )}
         </span>
         <span className="cf-v">
           <M v={estado === "ativa" ? x.noMes : r.valor} />
@@ -116,8 +118,18 @@ export default async function Contas() {
   const maiorAno = Math.max(1, ...doAno.map((y) => y.ano));
   const vazio = linhas.length === 0;
   // tela larga: as linhas respiram para a lista chegar ao fim do cartão; isto é o que o resto do cartão ocupa (px)
-  const menos = 20 + (peso != null ? 89 : 62) + 45 * (Number(todoMes.length > 0) + Number(parcelas.length > 0)) + 52 + (acabaram.length ? 49 : 0);
-  const subTopo = peso != null ? `${textoDoPeso(peso)} do que você ganha em ${nomeMes}` : `${nTodo} todo mês${nParc ? ` · ${nParc} ${nParc === 1 ? "parcela" : "parcelas"}` : ""}`;
+  const somaTodo = soma(todoMes), somaParc = soma(parcelas);
+  // a barra do topo: o ganho inteiro (ou as contas, se passam dele)
+  const base = Math.max(ganho, porMes, 1);
+  const menos = 20 + (peso != null ? 89 + 46 : 62) + 45 * (Number(todoMes.length > 0) + Number(parcelas.length > 0)) + 86 + (acabaram.length ? 49 : 0);
+  // as frases embaixo do gráfico: o que acaba (e quanto sobra depois) e o que começa, na ordem dos meses
+  const eventos = [
+    ...proj.comecos.map((x) => ({ ...x, tipo: "comeco" as const, n: 0 })),
+    ...proj.fins.map((x, n) => ({ ...x, tipo: "fim" as const, n })),
+  ].sort((a, b) => a.mes.localeCompare(b.mes) || (a.tipo === b.tipo ? 0 : a.tipo === "comeco" ? -1 : 1));
+  // sem degrau: só pode haver conta que acaba no último mês do período (antes dele seria degrau)
+  const notaDoAno = `${proj.fins.length ? `${proj.fins.map((f) => f.conta).join(" e ")} ${proj.fins.length > 1 ? "acabam" : "acaba"} em ${curto(proj.fins[0].mes)}. Até lá, todo mês sai o mesmo` : "Nenhuma conta acaba nem começa nesse período: todo mês sai o mesmo"}${vivas.some((x) => x.r.semana != null) ? ", menos a de toda semana, que muda um pouco conforme as semanas de cada mês." : "."}`;
+  const contagem = `${nTodo} todo mês${nParc ? ` · ${nParc} ${nParc === 1 ? "parcela" : "parcelas"}` : ""}`;
 
   return (
     <main className="wrap sub-largo cf-tela">
@@ -127,7 +139,7 @@ export default async function Contas() {
         <section className="destaque cel-so" aria-label="Saem todo mês">
           <div className="d-rot">Saem todo mês</div>
           <div className="d-num num"><Grande v={porMes} /></div>
-          <div className="d-sub">{vazio ? "Nenhuma conta fixa ainda" : subTopo}</div>
+          <div className="d-sub">{vazio ? "Nenhuma conta fixa ainda" : peso != null ? <>{textoDoPeso(peso)} dos <M v={ganho} /> que você ganha em {nomeMes}</> : contagem}</div>
         </section>
       </div>
 
@@ -160,10 +172,17 @@ export default async function Contas() {
                     marcar={marcar}
                     dados={proj.meses.map((m) => ({ rotulo: monthName(m.key).slice(0, 3).toLowerCase(), nome: curto(m.key), a: m.todoMes, b: m.parcelas }))}
                   />
-                  {proj.fins.length > 0 && (
+                  {eventos.length > 0 && (
                     <ul className="cf-fins">
-                      {proj.fins.map((f, i) => (
-                        <li key={f.id}><b>{curto(f.mes)}</b><span>{f.conta} acaba. Depois {i === 0 ? "sobram" : "sobram mais"} <b className="num"><M v={f.valor} /></b> por mês.</span></li>
+                      {eventos.map((e) => (
+                        <li key={`${e.tipo}${e.id}`}>
+                          <b>{curto(e.mes)}</b>
+                          {e.tipo === "fim" ? (
+                            <span>{e.conta} acaba. Depois {e.n === 0 ? "sobram" : "sobram mais"} <b className="num"><M v={e.valor} /></b> por mês.</span>
+                          ) : (
+                            <span>{e.conta} começa. Saem mais <b className="num"><M v={e.valor} /></b> por mês.</span>
+                          )}
+                        </li>
                       ))}
                     </ul>
                   )}
@@ -173,16 +192,22 @@ export default async function Contas() {
                   <h2>Em 12 meses</h2>
                   <p className="cf-sub">De {curto(proj.meses[0].key)} a {curto(proj.meses[11].key)}, se nada mudar</p>
                   <div className="cf-ano num"><M v={proj.totalPeriodo} /></div>
+                  {/* tela larga: a rosca mostra quanto cada conta pesa no ano (as 4 maiores e o resto, como no Resumo) */}
+                  <div className="cf-anel">
+                    <Rosca partes={[...doAno.slice(0, 4).map((y) => y.ano), doAno.slice(4).reduce((a, y) => a + y.ano, 0)]} rotulo="Quanto cada conta leva em 12 meses" size={200} grossura={26} />
+                    <div className="cf-anel-miolo"><span>em 12 meses</span><b className="num"><M v={proj.totalPeriodo} /></b></div>
+                  </div>
                   <ul className="cf-anos">
-                    {doAno.map(({ x, ano }) => (
+                    {doAno.map(({ x, ano }, i) => (
                       <li key={x.r.id}>
+                        <i className="cf-ano-cor" style={{ background: `var(--rosca-${Math.min(i, 4) + 1})` }} aria-hidden="true" />
                         <span className="cf-ano-n">{x.r.conta}</span>
                         <span className="cf-ano-v num"><M v={ano} /></span>
                         <span className="cf-ano-b" aria-hidden="true"><i style={{ width: `${Math.max(1.5, (ano / maiorAno) * 100)}%` }} /></span>
                       </li>
                     ))}
                   </ul>
-                  <p className="cf-nota">Nenhuma parcela acaba nesse período: todo mês sai o mesmo.</p>
+                  <p className="cf-nota">{notaDoAno}</p>
                 </>
               )}
             </section>
@@ -190,24 +215,40 @@ export default async function Contas() {
             <section className="cf-card cf-lista" aria-label="As contas" style={{ "--n": Math.max(1, vivas.length), "--cf-menos": `${menos}px` } as React.CSSProperties}>
               <header className="cf-topo">
                 <div><span>Saem todo mês</span><b className="num"><M v={porMes} /></b></div>
-                {peso != null && <p><b>{textoDoPeso(peso)}</b> do que você ganha no mês <span>(ganho de {nomeMes}: <M v={ganho} />)</span></p>}
+                {peso != null && (
+                  <>
+                    <p><b>{textoDoPeso(peso)}</b> do que você ganha no mês <span>(ganho de {nomeMes}: <M v={ganho} />)</span></p>
+                    <div className="cf-peso" aria-hidden="true">
+                      <i className="a" style={{ width: `${(somaTodo / base) * 100}%` }} />
+                      <i className="b" style={{ width: `${(somaParc / base) * 100}%` }} />
+                    </div>
+                    <p className="cf-peso-leg">
+                      <span><i className="a" />todo mês <M v={somaTodo} /></span>
+                      {somaParc > 0.004 && <span><i className="b" />parcelas <M v={somaParc} /></span>}
+                      {ganho - porMes > 0.004 && <span><i />o resto do ganho <M v={ganho - porMes} /></span>}
+                    </p>
+                  </>
+                )}
               </header>
               {todoMes.length > 0 && (
                 <>
-                  <h2 className="cf-h"><span>Todo mês</span><span className="num"><M v={soma(todoMes)} /></span></h2>
+                  <h2 className="cf-h"><span>Todo mês</span><span className="num"><M v={somaTodo} /></span></h2>
                   <div className="cf-rows">{todoMes.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
                 </>
               )}
               {parcelas.length > 0 && (
                 <>
-                  <h2 className="cf-h"><span>Parcelas que acabam</span><span className="num"><M v={soma(parcelas)} /></span></h2>
+                  <h2 className="cf-h"><span>Parcelas que acabam</span><span className="num"><M v={somaParc} /></span></h2>
                   <div className="cf-rows">{parcelas.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
                 </>
               )}
-              <details className="cf-nova">
-                <summary><span className="linkbtn">+ Nova conta fixa ou parcela</span></summary>
-                <Form cats={cats} />
-              </details>
+              {/* tela larga: o que sobra de altura vira o convite para a próxima conta (no celular é só a linha) */}
+              <div className="cf-nova-caixa">
+                <details className="cf-nova">
+                  <summary><span className="linkbtn">+ Nova conta fixa ou parcela</span><small>Aluguel, escola, academia ou as parcelas de uma compra</small></summary>
+                  <Form cats={cats} />
+                </details>
+              </div>
               {acabaram.length > 0 && (
                 <details className="cf-acabaram">
                   <summary><span>Já acabaram</span><span className="num">{acabaram.length}</span></summary>

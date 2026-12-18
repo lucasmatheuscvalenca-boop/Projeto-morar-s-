@@ -32,6 +32,7 @@
 .cf-ano-b { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
 .cf-ano-b i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .cf-nota { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+.cf-anel, .cf-ano-cor { display: none; }
 
 /* a lista: "Todo mês" e "Parcelas que acabam", na ordem do dia de vencimento */
 .cf-topo { display: none; }
@@ -46,7 +47,9 @@
 .cf-nome { display: grid; gap: 2px; min-width: 0; }
 .cf-nome b { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cf-nome small { font-size: 13.5px; color: var(--muted); line-height: 1.3; }
-.cf-barra { display: block; width: min(100%, 220px); height: 5px; margin-top: 4px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.cf-and { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+.cf-and small { flex: none; font-size: 12.5px; }
+.cf-barra { display: block; flex: 0 1 200px; min-width: 60px; height: 5px; border-radius: 3px; background: var(--fill); overflow: hidden; }
 .cf-barra i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .cf-v { display: grid; justify-items: end; gap: 3px; font-size: 16px; font-weight: 600; white-space: nowrap; }
 .cf-v small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
@@ -57,6 +60,7 @@
 .cf-l .edit, .cf-nova .edit { margin-inline: -16px; padding: 8px 16px 16px; background: var(--surface-2, transparent); }
 .cf-nova { border-top: 1px solid var(--sep); }
 .cf-nova > summary { display: flex; align-items: center; min-height: 52px; }
+.cf-nova > summary > small { display: none; }
 .cf-acabaram { border-top: 1px solid var(--sep); }
 .cf-acabaram > summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; font-size: 14.5px; color: var(--muted); }
 .cf-acabaram > summary::after { content: "›"; margin-left: 10px; font-size: 22px; line-height: 1; transition: transform 0.18s; }
@@ -86,28 +90,42 @@
 @media (min-width: 1101px) {
   .wrap.sub-largo.cf-tela { max-width: 1240px; }
   .cf-topo { display: block; padding: 12px 0 14px; border-bottom: 1px solid var(--sep); }
-  .cf-topo > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .cf-topo > div > span { font-size: 16px; font-weight: 600; }
-  .cf-topo > div > b { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+  .cf-topo > div:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .cf-topo > div:first-child > span { font-size: 16px; font-weight: 600; }
+  .cf-topo > div:first-child > b { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
   .cf-topo > p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
   .cf-topo > p > b { color: var(--text); font-weight: 600; }
+  .cf-peso { display: flex; gap: 2px; height: 8px; margin-top: 10px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+  .cf-peso i { display: block; height: 100%; }
+  .cf-peso .a, .cf-peso-leg .a { background: var(--accent); }
+  .cf-peso .b, .cf-peso-leg .b { background: var(--cf-parc); }
+  .cf-topo > .cf-peso-leg { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 8px; font-size: 12.5px; }
+  .cf-peso-leg span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .cf-peso-leg i { width: 8px; height: 8px; border-radius: 2px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--sep); }
 }
 @media (min-width: 1101px) and (pointer: fine) {
   .wrap.cf-tela { padding-bottom: 24px; }
-  .cf-tela { --cf-fora: 104px; }
+  .cf-tela { --cf-fora: 104px; --cf-baixo: 24px; }
 }
 @media (min-width: 1101px) and (pointer: coarse) {
   .wrap.cf-tela { padding-bottom: calc(env(safe-area-inset-bottom) + 90px); }
-  .cf-tela { --cf-fora: 170px; }
+  .cf-tela { --cf-fora: 170px; --cf-baixo: calc(env(safe-area-inset-bottom) + 90px); }
 }
 @container sub (min-width: 860px) {
   .cf-dois { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 16px; align-items: stretch; min-height: calc(100dvh - var(--cf-fora) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .cf-card { padding: 16px 18px; }
   .cf-lista { order: -1; display: flex; flex-direction: column; padding-top: 4px; padding-bottom: 6px; }
-  .cf-l > summary { min-height: clamp(60px, calc((100dvh - var(--cf-fora) - var(--cf-menos, 260px)) / var(--n, 6)), 136px); }
-  .cf-lista > .cf-nova { margin-top: auto; }
-  .cf-l[open] > summary, .cf-l .edit, .cf-nova .edit { margin-inline: -18px; padding-inline: 18px; }
-  .cf-graf { display: flex; flex-direction: column; }
+  .cf-l > summary { min-height: clamp(60px, calc((100dvh - var(--cf-fora) - var(--cf-menos, 260px)) / var(--n, 6)), 120px); }
+  .cf-nova-caixa { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; margin: 12px 0 10px; border: 1px dashed var(--ring, var(--sep)); border-radius: 14px; }
+  .cf-nova-caixa > .cf-nova { border-top: 0; }
+  .cf-nova-caixa > .cf-nova > summary { flex-direction: column; justify-content: center; gap: 2px; min-height: 64px; padding: 8px 16px; text-align: center; }
+  .cf-nova-caixa > .cf-nova > summary > small { display: block; font-size: 13.5px; color: var(--muted); }
+  .cf-nova-caixa > .cf-nova[open] > summary { min-height: 52px; }
+  .cf-nova-caixa .cf-nova .edit { margin: 0; padding: 0 16px 16px; border-radius: 0 0 14px 14px; }
+  .cf-l[open] > summary, .cf-l .edit { margin-inline: -18px; padding-inline: 18px; }
+  /* o gráfico ocupa a altura da tela e fica parado ao rolar: abrir uma conta ou ter muitas não estica as barras.
+     Preso embaixo: no topo da página ele começa junto com a lista e, rolando até o fim, termina junto com ela. */
+  .cf-graf { display: flex; flex-direction: column; align-self: end; position: sticky; bottom: var(--cf-baixo, 24px); height: calc(100dvh - var(--cf-fora) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
   .cf-graf .grafico.empilhado { flex: 1; min-height: 240px; }
   .cf-graf .grafico.empilhado .ge-plot { height: auto; min-height: 200px; }
   .grafico.empilhado .g-val { font-size: 13px; }
@@ -115,13 +133,29 @@
   .grafico.empilhado .ge-estreito { display: none; }
   .grafico.empilhado .ge-eixo { font-size: 13px; margin-top: 8px; }
   .cf-fins li { grid-template-columns: 64px minmax(0, 1fr); font-size: 15px; padding: 12px 0; }
-  .cf-ano { font-size: 40px; }
-  .cf-anos { flex: 1; display: flex; flex-direction: column; }
-  .cf-anos li { flex: 1 1 auto; max-height: 96px; }
-  .cf-ano-b { height: 8px; border-radius: 4px; }
+  /* sem degrau: a rosca do ano estica (como no Resumo) e as contas embaixo, com a cor de cada uma */
+  .cf-ano, .cf-ano-b { display: none; }
+  .cf-anel { position: relative; flex: 1 1 240px; display: flex; justify-content: center; min-height: 220px; max-height: 520px; margin: 8px 0 14px; }
+  .cf-anel svg { width: auto; height: 100%; max-width: 100%; }
+  .cf-anel-miolo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .cf-anel-miolo > span { font-size: 15px; color: var(--muted); }
+  .cf-anel-miolo > b { font-size: 29px; font-weight: 700; letter-spacing: -0.01em; }
+  .cf-anos { display: flex; flex-direction: column; }
+  .cf-anos li { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; flex: 1 1 auto; min-height: 48px; max-height: 64px; }
+  .cf-ano-cor { display: block; width: 10px; height: 10px; border-radius: 50%; }
   .cf-nota { margin-top: auto; padding-top: 12px; }
   .cf-convite { min-height: calc(100dvh - var(--cf-fora) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); align-content: center; justify-items: center; text-align: center; padding: 32px 24px; }
   .cf-convite > * { width: min(100%, 460px); }
   .cf-convite > b { font-size: 22px; }
   .cf-convite p { font-size: 16px; }
+}
+/* entre o celular e o computador (ex.: iPad grande em pé): duas colunas, mas sem esticar até o fim da tela,
+   porque o total mora na faixa de cima e a barra de baixo cobre o pé da página */
+@media (max-width: 1100px) {
+  @container sub (min-width: 860px) {
+    .cf-dois { min-height: 0; }
+    .cf-graf { position: static; height: auto; align-self: stretch; overflow: visible; }
+    .cf-l > summary { min-height: 60px; }
+    .cf-nova-caixa { flex: none; }
+  }
 }

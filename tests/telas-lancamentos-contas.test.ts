@@ -108,7 +108,11 @@ test("contas fixas: virada de ano, conta que começa depois, conta tirada e parc
   ], "2026-12");
   assert.deepEqual(p.meses.slice(0, 6).map((m) => m.total), [890, 890, 1000, 1000, 1000, 800]);
   assert.deepEqual(p.fins.map((f) => [f.conta, f.mes]), [["Seguro", "2027-01"], ["Curso", "2027-04"]]);
+  assert.deepEqual(p.comecos.map((f) => [f.conta, f.mes, f.valor]), [["Curso", "2027-02", 200]]);
   assert.equal(p.temDegrau, true);
+  // só uma conta que começa depois já é degrau (sobe), mesmo sem nada que acabe
+  const so = projecaoContas([conta(1, "Aluguel", 1300, "2026-01-01", null, 10), conta(2, "Escola", 600, "2027-03-01", null, 5)], "2026-12");
+  assert.deepEqual([so.fins.length, so.comecos.map((f) => f.mes), so.temDegrau], [0, ["2027-03"], true]);
   assert.equal(ultimoMes({ inicio: "2026-06-01", parcelas: 48, fim: null }), "2030-05");
 });
 
@@ -119,6 +123,10 @@ test("contas fixas: a de toda semana soma as vezes em que cai no mês", () => {
   assert.equal(valorDaContaNoMes(feira, "2026-10"), 0); // antes de começar
   // a variação de 4 para 5 sextas não é "degrau"
   assert.equal(projecaoContas([feira], "2026-12").temDegrau, false);
+  // a de toda semana que começa num mês depois do último dia dela: o começo é o primeiro mês em que paga
+  const tarde = conta(10, "Aula", 80, "2027-01-30", null, null, { semana: 5 }); // 30/01/27 é sábado: a primeira sexta é em fevereiro
+  assert.equal(valorDaContaNoMes(tarde, "2027-01"), 0);
+  assert.deepEqual(projecaoContas([tarde], "2026-12").comecos.map((f) => [f.mes, f.valor]), [["2027-02", 320]]);
 });
 
 test("contas fixas: o valor que mudou vale só dali em diante, e o valor só de um mês vale só nele", () => {

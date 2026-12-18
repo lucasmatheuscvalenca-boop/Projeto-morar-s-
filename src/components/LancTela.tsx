@@ -31,7 +31,7 @@ const tituloMes = (key: string, anoHoje: string) => {
 const plural = (n: number) => `${n} ${n === 1 ? "lançamento" : "lançamentos"}`;
 const V = ({ v }: { v: number }) => <Valor texto={money(v)} />;
 
-export function LancTela({ itens, meses, inicial, deResumo, semNada }: {
+export function LancTela({ itens, meses, inicial, deResumo, semNada, fixas }: {
   itens: ItemTela[];
   /** os meses que têm lançamento, do mais antigo para o mais novo */
   meses: Mes[];
@@ -40,6 +40,8 @@ export function LancTela({ itens, meses, inicial, deResumo, semNada }: {
   deResumo: boolean;
   /** aviso quando a categoria pedida no endereço não tem lançamento */
   semNada?: ReactNode;
+  /** o que a categoria pedida tem de conta fixa naquele mês (não aparece na lista) */
+  fixas?: ReactNode;
 }) {
   const [f, setF] = useState<FiltroLanc>({ q: "", mes: inicial.mes, cat: inicial.cat, tipo: inicial.cat ? "gasto" : "" });
   const [buscaAberta, setBuscaAberta] = useState(false);
@@ -135,6 +137,7 @@ export function LancTela({ itens, meses, inicial, deResumo, semNada }: {
             </div>
           )}
           {semNada}
+          {fixas && f.cat === inicial.cat && mesOn === inicial.mes && <p className="lx-fixas">{fixas}</p>}
 
           <div className="lx-resu lx-estreito">
             <span aria-live="polite">
