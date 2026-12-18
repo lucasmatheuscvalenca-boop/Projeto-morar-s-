@@ -236,7 +236,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           </details>
         </div>
               </LinhaAjuste>
-              <LinhaAjuste id="comprovante" icone={<AjIc n="comprovante" />} nome="Compartilhar comprovante" desc="Do app do banco direto para cá, sem abrir o Meu Banqueiro" estado={linkComprovante ? "iPhone e Android" : "Android"}>
+              <LinhaAjuste id="comprovante" icone={<AjIc n="comprovante" />} nome="Mandar comprovante" desc="Do app do banco direto para cá, pelo Compartilhar" estado="Foto ou PDF">
         <div className="stack">
           <div className="muted small">No comprovante do banco (Pix, boleto, cartão), toque em <b>Compartilhar</b> e escolha <b>Meu Banqueiro</b>{linkComprovante ? " (no iPhone, o atalho Mandar comprovante)" : ""}. O gasto ou a conta entra sozinho, com o botão de desfazer. Também dá para encaminhar a foto para o WhatsApp do banqueiro.</div>
           <LigarTudoCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={linkComprovante} codigo={doc.atalho?.token ?? null} />

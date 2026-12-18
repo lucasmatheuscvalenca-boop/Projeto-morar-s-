@@ -56,7 +56,7 @@ function montar(para: string, valor: number, motivo: "casa" | "emprestimo", pix:
   const texto = textoDaCobranca({ para, valor, motivo, codigo });
   const quem = para || "a outra pessoa";
   return {
-    reply: `A cobrança de ${quem}: ${money(valor)}${motivo === "casa" ? " das contas da casa" : ""}.${semChave}`,
+    reply: `Cobrança pronta: ${money(valor)}${motivo === "casa" ? " das contas da casa" : ""} para ${quem}.${semChave}`,
     cobranca: { para: quem, valor, texto, link: linkWhatsApp(texto), codigo },
   };
 }

@@ -138,7 +138,7 @@ import { completarPergunta, ehPerguntaConsultor, lerPerguntaConsultor } from "..
 
 test("entende a pergunta do jeito que a pessoa escreve", () => {
   const a = lerPerguntaConsultor("TV de 3 mil em 10x sem juros ou 5% no pix?");
-  assert.deepEqual([a.descricao, a.preco, a.vezes, a.descontoPct], ["Tv", 3000, 10, 5]);
+  assert.deepEqual([a.descricao, a.preco, a.vezes, a.descontoPct], ["TV", 3000, 10, 5]);
   const b = lerPerguntaConsultor("12x de 299 ou 3000 à vista?");
   assert.deepEqual([b.preco, b.vezes, b.parcela, b.vista], [3000, 12, 299, 3000]);
   const c = lerPerguntaConsultor("celular 2k em 10x ou 1900 no pix");

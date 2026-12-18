@@ -7,6 +7,7 @@ import { Valor } from "@/components/Valor";
 import { daysInMonth, isoDate, parseISO, todayISO } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { readDoc } from "@/lib/store";
+import { linhaBonita } from "@/lib/boleto";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function Boleto({ params }: { params: Promise<{ id: string 
         <span className={vence && vence < hoje && !b.pago ? "neg" : "muted"}>{b.pago ? "Pago" : quando}</span>
         <div className="boleto-cx">
           <span className="muted small">Código do boleto</span>
-          <code className="boleto-cod num">{b.codigo}</code>
+          <code className="boleto-cod num">{linhaBonita(b.codigo)}</code>
           <div className="boleto-btns">
             <Copiar texto={b.codigo.replace(/\D/g, "")} rotulo="Copiar código" />
             {!b.pago && (

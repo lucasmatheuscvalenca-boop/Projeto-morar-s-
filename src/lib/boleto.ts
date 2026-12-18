@@ -83,6 +83,14 @@ function formatarBancaria(l: string): string {
 }
 const formatarArrecadacao = (l: string) => [0, 12, 24, 36].map((i) => `${l.slice(i, i + 11)}-${l[i + 11]}`).join(" ");
 
+/** O código para mostrar: em blocos, como no papel (o que veio só com números também). */
+export function linhaBonita(codigo: string): string {
+  const d = codigo.replace(/\D/g, "");
+  if (d.length === 47) return formatarBancaria(d);
+  if (d.length === 48) return formatarArrecadacao(d);
+  return codigo;
+}
+
 function lerBancario(barras: string, hoje: string, confereLinha: boolean): BoletoLido {
   const dvOk = mod11(barras.slice(0, 4) + barras.slice(5), true) === Number(barras[4]);
   const fator = Number(barras.slice(5, 9));

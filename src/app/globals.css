@@ -1471,7 +1471,7 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 
 /* Boleto da conta: a linha digitável para copiar, e o "Já paguei" */
 .boleto-cx { display: grid; gap: 6px; margin: 4px 0 6px; padding: 12px 14px; border-radius: 14px; background: var(--fill); }
-.boleto-cod { display: block; font-size: 14px; line-height: 1.45; letter-spacing: 0.02em; overflow-wrap: anywhere; color: var(--text); font-family: inherit; }
+.boleto-cod, .boleto-cod.num { display: block; font-size: 14px; line-height: 1.45; letter-spacing: 0.02em; white-space: normal; overflow-wrap: anywhere; color: var(--text); font-family: inherit; }
 .boleto-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .boleto-btns form { display: contents; }
 .boleto-pag { display: grid; gap: 6px; max-width: 520px; margin: 8px auto 0; padding: 18px 16px; border-radius: 18px; background: var(--surface); border: var(--borda); }

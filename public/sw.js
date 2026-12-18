@@ -94,7 +94,8 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   // Compartilhar (Android): o comprovante fica guardado no aparelho e a tela /compartilhado anota (com o Desfazer)
-  if (req.method === "POST" && url.origin === self.location.origin && url.pathname === "/compartilhado") {
+  // (só o que vem do Compartilhar: as ações da própria tela /compartilhado vão direto para o servidor)
+  if (req.method === "POST" && url.origin === self.location.origin && url.pathname === "/compartilhado" && !req.headers.has("next-action")) {
     event.respondWith(
       (async () => {
         try {

@@ -17,7 +17,7 @@ const texto = (t: string, status = 200) => new NextResponse(t, { status, headers
 export async function POST(req: NextRequest) {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   const uid = token ? await donoDoToken(token) : null;
-  if (!uid) return texto("Código inválido. No app, abra Ajustes → Compartilhar comprovante e toque em Ligar tudo.", 401);
+  if (!uid) return texto("Código inválido. No app, abra Ajustes → Mandar comprovante e toque em Ligar tudo.", 401);
   const tamanho = Number(req.headers.get("content-length") ?? 0);
   if (tamanho > 10 * 1024 * 1024) return texto("Arquivo grande demais. Mande uma foto ou um PDF de até 9 MB.", 413);
 

@@ -51,7 +51,7 @@ function useLigarTudo(publicKey: string | null, linkAtalho: string | null) {
           localStorage.setItem(FEITO, "1");
         } catch {}
         setAtalho(true);
-        if (!ok) setAviso("Não consegui copiar o seu código. Abra Ajustes → Compartilhar comprovante e toque em Copiar o código.");
+        if (!ok) setAviso("Não consegui copiar o seu código. Abra Ajustes → Mandar comprovante e toque em Copiar o código.");
         // abre o atalho: falta só o "Adicionar atalho" da Apple
         window.location.href = linkAtalho!;
       }
@@ -83,9 +83,9 @@ export function LigarTudoLinha({ publicKey, linkAtalho }: { publicKey: string | 
   const texto =
     t.aviso ?? t.push.msg ??
     (st === "instalar-ios" ? "Avisos: abra o app pela Tela de Início"
-      : st === "negado" ? "Avisos bloqueados neste aparelho"
       : t.precisaAtalho && t.precisaAvisos ? "Avisos e comprovante pelo Compartilhar"
       : t.precisaAtalho ? "Mandar comprovante pelo Compartilhar"
+      : st === "negado" ? "Avisos bloqueados neste aparelho"
       : "Lembrar das contas e de anotar");
   const pode = st === "desligado" || (t.precisaAtalho && st !== "instalar-ios");
   return (

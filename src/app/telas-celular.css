@@ -325,7 +325,7 @@ details > summary.linkbtn { display: flex; align-items: center; min-height: 40px
 @media (max-width: 380px) { .rel-bloco { padding-left: 12px; padding-right: 12px; } .rel-tab { font-size: 12.5px; } }
 
 /* 14 · Lançar: o campo de data não passa da coluna (globals.css:406) */
-input[type="date"].input { min-width: 0; }
+input[type="date"].input, input[type="month"].input { min-width: 0; }
 
 /* 13 · linhas longas */
 .a-note, .ag-vazio, .mlado-nota, .ajustes-lados .card .muted { max-width: 72ch; }

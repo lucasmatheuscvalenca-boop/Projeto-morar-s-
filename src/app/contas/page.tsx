@@ -117,7 +117,7 @@ function FormAnual({ r, cats, mesHoje }: { r?: Recurring; cats?: CatsDaPessoa; m
 
 function LinhaAnual({ x, cats, mesHoje }: { x: ContaDoAno<Recurring>; cats: CatsDaPessoa; mesHoje: string }) {
   const { r, mes, faltam, guardarAteLa } = x;
-  const quando = faltam === 0 ? "é este mês" : `${faltam === 1 ? "falta 1 mês" : `faltam ${faltam} meses`}`;
+  const quando = faltam === 0 ? "é este mês" : faltam === 1 ? "mês que vem" : `faltam ${faltam} meses`;
   const partes = [`${curto(mes)}${r.dia ? ` dia ${r.dia}` : ""}`, quando];
   return (
     <details className="cf-l ativa">
@@ -129,7 +129,7 @@ function LinhaAnual({ x, cats, mesHoje }: { x: ContaDoAno<Recurring>; cats: Cats
         </span>
         <span className="cf-v">
           <M v={r.valor} />
-          {faltam > 0 && <small>guarde <M v={guardarAteLa} />/mês</small>}
+          {faltam > 1 && <small>guarde <M v={guardarAteLa} />/mês</small>}
         </span>
       </summary>
       <FormAnual r={r} cats={cats} mesHoje={mesHoje} />

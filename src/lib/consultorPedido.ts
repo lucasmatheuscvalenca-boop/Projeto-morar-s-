@@ -113,7 +113,9 @@ function descricaoDe(texto: string): string {
     .split(/\s+/)
     .filter(Boolean);
   const boas = palavras.filter((p) => !VAZIAS.has(fold(p)) && fold(p).length >= 2);
-  return boas.length ? capitalize(boas.slice(0, 2).join(" ").toLowerCase()) : "";
+  // sigla fica como veio ("TV", "PS5"); o resto em minúsculas, com a primeira maiúscula
+  const jeito = (p: string) => (/^[A-Z0-9]{2,4}$/.test(p) && /[A-Z]/.test(p) ? p : p.toLowerCase());
+  return boas.length ? capitalize(boas.slice(0, 2).map(jeito).join(" ")) : "";
 }
 
 /** A resposta curta ao que faltava: devolve a pergunta completa, ou null se a mensagem é outra coisa. */
