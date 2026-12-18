@@ -29,6 +29,10 @@ Atualizado em: 18/12/2026
 
 ## Feito há pouco
 
+- [x] 18/12: redesign aprovado de todas as abas, publicado junto: menu enxuto (Agenda sem repetir; Planos e Contas da casa dentro do Plano), Plano novo com as metas dentro, A dois (contas da casa e meta juntos numa tela só), Lançamentos com os meses em botões e o cartão do lado, Contas fixas com o gráfico dos próximos 12 meses, Ajustes em quatro grupos, Gestão em dois lados, Suporte novo. Regra nova: em tela larga nada de vão vazio (colunas terminam juntas; conta vazia ocupa a tela).
+- [x] 18/12: conversa do app em cartões (variação A): "quanto posso gastar" em cartão, gastos num cartão só com Desfazer, aviso de passou do dia com faixa vermelha, atalhos numa fileira, conversa vazia com exemplos. O WhatsApp continua em texto. Falta conferir num iPhone e num iPad de verdade.
+- [x] 18/12: conversa no iPad abre parada no meio, sem o teclado subir sozinho (falta conferir num iPad de verdade).
+- [x] 18/12: ambiente de teste com 13 contas fictícias (inclui quem espera liberação, uso pesado, valores na casa dos milhões e recém-chegada pelo presente) e auditoria automática de todas as telas em 4 tamanhos.
 - [x] 18/12: card "Seu retrato" publicado (falta o teste do Lucas com um extrato de verdade em PDF): média dos meses passados do extrato por categoria, rosca com as 4 maiores e o resto, fatura do cartão como fatia com aviso; guardado em `retrato` sem criar meses no app; pedido "meu retrato". O leitor (Claude) passou a devolver `resumo_meses`.
 - [x] 17/12: site público fala dos extratos de 3 meses no passo 3 ("Mande os extratos, ou só anote") e no bloco "Lê o extrato do banco", aprovado pelo Lucas.
 - 17/12: extratos de 3 meses conferidos com dados fictícios. Corrigido: "saldo Nubank 1200" virava gasto; a comissão que varia era marcada pela média e não pelo que caiu no mês; quem não tem valor fixo ficava sem os ganhos avulsos do mês; o "Livre no mês" da resposta saía atrasado. O começo agora recomenda mandar os extratos, explica o porquê e diz que não é obrigatório.
