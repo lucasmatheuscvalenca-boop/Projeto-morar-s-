@@ -315,7 +315,7 @@ details.dobra[open] > summary .seta { transform: rotate(90deg); }
 .a-tr.t { font-weight: 600; }
 .a-tr .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .a-tr .sub { display: block; font-size: 13px; color: var(--muted); font-weight: 400; margin-top: 1px; }
-.a-tr .nome { min-width: 0; overflow-wrap: anywhere; }
+.a-tr .nome { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .a-tr .chip { justify-self: end; }
 .a-tr.feito .nome { color: var(--muted); }
 button.a-tr, a.a-tr, .a-hit { width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -754,9 +754,13 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 .casal-barra { display: flex; height: 14px; border-radius: 7px; background: var(--field); overflow: hidden; }
 .casal-barra span { height: 100%; }
 .casal-pessoas { display: grid; gap: 10px; }
-.casal-pessoa { display: flex; align-items: center; gap: 10px; }
-.casal-pessoa .ponto { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.casal-pessoa .grow { min-width: 0; }
+/* o nome e o valor na mesma linha; a frase de baixo usa a largura toda (não quebra espremida ao lado do valor) */
+.casal-pessoa { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 1px; align-items: center; }
+.casal-pessoa .ponto { width: 10px; height: 10px; border-radius: 50%; grid-row: 1; grid-column: 1; }
+.casal-pessoa .grow { display: contents; }
+.casal-pessoa .grow > b { grid-row: 1; grid-column: 2; min-width: 0; }
+.casal-pessoa > b { grid-row: 1; grid-column: 3; white-space: nowrap; }
+.casal-pessoa .grow > .sub { grid-row: 2; grid-column: 2 / 4; }
 .casal-pessoa b { display: block; }
 .casal-pessoa .sub { display: block; font-size: 13px; color: var(--muted); }
 .casal-pessoa .r { text-align: right; }
@@ -1376,6 +1380,7 @@ button.linkbtn { border: 0; background: none; padding: 0; font-family: inherit; 
 .rel-tab td { padding: 7px 6px; border-bottom: 0.5px solid var(--sep); vertical-align: middle; }
 .rel-tab tr:last-child td { border-bottom: 0; }
 .rel-tab .r { text-align: right; white-space: nowrap; }
+.rel-tab td .muted { white-space: nowrap; }
 .rel-tab .neg { color: var(--bad); }
 .rel-cat { display: inline-flex; align-items: center; gap: 8px; }
 @media print {

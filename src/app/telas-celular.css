@@ -396,8 +396,12 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
   .convite-vazio.cz-tela { min-height: calc(100dvh - 137px); margin-bottom: 0; align-content: center; justify-items: center; text-align: center; padding: 32px; }
   .convite-vazio.cz-tela b { font-size: 22px; }
   .convite-vazio.cz-tela p { max-width: 520px; }
-  /* embaixo do cabeçalho do mês (Mês antes do começo): a altura que sobra depois dele */
-  .convite-vazio.cz-tela.cz-abaixo { min-height: calc(100dvh - 137px - var(--cz-cab, 160px)); margin-top: 12px; }
+  /* embaixo do cabeçalho do mês (Mês antes do começo): vai até a mesma folga de baixo das outras telas */
+  .convite-vazio.cz-tela.cz-abaixo { min-height: calc(100dvh - 234px); margin-top: 12px; }
+}
+/* Mês antes do começo no celular e no iPad em pé: o convite ocupa a altura até a barra de baixo, centralizado */
+@container czt (max-width: 799.9px) {
+  .convite-vazio.cz-tela.cz-abaixo { min-height: max(220px, calc(100dvh - 272px - env(safe-area-inset-bottom))); margin-bottom: 0; align-content: center; justify-items: center; text-align: center; }
 }
 
 /* Resumo: para onde vai de um lado; o que guardou, cada mês e o relatório do outro. Estreito: um embaixo do outro. */

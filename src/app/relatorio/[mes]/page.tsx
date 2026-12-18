@@ -27,6 +27,8 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
   const nome = monthName(mes);
   const ano = mes.slice(0, 4);
   const gastos = [...m.avulsas.filter((b) => !b.fatura), ...m.comprasCartao].sort((a, b) => (a.dia ?? 0) - (b.dia ?? 0));
+  // a coluna "Como" só aparece se algum gasto disser como foi pago (vazia, ela só empurra o valor para a borda)
+  const temComo = gastos.some((b) => b.noCartao || b.forma || b.banco);
   const contas = [...m.recorrentes.map((r) => ({ nome: r.recurring.conta, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : "conta fixa", dia: r.recurring.dia, valor: r.valor, pago: r.pago })), ...m.avulsas.filter((b) => b.fatura).map((b) => ({ nome: b.conta, sub: "fatura", dia: b.dia, valor: b.valor, pago: b.pago }))].sort((a, b) => (a.dia ?? 99) - (b.dia ?? 99));
   const totalGastos = r2(gastos.reduce((a, b) => a + b.valor, 0));
   const totalContas = r2(contas.reduce((a, b) => a + b.valor, 0));
@@ -100,10 +102,10 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
       <section className="rel-bloco">
         <h2>Gastos · {money(totalGastos)}</h2>
         <table className="rel-tab num">
-          <thead><tr><th>Dia</th><th>Gasto</th><th>Categoria</th><th>Como</th><th className="r">Valor</th></tr></thead>
+          <thead><tr><th>Dia</th><th>Gasto</th><th>Categoria</th>{temComo && <th>Como</th>}<th className="r">Valor</th></tr></thead>
           <tbody>
             {gastos.map((b) => (
-              <tr key={b.id}><td>{ddmm(mes, b.dia)}</td><td>{b.conta}</td><td>{b.cat}</td><td>{b.noCartao ? `crédito${b.parcelas && b.parcelas > 1 ? ` ${b.parcelas}x` : ""}` : b.forma ? NOME_FORMA[b.forma] : ""}{b.banco ? ` · ${b.banco}` : ""}</td><td className="r">{money(b.valor)}</td></tr>
+              <tr key={b.id}><td>{ddmm(mes, b.dia)}</td><td>{b.conta}</td><td>{b.cat}</td>{temComo && <td>{b.noCartao ? `crédito${b.parcelas && b.parcelas > 1 ? ` ${b.parcelas}x` : ""}` : b.forma ? NOME_FORMA[b.forma] : ""}{b.banco ? ` · ${b.banco}` : ""}</td>}<td className="r">{money(b.valor)}</td></tr>
             ))}
           </tbody>
         </table>

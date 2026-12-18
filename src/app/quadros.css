@@ -147,3 +147,9 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
   .aj-sair { grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 }
 }
+
+/* Ajustes no celular: o nome da linha fica numa linha só; quem encolhe é o valor da direita (com reticências) */
+@media (max-width: 560px) {
+  .aj-linha .qd-n { flex: 1 0 auto; max-width: 70%; }
+  .aj-linha .qd-d { flex: 0 1 auto; min-width: 0; max-width: none; font-size: 13.5px; }
+}
