@@ -15,7 +15,7 @@ async function avisarEquipe(titulo: string, corpo: string, id: string) {
   await comUsuario(ADMIN, async () => {
     await pushAll({ title: titulo, body: corpo, url: `/gestao/suporte/${id}`, tag: `suporte-${id}` });
     const texto = `*${titulo}*\n${corpo}\nAbra a Gestão no app para responder.`;
-    await avisoNoZap(titulo, [], { imagem: () => avisoPng({ tag: "SUPORTE", titulo, corpo: `${corpo} Abra a Gestão no app para responder.` }), semImagem: texto });
+    await avisoNoZap(titulo, [], { naConversa: false, imagem: () => avisoPng({ tag: "SUPORTE", titulo, corpo: `${corpo} Abra a Gestão no app para responder.` }), semImagem: texto });
   }).catch((e) => registrarErro("suporte: avisar", e));
 }
 
