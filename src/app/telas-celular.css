@@ -387,3 +387,20 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
 .convite-vazio p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
 .convite-vazio .btn { margin-top: 6px; }
 .convite-vazio .cz-ex { font-size: 14px; }
+
+/* Resumo: para onde vai de um lado; o que guardou, cada mês e o relatório do outro. Estreito: um embaixo do outro. */
+.rs3 { container-type: inline-size; }
+.rs3-grade, .rs3-col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.rs3 .po { margin: 0; }
+.rs3-card { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.rs3-card > h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+.rs3-sub { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+.rs3-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rs3-tres > div { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-width: 0; }
+.rs3-tres > div > span { font-size: 13px; color: var(--muted); }
+.rs3-tres > div > b { font-size: 19px; font-weight: 600; white-space: nowrap; }
+.rs3-rel { margin: 0; }
+@container (min-width: 800px) {
+  .rs3-grade:not(.so) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .rs3-grade.so .rs3-col { max-width: 640px; }
+}

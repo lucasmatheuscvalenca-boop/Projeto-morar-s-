@@ -67,3 +67,10 @@ Atualizado em: 18/12/2026
 - [x] 18/12: avisos de ritmo: puxão de orelha quando o gasto de hoje passa do valor do dia (uma vez por dia, na notificação e, com a janela aberta, no WhatsApp) e elogio no fechamento do dia (no WhatsApp, no máximo a cada 3 dias).
 - 18/12: avisos no WhatsApp em card (imagem): ritmo do dia (puxão e elogio, com a fileira de dias até o dinheiro cair), lembretes da agenda, gestão e suporte. A aproximação segue em texto por causa dos botões. Contagem "faltam N dias para o dinheiro cair" passou a incluir o dia em que cai.
 - [x] 18/12: auditoria completa depois das atualizações. Corrigido: o "por dia" saltava no dia 1 (contava o salário que ainda não caiu); a fatura que vence antes do salário ficava fora da conta quando o mês seguinte não estava montado; elogio "não gastou nada" depois de compra no cartão; aviso inventava o dia do dinheiro sem data; avisos iam para o número antigo depois de trocar o número; elogio e lembrete da agenda podiam sair em dobro; fontes do card faltavam nas telas de suporte e cadastro; relatório do mês passado mostrava "Sobrou R$ 0,00"; rótulo riscado no gráfico do Plano; reserva "já está pronta" em conta vazia.
+
+## Decisões da auditoria de 18/12 (respondidas pelo Lucas)
+
+- Feito e publicado: Resumo novo (para onde vai de um lado; o que guardou, cada mês e o relatório do outro), explicações ao tocar no Livre e no valor por dia, convite da conta vazia, toque de 44 px nos chips de mês, nomes e contrastes, aproximação em card com botões, retrospectiva do ano (1 a 15 de janeiro), aviso de suporte fora da conversa.
+- Decidido NÃO fazer: botão para desligar o puxão de orelha (é função do app e vale para todos).
+- Esperando o Lucas: pessoa que chega no WhatsApp sem telefone (nome de usuário); conferir a fatura da Meta de outubro e novembro.
+- Falta ver num telefone de verdade: o card da aproximação com os botões e a retrospectiva.
