@@ -136,6 +136,16 @@ export async function MesView({ mes }: { mes: string }) {
             <div className="cv-rot">{quando === "passado" ? "Nada anotado neste mês" : "Ainda não começou"}</div>
           )}
         </section>
+        {/* antes do começo: o convite para voltar ao primeiro mês (na tela larga ocupa a altura que sobra, sem tela vazia) */}
+        {antesDoComeco && (
+          <div className="cz-tela-wrap">
+            <section className="convite-vazio cz-tela cz-abaixo" aria-label="O começo">
+              <b>Você começou em {MES(monthLabel(desde!)).toLowerCase()}</b>
+              <p>O que aconteceu antes disso não entra nas contas.</p>
+              <Link href={href(desde!)} className="btn primary">Ir para {MES(monthLabel(desde!)).toLowerCase()}</Link>
+            </section>
+          </div>
+        )}
         {!antesDoComeco && (
           <form action={startMonthAction} className="comecar-mes">
             <input type="hidden" name="month" value={mes} />

@@ -223,7 +223,7 @@ export default async function Contas() {
                       <i className="b" style={{ width: `${(somaParc / base) * 100}%` }} />
                     </div>
                     <p className="cf-peso-leg">
-                      <span><i className="a" />todo mês <M v={somaTodo} /></span>
+                      {somaTodo > 0.004 && <span><i className="a" />todo mês <M v={somaTodo} /></span>}
                       {somaParc > 0.004 && <span><i className="b" />parcelas <M v={somaParc} /></span>}
                       {ganho - porMes > 0.004 && <span><i />o resto do ganho <M v={ganho - porMes} /></span>}
                     </p>
@@ -232,13 +232,13 @@ export default async function Contas() {
               </header>
               {todoMes.length > 0 && (
                 <>
-                  <h2 className="cf-h"><span>Todo mês</span><span className="num"><M v={somaTodo} /></span></h2>
+                  <h2 className="cf-h"><span>Todo mês</span>{somaTodo > 0.004 ? <span className="num"><M v={somaTodo} /></span> : null}</h2>
                   <div className="cf-rows">{todoMes.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
                 </>
               )}
               {parcelas.length > 0 && (
                 <>
-                  <h2 className="cf-h"><span>Parcelas que acabam</span><span className="num"><M v={somaParc} /></span></h2>
+                  <h2 className="cf-h"><span>Parcelas que acabam</span>{somaParc > 0.004 ? <span className="num"><M v={somaParc} /></span> : null}</h2>
                   <div className="cf-rows">{parcelas.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
                 </>
               )}

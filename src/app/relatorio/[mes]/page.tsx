@@ -1,3 +1,4 @@
+import { larguraDaColuna } from "@/lib/larguraNum";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TopBar } from "@/components/TopBar";
@@ -56,7 +57,7 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
         {seguinte ? <Link href={`/relatorio/${seguinte.key}`}>{monthName(seguinte.key)} →</Link> : <span />}
       </nav>
 
-      <section className="rel-totais num">
+      <section className="rel-totais num" style={{ ["--rt-min" as string]: `${larguraDaColuna([m.ganhos, totalContas, totalGastos, m.guardado ?? 0, livre].map((v) => money(v)), 18, 120) + 26}px` }}>
         <div><span>Entrou</span><b>{money(m.ganhos)}</b></div>
         <div><span>Contas</span><b>{money(totalContas)}</b></div>
         <div><span>Gastos</span><b>{money(totalGastos)}</b></div>

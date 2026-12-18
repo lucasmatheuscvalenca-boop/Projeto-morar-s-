@@ -396,6 +396,8 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
   .convite-vazio.cz-tela { min-height: calc(100dvh - 137px); margin-bottom: 0; align-content: center; justify-items: center; text-align: center; padding: 32px; }
   .convite-vazio.cz-tela b { font-size: 22px; }
   .convite-vazio.cz-tela p { max-width: 520px; }
+  /* embaixo do cabeçalho do mês (Mês antes do começo): a altura que sobra depois dele */
+  .convite-vazio.cz-tela.cz-abaixo { min-height: calc(100dvh - 137px - var(--cz-cab, 160px)); margin-top: 12px; }
 }
 
 /* Resumo: para onde vai de um lado; o que guardou, cada mês e o relatório do outro. Estreito: um embaixo do outro. */
@@ -405,10 +407,19 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
 .rs3-card { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
 .rs3-card > h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
 .rs3-sub { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
-.rs3-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.rs3-tres > div { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-width: 0; }
-.rs3-tres > div > span { font-size: 13px; color: var(--muted); }
-.rs3-tres > div > b { font-size: 19px; font-weight: 600; white-space: nowrap; }
+/* o que você guardou: o guardado sozinho numa linha (grande) e as duas medidas embaixo, lado a lado */
+.rs3-tres { display: grid; gap: 14px; }
+.rs3-tres .rs3-g, .rs3-dois > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rs3-g > span, .rs3-dois > div > span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs3-tres b { font-weight: 600; white-space: nowrap; }
+.rs3-g > b { font-size: 26px; letter-spacing: -0.01em; line-height: 1.15; }
+.rs3-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.rs3-dois b { font-size: 19px; }
+/* como foi cada mês: a tabela sem moldura (só as linhas entre os meses) e a letra que cabe na coluna */
+.rs3-meses .rs3-tbl { container-type: inline-size; border: 0; border-radius: 0; }
+.rs3-meses .rs3-tbl .a-tr.cr { grid-template-columns: 44px repeat(3, minmax(0, 1fr)); gap: 10px; padding-inline: 0; }
+.rs3-meses .rs3-tbl .a-tr.cr:not(.h) { font-size: max(11px, min(16px, calc((100cqi - 74px) / 3 / var(--em, 4.6)))); }
+.rs3-meses .rs3-tbl .a-tr.h + .a-tr::before { border-top-color: var(--sep); }
 .rs3-rel { margin: 0; border-top: 0; }
 /* tela larga: as duas colunas terminam na mesma linha. A que for mais baixa estica: do lado do gráfico a rosca
    cresce e as linhas respiram; do outro lado, o bloco de cada mês ocupa o que sobrar. */
@@ -432,3 +443,8 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
 /* Mês, "Para onde vai": o atalho discreto para a lista completa dos lançamentos do mês */
 .sl-ver-todos { display: flex; align-items: center; justify-content: flex-end; min-height: 44px; border-top: 0.5px solid var(--sep); font-size: 14px; color: var(--accent-ink); text-decoration: none; }
 @media (hover: hover) { .sl-ver-todos:hover { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* 16 · Conta por conta em tela larga: a tabela estica até o fim da tela (as linhas respiram, sem faixa vazia embaixo).
+   Com muitas contas ela passa da altura da tela e rola como antes. */
+@media (min-width: 1101px) and (pointer: fine) { .mlado table { height: calc(100dvh - 210px); } }
+@media (min-width: 1101px) and (pointer: coarse) { .mlado table { height: calc(100dvh - 300px - env(safe-area-inset-bottom)); } }

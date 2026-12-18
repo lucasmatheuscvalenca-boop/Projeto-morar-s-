@@ -7,7 +7,8 @@
 
 /* o gráfico: barras empilhadas, desenhadas em porcentagem (esticam sem deformar o texto) */
 .grafico.empilhado { display: flex; flex-direction: column; padding: 0; background: none; border-radius: 0; }
-.grafico.empilhado .ge-plot { flex: 1 1 auto; display: flex; height: 160px; min-height: 160px; padding-top: 22px; }
+/* a folga de cima (--ge-topo) é calculada no gráfico: cabe o número mais alto, mesmo quando um sobe acima do vizinho */
+.grafico.empilhado .ge-plot { flex: 1 1 auto; display: flex; height: calc(138px + var(--ge-topo, 22px)); min-height: calc(138px + var(--ge-topo, 22px)); padding-top: var(--ge-topo, 22px); }
 .grafico.empilhado .ge-plot svg { flex: 1; min-height: 0; }
 .grafico.empilhado svg { width: 100%; height: 100%; max-width: none; overflow: visible; }
 .grafico.empilhado .g-b2 { fill: var(--cf-parc); background: var(--cf-parc); }
@@ -127,7 +128,7 @@
      Preso embaixo: no topo da página ele começa junto com a lista e, rolando até o fim, termina junto com ela. */
   .cf-graf { display: flex; flex-direction: column; align-self: end; position: sticky; bottom: var(--cf-baixo, 24px); height: calc(100dvh - var(--cf-fora) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
   .cf-graf .grafico.empilhado { flex: 1; min-height: 240px; }
-  .cf-graf .grafico.empilhado .ge-plot { height: auto; min-height: 200px; }
+  .cf-graf .grafico.empilhado .ge-plot { height: auto; min-height: calc(178px + var(--ge-topo-l, 22px)); padding-top: var(--ge-topo-l, 22px); }
   .grafico.empilhado .g-val { font-size: 13px; }
   .grafico.empilhado .ge-largo { display: inline; }
   .grafico.empilhado .ge-estreito { display: none; }

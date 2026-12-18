@@ -18,8 +18,8 @@
 
 /* os meses: cada mês é uma linha com a sua barra */
 .pn-mlista { display: flex; flex-direction: column; }
-.pn-mes { display: grid; grid-template-columns: 34px minmax(20px, 1fr) 70px 76px; gap: 10px; align-items: center; min-height: 44px; border-top: 1px solid var(--sep); font-size: 15px; color: inherit; text-decoration: none; }
-.pn-mes.cp { grid-template-columns: 30px minmax(14px, 1fr) 62px 62px 66px; gap: 7px; font-size: 13.5px; }
+.pn-mes { display: grid; grid-template-columns: 34px minmax(20px, 1fr) var(--pn-c1, 70px) var(--pn-c2, 76px); gap: 10px; align-items: center; min-height: 44px; border-top: 1px solid var(--sep); font-size: 15px; color: inherit; text-decoration: none; }
+.pn-mes.cp { grid-template-columns: 30px minmax(14px, 1fr) var(--pn-c1, 62px) var(--pn-c2, 62px) var(--pn-c3, 66px); gap: 7px; font-size: 13.5px; }
 .pn-mes > span:nth-child(n+3) { text-align: right; white-space: nowrap; }
 .pn-mes.h { min-height: 28px; border-top: 0; font-size: 13px; color: var(--muted); }
 .pn-mes.cp.h { font-size: 12px; }
@@ -116,8 +116,8 @@ button.pn-row:active, a.pn-row:active { background: var(--surface-2); }
   .pn-mlista { flex: 1 1 auto; max-height: calc(var(--n, 7) * 96px + 28px); margin-block: auto; }
   .pn-mlista > .pn-mes { flex: 1 1 46px; }
   .pn-mlista > .pn-mes.h { flex: 0 0 28px; }
-  .pn-mes { grid-template-columns: 40px minmax(0, 1fr) 84px 92px; gap: 14px; font-size: 15.5px; }
-  .pn-mes.cp { grid-template-columns: 40px minmax(0, 1fr) 80px 84px 96px; gap: 12px; font-size: 15px; }
+  .pn-mes { grid-template-columns: 40px minmax(0, 1fr) max(84px, calc(var(--pn-c1, 70px) * 1.04)) max(92px, calc(var(--pn-c2, 76px) * 1.04)); gap: 14px; font-size: 15.5px; }
+  .pn-mes.cp { grid-template-columns: 40px minmax(0, 1fr) max(80px, calc(var(--pn-c1, 62px) * 1.12)) max(84px, calc(var(--pn-c2, 62px) * 1.12)) max(96px, calc(var(--pn-c3, 66px) * 1.12)); gap: 12px; font-size: 15px; }
   .pn-mes.cp.h { font-size: 13px; }
   .pn-mes .tr { height: clamp(14px, 2.4vh, 26px); }
   .pn-mes .tr i { border-radius: 5px; }

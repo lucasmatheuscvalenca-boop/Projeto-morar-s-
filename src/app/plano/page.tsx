@@ -14,6 +14,7 @@ import { verCasa } from "@/lib/casa";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 import { contaVazia } from "@/lib/comeco";
 import { monthDiff, monthKeyOf as mesDe, monthShort, todayISO as hojeISO } from "@/lib/dates";
+import { formatoDaTabela, larguraDaColuna } from "@/lib/larguraNum";
 import { money, numBR, pct } from "@/lib/money";
 import { ehCLT } from "@/lib/perfil";
 import { computePlano, type Plano } from "@/lib/plano";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
 const curto = (k: string) => monthShort(k).toLowerCase();
 const mesNome = (k: string) => monthShort(k).split("/")[0];
 const V = ({ v }: { v: number }) => <Valor texto={money(v)} />;
-const N = ({ v }: { v: number }) => <Valor simbolo={false} texto={numBR(v)} />;
+const N = ({ v, f = numBR }: { v: number; f?: (v: number) => string }) => <Valor simbolo={false} texto={f(v)} />;
 
 type MetaVista = Plano["metas"][number];
 
@@ -100,6 +101,14 @@ export default async function PlanoPage() {
   const parcelas = frasesDasParcelas(p.parcelas);
   const metas = dividirMetas(p.metas);
   const colunas = comMedia ? "cp" : "cg";
+  // as colunas de números têm a largura do maior número delas (valores grandes não passam por cima do vizinho)
+  const fmt = formatoDaTabela(p.meses.flatMap((m) => [m.contas, m.sobraFixo, m.sobraMedia ?? 0]).concat([p.totais.contas, p.totais.sobraFixo, p.totais.sobraMedia ?? 0]));
+  const fonteCol = comMedia ? 13.5 : 15;
+  const larguras = [
+    larguraDaColuna([...p.meses.map((m) => fmt(m.contas)), fmt(p.totais.contas)], fonteCol, comMedia ? 62 : 70),
+    larguraDaColuna([...p.meses.map((m) => fmt(m.sobraFixo)), fmt(p.totais.sobraFixo)], fonteCol, comMedia ? 62 : 76),
+    larguraDaColuna([...p.meses.map((m) => (m.sobraMedia == null ? "—" : fmt(m.sobraMedia))), p.totais.sobraMedia == null ? "—" : fmt(p.totais.sobraMedia)], fonteCol, 66),
+  ];
   const reservaAte = r.falta > 0 ? (!clt && r.prontaMedia) || r.prontaFixo : null;
   // sem nome conhecido (a outra pessoa ainda não disse como quer aparecer), o cartão fica só com "A dois"
   const outroNome = [casa ? casa.nomes[casa.outro] : undefined, casal?.aneis.find((a) => !a.eu)?.nome].find((n) => n && n !== "A outra pessoa");
@@ -153,7 +162,7 @@ export default async function PlanoPage() {
             <div className={`pn-big num ${sobraTotal < 0 ? "neg" : ""}`}><Grande v={sobraTotal} /></div>
             <p className="pn-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas e dos {pct(ds.settings.metaGuardar)} guardados</p>
 
-            <div className="pn-mlista num" style={{ ["--n" as string]: p.meses.length + 1 }}>
+            <div className="pn-mlista num" style={{ ["--n" as string]: p.meses.length + 1, ["--pn-c1" as string]: `${larguras[0]}px`, ["--pn-c2" as string]: `${larguras[1]}px`, ["--pn-c3" as string]: `${larguras[2]}px` }}>
               <div className={`pn-mes h ${colunas}`}>
                 <span>Mês</span><span />
                 <span>Contas</span>
@@ -164,16 +173,16 @@ export default async function PlanoPage() {
                 <Link key={m.key} href={`/mes/${m.key}`} className={`pn-mes ${colunas}`}>
                   <span>{mesNome(m.key)}</span>
                   <span className="tr" aria-hidden="true"><i className={barras[i].negativa ? "neg" : undefined} style={{ width: `${barras[i].largura}%` }} /></span>
-                  <span className="c"><N v={m.contas} /></span>
-                  <span className={m.sobraFixo < 0 ? "neg" : undefined}><N v={m.sobraFixo} /></span>
-                  {comMedia && <span className={m.sobraMedia != null && m.sobraMedia < 0 ? "neg" : undefined}>{m.sobraMedia == null ? "—" : <N v={m.sobraMedia} />}</span>}
+                  <span className="c"><N f={fmt} v={m.contas} /></span>
+                  <span className={m.sobraFixo < 0 ? "neg" : undefined}><N f={fmt} v={m.sobraFixo} /></span>
+                  {comMedia && <span className={m.sobraMedia != null && m.sobraMedia < 0 ? "neg" : undefined}>{m.sobraMedia == null ? "—" : <N f={fmt} v={m.sobraMedia} />}</span>}
                 </Link>
               ))}
               <div className={`pn-mes t ${colunas}`}>
                 <span>Total</span><span />
-                <span className="c"><N v={p.totais.contas} /></span>
-                <span className={p.totais.sobraFixo < 0 ? "neg" : undefined}><N v={p.totais.sobraFixo} /></span>
-                {comMedia && <span className={p.totais.sobraMedia != null && p.totais.sobraMedia < 0 ? "neg" : undefined}>{p.totais.sobraMedia == null ? "—" : <N v={p.totais.sobraMedia} />}</span>}
+                <span className="c"><N f={fmt} v={p.totais.contas} /></span>
+                <span className={p.totais.sobraFixo < 0 ? "neg" : undefined}><N f={fmt} v={p.totais.sobraFixo} /></span>
+                {comMedia && <span className={p.totais.sobraMedia != null && p.totais.sobraMedia < 0 ? "neg" : undefined}>{p.totais.sobraMedia == null ? "—" : <N f={fmt} v={p.totais.sobraMedia} />}</span>}
               </div>
             </div>
 

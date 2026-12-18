@@ -105,6 +105,7 @@ if (!calmo) {
     ["Júlia Martins", "julia", { status: "ativa", ate: addDays(hoje, 18), pagoEm: addDays(hoje, -12), assinatura: { id: "sub_ficticia_j", desde: addDays(hoje, -40) } }],
     ["Lara Cristina de Albuquerque Vasconcelos", "lara", { status: "cancelada", ate: addDays(hoje, 10), pagoEm: addDays(hoje, -20) }],
     ["Otto Kim", "otto", { status: "teste", ate: addDays(hoje, 29), origem: "convite" }],
+    ["Rui Teles", "rui", { status: "ativa", ate: addDays(hoje, 25), pagoEm: addDays(hoje, -5) }],
   ];
   for (const [nome, login, a] of mais) {
     const r = await criarUsuario(nome, login, "senha-teste-123");
@@ -131,6 +132,20 @@ if (!calmo) {
     d.recurring.push({ conta: "Plano de saúde", valor: 612, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 7, categoria: null, id: r0 + 2, ordem: r0 + 2 } as any);
     d.recurring.push({ conta: "Streaming", valor: 55.9, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 3, categoria: null, id: r0 + 3, ordem: r0 + 3 } as any);
     d.seq.recurring = r0 + 3;
+  }));
+  // Rui: o caso da foto do celular (18/12): no gráfico de 12 meses, 2.400, 1.925 e 2.223 em meses vizinhos; a única conta
+  // de todo mês começa depois (a lista não pode mostrar "Todo mês R$ 0,00"); e um salário maior, para os números do Resumo
+  await comUsuario(ids.rui, () => mutate((d) => {
+    Object.assign(d, JSON.parse(JSON.stringify(base)));
+    for (const i of d.incomes) if (i.descricao === "Salário") i.ganhoManual = 9064;
+    d.recurring = [
+      { conta: "Notebook", valor: 1500, inicio: "2026-06-01", parcelas: 10, tipo: "Parcela", dia: 10, categoria: null, id: 1, ordem: 1 },
+      { conta: "Sofá", valor: 900, inicio: "2026-10-01", parcelas: 3, tipo: "Parcela", dia: 15, categoria: null, id: 2, ordem: 2 },
+      { conta: "Geladeira", valor: 425, inicio: "2027-01-01", parcelas: 6, tipo: "Parcela", dia: 20, categoria: null, id: 3, ordem: 3 },
+      { conta: "Academia", valor: 298, inicio: "2027-02-01", parcelas: null, tipo: "Fixa", dia: 5, categoria: null, id: 4, ordem: 4 },
+    ] as any;
+    d.recurringPaid = [];
+    d.seq.recurring = 4;
   }));
   // Lara: valores na casa dos milhões (para ver se algum número estoura a tela)
   await comUsuario(ids.lara, () => mutate((d) => {

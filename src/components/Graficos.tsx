@@ -1,4 +1,6 @@
 // Gráficos simples em SVG (desenhados no servidor, sem biblioteca).
+import { EMPILHADAS_ESTREITO, EMPILHADAS_LARGO, rotulosEmpilhadas, type RotuloPos } from "@/lib/rotulosGrafico";
+
 const k = (n: number) => (Math.abs(n) >= 1000 ? `${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : Math.round(n).toLocaleString("pt-BR"));
 
 /** Barras lado a lado por mês (ex.: ganhos × contas). Cada grupo pode ser um link. */
@@ -128,22 +130,24 @@ export function Rosca({ partes, rotulo, size = 128, grossura = 22 }: { partes: n
 export function BarrasEmpilhadas({ dados, legA, legB, rotulo, marcar }: { dados: { rotulo: string; a: number; b: number; nome?: string }[]; legA: string; legB: string; rotulo: string; /** os índices que levam o número em cima */ marcar: number[] }) {
   const n = Math.max(1, dados.length);
   const max = Math.max(1, ...dados.map((d) => d.a + d.b));
-  const ALT = 100; // a barra mais alta ocupa a altura toda; o número em cima usa a folga que o CSS deixa (.ge-plot)
+  const ALT = 100; // a barra mais alta ocupa a altura toda; o número em cima usa a folga de cima (--ge-topo), calculada aqui
   const h = (v: number) => (Math.max(0, v) / max) * ALT;
   const larg = 0.64;
   const int = (v: number) => Math.round(v).toLocaleString("pt-BR");
-  const marcas = new Set(marcar);
+  const totais = dados.map((d) => d.a + d.b);
+  const estreito = rotulosEmpilhadas(totais, marcar, { ...EMPILHADAS_ESTREITO, larg });
+  const largo = rotulosEmpilhadas(totais, marcar, { ...EMPILHADAS_LARGO, larg });
+  const texto = (p: RotuloPos, classe: string) => (
+    <text key={`${classe}${p.i}`} x={`${p.x}%`} y={`${p.t}%`} dy={p.dy} className={`g-val ${classe}`} style={{ textAnchor: p.ancora }}>{p.texto}</text>
+  );
   return (
-    <figure className="grafico empilhado" aria-label={rotulo}>
+    <figure className="grafico empilhado" aria-label={rotulo} style={{ ["--ge-topo" as string]: `${estreito.topo}px`, ["--ge-topo-l" as string]: `${largo.topo}px` }}>
       <div className="ge-plot">
         <svg width="100%" height="100%" role="img" aria-label={rotulo}>
           {dados.map((d, i) => {
             const x = ((i + (1 - larg) / 2) / n) * 100;
             const w = (larg / n) * 100;
             const ha = h(d.a), hb = h(d.b);
-            // em tela estreita o número começa na beirada da barra e segue para o lado das barras mais baixas
-            // (quando o total cai, para a direita; quando sobe, para a esquerda), para não cair em cima da vizinha
-            const sobe = i > 0 && d.a + d.b > dados[i - 1].a + dados[i - 1].b;
             return (
               <g key={i}>
                 <title>{`${d.nome ?? d.rotulo}: ${int(d.a + d.b)} (${legA} ${int(d.a)}${d.b > 0 ? `, ${legB} ${int(d.b)}` : ""})`}</title>
@@ -151,11 +155,11 @@ export function BarrasEmpilhadas({ dados, legA, legB, rotulo, marcar }: { dados:
                 {d.b > 0 && <rect x={`${x}%`} y={`${100 - ha - hb}%`} width={`${w}%`} height={`${hb}%`} rx="3" className="g-b2" />}
                 {d.a > 0 && <rect x={`${x}%`} y={`${100 - ha}%`} width={`${w}%`} height={`${ha}%`} rx="3" className="g-a" />}
                 {d.a > 0 && d.b > 0 && <rect x={`${x}%`} y={`${100 - ha}%`} width={`${w}%`} height="2" className="ge-vao" transform="translate(0 -1)" />}
-                {marcas.has(i) && <text x={`${sobe ? x + w : x}%`} y={`${100 - ha - hb}%`} dy="-6" className="g-val ge-estreito" style={{ textAnchor: sobe ? "end" : "start" }}>{int(d.a + d.b)}</text>}
-                {marcas.has(i) && <text x={`${x + w / 2}%`} y={`${100 - ha - hb}%`} dy="-7" className="g-val ge-largo">{int(d.a + d.b)}</text>}
               </g>
             );
           })}
+          {estreito.rotulos.map((p) => texto(p, "ge-estreito"))}
+          {largo.rotulos.map((p) => texto(p, "ge-largo"))}
           <line x1="0" x2="100%" y1="100%" y2="100%" className="g-eixo" />
         </svg>
       </div>
