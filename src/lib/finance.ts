@@ -327,6 +327,8 @@ export interface Overview {
 }
 
 export interface Computed {
+  /** os dados de onde saiu (para montar um mês que ainda não existe, como o mês que vem) */
+  ds?: Dataset;
   today: string;
   months: MonthView[];
   overview: Overview;
@@ -806,6 +808,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
   for (const v of views) v.reservaPct = metaReserva === 0 ? null : Math.min(1, v.guardadoAcumulado / metaReserva);
 
   return {
+    ds,
     today,
     months: views,
     holidays,

@@ -85,7 +85,8 @@ export function LinhaMeses({ dados, rotulo }: { dados: { rotulo: string; v: numb
             <g key={i}>
               <title>{`${d.rotulo}: ${k(d.v)}`}</title>
               <circle cx={x(i)} cy={y(d.v)} r={i === ultimo ? 4.5 : 3.2} className={`g-ponto ${d.v < 0 ? "neg" : ""}`} />
-              <text x={x(i)} y={d.v >= 0 ? y(d.v) - 9 : y(d.v) + 15} className="g-val">{k(d.v)}</text>
+              {/* a linha que desce do ponto anterior passaria por cima do número: ele vai um pouco para a direita */}
+              <text x={x(i) + (i > 0 && i < ultimo && y(d.v) - y(dados[i - 1].v) > 14 ? 8 : 0)} y={d.v >= 0 ? y(d.v) - 9 : y(d.v) + 15} className="g-val">{k(d.v)}</text>
               <text x={x(i)} y={H - 8} className="g-rot">{d.rotulo}</text>
             </g>
           );

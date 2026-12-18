@@ -686,6 +686,8 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
 .grafico .g-neg { fill: var(--bad); }
 .grafico .g-rot { fill: var(--muted); font-size: 10px; text-anchor: middle; font-family: var(--font); }
 .grafico .g-val { fill: var(--muted); font-size: 9px; text-anchor: middle; font-family: var(--font); font-variant-numeric: tabular-nums; }
+/* no gráfico de linha, o número fica legível quando a linha passa por trás dele */
+.grafico.linha .g-val { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 .grafico a:hover rect { opacity: 0.8; }
 .g-leg { display: flex; gap: 14px; justify-content: center; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
 .g-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }

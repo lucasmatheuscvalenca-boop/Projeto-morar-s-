@@ -7,7 +7,7 @@
 // Até o próximo dinheiro cair, o "por dia" é o que está na conta (menos as contas que vencem antes) dividido pelos
 // dias até lá, quando isso é menos que o livre do mês por dia: o livre conta com o ganho que ainda não caiu.
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
-import { datasNoMes, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
+import { computeAll, datasNoMes, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
 import { saldoDeHoje, saldoPeloAnotado } from "./saldo";
@@ -35,6 +35,8 @@ export interface Aperto {
   dias: number;
   /** o dinheiro só cai no mês que vem (dia `entra` de lá): `ate` é o último dia deste mês */
   proximoMes?: boolean;
+  /** o ganho que falta não tem dia marcado: `entra` é o último dia do mês por falta de data, não um dia de verdade */
+  semData?: boolean;
 }
 
 export interface Projecao {
@@ -64,8 +66,9 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
     base = saldoDeHoje(doc, c, comeco);
   } else {
     // sem conferência: o que já entrou menos o que saiu, pelo anotado, e separando de cada valor recebido a parte
-    // de guardar. Só quando algo já foi marcado como recebido neste mês (sem isso não há de onde partir).
-    if (!estimar || m.recebido < 0.005) return null;
+    // de guardar. Só quando algo já foi marcado como recebido (neste mês ou antes: no dia 1, o que sobrou do mês
+    // passado ainda é o que há até o primeiro dinheiro cair); sem nada recebido não há de onde partir.
+    if (!estimar || !c.months.some((v) => v.key <= m.key && (!comeco || v.key >= comeco) && v.recebido >= 0.005)) return null;
     const parte = m.comeco || m.ganhos < 0.005 ? 0 : Math.max(0, (m.guardadoPrevisto / m.ganhos) * m.recebido - (m.guardado ?? 0));
     base = r2(saldoPeloAnotado(doc, c, comeco) - parte);
   }
@@ -79,7 +82,12 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
     eventos.set(d, [...(eventos.get(d) ?? []), { nome, valor: r2(valor) }]);
   };
   // ganhos que ainda vão cair (atrasados contam como hoje; sem dia, no último dia do mês: o livre conta com eles)
-  for (const i of m.incomes) if (i.falta > 0.005) poe(i.dia != null ? dia(i.dia) : ultimo, i.dia != null ? i.descricao : `${i.descricao} (sem data)`, i.falta);
+  const semData = new Set<number>();
+  for (const i of m.incomes)
+    if (i.falta > 0.005) {
+      poe(i.dia != null ? dia(i.dia) : ultimo, i.dia != null ? i.descricao : `${i.descricao} (sem data)`, i.falta);
+      if (i.dia == null) semData.add(ultimo);
+    }
   // contas que ainda não foram pagas: as fixas, as de toda semana, as avulsas e as faturas
   for (const rv of m.recorrentes) {
     if (rv.pago) continue;
@@ -90,7 +98,9 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   }
   // a fatura paga em parte: a parte paga já saiu da conta, sai só o resto
   for (const b of m.avulsas) if (!b.pago) poe(dia(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)));
-  return { base, eventos, hojeDia, ultimo, y, mo, proximo: proximoDinheiro(c, m, doc.settings) };
+  // só os ganhos com dia marcado tiram o "sem data" do último dia
+  const comData = new Set(m.incomes.filter((i) => i.falta > 0.005 && i.dia != null).map((i) => dia(i.dia)));
+  return { base, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), proximo: () => proximoDinheiro(c, m, doc.settings) };
 }
 
 /**
@@ -101,6 +111,9 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
 function proximoDinheiro(c: Computed, m: MonthView, settings: DocSaldo["settings"]): { entra: number; antes: number } | null {
   const key = addMonths(m.key, 1);
   const prox = c.months.find((v) => v.key === key);
+  // o mês que vem ainda não foi montado: calcula como ele vai ficar, para as faturas e parcelas que vencem antes
+  // de o dinheiro cair entrarem na conta (sem isso, só as contas fixas entravam)
+  const previsto = prox ? null : c.ds ? computeAll({ ...c.ds, months: [...c.ds.months, { key, guardado: null }] }, c.today).months.find((v) => v.key === key) ?? null : null;
   const { y, m: mo } = parseISO(key);
   const ultimo = daysInMonth(y, mo);
   const diaDo = (i: { dia?: number | null; tipo: string }) =>
@@ -109,25 +122,26 @@ function proximoDinheiro(c: Computed, m: MonthView, settings: DocSaldo["settings
   const dias = ganhos.map(diaDo).filter((d): d is number => d != null);
   if (!dias.length) return null;
   const entra = Math.min(...dias);
-  const origem = prox ?? m;
+  const origem = prox ?? previsto ?? m;
+  const montado = Boolean(prox ?? previsto);
   const continua = (r: MonthView["recorrentes"][number]["recurring"]) => {
     const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
     return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim);
   };
   let antes = 0;
   for (const rv of origem.recorrentes) {
-    if (prox ? rv.pago : !continua(rv.recurring)) continue;
+    if (montado ? rv.pago : !continua(rv.recurring)) continue;
     if (rv.recurring.semana != null) {
       const vezes = datasNoMes(rv.recurring.semana, origem.key, rv.recurring.inicio).length;
       for (const dt of datasNoMes(rv.recurring.semana, key, rv.recurring.inicio)) if (parseISO(dt).d < entra) antes += rv.valor / Math.max(1, vezes);
     } else if (rv.recurring.dia != null && Math.min(ultimo, rv.recurring.dia) < entra) antes += rv.valor;
   }
-  if (prox) for (const b of prox.avulsas) if (!b.pago && b.dia != null && Math.min(ultimo, b.dia) < entra) antes += b.valor - (b.pagoParcial ?? 0);
+  if (montado) for (const b of origem.avulsas) if (!b.pago && b.dia != null && Math.min(ultimo, b.dia) < entra) antes += b.valor - (b.pagoParcial ?? 0);
   return { entra, antes: r2(antes) };
 }
 
 function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<typeof montar>>): Aperto | null {
-  const { base, eventos, hojeDia, ultimo, proximo } = b;
+  const { base, eventos, hojeDia, ultimo } = b;
   // o próximo dia em que entra dinheiro (o atrasado conta como hoje: aí não aperta)
   let entra: number | null = null;
   for (let d = hojeDia; d <= ultimo && entra == null; d++) if ((eventos.get(d) ?? []).some((e) => e.valor > 0)) entra = d;
@@ -135,6 +149,7 @@ function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<ty
   const porDiaMes = diasMes > 0 ? Math.max(0, livreDoMes(m).livre) / diasMes : 0;
   // não entra mais nada neste mês: o que está na conta tem de durar até o primeiro dinheiro do mês que vem (em 28/12,
   // com o salário só em 5/1, os R$ 800 livres de dezembro não são para gastar em 4 dias, e sim em 8)
+  const proximo = entra == null ? b.proximo() : null;
   if (entra == null && proximo) {
     let disponivel = base - proximo.antes;
     for (let d = hojeDia; d <= ultimo; d++) disponivel += (eventos.get(d) ?? []).reduce((a, e) => a + e.valor, 0);
@@ -149,7 +164,7 @@ function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<ty
   const dias = entra - hojeDia;
   const porDia = Math.max(0, disponivel) / dias;
   if (porDia >= porDiaMes - 0.005) return null;
-  return { porDia: r2(porDia), disponivel: r2(disponivel), ate: entra - 1, entra, dias };
+  return { porDia: r2(porDia), disponivel: r2(disponivel), ate: entra - 1, entra, dias, ...(entra === ultimo && b.semData ? { semData: true } : {}) };
 }
 
 /**

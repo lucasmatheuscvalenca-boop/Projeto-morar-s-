@@ -11,7 +11,7 @@ import { registrarErro } from "./erros";
 import { money } from "./money";
 import { ADMIN, mutate, readDoc, readDocDe, trimTail, usuarioAtual, type Doc } from "./store";
 import { usaWhatsapp } from "./usuarios";
-import { LIMITE_AVISOS_MES, sendButtons, sendImage, sendText, uploadMedia, type Botao } from "./whatsapp";
+import { LIMITE_AVISOS_MES, sameNumber, sendButtons, sendImage, sendText, uploadMedia, type Botao } from "./whatsapp";
 
 export { COTA_GRATIS, LIMITE_AVISOS_MES } from "./whatsapp";
 
@@ -46,6 +46,10 @@ export async function avisoNoZap(
     const admin = uid === ADMIN ? d : await readDocDe(ADMIN);
     if (enviadasNoMes(admin) >= LIMITE_AVISOS_MES) return false;
     const cfg = waConfig(admin);
+    // só para o número que é da pessoa hoje: se o número foi trocado, o antigo (que pode já ser de outra pessoa)
+    // não recebe mais nada, mesmo com a janela ainda aberta
+    const cadastrado = uid === ADMIN ? cfg.allowedNumber : (admin.usuarios ?? []).find((u) => u.id === uid)?.whatsapp;
+    if (cadastrado && !sameNumber(to, cadastrado)) return false;
     if (!cfg.token || !cfg.phoneNumberId) return false;
     let ok = false;
     if (o.imagem) {

@@ -77,7 +77,9 @@ export function paraOnde(todos: MesCats[]): { visoes: VisaoPO[]; inicial: string
     const total = linhas.reduce((s, l) => s + l.valor, 0);
     let frase: VisaoPO["frase"];
     if (ant && soma(ant.cats) > 0.004) {
-      const tAnt = int(soma(ant.cats));
+      // o mesmo total que a rosca daquele mês mostra (a soma das linhas arredondadas)
+      const mAnt = maiores(ant.cats);
+      const tAnt = mAnt.nomes.reduce((t, n) => t + int(ant.cats[n]), 0) + (mAnt.resto > 0.004 ? int(mAnt.resto) : 0);
       if (m.aberto) frase = { tipo: "ateHoje", outro: nome(ant.key), totalOutro: tAnt };
       else {
         const pct = Math.round(((total - tAnt) / tAnt) * 100);

@@ -34,7 +34,9 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     d.waSeen = trimTail([...d.waSeen, msg.id], 300);
     if (msg.from && d.whatsapp.waId !== msg.from) d.whatsapp.waId = msg.from;
     if (msg.from && msg.userId && d.whatsapp.userId !== msg.userId) d.whatsapp.userId = msg.userId;
-    d.whatsapp.ultimaEntrada = new Date().toISOString();
+    // a janela de 24 horas conta de quando a pessoa mandou (a Meta pode entregar atrasado)
+    const mandou = msg.enviadaEm ? Math.min(Date.now(), msg.enviadaEm.getTime()) : Date.now();
+    d.whatsapp.ultimaEntrada = new Date(mandou).toISOString();
     return true;
   });
   if (!nova) return;

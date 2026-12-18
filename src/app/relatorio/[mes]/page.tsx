@@ -30,7 +30,8 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
   const totalGastos = r2(gastos.reduce((a, b) => a + b.valor, 0));
   const totalContas = r2(contas.reduce((a, b) => a + b.valor, 0));
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
-  const { livre } = livreDoMes(m);
+  // mês que já passou: o que sobrou de verdade (com o que foi guardado de fato), igual à tela do mês
+  const livre = mes < monthKeyOf(hoje) ? m.gasteComoQuiser : livreDoMes(m).livre;
   const devendo = abertos(doc);
   const anterior = c.months.find((x) => x.key === addMonths(mes, -1));
   const seguinte = c.months.find((x) => x.key === addMonths(mes, 1) && x.key <= atual);

@@ -43,6 +43,8 @@ const valorDe = (r: Recibo) => (r.tipo === "recebido" ? "+" : "") + brl(r.valor)
 
 let fontes: Promise<{ name: string; data: Buffer; weight: 400 | 500 | 600 | 700; style: "normal" }[]> | null = null;
 function carregarFontes() {
+  // se a leitura falhar, a próxima tentativa lê de novo (em vez de guardar a falha para sempre)
+  fontes?.catch(() => { fontes = null; });
   fontes ??= Promise.all(
     ([400, 500, 600, 700] as const).map(async (weight) => ({
       name: "Geist",

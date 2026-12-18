@@ -56,13 +56,13 @@ test("gastou 100 com 37,50 por dia: avisa quando o dinheiro acaba e quanto dá s
   const { c, m, d } = await pessoa("ana", null, gasto(100));
   const r = ritmoDoDia(m, HOJE, apertoDoMes(c, m, d, HOJE))!;
   assert.equal(r.tipo, "acima");
-  assert.equal(r.texto, "Hoje já saíram R$ 100,00: R$ 62,50 acima do valor do dia (R$ 37,50). Se continuar nesse ritmo, você fica sem ter o que gastar em 2 dias (dia 10/12), 5 dias antes de o próximo dinheiro cair (dia 15). Segurando, ainda dá R$ 28,57 por dia até lá.");
+  assert.equal(r.texto, "Hoje já saíram R$ 100,00: R$ 62,50 acima do valor do dia (R$ 37,50). Se continuar nesse ritmo, você fica sem ter o que gastar a partir do dia 10/12, 5 dias antes de o próximo dinheiro cair (dia 15). Segurando, ainda dá R$ 28,57 por dia a partir de amanhã.");
   // o card do WhatsApp: o que passou em destaque, os dias de hoje até o dinheiro cair e o por dia na faixa
   const k = r.cartao;
   assert.equal(k.valor, "R$ 62,50");
   assert.deepEqual(k.dias.map((x) => `${x!.dia}${x!.estado}`), ["7ok", "8ok", "9ok", "10sem", "11sem", "12sem", "13sem", "14sem", "15cai"]);
-  assert.equal(k.texto, "Se continuar nesse ritmo, você fica sem ter o que gastar em 2 dias (dia 10/12), 5 dias antes de o próximo dinheiro cair (dia 15).");
-  assert.deepEqual(k.faixa, { rotulo: "Segurando, dá por dia", valor: "R$ 28,57" });
+  assert.equal(k.texto, "Se continuar nesse ritmo, você fica sem ter o que gastar a partir do dia 10/12, 5 dias antes de o próximo dinheiro cair (dia 15).");
+  assert.deepEqual(k.faixa, { rotulo: "Segurando, por dia a partir de amanhã", valor: "R$ 28,57" });
   const { ritmoPng, avisoPng } = await import("../src/lib/cartaoZap");
   assert.equal((await ritmoPng(k)).subarray(1, 4).toString(), "PNG");
   assert.equal((await avisoPng({ tag: "LEMBRETE", titulo: "Dentista amanhã, 14h", corpo: "Você pediu para avisar na véspera." })).subarray(1, 4).toString(), "PNG");

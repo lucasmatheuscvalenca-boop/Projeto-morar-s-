@@ -79,19 +79,21 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
   const usaAperto = aperto != null && h.entra != null;
   const resto = usaAperto ? aperto.disponivel : livre;
   const faltam = (usaAperto ? aperto.dias : ultimo - d + 1) - 1;
-  const alvo = usaAperto ? `o próximo dinheiro cair (dia ${aperto.entra}${aperto.proximoMes ? " do mês que vem" : ""})` : "o fim do mês";
+  // o ganho pendente sem dia marcado é contado no último dia do mês: o aviso fala do fim do mês, sem inventar o dia
+  const comDia = usaAperto && !aperto.semData;
+  const alvo = comDia ? `o próximo dinheiro cair (dia ${aperto.entra}${aperto.proximoMes ? " do mês que vem" : ""})` : "o fim do mês";
 
   if (h.gasto > h.limite + 0.004) {
     const passou = r2(h.gasto - h.limite);
     const abre = h.limite > 0.004 ? `Hoje já saíram ${money(h.gasto)}: ${money(passou)} acima do valor do dia (${money(h.limite)}).` : `Hoje saíram ${money(h.gasto)}, e não havia folga para hoje.`;
     let segue: string;
-    if (faltam <= 0) segue = usaAperto ? "Amanhã o dinheiro cai e a conta recomeça." : "O mês fecha hoje.";
+    if (faltam <= 0) segue = comDia ? "Amanhã o dinheiro cai e a conta recomeça." : "O mês fecha hoje.";
     else if (resto <= 0.004) segue = `Com isso não sobra nada para gastar até ${alvo}: são ${dias(faltam)}.`;
     else {
       const dura = Math.floor(resto / h.gasto);
       segue =
         dura < faltam
-          ? `Se continuar nesse ritmo, você fica sem ter o que gastar ${dura === 0 ? "já amanhã" : `em ${dias(dura)} (dia ${ddmm(addDays(hoje, dura + 1))})`}, ${dias(faltam - dura)} antes de ${alvo}. Segurando, ainda dá ${money(resto / faltam)} por dia até lá.`
+          ? `Se continuar nesse ritmo, você fica sem ter o que gastar ${dura === 0 ? "já amanhã" : `a partir do dia ${ddmm(addDays(hoje, dura + 1))}`}, ${dias(faltam - dura)} antes de ${alvo}. Segurando, ainda dá ${money(resto / faltam)} por dia a partir de amanhã.`
           : `Ainda dá para chegar até ${alvo}: ficam ${money(resto / faltam)} por dia.`;
     }
     const dura = resto <= 0.004 ? 0 : Math.floor(resto / h.gasto);
@@ -102,25 +104,27 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
       rotulo: h.limite > 0.004 ? "Acima do valor do dia" : "Saíram hoje, sem folga",
       valor: money(passou),
       sub: "",
-      dias: fileira(hoje, faltam, dura, usaAperto),
-      texto: segue.replace(/ Segurando, ainda dá .* por dia até lá\.$/, ""),
-      ...(faltam > 0 && resto > 0.004 ? { faixa: { rotulo: "Segurando, dá por dia", valor: money(resto / faltam) } } : {}),
+      dias: fileira(hoje, faltam, dura, comDia),
+      texto: segue.replace(/ Segurando, ainda dá .* por dia a partir de amanhã\.$/, ""),
+      ...(faltam > 0 && resto > 0.004 ? { faixa: { rotulo: "Segurando, por dia a partir de amanhã", valor: money(resto / faltam) } } : {}),
     };
     return { tipo: "acima", titulo: "Atenção ao ritmo de hoje", texto: `${abre} ${segue}`, curto: "", cartao };
   }
 
   if (!anotouHoje || h.limite <= 0.004) return null;
+  if (h.gasto + h.noCartaoDepois > h.limite + 0.004) return null;
   // depois que o dinheiro cai, o valor do dia volta a ser o livre do mês repartido pelos dias que sobram
-  const depois = usaAperto && !aperto.proximoMes && ultimo > aperto.ate ? r2(Math.max(0, livre - Math.max(0, aperto.disponivel)) / (ultimo - aperto.ate)) : 0;
+  const depois = comDia && !aperto.proximoMes && ultimo > aperto.ate ? r2(Math.max(0, livre - Math.max(0, aperto.disponivel)) / (ultimo - aperto.ate)) : 0;
   const sobe = depois > h.porDia + 0.5 ? `, e aí o seu valor por dia sobe para ${money(depois)}` : "";
   const quando =
     faltam <= 0
-      ? usaAperto ? "Amanhã o próximo dinheiro cai" + sobe : "O mês fecha hoje"
-      : usaAperto
+      ? comDia ? "Amanhã o próximo dinheiro cai" + sobe : "O mês fecha hoje"
+      : comDia
         ? `Faltam ${dias(faltam + 1)} para ${alvo}${sobe}`
-        : `${faltam === 1 ? "Falta" : "Faltam"} ${dias(faltam)} para o mês fechar e ainda dá ${money(Math.max(0, resto) / faltam)} por dia`;
+        : `${faltam === 1 ? "Falta" : "Faltam"} ${dias(faltam)} para o mês fechar e ainda dá ${money(h.porDia)} por dia`;
   const curto = `Você está dentro do esperado. ${quando}. Mantenha o ritmo.`;
-  const abre = h.gasto > 0.004 ? `Hoje saíram ${money(h.gasto)} de ${money(h.limite)} do dia.` : `Hoje você não gastou nada dos ${money(h.limite)} do dia.`;
+  const noCartao = h.noCartaoDepois > 0.004 ? ` Mais ${money(h.noCartaoDepois)} no cartão, para a próxima fatura.` : "";
+  const abre = (h.gasto > 0.004 ? `Hoje saíram ${money(h.gasto)} de ${money(h.limite)} do dia.` : noCartao ? `Hoje nada saiu da conta, dos ${money(h.limite)} do dia.` : `Hoje você não gastou nada dos ${money(h.limite)} do dia.`) + noCartao;
   const cartao: RitmoCartao = {
     bom: true,
     tag: "NO RITMO CERTO",
@@ -128,13 +132,13 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
     rotulo: "Saíram hoje",
     valor: money(h.gasto),
     sub: `de ${money(h.limite)} do dia`,
-    dias: fileira(hoje, faltam, faltam, usaAperto),
+    dias: fileira(hoje, faltam, faltam, comDia),
     // o valor que sobe e o por dia até o fim do mês vão na faixa de baixo
-    texto: `Você está dentro do esperado. ${faltam <= 0 ? (usaAperto ? "Amanhã o próximo dinheiro cai" : "O mês fecha hoje") : usaAperto ? `Faltam ${dias(faltam + 1)} para ${alvo}` : `${faltam === 1 ? "Falta" : "Faltam"} ${dias(faltam)} para o mês fechar`}. Mantenha o ritmo.`,
+    texto: `Você está dentro do esperado. ${faltam <= 0 ? (comDia ? "Amanhã o próximo dinheiro cai" : "O mês fecha hoje") : comDia ? `Faltam ${dias(faltam + 1)} para ${alvo}` : `${faltam === 1 ? "Falta" : "Faltam"} ${dias(faltam)} para o mês fechar`}. Mantenha o ritmo.`,
     ...(sobe
       ? { faixa: { rotulo: `Depois do dia ${aperto!.entra}, por dia`, valor: money(depois) } }
-      : !usaAperto && faltam > 0
-        ? { faixa: { rotulo: "Dá por dia até o fim do mês", valor: money(Math.max(0, resto) / faltam) } }
+      : !comDia && faltam > 0
+        ? { faixa: { rotulo: "Dá por dia até o fim do mês", valor: money(h.porDia) } }
         : {}),
   };
   return { tipo: "dentro", titulo: "Você está no ritmo certo", texto: `${abre} ${curto}`, curto, cartao };
@@ -178,13 +182,23 @@ export const ELOGIO_ZAP_A_CADA = 3;
  */
 export async function elogioDoDia(hoje: string, anotouHoje: boolean, mandar = true): Promise<string | null> {
   const d = await readDoc();
-  if (d.sent.includes(`ritmo:acima:${hoje}`)) return null;
+  // quem levou o puxão e terminou o dia acima não chega aqui (o ritmo de agora é "acima"); quem desfez o engano, sim
   const r = await ritmoDeAgora(hoje, anotouHoje);
   if (!r || r.tipo !== "dentro") return null;
   const recente = Array.from({ length: ELOGIO_ZAP_A_CADA }, (_, i) => `ritmo:elogio:${addDays(hoje, -i)}`).some((k) => d.sent.includes(k));
   if (mandar && !recente) {
-    const foi = await avisoNoZap(r.titulo, [], { imagem: () => ritmoPng(r.cartao), semImagem: `👏 *${r.titulo}*\n${r.texto}` });
-    if (foi) await mutate((x) => { x.sent = trimTail([...x.sent, `ritmo:elogio:${hoje}`], 500); });
+    const chave = `ritmo:elogio:${hoje}`;
+    // marca antes de mandar: duas rodadas ao mesmo tempo (a da Vercel e a reserva) não mandam dois elogios
+    const daVez = await mutate((x) => {
+      if (x.sent.includes(chave)) return false;
+      x.sent = trimTail([...x.sent, chave], 500);
+      return true;
+    });
+    if (daVez) {
+      const foi = await avisoNoZap(r.titulo, [], { imagem: () => ritmoPng(r.cartao), semImagem: `👏 *${r.titulo}*\n${r.texto}` });
+      // não foi (janela fechada): solta a marca, para não segurar o elogio dos próximos dias
+      if (!foi) await mutate((x) => { x.sent = x.sent.filter((k) => k !== chave); });
+    }
   }
   return r.curto;
 }

@@ -8,7 +8,7 @@ import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Cabecalho } from "./whatsapp";
 import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, topicoDe } from "./zapUi";
-import { ADMIN, listarUsuarios, mutate, readDoc, usuarioAtual } from "./store";
+import { ADMIN, listarUsuarios, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { perfilDe } from "./perfil";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { todayISO } from "./dates";
@@ -129,6 +129,11 @@ export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult)
       await registrarErro("whatsapp: ritmo em imagem", e);
     }
     if (!foi) await mandarTexto(cfg, to, r.ritmo.texto);
+    // fica na conversa: se a pessoa responder "por quê?", o aviso está lá
+    const texto = r.ritmo.texto;
+    await mutate((d) => {
+      d.conversa = trimTail([...d.conversa, { de: "banqueiro" as const, texto, at: new Date().toISOString(), via: "whatsapp" as const }], 120);
+    }).catch(() => {});
   }
   if (r.video) await mandarVideoCurto(cfg, to, r.video.id, legendaDaVez(r.video.id)).catch((e) => registrarErro("whatsapp: vídeo curto", e));
 }

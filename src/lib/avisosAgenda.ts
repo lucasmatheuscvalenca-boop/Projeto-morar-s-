@@ -17,15 +17,20 @@ export async function rodarAvisosAgenda(opts: { hoje?: string; agoraMin?: number
   const doc = await readDoc();
   const avisos = (doc.compromissos ?? []).flatMap((c) => avisosDevidos(c, hoje, agoraMin, doc.sent));
   if (!avisos.length || opts.simular) return avisos.map((a) => a.titulo);
-  for (const a of avisos) {
+  // marca antes de mandar: duas rodadas ao mesmo tempo (a da Vercel e a reserva) não mandam o mesmo aviso duas vezes
+  const agora = new Date().toISOString();
+  const daVez = await mutate((d) => {
+    // a primeira chave é a do próprio aviso (as outras só calam avisos que ele substitui)
+    const novos = avisos.filter((a) => !d.sent.includes(a.chaves[0]));
+    if (!novos.length) return [];
+    d.sent = trimTail([...d.sent, ...novos.flatMap((a) => a.chaves)], 500);
+    d.conversa = trimTail([...d.conversa, ...novos.map((a) => ({ de: "banqueiro" as const, texto: `${a.titulo}. ${a.corpo}`, at: agora, via: "app" as const }))], 120);
+    return novos;
+  });
+  for (const a of daVez) {
     await pushAll({ title: a.titulo, body: a.corpo, url: "/agenda", tag: `agenda-${a.chaves[0]}` }).catch((e) => registrarErro("agenda: aviso no celular", e));
-    // já vai para a conversa do app logo abaixo; aqui só o WhatsApp (que não manda fora da janela nem acima da trava)
+    // já está na conversa do app; aqui só o WhatsApp (que não manda fora da janela nem acima da trava)
     await avisoNoZap(a.titulo, [], { naConversa: false, imagem: () => avisoPng({ tag: "LEMBRETE", titulo: a.titulo, corpo: a.corpo }), semImagem: `*${a.titulo}*\n${a.corpo}` });
   }
-  const agora = new Date().toISOString();
-  await mutate((d) => {
-    d.sent = trimTail([...d.sent, ...avisos.flatMap((a) => a.chaves)], 500);
-    d.conversa = trimTail([...d.conversa, ...avisos.map((a) => ({ de: "banqueiro" as const, texto: `${a.titulo}. ${a.corpo}`, at: agora, via: "app" as const }))], 120);
-  });
   return avisos.map((a) => a.titulo);
 }

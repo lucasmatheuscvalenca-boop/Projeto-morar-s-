@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 17/12/2026
+Atualizado em: 18/12/2026
 
 ## Com o Lucas
 
@@ -17,6 +17,8 @@ Atualizado em: 17/12/2026
 - [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
 - [ ] Aprovar na Meta o modelo de mensagem "acesso liberado".
 - [ ] Decisões da auditoria de 16/12 que faltam: A (modelo "acesso liberado", em espera) e C (bot para quem esconder o telefone, o Lucas pediu mais explicação). G (plano casal) não vai ser feito.
+- [ ] Conferir no painel da Meta (WhatsApp Manager) a fatura de outubro e novembro: desde 1/10 a Meta cobra pelas respostas dentro das 24 horas; ver se as 1.000 grátis por mês valem para o número do Banqueiro.
+- [ ] Decisões da auditoria de 18/12 (página "Auditoria de 18 de dezembro").
 - [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
@@ -64,3 +66,4 @@ Atualizado em: 17/12/2026
 - [x] 18/12: Resumo sem o gráfico "Livre dia a dia" (fica só "Para onde vai o seu dinheiro", que abre a tela no computador). O "por dia até o dinheiro cair" passou a valer também sem saldo do banco: parte do que já entrou, menos o que saiu e a parte de guardar.
 - [x] 18/12: avisos de ritmo: puxão de orelha quando o gasto de hoje passa do valor do dia (uma vez por dia, na notificação e, com a janela aberta, no WhatsApp) e elogio no fechamento do dia (no WhatsApp, no máximo a cada 3 dias).
 - 18/12: avisos no WhatsApp em card (imagem): ritmo do dia (puxão e elogio, com a fileira de dias até o dinheiro cair), lembretes da agenda, gestão e suporte. A aproximação segue em texto por causa dos botões. Contagem "faltam N dias para o dinheiro cair" passou a incluir o dia em que cai.
+- [x] 18/12: auditoria completa depois das atualizações. Corrigido: o "por dia" saltava no dia 1 (contava o salário que ainda não caiu); a fatura que vence antes do salário ficava fora da conta quando o mês seguinte não estava montado; elogio "não gastou nada" depois de compra no cartão; aviso inventava o dia do dinheiro sem data; avisos iam para o número antigo depois de trocar o número; elogio e lembrete da agenda podiam sair em dobro; fontes do card faltavam nas telas de suporte e cadastro; relatório do mês passado mostrava "Sobrou R$ 0,00"; rótulo riscado no gráfico do Plano; reserva "já está pronta" em conta vazia.

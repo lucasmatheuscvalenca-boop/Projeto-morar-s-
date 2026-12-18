@@ -145,7 +145,7 @@ export default async function PlanoPage() {
           className="o-5"
           fixaNoPc
           titulo="Reserva de emergência"
-          sub={r.falta <= 0 ? "já está pronta" : r.prontaFixo || r.prontaMedia ? `pronta em ${curto((!clt && r.prontaMedia) || r.prontaFixo!)}` : `${ds.settings.mesesReserva} meses de contas`}
+          sub={r.meta <= 0.004 ? "aparece quando você cadastrar suas contas" : r.falta <= 0 ? "já está pronta" : r.prontaFixo || r.prontaMedia ? `pronta em ${curto((!clt && r.prontaMedia) || r.prontaFixo!)}` : `${ds.settings.mesesReserva} meses de contas`}
           valor={pct(r.pct)}
         >
           <div className="sl com-anel">
