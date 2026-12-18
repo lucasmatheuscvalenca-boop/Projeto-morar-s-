@@ -1,186 +1,283 @@
 import Link from "next/link";
-import { Simulador } from "@/components/Simulador";
-import { ehCLT } from "@/lib/perfil";
+import "../plano-novo.css";
+import { guardarNoPlanoAction } from "@/app/actions";
 import { Anel, AnelPartes } from "@/components/Anel";
-import { BarrasSobra, LinhaMeses } from "@/components/Graficos";
-import { IrParaSecao } from "@/components/MesCelular";
+import { Folha } from "@/components/Folha";
+import { AbrirConversa } from "@/components/Gestos";
 import { Grande } from "@/components/Grande";
-import { Secao, SecaoLink } from "@/components/Secao";
-import { garantirPlanoMorar } from "@/lib/planos";
+import { IconCasa, IconChevR } from "@/components/icons";
+import { PlanoForm } from "@/components/PlanoForm";
+import { Simulador } from "@/components/Simulador";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
-import { monthShort } from "@/lib/dates";
-import { money, numBR, pct } from "@/lib/money";
-import { computePlano } from "@/lib/plano";
-import { getComputed } from "@/lib/repo";
-import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 import { verCasa } from "@/lib/casa";
-import { monthKeyOf as mesDe, todayISO as hojeISO } from "@/lib/dates";
-import { IconCasa, IconChevR } from "@/components/icons";
+import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
+import { contaVazia } from "@/lib/comeco";
+import { monthDiff, monthKeyOf as mesDe, monthShort, todayISO as hojeISO } from "@/lib/dates";
+import { money, numBR, pct } from "@/lib/money";
+import { ehCLT } from "@/lib/perfil";
+import { computePlano, type Plano } from "@/lib/plano";
+import { garantirPlanoMorar } from "@/lib/planos";
+import { barrasDosMeses, dividirMetas, fraseMesesNoVermelho, frasesDasParcelas } from "@/lib/planoTela";
+import { getComputed } from "@/lib/repo";
 
 export const dynamic = "force-dynamic";
 
 const curto = (k: string) => monthShort(k).toLowerCase();
 const mesNome = (k: string) => monthShort(k).split("/")[0];
 const V = ({ v }: { v: number }) => <Valor texto={money(v)} />;
+const N = ({ v }: { v: number }) => <Valor simbolo={false} texto={numBR(v)} />;
 
-/** Aba Plano: o que vem pela frente. O número no topo e cada parte numa linha que abre no lugar. */
+type MetaVista = Plano["metas"][number];
+
+/** Uma meta: a linha com o anel abre a folha para guardar nela, mudar ou apagar. */
+function LinhaMeta({ m, mesAtual, guardarPct }: { m: MetaVista; mesAtual: string; guardarPct: number }) {
+  const restam = Math.max(1, monthDiff(mesAtual, m.prazo));
+  const falta = Math.max(0, m.alvo - m.atual);
+  const pronta = m.pct >= 1;
+  return (
+    <Folha
+      titulo={m.nome}
+      className="pn-row pn-meta"
+      gatilho={
+        <>
+          <span className="pn-anel"><Anel pct={m.pct} size={40} grossura={5} cor="var(--accent)" /></span>
+          <span className="pn-nome">
+            {m.nome}
+            <small>
+              {pronta ? "meta batida" : m.atrasada ? <><span className="pn-nq">falta <V v={falta} /></span><span className="pn-sep"> · </span><span className="pn-q">era até {curto(m.prazo)}</span></> : <><span className="pn-nq">falta <V v={falta} /></span><span className="pn-sep"> · </span><span className="pn-q"><V v={m.porMes} /> por mês</span></>}
+            </small>
+          </span>
+          <span className="pn-v">
+            <b className="num">{pct(Math.min(1, m.pct))}</b>
+            <small className={m.atrasada ? "neg" : undefined}>{pronta ? "pronta" : m.atrasada ? "prazo passou" : `até ${curto(m.prazo)}`}</small>
+          </span>
+          <IconChevR />
+        </>
+      }
+    >
+      <div className="folha-info num">
+        <div><span className="muted">Já guardado</span><V v={m.atual} /></div>
+        <div><span className="muted">Falta</span><V v={falta} /></div>
+        <div><span className="muted">Por mês</span><b><V v={m.porMes} /></b></div>
+        <div><span className="muted">Até</span><span>{curto(m.prazo)} · {restam} {restam === 1 ? "mês" : "meses"}</span></div>
+      </div>
+      <form action={guardarNoPlanoAction} className="edit">
+        <input type="hidden" name="id" value={m.id} />
+        <div className="fields">
+          <label className="field full"><span>Quanto guardou agora</span><input className="input" name="valor" inputMode="decimal" placeholder={m.porMes > 0 ? String(m.porMes).replace(".", ",") : "0,00"} required /></label>
+          <label className="check full"><input type="checkbox" name="contar" defaultChecked /> Contar no guardado do mês ({pct(guardarPct)})</label>
+        </div>
+        <button className="btn primary">Guardar nesta meta</button>
+      </form>
+      <details className="editar">
+        <summary className="linkbtn">Mudar ou apagar a meta</summary>
+        <PlanoForm plano={{ id: m.id, nome: m.nome, alvo: m.alvo, atual: m.atual, meses: restam }} mesAtual={mesAtual} />
+      </details>
+    </Folha>
+  );
+}
+
+/** Aba Plano: quanto sobra em cada mês que vem e quanto falta para cada meta. */
 export default async function PlanoPage() {
   await garantirPlanoMorar();
   const { doc, ds, c } = await getComputed();
   const p = computePlano(ds, c, doc.metas);
+  const mesAtual = mesDe(hojeISO());
   const ini = p.meses[0]?.key;
   const fim = p.meses[p.meses.length - 1]?.key;
   const clt = await ehCLT(ds.settings);
   const comMedia = !clt && p.media != null;
   const r = p.reserva;
-  const somaAlvo = p.metas.reduce((x, m) => x + m.alvo, 0);
-  const planosPct = somaAlvo > 0 ? Math.min(1, p.metas.reduce((x, m) => x + m.atual, 0) / somaAlvo) : 0;
   const casal = await verMetaCasal();
-  const casa = await verCasa(mesDe(hojeISO()));
+  const casa = await verCasa(mesAtual);
   const sobraTotal = comMedia ? p.totais.sobraMedia ?? p.totais.sobraFixo : p.totais.sobraFixo;
   const sobraDe = (m: (typeof p.meses)[number]) => (comMedia ? m.sobraMedia ?? m.sobraFixo : m.sobraFixo);
-  const porMesPlanos = p.metas.filter((m) => m.pct < 1).reduce((x, m) => x + m.porMes, 0);
+  // o "guardar por mês" do cartão soma só as metas em dia (a que já passou do prazo não tem um valor por mês)
+  const porMesPlanos = p.metas.filter((m) => m.pct < 1 && !m.atrasada).reduce((x, m) => x + m.porMes, 0);
+  const barras = barrasDosMeses(p.meses.map(sobraDe));
+  const noVermelho = fraseMesesNoVermelho(p.meses.map((m) => ({ key: m.key, sobra: sobraDe(m) })));
+  const parcelas = frasesDasParcelas(p.parcelas);
+  const metas = dividirMetas(p.metas);
+  const colunas = comMedia ? "cp" : "cg";
+  const reservaAte = r.falta > 0 ? (!clt && r.prontaMedia) || r.prontaFixo : null;
+  // sem nome conhecido (a outra pessoa ainda não disse como quer aparecer), o cartão fica só com "A dois"
+  const outroNome = [casa ? casa.nomes[casa.outro] : undefined, casal?.aneis.find((a) => !a.eu)?.nome].find((n) => n && n !== "A outra pessoa");
+  const linhasDeMeta = metas.visiveis.length + 1;
+
+  const vazia = contaVazia(ds);
+  const convite = (
+    <>
+      <b className="t">Seu plano começa aqui</b>
+      <p>Quando você anotar o que ganha e as suas contas, eu mostro quanto sobra em cada um dos próximos meses e quanto falta para as suas metas.</p>
+      <p className="ex">Pode ser do seu jeito, por exemplo: “recebi 2.500 de salário”.</p>
+    </>
+  );
+
+  // quem acabou de entrar e ainda não anotou nada: o convite ocupa a tela
+  if (vazia && p.metas.length === 0 && !casa && !casal) {
+    return (
+      <main className="wrap largo">
+        <TopBar titulo="Plano" />
+        <div className="pn">
+          <section className="pn-card pn-convite pn-tela-vazia" aria-label="Comece pelo primeiro ganho">
+            {convite}
+            <div className="pn-acoes">
+              <AbrirConversa className="btn primary" texto="recebi ">Anotar meu primeiro ganho</AbrirConversa>
+              <Folha titulo="Nova meta" className="pn-btn" gatilho="Criar uma meta"><PlanoForm mesAtual={mesAtual} /></Folha>
+            </div>
+          </section>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="wrap largo">
       <TopBar titulo="Plano" />
 
-      {/* celular e iPad em pé: a projeção em linha, a sobra prevista e as metas com a barra de progresso */}
-      <div className="pl-cel">
-        <LinhaMeses rotulo="Quanto sobra por mês" dados={p.meses.map((m) => ({ rotulo: mesNome(m.key), v: sobraDe(m), href: `/mes/${m.key}` }))} />
-        <section className="cartao-num" aria-label="Sobra prevista">
-          <span className="cn-rot">Sobra prevista{ini && fim ? `, ${mesNome(ini).toLowerCase()} a ${mesNome(fim).toLowerCase()}` : ""}</span>
-          <b className={`cn-num num ${sobraTotal < 0 ? "neg" : ""}`}><Grande v={sobraTotal} /></b>
-          <span className="cn-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas e dos {pct(ds.settings.metaGuardar)} guardados</span>
-        </section>
-        <section className="a-sec">
-          <div className="a-h">Minhas metas</div>
-          <div className="metas-l">
-            {p.metas.map((m) => (
-              <Link href="/planos" className="meta-l" key={m.id}>
-                <span className="ml-n">{m.nome}<small><V v={m.atual} /> de <V v={m.alvo} /></small></span>
-                <b className="ml-p num">{pct(Math.min(1, m.pct))}</b>
-                <span className="ml-b" aria-hidden="true"><i style={{ width: `${(Math.min(1, Math.max(0, m.pct)) * 100).toFixed(1)}%` }} /></span>
-              </Link>
-            ))}
-            <IrParaSecao alvo="plano:reserva" className="meta-l">
-              <span className="ml-n">Reserva de emergência<small><V v={r.atual} /> de <V v={r.meta} /></small></span>
-              <b className="ml-p num">{pct(r.pct)}</b>
-              <span className="ml-b" aria-hidden="true"><i style={{ width: `${(Math.min(1, Math.max(0, r.pct ?? 0)) * 100).toFixed(1)}%` }} /></span>
-            </IrParaSecao>
-            {casal && (
-              <Link href="/casal" className="meta-l">
-                <span className="ml-n">{casal.meta.nome}<small>juntos · {money(casal.meta.alvo)} até {curto(casal.meta.prazo)}</small></span>
-                <b className="ml-p num">{pct(casal.pct)}</b>
-                <span className="ml-b" aria-hidden="true"><i style={{ width: `${(Math.min(1, Math.max(0, casal.pct)) * 100).toFixed(1)}%` }} /></span>
-              </Link>
+      <div className="pn">
+        <div className="pn-grade duas">
+          {/* ainda sem ganhos nem contas (mas já com meta ou contas a dois): o convite no lugar dos meses zerados */}
+          {vazia && (
+            <section className="pn-card pn-convite pn-meses-vazio" aria-label="Comece pelo primeiro ganho">
+              <div className="pn-convite-corpo">
+                {convite}
+                <AbrirConversa className="btn primary" texto="recebi ">Anotar meu primeiro ganho</AbrirConversa>
+              </div>
+            </section>
+          )}
+          {/* os próximos meses: cada mês é uma linha com a sua barra, as contas e a sobra */}
+          {!vazia && <section className="pn-card pn-meses" aria-label="Sobra prevista">
+            <h2>Sobra prevista{ini && fim ? `, ${mesNome(ini).toLowerCase()} a ${mesNome(fim).toLowerCase()}` : ""}</h2>
+            <div className={`pn-big num ${sobraTotal < 0 ? "neg" : ""}`}><Grande v={sobraTotal} /></div>
+            <p className="pn-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas e dos {pct(ds.settings.metaGuardar)} guardados</p>
+
+            <div className="pn-mlista num" style={{ ["--n" as string]: p.meses.length + 1 }}>
+              <div className={`pn-mes h ${colunas}`}>
+                <span>Mês</span><span />
+                <span>Contas</span>
+                <span>{comMedia ? "Só fixo" : "Sobra"}</span>
+                {comMedia && <span>Com a média</span>}
+              </div>
+              {p.meses.map((m, i) => (
+                <Link key={m.key} href={`/mes/${m.key}`} className={`pn-mes ${colunas}`}>
+                  <span>{mesNome(m.key)}</span>
+                  <span className="tr" aria-hidden="true"><i className={barras[i].negativa ? "neg" : undefined} style={{ width: `${barras[i].largura}%` }} /></span>
+                  <span className="c"><N v={m.contas} /></span>
+                  <span className={m.sobraFixo < 0 ? "neg" : undefined}><N v={m.sobraFixo} /></span>
+                  {comMedia && <span className={m.sobraMedia != null && m.sobraMedia < 0 ? "neg" : undefined}>{m.sobraMedia == null ? "—" : <N v={m.sobraMedia} />}</span>}
+                </Link>
+              ))}
+              <div className={`pn-mes t ${colunas}`}>
+                <span>Total</span><span />
+                <span className="c"><N v={p.totais.contas} /></span>
+                <span className={p.totais.sobraFixo < 0 ? "neg" : undefined}><N v={p.totais.sobraFixo} /></span>
+                {comMedia && <span className={p.totais.sobraMedia != null && p.totais.sobraMedia < 0 ? "neg" : undefined}>{p.totais.sobraMedia == null ? "—" : <N v={p.totais.sobraMedia} />}</span>}
+              </div>
+            </div>
+
+            <div className="pn-pe-card">
+              {noVermelho && <p className="pn-aviso falta">{noVermelho} Toque no mês para ver o que pesa nele.</p>}
+              {parcelas.frases.length > 0 && (
+                <p className="pn-aviso">
+                  {parcelas.frases.map((f) => (
+                    <span key={`${f.conta}-${f.acaba}`}><b>{f.conta}</b> acaba em {f.acaba}. A partir de {f.libera} sobram <b><Valor texto={f.valor} /></b> a mais por mês.</span>
+                  ))}
+                  {parcelas.resto > 0 && <span>E mais {parcelas.resto} {parcelas.resto === 1 ? "parcela acaba" : "parcelas acabam"} em até um ano: <Link href="/contas">ver em Contas fixas</Link>.</span>}
+                </p>
+              )}
+              <div className="pn-acoes">
+                <Link href="/plano/meses" className="pn-btn">Ver conta por conta</Link>
+                <Folha titulo="E se eu tiver um gasto novo?" className="pn-btn" gatilho="E se eu tiver um gasto novo?">
+                  <p className="pn-folha-sub">Um gasto novo por mês, só para ver como ficam os meses. Não grava nada.</p>
+                  <Simulador meses={p.meses} clt={clt} />
+                </Folha>
+              </div>
+            </div>
+          </section>}
+
+          <div className="pn-col">
+            {/* as metas: cada uma com o anel, o que falta, quanto guardar por mês e até quando */}
+            <section className="pn-card pn-metas" aria-label="Minhas metas">
+              <h2>Quanto falta para as minhas metas{porMesPlanos > 0.004 && <span>guardar <V v={porMesPlanos} /> por mês</span>}</h2>
+              <div className={`pn-rows ${p.metas.length ? "estica" : "borda-baixo"}`} style={{ ["--n" as string]: linhasDeMeta }}>
+                {metas.visiveis.map((m) => <LinhaMeta key={m.id} m={m} mesAtual={mesAtual} guardarPct={ds.settings.metaGuardar} />)}
+                <Folha
+                  titulo="Reserva de emergência"
+                  className="pn-row pn-meta"
+                  gatilho={
+                    <>
+                      <span className="pn-anel"><Anel pct={r.pct ?? 0} size={40} grossura={5} cor="var(--accent)" /></span>
+                      <span className="pn-nome">
+                        Reserva de emergência
+                        <small>
+                          {r.meta <= 0.004 ? "aparece quando você cadastrar suas contas" : r.falta <= 0 ? "já está pronta" : <><span className="pn-nq">falta <V v={r.falta} /></span><span className="pn-sep"> · </span><span className="pn-q">{ds.settings.mesesReserva} meses de contas</span></>}
+                        </small>
+                      </span>
+                      <span className="pn-v">
+                        <b className="num">{r.pct == null ? "—" : pct(r.pct)}</b>
+                        {reservaAte && <small>até {curto(reservaAte)}</small>}
+                      </span>
+                      <IconChevR />
+                    </>
+                  }
+                >
+                  <p className="pn-folha-sub">É tudo o que você já guardou, comparado com {ds.settings.mesesReserva} meses das suas contas. Serve para um aperto: ficar sem trabalho, um conserto, uma doença.</p>
+                  <div className="folha-info num">
+                    <div><span className="muted">Já guardado</span><V v={r.atual} /></div>
+                    <div><span className="muted">{ds.settings.mesesReserva} meses de contas</span><V v={r.meta} /></div>
+                    {r.falta > 0 && <div><span className="muted">Falta</span><b><V v={r.falta} /></b></div>}
+                    {r.falta > 0 && !clt && r.prontaMedia && <div><span className="muted">Pronta com a média de ganhos</span><span>{curto(r.prontaMedia)}</span></div>}
+                    {r.falta > 0 && <div><span className="muted">Pronta {clt ? "com o salário" : "só com o ganho fixo"}</span><span>{r.prontaFixo ? curto(r.prontaFixo) : "cadastre o ganho fixo"}</span></div>}
+                  </div>
+                </Folha>
+              </div>
+              {metas.resto.length > 0 && (
+                <details className="pn-mais">
+                  <summary>Ver todas as metas ({p.metas.length})</summary>
+                  <div className="pn-rows">
+                    {metas.resto.map((m) => <LinhaMeta key={m.id} m={m} mesAtual={mesAtual} guardarPct={ds.settings.metaGuardar} />)}
+                  </div>
+                </details>
+              )}
+              {p.metas.length === 0 ? (
+                <div className="pn-convite dentro">
+                  <b className="t">Quer juntar para alguma coisa?</b>
+                  <p>Diga o valor e o prazo. O app mostra quanto guardar por mês e acompanha com você.</p>
+                  <p className="ex">Por exemplo: Morar só, R$ 20.000 em 6 meses.</p>
+                  <Folha titulo="Nova meta" className="btn primary" gatilho="Criar minha primeira meta"><PlanoForm mesAtual={mesAtual} /></Folha>
+                </div>
+              ) : (
+                <div className="pn-fim"><Folha titulo="Nova meta" className="pn-btn cheio" gatilho="+ Nova meta"><PlanoForm mesAtual={mesAtual} /></Folha></div>
+              )}
+            </section>
+
+            {/* só para quem divide contas da casa ou tem uma meta a dois */}
+            {(casa || casal) && (
+              <section className="pn-card pn-adois" aria-label="A dois">
+                <h2>A dois{outroNome && <span>com {outroNome}</span>}</h2>
+                <div className="pn-rows">
+                  {casa && (
+                    <Link href="/a-dois" className="pn-row pn-meta">
+                      <span className="sec-ic casa" aria-hidden="true"><IconCasa /></span>
+                      <span className="pn-nome">Contas da casa<small>{casa.deve ? (casa.deve.de === casa.eu ? (casa.nomes[casa.deve.para] ? `você deve a ${casa.nomes[casa.deve.para]}` : "você deve à outra pessoa") : `${casa.nomes[casa.deve.de] ?? "A outra pessoa"} deve a você`) : "tudo acertado"}</small></span>
+                      <span className="pn-v">{casa.deve && <b className="num"><V v={casa.deve.valor} /></b>}</span>
+                      <IconChevR />
+                    </Link>
+                  )}
+                  {casal && (
+                    <Link href="/a-dois" className="pn-row pn-meta">
+                      <span className="pn-anel fixo"><AnelPartes size={40} grossura={5} rotulo={`Juntos: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} /></span>
+                      <span className="pn-nome">{casal.meta.nome}<small>{casal.eu.inicial == null ? "informe quanto você já tem" : <>{money(casal.meta.alvo)} até {curto(casal.meta.prazo)}</>}</small></span>
+                      <span className="pn-v"><b className="num">{pct(casal.pct)}</b><small>juntos</small></span>
+                      <IconChevR />
+                    </Link>
+                  )}
+                </div>
+              </section>
             )}
-            <Link href="/planos" className="meta-nova">+ Nova meta</Link>
           </div>
-        </section>
-      </div>
-
-      <section className="destaque pl-pc" aria-label="Sobra prevista">
-        <div className="d-rot">Sobra prevista{ini && fim ? `, ${mesNome(ini).toLowerCase()} a ${mesNome(fim).toLowerCase()}` : ""}</div>
-        <div className={`d-num num ${sobraTotal < 0 ? "neg" : ""}`}><Grande v={sobraTotal} /></div>
-        <div className="d-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas e dos {pct(ds.settings.metaGuardar)} guardados</div>
-        <BarrasSobra rotulo="Quanto sobra por mês" dados={p.meses.map((m) => ({ rotulo: mesNome(m.key), v: sobraDe(m), href: `/mes/${m.key}` }))} />
-      </section>
-
-      <div className="secoes painel-secoes">
-        <div className="pcol pcol-a">
-        <Secao id="plano:meses" className="o-4" fixaNoPc titulo="Próximos meses" sub="o que entra, as contas e a sobra" valor={<V v={sobraTotal} />}>
-          <div className="a-tbl num">
-            <div className={`a-tr h ${comMedia ? "cp" : "cg"}`}><span>Mês</span><span className="r">Contas</span><span className="r">{comMedia ? "Só fixo" : "Sobra"}</span>{comMedia && <span className="r">C/ média</span>}</div>
-            {p.meses.map((m) => (
-              <Link key={m.key} href={`/mes/${m.key}`} className={`a-tr ${comMedia ? "cp" : "cg"}`}>
-                <span>{mesNome(m.key)}</span>
-                <span className="r"><Valor simbolo={false} texto={numBR(m.contas)} /></span>
-                <span className={`r ${m.sobraFixo < 0 ? "neg" : ""}`}><Valor simbolo={false} texto={numBR(m.sobraFixo)} /></span>
-                {comMedia && <span className={`r ${m.sobraMedia != null && m.sobraMedia < 0 ? "neg" : ""}`}>{m.sobraMedia == null ? "—" : <Valor simbolo={false} texto={numBR(m.sobraMedia)} />}</span>}
-              </Link>
-            ))}
-            <div className={`a-tr t ${comMedia ? "cp" : "cg"}`}>
-              <span>Total</span>
-              <span className="r"><Valor simbolo={false} texto={numBR(p.totais.contas)} /></span>
-              <span className={`r ${p.totais.sobraFixo < 0 ? "neg" : ""}`}><Valor simbolo={false} texto={numBR(p.totais.sobraFixo)} /></span>
-              {comMedia && <span className="r">{p.totais.sobraMedia == null ? "—" : <Valor simbolo={false} texto={numBR(p.totais.sobraMedia)} />}</span>}
-            </div>
-          </div>
-          <Link href="/plano/meses" className="sl sl-hit2"><span className="sl-n">Ver os meses lado a lado<small>conta por conta, mês a mês</small></span><IconChevR /></Link>
-        </Secao>
-        </div>
-
-        <div className="pcol pcol-b">
-        {casal && (
-          <SecaoLink
-            className="o-1 pl-pc"
-            href="/casal"
-            antes={<AnelPartes size={40} grossura={5} rotulo={`Juntos: ${pct(casal.pct)}`} partes={[...casal.aneis].sort((a, b) => Number(b.eu) - Number(a.eu)).map((a) => ({ pct: a.pct, cor: a.eu ? CORES_CASAL.eu : CORES_CASAL.outro }))} />}
-            titulo={casal.meta.nome}
-            sub={<>{pct(casal.pct)} juntos · {money(casal.meta.alvo)} até {curto(casal.meta.prazo)}{casal.eu.inicial == null ? " · informe quanto você já tem" : ""}</>}
-          />
-        )}
-        {casa && (
-          <SecaoLink
-            className="o-2"
-            href="/casa"
-            antes={<span className="sec-ic casa" aria-hidden="true"><IconCasa /></span>}
-            titulo="Contas da casa"
-            sub={casa.deve ? `${casa.deve.de === casa.eu ? "Você deve" : `${casa.nomes[casa.deve.de] ?? "A outra pessoa"} deve`} ${money(casa.deve.valor)}` : "tudo acertado"}
-          />
-        )}
-        <SecaoLink
-          className="o-3 pl-pc"
-          href="/planos"
-          antes={<Anel pct={planosPct} size={40} grossura={5} />}
-          titulo="Planos"
-          sub={p.metas.length ? <>{p.metas.length} {p.metas.length === 1 ? "plano" : "planos"} · <V v={porMesPlanos} /> por mês</> : "juntar para o que quiser"}
-          valor={p.metas.length ? pct(planosPct) : undefined}
-        />
-
-        <Secao
-          id="plano:reserva"
-          className="o-5"
-          fixaNoPc
-          titulo="Reserva de emergência"
-          sub={r.meta <= 0.004 ? "aparece quando você cadastrar suas contas" : r.falta <= 0 ? "já está pronta" : r.prontaFixo || r.prontaMedia ? `pronta em ${curto((!clt && r.prontaMedia) || r.prontaFixo!)}` : `${ds.settings.mesesReserva} meses de contas`}
-          valor={pct(r.pct)}
-        >
-          <div className="sl com-anel">
-            <Anel pct={r.pct ?? 0} size={44} grossura={6} />
-            <span className="sl-n"><V v={r.atual} /> de <V v={r.meta} /><small>{ds.settings.mesesReserva} meses de contas</small></span>
-          </div>
-          {r.falta > 0 && <div className="sl"><span className="sl-n">Falta</span><b className="sl-v num"><V v={r.falta} /></b></div>}
-          {r.falta > 0 && !clt && r.prontaMedia && <div className="sl"><span className="sl-n">Pronta com a média</span><span className="sl-v">{curto(r.prontaMedia)}</span></div>}
-          {r.falta > 0 && <div className="sl"><span className="sl-n">Pronta {clt ? "com o salário" : "só com o fixo"}</span><span className="sl-v">{r.prontaFixo ? curto(r.prontaFixo) : "cadastre o ganho fixo"}</span></div>}
-        </Secao>
-
-        <Secao
-          id="plano:parcelas"
-          className="o-6"
-          fixaNoPc
-          titulo="Parcelas que acabam"
-          sub={p.parcelas.length ? `${p.parcelas[0].conta} em ${curto(p.parcelas[0].ultima)}${p.parcelas.length > 1 ? ` e mais ${p.parcelas.length - 1}` : ""}` : "nenhuma nos próximos 12 meses"}
-          valor={p.liberaAteFim > 0 ? <>+<V v={p.liberaAteFim} /></> : undefined}
-        >
-          {p.parcelas.map((x) => (
-            <div className="sl" key={`${x.conta}-${x.ultima}`}>
-              <span className="sl-n">{x.conta}<small>última em {curto(x.ultima)} · sobra a partir de {curto(x.libera)}</small></span>
-              <b className="sl-v num"><V v={x.valor} /></b>
-            </div>
-          ))}
-          {p.liberaAteFim > 0 && fim && <div className="sl tot num"><span>A mais por mês até {curto(fim)}</span><b><V v={p.liberaAteFim} /></b></div>}
-          <Link href="/contas" className="sl sl-hit2"><span className="sl-n">Contas fixas e parcelas</span><IconChevR /></Link>
-        </Secao>
-
-        </div>
-
-        <div className="pcol pcol-c">
-        <Secao id="plano:simular" className="o-7" fixaNoPc titulo="E se…" sub="um gasto novo por mês, sem gravar nada">
-          <Simulador meses={p.meses} clt={clt} />
-        </Secao>
         </div>
       </div>
     </main>

@@ -6,7 +6,7 @@ import { money, parseValorCampo } from "@/lib/money";
 
 const fmt = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
 
-/** Criar ou editar um plano: quanto quer ter, em quantos meses e quanto já tem. Mostra na hora quanto guardar por mês. */
+/** Criar ou editar uma meta: quanto quer ter, em quantos meses e quanto já tem. Mostra na hora quanto guardar por mês. */
 export function PlanoForm({ plano, mesAtual }: { plano?: { id: number; nome: string; alvo: number; atual: number; meses: number }; mesAtual: string }) {
   const [alvo, setAlvo] = useState(fmt(plano?.alvo));
   const [meses, setMeses] = useState(String(plano?.meses ?? 6));
@@ -19,10 +19,10 @@ export function PlanoForm({ plano, mesAtual }: { plano?: { id: number; nome: str
     <form action={saveMetaAction} className="edit">
       {plano && <input type="hidden" name="id" value={plano.id} />}
       <div className="fields">
-        <label className="field full"><span>Nome do plano</span><input className="input" name="nome" defaultValue={plano?.nome} placeholder="Morar só, viagem, reserva…" required /></label>
+        <label className="field full"><span>Nome da meta</span><input className="input" name="nome" defaultValue={plano?.nome} placeholder="Morar só, viagem, reserva…" required /></label>
         <label className="field"><span>Quanto quer ter</span><input className="input" name="alvo" inputMode="decimal" value={alvo} onChange={(e) => setAlvo(e.target.value)} placeholder="20.000" required /></label>
         <label className="field"><span>Em quantos meses</span><input className="input" name="meses" inputMode="numeric" value={meses} onChange={(e) => setMeses(e.target.value.replace(/\D/g, ""))} placeholder="6" required /></label>
-        <label className="field full"><span>Quanto já tem guardado para ele</span><input className="input" name="atual" inputMode="decimal" value={atual} onChange={(e) => setAtual(e.target.value)} placeholder="0,00" /></label>
+        <label className="field full"><span>Quanto já tem guardado para ela</span><input className="input" name="atual" inputMode="decimal" value={atual} onChange={(e) => setAtual(e.target.value)} placeholder="0,00" /></label>
       </div>
       {a > 0 && (
         <div className="plano-calc num">
@@ -30,8 +30,8 @@ export function PlanoForm({ plano, mesAtual }: { plano?: { id: number; nome: str
         </div>
       )}
       <div className="btns">
-        <button className="btn primary">{plano ? "Salvar" : "Criar plano"}</button>
-        {plano && <button className="btn danger" formAction={deleteMetaAction}>Apagar plano</button>}
+        <button className="btn primary">{plano ? "Salvar" : "Criar meta"}</button>
+        {plano && <button className="btn danger" formAction={deleteMetaAction}>Apagar meta</button>}
       </div>
     </form>
   );

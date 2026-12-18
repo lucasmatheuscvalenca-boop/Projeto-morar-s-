@@ -56,6 +56,44 @@ await mutateDe(ADMIN, (d) => {
 });
 // a Nina já tem um mês montado, para o passeio mostrar telas com conteúdo
 if (ids.nina) await comUsuario(ids.nina, () => mutate((d) => { d.settings = { ...d.settings }; }));
+// Plano e A dois com conteúdo (tudo inventado): metas, contas da casa e a meta juntos de quem cuida do app com o Heitor
+await mutateDe(ADMIN, (d) => {
+  d.metas = [
+    { id: 1, nome: "Morar só", alvo: 20000, prazo: "2027-06", atual: 14600 },
+    { id: 2, nome: "Viagem", alvo: 3000, prazo: "2027-12", atual: 900 },
+  ];
+  d.seq.meta = 2;
+  const eu = ADMIN, h = ids.heitor;
+  d.casa = { acertos: [], itens: [
+    { id: "c1", descricao: "Aluguel", valor: 1800, pagou: eu, doOutro: 900, data: "2026-12-05", por: eu },
+    { id: "c2", descricao: "Internet", valor: 120, pagou: eu, doOutro: 60, data: "2026-12-08", por: eu },
+    { id: "c3", descricao: "Luz", valor: 164, pagou: h, doOutro: 82, data: "2026-12-10", por: h },
+    { id: "c4", descricao: "Mercado", valor: 248, pagou: eu, doOutro: 124, data: "2026-12-12", por: eu },
+  ] };
+  d.metaCasal = { nome: "Casa nova", alvo: 60000, prazo: "2028-12", inicio: "2026-12", criadaEm: new Date().toISOString(), pessoas: [
+    { uid: eu, nome: "Bia", inicial: 4800, ritmo: null },
+    { uid: h, nome: null, inicial: 3000, ritmo: 700 },
+  ] };
+  d.migracoes = [...(d.migracoes ?? []), "2026-11-meta-casal", "2026-11-meta-casal-45mil"];
+});
+// a Gabi ganha por média (não é só salário), tem meses que não fecham e muitas metas: os casos difíceis do Plano
+const base = await mutateDe(ADMIN, (d) => JSON.parse(JSON.stringify({ months: d.months, incomes: d.incomes, recurring: d.recurring, recurringPaid: d.recurringPaid, bills: d.bills, seq: d.seq })));
+await comUsuario(ids.gabi, () => mutate((d) => {
+  Object.assign(d, base);
+  d.settings = { ...d.settings, perfil: "comissao", comecoEm: "2026-11-01" };
+  d.recurring.push({ conta: "Carro", valor: 2900, inicio: "2027-03-01", parcelas: 24, tipo: "Parcela", dia: 8, categoria: null, id: 5, ordem: 5 } as any);
+  d.recurring.push({ conta: "Geladeira", valor: 240, inicio: "2026-11-01", parcelas: 6, tipo: "Parcela", dia: 18, categoria: null, id: 6, ordem: 6 } as any);
+  d.seq.recurring = 6;
+  d.metas = [
+    { id: 1, nome: "Morar só", alvo: 20000, prazo: "2027-06", atual: 14600 },
+    { id: 2, nome: "Viagem", alvo: 3000, prazo: "2027-12", atual: 900 },
+    { id: 3, nome: "Notebook", alvo: 5000, prazo: "2026-10", atual: 1200 },
+    { id: 4, nome: "Curso", alvo: 1500, prazo: "2027-03", atual: 1500 },
+    { id: 5, nome: "Presente de casamento da minha irmã mais nova", alvo: 800, prazo: "2027-02", atual: 100 },
+    { id: 6, nome: "Moto", alvo: 12000, prazo: "2028-01", atual: 0 },
+  ];
+  d.seq.meta = 6;
+}));
 console.log(Object.keys(ids).join(", "));
 
 })();

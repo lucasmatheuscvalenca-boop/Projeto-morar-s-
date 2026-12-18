@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** O Morar Só virou um plano editável: tudo fica em Planos. */
+/** O Morar Só virou uma meta editável: fica na aba Plano. */
 export default function Morar() {
-  redirect("/planos");
+  redirect("/plano");
 }

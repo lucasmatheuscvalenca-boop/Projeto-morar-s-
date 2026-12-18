@@ -12,7 +12,7 @@ const PASSOS: Passo[] = [
   { rota: "/agenda", alvo: ".anotar, .side-ask", titulo: "Anotar", texto: "Este botão abre a conversa: escreva, fale ou mande a foto do comprovante. Pelo WhatsApp funciona igual." },
   { rota: "/plano", alvo: 'a[href="/plano"]', titulo: "Plano", texto: "Os próximos meses: as parcelas que acabam, as suas metas e quanto vai sobrar em cada mês." },
   { rota: "/resumo", alvo: 'a[href="/resumo"]', titulo: "Resumo", texto: "Para onde o dinheiro foi, por categoria, sem você classificar nada." },
-  { rota: "/resumo", alvo: ".menu-btn:not(.ajuda-btn), .side-pe > a:not(.ajuda-lado)", titulo: "O resto do app", texto: "Aqui ficam os lançamentos, as contas fixas, os planos, os ajustes e o suporte." },
+  { rota: "/resumo", alvo: ".menu-btn:not(.ajuda-btn), .side-pe > a:not(.ajuda-lado)", titulo: "O resto do app", texto: "Aqui ficam os lançamentos, as contas fixas, os ajustes e o suporte." },
   { rota: "/", alvo: ".ajuda-btn, .ajuda-lado", titulo: "Esqueceu alguma coisa?", texto: "Toque no “?” e este passo a passo repete." },
 ];
 

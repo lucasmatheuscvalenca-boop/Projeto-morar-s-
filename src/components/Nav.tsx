@@ -29,13 +29,13 @@ const conversaFechada = () => document.documentElement.dataset.conversa === "fec
 
 const ABAS: Item[] = [
   { href: "/", label: "Mês", icon: <IconMes />, match: (p) => p === "/" || p.startsWith("/mes") || p.startsWith("/novo") },
-  { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") || p.startsWith("/casa") },
+  { href: "/plano", label: "Plano", icon: <IconPlano />, match: (p) => p.startsWith("/plano") || p.startsWith("/morar") || p.startsWith("/casa") || p.startsWith("/a-dois") },
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
 /** A agenda também fica na barra de baixo (contas, compromissos e lembretes). */
 const AGENDA: Item = { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") };
 /** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes).
- *  Planos, Contas da casa e Meta do casal moram dentro do Plano (um cartão para cada), não no menu. */
+ *  As metas moram no Plano; as contas da casa e a meta juntos, na tela A dois (que abre pelo Plano). */
 const MAIS: Item[] = [
   { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") },
   { href: "/extrato", label: "Lançamentos", icon: <IconBusca />, match: (p) => p.startsWith("/extrato") },
