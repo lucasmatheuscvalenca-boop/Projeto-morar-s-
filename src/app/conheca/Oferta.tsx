@@ -5,7 +5,7 @@ import { useState } from "react";
 
 type P = { mensal: string; anual: string; porMes: string; desconto: number; chamar: string };
 
-const INCLUI = ["WhatsApp por texto, áudio e foto", "App no celular e no computador", "Cartões, parcelas e contas do mês", "Avisos antes do vencimento", "Agenda com lembretes por áudio", "Leitura do extrato do banco", "Sem anúncio e sem venda de dados"];
+const INCLUI = ["WhatsApp por texto, áudio e foto", "App no celular e no computador", "Cartões, parcelas e contas do mês", "Boleto com aviso no dia", "À vista ou parcelado, com a sua conta", "Pix pronto para cobrar quem te deve", "Agenda com lembretes por áudio", "Leitura do extrato do banco", "Sem anúncio e sem venda de dados"];
 
 function Fim({ chamar }: { chamar: string }) {
   return (

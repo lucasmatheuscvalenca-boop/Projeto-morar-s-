@@ -574,7 +574,7 @@ export async function MesView({ mes }: { mes: string }) {
               <div className="grow">
                 <b>{doAno[0].r.conta} chega em {doAno[0].r.dia ? `${doAno[0].data.slice(8, 10)}/${doAno[0].data.slice(5, 7)}` : monthName(doAno[0].mes).toLowerCase()}: <V v={doAno[0].r.valor} /></b>
                 <span className="sub">
-                  {doAno[0].faltam > 1 ? <>Separe <V v={doAno[0].guardarAteLa} /> por mês até lá e ela chega sem apertar.</> : <>Ela entra nas contas do mês que vem.</>}
+                  {doAno[0].faltam > 1 ? <>Separando <V v={doAno[0].guardarAteLa} /> por mês até lá, o mês do vencimento não aperta.</> : <>Já entra nas contas do mês que vem.</>}
                   {doAno.length > 1 && <> Depois vem {doAno.slice(1).map((x) => x.r.conta).join(" e ")}.</>}
                 </span>
                 <div className="sug-botoes">

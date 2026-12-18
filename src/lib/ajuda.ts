@@ -9,7 +9,8 @@ export interface GrupoPedidos {
 /** Frases que o banqueiro entende, por assunto. Tocar numa delas põe o texto na caixa da conversa. */
 export const PEDIDOS: GrupoPedidos[] = [
   { grupo: "Gastos", itens: ["gastei 45,90 no mercado", "uber 23 ontem", "almoço 32 no pix", "farmácia 40 no débito do Nubank", "tênis 299 no cartão em 3x", "jantar 120 no cartão do Itaú", "não gastei nada hoje"] },
-  { grupo: "Contas", itens: ["paguei a luz", "paguei 670 da fatura", "me lembra de pagar o IPVA dia 20, 1.340", "aluguel 1200 todo dia 5", "celular 10x de 300 dia 20", "toda segunda tem 89,90 da academia"] },
+  { grupo: "Contas", itens: ["paguei a luz", "paguei 670 da fatura", "me lembra de pagar o IPVA dia 20, 1.340", "IPVA 1.340 todo ano em janeiro", "aluguel 1200 todo dia 5", "celular 10x de 300 dia 20", "toda segunda tem 89,90 da academia"] },
+  { grupo: "Comprar e cobrar", itens: ["TV de 3.000: à vista com 5% ou em 10x?", "geladeira 3.500 à vista ou parcelado?", "cobra o Bruno", "minha chave pix é 11 98888-0000", "quem me deve?"] },
   { grupo: "Agenda e lembretes", itens: ["marca consulta no dentista dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h", "tenho reunião sexta às 9", "o que tenho amanhã?", "minha agenda", "desmarca o dentista"] },
   { grupo: "Ganhos e guardar", itens: ["recebi o salário", "recebi 300 de um freela", "guardei 500", "os 200 da Ana são para a minha mãe"] },
   { grupo: "Perguntas", itens: ["resumo", "quanto gastei esse mês?", "quanto gastei com mercado?", "quais os meus 3 maiores gastos?", "compara com o mês passado", "quanto já tenho comprometido no mês que vem?", "quanto gastei com mercado nos últimos meses?", "quanto gastei no pix?", "quanto foi no cartão do Itaú?", "posso gastar 200 num jantar?", "quanto gastei hoje?", "quais contas faltam pagar?"] },
@@ -87,7 +88,8 @@ const TEMAS: Tema[] = [
 const RESUMO_PEDIDOS = `Dá para pedir quase tudo do seu jeito. Alguns exemplos:
 
 *Gastos* · almoço 32 no pix · tênis 299 no cartão em 3x
-*Contas* · paguei a luz · me lembra de pagar o IPVA dia 20, 1.340
+*Contas* · paguei a luz · IPVA 1.340 todo ano em janeiro · ou mande a foto do boleto
+*Comprar e cobrar* · TV de 3.000: à vista com 5% ou em 10x? · cobra o Bruno
 *Perguntas* · quais os meus 3 maiores gastos? · compara com o mês passado · quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
 *Agenda* · marca consulta dia 15 às 14h · me lembra de ligar pro João amanhã às 10h
 *Categorias* · cria a categoria Pet · ração é sempre Pet

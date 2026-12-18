@@ -146,7 +146,9 @@ test("entende a pergunta do jeito que a pessoa escreve", () => {
   const d = lerPerguntaConsultor("sofá 3.600 em 12x sem juros, mesmo preço no pix. Parcelo?");
   assert.deepEqual([d.descricao, d.preco, d.vezes, d.semDesconto], ["Sofá", 3600, 12, true]);
   for (const t of ["vale a pena parcelar o notebook de 4500?", "À vista ou parcelado?", "Geladeira 4.200, parcelo em 12 vezes ou pago à vista com 3% de desconto?"]) assert.equal(ehPerguntaConsultor(t), true, t);
-  for (const t of ["comprei uma tv em 10x de 300", "uber 25", "paguei a luz no pix", "gastei 50 no mercado no pix"]) assert.equal(ehPerguntaConsultor(t), false, t);
+  for (const t of ["comprei uma tv em 10x de 300", "uber 25", "paguei a luz no pix", "gastei 50 no mercado no pix", "quanto falta de parcela do carro?", "quantas parcelas faltam do celular?", "celular 10x de 300 dia 20"]) assert.equal(ehPerguntaConsultor(t), false, t);
+  // a pergunta sem falar do à vista também é pergunta, e não vira gasto
+  for (const t of ["TV de 3.000 em até 10x sem juros. Parcelo?", "TV de 3.000 em 10x sem juros?", "geladeira 3.500 em 12x, vale a pena?", "devo parcelar o sofá de 2.400?"]) assert.equal(ehPerguntaConsultor(t), true, t);
 });
 
 test("as respostas curtas completam a pergunta; outra mensagem não", () => {

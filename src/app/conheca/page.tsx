@@ -222,6 +222,43 @@ export default async function Conheca() {
                 </div>
               </Cena>
             </div>
+
+            <div className="s-feito" data-ver>
+              <div>
+                <h3>Boleto vira conta. Comprovante vira gasto.</h3>
+                <p>Mande a foto ou o PDF do boleto: ele anota a conta com o valor, o vencimento e o código para copiar, e avisa no dia. O comprovante do Pix entra como gasto, e dá para mandar direto do app do banco, pelo Compartilhar.</p>
+                <Etiquetas itens={[["foto", "Foto ou PDF"], ["sino", "Avisa no dia"], ["lista", "Código para copiar"]]} />
+                <Link href="/comecar" className="s-seta">{chamar}</Link>
+                <Seguro>Quem paga é você, no seu banco. Ele só deixa tudo pronto.</Seguro>
+              </div>
+              <Cena className="s-mostra">
+                <div className="s-bolha eu arquivo" data-passo><span>PDF</span>boleto-escola.pdf</div>
+                <div className="s-bolha ele" data-passo="900" data-digita="Lendo o boleto…|Anotando a conta…"><span className="certo">✓ Conta anotada</span><br />Escola Aurora, <b>R$ 640,00</b>. Vence 10/01 e eu aviso no dia.</div>
+                <div className="s-quadro" data-passo="1000">
+                  <div className="s-item" data-passo="450"><span className="s-dnum sai">10</span><div>Escola Aurora<small>boleto · vence em janeiro</small></div><b className="s-num">R$ 640,00</b></div>
+                  <div className="s-confirma" data-passo="600"><small>34191.79001 01043.510047…</small><span>Copiar código</span></div>
+                </div>
+                <div className="s-notif" data-passo="1200"><Anel tamanho={30} /><div><small>Meu Banqueiro · 10/01, 8h</small><span>Hoje vence: <b>Escola Aurora</b>. Toque para copiar o código.</span></div></div>
+              </Cena>
+            </div>
+
+            <div className="s-feito vira" data-ver>
+              <div>
+                <h3>À vista ou parcelado? Ele faz a conta.</h3>
+                <p>Pergunte antes de comprar. Ele compara o desconto à vista com as parcelas, olha os seus próximos meses e diz em quantas vezes fica melhor, e por quê. Se nada cabe agora, diz quanto guardar e em que mês dá para comprar.</p>
+                <Etiquetas itens={[["calendario", "Olha os próximos meses"], ["alvo", "O melhor número de parcelas"], ["escudo", "Não vende crédito"]]} />
+                <Link href="/comecar" className="s-seta">{chamar}</Link>
+              </div>
+              <Cena className="s-mostra">
+                <div className="s-bolha eu" data-passo>TV de 3.000 em até 10x sem juros. Parcelo?</div>
+                <div className="s-bolha ele" data-passo="900" data-digita="Fazendo a conta…|Olhando os próximos meses…"><span className="certo">Parcele em 7x</span><br />De <b>R$ 428,57</b>. Em 8x ou mais, a parcela chega em agosto, junto do seguro do carro. Em 3x, pesaria em janeiro, com o IPVA.</div>
+                <div className="s-quadro" data-passo="1000">
+                  <div className="s-item" data-passo="450"><span className="s-dnum ag">3x</span><div>R$ 1.000,00 por mês<small>janeiro fica apertado</small></div><span className="s-etq av">aperta</span></div>
+                  <div className="s-item" data-passo="500"><span className="s-dnum ag">7x</span><div>R$ 428,57 por mês<small>cabe com folga em todos os meses</small></div><span className="s-etq ok">melhor</span></div>
+                  <div className="s-item" data-passo="450"><span className="s-dnum ag">10x</span><div>R$ 300,00 por mês<small>chega no mês do seguro</small></div><span className="s-etq av">aperta</span></div>
+                </div>
+              </Cena>
+            </div>
           </div>
         </section>
 
@@ -255,7 +292,7 @@ export default async function Conheca() {
             <p className="lead">Ele sabe só o que você conta. O dinheiro continua no seu banco.</p></div>
             <ul className="s-garantias" data-ver>
               <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="10" width="16" height="10" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg></i><b>Sem a senha do banco</b><span>Ele não se liga à sua conta. Você anota, ou manda o extrato se quiser.</span></li>
-              <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z" /><path d="M9 12l2 2 4-4" /></svg></i><b>Não mexe no seu dinheiro</b><span>Não faz Pix, não paga conta e não guarda valor. Só faz as contas.</span></li>
+              <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z" /><path d="M9 12l2 2 4-4" /></svg></i><b>Não mexe no seu dinheiro</b><span>Não faz Pix nem paga conta por você, e não guarda valor. Ele deixa o código pronto e quem paga é você, no seu banco.</span></li>
               <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.2-4 4.2-6 8-6s6.8 2 8 6" /></svg></i><b>Seus dados são só seus</b><span>Cada pessoa tem os dados separados. Nada é vendido e não tem anúncio.</span></li>
               <li><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9" /><path d="M4 4v4h4" /></svg></i><b>7 dias para desistir</b><span>Não gostou, é só pedir pelo suporte e o dinheiro volta.</span></li>
             </ul>
@@ -275,7 +312,8 @@ export default async function Conheca() {
                     <li>WhatsApp por texto, áudio e foto</li>
                     <li>App no celular e no computador</li>
                     <li>Cartões, parcelas e contas do mês</li>
-                    <li>Avisos antes do vencimento</li>
+                    <li>Boleto com aviso no dia</li>
+                    <li>À vista ou parcelado, com a sua conta</li>
                     <li>Leitura do extrato do banco</li>
                     <li>Sem anúncio e sem venda de dados</li>
                   </ul>
@@ -294,7 +332,8 @@ export default async function Conheca() {
             <div data-ver><h2>Dúvidas comuns</h2></div>
             <div className="s-duvidas" data-ver>
               <details><summary>Preciso dar a senha do meu banco?</summary><p>Não. O Meu Banqueiro não se liga à sua conta do banco. Ele sabe só o que você conta para ele, ou o extrato que você mesmo decide mandar.</p></details>
-              <details><summary>Ele mexe no meu dinheiro?</summary><p>Não. Ele não faz Pix, não paga conta e não guarda dinheiro. É um caderno que faz as contas por você. Também não indica investimento.</p></details>
+              <details><summary>Ele mexe no meu dinheiro?</summary><p>Não. Ele não faz Pix, não paga conta e não guarda dinheiro. Ele deixa pronto o código do boleto e o Pix para cobrar alguém, e quem paga é você, no seu banco. Também não indica investimento nem vende crédito: no “à vista ou parcelado?”, ele só faz a conta com os seus próximos meses.</p></details>
+              <details><summary>Por que não liga no meu banco sozinho (Open Finance)?</summary><p>De propósito. A promessa de atualizar tudo sozinho costuma trazer lançamento duplicado, atrasado ou errado, e você acaba corrigindo o que pagou para não fazer. Aqui você anota em segundos, por mensagem, áudio, foto, boleto ou pelo Compartilhar do app do banco, e os números ficam certos. Os outros se preocupam em ter o valor automático da sua conta. O seu banqueiro se preocupa em você ter mais na sua conta.</p></details>
               {temGratis ? (<details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>) : (<><details><summary>Como funciona o pagamento?</summary><p>Você cria a conta e, na hora de pagar, escolhe entre mensal e anual (o anual sai mais barato), por Pix ou cartão. Depois do primeiro pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia. Nada é renovado sozinho: perto do fim, o app avisa e você decide se continua. Quem recebe um cupom de presente ganha um mês grátis.</p></details>
               <details><summary>E se eu esquecer a senha?</summary><p>Você pede pelo próprio WhatsApp. O banqueiro confirma que é você e manda um link para criar a senha nova.</p></details></>)}
               <details><summary>É seguro?</summary><p>Sim. A conexão é protegida e o acesso é por senha, Face ID ou digital. E como ele não se liga ao seu banco, não existe como tirar dinheiro da sua conta por aqui.</p></details>

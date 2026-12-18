@@ -23,6 +23,9 @@ export function ehPerguntaConsultor(texto: string): boolean {
   if (/^(?:comprei|gastei|paguei|parcelei|passei)\b/.test(f) && !/\?/.test(f)) return false;
   if (/\b(?:vale a pena|compensa|devo|melhor|e melhor|valeria a pena|compensaria) (?:eu )?(?:parcelar|pagar a vista|pagar no pix|parcelado|a vista)\b/.test(f)) return true;
   if (/\b(?:parcelo|parcelar|parcelado) ou\b|\bou (?:parcelo|parcelar|parcelado)\b/.test(f)) return true;
+  // "TV de 3.000 em 10x sem juros. Parcelo?", "em 12x, vale a pena?": a pergunta sem falar do à vista
+  if (/\b(?:parcelo|parcelar|parcelado|parcelada)\s*\?/.test(f)) return true;
+  if (parcela && /\?/.test(f) && /\b(?:sem juros|vale a pena|compensa|devo|e melhor|melhor)\b/.test(f) && /\d/.test(f)) return true;
   return parcela && vista && pergunta;
 }
 
