@@ -6,7 +6,7 @@ import { money } from "@/lib/money";
 type Soma = { n: number; gastos: number; ganhos: number };
 const ZERO: Soma = { n: 0, gastos: 0, ganhos: 0 };
 
-export function Somar({ alvo, item }: { /** onde estão os lançamentos */ alvo: string; /** cada lançamento (com data-v e data-tipo) */ item: string }) {
+export function Somar({ alvo, item, rotulo = "Somar" }: { /** onde estão os lançamentos */ alvo: string; /** cada lançamento (com data-v e data-tipo) */ item: string; /** o que vai escrito no botão */ rotulo?: string }) {
   const [on, setOn] = useState(false);
   const [soma, setSoma] = useState<Soma>(ZERO);
 
@@ -53,7 +53,7 @@ export function Somar({ alvo, item }: { /** onde estão os lançamentos */ alvo:
   return (
     <>
       <button type="button" className={`btn-somar ${on ? "on" : ""}`} onClick={() => setOn((v) => !v)} aria-pressed={on}>
-        {on ? "Somando" : "Somar"}
+        {on ? "Somando" : rotulo}
       </button>
       {on && (
         <div className="somar-barra" role="status">

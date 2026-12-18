@@ -360,6 +360,10 @@ input[type="date"].input { min-width: 0; }
 .po-linhas i { width: 10px; height: 10px; border-radius: 50%; }
 .po-nome { display: flex; flex-direction: column; min-width: 0; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-nome small { font-size: 12.5px; color: var(--muted); }
+/* a categoria que abre os lançamentos dela: a linha inteira é o toque, com as mesmas colunas */
+.po-linhas li > .po-lk { grid-column: 1 / -1; align-self: stretch; display: grid; grid-template-columns: subgrid; align-items: center; margin: -9px 0; padding: 9px 0; color: inherit; text-decoration: none; }
+.po-linhas li > .po-lk:focus-visible { outline: 2px solid var(--rosca-1); outline-offset: -2px; border-radius: 8px; }
+@media (hover: hover) { .po-linhas li > .po-lk:hover .po-nome { text-decoration: underline; text-underline-offset: 3px; } }
 .po-valor { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .po-valor b { font-size: 15.5px; font-weight: 600; }
 .po-selo { font-size: 12px; font-weight: 600; white-space: nowrap; padding: 2px 7px; border-radius: 999px; }
@@ -425,3 +429,6 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
   .rs3-grade:not(.so) .rs3-meses { flex: 1; display: flex; flex-direction: column; }
   .rs3-grade:not(.so) .rs3-meses > .grafico { margin-block: auto; }
 }
+/* Mês, "Para onde vai": o atalho discreto para a lista completa dos lançamentos do mês */
+.sl-ver-todos { display: flex; align-items: center; justify-content: flex-end; min-height: 44px; border-top: 0.5px solid var(--sep); font-size: 14px; color: var(--accent-ink); text-decoration: none; }
+@media (hover: hover) { .sl-ver-todos:hover { text-decoration: underline; text-underline-offset: 3px; } }

@@ -119,3 +119,50 @@ export function Rosca({ partes, rotulo, size = 128, grossura = 22 }: { partes: n
     </svg>
   );
 }
+
+/**
+ * Barras empilhadas por mês (ex.: conta de todo mês + parcelas), para ver o degrau quando uma parte acaba.
+ * Desenhada em porcentagem, sem viewBox: estica na largura e na altura do lugar onde está sem deformar o texto.
+ * O número em cima aparece só no primeiro mês e onde o total muda de patamar (`marcar`).
+ */
+export function BarrasEmpilhadas({ dados, legA, legB, rotulo, marcar }: { dados: { rotulo: string; a: number; b: number; nome?: string }[]; legA: string; legB: string; rotulo: string; /** os índices que levam o número em cima */ marcar: number[] }) {
+  const n = Math.max(1, dados.length);
+  const max = Math.max(1, ...dados.map((d) => d.a + d.b));
+  const ALT = 100; // a barra mais alta ocupa a altura toda; o número em cima usa a folga que o CSS deixa (.ge-plot)
+  const h = (v: number) => (Math.max(0, v) / max) * ALT;
+  const larg = 0.64;
+  const int = (v: number) => Math.round(v).toLocaleString("pt-BR");
+  const marcas = new Set(marcar);
+  return (
+    <figure className="grafico empilhado" aria-label={rotulo}>
+      <div className="ge-plot">
+        <svg width="100%" height="100%" role="img" aria-label={rotulo}>
+          {dados.map((d, i) => {
+            const x = ((i + (1 - larg) / 2) / n) * 100;
+            const w = (larg / n) * 100;
+            const ha = h(d.a), hb = h(d.b);
+            // em tela estreita o número começa na beirada da barra e segue para o lado das barras mais baixas
+            // (quando o total cai, para a direita; quando sobe, para a esquerda), para não cair em cima da vizinha
+            const sobe = i > 0 && d.a + d.b > dados[i - 1].a + dados[i - 1].b;
+            return (
+              <g key={i}>
+                <title>{`${d.nome ?? d.rotulo}: ${int(d.a + d.b)} (${legA} ${int(d.a)}${d.b > 0 ? `, ${legB} ${int(d.b)}` : ""})`}</title>
+                <rect x={`${x}%`} y="0" width={`${w}%`} height="100%" fill="transparent" />
+                {d.b > 0 && <rect x={`${x}%`} y={`${100 - ha - hb}%`} width={`${w}%`} height={`${hb}%`} rx="3" className="g-b2" />}
+                {d.a > 0 && <rect x={`${x}%`} y={`${100 - ha}%`} width={`${w}%`} height={`${ha}%`} rx="3" className="g-a" />}
+                {d.a > 0 && d.b > 0 && <rect x={`${x}%`} y={`${100 - ha}%`} width={`${w}%`} height="2" className="ge-vao" transform="translate(0 -1)" />}
+                {marcas.has(i) && <text x={`${sobe ? x + w : x}%`} y={`${100 - ha - hb}%`} dy="-6" className="g-val ge-estreito" style={{ textAnchor: sobe ? "end" : "start" }}>{int(d.a + d.b)}</text>}
+                {marcas.has(i) && <text x={`${x + w / 2}%`} y={`${100 - ha - hb}%`} dy="-7" className="g-val ge-largo">{int(d.a + d.b)}</text>}
+              </g>
+            );
+          })}
+          <line x1="0" x2="100%" y1="100%" y2="100%" className="g-eixo" />
+        </svg>
+      </div>
+      <div className="ge-eixo" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {dados.map((d, i) => <span key={i}>{d.rotulo}</span>)}
+      </div>
+      <figcaption className="g-leg"><span><i className="g-a" />{legA}</span><span><i className="g-b2" />{legB}</span></figcaption>
+    </figure>
+  );
+}
