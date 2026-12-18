@@ -1478,3 +1478,16 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .boleto-valor { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
 .boleto-pag .boleto-cx { margin-top: 10px; }
 .boleto-vazio { padding: 16px; }
+
+/* Cobrar com Pix: mandar cobrança, copiar o código e o QR code (Quem me deve, A dois e a conversa) */
+.pix-cobrar { display: grid; gap: 6px; margin: 8px 0 4px; }
+.pix-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.pix-btns .btn.small { min-height: 44px; padding: 0 18px; border-radius: 999px; }
+.pix-mais > summary { display: flex; align-items: center; min-height: 44px; font-size: 14.5px; color: var(--accent); cursor: pointer; list-style: none; }
+.pix-mais > summary::-webkit-details-marker { display: none; }
+.pix-qr { display: grid; justify-items: center; gap: 8px; padding: 12px; border-radius: 14px; background: var(--fill); text-align: center; }
+.pix-qr-img { width: min(220px, 70vw); aspect-ratio: 1; padding: 8px; border-radius: 10px; background: #fff; }
+.pix-qr-img svg { display: block; width: 100%; height: 100%; }
+.pix-form .check { margin-top: 4px; }
+.pix-erro { margin: 4px 0 0; color: var(--bad); font-size: 14px; }
+.pix-ok { margin: 4px 0 0; color: var(--good); font-size: 14px; }

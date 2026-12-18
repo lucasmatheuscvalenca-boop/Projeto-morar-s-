@@ -11,7 +11,7 @@ import { EVENTO_ANEL } from "./AnelAnimado";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
-import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDoConsultor, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
+import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDoConsultor, CartaoDaCobranca, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
 
 /** Texto da resposta com os valores escondíveis e os links do próprio app clicáveis. */
 function ComLinks({ texto }: { texto: string }) {
@@ -348,6 +348,14 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             : undefined;
           // os botões de resposta rápida só valem na última mensagem
           const botoes = p.botoes?.length && i === msgs.length - 1 && !enviando ? <BotoesConversa botoes={p.botoes} ocupado={pending} tocar={(t) => { escrever(t, false); form.current?.requestSubmit(); }} /> : null;
+          if (p.cobranca)
+            return (
+              <div key={i} className="cc-msg">
+                {p.resto && <div className="bolha app"><div className="texto"><ComLinks texto={p.resto} /></div></div>}
+                <CartaoDaCobranca k={p.cobranca} />
+                {meta(m)}
+              </div>
+            );
           if (p.consultor)
             return (
               <div key={i} className="cc-msg">

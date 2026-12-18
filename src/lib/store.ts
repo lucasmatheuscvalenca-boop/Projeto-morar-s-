@@ -390,6 +390,8 @@ export interface Doc {
   consultaPendente?: { em: string; falta: "preco" | "vezes" | "desconto"; pergunta: import("./consultor").Pergunta };
   /** A pessoa disse que viaja e usa as milhas (o consultor conta os pontos do cartão). */
   viajaMilhas?: boolean;
+  /** a chave Pix da pessoa, para cobrar (mensagem pronta, copia e cola e QR code) */
+  pix?: import("./cobrar").ChavePix;
   /** A média dos gastos por categoria nos meses passados que o extrato mostrou (o card "Seu retrato"). */
   retrato?: RetratoGuardado;
 }

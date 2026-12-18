@@ -3,6 +3,7 @@
 // Nada aqui mexe nos dados da outra pessoa: cada um anota nos próprios gastos, se quiser.
 import { randomBytes } from "node:crypto";
 import { nomeDoAdmin } from "./casal";
+import type { ChavePix } from "./cobrar";
 import { r2 } from "./money";
 import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Doc } from "./store";
 
@@ -29,6 +30,8 @@ export interface AcertoCasa {
 export interface Casa {
   itens: ItemCasa[];
   acertos: AcertoCasa[];
+  /** a chave Pix que cada um mostrou para o outro (para pagar o acerto com o valor certo) */
+  pix?: Record<string, ChavePix>;
 }
 
 /** As duas pessoas da casa: as da meta do casal, ou o administrador e a única outra pessoa. */
@@ -71,6 +74,8 @@ export interface VisaoCasa {
   totalMes: number;
   /** quanto cada um pagou neste mês */
   pagoMes: Record<string, number>;
+  /** a chave Pix que a outra pessoa mostrou na casa (para pagar o acerto) */
+  pixOutro: ChavePix | null;
 }
 
 /** Esta pessoa tem contas da casa? (para mostrar no menu; usa a lista de pessoas, que já vem do cache) */
@@ -109,7 +114,23 @@ export async function verCasa(mes: string): Promise<VisaoCasa | null> {
     acertos: [...casa.acertos].sort((x, y) => y.data.localeCompare(x.data)).slice(0, 10),
     totalMes: r2(casa.itens.filter((i) => i.data.startsWith(mes)).reduce((t, i) => t + i.valor, 0)),
     pagoMes: pagoNoMes(casa, mes),
+    pixOutro: casa.pix?.[outro] ?? null,
   };
+}
+
+/** Mostra (ou tira) a minha chave Pix para quem divide a casa comigo. Fora de uma casa, não faz nada. */
+export async function mostrarPixNaCasa(p: ChavePix | null): Promise<void> {
+  const eu = await usuarioAtual();
+  if (eu === BLOQUEADO) return;
+  await mutateDe(ADMIN, (d) => {
+    const pessoas = pessoasDaCasa(d);
+    if (!pessoas || !pessoas.includes(eu)) return;
+    const casa = (d.casa ??= { itens: [], acertos: [] });
+    const pix = { ...(casa.pix ?? {}) };
+    if (p) pix[eu] = p;
+    else delete pix[eu];
+    casa.pix = pix;
+  });
 }
 
 const novoId = () => randomBytes(6).toString("hex");

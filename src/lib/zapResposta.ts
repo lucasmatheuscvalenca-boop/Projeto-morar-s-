@@ -109,6 +109,8 @@ export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult)
     return;
   }
   if (!r.soRetrato) await mandarAResposta(cfg, to, r);
+  // a cobrança vai sozinha numa mensagem, para a pessoa encaminhar a quem deve
+  if (r.cobranca) await sendText(cfg, to, r.cobranca.texto);
   if (r.retrato) {
     // o retrato vai num card em imagem, depois da resposta do extrato (se a imagem falhar, vai o texto)
     let foi = false;

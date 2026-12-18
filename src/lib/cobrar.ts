@@ -1,0 +1,89 @@
+// Cobrar com Pix: a mensagem pronta para mandar (pelo WhatsApp da própria pessoa), o código copia e cola com o
+// valor e o QR code. O app nunca manda nada para quem deve: quem manda é a pessoa, do WhatsApp dela.
+import { money } from "./money";
+import { normalizarChave, pixCopiaCola, type TipoChave } from "./pixCopiaCola";
+import { fold } from "./text";
+
+/** A chave Pix da pessoa, para receber. */
+export interface ChavePix {
+  chave: string;
+  tipo: TipoChave;
+  /** o nome que aparece no banco de quem paga */
+  nome: string;
+  cidade?: string;
+}
+
+/** Lê a chave digitada (com o nome de quem recebe). null: não é uma chave Pix. */
+export function lerChavePix(bruta: string, nome: string, tipo?: TipoChave): ChavePix | null {
+  const n = normalizarChave(bruta, tipo);
+  if (!n) return null;
+  return { chave: n.chave, tipo: n.tipo, nome: nome.trim().slice(0, 40) || "Recebedor" };
+}
+
+/** A chave com parte escondida, para mostrar na tela ("***.982.247-**", "ana***@gmail.com"). */
+export function chaveEscondida(p: Pick<ChavePix, "chave" | "tipo">): string {
+  const c = p.chave;
+  if (p.tipo === "cpf") return `***.${c.slice(3, 6)}.${c.slice(6, 9)}-**`;
+  if (p.tipo === "telefone") return `(${c.slice(3, 5)}) *****-${c.slice(-4)}`;
+  if (p.tipo === "email") {
+    const [u, dom] = c.split("@");
+    return `${u.slice(0, 3)}***@${dom}`;
+  }
+  if (p.tipo === "cnpj") return `${c.slice(0, 2)}.***.***/${c.slice(8, 12)}-**`;
+  return `${c.slice(0, 8)}…`;
+}
+
+/** O código copia e cola para receber este valor. */
+export function codigoParaReceber(p: ChavePix, valor: number, motivo?: string | null): string {
+  return pixCopiaCola({ chave: p.chave, nome: p.nome, cidade: p.cidade, valor, descricao: motivo ?? null });
+}
+
+// segundos nomes comuns: "Maria Clara" e "João Pedro" ficam inteiros; "João Silva" vira "João"
+const SEGUNDO_NOME = new Set("clara paula eduarda luiza luisa julia carolina fernanda beatriz cecilia alice helena vitoria isabel gabriela leticia pedro paulo carlos antonio vitor victor gabriel lucas rafael miguel henrique ricardo marcos augusto eduardo guilherme felipe".split(" "));
+
+/** Como chamar na mensagem: o primeiro nome (com o segundo, se for nome composto). */
+function chamar(nome: string): string {
+  const p = nome.trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return "";
+  return p.length >= 2 && SEGUNDO_NOME.has(fold(p[1])) ? `${p[0]} ${p[1]}` : p[0];
+}
+
+/** A mensagem de cobrança, do jeito que a pessoa mandaria. */
+export function textoDaCobranca(o: { para: string; valor: number; motivo: "casa" | "emprestimo"; codigo: string | null }): string {
+  const oi = chamar(o.para) ? `Oi, ${chamar(o.para)}!` : "Oi!";
+  const corpo =
+    o.motivo === "casa"
+      ? `Das contas da casa ficou ${money(o.valor)} para você me passar.`
+      : `Passando para lembrar dos ${money(o.valor)} que te emprestei.`;
+  if (!o.codigo) return `${oi} ${corpo} Quando der, me manda por Pix. Valeu!`;
+  return `${oi} ${corpo} Segue o Pix copia e cola, já com o valor:\n\n${o.codigo}\n\nValeu!`;
+}
+
+/** Abre o WhatsApp da pessoa com a mensagem escrita; ela escolhe o contato e manda. */
+export function linkWhatsApp(texto: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(texto)}`;
+}
+
+/** O QR code do código copia e cola, em SVG (para mostrar na tela e a outra pessoa ler no app do banco). */
+export async function qrSvg(codigo: string): Promise<string> {
+  const QR = await import("qrcode");
+  return QR.toString(codigo, { type: "svg", errorCorrectionLevel: "M", margin: 1, color: { dark: "#000000", light: "#ffffff" } });
+}
+
+/** "cobra o João", "cobrar a Ana", "manda a cobrança pro Pedro", "cobrança da casa": de quem cobrar (sem o "o/a"). */
+export function pedidoDeCobranca(texto: string): string | null {
+  const t = fold(texto).replace(/[?!.]+$/, "").trim();
+  // só o verbo (cobra, manda a cobrança): "cobrança da Netflix veio duplicada" não é pedido de cobrar ninguém
+  const m = t.match(/^(?:me ajuda a )?(?:cobra|cobrar|cobre|manda(?:r)? (?:a |uma )?cobranca|faz(?:er)? (?:a |uma )?cobranca|monta(?:r)? (?:a |uma )?cobranca)\s+(?:(?:pro|pra|para|ao|a|o|do|da|de)\s+)?(?:o |a )?(.{2,40})$/);
+  if (!m) return null;
+  const quem = m[1].replace(/\s+(?:no|pelo) (?:whats|whatsapp|zap|pix)$/, "").trim();
+  // com número no meio ("cobrar 30 do João") não é este pedido: segue o caminho de sempre
+  if (!quem || /\d/.test(quem)) return null;
+  return quem;
+}
+
+/** "minha chave pix é ...", "chave pix: ..." → o que vem depois (a chave crua). */
+export function pedidoDeChavePix(texto: string): string | null {
+  const m = texto.trim().match(/^(?:a\s+)?(?:minha\s+)?chave(?:\s+(?:do\s+)?pix)?\s*(?:é|e|eh|:|=)\s*(.{5,80})$/i) ?? texto.trim().match(/^(?:meu\s+)?pix\s*(?:é|e|eh|:|=)\s*(.{5,80})$/i);
+  return m ? m[1].trim().replace(/[.!]+$/, "") : null;
+}

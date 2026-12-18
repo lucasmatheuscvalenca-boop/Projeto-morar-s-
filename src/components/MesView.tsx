@@ -25,6 +25,7 @@ import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
 import { computePlano } from "@/lib/plano";
 import { Folha } from "./Folha";
+import { BotoesCobrar } from "./CobrarPix";
 import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
 import { IconCheck, IconChevL, IconChevR, IconMorar, IconWhats } from "./icons";
 import { Olho } from "./Olho";
@@ -813,6 +814,7 @@ export async function MesView({ mes }: { mes: string }) {
                     </>
                   }
                 >
+                  <BotoesCobrar para={e.pessoa} valor={emAberto(e)} motivo="emprestimo" pix={doc.pix} />
                   <form action={devolverEmprestimoAction} className="edit">
                     <input type="hidden" name="id" value={e.id} />
                     <div className="fields">

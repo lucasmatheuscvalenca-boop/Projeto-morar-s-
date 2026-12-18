@@ -79,10 +79,21 @@ export interface CartaoConsultor {
   texto: string;
 }
 
+/** A cobrança pronta: o botão abre o WhatsApp da pessoa com a mensagem; o código Pix vai junto quando tem a chave. */
+export interface CartaoCobranca {
+  para: string;
+  valor: number;
+  /** a mensagem inteira (com o código, se tiver) */
+  texto: string;
+  link: string;
+  codigo: string | null;
+}
+
 export interface CartoesConversa {
   /** botões de resposta rápida: o rótulo e o texto que o toque manda na conversa */
   botoes?: BotaoConversa[];
   consultor?: CartaoConsultor;
+  cobranca?: CartaoCobranca;
   gastar?: CartaoGastar;
   rodape?: RodapeConversa;
   ritmo?: RitmoConversa;
@@ -139,6 +150,7 @@ export interface PartesDaResposta {
   acao?: number;
   consultor?: CartaoConsultor;
   botoes?: BotaoConversa[];
+  cobranca?: CartaoCobranca;
 }
 
 /**
@@ -161,6 +173,7 @@ export function partesDaResposta(m: Pick<MensagemConversa, "texto" | "recibos" |
     out.consultor = c.consultor;
   }
   if (c.botoes?.length) out.botoes = c.botoes;
+  if (c.cobranca) out.cobranca = c.cobranca;
   if (c.ritmo && t.includes(c.ritmo.texto)) {
     t = t.replace(c.ritmo.texto, "");
     out.ritmo = c.ritmo;

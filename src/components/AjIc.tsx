@@ -23,6 +23,8 @@ const DESENHOS: Record<string, ReactNode> = {
   feriados: (<><path d="M5.5 21V4" /><path d="M5.5 4.5h12l-2.2 4 2.2 4h-12" /></>),
   "apagar-mes": (<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />),
   backup: (<><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" /><path d="M4.5 19.5h15" /></>),
+  // o losango do Pix, simplificado
+  pix: (<><path d="M12 3.5 20.5 12 12 20.5 3.5 12z" /><path d="M8.5 9.5 12 13l3.5-3.5M8.5 14.5 12 11l3.5 3.5" /></>),
   saude: (<path d="M3 12.5h4l2.2-5.5 4 11 2.3-5.5H21" />),
 };
 

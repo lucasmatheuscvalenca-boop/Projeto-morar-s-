@@ -11,7 +11,9 @@ import { CORES_CASAL, nomeDoAdmin, verMetaCasal, type VisaoCasal } from "@/lib/c
 import { addMonths, monthKeyOf, monthLabel, monthShort, todayISO } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { dividirMetas } from "@/lib/planoTela";
-import { ADMIN } from "@/lib/store";
+import { ADMIN, readDoc } from "@/lib/store";
+import type { ChavePix } from "@/lib/cobrar";
+import { BotoesCobrar, PagarComPix } from "@/components/CobrarPix";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +42,7 @@ function AnotarCasa({ outro }: { outro: string }) {
 
 /** Metade da casa: quem deve a quem, o botão de acertar, as últimas contas e o botão de anotar.
  *  Sozinha (sem meta juntos), em tela larga ganha também quanto cada um pagou neste mês. */
-function MetadeCasa({ v, sozinha }: { v: VisaoCasa; sozinha: boolean }) {
+function MetadeCasa({ v, sozinha, meuPix }: { v: VisaoCasa; sozinha: boolean; meuPix: ChavePix | null }) {
   const nome = (uid: string) => (uid === v.eu ? "você" : v.nomes[uid] ?? "a outra pessoa");
   const Nome = (uid: string) => (uid === v.eu ? "Você" : v.nomes[uid] ?? "A outra pessoa");
   // "deve a Bia", "deve a você", e sem nome conhecido "deve à outra pessoa" (nunca "a a outra pessoa")
@@ -80,8 +82,14 @@ function MetadeCasa({ v, sozinha }: { v: VisaoCasa; sozinha: boolean }) {
         <div className="pn-saldo">
           <div className="pn-rot">{Nome(v.deve.de)} deve {aQuem(v.deve.para)}</div>
           <div className="pn-big num"><Grande v={v.deve.valor} /></div>
+          {/* quem tem a receber cobra (a mensagem sai do WhatsApp dela); quem deve copia o Pix da outra pessoa */}
+          {v.deve.para === v.eu ? (
+            <BotoesCobrar para={v.nomes[v.outro] ?? ""} valor={v.deve.valor} motivo="casa" pix={meuPix} emCasa />
+          ) : v.pixOutro ? (
+            <PagarComPix pix={v.pixOutro} valor={v.deve.valor} />
+          ) : null}
           <form action={acertarCasaAction} className="pn-acerto">
-            <button className="btn primary small">Acertado</button>
+            <button className={`btn small ${v.deve.para === v.eu || v.pixOutro ? "" : "primary"}`}>Acertado</button>
             <label className="check"><input type="checkbox" name="meus" value="1" defaultChecked /> Anotar o acerto {v.deve.de === v.eu ? "nos meus gastos" : "nos meus ganhos"}</label>
           </form>
         </div>
@@ -259,6 +267,7 @@ function MetadeMeta({ v }: { v: VisaoCasal }) {
 export default async function ADoisPage() {
   const casa = await verCasa(monthKeyOf(todayISO()));
   const casal = await verMetaCasal();
+  const meuPix = casa ? (await readDoc()).pix ?? null : null;
 
   return (
     <main className="wrap largo">
@@ -272,7 +281,7 @@ export default async function ADoisPage() {
           </section>
         ) : (
           <div className={`pn-grade ${casa && casal ? "duas iguais" : "uma"}`}>
-            {casa && <MetadeCasa v={casa} sozinha={!casal} />}
+            {casa && <MetadeCasa v={casa} sozinha={!casal} meuPix={meuPix} />}
             {casal && <MetadeMeta v={casal} />}
           </div>
         )}

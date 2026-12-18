@@ -2,7 +2,10 @@ import { headers } from "next/headers";
 import { InstalarApp } from "@/components/InstalarApp";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction } from "@/app/actions";
+import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
+import { PixForm } from "@/components/PixForm";
+import { chaveEscondida } from "@/lib/cobrar";
+import { temCasa } from "@/lib/casa";
 import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { AJUDA, AJUDA_CLT, AJUDA_SEM_FIXO, AJUDA_VENDAS, AJUDA_VENDAS_MUDA } from "@/lib/commands";
@@ -88,7 +91,8 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const abertura = doc.lembretes.semResumo ? "off" : `${String(doc.lembretes.abertura?.h ?? 8).padStart(2, "0")}:${String(doc.lembretes.abertura?.m ?? 0).padStart(2, "0")}`;
   // quantas linhas cada grupo tem: no computador a altura de cada quadro acompanha
   const pessoa = !admin && Boolean(eu);
-  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin || meuCupom ? 1 : 0), avisos: 3, dinheiro: 4 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
+  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin || meuCupom ? 1 : 0), avisos: 3, dinheiro: 5 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
+  const emCasa = await temCasa();
   const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
 
   return (
@@ -336,6 +340,14 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </form>
             </details>
           )}
+        </div>
+              </LinhaAjuste>
+              <LinhaAjuste id="pix" icone={<AjIc n="pix" />} nome="Minha chave Pix" desc="Para cobrar quem te deve, com o valor certo" estado={doc.pix ? chaveEscondida(doc.pix) : "pôr"}>
+        <div className="card stack small">
+          <div className="muted">Com a chave, as cobranças (quem me deve e as contas da casa) vão com o Pix copia e cola e o QR code, já com o valor. A mensagem sai do seu WhatsApp: o app não manda nada para ninguém.</div>
+          {doc.pix && <div>Guardada: <b>{chaveEscondida(doc.pix)}</b></div>}
+          <PixForm emCasa={emCasa} />
+          {doc.pix && <form action={apagarPixAction}><button className="btn small danger">Tirar a chave</button></form>}
         </div>
               </LinhaAjuste>
               <LinhaAjuste id="categorias" icone={<AjIc n="categorias" />} nome="Categorias e regras" desc="Para onde vai cada gasto" estado={proprias.length || regrasCat.length ? [proprias.length ? `${proprias.length} ${proprias.length === 1 ? "sua" : "suas"}` : "", regrasCat.length ? `${regrasCat.length} ${regrasCat.length === 1 ? "regra" : "regras"}` : ""].filter(Boolean).join(" · ") : "as do app"}>

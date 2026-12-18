@@ -9,7 +9,8 @@ import { deSempre } from "@/lib/deSempre";
 import { desfazerDoCartao, estadoDosCartoes } from "@/lib/desfazerCartao";
 import { csvParaTexto, ofxParaTexto } from "@/lib/extrato";
 import { novoToken } from "@/lib/atalho";
-import { acertarCasa, anotarNaCasa, apagarDaCasa } from "@/lib/casa";
+import { acertarCasa, anotarNaCasa, apagarDaCasa, mostrarPixNaCasa } from "@/lib/casa";
+import { lerChavePix } from "@/lib/cobrar";
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -217,6 +218,37 @@ export async function acertarCasaAction(f: FormData) {
         : ops.addIncome(d, { month: monthKeyOf(hoje), descricao: "Acerto da casa", tipo: "Outro", valorSistema: null, ganhoManual: a.valor, status: "Recebido", valorRecebido: null, obs: null }),
     );
   }
+  done();
+}
+
+/** A chave Pix para cobrar: fica nos dados da pessoa e, se ela quiser, aparece para quem divide a casa com ela. */
+export async function salvarPixAction(f: FormData): Promise<{ ok: boolean; erro?: string }> {
+  const tipoBruto = str(f, "tipo");
+  const tipo = (["cpf", "cnpj", "telefone", "email", "aleatoria"] as const).find((t) => t === tipoBruto);
+  const doc = await readDoc();
+  const eu = await usuarioAtual();
+  const nomeCadastro = eu === ADMIN ? "" : (await listarUsuarios()).find((u) => u.id === eu)?.nome ?? "";
+  const p = lerChavePix(str(f, "chave"), str(f, "nome") || doc.apelido || nomeCadastro, tipo);
+  if (!p) return { ok: false, erro: "Essa chave não parece uma chave Pix. Confira o CPF, o celular com DDD, o e-mail ou a chave aleatória." };
+  await mutate((d) => {
+    d.pix = p;
+  });
+  // fora da casa não faz nada; na casa, só aparece para a outra pessoa se ela deixou marcado
+  await mostrarPixNaCasa(f.get("perguntouCasa") === "1" && f.get("casa") !== "1" ? null : p);
+  done();
+  return { ok: true };
+}
+
+/** Para o formulário que mostra o erro na hora (useActionState). */
+export async function salvarPixEstado(_antes: { ok: boolean; erro?: string } | null, f: FormData): Promise<{ ok: boolean; erro?: string }> {
+  return salvarPixAction(f);
+}
+
+export async function apagarPixAction(): Promise<void> {
+  await mutate((d) => {
+    delete d.pix;
+  });
+  await mostrarPixNaCasa(null);
   done();
 }
 

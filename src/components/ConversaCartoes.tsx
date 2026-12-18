@@ -8,7 +8,8 @@ import { Grande } from "./Grande";
 import { IconCamera, IconChevR } from "./icons";
 import { Valor } from "./Valor";
 import { money } from "@/lib/money";
-import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoConsultor, type CartaoGastar, type RitmoConversa } from "@/lib/cartaoConversa";
+import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoCobranca, type CartaoConsultor, type CartaoGastar, type RitmoConversa } from "@/lib/cartaoConversa";
+import { Copiar } from "./Copiar";
 import { ROTULO_RECIBO, tituloRecibos } from "@/lib/reciboTexto";
 import type { Recibo } from "@/lib/store";
 
@@ -170,6 +171,21 @@ export function CartaoDoConsultor({ k }: { k: CartaoConsultor }) {
 }
 
 /** Os botões de resposta rápida da última mensagem (cada um manda o próprio texto). */
+/** A cobrança pronta: abre o WhatsApp da pessoa com a mensagem (ela escolhe a conversa e manda) e copia o Pix. */
+export function CartaoDaCobranca({ k }: { k: CartaoCobranca }) {
+  const previa = k.codigo ? k.texto.slice(0, k.texto.indexOf(k.codigo)).trim() : k.texto;
+  return (
+    <div className="cc-cobra">
+      <div className="cc-cobra-top"><span>Cobrança para {k.para}</span><b className="num"><V v={k.valor} /></b></div>
+      <p className="cc-cobra-txt">{previa}{k.codigo ? " (o código Pix vai junto)" : ""}</p>
+      <div className="cc-cobra-btns">
+        <a className="btn small primary" href={k.link} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
+        {k.codigo ? <Copiar texto={k.codigo} rotulo="Copiar Pix" /> : <Copiar texto={k.texto} rotulo="Copiar mensagem" />}
+      </div>
+    </div>
+  );
+}
+
 export function BotoesConversa({ botoes, tocar, ocupado }: { botoes: BotaoConversa[]; tocar: (t: string) => void; ocupado: boolean }) {
   return (
     <div className="cc-botoes" role="group" aria-label="Respostas rápidas">

@@ -136,6 +136,8 @@ export interface RunResult {
   videoLista?: true;
   /** "À vista ou parcelado?": o cartão em imagem e os botões do próximo passo (no WhatsApp). */
   consultor?: { cartao?: import("./cartaoConversa").CartaoConsultor; botoes: import("./cartaoConversa").BotaoConversa[] };
+  /** a cobrança pronta: no WhatsApp a mensagem vai à parte, para encaminhar */
+  cobranca?: import("./cartaoConversa").CartaoCobranca;
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -1678,6 +1680,14 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     if (cons) {
       await guardarNaConversa(opts.rotulo ?? text, cons, opts.source);
       return { reply: cons.reply, changed: false, headline: "", intents: [], claude: false, consultor: { ...(cons.cartao ? { cartao: cons.cartao } : {}), botoes: cons.cartoes.botoes ?? [] } };
+    }
+    // "cobra o João" e "minha chave pix é ...": a cobrança pronta (quem manda é a pessoa, do WhatsApp dela)
+    const { responderCobranca, guardarCobranca } = await import("./cobrarConversa");
+    const cob = await responderCobranca(text, today);
+    if (cob) {
+      const r = opts.source === "whatsapp" && cob.cobranca ? { ...cob, reply: `${cob.reply}\nA mensagem vem logo abaixo: é só encaminhar.` } : cob;
+      await guardarCobranca(opts.rotulo ?? text, r, opts.source);
+      return { reply: r.reply, changed: false, headline: "", intents: [], claude: false, ...(r.cobranca ? { cobranca: r.cobranca } : {}) };
     }
     // vídeos curtos por assunto: a lista, ou o do assunto pedido
     const pedido = VIDEOS_NO_AR ? pedidoDeVideo(text) : null;

@@ -206,3 +206,11 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-comeco .usar-modelo { height: auto; min-height: 44px; margin: 4px 0 0; }
 .cc-comeco.sozinho { margin: auto 0; padding: 18px 16px 16px; }
 .cc-comeco.sozinho > .carinha { justify-self: center; margin-bottom: 4px; }
+
+/* a cobrança pronta na conversa */
+.cc-cobra { display: grid; gap: 6px; padding: 12px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--sep); border-left: 4px solid var(--accent); max-width: 420px; }
+.cc-cobra-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; color: var(--muted); }
+.cc-cobra-top b { font-size: 18px; color: var(--text); }
+.cc-cobra-txt { margin: 0; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.cc-cobra-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.cc-cobra-btns .btn.small { min-height: 44px; padding: 0 16px; border-radius: 999px; }
