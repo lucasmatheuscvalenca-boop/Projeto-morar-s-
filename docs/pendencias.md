@@ -27,7 +27,7 @@ Atualizado em: 17/12/2026
 
 ## Feito há pouco
 
-- [ ] 18/12: card "Seu retrato" pronto na branch de trabalho, ainda NÃO publicado (aguarda o ok do Lucas e um teste com extrato de verdade): média dos meses passados do extrato por categoria, rosca com as 4 maiores e o resto, fatura do cartão como fatia com aviso; guardado em `retrato` sem criar meses no app; pedido "meu retrato". O leitor (Claude) passou a devolver `resumo_meses`.
+- [x] 18/12: card "Seu retrato" publicado (falta o teste do Lucas com um extrato de verdade em PDF): média dos meses passados do extrato por categoria, rosca com as 4 maiores e o resto, fatura do cartão como fatia com aviso; guardado em `retrato` sem criar meses no app; pedido "meu retrato". O leitor (Claude) passou a devolver `resumo_meses`.
 - [x] 17/12: site público fala dos extratos de 3 meses no passo 3 ("Mande os extratos, ou só anote") e no bloco "Lê o extrato do banco", aprovado pelo Lucas.
 - 17/12: extratos de 3 meses conferidos com dados fictícios. Corrigido: "saldo Nubank 1200" virava gasto; a comissão que varia era marcada pela média e não pelo que caiu no mês; quem não tem valor fixo ficava sem os ganhos avulsos do mês; o "Livre no mês" da resposta saía atrasado. O começo agora recomenda mandar os extratos, explica o porquê e diz que não é obrigatório.
 - [x] 17/12: WhatsApp das pessoas novas auditado (simulação com rede falsa): quem escrevia para o bot sem ter ligado o número (sem o código, com código vencido ou de outro número) ficava sem resposta; agora recebe uma orientação por dia de como ligar. Número que ninguém cadastrou continua sem resposta.
