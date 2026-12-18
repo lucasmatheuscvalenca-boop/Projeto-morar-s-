@@ -8,12 +8,14 @@ import { ADMIN, BLOQUEADO, comUsuario, exigirAdmin, mutate, usuarioAtual } from 
 import { abrirPedido, devolverPedido, escreverNoPedido, fecharPedido, responderPedido, ROTULO_MOTIVO, type Motivo } from "@/lib/suporte";
 import { todayISO } from "@/lib/dates";
 import { avisoNoZap } from "@/lib/zapAvisos";
+import { avisoPng } from "@/lib/cartaoZap";
 
 /** Avisa quem cuida do app: notificação nos aparelhos e, só quando não custa nada (conversa aberta nas últimas 24 horas), também no WhatsApp. */
 async function avisarEquipe(titulo: string, corpo: string, id: string) {
   await comUsuario(ADMIN, async () => {
     await pushAll({ title: titulo, body: corpo, url: `/gestao/suporte/${id}`, tag: `suporte-${id}` });
-    await avisoNoZap(`*${titulo}*\n${corpo}\nAbra a Gestão no app para responder.`);
+    const texto = `*${titulo}*\n${corpo}\nAbra a Gestão no app para responder.`;
+    await avisoNoZap(titulo, [], { imagem: () => avisoPng({ tag: "SUPORTE", titulo, corpo: `${corpo} Abra a Gestão no app para responder.` }), semImagem: texto });
   }).catch((e) => registrarErro("suporte: avisar", e));
 }
 

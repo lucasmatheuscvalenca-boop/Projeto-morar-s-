@@ -7,6 +7,7 @@ import { registrarErro } from "./erros";
 import { pushAll } from "./push";
 import { mutate, readDoc, trimTail } from "./store";
 import { avisoNoZap } from "./zapAvisos";
+import { avisoPng } from "./cartaoZap";
 
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 
@@ -19,7 +20,7 @@ export async function rodarAvisosAgenda(opts: { hoje?: string; agoraMin?: number
   for (const a of avisos) {
     await pushAll({ title: a.titulo, body: a.corpo, url: "/agenda", tag: `agenda-${a.chaves[0]}` }).catch((e) => registrarErro("agenda: aviso no celular", e));
     // já vai para a conversa do app logo abaixo; aqui só o WhatsApp (que não manda fora da janela nem acima da trava)
-    await avisoNoZap(`*${a.titulo}*\n${a.corpo}`, [], { naConversa: false });
+    await avisoNoZap(a.titulo, [], { naConversa: false, imagem: () => avisoPng({ tag: "LEMBRETE", titulo: a.titulo, corpo: a.corpo }), semImagem: `*${a.titulo}*\n${a.corpo}` });
   }
   const agora = new Date().toISOString();
   await mutate((d) => {

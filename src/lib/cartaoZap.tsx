@@ -12,6 +12,7 @@ import { visualDe } from "./categorias";
 import { ICONES_CAT } from "@/components/CatIcon";
 import type { ResumoDados } from "./resumoMes";
 import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato";
+import type { RitmoCartao } from "./ritmo";
 import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
 
 // As cores do tema escuro do app
@@ -425,5 +426,108 @@ function alturaRetrato(r: RetratoDados): number {
 /** O PNG do retrato. */
 export async function retratoPng(r: RetratoDados): Promise<Buffer> {
   const res = new ImageResponse(<CartaoRetrato r={r} />, { width: LARGURA, height: alturaRetrato(r), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── o ritmo do dia e os outros avisos em imagem ─────────
+
+/** Quantas linhas o texto ocupa (conta folgada: o que sobrar fica de respiro embaixo). */
+function linhasDe(t: string, porLinha: number): number {
+  let n = 1;
+  let c = 0;
+  for (const p of t.split(/\s+/)) {
+    if (c && c + 1 + p.length > porLinha) {
+      n++;
+      c = p.length;
+    } else c += (c ? 1 : 0) + p.length;
+  }
+  return n;
+}
+const LETRAS_24 = 44;
+const LETRAS_36 = 29;
+
+/** O card do ritmo: o valor em destaque, os dias até o dinheiro cair (em quais falta) e o por dia na faixa. */
+function CartaoRitmo({ r }: { r: RitmoCartao }) {
+  const cor = r.bom ? C.verde : C.vermelho;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
+      <div style={{ display: "flex", flexDirection: "column", padding: "28px 32px 0", flexGrow: 1 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", height: 34, flexShrink: 0 }}>
+          <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: cor }}>{r.tag}</span>
+          <span style={{ fontSize: 21, lineHeight: "34px", color: C.apagado }}>{r.data}</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 16, flexShrink: 0 }}>
+          <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r.rotulo}</span>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 12, height: 66 }}>
+            <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: r.bom ? C.texto : C.vermelho }}>{r.valor}</span>
+            {r.sub ? <span style={{ fontSize: 24, color: C.apagado }}>{r.sub}</span> : null}
+          </div>
+        </div>
+        {r.dias.length ? (
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 20, height: 76, flexShrink: 0 }}>
+            {r.dias.map((d, i) =>
+              d ? (
+                <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 52 }}>
+                  <div
+                    style={{
+                      display: "flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, borderRadius: 44, fontSize: 20, fontWeight: 600,
+                      background: d.estado === "cai" ? C.verde : d.estado === "ok" ? (r.bom ? "rgba(45,190,134,0.18)" : C.linha) : "transparent",
+                      border: d.estado === "sem" ? `2px dashed ${C.vermelho}` : "none",
+                      color: d.estado === "cai" ? "#0E1512" : d.estado === "ok" ? C.texto : C.vermelho,
+                    }}
+                  >
+                    {d.dia}
+                  </div>
+                  <span style={{ fontSize: 17, lineHeight: "26px", marginTop: 6, color: d.estado === "cai" ? C.verde : C.apagado }}>{d.rotulo || " "}</span>
+                </div>
+              ) : (
+                <div key={i} style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 28, height: 44, fontSize: 22, color: C.apagado }}>…</div>
+              ),
+            )}
+          </div>
+        ) : null}
+        <div style={{ display: "flex", marginTop: 18 }}>
+          <span style={{ fontSize: 24, lineHeight: "34px", color: C.texto }}>{r.texto}</span>
+        </div>
+      </div>
+      {r.faixa ? <Faixa f={r.faixa} /> : null}
+    </div>
+  );
+}
+
+function alturaRitmo(r: RitmoCartao): number {
+  return 28 + 34 + 16 + 34 + 66 + (r.dias.length ? 20 + 76 : 0) + 18 + linhasDe(r.texto, LETRAS_24) * 34 + 24 + (r.faixa ? 80 : 0);
+}
+
+/** O PNG do aviso de ritmo (o puxão de orelha ou o elogio). */
+export async function ritmoPng(r: RitmoCartao): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoRitmo r={r} />, { width: LARGURA, height: alturaRitmo(r), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+export interface AvisoCartao {
+  /** "LEMBRETE", "GESTÃO", "SUPORTE" */
+  tag: string;
+  titulo: string;
+  corpo: string;
+}
+
+/** O PNG de um aviso simples: a etiqueta, o título e o texto. */
+export async function avisoPng(a: AvisoCartao): Promise<Buffer> {
+  const titulo = a.titulo.slice(0, 120);
+  const corpo = a.corpo.slice(0, 600);
+  const altura = 28 + 34 + 10 + linhasDe(titulo, LETRAS_36) * 46 + 6 + (corpo ? linhasDe(corpo, LETRAS_24) * 34 : 0) + 28;
+  const el = (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist", padding: "28px 32px 0" }}>
+      <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: C.violeta }}>{a.tag}</span>
+      <span style={{ fontSize: 36, lineHeight: "46px", fontWeight: 600, color: C.texto, marginTop: 10 }}>{titulo}</span>
+      {corpo ? (
+        <div style={{ display: "flex", marginTop: 6 }}>
+          <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{corpo}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+  const res = new ImageResponse(el, { width: LARGURA, height: altura, fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }

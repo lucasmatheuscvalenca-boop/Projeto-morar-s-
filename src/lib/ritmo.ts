@@ -10,6 +10,7 @@ import { pushAll } from "./push";
 import { datasetOf } from "./repo";
 import { mutate, readDoc, trimTail } from "./store";
 import { avisoNoZap } from "./zapAvisos";
+import { ritmoPng } from "./cartaoZap";
 
 export interface Ritmo {
   tipo: "acima" | "dentro";
@@ -18,6 +19,50 @@ export interface Ritmo {
   texto: string;
   /** só o elogio, para somar ao fechamento do dia */
   curto: string;
+  /** os números do card em imagem do WhatsApp */
+  cartao: RitmoCartao;
+}
+
+/** Um dia da fileira do card: com dinheiro, sem, ou o dia em que o dinheiro cai (null = dias pulados, "…"). */
+export type DiaDoRitmo = { dia: number; estado: "ok" | "sem" | "cai"; rotulo: string } | null;
+
+export interface RitmoCartao {
+  bom: boolean;
+  /** "ATENÇÃO AO RITMO" ou "NO RITMO CERTO" */
+  tag: string;
+  /** "hoje, 08/12" */
+  data: string;
+  rotulo: string;
+  valor: string;
+  /** ao lado do valor: "de R$ 37,50 do dia" */
+  sub: string;
+  dias: DiaDoRitmo[];
+  texto: string;
+  faixa?: { rotulo: string; valor: string };
+}
+
+const MAX_DIAS = 9;
+/** A fileira de hoje até o dia em que o dinheiro cai (ou o fim do mês); `dura` = quantos dias depois de hoje ainda têm dinheiro. */
+function fileira(hoje: string, faltam: number, dura: number, cai: boolean): DiaDoRitmo[] {
+  // os dias de gasto vão de hoje até a véspera (ou o fim do mês); quando o dinheiro cai, o dia dele vem depois
+  const fim = faltam + (cai ? 1 : 0);
+  if (fim <= 0) return [];
+  const um = (i: number): DiaDoRitmo => {
+    const estado = cai && i === fim ? "cai" : i <= dura ? "ok" : "sem";
+    return { dia: parseISO(addDays(hoje, i)).d, estado, rotulo: i === 0 ? "hoje" : i === fim ? (cai ? "cai" : "fim") : estado === "sem" ? "sem" : "" };
+  };
+  let quais = Array.from({ length: fim + 1 }, (_, i) => i);
+  if (quais.length > MAX_DIAS) {
+    // muitos dias: hoje, a virada (onde o dinheiro acaba) e o último, com "…" no que foi pulado
+    const meio = dura < faltam ? [dura - 1, dura, dura + 1, dura + 2] : [1, 2, 3, 4];
+    quais = [...new Set([0, ...meio, fim])].filter((i) => i >= 0 && i <= fim).sort((x, y) => x - y);
+  }
+  const out: DiaDoRitmo[] = [];
+  quais.forEach((i, k) => {
+    if (k && i - quais[k - 1] > 1) out.push(null);
+    out.push(um(i));
+  });
+  return out;
 }
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -49,7 +94,19 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
           ? `Se continuar nesse ritmo, você fica sem ter o que gastar ${dura === 0 ? "já amanhã" : `em ${dias(dura)} (dia ${ddmm(addDays(hoje, dura + 1))})`}, ${dias(faltam - dura)} antes de ${alvo}. Segurando, ainda dá ${money(resto / faltam)} por dia até lá.`
           : `Ainda dá para chegar até ${alvo}: ficam ${money(resto / faltam)} por dia.`;
     }
-    return { tipo: "acima", titulo: "Atenção ao ritmo de hoje", texto: `${abre} ${segue}`, curto: "" };
+    const dura = resto <= 0.004 ? 0 : Math.floor(resto / h.gasto);
+    const cartao: RitmoCartao = {
+      bom: false,
+      tag: "ATENÇÃO AO RITMO",
+      data: `hoje, ${ddmm(hoje)}`,
+      rotulo: h.limite > 0.004 ? "Acima do valor do dia" : "Saíram hoje, sem folga",
+      valor: money(passou),
+      sub: "",
+      dias: fileira(hoje, faltam, dura, usaAperto),
+      texto: segue.replace(/ Segurando, ainda dá .* por dia até lá\.$/, ""),
+      ...(faltam > 0 && resto > 0.004 ? { faixa: { rotulo: "Segurando, dá por dia", valor: money(resto / faltam) } } : {}),
+    };
+    return { tipo: "acima", titulo: "Atenção ao ritmo de hoje", texto: `${abre} ${segue}`, curto: "", cartao };
   }
 
   if (!anotouHoje || h.limite <= 0.004) return null;
@@ -60,11 +117,27 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
     faltam <= 0
       ? usaAperto ? "Amanhã o próximo dinheiro cai" + sobe : "O mês fecha hoje"
       : usaAperto
-        ? `${faltam === 1 ? "Falta" : "Faltam"} ${dias(faltam)} para ${alvo}${sobe}`
+        ? `Faltam ${dias(faltam + 1)} para ${alvo}${sobe}`
         : `${faltam === 1 ? "Falta" : "Faltam"} ${dias(faltam)} para o mês fechar e ainda dá ${money(Math.max(0, resto) / faltam)} por dia`;
   const curto = `Você está dentro do esperado. ${quando}. Mantenha o ritmo.`;
   const abre = h.gasto > 0.004 ? `Hoje saíram ${money(h.gasto)} de ${money(h.limite)} do dia.` : `Hoje você não gastou nada dos ${money(h.limite)} do dia.`;
-  return { tipo: "dentro", titulo: "Você está no ritmo certo", texto: `${abre} ${curto}`, curto };
+  const cartao: RitmoCartao = {
+    bom: true,
+    tag: "NO RITMO CERTO",
+    data: `hoje, ${ddmm(hoje)}`,
+    rotulo: "Saíram hoje",
+    valor: money(h.gasto),
+    sub: `de ${money(h.limite)} do dia`,
+    dias: fileira(hoje, faltam, faltam, usaAperto),
+    // o valor que sobe e o por dia até o fim do mês vão na faixa de baixo
+    texto: `Você está dentro do esperado. ${faltam <= 0 ? (usaAperto ? "Amanhã o próximo dinheiro cai" : "O mês fecha hoje") : usaAperto ? `Faltam ${dias(faltam + 1)} para ${alvo}` : `${faltam === 1 ? "Falta" : "Faltam"} ${dias(faltam)} para o mês fechar`}. Mantenha o ritmo.`,
+    ...(sobe
+      ? { faixa: { rotulo: `Depois do dia ${aperto!.entra}, por dia`, valor: money(depois) } }
+      : !usaAperto && faltam > 0
+        ? { faixa: { rotulo: "Dá por dia até o fim do mês", valor: money(Math.max(0, resto) / faltam) } }
+        : {}),
+  };
+  return { tipo: "dentro", titulo: "Você está no ritmo certo", texto: `${abre} ${curto}`, curto, cartao };
 }
 
 async function ritmoDeAgora(hoje: string, anotouHoje = true): Promise<Ritmo | null> {
@@ -79,7 +152,7 @@ async function ritmoDeAgora(hoje: string, anotouHoje = true): Promise<Ritmo | nu
  * entrar na resposta (quem anotou pelo WhatsApp ou pela conversa já lê ali); a notificação vai sempre e, anotando
  * por fora do WhatsApp, a mensagem vai por lá quando a janela está aberta.
  */
-export async function avisarRitmo(hoje: string, origem: string): Promise<string | null> {
+export async function avisarRitmo(hoje: string, origem: string): Promise<Ritmo | null> {
   const chave = `ritmo:acima:${hoje}`;
   if ((await readDoc()).sent.includes(chave)) return null;
   const r = await ritmoDeAgora(hoje);
@@ -91,8 +164,9 @@ export async function avisarRitmo(hoje: string, origem: string): Promise<string 
   });
   if (!daVez) return null;
   await pushAll({ title: r.titulo, body: r.texto, url: "/", tag: "ritmo" }).catch(() => 0);
-  if (origem !== "whatsapp") await avisoNoZap(`⚠️ *${r.titulo}*\n${r.texto}`, [], { naConversa: false });
-  return r.texto;
+  // quem anotou pelo WhatsApp recebe o card junto da resposta (logo depois do card do gasto)
+  if (origem !== "whatsapp") await avisoNoZap(r.titulo, [], { naConversa: false, imagem: () => ritmoPng(r.cartao), semImagem: `⚠️ *${r.titulo}*\n${r.texto}` });
+  return r;
 }
 
 /** De quantos em quantos dias o elogio vai também no WhatsApp (na notificação do fechamento, vai todo dia que couber). */
@@ -109,7 +183,7 @@ export async function elogioDoDia(hoje: string, anotouHoje: boolean, mandar = tr
   if (!r || r.tipo !== "dentro") return null;
   const recente = Array.from({ length: ELOGIO_ZAP_A_CADA }, (_, i) => `ritmo:elogio:${addDays(hoje, -i)}`).some((k) => d.sent.includes(k));
   if (mandar && !recente) {
-    const foi = await avisoNoZap(`👏 *${r.titulo}*\n${r.texto}`);
+    const foi = await avisoNoZap(r.titulo, [], { imagem: () => ritmoPng(r.cartao), semImagem: `👏 *${r.titulo}*\n${r.texto}` });
     if (foi) await mutate((x) => { x.sent = trimTail([...x.sent, `ritmo:elogio:${hoje}`], 500); });
   }
   return r.curto;

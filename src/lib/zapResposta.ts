@@ -2,7 +2,7 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng, resumoPng, retratoPng, semanaPng } from "./cartaoZap";
+import { cartaoPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
 import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
@@ -119,6 +119,16 @@ export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult)
       await registrarErro("whatsapp: retrato em imagem", e);
     }
     if (!foi) await mandarTexto(cfg, to, retratoTexto(r.retrato));
+  }
+  if (r.ritmo) {
+    let foi = false;
+    try {
+      const id = await uploadMedia(cfg, await ritmoPng(r.ritmo.cartao), "image/png", "ritmo.png");
+      foi = await sendImage(cfg, to, id, "Atenção ao ritmo de hoje");
+    } catch (e) {
+      await registrarErro("whatsapp: ritmo em imagem", e);
+    }
+    if (!foi) await mandarTexto(cfg, to, r.ritmo.texto);
   }
   if (r.video) await mandarVideoCurto(cfg, to, r.video.id, legendaDaVez(r.video.id)).catch((e) => registrarErro("whatsapp: vídeo curto", e));
 }

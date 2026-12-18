@@ -3,11 +3,12 @@
 import { pushAll, type PushPayload } from "./push";
 import { ADMIN, comUsuario } from "./store";
 import { avisoNoZap } from "./zapAvisos";
+import { avisoPng } from "./cartaoZap";
 
 export async function avisarDono(p: PushPayload): Promise<void> {
   await comUsuario(ADMIN, async () => {
     await pushAll(p);
     // fora da conversa do app: é um aviso de gestão, não uma anotação
-    await avisoNoZap(`*${p.title}*\n${p.body}`, [], { naConversa: false });
+    await avisoNoZap(p.title, [], { naConversa: false, imagem: () => avisoPng({ tag: "GESTÃO", titulo: p.title, corpo: p.body }), semImagem: `*${p.title}*\n${p.body}` });
   });
 }

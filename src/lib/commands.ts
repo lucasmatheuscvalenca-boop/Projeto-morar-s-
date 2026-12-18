@@ -19,7 +19,7 @@ import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, 
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
-import { avisarRitmo } from "./ritmo";
+import { avisarRitmo, type RitmoCartao } from "./ritmo";
 import { conferirSaldo } from "./saldo";
 import { exemploDeReceber, perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
@@ -121,6 +121,8 @@ export interface RunResult {
   recibos?: Recibo[];
   /** Pedido de resumo: os números para o cartão em imagem do WhatsApp e a legenda dele. */
   resumo?: { dados: ResumoDados; legenda: string };
+  /** O puxão de orelha do ritmo: no WhatsApp vai num card em imagem, depois da resposta (o texto é a reserva). */
+  ritmo?: { cartao: RitmoCartao; texto: string };
   /** O retrato (média dos meses passados do extrato): vai num card em imagem, depois da resposta. */
   retrato?: RetratoDados;
   /** A pessoa pediu só o retrato: no WhatsApp vai só o card, sem a resposta em texto antes. */
@@ -2254,6 +2256,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const out = muda ? await mutate(run) : run(await readDoc());
 
   const desfez = lista.some((i) => i.kind === "desfazer");
+  let ritmoCartao: RunResult["ritmo"];
   if (out.changed && out.fm) {
     const avisos = await avisarLimites(out.fm.key, today).catch(() => []);
     for (const av of avisos) out.lines.push(`Atenção: ${av.texto}`);
@@ -2261,7 +2264,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // passou do valor do dia: o puxão de orelha, uma vez por dia (notificação, e WhatsApp com a janela aberta)
   if (out.changed && out.fm?.key === monthKeyOf(today)) {
     const ritmo = await avisarRitmo(today, opts.source).catch(() => null);
-    if (ritmo) out.lines.push(`Atenção: ${ritmo}`);
+    // pelo WhatsApp vai em card, depois da resposta; na conversa do app, numa linha
+    if (ritmo && opts.source === "whatsapp") ritmoCartao = { cartao: ritmo.cartao, texto: `⚠️ *${ritmo.titulo}*\n${ritmo.texto}` };
+    else if (ritmo) out.lines.push(`Atenção: ${ritmo.texto}`);
   }
   if (posMarcar) {
     const pagas = await posMarcar();
@@ -2310,5 +2315,5 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
     semana = { dados: dadosSem, legenda: `${antes}${legendaSemana(dadosSem)}` };
   }
-  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(semana ? { semana } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(semana ? { semana } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), ...(ritmoCartao ? { ritmo: ritmoCartao } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }
