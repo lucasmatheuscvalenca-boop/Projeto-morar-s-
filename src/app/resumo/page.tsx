@@ -49,12 +49,14 @@ export default async function ResumoPage() {
 
       {/* quem acabou de entrar e ainda não anotou nada: o convite para o primeiro ganho */}
       {vazia && (
-        <section className="convite-vazio" aria-label="Comece pelo primeiro ganho">
-          <b>Seu resumo começa aqui</b>
-          <p>Quando você anotar o primeiro ganho, eu mostro quanto entrou, quanto saiu e para onde vai o seu dinheiro.</p>
-          <AbrirConversa className="btn primary" texto="recebi ">Anotar meu primeiro ganho</AbrirConversa>
-          <p className="cz-ex">Pode ser do seu jeito, por exemplo: “recebi 2.500 de salário”.</p>
-        </section>
+        <div className="cz-tela-wrap">
+          <section className="convite-vazio cz-tela" aria-label="Comece pelo primeiro ganho">
+            <b>Seu resumo começa aqui</b>
+            <p>Quando você anotar o primeiro ganho, eu mostro quanto entrou, quanto saiu e para onde vai o seu dinheiro.</p>
+            <AbrirConversa className="btn primary" texto="recebi ">Anotar meu primeiro ganho</AbrirConversa>
+            <p className="cz-ex">Pode ser do seu jeito, por exemplo: “recebi 2.500 de salário”.</p>
+          </section>
+        </div>
       )}
 
       {/* o gráfico de para onde vai de um lado; o que ficou guardado e a história dos meses do outro.

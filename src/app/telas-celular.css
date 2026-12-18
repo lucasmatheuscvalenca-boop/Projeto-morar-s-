@@ -334,8 +334,7 @@ input[type="date"].input { min-width: 0; }
 .bolha .meta { font-size: 12px; }
 .recibo .rc-tipo { font-size: 12px; }
 
-/* 15 · Relatório no computador grande: tabela numa largura de leitura */
-@media (min-width: 1440px) { main.wrap.relatorio { max-width: 920px; } }
+/* 15 · Relatório no computador: a mesma largura das outras telas (sem faixas vazias dos lados) */
 
 /* Resumo: "Para onde vai o seu dinheiro" (a rosca do mês ou da média, com a comparação) */
 .po { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 14px 16px 14px; }
@@ -387,6 +386,13 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
 .convite-vazio p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
 .convite-vazio .btn { margin-top: 6px; }
 .convite-vazio .cz-ex { font-size: 14px; }
+/* conta vazia em tela larga: o convite, centralizado, ocupa a tela (igual ao Plano vazio), sem um vão branco embaixo */
+.cz-tela-wrap { container: czt / inline-size; }
+@container czt (min-width: 800px) {
+  .convite-vazio.cz-tela { min-height: calc(100dvh - 137px); margin-bottom: 0; align-content: center; justify-items: center; text-align: center; padding: 32px; }
+  .convite-vazio.cz-tela b { font-size: 22px; }
+  .convite-vazio.cz-tela p { max-width: 520px; }
+}
 
 /* Resumo: para onde vai de um lado; o que guardou, cada mês e o relatório do outro. Estreito: um embaixo do outro. */
 .rs3 { container: rs3 / inline-size; }
