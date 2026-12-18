@@ -44,6 +44,16 @@ const CASOS = [
     html: '<div style="background:#eee;padding:10px;width:300px"><code style="white-space:nowrap;font-size:18px">34191790010104351004791020150008616870000064000</code></div>',
   },
   {
+    nome: 'linha que desliza com o "Apagar" vermelho aparecendo embaixo (18/12)',
+    espera: ['VAZA'],
+    html: '<div class="swipe-row" style="position:relative;overflow:hidden;width:300px"><div class="swipe-acao" style="position:absolute;inset:0 0 0 auto;width:88px;display:grid"><button style="background:#c00;color:#fff;border:0">Apagar</button></div><div class="swipe-frente" style="position:relative;background:#fff"><div style="display:flex;justify-content:space-between;padding:10px;margin-bottom:4px"><span>Escola Aurora</span><b>R$ 640,00</b></div></div></div>',
+  },
+  {
+    nome: 'linha que desliza arrumada: o "Apagar" fica escondido atrás (sem defeito)',
+    espera: [],
+    html: '<div class="swipe-row" style="position:relative;overflow:hidden;width:300px"><div class="swipe-acao" style="position:absolute;inset:0 0 0 auto;width:88px;display:grid"><button style="background:#c00;color:#fff;border:0">Apagar</button></div><div class="swipe-frente" style="position:relative;background:#fff;display:flow-root"><div style="display:flex;justify-content:space-between;padding:10px;margin-bottom:4px"><span>Escola Aurora</span><b>R$ 640,00</b></div></div></div>',
+  },
+  {
     nome: 'carrossel que rola para o lado (sem defeito)',
     espera: [],
     html: '<div style="overflow-x:auto;white-space:nowrap;width:360px"><span style="display:inline-block;width:260px">Primeiro cartão do carrossel</span><span style="display:inline-block;width:260px">Segundo cartão do carrossel</span></div>',
@@ -60,7 +70,7 @@ const CASOS = [
   },
 ];
 
-const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'SOZINHA'];
+const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA'];
 
 (async () => {
   const b = await chromium.launch();

@@ -647,7 +647,9 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
 .swipe-acao { position: absolute; inset: 0 0 0 auto; width: 88px; display: grid; }
 .swipe-acao form { display: grid; }
 .swipe-apagar { border: 0; background: var(--bad); color: #fff; font-weight: 600; font-size: 15px; cursor: pointer; }
-.swipe-frente { position: relative; background: var(--surface); transition: transform 0.18s ease; }
+/* flow-root: a margem de baixo da última linha (.sec[open] .sl:last-child) fica dentro da frente; se vazasse, o
+   "Apagar" vermelho de trás aparecia numa faixa embaixo da linha (18/12) */
+.swipe-frente { position: relative; display: flow-root; background: var(--surface); transition: transform 0.18s ease; }
 .a-tbl > .swipe-row + .swipe-row::before, .a-tbl > .a-tr + .swipe-row::before, .a-tbl > .swipe-row + .a-tr::before, .a-tbl > .swipe-row + dialog + .a-tr::before {
   content: ""; position: absolute; top: 0; left: 14px; right: 0; border-top: 0.5px solid var(--sep); z-index: 2;
 }
@@ -1472,12 +1474,37 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 /* Boleto da conta: a linha digitável para copiar, e o "Já paguei" */
 .boleto-cx { display: grid; gap: 6px; margin: 4px 0 6px; padding: 12px 14px; border-radius: 14px; background: var(--fill); }
 .boleto-cod, .boleto-cod.num { display: block; font-size: 14px; line-height: 1.45; letter-spacing: 0.02em; white-space: normal; overflow-wrap: anywhere; color: var(--text); font-family: inherit; }
+.boleto-bl { white-space: nowrap; }
 .boleto-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .boleto-btns form { display: contents; }
 .boleto-pag { display: grid; gap: 6px; max-width: 520px; margin: 8px auto 0; padding: 18px 16px; border-radius: 18px; background: var(--surface); border: var(--borda); }
 .boleto-valor { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
 .boleto-pag .boleto-cx { margin-top: 10px; }
 .boleto-vazio { padding: 16px; }
+/* Boleto: embaixo dele, o que mais falta pagar no mês; na tela larga, os dois lado a lado até perto do fim da tela,
+   com o código de barras para pagar pelo celular (o app do banco lê a tela). Sem buraco vazio embaixo (18/12). */
+.boleto-tela { display: grid; gap: 12px; max-width: 520px; margin: 8px auto 0; }
+.boleto-tela .boleto-pag { margin: 0; max-width: none; }
+.boleto-lado { display: grid; align-content: start; gap: 6px; padding: 16px; border-radius: 18px; background: var(--surface); border: var(--borda); }
+.boleto-lado h2 { font-size: 16px; margin: 0; }
+.boleto-outras { list-style: none; margin: 0; padding: 0; }
+.boleto-outras li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 9px 0; border-bottom: 0.5px solid var(--sep); }
+.boleto-outras .bo-n { grid-column: 1; overflow-wrap: anywhere; }
+.boleto-outras .bo-d { grid-column: 1; font-size: 13px; }
+.boleto-outras .bo-v { grid-column: 2; grid-row: 1 / span 2; align-self: center; white-space: nowrap; }
+.boleto-falta { margin: 6px 0 0; font-size: 14px; }
+.boleto-barras { display: none; }
+@media (min-width: 760px) {
+  .boleto-barras { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
+  .boleto-barras-svg { display: block; border-radius: 4px; }
+}
+@media (min-width: 1000px) {
+  /* como uma tela de pagamento: os dois cartões do mesmo tamanho, no meio da tela */
+  .boleto-tela { max-width: 980px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: stretch; align-content: center; min-height: calc(100dvh - 150px); margin-top: 0; }
+  .boleto-tela .boleto-pag, .boleto-lado { display: flex; flex-direction: column; gap: 6px; }
+  .boleto-pag .boleto-barras { margin-top: 6px; padding-top: 14px; border-top: 0.5px solid var(--sep); }
+  .boleto-lado .boleto-falta { margin-top: auto; padding-top: 10px; }
+}
 
 /* Cobrar com Pix: mandar cobrança, copiar o código e o QR code (Quem me deve, A dois e a conversa) */
 .pix-cobrar { display: grid; gap: 6px; margin: 8px 0 4px; }
@@ -1502,6 +1529,16 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .comp-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .comp-nota { display: grid; gap: 10px; width: 100%; text-align: left; }
 .comp-resp { width: 100%; text-align: left; white-space: pre-line; }
+/* Sem comprovante: os três jeitos de ele chegar, num cartão; na tela larga o cartão vai até perto do fim (18/12) */
+.comp-cx { border: var(--borda); }
+.comp-vazio .comp-tit { margin: 0; font-size: 17px; font-weight: 600; }
+.comp-vazio > p { margin: 0; }
+.comp-jeitos { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
+.comp-jeitos li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--fill); }
+@media (min-width: 1000px) {
+  .comp-tela { display: grid; align-content: center; min-height: calc(100dvh - 150px); }
+  .comp-tela .comp-vazio { width: 100%; max-width: 620px; margin-top: 0; padding: 28px; }
+}
 .ligar-tudo .lt-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ligar-tudo .lt-lista li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; }
 .ligar-tudo .lt-lista li > span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--fill); font-size: 12px; font-weight: 600; }

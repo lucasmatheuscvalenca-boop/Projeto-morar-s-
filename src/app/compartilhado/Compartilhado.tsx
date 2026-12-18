@@ -91,11 +91,18 @@ export function Compartilhado() {
   if (fase === "lendo") return <p className="muted comp-msg">Abrindo o comprovante…</p>;
   if (fase === "vazio")
     return (
-      <section className="comp-cx">
-        <p>Não chegou nenhum comprovante.</p>
-        <p className="muted small">No app do banco, abra o comprovante, toque em <b>Compartilhar</b> e escolha <b>Meu Banqueiro</b>. Se ele não aparece na lista, coloque o app na tela de início pelo Chrome.</p>
+      <div className="comp-tela">
+      <section className="comp-cx comp-vazio">
+        <p className="comp-tit">Não chegou nenhum comprovante.</p>
+        <p className="muted small">É assim que ele chega, direto do app do banco:</p>
+        <ol className="comp-jeitos">
+          <li><b>Android</b><span className="muted small">Abra o comprovante, toque em <b>Compartilhar</b> e escolha <b>Meu Banqueiro</b>. Se ele não aparece na lista, coloque o app na tela de início pelo Chrome.</span></li>
+          <li><b>iPhone</b><span className="muted small">Toque em <b>Compartilhar</b> e escolha <b>Mandar comprovante</b>. Para ligar: <Link href="/ajustes#comprovante">Ajustes → Mandar comprovante</Link>.</span></li>
+          <li><b>Computador</b><span className="muted small">Mande a foto ou o PDF na conversa com o seu banqueiro.</span></li>
+        </ol>
         <Link href="/" className="btn">Voltar para o Mês</Link>
       </section>
+      </div>
     );
   return (
     <section className="comp-cx" aria-live="polite">

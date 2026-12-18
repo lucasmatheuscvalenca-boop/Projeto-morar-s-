@@ -7,6 +7,7 @@
 //  - SAI: texto passando para fora da caixa (com fundo ou borda) em que ele está
 //  - QUEBRA: rótulo curto (até 3 palavras) quebrado em duas linhas
 //  - CORTADO: texto cortado sem reticências (escondido pela caixa)
+//  - VAZA: o fundo de trás da linha que desliza (o "Apagar" vermelho) aparecendo com a linha parada
 //  - SOZINHA: a última linha de um bloco ficou com um pedaço de 1 ou 2 letras (o "8" de "dia 8" descendo sozinho)
 // Devolve uma lista de achados { tipo, a, b?, detalhe }.
 module.exports = function colisoes() {
@@ -19,6 +20,9 @@ module.exports = function colisoes() {
   const W = document.documentElement.clientWidth || window.innerWidth;
   const raiz = document.body;
   const vis = (el) => {
+    // o "Apagar" atrás da linha que desliza só aparece com a linha deslizada (se a cor de trás vaza, quem acusa é o VAZA)
+    const sa = el.closest && el.closest('.swipe-acao');
+    if (sa) { const f = sa.parentElement && sa.parentElement.querySelector(':scope > .swipe-frente'); if (f && !f.style.transform) return false; }
     // dentro de um <details> fechado (fora do <summary>) nada aparece, mas o navegador ainda devolve as caixas
     for (let d = el.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) {
       const sum = d.querySelector(':scope > summary');
@@ -213,5 +217,14 @@ module.exports = function colisoes() {
       break; // só a caixa mais próxima
     }
   }
+  // 5) VAZA: a ação de trás da linha que desliza (o "Apagar" vermelho) aparecendo por fora da linha parada (18/12)
+  document.querySelectorAll('.swipe-row').forEach((row) => {
+    const a = row.querySelector(':scope > .swipe-acao'), f = row.querySelector(':scope > .swipe-frente');
+    if (!a || !f || f.style.transform || !vis(row)) return;
+    const qa = a.getBoundingClientRect(), qf = f.getBoundingClientRect();
+    if (qa.height < 1 || qa.width < 1) return;
+    const sobra = Math.max(qf.top - qa.top, qa.bottom - qf.bottom);
+    if (sobra > 0.5) achados.push({ tipo: 'VAZA', a: `${nome(row)} "${(f.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24)}"`, detalhe: `o fundo de trás aparece ${sobra.toFixed(1)}px`, onde: onde(R(qa), R(qf)) });
+  });
   return achados;
 };

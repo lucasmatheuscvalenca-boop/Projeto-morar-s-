@@ -4,7 +4,7 @@ import {
   saveIncomeAction, saveMetaAction, toggleBillAction,
 } from "@/app/actions";
 import { Copiar } from "./Copiar";
-import { linhaBonita } from "@/lib/boleto";
+import { CodigoBoleto } from "@/components/CodigoBoleto";
 import { addMonths, monthName } from "@/lib/dates";
 import { FORMAS, NOME_FORMA, STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
 import { categorizarCom, todasCategorias, type CatsDaPessoa } from "@/lib/categorias";
@@ -113,7 +113,7 @@ function BoletoDaConta({ b }: { b: BillView }) {
   return (
     <div className="boleto-cx">
       <span className="muted small">Código do boleto</span>
-      <code className="boleto-cod num">{linhaBonita(b.codigo)}</code>
+      <CodigoBoleto codigo={b.codigo} />
       <div className="boleto-btns">
         <Copiar texto={b.codigo.replace(/\D/g, "")} rotulo="Copiar código" />
         {!b.pago && (

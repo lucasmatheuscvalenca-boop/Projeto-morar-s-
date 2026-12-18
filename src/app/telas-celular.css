@@ -323,6 +323,12 @@ details > summary.linkbtn { display: flex; align-items: center; min-height: 40px
   .rel-tab th:last-child, .rel-tab td:last-child { padding-right: 0; }
 }
 @media (max-width: 380px) { .rel-bloco { padding-left: 12px; padding-right: 12px; } .rel-tab { font-size: 12.5px; } }
+/* 13 · Relatório: o "Como" (boleto, crédito) é coluna na tela larga e linha embaixo do nome no celular (18/12) */
+.rel-como-sub { display: none; }
+@media (max-width: 480px) {
+  .rel-tab .rel-como { display: none; }
+  .rel-como-sub { display: block; font-size: 12px; line-height: 1.3; color: var(--muted); }
+}
 
 /* 14 · Lançar: o campo de data não passa da coluna (globals.css:406) */
 input[type="date"].input, input[type="month"].input { min-width: 0; }

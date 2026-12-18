@@ -102,11 +102,15 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
       <section className="rel-bloco">
         <h2>Gastos · {money(totalGastos)}</h2>
         <table className="rel-tab num">
-          <thead><tr><th>Dia</th><th>Gasto</th><th>Categoria</th>{temComo && <th>Como</th>}<th className="r">Valor</th></tr></thead>
+          <thead><tr><th>Dia</th><th>Gasto</th><th>Categoria</th>{temComo && <th className="rel-como">Como</th>}<th className="r">Valor</th></tr></thead>
           <tbody>
-            {gastos.map((b) => (
-              <tr key={b.id}><td>{ddmm(mes, b.dia)}</td><td>{b.conta}</td><td>{b.cat}</td>{temComo && <td>{b.noCartao ? `crédito${b.parcelas && b.parcelas > 1 ? ` ${b.parcelas}x` : ""}` : b.forma ? NOME_FORMA[b.forma] : ""}{b.banco ? ` · ${b.banco}` : ""}</td>}<td className="r">{money(b.valor)}</td></tr>
-            ))}
+            {gastos.map((b) => {
+              const como = `${b.noCartao ? `crédito${b.parcelas && b.parcelas > 1 ? ` ${b.parcelas}x` : ""}` : b.forma ? NOME_FORMA[b.forma] : ""}${b.banco ? ` · ${b.banco}` : ""}`;
+              // no celular o "Como" desce para baixo do nome: como coluna, ele empurrava o valor para fora do cartão
+              return (
+                <tr key={b.id}><td>{ddmm(mes, b.dia)}</td><td>{b.conta}{temComo && como && <small className="rel-como-sub">{como}</small>}</td><td>{b.cat}</td>{temComo && <td className="rel-como">{como}</td>}<td className="r">{money(b.valor)}</td></tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
