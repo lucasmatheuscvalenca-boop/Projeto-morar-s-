@@ -160,3 +160,7 @@
     .cf-nova-caixa { flex: none; }
   }
 }
+
+/* uma vez por ano: quanto separar por mês para o ano todo */
+.cf-ano-guardar { margin: -2px 0 6px; font-size: 13.5px; color: var(--muted); }
+.cf-ano-guardar b { color: var(--text); font-weight: 600; }

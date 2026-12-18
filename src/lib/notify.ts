@@ -1,6 +1,6 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
 import { livreDoMes } from "./diaADia";
-import { addDays, addMonths, daysInMonth, monthKeyOf, parseISO } from "./dates";
+import { addDays, addMonths, daysInMonth, monthKeyOf, monthName, parseISO } from "./dates";
 import { money } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
@@ -13,6 +13,7 @@ import { registrarErro } from "./erros";
 import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
 import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
+import { avisosDoAno } from "./contasFixas";
 
 async function alreadySent(key: string): Promise<boolean> {
   return (await readDoc()).sent.includes(key);
@@ -108,6 +109,14 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       out.push({ key: `emprestimo:${e.id}:${today}`, payload: { title: `${e.pessoa} ficou de devolver hoje`, body: `${money(emAberto(e))}. Voltou? Mande "${e.pessoa} me devolveu" ${ondeAnotar}.`, url, tag: `emprestimo-${e.id}` } });
     else if (addDays(e.vence, 7) === today)
       out.push({ key: `emprestimo-atrasado:${e.id}`, payload: { title: `${e.pessoa} ainda te deve`, body: `${money(emAberto(e))}, combinado para ${e.vence.slice(8, 10)}/${e.vence.slice(5, 7)}.`, url, tag: `emprestimo-${e.id}` } });
+  }
+
+  // Contas de uma vez por ano (IPVA, IPTU, seguro): uma vez ao entrar nos 60 dias e outra com 15 dias
+  for (const a of avisosDoAno(ds.recurring, ds.recurringPaid, today)) {
+    const quando = `${a.data.slice(8, 10)}/${a.data.slice(5, 7)}`;
+    const corpo = a.faltam > 1 ? `${money(a.r.valor)}. Separe ${money(a.guardarAteLa)} por mês até lá e ela chega sem apertar.` : `${money(a.r.valor)}. Ela entra nas contas do mês que vem.`;
+    const janela = a.dias <= 15 ? "15" : "60";
+    out.push({ key: `anual:${a.r.id}:${a.mes}:${janela}`, payload: { title: `${a.r.conta} chega em ${a.r.dia ? quando : monthName(a.mes).toLowerCase()}`, body: corpo, url: "/contas", tag: `anual-${a.r.id}` } });
   }
 
   // Contas sem dia: lembrete 3 dias antes do fim do mês

@@ -23,7 +23,7 @@ export type Intent =
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string }
   | { kind: "contrato"; cliente: string; valor: number }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
-  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number }
+  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string }
   /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
   | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string; /** boleto: a linha digitável */ codigo?: string; /** boleto sem vencimento no código: caiu em hoje */ semVencimento?: boolean }
   /** "quarta vou gastar 200 no mercado": gasto que ainda vai acontecer, num dia que ainda não chegou (data null: não disse quando) */
@@ -1188,9 +1188,44 @@ function boletoColado(raw: string, today: string): Intent | null {
   return { kind: "contaAvulsa", conta: nome, valor: v, data: b.vencimento ?? today, codigo: b.linha, ...(b.vencimento ? {} : { semVencimento: true }) };
 }
 
+const MESES_DO_ANO = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** "IPVA todo ano em janeiro, 1.340", "seguro do carro 2.400 por ano, vence em agosto dia 10": conta de todo ano. */
+function contaAnual(raw: string, today: string): Intent | null {
+  const f = fold(raw).replace(/\s+/g, " ").trim();
+  if (!/\b(todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano)\b/.test(f)) return null;
+  if (/\b(ganho|salario|recebo|bonus|plr|13o|decimo)\b/.test(f)) return null;
+  const nm = f.match(new RegExp(`\\b(${MESES_DO_ANO.join("|")})\\b`));
+  if (!nm) return null;
+  const a = pickAmount(findAmounts(f), f);
+  if (!a) return null;
+  const n = MESES_DO_ANO.indexOf(nm[1]) + 1;
+  const atual = monthKeyOf(today);
+  let key = `${atual.slice(0, 4)}-${String(n).padStart(2, "0")}`;
+  const dm = f.match(/\bdia (\d{1,2})\b/);
+  const dia = dm && Number(dm[1]) >= 1 && Number(dm[1]) <= 31 ? Number(dm[1]) : null;
+  if (key < atual || (key === atual && dia != null && dia < parseISO(today).d)) key = addMonths(key, 12);
+  const nome = f
+    .slice(0, a.start).concat(" ", f.slice(a.end))
+    .replace(/\b(todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano|vence|vencimento|dia \d{1,2}|r\$|reais|paga|pago|pagar|tenho|conta|minha|meu|cadastra|anota|todo|sempre)\b/g, " ")
+    .replace(new RegExp(`\\b(${MESES_DO_ANO.join("|")})\\b`, "g"), " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // os conectores ficam no meio ("seguro do carro") e saem das pontas
+  const ps = nome.split(" ").filter(Boolean);
+  while (ps.length && EDGE_WORDS.test(ps[0])) ps.shift();
+  while (ps.length && EDGE_WORDS.test(ps[ps.length - 1])) ps.pop();
+  const limpo = ps.join(" ");
+  if (!limpo) return null;
+  return { kind: "contaFixa", conta: capital(doOriginal(f, raw.replace(/\s+/g, " ").trim(), limpo)).slice(0, 60), valor: a.valor, dia, parcelas: null, anual: key };
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const boleto = boletoColado(text, today);
   if (boleto) return [boleto];
+  const anual = contaAnual(text, today);
+  if (anual) return [anual];
   const raw = juntarCentavos((text ?? "").trim());
   if (!raw) return [{ kind: "ajuda" }];
   const f = fold(raw);

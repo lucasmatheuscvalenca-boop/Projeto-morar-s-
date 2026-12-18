@@ -1290,6 +1290,26 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return `Combinado, ${nome}.`;
     }
     case "contaFixa": {
+      if (it.anual) {
+        // conta de todo ano: cai só no mês dela; guardar 1/12 por mês evita o susto
+        const nome = it.conta.slice(0, 60);
+        const mesma = d.recurring.find((r) => r.anual && fold(r.conta).trim() === fold(nome).trim());
+        let undo: UndoOp[];
+        if (mesma) {
+          undo = [{ op: "restoreRecurring", row: { ...mesma } }];
+          // mesmo mês do ano: o valor novo vale daqui em diante e os anos que passaram ficam como eram
+          if (mesma.inicio.slice(5, 7) === it.anual.slice(5, 7)) {
+            ops.mudarValorFixa(d, mesma.id, it.valor, cur.key);
+            mesma.dia = it.dia ?? mesma.dia;
+          } else Object.assign(mesma, { valor: it.valor, dia: it.dia ?? mesma.dia, inicio: `${it.anual}-01` });
+        } else undo = ops.addRecurring(d, { conta: nome, valor: it.valor, inicio: `${it.anual}-01`, parcelas: null, tipo: "Fixa", dia: it.dia, categoria: null, anual: true }).undo;
+        const porMes = r2(it.valor / 12);
+        const meses = Math.max(1, monthDiff(cur.key, it.anual));
+        const ate = r2(it.valor / meses);
+        const texto = `${nome} · ${money(it.valor)} todo ano em ${monthName(it.anual).toLowerCase()}${it.dia ? `, dia ${it.dia}` : ""}${mesma ? " · atualizada" : ""}`;
+        const guardar = meses < 12 ? `Até ${monthName(it.anual).toLowerCase()} são ${meses} ${meses === 1 ? "mês" : "meses"}: separando *${money(ate)}* por mês, ela chega sem apertar. Depois, ${money(porMes)} por mês dá conta do ano seguinte.` : `Separando *${money(porMes)}* por mês, ela chega sem apertar.`;
+        return { line: `${texto}\nEntra só em ${monthName(it.anual).toLowerCase()}, em Contas fixas → Uma vez por ano, e eu aviso 60 dias antes. ${guardar}`, undo, month: it.anual };
+      }
       if (it.semana != null) {
         const nome = it.conta.slice(0, 60);
         const mesma = d.recurring.find((r) => fold(r.conta).trim() === fold(nome).trim() && ativaNoMes(r, cur.key));
@@ -1885,7 +1905,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && pre[0].semana != null) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // "quarta vou gastar 200 no mercado" (e vários de uma vez): gasto previsto, o leitor próprio já resolve
   else if (pre.length > 0 && pre.every((i) => i.kind === "gastoPrevisto")) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude

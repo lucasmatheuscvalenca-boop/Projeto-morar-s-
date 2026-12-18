@@ -1,7 +1,7 @@
 // Tela "Contas fixas": o que sai todo mês, as parcelas que acabam e como ficam os próximos 12 meses.
 // Só organiza o que já está cadastrado (não muda nenhuma conta do mês).
-import { addMonths, monthDiff } from "./dates";
-import { contaNoMes, valorNoMes, vezesNoMes, type Recurring } from "./finance";
+import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
+import { contaNoMes, valorNoMes, vezesNoMes, type Recurring, type RecurringPaid } from "./finance";
 import { r2 } from "./money";
 
 type R = Pick<Recurring, "id" | "conta" | "valor" | "inicio" | "parcelas" | "dia" | "semana" | "fim" | "valoresAntes" | "valoresMes" | "anual">;
@@ -25,8 +25,8 @@ export interface LinhaConta<T extends R = R> {
   /** em que parcela está neste mês (1 = a primeira); menor que 1 = ainda não começou */
   k: number;
   estado: "ativa" | "futura" | "acabou";
-  /** parcela (tem número de parcelas) ou conta de todo mês */
-  grupo: "parcela" | "todoMes";
+  /** parcela (tem número de parcelas), conta de todo mês ou conta de uma vez por ano */
+  grupo: "parcela" | "todoMes" | "anual";
   /** o último mês em que vale, se tem fim */
   fim: string | null;
   /** quanto leva neste mês */
@@ -40,10 +40,68 @@ export function linhasDasContas<T extends R>(recurring: T[], mesHoje: string): L
     .map((r) => {
       const k = monthDiff(r.inicio.slice(0, 7), mesHoje) + 1;
       const fim = ultimoMes(r);
-      const estado: LinhaConta["estado"] = k < 1 ? "futura" : fim && fim < mesHoje ? "acabou" : "ativa";
-      return { r, k, estado, grupo: r.parcelas != null ? ("parcela" as const) : ("todoMes" as const), fim, noMes: valorDaContaNoMes(r, mesHoje) };
+      const estado: LinhaConta["estado"] = r.anual ? (fim && fim < mesHoje ? "acabou" : "ativa") : k < 1 ? "futura" : fim && fim < mesHoje ? "acabou" : "ativa";
+      const grupo = r.anual ? ("anual" as const) : r.parcelas != null ? ("parcela" as const) : ("todoMes" as const);
+      return { r, k, estado, grupo, fim, noMes: valorDaContaNoMes(r, mesHoje) };
     })
     .sort((a, b) => (a.r.dia ?? 99) - (b.r.dia ?? 99) || a.r.id - b.r.id);
+}
+
+/** A próxima vez (AAAA-MM, a partir de `mesHoje`) em que a conta de uma vez por ano cai; null se já acabou. */
+export function proximaVezNoAno(r: Pick<Recurring, "inicio" | "fim">, mesHoje: string): string | null {
+  const ini = r.inicio.slice(0, 7);
+  const diff = monthDiff(ini, mesHoje);
+  const k = diff <= 0 ? ini : addMonths(ini, Math.ceil(diff / 12) * 12);
+  return r.fim && r.fim < k ? null : k;
+}
+
+export interface ContaDoAno<T extends R = R> {
+  r: T;
+  /** a próxima vez que cai (AAAA-MM) */
+  mes: string;
+  /** quantos meses faltam (0 = este mês) */
+  faltam: number;
+  /** quanto guardar por mês até lá (o valor dividido pelos meses que faltam; no mês dela, o valor todo) */
+  guardarAteLa: number;
+}
+
+/** As contas de uma vez por ano, a mais próxima antes, com quanto separar por mês até cada uma. */
+export function contasDoAno<T extends R>(recurring: T[], mesHoje: string): ContaDoAno<T>[] {
+  const out: ContaDoAno<T>[] = [];
+  for (const r of recurring) {
+    if (!r.anual || !r.conta || !r.inicio || !(r.valor > 0)) continue;
+    const mes = proximaVezNoAno(r, mesHoje);
+    if (!mes) continue;
+    const faltam = monthDiff(mesHoje, mes);
+    out.push({ r, mes, faltam, guardarAteLa: r2(r.valor / Math.max(1, faltam)) });
+  }
+  return out.sort((a, b) => a.mes.localeCompare(b.mes) || (a.r.dia ?? 99) - (b.r.dia ?? 99) || b.r.valor - a.r.valor);
+}
+
+export interface AvisoDoAno<T extends R = R> extends ContaDoAno<T> {
+  /** o dia em que vence (sem dia: o primeiro do mês, para avisar com folga) */
+  data: string;
+  /** quantos dias faltam */
+  dias: number;
+}
+
+/**
+ * As contas de uma vez por ano que chegam nos próximos `janela` dias e ainda não foram pagas.
+ * Só as de um mês que vem (a deste mês já está nas contas do mês).
+ */
+export function avisosDoAno<T extends R>(recurring: T[], pagas: Pick<RecurringPaid, "recurringId" | "month" | "pago">[], hoje: string, janela = 60): AvisoDoAno<T>[] {
+  const mesHoje = monthKeyOf(hoje);
+  const t0 = Date.UTC(parseISO(hoje).y, parseISO(hoje).m - 1, parseISO(hoje).d);
+  const out: AvisoDoAno<T>[] = [];
+  for (const x of contasDoAno(recurring, mesHoje)) {
+    if (x.faltam < 1) continue;
+    if (pagas.some((p) => p.recurringId === x.r.id && p.month === x.mes && p.pago)) continue;
+    const { y, m } = parseISO(`${x.mes}-01`);
+    const data = isoDate(y, m, Math.min(x.r.dia ?? 1, daysInMonth(y, m)));
+    const dias = Math.round((Date.UTC(y, m - 1, parseISO(data).d) - t0) / 86400000);
+    if (dias >= 0 && dias <= janela) out.push({ ...x, data, dias });
+  }
+  return out;
 }
 
 export interface MesProjetado {
@@ -89,7 +147,8 @@ export function projecaoContas(recurring: R[], inicio: string, n = 12): Projecao
   const ultimo = addMonths(inicio, n - 1);
   const fins: FimProjetado[] = [];
   const comecos: FimProjetado[] = [];
-  for (const r of validas) {
+  // a de uma vez por ano não "começa" nem "acaba": ela só cai no mês dela (aparece na barra daquele mês)
+  for (const r of validas.filter((x) => !x.anual)) {
     const ini = r.inicio.slice(0, 7);
     if (ini > inicio && ini <= ultimo) {
       // a de toda semana pode não cair no primeiro mês (começa depois do último dia da semana dela): vale o primeiro que paga

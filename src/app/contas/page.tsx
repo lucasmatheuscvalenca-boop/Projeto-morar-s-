@@ -10,7 +10,7 @@ import { BarrasEmpilhadas, Rosca } from "@/components/Graficos";
 import { AbrirConversa } from "@/components/Gestos";
 import { CategoriaSelect } from "@/components/forms";
 import { categorizarCom, catsDe, type CatsDaPessoa } from "@/lib/categorias";
-import { linhasDasContas, pesoNoGanho, projecaoContas, textoDoPeso, type LinhaConta } from "@/lib/contasFixas";
+import { contasDoAno, linhasDasContas, pesoNoGanho, projecaoContas, textoDoPeso, type ContaDoAno, type LinhaConta } from "@/lib/contasFixas";
 import "../contas-fixas.css";
 
 export const dynamic = "force-dynamic";
@@ -87,13 +87,66 @@ function Linha({ x, cats, mesHoje }: { x: LinhaConta<Recurring>; cats: CatsDaPes
   );
 }
 
+const MESES_DO_ANO = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+
+/** A conta de uma vez por ano: o mês do ano em vez do mês de início (ela cai sempre no mesmo mês). */
+function FormAnual({ r, cats, mesHoje }: { r?: Recurring; cats?: CatsDaPessoa; mesHoje: string }) {
+  return (
+    <form action={saveRecurringAction} className="edit">
+      {r && <input type="hidden" name="id" value={r.id} />}
+      <input type="hidden" name="anual" value="1" />
+      <div className="fields">
+        <label className="field full"><span>Conta</span><input className="input" name="conta" defaultValue={r?.conta} placeholder="IPVA, IPTU, seguro do carro, anuidade" required /></label>
+        <label className="field"><span>Valor</span><input className="input" name="valor" inputMode="decimal" defaultValue={fmt(r?.valor)} required /></label>
+        <label className="field"><span>Mês em que vence</span>
+          <select className="input" name="mes" defaultValue={String(Number((r?.inicio ?? mesHoje).slice(5, 7)))}>
+            {MESES_DO_ANO.map((mm) => <option key={mm} value={Number(mm)}>{monthName(`2026-${mm}`)}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Dia do vencimento</span><input className="input" name="dia" inputMode="numeric" defaultValue={r?.dia ?? ""} placeholder="opcional" /></label>
+        <CategoriaSelect atual={r?.categoria} auto={r ? categorizarCom(r.conta, cats?.regras) : undefined} proprias={cats?.proprias} />
+      </div>
+      <div className="btns">
+        <button className="btn primary small">{r ? "Salvar" : "Adicionar"}</button>
+        {r && <button className="btn small danger" formAction={deleteRecurringAction}>Excluir</button>}
+      </div>
+    </form>
+  );
+}
+
+function LinhaAnual({ x, cats, mesHoje }: { x: ContaDoAno<Recurring>; cats: CatsDaPessoa; mesHoje: string }) {
+  const { r, mes, faltam, guardarAteLa } = x;
+  const quando = faltam === 0 ? "é este mês" : `${faltam === 1 ? "falta 1 mês" : `faltam ${faltam} meses`}`;
+  const partes = [`${curto(mes)}${r.dia ? ` dia ${r.dia}` : ""}`, quando];
+  return (
+    <details className="cf-l ativa">
+      <summary>
+        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} size={34} /></span>
+        <span className="cf-nome">
+          <b>{r.conta}</b>
+          <small>{partes.map((p) => p.replace(/ /g, "\u00a0")).join(" · ")}</small>
+        </span>
+        <span className="cf-v">
+          <M v={r.valor} />
+          {faltam > 0 && <small>guarde <M v={guardarAteLa} />/mês</small>}
+        </span>
+      </summary>
+      <FormAnual r={r} cats={cats} mesHoje={mesHoje} />
+    </details>
+  );
+}
+
 /** Contas fixas: o que sai todo mês e quando acaba cada parcela. */
 export default async function Contas() {
   const { ds, doc, c } = await getComputed();
   const cats = catsDe(doc);
   const mesHoje = monthKeyOf(todayISO());
   const linhas = linhasDasContas(ds.recurring, mesHoje);
-  const vivas = linhas.filter((x) => x.estado !== "acabou");
+  // as de uma vez por ano ficam à parte: não entram no "sai todo mês" nem no gráfico dos meses
+  const mensais = ds.recurring.filter((r) => !r.anual);
+  const vivas = linhas.filter((x) => x.estado !== "acabou" && x.grupo !== "anual");
+  const anuais = contasDoAno(ds.recurring, mesHoje);
+  const totalAno = anuais.reduce((a, x) => a + x.r.valor, 0);
   const todoMes = vivas.filter((x) => x.grupo === "todoMes");
   const parcelas = vivas.filter((x) => x.grupo === "parcela");
   const acabaram = linhas.filter((x) => x.estado === "acabou");
@@ -108,9 +161,9 @@ export default async function Contas() {
   const peso = pesoNoGanho(porMes, ganho);
   const nomeMes = monthName(mesHoje).toLowerCase();
 
-  const proj = projecaoContas(ds.recurring, mesHoje, 12);
+  const proj = projecaoContas(mensais, mesHoje, 12);
   // o número em cima da barra: no primeiro mês e onde o total muda de patamar (a conta de toda semana oscila sozinha e não conta)
-  const semSemana = projecaoContas(ds.recurring.filter((r) => r.semana == null), mesHoje, 12).meses;
+  const semSemana = projecaoContas(mensais.filter((r) => r.semana == null), mesHoje, 12).meses;
   const marcar = proj.meses.map((_, i) => i).filter((i) => i === 0 || Math.abs(semSemana[i].total - semSemana[i - 1].total) > 0.004);
   const doAno = vivas.filter((x) => x.estado === "ativa" || x.estado === "futura")
     .map((x) => ({ x, ano: proj.meses.reduce((a, m) => a + projecaoContas([x.r], m.key, 1).meses[0].total, 0) }))
@@ -121,7 +174,7 @@ export default async function Contas() {
   const somaTodo = soma(todoMes), somaParc = soma(parcelas);
   // a barra do topo: o ganho inteiro (ou as contas, se passam dele)
   const base = Math.max(ganho, porMes, 1);
-  const menos = 20 + (peso != null ? 89 + 46 : 62) + 45 * (Number(todoMes.length > 0) + Number(parcelas.length > 0)) + 86 + (acabaram.length ? 49 : 0);
+  const menos = 20 + (peso != null ? 89 + 46 : 62) + 45 * (Number(todoMes.length > 0) + Number(parcelas.length > 0) + Number(anuais.length > 0)) + (anuais.length ? 40 : 0) + 86 + 58 + (acabaram.length ? 49 : 0);
   // as frases embaixo do gráfico: o que acaba (e quanto sobra depois) e o que começa, na ordem dos meses
   const eventos = [
     ...proj.comecos.map((x) => ({ ...x, tipo: "comeco" as const, n: 0 })),
@@ -129,6 +182,7 @@ export default async function Contas() {
   ].sort((a, b) => a.mes.localeCompare(b.mes) || (a.tipo === b.tipo ? 0 : a.tipo === "comeco" ? -1 : 1));
   // sem degrau: só pode haver conta que acaba no último mês do período (antes dele seria degrau)
   const notaDoAno = `${proj.fins.length ? `${proj.fins.map((f) => f.conta).join(" e ")} ${proj.fins.length > 1 ? "acabam" : "acaba"} em ${curto(proj.fins[0].mes)}. Até lá, todo mês sai o mesmo` : "Nenhuma conta acaba nem começa nesse período: todo mês sai o mesmo"}${vivas.some((x) => x.r.semana != null) ? ", menos a de toda semana, que muda um pouco conforme as semanas de cada mês." : "."}`;
+  const notaAnuais = anuais.length ? <>Fora isso, {anuais.length === 1 ? "a conta" : `as ${anuais.length} contas`} de uma vez por ano {anuais.length === 1 ? "leva" : "levam"} <M v={totalAno} /> ({anuais.slice(0, 3).map((x) => `${x.r.conta} em ${curto(x.mes)}`).join(", ")}{anuais.length > 3 ? "…" : ""}).</> : null;
   const contagem = `${nTodo} todo mês${nParc ? ` · ${nParc} ${nParc === 1 ? "parcela" : "parcelas"}` : ""}`;
 
   return (
@@ -186,6 +240,7 @@ export default async function Contas() {
                       ))}
                     </ul>
                   )}
+                  {notaAnuais && <p className="cf-nota">{notaAnuais}</p>}
                 </>
               ) : (
                 <>
@@ -207,7 +262,7 @@ export default async function Contas() {
                       </li>
                     ))}
                   </ul>
-                  <p className="cf-nota">{notaDoAno}</p>
+                  <p className="cf-nota">{notaDoAno}{notaAnuais && <> {notaAnuais}</>}</p>
                 </>
               )}
             </section>
@@ -242,11 +297,22 @@ export default async function Contas() {
                   <div className="cf-rows">{parcelas.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
                 </>
               )}
+              {anuais.length > 0 && (
+                <>
+                  <h2 className="cf-h"><span>Uma vez por ano</span><span className="num"><M v={totalAno} /></span></h2>
+                  <p className="cf-ano-guardar">Separando <b className="num"><M v={totalAno / 12} /></b> por mês, o ano todo fica coberto.</p>
+                  <div className="cf-rows">{anuais.map((x) => <LinhaAnual key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
+                </>
+              )}
               {/* tela larga: o que sobra de altura vira o convite para a próxima conta (no celular é só a linha) */}
               <div className="cf-nova-caixa">
                 <details className="cf-nova">
                   <summary><span className="linkbtn">+ Nova conta fixa ou parcela</span><small>Aluguel, escola, academia ou as parcelas de uma compra</small></summary>
                   <Form cats={cats} />
+                </details>
+                <details className="cf-nova">
+                  <summary><span className="linkbtn">+ Conta de uma vez por ano</span><small>IPVA, IPTU, seguro do carro, anuidade</small></summary>
+                  <FormAnual cats={cats} mesHoje={mesHoje} />
                 </details>
               </div>
               {acabaram.length > 0 && (

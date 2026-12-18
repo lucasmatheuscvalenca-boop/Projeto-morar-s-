@@ -9,6 +9,7 @@ import { perguntarFechamento } from "@/lib/fechar";
 import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { assinaturasDoCartao } from "@/lib/assinaturas";
+import { avisosDoAno } from "@/lib/contasFixas";
 import { precisaAjuste } from "@/lib/ajusteMeses";
 import { AvisosLinha } from "./PushManager";
 import { VrConfirmar } from "./VrConfirmar";
@@ -19,7 +20,7 @@ import { ehCLT } from "@/lib/perfil";
 import { CatIcon, MarcaIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
-import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, parseISO, TIMEZONE } from "@/lib/dates";
+import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, monthName, parseISO, TIMEZONE } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
 import { computePlano } from "@/lib/plano";
@@ -40,7 +41,7 @@ import { Secao } from "./Secao";
 import { Chip } from "./ui";
 import { Valor } from "./Valor";
 import { Grande } from "./Grande";
-import { catsDe } from "@/lib/categorias";
+import { categorizarCom, catsDe } from "@/lib/categorias";
 import { Somar } from "./Somar";
 import { SaldoDias } from "./SaldoDias";
 import { apertoDoMes, projecaoSaldo } from "@/lib/projecao";
@@ -261,6 +262,8 @@ export async function MesView({ mes }: { mes: string }) {
   // assinaturas que se repetem nas faturas: o app pergunta se ainda usa
   const assin = ehAtual ? assinaturasDoCartao(c, { fixas: ds.recurring.map((r) => r.conta), respostas: doc.assinaturas ?? {}, hoje }) : [];
   const totalAssin = assin.reduce((s, a) => s + a.valor, 0);
+  // conta de uma vez por ano chegando (60 dias): o susto vira parcela de guardar
+  const doAno = ehAtual ? avisosDoAno(ds.recurring, ds.recurringPaid, hoje) : [];
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
   // começo guiado: os quatro passos (só para quem chegou há pouco e ainda não terminou)
   const passos = ehAtual && comecoAtivo(doc, hoje) ? passosDoComeco(doc) : [];
@@ -532,6 +535,21 @@ export async function MesView({ mes }: { mes: string }) {
               ))}
               <form action={pularComecoAction} className="p2-pular"><button className="btn-texto">Já sei usar: tirar os passos</button></form>
             </details>
+          )}
+          {doAno.length > 0 && (
+            <div className="sug ano">
+              <MarcaIcon nome={doAno[0].r.conta} cat={doAno[0].r.categoria ?? categorizarCom(doAno[0].r.conta, cats.regras)} size={34} />
+              <div className="grow">
+                <b>{doAno[0].r.conta} chega em {doAno[0].r.dia ? `${doAno[0].data.slice(8, 10)}/${doAno[0].data.slice(5, 7)}` : monthName(doAno[0].mes).toLowerCase()}: <V v={doAno[0].r.valor} /></b>
+                <span className="sub">
+                  {doAno[0].faltam > 1 ? <>Separe <V v={doAno[0].guardarAteLa} /> por mês até lá e ela chega sem apertar.</> : <>Ela entra nas contas do mês que vem.</>}
+                  {doAno.length > 1 && <> Depois vem {doAno.slice(1).map((x) => x.r.conta).join(" e ")}.</>}
+                </span>
+                <div className="sug-botoes">
+                  <Link href="/contas" className="btn small">Ver as do ano</Link>
+                </div>
+              </div>
+            </div>
           )}
           {assin.length > 0 && (
             <div className="sug assin">

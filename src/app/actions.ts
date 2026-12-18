@@ -314,8 +314,36 @@ export async function toggleRecurringAction(f: FormData) {
 export async function saveRecurringAction(f: FormData) {
   const valor = parseValorCampo(f.get("valor"));
   const conta = str(f, "conta");
+  if (!conta || valor == null) return;
+  // uma vez por ano: o mês do ano (1 a 12) vira a próxima vez que ela cai (este mês conta)
+  if (f.get("anual") === "1") {
+    const mes = int(f, "mes");
+    if (!mes || mes < 1 || mes > 12) return;
+    const hoje = monthKeyOf(todayISO());
+    const ano = Number(hoje.slice(0, 4)) + (mes < Number(hoje.slice(5, 7)) ? 1 : 0);
+    const mm = String(mes).padStart(2, "0");
+    const dia = int(f, "dia");
+    const id = int(f, "id") ?? undefined;
+    const doc = await readDoc();
+    // mesmo mês do ano: fica o começo de antes (os anos que passaram continuam no histórico)
+    const antes = id ? doc.recurring.find((r) => r.id === id && r.anual) : undefined;
+    await saveRecurring({
+      id,
+      conta,
+      valor,
+      inicio: antes && antes.inicio.slice(5, 7) === mm ? antes.inicio : `${ano}-${mm}-01`,
+      parcelas: null,
+      tipo: "Fixa",
+      dia: dia && dia >= 1 && dia <= 31 ? dia : null,
+      semana: null,
+      anual: true,
+      categoria: cat(f, doc.categoriasProprias),
+    });
+    done();
+    return;
+  }
   const inicio = str(f, "inicio");
-  if (!conta || valor == null || !/^\d{4}-\d{2}/.test(inicio)) return;
+  if (!/^\d{4}-\d{2}/.test(inicio)) return;
   const parcelas = int(f, "parcelas");
   // toda semana: o dia da semana (0 a 6); vazio = todo mês
   const sem = str(f, "semana");
