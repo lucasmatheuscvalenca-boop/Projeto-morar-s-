@@ -6,7 +6,7 @@ import { apagarPessoaAction, ativarPessoaAction } from "@/app/actions";
 import { conferiPagamentoAction, cortesiaPessoaAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
 import { NovaPessoaForm, SenhaPessoaForm, WhatsappPessoaForm } from "@/app/ajustes/forms";
 import { TopBar } from "@/components/TopBar";
-import { CUPOM_DIAS, diasRestantes, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
+import { CUPOM_DIAS, deQuemVeio, diasRestantes, garantirLinksSemNome, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
 import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
@@ -30,7 +30,8 @@ const zap = (numero: string | undefined, texto: string) => (numero ? `https://wa
 
 export default async function Gestao() {
   if ((await usuarioAtual()) !== ADMIN) redirect("/");
-  const doc = await readDocDe(ADMIN);
+  // os links de presente antigos levavam o nome de quem deu: a troca acontece aqui também (uma vez só)
+  const doc = await garantirLinksSemNome(await readDocDe(ADMIN));
   const hoje = todayISO();
   const base = urlDoApp();
   const venda = vendaDe(doc);
@@ -62,6 +63,11 @@ export default async function Gestao() {
   const proximo = vivas.filter((u) => u.acesso?.ate && u.acesso.ate >= hoje && (u.acesso.status === "teste" || u.acesso.status === "ativa" || u.acesso.status === "cancelada")).sort((a, b) => (a.acesso!.ate! < b.acesso!.ate! ? -1 : 1))[0];
   const nomes = (l: Usuario[]) => { const p = l.map((u) => primeiro(u.nome)); return p.length <= 1 ? p.join("") : p.length <= 5 ? `${p.slice(0, -1).join(", ")} e ${p[p.length - 1]}` : `${p.slice(0, 4).join(", ")} e mais ${p.length - 4}`; };
   const usouMuito = (u: Usuario) => teto > 0 && usoDaPessoa(doc, u.id, hoje) >= teto;
+  // quem trouxe cada pessoa (gravado na conta dela; para quem entrou antes, pelo cupom)
+  const cupons = venda.cupons ?? [];
+  const veioDe = (u: Usuario) => deQuemVeio(u, cupons);
+  const porCupom = todas.filter((u) => veioDe(u)).length;
+  const nomeDoDono = (id: string) => (id === ADMIN ? "seu presente" : `presente de ${primeiro((doc.usuarios ?? []).find((x) => x.id === id)?.nome ?? "alguém")}`);
 
   /** As ações de uma pessoa: só as que fazem sentido para a situação dela. O que é raro fica em "Mais opções". */
   const acoes = (p: Usuario, jaTemBotao: boolean) => {
@@ -75,7 +81,7 @@ export default async function Gestao() {
     const cortesia = Boolean(st) && !conferir && st !== "cortesia";
     return (
       <div className="g-acoes">
-        <div className="muted">Entra com {p.login}{p.cupom ? ` · veio pelo cupom ${p.cupom}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
+        <div className="muted">Entra com {p.login}{veioDe(p) ? ` · veio pelo ${nomeDoDono(veioDe(p)!)}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
         {p.acesso && (
           <div className="g-botoes">
             {conferir && !jaTemBotao && <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Conferi o pagamento, liberar</button></form>}
@@ -201,6 +207,7 @@ export default async function Gestao() {
                 </div>
               </div>
               <Link href="/gestao/ajustes" className="qd-linha"><span className="qd-n"><b>Preço e cupons</b></span><span className="qd-d"><span>{reais(venda.preco)}</span></span></Link>
+              <Link href="/gestao/quem-trouxe" className="qd-linha"><span className="qd-n"><b>Quem trouxe quem</b></span><span className="qd-d"><span>{porCupom === 0 ? "ninguém ainda" : `${porCupom} por presente`}</span></span></Link>
               <Folha titulo="Criar uma pessoa à mão" className="qd-linha" gatilho={<><span className="qd-n"><b>Criar uma pessoa à mão</b></span><span className="qd-d" /></>}>
                 <div data-manter><NovaPessoaForm /></div>
               </Folha>

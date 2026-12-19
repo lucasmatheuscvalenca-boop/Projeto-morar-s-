@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Anel } from "@/components/Marca";
 import { cupomVale, vendaDe } from "@/lib/acesso";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import { ContarAbertura } from "./ContarAbertura";
 import "../../site.css";
 
 export const metadata = { title: "Um presente para você · Meu Banqueiro", robots: { index: false } };
@@ -35,9 +36,10 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
             </>
           )}
         </div>
-        <p className="oque">Você conta o que gastou pelo WhatsApp. Ele responde quanto ainda dá para gastar hoje.</p>
+        <p className="oque">Seu dinheiro do mês, organizado pelo seu{"\u00a0"}WhatsApp.</p>
         <Link href={`/comecar?cupom=${cupom.codigo}`} className="s-btn branco">Abrir meu presente</Link>
         <Link href="/conheca" className="saber">Ver como funciona</Link>
+        <ContarAbertura codigo={cupom.codigo} />
       </div>
     </main>
   );

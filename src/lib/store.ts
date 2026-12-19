@@ -86,6 +86,8 @@ export interface Usuario {
   aceitouEm?: string;
   /** O cupom de presente pelo qual a pessoa entrou. */
   cupom?: string;
+  /** Quem trouxe a pessoa (o id de quem deu o presente, ou "admin"). Fica aqui para não se perder se o cupom for apagado ou mudar de link. */
+  veioDe?: string;
   /** "Esqueci minha senha" pelo WhatsApp: o pedido, a confirmação e a impressão do link (o link em si nunca é guardado). */
   troca?: { estado: "nada" | "confirmar" | "link"; ate: number; hash?: string; dia: string; vezes: number; msg?: string };
 }
@@ -150,8 +152,14 @@ export interface Pedido {
 }
 
 export interface Cupom {
-  /** O que vai no link (ex.: "mariaclara"). */
+  /** O que vai no link: seis letras e números sem nome de ninguém (ex.: "k7m4qd"). Os mais antigos levavam o nome ("mariaclara"). */
   codigo: string;
+  /** O código já é sem nome (os antigos passam por uma troca, uma vez só). */
+  neutro?: true;
+  /** Os códigos de antes da troca: os links já enviados continuam abrindo o mesmo presente. */
+  antigos?: string[];
+  /** Quantas vezes o link foi aberto (sem saber por quem; a prévia do WhatsApp não conta). `dia` e `noDia` seguram o teto por dia. */
+  abertos?: { n: number; desde: string; dia: string; noDia: number };
   /** De quem é: o id da pessoa, ou "admin". */
   de: string;
   /** O nome que aparece no presente. */

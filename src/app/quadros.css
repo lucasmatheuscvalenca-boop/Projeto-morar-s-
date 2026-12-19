@@ -76,6 +76,41 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
 .gs-app .aj-ic svg { width: 20px; height: 20px; }
 .gs-app .qd-d { max-width: 46%; }
 .gs-app .chip { white-space: nowrap; }
+/* quem trouxe quem: a pessoa, as situações de quem ela trouxe e o número grande à direita */
+.qt-quem { align-items: center; }
+.qt-av { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--accent-soft, var(--tint-soft)); color: var(--accent-ink, var(--tint)); font-size: 15px; font-weight: 600; }
+.qt-meio { flex: 1; }
+.qt-meio b { white-space: normal; overflow-wrap: anywhere; }
+.qt-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.qt-chips:empty { display: none; }
+.qt-chips .chip, .qt-quem-entrou .chip { font-size: 12px; white-space: nowrap; }
+.qt-n { display: grid; justify-items: end; flex: none; min-width: 44px; }
+.qt-n b { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.qt-n small { font-size: 12px; color: var(--muted); }
+.qt-sem { padding: 10px 0; }
+.qt-sem .g-quem small { white-space: normal; }
+.qt-vazio { display: grid; gap: 4px; padding: 18px 0; }
+.qt-vazio b { font-size: 16px; font-weight: 600; } .qt-vazio span { font-size: 14px; line-height: 1.45; color: var(--muted); }
+.qt-funil { display: grid; gap: 8px; }
+.qt-f { display: grid; grid-template-columns: 118px minmax(0, 1fr) 30px; gap: 10px; align-items: center; font-size: 13.5px; }
+.qt-f > span:first-child { color: var(--muted); }
+.qt-f > b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.qt-trilho { display: block; height: 10px; border-radius: 999px; background: var(--fill, var(--line)); overflow: hidden; }
+.qt-trilho i { display: block; height: 100%; border-radius: 999px; background: var(--accent, var(--tint)); opacity: 0.55; }
+.qt-trilho i.v { background: var(--good); opacity: 1; }
+.qt-detalhe { display: grid; gap: 14px; align-content: start; }
+.qt-bloco { display: grid; gap: 10px; align-content: start; }
+.qt-bloco > b { font-size: 15px; font-weight: 600; }
+.qt-quem-entrou { list-style: none; margin: 0; padding: 0; display: grid; }
+.qt-quem-entrou li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.qt-quem-entrou li + li { border-top: 0.5px solid var(--sep); }
+.qt-quem-entrou li > span:first-child { display: grid; gap: 2px; min-width: 0; }
+.qt-quem-entrou b { font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.qt-quem-entrou small { font-size: 13px; color: var(--muted); }
+.qt-ler { gap: 10px !important; }
+.qt-ler p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.qt-ler b { color: var(--text); font-weight: 600; }
+.aj-trouxe { font-weight: 600; color: var(--good); }
 .rc:not(.aberta) > .rc-lista { display: none; }
 .rc.aberta > .rc-botao { border-bottom: 0.5px solid var(--sep); }
 
@@ -133,6 +168,8 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
   .gs-estica > .gs-calmo { justify-content: center; align-items: center; text-align: center; gap: 8px !important; }
   .gs-estica > .gs-calmo b { font-size: 22px; letter-spacing: -0.02em; } .gs-estica > .gs-calmo span { font-size: 15.5px; max-width: 420px; }
   .gs-app > .qd-linha { flex: 1; }
+  /* quem trouxe quem: o caminho de cada presente, aberto, com o funil e quem entrou lado a lado */
+  .qt-aberto .qt-detalhe { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
   .gs-app .aj-ic { display: none !important; }
   .rc > .rc-botao { display: none; }
   .rc:not(.aberta) > .rc-lista, .rc > .rc-lista { display: block; }
@@ -153,3 +190,10 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
   .aj-linha .qd-n { flex: 1 0 auto; max-width: 70%; }
   .aj-linha .qd-d { flex: 0 1 auto; min-width: 0; max-width: none; font-size: 13.5px; }
 }
+/* preço e cupons: o cartão de cada cupom, presente e convite dentro da folha */
+.cp-folha { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.cp-link { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--fill, var(--line)); font-size: 14px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cp-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-texto { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+.cp-apagar { display: flex; padding-top: 4px; }
+.cp-ir .qt-av { font-size: 16px; }

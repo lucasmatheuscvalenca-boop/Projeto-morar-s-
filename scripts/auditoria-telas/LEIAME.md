@@ -9,7 +9,7 @@ Só roda no ambiente de teste local, com dados fictícios. Nunca roda em produç
 | Arquivo | Para quê |
 |---|---|
 | `colisoes.cjs` | O medidor. Roda dentro da página e devolve os achados. |
-| `auditar.cjs` | A rodada completa: 14 contas, 21 telas, 5 tamanhos, claro e escuro. Também confere erros na página, rolagem para o lado, isolamento entre as pessoas e espaço sobrando em tela larga. |
+| `auditar.cjs` | A rodada completa: 14 contas, 22 telas, 5 tamanhos, claro e escuro. Também confere erros na página, rolagem para o lado, isolamento entre as pessoas e espaço sobrando em tela larga. |
 | `checar.cjs` | Mede uma tela só, para conferir uma correção. |
 | `ver.cjs` | Mede e tira uma foto de perto de cada achado. Serve para decidir se é defeito de verdade. |
 | `testar-medidor.cjs` | Confere o próprio medidor com telas de mentira. Rode depois de mexer nele. |

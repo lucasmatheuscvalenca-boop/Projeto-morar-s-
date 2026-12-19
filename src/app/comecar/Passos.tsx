@@ -98,7 +98,7 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
           {pagar && !comCupom ? <><div><span>Mensal</span><b>R$ {preco}</b></div><div><span>Anual, com desconto</span><b>R$ {anual}</b></div></> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
         </div>
         {podeCupom && (temCupom ? (
-          <label className="s-campo" style={{ marginTop: 14 }}>Cupom de presente<input name="cupom" value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="o nome que veio no convite" /><small>Com um cupom que vale, você ganha 1 mês grátis.</small></label>
+          <label className="s-campo" style={{ marginTop: 14 }}>Cupom de presente<input name="cupom" value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="o código que veio no link" /><small>Com um cupom que vale, você ganha 1 mês grátis.</small></label>
         ) : (
           <button type="button" className="s-tem-cupom" onClick={() => setTemCupom(true)}>Tenho um cupom de presente</button>
         ))}

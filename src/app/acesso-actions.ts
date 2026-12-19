@@ -6,7 +6,7 @@ import { avisarDono } from "@/lib/avisarDono";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { acharCupom, anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
 import { abrirPagamento, abrirPixAutomatico, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
@@ -43,7 +43,7 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const temPagamento = pagar && Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
   const docDono = u.cupom ? await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] })) : null;
   // o cupom pode ter acabado de ser todo usado (o presente sem custo vale para uma pessoa): procura sem olhar as vagas
-  const usado = docDono ? (vendaDe(docDono).cupons ?? []).find((c) => c.codigo === u.cupom) : undefined;
+  const usado = docDono ? acharCupom(vendaDe(docDono).cupons, u.cupom) : undefined;
   const presente = usado && docDono ? nomeDoPresente(usado, docDono.usuarios ?? []) : undefined;
   const semCusto = Boolean(usado?.semCusto);
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
@@ -162,7 +162,7 @@ export async function criarCupomAction(_: { erro?: string; msg?: string } | unde
   const r = await criarCupom(de, str(f, "nome"), semCusto ? { semCusto, para: str(f, "para") } : {});
   if (r.erro) return { erro: r.erro };
   done();
-  return { msg: semCusto ? "Presente criado. O link está na lista acima." : "Cupom criado." };
+  return { msg: semCusto ? "Presente criado. Ele já está na lista." : "Cupom criado. Ele já está na lista." };
 }
 
 export async function apagarCupomAction(f: FormData) {

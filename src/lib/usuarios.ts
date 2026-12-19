@@ -151,7 +151,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     const comConvite = conviteVale(v, dados.convite, dia);
     const cupom = comConvite ? null : cupomVale(v, dados.cupom);
     // cupom digitado que não vale: avisa, para a pessoa não perder o presente sem saber
-    if (!comConvite && dados.cupom?.trim() && !cupom) return { erro: "Esse cupom não existe ou já foi todo usado. Confira o nome ou apague o cupom para continuar sem ele." };
+    if (!comConvite && dados.cupom?.trim() && !cupom) return { erro: "Esse cupom não existe ou já foi todo usado. Confira o código ou apague o cupom para continuar sem ele." };
     if (v.modo === "fechado" && !comConvite && !cupom) return { erro: "No momento a entrada é só por convite." };
     const doAdmin = numeroDoAdmin(d);
     const jaTem = (doAdmin && sameNumber(doAdmin, n)) || d.usuarios.some((u) => sameNumber(u.login, n) || (u.whatsapp && sameNumber(u.whatsapp, n)) || (u.zapPedido && sameNumber(u.zapPedido, n)));
@@ -168,7 +168,8 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     const usuario: Usuario = {
       id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora, perguntarRenda: true,
       acesso: cupom?.semCusto ? { status: "cortesia", desde: agora, origem: "cupom" } : cupom ? { status: "teste", ate: addDays(dia, Math.max(CUPOM_DIAS, v.diasGratis)), desde: agora, origem: "cupom" } : direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: "convite" } : { status: pagar ? "pagar" : "aguardando", desde: agora, origem: cupom ? "cupom" : "site" },
-      ...(cupom ? { cupom: cupom.codigo } : {}),
+      // quem trouxe fica gravado na conta (não depende do cupom continuar existindo)
+      ...(cupom ? { cupom: cupom.codigo, veioDe: cupom.de } : {}),
       ...(dados.google ? { google: dados.google } : {}),
     };
     d.usuarios.push(usuario);

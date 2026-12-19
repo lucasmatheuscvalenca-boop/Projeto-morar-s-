@@ -1,6 +1,6 @@
 "use client";
 import { criarCupomAction, pixAutoAction, renovacaoAction, salvarAsaasAction, salvarVendaAction } from "@/app/acesso-actions";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
@@ -195,11 +195,17 @@ export function VendaForm({ modo, preco, precoAnual, diasGratis, contato }: { mo
   );
 }
 
-/** Cria o cupom de presente de uma pessoa: o nome escolhido aparece no cartão e vira o link. */
+/** Cria o cupom de presente de uma pessoa: o nome escolhido aparece no cartão (o link leva um código sem nome). */
 export function CupomForm({ pessoas }: { pessoas: { id: string; nome: string }[] }) {
   const [state, action, pending] = useActionState(criarCupomAction, undefined);
   const [de, setDe] = useState(pessoas[0]?.id ?? "");
   const [nome, setNome] = useState(pessoas[0]?.nome === "Eu" ? "" : pessoas[0]?.nome ?? "");
+  // depois de criar, quem já ganhou o cupom sai da lista: a escolha passa para a próxima pessoa
+  useEffect(() => {
+    if (pessoas.some((p) => p.id === de)) return;
+    setDe(pessoas[0]?.id ?? "");
+    setNome(pessoas[0] && pessoas[0].nome !== "Eu" ? pessoas[0].nome : "");
+  }, [pessoas, de]);
   return (
     <form action={action} className="stack">
       <div className="fields">
@@ -212,6 +218,7 @@ export function CupomForm({ pessoas }: { pessoas: { id: string; nome: string }[]
       </div>
       <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Criando…" : "Criar cupom"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
     </form>
   );
 }
@@ -227,6 +234,10 @@ export function PresenteSemCustoForm({ pessoas }: { pessoas: { id: string; nome:
   const [de, setDe] = useState(inicio?.id ?? "");
   const [nome, setNome] = useState(nomeDe(inicio));
   const [para, setPara] = useState("");
+  // criado: o "para quem" volta vazio para o próximo
+  useEffect(() => {
+    if (state?.msg) setPara("");
+  }, [state]);
   return (
     <form action={action} className="stack">
       <input type="hidden" name="semCusto" value="1" />
@@ -241,6 +252,7 @@ export function PresenteSemCustoForm({ pessoas }: { pessoas: { id: string; nome:
       </div>
       <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Criando…" : "Criar presente sem custo"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
+      {state?.msg && <div className="ok">{state.msg}</div>}
     </form>
   );
 }

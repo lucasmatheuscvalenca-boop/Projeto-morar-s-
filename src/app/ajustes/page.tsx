@@ -30,7 +30,8 @@ import { AjIc } from "@/components/AjIc";
 import { BotaoGoogle } from "@/components/BotaoGoogle";
 import { googleLigado } from "@/lib/google";
 import { desligarGoogleAction } from "@/app/acesso-actions";
-import { CUPOM_DIAS, limiteDoCupom, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
+import { CUPOM_DIAS, garantirLinksSemNome, limiteDoCupom, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
+import { quantosTrouxe } from "@/lib/quemTrouxe";
 import { quando } from "@/lib/appGeral";
 import { todasCategorias } from "@/lib/categorias";
 import { CatIcon } from "@/components/CatIcon";
@@ -81,8 +82,12 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const linkComprovante = (await readDocDe(ADMIN)).atalhoComprovante?.link ?? null;
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   // o cupom de presente de quem está usando (só existe se foi criado para ela)
-  const central = admin ? doc : await readDocDe(ADMIN).catch(() => ({}));
+  const central0 = admin ? doc : await readDocDe(ADMIN).catch(() => ({}));
+  // o link do presente não leva mais o nome: se o cupom ainda é do jeito antigo, troca antes de mostrar
+  const central = (central0 as { venda?: unknown }).venda ? await garantirLinksSemNome(central0).catch(() => central0) : central0;
   const meuCupom = (vendaDe(central).cupons ?? []).find((c) => c.de === (admin ? ADMIN : uid) && !c.semCusto) ?? null;
+  // quantas pessoas entraram pelo presente (só o número: quem entrou, só a Gestão vê)
+  const trouxe = meuCupom ? quantosTrouxe(admin ? ADMIN : uid, (central as { usuarios?: Parameters<typeof quantosTrouxe>[1] }).usuarios ?? [], vendaDe(central).cupons ?? []) : 0;
   const temPagamento = admin ? false : Boolean(vendaDe(central).asaas?.chave);
   const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
   const nomePerfil = doc.apelido || eu?.nome || "Você";
@@ -183,7 +188,9 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               <LinhaAjuste id="cupom" icone={<AjIc n="cupom" />} nome="Meu cupom de presente" desc="Dar 1 mês grátis para alguém" estado={vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}>
           <div className="card stack small">
             <div><b>Dê 1 mês grátis de Meu Banqueiro</b></div>
-            <div className="muted">Quem abrir o seu link vê um presente com o seu nome e ganha {CUPOM_DIAS} dias grátis. Você tem {limiteDoCupom(meuCupom)} presentes para dar{meuCupom.usos.length > 0 ? ` e já deu ${meuCupom.usos.length}` : ""}.</div>
+            <div className="muted">Quem abrir o seu link vê um presente com o seu nome e ganha {CUPOM_DIAS} dias grátis. O link não leva o seu{"\u00a0"}nome.</div>
+            {trouxe > 0 && <div className="aj-trouxe">{trouxe === 1 ? "1 pessoa já entrou pelo seu presente." : `${trouxe} pessoas já entraram pelo seu presente.`}</div>}
+            {vagasDoCupom(meuCupom) > 0 && <div className="muted">{meuCupom.usos.length > 0 ? `Ainda dá para dar ${vagasDoCupom(meuCupom)}.` : `Você tem ${limiteDoCupom(meuCupom)} presentes para dar.`}</div>}
             {vagasDoCupom(meuCupom) > 0 ? (
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(textoDoPresente(meuCupom.codigo))}`} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>

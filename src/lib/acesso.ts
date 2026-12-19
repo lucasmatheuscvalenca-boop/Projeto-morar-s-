@@ -4,6 +4,8 @@ import { randomBytes, randomInt } from "node:crypto";
 import { addDays, todayISO } from "./dates";
 import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Acesso, type Cupom, type Usuario, type Venda } from "./store";
 
+type DocDosCupons = { venda?: Venda; usuarios?: Usuario[] };
+
 export const PRECO_PADRAO = 29.9;
 export const DIAS_GRATIS = 30;
 /** Pagamento atrasado: o app ainda abre por estes dias antes de fechar. */
@@ -209,9 +211,106 @@ export function conviteVale(v: Venda, codigo: string | undefined | null, hoje: s
 
 // ───────── cupons de presente ─────────
 
-/** "Maria Clara" → "mariaclara": o que vai no link. */
+/** Limpa o que foi digitado ou veio no link ("K7M4QD" → "k7m4qd"; nos links antigos, "Maria Clara" → "mariaclara"). */
 export function codigoDoCupom(texto: string): string {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 24);
+}
+
+/** As letras do código novo: sem as que se confundem (0 e o, 1, l e i). 31 letras em 6 casas: mais de 800 milhões de códigos. */
+export const LETRAS_DO_CODIGO = "abcdefghjkmnpqrstuvwxyz23456789";
+export const TAMANHO_DO_CODIGO = 6;
+
+/** Todos os códigos que já abrem algum presente (os de agora e os antigos). */
+const codigosEmUso = (cupons: Cupom[]) => new Set(cupons.flatMap((c) => [c.codigo, ...(c.antigos ?? [])]));
+
+/** Um código novo, sem nome de ninguém, que ainda não abre nenhum presente. */
+export function codigoNovo(emUso: Set<string>, sortear: (n: number) => number = (n) => randomInt(n)): string {
+  for (;;) {
+    let c = "";
+    for (let i = 0; i < TAMANHO_DO_CODIGO; i++) c += LETRAS_DO_CODIGO[sortear(LETRAS_DO_CODIGO.length)];
+    if (!emUso.has(c)) return c;
+  }
+}
+
+/** O cupom deste código (o de agora ou um antigo, de antes de o link perder o nome), mesmo sem vaga. */
+export function acharCupom(cupons: Cupom[] | undefined, codigo: string | undefined | null): Cupom | undefined {
+  const c = codigoDoCupom(codigo ?? "");
+  if (!c) return undefined;
+  return (cupons ?? []).find((x) => x.codigo === c || x.antigos?.includes(c));
+}
+
+/** Quem trouxe a pessoa: o que ficou gravado na conta dela ou, para quem entrou antes disso, o cupom pelo qual entrou. */
+export function deQuemVeio(u: Pick<Usuario, "id" | "cupom" | "veioDe">, cupons: Cupom[] | undefined): string | undefined {
+  if (u.veioDe) return u.veioDe;
+  return (u.cupom ? acharCupom(cupons, u.cupom) : undefined)?.de ?? (cupons ?? []).find((c) => c.usos.some((x) => x.id === u.id))?.de;
+}
+
+/** Ainda tem link com nome, ou pessoa trazida por cupom sem o "quem trouxe" gravado? */
+export function precisaTirarNomes(d: DocDosCupons): boolean {
+  const cupons = d.venda?.cupons ?? [];
+  return cupons.some((c) => !c.neutro && !c.semCusto) || (d.usuarios ?? []).some((u) => !u.veioDe && Boolean(deQuemVeio(u, cupons)));
+}
+
+/**
+ * A troca, uma vez só: cada cupom de mês grátis ganha um código sem nome e o antigo vira apelido (os links já enviados
+ * continuam abrindo). Os presentes sem custo antigos ficam como estão: cada um foi para uma pessoa só. E quem entrou
+ * por cupom fica com o "quem trouxe" gravado na própria conta. Devolve se mudou alguma coisa.
+ */
+export function tirarNomesDosLinks(d: DocDosCupons): boolean {
+  const cupons = d.venda?.cupons ?? [];
+  const emUso = codigosEmUso(cupons);
+  let mudou = false;
+  for (const c of cupons) {
+    if (c.neutro || c.semCusto) continue;
+    const novo = codigoNovo(emUso);
+    emUso.add(novo);
+    c.antigos = [...(c.antigos ?? []), c.codigo];
+    c.codigo = novo;
+    c.neutro = true;
+    mudou = true;
+  }
+  for (const u of d.usuarios ?? []) {
+    if (u.veioDe) continue;
+    const de = deQuemVeio(u, cupons);
+    if (de) {
+      u.veioDe = de;
+      mudou = true;
+    }
+  }
+  return mudou;
+}
+
+/** Antes de mostrar um link de presente: faz a troca, se ainda falta, e devolve o documento já trocado. */
+export async function garantirLinksSemNome<T extends DocDosCupons>(doc: T): Promise<T> {
+  if (!precisaTirarNomes(doc)) return doc;
+  const novo = await mutateDe(ADMIN, (d) => {
+    tirarNomesDosLinks(d);
+    return { venda: d.venda, usuarios: d.usuarios };
+  });
+  return { ...doc, ...novo };
+}
+
+/** Teto de aberturas contadas por dia em cada link (um robô que abre mil vezes não enche o banco). */
+export const ABERTURAS_POR_DIA = 60;
+
+/** Conta uma abertura do link (sem saber quem abriu). */
+export async function contarAbertura(codigo: string, agora = new Date().toISOString(), hoje = todayISO()): Promise<void> {
+  // lê antes: código que não existe, ou dia que já bateu o teto, não grava nada
+  const antes = acharCupom(vendaDe(await readDocDe(ADMIN)).cupons, codigo);
+  if (!antes || (antes.abertos?.dia === hoje && antes.abertos.noDia >= ABERTURAS_POR_DIA)) return;
+  await mutateDe(ADMIN, (d) => {
+    const c = acharCupom(d.venda?.cupons, codigo);
+    if (!c) return;
+    const a = c.abertos ?? { n: 0, desde: agora, dia: hoje, noDia: 0 };
+    if (a.dia !== hoje) {
+      a.dia = hoje;
+      a.noDia = 0;
+    }
+    if (a.noDia >= ABERTURAS_POR_DIA) return;
+    a.n += 1;
+    a.noDia += 1;
+    c.abertos = a;
+  });
 }
 
 /**
@@ -231,21 +330,18 @@ export function nomeDoPresente(c: Cupom, pessoas: { id: string; nome: string }[]
 
 /** O cupom, se existe e ainda tem vaga. Com a lista das pessoas, já vem com o nome certo de quem dá. */
 export function cupomVale(v: Venda, codigo: string | undefined | null, pessoas?: { id: string; nome: string }[]): Cupom | null {
-  const c = codigoDoCupom(codigo ?? "");
-  if (!c) return null;
-  const achado = (v.cupons ?? []).find((x) => x.codigo === c);
+  const achado = acharCupom(v.cupons, codigo);
   if (!achado || vagasDoCupom(achado) <= 0) return null;
   return pessoas ? { ...achado, nome: nomeDoPresente(achado, pessoas) } : achado;
 }
 
 /**
- * Cria o cupom de uma pessoa (ou do administrador). Cada um tem no máximo um de mês grátis; o nome vira o código.
- * O presente sem custo é à parte: vale para uma pessoa só (`para`), e o código junta os dois nomes ("mariaclarapai").
+ * Cria o cupom de uma pessoa (ou do administrador). Cada um tem no máximo um de mês grátis. O nome aparece só dentro
+ * do presente: o link leva um código sem nome ("k7m4qd"). O presente sem custo é à parte: vale para uma pessoa só (`para`).
  */
 export async function criarCupom(de: string, nome: string, extra: { semCusto?: boolean; para?: string } = {}): Promise<{ erro?: string; codigo?: string }> {
   const limpo = nome.replace(/\s+/g, " ").trim().slice(0, 40);
   const para = (extra.para ?? "").replace(/\s+/g, " ").trim().slice(0, 30);
-  const base = codigoDoCupom(extra.semCusto ? `${limpo}${para}` : limpo);
   if (codigoDoCupom(limpo).length < 2) return { erro: "Escreva o nome que vai aparecer no presente." };
   if (extra.semCusto && codigoDoCupom(para).length < 2) return { erro: "Escreva para quem é o presente." };
   return mutateDe(ADMIN, (d) => {
@@ -254,9 +350,8 @@ export async function criarCupom(de: string, nome: string, extra: { semCusto?: b
     const cupons = v.cupons ?? [];
     if (!extra.semCusto && cupons.some((c) => c.de === de && !c.semCusto)) return { erro: "Essa pessoa já tem um cupom." };
     if (extra.semCusto && cupons.filter((c) => c.semCusto && c.usos.length === 0).length >= MAX_SEM_CUSTO_ABERTOS) return { erro: "Já tem muitos presentes sem custo esperando. Apague um que não vai ser usado." };
-    let codigo = base;
-    for (let i = 2; cupons.some((c) => c.codigo === codigo); i++) codigo = `${base}${i}`;
-    const novo: Cupom = { codigo, de, nome: limpo, criadoEm: new Date().toISOString(), usos: [], ...(extra.semCusto ? { semCusto: true, para } : {}) };
+    const codigo = codigoNovo(codigosEmUso(cupons));
+    const novo: Cupom = { codigo, neutro: true, de, nome: limpo, criadoEm: new Date().toISOString(), usos: [], ...(extra.semCusto ? { semCusto: true, para } : {}) };
     d.venda = { ...v, cupons: [...cupons, novo] };
     return { codigo };
   });

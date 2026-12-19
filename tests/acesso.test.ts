@@ -111,12 +111,12 @@ describe("cadastro pelo site", () => {
       for (let i = antes; i < L.MAX_NA_FILA; i++) d.usuarios.push({ id: `ufila${i}`, nome: "Fila", login: `5511800${String(10000 + i)}`, senha: { salt: "", hash: "" }, criadoEm: "", ativo: true, versao: 1, acesso: { status: "aguardando", desde: "", origem: "site" } });
     });
     // ninguém mais entra na fila: com cupom a pessoa entra na hora; sem cupom vai direto para o pagamento
-    await L.criarCupom(L.ADMIN, "Fila Teste");
+    const fila = (await L.criarCupom(L.ADMIN, "Fila Teste")).codigo!;
     try {
-      assert.equal((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123", cupom: "filateste" }, HOJE)).usuario!.acesso?.status, "teste");
+      assert.equal((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123", cupom: fila }, HOJE)).usuario!.acesso?.status, "teste");
       assert.equal((await L.cadastrar({ nome: "Juca", whatsapp: numero(), senha: "senha-do-juca-123" }, HOJE)).usuario!.acesso?.status, "pagar");
     } finally {
-      await L.apagarCupom("filateste");
+      await L.apagarCupom(fila);
       await L.mutateDe(L.ADMIN, (d: any) => { d.usuarios = d.usuarios.filter((u: any) => !u.id.startsWith("ufila")); });
     }
   });
@@ -245,12 +245,18 @@ describe("ligar o WhatsApp com o código", () => {
   });
 });
 
+/** O código novo do link: seis letras e números, sem nome de ninguém. */
+const CODIGO_SEM_NOME = /^[a-hjkmnp-z2-9]{6}$/;
+
 describe("cupom de presente", () => {
-  test("o nome vira o link, e cada pessoa tem no máximo um cupom", async () => {
+  let lia = "";
+  test("o link leva um código sem nome, e cada pessoa tem no máximo um cupom", async () => {
     const L = await libs();
     assert.equal(L.codigoDoCupom("Maria Clára "), "mariaclara");
     const r = await L.criarCupom(L.ADMIN, "Lia Presente");
-    assert.equal(r.codigo, "liapresente");
+    lia = r.codigo!;
+    assert.match(lia, CODIGO_SEM_NOME);
+    assert.ok(!lia.includes("lia"), "o nome de quem deu não vai no link");
     assert.ok((await L.criarCupom(L.ADMIN, "Outro Nome")).erro);
     assert.ok((await L.criarCupom("u-nao-existe", "Fulano")).erro);
     assert.ok((await L.criarCupom(L.ADMIN, " ")).erro);
@@ -259,7 +265,8 @@ describe("cupom de presente", () => {
   test("quem entra pelo cupom entra na hora, com um mês grátis a partir de hoje, e o uso fica anotado", async () => {
     const L = await libs();
     const n = numero();
-    const r = await L.cadastrar({ nome: "Bia Teste", whatsapp: n, senha: "senha-da-bia-123", cupom: "LiaPresente" }, HOJE);
+    // digitado em maiúsculas também vale
+    const r = await L.cadastrar({ nome: "Bia Teste", whatsapp: n, senha: "senha-da-bia-123", cupom: lia.toUpperCase() }, HOJE);
     assert.ok(r.usuario, r.erro);
     assert.equal(r.usuario!.acesso?.status, "teste");
     assert.equal(r.usuario!.acesso?.origem, "cupom");
@@ -267,7 +274,9 @@ describe("cupom de presente", () => {
     // entrou sozinha: não vai para a lista de "liberada, falta avisar" de quem cuida do app
     assert.equal(r.usuario!.acesso?.liberadoEm, undefined);
     assert.equal(L.situacao(r.usuario!, HOJE), "liberado");
-    assert.equal(r.usuario!.cupom, "liapresente");
+    assert.equal(r.usuario!.cupom, lia);
+    // quem trouxe fica gravado na conta dela
+    assert.equal(r.usuario!.veioDe, L.ADMIN);
     // liberar de novo recomeça o mês a partir desse dia, mesmo com os dias grátis da casa menores
     await L.mutateDe(L.ADMIN, (d: any) => { d.venda = { ...L.vendaDe(d), diasGratis: 7 }; });
     await L.liberarComTeste(r.usuario!.id, "2026-12-18");
@@ -277,7 +286,7 @@ describe("cupom de presente", () => {
     assert.equal(livre.acesso?.origem, "cupom");
     assert.equal(livre.acesso?.ate, "2027-01-17");
     const v = L.vendaDe(await L.readDocDe(L.ADMIN));
-    assert.deepEqual(v.cupons!.find((c) => c.codigo === "liapresente")!.usos.map((u) => u.id), [r.usuario!.id]);
+    assert.deepEqual(v.cupons!.find((c) => c.codigo === lia)!.usos.map((u) => u.id), [r.usuario!.id]);
   });
 
   test("cupom que não existe não libera e avisa, para a pessoa conferir", async () => {
@@ -290,11 +299,11 @@ describe("cupom de presente", () => {
   test("cupom apagado para de valer, e o cupom cheio também", async () => {
     const L = await libs();
     await L.mutateDe(L.ADMIN, (d) => {
-      const c = d.venda!.cupons!.find((x) => x.codigo === "liapresente")!;
+      const c = d.venda!.cupons!.find((x) => x.codigo === lia)!;
       c.usos = Array.from({ length: L.limiteDoCupom(c) }, (_, i) => ({ id: `x${i}`, em: "2026-12-15T12:00:00.000Z" }));
     });
-    assert.equal(L.cupomVale(L.vendaDe(await L.readDocDe(L.ADMIN)), "liapresente"), null);
-    await L.apagarCupom("liapresente");
+    assert.equal(L.cupomVale(L.vendaDe(await L.readDocDe(L.ADMIN)), lia), null);
+    await L.apagarCupom(lia);
     assert.equal((L.vendaDe(await L.readDocDe(L.ADMIN)).cupons ?? []).length, 0);
   });
 });
@@ -303,14 +312,16 @@ describe("cupom de cada pessoa", () => {
   test("vale para 3 presentes: a quarta pessoa já não entra por ele", async () => {
     const L = await libs();
     const dona = (await L.cadastrar({ nome: "Duda Teste", whatsapp: numero(), senha: "senha-da-duda-123" }, HOJE)).usuario!;
-    assert.equal((await L.criarCupom(dona.id, "Duda Teste")).codigo, "dudateste");
+    const duda = (await L.criarCupom(dona.id, "Duda Teste")).codigo!;
+    assert.match(duda, CODIGO_SEM_NOME);
     for (let i = 0; i < 3; i++) {
-      const r = await L.cadastrar({ nome: `Amiga ${i}`, whatsapp: numero(), senha: "senha-da-amiga-123", cupom: "dudateste" }, HOJE);
+      const r = await L.cadastrar({ nome: `Amiga ${i}`, whatsapp: numero(), senha: "senha-da-amiga-123", cupom: duda }, HOJE);
       assert.equal(r.usuario!.acesso?.status, "teste");
+      assert.equal(r.usuario!.veioDe, dona.id);
     }
-    const c = L.vendaDe(await L.readDocDe(L.ADMIN)).cupons!.find((x) => x.codigo === "dudateste")!;
+    const c = L.vendaDe(await L.readDocDe(L.ADMIN)).cupons!.find((x) => x.codigo === duda)!;
     assert.equal(L.vagasDoCupom(c), 0);
-    const quarta = await L.cadastrar({ nome: "Quarta Teste", whatsapp: numero(), senha: "senha-da-quarta-123", cupom: "dudateste" }, HOJE);
+    const quarta = await L.cadastrar({ nome: "Quarta Teste", whatsapp: numero(), senha: "senha-da-quarta-123", cupom: duda }, HOJE);
     assert.equal(quarta.usuario, undefined);
     assert.match(quarta.erro!, /cupom/);
   });
@@ -320,35 +331,39 @@ describe("presente sem custo", () => {
   test("mesmo com o cupom do mês, a pessoa dá um presente sem custo; vale para uma pessoa e a conta nunca paga", async () => {
     const L = await libs();
     const dona = (await L.cadastrar({ nome: "Gabi Teste Souza", whatsapp: numero(), senha: "senha-da-gabi-123" }, HOJE)).usuario!;
-    assert.equal((await L.criarCupom(dona.id, "Gabi Teste")).codigo, "gabiteste");
+    assert.match((await L.criarCupom(dona.id, "Gabi Teste")).codigo!, CODIGO_SEM_NOME);
     // sem "para quem" não cria
     assert.ok((await L.criarCupom(dona.id, "Gabi Teste", { semCusto: true, para: " " })).erro);
     const r = await L.criarCupom(dona.id, "Gabi Teste", { semCusto: true, para: "Pai" });
     assert.equal(r.erro, undefined);
-    assert.equal(r.codigo, "gabitestepai");
+    const pres = r.codigo!;
+    assert.match(pres, CODIGO_SEM_NOME, "o presente sem custo novo também vai sem nome no link");
     // o cupom do mês continua sendo o dela nos Ajustes (o sem custo não conta como "já tem cupom")
     const v = L.vendaDe(await L.readDocDe(L.ADMIN));
-    const presente = v.cupons!.find((c) => c.codigo === "gabitestepai")!;
+    const presente = v.cupons!.find((c) => c.codigo === pres)!;
     assert.equal(presente.semCusto, true);
     assert.equal(presente.para, "Pai");
     assert.equal(L.limiteDoCupom(presente), 1);
     // aparece com o nome de quem deu
-    assert.equal(L.cupomVale(v, "gabitestepai", [{ id: dona.id, nome: dona.nome }])!.nome, "Gabi Teste");
+    assert.equal(L.cupomVale(v, pres, [{ id: dona.id, nome: dona.nome }])!.nome, "Gabi Teste");
     // quem entra por ele já entra liberado, sem prazo e sem pagar
-    const pai = await L.cadastrar({ nome: "Pai Teste", whatsapp: numero(), senha: "senha-do-pai-123", cupom: "gabitestepai" }, HOJE);
+    const pai = await L.cadastrar({ nome: "Pai Teste", whatsapp: numero(), senha: "senha-do-pai-123", cupom: pres }, HOJE);
     assert.ok(pai.usuario, pai.erro);
     assert.equal(pai.usuario!.acesso?.status, "cortesia");
     assert.equal(pai.usuario!.acesso?.ate, undefined);
     assert.equal(pai.usuario!.acesso?.origem, "cupom");
-    assert.equal(pai.usuario!.cupom, "gabitestepai");
+    assert.equal(pai.usuario!.cupom, pres);
+    assert.equal(pai.usuario!.veioDe, dona.id);
     assert.equal(L.situacao(pai.usuario!, "2030-01-01"), "liberado");
     assert.equal(L.diasRestantes(pai.usuario!, HOJE), null);
     // a segunda pessoa já não entra por ele
-    const outra = await L.cadastrar({ nome: "Outra Teste", whatsapp: numero(), senha: "senha-da-outra-123", cupom: "gabitestepai" }, HOJE);
+    const outra = await L.cadastrar({ nome: "Outra Teste", whatsapp: numero(), senha: "senha-da-outra-123", cupom: pres }, HOJE);
     assert.equal(outra.usuario, undefined);
     assert.match(outra.erro!, /cupom/);
     // um segundo presente sem custo da mesma pessoa ganha outro link
-    assert.equal((await L.criarCupom(dona.id, "Gabi Teste", { semCusto: true, para: "Pai" })).codigo, "gabitestepai2");
+    const outro = (await L.criarCupom(dona.id, "Gabi Teste", { semCusto: true, para: "Pai" })).codigo!;
+    assert.match(outro, CODIGO_SEM_NOME);
+    assert.notEqual(outro, pres);
   });
 });
 

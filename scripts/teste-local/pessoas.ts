@@ -45,6 +45,21 @@ await mutateDe(ADMIN, (d) => {
   d.saude = { ...(d.saude ?? {}), lembretesEm: ha(1), backupEm: calmo ? ha(6) : ha(40) };
 });
 if (!calmo) console.log(await abrirPedido(ids.elisa, "devolver", "Fui cobrada duas vezes este mês"));
+// presentes do jeito antigo (o nome no link), para ver a troca pelo código sem nome e o "quem trouxe quem":
+// a Carla trouxe o Fábio, e o Fábio trouxe a Nina; o Fábio anotou algo hoje (está usando)
+if (ids.carla && ids.fabio && ids.nina) {
+  await mutateDe(ADMIN, (d) => {
+    const em = new Date().toISOString();
+    d.venda!.cupons = [
+      { codigo: "carladias", de: ids.carla, nome: "Carla", criadoEm: em, usos: [{ id: ids.fabio, em }], abertos: { n: 7, desde: em, dia: hoje, noDia: 2 } },
+      { codigo: "fabionunes", de: ids.fabio, nome: "Fábio", criadoEm: em, usos: [{ id: ids.nina, em }] },
+      { codigo: "bia", de: ADMIN, nome: "Bia", criadoEm: em, usos: [] },
+    ];
+    d.usuarios!.find((u) => u.id === ids.fabio)!.cupom = "carladias";
+    d.usuarios!.find((u) => u.id === ids.nina)!.cupom = "fabionunes";
+  });
+  await comUsuario(ids.fabio, () => mutate((d) => { d.atividade = { dias: { [hoje]: 1 }, ultima: new Date().toISOString() }; }));
+}
 // a Gabi tem um pedido respondido e dois encerrados (para ver a conversa e a lista de encerrados)
 await mutateDe(ADMIN, (d) => {
   const em = (dias: number, h: string) => `${addDays(hoje, dias)}T${h}:00.000Z`;
