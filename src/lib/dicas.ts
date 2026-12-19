@@ -49,6 +49,8 @@ export interface DicaDaVez {
 const REPETE = /\b(aluguel|condominio|internet|academia|luz|energia|agua|netflix|spotify|plano de saude|escola|faculdade|mensalidade|seguro)\b/;
 const DO_ANO = /\b(ipva|iptu|licenciamento|matricula|material escolar|anuidade)\b/;
 const ASSINATURA = /\b(netflix|spotify|disney|hbo|max|prime video|amazon prime|youtube premium|deezer|globoplay|apple tv|icloud|paramount|crunchyroll|chatgpt|academia|smart ?fit|wellhub|gympass)\b/;
+const DIVIDA = /\b(juros|emprestimo|financiamento|consignado|fatura parcelada|parcelamento da fatura|rotativo|cheque especial|acordo|renegociacao|divida)\b/;
+const EXTRA = /\b(decimo terceiro|13o|13º|13 salario|bonus|plr|ppr|participacao nos lucros|restituicao|ferias|premio|rescisao)\b/;
 const SAUDE_E_HORA = /\b(dentista|consulta|medic[oa]|exame|terapia|psicolog[oa]|fisioterapia|fisio|cabeleireir[oa]|manicure|vacina)\b/;
 
 const gastos = (m: MomentoDaDica) => m.intents.filter((i): i is Extract<Intent, { kind: "gasto" }> => i.kind === "gasto");
@@ -100,6 +102,24 @@ const DICAS: Dica[] = [
       const titulo = `Cobrar ${e.pessoa}`;
       return [{ titulo: titulo.length <= 20 ? titulo : "Cobrar agora", texto: `cobra ${e.pessoa}` }, botaoPasso("devem")];
     },
+  },
+  {
+    id: "extra",
+    quando: (m) => m.intents.some((i) => i.kind === "recebimento" || i.kind === "ganhoFixo") && EXTRA.test(`${nomes(m)} ${fold(m.texto)}`),
+    texto: () => "antes de usar um dinheiro extra, pergunte *quito a fatura ou guardo?*: eu faço a conta com o seu mês.",
+    botoes: () => sem(botaoDe("extra")),
+  },
+  {
+    id: "dividas",
+    quando: (m) => m.intents.some((i) => i.kind === "gasto" || i.kind === "pagar") && DIVIDA.test(nomes(m)),
+    texto: () => "tem mais de uma dívida? Pergunte *como saio das dívidas?* e eu monto a ordem para pagar.",
+    botoes: () => sem(botaoDe("dividas")),
+  },
+  {
+    id: "meta",
+    quando: (m) => m.intents.some((i) => i.kind === "guardar" && !i.destino),
+    texto: () => "tem um objetivo? Mande *quero juntar 5 mil até julho* e eu digo quanto guardar por mês.",
+    botoes: () => [...sem(botaoDe("meta")), ...sem(botaoDe("reserva"))],
   },
   {
     id: "comprovante",
@@ -194,6 +214,7 @@ export function usosDaMensagem(m: MomentoDaDica): string[] {
     if (i.kind === "gastoPrevisto") out.add("previsto");
     if (i.kind === "consulta" || i.kind === "pergunta" || i.kind === "possoGastar") out.add("pergunta");
     if (i.kind === "faturaMes" && i.mes) out.add("fatura-mes");
+    if (i.kind === "guardar" && i.destino) out.add("meta");
     if (i.kind === "gasto" && i.noCartao && i.parcelas) out.add("parcelado");
     if (i.kind === "gasto" && m.hoje && i.data < m.hoje) out.add("ontem");
   }

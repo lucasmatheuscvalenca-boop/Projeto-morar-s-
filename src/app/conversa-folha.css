@@ -123,6 +123,33 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-cons-pq p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .cc-cons-pq p:first-child { color: var(--text); }
 .cc-cons-aviso { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sep); font-size: 12px; color: var(--muted); }
+/* o coordenador do mês: o tom (verde, violeta, amarelo), a ordem das dívidas e a barra da reserva */
+.cc-coord.acento { border-left-color: var(--accent); }
+.cc-coord.atencao { border-left-color: var(--warn, #E8A200); }
+.cc-coord > .cc-rot { color: var(--good); font-weight: 600; }
+.cc-coord.acento > .cc-rot { color: var(--accent); }
+.cc-coord.atencao > .cc-rot { color: var(--warn-text, var(--warn, #B07A00)); }
+.cc-coord.acento .cc-cons-lados > div.ganha { border-color: var(--accent); background: var(--accent-soft); }
+.cc-coord.atencao .cc-cons-lados > div.ganha { border-color: var(--warn, #E8A200); background: var(--warn-soft, rgba(232, 162, 0, 0.12)); }
+.cc-coord .cc-cons-lados b.neg { color: var(--bad); }
+.cc-coord-lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
+.cc-coord-lista li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; }
+.cc-coord-lista li + li { border-top: 1px solid var(--sep); }
+.cc-coord-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); font-size: 13px; font-weight: 700; }
+.cc-coord-lista li.vez .cc-coord-n { background: var(--good); color: #fff; }
+.cc-coord.acento .cc-coord-lista li.vez .cc-coord-n { background: var(--accent); }
+.cc-coord.atencao .cc-coord-lista li.vez .cc-coord-n { background: var(--warn, #E8A200); color: #15141C; }
+.cc-coord-lista li > div { display: grid; gap: 1px; min-width: 0; }
+.cc-coord-lista li > div b { font-size: 15px; font-weight: 600; }
+.cc-coord-lista li > div small { font-size: 12.5px; color: var(--muted); }
+.cc-coord-lista li.vez > div small { color: var(--text); }
+.cc-coord-lista li > b { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.cc-coord-barra { margin-top: 10px; display: grid; gap: 6px; }
+.cc-coord-barra > small { font-size: 12.5px; color: var(--muted); }
+.cc-coord-barra > div { height: 10px; border-radius: 5px; background: var(--fill); overflow: hidden; }
+.cc-coord-barra i { display: block; height: 100%; border-radius: 5px; background: var(--good); }
+.cc-coord.acento .cc-coord-barra i { background: var(--accent); }
+.cc-coord.atencao .cc-coord-barra i { background: var(--warn, #E8A200); }
 .cc-botoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 2px 0; }
 /* os botões da resposta: dois por linha quando cabem (o "Ver tudo que eu faço" desce sozinho) */
 .cc-botoes .cc-chip { padding: 0 12px; }

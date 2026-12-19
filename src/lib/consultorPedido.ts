@@ -104,7 +104,7 @@ export function lerPerguntaConsultor(texto: string): Pergunta {
 }
 
 const VAZIAS = new Set(
-  "vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora".split(" "),
+  "vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora posso consigo cabe caberia daria gastar num numa pegar trocar".split(" "),
 );
 
 /** "TV", "Geladeira nova", "Celular": o que vem depois de comprar ou antes do preço. */

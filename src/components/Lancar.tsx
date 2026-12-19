@@ -12,7 +12,7 @@ import { EVENTO_ANEL } from "./AnelAnimado";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
-import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDica, CartaoDoConsultor, CartaoDaCobranca, CartaoExplica, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
+import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDica, CartaoDoConsultor, CartaoDoCoordenador, CartaoDaCobranca, CartaoExplica, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
 import { PEDE_TUDO } from "@/lib/descobrir";
 
 /** Texto da resposta com os valores escondíveis e os links do próprio app clicáveis. */
@@ -350,6 +350,16 @@ export function Lancar({ aberto }: { aberto: boolean }) {
               <div key={i} className="cc-msg">
                 {p.resto && <div className="bolha app"><div className="texto"><ComLinks texto={p.resto} /></div></div>}
                 <CartaoDaCobranca k={p.cobranca} />
+                {meta(m)}
+              </div>
+            );
+          if (p.coordenador)
+            return (
+              <div key={i} className="cc-msg">
+                {p.antes && <div className="bolha app"><div className="texto"><ComLinks texto={p.antes} /></div></div>}
+                <CartaoDoCoordenador k={p.coordenador} />
+                {p.resto && <div className="bolha app"><div className="texto"><ComLinks texto={p.resto} /></div></div>}
+                {botoes}
                 {meta(m)}
               </div>
             );

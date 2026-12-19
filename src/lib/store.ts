@@ -258,6 +258,8 @@ export interface Doc {
   compromissos?: Compromisso[];
   /** Quem me deve: dinheiro emprestado (não é gasto nem ganho). */
   emprestimos?: Emprestimo[];
+  /** Dívidas com juros que a pessoa contou ("empréstimo 4.000 a 3% ao mês"): o coordenador monta a ordem de pagar. */
+  dividas?: import("./coordenador").Divida[];
   /** Categorias criadas pela pessoa, além das do app ("Pet", "Bebê"). */
   categoriasProprias?: string[];
   /** Regras: o gasto que tiver o termo no nome vai sempre para a categoria ("padaria" → Mercado). */

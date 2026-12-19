@@ -1,0 +1,214 @@
+// O coordenador do mês: meta com prazo, sair das dívidas, onde usar o dinheiro extra, a reserva e "posso comprar?".
+// As contas são feitas com o plano da pessoa, sem o Claude. Tudo com valores de exemplo.
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "coordenador-"));
+process.env.DATA_FILE = path.join(dir, "dados.json");
+process.env.APP_PASSWORD = "senha-do-admin";
+process.env.AUTH_SECRET = "teste";
+for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "KV_REST_API_TOKEN", "DADOS_INICIAIS", "ANTHROPIC_API_KEY"]) delete process.env[k];
+globalThis.fetch = (async () => {
+  throw new Error("rede bloqueada no teste");
+}) as typeof fetch;
+
+import { distribuir, emMeses, feminino, ondeUsarExtra, ordemDasDividas, pedidoCriarMeta, planoDaMeta, possoComprar, quitar, situacaoReserva, textoDoCoordenador, type ContextoCoord, type RespostaCoord } from "../src/lib/coordenador";
+import { lerPedidoCoordenador, lerPrazo } from "../src/lib/coordenadorPedido";
+
+const T = "2026-12-12";
+const ROT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+/** Doze meses de 2027: entra 5.200, guarda 600, sobra 900 (fevereiro aperta com o IPVA). */
+const meses = (sobras: number[]) =>
+  sobras.map((s, i) => ({ key: `2027-${String(i + 1).padStart(2, "0")}`, rotulo: ROT[i], renda: 5200, guardar: 600, sobra: s, parcelas: 0, ...(i === 1 ? { motivo: "IPVA" } : {}) }));
+const ctx = (over: Partial<ContextoCoord> = {}): ContextoCoord => ({
+  atual: "2026-12",
+  meses: meses([900, 200, 900, 900, 900, 900, 900, 900, 900, 900, 900, 900]),
+  livreHoje: 1200,
+  rendaAtual: 5200,
+  diasAteFim: 19,
+  guardado: 4000,
+  custoMes: 3400,
+  mesesReserva: 6,
+  metas: [],
+  dividas: [
+    { id: "a", nome: "Empréstimo", saldo: 4000, juros: 0.03, parcela: 400, em: "2026-12-01" },
+    { id: "b", nome: "Cartão Nubank", saldo: 1500, juros: 0.12, em: "2026-12-01" },
+  ],
+  parceladas: [{ nome: "Geladeira", parcela: 250, restantes: 6 }],
+  cdiAno: 0.1415,
+  jurosRecentes: false,
+  rendaIrregular: false,
+  ...over,
+});
+const ok = (r: RespostaCoord | { erro: string }): RespostaCoord => {
+  assert.ok(!("erro" in r), "erro" in r ? r.erro : "");
+  return r as RespostaCoord;
+};
+const titulos = (r: RespostaCoord) => r.botoes.map((b) => b.titulo);
+
+describe("as contas", () => {
+  test("distribuir enche os meses com folga e diz quando não dá", () => {
+    assert.deepEqual(distribuir(900, [500, 500, 500]), [300, 300, 300]);
+    // o mês apertado leva só o que cabe; os outros completam
+    assert.deepEqual(distribuir(900, [500, 100, 500]), [400, 100, 400]);
+    assert.equal(distribuir(2000, [500, 100, 500]), null);
+  });
+
+  test("quitar: quantos meses e quanto de juros; pagamento menor que os juros nunca acaba", () => {
+    const q = quitar(1500, 0.12, 400)!;
+    assert.equal(q.meses, 6);
+    // 5 parcelas de 400 e a última de uns 115: perto de 615 de juros
+    assert.ok(q.juros > 580 && q.juros < 650, String(q.juros));
+    assert.equal(quitar(1500, 0.12, 150), null);
+  });
+
+  test("os textos pequenos: meses, gênero e o botão de criar meta", () => {
+    assert.equal(emMeses(0.8), "0,8 mês");
+    assert.equal(emMeses(2.5), "2,5 meses");
+    assert.equal(feminino("Fatura do cartão"), true);
+    assert.equal(feminino("Cartão Nubank"), false);
+    assert.equal(feminino("IPVA"), false, "sigla é masculina");
+    assert.equal(pedidoCriarMeta("Viagem", 5000, "2027-07", "2026-12"), "criar meta: Viagem, R$ 5000 até julho");
+    // depois de 12 meses, o nome do mês seria lido como o do ano que vem: vai em meses
+    assert.equal(pedidoCriarMeta("Carro", 20000, "2028-10", "2026-12"), "criar meta: Carro, R$ 20000 até 22 meses");
+  });
+});
+
+describe("meta com prazo", () => {
+  test("dá: quanto por mês, o mês que aperta guarda menos, e o botão cria a meta", () => {
+    const r = ok(planoDaMeta({ nome: "Viagem", alvo: 5000, prazo: "2027-07" }, ctx()));
+    assert.equal(r.cartao.tom, "bom");
+    assert.match(r.cartao.veredito, /^Dá: R\$ 787,00 por mês, menos em fevereiro\.$/);
+    assert.ok(r.cartao.porque.some((p) => /por causa do IPVA/.test(p)), "o IPVA é masculino");
+    assert.equal(r.botoes[0].texto, "criar meta: Viagem, R$ 5000 até julho");
+    assert.match(r.cartao.aviso, /A decisão é sua/);
+  });
+
+  test("não cabe: acha o primeiro prazo que dá e mostra o que cabe até o pedido", () => {
+    const r = ok(planoDaMeta({ nome: "Carro", alvo: 20000, prazo: "2027-03" }, ctx()));
+    assert.equal(r.cartao.tom, "atencao");
+    assert.match(r.cartao.veredito, /^Até março não cabe\. Até outubro de 2028, dá\.$/);
+    assert.equal(r.botoes[0].texto, "criar meta: Carro, R$ 20000 até 22 meses");
+  });
+
+  test("prazo que já passou: explica com um exemplo", () => {
+    const r = planoDaMeta({ nome: "Viagem", alvo: 5000, prazo: "2026-12" }, ctx());
+    assert.ok("erro" in r);
+  });
+});
+
+describe("sair das dívidas", () => {
+  test("a mais cara primeiro, o parcelado sem juros corre, e o aviso de quando os juros passam do que se paga", () => {
+    const r = ordemDasDividas(ctx());
+    assert.equal(r.cartao.veredito, "Comece pelo cartão Nubank.", "a marca continua com maiúscula");
+    assert.deepEqual(r.cartao.lista!.map((l) => l.nome), ["Cartão Nubank", "Empréstimo", "Geladeira"]);
+    assert.equal(r.cartao.lista![0].destaque, true);
+    assert.match(r.cartao.lista![2].sub, /sem juros: deixe correr/);
+    assert.ok(r.cartao.porque.some((p) => /R\$ 180,00 por mês/.test(p)));
+    assert.deepEqual(titulos(r), ["Mudar as dívidas", "Minha reserva", "Ver tudo que eu faço"]);
+  });
+
+  test("sem dívida anotada: ensina a anotar", () => {
+    const r = ordemDasDividas(ctx({ dividas: [] }));
+    assert.equal(r.cartao.veredito, "Sem dívida com juros anotada.");
+    assert.equal(r.botoes[0].titulo, "Anotar uma dívida");
+  });
+});
+
+describe("dinheiro extra", () => {
+  test("com dívida cara, quita primeiro e o resto vai para a reserva", () => {
+    const r = ondeUsarExtra({ valor: 3000, origem: "décimo terceiro" }, ctx());
+    assert.equal(r.cartao.veredito, "Quite o cartão Nubank primeiro.");
+    assert.deepEqual(r.cartao.lados!.map((l) => [l.rotulo, l.valor]), [["Quitar o cartão Nubank", 1500], ["Guardar", 1500]]);
+  });
+
+  test("sem dívida, vai para a reserva (que ainda não chegou na meta)", () => {
+    const r = ondeUsarExtra({ valor: 3000, origem: "décimo terceiro" }, ctx({ dividas: [] }));
+    assert.equal(r.cartao.veredito, "Guarde na reserva.");
+    assert.equal(r.botoes[0].texto, "guardei 3000");
+  });
+});
+
+describe("reserva", () => {
+  test("quantos meses cobre e quando chega na meta", () => {
+    const r = situacaoReserva(ctx());
+    assert.equal(r.cartao.veredito, "Sua reserva cobre 1,2 mês.");
+    assert.deepEqual(r.cartao.barra, { de: 4000 / 3400, ate: 6, rotulo: r.cartao.barra!.rotulo });
+    assert.equal(r.botoes[0].texto, "guardei 600");
+  });
+});
+
+describe("posso comprar?", () => {
+  test("cabe no livre: mostra o por dia antes e depois", () => {
+    const r = possoComprar({ preco: 800, descricao: "Tênis", vezes: null, consumo: false }, ctx());
+    assert.equal(r.cartao.veredito, "Cabe no livre do mês.");
+    assert.deepEqual(r.cartao.lados!.map((l) => l.valor), [1200, 400]);
+    assert.equal(r.botoes[0].texto, "gastei 800 tênis");
+  });
+
+  test("não cabe agora: o mês em que dá à vista, sem apertar, e a meta até lá", () => {
+    const r = possoComprar({ preco: 3500, descricao: "Geladeira", vezes: null, consumo: false }, ctx());
+    assert.equal(r.cartao.veredito, "Fevereiro aperta. Em abril, cabe à vista.");
+    assert.equal(r.botoes[0].texto, "criar meta: Geladeira, R$ 3500 até abril");
+    assert.equal(r.botoes[1].texto, "geladeira de 3500: parcelo ou à vista?");
+    // nada de palavra sozinha no fim nem número separado do R$ no texto do card
+    const texto = textoDoCoordenador(r.cartao);
+    assert.doesNotMatch(texto, /R\$\n/);
+  });
+});
+
+describe("o que a pessoa escreve", () => {
+  test("cada pergunta vai para a conta certa; anotar gasto e conta segue o caminho de sempre", () => {
+    assert.deepEqual(lerPedidoCoordenador("quero juntar 5 mil até julho", T), { tipo: "meta", nome: "Minha meta", alvo: 5000, prazo: "2027-07" });
+    assert.deepEqual(lerPedidoCoordenador("como saio das dívidas?", T), { tipo: "dividas" });
+    assert.deepEqual(lerPedidoCoordenador("vou receber o décimo terceiro de 3.000: quito a fatura ou guardo?", T), { tipo: "extra", valor: 3000, origem: "décimo terceiro" });
+    assert.deepEqual(lerPedidoCoordenador("quanto tenho de reserva?", T), { tipo: "reserva" });
+    assert.deepEqual(lerPedidoCoordenador("posso comprar uma geladeira de 3.500?", T), { tipo: "comprar", preco: 3500, descricao: "Geladeira", vezes: null });
+    assert.deepEqual(lerPedidoCoordenador("empréstimo 4.000 a 3% ao mês, parcela 400", T), { tipo: "anotarDivida", nome: "Empréstimo", saldo: 4000, juros: 0.03, parcela: 400 });
+    assert.deepEqual(lerPedidoCoordenador("quitei a dívida do empréstimo", T), { tipo: "quitarDivida", nome: "Empréstimo" });
+    for (const t of ["paguei a luz 160", "gastei 50 no mercado", "quero guardar 300 por mês", "quanto posso gastar hoje?", "guardei 300 para viagem"]) assert.equal(lerPedidoCoordenador(t, T), null, t);
+  });
+
+  test("o prazo: mês, mês com ano, fim do ano e em meses", () => {
+    assert.equal(lerPrazo("ate julho", T), "2027-07");
+    assert.equal(lerPrazo("ate julho de 2028", T), "2028-07");
+    assert.equal(lerPrazo("em 6 meses", T), "2027-06");
+  });
+});
+
+describe("na conversa", () => {
+  test("anotar a dívida, ver a ordem no card com botões e tirar quando quitar", async () => {
+    const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+    const { criarUsuario } = await import("../src/lib/usuarios");
+    const { ops } = await import("../src/lib/repo");
+    const { runText } = await import("../src/lib/commands");
+    const r = await criarUsuario("Otto Teste", "ottoteste", "senha-de-teste-123");
+    assert.ok(r.usuario, r.erro);
+    await comUsuario(r.usuario!.id, async () => {
+      await mutate((d) => {
+        d.comecoFeito = "2026-11-01";
+        d.settings.comecoEm = "2026-11-01";
+        ops.ensureMonth(d, "2026-12");
+        ops.addIncome(d, { month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 5200, status: "Recebido", valorRecebido: 5200, obs: null, dia: 5 } as never);
+        d.recurring.push({ id: 1, conta: "Aluguel", valor: 1800, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 10, ordem: 1 } as never);
+      });
+      const anota = await runText("empréstimo 4.000 a 3% ao mês, parcela 400", { source: "app", today: T });
+      assert.match(anota.reply, /Anotei: \*Empréstimo\*/);
+      assert.equal((await readDoc()).dividas?.length, 1);
+      const ordem = await runText("como saio das dívidas?", { source: "whatsapp", today: T });
+      assert.equal(ordem.coordenador?.cartao.tipo, "dividas");
+      assert.equal(ordem.coordenador?.cartao.veredito, "Comece pelo empréstimo.");
+      assert.ok((ordem.botoes?.length ?? 0) >= 2, "a resposta leva os botões");
+      const quita = await runText("quitei a dívida do empréstimo", { source: "app", today: T });
+      assert.match(quita.reply, /Tirei \*Empréstimo\* da lista/);
+      assert.equal((await readDoc()).dividas?.length ?? 0, 0);
+      // a pergunta de compra com valor responde com o card
+      const compra = await runText("posso comprar uma geladeira de 3.500?", { source: "whatsapp", today: T });
+      assert.equal(compra.coordenador?.cartao.tipo, "comprar");
+      assert.match(compra.coordenador!.cartao.tag, /Geladeira/);
+    });
+  });
+});

@@ -2,7 +2,7 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng, consultorPng, explicaPng, gastarPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
+import { cartaoPng, consultorPng, coordenadorPng, explicaPng, gastarPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
 import type { BotaoConversa } from "./cartaoConversa";
 import { legendaExplica } from "./descobrir";
 import { legendaRetrato, retratoTexto } from "./retrato";
@@ -176,6 +176,16 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
       await registrarErro("whatsapp: card que explica", e);
     }
     await sendText(cfg, to, r.reply);
+    return;
+  }
+  if (r.coordenador) {
+    // o coordenador do mês: o card em imagem, a frase e os 3 botões, numa mensagem só (se falhar, vai o texto)
+    try {
+      if (await imagemComBotoes(cfg, to, await coordenadorPng(r.coordenador.cartao), "coordenador.png", r.coordenador.legenda, botoesZap(r.botoes))) return;
+    } catch (e) {
+      await registrarErro("whatsapp: coordenador em imagem", e);
+    }
+    await mandarTexto(cfg, to, r.reply, botoesZap(r.botoes));
     return;
   }
   if (r.consultor) {

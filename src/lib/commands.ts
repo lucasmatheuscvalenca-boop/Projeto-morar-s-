@@ -137,6 +137,8 @@ export interface RunResult {
   videoLista?: true;
   /** "À vista ou parcelado?": o cartão em imagem e os botões do próximo passo (no WhatsApp). */
   consultor?: { cartao?: import("./cartaoConversa").CartaoConsultor; botoes: import("./cartaoConversa").BotaoConversa[] };
+  /** o coordenador do mês (meta, dívidas, extra, reserva, posso comprar): o card em imagem e a frase dele, no WhatsApp */
+  coordenador?: { cartao: import("./cartaoConversa").CartaoCoordenador; legenda: string };
   /** a cobrança pronta: no WhatsApp a mensagem vai à parte, para encaminhar */
   cobranca?: import("./cartaoConversa").CartaoCobranca;
   /** a dica do dia: no WhatsApp vai na faixa violeta embaixo do cartão em imagem */
@@ -1721,6 +1723,14 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       await guardarNaConversa(opts.rotulo ?? text, cons, opts.source);
       await marcarUso(["consultor"]);
       return { reply: cons.reply, changed: false, headline: "", intents: [], claude: false, consultor: { ...(cons.cartao ? { cartao: cons.cartao } : {}), botoes: cons.cartoes.botoes ?? [] } };
+    }
+    // o coordenador do mês: meta com prazo, sair das dívidas, dinheiro extra, reserva e "posso comprar?"
+    const { responderCoordenador } = await import("./coordenadorConversa");
+    const coord = await responderCoordenador(text, today);
+    if (coord) {
+      await guardarNaConversa(opts.rotulo ?? text, coord, opts.source);
+      await marcarUso([coord.uso]);
+      return { reply: coord.reply, changed: false, headline: "", intents: [], claude: false, ...(coord.cartao ? { coordenador: { cartao: coord.cartao, legenda: coord.legenda } } : {}), ...(coord.cartoes.botoes?.length ? { botoes: coord.cartoes.botoes } : {}) };
     }
     // "cobra o João" e "minha chave pix é ...": a cobrança pronta (quem manda é a pessoa, do WhatsApp dela)
     const { responderCobranca, guardarCobranca } = await import("./cobrarConversa");

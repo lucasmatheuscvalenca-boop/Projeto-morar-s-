@@ -22,13 +22,19 @@ export function ehConsumo(descricao: string): boolean {
   return cat === "Mercado" || cat === "Alimentação";
 }
 
-export function contextoDoConsultor(d: Doc, ds: Dataset, c: Computed, hoje: string, descricao: string, taxas?: { cdi: number; em: string } | null): Contexto {
-  const atual = monthKeyOf(hoje);
+/** Renda que varia (comissão, variável, ou sem ganho fixo): o plano usa a média dos meses fechados. */
+export function rendaIrregular(d: Doc, fixo: number): boolean {
+  return d.settings.recebe === "comissao" || d.settings.recebe === "variavel" || fixo <= 0;
+}
+
+/** Os próximos 12 meses do plano: o livre (já sem o que guardar), o que guardar, a renda, as parcelas e a conta grande. */
+export function mesesDoPlano(d: Doc, ds: Dataset, c: Computed, hoje: string): { meses: (MesDoPlano & { guardar: number })[]; irregular: boolean; contasDoMes: number } {
   const plano = computePlano(ds, c, [], 12);
-  const irregular = d.settings.recebe === "comissao" || d.settings.recebe === "variavel" || plano.fixo <= 0;
-  const meses: MesDoPlano[] = plano.meses.map((m) => {
+  const irregular = rendaIrregular(d, plano.fixo);
+  const meses = plano.meses.map((m) => {
     const renda = irregular && m.entraMedia != null ? m.entraMedia : m.entraFixo;
     const folga = irregular && m.sobraMedia != null ? m.sobraMedia : m.sobraFixo;
+    const guardar = irregular && m.guardarMedia != null ? m.guardarMedia : m.guardarFixo;
     const recs = recurringForMonth(ds, m.key, hoje);
     const parcelas = r2(recs.filter((r) => r.recurring.parcelas != null).reduce((a, r) => a + r.valor, 0));
     // a conta grande do mês (só de uma vez, ou a de todo ano): é ela que aperta
@@ -36,12 +42,25 @@ export function contextoDoConsultor(d: Doc, ds: Dataset, c: Computed, hoje: stri
     const anuais = recs.filter((r) => r.recurring.anual).map((r) => ({ nome: r.recurring.conta, valor: r.valor }));
     const grande = [...avulsas, ...anuais].sort((a, b) => b.valor - a.valor)[0];
     const motivo = grande && grande.valor >= Math.max(200, 0.08 * renda) ? grande.nome : undefined;
-    return { key: m.key, rotulo: monthShort(m.key).toLowerCase().replace(".", ""), folga: r2(folga), renda: r2(renda), parcelas, ...(motivo ? { motivo } : {}) };
+    // "jan", "fev": só o mês (os 12 meses do plano nunca repetem o nome)
+    return { key: m.key, rotulo: monthShort(m.key).slice(0, 3).toLowerCase(), folga: r2(folga), renda: r2(renda), guardar: r2(guardar), parcelas, ...(motivo ? { motivo } : {}) };
   });
+  return { meses, irregular, contasDoMes: r2(Math.max(0, plano.meses[0]?.contas ?? 0)) };
+}
+
+/** Pagou juros, multa ou rotativo do cartão nos últimos 3 meses. */
+export function pagouJurosRecentes(ds: Dataset, atual: string): boolean {
+  const tresMeses = addMonths(atual, -3);
+  return ds.bills.some((b) => b.month >= tresMeses && b.month <= atual && JUROS.test(fold(b.conta)));
+}
+
+export function contextoDoConsultor(d: Doc, ds: Dataset, c: Computed, hoje: string, descricao: string, taxas?: { cdi: number; em: string } | null): Contexto {
+  const atual = monthKeyOf(hoje);
+  const { meses: comGuardar, irregular, contasDoMes } = mesesDoPlano(d, ds, c, hoje);
+  const meses: MesDoPlano[] = comGuardar.map(({ guardar: _g, ...m }) => m);
   const cur = c.overview.atual ?? c.months.find((m) => m.key === atual);
   const livreHoje = cur ? Math.max(0, livreDoMes(cur).livre) : 0;
-  const tresMeses = addMonths(atual, -3);
-  const jurosRecentes = ds.bills.some((b) => b.month >= tresMeses && b.month <= atual && JUROS.test(fold(b.conta)));
+  const jurosRecentes = pagouJurosRecentes(ds, atual);
   const seisMeses = addMonths(atual, -6);
   const viagens = ds.bills.filter((b) => b.month >= seisMeses && (b.categoria === "Viagem" || VIAGEM.test(fold(b.conta)))).length;
   const comprasParceladas = ds.recurring.filter((r) => r.parcelas != null && r.inicio && monthDiff(r.inicio.slice(0, 7), atual) + 1 < (r.parcelas as number) && !(r.fim && r.fim < atual)).length;
@@ -50,7 +69,7 @@ export function contextoDoConsultor(d: Doc, ds: Dataset, c: Computed, hoje: stri
     dataTaxa: taxas?.em ?? null,
     meses,
     disponivel: r2(Math.max(0, c.overview.totalGuardado) + livreHoje),
-    reservaMinima: r2(Math.max(0, plano.meses[0]?.contas ?? 0)),
+    reservaMinima: contasDoMes,
     comprasParceladas,
     rendaIrregular: irregular,
     jurosRecentes,

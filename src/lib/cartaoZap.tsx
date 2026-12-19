@@ -15,7 +15,7 @@ import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato
 import type { RitmoCartao } from "./ritmo";
 import type { RetroDados } from "./retro";
 import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
-import type { CartaoConsultor, CartaoGastar, DicaConversa } from "./cartaoConversa";
+import type { CartaoConsultor, CartaoCoordenador, CartaoGastar, DicaConversa } from "./cartaoConversa";
 import type { Explica } from "./descobrir";
 import { semPalavraSozinha } from "./text";
 
@@ -619,6 +619,114 @@ function alturaConsultor(k: CartaoConsultor): number {
 /** O PNG do consultor (o mesmo cartão do app, no tema escuro). */
 export async function consultorPng(k: CartaoConsultor): Promise<Buffer> {
   const res = new ImageResponse(<CartaoConsultor k={k} />, { width: LARGURA, height: alturaConsultor(k), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── o coordenador do mês ─────────
+
+const TOM = {
+  bom: { cor: C.verde, fundo: "rgba(45,190,134,0.14)" },
+  acento: { cor: C.violeta, fundo: "rgba(143,117,255,0.14)" },
+  atencao: { cor: "#FAB005", fundo: "rgba(250,176,5,0.14)" },
+} as const;
+
+/** Letras por linha em cada parte do card (contas folgadas: o que sobrar fica de respiro). */
+const COORD = { veredito: 27, porque: 44, aviso: 60, ladoRot: 22, ladoSub: 24, ladoRotLargo: 46, ladoSubLargo: 50, listaNome: 20, listaSub: 28 };
+
+/** A altura de cada caixa dos lados (todas ficam da altura da maior). */
+function alturaLados(k: CartaoCoordenador): number {
+  const lados = k.lados ?? [];
+  if (!lados.length) return 0;
+  const largo = lados.length === 1;
+  return Math.max(...lados.map((l) => 28 + linhasDe(l.rotulo, largo ? COORD.ladoRotLargo : COORD.ladoRot) * 28 + 42 + linhasDe(l.sub || " ", largo ? COORD.ladoSubLargo : COORD.ladoSub) * 26 + 4));
+}
+
+const alturaLinhaLista = (l: { nome: string; sub: string }) => Math.max(92, 20 + linhasDe(l.nome, COORD.listaNome) * 36 + linhasDe(l.sub, COORD.listaSub) * 28);
+
+function alturaCoordenador(k: CartaoCoordenador): number {
+  const porque = k.porque.reduce((a, t) => a + linhasDe(t, COORD.porque) * 32 + 6, 0);
+  return (
+    28 + 34 + 8 + linhasDe(k.veredito, COORD.veredito) * 48
+    + (k.lados?.length ? 18 + alturaLados(k) : 0)
+    + (k.lista?.length ? 14 + k.lista.reduce((a, l) => a + alturaLinhaLista(l), 0) : 0)
+    + (k.meses?.length ? 20 + 28 + 8 + 92 : 0)
+    + (k.barra ? 20 + 28 + 10 + 16 : 0)
+    + 16 + porque + 18 + 14 + linhasDe(k.aviso, COORD.aviso) * 24 + 18 + 8
+  );
+}
+
+/** O card do coordenador: a etiqueta, o veredito, os lados da conta, a ordem das dívidas, os meses, a barra e o porquê. */
+function CartaoDoCoordenador({ k }: { k: CartaoCoordenador }) {
+  const tom = TOM[k.tom];
+  const maior = Math.max(1, ...(k.meses ?? []).map((m) => Math.abs(m.livre)));
+  const altLados = alturaLados(k);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
+      <div style={{ display: "flex", flexDirection: "column", padding: "28px 32px 0", flexGrow: 1 }}>
+        <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: tom.cor }}>{k.tag.toUpperCase()}</span>
+        <span style={{ fontSize: 38, lineHeight: "48px", fontWeight: 700, color: C.texto, marginTop: 8 }}>{semPalavraSozinha(k.veredito)}</span>
+        {k.lados?.length ? (
+          <div style={{ display: "flex", gap: 14, marginTop: 18, height: altLados }}>
+            {k.lados.map((l, i) => (
+              <div key={i} style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0, padding: "14px 18px", borderRadius: 16, background: l.forte ? tom.fundo : C.faixa, border: l.forte ? `2px solid ${tom.cor}` : `2px solid ${C.faixa}` }}>
+                <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>{semPalavraSozinha(l.rotulo)}</span>
+                <span style={{ fontSize: 32, lineHeight: "42px", fontWeight: 700, color: l.valor < 0 ? C.vermelho : C.texto }}>{brl(l.valor).replace(" ", "\u00a0")}</span>
+                <span style={{ fontSize: 18, lineHeight: "26px", color: C.apagado }}>{semPalavraSozinha(l.sub || " ")}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {k.lista?.length ? (
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 14 }}>
+            {k.lista.map((l, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 18, height: alturaLinhaLista(l), borderTop: i ? `2px solid ${C.linha}` : "none" }}>
+                <div style={{ display: "flex", width: 48, height: 48, flexShrink: 0, borderRadius: 24, alignItems: "center", justifyContent: "center", background: l.destaque ? tom.cor : C.faixa, color: l.destaque ? C.fundo : C.texto, fontSize: 24, fontWeight: 700 }}>{String(i + 1)}</div>
+                <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0 }}>
+                  <span style={{ fontSize: 27, lineHeight: "36px", fontWeight: 600, color: C.texto }}>{semPalavraSozinha(l.nome)}</span>
+                  <span style={{ fontSize: 20, lineHeight: "28px", color: l.destaque ? tom.cor : C.apagado }}>{semPalavraSozinha(l.sub)}</span>
+                </div>
+                <span style={{ fontSize: 28, lineHeight: "36px", fontWeight: 700, color: C.texto, flexShrink: 0 }}>{brl(l.valor).replace(" ", "\u00a0")}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {k.meses?.length ? (
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 20 }}>
+            <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>{k.mesesRotulo ?? "Livre nos próximos meses"}</span>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 92, marginTop: 8 }}>
+              {k.meses.map((m, i) => (
+                <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", flexGrow: 1, flexBasis: 0 }}>
+                  <div style={{ display: "flex", width: "100%", height: Math.max(6, Math.round((Math.max(0, m.livre) / maior) * 62)), borderRadius: 6, background: m.livre < 0 ? C.vermelho : m.apertado ? "#FAB005" : "rgba(45,190,134,0.7)" }} />
+                  <span style={{ fontSize: 16, lineHeight: "24px", color: m.livre < 0 ? C.vermelho : m.apertado ? "#FAB005" : C.apagado }}>{m.rotulo}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {k.barra ? (
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 20 }}>
+            <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>{k.barra.rotulo}</span>
+            <div style={{ display: "flex", height: 16, borderRadius: 8, background: C.linha, marginTop: 10 }}>
+              <div style={{ display: "flex", width: `${Math.max(3, Math.min(100, (k.barra.de / Math.max(0.01, k.barra.ate)) * 100))}%`, height: 16, borderRadius: 8, background: tom.cor }} />
+            </div>
+          </div>
+        ) : null}
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
+          {k.porque.map((t, i) => (
+            <span key={i} style={{ fontSize: 22, lineHeight: "32px", color: i === 0 ? C.texto : C.apagado, marginTop: i ? 6 : 0 }}>{semPalavraSozinha(t.replace(/\*/g, ""))}</span>
+          ))}
+        </div>
+      </div>
+      <div style={{ display: "flex", padding: "14px 32px 18px", marginTop: 18, background: C.faixa }}>
+        <span style={{ fontSize: 17, lineHeight: "24px", color: C.apagado }}>{semPalavraSozinha(k.aviso)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** O PNG do coordenador (o mesmo card do app, no tema escuro). */
+export async function coordenadorPng(k: CartaoCoordenador): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoDoCoordenador k={k} />, { width: LARGURA, height: alturaCoordenador(k), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }
 

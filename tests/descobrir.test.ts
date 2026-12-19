@@ -30,8 +30,11 @@ describe("os 3 botões das respostas", () => {
 
   test("o que a pessoa já usou dá lugar a outra coisa; quem usou tudo vê dois próximos passos", () => {
     assert.equal(botoesDaResposta("gastar", ["consultor"])[0].titulo, "Mandar um boleto");
-    assert.equal(botoesDaResposta("gastar", ["consultor", "boleto", "contas-ano"])[0].titulo, "Cobrar alguém");
-    const tudo = ["consultor", "boleto", "contas-ano", "cobrar", "agenda", "assinaturas"];
+    assert.equal(botoesDaResposta("gastar", ["consultor", "boleto"])[0].titulo, "Meta com prazo");
+    assert.equal(botoesDaResposta("gastar", ["consultor", "boleto", "meta", "contas-ano"])[0].titulo, "Cobrar alguém");
+    // quem já usou as seis de antes ainda vê o coordenador (sair das dívidas)
+    assert.equal(botoesDaResposta("gastar", ["consultor", "boleto", "meta", "contas-ano", "cobrar", "agenda", "assinaturas"])[0].titulo, "Sair das dívidas");
+    const tudo = ["consultor", "boleto", "meta", "contas-ano", "cobrar", "agenda", "assinaturas", "dividas"];
     assert.deepEqual(titulos(botoesDaResposta("gastar", tudo)), ["Contas que faltam", "Meu resumo", "Ver tudo que eu faço"]);
     assert.deepEqual(titulos(botoesDaResposta("resumo", tudo)), ["Quanto dá hoje?", "Contas que faltam", "Ver tudo que eu faço"]);
   });

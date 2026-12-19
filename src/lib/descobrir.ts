@@ -81,6 +81,64 @@ const F: Funcao[] = [
     },
   },
   {
+    id: "meta",
+    botao: "Meta com prazo",
+    pede: "meta com prazo",
+    lista: { titulo: "Metas e reserva", descricao: "quanto guardar por mês até a data" },
+    explica: {
+      tag: "METAS E RESERVA",
+      titulo: "Diga quanto e até quando.",
+      corpo: "Eu faço a conta com os seus próximos meses e mostro o mês que aperta. Por exemplo:",
+      exemplos: ["quero juntar 5 mil até julho", "quanto tenho de reserva?"],
+    },
+  },
+  {
+    id: "dividas",
+    botao: "Sair das dívidas",
+    pede: "como saio das dívidas?",
+    lista: { titulo: "Sair das dívidas", descricao: "a ordem para pagar, dos juros mais altos" },
+  },
+  {
+    id: "anotar-divida",
+    botao: "Anotar uma dívida",
+    pede: "como anoto uma dívida?",
+    explica: {
+      tag: "SAIR DAS DÍVIDAS",
+      titulo: "Me conte cada dívida uma vez.",
+      corpo: "Quanto falta e os juros. Mudou? Mande de novo com o mesmo nome. Por exemplo:",
+      exemplos: ["empréstimo 4.000 a 3% ao mês", "fatura parcelada 1.800 a 9% ao mês, parcela 300", "quitei a dívida do empréstimo"],
+    },
+    outros: ["mudar as dividas", "anotar divida"],
+  },
+  {
+    id: "extra",
+    botao: "Onde usar o extra",
+    pede: "onde usar o extra",
+    explica: {
+      tag: "DINHEIRO EXTRA",
+      titulo: "Vai entrar um dinheiro extra?",
+      corpo: "Décimo terceiro, bônus, restituição: eu digo onde ele rende mais no seu mês. Por exemplo:",
+      exemplos: ["vou receber 2.400 de décimo terceiro. quito a fatura ou guardo?"],
+    },
+    outros: ["dinheiro extra"],
+  },
+  {
+    id: "reserva",
+    botao: "Minha reserva",
+    pede: "quanto tenho de reserva?",
+  },
+  {
+    id: "comprar",
+    botao: "Posso comprar?",
+    pede: "posso comprar?",
+    explica: {
+      tag: "POSSO COMPRAR?",
+      titulo: "Pergunte antes de comprar.",
+      corpo: "Eu digo se cabe agora, em quantas vezes, ou em que mês dá à vista. Por exemplo:",
+      exemplos: ["posso comprar uma geladeira de 3.500?", "cabe um tênis de 300?"],
+    },
+  },
+  {
     id: "repete",
     botao: "Contas de todo mês",
     pede: "contas de todo mês",
@@ -178,7 +236,7 @@ const PASSO: Record<string, BotaoConversa> = {
 const TUDO: BotaoConversa = { titulo: "Ver tudo que eu faço", texto: PEDE_TUDO };
 
 /** A ordem do que é oferecido para descobrir (o primeiro que a pessoa ainda não usou). */
-const DESCOBRIR = ["consultor", "boleto", "contas-ano", "cobrar", "agenda", "assinaturas"];
+const DESCOBRIR = ["consultor", "boleto", "meta", "contas-ano", "cobrar", "agenda", "assinaturas", "dividas"];
 
 const porId = (id: string) => F.find((f) => f.id === id);
 const limpo = (t: string) => fold(t).replace(/[?!.]+/g, "").replace(/\s+/g, " ").trim();
@@ -207,6 +265,11 @@ export function botoesDaResposta(ctx: "gastar" | "resumo", usadas: readonly stri
 /** Os botões que vão com uma dica: os dela (o que ela ensina e o próximo passo) e "Ver tudo que eu faço" no fim. */
 export function botoesComDica(botoes: BotaoConversa[]): BotaoConversa[] {
   return botoes.length ? [...botoes.slice(0, 2), TUDO] : [];
+}
+
+/** Os botões de uma resposta do coordenador: os dela (até 2) e "Ver tudo que eu faço" no fim. */
+export function comVerTudo(botoes: BotaoConversa[]): BotaoConversa[] {
+  return [...botoes.slice(0, 2), TUDO];
 }
 
 /** A pessoa pediu o card de uma coisa (tocou no botão, na lista, ou escreveu o mesmo texto): o id e o card. */

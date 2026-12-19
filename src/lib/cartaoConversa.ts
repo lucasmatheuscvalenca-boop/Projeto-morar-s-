@@ -82,6 +82,33 @@ export interface CartaoConsultor {
   texto: string;
 }
 
+/**
+ * O coordenador do mês (meta com prazo, sair das dívidas, dinheiro extra, reserva e "posso comprar?"): o mesmo
+ * desenho do "à vista ou parcelado". Cada card usa só as partes que precisa.
+ */
+export interface CartaoCoordenador {
+  tipo: "meta" | "dividas" | "extra" | "reserva" | "comprar";
+  /** a etiqueta: "Meta com prazo · Viagem", "Sair das dívidas" (na imagem, em maiúsculas) */
+  tag: string;
+  /** bom: verde · acento: violeta · atencao: amarelo */
+  tom: "bom" | "acento" | "atencao";
+  veredito: string;
+  /** os dois lados da conta (o primeiro forte é o que a conta escolheu) */
+  lados?: { rotulo: string; valor: number; sub: string; forte?: boolean }[];
+  /** a ordem das dívidas */
+  lista?: { nome: string; valor: number; sub: string; destaque?: boolean }[];
+  /** o livre dos próximos meses */
+  meses?: { rotulo: string; livre: number; apertado: boolean }[];
+  mesesRotulo?: string;
+  /** a barra da reserva: de 0 até a meta, em meses */
+  barra?: { de: number; ate: number; rotulo: string };
+  /** o porquê, em até três frases */
+  porque: string[];
+  aviso: string;
+  /** o texto da resposta que o cartão substitui */
+  texto: string;
+}
+
 /** A dica do dia, na faixa violeta embaixo do cartão (no texto, é a linha "_Dica: …_"). */
 export interface DicaConversa {
   /** o texto da faixa, sem marcação */
@@ -112,6 +139,7 @@ export interface CartoesConversa {
   /** botões de resposta rápida: o rótulo e o texto que o toque manda na conversa */
   botoes?: BotaoConversa[];
   consultor?: CartaoConsultor;
+  coordenador?: CartaoCoordenador;
   cobranca?: CartaoCobranca;
   gastar?: CartaoGastar;
   rodape?: RodapeConversa;
@@ -190,6 +218,7 @@ export interface PartesDaResposta {
   livre?: { rotulo: string; valor: string };
   acao?: number;
   consultor?: CartaoConsultor;
+  coordenador?: CartaoCoordenador;
   botoes?: BotaoConversa[];
   cobranca?: CartaoCobranca;
   dica?: DicaConversa;
@@ -214,6 +243,12 @@ export function partesDaResposta(m: Pick<MensagemConversa, "texto" | "recibos" |
   if (c.consultor && t.includes(c.consultor.texto)) {
     t = t.replace(c.consultor.texto, "");
     out.consultor = c.consultor;
+  }
+  if (c.coordenador && t.includes(c.coordenador.texto)) {
+    const i = t.indexOf(c.coordenador.texto);
+    out.antes = limpar(t.slice(0, i));
+    t = t.slice(i + c.coordenador.texto.length);
+    out.coordenador = c.coordenador;
   }
   if (c.botoes?.length) out.botoes = c.botoes;
   if (c.cobranca) out.cobranca = c.cobranca;

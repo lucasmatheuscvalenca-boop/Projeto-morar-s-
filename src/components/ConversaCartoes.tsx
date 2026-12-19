@@ -8,7 +8,7 @@ import { Grande } from "./Grande";
 import { IconCamera, IconChevR } from "./icons";
 import { Valor } from "./Valor";
 import { money } from "@/lib/money";
-import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoCobranca, type CartaoConsultor, type CartaoGastar, type DicaConversa, type ExplicaConversa, type RitmoConversa } from "@/lib/cartaoConversa";
+import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoCobranca, type CartaoConsultor, type CartaoCoordenador, type CartaoGastar, type DicaConversa, type ExplicaConversa, type RitmoConversa } from "@/lib/cartaoConversa";
 import { Copiar } from "./Copiar";
 import { ROTULO_RECIBO, tituloRecibos } from "@/lib/reciboTexto";
 import type { Recibo } from "@/lib/store";
@@ -209,6 +209,70 @@ export function CartaoDoConsultor({ k }: { k: CartaoConsultor }) {
       )}
       <div className="cc-cons-pq">
         {k.porque.map((t, i) => <p key={i}>{t}</p>)}
+      </div>
+      <small className="cc-cons-aviso">{k.aviso}</small>
+    </div>
+  );
+}
+
+/**
+ * O coordenador do mês (meta com prazo, sair das dívidas, onde usar o extra, a reserva, posso comprar): a etiqueta,
+ * o veredito, a conta (dois lados, a ordem das dívidas, os meses ou a barra da reserva), o porquê e o aviso.
+ */
+export function CartaoDoCoordenador({ k }: { k: CartaoCoordenador }) {
+  const maior = Math.max(1, ...(k.meses ?? []).map((m) => Math.max(0, m.livre)));
+  return (
+    <div className={`cc-cartao cc-cons cc-coord ${k.tom}`} role="group" aria-label={`${k.tag}: ${k.veredito}`}>
+      <span className="cc-rot">{k.tag}</span>
+      <b className="cc-cons-v">{semPalavraSozinha(k.veredito)}</b>
+      {k.lados?.length ? (
+        <div className="cc-cons-lados">
+          {k.lados.map((l, i) => (
+            <div key={i} className={l.forte ? "ganha" : ""}>
+              <small>{semPalavraSozinha(l.rotulo)}</small>
+              <b className={`num${l.valor < 0 ? " neg" : ""}`}><V v={l.valor} /></b>
+              <span>{l.sub ? semPalavraSozinha(l.sub) : "\u00a0"}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {k.lista?.length ? (
+        <ol className="cc-coord-lista">
+          {k.lista.map((l, i) => (
+            <li key={i} className={l.destaque ? "vez" : ""}>
+              <span className="cc-coord-n" aria-hidden="true">{i + 1}</span>
+              <div>
+                <b>{semPalavraSozinha(l.nome)}</b>
+                <small>{semPalavraSozinha(l.sub)}</small>
+              </div>
+              <b className="num"><V v={l.valor} /></b>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {k.meses?.length ? (
+        <div className="cc-cons-meses" aria-label={k.mesesRotulo ?? "Livre nos próximos meses"}>
+          <small>{k.mesesRotulo ?? "Livre nos próximos meses"}</small>
+          <div className="cc-cons-barras">
+            {k.meses.map((m, i) => (
+              <div key={i} className={m.livre < 0 ? "neg" : m.apertado ? "aperta" : ""} title={`${m.rotulo}: ${money(m.livre)}`}>
+                <i style={{ height: `${Math.max(8, Math.round((Math.max(0, m.livre) / maior) * 100))}%` }} />
+                <span>{m.rotulo}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {k.barra ? (
+        <div className="cc-coord-barra">
+          <small>{k.barra.rotulo}</small>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={k.barra.ate} aria-valuenow={Math.min(k.barra.de, k.barra.ate)} aria-label={k.barra.rotulo}>
+            <i style={{ width: `${Math.max(3, Math.min(100, (k.barra.de / Math.max(0.01, k.barra.ate)) * 100))}%` }} />
+          </div>
+        </div>
+      ) : null}
+      <div className="cc-cons-pq">
+        {k.porque.map((t, i) => <p key={i}>{semPalavraSozinha(t.replace(/\*/g, ""))}</p>)}
       </div>
       <small className="cc-cons-aviso">{k.aviso}</small>
     </div>

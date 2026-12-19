@@ -77,11 +77,21 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   const doc = await readDoc();
   const meta = lerMeta(texto, hoje);
   if (meta) {
+    // a meta com o mesmo nome muda (o valor e o prazo); o que já foi guardado nela continua
+    let ja = 0;
+    let mudou = false;
     await mutate((d) => {
-      d.metas.push({ id: nextId(d, "meta"), nome: meta.nome, alvo: meta.alvo, prazo: meta.prazo, atual: 0 });
+      const igual = d.metas.find((m) => fold(m.nome) === fold(meta.nome));
+      if (igual) {
+        igual.alvo = meta.alvo;
+        igual.prazo = meta.prazo;
+        ja = igual.atual;
+        mudou = true;
+      } else d.metas.push({ id: nextId(d, "meta"), nome: meta.nome, alvo: meta.alvo, prazo: meta.prazo, atual: 0 });
     });
     const meses = Math.max(1, Number(meta.prazo.slice(0, 4)) * 12 + Number(meta.prazo.slice(5, 7)) - (Number(hoje.slice(0, 4)) * 12 + Number(hoje.slice(5, 7))));
-    return { reply: `Criei a meta *${meta.nome}*: ${money(meta.alvo)} até ${monthName(meta.prazo).toLowerCase()}, uns ${money(r2(meta.alvo / meses))} por mês. Ela aparece no Plano; quando guardar, mande *guardei 300 para ${meta.nome.toLowerCase()}*.`, cartoes: {} };
+    const porMes = money(r2(Math.max(0, meta.alvo - ja) / meses));
+    return { reply: `${mudou ? "Mudei" : "Criei"} a meta *${meta.nome}*: ${money(meta.alvo)} até ${monthName(meta.prazo).toLowerCase()}, uns ${porMes} por mês. Ela aparece no Plano; quando guardar, mande *guardei 300 para ${meta.nome.toLowerCase()}*.`, cartoes: {} };
   }
   let pergunta: Pergunta | null = null;
   const pend = doc.consultaPendente;
@@ -113,7 +123,7 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
 }
 
 /** Guarda a pergunta e a resposta na conversa (com o cartão e os botões). */
-export async function guardarNaConversa(pergunta: string, r: RespostaConsultor, via: "app" | "whatsapp"): Promise<void> {
+export async function guardarNaConversa(pergunta: string, r: { reply: string; cartoes: CartoesConversa }, via: "app" | "whatsapp"): Promise<void> {
   const agora = new Date().toISOString();
   await mutate((d) => {
     d.conversa = trimTail(

@@ -77,7 +77,7 @@ test("oi, ajuda e os assuntos", async () => {
     assert.ok(l.titulo.length <= 24 && (l.descricao ?? "").length <= 72, l.titulo);
     // cada linha abre um card que explica, ou é uma pergunta de verdade (a resposta é a conta)
     const pede = l.id.slice(4);
-    assert.ok(explicacaoPedida(pede) || /^(parcelo ou à vista\?|quanto dá para gastar hoje\?)$/.test(pede), `o toque em ${l.titulo}`);
+    assert.ok(explicacaoPedida(pede) || /^(parcelo ou à vista\?|quanto dá para gastar hoje\?|como saio das dívidas\?|quanto tenho de reserva\?)$/.test(pede), `o toque em ${l.titulo}`);
   }
   assert.ok(textoBoasVindas("Bia").length < 300, "boas-vindas curtas");
   assert.match(textoBoasVindas("Bia"), /^Oi, Bia!/);
