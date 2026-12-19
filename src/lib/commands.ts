@@ -5,7 +5,7 @@ import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTe
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
 import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
-import { cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, ehNomeDeFatura, faturaDoMesPorCartao, faturasDaPrevisao, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
+import { cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, ehNomeDeFatura, faturaDaCompra, faturaDoMesPorCartao, faturasDaPrevisao, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, textoDaFatura, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2 } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
@@ -157,9 +157,9 @@ function livreTexto(m: MonthView, hoje = todayISO()): string {
   return `${l.rotulo}: *${money(l.valor)}*`;
 }
 
-function footer(m: MonthView | undefined): string {
+function footer(m: MonthView | undefined, hoje = todayISO()): string {
   if (!m) return "";
-  return `\n\n${rodapeConversa(m).texto}`;
+  return `\n\n${rodapeConversa(m, hoje).texto}`;
 }
 
 /** "quanto posso gastar", "quanto dá pra gastar hoje": no WhatsApp vai o cartão do valor do dia (o resto, o do resumo). */
@@ -505,9 +505,24 @@ function acharLancamento(d: Doc, c: Computed, cur: MonthView, it: Procura): Acha
   return achados[0];
 }
 
+/**
+ * Compra no cartão paga na fatura de outro mês (comprou em novembro depois de fechar: paga em dezembro):
+ * apagar ou corrigir mexe nessa fatura e no livre daquele mês, não no do mês da compra.
+ * Devolve a frase que explica isso e o mês da fatura (para o cartão da resposta mostrar o mês que mudou).
+ */
+function faturaDeOutroMes(d: Doc, a: Achado): { mes: string; texto: string } | null {
+  if (a.tipo !== "gasto") return null;
+  const b = d.bills.find((x) => x.id === a.id);
+  const f = b ? faturaDaCompra(b, listaCartoes(d.settings)) : null;
+  if (!b || !f || (f.primeira === b.month && f.ultima === b.month)) return null;
+  return { mes: f.primeira, texto: textoDaFatura(f) };
+}
+
 function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "apagar" }>, today: string): Step | string {
   const a = acharLancamento(d, c, cur, it);
   if (typeof a === "string") return a;
+  // antes de apagar: depois a compra já não existe para saber em qual fatura estava
+  const fat = faturaDeOutroMes(d, a);
   let undo: UndoOp[] = [];
   if (a.tipo === "ganho") undo = ops.deleteIncome(d, a.id);
   else if (a.tipo === "gasto") undo = ops.deleteBill(d, a.id);
@@ -519,7 +534,8 @@ function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Inten
     return { line: `Tirei a conta fixa ${descreve(a)} de ${mes} em diante. Os meses em que ela foi paga ficam como estão.`, undo, month: cur.key };
   }
   const restam = a.iguais ? a.iguais - 1 : 0;
-  return { line: `Apaguei ${QUE[a.tipo]} ${descreve(a)}.${restam ? ` Eram ${a.iguais} iguais: ${restam === 1 ? "ficou 1" : `ficaram ${restam}`}.` : ""}`, undo, month: a.mes ?? cur.key };
+  const nota = fat ? ` Ele estava na ${fat.texto}, então ${fat.texto.startsWith("faturas") ? "elas ficaram" : "ela ficou"} menor e o livre de ${monthName(fat.mes).toLowerCase()} mudou.` : "";
+  return { line: `Apaguei ${QUE[a.tipo]} ${descreve(a)}.${restam ? ` Eram ${a.iguais} iguais: ${restam === 1 ? "ficou 1" : `ficaram ${restam}`}.` : ""}${nota}`, undo, month: fat?.mes ?? a.mes ?? cur.key };
 }
 
 function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "corrigir" }>, today: string): Step | string {
@@ -530,6 +546,7 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
   const nome = it.descricaoNova?.slice(0, 60);
   if (nome && fold(nome) !== fold(a.nome)) mudou.push(`nome: ${a.nome} → *${nome}*`);
   if (!mudou.length) return `${QUE[a.tipo][0].toUpperCase()}${QUE[a.tipo].slice(1)} ${descreve(a)} já está assim.`;
+  const fat = it.valorNovo != null ? faturaDeOutroMes(d, a) : null;
   let undo: UndoOp[] = [];
   if (a.tipo === "ganho") undo = ops.updateIncome(d, a.id, { ...(it.valorNovo != null ? { ganhoManual: it.valorNovo } : {}), ...(nome ? { descricao: nome } : {}) });
   else if (a.tipo === "gasto") undo = ops.updateBill(d, a.id, { ...(it.valorNovo != null ? { valor: it.valorNovo } : {}), ...(nome ? { conta: nome } : {}) });
@@ -540,7 +557,8 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
     if (it.valorNovo != null) ops.mudarValorFixa(d, a.id, it.valorNovo, monthKeyOf(today));
     if (nome) row.conta = nome;
   }
-  return { line: `Corrigi ${QUE[a.tipo]} *${a.nome}*${a.mes ? ` de ${monthName(a.mes).toLowerCase()}` : ""}: ${mudou.join(" · ")}.`, undo, month: a.mes ?? cur.key };
+  const nota = fat ? ` Ele entra na ${fat.texto}, que mudou junto (e o livre de ${monthName(fat.mes).toLowerCase()} também).` : "";
+  return { line: `Corrigi ${QUE[a.tipo]} *${a.nome}*${a.mes ? ` de ${monthName(a.mes).toLowerCase()}` : ""}: ${mudou.join(" · ")}.${nota}`, undo, month: fat?.mes ?? a.mes ?? cur.key };
 }
 
 /** "meu pai" → "seu pai" (o banqueiro fala com a pessoa). */
@@ -2416,8 +2434,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // agenda, categorias e empréstimos não mexem no livre: sem o rodapé do mês
   const semRodape = lista.length > 0 && lista.every((i) => ["compromisso", "desmarcar", "categoriaNova", "regraCategoria", "emprestimo", "devolucao"].includes(i.kind));
   if ((out.changed || desfez) && !semRodape) {
-    reply += footer(out.fm);
-    if (out.fm) cartoes.rodape = rodapeConversa(out.fm);
+    reply += footer(out.fm, today);
+    if (out.fm) cartoes.rodape = rodapeConversa(out.fm, today);
     if (out.changed && opts.source === "whatsapp") reply += `\n\n${ERROU}`;
   }
   // só o resumo: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto com as linhas em destaque)

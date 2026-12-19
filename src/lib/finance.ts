@@ -4,7 +4,7 @@
 import { bancoConhecido } from "./bancos";
 import { nomeBeneficio } from "./beneficio";
 import {
-  addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast,
+  addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast, monthName,
   monthShort, nationalHolidays, networkDays, parseISO,
 } from "./dates";
 import { categorizar, categorizarCom, type RegraCat } from "./categorias";
@@ -567,7 +567,7 @@ function agruparCategorias(xs: { cat: string; nome: string; valor: number; carta
 }
 
 /** Data da compra no cartão (o dia do lançamento, ou o dia 1 do mês). */
-function dataDaCompra(b: Bill): string {
+function dataDaCompra(b: Pick<Bill, "month" | "dia">): string {
   const { y, m } = parseISO(b.month);
   return isoDate(y, m, Math.min(Math.max(1, b.dia ?? 1), daysInMonth(y, m)));
 }
@@ -626,6 +626,33 @@ export function mesDaFatura(data: string, cfg: Pick<CartaoConfig, "fechamento" |
   const fechaNoMes = Math.min(cfg.fechamento, daysInMonth(y, m));
   const fecha = d < fechaNoMes ? monthKeyOf(data) : addMonths(monthKeyOf(data), 1);
   return cfg.vencimento > cfg.fechamento ? fecha : addMonths(fecha, 1);
+}
+
+/**
+ * Em qual fatura (ou faturas, se parcelada) uma compra no cartão é paga: o mês em que vence a primeira
+ * parcela e o da última. Nulo quando não é do cartão ou fica fora da fatura automática (antes de `desde`).
+ * Compra feita depois de a fatura fechar é paga no mês seguinte: apagar ou mudar uma compra de novembro
+ * pode mexer na fatura (e no livre) de dezembro.
+ */
+export function faturaDaCompra(
+  b: Pick<Bill, "noCartao" | "month" | "dia" | "parcelas" | "cartaoId">,
+  cartoes: CartaoCfg[],
+): { primeira: string; ultima: string } | null {
+  if (!b.noCartao) return null;
+  const id = cartaoDaCompra(b, cartoes);
+  const cart = cartoes.find((c) => c.id === id);
+  if (!cart) return null;
+  const data = dataDaCompra(b);
+  if (data < cart.desde) return null;
+  const n = Math.max(1, Math.min(48, Math.round(b.parcelas ?? 1)));
+  const primeira = mesDaFatura(data, cart);
+  return { primeira, ultima: addMonths(primeira, n - 1) };
+}
+
+/** "fatura de dezembro" ou, parcelada, "faturas de dezembro a março". */
+export function textoDaFatura(f: { primeira: string; ultima: string }): string {
+  const nome = (k: string) => monthName(k).toLowerCase();
+  return f.primeira === f.ultima ? `fatura de ${nome(f.primeira)}` : `faturas de ${nome(f.primeira)} a ${nome(f.ultima)}`;
 }
 
 /** Distribui as compras no cartão (a partir de `desde`) pelas faturas, já com as parcelas. */

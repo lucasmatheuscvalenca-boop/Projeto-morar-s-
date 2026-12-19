@@ -6,7 +6,8 @@ import {
 import { Copiar } from "./Copiar";
 import { CodigoBoleto } from "@/components/CodigoBoleto";
 import { addMonths, monthName } from "@/lib/dates";
-import { FORMAS, NOME_FORMA, STATUS_GANHO, TIPOS_GANHO, type BillView, type IncomeView } from "@/lib/finance";
+import { faturaDaCompra, FORMAS, NOME_FORMA, STATUS_GANHO, textoDaFatura, TIPOS_GANHO, type BillView, type CartaoCfg, type IncomeView } from "@/lib/finance";
+import { BotaoExcluir } from "./BotaoExcluir";
 import { categorizarCom, todasCategorias, type CatsDaPessoa } from "@/lib/categorias";
 import type { Meta } from "@/lib/plano";
 import { IconCheck } from "./icons";
@@ -128,7 +129,13 @@ function BoletoDaConta({ b }: { b: BillView }) {
   );
 }
 
-export function BillEdit({ b, cartoes = [], cats }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi) */ cartoes?: { id: string; nome: string }[]; /** as categorias e regras da pessoa */ cats?: CatsDaPessoa }) {
+export function BillEdit({ b, cartoes = [], cats }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi e saber em qual fatura cai) */ cartoes?: CartaoCfg[]; /** as categorias e regras da pessoa */ cats?: CatsDaPessoa }) {
+  // compra no cartão paga na fatura de outro mês: apagar ou mudar o valor mexe no livre daquele mês
+  const f = faturaDaCompra(b, cartoes);
+  const outroMes = f && (f.primeira !== b.month || f.ultima !== b.month) ? monthName(f.primeira).toLowerCase() : null;
+  const aviso = f && outroMes
+    ? `Esta compra é paga na ${textoDaFatura(f)}. Se apagar, ${f.primeira === f.ultima ? "essa fatura diminui" : "essas faturas diminuem"} e o livre de ${outroMes} muda. Apagar mesmo?`
+    : null;
   return (
     <>
     <BoletoDaConta b={b} />
@@ -159,10 +166,11 @@ export function BillEdit({ b, cartoes = [], cats }: { b: BillView; /** os cartõ
         )}
         <label className="check full"><input type="checkbox" name="repasse" /> Dinheiro de passagem (era de outra pessoa; não conta como gasto)</label>
         {b.banco && <div className="small muted full">Veio do extrato do {b.banco}.</div>}
+        {f && outroMes && <div className="small muted full">Paga na {textoDaFatura(f)}: mudar ou apagar mexe no livre de {outroMes}.</div>}
       </div>
       <div className="btns">
         <button className="btn primary">Salvar</button>
-        <button className="btn danger" formAction={deleteBillAction}>Excluir</button>
+        <BotaoExcluir formAction={deleteBillAction} aviso={aviso} />
       </div>
     </form>
     </>
