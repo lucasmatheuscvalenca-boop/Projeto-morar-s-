@@ -70,6 +70,12 @@ export interface Usuario {
   versao: number;
   /** Conta nova que ainda não respondeu como recebe: o app pergunta antes de abrir. */
   perguntarRenda?: boolean;
+  /** O dia em que contou como recebe (AAAA-MM-DD; quem respondeu antes de existir isto fica sem). */
+  rendaEm?: string;
+  /** O dia em que o WhatsApp foi ligado (AAAA-MM-DD; quem ligou antes de existir isto fica sem). */
+  zapEm?: string;
+  /** O dia em que quem cuida do app tocou em "Lembrar" de ligar o WhatsApp (some de "Precisa de você" por 3 dias). */
+  lembradoZapEm?: string;
   /** Tem Face ID/digital ativado em algum aparelho (para mostrar o botão na entrada). */
   temPasskey?: boolean;
   /** O WhatsApp da pessoa (só números, com 55): as mensagens desse número vão para os dados dela. */

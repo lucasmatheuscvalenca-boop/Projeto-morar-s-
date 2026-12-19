@@ -105,6 +105,7 @@ export async function definirWhatsapp(id: string, numero: string, numeroDoAdmin:
   if (n && n.length <= 11) n = `55${n}`;
   if (n && (n.length < 12 || n.length > 13)) return "Número inválido. Use o DDD e o número, por exemplo 81 99999-0000.";
   if (n && numeroDoAdmin && sameNumber(n, numeroDoAdmin)) return "Esse número já está com outra pessoa.";
+  const { todayISO } = await import("./dates");
   let erro: string | null = null;
   await mutateDe(ADMIN, (d) => {
     if (n && (d.usuarios ?? []).some((x) => x.id !== id && x.whatsapp && sameNumber(x.whatsapp, n))) {
@@ -113,8 +114,10 @@ export async function definirWhatsapp(id: string, numero: string, numeroDoAdmin:
     }
     const u = d.usuarios?.find((x) => x.id === id);
     if (!u) return;
-    if (n) u.whatsapp = n;
-    else delete u.whatsapp;
+    if (n) {
+      if (!u.whatsapp) u.zapEm = todayISO();
+      u.whatsapp = n;
+    } else delete u.whatsapp;
   });
   return erro;
 }

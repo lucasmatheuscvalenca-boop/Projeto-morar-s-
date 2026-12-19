@@ -605,7 +605,10 @@ export async function salvarComoRecebeAction(_: { erro?: string } | undefined, f
   if (uid !== ADMIN)
     await mutateDe(ADMIN, (d) => {
       const u = (d.usuarios ?? []).find((x) => x.id === uid);
-      if (u) delete u.perguntarRenda;
+      if (u && u.perguntarRenda) {
+        delete u.perguntarRenda;
+        u.rendaEm = todayISO();
+      }
     });
   done();
   redirect("/bem-vindo");

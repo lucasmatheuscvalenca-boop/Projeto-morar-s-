@@ -143,6 +143,17 @@ export async function cortesiaPessoaAction(f: FormData) {
   done();
 }
 
+/** Quem cuida do app tocou em "Lembrar" de ligar o WhatsApp: a pessoa sai de "Precisa de você" por 3 dias. */
+export async function lembreiZapAction(id: string) {
+  await exigirAdmin();
+  const { todayISO } = await import("@/lib/dates");
+  await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === id);
+    if (u && !u.whatsapp) u.lembradoZapEm = todayISO();
+  });
+  done();
+}
+
 export async function criarConviteAction(f: FormData) {
   await exigirAdmin();
   await criarConvite(str(f, "nota"));

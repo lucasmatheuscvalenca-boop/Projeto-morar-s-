@@ -11,12 +11,14 @@ import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
 import { pedidosAbertos, ROTULO_MOTIVO } from "@/lib/suporte";
+import { faltaLigarZap, fraseDosPassos, passosDaPessoa } from "@/lib/passos";
 import { estadoDoApp } from "@/lib/appGeral";
 import { AjIc } from "@/components/AjIc";
 import { Folha } from "@/components/Folha";
 import { Recolhe } from "@/components/Recolhe";
 import { LinhaAjuste } from "@/app/ajustes/LinhaAjuste";
 import { conteudoDoApp } from "./OApp";
+import { LembrarZap } from "./LembrarZap";
 import "../quadros.css";
 
 export const metadata = { title: "Gestão · Meu Banqueiro" };
@@ -27,6 +29,11 @@ const primeiro = (nome: string) => nome.split(" ")[0];
 /** O título da folha de cada parte do app (a linha usa o nome curto). */
 const TITULO_DO_APP = { whatsapp: "WhatsApp do app", claude: "Claude (entende as mensagens)", audio: "Áudio (mensagem de voz)", backup: "Cópias de segurança", saude: "Saúde do app" } as const;
 const zap = (numero: string | undefined, texto: string) => (numero ? `https://wa.me/${numero.replace(/\D/g, "")}?text=${encodeURIComponent(texto)}` : null);
+/** "há 2 dias" sem quebrar no meio. */
+const haDias = (n: number) => (n <= 0 ? "hoje" : n === 1 ? "há\u00a01\u00a0dia" : `há\u00a0${n}\u00a0dias`);
+/** Junta a última palavra com a anterior, para ela não ficar sozinha na linha. */
+const junta = (t: string) => t.replace(/ (\S+)$/, "\u00a0$1");
+const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 export default async function Gestao() {
   if ((await usuarioAtual()) !== ADMIN) redirect("/");
@@ -52,13 +59,15 @@ export default async function Gestao() {
   });
   // liberadas por você nos últimos 3 dias que ainda não ligaram o WhatsApp: falta avisar
   const avisar = vivas.filter((u) => u.acesso?.liberadoEm && u.acesso.liberadoEm >= addDays(hoje, -3) && !u.whatsapp && u.zapPedido && situacao(u, hoje) === "liberado");
-  const urgentes = new Set([...avisar, ...pagaram, ...semPagar, ...esperando, ...venceu, ...estaSemana].map((u) => u.id));
+  // entrou há mais de 1 dia e ainda não ligou o WhatsApp (some por 3 dias depois do Lembrar)
+  const semZap = vivas.filter((u) => !avisar.includes(u) && faltaLigarZap(u, hoje));
+  const urgentes = new Set([...avisar, ...semZap, ...pagaram, ...semPagar, ...esperando, ...venceu, ...estaSemana].map((u) => u.id));
   const certo = todas.filter((u) => !urgentes.has(u.id));
   // o app em si (WhatsApp, Claude, áudio, cópias, saúde): o que estiver com problema também espera por você
   const app = estadoDoApp(doc);
   const problemas = app.filter((i) => i.problema);
   const dentroDoApp = await conteudoDoApp(doc, todas, base);
-  const precisa = pedidos.length + avisar.length + pagaram.length + esperando.length + venceu.length + semPagar.length + problemas.length;
+  const precisa = pedidos.length + avisar.length + semZap.length + pagaram.length + esperando.length + venceu.length + semPagar.length + problemas.length;
   // dia sem pendência: quem é o próximo a vencer
   const proximo = vivas.filter((u) => u.acesso?.ate && u.acesso.ate >= hoje && (u.acesso.status === "teste" || u.acesso.status === "ativa" || u.acesso.status === "cancelada")).sort((a, b) => (a.acesso!.ate! < b.acesso!.ate! ? -1 : 1))[0];
   const nomes = (l: Usuario[]) => { const p = l.map((u) => primeiro(u.nome)); return p.length <= 1 ? p.join("") : p.length <= 5 ? `${p.slice(0, -1).join(", ")} e ${p[p.length - 1]}` : `${p.slice(0, 4).join(", ")} e mais ${p.length - 4}`; };
@@ -67,6 +76,10 @@ export default async function Gestao() {
   const cupons = venda.cupons ?? [];
   const veioDe = (u: Usuario) => deQuemVeio(u, cupons);
   const porCupom = todas.filter((u) => veioDe(u)).length;
+  // os passos de cada pessoa: só se anotou e quantas vezes (nunca o que anotou)
+  const atividades = new Map(await Promise.all(todas.map(async (u) => [u.id, (await readDocDe(u.id).catch(() => null))?.atividade] as const)));
+  const passosDe = (u: Usuario) => passosDaPessoa(u, atividades.get(u.id), hoje);
+  const msgZap = (u: Usuario) => `Oi, ${primeiro(u.nome)}! Aqui é do Meu Banqueiro. Falta só ligar o seu WhatsApp para anotar os gastos por mensagem. Abra este link e toque em Abrir o WhatsApp: ${base}/bem-vindo`;
   const nomeDoDono = (id: string) => (id === ADMIN ? "seu presente" : `presente de ${primeiro((doc.usuarios ?? []).find((x) => x.id === id)?.nome ?? "alguém")}`);
 
   /** As ações de uma pessoa: só as que fazem sentido para a situação dela. O que é raro fica em "Mais opções". */
@@ -79,9 +92,36 @@ export default async function Gestao() {
     const darGratis = Boolean(st) && !conferir && !liberar && st !== "cortesia" && !(st === "ativa" && emDia);
     const pagou = Boolean(st) && !conferir && !liberar && st !== "cortesia";
     const cortesia = Boolean(st) && !conferir && st !== "cortesia";
+    const ps = passosDe(p);
+    const frase = fraseDosPassos(ps, p);
+    // a linha verde vai até o último passo feito em sequência
+    const seguidos = ps.lista.findIndex((x) => !x.feito);
+    const ate = seguidos < 0 ? ps.lista.length : seguidos;
+    // o lembrete do passo que falta (o que já tem botão na linha, como pagar, não repete aqui)
+    const numero = p.whatsapp ?? p.zapPedido;
+    const lembrete = jaTemBotao || ps.bloqueado || !numero ? null
+      : ps.falta === "whatsapp" ? <LembrarZap id={p.id} href={zap(numero, msgZap(p))!} />
+      : ps.falta === "renda" ? cobrar(p, "Lembrar", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. Falta só contar como você recebe, para o app montar o seu mês. É só abrir: ${base}`)
+      : ps.falta === "anotou" ? cobrar(p, "Lembrar", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. Para começar, é só mandar um gasto no WhatsApp do Meu Banqueiro, do jeito que você falaria: mercado 50`)
+      : null;
     return (
       <div className="g-acoes">
-        <div className="muted">Entra com {p.login}{veioDe(p) ? ` · veio pelo ${nomeDoDono(veioDe(p)!)}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}{p.zapPedido && !p.whatsapp ? " · WhatsApp ainda não ligado" : ""}</div>
+        <div className="muted">Entra com {p.login}{veioDe(p) ? ` · veio pelo ${nomeDoDono(veioDe(p)!)}` : ""} · desde {new Date(p.criadoEm).toLocaleDateString("pt-BR", { timeZone: "America/Recife" })}</div>
+        <div className="ps">
+          <div className="ps-trilha" role="list" aria-label="Os passos">
+            <span className="ps-fio" style={{ width: `${Math.max(0, ate - 1) * 20}%` }} aria-hidden />
+            {ps.lista.map((x) => {
+              const est = x.feito ? "ps-ok" : x.chave === ps.falta && frase.tom === "falta" ? "ps-ag" : "";
+              return (
+                <div key={x.chave} role="listitem" className={`ps-p ${est}`} title={x.em ? `${x.nome}: ${dm(x.em)}` : undefined}>
+                  <i aria-hidden>{x.feito ? "✓" : est ? "!" : ""}</i>
+                  <small>{x.nome}<span className="sr-only">{x.feito ? ": feito" : ": falta"}</span></small>
+                </div>
+              );
+            })}
+          </div>
+          <div className="ps-prox"><span className={`ps-${frase.tom}`}>{frase.texto}</span>{lembrete}</div>
+        </div>
         {p.acesso && (
           <div className="g-botoes">
             {conferir && !jaTemBotao && <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="btn small">Conferi o pagamento, liberar</button></form>}
@@ -92,7 +132,7 @@ export default async function Gestao() {
           </div>
         )}
         <details className="g-avancado">
-          <summary>Mais opções: senha, WhatsApp, desativar, apagar</summary>
+          <summary>Mais opções: senha, WhatsApp, desativar,{"\u00a0"}apagar</summary>
           <div className="stack" style={{ gap: 14, marginTop: 10 }}>
             <div data-manter><SenhaPessoaForm id={p.id} /></div>
             <div data-manter><WhatsappPessoaForm id={p.id} numero={p.whatsapp ?? ""} /></div>
@@ -112,10 +152,10 @@ export default async function Gestao() {
     );
   };
   /** Uma pessoa numa linha: o nome, a situação e (quando cabe) o botão pronto. Tocar no nome abre as ações dela numa folha. */
-  const linha = (p: Usuario, botao?: React.ReactNode) => (
+  const linha = (p: Usuario, botao?: React.ReactNode, sub?: React.ReactNode) => (
     <div key={p.id} className="gs-pessoa">
       <Folha titulo={p.nome} className="gs-quem" gatilho={<>
-        <span className="g-quem"><b>{p.nome}</b><small>{p.acesso ? resumoDoAcesso(p, hoje) : "sem prazo"}{p.ativo ? "" : " · desativada"}{usouMuito(p) ? " · usou muito o assistente" : ""}{avisar.includes(p) ? " · liberada, falta avisar" : ""}</small></span>
+        <span className="g-quem"><b>{p.nome}</b><small>{sub ?? <>{p.acesso ? junta(resumoDoAcesso(p, hoje)) : "sem prazo"}{p.ativo ? "" : " · desativada"}{usouMuito(p) ? " · usou muito o assistente" : ""}{avisar.includes(p) ? " · liberada, falta avisar" : ""}</>}</small></span>
         {!botao && <i className="g-seta" aria-hidden>›</i>}
       </>}>
         {acoes(p, Boolean(botao))}
@@ -147,11 +187,12 @@ export default async function Gestao() {
               <div className="qd-cartao gs-lista">
                 {pedidos.map((p) => (
                   <Link key={p.id} href={`/gestao/suporte/${p.id}`} className="gs-pessoa">
-                    <span className="g-quem"><b>{p.nome}</b><small>suporte: {ROTULO_MOTIVO[p.motivo].toLowerCase()}</small></span>
+                    <span className="g-quem"><b>{p.nome}</b><small>suporte: {junta(ROTULO_MOTIVO[p.motivo].toLowerCase())}</small></span>
                     <span className="g-chip">Responder</span>
                   </Link>
                 ))}
                 {avisar.map((p) => linha(p, cobrar(p, "Avisar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso foi liberado. É só entrar para começar: ${base}/login`)))}
+                {semZap.map((p) => linha(p, <LembrarZap id={p.id} href={zap(p.zapPedido, msgZap(p))!} />, <>entrou {haDias(passosDe(p).diasDeConta)}, <em className="gs-falta">{"falta\u00a0ligar\u00a0o\u00a0WhatsApp"}</em></>))}
                 {pagaram.map((p) => linha(p, <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Conferi, liberar</button></form>))}
                 {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
                 {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}
@@ -159,7 +200,7 @@ export default async function Gestao() {
                 {/* <a> comum: a âncora abre a folha da parte do app, no quadro "O app" desta tela */}
                 {problemas.map((i) => (
                   <a key={i.id} href={`#${i.id}`} className="gs-pessoa">
-                    <span className="g-quem"><b>O app</b><small>{i.problema}</small></span>
+                    <span className="g-quem"><b>O app</b><small>{junta(i.problema ?? "")}</small></span>
                     <span className="g-chip">Ver</span>
                   </a>
                 ))}

@@ -113,7 +113,7 @@ await comUsuario(ids.gabi, () => mutate((d) => {
 }));
 // mais quatro pessoas (tudo inventado), para a auditoria passar por 13 contas com jeitos diferentes:
 // Ivo pediu e espera a liberação; Júlia usa muito (muitos gastos, cartão, parcelas); Lara tem nome comprido,
-// valores enormes e cancelou (vale até o fim do período); Otto chegou agora pelo link de presente, sem nada anotado
+// valores enormes e cancelou (vale até o fim do período); Otto chegou há 3 dias por convite, sem WhatsApp e sem nada anotado
 if (!calmo) {
   const mais: [string, string, any][] = [
     ["Ivo Santos", "ivo", { status: "aguardando" }],
@@ -129,8 +129,10 @@ if (!calmo) {
     await mutateDe(ADMIN, (d) => {
       const u = d.usuarios!.find((x) => x.id === r.usuario!.id)!;
       u.acesso = { desde: new Date().toISOString(), origem: "site", ...a };
-      u.whatsapp = login === "ivo" ? undefined : `55119${String(20000000 + Object.keys(ids).length * 1111)}`;
-      u.criadoEm = login === "otto" ? new Date().toISOString() : "2026-10-02T12:00:00.000Z";
+      // Otto entrou há 3 dias e ainda não ligou o WhatsApp (aparece em "falta ligar o WhatsApp" na Gestão)
+      u.whatsapp = login === "ivo" || login === "otto" ? undefined : `55119${String(20000000 + Object.keys(ids).length * 1111)}`;
+      if (login === "otto") { u.zapPedido = "5511900000012"; u.rendaEm = addDays(hoje, -3); }
+      u.criadoEm = login === "otto" ? `${addDays(hoje, -3)}T15:00:00.000Z` : "2026-10-02T12:00:00.000Z";
     });
   }
   // Júlia: o mês do exemplo e mais 36 gastos de dezembro, metade no cartão, com nomes compridos
@@ -185,6 +187,10 @@ if (!calmo) {
   await comUsuario(ids.lara, () => mutate(boleto("IPTU do apartamento", 1234567.89, "34191790010104351004791020150008612345678900000", 20)));
   await comUsuario(ids.julia, () => mutate(boleto("Conta de luz", 890, "816900000083900012342029702100000000000000000000", 9)));
 }
+// os passos na Gestão: a Gabi anotando nesta semana (só a contagem, como na conta de verdade)
+await comUsuario(ids.gabi, () => mutate((d) => {
+  d.atividade = { dias: { ...d.atividade.dias, [addDays(hoje, -20)]: 2, [addDays(hoje, -6)]: 3, [addDays(hoje, -2)]: 5, [hoje]: 4 }, ultima: new Date().toISOString() };
+}));
 console.log(Object.keys(ids).join(", "));
 
 })();

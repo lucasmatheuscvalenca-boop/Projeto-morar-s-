@@ -448,6 +448,7 @@ export async function ligarZapPorCodigo(de: string, texto: string, numeroDoAdmin
     if (!u.zapPedido || !sameNumber(de, u.zapPedido)) return null;
     if ((d.usuarios ?? []).some((x) => x.id !== u.id && x.whatsapp && sameNumber(x.whatsapp, de))) return null;
     u.whatsapp = de.replace(/\D/g, "");
+    u.zapEm = hoje;
     delete u.zapCodigo;
     return { ...u };
   });
