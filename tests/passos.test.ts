@@ -2,7 +2,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { addDays } from "../src/lib/dates";
-import { fraseDosPassos, paradaNoPasso, passosDaPessoa } from "../src/lib/passos";
+import { fraseDosPassos, paradaNoPasso, passosDaPessoa, telaPeloAviso } from "../src/lib/passos";
 import type { Doc, Usuario } from "../src/lib/store";
 
 const HOJE = "2026-12-19";
@@ -24,7 +24,8 @@ describe("passos da pessoa", () => {
   });
 
   test("contou a renda e falta pôr o app na tela", () => {
-    const u = pessoa({ rendaEm: "2026-12-17", zapPedido: "5511900000001", acesso: teste() });
+    // conta de hoje: o app já anota o "Na tela" desde que ela existe, então a falta vale
+    const u = pessoa({ criadoEm: "2026-12-19T13:00:00.000Z", rendaEm: "2026-12-19", zapPedido: "5511900000001", acesso: teste() });
     const p = passosDaPessoa(u, { dias: {} }, HOJE);
     assert.equal(estados(u), "✓✓····");
     assert.equal(p.falta, "tela");
@@ -126,11 +127,17 @@ describe("parou num passo (Precisa de você)", () => {
     assert.equal(paradaNoPasso(nova, { dias: {} }, "2026-12-23"), null, "fez a renda ontem: ainda está andando");
     assert.deepEqual(paradaNoPasso(nova, { dias: {} }, "2026-12-24"), { chave: "tela", dias: 2 });
   });
-  test("na tela, conta de antes de o app anotar isso: só conta a partir de 19/12", () => {
+  test("conta de antes de o app anotar o 'Na tela': nunca para na tela, conta o passo seguinte", () => {
     const antiga = pessoa({ zapPedido: "5511900000001", rendaEm: "2026-12-17", acesso: teste() });
-    assert.equal(paradaNoPasso(antiga, { dias: {} }, HOJE), null, "no dia em que começou a anotar, ninguém está parado na tela");
-    assert.equal(paradaNoPasso(antiga, { dias: {} }, "2026-12-20"), null);
-    assert.deepEqual(paradaNoPasso(antiga, { dias: {} }, "2026-12-21"), { chave: "tela", dias: 2 });
+    // sem marca não quer dizer sem o app: o que falta de verdade é o WhatsApp
+    assert.deepEqual(paradaNoPasso(antiga, { dias: {} }, HOJE), { chave: "whatsapp", dias: 2 });
+    assert.deepEqual(paradaNoPasso(antiga, { dias: {} }, "2026-12-25"), { chave: "whatsapp", dias: 8 });
+  });
+  test("conta nova sem a marca, depois de 19/12: para na tela", () => {
+    const nova = pessoa({ criadoEm: "2026-12-20T15:00:00.000Z", zapPedido: "5511900000001", rendaEm: "2026-12-20", acesso: { status: "teste", desde: "2026-12-20T15:00:00.000Z", ate: "2027-01-20", origem: "site" } });
+    assert.deepEqual(paradaNoPasso(nova, { dias: {} }, "2026-12-22"), { chave: "tela", dias: 2 });
+    // um aviso ligado no iPhone prova que o app está lá
+    assert.equal(paradaNoPasso(nova, { dias: {} }, "2026-12-22", "2026-12-20")?.chave, "whatsapp");
   });
   test("quem fez um passo ontem ainda está andando: não é parada", () => {
     assert.equal(paradaNoPasso(pessoa({ ...base, naTelaEm: "2026-12-18" }), { dias: {} }, HOJE), null);
@@ -157,5 +164,64 @@ describe("parou num passo (Precisa de você)", () => {
     assert.equal(paradaNoPasso(pessoa({ ...base, lembradoZapEm: "2026-12-19" }), undefined, HOJE), null);
     assert.equal(paradaNoPasso(pessoa({ ...base, lembradoZapEm: "2026-12-17" }), undefined, HOJE), null);
     assert.equal(paradaNoPasso(pessoa({ ...base, lembradoZapEm: "2026-12-16" }), undefined, HOJE)?.chave, "whatsapp");
+  });
+});
+
+describe("o 'Na tela' de quem já tinha o app antes de 19/12", () => {
+  // como a Maria Clara: conta de 29/11, sem prazo, WhatsApp ligado, anotando; o app só passou a anotar o "Na tela" em 19/12
+  const antiga = pessoa({ criadoEm: "2026-11-29T15:00:00.000Z", whatsapp: "5511900000001" });
+  const usando = ativ({ "2026-12-18": 3, "2026-12-19": 2 });
+  test("sem marca e sem aviso no iPhone: nem feito nem faltando, não vai para Precisa de você", () => {
+    const p = passosDaPessoa(antiga, usando, HOJE);
+    assert.equal(p.lista[2].feito, false);
+    assert.equal(p.lista[2].incerto, true);
+    assert.equal(p.telaIncerta, true);
+    assert.equal(p.falta, undefined);
+    assert.equal(fraseDosPassos(p, antiga).texto, "Usando: anotou 5 vezes nesta semana");
+    assert.equal(paradaNoPasso(antiga, usando, HOJE), null);
+    assert.equal(paradaNoPasso(antiga, usando, "2026-12-26"), null);
+  });
+  test("abriu pelo ícone: fica feito, com o dia", () => {
+    const p = passosDaPessoa({ ...antiga, naTelaEm: "2026-12-19" }, usando, HOJE);
+    assert.equal(p.lista[2].feito, true);
+    assert.equal(p.lista[2].em, "2026-12-19");
+    assert.equal(p.telaIncerta, false);
+  });
+  test("aviso ligado no iPhone: fica feito desde o dia do aviso", () => {
+    const p = passosDaPessoa(antiga, usando, HOJE, "2026-12-01");
+    assert.equal(p.lista[2].feito, true);
+    assert.equal(p.lista[2].em, "2026-12-01");
+    assert.equal(p.telaIncerta, false);
+  });
+  test("conta nova sem a marca continua faltando (o app anota desde que ela existe)", () => {
+    const nova = pessoa({ criadoEm: "2026-12-20T15:00:00.000Z", whatsapp: "5511900000001", acesso: teste() });
+    const p = passosDaPessoa(nova, undefined, "2026-12-21");
+    assert.equal(p.lista[2].incerto, undefined);
+    assert.equal(p.falta, "tela");
+  });
+});
+
+describe("aviso que prova o app na tela", () => {
+  const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+  const ipad = "Mozilla/5.0 (iPad; CPU OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
+  const android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+  const apple = "https://web.push.apple.com/QExemplo";
+  const sub = (endpoint: string, userAgent: string | null, createdAt: string) => ({ endpoint, userAgent, createdAt });
+  test("iPhone ou iPad com aviso da Apple: prova, com o dia no fuso do app", () => {
+    assert.equal(telaPeloAviso([sub(apple, iphone, "2026-12-05T15:00:00.000Z")]), "2026-12-05");
+    assert.equal(telaPeloAviso([sub(apple, ipad, "2026-12-06T01:30:00.000Z")]), "2026-12-05", "1h30 em Londres ainda é dia 5 aqui");
+  });
+  test("o primeiro aparelho é o que vale", () => {
+    assert.equal(telaPeloAviso([sub(apple, iphone, "2026-12-09T15:00:00.000Z"), sub(apple, ipad, "2026-12-02T15:00:00.000Z")]), "2026-12-02");
+  });
+  test("Android, computador e Mac não provam (lá o aviso liga no navegador)", () => {
+    assert.equal(telaPeloAviso([sub("https://fcm.googleapis.com/fcm/send/abc", android, "2026-12-05T15:00:00.000Z")]), undefined);
+    assert.equal(telaPeloAviso([sub(apple, mac, "2026-12-05T15:00:00.000Z")]), undefined);
+    assert.equal(telaPeloAviso([sub("https://exemplo.com/push.apple.com", iphone, "2026-12-05T15:00:00.000Z")]), undefined, "o endereço tem de ser da Apple");
+    assert.equal(telaPeloAviso([sub("não é endereço", iphone, "2026-12-05T15:00:00.000Z")]), undefined);
+    assert.equal(telaPeloAviso([sub(apple, null, "2026-12-05T15:00:00.000Z")]), undefined);
+    assert.equal(telaPeloAviso(undefined), undefined);
+    assert.equal(telaPeloAviso([]), undefined);
   });
 });

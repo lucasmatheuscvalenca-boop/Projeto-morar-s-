@@ -11,7 +11,7 @@ import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
 import { pedidosAbertos, ROTULO_MOTIVO } from "@/lib/suporte";
-import { fraseDosPassos, paradaNoPasso, passosDaPessoa, type ChaveDoPasso } from "@/lib/passos";
+import { fraseDosPassos, paradaNoPasso, passosDaPessoa, telaPeloAviso, type ChaveDoPasso } from "@/lib/passos";
 import { estadoDoApp } from "@/lib/appGeral";
 import { AjIc } from "@/components/AjIc";
 import { Folha } from "@/components/Folha";
@@ -60,11 +60,14 @@ export default async function Gestao() {
   // liberadas por você nos últimos 3 dias que ainda não ligaram o WhatsApp: falta avisar
   const avisar = vivas.filter((u) => u.acesso?.liberadoEm && u.acesso.liberadoEm >= addDays(hoje, -3) && !u.whatsapp && u.zapPedido && situacao(u, hoje) === "liberado");
   // os passos de cada pessoa: só se anotou e quantas vezes (nunca o que anotou)
-  const atividades = new Map(await Promise.all(todas.map(async (u) => [u.id, (await readDocDe(u.id).catch(() => null))?.atividade] as const)));
+  // e se o app está na tela: um aviso ligado no iPhone ou iPad prova (só o aparelho, nunca os dados)
+  const dosDocs = await Promise.all(todas.map(async (u) => [u.id, await readDocDe(u.id).catch(() => null)] as const));
+  const atividades = new Map(dosDocs.map(([id, d]) => [id, d?.atividade] as const));
+  const telas = new Map(dosDocs.map(([id, d]) => [id, telaPeloAviso(d?.push)] as const));
   // entrou há mais de 1 dia e parou num passo (some por 3 dias depois do Lembrar)
   const parados = vivas.flatMap((u) => {
     // quem já tem uma linha (pedido de suporte, avisar) não ganha outra: uma pessoa, uma linha
-    const pp = avisar.includes(u) || pedidos.some((p) => p.uid === u.id) ? null : paradaNoPasso(u, atividades.get(u.id), hoje);
+    const pp = avisar.includes(u) || pedidos.some((p) => p.uid === u.id) ? null : paradaNoPasso(u, atividades.get(u.id), hoje, telas.get(u.id));
     return pp ? [{ u, ...pp }] : [];
   });
   const semZap = parados.map((x) => x.u);
@@ -83,7 +86,7 @@ export default async function Gestao() {
   const cupons = venda.cupons ?? [];
   const veioDe = (u: Usuario) => deQuemVeio(u, cupons);
   const porCupom = todas.filter((u) => veioDe(u)).length;
-  const passosDe = (u: Usuario) => passosDaPessoa(u, atividades.get(u.id), hoje);
+  const passosDe = (u: Usuario) => passosDaPessoa(u, atividades.get(u.id), hoje, telas.get(u.id));
   /** A mensagem do Lembrar (do seu WhatsApp), com o texto do passo em que a pessoa parou. */
   const msgDoPasso = (u: Usuario, chave: ChaveDoPasso): string | null => {
     const oi = `Oi, ${primeiro(u.nome)}! Aqui é do Meu Banqueiro.`;
@@ -121,7 +124,7 @@ export default async function Gestao() {
     const ps = passosDe(p);
     const frase = fraseDosPassos(ps, p);
     // a linha verde vai até o último passo feito em sequência
-    const seguidos = ps.lista.findIndex((x) => !x.feito);
+    const seguidos = ps.lista.findIndex((x) => !x.feito && !x.incerto);
     const ate = seguidos < 0 ? ps.lista.length : seguidos;
     // o lembrete do passo que falta (o que já tem botão na linha, como pagar, não repete aqui)
     const numero = p.whatsapp ?? p.zapPedido;
@@ -133,16 +136,17 @@ export default async function Gestao() {
           <div className="ps-trilha" role="list" aria-label="Os passos">
             <span className="ps-fio" style={{ width: `${(Math.max(0, ate - 1) * 100) / ps.lista.length}%` }} aria-hidden />
             {ps.lista.map((x) => {
-              const est = x.feito ? "ps-ok" : x.chave === ps.falta && frase.tom === "falta" ? "ps-ag" : "";
+              const est = x.feito ? "ps-ok" : x.chave === ps.falta && frase.tom === "falta" ? "ps-ag" : x.incerto ? "ps-inc" : "";
               return (
                 <div key={x.chave} role="listitem" className={`ps-p ${est}`} title={x.em ? `${x.nome}: ${dm(x.em)}` : undefined}>
-                  <i aria-hidden>{x.feito ? "✓" : est ? "!" : ""}</i>
-                  <small>{x.nome}<span className="sr-only">{x.feito ? ": feito" : ": falta"}</span></small>
+                  <i aria-hidden>{x.feito ? "✓" : est === "ps-ag" ? "!" : ""}</i>
+                  <small>{x.nome}<span className="sr-only">{x.feito ? ": feito" : x.incerto ? ": ainda não se sabe" : ": falta"}</span></small>
                 </div>
               );
             })}
           </div>
           <div className="ps-prox"><span className={`ps-${frase.tom}`}>{frase.texto}</span>{lembrete}</div>
+          {ps.telaIncerta && <p className="ps-nota">Na tela: marca sozinho na próxima vez que o app for aberto pelo{"\u00a0"}ícone.</p>}
         </div>
         {p.acesso && (
           <div className="g-botoes">
