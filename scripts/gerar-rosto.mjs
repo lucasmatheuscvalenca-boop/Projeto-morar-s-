@@ -78,7 +78,17 @@ const GRAFITE = "#121216";
 const AURORA = "#14A091";
 const AURORA_CLARA = "#3CCFB8";
 const MENTA = "#A9F0DD";
-const icone = (r) => `<rect width="100" height="100" rx="${r}" fill="${GRAFITE}"/>` + rosto("#FFFFFF", AURORA_CLARA);
+// O fundo do ícone (o da página de ideias, escolhido em 19/12): grafite com um brilho verde-água no alto à direita
+// e um azul embaixo à esquerda. É o mesmo desenho do CSS de lá: radial-gradient(80% 70% at 85% 8%, ...) e (75% 70% at 8% 100%, ...).
+const BRILHOS =
+  `<defs>` +
+  `<radialGradient id="mb-b1" gradientUnits="userSpaceOnUse" cx="85" cy="8" r="80" gradientTransform="translate(85 8) scale(1 0.875) translate(-85 -8)"><stop offset="0" stop-color="#3CCFB8" stop-opacity="0.38"/><stop offset="0.62" stop-color="#3CCFB8" stop-opacity="0"/></radialGradient>` +
+  `<radialGradient id="mb-b2" gradientUnits="userSpaceOnUse" cx="8" cy="100" r="75" gradientTransform="translate(8 100) scale(1 0.9333) translate(-8 -100)"><stop offset="0" stop-color="#1F5E9C" stop-opacity="0.5"/><stop offset="0.66" stop-color="#1F5E9C" stop-opacity="0"/></radialGradient>` +
+  `</defs>`;
+const fundo = (r, cor) =>
+  `<rect width="100" height="100" rx="${r}" fill="${cor}"/>` +
+  `<rect width="100" height="100" rx="${r}" fill="url(#mb-b1)"/><rect width="100" height="100" rx="${r}" fill="url(#mb-b2)"/>`;
+const icone = (r) => BRILHOS + fundo(r, GRAFITE) + rosto("#FFFFFF", AURORA_CLARA);
 const logo = (c70, c30, tinta) => `<g transform="scale(${ESCALA})">${rosto(c70, c30)}</g><path d="${NOME}" fill="${tinta}"/>`;
 
 const pasta = raiz + "public/marca/";
@@ -90,11 +100,13 @@ fs.writeFileSync(pasta + "logo-claro.svg", svg(VB_LOGO, logo(GRAFITE, AURORA, GR
 fs.writeFileSync(pasta + "logo-escuro.svg", svg(VB_LOGO, logo("#FFFFFF", AURORA_CLARA, "#FFFFFF")));
 fs.writeFileSync(pasta + "logo-branco.svg", svg(VB_LOGO, logo("#FFFFFF", MENTA, "#FFFFFF")));
 
-// o molde dos ícones PNG: __C70__ pinta o anel e os olhos, __C30__ o sorriso
+// o molde dos ícones PNG: __C70__ pinta o anel e os olhos, __C30__ o sorriso; __BRILHO__ liga (1) ou desliga (0) o brilho do fundo
 const molde = `<!doctype html><html><body style="margin:0;background:transparent">
 <!-- Ícone do Meu Banqueiro: o anel que sorri (gerado por scripts/gerar-rosto.mjs; os PNG saem de scripts/gerar-icones.mjs). -->
 <svg id="s" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <g opacity="__BRILHO__">${BRILHOS}</g>
   <rect width="100" height="100" rx="__R__" fill="__FUNDO__"/>
+  <g opacity="__BRILHO__"><rect width="100" height="100" rx="__R__" fill="url(#mb-b1)"/><rect width="100" height="100" rx="__R__" fill="url(#mb-b2)"/></g>
   <g transform="translate(50 50) scale(__S__) translate(-50 -50)">
     <g fill="none" stroke-width="${TRACO}" stroke-linecap="round"><path d="${feliz.corpo}" stroke="__C70__"/><path d="${feliz.sorriso}" stroke="__C30__"/></g>
     ${feliz.olhos.map((o) => `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="${o.w / 2}" fill="__C70__"/>`).join("\n    ")}
