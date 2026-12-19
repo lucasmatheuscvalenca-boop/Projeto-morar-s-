@@ -43,6 +43,9 @@ describe("os avisos do começo", () => {
     assert.equal(diaDaChegada(CRIADA, "2026-12-12"), 0);
     assert.equal(diaDaChegada(CRIADA, "2026-12-13"), 1);
     assert.equal(diaDaChegada(CRIADA, "2026-12-19"), 7);
+    // cadastro às 22h de Recife (01h do dia seguinte em UTC): ainda é o dia do cadastro
+    assert.equal(diaDaChegada("2026-12-21T01:00:00.000Z", "2026-12-20"), 0);
+    assert.equal(diaDaChegada("2026-12-21T01:00:00.000Z", "2026-12-21"), 1);
   });
 
   test("só nos dias 1 (10h), 2 (18h), 4 (10h) e 7 (18h)", () => {
@@ -90,4 +93,12 @@ describe("os avisos do começo", () => {
       assert.match(a.url, /^\//);
     }
   });
+});
+
+test("diaLocal: horário em UTC vira o dia de São Paulo; texto estranho não quebra", async () => {
+  const { diaLocal } = await import("../src/lib/dates");
+  assert.equal(diaLocal("2026-12-01T01:30:00.000Z"), "2026-11-30");
+  assert.equal(diaLocal("2026-12-01T12:00:00.000Z"), "2026-12-01");
+  assert.equal(diaLocal("2026-12-01"), "2026-12-01");
+  assert.equal(diaLocal("não é data nenhuma"), "não é data");
 });

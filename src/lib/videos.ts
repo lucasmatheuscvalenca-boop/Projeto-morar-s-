@@ -2,6 +2,7 @@
 // aquele assunto, ou quando ela pede ("como anoto a fatura do cartão?", "vídeos"). No máximo um por dia.
 import type { Intent } from "./parser";
 import { fold } from "./text";
+import { diaLocal } from "./dates";
 
 export interface VideoCurto {
   id: string;
@@ -79,7 +80,7 @@ export function videoDaVez(
   hoje: string,
   trava: { semDicas?: boolean; apresentacaoEm?: string } = {},
 ): { id: string; estado: EstadoVideos } | null {
-  if (trava.semDicas || trava.apresentacaoEm?.slice(0, 10) === hoje) return null;
+  if (trava.semDicas || (trava.apresentacaoEm && diaLocal(trava.apresentacaoEm) === hoje)) return null;
   const vistos = estado?.vistos ?? [];
   if (estado?.dia === hoje) return null;
   const id = assuntoDoUso(uso);

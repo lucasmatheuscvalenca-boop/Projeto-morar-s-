@@ -45,7 +45,7 @@ export default async function Termos() {
         <ul>
           <li>As contas dependem do que você informa. Confira os números antes de tomar decisões importantes.</li>
           <li>A leitura de mensagens, áudios e fotos é feita com inteligência artificial e pode errar. Você sempre pode corrigir ou apagar um lançamento.</li>
-          <li>O serviço pode ficar fora do ar por pouco tempo para manutenção ou por falha de terceiros (WhatsApp, hospedagem).</li>
+          <li>O serviço pode ficar fora do ar por pouco tempo para manutenção ou por falha de terceiros (WhatsApp,{"\u00a0"}hospedagem).</li>
         </ul>
 
         <h2>Uso correto</h2>

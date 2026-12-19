@@ -23,13 +23,24 @@ export async function confereSenha(senha: string, reg: { salt: string; hash: str
 
 export const normalizaLogin = (s: string) => s.trim().toLowerCase();
 
-/** Acha a pessoa ativa pelo usuário e confere a senha. */
-export async function entrarComSenha(login: string, senha: string): Promise<Usuario | null> {
+/** A pessoa que esse login (usuário ou WhatsApp, em qualquer formato) abre. */
+async function acharPeloLogin(login: string): Promise<Usuario | undefined> {
   const l = normalizaLogin(login);
   // quem se cadastrou pelo site entra com o número do WhatsApp (com ou sem DDI, com ou sem o 9)
   const tel = /^[\d\s()+.-]{10,20}$/.test(l) ? l.replace(/\D/g, "") : "";
   const { sameNumber, normalizeBR } = await import("./whatsapp");
-  const u = ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.ativo && (x.login === l || (tel !== "" && /^\d{12,13}$/.test(x.login) && sameNumber(x.login, normalizeBR(tel)))));
+  return ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.ativo && (x.login === l || (tel !== "" && /^\d{12,13}$/.test(x.login) && sameNumber(x.login, normalizeBR(tel)))));
+}
+
+/** A chave do limite de erros de senha de cada conta (o mesmo número escrito de outro jeito cai na mesma chave). */
+export async function chaveDaConta(login: string): Promise<string> {
+  const u = await acharPeloLogin(login);
+  return `conta:${u ? u.id : normalizaLogin(login).replace(/\D/g, "") || normalizaLogin(login)}`;
+}
+
+/** Acha a pessoa ativa pelo usuário e confere a senha. */
+export async function entrarComSenha(login: string, senha: string): Promise<Usuario | null> {
+  const u = await acharPeloLogin(login);
   // confere mesmo sem achar, para não revelar pelo tempo de resposta se o usuário existe
   const ok = await confereSenha(senha, u?.senha ?? { salt: "AAAAAAAAAAAAAAAAAAAAAA==", hash: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" });
   return u && ok ? u : null;

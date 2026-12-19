@@ -16,7 +16,7 @@ const MOMENTOS: Momento[] = [
     falas: [
       { de: "eu", corpo: "quanto dá pra gastar hoje?" },
       { de: "ele", corpo: <>Bom dia! Hoje dá <b>R$ 84</b>.<br />Até o fim do mês são <b>R$ 1.680</b> livres.</> },
-      { de: "ele", corpo: <>As contas do mês já estão separadas, e os <b>R$ 1.260</b> de guardar também.</> },
+      { de: "ele", corpo: <>As contas do mês já estão separadas, e os <b>R$ 1.260</b> de guardar{"\u00a0"}também.</> },
     ],
   },
   {

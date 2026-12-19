@@ -57,6 +57,9 @@ div.qd-linha { cursor: default; }
 .gs-nums div { min-width: 0; padding: 9px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.14); }
 .gs-nums small { display: block; font-size: 12px; color: var(--faixa-ink, #fff); white-space: nowrap; }
 .gs-nums b { display: block; margin-top: 2px; font-size: 16px; font-weight: 600; color: var(--faixa-ink, #fff); white-space: nowrap; }
+/* Quem trouxe quem: rótulos mais compridos ("Sem presente"), as colunas seguem o texto; no celular estreito, 2 por linha */
+.qt-nums { grid-template-columns: repeat(4, auto); }
+@media (max-width: 380px) { .qt-nums { grid-template-columns: 1fr 1fr; } }
 .gs, .gs-col { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .gs-pessoa { position: relative; display: flex; align-items: center; gap: 12px; min-height: 60px; color: inherit; text-decoration: none; }
 a.gs-pessoa { padding: 10px 0; justify-content: space-between; }

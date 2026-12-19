@@ -1,6 +1,6 @@
 // Quem trouxe quem: cada pessoa que entrou por um presente, quem deu, e como cada uma está hoje.
 // Só quem cuida do app vê os nomes. A própria pessoa vê só quantas entraram pelo presente dela.
-import { addDays } from "./dates";
+import { addDays, diaLocal } from "./dates";
 import { deQuemVeio, situacao } from "./acesso";
 import { ADMIN, type Cupom, type Usuario } from "./store";
 
@@ -87,7 +87,7 @@ const ORDEM: Estado[] = ["pagando", "usando", "nova", "venceu", "parou"];
 
 function caminhoDe(trazidas: Trazida[], abertos: number): Caminho {
   const criaram = trazidas.length;
-  const antes = trazidas.some((t) => t.u.criadoEm.slice(0, 10) < ABERTURAS_DESDE);
+  const antes = trazidas.some((t) => diaLocal(t.u.criadoEm) < ABERTURAS_DESDE);
   return {
     abriram: Math.max(abertos, criaram),
     criaram,

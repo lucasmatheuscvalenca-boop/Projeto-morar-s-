@@ -96,7 +96,7 @@ export async function rodarRetro(opts: { hoje?: string; hora?: number; simular?:
     });
   const foi: string[] = [];
   if (!doc.sent.includes(kPush) && (await pegar(kPush))) {
-    if ((await pushAll({ title: `Seu ${ano} no Meu Banqueiro`, body: `${tituloRetro(r)}. Toque para ver o seu ano.`, url: "/api/cartao-retro", tag: "retro" }).catch(() => 0)) > 0) foi.push("notificação");
+    if ((await pushAll({ title: `Seu ${ano} no Meu Banqueiro`, body: `${tituloRetro(r)}. Toque para ver o seu ano.`, url: "/retro", tag: "retro" }).catch(() => 0)) > 0) foi.push("notificação");
     else await soltar(kPush);
   }
   if (!doc.sent.includes(kZap) && Boolean(doc.whatsapp?.waId) && janelaAberta(doc) && (await pegar(kZap))) {

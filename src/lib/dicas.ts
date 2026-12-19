@@ -5,6 +5,7 @@ import type { BotaoConversa } from "./cartaoConversa";
 import { botaoDe, botaoPasso, botoesComDica } from "./descobrir";
 import type { Intent } from "./parser";
 import { fold, semPalavraSozinha } from "./text";
+import { diaLocal } from "./dates";
 
 export interface EstadoDicas {
   vistas: string[];
@@ -228,7 +229,7 @@ export function usosDaMensagem(m: MomentoDaDica): string[] {
  */
 export function comDiaDeUso(estado: EstadoDicas | undefined, hoje: string, conversa: { de: string; at: string }[] = []): EstadoDicas | undefined {
   const e = estado ?? { vistas: [] };
-  const conhecidos = e.diasDeUso ?? [...new Set(conversa.filter((m) => m.de === "voce" && typeof m.at === "string").map((m) => m.at.slice(0, 10)))].filter((d) => d < hoje).sort();
+  const conhecidos = e.diasDeUso ?? [...new Set(conversa.filter((m) => m.de === "voce" && typeof m.at === "string").map((m) => diaLocal(m.at)))].filter((d) => d < hoje).sort();
   const cheio = conhecidos.length > DIAS_COM_DICA;
   if (conhecidos.includes(hoje) || cheio) return e.diasDeUso ? estado : { ...e, diasDeUso: conhecidos.slice(-(DIAS_COM_DICA + 1)) };
   return { ...e, diasDeUso: [...conhecidos, hoje].slice(-(DIAS_COM_DICA + 1)) };

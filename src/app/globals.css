@@ -115,7 +115,11 @@ body {
   font: 16px/1.4 var(--font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* nenhuma palavra sozinha na última linha (regra do Lucas; a auditoria mede desde 19/12) */
+  text-wrap: pretty;
 }
+/* títulos e textos de duas linhas curtas: as linhas do mesmo tamanho ("Lara, escolha / como continuar.") */
+h1, h2, h3, .a-h, .a-line > span:first-child, .rel-tab td, .folha-topo b, .sl-n, .a-tr .nome, .aviso-linha .al-txt, .g-quem b { text-wrap: balance; }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }

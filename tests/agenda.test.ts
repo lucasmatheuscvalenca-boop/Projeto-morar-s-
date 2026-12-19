@@ -149,3 +149,16 @@ test("compromisso bem cedo: o aviso do dia sai às 21h da véspera", async () =>
   assert.match(avisosDevidos(oito, "2026-12-15", 21 * 60 + 5, [])[0].corpo, /de novo no dia/);
   assert.equal(avisosDevidos(oito, "2026-12-16", 6 * 60 + 5, ["comp:9:vespera"])[0].titulo, "Hoje: Voo");
 });
+
+test("Agenda: apagar um lembrete e criar outro não reaproveita o número (o novo toca)", async () => {
+  const { adicionarCompromisso, avisosDevidos } = await import("../src/lib/compromissos");
+  const d: { compromissos?: any[]; seqCompromisso?: number } = { compromissos: [] };
+  const sent: string[] = [];
+  const a = adicionarCompromisso(d, { titulo: "Tomar remédio", data: "2026-12-20", hora: "20:00", tipo: "lembrete" });
+  sent.push(...avisosDevidos(a, "2026-12-20", 20 * 60 + 5, sent).flatMap((x) => x.chaves));
+  assert.ok(sent.length > 0, "o primeiro toca");
+  d.compromissos = d.compromissos!.filter((x) => x.id !== a.id);
+  const b = adicionarCompromisso(d, { titulo: "Tomar remédio", data: "2026-12-21", hora: "08:00", tipo: "lembrete" });
+  assert.notEqual(b.id, a.id);
+  assert.equal(avisosDevidos(b, "2026-12-21", 8 * 60 + 5, sent).length, 1, "o segundo também toca");
+});

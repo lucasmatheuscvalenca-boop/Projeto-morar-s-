@@ -9,7 +9,7 @@ import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Botao, type Cabecalho } from "./whatsapp";
-import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa } from "./zapUi";
+import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, VIDEO_DESDE } from "./zapUi";
 import { ADMIN, listarUsuarios, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { todayISO } from "./dates";
@@ -64,7 +64,8 @@ export async function mandarVideoSeFaltar(cfg: WaEffective, to: string): Promise
   });
   if (!marcou) return;
   const nome = await nomeDaPessoa(doc.apelido);
-  const foi = await sendButtons(cfg, to, textoVideoAtrasado(nome), BOTOES_OI, { cabecalho: { tipo: "video", link: video }, rodape: RODAPE_VIDEO });
+  const conversavaAntes = Boolean(doc.zapBoasVindas && doc.zapBoasVindas < VIDEO_DESDE);
+  const foi = await sendButtons(cfg, to, textoVideoAtrasado(nome, conversavaAntes), BOTOES_OI, { cabecalho: { tipo: "video", link: video }, rodape: RODAPE_VIDEO });
   if (!foi)
     await mutate((d) => {
       delete d.zapVideo;

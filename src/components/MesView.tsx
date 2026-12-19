@@ -5,6 +5,7 @@ import {
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
 import { contaVazia } from "@/lib/comeco";
+import { semGanhoNoMes } from "@/lib/cartaoConversa";
 import { perguntarFechamento } from "@/lib/fechar";
 import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
@@ -179,6 +180,9 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
   const hojeM = hojeDoMes(m, hoje, undefined, aperto);
   // quem acabou de entrar e ainda não anotou nada: em vez de "R$ 0,00 por dia", o convite para o primeiro ganho
   const vazia = ehAtual && contaVazia(ds);
+  // já anotou gastos, mas nenhum ganho neste mês: o "livre" seria só o gasto com menos na frente (−R$ 55, "sem folga"),
+  // e quem acabou de chegar achava que já começou devendo. Mostra o que saiu e o convite para contar o ganho.
+  const semGanho = ehAtual && !vazia && semGanhoNoMes(m, hoje);
   // o que o livre separa para guardar (a mesma conta de livreDoMes), para a explicação ao tocar no número
   const reserva = m.comeco ? guardado : Math.max(guardado, m.guardadoPrevisto);
   const gastosHoje = hojeM.itens;
@@ -389,9 +393,11 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         {ehAtual ? (
           <>
             {Math.abs(livre) < 100000 && <Carteira className="cv-carteira" />}
-            <div className="cv-rot">Livre no mês</div>
-            <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}>
-              {vazia ? (
+            <div className="cv-rot">{semGanho ? "Contas e gastos" : "Livre no mês"}</div>
+            <div className={`cv-num num ${livre < 0 && !semGanho ? "neg" : ""}`}>
+              {semGanho ? (
+                <ContaNumero valor={m.contas} chave={`saiu:${m.key}`}><Grande v={m.contas} /></ContaNumero>
+              ) : vazia ? (
                 <ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero>
               ) : (
                 /* tocou no número, a conta dele aparece (o desenho do painel não muda) */
@@ -410,10 +416,10 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                 </Folha>
               )}
             </div>
-            {dias > 0 && vazia && (
-              <div className="cv-pordia"><AbrirConversa className="cv-toque cv-convite" texto="recebi ">Anote seu primeiro ganho e eu digo quanto dá para gastar por dia <span aria-hidden="true">›</span></AbrirConversa></div>
+            {dias > 0 && (vazia || semGanho) && (
+              <div className="cv-pordia"><AbrirConversa className="cv-toque cv-convite" texto="recebi ">Anote seu primeiro ganho e eu digo quanto dá para gastar por{"\u00a0"}dia{"\u00a0"}<span aria-hidden="true">›</span></AbrirConversa></div>
             )}
-            {dias > 0 && !vazia && (
+            {dias > 0 && !vazia && !semGanho && (
               <div className="cv-pordia num">
                 {livre < -0.004 ? "Sem folga até o fim do mês" : (
                   <Folha titulo="De onde vem o valor por dia" classeFolha="explica" className="cv-toque" gatilho={<><V v={porDiaAgora} /> por dia <span className="cv-ate">{hojeM.entra ? `até o dinheiro cair (dia ${hojeM.entra})` : "até o fim"}</span></>}>
@@ -814,8 +820,8 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           <div className="sec hoje3 o-1">
             <AbrirConversa className="h3-toque">
               <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
-              <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : vazia ? "anote um ganho" : "sem folga hoje"}</small></span>
-              <span className="h2-barra"><i style={{ width: `${(pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 ? "passou" : ""} /></span>
+              <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : vazia || semGanho ? "anote um ganho" : "sem folga hoje"}</small></span>
+              <span className="h2-barra"><i style={{ width: `${(semGanho ? 0 : pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 && !semGanho ? "passou" : ""} /></span>
             </AbrirConversa>
             {hojeM.previsto > 0.004 && <p className="h3-nota">+ <V v={hojeM.previsto} /> que já estava previsto (não conta no de hoje)</p>}
             {hojeM.noCartaoDepois > 0.004 && <p className="h3-nota">+ <V v={hojeM.noCartaoDepois} /> no cartão, na fatura do mês que vem</p>}

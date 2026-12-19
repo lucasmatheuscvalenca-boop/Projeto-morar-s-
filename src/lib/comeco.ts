@@ -2,6 +2,7 @@
 // Os dois primeiros são do aparelho e do WhatsApp (pôr o app na tela, ligar o WhatsApp); os quatro outros, dos dados
 // (extratos, o que se repete, cartão, bancos), que a conversa vai puxando. Aparecem no topo do Início, como bolinhas.
 import type { Doc, Usuario } from "./store";
+import { diaLocal } from "./dates";
 
 export interface PassoComeco {
   n: number;
@@ -106,7 +107,7 @@ export function passosDaChegada(d: Parameters<typeof passosDoComeco>[0], eu: Che
  */
 export function chegadaAtiva(d: Parameters<typeof comecoAtivo>[0], eu: Chegada, hoje: string): boolean {
   if (d.comecoFeito) return false;
-  const conta = Date.parse(hoje) - Date.parse(eu.criadoEm.slice(0, 10)) <= DIAS_DE_COMECO * 86400000;
+  const conta = Date.parse(hoje) - Date.parse(diaDaConta(eu.criadoEm)) <= DIAS_DE_COMECO * 86400000;
   if (!conta && !comecoAtivo(d, hoje)) return false;
   return passosDaChegada(d, eu).some((p) => !p.ok);
 }
@@ -119,9 +120,12 @@ export const DIAS_DE_COBRAR: Record<number, 10 | 18> = { 1: 10, 2: 18, 4: 10, 7:
 /** Quem criou a conta a partir deste dia já passa pelas boas-vindas que anotam o "Na tela". */
 export const COBRA_TELA_DESDE = "2026-12-20";
 
+/** O dia do cadastro no horário daqui (criadoEm é em UTC: quem se cadastra às 22h ainda está no mesmo dia). */
+export const diaDaConta = diaLocal;
+
 /** Quantos dias desde a conta criada (o dia do cadastro é o dia 0). */
 export function diaDaChegada(criadoEm: string, hoje: string): number {
-  return Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${criadoEm.slice(0, 10)}T12:00:00Z`)) / 86_400_000);
+  return Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${diaDaConta(criadoEm)}T12:00:00Z`)) / 86_400_000);
 }
 
 /** O aviso de cada passo: curto, com o que ganha, e o toque abre direto no passo. */
@@ -152,7 +156,7 @@ export function cobrancaDoDia(d: Parameters<typeof passosDoComeco>[0] & Pick<Doc
   if (DIAS_DE_COBRAR[dia] == null || DIAS_DE_COBRAR[dia] !== janela) return null;
   // contas de antes da escada não tinham como marcar o "Na tela": o aviso pula para o passo seguinte, para não
   // pedir a quem já tem o app na tela que ponha de novo (o cartão do Início se acerta sozinho ao abrir pelo ícone)
-  const antiga = eu.criadoEm.slice(0, 10) < COBRA_TELA_DESDE;
+  const antiga = diaDaConta(eu.criadoEm) < COBRA_TELA_DESDE;
   const falta = passosDaChegada(d, eu).find((p) => !p.ok && !(antiga && p.chave === "tela"));
   return falta ? { dia, chave: falta.chave, aviso: avisoDoPasso(falta.chave) } : null;
 }

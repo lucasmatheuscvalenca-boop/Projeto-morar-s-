@@ -1,7 +1,7 @@
 // Os passos de cada pessoa, para quem cuida do app ver na Gestão: criou a conta, contou como recebe, pôs o app na tela,
 // ligou o WhatsApp, anotou e pagou. Tudo vem da conta da pessoa (nunca o que ela anotou, só se anotou e quantas vezes).
 import { situacao } from "./acesso";
-import { addDays, todayISO } from "./dates";
+import { addDays, diaLocal, todayISO } from "./dates";
 import type { Doc, Usuario } from "./store";
 
 export type ChaveDoPasso = "conta" | "renda" | "tela" | "whatsapp" | "anotou" | "pagou";
@@ -53,7 +53,7 @@ export function passosDaPessoa(u: Usuario, atividade: Doc["atividade"] | undefin
     { chave: "tela", nome: "Na tela", feito: Boolean(u.naTelaEm), em: u.naTelaEm },
     { chave: "whatsapp", nome: "WhatsApp", feito: Boolean(u.whatsapp), em: u.zapEm },
     { chave: "anotou", nome: "Anotou", feito: comAlgo.length > 0 || Boolean(atividade?.ultima), em: primeira },
-    { chave: "pagou", nome: semCusto ? "Sem custo" : "Pagou", feito: pagou, em: a?.pagou?.em?.slice(0, 10) ?? a?.pagoEm },
+    { chave: "pagou", nome: semCusto ? "Sem custo" : "Pagou", feito: pagou, em: (a?.pagou?.em ? diaLocal(a.pagou.em) : undefined) ?? a?.pagoEm },
   ];
   const bloqueado = Boolean(a) && situacao(u, hoje) !== "liberado";
   // com o acesso fechado, o resto não anda: o que espera é o acesso (pagar ou liberar)

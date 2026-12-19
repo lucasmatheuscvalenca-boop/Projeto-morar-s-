@@ -63,6 +63,10 @@ test("Lembretes: conta nova recebe 'vamos começar' a cada janela, e quem não t
   const d = emptyDoc();
   const c = computeAll(datasetOf(d), "2026-11-30");
   assert.equal(contaNova(d), true);
+  // quem recebe sem valor fixo e só anota ("recebi 800" vira um ganho "Outro") deixa de ser conta nova
+  assert.equal(contaNova({ ...d, incomes: [{ id: 1, data: "2026-11-20", descricao: "Serviço", tipo: "Outro", valor: 800 } as any] }), false);
+  // um ganho automático sozinho (o VR que o app cria) não conta
+  assert.equal(contaNova({ ...d, incomes: [{ id: 1, data: "2026-11-20", descricao: "VR", tipo: "Outro", valor: 700, auto: true } as any] }), true);
   for (const janela of [6, 8, 10, 12, 14, 16, 18, 20, 22]) {
     const l = escolherLembrete(c, d, "2026-11-30", janela, { canal: "app", novo: true });
     assert.equal(l.tipo, "comecar");

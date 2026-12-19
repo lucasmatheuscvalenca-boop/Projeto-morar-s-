@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { diasRestantes, precoAnualDe, situacao, vendaDe } from "@/lib/acesso";
-import { todayISO } from "@/lib/dates";
+import { diaComAno, todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
 import { EsperaLiberacao } from "@/components/EsperaLiberacao";
@@ -94,7 +94,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
         ) : (
           <>
             <h1>{novo ? `${nome}, escolha o seu plano.` : liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
-            <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${eu.acesso.ate!.slice(8, 10)}/${eu.acesso.ate!.slice(5, 7)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Depois do pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
+            <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${diaComAno(eu.acesso.ate!, hoje)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Depois do pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
             <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} novo={novo} sozinho={Boolean(venda.asaas.recorrente)} pix={Boolean(venda.asaas.pixAuto)} />
           </>
         )}

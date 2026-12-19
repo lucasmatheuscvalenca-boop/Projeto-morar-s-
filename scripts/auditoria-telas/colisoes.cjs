@@ -9,8 +9,9 @@
 //  - CORTADO: texto cortado sem reticências (escondido pela caixa)
 //  - VAZA: o fundo de trás da linha que desliza (o "Apagar" vermelho) aparecendo com a linha parada
 //  - SOZINHA: a última linha de um bloco ficou com um pedaço de 1 ou 2 letras (o "8" de "dia 8" descendo sozinho)
+//  - PALAVRA: a última linha de um texto de 3 palavras ou mais ficou com uma palavra só (o "dia ›" do convite, 19/12)
 // Devolve uma lista de achados { tipo, a, b?, detalhe }.
-module.exports = function colisoes() {
+module.exports = function colisoes(seletorRaiz) {
   const achados = [];
   const sy = window.scrollY, sx = window.scrollX;
   const onde = (...rs) => { const l = Math.min(...rs.map((r) => r.l)), t = Math.min(...rs.map((r) => r.t)), r2 = Math.max(...rs.map((r) => r.r)), b = Math.max(...rs.map((r) => r.b)); return { x: l + sx, y: t + sy, w: r2 - l, h: b - t }; };
@@ -18,7 +19,8 @@ module.exports = function colisoes() {
   // a largura que a pessoa vê. No celular, quando algo passa da largura, o innerWidth cresce junto (o navegador afasta
   // a tela para caber) e esconderia o defeito: a largura da página (clientWidth) continua a do aparelho
   const W = document.documentElement.clientWidth || window.innerWidth;
-  const raiz = document.body;
+  // dá para medir só dentro de uma parte (uma folha aberta: colisoes('dialog[open]'))
+  const raiz = (seletorRaiz && document.querySelector(seletorRaiz)) || document.body;
   const vis = (el) => {
     // o "Apagar" atrás da linha que desliza só aparece com a linha deslizada (se a cor de trás vaza, quem acusa é o VAZA)
     const sa = el.closest && el.closest('.swipe-acao');
@@ -42,7 +44,8 @@ module.exports = function colisoes() {
   // so=true: só as caixas que escondem de vez (overflow hidden/clip); a que rola (auto/scroll) mostra o resto ao rolar
   const cortes = (el, so) => {
     let r = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
-    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+    // a folha aberta (dialog) fica por cima de tudo: as caixas em volta dela no código não cortam o que está dentro
+    for (let e = el, parar = false; e && e !== document.documentElement && !parar; parar = e.tagName === 'DIALOG', e = e.parentElement) {
       const cs = getComputedStyle(e);
       const ox = so ? /hidden|clip/.test(cs.overflowX) : cs.overflowX !== 'visible', oy = so ? /hidden|clip/.test(cs.overflowY) : cs.overflowY !== 'visible';
       if (ox || oy) {
@@ -64,6 +67,7 @@ module.exports = function colisoes() {
   const rng = document.createRange();
   let n;
   const cacheVis = new Map();
+  const blocosVistos = new Set();
   while ((n = it.nextNode())) {
     const el = n.parentElement;
     let v = cacheVis.get(el); if (v === undefined) { v = vis(el); cacheVis.set(el, v); }
@@ -83,7 +87,7 @@ module.exports = function colisoes() {
     if (linhas.size > 1 && palavras <= 3 && txt.length <= 22 && doBloco.length <= 24 && cs.whiteSpace !== 'pre-line' && !el.closest('p, li > p, .cf-fins, dialog, textarea')) achados.push({ tipo: 'QUEBRA', a: `${nome(el)} "${txt}"`, detalhe: `${linhas.size} linhas`, onde: onde(...rs.map(R)) });
     // SOZINHA: a última linha do bloco ficou com um pedaço de 1 ou 2 letras (ex.: o "8" de "dia 8" descendo sozinho).
     // Mede a linha inteira do bloco (todos os pedaços de texto dela), não só este pedaço.
-    if (!el.closest('dialog, textarea')) {
+    if (!el.closest('textarea')) {
       const bl = blocoDe(el);
       const tw = document.createTreeWalker(bl, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
       const nos = []; let t; while ((t = tw.nextNode())) nos.push(t);
@@ -99,7 +103,37 @@ module.exports = function colisoes() {
         const naUltima = todos.filter((q) => q.bottom > ultBase - fs * 0.6);
         const tops = new Set(todos.map((q) => Math.round(q.bottom / (fs * 0.6))));
         const w = naUltima.reduce((x, q) => x + q.width, 0);
-        if (tops.size > 1 && todos.length > naUltima.length && w < fs * 1.4) achados.push({ tipo: 'SOZINHA', a: `${nome(el)} "${(bl.textContent || '').trim().slice(0, 40)}"`, detalhe: `a última linha ficou só com ${Math.round(w)}px de texto`, onde: onde(...naUltima.map(R)) });
+        if (tops.size > 1 && todos.length > naUltima.length && w < fs * 1.4 && !el.closest('dialog')) achados.push({ tipo: 'SOZINHA', a: `${nome(el)} "${(bl.textContent || '').trim().slice(0, 40)}"`, detalhe: `a última linha ficou só com ${Math.round(w)}px de texto`, onde: onde(...naUltima.map(R)) });
+      }
+    }
+    // PALAVRA: um texto de 4 palavras ou mais com uma palavra só na última linha (o "dia ›" do convite, 19/12).
+    // Mede cada bloco uma vez, só com o texto dele (um bloco de dentro, como o "30%" embaixo do rótulo, é outra linha
+    // de propósito). Símbolos ("›") não contam como palavra; quebra de propósito (<br>, texto em linhas) não entra.
+    // Rótulo de 3 palavras quebrado fica com o QUEBRA (aviso): ali não tem jeito melhor de quebrar.
+    if (!el.closest('textarea')) {
+      const bl = blocoDe(el);
+      if (!blocosVistos.has(bl)) {
+        blocosVistos.add(bl);
+        const real = (x) => /[\p{L}\p{N}]/u.test(x);
+        const tw2 = document.createTreeWalker(bl, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.textContent.trim() && t.parentElement && blocoDe(t.parentElement) === bl && !t.parentElement.closest('svg') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        const nosB = []; let t3; while ((t3 = tw2.nextNode())) nosB.push(t3);
+        const so = nosB.map((x) => x.textContent).join('');
+        const total = so.split(/\s+/).filter(real).length;
+        if (total >= 4 && !bl.querySelector('br') && !/^pre/.test(getComputedStyle(bl).whiteSpace)) {
+          const r3 = document.createRange();
+          const pal = [];
+          for (let i = nosB.length - 1; i >= 0 && pal.length < 8; i--) {
+            const ms = [...nosB[i].textContent.matchAll(/\S+/g)];
+            for (let j = ms.length - 1; j >= 0 && pal.length < 8; j--) if (real(ms[j][0])) pal.push({ no: nosB[i], a: ms[j].index, b: ms[j].index + ms[j][0].length, s: ms[j][0] });
+          }
+          const caixasDe = (x) => { r3.setStart(x.no, x.a); r3.setEnd(x.no, x.b); return [...r3.getClientRects()].filter((q) => q.width > 0.5 && q.height > 0.5); };
+          if (pal.length >= 2 && vis(pal[0].no.parentElement)) {
+            const q0 = caixasDe(pal[0]), q1 = caixasDe(pal[1]);
+            const fs2 = parseFloat(getComputedStyle(pal[0].no.parentElement).fontSize) || 14;
+            // a outra palavra está numa linha de cima (e não é a mesma linha com outra altura de letra)
+            if (q0.length && q1.length && q1[q1.length - 1].bottom < q0[0].top + fs2 * 0.4) achados.push({ tipo: 'PALAVRA', a: `${nome(bl)} "${so.trim().replace(/\s+/g, ' ').slice(-50)}"`, detalhe: `"${pal[0].s}" sozinha na última linha`, onde: onde(...q0.map(R)) });
+          }
+        }
       }
     }
     // CORTADO: texto que passa da caixa e é escondido sem reticências (perde o fim do número)
@@ -114,7 +148,7 @@ module.exports = function colisoes() {
     // O app esconde o que passa da largura da página (overflow na página toda): isso não segura o texto, só some com ele.
     if ((larg > W + 1 && ini < W - 1) || (ini < -1 && larg > 1)) {
       let dir = larg > W + 1 && ini < W - 1, esq = ini < -1 && larg > 1;
-      for (let e = el; e && e !== document.body && (dir || esq); e = e.parentElement) {
+      for (let e = el, parar = false; e && e !== document.body && (dir || esq) && !parar; parar = e.tagName === 'DIALOG', e = e.parentElement) {
         const ox = getComputedStyle(e).overflowX;
         if (ox === 'visible') continue;
         if (/auto|scroll/.test(ox)) { dir = esq = false; break; }
@@ -132,7 +166,7 @@ module.exports = function colisoes() {
     }
   }
   // 2) números e textos dos gráficos (SVG)
-  document.querySelectorAll('svg text').forEach((t) => {
+  raiz.querySelectorAll('svg text').forEach((t) => {
     if (!vis(t) || !t.textContent.trim()) return;
     const q = t.getBoundingClientRect(); if (q.width < 0.5) return;
     caixas.push({ r: { l: q.left, t: q.top, r: q.right, b: q.bottom }, el: t, no: t, txt: t.textContent.trim(), fixo: fixo(t), bloco: t.closest('svg'), svg: true });
@@ -190,7 +224,8 @@ module.exports = function colisoes() {
   const vistos = new Set();
   for (const A of caixas) {
     if (A.svg) continue;
-    for (let e = A.el; e && e !== document.body; e = e.parentElement) {
+    // a folha (dialog) fica por cima de tudo: as caixas em volta dela no código não estão em volta dela na tela
+    for (let e = A.el, parar = false; e && e !== document.body && !parar; parar = e.tagName === 'DIALOG', e = e.parentElement) {
       const b = bordaDe(e);
       if (!b.algum && !b.fundo) continue;
       const q = b.q;
@@ -218,7 +253,7 @@ module.exports = function colisoes() {
     }
   }
   // 5) VAZA: a ação de trás da linha que desliza (o "Apagar" vermelho) aparecendo por fora da linha parada (18/12)
-  document.querySelectorAll('.swipe-row').forEach((row) => {
+  raiz.querySelectorAll('.swipe-row').forEach((row) => {
     const a = row.querySelector(':scope > .swipe-acao'), f = row.querySelector(':scope > .swipe-frente');
     if (!a || !f || f.style.transform || !vis(row)) return;
     const qa = a.getBoundingClientRect(), qf = f.getBoundingClientRect();

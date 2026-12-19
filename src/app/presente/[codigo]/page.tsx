@@ -15,7 +15,19 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
   const { codigo } = await params;
   const docAdmin = await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] }));
   const cupom = cupomVale(vendaDe(docAdmin), codigo, docAdmin.usuarios ?? []);
-  if (!cupom) redirect("/conheca");
+  // link que acabou (usos, prazo) ou veio errado: explica em vez de cair no site sem aviso
+  if (!cupom)
+    return (
+      <main className="site s-presente">
+        <div className="s-presente-dentro">
+          <p className="de">Link de presente</p>
+          <h1>Esse presente não vale{"\u00a0"}mais</h1>
+          <p className="oque">Ele pode ter acabado ou chegado com o endereço incompleto. Peça um link novo a quem te mandou, ou conheça o Meu Banqueiro{"\u00a0"}assim{"\u00a0"}mesmo.</p>
+          <Link href="/conheca" className="s-btn branco">Ver como funciona</Link>
+          <Link href="/login" className="saber">Já tenho conta</Link>
+        </div>
+      </main>
+    );
   return (
     <main className="site s-presente">
       <div className="s-confete" aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map((i) => <i key={i} />)}</div>

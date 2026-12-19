@@ -13,6 +13,32 @@ const CASOS = [
     html: '<div style="width:160px"><small style="display:block">acaba em jul/27 · dia<br>8</small></div>',
   },
   {
+    nome: 'convite com "dia ›" sozinho na última linha (19/12)',
+    espera: ['PALAVRA'],
+    // letra de largura fixa: a quebra cai sempre no mesmo lugar ("Anote seu / primeiro ganho / dia ›")
+    html: '<div style="width:15ch;font:16px monospace">Anote seu primeiro ganho dia <span>›</span></div>',
+  },
+  {
+    nome: 'o mesmo convite com as duas últimas palavras presas (sem defeito)',
+    espera: [],
+    html: '<div style="width:15ch;font:16px monospace">Anote seu primeiro ganho\u00a0dia\u00a0<span>›</span></div>',
+  },
+  {
+    nome: 'número num bloco de dentro, embaixo do rótulo (sem defeito)',
+    espera: [],
+    html: '<b style="display:block;width:200px">Meta de guardar <span style="display:block;font-size:28px">30%</span></b>',
+  },
+  {
+    nome: 'rótulo de 3 palavras quebrado (fica com o QUEBRA, não é palavra sozinha)',
+    espera: [],
+    html: '<div style="width:14ch;font:16px monospace">Pagamento por aproximação</div>',
+  },
+  {
+    nome: 'quebra de propósito antes da última palavra (sem defeito)',
+    espera: [],
+    html: '<div style="width:300px;font:16px monospace">Contas e gastos<br>hoje</div>',
+  },
+  {
     nome: 'dois números um em cima do outro',
     espera: ['SOBREPOSTO'],
     html: '<div style="position:relative;width:200px;height:40px"><span style="position:absolute;left:10px;top:5px">1.925</span><span style="position:absolute;left:22px;top:9px">2.223</span></div>',
@@ -70,7 +96,7 @@ const CASOS = [
   },
 ];
 
-const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA'];
+const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA'];
 
 (async () => {
   const b = await chromium.launch();

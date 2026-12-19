@@ -2,7 +2,7 @@
 // Tudo fica no documento do administrador; cada pessoa só enxerga os pedidos dela.
 import { randomBytes } from "node:crypto";
 import { estornar } from "./asaas";
-import { addDays, todayISO } from "./dates";
+import { addDays, diaLocal, todayISO } from "./dates";
 import { ADMIN, mutateDe, readDocDe, type Doc, type Pedido } from "./store";
 import { situacao } from "./acesso";
 
@@ -42,7 +42,7 @@ export async function pagamentoDe(uid: string): Promise<Pedido["pagamento"]> {
 }
 
 const limpo = (t: string) => t.replace(/\s+\n/g, "\n").trim().slice(0, MAX_TEXTO);
-const hojeDe = (p: Pedido, uid: string, dia: string) => p.uid === uid ? p.msgs.filter((m) => m.de === "pessoa" && m.at.slice(0, 10) === dia).length : 0;
+const hojeDe = (p: Pedido, uid: string, dia: string) => p.uid === uid ? p.msgs.filter((m) => m.de === "pessoa" && diaLocal(m.at) === dia).length : 0;
 
 /** A pessoa abre um pedido (ou continua o que já está aberto pelo mesmo motivo). */
 export async function abrirPedido(uid: string, motivo: Motivo, texto: string): Promise<{ id?: string; erro?: string; novo?: boolean }> {
@@ -55,7 +55,7 @@ export async function abrirPedido(uid: string, motivo: Motivo, texto: string): P
     const u = d.usuarios?.find((x) => x.id === uid);
     if (!u) return { erro: "Entre de novo." };
     const todos = (d.suporte ??= []);
-    if (todos.reduce((n, p) => n + hojeDe(p, uid, agora.slice(0, 10)), 0) >= MAX_MSGS_DIA) return { erro: "Você já mandou muitas mensagens hoje. A gente responde as que chegaram." };
+    if (todos.reduce((n, p) => n + hojeDe(p, uid, diaLocal(agora)), 0) >= MAX_MSGS_DIA) return { erro: "Você já mandou muitas mensagens hoje. A gente responde as que chegaram." };
     const aberto = todos.find((p) => p.uid === uid && p.motivo === motivo && p.estado !== "fechado");
     if (aberto) {
       aberto.msgs.push({ de: "pessoa", texto: t, at: agora });
@@ -79,7 +79,7 @@ export async function escreverNoPedido(uid: string, id: string, texto: string): 
     const todos = d.suporte ?? [];
     const p = todos.find((x) => x.id === id && x.uid === uid);
     if (!p) return { erro: "Não achei esse pedido." };
-    if (todos.reduce((n, x) => n + hojeDe(x, uid, agora.slice(0, 10)), 0) >= MAX_MSGS_DIA) return { erro: "Você já mandou muitas mensagens hoje. A gente responde as que chegaram." };
+    if (todos.reduce((n, x) => n + hojeDe(x, uid, diaLocal(agora)), 0) >= MAX_MSGS_DIA) return { erro: "Você já mandou muitas mensagens hoje. A gente responde as que chegaram." };
     p.msgs.push({ de: "pessoa", texto: t, at: agora });
     p.estado = "aberto";
     return {};

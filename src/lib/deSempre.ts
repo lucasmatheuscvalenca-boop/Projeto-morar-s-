@@ -1,5 +1,5 @@
 // "De sempre": os gastos que a pessoa mais repete (Uber 18, Café 8), para anotar com um toque na conversa.
-import { addDays } from "./dates";
+import { addDays, diaLocal } from "./dates";
 import type { Bill } from "./finance";
 import { capitalize, fold } from "./text";
 
@@ -18,7 +18,7 @@ export function deSempre(bills: Bill[], hoje: string, max = 6): DeSempre[] {
   const desde = addDays(hoje, -60);
   const grupos = new Map<string, { nome: string; valores: number[]; cartao: number }>();
   for (const b of bills) {
-    if (b.origem === "planilha" || !b.createdAt || b.createdAt.slice(0, 10) < desde) continue;
+    if (b.origem === "planilha" || !b.createdAt || diaLocal(b.createdAt) < desde) continue;
     if (b.valor <= 0 || b.valor > 200) continue; // o dia a dia; compra grande não é "de sempre"
     const k = fold(b.conta).trim();
     if (!k) continue;

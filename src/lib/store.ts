@@ -274,6 +274,8 @@ export interface Doc {
   limites: Record<string, number>;
   /** Agenda: compromissos e lembretes pedidos na conversa ou no WhatsApp. */
   compromissos?: Compromisso[];
+  /** o último número dado a um compromisso: só cresce (apagar e criar de novo não reaproveita o número, e o aviso do novo não fica marcado como já mandado) */
+  seqCompromisso?: number;
   /** Quem me deve: dinheiro emprestado (não é gasto nem ganho). */
   emprestimos?: Emprestimo[];
   /** Dívidas com juros que a pessoa contou ("empréstimo 4.000 a 3% ao mês"): o coordenador monta a ordem de pagar. */

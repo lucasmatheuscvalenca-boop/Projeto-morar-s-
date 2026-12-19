@@ -152,13 +152,22 @@ export interface CartoesConversa {
 
 /** O livre do mês do jeito das respostas: "Livre no mês", "Previsto para janeiro" ou "Sobrou em novembro". */
 export function livreConversa(m: MonthView, hoje = todayISO()): { rotulo: string; valor: number } {
+  // mês de hoje sem nenhum ganho (quem acabou de chegar e ainda não contou quanto ganha): o "livre" seria só o gasto
+  // com sinal de menos, e parecia que a pessoa já começou devendo; mostra o que saiu
+  if (semGanhoNoMes(m, hoje)) return { rotulo: "Contas e gastos", valor: m.contas };
   const quando = m.key === monthKeyOf(hoje) ? "Livre no mês" : m.key > monthKeyOf(hoje) ? `Previsto para ${monthName(m.key).toLowerCase()}` : `Sobrou em ${monthName(m.key).toLowerCase()}`;
   return { rotulo: quando, valor: m.key < monthKeyOf(hoje) ? m.gasteComoQuiser : livreDoMes(m).livre };
+}
+
+/** O mês de hoje ainda não tem nenhum ganho, nem previsto: sem ele não dá para dizer quanto sobra. */
+export function semGanhoNoMes(m: Pick<MonthView, "key" | "ganhos">, hoje = todayISO()): boolean {
+  return m.key === monthKeyOf(hoje) && m.ganhos <= 0.004;
 }
 
 /** O rodapé das respostas que mudam o mês (o texto é o mesmo de sempre; os números vão para o cartão). */
 export function rodapeConversa(m: MonthView, hoje = todayISO()): RodapeConversa {
   const l = livreConversa(m, hoje);
+  if (semGanhoNoMes(m, hoje)) return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\nPara eu dizer quanto ainda dá para gastar, mande quanto você ganha. Por exemplo: *recebo 3000 dia 5*.` };
   return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}` };
 }
 

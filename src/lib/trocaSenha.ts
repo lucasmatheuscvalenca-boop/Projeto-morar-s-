@@ -2,7 +2,7 @@
 // confirma os dados que o banqueiro mostra e recebe um link, de uso único e vida curta, para criar a senha nova.
 // O link nunca fica guardado: só a impressão dele (hash).
 import { createHash, randomBytes } from "node:crypto";
-import { todayISO } from "./dates";
+import { diaLocal, todayISO } from "./dates";
 import { ADMIN, listarUsuarios, mutateDe, type Usuario } from "./store";
 import { fold } from "./text";
 import { hashSenha, SENHA_MIN } from "./usuarios";
@@ -73,7 +73,7 @@ export async function pedirTroca(de: string, msgId: string, agora = Date.now()):
     if (vezes >= TROCA_MAX_DIA) return { tipo: "limite" };
     u.troca = { estado: "confirmar", ate: agora + TROCA_CONFIRMA_MIN * 60_000, dia, vezes: vezes + 1, msg: msgId };
     const n = (u.whatsapp ?? u.login).replace(/\D/g, "");
-    return { tipo: "confirmar", nome: u.nome, final: n.slice(-4), desde: u.criadoEm.slice(0, 10) };
+    return { tipo: "confirmar", nome: u.nome, final: n.slice(-4), desde: diaLocal(u.criadoEm) };
   });
 }
 

@@ -1,7 +1,7 @@
 // O acesso de quem chega pelo site: pede a conta, ganha o período grátis, depois paga a mensalidade.
 // Quem foi criado à mão (sem `acesso`) entra sem prazo, como sempre foi.
 import { randomBytes, randomInt } from "node:crypto";
-import { addDays, todayISO } from "./dates";
+import { addDays, diaComAno, diaLocal, todayISO } from "./dates";
 import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Acesso, type Cupom, type Usuario, type Venda } from "./store";
 
 type DocDosCupons = { venda?: Venda; usuarios?: Usuario[] };
@@ -104,7 +104,7 @@ export function contasAbandonadas<T extends Pick<Usuario, "id" | "acesso" | "wha
 export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string {
   const a = u.acesso;
   if (!a) return "sem prazo";
-  const dia = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const dia = (iso: string) => diaComAno(iso, hoje);
   if (a.status === "aguardando") return a.origem === "cupom" ? "veio por cupom, esperando liberação" : "esperando liberação";
   if (a.status === "pagar") return a.pagou ? "pagou, falta você conferir e liberar" : "criou a conta, falta pagar";
   if (a.status === "cortesia") return "cortesia, sem prazo";
@@ -190,7 +190,7 @@ export async function criarConvite(nota = "", hoje = todayISO()): Promise<string
   await mutateDe(ADMIN, (d) => {
     const v = vendaDe(d);
     // os vencidos e os já usados há mais de 60 dias saem
-    const vivos = (v.convites ?? []).filter((c) => (c.usadoPor ? c.criadoEm.slice(0, 10) >= addDays(hoje, -60) : c.ate >= hoje)).slice(-30);
+    const vivos = (v.convites ?? []).filter((c) => (c.usadoPor ? diaLocal(c.criadoEm) >= addDays(hoje, -60) : c.ate >= hoje)).slice(-30);
     d.venda = { ...v, convites: [...vivos, { codigo, criadoEm: new Date().toISOString(), ate: addDays(hoje, CONVITE_DIAS), ...(nota.trim() ? { nota: nota.trim().slice(0, 40) } : {}) }] };
   });
   return codigo;

@@ -137,7 +137,7 @@ export function categoriaMesAMes(c: Computed, filtro: string, n: number, today: 
   const agora = vals.find((x) => x.k === atual);
   let pe = media != null ? `Média dos meses fechados: ${money(media)}.` : "";
   if (media != null && agora) pe += agora.v > media ? ` ${monthName(atual)} já passou da média em ${money(agora.v - media)}.` : ` Em ${nomeMes(atual)} ainda cabem ${money(media - agora.v)} para ficar na média.`;
-  return `*${rotulo} · últimos ${vals.length} meses*\n${linhas.join("\n")}\n(* o mês de hoje, até agora)${pe ? `\n${pe}` : ""}`;
+  return `*${rotulo} · ${vals.length === 1 ? "este mês" : `últimos ${vals.length} meses`}*\n${linhas.join("\n")}\n(* o mês de hoje, até agora)${pe ? `\n${pe}` : ""}`;
 }
 
 /** "forma:pix", "cartao:Itaú", "banco:Nubank" */

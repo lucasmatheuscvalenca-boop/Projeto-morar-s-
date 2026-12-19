@@ -259,3 +259,10 @@ test("o vídeo de apresentação vai uma vez: quem já conversava recebe depois 
     globalThis.fetch = original;
   }
 });
+
+test("Vídeo atrasado: o pedido de desculpas só vai para quem conversava antes do vídeo existir", async () => {
+  const { textoVideoAtrasado } = await import("../src/lib/zapUi");
+  assert.match(textoVideoAtrasado("Ana", true), /não foi enviada antes/);
+  assert.doesNotMatch(textoVideoAtrasado("Paula"), /não foi enviada antes|ajustado/);
+  assert.match(textoVideoAtrasado("Paula"), /^Paula, esta é a apresentação/);
+});

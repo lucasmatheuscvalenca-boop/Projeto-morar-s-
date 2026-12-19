@@ -841,6 +841,9 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     case "mudarDia": {
       const alvo = it.data;
       const ontem = addDays(today, -1);
+      // antes do mês em que a pessoa começou no app o dinheiro não conta: o gasto sumiria da lista (19/12)
+      const comecoMes = mesDoComeco(d);
+      if (comecoMes && alvo.slice(0, 7) < comecoMes) return `Esse dia é antes de você começar no app (em ${monthName(comecoMes).toLowerCase()}), e o que aconteceu antes não entra nas contas. Deixei como estava.`;
       const nomeDia = alvo === today ? "hoje" : alvo === ontem ? `ontem (${formatDay(alvo)})` : `o dia ${formatDay(alvo)}`;
       // os gastos da última semana (sem a fatura, as contas a pagar e o que veio da planilha), do mais novo ao mais velho
       const gastos = d.bills
@@ -1583,7 +1586,7 @@ function resumoDaLista(itens: Intent[], today: string): string {
   const entra = r2(itens.reduce((a, i) => a + (i.kind === "recebimento" ? i.valor ?? 0 : 0), 0));
   const totais = [sai > 0.004 ? `saem *${money(sai)}*` : "", entra > 0.004 ? `entram *${money(entra)}*` : ""].filter(Boolean).join(" e ");
   return [
-    `Antes de gravar, confere: são ${itens.length} lançamentos${totais ? `; ${totais}` : ""}.`,
+    `Antes de gravar, confere: ${itens.length === 1 ? "é 1 lançamento" : `são ${itens.length} lançamentos`}${totais ? `; ${totais}` : ""}.`,
     itens.map((i, n) => `${n + 1}. ${linhaDaLista(i, today)}`).join("\n"),
     "Responda *sim* para gravar, ou *tira o 2* (o número) para tirar algum.",
   ].join("\n\n");
@@ -2101,7 +2104,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const hora = opts.hora ?? (opts.today ? 12 : hourIn(opts.agora ?? new Date()));
     const semData = intents.filter((i): i is Extract<Intent, { kind: "gasto" }> => i.kind === "gasto" && i.data === today);
     if (semData.length && !/\bhoje\b/.test(fold(text))) {
-      if (hora < 5) {
+      // menos quando ontem é antes do mês em que a pessoa começou no app (quem entrou de madrugada no dia 1): lá o
+      // gasto não conta e sumiria da lista (19/12)
+      const comecoMes = mesDoComeco(doc);
+      if (hora < 5 && !(comecoMes && addDays(today, -1).slice(0, 7) < comecoMes)) {
         for (const g of semData) g.data = addDays(today, -1);
         avisoDia = `De madrugada conta no dia anterior (${formatDay(addDays(today, -1))}). Se foi hoje, mande *foi hoje*.`;
       } else if (hora < 10) avisoDia = "Se foi ontem, mande *foi ontem*.";

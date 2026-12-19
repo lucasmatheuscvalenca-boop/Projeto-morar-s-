@@ -13,6 +13,13 @@ export function todayISO(now: Date = new Date(), timeZone: string = TIMEZONE): s
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** O dia (no fuso do app) de um horário gravado em UTC: "2026-12-21T01:00Z" ainda é 20/12 em São Paulo. Um dia puro volta igual. */
+export const diaLocal = (iso: string): string => {
+  if (iso.length <= 10) return iso;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? iso.slice(0, 10) : todayISO(new Date(t));
+};
+
 export function hourIn(now: Date = new Date(), timeZone: string = TIMEZONE): number {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(now));
 }
@@ -90,6 +97,11 @@ export function monthShort(key: string): string {
 export function formatDay(dateISO: string): string {
   const { m, d } = parseISO(dateISO);
   return `${pad(d)}/${pad(m)}`;
+}
+
+/** Dia e mês; o ano só aparece quando não é o deste ano ("até 12/12" no dia 12/12 parecia hoje, e era o ano que vem). */
+export function diaComAno(dateISO: string, hoje: string): string {
+  return dateISO.slice(0, 4) === hoje.slice(0, 4) ? formatDay(dateISO) : formatDate(dateISO);
 }
 
 export function formatDate(dateISO: string): string {

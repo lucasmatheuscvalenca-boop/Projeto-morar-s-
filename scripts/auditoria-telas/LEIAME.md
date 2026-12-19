@@ -13,6 +13,8 @@ Só roda no ambiente de teste local, com dados fictícios. Nunca roda em produç
 | `checar.cjs` | Mede uma tela só, para conferir uma correção. |
 | `ver.cjs` | Mede e tira uma foto de perto de cada achado. Serve para decidir se é defeito de verdade. |
 | `testar-medidor.cjs` | Confere o próprio medidor com telas de mentira. Rode depois de mexer nele. |
+| `hidratacao.cjs` | Repete uma tela até pegar o erro raro "o desenho do servidor e o do aparelho não bateram" e guarda os dois HTMLs. Conta `-` abre sem entrar; `ROTAS=/a,/b`, `CELULAR=1`, `VOLTAS=40` e `ESPERA=1800` (ms) mudam a repetição. |
+| `clicar.cjs` | A rodada de cliques (desde 19/12): passa o tour do "?" até o fim, abre cada item do menu ⋯, cada aba, a conversa (escreve e espera a resposta) e cada folha que sobe, e mede o que abriu. Acusa tela errada, folha que não abre ou não fecha, conversa que não responde e texto torto dentro do que abriu. |
 
 ## O que o medidor acusa
 
@@ -26,6 +28,7 @@ Defeitos (a meta é zero):
 - **CORTADO**: valor escondido pela metade, sem reticências.
 - **TELA**: texto passando da borda da tela. A página não rola para o lado, então o resto some (como o código do boleto numa linha só, em 18/12). Carrossel que rola não conta.
 - **SOZINHA**: um pedaço de 1 ou 2 letras sozinho na última linha, como o "8" de "dia 8".
+- **PALAVRA** (desde 19/12): a última palavra de um parágrafo de 4 palavras ou mais caiu sozinha na linha de baixo, como "dia ›" no convite do Início. O app evita isso com `text-wrap: pretty` (no corpo) e `balance` (títulos); quando não basta, junte as duas últimas palavras com espaço que não quebra (`{"\u00a0"}`).
 - **VAZA**: numa linha que se arrasta para o lado (Pagar, Apagar), o fundo de trás aparece por baixo da frente, como a faixa vermelha embaixo da "Escola Aurora" em 18/12. O texto escondido atrás ("Apagar") não conta como sobreposto.
 
 Avisos (olhar caso a caso):
@@ -58,6 +61,26 @@ Avisos (olhar caso a caso):
    - "Ficou anotado": o que não deu para resolver, o que não se repetiu (com quantas vezes apareceu e quantas tentativas) e o que é decisão do Lucas.
    - Só fotos de contas de mentira.
 9. Compare com a rodada anterior e atualize `docs/pendencias.md`.
+
+## A rodada de cliques
+
+A rodada das telas mede cada tela parada. Ela não achou, em 18/12, o tour do "?" que travava no iPad: para isso existe a rodada de cliques, que usa o app como uma pessoa.
+
+- `node scripts/auditoria-telas/clicar.cjs <porta> <pasta> [contas] [aparelhos]`. Exemplo: `clicar.cjs 3301 <pasta>/c1 admin,nina`. Sem contas, usa admin e nina; sem aparelhos, os 5 tamanhos.
+- `LENTO=1` imita internet de celular fraca (cada pedido demora mais). Rode pelo menos uma vez assim: é onde os toques duplos e os botões que somem aparecem.
+- `FOLHAS=0` pula as folhas (fica bem mais rápido).
+- O resultado sai em `<pasta>/clicar.json`, com uma foto para cada achado.
+- No computador a conversa abre pela barra do lado ("Seu banqueiro"); no celular e no iPad, pelo Anotar.
+
+Rode as duas (telas e cliques) em portas diferentes ao mesmo tempo, cada uma com o seu servidor (`MB_TESTE_PORTA=3301 MB_TESTE_DIR=/tmp/mb-teste-1 scripts/teste-local/subir.sh`).
+
+## Outra data no relógio
+
+O relógio do ambiente de teste fica parado em 12/12/2026. Para ver a virada do mês ou do ano, suba com outra data: `MB_RELOGIO=2027-01-01T03:30:00.000Z scripts/teste-local/subir.sh` (meia-noite e meia de 1º de janeiro em São Paulo). O relógio falso vale também para o middleware (a caixa do "edge"); até 19/12 não valia, e com uma data à frente da de hoje todas as telas voltavam para a entrada.
+
+## Folhas que sobem
+
+A folha aberta (o `dialog`) fica por cima de tudo. O medidor para de olhar as caixas em volta dela no código, porque na tela elas ficam atrás. Até 19/12 ele achava que o cartão de trás cortava o código do boleto dentro da folha.
 
 ## Animações
 

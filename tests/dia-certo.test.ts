@@ -111,3 +111,23 @@ test("WhatsApp: a mensagem usa a hora em que foi mandada", async () => {
   const [velha] = extractMessages({ entry: [{ changes: [{ value: { messages: [{ id: "y", from: "5500000000000", type: "text", timestamp: "100", text: { body: "uber 30" } }] } }] }] });
   assert.equal(velha.enviadaEm, undefined, "hora absurda não vale");
 });
+
+test("quem começou no app neste mês: de madrugada no dia 1 o gasto fica no dia 1 (ontem é antes do começo e sumiria)", async () => {
+  const { runText } = await import("../src/lib/commands");
+  const { readDoc, mutate } = await import("../src/lib/store");
+  await comPessoa(async () => {
+    await mutate((d) => {
+      d.settings.comecoEm = "2027-01-01";
+      d.months = [{ key: "2027-01", guardado: null }];
+    });
+    const r = await runText("marmita 18", { source: "app", today: "2027-01-01", hora: 0 });
+    assert.doesNotMatch(r.reply, /De madrugada/, r.reply);
+    const b = (await readDoc()).bills.find((x) => x.conta === "Marmita");
+    assert.equal(b?.month, "2027-01");
+    assert.equal(b?.dia, 1);
+    // e "foi ontem" não leva para antes do começo
+    const r2 = await runText("foi ontem", { source: "app", today: "2027-01-01", hora: 0 });
+    assert.match(r2.reply, /antes de você começar no app \(em janeiro\)/, r2.reply);
+    assert.equal((await readDoc()).bills.find((x) => x.conta === "Marmita")?.month, "2027-01");
+  });
+});

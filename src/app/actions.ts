@@ -24,7 +24,7 @@ import { cortar, fold } from "@/lib/text";
 import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
-import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
+import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_ERROS_CONTA, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
 import { money, parseSaldoCampo, parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, mesDoComeco, ops, saveRecurring,
@@ -32,7 +32,7 @@ import {
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
 import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
-import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
+import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 import { rodarResumoZap } from "@/lib/resumoZap";
@@ -61,6 +61,13 @@ export async function loginAction(_: { erro?: string } | undefined, f: FormData)
     const geral = await checarBloqueio(CHAVE_GERAL_ADMIN);
     if (geral.erro) return { erro: geral.erro };
   }
+  // o limite de cada conta, somando todos os aparelhos: o do aparelho zera quando alguém entra certo daqui,
+  // e quem tentava a senha de outra pessoa alternava com um login certo na própria conta, sem nunca travar (19/12)
+  const chaveConta = usuario ? await chaveDaConta(usuario) : null;
+  if (chaveConta) {
+    const daConta = await checarBloqueio(chaveConta);
+    if (daConta.erro) return { erro: daConta.erro };
+  }
   // conta a tentativa antes de conferir: várias ao mesmo tempo não passam do limite
   const falhas = await contarTentativa(chave);
   if (falhas > MAX_ERROS) return { erro: MSG_BLOQUEADO };
@@ -68,11 +75,12 @@ export async function loginAction(_: { erro?: string } | undefined, f: FormData)
   const ok = usuario ? Boolean(pessoa) : await passwordOk(str(f, "senha"));
   if (!ok) {
     if (!usuario) await registrarFalha(CHAVE_GERAL_ADMIN, Date.now(), MAX_GERAL, JANELA_GERAL);
-    else await new Promise((r) => setTimeout(r, 700));
+    else await registrarFalha(chaveConta!, Date.now(), MAX_ERROS_CONTA);
     if (falhas >= MAX_ERROS) return { erro: MSG_BLOQUEADO };
     return { erro: `${usuario ? "Usuário ou senha incorretos" : "Senha incorreta"}. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
   }
   await limparFalhas(chave);
+  if (chaveConta) await limparFalhas(chaveConta);
   (await cookies()).set(COOKIE, pessoa ? await makeSession(pessoa.id, pessoa.versao) : await makeSession(ADMIN, await versaoDoAdmin(true)), opcoesDaSessao());
   redirect(voltaSegura(str(f, "volta")));
 }

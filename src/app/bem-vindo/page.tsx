@@ -58,7 +58,7 @@ export default async function BemVindo({ searchParams }: { searchParams: Promise
         <Logo altura={28} />
         <Trilho
           nome={eu.nome.split(" ")[0]}
-          gratis={eu.acesso?.status === "teste" && dias != null ? `Você tem ${dias} dias grátis. ` : ""}
+          gratis={eu.acesso?.status === "teste" && dias != null && dias >= 0 ? (dias === 0 ? "Hoje é seu último dia grátis. " : `Você tem ${dias} ${dias === 1 ? "dia grátis" : "dias grátis"}. `) : ""}
           inicio={inicio}
           naTela={Boolean(eu.naTelaEm)}
           ligado={ligado}

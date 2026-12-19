@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { TopBar } from "@/components/TopBar";
 import { situacaoAtual } from "@/lib/acesso";
-import { todayISO } from "@/lib/dates";
+import { diaLocal, todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, usuarioAtual } from "@/lib/store";
 import { dentroDoPrazo, DIAS_PARA_DESISTIR, marcarLido, MOTIVOS, pagamentoDe, pedidosDe } from "@/lib/suporte";
 import { SuporteTela, type PedidoTela } from "./Formularios";
@@ -28,7 +28,7 @@ export default async function Suporte() {
     motivo: p.motivo,
     rotulo: rotulo(p.motivo),
     fechado: p.estado === "fechado",
-    nota: p.estado === "fechado" ? `aberto em ${dia(p.criadoEm.slice(0, 10))}` : p.estado === "respondido" ? "Respondido" : "Recebido · respondemos em até 1 dia útil",
+    nota: p.estado === "fechado" ? `aberto em ${dia(diaLocal(p.criadoEm))}` : p.estado === "respondido" ? "Respondido" : "Recebido · respondemos em até 1 dia útil",
     msgs: p.msgs.map((m) => ({ de: m.de, texto: m.texto, hora: hora(m.at) })),
   });
   const abertos = pedidos.filter((p) => p.estado !== "fechado").map(paraTela);

@@ -48,9 +48,9 @@ export function Simulador({ meses, clt = false }: { meses: PlanoMes[]; /** só s
           </div>
           <div className="small">
             {clt
-              ? negFixo === 0 ? "Com o salário, todos os meses fecham no azul." : `Com o salário, ${negFixo} de ${linhas.length} meses ficam negativos.`
-              : negFixo === 0 ? "Só com o fixo, todos os meses fecham no azul." : `Só com o fixo, ${negFixo} de ${linhas.length} meses ficam negativos.`}
-            {temMedia && (negMedia === 0 ? " Com a média de ganhos, todos fecham no azul." : ` Com a média, ${negMedia} ficam negativos.`)}
+              ? negFixo === 0 ? "Com o salário, todos os meses fecham no azul." : `Com o salário, ${negFixo} de ${linhas.length} meses ${negFixo === 1 ? "fica negativo" : "ficam negativos"}.`
+              : negFixo === 0 ? "Só com o fixo, todos os meses fecham no azul." : `Só com o fixo, ${negFixo} de ${linhas.length} meses ${negFixo === 1 ? "fica negativo" : "ficam negativos"}.`}
+            {temMedia && (negMedia === 0 ? " Com a média de ganhos, todos fecham no azul." : ` Com a média, ${negMedia} ${negMedia === 1 ? "fica negativo" : "ficam negativos"}.`)}
           </div>
         </>
       ) : null}

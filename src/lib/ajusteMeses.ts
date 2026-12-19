@@ -2,7 +2,7 @@
 // O fixo de um mês cai dia 1 do mês seguinte e as comissões das vendas caem dia 15 do mês seguinte,
 // e as contas são pagas com esse dinheiro. Então o que estava em outubro (vindo da planilha) é de novembro,
 // o de novembro é de dezembro, e assim por diante. Uma função só: a mesma faz a prévia (numa cópia) e aplica.
-import { addMonths, monthDiff, monthKeyOf } from "./dates";
+import { addMonths, diaLocal, monthDiff, monthKeyOf } from "./dates";
 import { categorizar } from "./categorias";
 import type { Bill, Income, Recurring } from "./finance";
 import { money } from "./money";
@@ -59,7 +59,7 @@ function contaDaPlanilha(b: Bill): boolean {
   if (b.origem === "planilha") return true;
   if (!b.createdAt) return false;
   // lançada pelo app para um mês diferente do dia em que foi lançada (ex.: preencher outubro em novembro)
-  return b.month !== monthKeyOf(b.createdAt.slice(0, 10));
+  return b.month !== monthKeyOf(diaLocal(b.createdAt));
 }
 
 /** Aplica o ajuste no documento (use numa cópia para a prévia) e devolve o relatório do que mudou. */

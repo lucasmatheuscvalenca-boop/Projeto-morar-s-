@@ -17,7 +17,7 @@ export interface Compromisso {
   criadoEm: string;
 }
 
-type ComCompromissos = { compromissos?: Compromisso[] };
+type ComCompromissos = { compromissos?: Compromisso[]; seqCompromisso?: number };
 
 export const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -31,10 +31,13 @@ export function quandoTexto(c: Pick<Compromisso, "data" | "hora">, hoje: string)
 }
 
 export function adicionarCompromisso(d: ComCompromissos, c: Omit<Compromisso, "id" | "criadoEm">): Compromisso {
-  const id = Math.max(0, ...(d.compromissos ?? []).map((x) => x.id)) + 1;
+  // um contador que só cresce: com o "maior + 1", apagar o último e criar outro dava o mesmo número, e as chaves
+  // de aviso (lemb:N, comp:N:dia...) já estavam marcadas como mandadas: o lembrete novo nunca tocava (19/12)
+  const id = Math.max(d.seqCompromisso ?? 0, 0, ...(d.compromissos ?? []).map((x) => x.id)) + 1;
+  d.seqCompromisso = id;
   const novo: Compromisso = { id, criadoEm: new Date().toISOString(), ...c, titulo: c.titulo.slice(0, 80) };
   // os que já passaram há mais de 60 dias saem (a lista não cresce para sempre)
-  const limite = addDays(c.data < new Date().toISOString().slice(0, 10) ? c.data : new Date().toISOString().slice(0, 10), -60);
+  const limite = addDays(c.data < todayISO() ? c.data : todayISO(), -60);
   d.compromissos = [...(d.compromissos ?? []).filter((x) => x.data >= limite), novo].slice(-300);
   return novo;
 }

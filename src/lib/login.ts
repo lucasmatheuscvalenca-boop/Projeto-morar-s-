@@ -8,6 +8,8 @@ import { ADMIN, mutateDe, readDocDe } from "./store";
 
 export const JANELA_LOGIN = 15 * 60_000; // 5 erros em 15 minutos bloqueiam por 15 minutos
 export const MAX_ERROS = 5;
+/** Erros seguidos na senha de uma mesma conta, vindos de qualquer aparelho, antes de ela travar por 15 min. */
+export const MAX_ERROS_CONTA = 10;
 export const MSG_BLOQUEADO = "Muitas tentativas erradas. Tente de novo em 15 min.";
 
 /** Opções do cookie da sessão (o mesmo para senha e Face ID/digital). */

@@ -79,7 +79,7 @@ export default async function QuemTrouxePagina() {
     <main className="wrap qd-tela">
       <div className="faixa">
         <TopBar titulo="Quem trouxe quem" voltar="/gestao" />
-        <section className="gs-nums qd-so-cel" aria-label="Os números dos presentes">
+        <section className="gs-nums qt-nums qd-so-cel" aria-label="Os números dos presentes">
           <div><small>Por presente</small><b>{p.porCupom}</b></div>
           <div><small>Usando</small><b>{p.todos.usando}</b></div>
           <div><small>Pagando</small><b>{p.todos.pagando}</b></div>

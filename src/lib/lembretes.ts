@@ -81,8 +81,12 @@ export interface OpcoesLembrete {
   ds?: Dataset;
 }
 
-/** Conta ainda sem nada cadastrado (sem contas fixas e sem ganho fixo). */
-export const contaNova = (d: Pick<Doc, "recurring" | "incomes">) => d.recurring.length === 0 && !d.incomes.some((i) => i.tipo === "Fixo" && !i.auto);
+/**
+ * Conta ainda sem nada para fazer a conta: nenhuma conta fixa e nenhum ganho anotado (os automáticos não contam).
+ * Qualquer ganho conta, não só o salário fixo: quem recebe sem valor fixo anota "recebi 800" (um ganho "Outro")
+ * e ficava "nova" para sempre, sem abertura, fechamento, resumo da sexta nem alertas (19/12).
+ */
+export const contaNova = (d: Pick<Doc, "recurring" | "incomes">) => d.recurring.length === 0 && !d.incomes.some((i) => !i.auto);
 
 export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent"> & Partial<Pick<Doc, "saldos" | "settings" | "emprestimos">>, hoje: string, janela: number, opcoes: OpcoesLembrete = {}): Lembrete {
   // até o próximo dinheiro cair, o valor do dia vem do que está na conta (precisa de uma conferência com o banco)

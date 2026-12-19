@@ -101,9 +101,12 @@ export function textoBoasVindas(nome: string): string {
 /** Embaixo do vídeo de apresentação. */
 export const RODAPE_VIDEO = "Assista: tudo em menos de 3 minutos";
 
-/** Quem já conversava antes do vídeo existir recebe ele uma vez, depois da resposta da próxima mensagem. */
-export function textoVideoAtrasado(nome: string): string {
-  return `${nome ? `${nome}, esta` : "Esta"} é a apresentação do Meu Banqueiro: em menos de 3 minutos, você vê tudo o que eu faço por você, aqui no WhatsApp e no app.\n\n(Ela não foi enviada antes, mas deveria ter chegado já na sua primeira mensagem. Isso foi ajustado, assim como todas as outras mensagens.)`;
+/** Quando o vídeo não foi junto do primeiro oi, ele vai uma vez, depois da resposta da próxima mensagem. */
+export const VIDEO_DESDE = "2026-12-04";
+/** O pedido de desculpas só vai para quem já conversava antes do vídeo existir (3/12); quem chegou depois recebe só a apresentação. */
+export function textoVideoAtrasado(nome: string, conversavaAntes = false): string {
+  const base = `${nome ? `${nome}, esta` : "Esta"} é a apresentação do Meu Banqueiro: em menos de 3 minutos, você vê tudo o que eu faço por você, aqui no WhatsApp e no app.`;
+  return conversavaAntes ? `${base}\n\n(Ela não foi enviada antes, mas deveria ter chegado já na sua primeira mensagem. Isso foi ajustado, assim como todas as outras mensagens.)` : base;
 }
 
 /** Os outros oi: uma linha só. */
