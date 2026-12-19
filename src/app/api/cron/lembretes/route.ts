@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { todayISO } from "@/lib/dates";
 import { situacao } from "@/lib/acesso";
-import { rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
+import { rodarCobrancaDoComeco, rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
 import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
@@ -34,7 +34,8 @@ async function handle(req: NextRequest) {
   // um lembrete por pessoa (cada uma com o próprio dia e os próprios aparelhos)
   // quem espera liberação, não pagou ou venceu não recebe aviso nem gasta leitura do banco
   const hojeDasPessoas = todayISO();
-  const pessoas = [ADMIN, ...(await listarUsuarios(true)).filter((u) => u.ativo && situacao(u, hojeDasPessoas) === "liberado").map((u) => u.id)];
+  const liberadas = (await listarUsuarios(true)).filter((u) => u.ativo && situacao(u, hojeDasPessoas) === "liberado");
+  const pessoas = [ADMIN, ...liberadas.map((u) => u.id)];
   // alarme se o agendador ficou parado (avisa quando volta)
   if (!simular && !forcar) await registrarRodada().catch((e) => registrarErro("lembretes: anotar a rodada", e));
   // o Pix que renova sozinho, ligado a pedido (uma vez só; ver ligarPixPedido)
@@ -52,6 +53,7 @@ async function handle(req: NextRequest) {
   const rs = [];
   const agenda: string[] = [];
   const resumos: ResultadoResumo[] = [];
+  const comecos: string[] = [];
   const horaOk = Number.isFinite(hora) ? hora : undefined;
   for (const uid of pessoas) {
     // o fechamento da semana (na sexta); o erro de uma pessoa não pode parar o das outras
@@ -63,6 +65,15 @@ async function handle(req: NextRequest) {
     if (forcar) continue;
     // em janeiro, a retrospectiva do ano que acabou (uma vez)
     await comUsuario(uid, () => juntarLeituras(() => rodarRetro({ hoje, hora: horaOk, simular }))).catch((e) => void registrarErro("retrospectiva do ano", e));
+    // quem chega: o aviso do passo que falta (dias 1, 2, 4 e 7), antes do lembrete comum (que fica sem a janela)
+    const eu = liberadas.find((u) => u.id === uid);
+    if (eu) {
+      const cb = await comUsuario(uid, () => juntarLeituras(() => rodarCobrancaDoComeco(eu, { hoje, hora: horaOk, simular }))).catch((e) => {
+        void registrarErro("começo: aviso do passo", e);
+        return null;
+      });
+      if (cb?.enviado) comecos.push(cb.enviado);
+    }
     // os lembretes e avisos vão só no celular
     rs.push(
       await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular }))).catch((e) => {
@@ -83,7 +94,7 @@ async function handle(req: NextRequest) {
   if (forcar) return NextResponse.json({ resumos: res });
   const r = rs[0];
   // Sem a chave, não devolve o texto do lembrete
-  return NextResponse.json(autorizado ? { ...r, outras: rs.slice(1), agenda: agenda.length, resumos: res } : { ok: true, janela: r.janela, enviado: rs.some((x) => Boolean(x.enviado)), motivo: r.motivo });
+  return NextResponse.json(autorizado ? { ...r, outras: rs.slice(1), agenda: agenda.length, resumos: res, comecos: comecos.length } : { ok: true, janela: r.janela, enviado: rs.some((x) => Boolean(x.enviado)), motivo: r.motivo });
 }
 
 export const GET = handle;

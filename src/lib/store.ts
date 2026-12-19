@@ -74,8 +74,12 @@ export interface Usuario {
   rendaEm?: string;
   /** O dia em que o WhatsApp foi ligado (AAAA-MM-DD; quem ligou antes de existir isto fica sem). */
   zapEm?: string;
-  /** O dia em que quem cuida do app tocou em "Lembrar" de ligar o WhatsApp (some de "Precisa de você" por 3 dias). */
+  /** O dia em que quem cuida do app tocou em "Lembrar" do passo que falta (some de "Precisa de você" por 3 dias). */
   lembradoZapEm?: string;
+  /** O dia em que a pessoa abriu o app pela tela de início pela primeira vez (o app está "na tela"). */
+  naTelaEm?: string;
+  /** As boas-vindas em passos: em qual passo está (1 na tela, 2 avisos, 3 WhatsApp). Sem isto: já passou (ou é de antes). */
+  trilho?: number;
   /** Tem Face ID/digital ativado em algum aparelho (para mostrar o botão na entrada). */
   temPasskey?: boolean;
   /** O WhatsApp da pessoa (só números, com 55): as mensagens desse número vão para os dados dela. */

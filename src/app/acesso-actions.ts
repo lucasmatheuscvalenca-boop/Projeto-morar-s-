@@ -143,15 +143,54 @@ export async function cortesiaPessoaAction(f: FormData) {
   done();
 }
 
-/** Quem cuida do app tocou em "Lembrar" de ligar o WhatsApp: a pessoa sai de "Precisa de você" por 3 dias. */
+/** Quem cuida do app tocou em "Lembrar" do passo que falta: a pessoa sai de "Precisa de você" por 3 dias. */
 export async function lembreiZapAction(id: string) {
   await exigirAdmin();
   const { todayISO } = await import("@/lib/dates");
   await mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === id);
-    if (u && !u.whatsapp) u.lembradoZapEm = todayISO();
+    if (u) u.lembradoZapEm = todayISO();
   });
   done();
+}
+
+/** Muda a conta de quem está usando (no documento de quem cuida do app). Quem cuida do app não tem esses passos. */
+async function naMinhaConta(fn: (u: import("@/lib/store").Usuario, hoje: string) => void): Promise<void> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN || uid === BLOQUEADO) return;
+  const { todayISO } = await import("@/lib/dates");
+  const hoje = todayISO();
+  await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === uid);
+    if (u) fn(u, hoje);
+  });
+}
+
+/** O app abriu pela tela de início (ou foi instalado): o passo "na tela" está feito. Só grava a primeira vez. */
+export async function naTelaAction(): Promise<void> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN || uid === BLOQUEADO) return;
+  const { listarUsuarios } = await import("@/lib/store");
+  if ((await listarUsuarios()).find((u) => u.id === uid)?.naTelaEm) return;
+  await naMinhaConta((u, hoje) => {
+    u.naTelaEm ??= hoje;
+  });
+}
+
+/** Boas-vindas: "Fazer depois" no passo `passo` (1 a 3). Depois do 3º, as boas-vindas acabam. */
+export async function pularPassoAction(passo: number): Promise<void> {
+  if (![1, 2, 3].includes(passo)) return;
+  await naMinhaConta((u) => {
+    if (passo >= 3) delete u.trilho;
+    else u.trilho = Math.max(u.trilho ?? 1, passo + 1);
+  });
+}
+
+/** Boas-vindas: "Abrir o app" no fim. */
+export async function terminarBoasVindasAction(): Promise<void> {
+  await naMinhaConta((u) => {
+    delete u.trilho;
+  });
 }
 
 export async function criarConviteAction(f: FormData) {

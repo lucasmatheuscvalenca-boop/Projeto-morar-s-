@@ -3,7 +3,7 @@
 import { ehCLT, exemploDeReceber } from "@/lib/perfil";
 import { validarBackup } from "@/lib/backup";
 import { umaVezSo } from "@/lib/fila";
-import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "@/lib/comeco";
+import { chegadaAtiva, comecoAtivo, passosDaChegada, passosDoComeco } from "@/lib/comeco";
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
 import { desfazerDoCartao, estadoDosCartoes } from "@/lib/desfazerCartao";
@@ -902,8 +902,21 @@ export async function conversaAction() {
     /** os gastos que a pessoa mais repete, para anotar com um toque */
     deSempre: deSempre(d.bills, todayISO()),
     /** começo guiado: em que passo está (null quando não vale ou já terminou) */
-    guia: comecoAtivo(d, todayISO()) ? ((p) => (p ? { n: p.n, total: TOTAL_PASSOS, texto: p.texto, modelo: p.modelo } : null))(proximoPasso(d)) : null,
+    guia: await guiaDoComeco(d),
   };
+}
+
+/**
+ * O começo na conversa: quantos passos já foram (dos seis de quem chega; dos quatro dos dados para quem cuida do app)
+ * e o próximo que a conversa resolve (os dados: o app na tela e o WhatsApp ficam no cartão do Início).
+ */
+async function guiaDoComeco(d: Awaited<ReturnType<typeof readDoc>>): Promise<{ feitos: number; total: number; texto: string; modelo: string } | null> {
+  const hoje = todayISO();
+  const uid = await usuarioAtual();
+  const eu = uid !== ADMIN && uid !== BLOQUEADO ? (await listarUsuarios()).find((u) => u.id === uid) : undefined;
+  const ps = eu && chegadaAtiva(d, eu, hoje) ? passosDaChegada(d, eu) : comecoAtivo(d, hoje) ? passosDoComeco(d) : [];
+  const p = ps.find((x) => !x.ok && x.chave !== "tela" && x.chave !== "whatsapp");
+  return p ? { feitos: ps.filter((x) => x.ok).length, total: ps.length, texto: p.texto, modelo: p.modelo } : null;
 }
 
 /**

@@ -169,7 +169,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
     if (pagar && d.usuarios.filter((u) => u.acesso?.status === "pagar" && !u.acesso.pagou).length >= MAX_SEM_PAGAR) return { erro: "Muita gente criou conta agora. Tente de novo amanhã." };
     const agora = new Date().toISOString();
     const usuario: Usuario = {
-      id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora, perguntarRenda: true,
+      id: `u${randomBytes(8).toString("hex")}`, nome, login: n, senha: senhaHash, criadoEm: agora, ativo: true, versao: 1, zapPedido: n, aceitouEm: agora, perguntarRenda: true, trilho: 1,
       acesso: cupom?.semCusto ? { status: "cortesia", desde: agora, origem: "cupom" } : cupom ? { status: "teste", ate: addDays(dia, Math.max(CUPOM_DIAS, v.diasGratis)), desde: agora, origem: "cupom" } : direto ? { status: "teste", ate: addDays(dia, v.diasGratis), desde: agora, origem: "convite" } : { status: pagar ? "pagar" : "aguardando", desde: agora, origem: cupom ? "cupom" : "site" },
       // quem trouxe fica gravado na conta (não depende do cupom continuar existindo)
       ...(cupom ? { cupom: cupom.codigo, veioDe: cupom.de } : {}),

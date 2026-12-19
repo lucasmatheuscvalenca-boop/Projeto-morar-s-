@@ -76,6 +76,9 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
 .gs-app .aj-ic svg { width: 20px; height: 20px; }
 .gs-app .qd-d { max-width: 46%; }
 .gs-app .chip { white-space: nowrap; }
+/* o selo (Conectado, Tudo certo…) nunca encolhe: quem quebra linha é a descrição ao lado */
+.gs-app .aj-linha .qd-d { flex: none; }
+.gs-app .aj-linha .qd-n { flex: 1 1 auto; min-width: 0; max-width: none; }
 /* quem trouxe quem: a pessoa, as situações de quem ela trouxe e o número grande à direita */
 .qt-quem { align-items: center; }
 .qt-av { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--accent-soft, var(--tint-soft)); color: var(--accent-ink, var(--tint)); font-size: 15px; font-weight: 600; }
@@ -199,9 +202,9 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
 .cp-ir .qt-av { font-size: 16px; }
 /* Gestão: os passos da pessoa (bolinhas) na folha dela */
 .ps { display: grid; gap: 10px; padding: 12px 10px; border-radius: 14px; background: var(--sheet-field, var(--surface)); }
-.ps-trilha { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: relative; }
-.ps-trilha::before, .ps-fio { content: ""; position: absolute; left: 10%; top: 11px; height: 2px; }
-.ps-trilha::before { right: 10%; background: var(--sep); }
+.ps-trilha { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); position: relative; }
+.ps-trilha::before, .ps-fio { content: ""; position: absolute; left: calc(100% / 12); top: 11px; height: 2px; }
+.ps-trilha::before { right: calc(100% / 12); background: var(--sep); }
 .ps-fio { background: var(--good); }
 .ps-p { display: grid; justify-items: center; gap: 4px; position: relative; min-width: 0; }
 .ps-p i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 99px; font-style: normal; font-size: 12px; font-weight: 700; line-height: 1; background: var(--sheet-field, var(--surface)); border: 2px solid var(--line); color: var(--muted); box-sizing: border-box; }

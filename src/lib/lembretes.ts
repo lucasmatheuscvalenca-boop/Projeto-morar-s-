@@ -18,6 +18,7 @@ import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
 import { usaWhatsapp } from "./usuarios";
 import { elogioDoDia } from "./ritmo";
+import { cobrancaDoDia, type Chegada } from "./comeco";
 
 export const JANELAS = [6, 8, 10, 12, 14, 16, 18, 20, 22];
 const POUCAS = [12, 18, 22];
@@ -364,6 +365,9 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   // a janela do resumo da manhã (que pode não ser a das 8h) conta como abertura
   const logica = janela === abertura ? ABERTURA : janela === ABERTURA ? ABERTURA + 1 : janela;
   const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", semFixo: doc.settings.recebe === "variavel", ds });
+  // quem chega (não quem cuida do app): no lugar do "vamos começar" de 2 em 2 horas, o aviso do passo que falta nos
+  // dias 1, 2, 4 e 7 (rodarCobrancaDoComeco)
+  if (l.tipo === "comecar" && !admin) return { ...base, motivo: "conta nova: quem cobra é o aviso do começo (dias 1, 2, 4 e 7)" };
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   // fechamento com o dia dentro do valor: o elogio entra na notificação e, com a janela aberta, vai no WhatsApp
   if (l.tipo === "fechamento" && janela === FECHAMENTO && !contaNova(doc)) {
@@ -386,6 +390,32 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
     d.sent = aparelhos > 0 ? trimTail([...d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`], 500) : d.sent.filter((k) => k !== chave);
   });
   return { ...base, enviado: l.payload.title, aparelhos, motivo: aparelhos ? "enviado" : "nenhum aparelho com notificação ligada" };
+}
+
+/**
+ * O aviso do começo de quem chega: nos dias 1, 2, 4 e 7 depois da conta criada (às 10h ou às 18h), o passo que falta,
+ * na notificação do próprio app (sem custo). Um por dia, no máximo; depois do 7º dia, para. Ocupa a janela: o lembrete
+ * comum da mesma janela não vai junto. Devolve o título mandado (ou o motivo de não mandar).
+ */
+export async function rodarCobrancaDoComeco(eu: Chegada, opts: { hoje?: string; hora?: number; simular?: boolean } = {}): Promise<{ enviado: string | null; motivo: string }> {
+  const hoje = opts.hoje ?? todayISO();
+  const janela = janelaDaHora(opts.hora ?? hourIn());
+  const doc = await readDoc();
+  const c = cobrancaDoDia(doc, eu, hoje, janela);
+  if (!c) return { enviado: null, motivo: "hoje não é dia de aviso do começo (ou já está tudo feito)" };
+  const chave = `comeco:${c.dia}`;
+  if (doc.sent.includes(chave)) return { enviado: null, motivo: "o aviso de hoje já foi" };
+  if (opts.simular) return { enviado: `${c.aviso.title} — ${c.aviso.body}`, motivo: "simulação (nada enviado)" };
+  if (!doc.push?.length) return { enviado: null, motivo: "nenhum aparelho com notificação ligada" };
+  // marca antes de mandar: duas rodadas ao mesmo tempo não mandam duas vezes
+  const daVez = await mutate((d) => {
+    if (d.sent.includes(chave)) return false;
+    d.sent = trimTail([...d.sent, chave, `lembrete:${hoje}:${janela}`], 500);
+    return true;
+  });
+  if (!daVez) return { enviado: null, motivo: "o aviso de hoje já foi" };
+  const aparelhos = await pushAll({ ...c.aviso, tag: "comeco" });
+  return { enviado: aparelhos ? c.aviso.title : null, motivo: aparelhos ? `enviado (passo: ${c.chave})` : "nenhum aparelho recebeu" };
 }
 
 /** Para a tela de Ajustes: como está o dia. */

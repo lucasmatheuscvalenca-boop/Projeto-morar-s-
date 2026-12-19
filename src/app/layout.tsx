@@ -18,6 +18,7 @@ import { Movimento, SCRIPT_ABERTURA } from "@/components/Movimento";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
 import { CascaCerta } from "@/components/CascaCerta";
+import { NaTela } from "@/components/NaTela";
 import { precisaCasca } from "@/lib/casca";
 import { temCasa } from "@/lib/casa";
 import { situacaoAtual } from "@/lib/acesso";
@@ -88,10 +89,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   let aviso = 0;
   // o passo a passo aparece sozinho só na primeira entrada de quem criou a conta depois que ele existe
   let primeiraVez = false;
+  // quem ainda não abriu pelo ícone da tela de início: o aparelho conta quando abrir
+  let semTela = false;
   if (logado) {
     const doc = await readDoc().catch(() => null);
     const eu = uid === ADMIN ? null : (await listarUsuarios().catch(() => [])).find((u) => u.id === uid);
     const nome = doc?.apelido || eu?.nome || "Você";
+    semTela = Boolean(eu && !eu.naTelaEm);
     if (casca) {
       const central = uid === ADMIN ? doc : await readDocDe(ADMIN).catch(() => null);
       if (central) aviso = uid === ADMIN ? bolinhaDeQuemCuida(central) : temRespostaNova(central, uid) ? 1 : 0;
@@ -120,6 +124,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <AvisoSemInternet />
         {logado && <AtualizaSozinho />}
         <CascaCerta caminho={caminho} casca={casca} pode={logado && liberado} />
+        {logado && liberado && semTela && <NaTela />}
       </body>
     </html>
   );

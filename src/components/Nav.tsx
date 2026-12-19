@@ -205,7 +205,8 @@ export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, p
   useEffect(() => {
     const u = new URL(window.location.href);
     const comecar = u.searchParams.get("comecar") === "1";
-    const conversa = u.searchParams.get("conversa") === "1";
+    // o aviso do passo que falta (/?comecar=passo): só abre a conversa, que já mostra o passo de agora
+    const conversa = u.searchParams.get("conversa") === "1" || u.searchParams.get("comecar") === "passo";
     if (!comecar && !conversa) return;
     u.searchParams.delete("comecar");
     u.searchParams.delete("conversa");

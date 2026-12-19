@@ -308,8 +308,8 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     <>
       {conversa?.guia && (
         <div className="guia" role="status">
-          <div className="guia-t"><b>Começo · passo {conversa.guia.n} de {conversa.guia.total}</b><span>{conversa.guia.texto}</span></div>
-          <div className="passos-barra"><i style={{ width: `${((conversa.guia.n - 1) / conversa.guia.total) * 100}%` }} /></div>
+          <div className="guia-t"><b>Seu começo · {conversa.guia.feitos} de {conversa.guia.total}</b><span>Agora: {conversa.guia.texto.toLowerCase()}</span></div>
+          <div className="passos-barra"><i style={{ width: `${(conversa.guia.feitos / conversa.guia.total) * 100}%` }} /></div>
         </div>
       )}
       <div className="chat" ref={lista} aria-live="polite">
@@ -403,7 +403,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         {conversa?.novo && !enviando && (
           <CartaoComeco sozinho={msgs.length === 0 && !fila.length}>
             <div className="texto">
-              <b>Vamos começar?</b> São 4 passos: os extratos, conferir o que se repete, o cartão e quanto tem em cada banco. O primeiro: mande os extratos dos últimos 3 meses de cada banco (PDF ou print) pelo botão da câmera aqui embaixo. Eu leio, monto o que entra e o que sai todo mês e confiro com você.
+              <b>Vamos começar?</b> Aqui na conversa são 4 passos: os extratos, conferir o que se repete, o cartão e quanto tem em cada banco. O primeiro: mande os extratos dos últimos 3 meses de cada banco (PDF ou print) pelo botão da câmera aqui embaixo. Eu leio, monto o que entra e o que sai todo mês e confiro com você.
               {temTexto ? (
                 <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia.</span>
               ) : (

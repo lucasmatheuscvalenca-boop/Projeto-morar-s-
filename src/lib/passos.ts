@@ -1,10 +1,10 @@
-// Os passos de cada pessoa, para quem cuida do app ver na Gestão: criou a conta, contou como recebe, ligou o
-// WhatsApp, anotou e pagou. Tudo vem da conta da pessoa (nunca o que ela anotou, só se anotou e quantas vezes).
+// Os passos de cada pessoa, para quem cuida do app ver na Gestão: criou a conta, contou como recebe, pôs o app na tela,
+// ligou o WhatsApp, anotou e pagou. Tudo vem da conta da pessoa (nunca o que ela anotou, só se anotou e quantas vezes).
 import { situacao } from "./acesso";
 import { addDays, todayISO } from "./dates";
 import type { Doc, Usuario } from "./store";
 
-export type ChaveDoPasso = "conta" | "renda" | "whatsapp" | "anotou" | "pagou";
+export type ChaveDoPasso = "conta" | "renda" | "tela" | "whatsapp" | "anotou" | "pagou";
 export interface Passo {
   chave: ChaveDoPasso;
   /** o nome curto, embaixo da bolinha */
@@ -23,10 +23,16 @@ export interface Passos {
   semana: number;
   /** dias desde que a conta foi criada */
   diasDeConta: number;
+  /** dias sem o app na tela (contando só desde que o app passou a anotar isso) */
+  diasSemTela: number;
 }
 
 /** O dia (no fuso do app) de um carimbo de hora. */
 const diaDe = (iso: string) => todayISO(new Date(iso));
+/** Até quantos dias de conta o "Na tela" que falta conta como parada. */
+const DIAS_DA_TELA = 30;
+/** O dia em que o app começou a anotar o "Na tela": antes disso ninguém tinha a marca, então a conta começa aqui. */
+export const TELA_DESDE = "2026-12-19";
 const entre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 
 export function passosDaPessoa(u: Usuario, atividade: Doc["atividade"] | undefined, hoje: string): Passos {
@@ -44,14 +50,18 @@ export function passosDaPessoa(u: Usuario, atividade: Doc["atividade"] | undefin
   const lista: Passo[] = [
     { chave: "conta", nome: "Conta", feito: true, em: criada },
     { chave: "renda", nome: "Renda", feito: !u.perguntarRenda, em: u.rendaEm },
+    { chave: "tela", nome: "Na tela", feito: Boolean(u.naTelaEm), em: u.naTelaEm },
     { chave: "whatsapp", nome: "WhatsApp", feito: Boolean(u.whatsapp), em: u.zapEm },
     { chave: "anotou", nome: "Anotou", feito: comAlgo.length > 0 || Boolean(atividade?.ultima), em: primeira },
     { chave: "pagou", nome: semCusto ? "Sem custo" : "Pagou", feito: pagou, em: a?.pagou?.em?.slice(0, 10) ?? a?.pagoEm },
   ];
   const bloqueado = Boolean(a) && situacao(u, hoje) !== "liberado";
   // com o acesso fechado, o resto não anda: o que espera é o acesso (pagar ou liberar)
-  const falta = bloqueado ? (pagou ? undefined : "pagou") : lista.find((p) => !p.feito)?.chave;
-  return { lista, falta, bloqueado, semana, diasDeConta: Math.max(0, entre(criada, hoje)) };
+  // o app na tela só segura quem chegou há pouco (até 30 dias): quem usa há tempo pelo navegador não está parado
+  const diasDeConta = Math.max(0, entre(criada, hoje));
+  const falta = bloqueado ? (pagou ? undefined : "pagou") : lista.find((p) => !p.feito && (p.chave !== "tela" || diasDeConta <= DIAS_DA_TELA))?.chave;
+  const diasSemTela = Math.max(0, entre(criada > TELA_DESDE ? criada : TELA_DESDE, hoje));
+  return { lista, falta, bloqueado, semana, diasDeConta, diasSemTela };
 }
 
 const ha = (n: number) => (n <= 0 ? "desde hoje" : n === 1 ? "há 1 dia" : `há ${n} dias`);
@@ -71,6 +81,8 @@ export function fraseDosPassos(p: Passos, u: Pick<Usuario, "acesso">): { texto: 
   switch (p.falta) {
     case "renda":
       return { texto: `Falta contar como recebe · ${ha(p.diasDeConta)}`, tom: "falta" };
+    case "tela":
+      return { texto: `Falta pôr o app na tela · ${ha(p.diasSemTela)}`, tom: "falta" };
     case "whatsapp":
       return { texto: `Falta ligar o WhatsApp · ${ha(p.diasDeConta)}`, tom: "falta" };
     case "anotou":
@@ -83,15 +95,29 @@ export function fraseDosPassos(p: Passos, u: Pick<Usuario, "acesso">): { texto: 
   }
 }
 
+
+/** Os passos em que alguém pode parar (antes de pagar): é o que vai para "Precisa de você", com o Lembrar. */
+const PARAVEIS: ChaveDoPasso[] = ["renda", "tela", "whatsapp", "anotou"];
+
 /**
- * Quem entrou há mais de 1 dia, está liberado e ainda não ligou o WhatsApp: vai para "Precisa de você", com o
- * Lembrar. Some quando a pessoa liga, ou por 3 dias depois que quem cuida do app tocou em Lembrar.
+ * Quem entrou há mais de 1 dia, está liberado e parou num passo (contar como recebe, pôr o app na tela, ligar o
+ * WhatsApp ou anotar o primeiro gasto): vai para "Precisa de você", com o Lembrar daquele passo. Some quando a
+ * pessoa anda, ou por 3 dias depois que quem cuida do app tocou em Lembrar. `dias`: há quantos dias está parada
+ * (desde o último passo feito).
  */
-export function faltaLigarZap(u: Usuario, hoje: string): boolean {
-  if (!u.ativo || u.whatsapp || !u.zapPedido) return false;
-  if (situacao(u, hoje) !== "liberado") return false;
+export function paradaNoPasso(u: Usuario, atividade: Doc["atividade"] | undefined, hoje: string): { chave: ChaveDoPasso; dias: number } | null {
+  if (!u.ativo || !(u.whatsapp ?? u.zapPedido)) return null;
+  if (situacao(u, hoje) !== "liberado") return null;
   // "mais de 1 dia": quem entrou ontem ainda tem tempo; a partir do 2º dia vira lembrete
-  if (diaDe(u.criadoEm) > addDays(hoje, -2)) return false;
-  if (u.lembradoZapEm && u.lembradoZapEm > addDays(hoje, -3)) return false;
-  return true;
+  if (diaDe(u.criadoEm) > addDays(hoje, -2)) return null;
+  if (u.lembradoZapEm && u.lembradoZapEm > addDays(hoje, -3)) return null;
+  const ps = passosDaPessoa(u, atividade, hoje);
+  if (!ps.falta || !PARAVEIS.includes(ps.falta)) return null;
+  const i = ps.lista.findIndex((p) => p.chave === ps.falta);
+  let desde = ps.lista.slice(0, i).reduce((m, p) => (p.feito && p.em && p.em > m ? p.em : m), diaDe(u.criadoEm));
+  // o "Na tela" só passou a ser anotado em TELA_DESDE: antes disso a falta dele não quer dizer nada
+  if (ps.falta === "tela" && desde < TELA_DESDE) desde = TELA_DESDE;
+  const dias = Math.max(0, entre(desde > hoje ? hoje : desde, hoje));
+  // parada é quem não anda há 2 dias ou mais (quem fez um passo ontem ainda está andando)
+  return dias >= 2 ? { chave: ps.falta, dias } : null;
 }

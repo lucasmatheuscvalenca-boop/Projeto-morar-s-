@@ -1,0 +1,128 @@
+"use client";
+
+// "Seu começo": um cartão só, no topo do Início, com as seis bolinhas de quem chega (o app na tela, o WhatsApp e os
+// quatro dos dados). Mostra o passo de agora e um botão que leva direto a ele. Some quando tudo fica feito.
+import { useEffect, useState, type ReactNode } from "react";
+import { pularComecoAction, semCartaoAction } from "@/app/actions";
+import { naTelaAction } from "@/app/acesso-actions";
+import { AbrirConversa } from "./Gestos";
+import { InstalarApp } from "./InstalarApp";
+
+export type ChaveDaChegada = "tela" | "whatsapp" | "extratos" | "repetidos" | "cartao" | "saldo";
+export interface BolinhaDoComeco {
+  chave: ChaveDaChegada;
+  ok: boolean;
+  modelo: string;
+}
+
+const NOME: Record<ChaveDaChegada, string> = { tela: "Na tela", whatsapp: "WhatsApp", extratos: "Extratos", repetidos: "O que se repete", cartao: "Cartão", saldo: "Bancos" };
+const AGORA: Record<ChaveDaChegada, string> = {
+  tela: "pôr o app na tela",
+  whatsapp: "ligar o WhatsApp",
+  extratos: "mandar os extratos",
+  repetidos: "conferir o que se repete",
+  cartao: "contar do cartão",
+  saldo: "quanto tem em cada banco",
+};
+const NOTA: Record<ChaveDaChegada, string> = {
+  tela: "30 segundos. Abre com um toque e os avisos chegam.",
+  whatsapp: "1 minuto: é só mandar o código que aparece.",
+  extratos: "Dos últimos 3 meses, PDF ou print.",
+  repetidos: "Responda sim, ou tire o que não se repete.",
+  cartao: "Quando a fatura fecha e quando vence.",
+  saldo: "Eu confiro se fecha com o que anotei.",
+};
+const BOTAO: Record<ChaveDaChegada, string> = {
+  tela: "Ver como",
+  whatsapp: "Ligar agora",
+  extratos: "Mandar agora",
+  repetidos: "Conferir agora",
+  cartao: "Contar agora",
+  saldo: "Mandar os saldos",
+};
+
+const s = { viewBox: "0 0 24 24", "aria-hidden": true as const };
+const ICONE: Record<ChaveDaChegada | "ok", ReactNode> = {
+  ok: <svg {...s}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>,
+  tela: <svg {...s}><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg>,
+  whatsapp: <svg {...s}><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z" /></svg>,
+  extratos: <svg {...s}><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4M10 12h5M10 16h5" /></svg>,
+  repetidos: <svg {...s}><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5" /></svg>,
+  cartao: <svg {...s}><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M3 10.5h18M7 15h4" /></svg>,
+  saldo: <svg {...s}><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18" /></svg>,
+};
+
+/** Os passos do aparelho deixados para depois neste aparelho (o resto do cartão segue). */
+const GUARDA = "mb:comeco-depois";
+
+export function ComecoCartao({ passos }: { passos: BolinhaDoComeco[] }) {
+  const [standalone, setStandalone] = useState(false);
+  const [depois, setDepois] = useState<string[]>([]);
+  const [aberto, setAberto] = useState(false);
+
+  useEffect(() => {
+    const st = window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+    setStandalone(st);
+    if (st && passos.some((p) => p.chave === "tela" && !p.ok)) void naTelaAction().catch(() => undefined);
+    try {
+      setDepois(JSON.parse(localStorage.getItem(GUARDA) ?? "[]") as string[]);
+    } catch {
+      /* sem memória do aparelho: mostra tudo */
+    }
+  }, [passos]);
+
+  const lista = passos.map((p) => (p.chave === "tela" && standalone ? { ...p, ok: true } : p));
+  const feitos = lista.filter((p) => p.ok).length;
+  if (feitos === lista.length) return null;
+  const atual = lista.find((p) => !p.ok && !depois.includes(p.chave)) ?? lista.find((p) => !p.ok)!;
+  const doAparelho = atual.chave === "tela" || atual.chave === "whatsapp";
+
+  const deixar = () => {
+    const novo = [...depois.filter((c) => c !== atual.chave), atual.chave];
+    setDepois(novo);
+    setAberto(false);
+    try {
+      localStorage.setItem(GUARDA, JSON.stringify(novo));
+    } catch {
+      /* sem memória: só nesta visita */
+    }
+  };
+
+  return (
+    <section className="chg" aria-label={`Seu começo: ${feitos} de ${lista.length}`}>
+      <div className="chg-t">
+        <b>Seu começo</b>
+        <span>{feitos} de {lista.length}</span>
+      </div>
+      <ol className="chg-dots">
+        {lista.map((p) => (
+          <li key={p.chave} className={p.ok ? "f" : p === atual ? "a" : undefined} aria-label={`${NOME[p.chave]}: ${p.ok ? "feito" : p === atual ? "agora" : "falta"}`} title={NOME[p.chave]}>
+            <i>{p.ok ? ICONE.ok : ICONE[p.chave]}</i>
+          </li>
+        ))}
+      </ol>
+      <p className="chg-agora">Agora: <b>{AGORA[atual.chave]}</b></p>
+      <div className="chg-acao">
+        {atual.chave === "tela" ? (
+          aberto ? <InstalarApp semTitulo /> : <button type="button" className="chg-btn" onClick={() => setAberto(true)}>{BOTAO.tela}</button>
+        ) : atual.chave === "whatsapp" ? (
+          // <a> comum: as boas-vindas abrem sem a barra do app
+          <a className="chg-btn" href="/bem-vindo?passo=3">{BOTAO.whatsapp}</a>
+        ) : (
+          <AbrirConversa className="chg-btn" texto={atual.modelo || undefined}>{BOTAO[atual.chave]}</AbrirConversa>
+        )}
+        {!aberto && <p className="chg-nota">{NOTA[atual.chave]}</p>}
+        <div className="chg-pe">
+          {atual.chave === "cartao" && (
+            <form action={semCartaoAction}><button className="chg-link">Não uso cartão</button></form>
+          )}
+          {doAparelho ? (
+            <button type="button" className="chg-link" onClick={deixar}>Fazer depois</button>
+          ) : (
+            <form action={pularComecoAction}><button className="chg-link">Já sei usar</button></form>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

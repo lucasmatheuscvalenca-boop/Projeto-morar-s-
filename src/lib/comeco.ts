@@ -1,10 +1,11 @@
-// Começo guiado: quatro passos para quem chega, do extrato ao "fechou com o banco".
-// Aparecem no Mês (com a barra de progresso) e a conversa vai puxando o próximo.
-import type { Doc } from "./store";
+// Começo guiado de quem chega: seis passos, do "app na tela" ao "fechou com o banco".
+// Os dois primeiros são do aparelho e do WhatsApp (pôr o app na tela, ligar o WhatsApp); os quatro outros, dos dados
+// (extratos, o que se repete, cartão, bancos), que a conversa vai puxando. Aparecem no topo do Início, como bolinhas.
+import type { Doc, Usuario } from "./store";
 
 export interface PassoComeco {
   n: number;
-  chave: "extratos" | "repetidos" | "cartao" | "saldo";
+  chave: "tela" | "whatsapp" | "extratos" | "repetidos" | "cartao" | "saldo";
   /** o nome curto, na lista do Mês */
   texto: string;
   /** o que o banqueiro pede na conversa */
@@ -14,7 +15,10 @@ export interface PassoComeco {
   ok: boolean;
 }
 
+/** Os passos dos dados (os que a conversa puxa). */
 export const TOTAL_PASSOS = 4;
+/** Todos os passos de quem chega: o app na tela, o WhatsApp e os quatro dos dados. */
+export const TOTAL_DA_CHEGADA = 6;
 const DIAS_DE_COMECO = 60;
 
 export function passosDoComeco(d: Pick<Doc, "extrato" | "recurring" | "revisaoExtrato" | "settings" | "saldos" | "semCartao">, agora: number = Date.now()): PassoComeco[] {
@@ -70,4 +74,85 @@ export function proximoPasso(d: Parameters<typeof passosDoComeco>[0]): PassoCome
 /** Conta sem nada anotado ainda: nenhum ganho (os automáticos não contam), nenhuma conta fixa e nenhum gasto. */
 export function contaVazia(d: { incomes: { auto?: boolean }[]; recurring: unknown[]; bills: unknown[] }): boolean {
   return !d.incomes.some((i) => !i.auto) && d.recurring.length === 0 && d.bills.length === 0;
+}
+
+/** O que se sabe da pessoa (fora dos dados dela): se já abriu o app pela tela de início e se ligou o WhatsApp. */
+export type Chegada = Pick<Usuario, "naTelaEm" | "whatsapp" | "criadoEm">;
+
+/** Os seis passos de quem chega, na ordem: o app na tela primeiro (sem ele, nenhum aviso chega no iPhone). */
+export function passosDaChegada(d: Parameters<typeof passosDoComeco>[0], eu: Chegada, agora: number = Date.now()): PassoComeco[] {
+  const antes: Omit<PassoComeco, "n">[] = [
+    {
+      chave: "tela",
+      texto: "Pôr o app na tela",
+      pedido: "Ponha o Meu Banqueiro na tela de início do celular: ele abre com um toque, como um aplicativo, e os avisos das contas chegam.",
+      modelo: "",
+      ok: Boolean(eu.naTelaEm),
+    },
+    {
+      chave: "whatsapp",
+      texto: "Ligar o WhatsApp",
+      pedido: "Ligue o seu WhatsApp: é só mandar o código que aparece na tela, e tudo que você mandar pelo seu número vai para os seus dados.",
+      modelo: "",
+      ok: Boolean(eu.whatsapp),
+    },
+  ];
+  return [...antes, ...passosDoComeco(d, agora)].map((p, i) => ({ ...p, n: i + 1 }));
+}
+
+/**
+ * As bolinhas do Início valem para quem chegou há pouco (até 60 dias da conta ou do começo) e ainda falta algum passo.
+ * Quem tocou em "Já sei usar" (comecoFeito) não vê mais.
+ */
+export function chegadaAtiva(d: Parameters<typeof comecoAtivo>[0], eu: Chegada, hoje: string): boolean {
+  if (d.comecoFeito) return false;
+  const conta = Date.parse(hoje) - Date.parse(eu.criadoEm.slice(0, 10)) <= DIAS_DE_COMECO * 86400000;
+  if (!conta && !comecoAtivo(d, hoje)) return false;
+  return passosDaChegada(d, eu).some((p) => !p.ok);
+}
+
+// ── Os avisos que cobram o passo que falta (a notificação do próprio app, sem custo) ──
+
+/** Em que dias depois da conta criada o aviso sai, e em qual janela do dia (10h ou 18h). Depois do 7º dia, para. */
+export const DIAS_DE_COBRAR: Record<number, 10 | 18> = { 1: 10, 2: 18, 4: 10, 7: 18 };
+
+/** Quem criou a conta a partir deste dia já passa pelas boas-vindas que anotam o "Na tela". */
+export const COBRA_TELA_DESDE = "2026-12-20";
+
+/** Quantos dias desde a conta criada (o dia do cadastro é o dia 0). */
+export function diaDaChegada(criadoEm: string, hoje: string): number {
+  return Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${criadoEm.slice(0, 10)}T12:00:00Z`)) / 86_400_000);
+}
+
+/** O aviso de cada passo: curto, com o que ganha, e o toque abre direto no passo. */
+export function avisoDoPasso(chave: PassoComeco["chave"]): { title: string; body: string; url: string } {
+  switch (chave) {
+    case "tela":
+      return { title: "Falta 30 segundos", body: "Ponha o Meu Banqueiro na tela do celular: abre com um toque e os avisos das contas chegam.", url: "/bem-vindo" };
+    case "whatsapp":
+      return { title: "Falta 1 minuto", body: "Ligue o seu WhatsApp: toque e o código já aparece.", url: "/bem-vindo?passo=3" };
+    case "extratos":
+      return { title: "Seu mês em 1 minuto", body: "Mande os extratos dos últimos 3 meses e eu monto o seu mês sozinho.", url: "/?comecar=passo" };
+    case "repetidos":
+      return { title: "Confira o que se repete", body: "Separei o que entra e sai todo mês. Confira se está certo.", url: "/?comecar=passo" };
+    case "cartao":
+      return { title: "Ainda falta o cartão", body: "Quando a fatura fecha e quando vence: assim eu te aviso antes.", url: "/?comecar=passo" };
+    case "saldo":
+      return { title: "Quanto tem em cada banco?", body: "Mande o saldo de hoje de cada banco e eu confiro se fecha.", url: "/?comecar=passo" };
+  }
+}
+
+/**
+ * O aviso do dia para quem está chegando, ou null: só nos dias 1, 2, 4 e 7, na janela certa, com algum passo faltando.
+ * `janela`: a janela de 2 horas da rodada (10 = das 10h às 11h59).
+ */
+export function cobrancaDoDia(d: Parameters<typeof passosDoComeco>[0] & Pick<Doc, "comecoFeito">, eu: Chegada, hoje: string, janela: number | null): { dia: number; chave: PassoComeco["chave"]; aviso: ReturnType<typeof avisoDoPasso> } | null {
+  if (d.comecoFeito) return null;
+  const dia = diaDaChegada(eu.criadoEm, hoje);
+  if (DIAS_DE_COBRAR[dia] == null || DIAS_DE_COBRAR[dia] !== janela) return null;
+  // contas de antes da escada não tinham como marcar o "Na tela": o aviso pula para o passo seguinte, para não
+  // pedir a quem já tem o app na tela que ponha de novo (o cartão do Início se acerta sozinho ao abrir pelo ícone)
+  const antiga = eu.criadoEm.slice(0, 10) < COBRA_TELA_DESDE;
+  const falta = passosDaChegada(d, eu).find((p) => !p.ok && !(antiga && p.chave === "tela"));
+  return falta ? { dia, chave: falta.chave, aviso: avisoDoPasso(falta.chave) } : null;
 }

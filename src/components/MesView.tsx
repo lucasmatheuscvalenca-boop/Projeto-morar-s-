@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  deleteBillAction, devolverEmprestimoAction, responderAssinaturaAction, apagarEmprestimoAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, pularComecoAction, semCartaoAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  deleteBillAction, devolverEmprestimoAction, responderAssinaturaAction, apagarEmprestimoAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
-import { comecoAtivo, contaVazia, passosDoComeco } from "@/lib/comeco";
+import { contaVazia } from "@/lib/comeco";
 import { perguntarFechamento } from "@/lib/fechar";
 import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturasDoCartao, listaCartoes, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
@@ -76,7 +76,7 @@ type LinhaConta = {
  * (livre no mês de hoje, o que sobrou nos que passaram, o previsto nos que vêm)
  * e, embaixo, cada parte do mês numa linha que abre no lugar.
  */
-export async function MesView({ mes }: { mes: string }) {
+export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu começo" de quem chega, logo abaixo da faixa */ comeco?: ReactNode }) {
   let { doc, ds, c } = await getComputed();
   // quem vive de salário/bolsa: o mês seguinte já continua sozinho (ganho fixo, contas fixas e parcelas),
   // sem precisar tocar em "Começar"; até 12 meses à frente
@@ -272,12 +272,8 @@ export async function MesView({ mes }: { mes: string }) {
   // assinatura com preço que subiu ou cobrada duas vezes no mês
   const avisoAssin = ehAtual ? avisosDeAssinatura(painelDeAssinaturas(c, ds.recurring, doc.assinaturas ?? {}), doc.assinaturas ?? {}, atual)[0] ?? null : null;
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
-  // começo guiado: os quatro passos (só para quem chegou há pouco e ainda não terminou)
-  const passos = ehAtual && comecoAtivo(doc, hoje) ? passosDoComeco(doc) : [];
   // nos primeiros dias do mês: o que houve com o livre que sobrou no mês que acabou
   const fechamento = ehAtual ? perguntarFechamento(doc, hoje) : null;
-  const feitos = passos.filter((p) => p.ok).length;
-  const proximo = passos.find((p) => !p.ok);
   const ATALHOS_MES: [string, string, string][] = [["Gastei", "gastei ", "−"], ["Paguei", "paguei ", "✓"], ["Recebi", "recebi ", "+"], ["Guardei", "guardei ", "↑"]];
   const ganhos = m.incomes.filter((i) => !(i.auto && i.ganho < 0.005));
   // dinheiro de passagem do mês (fora das contas): a entrada e a saída
@@ -469,6 +465,8 @@ export async function MesView({ mes }: { mes: string }) {
         </div>
       </section>
 
+      {ehAtual && comeco}
+
       {/* no celular: a meta de guardar logo abaixo dos atalhos; tocou, abre "Guardado" */}
       {ehAtual && (
         <IrParaSecao alvo="mes:guardado" className="meta-topo">
@@ -525,24 +523,6 @@ export async function MesView({ mes }: { mes: string }) {
           )}
           <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={ehAtual ? await linkDoAtalhoComprovante() : null} />
           {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
-          {passos.length > 0 && feitos < passos.length && (
-            <details className="passos2" aria-label="Começo em 4 passos">
-              <summary>
-                <div className="p2-tit"><b>Começo · {feitos} de {passos.length}</b>{proximo && <span>agora: {proximo.texto.toLowerCase()}</span>}<span className="p2-s" aria-hidden="true"><IconChevR /></span></div>
-                <div className="passos-barra"><i style={{ width: `${(feitos / passos.length) * 100}%` }} /></div>
-              </summary>
-              {passos.map((p) => (
-                <div className={`pp ${p.ok ? "pp-ok" : ""} ${p === proximo ? "pp-agora" : ""}`} key={p.chave}>
-                  <span className="pp-v" aria-hidden="true">{p.ok ? "✓" : p.n}</span>
-                  {p.ok ? <span className="pp-txt">{p.texto}</span> : <AbrirConversa className="pp-txt" texto={p.modelo || undefined}>{p.texto}</AbrirConversa>}
-                  {!p.ok && p.chave === "cartao" && (
-                    <form action={semCartaoAction}><button className="btn-texto">Não uso cartão</button></form>
-                  )}
-                </div>
-              ))}
-              <form action={pularComecoAction} className="p2-pular"><button className="btn-texto">Já sei usar: tirar os passos</button></form>
-            </details>
-          )}
           {achado && (
             <div className="sug eco">
               <span className="eco-ic" aria-hidden="true">

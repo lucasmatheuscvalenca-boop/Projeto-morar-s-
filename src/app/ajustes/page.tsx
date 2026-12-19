@@ -271,7 +271,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           <div className="muted">Pelo WhatsApp você conversa com o banqueiro do mesmo jeito que aqui: anota gastos, marca compromissos e pergunta quanto dá para gastar.</div>
           {!admin && eu && (<>
             <div className="muted">Cadastre o seu WhatsApp para conversar com o banqueiro por lá também (anotar gastos, marcar compromissos, receber lembretes). As mensagens do seu número vão só para os seus dados.</div>
-            {eu.acesso && !eu.whatsapp ? <Link href="/bem-vindo" className="btn" style={{ justifySelf: "start" }}>Ligar o meu WhatsApp</Link> : <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />}
+            {eu.acesso && !eu.whatsapp ? <a href="/bem-vindo?passo=3" className="btn" style={{ justifySelf: "start" }}>Ligar o meu WhatsApp</a> : <WhatsappPessoaForm numero={eu.whatsapp ?? ""} />}
           </>)}
           {admin && <div className="muted">A ligação do número do app com a Meta fica em <Link href="/gestao#whatsapp" className="linkbtn">Gestão, O app</Link>.</div>}
           <b>O que posso mandar</b>
