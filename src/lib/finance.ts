@@ -260,7 +260,9 @@ export interface FaturaView {
 export interface CategoriaMes {
   categoria: string;
   total: number;
-  itens: { nome: string; valor: number; cartao: boolean }[];
+  /** fixa: vale o mês inteiro (conta fixa, conta avulsa, gasto previsto, parte da fatura sem as compras);
+   *  as outras são do dia a dia (gastos e compras no cartão), do dia `dia`. */
+  itens: { nome: string; valor: number; cartao: boolean; fixa?: boolean; dia?: number | null }[];
 }
 
 export interface Comparacao {
@@ -550,12 +552,15 @@ function comparar(antes: number, agora: number): Comparacao {
   return { antes, agora, variacao: antes === 0 || agora === 0 ? null : agora / antes - 1 };
 }
 
-function agruparCategorias(xs: { cat: string; nome: string; valor: number; cartao: boolean }[]): CategoriaMes[] {
+/** Conta que vale o mês inteiro (não é um gasto de um dia): conta avulsa, gasto previsto, a parte da fatura sem as compras. */
+const valeOMes = (b: Bill) => b.tipo === "Fixa" || Boolean(b.previsto) || Boolean(b.ajusteFatura);
+
+function agruparCategorias(xs: { cat: string; nome: string; valor: number; cartao: boolean; fixa: boolean; dia?: number | null }[]): CategoriaMes[] {
   const map = new Map<string, CategoriaMes>();
   for (const x of xs) {
     const g = map.get(x.cat) ?? { categoria: x.cat, total: 0, itens: [] };
     g.total = r2(g.total + x.valor);
-    g.itens.push({ nome: x.nome, valor: x.valor, cartao: x.cartao });
+    g.itens.push({ nome: x.nome, valor: x.valor, cartao: x.cartao, fixa: x.fixa, dia: x.dia ?? null });
     map.set(x.cat, g);
   }
   return [...map.values()].sort((a, b) => b.total - a.total);
@@ -794,9 +799,9 @@ export function computeAll(ds: Dataset, today: string): Computed {
       projecao6: mediaGuardada == null ? null : guardadoAcumulado + mediaGuardada * 6,
       saldoRepassado: sum(incomes.filter((i) => i.auto).map((i) => i.ganho)),
       porCategoria: agruparCategorias([
-        ...recorrentes.map((r) => ({ cat: r.cat, nome: r.recurring.conta, valor: r.valor, cartao: false })),
-        ...avulsas.filter((b) => !b.fatura).map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false })),
-        ...comprasCartao.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: true })),
+        ...recorrentes.map((r) => ({ cat: r.cat, nome: r.recurring.conta, valor: r.valor, cartao: false, fixa: true })),
+        ...avulsas.filter((b) => !b.fatura).map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false, fixa: valeOMes(b), dia: b.dia })),
+        ...comprasCartao.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: true, fixa: valeOMes(b), dia: b.dia })),
       ]),
       fatura,
       faturasExtras,

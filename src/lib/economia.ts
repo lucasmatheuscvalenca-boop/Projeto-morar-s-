@@ -116,7 +116,7 @@ export const chaveDoAchado = (mes: string) => `economia:${mes}`;
 export function linhaDoAchado(e: EconomiaDoMes): string {
   const g = e.grupos[0];
   const dica = COMO_EVITAR[g.tipo].split(". ")[0].replace(/\.$/, "");
-  return `🔎 Economia achada em ${monthName(e.mes).toLowerCase()}: *${money(e.total)}* (${fraseDoAchado(e).replace(/^./, (x) => x.toLowerCase())}). ${dica}.`;
+  return `🔎 Dinheiro que escapou em ${monthName(e.mes).toLowerCase()}: *${money(e.total)}* (${fraseDoAchado(e).replace(/^./, (x) => x.toLowerCase())}). ${dica}.`;
 }
 
 export interface Cancelada {
@@ -134,45 +134,76 @@ const FONTE: Record<TipoAchado, string> = {
   iof: "IOF",
 };
 
+export interface FonteDoAno {
+  rotulo: string;
+  valor: number;
+  meses: number;
+  /** o tipo que mais pesou (para o "como evitar") */
+  tipo: TipoAchado;
+  /** os maiores gastos achados, para a pessoa ver o que foi */
+  itens: { nome: string; mes: string; valor: number }[];
+}
+
 export interface EconomiaDoAno {
   ano: string;
+  /** o dinheiro que escapou no ano (juros, multa, tarifa, anuidade, IOF) */
   total: number;
   /** de janeiro a dezembro (os meses que ainda não chegaram ficam em 0) */
   porMes: { mes: string; valor: number }[];
-  /** de onde veio: os tipos e as assinaturas canceladas, o maior primeiro */
-  fontes: { rotulo: string; valor: number; meses: number }[];
+  /** de onde escapou, o maior primeiro */
+  fontes: FonteDoAno[];
+  /** as assinaturas canceladas pelo app: o que deixou de sair (essa, sim, é economia) */
+  canceladas: { valor: number; meses: number } | null;
 }
 
 /**
- * O ano até o mês de hoje: os achados de cada mês e, das assinaturas canceladas pelo app, o valor de cada mês
- * depois de cancelar (o dinheiro que deixou de sair).
+ * O ano até o mês de hoje: o dinheiro que escapou em cada mês e, à parte, das assinaturas canceladas pelo app, o valor
+ * de cada mês depois de cancelar (o dinheiro que deixou de sair). No Resumo, "Dinheiro que escapou" (escolha de 19/12:
+ * "Economia achada" com o número verde parecia dinheiro guardado).
  */
 export function economiaDoAno(c: Computed, hoje: string, respostas: Record<string, Cancelada> = {}): EconomiaDoAno | null {
   const ano = hoje.slice(0, 4);
   const mesHoje = hoje.slice(0, 7);
   const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`);
   const porMes = meses.map((mes) => ({ mes, valor: 0 }));
-  const fontes = new Map<string, { rotulo: string; valor: number; meses: Set<string> }>();
-  const somar = (rotulo: string, mes: string, v: number) => {
-    const f = fontes.get(rotulo) ?? { rotulo, valor: 0, meses: new Set<string>() };
-    f.valor = r2(f.valor + v);
-    f.meses.add(mes);
-    fontes.set(rotulo, f);
-    const pm = porMes.find((x) => x.mes === mes);
-    if (pm) pm.valor = r2(pm.valor + v);
-  };
+  type Junta = { rotulo: string; valor: number; meses: Set<string>; porTipo: Map<TipoAchado, number>; itens: { nome: string; mes: string; valor: number }[] };
+  const fontes = new Map<string, Junta>();
   for (const mes of meses) {
     if (mes > mesHoje) break;
-    for (const g of economiaDoMes(c, mes)?.grupos ?? []) {
-      somar(FONTE[g.tipo], mes, g.valor);
+    for (const a of achadosDoMes(c, mes)) {
+      const rotulo = FONTE[a.tipo];
+      const f: Junta = fontes.get(rotulo) ?? { rotulo, valor: 0, meses: new Set<string>(), porTipo: new Map(), itens: [] };
+      f.valor = r2(f.valor + a.valor);
+      f.meses.add(mes);
+      f.porTipo.set(a.tipo, r2((f.porTipo.get(a.tipo) ?? 0) + a.valor));
+      f.itens.push({ nome: a.nome, mes, valor: a.valor });
+      fontes.set(rotulo, f);
+      const pm = porMes.find((x) => x.mes === mes)!;
+      pm.valor = r2(pm.valor + a.valor);
     }
   }
+  let cancelado = 0;
+  const mesesCancelados = new Set<string>();
   for (const [chave, r] of Object.entries(respostas)) {
     if (!chave.startsWith("a:") || r.status !== "cancelei" || !(Number(r.valor) > 0)) continue;
     const desde = r.em.slice(0, 7);
-    for (const mes of meses) if (mes > desde && mes <= mesHoje) somar("Assinaturas canceladas", mes, Number(r.valor));
+    for (const mes of meses) {
+      if (mes > desde && mes <= mesHoje) {
+        cancelado = r2(cancelado + Number(r.valor));
+        mesesCancelados.add(mes);
+      }
+    }
   }
-  const lista = [...fontes.values()].map((f) => ({ rotulo: f.rotulo, valor: f.valor, meses: f.meses.size })).sort((a, b) => b.valor - a.valor);
+  const lista: FonteDoAno[] = [...fontes.values()]
+    .map((f) => ({
+      rotulo: f.rotulo,
+      valor: f.valor,
+      meses: f.meses.size,
+      tipo: [...f.porTipo.entries()].sort((a, b) => b[1] - a[1])[0][0],
+      itens: f.itens.sort((a, b) => b.valor - a.valor).slice(0, 3),
+    }))
+    .sort((a, b) => b.valor - a.valor);
   const total = r2(lista.reduce((s, f) => s + f.valor, 0));
-  return total > 0.004 ? { ano, total, porMes, fontes: lista } : null;
+  const canceladas = cancelado > 0.004 ? { valor: cancelado, meses: mesesCancelados.size } : null;
+  return total > 0.004 || canceladas ? { ano, total, porMes, fontes: lista, canceladas } : null;
 }

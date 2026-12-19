@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BarrasDuplas } from "@/components/Graficos";
 import { SecaoLink } from "@/components/Secao";
 import { ParaOndeVai } from "@/components/ParaOndeVai";
-import { paraOnde } from "@/lib/paraOnde";
+import { mesParaOnde, paraOnde } from "@/lib/paraOnde";
 import { catsPorMesGuardado } from "@/lib/retrato";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
@@ -13,7 +13,7 @@ import { getComputed } from "@/lib/repo";
 import { monthKeyOf, monthName, todayISO } from "@/lib/dates";
 import { contaVazia } from "@/lib/comeco";
 import { AbrirConversa } from "@/components/Gestos";
-import { economiaDoAno } from "@/lib/economia";
+import { COMO_EVITAR, economiaDoAno } from "@/lib/economia";
 
 export const dynamic = "force-dynamic";
 
@@ -37,21 +37,86 @@ export default async function ResumoPage() {
   const meta = ds.settings.metaGuardar;
   // para onde vai o dinheiro: os meses do app e, antes deles, os meses passados que o extrato mostrou
   const mesHoje = monthKeyOf(hoje);
-  const doApp = c.months.filter((m) => m.key <= mesHoje).map((m) => ({ key: m.key, cats: Object.fromEntries(m.porCategoria.map((g) => [g.categoria, g.total])), aberto: m.key === mesHoje }));
+  // cada mês com a parte do dia a dia e o quanto dele as anotações cobrem (a média acompanha os dias)
+  const mesesDoApp = c.months.filter((m) => m.key <= mesHoje);
+  const primeiroComGasto = mesesDoApp.find((m) => m.porCategoria.some((g) => g.total > 0.004))?.key;
+  const doApp = mesesDoApp.map((m) => mesParaOnde(m, hoje, m.key === primeiroComGasto));
   const primeiro = doApp[0]?.key ?? mesHoje;
   const doExtrato = Object.entries(catsPorMesGuardado(doc.retrato)).filter(([k]) => k < primeiro).map(([key, cats]) => ({ key, cats }));
   const po = paraOnde([...doExtrato, ...doApp]);
   const periodo = linhas.length ? `${linhas[0].short.split("/")[0].toLowerCase()} a ${linhas[linhas.length - 1].short.split("/")[0].toLowerCase()}` : "";
 
   const vazia = contaVazia(ds);
-  // a economia achada no ano: juros, multa, tarifa, anuidade e IOF dos gastos, e as assinaturas canceladas
+  // o dinheiro que escapou no ano (juros, multa, tarifa, anuidade e IOF dos gastos) e, à parte, as assinaturas canceladas
   const eco = economiaDoAno(c, hoje, doc.assinaturas ?? {});
   const ecoMax = eco ? Math.max(...eco.porMes.map((x) => x.valor)) : 0;
+  const ecoComValor = eco ? eco.porMes.filter((x) => x.valor > 0.004).length : 0;
   // a tabela de cada mês: com valores de seis dígitos ou mais, sem centavos; e a letra diminui só o quanto precisa
   // para o número mais comprido caber na coluna (--em: a largura dele em "em"; o CSS faz a conta com a largura da tabela)
   const todosDaTabela = [...linhas.flatMap((l) => [l.ganhos, l.contas, l.guardado]), total.ganhos, total.contas, total.guardado];
   const nt = formatoDaTabela(todosDaTabela);
   const emTabela = Math.max(4, ...todosDaTabela.map((v) => emDoTexto(nt(v)))).toFixed(2);
+
+  // o dinheiro que escapou fica embaixo do "para onde vai" (é gasto também): as duas colunas ficam de alturas parecidas
+  const ecoCartao = eco && (
+    <>
+      {eco && eco.total > 0.004 && (
+        <section className="rs3-card eco-ano" aria-label={`Dinheiro que escapou em ${eco.ano}`}>
+          <h2>Dinheiro que escapou em {eco.ano}</h2>
+          <p className="rs3-sub">juros, multas e tarifas que saíram sem precisar</p>
+          <b className="eco-total num"><V v={eco.total} /></b>
+          {/* as barras só com dois meses ou mais: com um mês só, seriam onze barras vazias */}
+          {ecoComValor >= 2 && (
+            <div className="eco-barras" role="img" aria-label={`Mês a mês: ${eco.porMes.filter((x) => x.valor > 0).map((x) => `${monthName(x.mes)} ${money(x.valor)}`).join(", ")}`}>
+              {eco.porMes.map((x) => (
+                <span key={x.mes} className={x.mes > mesHoje ? "fut" : ""}>
+                  <i style={{ height: `${ecoMax > 0 ? Math.max(x.valor > 0 ? 8 : 2, (x.valor / ecoMax) * 100) : 2}%` }} />
+                  <small>{monthName(x.mes).charAt(0)}</small>
+                </span>
+              ))}
+            </div>
+          )}
+          {/* cada fonte abre e mostra o que foi achado (o nome do gasto, o mês e o valor) */}
+          <div className="eco-fontes">
+            {eco.fontes.map((f) => (
+              <details key={f.rotulo} className="dobra">
+                <summary>
+                  <span>{f.rotulo}<small>{f.meses === 1 && f.itens[0] ? `em ${monthName(f.itens[0].mes).toLowerCase()}` : `em ${f.meses} meses`}</small></span>
+                  <b className="num"><V v={f.valor} /><i className="seta" aria-hidden="true">›</i></b>
+                </summary>
+                <ul className="eco-itens">
+                  {f.itens.map((it, i) => (
+                    <li key={i}>
+                      <span>{it.nome}<small>{monthName(it.mes).toLowerCase()}</small></span>
+                      <b className="num"><V v={it.valor} /></b>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+          {eco.fontes[0] && (
+            <p className="eco-evitar"><b>Como evitar:</b> {COMO_EVITAR[eco.fontes[0].tipo]}</p>
+          )}
+          {eco.canceladas && (
+            <div className="eco-cancel">
+              <span>Assinaturas que você cancelou<small>deixou de sair em {eco.canceladas.meses} {eco.canceladas.meses === 1 ? "mês" : "meses"}</small></span>
+              <b className="num"><V v={eco.canceladas.valor} /></b>
+            </div>
+          )}
+        </section>
+      )}
+      {/* só as assinaturas canceladas (nada escapou): um cartão pequeno e verde */}
+      {eco && eco.total <= 0.004 && eco.canceladas && (
+        <section className="rs3-card eco-so-cancel" aria-label="Assinaturas que você cancelou">
+          <div className="eco-cancel">
+            <span>Assinaturas que você cancelou em {eco.ano}<small>deixou de sair em {eco.canceladas.meses} {eco.canceladas.meses === 1 ? "mês" : "meses"}</small></span>
+            <b className="num"><V v={eco.canceladas.valor} /></b>
+          </div>
+        </section>
+      )}
+    </>
+  );
 
   return (
     <main className="wrap largo">
@@ -74,7 +139,7 @@ export default async function ResumoPage() {
       {!vazia && (
         <div className="rs3">
           <div className={`rs3-grade ${po ? "" : "so"}`}>
-            {po && <div className="rs3-col"><ParaOndeVai visoes={po.visoes} inicial={po.inicial} /></div>}
+            {po && <div className="rs3-col"><ParaOndeVai visoes={po.visoes} inicial={po.inicial} />{ecoCartao}</div>}
             <div className="rs3-col">
               <section className="rs3-card" aria-label="O que você guardou">
                 <h2>O que você guardou</h2>
@@ -88,29 +153,7 @@ export default async function ResumoPage() {
                   </div>
                 </div>
               </section>
-              {eco && (
-                <section className="rs3-card eco-ano" aria-label="Economia achada no ano">
-                  <h2>Economia achada em {eco.ano}</h2>
-                  <p className="rs3-sub">juros, tarifas e assinaturas que dá para não pagar</p>
-                  <b className="eco-total num"><V v={eco.total} /></b>
-                  <div className="eco-barras" role="img" aria-label={`Mês a mês: ${eco.porMes.filter((x) => x.valor > 0).map((x) => `${monthName(x.mes)} ${money(x.valor)}`).join(", ")}`}>
-                    {eco.porMes.map((x) => (
-                      <span key={x.mes} className={x.mes > mesHoje ? "fut" : ""}>
-                        <i style={{ height: `${ecoMax > 0 ? Math.max(x.valor > 0 ? 8 : 2, (x.valor / ecoMax) * 100) : 2}%` }} />
-                        <small>{monthName(x.mes).charAt(0)}</small>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="eco-fontes">
-                    {eco.fontes.map((f) => (
-                      <div key={f.rotulo}>
-                        <span>{f.rotulo}<small>{f.meses} {f.meses === 1 ? "mês" : "meses"}</small></span>
-                        <b className="num"><V v={f.valor} /></b>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
+              {!po && ecoCartao}
               {linhas.length > 0 && (
                 <section className="rs3-card rs3-meses" aria-label="Como foi cada mês">
                   <h2>Como foi cada mês</h2>

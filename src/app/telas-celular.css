@@ -357,6 +357,25 @@ input[type="date"].input, input[type="month"].input { min-width: 0; }
 .po-chips button { position: relative; flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill); color: var(--muted); font: inherit; font-size: 14.5px; cursor: pointer; }
 .po-chips button.on { background: var(--rosca-1); color: var(--rosca-1-ink, #fff); font-weight: 600; }
 .po-chips button:focus-visible { outline: 2px solid var(--rosca-1); outline-offset: 2px; }
+.po-chips .po-mais { font-size: 11px; margin-left: 5px; }
+.po-chips .po-ant { display: inline-flex; align-items: center; justify-content: center; }
+.po-ant-ic { display: none; }
+.po-ant-ic svg { width: 18px; height: 18px; display: block; }
+/* celular: a Média, os 3 meses e o calendário numa linha só, sem cortar e sem rolar */
+@container (max-width: 379px) {
+  .po-chips { gap: 5px; overflow: visible; }
+  .po-chips button { flex: 1 0 auto; padding: 0 11px; }
+  .po-ant-txt { display: none; }
+  .po-ant-ic { display: inline-flex; }
+  .po-chips .po-mais { margin-left: 3px; }
+}
+/* a folha dos meses anteriores (Para onde vai): um mês por linha, com o total */
+.po-anteriores { list-style: none; margin: 4px 0 0; padding: 0; max-height: 56dvh; overflow-y: auto; }
+.po-anteriores li + li { border-top: 0.5px solid var(--sep); }
+.po-anteriores button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.po-anteriores button span::first-letter { text-transform: uppercase; }
+.po-anteriores button.on { color: var(--rosca-1); font-weight: 600; }
+.po-anteriores b { white-space: nowrap; font-weight: 600; }
 .po-rosca { position: relative; width: 190px; height: 190px; margin: 2px auto 10px; }
 .po-miolo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .po-miolo > span { font-size: 13px; color: var(--muted); }

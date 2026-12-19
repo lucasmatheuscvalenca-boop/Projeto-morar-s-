@@ -1,11 +1,13 @@
 "use client";
-// "Para onde vai o seu dinheiro": a rosca do mês escolhido (ou da média), as 4 maiores categorias e o resto,
-// a média de cada uma e o quanto subiu ou baixou do mês anterior.
+// "Para onde vai o seu dinheiro": a rosca da média (abre nela, a partir do 2º mês) ou do mês escolhido, as 4 maiores
+// categorias e o resto, a média de cada uma e o quanto subiu ou baixou do mês anterior.
+// Bolinhas: a Média, os 3 últimos meses e "Anteriores", que abre a lista dos outros meses numa folha.
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { visualDe } from "@/lib/categorias";
-import type { LinhaPO, VisaoPO } from "@/lib/paraOnde";
+import { MESES_A_MOSTRA, type LinhaPO, type VisaoPO } from "@/lib/paraOnde";
 import { Valor } from "./Valor";
+import { IconMes } from "./icons";
 
 const reais = (v: number) => `R$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
 // a fatura do cartão é cinza no resto do app; aqui ganha o violeta para não se confundir com "O resto"
@@ -23,7 +25,7 @@ function Selo({ l, anterior }: { l: LinhaPO; anterior: string }) {
 function Frase({ v }: { v: VisaoPO }) {
   const f = v.frase;
   if (!f) return null;
-  if (f.tipo === "media") return <p className="po-frase">Média de {f.outro}. O mês de hoje entra na média quando fechar.</p>;
+  if (f.tipo === "media") return <p className="po-frase">Média por mês, {f.outro}.</p>;
   if (f.tipo === "ateHoje") return <p className="po-frase">Até hoje, <b><Valor texto={reais(v.total)} /></b>. Em {f.outro} inteiro foram <b><Valor texto={reais(f.totalOutro ?? 0)} /></b>.</p>;
   if (f.tipo === "igual") return <p className="po-frase">Você gastou o mesmo que em {f.outro}.</p>;
   return (
@@ -35,7 +37,17 @@ function Frase({ v }: { v: VisaoPO }) {
 
 export function ParaOndeVai({ visoes, inicial }: { visoes: VisaoPO[]; inicial: string }) {
   const [chave, setChave] = useState(inicial);
+  const folha = useRef<HTMLDialogElement>(null);
   const v = visoes.find((x) => x.chave === chave) ?? visoes[0];
+  const media = visoes.find((x) => x.chave === "media");
+  const meses = visoes.filter((x) => x.chave !== "media");
+  const recentes = meses.slice(-MESES_A_MOSTRA);
+  // os meses de antes dos 3 últimos, do mais novo para o mais antigo
+  const anteriores = meses.slice(0, -MESES_A_MOSTRA).reverse();
+  const antigo = anteriores.find((x) => x.chave === v.chave);
+  const bolinha = (x: VisaoPO) => (
+    <button key={x.chave} type="button" role="tab" aria-selected={x.chave === v.chave} className={x.chave === v.chave ? "on" : ""} onClick={() => setChave(x.chave)}>{x.rotulo}</button>
+  );
   const tam = 190, esp = 26, r = (tam - esp) / 2, c = 2 * Math.PI * r;
   const total = Math.max(1, v.total);
   const anterior = v.frase && v.frase.tipo !== "media" ? v.frase.outro : "";
@@ -45,10 +57,37 @@ export function ParaOndeVai({ visoes, inicial }: { visoes: VisaoPO[]; inicial: s
       <h2 className="po-tit">Para onde vai o seu dinheiro</h2>
       {visoes.length > 1 && (
         <div className="po-chips" role="tablist" aria-label="Mês">
-          {visoes.map((x) => (
-            <button key={x.chave} type="button" role="tab" aria-selected={x.chave === v.chave} className={x.chave === v.chave ? "on" : ""} onClick={() => setChave(x.chave)}>{x.rotulo}</button>
-          ))}
+          {media && bolinha(media)}
+          {recentes.map(bolinha)}
+          {anteriores.length > 0 && (
+            <button type="button" aria-haspopup="dialog" aria-label={antigo ? `${antigo.nomeCompleto ?? antigo.rotulo}: trocar o mês` : "Meses anteriores"} className={`po-ant ${antigo ? "on" : ""}`} onClick={() => folha.current?.showModal()}>
+              {/* no celular, "Anteriores" não cabe junto da Média e dos 3 meses: vira o calendário */}
+              {antigo ? antigo.rotulo : <><span className="po-ant-txt">Anteriores</span><span className="po-ant-ic"><IconMes /></span></>}
+              <span aria-hidden="true" className="po-mais">▾</span>
+            </button>
+          )}
         </div>
+      )}
+      {anteriores.length > 0 && (
+        <dialog ref={folha} className="folha" aria-label="Meses anteriores" onClick={(e) => { if (e.target === folha.current) folha.current?.close(); }}>
+          <div className="folha-corpo po-folha">
+            <div className="folha-grab" />
+            <div className="folha-topo">
+              <b>Meses anteriores</b>
+              <button type="button" className="folha-x" onClick={() => folha.current?.close()} aria-label="Fechar">×</button>
+            </div>
+            <ul className="po-anteriores">
+              {anteriores.map((x) => (
+                <li key={x.chave}>
+                  <button type="button" className={x.chave === v.chave ? "on" : ""} onClick={() => { setChave(x.chave); folha.current?.close(); }}>
+                    <span>{x.nomeCompleto ?? x.titulo}</span>
+                    <b className="num"><Valor texto={reais(x.total)} /></b>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </dialog>
       )}
       <div className="po-corpo">
       <div className="po-rosca">

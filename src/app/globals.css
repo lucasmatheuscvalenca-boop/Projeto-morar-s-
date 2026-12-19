@@ -1559,10 +1559,10 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .eco-dicas { display: grid; gap: 14px; }
 .eco-dica b { display: block; font-size: 16px; }
 .eco-dica p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
-.eco-ano .eco-total { display: block; font-size: 26px; letter-spacing: -0.01em; line-height: 1.15; color: var(--good); }
+.eco-ano .eco-total { display: block; font-size: 26px; letter-spacing: -0.01em; line-height: 1.15; color: var(--warn); }
 .eco-barras { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; align-items: end; height: 64px; margin: 12px 0 4px; }
 .eco-barras > span { display: grid; grid-template-rows: 1fr auto; height: 100%; gap: 3px; min-width: 0; }
-.eco-barras i { align-self: end; display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: var(--good); opacity: 0.85; }
+.eco-barras i { align-self: end; display: block; width: 100%; border-radius: 4px 4px 2px 2px; background: var(--warn); opacity: 0.85; }
 .eco-barras .fut i { background: var(--fill); opacity: 1; }
 .eco-barras small { text-align: center; font-size: 11px; color: var(--muted); line-height: 1; }
 .eco-fontes { display: grid; margin-top: 8px; }
@@ -1570,3 +1570,19 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .eco-fontes span { display: flex; flex-direction: column; min-width: 0; font-size: 15px; }
 .eco-fontes small { font-size: 13px; color: var(--muted); }
 .eco-fontes b { white-space: nowrap; font-size: 15px; font-weight: 600; }
+/* Dinheiro que escapou (19/12): cada fonte abre e mostra os gastos achados; o "como evitar" logo abaixo */
+.eco-fontes details { border-top: 0.5px solid var(--sep); }
+.eco-fontes summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; }
+.eco-fontes summary b { display: flex; align-items: baseline; gap: 8px; }
+.eco-fontes summary .seta { font-style: normal; color: var(--muted); display: inline-block; }
+.eco-itens { list-style: none; margin: 0 0 8px; padding: 0 0 0 12px; display: grid; gap: 2px; border-left: 2px solid var(--warn-soft); }
+.eco-itens li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }
+.eco-itens span { display: flex; flex-direction: column; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.eco-itens small { font-size: 12px; color: var(--muted); }
+.eco-itens b { white-space: nowrap; font-size: 14px; font-weight: 500; }
+.eco-evitar { margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--warn-soft); font-size: 14px; line-height: 1.45; }
+.eco-cancel { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 0.5px solid var(--sep); }
+.eco-cancel span { display: flex; flex-direction: column; min-width: 0; font-size: 15px; }
+.eco-cancel small { font-size: 13px; color: var(--muted); }
+.eco-cancel b { white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--good); }
+.eco-so-cancel .eco-cancel { margin-top: 0; padding-top: 0; border-top: 0; }

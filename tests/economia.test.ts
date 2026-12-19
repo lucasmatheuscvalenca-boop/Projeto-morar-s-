@@ -68,15 +68,27 @@ test("o ano: os achados de cada mês e as assinaturas canceladas", async () => {
     "subiu:a:disney:46.90": { status: "cancelei" as const, em: "2026-10-20T10:00:00Z" },
   };
   const a = economiaDoAno(c, "2026-12-12", respostas)!;
-  // Netflix cancelada em outubro: novembro e dezembro sem pagar (2 x 44,90)
+  // o que escapou, sem as assinaturas: tarifa e anuidade juntas, como no extrato
   assert.deepEqual(a.fontes.map((f) => [f.rotulo, f.valor, f.meses]), [
-    ["Assinaturas canceladas", 89.8, 2],
     ["Tarifas e anuidade", 63, 2],
     ["Juros e atraso", 62.4, 1],
     ["IOF", 5.5, 1],
   ]);
-  assert.equal(a.total, 220.7);
+  assert.equal(a.total, 130.9);
+  // cada fonte mostra os gastos achados, o maior primeiro, e o tipo que mais pesou (para o "como evitar")
+  assert.deepEqual(a.fontes[0].itens, [
+    { nome: "Anuidade cartão", mes: "2026-10", valor: 39 },
+    { nome: "Tarifa pacote", mes: "2026-11", valor: 24 },
+  ]);
+  assert.equal(a.fontes[0].tipo, "anuidade");
   assert.equal(a.porMes.length, 12);
-  assert.equal(a.porMes.find((x) => x.mes === "2026-11")!.valor, 131.3);
+  assert.equal(a.porMes.find((x) => x.mes === "2026-11")!.valor, 86.4);
+  // Netflix cancelada em outubro: novembro e dezembro sem pagar (2 x 44,90), numa linha à parte
+  assert.deepEqual(a.canceladas, { valor: 89.8, meses: 2 });
+  // só assinatura cancelada, nada escapou: ainda aparece (o cartão verde pequeno)
+  const so = economiaDoAno(await montar([["2026-11", "Mercado", 50, false]], "2026-12-12"), "2026-12-12", respostas)!;
+  assert.equal(so.total, 0);
+  assert.deepEqual(so.fontes, []);
+  assert.deepEqual(so.canceladas, { valor: 89.8, meses: 2 });
   assert.equal(economiaDoAno(await montar([["2026-11", "Mercado", 50, false]], "2026-12-12"), "2026-12-12", {}), null);
 });
