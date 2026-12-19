@@ -2,7 +2,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { apagarConviteAction, apagarCupomAction, criarConviteAction } from "@/app/acesso-actions";
-import { AsaasForm, CupomForm, PixAutoForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
+import { AsaasForm, CupomForm, PixAutoForm, PresenteSemCustoForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
 import { Copiar } from "@/components/Copiar";
 import { TopBar } from "@/components/TopBar";
 import { CUPOM_DIAS, limiteDoCupom, nomeDoPresente, precoAnualDe, vendaDe } from "@/lib/acesso";
@@ -21,15 +21,20 @@ export default async function GestaoAjustes() {
   const venda = vendaDe(doc);
   const pessoas = doc.usuarios ?? [];
   const cupons = venda.cupons ?? [];
-  const semCupom = [{ id: "admin", nome: doc.apelido || "Eu" }, ...pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))].filter((x) => !cupons.some((c) => c.de === x.id));
+  const todas = [{ id: "admin", nome: doc.apelido || "Eu" }, ...pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))];
+  const semCupom = todas.filter((x) => !cupons.some((c) => c.de === x.id && !c.semCusto));
+  const doMes = cupons.filter((c) => !c.semCusto);
+  const semCusto = cupons.filter((c) => c.semCusto);
+  const quemUsou = (c: (typeof cupons)[number]) => pessoas.find((p) => p.id === c.usos[0]?.id)?.nome.split(" ")[0];
   const convites = (venda.convites ?? []).filter((c) => !c.usadoPor && c.ate >= hojeISO);
   const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
+  const textoSemCusto = (codigo: string) => `Te dei de presente o Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. Você não paga nada. É só abrir e criar a sua conta: ${origem}/presente/${codigo}`;
   return (
     <main className="wrap g-tela">
       <TopBar titulo="Preço e cupons" voltar="/gestao" />
       <div className="g-acoes g-cfg" id="entrada">
             <b>Quem chega pelo site</b>
-            <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Sem cupom, ela paga pelo site e você confere e libera na Gestão. Com cupom, ela espera você liberar e ganha o mês grátis. Com um convite seu, entra na hora com os dias grátis.</div>
+            <div className="muted">Quem ainda não tem conta vê o site do Meu Banqueiro e cria a conta com o próprio WhatsApp. Sem cupom, ela paga pelo site e você confere e libera na Gestão. Com cupom, entra na hora e ganha o mês grátis. Com um presente sem custo, entra na hora e nunca paga. Com um convite seu, entra na hora com os dias grátis.</div>
             <VendaForm modo={venda.modo} preco={venda.preco} precoAnual={precoAnualDe(venda)} diasGratis={venda.diasGratis} contato={venda.contato ?? ""} />
             <b>Pagamento pelo site (Asaas)</b>
             <div className="muted">{venda.asaas?.chave ? "Ligado: a pessoa escolhe mensal ou anual e paga por Pix ou cartão. Você recebe um aviso, confere se caiu e libera o primeiro acesso. As renovações abrem sozinhas." : "Desligado. Com a chave do Asaas, a pessoa paga pelo site e o acesso abre sozinho."}</div>
@@ -74,8 +79,8 @@ export default async function GestaoAjustes() {
               </>
             )}
             <b id="cupons">Cupons de presente</b>
-            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e, quando você libera, ganha {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
-            {cupons.map((c) => (
+            <div className="muted">Cada cupom leva o nome de quem dá. Quem abre o link vê um cartão-presente, cria a conta e entra na hora com {Math.max(CUPOM_DIAS, venda.diasGratis)} dias grátis. Só existe cupom de quem você escolher aqui. O de cada pessoa vale para 3 presentes (o seu, para 30), e ela acha o dela em Ajustes → Meu cupom de presente.</div>
+            {doMes.map((c) => (
               <div key={c.codigo} className="stack" style={{ gap: 6 }}>
                 <div><b>{nomeDoPresente(c, pessoas)}</b> <span className="muted">· {c.usos.length} de {limiteDoCupom(c)} usados</span></div>
                 <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
@@ -87,6 +92,24 @@ export default async function GestaoAjustes() {
               </div>
             ))}
             {semCupom.length > 0 && <CupomForm pessoas={semCupom} />}
+            <b id="sem-custo">Presente sem custo</b>
+            <div className="muted">Vale para uma pessoa só. Ela vê o presente com o nome de quem deu, cria a conta do zero e nunca paga, como uma conta sua. Depois de usado, o link não abre para mais ninguém.</div>
+            {semCusto.map((c) => (
+              <div key={c.codigo} className="stack" style={{ gap: 6 }}>
+                <div><b>{nomeDoPresente(c, pessoas)}</b>{c.para ? <> para <b>{c.para}</b></> : null} <span className="muted">· {c.usos.length ? `usado${quemUsou(c) ? ` por ${quemUsou(c)}` : ""} em ${c.usos[0].em.slice(8, 10)}/${c.usos[0].em.slice(5, 7)}` : "ainda não usado"}</span></div>
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  {c.usos.length === 0 && <>
+                    <Copiar texto={textoSemCusto(c.codigo)} rotulo="Copiar a mensagem" />
+                    <Copiar texto={`${origem}/presente/${c.codigo}`} rotulo="Copiar o link" />
+                    <a className="btn small" href={`https://wa.me/?text=${encodeURIComponent(textoSemCusto(c.codigo))}`} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
+                    <a className="btn small" href={`/presente/${c.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
+                  </>}
+                  <form action={apagarCupomAction}><input type="hidden" name="codigo" value={c.codigo} /><button className="btn small">{c.usos.length ? "Tirar da lista" : "Apagar"}</button></form>
+                </div>
+              </div>
+            ))}
+            {/* depois de criar, o formulário volta limpo (o presente novo aparece na lista acima) */}
+            <PresenteSemCustoForm key={semCusto.length} pessoas={todas} />
             <b>Convites</b>
             {convites.length === 0 && <div className="muted">Nenhum convite aberto.</div>}
             {convites.map((c) => (

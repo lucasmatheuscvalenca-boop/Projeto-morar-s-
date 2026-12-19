@@ -82,7 +82,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const eu = admin ? null : (await listarUsuarios()).find((u) => u.id === uid) ?? null;
   // o cupom de presente de quem está usando (só existe se foi criado para ela)
   const central = admin ? doc : await readDocDe(ADMIN).catch(() => ({}));
-  const meuCupom = (vendaDe(central).cupons ?? []).find((c) => c.de === (admin ? ADMIN : uid)) ?? null;
+  const meuCupom = (vendaDe(central).cupons ?? []).find((c) => c.de === (admin ? ADMIN : uid) && !c.semCusto) ?? null;
   const temPagamento = admin ? false : Boolean(vendaDe(central).asaas?.chave);
   const textoDoPresente = (codigo: string) => `Te dei 1 mês grátis do Meu Banqueiro, o app que eu uso para cuidar do dinheiro pelo WhatsApp. É só abrir: ${origem}/presente/${codigo}`;
   const nomePerfil = doc.apelido || eu?.nome || "Você";

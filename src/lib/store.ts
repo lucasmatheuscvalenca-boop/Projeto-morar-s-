@@ -159,6 +159,10 @@ export interface Cupom {
   criadoEm: string;
   /** Quem já entrou por ele. */
   usos: { id: string; em: string }[];
+  /** Presente sem custo: vale para uma pessoa só, e a conta dela nunca paga (como a de quem deu). */
+  semCusto?: boolean;
+  /** Para quem é o presente sem custo (só quem cuida do app vê, para saber qual é qual). */
+  para?: string;
 }
 
 /** Só no documento do administrador: como as pessoas novas entram e quanto custa. */

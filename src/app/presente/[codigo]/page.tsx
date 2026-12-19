@@ -23,8 +23,17 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
         <h1>{cupom.nome}</h1>
         <div className="s-mimo">
           <Anel tamanho={52} />
-          <strong>1 mês</strong>
-          <span>de Meu Banqueiro, um presente para você começar</span>
+          {cupom.semCusto ? (
+            <>
+              <strong>Grátis</strong>
+              <span>o Meu Banqueiro completo, sem pagar{"\u00a0"}nada</span>
+            </>
+          ) : (
+            <>
+              <strong>1 mês</strong>
+              <span>de Meu Banqueiro, um presente para você{"\u00a0"}começar</span>
+            </>
+          )}
         </div>
         <p className="oque">Você conta o que gastou pelo WhatsApp. Ele responde quanto ainda dá para gastar hoje.</p>
         <Link href={`/comecar?cupom=${cupom.codigo}`} className="s-btn branco">Abrir meu presente</Link>

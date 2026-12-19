@@ -29,17 +29,17 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   const comGoogle = googleLigado();
   const doGoogle = comGoogle ? abrir((await cookies()).get(COOKIE_NOVO)?.value) : null;
   const fechado = venda.modo === "fechado" && !comConvite && !cupom;
-  const dias = cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : direto ? venda.diasGratis : 0;
+  const dias = cupom?.semCusto ? 0 : cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : direto ? venda.diasGratis : 0;
   return (
     <div className="site s-passo-pagina">
       <aside className="s-lado">
         <Link href="/conheca" aria-label="Voltar para o site"><Logo altura={30} /></Link>
         <h1>{cupom ? `Presente de ${cupom.nome}.` : comConvite ? "Você foi convidado." : "Seu dinheiro em boas mãos."}</h1>
-        <p>{cupom ? "Um mês grátis já está aplicado. É só criar a conta e começar." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
+        <p>{cupom?.semCusto ? "Sua conta é presente: você não paga nada. É só criar e começar." : cupom ? "Um mês grátis já está aplicado. É só criar a conta e começar." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
         <ul>
           <li>{pagar ? "Pix ou cartão, sem fidelidade" : "Sem cartão para começar"}</li>
           <li>Sem senha de banco</li>
-          <li>Cancele quando quiser</li>
+          <li>{cupom?.semCusto ? "Sem mensalidade, nem depois" : "Cancele quando quiser"}</li>
         </ul>
       </aside>
       <main className="s-forma">
@@ -52,7 +52,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
         ) : (
           <>
           {convite && !comConvite && <div className="s-erro s-aviso-convite" role="status">Este convite já foi usado ou venceu. Você ainda pode criar a conta normalmente.</div>}
-          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} google={comGoogle && !navegadorEmbutido((await headers()).get("user-agent"))} nomeGoogle={doGoogle ? doGoogle.nome || "Você" : ""} />
+          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} semCusto={Boolean(cupom?.semCusto)} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} google={comGoogle && !navegadorEmbutido((await headers()).get("user-agent"))} nomeGoogle={doGoogle ? doGoogle.nome || "Você" : ""} />
           </>
         )}
       </main>

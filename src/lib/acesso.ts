@@ -29,9 +29,11 @@ export const CUPOM_DIAS = 30;
 export const CUPOM_MAX_USOS = 3;
 /** O cupom de quem cuida do app vale para mais gente (com teto, para um link que vazou não abrir a porta para todo mundo). */
 export const CUPOM_MAX_USOS_ADMIN = 30;
-export const limiteDoCupom = (c: Pick<Cupom, "de">) => (c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+export const limiteDoCupom = (c: Pick<Cupom, "de" | "semCusto">) => (c.semCusto ? 1 : c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+/** Presentes sem custo ainda não usados, no máximo (cada um abre uma conta que nunca paga). */
+export const MAX_SEM_CUSTO_ABERTOS = 10;
 /** Quantos presentes ainda dá para dar com este cupom. */
-export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
+export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos" | "semCusto">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
 
 export type Situacao = "liberado" | "aguardando" | "vencido";
 
@@ -236,19 +238,26 @@ export function cupomVale(v: Venda, codigo: string | undefined | null, pessoas?:
   return pessoas ? { ...achado, nome: nomeDoPresente(achado, pessoas) } : achado;
 }
 
-/** Cria o cupom de uma pessoa (ou do administrador). Cada um tem no máximo um; o nome vira o código. */
-export async function criarCupom(de: string, nome: string): Promise<{ erro?: string; codigo?: string }> {
+/**
+ * Cria o cupom de uma pessoa (ou do administrador). Cada um tem no máximo um de mês grátis; o nome vira o código.
+ * O presente sem custo é à parte: vale para uma pessoa só (`para`), e o código junta os dois nomes ("mariaclarapai").
+ */
+export async function criarCupom(de: string, nome: string, extra: { semCusto?: boolean; para?: string } = {}): Promise<{ erro?: string; codigo?: string }> {
   const limpo = nome.replace(/\s+/g, " ").trim().slice(0, 40);
-  const base = codigoDoCupom(limpo);
-  if (base.length < 2) return { erro: "Escreva o nome que vai aparecer no presente." };
+  const para = (extra.para ?? "").replace(/\s+/g, " ").trim().slice(0, 30);
+  const base = codigoDoCupom(extra.semCusto ? `${limpo}${para}` : limpo);
+  if (codigoDoCupom(limpo).length < 2) return { erro: "Escreva o nome que vai aparecer no presente." };
+  if (extra.semCusto && codigoDoCupom(para).length < 2) return { erro: "Escreva para quem é o presente." };
   return mutateDe(ADMIN, (d) => {
     const v = vendaDe(d);
     if (de !== ADMIN && !d.usuarios?.some((u) => u.id === de)) return { erro: "Pessoa não encontrada." };
     const cupons = v.cupons ?? [];
-    if (cupons.some((c) => c.de === de)) return { erro: "Essa pessoa já tem um cupom." };
+    if (!extra.semCusto && cupons.some((c) => c.de === de && !c.semCusto)) return { erro: "Essa pessoa já tem um cupom." };
+    if (extra.semCusto && cupons.filter((c) => c.semCusto && c.usos.length === 0).length >= MAX_SEM_CUSTO_ABERTOS) return { erro: "Já tem muitos presentes sem custo esperando. Apague um que não vai ser usado." };
     let codigo = base;
     for (let i = 2; cupons.some((c) => c.codigo === codigo); i++) codigo = `${base}${i}`;
-    d.venda = { ...v, cupons: [...cupons, { codigo, de, nome: limpo, criadoEm: new Date().toISOString(), usos: [] }] };
+    const novo: Cupom = { codigo, de, nome: limpo, criadoEm: new Date().toISOString(), usos: [], ...(extra.semCusto ? { semCusto: true, para } : {}) };
+    d.venda = { ...v, cupons: [...cupons, novo] };
     return { codigo };
   });
 }

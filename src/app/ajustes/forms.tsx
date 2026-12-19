@@ -216,6 +216,35 @@ export function CupomForm({ pessoas }: { pessoas: { id: string; nome: string }[]
   );
 }
 
+/**
+ * O presente sem custo: vale para uma pessoa só e a conta dela nunca paga. Leva o nome de quem dá (aparece no presente),
+ * e o "para quem" só aparece aqui, para saber qual é qual. Qualquer pessoa pode dar quantos quiser (com teto de abertos).
+ */
+export function PresenteSemCustoForm({ pessoas }: { pessoas: { id: string; nome: string }[] }) {
+  const [state, action, pending] = useActionState(criarCupomAction, undefined);
+  const inicio = pessoas.find((p) => p.id !== "admin") ?? pessoas[0];
+  const nomeDe = (p: { id: string; nome: string } | undefined) => (p && p.nome !== "Eu" ? p.nome.split(" ").slice(0, 2).join(" ") : "");
+  const [de, setDe] = useState(inicio?.id ?? "");
+  const [nome, setNome] = useState(nomeDe(inicio));
+  const [para, setPara] = useState("");
+  return (
+    <form action={action} className="stack">
+      <input type="hidden" name="semCusto" value="1" />
+      <div className="fields">
+        <label className="field"><span>Presente de quem</span>
+          <select className="input" name="de" value={de} onChange={(e) => { setDe(e.target.value); setNome(nomeDe(pessoas.find((x) => x.id === e.target.value))); }}>
+            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Nome que aparece no presente</span><input className="input" name="nome" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={40} autoComplete="off" required /></label>
+        <label className="field"><span>Para quem (só você vê)</span><input className="input" name="para" value={para} onChange={(e) => setPara(e.target.value)} maxLength={30} autoComplete="off" placeholder="ex.: Pai" required /></label>
+      </div>
+      <button className="btn" disabled={pending} style={{ justifySelf: "start" }}>{pending ? "Criando…" : "Criar presente sem custo"}</button>
+      {state?.erro && <div className="notice">{state.erro}</div>}
+    </form>
+  );
+}
+
 /** A chave do Asaas: com ela, a pessoa paga pelo site e o acesso abre sozinho. A chave guardada nunca volta para a tela. */
 export function AsaasForm({ ligado }: { ligado: boolean }) {
   const [state, action, pending] = useActionState(salvarAsaasAction, undefined);

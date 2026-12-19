@@ -6,7 +6,7 @@ import { avisarDono } from "@/lib/avisarDono";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomVale, darCortesia, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
 import { abrirPagamento, abrirPixAutomatico, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
@@ -42,10 +42,13 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const pagar = u.acesso?.status === "pagar";
   const temPagamento = pagar && Boolean(vendaDe(await readDocDe(ADMIN).catch(() => ({}))).asaas?.chave);
   const docDono = u.cupom ? await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] })) : null;
-  const presente = docDono ? cupomVale(vendaDe(docDono), u.cupom, docDono.usuarios ?? [])?.nome : undefined;
+  // o cupom pode ter acabado de ser todo usado (o presente sem custo vale para uma pessoa): procura sem olhar as vagas
+  const usado = docDono ? (vendaDe(docDono).cupons ?? []).find((c) => c.codigo === u.cupom) : undefined;
+  const presente = usado && docDono ? nomeDoPresente(usado, docDono.usuarios ?? []) : undefined;
+  const semCusto = Boolean(usado?.semCusto);
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
   await avisarDono(
-    { title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : presente ? `${u.nome.split(" ")[0]} entrou com o cupom de ${presente} e já está usando: 1 mês grátis a partir de hoje.` : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" },
+    { title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : presente ? (semCusto ? `${u.nome.split(" ")[0]} entrou com o presente de ${presente} e já está usando, sem custo.` : `${u.nome.split(" ")[0]} entrou com o cupom de ${presente} e já está usando: 1 mês grátis a partir de hoje.`) : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" },
   ).catch((e) => registrarErro("cadastro: avisar", e));
   redirect(esperando ? "/acesso" : pagar ? (temPagamento ? "/assinar" : "/acesso") : "/bem-vindo");
 }
@@ -155,10 +158,11 @@ export async function apagarConviteAction(f: FormData) {
 export async function criarCupomAction(_: { erro?: string; msg?: string } | undefined, f: FormData): Promise<{ erro?: string; msg?: string }> {
   await exigirAdmin();
   const de = str(f, "de") || ADMIN;
-  const r = await criarCupom(de, str(f, "nome"));
+  const semCusto = str(f, "semCusto") === "1";
+  const r = await criarCupom(de, str(f, "nome"), semCusto ? { semCusto, para: str(f, "para") } : {});
   if (r.erro) return { erro: r.erro };
   done();
-  return { msg: "Cupom criado." };
+  return { msg: semCusto ? "Presente criado. O link está na lista acima." : "Cupom criado." };
 }
 
 export async function apagarCupomAction(f: FormData) {

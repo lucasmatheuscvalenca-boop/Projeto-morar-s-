@@ -316,6 +316,42 @@ describe("cupom de cada pessoa", () => {
   });
 });
 
+describe("presente sem custo", () => {
+  test("mesmo com o cupom do mês, a pessoa dá um presente sem custo; vale para uma pessoa e a conta nunca paga", async () => {
+    const L = await libs();
+    const dona = (await L.cadastrar({ nome: "Gabi Teste Souza", whatsapp: numero(), senha: "senha-da-gabi-123" }, HOJE)).usuario!;
+    assert.equal((await L.criarCupom(dona.id, "Gabi Teste")).codigo, "gabiteste");
+    // sem "para quem" não cria
+    assert.ok((await L.criarCupom(dona.id, "Gabi Teste", { semCusto: true, para: " " })).erro);
+    const r = await L.criarCupom(dona.id, "Gabi Teste", { semCusto: true, para: "Pai" });
+    assert.equal(r.erro, undefined);
+    assert.equal(r.codigo, "gabitestepai");
+    // o cupom do mês continua sendo o dela nos Ajustes (o sem custo não conta como "já tem cupom")
+    const v = L.vendaDe(await L.readDocDe(L.ADMIN));
+    const presente = v.cupons!.find((c) => c.codigo === "gabitestepai")!;
+    assert.equal(presente.semCusto, true);
+    assert.equal(presente.para, "Pai");
+    assert.equal(L.limiteDoCupom(presente), 1);
+    // aparece com o nome de quem deu
+    assert.equal(L.cupomVale(v, "gabitestepai", [{ id: dona.id, nome: dona.nome }])!.nome, "Gabi Teste");
+    // quem entra por ele já entra liberado, sem prazo e sem pagar
+    const pai = await L.cadastrar({ nome: "Pai Teste", whatsapp: numero(), senha: "senha-do-pai-123", cupom: "gabitestepai" }, HOJE);
+    assert.ok(pai.usuario, pai.erro);
+    assert.equal(pai.usuario!.acesso?.status, "cortesia");
+    assert.equal(pai.usuario!.acesso?.ate, undefined);
+    assert.equal(pai.usuario!.acesso?.origem, "cupom");
+    assert.equal(pai.usuario!.cupom, "gabitestepai");
+    assert.equal(L.situacao(pai.usuario!, "2030-01-01"), "liberado");
+    assert.equal(L.diasRestantes(pai.usuario!, HOJE), null);
+    // a segunda pessoa já não entra por ele
+    const outra = await L.cadastrar({ nome: "Outra Teste", whatsapp: numero(), senha: "senha-da-outra-123", cupom: "gabitestepai" }, HOJE);
+    assert.equal(outra.usuario, undefined);
+    assert.match(outra.erro!, /cupom/);
+    // um segundo presente sem custo da mesma pessoa ganha outro link
+    assert.equal((await L.criarCupom(dona.id, "Gabi Teste", { semCusto: true, para: "Pai" })).codigo, "gabitestepai2");
+  });
+});
+
 describe("primeiro pagamento espera a conferência", () => {
   test("quem criou a conta sem cupom paga, continua fechado, e só abre quando o pagamento é conferido", async () => {
     const L = await libs();
