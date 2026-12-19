@@ -23,7 +23,6 @@ import { ehCLT } from "@/lib/perfil";
 import { CatIcon, MarcaIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
-import { LivreForm } from "./LivreForm";
 import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, monthName, parseISO, TIMEZONE } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
@@ -364,7 +363,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           <Tick on={b.pago} label={b.pago ? `Desmarcar ${b.conta}` : `Marcar ${b.conta} como paga`} />
         </form>
         <Folha titulo={b.conta} className="sl-hit" gatilho={gatilho}>
-          <BillEdit b={b} cartoes={cartoes} cats={cats} />
+          <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} />
         </Folha>
       </div>
     );
@@ -419,7 +418,6 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                     Não é o dinheiro que está no banco hoje: esta conta já inclui o que ainda vai cair{m.aReceber > 0.004 ? <> (<V v={m.aReceber} /> a receber)</> : null} e as contas que ainda vão vencer.
                     {projecao ? " O dinheiro de verdade na conta, dia a dia, fica em “Saldo até o fim do mês”, mais abaixo. Por isso os dois números podem ser bem diferentes." : ""}
                   </p>
-                  {ehAtual && <LivreForm mes={nomeMin} />}
                 </Folha>
               )}
             </div>
@@ -765,7 +763,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             {m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
             {m.comprasCartao.map((b) => (
               <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><MarcaIcon nome={b.conta} cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{[nomeCartao(b.cartaoId), b.dia ? `dia\u00a0${b.dia}` : "no mês", b.parcelas && b.parcelas > 1 ? `em ${b.parcelas}x` : "", faturaDeOutroMes(b)].filter(Boolean).join(" · ")}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
-                <BillEdit b={b} cartoes={cartoes} cats={cats} />
+                <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} />
               </Folha>
             ))}
           </Secao>
@@ -803,7 +801,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                     {itens.map((it) =>
                       it.b ? (
                         <Folha key={it.chave} titulo={it.b.conta} className="sl sl-hit2" gatilho={<><span className="sl-n">{it.nome}{it.sub && <small>{it.sub}</small>}</span><b className="sl-v num"><V v={it.valor} /></b></>}>
-                          <BillEdit b={it.b} cartoes={cartoes} cats={cats} />
+                          <BillEdit b={it.b} cartoes={cartoes} cats={cats} bills={ds.bills} />
                         </Folha>
                       ) : (
                         <Link key={it.chave} href="/contas" className="sl sl-hit2"><span className="sl-n">{it.nome}<small>{it.sub}</small></span><b className="sl-v num"><V v={it.valor} /></b></Link>

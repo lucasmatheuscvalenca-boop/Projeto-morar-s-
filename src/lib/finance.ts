@@ -653,6 +653,29 @@ export function faturaDaCompra(
   return { primeira, ultima: addMonths(primeira, n - 1) };
 }
 
+/**
+ * As faturas desta compra cujo total a pessoa informou depois de anotá-la ("fatura de dezembro 1500"): o total é o
+ * do banco, e a parte que não foi anotada compra a compra está em "Outras compras no cartão". Nelas, apagar ou mudar
+ * a compra não muda a fatura nem o livre: a diferença passa para "Outras compras no cartão" (commands e actions).
+ * Compra anotada depois de a fatura ser informada fica fora: ela entrou somando, e apagar só desfaz a soma.
+ */
+export function faturasInformadas(
+  b: Pick<Bill, "id" | "noCartao" | "month" | "dia" | "parcelas" | "cartaoId" | "createdAt" | "ajusteFatura">,
+  bills: Bill[],
+  cartoes: CartaoCfg[],
+): { mes: string; outras: Bill }[] {
+  if (b.ajusteFatura) return [];
+  const f = faturaDaCompra(b, cartoes);
+  if (!f) return [];
+  const cart = cartaoDaCompra(b, cartoes);
+  const out: { mes: string; outras: Bill }[] = [];
+  for (let k = f.primeira; k <= f.ultima; k = addMonths(k, 1)) {
+    const outras = bills.find((x) => x.id !== b.id && x.noCartao && x.ajusteFatura === k && cartaoDaCompra(x, cartoes) === cart && x.createdAt >= (b.createdAt ?? ""));
+    if (outras) out.push({ mes: k, outras });
+  }
+  return out;
+}
+
 /** "fatura de dezembro" ou, parcelada, "faturas de dezembro a março". */
 export function textoDaFatura(f: { primeira: string; ultima: string }): string {
   const nome = (k: string) => monthName(k).toLowerCase();

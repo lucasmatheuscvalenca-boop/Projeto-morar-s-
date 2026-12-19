@@ -1,7 +1,6 @@
-// Acertar o livre do mês: a pessoa apagou compras erradas do cartão de novembro que eram pagas na fatura de
-// dezembro, e o livre de dezembro mudou. Ela digita quanto o livre deveria ser e o app lança a diferença como
-// "Ajuste do livre de dezembro". O livre bate no centavo, a meta de guardar e a conferência com o banco não mudam,
-// e o "desfazer" volta como estava. Dados inventados.
+// "Ajuste do livre de <mês>": lançamento que já existe nos dados de quem usou o acerto do livre (o botão saiu do app,
+// mas o lançamento fica). Ele não é dinheiro de verdade: o livre bate no centavo, a meta de guardar e a conferência com
+// o banco não mudam, e o "desfazer" volta como estava. Dados inventados.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -26,6 +25,17 @@ const noCartao = (id: number, data: string, conta: string, valor: number) => ({
   id, month: data.slice(0, 7), conta, tipo: "Variável" as const, dia: Number(data.slice(8, 10)), valor, pago: true, noCartao: true, forma: "credito", origem: "app", createdAt: `${data}T12:00:00.000Z`,
 });
 const HOJE = "2026-12-19";
+
+/** O lançamento como o acerto do livre gravava: gasto se o livre estava alto, ganho se estava baixo. */
+async function lancarAjuste(d: any, mes: string, dif: number, hoje: string) {
+  const { ops } = await import("../src/lib/repo");
+  const v = Math.round(Math.abs(dif) * 100) / 100;
+  if (v < 0.01) return [];
+  const dia = Number(hoje.slice(8, 10));
+  const nome = "Ajuste do livre de dezembro";
+  if (dif > 0) return ops.addBill(d, { month: mes, conta: nome, valor: v, dia, pago: true, categoria: "Outros", origem: "app", previsto: true });
+  return ops.addIncome(d, { month: mes, descricao: nome, tipo: "Outro", valorSistema: null, ganhoManual: v, status: "Recebido", valorRecebido: null, obs: null, dia, jaNaConta: false });
+}
 
 async function cenario(nome: string, login: string) {
   const { criarUsuario } = await import("../src/lib/usuarios");
@@ -70,9 +80,8 @@ async function numeros() {
   };
 }
 
-test("apagar as compras erradas sobe o livre de dezembro; acertar volta exatamente ao valor certo", async () => {
+test("o ajuste do livre (gasto) volta o livre ao valor certo, sem mexer em novembro, na meta nem no banco", async () => {
   const { comUsuario, mutate } = await import("../src/lib/store");
-  const { acertarLivre } = await import("../src/lib/acertarLivre");
   const { ops } = await import("../src/lib/repo");
   const id = await cenario("Pessoa Livre", "pessoalivre");
   await comUsuario(id, async () => {
@@ -86,10 +95,8 @@ test("apagar as compras erradas sobe o livre de dezembro; acertar volta exatamen
     assert.equal(Math.round((apagado.livreDez - certo) * 100) / 100, 275.65, "o livre de dezembro subiu o valor das compras");
 
     // acerta: digita o livre de antes
-    await mutate((d: any) => {
-      const undo = acertarLivre(d, "2026-12", Math.round((apagado.livreDez - certo) * 100) / 100, HOJE);
-      ops.log(d, "app", "Livre de dezembro acertado", undo);
-    });
+    const dif = Math.round((apagado.livreDez - certo) * 100) / 100;
+    await mutate(async (d: any) => ops.log(d, "app", "Livre de dezembro acertado", await lancarAjuste(d, "2026-12", dif, HOJE)));
     const acertado = await numeros();
     assert.equal(acertado.livreDez, certo, "o livre de dezembro voltou ao valor certo, no centavo");
     assert.equal(acertado.livreNov, apagado.livreNov, "novembro não mudou");
@@ -108,15 +115,14 @@ test("apagar as compras erradas sobe o livre de dezembro; acertar volta exatamen
   });
 });
 
-test("livre abaixo do certo: o ajuste vira ganho, sem mexer na meta de guardar nem no banco", async () => {
+test("o ajuste do livre (ganho) sobe o livre sem mexer na meta de guardar nem no banco", async () => {
   const { comUsuario, mutate } = await import("../src/lib/store");
-  const { acertarLivre } = await import("../src/lib/acertarLivre");
   const id = await cenario("Pessoa Livre Baixo", "pessoalivrebaixo");
   await comUsuario(id, async () => {
     await montar();
     const antes = await numeros();
     const certo = Math.round((antes.livreDez + 120.37) * 100) / 100;
-    await mutate((d: any) => acertarLivre(d, "2026-12", Math.round((antes.livreDez - certo) * 100) / 100, HOJE));
+    await mutate((d: any) => lancarAjuste(d, "2026-12", Math.round((antes.livreDez - certo) * 100) / 100, HOJE));
     const depois = await numeros();
     assert.equal(depois.livreDez, certo, "o livre subiu exatamente o que faltava");
     assert.equal(depois.reservaDez, antes.reservaDez, "a meta de guardar (30% do que entrou) não cresce com o ajuste");
@@ -125,11 +131,4 @@ test("livre abaixo do certo: o ajuste vira ganho, sem mexer na meta de guardar n
     assert.ok(ganho);
     assert.equal(ganho!.jaNaConta, false);
   });
-});
-
-test("diferença menor que um centavo não lança nada", async () => {
-  const { acertarLivre } = await import("../src/lib/acertarLivre");
-  const d: any = { bills: [], incomes: [], seq: { bill: 0, income: 0 } };
-  assert.deepEqual(acertarLivre(d, "2026-12", 0.004, HOJE), []);
-  assert.equal(d.bills.length + d.incomes.length, 0);
 });

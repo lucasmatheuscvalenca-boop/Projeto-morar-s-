@@ -477,7 +477,3 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
    Com muitas contas ela passa da altura da tela e rola como antes. */
 @media (min-width: 1101px) and (pointer: fine) { .mlado table { height: calc(100dvh - 210px); } }
 @media (min-width: 1101px) and (pointer: coarse) { .mlado table { height: calc(100dvh - 300px - env(safe-area-inset-bottom)); } }
-
-/* Acertar o livre do mês (na folha do "Livre no mês"): fechado é um botão discreto; aberto, o formulário */
-.folha .livre-acertar { margin-top: 14px; width: 100%; justify-content: center; }
-.folha .livre-acertar-form { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--sep, rgba(127, 127, 127, 0.2)); }

@@ -7,6 +7,7 @@ import { valorDoAtalho } from "./atalho";
 import { categorizarCom } from "./categorias";
 import { money } from "./money";
 import { ops } from "./repo";
+import { mudarCompra } from "./compraNaFatura";
 import type { Bill } from "./finance";
 import { mutate, readDoc, type Doc } from "./store";
 import { fold } from "./text";
@@ -119,7 +120,7 @@ function corrigir(d: Doc, id: number, c: { valor: number | null; lugar: string |
   }
   if (!Object.keys(patch).length) return { reply: `Já está assim: *${money(b.valor)}* em *${b.conta}*.`, changed: false, headline: "" };
   const antes = `${money(b.valor)} em ${b.conta}`;
-  const undo = ops.updateBill(d, id, patch);
+  const { undo } = mudarCompra(d, id, patch);
   ops.log(d, source, `Corrigiu o pagamento por aproximação: ${antes}`, undo);
   const nb = d.bills.find((x) => x.id === id)!;
   return { reply: `Corrigi: ${antes} → *${money(nb.valor)} em ${nb.conta}*. Se foi engano, mande *desfazer*.`, changed: true, headline: `Corrigiu ${nb.conta}` };
@@ -174,7 +175,7 @@ export async function responderAproximacao(text: string, source: string): Promis
     if (acao === "apagar") {
       if (d.aprox?.billId === id) delete d.aprox;
       zerarCertos(d, b.conta);
-      const undo = ops.deleteBill(d, id);
+      const { undo } = mudarCompra(d, id, null);
       ops.log(d, source, `Apagou o pagamento por aproximação: ${b.conta} ${money(b.valor)}`, undo);
       return { reply: `Apaguei *${b.conta}* (${money(b.valor)}). Se foi engano, mande *desfazer*.`, changed: true, headline: `Apagou ${b.conta}` };
     }

@@ -30,6 +30,7 @@ import { anotarFalhaClaude, claudeVoltou } from "./saude";
 import { bancoDoTexto, nomeBanco } from "./bancos";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { fecharMes, mesParaFechar } from "./fechar";
+import { mudarCompra, type FaturaMantida } from "./compraNaFatura";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, porForma } from "./perguntas";
 import { explicar } from "./ajuda";
 import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
@@ -510,12 +511,31 @@ function acharLancamento(d: Doc, c: Computed, cur: MonthView, it: Procura): Acha
  * apagar ou corrigir mexe nessa fatura e no livre daquele mês, não no do mês da compra.
  * Devolve a frase que explica isso e o mês da fatura (para o cartão da resposta mostrar o mês que mudou).
  */
-function faturaDeOutroMes(d: Doc, a: Achado): { mes: string; texto: string } | null {
+function faturaDeOutroMes(d: Doc, a: Achado): { mes: string; ultima: string; texto: string } | null {
   if (a.tipo !== "gasto") return null;
   const b = d.bills.find((x) => x.id === a.id);
   const f = b ? faturaDaCompra(b, listaCartoes(d.settings)) : null;
   if (!b || !f || (f.primeira === b.month && f.ultima === b.month)) return null;
-  return { mes: f.primeira, texto: textoDaFatura(f) };
+  return { mes: f.primeira, ultima: f.ultima, texto: textoDaFatura(f) };
+}
+
+/**
+ * A frase sobre as faturas depois de apagar ou corrigir uma compra do cartão. Na fatura que a pessoa informou, o total
+ * fica (a diferença foi para "Outras compras no cartão") e o livre não muda; nas outras, a fatura e o livre mudam.
+ */
+function notaDaFatura(fat: ReturnType<typeof faturaDeOutroMes>, mantidas: FaturaMantida[], apagou: boolean): string {
+  const nome = (k: string) => monthName(k).toLowerCase();
+  if (mantidas.length) {
+    const quais = mantidas.length === 1
+      ? `A fatura de ${nome(mantidas[0].mes)} continua ${money(mantidas[0].total)}, o valor que você informou`
+      : `As faturas de ${mantidas.slice(0, -1).map((m) => nome(m.mes)).join(", ")} e ${nome(mantidas[mantidas.length - 1].mes)} continuam com o valor que você informou`;
+    const todas = fat ? monthDiff(fat.mes, fat.ultima) + 1 : 1;
+    const resto = mantidas.length < todas ? " As outras parcelas mudaram as faturas delas e o livre daqueles meses." : " O livre não mudou.";
+    return ` ${quais}: a diferença passou para *Outras compras no cartão*.${resto}`;
+  }
+  if (!fat) return "";
+  if (apagou) return ` Ele estava na ${fat.texto}, então ${fat.texto.startsWith("faturas") ? "elas ficaram" : "ela ficou"} menor e o livre de ${nome(fat.mes)} mudou.`;
+  return ` Ele entra na ${fat.texto}, que mudou junto (e o livre de ${nome(fat.mes)} também).`;
 }
 
 function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent, { kind: "apagar" }>, today: string): Step | string {
@@ -524,8 +544,9 @@ function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Inten
   // antes de apagar: depois a compra já não existe para saber em qual fatura estava
   const fat = faturaDeOutroMes(d, a);
   let undo: UndoOp[] = [];
+  let mantidas: FaturaMantida[] = [];
   if (a.tipo === "ganho") undo = ops.deleteIncome(d, a.id);
-  else if (a.tipo === "gasto") undo = ops.deleteBill(d, a.id);
+  else if (a.tipo === "gasto") ({ undo, mantidas } = mudarCompra(d, a.id, null));
   // conta fixa paga em meses que passaram: acaba no mês passado (o histórico fica); senão, sai de vez
   else undo = ops.encerrarFixa(d, a.id, monthKeyOf(today));
   const fim = a.tipo === "conta" ? d.recurring.find((r) => r.id === a.id)?.fim : null;
@@ -534,7 +555,7 @@ function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Inten
     return { line: `Tirei a conta fixa ${descreve(a)} de ${mes} em diante. Os meses em que ela foi paga ficam como estão.`, undo, month: cur.key };
   }
   const restam = a.iguais ? a.iguais - 1 : 0;
-  const nota = fat ? ` Ele estava na ${fat.texto}, então ${fat.texto.startsWith("faturas") ? "elas ficaram" : "ela ficou"} menor e o livre de ${monthName(fat.mes).toLowerCase()} mudou.` : "";
+  const nota = notaDaFatura(fat, mantidas, true);
   return { line: `Apaguei ${QUE[a.tipo]} ${descreve(a)}.${restam ? ` Eram ${a.iguais} iguais: ${restam === 1 ? "ficou 1" : `ficaram ${restam}`}.` : ""}${nota}`, undo, month: fat?.mes ?? a.mes ?? cur.key };
 }
 
@@ -548,8 +569,9 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
   if (!mudou.length) return `${QUE[a.tipo][0].toUpperCase()}${QUE[a.tipo].slice(1)} ${descreve(a)} já está assim.`;
   const fat = it.valorNovo != null ? faturaDeOutroMes(d, a) : null;
   let undo: UndoOp[] = [];
+  let mantidas: FaturaMantida[] = [];
   if (a.tipo === "ganho") undo = ops.updateIncome(d, a.id, { ...(it.valorNovo != null ? { ganhoManual: it.valorNovo } : {}), ...(nome ? { descricao: nome } : {}) });
-  else if (a.tipo === "gasto") undo = ops.updateBill(d, a.id, { ...(it.valorNovo != null ? { valor: it.valorNovo } : {}), ...(nome ? { conta: nome } : {}) });
+  else if (a.tipo === "gasto") ({ undo, mantidas } = mudarCompra(d, a.id, { ...(it.valorNovo != null ? { valor: it.valorNovo } : {}), ...(nome ? { conta: nome } : {}) }));
   else {
     const row = d.recurring.find((r) => r.id === a.id)!;
     undo = [{ op: "restoreRecurring", row: { ...row } }];
@@ -557,7 +579,7 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
     if (it.valorNovo != null) ops.mudarValorFixa(d, a.id, it.valorNovo, monthKeyOf(today));
     if (nome) row.conta = nome;
   }
-  const nota = fat ? ` Ele entra na ${fat.texto}, que mudou junto (e o livre de ${monthName(fat.mes).toLowerCase()} também).` : "";
+  const nota = it.valorNovo != null ? notaDaFatura(fat, mantidas, false) : "";
   return { line: `Corrigi ${QUE[a.tipo]} *${a.nome}*${a.mes ? ` de ${monthName(a.mes).toLowerCase()}` : ""}: ${mudou.join(" · ")}.${nota}`, undo, month: fat?.mes ?? a.mes ?? cur.key };
 }
 
