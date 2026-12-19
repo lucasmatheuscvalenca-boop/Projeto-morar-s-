@@ -17,23 +17,61 @@ const PASSOS: Passo[] = [
 ];
 
 const visivel = (e: Element) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === "fixed";
+/** Se a troca de tela não chegar (internet ruim), o passo fica guardado e a página abre do jeito comum. */
+const GUARDADO = "mb:passeio-passo";
+const ROTAS = [...new Set(PASSOS.map((p) => p.rota))];
 
 export function Passeio({ primeiraVez }: { primeiraVez: boolean }) {
   const path = usePathname() || "/";
   const router = useRouter();
   const [passo, setPasso] = useState<number | null>(null);
+  /** a tela que o passo pediu e ainda não abriu: o cartão espera por ela antes de deixar seguir */
+  const [indo, setIndo] = useState<string | null>(null);
   const jaAbriu = useRef(false);
   const botao = useRef<HTMLButtonElement>(null);
 
   const ir = useCallback((n: number) => {
     setPasso(n);
-    if (PASSOS[n].rota !== window.location.pathname) router.push(PASSOS[n].rota);
+    const rota = PASSOS[n].rota;
+    // já deixa a tela seguinte carregada, para o próximo toque abrir na hora
+    const seguinte = PASSOS[n + 1]?.rota;
+    if (seguinte && seguinte !== rota) router.prefetch(seguinte);
+    if (rota === window.location.pathname) return setIndo(null);
+    setIndo(rota);
+    router.push(rota, { scroll: true });
   }, [router]);
-  const encerrar = useCallback((voltar: boolean) => {
+  const encerrar = useCallback(() => {
     setPasso(null);
+    setIndo(null);
+    // acaba onde começou: no Início (a troca de tela vai antes do aviso de visto, para não ficar atrás dele)
+    if (window.location.pathname !== "/") router.push("/");
     passeioVistoAction().catch(() => {});
-    if (voltar && window.location.pathname !== "/") router.push("/");
   }, [router]);
+
+  // chegou na tela que o passo pediu
+  useEffect(() => {
+    if (indo && path === indo) setIndo(null);
+  }, [indo, path]);
+  // a tela não chegou: pede de novo; se ainda assim não vier, abre a página do jeito comum e continua de onde parou
+  useEffect(() => {
+    if (!indo || passo == null) return;
+    const denovo = setTimeout(() => router.push(indo), 4000);
+    const comum = setTimeout(() => {
+      try { sessionStorage.setItem(GUARDADO, String(passo)); } catch {}
+      window.location.assign(indo);
+    }, 10000);
+    return () => { clearTimeout(denovo); clearTimeout(comum); };
+  }, [indo, passo, router]);
+  // voltou de uma página aberta do jeito comum: continua o passo guardado
+  useEffect(() => {
+    let n: number | null = null;
+    try {
+      const v = sessionStorage.getItem(GUARDADO);
+      sessionStorage.removeItem(GUARDADO);
+      if (v != null && PASSOS[Number(v)]) n = Number(v);
+    } catch {}
+    if (n != null) { jaAbriu.current = true; ir(n); }
+  }, [ir]);
 
   // primeira entrada: começa sozinho quando a pessoa chega na tela do Mês
   useEffect(() => {
@@ -42,50 +80,56 @@ export function Passeio({ primeiraVez }: { primeiraVez: boolean }) {
       // se a conversa ou outra folha já está aberta, espera a pessoa fechar
       if (document.querySelector("dialog[open]")) return;
       jaAbriu.current = true;
+      ROTAS.forEach((r) => router.prefetch(r));
       setPasso(0);
     }, 900);
     return () => clearTimeout(t);
-  }, [primeiraVez, path]);
-  // o "?" do topo repete
+  }, [primeiraVez, path, router]);
+  // o "?" do topo repete (de qualquer tela: o primeiro passo leva ao Início)
   useEffect(() => {
-    const repetir = () => { jaAbriu.current = true; ir(0); };
+    const repetir = () => {
+      jaAbriu.current = true;
+      ROTAS.forEach((r) => router.prefetch(r));
+      ir(0);
+    };
     window.addEventListener("mb:passeio", repetir);
     return () => window.removeEventListener("mb:passeio", repetir);
-  }, [ir]);
-  // acende a parte da tela de que o cartão fala
+  }, [ir, router]);
+  // acende a parte da tela de que o cartão fala (só depois que a tela certa abriu)
   useEffect(() => {
-    if (passo == null) return;
+    if (passo == null || indo) return;
     const acender = () => [...document.querySelectorAll(PASSOS[passo].alvo)].filter(visivel);
     let alvos = acender();
     alvos.forEach((e) => e.classList.add("g-alvo"));
-    // a tela nova pode chegar um instante depois: tenta de novo
+    // a tela nova pode terminar de entrar um instante depois: tenta de novo
     const t = setTimeout(() => {
       alvos.forEach((e) => e.classList.remove("g-alvo"));
       alvos = acender();
       alvos.forEach((e) => e.classList.add("g-alvo"));
     }, 450);
     botao.current?.focus({ preventScroll: true });
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") encerrar(false); };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") encerrar(); };
     window.addEventListener("keydown", tecla);
     return () => {
       clearTimeout(t);
       alvos.forEach((e) => e.classList.remove("g-alvo"));
       window.removeEventListener("keydown", tecla);
     };
-  }, [passo, path, encerrar]);
+  }, [passo, path, indo, encerrar]);
 
   if (passo == null) return null;
   const p = PASSOS[passo];
   const ultimo = passo === PASSOS.length - 1;
   return (
-    <div className="g-passeio" role="dialog" aria-label="Passo a passo do app" aria-live="polite">
+    <div className="g-passeio" role="dialog" aria-label="Passo a passo do app" aria-live="polite" aria-busy={indo ? true : undefined} data-indo={indo ? "" : undefined}>
       <b>{p.titulo}</b>
       <p>{p.texto}</p>
       <div className="g-pe">
         <span className="g-pontos" aria-label={`Passo ${passo + 1} de ${PASSOS.length}`}>{PASSOS.map((_, i) => <i key={i} className={i === passo ? "on" : ""} />)}</span>
         <span>
-          {!ultimo && <button type="button" className="g-pular" onClick={() => encerrar(false)}>Pular</button>}
-          <button ref={botao} type="button" className="g-prox" onClick={() => (ultimo ? encerrar(true) : ir(passo + 1))}>{ultimo ? "Começar" : "Próximo"}</button>
+          {!ultimo && <button type="button" className="g-pular" onClick={encerrar}>Pular</button>}
+          {/* enquanto a tela do passo abre, o botão espera (não dá para pular a tela) */}
+          <button ref={botao} type="button" className="g-prox" disabled={Boolean(indo)} onClick={() => (ultimo ? encerrar() : ir(passo + 1))}>{indo ? "Abrindo…" : ultimo ? "Começar" : "Próximo"}</button>
         </span>
       </div>
     </div>

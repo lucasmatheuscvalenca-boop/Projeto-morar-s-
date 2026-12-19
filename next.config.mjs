@@ -9,7 +9,8 @@ const nextConfig = {
     "/**": ["./assets/fonts/*.woff", "./public/marca/logos.svg"],
   },
   // fotos de comprovante e áudios enviados pelo chat do app
-  experimental: { serverActions: { bodySizeLimit: "10mb" } },
+  // staleTimes.static: as abas que já ficam carregadas (Link com prefetch) valem 30 s; depois, a tela busca os números de novo
+  experimental: { serverActions: { bodySizeLimit: "10mb" }, staleTimes: { static: 30 } },
   async headers() {
     return [
       {

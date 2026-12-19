@@ -1,6 +1,6 @@
 /* As animações escolhidas em 18/12 (o comportamento fica em components/Movimento.tsx). */
 
-/* ── abrir o app (primeira vez do dia): o anel se desenha enquanto o app carrega ──
+/* ── abrir o app (primeira vez do dia; no app instalado, toda vez que abre do zero): o anel aparece enquanto o app carrega ──
    data-abrindo: 1 = o <head> escondeu a tela; 2 = o app assumiu; 3 = a tela está entrando.
    Se algo der errado, em 2,5 s a tela aparece sozinha. */
 .mv-capa { display: none; }
@@ -13,6 +13,8 @@ html[data-abrindo] .mv-capa path { stroke-dasharray: 100; stroke-dashoffset: 100
 html[data-abrindo] .mv-capa .a70 { animation: mv-traca 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
 html[data-abrindo] .mv-capa .a30 { animation: mv-traca 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) 0.34s forwards; }
 @keyframes mv-traca { to { stroke-dashoffset: 0; } }
+/* app instalado: o anel já vem desenhado (o mesmo da tela de abertura do aparelho) */
+html[data-abrindo][data-abrindo-pronto] .mv-capa path { stroke-dashoffset: 0; animation: none; }
 html[data-abrindo="1"] :is(.app-main, .tabbar, aside.side, .rail),
 html[data-abrindo="2"] :is(.app-main, .tabbar, aside.side, .rail) { opacity: 0; }
 html[data-abrindo="1"] :is(.app-main, .tabbar, aside.side, .rail) { animation: mv-revela 0s linear 2.5s forwards; }

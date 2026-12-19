@@ -302,8 +302,11 @@ function entrarTela(de: string, para: string) {
 // ───────────── abrir o app (C) ─────────────
 function abrirApp(procurarGraficos: () => void) {
   const html = document.documentElement;
+  // app instalado: o anel já está desenhado (veio da tela de abertura do aparelho), não espera ele se desenhar
+  const pronto = html.hasAttribute("data-abrindo-pronto");
   const acabar = () => {
     html.removeAttribute("data-abrindo");
+    html.removeAttribute("data-abrindo-pronto");
     procurarGraficos();
   };
   try {
@@ -318,7 +321,7 @@ function abrirApp(procurarGraficos: () => void) {
   const lista = main ? pecas(main, 0, 7) : [];
   const barra = [...document.querySelectorAll<HTMLElement>(".tabbar, aside.side, .rail")].filter(visivel);
   // o anel termina de se desenhar 640 ms depois de a página aparecer
-  const fim = Math.max(0, 640 - performance.now());
+  const fim = pronto ? 0 : Math.max(0, 640 - performance.now());
   const alvo = document.querySelector(".cv-num .v-on") ?? document.querySelector(".app-main h1");
   const r = alvo?.getBoundingClientRect() ?? { left: 20, top: 80, height: 40 };
   const cx = window.innerWidth / 2;
@@ -359,10 +362,16 @@ export function CapaAbertura() {
   );
 }
 
-/** O roteirinho do <head>: decide antes de a tela aparecer se hoje tem abertura (e esconde a tela até o anel). */
+/**
+ * O roteirinho do <head>: decide antes de a tela aparecer se tem abertura (e esconde a tela até o anel).
+ * No app instalado, toda vez que ele abre do zero: o aparelho já mostrou o anel pronto enquanto carregava
+ * (as imagens de lib/abertura.ts), então o anel começa desenhado e vai para o lugar assim que o app fica pronto.
+ * No navegador, só na primeira vez do dia, com o anel se desenhando.
+ */
 export const SCRIPT_ABERTURA =
-  "try{var d=new Date(),k=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();" +
-  "if(localStorage.getItem('mb:abertura')!==k&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.setAttribute('data-abrindo','1')}catch(e){}";
+  "try{var h=document.documentElement,d=new Date(),k=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()," +
+  "s=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;" +
+  "if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&(s||localStorage.getItem('mb:abertura')!==k)){h.setAttribute('data-abrindo','1');if(s)h.setAttribute('data-abrindo-pronto','')}}catch(e){}";
 
 // ───────────── tudo junto ─────────────
 export function Movimento() {
@@ -593,7 +602,7 @@ export function Movimento() {
       document.removeEventListener("close", fechou, true);
     });
 
-    // abrir o app: só na primeira vez do dia (o <head> já escondeu a tela)
+    // abrir o app: na primeira vez do dia, ou sempre que o app instalado abre do zero (o <head> já escondeu a tela)
     if (abrindo()) abrirApp(() => procurar.current());
     else procurar.current();
 

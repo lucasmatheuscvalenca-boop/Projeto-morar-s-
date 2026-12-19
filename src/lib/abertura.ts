@@ -1,0 +1,50 @@
+// A tela que o iPhone e o iPad mostram enquanto o app instalado abre (no lugar da tela preta ou branca):
+// o anel do logo no meio, na cor de fundo do app, do tamanho e no lugar em que ele aparece na abertura.
+// O aparelho escolhe a imagem pelo tamanho da tela, pela posição (em pé ou deitado) e pelo tema (claro ou escuro).
+
+/** Tamanho da tela em pontos (em pé) e a densidade: os iPads e iPhones em uso. */
+export const APARELHOS: [largura: number, altura: number, densidade: number][] = [
+  // iPads
+  [1032, 1376, 2], [1024, 1366, 2], [834, 1210, 2], [834, 1194, 2], [820, 1180, 2], [834, 1112, 2], [810, 1080, 2], [768, 1024, 2], [744, 1133, 2],
+  // iPhones
+  [440, 956, 3], [420, 912, 3], [402, 874, 3], [430, 932, 3], [393, 852, 3], [428, 926, 3], [390, 844, 3], [375, 812, 3], [414, 896, 3], [414, 896, 2], [414, 736, 3], [375, 667, 2], [320, 568, 2],
+];
+
+export type TemaAbertura = "claro" | "escuro";
+/** As cores do fundo e do anel em cada tema (as mesmas do app: --bg, --marca-70 e --marca-30). */
+export const CORES_ABERTURA: Record<TemaAbertura, { fundo: string; a70: string; a30: string }> = {
+  claro: { fundo: "#F2F2F7", a70: "#176A41", a30: "#45A574" },
+  escuro: { fundo: "#000000", a70: "#FFFFFF", a30: "#3FAE73" },
+};
+/** O anel da abertura tem 92 pontos (igual a .mv-capa). */
+export const ANEL_PONTOS = 92;
+
+export const nomeDaAbertura = (larguraPx: number, alturaPx: number, tema: TemaAbertura) => `${larguraPx}x${alturaPx}-${tema}.png`;
+
+/** Lê "1640x2360-escuro.png". */
+export function lerNomeDaAbertura(nome: string): { largura: number; altura: number; tema: TemaAbertura; densidade: number } | null {
+  const m = /^(\d{3,4})x(\d{3,4})-(claro|escuro)\.png$/.exec(nome);
+  if (!m) return null;
+  const largura = Number(m[1]);
+  const altura = Number(m[2]);
+  const ap = APARELHOS.find(([w, h, d]) => (w * d === largura && h * d === altura) || (h * d === largura && w * d === altura));
+  return ap ? { largura, altura, tema: m[3] as TemaAbertura, densidade: ap[2] } : null;
+}
+
+/** As imagens com o media de cada uma (para o <head>), e os nomes (para gerar na publicação). */
+export function imagensDaAbertura(): { url: string; media: string }[] {
+  const lista: { url: string; media: string }[] = [];
+  const vistos = new Set<string>();
+  for (const [w, h, d] of APARELHOS) {
+    for (const tema of ["claro", "escuro"] as const) {
+      for (const posicao of ["portrait", "landscape"] as const) {
+        const [lw, la] = posicao === "portrait" ? [w * d, h * d] : [h * d, w * d];
+        const media = `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${d}) and (orientation: ${posicao}) and (prefers-color-scheme: ${tema === "claro" ? "light" : "dark"})`;
+        if (vistos.has(media)) continue;
+        vistos.add(media);
+        lista.push({ url: `/abertura/${nomeDaAbertura(lw, la, tema)}`, media });
+      }
+    }
+  }
+  return lista;
+}

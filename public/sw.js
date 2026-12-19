@@ -8,12 +8,22 @@ const COMPARTILHADO = "mb-compartilhado";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
   event.waitUntil(
-    caches
-      .keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== COMPARTILHADO).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
+    Promise.all([
+      // abrir o app: o pedido da tela sai junto com o acordar deste arquivo (sem esperar um pelo outro)
+      self.registration.navigationPreload ? self.registration.navigationPreload.enable().catch(() => {}) : null,
+      caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== COMPARTILHADO).map((k) => caches.delete(k)))),
+    ]).then(() => self.clients.claim()),
   ),
 );
+
+/** A tela pedida: a que já saiu junto com o acordar (quando o aparelho faz isso) ou um pedido novo. */
+async function daRede(event) {
+  try {
+    const pre = await event.preloadResponse;
+    if (pre) return pre;
+  } catch {}
+  return fetch(event.request);
+}
 
 /** Número no ícone (contas de hoje e amanhã), quando o aparelho deixa. */
 function badge(n) {
@@ -130,7 +140,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (req.mode === "navigate" && url.pathname === "/") {
     event.respondWith(
-      fetch(req)
+      daRede(event)
         .then((r) => {
           // só guarda a tela de quem entrou (não a página de entrada)
           if (r.ok && !r.redirected) {
@@ -141,5 +151,8 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(async () => (await caches.match("/")) || new Response("<p style='font-family:sans-serif;padding:24px'>Sem internet. Abra o app de novo quando a conexão voltar.</p>", { headers: { "Content-Type": "text/html; charset=utf-8" } })),
     );
+    return;
   }
+  // as outras telas: usa o pedido que já saiu (senão o aparelho pediria a mesma tela duas vezes)
+  if (req.mode === "navigate") event.respondWith(daRede(event));
 });

@@ -9,6 +9,7 @@ import { Passeio } from "@/components/Passeio";
 /** Contas criadas a partir deste dia veem o passo a passo na primeira entrada (quem já usava o app não é interrompido). */
 const PASSEIO_DESDE = "2026-12-15";
 import { versaoDaFoto } from "@/lib/foto";
+import { imagensDaAbertura } from "@/lib/abertura";
 import { COOKIE } from "@/lib/auth";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
@@ -42,7 +43,8 @@ export const metadata: Metadata = {
   description: "Meu Banqueiro: controle financeiro pessoal",
   manifest: "/manifest.webmanifest",
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "Meu Banqueiro", statusBarStyle: "default" },
+  // startupImage: enquanto o app instalado abre, o iPhone e o iPad mostram o anel do logo (e não uma tela preta)
+  appleWebApp: { capable: true, title: "Meu Banqueiro", statusBarStyle: "default", startupImage: imagensDaAbertura() },
   icons: { icon: [{ url: "/favicon.svg?v=3", type: "image/svg+xml" }, { url: "/icons/icon-192.png?v=3", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png?v=3" },
   formatDetection: { telephone: false },
 };

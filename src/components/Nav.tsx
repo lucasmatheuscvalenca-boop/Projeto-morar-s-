@@ -33,6 +33,7 @@ const ABAS: Item[] = [
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
 /** A agenda também fica na barra de baixo (contas, compromissos e lembretes). */
+const ABAS_CARREGADAS = new Set(["/", "/agenda", "/plano", "/resumo"]);
 const AGENDA: Item = { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") };
 /** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes).
  *  As metas moram no Plano; as contas da casa e a meta juntos, na tela A dois (que abre pelo Plano). */
@@ -237,8 +238,9 @@ export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, p
     const r = alvo.getBoundingClientRect();
     setDica({ texto: alvo.dataset.dica ?? "", top: r.top + r.height / 2 });
   };
+  // as quatro abas principais já ficam carregadas: o toque abre na hora (os números valem por 30 s; ao voltar para o app, renovam)
   const link = (it: Item) => (
-    <Link key={it.href} href={it.href} className={it.match(path) ? "on" : ""} aria-current={it.match(path) ? "page" : undefined} data-dica={it.label}>
+    <Link key={it.href} href={it.href} prefetch={ABAS_CARREGADAS.has(it.href) ? true : undefined} className={it.match(path) ? "on" : ""} aria-current={it.match(path) ? "page" : undefined} data-dica={it.label}>
       {it.icon}
       <span className="rot">{it.label}{bola(it)}</span>
     </Link>

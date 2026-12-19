@@ -991,6 +991,10 @@ export async function usuarioDaSessao(valor: string | undefined): Promise<string
   if (!process.env.APP_PASSWORD && process.env.NODE_ENV !== "production") return ADMIN;
   const s = await lerSessao(valor);
   if (!s) return BLOQUEADO;
+  // enquanto confere a sessão na lista das pessoas, já busca os dados de quem está entrando (a tela vai precisar):
+  // só dentro de uma tela ou mensagem, onde a leitura fica guardada para o resto do pedido; se a sessão não valer, nada é usado
+  const mapa = mapaAtual();
+  if (s.uid !== ADMIN && mapa === mapaAtual()) lerJunto(s.uid).catch(() => {});
   // o administrador também tem versão: "sair de todos os aparelhos" derruba as sessões antigas
   if (s.uid === ADMIN) return s.versao === (await versaoDoAdmin()) ? ADMIN : BLOQUEADO;
   const vale = (u: Usuario | undefined) => Boolean(u && u.ativo && u.versao === s.versao);
