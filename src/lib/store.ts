@@ -369,7 +369,7 @@ export interface Doc {
   /** Começo guiado: a pessoa disse que não usa cartão de crédito. */
   semCartao?: boolean;
   /** As dicas que a pessoa já recebeu na conversa (uma por dia, cada uma uma vez). */
-  dicas?: { vistas: string[]; dia?: string; desligadas?: boolean; /** o que a pessoa já usa (sem dica disso; o botão dá lugar a outra coisa) */ usadas?: string[] };
+  dicas?: { vistas: string[]; dia?: string; desligadas?: boolean; /** o que a pessoa já usa (sem dica disso; o botão dá lugar a outra coisa) */ usadas?: string[]; /** dias em que anotou algo (depois de 10, sem dicas) */ diasDeUso?: string[] };
   /** Os vídeos curtos por assunto que a pessoa já recebeu (um por dia, cada um uma vez). */
   videos?: { vistos: string[]; dia?: string };
   /** Começo guiado: dia em que terminou os quatro passos. */

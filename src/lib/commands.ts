@@ -14,7 +14,7 @@ import { bestMatch, cortar, fold, plain } from "./text";
 import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { perguntaAntes } from "./conferir";
-import { comUsos, dicaDaVez, pedidoSobreDicas, usosDaMensagem } from "./dicas";
+import { comDiaDeUso, comUsos, dicaDaVez, pedidoSobreDicas, usosDaMensagem } from "./dicas";
 import { botoesDaResposta, explicacaoPedida, explicaEmTexto, pedeTudo, type Explica } from "./descobrir";
 import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, videoDe, VIDEOS_NO_AR } from "./videos";
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
@@ -36,7 +36,7 @@ import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from 
 import { apertoDeHoje, apertoDoMes, projecaoSaldo, textoProjecao, type Aperto } from "./projecao";
 import { acharCompromisso, adicionarCompromisso, agendaTexto, avisoDoLembrete, minutoDoDia, proximosCompromissos, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
-import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
+import { ERROU, recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
 import { dadosSemana, gastosEntre, legendaSemana, textoSemana, type SemanaDados } from "./semana";
 import { diaDoGasto, gastosDoDia } from "./diaDoGasto";
@@ -1766,9 +1766,13 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       return opts.source === "whatsapp" ? { ...r, video: { id: video.id, pedido: false } } : { ...r, reply: `${r.reply}\n\n${linha}` };
     }
     // dica na hora: na faixa violeta do cartão (no texto, uma linha depois do que foi anotado), com os botões dela
-    const dica = r.changed && !opts.aproximacao ? dicaDaVez(comOsUsos, uso, today) : null;
+    // anotou alguma coisa: conta o dia de uso (depois de 10 dias, sem dicas)
+    const comODia = r.changed && !opts.aproximacao ? comDiaDeUso(comOsUsos, today, antes.conversa) : comOsUsos;
+    const dica = r.changed && !opts.aproximacao ? dicaDaVez(comODia, uso, today) : null;
     if (!dica) {
       if (comOsUsos !== antes.dicas) await marcarUso(usos);
+      const dias = comODia?.diasDeUso;
+      if (comODia !== comOsUsos && dias) await mutate((d) => { d.dicas = { ...(d.dicas ?? { vistas: [] }), diasDeUso: dias }; }).catch(() => null);
       return r;
     }
     const reply = `${r.reply}\n\n${dica.linha}`;
@@ -2398,7 +2402,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   if ((out.changed || desfez) && !semRodape) {
     reply += footer(out.fm);
     if (out.fm) cartoes.rodape = rodapeConversa(out.fm);
-    if (out.changed && opts.source === "whatsapp") reply += `\n\nErrou? Mande "desfazer".`;
+    if (out.changed && opts.source === "whatsapp") reply += `\n\n${ERROU}`;
   }
   // só o resumo: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto com as linhas em destaque)
   const soResumo = lista.length === 1 && lista[0].kind === "consulta" && (!lista[0].tipo || lista[0].tipo === "resumo");

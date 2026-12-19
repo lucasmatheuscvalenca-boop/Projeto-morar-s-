@@ -7,7 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { botoesDaResposta, botoesComDica, explicacaoPedida, listaDoQueFaco, pedeTudo, PEDE_TUDO, legendaExplica } from "../src/lib/descobrir";
-import { comUsos, dicaDaVez, textoDaFaixa, usosDaMensagem } from "../src/lib/dicas";
+import { comDiaDeUso, comUsos, DIAS_COM_DICA, dicaDaVez, textoDaFaixa, usosDaMensagem } from "../src/lib/dicas";
 import type { Intent } from "../src/lib/parser";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "descobrir-"));
@@ -98,6 +98,35 @@ describe("a dica na faixa", () => {
     const parcelado = m([gasto({ noCartao: true, descricao: "tênis", parcelas: 6 })]);
     assert.equal(dicaDaVez(undefined, parcelado, HOJE)!.id, "consultor");
     assert.notEqual(dicaDaVez({ vistas: [], usadas: ["consultor"] }, parcelado, HOJE)?.id, "consultor");
+  });
+
+  test("depois de 10 dias de uso, sem dicas: o card fica só com o que foi anotado", () => {
+    const parcelado = m([gasto({ noCartao: true, descricao: "tênis", parcelas: 6 })]);
+    const dia = (n: number) => `2026-11-${String(n).padStart(2, "0")}`;
+    // conta um dia por dia em que anotou (o mesmo dia não conta duas vezes)
+    let e = comDiaDeUso(undefined, dia(1));
+    assert.deepEqual(e?.diasDeUso, [dia(1)]);
+    assert.equal(comDiaDeUso(e, dia(1)), e);
+    for (let n = 2; n <= DIAS_COM_DICA; n++) e = comDiaDeUso(e, dia(n));
+    assert.equal(e?.diasDeUso?.length, 10);
+    // no 10º dia ainda vem dica
+    assert.ok(dicaDaVez(e, parcelado, dia(10)));
+    // no 11º, não vem mais, nem nos seguintes
+    e = comDiaDeUso(e, dia(11));
+    assert.equal(e?.diasDeUso?.length, 11);
+    assert.equal(dicaDaVez(e, parcelado, dia(11)), null);
+    assert.equal(comDiaDeUso(e, dia(12)), e, "passou de 10, não precisa contar mais");
+    assert.equal(dicaDaVez(e, parcelado, "2026-12-20"), null);
+    // quem já usava antes: os dias vêm da conversa guardada (as mensagens da pessoa)
+    const conversa = Array.from({ length: 12 }, (_, i) => ({ de: "voce", at: `${dia(i + 1)}T15:00:00.000Z` }));
+    const antigo = comDiaDeUso({ vistas: ["agenda"] }, "2026-12-01", [...conversa, { de: "banqueiro", at: "2026-11-30T10:00:00.000Z" }]);
+    assert.equal(antigo?.diasDeUso?.length, 11);
+    assert.deepEqual(antigo?.vistas, ["agenda"]);
+    assert.equal(dicaDaVez(antigo, parcelado, "2026-12-01"), null);
+    // quem começou há pouco continua recebendo
+    const novo = comDiaDeUso(undefined, "2026-12-01", conversa.slice(0, 3));
+    assert.equal(novo?.diasDeUso?.length, 4);
+    assert.ok(dicaDaVez(novo, parcelado, "2026-12-01"));
   });
 
   test("os botões da dica: o que ela ensina, o próximo passo e o 'Ver tudo'; o já usado sai", () => {

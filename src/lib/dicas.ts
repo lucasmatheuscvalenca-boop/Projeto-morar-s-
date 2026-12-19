@@ -1,6 +1,6 @@
 // Dica na hora: na primeira vez que a pessoa faz cada coisa, a resposta ensina o próximo passo ligado a ela.
-// No máximo uma por dia, cada dica uma vez só, e quem já usa uma coisa não recebe a dica dela. A pessoa desliga
-// com "sem dicas". No card (WhatsApp e app), a dica vai numa faixa violeta embaixo, com até 3 botões.
+// No máximo uma por dia, cada dica uma vez só, e quem já usa uma coisa não recebe a dica dela. Depois de 10 dias de
+// uso, param. A pessoa desliga antes com "sem dicas". No card (WhatsApp e app), a dica vai numa faixa violeta embaixo, com até 3 botões.
 import type { BotaoConversa } from "./cartaoConversa";
 import { botaoDe, botaoPasso, botoesComDica } from "./descobrir";
 import type { Intent } from "./parser";
@@ -13,7 +13,12 @@ export interface EstadoDicas {
   desligadas?: boolean;
   /** o que a pessoa já usa (não recebe dica disso, e o botão dá lugar a outra coisa) */
   usadas?: string[];
+  /** os dias (AAAA-MM-DD) em que a pessoa anotou alguma coisa, até passar de DIAS_COM_DICA: depois disso, sem dicas */
+  diasDeUso?: string[];
 }
+
+/** Depois de tantos dias de uso a pessoa já conhece o app: as dicas param (o card fica só com o que foi anotado). */
+export const DIAS_COM_DICA = 10;
 
 export interface MomentoDaDica {
   intents: Intent[];
@@ -155,7 +160,7 @@ export function textoDaFaixa(t: string): string {
 /** A dica para agora (e o estado novo), ou null: já teve dica hoje, já viu todas, desligou ou a mensagem não pede nenhuma. */
 export function dicaDaVez(estado: EstadoDicas | undefined, m: MomentoDaDica, hoje: string): DicaDaVez | null {
   const e = estado ?? { vistas: [] };
-  if (e.desligadas || e.dia === hoje) return null;
+  if (e.desligadas || e.dia === hoje || (e.diasDeUso?.length ?? 0) > DIAS_COM_DICA) return null;
   const ja = new Set([...e.vistas, ...(e.usadas ?? [])]);
   const d = DICAS.find((x) => !ja.has(x.id) && x.quando(m));
   if (!d) return null;
@@ -193,6 +198,19 @@ export function usosDaMensagem(m: MomentoDaDica): string[] {
     if (i.kind === "gasto" && m.hoje && i.data < m.hoje) out.add("ontem");
   }
   return [...out];
+}
+
+/**
+ * Conta hoje como um dia de uso (a pessoa anotou alguma coisa). Quem ainda não tem a conta começa pelos dias em que
+ * mandou mensagem na conversa guardada. Guarda no máximo DIAS_COM_DICA + 1 dias: passou disso, não precisa contar mais.
+ * Devolve o mesmo estado quando nada muda (não precisa gravar).
+ */
+export function comDiaDeUso(estado: EstadoDicas | undefined, hoje: string, conversa: { de: string; at: string }[] = []): EstadoDicas | undefined {
+  const e = estado ?? { vistas: [] };
+  const conhecidos = e.diasDeUso ?? [...new Set(conversa.filter((m) => m.de === "voce" && typeof m.at === "string").map((m) => m.at.slice(0, 10)))].filter((d) => d < hoje).sort();
+  const cheio = conhecidos.length > DIAS_COM_DICA;
+  if (conhecidos.includes(hoje) || cheio) return e.diasDeUso ? estado : { ...e, diasDeUso: conhecidos.slice(-(DIAS_COM_DICA + 1)) };
+  return { ...e, diasDeUso: [...conhecidos, hoje].slice(-(DIAS_COM_DICA + 1)) };
 }
 
 /** Junta ao estado o que a pessoa passou a usar (null: nada novo, não precisa gravar). */

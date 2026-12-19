@@ -84,13 +84,18 @@ test("oi, ajuda e os assuntos", async () => {
   assert.equal(textoOi(""), "Oi! Me manda um gasto, uma conta ou uma pergunta.");
 });
 
-test("a legenda do cartão em imagem: o que foi anotado numa linha e o resto, sem repetir o cartão", async () => {
+test("a legenda do cartão em imagem não repete o cartão: só o que ele não mostra e o 'Errou? Mande desfazer'", async () => {
   const { partesDoCartao } = await import("../src/lib/reciboTexto");
   const resposta = "Anotado: *R$ 23,00* · Uber (Transporte) · no cartão\nNo cartão: entra na fatura, não soma duas vezes.\n\nLivre no mês: *R$ 3.015,14*\nA pagar R$ 1.200,00 · A receber R$ 0,00\n\nErrou? Mande \"desfazer\".";
   const p = partesDoCartao([{ tipo: "gasto", conta: "Uber", valor: 23, cat: "Transporte", data: T }], resposta);
   assert.deepEqual(p.faixa, { rotulo: "Livre no mês", valor: "R$ 3.015,14" });
   assert.equal(p.linha, "Uber · R$ 23,00");
-  assert.equal(p.resto, "Errou? Mande \"desfazer\".");
+  assert.equal(p.resto, "");
+  assert.equal(p.errou, "Errou? Mande *desfazer*.");
+  // um aviso que o cartão não mostra fica na legenda, sem o "Errou" (que vai separado)
+  const comAviso = partesDoCartao([{ tipo: "paga", conta: "Luz", valor: 160, cat: "Casa", data: T }], "Paga: *R$ 160,00* · Luz\n\nLivre no mês: *R$ 900,00*\n\nMercado passou do limite do mês.\n\nErrou? Mande *desfazer*.");
+  assert.equal(comAviso.resto, "Mercado passou do limite do mês.");
+  assert.equal(comAviso.errou, "Errou? Mande *desfazer*.");
   const fut = partesDoCartao([{ conta: "A", valor: 1, cat: "Outros", data: "2027-01-05" }, { conta: "B", valor: 2, cat: "Outros", data: "2027-01-05" }], "Previsto para janeiro: *R$ 10,00*");
   assert.deepEqual(fut.faixa, { rotulo: "Previsto para janeiro", valor: "R$ 10,00" });
   assert.equal(fut.linha, "2 gastos anotados: A, B");
@@ -158,13 +163,13 @@ test("o que vai para a Meta: cartão em imagem, botões, lista e boas-vindas só
         ops.ensureMonth(d, "2026-12");
         ops.addIncome(d, { month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 3000, status: "Recebido", valorRecebido: 3000, obs: null } as never);
       });
-      // um gasto: imagem com a linha do que foi anotado na legenda
+      // um gasto: imagem, e a legenda não repete o cartão (só o "Errou? Mande desfazer")
       await mandarResposta(cfg, "5500000000000", await runText("uber 23", { source: "whatsapp", today: T }));
       assert.equal(enviados[0].upload, "image/png");
       assert.ok(enviados[0].bytes > 5000);
       assert.equal(enviados[1].type, "image");
       assert.equal(enviados[1].image.id, "MID");
-      assert.match(enviados[1].image.caption, /^Uber · R\$ 23,00\n\n/);
+      assert.equal(enviados[1].image.caption, "Errou? Mande *desfazer*.");
       assert.doesNotMatch(enviados[1].image.caption, /Livre no mês/, "o livre está na faixa do cartão");
       enviados.length = 0;
       // lista grande: botões Aprovar e Cancelar
@@ -177,7 +182,7 @@ test("o que vai para a Meta: cartão em imagem, botões, lista e boas-vindas só
       // o toque em Aprovar grava e volta o cartão com a lista
       await mandarResposta(cfg, "5500000000000", await runText("sim", { source: "whatsapp", today: T }));
       assert.equal(enviados[1].type, "image");
-      assert.match(enviados[1].image.caption, /^5 gastos anotados: Mercado, Uber, Farmácia…/);
+      assert.equal(enviados[1].image.caption, "Errou? Mande *desfazer*.");
       enviados.length = 0;
       // primeiro oi: boas-vindas com botões; o segundo, uma linha
       assert.equal(await responderConversa(cfg, "5500000000000", "oi"), true);

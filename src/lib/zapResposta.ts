@@ -223,13 +223,14 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
     try {
       // a dica vai na faixa violeta do cartão: sai do texto
       const resposta = r.dica ? r.reply.replace(`\n\n${r.dica.linha}`, "") : r.reply;
-      const { faixa, linha, resto } = partesDoCartao(r.recibos, resposta);
+      const { faixa, linha, resto, errou } = partesDoCartao(r.recibos, resposta);
       const png = await cartaoPng(r.recibos, faixa, r.dica);
-      // o texto cabe 1024 letras; a pergunta de confirmação leva os botões dela numa mensagem depois
-      const junto = [linha, resto].filter(Boolean).join("\n\n");
+      // a legenda não repete o cartão: só o que ele não mostra e o "Errou? Mande desfazer"
+      // (o texto cabe 1024 letras; a pergunta de confirmação leva os botões dela numa mensagem depois)
+      const junto = [resto, errou].filter(Boolean).join("\n\n");
       const confirma = Boolean(resto) && comBotoes(resto) != null;
       const separa = Boolean(resto) && (junto.length > 1024 || confirma);
-      if (await imagemComBotoes(cfg, to, png, "cartao.png", separa ? linha : junto, confirma ? [] : botoesZap(r.botoes))) {
+      if (await imagemComBotoes(cfg, to, png, "cartao.png", (separa ? errou : junto) || linha, confirma ? [] : botoesZap(r.botoes))) {
         if (separa) await mandarTexto(cfg, to, resto);
         return;
       }
