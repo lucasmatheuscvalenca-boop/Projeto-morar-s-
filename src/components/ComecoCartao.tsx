@@ -29,7 +29,7 @@ const NOTA: Record<ChaveDaChegada, string> = {
   whatsapp: "1 minuto: é só mandar o código que aparece.",
   extratos: "Dos últimos 3 meses, PDF ou print.",
   repetidos: "Responda sim, ou tire o que não se repete.",
-  cartao: "Quando a fatura fecha e quando vence.",
+  cartao: "As datas da fatura, iguais às do app do banco.",
   saldo: "Eu confiro se fecha com o que anotei.",
 };
 const BOTAO: Record<ChaveDaChegada, string> = {

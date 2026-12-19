@@ -1536,7 +1536,10 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       // o mês em que a fatura vence já aparece (no Mês e no Plano)
       ops.ensureMonth(d, mesPaga);
       const mudouDatas = antes && (antes.fechamento !== fechamento || antes.vencimento !== vencimento);
-      let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} ${antes ? "atualizado" : "anotado"}: fecha dia ${fechamento} e vence dia ${vencimento}${mudouDatas ? ` (antes: fecha dia ${antes.fechamento} e vence dia ${antes.vencimento})` : ""}.${avisoDatasCartao(fechamento, vencimento)}`;
+      const aviso = avisoDatasCartao(fechamento, vencimento);
+      // o primeiro cadastro: o fechamento certo é o que põe cada compra na fatura certa
+      const confira = !antes && !aviso ? " Confira se o fechamento é o mesmo da fatura no app do banco: é ele que decide em qual fatura cada compra cai." : "";
+      let linha = `Cartão${novo.nome ? ` *${novo.nome}*` : ""} ${antes ? "atualizado" : "anotado"}: fecha dia ${fechamento} e vence dia ${vencimento}${mudouDatas ? ` (antes: fecha dia ${antes.fechamento} e vence dia ${antes.vencimento})` : ""}.${aviso}${confira}`;
       // o primeiro cartão: a fatura que estava como conta fixa sai a partir do mês em que a fatura do cartão começa
       // (senão ela contaria duas vezes)
       if (!antes && !(d.settings.cartoes ?? []).length) {

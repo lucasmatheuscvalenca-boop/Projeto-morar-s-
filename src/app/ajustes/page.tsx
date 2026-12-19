@@ -349,6 +349,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
                 <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" defaultValue={c?.vencimento ?? ""} placeholder="10" /></label>
                 <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" defaultValue={c?.limite ? String(c.limite).replace(".", ",") : ""} placeholder="3.000,00" /></label>
               </div>
+              <div className="tiny muted">Copie as datas da fatura no app do banco. Com o fechamento errado, as compras perto dele caem na fatura do mês errado.</div>
               {c && <div className="tiny muted">Valendo para compras desde {formatDate(c.desde)}.</div>}
               {c && datasDoCartaoEstranhas(c) && <div className="small neg" role="note">Assim a fatura só vence {diasFechaVence(c)} dias depois de fechar, e as compras de agora vão para a fatura de daqui a quase dois meses. Nos bancos ela vence uns 7 a 10 dias depois de fechar (no Nubank, 7). Confira as duas datas na fatura, no app do banco.</div>}
               <div className="btns">
