@@ -9,12 +9,12 @@ import { Passeio } from "@/components/Passeio";
 /** Contas criadas a partir deste dia veem o passo a passo na primeira entrada (quem já usava o app não é interrompido). */
 const PASSEIO_DESDE = "2026-12-15";
 import { versaoDaFoto } from "@/lib/foto";
-import { imagensDaAbertura } from "@/lib/abertura";
+import { imagensDaAbertura, SCRIPT_ABERTURA } from "@/lib/abertura";
 import { COOKIE } from "@/lib/auth";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
 import { AnelAnimado } from "@/components/AnelAnimado";
-import { Movimento, SCRIPT_ABERTURA } from "@/components/Movimento";
+import { Movimento } from "@/components/Movimento";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
 import { AbasProntas } from "@/components/AbasProntas";

@@ -53,3 +53,15 @@ export function imagensDaAbertura(): { url: string; media: string }[] {
   }
   return lista;
 }
+
+/**
+ * O roteirinho do <head>: decide antes de a tela aparecer se tem abertura (tela embaçada com o anel se desenhando).
+ * No app instalado, toda vez que ele abre do zero (o iPhone e o iPad já mostraram a mesma tela embaçada enquanto
+ * carregava, com as imagens acima). No navegador, só na primeira vez do dia. Anota quando marcou (data-abrindo-em).
+ * No Android não tem: o próprio Android já mostra o ícone enquanto o app carrega, e duas aberturas seguidas
+ * pareciam erro (o Lucas escolheu em 19/12 abrir direto no app).
+ */
+export const SCRIPT_ABERTURA =
+  "try{var h=document.documentElement,d=new Date(),k=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()," +
+  "s=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;" +
+  "if(!/android/i.test(navigator.userAgent)&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&(s||localStorage.getItem('mb:abertura')!==k)){h.setAttribute('data-abrindo','1');h.setAttribute('data-abrindo-em',String(Math.round(performance.now())))}}catch(e){}";

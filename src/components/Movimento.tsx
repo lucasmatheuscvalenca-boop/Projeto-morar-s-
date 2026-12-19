@@ -375,16 +375,6 @@ export function CapaAbertura() {
   );
 }
 
-/**
- * O roteirinho do <head>: decide antes de a tela aparecer se tem abertura (tela embaçada com o anel se desenhando).
- * No app instalado, toda vez que ele abre do zero (o aparelho já mostrou a mesma tela embaçada enquanto carregava,
- * com as imagens de lib/abertura.ts). No navegador, só na primeira vez do dia. Anota quando marcou (data-abrindo-em).
- */
-export const SCRIPT_ABERTURA =
-  "try{var h=document.documentElement,d=new Date(),k=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()," +
-  "s=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;" +
-  "if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&(s||localStorage.getItem('mb:abertura')!==k)){h.setAttribute('data-abrindo','1');h.setAttribute('data-abrindo-em',String(Math.round(performance.now())))}}catch(e){}";
-
 // ───────────── tudo junto ─────────────
 export function Movimento() {
   const caminho = usePathname() || "/";
