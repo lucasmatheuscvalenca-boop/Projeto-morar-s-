@@ -17,6 +17,8 @@ import { AnelAnimado } from "@/components/AnelAnimado";
 import { Movimento, SCRIPT_ABERTURA } from "@/components/Movimento";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
+import { CascaCerta } from "@/components/CascaCerta";
+import { precisaCasca } from "@/lib/casca";
 import { temCasa } from "@/lib/casa";
 import { situacaoAtual } from "@/lib/acesso";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
@@ -78,7 +80,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const liberado = !logado || uid === ADMIN || (await situacaoAtual().catch(() => "liberado")) === "liberado";
   const caminho = (await headers()).get("x-mb-path") ?? "";
   if (!liberado && caminho && !/^\/(acesso|assinar|suporte|sair|privacidade|termos|conheca)$/.test(caminho) && !caminho.startsWith("/presente/")) redirect("/acesso");
-  const casca = logado && liberado && !/^\/(conheca|comecar|termos|bem-vindo|assinar)$/.test(caminho) && !caminho.startsWith("/presente/");
+  const casca = precisaCasca(logado && liberado, caminho);
   const casa = logado ? await temCasa().catch(() => false) : false;
   // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)
   let perfil = { nome: "Você", foto: null as string | null };
@@ -117,6 +119,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {casca && <Movimento />}
         <AvisoSemInternet />
         {logado && <AtualizaSozinho />}
+        <CascaCerta caminho={caminho} casca={casca} pode={logado && liberado} />
       </body>
     </html>
   );

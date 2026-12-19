@@ -1,5 +1,4 @@
 // Primeiros passos de quem acabou de ser liberado: pôr o app na tela do aparelho (o primeiro), ligar o WhatsApp e contar o mês.
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { codigoDoZap, diasRestantes, situacao } from "@/lib/acesso";
@@ -78,7 +77,7 @@ export default async function BemVindo() {
           </li>
           <li>
             <span className="n">3</span>
-            <div><b>Comece pelos extratos (recomendado)</b><p>Mande os extratos dos últimos 3 meses do seu banco, pelo WhatsApp ou pelo app. Com eles o banqueiro acha sozinho o que entra e o que sai todo mês, e você não precisa cadastrar conta por conta.</p><p>Não é obrigatório: se preferir, comece só anotando os gastos do dia e cadastre o resto aos poucos.</p><Link href="/" className={ligado ? "s-btn cheio" : "s-btn claro"}>Abrir o app</Link></div>
+            <div><b>Comece pelos extratos (recomendado)</b><p>Mande os extratos dos últimos 3 meses do seu banco, pelo WhatsApp ou pelo app. Com eles o banqueiro acha sozinho o que entra e o que sai todo mês, e você não precisa cadastrar conta por conta.</p><p>Não é obrigatório: se preferir, comece só anotando os gastos do dia e cadastre o resto aos poucos.</p>{/* <a> comum: o app abre por inteiro, com o menu e a barra de baixo */}<a href="/" className={ligado ? "s-btn cheio" : "s-btn claro"}>Abrir o app</a></div>
           </li>
         </ol>
       </main>

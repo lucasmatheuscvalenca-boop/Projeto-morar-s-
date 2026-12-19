@@ -391,3 +391,15 @@ export async function baixarMidia(cfg: WaEffective, mediaId: string): Promise<{ 
 // Mensagem que o app manda sozinho (o fechamento da semana e a confirmação da aproximação) só vai com a janela de 24
 // horas aberta e abaixo da trava do mês (zapAvisos.ts): aí é atendimento, grátis. Avisos e lembretes vão só pelas
 // notificações do celular.
+
+/** O número do app que vem junto de cada aviso da Meta (metadata.display_phone_number). */
+export function numeroDoApp(payload: unknown): string | null {
+  const entry = (payload as { entry?: { changes?: { value?: { metadata?: { display_phone_number?: unknown } } }[] }[] } | null)?.entry;
+  for (const e of Array.isArray(entry) ? entry : []) {
+    for (const c of Array.isArray(e?.changes) ? e.changes : []) {
+      const n = c?.value?.metadata?.display_phone_number;
+      if (typeof n === "string" && /^\+?[\d\s()-]{8,20}$/.test(n)) return n;
+    }
+  }
+  return null;
+}

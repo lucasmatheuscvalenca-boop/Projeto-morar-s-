@@ -3,7 +3,7 @@ import { runText } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
-import { baixarMidia, extractMessages, extractStatuses, markRead, sameNumber, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { baixarMidia, extractMessages, extractStatuses, markRead, numeroDoApp, sameNumber, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { avisarDono } from "@/lib/avisarDono";
@@ -150,6 +150,13 @@ async function postWa(req: NextRequest) {
     payload = JSON.parse(raw);
   } catch {
     return new NextResponse("json inválido", { status: 400 });
+  }
+
+  // o número do app (o que a pessoa nova vê nas boas-vindas para mandar o código): se ainda não está guardado,
+  // vem em toda mensagem que chega
+  if (!doc.whatsapp.displayNumber) {
+    const numero = numeroDoApp(payload);
+    if (numero) await mutateDe(ADMIN, (d) => { d.whatsapp.displayNumber ??= numero; }).catch((e) => registrarErro("whatsapp: guardar o número do app", e));
   }
 
   for (const st of extractStatuses(payload)) {
@@ -310,3 +317,4 @@ async function postWa(req: NextRequest) {
 // A configuração do WhatsApp é do administrador; cada mensagem é processada nos dados de quem mandou.
 export const GET = (req: NextRequest) => comUsuario(ADMIN, () => getWa(req));
 export const POST = (req: NextRequest) => comUsuario(ADMIN, () => postWa(req));
+
