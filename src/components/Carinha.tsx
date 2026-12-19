@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
 
-// A carinha do banqueiro: uma bolinha violeta com dois olhos que acompanham o mouse (ou o último toque).
+// A carinha do banqueiro: uma bolinha verde-água com dois olhos que acompanham o mouse (ou o último toque).
 // Ao clicar em qualquer lugar, ela olha para lá e dá um pulinho. De vez em quando pisca.
 // Todas as carinhas da tela dividem os mesmos ouvintes (um só para a página inteira), sem renderizar de novo:
 // a posição dos olhos vai direto em variáveis CSS.
@@ -142,14 +142,14 @@ export function Carinha({ tamanho = 32, className }: { tamanho?: number; classNa
       <svg viewBox="0 0 48 48" width={tamanho} height={tamanho} focusable="false">
         <defs>
           <radialGradient id={`${id}g`} cx="36%" cy="28%" r="78%">
-            <stop offset="0" stopColor="#E9E2FF" />
-            <stop offset="0.34" stopColor="#A893FF" />
-            <stop offset="0.72" stopColor="#7C5CFF" />
-            <stop offset="1" stopColor="#4A2ED6" />
+            <stop offset="0" stopColor="#F2FFFB" />
+            <stop offset="0.34" stopColor="#9BEBD5" />
+            <stop offset="0.72" stopColor="#3FB8D8" />
+            <stop offset="1" stopColor="#2C6FE0" />
           </radialGradient>
           <radialGradient id={`${id}b`} cx="70%" cy="88%" r="50%">
-            <stop offset="0" stopColor="#FF9AD5" stopOpacity="0.55" />
-            <stop offset="1" stopColor="#FF9AD5" stopOpacity="0" />
+            <stop offset="0" stopColor="#BFF5E2" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#BFF5E2" stopOpacity="0" />
           </radialGradient>
         </defs>
         <circle cx="24" cy="24" r="24" fill={`url(#${id}g)`} />

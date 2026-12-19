@@ -1,7 +1,7 @@
 // Conferir com o saldo do banco: compara o que você informa com o que o app espera
 // desde a última conferência (o que entrou − o que saiu − o que foi guardado). A diferença acumula até ser
 // explicada: anotar depois o gasto que faltava zera a diferença na conferência seguinte.
-import type { Computed, Income } from "./finance";
+import { AJUSTE_LIVRE, type Computed, type Income } from "./finance";
 import { r2 } from "./money";
 import { addMonths, monthName, TIMEZONE } from "./dates";
 import { diaDoGasto } from "./diaDoGasto";
@@ -38,9 +38,12 @@ export function totaisDoApp(c: Computed, versao: number = VERSAO_TOTAIS): { rece
   // pelo app com "Sobra de outubro"), ela é o dinheiro que já estava no banco no começo e conta como entrada.
   const sobra = (m: Computed["months"][number]) =>
     (m.incomes ?? []).filter((i) => ehSobra(i) && naConta.has(addMonths(m.key, -1))).reduce((a, i) => a + i.recebido, 0);
+  // o ajuste do livre corrige a conta do app: não entrou nem saiu dinheiro do banco
+  const ajusteRecebido = (m: Computed["months"][number]) => (m.incomes ?? []).filter((i) => !i.auto && AJUSTE_LIVRE.test(i.descricao)).reduce((a, i) => a + i.recebido, 0);
+  const ajustePago = (m: Computed["months"][number]) => (m.avulsas ?? []).filter((b) => b.pago && !b.fatura && AJUSTE_LIVRE.test(b.conta)).reduce((a, b) => a + b.valor, 0);
   return {
-    recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m), 0)),
-    pago: r2(ms.reduce((a, m) => a + m.pago, 0)),
+    recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m) - ajusteRecebido(m), 0)),
+    pago: r2(ms.reduce((a, m) => a + m.pago - ajustePago(m), 0)),
     guardado: r2(ms.reduce((a, m) => a + (m.guardado ?? 0), 0)),
   };
 }
@@ -76,7 +79,7 @@ function jaNoSaldoDoBanco(c: Computed, em: string): number {
   let total = 0;
   for (const m of c.months) {
     if (m.status === "futuro") continue;
-    for (const b of m.avulsas) if (b.pago && !b.fatura && b.createdAt > em && diaDoGasto(b) < diaDaConferencia) total += b.valor;
+    for (const b of m.avulsas) if (b.pago && !b.fatura && !AJUSTE_LIVRE.test(b.conta) && b.createdAt > em && diaDoGasto(b) < diaDaConferencia) total += b.valor;
   }
   return r2(total);
 }

@@ -190,7 +190,7 @@ function estouro(t: HTMLElement) {
   const r = t.getBoundingClientRect();
   const cx = r.left + r.width / 2;
   const cy = r.top + r.height / 2;
-  const cor = getComputedStyle(document.documentElement).getPropertyValue("--tint").trim() || "#7C5CFF";
+  const cor = getComputedStyle(document.documentElement).getPropertyValue("--tint").trim() || "#0E837C";
   const casa = t.closest("dialog[open]") ?? document.body;
   for (let i = 0; i < 9; i++) {
     const p = document.createElement("i");

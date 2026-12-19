@@ -19,7 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ arquivo
   if (!a) return new Response("não existe", { status: 404 });
   const c = CORES_ABERTURA[a.tema];
   const foto = await readFile(path.join(process.cwd(), "src/lib/abertura-fundos", fundoDaAbertura(a.largura, a.altura, a.densidade, a.tema)));
-  // a foto pequena esticada até cobrir a tela, presa no topo (a faixa violeta fica onde ela fica no app)
+  // a foto pequena esticada até cobrir a tela, presa no topo (a faixa colorida fica onde ela fica no app)
   const t = tamanhoDoPng(foto);
   const escala = Math.max(a.largura / t.w, a.altura / t.h);
   const w = Math.ceil(t.w * escala);

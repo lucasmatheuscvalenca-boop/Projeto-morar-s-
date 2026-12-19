@@ -9,7 +9,7 @@ const out = new URL("../public/icons/", import.meta.url).pathname;
 const GRAFITE = "#121216";
 const browser = await chromium.launch();
 const page = await browser.newPage();
-async function shot(file, size, { r = 22.4, s = 1, fundo = GRAFITE, c70 = "#FFFFFF", c30 = "#8F75FF" } = {}) {
+async function shot(file, size, { r = 22.4, s = 1, fundo = GRAFITE, c70 = "#FFFFFF", c30 = "#3CCFB8" } = {}) {
   await page.setViewportSize({ width: size, height: size });
   const h = html
     .replace("__R__", String(r)).replace("__S__", String(s)).replace("__FUNDO__", fundo)

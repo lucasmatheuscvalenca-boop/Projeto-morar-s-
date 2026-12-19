@@ -57,7 +57,7 @@ export function CartaoAnotados({
   livre?: { rotulo: string; valor: string };
   hoje: string;
   ontem: string;
-  /** a dica do dia: a última faixa do cartão, em violeta */
+  /** a dica do dia: a última faixa do cartão, em verde-água */
   dica?: DicaConversa;
   /** "pode": o que este cartão anotou ainda é o último (o botão desfaz só isso); "feito": já foi desfeito */
   desfazer?: { estado: "pode"; ocupado: boolean; fazer: () => void } | { estado: "feito" };
@@ -109,7 +109,7 @@ export function CartaoAnotados({
   );
 }
 
-/** A dica do dia: a faixa violeta no pé do cartão (o mesmo desenho do cartão do WhatsApp). */
+/** A dica do dia: a faixa colorida no pé do cartão (o mesmo desenho do cartão do WhatsApp). */
 export function FaixaDica({ d }: { d: DicaConversa }) {
   return (
     <div className="cc-dica" role="note">

@@ -141,7 +141,7 @@ export interface RunResult {
   coordenador?: { cartao: import("./cartaoConversa").CartaoCoordenador; legenda: string };
   /** a cobrança pronta: no WhatsApp a mensagem vai à parte, para encaminhar */
   cobranca?: import("./cartaoConversa").CartaoCobranca;
-  /** a dica do dia: no WhatsApp vai na faixa violeta embaixo do cartão em imagem */
+  /** a dica do dia: no WhatsApp vai na faixa colorida embaixo do cartão em imagem */
   dica?: import("./cartaoConversa").DicaConversa;
   /** os botões embaixo da resposta (no WhatsApp, na mesma mensagem do cartão em imagem) */
   botoes?: import("./cartaoConversa").BotaoConversa[];
@@ -1796,7 +1796,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       }).catch(() => null);
       return opts.source === "whatsapp" ? { ...r, video: { id: video.id, pedido: false } } : { ...r, reply: `${r.reply}\n\n${linha}` };
     }
-    // dica na hora: na faixa violeta do cartão (no texto, uma linha depois do que foi anotado), com os botões dela
+    // dica na hora: na faixa colorida do cartão (no texto, uma linha depois do que foi anotado), com os botões dela
     // anotou alguma coisa: conta o dia de uso (depois de 10 dias, sem dicas)
     const comODia = r.changed && !opts.aproximacao ? comDiaDeUso(comOsUsos, today, antes.conversa) : comOsUsos;
     const dica = r.changed && !opts.aproximacao ? dicaDaVez(comODia, uso, today) : null;

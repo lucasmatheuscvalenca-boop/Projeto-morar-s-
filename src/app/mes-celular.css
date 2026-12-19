@@ -9,8 +9,10 @@
 .sec[open] .lc:not(:last-child) > .sl:last-child { margin-bottom: 0; }
 
 :root {
-  /* faixa violeta (escolhida em 2/12) */
-  --faixa: #5B3FD9;
+  /* faixa Névoa Aurora (escolhida em 19/12): verde-água que vira azul, com névoa de menta e céu.
+     --faixa-cor é a mesma cor em tom único, para quando a faixa vira cor de letra. */
+  --faixa: radial-gradient(85% 75% at 100% 0%, rgba(126, 226, 196, 0.5) 0%, transparent 60%), radial-gradient(75% 85% at 96% 104%, rgba(98, 184, 242, 0.45) 0%, transparent 62%), linear-gradient(135deg, #0C7A73 0%, #10807F 45%, #1B6CB8 100%);
+  --faixa-cor: #0C7A73;
   --faixa-ink: #FFFFFF;
   --faixa-apoio: rgba(255, 255, 255, 0.78);
   --faixa-botao: rgba(255, 255, 255, 0.18);
@@ -18,13 +20,13 @@
   --faixa-barra: #FFFFFF;
   --bloco: #FFFFFF;
   --bloco-ink: #121216;
-  --bloco-ic: #5B3FD9;
+  --bloco-ic: #0E837C;
   --bloco-ic-ink: #FFFFFF;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="claro"]) { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
+  :root:not([data-theme="claro"]) { --faixa: radial-gradient(85% 75% at 100% 0%, rgba(30, 140, 120, 0.55) 0%, transparent 60%), radial-gradient(75% 85% at 96% 104%, rgba(31, 94, 156, 0.55) 0%, transparent 62%), linear-gradient(135deg, #0B4542 0%, #0E3E4A 45%, #13336E 100%); --faixa-cor: #0B4542; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #1A9985; }
 }
-:root[data-theme="escuro"] { --faixa: #4A33B8; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #7C5CFF; }
+:root[data-theme="escuro"] { --faixa: radial-gradient(85% 75% at 100% 0%, rgba(30, 140, 120, 0.55) 0%, transparent 60%), radial-gradient(75% 85% at 96% 104%, rgba(31, 94, 156, 0.55) 0%, transparent 62%), linear-gradient(135deg, #0B4542 0%, #0E3E4A 45%, #13336E 100%); --faixa-cor: #0B4542; --bloco: #17181B; --bloco-ink: #F2F2F4; --bloco-ic: #1A9985; }
 
 @media (max-width: 1100px) {
   /* ── a faixa ── */

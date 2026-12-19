@@ -15,7 +15,7 @@ const CSS = `
   @media (prefers-color-scheme: dark) {
     body { background: #121216; color: #F4F4F6; }
     p { color: #B4B4BE; }
-    button { background: #7C5CFF; }
+    button { background: #0E837C; }
     small { color: #8A8A96; }
   }
 `;

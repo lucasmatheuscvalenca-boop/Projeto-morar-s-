@@ -1,5 +1,5 @@
 /* ═══════════ As outras telas no celular e no iPad em pé ═══════════
-   A organização da referência com as cores do app: faixa violeta no topo de toda tela;
+   A organização da referência com as cores do app: faixa colorida no topo de toda tela;
    Agenda com o calendário do mês e a lista dia a dia; Plano com a projeção em linha e as metas;
    Resumo com entradas, saídas, guardado e a rosca; Lançamentos com filtros compactos; Conversa.
    No computador e no iPad deitado (mais de 1100px; o iPad de 13" em pé tem 1032px e fica com o jeito do celular) nada daqui vale. */
@@ -11,9 +11,9 @@
 .pc-so { display: contents; }
 @media (min-width: 1101px) { .cel-so, .aj-ic { display: none !important; } }
 
-:root { --rosca-1-ink: #FFFFFF; --rosca-1: #5B3FD9; --rosca-2: #8F75FF; --rosca-3: #B9A8FF; --rosca-4: #DCD3FF; --rosca-5: #C9C9D2; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) { --rosca-1-ink: #14101F; --rosca-1: #8F75FF; --rosca-2: #6B4EF0; --rosca-3: #B9A8FF; --rosca-4: #4A33B8; --rosca-5: #5A5A66; } }
-:root[data-theme="escuro"] { --rosca-1-ink: #14101F; --rosca-1: #8F75FF; --rosca-2: #6B4EF0; --rosca-3: #B9A8FF; --rosca-4: #4A33B8; --rosca-5: #5A5A66; }
+:root { --rosca-1-ink: #FFFFFF; --rosca-1: #0E837C; --rosca-2: #3FA9E6; --rosca-3: #9BE3CF; --rosca-4: #CDE9F5; --rosca-5: #C9C9D2; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) { --rosca-1-ink: #06201D; --rosca-1: #3CCFB8; --rosca-2: #4FA6E8; --rosca-3: #9BE3CF; --rosca-4: #1E6F7A; --rosca-5: #5A5A66; } }
+:root[data-theme="escuro"] { --rosca-1-ink: #06201D; --rosca-1: #3CCFB8; --rosca-2: #4FA6E8; --rosca-3: #9BE3CF; --rosca-4: #1E6F7A; --rosca-5: #5A5A66; }
 
 /* gráfico de linha (vale onde for usado) */
 .grafico.linha .g-area { fill: var(--accent-soft); }
@@ -56,8 +56,8 @@
   .cal-dia { display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 44px; padding-top: 2px; color: var(--text); text-decoration: none; }
   .cal-dia b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14.5px; font-weight: 500; }
   .cal-dia.passou b { color: var(--muted); font-weight: 400; }
-  /* violeta um pouco mais escuro: o branco em cima passa de 4,5:1 (no escuro ficava 3,4:1) */
-  .cal-dia.hoje b { background: #6A4CF0; color: #FFFFFF; font-weight: 600; }
+  /* verde-água um pouco mais escuro: o branco em cima passa de 4,5:1 (no escuro ficava 3,4:1) */
+  .cal-dia.hoje b { background: #0E837C; color: #FFFFFF; font-weight: 600; }
   .cal-dia.tem:active b { background: var(--fill); }
   .cal-dia.hoje.tem:active b { background: var(--accent-ink); }
   .cal-pts { display: flex; gap: 3px; height: 5px; }
@@ -129,8 +129,8 @@
   .ext-lista .ext-grupo { margin-top: 0; border-top: 0.5px solid var(--sep); }
   .ext-lista .somar-linha { margin: 2px 0 8px; }
   .somar-barra { background: var(--accent-soft); border-color: transparent; color: var(--text); }
-  :root[data-theme="escuro"] .somar-barra { background: #2A2440; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .somar-barra { background: #2A2440; } }
+  :root[data-theme="escuro"] .somar-barra { background: #12302F; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .somar-barra { background: #12302F; } }
 
   /* ═══ As telas de dentro: Contas fixas, Planos, Meta do casal, Contas da casa, Ajustes e Entrar ═══ */
   .cel-so { display: revert; }
@@ -183,7 +183,7 @@
   .faixa .casa-acerto { margin-top: 12px; }
   .faixa .casa-acerto .check { color: var(--faixa-apoio); }
   .faixa .casa-acerto .check input { accent-color: #FFFFFF; }
-  .faixa .casa-acerto .btn { background: #FFFFFF; color: var(--faixa); }
+  .faixa .casa-acerto .btn { background: #FFFFFF; color: var(--faixa-cor, #0C7A73); }
   .sub-2col .secoes { border-top: 0; margin-top: 0; }
   .sub-2col .secoes .sec { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 16px; }
   .casa-lista { background: var(--surface); border: var(--borda); border-radius: var(--radius); padding: 0 16px; }
@@ -203,7 +203,7 @@
 
   /* ── Entrar: a marca na faixa e o formulário num cartão que sobe sobre ela ── */
   .login { display: block; padding: 0 0 32px; }
-  .login-faixa { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; position: relative; overflow: hidden; padding: calc(env(safe-area-inset-top) + 64px) 24px 92px; background: var(--faixa); color: var(--faixa-ink); border-radius: 0 0 28px 28px; --marca-70: #FFFFFF; --marca-30: #C9BEFF; }
+  .login-faixa { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; position: relative; overflow: hidden; padding: calc(env(safe-area-inset-top) + 64px) 24px 92px; background: var(--faixa); color: var(--faixa-ink); border-radius: 0 0 28px 28px; --marca-70: #FFFFFF; --marca-30: #A9F0DD; }
   .login-faixa > svg:first-child { display: block; }
   .login-faixa p { margin: 14px 0 0; max-width: 52%; font-size: 16px; line-height: 1.4; color: var(--faixa-apoio); }
   .login-carteira { position: absolute; right: 14px; bottom: 50px; width: 118px; height: auto; }
@@ -214,7 +214,7 @@
   /* ── Conversa (a folha que sobe pelo botão do meio) ── */
   dialog.folha.conversa .conv-topo { background: var(--faixa); color: var(--faixa-ink); border-bottom: 0; }
   dialog.folha.conversa .conv-topo .grow span { color: var(--faixa-apoio); }
-  dialog.folha.conversa .conv-topo .av { background: rgba(255, 255, 255, 0.16); --marca-70: #FFFFFF; --marca-30: #C9BEFF; }
+  dialog.folha.conversa .conv-topo .av { background: rgba(255, 255, 255, 0.16); --marca-70: #FFFFFF; --marca-30: #A9F0DD; }
   dialog.folha.conversa .conv-topo .ib { background: var(--faixa-botao); color: var(--faixa-ink); }
   dialog.folha.conversa .conv-topo .ib:focus-visible { outline-color: #FFFFFF; }
   dialog.folha.conversa .bolha.eu { background: var(--accent-soft); color: var(--text); }
@@ -225,10 +225,10 @@
   dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 }
 @media (prefers-color-scheme: dark) and (max-width: 1100px) {
-  :root:not([data-theme="claro"]) dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
+  :root:not([data-theme="claro"]) dialog.folha.conversa .bolha.eu { background: #103A3A; color: #F2F2F4; }
 }
 @media (max-width: 1100px) {
-  :root[data-theme="escuro"] dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
+  :root[data-theme="escuro"] dialog.folha.conversa .bolha.eu { background: #103A3A; color: #F2F2F4; }
 }
 @media (min-width: 700px) and (max-width: 1100px) {
   .login-faixa { padding-left: 40px; padding-right: 40px; }
@@ -305,7 +305,7 @@ details > summary.linkbtn { display: flex; align-items: center; min-height: 40px
 .planos-lista .a-tr.a-add .sub { opacity: 1; }
 .btn.danger { color: color-mix(in srgb, var(--bad) 85%, var(--text)); }
 
-/* 9 · escuro: o trilho da barra na faixa violeta (mes-celular.css:60 perde para tema-conversa.css:138-139) */
+/* 9 · escuro: o trilho da barra na faixa colorida (mes-celular.css:60 perde para tema-conversa.css:138-139) */
 @media (max-width: 1100px) { :root .cab-verde .cv-barra { background: var(--faixa-trilho); } }
 
 /* 10 · Contas fixas: sem a linha dupla no topo do cartão (telas-celular.css:142) */
@@ -477,3 +477,7 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
    Com muitas contas ela passa da altura da tela e rola como antes. */
 @media (min-width: 1101px) and (pointer: fine) { .mlado table { height: calc(100dvh - 210px); } }
 @media (min-width: 1101px) and (pointer: coarse) { .mlado table { height: calc(100dvh - 300px - env(safe-area-inset-bottom)); } }
+
+/* Acertar o livre do mês (na folha do "Livre no mês"): fechado é um botão discreto; aberto, o formulário */
+.folha .livre-acertar { margin-top: 14px; width: 100%; justify-content: center; }
+.folha .livre-acertar-form { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--sep, rgba(127, 127, 127, 0.2)); }

@@ -58,7 +58,7 @@ function irParaPerfil(e: { preventDefault: () => void }) {
 /** Quem está usando: o nome (ou apelido) e a foto do perfil, se tiver. */
 export type Perfil = { nome: string; foto: string | null };
 
-/** A foto do perfil, ou a inicial do nome numa bolinha violeta. */
+/** A foto do perfil, ou a inicial do nome numa bolinha verde-água. */
 function Avatar({ perfil, tamanho = 34 }: { perfil: Perfil; tamanho?: number }) {
   if (perfil.foto)
     // eslint-disable-next-line @next/next/no-img-element

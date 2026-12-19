@@ -1,6 +1,6 @@
 // Dica na hora: na primeira vez que a pessoa faz cada coisa, a resposta ensina o próximo passo ligado a ela.
 // No máximo uma por dia, cada dica uma vez só, e quem já usa uma coisa não recebe a dica dela. Depois de 10 dias de
-// uso, param. A pessoa desliga antes com "sem dicas". No card (WhatsApp e app), a dica vai numa faixa violeta embaixo, com até 3 botões.
+// uso, param. A pessoa desliga antes com "sem dicas". No card (WhatsApp e app), a dica vai numa faixa colorida embaixo, com até 3 botões.
 import type { BotaoConversa } from "./cartaoConversa";
 import { botaoDe, botaoPasso, botoesComDica } from "./descobrir";
 import type { Intent } from "./parser";

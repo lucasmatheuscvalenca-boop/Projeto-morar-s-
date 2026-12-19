@@ -90,7 +90,7 @@ export interface CartaoCoordenador {
   tipo: "meta" | "dividas" | "extra" | "reserva" | "comprar";
   /** a etiqueta: "Meta com prazo · Viagem", "Sair das dívidas" (na imagem, em maiúsculas) */
   tag: string;
-  /** bom: verde · acento: violeta · atencao: amarelo */
+  /** bom: verde · acento: verde-água · atencao: amarelo */
   tom: "bom" | "acento" | "atencao";
   veredito: string;
   /** os dois lados da conta (o primeiro forte é o que a conta escolheu) */
@@ -109,7 +109,7 @@ export interface CartaoCoordenador {
   texto: string;
 }
 
-/** A dica do dia, na faixa violeta embaixo do cartão (no texto, é a linha "_Dica: …_"). */
+/** A dica do dia, na faixa colorida embaixo do cartão (no texto, é a linha "_Dica: …_"). */
 export interface DicaConversa {
   /** o texto da faixa, sem marcação */
   texto: string;

@@ -14,6 +14,10 @@ import { fold } from "./text";
 /** O nome que o app dá ao dinheiro de gasto que voltou ("Estorno (Uber)", "Reembolso", "Cashback"). */
 export const DEVOLVIDO = /^(Estorno|Reembolso|Cashback)\b/i;
 
+/** O ajuste que a pessoa lança ao acertar o livre do mês ("Ajuste do livre de dezembro"): corrige a conta do app,
+ *  não é dinheiro que entrou ou saiu. Não entra na meta de guardar nem na conferência com o banco. */
+export const AJUSTE_LIVRE = /^Ajuste do livre\b/i;
+
 export const TIPOS_GANHO = ["Fixo", "Comissão", "Bônus", "Saldo anterior", "Outro"] as const;
 export const STATUS_GANHO = ["Recebido", "Parcial", "Pendente"] as const;
 export type TipoGanho = (typeof TIPOS_GANHO)[number];
@@ -764,7 +768,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const guardadoN = guardado ?? 0;
     // estorno, reembolso e cashback é dinheiro de gasto que voltou, não ganho: não entra na meta de guardar
     // (senão 30% dele iria para a meta e o livre não voltaria inteiro)
-    const devolvido = sum(incomes.filter((i) => !i.auto && DEVOLVIDO.test(i.descricao)).map((i) => i.ganho));
+    // o ajuste do livre também não: ele tem que mudar o livre exatamente no valor do ajuste
+    const devolvido = sum(incomes.filter((i) => !i.auto && (DEVOLVIDO.test(i.descricao) || AJUSTE_LIVRE.test(i.descricao))).map((i) => i.ganho));
     const guardadoPrevisto = r2(Math.max(0, ganhos - devolvido) * s.metaGuardar);
     const comeco = Boolean(s.comecoEm && s.comecoEm.slice(0, 7) === key && Number(s.comecoEm.slice(8, 10)) > DIA_COMECO_TARDE);
     const recebido = sum(incomes.map((i) => i.recebido));

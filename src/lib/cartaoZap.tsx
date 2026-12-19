@@ -28,7 +28,7 @@ const C = {
   texto: "#F2F2F4",
   apagado: "#9A9AA3",
   verde: "#2DBE86",
-  violeta: "#8F75FF",
+  violeta: "#3CCFB8",
   vermelho: "#FF6B6B",
 };
 const COR_CAT: Record<string, string> = {
@@ -84,7 +84,7 @@ async function Bolinha({ r, tam }: { r: Recibo; tam: number }) {
   if (tipo === "recebido" || tipo === "guardado") {
     const cor = tipo === "recebido" ? C.verde : C.violeta;
     return (
-      <div style={{ ...base, background: tipo === "recebido" ? "rgba(45,190,134,0.16)" : "rgba(143,117,255,0.18)", color: cor, fontSize: tam * 0.5, fontWeight: 700 }}>
+      <div style={{ ...base, background: tipo === "recebido" ? "rgba(45,190,134,0.16)" : "rgba(60,207,184,0.18)", color: cor, fontSize: tam * 0.5, fontWeight: 700 }}>
         {tipo === "recebido" ? "+" : "↑"}
       </div>
     );
@@ -123,7 +123,7 @@ function tracos(n: ReactNode): ReactNode {
   return isValidElement(n) && n.type === Fragment ? (n.props as { children: ReactNode }).children : n;
 }
 
-/** O título de cima, com a cor do tipo (violeta só quando é tudo guardado). */
+/** O título de cima, com a cor do tipo (verde-água só quando é tudo guardado). */
 function tituloDe(recibos: Recibo[]): { texto: string; cor: string } {
   return { texto: tituloRecibos(recibos), cor: recibos.every((r) => r.tipo === "guardado") ? C.violeta : C.verde };
 }
@@ -143,10 +143,10 @@ function Faixa({ f }: { f: FaixaCartao }) {
   );
 }
 
-/** A dica do dia: a última faixa do cartão, em violeta (some quando não há dica). */
+/** A dica do dia: a última faixa do cartão, em verde-água (some quando não há dica). */
 function FaixaDica({ d }: { d: DicaConversa }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", background: "#221D3A", padding: "18px 32px 20px", flexShrink: 0 }}>
+    <div style={{ display: "flex", flexDirection: "column", background: "#12302F", padding: "18px 32px 20px", flexShrink: 0 }}>
       <span style={{ fontSize: 19, lineHeight: "26px", fontWeight: 700, letterSpacing: 1.3, color: C.violeta }}>DICA</span>
       <span style={{ fontSize: 24, lineHeight: "34px", color: C.texto, marginTop: 4 }}>{d.texto}</span>
       {d.primeira ? <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado, marginTop: 4 }}>{PARAR_DICAS}</span> : null}
@@ -574,7 +574,7 @@ function CartaoConsultor({ k }: { k: CartaoConsultor }) {
   const ganhaVista = k.decisao === "vista" || k.decisao === "nao_parcelar" || k.decisao === "quite_antes";
   const maior = Math.max(1, ...k.meses.map((m) => Math.abs(m.livre)));
   const lado = (rotulo: string, valor: string, sub: string, forte: boolean) => (
-    <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0, padding: "14px 18px", borderRadius: 16, background: forte ? "rgba(143,117,255,0.14)" : C.faixa, border: forte ? `2px solid ${cor}` : `2px solid ${C.faixa}` }}>
+    <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0, padding: "14px 18px", borderRadius: 16, background: forte ? "rgba(60,207,184,0.14)" : C.faixa, border: forte ? `2px solid ${cor}` : `2px solid ${C.faixa}` }}>
       <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>{rotulo}</span>
       <span style={{ fontSize: 32, lineHeight: "42px", fontWeight: 700, color: C.texto }}>{valor}</span>
       <span style={{ fontSize: 18, lineHeight: "26px", color: C.apagado }}>{sub || " "}</span>
@@ -632,7 +632,7 @@ export async function consultorPng(k: CartaoConsultor): Promise<Buffer> {
 
 const TOM = {
   bom: { cor: C.verde, fundo: "rgba(45,190,134,0.14)" },
-  acento: { cor: C.violeta, fundo: "rgba(143,117,255,0.14)" },
+  acento: { cor: C.violeta, fundo: "rgba(60,207,184,0.14)" },
   atencao: { cor: "#FAB005", fundo: "rgba(250,176,5,0.14)" },
 } as const;
 

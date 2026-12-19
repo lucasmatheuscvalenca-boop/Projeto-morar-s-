@@ -23,6 +23,7 @@ import { ehCLT } from "@/lib/perfil";
 import { CatIcon, MarcaIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
+import { LivreForm } from "./LivreForm";
 import { addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, monthName, parseISO, TIMEZONE } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
@@ -418,6 +419,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                     Não é o dinheiro que está no banco hoje: esta conta já inclui o que ainda vai cair{m.aReceber > 0.004 ? <> (<V v={m.aReceber} /> a receber)</> : null} e as contas que ainda vão vencer.
                     {projecao ? " O dinheiro de verdade na conta, dia a dia, fica em “Saldo até o fim do mês”, mais abaixo. Por isso os dois números podem ser bem diferentes." : ""}
                   </p>
+                  {ehAtual && <LivreForm mes={nomeMin} />}
                 </Folha>
               )}
             </div>

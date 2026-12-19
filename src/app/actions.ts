@@ -1043,6 +1043,41 @@ export async function conferirSaldoAction(
   return { resultado };
 }
 
+/**
+ * Acertar o livre do mês: a pessoa digita quanto o livre deveria ser e o app lança a diferença como
+ * "Ajuste do livre de <mês>" (gasto se estava alto, ganho se estava baixo), com desfazer.
+ */
+export async function acertarLivreAction(
+  _: { erro?: string; feito?: string } | undefined,
+  f: FormData,
+) {
+  const lido = parseSaldoCampo(f.get("livre"));
+  if (lido == null) return { erro: "Digite quanto o livre deveria ser, por exemplo 1.250,00." };
+  const certo = f.get("negativo") ? -Math.abs(lido) : lido;
+  const { getComputed } = await import("@/lib/repo");
+  const { livreDoMes } = await import("@/lib/diaADia");
+  const { acertarLivre, nomeDoAjuste } = await import("@/lib/acertarLivre");
+  const hoje = todayISO();
+  const mes = monthKeyOf(hoje);
+  const nome = monthName(mes).toLowerCase();
+  const livreAgora = async () => {
+    const { c } = await getComputed(hoje);
+    const m = c.months.find((x) => x.key === mes);
+    return m ? livreDoMes(m).livre : null;
+  };
+  const antes = await livreAgora();
+  if (antes == null) return { erro: `${monthName(mes)} ainda não está no app.` };
+  const dif = Math.round((antes - certo) * 100) / 100;
+  if (Math.abs(dif) < 0.01) return { feito: `O livre de ${nome} já é ${money(certo)}. Nada mudou.` };
+  await act("app", `Livre de ${nome} acertado: de ${money(antes)} para ${money(certo)}`, (d) => acertarLivre(d, mes, dif, hoje));
+  done();
+  const depois = await livreAgora();
+  const como = dif > 0 ? `um gasto de ${money(dif)}` : `um ganho de ${money(-dif)}`;
+  return {
+    feito: `Pronto: o livre de ${nome} agora é ${money(depois ?? certo)}. Lancei ${como} chamado “${nomeDoAjuste(mes)}” (fica em Lançamentos). Não mexe na meta de guardar nem na conferência com o banco. Se precisar, “desfazer” volta como estava.`,
+  };
+}
+
 /** Lança a diferença da conferência como gasto (faltou anotar) ou ganho (entrou sem anotar). */
 export async function lancarDiferencaAction(
   prev: { resultado?: import("@/lib/saldo").ResultadoSaldo; erro?: string; feito?: string } | undefined,

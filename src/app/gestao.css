@@ -28,7 +28,7 @@
 .g-avancado[open] > summary::after { transform: rotate(90deg); }
 .g-avancado[open] { padding-bottom: 12px; }
 .g-liga { display: flex; gap: 12px; align-items: flex-start; min-height: 48px; padding: 6px 0; cursor: pointer; }
-.g-liga input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent, #5B3FD9); }
+.g-liga input { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent, #0E837C); }
 .g-liga span { display: grid; gap: 2px; }
 .g-liga small { font-size: 13.5px; line-height: 1.4; color: var(--muted); }
 .g-certo > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; cursor: pointer; list-style: none; border-bottom: 1px solid var(--sep); }
@@ -72,7 +72,7 @@ a.g-atalho .dir::after { content: "›"; font-size: 24px; line-height: 1; color:
 .g-devolver[open] { flex: 1 1 100%; }
 
 /* passo a passo */
-.g-passeio { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: min(380px, calc(100vw - 28px)); display: grid; gap: 8px; padding: 16px 16px 12px; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--sep), 0 22px 50px -14px rgba(20, 10, 70, 0.45); animation: g-sobe 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.g-passeio { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); width: min(380px, calc(100vw - 28px)); display: grid; gap: 8px; padding: 16px 16px 12px; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--sep), 0 22px 50px -14px rgba(6, 40, 38, 0.45); animation: g-sobe 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .g-passeio b { font-size: 17px; letter-spacing: -0.01em; }
 .g-passeio p { margin: 0; font-size: 15px; line-height: 1.42; color: var(--muted); }
 .g-pe { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
@@ -83,7 +83,7 @@ a.g-atalho .dir::after { content: "›"; font-size: 24px; line-height: 1; color:
 .g-prox { background: var(--accent-ink, var(--tint)); color: #fff; padding: 0 20px; }
 /* passo a passo: enquanto a tela do passo abre, o botão espera */
 .g-prox:disabled { opacity: 0.6; cursor: progress; }
-.g-alvo { outline: 3px solid var(--accent, #7C5CFF) !important; outline-offset: 3px; border-radius: 16px; animation: g-pulsa 1.5s ease-in-out infinite; position: relative; z-index: 1; }
+.g-alvo { outline: 3px solid var(--accent, #0E837C) !important; outline-offset: 3px; border-radius: 16px; animation: g-pulsa 1.5s ease-in-out infinite; position: relative; z-index: 1; }
 @keyframes g-sobe { from { opacity: 0; transform: translate(-50%, 14px); } }
 @keyframes g-pulsa { 50% { outline-offset: 6px; } }
 @media (min-width: 1000px) { .g-passeio { bottom: 28px; } }

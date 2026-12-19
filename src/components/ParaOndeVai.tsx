@@ -10,7 +10,7 @@ import { Valor } from "./Valor";
 import { IconMes } from "./icons";
 
 const reais = (v: number) => `R$ ${Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
-// a fatura do cartão é cinza no resto do app; aqui ganha o violeta para não se confundir com "O resto"
+// a fatura do cartão é cinza no resto do app; aqui ganha a cor do app para não se confundir com "O resto"
 const cor = (l: LinhaPO) => (l.resto ? "var(--rosca-5)" : l.nome === "Fatura do cartão" ? "var(--rosca-1)" : `var(--cat-${visualDe(l.nome).cor})`);
 
 function Selo({ l, anterior }: { l: LinhaPO; anterior: string }) {

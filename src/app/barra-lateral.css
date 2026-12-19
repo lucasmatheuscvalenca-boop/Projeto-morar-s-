@@ -7,40 +7,40 @@
   --vidro: rgba(255, 255, 255, 0.64);
   --vidro-forte: rgba(255, 255, 255, 0.86);
   --vidro-barra: rgba(255, 255, 255, 0.88);
-  --vidro-borda: rgba(124, 92, 255, 0.16);
-  --vidro-ativo: rgba(124, 92, 255, 0.13);
-  --vidro-hover: rgba(124, 92, 255, 0.07);
-  --vidro-sombra: 0 26px 50px -14px rgba(52, 32, 140, 0.2), 0 2px 8px rgba(52, 32, 140, 0.06);
-  --brilho-1: rgba(124, 92, 255, 0.16);
-  --brilho-2: rgba(255, 154, 213, 0.13);
+  --vidro-borda: rgba(14, 131, 124, 0.16);
+  --vidro-ativo: rgba(14, 131, 124, 0.13);
+  --vidro-hover: rgba(14, 131, 124, 0.07);
+  --vidro-sombra: 0 26px 50px -14px rgba(8, 70, 66, 0.2), 0 2px 8px rgba(8, 70, 66, 0.06);
+  --brilho-1: rgba(23, 163, 152, 0.16);
+  --brilho-2: rgba(98, 184, 242, 0.14);
 }
 :root[data-theme="escuro"] {
-  --vidro: rgba(30, 27, 44, 0.62);
-  --vidro-forte: rgba(40, 36, 58, 0.82);
-  --vidro-barra: rgba(30, 28, 42, 0.88);
-  --vidro-borda: rgba(166, 146, 255, 0.17);
-  --vidro-ativo: rgba(143, 117, 255, 0.24);
-  --vidro-hover: rgba(143, 117, 255, 0.11);
+  --vidro: rgba(22, 32, 33, 0.62);
+  --vidro-forte: rgba(30, 44, 45, 0.82);
+  --vidro-barra: rgba(22, 31, 32, 0.88);
+  --vidro-borda: rgba(126, 226, 196, 0.15);
+  --vidro-ativo: rgba(60, 207, 184, 0.22);
+  --vidro-hover: rgba(60, 207, 184, 0.10);
   --vidro-sombra: 0 26px 50px -14px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
-  --brilho-1: rgba(124, 92, 255, 0.24);
-  --brilho-2: rgba(255, 110, 190, 0.09);
+  --brilho-1: rgba(23, 163, 152, 0.24);
+  --brilho-2: rgba(98, 184, 242, 0.10);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="claro"]) {
-    --vidro: rgba(30, 27, 44, 0.62);
-    --vidro-forte: rgba(40, 36, 58, 0.82);
-    --vidro-barra: rgba(30, 28, 42, 0.88);
-    --vidro-borda: rgba(166, 146, 255, 0.17);
-    --vidro-ativo: rgba(143, 117, 255, 0.24);
-    --vidro-hover: rgba(143, 117, 255, 0.11);
+    --vidro: rgba(22, 32, 33, 0.62);
+    --vidro-forte: rgba(30, 44, 45, 0.82);
+    --vidro-barra: rgba(22, 31, 32, 0.88);
+    --vidro-borda: rgba(126, 226, 196, 0.15);
+    --vidro-ativo: rgba(60, 207, 184, 0.22);
+    --vidro-hover: rgba(60, 207, 184, 0.10);
     --vidro-sombra: 0 26px 50px -14px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
-    --brilho-1: rgba(124, 92, 255, 0.24);
-    --brilho-2: rgba(255, 110, 190, 0.09);
+    --brilho-1: rgba(23, 163, 152, 0.24);
+    --brilho-2: rgba(98, 184, 242, 0.10);
   }
 }
 
 /* ───── a carinha ───── */
-.carinha { display: inline-grid; place-items: center; flex: none; border-radius: 50%; box-shadow: 0 6px 16px -5px rgba(124, 92, 255, 0.6); }
+.carinha { display: inline-grid; place-items: center; flex: none; border-radius: 50%; box-shadow: 0 6px 16px -5px rgba(23, 163, 152, 0.55); }
 .carinha > svg { display: block; overflow: visible; width: 100% !important; height: 100% !important; }
 .carinha .cr-olhos { transform: translate(var(--ox, 0px), var(--oy, 0px)); transition: transform 0.16s cubic-bezier(0.2, 0.7, 0.3, 1); }
 .carinha[data-parado] .cr-olhos { transition-duration: 0.9s; }
@@ -58,8 +58,8 @@
 }
 
 /* ───── foto do perfil (ou a inicial) ───── */
-.avatar { display: block; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px rgba(124, 92, 255, 0.35); }
-.avatar.ini { display: grid; place-items: center; background: linear-gradient(140deg, #B9A8FF, #7C5CFF 58%, #5B3FD9); color: #FFFFFF; font-weight: 700; line-height: 1; }
+.avatar { display: block; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px rgba(14, 131, 124, 0.35); }
+.avatar.ini { display: grid; place-items: center; background: linear-gradient(140deg, #7EE2C4, #17A398 50%, #1B6CB8); color: #FFFFFF; font-weight: 700; line-height: 1; }
 
 /* ───── cabeçalho da conversa: a carinha no lugar do anel ───── */
 .conv-topo .av-carinha { flex: none; }
@@ -78,7 +78,7 @@ dialog.folha.conversa .conv-topo .carinha { box-shadow: 0 0 0 2px rgba(255, 255,
   -webkit-backdrop-filter: blur(22px) saturate(1.8);
   backdrop-filter: blur(22px) saturate(1.8);
   border: 1px solid var(--vidro-borda);
-  box-shadow: 0 16px 36px -12px rgba(40, 24, 110, 0.28), 0 2px 6px rgba(40, 24, 110, 0.06);
+  box-shadow: 0 16px 36px -12px rgba(6, 56, 54, 0.28), 0 2px 6px rgba(6, 56, 54, 0.06);
 }
 .tabbar a.on { background: var(--vidro-ativo); color: var(--accent-ink); }
 .tabbar .anotar .mais { position: relative; width: 50px; height: 50px; margin: -3px 0 0; background: none; box-shadow: none; display: grid; place-items: center; }
@@ -111,7 +111,7 @@ dialog.folha.conversa .conv-topo .carinha { box-shadow: 0 0 0 2px rgba(255, 255,
   .side-topo .side-recolher { margin: 0; }
   .side-recolher { width: 30px; height: 30px; border-radius: 50%; background: var(--vidro-forte); border: 1px solid var(--vidro-borda); color: var(--muted); }
   .side-recolher svg { width: 15px; height: 15px; transition: transform 0.22s; }
-  .side-recolher:hover { color: var(--text); background: var(--vidro-forte); box-shadow: 0 4px 12px -4px rgba(52, 32, 140, 0.3); }
+  .side-recolher:hover { color: var(--text); background: var(--vidro-forte); box-shadow: 0 4px 12px -4px rgba(8, 70, 66, 0.3); }
 
   /* "Pergunte ao banqueiro": a carinha abre a conversa ao lado */
   .side-ask {
@@ -121,7 +121,7 @@ dialog.folha.conversa .conv-topo .carinha { box-shadow: 0 0 0 2px rgba(255, 255,
     color: var(--text); font: inherit; font-size: 14.5px; font-weight: 600; text-align: left; cursor: pointer;
     transition: background 0.15s, box-shadow 0.15s;
   }
-  .side-ask:hover { box-shadow: 0 8px 20px -8px rgba(124, 92, 255, 0.55); }
+  .side-ask:hover { box-shadow: 0 8px 20px -8px rgba(23, 163, 152, 0.55); }
   .side-ask .ask-txt { flex: 1; min-width: 0; line-height: 1.2; }
   .side-ask .ask-txt b { display: block; font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .side-ask .ask-txt small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -160,7 +160,7 @@ dialog.folha.conversa .conv-topo .carinha { box-shadow: 0 0 0 2px rgba(255, 255,
     position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 40;
     display: flex; flex-direction: column; gap: 2px; padding: 6px;
     border-radius: 16px; background: var(--surface); border: var(--borda);
-    box-shadow: 0 18px 40px -10px rgba(20, 14, 60, 0.3);
+    box-shadow: 0 18px 40px -10px rgba(6, 40, 38, 0.3);
     animation: pf-abre 0.14s ease-out;
   }
   @keyframes pf-abre { from { opacity: 0; transform: translateY(4px); } }
@@ -215,7 +215,7 @@ dialog.folha.conversa .conv-topo .carinha { box-shadow: 0 0 0 2px rgba(255, 255,
   body:has(.side) .app-main { margin-left: 0; }
 }
 
-/* computador com mouse: um brilho violeta bem leve no fundo, que aparece através do vidro */
+/* computador com mouse: um brilho verde-água bem leve no fundo, que aparece através do vidro */
 @media (min-width: 1101px) and (hover: hover) and (pointer: fine) {
   body {
     background:

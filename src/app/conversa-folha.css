@@ -25,9 +25,9 @@ dialog.folha.conversa .bolha.eu .meta { color: var(--muted); }
 dialog.folha.conversa .bolha.app { background: none; border: 0; padding-left: 2px; padding-right: 2px; }
 dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="claro"]) dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
+  :root:not([data-theme="claro"]) dialog.folha.conversa .bolha.eu { background: #103A3A; color: #F2F2F4; }
 }
-:root[data-theme="escuro"] dialog.folha.conversa .bolha.eu { background: #2E2752; color: #F2F2F4; }
+:root[data-theme="escuro"] dialog.folha.conversa .bolha.eu { background: #103A3A; color: #F2F2F4; }
 @media (min-width: 640px) {
   dialog.folha.conversa { max-width: 600px; }
 }
@@ -123,7 +123,7 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-cons-pq p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .cc-cons-pq p:first-child { color: var(--text); }
 .cc-cons-aviso { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sep); font-size: 12px; color: var(--muted); }
-/* o coordenador do mês: o tom (verde, violeta, amarelo), a ordem das dívidas e a barra da reserva */
+/* o coordenador do mês: o tom (verde, verde-água, amarelo), a ordem das dívidas e a barra da reserva */
 .cc-coord.acento { border-left-color: var(--accent); }
 .cc-coord.atencao { border-left-color: var(--warn, #E8A200); }
 .cc-coord > .cc-rot { color: var(--good); font-weight: 600; }
@@ -249,7 +249,7 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-cobra-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .cc-cobra-btns .btn.small { min-height: 44px; padding: 0 16px; border-radius: 999px; }
 
-/* A dica do dia: a faixa violeta no pé do cartão dos anotados (o mesmo desenho do cartão do WhatsApp) */
+/* A dica do dia: a faixa colorida no pé do cartão dos anotados (o mesmo desenho do cartão do WhatsApp) */
 .cc-dica { display: grid; gap: 2px; margin: 8px -14px -12px; padding: 10px 14px 12px; border-radius: 0 0 17px 17px; background: var(--accent-soft); }
 .cc-dica small { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-ink); }
 .cc-dica span { font-size: 14px; line-height: 1.45; color: var(--text); text-wrap: pretty; }

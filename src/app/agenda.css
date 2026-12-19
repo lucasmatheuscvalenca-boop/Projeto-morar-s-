@@ -1,6 +1,6 @@
 /* ═══════════ Agenda do mês ═══════════
    Celular: o mês com um ponto de cada cor no dia. iPad e computador: o mês cheio, com os nomes dentro de cada dia.
-   Vermelho = pagar, verde = receber, violeta = compromisso, âmbar = lembrete. */
+   Vermelho = pagar, verde = receber, verde-água = compromisso, âmbar = lembrete. */
 .sai { --agc: var(--bad); --agcs: var(--bad-soft); }
 .entra { --agc: var(--good); --agcs: var(--good-soft); }
 .comp { --agc: var(--accent-ink, var(--purple)); --agcs: var(--purple-soft); }
@@ -41,10 +41,10 @@
 .agm-c.vazio { cursor: default; }
 .agm-c b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14.5px; font-weight: 500; }
 .agm-c.passou b { color: var(--muted); font-weight: 400; }
-.agm-c.hoje b { background: #6A4CF0; color: #FFFFFF; font-weight: 600; }
+.agm-c.hoje b { background: #0E837C; color: #FFFFFF; font-weight: 600; }
 .agm-c.sel b { box-shadow: 0 0 0 2px var(--text); font-weight: 600; }
-.agm-c.sel.hoje b { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #6A4CF0; }
-.agm-c:focus-visible { outline: 2px solid var(--accent, #7C5CFF); outline-offset: -2px; border-radius: 10px; }
+.agm-c.sel.hoje b { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #0E837C; }
+.agm-c:focus-visible { outline: 2px solid var(--accent, #0E837C); outline-offset: -2px; border-radius: 10px; }
 .agm-pts { display: flex; gap: 3px; height: 6px; }
 .agm-pts i { width: 6px; height: 6px; border-radius: 50%; background: var(--agc); }
 .agm-nomes { display: none; }
@@ -72,7 +72,7 @@
   .agm-sem { text-align: center; padding: 7px 0; background: var(--surface-2); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .agm-c { min-height: 0; height: 100%; box-sizing: border-box; text-align: left; padding: 5px 5px 6px; justify-items: stretch; gap: 3px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; }
   .agm-c b { width: 26px; height: 26px; font-size: 13.5px; }
-  .agm-c.sel { background: var(--purple-soft); box-shadow: inset 0 0 0 2px #6A4CF0; }
+  .agm-c.sel { background: var(--purple-soft); box-shadow: inset 0 0 0 2px #0E837C; }
   .agm-c.sel b, .agm-c.sel.hoje b { box-shadow: none; }
   .agm-c:not(.vazio):hover { background: var(--press); }
   .agm-c.sel:hover { background: var(--purple-soft); }

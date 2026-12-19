@@ -232,7 +232,7 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
   }
   if (r.recibos?.length) {
     try {
-      // a dica vai na faixa violeta do cartão: sai do texto
+      // a dica vai na faixa colorida do cartão: sai do texto
       const resposta = r.dica ? r.reply.replace(`\n\n${r.dica.linha}`, "") : r.reply;
       const { faixa, linha, resto, errou } = partesDoCartao(r.recibos, resposta);
       const png = await cartaoPng(r.recibos, faixa, r.dica);
