@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 18/12/2026
+Atualizado em: 19/12/2026
 
 ## Com o Lucas
 
@@ -19,7 +19,9 @@ Atualizado em: 18/12/2026
 - [ ] Decisões da auditoria de 16/12 que faltam: A (modelo "acesso liberado", em espera) e C (bot para quem esconder o telefone, o Lucas pediu mais explicação). G (plano casal) não vai ser feito.
 - [ ] Conferir no painel da Meta (WhatsApp Manager) a fatura de outubro e novembro: desde 1/10 a Meta cobra pelas respostas dentro das 24 horas; ver se as 1.000 grátis por mês valem para o número do Banqueiro.
 - [ ] Decisões da auditoria de 18/12 (página "Auditoria de 18 de dezembro").
-- [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados).
+- [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados). Em 19/12 o Lucas pediu para deixar todo vídeo para depois, inclusive o novo de 60 segundos.
+- [ ] **No futuro:** conversar sobre baixar o app nas lojas. O estudo de 19/12 está na página "Descobrir o banqueiro": Google Play custa US$ 25 uma vez e pede 12 pessoas testando por 14 dias (o app não pode mostrar preço lá dentro); App Store custa US$ 99 por ano e tende a recusar site embrulhado. Até lá, segue instalado pelo navegador, de graça.
+- [ ] Depois das dicas e do coordenador do mês: conversar sobre TikTok (sugestão: conta nova só da marca, 10 a 15 vídeos gravados antes, 3 no primeiro dia e depois 1 por dia, cupom só do TikTok) e LinkedIn (pelo perfil dele, o que mostra que o app é dele).
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
 - [ ] Decidir no Boleto qual botão fica em destaque: hoje é "Já paguei" (o preto); a sugestão da auditoria de 18/12 é destacar "Copiar código", que é o que a pessoa faz primeiro.
