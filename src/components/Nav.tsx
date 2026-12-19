@@ -33,7 +33,8 @@ const ABAS: Item[] = [
   { href: "/resumo", label: "Resumo", icon: <IconResumo />, match: (p) => p.startsWith("/resumo") },
 ];
 /** A agenda também fica na barra de baixo (contas, compromissos e lembretes). */
-const ABAS_CARREGADAS = new Set(["/", "/agenda", "/plano", "/resumo"]);
+/** As abas de baixo que ficam sempre carregadas (AbasProntas): trocar entre elas é na hora. */
+export const ABAS_CARREGADAS = new Set(["/", "/agenda", "/plano", "/resumo"]);
 const AGENDA: Item = { href: "/agenda", label: "Agenda", icon: <IconAgenda />, match: (p) => p.startsWith("/agenda") };
 /** O resto do app: no "⋯" do topo (celular) e no menu lateral (telas grandes).
  *  As metas moram no Plano; as contas da casa e a meta juntos, na tela A dois (que abre pelo Plano). */

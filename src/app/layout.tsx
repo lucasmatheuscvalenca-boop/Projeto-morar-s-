@@ -17,6 +17,7 @@ import { AnelAnimado } from "@/components/AnelAnimado";
 import { Movimento, SCRIPT_ABERTURA } from "@/components/Movimento";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
+import { AbasProntas } from "@/components/AbasProntas";
 import { CascaCerta } from "@/components/CascaCerta";
 import { NaTela } from "@/components/NaTela";
 import { precisaCasca } from "@/lib/casca";
@@ -123,6 +124,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {casca && <Movimento />}
         <AvisoSemInternet />
         {logado && <AtualizaSozinho />}
+        {logado && liberado && casca && <AbasProntas />}
         <CascaCerta caminho={caminho} casca={casca} pode={logado && liberado} />
         {logado && liberado && semTela && <NaTela />}
       </body>

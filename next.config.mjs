@@ -9,8 +9,10 @@ const nextConfig = {
     "/**": ["./assets/fonts/*.woff", "./public/marca/logos.svg"],
   },
   // fotos de comprovante e áudios enviados pelo chat do app
-  // staleTimes.static: as abas que já ficam carregadas (Link com prefetch) valem 30 s; depois, a tela busca os números de novo
-  experimental: { serverActions: { bodySizeLimit: "10mb" }, staleTimes: { static: 30 } },
+  // staleTimes: as abas que ficam carregadas (Link com prefetch e AbasProntas) e as telas já abertas valem 2 min;
+  // o AbasProntas pede de novo as que vencem ou que o Next jogou fora (tela atualizada, algo anotado), para a troca
+  // de aba ser na hora. Sem o "dynamic", a tela em que o app abriu ficava vencida na hora e o toque esperava o servidor.
+  experimental: { serverActions: { bodySizeLimit: "10mb" }, staleTimes: { dynamic: 120, static: 120 } },
   async headers() {
     return [
       {
