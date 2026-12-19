@@ -15,7 +15,8 @@ import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato
 import type { RitmoCartao } from "./ritmo";
 import type { RetroDados } from "./retro";
 import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
-import type { CartaoConsultor } from "./cartaoConversa";
+import type { CartaoConsultor, CartaoGastar, DicaConversa } from "./cartaoConversa";
+import type { Explica } from "./descobrir";
 
 // As cores do tema escuro do app
 const C = {
@@ -135,7 +136,26 @@ function Faixa({ f }: { f: FaixaCartao }) {
   );
 }
 
-async function UmCartao({ r, faixa }: { r: Recibo; faixa?: FaixaCartao }) {
+/** A dica do dia: a última faixa do cartão, em violeta (some quando não há dica). */
+function FaixaDica({ d }: { d: DicaConversa }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", background: "#221D3A", padding: "18px 32px 20px", flexShrink: 0 }}>
+      <span style={{ fontSize: 19, lineHeight: "26px", fontWeight: 700, letterSpacing: 1.3, color: C.violeta }}>DICA</span>
+      <span style={{ fontSize: 24, lineHeight: "34px", color: C.texto, marginTop: 4 }}>{d.texto}</span>
+      {d.primeira ? <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado, marginTop: 4 }}>{PARAR_DICAS}</span> : null}
+    </div>
+  );
+}
+
+const PARAR_DICAS = "Para parar com as dicas, mande “sem dicas”.";
+
+/** A altura da faixa da dica (conta folgada: o que sobrar vira respiro no alto do cartão). */
+function alturaDica(d: DicaConversa | undefined): number {
+  if (!d) return 0;
+  return 18 + 26 + 4 + linhasDe(d.texto, LETRAS_24) * 34 + (d.primeira ? 4 + linhasDe(PARAR_DICAS, LETRAS_20) * 28 : 0) + 20;
+}
+
+async function UmCartao({ r, faixa, dica }: { r: Recibo; faixa?: FaixaCartao; dica?: DicaConversa }) {
   const t = tituloDe([r]);
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist" }}>
@@ -151,11 +171,12 @@ async function UmCartao({ r, faixa }: { r: Recibo; faixa?: FaixaCartao }) {
         </div>
       </div>
       {faixa ? <Faixa f={faixa} /> : null}
+      {dica ? <FaixaDica d={dica} /> : null}
     </div>
   );
 }
 
-async function Lista({ recibos, faixa }: { recibos: Recibo[]; faixa?: FaixaCartao }) {
+async function Lista({ recibos, faixa, dica }: { recibos: Recibo[]; faixa?: FaixaCartao; dica?: DicaConversa }) {
   const t = tituloDe(recibos);
   const mostra = recibos.length > MAX_LINHAS ? recibos.slice(0, MAX_LINHAS - 1) : recibos;
   const resto = recibos.slice(mostra.length);
@@ -193,6 +214,7 @@ async function Lista({ recibos, faixa }: { recibos: Recibo[]; faixa?: FaixaCarta
         ) : null}
       </div>
       {faixa ? <Faixa f={faixa} /> : null}
+      {dica ? <FaixaDica d={dica} /> : null}
     </div>
   );
 }
@@ -208,11 +230,11 @@ function alturaDe(recibos: Recibo[], comFaixa: boolean): number {
   return 102 + n * 102 + (n - 1) * 2 + resto + 12 + faixa;
 }
 
-/** O PNG do cartão, com a faixa do "Livre no mês" embaixo quando houver. */
-export async function cartaoPng(recibos: Recibo[], faixa?: FaixaCartao): Promise<Buffer> {
+/** O PNG do cartão, com a faixa do "Livre no mês" embaixo quando houver (e, embaixo dela, a da dica do dia). */
+export async function cartaoPng(recibos: Recibo[], faixa?: FaixaCartao, dica?: DicaConversa): Promise<Buffer> {
   if (!recibos.length) throw new Error("sem lançamentos para o cartão");
-  const el = recibos.length === 1 ? await UmCartao({ r: recibos[0], faixa }) : await Lista({ recibos, faixa });
-  const res = new ImageResponse(el, { width: LARGURA, height: alturaDe(recibos, Boolean(faixa)), fonts: await carregarFontes() });
+  const el = recibos.length === 1 ? await UmCartao({ r: recibos[0], faixa, dica }) : await Lista({ recibos, faixa, dica });
+  const res = new ImageResponse(el, { width: LARGURA, height: alturaDe(recibos, Boolean(faixa)) + alturaDica(dica), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }
 
@@ -447,6 +469,7 @@ function linhasDe(t: string, porLinha: number): number {
   }
   return n;
 }
+const LETRAS_20 = 54;
 const LETRAS_24 = 44;
 const LETRAS_36 = 29;
 
@@ -665,5 +688,112 @@ function alturaRetro(r: RetroDados): number {
 /** O PNG da retrospectiva do ano. */
 export async function retroPng(r: RetroDados): Promise<Buffer> {
   const res = new ImageResponse(<CartaoRetro r={r} />, { width: LARGURA, height: alturaRetro(r), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── "quanto dá para gastar" em imagem ─────────
+
+/** O valor com o "R$" grudado no número (a linha nunca quebra entre os dois). */
+const brlJunto = (v: number) => brl(v).replace(" ", "\u00a0");
+
+/**
+ * O cartão do "quanto dá para gastar hoje": o valor do dia em destaque, até quando ele vale e, embaixo, o livre do
+ * mês, o que falta pagar e o que falta receber (os mesmos números do cartão da conversa do app).
+ */
+function CartaoValorDoDia({ c }: { c: CartaoGastar }) {
+  const porDia = c.porDia != null;
+  const neg = c.livre.valor < -0.004;
+  const passou = c.hoje?.passou ?? 0;
+  const tag = porDia ? (c.hoje ? "HOJE DÁ PARA GASTAR" : "DÁ PARA GASTAR POR DIA") : c.semFolga ? (c.hoje ? "HOJE" : "QUANTO DÁ PARA GASTAR") : c.livre.rotulo.toUpperCase();
+  const corTag = c.semFolga && !porDia ? C.vermelho : C.verde;
+  const grande = porDia ? brl(c.porDia!) : c.semFolga ? "Sem folga" : brl(c.livre.valor);
+  const sub = passou > 0.004
+    ? `passou ${brl(passou)} do valor de hoje`
+    : porDia
+      ? c.entra != null ? `até o dinheiro cair, dia ${c.entra}` : "e o mês fecha no azul"
+      : c.semFolga
+        ? c.livre.valor > 0.004 && c.entra != null ? `a conta aperta até o dinheiro cair, dia ${c.entra}` : "o mês está no vermelho"
+        : "";
+  const corSub = passou > 0.004 ? C.vermelho : porDia && c.entra == null ? C.verde : C.apagado;
+  const linhas: [string, number, boolean][] = [
+    [c.livre.rotulo, c.livre.valor, neg],
+    ["A pagar", c.aPagar, false],
+    ["A receber", c.aReceber, false],
+  ];
+  // "Livre no mês" já é o número grande quando não há valor por dia: embaixo ficam só os outros dois
+  const mostra = porDia || c.semFolga ? linhas : linhas.slice(1);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist", padding: "28px 32px 20px" }}>
+      <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: corTag }}>{tag}</span>
+      <div style={{ display: "flex", height: 78, alignItems: "center", marginTop: 4, flexShrink: 0 }}>
+        <span style={{ fontSize: 64, lineHeight: "78px", fontWeight: 700, color: (c.semFolga && !porDia) || (!porDia && neg) ? C.vermelho : C.texto }}>{grande}</span>
+      </div>
+      {sub ? (
+        <div style={{ display: "flex", marginTop: 2, flexShrink: 0 }}>
+          <span style={{ fontSize: 25, lineHeight: "34px", color: corSub }}>{sub}</span>
+        </div>
+      ) : null}
+      <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
+        {mostra.map(([r, v, vermelho], i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", height: 58, borderTop: `2px solid ${C.linha}`, flexShrink: 0 }}>
+            <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r}</span>
+            <span style={{ fontSize: 27, lineHeight: "34px", fontWeight: 700, color: vermelho ? C.vermelho : C.texto }}>{brlJunto(v)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function alturaValorDoDia(c: CartaoGastar): number {
+  const porDia = c.porDia != null;
+  const comSub = porDia || c.semFolga;
+  const linhas = porDia || c.semFolga ? 3 : 2;
+  return 28 + 34 + 4 + 78 + (comSub ? 2 + 34 : 0) + 16 + linhas * 60 + 20;
+}
+
+/** O PNG do "quanto dá para gastar hoje". */
+export async function gastarPng(c: CartaoGastar): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoValorDoDia c={c} />, { width: LARGURA, height: alturaValorDoDia(c), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── o card que explica uma coisa ─────────
+
+const LETRAS_EXEMPLO = 40;
+
+/** O card curto que explica uma coisa: a etiqueta, o título, uma frase e os exemplos, cada um num balãozinho. */
+function CartaoExplica({ e }: { e: Explica }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist", padding: "28px 32px 0" }}>
+      <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: C.violeta }}>{e.tag}</span>
+      <span style={{ fontSize: 36, lineHeight: "46px", fontWeight: 600, color: C.texto, marginTop: 10 }}>{e.titulo}</span>
+      {e.corpo ? (
+        <div style={{ display: "flex", marginTop: 6 }}>
+          <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{e.corpo}</span>
+        </div>
+      ) : null}
+      {e.exemplos.length ? (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", marginTop: 14 }}>
+          {e.exemplos.map((x, i) => (
+            <div key={i} style={{ display: "flex", background: C.faixa, borderRadius: 14, padding: "10px 18px", marginTop: i ? 10 : 0, maxWidth: "100%" }}>
+              <span style={{ fontSize: 24, lineHeight: "34px", color: C.texto }}>{`“${x}”`}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function alturaExplica(e: Explica): number {
+  const corpo = e.corpo ? 6 + linhasDe(e.corpo, LETRAS_24) * 34 : 0;
+  const exemplos = e.exemplos.length ? 14 + e.exemplos.reduce((a, x) => a + linhasDe(`“${x}”`, LETRAS_EXEMPLO) * 34 + 20, 0) + (e.exemplos.length - 1) * 10 : 0;
+  return 28 + 34 + 10 + linhasDe(e.titulo, LETRAS_36) * 46 + corpo + exemplos + 30;
+}
+
+/** O PNG do card que explica uma coisa. */
+export async function explicaPng(e: Explica): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoExplica e={e} />, { width: LARGURA, height: alturaExplica(e), fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }

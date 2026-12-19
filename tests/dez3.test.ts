@@ -138,13 +138,31 @@ test("Resumo no WhatsApp: vai o cartão em imagem com a legenda curta; se a imag
       });
       const r = await runText("resumo", { source: "whatsapp", today: T });
       await mandarResposta(cfg as never, "5500000000000", r);
+      // o cartão em cima e os 3 botões embaixo, numa mensagem só
       assert.equal(enviados.length, 1);
-      assert.equal(enviados[0].type, "image");
-      assert.match(enviados[0].image.caption, /^Livre no mês: \*R\$\s?2\.100,00\* · R\$\s?72,41 por dia até o fim$/);
+      assert.equal(enviados[0].type, "interactive");
+      assert.deepEqual(enviados[0].interactive.header, { type: "image", image: { id: "MID" } });
+      assert.match(enviados[0].interactive.body.text, /^Livre no mês: \*R\$\s?2\.100,00\* · R\$\s?72,41 por dia até o fim$/);
+      assert.deepEqual(enviados[0].interactive.action.buttons.map((b: any) => b.reply.title), ["Parcelo ou à vista?", "Quanto dá hoje?", "Ver tudo que eu faço"]);
+      assert.equal(enviados[0].interactive.action.buttons.at(-1).reply.id, "cmd:ver tudo que você faz");
+      // "quanto dá para gastar": o cartão do valor do dia, a frase do fim do mês e os botões
+      const g = await runText("quanto dá para gastar hoje?", { source: "whatsapp", today: T });
+      assert.equal(g.gastar?.cartao.porDia != null, true);
+      assert.deepEqual(g.gastar?.cartao.hoje, { gasto: 0, passou: 0 });
+      assert.equal(g.gastar?.legenda, "Faltam 29 dias para o mês acabar.");
+      // "quanto posso gastar?": o valor por dia do mês (o mesmo número do resumo)
+      const p = await runText("quanto posso gastar?", { source: "whatsapp", today: T });
+      assert.equal(p.gastar?.cartao.hoje, undefined);
+      assert.equal(p.gastar?.legenda, "Faltam 29 dias para o mês acabar.");
+      assert.deepEqual(g.botoes?.map((b) => b.titulo), ["Parcelo ou à vista?", "Contas que faltam", "Ver tudo que eu faço"]);
+      await mandarResposta(cfg as never, "5500000000000", g);
+      assert.equal(enviados[1].type, "interactive");
+      assert.equal(enviados[1].interactive.body.text, "Faltam 29 dias para o mês acabar.");
+      enviados.length = 0;
       falhaUpload = true;
       await mandarResposta(cfg as never, "5500000000000", r);
-      assert.equal(enviados[1].type, "text");
-      assert.match(enviados[1].text.body, /> \*Contas e gastos:\*/);
+      assert.equal(enviados[0].type, "interactive", "sem a imagem, o texto organizado com os botões");
+      assert.match(enviados[0].interactive.body.text, /> \*Contas e gastos:\*/);
     });
   } finally {
     globalThis.fetch = original;

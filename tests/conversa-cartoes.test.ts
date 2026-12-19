@@ -78,7 +78,9 @@ test("quanto posso gastar: o cartão tem os mesmos números do texto, e o texto 
     await runText("resumo", { source: "app", today: T, hora: 12 });
     assert.ok((await ultima()).cartoes?.gastar);
     await runText("quanto posso gastar hoje?", { source: "app", today: T, hora: 12 });
-    assert.equal((await ultima()).cartoes, undefined);
+    const h = (await ultima()).cartoes;
+    assert.equal(h?.gastar, undefined, "no app o \"hoje\" segue em texto");
+    assert.deepEqual(h?.botoes?.map((b) => b.titulo), ["Parcelo ou à vista?", "Contas que faltam", "Ver tudo que eu faço"], "com os três botões embaixo");
   });
   await comPessoa("Teo Cai", "cair", async () => {
     const x = await runText("quanto posso gastar", { source: "app", today: T, hora: 12 });
@@ -130,7 +132,11 @@ test("gastos anotados: um cartão só, o livre uma vez, o aviso do dia em cartã
     assert.ok(p.ritmo);
     assert.equal(p.acao, c.acao);
     assert.doesNotMatch(p.resto, /Anotado|Livre no mês|A pagar|Atenção/);
-    assert.match(p.resto, /^Dica: vai gastar num dia que ainda vem/);
+    // a dica sai do texto e vai para a faixa violeta do cartão (esta não tem botões: só ensina)
+    assert.equal(p.resto, "");
+    assert.match(p.dica?.texto ?? "", /^Vai gastar num dia que ainda vem\? Mande “sexta vou gastar 200/);
+    assert.equal(p.dica?.primeira, true);
+    assert.equal(p.botoes, undefined);
     // conta paga também vira cartão, com o livre
     await runText("paguei a internet", { source: "app", today: T, hora: 12 });
     const paga = partesDaResposta(await ultima());

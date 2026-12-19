@@ -14,7 +14,8 @@ import { bestMatch, cortar, fold, plain } from "./text";
 import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { perguntaAntes } from "./conferir";
-import { dicaDaVez, pedidoSobreDicas } from "./dicas";
+import { comUsos, dicaDaVez, pedidoSobreDicas, usosDaMensagem } from "./dicas";
+import { botoesDaResposta, explicacaoPedida, explicaEmTexto, pedeTudo, type Explica } from "./descobrir";
 import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, videoDe, VIDEOS_NO_AR } from "./videos";
 import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
@@ -39,7 +40,7 @@ import { recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
 import { dadosSemana, gastosEntre, legendaSemana, textoSemana, type SemanaDados } from "./semana";
 import { diaDoGasto, gastosDoDia } from "./diaDoGasto";
-import { cartaoGastar, livreConversa, rodapeConversa, type CartoesConversa } from "./cartaoConversa";
+import { cartaoGastar, cartaoHoje, livreConversa, rodapeConversa, type CartoesConversa } from "./cartaoConversa";
 
 export const AJUDA = `Eu sou o seu banqueiro: anoto tudo no seu controle. Exemplos:
 
@@ -138,6 +139,14 @@ export interface RunResult {
   consultor?: { cartao?: import("./cartaoConversa").CartaoConsultor; botoes: import("./cartaoConversa").BotaoConversa[] };
   /** a cobrança pronta: no WhatsApp a mensagem vai à parte, para encaminhar */
   cobranca?: import("./cartaoConversa").CartaoCobranca;
+  /** a dica do dia: no WhatsApp vai na faixa violeta embaixo do cartão em imagem */
+  dica?: import("./cartaoConversa").DicaConversa;
+  /** os botões embaixo da resposta (no WhatsApp, na mesma mensagem do cartão em imagem) */
+  botoes?: import("./cartaoConversa").BotaoConversa[];
+  /** "quanto dá para gastar": o cartão do valor do dia em imagem, no WhatsApp, e a linha embaixo dele */
+  gastar?: { cartao: import("./cartaoConversa").CartaoGastar; legenda: string };
+  /** o card que explica uma coisa (o toque num botão de descobrir, ou numa linha da lista) */
+  explica?: Explica;
 }
 
 /** O mesmo número da tela do Mês: o livre do mês (ou o previsto, num mês que ainda vem). */
@@ -149,6 +158,16 @@ function livreTexto(m: MonthView, hoje = todayISO()): string {
 function footer(m: MonthView | undefined): string {
   if (!m) return "";
   return `\n\n${rodapeConversa(m).texto}`;
+}
+
+/** "quanto posso gastar", "quanto dá pra gastar hoje": no WhatsApp vai o cartão do valor do dia (o resto, o do resumo). */
+const PEDE_GASTAR = /\b(gastar|gasto hoje|quanto (posso|da pra|da para|ainda|resta|sobra|sobrou|tenho))\b/;
+
+/** A frase embaixo do cartão do valor do dia: quantos dias faltam para o mês acabar. */
+export function fraseDoFimDoMes(quando: string): string {
+  if (/^faltam \d+ dias$/.test(quando)) return `${quando.charAt(0).toUpperCase()}${quando.slice(1)} para o mês acabar.`;
+  if (quando === "último dia do mês") return "Hoje é o último dia do mês.";
+  return `${quando.charAt(0).toUpperCase()}${quando.slice(1)}.`;
 }
 
 /** O resumo do mês: o livre em destaque e três linhas (entra, contas e gastos, guardar), como na tela do Mês. */
@@ -1659,26 +1678,48 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   const antes = await readDoc();
   const digitada = !opts.anexo && !opts.intents && !opts.aproximacao;
   /** resposta que não passa pelo leitor: guarda a conversa e devolve */
-  const direto = async (reply: string, grava?: (d: Doc) => void): Promise<RunResult> => {
+  const direto = async (reply: string, grava?: (d: Doc) => void, cartoes?: CartoesConversa): Promise<RunResult> => {
     const agora = new Date().toISOString();
     await mutate((d) => {
       grava?.(d);
-      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source, ...(cartoes ? { cartoes } : {}) }], 120);
     });
     return { reply, changed: false, headline: "", intents: [], claude: false };
+  };
+  /** a pessoa usou uma coisa: não recebe mais a dica dela, e o botão dela dá lugar a outra (grava só o que é novo) */
+  const marcarUso = async (ids: string[]) => {
+    if (!comUsos(antes.dicas, ids)) return;
+    await mutate((d) => {
+      const e = comUsos(d.dicas, ids);
+      if (e) d.dicas = e;
+    }).catch(() => null);
   };
   if (digitada) {
     const sobreDicas = pedidoSobreDicas(text);
     if (sobreDicas) {
       return direto(sobreDicas === "desligar" ? "Combinado, sem dicas. Se quiser de volta, mande *quero dicas*." : "Combinado, volto a mandar uma dica de vez em quando.", (d) => {
-        d.dicas = { vistas: d.dicas?.vistas ?? [], ...(d.dicas?.dia ? { dia: d.dicas.dia } : {}), ...(sobreDicas === "desligar" ? { desligadas: true } : {}) };
+        const { desligadas: _antes, ...resto } = d.dicas ?? { vistas: [] };
+        d.dicas = { ...resto, vistas: resto.vistas ?? [], ...(sobreDicas === "desligar" ? { desligadas: true } : {}) };
       });
     }
+    // o toque num botão de descobrir (ou numa linha do "Ver tudo que eu faço"): o card que explica
+    const exp = explicacaoPedida(text);
+    if (exp) {
+      const texto = explicaEmTexto(exp.explica);
+      const r = await direto(texto, (d) => {
+        const e = comUsos(d.dicas, [exp.id]);
+        if (e) d.dicas = e;
+      }, { explica: { ...exp.explica, texto } });
+      return { ...r, explica: exp.explica };
+    }
+    // "ver tudo que você faz" escrito no app (o botão abre a lista do "O que posso pedir")
+    if (pedeTudo(text)) return direto(explicar(null));
     // "à vista ou parcelado?": a conta com o plano da pessoa (e as respostas do que faltava)
     const { responderConsultor, guardarNaConversa } = await import("./consultorConversa");
     const cons = await responderConsultor(text, today);
     if (cons) {
       await guardarNaConversa(opts.rotulo ?? text, cons, opts.source);
+      await marcarUso(["consultor"]);
       return { reply: cons.reply, changed: false, headline: "", intents: [], claude: false, consultor: { ...(cons.cartao ? { cartao: cons.cartao } : {}), botoes: cons.cartoes.botoes ?? [] } };
     }
     // "cobra o João" e "minha chave pix é ...": a cobrança pronta (quem manda é a pessoa, do WhatsApp dela)
@@ -1687,6 +1728,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     if (cob) {
       const r = opts.source === "whatsapp" && cob.cobranca ? { ...cob, reply: `${cob.reply}\nA mensagem vem logo abaixo: é só encaminhar.` } : cob;
       await guardarCobranca(opts.rotulo ?? text, r, opts.source);
+      if (r.cobranca) await marcarUso(["cobrar"]);
       return { reply: r.reply, changed: false, headline: "", intents: [], claude: false, ...(r.cobranca ? { cobranca: r.cobranca } : {}) };
     }
     // vídeos curtos por assunto: a lista, ou o do assunto pedido
@@ -1707,7 +1749,10 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const duvida = digitada && !antes.listaPendente?.intents.length ? perguntaAntes(text, today) : null;
     if (duvida) return direto(opts.prefixo ? `${opts.prefixo}\n\n${duvida}` : duvida);
     const r = await responder(text, opts);
-    const uso = { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? "") };
+    const uso = { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? ""), source: opts.source === "whatsapp" ? ("whatsapp" as const) : ("app" as const), hoje: today };
+    // o que a pessoa usou agora: não recebe a dica disso (nem agora), e o botão dá lugar a outra coisa
+    const usos = usosDaMensagem(uso);
+    const comOsUsos = comUsos(antes.dicas, usos) ?? antes.dicas;
     // vídeo curto na primeira vez de cada assunto (no lugar da dica do dia)
     const video = VIDEOS_NO_AR && r.changed && !opts.aproximacao && antes.dicas?.dia !== today && (opts.source !== "whatsapp" || antes.zapVideo) ? videoDaVez(antes.videos, uso, today, { semDicas: antes.dicas?.desligadas, apresentacaoEm: antes.zapVideo }) : null;
     if (video) {
@@ -1720,16 +1765,23 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       }).catch(() => null);
       return opts.source === "whatsapp" ? { ...r, video: { id: video.id, pedido: false } } : { ...r, reply: `${r.reply}\n\n${linha}` };
     }
-    // dica na hora: uma linha depois do que foi anotado
-    const dica = r.changed ? dicaDaVez(antes.dicas, uso, today) : null;
-    if (!dica) return r;
+    // dica na hora: na faixa violeta do cartão (no texto, uma linha depois do que foi anotado), com os botões dela
+    const dica = r.changed && !opts.aproximacao ? dicaDaVez(comOsUsos, uso, today) : null;
+    if (!dica) {
+      if (comOsUsos !== antes.dicas) await marcarUso(usos);
+      return r;
+    }
     const reply = `${r.reply}\n\n${dica.linha}`;
+    const faixa = { texto: dica.texto, primeira: dica.primeira, linha: dica.linha };
     await mutate((d) => {
-      d.dicas = dica.estado;
+      d.dicas = { ...dica.estado, usadas: [...new Set([...(d.dicas?.usadas ?? []), ...(dica.estado.usadas ?? [])])] };
       const ult = [...d.conversa].reverse().find((m) => m.de === "banqueiro");
-      if (ult && ult.texto === r.reply.slice(0, 3000)) ult.texto = reply.slice(0, 3000);
+      if (ult && ult.texto === r.reply.slice(0, 3000)) {
+        ult.texto = reply.slice(0, 3000);
+        ult.cartoes = { ...ult.cartoes, dica: faixa, ...(dica.botoes.length ? { botoes: dica.botoes } : {}) };
+      }
     }).catch(() => null);
-    return { ...r, reply, ...(r.whatsapp ? { whatsapp: `${r.whatsapp}\n\n${dica.linha}` } : {}) };
+    return { ...r, reply, ...(r.whatsapp ? { whatsapp: `${r.whatsapp}\n\n${dica.linha}` } : {}), dica: faixa, ...(dica.botoes.length ? { botoes: dica.botoes } : {}) };
   }
   const passoAntes = proximoPasso(antes);
   const r = await responder(text, opts);
@@ -2353,6 +2405,12 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // "quanto posso gastar": no app, o cartão com o valor por dia (vale só se o texto dele é o mesmo da resposta)
   const gastar = soResumo && out.fm ? cartaoGastar(out.fm, out.metaGuardar, today, out.aperto) : null;
   if (gastar && reply.includes(gastar.texto)) cartoes.gastar = gastar;
+  // "quanto dá para gastar hoje?": o que ainda dá hoje (no WhatsApp, no mesmo cartão)
+  const soHoje = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "hoje" && !lista[0].de && !lista[0].mes;
+  // as perguntas sempre levam os 3 botões: uma coisa que a pessoa ainda não usou, o próximo passo e "Ver tudo"
+  const pedeGastar = soResumo && PEDE_GASTAR.test(fold(text));
+  const botoes = (soResumo || soHoje) && out.fm ? botoesDaResposta(pedeGastar || soHoje ? "gastar" : "resumo", doc.dicas?.usadas ?? []) : undefined;
+  if (botoes) cartoes.botoes = botoes;
   await registrar(reply, out.recibos, cartoes);
   // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
   let zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
@@ -2360,8 +2418,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   if (soResumo && opts.source === "whatsapp" && out.fm) {
     const dados = dadosResumo(out.fm, out.metaGuardar, today, out.aperto);
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
-    resumo = { dados, legenda: `${antes}${legendaResumo(dados)}` };
+    resumo = { dados, legenda: `${antes}${pedeGastar ? fraseDoFimDoMes(dados.quando) : legendaResumo(dados)}` };
     zap = `${antes}${textoResumo(dados, true)}${posfacio ? `\n\n${posfacio}` : ""}`;
+  }
+  const antesDaResposta = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
+  let gastarZap: RunResult["gastar"];
+  if (opts.source === "whatsapp" && out.fm && resumo && pedeGastar && gastar) gastarZap = { cartao: gastar, legenda: resumo.legenda };
+  if (opts.source === "whatsapp" && out.fm && soHoje && out.fm.key === monthKeyOf(today)) {
+    const h = cartaoHoje(out.fm, today, out.aperto);
+    const dias = diasAteFim(out.fm, today);
+    const linha = h.hoje && h.hoje.gasto > 0.004 ? `Hoje já saíram ${money(h.hoje.gasto)}.` : fraseDoFimDoMes(dias <= 1 ? "último dia do mês" : `faltam ${dias} dias`);
+    gastarZap = { cartao: h, legenda: `${antesDaResposta}${linha}` };
   }
   // só o fechamento da semana: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto)
   let semana: RunResult["semana"];
@@ -2371,5 +2438,5 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
     semana = { dados: dadosSem, legenda: `${antes}${legendaSemana(dadosSem)}` };
   }
-  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(semana ? { semana } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), ...(ritmoCartao ? { ritmo: ritmoCartao } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(gastarZap ? { gastar: gastarZap } : {}), ...(botoes ? { botoes } : {}), ...(semana ? { semana } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), ...(ritmoCartao ? { ritmo: ritmoCartao } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

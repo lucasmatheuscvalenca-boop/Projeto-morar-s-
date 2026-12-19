@@ -214,3 +214,25 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-cobra-txt { margin: 0; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .cc-cobra-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .cc-cobra-btns .btn.small { min-height: 44px; padding: 0 16px; border-radius: 999px; }
+
+/* A dica do dia: a faixa violeta no pé do cartão dos anotados (o mesmo desenho do cartão do WhatsApp) */
+.cc-dica { display: grid; gap: 2px; margin: 8px -14px -12px; padding: 10px 14px 12px; border-radius: 0 0 17px 17px; background: var(--accent-soft); }
+.cc-dica small { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-ink); }
+.cc-dica span { font-size: 14px; line-height: 1.45; color: var(--text); }
+.cc-dica em { font-style: normal; font-size: 12.5px; color: var(--muted); }
+.cc-dica-so { padding: 0; overflow: hidden; }
+.cc-dica-so .cc-dica { margin: 0; border-radius: 0; }
+
+/* O card que explica uma coisa: a etiqueta, o título, a frase e os exemplos (o toque põe o exemplo na caixa) */
+.cc-explica { gap: 4px; }
+.cc-explica-tag { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent-ink); }
+.cc-explica-t { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.cc-explica p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.cc-explica-ex { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 6px; }
+.cc-explica-ex button {
+  position: relative; max-width: 100%; min-height: 36px; padding: 7px 12px; border: none; border-radius: 12px;
+  background: var(--fill); color: var(--text); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer;
+}
+.cc-explica-ex button::after { content: ""; position: absolute; inset: -4px 0; }
+.cc-explica-ex button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .cc-explica-ex button:hover { filter: brightness(0.97); } }

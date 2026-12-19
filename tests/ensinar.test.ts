@@ -56,7 +56,7 @@ describe("dica na hora", () => {
   test("a dica acompanha o que a pessoa fez", () => {
     assert.match(dicaDaVez(undefined, m([gasto({ noCartao: true, descricao: "tênis" })]), HOJE)!.linha, /parcelada/);
     assert.match(dicaDaVez(undefined, m([gasto({ descricao: "Aluguel" })]), HOJE)!.linha, /todo dia 5/);
-    assert.match(dicaDaVez(undefined, m([{ kind: "pagar", descricao: "luz", valor: null, data: HOJE }]), HOJE)!.linha, /foto do comprovante/);
+    assert.match(dicaDaVez(undefined, m([{ kind: "pagar", descricao: "luz", valor: null, data: HOJE }]), HOJE)!.linha, /PDF do boleto/);
   });
 
   test("desligadas, sem nada anotado ou com todas vistas: nenhuma", () => {

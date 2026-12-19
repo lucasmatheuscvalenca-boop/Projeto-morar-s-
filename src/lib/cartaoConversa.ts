@@ -3,13 +3,14 @@
 // vai para o WhatsApp, o que fica no histórico e o que o app antigo mostra). O app novo desenha os cartões e tira do
 // texto só o pedaço que cada cartão já mostra. Sem nada de servidor: roda no app e no servidor.
 import { monthKeyOf, monthName, todayISO } from "./dates";
-import { livreDoMes } from "./diaADia";
+import { hojeDoMes, livreDoMes } from "./diaADia";
 import type { MonthView } from "./finance";
 import { money } from "./money";
 import type { Aperto } from "./projecao";
 import { dadosResumo, porDiaDoResumo, textoResumo } from "./resumoMes";
 import { ehLinhaDoRecibo } from "./reciboTexto";
 import type { MensagemConversa, Recibo } from "./store";
+import type { Explica } from "./descobrir";
 
 /** "Quanto posso gastar": o valor por dia em destaque e três números de apoio. */
 export interface CartaoGastar {
@@ -23,6 +24,8 @@ export interface CartaoGastar {
   aReceber: number;
   /** o texto da resposta que o cartão substitui (o resumo do mês) */
   texto: string;
+  /** "quanto dá para gastar hoje?": o que já saiu hoje e quanto passou do valor do dia (o valor grande é o que sobra hoje) */
+  hoje?: { gasto: number; passou: number };
 }
 
 /** O livre do mês depois do que mudou (o "rodapé" das respostas). */
@@ -79,6 +82,22 @@ export interface CartaoConsultor {
   texto: string;
 }
 
+/** A dica do dia, na faixa violeta embaixo do cartão (no texto, é a linha "_Dica: …_"). */
+export interface DicaConversa {
+  /** o texto da faixa, sem marcação */
+  texto: string;
+  /** a primeira dica de todas: a faixa diz como parar */
+  primeira: boolean;
+  /** a linha da resposta que a faixa substitui */
+  linha: string;
+}
+
+/** O card que explica uma coisa (o toque num botão de descobrir ou numa linha do "Ver tudo que eu faço"). */
+export interface ExplicaConversa extends Explica {
+  /** o texto da resposta que o card substitui */
+  texto: string;
+}
+
 /** A cobrança pronta: o botão abre o WhatsApp da pessoa com a mensagem; o código Pix vai junto quando tem a chave. */
 export interface CartaoCobranca {
   para: string;
@@ -97,6 +116,8 @@ export interface CartoesConversa {
   gastar?: CartaoGastar;
   rodape?: RodapeConversa;
   ritmo?: RitmoConversa;
+  dica?: DicaConversa;
+  explica?: ExplicaConversa;
   /** o registro do que foi anotado: o Desfazer do cartão desfaz este, se ele ainda for o último */
   acao?: number;
 }
@@ -129,6 +150,26 @@ export function cartaoGastar(m: MonthView, metaGuardar: number, hoje: string, ap
   };
 }
 
+/**
+ * "Quanto dá para gastar hoje?": o que ainda dá hoje (o valor do dia menos o que já saiu hoje), no mesmo desenho do
+ * cartão do "quanto posso gastar". Os números são os mesmos do "Hoje" do texto.
+ */
+export function cartaoHoje(m: MonthView, hoje: string, aperto: Aperto | null): CartaoGastar {
+  const h = hojeDoMes(m, hoje, undefined, aperto);
+  const semFolga = h.limite <= 0.004;
+  const sobra = Math.round((h.limite - h.gasto) * 100) / 100;
+  return {
+    porDia: semFolga ? null : Math.max(0, sobra),
+    entra: h.entra ?? aperto?.entra ?? null,
+    semFolga,
+    livre: livreConversa(m, hoje),
+    aPagar: m.aPagar,
+    aReceber: m.aReceber,
+    texto: "",
+    hoje: { gasto: Math.round(h.gasto * 100) / 100, passou: sobra < -0.004 ? -sobra : 0 },
+  };
+}
+
 // ───────── no app: o que vira cartão e o que continua texto ─────────
 
 /** O rodapé de uma mensagem antiga (de antes dos cartões), para o livre ir para o cartão dos gastos. */
@@ -151,6 +192,8 @@ export interface PartesDaResposta {
   consultor?: CartaoConsultor;
   botoes?: BotaoConversa[];
   cobranca?: CartaoCobranca;
+  dica?: DicaConversa;
+  explica?: ExplicaConversa;
 }
 
 /**
@@ -174,6 +217,14 @@ export function partesDaResposta(m: Pick<MensagemConversa, "texto" | "recibos" |
   }
   if (c.botoes?.length) out.botoes = c.botoes;
   if (c.cobranca) out.cobranca = c.cobranca;
+  if (c.dica && t.includes(c.dica.linha)) {
+    t = t.replace(c.dica.linha, "");
+    out.dica = c.dica;
+  }
+  if (c.explica && t.includes(c.explica.texto)) {
+    t = t.replace(c.explica.texto, "");
+    out.explica = c.explica;
+  }
   if (c.ritmo && t.includes(c.ritmo.texto)) {
     t = t.replace(c.ritmo.texto, "");
     out.ritmo = c.ritmo;

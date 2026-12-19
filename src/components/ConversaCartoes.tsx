@@ -8,7 +8,7 @@ import { Grande } from "./Grande";
 import { IconCamera, IconChevR } from "./icons";
 import { Valor } from "./Valor";
 import { money } from "@/lib/money";
-import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoCobranca, type CartaoConsultor, type CartaoGastar, type RitmoConversa } from "@/lib/cartaoConversa";
+import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoCobranca, type CartaoConsultor, type CartaoGastar, type DicaConversa, type ExplicaConversa, type RitmoConversa } from "@/lib/cartaoConversa";
 import { Copiar } from "./Copiar";
 import { ROTULO_RECIBO, tituloRecibos } from "@/lib/reciboTexto";
 import type { Recibo } from "@/lib/store";
@@ -50,11 +50,14 @@ export function CartaoAnotados({
   hoje,
   ontem,
   desfazer,
+  dica,
 }: {
   recibos: Recibo[];
   livre?: { rotulo: string; valor: string };
   hoje: string;
   ontem: string;
+  /** a dica do dia: a última faixa do cartão, em violeta */
+  dica?: DicaConversa;
   /** "pode": o que este cartão anotou ainda é o último (o botão desfaz só isso); "feito": já foi desfeito */
   desfazer?: { estado: "pode"; ocupado: boolean; fazer: () => void } | { estado: "feito" };
 }) {
@@ -98,6 +101,47 @@ export function CartaoAnotados({
             </button>
           )}
           {desfazer?.estado === "feito" && <span className="cc-desfeito">Desfeito</span>}
+        </div>
+      )}
+      {dica && <FaixaDica d={dica} />}
+    </div>
+  );
+}
+
+/** A dica do dia: a faixa violeta no pé do cartão (o mesmo desenho do cartão do WhatsApp). */
+export function FaixaDica({ d }: { d: DicaConversa }) {
+  return (
+    <div className="cc-dica" role="note">
+      <small>Dica</small>
+      <span>{d.texto}</span>
+      {d.primeira && <em>Para parar com as dicas, mande “sem dicas”.</em>}
+    </div>
+  );
+}
+
+/** A dica numa resposta sem cartão de anotados: a faixa sozinha, num cartão. */
+export function CartaoDica({ d }: { d: DicaConversa }) {
+  return (
+    <div className="cc-cartao cc-dica-so">
+      <FaixaDica d={d} />
+    </div>
+  );
+}
+
+/** O card que explica uma coisa: a etiqueta, o título, a frase e os exemplos (o toque põe o exemplo na caixa, sem mandar). */
+export function CartaoExplica({ e, escrever }: { e: ExplicaConversa; escrever: (t: string) => void }) {
+  return (
+    <div className="cc-cartao cc-explica" role="group" aria-label={e.titulo}>
+      <small className="cc-explica-tag">{e.tag}</small>
+      <b className="cc-explica-t">{e.titulo}</b>
+      {e.corpo && <p>{e.corpo}</p>}
+      {e.exemplos.length > 0 && (
+        <div className="cc-explica-ex">
+          {e.exemplos.map((x) => (
+            <button type="button" key={x} onClick={() => escrever(x)}>
+              “{x}”
+            </button>
+          ))}
         </div>
       )}
     </div>

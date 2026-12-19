@@ -2,14 +2,15 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng, consultorPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
+import { cartaoPng, consultorPng, explicaPng, gastarPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
+import type { BotaoConversa } from "./cartaoConversa";
+import { legendaExplica } from "./descobrir";
 import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
-import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Cabecalho } from "./whatsapp";
-import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, topicoDe } from "./zapUi";
+import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Botao, type Cabecalho } from "./whatsapp";
+import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa } from "./zapUi";
 import { ADMIN, listarUsuarios, mutate, readDoc, trimTail, usuarioAtual } from "./store";
-import { perfilDe } from "./perfil";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { todayISO } from "./dates";
 import { arquivoDoVideo, legendaDaVez, VIDEOS } from "./videos";
@@ -71,8 +72,11 @@ export async function mandarVideoSeFaltar(cfg: WaEffective, to: string): Promise
     });
 }
 
-/** Texto com botões quando ele pede confirmação; senão, texto simples. */
-export async function mandarTexto(cfg: WaEffective, to: string, texto: string): Promise<void> {
+/**
+ * Texto com botões quando ele pede confirmação; senão, com os botões da resposta (os de descobrir, até 3), ou
+ * texto simples.
+ */
+export async function mandarTexto(cfg: WaEffective, to: string, texto: string, extras: Botao[] = []): Promise<void> {
   const b = comBotoes(texto);
   if (b) {
     const { antes, corpo } = dividirParaBotoes(b.texto);
@@ -82,7 +86,29 @@ export async function mandarTexto(cfg: WaEffective, to: string, texto: string): 
     await sendText(cfg, to, antes ? texto.slice(antes.length).trim() : texto);
     return;
   }
+  if (extras.length) {
+    const { antes, corpo } = dividirParaBotoes(texto);
+    if (antes) await sendText(cfg, to, antes);
+    if (await sendButtons(cfg, to, corpo, extras)) return;
+    await sendText(cfg, to, corpo);
+    return;
+  }
   await sendText(cfg, to, texto);
+}
+
+/** Os botões da resposta no formato do WhatsApp (até 3; o toque manda o texto do botão). */
+function botoesZap(b: BotaoConversa[] | undefined): Botao[] {
+  return (b ?? []).slice(0, 3).map((x) => ({ id: `cmd:${x.texto}`.slice(0, 256), titulo: x.titulo.slice(0, 20) }));
+}
+
+/**
+ * O cartão em imagem com os botões embaixo, numa mensagem só (uma mensagem a menos). Sem botões, ou se a mensagem
+ * com botões não for, vai a imagem com a legenda de sempre.
+ */
+async function imagemComBotoes(cfg: WaEffective, to: string, png: Buffer, nome: string, corpo: string, botoes: Botao[]): Promise<boolean> {
+  const id = await uploadMedia(cfg, png, "image/png", nome);
+  if (botoes.length && corpo.trim() && corpo.length <= 1024 && (await sendButtons(cfg, to, corpo, botoes, { cabecalho: { tipo: "image", id } }))) return true;
+  return sendImage(cfg, to, id, corpo);
 }
 
 /** O vídeo curto de um assunto, com o botão para ver os outros. Devolve false quando não foi. */
@@ -142,6 +168,16 @@ export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult)
 
 /** A resposta em si: com o cartão em imagem quando algo foi anotado. */
 async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
+  if (r.explica) {
+    // o card que explica uma coisa (o toque num botão de descobrir): a imagem e o primeiro exemplo, para copiar
+    try {
+      if (await imagemComBotoes(cfg, to, await explicaPng(r.explica), "explica.png", legendaExplica(r.explica), [])) return;
+    } catch (e) {
+      await registrarErro("whatsapp: card que explica", e);
+    }
+    await sendText(cfg, to, r.reply);
+    return;
+  }
   if (r.consultor) {
     // "à vista ou parcelado?": o cartão em imagem e, depois, os botões do próximo passo (até 3)
     const botoes = r.consultor.botoes.slice(0, 3).map((b) => ({ id: `cmd:${b.texto}`.slice(0, 256), titulo: b.titulo.slice(0, 20) }));
@@ -159,11 +195,17 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
     if (!foi) await sendText(cfg, to, r.reply);
     return;
   }
-  if (r.resumo) {
-    // o resumo do mês: o cartão em imagem, com uma linha de legenda (se falhar, vai o texto organizado)
+  if (r.gastar) {
+    // "quanto dá para gastar": o cartão do valor do dia, uma linha e os 3 botões, numa mensagem só
     try {
-      const id = await uploadMedia(cfg, await resumoPng(r.resumo.dados), "image/png", "resumo.png");
-      if (await sendImage(cfg, to, id, r.resumo.legenda)) return;
+      if (await imagemComBotoes(cfg, to, await gastarPng(r.gastar.cartao), "gastar.png", r.gastar.legenda, botoesZap(r.botoes))) return;
+    } catch (e) {
+      await registrarErro("whatsapp: valor do dia em imagem", e);
+    }
+  } else if (r.resumo) {
+    // o resumo do mês: o cartão em imagem, uma linha e os 3 botões (se falhar, vai o texto organizado)
+    try {
+      if (await imagemComBotoes(cfg, to, await resumoPng(r.resumo.dados), "resumo.png", r.resumo.legenda, botoesZap(r.botoes))) return;
     } catch (e) {
       await registrarErro("whatsapp: resumo em imagem", e);
     }
@@ -179,12 +221,15 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
   }
   if (r.recibos?.length) {
     try {
-      const { faixa, linha, resto } = partesDoCartao(r.recibos, r.reply);
-      const id = await uploadMedia(cfg, await cartaoPng(r.recibos, faixa), "image/png", "cartao.png");
-      // a legenda cabe 1024 letras e não leva botões: se precisar, o resto vai numa mensagem depois
+      // a dica vai na faixa violeta do cartão: sai do texto
+      const resposta = r.dica ? r.reply.replace(`\n\n${r.dica.linha}`, "") : r.reply;
+      const { faixa, linha, resto } = partesDoCartao(r.recibos, resposta);
+      const png = await cartaoPng(r.recibos, faixa, r.dica);
+      // o texto cabe 1024 letras; a pergunta de confirmação leva os botões dela numa mensagem depois
       const junto = [linha, resto].filter(Boolean).join("\n\n");
-      const separa = Boolean(resto) && (junto.length > 1024 || comBotoes(resto) != null);
-      if (await sendImage(cfg, to, id, separa ? linha : junto)) {
+      const confirma = Boolean(resto) && comBotoes(resto) != null;
+      const separa = Boolean(resto) && (junto.length > 1024 || confirma);
+      if (await imagemComBotoes(cfg, to, png, "cartao.png", separa ? linha : junto, confirma ? [] : botoesZap(r.botoes))) {
         if (separa) await mandarTexto(cfg, to, resto);
         return;
       }
@@ -192,7 +237,7 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
       await registrarErro("whatsapp: cartão em imagem", e);
     }
   }
-  await mandarTexto(cfg, to, r.whatsapp ?? r.reply);
+  await mandarTexto(cfg, to, r.whatsapp ?? r.reply, botoesZap(r.botoes));
 }
 
 /** Como chamar a pessoa: o apelido, ou o primeiro nome do cadastro. */
@@ -209,15 +254,9 @@ async function nomeDaPessoa(apelido: string | undefined): Promise<string> {
  * Devolve false quando a mensagem é outra coisa (aí segue o caminho normal).
  */
 export async function responderConversa(cfg: WaEffective, to: string, text: string): Promise<boolean> {
-  const topico = topicoDe(text);
-  const tipo = topico ? null : tipoDeConversa(text);
-  if (!topico && !tipo) return false;
+  const tipo = tipoDeConversa(text);
+  if (!tipo) return false;
   const doc = await readDoc();
-  const admin = (await usuarioAtual()) === ADMIN;
-  if (topico) {
-    await sendText(cfg, to, topico.texto(perfilDe(doc.settings, admin) === "clt", doc.settings.recebe));
-    return true;
-  }
   if (tipo === "ajuda") {
     const m = menuAjuda();
     if (!(await sendList(cfg, to, m.texto, m.botao, m.secoes))) await sendText(cfg, to, `${m.texto} Mande *ajuda gastos*, *ajuda contas*, *ajuda perguntas*…`);

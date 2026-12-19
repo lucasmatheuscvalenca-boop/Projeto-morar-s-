@@ -1,6 +1,7 @@
 // O jeito do WhatsApp: botões no lugar do "responda sim", o menu de ajuda em lista e as boas-vindas curtas.
 // Só monta o que vai ser mandado; quem manda é a rota do WhatsApp. Sem nada de servidor: dá para testar direto.
-import type { Botao, LinhaLista } from "./whatsapp";
+import type { Botao } from "./whatsapp";
+import { listaDoQueFaco } from "./descobrir";
 import { fold } from "./text";
 
 // ───────── botões no lugar do "responda sim" ─────────
@@ -67,86 +68,15 @@ export function dividirParaBotoes(texto: string, max = 1024): { antes: string; c
 
 // ───────── ajuda em lista ─────────
 
-export interface TopicoAjuda {
-  id: string;
-  titulo: string;
-  descricao: string;
-  texto: (clt: boolean, recebe?: "fixo" | "comissao" | "variavel") => string;
-}
-
-export const TOPICOS: TopicoAjuda[] = [
-  {
-    id: "gastos",
-    titulo: "Gastos",
-    descricao: "uber 23, almocei 32 no japa",
-    texto: () => "*Gastos*: o valor e o nome, do seu jeito.\n• uber 23\n• almocei 32 no japa\n• tênis 299 no cartão em 3x\n• mercado 180 ontem\nOu mande um áudio falando.",
-  },
-  {
-    id: "contas",
-    titulo: "Contas",
-    descricao: "paguei a luz, aluguel todo dia 5",
-    texto: () => "*Contas*: pagou, me avisa.\n• paguei a luz\n• paguei 670 do cartão\nPara cadastrar as que se repetem, cole uma por linha:\n• aluguel 1200 todo dia 5\n• celular 10x de 300 dia 20",
-  },
-  {
-    id: "ganhos",
-    titulo: "Ganhos",
-    descricao: "recebi, caiu, guardei",
-    texto: (clt, recebe) => recebe === "variavel"
-      ? "*Ganhos*: caiu dinheiro, me avisa.\n• recebi 300 de um serviço\n• vou receber 800 do Carlos dia 20\n• guardei 1000"
-      : recebe === "comissao" && !clt
-      ? "*Ganhos*: caiu dinheiro, me avisa.\n• recebi o salário\n• recebi 900 do João\n• fechei contrato de 15 mil com a Ana\n• guardei 1000"
-      : clt
-      ? "*Ganhos*: caiu dinheiro, me avisa.\n• recebi o salário\n• recebi o VR 760\n• recebi 300 de um extra\n• guardei 1000"
-      : "*Ganhos*: caiu dinheiro, me avisa.\n• recebi 900 do Dr. Silva\n• fechei contrato de 15 mil com Dr. Fulano\n• guardei 1000",
-  },
-  {
-    id: "perguntas",
-    titulo: "Perguntas",
-    descricao: "quanto gastei, posso gastar?",
-    texto: () => "*Perguntas*: pergunte do seu jeito.\n• resumo\n• quanto gastei com mercado?\n• posso gastar 200 num jantar?\n• compara com o mês passado",
-  },
-  {
-    id: "agenda",
-    titulo: "Agenda e lembretes",
-    descricao: "dentista dia 15, me lembra amanhã",
-    texto: () => "*Agenda e lembretes*: eu aviso 2 dias antes, na véspera e no dia.\n• marca dentista dia 15 às 14h\n• me lembra de ligar pro João amanhã às 10h\n• o que tenho amanhã?\n• desmarca o dentista",
-  },
-  {
-    id: "arquivos",
-    titulo: "Foto, extrato e áudio",
-    descricao: "comprovante, PDF do banco, áudio",
-    texto: () => "*Foto, extrato e áudio*: mande do jeito que tiver.\n• a foto do comprovante ou da nota: eu leio o valor e o lugar\n• o extrato do banco (PDF ou print): eu acho o que se repete todo mês\n• um áudio falando o gasto, do seu jeito",
-  },
-  {
-    id: "corrigir",
-    titulo: "Corrigir",
-    descricao: "desfazer, apaga, foi 25 e não 32",
-    texto: () => "*Corrigir*: é só falar.\n• desfazer (apaga o último)\n• apaga o gasto de 30 do mercado\n• o uber de ontem foi 25, não 32\n• apaga a conta fixa da academia",
-  },
-];
-
-/** O menu de ajuda: uma lista que abre os assuntos. */
-export function menuAjuda(): { texto: string; botao: string; secoes: { titulo: string; linhas: LinhaLista[] }[] } {
-  return {
-    texto: "Escolha um assunto e eu te mostro como mandar.",
-    botao: "Ver assuntos",
-    secoes: [{ titulo: "Assuntos", linhas: TOPICOS.map((t) => ({ id: `cmd:ajuda ${t.id}`, titulo: t.titulo, descricao: t.descricao })) }],
-  };
-}
-
-/** "ajuda gastos" (o toque na lista, ou escrito): os exemplos do assunto. */
-export function topicoDe(text: string): TopicoAjuda | null {
-  const f = fold(text).replace(/\s+/g, " ").trim();
-  const m = f.match(/^(?:ajuda|exemplos?)(?: de| sobre)? (.+)$/);
-  if (!m) return null;
-  const alvo = m[1].replace(/[^a-z ]/g, "").trim();
-  return TOPICOS.find((t) => t.id === alvo || fold(t.titulo).replace(/[^a-z ]/g, "").trim() === alvo) ?? null;
+/** O menu de ajuda é a lista "Ver tudo que eu faço": cada linha abre o card que explica (ou já responde). */
+export function menuAjuda() {
+  return listaDoQueFaco();
 }
 
 // ───────── oi e boas-vindas ─────────
 
 const SAUDACAO = /^(oi+|ola|opa|e ?ai|bom dia|boa tarde|boa noite|start|hey|hello|eai)([\s,!.]+(tudo bem|tudo bom|banqueiro|meu banqueiro))?[\s!.,?]*$/;
-const PEDE_AJUDA = /^(ajuda|menu|help|comandos|como funciona|\?|exemplos|ver exemplos|o que voce faz|o que vc faz)[\s!.?]*$/;
+const PEDE_AJUDA = /^(ajuda|menu|help|comandos|como funciona|\?|exemplos|ver exemplos|o que voce faz|o que vc faz|ver tudo|ver tudo que (voce|vc) faz|ver tudo que eu faco)[\s!.?]*$/;
 
 /** O que fazer com uma mensagem sem lançamento: um oi, o pedido de ajuda, ou nada disso (null). */
 export function tipoDeConversa(text: string): "oi" | "ajuda" | null {

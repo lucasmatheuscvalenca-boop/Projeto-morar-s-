@@ -12,7 +12,8 @@ import { EVENTO_ANEL } from "./AnelAnimado";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
-import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDoConsultor, CartaoDaCobranca, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
+import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDica, CartaoDoConsultor, CartaoDaCobranca, CartaoExplica, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
+import { PEDE_TUDO } from "@/lib/descobrir";
 
 /** Texto da resposta com os valores escondíveis e os links do próprio app clicáveis. */
 function ComLinks({ texto }: { texto: string }) {
@@ -333,7 +334,17 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             : conversa?.desfazerAcao === acao ? ({ estado: "pode", ocupado: desfazendo, fazer: () => desfazerCartao(acao) } as const)
             : undefined;
           // os botões de resposta rápida só valem na última mensagem
-          const botoes = p.botoes?.length && i === msgs.length - 1 && !enviando ? <BotoesConversa botoes={p.botoes} ocupado={pending} tocar={(t) => { escrever(t, false); form.current?.requestSubmit(); }} /> : null;
+          // "Ver tudo que eu faço" abre a lista do "O que posso pedir"; os outros mandam o próprio texto
+          const botoes = p.botoes?.length && i === msgs.length - 1 && !enviando ? <BotoesConversa botoes={p.botoes} ocupado={pending} tocar={(t) => { if (t === PEDE_TUDO) { setPedir(true); return; } escrever(t, false); form.current?.requestSubmit(); }} /> : null;
+          if (p.explica)
+            return (
+              <div key={i} className="cc-msg">
+                <CartaoExplica e={p.explica} escrever={(t) => escrever(t)} />
+                {p.resto && <div className="bolha app"><div className="texto"><ComLinks texto={p.resto} /></div></div>}
+                {botoes}
+                {meta(m)}
+              </div>
+            );
           if (p.cobranca)
             return (
               <div key={i} className="cc-msg">
@@ -351,7 +362,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
                 {meta(m)}
               </div>
             );
-          if (!p.gastar && !p.recibos && !p.ritmo)
+          if (!p.gastar && !p.recibos && !p.ritmo && !p.dica)
             return (
               <div key={i} className="bolha app">
                 {p.resto ? <div className="texto"><ComLinks texto={p.resto} /></div> : null}
@@ -369,10 +380,12 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             <div key={i} className="cc-msg">
               {p.antes && <div className="bolha app"><div className="texto"><ComLinks texto={p.antes} /></div></div>}
               {p.gastar && <CartaoDeGastar c={p.gastar} />}
-              {p.recibos && <CartaoAnotados recibos={p.recibos} livre={p.livre} hoje={hoje} ontem={ontem} desfazer={desfazer} />}
+              {p.recibos && <CartaoAnotados recibos={p.recibos} livre={p.livre} hoje={hoje} ontem={ontem} desfazer={desfazer} dica={p.dica} />}
               {p.ritmo && <CartaoRitmo r={p.ritmo} />}
               {p.resto && <div className="bolha app"><div className="texto"><ComLinks texto={p.resto} /></div></div>}
               {!p.recibos && p.livre && <LinhaLivre livre={p.livre} />}
+              {!p.recibos && p.dica && <CartaoDica d={p.dica} />}
+              {botoes}
               {meta(m)}
             </div>
           );

@@ -61,23 +61,24 @@ test("texto longo com botões: os botões ficam com o fim, o começo vai antes",
 });
 
 test("oi, ajuda e os assuntos", async () => {
-  const { tipoDeConversa, topicoDe, menuAjuda, TOPICOS, textoBoasVindas, textoOi } = await import("../src/lib/zapUi");
+  const { tipoDeConversa, menuAjuda, textoBoasVindas, textoOi } = await import("../src/lib/zapUi");
+  const { explicacaoPedida } = await import("../src/lib/descobrir");
   for (const t of ["oi", "Oi!", "olá", "bom dia", "Boa noite, tudo bem?", "e aí"]) assert.equal(tipoDeConversa(t), "oi", t);
-  for (const t of ["ajuda", "Menu", "como funciona?", "ver exemplos"]) assert.equal(tipoDeConversa(t), "ajuda", t);
+  for (const t of ["ajuda", "Menu", "como funciona?", "ver exemplos", "ver tudo que você faz", "Ver tudo que eu faço"]) assert.equal(tipoDeConversa(t), "ajuda", t);
   for (const t of ["oi, gastei 30 no mercado", "uber 23", "resumo"]) assert.equal(tipoDeConversa(t), null, t);
-  assert.equal(topicoDe("ajuda gastos")?.id, "gastos");
-  assert.equal(topicoDe("ajuda Foto, extrato e áudio")?.id, "arquivos");
-  assert.equal(topicoDe("ajuda agenda")?.id, "agenda");
-  assert.equal(topicoDe("ajuda"), null);
+  // os toques da lista antiga continuam abrindo o card do assunto
+  assert.equal(explicacaoPedida("ajuda gastos")?.id, "anotar");
+  assert.equal(explicacaoPedida("ajuda arquivos")?.id, "arquivos");
+  assert.equal(explicacaoPedida("ajuda agenda")?.id, "agenda");
+  assert.equal(explicacaoPedida("ajuda"), null);
   const m = menuAjuda();
-  assert.equal(m.secoes[0].linhas.length, TOPICOS.length);
-  assert.ok(m.secoes[0].linhas.length <= 10);
+  assert.ok(m.secoes[0].linhas.length >= 8 && m.secoes[0].linhas.length <= 10);
   for (const l of m.secoes[0].linhas) {
     assert.ok(l.titulo.length <= 24 && (l.descricao ?? "").length <= 72, l.titulo);
-    assert.ok(topicoDe(l.id.slice(4)), `o toque em ${l.titulo} acha o assunto`);
+    // cada linha abre um card que explica, ou é uma pergunta de verdade (a resposta é a conta)
+    const pede = l.id.slice(4);
+    assert.ok(explicacaoPedida(pede) || /^(parcelo ou à vista\?|quanto dá para gastar hoje\?)$/.test(pede), `o toque em ${l.titulo}`);
   }
-  assert.match(TOPICOS.find((t) => t.id === "ganhos")!.texto(true), /recebi o salário/);
-  assert.doesNotMatch(TOPICOS.find((t) => t.id === "ganhos")!.texto(true), /Dr\./);
   assert.ok(textoBoasVindas("Bia").length < 300, "boas-vindas curtas");
   assert.match(textoBoasVindas("Bia"), /^Oi, Bia!/);
   assert.equal(textoOi(""), "Oi! Me manda um gasto, uma conta ou uma pergunta.");
@@ -189,9 +190,10 @@ test("o que vai para a Meta: cartão em imagem, botões, lista e boas-vindas só
       // ajuda: a lista; o toque num assunto: os exemplos
       await responderConversa(cfg, "5500000000000", "ajuda");
       assert.equal(enviados[2].interactive.type, "list");
-      assert.equal(enviados[2].interactive.action.sections[0].rows[0].id, "cmd:ajuda gastos");
-      await responderConversa(cfg, "5500000000000", "ajuda gastos");
-      assert.match(enviados[3].text.body, /^\*Gastos\*/);
+      const linhas = enviados[2].interactive.action.sections[0].rows;
+      assert.equal(linhas[0].id, "cmd:anotar do seu jeito");
+      assert.ok(linhas.length <= 10);
+      assert.ok(linhas.every((l: any) => l.title.length <= 24 && (l.description ?? "").length <= 72));
       assert.equal(await responderConversa(cfg, "5500000000000", "uber 30"), false, "lançamento segue o caminho normal");
     });
   } finally {
