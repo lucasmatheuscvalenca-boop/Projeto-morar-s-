@@ -362,11 +362,11 @@ export function Lancar({ aberto }: { aberto: boolean }) {
                 {meta(m)}
               </div>
             );
-          if (!p.gastar && !p.recibos && !p.ritmo && !p.dica)
+          // a resposta com botões vai no jeito de cartão: o texto no balão e os botões embaixo dele, na largura toda
+          if (!p.gastar && !p.recibos && !p.ritmo && !p.dica && !botoes)
             return (
               <div key={i} className="bolha app">
                 {p.resto ? <div className="texto"><ComLinks texto={p.resto} /></div> : null}
-                {botoes}
                 {p.livre && <LinhaLivre livre={p.livre} />}
                 {desfazer?.estado === "pode" && (
                   <button type="button" className="cc-desf so-texto" onClick={desfazer.fazer} disabled={desfazer.ocupado}>

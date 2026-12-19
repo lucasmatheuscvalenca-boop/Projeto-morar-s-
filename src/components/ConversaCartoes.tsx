@@ -12,6 +12,7 @@ import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoCobranca,
 import { Copiar } from "./Copiar";
 import { ROTULO_RECIBO, tituloRecibos } from "@/lib/reciboTexto";
 import type { Recibo } from "@/lib/store";
+import { semPalavraSozinha } from "@/lib/text";
 
 const V = ({ v }: { v: number }) => <Valor texto={money(v)} />;
 
@@ -133,8 +134,8 @@ export function CartaoExplica({ e, escrever }: { e: ExplicaConversa; escrever: (
   return (
     <div className="cc-cartao cc-explica" role="group" aria-label={e.titulo}>
       <small className="cc-explica-tag">{e.tag}</small>
-      <b className="cc-explica-t">{e.titulo}</b>
-      {e.corpo && <p>{e.corpo}</p>}
+      <b className="cc-explica-t">{semPalavraSozinha(e.titulo)}</b>
+      {e.corpo && <p>{semPalavraSozinha(e.corpo)}</p>}
       {e.exemplos.length > 0 && (
         <div className="cc-explica-ex">
           {e.exemplos.map((x) => (

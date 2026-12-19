@@ -4,7 +4,7 @@
 import type { BotaoConversa } from "./cartaoConversa";
 import { botaoDe, botaoPasso, botoesComDica } from "./descobrir";
 import type { Intent } from "./parser";
-import { fold } from "./text";
+import { fold, semPalavraSozinha } from "./text";
 
 export interface EstadoDicas {
   vistas: string[];
@@ -149,7 +149,7 @@ const DICAS: Dica[] = [
 /** O texto da faixa: começa com maiúscula e o *negrito* vira aspas (a imagem não tem negrito no meio da frase). */
 export function textoDaFaixa(t: string): string {
   const s = t.replace(/\*([^*]+)\*/g, "“$1”");
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  return semPalavraSozinha(s.charAt(0).toUpperCase() + s.slice(1));
 }
 
 /** A dica para agora (e o estado novo), ou null: já teve dica hoje, já viu todas, desligou ou a mensagem não pede nenhuma. */

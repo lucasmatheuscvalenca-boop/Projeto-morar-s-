@@ -89,8 +89,9 @@ describe("o card que explica e a lista", () => {
 });
 
 describe("a dica na faixa", () => {
-  test("o texto da faixa: maiúscula no começo e o negrito vira aspas", () => {
-    assert.equal(textoDaFaixa("mande *uber 23 ontem* e pronto."), "Mande “uber 23 ontem” e pronto.");
+  test("o texto da faixa: maiúscula no começo, o negrito vira aspas e a última palavra nunca fica sozinha", () => {
+    assert.equal(textoDaFaixa("mande *uber 23 ontem* e pronto."), "Mande “uber 23 ontem” e\u00a0pronto.");
+    assert.equal(textoDaFaixa("passou R$ 30,00 do dia"), "Passou R$\u00a030,00 do\u00a0dia");
   });
 
   test("quem já usa uma coisa não recebe a dica dela", () => {

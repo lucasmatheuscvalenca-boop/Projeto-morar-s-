@@ -17,6 +17,7 @@ import type { RetroDados } from "./retro";
 import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
 import type { CartaoConsultor, CartaoGastar, DicaConversa } from "./cartaoConversa";
 import type { Explica } from "./descobrir";
+import { semPalavraSozinha } from "./text";
 
 // As cores do tema escuro do app
 const C = {
@@ -767,10 +768,10 @@ function CartaoExplica({ e }: { e: Explica }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist", padding: "28px 32px 0" }}>
       <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: C.violeta }}>{e.tag}</span>
-      <span style={{ fontSize: 36, lineHeight: "46px", fontWeight: 600, color: C.texto, marginTop: 10 }}>{e.titulo}</span>
+      <span style={{ fontSize: 36, lineHeight: "46px", fontWeight: 600, color: C.texto, marginTop: 10 }}>{semPalavraSozinha(e.titulo)}</span>
       {e.corpo ? (
         <div style={{ display: "flex", marginTop: 6 }}>
-          <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{e.corpo}</span>
+          <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{semPalavraSozinha(e.corpo)}</span>
         </div>
       ) : null}
       {e.exemplos.length ? (

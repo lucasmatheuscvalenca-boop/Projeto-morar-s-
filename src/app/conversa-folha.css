@@ -123,7 +123,9 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-cons-pq p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .cc-cons-pq p:first-child { color: var(--text); }
 .cc-cons-aviso { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sep); font-size: 12px; color: var(--muted); }
-.cc-botoes { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 2px 0; }
+.cc-botoes { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 2px 0; }
+/* os botões da resposta: dois por linha quando cabem (o "Ver tudo que eu faço" desce sozinho) */
+.cc-botoes .cc-chip { padding: 0 12px; }
 .bolha.app .cc-botoes { margin-top: 8px; }
 
 /* o livre do mês numa linha curta (resposta sem cartão de anotados) */
@@ -218,7 +220,7 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 /* A dica do dia: a faixa violeta no pé do cartão dos anotados (o mesmo desenho do cartão do WhatsApp) */
 .cc-dica { display: grid; gap: 2px; margin: 8px -14px -12px; padding: 10px 14px 12px; border-radius: 0 0 17px 17px; background: var(--accent-soft); }
 .cc-dica small { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-ink); }
-.cc-dica span { font-size: 14px; line-height: 1.45; color: var(--text); }
+.cc-dica span { font-size: 14px; line-height: 1.45; color: var(--text); text-wrap: pretty; }
 .cc-dica em { font-style: normal; font-size: 12.5px; color: var(--muted); }
 .cc-dica-so { padding: 0; overflow: hidden; }
 .cc-dica-so .cc-dica { margin: 0; border-radius: 0; }
@@ -226,8 +228,8 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 /* O card que explica uma coisa: a etiqueta, o título, a frase e os exemplos (o toque põe o exemplo na caixa) */
 .cc-explica { gap: 4px; }
 .cc-explica-tag { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent-ink); }
-.cc-explica-t { font-size: 18px; font-weight: 700; line-height: 1.25; }
-.cc-explica p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.cc-explica-t { font-size: 18px; font-weight: 700; line-height: 1.25; text-wrap: pretty; }
+.cc-explica p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
 .cc-explica-ex { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 6px; }
 .cc-explica-ex button {
   position: relative; max-width: 100%; min-height: 36px; padding: 7px 12px; border: none; border-radius: 12px;

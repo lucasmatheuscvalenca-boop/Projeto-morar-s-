@@ -86,3 +86,15 @@ export function cortar(s: string, max: number): string {
 export function plain(s: string): string {
   return s.replace(/[*_~]/g, "");
 }
+
+/**
+ * Para texto que quebra linha (cartões do WhatsApp e do app): o "R$" fica colado no número e as duas últimas
+ * palavras ficam juntas, para nenhuma palavra ficar sozinha na última linha.
+ */
+export function semPalavraSozinha(t: string): string {
+  const s = t.replace(/R\$ /g, "R$\u00a0");
+  const i = s.lastIndexOf(" ");
+  if (i <= 0) return s;
+  const fim = s.slice(i + 1);
+  return fim.length <= 14 ? `${s.slice(0, i)}\u00a0${fim}` : s;
+}
