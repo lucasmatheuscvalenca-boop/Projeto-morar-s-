@@ -1,6 +1,7 @@
 // A tela que o iPhone e o iPad mostram enquanto o app instalado abre (no lugar da tela preta ou branca):
-// o anel do logo no meio, na cor de fundo do app, do tamanho e no lugar em que ele aparece na abertura.
+// a tela Início embaçada, do jeito que ela aparece embaçada no começo da abertura (o anel se desenha por cima depois).
 // O aparelho escolhe a imagem pelo tamanho da tela, pela posição (em pé ou deitado) e pelo tema (claro ou escuro).
+// As fotos embaçadas (pequenas) ficam em lib/abertura-fundos, feitas com scripts/abertura-fundos.cjs (conta de mentira).
 
 /** Tamanho da tela em pontos (em pé) e a densidade: os iPads e iPhones em uso. */
 export const APARELHOS: [largura: number, altura: number, densidade: number][] = [
@@ -11,13 +12,17 @@ export const APARELHOS: [largura: number, altura: number, densidade: number][] =
 ];
 
 export type TemaAbertura = "claro" | "escuro";
-/** As cores do fundo e do anel em cada tema (as mesmas do app: --bg, --marca-70 e --marca-30). */
-export const CORES_ABERTURA: Record<TemaAbertura, { fundo: string; a70: string; a30: string }> = {
-  claro: { fundo: "#F2F2F7", a70: "#176A41", a30: "#45A574" },
-  escuro: { fundo: "#000000", a70: "#FFFFFF", a30: "#3FAE73" },
+/** Qual foto embaçada serve para a tela: de iPad ou de celular, em pé ou deitada. */
+export function fundoDaAbertura(largura: number, altura: number, densidade: number, tema: TemaAbertura): string {
+  const ipad = Math.min(largura, altura) / densidade >= 700;
+  return `${ipad ? "ipad" : "celular"}-${altura >= largura ? "pe" : "deitado"}-${tema}.png`;
+}
+
+/** A cor de fundo em cada tema (a mesma do app: --bg), por baixo da foto. */
+export const CORES_ABERTURA: Record<TemaAbertura, { fundo: string }> = {
+  claro: { fundo: "#F2F2F7" },
+  escuro: { fundo: "#000000" },
 };
-/** O anel da abertura tem 92 pontos (igual a .mv-capa). */
-export const ANEL_PONTOS = 92;
 
 export const nomeDaAbertura = (larguraPx: number, alturaPx: number, tema: TemaAbertura) => `${larguraPx}x${alturaPx}-${tema}.png`;
 

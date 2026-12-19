@@ -46,7 +46,7 @@ export const metadata: Metadata = {
   description: "Meu Banqueiro: controle financeiro pessoal",
   manifest: "/manifest.webmanifest",
   robots: { index: false, follow: false },
-  // startupImage: enquanto o app instalado abre, o iPhone e o iPad mostram o anel do logo (e não uma tela preta)
+  // startupImage: enquanto o app instalado abre, o iPhone e o iPad mostram a tela Início embaçada (e não uma tela preta ou branca)
   appleWebApp: { capable: true, title: "Meu Banqueiro", statusBarStyle: "default", startupImage: imagensDaAbertura() },
   icons: { icon: [{ url: "/favicon.svg?v=3", type: "image/svg+xml" }, { url: "/icons/icon-192.png?v=3", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png?v=3" },
   formatDetection: { telephone: false },
@@ -109,7 +109,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // suppressHydrationWarning: o roteirinho da abertura marca o <html> antes de o app carregar
     <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
       <head>
-        {/* abrir o app (primeira vez do dia): esconde a tela até o anel se desenhar; não aparece junto com o passo a passo */}
+        {/* abrir o app: a tela embaçada com o anel se desenhando por cima; não aparece junto com o passo a passo */}
         {casca && !primeiraVez && <script dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}
       </head>
       <body>

@@ -299,56 +299,69 @@ function entrarTela(de: string, para: string) {
   document.querySelector(".tabbar a.on svg")?.animate([{ transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], { duration: 340, easing: "ease-out" });
 }
 
-// ───────────── abrir o app (C) ─────────────
+// ───────────── abrir o app (embaçado, escolhido em 19/12) ─────────────
+// A tela já está à mostra, embaçada, com o anel se desenhando por cima (movimento.css).
+// Quando o anel termina, o embaçado some, o anel vai para o número e a tela entra como antes (C): pedaços subindo e o número contando.
 function abrirApp(procurarGraficos: () => void) {
   const html = document.documentElement;
-  // app instalado: o anel já está desenhado (veio da tela de abertura do aparelho), não espera ele se desenhar
-  const pronto = html.hasAttribute("data-abrindo-pronto");
   const acabar = () => {
     html.removeAttribute("data-abrindo");
-    html.removeAttribute("data-abrindo-pronto");
+    html.removeAttribute("data-abrindo-em");
     procurarGraficos();
   };
   try {
     localStorage.setItem("mb:abertura", chaveDia(new Date()));
   } catch {}
-  // demorou para carregar (a tela já apareceu sozinha) ou pediu menos movimento: sem abertura
-  if (calmo() || performance.now() > 2300) return acabar();
-  html.setAttribute("data-abrindo", "2");
   const capa = document.querySelector<HTMLElement>(".mv-capa");
-  const svg = capa?.querySelector("svg");
+  // há quanto tempo a tela embaçada está à mostra (o roteirinho do <head> anota quando marcou)
+  const desde = performance.now() - (Number(html.getAttribute("data-abrindo-em")) || 0);
+  // pediu menos movimento, ou demorou tanto que a tela já ficou nítida sozinha (3 s): sem abertura
+  if (calmo() || !capa || desde > 2700) return acabar();
+  html.setAttribute("data-abrindo", "2");
+  // espera o anel terminar de se desenhar (com um limite), e fica um instante desenhado
+  const desenho = capa.querySelector(".a30")?.getAnimations?.()[0];
+  const desenhado = desenho && desenho.playState !== "finished" ? desenho.finished.then(() => 160, () => 0) : Promise.resolve(desde > 1300 ? 0 : 160);
+  const limite = new Promise<number>((r) => window.setTimeout(() => r(0), 1400));
+  void Promise.race([desenhado, limite]).then((pausa) => window.setTimeout(() => clarear(capa, acabar), pausa));
+}
+
+function clarear(capa: HTMLElement, acabar: () => void) {
+  const html = document.documentElement;
+  html.setAttribute("data-abrindo", "3");
   const main = telaAtual();
   const lista = main ? pecas(main, 0, 7) : [];
-  const barra = [...document.querySelectorAll<HTMLElement>(".tabbar, aside.side, .rail")].filter(visivel);
-  // o anel termina de se desenhar 640 ms depois de a página aparecer
-  const fim = pronto ? 0 : Math.max(0, 640 - performance.now());
   const alvo = document.querySelector(".cv-num .v-on") ?? document.querySelector(".app-main h1");
   const r = alvo?.getBoundingClientRect() ?? { left: 20, top: 80, height: 40 };
   const cx = window.innerWidth / 2;
   const cy = window.innerHeight / 2;
-  svg?.animate(
+  capa.querySelector("svg")?.animate(
     [{ transform: "none", opacity: 1 }, { transform: `translate(${r.left + 24 - cx}px, ${r.top + r.height / 2 - cy}px) scale(.34)`, opacity: 0 }],
-    { duration: 520, delay: fim, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" },
+    { duration: 560, easing: "cubic-bezier(.5,0,.2,1)", fill: "forwards" },
   );
-  if (capa) capa.animate([{ backgroundColor: getComputedStyle(document.body).backgroundColor }, { backgroundColor: "transparent" }], { duration: 420, delay: fim + 80, fill: "forwards" });
-  window.setTimeout(() => {
-    html.setAttribute("data-abrindo", "3");
-    lista.forEach((el, i) =>
-      el.animate([{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "none" }], { duration: 380, delay: i * 55, easing: SAI, fill: "backwards" }),
-    );
-    barra.forEach((el) => el.animate([{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: 80, easing: SAI, fill: "backwards" }));
-    // o número do mês conta de zero até o valor
-    const v = document.querySelector<HTMLElement>(".cv-num .v-on");
-    const valor = lerValor(v?.textContent);
-    if (v && valor) {
-      v.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 110 });
-      contarNumero(v, 0, valor, 100);
-    }
-  }, fim + 120);
-  window.setTimeout(acabar, fim + 720);
+  // o embaçado vai sumindo até a tela ficar nítida (e a capa some no fim, para valer em todo aparelho)
+  const embacado = "blur(22px) saturate(1.2)";
+  const nitido = "blur(0px) saturate(1)";
+  capa.animate(
+    [
+      { backdropFilter: embacado, webkitBackdropFilter: embacado, opacity: 1 },
+      { opacity: 1, offset: 0.55 },
+      { backdropFilter: nitido, webkitBackdropFilter: nitido, backgroundColor: "transparent", opacity: 0 },
+    ],
+    { duration: 600, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" },
+  );
+  // os pedaços da tela sobem um pouco, um depois do outro, enquanto ficam nítidos
+  lista.forEach((el, i) => el.animate([{ transform: "translateY(14px)" }, { transform: "none" }], { duration: 460, delay: i * 45, easing: SAI, fill: "backwards" }));
+  // o número do mês conta de zero até o valor
+  const v = document.querySelector<HTMLElement>(".cv-num .v-on");
+  const valor = lerValor(v?.textContent);
+  if (v && valor) {
+    v.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 110 });
+    contarNumero(v, 0, valor, 100);
+  }
+  window.setTimeout(acabar, 660);
 }
 
-/** Desenha o anel da abertura já no HTML (aparece antes de o app carregar; só é visto na primeira vez do dia). */
+/** Desenha o anel da abertura já no HTML (aparece por cima da tela embaçada antes de o app carregar). */
 export function CapaAbertura() {
   return (
     <div className="mv-capa" aria-hidden="true">
@@ -363,15 +376,14 @@ export function CapaAbertura() {
 }
 
 /**
- * O roteirinho do <head>: decide antes de a tela aparecer se tem abertura (e esconde a tela até o anel).
- * No app instalado, toda vez que ele abre do zero: o aparelho já mostrou o anel pronto enquanto carregava
- * (as imagens de lib/abertura.ts), então o anel começa desenhado e vai para o lugar assim que o app fica pronto.
- * No navegador, só na primeira vez do dia, com o anel se desenhando.
+ * O roteirinho do <head>: decide antes de a tela aparecer se tem abertura (tela embaçada com o anel se desenhando).
+ * No app instalado, toda vez que ele abre do zero (o aparelho já mostrou a mesma tela embaçada enquanto carregava,
+ * com as imagens de lib/abertura.ts). No navegador, só na primeira vez do dia. Anota quando marcou (data-abrindo-em).
  */
 export const SCRIPT_ABERTURA =
   "try{var h=document.documentElement,d=new Date(),k=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()," +
   "s=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;" +
-  "if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&(s||localStorage.getItem('mb:abertura')!==k)){h.setAttribute('data-abrindo','1');if(s)h.setAttribute('data-abrindo-pronto','')}}catch(e){}";
+  "if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&(s||localStorage.getItem('mb:abertura')!==k)){h.setAttribute('data-abrindo','1');h.setAttribute('data-abrindo-em',String(Math.round(performance.now())))}}catch(e){}";
 
 // ───────────── tudo junto ─────────────
 export function Movimento() {
