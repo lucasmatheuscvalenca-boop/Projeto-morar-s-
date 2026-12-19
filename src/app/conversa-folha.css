@@ -109,7 +109,7 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-cons-lados small { font-size: 12.5px; color: var(--muted); }
 .cc-cons-lados small .num { color: inherit; }
 .cc-cons-lados b { font-size: 18px; font-weight: 700; white-space: nowrap; }
-.cc-cons-lados span { font-size: 12px; color: var(--muted); }
+.cc-cons-lados > div > span { font-size: 12px; color: var(--muted); }
 .cc-cons-meses { margin-top: 10px; }
 .cc-cons-meses > small { font-size: 12.5px; color: var(--muted); }
 .cc-cons-barras { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; height: 64px; margin-top: 6px; align-items: end; }
@@ -138,7 +138,12 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-coord-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); font-size: 13px; font-weight: 700; }
 .cc-coord-lista li.vez .cc-coord-n { background: var(--good); color: #fff; }
 .cc-coord.acento .cc-coord-lista li.vez .cc-coord-n { background: var(--accent); }
-.cc-coord.atencao .cc-coord-lista li.vez .cc-coord-n { background: var(--warn, #E8A200); color: #15141C; }
+.cc-coord.atencao .cc-coord-lista li.vez .cc-coord-n { background: var(--warn, #E8A200); }
+/* no escuro as cores ficam claras: o número vai escuro para ler bem */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="claro"]) .cc-coord-lista li.vez .cc-coord-n { color: #15141C; }
+}
+:root[data-theme="escuro"] .cc-coord-lista li.vez .cc-coord-n { color: #15141C; }
 .cc-coord-lista li > div { display: grid; gap: 1px; min-width: 0; }
 .cc-coord-lista li > div b { font-size: 15px; font-weight: 600; }
 .cc-coord-lista li > div small { font-size: 12.5px; color: var(--muted); }

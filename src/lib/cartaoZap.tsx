@@ -18,6 +18,7 @@ import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from 
 import type { CartaoConsultor, CartaoCoordenador, CartaoGastar, DicaConversa } from "./cartaoConversa";
 import type { Explica } from "./descobrir";
 import { semPalavraSozinha } from "./text";
+import { larguraDoTexto, linhasNaLargura } from "./larguraLetras";
 
 // As cores do tema escuro do app
 const C = {
@@ -46,6 +47,11 @@ const brl = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigi
 const valorDe = (r: Recibo) => (r.tipo === "recebido" ? "+" : "") + brl(r.valor);
 
 let fontes: Promise<{ name: string; data: Buffer; weight: 400 | 500 | 600 | 700; style: "normal" }[]> | null = null;
+/**
+ * As fontes das imagens são a Geist sem os ajustes entre pares de letras (kern) e sem ligaduras:
+ * o desenhador mede letra por letra, mas desenhava a palavra com os pares apertados, e sobrava
+ * um vão depois de palavras como "fevereiro" e "dinheiro".
+ */
 function carregarFontes() {
   // se a leitura falhar, a próxima tentativa lê de novo (em vez de guardar a falha para sempre)
   fontes?.catch(() => { fontes = null; });
@@ -630,28 +636,35 @@ const TOM = {
   atencao: { cor: "#FAB005", fundo: "rgba(250,176,5,0.14)" },
 } as const;
 
-/** Letras por linha em cada parte do card (contas folgadas: o que sobrar fica de respiro). */
-const COORD = { veredito: 27, porque: 44, aviso: 60, ladoRot: 22, ladoSub: 24, ladoRotLargo: 46, ladoSubLargo: 50, listaNome: 20, listaSub: 28 };
+/** A largura útil do card (640 menos as margens de 32 dos lados). */
+const UTIL = LARGURA - 64;
+/** Linhas do texto como ele vai desenhado (com o espaço que segura o R$ e a última palavra). */
+const linhasCoord = (t: string, tamanho: number, peso: 400 | 600 | 700, largura: number) => linhasNaLargura(semPalavraSozinha(t || " "), tamanho, peso, largura);
 
 /** A altura de cada caixa dos lados (todas ficam da altura da maior). */
 function alturaLados(k: CartaoCoordenador): number {
   const lados = k.lados ?? [];
   if (!lados.length) return 0;
-  const largo = lados.length === 1;
-  return Math.max(...lados.map((l) => 28 + linhasDe(l.rotulo, largo ? COORD.ladoRotLargo : COORD.ladoRot) * 28 + 42 + linhasDe(l.sub || " ", largo ? COORD.ladoSubLargo : COORD.ladoSub) * 26 + 4));
+  // cada caixa: a sua parte da largura, menos 18 de respiro e 2 de borda de cada lado
+  const dentro = (UTIL - 14 * (lados.length - 1)) / lados.length - 40;
+  return Math.max(...lados.map((l) => 32 + linhasCoord(l.rotulo, 20, 400, dentro) * 28 + 42 + linhasCoord(l.sub || " ", 18, 400, dentro) * 26));
 }
 
-const alturaLinhaLista = (l: { nome: string; sub: string }) => Math.max(92, 20 + linhasDe(l.nome, COORD.listaNome) * 36 + linhasDe(l.sub, COORD.listaSub) * 28);
+/** A altura de uma linha da lista: o nome e o detalhe ficam entre a bolinha e o valor. */
+function alturaLinhaLista(l: { nome: string; sub: string; valor: number }): number {
+  const dentro = UTIL - 48 - 18 - 18 - larguraDoTexto(brl(l.valor), 28, 700);
+  return Math.max(92, 20 + linhasCoord(l.nome, 27, 600, dentro) * 36 + linhasCoord(l.sub, 20, 400, dentro) * 28);
+}
 
 function alturaCoordenador(k: CartaoCoordenador): number {
-  const porque = k.porque.reduce((a, t) => a + linhasDe(t, COORD.porque) * 32 + 6, 0);
+  const porque = k.porque.reduce((a, t, i) => a + linhasCoord(t.replace(/\*/g, ""), 22, 400, UTIL) * 32 + (i ? 6 : 0), 0);
   return (
-    28 + 34 + 8 + linhasDe(k.veredito, COORD.veredito) * 48
+    28 + linhasNaLargura(k.tag.toUpperCase(), 22, 600, UTIL, 1.3) * 34 + 8 + linhasCoord(k.veredito, 38, 700, UTIL) * 48
     + (k.lados?.length ? 18 + alturaLados(k) : 0)
     + (k.lista?.length ? 14 + k.lista.reduce((a, l) => a + alturaLinhaLista(l), 0) : 0)
     + (k.meses?.length ? 20 + 28 + 8 + 92 : 0)
     + (k.barra ? 20 + 28 + 10 + 16 : 0)
-    + 16 + porque + 18 + 14 + linhasDe(k.aviso, COORD.aviso) * 24 + 18 + 8
+    + 16 + porque + 18 + 14 + linhasCoord(k.aviso, 17, 400, UTIL) * 24 + 18 + 4
   );
 }
 

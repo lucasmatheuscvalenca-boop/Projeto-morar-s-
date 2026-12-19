@@ -15,8 +15,9 @@ globalThis.fetch = (async () => {
   throw new Error("rede bloqueada no teste");
 }) as typeof fetch;
 
-import { distribuir, emMeses, feminino, ondeUsarExtra, ordemDasDividas, pedidoCriarMeta, planoDaMeta, possoComprar, quitar, situacaoReserva, textoDoCoordenador, type ContextoCoord, type RespostaCoord } from "../src/lib/coordenador";
+import { distribuir, emMeses, feminino, nomeCurto, ondeUsarExtra, ordemDasDividas, pedidoCriarMeta, planoDaMeta, possoComprar, quitar, situacaoReserva, textoDoCoordenador, type ContextoCoord, type RespostaCoord } from "../src/lib/coordenador";
 import { lerPedidoCoordenador, lerPrazo } from "../src/lib/coordenadorPedido";
+import { linhasNaLargura } from "../src/lib/larguraLetras";
 
 const T = "2026-12-12";
 const ROT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -111,6 +112,20 @@ describe("sair das dívidas", () => {
     assert.deepEqual(titulos(r), ["Mudar as dívidas", "Minha reserva", "Ver tudo que eu faço"]);
   });
 
+  test("dívida demais: as de juros mais baixos viram uma linha, nenhuma some", () => {
+    const dividas = [
+      { id: "a", nome: "Empréstimo consignado", saldo: 125000, juros: 0.019, parcela: 2400, em: "2026-12-01" },
+      { id: "b", nome: "Cartão Black", saldo: 8350.5, juros: 0.149, em: "2026-12-01" },
+      { id: "c", nome: "Cheque especial", saldo: 2200, juros: 0.08, em: "2026-12-01" },
+      { id: "d", nome: "Financiamento do carro", saldo: 48000, juros: 0.015, parcela: 1350, em: "2026-12-01" },
+    ];
+    const r = ordemDasDividas(ctx({ dividas }));
+    assert.deepEqual(r.cartao.lista!.map((l) => [l.nome, l.valor]), [["Cartão Black", 8350.5], ["Cheque especial", 2200], ["Outras dívidas", 173000], ["Geladeira", 1500]]);
+    assert.equal(r.cartao.lista![2].sub, "2 com juros menores");
+    // sem parcelada, as quatro cabem
+    assert.equal(ordemDasDividas(ctx({ dividas, parceladas: [] })).cartao.lista!.length, 4);
+  });
+
   test("sem dívida anotada: ensina a anotar", () => {
     const r = ordemDasDividas(ctx({ dividas: [] }));
     assert.equal(r.cartao.veredito, "Sem dívida com juros anotada.");
@@ -141,6 +156,16 @@ describe("reserva", () => {
   });
 });
 
+describe("reserva zerada", () => {
+  test("sem nada guardado, não fala em 0 mês", () => {
+    const r = situacaoReserva(ctx({ guardado: 0 }));
+    assert.equal(r.cartao.veredito, "Você ainda não tem reserva.");
+    assert.equal(emMeses(0), "0 meses");
+    const x = ondeUsarExtra({ valor: 3000, origem: "bônus" }, ctx({ guardado: 0, dividas: [] }));
+    assert.ok(!x.cartao.porque.some((p) => /0 m[eê]s/.test(p)), x.cartao.porque.join(" | "));
+  });
+});
+
 describe("posso comprar?", () => {
   test("cabe no livre: mostra o por dia antes e depois", () => {
     const r = possoComprar({ preco: 800, descricao: "Tênis", vezes: null, consumo: false }, ctx());
@@ -157,6 +182,30 @@ describe("posso comprar?", () => {
     // nada de palavra sozinha no fim nem número separado do R$ no texto do card
     const texto = textoDoCoordenador(r.cartao);
     assert.doesNotMatch(texto, /R\$\n/);
+  });
+});
+
+describe("o card em imagem", () => {
+  test("o nome comprido na etiqueta fica numa linha", () => {
+    assert.equal(nomeCurto("Viagem para a Europa com a família inteira"), "Viagem para a Europa");
+    assert.equal(nomeCurto("Notebook gamer com placa de vídeo"), "Notebook gamer");
+    assert.equal(nomeCurto("Geladeira"), "Geladeira");
+    const r = ok(planoDaMeta({ nome: "Viagem para a Europa com a família inteira", alvo: 85000, prazo: "2027-11" }, ctx()));
+    assert.equal(r.cartao.tag, "Meta com prazo · Viagem para a Europa");
+  });
+
+  test("sem caber em 12 meses: todos os meses no vermelho, e nada de falar em meta", () => {
+    const r = possoComprar({ preco: 14999.9, descricao: "Notebook", vezes: 12, consumo: false }, ctx({ guardado: 0, livreHoje: -150 }));
+    assert.equal(r.cartao.veredito, "Nos próximos 12 meses, não cabe.");
+    assert.equal(r.cartao.lados!.at(-1)!.sub, "todos os meses ficam no vermelho");
+    assert.ok(!r.cartao.porque.some((p) => /meta/i.test(p)), r.cartao.porque.join(" | "));
+  });
+
+  test("conta as linhas pela largura das letras", () => {
+    assert.equal(linhasNaLargura("Além do que você já separa para guardar, sai um pouco do livre de cada mês.", 22, 400, 576), 2);
+    assert.equal(linhasNaLargura("Cabe no livre do mês.", 38, 700, 576), 1);
+    assert.equal(linhasNaLargura("Dá: R$\u00a0787,00 por mês, menos em\u00a0fevereiro.", 38, 700, 576), 2);
+    assert.equal(linhasNaLargura("um\ndois", 22, 400, 576), 2);
   });
 });
 
