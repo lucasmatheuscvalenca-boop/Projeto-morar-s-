@@ -49,7 +49,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   // startupImage: enquanto o app instalado abre, o iPhone e o iPad mostram a tela Início embaçada (e não uma tela preta ou branca)
   appleWebApp: { capable: true, title: "Meu Banqueiro", statusBarStyle: "default", startupImage: imagensDaAbertura() },
-  icons: { icon: [{ url: "/favicon.svg?v=3", type: "image/svg+xml" }, { url: "/icons/icon-192.png?v=3", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png?v=3" },
+  icons: { icon: [{ url: "/favicon.svg?v=4", type: "image/svg+xml" }, { url: "/icons/icon-192.png?v=4", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png?v=4" },
   formatDetection: { telephone: false },
 };
 

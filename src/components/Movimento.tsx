@@ -7,7 +7,7 @@
 // A carinha do menu não é tocada aqui.
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { ANEL_30, ANEL_70, TRACO } from "./marcaGeometria";
+import { Rosto } from "./Marca";
 import { chaveDia, direcaoTroca, lerValor, passoDaTroca, podeContar, rumo, saida, trocarValor } from "@/lib/movimento";
 
 const SAI = "cubic-bezier(.2,.8,.2,1)";
@@ -361,15 +361,12 @@ function clarear(capa: HTMLElement, acabar: () => void) {
   window.setTimeout(acabar, 660);
 }
 
-/** Desenha o anel da abertura já no HTML (aparece por cima da tela embaçada antes de o app carregar). */
+/** Desenha o rosto da abertura já no HTML (aparece por cima da tela embaçada antes de o app carregar). */
 export function CapaAbertura() {
   return (
     <div className="mv-capa" aria-hidden="true">
       <svg viewBox="12 12 76 76" width="92" height="92">
-        <g fill="none" strokeWidth={TRACO} strokeLinecap="round">
-          <path className="a70" d={ANEL_70} pathLength={100} stroke="var(--marca-70)" />
-          <path className="a30" d={ANEL_30} pathLength={100} stroke="var(--marca-30)" />
-        </g>
+        <Rosto />
       </svg>
     </div>
   );

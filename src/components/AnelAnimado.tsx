@@ -1,9 +1,10 @@
 "use client";
 
-// O anel da marca se completa quando você guarda dinheiro. (A abertura do app agora é do Movimento: uma vez por dia.)
-// Os 70% se desenham, depois os 30% (o que fica guardado). Some sozinho; quem pediu menos movimento não vê.
+// O rosto da marca comemora quando você guarda dinheiro. (A abertura do app é do Movimento.)
+// O anel se desenha, depois o sorriso (os 30%, o que fica guardado) e os olhinhos fechados de alegria.
+// Some sozinho; quem pediu menos movimento não vê.
 import { useEffect, useState } from "react";
-import { ANEL_30, ANEL_70, TRACO } from "./marcaGeometria";
+import { Rosto } from "./Marca";
 
 export const EVENTO_ANEL = "mb:anel";
 
@@ -25,10 +26,7 @@ export function AnelAnimado() {
   return (
     <div className="anel-anima" key={vez.n} aria-hidden="true">
       <svg viewBox="12 12 76 76">
-        <g fill="none" strokeWidth={TRACO} strokeLinecap="round">
-          <path className="a70" d={ANEL_70} pathLength={100} stroke="var(--marca-70)" />
-          <path className="a30" d={ANEL_30} pathLength={100} stroke="var(--marca-30)" />
-        </g>
+        <Rosto humor="comemorando" />
       </svg>
       {vez.texto && <span>{vez.texto}</span>}
     </div>

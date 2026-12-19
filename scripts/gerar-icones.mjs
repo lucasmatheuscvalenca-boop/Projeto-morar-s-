@@ -12,8 +12,8 @@ const page = await browser.newPage();
 async function shot(file, size, { r = 22.4, s = 1, fundo = GRAFITE, c70 = "#FFFFFF", c30 = "#3CCFB8" } = {}) {
   await page.setViewportSize({ width: size, height: size });
   const h = html
-    .replace("__R__", String(r)).replace("__S__", String(s)).replace("__FUNDO__", fundo)
-    .replace("__C70__", c70).replace("__C30__", c30)
+    .replaceAll("__R__", String(r)).replaceAll("__S__", String(s)).replaceAll("__FUNDO__", fundo)
+    .replaceAll("__C70__", c70).replaceAll("__C30__", c30)
     .replace('width="512" height="512"', `width="${size}" height="${size}"`);
   await page.setContent(h);
   await page.locator("#s").screenshot({ path: out + file, omitBackground: true });
@@ -21,7 +21,7 @@ async function shot(file, size, { r = 22.4, s = 1, fundo = GRAFITE, c70 = "#FFFF
 await shot("icon-192.png", 192);
 await shot("icon-512.png", 512);
 await shot("icon-1024.png", 1024, { r: 0 }); // para a Meta (ícone do app no painel)
-await shot("icon-maskable-512.png", 512, { r: 0, s: 0.8 }); // Android recorta em círculo: o anel fica dentro da área segura
+await shot("icon-maskable-512.png", 512, { r: 0, s: 0.8 }); // Android recorta em círculo: o rosto fica dentro da área segura
 await shot("apple-touch-icon.png", 180, { r: 0 }); // o iPhone arredonda os cantos sozinho
 await shot("badge-96.png", 96, { r: 0, fundo: "none", c70: "#FFFFFF", c30: "#FFFFFF", s: 1.1 }); // notificação: só a silhueta, em branco
 await browser.close();

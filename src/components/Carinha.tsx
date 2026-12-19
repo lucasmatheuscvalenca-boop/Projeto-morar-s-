@@ -1,10 +1,27 @@
 "use client";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { Rosto, type Humor } from "./Marca";
 
-// A carinha do banqueiro: uma bolinha verde-água com dois olhos que acompanham o mouse (ou o último toque).
-// Ao clicar em qualquer lugar, ela olha para lá e dá um pulinho. De vez em quando pisca.
+// A carinha do banqueiro: o rosto da marca (o anel que sorri) numa moeda branca, com os olhos que acompanham o mouse
+// (ou o último toque). Ao clicar em qualquer lugar, ela olha para lá e dá um pulinho. De vez em quando pisca.
 // Todas as carinhas da tela dividem os mesmos ouvintes (um só para a página inteira), sem renderizar de novo:
 // a posição dos olhos vai direto em variáveis CSS.
+// A expressão: quem passa "humor" fixa uma; as outras seguem a da conversa (atenta enquanto espera a resposta).
+
+let humorAgora: Humor = "feliz";
+const quemOuve = new Set<() => void>();
+/** Muda a expressão de todas as carinhas que seguem a conversa. */
+export function mudarHumor(h: Humor) {
+  if (h === humorAgora) return;
+  humorAgora = h;
+  for (const f of quemOuve) f();
+}
+function ouvirHumor(f: () => void) {
+  quemOuve.add(f);
+  return () => {
+    quemOuve.delete(f);
+  };
+}
 
 const rostos = new Set<HTMLElement>();
 let px = -1;
@@ -14,8 +31,8 @@ let ligado = false;
 let parado: number | undefined;
 let piscada: number | undefined;
 
-/** Quanto os olhos andam (no desenho de 48 x 48). */
-const ALCANCE = 5.4;
+/** Quanto os olhos andam (no desenho de 100 x 100, por dentro do anel). */
+const ALCANCE = 7;
 
 function desenhar() {
   quadro = 0;
@@ -130,35 +147,25 @@ function seguir(el: HTMLElement): () => void {
 }
 
 /** A carinha do banqueiro (decorativa: quem a usa diz o que o botão faz). */
-export function Carinha({ tamanho = 32, className }: { tamanho?: number; className?: string }) {
+export function Carinha({ tamanho = 32, className, humor }: { tamanho?: number; className?: string; humor?: Humor }) {
   const ref = useRef<HTMLSpanElement>(null);
   const id = `cr${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const daConversa = useSyncExternalStore(ouvirHumor, () => humorAgora, () => "feliz" as Humor);
   useEffect(() => {
     const el = ref.current;
     return el ? seguir(el) : undefined;
   }, []);
   return (
     <span ref={ref} className={`carinha${className ? ` ${className}` : ""}`} style={{ width: tamanho, height: tamanho }} aria-hidden="true">
-      <svg viewBox="0 0 48 48" width={tamanho} height={tamanho} focusable="false">
+      <svg viewBox="12.5 12.5 75 75" width={tamanho} height={tamanho} focusable="false">
         <defs>
-          <radialGradient id={`${id}g`} cx="36%" cy="28%" r="78%">
-            <stop offset="0" stopColor="#F2FFFB" />
-            <stop offset="0.34" stopColor="#9BEBD5" />
-            <stop offset="0.72" stopColor="#3FB8D8" />
+          <linearGradient id={`${id}g`} x1="0.1" y1="0" x2="0.9" y2="1">
+            <stop offset="0" stopColor="#3CCFB8" />
             <stop offset="1" stopColor="#2C6FE0" />
-          </radialGradient>
-          <radialGradient id={`${id}b`} cx="70%" cy="88%" r="50%">
-            <stop offset="0" stopColor="#BFF5E2" stopOpacity="0.55" />
-            <stop offset="1" stopColor="#BFF5E2" stopOpacity="0" />
-          </radialGradient>
+          </linearGradient>
         </defs>
-        <circle cx="24" cy="24" r="24" fill={`url(#${id}g)`} />
-        <circle cx="24" cy="24" r="24" fill={`url(#${id}b)`} />
-        <ellipse cx="16.5" cy="11.5" rx="7.5" ry="4" fill="#FFFFFF" opacity="0.32" transform="rotate(-24 16.5 11.5)" />
-        <g className="cr-olhos">
-          <rect className="cr-olho" x="15.5" y="17.5" width="5.6" height="11.5" rx="2.8" fill="#FFFFFF" />
-          <rect className="cr-olho" x="26.9" y="17.5" width="5.6" height="11.5" rx="2.8" fill="#FFFFFF" />
-        </g>
+        <circle cx="50" cy="50" r="37.5" fill="#FFFFFF" />
+        <Rosto humor={humor ?? daConversa} anel={`url(#${id}g)`} sorriso="#14A091" olhos="#121216" />
       </svg>
     </span>
   );

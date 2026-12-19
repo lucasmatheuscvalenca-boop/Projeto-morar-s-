@@ -3,8 +3,10 @@
 // Quando nem a casca do app consegue abrir (por exemplo, o armazenamento recusando o acesso),
 // a pessoa vê o que aconteceu e que nada foi apagado, em vez de uma tela de erro em inglês.
 import { useEffect, useState } from "react";
+import { Anel } from "@/components/Marca";
 
 const CSS = `
+  :root { --marca-70: #121216; --marca-30: #14A091; }
   html, body { margin: 0; height: 100%; }
   body { background: #F4F4F6; color: #121216; font-family: "Geist Sans", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
   main { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: 30rem; margin: 0 auto; padding: 32px 24px; }
@@ -13,6 +15,7 @@ const CSS = `
   button { align-self: flex-start; margin-top: 10px; border: 0; border-radius: 999px; background: #121216; color: #fff; font: inherit; font-weight: 600; padding: 12px 22px; cursor: pointer; }
   small { color: #7C7C88; font-size: .85rem; }
   @media (prefers-color-scheme: dark) {
+    :root { --marca-70: #F2F2F4; --marca-30: #3CCFB8; }
     body { background: #121216; color: #F4F4F6; }
     p { color: #B4B4BE; }
     button { background: #0E837C; }
@@ -52,6 +55,8 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
       </head>
       <body>
         <main>
+          {/* o rosto da marca: preocupado quando deu erro, feliz quando é só a versão nova */}
+          <Anel tamanho={56} humor={antiga ? "feliz" : "preocupado"} />
           <h1>{antiga ? "O app foi atualizado" : "Não consegui abrir seus dados agora"}</h1>
           {antiga ? (
             <p>Esta tela ficou aberta desde antes da atualização. Estou abrindo a versão nova; se não abrir sozinha, toque no botão.</p>

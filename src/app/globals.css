@@ -776,14 +776,16 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 .casal-juntos { display: block; font-size: 12px; color: var(--muted); }
 .anel-dentro:has(.casal-pct) { display: flex; flex-direction: column; align-items: center; text-align: center; }
 
-/* O anel da marca se completa (ao abrir e quando guarda) */
+/* O rosto da marca se desenha quando guarda dinheiro: o anel, o sorriso e os olhinhos fechados de alegria */
 .anel-anima { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; align-content: center; gap: 10px; pointer-events: none; background: color-mix(in srgb, var(--bg) 70%, transparent); animation: anel-some 1.5s ease forwards; }
 .anel-anima svg { width: 92px; height: 92px; }
-.anel-anima path { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.anel-anima .a70, .anel-anima .a30 { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.anel-anima .ro-olho { transform-box: fill-box; transform-origin: center; animation: anel-olho 0.32s cubic-bezier(.34,1.56,.64,1) 0.78s both; }
 .anel-anima .a70 { animation: anel-traco 0.62s cubic-bezier(.3,.7,.2,1) forwards; }
 .anel-anima .a30 { animation: anel-traco 0.38s cubic-bezier(.3,.7,.2,1) 0.55s forwards; }
 .anel-anima span { font-size: 17px; font-weight: 600; color: var(--tint); }
 @keyframes anel-traco { to { stroke-dashoffset: 0; } }
+@keyframes anel-olho { from { opacity: 0; transform: scale(0.2); } }
 @keyframes anel-some { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .anel-anima { display: none; } }
 

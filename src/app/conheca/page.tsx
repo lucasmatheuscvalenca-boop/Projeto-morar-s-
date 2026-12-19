@@ -172,7 +172,7 @@ export default async function Conheca() {
               </div>
               <Cena className="s-mostra s-guarda">
                 <div className="s-guardado" data-passo>
-                  <div className="s-anel"><Anel tamanho={96} /></div>
+                  <div className="s-anel"><Anel tamanho={96} humor="comemorando" /></div>
                   <div><small>Guardado este mês</small><b className="s-num">R$ 1.260,00</b><span className="s-etq ok">meta de 30% batida</span></div>
                 </div>
                 <div className="s-quadro" data-passo="1000">
