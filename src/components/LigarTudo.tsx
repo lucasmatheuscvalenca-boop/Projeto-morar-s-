@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { prepararAtalhoAction } from "@/app/actions";
 import { IconSino } from "./icons";
+import { GUARDA_INSTALAR } from "./InstalarApp";
 import { usePush } from "./PushManager";
 
 const FEITO = "mb:atalho-comprovante";
@@ -65,13 +66,20 @@ function useLigarTudo(publicKey: string | null, linkAtalho: string | null) {
 export function LigarTudoLinha({ publicKey, linkAtalho }: { publicKey: string | null; linkAtalho: string | null }) {
   const t = useLigarTudo(publicKey, linkAtalho);
   const [escondido, setEscondido] = useState(false);
+  // o cartão "Coloque o Meu Banqueiro na tela" ainda aparece no Mês (a pessoa não tocou em "Agora não")
+  const [cartaoInstalar, setCartaoInstalar] = useState(true);
   useEffect(() => {
     try {
       if (Number(localStorage.getItem("mb:avisos-depois") ?? 0) > Date.now()) setEscondido(true);
-    } catch {}
+      setCartaoInstalar(localStorage.getItem(GUARDA_INSTALAR) !== "1");
+    } catch {
+      setCartaoInstalar(false);
+    }
   }, []);
   const st = t.push.state;
   if (!publicKey || escondido || st === "carregando") return null;
+  // no iPhone fora da tela de início, o cartão de cima já pede isso: a linha só volta se a pessoa fechar o cartão
+  if (st === "instalar-ios" && cartaoInstalar) return null;
   const faltaAvisos = st === "desligado" || st === "instalar-ios" || st === "negado";
   if (!faltaAvisos && !t.precisaAtalho) return null;
   const depois = () => {

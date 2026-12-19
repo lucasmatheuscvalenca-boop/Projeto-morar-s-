@@ -5,7 +5,9 @@
 import { useEffect, useState } from "react";
 import { ondeEstou, receita, type Desenho, type Receita } from "@/lib/aparelho";
 
-const GUARDA = "mb:instalar-depois";
+/** guardado quando a pessoa toca em "Agora não" no cartão de pôr o app na tela */
+export const GUARDA_INSTALAR = "mb:instalar-depois";
+const GUARDA = GUARDA_INSTALAR;
 type Pedido = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 let pedido: Pedido | null = null;
