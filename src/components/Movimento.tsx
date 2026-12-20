@@ -32,7 +32,7 @@ function pecas(main: Element, de: number, ate: number): HTMLElement[] {
 const telaAtual = () => document.querySelector<HTMLElement>(".app-main main") ?? document.querySelector<HTMLElement>(".app-main > *");
 
 // ───────────── o número que muda ─────────────
-const SEL_NUM = ".cv-num .v-on, .cv-pordia .v-on, .sec-v .v-on, .pn-big .v-on";
+const SEL_NUM = ".cv-num .v-on, .cv-pordia .v-on, .cv-livre .v-on, .sec-v .v-on, .pn-big .v-on";
 /** Só os números do topo piscam a cor (o que sobra: gasto desce em vermelho, ganho sobe em verde). */
 const SEL_COR = ".cv-num .v-on, .cv-pordia .v-on";
 

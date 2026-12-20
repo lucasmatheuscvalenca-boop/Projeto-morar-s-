@@ -13,6 +13,7 @@ import { getComputed } from "@/lib/repo";
 import { monthKeyOf, monthName, todayISO } from "@/lib/dates";
 import { contaVazia } from "@/lib/comeco";
 import { AbrirConversa } from "@/components/Gestos";
+import { IconChevR } from "@/components/icons";
 import { COMO_EVITAR, economiaDoAno } from "@/lib/economia";
 
 export const dynamic = "force-dynamic";
@@ -179,10 +180,15 @@ export default async function ResumoPage() {
                       <span className="r"><Valor simbolo={false} texto={nt(total.guardado)} /></span>
                     </div>
                   </div>
+                  {/* o relatório do mês fica no fim deste cartão (antes era uma caixa sozinha embaixo) */}
+                  <Link href={`/relatorio/${atual?.key ?? linhas[linhas.length - 1]?.key ?? ""}`} className="rs3-rel-link">
+                    <span><b>Relatório do mês</b><small>para salvar em PDF ou baixar a planilha</small></span>
+                    <IconChevR />
+                  </Link>
                 </section>
               )}
-              {(atual || linhas.length > 0) && (
-                <div className="secoes rs3-rel"><SecaoLink href={`/relatorio/${atual?.key ?? linhas[linhas.length - 1]?.key ?? ""}`} titulo="Relatório do mês" sub="para salvar em PDF ou baixar a planilha" /></div>
+              {atual && linhas.length === 0 && (
+                <div className="secoes rs3-rel"><SecaoLink href={`/relatorio/${atual.key}`} titulo="Relatório do mês" sub="para salvar em PDF ou baixar a planilha" /></div>
               )}
             </div>
           </div>

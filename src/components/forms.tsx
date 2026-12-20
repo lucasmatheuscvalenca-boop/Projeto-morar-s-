@@ -32,7 +32,7 @@ export function CategoriaSelect({ atual, auto, full = false, proprias = [] }: { 
 
 export const fmtInput = (n: number | null | undefined) => (n == null ? "" : String(n).replace(".", ","));
 
-export { Tick } from "./TickButton";
+export { Paguei, Tick } from "./TickButton";
 
 export function IncomeEdit({ i, month, clt = false }: { i?: IncomeView; month: string; /** só salário: sem contrato nem comissão */ clt?: boolean }) {
   return (

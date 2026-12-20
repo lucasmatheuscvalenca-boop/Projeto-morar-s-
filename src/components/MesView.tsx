@@ -29,7 +29,7 @@ import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
 import { computePlano } from "@/lib/plano";
 import { Folha } from "./Folha";
 import { BotoesCobrar } from "./CobrarPix";
-import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Tick } from "./forms";
+import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Paguei, Tick } from "./forms";
 import { IconCheck, IconChevL, IconChevR, IconMorar, IconWhats } from "./icons";
 import { Olho } from "./Olho";
 import { BotaoAjuda, BotaoMenu } from "./TopoBotoes";
@@ -55,6 +55,26 @@ const MES = (label: string) => label.split(" ")[0];
 const minusc = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const V = ({ v }: { v: number }) => <Valor texto={money(v)} />;
+
+/** Os desenhos das linhas do mês (no celular e no iPad em pé, numa bolinha à esquerda do nome) e dos atalhos do topo. */
+const tr = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+const IC = {
+  hoje: <svg {...tr}><circle cx="12" cy="12" r="4" /><path d="M12 3v1.6M12 19.4V21M3 12h1.6M19.4 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1" /></svg>,
+  contas: <svg {...tr}><rect x="4.5" y="3" width="15" height="18" rx="2.5" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></svg>,
+  saldo: <svg {...tr}><path d="M3.5 9.5 12 4.5l8.5 5" /><path d="M6 10.5v7M10 10.5v7M14 10.5v7M18 10.5v7M3.5 20h17" /></svg>,
+  cartao: <svg {...tr}><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 14.5h3" /></svg>,
+  vai: <svg {...tr}><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5V12l7.4 4.2" /></svg>,
+  deve: <svg {...tr}><circle cx="12" cy="8.5" r="3.5" /><path d="M5.5 20c.7-3.5 3.3-5.5 6.5-5.5s5.8 2 6.5 5.5" /></svg>,
+  ganhos: <svg {...tr}><path d="M12 4.5v15M6 13.5l6 6 6-6" /></svg>,
+  queda: <svg {...tr}><path d="M3 7l6 6 4-4 8 8" /><path d="M15 17h6v-6" /></svg>,
+  sino: <svg {...tr}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>,
+  menos: <svg {...tr} strokeWidth={2.2}><path d="M6 12h12" /></svg>,
+  ok: <svg {...tr} strokeWidth={2.2}><path d="m5.5 12.5 4.2 4.2L18.5 8" /></svg>,
+  mais: <svg {...tr} strokeWidth={2.2}><path d="M12 6v12M6 12h12" /></svg>,
+  sobe: <svg {...tr} strokeWidth={2.2}><path d="M12 18.5V6M6.5 11.5 12 6l5.5 5.5" /></svg>,
+};
+/** "Viagem, Casa e Educação" */
+const juntarE = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
 
 type LinhaConta = {
   chave: string;
@@ -193,6 +213,30 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
   const pctLivre = inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : 0;
   const pctHoje = orcHoje > 0 ? Math.min(1, gastoHoje / orcHoje) : gastoHoje > 0 ? 1 : 0;
   const nadaHoje = doc.atividade.nadaEm === hoje;
+  // ── o topo do mês de hoje: quanto ainda dá para gastar hoje (a mesma conta do "quanto dá hoje" do WhatsApp) ──
+  const sobraHoje = Math.round((orcHoje - gastoHoje) * 100) / 100;
+  const hojeDa = Math.max(0, sobraHoje);
+  const passouHoje = sobraHoje < -0.004 ? -sobraHoje : 0;
+  const ultimoDia = Number(m.last.slice(8, 10));
+  const hojeDia = Number(hoje.slice(8, 10));
+  // quanto entra no dia em que o dinheiro cai: os ganhos que faltam com aquele dia (do mesmo jeito da projeção do saldo)
+  const entraValor =
+    aperto && hojeM.entra != null && !aperto.proximoMes && !aperto.semData
+      ? m.incomes.filter((i) => i.falta > 0.005 && i.dia != null && Math.min(ultimoDia, Math.max(hojeDia, i.dia)) === aperto.entra).reduce((a, i) => a + i.falta, 0)
+      : 0;
+  const faltamTxt = diasParaFim <= 0 ? "último dia" : diasParaFim === 1 ? "falta 1 dia" : `faltam ${diasParaFim} dias`;
+  // a conta do banco no vermelho (pela projeção do saldo): de quando até quando, e o pior dia do trecho
+  const vermelho = (() => {
+    if (!projecao) return null;
+    const ds = projecao.dias;
+    const i0 = ds.findIndex((d) => d.saldo < -0.004);
+    if (i0 < 0) return null;
+    let i1 = i0;
+    while (i1 + 1 < ds.length && ds[i1 + 1].saldo < -0.004) i1++;
+    const pior = ds.slice(i0, i1 + 1).reduce((a, d) => (d.saldo < a.saldo ? d : a));
+    const volta = ds[i1 + 1];
+    return { jaHoje: ds[i0].data === hoje, de: ds[i0].dia, ate: volta ? volta.dia : null, valor: pior.saldo };
+  })();
 
   const { y: my, m: mm } = parseISO(m.key);
   const venceEm = (dia: number | null) => (dia == null ? null : isoDate(my, mm, Math.min(dia, new Date(my, mm, 0).getDate())));
@@ -220,6 +264,8 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
   ].sort((a, b) => Number(a.pago) - Number(b.pago) || (a.data ?? "9").localeCompare(b.data ?? "9"));
   const abertas = linhas.filter((l) => !l.pago);
   const vencidas = abertas.filter((l) => l.data && l.data < hoje).length;
+  // ── Pede atenção: as contas vencidas e as que vencem hoje, com o "Paguei" ao lado ──
+  const urgentes = ehAtual ? abertas.filter((l) => l.data != null && l.data <= hoje) : [];
   // no celular a lista começa pelas três próximas (ou, com tudo pago, pelas três primeiras)
   const naPrevia = new Set((abertas.length ? abertas : linhas).slice(0, 3).map((l) => l.chave));
   const somaL = (ls: LinhaConta[]) => ls.reduce((a, l) => a + l.valor, 0);
@@ -283,7 +329,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
   const ultimaConf = doc.saldos[doc.saldos.length - 1];
   // nos primeiros dias do mês: o que houve com o livre que sobrou no mês que acabou
   const fechamento = ehAtual ? perguntarFechamento(doc, hoje) : null;
-  const ATALHOS_MES: [string, string, string][] = [["Gastei", "gastei ", "−"], ["Paguei", "paguei ", "✓"], ["Recebi", "recebi ", "+"], ["Guardei", "guardei ", "↑"]];
+  const ATALHOS_MES: [string, string, ReactNode][] = [["Gastei", "gastei ", IC.menos], ["Paguei", "paguei ", IC.ok], ["Recebi", "recebi ", IC.mais], ["Guardei", "guardei ", IC.sobe]];
   const ganhos = m.incomes.filter((i) => !(i.auto && i.ganho < 0.005));
   // dinheiro de passagem do mês (fora das contas): a entrada e a saída
   const repasses = [
@@ -376,6 +422,87 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     );
   };
 
+  // Uma conta em "Pede atenção": a marca, o nome, quando venceu, o valor e o "Paguei" (marca como paga, como o círculo)
+  const linhaAtencao = (l: LinhaConta) => {
+    const venceu = l.data! < hoje;
+    const qd = <span className={venceu ? "neg" : "vence-hoje"}>{venceu ? `venceu dia\u00a0${Number(l.data!.slice(8, 10))}` : "vence hoje"}</span>;
+    const rotulo = l.tipo === "fatura" ? `Marcar a ${minusc(l.nome)} como paga` : `Marcar ${l.nome} como paga`;
+    return (
+      <div className="at-l" key={`at-${l.chave}`}>
+        <span className="at-ic"><MarcaIcon nome={l.nome} cat={l.cat} size={32} /></span>
+        <span className="at-t"><b>{l.nome}</b><small>{l.sub ? <>{l.sub} · </> : null}{qd}</small></span>
+        <span className="at-dir">
+          <b className="at-v num"><V v={l.valor} /></b>
+          {l.tipo === "rec" ? (
+            <form action={toggleRecurringAction}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="month" value={m.key} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
+          ) : l.tipo === "fatura" ? (
+            <form action={toggleFaturaAction}><input type="hidden" name="month" value={m.key} /><input type="hidden" name="cartao" value={l.cartao} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
+          ) : (
+            <form action={toggleBillAction}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
+          )}
+        </span>
+      </div>
+    );
+  };
+
+  // a frase embaixo do "Hoje dá para gastar": o porquê do número, numa linha
+  const frase: ReactNode =
+    livre < -0.004 ? "Sem folga até o fim do mês."
+    : passouHoje > 0 ? <>Você passou <b><V v={passouHoje} /></b> do valor de hoje.</>
+    : hojeM.entra != null && aperto ? (
+        aperto.proximoMes ? <>O dinheiro aperta até o dia {aperto.entra} do mês que vem, quando cai o próximo ganho.</>
+        : aperto.semData ? "O dinheiro aperta até cair o ganho que falta."
+        : entraValor > 0.004 ? <>O dinheiro aperta até o dia {aperto.entra}, quando entram <b><V v={entraValor} /></b>.</>
+        : <>O dinheiro aperta até o dia {aperto.entra}, quando cai o próximo ganho.</>
+      )
+    : orcHoje <= 0.004 ? "Sem folga hoje."
+    : gastoHoje > 0.004 ? <>Já saíram <b><V v={gastoHoje} /></b> hoje, de <V v={orcHoje} />.</>
+    : "Até o fim do mês, dá isso por dia.";
+
+  // tocou no "Hoje dá para gastar": de onde vem o número
+  const explicaHoje = (
+    <>
+      <div className="folha-info num">
+        <div><span className="muted">Valor de hoje</span><V v={orcHoje} /></div>
+        <div><span className="muted">Já saiu hoje</span><span>− <V v={gastoHoje} /></span></div>
+        <div><b>Hoje dá para gastar</b><b><V v={hojeDa} /></b></div>
+      </div>
+      {hojeM.entra != null && aperto ? (
+        <>
+          <p>
+            Até o dinheiro cair{aperto.proximoMes ? `, no dia ${aperto.entra} do mês que vem` : aperto.semData ? "" : `, no dia ${aperto.entra}`}, só dá para gastar o que já está na conta.
+            {" "}O valor de hoje é o que havia nela hoje cedo, já tirando as contas que vencem antes, dividido {aperto.dias === 1 ? "por 1 dia" : `pelos ${aperto.dias} dias`} até lá.
+          </p>
+          <p className="muted">O Livre no mês (<V v={livre} />) conta com dinheiro que ainda não entrou. Até ele cair, só dá para gastar o que já está na conta.</p>
+          <p className="muted">Se você paga adiantado uma conta que só vence {aperto.proximoMes || aperto.semData ? "depois de o dinheiro cair" : `no dia ${aperto.entra} ou depois`}, este valor diminui: o dinheiro sai da conta agora e sobra menos até lá. Quando o dinheiro cair, o valor sobe de novo.</p>
+        </>
+      ) : (
+        <p>O valor de hoje é o Livre no mês de hoje cedo dividido {dias === 1 ? "por 1 dia, o de hoje" : `pelos ${dias} dias que faltam em ${nomeMin}, contando hoje`}. Ele fica parado até amanhã: o que você gasta hoje sai dele.</p>
+      )}
+      {hojeM.previsto > 0.004 && <p className="muted">O gasto que já estava previsto para hoje (<V v={hojeM.previsto} />) não entra aqui: ele saiu do livre quando foi anotado.</p>}
+      <p className="muted">Amanhã a conta é feita de novo, com o que sobrar.</p>
+    </>
+  );
+
+  // tocou no "Livre no mês": a conta dele
+  const explicaLivre = (
+    <>
+      <p>É o que sobra para gastar em {nomeMin}, depois das contas e do que é para guardar.</p>
+      <div className="folha-info num">
+        <div><span className="muted">Entra no mês</span><V v={m.ganhos} /></div>
+        <div><span className="muted">Contas e gastos</span><span>− <V v={m.contas} /></span></div>
+        <div><span className="muted">{m.comeco ? "Guardado" : "Para guardar"}</span><span>− <V v={reserva} /></span></div>
+        <div><b>Livre no mês</b><b><V v={livre} /></b></div>
+      </div>
+      <p className="muted">
+        Não é o dinheiro que está no banco hoje: esta conta já inclui o que ainda vai cair{m.aReceber > 0.004 ? <> (<V v={m.aReceber} /> a receber)</> : null} e as contas que ainda vão vencer.
+        {projecao ? ` O dinheiro de verdade na conta, dia a dia, fica em “${vermelho ? "Conta do banco no vermelho" : "Saldo até o fim do mês"}”, mais abaixo. Por isso os dois números podem ser bem diferentes.` : ""}
+      </p>
+    </>
+  );
+  const parados = admin ? lembretesParados(doc) : 0;
+  const temAtencao = urgentes.length > 0 || vermelho != null || parados > 0 || fechamento != null || vr != null || achado != null || doAno.length > 0 || avisoAssin != null || assin.length > 0 || sugs.length > 0;
+
   const colunasFaixa: [string, number, ReactNode][] =
     quando === "passado"
       ? [
@@ -393,59 +520,43 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
 
   return (
     <SwipeMes prev={href(prev)} next={href(next)}>
-      <section className="cab-verde painel-cab" aria-label={nome}>
+      <section className={`cab-verde painel-cab ${ehAtual ? "heroi-d" : ""}`} aria-label={nome}>
         {topo}
         {ehAtual ? (
           <>
             {Math.abs(livre) < 100000 && <Carteira className="cv-carteira" />}
-            <div className="cv-rot">{semGanho ? "Contas e gastos" : "Livre no mês"}</div>
-            <div className={`cv-num num ${livre < 0 && !semGanho ? "neg" : ""}`}>
-              {semGanho ? (
-                <ContaNumero valor={m.contas} chave={`saiu:${m.key}`}><Grande v={m.contas} /></ContaNumero>
-              ) : vazia ? (
-                <ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero>
-              ) : (
-                /* tocou no número, a conta dele aparece (o desenho do painel não muda) */
-                <Folha titulo="Livre no mês" classeFolha="explica" className="cv-toque" gatilho={<ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero>}>
-                  <p>É o que sobra para gastar em {nomeMin}, depois das contas e do que é para guardar.</p>
-                  <div className="folha-info num">
-                    <div><span className="muted">Entra no mês</span><V v={m.ganhos} /></div>
-                    <div><span className="muted">Contas e gastos</span><span>− <V v={m.contas} /></span></div>
-                    <div><span className="muted">{m.comeco ? "Guardado" : "Para guardar"}</span><span>− <V v={reserva} /></span></div>
-                    <div><b>Livre no mês</b><b><V v={livre} /></b></div>
-                  </div>
-                  <p className="muted">
-                    Não é o dinheiro que está no banco hoje: esta conta já inclui o que ainda vai cair{m.aReceber > 0.004 ? <> (<V v={m.aReceber} /> a receber)</> : null} e as contas que ainda vão vencer.
-                    {projecao ? " O dinheiro de verdade na conta, dia a dia, fica em “Saldo até o fim do mês”, mais abaixo. Por isso os dois números podem ser bem diferentes." : ""}
-                  </p>
-                </Folha>
-              )}
-            </div>
-            {dias > 0 && (vazia || semGanho) && (
-              <div className="cv-pordia"><AbrirConversa className="cv-toque cv-convite" texto="recebi ">Anote seu primeiro ganho e eu digo quanto dá para gastar por{"\u00a0"}dia{"\u00a0"}<span aria-hidden="true">›</span></AbrirConversa></div>
-            )}
-            {dias > 0 && !vazia && !semGanho && (
-              <div className="cv-pordia num">
-                {livre < -0.004 ? "Sem folga até o fim do mês" : (
-                  <Folha titulo="De onde vem o valor por dia" classeFolha="explica" className="cv-toque" gatilho={<><V v={porDiaAgora} /> por dia <span className="cv-ate">{hojeM.entra ? `até o dinheiro cair (dia ${hojeM.entra})` : "até o fim"}</span></>}>
-                    {hojeM.entra && aperto ? (
-                      <>
-                        <p>
-                          Hoje há <b><V v={Math.max(0, aperto.disponivel)} /></b> na conta para gastar, já tirando as contas que vencem antes de o próximo dinheiro cair.
-                          {" "}Dividindo {aperto.dias === 1 ? "por 1 dia" : `pelos ${aperto.dias} dias`} {aperto.proximoMes ? `até o dinheiro cair, no dia ${aperto.entra} do mês que vem` : aperto.semData ? "até o fim do mês (o ganho que falta não tem dia marcado)" : `até o dia ${aperto.ate}, a véspera de o dinheiro cair`}, dá <b><V v={porDiaAgora} /> por dia</b>.
-                        </p>
-                        <p className="muted">O Livre no mês (<V v={livre} />) conta com dinheiro que ainda não entrou. Até ele cair, só dá para gastar o que já está na conta.</p>
-                        <p className="muted">Se você paga adiantado uma conta que só vence {aperto.proximoMes || aperto.semData ? "depois de o dinheiro cair" : `no dia ${aperto.entra} ou depois`}, este valor diminui: o dinheiro sai da conta agora e sobra menos até lá. Quando o dinheiro cair, o valor sobe de novo.</p>
-                      </>
-                    ) : (
-                      <>
-                        <p>É o Livre no mês (<b><V v={livre} /></b>) dividido {dias === 1 ? "por 1 dia, o de hoje" : `pelos ${dias} dias que faltam em ${nomeMin}, contando hoje`}: <b><V v={porDiaAgora} /> por dia</b>.</p>
-                        <p className="muted">Ele cai na hora a cada gasto que você anota e sobe quando entra um ganho.</p>
-                      </>
-                    )}
-                  </Folha>
+            {vazia || semGanho ? (
+              <>
+                <div className="cv-rot">{semGanho ? "Contas e gastos" : "Livre no mês"}</div>
+                <div className={`cv-num num ${livre < 0 && !semGanho ? "neg" : ""}`}>
+                  {semGanho ? (
+                    <ContaNumero valor={m.contas} chave={`saiu:${m.key}`}><Grande v={m.contas} /></ContaNumero>
+                  ) : (
+                    <ContaNumero valor={livre} chave={`livre:${m.key}`}><Grande v={livre} /></ContaNumero>
+                  )}
+                </div>
+                {dias > 0 && (
+                  <div className="cv-pordia"><AbrirConversa className="cv-toque cv-convite" texto="recebi ">Anote seu primeiro ganho e eu digo quanto dá para gastar por{"\u00a0"}dia{"\u00a0"}<span aria-hidden="true">›</span></AbrirConversa></div>
                 )}
-              </div>
+              </>
+            ) : (
+              <>
+                {/* o número grande é o que ainda dá para gastar hoje; tocou, a conta dele aparece */}
+                <div className="cv-rot">Hoje dá para gastar</div>
+                <div className="cv-num num">
+                  <Folha titulo="Hoje dá para gastar" classeFolha="explica" className="cv-toque" gatilho={<ContaNumero valor={hojeDa} chave={`hojeda:${hoje}`}><Grande v={hojeDa} /></ContaNumero>}>
+                    {explicaHoje}
+                  </Folha>
+                </div>
+                <div className="cv-pordia">{frase}</div>
+                {/* o livre do mês fica numa linha logo abaixo, com os dias que faltam; tocou, a conta dele */}
+                <div className="cv-livre">
+                  <Folha titulo="Livre no mês" classeFolha="explica" className="cv-toque" gatilho={<>Livre no mês <b className={`num ${livre < -0.004 ? "neg" : ""}`}><V v={livre} /></b></>}>
+                    {explicaLivre}
+                  </Folha>
+                  <span className="cv-faltam">{faltamTxt}</span>
+                </div>
+              </>
             )}
             {m.comeco && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
             <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
@@ -478,217 +589,230 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
 
       {ehAtual && comeco}
 
-      {/* no celular: a meta de guardar logo abaixo dos atalhos; tocou, abre "Guardado" */}
-      {ehAtual && (
-        <IrParaSecao alvo="mes:guardado" className="meta-topo">
-          <Anel pct={m.guardadoPrevisto > 0.004 ? guardado / m.guardadoPrevisto : guardado > 0.004 ? 1 : 0} size={44} grossura={7} cor="var(--accent)" />
-          <span className="mt-txt">
-            <b>{!m.comeco && m.guardadoPrevisto > 0.004 ? `Meta de guardar (${pct(s.metaGuardar)})` : "Guardado"}</b>
-            <span className="num">
-              {!m.comeco && m.guardadoPrevisto > 0.004 ? <><strong><V v={guardado} /></strong> de <V v={m.guardadoPrevisto} /></> : <><strong><V v={guardado} /></strong>{m.comeco ? " · primeiro mês no app" : " · sem meta este mês"}</>}
-            </span>
-          </span>
-          <IconChevR />
-        </IrParaSecao>
-      )}
+      {ehAtual && <BadgeApp n={contasDoBadge(c, hoje)} />}
 
-      {ehAtual && (
+      {/* Pede atenção: o que pede uma ação agora (conta vencida, conta do banco no vermelho, perguntas e sugestões), num cartão só */}
+      {ehAtual && temAtencao && (
         <>
-          <BadgeApp n={contasDoBadge(c, hoje)} />
-          {admin && lembretesParados(doc) > 0 && (
-            <Link href="/ajustes" className="aviso-ajuste">
-              <span><b>Os lembretes estão parados</b><span className="sub">Há {lembretesParados(doc)} horas o agendador não roda. Confira a Vercel e o GitHub.</span></span>
-              <IconChevR />
-            </Link>
-          )}
-          {admin && precisaAjuste(doc) && (
-            <Link href="/ajuste" className="aviso-ajuste">
-              <span><b>Ajuste dos meses pronto para revisar</b><span className="sub">Os ganhos e as contas passam para o mês em que caem.</span></span>
-              <IconChevR />
-            </Link>
-          )}
-          {fechamento && (
-            <section className="fechar-linha" aria-label={`Fechar ${MES(monthLabel(fechamento.mes)).toLowerCase()}`}>
-              <p>
-                <b>{MES(monthLabel(fechamento.mes))} acabou com <V v={fechamento.valor} /> de livre.</b>{" "}
-                <span className="muted">O que aconteceu com esse dinheiro?</span>
-              </p>
-              <div className="fl-botoes">
-                <form action={fecharMesAction}>
-                  <input type="hidden" name="mes" value={fechamento.mes} />
-                  <input type="hidden" name="modo" value="gasto" />
-                  <button className="btn small primary">Gastei sem anotar</button>
-                </form>
-                <form action={fecharMesAction}>
-                  <input type="hidden" name="mes" value={fechamento.mes} />
-                  <input type="hidden" name="modo" value="sobra" />
-                  <button className="btn small">Passou para {nomeMin}</button>
-                </form>
-                <form action={fecharMesAction}>
-                  <input type="hidden" name="mes" value={fechamento.mes} />
-                  <input type="hidden" name="modo" value="certo" />
-                  <button className="btn-texto">Está certo assim</button>
-                </form>
-              </div>
-            </section>
-          )}
-          <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={ehAtual ? await linkDoAtalhoComprovante() : null} />
-          {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
-          {achado && (
-            <div className="sug eco">
-              <span className="eco-ic" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></svg>
-              </span>
-              <div className="grow">
-                <b>Achei <V v={achado.total} /> em {monthName(achado.mes).toLowerCase()}</b>
-                <span className="sub">{fraseDoAchado(achado).replace(/R\$ /g, "R$\u00a0")}. Dinheiro que dá para não pagar.</span>
-                <div className="sug-botoes">
-                  <Folha titulo="Como evitar" className="btn small primary" gatilho={<>Como evitar</>}>
-                    <div className="eco-dicas">
-                      {achado.grupos.map((g) => (
-                        <div className="eco-dica" key={g.tipo}>
-                          <b>{g.rotulo}: <V v={g.valor} /></b>
-                          <p>{COMO_EVITAR[g.tipo]}</p>
-                        </div>
-                      ))}
-                      <p className="small muted">Achei nos gastos que você anotou e nos extratos. O total do ano fica no Resumo.</p>
-                    </div>
-                  </Folha>
-                  <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={chaveDoAchado(achado.mes)} /><button className="btn small">Dispensar</button></form>
+          <h2 className="grupo-tit">Pede atenção</h2>
+          <section className="atencao-d" aria-label="Pede atenção">
+            {urgentes.slice(0, 3).map(linhaAtencao)}
+            {urgentes.length > 3 && (
+              <IrParaSecao alvo="mes:contas" className="at-l at-mais">
+                <span className="at-t"><b>Mais {urgentes.length - 3} {urgentes.length - 3 === 1 ? "conta" : "contas"} para pagar</b><small>estão em Contas, logo abaixo</small></span>
+                <IconChevR />
+              </IrParaSecao>
+            )}
+            {vermelho && projecao && (
+              <Folha
+                titulo="Saldo até o fim do mês"
+                className="at-l at-toque"
+                gatilho={
+                  <>
+                    <span className="at-ic at-ic-neg">{IC.queda}</span>
+                    <span className="at-t"><b>{vermelho.jaHoje ? "Conta do banco no vermelho" : "A conta do banco vai ficar no vermelho"}</b><small>{vermelho.jaHoje ? "de hoje" : `do dia\u00a0${vermelho.de}`} {vermelho.ate ? `até o dia\u00a0${vermelho.ate}` : "até o fim do mês"}</small></span>
+                    <span className="at-dir"><b className="at-v num neg"><V v={vermelho.valor} /></b><IconChevR /></span>
+                  </>
+                }
+              >
+                <div className="sl-graf"><SaldoDias p={projecao} /></div>
+                <p className="sl-explica">
+                  É o dinheiro na conta do banco, dia a dia, se você pagar as contas e gastar o valor de cada dia. Parte do saldo conferido em {ddmm(new Date(projecao.conferidoEm).toLocaleDateString("sv-SE", { timeZone: TIMEZONE }))}.
+                  {" "}No pior dia fica em <V v={vermelho.valor} />. O Livre no mês é outra conta: o que entra no mês menos as contas e o que é para guardar.
+                  {livre > 0.004 ? " Se a conta fica abaixo de zero com Livre sobrando, há menos dinheiro no banco do que o anotado aqui, ou um ganho cai depois das contas: confira o saldo de novo." : ""}
+                </p>
+              </Folha>
+            )}
+            {parados > 0 && (
+              <Link href="/ajustes" className="at-l at-toque">
+                <span className="at-ic">{IC.sino}</span>
+                <span className="at-t"><b>Os lembretes estão parados</b><small>Há {parados} horas o agendador não roda. Confira a Vercel e o GitHub.</small></span>
+                <IconChevR />
+              </Link>
+            )}
+            {fechamento && (
+              <section className="fechar-linha" aria-label={`Fechar ${MES(monthLabel(fechamento.mes)).toLowerCase()}`}>
+                <p>
+                  <b>{MES(monthLabel(fechamento.mes))} acabou com <V v={fechamento.valor} /> de livre.</b>{" "}
+                  <span className="muted">O que aconteceu com esse dinheiro?</span>
+                </p>
+                <div className="fl-botoes">
+                  <form action={fecharMesAction}>
+                    <input type="hidden" name="mes" value={fechamento.mes} />
+                    <input type="hidden" name="modo" value="gasto" />
+                    <button className="btn small primary">Gastei sem anotar</button>
+                  </form>
+                  <form action={fecharMesAction}>
+                    <input type="hidden" name="mes" value={fechamento.mes} />
+                    <input type="hidden" name="modo" value="sobra" />
+                    <button className="btn small">Passou para {nomeMin}</button>
+                  </form>
+                  <form action={fecharMesAction}>
+                    <input type="hidden" name="mes" value={fechamento.mes} />
+                    <input type="hidden" name="modo" value="certo" />
+                    <button className="btn-texto">Está certo assim</button>
+                  </form>
                 </div>
-              </div>
-            </div>
-          )}
-          {doAno.length > 0 && (
-            <div className="sug ano">
-              <MarcaIcon nome={doAno[0].r.conta} cat={doAno[0].r.categoria ?? categorizarCom(doAno[0].r.conta, cats.regras)} size={34} />
-              <div className="grow">
-                <b>{doAno[0].r.conta} chega em {doAno[0].r.dia ? `${doAno[0].data.slice(8, 10)}/${doAno[0].data.slice(5, 7)}` : monthName(doAno[0].mes).toLowerCase()}: <V v={doAno[0].r.valor} /></b>
-                <span className="sub">
-                  {doAno[0].faltam > 1 ? <>Separando <V v={doAno[0].guardarAteLa} /> por mês até lá, o mês do vencimento não aperta.</> : <>Já entra nas contas do mês que vem.</>}
-                  {doAno.length > 1 && <> Depois vem {doAno.slice(1).map((x) => x.r.conta).join(" e ")}.</>}
+              </section>
+            )}
+            {vr && <VrConfirmar valor={vr.valor} dia={vr.dia} />}
+            {achado && (
+              <div className="sug eco">
+                <span className="eco-ic" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></svg>
                 </span>
-                <div className="sug-botoes">
-                  <Link href="/contas" className="btn small">Ver as do ano</Link>
-                </div>
-              </div>
-            </div>
-          )}
-          {avisoAssin && (
-            <div className="sug assin-aviso">
-              <MarcaIcon nome={avisoAssin.a.nome} cat={avisoAssin.a.cat} size={34} />
-              <div className="grow">
-                {avisoAssin.tipo === "repetida" ? (
-                  <>
-                    <b>{avisoAssin.a.nome} veio 2 vezes na fatura</b>
-                    <span className="sub">Duas cobranças de <V v={avisoAssin.a.valor} /> em poucos dias. Se for erro, peça o estorno no app do cartão.</span>
-                  </>
-                ) : (
-                  <>
-                    <b>{avisoAssin.a.nome} subiu: <V v={avisoAssin.a.antes ?? 0} /> → <V v={avisoAssin.a.valor} /></b>
-                    <span className="sub">São <V v={(avisoAssin.a.valor - (avisoAssin.a.antes ?? 0)) * 12} /> a mais no ano. Ainda vale a pena?</span>
-                  </>
-                )}
-                <div className="sug-botoes">
-                  <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">{avisoAssin.tipo === "repetida" ? "Já vi" : "Ainda vale"}</button></form>
-                  {avisoAssin.tipo === "subiu" && avisoAssin.a.origem === "cartao" && (
-                    <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.a.chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={avisoAssin.a.valor} /><button className="btn small">Cancelei</button></form>
-                  )}
-                  <Link href="/contas" className="btn small">Ver assinaturas</Link>
-                </div>
-              </div>
-            </div>
-          )}
-          {assin.length > 0 && (
-            <div className="sug assin">
-              <span className="assin-logos" aria-hidden="true">
-                {assin.slice(0, 3).map((a) => <MarcaIcon key={a.chave} nome={a.nome} cat={a.cat} size={34} />)}
-              </span>
-              <div className="grow">
-                <b>{assin.length === 1 ? `${assin[0].nome} se repete todo mês no cartão` : `${assin.length} assinaturas no cartão`}</b>
-                <span className="sub"><V v={totalAssin} /> por mês. {assin.length === 1 ? "Ainda usa?" : "Ainda usa todas?"}</span>
-                <div className="sug-botoes">
-                  {assin.length === 1 ? (
-                    <>
-                      <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">Ainda uso</button></form>
-                      <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={assin[0].valor} /><button className="btn small">Cancelei</button></form>
-                    </>
-                  ) : (
-                    <Folha titulo="Assinaturas no cartão" className="btn small primary" gatilho={<>Ver uma por uma</>}>
-                      <div className="assin-lista">
-                        {assin.map((a) => (
-                          <div className="assin-l" key={a.chave}>
-                            <MarcaIcon nome={a.nome} cat={a.cat} size={36} />
-                            <span className="sl-n">{a.nome}<small>apareceu em {a.meses} faturas</small></span>
-                            <b className="sl-v num"><V v={a.valor} /></b>
-                            <div className="assin-bt">
-                              <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small">Ainda uso</button></form>
-                              <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={a.valor} /><button className="btn small">Cancelei</button></form>
-                            </div>
+                <div className="grow">
+                  <b>Achei <V v={achado.total} /> em {monthName(achado.mes).toLowerCase()}</b>
+                  <span className="sub">{fraseDoAchado(achado).replace(/R\$ /g, "R$\u00a0")}. Dinheiro que dá para não pagar.</span>
+                  <div className="sug-botoes">
+                    <Folha titulo="Como evitar" className="btn small primary" gatilho={<>Como evitar</>}>
+                      <div className="eco-dicas">
+                        {achado.grupos.map((g) => (
+                          <div className="eco-dica" key={g.tipo}>
+                            <b>{g.rotulo}: <V v={g.valor} /></b>
+                            <p>{COMO_EVITAR[g.tipo]}</p>
                           </div>
                         ))}
+                        <p className="small muted">Achei nos gastos que você anotou e nos extratos. O total do ano fica no Resumo.</p>
                       </div>
-                      <p className="small muted" style={{ margin: "12px 0 0" }}>O que você cancelar some daqui. Se voltar a aparecer na fatura, eu pergunto de novo.</p>
                     </Folha>
+                    <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={chaveDoAchado(achado.mes)} /><button className="btn small">Dispensar</button></form>
+                  </div>
+                </div>
+              </div>
+            )}
+            {doAno.length > 0 && (
+              <div className="sug ano">
+                <MarcaIcon nome={doAno[0].r.conta} cat={doAno[0].r.categoria ?? categorizarCom(doAno[0].r.conta, cats.regras)} size={34} />
+                <div className="grow">
+                  <b>{doAno[0].r.conta} chega em {doAno[0].r.dia ? `${doAno[0].data.slice(8, 10)}/${doAno[0].data.slice(5, 7)}` : monthName(doAno[0].mes).toLowerCase()}: <V v={doAno[0].r.valor} /></b>
+                  <span className="sub">
+                    {doAno[0].faltam > 1 ? <>Separando <V v={doAno[0].guardarAteLa} /> por mês até lá, o mês do vencimento não aperta.</> : <>Já entra nas contas do mês que vem.</>}
+                    {doAno.length > 1 && <> Depois vem {doAno.slice(1).map((x) => x.r.conta).join(" e ")}.</>}
+                  </span>
+                  <div className="sug-botoes">
+                    <Link href="/contas" className="btn small">Ver as do ano</Link>
+                  </div>
+                </div>
+              </div>
+            )}
+            {avisoAssin && (
+              <div className="sug assin-aviso">
+                <MarcaIcon nome={avisoAssin.a.nome} cat={avisoAssin.a.cat} size={34} />
+                <div className="grow">
+                  {avisoAssin.tipo === "repetida" ? (
+                    <>
+                      <b>{avisoAssin.a.nome} veio 2 vezes na fatura</b>
+                      <span className="sub">Duas cobranças de <V v={avisoAssin.a.valor} /> em poucos dias. Se for erro, peça o estorno no app do cartão.</span>
+                    </>
+                  ) : (
+                    <>
+                      <b>{avisoAssin.a.nome} subiu: <V v={avisoAssin.a.antes ?? 0} /> → <V v={avisoAssin.a.valor} /></b>
+                      <span className="sub">São <V v={(avisoAssin.a.valor - (avisoAssin.a.antes ?? 0)) * 12} /> a mais no ano. Ainda vale a pena?</span>
+                    </>
+                  )}
+                  <div className="sug-botoes">
+                    <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">{avisoAssin.tipo === "repetida" ? "Já vi" : "Ainda vale"}</button></form>
+                    {avisoAssin.tipo === "subiu" && avisoAssin.a.origem === "cartao" && (
+                      <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={avisoAssin.a.chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={avisoAssin.a.valor} /><button className="btn small">Cancelei</button></form>
+                    )}
+                    <Link href="/contas" className="btn small">Ver assinaturas</Link>
+                  </div>
+                </div>
+              </div>
+            )}
+            {assin.length > 0 && (
+              <div className="sug assin">
+                <span className="assin-logos" aria-hidden="true">
+                  {assin.slice(0, 3).map((a) => <MarcaIcon key={a.chave} nome={a.nome} cat={a.cat} size={34} />)}
+                </span>
+                <div className="grow">
+                  <b>{assin.length === 1 ? `${assin[0].nome} se repete todo mês no cartão` : `${assin.length} assinaturas no cartão`}</b>
+                  <span className="sub"><V v={totalAssin} /> por mês. {assin.length === 1 ? "Ainda usa?" : "Ainda usa todas?"}</span>
+                  <div className="sug-botoes">
+                    {assin.length === 1 ? (
+                      <>
+                        <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="uso" /><button className="btn small primary">Ainda uso</button></form>
+                        <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={assin[0].chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={assin[0].valor} /><button className="btn small">Cancelei</button></form>
+                      </>
+                    ) : (
+                      <Folha titulo="Assinaturas no cartão" className="btn small primary" gatilho={<>Ver uma por uma</>}>
+                        <div className="assin-lista">
+                          {assin.map((a) => (
+                            <div className="assin-l" key={a.chave}>
+                              <MarcaIcon nome={a.nome} cat={a.cat} size={36} />
+                              <span className="sl-n">{a.nome}<small>apareceu em {a.meses} faturas</small></span>
+                              <b className="sl-v num"><V v={a.valor} /></b>
+                              <div className="assin-bt">
+                                <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="uso" /><button className="btn small">Ainda uso</button></form>
+                                <form action={responderAssinaturaAction}><input type="hidden" name="chave" value={a.chave} /><input type="hidden" name="status" value="cancelei" /><input type="hidden" name="valor" value={a.valor} /><button className="btn small">Cancelei</button></form>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="small muted" style={{ margin: "12px 0 0" }}>O que você cancelar some daqui. Se voltar a aparecer na fatura, eu pergunto de novo.</p>
+                      </Folha>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+            {sugs.map((sg) => (
+              <div className="sug" key={sg.chave}>
+                <CatIcon cat={sg.categoria} />
+                <div className="grow">
+                  {sg.tipo === "fixa" ? (
+                    <>
+                      <b>{sg.nome} apareceu {sg.meses} meses seguidos</b>
+                      <span className="sub"><V v={sg.valor} />{sg.dia ? ` por volta do dia ${sg.dia}` : ""}. Virar conta fixa?</span>
+                      <div className="sug-botoes">
+                        <form action={virarFixaAction}>
+                          <input type="hidden" name="conta" value={sg.nome} />
+                          <input type="hidden" name="valor" value={String(sg.valor).replace(".", ",")} />
+                          <input type="hidden" name="dia" value={sg.dia ?? ""} />
+                          <input type="hidden" name="categoria" value={sg.categoria} />
+                          <input type="hidden" name="chave" value={sg.chave} />
+                          <button className="btn small primary">Virar conta fixa</button>
+                        </form>
+                        <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={sg.chave} /><button className="btn small">Agora não</button></form>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <b>{sg.categoria}: <V v={sg.total} /> este mês</b>
+                      <span className="sub">A média é <V v={sg.media} />. Pôr um limite? O app avisa em 80% e quando passar.</span>
+                      <div className="sug-botoes">
+                        <Folha titulo={`Limite para ${sg.categoria}`} className="btn small primary" gatilho={<>Pôr limite</>}>
+                          <form action={saveLimiteAction} className="stack">
+                            <input type="hidden" name="categoria" value={sg.categoria} />
+                            <label className="field"><span>Limite por mês</span><input className="input" name="limite" inputMode="decimal" defaultValue={String(Math.ceil((sg.media * 1.2) / 10) * 10)} /></label>
+                            <button className="btn primary">Salvar limite</button>
+                          </form>
+                        </Folha>
+                        <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={sg.chave} /><button className="btn small">Não</button></form>
+                      </div>
+                    </>
                   )}
                 </div>
               </div>
-            </div>
-          )}
-          {sugs.map((sg) => (
-            <div className="sug" key={sg.chave}>
-              <CatIcon cat={sg.categoria} />
-              <div className="grow">
-                {sg.tipo === "fixa" ? (
-                  <>
-                    <b>{sg.nome} apareceu {sg.meses} meses seguidos</b>
-                    <span className="sub"><V v={sg.valor} />{sg.dia ? ` por volta do dia ${sg.dia}` : ""}. Virar conta fixa?</span>
-                    <div className="sug-botoes">
-                      <form action={virarFixaAction}>
-                        <input type="hidden" name="conta" value={sg.nome} />
-                        <input type="hidden" name="valor" value={String(sg.valor).replace(".", ",")} />
-                        <input type="hidden" name="dia" value={sg.dia ?? ""} />
-                        <input type="hidden" name="categoria" value={sg.categoria} />
-                        <input type="hidden" name="chave" value={sg.chave} />
-                        <button className="btn small primary">Virar conta fixa</button>
-                      </form>
-                      <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={sg.chave} /><button className="btn small">Agora não</button></form>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <b>{sg.categoria}: <V v={sg.total} /> este mês</b>
-                    <span className="sub">A média é <V v={sg.media} />. Pôr um limite? O app avisa em 80% e quando passar.</span>
-                    <div className="sug-botoes">
-                      <Folha titulo={`Limite para ${sg.categoria}`} className="btn small primary" gatilho={<>Pôr limite</>}>
-                        <form action={saveLimiteAction} className="stack">
-                          <input type="hidden" name="categoria" value={sg.categoria} />
-                          <label className="field"><span>Limite por mês</span><input className="input" name="limite" inputMode="decimal" defaultValue={String(Math.ceil((sg.media * 1.2) / 10) * 10)} /></label>
-                          <button className="btn primary">Salvar limite</button>
-                        </form>
-                      </Folha>
-                      <form action={ignorarSugestaoAction}><input type="hidden" name="chave" value={sg.chave} /><button className="btn small">Não</button></form>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
+            ))}
+          </section>
         </>
       )}
 
-      <div className="secoes painel-secoes">
+      <h2 className="grupo-tit">{nome}</h2>
+      <div className="secoes painel-secoes mes-d">
         <div className="pcol pcol-a">
         {/* Contas */}
         <Secao
           className={`o-2 contas-cel ${linhas.length > naPrevia.size ? "so-previa" : ""}`}
           fixaNoPc
-          abertaNoCelular={ehAtual}
+          icone={IC.contas}
           id="mes:contas"
           titulo="Contas"
           sub={
             abertas.length
-              ? <>{abertas.length} para pagar{vencidas ? <span className="neg"> · {vencidas} {vencidas === 1 ? "vencida" : "vencidas"}</span> : abertas[0].data ? <span className="prox"> · próxima {ddmm(abertas[0].data)}</span> : ""}</>
+              ? <>{abertas.length} a pagar{vencidas ? <>, <span className="neg">{vencidas} {vencidas === 1 ? "vencida" : "vencidas"}</span></> : abertas[0].data ? <span className="prox"> · próxima {ddmm(abertas[0].data)}</span> : ""}</>
               : linhas.length ? "tudo pago" : "nenhuma conta"
           }
           valor={<V v={abertas.length ? somaL(abertas) : somaL(linhas)} />}
@@ -706,9 +830,10 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         </Secao>
 
         {/* Saldo na conta dia a dia (só no mês de hoje) */}
-        {projecao && (
+        {projecao && !vermelho && (
           <Secao
             className="o-3"
+            icone={IC.saldo}
             id="mes:saldo"
             titulo="Saldo até o fim do mês"
             sub={projecao.negativoEm ? <span className="neg">fica negativo dia {ddmm(projecao.negativoEm.data)}</span> : `mais apertado: ${projecao.menor.data === hoje ? "hoje" : ddmm(projecao.menor.data)}`}
@@ -729,6 +854,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           <Secao
             className="o-5"
             fixaNoPc
+            icone={IC.cartao}
             id="mes:cartao"
             titulo={infoCartoes.length > 1 ? "Cartões" : "Cartão"}
             sub={
@@ -774,7 +900,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           <div className="pcol pcol-b">
         {/* Para onde vai */}
         {m.porCategoria.length > 0 && (
-          <Secao className="o-4" fixaNoPc id="mes:categorias" titulo="Para onde vai" sub={m.porCategoria.slice(0, 3).map((g) => g.categoria).join(", ")} valor={<V v={totalCats} />}>
+          <Secao className="o-4" fixaNoPc icone={IC.vai} id="mes:categorias" titulo="Para onde vai" sub={juntarE(m.porCategoria.slice(0, 3).map((g) => g.categoria))} valor={<V v={totalCats} />}>
             {m.porCategoria.map((g) => {
               const lim = doc.limites[g.categoria];
               const r = lim ? g.total / lim : null;
@@ -822,8 +948,9 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
 
         {/* Hoje */}
         {ehAtual && (
-          <div className="sec hoje3 o-1">
+          <div className="sec hoje3 com-ic o-1">
             <AbrirConversa className="h3-toque">
+              <span className="sec-ic-d" aria-hidden="true">{IC.hoje}</span>
               <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
               <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : vazia || semGanho ? "anote um ganho" : "sem folga hoje"}</small></span>
               <span className="h2-barra"><i style={{ width: `${(semGanho ? 0 : pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 && !semGanho ? "passou" : ""} /></span>
@@ -841,6 +968,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         {ehAtual && devendo.length > 0 && (
           <Secao
             className="o-6"
+            icone={IC.deve}
             id="mes:devendo"
             titulo="Quem me deve"
             sub={devendo.map((e) => e.pessoa).slice(0, 3).join(", ")}
@@ -883,6 +1011,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         <Secao
           className="o-3"
           fixaNoPc
+          icone={IC.ganhos}
           id="mes:ganhos"
           titulo="Ganhos"
           sub={
@@ -955,11 +1084,12 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         <Secao
           className="o-6"
           fixaNoPc
+          icone={<Anel pct={m.guardadoPrevisto > 0.004 ? guardado / m.guardadoPrevisto : guardado > 0.004 ? 1 : 0} size={32} grossura={5} cor="var(--accent)" />}
           id="mes:guardado"
           titulo="Guardado"
           sub={
             <>
-              {m.comeco ? "primeiro mês no app" : m.guardadoPrevisto > 0.004 ? <>meta <V v={m.guardadoPrevisto} />{metaGuardado ? <span className={metaGuardado === "faltou" ? "neg" : ""}> · {metaGuardado}</span> : null}</> : "sem meta este mês"}
+              {m.comeco ? "primeiro mês no app" : m.guardadoPrevisto > 0.004 ? <>meta de {pct(s.metaGuardar)}: <V v={m.guardadoPrevisto} />{metaGuardado ? <span className={metaGuardado === "faltou" ? "neg" : ""}> · {metaGuardado}</span> : null}</> : "sem meta este mês"}
               {casal ? ` · casal ${pct(casal.pct)}` : ""}
             </>
           }
@@ -1000,6 +1130,13 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         </Secao>
         </div>
       </div>
+
+      {ehAtual && (
+        <div className="rodape-d">
+          {admin && precisaAjuste(doc) && <p className="rd-linha">O ajuste dos meses está pronto para revisar. <Link href="/ajuste">Revisar</Link></p>}
+          <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={await linkDoAtalhoComprovante()} />
+        </div>
+      )}
     </SwipeMes>
   );
 }

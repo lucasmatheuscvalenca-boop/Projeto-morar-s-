@@ -25,3 +25,23 @@ export function Tick({ on, label, reacao = "alivio" }: { on: boolean; label: str
     </button>
   );
 }
+
+/**
+ * O botão "Paguei" da lista "Pede atenção" (a conta vencida ou que vence hoje): marca como paga na hora e fica travado
+ * enquanto grava, como o círculo de pagar. A carinha faz cara de alívio.
+ */
+export function Paguei({ label }: { label: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      className={`paguei ${pending ? "on" : ""}`}
+      data-reage="alivio"
+      aria-label={label}
+      aria-busy={pending || undefined}
+      disabled={pending}
+      onClick={() => navigator.vibrate?.(14)}
+    >
+      {pending ? <><IconCheck /> Pago</> : "Paguei"}
+    </button>
+  );
+}

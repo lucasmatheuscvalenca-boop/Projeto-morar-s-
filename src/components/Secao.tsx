@@ -13,7 +13,7 @@ const ehPc = () => typeof window !== "undefined" && window.matchMedia(PC).matche
  * Com `fixaNoPc`, no computador ela fica sempre aberta e o título vira só cabeçalho.
  */
 export function Secao({
-  id, titulo, sub, valor, neg = false, children, className = "", fixaNoPc = false, abertaNoCelular = false,
+  id, titulo, sub, valor, neg = false, children, className = "", fixaNoPc = false, abertaNoCelular = false, icone,
 }: {
   id: string;
   titulo: ReactNode;
@@ -25,6 +25,8 @@ export function Secao({
   fixaNoPc?: boolean;
   /** começa aberta no celular (a pessoa pode fechar, e o aparelho lembra) */
   abertaNoCelular?: boolean;
+  /** o desenho redondo à esquerda do nome (no celular e no iPad em pé) */
+  icone?: ReactNode;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -48,7 +50,7 @@ export function Secao({
       ref={ref}
       data-sec={id}
       open={abertaNoCelular || undefined}
-      className={`sec ${fixaNoPc ? "fixa-pc" : ""} ${className}`}
+      className={`sec ${fixaNoPc ? "fixa-pc" : ""} ${icone ? "com-ic" : ""} ${className}`}
       onToggle={(e) => {
         if (fixaNoPc && ehPc()) return;
         try {
@@ -62,6 +64,7 @@ export function Secao({
           if (fixaNoPc && ehPc()) e.preventDefault();
         }}
       >
+        {icone ? <span className="sec-ic-d" aria-hidden="true">{icone}</span> : null}
         <span className="sec-t"><b>{titulo}</b>{sub ? <small>{sub}</small> : null}</span>
         <span className={`sec-v num ${neg ? "neg" : ""}`}>{valor}</span>
         <span className="sec-s" aria-hidden="true"><IconChevR /></span>
