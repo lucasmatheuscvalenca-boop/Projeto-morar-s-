@@ -39,6 +39,13 @@
 .at-v { font-size: 16px; font-weight: 600; white-space: nowrap; }
 .at-v.neg { color: var(--bad); }
 .at-dir form { margin: 0; }
+/* valor muito comprido (centenas de milhares) no celular: desce para baixo do título, que fica com a linha inteira
+   (sem isso o título se espremia em 4 ou 5 linhas e "vermelho" quebrava no meio) */
+@media (max-width: 699px) {
+  .at-l.at-longo { grid-template-columns: 32px minmax(0, 1fr); row-gap: 8px; }
+  .at-longo > .at-ic { grid-row: span 2; align-self: start; margin-top: 2px; }
+  .at-longo > .at-dir { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+}
 .paguei {
   position: relative; display: inline-flex; align-items: center; gap: 4px;
   min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px;

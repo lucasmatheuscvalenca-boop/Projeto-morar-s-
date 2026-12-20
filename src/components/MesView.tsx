@@ -428,13 +428,15 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     );
   };
 
+  // valor de centenas de milhares: no celular desce para baixo do título (senão o título se espreme)
+  const valorLongo = (v: number) => Math.abs(v) >= 99_999.995;
   // Uma conta em "Pede atenção": a marca, o nome, quando venceu, o valor e o "Paguei" (marca como paga, como o círculo)
   const linhaAtencao = (l: LinhaConta) => {
     const venceu = l.data! < hoje;
     const qd = <span className={venceu ? "neg" : "vence-hoje"}>{venceu ? `venceu dia\u00a0${Number(l.data!.slice(8, 10))}` : "vence hoje"}</span>;
     const rotulo = l.tipo === "fatura" ? `Marcar a ${minusc(l.nome)} como paga` : `Marcar ${l.nome} como paga`;
     return (
-      <div className="at-l" key={`at-${l.chave}`}>
+      <div className={`at-l${valorLongo(l.valor) ? " at-longo" : ""}`} key={`at-${l.chave}`}>
         <span className="at-ic"><MarcaIcon nome={l.nome} cat={l.cat} size={32} /></span>
         <span className="at-t"><b>{amarra(l.nome)}</b><small>{l.sub ? <>{l.sub} · </> : null}{qd}</small></span>
         <span className="at-dir">
@@ -621,7 +623,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             {vermelho && projecao && (
               <Folha
                 titulo="Saldo até o fim do mês"
-                className="at-l at-toque"
+                className={`at-l at-toque${valorLongo(vermelho.valor) ? " at-longo" : ""}`}
                 gatilho={
                   <>
                     <span className="at-ic at-ic-neg">{IC.queda}</span>
@@ -846,7 +848,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             icone={IC.saldo}
             id="mes:saldo"
             titulo="Saldo até o fim do mês"
-            sub={projecao.negativoEm ? <span className="neg">fica negativo dia {ddmm(projecao.negativoEm.data)}</span> : `mais apertado: ${projecao.menor.data === hoje ? "hoje" : ddmm(projecao.menor.data)}`}
+            sub={projecao.negativoEm ? <span className="neg">fica negativo dia{"\u00a0"}{ddmm(projecao.negativoEm.data)}</span> : `mais apertado:\u00a0${projecao.menor.data === hoje ? "hoje" : ddmm(projecao.menor.data)}`}
             valor={<V v={projecao.fim.saldo} />}
             neg={projecao.fim.saldo < 0}
           >
