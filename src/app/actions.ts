@@ -1397,6 +1397,7 @@ export async function apagarMesAction(f: FormData) {
     if (m) m.guardado = null;
     for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) delete d.faturasPagas[k];
     for (const k of Object.keys(d.faturasParciais ?? {})) if (k.startsWith(mes)) delete d.faturasParciais![k];
+    for (const k of Object.keys(d.faturasInformadas ?? {})) if (k.startsWith(mes)) delete d.faturasInformadas![k];
     d.mesesFechados = (d.mesesFechados ?? []).filter((x) => x !== mes);
     ops.log(d, "app", `Mês apagado: ${mes}`, undo);
   });

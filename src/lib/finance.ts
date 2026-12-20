@@ -204,6 +204,8 @@ export interface Dataset {
   faturasPagas?: Record<string, boolean>;
   /** Parte já paga das faturas que ainda não foram pagas todas. */
   faturasParciais?: Record<string, number>;
+  /** Faturas cujo total a pessoa informou, pela mesma chave. */
+  faturasInformadas?: Record<string, FaturaInformada>;
   /** As regras de categoria da pessoa ("padaria" → Mercado). */
   regras?: RegraCat[];
 }
@@ -559,6 +561,36 @@ function comparar(antes: number, agora: number): Comparacao {
 /** Conta que vale o mês inteiro (não é um gasto de um dia): conta avulsa, gasto previsto, a parte da fatura sem as compras. */
 const valeOMes = (b: Bill) => b.tipo === "Fixa" || Boolean(b.previsto) || Boolean(b.ajusteFatura);
 
+/**
+ * Contas do mês anotadas como gasto pago ("paguei o aluguel 1500", "paguei a fatura 900"), sem estarem nas contas
+ * fixas: valem o mês inteiro na média do "Para onde vai" (senão o aluguel do dia 5 pesa como se fosse de 5 dias).
+ * É a fatura paga fora do cartão cadastrado, ou o mesmo nome uma vez só neste mês e uma só no anterior (ou no seguinte),
+ * com valor parecido (até 25% de diferença). O mercado de toda semana aparece várias vezes e continua sendo do dia a dia.
+ */
+function contasAnotadasComoGasto(bills: Bill[], key: string, regras?: RegraCat[]): Set<number> {
+  const anterior = addMonths(key, -1);
+  const porNome = (k: string) => {
+    const m = new Map<string, Bill[]>();
+    for (const b of bills) {
+      if (b.month !== k || b.noCartao || !b.pago || b.tipo === "Fixa" || b.previsto || b.ajusteFatura) continue;
+      const n = fold(b.conta).trim();
+      if (n) m.set(n, [...(m.get(n) ?? []), b]);
+    }
+    return m;
+  };
+  const agora = porNome(key);
+  const vizinhos = [porNome(anterior), porNome(addMonths(key, 1))];
+  const parecido = (a: number, z: number) => a > 0 && z > 0 && Math.abs(a - z) <= 0.25 * Math.max(a, z);
+  const out = new Set<number>();
+  for (const [n, xs] of agora) {
+    for (const b of xs) if ((b.categoria || categorizarCom(b.conta, regras)) === "Fatura do cartão") out.add(b.id);
+    if (xs.length !== 1) continue;
+    // o primeiro mês não tem o anterior: vale o seguinte
+    if (vizinhos.some((v) => v.get(n)?.length === 1 && parecido(xs[0].valor, v.get(n)![0].valor))) out.add(xs[0].id);
+  }
+  return out;
+}
+
 function agruparCategorias(xs: { cat: string; nome: string; valor: number; cartao: boolean; fixa: boolean; dia?: number | null }[]): CategoriaMes[] {
   const map = new Map<string, CategoriaMes>();
   for (const x of xs) {
@@ -653,25 +685,33 @@ export function faturaDaCompra(
   return { primeira, ultima: addMonths(primeira, n - 1) };
 }
 
+/** Fatura cujo total a pessoa informou ("fatura de dezembro 1500"): o valor dito e quando (ISO). Pela chave de chaveFaturaPaga. */
+export type FaturaInformada = { valor: number; em: string };
+
 /**
  * As faturas desta compra cujo total a pessoa informou depois de anotá-la ("fatura de dezembro 1500"): o total é o
  * do banco, e a parte que não foi anotada compra a compra está em "Outras compras no cartão". Nelas, apagar ou mudar
- * a compra não muda a fatura nem o livre: a diferença passa para "Outras compras no cartão" (commands e actions).
+ * a compra não muda a fatura nem o livre: a diferença passa para "Outras compras no cartão" (compraNaFatura).
  * Compra anotada depois de a fatura ser informada fica fora: ela entrou somando, e apagar só desfaz a soma.
+ * A marca fica em `marcas` (desde 20/12); as de antes só tinham a linha "Outras compras", que some quando o valor
+ * informado bate com as compras, e por isso valem só enquanto ela existe.
  */
 export function faturasInformadas(
   b: Pick<Bill, "id" | "noCartao" | "month" | "dia" | "parcelas" | "cartaoId" | "createdAt" | "ajusteFatura">,
   bills: Bill[],
   cartoes: CartaoCfg[],
-): { mes: string; outras: Bill }[] {
+  marcas?: Record<string, FaturaInformada>,
+): { mes: string; chave: string; em: string; outras: Bill | null }[] {
   if (b.ajusteFatura) return [];
   const f = faturaDaCompra(b, cartoes);
-  if (!f) return [];
   const cart = cartaoDaCompra(b, cartoes);
-  const out: { mes: string; outras: Bill }[] = [];
+  if (!f || !cart) return [];
+  const out: { mes: string; chave: string; em: string; outras: Bill | null }[] = [];
   for (let k = f.primeira; k <= f.ultima; k = addMonths(k, 1)) {
-    const outras = bills.find((x) => x.id !== b.id && x.noCartao && x.ajusteFatura === k && cartaoDaCompra(x, cartoes) === cart && x.createdAt >= (b.createdAt ?? ""));
-    if (outras) out.push({ mes: k, outras });
+    const chave = chaveFaturaPaga(k, cart);
+    const outras = bills.find((x) => x.id !== b.id && x.noCartao && x.ajusteFatura === k && cartaoDaCompra(x, cartoes) === cart) ?? null;
+    const em = marcas?.[chave]?.em ?? outras?.createdAt;
+    if (em != null && em >= (b.createdAt ?? "")) out.push({ mes: k, chave, em, outras });
   }
   return out;
 }
@@ -752,6 +792,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: b.categoria || categorizarCom(b.conta, ds.regras) }));
     // sem cartão cadastrado (o jeito da planilha), a compra no cartão conta quando a fatura é paga ("paguei 650 da fatura")
     const avulsas: BillView[] = billsMonth.filter((b) => !b.noCartao);
+    const contasDoMes = contasAnotadasComoGasto(ds.bills, key, ds.regras);
     const comprasCartao = billsMonth.filter((b) => b.noCartao);
 
     // Fatura de cada cartão que vence neste mês: entra como uma conta a pagar
@@ -855,7 +896,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       saldoRepassado: sum(incomes.filter((i) => i.auto).map((i) => i.ganho)),
       porCategoria: agruparCategorias([
         ...recorrentes.map((r) => ({ cat: r.cat, nome: r.recurring.conta, valor: r.valor, cartao: false, fixa: true })),
-        ...avulsas.filter((b) => !b.fatura).map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false, fixa: valeOMes(b), dia: b.dia })),
+        ...avulsas.filter((b) => !b.fatura).map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false, fixa: valeOMes(b) || contasDoMes.has(b.id), dia: b.dia })),
         ...comprasCartao.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: true, fixa: valeOMes(b), dia: b.dia })),
       ]),
       fatura,

@@ -692,6 +692,8 @@ function faturaDoMes(it: Extract<Intent, { kind: "faturaMes" }>, d: Doc, source:
     const anotado = r2((faturasDoCartao(doCartao.filter((b) => !antigos.includes(b)), card, d.regrasCategoria).get(mes) ?? []).reduce((s, i) => s + i.valor, 0));
     const resto = r2(it.valor - anotado);
     for (const b of antigos) undo.push(...ops.deleteBill(d, b.id));
+    // a marca do valor informado fica à parte: ela segura a fatura mesmo quando bate com as compras (sem "Outras compras")
+    undo.push(...ops.setFaturaInformada(d, chaveFaturaPaga(mes, card.id), { valor: it.valor, em: new Date().toISOString() }));
     if (resto > 0.004)
       undo.push(...ops.addBill(d, {
         month: monthKeyOf(data), conta: "Outras compras no cartão", tipo: "Variável", dia: parseISO(data).d, valor: resto, pago: true, noCartao: true,

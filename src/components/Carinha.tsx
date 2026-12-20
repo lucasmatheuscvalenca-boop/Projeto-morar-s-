@@ -172,11 +172,18 @@ function rostoBase(): Rosto {
   return e ? ROSTO_DO_ESTADO[e] : "normal";
 }
 
+/** O último rosto pedido para cada carinha (a troca acontece no meio da piscada, uns instantes depois). */
+const alvo = new WeakMap<HTMLElement, Rosto>();
+
 /** Troca o rosto com uma piscada (fecha, troca com o olho fechado, abre). */
 function trocarRosto(el: HTMLElement, r: Rosto, comPiscada = true) {
-  const atual = (el.dataset.rosto as Rosto | undefined) ?? "normal";
+  // compara com o último pedido, não com o que já está na tela: dois pedidos seguidos (atenta e logo normal)
+  // não deixam a carinha presa no primeiro
+  const atual = alvo.get(el) ?? (el.dataset.rosto as Rosto | undefined) ?? "normal";
   if (atual === r) return;
+  alvo.set(el, r);
   const aplicar = () => {
+    if (alvo.get(el) !== r) return;
     if (r === "normal") delete el.dataset.rosto;
     else el.dataset.rosto = r;
   };

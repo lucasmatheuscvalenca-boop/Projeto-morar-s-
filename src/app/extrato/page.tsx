@@ -53,7 +53,7 @@ export default async function Extrato({ searchParams }: { searchParams: Promise<
               </>
             }
           >
-            <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} />
+            <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} informadas={ds.faturasInformadas} />
           </Folha>
         ),
       });

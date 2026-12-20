@@ -1,7 +1,7 @@
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
-import { computeAll, faturasDaPrevisao, fixoDeTodoMes, type Bill, type Computed, type Dataset, type Income, type Recurring, type Settings } from "./finance";
+import { computeAll, faturasDaPrevisao, fixoDeTodoMes, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
@@ -35,6 +35,7 @@ export function datasetOf(d: Doc): Dataset {
     settings: d.settings,
     faturasPagas: d.faturasPagas,
     faturasParciais: d.faturasParciais ?? {},
+    faturasInformadas: d.faturasInformadas ?? {},
     regras: d.regrasCategoria ?? [],
   };
 }
@@ -241,6 +242,14 @@ export const ops = {
     else delete d.faturasParciais[chave];
     return [{ op: "setFaturaParcial", chave, valor: prev }];
   },
+  /** O total que a pessoa informou de uma fatura (nulo apaga a marca). */
+  setFaturaInformada(d: Doc, chave: string, valor: FaturaInformada | null): UndoOp[] {
+    d.faturasInformadas ??= {};
+    const prev = d.faturasInformadas[chave] ?? null;
+    if (valor) d.faturasInformadas[chave] = { valor: Math.round(valor.valor * 100) / 100, em: valor.em };
+    else delete d.faturasInformadas[chave];
+    return [{ op: "setFaturaInformada", chave, valor: prev }];
+  },
 
   /**
    * O "pago" de uma conta fixa na tela. A previsão da fatura ("Cartão de crédito 650") com a fatura de verdade em aberto
@@ -365,6 +374,7 @@ export const ops = {
     d.conversa = [];
     d.faturasPagas = {};
     d.faturasParciais = {};
+    d.faturasInformadas = {};
     d.sugestoesIgnoradas = [];
     d.atividade = { dias: {} };
     d.settings.cartao = null;
@@ -447,6 +457,9 @@ export const ops = {
         return;
       case "setFaturaParcial":
         ops.setFaturaParcial(d, op.chave, op.valor);
+        return;
+      case "setFaturaInformada":
+        ops.setFaturaInformada(d, op.chave, op.valor);
         return;
       case "setSaldos": {
         d.saldos = op.value;

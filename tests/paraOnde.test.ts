@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { computeAll, DEFAULT_SETTINGS, type Dataset } from "../src/lib/finance";
 import { mediaPorMes, mesParaOnde, paraOnde } from "../src/lib/paraOnde";
 
 const nov = { key: "2026-11", cats: { Casa: 1000, Mercado: 800, Transporte: 300, Lazer: 200, "Saúde": 100, Outros: 100 } };
@@ -105,4 +106,27 @@ test("um mês do app: o que vale o mês inteiro, o dia a dia, o agendado e o pri
   assert.equal(Math.round(media.Mercado), 580, "400 em 21 dias anotados ≈ 580 por mês");
   // mês fechado e que não é o primeiro: o mês inteiro, sem peso
   assert.deepEqual(mesParaOnde(novApp, "2026-12-10"), { key: "2026-11", cats: { Casa: 1500, Mercado: 300 }, doDia: { Mercado: 300 } });
+});
+
+test("aluguel anotado como gasto pago todo mês (sem estar nas contas fixas): a média fica no valor do aluguel", () => {
+  // dados inventados: "paguei o aluguel 1500" todo dia 5 e o mercado da semana, de outubro a dezembro
+  let id = 0;
+  const gasto = (month: string, dia: number, conta: string, valor: number, categoria?: string) => ({
+    id: ++id, month, conta, tipo: "Variável" as const, dia, valor, pago: true, noCartao: false, origem: "app", createdAt: `${month}-0${Math.min(dia, 9)}T12:00:00.000Z`, ...(categoria ? { categoria } : {}),
+  });
+  const bills = ["2026-10", "2026-11", "2026-12"].flatMap((m) => [gasto(m, 5, "Aluguel", 1500, "Casa"), gasto(m, 5, "Mercado", 80, "Mercado"), gasto(m, 12, "Mercado", 60, "Mercado")]);
+  const ds = {
+    months: ["2026-10", "2026-11", "2026-12"].map((key) => ({ key, guardado: null })), incomes: [], recurring: [], recurringPaid: [], holidays: [], bills,
+    settings: { ...DEFAULT_SETTINGS, comecoEm: "2026-10-01" },
+  } as unknown as Dataset;
+  for (const hoje of ["2026-12-05", "2026-12-31"]) {
+    const c = computeAll(ds, hoje);
+    const meses = c.months.filter((m) => m.key <= hoje.slice(0, 7));
+    const media = mediaPorMes(meses.map((m, i) => mesParaOnde(m, hoje, i === 0)));
+    assert.equal(Math.round(media.Casa), 1500, `em ${hoje} o aluguel não vira "aluguel de 6 vezes"`);
+  }
+  // o mercado, que aparece mais de uma vez no mês, continua do dia a dia
+  const dez = computeAll(ds, "2026-12-31").months.find((m) => m.key === "2026-12")!;
+  assert.ok(dez.porCategoria.find((g) => g.categoria === "Mercado")!.itens.every((i) => !i.fixa));
+  assert.ok(dez.porCategoria.find((g) => g.categoria === "Casa")!.itens.every((i) => i.fixa));
 });

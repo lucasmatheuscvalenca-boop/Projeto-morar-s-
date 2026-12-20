@@ -363,7 +363,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           <Tick on={b.pago} label={b.pago ? `Desmarcar ${b.conta}` : `Marcar ${b.conta} como paga`} />
         </form>
         <Folha titulo={b.conta} className="sl-hit" gatilho={gatilho}>
-          <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} />
+          <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} informadas={ds.faturasInformadas} />
         </Folha>
       </div>
     );
@@ -763,7 +763,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             {m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
             {m.comprasCartao.map((b) => (
               <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><MarcaIcon nome={b.conta} cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{[nomeCartao(b.cartaoId), b.dia ? `dia\u00a0${b.dia}` : "no mês", b.parcelas && b.parcelas > 1 ? `em ${b.parcelas}x` : "", faturaDeOutroMes(b)].filter(Boolean).join(" · ")}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
-                <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} />
+                <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} informadas={ds.faturasInformadas} />
               </Folha>
             ))}
           </Secao>
@@ -801,7 +801,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                     {itens.map((it) =>
                       it.b ? (
                         <Folha key={it.chave} titulo={it.b.conta} className="sl sl-hit2" gatilho={<><span className="sl-n">{it.nome}{it.sub && <small>{it.sub}</small>}</span><b className="sl-v num"><V v={it.valor} /></b></>}>
-                          <BillEdit b={it.b} cartoes={cartoes} cats={cats} bills={ds.bills} />
+                          <BillEdit b={it.b} cartoes={cartoes} cats={cats} bills={ds.bills} informadas={ds.faturasInformadas} />
                         </Folha>
                       ) : (
                         <Link key={it.chave} href="/contas" className="sl sl-hit2"><span className="sl-n">{it.nome}<small>{it.sub}</small></span><b className="sl-v num"><V v={it.valor} /></b></Link>
@@ -919,7 +919,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                   gatilho={<><span className="sl-n">{i.descricao}{sub && <small>{sub}</small>}</span><span className="sl-d" /><b className="sl-v num"><Valor texto={money(i.ganho, { dash: true })} /></b></>}
                 >
                   {!recebido && i.ganho > 0 && (
-                    <form action={receiveIncomeAction}><input type="hidden" name="id" value={i.id} /><button className="btn primary block">Marcar como recebido</button></form>
+                    <form action={receiveIncomeAction}><input type="hidden" name="id" value={i.id} /><button className="btn primary block" data-reage="ganho">Marcar como recebido</button></form>
                   )}
                   <IncomeEdit i={i} month={m.key} clt={clt} />
                 </Folha>

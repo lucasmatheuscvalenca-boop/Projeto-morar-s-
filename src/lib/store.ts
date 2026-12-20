@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import zlib from "node:zlib";
-import type { Bill, Income, MonthRow, Recurring, RecurringPaid, Settings } from "./finance";
+import type { Bill, FaturaInformada, Income, MonthRow, Recurring, RecurringPaid, Settings } from "./finance";
 import { DEFAULT_SETTINGS } from "./finance";
 import { ADMIN, COOKIE, lerSessao } from "./auth";
 import type { Meta } from "./plano";
@@ -37,6 +37,7 @@ export type UndoOp =
   | { op: "setCompromissos"; value: Compromisso[] }
   | { op: "setFaturaPaga"; chave: string; pago: boolean }
   | { op: "setFaturaParcial"; chave: string; valor: number }
+  | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
   | { op: "setSaldos"; value: ConferenciaSaldo[] };
 
 export interface ActionLog {
@@ -315,6 +316,8 @@ export interface Doc {
   faturasPagas: Record<string, boolean>;
   /** Parte da fatura já paga ("paguei 300 da fatura", "adiantei 34"), pela mesma chave de faturasPagas. */
   faturasParciais?: Record<string, number>;
+  /** Faturas cujo total a pessoa informou ("fatura de dezembro 1500"), pela mesma chave: o valor e quando. */
+  faturasInformadas?: Record<string, FaturaInformada>;
   /** Plano Morar Só: custos por mês e de uma vez só. */
   morar: MorarConfig;
   /** Conferências com o saldo do banco (as últimas). */
@@ -542,6 +545,7 @@ export function emptyDoc(): Doc {
     loginFalhas: {},
     faturasPagas: {},
     faturasParciais: {},
+    faturasInformadas: {},
     morar: { itens: [], mesesFolga: 6 },
     saldos: [],
     sugestoesIgnoradas: [],
@@ -570,6 +574,7 @@ function normalize(d: Partial<Doc> | null): Doc {
     loginFalhas: { ...(d.loginFalhas ?? {}) },
     faturasPagas: { ...(d.faturasPagas ?? {}) },
     faturasParciais: { ...(d.faturasParciais ?? {}) },
+    faturasInformadas: { ...(d.faturasInformadas ?? {}) },
     morar: { ...base.morar, ...(d.morar ?? {}), itens: Array.isArray(d.morar?.itens) ? d.morar!.itens : [] },
     saldos: Array.isArray(d.saldos) ? d.saldos : [],
     sugestoesIgnoradas: Array.isArray(d.sugestoesIgnoradas) ? d.sugestoesIgnoradas : [],

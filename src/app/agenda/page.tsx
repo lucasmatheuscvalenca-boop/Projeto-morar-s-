@@ -123,7 +123,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     <div className="a-tr cc agenda-tr ag-l entra" key={`g${r.id}`}>
       <form action={receiveIncomeAction}>
         <input type="hidden" name="id" value={r.id} />
-        <Tick on={false} label={`Marcar ${r.nome} como recebido`} />
+        <Tick on={false} label={`Marcar ${r.nome} como recebido`} reacao="ganho" />
       </form>
       <span className="ag-ic entra" aria-hidden="true">+</span>
       <span className="nome">{r.nome}<span className="sub">{r.data ? (r.data < hoje ? `era para ${quando(r.data, hoje)}` : `a receber ${quando(r.data, hoje)}`) : "a receber, sem dia"}</span></span>

@@ -6,7 +6,7 @@ import {
 import { Copiar } from "./Copiar";
 import { CodigoBoleto } from "@/components/CodigoBoleto";
 import { addMonths, monthDiff, monthName } from "@/lib/dates";
-import { faturaDaCompra, faturasInformadas, FORMAS, NOME_FORMA, STATUS_GANHO, textoDaFatura, TIPOS_GANHO, type Bill, type BillView, type CartaoCfg, type IncomeView } from "@/lib/finance";
+import { faturaDaCompra, faturasInformadas, FORMAS, NOME_FORMA, STATUS_GANHO, textoDaFatura, TIPOS_GANHO, type Bill, type BillView, type CartaoCfg, type FaturaInformada, type IncomeView } from "@/lib/finance";
 import { BotaoExcluir } from "./BotaoExcluir";
 import { categorizarCom, todasCategorias, type CatsDaPessoa } from "@/lib/categorias";
 import type { Meta } from "@/lib/plano";
@@ -129,12 +129,12 @@ function BoletoDaConta({ b }: { b: BillView }) {
   );
 }
 
-export function BillEdit({ b, cartoes = [], cats, bills }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi e saber em qual fatura cai) */ cartoes?: CartaoCfg[]; /** as categorias e regras da pessoa */ cats?: CatsDaPessoa; /** todos os lançamentos (para saber se a fatura teve o valor informado) */ bills?: Bill[] }) {
+export function BillEdit({ b, cartoes = [], cats, bills, informadas: marcas }: { b: BillView; /** os cartões cadastrados (para escolher em qual foi e saber em qual fatura cai) */ cartoes?: CartaoCfg[]; /** as categorias e regras da pessoa */ cats?: CatsDaPessoa; /** todos os lançamentos (para saber se a fatura teve o valor informado) */ bills?: Bill[]; /** as faturas cujo total a pessoa informou */ informadas?: Record<string, FaturaInformada> }) {
   // compra no cartão paga na fatura de outro mês: apagar ou mudar o valor mexe no livre daquele mês
   const f = faturaDaCompra(b, cartoes);
   const outroMes = f && (f.primeira !== b.month || f.ultima !== b.month) ? monthName(f.primeira).toLowerCase() : null;
   // a não ser na fatura cujo valor a pessoa informou: ela fica como está, e o livre também
-  const informadas = bills && f ? faturasInformadas(b, bills, cartoes) : [];
+  const informadas = bills && f ? faturasInformadas(b, bills, cartoes, marcas) : [];
   const todasInformadas = f != null && informadas.length > 0 && informadas.length === monthDiff(f.primeira, f.ultima) + 1;
   const aviso = f && outroMes && !todasInformadas
     ? `Esta compra é paga na ${textoDaFatura(f)}. Se apagar, ${f.primeira === f.ultima ? "essa fatura diminui" : "essas faturas diminuem"} e o livre de ${outroMes} muda. Apagar mesmo?`

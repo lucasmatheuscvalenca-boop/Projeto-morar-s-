@@ -151,3 +151,72 @@ test("sem fatura informada: apagar a compra muda a fatura e o livre, como antes"
     assert.equal(Math.round((depois.livre - antes.livre) * 100) / 100, 180.4);
   });
 });
+
+test("fatura informada igual às compras (sem Outras compras): apagar uma continua com o valor informado", async () => {
+  const { comUsuario, mutate } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const { mudarCompra } = await import("../src/lib/compraNaFatura");
+  const { ops } = await import("../src/lib/repo");
+  const id = await montar("Pessoa Bate", "pessoabate", false);
+  await comUsuario(id, async () => {
+    await espera();
+    const a = await runText("fatura de dezembro 575,65", { source: "app", today: HOJE });
+    assert.match(a.reply, /Bate com as compras/);
+    await espera();
+    const antes = await numeros();
+    assert.equal(antes.fatura, 575.65);
+    assert.equal(antes.outras, null, "bateu: não há Outras compras");
+    const r = await mutate((d: any) => mudarCompra(d, 2, null));
+    assert.deepEqual(r.mantidas, [{ mes: "2026-12", total: 575.65 }]);
+    const depois = await numeros();
+    assert.equal(depois.fatura, 575.65, "a fatura continua a informada");
+    assert.equal(depois.livre, antes.livre, "e o livre de dezembro não mudou");
+    assert.equal(depois.outras, 95.25);
+    // desfazer volta como estava: a compra de volta e sem Outras compras
+    await mutate((d: any) => ops.log(d, "app", "Conta apagada", r.undo));
+    await mutate((d: any) => ops.undoLast(d));
+    const desfeito = await numeros();
+    assert.equal(desfeito.outras, null);
+    assert.equal(desfeito.fatura, 575.65);
+  });
+});
+
+test("Outras compras chega a zero numa correção: a fatura informada continua segura depois", async () => {
+  const { comUsuario, mutate } = await import("../src/lib/store");
+  const { mudarCompra } = await import("../src/lib/compraNaFatura");
+  const id = await montar("Pessoa Zero", "pessoazero");
+  await comUsuario(id, async () => {
+    const antes = await numeros();
+    assert.equal(antes.outras, 924.35);
+    // o Mercado era 1.224,35: as compras anotadas fecham os 1.500 e Outras compras some
+    await mutate((d: any) => mudarCompra(d, 3, { valor: 1224.35 }));
+    const meio = await numeros();
+    assert.equal(meio.fatura, 1500);
+    assert.equal(meio.outras, null);
+    // apagar a padaria depois: a fatura continua 1.500 (antes caía para 1.404,75)
+    await mutate((d: any) => mudarCompra(d, 2, null));
+    const fim = await numeros();
+    assert.equal(fim.fatura, 1500);
+    assert.equal(fim.livre, antes.livre);
+    assert.equal(fim.outras, 95.25);
+  });
+});
+
+test("fatura informada antes de 20/12 (só a linha Outras compras): continua segura e ganha a marca", async () => {
+  const { comUsuario, mutate } = await import("../src/lib/store");
+  const { mudarCompra } = await import("../src/lib/compraNaFatura");
+  const id = await montar("Pessoa Antiga", "pessoaantiga");
+  await comUsuario(id, async () => {
+    // como ficavam os dados antes: sem a marca guardada à parte
+    await mutate((d: any) => {
+      d.faturasInformadas = {};
+    });
+    const antes = await numeros();
+    assert.equal(antes.fatura, 1500);
+    await mutate((d: any) => mudarCompra(d, 1, null));
+    const depois = await numeros();
+    assert.equal(depois.fatura, 1500);
+    assert.equal(depois.livre, antes.livre);
+    assert.deepEqual(Object.values((depois.doc as any).faturasInformadas ?? {}).map((m: any) => m.valor), [1500]);
+  });
+});
