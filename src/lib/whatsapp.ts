@@ -127,6 +127,38 @@ export function variantesBR(n: string): string[] {
   return [d];
 }
 
+/**
+ * Troca a foto do perfil do número do banqueiro no WhatsApp (o que as pessoas veem na conversa).
+ * A Meta pede três passos: abrir um envio no app, mandar a imagem e entregar o "recibo" ao perfil do número.
+ * Devolve null quando deu certo ou a frase do erro.
+ */
+export async function trocarFotoPerfil(cfg: WaEffective, foto: Buffer, mime = "image/jpeg"): Promise<string | null> {
+  if (!cfg.token || !cfg.phoneNumberId) return "O WhatsApp não está conectado.";
+  try {
+    let appId = cfg.appId;
+    if (!appId) {
+      const dbg = await graph(cfg, "debug_token", { query: { input_token: cfg.token, access_token: cfg.token }, token: "" });
+      appId = dbg?.data?.app_id ? String(dbg.data.app_id) : null;
+    }
+    if (!appId) return "Não achei o app da Meta pelo token. Preencha o App ID em “Campos avançados”.";
+    const envio = await graph(cfg, `${appId}/uploads`, { method: "POST", query: { file_name: "meu-banqueiro.jpg", file_length: String(foto.length), file_type: mime } });
+    const idEnvio = String(envio?.id ?? "");
+    if (!idEnvio.startsWith("upload:")) return "A Meta não abriu o envio da foto.";
+    const res = await fetch(`${GRAPH}/${cfg.apiVersion}/${idEnvio}`, {
+      method: "POST",
+      headers: { Authorization: `OAuth ${cfg.token}`, file_offset: "0", "Content-Type": mime },
+      body: new Uint8Array(foto),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const recibo: any = await res.json().catch(() => ({}));
+    if (!res.ok || !recibo?.h) return recibo?.error?.error_user_msg || recibo?.error?.message || "A Meta não recebeu a foto.";
+    await graph(cfg, `${cfg.phoneNumberId}/whatsapp_business_profile`, { method: "POST", body: { messaging_product: "whatsapp", profile_picture_handle: String(recibo.h) } });
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
 /** Manda uma mensagem (texto, botões, lista ou imagem). Devolve true se a Meta aceitou. */
 async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknown>, oque: string): Promise<boolean> {
   if (!cfg.token || !cfg.phoneNumberId) {

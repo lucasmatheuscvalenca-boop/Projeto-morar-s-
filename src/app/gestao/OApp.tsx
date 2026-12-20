@@ -3,7 +3,7 @@
 // do app; os formulários e o que eles gravam são os mesmos. Só a Gestão usa, e ela só abre para quem cuida do app.
 import type { ReactNode } from "react";
 import { apagarMesAction, disconnectWhatsappAction, limparErrosAction, removeAiKeyAction, removeSttAction } from "@/app/actions";
-import { AiForm, MandarResumoForm, SttForm, WhatsappForm } from "@/app/ajustes/forms";
+import { AiForm, FotoWhatsappForm, MandarResumoForm, SttForm, WhatsappForm } from "@/app/ajustes/forms";
 import { ImportForm } from "@/app/ajustes/ImportForm";
 import { Bar } from "@/components/ui";
 import type { ItemDoApp } from "@/lib/appGeral";
@@ -94,6 +94,7 @@ export async function conteudoDoApp(doc: Doc, pessoas: Usuario[], base: string):
           <span className="muted">{zapNoMes >= LIMITE_AVISOS_MES ? "O fechamento da semana parou até o mês virar. As respostas continuam normais." : `Em ${LIMITE_AVISOS_MES} o fechamento da semana para até o mês virar e as respostas continuam. Em ${LIMITE_AVISOS_MES} e em ${COTA_GRATIS.toLocaleString("pt-BR")} você recebe um aviso no celular.`}</span>
         </div>
         {waConectado && <MandarResumoForm previa={previaSemana} />}
+        {waConectado && <FotoWhatsappForm />}
       </div>
     ),
 

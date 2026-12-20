@@ -23,6 +23,11 @@ globalThis.fetch = async (u, init) => {
   if (host === "api.asaas.com") return j({ id: "chk_srv_" + process.hrtime.bigint() + "_" + ++n, link: "https://asaas.exemplo/c/" + n });
   // o Google de mentira: o código "codigo-<id>-<nome>" vira a identidade dessa pessoa inventada
   if (host === "oauth2.googleapis.com") { const m = /^codigo-(\d+)-(.+)$/.exec(new URLSearchParams(init.body).get("code") || ""); if (!m) return j({ error: "invalid_grant" }, 400); const p = { sub: m[1], name: m[2], aud: process.env.GOOGLE_CLIENT_ID, iss: "https://accounts.google.com", exp: Math.floor(Date.now() / 1000) + 600 }; return j({ id_token: "x." + Buffer.from(JSON.stringify(p)).toString("base64url") + ".y" }); }
+  // a foto do perfil do número: abrir o envio, mandar a imagem e entregar o recibo
+  if (host === "graph.facebook.com" && cam.endsWith("/debug_token")) return j({ data: { is_valid: true, app_id: "999000", expires_at: 0, granular_scopes: [] } });
+  if (host === "graph.facebook.com" && cam.endsWith("/uploads")) return j({ id: "upload:falso" + ++n });
+  if (host === "graph.facebook.com" && cam.includes("/upload:")) return j({ h: "recibo-falso" });
+  if (host === "graph.facebook.com" && cam.endsWith("/whatsapp_business_profile")) return j({ success: true });
   if (host === "graph.facebook.com") return j({ messages: [{ id: "wamid.falso" + ++n }] });
   if (host === "api.groq.com" || host === "api.openai.com") return j({ text: "gastei 10 no teste de audio" });
   if (host === "api.anthropic.com") return j({ type: "error", error: { type: "authentication_error", message: "falso" } }, 401);

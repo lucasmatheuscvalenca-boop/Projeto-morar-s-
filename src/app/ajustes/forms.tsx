@@ -1,7 +1,7 @@
 "use client";
 import { criarCupomAction, pixAutoAction, renovacaoAction, salvarAsaasAction, salvarVendaAction } from "@/app/acesso-actions";
 import { useActionState, useEffect, useState } from "react";
-import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
+import { connectWhatsappAction, criarPessoaAction, mandarResumoSemanaAction, trocarFotoWhatsappAction, sairDosOutrosAction, salvarWhatsappPessoaAction, redefinirSenhaPessoaAction, saveAiAction, saveSttAction, trocarMinhaSenhaAction } from "@/app/actions";
 
 export function WhatsappForm({ numero, conectado }: { numero: string; conectado: boolean }) {
   const [state, action, pending] = useActionState(connectWhatsappAction, undefined);
@@ -168,6 +168,25 @@ export function MandarResumoForm({ previa }: { previa: { legenda: string } | nul
       )}
       <button className="btn small" disabled={pending}>{pending ? "Mandando…" : "Mandar o fechamento da semana agora"}</button>
       {state?.texto && <div className="small muted">{state.texto}</div>}
+    </form>
+  );
+}
+
+/** Gestão → O app → WhatsApp: põe o logo atual na foto do perfil do número do banqueiro. */
+export function FotoWhatsappForm() {
+  const [state, action, pending] = useActionState(trocarFotoWhatsappAction, undefined);
+  return (
+    <form
+      action={action}
+      className="row"
+      style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}
+      onSubmit={(e) => {
+        if (!confirm("Trocar a foto do WhatsApp do banqueiro por este logo? Todo mundo que conversa com ele passa a ver a foto nova.")) e.preventDefault();
+      }}
+    >
+      <img src="/marca/whatsapp-perfil.jpg?v=1" alt="O logo que vai na foto" width={44} height={44} style={{ borderRadius: "50%", flex: "none" }} />
+      <button className="btn small" disabled={pending}>{pending ? "Trocando…" : "Pôr o logo na foto do WhatsApp"}</button>
+      {state?.texto && <div className="small muted" style={{ flexBasis: "100%" }}>{state.texto}</div>}
     </form>
   );
 }
