@@ -10,6 +10,7 @@
 //  - VAZA: o fundo de trás da linha que desliza (o "Apagar" vermelho) aparecendo com a linha parada
 //  - SOZINHA: a última linha de um bloco ficou com um pedaço de 1 ou 2 letras (o "8" de "dia 8" descendo sozinho)
 //  - PALAVRA: a última linha de um texto de 3 palavras ou mais ficou com uma palavra só (o "dia ›" do convite, 19/12)
+//  - CODIGO: pedaço de código aparecendo na tela ("cai na\u00a0conta", "undefined", "NaN", "[object Object]", 20/12)
 // Devolve uma lista de achados { tipo, a, b?, detalhe }.
 module.exports = function colisoes(seletorRaiz) {
   const achados = [];
@@ -261,5 +262,20 @@ module.exports = function colisoes(seletorRaiz) {
     const sobra = Math.max(qf.top - qa.top, qa.bottom - qf.bottom);
     if (sobra > 0.5) achados.push({ tipo: 'VAZA', a: `${nome(row)} "${(f.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24)}"`, detalhe: `o fundo de trás aparece ${sobra.toFixed(1)}px`, onde: onde(R(qa), R(qf)) });
   });
+  // 6) CODIGO: texto que deveria ter virado espaço, número ou nome e apareceu cru para a pessoa (20/12: o "\u00a0"
+  //    escrito direto no meio do texto da tela, onde ele não vira espaço)
+  const cru = /\\u[0-9a-fA-F]{4}|\bundefined\b|\bNaN\b|\[object Object\]/;
+  const andar = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  const jaCru = new Set();
+  for (let n = andar.nextNode(); n; n = andar.nextNode()) {
+    const t = n.nodeValue || '';
+    const m = t.match(cru);
+    const el = n.parentElement;
+    if (!m || !el || el.closest('script, style, noscript, textarea, code, pre') || !vis(el)) continue;
+    const k = `${nome(el)}|${m[0]}`;
+    if (jaCru.has(k)) continue;
+    jaCru.add(k);
+    achados.push({ tipo: 'CODIGO', a: `${nome(el)} "${t.trim().slice(0, 40)}"`, detalhe: `"${m[0]}" aparecendo na tela`, onde: onde(R(el.getBoundingClientRect())) });
+  }
   return achados;
 };

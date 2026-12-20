@@ -90,11 +90,11 @@ export function LigarTudoLinha({ publicKey, linkAtalho }: { publicKey: string | 
   };
   // dentro do "Pede atenção", como primeira linha: título, o porquê e um botão cheio (é de configurar, não de pagar)
   const [titulo, porque] =
-    st === "instalar-ios" ? ["Ligue os avisos", "abra o app pela Tela de Início"]
-      : t.precisaAtalho && t.precisaAvisos ? ["Ligue os avisos e o comprovante", "um toque deixa os dois prontos"]
-      : t.precisaAtalho ? ["Comprovante pelo Compartilhar", "um toque deixa pronto neste iPhone"]
-      : st === "negado" ? ["Avisos bloqueados", "libere nos ajustes do aparelho"]
-      : ["Ligue os avisos", "para lembrar das contas e de anotar"];
+    st === "instalar-ios" ? ["Ligue os avisos", "abra o app pela Tela de\u00a0Início"]
+      : t.precisaAtalho && t.precisaAvisos ? ["Ligue os avisos e o comprovante", "um toque deixa os dois\u00a0prontos"]
+      : t.precisaAtalho ? ["Comprovante pelo Compartilhar", "um toque deixa pronto neste\u00a0iPhone"]
+      : st === "negado" ? ["Libere os avisos", "estão bloqueados neste\u00a0aparelho"]
+      : ["Ligue os avisos", "para lembrar das contas e de\u00a0anotar"];
   const pode = st === "desligado" || (t.precisaAtalho && st !== "instalar-ios");
   return (
     <div className="at-l at-cfg" role="region" aria-label="Ligar os avisos">

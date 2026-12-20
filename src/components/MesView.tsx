@@ -74,8 +74,12 @@ const IC = {
   sobe: <svg {...tr} strokeWidth={2.2}><path d="M12 18.5V6M6.5 11.5 12 6l5.5 5.5" /></svg>,
   ajuste: <svg {...tr}><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>,
 };
-/** "Viagem, Casa e Educação" */
-const juntarE = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
+/** As duas últimas palavras juntas (o "Acácias" de "Condomínio do Edifício Jardim das Acácias" não fica sozinho na linha de baixo). */
+const amarra = (s: string) => s.replace(/ (\S+)$/, "\u00a0$1");
+// listas curtas ("Casa, Viagem e Mercado"): o "e" fica preso ao último item, para ele não cair sozinho na linha de baixo
+// valor de milhão no Android pequeno: a fonte do número diminui um pouco para o título caber numa linha
+const longo = (v: number) => (Math.abs(v) >= 999_999.995 ? " valor-longo" : "");
+const juntarE = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e\u00a0${amarra(xs[xs.length - 1])}`);
 
 type LinhaConta = {
   chave: string;
@@ -431,7 +435,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     return (
       <div className="at-l" key={`at-${l.chave}`}>
         <span className="at-ic"><MarcaIcon nome={l.nome} cat={l.cat} size={32} /></span>
-        <span className="at-t"><b>{l.nome}</b><small>{l.sub ? <>{l.sub} · </> : null}{qd}</small></span>
+        <span className="at-t"><b>{amarra(l.nome)}</b><small>{l.sub ? <>{l.sub} · </> : null}{qd}</small></span>
         <span className="at-dir">
           <b className="at-v num"><V v={l.valor} /></b>
           {l.tipo === "rec" ? (
@@ -602,7 +606,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             {admin && precisaAjuste(doc) && (
               <div className="at-l at-cfg">
                 <span className="at-ic at-ic-cfg">{IC.ajuste}</span>
-                <span className="at-t"><b>Ajuste dos meses pronto</b><small>revise antes de aplicar</small></span>
+                <span className="at-t"><b>Ajuste dos meses pronto</b><small>{"cada ganho no mês em que cai na\u00a0conta"}</small></span>
                 <span className="at-cfg-dir"><Link href="/ajuste" className="at-cfg-btn">Revisar</Link></span>
               </div>
             )}
@@ -620,7 +624,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                 gatilho={
                   <>
                     <span className="at-ic at-ic-neg">{IC.queda}</span>
-                    <span className="at-t"><b>{vermelho.jaHoje ? "Conta do banco no vermelho" : "A conta do banco vai ficar no vermelho"}</b><small>{vermelho.jaHoje ? "de hoje" : `do dia\u00a0${vermelho.de}`} {vermelho.ate ? `até o dia\u00a0${vermelho.ate}` : "até o fim do mês"}</small></span>
+                    <span className="at-t"><b>{vermelho.jaHoje ? "Conta do banco no\u00a0vermelho" : "A conta do banco vai ficar no\u00a0vermelho"}</b><small>{vermelho.jaHoje ? "de hoje" : `do dia\u00a0${vermelho.de}`} {vermelho.ate ? `até o dia\u00a0${vermelho.ate}` : "até o fim do mês"}</small></span>
                     <span className="at-dir"><b className="at-v num neg"><V v={vermelho.valor} /></b><IconChevR /></span>
                   </>
                 }
@@ -815,7 +819,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         <div className="pcol pcol-a">
         {/* Contas */}
         <Secao
-          className={`o-2 contas-cel ${linhas.length > naPrevia.size ? "so-previa" : ""}`}
+          className={`o-2 contas-cel ${linhas.length > naPrevia.size ? "so-previa" : ""}${longo(abertas.length ? somaL(abertas) : somaL(linhas))}`}
           fixaNoPc
           icone={IC.contas}
           id="mes:contas"
@@ -870,7 +874,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             sub={
               infoCartoes.length > 1 ? `${infoCartoes.length} cartões · a próxima fatura de cada um`
               : cartao ? `fatura ${cartao.estadoF} · vence ${ddmm(cartao.venceF)}`
-              : "sem fechamento e vencimento"
+              : "sem fechamento e\u00a0vencimento"
             }
             valor={<V v={cartao ? infoCartoes.reduce((a, x) => a + x.valorF, 0) : m.totalCartao} />}
           >
@@ -910,7 +914,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           <div className="pcol pcol-b">
         {/* Para onde vai */}
         {m.porCategoria.length > 0 && (
-          <Secao className="o-4" fixaNoPc icone={IC.vai} id="mes:categorias" titulo="Para onde vai" sub={juntarE(m.porCategoria.slice(0, 3).map((g) => g.categoria))} valor={<V v={totalCats} />}>
+          <Secao className={`o-4${longo(totalCats)}`} fixaNoPc icone={IC.vai} id="mes:categorias" titulo="Para onde vai" sub={juntarE(m.porCategoria.slice(0, 3).map((g) => g.categoria))} valor={<V v={totalCats} />}>
             {m.porCategoria.map((g) => {
               const lim = doc.limites[g.categoria];
               const r = lim ? g.total / lim : null;
@@ -961,7 +965,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           <div className="sec hoje3 com-ic o-1">
             <AbrirConversa className="h3-toque">
               <span className="sec-ic-d" aria-hidden="true">{IC.hoje}</span>
-              <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4).join(", ") : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
+              <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? juntarE(gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4)) : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
               <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : vazia || semGanho ? "anote um ganho" : "sem folga hoje"}</small></span>
               <span className="h2-barra"><i style={{ width: `${(semGanho ? 0 : pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 && !semGanho ? "passou" : ""} /></span>
             </AbrirConversa>
@@ -981,7 +985,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             icone={IC.deve}
             id="mes:devendo"
             titulo="Quem me deve"
-            sub={devendo.map((e) => e.pessoa).slice(0, 3).join(", ")}
+            sub={juntarE(devendo.map((e) => e.pessoa).slice(0, 3))}
             valor={<V v={devendo.reduce((a, e) => a + emAberto(e), 0)} />}
           >
             {devendo.map((e) => {
@@ -1019,7 +1023,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
 
         {/* Ganhos */}
         <Secao
-          className="o-3"
+          className={`o-3${longo(m.ganhos)}`}
           fixaNoPc
           icone={IC.ganhos}
           id="mes:ganhos"

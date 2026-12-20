@@ -90,13 +90,23 @@ const CASOS = [
     html: '<p style="width:300px;font-size:15px">Seus dados continuam guardados. Para voltar a anotar e ver o seu mês, é só continuar com a mensalidade de <b>R$ 49,90</b>. Sem multa.</p>',
   },
   {
+    nome: 'código cru na tela: o \\u00a0 escrito direto no texto (20/12)',
+    espera: ['CODIGO'],
+    html: '<small style="display:block;width:320px">cada ganho no mês em que cai na\\u00a0conta</small>',
+  },
+  {
+    nome: 'espaço que não quebra de verdade, já convertido (sem defeito)',
+    espera: [],
+    html: '<small style="display:block;width:320px">cada ganho no mês em que cai na\u00a0conta</small>',
+  },
+  {
     nome: 'cartão arrumado (sem defeito)',
     espera: [],
     html: '<div style="border:1px solid #888;border-radius:12px;width:280px;padding:14px;display:flex;justify-content:space-between;gap:12px"><span>Guardado</span><b>R$ 800,00</b></div>',
   },
 ];
 
-const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA'];
+const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO'];
 
 (async () => {
   const b = await chromium.launch();

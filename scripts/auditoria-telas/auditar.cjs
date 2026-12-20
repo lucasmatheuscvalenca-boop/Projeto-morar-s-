@@ -9,7 +9,7 @@ const fs = require('fs');
 // desenho: texto em cima de texto, número em cima de barra, texto colado na borda, rótulo quebrado (colisoes.js)
 const colisoes = require('./colisoes.cjs');
 const COLISOES = `(${colisoes.toString()})()`;
-const ERROS_DESENHO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA'];
+const ERROS_DESENHO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO'];
 const PORTA = process.argv[2] || '3300';
 const OUT = process.argv[3] || '.';
 const BASE = `http://127.0.0.1:${PORTA}`;

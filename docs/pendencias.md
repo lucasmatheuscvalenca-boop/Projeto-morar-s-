@@ -24,6 +24,7 @@ Atualizado em: 20/12/2026
 - [ ] Depois das dicas e do coordenador do mês: conversar sobre TikTok (sugestão: conta nova só da marca, 10 a 15 vídeos gravados antes, 3 no primeiro dia e depois 1 por dia, cupom só do TikTok) e LinkedIn (pelo perfil dele, o que mostra que o app é dele).
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
+- [ ] Ajuste dos meses (aviso só dele no "Pede atenção"): decidir se o título vira "Ajuste dos meses" (sem o "pronto", cabe numa linha no iPhone) e se o aviso deve sumir caso ele não vá usar o ajuste (hoje só some depois de aplicar).
 - [ ] Decidir no Boleto qual botão fica em destaque: hoje é "Já paguei" (o preto); a sugestão da auditoria de 18/12 é destacar "Copiar código", que é o que a pessoa faz primeiro.
 
 ## Com o Claude
@@ -37,6 +38,8 @@ Atualizado em: 20/12/2026
 - [ ] Pequeno: "dentista dia 30" dito em fevereiro marca em 28/2 (o último dia do mês). A resposta mostra a data, então a pessoa vê; se incomodar, perguntar "28/2 ou 30/3?".
 
 ## Feito há pouco
+
+- [x] 20/12: auditoria de todas as telas depois do Mês D (pedido do Lucas): 21 telas, 14 contas, 5 tamanhos, claro e escuro, 2.940 telas, e a rodada de cliques com internet lenta. Primeira rodada: 72 defeitos (palavra sozinha na linha: "aparelho" no aviso de avisos bloqueados, "vermelho", as listas de categorias, "Acácias", "vencimento"; e os totais do Relatório no iPad em pé saindo da caixa com valores de milhão). Achado no olho e já publicado: o aviso do Ajuste dos meses mostrava "na\u00a0conta" no lugar do espaço. "Para onde vai" não quebra mais no celular com valor grande. Última rodada: 0 defeitos, avisos de 103 para 27, cliques 0. A auditoria passou a acusar código aparecendo na tela (CODIGO: "\u00a0", "undefined", "NaN").
 
 - [x] 20/12: achado e corrigido o erro raro "o servidor e o aparelho não bateram" (#418), vigiado desde 18/12. Com internet lenta, os arquivos do app (guardados no aparelho) chegavam antes do fim da tela; o app começava a montá-la sem o resto, se perdia no meio e redesenhava a tela toda (o que a pessoa tinha começado a digitar ou tocar podia se perder). Aparecia na rodada de cliques com internet lenta em toda volta (15 vezes em 2 rodadas, no "Mês", no "Plano" e nas telas que mandam para outra). O modo de depuração mostrou o ponto exato (o topo do Plano e as colunas do Mês). Agora o `public/sw.js` entrega cada tela inteira de uma vez. Depois: 0 na rodada lenta e 0 na normal.
 - [x] 20/12: botão "Instalar o app" também no iPhone, no iPad e no Mac (jeito A escolhido pelo Lucas). A Apple não deixa o site se instalar sozinho, então o botão escurece a tela e uma seta pula em cima do botão do Safari: os três pontinhos embaixo à direita (iOS 26), Compartilhar no meio da barra de baixo (iOS 18 ou antes) ou no alto (iPad, iPhone deitado, Chrome do iPhone); no Mac, o botão vira "Adicionar ao Dock" e aponta o menu Arquivo. Um balão lembra os passos e "Não achou aí? Mostrar outro lugar" troca a seta (o app lembra o lugar certo). O cartão do Início e o "Seu começo" agora mostram o botão direto (no Android, instala com um toque quando o Chrome deixa). Testado em 7 aparelhos de mentira: a seta aponta certo em todos, inclusive com a barra no alto.
