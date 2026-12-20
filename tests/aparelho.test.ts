@@ -49,3 +49,32 @@ test("cada um recebe os passos do seu aparelho", () => {
   assert.equal(de(UA.winFirefox).botao, false);
   for (const ua of Object.values(UA)) for (const p of de(ua, 5).passos) assert.ok(p.texto.length > 10 && !/administrador/i.test(p.texto));
 });
+
+test("a seta do iPhone, iPad e Mac aponta para o lugar certo e troca quando a pessoa não acha", async () => {
+  const { guiaApple, versaoSafari } = await import("../src/lib/aparelho");
+  const ios26 = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+  const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15";
+  const macVelho = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Safari/605.1.15";
+  const g = (ua: string, toques = 5, deitado = false) => guiaApple(ondeEstou(ua, toques), ua, deitado);
+  assert.equal(versaoSafari(ios26), 26, "o iOS 26 diz 18_6 no sistema, mas o Safari diz 26");
+  // iOS 26 de fábrica: barra compacta embaixo, com os três pontinhos à direita; depois, Compartilhar embaixo (barra "Embaixo" ou "No alto") e no alto
+  assert.deepEqual(g(ios26)?.lugares, ["pontos-baixo", "compartilhar-baixo", "compartilhar-alto"]);
+  // iOS 18 ou antes: Compartilhar fica no meio da barra de baixo, com o endereço embaixo ou no alto
+  assert.deepEqual(g(UA.iphoneSafari)?.lugares, ["compartilhar-baixo", "compartilhar-alto"]);
+  // deitado, os botões do Safari vão para o alto
+  assert.equal(g(ios26, 5, true)?.lugares[0], "compartilhar-alto");
+  assert.equal(g(UA.iphoneSafari, 5, true)?.lugares[0], "compartilhar-alto");
+  assert.equal(g(UA.iphoneChrome)?.lugares[0], "compartilhar-alto", "no Chrome do iPhone, Compartilhar fica ao lado do endereço");
+  assert.deepEqual(g(UA.ipad)?.lugares, ["compartilhar-alto"]);
+  assert.ok((g(UA.ipad)?.direita ?? 0) > 60, "no iPad, Compartilhar não fica colado na borda");
+  const m = g(mac, 0);
+  assert.deepEqual(m?.lugares, ["menu-alto"]);
+  assert.equal(m?.botao, "Adicionar ao Dock");
+  assert.equal(g(macVelho, 0), null, "Safari do Mac antes do 17 não põe no Dock");
+  for (const ua of [UA.iphoneInsta, UA.android, UA.samsung, UA.winChrome, UA.winFirefox]) assert.equal(g(ua), null);
+  // cada lugar aparece uma vez só, para "Mostrar outro lugar" sempre mudar a seta
+  for (const ua of [ios26, UA.iphoneSafari, UA.iphoneChrome]) for (const d of [false, true]) {
+    const l = g(ua, 5, d)?.lugares ?? [];
+    assert.equal(new Set(l).size, l.length);
+  }
+});

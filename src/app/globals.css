@@ -1476,6 +1476,31 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .inst-aviso .inst-btn { min-height: 46px; }
 .inst-depois { min-height: 46px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; opacity: 0.75; cursor: pointer; }
 @media (max-width: 560px) { .s-lista .inst { margin-left: -54px; } }
+/* A seta do iPhone, iPad e Mac: a tela escurece e a seta pula em cima do botão do navegador (fora da página) */
+.gi { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: hidden; }
+.gi::backdrop { background: rgba(0, 0, 0, 0.62); }
+.gi-seta { position: fixed; color: #3CCFB8; animation: gi-pula 1.1s ease-in-out infinite; --gi-p: 7px; }
+.gi[data-lugar="pontos-baixo"] .gi-seta { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); right: calc(env(safe-area-inset-right, 0px) + var(--gi-dir) - 20px); }
+.gi[data-lugar="compartilhar-baixo"] .gi-seta { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); left: calc(50% - 20px); }
+.gi[data-lugar="compartilhar-alto"] .gi-seta { top: calc(env(safe-area-inset-top, 0px) + 6px); right: calc(env(safe-area-inset-right, 0px) + var(--gi-dir) - 20px); rotate: 180deg; --gi-p: -7px; }
+.gi[data-lugar="menu-alto"] .gi-seta { top: 6px; left: 56px; rotate: 180deg; --gi-p: -7px; }
+@keyframes gi-pula { 50% { translate: 0 var(--gi-p); } }
+@media (prefers-reduced-motion: reduce) { .gi-seta { animation: none; } }
+.gi-bal { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); margin-inline: auto; max-width: 400px; padding: 16px 16px 12px; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); display: grid; gap: 8px; font-size: 15px; line-height: 1.4; }
+.gi[data-lugar$="-baixo"] .gi-bal { bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); }
+.gi[data-lugar="compartilhar-alto"] .gi-bal { top: calc(env(safe-area-inset-top, 0px) + 72px); }
+.gi[data-lugar="menu-alto"] .gi-bal { top: 72px; right: auto; left: 24px; width: min(400px, calc(100% - 48px)); }
+.gi-tit { font-size: 17px; line-height: 1.3; text-wrap: balance; }
+.gi-nb { white-space: nowrap; }
+.gi-ico { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; vertical-align: -6px; background: color-mix(in srgb, #0E837C 16%, transparent); color: #0E837C; }
+.gi-ico svg { width: 17px; height: 17px; }
+.gi-bal ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; text-wrap: pretty; }
+.gi-nota { margin: 0; font-size: 13px; opacity: 0.72; text-wrap: pretty; }
+.gi-botoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 2px; }
+.gi-outro { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; opacity: 0.8; cursor: pointer; }
+.gi-ok { min-height: 44px; margin-left: auto; padding: 0 22px; border: 0; border-radius: 999px; background: #0E837C; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gi-ico { color: #7EDCCB; } }
+:root[data-theme="dark"] .gi-ico { color: #7EDCCB; }
 
 /* Boleto da conta: a linha digitável para copiar, e o "Já paguei" */
 .boleto-cx { display: grid; gap: 6px; margin: 4px 0 6px; padding: 12px 14px; border-radius: 14px; background: var(--fill); }

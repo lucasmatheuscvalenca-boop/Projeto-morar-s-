@@ -1,12 +1,15 @@
 "use client";
 
 // Ensina a pôr o app na tela do aparelho, do jeito certo para cada um (iPhone, iPad, Android, computador).
-// Onde o navegador deixa, um botão instala com um toque; onde não deixa, mostra os passos com desenhos.
-import { useEffect, useState } from "react";
-import { ondeEstou, receita, type Desenho, type Receita } from "@/lib/aparelho";
+// Onde o navegador deixa, um botão instala com um toque. No iPhone, no iPad e no Safari do Mac a Apple não deixa
+// o site se instalar sozinho: o botão escurece a tela e uma seta aponta onde tocar, com os passos num balão.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { guiaApple, ondeEstou, receita, type Desenho, type Guia, type Lugar, type Onde, type Receita } from "@/lib/aparelho";
 
 /** guardado quando a pessoa toca em "Agora não" no cartão de pôr o app na tela */
 export const GUARDA_INSTALAR = "mb:instalar-depois";
+/** o lugar da seta que a pessoa achou certo no aparelho dela ("Mostrar outro lugar"), para a próxima vez já abrir nele */
+const GUARDA_LUGAR = "mb:instalar-lugar";
 const GUARDA = GUARDA_INSTALAR;
 type Pedido = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -26,11 +29,17 @@ if (typeof window !== "undefined") {
 
 const naTela = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
 
+type Estado = { pronto: boolean; instalado: boolean; r: Receita | null; pode: boolean; o: Onde | null; ua: string; apple: Guia | null };
+
 function useInstalar() {
-  const [estado, setEstado] = useState<{ pronto: boolean; instalado: boolean; r: Receita | null; pode: boolean }>({ pronto: false, instalado: false, r: null, pode: false });
+  const [estado, setEstado] = useState<Estado>({ pronto: false, instalado: false, r: null, pode: false, o: null, ua: "", apple: null });
   useEffect(() => {
     const ver = (instalou = false) =>
-      setEstado((a) => ({ pronto: true, instalado: instalou || a.instalado || naTela(), r: receita(ondeEstou(navigator.userAgent, navigator.maxTouchPoints)), pode: Boolean(pedido) }));
+      setEstado((a) => {
+        const ua = navigator.userAgent;
+        const o = ondeEstou(ua, navigator.maxTouchPoints);
+        return { pronto: true, instalado: instalou || a.instalado || naTela(), r: receita(o), pode: Boolean(pedido), o, ua, apple: guiaApple(o, ua) };
+      });
     const f = () => ver();
     const feito = () => ver(true);
     ver();
@@ -64,9 +73,121 @@ function Des({ d }: { d: Desenho }) {
   return <img src="/icons/icon-192.png?v=4" alt="" width={30} height={30} style={{ borderRadius: 8 }} />;
 }
 
+/** O que dizer em cada lugar da seta. */
+function falaDoLugar(l: Lugar, o: Onde): { titulo: ReactNode; passos: string[]; nota?: string } {
+  // o desenho vem antes da palavra e os dois não se separam, para a vírgula nunca começar uma linha
+  const compartilhar = (
+    <span className="gi-nb">
+      <span className="gi-ico">
+        <Des d="compartilhar" />
+      </span>{" "}
+      Compartilhar
+    </span>
+  );
+  const fim = ["Role e toque em “Adicionar à Tela de Início”.", "Toque em “Adicionar”. Pronto!"];
+  const sumiu = "Se a barra sumiu, toque no fim da tela que ela volta.";
+  if (l === "menu-alto")
+    return {
+      titulo: "Clique em Arquivo, na barra lá no alto da tela",
+      passos: ["Clique em “Adicionar ao Dock…”.", "Clique em “Adicionar”. O Meu Banqueiro fica no Dock, como um aplicativo."],
+      nota: "Também dá pelo botão Compartilhar do Safari.",
+    };
+  if (l === "pontos-baixo")
+    return {
+      titulo: <>Toque nos três pontinhos <b>⋯</b>{o.navegador === "safari" ? " do Safari" : ""}, aqui embaixo, à&nbsp;direita</>,
+      passos: ["Depois, toque em Compartilhar.", ...fim],
+      nota: sumiu,
+    };
+  if (l === "compartilhar-baixo") return { titulo: <>Toque em {compartilhar}, no meio da barra de baixo do Safari</>, passos: fim, nota: sumiu };
+  if (o.navegador === "chrome") return { titulo: <>Toque em {compartilhar}, no alto, ao lado do endereço</>, passos: fim };
+  // no alto: fala da barra do Safari, para ninguém tocar nos três pontinhos do próprio app, que ficam ali embaixo da seta
+  return {
+    titulo: <>Toque em {compartilhar}, na barra do Safari lá no alto, à&nbsp;direita</>,
+    passos: fim,
+    nota: "Se não aparecer, toque antes nos três pontinhos ⋯ do Safari, ao lado do endereço.",
+  };
+}
+
+/** A tela escurecida com a seta pulando em cima do botão do navegador e um balão com os passos. */
+function SetaInstalar({ guia, o, fechar }: { guia: Guia; o: Onde; fechar: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [i, setI] = useState(() => {
+    try {
+      const salvo = localStorage.getItem(GUARDA_LUGAR) as Lugar | null;
+      const k = salvo ? guia.lugares.indexOf(salvo) : -1;
+      return k >= 0 ? k : 0;
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  const lugar = guia.lugares[i];
+  const fala = falaDoLugar(lugar, o);
+  const outro = () => {
+    const k = (i + 1) % guia.lugares.length;
+    setI(k);
+    try {
+      localStorage.setItem(GUARDA_LUGAR, guia.lugares[k]);
+    } catch {}
+  };
+  return (
+    <dialog
+      ref={ref}
+      className="gi"
+      data-lugar={lugar}
+      aria-label="Onde tocar para instalar"
+      style={{ ["--gi-dir" as string]: `${guia.direita}px` }}
+      onClose={fechar}
+      onClick={(e) => {
+        if (e.target === ref.current) ref.current?.close();
+      }}
+    >
+      <svg className="gi-seta" viewBox="0 0 40 52" width="40" height="52" aria-hidden>
+        <path d="M20 3v38M6 29l14 17 14-17" fill="none" stroke="rgba(0,0,0,.35)" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M20 3v38M6 29l14 17 14-17" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <div className="gi-bal" role="document">
+        <b className="gi-tit">{fala.titulo}</b>
+        <ol>
+          {fala.passos.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ol>
+        {fala.nota && <p className="gi-nota">{fala.nota}</p>}
+        <div className="gi-botoes">
+          {guia.lugares.length > 1 && (
+            <button type="button" className="gi-outro" onClick={outro}>
+              Não achou aí? Mostrar outro lugar
+            </button>
+          )}
+          <button type="button" className="gi-ok" onClick={() => ref.current?.close()}>
+            Entendi
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** Abre a seta (no iPhone, conta se o aparelho está deitado na hora do toque). */
+function useSeta(o: Onde | null, ua: string) {
+  const [guia, setGuia] = useState<Guia | null>(null);
+  const abrir = () => {
+    if (!o) return;
+    const deitado = o.aparelho === "iphone" && window.matchMedia("(orientation: landscape)").matches;
+    setGuia(guiaApple(o, ua, deitado));
+  };
+  const el = guia && o ? <SetaInstalar guia={guia} o={o} fechar={() => setGuia(null)} /> : null;
+  return { abrir, el };
+}
+
 /** Os passos (ou o botão) para o aparelho de quem está vendo. */
 export function InstalarApp({ semTitulo = false }: { semTitulo?: boolean }) {
-  const { pronto, instalado, r, pode, instalar } = useInstalar();
+  const { pronto, instalado, r, pode, instalar, o, ua, apple } = useInstalar();
+  const seta = useSeta(o, ua);
   if (!pronto || !r) return <div className="inst" aria-hidden style={{ minHeight: 120 }} />;
   if (instalado)
     return (
@@ -84,6 +205,14 @@ export function InstalarApp({ semTitulo = false }: { semTitulo?: boolean }) {
           </button>
           <p className="inst-nota">Um toque e o Meu Banqueiro ganha um ícone, igual aos outros aplicativos.</p>
         </>
+      ) : apple ? (
+        <>
+          <button type="button" className="inst-btn" onClick={seta.abrir}>
+            <Des d="instalar" /> {apple.botao}
+          </button>
+          <p className="inst-nota">{o?.mac ? "Um clique e eu mostro onde clicar. São só mais dois." : "Um toque e eu mostro onde tocar. São só mais três."}</p>
+          {seta.el}
+        </>
       ) : (
         <ol className="inst-passos">
           {r.passos.map((x, i) => (
@@ -95,6 +224,35 @@ export function InstalarApp({ semTitulo = false }: { semTitulo?: boolean }) {
         </ol>
       )}
     </div>
+  );
+}
+
+/**
+ * O botão principal: instala de verdade onde o navegador deixa (Android, computador), mostra a seta no iPhone, iPad e
+ * Mac, e nos outros abre os passos (seNao). Antes de saber o aparelho, mostra "Ver como" (o mesmo do servidor).
+ */
+export function BotaoInstalar({ className = "inst-btn", seNao }: { className?: string; seNao: () => void }) {
+  const { pronto, r, pode, instalar, o, ua, apple } = useInstalar();
+  const seta = useSeta(o, ua);
+  if (pronto && pode && r?.botao)
+    return (
+      <button type="button" className={className} onClick={instalar}>
+        <Des d="instalar" /> Instalar o app
+      </button>
+    );
+  if (pronto && apple)
+    return (
+      <>
+        <button type="button" className={className} onClick={seta.abrir}>
+          <Des d="instalar" /> {apple.botao}
+        </button>
+        {seta.el}
+      </>
+    );
+  return (
+    <button type="button" className={className} onClick={seNao}>
+      Ver como
+    </button>
   );
 }
 
@@ -129,7 +287,8 @@ export function InstalarAviso() {
       </div>
       {aberto && <InstalarApp />}
       <div className="inst-aviso-botoes">
-        {!aberto && <button type="button" className="inst-btn" onClick={() => setAberto(true)}>Ver como</button>}
+        {/* onde dá, o botão já instala (Android, computador) ou mostra a seta (Apple); nos outros, "Ver como" abre os passos */}
+        {!aberto && <BotaoInstalar seNao={() => setAberto(true)} />}
         <button type="button" className="inst-depois" onClick={fechar}>{aberto ? "Fechar" : "Agora não"}</button>
       </div>
     </section>

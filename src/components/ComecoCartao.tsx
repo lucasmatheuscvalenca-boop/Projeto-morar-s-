@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { pularComecoAction, semCartaoAction } from "@/app/actions";
 import { naTelaAction } from "@/app/acesso-actions";
 import { AbrirConversa } from "./Gestos";
-import { InstalarApp } from "./InstalarApp";
+import { BotaoInstalar, InstalarApp } from "./InstalarApp";
 
 export type ChaveDaChegada = "tela" | "whatsapp" | "extratos" | "repetidos" | "cartao" | "saldo";
 export interface BolinhaDoComeco {
@@ -104,7 +104,7 @@ export function ComecoCartao({ passos }: { passos: BolinhaDoComeco[] }) {
       <p className="chg-agora">Agora: <b>{AGORA[atual.chave]}</b></p>
       <div className="chg-acao">
         {atual.chave === "tela" ? (
-          aberto ? <InstalarApp semTitulo /> : <button type="button" className="chg-btn" onClick={() => setAberto(true)}>{BOTAO.tela}</button>
+          aberto ? <InstalarApp semTitulo /> : <BotaoInstalar className="chg-btn" seNao={() => setAberto(true)} />
         ) : atual.chave === "whatsapp" ? (
           // <a> comum: as boas-vindas abrem sem a barra do app
           <a className="chg-btn" href="/bem-vindo?passo=3">{BOTAO.whatsapp}</a>

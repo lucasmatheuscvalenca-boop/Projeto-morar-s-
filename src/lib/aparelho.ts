@@ -88,3 +88,50 @@ export function receita(o: Onde): Receita {
     return { titulo, botao: false, passos: [{ desenho: "abrir", texto: "Este navegador não instala aplicativos. Abra meubanqueiro.com no Chrome ou no Edge." }, { desenho: "instalar", texto: "Lá, clique no ícone de instalar, no fim da barra de endereço." }, { desenho: "icone", texto: "Se preferir ficar aqui, guarde esta página nos favoritos." }] };
   return { titulo, botao: true, passos: [{ desenho: "instalar", texto: "Clique no ícone de instalar, no fim da barra de endereço (ou no menu do navegador, em “Instalar Meu Banqueiro”)." }, { desenho: "icone", texto: "Confirme em “Instalar”. O app abre numa janela só dele e ganha um ícone no computador." }] };
 }
+
+/** A versão do Safari (o iOS 26 congela a do sistema no texto do navegador, mas a do Safari segue: "Version/26.0"). */
+export function versaoSafari(ua: string | null | undefined): number {
+  const m = /Version\/(\d+)/.exec(ua ?? "");
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * Onde fica, na tela, o botão que começa a instalação no iPhone, no iPad e no Mac (a Apple não deixa o site instalar sozinho).
+ * - "pontos-baixo": os três pontinhos ⋯ do Safari, embaixo à direita (iOS 26, barra compacta, a que vem de fábrica)
+ * - "compartilhar-baixo": Compartilhar no meio da barra de baixo (iOS 18 ou antes, e iOS 26 com a barra "Embaixo" ou "No alto")
+ * - "compartilhar-alto": Compartilhar no alto, à direita (iPad, iPhone deitado, Chrome do iPhone)
+ * - "menu-alto": o menu Arquivo, na barra do alto da tela do Mac
+ */
+export type Lugar = "pontos-baixo" | "compartilhar-baixo" | "compartilhar-alto" | "menu-alto";
+
+export interface Guia {
+  /** o primeiro é o mais provável; "Mostrar outro lugar" passa para o próximo */
+  lugares: Lugar[];
+  /** o nome do botão: no Mac, o app vai para o Dock */
+  botao: string;
+  /** distância da seta até a borda direita, quando o botão fica no alto (px) */
+  direita: number;
+}
+
+/** O guia com a seta para quem está num aparelho da Apple; null quando o melhor é a lista de passos (ou o botão de verdade). */
+export function guiaApple(o: Onde, ua: string | null | undefined, deitado = false): Guia | null {
+  if (o.navegador === "embutido") return null;
+  const v = versaoSafari(ua);
+  if (o.aparelho === "iphone") {
+    if (o.navegador === "safari") {
+      const novo = v >= 26;
+      const lugares: Lugar[] = deitado
+        ? novo ? ["compartilhar-alto", "pontos-baixo", "compartilhar-baixo"] : ["compartilhar-alto", "compartilhar-baixo"]
+        : novo ? ["pontos-baixo", "compartilhar-baixo", "compartilhar-alto"] : ["compartilhar-baixo", "compartilhar-alto"];
+      return { lugares, botao: "Instalar o app", direita: deitado ? 96 : 30 };
+    }
+    if (o.navegador === "chrome") return { lugares: ["compartilhar-alto", "pontos-baixo"], botao: "Instalar o app", direita: 30 };
+    return null;
+  }
+  if (o.aparelho === "ipad") {
+    if (o.navegador === "safari" || o.navegador === "chrome") return { lugares: ["compartilhar-alto"], botao: "Instalar o app", direita: o.navegador === "chrome" ? 30 : 104 };
+    return null;
+  }
+  if (o.mac && o.navegador === "safari" && v >= 17) return { lugares: ["menu-alto"], botao: "Adicionar ao Dock", direita: 0 };
+  return null;
+}
