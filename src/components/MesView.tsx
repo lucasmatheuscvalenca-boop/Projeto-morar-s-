@@ -72,6 +72,7 @@ const IC = {
   ok: <svg {...tr} strokeWidth={2.2}><path d="m5.5 12.5 4.2 4.2L18.5 8" /></svg>,
   mais: <svg {...tr} strokeWidth={2.2}><path d="M12 6v12M6 12h12" /></svg>,
   sobe: <svg {...tr} strokeWidth={2.2}><path d="M12 18.5V6M6.5 11.5 12 6l5.5 5.5" /></svg>,
+  ajuste: <svg {...tr}><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>,
 };
 /** "Viagem, Casa e Educação" */
 const juntarE = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
@@ -501,7 +502,6 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     </>
   );
   const parados = admin ? lembretesParados(doc) : 0;
-  const temAtencao = urgentes.length > 0 || vermelho != null || parados > 0 || fechamento != null || vr != null || achado != null || doAno.length > 0 || avisoAssin != null || assin.length > 0 || sugs.length > 0;
 
   const colunasFaixa: [string, number, ReactNode][] =
     quando === "passado"
@@ -592,10 +592,20 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
       {ehAtual && <BadgeApp n={contasDoBadge(c, hoje)} />}
 
       {/* Pede atenção: o que pede uma ação agora (conta vencida, conta do banco no vermelho, perguntas e sugestões), num cartão só */}
-      {ehAtual && temAtencao && (
+      {/* Some sozinho (pelo CSS) quando não há nada: os avisos deste aparelho só são conhecidos depois que a tela abre */}
+      {ehAtual && (
         <>
           <h2 className="grupo-tit">Pede atenção</h2>
           <section className="atencao-d" aria-label="Pede atenção">
+            {/* primeiro, o que é de configurar: ligar os avisos neste aparelho e o ajuste dos meses */}
+            <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={await linkDoAtalhoComprovante()} />
+            {admin && precisaAjuste(doc) && (
+              <div className="at-l at-cfg">
+                <span className="at-ic at-ic-cfg">{IC.ajuste}</span>
+                <span className="at-t"><b>Ajuste dos meses pronto</b><small>revise antes de aplicar</small></span>
+                <span className="at-cfg-dir"><Link href="/ajuste" className="at-cfg-btn">Revisar</Link></span>
+              </div>
+            )}
             {urgentes.slice(0, 3).map(linhaAtencao)}
             {urgentes.length > 3 && (
               <IrParaSecao alvo="mes:contas" className="at-l at-mais">
@@ -1131,12 +1141,6 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         </div>
       </div>
 
-      {ehAtual && (
-        <div className="rodape-d">
-          {admin && precisaAjuste(doc) && <p className="rd-linha">O ajuste dos meses está pronto para revisar. <Link href="/ajuste">Revisar</Link></p>}
-          <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={await linkDoAtalhoComprovante()} />
-        </div>
-      )}
     </SwipeMes>
   );
 }

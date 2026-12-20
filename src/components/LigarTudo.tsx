@@ -62,7 +62,7 @@ function useLigarTudo(publicKey: string | null, linkAtalho: string | null) {
   return { push, ios, atalho, precisaAtalho, precisaAvisos, ligarTudo, ocupado, aviso };
 }
 
-/** No Mês: uma linha só, enquanto falta ligar alguma coisa neste aparelho. */
+/** No Mês, primeira linha do "Pede atenção", enquanto falta ligar alguma coisa neste aparelho. */
 export function LigarTudoLinha({ publicKey, linkAtalho }: { publicKey: string | null; linkAtalho: string | null }) {
   const t = useLigarTudo(publicKey, linkAtalho);
   const [escondido, setEscondido] = useState(false);
@@ -88,24 +88,26 @@ export function LigarTudoLinha({ publicKey, linkAtalho }: { publicKey: string | 
     } catch {}
     setEscondido(true);
   };
-  const texto =
-    t.aviso ?? t.push.msg ??
-    (st === "instalar-ios" ? "Avisos: abra o app pela Tela de Início"
-      : t.precisaAtalho && t.precisaAvisos ? "Avisos e comprovante pelo Compartilhar"
-      : t.precisaAtalho ? "Mandar comprovante pelo Compartilhar"
-      : st === "negado" ? "Avisos bloqueados neste aparelho"
-      : "Lembrar das contas e de anotar");
+  // dentro do "Pede atenção", como primeira linha: título, o porquê e um botão cheio (é de configurar, não de pagar)
+  const [titulo, porque] =
+    st === "instalar-ios" ? ["Ligue os avisos", "abra o app pela Tela de Início"]
+      : t.precisaAtalho && t.precisaAvisos ? ["Ligue os avisos e o comprovante", "um toque deixa os dois prontos"]
+      : t.precisaAtalho ? ["Comprovante pelo Compartilhar", "um toque deixa pronto neste iPhone"]
+      : st === "negado" ? ["Avisos bloqueados", "libere nos ajustes do aparelho"]
+      : ["Ligue os avisos", "para lembrar das contas e de anotar"];
   const pode = st === "desligado" || (t.precisaAtalho && st !== "instalar-ios");
   return (
-    <div className="aviso-linha" role="region" aria-label="Ligar os avisos">
-      <span className="al-ic" aria-hidden="true"><IconSino /></span>
-      <span className="al-txt">{texto}</span>
-      {pode ? (
-        <button type="button" className="al-acao" onClick={t.ligarTudo} disabled={t.ocupado || t.push.busy}>{t.ocupado ? "Ligando…" : "Ligar"}</button>
-      ) : (
-        <a className="al-acao" href="/ajustes#avisos">Como?</a>
-      )}
-      <button type="button" className="al-x" onClick={depois} aria-label="Agora não">×</button>
+    <div className="at-l at-cfg" role="region" aria-label="Ligar os avisos">
+      <span className="at-ic at-ic-cfg" aria-hidden="true"><IconSino /></span>
+      <span className="at-t"><b>{titulo}</b><small>{t.aviso ?? t.push.msg ?? porque}</small></span>
+      <span className="at-cfg-dir">
+        {pode ? (
+          <button type="button" className="at-cfg-btn" onClick={t.ligarTudo} disabled={t.ocupado || t.push.busy}>{t.ocupado ? "Ligando…" : "Ligar"}</button>
+        ) : (
+          <a className="at-cfg-btn" href="/ajustes#avisos">Como?</a>
+        )}
+        <button type="button" className="at-x" onClick={depois} aria-label="Agora não">×</button>
+      </span>
     </div>
   );
 }

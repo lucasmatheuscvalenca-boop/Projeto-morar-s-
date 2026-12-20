@@ -50,12 +50,25 @@
 .paguei svg { width: 14px; height: 14px; }
 .paguei.on { background: var(--accent); color: #fff; }
 
-/* ── o rodapé: o ajuste dos meses e o "ligar os avisos" ── */
-.rodape-d { display: grid; gap: 6px; margin: 14px 4px 0; }
-.rodape-d:empty { display: none; }
-.rd-linha { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
-.rd-linha a { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
-.rodape-d .aviso-linha { border-bottom: 0; min-height: 44px; font-size: 14px; color: var(--muted); }
+/* ── o que é de configurar (ligar os avisos, ajuste dos meses): primeiro do cartão, numa faixa da cor do app ── */
+/* o cartão some quando não há nada (os avisos do aparelho só aparecem depois que a tela abre) */
+.atencao-d:empty, .grupo-tit:has(+ .atencao-d:empty) { display: none; }
+.at-l.at-cfg { background: var(--accent-soft); }
+.atencao-d > .at-l.at-cfg > .at-ic.at-ic-cfg { background: var(--accent-ink); }
+.atencao-d .at-cfg .at-ic-cfg > svg { color: var(--surface); width: 18px; height: 18px; }
+.at-cfg .at-t small { color: var(--text); opacity: 0.72; }
+.at-cfg-dir { display: flex; align-items: center; gap: 2px; }
+.at-cfg-btn {
+  position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px;
+  border: 0; border-radius: 999px; background: var(--accent-ink); color: var(--surface);
+  font: inherit; font-size: 14.5px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+/* 36px de desenho, 44px de toque */
+.at-cfg-btn::after { content: ""; position: absolute; inset: -4px -2px; }
+.at-cfg-btn:disabled { opacity: 0.6; }
+.at-x { width: 40px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+/* a faixa já separa: sem linha fina logo depois dela */
+.atencao-d > .at-cfg + :not(.at-cfg):not(dialog)::before, .atencao-d > .at-cfg + .at-l:not(.at-cfg)::before { display: none; }
 
 /* ── a bolinha de cada parte do mês ── */
 .sec-ic-d { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--text); }
