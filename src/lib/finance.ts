@@ -133,6 +133,9 @@ export interface Bill {
   ajusteFatura?: string;
   /** Boleto: a linha digitável (para copiar e pagar no banco). */
   codigo?: string;
+  /** Compra no cartão que veio do arquivo da fatura do banco: a fatura (AAAA-MM) em que o banco pôs a compra. Vale
+   *  mais que o dia de fechamento do app (o banco é quem sabe), e entra mesmo antes de `desde`. */
+  faturaDoBanco?: string;
 }
 
 export interface MonthRow {
@@ -671,7 +674,7 @@ export function mesDaFatura(data: string, cfg: Pick<CartaoConfig, "fechamento" |
  * pode mexer na fatura (e no livre) de dezembro.
  */
 export function faturaDaCompra(
-  b: Pick<Bill, "noCartao" | "month" | "dia" | "parcelas" | "cartaoId">,
+  b: Pick<Bill, "noCartao" | "month" | "dia" | "parcelas" | "cartaoId" | "faturaDoBanco">,
   cartoes: CartaoCfg[],
 ): { primeira: string; ultima: string } | null {
   if (!b.noCartao) return null;
@@ -679,9 +682,9 @@ export function faturaDaCompra(
   const cart = cartoes.find((c) => c.id === id);
   if (!cart) return null;
   const data = dataDaCompra(b);
-  if (data < cart.desde) return null;
+  if (!b.faturaDoBanco && data < cart.desde) return null;
   const n = Math.max(1, Math.min(48, Math.round(b.parcelas ?? 1)));
-  const primeira = mesDaFatura(data, cart);
+  const primeira = b.faturaDoBanco ?? mesDaFatura(data, cart);
   return { primeira, ultima: addMonths(primeira, n - 1) };
 }
 
@@ -697,7 +700,7 @@ export type FaturaInformada = { valor: number; em: string };
  * informado bate com as compras, e por isso valem só enquanto ela existe.
  */
 export function faturasInformadas(
-  b: Pick<Bill, "id" | "noCartao" | "month" | "dia" | "parcelas" | "cartaoId" | "createdAt" | "ajusteFatura">,
+  b: Pick<Bill, "id" | "noCartao" | "month" | "dia" | "parcelas" | "cartaoId" | "createdAt" | "ajusteFatura" | "faturaDoBanco">,
   bills: Bill[],
   cartoes: CartaoCfg[],
   marcas?: Record<string, FaturaInformada>,
@@ -728,10 +731,10 @@ export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig, regras?: Regra
   for (const b of bills) {
     if (!b.noCartao) continue;
     const data = dataDaCompra(b);
-    if (data < cfg.desde) continue;
+    if (!b.faturaDoBanco && data < cfg.desde) continue;
     const n = Math.max(1, Math.min(48, Math.round(b.parcelas ?? 1)));
     const base = Math.floor((b.valor / n) * 100) / 100;
-    const primeira = mesDaFatura(data, cfg);
+    const primeira = b.faturaDoBanco ?? mesDaFatura(data, cfg);
     for (let i = 0; i < n; i++) {
       const valor = i === n - 1 ? r2(b.valor - base * (n - 1)) : base;
       const k = addMonths(primeira, i);

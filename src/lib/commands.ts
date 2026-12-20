@@ -2213,8 +2213,18 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       const jaLancados = mesesG.flatMap((mk) => {
         const mv = c.months.find((v) => v.key === mk);
         if (!mv) return [];
-        return [...mv.avulsas.filter((b) => !b.fatura), ...mv.comprasCartao, ...d.bills.filter((b) => b.repasse && b.month === mk)].map((b) => ({ mes: mk, dia: b.dia as number | null, valor: b.valor, conta: b.conta }));
+        // as compras que vieram do arquivo da fatura são do cartão de crédito, nunca uma linha do extrato da conta (o Uber
+        // no débito não é o Uber da fatura)
+        return [...mv.avulsas.filter((b) => !b.fatura), ...mv.comprasCartao.filter((b) => !b.faturaDoBanco), ...d.bills.filter((b) => b.repasse && b.month === mk)].map((b) => ({ mes: mk, dia: b.dia as number | null, valor: b.valor, conta: b.conta }));
       });
+      // até que dia iam os gastos anotados à mão (sem os que vieram de extrato ou da fatura em arquivo): a pessoa vê de
+      // onde o extrato completou
+      const ateAqui = d.bills
+        .filter((b) => mesesG.includes(b.month) && b.dia != null && b.origem !== "extrato" && b.origem !== "fatura" && !b.ajusteFatura && !b.previsto && !b.faturaDoBanco)
+        .map((b) => isoDate(Number(b.month.slice(0, 4)), Number(b.month.slice(5, 7)), Math.min(b.dia as number, daysInMonth(Number(b.month.slice(0, 4)), Number(b.month.slice(5, 7))))))
+        .filter((x) => x <= today)
+        .sort()
+        .pop() ?? null;
       const fixos = [...d.recurring.map((r) => r.conta), ...novos.flatMap((i) => (i.kind === "contaFixa" ? [i.conta] : []))];
       const noMes = (l: { data: string }) => mesesG.includes(l.data.slice(0, 7));
       const cmp = compararComAnotados(lancsExtrato, today, jaLancados, fixos);
@@ -2247,7 +2257,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       // os ganhos que o extrato mostra que já caíram este mês
       // (dinheiro que volta de aplicação ou de outra conta sua não é ganho)
       const recebidos = (d.extrato?.grupos ?? []).filter((g) => g.tipo === "entrada" && !["transferencia_propria", "investimento"].includes(g.natureza) && g.ocorrencias.some((o) => o.data.startsWith(mesHoje)));
-      return { meses, novos, ja: [...new Set(ja)], gastos: gastos.length, listaGastos: gastos, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), jaAnotados, duvidas: d.duvidasExtrato?.itens ?? [], pagas, naoGasto, recebidos, retrato };
+      return { meses, novos, ja: [...new Set(ja)], ateAqui, gastos: gastos.length, listaGastos: gastos, totalGastos: r2(gastos.reduce((s, g) => s + g.valor, 0)), jaAnotados, duvidas: d.duvidasExtrato?.itens ?? [], pagas, naoGasto, recebidos, retrato };
     });
     retratoNovo = prep.retrato;
     const nomesPix = [...new Set(prep.naoGasto.pix.map((l) => l.descricao))];
@@ -2262,7 +2272,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       : "";
     const mesesDosGastos = [...new Set(prep.listaGastos.map((g) => monthName(g.data.slice(0, 7)).toLowerCase()))];
     const linhaGastos = [
-      prep.gastos ? `Lancei ${prep.gastos} ${prep.gastos === 1 ? "gasto" : "gastos"} de ${mesesDosGastos.join(" e ")} que ainda não ${prep.gastos === 1 ? "estava anotado" : "estavam anotados"} (${money(prep.totalGastos)}):\n${listaGastos(prep.listaGastos, 10, true)}` : "",
+      prep.gastos ? `${prep.ateAqui ? `Seus gastos anotados aqui iam até *${ddmm(prep.ateAqui)}*. ` : ""}Lancei ${prep.gastos} ${prep.gastos === 1 ? "gasto" : "gastos"} de ${mesesDosGastos.join(" e ")} que ainda não ${prep.gastos === 1 ? "estava anotado" : "estavam anotados"} (${money(prep.totalGastos)}):\n${listaGastos(prep.listaGastos, 10, true)}` : "",
       prep.jaAnotados.length ? `Já estavam anotados, então não lancei de novo:\n${listaGastos(prep.jaAnotados, 10, true)}` : "",
       linhaFora,
     ].filter(Boolean).join("\n\n");

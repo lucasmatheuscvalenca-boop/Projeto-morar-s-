@@ -1181,6 +1181,13 @@ export async function fotoConversaAction(f: FormData) {
   if (/\.(csv|ofx|txt)$/i.test(arq.name) || /^text\//.test(arq.type) || /ofx/i.test(arq.type)) {
     const bruto = buf.toString("utf8");
     const ofx = /<OFX>|<STMTTRN>/i.test(bruto);
+    // a fatura do cartão (date,title,amount): cada linha é compra no cartão, não gasto da conta
+    const { pareceFaturaCsv, importarFaturaArquivo } = await import("@/lib/faturaArquivo");
+    if (!ofx && pareceFaturaCsv(bruto)) {
+      await importarFaturaArquivo(bruto, { source: "app", rotulo: "Fatura do cartão em arquivo (CSV)" });
+      done();
+      return conversaAction();
+    }
     const texto = ofx ? ofxParaTexto(bruto) : csvParaTexto(bruto);
     await runText(texto, { source: "app", rotulo: `Extrato em arquivo (${ofx ? "OFX" : "CSV"})` });
     done();

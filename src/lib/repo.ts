@@ -106,6 +106,8 @@ export interface NewBill {
   previsto?: boolean;
   /** o valor que a pessoa disse da fatura deste mês (AAAA-MM) */
   ajusteFatura?: string;
+  /** veio do arquivo da fatura do banco: a fatura (AAAA-MM) em que o banco pôs a compra */
+  faturaDoBanco?: string;
 }
 
 const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x) => x.id === id);
@@ -157,6 +159,7 @@ export const ops = {
       ...(b.repasse ? { repasse: true } : {}),
       ...(b.previsto ? { previsto: true } : {}),
       ...(b.ajusteFatura ? { ajusteFatura: b.ajusteFatura } : {}),
+      ...(b.noCartao && b.faturaDoBanco ? { faturaDoBanco: b.faturaDoBanco } : {}),
       ...(b.codigo ? { codigo: b.codigo.slice(0, 64) } : {}),
     });
     return [{ op: "deleteBill", id }];
@@ -168,6 +171,9 @@ export const ops = {
     const prev = { ...d.bills[i] };
     if (patch.month && patch.month !== prev.month) ops.ensureMonth(d, patch.month);
     d.bills[i] = { ...prev, ...patch };
+    // a compra do arquivo da fatura que mudou de dia, de cartão ou saiu do cartão: a fatura volta a ser a das datas do app
+    const mudou = (k: "month" | "dia" | "cartaoId" | "noCartao" | "parcelas") => k in patch && (patch[k] ?? null) !== (prev[k] ?? null);
+    if (prev.faturaDoBanco && !("faturaDoBanco" in patch) && (["month", "dia", "cartaoId", "noCartao", "parcelas"] as const).some(mudou)) delete d.bills[i].faturaDoBanco;
     return [{ op: "restoreBill", row: prev }];
   },
 
