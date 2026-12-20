@@ -18,11 +18,28 @@ self.addEventListener("activate", (event) =>
 
 /** A tela pedida: a que já saiu junto com o acordar (quando o aparelho faz isso) ou um pedido novo. */
 async function daRede(event) {
+  let r;
   try {
-    const pre = await event.preloadResponse;
-    if (pre) return pre;
+    r = await event.preloadResponse;
   } catch {}
-  return fetch(event.request);
+  if (!r) r = await fetch(event.request);
+  return inteira(r);
+}
+
+/**
+ * Entrega a tela inteira de uma vez. Com internet lenta, os arquivos do app (guardados aqui) chegavam antes do
+ * fim da tela, e o app começava a montá-la sem o resto: não batia, e o aparelho redesenhava a tela toda
+ * (o que a pessoa tinha começado a digitar ou tocar se perdia). Redirecionamentos e erros passam como vieram.
+ */
+async function inteira(r) {
+  if (r.type === "opaqueredirect" || r.redirected || !r.ok || !(r.headers.get("Content-Type") || "").includes("text/html")) return r;
+  // se a conexão cair no meio, o erro segue adiante (a tela Início abre a última cópia guardada)
+  const corpo = await r.arrayBuffer();
+  const h = new Headers(r.headers);
+  // o corpo já vem aberto (descompactado) e com outro tamanho
+  h.delete("Content-Encoding");
+  h.delete("Content-Length");
+  return new Response(corpo, { status: r.status, statusText: r.statusText, headers: h });
 }
 
 /** Número no ícone (contas de hoje e amanhã), quando o aparelho deixa. */

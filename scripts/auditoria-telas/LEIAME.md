@@ -70,6 +70,7 @@ A rodada das telas mede cada tela parada. Ela não achou, em 18/12, o tour do "?
 - `LENTO=1` imita internet de celular fraca (cada pedido demora mais). Rode pelo menos uma vez assim: é onde os toques duplos e os botões que somem aparecem.
 - `FOLHAS=0` pula as folhas (fica bem mais rápido).
 - O resultado sai em `<pasta>/clicar.json`, com uma foto para cada achado.
+- Erro da tela vem com a parte do roteiro e a tela onde nasceu (ex.: `[folhas /planos /plano]`). No erro "o servidor e o aparelho não bateram" (#418), o primeiro de cada conta guarda o HTML recebido e o da tela em `<pasta>/hidratacao-*.html`. Para ver exatamente o que não bateu, rode o mesmo caminho no modo de depuração (`next dev` numa cópia do projeto fora desta pasta, com um arquivo só no `--require` do `NODE_OPTIONS` que carregue `rede-falsa.cjs` e `relogio.cjs`: o `next dev` não aceita dois): o React mostra a diferença linha a linha.
 - No computador a conversa abre pela barra do lado ("Seu banqueiro"); no celular e no iPad, pelo Anotar.
 
 Rode as duas (telas e cliques) em portas diferentes ao mesmo tempo, cada uma com o seu servidor (`MB_TESTE_PORTA=3301 MB_TESTE_DIR=/tmp/mb-teste-1 scripts/teste-local/subir.sh`).

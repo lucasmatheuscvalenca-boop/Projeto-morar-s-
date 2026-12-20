@@ -25,6 +25,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const achados = [];
 const achar = (o) => { achados.push(o); console.log(`ACHADO ${o.conta}/${o.aparelho}${o.tema === 'dark' ? '/escuro' : ''} ${o.onde}: ${o.o_que}`); };
 const caminho = (p) => new URL(p.url()).pathname;
+let fase = '';
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function entrar(p, conta) {
@@ -120,6 +121,7 @@ async function menu(p, ctx) {
   if (!links.length) return achar({ ...ctx, onde: '/', o_que: 'menu sem nenhum item' });
   // Sair encerra a sessão (o resto do roteiro precisa dela): só confere que o item existe
   for (const href of links.filter((h) => !/^\/sair/.test(h))) {
+    fase = 'menu ' + href;
     await p.goto(BASE + '/', { waitUntil: 'load', timeout: 60000 }); await p.waitForTimeout(500); await fecharAvisos(p);
     if (await botao.count()) { await botao.click(); await p.waitForTimeout(400); await p.locator(`dialog.menu[open] a[href="${href}"]`).first().click(); }
     else await p.locator(`.side-nav a[href="${href}"]:visible`).first().click();
@@ -231,23 +233,33 @@ async function folhas(p, ctx, rota) {
     const c = await b.newContext({ reducedMotion: 'reduce', viewport: { width: w, height: h }, colorScheme: tema, hasTouch: w < 1100, isMobile: w < 700 });
     const p = await c.newPage();
     const erros = [];
-    p.on('pageerror', (e) => erros.push('PAGEERROR ' + String(e).slice(0, 160)));
+    // o erro diz em que parte do roteiro e em que tela nasceu; o primeiro de cada conta guarda o HTML do servidor e o da tela
+    let htmlServidor = '', guardou = false;
+    p.on('response', async (r) => { if (r.request().resourceType() === 'document' && r.status() === 200) { try { htmlServidor = await r.text(); } catch {} } });
+    p.on('pageerror', async (e) => {
+      erros.push(`PAGEERROR [${fase} ${caminho(p)}] ` + String(e).slice(0, 120));
+      if (!guardou && /#418|#423|#425/.test(String(e))) {
+        guardou = true;
+        const nome = `${OUT}/hidratacao-${conta}-${aparelho}-${tema}`;
+        try { fs.writeFileSync(nome + '-servidor.html', htmlServidor); fs.writeFileSync(nome + '-tela.html', await p.content()); } catch {}
+      }
+    });
     p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|favicon/.test(m.text())) erros.push(m.text().slice(0, 160)); });
     if (LENTO) { const s = await c.newCDPSession(p); await s.send('Network.enable'); await s.send('Network.emulateNetworkConditions', { offline: false, latency: 600, downloadThroughput: 60 * 1024, uploadThroughput: 30 * 1024 }); }
     const t0 = Date.now();
     let linha = `${conta}/${aparelho}/${tema}${LENTO ? '/lento' : ''}:`;
     try {
-      await entrar(p, conta);
-      const v1 = await passeio(p, ctx, '/');
+      fase = 'entrar'; await entrar(p, conta);
+      fase = 'passeio /'; const v1 = await passeio(p, ctx, '/');
       linha += ` passeio ${v1 ? v1.length : 'falhou'} passos;`;
-      await passeio(p, ctx, '/resumo');
-      await pular(p, ctx);
-      const l = await menu(p, ctx); linha += ` menu ${l ? l.length : 0} itens;`;
-      await abas(p, ctx);
-      await conversa(p, ctx);
+      fase = 'passeio /resumo'; await passeio(p, ctx, '/resumo');
+      fase = 'pular'; await pular(p, ctx);
+      fase = 'menu'; const l = await menu(p, ctx); linha += ` menu ${l ? l.length : 0} itens;`;
+      fase = 'abas'; await abas(p, ctx);
+      fase = 'conversa'; await conversa(p, ctx);
       if (FOLHAS && (tema === 'light' || aparelho === 'iphone')) {
         let tot = 0;
-        for (const rota of TELAS_FOLHAS) { if (conta !== 'admin' && rota.startsWith('/gestao')) continue; tot += await folhas(p, ctx, rota); }
+        for (const rota of TELAS_FOLHAS) { if (conta !== 'admin' && rota.startsWith('/gestao')) continue; fase = 'folhas ' + rota; tot += await folhas(p, ctx, rota); }
         linha += ` ${tot} folhas abertas;`;
       }
     } catch (e) { achar({ ...ctx, onde: caminho(p), o_que: 'o roteiro parou: ' + String(e.message || e).split('\n')[0].slice(0, 160) }); await fotografar(p, `parou-${conta}-${aparelho}-${tema}`); }
