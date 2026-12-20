@@ -16,6 +16,7 @@ Só roda no ambiente de teste local, com dados fictícios. Nunca roda em produç
 | `hidratacao.cjs` | Repete uma tela até pegar o erro raro "o desenho do servidor e o do aparelho não bateram" e guarda os dois HTMLs. Conta `-` abre sem entrar; `ROTAS=/a,/b`, `CELULAR=1`, `VOLTAS=40` e `ESPERA=1800` (ms) mudam a repetição. |
 | `clicar.cjs` | A rodada de cliques (desde 19/12): passa o tour do "?" até o fim, abre cada item do menu ⋯, cada aba, a conversa (escreve e espera a resposta) e cada folha que sobe, e mede o que abriu. Acusa tela errada, folha que não abre ou não fecha, conversa que não responde e texto torto dentro do que abriu. |
 | `tocar.cjs` | A rodada de toques (desde 20/12): em cada tela, toca em tudo o que dá para tocar, como um dedo, com o processador 4 vezes mais lento (um Android simples). Acusa botão coberto por outra coisa, seção ou folha que não responde, que demora mais de 0,4 s, que fica presa aberta e erro na página. |
+| `baguncar.cjs` | Uso bagunçado de propósito (desde 20/12): no Mês, num Android 6 vezes mais lento, ações ao acaso (seção, folha, toque duplo, rolar, app no fundo, atualizar, aba, pagar) e, depois de cada uma, confere se algo ficou preso e se a seção ainda responde. Exemplo: `baguncar.cjs 3300 admin 150 7 6`. Rode umas 10 sementes em contas diferentes. |
 
 ## O que o medidor acusa
 

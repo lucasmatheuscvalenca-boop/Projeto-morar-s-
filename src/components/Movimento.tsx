@@ -469,6 +469,9 @@ export function Movimento() {
       }
       const el = alvo.closest<HTMLElement>(TOCAVEL);
       if (!el || el.matches(":disabled") || el.closest(".anotar, .side-ask") || el.querySelector(".carinha")) return;
+      // título de seção (summary) não afunda: no Chrome do Android, depois do "afundar", o título às vezes deixava
+      // de receber o dedo até o app ser reaberto. Ele já escurece de leve ao tocar (o fundo muda), o que basta.
+      if (el.tagName === "SUMMARY") return;
       const r = el.getBoundingClientRect();
       if (r.height > 160 || r.width * r.height > 0.3 * window.innerWidth * window.innerHeight) return;
       el.getAnimations().filter((a) => a.id === "mv-toque").forEach((a) => a.cancel());
@@ -496,8 +499,31 @@ export function Movimento() {
     // ocupado, app indo para o fundo), um relógio termina por ela; e se algo falhar, abre e fecha do jeito simples.
     const secoes = new WeakMap<HTMLDetailsElement, { desde: number; pronto: () => void }>();
     ouvir("click", (e) => {
-      const s = (e.target as Element | null)?.closest?.("details.sec > summary");
-      if (!s || calmo()) return;
+      let s = (e.target as Element | null)?.closest?.("details.sec > summary") as HTMLElement | null | undefined;
+      // rede de segurança: o toque caiu na própria seção, mas em cima do título (o navegador "perdeu" o título).
+      // Atende como se fosse no título e redesenha o título, para o próximo toque já chegar certo.
+      let perdido = false;
+      const t = e.target;
+      if (!s && t instanceof HTMLDetailsElement && t.matches("details.sec")) {
+        const c = t.querySelector<HTMLElement>(":scope > summary");
+        const r = c?.getBoundingClientRect();
+        const { clientX: x, clientY: y } = e as MouseEvent;
+        if (c && r && r.height && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+          s = c;
+          perdido = true;
+          c.style.opacity = "0.999";
+          requestAnimationFrame(() => requestAnimationFrame(() => c.style.removeProperty("opacity")));
+        }
+      }
+      if (!s) return;
+      if (calmo()) {
+        if (perdido) {
+          e.preventDefault();
+          const d0 = s.parentElement as HTMLDetailsElement;
+          if (!(d0.classList.contains("fixa-pc") && window.matchMedia("(min-width: 1101px)").matches)) d0.open = !d0.open;
+        }
+        return;
+      }
       const d = s.parentElement as HTMLDetailsElement;
       // no computador o painel fixo não fecha (a própria seção cuida disso)
       if (d.classList.contains("fixa-pc") && window.matchMedia("(min-width: 1101px)").matches) return;
