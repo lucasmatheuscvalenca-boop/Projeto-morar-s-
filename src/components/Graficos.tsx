@@ -19,6 +19,7 @@ export function BarrasDuplas({ dados, legA, legB, rotulo }: { dados: { rotulo: s
           const g = (
             <g key={i}>
               <title>{`${d.rotulo}: ${legA} ${k(d.a)}, ${legB} ${k(d.b)}`}</title>
+              {d.href && <rect x={passo * i} y="0" width={passo} height={H} className="g-toque" />}
               <rect x={cx - bw - 1.5} y={y(d.a)} width={bw} height={Math.max(1.5, base - y(d.a))} rx="3" className="g-a" />
               <rect x={cx + 1.5} y={y(d.b)} width={bw} height={Math.max(1.5, base - y(d.b))} rx="3" className="g-b" />
               <text x={cx} y={H - 8} className="g-rot">{d.rotulo}</text>
@@ -52,6 +53,7 @@ export function BarrasSobra({ dados, rotulo }: { dados: { rotulo: string; v: num
           const g = (
             <g key={i}>
               <title>{`${d.rotulo}: ${k(d.v)}`}</title>
+              {d.href && <rect x={passo * i} y="0" width={passo} height={H} className="g-toque" />}
               <rect x={cx - bw / 2} y={yy} width={bw} height={h} rx="3" className={d.v < 0 ? "g-neg" : "g-a"} />
               <text x={cx} y={d.v >= 0 ? yy - 4 : yy + h + 10} className="g-val">{k(d.v)}</text>
               <text x={cx} y={H - 8} className="g-rot">{d.rotulo}</text>
@@ -86,6 +88,7 @@ export function LinhaMeses({ dados, rotulo }: { dados: { rotulo: string; v: numb
           const g = (
             <g key={i}>
               <title>{`${d.rotulo}: ${k(d.v)}`}</title>
+              {d.href && <rect x={dados.length <= 1 ? 0 : x(i) - (W - 2 * lado) / (dados.length - 1) / 2} y="0" width={dados.length <= 1 ? W : (W - 2 * lado) / (dados.length - 1)} height={H} className="g-toque" />}
               <circle cx={x(i)} cy={y(d.v)} r={i === ultimo ? 4.5 : 3.2} className={`g-ponto ${d.v < 0 ? "neg" : ""}`} />
               {/* a linha que desce do ponto anterior passaria por cima do número: ele vai um pouco para a direita */}
               <text x={x(i) + (i > 0 && i < ultimo && y(d.v) - y(dados[i - 1].v) > 14 ? 8 : 0)} y={d.v >= 0 ? y(d.v) - 9 : y(d.v) + 15} className="g-val">{k(d.v)}</text>

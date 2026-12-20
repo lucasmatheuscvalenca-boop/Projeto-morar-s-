@@ -10,9 +10,22 @@ export function SwipeMes({ prev, next, children }: { prev: string; next: string;
   const router = useRouter();
   const ini = useRef<{ x: number; y: number; t: number } | null>(null);
   const [saindo, setSaindo] = useState<"esq" | "dir" | null>(null);
+  // o mês de antes e o de depois ficam prontos para o deslizar, mas só depois que a tela assentou e o aparelho
+  // está folgado (na abertura, montar os dois junto com as abas segurava o toque no Android mais simples)
   useEffect(() => {
-    router.prefetch(prev);
-    router.prefetch(next);
+    let id = 0;
+    const pedir = () => {
+      if (document.visibilityState !== "visible") return;
+      router.prefetch(prev);
+      router.prefetch(next);
+    };
+    const t = window.setTimeout(() => {
+      id = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(pedir, { timeout: 4000 }) : window.setTimeout(pedir, 0);
+    }, 2500);
+    return () => {
+      window.clearTimeout(t);
+      if (id) (typeof window.cancelIdleCallback === "function" ? window.cancelIdleCallback : window.clearTimeout)(id);
+    };
   }, [router, prev, next]);
   return (
     <div
@@ -35,6 +48,8 @@ export function SwipeMes({ prev, next, children }: { prev: string; next: string;
         if (semMovimento()) return router.push(destino);
         setSaindo(dx < 0 ? "esq" : "dir");
         setTimeout(() => router.push(destino), 140);
+        // se o mês novo demorar (internet ruim), a tela volta ao normal em vez de ficar apagada
+        setTimeout(() => setSaindo(null), 2500);
       }}
     >
       {children}

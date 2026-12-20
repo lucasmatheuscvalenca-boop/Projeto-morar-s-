@@ -491,6 +491,10 @@ export function Movimento() {
     ouvir("pointercancel", soltar);
 
     // seção que abre e fecha no lugar (B)
+    // O toque nunca se perde: um segundo toque logo em cima do primeiro (o dedo tremeu) é ignorado, mas, passado
+    // esse instante, a seção termina na hora o que estava fazendo e atende. Se a animação não terminar (aparelho
+    // ocupado, app indo para o fundo), um relógio termina por ela; e se algo falhar, abre e fecha do jeito simples.
+    const secoes = new WeakMap<HTMLDetailsElement, { desde: number; pronto: () => void }>();
     ouvir("click", (e) => {
       const s = (e.target as Element | null)?.closest?.("details.sec > summary");
       if (!s || calmo()) return;
@@ -498,34 +502,57 @@ export function Movimento() {
       // no computador o painel fixo não fecha (a própria seção cuida disso)
       if (d.classList.contains("fixa-pc") && window.matchMedia("(min-width: 1101px)").matches) return;
       e.preventDefault();
-      if (d.dataset.mvAnim) return;
-      const corpo = [...d.children].filter((c) => c !== s);
-      const h0 = d.getBoundingClientRect().height;
-      const abre = !d.open;
-      let h1: number;
-      if (abre) {
-        d.open = true;
-        h1 = d.getBoundingClientRect().height;
-      } else {
-        d.open = false;
-        h1 = d.getBoundingClientRect().height;
-        d.open = true;
-        d.dataset.mvFechando = "1";
+      const indo = secoes.get(d);
+      if (indo) {
+        if (performance.now() - indo.desde < 180) return;
+        indo.pronto();
       }
-      d.dataset.mvAnim = "1";
-      const ov = d.style.overflow;
-      d.style.overflow = "hidden";
-      const an = d.animate([{ height: `${h0}px` }, { height: `${h1}px` }], abre ? { duration: 260, easing: SAI } : { duration: 208, easing: "cubic-bezier(.4,0,.6,1)" });
-      if (abre) corpo.forEach((c) => c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 40, easing: SAI, fill: "backwards" }));
-      const pronto = () => {
-        if (!d.dataset.mvAnim) return;
-        if (!abre) d.open = false;
-        d.style.overflow = ov;
+      const abre = !d.open;
+      try {
+        const corpo = [...d.children].filter((c) => c !== s);
+        const h0 = d.getBoundingClientRect().height;
+        let h1: number;
+        if (abre) {
+          d.open = true;
+          h1 = d.getBoundingClientRect().height;
+        } else {
+          d.open = false;
+          h1 = d.getBoundingClientRect().height;
+          d.open = true;
+          d.dataset.mvFechando = "1";
+        }
+        d.dataset.mvAnim = "1";
+        const ov = d.style.overflow;
+        d.style.overflow = "hidden";
+        const dur = abre ? 260 : 208;
+        const anims = [d.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: dur, easing: abre ? SAI : "cubic-bezier(.4,0,.6,1)" })];
+        if (abre) corpo.forEach((c) => anims.push(c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 40, easing: SAI, fill: "backwards" })));
+        let feito = false;
+        const pronto = () => {
+          if (feito) return;
+          feito = true;
+          secoes.delete(d);
+          window.clearTimeout(relogio);
+          anims.forEach((a) => {
+            a.onfinish = null;
+            a.oncancel = null;
+            if (a.playState !== "finished") a.cancel();
+          });
+          d.open = abre;
+          d.style.overflow = ov;
+          delete d.dataset.mvAnim;
+          delete d.dataset.mvFechando;
+        };
+        const relogio = window.setTimeout(pronto, dur + 250);
+        anims[0].onfinish = pronto;
+        anims[0].oncancel = pronto;
+        secoes.set(d, { desde: performance.now(), pronto });
+      } catch {
+        d.open = abre;
+        d.style.overflow = "";
         delete d.dataset.mvAnim;
         delete d.dataset.mvFechando;
-      };
-      an.onfinish = pronto;
-      an.oncancel = pronto;
+      }
     });
 
     // folhas (B): sobem de baixo no celular; no meio da tela, aparecem crescendo de leve
@@ -544,16 +571,22 @@ export function Movimento() {
       abrirOrig.call(this);
       if (!this.classList.contains("folha")) return;
       const corpo = this.querySelector<HTMLElement>(":scope > .folha-corpo") ?? this;
+      // a folha já está aberta (e a tela de trás, bloqueada): se a animação de entrada parar no meio (aparelho
+      // ocupado, app indo para o fundo), um relógio a termina, para a folha nunca ficar invisível por cima de tudo
+      const garantir = (a: Animation, ms: number) =>
+        window.setTimeout(() => {
+          if (a.playState !== "finished" && a.playState !== "idle") a.finish();
+        }, ms + 400);
       if (calmo()) {
-        corpo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" });
+        garantir(corpo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" }), 150);
         return;
       }
-      if (largo()) corpo.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: SAI });
+      if (largo()) garantir(corpo.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: SAI }), 260);
       // a conversa no celular sobe curtinho: o teclado do iPhone abre junto e não pode achar a caixa fora da tela
-      else if (this.classList.contains("conversa")) corpo.animate([{ opacity: 0.6, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: SAI });
-      else corpo.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.9,.25,1)" });
+      else if (this.classList.contains("conversa")) garantir(corpo.animate([{ opacity: 0.6, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: SAI }), 300);
+      else garantir(corpo.animate([{ transform: "translateY(100%)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(.2,.9,.25,1)" }), 320);
       try {
-        this.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 256, pseudoElement: "::backdrop" });
+        garantir(this.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 256, pseudoElement: "::backdrop" }), 256);
       } catch {}
     };
     proto.close = function (this: HTMLDialogElement, v?: string) {

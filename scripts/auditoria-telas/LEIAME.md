@@ -15,6 +15,7 @@ Só roda no ambiente de teste local, com dados fictícios. Nunca roda em produç
 | `testar-medidor.cjs` | Confere o próprio medidor com telas de mentira. Rode depois de mexer nele. |
 | `hidratacao.cjs` | Repete uma tela até pegar o erro raro "o desenho do servidor e o do aparelho não bateram" e guarda os dois HTMLs. Conta `-` abre sem entrar; `ROTAS=/a,/b`, `CELULAR=1`, `VOLTAS=40` e `ESPERA=1800` (ms) mudam a repetição. |
 | `clicar.cjs` | A rodada de cliques (desde 19/12): passa o tour do "?" até o fim, abre cada item do menu ⋯, cada aba, a conversa (escreve e espera a resposta) e cada folha que sobe, e mede o que abriu. Acusa tela errada, folha que não abre ou não fecha, conversa que não responde e texto torto dentro do que abriu. |
+| `tocar.cjs` | A rodada de toques (desde 20/12): em cada tela, toca em tudo o que dá para tocar, como um dedo, com o processador 4 vezes mais lento (um Android simples). Acusa botão coberto por outra coisa, seção ou folha que não responde, que demora mais de 0,4 s, que fica presa aberta e erro na página. |
 
 ## O que o medidor acusa
 
@@ -74,6 +75,17 @@ A rodada das telas mede cada tela parada. Ela não achou, em 18/12, o tour do "?
 - No computador a conversa abre pela barra do lado ("Seu banqueiro"); no celular e no iPad, pelo Anotar.
 
 Rode as duas (telas e cliques) em portas diferentes ao mesmo tempo, cada uma com o seu servidor (`MB_TESTE_PORTA=3301 MB_TESTE_DIR=/tmp/mb-teste-1 scripts/teste-local/subir.sh`).
+
+
+## A rodada de toques
+
+Nasceu em 20/12, quando o Lucas tocou em "Ganhos" e nada aconteceu por um tempo. A rodada de cliques segue um roteiro; esta toca em cada coisa de cada tela.
+
+- `node scripts/auditoria-telas/tocar.cjs <porta> [contas] [aparelhos] [telas]`. Exemplo: `tocar.cjs 3300 admin,nina android,ipadp`. Aparelhos: `android` (360×740), `iphone` (390×844), `ipadp` (820×1180) e `pc` (1440×900). Sem telas, passa pelas 15 principais.
+- Antes de listar, abre todas as seções (o que fica dentro delas também é tocado). `ABRIR=0` deixa como a pessoa veria.
+- `CPU=6` deixa o processador ainda mais lento (o padrão é 4).
+- O que acusa: `COBERTO` (o dedo, no meio ou nas pontas do botão, cai em outra coisa), `MUDO` (tocou e não abriu nem fechou), `INVISIVEL` (abriu mas não aparece), `PRESO` (não fechou, ou ficou aberta para o toque seguinte), `DEMORA` (mais de 0,4 s para responder) e `ERRO` (erro na página ou no console).
+- Para conferir um achado, abra a mesma tela no mesmo tamanho e veja o que está por cima com `document.elementFromPoint`.
 
 ## Outra data no relógio
 

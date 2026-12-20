@@ -179,6 +179,8 @@ module.exports = function colisoes(seletorRaiz) {
       const cs = getComputedStyle(f);
       if (cs.fill === 'none' || cs.fill === 'transparent' || /rgba\(.*,\s*0\)$/.test(cs.fill) || Number(cs.fillOpacity) === 0 || Number(cs.opacity) === 0) return;
       if (f.tagName !== 'rect') return;
+      // faixa de fundo bem clarinha (ex.: os dias no vermelho do saldo) não é barra: o texto em cima continua legível
+      if (Number(cs.opacity) * Number(cs.fillOpacity || 1) < 0.2) return;
       const b = f.getBoundingClientRect(); if (b.width < 1 || b.height < 1) return;
       const iw = Math.min(tq.r, b.right) - Math.max(tq.l, b.left), ih = Math.min(tq.b, b.bottom) - Math.max(tq.t, b.top);
       if (iw > 1 && ih > 1) achados.push({ tipo: 'BARRA', a: `"${t.textContent.trim()}"`, detalhe: `em cima de uma barra (${Math.round(iw)}x${Math.round(ih)}px)`, onde: onde(R(q), R(b)) });

@@ -229,6 +229,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     aperto && hojeM.entra != null && !aperto.proximoMes && !aperto.semData
       ? m.incomes.filter((i) => i.falta > 0.005 && i.dia != null && Math.min(ultimoDia, Math.max(hojeDia, i.dia)) === aperto.entra).reduce((a, i) => a + i.falta, 0)
       : 0;
+  const conferidoEm = projecao ? ddmm(new Date(projecao.conferidoEm).toLocaleDateString("sv-SE", { timeZone: TIMEZONE })) : undefined;
   const faltamTxt = diasParaFim <= 0 ? "último dia" : diasParaFim === 1 ? "falta 1 dia" : `faltam ${diasParaFim} dias`;
   // a conta do banco no vermelho (pela projeção do saldo): de quando até quando, e o pior dia do trecho
   const vermelho = (() => {
@@ -629,12 +630,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                   </>
                 }
               >
-                <div className="sl-graf"><SaldoDias p={projecao} /></div>
-                <p className="sl-explica">
-                  É o dinheiro na conta do banco, dia a dia, se você pagar as contas e gastar o valor de cada dia. Parte do saldo conferido em {ddmm(new Date(projecao.conferidoEm).toLocaleDateString("sv-SE", { timeZone: TIMEZONE }))}.
-                  {" "}No pior dia fica em <V v={vermelho.valor} />. O Livre no mês é outra conta: o que entra no mês menos as contas e o que é para guardar.
-                  {livre > 0.004 ? " Se a conta fica abaixo de zero com Livre sobrando, há menos dinheiro no banco do que o anotado aqui, ou um ganho cai depois das contas: confira o saldo de novo." : ""}
-                </p>
+                <div className="sl-graf"><SaldoDias p={projecao} conferido={conferidoEm} /></div>
               </Folha>
             )}
             {parados > 0 && (
@@ -854,12 +850,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
             valor={<V v={projecao.fim.saldo} />}
             neg={projecao.fim.saldo < 0}
           >
-            <div className="sl-graf"><SaldoDias p={projecao} /></div>
-            <p className="sl-explica">
-              É o dinheiro na conta do banco, dia a dia, se você pagar as contas e gastar todo o Livre. Parte do saldo conferido em {ddmm(new Date(projecao.conferidoEm).toLocaleDateString("sv-SE", { timeZone: TIMEZONE }))}.
-              {" "}O Livre no mês é outra conta: o que entra no mês menos as contas e o que é para guardar.
-              {projecao.fim.saldo < -0.004 && livre > 0.004 ? " Se termina abaixo de zero com Livre sobrando, há menos dinheiro no banco do que o anotado aqui: pode faltar anotar um gasto. Confira o saldo de novo." : ""}
-            </p>
+            <div className="sl-graf"><SaldoDias p={projecao} conferido={conferidoEm} /></div>
           </Secao>
         )}
 

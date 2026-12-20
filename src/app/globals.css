@@ -695,6 +695,8 @@ html[data-ocultar="1"] .olho .olho-fechado { display: block; }
 /* no gráfico de linha, o número fica legível quando a linha passa por trás dele */
 .grafico.linha .g-val { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
 .grafico a:hover rect { opacity: 0.8; }
+/* a coluna inteira do mês leva ao mês: o dedo não precisa acertar a barra fina */
+.grafico .g-toque { fill: transparent; stroke: none; }
 .g-leg { display: flex; gap: 14px; justify-content: center; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
 .g-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
 .morar-card { display: flex; align-items: center; gap: 14px; background: var(--surface); border-radius: var(--radius); padding: 14px; }
@@ -1364,10 +1366,22 @@ button.linkbtn { border: 0; background: none; padding: 0; font-family: inherit; 
 
 /* Saldo na conta dia a dia */
 .saldo-dias svg { touch-action: pan-y; cursor: crosshair; }
-.saldo-dias .sd-zero { stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.6; }
+.saldo-dias .sd-zero { stroke: var(--muted); stroke-width: 1; opacity: 0.45; }
 .saldo-dias .sd-mira { stroke: var(--muted); stroke-width: 1; opacity: 0.5; }
 .saldo-dias .gl-ponto.neg { fill: var(--bad); }
-.saldo-dias .sd-dica { min-height: 2.6em; }
+/* os dias no vermelho: uma faixa clara de cima a baixo, e a parte abaixo de zero em vermelho */
+.saldo-dias .sd-faixa { fill: var(--bad); opacity: 0.07; }
+.saldo-dias .sd-faixa-t { font-size: 11px; font-weight: 600; fill: var(--bad); letter-spacing: 0.02em; }
+.saldo-dias .sd-area-neg { fill: var(--bad); opacity: 0.16; }
+.saldo-dias .sd-linha-neg { fill: none; stroke: var(--bad); stroke-width: 2.5; stroke-linejoin: round; }
+/* contas que vencem (pontinho vermelho) e dinheiro que entra (ponto verde) */
+.saldo-dias .sd-conta { fill: var(--bad); stroke: var(--surface); stroke-width: 2; }
+.saldo-dias .sd-entra { fill: var(--accent, var(--tint)); stroke: var(--surface); stroke-width: 2.5; }
+.saldo-dias .sd-dica { min-height: 3.6em; display: grid; gap: 2px; align-content: start; color: var(--text); font-size: 15px; line-height: 1.35; }
+.saldo-dias .sd-dica b { font-weight: 600; text-wrap: balance; }
+.saldo-dias .sd-dica b.neg { color: var(--bad); }
+.saldo-dias .sd-porque, .saldo-dias .sd-dia-ev { color: var(--muted); font-size: 14px; text-wrap: pretty; }
+.saldo-dias .sd-premissa { margin: 8px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
 
 /* Relatório do mês (tela e PDF) */
 .relatorio .rel-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; margin: 6px 0 10px; }
@@ -1423,13 +1437,14 @@ button.linkbtn { border: 0; background: none; padding: 0; font-family: inherit; 
 
 /* saldo até o fim do mês: o desenho na largura real (letras sempre do mesmo tamanho) e os valores em texto */
 .saldo-dias .sd-topo { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
-.saldo-dias .sd-topo span { display: flex; flex-direction: column; min-width: 0; }
-.saldo-dias .sd-topo span:last-child { text-align: right; }
+.saldo-dias .sd-topo > span { display: flex; flex-direction: column; min-width: 0; }
+.saldo-dias .sd-topo > span:last-child { text-align: right; }
 .saldo-dias .sd-topo small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
 .saldo-dias .sd-topo .neg { color: var(--bad); }
 .saldo-dias .sd-caixa { width: 100%; overflow: hidden; }
-.saldo-dias .sd-caixa svg { width: 100%; height: 120px; display: block; overflow: visible; }
-.saldo-dias .sd-rot { font-size: 12px; font-weight: 600; fill: var(--text); font-family: var(--font-num); }
+.saldo-dias .sd-caixa svg { width: 100%; height: 150px; display: block; overflow: visible; }
+.saldo-dias .sd-rot { font-size: 12px; font-weight: 600; fill: var(--text); font-family: var(--font-num); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.saldo-dias .sd-rot.neg { fill: var(--bad); }
 .saldo-dias .sd-datas { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 
 /* Painel de pessoas (só quem cuida do app): números em cima e a cor de quem vence primeiro */
