@@ -12,6 +12,8 @@ import { EVENTO_ANEL } from "./AnelAnimado";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
+import { reacaoDaResposta } from "@/lib/reacaoCarinha";
+import { marcarEstado, reagir } from "./Carinha";
 import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDica, CartaoDoConsultor, CartaoDoCoordenador, CartaoDaCobranca, CartaoExplica, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
 import { PEDE_TUDO } from "@/lib/descobrir";
 
@@ -65,6 +67,21 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const [, startMidia] = useTransition();
   const [temTexto, setTemTexto] = useState(false);
   const [gravando, setGravando] = useState(false);
+  // a carinha: atenta enquanto espera a resposta, lendo a foto, ouvindo o áudio; e reage ao que voltou
+  const [lendo, setLendo] = useState(false);
+  const pediu = useRef(false);
+  const ultimaResposta = useRef<string | null | undefined>(undefined);
+  useEffect(() => marcarEstado("ouvindo", gravando), [gravando]);
+  useEffect(() => marcarEstado("lendo", lendo), [lendo]);
+  useEffect(() => marcarEstado("atenta", Boolean(enviando) && !lendo), [enviando, lendo]);
+  useEffect(
+    () => () => {
+      marcarEstado("ouvindo", false);
+      marcarEstado("lendo", false);
+      marcarEstado("atenta", false);
+    },
+    [],
+  );
   const [aviso, setAviso] = useState<string | null>(null);
   const [pedir, setPedir] = useState(false);
   const [busca, setBusca] = useState("");
@@ -91,6 +108,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           setFila(resto);
         }
         if (c) {
+          pediu.current = true;
           setConversa(c);
           router.refresh();
         }
@@ -147,6 +165,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     crescer();
     conversaAction()
       .then((c) => {
+        pediu.current = true;
         setConversa(c);
         setEnviando(null);
       })
@@ -159,6 +178,18 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   useLayoutEffect(() => {
     rolarAoFim();
   }, [conversa, enviando, aberto]);
+  // chegou resposta nova para o que a pessoa mandou: a carinha reage (só a do que foi mandado agora, não a do histórico)
+  useEffect(() => {
+    if (!conversa) return;
+    const ultima = [...conversa.mensagens].reverse().find((m) => m.de === "banqueiro");
+    const at = ultima?.at ?? null;
+    if (pediu.current && ultimaResposta.current !== undefined && ultima && at !== ultimaResposta.current) {
+      const r = reacaoDaResposta(ultima);
+      if (r) reagir(r);
+    }
+    pediu.current = false;
+    ultimaResposta.current = at;
+  }, [conversa]);
   // a fileira de atalhos rola para o lado: a borda que esconde mais atalhos fica esmaecida (o atalho cortado não fica
   // parecendo o fim); com o mouse, a rodinha rola a fileira
   const trilho = useRef<HTMLDivElement>(null);
@@ -191,6 +222,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const desfazerCartao = (acao: number) =>
     startUndo(async () => {
       setConversa(await desfazerConversaAction(acao));
+      reagir("pisca");
       router.refresh();
     });
 
@@ -198,22 +230,28 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     if (!f) return;
     setAviso(null);
     setEnviando(f.type === "application/pdf" ? "PDF" : "Foto");
+    setLendo(true);
     startMidia(async () => {
-      const fd = new FormData();
-      // extrato em arquivo (CSV ou OFX do banco): vai como está
-      if (/\.(csv|ofx|txt)$/i.test(f.name) || /^text\//.test(f.type) || /ofx/i.test(f.type)) fd.append("foto", f);
-      else {
-        const b = await reduzirFoto(f);
-        fd.append("foto", new File([b], f.type === "application/pdf" ? "comprovante.pdf" : "comprovante.jpg", { type: f.type === "application/pdf" ? "application/pdf" : b.type || "image/jpeg" }));
-      }
       try {
-        setConversa(await fotoConversaAction(fd));
+        const fd = new FormData();
+        // extrato em arquivo (CSV ou OFX do banco): vai como está
+        if (/\.(csv|ofx|txt)$/i.test(f.name) || /^text\//.test(f.type) || /ofx/i.test(f.type)) fd.append("foto", f);
+        else {
+          const b = await reduzirFoto(f);
+          fd.append("foto", new File([b], f.type === "application/pdf" ? "comprovante.pdf" : "comprovante.jpg", { type: f.type === "application/pdf" ? "application/pdf" : b.type || "image/jpeg" }));
+        }
+        const c = await fotoConversaAction(fd);
+        pediu.current = true;
+        setConversa(c);
         router.refresh();
       } catch {
         setAviso("Não consegui mandar a foto. Tente de novo.");
+      } finally {
+        // deu certo ou não, a conversa sai do "lendo" (antes, uma foto que não abria deixava o "Foto…" parado)
+        setLendo(false);
+        setEnviando(null);
+        if (foto.current) foto.current.value = "";
       }
-      setEnviando(null);
-      if (foto.current) foto.current.value = "";
     });
   }
 
@@ -245,6 +283,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           fd.append("audio", new File([blob], mime.includes("mp4") ? "audio.m4a" : "audio.webm", { type: mime }));
           try {
             const r = await audioConversaAction(fd);
+            pediu.current = true;
             setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, desfazerAcao: r.desfazerAcao, desfeitas: r.desfeitas, novo: c?.novo ?? false, clt: c?.clt ?? false, exemplo: c?.exemplo ?? "recebi o salário", deSempre: c?.deSempre ?? [], guia: c?.guia ?? null }));
             if (r.erro) setAviso(r.erro);
             router.refresh();

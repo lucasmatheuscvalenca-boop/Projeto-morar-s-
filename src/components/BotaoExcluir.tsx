@@ -8,6 +8,7 @@ export function BotaoExcluir({ formAction, aviso }: { formAction: (fd: FormData)
   return (
     <button
       className="btn danger"
+      data-reage="pisca"
       formAction={formAction}
       onClick={(e) => {
         if (aviso && !window.confirm(aviso)) e.preventDefault();

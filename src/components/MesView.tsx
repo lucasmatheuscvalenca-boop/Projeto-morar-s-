@@ -370,7 +370,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     return b.origem === "planilha" ? (
       <div key={l.chave}>{linha}</div>
     ) : (
-      <SwipeRow key={l.chave} acao={<form action={deleteBillAction}><input type="hidden" name="id" value={b.id} /><button className="swipe-apagar">Apagar</button></form>}>
+      <SwipeRow key={l.chave} acao={<form action={deleteBillAction}><input type="hidden" name="id" value={b.id} /><button className="swipe-apagar" data-reage="pisca">Apagar</button></form>}>
         {linha}
       </SwipeRow>
     );
@@ -911,7 +911,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
                 {recebido ? (
                   <span className="tick on" aria-label="Recebido"><IconCheck /></span>
                 ) : i.ganho > 0 && quando !== "futuro" ? (
-                  <form action={receiveIncomeAction}><input type="hidden" name="id" value={i.id} /><Tick on={false} label={`Marcar ${i.descricao} como recebido`} /></form>
+                  <form action={receiveIncomeAction}><input type="hidden" name="id" value={i.id} /><Tick on={false} label={`Marcar ${i.descricao} como recebido`} reacao="ganho" /></form>
                 ) : <span className="tick vazio" aria-hidden="true" />}
                 <Folha
                   titulo={i.descricao}

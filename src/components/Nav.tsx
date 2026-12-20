@@ -326,7 +326,8 @@ export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, p
           <span className="mais" aria-hidden="true">
             <Carinha tamanho={46} />
             <i className="anotar-mais">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 6v12M6 12h12" /></svg>
+              <svg className="am-mais" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 6v12M6 12h12" /></svg>
+              <svg className="am-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5.5 12.5l4.2 4.2L18.5 8" /></svg>
             </i>
           </span>
           <span>Anotar</span>
