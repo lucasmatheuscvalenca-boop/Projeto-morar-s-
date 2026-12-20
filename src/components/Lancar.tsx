@@ -9,7 +9,6 @@ import { IconCamera, IconChevR, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 import { MODELO_CADASTRO } from "@/lib/modelo";
 import { EVENTO_ANEL } from "./AnelAnimado";
-import { mudarHumor } from "./Carinha";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
@@ -62,11 +61,6 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   const [state, action, pending] = useActionState(runQuickAction, { reply: null as string | null, n: 0 });
   const [conversa, setConversa] = useState<Conversa | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
-  // enquanto espera a resposta, a carinha fica atenta (olhos bem abertos); quando a resposta chega, volta a sorrir
-  useEffect(() => {
-    mudarHumor(enviando ? "atento" : "feliz");
-    return () => mudarHumor("feliz");
-  }, [enviando]);
   const [desfazendo, startUndo] = useTransition();
   const [, startMidia] = useTransition();
   const [temTexto, setTemTexto] = useState(false);
