@@ -96,6 +96,15 @@ export function pareceFaturaCsv(csv: string): boolean {
 /** A chave da loja, para o estorno achar a compra: "Uber - NuPay" e "Uber" são a mesma. */
 const loja = (s: string) => fold(s).replace(/\s+-\s+.*$/, "").replace(/[^a-z0-9]+/g, " ").trim();
 
+/** Palavras que não dizem qual é a loja ("Vercel Inc." e "Vercel" são a mesma). */
+const SEM_PESO = new Set(["inc", "ltda", "sub", "com", "br", "www", "nupay", "compra", "compras", "pagamento", "loja", "store", "the", "das", "dos", "para", "app"]);
+const palavrasDaLoja = (s: string) => fold(nomeDaCompra(s)).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 3 && !SEM_PESO.has(w));
+/** A compra anotada e a do banco falam da mesma loja: "Claude" e "Anthropic* Claude Sub", "Vercel" e "Vercel Inc.". */
+export function mesmoNome(anotada: string, doBanco: string): boolean {
+  const a = new Set(palavrasDaLoja(anotada));
+  return palavrasDaLoja(doBanco).some((w) => a.has(w));
+}
+
 /** O nome que aparece no app: sem o "- NuPay" e sem o prefixo da maquininha ("Ifd*", "MP *"). */
 export function nomeDaCompra(s: string): string {
   const t = s
@@ -162,6 +171,8 @@ export interface ResultadoFatura {
   jaEstavam: CompraFatura[];
   /** compras do cartão anotadas nesta fatura que não estão no arquivo */
   soNoApp: { conta: string; valor: number; data: string }[];
+  /** anotadas à mão com outro valor (o de cabeça, ou em dólar): ficou a do banco no lugar */
+  trocadas: { conta: string; de: number; para: number }[];
   estornos: number;
   estornosSoltos: FaturaLida["estornosSoltos"];
   /** o total que a pessoa tinha dito e saiu */
@@ -224,20 +235,41 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
     .map((b) => ({ b, data: dataDe(b), usada: false, vizinha: !ids.has(b.id) }));
   const lancadas: CompraFatura[] = [];
   const jaEstavam: CompraFatura[] = [];
+  const trocadas: ResultadoFatura["trocadas"] = [];
+  // primeiro as iguais (mesmo valor), em todas as compras; depois as parecidas, para a parecida não tomar o par de uma igual
+  const pares = new Map<CompraFatura, (typeof anotadas)[number]>();
   for (const c of lida.compras) {
     const par = anotadas
       .filter((a) => !a.usada && Math.abs(a.b.valor - c.valor) < 0.01 && dias(a.data, c.data) <= 3)
       .sort((x, y) => dias(x.data, c.data) - dias(y.data, c.data))[0];
     if (par) {
       par.usada = true;
+      pares.set(c, par);
+    }
+  }
+  for (const c of lida.compras) {
+    const par = pares.get(c);
+    if (par) {
       if (par.vizinha) undo.push(...ops.updateBill(d, par.b.id, { faturaDoBanco: mes }));
       jaEstavam.push(c);
       continue;
+    }
+    // anotada à mão com o valor aproximado (de cabeça, ou a compra em dólar antes do câmbio e do IOF): mesmo nome,
+    // valor perto e poucos dias de diferença. Fica a do banco, com o valor certo, no lugar da anotada (antes, as duas
+    // ficavam e a fatura contava a compra duas vezes).
+    const parecida = anotadas
+      .filter((a) => !a.usada && mesmoNome(a.b.conta, c.descricao) && Math.abs(a.b.valor - c.valor) <= Math.max(1, c.valor * 0.06) && dias(a.data, c.data) <= 5)
+      .sort((x, y) => Math.abs(x.b.valor - c.valor) - Math.abs(y.b.valor - c.valor) || dias(x.data, c.data) - dias(y.data, c.data))[0];
+    if (parecida) {
+      parecida.usada = true;
+      undo.push(...ops.deleteBill(d, parecida.b.id));
+      trocadas.push({ conta: parecida.b.conta, de: parecida.b.valor, para: c.valor });
     }
     const { d: dia } = parseISO(c.data);
     undo.push(...ops.addBill(d, {
       month: monthKeyOf(c.data), conta: nomeDaCompra(c.descricao), tipo: "Variável", dia, valor: c.valor, pago: true, noCartao: true,
       forma: "credito", origem: "fatura", banco, faturaDoBanco: mes, ...(cart.id !== "principal" ? { cartaoId: cart.id } : {}),
+      ...(parecida?.b.categoria ? { categoria: parecida.b.categoria } : {}),
     }));
     lancadas.push(c);
   }
@@ -278,7 +310,7 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   if (undo.length) ops.log(d, source, `Fatura de ${mes} do arquivo do banco: ${lancadas.length} ${lancadas.length === 1 ? "compra" : "compras"}`, undo);
   return {
     r: {
-      cartao: cart, mes, vence: venceEm(mes), total, lancadas, jaEstavam, soNoApp,
+      cartao: cart, mes, vence: venceEm(mes), total, lancadas, jaEstavam, soNoApp, trocadas,
       estornos: r2(lida.compras.reduce((s, c) => s + (c.estorno ?? 0), 0)), estornosSoltos: lida.estornosSoltos,
       informadoAntes, adiantado: d.faturasPagas?.[chave] ? 0 : Math.max(adiantado, d.faturasParciais?.[chave] ?? 0), pagoAnterior, foraDoFechamento,
       paga: Boolean(d.faturasPagas?.[chave]), mesAnterior, anteriorPaga: Boolean(d.faturasPagas?.[chaveAnterior]), venceAnterior, totalAnterior,
@@ -322,6 +354,11 @@ export function respostaDaFatura(r: ResultadoFatura): string {
       : r.totalAnterior > 0.004 ? `${ant}. Ela ainda está como a pagar aqui: se pagou toda, mande *paguei a fatura de ${nomeMes(r.mesAnterior)}*.`
       : `${ant}.`,
     );
+  }
+  if (r.trocadas.length) {
+    const quais = r.trocadas.slice(0, 4).map((x) => `*${x.conta}* (era ${money(x.de)}, no banco ${money(x.para)})`).join(", ");
+    const mais = r.trocadas.length > 4 ? ` e mais ${r.trocadas.length - 4}` : "";
+    linhas.push(`${r.trocadas.length === 1 ? "Uma compra que você anotou com outro valor ficou" : "Compras que você anotou com outro valor ficaram"} com o valor do banco: ${quais}${mais}.`);
   }
   if (r.soNoApp.length) {
     const quais = r.soNoApp.slice(0, 4).map((x) => `*${x.conta}* (${money(x.valor)}, ${ddmmFatura(x.data)})`).join(", ");

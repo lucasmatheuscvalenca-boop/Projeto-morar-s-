@@ -230,3 +230,96 @@ test("a fatura colada em texto na conversa (sem o arquivo) entra igual à do arq
     assert.doesNotMatch(comum.reply, /Fatura Nubank/);
   });
 });
+
+// o caso de quem anotou à mão as compras em dólar com o valor de cabeça (dados inventados)
+const CSV_DOLAR = [
+  "date,title,amount",
+  '2026-12-08,Uber - NuPay,"4,98"',
+  '2026-12-07,IOF de compra internacional,"4,14"',
+  '2026-12-07,Vercel Inc.,"118,42"',
+  '2026-12-06,Pagamento recebido,"- 150,00"',
+  '2026-12-05,IOF de compra internacional,"20,02"',
+  '2026-12-05,Anthropic* Claude Sub,"572,00"',
+].join("\n");
+
+async function montarDolar(nome: string, login: string, comoFicouAntes = false) {
+  const { comUsuario, mutate } = await import("../src/lib/store");
+  const { ops } = await import("../src/lib/repo");
+  const id = await montar(nome, login);
+  await comUsuario(id, () =>
+    mutate((d: any) => {
+      d.bills = d.bills.filter((b: any) => b.conta !== "mercado" && b.conta !== "farmácia");
+      d.settings.cartao = { ...d.settings.cartao, fechamento: 26, vencimento: 2 };
+      for (const [conta, valor] of [["Claude", 570], ["Vercel", 120], ["Encargos do cartão", 7.37]] as const)
+        ops.addBill(d, { month: "2026-12", conta, dia: 7, valor, pago: true, noCartao: true, forma: "credito" } as never);
+      // como ficou para quem importou antes desta correção: as do banco ao lado das anotadas
+      if (comoFicouAntes)
+        for (const [conta, dia, valor] of [["Anthropic* Claude Sub", 5, 572], ["Vercel Inc.", 7, 118.42]] as const)
+          ops.addBill(d, { month: "2026-12", conta, dia, valor, pago: true, noCartao: true, forma: "credito", origem: "fatura", banco: "Nubank", faturaDoBanco: "2027-01" } as never);
+    }),
+  );
+  return id;
+}
+
+test("anotada à mão com outro valor (compra em dólar): fica a do banco no lugar, sem contar duas vezes", async () => {
+  const { comUsuario } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const id = await montarDolar("Pessoa Dolar", "pessoadolar");
+  await comUsuario(id, async () => {
+    const r = await runText(CSV_DOLAR, { source: "app", today: HOJE });
+    const f = await fatura("2027-01");
+    // 572 + 20,02 + 118,42 + 4,14 + 4,98 = 719,56, mais os encargos anotados (não estão no banco: a pessoa decide)
+    assert.equal(f.total, 726.93);
+    assert.ok(!f.doc.bills.some((b: any) => b.conta === "Claude" || b.conta === "Vercel"), "as anotadas saem");
+    assert.match(r.reply, /ficaram com o valor do banco: \*Claude\* \(era R\$ 570,00, no banco R\$ 572,00\), \*Vercel\* \(era R\$ 120,00, no banco R\$ 118,42\)/);
+    assert.match(r.reply, /No app, mas não no arquivo: \*Encargos do cartão\* \(R\$ 7,37, 07\/12\)/);
+    // os encargos saem com uma mensagem, o vencimento muda e a compra nova entra na fatura de janeiro
+    await espera();
+    const ap = await runText("apaga o gasto Encargos do cartão de 7,37", { source: "app", today: HOJE });
+    assert.doesNotMatch(ap.reply, /Achei mais de um|Não achei/);
+    assert.equal((await fatura("2027-01")).total, 719.56);
+    await espera();
+    await runText("meu cartão fecha dia 26 e vence dia 1", { source: "app", today: HOJE });
+    const depois = await fatura("2027-01");
+    assert.equal(depois.doc.settings.cartao?.vencimento, 1);
+    assert.equal(depois.doc.settings.cartao?.fechamento, 26);
+    assert.equal(depois.total, 719.56, "trocar o vencimento não mexe nas compras");
+    assert.equal(depois.doc.faturasParciais?.["2027-01"], 150, "o adiantamento continua");
+  });
+});
+
+test("quem importou antes desta correção: apagar a anotada pelo valor tira só ela", async () => {
+  const { comUsuario } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const id = await montarDolar("Pessoa Antes", "pessoaantes", true);
+  await comUsuario(id, async () => {
+    const antes = (await fatura("2027-01")).total;
+    assert.equal(antes, 1387.79, "570 + 120 + 7,37 anotadas e 572 + 118,42 do banco");
+    for (const msg of ["apaga o gasto Claude de 570", "apaga o gasto Vercel de 120", "apaga o gasto Encargos do cartão de 7,37"]) {
+      const r = await runText(msg, { source: "app", today: HOJE });
+      assert.doesNotMatch(r.reply, /Achei mais de um|Não achei/, `${msg}: ${r.reply}`);
+      await espera();
+    }
+    const f = await fatura("2027-01");
+    assert.equal(f.total, 690.42);
+    assert.ok(f.doc.bills.some((b: any) => b.conta === "Anthropic* Claude Sub" && b.valor === 572), "a do banco fica");
+    assert.ok(f.doc.bills.some((b: any) => b.conta === "Vercel Inc." && b.valor === 118.42), "a do banco fica");
+    // o vencimento certo e a compra de hoje no cartão (depois do arquivo): entra na fatura de janeiro
+    await runText("meu cartão fecha dia 26 e vence dia 1", { source: "app", today: "2026-12-21" });
+    await espera();
+    const u = await runText("gastei 6,91 no uber no cartão", { source: "app", today: "2026-12-21" });
+    const fim = await fatura("2027-01");
+    const uber = fim.doc.bills.find((b: any) => b.valor === 6.91);
+    assert.ok(uber?.noCartao && uber.dia === 21, `o uber de hoje no cartão: ${u.reply}`);
+    assert.equal(fim.total, 697.33);
+  });
+});
+
+test("mesmo nome: a loja anotada e a do banco", async () => {
+  const { mesmoNome } = await import("../src/lib/faturaArquivo");
+  assert.equal(mesmoNome("Claude", "Anthropic* Claude Sub"), true);
+  assert.equal(mesmoNome("Vercel", "Vercel Inc."), true);
+  assert.equal(mesmoNome("uber", "Uber - NuPay"), true);
+  assert.equal(mesmoNome("Encargos do cartão", "IOF de compra internacional"), false);
+  assert.equal(mesmoNome("mercado", "Farmácia Pague Menos"), false);
+});
