@@ -1,6 +1,14 @@
+// A versão deste build: o app aberto no aparelho compara com a do servidor (/api/versao) e, quando sai uma nova,
+// abre a nova sozinho (AtualizaSozinho). Na Vercel muda a cada publicação; fora dela, a cada build.
+// Precisa ser a mesma no app e no servidor: o build lê esta configuração em mais de um processo, e a hora mudaria
+// de um para o outro. Por isso a primeira leitura guarda o valor no ambiente, que os outros processos herdam.
+process.env.MB_VERSAO_APP ||= process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || `local-${Date.now()}`;
+const VERSAO_APP = process.env.MB_VERSAO_APP;
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_VERSAO_APP: VERSAO_APP },
   poweredByHeader: false,
   serverExternalPackages: ["pg", "web-push"],
   // o cartão em imagem do WhatsApp lê as fontes e os desenhos das marcas do disco; qualquer tela ou rota pode
