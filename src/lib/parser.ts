@@ -2,6 +2,7 @@
 // "gastei 45,90 no mercado", "uber 23 ontem", "paguei o telefone", "recebi 900 do Dr. Silva",
 // "guardei 1000", "fechei contrato de 15 mil com Dr. Fulano", "resumo", "desfazer".
 
+import { lerPerguntaLivre, type PlanoPergunta } from "./perguntaLer";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO, weekday } from "./dates";
 import { parseValor } from "./money";
 import { nomeBanco, saldoPorBanco } from "./bancos";
@@ -41,6 +42,8 @@ export type Intent =
   | { kind: "regraCategoria"; termo: string; categoria: string }
   /** Perguntas prontas: maiores gastos, comparar meses, quanto já está comprometido, uma categoria nos últimos meses, por forma de pagamento */
   | { kind: "pergunta"; tipo: TipoPergunta; filtro?: string; mes?: string; n?: number }
+  /** A pergunta livre: "quanto gastei com Uber desde outubro?", "quantas vezes pedi iFood esse ano?" */
+  | { kind: "livre"; plano: PlanoPergunta }
   /** Quem me deve: "emprestei 200 pra Ana, ela devolve dia 20" */
   | { kind: "emprestimo"; pessoa: string; valor: number; vence: string | null }
   /** "a Ana me devolveu 100" */
@@ -1320,6 +1323,9 @@ export function parseMessage(text: string, today: string): Intent[] {
   const hasAmount = findAmounts(f).length > 0;
 
   if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
+  // a pergunta livre vem antes dos lançamentos: em "quanto gastei entre 5 e 12 de novembro?" os números não são gastos
+  const livre = /\n/.test(raw) ? null : lerPerguntaLivre(f, today);
+  if (livre) return [{ kind: "livre", plano: livre }];
   if (RE.lancarDif.test(f)) return [{ kind: "lancarDiferenca" }];
   if (RE.recomecarConf.test(f)) return [{ kind: "recomecarConferencia" }];
   const tirou = lerTirouDoGuardado(f);

@@ -1,10 +1,10 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
-import { aiExtrato, aiParse, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
+import { aiExtrato, aiParse, aiPergunta, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
 import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, VOLTOU, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
-import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
+import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthFirst, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
 import { cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, ehNomeDeFatura, faturaDaCompra, faturaDoMesPorCartao, faturasDaPrevisao, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, textoDaFatura, valorNoMes, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2, parseValor } from "./money";
 import { parseMessage, type Intent } from "./parser";
@@ -35,6 +35,8 @@ import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { fecharMes, mesParaFechar } from "./fechar";
 import { mudarCompra, type FaturaMantida } from "./compraNaFatura";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, porForma } from "./perguntas";
+import { nomeComDuvida, nuncaLancamento, perguntaDoPassado } from "./perguntaLer";
+import { PERGUNTAS_POR_MES, responderPergunta } from "./perguntaLivre";
 import { explicar } from "./ajuda";
 import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
 import { apertoDeHoje, apertoDoMes, projecaoSaldo, textoProjecao, type Aperto } from "./projecao";
@@ -74,6 +76,7 @@ resumo · contas · a receber · gastos
 quanto gastei esse mês? · quanto gastei com mercado?
 quanto gastei hoje? · e a minha meta?
 posso gastar 200 num jantar?
+quanto gastei com Uber desde outubro? · quantas vezes pedi iFood esse mês?
 quais os meus 3 maiores gastos? · compara com o mês passado
 quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
 
@@ -809,6 +812,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (clt) return AJUDA_CLT;
       return d.settings.recebe === "comissao" ? (taxa ? AJUDA_VENDAS : AJUDA_VENDAS_MUDA) : AJUDA;
     case "desconhecido":
+      if (perguntaDoPassado(fold(it.texto))) return NAO_SEI_ESSA;
       return `Não entendi. Escreva com o valor, do seu jeito: *almocei 32 no japa*, *uber 18*, *paguei a luz*, *${exemploDeReceber(d.settings, clt)}*. Ou pergunte: *quanto gastei esse mês?* Mande *ajuda* para ver mais.`;
     case "consulta":
       if (it.tipo === "contas") return contasTexto(cur);
@@ -1402,6 +1406,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       }
       return porForma(c, it.mes ?? cur.key, it.filtro ?? "", d.settings);
     }
+    case "livre":
+      return responderPergunta(it.plano, c, d, today);
     case "explicar":
       return explicar(it.tema);
     case "emprestimo": {
@@ -1758,6 +1764,7 @@ function resumoDaLista(itens: Intent[], today: string, nota = ""): string {
  */
 const NAO_E_GASTO_SIMPLES = /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|amanha|agora|nov[oa]|aumentou|subiu|baixou|passou|limite|teto|meta|orcamento|freela\w*|frila\w*|bico|bonus|premio|renda|extra|venda|vendas|vendi|restituicao|decimo|comiss\w*|salario|adiantamento|deposit\w*|resgat\w*|poupanca|poup\w*|reserv\w*|guard\w*|invest\w*|aplic\w*|cdb|tesouro|acoes|cofrinho|caixinha|fatura\w*|saldo|sobra\w*|tenho|errei|corrij\w*|troc[ao]u?|alter\w*|devo|deve\w*|preciso|falta\w*|transfer\w*|saquei|saque|tirei|retirei|peguei|nubank|itau|inter|bradesco|caixa|santander|c6|picpay|neon|next|sicoob|sicredi|btg|xp|pagbank|banco|conta|vale|vt|ferias|pensao)\b|^foi\b/;
 const PEDE_CLAUDE = /\b(cartao|credito|parcel\w*|vezes|ontem|anteontem|dia|semana|domingo|segunda|terca|quarta|quinta|sexta|sabado|mes|nao|fixa|fixo|todo|toda|recebi|guardei|pix|devolv\w*|reembols\w*|emprest\w*|divid\w*|metade|corrig\w*|apag\w*|mud\w*|tira\w*|era|errad\w*|faltou|sobrou)\b/;
+const NAO_SEI_ESSA = "Essa eu ainda não sei responder do jeito que veio. Tente com o que somar e o período, por exemplo:\n*quanto gastei com mercado desde outubro?*\n*quantas vezes pedi iFood esse mês?*\n*qual foi a última vez que paguei a academia?*";
 const VALOR = "(r\\$\\s*)?\\d{1,5}([.,]\\d{1,2})?";
 const GASTO_SIMPLES = new RegExp(`^(gastei\\s+)?${VALOR}\\s+(no |na |em |de |com )?[a-z ]{2,25}$|^[a-z ]{2,25}\\s+${VALOR}$`);
 
@@ -2183,7 +2190,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo || extratoColado ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || (pre[0].kind === "compromisso" && (pre[0].data != null || !/\d/.test(pre[0].titulo))) || (pre[0].kind === "guardar" && pre[0].valor < 0) || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || (pre[0].kind === "compromisso" && (pre[0].data != null || !/\d/.test(pre[0].titulo))) || (pre[0].kind === "guardar" && pre[0].valor < 0) || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "livre" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // "quarta vou gastar 200 no mercado" (e vários de uma vez): gasto previsto, o leitor próprio já resolve
   else if (pre.length > 0 && pre.every((i) => i.kind === "gastoPrevisto")) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
@@ -2213,6 +2220,37 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         : "Para eu ler fotos e PDFs, ligue o Claude em Gestão → O app → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: [], claude: false };
+  }
+  // a pergunta que o leitor do app não entendeu por inteiro ("quanto gastei com mercado antes do feriado?"): o Claude só
+  // traduz o que somar e de quando a quando (não vê os lançamentos), e a conta é do app. Com um limite por mês
+  const lancou = (xs: Intent[]) => xs.some((i) => LANCAMENTO.has(i.kind));
+  const perguntaSolta =
+    !opts.anexo && !opts.intents && !extratoColado && perguntaDoPassado(fold(text)) && (lancou(pre) || pre.every((i) => i.kind === "desconhecido") || (pre.length === 1 && pre[0].kind === "consulta" && nomeComDuvida(pre[0].filtro)));
+  if (perguntaSolta && ai.ligado && ai.key) {
+    const mes = monthKeyOf(today);
+    const usadas = doc.perguntasLivres?.mes === mes ? doc.perguntasLivres.n : 0;
+    if (!admin && usadas >= PERGUNTAS_POR_MES) {
+      const reply = `Você já fez ${PERGUNTAS_POR_MES} perguntas livres neste mês. Elas voltam em ${formatDay(monthFirst(addMonths(mes, 1)))}.\nAs mais diretas seguem sem limite, por exemplo: *quanto gastei com mercado desde outubro?* ou *quantas vezes pedi iFood esse mês?*`;
+      await registrar(reply);
+      return { reply, changed: false, headline: "", intents: [], claude: false };
+    }
+    try {
+      const r = await aiPergunta(text, { today, categorias: todasCategorias(doc.categoriasProprias) }, { apiKey: ai.key, model: ai.model });
+      await recordUsage(r.costUsd, today);
+      await claudeRespondeu();
+      if (r.plano) {
+        intents = [{ kind: "livre", plano: r.plano }];
+        viaClaude = true;
+        await mutate((d) => {
+          const n = d.perguntasLivres?.mes === mes ? d.perguntasLivres.n : 0;
+          d.perguntasLivres = { mes, n: n + 1 };
+        }).catch(() => {});
+      }
+    } catch (e: any) {
+      if (e?.costUsd) await recordUsage(e.costUsd, today).catch(() => {});
+      falha = await anotarFalhaClaude(e, "claude: pergunta livre (usei o leitor próprio)");
+      intents ??= pre;
+    }
   }
   // Extrato colado em texto: o Claude (ou o leitor próprio) agrupa; o que se repete todo mês vira cadastro
   let gruposExtrato: GrupoExtrato[] | null = null;
@@ -2294,6 +2332,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     return { reply, changed: false, headline: "", intents: [], claude: false };
   }
   if (!intents) intents = parseMessage(text, today);
+  // uma pergunta nunca vira lançamento ("quanto paguei de juros do 13º?" não é uma conta paga)
+  if (!opts.intents && !opts.anexo && !gruposExtrato && nuncaLancamento(fold(text)) && lancou(intents)) intents = [{ kind: "desconhecido", texto: text }];
 
   // o dia do gasto sem data: de madrugada (até as 5h) ainda é a noite de ontem; de manhã, pode ser o de ontem
   // anotado agora (a pessoa corrige com "foi ontem"). O pagamento por aproximação chega na hora em que o cartão

@@ -400,6 +400,8 @@ export interface Doc {
   videos?: { vistos: string[]; dia?: string };
   /** Começo guiado: dia em que terminou os quatro passos. */
   comecoFeito?: string;
+  /** Quantas perguntas livres o Claude já traduziu para a pessoa neste mês (AAAA-MM). */
+  perguntasLivres?: { mes: string; n: number };
   /** Lista grande colada na conversa, esperando "sim" para gravar (ou "tira o 2"). */
   listaPendente?: { em: string; intents: import("./parser").Intent[] };
   /** O último pagamento por aproximação (do atalho do iPhone), para confirmar ou corrigir; corrigindo: quando tocou em Corrigir. */

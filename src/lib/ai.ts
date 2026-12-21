@@ -9,6 +9,7 @@ import { lerBoleto } from "./boleto";
 import { custoUsd } from "./config";
 import { addDays, monthKeyOf, weekday } from "./dates";
 import type { Intent } from "./parser";
+import { FONTES, MEDIDAS, type Periodo, type PlanoPergunta } from "./perguntaLer";
 import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
 import { CATEGORIAS } from "./categorias";
@@ -112,7 +113,26 @@ function extratoDoAnexo(e: z.infer<typeof ExtratoAnexo> | undefined): z.infer<ty
   };
 }
 /** Os formatos de resposta (exportados para o teste que confere o limite da API). */
-export const FORMATOS = { Saida, SaidaAnexo, Extrato };
+/** A pergunta livre traduzida: o que somar e de quando a quando. Sem campos null: vazio é "" e zero é 0. */
+const Pergunta = z.object({
+  entendi: z.boolean(),
+  fonte: z.enum(FONTES),
+  medida: z.enum(MEDIDAS),
+  com: z.string(),
+  com_b: z.string(),
+  sem: z.string(),
+  de: z.string(),
+  ate: z.string(),
+  periodo: z.string(),
+  de_b: z.string(),
+  ate_b: z.string(),
+  periodo_b: z.string(),
+  media_por: z.enum(["mes", "semana", "dia", "vez"]),
+  quantos: z.number(),
+  corte_por_cento: z.number(),
+  fim_de_semana: z.boolean(),
+});
+export const FORMATOS = { Saida, SaidaAnexo, Extrato, Pergunta };
 
 const COMO_LER_EXTRATO =
   "Um EXTRATO (do banco ou da conta, com vários lançamentos de dias ou meses diferentes) serve para achar o que se repete todo mês. " +
@@ -574,6 +594,74 @@ export async function aiParse(
     }
   }
   return { intents: intents.length ? intents : [{ kind: "desconhecido", texto: text }], costUsd };
+}
+
+const PROMPT_PERGUNTA = `Você traduz a pergunta de uma pessoa sobre o próprio dinheiro num pedido de conta. Quem faz a conta é o aplicativo, com os lançamentos anotados: você não vê os valores e não responde a pergunta.
+
+- "entendi": true só quando a pergunta é sobre o que JÁ foi gasto, recebido ou guardado e cabe nos campos abaixo sem perder nenhuma condição. Pedido de conselho, previsão, saldo, contas a pagar ou qualquer outra coisa: false (e os outros campos vazios).
+- "fonte": gastos (o que saiu), ganhos (o que entrou) ou guardado (o que foi para a reserva).
+- "medida": total (quanto), vezes (quantas vezes), media (em média; "media_por" diz por mês, semana, dia ou vez), ultima (quando foi a última vez), maiores (os maiores lançamentos; "quantos"), dias (em que dia da semana), dia_maior (em que data saiu mais), lugares (em que lugares, ou quem pagou), categorias (com que tipo de coisa), meses (em que mês), comparar (dois períodos, ou "com" contra "com_b"), cortar (quanto sobra se cortar um gasto; "corte_por_cento" de 1 a 100).
+- "com": a categoria, o lugar, a pessoa ou a forma de pagar, curto e como apareceria anotado ("uber", "mercado", "ana", "pix"). Quando o jeito de falar é uma categoria da lista ("comer fora" é Alimentação), use o nome da categoria. Vazio quando é tudo.
+- "sem": o que a pessoa pediu para não contar. Vazio quando não há.
+- "de" e "ate": as datas do período, AAAA-MM-DD, inclusive, nunca depois de hoje. Datas comemorativas são os dias dela: Natal é 24 e 25/12, Réveillon é 31/12 e 1/1, Carnaval é do sábado à terça. Use a última que já passou. Vazio quando a pessoa não disse período.
+- "periodo": o período do jeito que se diz, para completar "você gastou X ...": "no Natal", "desde outubro", "na primeira semana de novembro".
+- Uma viagem, uma festa ou uma obra sem datas ditas: não invente as datas. Use "com" ("viagem") e o mês, se foi dito.
+- Campos que não se aplicam ficam "" ou 0.`;
+
+/**
+ * A pergunta que o leitor do app não entendeu por inteiro. O Claude só diz o que somar e de quando a quando; os
+ * lançamentos da pessoa não saem do app. Null: não é uma pergunta dessas (segue o caminho de sempre).
+ */
+export async function aiPergunta(text: string, ctx: { today: string; categorias: string[] }, opts: { apiKey: string; model: string }): Promise<{ plano: PlanoPergunta | null; costUsd: number }> {
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 15_000, maxRetries: 0 });
+  const res = await client.messages.parse({
+    model: opts.model,
+    max_tokens: 2000,
+    output_config: { effort: "low", format: zodOutputFormat(Pergunta) },
+    system: PROMPT_PERGUNTA,
+    messages: [{ role: "user", content: `Hoje é ${ctx.today}, ${["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"][weekday(ctx.today)]}.\nCategorias: ${ctx.categorias.join(", ")}\n\nPergunta: ${text.slice(0, 300)}` }],
+  });
+  const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
+  if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
+  if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
+  return { plano: planoDoClaude(res.parsed_output, ctx.today), costUsd };
+}
+
+/** Confere o que o Claude devolveu: datas de verdade, dentro do que já passou, e só o que a conta sabe fazer. */
+export function planoDoClaude(o: z.infer<typeof Pergunta>, today: string): PlanoPergunta | null {
+  if (!o.entendi) return null;
+  const real = (s: string) => {
+    const d = validDate(s.trim());
+    return d && !Number.isNaN(Date.parse(d)) && new Date(`${d}T12:00:00Z`).toISOString().slice(0, 10) === d ? d : null;
+  };
+  const periodo = (de: string, ate: string, rotulo: string): Periodo | null | undefined => {
+    if (!de.trim() && !ate.trim()) return undefined;
+    const a = real(de);
+    const b = real(ate) ?? (ate.trim() ? null : today);
+    if (!a || !b || a > b || a > today) return null;
+    const dito = rotulo.trim().replace(/[*_~`\n]/g, "").slice(0, 60);
+    return { de: a, ate: b > today ? today : b, rotulo: dito || `de ${a.slice(8)}/${a.slice(5, 7)} a ${b.slice(8)}/${b.slice(5, 7)}` };
+  };
+  const p = periodo(o.de, o.ate, o.periodo);
+  const pb = periodo(o.de_b, o.ate_b, o.periodo_b);
+  if (p === null || pb === null) return null;
+  const nome = (s: string) => s.replace(/[*_~`\n]/g, "").trim().slice(0, 40);
+  const [com, comB, sem] = [nome(o.com), nome(o.com_b), nome(o.sem)];
+  if (o.medida === "comparar" && !(com && comB) && !(p && pb)) return null;
+  if (o.medida === "cortar" && !com) return null;
+  return {
+    fonte: o.fonte,
+    medida: o.medida,
+    ...(com ? { filtro: com } : {}),
+    ...(o.medida === "comparar" && com && comB && !pb ? { filtroB: comB } : {}),
+    ...(sem ? { menos: sem } : {}),
+    ...(p ? { periodo: p } : {}),
+    ...(o.medida === "comparar" && pb ? { periodoB: pb } : {}),
+    ...(o.medida === "media" ? { por: o.media_por } : {}),
+    ...(o.quantos >= 1 ? { n: Math.min(10, Math.round(o.quantos)) } : {}),
+    ...(o.medida === "cortar" && o.corte_por_cento >= 1 && o.corte_por_cento < 100 ? { parte: o.corte_por_cento / 100 } : {}),
+    ...(o.fim_de_semana ? { fimDeSemana: true as const } : {}),
+  };
 }
 
 export type FalhaClaude = "chave" | "credito" | "ocupado" | "demorou" | "outro";

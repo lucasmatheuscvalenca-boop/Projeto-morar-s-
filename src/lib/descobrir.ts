@@ -207,7 +207,7 @@ const F: Funcao[] = [
       tag: "PERGUNTAS",
       titulo: "Pergunte do seu jeito.",
       corpo: "",
-      exemplos: ["quanto gastei com mercado?", "posso gastar 200 num jantar?", "compara com o mês passado"],
+      exemplos: ["quanto gastei com Uber desde outubro?", "posso gastar 200 num jantar?", "compara com o mês passado"],
     },
     outros: ["ajuda perguntas"],
   },

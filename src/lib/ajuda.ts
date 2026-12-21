@@ -13,7 +13,7 @@ export const PEDIDOS: GrupoPedidos[] = [
   { grupo: "Comprar e cobrar", itens: ["TV de 3.000: à vista com 5% ou em 10x?", "geladeira 3.500 à vista ou parcelado?", "cobra o Bruno", "minha chave pix é 11 98888-0000", "quem me deve?"] },
   { grupo: "Agenda e lembretes", itens: ["marca consulta no dentista dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h", "tenho reunião sexta às 9", "o que tenho amanhã?", "minha agenda", "desmarca o dentista"] },
   { grupo: "Ganhos e guardar", itens: ["recebi o salário", "recebi 300 de um freela", "guardei 500", "os 200 da Ana são para a minha mãe"] },
-  { grupo: "Perguntas", itens: ["resumo", "quanto gastei esse mês?", "quanto gastei com mercado?", "quais os meus 3 maiores gastos?", "compara com o mês passado", "quanto já tenho comprometido no mês que vem?", "quanto gastei com mercado nos últimos meses?", "quanto gastei no pix?", "quanto foi no cartão do Itaú?", "posso gastar 200 num jantar?", "quanto gastei hoje?", "quais contas faltam pagar?"] },
+  { grupo: "Perguntas", itens: ["resumo", "quanto gastei esse mês?", "quanto gastei com mercado?", "quanto gastei com Uber desde outubro?", "quantas vezes pedi iFood esse mês?", "quais os meus 3 maiores gastos?", "compara com o mês passado", "quanto já tenho comprometido no mês que vem?", "quanto gastei com mercado nos últimos meses?", "quanto gastei no pix?", "quanto foi no cartão do Itaú?", "posso gastar 200 num jantar?", "quanto gastei hoje?", "quais contas faltam pagar?"] },
   { grupo: "Cartão", itens: ["meu cartão fecha dia 5 e vence dia 12", "meu cartão do Itaú fecha dia 25 e vence dia 3", "a fatura do cartão tá 650"] },
   { grupo: "Categorias", itens: ["cria a categoria Pet", "ração é sempre Pet", "padaria é sempre Alimentação"] },
   { grupo: "Corrigir", itens: ["desfazer", "apaga o gasto de 30 do mercado", "o uber de ontem foi 25, não 32", "apaga a conta fixa da academia"] },
@@ -72,6 +72,10 @@ const TEMAS: Tema[] = [
     texto: "Mande a *foto do comprovante* ou da nota pelo botão da câmera: eu leio o valor, o lugar e o dia. Anota no papel? Mande a *foto da página do caderno*: eu mostro a lista e só gravo depois do seu sim. O *extrato do banco* (PDF, print ou o texto colado) serve para achar as contas e os ganhos que se repetem e lançar os gastos do mês que faltam.",
   },
   {
+    chaves: /\b(pergunta|perguntas|perguntar)\b/,
+    texto: "Pergunte do seu jeito sobre o que já anotou: *quanto gastei com Uber desde outubro?*, *quantas vezes pedi iFood esse ano?*, *qual foi a última vez que paguei a academia?*, *em que dia da semana gasto mais?*, *gastei mais em outubro ou novembro?*, *se eu cortar metade do iFood, quanto economizo?*, *quanto recebi esse ano?* A conta é feita com o que está anotado aqui, e a resposta diz de quando a quando contou.",
+  },
+  {
     chaves: /\b(agenda|compromisso|compromissos|lembrete|lembretes|lembrar|consulta|agendamento)\b/,
     texto: "Mande do seu jeito: *marca consulta no dentista dia 15 às 14h* ou *me lembra de ligar pro João amanhã às 10h*. O compromisso aparece na Agenda e no seu calendário, e eu aviso 2 dias antes, na véspera (18h), de manhã no dia e cerca de 1 hora antes. Se você falou comigo no WhatsApp nas últimas 24 horas, o aviso chega lá também. O lembrete chega na hora pedida e pode repetir: *me lembra do lixo toda segunda às 8h*, *todo dia 10*, *de segunda a sexta*. Para ver: *o que tenho amanhã?*; para cancelar: *desmarca o dentista*.",
   },
@@ -90,7 +94,7 @@ const RESUMO_PEDIDOS = `Dá para pedir quase tudo do seu jeito. Alguns exemplos:
 *Gastos* · almoço 32 no pix · tênis 299 no cartão em 3x
 *Contas* · paguei a luz · IPVA 1.340 todo ano em janeiro · ou mande a foto do boleto
 *Comprar e cobrar* · TV de 3.000: à vista com 5% ou em 10x? · cobra o Bruno
-*Perguntas* · quais os meus 3 maiores gastos? · compara com o mês passado · quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
+*Perguntas* · quanto gastei com Uber desde outubro? · quantas vezes pedi iFood esse mês? · compara com o mês passado · quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
 *Agenda* · marca consulta dia 15 às 14h · me lembra de ligar pro João amanhã às 10h
 *Categorias* · cria a categoria Pet · ração é sempre Pet
 *Como funciona* · o que é o livre? · como funciona o cartão?
