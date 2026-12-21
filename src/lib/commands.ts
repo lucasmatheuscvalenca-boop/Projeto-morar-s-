@@ -1757,6 +1757,12 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       const reply = await fat.importarFaturaArquivo(text.trim(), { source: opts.source, rotulo: opts.rotulo ?? `Fatura do cartão colada (${linhas} linhas)` });
       return { reply, changed: true, headline: "", intents: [], claude: false };
     }
+  }
+  // o extrato da conta colado em texto (muitas linhas com data e valor) vai direto para o leitor do extrato: antes, o
+  // texto inteiro era lido como um pedido só e "Pagamento da fatura do cartão" com o "de dezembro" do título virava
+  // "fatura de dezembro 59,90" (o primeiro valor do extrato)
+  const extratoColado = digitada && pareceExtrato(text);
+  if (digitada && !extratoColado) {
     const sobreDicas = pedidoSobreDicas(text);
     if (sobreDicas) {
       return direto(sobreDicas === "desligar" ? "Combinado, sem dicas. Se quiser de volta, mande *quero dicas*." : "Combinado, volto a mandar uma dica de vez em quando.", (d) => {
@@ -1816,7 +1822,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   }
   if (!comecoAtivo(antes, today)) {
     // pode cair no mês errado: pergunta antes de anotar (a lista esperando conferência tem a vez dela)
-    const duvida = digitada && !antes.listaPendente?.intents.length ? perguntaAntes(text, today) : null;
+    const duvida = digitada && !extratoColado && !antes.listaPendente?.intents.length ? perguntaAntes(text, today) : null;
     if (duvida) return direto(opts.prefixo ? `${opts.prefixo}\n\n${duvida}` : duvida);
     const r = await responder(text, opts);
     const uso = { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? ""), source: opts.source === "whatsapp" ? ("whatsapp" as const) : ("app" as const), hoje: today };
@@ -1885,6 +1891,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
 
   let intents: Intent[] | null = null;
   let viaClaude = false;
+  // o extrato da conta colado em texto vai para o leitor do extrato (não é resposta de lista, dúvida nem um pedido só)
+  const extratoColado = !opts.anexo && !opts.intents && pareceExtrato(text);
   // "não tenho cartão": o passo do cartão do começo guiado fica feito
   if (!opts.anexo && !opts.intents && SEM_CARTAO.test(fold(text).trim())) {
     await mutate((d) => {
@@ -1939,7 +1947,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // conferência do que o extrato cadastrou ("sim" ou "tira o 3"), por até 3 dias
   // lista grande esperando a conferência: "sim" grava, "tira o 2" tira; outra mensagem deixa a lista de lado
   const pend = doc.listaPendente;
-  if (!opts.anexo && !opts.intents && pend?.intents.length) {
+  if (!opts.anexo && !opts.intents && !extratoColado && pend?.intents.length) {
     const f = fold(text).replace(/\s+/g, " ").trim();
     const valendo = Date.now() - Date.parse(pend.em) < 86400000;
     const tirar = valendo && TIRA.test(f) ? [...f.matchAll(/\b(\d{1,2})\b/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= pend.intents.length) : [];
@@ -1980,7 +1988,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // dúvidas do extrato (mesmo valor de algo anotado, outro nome): "é o mesmo", "lança" ou "lança o 2"
   const duv = doc.duvidasExtrato;
-  if (!opts.anexo && !opts.intents && duv?.itens.length && Date.now() - Date.parse(duv.em) < 3 * 86400000) {
+  if (!opts.anexo && !opts.intents && !extratoColado && duv?.itens.length && Date.now() - Date.parse(duv.em) < 3 * 86400000) {
     const resp = responderDuvidas(text, duv.itens);
     if (resp) {
       const r = await mutate((d) => {
@@ -2009,7 +2017,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     }
   }
   const rev = doc.revisaoExtrato;
-  if (!opts.anexo && !opts.intents && rev?.itens.length && Date.now() - Date.parse(rev.em) < 3 * 86400000) {
+  if (!opts.anexo && !opts.intents && !extratoColado && rev?.itens.length && Date.now() - Date.parse(rev.em) < 3 * 86400000) {
     const resp = responderRevisao(text, rev);
     if (resp) {
       const r = await mutate((d) => {
@@ -2039,7 +2047,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       return { reply, changed: r.tirados.length > 0, headline: r.tirados.length ? `Tirou ${r.tirados.join(", ")}` : "", intents: [], claude: false };
     }
   }
-  const pre = opts.anexo ? [] : parseMessage(text, today);
+  const pre = opts.anexo || extratoColado ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
   else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // "quarta vou gastar 200 no mercado" (e vários de uma vez): gasto previsto, o leitor próprio já resolve

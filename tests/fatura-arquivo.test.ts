@@ -343,3 +343,35 @@ test("mesmo nome: a loja anotada e a do banco", async () => {
   assert.equal(mesmoNome("Encargos do cartão", "IOF de compra internacional"), false);
   assert.equal(mesmoNome("mercado", "Farmácia Pague Menos"), false);
 });
+
+// o extrato da conta colado em texto, com "Pagamento da fatura do cartão" numa linha e o mês no título (dados inventados)
+const EXTRATO_COLADO = [
+  "Extrato da conta Nubank, de 1 a 19 de dezembro",
+  "01/12/2026 Reembolso pelo Pix de Loja Azul +42,50",
+  "01/12/2026 Pix enviado para Loja Azul -42,50",
+  "01/12/2026 Compra no débito Padaria Sol -12,00",
+  "02/12/2026 Pix recebido de Ana Teste +80,00",
+  "03/12/2026 Compra no débito Mercado Lua -64,30",
+  "06/12/2026 Pagamento da fatura do cartão -150,00",
+  "07/12/2026 Compra no débito Farmácia Rio -23,90",
+  "09/12/2026 Compra no débito Uber -9,10",
+].join("\n");
+
+test("extrato colado em texto: é lido como extrato, não como 'fatura de dezembro' com o primeiro valor", async () => {
+  const { comUsuario } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const { parseMessage } = await import("../src/lib/parser");
+  // a frase curta continua valendo como o total da fatura
+  assert.equal(parseMessage("fatura de dezembro 59,90", "2026-12-21")[0]?.kind, "faturaMes");
+  const id = await montar("Pessoa Extrato", "pessoaextrato");
+  await comUsuario(id, async () => {
+    const r = await runText(EXTRATO_COLADO, { source: "app", today: "2026-12-21" });
+    assert.doesNotMatch(r.reply, /Fatura Nubank de \*dezembro\*|Fatura do cartão de \*dezembro\*/, r.reply);
+    assert.match(r.reply, /extrato/i);
+    const f = await fatura("2026-12");
+    assert.equal(f.doc.faturasInformadas?.["2026-12"], undefined, "nenhuma fatura informada");
+    assert.ok(!f.doc.bills.some((b: any) => b.conta === "Outras compras no cartão"), "nada de 'Outras compras no cartão'");
+    assert.ok(f.doc.bills.some((b: any) => /Mercado Lua/i.test(b.conta) && b.valor === 64.3 && !b.noCartao), "o gasto no débito entrou");
+    assert.ok(!f.doc.bills.some((b: any) => b.valor === 150 && /fatura/i.test(b.conta)), "o pagamento da fatura não vira gasto");
+  });
+});

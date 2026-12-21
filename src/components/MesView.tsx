@@ -304,7 +304,12 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     const { y: cy, m: cm } = parseISO(fechaMes);
     const fechaF = isoDate(cy, cm, Math.min(cart.fechamento, new Date(cy, cm, 0).getDate()));
     const pagaF = paga(chaveF);
-    const limiteUsado = [...fats.entries()].filter(([k]) => k >= atual && !paga(k)).reduce((a, [, xs]) => a + xs.reduce((b, i) => b + i.valor, 0), 0);
+    // o que já foi pago de uma fatura em aberto ("paguei 150 da fatura", o adiantamento do arquivo do banco) libera o
+    // limite, como no banco
+    const parcial = (k: string) => doc.faturasParciais?.[chaveFaturaPaga(k, cart.id)] ?? 0;
+    const limiteUsado = [...fats.entries()]
+      .filter(([k]) => k >= atual && !paga(k))
+      .reduce((a, [k, xs]) => a + Math.max(0, xs.reduce((b, i) => b + i.valor, 0) - parcial(k)), 0);
     return { cart, chaveF, venceF, fechaF, valorF: somaF(chaveF), pagaF, proxima: somaF(addMonths(chaveF, 1)), limiteUsado, estadoF: pagaF ? "paga" : hoje < fechaF ? "aberta" : "fechada" };
   });
   const cartao = infoCartoes[0] ?? null;
