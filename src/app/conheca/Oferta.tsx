@@ -30,12 +30,12 @@ export function Oferta({ mensal, anual, porMes, desconto, chamar }: P) {
       </div>
       {plano === "anual" ? (
         <>
-          <strong className="s-num">R$ {anual}<small> por ano</small></strong>
-          <span className="s-sub">Dá <b>R$ {porMes} por mês</b>. Em até 12x no cartão ou à vista no Pix.</span>
+          <strong className="s-num">R$&nbsp;{anual}<small> por ano</small></strong>
+          <span className="s-sub">Dá <b>R$&nbsp;{porMes} por mês</b>. Em até 12x no cartão ou à vista no Pix.</span>
         </>
       ) : (
         <>
-          <strong className="s-num">R$ {mensal}<small> por mês</small></strong>
+          <strong className="s-num">R$&nbsp;{mensal}<small> por mês</small></strong>
           <span className="s-sub"><b>Sem fidelidade:</b> você cancela quando quiser.</span>
         </>
       )}

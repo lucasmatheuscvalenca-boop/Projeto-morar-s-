@@ -53,8 +53,8 @@ div.qd-linha { cursor: default; }
 .sp-o0 { order: 0; } .sp-o1 { order: 1; } .sp-o2 { order: 2; } .sp-o3 { order: 3; } .sp-o4 { order: 4; } .sp-o5 { order: 5; } .sp-o6 { order: 6; } .sp-o7 { order: 7; } .sp-o8 { order: 8; }
 
 /* ───── Gestão ───── */
-.gs-nums { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1.15fr; gap: 6px; margin-top: 12px; }
-.gs-nums div { min-width: 0; padding: 9px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.14); }
+.gs-nums { display: grid; grid-template-columns: 1.4fr 1fr 1.12fr 1.12fr; gap: 6px; margin-top: 12px; }
+.gs-nums div { min-width: 0; padding: 9px 8px; border-radius: 14px; background: rgba(255, 255, 255, 0.14); }
 .gs-nums small { display: block; font-size: 12px; color: var(--faixa-ink, #fff); white-space: nowrap; }
 .gs-nums b { display: block; margin-top: 2px; font-size: 16px; font-weight: 600; color: var(--faixa-ink, #fff); white-space: nowrap; }
 /* Quem trouxe quem: rótulos mais compridos ("Sem presente"), as colunas seguem o texto; no celular estreito, 2 por linha */

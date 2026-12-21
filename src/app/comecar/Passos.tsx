@@ -95,14 +95,14 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
           <div><span>WhatsApp</span><b>{zap}</b></div>
           {presenteDe && <div><span>Presente de {presenteDe}</span><b className="verde">{semCusto ? "Sem custo" : "1 mês grátis"}</b></div>}
           {!presenteDe && diasGratis > 0 && <div><span>Primeiros {diasGratis} dias</span><b>Grátis</b></div>}
-          {pagar && !comCupom ? <><div><span>Mensal</span><b>R$ {preco}</b></div><div><span>Anual, com desconto</span><b>R$ {anual}</b></div></> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
+          {pagar && !comCupom ? <><div><span>Mensal</span><b>R$&nbsp;{preco}</b></div><div><span>Anual, com desconto</span><b>R$&nbsp;{anual}</b></div></> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
         </div>
         {podeCupom && (temCupom ? (
           <label className="s-campo" style={{ marginTop: 14 }}>Cupom de presente<input name="cupom" value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="o código que veio no link" /><small>Com um cupom que vale, você ganha 1 mês grátis.</small></label>
         ) : (
           <button type="button" className="s-tem-cupom" onClick={() => setTemCupom(true)}>Tenho um cupom de presente</button>
         ))}
-        <p className="ajuda" style={{ fontSize: 14 }}>{semCusto ? "Você não paga nada, nem agora nem depois. Não pedimos cartão." : pagar && !comCupom ? "Mensal ou anual com desconto, por Pix ou cartão. Sem multa e sem fidelidade." : presenteDe || comCupom || diasGratis > 0 ? `${presenteDe || comCupom ? "Depois do mês de presente" : "Depois dos dias grátis"}, R$ ${preco} por mês, só se você quiser continuar. Não pedimos cartão agora.` : `R$ ${preco} por mês. Não pedimos cartão agora.`}</p>
+        <p className="ajuda" style={{ fontSize: 14 }}>{semCusto ? "Você não paga nada, nem agora nem depois. Não pedimos cartão." : pagar && !comCupom ? "Mensal ou anual com desconto, por Pix ou cartão. Sem multa e sem fidelidade." : presenteDe || comCupom || diasGratis > 0 ? `${presenteDe || comCupom ? "Depois do mês de presente" : "Depois dos dias grátis"}, R$\u00A0${preco} por mês, só se você quiser continuar. Não pedimos cartão agora.` : `R$\u00A0${preco} por mês. Não pedimos cartão agora.`}</p>
       </div>
 
       {mostra && <div className="s-erro" role="alert">{mostra}</div>}

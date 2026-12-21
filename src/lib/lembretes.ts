@@ -19,6 +19,7 @@ import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLemb
 import { usaWhatsapp } from "./usuarios";
 import { elogioDoDia } from "./ritmo";
 import { cobrancaDoDia, type Chegada } from "./comeco";
+import { DIAS_PARA_VOLTAR } from "./voltar";
 
 export const JANELAS = [6, 8, 10, 12, 14, 16, 18, 20, 22];
 const POUCAS = [12, 18, 22];
@@ -153,7 +154,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
           tipo: "abertura",
           payload: {
             title: sem === 1 ? "Abertura do dia: senti sua falta ontem" : `Abertura do dia: ${sem} dias sem você`,
-            body: `Não consigo te dizer quanto você tem para gastar hoje: ${sem === 1 ? "ontem ficou" : `faz ${sem} dias que ficou`} sem anotar os gastos. Anote o que lembrar ${ondeAnotar} e eu refaço a conta.${vence}`,
+            body: sem >= DIAS_PARA_VOLTAR
+              ? `Vamos achar para onde foi o dinheiro desses dias: mande o extrato, ou só os 3 maiores gastos que lembrar, ${ondeAnotar}. Eu digo o que ainda falta explicar.${vence}`
+              : `Não consigo te dizer quanto você tem para gastar hoje: ${sem === 1 ? "ontem ficou" : `faz ${sem} dias que ficou`} sem anotar os gastos. Anote o que lembrar ${ondeAnotar} e eu refaço a conta.${vence}`,
             url: "/",
             tag: "lembrete",
           },
@@ -308,7 +311,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "dia",
         payload: {
           title: "Estou sentindo sua falta",
-          body: `${sem + 1}º dia sem anotar. Sem os seus gastos eu não consigo te dizer quanto ainda dá para gastar. Mande o que lembrar ${ondeAnotar}.`,
+          body: sem >= DIAS_PARA_VOLTAR
+            ? `${sem + 1}º dia sem anotar. Escreva "voltei" ${ondeAnotar}: eu te ajudo a achar para onde foi o dinheiro desses dias.`
+            : `${sem + 1}º dia sem anotar. Sem os seus gastos eu não consigo te dizer quanto ainda dá para gastar. Mande o que lembrar ${ondeAnotar}.`,
           url: "/",
           tag: "lembrete",
         },

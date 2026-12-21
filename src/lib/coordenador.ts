@@ -41,6 +41,17 @@ export interface Divida {
   /** a parcela de hoje, se a pessoa disse */
   parcela?: number;
   em: string;
+  /** quanto era quando a pessoa contou pela primeira vez (para mostrar o quanto já andou) */
+  comeco?: number;
+  /** a parcela já está nas contas fixas do mês? (false: ela ainda precisa sair do que sobra) */
+  nasContas?: boolean;
+}
+
+/** Uma dívida que acabou: fica o quanto era, para o andamento do plano. */
+export interface DividaPaga {
+  nome: string;
+  comeco: number;
+  em: string;
 }
 
 export interface ContextoCoord {
@@ -135,7 +146,7 @@ const comMaiuscula = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) 
  * O nome no meio da frase: só a primeira palavra vai para minúscula ("Cartão Nubank" → "cartão Nubank"), e nem ela
  * quando é sigla ("TV", "IPVA") ou marca ("Nubank", "Itaú").
  */
-const minusc = (nome: string) => {
+export const minusc = (nome: string) => {
   const [primeira, ...resto] = nome.split(" ");
   if (!primeira || /^[A-Z0-9]{2,6}$/.test(primeira) || marcaDe(primeira)) return nome;
   return [primeira.charAt(0).toLowerCase() + primeira.slice(1), ...resto].join(" ");
@@ -335,7 +346,104 @@ export function planoDaMeta(p: PedidoMeta, ctx: ContextoCoord): RespostaCoord | 
 
 // ───────── 2. sair das dívidas ─────────
 
-/** "como saio das dívidas?": a ordem, dos juros mais altos para os mais baixos, e quando a primeira acaba. */
+export interface PlanoSaida {
+  /** da que tem os juros mais altos para a mais baixa, com o mês em que cada uma acaba */
+  ordem: (Divida & { acaba: string | null })[];
+  total: number;
+  /** quanto pôr a mais por mês, sem apertar */
+  extra: number;
+  /** o mês em que a última acaba (null: do jeito de hoje não acaba) */
+  fim: string | null;
+  juros: number;
+  /** o mesmo, só com as parcelas de hoje */
+  semPlano: { fim: string | null; juros: number };
+}
+
+/** Mês a mês: juros, parcelas e o que entra a mais na primeira da ordem; a que acaba passa a parcela para a próxima. */
+function simular(dividas: Divida[], extra: number, passa: boolean): { acaba: (number | null)[]; juros: number } {
+  const s = dividas.map((d) => d.saldo);
+  const acaba: (number | null)[] = s.map(() => null);
+  let juros = 0;
+  for (let k = 1; k <= 480 && acaba.some((a) => a == null); k++) {
+    let solto = extra;
+    dividas.forEach((d, i) => {
+      if (acaba[i] == null) {
+        const j = s[i] * d.juros;
+        juros += j;
+        s[i] += j;
+      }
+      const p = Math.min(d.parcela ?? 0, s[i]);
+      s[i] -= p;
+      if (passa) solto += (d.parcela ?? 0) - p;
+    });
+    dividas.forEach((_, i) => {
+      const p = Math.min(solto, s[i]);
+      s[i] -= p;
+      solto -= p;
+      if (acaba[i] == null && s[i] <= 0.004) {
+        s[i] = 0;
+        acaba[i] = k;
+      }
+    });
+    if (s.some((x) => x > 1e12)) break;
+  }
+  return { acaba, juros: r2(juros) };
+}
+
+/** O plano para sair das dívidas: a ordem, quanto pôr a mais e o mês em que cada uma acaba. null: nenhuma anotada. */
+export function planoDeSaida(ctx: ContextoCoord): PlanoSaida | null {
+  const dividas = [...ctx.dividas].filter((d) => d.saldo > 0.004).sort((a, b) => b.juros - a.juros || b.saldo - a.saldo);
+  if (!dividas.length) return null;
+  // metade do que dá para separar no mês mais apertado dos próximos três; a parcela que ainda não está nas contas
+  // sai daí primeiro
+  const caps = [1, 2, 3].map((k) => capacidade(ctx, mesDo(ctx, k)));
+  const foraDasContas = soma(dividas.map((d) => (d.nasContas === false ? (d.parcela ?? 0) : 0)));
+  const extra = piso50((Math.min(...caps) - foraDasContas) / 2);
+  const com = simular(dividas, extra, true);
+  const sem = simular(dividas, 0, false);
+  const mes = (k: number | null) => (k == null ? null : addMonths(ctx.atual, k));
+  const ultimo = (xs: (number | null)[]) => (xs.some((x) => x == null) ? null : Math.max(...(xs as number[])));
+  return {
+    ordem: dividas.map((d, i) => ({ ...d, acaba: mes(com.acaba[i]) })),
+    total: r2(soma(dividas.map((d) => d.saldo))),
+    extra,
+    fim: mes(ultimo(com.acaba)),
+    juros: com.juros,
+    semPlano: { fim: mes(ultimo(sem.acaba)), juros: sem.juros },
+  };
+}
+
+/** Quanto do que se devia já saiu (0 a 1), contando as que acabaram. null: ainda não andou. */
+export function andamentoDasDividas(dividas: Divida[], pagas: DividaPaga[] = []): { parte: number; quitadas: number } | null {
+  const devia = soma(dividas.map((d) => Math.max(d.comeco ?? d.saldo, d.saldo))) + soma(pagas.map((p) => p.comeco));
+  const deve = soma(dividas.map((d) => d.saldo));
+  const parte = devia > 0.004 ? 1 - deve / devia : 0;
+  return parte > 0.004 ? { parte, quitadas: pagas.length } : null;
+}
+
+/** As duas ou três frases do plano: onde pôr o dinheiro, o que muda e o que vem depois. */
+export function frasesDoPlano(ctx: ContextoCoord, p: PlanoSaida): string[] {
+  const d = p.ordem[0];
+  const nome = `${no(d.nome)} ${minusc(d.nome)}`;
+  const ele = feminino(d.nome) ? "ela" : "ele";
+  const out: string[] = [];
+  if (p.extra >= 50) {
+    out.push(`Ponha ${money(p.extra)}${d.parcela ? " a mais" : ""} por mês ${nome}${p.ordem.length > 1 ? ", que tem os juros mais altos" : ""}.`);
+    const menos = p.semPlano.juros - p.juros;
+    const jurosHoje = r2(d.saldo * d.juros);
+    if (p.extra + (d.parcela ?? 0) <= jurosHoje) out.push(`Os juros ${feminino(d.nome) ? "dela" : "dele"} hoje são ${money(jurosHoje)} por mês, mais do que esse valor. Um dinheiro extra agora adianta muito a data.`);
+    else if (p.fim && p.semPlano.fim && p.semPlano.fim > p.fim) out.push(`Assim acaba em ${mesLongo(ctx.atual, p.fim)}, e não em ${mesLongo(ctx.atual, p.semPlano.fim)}.${menos >= 1 ? ` Você deixa de pagar uns ${money(r2(menos))} de juros.` : ""}`);
+    else if (p.fim && !p.semPlano.fim && p.ordem.every((x) => x.parcela)) out.push("Só com as parcelas de hoje não acaba: os juros comem o pagamento.");
+    else if (p.fim) out.push(`Os juros até lá: uns ${money(p.juros)}.`);
+  } else {
+    out.push("Hoje não sobra para adiantar: siga as parcelas em dia.");
+    out.push(`Quando entrar um dinheiro extra, ele vai primeiro para ${feminino(d.nome) ? "a" : "o"} ${minusc(d.nome)} e adianta a data.`);
+  }
+  if (p.ordem.length > 1) out.push(`Quando ${ele} acabar, o que você pagava ${feminino(d.nome) ? "nela" : "nele"} vai para a próxima da lista.`);
+  return out.slice(0, 3);
+}
+
+/** "como saio das dívidas?": a ordem, dos juros mais altos para os mais baixos, e quando cada uma acaba. */
 export function ordemDasDividas(ctx: ContextoCoord, nota?: string): RespostaCoord {
   const tag = "Sair das dívidas";
   const rend = rendimentoMes(ctx.cdiAno);
@@ -362,6 +470,8 @@ export function ordemDasDividas(ctx: ContextoCoord, nota?: string): RespostaCoor
     };
   }
   const primeira = dividas[0];
+  const plano = planoDeSaida(ctx)!;
+  const acabaEm = new Map(plano.ordem.map((d) => [d.id, d.acaba]));
   // até 4 linhas: se tiver dívida demais, as de juros mais baixos viram uma linha só (nenhuma some)
   const cabem = 4 - linhaParceladas.length;
   const mostra = dividas.length > cabem ? dividas.slice(0, cabem - 1) : dividas;
@@ -370,7 +480,7 @@ export function ordemDasDividas(ctx: ContextoCoord, nota?: string): RespostaCoor
     ...mostra.map((d, i) => ({
       nome: d.nome,
       valor: d.saldo,
-      sub: `${pctMes(d.juros)} ao mês${i === 0 && dividas.length > 1 && d.juros > rend ? ": a mais cara" : d.juros <= rend ? ": juros baixos" : ""}`,
+      sub: plano.fim && acabaEm.get(d.id) ? `${pctMes(d.juros)} ao mês · acaba em ${mesLongo(ctx.atual, acabaEm.get(d.id)!)}` : `${pctMes(d.juros)} ao mês${i === 0 && dividas.length > 1 && d.juros > rend ? ": a mais cara" : d.juros <= rend ? ": juros baixos" : ""}`,
       destaque: i === 0 && d.juros > rend,
     })),
     ...(outras.length ? [{ nome: "Outras dívidas", valor: r2(soma(outras.map((d) => d.saldo))), sub: `${outras.length} com juros menores` }] : []),
@@ -381,11 +491,13 @@ export function ordemDasDividas(ctx: ContextoCoord, nota?: string): RespostaCoor
   if (primeira.juros <= rend) {
     veredito = "Seus juros estão baixos.";
     porque.push("Os juros ficam abaixo do que o dinheiro guardado rende: siga as parcelas em dia e mantenha a reserva.");
+  } else if (plano.fim) {
+    // o plano fecha: a data em que a última acaba é a resposta
+    veredito = `Sem dívidas em ${mesLongo(ctx.atual, plano.fim)}.`;
+    porque.push(...frasesDoPlano(ctx, plano));
   } else {
     veredito = `Comece ${pelo(primeira.nome)} ${minusc(primeira.nome)}.`;
-    // quanto pôr a mais: metade do que dá para separar no mês mais apertado dos próximos três
-    const caps = [1, 2, 3].map((k) => capacidade(ctx, mesDo(ctx, k)));
-    const extra = piso50(Math.min(...caps) / 2);
+    const extra = plano.extra;
     const nome = minusc(primeira.nome);
     const ele = feminino(primeira.nome) ? "ela" : "ele";
     if (primeira.parcela && primeira.parcela > 0) {
@@ -409,12 +521,12 @@ export function ordemDasDividas(ctx: ContextoCoord, nota?: string): RespostaCoor
           : `Os juros d${ele} passam de ${money(r2(primeira.saldo * primeira.juros))} por mês: pague mais que isso, senão a dívida cresce.`,
       );
     } else {
-      porque.push(`Hoje não sobra para adiantar. Mantenha as parcelas em dia: quando entrar um dinheiro extra, ele vai primeiro para ${ele}.`);
+      porque.push(`Hoje não sobra para pagar mais, e só de juros ${ele} cresce ${money(r2(primeira.saldo * primeira.juros))} por mês. Vale negociar uma parcela que caiba no seu mês.`);
     }
     if (dividas.length > 1) porque.push(`Quando ${ele} acabar, o que você pagava ${feminino(primeira.nome) ? "nela" : "nele"} vai para a próxima da lista.`);
   }
   return {
-    cartao: { tipo: "dividas", tag, tom: primeira.juros > rend ? "atencao" : "bom", veredito, lista, porque: porque.slice(0, 3), aviso: "A ordem é dos juros mais altos para os mais baixos. Conta com os seus números; a decisão é sua." },
+    cartao: { tipo: "dividas", tag, tom: primeira.juros <= rend ? "bom" : plano.fim ? "acento" : "atencao", veredito, lista, porque: porque.slice(0, 3), aviso: "A ordem é dos juros mais altos para os mais baixos. Conta com os seus números; a decisão é sua." },
     botoes: comVerTudo([anotar, ...(botaoDe("reserva") ? [botaoDe("reserva")!] : [])]),
     legenda: nota ?? "Mudou alguma dívida? Me conte.",
   };

@@ -101,6 +101,13 @@ await comUsuario(ids.gabi, () => mutate((d) => {
   d.recurring.push({ conta: "Carro", valor: 2900, inicio: "2027-03-01", parcelas: 24, tipo: "Parcela", dia: 8, categoria: null, id: r0 + 1, ordem: r0 + 1 } as any);
   d.recurring.push({ conta: "Geladeira", valor: 240, inicio: "2026-11-01", parcelas: 6, tipo: "Parcela", dia: 18, categoria: null, id: r0 + 2, ordem: r0 + 2 } as any);
   d.seq.recurring = r0 + 2;
+  // três dívidas (uma já andou, uma está velha) e uma quitada: o cartão "Sair do vermelho" cheio
+  d.dividas = [
+    { id: "div-1", nome: "Empréstimo", saldo: 3200, comeco: 4000, juros: 0.03, parcela: 400, em: `${addDays(hoje, -4)}T12:00:00.000Z` },
+    { id: "div-2", nome: "Cartão Nubank", saldo: 1500, comeco: 1500, juros: 0.12, em: `${addDays(hoje, -4)}T12:01:00.000Z` },
+    { id: "div-3", nome: "Financiamento do carro da família", saldo: 28400.5, comeco: 31000, juros: 0.018, parcela: 950, em: `${addDays(hoje, -40)}T12:00:00.000Z` },
+  ];
+  d.dividasPagas = [{ nome: "Cheque especial", comeco: 900, em: `${addDays(hoje, -20)}T12:00:00.000Z` }];
   d.metas = [
     { id: 1, nome: "Morar só", alvo: 20000, prazo: "2027-06", atual: 14600 },
     { id: 2, nome: "Viagem", alvo: 3000, prazo: "2027-12", atual: 900 },
@@ -120,7 +127,7 @@ if (!calmo) {
     ["Júlia Martins", "julia", { status: "ativa", ate: addDays(hoje, 18), pagoEm: addDays(hoje, -12), assinatura: { id: "sub_ficticia_j", desde: addDays(hoje, -40) } }],
     ["Lara Cristina de Albuquerque Vasconcelos", "lara", { status: "cancelada", ate: addDays(hoje, 10), pagoEm: addDays(hoje, -20) }],
     ["Otto Kim", "otto", { status: "teste", ate: addDays(hoje, 29), origem: "convite" }],
-    ["Rui Teles", "rui", { status: "ativa", ate: addDays(hoje, 25), pagoEm: addDays(hoje, -5) }],
+    ["Rui Teles", "rui", { status: "ativa", ate: addDays(hoje, 3), pagoEm: addDays(hoje, -27) }],
   ];
   for (const [nome, login, a] of mais) {
     const r = await criarUsuario(nome, login, "senha-teste-123");
@@ -149,6 +156,7 @@ if (!calmo) {
     d.recurring.push({ conta: "Plano de saúde", valor: 612, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 7, categoria: null, id: r0 + 2, ordem: r0 + 2 } as any);
     d.recurring.push({ conta: "Streaming", valor: 55.9, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", dia: 3, categoria: null, id: r0 + 3, ordem: r0 + 3 } as any);
     d.seq.recurring = r0 + 3;
+    d.dividas = [{ id: "div-j", nome: "Fatura do cartão", saldo: 2000, comeco: 2000, juros: 0.14, em: `${addDays(hoje, -1)}T12:00:00.000Z` }];
   }));
   // Rui: o caso da foto do celular (18/12): no gráfico de 12 meses, 2.400, 1.925 e 2.223 em meses vizinhos; a única conta
   // de todo mês começa depois (a lista não pode mostrar "Todo mês R$ 0,00"); e um salário maior, para os números do Resumo
@@ -163,6 +171,9 @@ if (!calmo) {
     ] as any;
     d.recurringPaid = [];
     d.seq.recurring = 4;
+    // perto de renovar, com o que ele confirmou que voltou: uma assinatura cancelada em agosto e um empréstimo devolvido
+    d.assinaturas = { "a:streaming": { status: "cancelei", em: "2026-08-10", valor: 39.9 } } as any;
+    d.emprestimos = [{ id: 1, pessoa: "Bruno", valor: 150, devolvido: 150, data: "2026-11-10", obs: null }] as any;
   }));
   // Lara: valores na casa dos milhões (para ver se algum número estoura a tela)
   await comUsuario(ids.lara, () => mutate((d) => {

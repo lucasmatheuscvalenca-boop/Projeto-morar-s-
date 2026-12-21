@@ -282,6 +282,8 @@ export interface Doc {
   emprestimos?: Emprestimo[];
   /** Dívidas com juros que a pessoa contou ("empréstimo 4.000 a 3% ao mês"): o coordenador monta a ordem de pagar. */
   dividas?: import("./coordenador").Divida[];
+  /** As que já acabaram (quanto eram): o andamento do plano para sair do vermelho. */
+  dividasPagas?: import("./coordenador").DividaPaga[];
   /** Categorias criadas pela pessoa, além das do app ("Pet", "Bebê"). */
   categoriasProprias?: string[];
   /** Regras: o gasto que tiver o termo no nome vai sempre para a categoria ("padaria" → Mercado). */

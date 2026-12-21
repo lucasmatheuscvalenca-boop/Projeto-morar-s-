@@ -4,7 +4,7 @@ import { aiExtrato, aiParse, aiPergunta, MODELO_LEITURA, recordUsage, type Anexo
 import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, VOLTOU, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { aiState, urlDoApp } from "./config";
-import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthFirst, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
+import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthFirst, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday, diaLocal } from "./dates";
 import { cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, ehNomeDeFatura, faturaDaCompra, faturaDoMesPorCartao, faturasDaPrevisao, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, textoDaFatura, valorNoMes, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2, parseValor } from "./money";
 import { parseMessage, type Intent } from "./parser";
@@ -17,6 +17,8 @@ import { faturaPedida, mesMaisPerto } from "./faturaPedida";
 import { perguntaQualCartao, responderQualCartao } from "./qualCartao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { perguntaAntes } from "./conferir";
+import { DIAS_PARA_VOLTAR, diferencaAberta, faltaExplicar, mensagemDeVolta, querVoltar } from "./voltar";
+import { diasSemAtualizar } from "./lembretes";
 import { comDiaDeUso, comUsos, dicaDaVez, pedidoSobreDicas, usosDaMensagem } from "./dicas";
 import { botoesDaResposta, explicacaoPedida, explicaEmTexto, pedeTudo, type Explica } from "./descobrir";
 import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, videoDe, VIDEOS_NO_AR } from "./videos";
@@ -2057,6 +2059,15 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       return { ...resto, intents: [], claude: false };
     }
   }
+  // "voltei", "fiquei uns dias sem anotar": o caminho para achar para onde foi o dinheiro desses dias
+  if (!opts.anexo && !opts.intents && !extratoColado && querVoltar(text)) {
+    const reply = mensagemDeVolta(doc, diasSemAtualizar(doc.atividade.dias, today), today);
+    const agora = new Date().toISOString();
+    await mutate((d) => {
+      d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+    });
+    return { reply, changed: false, headline: "", intents: [], claude: false };
+  }
   // "meu retrato": a média dos meses passados que o extrato mostrou (no WhatsApp vai o card em imagem)
   if (!opts.anexo && !opts.intents && PEDE_RETRATO.test(fold(text).replace(/\s+/g, " ").trim())) {
     const r = retratoDe(doc.retrato, today);
@@ -2612,6 +2623,13 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     let touched: string | undefined;
     let mudou = false;
     const quietos: string[] = [];
+    const gastosAgora = lista.filter((i): i is Extract<Intent, { kind: "gasto" }> => i.kind === "gasto");
+    // a conferência com o banco deixou uma diferença: o gasto anotado logo depois (ou de um dia antes dela) explica um pedaço
+    const conf = d.saldos[d.saldos.length - 1];
+    const logoDepois = conf ? Date.now() - Date.parse(conf.em) < 2 * 3600e3 : false;
+    const explica = conf && gastosAgora.length > 0 && gastosAgora.every((g) => logoDepois || g.data < diaLocal(conf.em)) ? diferencaAberta(d, computeAll(datasetOf(d), today), mesDoComeco(d)) : null;
+    // a primeira anotação depois de dias parado
+    const parado = gastosAgora.length > 0 && gastosAgora.every((g) => g.data === today) && !(d.atividade.dias[today] > 0) ? diasSemAtualizar(d.atividade.dias, today) : 0;
     // a mesma lista mandada de novo (ou o mesmo gasto tocado duas vezes) não anota em dobro
     const jaAnotado = (it: Extract<Intent, { kind: "gasto" }>, recente = false) =>
       d.bills.some((b) => b.month === monthKeyOf(it.data) && b.dia === parseISO(it.data).d && Math.abs(b.valor - it.valor) < 0.006 && b.noCartao === it.noCartao &&
@@ -2661,6 +2679,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const cf = computeAll(dsf, today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
     const aperto = fm ? apertoDoMes(cf, fm, d, today) : null;
+    if (mudou) {
+      const falta = faltaExplicar(d, cf, mesDoComeco(d), explica);
+      if (falta) lines.push(falta);
+      else if (parado >= DIAS_PARA_VOLTAR) lines.push(`Ficaram ${parado} dias sem anotar. Quer achar para onde foi o dinheiro deles? Mande *voltei*.`);
+    }
     return { lines, changed: mudou, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, acao, qual };
   };
 

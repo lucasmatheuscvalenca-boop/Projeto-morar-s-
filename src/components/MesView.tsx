@@ -236,7 +236,8 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
       ? m.incomes.filter((i) => i.falta > 0.005 && i.dia != null && Math.min(ultimoDia, Math.max(hojeDia, i.dia)) === aperto.entra).reduce((a, i) => a + i.falta, 0)
       : 0;
   const conferidoEm = projecao ? ddmm(new Date(projecao.conferidoEm).toLocaleDateString("sv-SE", { timeZone: TIMEZONE })) : undefined;
-  const faltamTxt = diasParaFim <= 0 ? "último dia" : diasParaFim === 1 ? "falta 1 dia" : `faltam ${diasParaFim} dias`;
+  // conta o dia de hoje: é por esse número que o livre é dividido (e é o que o WhatsApp diz)
+  const faltamTxt = diasParaFim <= 0 ? "último dia" : `faltam ${diasParaFim + 1} dias`;
   // a conta do banco no vermelho (pela projeção do saldo): de quando até quando, e o pior dia do trecho
   const vermelho = (() => {
     if (!projecao) return null;
@@ -332,7 +333,7 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
     m.comeco ? null
     : m.guardadoPct != null && m.guardadoPct >= 1 ? "feito"
     : quando === "passado" && m.guardadoPrevisto > 0 ? "faltou"
-    : ehAtual && diasParaFim <= 5 && m.guardadoPrevisto > 0.004 ? (diasParaFim <= 0 ? "último dia" : diasParaFim === 1 ? "falta 1 dia" : `faltam ${diasParaFim} dias`)
+    : ehAtual && diasParaFim <= 5 && m.guardadoPrevisto > 0.004 ? faltamTxt
     : null;
 
   // ── Só no mês de hoje: primeiros passos e sugestões ──

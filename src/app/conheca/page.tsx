@@ -96,7 +96,7 @@ export default async function Conheca() {
               <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
               <a href="#como" className="s-btn claro">Ver como funciona</a>
             </div>
-            <p className="nota">{temGratis ? `${gratis}. Sem cartão. Sem pedir a senha do seu banco.` : `R$ ${precoTexto(preco)} por mês. 7 dias para desistir. Sem pedir a senha do seu banco.`}</p>
+            <p className="nota">{temGratis ? `${gratis}. Sem cartão. Sem pedir a senha do seu banco.` : `R$\u00A0${precoTexto(preco)} por mês. 7 dias para desistir. Sem pedir a senha do seu banco.`}</p>
             <div className="s-jeito"><span>Mande do seu jeito</span><ul><li><Ic n="texto" />Texto</li><li><Ic n="audio" />Áudio</li><li><Ic n="foto" />Foto</li><li><Ic n="arquivo" />PDF</li></ul></div>
             </div>
             <div className="s-palco" aria-hidden="true">
@@ -307,7 +307,7 @@ export default async function Conheca() {
               {temGratis ? (
                 <div className="s-cartao-preco" data-ver>
                   <b>Meu Banqueiro completo</b>
-                  <strong className="s-num">R$ {precoTexto(preco)}<small> por mês</small></strong>
+                  <strong className="s-num">R$&nbsp;{precoTexto(preco)}<small> por mês</small></strong>
                   <ul className="s-inclui">
                     <li>WhatsApp por texto, áudio e foto</li>
                     <li>App no celular e no computador</li>
@@ -355,7 +355,7 @@ export default async function Conheca() {
       </main>
 
       <div className="s-barra" data-barra>
-        <span><b>R$ {precoTexto(preco)}</b> por mês · 7 dias para desistir</span>
+        <span><b>R$&nbsp;{precoTexto(preco)}</b> por mês · 7 dias para desistir</span>
         <Link href="/comecar" className="s-btn cheio pequeno">{chamar}</Link>
       </div>
 

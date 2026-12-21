@@ -18,14 +18,14 @@ export function Planos({ mensal, anual, parcelaAnual, desconto, novo, sozinho, p
         <input type="radio" name="plano_v" value="anual" checked={plano === "anual"} onChange={() => setPlano("anual")} />
         {desconto > 0 && <em>{desconto}% de desconto</em>}
         <b>Anual</b>
-        <s>12x de R$ {mensal}</s>
-        <strong className="s-num">12x de R$ {parcelaAnual}</strong>
-        <span>ou R$ {anual} à vista no Pix</span>
+        <s>12x de R$&nbsp;{mensal}</s>
+        <strong className="s-num">12x de R$&nbsp;{parcelaAnual}</strong>
+        <span>ou R$&nbsp;{anual} à vista no Pix</span>
       </label>
       <label className={plano === "mensal" ? "s-plano escolhido" : "s-plano"}>
         <input type="radio" name="plano_v" value="mensal" checked={plano === "mensal"} onChange={() => setPlano("mensal")} />
         <b>Mensal</b>
-        <strong className="s-num">R$ {mensal}</strong>
+        <strong className="s-num">R$&nbsp;{mensal}</strong>
         <span>{pix ? "renova sozinho no Pix" + (sozinho ? " ou no cartão" : "") : sozinho ? "renova sozinho no cartão, ou Pix mês a mês" : "vale por 30 dias"}</span>
       </label>
       {(sozinho || pix) && plano === "mensal" && (
@@ -40,7 +40,7 @@ export function Planos({ mensal, anual, parcelaAnual, desconto, novo, sozinho, p
           {sozinho && (
           <label className={modo === "sozinho" ? "s-modo escolhido" : "s-modo"}>
             <input type="radio" name="modo_v" value="sozinho" checked={modo === "sozinho"} onChange={() => setModo("sozinho")} />
-            <span><b>Cartão, renova sozinho</b><small>R$ {mensal} todo mês, sem precisar lembrar. Cancele quando quiser, aqui mesmo.</small></span>
+            <span><b>Cartão, renova sozinho</b><small>R$&nbsp;{mensal} todo mês, sem precisar lembrar. Cancele quando quiser, aqui mesmo.</small></span>
           </label>
           )}
           <label className={modo === "avulso" ? "s-modo escolhido" : "s-modo"}>
@@ -57,7 +57,7 @@ export function Planos({ mensal, anual, parcelaAnual, desconto, novo, sozinho, p
         </label>
       )}
       {state?.erro && <div className="s-erro" role="alert">{state.erro}</div>}
-      <button className="s-btn cheio" disabled={pending} style={{ width: "100%" }}>{pending ? "Abrindo o pagamento…" : plano === "anual" ? `Pagar o anual · R$ ${anual}` : noPix ? `Assinar por Pix · R$ ${mensal}` : auto ? `Assinar · R$ ${mensal} por mês` : `Pagar o mensal · R$ ${mensal}`}</button>
+      <button className="s-btn cheio" disabled={pending} style={{ width: "100%" }}>{pending ? "Abrindo o pagamento…" : plano === "anual" ? `Pagar o anual · R$\u00A0${anual}` : noPix ? `Assinar por Pix · R$\u00A0${mensal}` : auto ? `Assinar · R$\u00A0${mensal} por mês` : `Pagar o mensal · R$\u00A0${mensal}`}</button>
       <p className="miudo">{noPix ? "Pix, numa página segura do Asaas. " : auto ? "Cartão de crédito, numa página segura do Asaas. " : "Pix ou cartão, numa página segura do Asaas. "}{novo ? "Depois do pagamento, conferimos e liberamos o seu acesso." : "Assim que o pagamento cai, seu acesso abre sozinho."}</p>
     </form>
   );

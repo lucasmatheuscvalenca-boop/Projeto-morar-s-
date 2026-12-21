@@ -118,6 +118,7 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
     /^(?:minhas dividas|dividas|ver (?:minhas )?dividas|como estao (?:as )?minhas dividas|sair das dividas)\??$/.test(f)
     || /\b(?:sair|saio|sai|livrar|livro|quitar|quito|pagar|pago|organizar|organizo|acabar com|acabo com)\b.{0,24}\b(?:dividas|endividamento)\b/.test(f)
     || /\bqual (?:divida|conta) (?:eu )?(?:pago|quito|pagar|quitar)\b.*\b(?:primeiro|antes)\b/.test(f)
+    || (!/\d/.test(f) && /\b(?:sair|saio|sai|saindo) do vermelho\b/.test(f))
     || /\b(?:estou|to|tou|ando) (?:muito )?(?:endividad[oa]|cheio de dividas|cheia de dividas)\b/.test(f)
   ) {
     if (!/^(?:paguei|quitei|gastei)\b/.test(f)) return { tipo: "dividas" };

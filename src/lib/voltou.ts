@@ -48,7 +48,7 @@ export function voltouParaVoce(c: Computed, d: Dados, hoje: string, mensal: numb
 }
 
 /** "Isso paga 6 mensalidades do plano (R$ 29,90 cada)." */
-export const fraseDasMensalidades = (v: Voltou, mensal: number) => `Isso paga ${v.mensalidades} ${v.mensalidades === 1 ? "mensalidade" : "mensalidades"} do plano (${money(mensal)}${v.mensalidades === 1 ? "" : " cada"}).`;
+export const fraseDasMensalidades = (v: Voltou, mensal: number) => `Isso paga ${v.mensalidades} ${v.mensalidades === 1 ? "mensalidade" : "mensalidades"} do plano (${money(mensal).replace(" ", "\u00a0")}${v.mensalidades === 1 ? "" : " cada"}).`;
 
 /** A frase que abre o aviso de renovação de quem está usando ("Já voltaram R$ 179,40 para você. "), vazia sem nada. */
 export async function jaVoltou(hoje: string, mensal: number): Promise<string> {

@@ -107,7 +107,7 @@ export default async function ResumoPage() {
           {eco.fontes[0] && (
             <p className="eco-evitar"><b>Como evitar:</b> {COMO_EVITAR[eco.fontes[0].tipo]}</p>
           )}
-          {eco.canceladas && (
+          {eco.canceladas && !voltou && (
             <div className="eco-cancel">
               <span>Assinaturas que você cancelou<small>deixou de sair em {eco.canceladas.meses} {eco.canceladas.meses === 1 ? "mês" : "meses"}</small></span>
               <b className="num"><V v={eco.canceladas.valor} /></b>
@@ -115,8 +115,8 @@ export default async function ResumoPage() {
           )}
         </section>
       )}
-      {/* só as assinaturas canceladas (nada escapou): um cartão pequeno e verde */}
-      {eco && eco.total <= 0.004 && eco.canceladas && (
+      {/* só as assinaturas canceladas (nada escapou): um cartão pequeno e verde (perto de renovar, elas já estão em "Quanto já voltou") */}
+      {eco && eco.total <= 0.004 && eco.canceladas && !voltou && (
         <section className="rs3-card eco-so-cancel" aria-label="Assinaturas que você cancelou">
           <div className="eco-cancel">
             <span>Assinaturas que você cancelou em {eco.ano}<small>deixou de sair em {eco.canceladas.meses} {eco.canceladas.meses === 1 ? "mês" : "meses"}</small></span>

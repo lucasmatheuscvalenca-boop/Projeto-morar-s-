@@ -15,7 +15,7 @@ globalThis.fetch = (async () => {
   throw new Error("rede bloqueada no teste");
 }) as typeof fetch;
 
-import { distribuir, emMeses, feminino, nomeCurto, ondeUsarExtra, ordemDasDividas, pedidoCriarMeta, planoDaMeta, possoComprar, quitar, situacaoReserva, textoDoCoordenador, type ContextoCoord, type RespostaCoord } from "../src/lib/coordenador";
+import { andamentoDasDividas, distribuir, emMeses, feminino, nomeCurto, ondeUsarExtra, ordemDasDividas, pedidoCriarMeta, planoDaMeta, planoDeSaida, possoComprar, quitar, situacaoReserva, textoDoCoordenador, type ContextoCoord, type RespostaCoord } from "../src/lib/coordenador";
 import { lerPedidoCoordenador, lerPrazo } from "../src/lib/coordenadorPedido";
 import { linhasNaLargura } from "../src/lib/larguraLetras";
 
@@ -104,12 +104,45 @@ describe("meta com prazo", () => {
 describe("sair das dívidas", () => {
   test("a mais cara primeiro, o parcelado sem juros corre, e o aviso de quando os juros passam do que se paga", () => {
     const r = ordemDasDividas(ctx());
-    assert.equal(r.cartao.veredito, "Comece pelo cartão Nubank.", "a marca continua com maiúscula");
+    assert.match(r.cartao.veredito, /^Sem dívidas em [a-zç]+(?: de \d{4})?\.$/, "a data em que a última acaba é a resposta");
     assert.deepEqual(r.cartao.lista!.map((l) => l.nome), ["Cartão Nubank", "Empréstimo", "Geladeira"]);
     assert.equal(r.cartao.lista![0].destaque, true);
     assert.match(r.cartao.lista![2].sub, /sem juros: deixe correr/);
     assert.ok(r.cartao.porque.some((p) => /R\$ 180,00 por mês/.test(p)));
     assert.deepEqual(titulos(r), ["Mudar as dívidas", "Minha reserva", "Ver tudo que eu faço"]);
+  });
+
+  test("o plano: o mês em que cada uma acaba, a que acaba passa a parcela para a próxima e a parcela fora das contas sai do que sobra", () => {
+    const doze = ctx({ meses: meses(Array(12).fill(900)) });
+    const p = planoDeSaida(doze)!;
+    assert.equal(p.extra, 450, "metade do que dá para separar no mês");
+    assert.deepEqual(p.ordem.map((d) => d.nome), ["Cartão Nubank", "Empréstimo"]);
+    assert.ok(p.ordem[0].acaba! < p.ordem[1].acaba!, "a mais cara acaba primeiro");
+    assert.equal(p.fim, p.ordem[1].acaba);
+    // sozinho, na parcela de 400, o empréstimo vai até janeiro de 2028; com o plano, bem antes
+    const so = planoDeSaida({ ...doze, dividas: [doze.dividas[0]] })!;
+    assert.equal(so.semPlano.fim, "2028-01");
+    assert.ok(so.fim! < "2027-07" && so.juros < so.semPlano.juros);
+    // a parcela que ainda não está nas contas do mês sai do que sobra antes de pôr a mais
+    assert.equal(planoDeSaida({ ...doze, dividas: [{ ...doze.dividas[0], nasContas: false }] })!.extra, 250);
+    // o que se deve só diminui com o plano, e o que já saiu aparece na barra
+    assert.equal(andamentoDasDividas(doze.dividas), null, "ainda não andou");
+    const anda = andamentoDasDividas([{ ...doze.dividas[0], saldo: 2000, comeco: 4000 }], [{ nome: "Cartão", comeco: 1000, em: "2026-12-01" }])!;
+    assert.equal(anda.quitadas, 1);
+    assert.equal(anda.parte, 0.6);
+  });
+
+  test("os juros maiores que o pagamento e sem sobra: não promete data", () => {
+    const apertado = ctx({ meses: meses(Array(12).fill(0)).map((m) => ({ ...m, guardar: 0 })), dividas: [{ id: "x", nome: "Cheque especial", saldo: 6000, juros: 0.12, parcela: 300, em: "2026-12-01" }] });
+    assert.equal(planoDeSaida(apertado)!.fim, null);
+    const r = ordemDasDividas(apertado);
+    assert.equal(r.cartao.veredito, "Comece pelo cheque especial.");
+    assert.match(r.cartao.porque[0], /não cobre os juros/);
+  });
+
+  test("os jeitos de pedir o plano", () => {
+    for (const t of ["como saio do vermelho?", "quero sair do vermelho", "plano para sair do vermelho", "como saio das dívidas?"]) assert.deepEqual(lerPedidoCoordenador(t, T), { tipo: "dividas" }, t);
+    for (const t of ["vou ficar no vermelho?", "gastei 30 na sair do vermelho"]) assert.notDeepEqual(lerPedidoCoordenador(t, T), { tipo: "dividas" }, t);
   });
 
   test("dívida demais: as de juros mais baixos viram uma linha, nenhuma some", () => {
@@ -249,11 +282,12 @@ describe("na conversa", () => {
       assert.equal((await readDoc()).dividas?.length, 1);
       const ordem = await runText("como saio das dívidas?", { source: "whatsapp", today: T });
       assert.equal(ordem.coordenador?.cartao.tipo, "dividas");
-      assert.equal(ordem.coordenador?.cartao.veredito, "Comece pelo empréstimo.");
+      assert.match(ordem.coordenador!.cartao.veredito, /^Sem dívidas em [a-zç]+(?: de \d{4})?\.$/);
       assert.ok((ordem.botoes?.length ?? 0) >= 2, "a resposta leva os botões");
       const quita = await runText("quitei a dívida do empréstimo", { source: "app", today: T });
       assert.match(quita.reply, /Tirei \*Empréstimo\* da lista/);
       assert.equal((await readDoc()).dividas?.length ?? 0, 0);
+      assert.equal((await readDoc()).dividasPagas?.[0]?.comeco, 4000, "a que acabou conta no andamento do plano");
       // a pergunta de compra com valor responde com o card
       const compra = await runText("posso comprar uma geladeira de 3.500?", { source: "whatsapp", today: T });
       assert.equal(compra.coordenador?.cartao.tipo, "comprar");

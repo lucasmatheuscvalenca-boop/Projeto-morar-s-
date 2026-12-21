@@ -9,6 +9,7 @@ export interface GrupoPedidos {
 /** Frases que o banqueiro entende, por assunto. Tocar numa delas põe o texto na caixa da conversa. */
 export const PEDIDOS: GrupoPedidos[] = [
   { grupo: "Gastos", itens: ["gastei 45,90 no mercado", "uber 23 ontem", "almoço 32 no pix", "farmácia 40 no débito do Nubank", "tênis 299 no cartão em 3x", "jantar 120 no cartão do Itaú", "não gastei nada hoje"] },
+  { grupo: "Sair do vermelho", itens: ["empréstimo 4.000 a 3% ao mês, parcela 400", "como saio do vermelho?", "quitei a dívida do empréstimo"] },
   { grupo: "Contas", itens: ["paguei a luz", "paguei 670 da fatura", "me lembra de pagar o IPVA dia 20, 1.340", "IPVA 1.340 todo ano em janeiro", "aluguel 1200 todo dia 5", "celular 10x de 300 dia 20", "toda segunda tem 89,90 da academia"] },
   { grupo: "Comprar e cobrar", itens: ["TV de 3.000: à vista com 5% ou em 10x?", "geladeira 3.500 à vista ou parcelado?", "cobra o Bruno", "minha chave pix é 11 98888-0000", "quem me deve?"] },
   { grupo: "Agenda e lembretes", itens: ["marca consulta no dentista dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h", "tenho reunião sexta às 9", "o que tenho amanhã?", "minha agenda", "desmarca o dentista"] },
@@ -17,7 +18,7 @@ export const PEDIDOS: GrupoPedidos[] = [
   { grupo: "Cartão", itens: ["meu cartão fecha dia 5 e vence dia 12", "meu cartão do Itaú fecha dia 25 e vence dia 3", "a fatura do cartão tá 650"] },
   { grupo: "Categorias", itens: ["cria a categoria Pet", "ração é sempre Pet", "padaria é sempre Alimentação"] },
   { grupo: "Corrigir", itens: ["desfazer", "apaga o gasto de 30 do mercado", "o uber de ontem foi 25, não 32", "apaga a conta fixa da academia"] },
-  { grupo: "Do seu jeito", itens: ["manda o resumo às 6h30", "para de mandar o resumo", "me chama de Rê", "saldo 1.090", "fecha o mês"] },
+  { grupo: "Do seu jeito", itens: ["manda o resumo às 6h30", "para de mandar o resumo", "me chama de Rê", "saldo 1.090", "fecha o mês", "fiquei uns dias sem anotar"] },
   { grupo: "Como funciona", itens: ["o que é o livre?", "como funciona o guardar?", "como funciona o cartão?", "o que é dinheiro de passagem?", "como ligo o calendário?", "como confiro com o banco?"] },
 ];
 

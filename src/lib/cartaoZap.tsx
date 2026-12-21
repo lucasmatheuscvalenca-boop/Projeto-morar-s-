@@ -45,6 +45,18 @@ const MIOLO = { display: "flex", flexDirection: "column", flexGrow: 1, flexShrin
 const MAX_LINHAS = 8;
 
 const brl = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** A barra dos cards, como no app: um fio com um ponto na ponta. */
+function Fio({ parte, cor }: { parte: number; cor: string }) {
+  const p = Math.max(1, Math.min(99, parte * 100));
+  return (
+    <div style={{ display: "flex", alignItems: "center", height: 16, marginTop: 14, flexShrink: 0 }}>
+      <div style={{ display: "flex", width: `${p.toFixed(1)}%`, height: 4, borderRadius: 2, background: cor }} />
+      <div style={{ display: "flex", width: 14, height: 14, borderRadius: 7, marginLeft: -7, background: cor, flexShrink: 0 }} />
+      <div style={{ display: "flex", flex: 1, height: 4, borderRadius: 2, marginLeft: -2, background: C.linha }} />
+    </div>
+  );
+}
+
 /**
  * O número grande dos cards, como no app: fino, com o "R$" e os centavos em cinza (em vermelho quando falta).
  * O que não é dinheiro ("Sem folga", "12 meses") sai inteiro, no mesmo traço fino.
@@ -282,9 +294,7 @@ function CartaoResumo({ r }: { r: ResumoDados }) {
         {r.porDia ? <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r.porDia}</span> : null}
       </div>
       {r.barra != null ? (
-        <div style={{ display: "flex", height: 12, borderRadius: 6, background: C.linha, marginTop: 16, flexShrink: 0 }}>
-          <div style={{ display: "flex", width: `${(r.barra * 100).toFixed(1)}%`, height: 12, borderRadius: 6, background: C.violeta }} />
-        </div>
+        <Fio parte={r.barra} cor={C.violeta} />
       ) : null}
       <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
         {r.linhas.map((l, i) => (
@@ -808,9 +818,7 @@ function CartaoDoCoordenador({ k }: { k: CartaoCoordenador }) {
         {k.barra ? (
           <div style={{ display: "flex", flexDirection: "column", marginTop: 20 }}>
             <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>{k.barra.rotulo}</span>
-            <div style={{ display: "flex", height: 16, borderRadius: 8, background: C.linha, marginTop: 10 }}>
-              <div style={{ display: "flex", width: `${Math.max(3, Math.min(100, (k.barra.de / Math.max(0.01, k.barra.ate)) * 100))}%`, height: 16, borderRadius: 8, background: tom.cor }} />
-            </div>
+            <Fio parte={k.barra.de / Math.max(0.01, k.barra.ate)} cor={tom.cor} />
           </div>
         ) : null}
         <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>

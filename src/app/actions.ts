@@ -22,6 +22,7 @@ import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import type { Repeticao } from "@/lib/repeticao";
 import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
 import { cortar, fold } from "@/lib/text";
+import { guardarDivida, tirarDivida } from "@/lib/coordenadorConversa";
 import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
@@ -812,6 +813,36 @@ export async function deleteMetaAction(f: FormData) {
   await mutate((d) => {
     d.metas = d.metas.filter((x) => x.id !== id);
   });
+  done();
+}
+
+// ───────── sair do vermelho: as dívidas da aba Plano ─────────
+
+export async function salvarDividaAction(f: FormData) {
+  const id = str(f, "id");
+  const nome = str(f, "nome").replace(/\s+/g, " ").slice(0, 40).trim();
+  const saldo = parseValorCampo(f.get("saldo"));
+  const juros = parseValorCampo(f.get("juros"));
+  const parcela = parseValorCampo(f.get("parcela"));
+  if (!saldo || saldo <= 0 || (!id && !nome)) return;
+  await mutate((d) => {
+    const ja = id ? d.dividas?.find((x) => x.id === id) ?? null : null;
+    if (id && !ja) return;
+    // mais de 60% ao mês é engano de digitação (o juro ao ano no lugar do juro ao mês, por exemplo)
+    guardarDivida(d, ja, { nome, saldo, juros: Math.min(0.6, Math.max(0, juros ?? 0) / 100), ...(parcela && parcela > 0 ? { parcela } : {}) });
+  });
+  done();
+}
+
+export async function quitarDividaAction(f: FormData) {
+  const id = str(f, "id");
+  await mutate((d) => tirarDivida(d, id, true));
+  done();
+}
+
+export async function apagarDividaAction(f: FormData) {
+  const id = str(f, "id");
+  await mutate((d) => tirarDivida(d, id, false));
   done();
 }
 

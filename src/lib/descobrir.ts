@@ -96,7 +96,7 @@ const F: Funcao[] = [
     id: "dividas",
     botao: "Sair das dívidas",
     pede: "como saio das dívidas?",
-    lista: { titulo: "Sair das dívidas", descricao: "a ordem para pagar, dos juros mais altos" },
+    lista: { titulo: "Sair das dívidas", descricao: "a ordem e o mês em que acaba" },
   },
   {
     id: "anotar-divida",

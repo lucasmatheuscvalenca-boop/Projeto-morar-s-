@@ -50,12 +50,38 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     custoMes: r2(Math.max(0, c.overview.mediaContas)),
     mesesReserva: d.settings.mesesReserva || 6,
     metas: d.metas.map((m) => ({ nome: m.nome, alvo: m.alvo, atual: m.atual, prazo: m.prazo })),
-    dividas,
+    dividas: dividas.map((x) => ({ ...x, nasContas: ds.recurring.some((r) => !(r.fim && r.fim < atual) && (fold(r.conta).includes(fold(x.nome)) || fold(x.nome).includes(fold(r.conta)))) })),
     parceladas,
     cdiAno: cdi ?? CDI_PADRAO,
     jurosRecentes: pagouJurosRecentes(ds, atual),
     rendaIrregular: irregular,
   };
+}
+
+/** Anota a dívida ou atualiza a que já existe (com `ja`), guardando quanto era no começo. */
+export function guardarDivida(d: Pick<Doc, "dividas" | "dividasPagas">, ja: Divida | null, x: { nome: string; saldo: number; juros: number; parcela?: number }): Divida {
+  const lista = d.dividas ?? [];
+  // a primeira dívida de uma lista vazia abre um plano novo: as que acabaram antes não contam nele
+  if (!lista.length) d.dividasPagas = [];
+  const nova: Divida = {
+    id: ja?.id ?? `div-${Date.now().toString(36)}`,
+    nome: ja?.nome ?? x.nome,
+    saldo: x.saldo,
+    juros: x.juros,
+    ...(x.parcela ? { parcela: x.parcela } : {}),
+    em: new Date().toISOString(),
+    comeco: Math.max(ja?.comeco ?? ja?.saldo ?? 0, x.saldo),
+  };
+  d.dividas = ja ? lista.map((y) => (y.id === ja.id ? nova : y)) : [...lista, nova].slice(-12);
+  return nova;
+}
+
+/** Tira a dívida da lista. Quitada: guarda o quanto era, para o andamento do plano (a apagada por engano, não). */
+export function tirarDivida(d: Pick<Doc, "dividas" | "dividasPagas">, id: string, quitada: boolean): void {
+  const alvo = d.dividas?.find((x) => x.id === id);
+  if (!alvo) return;
+  d.dividas = d.dividas!.filter((x) => x.id !== id);
+  if (quitada) d.dividasPagas = [...(d.dividasPagas ?? []), { nome: alvo.nome, comeco: Math.max(alvo.comeco ?? alvo.saldo, alvo.saldo), em: new Date().toISOString() }].slice(-12);
 }
 
 /** A dívida da lista com esse nome (igual, ou um contém o outro). */
@@ -103,13 +129,12 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const lista = [...(d.dividas ?? [])];
       if (pedido.tipo === "anotarDivida") {
         const ja = acharDivida(lista, pedido.nome);
-        const nova: Divida = { id: ja?.id ?? `div-${Date.now().toString(36)}`, nome: ja?.nome ?? pedido.nome, saldo: pedido.saldo, juros: pedido.juros, ...(pedido.parcela ? { parcela: pedido.parcela } : ja?.parcela ? { parcela: ja.parcela } : {}), em: new Date().toISOString() };
-        d.dividas = ja ? lista.map((x) => (x.id === ja.id ? nova : x)) : [...lista, nova].slice(-12);
+        const nova = guardarDivida(d, ja, { nome: pedido.nome, saldo: pedido.saldo, juros: pedido.juros, parcela: pedido.parcela ?? ja?.parcela });
         nota = `${ja ? "Atualizei" : "Anotei"}: *${nova.nome}*, falta ${money(nova.saldo)} a ${pctMes(nova.juros)} ao mês${nova.parcela ? `, parcela de ${money(nova.parcela)}` : ""}.`;
       } else {
         const alvo = pedido.nome ? acharDivida(lista, pedido.nome) : lista.length === 1 ? lista[0] : null;
         if (alvo) {
-          d.dividas = lista.filter((x) => x.id !== alvo.id);
+          tirarDivida(d, alvo.id, true);
           nota = `Tirei *${alvo.nome}* da lista. Uma dívida a menos!`;
         } else nota = lista.length ? "Não achei essa dívida na lista. As que eu tenho estão abaixo: mande *quitei a dívida do* e o nome dela." : "Não tenho nenhuma dívida anotada.";
       }

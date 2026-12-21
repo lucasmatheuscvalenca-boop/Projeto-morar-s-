@@ -7,12 +7,14 @@ import { AbrirConversa } from "@/components/Gestos";
 import { Grande } from "@/components/Grande";
 import { IconCasa, IconChevR } from "@/components/icons";
 import { PlanoForm } from "@/components/PlanoForm";
+import { SairDoVermelho } from "@/components/SairDoVermelho";
 import { Simulador } from "@/components/Simulador";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
 import { verCasa } from "@/lib/casa";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 import { contaVazia } from "@/lib/comeco";
+import { contextoDoCoordenador } from "@/lib/coordenadorConversa";
 import { monthDiff, monthKeyOf as mesDe, monthShort, todayISO as hojeISO } from "@/lib/dates";
 import { formatoDaTabela, larguraDaColuna } from "@/lib/larguraNum";
 import { money, numBR, pct } from "@/lib/money";
@@ -124,7 +126,7 @@ export default async function PlanoPage() {
   );
 
   // quem acabou de entrar e ainda não anotou nada: o convite ocupa a tela
-  if (vazia && p.metas.length === 0 && !casa && !casal) {
+  if (vazia && p.metas.length === 0 && !doc.dividas?.length && !casa && !casal) {
     return (
       <main className="wrap largo">
         <TopBar titulo="Plano" />
@@ -207,6 +209,8 @@ export default async function PlanoPage() {
           </section>}
 
           <div className="pn-col">
+            {/* só para quem tem dívida anotada: quando acaba e por onde começar */}
+            {!!doc.dividas?.length && <SairDoVermelho ctx={contextoDoCoordenador(doc, ds, c, hojeISO())} pagas={doc.dividasPagas} agora={Date.parse(hojeISO())} />}
             {/* as metas: cada uma com o anel, o que falta, quanto guardar por mês e até quando */}
             <section className="pn-card pn-metas" aria-label="Minhas metas">
               <h2>Quanto falta para as minhas metas{porMesPlanos > 0.004 && <span>guardar <V v={porMesPlanos} /> por mês</span>}</h2>

@@ -96,7 +96,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
         ) : noPix ? (
           <>
             <h1>{fatura ? `${nome}, o Pix deste mês está em aberto.` : `${nome}, seu plano renova por Pix.`}</h1>
-            <p>{fatura ? "O Pix Automático não está ativo no seu banco, então o mês é pago por aqui. Ao pagar, você pode ativar o débito automático no app do banco e não precisar mais lembrar." : `Todo mês, R$ ${precoTexto(mensalDele)} por Pix. Com o Pix Automático ativo no seu banco, você não precisa fazer nada.`}</p>
+            <p>{fatura ? "O Pix Automático não está ativo no seu banco, então o mês é pago por aqui. Ao pagar, você pode ativar o débito automático no app do banco e não precisar mais lembrar." : `Todo mês, R$\u00A0${precoTexto(mensalDele)} por Pix. Com o Pix Automático ativo no seu banco, você não precisa fazer nada.`}</p>
             {cartaoVoltou}
             {fatura && <a href={fatura} className="s-btn cheio" style={{ marginTop: 8, width: "100%" }}>Pagar o Pix deste mês</a>}
             <CancelarRenovacao />
@@ -104,7 +104,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
         ) : eu.acesso.assinatura ? (
           <>
             <h1>{liberado ? `${nome}, seu plano renova sozinho.` : eu.acesso.status === "ativa" ? `${nome}, a renovação não passou no cartão.` : `${nome}, sua renovação no cartão está ligada.`}</h1>
-            <p>{liberado ? `Todo mês, R$ ${precoTexto(mensalDele)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
+            <p>{liberado ? `Todo mês, R$\u00A0${precoTexto(mensalDele)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
             {cartaoVoltou}
             <CancelarRenovacao />
           </>
