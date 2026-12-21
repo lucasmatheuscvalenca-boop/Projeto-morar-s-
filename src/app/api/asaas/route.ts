@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   const corpo = (await req.json().catch(() => null)) as { event?: string; checkout?: { id?: string }; payment?: { id?: string; checkoutSession?: string | null; subscription?: string | null; externalReference?: string | null; dueDate?: string | null }; subscription?: { id?: string; checkoutSession?: string | null; externalReference?: string | null } } | null;
   const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const avisar = (title: string, body: string, tag: string, url = "/gestao") => avisarDono({ title, body, url, tag }).catch(() => {});
+  const avisarCortesia = (nome: string, valor: number) => avisar("Pagou, mas tem cortesia", `${nome.split(" ")[0]} pagou ${brl(valor)}, mas usa sem custo. A cortesia continua; devolva o dinheiro pelo Asaas.`, "pagamento");
   const curto = (x: unknown) => (typeof x === "string" && x ? x.slice(0, 100) : null);
   const ev = corpo?.event ?? "";
   const sub = curto(corpo?.payment?.subscription);
@@ -35,7 +36,8 @@ export async function POST(req: NextRequest) {
       else if (r.tipo === "repetido") { /* já contado */ } else if (r.semConta) {
         await registrarErro("asaas: pagamento de conta apagada", new Error(`chegou uma cobrança de assinatura de ${brl(r.valor)} de uma conta que já foi apagada; cancele a assinatura e devolva o dinheiro pelo Asaas`));
         await avisar("Pagamento de conta apagada", `Chegou uma cobrança de ${brl(r.valor)} de uma conta que não existe mais. Cancele a assinatura e devolva o dinheiro pelo Asaas.`, "pagamento");
-      } else if (r.tipo === "primeiro") await avisar("Pagamento recebido", r.conferir ? `${r.nome.split(" ")[0]} assinou o mensal ${r.pix ? "por Pix" : "no cartão"} (${brl(r.valor)}), renovando sozinho. Confira se caiu e libere o acesso na Gestão.` : `${r.nome.split(" ")[0]} assinou o mensal ${r.pix ? "por Pix" : "no cartão"} (${brl(r.valor)}), renovando sozinho. O acesso já está aberto.`, "pagamento");
+      } else if (r.tipo === "primeiro" && r.cortesia) await avisarCortesia(r.nome, r.valor);
+      else if (r.tipo === "primeiro") await avisar("Pagamento recebido", r.conferir ? `${r.nome.split(" ")[0]} assinou o mensal ${r.pix ? "por Pix" : "no cartão"} (${brl(r.valor)}), renovando sozinho. Confira se caiu e libere o acesso na Gestão.` : `${r.nome.split(" ")[0]} assinou o mensal ${r.pix ? "por Pix" : "no cartão"} (${brl(r.valor)}), renovando sozinho. O acesso já está aberto.`, "pagamento");
       else if (r.tipo === "renovacao") await avisar("Renovação recebida", `O mensal de ${r.nome.split(" ")[0]} renovou ${r.pix ? "por Pix" : "sozinho no cartão"} (${brl(r.valor)}).`, "pagamento");
       return NextResponse.json({ ok: true });
     }
@@ -46,7 +48,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if (sub && (ev === "PAYMENT_OVERDUE" || ev === "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED")) {
-      const dono = await donoDaAssinatura(sub);
+      const achado = await donoDaAssinatura(sub);
+      // página de Pix aberta e abandonada (a pessoa pagou de outro jeito, ou desistiu) também "vence" no Asaas: não é atraso de ninguém
+      const dono = achado?.vale ? achado : null;
       if (dono?.nome && dono.pix) {
         // no Pix a cobrança do mês venceu sem pagamento: a pessoa não ativou o Pix Automático (ou o débito não passou)
         if (ev === "PAYMENT_OVERDUE") {
@@ -90,7 +94,8 @@ export async function POST(req: NextRequest) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       await registrarErro("asaas: pagamento de conta apagada", new Error(`chegou um pagamento de ${valor} (plano ${pago.plano}) de uma conta que já foi apagada; devolva o dinheiro pelo Asaas`));
       await avisarDono({ title: "Pagamento de conta apagada", body: `Chegou um pagamento de ${valor} de uma conta que não existe mais. Devolva o dinheiro pelo Asaas.`, url: "/gestao", tag: "pagamento" }).catch(() => {});
-    } else if (pago) {
+    } else if (pago?.cortesia) await avisarCortesia(pago.nome, pago.valor);
+    else if (pago) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       await avisarDono({ title: "Pagamento recebido", body: pago.conferir ? `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). Confira se caiu e libere o acesso na Gestão.` : `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já está aberto.`, url: "/gestao", tag: "pagamento" }).catch((e) => registrarErro("asaas: avisar", e));
     }

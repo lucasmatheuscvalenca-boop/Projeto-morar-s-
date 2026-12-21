@@ -1,7 +1,7 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
 import { livreDoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, monthKeyOf, monthName, parseISO } from "./dates";
-import { money } from "./money";
+import { money, pct } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { waConfig } from "./config";
@@ -199,7 +199,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (d === last && !(m.guardado && m.guardado > 0) && m.guardadoPrevisto > 0.004)
     out.push({
       key: `guardar:${m.key}`,
-      payload: { title: "Quanto você guardou este mês?", body: `${m.comeco ? "No primeiro mês, conta o que você guardou de fato" : `A meta de 30% é ${money(m.guardadoPrevisto)}`}. Mande "guardei 1000" ${ondeAnotar}.`, url, tag: "guardar" },
+      payload: { title: "Quanto você guardou este mês?", body: `${m.comeco ? "No primeiro mês, conta o que você guardou de fato" : `A meta de ${pct(ds.settings.metaGuardar)} é ${money(m.guardadoPrevisto)}`}. Mande "guardei 1000" ${ondeAnotar}.`, url, tag: "guardar" },
     });
 
   // Mês no vermelho: mesmo recebendo tudo, as contas + o que vai guardar passam dos ganhos
@@ -227,7 +227,10 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
 }
 
 export async function runDaily(today: string): Promise<{ enviados: string[]; aparelhos: number; whatsapp: boolean }> {
-  const pend = await buildDailyAlerts(today);
+  // os que já saíram ficam de fora antes do corte: com 8 contas vencidas, elas ocupavam os 8 lugares todo dia e nenhum
+  // outro aviso saía mais
+  const enviadosAntes = new Set((await readDoc()).sent);
+  const pend = (await buildDailyAlerts(today)).filter((p) => !enviadosAntes.has(p.key));
   const enviados: string[] = [];
   const novos: Pending[] = [];
   let aparelhos = 0;

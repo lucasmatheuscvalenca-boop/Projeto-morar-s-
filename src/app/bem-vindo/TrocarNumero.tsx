@@ -11,6 +11,7 @@ export function TrocarNumero() {
         <label className="s-campo" style={{ marginTop: 8 }}>WhatsApp com DDD<input name="whatsapp" inputMode="tel" autoComplete="tel-national" placeholder="(81) 99999-0000" required /></label>
         <button className="s-btn claro pequeno" disabled={pending} style={{ marginTop: 10 }}>{pending ? "Salvando…" : "Salvar número"}</button>
         {state?.erro && <div className="s-erro">{state.erro}</div>}
+        {state?.ok && <p style={{ fontSize: 14.5, marginTop: 10 }}>Número trocado. É com ele que você entra no app.</p>}
       </form>
     </details>
   );

@@ -158,7 +158,10 @@ describe("mensal por Pix que renova sozinho", () => {
     assert.equal(await L.faturaDoMes(uid), null, "antes de pagar não é assinante");
     await L.pagamentoDaAssinatura({ id: "pay_d1", subscription: sub, dueDate: HOJE }, HOJE);
     banco.pagos.set(sub, [{ id: "pay_d1", status: "RECEIVED", dueDate: HOJE }, { id: "pay_d2", status: "PENDING", dueDate: "2027-01-16" }]);
-    assert.equal(await L.faturaDoMes(uid), "https://www.asaas.com/i/pay_d2");
+    // falta muito para vencer: ainda não há o que pagar; a partir de 6 dias antes (e depois de vencida), o link aparece
+    assert.equal(await L.faturaDoMes(uid, "2027-01-09"), null);
+    assert.equal(await L.faturaDoMes(uid, "2027-01-10"), "https://www.asaas.com/i/pay_d2");
+    assert.equal(await L.faturaDoMes(uid, "2027-01-18"), "https://www.asaas.com/i/pay_d2");
 
     const outro = await nova(L, "Enzo Pix");
     await L.abrirPixAutomatico(outro, CPF);

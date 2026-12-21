@@ -76,9 +76,9 @@ export function extractMessages(payload: any): IncomingMessage[] {
         else if (m.type === "image" || m.type === "document") text = m[m.type]?.caption ?? "";
         const md = m.type === "image" || m.type === "document" || m.type === "audio" ? m[m.type] : null;
         const media = md?.id ? { id: String(md.id), mime: String(md.mime_type ?? "") } : undefined;
-        // a hora em que foi mandada (segundos); só vale se for plausível (até 3 dias atrás, não no futuro)
+        // a hora em que foi mandada (segundos); só vale se for plausível (até 7 dias atrás, que é até quando a Meta tenta entregar, e não no futuro)
         const ts = Number(m.timestamp) * 1000;
-        const enviadaEm = Number.isFinite(ts) && ts > Date.now() - 3 * 86400000 && ts <= Date.now() + 60_000 ? new Date(ts) : undefined;
+        const enviadaEm = Number.isFinite(ts) && ts > Date.now() - 7 * 86400000 && ts <= Date.now() + 60_000 ? new Date(ts) : undefined;
         out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: bsuid ? String(bsuid) : undefined, type: String(m.type), text, ...(media ? { media } : {}), ...(enviadaEm ? { enviadaEm } : {}) });
       }
     }

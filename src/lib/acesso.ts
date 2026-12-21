@@ -144,19 +144,25 @@ export async function liberarComTeste(id: string, hoje = todayISO()): Promise<vo
     if (!u) return;
     // quem veio por cupom ganha o mês de presente, contado a partir da liberação
     const dias = u.acesso?.origem === "cupom" ? Math.max(CUPOM_DIAS, vendaDe(d).diasGratis) : vendaDe(d).diasGratis;
+    // já tem até um dia mais longe (grátis ou pago): o presente nunca encurta
+    if (u.acesso?.ate && u.acesso.ate >= addDays(hoje, dias) && (u.acesso.status === "teste" || u.acesso.status === "ativa")) return;
     u.acesso = { status: "teste", ate: addDays(hoje, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", liberadoEm: hoje };
   });
 }
 
-/** Anota um pagamento: mais um mês (ou um ano, com 12) a partir do fim do período (ou de hoje, se já venceu). */
+/** Soma o período pago na conta: mais um mês (ou um ano, com 12) a partir do fim do período (ou de hoje, se já venceu). */
+export function somarPeriodo(u: Usuario, meses: number, hoje: string): void {
+  const base = u.acesso?.ate && u.acesso.ate > hoje ? u.acesso.ate : hoje;
+  // 12 meses valem um ano inteiro; o que passar disso (pagou o anual e mais um mês antes da conferência) soma 30 dias por mês
+  const dias = Math.floor(meses / 12) * 365 + 30 * (meses >= 12 ? meses % 12 : Math.max(1, meses));
+  u.acesso = { status: "ativa", ate: addDays(base, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje, ...(u.acesso?.assinatura ? { assinatura: u.acesso.assinatura } : {}) };
+}
+
+/** Anota um pagamento feito por fora (quem cuida do app tocou no botão). */
 export async function anotarPagamento(id: string, meses = 1, hoje = todayISO()): Promise<void> {
   await mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === id);
-    if (!u) return;
-    const base = u.acesso?.ate && u.acesso.ate > hoje ? u.acesso.ate : hoje;
-    // 12 meses valem um ano inteiro; o que passar disso (pagou o anual e mais um mês antes da conferência) soma 30 dias por mês
-    const dias = Math.floor(meses / 12) * 365 + 30 * (meses >= 12 ? meses % 12 : Math.max(1, meses));
-    u.acesso = { status: "ativa", ate: addDays(base, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje, ...(u.acesso?.assinatura ? { assinatura: u.acesso.assinatura } : {}) };
+    if (u) somarPeriodo(u, meses, hoje);
   });
 }
 
@@ -448,10 +454,20 @@ export async function ligarZapPorCodigo(de: string, texto: string, numeroDoAdmin
     if (!u.zapPedido || !sameNumber(de, u.zapPedido)) return null;
     if ((d.usuarios ?? []).some((x) => x.id !== u.id && x.whatsapp && sameNumber(x.whatsapp, de))) return null;
     u.whatsapp = de.replace(/\D/g, "");
+    // corrigiu o número do cadastro: passa a entrar com o número certo, que acabou de ser provado pelo código
+    trocarLogin(d.usuarios ?? [], u, u.whatsapp, sameNumber);
     u.zapEm = hoje;
     delete u.zapCodigo;
     return { ...u };
   });
+}
+
+/** Quem entra com o número do WhatsApp e corrigiu esse número passa a entrar com o novo (se ninguém mais entra com ele). */
+function trocarLogin(todos: Usuario[], u: Usuario, novo: string, mesmo: (a: string, b: string) => boolean): void {
+  const porNumero = (l: string) => /^55\d{10,11}$/.test(l);
+  if (!porNumero(u.login) || !porNumero(novo) || mesmo(u.login, novo)) return;
+  if (todos.some((x) => x.id !== u.id && (x.login === novo || (porNumero(x.login) && mesmo(x.login, novo))))) return;
+  u.login = novo;
 }
 
 /** Troca o número que a pessoa digitou no cadastro (antes de ligar o WhatsApp). */
@@ -464,12 +480,15 @@ export async function trocarZapPedido(uid: string, numero: string): Promise<stri
   if (doAdmin && sameNumber(n, doAdmin)) return "Esse número já está em outra conta.";
   let erro: string | null = null;
   await mutateDe(ADMIN, (d) => {
-    if ((d.usuarios ?? []).some((x) => x.id !== uid && ((x.whatsapp && sameNumber(x.whatsapp, n)) || (x.zapPedido && sameNumber(x.zapPedido, n))))) {
+    if ((d.usuarios ?? []).some((x) => x.id !== uid && ((x.whatsapp && sameNumber(x.whatsapp, n)) || (x.zapPedido && sameNumber(x.zapPedido, n)) || (/^55\d{10,11}$/.test(x.login) && sameNumber(x.login, n))))) {
       erro = "Esse número já está em outra conta.";
       return;
     }
     const u = d.usuarios?.find((x) => x.id === uid);
     if (!u) return;
+    // o número errado do cadastro também era o usuário de entrada: sem trocar, a pessoa não entraria com o número certo
+    // e o dono de verdade do número errado ouviria "esse número já tem conta"
+    if (u.zapPedido && sameNumber(u.login, u.zapPedido)) trocarLogin(d.usuarios ?? [], u, n, sameNumber);
     u.zapPedido = n;
     delete u.zapCodigo;
   });

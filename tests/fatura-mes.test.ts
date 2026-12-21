@@ -87,8 +87,9 @@ describe("o leitor entende a fatura de um mês", () => {
     const { parseMessage } = await import("../src/lib/parser");
     const kind = (t: string) => parseMessage(t, HOJE).map((i) => i.kind).join(",");
     // outras contas, pagamento, conta fixa, o mês passado e o cadastro do cartão
-    assert.equal(kind("fatura da claro de janeiro 120"), "gasto");
-    assert.equal(kind("fatura de luz de janeiro 200"), "gasto");
+    // a conta de outro mês não é um gasto de hoje: quem lê é o Claude (sem ele, o app diz que não entendeu, em vez de inventar)
+    assert.equal(kind("fatura da claro de janeiro 120"), "desconhecido");
+    assert.equal(kind("fatura de luz de janeiro 200"), "desconhecido");
     assert.equal(kind("paguei a fatura de dezembro 1500"), "pagar");
     assert.notEqual(kind("a partir de janeiro a fatura é 1800"), "faturaMes");
     assert.notEqual(kind("fatura de novembro 1500"), "faturaMes");

@@ -36,11 +36,23 @@ export function tokens(s: string): string[] {
     .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
 }
 
-function tokenMatch(a: string, b: string): boolean {
-  if (a === b) return true;
-  if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
-  return false;
+/**
+ * A palavra dita (`dito`) é a do nome da conta? Vale a abreviação ("acad" em "Academia"), o plural e o nome abreviado
+ * ("Cond" dito "condomínio"). Uma palavra maior que só começa igual é outra coisa: "casamento" não é "Casa", "motorista"
+ * não é "Moto". "Inter" é o banco, não o começo de "Internet".
+ */
+function tokenMatch(dito: string, nome: string): boolean {
+  if (dito === nome) return true;
+  if (dito.length < 4 || nome.length < 4) return false;
+  if (nome.startsWith(dito)) return dito !== "inter";
+  // palavra em português não termina nessas letras: o nome está abreviado
+  return dito.startsWith(nome) && nome !== "inter" && (dito.length - nome.length <= 2 || /[bcdfgkpqtv]$/.test(nome));
 }
+
+const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** O nome inteiro aparece no texto, como palavra ("luz" não aparece em "luzia")? */
+const temOnome = (texto: string, nome: string) => new RegExp(`(^|[^a-z0-9])${escapar(nome)}($|[^a-z0-9])`).test(texto);
 
 /** Acha o item cujo nome mais combina com o texto. Devolve null se nada combinar. */
 export function bestMatch<T>(query: string, items: T[], name: (t: T) => string): T | null {
@@ -55,11 +67,13 @@ export function bestMatch<T>(query: string, items: T[], name: (t: T) => string):
     if (!n.length) continue;
     let score = 0;
     for (const variants of qExpanded) {
-      const hit = n.find((nt) => variants.some((v) => tokenMatch(v, nt)));
-      if (hit) score += GENERIC.has(hit) ? 0.4 : 1;
+      const igual = n.find((nt) => variants.includes(nt));
+      const hit = igual ?? n.find((nt) => variants.some((v) => tokenMatch(v, nt)));
+      // a palavra igual vale um pouco mais que a parecida ("casa" é "Casa", não "Casamento")
+      if (hit) score += GENERIC.has(hit) ? 0.4 : igual ? 1 : 0.95;
     }
     const fn = fold(name(it)).trim();
-    if (fn.length >= 3 && fq.includes(fn)) score += 1.5;
+    if (fn.length >= 3 && temOnome(fq, fn)) score += 1.5;
     if (score > bestScore) {
       best = it;
       bestScore = score;

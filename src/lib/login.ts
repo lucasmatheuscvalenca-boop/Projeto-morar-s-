@@ -65,10 +65,20 @@ export async function limparFalhas(chave: string): Promise<void> {
   });
 }
 
-/** Só caminhos do próprio app (nada de "//site" ou "/\site"). */
+/**
+ * Só caminhos do próprio app (nada de "//site" ou "/\site"). O navegador ignora tabulação e quebra de linha no
+ * endereço ("/⇥/site" vira "//site"): por isso o caminho é montado do jeito que ele monta e só vale se ficar aqui dentro.
+ */
 export function voltaSegura(volta: unknown): string {
   const v = typeof volta === "string" ? volta : "";
-  return /^\/(?![/\\])/.test(v) ? v : "/";
+  // eslint-disable-next-line no-control-regex
+  if (!/^\/(?![/\\])/.test(v) || /[\u0000-\u001f\u007f\\]/.test(v)) return "/";
+  try {
+    const u = new URL(v, "https://app.interno");
+    return u.origin === "https://app.interno" ? v : "/";
+  } catch {
+    return "/";
+  }
 }
 
 /** Mesma regra do middleware: sessão válida (ou, sem senha configurada, só fora da produção). */

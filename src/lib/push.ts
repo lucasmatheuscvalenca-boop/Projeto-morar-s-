@@ -96,7 +96,7 @@ export async function pushAll(p: PushPayload): Promise<number> {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           JSON.stringify({ title: p.title, body: p.body, url: p.url ?? "/", tag: p.tag, acoes: p.acoes, ref: p.ref, dono, badge }),
-          { TTL: 60 * 60 * 24, urgency: "normal" },
+          { TTL: 60 * 60 * 24, urgency: "normal", timeout: 8000 },
         );
         ok++;
       } catch (e: any) {

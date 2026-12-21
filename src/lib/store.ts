@@ -38,7 +38,8 @@ export type UndoOp =
   | { op: "setFaturaPaga"; chave: string; pago: boolean }
   | { op: "setFaturaParcial"; chave: string; valor: number }
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
-  | { op: "setSaldos"; value: ConferenciaSaldo[] };
+  | { op: "setSaldos"; value: ConferenciaSaldo[] }
+  | { op: "setMetaGuardar"; value: number };
 
 export interface ActionLog {
   id: number;

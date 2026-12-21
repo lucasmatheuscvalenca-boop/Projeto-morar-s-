@@ -46,8 +46,10 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   // o primeiro pagamento chegou: falta a conferência de quem cuida do app
   const conferindo = novo && Boolean(eu.acesso.pagou);
   const noPix = Boolean(eu.acesso.assinatura?.pix);
-  // assina por Pix e o período acabou (ou acaba em 5 dias): se a cobrança do mês está aberta, mostra o link para pagar
-  const fatura = noPix && !conferindo && dias != null && dias <= 5 ? await faturaDoMes(uid) : null;
+  // assina por Pix e a cobrança do mês está aberta (vencida ou vencendo em até 6 dias): mostra o link para pagar
+  const fatura = noPix && !conferindo ? await faturaDoMes(uid) : null;
+  // quem já assina continua no valor que assinou, mesmo se o preço para os novos mudar
+  const mensalDele = venda.cobrancas?.find((c) => c.assinatura && c.assinatura === eu!.acesso?.assinatura?.id)?.valor ?? venda.preco;
   return (
     <div className="site s-meio">
       <main className="s-cartao s-assinar">
@@ -81,14 +83,14 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
         ) : noPix ? (
           <>
             <h1>{fatura ? `${nome}, o Pix deste mês está em aberto.` : `${nome}, seu plano renova por Pix.`}</h1>
-            <p>{fatura ? "O Pix Automático não está ativo no seu banco, então o mês é pago por aqui. Ao pagar, você pode ativar o débito automático no app do banco e não precisar mais lembrar." : `Todo mês, R$ ${precoTexto(venda.preco)} por Pix. Com o Pix Automático ativo no seu banco, você não precisa fazer nada.`}</p>
+            <p>{fatura ? "O Pix Automático não está ativo no seu banco, então o mês é pago por aqui. Ao pagar, você pode ativar o débito automático no app do banco e não precisar mais lembrar." : `Todo mês, R$ ${precoTexto(mensalDele)} por Pix. Com o Pix Automático ativo no seu banco, você não precisa fazer nada.`}</p>
             {fatura && <a href={fatura} className="s-btn cheio" style={{ marginTop: 8, width: "100%" }}>Pagar o Pix deste mês</a>}
             <CancelarRenovacao />
           </>
         ) : eu.acesso.assinatura ? (
           <>
             <h1>{liberado ? `${nome}, seu plano renova sozinho.` : eu.acesso.status === "ativa" ? `${nome}, a renovação não passou no cartão.` : `${nome}, sua renovação no cartão está ligada.`}</h1>
-            <p>{liberado ? `Todo mês, R$ ${precoTexto(venda.preco)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
+            <p>{liberado ? `Todo mês, R$ ${precoTexto(mensalDele)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
             <CancelarRenovacao />
           </>
         ) : (

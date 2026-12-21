@@ -25,6 +25,8 @@ export interface FaturaLida {
   pagamentos: { data: string; valor: number }[];
   /** estornos sem uma compra da mesma loja para abater (ficam fora) */
   estornosSoltos: { data: string; descricao: string; valor: number }[];
+  /** compras devolvidas inteiras: saíram da fatura */
+  devolvidas: CompraFatura[];
 }
 
 /** Separa as colunas de uma linha de CSV (aspas protegem a vírgula: "- 3,92"). */
@@ -136,9 +138,12 @@ export function lerFaturaCsv(csv: string): FaturaLida | null {
   });
   // o estorno abate a compra da mesma loja: a do mesmo dia, senão a mais perto antes dele, senão qualquer uma (a maior)
   const estornosSoltos: FaturaLida["estornosSoltos"] = [];
+  const devolvidas: CompraFatura[] = [];
   for (const c of creditos) {
     const k = loja(c.descricao);
-    const cand = compras.filter((p) => p.loja === k && p.valor - c.valor > 0.004);
+    // o mesmo valor é a compra devolvida inteira: ela sai da fatura (antes ficava, e a fatura vinha maior que a do banco)
+    const inteira = compras.filter((p) => p.loja === k && Math.abs(p.valor - c.valor) < 0.005);
+    const cand = inteira.length ? inteira : compras.filter((p) => p.loja === k && p.valor - c.valor > 0.004);
     const dist = (p: (typeof compras)[number]) => (p.data === c.data ? 0 : p.data < c.data ? 1 : 2);
     cand.sort((a, b) => dist(a) - dist(b) || (dist(a) === 1 ? b.data.localeCompare(a.data) : 0) || b.valor - a.valor);
     const alvo = cand[0];
@@ -146,11 +151,16 @@ export function lerFaturaCsv(csv: string): FaturaLida | null {
       estornosSoltos.push(c);
       continue;
     }
+    if (inteira.length) {
+      compras.splice(compras.indexOf(alvo), 1);
+      devolvidas.push({ data: alvo.data, descricao: alvo.descricao, valor: alvo.valor, estorno: r2((alvo.estorno ?? 0) + c.valor) });
+      continue;
+    }
     alvo.valor = r2(alvo.valor - c.valor);
     alvo.estorno = r2((alvo.estorno ?? 0) + c.valor);
   }
   const ordenadas = compras.sort((a, b) => a.data.localeCompare(b.data) || a.ordem - b.ordem).map(({ loja: _l, ordem: _o, ...c }) => c);
-  return { compras: ordenadas, pagamentos: pagamentos.sort((a, b) => a.data.localeCompare(b.data)), estornosSoltos };
+  return { compras: ordenadas, pagamentos: pagamentos.sort((a, b) => a.data.localeCompare(b.data)), estornosSoltos, devolvidas };
 }
 
 /** A linha que o cadastro do cartão põe com a fatura dita (commands.ts). */
@@ -247,7 +257,29 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
       pares.set(c, par);
     }
   }
+  // a compra devolvida inteira que estava anotada à mão sai do app também
+  for (const c of lida.devolvidas) {
+    const cheia = c.estorno ?? c.valor;
+    const par = anotadas.find((a) => !a.usada && !a.vizinha && Math.abs(a.b.valor - cheia) < 0.01 && dias(a.data, c.data) <= 3 && mesmoNome(a.b.conta, c.descricao));
+    if (!par) continue;
+    par.usada = true;
+    undo.push(...ops.deleteBill(d, par.b.id));
+  }
+  // "Loja - TV - Parcela 2/10" de uma compra já anotada em 10x: a parcela deste mês já está na fatura (antes entrava de novo)
+  const parceladas = d.bills.filter((b) => doCartao(b) && (b.parcelas ?? 1) > 1 && naFatura(b)).map((b) => ({ b, usada: false }));
+  const jaParcelada = (c: CompraFatura): boolean => {
+    const n = Number(/\bparcela\s+\d{1,2}\s*(?:\/|de)\s*(\d{1,2})\b/.exec(fold(c.descricao))?.[1] ?? 0);
+    if (n < 2) return false;
+    const perto = parceladas.filter((p) => !p.usada && Math.round(p.b.parcelas!) === n && Math.abs(p.b.valor / n - c.valor) <= Math.max(1, c.valor * 0.06));
+    const par = perto.find((p) => mesmoNome(p.b.conta, c.descricao)) ?? (perto.length === 1 ? perto[0] : undefined);
+    if (par) par.usada = true;
+    return Boolean(par);
+  };
   for (const c of lida.compras) {
+    if (!pares.has(c) && jaParcelada(c)) {
+      jaEstavam.push(c);
+      continue;
+    }
     const par = pares.get(c);
     if (par) {
       if (par.vizinha) undo.push(...ops.updateBill(d, par.b.id, { faturaDoBanco: mes }));
@@ -311,7 +343,7 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   return {
     r: {
       cartao: cart, mes, vence: venceEm(mes), total, lancadas, jaEstavam, soNoApp, trocadas,
-      estornos: r2(lida.compras.reduce((s, c) => s + (c.estorno ?? 0), 0)), estornosSoltos: lida.estornosSoltos,
+      estornos: r2([...lida.compras, ...lida.devolvidas].reduce((s, c) => s + (c.estorno ?? 0), 0)), estornosSoltos: lida.estornosSoltos,
       informadoAntes, adiantado: d.faturasPagas?.[chave] ? 0 : Math.max(adiantado, d.faturasParciais?.[chave] ?? 0), pagoAnterior, foraDoFechamento,
       paga: Boolean(d.faturasPagas?.[chave]), mesAnterior, anteriorPaga: Boolean(d.faturasPagas?.[chaveAnterior]), venceAnterior, totalAnterior,
     },
