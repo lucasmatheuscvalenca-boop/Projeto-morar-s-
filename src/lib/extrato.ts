@@ -223,7 +223,15 @@ export interface ComparacaoExtrato {
   jaAnotados: AnotadoParecido[];
   /** mesmo valor e dia perto, mas com outro nome: o app pergunta antes */
   duvidas: AnotadoParecido[];
+  /** compras que voltaram inteiras (reembolso ou estorno do mesmo valor logo depois): não são gasto */
+  voltaram: LancamentoExtrato[];
+  /** estorno, reembolso ou cashback sem a compra do mesmo valor: dinheiro que voltou (não é ganho) */
+  estornos: LancamentoExtrato[];
 }
+
+/** Dinheiro de compra que voltou: estorno, reembolso, devolução ou cashback. */
+export const VOLTOU = /\b(estorn\w*|reembols\w*|devolu\w*|cashback)\b/;
+const PALAVRAS_DA_VOLTA = /\b(estorn\w*|reembols\w*|devolu\w*|cashback|da|de|do|dos|das|pelo|pela|via|no|na|em|compra|pix|recebid[oa]|enviad[oa]|para|debito|credito|nupay|valor|transferencia|instituicao|pagamento|pagamentos|s a|ltda)\b/g;
 
 /** Nome parecido: igual, um dentro do outro, ou a primeira palavra (de 3 letras ou mais) em comum. */
 function nomeParecido(a: string, b: string): boolean {
@@ -252,11 +260,30 @@ export function compararComAnotados(
   const meses = mesesDoExtrato(hoje);
   const fixos = nomesFixos.map((n) => fold(n).trim());
   const livres = jaLancados.map((b) => ({ ...b, usado: false }));
-  const out: ComparacaoExtrato = { novos: [], jaAnotados: [], duvidas: [] };
+  const out: ComparacaoExtrato = { novos: [], jaAnotados: [], duvidas: [], voltaram: [], estornos: [] };
+  // o dinheiro que voltou: o estorno (ou reembolso) do mesmo valor, até 10 dias depois e com o nome parecido, anula a
+  // compra (o Pix que voltou no mesmo dia não é gasto). Sem a compra (estorno de parte, ou de compra mais antiga
+  // que o extrato), o que voltou fica como dinheiro de volta.
+  const anuladas = new Set<LancamentoExtrato>();
+  const saidas = lancs.filter((l) => !l.entrada && l.valor > 0);
+  const dias = (a: string, b: string) => Math.round((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 86_400_000);
+  for (const e of lancs) {
+    if (!e.entrada || e.valor <= 0 || !VOLTOU.test(fold(e.descricao))) continue;
+    const base = fold(e.descricao).replace(/[^a-z0-9 ]/g, " ").replace(PALAVRAS_DA_VOLTA, " ").replace(/\s+/g, " ").trim();
+    const par = saidas
+      .filter((s) => !anuladas.has(s) && Math.abs(s.valor - e.valor) < 0.01 && dias(e.data, s.data) >= -1 && dias(e.data, s.data) <= 10)
+      .filter((s) => (base ? nomeParecido(base, s.descricao) : dias(e.data, s.data) <= 2))
+      .sort((x, y) => Math.abs(dias(e.data, x.data)) - Math.abs(dias(e.data, y.data)))[0];
+    if (par) {
+      anuladas.add(par);
+      if (meses.includes(par.data.slice(0, 7))) out.voltaram.push(par);
+    } else if (meses.includes(e.data.slice(0, 7))) out.estornos.push(e);
+  }
   // primeiro os que batem pelo nome (para uma anotação não ser "gasta" numa dúvida antes da hora)
   const pendentes: LancamentoExtrato[] = [];
   for (const l of lancs) {
     if (l.entrada || l.valor <= 0 || !meses.includes(l.data.slice(0, 7))) continue;
+    if (anuladas.has(l)) continue;
     if (l.tipo && NAO_E_GASTO.has(l.tipo)) continue;
     const nome = fold(l.descricao);
     if (IGNORAR_GASTO.test(nome)) continue;

@@ -123,7 +123,7 @@ const COMO_LER_EXTRATO =
   "os meses (ex.: \"Aluguel\", \"Netflix\", \"Energia\", \"Salário\"; VR/VA: \"VR (vale-refeição)\"). Em cada ocorrência, a data (AAAA-MM-DD) e " +
   "o valor positivo. Parcela com número visível (ex.: \"03/10\"): parcela_atual 3 e parcelas_total 10 da ocorrência mais recente; senão null. " +
   "Em lancamentos_do_mes, liste UM A UM todos os lançamentos do mês de hoje que aparecem no extrato e, se hoje for até o dia 10, também os do mês anterior (data AAAA-MM-DD, descrição curta, " +
-  "valor positivo, entrada true para dinheiro que entrou) e dê o tipo de cada um: compra (loja, mercado, restaurante, app, Uber, iFood, farmácia, " +
+  "valor positivo, entrada true para dinheiro que entrou; em estorno, reembolso ou cashback a descrição começa com essa palavra, ex.: \"Estorno Uber\") e dê o tipo de cada um: compra (loja, mercado, restaurante, app, Uber, iFood, farmácia, " +
   "compra no débito, Pix ou boleto para uma EMPRESA), conta (conta de consumo, boleto ou débito automático de luz, água, internet, telefone, aluguel, " +
   "assinatura), pix_pessoa (Pix, TED ou transferência enviada para uma PESSOA, que não é a dona do extrato), transferencia_propria (para outra conta " +
   "da própria pessoa: o mesmo nome do titular que aparece no topo do extrato), investimento (aplicação, resgate, caixinha, cofrinho, poupança, RDB, " +
