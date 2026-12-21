@@ -253,9 +253,15 @@ async function montarDolar(nome: string, login: string, comoFicouAntes = false) 
       for (const [conta, valor] of [["Claude", 570], ["Vercel", 120], ["Encargos do cartão", 7.37]] as const)
         ops.addBill(d, { month: "2026-12", conta, dia: 7, valor, pago: true, noCartao: true, forma: "credito" } as never);
       // como ficou para quem importou antes desta correção: as do banco ao lado das anotadas
-      if (comoFicouAntes)
+      if (comoFicouAntes) {
         for (const [conta, dia, valor] of [["Anthropic* Claude Sub", 5, 572], ["Vercel Inc.", 7, 118.42]] as const)
           ops.addBill(d, { month: "2026-12", conta, dia, valor, pago: true, noCartao: true, forma: "credito", origem: "fatura", banco: "Nubank", faturaDoBanco: "2027-01" } as never);
+        // e o resto do que aquela importação deixou: a previsão da fatura com o total de então e o adiantamento
+        d.recurring.find((r: any) => r.conta === "Fatura Nubank").valoresMes = { "2027-01": 1387.79 };
+        d.faturasParciais = { "2027-01": 150 };
+        ops.ensureMonth(d, "2027-01");
+        ops.addIncome(d, { month: "2027-01", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 3000, status: "A receber", valorRecebido: null, obs: null } as never);
+      }
     }),
   );
   return id;
@@ -291,27 +297,41 @@ test("anotada à mão com outro valor (compra em dólar): fica a do banco no lug
 test("quem importou antes desta correção: apagar a anotada pelo valor tira só ela", async () => {
   const { comUsuario } = await import("../src/lib/store");
   const { runText } = await import("../src/lib/commands");
+  const { readDoc } = await import("../src/lib/store");
+  const { datasetOf } = await import("../src/lib/repo");
+  const { computeAll } = await import("../src/lib/finance");
+  // janeiro como o app mostra: o total das contas e o que falta pagar (a fatura menos o adiantado)
+  const janeiro = async () => {
+    const m = computeAll(datasetOf(await readDoc()), "2026-12-21").months.find((x) => x.key === "2027-01")!;
+    return { contas: m.contas, aPagar: m.aPagar, previsao: m.recorrentes.filter((r) => r.recurring.conta === "Fatura Nubank").length };
+  };
   const id = await montarDolar("Pessoa Antes", "pessoaantes", true);
   await comUsuario(id, async () => {
     const antes = (await fatura("2027-01")).total;
     assert.equal(antes, 1387.79, "570 + 120 + 7,37 anotadas e 572 + 118,42 do banco");
+    assert.deepEqual(await janeiro(), { contas: 1387.79, aPagar: 1237.79, previsao: 0 });
     for (const msg of ["apaga o gasto Claude de 570", "apaga o gasto Vercel de 120", "apaga o gasto Encargos do cartão de 7,37"]) {
       const r = await runText(msg, { source: "app", today: HOJE });
       assert.doesNotMatch(r.reply, /Achei mais de um|Não achei/, `${msg}: ${r.reply}`);
       await espera();
     }
+    // a previsão velha (1.387,79) não cobre mais a diferença: janeiro acompanha a fatura (antes ficava em 1.387,79)
+    assert.deepEqual(await janeiro(), { contas: 690.42, aPagar: 540.42, previsao: 0 });
     const f = await fatura("2027-01");
     assert.equal(f.total, 690.42);
     assert.ok(f.doc.bills.some((b: any) => b.conta === "Anthropic* Claude Sub" && b.valor === 572), "a do banco fica");
     assert.ok(f.doc.bills.some((b: any) => b.conta === "Vercel Inc." && b.valor === 118.42), "a do banco fica");
     // o vencimento certo e a compra de hoje no cartão (depois do arquivo): entra na fatura de janeiro
-    await runText("meu cartão fecha dia 26 e vence dia 1", { source: "app", today: "2026-12-21" });
+    const cad = await runText("meu cartão fecha dia 26 e vence dia 1", { source: "app", today: "2026-12-21" });
+    // o que falta pagar, como o banco mostra
+    assert.match(cad.reply, /janeiro \(vence 01\/01\): R\$ 690,42 em 2 compras; você já adiantou R\$ 150,00, faltam \*R\$ 540,42\*/);
     await espera();
     const u = await runText("gastei 6,91 no uber no cartão", { source: "app", today: "2026-12-21" });
     const fim = await fatura("2027-01");
     const uber = fim.doc.bills.find((b: any) => b.valor === 6.91);
     assert.ok(uber?.noCartao && uber.dia === 21, `o uber de hoje no cartão: ${u.reply}`);
     assert.equal(fim.total, 697.33);
+    assert.deepEqual(await janeiro(), { contas: 697.33, aPagar: 547.33, previsao: 0 });
   });
 });
 

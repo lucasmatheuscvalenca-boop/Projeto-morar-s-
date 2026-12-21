@@ -478,6 +478,11 @@ function semFaturaDupla(ds: DsContas, key: string, today: string, itens: Recurri
   if (!cobre.some(Boolean)) return itens;
   const valorDe = faturaDoMesPorCartao({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
   const paga = (c: CartaoCfg) => faturaPaga(ds, key, c.id, valorDe.get(c.id) ?? 0);
+  // o arquivo da fatura do banco chegou (as compras dele estão no app): a fatura de verdade é conhecida e a previsão sai.
+  // Antes a previsão ficava com o total do dia do arquivo e, quando uma compra anotada em dobro era apagada depois, ela
+  // cobria a diferença: a fatura diminuía e o mês continuava contando o total velho.
+  const doBanco = new Set(ds.bills.filter((b) => b.noCartao && b.faturaDoBanco === key).map((b) => cartaoDaCompra(b, cartoes)));
+  const conhecida = (c: CartaoCfg) => paga(c) || doBanco.has(c.id);
   const fechada = (c: CartaoCfg) => {
     const pf = parseISO(c.vencimento > c.fechamento ? key : addMonths(key, -1));
     return today >= isoDate(pf.y, pf.m, Math.min(c.fechamento, daysInMonth(pf.y, pf.m)));
@@ -504,7 +509,7 @@ function semFaturaDupla(ds: DsContas, key: string, today: string, itens: Recurri
     const resto = restos.get(g) ?? total;
     // fechada sem nenhuma compra anotada nela, o app não sabe se ela veio vazia ou se as compras não foram anotadas: a
     // previsão fica (melhor sobrar do que faltar)
-    const final = grupo.every(paga) || (key > primeiro && total > 0.004 && grupo.every((c) => paga(c) || fechada(c)));
+    const final = grupo.every(conhecida) || (key > primeiro && total > 0.004 && grupo.every((c) => conhecida(c) || fechada(c)));
     const valor = final ? 0 : r2(Math.max(0, r.valor - resto));
     restos.set(g, Math.max(0, resto - r.valor));
     if (valor > 0.004) out.push({ ...r, valor, previsaoFatura: r.valor });

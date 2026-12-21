@@ -1564,7 +1564,11 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         const partes = abertas.map(([k, itens]) => {
           const { y: ay, m: am } = parseISO(`${k}-01`);
           const n = itens.length;
-          return `${monthName(k).toLowerCase()} (vence ${ddmm(isoDate(ay, am, Math.min(vencimento, daysInMonth(ay, am))))}): ${money(r2(itens.reduce((a, i) => a + i.valor, 0)))} em ${n} ${n === 1 ? "compra" : "compras"}`;
+          const tot = r2(itens.reduce((a, i) => a + i.valor, 0));
+          // o que já foi adiantado dela (como o banco mostra: o que falta pagar)
+          const adiantado = Math.min(d.faturasParciais?.[chaveFaturaPaga(k, "principal")] ?? 0, tot);
+          const falta = adiantado > 0.004 ? `; você já adiantou ${money(adiantado)}, faltam *${money(r2(tot - adiantado))}*` : "";
+          return `${monthName(k).toLowerCase()} (vence ${ddmm(isoDate(ay, am, Math.min(vencimento, daysInMonth(ay, am))))}): ${money(tot)} em ${n} ${n === 1 ? "compra" : "compras"}${falta}`;
         });
         if (partes.length) linha += `\nAs compras que já estão no cartão ficaram na fatura de ${partes.join(" · ")}.`;
       }
