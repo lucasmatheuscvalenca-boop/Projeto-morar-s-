@@ -348,7 +348,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
                 const v = visualDoCartao(c, cartoesCfg, doc.bills);
                 return (
                   <Link key={c.id} href={`/cartoes/${c.id}/editar`} className="cx-lin">
-                    <BolinhaBanco banco={v.banco.chave} />
+                    <BolinhaBanco banco={v.banco.chave} cartao />
                     <span className="cx-n"><b>{c.nome}</b><small>fecha dia {c.fechamento} · vence dia {c.vencimento}</small></span>
                     <span className="cx-v"><svg className="cx-chev" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" /></svg></span>
                   </Link>

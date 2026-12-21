@@ -57,6 +57,7 @@
 .cx-bol { width: 40px; height: 40px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font-weight: 700; line-height: 1; }
 .cx-bol svg { width: 58%; height: 58%; fill: currentColor; }
 .cx-bol.lg svg { width: 62%; height: 62%; }
+.cx-bol svg.cx-bol-cartao { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ── a próxima fatura e as listas ── */
 .cx-prox, .cx-fat { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 16px; }

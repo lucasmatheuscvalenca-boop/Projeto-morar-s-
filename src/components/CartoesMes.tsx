@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { bancoPorChave, visualDoCartao } from "@/lib/cartoesVisual";
+import { visualDoCartao } from "@/lib/cartoesVisual";
 import { money } from "@/lib/money";
 import { BolinhaBanco, CartaoFace, type DadosCartao } from "./CartaoFace";
 import { Valor } from "./Valor";
@@ -92,7 +92,7 @@ export function CartoesMes({ itens }: { itens: ItemCartaoMes[] }) {
               const b = bancoDe(c);
               return (
                 <Link key={c.id} href={c.href ?? `/cartoes/${c.id}`} className="cx-lin">
-                  <BolinhaBanco banco={b.chave === "outro" ? bancoPorChave("outro") : b} />
+                  <BolinhaBanco banco={b} cartao />
                   <span className="cx-n"><b>{c.nome}</b><small>{c.vence}</small></span>
                   <span className="cx-v num"><Valor texto={money(c.aPagar)} />{CHEV}</span>
                 </Link>

@@ -19,12 +19,25 @@ export interface DadosCartao {
 }
 
 /** A bolinha do banco (como a das marcas nas listas). */
-export function BolinhaBanco({ banco: dado, size = 40 }: { /** o banco, ou só a chave dele (do servidor, que não manda o banco inteiro) */ banco: BancoCartao | string; size?: number }) {
+export function BolinhaBanco({ banco: dado, size = 40, cartao }: {
+  /** o banco, ou só a chave dele (do servidor, que não manda o banco inteiro) */
+  banco: BancoCartao | string;
+  size?: number;
+  /** é um cartão já cadastrado (não a escolha do banco): sem banco, mostra um cartão no lugar do "+" de "Outro" */
+  cartao?: boolean;
+}) {
   const banco = typeof dado === "string" ? bancoPorChave(dado) : dado;
   const tinta = banco.tinta ?? "#fff";
+  const semBanco = cartao && banco.chave === "outro";
   return (
     <span className={`cx-bol${banco.logo ? " lg" : ""}`} style={{ width: size, height: size, background: banco.cor, color: tinta, fontSize: (banco.letra ?? "").length > 1 ? size * 0.34 : size * 0.42 }} aria-hidden="true">
-      {banco.logo ? <svg viewBox="0 0 24 24"><use href={`${LOGOS}#m-${banco.logo}`} /></svg> : banco.letra}
+      {semBanco ? (
+        <svg viewBox="0 0 24 24" className="cx-bol-cartao"><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M3 10.5h18M7 14.5h3.5" /></svg>
+      ) : banco.logo ? (
+        <svg viewBox="0 0 24 24"><use href={`${LOGOS}#m-${banco.logo}`} /></svg>
+      ) : (
+        banco.letra
+      )}
     </span>
   );
 }
