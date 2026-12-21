@@ -184,6 +184,14 @@ export interface CartaoConfig {
   limite: number | null;
   /** Só as compras a partir desta data entram na fatura automática (AAAA-MM-DD). */
   desde: string;
+  /** De que banco é ("nubank", "itau"…; cartoesVisual.ts): o símbolo e as cores do cartão. */
+  banco?: string;
+  /** O modelo ("Ultravioleta", "Black"). */
+  modelo?: string;
+  /** Os 4 últimos números, para a pessoa reconhecer o cartão (nunca o número inteiro). */
+  final?: string;
+  /** mastercard, visa, elo ou amex */
+  bandeira?: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

@@ -184,7 +184,7 @@ export function BillEdit({ b, cartoes = [], cats, bills, informadas: marcas }: {
   );
 }
 
-export function BillAdd({ month, hoje, cats }: { month: string; hoje: string; cats?: CatsDaPessoa }) {
+export function BillAdd({ month, hoje, cats, cartoes = [] }: { month: string; hoje: string; cats?: CatsDaPessoa; /** com mais de um, a pessoa escolhe em qual foi */ cartoes?: CartaoCfg[] }) {
   return (
     <form action={addBillAction} className="edit">
       <input type="hidden" name="month" value={month} />
@@ -197,6 +197,13 @@ export function BillAdd({ month, hoje, cats }: { month: string; hoje: string; ca
         <label className="check"><input type="checkbox" name="pago" /> Já pago</label>
         <label className="check full"><input type="checkbox" name="noCartao" /> Compra no cartão (vai para a fatura)</label>
         <label className="field"><span>Parcelas no cartão</span><input className="input" name="parcelas" inputMode="numeric" placeholder="1" /></label>
+        {cartoes.length > 1 && (
+          <label className="field full"><span>Em qual cartão</span>
+            <select className="input" name="cartaoId" defaultValue="principal">
+              {cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       <button className="btn primary">Adicionar</button>
     </form>

@@ -2,8 +2,9 @@
 
 // "Seu começo": um cartão só, no topo do Início, com as seis bolinhas de quem chega (o app na tela, o WhatsApp e os
 // quatro dos dados). Mostra o passo de agora e um botão que leva direto a ele. Some quando tudo fica feito.
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { pularComecoAction, semCartaoAction } from "@/app/actions";
+import { pularComecoAction } from "@/app/actions";
 import { naTelaAction } from "@/app/acesso-actions";
 import { AbrirConversa } from "./Gestos";
 import { BotaoInstalar, InstalarApp } from "./InstalarApp";
@@ -108,14 +109,14 @@ export function ComecoCartao({ passos }: { passos: BolinhaDoComeco[] }) {
         ) : atual.chave === "whatsapp" ? (
           // <a> comum: as boas-vindas abrem sem a barra do app
           <a className="chg-btn" href="/bem-vindo?passo=3">{BOTAO.whatsapp}</a>
+        ) : atual.chave === "cartao" ? (
+          // o passo do cartão tem tela própria: "Tem cartão de crédito?", com o banco e as datas (e mais de um)
+          <Link className="chg-btn" href="/cartoes/novo?comeco=1">{BOTAO.cartao}</Link>
         ) : (
           <AbrirConversa className="chg-btn" texto={atual.modelo || undefined}>{BOTAO[atual.chave]}</AbrirConversa>
         )}
         {!aberto && <p className="chg-nota">{NOTA[atual.chave]}</p>}
         <div className="chg-pe">
-          {atual.chave === "cartao" && (
-            <form action={semCartaoAction}><button className="chg-link">Não uso cartão</button></form>
-          )}
           {doAparelho ? (
             <button type="button" className="chg-link" onClick={deixar}>Fazer depois</button>
           ) : (

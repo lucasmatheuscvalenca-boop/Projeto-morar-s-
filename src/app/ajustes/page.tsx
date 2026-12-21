@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { InstalarApp } from "@/components/InstalarApp";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveCartaoAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, salvarAtalhoComprovanteAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
+import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, salvarAtalhoComprovanteAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
 import { PixForm } from "@/components/PixForm";
 import { chaveEscondida } from "@/lib/cobrar";
 import { temCasa } from "@/lib/casa";
@@ -35,6 +35,8 @@ import { quantosTrouxe } from "@/lib/quemTrouxe";
 import { quando } from "@/lib/appGeral";
 import { todasCategorias } from "@/lib/categorias";
 import { CatIcon } from "@/components/CatIcon";
+import { BolinhaBanco } from "@/components/CartaoFace";
+import { visualDoCartao } from "@/lib/cartoesVisual";
 import "../quadros.css";
 
 export const dynamic = "force-dynamic";
@@ -339,40 +341,25 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </LinhaAjuste>
               <LinhaAjuste id="cartao" icone={<AjIc n="cartao" />} nome={cartoesCfg.length > 1 ? "Cartões de crédito" : "Cartão de crédito"} desc="Dia que a fatura fecha e vence" estado={cartoesCfg.length > 1 ? `${cartoesCfg.length} cartões` : s.cartao ? `fecha ${s.cartao.fechamento} · vence ${s.cartao.vencimento}` : "desligado"}>
         <div className="card stack">
-          <div className="small muted">Com o fechamento e o vencimento, cada compra no cartão entra sozinha na fatura certa (parcelada, se for o caso) e a fatura vira uma conta a pagar no mês do vencimento. Na conversa, diga qual: “almoço 42 no cartão do Itaú”.</div>
-          {[{ id: "principal", c: s.cartao }, ...(s.cartoes ?? []).map((c) => ({ id: c.id, c }))].map(({ id, c }) => (
-            <form action={saveCartaoAction} className="stack cartao-form" key={id}>
-              <input type="hidden" name="id" value={id} />
-              <div className="fields">
-                <label className="field full"><span>Nome do cartão</span><input className="input" name="nome" defaultValue={c?.nome ?? ""} placeholder={id === "principal" ? "Nubank, Itaú…" : "Itaú"} maxLength={30} /></label>
-                <label className="field"><span>Dia que a fatura fecha</span><input className="input" name="fechamento" inputMode="numeric" defaultValue={c?.fechamento ?? ""} placeholder="3" /></label>
-                <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" defaultValue={c?.vencimento ?? ""} placeholder="10" /></label>
-                <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" defaultValue={c?.limite ? String(c.limite).replace(".", ",") : ""} placeholder="3.000,00" /></label>
-              </div>
-              <div className="tiny muted">Copie as datas da fatura no app do banco. Com o fechamento errado, as compras perto dele caem na fatura do mês errado.</div>
-              {c && <div className="tiny muted">Valendo para compras desde {formatDate(c.desde)}.</div>}
-              {c && datasDoCartaoEstranhas(c) && <div className="small neg" role="note">Assim a fatura só vence {diasFechaVence(c)} dias depois de fechar, e as compras de agora vão para a fatura de daqui a quase dois meses. Nos bancos ela vence uns 7 a 10 dias depois de fechar (no Nubank, 7). Confira as duas datas na fatura, no app do banco.</div>}
-              <div className="btns">
-                <button className="btn primary small">Salvar</button>
-                {c && <button className="btn small danger" name="desligar" value="1">{id === "principal" ? "Desligar" : "Tirar este cartão"}</button>}
-              </div>
-            </form>
-          ))}
-          {s.cartao && (
-            <details>
-              <summary className="linkbtn">+ Adicionar outro cartão</summary>
-              <form action={saveCartaoAction} className="stack" style={{ marginTop: 8 }}>
-                <input type="hidden" name="id" value="novo" />
-                <div className="fields">
-                  <label className="field full"><span>Nome do cartão</span><input className="input" name="nome" placeholder="Itaú" maxLength={30} required /></label>
-                  <label className="field"><span>Dia que a fatura fecha</span><input className="input" name="fechamento" inputMode="numeric" placeholder="20" required /></label>
-                  <label className="field"><span>Dia que vence</span><input className="input" name="vencimento" inputMode="numeric" placeholder="27" required /></label>
-                  <label className="field full"><span>Limite (opcional)</span><input className="input" name="limite" inputMode="decimal" placeholder="3.000,00" /></label>
-                </div>
-                <button className="btn primary small" style={{ justifySelf: "start" }}>Adicionar</button>
-              </form>
-            </details>
+          <div className="small muted">Com o fechamento e o vencimento, cada compra no cartão entra sozinha na fatura certa (parcelada, se for o caso) e a fatura vira uma conta a pagar no mês do vencimento. Na conversa, diga qual: “almoço 42 no cartão do Itaú”. Se disser só “no cartão” e tiver mais de um, eu pergunto em qual foi.</div>
+          {cartoesCfg.length > 0 && (
+            <div className="cx-grupo cx-aj">
+              {cartoesCfg.map((c) => {
+                const v = visualDoCartao(c, cartoesCfg, doc.bills);
+                return (
+                  <Link key={c.id} href={`/cartoes/${c.id}/editar`} className="cx-lin">
+                    <BolinhaBanco banco={v.banco.chave} />
+                    <span className="cx-n"><b>{c.nome}</b><small>fecha dia {c.fechamento} · vence dia {c.vencimento}</small></span>
+                    <span className="cx-v"><svg className="cx-chev" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" /></svg></span>
+                  </Link>
+                );
+              })}
+            </div>
           )}
+          {cartoesCfg.filter((c) => datasDoCartaoEstranhas(c)).map((c) => (
+            <div key={c.id} className="small neg" role="note">No {c.nome}, a fatura só vence {diasFechaVence(c)} dias depois de fechar, e as compras de agora vão para a fatura de daqui a quase dois meses. Nos bancos ela vence uns 7 a 10 dias depois de fechar (no Nubank, 7). Confira as duas datas na fatura, no app do banco.</div>
+          ))}
+          <Link href="/cartoes/novo" className="cx-botao claro">+ Cadastrar {cartoesCfg.length ? "mais um" : "o"} cartão</Link>
         </div>
               </LinhaAjuste>
               <LinhaAjuste id="pix" icone={<AjIc n="pix" />} nome="Minha chave Pix" desc="Para cobrar quem te deve, com o valor certo" estado={doc.pix ? chaveEscondida(doc.pix) : "pôr"}>

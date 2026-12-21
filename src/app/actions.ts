@@ -336,7 +336,9 @@ export async function addBillAction(f: FormData) {
   const month = isMonthKey(str(f, "month")) ? str(f, "month") : /^\d{4}-\d{2}-\d{2}$/.test(data) ? monthKeyOf(data) : monthKeyOf(todayISO());
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data) ? parseISO(data).d : int(f, "dia");
   await act("app", `Lançado: ${conta}`, (d) =>
-    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f, d.categoriasProprias), parcelas: int(f, "parcelas") }),
+    ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f, d.categoriasProprias), parcelas: int(f, "parcelas"),
+      // com mais de um cartão: o escolhido (o principal fica sem id)
+      ...(f.get("noCartao") === "on" && str(f, "cartaoId") && str(f, "cartaoId") !== "principal" && (d.settings.cartoes ?? []).some((c) => c.id === str(f, "cartaoId")) ? { cartaoId: str(f, "cartaoId") } : {}) }),
   );
   await avisarLimites(month).catch(() => []);
   done();
@@ -996,32 +998,24 @@ export async function desfazerConversaAction(acao?: number) {
 
 /** Um cartão: o principal (id "principal" ou vazio) ou outro (id dele, ou "novo" para criar). */
 export async function saveCartaoAction(f: FormData) {
-  const id = str(f, "id") || "principal";
-  const fechamento = int(f, "fechamento");
-  const vencimento = int(f, "vencimento");
-  const nome = str(f, "nome").replace(/[<>*_~`]/g, "").trim().slice(0, 30);
-  const desligar = str(f, "desligar") === "1" || !fechamento || !vencimento;
-  const limite = parseValorCampo(f.get("limite"));
-  const ok = (n: number) => Math.min(31, Math.max(1, n));
-  await mutate((d) => {
-    if (id === "principal") {
-      if (desligar) d.settings.cartao = null;
-      else d.settings.cartao = { fechamento: ok(fechamento!), vencimento: ok(vencimento!), limite: limite && limite > 0 ? limite : null, desde: d.settings.cartao?.desde ?? todayISO(), ...(nome ? { nome } : {}) };
-      return;
-    }
-    const lista = d.settings.cartoes ?? [];
-    if (desligar) {
-      d.settings.cartoes = lista.filter((c) => c.id !== id);
-      // as compras desse cartão passam para o principal
-      for (const b of d.bills) if (b.cartaoId === id) b.cartaoId = null;
-      return;
-    }
-    const dados = { fechamento: ok(fechamento!), vencimento: ok(vencimento!), limite: limite && limite > 0 ? limite : null, nome: nome || "Cartão" };
-    const atual = lista.find((c) => c.id === id);
-    if (atual) Object.assign(atual, dados);
-    else d.settings.cartoes = [...lista, { ...dados, id: `c${Date.now().toString(36)}`, desde: todayISO() }];
+  await salvarCartaoAction(f);
+}
+
+/**
+ * Salva um cartão (o cadastro novo, com banco, modelo, bandeira e final, e o de Ajustes) e diz qual ficou.
+ * O primeiro cartão de quem não tem nenhum vira o principal.
+ */
+export async function salvarCartaoAction(f: FormData): Promise<{ id: string } | { erro: string } | { tirado: true }> {
+  const { camposDoCartao, salvarCartaoNoDoc } = await import("@/lib/cadastroCartao");
+  const campos = camposDoCartao((k) => (f.has(k) ? String(f.get(k) ?? "") : null));
+  if ("erro" in campos) return campos;
+  const r = await mutate((d) => {
+    const x = salvarCartaoNoDoc(d, campos, todayISO());
+    ops.atividade(d);
+    return x;
   });
   done();
+  return r;
 }
 
 export async function toggleFaturaAction(f: FormData) {

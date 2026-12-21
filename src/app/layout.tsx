@@ -39,6 +39,7 @@ import "./agenda.css";
 import "./conversa-folha.css";
 import "./movimento.css";
 import "./mes-d.css";
+import "./cartoes.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;

@@ -12,6 +12,8 @@ import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, cortar, fold, plain } from "./text";
 import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
+import { cartoesDaPista, rotuloCartao } from "./cartoesVisual";
+import { perguntaQualCartao, responderQualCartao } from "./qualCartao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { perguntaAntes } from "./conferir";
 import { comDiaDeUso, comUsos, dicaDaVez, pedidoSobreDicas, usosDaMensagem } from "./dicas";
@@ -327,6 +329,8 @@ interface Step {
   cadastro?: { grupo: "conta" | "ganho"; texto: string; mensal: number; nome: string; passou: boolean };
   /** Gasto anotado: o recibo que aparece na conversa do app */
   recibo?: Recibo;
+  /** Compra no cartão sem dizer qual, com mais de um cartão: o id dela, para perguntar "Foi em qual cartão?" */
+  qualCartao?: number;
 }
 
 const ativaNoMes = (r: Recurring, key: string) => contaNoMes(r, key);
@@ -958,8 +962,13 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       // de qual cartão: o nome dito, entre os cartões cadastrados (senão, o principal)
       const cartoes = listaCartoes(d.settings);
       const noCartao = it.noCartao || it.forma === "credito" || Boolean(it.cartao);
-      const cart = noCartao && it.cartao ? bestMatch(it.cartao, cartoes, (x) => x.nome) : null;
-      const naoAchou = noCartao && it.cartao && !cart && cartoes.length > 0;
+      // "no cartão do Inter", "no Inter no crédito": o nome, o banco ou o modelo de um dos cartões
+      const pista = noCartao ? it.cartao ?? it.banco : undefined;
+      const achados = pista ? cartoesDaPista(pista, cartoes) : [];
+      const cart = achados.length === 1 ? achados[0] : !achados.length && noCartao && it.cartao ? bestMatch(it.cartao, cartoes, (x) => x.nome) : null;
+      const naoAchou = noCartao && it.cartao && !cart && !achados.length && cartoes.length > 0;
+      // mais de um cartão e não disse qual (ou disse um banco com dois cartões): fica no primeiro e pergunta
+      const perguntar = noCartao && !cart && !naoAchou && cartoes.length > 1;
       const catAuto = categorizarCom(it.descricao, d.regrasCategoria);
       const catDita = it.categoria ? categoriaValida(it.categoria, d.categoriasProprias) : null;
       // a regra da pessoa vale mais que o palpite do Claude
@@ -985,7 +994,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
         const mudou = it.valor - eraValor > 0.005 ? `, de ${money(eraValor)} (os ${money(r2(it.valor - eraValor))} a mais contam no gasto de hoje)` : eraValor - it.valor > 0.005 ? `, de ${money(eraValor)} (os ${money(r2(eraValor - it.valor))} que sobraram voltam para o livre)` : "";
         const recibo: Recibo = { tipo: "gasto", conta: prev.conta, valor: it.valor, cat, data: it.data, como: `estava previsto${eraDia !== it.data ? ` para ${formatDay(eraDia)}` : ""}` };
-        return { line: `Anotado: *${money(it.valor)}* · ${prev.conta} (${cat})${quando}\nEra o gasto previsto${eraDia !== it.data ? ` de ${formatDay(eraDia)}` : ""}${mudou}: marquei como feito, não conta duas vezes.`, undo, month, recibo };
+        return { line: `Anotado: *${money(it.valor)}* · ${prev.conta} (${cat})${quando}\nEra o gasto previsto${eraDia !== it.data ? ` de ${formatDay(eraDia)}` : ""}${mudou}: marquei como feito, não conta duas vezes.`, undo, month, recibo, ...(perguntar ? { qualCartao: prev.id } : {}) };
       }
       const undo = ops.addBill(d, {
         month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao, origem: source, parcelas: it.parcelas ?? null,
@@ -996,7 +1005,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       });
       const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
       const px = noCartao && it.parcelas && it.parcelas > 1 ? ` em ${it.parcelas}x de ${money(r2(it.valor / it.parcelas))}` : "";
-      const como = noCartao ? (cartoes.length > 1 && (cart ?? cartoes[0]) && (cart ?? cartoes[0]).nome !== "Cartão" ? ` · cartão ${(cart ?? cartoes[0]).nome}` : " · no cartão") : it.forma ? ` · ${NOME_FORMA[it.forma]}${it.banco ? ` ${it.banco}` : ""}` : it.banco ? ` · ${it.banco}` : "";
+      const qual = cart ?? cartoes[0];
+      const como = noCartao ? (cartoes.length > 1 && !perguntar && qual && qual.nome !== "Cartão" ? ` · cartão ${rotuloCartao(qual, cartoes)}` : " · no cartão") : it.forma ? ` · ${NOME_FORMA[it.forma]}${it.banco ? ` ${it.banco}` : ""}` : it.banco ? ` · ${it.banco}` : "";
       const aviso = naoAchou
         ? `\nNão achei o cartão ${it.cartao}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${it.cartao} fecha dia 20 e vence dia 27*.`
         : noCartao && !cartoes.length
@@ -1005,7 +1015,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
           : it.forma === "vr" && !d.incomes.some((i) => i.month === month && !i.auto && nomeBeneficio(i.descricao)) ? "\nNo VR: não sai do dinheiro do mês." : "";
       const cat = catEscolhida ?? catAuto;
       const recibo: Recibo = { tipo: "gasto", conta: it.descricao, valor: it.valor, cat, data: it.data, ...(como ? { como: como.replace(/^ · /, "") } : {}), ...(noCartao && it.parcelas && it.parcelas > 1 ? { parcelas: it.parcelas } : {}) };
-      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${cat})${como}${quando}${aviso}`, undo, month, recibo };
+      const novo = undo.find((u): u is { op: "deleteBill"; id: number } => u.op === "deleteBill")?.id;
+      return { line: `Anotado: *${money(it.valor)}*${px} · ${it.descricao} (${cat})${como}${quando}${aviso}`, undo, month, recibo, ...(perguntar && novo != null ? { qualCartao: novo } : {}) };
     }
     case "pagar": {
       const month = monthKeyOf(it.data);
@@ -1935,13 +1946,15 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // botões dos avisos no WhatsApp (Paguei, Amanhã) e do pagamento por aproximação (Certo, Corrigir, Apagar, e a correção que vem depois)
   if (!opts.anexo && !opts.intents) {
-    const ap = (await responderBotaoConta(text, opts.source)) ?? (await responderAproximacao(text, opts.source));
+    const ap: { reply: string; changed: boolean; headline: string; rotulo?: string } | null = (await responderBotaoConta(text, opts.source)) ?? (await responderAproximacao(text, opts.source)) ?? (await responderQualCartao(text, opts.source));
     if (ap) {
       const agora = new Date().toISOString();
       await mutate((d) => {
-        d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? rotuloDoAviso(text) ?? rotuloDoBotao(text) ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: ap.reply, at: agora, via: opts.source }], 120);
+        d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? ap.rotulo ?? rotuloDoAviso(text) ?? rotuloDoBotao(text) ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: ap.reply, at: agora, via: opts.source }], 120);
       });
-      return { ...ap, intents: [], claude: false };
+      const { rotulo: _r, ...resto } = ap;
+      void _r;
+      return { ...resto, intents: [], claude: false };
     }
   }
   // "meu retrato": a média dos meses passados que o extrato mostrou (no WhatsApp vai o card em imagem)
@@ -2430,6 +2443,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const cadastro: NonNullable<Step["cadastro"]>[] = [];
     const recibos: Recibo[] = [];
     const doExtrato: { grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] = [];
+    const semQualCartao: number[] = [];
     let posCadastro = -1;
     let touched: string | undefined;
     // a mesma lista mandada de novo (ou o mesmo gasto tocado duas vezes) não anota em dobro
@@ -2457,6 +2471,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           if (gruposExtrato) doExtrato.push({ grupo: r.cadastro.grupo, nome: r.cadastro.nome, texto: r.cadastro.texto, undo: r.undo });
         } else lines.push(r.line);
         if (r.recibo) recibos.push(r.recibo);
+        if (r.qualCartao != null) semQualCartao.push(r.qualCartao);
         undo.push(...r.undo);
         touched = r.month ?? touched;
       }
@@ -2468,6 +2483,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       d.revisaoExtrato = { em: new Date().toISOString(), itens };
       lines.splice(posCadastro, 0, resumoRevisao(itens));
     } else if (cadastro.length) lines.splice(posCadastro, 0, resumoCadastro(cadastro));
+    // "Foi em qual cartão?" (não na aproximação: ela já pergunta se está certo, com os botões dela)
+    const qual = semQualCartao.length && !opts.aproximacao ? perguntaQualCartao(d, semQualCartao) : null;
+    if (qual) d.perguntaCartao = { ids: semQualCartao, em: new Date().toISOString() };
     if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
     // o Desfazer do cartão da conversa desfaz este registro (se ele ainda for o último)
     const acao = undo.length ? d.actions[d.actions.length - 1]?.id : undefined;
@@ -2475,7 +2493,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const cf = computeAll(dsf, today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
     const aperto = fm ? apertoDoMes(cf, fm, d, today) : null;
-    return { lines, changed: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, acao };
+    return { lines, changed: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, acao, qual };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind));
@@ -2519,7 +2537,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     });
     posfacio = `${posfacio ? `${posfacio}\n\n` : ""}Sobre o seu VR: você vai receber em dinheiro? Se sim, confere o valor e o dia; se não for isso, mande, por exemplo, *VR 700, cai dia 3*. Se preferir deixar o VR separado do dinheiro do mês, mande *VR separado*.`;
   }
-  let reply = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "") + out.lines.join("\n\n") + (posfacio ? `\n\n${posfacio}` : "");
+  let reply = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "") + out.lines.join("\n\n") + (posfacio ? `\n\n${posfacio}` : "") + (out.qual ? `\n\n${out.qual.texto}` : "");
   // agenda, categorias e empréstimos não mexem no livre: sem o rodapé do mês
   const semRodape = lista.length > 0 && lista.every((i) => ["compromisso", "desmarcar", "categoriaNova", "regraCategoria", "emprestimo", "devolucao"].includes(i.kind));
   if ((out.changed || desfez) && !semRodape) {
@@ -2536,7 +2554,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const soHoje = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "hoje" && !lista[0].de && !lista[0].mes;
   // as perguntas sempre levam os 3 botões: uma coisa que a pessoa ainda não usou, o próximo passo e "Ver tudo"
   const pedeGastar = soResumo && PEDE_GASTAR.test(fold(text));
-  const botoes = (soResumo || soHoje) && out.fm ? botoesDaResposta(pedeGastar || soHoje ? "gastar" : "resumo", doc.dicas?.usadas ?? []) : undefined;
+  const botoes = (soResumo || soHoje) && out.fm ? botoesDaResposta(pedeGastar || soHoje ? "gastar" : "resumo", doc.dicas?.usadas ?? []) : out.qual?.botoes;
   if (botoes) cartoes.botoes = botoes;
   await registrar(reply, out.recibos, cartoes);
   // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
