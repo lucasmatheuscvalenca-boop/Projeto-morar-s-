@@ -22,6 +22,11 @@ Atualizado em: 21/12/2026
 - [ ] Mandar os áudios dos vídeos curtos quando quiser (os vídeos seguem desligados). Em 19/12 o Lucas pediu para deixar todo vídeo para depois, inclusive o novo de 60 segundos.
 - [ ] **No futuro:** conversar sobre baixar o app nas lojas. O estudo de 19/12 está na página "Descobrir o banqueiro": Google Play custa US$ 25 uma vez e pede 12 pessoas testando por 14 dias (o app não pode mostrar preço lá dentro); App Store custa US$ 99 por ano e tende a recusar site embrulhado. Até lá, segue instalado pelo navegador, de graça.
 - [ ] Depois das dicas e do coordenador do mês: conversar sobre TikTok (sugestão: conta nova só da marca, 10 a 15 vídeos gravados antes, 3 no primeiro dia e depois 1 por dia, cupom só do TikTok) e LinkedIn (pelo perfil dele, o que mostra que o app é dele).
+- [ ] **Decisões da auditoria de 21/12** (página "Auditoria de 21/12"):
+  - Visual: migrar para o novo com 5 ajustes (recomendado), ficar no atual ou levar o novo puro. A prévia está em `docs/ideias/visual-novo-ajustado.css`, sem ligação com o app.
+  - Funções: por quais começar. Sugestão: conta na hora no site e voltar sem culpa; depois "quanto já voltou para você", lembretes que se repetem e card da sexta para compartilhar sem valores.
+  - Vídeos: quem aparece (só mão e voz, ou uma pessoa). As falas ficam, as imagens são refeitas no visual que for escolhido.
+  - Vídeo antigo de boas-vindas no WhatsApp (roxo, quase 3 minutos): desligar ou trocar por um de 40 segundos.
 - [ ] Ligar o conector da Vercel nos agentes "Custos e proteção" (e no Vigia, se voltar a usar), em claude.ai/code/routines.
 
 - [ ] Ajuste dos meses (aviso só dele no "Pede atenção"): decidir se o título vira "Ajuste dos meses" (sem o "pronto", cabe numa linha no iPhone) e se o aviso deve sumir caso ele não vá usar o ajuste (hoje só some depois de aplicar).
