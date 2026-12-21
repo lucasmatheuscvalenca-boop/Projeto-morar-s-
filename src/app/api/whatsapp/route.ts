@@ -54,7 +54,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     if ((msg.type === "image" || msg.type === "document") && msg.media) {
       // Foto ou PDF de comprovante: o Claude lê
       if (msg.type === "document" && !/pdf/.test(msg.media.mime)) {
-        await sendText(cfg, to, "Desse tipo de arquivo eu não leio. Mande a foto ou o PDF do comprovante.");
+        await sendText(cfg, to, "Desse tipo de arquivo eu não leio. Mande uma foto ou um PDF.");
         return;
       }
       const m = await baixarMidia(cfg, msg.media.id);

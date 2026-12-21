@@ -328,7 +328,7 @@ export function ConviteConversa({ escrever, foto }: { escrever: (t: string) => v
     <div className="cc-convite">
       <Carinha tamanho={64} />
       <h2>Anote ou pergunte do seu jeito</h2>
-      <p>Escreva, fale ou mande a foto do comprovante. Toque num exemplo para experimentar.</p>
+      <p>Escreva, fale ou mande a foto do comprovante ou do seu caderno. Toque num exemplo para experimentar.</p>
       <div className="cc-exemplos">
         {EXEMPLOS.map(([t, sub]) => (
           <button type="button" className="cc-ex" key={t} onClick={() => escrever(t)}>
@@ -342,7 +342,7 @@ export function ConviteConversa({ escrever, foto }: { escrever: (t: string) => v
       </div>
       <button type="button" className="cc-foto" onClick={foto}>
         <IconCamera />
-        Mandar a foto de um comprovante
+        Mandar uma foto
       </button>
     </div>
   );

@@ -8,6 +8,9 @@ import { precoTexto } from "@/lib/vitrine";
 import { EsperaLiberacao } from "@/components/EsperaLiberacao";
 import { conferirAssinatura, conferirPixAberto, faturaDoMes } from "@/lib/asaas";
 import { registrarErro } from "@/lib/erros";
+import { money } from "@/lib/money";
+import { getComputed } from "@/lib/repo";
+import { fraseDasMensalidades, voltouParaVoce } from "@/lib/voltou";
 import { CancelarRenovacao, Planos } from "./Planos";
 import "../site.css";
 
@@ -50,6 +53,16 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   const fatura = noPix && !conferindo ? await faturaDoMes(uid) : null;
   // quem já assina continua no valor que assinou, mesmo se o preço para os novos mudar
   const mensalDele = venda.cobrancas?.find((c) => c.assinatura && c.assinatura === eu!.acesso?.assinatura?.id)?.valor ?? venda.preco;
+  // quanto já voltou para a pessoa (o que ela confirmou no app), ao lado do preço; quem ainda não pagou não tem dados
+  const voltouTotal = novo || voltou ? null : await getComputed().then(({ c, doc }) => voltouParaVoce(c, doc, hoje, mensalDele)).catch(() => null);
+  const cartaoVoltou = voltouTotal && (
+    <section className="s-voltou" aria-label="Quanto já voltou para você">
+      <span>Já voltou para você</span>
+      <strong className="s-num">{money(voltouTotal.total)}</strong>
+      <ul>{voltouTotal.linhas.map((l) => <li key={l.rotulo}><span>{l.rotulo}</span><b className="s-num">{money(l.valor)}</b></li>)}</ul>
+      <p>{fraseDasMensalidades(voltouTotal, mensalDele)} Só entra o que você confirmou no app.</p>
+    </section>
+  );
   return (
     <div className="site s-meio">
       <main className="s-cartao s-assinar">
@@ -84,6 +97,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
           <>
             <h1>{fatura ? `${nome}, o Pix deste mês está em aberto.` : `${nome}, seu plano renova por Pix.`}</h1>
             <p>{fatura ? "O Pix Automático não está ativo no seu banco, então o mês é pago por aqui. Ao pagar, você pode ativar o débito automático no app do banco e não precisar mais lembrar." : `Todo mês, R$ ${precoTexto(mensalDele)} por Pix. Com o Pix Automático ativo no seu banco, você não precisa fazer nada.`}</p>
+            {cartaoVoltou}
             {fatura && <a href={fatura} className="s-btn cheio" style={{ marginTop: 8, width: "100%" }}>Pagar o Pix deste mês</a>}
             <CancelarRenovacao />
           </>
@@ -91,12 +105,14 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
           <>
             <h1>{liberado ? `${nome}, seu plano renova sozinho.` : eu.acesso.status === "ativa" ? `${nome}, a renovação não passou no cartão.` : `${nome}, sua renovação no cartão está ligada.`}</h1>
             <p>{liberado ? `Todo mês, R$ ${precoTexto(mensalDele)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
+            {cartaoVoltou}
             <CancelarRenovacao />
           </>
         ) : (
           <>
             <h1>{novo ? `${nome}, escolha o seu plano.` : liberado ? `${nome}, escolha como continuar.` : `${nome}, escolha como voltar.`}</h1>
             <p>{liberado && dias != null && dias >= 0 ? `Seu acesso vai até ${diaComAno(eu.acesso.ate!, hoje)}. O que você pagar agora começa a contar depois disso.` : novo ? "Sua conta está criada. Depois do pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia." : "Seus dados continuam guardados. É só escolher o plano."} Sem multa e sem fidelidade.</p>
+            {cartaoVoltou}
             <Planos mensal={precoTexto(venda.preco)} anual={precoTexto(anual)} parcelaAnual={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} novo={novo} sozinho={Boolean(venda.asaas.recorrente)} pix={Boolean(venda.asaas.pixAuto)} />
           </>
         )}

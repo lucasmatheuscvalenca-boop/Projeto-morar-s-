@@ -2,14 +2,15 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
-import { cartaoPng, consultorPng, coordenadorPng, explicaPng, gastarPng, resumoPng, retratoPng, ritmoPng, semanaPng } from "./cartaoZap";
+import { cartaoPng, consultorPng, coordenadorPng, explicaPng, gastarPng, resumoPng, retratoPng, ritmoPng, semanaPng, semValoresPng } from "./cartaoZap";
 import type { BotaoConversa } from "./cartaoConversa";
 import { legendaExplica } from "./descobrir";
 import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
+import { textoSemValores } from "./semana";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Botao, type Cabecalho } from "./whatsapp";
-import { BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, VIDEO_DESDE } from "./zapUi";
+import { BOTAO_SEM_VALORES, BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, VIDEO_DESDE } from "./zapUi";
 import { ADMIN, listarUsuarios, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { todayISO } from "./dates";
@@ -224,11 +225,20 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
   if (r.semana) {
     // o fechamento da semana pedido na conversa: o cartão em imagem (se falhar, vai o texto)
     try {
-      const id = await uploadMedia(cfg, await semanaPng(r.semana.dados), "image/png", "semana.png");
-      if (await sendImage(cfg, to, id, r.semana.legenda)) return;
+      if (await imagemComBotoes(cfg, to, await semanaPng(r.semana.dados), "semana.png", r.semana.legenda, r.semana.dados.n ? [BOTAO_SEM_VALORES] : [])) return;
     } catch (e) {
       await registrarErro("whatsapp: semana em imagem", e);
     }
+  }
+  if (r.semValores) {
+    // a semana para compartilhar: só a imagem e uma linha, para a pessoa encaminhar
+    try {
+      if (await imagemComBotoes(cfg, to, await semValoresPng(r.semValores.dados), "minha-semana.png", r.semValores.legenda, [])) return;
+    } catch (e) {
+      await registrarErro("whatsapp: semana sem valores em imagem", e);
+    }
+    await sendText(cfg, to, textoSemValores(r.semValores.dados));
+    return;
   }
   if (r.recibos?.length) {
     try {

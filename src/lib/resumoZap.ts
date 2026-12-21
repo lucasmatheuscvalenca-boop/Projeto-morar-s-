@@ -12,6 +12,7 @@ import { apertoDeHoje } from "./projecao";
 import { dadosSemana, legendaSemana, pushSemana, textoSemana, type SemanaDados } from "./semana";
 import { mutate, readDoc, trimTail } from "./store";
 import { avisoNoZap, janelaAberta } from "./zapAvisos";
+import { BOTAO_SEM_VALORES } from "./zapUi";
 
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 
@@ -84,7 +85,7 @@ export async function rodarResumoZap(opts: { hoje?: string; hora?: number; minut
     if (!daVez) return { enviado: false, motivo: "já mandado" };
   }
   let via: ResultadoResumo["via"];
-  if (zap && (await avisoNoZap(legendaSemana(s), [], { imagem: () => semanaPng(s), semImagem: texto }))) via = "whatsapp";
+  if (zap && (await avisoNoZap(legendaSemana(s), s.n ? [BOTAO_SEM_VALORES] : [], { imagem: () => semanaPng(s), semImagem: texto }))) via = "whatsapp";
   else if (!opts.forcar && (await pushAll(pushSemana(s)).catch(() => 0)) > 0) via = "notificacao";
   // não foi por nenhum dos dois: solta a marca, para a rodada seguinte tentar de novo
   if (!via && !opts.forcar)

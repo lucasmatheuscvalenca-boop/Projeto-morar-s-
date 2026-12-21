@@ -444,6 +444,13 @@
 .s-roteiro span { color: var(--s-ink2); font-size: 15px; }
 .s-btn.s-largo { width: 100%; margin-top: 26px; }
 .s-roteiro + .s-btn.s-largo { margin-top: 0; }
+.s-voltou { margin-top: 20px; padding: 18px 18px 16px; border-radius: 20px; background: var(--s-verde-suave); color: var(--s-ink); }
+.s-voltou > span { display: block; font-size: 14.5px; color: var(--s-ink2); }
+.s-voltou > strong { display: block; margin-top: 2px; font-size: 40px; line-height: 1.1; font-weight: 300; letter-spacing: -0.03em; }
+.s-voltou ul { list-style: none; margin: 12px 0 0; padding: 0; }
+.s-voltou li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--s-linha); font-size: 15px; }
+.s-voltou li b { font-weight: 600; white-space: nowrap; }
+.s-voltou p { margin: 0; padding-top: 10px; border-top: 1px solid var(--s-linha); font-size: 14px; line-height: 1.45; color: var(--s-ink2); }
 .s-cartao .s-miudo { font-size: 14px; margin-top: 18px; }
 .s-aviso-convite { width: min(440px, 100%); margin: 0 auto 18px; background: var(--s-violeta-suave); color: var(--s-ink); }
 

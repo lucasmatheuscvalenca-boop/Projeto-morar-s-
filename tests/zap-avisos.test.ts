@@ -193,7 +193,9 @@ test("fechamento da semana: cartão em imagem na sexta, de sábado a sexta, um p
         assert.equal(r.via, "whatsapp");
         assert.equal(enviados.length, 2);
         assert.match(enviados[0].texto, /^image\/png \d{4,}/);
-        assert.equal(enviados[1].tipo, "image");
+        // a imagem vai com o botão da versão para compartilhar, na mesma mensagem
+        assert.equal(enviados[1].tipo, "interactive");
+        assert.deepEqual(enviados[1].ids, ["cmd:minha semana sem valores"]);
         const legenda = enviados[1].texto;
         assert.equal(legenda, "Sua semana: *R$ 150,00* em 3 gastos (R$ 90,00 a mais que a semana anterior).\n*Próximos dias*: Luz hoje R$ 180,00");
         // na conversa do app fica o texto completo
@@ -210,7 +212,7 @@ test("fechamento da semana: cartão em imagem na sexta, de sábado a sexta, um p
         meta.uploadFalha = true;
         const forcado = await rodarResumoZap({ hoje: "2026-12-04", forcar: true });
         assert.equal(forcado.enviado, true, forcado.motivo);
-        assert.equal(enviados.at(-1)!.tipo, "text");
+        assert.equal(enviados.at(-1)!.tipo, "interactive");
         assert.equal(enviados.at(-1)!.texto, conversa);
         meta.uploadFalha = false;
 
@@ -247,6 +249,11 @@ test("\"resumo da semana\" na conversa: o fechamento dos últimos 7 dias (no Wha
       assert.match(r.semana?.legenda ?? "", /^Sua semana: \*R\$ 42,50\* em 2 gastos\./);
       const app = await runText("resumo da semana", { source: "app", today: "2026-12-04" });
       assert.equal(app.semana, undefined);
+      // a versão para compartilhar: no WhatsApp vai a imagem; em nenhum lugar sai um valor em reais
+      const sem = await runText("minha semana sem valores", { source: "whatsapp", today: "2026-12-04" });
+      assert.equal(sem.claude, false);
+      assert.equal(sem.semValores?.dados.grande, "2");
+      assert.doesNotMatch(sem.reply, /R\$|42|30/);
     },
   );
 });

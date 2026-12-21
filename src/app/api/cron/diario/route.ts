@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { avisoDeVencimento, contasAbandonadas, situacao } from "@/lib/acesso";
+import { avisoDeVencimento, contasAbandonadas, situacao, vendaDe } from "@/lib/acesso";
+import { jaVoltou } from "@/lib/voltou";
 import { pushAll } from "@/lib/push";
 import { apagarUsuario } from "@/lib/usuarios";
 import { todayISO } from "@/lib/dates";
@@ -44,6 +45,7 @@ export async function GET(req: NextRequest) {
     });
   }
   // quem está com o acesso acabando recebe um aviso no celular (uma vez por marco: 3 dias antes, no dia, e no fim da tolerância)
+  const preco = vendaDe(await readDocDe(ADMIN)).preco;
   for (const u of (await listarUsuarios()).filter((x) => x.ativo)) {
     const aviso = avisoDeVencimento(u, hojeDasPessoas);
     if (!aviso) continue;
@@ -53,7 +55,7 @@ export async function GET(req: NextRequest) {
         d.sent = trimTail([...d.sent, aviso.chave], 500);
         return true;
       });
-      if (novo) await comUsuario(u.id, () => pushAll({ title: aviso.titulo, body: aviso.corpo, url: "/assinar", tag: "acesso" }));
+      if (novo) await comUsuario(u.id, async () => pushAll({ title: aviso.titulo, body: `${await jaVoltou(hojeDasPessoas, preco)}${aviso.corpo}`, url: "/assinar", tag: "acesso" }));
     } catch (e) {
       await registrarErro("acesso: avisar vencimento", e);
     }

@@ -35,7 +35,7 @@ const F: Funcao[] = [
     id: "anotar",
     botao: "Anotar do seu jeito",
     pede: "anotar do seu jeito",
-    lista: { titulo: "Anotar do seu jeito", descricao: "texto, áudio, foto do comprovante ou extrato" },
+    lista: { titulo: "Anotar do seu jeito", descricao: "texto, áudio, foto, caderno ou extrato" },
     explica: {
       tag: "ANOTAR DO SEU JEITO",
       titulo: "Escreva como você falaria.",
@@ -218,7 +218,7 @@ const F: Funcao[] = [
     explica: {
       tag: "FOTO, EXTRATO E ÁUDIO",
       titulo: "Mande do jeito que tiver.",
-      corpo: "A foto do comprovante ou da nota, o extrato do banco em PDF ou print, ou um áudio falando o gasto. Eu leio e anoto.",
+      corpo: "A foto do comprovante, da nota ou da página do seu caderno, o extrato do banco em PDF ou print, ou um áudio falando o gasto. Eu leio e anoto.",
       exemplos: [],
     },
     outros: ["ajuda arquivos"],

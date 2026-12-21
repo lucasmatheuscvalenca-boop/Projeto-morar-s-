@@ -1,0 +1,12 @@
+/* Minha semana: o cartão para compartilhar, com e sem os valores. */
+.sem-cartao { display: grid; gap: 14px; justify-items: center; width: 100%; max-width: 460px; margin: 0 auto; }
+.sem-troca { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+.sem-troca button { min-height: 44px; }
+.sem-nota { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); text-align: center; text-wrap: balance; }
+.sem-foto { width: 100%; border-radius: 20px; overflow: hidden; background: var(--fill); }
+.sem-foto.sem { aspect-ratio: 4 / 5; }
+.sem-foto.com { min-height: 320px; }
+.sem-foto img { display: block; width: 100%; height: auto; }
+.sem-foto p { margin: 0; padding: 40px 24px; text-align: center; color: var(--muted); }
+.sem-botao { width: 100%; min-height: 50px; }
+.sem-vazio { max-width: 460px; margin: 0 auto; width: 100%; }

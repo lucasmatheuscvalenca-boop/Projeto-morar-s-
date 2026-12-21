@@ -14,7 +14,7 @@ const nextConfig = {
   // o cartão em imagem do WhatsApp lê as fontes e os desenhos das marcas do disco; qualquer tela ou rota pode
   // mandar um (aviso de suporte, de conta nova, de ritmo), então vão em todas
   outputFileTracingIncludes: {
-    "/**": ["./assets/fonts/*.woff", "./public/marca/logos.svg"],
+    "/**": ["./assets/fonts/*.woff", "./public/marca/logos.svg", "./public/marca/logo-escuro.svg"],
   },
   // fotos de comprovante e áudios enviados pelo chat do app
   // staleTimes: as abas que ficam carregadas (Link com prefetch e AbasProntas) e as telas já abertas valem 2 min;

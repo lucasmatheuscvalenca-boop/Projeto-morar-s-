@@ -339,10 +339,17 @@ export async function aiParse(
             "e \"codigo_boleto\" a linha digitável inteira, exatamente como está impressa (só os números, pontos e espaços). Em qualquer outra ação, \"codigo_boleto\" é \"\" (vazio). " +
             "Se for o comprovante de um boleto já pago, ou qualquer outro comprovante, extraia uma ação: gasto (ou pagar_conta, se for uma conta da lista de contas em aberto). Use o valor TOTAL pago, uma descrição curta " +
             "com o nome do lugar (ex.: \"Supermercado Boa Vista\"), a data do documento se estiver visível e no_cartao = true só se aparecer " +
-            "crédito/cartão de crédito. Se não for um comprovante nem um extrato, use desconhecido. " +
+            "crédito/cartão de crédito. " +
+            "Se for uma página de CADERNO, caderneta, agenda, folha ou planilha impressa em que a própria pessoa anota os gastos (escrita à mão ou não), " +
+            "devolva UMA ação por linha anotada, na ordem da página: gasto para o que saiu, recebimento para o que entrou (salário, recebi, pix de alguém). " +
+            "\"descricao\" é o que está escrito, com a ortografia arrumada; \"valor\" é o número da linha (\"45\", \"45,90\" e \"R$ 45\" são reais). " +
+            "A data da linha é a escrita nela; sem data nela, a última data escrita acima; sem nenhuma data na página, use a data de hoje. Data sem ano é do ano de hoje, ou do ano passado se cair no futuro. " +
+            "Nunca vira ação: linha de TOTAL, soma, saldo, sobra, conta de cabeça ou número solto sem nome, e linha riscada. no_cartao = true só se a linha disser cartão ou crédito. " +
+            "Linha com valor ou nome que não dá para ler com certeza: NÃO chute; devolva uma ação desconhecido com o pedaço que deu para ler em \"descricao\". " +
+            "Se não for comprovante, conta, extrato nem anotação de gastos, use desconhecido com \"descricao\" vazia. " +
             "Se for um EXTRATO, não devolva ações (acoes vazio) e devolva o extrato como o único item da lista extrato. " + COMO_LER_EXTRATO +
             " Neste formato não existe null no extrato: banco desconhecido é \"\", parcela sem número é 0 e categoria desconhecida é \"sem_categoria\"." +
-            " Se for comprovante, a lista extrato fica vazia." +
+            " Se for comprovante ou caderno, a lista extrato fica vazia." +
             (text ? ` Ele escreveu junto: "${text.slice(0, 300)}"` : ""),
         },
       ]
@@ -562,7 +569,8 @@ export async function aiParse(
         if (desc) intents.push({ kind: "desmarcar", titulo: desc });
         break;
       default:
-        intents.push({ kind: "desconhecido", texto: text });
+        // na foto do caderno, a linha que não deu para ler vem com o pedaço lido
+        intents.push({ kind: "desconhecido", texto: opts.anexo && desc ? desc.slice(0, 60) : text });
     }
   }
   return { intents: intents.length ? intents : [{ kind: "desconhecido", texto: text }], costUsd };

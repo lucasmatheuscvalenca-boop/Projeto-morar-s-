@@ -61,15 +61,15 @@ const TEMAS: Tema[] = [
   },
   {
     chaves: /\b(resumo|manha|aviso|avisos|lembrete|lembretes|notificac)\b/,
-    texto: "O *resumo da manhã* chega às 8h com o livre do dia e as contas que vencem. Mude a hora com *manda o resumo às 6h30*, ou pare com *para de mandar o resumo*. Os lembretes do dia ficam em Ajustes → Notificações. Toda sexta às 22h30 chega o fechamento da semana: aqui no WhatsApp, num cartão, se você falou comigo nas últimas 24 horas; senão, na notificação do celular. Para ver a qualquer hora, mande *resumo da semana*.",
+    texto: "O *resumo da manhã* chega às 8h com o livre do dia e as contas que vencem. Mude a hora com *manda o resumo às 6h30*, ou pare com *para de mandar o resumo*. Os lembretes do dia ficam em Ajustes → Notificações. Toda sexta às 22h30 chega o fechamento da semana: aqui no WhatsApp, num cartão, se você falou comigo nas últimas 24 horas; senão, na notificação do celular. Para ver a qualquer hora, mande *resumo da semana*. Para mostrar a alguém sem os valores: *compartilhar minha semana*.",
   },
   {
     chaves: /\b(plano|proximos meses|meses que vem|futuro)\b/,
     texto: "O *Plano* mostra os próximos meses: o que entra, as contas que já se sabe (fixas, parcelas e faturas) e quanto sobra em cada um. Pergunte também: *quanto já tenho comprometido no mês que vem?*",
   },
   {
-    chaves: /\b(foto|comprovante|nota|extrato|pdf|print)\b/,
-    texto: "Mande a *foto do comprovante* ou da nota pelo botão da câmera: eu leio o valor, o lugar e o dia. O *extrato do banco* (PDF, print ou o texto colado) serve para achar as contas e os ganhos que se repetem e lançar os gastos do mês que faltam.",
+    chaves: /\b(foto|comprovante|nota|extrato|pdf|print|caderno|caderneta|papel)\b/,
+    texto: "Mande a *foto do comprovante* ou da nota pelo botão da câmera: eu leio o valor, o lugar e o dia. Anota no papel? Mande a *foto da página do caderno*: eu mostro a lista e só gravo depois do seu sim. O *extrato do banco* (PDF, print ou o texto colado) serve para achar as contas e os ganhos que se repetem e lançar os gastos do mês que faltam.",
   },
   {
     chaves: /\b(agenda|compromisso|compromissos|lembrete|lembretes|lembrar|consulta|agendamento)\b/,

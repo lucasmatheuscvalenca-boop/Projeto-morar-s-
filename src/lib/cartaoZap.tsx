@@ -15,7 +15,7 @@ import type { ResumoDados } from "./resumoMes";
 import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato";
 import type { RitmoCartao } from "./ritmo";
 import type { RetroDados } from "./retro";
-import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados } from "./semana";
+import { comparacaoSemana, periodoSemana, rotuloSemana, type SemanaDados, type SemanaSemValores } from "./semana";
 import type { CartaoConsultor, CartaoCoordenador, CartaoGastar, DicaConversa } from "./cartaoConversa";
 import type { Explica } from "./descobrir";
 import { semPalavraSozinha } from "./text";
@@ -399,6 +399,75 @@ function alturaSemana(s: SemanaDados): number {
 /** O PNG do fechamento da semana. */
 export async function semanaPng(s: SemanaDados): Promise<Buffer> {
   const res = new ImageResponse(<CartaoSemana s={s} />, { width: LARGURA, height: alturaSemana(s), fonts: await carregarFontes() });
+  return Buffer.from(await res.arrayBuffer());
+}
+
+// ───────── a semana para compartilhar: sem nenhum valor em reais ─────────
+
+const SV = { largura: 1080, altura: 1350, texto: "#F2F4F5", apagado: "#A9B2B6", trilho: "rgba(255,255,255,0.10)", tinta: "#4FD8C4" };
+let logoClaro: Promise<string> | null = null;
+/** O logo inteiro (rosto e nome) para fundo escuro, como imagem. */
+function logoParaEscuro(): Promise<string> {
+  logoClaro?.catch(() => { logoClaro = null; });
+  logoClaro ??= readFile(path.join(process.cwd(), "public/marca/logo-escuro.svg")).then((b) => `data:image/svg+xml;base64,${b.toString("base64")}`);
+  return logoClaro;
+}
+
+function CartaoSemValores({ v, logo }: { v: SemanaSemValores; logo: string }) {
+  const alto = 210;
+  return (
+    <div
+      style={{
+        display: "flex", flexDirection: "column", justifyContent: "space-between", width: "100%", height: "100%", padding: "80px 84px 72px", fontFamily: "Geist", color: SV.texto,
+        backgroundColor: "#0B0E11",
+        backgroundImage: "radial-gradient(circle at left top, rgba(22,138,132,0.62) 0%, rgba(22,138,132,0) 58%), radial-gradient(circle at right top, rgba(28,104,178,0.55) 0%, rgba(28,104,178,0) 56%)",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logo} width={349} height={55} alt="" />
+        <span style={{ fontSize: 32, lineHeight: "44px", color: SV.apagado }}>{v.periodo}</span>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", flexShrink: 0 }}>
+        <span style={{ fontSize: 30, lineHeight: "44px", fontWeight: 600, letterSpacing: 2, color: SV.tinta }}>MINHA SEMANA</span>
+        <span style={{ fontSize: 184, lineHeight: "192px", fontWeight: 300, letterSpacing: -7, color: SV.texto }}>{v.grande}</span>
+        <span style={{ fontSize: 42, lineHeight: "56px", color: SV.texto }}>{v.frase}</span>
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", flexShrink: 0 }}>
+        {v.dias.map((d, i) => (
+          <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 96 }}>
+            <div style={{ display: "flex", alignItems: "flex-end", height: alto }}>
+              <div style={{ display: "flex", width: 22, height: Math.max(8, Math.round(d.parte * alto)), borderRadius: 11, background: d.maior ? SV.tinta : d.parte > 0 ? "rgba(79,216,196,0.42)" : SV.trilho }} />
+            </div>
+            <span style={{ fontSize: 28, lineHeight: "40px", marginTop: 14, color: d.maior ? SV.texto : SV.apagado }}>{d.nome}</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 26, flexShrink: 0 }}>
+        {v.cats.map((l, i) => {
+          const cor = l.resto ? "#8A9399" : COR_CAT[visualDe(l.cat).cor] ?? COR_CAT.cinza;
+          return (
+            <div key={i} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+                <div style={{ display: "flex", width: 20, height: 20, borderRadius: 10, background: cor, flexShrink: 0 }} />
+                <span style={{ ...UMA_LINHA, flexGrow: 1, flexShrink: 1, flexBasis: 0, fontSize: 34, lineHeight: "44px", color: SV.texto }}>{l.cat}</span>
+                <span style={{ fontSize: 34, lineHeight: "44px", fontWeight: 500, color: SV.texto, flexShrink: 0 }}>{`${l.pct}%`}</span>
+              </div>
+              <div style={{ display: "flex", height: 6, borderRadius: 3, background: SV.trilho }}>
+                <div style={{ display: "flex", width: `${Math.max(1, l.pct)}%`, height: 6, borderRadius: 3, background: cor }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <span style={{ fontSize: 30, lineHeight: "40px", color: SV.apagado, flexShrink: 0 }}>meubanqueiro.com</span>
+    </div>
+  );
+}
+
+/** O PNG da semana para mandar para outra pessoa: só porcentagens e o desenho dos dias. */
+export async function semValoresPng(v: SemanaSemValores): Promise<Buffer> {
+  const res = new ImageResponse(<CartaoSemValores v={v} logo={await logoParaEscuro()} />, { width: SV.largura, height: SV.altura, fonts: await carregarFontes() });
   return Buffer.from(await res.arrayBuffer());
 }
 

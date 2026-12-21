@@ -65,6 +65,8 @@ export type Intent =
       ate?: string;
       /** "quanto gastei em novembro / mês passado": os gastos de outro mês */
       mes?: string;
+      /** a semana para compartilhar: só porcentagens, nenhum valor em reais */
+      semValores?: true;
     }
   /** Cartão de crédito: dia em que fecha, dia em que vence e/ou o valor da fatura que está aberta agora. */
   | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null; /** o nome do cartão, quando a pessoa disse ("meu cartão do Itaú") */ nome?: string }
@@ -257,7 +259,9 @@ function periodoDaPergunta(f: string, today: string, comFiltro: boolean): { de: 
   return null;
 }
 
-function consultaComFiltro(f: string, today: string): { tipo: Consulta; filtro?: string; de?: string; ate?: string; mes?: string } | null {
+function consultaComFiltro(f: string, today: string): { tipo: Consulta; filtro?: string; de?: string; ate?: string; mes?: string; semValores?: true } | null {
+  // "compartilhar minha semana", "minha semana sem os valores": o cartão para mandar para outra pessoa (só porcentagens)
+  if (/\bsemana\b/.test(f) && (/\b(compartilh\w*|encaminh\w*)\b/.test(f) || /\bsem (os |nenhum |mostrar (os )?)?valor(es)?\b/.test(f))) return { tipo: "semana", semValores: true };
   const filtroDito = /\b(gastei|gastos?|gastando|foi|saiu)\b/.test(f) ? filtroGasto(f) : "";
   // "resumo da semana passada", "como foi a semana passada": o fechamento dos 7 dias de uma semana atrás
   if (/\bsemana passada\b/.test(f) && !filtroDito && /\b(resumo|fechamento|como foi|balanco)\b/.test(f)) return { tipo: "semana", ate: addDays(today, -7) };

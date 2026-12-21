@@ -4,6 +4,9 @@ import type { Botao } from "./whatsapp";
 import { listaDoQueFaco } from "./descobrir";
 import { fold } from "./text";
 
+/** No cartão da semana: pede a versão para compartilhar, só com porcentagens. */
+export const BOTAO_SEM_VALORES: Botao = { id: "cmd:minha semana sem valores", titulo: "Versão sem valores" };
+
 // ───────── botões no lugar do "responda sim" ─────────
 
 /** Cada pergunta de confirmação vira uma frase curta e os botões; para ajustar, a pessoa escreve. */

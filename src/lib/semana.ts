@@ -16,6 +16,8 @@ export interface SemanaDados {
   fim: string;
   total: number;
   n: number;
+  /** quanto saiu em cada um dos 7 dias, do primeiro ao último */
+  dias: number[];
   /** o total dos 7 dias antes (null quando não teve nada anotado) */
   antes: number | null;
   /** onde mais saiu (até 4 linhas) e o resto junto em "outras" */
@@ -70,6 +72,7 @@ export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null, apert
   const ordem = [...porCat.entries()].sort((p, q) => q[1] - p[1]).map(([cat, valor]) => ({ cat, valor: r2(valor) }));
   // até 4 linhas: com mais de 4 categorias, as 3 maiores e "outras"
   const cats = ordem.length > 4 ? ordem.slice(0, 3) : ordem;
+  const dias = Array.from({ length: 7 }, (_, i) => r2(gastos.filter((b) => diaDoGasto(b) === addDays(ini, i)).reduce((t, b) => t + b.valor, 0)));
   const { livre } = livreDoMes(m);
   // as contas em aberto de hoje até 3 dias depois (no fim do mês, as do mês seguinte também)
   const ate = addDays(dia, 3);
@@ -82,6 +85,7 @@ export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null, apert
     fim: dia,
     total: r2(gastos.reduce((s, b) => s + b.valor, 0)),
     n: gastos.length,
+    dias,
     antes: antesLista.length ? r2(antesLista.reduce((s, b) => s + b.valor, 0)) : null,
     cats,
     outras: r2(ordem.slice(cats.length).reduce((s, x) => s + x.valor, 0)),
@@ -138,5 +142,64 @@ export function pushSemana(s: SemanaDados) {
   const body = s.n
     ? `${money(s.total)} em ${s.n} ${s.n === 1 ? "gasto" : "gastos"}${comp ? ` (${comp.texto})` : ""}.${s.cats[0] ? ` Mais em ${s.cats[0].cat}.` : ""} Livre no mês: ${money(s.livre)}.`
     : `Nenhum gasto anotado nesses 7 dias. Livre no mês: ${money(s.livre)}.`;
-  return { title: `Sua semana · ${periodoSemana(s)}`, body, url: "/resumo", tag: "semana" };
+  return { title: `Sua semana · ${periodoSemana(s)}`, body, url: s.n ? "/semana" : "/resumo", tag: "semana" };
+}
+
+// ───────── a semana para compartilhar: as mesmas contas, sem nenhum valor em reais ─────────
+
+/** O fim da semana que se mostra para compartilhar: a que fechou na sexta (até segunda); depois, os últimos 7 dias. */
+export function fimDaSemana(hoje: string): string {
+  const passou = (weekday(hoje) - 5 + 7) % 7;
+  return passou <= 3 ? addDays(hoje, -passou) : hoje;
+}
+
+export interface SemanaSemValores {
+  periodo: string;
+  /** o número grande e a frase embaixo dele */
+  grande: string;
+  frase: string;
+  /** a altura de cada dia, de 0 a 1 (o dia em que mais saiu é 1), com o nome curto do dia */
+  dias: { nome: string; parte: number; maior: boolean }[];
+  /** para onde foi, em % (somam 100) */
+  cats: { cat: string; pct: number; resto?: true }[];
+}
+
+/** Os pedaços em %, somando 100 certinho (a sobra do arredondamento vai para quem ficou mais perto de subir). */
+function emPorcento(valores: number[]): number[] {
+  const total = valores.reduce((t, v) => t + v, 0);
+  if (total <= 0) return valores.map(() => 0);
+  const exatos = valores.map((v) => (v / total) * 100);
+  const pcts = exatos.map(Math.floor);
+  const falta = 100 - pcts.reduce((t, v) => t + v, 0);
+  exatos.map((v, i) => ({ i, resto: v - Math.floor(v) })).sort((a, b) => b.resto - a.resto).slice(0, falta).forEach(({ i }) => pcts[i]++);
+  return pcts;
+}
+
+/** A semana sem valores (null sem nenhum gasto: não há o que mostrar). */
+export function semanaSemValores(s: SemanaDados): SemanaSemValores | null {
+  if (!s.n || s.total <= 0) return null;
+  const maior = Math.max(...s.dias);
+  const queda = s.antes ? Math.round(((s.antes - s.total) / s.antes) * 100) : 0;
+  const comGasto = s.dias.filter((v) => v > 0).length;
+  const linhas: { cat: string; valor: number; resto?: true }[] = [...s.cats, ...(s.outras > 0 ? [{ cat: "Outras", valor: s.outras, resto: true as const }] : [])];
+  const pcts = emPorcento(linhas.map((l) => l.valor));
+  return {
+    periodo: periodoSemana(s),
+    // gastou menos: é o que vale mostrar; se não, quantos gastos ela anotou (nunca "gastei mais" num cartão para os outros)
+    grande: queda >= 1 ? `${queda}%` : String(s.n),
+    frase: queda >= 1 ? "menos gastos que na semana anterior" : `${s.n === 1 ? "gasto anotado" : "gastos anotados"} em ${comGasto} ${comGasto === 1 ? "dia" : "dias"}`,
+    dias: s.dias.map((v, i) => ({ nome: DIA_CURTO[weekday(addDays(s.ini, i))], parte: maior > 0 ? v / maior : 0, maior: v > 0 && v === maior })),
+    cats: linhas.map((l, i) => ({ cat: l.cat, pct: pcts[i], ...(l.resto ? { resto: true as const } : {}) })),
+  };
+}
+
+export const LEGENDA_SEM_VALORES = "Pode encaminhar: aqui não aparece nenhum valor em reais.";
+
+/** A mesma semana sem valores, em texto (na conversa do app, ou quando a imagem falha). */
+export function textoSemValores(v: SemanaSemValores): string {
+  return [
+    `📅 *Minha semana* · ${v.periodo}`,
+    `*${v.grande}* ${v.frase}`,
+    `Para onde foi: ${v.cats.map((c) => `${c.cat} ${c.pct}%`).join(" · ")}`,
+  ].join("\n");
 }

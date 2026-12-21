@@ -1627,4 +1627,6 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .eco-cancel span { display: flex; flex-direction: column; min-width: 0; font-size: 15px; }
 .eco-cancel small { font-size: 13px; color: var(--muted); }
 .eco-cancel b { white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--good); }
+.vt .eco-total { display: block; margin-top: 6px; font-size: 34px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; }
+.vt .eco-evitar { background: var(--good-soft); }
 .eco-so-cancel .eco-cancel { margin-top: 0; padding-top: 0; border-top: 0; }

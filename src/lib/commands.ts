@@ -6,7 +6,7 @@ import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, me
 import { aiState, urlDoApp } from "./config";
 import { addDays, addMonths, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday } from "./dates";
 import { cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, ehNomeDeFatura, faturaDaCompra, faturaDoMesPorCartao, faturasDaPrevisao, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, textoDaFatura, valorNoMes, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
-import { money, pct, r2 } from "./money";
+import { money, pct, r2, parseValor } from "./money";
 import { parseMessage, type Intent } from "./parser";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
@@ -42,7 +42,7 @@ import { acharCompromisso, adicionarCompromisso, agendaTexto, avisoDoLembrete, h
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 import { ERROU, recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
-import { dadosSemana, gastosEntre, legendaSemana, textoSemana, type SemanaDados } from "./semana";
+import { dadosSemana, fimDaSemana, gastosEntre, LEGENDA_SEM_VALORES, legendaSemana, semanaSemValores, textoSemana, textoSemValores, type SemanaDados, type SemanaSemValores } from "./semana";
 import { diaDoGasto, gastosDoDia } from "./diaDoGasto";
 import { cartaoGastar, cartaoHoje, livreConversa, rodapeConversa, type CartoesConversa } from "./cartaoConversa";
 
@@ -135,6 +135,8 @@ export interface RunResult {
   soRetrato?: true;
   /** Pedido do fechamento da semana: os números para o cartão em imagem do WhatsApp e a legenda dele. */
   semana?: { dados: SemanaDados; legenda: string };
+  /** A semana para compartilhar: o cartão só com porcentagens (nenhum valor em reais). */
+  semValores?: { dados: SemanaSemValores; legenda: string };
   /** Vídeo curto de um assunto para mandar no WhatsApp: pedido pela pessoa, ou o da primeira vez que ela usa o assunto. */
   video?: { id: string; pedido: boolean };
   /** A pessoa pediu a lista dos vídeos curtos. */
@@ -405,6 +407,8 @@ function resumoRevisao(itens: { n: number; grupo: "conta" | "ganho"; texto: stri
 const CONFIRMA = /^(sim|isso|ok|certo|ta certo|esta certo|tudo certo|ta tudo certo|esta tudo certo|pode|pode ser|confirmo|perfeito|correto|beleza|blz|tudo fixo|e tudo fixo|sao fixos|todos)[\s!.]*$/;
 /** O botão "Cancelar" da lista (ou escrito): não grava nada. "cancela" sozinho é o desfazer. */
 const CANCELA_LISTA = /^(cancelar lista|cancela a lista|nao grava|nao grave|nao precisa gravar|esquece a lista|esquece)[\s!.]*$/;
+/** "o 2 é 45,90", "2 = 45", "corrige o 2 para 45": acerta o valor de uma linha da lista que espera o sim. */
+const ACERTA_LINHA = /^(?:corrig\w*\s+|muda\s+|troca\s+)?(?:o\s+|a\s+)?(?:numero\s+|linha\s+)?(\d{1,2})\s*(?:e|foi|era|eh|para|pra|=|:)\s*(?:r\$\s*)?(\d[\d.,]*)(?:\s*(?:reais|conto|contos))?[\s!.]*$/;
 const TIRA = /\b(tira|tirar|tire|remove|remover|remova|apaga|apagar|apague|exclui|excluir|exclua)\b|\bnao (e|sao) fix/;
 
 /** Um gasto do extrato no formato do Mês (pago, com o dia e a categoria que o Claude deu, se for diferente da do nome). */
@@ -818,6 +822,11 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       if (it.tipo === "categorias") return categoriasTexto(cur, d.limites ?? {}, it.filtro, d);
       if (it.tipo === "hoje") return hojeTexto(cur, today, apertoDoMes(c, cur, d, today));
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
+      if (it.tipo === "semana" && it.semValores) {
+        const s = dadosSemana(c, fimDaSemana(today), datasetOf(d));
+        const v = s ? semanaSemValores(s) : null;
+        return v ? `${textoSemValores(v)}\nPara mandar a imagem para alguém, abra *Resumo* e toque em *Minha semana*.` : "Nessa semana ainda não tem gasto anotado para montar o cartão.";
+      }
       if (it.tipo === "semana") {
         const s = dadosSemana(c, it.ate ?? today, datasetOf(d), (it.ate ?? today) === today ? apertoDeHoje(c, d, today) : null);
         return s ? textoSemana(s) : "Ainda não tenho o mês de hoje para fazer o fechamento da semana.";
@@ -1730,15 +1739,16 @@ function linhaDaLista(i: Intent, today: string): string {
   }
 }
 
-function resumoDaLista(itens: Intent[], today: string): string {
+function resumoDaLista(itens: Intent[], today: string, nota = ""): string {
   const sai = r2(itens.reduce((a, i) => a + (i.kind === "gasto" ? i.valor : i.kind === "pagar" ? i.valor ?? 0 : 0), 0));
   const entra = r2(itens.reduce((a, i) => a + (i.kind === "recebimento" ? i.valor ?? 0 : 0), 0));
   const totais = [sai > 0.004 ? `saem *${money(sai)}*` : "", entra > 0.004 ? `entram *${money(entra)}*` : ""].filter(Boolean).join(" e ");
   return [
     `Antes de gravar, confere: ${itens.length === 1 ? "é 1 lançamento" : `são ${itens.length} lançamentos`}${totais ? `; ${totais}` : ""}.`,
     itens.map((i, n) => `${n + 1}. ${linhaDaLista(i, today)}`).join("\n"),
+    nota,
     "Responda *sim* para gravar, ou *tira o 2* (o número) para tirar algum.",
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -2086,6 +2096,22 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       });
       return { reply, changed: false, headline: "", intents: [], claude: false };
     }
+    // "o 2 é 45,90": acerta o valor de uma linha antes de gravar
+    const acerto = valendo ? ACERTA_LINHA.exec(f) : null;
+    const novo = acerto ? parseValor(acerto[2]) : null;
+    const linha = acerto ? pend.intents[Number(acerto[1]) - 1] : undefined;
+    if (acerto && novo && novo > 0 && linha && "valor" in linha) {
+      const certos = pend.intents.map((i) => (i === linha ? ({ ...i, valor: novo } as Intent) : i));
+      await mutate((d) => {
+        d.listaPendente = { ...pend, intents: certos };
+      });
+      const reply = `Acertei o ${acerto[1]}.\n\n${resumoDaLista(certos, today)}`;
+      const agora = new Date().toISOString();
+      await mutate((d) => {
+        d.conversa = trimTail([...d.conversa, { de: "voce", texto: text.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
+      });
+      return { reply, changed: false, headline: "", intents: [], claude: false };
+    }
     // mandou outra coisa: a lista fica sem gravar
     await mutate((d) => {
       d.listaPendente = undefined;
@@ -2285,6 +2311,21 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         avisoDia = `De madrugada conta no dia anterior (${formatDay(addDays(today, -1))}). Se foi hoje, mande *foi hoje*.`;
       } else if (hora < 10) avisoDia = "Se foi ontem, mande *foi ontem*.";
     }
+  }
+
+  // foto do caderno (várias anotações numa página): mostra numerada antes de gravar. A letra de mão engana,
+  // então a pessoa confere, tira ou acerta o valor de uma linha; o que não deu para ler sai escrito
+  if (!gruposExtrato && opts.anexo && intents.filter((i) => LANCAMENTO.has(i.kind)).length >= 2) {
+    const itens = intents.filter((i) => LANCAMENTO.has(i.kind));
+    const semLer = intents.filter((i): i is Extract<Intent, { kind: "desconhecido" }> => i.kind === "desconhecido");
+    await mutate((d) => {
+      d.listaPendente = { em: new Date().toISOString(), intents: itens };
+    });
+    const pedacos = semLer.map((i) => i.texto.trim()).filter(Boolean).slice(0, 5).map((t) => `“${t}”`);
+    const naoLi = semLer.length ? `Não consegui ler ${semLer.length === 1 ? "1 linha" : `${semLer.length} linhas`}${pedacos.length ? `: ${pedacos.join(", ")}` : ""}. Depois de gravar, escreva ${semLer.length === 1 ? "ela" : "elas"} do seu jeito.` : "";
+    const reply = resumoDaLista(itens, today, [naoLi, "Algum valor saiu errado? Mande, por exemplo, *o 2 é 45,90*."].filter(Boolean).join("\n"));
+    await registrar(reply);
+    return { reply, changed: false, headline: "", intents: itens, claude: viaClaude };
   }
 
   // lista grande colada: mostra numerada antes de gravar (evita o vai e volta de corrigir depois)
@@ -2664,11 +2705,18 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // só o fechamento da semana: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto)
   let semana: RunResult["semana"];
-  const soSemana = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "semana";
+  const pedidoSemana = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "semana" ? lista[0] : null;
+  const soSemana = Boolean(pedidoSemana) && !pedidoSemana?.semValores;
   const dadosSem = soSemana && opts.source === "whatsapp" && out.cf ? dadosSemana(out.cf, today, out.dsf, out.aperto) : null;
   if (dadosSem) {
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
     semana = { dados: dadosSem, legenda: `${antes}${legendaSemana(dadosSem)}` };
   }
-  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(gastarZap ? { gastar: gastarZap } : {}), ...(botoes ? { botoes } : {}), ...(semana ? { semana } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), ...(ritmoCartao ? { ritmo: ritmoCartao } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
+  let semValores: RunResult["semValores"];
+  if (pedidoSemana?.semValores && opts.source === "whatsapp" && out.cf) {
+    const s = dadosSemana(out.cf, fimDaSemana(today), out.dsf);
+    const v = s ? semanaSemValores(s) : null;
+    if (v) semValores = { dados: v, legenda: LEGENDA_SEM_VALORES };
+  }
+  return { reply, ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos } : {}), ...(resumo ? { resumo } : {}), ...(gastarZap ? { gastar: gastarZap } : {}), ...(botoes ? { botoes } : {}), ...(semana ? { semana } : {}), ...(semValores ? { semValores } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), ...(ritmoCartao ? { ritmo: ritmoCartao } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? "").split("\n")[0], intents: lista, claude: viaClaude };
 }

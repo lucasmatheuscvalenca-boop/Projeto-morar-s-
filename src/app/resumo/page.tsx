@@ -15,6 +15,9 @@ import { contaVazia } from "@/lib/comeco";
 import { AbrirConversa } from "@/components/Gestos";
 import { IconChevR } from "@/components/icons";
 import { COMO_EVITAR, economiaDoAno } from "@/lib/economia";
+import { vendaDe } from "@/lib/acesso";
+import { ADMIN, readDocDe, usuarioAtual } from "@/lib/store";
+import { fraseDasMensalidades, pertoDeRenovar, voltouParaVoce } from "@/lib/voltou";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +52,11 @@ export default async function ResumoPage() {
 
   const vazia = contaVazia(ds);
   // o dinheiro que escapou no ano (juros, multa, tarifa, anuidade e IOF dos gastos) e, à parte, as assinaturas canceladas
+  // perto de renovar o plano: quanto a pessoa confirmou que já voltou, ao lado do preço (quem não paga não vê)
+  const uid = await usuarioAtual();
+  const admin = uid === ADMIN ? null : await readDocDe(ADMIN);
+  const mensal = admin ? vendaDe(admin).preco : 0;
+  const voltou = admin && pertoDeRenovar((admin.usuarios ?? []).find((u) => u.id === uid), hoje) ? voltouParaVoce(c, doc, hoje, mensal) : null;
   const eco = economiaDoAno(c, hoje, doc.assinaturas ?? {});
   const ecoMax = eco ? Math.max(...eco.porMes.map((x) => x.valor)) : 0;
   const ecoComValor = eco ? eco.porMes.filter((x) => x.valor > 0.004).length : 0;
@@ -142,6 +150,20 @@ export default async function ResumoPage() {
           <div className={`rs3-grade ${po ? "" : "so"}`}>
             {po && <div className="rs3-col"><ParaOndeVai visoes={po.visoes} inicial={po.inicial} />{ecoCartao}</div>}
             <div className="rs3-col">
+              {voltou && (
+                <section className="rs3-card vt" aria-label="Quanto já voltou para você">
+                  <h2>Quanto já voltou para você</h2>
+                  <p className="rs3-sub">só o que você confirmou no app</p>
+                  <b className="eco-total num"><V v={voltou.total} /></b>
+                  {voltou.linhas.map((l) => (
+                    <div className="eco-cancel" key={l.rotulo}>
+                      <span>{l.rotulo}<small>{l.detalhe}</small></span>
+                      <b className="num"><V v={l.valor} /></b>
+                    </div>
+                  ))}
+                  <p className="eco-evitar">{fraseDasMensalidades(voltou, mensal)}</p>
+                </section>
+              )}
               <section className="rs3-card" aria-label="O que você guardou">
                 <h2>O que você guardou</h2>
                 <p className="rs3-sub">{periodo ? `de ${periodo}` : "desde o começo"}</p>
@@ -181,6 +203,10 @@ export default async function ResumoPage() {
                     </div>
                   </div>
                   {/* o relatório do mês fica no fim deste cartão (antes era uma caixa sozinha embaixo) */}
+                  <Link href="/semana" className="rs3-rel-link">
+                    <span><b>Minha semana</b><small>o cartão para compartilhar, com ou sem os valores</small></span>
+                    <IconChevR />
+                  </Link>
                   <Link href={`/relatorio/${atual?.key ?? linhas[linhas.length - 1]?.key ?? ""}`} className="rs3-rel-link">
                     <span><b>Relatório do mês</b><small>para salvar em PDF ou baixar a planilha</small></span>
                     <IconChevR />
@@ -188,7 +214,7 @@ export default async function ResumoPage() {
                 </section>
               )}
               {atual && linhas.length === 0 && (
-                <div className="secoes rs3-rel"><SecaoLink href={`/relatorio/${atual.key}`} titulo="Relatório do mês" sub="para salvar em PDF ou baixar a planilha" /></div>
+                <div className="secoes rs3-rel"><SecaoLink href="/semana" titulo="Minha semana" sub="o cartão para compartilhar, com ou sem os valores" /><SecaoLink href={`/relatorio/${atual.key}`} titulo="Relatório do mês" sub="para salvar em PDF ou baixar a planilha" /></div>
               )}
             </div>
           </div>
