@@ -223,6 +223,14 @@
   }
   .mes-a.com-carteira > .mes-a-at > .grupo-tit { margin-top: 2px; }
 }
+/* pouco espaço (a conversa aberta ao lado): lado a lado o saldo ficava espremido, com os atalhos para fora e os números
+   sem caber; aqui a carteira desce para baixo do saldo, com o cartão no tamanho de sempre */
+@container painel (max-width: 840px) {
+  .mes-a.com-carteira { grid-template-columns: minmax(0, 1fr); }
+  .mes-a.com-carteira > .cab-verde.painel-cab { grid-row: auto; }
+  .mes-a.com-carteira > .mes-a-cart { grid-column: 1; grid-row: auto; margin: 0 0 16px; align-items: center; }
+  .mes-a.com-carteira > .mes-a-cart > * { width: 100%; max-width: 420px; }
+}
 
 /* tela mais estreita (com a conversa aberta ao lado): duas colunas e a terceira embaixo, no mesmo cartão */
 @container painel (max-width: 920px) {
