@@ -342,7 +342,7 @@ export async function importarFaturaArquivo(csv: string, opts: { source: "app" |
     let reply: string;
     if (!lida || !lida.compras.length) reply = "Não achei compras nesse arquivo da fatura. Ele precisa ter as colunas de data, descrição e valor (o CSV que o app do banco manda).";
     else if (!listaCartoes(d.settings).length)
-      reply = "Para montar a fatura compra a compra, preciso do seu cartão aqui. Mande, com as datas do app do banco: *meu cartão fecha dia 25 e vence dia 1*. Depois mande o arquivo de novo.";
+      reply = "Para montar a fatura compra a compra, preciso do seu cartão aqui. Mande, com as datas do app do banco: *meu cartão fecha dia 25 e vence dia 1*. Depois mande a fatura de novo.";
     else {
       const res = aplicarFatura(d, lida, opts.source);
       reply = res ? respostaDaFatura(res.r) : "Não consegui ler as compras desse arquivo. Mande de novo, por favor.";

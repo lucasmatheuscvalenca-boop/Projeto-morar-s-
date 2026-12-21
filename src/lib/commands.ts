@@ -1745,6 +1745,14 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     }).catch(() => null);
   };
   if (digitada) {
+    // a fatura do cartão colada em texto (as linhas do arquivo do banco, com o cabeçalho date,title,amount):
+    // cada compra entra na fatura, como quando o arquivo vem pela câmera
+    const fat = await import("./faturaArquivo");
+    if (fat.pareceFaturaCsv(text.trim())) {
+      const linhas = text.trim().split(/\n/).filter((l) => l.trim()).length - 1;
+      const reply = await fat.importarFaturaArquivo(text.trim(), { source: opts.source, rotulo: opts.rotulo ?? `Fatura do cartão colada (${linhas} linhas)` });
+      return { reply, changed: true, headline: "", intents: [], claude: false };
+    }
     const sobreDicas = pedidoSobreDicas(text);
     if (sobreDicas) {
       return direto(sobreDicas === "desligar" ? "Combinado, sem dicas. Se quiser de volta, mande *quero dicas*." : "Combinado, volto a mandar uma dica de vez em quando.", (d) => {

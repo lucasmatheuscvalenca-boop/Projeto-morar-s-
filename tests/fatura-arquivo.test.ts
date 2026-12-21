@@ -212,3 +212,21 @@ test("extrato da conta depois da fatura: a compra no débito não se confunde co
     assert.ok(d.bills.some((b: any) => /cinema/i.test(b.conta) && b.noCartao && b.faturaDoBanco), "e o da fatura continua");
   });
 });
+
+test("a fatura colada em texto na conversa (sem o arquivo) entra igual à do arquivo", async () => {
+  const { comUsuario } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const id = await montar("Pessoa Colou", "pessoacolou");
+  await comUsuario(id, async () => {
+    // o que se copia do arquivo pode vir com espaço ou linha em branco antes
+    const r = await runText(`\n  ${CSV}\n`, { source: "app", today: HOJE });
+    assert.equal(r.changed, true);
+    assert.match(r.reply, /Fatura Nubank de \*janeiro\*: \*R\$ 1\.387,85\*/, "igual ao arquivo: as compras mais a farmácia anotada");
+    const f = await fatura("2027-01");
+    assert.equal(f.total, 1387.85);
+    assert.match(f.doc.conversa.at(-2)?.texto ?? "", /^Fatura do cartão colada \(\d+ linhas\)$/);
+    // uma mensagem comum com vírgulas não é fatura
+    const comum = await runText("gastei 10,50 no mercado, date e title", { source: "app", today: HOJE });
+    assert.doesNotMatch(comum.reply, /Fatura Nubank/);
+  });
+});
