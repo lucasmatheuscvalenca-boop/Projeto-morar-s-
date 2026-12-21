@@ -109,7 +109,7 @@ export default async function PlanoPage() {
   const larguras = [
     larguraDaColuna([...p.meses.map((m) => fmt(m.contas)), fmt(p.totais.contas)], fonteCol, comMedia ? 62 : 70),
     larguraDaColuna([...p.meses.map((m) => fmt(m.sobraFixo)), fmt(p.totais.sobraFixo)], fonteCol, comMedia ? 62 : 76),
-    larguraDaColuna([...p.meses.map((m) => (m.sobraMedia == null ? "—" : fmt(m.sobraMedia))), p.totais.sobraMedia == null ? "—" : fmt(p.totais.sobraMedia)], fonteCol, 66),
+    larguraDaColuna([...p.meses.map((m) => (m.sobraMedia == null ? "—" : fmt(m.sobraMedia))), p.totais.sobraMedia == null ? "—" : fmt(p.totais.sobraMedia)], fonteCol, 72),
   ];
   const reservaAte = r.falta > 0 ? (!clt && r.prontaMedia) || r.prontaFixo : null;
   // sem nome conhecido (a outra pessoa ainda não disse como quer aparecer), o cartão fica só com "A dois"

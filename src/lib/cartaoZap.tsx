@@ -52,7 +52,7 @@ function Fio({ parte, cor }: { parte: number; cor: string }) {
     <div style={{ display: "flex", alignItems: "center", height: 16, marginTop: 14, flexShrink: 0 }}>
       <div style={{ display: "flex", width: `${p.toFixed(1)}%`, height: 4, borderRadius: 2, background: cor }} />
       <div style={{ display: "flex", width: 14, height: 14, borderRadius: 7, marginLeft: -7, background: cor, flexShrink: 0 }} />
-      <div style={{ display: "flex", flex: 1, height: 4, borderRadius: 2, marginLeft: -2, background: C.linha }} />
+      <div style={{ display: "flex", flex: 1, height: 4, borderRadius: 2, background: C.linha }} />
     </div>
   );
 }
