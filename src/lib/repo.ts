@@ -1,6 +1,7 @@
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
+import { conferirSaldo } from "./saldo";
 import { computeAll, faturasDaPrevisao, fixoDeTodoMes, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
@@ -569,9 +570,16 @@ export async function exportBackup(): Promise<Backup> {
 }
 
 export async function importBackup(b: Backup): Promise<void> {
-  validarBackup(b); // antes de qualquer gravação
+  const ok = validarBackup(b); // antes de qualquer gravação
   await mutate((d) => {
-    docFromBackup(b, d);
+    docFromBackup(ok, d);
+    // arquivo acertado com o saldo do banco: a conferência recomeça dali, com os dados do arquivo (as antigas
+    // contavam com os dados de antes e mostrariam como diferença o que foi só corrigido)
+    if (ok.saldoDoBanco) {
+      const c = computeAll(datasetOf(d), todayISO());
+      const { registro } = conferirSaldo(d, c, ok.saldoDoBanco.valor, mesDoComeco(d));
+      d.saldos = [...d.saldos, { ...registro, em: new Date(ok.saldoDoBanco.em).toISOString(), diferenca: null }].slice(-24);
+    }
     ops.log(d, "app", "Dados importados de um backup", []);
   });
 }

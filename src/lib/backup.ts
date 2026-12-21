@@ -17,6 +17,12 @@ export interface Backup {
   settings: Settings;
   metas?: Meta[];
   limites?: Record<string, number>;
+  /**
+   * Só em arquivo acertado à mão (conferido com o extrato): quanto o banco mostrava quando os dados do arquivo
+   * estavam completos. Ao restaurar, a conferência do saldo recomeça desse valor, com os dados do arquivo; sem isso
+   * ela seguiria das conferências antigas, que contavam com os dados de antes.
+   */
+  saldoDoBanco?: { valor: number; em: string };
 }
 
 export function docToBackup(d: Doc): Backup {
@@ -53,6 +59,7 @@ const SchemaBackup = z.looseObject({
   settings: z.looseObject({}).optional(),
   metas: lista(z.looseObject({ id: int })),
   limites: z.record(z.string(), num).optional(),
+  saldoDoBanco: z.looseObject({ valor: num, em: z.string().refine((x) => !Number.isNaN(Date.parse(x))) }).optional(),
 });
 
 /** Confere o arquivo antes de importar; o erro diz onde está o problema. */
