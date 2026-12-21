@@ -4,9 +4,10 @@
 // muda junto com o que a pessoa escolhe. Também o passo do começo ("Tem cartão de crédito?").
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { salvarCartaoAction, semCartaoAction } from "@/app/actions";
 import { BANCOS_CARTAO, NOME_REDE, REDES, bancoPorChave, type Rede } from "@/lib/cartoesVisual";
+import { money } from "@/lib/money";
 import { BolinhaBanco, CartaoFace } from "./CartaoFace";
 
 export interface InicialCartao {
@@ -102,13 +103,50 @@ function Previa({ c, id }: { c: Campos; id: string }) {
   return <CartaoFace c={{ id, nome: c.banco === "outro" ? c.nome.trim() || "Cartão" : b.nome, banco: c.banco, modelo: c.modelo, bandeira: c.rede, final: c.final.length === 4 ? c.final : undefined }} />;
 }
 
+/** O que sai junto quando a pessoa tira o cartão: quantas compras e quanto ainda tem de fatura a pagar. */
+export interface SaidaCartao {
+  compras: number;
+  aPagar: number;
+}
+
+/** Tirar o cartão: as compras saem junto; com fatura a pagar, a pessoa escolhe apagar ou manter essa fatura. */
+function TirarCartao({ saida, pendente, tirar, fechar }: { saida: SaidaCartao; pendente: boolean; tirar: (manter: boolean) => void; fechar: () => void }) {
+  const n = saida.compras;
+  const compras = n === 1 ? "A compra deste cartão também será apagada." : `As ${n} compras deste cartão também serão apagadas.`;
+  const ref = useRef<HTMLDivElement>(null);
+  // abre embaixo do formulário: rola até ele, para as escolhas não ficarem atrás da barra de baixo
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, []);
+  return (
+    <div className="cx-tirar" role="alertdialog" aria-labelledby="cx-tirar-tt" ref={ref}>
+      {saida.aPagar > 0.004 ? (
+        <>
+          <b id="cx-tirar-tt">Este cartão ainda tem <span className="cx-nw">{money(saida.aPagar)}</span> de fatura para pagar</b>
+          <p>Apagar as compras mesmo assim, ou manter essa fatura até você pagar? Mantida, ela fica como uma conta do mês.</p>
+          <button type="button" className="cx-botao" onClick={() => tirar(true)} disabled={pendente}>Manter a fatura até eu pagar</button>
+          <button type="button" className="cx-botao claro perigo" onClick={() => tirar(false)} disabled={pendente}>Apagar as compras mesmo assim</button>
+        </>
+      ) : (
+        <>
+          <b id="cx-tirar-tt">Tirar este cartão?</b>
+          <p>{n > 0 ? compras : "Ele não tem compras anotadas."}</p>
+          <button type="button" className="cx-botao claro perigo" onClick={() => tirar(false)} disabled={pendente}>{n > 0 ? "Tirar o cartão e as compras" : "Tirar o cartão"}</button>
+        </>
+      )}
+      <button type="button" className="cx-botao fino" onClick={fechar} disabled={pendente}>Cancelar</button>
+    </div>
+  );
+}
+
 /** O cadastro completo (novo ou editando). */
-export function CartaoForm({ id, inicial, editando }: { id: string; inicial?: InicialCartao; editando?: boolean }) {
+export function CartaoForm({ id, inicial, editando, saida }: { id: string; inicial?: InicialCartao; editando?: boolean; saida?: SaidaCartao }) {
   const router = useRouter();
   const c = useCampos(inicial, "nubank");
   const [erro, setErro] = useState("");
   const [salvo, setSalvo] = useState<string | null>(null);
   const [pendente, comecar] = useTransition();
+  const [tirando, setTirando] = useState(false);
   const b = bancoPorChave(c.banco);
 
   const salvar = () => {
@@ -124,12 +162,12 @@ export function CartaoForm({ id, inicial, editando }: { id: string; inicial?: In
       } else setSalvo(r.id);
     });
   };
-  const tirar = () => {
-    if (!window.confirm("Tirar este cartão? As compras dele passam para o outro cartão (ou ficam sem cartão).")) return;
+  const tirar = (manter: boolean) => {
     comecar(async () => {
       const f = new FormData();
       f.set("id", id);
       f.set("desligar", "1");
+      f.set("compras", manter ? "manter" : "apagar");
       await salvarCartaoAction(f);
       router.replace("/");
       router.refresh();
@@ -178,7 +216,12 @@ export function CartaoForm({ id, inicial, editando }: { id: string; inicial?: In
       <p className="cx-ajuda">O dia que fecha está no app do banco, em Faturas. É ele que decide em qual fatura cada compra cai.</p>
       {erro && <p className="cx-erro" role="alert">{erro}</p>}
       <button className="cx-botao cx-mais" disabled={pendente}>{pendente ? "Salvando…" : "Salvar cartão"}</button>
-      {editando && <button type="button" className="cx-botao fino perigo" onClick={tirar} disabled={pendente}>Tirar este cartão</button>}
+      {editando &&
+        (tirando ? (
+          <TirarCartao saida={saida ?? { compras: 0, aPagar: 0 }} pendente={pendente} tirar={tirar} fechar={() => setTirando(false)} />
+        ) : (
+          <button type="button" className="cx-botao fino perigo" onClick={() => setTirando(true)} disabled={pendente}>Tirar este cartão</button>
+        ))}
     </form>
   );
 }

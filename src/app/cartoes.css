@@ -146,6 +146,11 @@
 .cx-campo.cheio { grid-column: 1 / -1; }
 .cx-nome { margin-top: 14px; }
 .cx-ajuda { font-size: 14px; color: var(--muted); margin: 8px 4px 0; }
+.cx-tirar { margin-top: 14px; padding: 16px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.cx-tirar b { display: block; font-size: 17px; line-height: 1.3; text-wrap: balance; }
+.cx-tirar p { margin: 6px 0 14px; font-size: 15px; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
+.cx-tirar .cx-botao.fino { margin-top: 4px; }
+.cx-nw { white-space: nowrap; }
 .cx-erro { color: var(--bad); font-size: 14px; margin: 8px 4px 0; }
 .cx-ok { background: var(--purple-soft); border-radius: 18px; padding: 16px; margin-top: 16px; }
 .cx-ok b { display: block; font-size: 17px; }

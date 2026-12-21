@@ -180,17 +180,100 @@ test("cartão cadastrado pelo app: banco, modelo, bandeira e final; o primeiro v
     assert.equal(d1.settings.cartoes![0].nome, "Nubank Roxinho");
     assert.equal(d1.settings.cartoes![0].modelo, "Ultravioleta");
     assert.equal(d1.settings.cartoes![0].fechamento, 4);
-    // tirar o principal: o outro vira o principal, com as compras e as faturas pagas dele
+    // tirar o principal: as compras dele saem; o outro vira o principal, com as compras e as faturas pagas dele
     await mutate((x) => {
       x.bills.push({ id: 900, month: "2026-12", conta: "Livro", tipo: "Variável", dia: 5, valor: 40, pago: true, noCartao: true, origem: "app", createdAt: "2026-12-05T12:00:00.000Z", cartaoId: outro.id });
+      x.bills.push({ id: 901, month: "2026-12", conta: "Farmácia", tipo: "Variável", dia: 6, valor: 25, pago: true, noCartao: true, origem: "app", createdAt: "2026-12-06T12:00:00.000Z" });
+      x.bills.push({ id: 902, month: "2026-12", conta: "Luz", tipo: "Fixa", dia: 10, valor: 90, pago: false, noCartao: false, origem: "app", createdAt: "2026-12-01T12:00:00.000Z" });
       x.faturasPagas[`2027-01:${outro.id}`] = true;
       x.faturasPagas["2027-01"] = true;
     });
-    await salvar({ id: "principal", desligar: "1" });
+    await salvar({ id: "principal", desligar: "1", compras: "apagar" });
     const d2 = await readDoc();
     assert.equal(d2.settings.cartao?.nome, "Nubank Roxinho");
     assert.equal(d2.settings.cartoes?.length, 0);
     assert.equal(d2.bills.find((x) => x.id === 900)!.cartaoId, null);
+    assert.equal(d2.bills.find((x) => x.id === 901), undefined, "a compra do cartão tirado sai");
+    assert.ok(d2.bills.find((x) => x.id === 902), "conta que não é do cartão fica");
     assert.deepEqual(d2.faturasPagas, { "2027-01": true });
+    // tirar o último: as marcas de fatura paga não passam para o próximo cartão cadastrado
+    await salvar({ id: "principal", desligar: "1" });
+    const d3 = await readDoc();
+    assert.equal(d3.settings.cartao, null);
+    assert.deepEqual(d3.faturasPagas, {});
+    assert.equal(d3.bills.find((x) => x.id === 900), undefined);
+  });
+});
+
+// Tirar um cartão com fatura a pagar: a pessoa escolhe apagar as compras ou manter a fatura como conta do mês.
+const comInter = (d: any) => {
+  d.settings.cartao = { fechamento: 3, vencimento: 10, desde: "2026-11-01", nome: "Nubank" };
+  d.settings.cartoes = [{ id: "cinter", nome: "Inter", fechamento: 20, vencimento: 27, desde: "2026-11-01" }];
+  const compra = (id: number, month: string, dia: number, conta: string, valor: number, extra: Record<string, unknown> = {}) =>
+    d.bills.push({ id, month, conta, tipo: "Variável", dia, valor, pago: true, noCartao: true, origem: "app", createdAt: `${month}-${String(dia).padStart(2, "0")}T12:00:00.000Z`, cartaoId: "cinter", ...extra });
+  compra(1, "2026-11", 10, "Livro", 50); // fatura de novembro (já passou)
+  compra(2, "2026-12", 5, "Mercado", 100); // fatura de dezembro
+  compra(3, "2026-12", 15, "Geladeira", 300, { parcelas: 3 }); // dezembro, janeiro e fevereiro
+  d.bills.push({ id: 4, month: "2026-12", conta: "Padaria", tipo: "Variável", dia: 7, valor: 12, pago: true, noCartao: true, origem: "app", createdAt: "2026-12-07T12:00:00.000Z" });
+  d.faturasParciais = { "2026-12:cinter": 80 };
+  d.seq.bill = 4;
+};
+
+test("tirar cartão: o que sai junto (as compras e a fatura a pagar, de hoje em diante)", async () => {
+  const { oQueSaiComOCartao } = await import("../src/lib/cadastroCartao");
+  const { readDoc } = await import("../src/lib/store");
+  await comPessoa(comInter, async () => {
+    const sai = oQueSaiComOCartao(await readDoc(), "cinter", T)!;
+    assert.deepEqual(sai.compras.sort(), [1, 2, 3]);
+    assert.deepEqual(sai.faturas, [
+      { mes: "2026-12", valor: 200, pago: 80 },
+      { mes: "2027-01", valor: 100, pago: 0 },
+      { mes: "2027-02", valor: 100, pago: 0 },
+    ]);
+    assert.equal(sai.aPagar, 320);
+    // a do principal: só a Padaria, e a fatura de dezembro já paga não conta
+    const p = oQueSaiComOCartao(await readDoc(), "principal", T)!;
+    assert.deepEqual(p.compras, [4]);
+    assert.equal(p.aPagar, 12);
+  });
+});
+
+test("tirar cartão: apagar mesmo assim tira as compras e as faturas dele", async () => {
+  const { camposDoCartao, salvarCartaoNoDoc } = await import("../src/lib/cadastroCartao");
+  const { mutate, readDoc } = await import("../src/lib/store");
+  await comPessoa(comInter, async () => {
+    const c = camposDoCartao((k) => ({ id: "cinter", desligar: "1", compras: "apagar" } as Record<string, string>)[k] ?? null);
+    assert.ok(!("erro" in c));
+    await mutate((d) => salvarCartaoNoDoc(d, c, T));
+    const d = await readDoc();
+    assert.deepEqual(d.bills.map((b) => b.id), [4]);
+    assert.equal(d.settings.cartoes?.length, 0);
+    assert.deepEqual(d.faturasParciais, {});
+  });
+});
+
+test("tirar cartão: manter a fatura deixa o que falta pagar como conta do mês, sem mudar as contas", async () => {
+  const { camposDoCartao, salvarCartaoNoDoc } = await import("../src/lib/cadastroCartao");
+  const { mutate, readDoc } = await import("../src/lib/store");
+  const { getComputed } = await import("../src/lib/repo");
+  await comPessoa(comInter, async () => {
+    const antes = (await getComputed(T)).c.months.find((m) => m.key === "2026-12")!;
+    const c = camposDoCartao((k) => ({ id: "cinter", desligar: "1", compras: "manter" } as Record<string, string>)[k] ?? null);
+    assert.ok(!("erro" in c));
+    await mutate((d) => salvarCartaoNoDoc(d, c, T));
+    const d = await readDoc();
+    const novas = d.bills.filter((b) => b.id > 4).map((b) => ({ month: b.month, conta: b.conta, valor: b.valor, pago: b.pago, noCartao: b.noCartao, dia: b.dia }));
+    assert.deepEqual(novas, [
+      { month: "2026-12", conta: "Fatura Inter", valor: 120, pago: false, noCartao: false, dia: 27 },
+      { month: "2026-12", conta: "Fatura Inter (parte paga)", valor: 80, pago: true, noCartao: false, dia: 27 },
+      { month: "2027-01", conta: "Fatura Inter", valor: 100, pago: false, noCartao: false, dia: 27 },
+      { month: "2027-02", conta: "Fatura Inter", valor: 100, pago: false, noCartao: false, dia: 27 },
+    ]);
+    assert.ok(!d.bills.some((b) => b.noCartao && b.cartaoId === "cinter"), "as compras saem");
+    const depois = (await getComputed(T)).c.months.find((m) => m.key === "2026-12")!;
+    assert.equal(depois.contas, antes.contas, "o total de contas de dezembro fica igual");
+    assert.equal(depois.pago, antes.pago, "o que já foi pago fica pago");
+    assert.equal(depois.gasteComoQuiser, antes.gasteComoQuiser, "o livre do mês fica igual");
+    assert.equal(depois.restante, antes.restante);
   });
 });
