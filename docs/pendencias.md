@@ -7,6 +7,7 @@ Atualizado em: 21/12/2026
 
 ## Com o Lucas
 
+- [ ] **Marca e redes (21/12):** responder às duas páginas entregues no chat, "Marca Meu Banqueiro" e "Redes do Meu Banqueiro". Nada muda no app, no site nem no WhatsApp antes do ok dele. Com ele: aprovar o símbolo, seguir os passos do nome que estão na página, abrir as contas e ligar o Buffer no Claude. Depois do ok, com o Claude: trocar a marca no app, no site e no WhatsApp, refazer os 15 vídeos com a marca nova e agendar.
 - [ ] **Prioridade 1 · Ligar o "Continuar com Google"** (o código já está publicado; o botão só aparece depois disto, uma vez só, uns 10 minutos): no Google Cloud (console.cloud.google.com), criar um projeto, configurar a tela de consentimento como "Externo" e publicar, e criar uma credencial "ID do cliente OAuth" do tipo "Aplicativo da Web" com os dois endereços de retorno: `https://meubanqueiro.com/api/google/volta` e `https://www.meubanqueiro.com/api/google/volta`. Depois, guardar na Vercel (Settings → Environment Variables, Production) o ID como `GOOGLE_CLIENT_ID` e a chave secreta como `GOOGLE_CLIENT_SECRET`, e publicar de novo (Redeploy). Nunca colar essas chaves no chat.
 - [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility).
 - [ ] Testar o Pix que renova sozinho (já ligado): assinar o mensal com o próprio CPF, ver se o banco oferece o Pix Automático, e cancelar.
