@@ -43,6 +43,7 @@ Atualizado em: 21/12/2026
 
 ## Feito há pouco
 
+- [x] 21/12: "anota uber 32" virava um gasto chamado "Anota uber" (e "lança", "registra", "coloca", "põe"): agora o pedido não entra no nome. "Coloca 100 na reserva" e "guarda 200" viravam gasto; agora vão para o Guardado.
 - [x] 21/12: visual novo no app inteiro (escolhido pelo Lucas: letra e barra finas, centavos em cinza, degradê B, um pouco mais forte), no celular, no computador, no site e nos cards do WhatsApp. As cores ficam em `src/app/cara.css`. O ajuste que engrossava o número e a barra foi recusado: não voltar com ele. O app passou a contar o dia de hoje no "faltam N dias", igual ao WhatsApp (é por esse número que o livre é dividido).
 - [x] 21/12: funções aprovadas pelo Lucas. **Pergunta livre** ("quanto gastei com Uber desde outubro?"; as simples não têm limite, as que precisam do Claude têm 40 por mês por pessoa). **Foto do caderno.** **Sair do vermelho** no Plano e na conversa: ordem dos juros mais altos, quanto pôr por mês e o mês em que acaba. **Quanto já voltou para você** (só o que a pessoa confirmou), no Resumo e na hora de renovar. **Lembrete que se repete.** **Card da sexta para compartilhar sem valores.** **"Voltei"**: depois de 3 dias parado, o app não pede só o saldo (o Lucas recusou: a pessoa continuaria sem saber para onde foi); pede o extrato ou os 3 maiores gastos e mostra quanto ainda falta explicar até bater com o banco.
 

@@ -146,7 +146,8 @@ const RE = {
   // só quando a mensagem é o pedido de desfazer e mais nada: "cancela a Netflix" ou "volta o resumo" são outra coisa
   desfazer: /^\s*(desfaz|desfazer|desfaca|cancela|cancelar|undo|apaga(r)? (o |a )?ultim[oa]|errei|volta|voltar)( (isso|isto|ai|esse|essa|este|esta|o ultimo|a ultima|o ultimo lancamento|esse ultimo|essa ultima|o que (eu )?(fiz|mandei|anotei)|por favor|pfv))*\s*[.!]*\s*$/,
   ajuda: /^\s*(oi+|ola|ajuda|menu|help|comandos|como funciona|\?|bom dia|boa tarde|boa noite|e ?ai|opa|start)\b/,
-  guardar: /\b(guardei|guardar|guardo|guardado|poupei|economizei|investi|reservei|separei|apliquei|coloquei na reserva)\b|\b(botei|coloquei|mandei|joguei|transferi|passei)\b.*\b(na|pra|para a|pra a|no) (poupanca|reserva|investimento|cofrinho|caixinha)\b/,
+  // "guarda 100", "coloca 100 na reserva": o pedido também é guardar (antes virava um gasto chamado "Reserva")
+  guardar: /\b(guardei|guardar|guardo|guardado|poupei|economizei|investi|reservei|separei|apliquei|coloquei na reserva)\b|^\s*(?:pode )?guard[ae]\s+(?:ai\s+|mais\s+)?(?:r\$\s*)?\d|\b(botei|coloquei|mandei|joguei|transferi|passei|coloca|coloque|bota|bote|poe|joga|jogue|manda|mande|transfere|transfira|passa|passe|guarda|guarde)\b.*\b(na|pra|para a|pra a|no|em) (minha |meu |a |o )?(poupanca|reserva|investimentos?|cofrinho|caixinha)\b(?!\s+d[aeo]s?\s+(?:hotel|hostel|pousada|airbnb|restaurante|voo|passagem|mesa|quarto|carro)\b)/,
   contrato: /\b(fechei|fechamos|fechou|contratos?|vendi)\b/,
   receber: /\b(recebi|recebido|recebemos|caiu|cairam|entrou|entraram|ganhei|me pagou|me pagaram|depositou|depositaram|me transferiu|me mandou)\b/,
   // "adiantei 34 da fatura": pagou parte da fatura antes do vencimento (não é um gasto novo)
@@ -451,13 +452,22 @@ function parseCadastro(kind: "contaFixa" | "ganhoFixo", original: string, f: str
   return { kind: "contaFixa", conta, valor, dia, parcelas: p.parcelas, ...(p.atual > 1 ? { parcelaAtual: p.atual } : {}) };
 }
 
+/**
+ * "anota uber 32", "lança aí 20 de pão", "registra pra mim: farmácia 25": o pedido não faz parte do nome do gasto
+ * (antes, ficava "Anota uber"). "Bota" e "lança" também são coisas que se compram ("bota nova 200", "lança perfume").
+ */
+const PEDIDO_NA_FRENTE = /^\s*(?:(?:por favor|pfv|oi|ola|opa|ei|banqueiro|pode|quero|queria|vou|preciso)[\s,]+)*(?:anot(?:a|ar|e)|registr(?:a|ar|e)|lanc(?:a|ar|e)(?!\s+perfume)|adicion(?:a|ar|e)|inclu(?:i|ir|a)|coloc(?:a|ar)|coloque|poe|bot(?:a|ar|e)(?!\s+(?:nov|pret|marrom|branc|cano|coturno|ortoped|infantil|feminin|masculin|de\s+(?:couro|chuva|cano|inverno)|d[ao]\b|pr[ao]\s+(?!mim)))|marc(?:a|ar|e)(?=\s+(?:ai\s+)?(?:r\$\s*)?\d))\b(?:\s+(?:ai|aqui|la|pra mim|para mim|por favor|pfv))*[\s,:]*/;
+
 function parseSegment(texto: string, today: string, inherited: Kind | null): Intent | null {
-  const original = normalizar(texto.replace(/^\s*(?:[-•*·–—▪◦]|\d{1,2}[.)]|\d{1,2}\s*-)\s+/, ""));
+  const inteiro = normalizar(texto.replace(/^\s*(?:[-•*·–—▪◦]|\d{1,2}[.)]|\d{1,2}\s*-)\s+/, ""));
+  const pedido = fold(inteiro).match(PEDIDO_NA_FRENTE)?.[0].length ?? 0;
+  const original = " ".repeat(pedido) + inteiro.slice(pedido);
   const f = fold(original);
   const amounts = findAmounts(f);
   const amt = pickAmount(amounts, f);
-  const cad = cadastroKind(f, today);
-  const verbo = segmentKind(f);
+  // o que a frase quer dizer sai dela inteira ("coloca 100 na reserva" é guardar); só o nome fica sem o pedido
+  const cad = cadastroKind(fold(inteiro), today);
+  const verbo = segmentKind(fold(inteiro));
   // cadastro: dito na linha, ou herdado da lista ("Contas fixas:" e as linhas sem verbo embaixo)
   const kindCad = cad ?? (!verbo && (inherited === "contaFixa" || inherited === "ganhoFixo") ? inherited : null);
   if (kindCad && amt) return parseCadastro(kindCad, original, f, amt, today);
@@ -478,7 +488,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
 
   switch (kind) {
     case "guardar": {
-      const destino = clean(original, f, [RE.guardarVerb, RE.moeda, RE.datas, /\b(botei|coloquei|mandei|joguei|transferi|passei|hoje|ontem|mais|reais|real)\b/g], amtSpan);
+      const destino = clean(original, f, [RE.guardarVerb, RE.moeda, RE.datas, /\b(botei|coloquei|mandei|joguei|transferi|passei|coloca|coloque|bota|bote|poe|joga|jogue|manda|mande|transfere|transfira|passa|passe|guarda|guarde|pode|minha|meu|hoje|ontem|mais|reais|real)\b/g], amtSpan);
       return destino ? { kind: "guardar", valor: amt.valor, destino } : { kind: "guardar", valor: amt.valor };
     }
     case "contrato": {
