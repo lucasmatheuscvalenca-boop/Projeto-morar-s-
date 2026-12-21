@@ -1,8 +1,41 @@
-/* ═══════════ Cara "Noite" (cartão black) · só em prévia ═══════════
-   Fundo preto, o degradê do app virando um brilho lá no alto e detalhes em champanhe.
-   O número grande fica fino, quase gravado. Feita para o escuro; de dia vira marfim e mantém o dourado.
-   Só vale com <html data-cara="noite"> (ligado pela variável MB_CARA=noite no ambiente de teste).
+/* ═══════════ Caras novas · só em prévia ═══════════
+   O mesmo jeito para as duas: sem a faixa colorida no alto, o degradê do app virando um brilho lá em cima,
+   o número grande fino, legendas pequenas e espaçadas, círculos vazados e a fita fina com um ponto na ponta.
+   · "noite" (cartão black): fundo preto, detalhes em champanhe; de dia vira marfim e mantém o dourado.
+   · "aurora": o mesmo jeito com as cores de hoje do app (fundos, letras e botões de sempre, detalhes em verde-água).
+   Só vale com <html data-cara="noite"> ou <html data-cara="aurora"> (ligado pela variável MB_CARA no ambiente de teste).
    Sem ela, nada daqui muda o app. */
+
+/* ── o jeito (vale para as duas caras) ── */
+:root[data-cara] {
+  --radius: 22px;
+  --brilho-a: rgba(16, 128, 127, 0.16);
+  --brilho-b: rgba(27, 108, 184, 0.14);
+  --brilho-1: var(--brilho-a);
+  --brilho-2: var(--brilho-b);
+  /* a faixa colorida vira nada: quem pinta o alto é o brilho do fundo */
+  --faixa: transparent;
+  --faixa-cor: #0E7D76;
+  --faixa-ink: var(--text);
+  --faixa-apoio: var(--muted);
+  --faixa-botao: rgba(255, 255, 255, 0.72);
+  --faixa-trilho: var(--line);
+  --faixa-barra: linear-gradient(90deg, #10807F, #3CCFB8 60%, #62B8F2);
+  --bloco: var(--surface);
+  --bloco-ink: var(--text);
+  --bloco-ic: var(--ouro-suave);
+  --bloco-ic-ink: var(--ouro);
+  --botao: var(--ouro);
+  --sobre-botao: var(--sobre-ouro);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-cara]:not([data-theme="claro"]) {
+    --brilho-a: rgba(16, 128, 127, 0.42); --brilho-b: rgba(27, 108, 184, 0.36); --faixa-botao: rgba(255, 255, 255, 0.05);
+  }
+}
+:root[data-cara][data-theme="escuro"] {
+  --brilho-a: rgba(16, 128, 127, 0.42); --brilho-b: rgba(27, 108, 184, 0.36); --faixa-botao: rgba(255, 255, 255, 0.05);
+}
 
 /* ── as cores: marfim (claro) ── */
 :root[data-cara="noite"] {
@@ -106,8 +139,31 @@
   --rosca-1: #3CCFB8; --rosca-1-ink: #06201D; --rosca-2: #62B8F2; --rosca-3: #D8B978; --rosca-4: #1E6F7A; --rosca-5: #4A4D56;
 }
 
+/* ── cara "aurora": o mesmo jeito com as cores de hoje (só os detalhes mudam: verde-água no lugar do champanhe) ── */
+:root[data-cara="aurora"] {
+  --page: var(--bg);
+  --ouro: #0C7A73;
+  --ouro-suave: rgba(12, 122, 115, 0.10);
+  --ouro-linha: rgba(12, 122, 115, 0.30);
+  --sobre-ouro: #FFFFFF;
+  --verde-suave: rgba(12, 122, 115, 0.12);
+  /* o botão principal continua a pílula de hoje (preta de dia, branca de noite) */
+  --botao: var(--tint);
+  --sobre-botao: var(--tint-ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-cara="aurora"]:not([data-theme="claro"]) {
+    --ouro: #3CCFB8; --ouro-suave: rgba(60, 207, 184, 0.14); --ouro-linha: rgba(60, 207, 184, 0.34); --sobre-ouro: #06201D;
+    --verde-suave: rgba(60, 207, 184, 0.14);
+  }
+}
+:root[data-cara="aurora"][data-theme="escuro"] {
+  --ouro: #3CCFB8; --ouro-suave: rgba(60, 207, 184, 0.14); --ouro-linha: rgba(60, 207, 184, 0.34); --sobre-ouro: #06201D;
+  --verde-suave: rgba(60, 207, 184, 0.14);
+}
+
 /* ── o fundo: o degradê do app vira um brilho lá no alto ── */
-:root[data-cara="noite"] body {
+:root[data-cara] body {
   background:
     radial-gradient(110% 420px at 92% -60px, var(--brilho-b), transparent 72%),
     radial-gradient(90% 360px at 0% -40px, var(--brilho-a), transparent 70%),
@@ -115,7 +171,7 @@
   background-attachment: scroll;
 }
 @media (min-width: 1101px) {
-  :root[data-cara="noite"] body {
+  :root[data-cara] body {
     background:
       radial-gradient(52vw 460px at 96% -120px, var(--brilho-b), transparent 70%),
       radial-gradient(46vw 420px at 18% -140px, var(--brilho-a), transparent 70%),
@@ -124,142 +180,142 @@
 }
 
 /* ── as legendas: letras pequenas, espaçadas, em champanhe ── */
-:root[data-cara="noite"] .cv-rot,
-:root[data-cara="noite"] .faixa .destaque .d-rot,
-:root[data-cara="noite"] .grupo-tit,
-:root[data-cara="noite"] .side-tit {
+:root[data-cara] .cv-rot,
+:root[data-cara] .faixa .destaque .d-rot,
+:root[data-cara] .grupo-tit,
+:root[data-cara] .side-tit {
   color: var(--ouro); font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase;
 }
 
 /* ── o número grande: fino, quase gravado ── */
-:root[data-cara="noite"] .cv-num,
-:root[data-cara="noite"] .faixa .destaque .d-num { font-weight: 300; letter-spacing: -0.045em; color: var(--text); }
-:root[data-cara="noite"] .cv-num .cur,
-:root[data-cara="noite"] .faixa .destaque .d-num .cur { font-size: 0.3em; font-weight: 400; letter-spacing: 0; vertical-align: 0.95em; margin-right: 6px; color: var(--muted); opacity: 1; }
-:root[data-cara="noite"] .cv-num .dec,
-:root[data-cara="noite"] .faixa .destaque .d-num .dec { font-size: 0.46em; color: var(--muted); opacity: 1; letter-spacing: -0.02em; }
-:root[data-cara="noite"] .cv-num.neg,
-:root[data-cara="noite"] .cv-num.neg .cur,
-:root[data-cara="noite"] .cv-num.neg .dec,
-:root[data-cara="noite"] .faixa .destaque .neg { color: var(--bad); }
+:root[data-cara] .cv-num,
+:root[data-cara] .faixa .destaque .d-num { font-weight: 300; letter-spacing: -0.045em; color: var(--text); }
+:root[data-cara] .cv-num .cur,
+:root[data-cara] .faixa .destaque .d-num .cur { font-size: 0.3em; font-weight: 400; letter-spacing: 0; vertical-align: 0.95em; margin-right: 6px; color: var(--muted); opacity: 1; }
+:root[data-cara] .cv-num .dec,
+:root[data-cara] .faixa .destaque .d-num .dec { font-size: 0.46em; color: var(--muted); opacity: 1; letter-spacing: -0.02em; }
+:root[data-cara] .cv-num.neg,
+:root[data-cara] .cv-num.neg .cur,
+:root[data-cara] .cv-num.neg .dec,
+:root[data-cara] .faixa .destaque .neg { color: var(--bad); }
 @media (max-width: 1100px) {
-  :root[data-cara="noite"] .cab-verde .cv-num { font-size: clamp(54px, 17.5vw, 76px); line-height: 1; margin-top: 4px; }
-  :root[data-cara="noite"] .faixa .destaque .d-num { font-size: clamp(44px, 14vw, 60px); line-height: 1.02; }
-  :root[data-cara="noite"] .heroi-d > .cv-livre b.neg { color: var(--bad); }
+  :root[data-cara] .cab-verde .cv-num { font-size: clamp(54px, 17.5vw, 76px); line-height: 1; margin-top: 4px; }
+  :root[data-cara] .faixa .destaque .d-num { font-size: clamp(44px, 14vw, 60px); line-height: 1.02; }
+  :root[data-cara] .heroi-d > .cv-livre b.neg { color: var(--bad); }
 }
 @media (min-width: 1101px) {
-  :root[data-cara="noite"] .cab-verde .cv-num { font-size: 68px; line-height: 1; }
+  :root[data-cara] .cab-verde .cv-num { font-size: 68px; line-height: 1; }
 }
 
 /* ── a fita: linha fina com o degradê e um ponto de champanhe na ponta ── */
-:root[data-cara="noite"] .cv-barra,
-:root[data-cara="noite"] .cab-verde .cv-barra,
-:root[data-cara="noite"] .heroi-d > .cv-livre + .cv-barra { height: 2px; border-radius: 2px; background: var(--line); overflow: visible; }
-:root[data-cara="noite"] .cv-barra i,
-:root[data-cara="noite"] .cab-verde .cv-barra i { position: relative; background: linear-gradient(90deg, #10807F, #3CCFB8 60%, #62B8F2); border-radius: 2px; }
-:root[data-cara="noite"] .cv-barra i::after {
+:root[data-cara] .cv-barra,
+:root[data-cara] .cab-verde .cv-barra,
+:root[data-cara] .heroi-d > .cv-livre + .cv-barra { height: 2px; border-radius: 2px; background: var(--line); overflow: visible; }
+:root[data-cara] .cv-barra i,
+:root[data-cara] .cab-verde .cv-barra i { position: relative; background: linear-gradient(90deg, #10807F, #3CCFB8 60%, #62B8F2); border-radius: 2px; }
+:root[data-cara] .cv-barra i::after {
   content: ""; position: absolute; right: -4px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
   background: var(--ouro); box-shadow: 0 0 0 4px var(--ouro-suave), 0 0 12px var(--ouro-linha);
 }
 
 /* ── o alto das telas: sem faixa colorida, o brilho do fundo aparece ── */
 @media (max-width: 1100px) {
-  :root[data-cara="noite"] .cab-verde,
-  :root[data-cara="noite"] .wrap > .topo,
-  :root[data-cara="noite"] .faixa { background: transparent; }
-  :root[data-cara="noite"] .cab-verde .olho, :root[data-cara="noite"] .cab-verde .engrenagem, :root[data-cara="noite"] .cab-verde .menu-btn,
-  :root[data-cara="noite"] .wrap > .topo .olho, :root[data-cara="noite"] .wrap > .topo .menu-btn, :root[data-cara="noite"] .wrap > .topo .engrenagem,
-  :root[data-cara="noite"] .faixa .olho, :root[data-cara="noite"] .faixa .menu-btn, :root[data-cara="noite"] .faixa .engrenagem {
+  :root[data-cara] .cab-verde,
+  :root[data-cara] .wrap > .topo,
+  :root[data-cara] .faixa { background: transparent; }
+  :root[data-cara] .cab-verde .olho, :root[data-cara] .cab-verde .engrenagem, :root[data-cara] .cab-verde .menu-btn,
+  :root[data-cara] .wrap > .topo .olho, :root[data-cara] .wrap > .topo .menu-btn, :root[data-cara] .wrap > .topo .engrenagem,
+  :root[data-cara] .faixa .olho, :root[data-cara] .faixa .menu-btn, :root[data-cara] .faixa .engrenagem {
     background: var(--faixa-botao); box-shadow: inset 0 0 0 1px var(--line); color: var(--text);
   }
   /* os atalhos: círculos vazados com borda de champanhe */
-  :root[data-cara="noite"] .cab-verde .cv-at { color: var(--text); }
-  :root[data-cara="noite"] .cab-verde .cv-at i,
-  :root[data-cara="noite"] .cab-verde .cv-at:active i { background: var(--surface); color: var(--ouro); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
-  :root[data-cara="noite"] .cab-verde .cv-at:active i { background: var(--ouro-suave); }
-  :root[data-cara="noite"] .heroi-d > .cv-pordia b,
-  :root[data-cara="noite"] .heroi-d > .cv-livre b { color: var(--text); }
+  :root[data-cara] .cab-verde .cv-at { color: var(--text); }
+  :root[data-cara] .cab-verde .cv-at i,
+  :root[data-cara] .cab-verde .cv-at:active i { background: var(--surface); color: var(--ouro); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
+  :root[data-cara] .cab-verde .cv-at:active i { background: var(--ouro-suave); }
+  :root[data-cara] .heroi-d > .cv-pordia b,
+  :root[data-cara] .heroi-d > .cv-livre b { color: var(--text); }
   /* a ilustração da carteira some: a Noite é limpa */
-  :root[data-cara="noite"] .cab-verde > .cv-carteira { display: none; }
-  :root[data-cara="noite"] .cab-verde > .cv-pordia { padding-right: 0; }
+  :root[data-cara] .cab-verde > .cv-carteira { display: none; }
+  :root[data-cara] .cab-verde > .cv-pordia { padding-right: 0; }
 }
 
 /* ── computador: o painel do saldo com o brilho por dentro ── */
 @media (min-width: 1101px) {
-  :root[data-cara="noite"] .cab-verde.painel-cab {
+  :root[data-cara] .cab-verde.painel-cab {
     background:
       radial-gradient(70% 140% at 100% 0%, var(--brilho-b), transparent 62%),
       radial-gradient(60% 120% at 0% 0%, var(--brilho-a), transparent 60%),
       var(--surface);
     border: 1px solid var(--line); border-radius: 26px;
   }
-  :root[data-cara="noite"] .painel-cab .cv-at { background: transparent; box-shadow: inset 0 0 0 1px var(--ouro-linha); color: var(--text); }
-  :root[data-cara="noite"] .painel-cab .cv-at i { background: transparent; color: var(--ouro); }
-  :root[data-cara="noite"] .painel-cab .cv-at:hover { background: var(--ouro-suave); }
-  :root[data-cara="noite"] .mes-a.com-carteira > .mes-a-cart { border-radius: 26px; }
+  :root[data-cara] .painel-cab .cv-at { background: transparent; box-shadow: inset 0 0 0 1px var(--ouro-linha); color: var(--text); }
+  :root[data-cara] .painel-cab .cv-at i { background: transparent; color: var(--ouro); }
+  :root[data-cara] .painel-cab .cv-at:hover { background: var(--ouro-suave); }
+  :root[data-cara] .mes-a.com-carteira > .mes-a-cart { border-radius: 26px; }
 }
 
 /* ── botões: champanhe ── */
-:root[data-cara="noite"] .btn.primary { background: var(--ouro); color: var(--sobre-ouro); }
-:root[data-cara="noite"] .paguei { background: transparent; color: var(--ouro); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
-:root[data-cara="noite"] .paguei.on { background: var(--ouro); color: var(--sobre-ouro); box-shadow: none; }
-:root[data-cara="noite"] .at-cfg-btn { background: var(--ouro); color: var(--sobre-ouro); }
-:root[data-cara="noite"] .atencao-d > .at-l.at-cfg > .at-ic.at-ic-cfg { background: var(--ouro); }
-:root[data-cara="noite"] .atencao-d .at-cfg .at-ic-cfg > svg { color: var(--sobre-ouro); }
+:root[data-cara] .btn.primary { background: var(--botao); color: var(--sobre-botao); }
+:root[data-cara] .paguei { background: transparent; color: var(--ouro); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
+:root[data-cara] .paguei.on { background: var(--ouro); color: var(--sobre-ouro); box-shadow: none; }
+:root[data-cara] .at-cfg-btn { background: var(--botao); color: var(--sobre-botao); }
+:root[data-cara] .atencao-d > .at-l.at-cfg > .at-ic.at-ic-cfg { background: var(--botao); }
+:root[data-cara] .atencao-d .at-cfg .at-ic-cfg > svg { color: var(--sobre-botao); }
 
 /* ── gráficos: o verde-água do app, com a área bem suave ── */
-:root[data-cara="noite"] .grafico-livre .gl-area,
-:root[data-cara="noite"] .grafico.linha .g-area { fill: var(--verde-suave); }
-:root[data-cara="noite"] .input:focus { box-shadow: 0 0 0 3px var(--ouro-suave); }
+:root[data-cara] .grafico-livre .gl-area,
+:root[data-cara] .grafico.linha .g-area { fill: var(--verde-suave); }
+:root[data-cara] .input:focus { box-shadow: 0 0 0 3px var(--ouro-suave); }
 
 /* ── Agenda: o dia de hoje num anel de champanhe ── */
-:root[data-cara="noite"] .cal-dia.hoje b { background: transparent; color: var(--ouro); box-shadow: inset 0 0 0 1.5px var(--ouro); font-weight: 600; }
-:root[data-cara="noite"] .cal-dia.hoje.tem:active b { background: var(--ouro-suave); }
+:root[data-cara] .cal-dia.hoje b { background: transparent; color: var(--ouro); box-shadow: inset 0 0 0 1.5px var(--ouro); font-weight: 600; }
+:root[data-cara] .cal-dia.hoje.tem:active b { background: var(--ouro-suave); }
 
 /* ── a barra de baixo: pílula escura de vidro, a aba atual em champanhe ── */
-:root[data-cara="noite"] .tabbar {
+:root[data-cara] .tabbar {
   background: var(--vidro-barra);
   -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
   border: 1px solid var(--line);
   box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.45);
 }
-:root[data-cara="noite"] .tabbar a.on { background: var(--ouro-suave); color: var(--ouro); }
+:root[data-cara] .tabbar a.on { background: var(--ouro-suave); color: var(--ouro); }
 
 /* ── barra lateral (computador): o item aberto em champanhe ── */
-:root[data-cara="noite"] .side-nav a.on, :root[data-cara="noite"] .side-nav a[aria-current="page"], :root[data-cara="noite"] .side-pe > a.on { color: var(--ouro); }
-:root[data-cara="noite"] .side-nav a.on svg, :root[data-cara="noite"] .side-pe > a.on svg { color: var(--ouro); }
+:root[data-cara] .side-nav a.on, :root[data-cara] .side-nav a[aria-current="page"], :root[data-cara] .side-pe > a.on { color: var(--ouro); }
+:root[data-cara] .side-nav a.on svg, :root[data-cara] .side-pe > a.on svg { color: var(--ouro); }
 
 /* ── conversa: o alto com o brilho, e os seus balões em champanhe suave ── */
-:root[data-cara="noite"] dialog.folha.conversa .conv-topo {
+:root[data-cara] dialog.folha.conversa .conv-topo {
   background: radial-gradient(80% 160% at 100% 0%, var(--brilho-b), transparent 65%), radial-gradient(70% 140% at 0% 0%, var(--brilho-a), transparent 62%), var(--sheet-bg);
   color: var(--text); border-bottom: 1px solid var(--line);
 }
-:root[data-cara="noite"] dialog.folha.conversa .conv-topo .grow span { color: var(--muted); }
-:root[data-cara="noite"] dialog.folha.conversa .conv-topo .ib { background: var(--faixa-botao); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); }
-:root[data-cara="noite"] dialog.folha.conversa .conv-topo .av { background: var(--surface); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
-:root[data-cara="noite"] .bolha.eu { background: var(--ouro-suave); color: var(--text); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
-:root[data-cara="noite"] .enviar { background: var(--ouro); color: var(--sobre-ouro); }
+:root[data-cara] dialog.folha.conversa .conv-topo .grow span { color: var(--muted); }
+:root[data-cara] dialog.folha.conversa .conv-topo .ib { background: var(--faixa-botao); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); }
+:root[data-cara] dialog.folha.conversa .conv-topo .av { background: var(--surface); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
+:root[data-cara] .bolha.eu { background: var(--ouro-suave); color: var(--text); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
+:root[data-cara] .enviar { background: var(--botao); color: var(--sobre-botao); }
 
 /* ── os outros números grandes também ficam finos ── */
-:root[data-cara="noite"] .cx-fat .g { font-weight: 300; font-size: 44px; letter-spacing: -0.04em; }
-:root[data-cara="noite"] .cn-num { font-weight: 300; font-size: 40px; letter-spacing: -0.04em; }
-:root[data-cara="noite"] .rs3-g > b { font-weight: 300; font-size: 32px; letter-spacing: -0.03em; }
-:root[data-cara="noite"] .cx-fat .k,
-:root[data-cara="noite"] .qd-tit:not(.ruim):not(.aviso) { color: var(--ouro); font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; }
+:root[data-cara] .cx-fat .g { font-weight: 300; font-size: 44px; letter-spacing: -0.04em; }
+:root[data-cara] .cn-num { font-weight: 300; font-size: 40px; letter-spacing: -0.04em; }
+:root[data-cara] .rs3-g > b { font-weight: 300; font-size: 32px; letter-spacing: -0.03em; }
+:root[data-cara] .cx-fat .k,
+:root[data-cara] .qd-tit:not(.ruim):not(.aviso) { color: var(--ouro); font-size: 12px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; }
 
 /* ── Agenda (o calendário de cima): hoje num anel de champanhe ── */
-:root[data-cara="noite"] .agm-c.hoje b { background: transparent; color: var(--ouro); box-shadow: inset 0 0 0 1.5px var(--ouro); }
-:root[data-cara="noite"] .agm-c.sel.hoje b { background: var(--ouro-suave); }
+:root[data-cara] .agm-c.hoje b { background: transparent; color: var(--ouro); box-shadow: inset 0 0 0 1.5px var(--ouro); }
+:root[data-cara] .agm-c.sel.hoje b { background: var(--ouro-suave); }
 
 /* ── conversa (a folha): os seus balões em champanhe suave ── */
-:root[data-cara="noite"] dialog.folha.conversa .bolha.eu { background: var(--ouro-suave); color: var(--text); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
+:root[data-cara] dialog.folha.conversa .bolha.eu { background: var(--ouro-suave); color: var(--text); box-shadow: inset 0 0 0 1px var(--ouro-linha); }
 /* computador: os três números do mês na cor da letra (o cinza vinha de uma regra que pegava os valores por dentro) */
-:root[data-cara="noite"] .cv-col > b, :root[data-cara="noite"] .cv-col > b span { color: var(--text); }
+:root[data-cara] .cv-col > b, :root[data-cara] .cv-col > b span { color: var(--text); }
 /* Agenda no computador: o dia escolhido com moldura de champanhe */
 @media (min-width: 1101px) {
-  :root[data-cara="noite"] .agm-c.sel, :root[data-cara="noite"] .agm-c.sel:hover { background: var(--ouro-suave); box-shadow: inset 0 0 0 1.5px var(--ouro-linha); }
+  :root[data-cara] .agm-c.sel, :root[data-cara] .agm-c.sel:hover { background: var(--ouro-suave); box-shadow: inset 0 0 0 1.5px var(--ouro-linha); }
 }
 /* os outros números de destaque também finos */
-:root[data-cara="noite"] .destaque .d-num { font-weight: 300; letter-spacing: -0.04em; }
-:root[data-cara="noite"] .pn-big:not(.txt) { font-weight: 300; font-size: 40px; letter-spacing: -0.04em; }
-:root[data-cara="noite"] .pn-big .cur { font-weight: 400; }
+:root[data-cara] .destaque .d-num { font-weight: 300; letter-spacing: -0.04em; }
+:root[data-cara] .pn-big:not(.txt) { font-weight: 300; font-size: 40px; letter-spacing: -0.04em; }
+:root[data-cara] .pn-big .cur { font-weight: 400; }

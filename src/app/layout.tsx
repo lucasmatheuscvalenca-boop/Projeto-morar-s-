@@ -43,8 +43,8 @@ import "./mes-d.css";
 import "./cartoes.css";
 import "./cara-noite.css";
 
-/** Cara "Noite" (cartão black): só em prévia, ligada pela variável MB_CARA=noite. Sem ela, o app fica como está. */
-const CARA = process.env.MB_CARA === "noite" ? "noite" : undefined;
+/** Caras novas, só em prévia: MB_CARA=noite (cartão black) ou MB_CARA=aurora (o mesmo jeito nas cores de hoje). Sem ela, o app fica como está. */
+const CARA = process.env.MB_CARA === "noite" || process.env.MB_CARA === "aurora" ? process.env.MB_CARA : undefined;
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
