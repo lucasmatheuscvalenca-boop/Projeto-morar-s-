@@ -102,7 +102,7 @@ export const CAT_VISUAL: Record<Categoria, { cor: string; icone: string }> = {
   "Alimentação": { cor: "laranja", icone: "talher" },
   Transporte: { cor: "azul", icone: "carro" },
   Casa: { cor: "anil", icone: "casa" },
-  "Contas e assinaturas": { cor: "ciano", icone: "raio" },
+  "Contas e assinaturas": { cor: "ciano", icone: "recibo" },
   "Saúde": { cor: "vermelho", icone: "coracao" },
   Lazer: { cor: "roxo", icone: "ingresso" },
   Viagem: { cor: "turquesa", icone: "aviao" },

@@ -9,6 +9,7 @@ import type { Recibo } from "./store";
 import { detalheRecibo, tituloRecibos } from "./reciboTexto";
 import { marcaDe } from "./marcas";
 import { visualDe } from "./categorias";
+import { iconeDoNome } from "./icones";
 import { ICONES_CAT } from "@/components/CatIcon";
 import type { ResumoDados } from "./resumoMes";
 import { mesesDoRetrato, NOTA_FATURA, reais, type RetratoDados } from "./retrato";
@@ -99,20 +100,22 @@ async function Bolinha({ r, tam }: { r: Recibo; tam: number }) {
       </div>
     );
   }
-  return BolinhaCat({ cat: r.cat, tam });
+  return BolinhaCat({ cat: r.cat, tam, icone: iconeDoNome(r.conta) });
 }
 
 /** A bolinha da categoria: a cor e o ícone dela (ou a letra). */
-function BolinhaCat({ cat, tam }: { cat: string; tam: number }) {
+function BolinhaCat({ cat, tam, icone }: { cat: string; tam: number; icone?: string | null }) {
   const base = { width: tam, height: tam, borderRadius: tam, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } as const;
   const v = visualDe(cat);
   const fundo = COR_CAT[v.cor] ?? COR_CAT.cinza;
-  if (v.letra || !ICONES_CAT[v.icone])
+  // o desenho que o nome pede ("Telefone" → celular), na cor da categoria
+  const desenho = icone && ICONES_CAT[icone] ? icone : v.icone;
+  if (!ICONES_CAT[desenho])
     return <div style={{ ...base, background: fundo, color: "#FFFFFF", fontSize: tam * 0.46, fontWeight: 600 }}>{v.letra ?? "•"}</div>;
   return (
     <div style={{ ...base, background: fundo }}>
       <svg width={tam * 0.56} height={tam * 0.56} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-        {tracos(ICONES_CAT[v.icone])}
+        {tracos(ICONES_CAT[desenho])}
       </svg>
     </div>
   );

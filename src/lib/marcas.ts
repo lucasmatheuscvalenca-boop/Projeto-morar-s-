@@ -90,7 +90,8 @@ export const MARCAS: [RegExp, Marca][] = [
   [/\bsamsung\b/, { nome: "Samsung", cor: "#1428A0", letra: "S" }],
   [/\bxiaomi\b/, { nome: "Xiaomi", cor: "#FF6900", letra: "mi", logo: "xiaomi" }],
   // ── bancos e pagamentos ──
-  [/\bnubank|\bnu pagamentos\b/, { nome: "Nubank", cor: "#820AD1", letra: "nu", logo: "nubank" }],
+  // NuCel: o plano de celular do Nubank
+  [/\bnubank|\bnu pagamentos\b|\bnu ?cel\b/, { nome: "Nubank", cor: "#820AD1", letra: "nu", logo: "nubank" }],
   [/\bitau\b/, { nome: "Itaú", cor: "#EC7000", letra: "it" }],
   [/\b(banco )?inter\b/, { nome: "Inter", cor: "#FF7A00", letra: "in", logo: "inter" }],
   [/\bbradesco\b/, { nome: "Bradesco", cor: "#CC092F", letra: "B" }],

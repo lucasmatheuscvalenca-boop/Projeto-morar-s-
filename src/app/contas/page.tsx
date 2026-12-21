@@ -2,8 +2,9 @@ import { deleteRecurringAction, responderAssinaturaAction, saveRecurringAction }
 import { painelDeAssinaturas, type AssinaturaDoPainel } from "@/lib/assinaturas";
 import { Chip, M } from "@/components/ui";
 import { monthKeyOf, monthName, monthShort, todayISO } from "@/lib/dates";
-import { DIAS_SEMANA, vezesNoMes, type Recurring } from "@/lib/finance";
+import { DIAS_SEMANA, listaCartoes, vezesNoMes, type Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
+import { bancoDoCartao } from "@/lib/cartaoBanco";
 import { TopBar } from "@/components/TopBar";
 import { MarcaIcon } from "@/components/CatIcon";
 import { Grande } from "@/components/Grande";
@@ -46,7 +47,7 @@ function Form({ r, cats }: { r?: Recurring; cats?: CatsDaPessoa }) {
 }
 
 /** Uma conta: toca e abre para corrigir ou excluir. */
-function Linha({ x, cats, mesHoje }: { x: LinhaConta<Recurring>; cats: CatsDaPessoa; mesHoje: string }) {
+function Linha({ x, cats, mesHoje, banco }: { x: LinhaConta<Recurring>; cats: CatsDaPessoa; mesHoje: string; banco?: string | null }) {
   const { r, k, estado, fim } = x;
   const parcela = r.parcelas != null;
   const feitas = parcela ? Math.min(Math.max(k, 0), r.parcelas!) : 0;
@@ -66,7 +67,7 @@ function Linha({ x, cats, mesHoje }: { x: LinhaConta<Recurring>; cats: CatsDaPes
   return (
     <details className={`cf-l ${estado}`}>
       <summary>
-        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} size={34} /></span>
+        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} banco={banco} size={34} /></span>
         <span className="cf-nome">
           <b>{r.conta}</b>
           <small>{partes.map((x) => x.replace(/ /g, "\u00a0")).join(" · ")}</small>
@@ -115,14 +116,14 @@ function FormAnual({ r, cats, mesHoje }: { r?: Recurring; cats?: CatsDaPessoa; m
   );
 }
 
-function LinhaAnual({ x, cats, mesHoje }: { x: ContaDoAno<Recurring>; cats: CatsDaPessoa; mesHoje: string }) {
+function LinhaAnual({ x, cats, mesHoje, banco }: { x: ContaDoAno<Recurring>; cats: CatsDaPessoa; mesHoje: string; banco?: string | null }) {
   const { r, mes, faltam, guardarAteLa } = x;
   const quando = faltam === 0 ? "é este mês" : faltam === 1 ? "mês que vem" : `faltam ${faltam} meses`;
   const partes = [`${curto(mes)}${r.dia ? ` dia ${r.dia}` : ""}`, quando];
   return (
     <details className="cf-l ativa">
       <summary>
-        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} size={34} /></span>
+        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} banco={banco} size={34} /></span>
         <span className="cf-nome">
           <b>{r.conta}</b>
           <small>{partes.map((p) => p.replace(/ /g, "\u00a0")).join(" · ")}</small>
@@ -179,6 +180,9 @@ function LinhaAssinatura({ a }: { a: AssinaturaDoPainel }) {
 export default async function Contas() {
   const { ds, doc, c } = await getComputed();
   const cats = catsDe(doc);
+  // a conta fixa da fatura ("Cartão de crédito") aparece com o símbolo do banco do cartão
+  const cartoesCfg = listaCartoes(ds.settings);
+  const bancoCartao = cartoesCfg[0] ? bancoDoCartao(cartoesCfg[0], cartoesCfg, ds.bills) : null;
   const mesHoje = monthKeyOf(todayISO());
   const linhas = linhasDasContas(ds.recurring, mesHoje);
   // as de uma vez por ano ficam à parte: não entram no "sai todo mês" nem no gráfico dos meses
@@ -328,20 +332,20 @@ export default async function Contas() {
               {todoMes.length > 0 && (
                 <>
                   <h2 className="cf-h"><span>Todo mês</span>{somaTodo > 0.004 ? <span className="num"><M v={somaTodo} /></span> : null}</h2>
-                  <div className="cf-rows">{todoMes.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
+                  <div className="cf-rows">{todoMes.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>
                 </>
               )}
               {parcelas.length > 0 && (
                 <>
                   <h2 className="cf-h"><span>Parcelas que acabam</span>{somaParc > 0.004 ? <span className="num"><M v={somaParc} /></span> : null}</h2>
-                  <div className="cf-rows">{parcelas.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
+                  <div className="cf-rows">{parcelas.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>
                 </>
               )}
               {anuais.length > 0 && (
                 <>
                   <h2 className="cf-h"><span>Uma vez por ano</span><span className="num"><M v={totalAno} /></span></h2>
                   <p className="cf-ano-guardar">Separando <b className="num"><M v={totalAno / 12} /></b> por mês, o ano todo fica coberto.</p>
-                  <div className="cf-rows">{anuais.map((x) => <LinhaAnual key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
+                  <div className="cf-rows">{anuais.map((x) => <LinhaAnual key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>
                 </>
               )}
               {assinaturas.lista.length > 0 && (
@@ -365,7 +369,7 @@ export default async function Contas() {
               {acabaram.length > 0 && (
                 <details className="cf-acabaram">
                   <summary><span>Já acabaram</span><span className="num">{acabaram.length}</span></summary>
-                  <div className="cf-rows">{acabaram.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} />)}</div>
+                  <div className="cf-rows">{acabaram.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>
                 </details>
               )}
             </section>

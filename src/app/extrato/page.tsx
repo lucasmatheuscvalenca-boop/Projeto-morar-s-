@@ -47,7 +47,7 @@ export default async function Extrato({ searchParams }: { searchParams: Promise<
             className="a-tr cat-tr"
             gatilho={
               <>
-                <MarcaIcon nome={b.conta} cat={b.cat} />
+                <MarcaIcon nome={b.conta} cat={b.cat} banco={b.banco} />
                 <span className="nome">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<span className="sub"><span className="lx-data">{ddmm(data)} · </span>{b.cat}{b.forma ? ` · ${NOME_FORMA[b.forma]}` : b.noCartao ? " · no cartão" : ""}{b.noCartao && cartoes.length > 1 ? ` ${cartoes.find((x) => x.id === cartaoDaCompra(b, cartoes))?.nome ?? ""}` : ""}{b.banco ? ` · ${b.banco}` : ""}{!b.pago && !b.noCartao ? " · a pagar" : ""}</span></span>
                 <span className="r"><Valor texto={money(b.valor)} /></span>
               </>
