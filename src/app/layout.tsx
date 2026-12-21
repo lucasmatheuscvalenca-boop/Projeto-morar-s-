@@ -25,6 +25,7 @@ import { temCasa } from "@/lib/casa";
 import { situacaoAtual } from "@/lib/acesso";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
 import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
+import "@fontsource/geist-sans/300.css";
 import "@fontsource/geist-sans/400.css";
 import "@fontsource/geist-sans/500.css";
 import "@fontsource/geist-sans/600.css";
@@ -40,6 +41,10 @@ import "./conversa-folha.css";
 import "./movimento.css";
 import "./mes-d.css";
 import "./cartoes.css";
+import "./cara-noite.css";
+
+/** Cara "Noite" (cartão black): só em prévia, ligada pela variável MB_CARA=noite. Sem ela, o app fica como está. */
+const CARA = process.env.MB_CARA === "noite" ? "noite" : undefined;
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
@@ -110,7 +115,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
   return (
     // suppressHydrationWarning: o roteirinho da abertura marca o <html> antes de o app carregar
-    <html lang="pt-BR" data-theme={t.id} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
+    <html lang="pt-BR" data-theme={t.id} data-cara={CARA} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
       <head>
         {/* abrir o app: a tela embaçada com o anel se desenhando por cima; não aparece junto com o passo a passo */}
         {casca && !primeiraVez && <script dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}
