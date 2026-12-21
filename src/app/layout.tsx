@@ -41,10 +41,7 @@ import "./conversa-folha.css";
 import "./movimento.css";
 import "./mes-d.css";
 import "./cartoes.css";
-import "./cara-noite.css";
-
-/** Caras novas, só em prévia: MB_CARA=noite (cartão black) ou MB_CARA=aurora (o mesmo jeito nas cores de hoje). Sem ela, o app fica como está. */
-const CARA = process.env.MB_CARA === "noite" || process.env.MB_CARA === "aurora" ? process.env.MB_CARA : undefined;
+import "./cara.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
@@ -115,7 +112,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
   return (
     // suppressHydrationWarning: o roteirinho da abertura marca o <html> antes de o app carregar
-    <html lang="pt-BR" data-theme={t.id} data-cara={CARA} data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
+    <html lang="pt-BR" data-theme={t.id} data-cara="aurora" data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
       <head>
         {/* abrir o app: a tela embaçada com o anel se desenhando por cima; não aparece junto com o passo a passo */}
         {casca && !primeiraVez && <script dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}

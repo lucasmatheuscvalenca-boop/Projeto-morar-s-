@@ -45,9 +45,26 @@ const MIOLO = { display: "flex", flexDirection: "column", flexGrow: 1, flexShrin
 const MAX_LINHAS = 8;
 
 const brl = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/**
+ * O número grande dos cards, como no app: fino, com o "R$" e os centavos em cinza (em vermelho quando falta).
+ * O que não é dinheiro ("Sem folga", "12 meses") sai inteiro, no mesmo traço fino.
+ */
+function Numerao({ valor, tam, alto, cor = C.texto }: { valor: string; tam: number; alto: number; cor?: string }) {
+  const m = /^([-+−]?)\s*R\$\s?([\d.]+)(,\d{2})?$/.exec(valor);
+  const apoio = cor === C.texto ? C.apagado : cor;
+  const grande = { fontSize: tam, lineHeight: `${alto}px`, fontWeight: 300, letterSpacing: -tam * 0.035, color: cor } as const;
+  if (!m) return <span style={grande}>{valor}</span>;
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", height: alto, flexShrink: 0 }}>
+      <span style={{ fontSize: Math.round(tam * 0.42), lineHeight: `${alto}px`, fontWeight: 400, color: apoio, marginRight: 10 }}>{`${m[1]}R$`}</span>
+      <span style={grande}>{m[2]}</span>
+      {m[3] ? <span style={{ fontSize: Math.round(tam * 0.5), lineHeight: `${alto}px`, fontWeight: 300, color: apoio, marginLeft: 2 }}>{m[3]}</span> : null}
+    </div>
+  );
+}
 const valorDe = (r: Recibo) => (r.tipo === "recebido" ? "+" : "") + brl(r.valor);
 
-let fontes: Promise<{ name: string; data: Buffer; weight: 400 | 500 | 600 | 700; style: "normal" }[]> | null = null;
+let fontes: Promise<{ name: string; data: Buffer; weight: 300 | 400 | 500 | 600 | 700; style: "normal" }[]> | null = null;
 /**
  * As fontes das imagens são a Geist sem os ajustes entre pares de letras (kern) e sem ligaduras:
  * o desenhador mede letra por letra, mas desenhava a palavra com os pares apertados, e sobrava
@@ -57,7 +74,7 @@ function carregarFontes() {
   // se a leitura falhar, a próxima tentativa lê de novo (em vez de guardar a falha para sempre)
   fontes?.catch(() => { fontes = null; });
   fontes ??= Promise.all(
-    ([400, 500, 600, 700] as const).map(async (weight) => ({
+    ([300, 400, 500, 600, 700] as const).map(async (weight) => ({
       name: "Geist",
       data: await readFile(path.join(process.cwd(), "assets/fonts", `geist-sans-latin-${weight}-normal.woff`)),
       weight,
@@ -261,7 +278,7 @@ function CartaoResumo({ r }: { r: ResumoDados }) {
       </div>
       <div style={{ display: "flex", flexDirection: "column", marginTop: 18, flexShrink: 0 }}>
         <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r.rotulo}</span>
-        <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: neg ? C.vermelho : C.texto }}>{brl(r.valor)}</span>
+        <Numerao valor={brl(r.valor)} tam={62} alto={66} cor={neg ? C.vermelho : C.texto} />
         {r.porDia ? <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r.porDia}</span> : null}
       </div>
       {r.barra != null ? (
@@ -316,7 +333,7 @@ function CartaoSemana({ s }: { s: SemanaDados }) {
         </div>
         <div style={{ display: "flex", flexDirection: "column", marginTop: 18, flexShrink: 0 }}>
           <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{rotuloSemana(s)}</span>
-          <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: C.texto }}>{brl(s.total)}</span>
+          <Numerao valor={brl(s.total)} tam={62} alto={66} />
           <span style={{ ...UMA_LINHA, fontSize: 24, lineHeight: "34px", color: C.apagado }}>
             {s.n ? `${s.n} ${s.n === 1 ? "gasto anotado" : "gastos anotados"}` : "Nenhum gasto anotado"}
           </span>
@@ -423,7 +440,7 @@ function CartaoRetrato({ r }: { r: RetratoDados }) {
       </div>
       <div style={{ display: "flex", flexDirection: "column", padding: "10px 32px 0", height: 142, flexShrink: 0 }}>
         <span style={{ fontSize: 23, lineHeight: "32px", color: C.apagado }}>Você gasta em média</span>
-        <span style={{ fontSize: 60, lineHeight: "68px", fontWeight: 600, color: C.texto }}>{reais(r.sai)}</span>
+        <Numerao valor={reais(r.sai)} tam={64} alto={68} />
         <span style={{ fontSize: 23, lineHeight: "32px", color: C.apagado }}>por mês</span>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 32, padding: "0 32px", flexGrow: 1 }}>
@@ -496,7 +513,7 @@ function CartaoRitmo({ r }: { r: RitmoCartao }) {
         <div style={{ display: "flex", flexDirection: "column", marginTop: 16, flexShrink: 0 }}>
           <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{r.rotulo}</span>
           <div style={{ display: "flex", alignItems: "baseline", gap: 12, height: 66 }}>
-            <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: r.bom ? C.texto : C.vermelho }}>{r.valor}</span>
+            <Numerao valor={r.valor} tam={62} alto={66} cor={r.bom ? C.texto : C.vermelho} />
             {r.sub ? <span style={{ fontSize: 24, color: C.apagado }}>{r.sub}</span> : null}
           </div>
         </div>
@@ -769,7 +786,7 @@ function CartaoRetro({ r }: { r: RetroDados }) {
         </div>
         <div style={{ display: "flex", flexDirection: "column", marginTop: 18, flexShrink: 0 }}>
           <span style={{ fontSize: 24, lineHeight: "34px", color: C.apagado }}>{guardou ? "Você guardou" : "Você acompanhou o seu dinheiro por"}</span>
-          <span style={{ fontSize: 54, lineHeight: "66px", fontWeight: 700, color: guardou ? C.verde : C.texto }}>{guardou ? brl(r.guardado) : `${r.meses} meses`}</span>
+          <Numerao valor={guardou ? brl(r.guardado) : `${r.meses} meses`} tam={62} alto={66} cor={guardou ? C.verde : C.texto} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", marginTop: 12, flexShrink: 0 }}>
           {linha("Entrou no ano", brl(r.entrou))}
@@ -851,7 +868,7 @@ function CartaoValorDoDia({ c }: { c: CartaoGastar }) {
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist", padding: "28px 32px 20px" }}>
       <span style={{ fontSize: 22, lineHeight: "34px", fontWeight: 600, letterSpacing: 1.3, color: corTag }}>{tag}</span>
       <div style={{ display: "flex", height: 78, alignItems: "center", marginTop: 4, flexShrink: 0 }}>
-        <span style={{ fontSize: 64, lineHeight: "78px", fontWeight: 700, color: (c.semFolga && !porDia) || (!porDia && neg) ? C.vermelho : C.texto }}>{grande}</span>
+        <Numerao valor={grande} tam={72} alto={78} cor={(c.semFolga && !porDia) || (!porDia && neg) ? C.vermelho : C.texto} />
       </div>
       {sub ? (
         <div style={{ display: "flex", marginTop: 2, flexShrink: 0 }}>

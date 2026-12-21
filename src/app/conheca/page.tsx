@@ -101,7 +101,7 @@ export default async function Conheca() {
             </div>
             <div className="s-palco" aria-hidden="true">
               <Fone nome="mes" alt="" />
-              <div className="s-flut a"><small>Livre por dia</small><b className="s-num verde">R$ <span data-conta="84">84</span></b></div>
+              <div className="s-flut a"><small>Hoje ainda dá</small><b className="s-num verde">R$ <span data-conta="44">44</span></b></div>
               <div className="s-flut b">gastei 42 no mercado</div>
               <div className="s-flut c"><Anel tamanho={38} /><div><small>Meta de guardar</small><b className="s-num"><span data-conta="30">30</span>%</b></div></div>
             </div>
