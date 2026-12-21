@@ -1358,6 +1358,12 @@ export function parseMessage(text: string, today: string): Intent[] {
       modo = t;
       continue;
     }
+    // "apaga o gasto X de 59,90" numa linha de uma mensagem com várias: é para apagar, não um gasto novo de 59,90
+    const ap = lerApagar(fold(seg));
+    if (ap) {
+      intents.push(ap);
+      continue;
+    }
     const herda = modo ?? inherited ?? (listaDeCadastro ? "contaFixa" : null);
     const it = parseSegment(seg, today, herda);
     if (it) {

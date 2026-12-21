@@ -132,3 +132,25 @@ test("extrato colado: com o valor perto, o plano de celular paga a conta Telefon
     assert.equal(pagaEmDez(await readDoc(), "Telefone"), true);
   });
 });
+
+test("várias linhas numa mensagem: a linha 'apaga o gasto' apaga, não vira gasto novo", async () => {
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const { parseMessage } = await import("../src/lib/parser");
+  const { ops } = await import("../src/lib/repo");
+  const msg = "apaga o gasto Pix Loja Azul de 42,50\nrecebi 3,52 de estorno do taxi\ngastei 6,91 no taxi";
+  assert.deepEqual(parseMessage(msg, HOJE).map((i) => i.kind), ["apagar", "recebimento", "gasto"]);
+  const id = await montar("Pessoa Linhas", "pessoalinhas");
+  await comUsuario(id, async () => {
+    await mutate((d: any) => {
+      ops.addBill(d, { month: "2026-12", conta: "Pix Loja Azul", dia: 1, valor: 42.5, pago: true, origem: "extrato" } as never);
+    });
+    const r = await runText(msg, { source: "app", today: HOJE });
+    assert.match(r.reply, /Apaguei/, r.reply);
+    const doc = await readDoc();
+    const dez = doc.bills.filter((b: any) => b.month === "2026-12");
+    assert.ok(!dez.some((b: any) => b.valor === 42.5), "o Pix da Loja Azul saiu e nada de 42,50 entrou no lugar");
+    assert.ok(dez.some((b: any) => /taxi/i.test(b.conta) && b.valor === 6.91), "o gasto da última linha entrou");
+    assert.ok(doc.incomes.some((i: any) => i.month === "2026-12" && /^Estorno/i.test(i.descricao) && i.ganhoManual === 3.52), "o estorno voltou para o livre");
+  });
+});
