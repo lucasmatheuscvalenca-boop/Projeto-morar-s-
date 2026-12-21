@@ -199,7 +199,7 @@ test("frases curtas que não são gasto de hoje: o leitor local não inventa um 
 });
 
 describe("lembretes", () => {
-  test("“toda segunda”, “todo dia às 8h”: marca a próxima vez, não vira gasto e avisa que lembra uma vez só", async () => {
+  test("“toda segunda”, “todo dia às 8h”: marca a próxima vez, não vira gasto e repete", async () => {
     const { parseMessage } = await import("../src/lib/parser");
     const um = (t: string, hoje = "2026-12-22") => parseMessage(t, hoje)[0] as any;
     assert.deepEqual([um("me lembra toda segunda de tomar remédio às 8h").data, um("me lembra toda segunda de tomar remédio às 8h").titulo], ["2026-12-28", "Tomar remédio"]);
@@ -208,7 +208,7 @@ describe("lembretes", () => {
     // fevereiro não tem dia 30: vai para o próximo mês que tem
     assert.equal(um("marca dentista dia 30 às 8h", "2027-01-31").data, "2027-03-30");
     await pessoa(async ({ manda, ler }) => {
-      assert.match(await manda("me lembra toda segunda de tomar remédio às 8h"), /Eu lembro uma vez só/);
+      assert.match(await manda("me lembra toda segunda de tomar remédio às 8h"), /toda segunda às 8h/);
       assert.equal((await ler()).bills.length, 0);
     });
   });

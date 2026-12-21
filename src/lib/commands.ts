@@ -38,7 +38,7 @@ import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesC
 import { explicar } from "./ajuda";
 import { acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
 import { apertoDeHoje, apertoDoMes, projecaoSaldo, textoProjecao, type Aperto } from "./projecao";
-import { acharCompromisso, adicionarCompromisso, agendaTexto, avisoDoLembrete, minutoDoDia, proximosCompromissos, quandoTexto } from "./compromissos";
+import { acharCompromisso, adicionarCompromisso, agendaTexto, avisoDoLembrete, horaBonita, minutoDoDia, proximosCompromissos, quandoOuRepete, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, type FalhaClaude } from "./ai";
 import { ERROU, recibosWhatsApp, semLinhasDoRecibo } from "./reciboTexto";
 import { dadosResumo, legendaResumo, textoResumo, type ResumoDados } from "./resumoMes";
@@ -481,6 +481,9 @@ function receive(d: Doc, i: IncomeView, valor: number | null): { undo: UndoOp[];
   }
   return { undo: ops.updateIncome(d, i.id, patch), texto };
 }
+
+/** "Ligar pro João" → "ligar pro João" (sigla fica: "IPVA"). */
+const minuscula = (s: string) => (/^.[A-ZÀ-Ý]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
 const MUDA = new Set(["faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "metaGuardar", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
 
@@ -1416,18 +1419,28 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
     case "quemDeve":
       return quemMeDeveTexto(d, today);
     case "compromisso": {
-      const umaVez = it.repete ? " Eu lembro uma vez só: ainda não repito lembretes." : "";
-      if (!it.data) return `Para quando?${umaVez} Por exemplo: *${it.tipo === "lembrete" ? `me lembra de ${it.titulo.toLowerCase()} amanhã às 10h` : `marca ${it.titulo.toLowerCase()} dia 15 às 14h`}*.`;
+      const pedido = it.tipo === "lembrete" ? `me lembra de ${minuscula(it.titulo)}` : `marca ${minuscula(it.titulo)}`;
+      if (it.repeteFalta === "horas") return `Eu repito por dia, por semana e por mês. De tantas em tantas horas, peça um para cada horário: *${pedido} todo dia às 8h*, depois *${pedido} todo dia às 16h*.`;
+      if (it.repeteFalta === "semana") return `Em que dia da semana? Por exemplo: *${pedido} toda segunda${it.hora ? ` às ${horaBonita(it.hora)}` : " às 8h"}*.`;
+      if (it.repeteFalta === "mes") return `Em que dia do mês? Por exemplo: *${pedido} todo dia 10${it.hora ? ` às ${horaBonita(it.hora)}` : ""}*.`;
+      if (it.repeteFalta === "ano") return `Em que dia do ano? Por exemplo: *${pedido} todo ano dia 5/3*.`;
+      if (!it.data) return `Para quando? Por exemplo: *${pedido} ${it.tipo === "lembrete" ? "amanhã às 10h" : "dia 15 às 14h"}*.`;
       if (it.data < today) return `Esse dia já passou (${it.data.slice(8, 10)}/${it.data.slice(5, 7)}). Para quando é?`;
       const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
-      const c = adicionarCompromisso(d, { titulo: it.titulo, data: it.data, hora: it.hora, tipo: it.tipo });
+      const c = adicionarCompromisso(d, { titulo: it.titulo, data: it.data, hora: it.hora, tipo: it.tipo, ...(it.repete ? { repete: it.repete } : {}) });
+      if (c.repete) {
+        const sai = it.tipo === "lembrete" ? avisoDoLembrete(c, today, minutoDoDia()) : null;
+        const vezes = c.repete.a === "ano" ? "" : ` O primeiro é ${quandoTexto({ data: c.data }, today)}.`;
+        const avisa = it.tipo === "lembrete" ? "" : ` Te aviso ${c.repete.a === "mes" || c.repete.a === "ano" ? "na véspera e " : ""}no dia.`;
+        return { line: `${it.tipo === "lembrete" ? "Combinado: te lembro de" : "Marquei na sua agenda:"} *${c.titulo}* ${quandoOuRepete(c, today)}.${vezes}${avisa}${sai ? ` ${sai}` : ""} Para parar: *desmarca ${minuscula(c.titulo)}*.`, undo: [{ op: "setCompromissos", value: antes }] };
+      }
       const quando = quandoTexto(c, today);
       // depois das 23h e de madrugada não roda aviso: diz quando ele sai de fato
       const saiQuando = it.tipo === "lembrete" ? avisoDoLembrete(c, today, minutoDoDia()) : null;
       const linha = it.tipo === "lembrete"
         ? `Combinado: te lembro de *${c.titulo}* ${quando}${c.hora ? "" : " (de manhã)"}.${saiQuando ? ` ${saiQuando}` : ""}`
         : `Marquei na sua agenda: *${c.titulo}* · ${quando}. Te lembro 2 dias antes, na véspera e no dia${c.hora ? ", de manhã e cerca de 1 hora antes" : ""}.`;
-      return { line: `${linha} Também aparece na Agenda e no seu calendário.${umaVez}`, undo: [{ op: "setCompromissos", value: antes }] };
+      return { line: `${linha} Também aparece na Agenda e no seu calendário.`, undo: [{ op: "setCompromissos", value: antes }] };
     }
     case "verAgenda":
       return agendaTexto(d, today, it.data);
@@ -1436,7 +1449,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (!c) return `Não achei “${it.titulo}” na sua agenda. ${agendaTexto(d, today, null)}`;
       const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
       d.compromissos = (d.compromissos ?? []).filter((x) => x.id !== c.id);
-      return { line: `Desmarquei: *${c.titulo}* (${quandoTexto(c, today)}).`, undo: [{ op: "setCompromissos", value: antes }] };
+      return { line: `Desmarquei: *${c.titulo}* (${quandoOuRepete(c, today)}).${c.repete ? " Não lembro mais." : ""}`, undo: [{ op: "setCompromissos", value: antes }] };
     }
     case "apelido": {
       const nome = cortar(it.nome.replace(/[*_~`]/g, "").trim(), 30).trim();

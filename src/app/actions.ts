@@ -19,6 +19,7 @@ import { recordUsage, testKey } from "@/lib/ai";
 import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
+import type { Repeticao } from "@/lib/repeticao";
 import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
 import { cortar, fold } from "@/lib/text";
 import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
@@ -1428,8 +1429,15 @@ export async function addCompromissoAction(f: FormData) {
   const hora = /^\d{2}:\d{2}$/.test(str(f, "hora")) ? str(f, "hora") : null;
   if (!titulo || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return;
   const { adicionarCompromisso } = await import("@/lib/compromissos");
+  const { primeiroDia } = await import("@/lib/repeticao");
+  const { y, m, d: dia } = parseISO(data);
+  const semana = new Date(Date.UTC(y, m - 1, dia)).getUTCDay();
+  const regras: Record<string, Repeticao> = {
+    dia: { a: "dia", n: 1 }, util: { a: "semana", dias: [1, 2, 3, 4, 5] }, semana: { a: "semana", dias: [semana] }, mes: { a: "mes", dia }, ano: { a: "ano", mes: m, dia },
+  };
+  const repete = regras[str(f, "repete")];
   await mutate((d) => {
-    adicionarCompromisso(d, { titulo, data, hora, tipo: str(f, "tipo") === "lembrete" ? "lembrete" : "compromisso" });
+    adicionarCompromisso(d, { titulo, data: repete ? primeiroDia(repete, data) : data, hora, tipo: str(f, "tipo") === "lembrete" ? "lembrete" : "compromisso", ...(repete ? { repete } : {}) });
   });
   done();
 }
@@ -1438,7 +1446,15 @@ export async function concluirCompromissoAction(f: FormData) {
   const id = int(f, "id");
   await mutate((d) => {
     const c = (d.compromissos ?? []).find((x) => x.id === id);
-    if (c) c.feito = f.get("feito") !== "0";
+    if (!c) return;
+    const feito = f.get("feito") !== "0";
+    if (!c.repete) c.feito = feito;
+    else {
+      // o que repete: só aquele dia fica feito
+      const dia = str(f, "data");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return;
+      c.feitos = [...(c.feitos ?? []).filter((x) => x !== dia), ...(feito ? [dia] : [])].slice(-60);
+    }
   });
   done();
 }

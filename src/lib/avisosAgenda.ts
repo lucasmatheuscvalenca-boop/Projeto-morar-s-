@@ -1,7 +1,7 @@
 // Avisos da agenda: roda junto com os lembretes (de hora em hora ou de 2 em 2 horas) para cada pessoa.
 // Manda no celular (notificação, sem custo), deixa a mensagem na conversa do app e, com a janela grátis do
 // WhatsApp aberta (a pessoa falou lá nas últimas 24 horas), manda também por lá.
-import { avisosDevidos } from "./compromissos";
+import { avisosDevidos, comAvisoPerto } from "./compromissos";
 import { hourIn, TIMEZONE, todayISO } from "./dates";
 import { registrarErro } from "./erros";
 import { pushAll } from "./push";
@@ -15,7 +15,7 @@ export async function rodarAvisosAgenda(opts: { hoje?: string; agoraMin?: number
   const hoje = opts.hoje ?? todayISO();
   const agoraMin = opts.agoraMin ?? hourIn() * 60 + minutoIn();
   const doc = await readDoc();
-  const avisos = (doc.compromissos ?? []).flatMap((c) => avisosDevidos(c, hoje, agoraMin, doc.sent));
+  const avisos = comAvisoPerto(doc.compromissos ?? [], hoje).flatMap((c) => avisosDevidos(c, hoje, agoraMin, doc.sent));
   if (!avisos.length || opts.simular) return avisos.map((a) => a.titulo);
   // marca antes de mandar: duas rodadas ao mesmo tempo (a da Vercel e a reserva) não mandam o mesmo aviso duas vezes
   const agora = new Date().toISOString();

@@ -13,7 +13,8 @@ import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
 import { CATEGORIAS } from "./categorias";
 import { ADMIN, mutateDe, usuarioAtual } from "./store";
-import { cortar } from "./text";
+import { completarRepeticao, lerRepeticao, primeiroDia } from "./repeticao";
+import { cortar, fold } from "./text";
 
 const Acao = z.object({
   tipo: z.enum([
@@ -546,7 +547,12 @@ export async function aiParse(
       case "compromisso":
       case "lembrete": {
         const hora = a.hora && /^\d{1,2}:\d{2}$/.test(a.hora.trim()) ? a.hora.trim().padStart(5, "0") : null;
-        if (desc) intents.push({ kind: "compromisso", tipo: a.tipo, titulo: desc.slice(0, 80), data: validDate(a.data), hora });
+        if (!desc) break;
+        // "toda segunda", "todo dia 10": a repetição sai do próprio texto (o Claude só dá o nome, a data e a hora)
+        const rep = lerRepeticao(fold(text));
+        const repete = rep ? completarRepeticao(rep, validDate(a.data)) : null;
+        const data = repete ? primeiroDia(repete, validDate(a.data) ?? ctx.today) : validDate(a.data);
+        intents.push({ kind: "compromisso", tipo: a.tipo, titulo: desc.slice(0, 80), data, hora, ...(repete ? { repete } : rep ? { data: null, repeteFalta: rep.pede ?? "semana" } : {}) });
         break;
       }
       case "ver_agenda":

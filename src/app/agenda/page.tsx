@@ -1,6 +1,7 @@
 import { datasNoMes, DIAS_SEMANA } from "@/lib/finance";
 import { addCompromissoAction, apagarCompromissoAction, concluirCompromissoAction, receiveIncomeAction, toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
 import { horaBonita, proximosCompromissos, quandoTexto } from "@/lib/compromissos";
+import { repeticaoTexto } from "@/lib/repeticao";
 import { AgendaMes, type MarcaAgenda } from "@/components/AgendaMes";
 import { Folha } from "@/components/Folha";
 import { MarcaIcon } from "@/components/CatIcon";
@@ -41,7 +42,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   // do mês de agora até 11 meses à frente
   const mes = isMonthKey(pedido) && pedido >= mesAtual && pedido <= addMonths(mesAtual, 11) ? pedido : mesAtual;
   const { c, doc } = await getComputed(hoje);
-  const agenda = proximosCompromissos(doc, hoje, 400).filter((x) => x.data.startsWith(mes));
+  const agenda = proximosCompromissos(doc, hoje, 400, true).filter((x) => x.data.startsWith(mes));
   const itens: Item[] = [];
   // do mês passado, na primeira semana, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o
   // gasto previsto que não aconteceu não é conta vencida
@@ -131,20 +132,21 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     </div>
   );
   const linhaComp = (x: (typeof agenda)[number]) => (
-    <div className={`a-tr cc agenda-tr ag-l ${x.tipo === "lembrete" ? "lemb" : "comp"}`} key={`c${x.id}`}>
+    <div className={`a-tr cc agenda-tr ag-l ${x.tipo === "lembrete" ? "lemb" : "comp"}`} key={`c${x.id}-${x.data}`}>
       <form action={concluirCompromissoAction}>
         <input type="hidden" name="id" value={x.id} />
+        <input type="hidden" name="data" value={x.data} />
         <input type="hidden" name="feito" value="1" />
         <Tick on={false} label={`Marcar ${x.titulo} como feito`} />
       </form>
       <span className={`ag-ic ${x.tipo}`} aria-hidden="true">{x.tipo === "lembrete" ? "!" : new Date(`${x.data}T12:00:00Z`).getUTCDate()}</span>
       <span className="nome">
         {x.titulo}
-        <span className="sub">{x.hora ? `às ${horaBonita(x.hora)}` : "o dia todo"}{x.tipo === "lembrete" ? " · lembrete" : " · aviso antes e no dia"}</span>
+        <span className="sub">{x.hora ? `às ${horaBonita(x.hora)}` : "o dia todo"}{x.repete ? ` · ${repeticaoTexto(x.repete)}` : x.tipo === "lembrete" ? " · lembrete" : " · aviso antes e no dia"}</span>
       </span>
       <form action={apagarCompromissoAction} className="r">
         <input type="hidden" name="id" value={x.id} />
-        <button className="btn-texto" aria-label={`Desmarcar ${x.titulo}`}>Desmarcar</button>
+        <button className="btn-texto" aria-label={x.repete ? `Parar de lembrar ${x.titulo}` : `Desmarcar ${x.titulo}`}>{x.repete ? "Parar" : "Desmarcar"}</button>
       </form>
     </div>
   );
@@ -158,6 +160,16 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
           <select className="input" name="tipo" defaultValue="compromisso">
             <option value="compromisso">Compromisso (aviso 2 dias antes, na véspera e no dia)</option>
             <option value="lembrete">Lembrete (aviso na hora)</option>
+          </select>
+        </label>
+        <label className="field full"><span>Repetir</span>
+          <select className="input" name="repete" defaultValue="">
+            <option value="">Não repete</option>
+            <option value="dia">Todo dia</option>
+            <option value="util">De segunda a sexta</option>
+            <option value="semana">Toda semana, neste dia</option>
+            <option value="mes">Todo mês, neste dia</option>
+            <option value="ano">Todo ano, neste dia</option>
           </select>
         </label>
       </div>
@@ -183,7 +195,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     const entram = receber.filter((r) => r.data === dia);
     if (!comps.length && !contas.length && !entram.length) continue;
     marcas[dia] = [
-      ...comps.map((x): MarcaAgenda => ({ t: x.tipo === "lembrete" ? "lemb" : "comp", rot: `${x.hora ? `${horaBonita(x.hora)} ` : ""}${x.titulo}` })),
+      // o de todo dia fica na lista de cada dia, sem encher a grade de bolinhas iguais
+      ...comps.filter((x) => !(x.repete?.a === "dia" && x.repete.n <= 1)).map((x): MarcaAgenda => ({ t: x.tipo === "lembrete" ? "lemb" : "comp", rot: `${x.hora ? `${horaBonita(x.hora)} ` : ""}${x.titulo}` })),
       ...contas.map((i): MarcaAgenda => ({ t: "sai", rot: i.nome })),
       ...entram.map((r): MarcaAgenda => ({ t: "entra", rot: r.nome })),
     ];
@@ -230,7 +243,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
           </Folha>
         }
       />
-      <p className="agm-dica muted small">Ou fale na conversa ou no WhatsApp: “marca dentista dia 15 às 14h”. Eu aviso 2 dias antes, na véspera e no dia.</p>
+      <p className="agm-dica muted small">Ou fale na conversa ou no WhatsApp: “marca dentista dia 15 às 14h” ou “me lembra do lixo toda segunda às 8h”.</p>
 
       {/* celular: os próximos dias do mês, um embaixo do outro */}
       {aSeguir.length > 0 && (

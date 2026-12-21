@@ -9,6 +9,7 @@ import type { Forma } from "./finance";
 import { capitalize, fold } from "./text";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 import { lerBoleto } from "./boleto";
+import { completarRepeticao, lerRepeticao, primeiroDia, type FaltaRepeticao, type Repeticao } from "./repeticao";
 
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado" | "semana";
 
@@ -46,7 +47,7 @@ export type Intent =
   | { kind: "devolucao"; pessoa: string; valor: number | null }
   | { kind: "quemDeve" }
   /** Agenda: "marca consulta dia 15 às 14h" (compromisso) e "me lembra de ligar pro João amanhã às 10h" (lembrete) */
-  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** a pessoa pediu para repetir ("todo dia às 8h") */ repete?: boolean }
+  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** "toda segunda", "todo dia às 8h" */ repete?: Repeticao; /** pediu para repetir, mas falta o dia (ou são vários horários por dia) */ repeteFalta?: FaltaRepeticao }
   /** "o que tenho na agenda?", "o que tenho amanhã?" */
   | { kind: "verAgenda"; data: string | null }
   /** "desmarca a consulta" */
@@ -1041,7 +1042,28 @@ function descricaoPrevista(s: string): string {
   return x ? (x.charAt(0).toUpperCase() + x.slice(1)).slice(0, 60) : "Gasto previsto";
 }
 
-const REPETE = /\b(?:tod[oa]s?\s+(?:os\s+|as\s+)?(?:dias?\b(?!\s+\d)|semanas?\b|mes(?:es)?\b|manhas?\b|tardes?\b|noites?\b|(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)s?\b|(?=dia\s+\d))|diariamente\b|semanalmente\b|mensalmente\b|de \d{1,2} em \d{1,2} (?:horas?|dias?)\b|a cada \d{1,2} (?:horas?|dias?)\b)/;
+/** O minuto do dia no horário daqui (UTC−3 o ano todo). */
+const agoraAqui = () => {
+  const a = new Date(Date.now() - 3 * 3600_000);
+  return { min: a.getUTCHours() * 60 + a.getUTCMinutes() };
+};
+
+/**
+ * "toda segunda me lembra de levar o lixo", "amanhã às 10h me avisa de ligar": o quando veio na frente. Passa para o fim,
+ * se antes do pedido só tem data, hora ou repetição (nos dois textos, que têm as mesmas posições).
+ */
+function quandoNaFrente(f: string, raw: string, today: string): [string, string] | null {
+  const m = f.match(/^(.{4,60}?)[, ]+(?=(?:me |pode me |vc pode me |voce pode me )(?:lembr(?:a|e|ar)|avis(?:a|e|ar))\b)/);
+  if (!m) return null;
+  let antes = m[1];
+  const rep = lerRepeticao(antes);
+  for (const [a, b] of rep?.usados ?? []) antes = antes.slice(0, a) + " ".repeat(b - a) + antes.slice(b);
+  const q = lerQuando(antes, today);
+  if (!rep && !q.data && !q.hora) return null;
+  if (semTrechos(antes, q.usados).replace(/\b(?:e|as|a|no|na|de|em)\b|[,.;: ]/g, "").length) return null;
+  const vira = (s: string) => `${s.slice(m[0].length).replace(/[.!? ]+$/, "")} ${s.slice(0, m[1].length)}`;
+  return [vira(f), vira(raw)];
+}
 
 /** "marca na minha agenda consulta no dentista dia 15 às 14h", "tenho reunião amanhã às 10", "me lembra de ligar pro João amanhã às 10h" */
 function lerCompromisso(f: string, raw: string, today: string): Intent | null {
@@ -1061,19 +1083,13 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   if (!m || !tipo) return null;
   let resto = t.slice(m[0].length);
   if (!resto.trim()) return null;
-  // "todo dia às 8h", "toda segunda", "de 8 em 8 horas": o app lembra uma vez só (e diz isso); a data continua valendo
-  const rep = resto.match(REPETE);
-  const daRepeticao: [number, number][] = [];
-  if (rep && rep.index != null) {
-    const semana = rep[0].match(/(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)/);
-    const fim = semana ? rep.index + semana.index! : rep.index + rep[0].length;
-    daRepeticao.push([rep.index, fim]);
-    resto = resto.slice(0, rep.index) + " ".repeat(fim - rep.index) + resto.slice(fim);
-  }
+  // "todo dia às 8h", "toda segunda", "todo dia 10", "a cada 15 dias"
+  const rep = lerRepeticao(resto);
+  for (const [a, b] of rep?.usados ?? []) resto = resto.slice(0, a) + " ".repeat(b - a) + resto.slice(b);
   const q = lerQuando(resto, today);
-  q.usados.push(...daRepeticao);
-  if (tipo === "compromisso" && !q.data && !q.hora) return null;
-  if (tipo === "compromisso" && /^\s*(tenho|vou ter|terei)\b/.test(t) && !q.data) return null;
+  q.usados.push(...(rep?.usados ?? []));
+  if (tipo === "compromisso" && !q.data && !q.hora && !rep?.regra) return null;
+  if (tipo === "compromisso" && /^\s*(tenho|vou ter|terei)\b/.test(t) && !q.data && !rep?.regra) return null;
   // lembrete com valor e "pagar" é conta a pagar (já tratado antes); compromisso não tem valor
   if (/\b(paguei|gastei|recebi|r\$)\b/.test(resto)) return null;
   const base = m[0].length;
@@ -1082,17 +1098,30 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   // "marca a luz como paga dia 15" é pagamento; sobrou número no título ("50 de gasolina", "2 boletos") é dinheiro, não agenda
   if (tipo === "compromisso" && /\bcomo pag[ao]s?\b/.test(t)) return null;
   if (tipo === "compromisso" && !naAgenda && /\d/.test(titulo)) return null;
+  if (rep) {
+    // "toda noite às 9" são 21h; "toda noite" sem hora, 20h
+    let hora = q.hora;
+    if (hora && rep.periodo && rep.periodo !== "manha" && Number(hora.slice(0, 2)) < 12) hora = `${Number(hora.slice(0, 2)) + 12}${hora.slice(2)}`;
+    hora ??= rep.periodo === "noite" ? "20:00" : rep.periodo === "tarde" ? "14:00" : null;
+    const regra = completarRepeticao(rep, q.data);
+    if (!regra) return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data: null, hora, repeteFalta: rep.pede ?? "semana" };
+    // "a cada 15 dias" sem dizer quando começa: a primeira é daqui a 15 dias. No resto, hoje conta se ainda não passou da hora
+    const { min } = agoraAqui();
+    const [h, mi] = (hora ?? "08:00").split(":").map(Number);
+    const desde = q.data ?? (regra.a === "dia" && regra.n > 1 ? addDays(today, regra.n) : today);
+    const data = primeiroDia(regra, desde === today && h * 60 + mi <= min ? addDays(today, 1) : desde);
+    return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora, repete: regra };
+  }
   // "dia 31 à meia-noite": a virada do dia 31 para o 1º (sem dia, a próxima meia-noite, logo abaixo)
   let data = q.data && q.meiaNoite ? addDays(q.data, 1) : q.data;
   // lembrete só com a hora: hoje se ainda não passou, senão amanhã
   if (!data && q.hora) {
-    const agora = new Date(Date.now() - 3 * 3600_000);
-    const agoraMin = agora.getUTCHours() * 60 + agora.getUTCMinutes();
+    const agoraMin = agoraAqui().min;
     const [h, mi] = q.hora.split(":").map(Number);
     const [ay, am, ad] = today.split("-").map(Number);
     data = h * 60 + mi > agoraMin ? today : new Date(Date.UTC(ay, am - 1, ad + 1)).toISOString().slice(0, 10);
   }
-  return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora: q.hora, ...(rep ? { repete: true } : {}) };
+  return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora: q.hora };
 }
 
 /** "o que tenho na agenda?", "o que tenho amanhã?", "meus compromissos", "desmarca a consulta" */
@@ -1319,7 +1348,7 @@ export function parseMessage(text: string, today: string): Intent[] {
   }
   // "me lembra daqui 3 dias de ligar pro banco": o número não é dinheiro (antes virava um gasto de R$ 3)
   if (!hasAmount || /^\s*(?:(?:pode |vc pode |voce pode )?me (?:lembr|avis)[ae]r?|lembrete)\b/.test(f) || /\b(as|a|pelas)\s+\d{1,2}\b|\d{1,2}(h|:\d{2})\b|\bdia \d{1,2}\b/.test(f)) {
-    const comp = lerCompromisso(f, raw, today);
+    const comp = lerCompromisso(...(quandoNaFrente(f, raw, today) ?? [f, raw]), today);
     if (comp) return [comp];
   }
   // quem me deve: "emprestei 200 pra Ana", "a Ana me devolveu 100", "quem me deve?"

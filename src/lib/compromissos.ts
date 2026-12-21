@@ -3,6 +3,7 @@
 // (6h se for de manhã, 9h se for de tarde ou de noite) e cerca de 1 hora antes; o lembrete avisa na hora pedida
 // (ou às 8h do dia, sem hora).
 import { addDays, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
+import { ocorrencias, repeticaoTexto, type Repeticao } from "./repeticao";
 import { bestMatch } from "./text";
 
 export interface Compromisso {
@@ -14,6 +15,10 @@ export interface Compromisso {
   hora?: string | null;
   tipo: "compromisso" | "lembrete";
   feito?: boolean;
+  /** repete ("toda segunda", "todo dia 10"): "data" é o primeiro dia; os outros saem da regra */
+  repete?: Repeticao | null;
+  /** nos que repetem: os dias já marcados como feitos */
+  feitos?: string[];
   criadoEm: string;
 }
 
@@ -30,6 +35,17 @@ export function quandoTexto(c: Pick<Compromisso, "data" | "hora">, hoje: string)
   return `${dia}${c.hora ? ` às ${horaBonita(c.hora)}` : ""}`;
 }
 
+/** "toda segunda às 8h" (nos que repetem) ou o dia e a hora. */
+export function quandoOuRepete(c: Pick<Compromisso, "data" | "hora" | "repete">, hoje: string): string {
+  return c.repete ? `${repeticaoTexto(c.repete)}${c.hora ? ` às ${horaBonita(c.hora)}` : ""}` : quandoTexto(c, hoje);
+}
+
+/** O que repete vira um item por dia em que cai (de "de" até "ate"); o resto fica como está. */
+export function emCadaDia(c: Compromisso, de: string, ate: string, max = 500): Compromisso[] {
+  if (!c.repete) return [c];
+  return ocorrencias(c.repete, c.data, de, ate, max).map((data) => ({ ...c, data, feito: c.feitos?.includes(data) ?? false }));
+}
+
 export function adicionarCompromisso(d: ComCompromissos, c: Omit<Compromisso, "id" | "criadoEm">): Compromisso {
   // um contador que só cresce: com o "maior + 1", apagar o último e criar outro dava o mesmo número, e as chaves
   // de aviso (lemb:N, comp:N:dia...) já estavam marcadas como mandadas: o lembrete novo nunca tocava (19/12)
@@ -38,14 +54,19 @@ export function adicionarCompromisso(d: ComCompromissos, c: Omit<Compromisso, "i
   const novo: Compromisso = { id, criadoEm: new Date().toISOString(), ...c, titulo: c.titulo.slice(0, 80) };
   // os que já passaram há mais de 60 dias saem (a lista não cresce para sempre)
   const limite = addDays(c.data < todayISO() ? c.data : todayISO(), -60);
-  d.compromissos = [...(d.compromissos ?? []).filter((x) => x.data >= limite), novo].slice(-300);
+  d.compromissos = [...(d.compromissos ?? []).filter((x) => x.repete || x.data >= limite), novo].slice(-300);
   return novo;
 }
 
-/** Os que vêm (de hoje em diante, não feitos), em ordem. */
-export function proximosCompromissos(d: ComCompromissos, hoje: string, dias = 60): Compromisso[] {
+/** Os que vêm (de hoje em diante, não feitos), em ordem. O que repete aparece uma vez, no próximo dia (ou em todos, com "todos"). */
+export function proximosCompromissos(d: ComCompromissos, hoje: string, dias = 60, todos = false): Compromisso[] {
   const ate = addDays(hoje, dias);
   return (d.compromissos ?? [])
+    .flatMap((c) => {
+      if (!c.repete) return [c];
+      const xs = emCadaDia(c, hoje, ate, todos ? 500 : 60).filter((x) => !x.feito);
+      return todos ? xs : xs.slice(0, 1);
+    })
     .filter((c) => !c.feito && c.data >= hoje && c.data <= ate)
     .sort((a, b) => `${a.data} ${a.hora ?? "00:00"}`.localeCompare(`${b.data} ${b.hora ?? "00:00"}`));
 }
@@ -101,14 +122,21 @@ export interface AvisoCompromisso {
   corpo: string;
 }
 
+/** Os itens que podem ter aviso agora: os de um dia só e, dos que repetem, o de ontem (que atrasou) até depois de amanhã. */
+export function comAvisoPerto(xs: Compromisso[], hoje: string): Compromisso[] {
+  return xs.flatMap((c) => emCadaDia(c, addDays(hoje, -1), addDays(hoje, 2)));
+}
+
 /** Os avisos que já deviam ter saído agora (cada um uma vez: as chaves ficam em "sent"). */
 export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, enviados: string[]): AvisoCompromisso[] {
   if (c.feito) return [];
   const ja = (k: string) => enviados.includes(k);
   const out: AvisoCompromisso[] = [];
   const quando = quandoTexto(c, hoje);
+  // o que repete tem uma chave por dia: o aviso desta segunda não cala o da outra
+  const id = c.repete ? `${c.id}@${c.data}` : `${c.id}`;
   if (c.tipo === "lembrete") {
-    const k = `lemb:${c.id}`;
+    const k = `lemb:${id}`;
     const hora = c.hora ? minutos(c.hora) : LEMBRETE_SEM_HORA_MIN;
     if (ja(k)) return out;
     // na hora pedida (ou depois, se o aviso atrasou, mas não no dia seguinte). Depois das 23h não roda mais nada:
@@ -124,10 +152,12 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
       out.push({ chaves: [k], titulo: `Lembrete: ${c.titulo}`, corpo: `Era para ontem às ${horaBonita(c.hora)}: depois das 23h não mando avisos.` });
     return out;
   }
-  const kV = `comp:${c.id}:vespera`, kD = `comp:${c.id}:dia`, kA = `comp:${c.id}:antes`, k2 = `comp:${c.id}:2dias`;
+  const kV = `comp:${id}:vespera`, kD = `comp:${id}:dia`, kA = `comp:${id}:antes`, k2 = `comp:${id}:2dias`;
+  // o que repete avisa só no dia (e na véspera, se for uma vez por mês ou por ano): "aula toda terça" com 4 avisos por semana cansa
+  const semVespera = c.repete != null && (c.repete.a === "dia" || c.repete.a === "semana");
   const Quando = `${quando.charAt(0).toUpperCase()}${quando.slice(1)}`;
   // 2 dias antes (não para o que foi marcado hoje mesmo: a pessoa acabou de falar dele)
-  if (c.data === addDays(hoje, 2) && agoraMin >= VESPERA_MIN && !ja(k2) && diaDaCriacao(c.criadoEm) !== hoje)
+  if (!c.repete && c.data === addDays(hoje, 2) && agoraMin >= VESPERA_MIN && !ja(k2) && diaDaCriacao(c.criadoEm) !== hoje)
     out.push({ chaves: [k2], titulo: `Depois de amanhã: ${c.titulo}`, corpo: `${Quando}. Te lembro amanhã e no dia.` });
   // antes da primeira rodada da manhã (6h05) não sai aviso: o de "no dia" do compromisso bem cedo vai às 21h da
   // véspera; antes, o das 5h prometia "te lembro de novo no dia" e não lembrava
@@ -135,7 +165,7 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
   if (c.data === addDays(hoje, 1) && cedo && agoraMin >= CEDO_VESPERA_MIN && !ja(kD))
     // a chave do dia vem primeiro: é a que diz se este aviso já saiu (a da véspera já foi usada às 18h)
     out.push({ chaves: [kD, kV, kA], titulo: `Amanhã cedo: ${c.titulo}`, corpo: `Às ${horaBonita(c.hora!)}. De madrugada eu não mando avisos, então este é o último.` });
-  else if (c.data === addDays(hoje, 1) && agoraMin >= VESPERA_MIN && !ja(kV))
+  else if (!semVespera && c.data === addDays(hoje, 1) && agoraMin >= VESPERA_MIN && !ja(kV))
     out.push({ chaves: [kV], titulo: `Amanhã: ${c.titulo}`, corpo: `${Quando}. ${cedo ? "Te lembro de novo hoje às 21h." : "Te lembro de novo no dia."}` });
   if (c.data === hoje) {
     const falta = c.hora ? minutos(c.hora) - agoraMin : null;
@@ -149,10 +179,10 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
 
 /** "o que tenho na agenda?" */
 export function agendaTexto(d: ComCompromissos, hoje: string, dia: string | null): string {
-  const xs = dia ? proximosCompromissos(d, hoje, 400).filter((c) => c.data === dia) : proximosCompromissos(d, hoje, 14);
+  const xs = dia ? proximosCompromissos(d, hoje, 400, true).filter((c) => c.data === dia) : proximosCompromissos(d, hoje, 14);
   if (!xs.length) return dia ? `Nada na sua agenda para ${quandoTexto({ data: dia }, hoje)}.` : "Nada na sua agenda nos próximos 14 dias. Para marcar: *marca consulta dia 15 às 14h*.";
   const titulo = dia ? `*Sua agenda · ${quandoTexto({ data: dia }, hoje)}*` : "*Sua agenda · próximos 14 dias*";
-  return `${titulo}\n${xs.map((c) => `${quandoTexto(c, hoje)} · ${c.titulo}${c.tipo === "lembrete" ? " (lembrete)" : ""}`).join("\n")}`;
+  return `${titulo}\n${xs.map((c) => `${dia ? quandoTexto(c, hoje) : quandoOuRepete(c, hoje)} · ${c.titulo}${c.tipo === "lembrete" ? " (lembrete)" : ""}`).join("\n")}`;
 }
 
 /** Dia da semana (0 = domingo) e data: o próximo a partir de hoje (o mesmo dia da semana conta como a semana que vem). */

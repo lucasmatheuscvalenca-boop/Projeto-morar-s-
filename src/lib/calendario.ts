@@ -3,6 +3,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import type { Compromisso } from "./compromissos";
+import { regraDoCalendario } from "./repeticao";
 import { datasNoMes, type Computed, type Dataset, type MonthView } from "./finance";
 import { mesCalculado } from "./perguntas";
 import { money } from "./money";
@@ -37,6 +38,8 @@ export interface EventoCalendario {
   hora?: string | null;
   /** avisos próprios (ex.: "-P1D" na véspera); no lugar do aviso das 9h */
   alarmes?: string[];
+  /** o que repete: a regra no formato do calendário */
+  regra?: string;
 }
 
 /** Os eventos do mês de agora e dos dois seguintes (e os compromissos e lembretes da agenda). */
@@ -76,9 +79,9 @@ export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Com
   }
   // compromissos: aviso na véspera e uma hora antes; lembretes: na hora
   for (const x of compromissos) {
-    if (x.feito || x.data < addDays(hoje, -7)) continue;
-    const alarmes = x.tipo === "lembrete" ? [x.hora ? "PT0M" : "PT8H"] : x.hora ? ["-P1D", "-PT1H"] : ["-PT6H", "PT8H"];
-    out.push({ uid: `agenda-${x.id}`, data: x.data, hora: x.hora ?? null, titulo: x.tipo === "lembrete" ? `Lembrete: ${x.titulo}` : x.titulo, descricao: `${x.tipo === "lembrete" ? "Lembrete" : "Compromisso"} · Meu Banqueiro`, aviso: true, alarmes });
+    if (!x.repete && (x.feito || x.data < addDays(hoje, -7))) continue;
+    const alarmes = x.tipo === "lembrete" ? [x.hora ? "PT0M" : "PT8H"] : x.repete ? [x.hora ? "-PT1H" : "PT8H"] : x.hora ? ["-P1D", "-PT1H"] : ["-PT6H", "PT8H"];
+    out.push({ uid: `agenda-${x.id}`, data: x.data, hora: x.hora ?? null, titulo: x.tipo === "lembrete" ? `Lembrete: ${x.titulo}` : x.titulo, descricao: `${x.tipo === "lembrete" ? "Lembrete" : "Compromisso"} · Meu Banqueiro`, aviso: true, alarmes, ...(x.repete ? { regra: regraDoCalendario(x.repete) } : {}) });
   }
   return out.sort((a, b) => a.data.localeCompare(b.data));
 }
@@ -130,6 +133,7 @@ export function gerarIcs(eventos: EventoCalendario[], nome: string, agora: Date 
       fim.setUTCDate(fim.getUTCDate() + 1);
       linhas.push(`DTSTART;VALUE=DATE:${dataIcs(e.data)}`, `DTEND;VALUE=DATE:${dataIcs(fim.toISOString().slice(0, 10))}`);
     }
+    if (e.regra) linhas.push(`RRULE:${e.regra}`);
     linhas.push(`SUMMARY:${txt(e.titulo)}`, `DESCRIPTION:${txt(e.descricao)}`, e.hora ? "TRANSP:OPAQUE" : "TRANSP:TRANSPARENT");
     if (e.aviso) for (const t of e.alarmes ?? ["PT9H"]) linhas.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${txt(e.titulo)}`, `TRIGGER:${t}`, "END:VALARM");
     linhas.push("END:VEVENT");
