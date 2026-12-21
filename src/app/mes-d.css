@@ -85,6 +85,9 @@
 .sec-ic-d > .anel { display: block; }
 .cv-at i svg { width: 22px; height: 22px; }
 
+/* ── a carteira de cartões logo embaixo do saldo (A com o 1, escolhida em 21/12) ── */
+.mes-a-cart { margin-top: 4px; }
+
 /* ═══════ celular e iPad em pé ═══════ */
 @media (max-width: 1100px) {
   /* ── o topo: "Hoje dá para gastar", a frase, o livre do mês e os atalhos em bolinhas sobre o degradê ── */
@@ -158,6 +161,19 @@
   .cv-at i svg { width: 24px; height: 24px; }
 }
 
+/* iPad em pé: a carteira à esquerda e o "Pede atenção" à direita, alinhados pelo alto (sem nada para pedir atenção,
+   a carteira fica sozinha, do tamanho de sempre) */
+@media (min-width: 700px) and (max-width: 1100px) {
+  .mes-a.com-carteira:has(> .mes-a-at > .atencao-d:not(:empty)) {
+    display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); column-gap: 20px; align-items: start;
+  }
+  .mes-a.com-carteira > * { grid-column: 1 / -1; }
+  .mes-a.com-carteira > .mes-a-cart { grid-column: 1; }
+  .mes-a.com-carteira > .mes-a-at { grid-column: 2; }
+  .mes-a.com-carteira > .mes-a-at > .grupo-tit { margin-top: 4px; }
+  .mes-a.com-carteira:not(:has(> .mes-a-at > .atencao-d:not(:empty))) > .mes-a-cart { margin-top: 20px; }
+}
+
 /* ═══════ computador e iPad deitado: o cartão neutro de sempre no topo e o mês em três colunas num cartão só ═══════ */
 @media (min-width: 1101px) {
   .sec-ic-d { display: none; }
@@ -188,6 +204,26 @@
   .mes-d .sec > summary::before, .mes-d .sec.hoje3::before { content: ""; position: absolute; top: 0; left: 0; right: 0; border-top: 0.5px solid var(--sep); }
   .mes-d .sec-t small { white-space: normal; overflow: visible; text-overflow: clip; }
 }
+/* computador e iPad deitado: a carteira ao lado do saldo, num cartão da mesma altura; o saldo vira uma coluna só,
+   com os atalhos e os três números do mês embaixo */
+@media (min-width: 1101px) {
+  .mes-a.com-carteira { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr); column-gap: 16px; }
+  .mes-a.com-carteira > * { grid-column: 1 / -1; }
+  .mes-a.com-carteira > .cab-verde.painel-cab {
+    grid-column: 1; grid-row: 1; grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "topo" "rot" "num" "dia" "livre" "sub" "barra" "at" "cols";
+  }
+  .mes-a.com-carteira > .painel-cab > .cv-atalhos { justify-self: start; margin-top: 16px; }
+  .mes-a.com-carteira > .painel-cab > .cv-cols { margin-top: 18px; padding-top: 14px; border-top: 0.5px solid var(--sep); }
+  .mes-a.com-carteira > .painel-cab .cv-col:first-child { padding-left: 0; border-left: 0; }
+  .mes-a.com-carteira > .painel-cab .cv-col > b { font-size: 22px; }
+  .mes-a.com-carteira > .mes-a-cart {
+    grid-column: 2; grid-row: 1; display: flex; flex-direction: column; justify-content: center;
+    margin: 6px 0 16px; padding: 18px; background: var(--surface); border: var(--borda); border-radius: 22px;
+  }
+  .mes-a.com-carteira > .mes-a-at > .grupo-tit { margin-top: 2px; }
+}
+
 /* tela mais estreita (com a conversa aberta ao lado): duas colunas e a terceira embaixo, no mesmo cartão */
 @container painel (max-width: 920px) {
   .cab-verde.painel-cab.heroi-d { grid-template-areas: "topo" "rot" "num" "dia" "livre" "sub" "barra" "at" "cols"; }

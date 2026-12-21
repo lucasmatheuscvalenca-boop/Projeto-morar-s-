@@ -143,10 +143,23 @@ export function useInclinar(ref: React.RefObject<HTMLElement | null>, aoTocar?: 
   }, [ref]);
 }
 
-/** A frente do cartão. `valor`: o que vai no canto de cima (a fatura), se for para mostrar. */
+/** O valor escrito no meio do cartão (o da frente da carteira): "Próxima fatura", o valor grande e quando vence. */
+export interface DestaqueCartao {
+  rotulo: string;
+  valor: ReactNode;
+  sub?: string;
+}
+
+const NFC = <svg className="c-nfc" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5a6.5 6.5 0 0 1 0 9M11.5 5a10 10 0 0 1 0 14M15 3a13.5 13.5 0 0 1 0 18" /></svg>;
+
+/**
+ * A frente do cartão. `valor`: o que vai no canto de cima (a fatura), se for para mostrar.
+ * `destaque`: no lugar do chip, o valor da fatura escrito grande no meio do cartão.
+ */
 export function CartaoFace({
   c,
   valor,
+  destaque,
   className,
   style,
   aoTocar,
@@ -156,6 +169,7 @@ export function CartaoFace({
 }: {
   c: DadosCartao;
   valor?: ReactNode;
+  destaque?: DestaqueCartao;
   className?: string;
   style?: CSSProperties;
   aoTocar?: () => void;
@@ -183,12 +197,20 @@ export function CartaoFace({
         <div className="c-topo">
           <span className={`c-marca${outro ? " nome" : ""}`}>{b.logo ? <svg viewBox="0 0 24 24" aria-hidden="true"><use href={`${LOGOS}#m-${b.logo}`} /></svg> : outro ? c.nome : b.marca}</span>
           {!outro && <span className="c-mod">{v.modelo.nome}</span>}
-          {valor != null && <span className="c-val">{valor}</span>}
+          {destaque ? <span className="c-val c-val-nfc">{NFC}</span> : valor != null && <span className="c-val">{valor}</span>}
         </div>
-        <div className="c-meio">
-          <i className="c-chip" />
-          <svg className="c-nfc" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5a6.5 6.5 0 0 1 0 9M11.5 5a10 10 0 0 1 0 14M15 3a13.5 13.5 0 0 1 0 18" /></svg>
-        </div>
+        {destaque ? (
+          <div className="c-dest">
+            <small>{destaque.rotulo}</small>
+            <b>{destaque.valor}</b>
+            {destaque.sub && <span>{destaque.sub}</span>}
+          </div>
+        ) : (
+          <div className="c-meio">
+            <i className="c-chip" />
+            {NFC}
+          </div>
+        )}
         <div className="c-pe">
           <span className="c-num">•••• {v.final ?? "····"}</span>
           <Bandeira rede={v.rede} />

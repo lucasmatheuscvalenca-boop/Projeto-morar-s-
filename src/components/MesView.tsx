@@ -308,14 +308,20 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
   const cartao = infoCartoes[0] ?? null;
   // os cartões desenhados, empilhados: a próxima fatura de cada um
   const venceTexto = (iso: string) => (iso === hoje ? `vence hoje, ${ddmm(iso)}` : iso === addDays(hoje, 1) ? `vence amanhã, ${ddmm(iso)}` : iso < hoje ? `venceu ${ddmm(iso)}` : `vence ${ddmm(iso)}`);
-  const itensCartoes: ItemCartaoMes[] = infoCartoes.map((x) => {
-    const v = visualDoCartao(x.cart, cartoes, ds.bills);
-    return {
-      id: x.cart.id, nome: x.cart.nome, banco: v.banco.chave === "outro" ? x.cart.banco : v.banco.chave, modelo: v.modelo.nome, bandeira: v.rede, ...(v.final ? { final: v.final } : {}),
-      aPagar: x.pagaF ? x.valorF : x.aPagarF, estado: x.estadoF, fecha: ddmm(x.fechaF), vence: venceTexto(x.venceF), compras: x.fats.get(x.chaveF)?.length ?? 0,
-      ...(ehAtual ? {} : { href: `/cartoes/${x.cart.id}?f=${x.chaveF}` }),
-    };
-  });
+  // na frente da carteira, o que vence primeiro entre os que ainda têm o que pagar
+  const pendente = (x: (typeof infoCartoes)[number]) => !x.pagaF && x.aPagarF > 0.004;
+  const itensCartoes: ItemCartaoMes[] = [...infoCartoes]
+    .sort((a, b) => Number(pendente(b)) - Number(pendente(a)) || a.venceF.localeCompare(b.venceF))
+    .map((x) => {
+      const v = visualDoCartao(x.cart, cartoes, ds.bills);
+      return {
+        id: x.cart.id, nome: x.cart.nome, banco: v.banco.chave === "outro" ? x.cart.banco : v.banco.chave, modelo: v.modelo.nome, bandeira: v.rede, ...(v.final ? { final: v.final } : {}),
+        aPagar: x.pagaF ? x.valorF : x.aPagarF, estado: x.estadoF, fecha: ddmm(x.fechaF), vence: venceTexto(x.venceF), compras: x.fats.get(x.chaveF)?.length ?? 0,
+        rotulo: ehAtual ? (x.pagaF ? "Fatura paga" : "Próxima fatura") : `Fatura de ${monthName(x.chaveF).toLowerCase()}`,
+        ...(x.cart.limite ? (({ livre, passou }) => ({ livre, passou }))(contaDoLimite(x.limiteUsado, x.cart.limite)) : {}),
+        ...(ehAtual ? {} : { href: `/cartoes/${x.cart.id}?f=${x.chaveF}` }),
+      };
+    });
   const nomeCartao = (id: string | null | undefined) => (cartoes.length > 1 ? cartoes.find((x) => x.id === cartaoDaCompra({ cartaoId: id }, cartoes))?.nome ?? "" : "");
 
   // ── Guardado e metas ──
@@ -535,6 +541,9 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
 
   return (
     <SwipeMes prev={href(prev)} next={href(next)}>
+      {/* o topo: o saldo, a carteira de cartões (sempre aberta) e o "Pede atenção". No celular, um embaixo do outro; no
+          iPad em pé, a carteira ao lado do "Pede atenção"; no iPad deitado e no computador, ao lado do saldo */}
+      <div className={`mes-a${cartao ? " com-carteira" : ""}`}>
       <section className={`cab-verde painel-cab ${ehAtual ? "heroi-d" : ""}`} aria-label={nome}>
         {topo}
         {ehAtual ? (
@@ -604,12 +613,20 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
 
       {ehAtual && comeco}
 
-      {ehAtual && <BadgeApp n={contasDoBadge(c, hoje)} />}
+      {/* os cartões: na frente, o que vence primeiro, com a próxima fatura escrita nele */}
+      {cartao && (
+        <div className="mes-a-cart" role="group" aria-label={infoCartoes.length > 1 ? "Cartões" : "Cartão"}>
+          <CartoesMes itens={itensCartoes} />
+          {infoCartoes.filter((x) => datasDoCartaoEstranhas(x.cart)).map((x) => (
+            <Link key={x.cart.id} href={`/cartoes/${x.cart.id}/editar`} className="cx-aviso"><span><b>Confira as datas do {x.cart.nome}</b><small>assim a fatura vence {diasFechaVence(x.cart)} dias depois de fechar; nos bancos são 7 a 10</small></span><IconChevR /></Link>
+          ))}
+        </div>
+      )}
 
       {/* Pede atenção: o que pede uma ação agora (conta vencida, conta do banco no vermelho, perguntas e sugestões), num cartão só */}
       {/* Some sozinho (pelo CSS) quando não há nada: os avisos deste aparelho só são conhecidos depois que a tela abre */}
       {ehAtual && (
-        <>
+        <div className="mes-a-at">
           <h2 className="grupo-tit">Pede atenção</h2>
           <section className="atencao-d" aria-label="Pede atenção">
             {/* primeiro, o que é de configurar: ligar os avisos neste aparelho e o ajuste dos meses */}
@@ -817,8 +834,11 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
               </div>
             ))}
           </section>
-        </>
+        </div>
       )}
+      </div>
+
+      {ehAtual && <BadgeApp n={contasDoBadge(c, hoje)} />}
 
       <h2 className="grupo-tit">{nome}</h2>
       <div className="secoes painel-secoes mes-d">
@@ -864,33 +884,20 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
           </Secao>
         )}
 
-        {/* Cartões */}
-        {(cartao || m.comprasCartao.length > 0) && (
+        {/* Cartão: com cartão cadastrado, a carteira fica no topo; aqui, só o atalho para cadastrar e as compras no cartão */}
+        {!cartao && m.comprasCartao.length > 0 && (
           <Secao
             className="o-5"
             fixaNoPc
             icone={IC.cartao}
             id="mes:cartao"
-            titulo={infoCartoes.length > 1 ? "Cartões" : "Cartão"}
-            sub={
-              infoCartoes.length > 1 ? `${infoCartoes.length} cartões`
-              : cartao ? `fatura ${cartao.estadoF} · vence ${ddmm(cartao.venceF)}`
-              : "sem fechamento e\u00a0vencimento"
-            }
-            valor={<V v={cartao ? infoCartoes.reduce((a, x) => a + (x.pagaF ? x.valorF : x.aPagarF), 0) : m.totalCartao} />}
+            titulo="Cartão"
+            sub={"sem fechamento e\u00a0vencimento"}
+            valor={<V v={m.totalCartao} />}
           >
-            {cartao ? (
-              <>
-                <CartoesMes itens={itensCartoes} />
-                {infoCartoes.filter((x) => datasDoCartaoEstranhas(x.cart)).map((x) => (
-                  <Link key={x.cart.id} href={`/cartoes/${x.cart.id}/editar`} className="sl sl-hit2"><span className="sl-n neg">Confira as datas do {x.cart.nome}<small>assim a fatura vence {diasFechaVence(x.cart)} dias depois de fechar; nos bancos são 7 a 10</small></span><IconChevR /></Link>
-                ))}
-              </>
-            ) : (
-              <Link href="/cartoes/novo" className="sl sl-hit2"><span className="sl-n">Cadastrar o cartão<small>para a fatura se montar sozinha</small></span><IconChevR /></Link>
-            )}
-            {!cartao && m.comprasCartao.length > 0 && <div className="sl-sub">Compras em {nomeMin}</div>}
-            {!cartao && m.comprasCartao.map((b) => (
+            <Link href="/cartoes/novo" className="sl sl-hit2"><span className="sl-n">Cadastrar o cartão<small>para a fatura se montar sozinha</small></span><IconChevR /></Link>
+            <div className="sl-sub">Compras em {nomeMin}</div>
+            {m.comprasCartao.map((b) => (
               <Folha key={b.id} titulo={b.conta} className="sl sl-hit2 com-ic" gatilho={<><MarcaIcon nome={b.conta} cat={b.cat} size={30} /><span className="sl-n">{b.conta} {b.origem === "whatsapp" && <IconWhats />}<small>{[nomeCartao(b.cartaoId), b.dia ? `dia\u00a0${b.dia}` : "no mês", b.parcelas && b.parcelas > 1 ? `em ${b.parcelas}x` : "", faturaDeOutroMes(b)].filter(Boolean).join(" · ")}</small></span><b className="sl-v num"><V v={b.valor} /></b></>}>
                 <BillEdit b={b} cartoes={cartoes} cats={cats} bills={ds.bills} informadas={ds.faturasInformadas} />
               </Folha>
