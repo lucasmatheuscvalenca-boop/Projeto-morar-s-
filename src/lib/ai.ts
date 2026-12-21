@@ -221,7 +221,7 @@ Tipos de ação:
 - gasto: ele gastou dinheiro com algo (já aconteceu). "descricao" é o que foi comprado, curto e com inicial maiúscula (ex.: "Mercado", "Uber", "Almoço"). "no_cartao" é true só se a compra foi no cartão de crédito. "categoria" é a do gasto, pelo que ele é: Alimentação é comida fora (restaurante, lanche, padaria, iFood, delivery), Mercado é supermercado, e assim por diante (null quando não der para saber).
 - pagar_conta: ele pagou uma conta que já existe na lista de contas em aberto. Use em "descricao" o nome exato da conta da lista. "valor" só se ele disse o valor.
 - recebimento: ele recebeu dinheiro, inclusive estorno, reembolso e cashback (dinheiro que voltou para a conta: recebimento com descricao "Estorno (Uber)", "Reembolso (Passagem)", nunca gasto) (um recebimento para cada valor; se ele explicar de que é, a descrição diz: "368 dos ingressos do Lucas" -> "Ingressos (Lucas)"). Em "descricao" use o nome exato do ganho da lista quando algum combinar (ex.: "recebi do Silva" -> "Dr. Silva"); senão, de quem ou do quê recebeu. "valor" null se ele não disse quanto.
-- guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto. "descricao" é o plano onde guardou, se ele disse (ex.: "guardei 500 no morar só" -> "Morar só"); senão null.
+- guardar: ele guardou/poupou/investiu dinheiro. "valor" é quanto. "descricao" é o plano onde guardou, se ele disse (ex.: "guardei 500 no morar só" -> "Morar só"); senão null. Se ele TIROU do que tinha guardado ("tirei 50 da poupança", "resgatei 300 do CDB"), é guardar com "valor" negativo (-50).
 - contrato: ele fechou um contrato novo. "descricao" é o nome do cliente e "valor" o valor do contrato.
 - conta_fixa: ele está CADASTRANDO uma conta que se repete (não pagou agora): conta de todo mês (aluguel, luz, internet, academia, assinatura) ou parcelada (carnê, financiamento, celular em 10x). Comum quando ele cola uma lista, uma conta por linha, às vezes embaixo de "Contas fixas:". "descricao" é o nome curto da conta, "valor" é o valor de CADA mês (se ele disse o total parcelado, divida pelas parcelas), "dia" é o dia do vencimento (null se não disse), "parcelas" é quantas parcelas faltam contando a deste mês (null se é todo mês, sem fim) e "parcela_atual" é qual parcela é a deste mês quando ele disser ("parcela 3 de 10" -> parcelas 10, parcela_atual 3; senão null).
 - ganho_fixo: ele está CADASTRANDO um ganho que entra todo mês (salário, pró-labore, aposentadoria, VR/VA: vale-refeição ou vale-alimentação, inclusive quando vem em dinheiro). VR e VA são sempre ganho (ganho_fixo no cadastro, recebimento quando caiu), nunca conta_fixa nem gasto; "descricao" deles é "VR (vale-refeição)" ou "VA (vale-alimentação)". "descricao" é o nome ("Salário"), "valor" quanto entra por mês e "dia" o dia em que cai (null se não disse). Se ele diz que já recebeu ("recebi o salário"), é recebimento, não ganho_fixo. Ganho parcelado que acaba (alguém paga a ele em parcelas: "fulano me paga os ingressos em 3 parcelas de 368, faltam 2") também é ganho_fixo: "parcelas" é quantas faltam receber contando a próxima e "parcela_atual" é o número da próxima ("a 2ª de 3" -> 2), ou null.
@@ -261,7 +261,7 @@ Tipos de ação:
 Regras:
 - "valor" é um número em reais: "45,90" -> 45.9; "1.500" -> 1500; "1,5 mil" ou "1,5k" -> 1500.
 - "data" no formato AAAA-MM-DD, para gasto e pagar_conta (null quando ele não falou de data: vale hoje). Em conta_fixa e ganho_fixo, "data" é o dia 1 do mês em que começa, quando ele diz que só começa depois ("a partir de dezembro", "começo a receber em dezembro"); senão null.
-- "parcelas": em quantas vezes foi uma compra no cartão ("em 3x" -> 3), ou, em conta_fixa, quantas parcelas faltam; null quando não se aplica.
+- "parcelas": em quantas vezes foi uma compra parcelada ("em 3x" -> 3; o "valor" é o TOTAL da compra: "10x de 300" -> valor 3000, parcelas 10), ou, em conta_fixa, quantas parcelas faltam; null quando não se aplica.
 - "dia_semana": só para conta_fixa que se repete toda semana ("toda segunda tem 89,90 da academia" -> 1); 0 = domingo … 6 = sábado; null nos outros. Nesse caso "valor" é o de cada vez e "dia" fica null.
 - "dia" e "parcela_atual": só para conta_fixa e ganho_fixo ("dia" também para cartao, o fechamento); null nos outros. "vencimento" só para cartao.
 - A pessoa escreve do jeito dela, sem formato: entenda pelo sentido. Uma mensagem pode misturar cadastro, gastos e o cartão; devolva uma ação para cada coisa.
@@ -377,7 +377,7 @@ export async function aiParse(
     const desc = (a.descricao ?? "").trim();
     switch (a.tipo) {
       case "gasto":
-        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.no_cartao && a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}), ...(a.forma ? { forma: a.forma } : {}), ...(a.banco?.trim() ? { banco: nomeBanco(a.banco) } : {}), ...(a.cartao?.trim() ? { cartao: nomeBanco(a.cartao) } : {}) });
+        if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}), ...(a.forma ? { forma: a.forma } : {}), ...(a.banco?.trim() ? { banco: nomeBanco(a.banco) } : {}), ...(a.cartao?.trim() ? { cartao: nomeBanco(a.cartao) } : {}) });
         break;
       case "pagar_conta":
         intents.push({ kind: "pagar", descricao: desc, valor, data });
@@ -386,7 +386,11 @@ export async function aiParse(
         intents.push({ kind: "recebimento", de: desc, valor });
         break;
       case "guardar":
-        if (valor) intents.push(desc ? { kind: "guardar", valor, destino: desc } : { kind: "guardar", valor });
+        if (a.valor != null && Number.isFinite(a.valor) && a.valor !== 0) {
+          // negativo: tirou do guardado
+          const v = Math.round(a.valor * 100) / 100;
+          intents.push(desc ? { kind: "guardar", valor: v, destino: desc } : { kind: "guardar", valor: v });
+        }
         break;
       case "contrato":
         if (valor) intents.push({ kind: "contrato", cliente: desc || "Novo contrato", valor });

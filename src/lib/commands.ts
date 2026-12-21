@@ -13,6 +13,7 @@ import { ADMIN, juntarLeituras, mutate, readDoc, readDocDe, usuarioAtual, type D
 import { bestMatch, cortar, fold, plain } from "./text";
 import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { cartoesDaPista, rotuloCartao } from "./cartoesVisual";
+import { faturaPedida, mesMaisPerto } from "./faturaPedida";
 import { perguntaQualCartao, responderQualCartao } from "./qualCartao";
 import { responderBotaoConta, rotuloDoAviso } from "./zapAvisos";
 import { perguntaAntes } from "./conferir";
@@ -291,6 +292,22 @@ export function hojeTexto(m: MonthView, today: string, aperto: Aperto | null = n
 }
 
 /** Primeiro mês começado no fim: não cobra os 30% e mostra o caminho a partir do mês seguinte. */
+/** "tirei 50 do guardado", "saquei 200 da poupança": sai do guardado e volta para o dinheiro do mês (antes, somava). */
+function tirarDoGuardado(d: Doc, cur: MonthView, valor: number, destino: string | undefined): Step | string {
+  const plano = destino ? bestMatch(destino, d.metas, (m) => m.nome) : null;
+  const tem = r2(cur.guardadoAcumulado);
+  if (tem < 0.005) return `Não tenho nada guardado anotado aqui, então não tirei nada. Se esses ${money(valor)} entraram na sua conta, mande *recebi ${String(valor).replace(".", ",")} da poupança*.`;
+  const tirou = Math.min(valor, tem);
+  const undo = ops.setGuardado(d, cur.key, r2((cur.guardado ?? 0) - tirou));
+  if (plano) {
+    undo.push({ op: "setMetaAtual", id: plano.id, value: plano.atual });
+    plano.atual = Math.max(0, r2(plano.atual - tirou));
+  }
+  const resto = r2(valor - tirou);
+  const aMais = resto > 0.004 ? `\nAqui só havia ${money(tem)} guardados. Se os outros ${money(resto)} entraram na sua conta, mande *recebi ${String(resto).replace(".", ",")} da poupança*.` : "";
+  return { line: `Tirei do guardado: *${money(tirou)}*. Restam ${money(r2(tem - tirou))} guardados${plano ? ` (${money(plano.atual)} no plano ${plano.nome})` : ""}.${aMais}\nSe você gastou esse dinheiro, anote o gasto também.`, undo, month: cur.key };
+}
+
 function caminhoTexto(c: Computed, m: MonthView): string {
   const prox = c.months.find((v) => v.key === addMonths(m.key, 1));
   const mes = monthName(addMonths(m.key, 1)).toLowerCase();
@@ -331,6 +348,8 @@ interface Step {
   recibo?: Recibo;
   /** Compra no cartão sem dizer qual, com mais de um cartão: o id dela, para perguntar "Foi em qual cartão?" */
   qualCartao?: number;
+  /** Só guarda o desfazer, com este nome: a resposta sai sozinha, sem o livre do mês (conferência do saldo, meta de guardar) */
+  quieto?: string;
 }
 
 const ativaNoMes = (r: Recurring, key: string) => contaNoMes(r, key);
@@ -828,6 +847,9 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
     }
     case "saldo": {
       const anterior = d.saldos[d.saldos.length - 1];
+      // "desfazer" logo depois tira esta conferência (antes desfazia o último lançamento, que não tinha nada a ver)
+      const quieto = (line: string): Step => ({ line, undo: [{ op: "setSaldos", value: saldosAntes }], quieto: `a conferência do saldo de ${money(it.valor)}` });
+      const saldosAntes = d.saldos;
       const { resultado: r, registro } = conferirSaldo(d, c, it.valor, mesDoComeco(d));
       if (it.bancos?.length) registro.bancos = it.bancos;
       d.saldos = [...d.saldos, registro].slice(-24);
@@ -843,11 +865,11 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         }
         porBanco += "\n";
       }
-      if (r.primeira) return `${porBanco}Anotei o saldo de *${money(it.valor)}*. Na próxima conferência eu mostro se faltou anotar alguma coisa.`;
+      if (r.primeira) return quieto(`${porBanco}Anotei o saldo de *${money(it.valor)}*. Na próxima conferência eu mostro se faltou anotar alguma coisa.`);
       const dif = r.diferenca ?? 0;
-      if (Math.abs(dif) < 1) return `${porBanco}Bateu: o app esperava ${money(r.esperado ?? 0)} e ${it.bancos?.length ? "os bancos somam" : "o banco mostra"} ${money(it.valor)}. Tudo anotado.`;
+      if (Math.abs(dif) < 1) return quieto(`${porBanco}Bateu: o app esperava ${money(r.esperado ?? 0)} e ${it.bancos?.length ? "os bancos somam" : "o banco mostra"} ${money(it.valor)}. Tudo anotado.`);
       const primeiraVez = d.saldos.length === 1;
-      return `${porBanco}O app esperava *${money(r.esperado ?? 0)}* e ${it.bancos?.length ? "os bancos somam" : "o banco mostra"} *${money(it.valor)}*. Diferença: *${money(dif)}*.${it.bancos?.length && anterior?.bancos?.length ? " O banco que mais mexeu é o primeiro lugar para procurar." : ""}\n\n${dif < 0 ? `Saiu mais do que o anotado: algum gasto${primeiraVez ? " (ou um Pix para alguém)" : ""} ficou de fora, ou um ganho entrou a mais.` : `Entrou mais do que o anotado${primeiraVez ? " (pode ser o que sobrou do mês anterior, ou dinheiro que voltou de uma aplicação e foi anotado como gasto)" : ": costuma ser um Pix que alguém te mandou, um estorno ou reembolso que não foi anotado, ou um gasto anotado duas vezes"}.`} Mande o que faltou, ou *lançar diferença* para eu lançar ${dif < 0 ? "como gasto em Outros" : "como ganho"}.`;
+      return quieto(`${porBanco}O app esperava *${money(r.esperado ?? 0)}* e ${it.bancos?.length ? "os bancos somam" : "o banco mostra"} *${money(it.valor)}*. Diferença: *${money(dif)}*.${it.bancos?.length && anterior?.bancos?.length ? " O banco que mais mexeu é o primeiro lugar para procurar." : ""}\n\n${dif < 0 ? `Saiu mais do que o anotado: algum gasto${primeiraVez ? " (ou um Pix para alguém)" : ""} ficou de fora, ou um ganho entrou a mais.` : `Entrou mais do que o anotado${primeiraVez ? " (pode ser o que sobrou do mês anterior, ou dinheiro que voltou de uma aplicação e foi anotado como gasto)" : ": costuma ser um Pix que alguém te mandou, um estorno ou reembolso que não foi anotado, ou um gasto anotado duas vezes"}.`} Mande o que faltou, ou *lançar diferença* para eu lançar ${dif < 0 ? "como gasto em Outros" : "como ganho"}.`);
     }
     case "repasse":
       return marcarRepasse(d, c, it, today, source);
@@ -961,12 +983,18 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const month = monthKeyOf(it.data);
       // de qual cartão: o nome dito, entre os cartões cadastrados (senão, o principal)
       const cartoes = listaCartoes(d.settings);
-      const noCartao = it.noCartao || it.forma === "credito" || Boolean(it.cartao);
+      // "300 no Inter em 3x": parcelado, sem dizer Pix, débito nem boleto, é no crédito (antes contava os 300 de uma vez)
+      const parcelado = (it.parcelas ?? 0) > 1 && (cartoes.length > 0 || Boolean(it.banco)) && !it.forma;
+      // parcelou e não usa cartão (carnê, crediário): cada parcela no seu mês, e não o total de uma vez neste
+      if ((it.parcelas ?? 0) > 1 && !parcelado && !it.forma && !it.noCartao && !it.cartao && month === cur.key)
+        return execute({ kind: "contaFixa", conta: it.descricao, valor: r2(it.valor / it.parcelas!), dia: null, parcelas: Math.min(48, Math.round(it.parcelas!)) }, d, c, cur, source, today, clt);
+      const noCartao = it.noCartao || it.forma === "credito" || Boolean(it.cartao) || parcelado;
       // "no cartão do Inter", "no Inter no crédito": o nome, o banco ou o modelo de um dos cartões
       const pista = noCartao ? it.cartao ?? it.banco : undefined;
       const achados = pista ? cartoesDaPista(pista, cartoes) : [];
       const cart = achados.length === 1 ? achados[0] : !achados.length && noCartao && it.cartao ? bestMatch(it.cartao, cartoes, (x) => x.nome) : null;
-      const naoAchou = noCartao && it.cartao && !cart && !achados.length && cartoes.length > 0;
+      const cartaoDito = it.cartao ?? (parcelado ? it.banco : undefined);
+      const naoAchou = noCartao && cartaoDito && !cart && !achados.length && cartoes.length > 0;
       // mais de um cartão e não disse qual (ou disse um banco com dois cartões): fica no primeiro e pergunta
       const perguntar = noCartao && !cart && !naoAchou && cartoes.length > 1;
       const catAuto = categorizarCom(it.descricao, d.regrasCategoria);
@@ -997,7 +1025,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         return { line: `Anotado: *${money(it.valor)}* · ${prev.conta} (${cat})${quando}\nEra o gasto previsto${eraDia !== it.data ? ` de ${formatDay(eraDia)}` : ""}${mudou}: marquei como feito, não conta duas vezes.`, undo, month, recibo, ...(perguntar ? { qualCartao: prev.id } : {}) };
       }
       const undo = ops.addBill(d, {
-        month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao, origem: source, parcelas: it.parcelas ?? null,
+        month, conta: it.descricao, tipo: "Variável", dia: parseISO(it.data).d, valor: it.valor, pago: true, noCartao, origem: source, parcelas: noCartao ? it.parcelas ?? null : null,
         ...(catEscolhida ? { categoria: catEscolhida } : {}),
         ...(it.forma || noCartao ? { forma: it.forma ?? "credito" } : {}),
         ...(it.banco ? { banco: it.banco } : {}),
@@ -1008,7 +1036,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const qual = cart ?? cartoes[0];
       const como = noCartao ? (cartoes.length > 1 && !perguntar && qual && qual.nome !== "Cartão" ? ` · cartão ${rotuloCartao(qual, cartoes)}` : " · no cartão") : it.forma ? ` · ${NOME_FORMA[it.forma]}${it.banco ? ` ${it.banco}` : ""}` : it.banco ? ` · ${it.banco}` : "";
       const aviso = naoAchou
-        ? `\nNão achei o cartão ${it.cartao}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${it.cartao} fecha dia 20 e vence dia 27*.`
+        ? `\nNão achei o cartão ${cartaoDito}: ficou no ${cartoes[0].nome}. Para cadastrar: *meu cartão ${cartaoDito} fecha dia 20 e vence dia 27*.`
         : noCartao && !cartoes.length
           ? "\nNo cartão: entra nas contas quando você pagar a fatura (*paguei 650 da fatura*). Se mandar quando ela fecha e vence (*meu cartão fecha dia 5 e vence dia 12*), eu ponho a fatura no mês certo sozinho."
           : noCartao ? "\nNo cartão: entra na fatura, não soma duas vezes."
@@ -1026,12 +1054,21 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         ...mv.recorrentes.filter((r) => !r.pago).map((r) => ({ nome: r.recurring.conta, rec: r })),
         ...mv.avulsas.filter((b) => !b.pago).map((b) => ({ nome: b.conta, bill: b })),
       ];
-      let hit = bestMatch(it.descricao, abertasDe(m), (x) => x.nome);
       // logo depois da virada, "paguei a luz" é a do mês passado que venceu e ficou em aberto (a mais antiga
       // primeiro); a deste mês continua com o aviso dela. A fatura tem o caminho dela, logo abaixo.
-      const pedeFatura = /\b(fatura|cartao|cartoes|credito)\b/.test(fold(it.descricao ?? ""));
-      const passado = pedeFatura && m.avulsas.some((b) => b.fatura) ? undefined : c.months.find((v) => v.key === addMonths(m.key, -1));
-      const vencida = passado && it.descricao ? bestMatch(it.descricao, abertasDe(passado).filter((x) => !x.bill?.fatura), (x) => x.nome) : null;
+      const cartoes = listaCartoes(d.settings);
+      const falaDeFatura = /\b(fatura|faturas|cartao|cartoes|credito)\b/.test(fold(it.descricao ?? ""));
+      // "fatura do Inter" é a do cartão Inter; "fatura da Claro" (e a de um cartão que não está aqui) é outra conta
+      const pedida = falaDeFatura ? faturaPedida(it.descricao ?? "", cartoes) : null;
+      const pedeFatura = pedida != null && !pedida.outra;
+      // "paguei a fatura de novembro": a do mês que a pessoa disse
+      if (pedeFatura && pedida.mes) m = c.months.find((v) => v.key === mesMaisPerto(pedida.mes!, month)) ?? m;
+      const ehFatura = (x: Cand) => Boolean(x.bill?.fatura) || x.rec?.previsaoFatura != null;
+      let hit = pedida?.outra
+        ? bestMatch(pedida.outra, abertasDe(m).filter((x) => !ehFatura(x)), (x) => x.nome)
+        : bestMatch(it.descricao, abertasDe(m).filter((x) => !pedida?.cartoes || ehFatura(x)), (x) => x.nome);
+      const passado = pedeFatura && (pedida.mes || pedida.cartoes || m.avulsas.some((b) => b.fatura)) ? undefined : c.months.find((v) => v.key === addMonths(m.key, -1));
+      const vencida = passado && it.descricao ? bestMatch(pedida?.outra ?? it.descricao, abertasDe(passado).filter((x) => !x.bill?.fatura), (x) => x.nome) : null;
       let doPassado = false;
       if (passado && vencida && (!hit || fold(vencida.nome) === fold(hit.nome))) {
         m = passado;
@@ -1042,28 +1079,30 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const seEraEsta = doPassado ? `\nSe era a deste mês, mande de novo: *paguei ${fold(hit?.nome ?? "").toLowerCase()}*.` : "";
       // "paguei a fatura", "paguei 300 do cartão": é a fatura do cartão que vence no mês (a linha dela é calculada,
       // então o pago vai para faturasPagas; uma conta nova com o valor contaria a fatura duas vezes)
-      const faturas = m.avulsas.filter((b) => b.fatura);
+      const doCartaoDito = (b: { cartaoId?: string | null }) => !pedida?.cartoes || pedida.cartoes.includes(b.cartaoId ?? "principal");
+      const faturas = m.avulsas.filter((b) => b.fatura && doCartaoDito(b));
       // a conta fixa "Cartão de crédito" é só a previsão da fatura: com a fatura de verdade em aberto, quem paga é ela
       // (marcar a previsão deixaria a fatura a pagar e o mês contaria as duas)
       const previsao = hit?.rec?.previsaoFatura != null ? hit.rec : null;
       const daPrevisao = previsao ? new Set(faturasDaPrevisao(datasetOf(d), previsao.recurring.id, m.key)) : null;
       let daProxima = false;
-      if (faturas.length && (daPrevisao ? daPrevisao.size > 0 : pedeFatura && !/\b(fatura|cartao|credito)\b/.test(fold(hit?.nome ?? "")))) {
+      if (faturas.length && (daPrevisao ? daPrevisao.size > 0 : pedeFatura && !/\b(fatura|cartao|credito)\b/.test(fold(hit?.rec ? hit.nome : "")))) {
+        const falta = (b: MonthView["avulsas"][number]) => r2(b.valor - (b.pagoParcial ?? 0));
         const abertasF = faturas.filter((b) => !b.pago && (!daPrevisao || daPrevisao.has(chaveFaturaPaga(m.key, b.cartaoId ?? "principal"))));
         // a deste mês já foi paga: um valor menor que a próxima é adiantamento dela ("adiantei 34 da fatura"); a próxima
         // inteira, só depois que ela fecha (antes disso, "paguei a fatura de 650" é a deste mês mandada de novo)
-        const prox = !abertasF.length ? c.months.find((v) => v.key === addMonths(m.key, 1)) : undefined;
+        const prox = !abertasF.length && !pedida?.mes ? c.months.find((v) => v.key === addMonths(m.key, 1)) : undefined;
         const fechou = (key: string, cartaoId: string) => {
-          const cart = listaCartoes(d.settings).find((x) => x.id === cartaoId);
+          const cart = cartoes.find((x) => x.id === cartaoId);
           if (!cart) return false;
           const pf = parseISO(cart.vencimento > cart.fechamento ? key : addMonths(key, -1));
           return today >= isoDate(pf.y, pf.m, Math.min(cart.fechamento, daysInMonth(pf.y, pf.m)));
         };
         const abertasP = prox
-          ? prox.avulsas.filter((b) => b.fatura && !b.pago && (fechou(prox.key, b.cartaoId ?? "principal") || (it.valor != null && it.valor < r2(b.valor - (b.pagoParcial ?? 0)) - 0.005)))
+          ? prox.avulsas.filter((b) => b.fatura && !b.pago && doCartaoDito(b) && (fechou(prox.key, b.cartaoId ?? "principal") || (it.valor != null && it.valor < falta(b) - 0.005)))
           : [];
         if (!abertasF.length && !abertasP.length) {
-          const aberta = prox?.avulsas.some((b) => b.fatura && !b.pago);
+          const aberta = prox?.avulsas.some((b) => b.fatura && !b.pago && doCartaoDito(b));
           return `A *${faturas[0].conta}* de ${m.label.toLowerCase()} já estava paga.${aberta ? `\nA de ${prox!.label.toLowerCase()} ainda não fechou. Para adiantar uma parte dela, mande, por exemplo: *adiantei 100 da fatura*.` : ""}`;
         }
         const lista = abertasF.length ? abertasF : abertasP;
@@ -1071,7 +1110,16 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
           m = prox;
           daProxima = true;
         }
-        const f = lista.length === 1 ? lista[0] : bestMatch(it.descricao, lista, (b) => b.conta) ?? lista[0];
+        // mais de uma em aberto e a pessoa não disse o cartão: a do valor exato, ou a única que já fechou; senão,
+        // pergunta (antes ia na primeira e a outra ficava a pagar)
+        const noValor = it.valor != null ? lista.filter((b) => Math.abs(falta(b) - it.valor!) < 0.005) : [];
+        const fechadas = lista.filter((b) => fechou(m.key, b.cartaoId ?? "principal"));
+        const f = lista.length === 1 ? lista[0] : noValor.length === 1 ? noValor[0] : it.valor == null && fechadas.length === 1 ? fechadas[0] : null;
+        if (!f) {
+          const nomes = lista.map((b) => `*${b.conta}* (${falta(b) < b.valor - 0.005 ? "faltam " : ""}${money(falta(b))})`);
+          const exemplo = fold(lista[0].conta).replace(/^fatura( do cartao)? /, "");
+          return `Há ${lista.length} faturas em aberto em ${m.label.toLowerCase()}: ${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}. Qual você pagou? Mande com o nome do cartão, por exemplo: *paguei ${it.valor != null ? `${String(it.valor).replace(".", ",")} da` : "a"} fatura do ${exemplo}*.`;
+        }
         hit = { nome: f.conta, bill: f };
       }
       if (hit?.bill?.fatura) {
@@ -1094,10 +1142,24 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         return { line: `Paga: *${f.conta}*${daProxima ? ` de ${m.label.toLowerCase()}` : ""} · ${money(falta)}${jaPago ? ` (o resto; ${money(jaPago)} já tinham sido pagos)` : ""}${dif}`, undo, month: m.key, recibo };
       }
       if (hit?.rec) {
-        const undo = ops.setRecurringPaid(d, hit.rec.recurring.id, m.key, true);
-        const dif = it.valor != null && Math.abs(it.valor - hit.rec.valor) > 0.005 ? `\nO valor cadastrado é ${money(hit.rec.valor)}; para mudar, edite em Contas fixas e parcelas.` : "";
-        const recibo: Recibo = { tipo: "paga", conta: hit.rec.recurring.conta, valor: hit.rec.valor, cat: hit.rec.cat, data: it.data, ...(hit.rec.parcela !== "—" ? { como: `parcela ${hit.rec.parcela}` } : doPassado ? { como: `de ${m.label.toLowerCase()}` } : {}) };
-        return { line: `Paga: *${hit.rec.recurring.conta}*${hit.rec.parcela !== "—" ? ` (${hit.rec.parcela})` : ""}${deQuando} · ${money(hit.rec.valor)}${dif}${seEraEsta}`, undo, month: m.key, recibo };
+        const rec = d.recurring.find((r) => r.id === hit!.rec!.recurring.id);
+        const era = hit.rec.valor;
+        const outroValor = it.valor != null && Math.abs(it.valor - era) > 0.005;
+        // a luz veio 187 em vez de 160: neste mês conta o que foi pago; nos outros continua o cadastrado. Muito longe do
+        // cadastrado pode ser só uma parte ou outra conta: aí o valor fica como está e o app avisa
+        const mudaOmes = outroValor && rec && rec.semana == null && hit.rec.previsaoFatura == null && it.valor! >= era * 0.7 && it.valor! <= era * 2;
+        const undo: UndoOp[] = [];
+        if (mudaOmes) {
+          undo.push({ op: "restoreRecurring", row: { ...rec, ...(rec.valoresMes ? { valoresMes: { ...rec.valoresMes } } : {}) } });
+          rec.valoresMes = { ...rec.valoresMes, [m.key]: it.valor! };
+        }
+        undo.push(...ops.setRecurringPaid(d, hit.rec.recurring.id, m.key, true));
+        const pago = mudaOmes ? it.valor! : era;
+        const dif = !outroValor ? ""
+          : mudaOmes ? `\nO cadastrado é ${money(era)}: em ${m.label.toLowerCase()} fica ${money(pago)}, nos outros meses não muda.`
+          : `\nO valor cadastrado é ${money(era)} e marquei a conta inteira como paga. Se foi só uma parte, mande *desfazer*; se o valor mudou, edite em Contas fixas e parcelas.`;
+        const recibo: Recibo = { tipo: "paga", conta: hit.rec.recurring.conta, valor: pago, cat: hit.rec.cat, data: it.data, ...(hit.rec.parcela !== "—" ? { como: `parcela ${hit.rec.parcela}` } : doPassado ? { como: `de ${m.label.toLowerCase()}` } : {}) };
+        return { line: `Paga: *${hit.rec.recurring.conta}*${hit.rec.parcela !== "—" ? ` (${hit.rec.parcela})` : ""}${deQuando} · ${money(pago)}${dif}${seEraEsta}`, undo, month: m.key, recibo };
       }
       if (hit?.bill) {
         const novoValor = it.valor ?? hit.bill.valor;
@@ -1200,6 +1262,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return `Não achei “${it.de}” nos ganhos de ${cur.label.toLowerCase()}.\n\n${receberTexto(cur)}`;
     }
     case "guardar": {
+      if (it.valor < 0) return tirarDoGuardado(d, cur, -it.valor, it.destino);
       const novo = r2((cur.guardado ?? 0) + it.valor);
       const undo = ops.setGuardado(d, cur.key, novo);
       const plano = it.destino ? bestMatch(it.destino, d.metas, (m) => m.nome) : null;
@@ -1279,7 +1342,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (!(nova >= 0.01) || nova > 0.95) return it.pct != null ? "A meta de guardar vai de 1% a 95% do que entra. Por exemplo: *quero guardar 20% por mês*." : `${conta}Isso passa do que dá para guardar (o máximo é 95% do que entra). Mande um valor menor.`;
       if (Math.abs(nova - antes) < 0.0005) return `${conta}A sua meta de guardar já é *${pct(nova)}* do que entra.`;
       d.settings = { ...d.settings, metaGuardar: nova };
-      return `${conta}Mudei a sua meta de guardar de ${pct(antes)} para *${pct(nova)}* do que entra. O livre dos meses já conta com isso.\nPara voltar: *quero guardar ${String(Math.round(antes * 1000) / 10).replace(".", ",")}% por mês*.`;
+      return { quieto: `a meta de guardar (voltou para ${pct(antes)})`, undo: [{ op: "setMetaGuardar", value: antes }], line: `${conta}Mudei a sua meta de guardar de ${pct(antes)} para *${pct(nova)}* do que entra. O livre dos meses já conta com isso.\nPara voltar: *quero guardar ${String(Math.round(antes * 1000) / 10).replace(".", ",")}% por mês*.` };
     }
     case "resumoHora": {
       if (it.h == null) {
@@ -1353,7 +1416,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
     case "quemDeve":
       return quemMeDeveTexto(d, today);
     case "compromisso": {
-      if (!it.data) return `Para quando? Por exemplo: *${it.tipo === "lembrete" ? `me lembra de ${it.titulo.toLowerCase()} amanhã às 10h` : `marca ${it.titulo.toLowerCase()} dia 15 às 14h`}*.`;
+      const umaVez = it.repete ? " Eu lembro uma vez só: ainda não repito lembretes." : "";
+      if (!it.data) return `Para quando?${umaVez} Por exemplo: *${it.tipo === "lembrete" ? `me lembra de ${it.titulo.toLowerCase()} amanhã às 10h` : `marca ${it.titulo.toLowerCase()} dia 15 às 14h`}*.`;
       if (it.data < today) return `Esse dia já passou (${it.data.slice(8, 10)}/${it.data.slice(5, 7)}). Para quando é?`;
       const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
       const c = adicionarCompromisso(d, { titulo: it.titulo, data: it.data, hora: it.hora, tipo: it.tipo });
@@ -1363,7 +1427,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const linha = it.tipo === "lembrete"
         ? `Combinado: te lembro de *${c.titulo}* ${quando}${c.hora ? "" : " (de manhã)"}.${saiQuando ? ` ${saiQuando}` : ""}`
         : `Marquei na sua agenda: *${c.titulo}* · ${quando}. Te lembro 2 dias antes, na véspera e no dia${c.hora ? ", de manhã e cerca de 1 hora antes" : ""}.`;
-      return { line: `${linha} Também aparece na Agenda e no seu calendário.`, undo: [{ op: "setCompromissos", value: antes }] };
+      return { line: `${linha} Também aparece na Agenda e no seu calendário.${umaVez}`, undo: [{ op: "setCompromissos", value: antes }] };
     }
     case "verAgenda":
       return agendaTexto(d, today, it.data);
@@ -1664,7 +1728,12 @@ function resumoDaLista(itens: Intent[], today: string): string {
   ].join("\n\n");
 }
 
-/** Palavras que pedem o Claude: data, cartão, parcelas, correção, mais de uma coisa. */
+/**
+ * Palavras que pedem o Claude: data, cartão, parcelas, correção, mais de uma coisa; e as que mostram que o número não é
+ * um gasto de hoje: outro mês ("aluguel de janeiro 1500"), dinheiro que entra ("freela 300", "décimo", "depósito"), que
+ * fica guardado ("poupança 200", "CDB 500"), limite e meta ("limite mercado 500"), fatura, banco ou saldo ("Nubank 500").
+ */
+const NAO_E_GASTO_SIMPLES = /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|amanha|agora|nov[oa]|aumentou|subiu|baixou|passou|limite|teto|meta|orcamento|freela\w*|frila\w*|bico|bonus|premio|renda|extra|venda|vendas|vendi|restituicao|decimo|comiss\w*|salario|adiantamento|deposit\w*|resgat\w*|poupanca|poup\w*|reserv\w*|guard\w*|invest\w*|aplic\w*|cdb|tesouro|acoes|cofrinho|caixinha|fatura\w*|saldo|sobra\w*|tenho|errei|corrij\w*|troc[ao]u?|alter\w*|devo|deve\w*|preciso|falta\w*|transfer\w*|saquei|saque|tirei|retirei|peguei|nubank|itau|inter|bradesco|caixa|santander|c6|picpay|neon|next|sicoob|sicredi|btg|xp|pagbank|banco|conta|vale|vt|ferias|pensao)\b|^foi\b/;
 const PEDE_CLAUDE = /\b(cartao|credito|parcel\w*|vezes|ontem|anteontem|dia|semana|domingo|segunda|terca|quarta|quinta|sexta|sabado|mes|nao|fixa|fixo|todo|toda|recebi|guardei|pix|devolv\w*|reembols\w*|emprest\w*|divid\w*|metade|corrig\w*|apag\w*|mud\w*|tira\w*|era|errad\w*|faltou|sobrou)\b/;
 const VALOR = "(r\\$\\s*)?\\d{1,5}([.,]\\d{1,2})?";
 const GASTO_SIMPLES = new RegExp(`^(gastei\\s+)?${VALOR}\\s+(no |na |em |de |com )?[a-z ]{2,25}$|^[a-z ]{2,25}\\s+${VALOR}$`);
@@ -1680,6 +1749,7 @@ export function mensagemSimples(text: string, pre: Intent[]): boolean {
   if (i.kind === "ajuda") return true;
   if (i.kind === "consulta") return t.length <= 30;
   if (PEDE_CLAUDE.test(t)) return false;
+  if (i.kind === "gasto" && NAO_E_GASTO_SIMPLES.test(t)) return false;
   if (i.kind === "gasto") return !i.noCartao && !i.parcelas && GASTO_SIMPLES.test(t);
   if (i.kind === "pagar") return i.valor == null && /^paguei (a |o )?[a-z ]{2,25}$/.test(t);
   return false;
@@ -2074,7 +2144,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const pre = opts.anexo || extratoColado ? [] : parseMessage(text, today);
   if (opts.intents) intents = opts.intents;
-  else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || pre[0].kind === "compromisso" || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
+  else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || (pre[0].kind === "compromisso" && (pre[0].data != null || !/\d/.test(pre[0].titulo))) || (pre[0].kind === "guardar" && pre[0].valor < 0) || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "explicar" || pre[0].kind === "contaAvulsa" || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // "quarta vou gastar 200 no mercado" (e vários de uma vez): gasto previsto, o leitor próprio já resolve
   else if (pre.length > 0 && pre.every((i) => i.kind === "gastoPrevisto")) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
@@ -2446,6 +2516,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const semQualCartao: number[] = [];
     let posCadastro = -1;
     let touched: string | undefined;
+    let mudou = false;
+    const quietos: string[] = [];
     // a mesma lista mandada de novo (ou o mesmo gasto tocado duas vezes) não anota em dobro
     const jaAnotado = (it: Extract<Intent, { kind: "gasto" }>, recente = false) =>
       d.bills.some((b) => b.month === monthKeyOf(it.data) && b.dia === parseISO(it.data).d && Math.abs(b.valor - it.valor) < 0.006 && b.noCartao === it.noCartao &&
@@ -2473,6 +2545,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         if (r.recibo) recibos.push(r.recibo);
         if (r.qualCartao != null) semQualCartao.push(r.qualCartao);
         undo.push(...r.undo);
+        if (r.quieto) quietos.push(r.quieto);
+        else if (r.undo.length) mudou = true;
         touched = r.month ?? touched;
       }
     }
@@ -2486,14 +2560,14 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // "Foi em qual cartão?" (não na aproximação: ela já pergunta se está certo, com os botões dela)
     const qual = semQualCartao.length && !opts.aproximacao ? perguntaQualCartao(d, semQualCartao) : null;
     if (qual) d.perguntaCartao = { ids: semQualCartao, em: new Date().toISOString() };
-    if (undo.length) ops.log(d, opts.source, lines.map(plain).join(" | "), undo);
+    if (undo.length) ops.log(d, opts.source, mudou ? lines.map(plain).join(" | ") : quietos.join(" e "), undo);
     // o Desfazer do cartão da conversa desfaz este registro (se ele ainda for o último)
-    const acao = undo.length ? d.actions[d.actions.length - 1]?.id : undefined;
+    const acao = mudou ? d.actions[d.actions.length - 1]?.id : undefined;
     const dsf = datasetOf(d);
     const cf = computeAll(dsf, today);
     const fm = cf.months.find((v) => v.key === (touched ?? monthKeyOf(today))) ?? cf.overview.atual ?? undefined;
     const aperto = fm ? apertoDoMes(cf, fm, d, today) : null;
-    return { lines, changed: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, acao, qual };
+    return { lines, changed: mudou, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, acao, qual };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind));

@@ -21,7 +21,7 @@ export async function confereSenha(senha: string, reg: { salt: string; hash: str
   return calc.length === esperado.length && timingSafeEqual(calc, esperado);
 }
 
-export const normalizaLogin = (s: string) => s.trim().toLowerCase();
+export const normalizaLogin = (s: string) => s.slice(0, 80).trim().toLowerCase();
 
 /** A pessoa que esse login (usuário ou WhatsApp, em qualquer formato) abre. */
 async function acharPeloLogin(login: string): Promise<Usuario | undefined> {
@@ -75,6 +75,8 @@ export async function definirSenha(id: string, senha: string): Promise<number | 
 }
 
 export async function definirAtivo(id: string, ativo: boolean): Promise<void> {
+  // quem renova sozinho para de ser cobrado: sem acesso não pode continuar pagando (se o Asaas não responder, fica anotado)
+  if (!ativo) await pararRenovacao(id, "desativada");
   await mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === id);
     if (!u || u.ativo === ativo) return;
@@ -83,16 +85,22 @@ export async function definirAtivo(id: string, ativo: boolean): Promise<void> {
   });
 }
 
+/** Cancela a renovação automática no Asaas antes de a conta sair do ar. */
+async function pararRenovacao(id: string, como: "apagada" | "desativada"): Promise<void> {
+  const u = ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.id === id);
+  if (!u?.acesso?.assinatura) return;
+  const { cancelarRenovacao } = await import("./asaas");
+  const r = await cancelarRenovacao(id).catch(() => ({ erro: "sem resposta" }));
+  if (!("erro" in r)) return;
+  await (await import("./erros")).registrarErro(`asaas: cancelar assinatura de conta ${como}`, new Error(`a conta foi ${como}, mas a renovação automática não foi cancelada; cancele a assinatura no Asaas`));
+}
+
 /** Apaga a pessoa e os dados dela, para sempre. */
 export async function apagarUsuario(id: string): Promise<void> {
   const u = ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.id === id);
   if (!u) return;
-  // renova sozinho no cartão: para de cobrar antes de a conta sumir (se o Asaas não responder, fica anotado para cancelar à mão)
-  if (u.acesso?.assinatura) {
-    const { cancelarRenovacao } = await import("./asaas");
-    const r = await cancelarRenovacao(id).catch(() => ({ erro: "sem resposta" }));
-    if ("erro" in r) await (await import("./erros")).registrarErro("asaas: cancelar assinatura de conta apagada", new Error("a conta foi apagada, mas a renovação no cartão não foi cancelada; cancele a assinatura no Asaas"));
-  }
+  // renova sozinho: para de cobrar antes de a conta sumir (se o Asaas não responder, fica anotado para cancelar à mão)
+  await pararRenovacao(id, "apagada");
   await mutateDe(ADMIN, (d) => {
     d.usuarios = (d.usuarios ?? []).filter((x) => x.id !== id);
     // a vaga do cupom volta para quem deu

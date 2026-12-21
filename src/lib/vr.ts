@@ -11,7 +11,7 @@ import { fold } from "./text";
 const COMECA = /^(vr|va|vale[\s-]*(refeicao|refeicoes|alimentacao)|auxilio[\s-]*(refeicao|alimentacao))\b/;
 
 const contasVr = (d: Doc) => d.recurring.filter((r) => nomeBeneficio(r.conta) && !r.fim);
-const gastosVr = (d: Doc) => d.bills.filter((b) => !b.noCartao && COMECA.test(fold(b.conta)));
+const gastosVr = (d: Doc) => d.bills.filter((b) => !b.noCartao && b.forma !== "vr" && COMECA.test(fold(b.conta)));
 
 /** Tem VR como conta fixa ou como gasto? */
 export const temVrErrado = (d: Doc) => contasVr(d).length > 0 || gastosVr(d).length > 0;

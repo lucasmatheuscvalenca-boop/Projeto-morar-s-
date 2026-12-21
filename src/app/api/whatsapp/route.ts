@@ -29,6 +29,8 @@ async function getWa(req: NextRequest) {
 }
 
 async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: string | undefined) {
+  // um "👍" numa mensagem do banqueiro e os avisos do próprio WhatsApp (trocou de número) não pedem resposta
+  if (msg.type === "reaction" || msg.type === "system") return;
   // A Meta pode reenviar o mesmo webhook: cada mensagem é processada uma vez só
   const nova = await mutate((d) => {
     if (d.waSeen.includes(msg.id)) return false;
@@ -37,7 +39,8 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     if (msg.from && msg.userId && d.whatsapp.userId !== msg.userId) d.whatsapp.userId = msg.userId;
     // a janela de 24 horas conta de quando a pessoa mandou (a Meta pode entregar atrasado)
     const mandou = msg.enviadaEm ? Math.min(Date.now(), msg.enviadaEm.getTime()) : Date.now();
-    d.whatsapp.ultimaEntrada = new Date(mandou).toISOString();
+    // e uma atrasada não faz a janela voltar no tempo
+    d.whatsapp.ultimaEntrada = new Date(Math.max(mandou, Date.parse(d.whatsapp.ultimaEntrada ?? "") || 0)).toISOString();
     return true;
   });
   if (!nova) return;
@@ -93,7 +96,9 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     await mandarResposta(cfg, to, r);
     if (r.changed) {
       const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
-      await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });
+      await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" })
+        // já foi anotado e respondido: a notificação que falha não pode virar "não consegui anotar"
+        .catch((e) => registrarErro("whatsapp: notificação do que foi anotado", e));
     }
   } catch (e) {
     await registrarErro("whatsapp: processar a mensagem", e);

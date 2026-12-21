@@ -249,8 +249,10 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
 
   // 2) Contas vencendo hoje ou amanhã, ou vencidas
   if (m && usados("conta") < 2) {
+    // a pessoa tocou em "Amanhã" no aviso desta conta: hoje ela não aparece mais
+    const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > hoje);
     const urgente = abertas
-      .filter((a) => a.data <= addDays(hoje, 1))
+      .filter((a) => a.data <= addDays(hoje, 1) && !adiada(a.ref))
       .sort((a, b) => a.data.localeCompare(b.data))[0];
     if (urgente) {
       const quando = urgente.previsto

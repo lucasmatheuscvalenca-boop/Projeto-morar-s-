@@ -133,7 +133,8 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
   // véspera; antes, o das 5h prometia "te lembro de novo no dia" e não lembrava
   const cedo = c.hora != null && minutos(c.hora) <= PRIMEIRA_RODADA_MIN + 10;
   if (c.data === addDays(hoje, 1) && cedo && agoraMin >= CEDO_VESPERA_MIN && !ja(kD))
-    out.push({ chaves: [kV, kD, kA], titulo: `Amanhã cedo: ${c.titulo}`, corpo: `Às ${horaBonita(c.hora!)}. De madrugada eu não mando avisos, então este é o último.` });
+    // a chave do dia vem primeiro: é a que diz se este aviso já saiu (a da véspera já foi usada às 18h)
+    out.push({ chaves: [kD, kV, kA], titulo: `Amanhã cedo: ${c.titulo}`, corpo: `Às ${horaBonita(c.hora!)}. De madrugada eu não mando avisos, então este é o último.` });
   else if (c.data === addDays(hoje, 1) && agoraMin >= VESPERA_MIN && !ja(kV))
     out.push({ chaves: [kV], titulo: `Amanhã: ${c.titulo}`, corpo: `${Quando}. ${cedo ? "Te lembro de novo hoje às 21h." : "Te lembro de novo no dia."}` });
   if (c.data === hoje) {

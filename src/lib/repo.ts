@@ -468,6 +468,9 @@ export const ops = {
       case "setFaturaInformada":
         ops.setFaturaInformada(d, op.chave, op.valor);
         return;
+      case "setMetaGuardar":
+        d.settings = { ...d.settings, metaGuardar: op.value };
+        return;
       case "setSaldos": {
         d.saldos = op.value;
         return;
