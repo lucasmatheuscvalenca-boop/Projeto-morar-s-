@@ -116,9 +116,9 @@ function FormAnual({ r, cats, mesHoje }: { r?: Recurring; cats?: CatsDaPessoa; m
   );
 }
 
-function LinhaAnual({ x, cats, mesHoje, banco }: { x: ContaDoAno<Recurring>; cats: CatsDaPessoa; mesHoje: string; banco?: string | null }) {
+function LinhaAnual({ x, cats, mesHoje, banco, paga }: { x: ContaDoAno<Recurring>; cats: CatsDaPessoa; mesHoje: string; banco?: string | null; paga: boolean }) {
   const { r, mes, faltam, guardarAteLa } = x;
-  const quando = faltam === 0 ? "é este mês" : faltam === 1 ? "mês que vem" : `faltam ${faltam} meses`;
+  const quando = paga ? "já paga" : faltam === 0 ? "é este mês" : faltam === 1 ? "mês que vem" : `faltam ${faltam} meses`;
   const partes = [`${curto(mes)}${r.dia ? ` dia ${r.dia}` : ""}`, quando];
   return (
     <details className="cf-l ativa">
@@ -130,7 +130,7 @@ function LinhaAnual({ x, cats, mesHoje, banco }: { x: ContaDoAno<Recurring>; cat
         </span>
         <span className="cf-v">
           <M v={r.valor} />
-          {faltam > 1 && <small>guarde <M v={guardarAteLa} />/mês</small>}
+          {faltam > 1 && !paga && <small>guarde <M v={guardarAteLa} />/mês</small>}
         </span>
       </summary>
       <FormAnual r={r} cats={cats} mesHoje={mesHoje} />
@@ -246,8 +246,8 @@ export default async function Contas() {
           <b>Anote uma vez e a conta entra sozinha todo mês</b>
           <p>Serve para o que se repete, como aluguel, luz e internet, e para as compras parceladas, com o mês em que cada uma acaba. Elas já entram no que dá para gastar e na Agenda.</p>
           <ul className="cf-exemplos" aria-label="Exemplos">
-            <li><span><b>Aluguel</b><small>exemplo · todo mês · vence dia 10</small></span><span className="num">R$ 1.300,00</span></li>
-            <li><span><b>Celular</b><small>exemplo · 10 parcelas · acaba em set/27</small></span><span className="num">R$ 189,00</span></li>
+            <li><span><b>Aluguel</b><small>exemplo · todo mês · vence dia 10</small></span><span className="num">R$ 1.300,00</span></li>
+            <li><span><b>Celular</b><small>exemplo · 10 parcelas · acaba em set/27</small></span><span className="num">R$ 189,00</span></li>
           </ul>
           <details className="cf-nova primeira">
             <summary><span className="btn primary">Adicionar a primeira conta</span></summary>
@@ -345,7 +345,7 @@ export default async function Contas() {
                 <>
                   <h2 className="cf-h"><span>Uma vez por ano</span><span className="num"><M v={totalAno} /></span></h2>
                   <p className="cf-ano-guardar">Separando <b className="num"><M v={totalAno / 12} /></b> por mês, o ano todo fica coberto.</p>
-                  <div className="cf-rows">{anuais.map((x) => <LinhaAnual key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>
+                  <div className="cf-rows">{anuais.map((x) => <LinhaAnual key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} paga={ds.recurringPaid.some((p) => p.recurringId === x.r.id && p.month === x.mes && p.pago)} />)}</div>
                 </>
               )}
               {assinaturas.lista.length > 0 && (

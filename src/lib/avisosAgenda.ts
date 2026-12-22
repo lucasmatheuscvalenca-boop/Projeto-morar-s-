@@ -5,7 +5,7 @@ import { avisosDevidos, comAvisoPerto } from "./compromissos";
 import { hourIn, TIMEZONE, todayISO } from "./dates";
 import { registrarErro } from "./erros";
 import { pushAll } from "./push";
-import { mutate, readDoc, trimTail } from "./store";
+import { mutate, readDoc, trimTail, comEnviado } from "./store";
 import { avisoNoZap } from "./zapAvisos";
 import { avisoPng } from "./cartaoZap";
 
@@ -23,7 +23,7 @@ export async function rodarAvisosAgenda(opts: { hoje?: string; agoraMin?: number
     // a primeira chave é a do próprio aviso (as outras só calam avisos que ele substitui)
     const novos = avisos.filter((a) => !d.sent.includes(a.chaves[0]));
     if (!novos.length) return [];
-    d.sent = trimTail([...d.sent, ...novos.flatMap((a) => a.chaves)], 500);
+    d.sent = comEnviado(d.sent, ...novos.flatMap((a) => a.chaves));
     d.conversa = trimTail([...d.conversa, ...novos.map((a) => ({ de: "banqueiro" as const, texto: `${a.titulo}. ${a.corpo}`, at: agora, via: "app" as const }))], 120);
     return novos;
   });

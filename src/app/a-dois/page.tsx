@@ -68,7 +68,7 @@ function MetadeCasa({ v, sozinha, meuPix }: { v: VisaoCasa; sozinha: boolean; me
         <div className="pn-convite-corpo">
           <b className="t">Tudo acertado</b>
           <p>Aqui entra só o que é de vocês dois: mercado, luz, aluguel. Cada um anota o que pagou e o app mostra quem deve quanto.</p>
-          <p className="ex">Por exemplo: Mercado, R$ 240, você pagou, meio a meio. {Nome(v.outro)} fica devendo R$ 120.</p>
+          <p className="ex">Por exemplo: Mercado, R$ 240, você pagou, meio a meio. {Nome(v.outro)} fica devendo R$ 120.</p>
           <Folha titulo="Anotar uma conta da casa" className="btn primary" gatilho="Anotar a primeira conta"><AnotarCasa outro={outro} /></Folha>
         </div>
       </section>

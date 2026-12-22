@@ -344,6 +344,30 @@ export const ops = {
     return undo;
   },
 
+  /**
+   * O ganho fixo mudou (valor, nome, dia), saiu ou é novo: os meses seguintes que já estavam montados acompanham, como
+   * aconteceria se ainda não estivessem (antes, o salário novo de dezembro não chegava em janeiro). Só o que está
+   * pendente e igual ao de antes muda. `antes`: null quando é novo; `depois`: null quando saiu.
+   */
+  fixoAdiante(d: Doc, antes: Income | null, depois: Income | null, hoje = todayISO()): UndoOp[] {
+    const base = antes ?? depois;
+    if (!base || !fixoDeTodoMes(base) || (depois && !fixoDeTodoMes(depois)) || base.month < monthKeyOf(hoje)) return [];
+    const nome = (x: Pick<Income, "descricao">) => fold(x.descricao).trim();
+    const undo: UndoOp[] = [];
+    for (const { key } of d.months.filter((m) => m.key > base.month)) {
+      const la = d.incomes.filter((x) => x.month === key && fixoDeTodoMes(x));
+      if (!antes) {
+        if (!la.some((x) => nome(x) === nome(depois!))) undo.push(...ops.addIncome(d, { ...depois!, month: key, status: "Pendente", valorRecebido: null, obs: null }));
+        continue;
+      }
+      const igual = la.find((x) => x.status === "Pendente" && nome(x) === nome(antes) && (x.ganhoManual ?? 0) === (antes.ganhoManual ?? 0) && (x.valorSistema ?? 0) === (antes.valorSistema ?? 0));
+      if (!igual) continue;
+      if (!depois) undo.push(...ops.deleteIncome(d, igual.id));
+      else undo.push(...ops.updateIncome(d, igual.id, { descricao: depois.descricao, ganhoManual: depois.ganhoManual, valorSistema: depois.valorSistema, ...(depois.dia !== undefined ? { dia: depois.dia } : {}) }));
+    }
+    return undo;
+  },
+
   updateIncome(d: Doc, id: number, patch: Partial<Omit<Income, "id">>): UndoOp[] {
     const i = byId(d.incomes, id);
     if (i < 0) return [];

@@ -377,8 +377,9 @@ test("#10 lembretes tarde da noite: 23h50 sai na última rodada, meia-noite e 0h
 test("#12 \"uber 20 2/1\" escrito em 31/12 é de 2/1/2027, não de janeiro passado", async () => {
   const { parseMessage } = await import("../src/lib/parser");
   assert.deepEqual(parseMessage("uber 20 2/1", "2026-12-31"), [{ kind: "gasto", valor: 20, descricao: "Uber", data: "2027-01-02", noCartao: false }]);
-  // as de sempre continuam: a data que passou há pouco é deste ano; a que ainda vem, do ano passado
+  // as de sempre continuam: a data que passou há pouco é deste ano
   assert.equal((parseMessage("uber 20 31/12", "2027-01-01")[0] as { data: string }).data, "2026-12-31");
   assert.equal((parseMessage("uber 20 5/12", "2026-12-08")[0] as { data: string }).data, "2026-12-05");
-  assert.equal((parseMessage("uber 20 20/12", "2026-12-08")[0] as { data: string }).data, "2025-12-20");
+  // 22/12: a data deste mês que ainda vem é uma conta a vencer (antes virava um gasto de um ano atrás, que sumia)
+  assert.deepEqual(parseMessage("uber 20 20/12", "2026-12-08"), [{ kind: "gastoPrevisto", valor: 20, descricao: "Uber", data: "2026-12-20" }]);
 });

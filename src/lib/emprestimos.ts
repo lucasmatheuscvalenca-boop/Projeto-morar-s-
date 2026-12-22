@@ -32,7 +32,8 @@ export function acharEmprestimo(d: ComEmprestimos, pessoa: string): Emprestimo |
 
 export function emprestar(d: ComEmprestimos, pessoa: string, valor: number, data: string, vence: string | null): Emprestimo {
   const id = Math.max(0, ...(d.emprestimos ?? []).map((e) => e.id)) + 1;
-  const e: Emprestimo = { id, pessoa: pessoa.slice(0, 40), valor: r2(valor), data, devolvido: 0, ...(vence ? { vence } : {}) };
+  // "emprestei 100 pro joão": o nome aparece com letra maiúscula
+  const e: Emprestimo = { id, pessoa: pessoa.slice(0, 40).replace(/^\p{Ll}/u, (l) => l.toUpperCase()), valor: r2(valor), data, devolvido: 0, ...(vence ? { vence } : {}) };
   d.emprestimos = [...(d.emprestimos ?? []), e].slice(-200);
   return e;
 }
@@ -55,5 +56,5 @@ export function quemMeDeveTexto(d: ComEmprestimos, hoje: string): string {
   const xs = abertos(d).sort((a, b) => (a.vence ?? "9").localeCompare(b.vence ?? "9"));
   if (!xs.length) return "Ninguém te deve nada agora. Para anotar: *emprestei 200 pra Ana, ela devolve dia 20*.";
   const total = r2(xs.reduce((a, e) => a + emAberto(e), 0));
-  return `*Quem te deve: ${money(total)}*\n${xs.map((e) => linhaEmprestimo(e, hoje)).join("\n")}\n\nQuando voltar: *a ${xs[0].pessoa} me devolveu ${String(emAberto(xs[0])).replace(".", ",")}*.`;
+  return `*Quem te deve: ${money(total)}*\n${xs.map((e) => linhaEmprestimo(e, hoje)).join("\n")}\n\nQuando voltar: *${xs[0].pessoa} me devolveu ${String(emAberto(xs[0])).replace(".", ",")}*.`;
 }

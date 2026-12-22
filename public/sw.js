@@ -42,6 +42,18 @@ async function inteira(r) {
   return new Response(corpo, { status: r.status, statusText: r.statusText, headers: h });
 }
 
+/**
+ * Cada versão nova traz arquivos com outro nome, e os velhos ficavam no aparelho para sempre. Passando de 300, saem
+ * os mais antigos, menos os que a última tela guardada (a que abre sem internet) ainda usa.
+ */
+async function enxugar(c) {
+  const velhos = (await c.keys()).filter((r) => new URL(r.url).pathname.startsWith("/_next/static/"));
+  if (velhos.length <= 300) return;
+  const tela = await c.match("/");
+  const html = tela ? await tela.text() : "";
+  await Promise.all(velhos.slice(0, velhos.length - 200).filter((r) => !html.includes(new URL(r.url).pathname)).map((r) => c.delete(r)));
+}
+
 /** Número no ícone (contas de hoje e amanhã), quando o aparelho deixa. */
 function badge(n) {
   const nav = self.navigator;
@@ -149,7 +161,7 @@ self.addEventListener("fetch", (event) => {
         const hit = await c.match(req);
         if (hit) return hit;
         const r = await fetch(req);
-        if (r.ok) c.put(req, r.clone());
+        if (r.ok) event.waitUntil(c.put(req, r.clone()).then(() => enxugar(c)).catch(() => {}));
         return r;
       }),
     );

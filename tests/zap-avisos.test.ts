@@ -36,7 +36,7 @@ async function comZap<R>(fn: (enviados: Enviado[], meta: { uploadFalha: boolean 
     enviados.push({
       to: String(b.to),
       tipo: String(b.type),
-      texto: b.text?.body ?? b.interactive?.body?.text ?? b.image?.caption ?? "",
+      texto: String(b.text?.body ?? b.interactive?.body?.text ?? b.image?.caption ?? "").replace(/\u00a0/g, " "), // o "R$" vai preso ao número
       ids: (b.interactive?.action?.buttons ?? []).map((x: { reply: { id: string } }) => x.reply.id),
     });
     return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 });

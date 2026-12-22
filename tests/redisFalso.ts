@@ -36,7 +36,7 @@ export function ligarRedisFalso(): RedisFalso {
         return { result: "OK" };
       }
       case "DEL":
-        return { result: dados.delete(a[0]) ? 1 : 0 };
+        return { result: a.filter((k) => dados.delete(k)).length };
       case "INCRBY": {
         const n = Number(dados.get(a[0]) ?? 0) + Number(a[1]);
         dados.set(a[0], String(n));

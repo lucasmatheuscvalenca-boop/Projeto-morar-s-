@@ -4,12 +4,12 @@
 // No WhatsApp vai só com a janela de 24 horas aberta (uma vez); no celular chega uma notificação (uma vez).
 import { retroPng } from "./cartaoZap";
 import { hourIn, monthName, todayISO } from "./dates";
-import { computeResumo, type Computed, type Settings } from "./finance";
+import { computeResumo, type Computed, type MonthView, type Settings } from "./finance";
 import { contaNova } from "./lembretes";
 import { money } from "./money";
 import { pushAll } from "./push";
 import { getComputed } from "./repo";
-import { mutate, readDoc, trimTail } from "./store";
+import { mutate, readDoc, comEnviado } from "./store";
 import { avisoNoZap, janelaAberta } from "./zapAvisos";
 
 export interface RetroDados {
@@ -27,6 +27,14 @@ export interface RetroDados {
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
+/** O que caiu de verdade: sem o que ficou a receber e sem a sobra que só passou de um mês para o outro. */
+export const entrouNoMes = (m: Pick<MonthView, "incomes">): number => r2(m.incomes.filter((i) => !i.jaNaConta).reduce((a, i) => a + i.recebido, 0));
+function entrouNoAno(ms: MonthView[]): number {
+  const caiu = r2(ms.reduce((a, m) => a + entrouNoMes(m), 0));
+  // quem nunca marca o que recebeu: vale o que foi anotado como ganho
+  return caiu > 0.004 ? caiu : r2(ms.reduce((a, m) => a + m.incomes.filter((i) => !i.auto && !i.jaNaConta).reduce((t, i) => t + i.ganho, 0), 0));
+}
+
 /** O ano de quem está usando. Null com menos de 2 meses anotados: ainda não tem ano para contar. */
 export function dadosRetro(c: Computed, s: Settings, ano: number): RetroDados | null {
   const doAno = c.months.filter((m) => m.key.startsWith(`${ano}-`));
@@ -38,7 +46,7 @@ export function dadosRetro(c: Computed, s: Settings, ano: number): RetroDados | 
   return {
     ano,
     meses: linhas.length,
-    entrou: r2(linhas.reduce((a, l) => a + l.ganhos - l.saldoRepassado, 0)),
+    entrou: entrouNoAno(doAno.filter((m) => linhas.some((l) => l.key === m.key))),
     saiu: r2(linhas.reduce((a, l) => a + l.contas, 0)),
     guardado: r2(linhas.reduce((a, l) => a + l.guardado, 0)),
     cats: [...cats.entries()].filter(([, v]) => v > 0.004).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([cat, valor]) => ({ cat, valor: r2(valor) })),
@@ -80,6 +88,10 @@ export async function rodarRetro(opts: { hoje?: string; hora?: number; simular?:
   const kPush = `retro:push:${ano}`;
   if (doc.sent.includes(kZap) && doc.sent.includes(kPush)) return "já mandado";
   if (contaNova(doc)) return "conta nova";
+  // nada a mandar agora (já foi na notificação e a janela do WhatsApp está fechada): não refaz a conta do ano a cada rodada
+  const daPush = !doc.sent.includes(kPush) && Boolean(doc.push?.length);
+  const doZap = !doc.sent.includes(kZap) && Boolean(doc.whatsapp?.waId) && janelaAberta(doc);
+  if (!opts.simular && !daPush && !doZap) return "não foi agora";
   const r = await retroDeHoje(ano, hoje);
   if (!r) return "menos de 2 meses anotados";
   if (opts.simular) return "simulação (nada enviado)";
@@ -87,7 +99,7 @@ export async function rodarRetro(opts: { hoje?: string; hora?: number; simular?:
   const pegar = (k: string) =>
     mutate((d) => {
       if (d.sent.includes(k)) return false;
-      d.sent = trimTail([...d.sent, k], 500);
+      d.sent = comEnviado(d.sent, k);
       return true;
     });
   const soltar = (k: string) =>

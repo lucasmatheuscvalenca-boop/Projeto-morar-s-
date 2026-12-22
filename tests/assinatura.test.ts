@@ -245,19 +245,21 @@ describe("mensal que renova sozinho no cartão", () => {
     const id = await assinante(L, "Dora Devolve", "chk_rec_8", true);
     await L.anotarAssinatura({ id: "sub_8", checkoutSession: "chk_rec_8" }, HOJE);
     await L.pagamentoDaAssinatura({ id: "pay_8a", subscription: "sub_8", dueDate: HOJE }, HOJE);
-    await L.pagamentoDaAssinatura({ id: "pay_8b", subscription: "sub_8", dueDate: "2027-01-16" }, "2027-01-16");
+    // (a devolução tira exatamente os dias que aquele pagamento somou: volta para o "até" de antes dele)
     const antes = (await pessoa(L, id)).acesso!.ate!;
+    await L.pagamentoDaAssinatura({ id: "pay_8b", subscription: "sub_8", dueDate: "2027-01-16" }, "2027-01-16");
+    assert.ok((await pessoa(L, id)).acesso!.ate! > antes);
     pedidos.length = 0;
     asaas = () => ({ json: { deleted: true } });
     const r = await L.devolucaoDaAssinatura("sub_8", "pay_8b", "2027-01-17");
     assert.deepEqual({ mexeu: r.mexeu, cancelou: r.cancelou }, { mexeu: true, cancelou: true });
     assert.ok(pedidos.some((p) => p.metodo === "DELETE" && p.url.endsWith("/subscriptions/sub_8")), "a renovação é cancelada no Asaas");
     let eu = await pessoa(L, id);
-    assert.equal(eu.acesso?.ate, L_addDays(antes, -30));
+    assert.equal(eu.acesso?.ate, antes);
     assert.equal(eu.acesso?.assinatura, undefined);
     // o mesmo aviso de devolução repetido não tira outro mês
     assert.equal((await L.devolucaoDaAssinatura("sub_8", "pay_8b", "2027-01-17")).mexeu, false);
-    assert.equal((await pessoa(L, id)).acesso?.ate, L_addDays(antes, -30));
+    assert.equal((await pessoa(L, id)).acesso?.ate, antes);
     // o cancelamento falhou no Asaas e veio mais uma cobrança: quem pagou tem acesso
     assert.equal((await L.pagamentoDaAssinatura({ id: "pay_8c", subscription: "sub_8", dueDate: "2027-02-16" }, "2027-02-16")).tipo, "renovacao");
     eu = await pessoa(L, id);

@@ -12,7 +12,13 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
-  const uid = await donoDoCalendario(decodeURIComponent(token).replace(/\.ics$/i, ""));
+  let link = token;
+  try {
+    link = decodeURIComponent(token);
+  } catch {
+    // endereço quebrado ("%E0%A4%A"): não é de ninguém
+  }
+  const uid = await donoDoCalendario(link.replace(/\.ics$/i, ""));
   if (!uid) return new NextResponse("Calendário não encontrado. Gere um novo link em Ajustes → Calendário.", { status: 404 });
   const ics = await comUsuario(uid, async () => {
     const hoje = todayISO();

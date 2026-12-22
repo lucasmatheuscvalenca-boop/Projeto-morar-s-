@@ -43,7 +43,7 @@ const lista = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, 
 /** "todo dia", "toda segunda e quarta", "de segunda a sexta", "todo dia 10", "a cada 15 dias", "todo ano, 5/3". */
 export function repeticaoTexto(r: Repeticao): string {
   if (r.a === "dia") return r.n <= 1 ? "todo dia" : `a cada ${r.n} dias`;
-  if (r.a === "mes") return `todo dia ${r.dia}`;
+  if (r.a === "mes") return r.dia === 31 ? "todo último dia do mês" : `todo dia ${r.dia}`;
   if (r.a === "ano") return `todo ano, ${r.dia}/${r.mes}`;
   const dias = [...new Set(r.dias)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
   if (dias.length === 7) return "todo dia";
@@ -61,7 +61,7 @@ export function regraDoCalendario(r: Repeticao): string {
 }
 
 /** O que falta para saber quando repetir: o dia da semana, o dia do mês, ou os horários ("de 8 em 8 horas"). */
-export type FaltaRepeticao = "semana" | "mes" | "ano" | "horas";
+export type FaltaRepeticao = "semana" | "mes" | "ano" | "horas" | "util";
 
 export interface RepeticaoLida {
   /** pronta, ou null quando depende da data que a pessoa disser (ou do que falta) */
@@ -93,7 +93,10 @@ export function lerRepeticao(t: string): RepeticaoLida | null {
   }
   if ((m = t.match(/\bdia sim,? (?:e )?(?:outro|dia) nao\b/))) return pronto(m, { a: "dia", n: 2 });
   if ((m = t.match(/\bquinzenal(?:mente)?\b/))) return pronto(m, { a: "dia", n: 15 });
-  if ((m = t.match(/\b(?:toda semana )?de segunda(?:[- ]feira)? (?:a|ate) sexta(?:[- ]feira)?\b|\b(?:todos? (?:os )?|nos |em |todo )?dias? (?:de semana|util|uteis)\b/))) return pronto(m, { a: "semana", dias: [1, 2, 3, 4, 5] });
+  // "todo quinto dia útil": não é de segunda a sexta (antes lembrava todo dia da semana)
+  if ((m = t.match(/\b(?:n?o |todo )*(?:\d{1,2}(?:o|º|°)?|primeiro|segundo|terceiro|quarto|quinto|sexto|setimo|oitavo|nono|decimo|ultimo) dia util\b(?: (?:do|de cada|de todo) mes)?/))) return pronto(m, null, "util");
+  if ((m = t.match(/\b(?:n?o |todo )*ultimo dia (?:do|de cada|de todo) mes\b/)) && /\b(todo|cada)\b/.test(m[0])) return pronto(m, { a: "mes", dia: 31 });
+  if ((m = t.match(/\b(?:toda semana )?(?:de )?segunda(?:[- ]feira)? (?:a|ate|as) sexta(?:[- ]feira)?\b|\b(?:todos? (?:os )?|nos |em |todo )?dias? (?:de semana|util|uteis)\b/))) return pronto(m, { a: "semana", dias: [1, 2, 3, 4, 5] });
   if ((m = t.match(/\btodos? (?:os )?(?:fim|fins|final|finais) de semana\b/))) return pronto(m, { a: "semana", dias: [6] });
   // "todo dia 10", "todo mês no dia 10", "dia 10 de cada mês" (antes do "todo dia")
   m = t.match(/\b(?:todo dia|tod[oa]s? (?:os )?(?:mes|meses),? ?(?:n?o )?dia|mensalmente,? (?:n?o )?dia) (\d{1,2})(?! ?(?:h\b|:|\/|horas))(?: (?:de (?:todo|cada)|do) mes)?\b/)
@@ -120,7 +123,7 @@ export function lerRepeticao(t: string): RepeticaoLida | null {
 /** Com a data dita na mesma frase, "toda semana", "todo mês" e "todo ano" viram regra. */
 export function completarRepeticao(l: RepeticaoLida, data: string | null): Repeticao | null {
   if (l.regra) return l.regra;
-  if (!data || !l.pede || l.pede === "horas") return null;
+  if (!data || !l.pede || l.pede === "horas" || l.pede === "util") return null;
   const { m, d } = parseISO(data);
   return l.pede === "semana" ? { a: "semana", dias: [diaSemana(data)] } : l.pede === "mes" ? { a: "mes", dia: d } : { a: "ano", mes: m, dia: d };
 }

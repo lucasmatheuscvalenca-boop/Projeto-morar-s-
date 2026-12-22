@@ -101,12 +101,15 @@ export function plain(s: string): string {
   return s.replace(/[*_~]/g, "");
 }
 
+/** "R$ 42,00" nunca se parte em duas linhas: o "R$" fica preso ao número. */
+export const prendeReal = (t: string): string => t.replace(/R\$ (?=-?\d)/g, "R$\u00a0");
+
 /**
  * Para texto que quebra linha (cartões do WhatsApp e do app): o "R$" fica colado no número e as duas últimas
  * palavras ficam juntas, para nenhuma palavra ficar sozinha na última linha.
  */
 export function semPalavraSozinha(t: string): string {
-  const s = t.replace(/R\$ /g, "R$\u00a0");
+  const s = prendeReal(t);
   const i = s.lastIndexOf(" ");
   if (i <= 0) return s;
   const fim = s.slice(i + 1);

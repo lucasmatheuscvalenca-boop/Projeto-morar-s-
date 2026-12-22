@@ -144,6 +144,8 @@ export interface Cobranca {
   pagamentos?: string[];
   /** As cobranças da assinatura já devolvidas (cada devolução tira o período uma vez só). */
   devolvidos?: string[];
+  /** Quantos dias o último pagamento desta página somou no acesso (a devolução tira os mesmos). */
+  somou?: number;
 }
 
 /** Um pedido de suporte (só no documento do administrador). A pessoa só vê os dela. */
@@ -775,7 +777,9 @@ function redisDriver(uid: string): Driver {
     },
     async apagar() {
       lidoDoRedis.delete(uid);
-      await redis([["DEL", K]]);
+      // as cópias diárias saem junto (ficam 120 dias com o nome do dia); antes, sobravam no banco depois de apagar a conta
+      const dia = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+      await redis([["DEL", K, ...Array.from({ length: 123 }, (_, i) => `mb:copia:${uid}:${dia(i - 1)}`)]]);
     },
   };
 }
@@ -1139,7 +1143,14 @@ export async function mutate<T>(fn: (doc: Doc) => T | Promise<T>): Promise<T> {
       if (situacao(u, todayISO()) !== "liberado") {
         // pode ter acabado de pagar ou de ser liberado: confere a lista de agora antes de barrar
         const agora = (await listarUsuarios(true)).find((x) => x.id === uid);
-        if (agora?.acesso && situacao(agora, todayISO()) !== "liberado") throw new Error(ACESSO_PARADO);
+        if (agora?.acesso && situacao(agora, todayISO()) !== "liberado") {
+          // com o app aberto na hora em que o acesso venceu: vai para a tela do acesso, não para a de erro
+          if (!contexto.getStore()) {
+            const { redirect } = await import("next/navigation");
+            redirect("/acesso");
+          }
+          throw new Error(ACESSO_PARADO);
+        }
       }
     }
   }
@@ -1166,7 +1177,10 @@ export async function mutateDe<T>(uid: string, fn: (doc: Doc) => T | Promise<T>)
     }
     // os dados iniciais (variável DADOS_INICIAIS) são só do administrador
     if (!r.text && uid === ADMIN) doc = (await seedIfEmpty(null)) ?? doc;
+    const antes = r.text ? JSON.stringify(doc) : null;
     const out = await fn(doc);
+    // nada mudou ("o aviso já foi", "a mensagem já chegou"): não grava de novo o documento inteiro
+    if (antes != null && JSON.stringify(doc) === antes) return out;
     doc.rev = (doc.rev ?? 0) + 1;
     const text = JSON.stringify(doc);
     try {
@@ -1209,13 +1223,18 @@ export async function backupDoc(name: string, comCopiaFora = false): Promise<Cop
   if (!r.text) return "sem-lugar";
   if (d.backup) await d.backup(name, r.text);
   if (!comCopiaFora || d.name !== "redis" || !temBlob()) return "sem-lugar";
+  // (com AbortSignal.timeout o armazenamento da Vercel não entendia a desistência e insistia 10 vezes: travava a rotina do dia)
+  const desistir = new AbortController();
+  const relogio = setTimeout(() => desistir.abort(), 8000);
   try {
     const { put } = await import("@vercel/blob");
-    await put(`controle/backups/${nomeBackup(uid, name)}.json`, r.text, { access: "private", contentType: "application/json", allowOverwrite: true, ttlDays: 60, abortSignal: AbortSignal.timeout(8000) });
+    await put(`controle/backups/${nomeBackup(uid, name)}.json`, r.text, { access: "private", contentType: "application/json", allowOverwrite: true, ttlDays: 60, abortSignal: desistir.signal });
     return "feita";
   } catch (e) {
     console.error("[cópia fora do banco]", e instanceof Error ? `${e.name}: ${e.message}` : e);
     return "falhou";
+  } finally {
+    clearTimeout(relogio);
   }
 }
 
@@ -1226,4 +1245,33 @@ export function nextId(doc: Doc, k: keyof Doc["seq"]): number {
 
 export function trimTail<T>(arr: T[], max: number): T[] {
   return arr.length > max ? arr.slice(arr.length - max) : arr;
+}
+
+/** Marcas de avisos de todo dia: depois de 45 dias não servem mais. As outras (um marco, um mês, uma conta) ficam. */
+const MARCA_DO_DIA = /^(?:lembrete|lembtipo|adiado|ritmo|semacesso|acessoparado|ligarzap):/;
+
+/**
+ * Anota os avisos que saíram. Guardar só os últimos 500 fazia um aviso antigo ("faltam 60 dias para o IPVA") sair de novo
+ * semanas depois, empurrado pelas marcas de todo dia: agora saem primeiro as do dia a dia que já passaram.
+ */
+export function comEnviado(sent: string[], ...novas: string[]): string[] {
+  const lista = [...sent, ...novas];
+  if (lista.length <= 500) return lista;
+  const corte = new Date(Date.now() - 45 * 86_400_000).toISOString().slice(0, 10);
+  const velha = (k: string) => {
+    if (!MARCA_DO_DIA.test(k)) return false;
+    const dia = k.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+    return Boolean(dia && dia < corte);
+  };
+  return trimTail(lista.filter((k) => !velha(k)), 2000);
+}
+
+/** Faz uma tarefa para cada item, de `n` em `n` ao mesmo tempo, com os resultados na ordem da lista. */
+export async function emLotes<T, R>(lista: T[], n: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(lista.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, lista.length) }, async () => {
+    for (let k = i++; k < lista.length; k = i++) out[k] = await fn(lista[k], k);
+  }));
+  return out;
 }

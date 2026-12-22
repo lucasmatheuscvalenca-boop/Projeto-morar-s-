@@ -23,12 +23,12 @@ const REGRAS: [Categoria, RegExp][] = [
   ["Fatura do cartão", /\b(cartao de credito|fatura|cartao)\b/],
   // supermercado com "pão" ou "açúcar" no nome antes de Alimentação
   ["Mercado", /\b(pao de acucar|companhia brasileira de distribuicao|cbd|extra hiper|atacadao|assai|carrefour|bompreco|nordestao|hiper|supermercados?)\b/],
-  ["Saúde", /\b(plano de saude|farmacia|drogaria|remedios?|medic[oa]s?|consultas?|exames?|dentista|hospital|clinica|academia|otica|oculos|psicolog[oa]|terapia|fisioterapia)\b/],
+  ["Saúde", /\b(plano de saude|farmacias?|farmasia|famacia|drogaria|remedios?|medic[oa]s?|consultas?|exames?|dentista|hospital|clinica|academia|otica|oculos|psicolog[oa]|terapia|fisioterapia)\b/],
   ["Compras", /\b(mercado livre|shopee|amazon|magalu|shein|aliexpress)\b/],
-  ["Alimentação", /\b(almoco|janta|jantar|lanches?|cafe|cafezinho|restaurante|ifood|delivery|pizza|hamburguer|burguer|comida|marmita|sorvete|acai|padaria|pao|salgado|quentinha|japa|japones|sushi|temaki|churrasco|churrascaria|espetinho|pastel|coxinha|tapioca|cuscuz|bolo|doces?|chocolate|refri|refrigerante|suco|agua de coco|mc ?donalds|mequi|bk|burger king|subway|habibs|outback|bobs|giraffas|cachorro quente|hot ?dog|pipoca|petisco|tira ?gosto|boteco|almocei|jantei|lanchei|cafe da manha|rappi|lanchonete|pizzaria|hamburgueria|cafeteria|confeitaria|bistro|food|delivery)\b/],
-  ["Mercado", /\b(mercado|supermercado|feira|hortifruti|sacolao|acougue|atacadao|assai|carrefour|atacarejo|compras do mes)\b/],
+  ["Alimentação", /\b(almoco|almosso|almoso|ifod|ifud|aifood|lanxe|restorante|restaurantes|piza|pizzas|pizzaria|janta|jantar|lanches?|cafe|cafezinho|restaurante|ifood|delivery|pizza|hamburguer|burguer|comida|marmita|sorvete|acai|padaria|pao|salgado|quentinha|japa|japones|sushi|temaki|churrasco|churrascaria|espetinho|pastel|coxinha|tapioca|cuscuz|bolo|doces?|chocolate|refri|refrigerante|suco|agua de coco|mc ?donalds|mequi|bk|burger king|subway|habibs|outback|bobs|giraffas|cachorro quente|hot ?dog|pipoca|petisco|tira ?gosto|boteco|almocei|jantei|lanchei|cafe da manha|rappi|lanchonete|pizzaria|hamburgueria|cafeteria|confeitaria|bistro|food|delivery)\b/],
+  ["Mercado", /\b(leite|ovos|arroz|feijao|frango|queijo|frutas?|verduras?|legumes?|macarrao|papel higienico|detergente|produtos? de limpeza|mercado|mercados|mercadu|mercdo|mecado|supermecado|mercadinho|mercearia|supermercado|feira|hortifruti|sacolao|acougue|atacadao|assai|carrefour|atacarejo|compras do mes)\b/],
   ["Compras", /\b(roupas?|tenis|sapatos?|camisas?|calca|loja|shopping|presentes?|eletronicos?|computador|notebook|fone|perfume|maquiagem)\b/],
-  ["Transporte", /\b(uber|99|99 ?pop|taxi|corrida|onibus|metro|brt|vem|gasolina|combustivel|etanol|alcool|posto|abasteci|abastecer|estacionamento|pedagio|oficina|mecanico|ipva|seguro do carro|moto|lavagem|lava ?jato)\b/],
+  ["Transporte", /\b(uber|99|99 ?pop|taxi|corrida|onibus|metro|brt|vem|gasolina|gazolina|gasosa|combustivel|etanol|alcool|posto|abasteci|abastecer|flanelinha|borracharia|borracheiro|bilhete unico|(?:conserto|revisao|troca de oleo|pneus?) d[oa] (?:carro|moto)|estacionamento|pedagio|oficina|mecanico|ipva|seguro do carro|moto|lavagem|lava ?jato)\b/],
   ["Cuidados pessoais", /\b(cabelo|cabeleireir[oa]|barbearia|barbeiro|barba|salao|manicure|unhas?|estetica|depilacao|sobrancelha|skin ?care|cosmeticos?)\b/],
   ["Viagem", /\b(passage(?:m|ns)|hotel|hospedagem|airbnb|viagem|aeroporto|pousada)\b/],
   ["Casa", /\b(aluguel|condominio|luz|energia|celpe|agua|compesa|gas|iptu|casa|moveis|movel|reforma|faxina|diarista|lavanderia|geladeira|fogao|microondas|maquina de lavar|eletrodomesticos?|colchao|cama|sofa)\b/],
@@ -125,6 +125,8 @@ export function visualDe(cat: string | null | undefined): { cor: string; icone: 
   return { cor: CORES_PROPRIAS[h % CORES_PROPRIAS.length], icone: "", letra: nome.charAt(0).toUpperCase() };
 }
 
+const MARCAS = /^(?:o |a )?(ifood|rappi|ze delivery|uber|uber eats|99|99 ?pop|99 ?food|indrive|netflix|spotify|disney|hbo|max|globoplay|prime video|deezer|icloud|shopee|amazon|shein|magalu|mercado livre|aliexpress|temu|mc ?donalds|bk|burger king|subway|habibs|outback|bobs|giraffas|atacadao|assai|carrefour|airbnb)$/;
+
 /**
  * De que a pessoa fala em "quanto gastei com X": a categoria com esse nome; senão, os gastos com X no nome
  * (null: "mercado livre", "casamento", "uber" não viram Mercado, Casa e Transporte); senão, a categoria que
@@ -141,6 +143,8 @@ export function categoriaDaPergunta(
   const exata = todas.find((c) => fold(c) === f);
   if (exata) return exata;
   if (nomesDosGastos.some((n) => fold(n).includes(f))) return null;
+  // "quanto gastei com ifood?" sem nenhum iFood anotado: não é a categoria inteira (respondia com a padaria)
+  if (MARCAS.test(f)) return null;
   const comeco = f.length >= 4 ? todas.find((c) => fold(c).startsWith(f)) : undefined;
   if (comeco) return comeco;
   const auto = categorizarCom(filtro, d?.regrasCategoria);

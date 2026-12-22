@@ -74,7 +74,7 @@ export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Com
     }
     for (const i of m.incomes) {
       if (i.auto || i.falta < 0.005 || i.dia == null) continue;
-      out.push({ uid: `ganho-${i.id}`, data: dataDo(i.dia), titulo: `Cai: ${i.descricao} · ${money(i.falta)}`, descricao: "Ganho a receber · Meu Banqueiro", aviso: false });
+      out.push({ uid: i.id < 0 ? `ganho-${m.key}${i.id}` : `ganho-${i.id}`, data: dataDo(i.dia), titulo: `Cai: ${i.descricao} · ${money(i.falta)}`, descricao: "Ganho a receber · Meu Banqueiro", aviso: false });
     }
   }
   // compromissos: aviso na véspera e uma hora antes; lembretes: na hora

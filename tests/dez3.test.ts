@@ -51,13 +51,14 @@ test("Saldo até o fim do mês: uma viagem no dia 2 não vira um ritmo de centen
     const { livre } = livreDoMes(m);
     // livre = 6800 − 1500 − 1230 − 30% de 6800 (2040) = 2030; 28 dias depois de hoje
     assert.equal(livre, 2030);
-    assert.equal(p.porDia, 72.5);
+    // o valor por dia é o mesmo do resto do app: conta com hoje (2030 em 29 dias)
+    assert.equal(p.porDia, 70);
     // termina com o saldo de hoje + o que entra − o que vence − o livre gasto: 500 + 6800 − 1500 − 2030
     assert.equal(p.fim.saldo, 3770);
     assert.equal(p.negativoEm, null);
     assert.ok(p.dias.at(-1)!.eventos.some((e) => e.nome === "Freela (sem data)" && e.valor === 800));
     const r = await runText("como fica meu saldo até o fim do mês?", { source: "app", today: T });
-    assert.match(r.reply, /Gastando só o livre \(R\$\s?72,50 por dia\), termina o mês com \*R\$\s?3\.770,00\*/);
+    assert.match(r.reply, /Gastando só o livre \(R\$\s?70,00 por dia\), termina o mês com \*R\$\s?3\.770,00\*/);
   });
 });
 

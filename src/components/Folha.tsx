@@ -1,9 +1,11 @@
 "use client";
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 /**
  * Folha que sobe de baixo. O gatilho é a própria linha da tabela; o conteúdo
  * (formulários com server actions) vem pronto do servidor. Fecha ao salvar.
+ * O conteúdo só é montado no primeiro toque: com 100 lançamentos eram 100 formulários escondidos pesando na tela.
  */
 export function Folha({
   titulo,
@@ -22,9 +24,15 @@ export function Folha({
   classeFolha?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [montada, setMontada] = useState(false);
+  const abrir = () => {
+    // já com o conteúdo dentro, para a altura da animação sair certa
+    if (!montada) flushSync(() => setMontada(true));
+    ref.current?.showModal();
+  };
   return (
     <>
-      <button type="button" className={className} onClick={() => ref.current?.showModal()} aria-label={rotulo}>
+      <button type="button" className={className} onClick={abrir} aria-label={rotulo}>
         {gatilho}
       </button>
       <dialog
@@ -48,7 +56,7 @@ export function Folha({
               ×
             </button>
           </div>
-          {children}
+          {montada && children}
         </div>
       </dialog>
     </>

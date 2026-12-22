@@ -11,6 +11,7 @@
 //  - SOZINHA: a última linha de um bloco ficou com um pedaço de 1 ou 2 letras (o "8" de "dia 8" descendo sozinho)
 //  - PALAVRA: a última linha de um texto de 3 palavras ou mais ficou com uma palavra só (o "dia ›" do convite, 19/12)
 //  - CODIGO: pedaço de código aparecendo na tela ("cai na\u00a0conta", "undefined", "NaN", "[object Object]", 20/12)
+//  - SEPARADO: "R$" no fim de uma linha e o número na outra (22/12)
 // Devolve uma lista de achados { tipo, a, b?, detalhe }.
 module.exports = function colisoes(seletorRaiz) {
   const achados = [];
@@ -46,14 +47,17 @@ module.exports = function colisoes(seletorRaiz) {
   const cortes = (el, so) => {
     let r = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     // a folha aberta (dialog) fica por cima de tudo: as caixas em volta dela no código não cortam o que está dentro
+    // dentro de um carrossel (rola para o lado), a caixa escondida em volta dele não corta: a pessoa arrasta e vê
+    let rolaX = false;
     for (let e = el, parar = false; e && e !== document.documentElement && !parar; parar = e.tagName === 'DIALOG', e = e.parentElement) {
       const cs = getComputedStyle(e);
       const ox = so ? /hidden|clip/.test(cs.overflowX) : cs.overflowX !== 'visible', oy = so ? /hidden|clip/.test(cs.overflowY) : cs.overflowY !== 'visible';
       if (ox || oy) {
         const q = e.getBoundingClientRect();
-        if (ox) { r.l = Math.max(r.l, q.left); r.r = Math.min(r.r, q.right); }
+        if (ox && !rolaX) { r.l = Math.max(r.l, q.left); r.r = Math.min(r.r, q.right); }
         if (oy) { r.t = Math.max(r.t, q.top); r.b = Math.min(r.b, q.bottom); }
       }
+      if (so && /auto|scroll/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 1) rolaX = true;
     }
     return r;
   };
@@ -137,10 +141,16 @@ module.exports = function colisoes(seletorRaiz) {
         }
       }
     }
+    // SEPARADO: "R$" numa linha e o número na outra (regra do Lucas; 22/12, no site e nos balões)
+    for (const k of n.textContent.matchAll(/R\$\s\d/g)) {
+      const r4 = document.createRange(); r4.setStart(n, k.index); r4.setEnd(n, k.index + 2); const a4 = r4.getBoundingClientRect();
+      r4.setStart(n, k.index + 3); r4.setEnd(n, k.index + 4); const b4 = r4.getBoundingClientRect();
+      if (a4.width && b4.width && b4.top > a4.bottom - 2) { achados.push({ tipo: 'SEPARADO', a: `${nome(el)} "${n.textContent.slice(Math.max(0, k.index - 20), k.index + 14).trim()}"`, detalhe: 'R$ numa linha e o número na outra', onde: onde(R(a4), R(b4)) }); break; }
+    }
     // CORTADO: texto que passa da caixa e é escondido sem reticências (perde o fim do número)
     const larg = Math.max(...rs.map((q) => q.right)), ini = Math.min(...rs.map((q) => q.left));
     const cs2 = cortes(el, true);
-    if ((larg > cs2.r + 1.5 || ini < cs2.l - 1.5) && cs.textOverflow !== 'ellipsis' && /\d/.test(txt)) {
+    if ((larg > cs2.r + 1.5 || ini < cs2.l - 1.5) && cs.textOverflow !== 'ellipsis' && /[\d\p{L}]/u.test(txt) && parseFloat(cs.fontSize) > 0) {
       let pai = el; while (pai && getComputedStyle(pai).textOverflow !== 'ellipsis' && pai !== document.body) pai = pai.parentElement;
       if (!pai || pai === document.body) achados.push({ tipo: 'CORTADO', a: `${nome(el)} "${txt.slice(0, 30)}"`, detalhe: `passa ${Math.round(Math.max(larg - cs2.r, cs2.l - ini))}px`, onde: onde(...rs.map(R)) });
     }

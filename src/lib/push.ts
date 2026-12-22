@@ -43,9 +43,26 @@ export async function saveSubscription(s: Subscription, userAgent: string | null
     await mutate((d) => {
       d.push = d.push.filter((p) => p.endpoint !== s.endpoint);
       d.push.push({ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, userAgent, createdAt: new Date().toISOString() });
+      // aparelhos demais: ficam os mais novos
+      d.push = d.push.slice(-MAX_APARELHOS);
     });
+    // só na primeira vez: a cada abertura do app, isto lia o documento de todas as pessoas à toa
+    await tirarDasOutrasContas(s.endpoint, dono);
   }
-  await tirarDasOutrasContas(s.endpoint, dono);
+}
+
+/** Quantos aparelhos cada pessoa guarda (celular, iPad, computador e os que ela trocou). */
+const MAX_APARELHOS = 10;
+
+/** O endereço de aviso que o navegador deu é de verdade? (só https, sem endereço de dentro da rede) */
+export function enderecoDeAviso(endpoint: unknown): endpoint is string {
+  if (typeof endpoint !== "string" || endpoint.length > 1000) return false;
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && !u.username && !u.port && u.hostname.includes(".") && !/^[\d.]+$|^\[|\.(?:local|internal|localhost|lan|home)$/i.test(u.hostname);
+  } catch {
+    return false;
+  }
 }
 
 async function tirarDasOutrasContas(endpoint: string, dono: string): Promise<void> {

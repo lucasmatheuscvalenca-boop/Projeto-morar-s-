@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { todayISO } from "@/lib/dates";
 import { situacao } from "@/lib/acesso";
 import { rodarCobrancaDoComeco, rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
-import { ADMIN, comUsuario, juntarLeituras, listarUsuarios } from "@/lib/store";
+import { ADMIN, comUsuario, emLotes, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
 import { pushAll } from "@/lib/push";
@@ -65,19 +65,17 @@ async function handle(req: NextRequest) {
       void registrarErro("foto do WhatsApp", e);
     }
   }
-  const rs = [];
   const agenda: string[] = [];
-  const resumos: ResultadoResumo[] = [];
   const comecos: string[] = [];
   const horaOk = Number.isFinite(hora) ? hora : undefined;
-  for (const uid of pessoas) {
+  // 5 pessoas de cada vez (uma por uma não caberia nos 60 segundos da rodada com muita gente)
+  const feitas = await emLotes(pessoas, 5, async (uid): Promise<{ resumo: ResultadoResumo; r?: ResultadoLembrete }> => {
     // o fechamento da semana (na sexta); o erro de uma pessoa não pode parar o das outras
     const resumo = await comUsuario(uid, () => juntarLeituras(() => rodarResumoZap({ hoje, hora: horaOk, simular, forcar }))).catch((e) => {
       void registrarErro("fechamento da semana", e);
       return { enviado: false, motivo: "erro (anotado nos erros do app)" } as ResultadoResumo;
     });
-    resumos.push(resumo);
-    if (forcar) continue;
+    if (forcar) return { resumo };
     // em janeiro, a retrospectiva do ano que acabou (uma vez)
     await comUsuario(uid, () => juntarLeituras(() => rodarRetro({ hoje, hora: horaOk, simular }))).catch((e) => void registrarErro("retrospectiva do ano", e));
     // quem chega: o aviso do passo que falta (dias 1, 2, 4 e 7), antes do lembrete comum (que fica sem a janela)
@@ -90,20 +88,21 @@ async function handle(req: NextRequest) {
       if (cb?.enviado) comecos.push(cb.enviado);
     }
     // os lembretes e avisos vão só no celular
-    rs.push(
-      await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular }))).catch((e) => {
-        void registrarErro("lembretes: rodar", e);
-        const erro: ResultadoLembrete = { hoje: hoje ?? "", hora: Number.isFinite(hora) ? (hora as number) : -1, janela: null, janelasHoje: [], atualizacoes: 0, enviado: null, aparelhos: 0, motivo: "erro (anotado nos erros do app)" };
-        return erro;
-      }),
-    );
+    const r = await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular }))).catch((e) => {
+      void registrarErro("lembretes: rodar", e);
+      const erro: ResultadoLembrete = { hoje: hoje ?? "", hora: Number.isFinite(hora) ? (hora as number) : -1, janela: null, janelasHoje: [], atualizacoes: 0, enviado: null, aparelhos: 0, motivo: "erro (anotado nos erros do app)" };
+      return erro;
+    });
     // compromissos e lembretes pedidos na conversa (independem das janelas de 2 horas)
     const a = await comUsuario(uid, () => juntarLeituras(() => rodarAvisosAgenda({ hoje, agoraMin: Number.isFinite(hora) ? (hora as number) * 60 + 5 : undefined, simular }))).catch((e) => {
       void registrarErro("agenda: avisos", e);
       return [] as string[];
     });
     agenda.push(...a);
-  }
+    return { resumo, r };
+  });
+  const resumos = feitas.map((f) => f.resumo);
+  const rs = feitas.flatMap((f) => (f.r ? [f.r] : []));
   // (só se sabe quantos resumos foram, nunca o texto: a resposta aparece no registro do GitHub)
   const res = resumos.map((x) => ({ enviado: x.enviado, via: x.via ?? null, motivo: x.motivo }));
   if (forcar) return NextResponse.json({ resumos: res });

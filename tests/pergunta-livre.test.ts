@@ -138,7 +138,7 @@ test("as perguntas de sempre continuam iguais", async () => {
   assert.equal(kind("gastei 50 no mercado"), "gasto");
   assert.equal(kind("recebi 900 da Ana"), "recebimento");
   assert.equal(kind("paguei a luz"), "pagar");
-  assert.equal(kind("quando vence a luz?"), "consulta");
+  assert.equal(kind("quando vence a luz?"), "contaStatus");
   assert.equal(kind("posso gastar 200 num jantar?"), "possoGastar");
 });
 

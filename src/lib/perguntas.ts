@@ -160,10 +160,14 @@ export function porForma(c: Computed, key: string, filtro: string, settings: Par
     xs = todos.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id);
     rotulo = `no cartão ${cart.nome}`;
   } else {
-    xs = todos.filter((b) => b.banco && fold(b.banco) === fold(valor));
-    rotulo = `pelo ${valor}`;
+    // "no Nubank": o que foi pago por ele e as compras no cartão dele
+    const cartoes = listaCartoes(settings);
+    const doBanco = cartoes.filter((x) => fold(x.nome).includes(fold(valor)) || (x.banco && fold(x.banco) === fold(valor))).map((x) => x.id);
+    xs = todos.filter((b) => (b.banco && fold(b.banco) === fold(valor)) || (b.noCartao && doBanco.includes(cartaoDaCompra(b, cartoes) ?? "")));
+    rotulo = `no ${valor}`;
   }
   const semForma = todos.filter((b) => !b.forma && !b.noCartao).length;
+  if (!xs.length && filtro === "forma:credito") return `Nenhuma compra no cartão anotada em ${nome}. Para anotar, mande: *mercado 80 no cartão*.`;
   if (!xs.length) return `Nada ${rotulo} em ${nome}. Eu só sei como foi pago quando você diz: *mercado 80 no pix*.`;
   const top = [...xs].sort((a, b) => b.valor - a.valor).slice(0, 5).map((x) => `${x.conta}: ${money(x.valor)}${x.dia ? ` (dia ${x.dia})` : ""}`);
   return `*${rotulo.charAt(0).toUpperCase()}${rotulo.slice(1)} · ${nome}*: ${money(soma(xs))} em ${xs.length} ${xs.length === 1 ? "lançamento" : "lançamentos"}.\n\n${top.join("\n")}${xs.length > 5 ? `\n… e mais ${xs.length - 5}` : ""}${semForma && tipo === "forma" ? `\n\n${semForma} ${semForma === 1 ? "gasto está" : "gastos estão"} sem a forma anotada.` : ""}`;

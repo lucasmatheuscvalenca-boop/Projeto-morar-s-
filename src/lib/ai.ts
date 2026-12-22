@@ -411,13 +411,13 @@ export async function aiParse(
         intents.push({ kind: "pagar", descricao: desc, valor, data });
         break;
       case "recebimento":
-        intents.push({ kind: "recebimento", de: desc, valor });
+        intents.push({ kind: "recebimento", de: desc, valor, ...(data !== ctx.today && data < ctx.today ? { data } : {}) });
         break;
       case "guardar":
         if (a.valor != null && Number.isFinite(a.valor) && a.valor !== 0) {
           // negativo: tirou do guardado
           const v = Math.round(a.valor * 100) / 100;
-          intents.push(desc ? { kind: "guardar", valor: v, destino: desc } : { kind: "guardar", valor: v });
+          intents.push({ kind: "guardar", valor: v, ...(desc ? { destino: desc } : {}), ...(data < ctx.today ? { data } : {}) });
         }
         break;
       case "contrato":

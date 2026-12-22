@@ -129,7 +129,7 @@ export function painelDeAssinaturas(
   const janela = [0, -1, -2, -3].map((i) => addMonths(atual.key, i));
   const lista: AssinaturaDoPainel[] = [];
   // as contas fixas de assinatura que ainda valem
-  const fixas = recurring.filter((r) => r.parcelas == null && (!r.fim || r.fim >= atual.key) && ehAssinatura(r.conta));
+  const fixas = recurring.filter((r) => r.parcelas == null && (!r.fim || r.fim >= atual.key) && (r.anual || r.inicio.slice(0, 7) <= atual.key) && ehAssinatura(r.conta));
   const chavesFixas = new Set(recurring.map((r) => chaveAssinatura(r.conta)).filter(Boolean));
   for (const r of fixas) {
     const chave = chaveAssinatura(r.conta);

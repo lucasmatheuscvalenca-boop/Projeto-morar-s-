@@ -100,13 +100,38 @@ const CASOS = [
     html: '<small style="display:block;width:320px">cada ganho no mês em que cai na\u00a0conta</small>',
   },
   {
+    nome: 'título cortado pela barra do lado fechada (22/12)',
+    espera: ['CORTADO'],
+    html: '<nav style="width:64px;overflow:hidden"><p style="margin:0;padding:0 12px;white-space:nowrap;font-size:13px;letter-spacing:.06em">ORGANIZAR</p></nav>',
+  },
+  {
+    nome: 'título escondido de propósito na barra fechada (sem defeito)',
+    espera: [],
+    html: '<nav style="width:64px;overflow:hidden"><p style="margin:8px 12px;height:1px;overflow:hidden;background:#ccc;white-space:nowrap;font-size:0">ORGANIZAR</p></nav>',
+  },
+  {
+    nome: 'carrossel dentro de uma caixa que esconde o resto (sem defeito, 22/12)',
+    espera: [],
+    html: '<div style="overflow:hidden;width:360px"><div style="overflow-x:auto;display:flex"><span style="flex:0 0 340px">Primeiro cartão do carrossel</span><span style="flex:0 0 340px">Segundo cartão do carrossel</span></div></div>',
+  },
+  {
+    nome: 'R$ numa linha e o número na outra (22/12)',
+    espera: ['SEPARADO'],
+    html: '<p style="width:62px;font-size:15px">são R$ 1.680</p>',
+  },
+  {
+    nome: 'R$ preso ao número com espaço que não quebra (sem defeito)',
+    espera: [],
+    html: '<p style="width:62px;font-size:15px">são R$\u00a01.680</p>',
+  },
+  {
     nome: 'cartão arrumado (sem defeito)',
     espera: [],
     html: '<div style="border:1px solid #888;border-radius:12px;width:280px;padding:14px;display:flex;justify-content:space-between;gap:12px"><span>Guardado</span><b>R$ 800,00</b></div>',
   },
 ];
 
-const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO'];
+const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO', 'SEPARADO'];
 
 (async () => {
   const b = await chromium.launch();

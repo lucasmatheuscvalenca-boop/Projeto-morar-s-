@@ -1,11 +1,12 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
 import { livreDoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, monthKeyOf, monthName, parseISO } from "./dates";
+import { entrouNoMes } from "./retro";
 import { money, pct } from "./money";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { waConfig } from "./config";
-import { ADMIN, mutate, readDoc, trimTail, usuarioAtual } from "./store";
+import { ADMIN, mutate, readDoc, usuarioAtual, comEnviado } from "./store";
 import { contaNova } from "./lembretes";
 import { perfilDe } from "./perfil";
 import { nomeCurto } from "./beneficio";
@@ -16,15 +17,19 @@ import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./
 import { avisosDoAno } from "./contasFixas";
 import { ehAssinatura } from "./assinaturas";
 
-async function alreadySent(key: string): Promise<boolean> {
-  return (await readDoc()).sent.includes(key);
-}
-
-async function markSent(key: string): Promise<void> {
-  await mutate((d) => {
-    if (!d.sent.includes(key)) d.sent = trimTail([...d.sent, key], 500);
+/** Marca antes de mandar: a rotina rodando duas vezes ao mesmo tempo não manda o mesmo aviso duas vezes. Devolve se é a vez dela. */
+const pegarVez = (key: string) =>
+  mutate((d) => {
+    if (d.sent.includes(key)) return false;
+    d.sent = comEnviado(d.sent, key);
+    return true;
   });
-}
+
+/** Não chegou em nenhum aparelho: solta a marca, para tentar no dia seguinte. */
+const soltarVez = (keys: string[]) =>
+  mutate((d) => {
+    d.sent = d.sent.filter((k) => !keys.includes(k));
+  });
 
 interface Pending {
   key: string;
@@ -144,7 +149,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       key: `mes-fechou:${ant.key}`,
       payload: {
         title: `Como foi ${ant.label.split(" ")[0].toLowerCase()}`,
-        body: `Ganhou ${money(ant.ganhos)}, gastou ${money(gastos)} fora as fixas${ant.guardado ? ` e guardou ${money(ant.guardado)}` : ""}.${top ? ` Onde mais foi: ${top.categoria} (${money(top.total)}).` : ""}`,
+        body: `${entrouNoMes(ant) > 0.004 ? `Entrou ${money(entrouNoMes(ant))}` : `Ganhos de ${money(ant.ganhos)}`}, gastou ${money(gastos)} fora as fixas${ant.guardado ? ` e guardou ${money(ant.guardado)}` : ""}.${top ? ` Onde mais foi: ${top.categoria} (${money(top.total)}).` : ""}`,
         url: `/mes/${ant.key}`,
         tag: "resumo-mes",
       },
@@ -229,21 +234,20 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
 export async function runDaily(today: string): Promise<{ enviados: string[]; aparelhos: number; whatsapp: boolean }> {
   // os que já saíram ficam de fora antes do corte: com 8 contas vencidas, elas ocupavam os 8 lugares todo dia e nenhum
   // outro aviso saía mais
-  const enviadosAntes = new Set((await readDoc()).sent);
+  const doc = await readDoc();
+  // sem aparelho com notificação não há o que mandar nem marcar
+  if (!doc.push?.length) return { enviados: [], aparelhos: 0, whatsapp: false };
+  const enviadosAntes = new Set(doc.sent);
   const pend = (await buildDailyAlerts(today)).filter((p) => !enviadosAntes.has(p.key));
   const enviados: string[] = [];
-  const novos: Pending[] = [];
   let aparelhos = 0;
   for (const p of pend.slice(0, 8)) {
-    if (await alreadySent(p.key)) continue;
-    novos.push(p);
-    const n = await pushAll(p.payload);
-    // só marca como enviado se chegou em algum aparelho
+    if (!(await pegarVez(p.key))) continue;
+    const n = await pushAll(p.payload).catch(() => 0);
     if (n > 0) {
-      await markSent(p.key);
       enviados.push(p.payload.title);
       aparelhos = Math.max(aparelhos, n);
-    }
+    } else await soltarVez([p.key]);
   }
   // O WhatsApp só responde ao que a pessoa manda (mensagem que o app manda sozinho a Meta cobra):
   // avisos e lembretes chegam só pelas notificações do celular, que não têm custo.

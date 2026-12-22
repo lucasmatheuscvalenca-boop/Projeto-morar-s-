@@ -15,7 +15,7 @@ import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
 import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
-import { ADMIN, mutate, readDoc, trimTail, usuarioAtual, type Doc, type ModoLembrete } from "./store";
+import { ADMIN, mutate, readDoc, usuarioAtual, type Doc, type ModoLembrete, comEnviado } from "./store";
 import { usaWhatsapp } from "./usuarios";
 import { elogioDoDia } from "./ritmo";
 import { cobrancaDoDia, type Chegada } from "./comeco";
@@ -254,9 +254,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   if (m && usados("conta") < 2) {
     // a pessoa tocou em "Amanhã" no aviso desta conta: hoje ela não aparece mais
     const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > hoje);
-    const urgente = abertas
-      .filter((a) => a.data <= addDays(hoje, 1) && !adiada(a.ref))
-      .sort((a, b) => a.data.localeCompare(b.data))[0];
+    const urgente = contaDaVez(abertas.filter((a) => !adiada(a.ref)), hoje, usados("conta"));
     if (urgente) {
       const quando = urgente.previsto
         ? urgente.data < hoje ? `estava previsto para ${urgente.data.slice(8, 10)}/${urgente.data.slice(5, 7)}` : urgente.data === hoje ? "está previsto para hoje" : "está previsto para amanhã"
@@ -332,6 +330,20 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   };
 }
 
+/**
+ * De qual conta falar agora. Primeiro as de hoje e de amanhã, uma em cada aviso. Uma esquecida não toma o lugar delas:
+ * aparece uma vez por dia nos 5 primeiros dias, depois de 3 em 3 dias, e para em duas semanas (no app ela continua à vista).
+ */
+export function contaDaVez<T extends { data: string }>(abertas: T[], hoje: string, jaHoje: number): T | undefined {
+  const ordem = (a: T, b: T) => a.data.localeCompare(b.data);
+  const agora = abertas.filter((a) => a.data >= hoje && a.data <= addDays(hoje, 1)).sort(ordem);
+  if (agora.length > jaHoje || (agora.length && jaHoje < 2)) return agora[jaHoje % agora.length];
+  if (jaHoje > 0) return undefined;
+  const atraso = (a: T) => Math.round((Date.parse(`${hoje}T12:00:00Z`) - Date.parse(`${a.data}T12:00:00Z`)) / 86_400_000);
+  const vencidas = abertas.filter((a) => a.data < hoje && atraso(a) <= 14 && (atraso(a) <= 5 || atraso(a) % 3 === 0)).sort((a, b) => ordem(b, a));
+  return vencidas.length ? vencidas[parseISO(hoje).d % vencidas.length] : undefined;
+}
+
 export interface ResultadoLembrete {
   hoje: string;
   hora: number;
@@ -391,14 +403,14 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   // marca antes de mandar: duas rodadas ao mesmo tempo não mandam o mesmo lembrete duas vezes
   const daVez = await mutate((d) => {
     if (d.sent.includes(chave)) return false;
-    d.sent = trimTail([...d.sent, chave, ...(atrasado ? [`lembrete:${hoje}:${janelaDaHora(hora)}`] : [])], 500);
+    d.sent = comEnviado(d.sent, chave, ...(atrasado ? [`lembrete:${hoje}:${janelaDaHora(hora)}`] : []));
     return true;
   });
   if (!daVez) return { ...base, motivo: "já mandado nesta janela" };
   const aparelhos = await pushAll(l.payload);
   await mutate((d) => {
     // sem nenhum aparelho, a janela fica livre de novo (como antes); com aparelho, registra o tipo
-    d.sent = aparelhos > 0 ? trimTail([...d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`], 500) : d.sent.filter((k) => k !== chave);
+    d.sent = aparelhos > 0 ? comEnviado(d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`) : d.sent.filter((k) => k !== chave);
   });
   return { ...base, enviado: l.payload.title, aparelhos, motivo: aparelhos ? "enviado" : "nenhum aparelho com notificação ligada" };
 }
@@ -421,11 +433,16 @@ export async function rodarCobrancaDoComeco(eu: Chegada, opts: { hoje?: string; 
   // marca antes de mandar: duas rodadas ao mesmo tempo não mandam duas vezes
   const daVez = await mutate((d) => {
     if (d.sent.includes(chave)) return false;
-    d.sent = trimTail([...d.sent, chave, `lembrete:${hoje}:${janela}`], 500);
+    d.sent = comEnviado(d.sent, chave, `lembrete:${hoje}:${janela}`);
     return true;
   });
   if (!daVez) return { enviado: null, motivo: "o aviso de hoje já foi" };
   const aparelhos = await pushAll({ ...c.aviso, tag: "comeco" });
+  // não chegou em nenhum aparelho: solta a marca, para a próxima rodada do dia tentar de novo
+  if (!aparelhos)
+    await mutate((d) => {
+      d.sent = d.sent.filter((k) => k !== chave && k !== `lembrete:${hoje}:${janela}`);
+    });
   return { enviado: aparelhos ? c.aviso.title : null, motivo: aparelhos ? `enviado (passo: ${c.chave})` : "nenhum aparelho recebeu" };
 }
 

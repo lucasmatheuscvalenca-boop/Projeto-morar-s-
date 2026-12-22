@@ -9,18 +9,23 @@ const fs = require('fs');
 // desenho: texto em cima de texto, número em cima de barra, texto colado na borda, rótulo quebrado (colisoes.js)
 const colisoes = require('./colisoes.cjs');
 const COLISOES = `(${colisoes.toString()})()`;
-const ERROS_DESENHO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO'];
+const ERROS_DESENHO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO', 'SEPARADO'];
 const PORTA = process.argv[2] || '3300';
 const OUT = process.argv[3] || '.';
 const BASE = `http://127.0.0.1:${PORTA}`;
-const TODAS = ['admin', 'bruno', 'carla', 'diego', 'elisa', 'fabio', 'gabi', 'heitor', 'nina', 'ivo', 'julia', 'lara', 'otto', 'rui'];
+const TODAS = ['admin', 'bruno', 'carla', 'diego', 'elisa', 'fabio', 'gabi', 'heitor', 'nina', 'ivo', 'julia', 'lara', 'otto', 'rui', 'publico'];
 const CONTAS = (process.argv[4] ? process.argv[4].split(',') : TODAS);
 const ROTAS = ['/', '/agenda', '/plano', '/resumo', '/extrato', '/contas', '/ajustes', '/a-dois', '/gestao', '/suporte',
   '/relatorio/2026-12', '/planos', '/casa', '/casal', '/morar', '/comecar', '/assinar', '/plano/meses', '/mes/2026-11',
   '/boleto/900', '/compartilhado', '/gestao/quem-trouxe',
   // 19/12: boas-vindas em três passos, telas de quem cuida do app e as que ficavam de fora
-  '/bem-vindo', '/bem-vindo?passo=2', '/bem-vindo?passo=3', '/novo', '/ajuste', '/gestao/ajustes', '/gestao/suporte/ped_g2', '/retro'];
-const TAMANHOS = [['iphone', 390, 844], ['android', 360, 740], ['ipadp', 820, 1180], ['ipadl', 1180, 820], ['pc', 1440, 900]];
+  '/bem-vindo', '/bem-vindo?passo=2', '/bem-vindo?passo=3', '/novo', '/ajuste', '/gestao/ajustes', '/gestao/suporte/ped_g2', '/retro',
+  // 22/12: as telas dos cartões (CARTAO vira o primeiro cartão da conta) e a semana para compartilhar
+  '/semana', '/cartoes/novo', '/cartoes/CARTAO', '/cartoes/CARTAO/editar'];
+// 22/12: as telas de quem ainda não entrou, numa conta de faz de conta chamada "publico" (sem login)
+const PUBLICAS = ['/conheca', '/login', '/login/esqueci', '/login/nova-senha', '/comecar', '/assinar', '/presente/nao-existe', '/privacidade', '/termos'];
+const TAM = process.env.TAM ? process.env.TAM.split(',') : null; // TAM=pc,pcf mede só esses tamanhos
+const TAMANHOS = [['iphone', 390, 844], ['android', 360, 740], ['ipadp', 820, 1180], ['ipadl', 1180, 820], ['pc', 1440, 900], ['pcf', 1440, 900]].filter(([n]) => !TAM || TAM.includes(n)); // pcf: computador com a barra do lado fechada (22/12: os títulos saíam cortados e ninguém media)
 fs.mkdirSync(OUT, { recursive: true });
 
 async function entrar(p, conta) {
@@ -33,7 +38,7 @@ async function entrar(p, conta) {
 }
 async function fecharAvisos(p) {
   for (const t of ['Agora não', 'Pular', 'Fechar o passo a passo']) {
-    try { await p.getByText(t, { exact: true }).first().click({ timeout: 300 }); } catch {}
+    try { const l = p.getByText(t, { exact: true }); if (await l.count()) await l.first().click({ timeout: 300 }); } catch {} // só espera quando o aviso existe
   }
 }
 async function anotar(p, texto) {
@@ -63,7 +68,9 @@ async function anotar(p, texto) {
   async function umaConta(conta) {
     const r = rel.contas[conta] = { login: null, anotar: null, telas: [] };
     // 1) entra no celular e anota o marcador
-    {
+    const publico = conta === 'publico';
+    if (publico) r.login = 'sem login';
+    else {
       const c = await b.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
       const p = await c.newPage();
       r.login = await entrar(p, conta);
@@ -81,8 +88,13 @@ async function anotar(p, texto) {
       const erros = [];
       p.on('console', (m) => { if (m.type() === 'error') erros.push(m.text().slice(0, 200)); });
       p.on('pageerror', (e) => erros.push('PAGEERROR ' + String(e).slice(0, 200)));
-      await entrar(p, conta);
-      for (const rota of ROTAS) {
+      if (nome === 'pcf') await c.addCookies([{ name: 'mb_lateral', value: 'fechada', url: BASE }]);
+      if (!publico) await entrar(p, conta);
+      let cartao = null;
+      if (!publico) { await p.goto(BASE + '/').catch(() => {}); cartao = await p.evaluate(() => { const a = [...document.querySelectorAll('a[href^="/cartoes/"]')].map((x) => x.getAttribute('href').split(/[/?]/)[2]).filter((x) => x && x !== 'novo'); return a[0] || null; }).catch(() => null); }
+      for (const rotaBase of publico ? PUBLICAS : ROTAS) {
+        if (rotaBase.includes('CARTAO') && !cartao) continue;
+        const rota = rotaBase.replace('CARTAO', cartao || '');
         erros.length = 0;
         let status = null;
         try { const resp = await p.goto(BASE + rota, { waitUntil: 'load', timeout: 20000 }); status = resp && resp.status(); } catch (e) { status = 'ERRO ' + e.message.split('\n')[0]; }
@@ -125,7 +137,7 @@ async function anotar(p, texto) {
         const ruimDesenho = t.desenho.some((x) => ERROS_DESENHO.includes(x.tipo) && !x.aberto);
         const ruim = t.erros.length || t.lateral > 1 || ruimDesenho || (conta !== 'admin' && (t.administrador || t.veGestao)) || (typeof status === 'number' && status >= 500) || typeof status === 'string';
         if (ruim || (rota === '/' && tema === 'light')) {
-          await p.screenshot({ path: `${OUT}/${conta}-${nome}-${tema}-${rota.replace(/\//g, '_') || 'mes'}.png`, fullPage: false }).catch(() => {});
+          await p.screenshot({ path: `${OUT}/${conta}-${nome}-${tema}-${rota.replace(/[/?=]/g, '_') || 'mes'}.png`, fullPage: false }).catch(() => {});
         }
       }
       await c.close();

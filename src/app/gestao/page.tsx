@@ -9,7 +9,7 @@ import { TopBar } from "@/components/TopBar";
 import { CUPOM_DIAS, deQuemVeio, diasRestantes, garantirLinksSemNome, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
 import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/dates";
-import { ADMIN, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
+import { ADMIN, emLotes, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
 import { pedidosAbertos, ROTULO_MOTIVO } from "@/lib/suporte";
 import { fraseDosPassos, paradaNoPasso, passosDaPessoa, telaPeloAviso, type ChaveDoPasso } from "@/lib/passos";
 import { estadoDoApp } from "@/lib/appGeral";
@@ -61,7 +61,7 @@ export default async function Gestao() {
   const avisar = vivas.filter((u) => u.acesso?.liberadoEm && u.acesso.liberadoEm >= addDays(hoje, -3) && !u.whatsapp && u.zapPedido && situacao(u, hoje) === "liberado");
   // os passos de cada pessoa: só se anotou e quantas vezes (nunca o que anotou)
   // e se o app está na tela: um aviso ligado no iPhone ou iPad prova (só o aparelho, nunca os dados)
-  const dosDocs = await Promise.all(todas.map(async (u) => [u.id, await readDocDe(u.id).catch(() => null)] as const));
+  const dosDocs = await emLotes(todas, 20, async (u) => [u.id, await readDocDe(u.id).catch(() => null)] as const);
   const atividades = new Map(dosDocs.map(([id, d]) => [id, d?.atividade] as const));
   const telas = new Map(dosDocs.map(([id, d]) => [id, telaPeloAviso(d?.push)] as const));
   // entrou há mais de 1 dia e parou num passo (some por 3 dias depois do Lembrar)

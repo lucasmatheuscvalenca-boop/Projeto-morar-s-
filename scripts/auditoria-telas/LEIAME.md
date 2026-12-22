@@ -9,7 +9,7 @@ Só roda no ambiente de teste local, com dados fictícios. Nunca roda em produç
 | Arquivo | Para quê |
 |---|---|
 | `colisoes.cjs` | O medidor. Roda dentro da página e devolve os achados. |
-| `auditar.cjs` | A rodada completa: 14 contas, 22 telas, 5 tamanhos, claro e escuro. Também confere erros na página, rolagem para o lado, isolamento entre as pessoas e espaço sobrando em tela larga. |
+| `auditar.cjs` | A rodada completa: 14 contas mais as telas públicas, 26 telas, 6 tamanhos, claro e escuro. Também confere erros na página, rolagem para o lado, isolamento entre as pessoas e espaço sobrando em tela larga. |
 | `checar.cjs` | Mede uma tela só, para conferir uma correção. |
 | `ver.cjs` | Mede e tira uma foto de perto de cada achado. Serve para decidir se é defeito de verdade. |
 | `testar-medidor.cjs` | Confere o próprio medidor com telas de mentira. Rode depois de mexer nele. |
@@ -27,7 +27,8 @@ Defeitos (a meta é zero):
 - **BARRA**: número do gráfico em cima de uma barra.
 - **BORDA**: texto a menos de 4 px da linha da caixa.
 - **SAI**: texto passando para fora da caixa.
-- **CORTADO**: valor escondido pela metade, sem reticências.
+- **CORTADO**: valor ou texto escondido pela metade, sem reticências (desde 22/12 também letras, como a barra do computador fechada). Dentro de carrossel que rola não conta.
+- **SEPARADO** (desde 22/12): "R$" no fim de uma linha e o número na outra. No site e nos textos, junte com espaço que não quebra.
 - **TELA**: texto passando da borda da tela. A página não rola para o lado, então o resto some (como o código do boleto numa linha só, em 18/12). Carrossel que rola não conta.
 - **SOZINHA**: um pedaço de 1 ou 2 letras sozinho na última linha, como o "8" de "dia 8".
 - **PALAVRA** (desde 19/12): a última palavra de um parágrafo de 4 palavras ou mais caiu sozinha na linha de baixo, como "dia ›" no convite do Início. O app evita isso com `text-wrap: pretty` (no corpo) e `balance` (títulos); quando não basta, junte as duas últimas palavras com espaço que não quebra (`{"\u00a0"}`).
@@ -109,8 +110,11 @@ As telas são medidas com o aparelho pedindo "menos movimento" (`reducedMotion: 
 | iPad em pé | 820 × 1180 | claro |
 | iPad deitado | 1180 × 820 | claro |
 | Computador | 1440 × 900 | claro e escuro |
+| Computador com a barra do lado fechada (`pcf`) | 1440 × 900 | claro |
 
-As telas estão na lista `ROTAS` de `auditar.cjs`. Se o app ganhar uma tela nova, acrescente-a nessa lista. A do boleto abre `/boleto/900`: quatro contas de mentira têm esse boleto (admin, gabi, lara com valor milionário e julia com código de conta de luz); as outras veem o "Não achei esse boleto".
+Para medir só alguns tamanhos: `TAM=pc,pcf node scripts/auditoria-telas/auditar.cjs …`.
+
+As telas estão na lista `ROTAS` de `auditar.cjs` (`CARTAO` vira o primeiro cartão da conta) e as de quem ainda não entrou (site, entrada, presente, termos) na lista `PUBLICAS`, medidas na conta de faz de conta `publico`, sem login. Se o app ganhar uma tela nova, acrescente-a nessa lista. A do boleto abre `/boleto/900`: quatro contas de mentira têm esse boleto (admin, gabi, lara com valor milionário e julia com código de conta de luz); as outras veem o "Não achei esse boleto".
 
 ## A largura medida
 

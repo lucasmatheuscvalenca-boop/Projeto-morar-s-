@@ -14,7 +14,7 @@ import { lerChavePix } from "@/lib/cobrar";
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { recordUsage, testKey } from "@/lib/ai";
 import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
 import { runText } from "@/lib/commands";
@@ -494,12 +494,20 @@ export async function saveIncomeAction(f: FormData) {
     // "Cai em": o mês em que o dinheiro entra na conta
     const caiEm = str(f, "caiEm");
     await act("app", `Ganho editado: ${fields.descricao}`, (d) => {
+      const antes = d.incomes.find((x) => x.id === id);
+      const copia = antes ? { ...antes } : null;
       const undo = ops.updateIncome(d, id, patch);
+      const depois = d.incomes.find((x) => x.id === id);
+      // o fixo que muda aqui muda também nos próximos meses que já estavam montados
+      if (copia && depois) undo.push(...ops.fixoAdiante(d, copia, depois));
       if (isMonthKey(caiEm)) undo.push(...ops.moverGanho(d, id, caiEm));
       return undo;
     });
   } else if (isMonthKey(month)) {
-    await act("app", `Ganho: ${fields.descricao}`, (d) => ops.addIncome(d, { month, ...fields }));
+    await act("app", `Ganho: ${fields.descricao}`, (d) => {
+      const undo = ops.addIncome(d, { month, ...fields });
+      return [...undo, ...ops.fixoAdiante(d, null, d.incomes[d.incomes.length - 1])];
+    });
   }
   done();
 }
@@ -567,7 +575,10 @@ export async function receiveIncomeAction(f: FormData) {
 export async function deleteIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  await act("app", "Ganho apagado", (d) => ops.deleteIncome(d, id));
+  await act("app", "Ganho apagado", (d) => {
+    const antes = d.incomes.find((x) => x.id === id) ?? null;
+    return [...ops.deleteIncome(d, id), ...ops.fixoAdiante(d, antes, null)];
+  });
   done();
 }
 
@@ -671,6 +682,7 @@ export async function importAction(_: { msg?: string; erro?: string } | undefine
     done();
     return { msg: "Dados importados." };
   } catch (e) {
+    unstable_rethrow(e); // acesso vencido: segue para a tela do acesso
     return { erro: e instanceof Error ? e.message : "Não consegui importar." };
   }
 }
@@ -1190,7 +1202,7 @@ async function exigirSessao() {
   if ((await usuarioAtual()) === BLOQUEADO) throw new Error("Entre de novo.");
   // áudio, foto e arquivo gastam serviços pagos: só para quem está liberado
   const { situacaoAtual } = await import("@/lib/acesso");
-  if ((await situacaoAtual()) !== "liberado") throw new Error("Seu acesso não está liberado.");
+  if ((await situacaoAtual()) !== "liberado") redirect("/acesso");
 }
 
 export async function fotoConversaAction(f: FormData) {
@@ -1439,9 +1451,10 @@ export async function apagarMesAction(f: FormData) {
     d.incomes = d.incomes.filter((x) => x.month !== mes);
     d.recurringPaid = d.recurringPaid.filter((x) => x.month !== mes);
     if (m) m.guardado = null;
-    for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) delete d.faturasPagas[k];
-    for (const k of Object.keys(d.faturasParciais ?? {})) if (k.startsWith(mes)) delete d.faturasParciais![k];
-    for (const k of Object.keys(d.faturasInformadas ?? {})) if (k.startsWith(mes)) delete d.faturasInformadas![k];
+    // as marcas da fatura do mês também voltam no Desfazer (antes a fatura paga voltava como "a pagar")
+    for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) { undo.push({ op: "setFaturaPaga", chave: k, pago: d.faturasPagas[k] }); delete d.faturasPagas[k]; }
+    for (const k of Object.keys(d.faturasParciais ?? {})) if (k.startsWith(mes)) { undo.push({ op: "setFaturaParcial", chave: k, valor: d.faturasParciais![k] }); delete d.faturasParciais![k]; }
+    for (const k of Object.keys(d.faturasInformadas ?? {})) if (k.startsWith(mes)) { undo.push({ op: "setFaturaInformada", chave: k, valor: d.faturasInformadas![k] }); delete d.faturasInformadas![k]; }
     d.mesesFechados = (d.mesesFechados ?? []).filter((x) => x !== mes);
     ops.log(d, "app", `Mês apagado: ${mes}`, undo);
   });

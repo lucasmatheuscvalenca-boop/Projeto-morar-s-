@@ -10,7 +10,7 @@ import { pushAll } from "./push";
 import { getComputed } from "./repo";
 import { apertoDeHoje } from "./projecao";
 import { dadosSemana, legendaSemana, pushSemana, textoSemana, type SemanaDados } from "./semana";
-import { mutate, readDoc, trimTail } from "./store";
+import { mutate, readDoc, comEnviado } from "./store";
 import { avisoNoZap, janelaAberta } from "./zapAvisos";
 import { BOTAO_SEM_VALORES } from "./zapUi";
 
@@ -79,7 +79,7 @@ export async function rodarResumoZap(opts: { hoje?: string; hora?: number; minut
   if (!opts.forcar) {
     const daVez = await mutate((d) => {
       if (d.sent.includes(chave)) return false;
-      d.sent = trimTail([...d.sent, chave], 500);
+      d.sent = comEnviado(d.sent, chave);
       return true;
     });
     if (!daVez) return { enviado: false, motivo: "já mandado" };

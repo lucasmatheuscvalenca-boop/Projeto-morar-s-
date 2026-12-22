@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { runText } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
-import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual } from "@/lib/store";
+import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual, comEnviado } from "@/lib/store";
 import { baixarMidia, extractMessages, extractStatuses, markRead, numeroDoApp, sameNumber, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
@@ -31,8 +31,11 @@ async function getWa(req: NextRequest) {
 async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: string | undefined) {
   // um "👍" numa mensagem do banqueiro e os avisos do próprio WhatsApp (trocou de número) não pedem resposta
   if (msg.type === "reaction" || msg.type === "system") return;
+  // Responde para o número exato que mandou: no Brasil a Meta às vezes usa o número sem o 9,
+  // e mandar para o número com o 9 pode não chegar. Sem o número (só o ID), vai para o número cadastrado da própria pessoa.
+  const to = responderPara(msg, numeroDaPessoa);
   // A Meta pode reenviar o mesmo webhook: cada mensagem é processada uma vez só
-  const nova = await mutate((d) => {
+  const marcar = () => mutate((d) => {
     if (d.waSeen.includes(msg.id)) return false;
     d.waSeen = trimTail([...d.waSeen, msg.id], 300);
     if (msg.from && d.whatsapp.waId !== msg.from) d.whatsapp.waId = msg.from;
@@ -43,11 +46,16 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     d.whatsapp.ultimaEntrada = new Date(Math.max(mandou, Date.parse(d.whatsapp.ultimaEntrada ?? "") || 0)).toISOString();
     return true;
   });
+  let nova: boolean;
+  try {
+    nova = await marcar();
+  } catch (e) {
+    // o banco falhou antes de tudo: sem isto a mensagem sumia sem resposta nenhuma
+    await registrarErro("whatsapp: receber a mensagem", e);
+    await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Mande de novo em instantes.").catch(() => false);
+    return;
+  }
   if (!nova) return;
-
-  // Responde para o número exato que mandou: no Brasil a Meta às vezes usa o número sem o 9,
-  // e mandar para o número com o 9 pode não chegar. Sem o número (só o ID), vai para o número cadastrado da própria pessoa.
-  const to = responderPara(msg, numeroDaPessoa);
   await markRead(cfg, msg.id);
   try {
     let r;
@@ -231,7 +239,7 @@ async function postWa(req: NextRequest) {
             const prefixo = `semacesso:${hoje}:`;
             const daVez = await mutateDe(ADMIN, (d) => {
               if (d.sent.includes(prefixo + a.chave) || d.sent.filter((k) => k.startsWith(prefixo)).length >= MAX_AVISOS_SEM_ACESSO) return false;
-              d.sent = trimTail([...d.sent, prefixo + a.chave], 500);
+              d.sent = comEnviado(d.sent, prefixo + a.chave);
               return true;
             });
             if (daVez) await avisarDono({ title: a.title, body: a.body, url: "/gestao", tag: "sem-acesso" });
@@ -260,7 +268,7 @@ async function postWa(req: NextRequest) {
             const chave = `acessoparado:${hoje}`;
             const primeira = await mutateDe(id, (d) => {
               if (d.sent.includes(chave)) return false;
-              d.sent = trimTail([...d.sent, chave], 500);
+              d.sent = comEnviado(d.sent, chave);
               return true;
             });
             if (primeira) await sendText(cfg, para, "Seu acesso ao Meu Banqueiro está parado, por isso não anotei esta mensagem. Seus dados continuam guardados. Para voltar, entre em meubanqueiro.com/assinar");
@@ -299,7 +307,7 @@ async function postWa(req: NextRequest) {
             const chave = `ligarzap:${hoje}`;
             const primeira = await mutateDe(id, (d) => {
               if (d.sent.includes(chave)) return false;
-              d.sent = trimTail([...d.sent, chave], 500);
+              d.sent = comEnviado(d.sent, chave);
               return true;
             });
             if (primeira) await sendText(cfg, o.para, o.texto);

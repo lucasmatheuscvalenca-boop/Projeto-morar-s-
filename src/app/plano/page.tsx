@@ -258,7 +258,7 @@ export default async function PlanoPage() {
                 <div className="pn-convite dentro">
                   <b className="t">Quer juntar para alguma coisa?</b>
                   <p>Diga o valor e o prazo. O app mostra quanto guardar por mês e acompanha com você.</p>
-                  <p className="ex">Por exemplo: Morar só, R$ 20.000 em 6 meses.</p>
+                  <p className="ex">Por exemplo: Morar só, R$ 20.000 em 6 meses.</p>
                   <Folha titulo="Nova meta" className="btn primary" gatilho="Criar minha primeira meta"><PlanoForm mesAtual={mesAtual} /></Folha>
                 </div>
               ) : (

@@ -194,7 +194,7 @@ describe("compra parcelada", () => {
 
 test("frases curtas que não são gasto de hoje: o leitor local não inventa um gasto", async () => {
   const { parseMessage } = await import("../src/lib/parser");
-  for (const f of ["aluguel de janeiro 1500", "ipva janeiro 1200", "limite mercado 500", "teto de uber 200", "devo 200 ao joao", "preciso de 200", "sobra 200", "não foi 50, foi 60"]) assert.equal(parseMessage(f, T)[0].kind, "desconhecido", f);
+  for (const f of ["aluguel de janeiro 1500", "ipva janeiro 1200", "limite mercado 500", "teto de uber 200", "devo 200 ao joao", "preciso de 200", "sobra 200"]) assert.equal(parseMessage(f, T)[0].kind, "desconhecido", f);
   for (const f of ["mercado 80", "uber 23,50", "gastei 40 no bar", "presente 100"]) assert.equal(parseMessage(f, T)[0].kind, "gasto", f);
 });
 

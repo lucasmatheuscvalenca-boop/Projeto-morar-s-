@@ -86,8 +86,9 @@ export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { c
   // renova sozinho no cartão: só avisa se a cobrança não veio (último dia da tolerância)
   if (a.assinatura && dias !== -TOLERANCIA_DIAS) return null;
   const oque = a.status === "teste" ? "Seus dias grátis" : "O seu plano";
-  const chave = `acesso:${a.ate}:${dias}`;
-  if (dias === 3) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} em 3 dias`, corpo: a.status === "teste" ? "Para continuar anotando, escolha o plano: mensal ou anual com desconto." : "Renove para continuar anotando sem parar. Nada é cobrado sozinho." };
+  // de 3 a 1 dia antes é o mesmo aviso (uma vez só): se a rotina de um dia falhar, ele sai no seguinte
+  const chave = `acesso:${a.ate}:${dias > 0 ? 3 : dias}`;
+  if (dias >= 1 && dias <= 3) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} ${dias === 1 ? "amanhã" : `em ${dias} dias`}`, corpo: a.status === "teste" ? "Para continuar anotando, escolha o plano: mensal ou anual com desconto." : "Renove para continuar anotando sem parar. Nada é cobrado sozinho." };
   if (dias === 0) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} hoje`, corpo: a.status === "teste" ? "A partir de amanhã o app e o WhatsApp param de anotar. Escolha o plano para continuar." : "Renove hoje para não ficar sem anotar." };
   if (a.status === "ativa" && dias === -TOLERANCIA_DIAS) return { chave, titulo: "Último dia antes de o acesso fechar", corpo: "O plano venceu e o app fecha amanhã. Seus dados ficam guardados; é só renovar." };
   return null;
@@ -166,19 +167,23 @@ export async function anotarPagamento(id: string, meses = 1, hoje = todayISO()):
   });
 }
 
+/** O acesso desta pessoa está aberto agora? (os atalhos do iPhone chegam sem passar pelas telas) */
+export async function acessoAberto(id: string): Promise<boolean> {
+  if (id === ADMIN) return true;
+  const u = (await listarUsuarios(true)).find((x) => x.id === id);
+  return Boolean(u?.ativo) && situacao(u!, todayISO()) === "liberado";
+}
+
 /** O primeiro pagamento foi conferido: abre o acesso pelo período pago, contado a partir de hoje. Devolve se liberou. */
 export async function liberarPagamentoConferido(id: string, hoje = todayISO()): Promise<boolean> {
-  const meses = await mutateDe(ADMIN, (d) => {
+  // numa gravação só: dois toques em "Liberar" ao mesmo tempo somavam o período duas vezes
+  return mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === id);
-    return u?.acesso?.status === "pagar" && u.acesso.pagou ? u.acesso.pagou.meses : null;
+    if (u?.acesso?.status !== "pagar" || !u.acesso.pagou) return false;
+    somarPeriodo(u, u.acesso.pagou.meses, hoje);
+    u.acesso = { ...u.acesso, liberadoEm: hoje };
+    return true;
   });
-  if (meses == null) return false;
-  await anotarPagamento(id, meses, hoje);
-  await mutateDe(ADMIN, (d) => {
-    const u = d.usuarios?.find((x) => x.id === id);
-    if (u?.acesso) u.acesso = { ...u.acesso, liberadoEm: hoje };
-  });
-  return true;
 }
 
 /** Deixa a pessoa sem prazo (presente, família). */

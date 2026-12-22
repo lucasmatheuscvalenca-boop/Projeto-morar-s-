@@ -76,6 +76,20 @@ function lerPeriodo(t: string, today: string): Lido | "impossivel" | null {
   const ok = (m: RegExpMatchArray, de: string, ate: string, rotulo: string, forte = true): Lido | "impossivel" =>
     de > today || de > ate ? "impossivel" : { de, ate: min(ate, today), rotulo, forte, resto: tira(m) };
   let m: RegExpMatchArray | null;
+  // "desde sexta", "desde ontem", "desde o Natal"
+  if ((m = t.match(/\b(?:desde|a partir de|a partir do|a partir da) (?:o |a )?(anteontem|ontem|domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:[- ]feira)?(?: passad[oa])?\b/))) {
+    const nome = m[1];
+    const NOMES = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+    const volta = nome === "ontem" ? 1 : nome === "anteontem" ? 2 : (new Date(`${today}T12:00:00Z`).getUTCDay() - NOMES.indexOf(nome) + 7) % 7 || 7;
+    const de = addDays(today, -volta);
+    return ok(m, de, today, `desde ${nome === "terca" ? "terça" : nome === "sabado" ? "sábado" : nome} (${dm(de)})`);
+  }
+  if ((m = t.match(/\bdesde (?:o |a )?(natal|ano novo|reveillon|carnaval|pascoa)\b/))) {
+    const dataDe = (y: number) => (m![1] === "natal" ? `${y}-12-25` : m![1] === "carnaval" ? addDays(easter(y), -47) : m![1] === "pascoa" ? easter(y) : `${y}-01-01`);
+    const de = dataDe(hoje.y) > today ? dataDe(hoje.y - 1) : dataDe(hoje.y);
+    const nome: Record<string, string> = { natal: "o Natal", carnaval: "o Carnaval", pascoa: "a Páscoa" };
+    return ok(m, de, today, `desde ${nome[m[1]] ?? "o ano novo"} (${dm(de)})`);
+  }
   // "no Natal", "no Carnaval", "na Páscoa": o último que já passou
   if ((m = t.match(/\b(?:(?:n?o|n?a|do|da|durante o|durante a) )?(?:feriado (?:de |do |da )?)?(natal|reveillon|virada do ano|virada de ano|ano novo|carnaval|pascoa|semana santa)(?: (?:passad[oa]|de (20\d\d)|do ano passado))?\b/))) {
     const y0 = m[2] ? Number(m[2]) : /ano passado/.test(m[0]) ? hoje.y - 1 : hoje.y;
@@ -133,6 +147,15 @@ function lerPeriodo(t: string, today: string): Lido | "impossivel" | null {
     const k = mesDito(m[1], m[2], today);
     return ok(m, monthFirst(k), today, `desde ${nomeDo(k, today)}`);
   }
+  // "em outubro, novembro e dezembro" (seguidos; as vírgulas já saíram)
+  if ((m = t.match(new RegExp(`\\b(?:em|de|no mes de)\\s+(${MESES.join("|")})(?:\\s+(?:e\\s+)?(?:em |de )?(?:${MESES.join("|")})){2,}\\b`)))) {
+    const ks = [...m[0].matchAll(new RegExp(MESES.join("|"), "g"))].map((x) => x[0]);
+    let k2 = mesDito(ks[ks.length - 1], undefined, today);
+    const chaves = [k2];
+    for (const nome of ks.slice(0, -1).reverse()) chaves.unshift((k2 = mesDito(nome, undefined, today, k2)));
+    if (chaves.some((k, n) => n > 0 && addMonths(chaves[n - 1], 1) !== k)) return "impossivel";
+    return ok(m, monthFirst(chaves[0]), monthLast(chaves[chaves.length - 1]), `de ${nomeDo(chaves[0], today)} a ${nomeDo(chaves[chaves.length - 1], today)}`);
+  }
   // "em outubro e novembro" (seguidos)
   if ((m = t.match(new RegExp(`\\b(?:em|de|no mes de)\\s+${MES}\\s+e\\s+(?:em |de )?${MES}\\b`)))) {
     const k2 = mesDito(m[2], undefined, today);
@@ -141,8 +164,8 @@ function lerPeriodo(t: string, today: string): Lido | "impossivel" | null {
     return ok(m, monthFirst(k1), monthLast(k2), `em ${nomeDo(k1, today)} e ${nomeDo(k2, today)}`);
   }
   // o ano
-  if ((m = t.match(/\b(?:(?:em|de|no|do) )?(?:o )?ano passado\b/))) return ok(m, `${hoje.y - 1}-01-01`, `${hoje.y - 1}-12-31`, `em ${hoje.y - 1}`);
-  if ((m = t.match(/\b(?:esse|este|nesse|neste|desse|deste|no|do) ano(?: (?:todo|inteiro))?\b/))) return ok(m, `${hoje.y}-01-01`, today, "neste ano");
+  if (!new RegExp(`\\b${MES} (?:de |do )?ano passado\\b`).test(t) && (m = t.match(/\b(?:(?:em|de|no|do) )?(?:o )?ano passado\b/))) return ok(m, `${hoje.y - 1}-01-01`, `${hoje.y - 1}-12-31`, `em ${hoje.y - 1}`);
+  if ((m = t.match(/\b(?:esse|este|nesse|neste|desse|deste|no|do) ano(?! passado)(?: (?:todo|inteiro))?\b/))) return ok(m, `${hoje.y}-01-01`, today, "neste ano");
   if (!new RegExp(`\\b${MES} (?:de|do) 20\\d\\d\\b`).test(t) && (m = t.match(/\b(?:em|de|no ano de|ano de) (20\d\d)\b/))) {
     const y = m[1];
     return ok(m, `${y}-01-01`, `${y}-12-31`, Number(y) === hoje.y ? "neste ano" : `em ${y}`);
@@ -159,6 +182,12 @@ function lerPeriodo(t: string, today: string): Lido | "impossivel" | null {
   if ((m = t.match(new RegExp(`\\b(?:(?:nos|dos|nas|das|esses|essas|nesses|nessas|os|as) )?ultim[oa]s ${NUMERO} (dias|semanas)\\b`)))) {
     const n = Math.min(400, numero(m[1]) * (m[2] === "semanas" ? 7 : 1));
     if (n >= 1) return ok(m, addDays(today, -(n - 1)), today, m[2] === "semanas" ? `nas últimas ${numero(m[1])} semanas` : `nos últimos ${n} dias`);
+  }
+  // "no fim de semana" (um só): o último sábado e domingo; "nos fins de semana" é outra pergunta
+  if ((m = t.match(UM_FDS))) {
+    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+    const sab = addDays(today, -((dow + 1) % 7) - (/passad/.test(m[0]) && (dow === 6 || dow === 0) ? 7 : 0));
+    return ok(m, sab, addDays(sab, 1), `no fim de semana (${dm(sab)} e ${dm(addDays(sab, 1))})`);
   }
   // um mês, uma semana, um dia: só ajudam quando a pergunta já é das livres
   if ((m = t.match(/\b(?:(?:no|do|o) )?(?:mes passado|ultimo mes|mes anterior)\b/))) {
@@ -223,6 +252,7 @@ function nomeDoGasto(s: string): string | null {
   return nome;
 }
 
+const UM_FDS = /\b(?:no|nesse|neste|esse|este|no ultimo|do) (?:ultimo )?(?:fim|final) de semana(?: passado)?\b/;
 const FDS = /\b(?:(?:n?os|n?o|de|em|aos|so) )*(?:fim|fins|final|finais) de semana\b|\b(?:aos |nos )?sabados? e domingos?\b/;
 
 /** A pergunta livre que dá para responder sem gastar com o Claude. `f` já vem sem acento e em minúsculas. */
@@ -256,7 +286,9 @@ export function lerPerguntaLivre(f: string, today: string): PlanoPergunta | null
     }
   }
 
-  const fds = FDS.test(t);
+  // "quanto gastei no fim de semana?": o último; com média, "todo" ou outro período, todos os fins de semana
+  const umFds = UM_FDS.test(t) && !/\b(media|costumo|sempre|mes|ano|desde|semanas|quantas vezes)\b/.test(t.replace(UM_FDS, " ")) && !new RegExp(`\\b${MES}\\b`).test(t);
+  const fds = !umFds && FDS.test(t);
   let s = fds ? t.replace(FDS, " ").replace(/\s+/g, " ").trim() : t;
   // a pergunta sobre um dia, um lugar, um mês ou uma categoria: a palavra sai antes de procurar o período e o nome
   let medida = "total" as Medida;

@@ -60,7 +60,7 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
       </nav>
 
       <section className="rel-totais num" style={{ ["--rt-min" as string]: `${larguraDaColuna([m.ganhos, totalContas, totalGastos, m.guardado ?? 0, livre].map((v) => money(v)), 18, 120) + 26}px` }}>
-        <div><span>Entrou</span><b>{money(m.ganhos)}</b></div>
+        <div><span>{m.ganhos - m.recebido > 0.004 ? "Ganhos" : "Entrou"}</span><b>{money(m.ganhos)}</b>{m.ganhos - m.recebido > 0.004 ? <small>recebido {money(m.recebido)}</small> : null}</div>
         <div><span>Contas</span><b>{money(totalContas)}</b></div>
         <div><span>Gastos</span><b>{money(totalGastos)}</b></div>
         <div><span>Guardou</span><b>{money(m.guardado ?? 0)}</b></div>

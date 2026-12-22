@@ -52,6 +52,8 @@ export interface Income {
 }
 
 /** Ganho fixo que se repete todo mês (o que os meses novos copiam). */
+/** Quem vive de salário fixo: o salário que ficou sem marcar não passa para o "Saldo do mês anterior". */
+export const viveDeSalario = (s: Pick<Settings, "perfil" | "comecoEm">) => (s.perfil ?? (s.comecoEm ? "clt" : "comissao")) === "clt";
 export const fixoDeTodoMes = (i: Pick<Income, "tipo" | "auto" | "movidoDe">) => i.tipo === "Fixo" && !i.auto && !i.movidoDe;
 
 export interface Recurring {
@@ -767,7 +769,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
   const byKey = new Map<string, MonthView>();
   const cartoes = listaCartoes(s);
   // sem escolha feita: quem tem "dia em que começou" é uma pessoa convidada, que por padrão vive de salário fixo
-  const salarioFixo = (s.perfil ?? (s.comecoEm ? "clt" : "comissao")) === "clt";
+  const salarioFixo = viveDeSalario(s);
   // as compras de cada cartão viram as faturas daquele cartão
   const porCartao = cartoes.map((cart) => ({ cart, mapa: faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart, ds.regras) }));
 
@@ -957,6 +959,8 @@ export interface ResumoLinha {
   status: StatusMes;
   acumulado: number;
   saldoRepassado: number;
+  /** o que já estava na conta e passou de um mês para o outro (o saldo repassado e a "Sobra de novembro"): não é ganho novo */
+  trazido: number;
 }
 
 export interface Resumo {
@@ -993,17 +997,18 @@ export function computeResumo(views: MonthView[], s: Settings): Resumo {
       status: v.status,
       acumulado: v.guardadoAcumulado,
       saldoRepassado: v.saldoRepassado,
+      trazido: r2(v.saldoRepassado + v.incomes.filter((i) => !i.auto && i.jaNaConta).reduce((a, i) => a + i.ganho, 0)),
     };
   });
   const tot = (f: (l: ResumoLinha) => number, ls = linhas) => r2(ls.reduce((a, l) => a + f(l), 0));
   const saldo = tot((l) => l.saldoRepassado);
-  const ganhos = r2(tot((l) => l.ganhos) - saldo);
+  const ganhos = r2(tot((l) => l.ganhos) - tot((l) => l.trazido));
   const guardado = tot((l) => l.guardado);
   const fin = linhas.filter((l) => l.status === "finalizado");
   const n = fin.length;
   const sim = linhas.filter((l) => l.bateu === true).length;
   const comMeta = fin.filter((l) => l.bateu !== null).length;
-  const ganhosFin = tot((l) => l.ganhos, fin) - tot((l) => l.saldoRepassado, fin);
+  const ganhosFin = tot((l) => l.ganhos, fin) - tot((l) => l.trazido, fin);
   const mediaGuardado = n ? tot((l) => l.guardado, fin) / n : null;
   const acumulado = linhas.length ? linhas[linhas.length - 1].acumulado : 0;
   const lastFin = n ? fin[n - 1] : null;

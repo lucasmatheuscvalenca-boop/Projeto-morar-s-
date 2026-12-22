@@ -2,7 +2,7 @@
 // A conta vem pela referência do aviso: "rec:<id>:<mês>" (conta fixa), "bill:<id>" (avulsa) ou "fatura:<mês>[:<cartão>]".
 import { addDays, todayISO } from "./dates";
 import { act, ops } from "./repo";
-import { mutate, readDoc, trimTail } from "./store";
+import { mutate, readDoc, comEnviado } from "./store";
 
 export type Pagou = { ok: true; nome: string; valor: number | null } | { ok: false; erro: string; status: number };
 
@@ -39,6 +39,6 @@ export async function pagarPorRef(ref: string, source: string): Promise<Pagou> {
 /** "Amanhã": o aviso desta conta volta amanhã. */
 export async function adiarPorRef(ref: string, hoje: string = todayISO()): Promise<void> {
   await mutate((d) => {
-    d.sent = trimTail([...d.sent, `adiado:${ref}:${addDays(hoje, 1)}`], 500);
+    d.sent = comEnviado(d.sent, `adiado:${ref}:${addDays(hoje, 1)}`);
   });
 }

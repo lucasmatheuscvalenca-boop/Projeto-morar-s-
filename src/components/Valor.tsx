@@ -14,7 +14,8 @@ export function Valor({ texto, simbolo = true }: { texto: string; simbolo?: bool
   );
 }
 
-const RE = /-?R\$[\s  ]?-?[\d.]+,\d{2}/g;
+// com ou sem centavos ("R$ 44" também se esconde e não se separa do número)
+const RE = /-?R\$[\s\u00a0\u202f]?-?\d+(?:\.\d{3})*(?:,\d{1,2})?(?: mil\b)?/g;
 
 /** Texto livre (resposta do lançamento, histórico) com os valores escondíveis. */
 export function ComValores({ texto }: { texto: string }) {

@@ -10,8 +10,9 @@ import {
 } from "./coordenador";
 import { lerPedidoCoordenador, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { monthDiff, monthKeyOf } from "./dates";
+import { apertoDoMes } from "./projecao";
 import { diasAteFim, livreDoMes } from "./diaADia";
-import type { Computed, Dataset } from "./finance";
+import type { Computed, Dataset, MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDocDe, usuarioAtual, type Doc } from "./store";
@@ -30,6 +31,13 @@ export interface RespostaCoordenador {
 const EMPRESTIMO = /\b(emprestimo|financiamento|consignado|credito pessoal|acordo|renegociacao)\b/;
 
 /** O que o coordenador sabe da pessoa: os próximos 12 meses do plano, o guardado, as metas, as dívidas e as parcelas. */
+/** O mesmo aperto do cartão de hoje: só quando a conta dá menos por dia que o livre do mês. */
+function caixaDeHoje(c: Computed, cur: MonthView, d: Doc, hoje: string): ContextoCoord["caixa"] {
+  const a = apertoDoMes(c, cur, d, hoje);
+  if (!a || a.porDia >= Math.max(0, livreDoMes(cur).livre) / Math.max(1, diasAteFim(cur, hoje)) - 0.004) return null;
+  return { disponivel: a.disponivel, porDia: a.porDia, dias: a.dias, quando: a.semData ? "até o próximo dinheiro cair" : `até o dinheiro cair, dia ${a.entra}${a.proximoMes ? " do mês que vem" : ""}` };
+}
+
 export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: string, cdi: number | null = null): ContextoCoord {
   const atual = monthKeyOf(hoje);
   const { meses, irregular } = mesesDoPlano(d, ds, c, hoje);
@@ -46,6 +54,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     livreHoje: cur ? livreDoMes(cur).livre : 0,
     rendaAtual: meses[0]?.renda ?? 0,
     diasAteFim: cur ? diasAteFim(cur, hoje) : 30,
+    caixa: cur ? caixaDeHoje(c, cur, d, hoje) : null,
     guardado: r2(Math.max(0, c.overview.totalGuardado)),
     custoMes: r2(Math.max(0, c.overview.mediaContas)),
     mesesReserva: d.settings.mesesReserva || 6,

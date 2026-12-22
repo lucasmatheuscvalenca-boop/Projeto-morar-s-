@@ -5,6 +5,7 @@ import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
 import { pushAll } from "./push";
 import { ADMIN, comUsuario, mutateDe } from "./store";
+import { prendeReal } from "./text";
 
 const GRAPH = "https://graph.facebook.com";
 
@@ -73,7 +74,7 @@ export function extractMessages(payload: any): IncomingMessage[] {
           const id = String(r?.id ?? "");
           text = id.startsWith("cmd:") ? id.slice(4) : String(r?.title ?? "");
         }
-        else if (m.type === "image" || m.type === "document") text = m[m.type]?.caption ?? "";
+        else if (m.type === "image" || m.type === "document" || m.type === "video") text = m[m.type]?.caption ?? "";
         const md = m.type === "image" || m.type === "document" || m.type === "audio" ? m[m.type] : null;
         const media = md?.id ? { id: String(md.id), mime: String(md.mime_type ?? "") } : undefined;
         // a hora em que foi mandada (segundos); só vale se for plausível (até 7 dias atrás, que é até quando a Meta tenta entregar, e não no futuro)
@@ -114,7 +115,7 @@ async function graph(cfg: WaEffective, pathPart: string, init: { method?: string
   const json: any = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = json?.error?.error_user_msg || json?.error?.message || `erro ${res.status}`;
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { status: res.status });
   }
   return json;
 }
@@ -171,9 +172,15 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
   const mesmoTelefone = (a: string, b: string) => digits(a).slice(-8) === digits(b).slice(-8) && digits(a).length >= 8;
   const cadastrado = cfg.allowedNumber && mesmoTelefone(cfg.allowedNumber, to) ? variantesBR(cfg.allowedNumber) : [];
   const candidatos = [...new Set([...variantesBR(to), ...cadastrado])];
+  const mandar = (numero: string) => graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, ...corpo } });
   for (const [i, numero] of candidatos.entries()) {
     try {
-      await graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: { messaging_product: "whatsapp", recipient_type: "individual", to: numero, ...corpo } });
+      // a Meta tropeçou (erro 5xx: não entregou): tenta mais uma vez. Se só demorou, não: pode ter entregado, e iria em dobro
+      await mandar(numero).catch(async (e) => {
+        if (!((e as { status?: number })?.status! >= 500)) throw e;
+        await new Promise((r) => setTimeout(r, 1000));
+        return mandar(numero);
+      });
       await contarEnvio();
       console.log(i > 0 ? `[whatsapp] ${oque} enviado no formato alternativo (tentativa ${i + 1})` : `[whatsapp] ${oque} enviado`);
       return true;
@@ -189,7 +196,14 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
 }
 
 export async function sendText(cfg: WaEffective, to: string, text: string): Promise<boolean> {
-  return enviar(cfg, to, { type: "text", text: { preview_url: false, body: text.slice(0, 4000) } }, "texto");
+  return enviar(cfg, to, { type: "text", text: { preview_url: false, body: cabeNoZap(prendeReal(text)) } }, "texto");
+}
+
+/** O WhatsApp aceita até 4.096 letras: a resposta mais longa para no fim de uma linha e diz onde está o resto. */
+export function cabeNoZap(t: string): string {
+  if (t.length <= 4000) return t;
+  const corte = t.lastIndexOf("\n", 3880);
+  return `${t.slice(0, corte > 2000 ? corte : 3880).trimEnd()}\n\n_A lista continua no app: meubanqueiro.com_`;
 }
 
 /** A Meta dá 1.000 mensagens de atendimento grátis por mês no número. */
@@ -234,7 +248,7 @@ export async function sendButtons(cfg: WaEffective, to: string, texto: string, b
     interactive: {
       type: "button",
       ...(header ? { header } : {}),
-      body: { text: texto.slice(0, 1024) },
+      body: { text: prendeReal(texto).slice(0, 1024) },
       ...(extra.rodape ? { footer: { text: extra.rodape.slice(0, 60) } } : {}),
       action: { buttons: botoes.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.titulo.slice(0, 20) } })) },
     },
@@ -255,7 +269,7 @@ export async function sendList(cfg: WaEffective, to: string, texto: string, bota
     type: "interactive",
     interactive: {
       type: "list",
-      body: { text: texto.slice(0, 1024) },
+      body: { text: prendeReal(texto).slice(0, 1024) },
       ...(rodape ? { footer: { text: rodape.slice(0, 60) } } : {}),
       action: {
         button: botao.slice(0, 20),
@@ -282,7 +296,7 @@ export async function uploadMedia(cfg: WaEffective, data: Buffer, mime: string, 
 
 /** Manda uma imagem já subida, com a legenda embaixo. */
 export async function sendImage(cfg: WaEffective, to: string, mediaId: string, legenda: string): Promise<boolean> {
-  return enviar(cfg, to, { type: "image", image: { id: mediaId, ...(legenda ? { caption: legenda.slice(0, 1024) } : {}) } }, "imagem");
+  return enviar(cfg, to, { type: "image", image: { id: mediaId, ...(legenda ? { caption: prendeReal(legenda).slice(0, 1024) } : {}) } }, "imagem");
 }
 
 export async function markRead(cfg: WaEffective, messageId: string): Promise<void> {

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { removeSubscription, saveSubscription } from "@/lib/push";
+import { enderecoDeAviso, removeSubscription, saveSubscription } from "@/lib/push";
 import { BLOQUEADO, usuarioAtual } from "@/lib/store";
 import { situacaoAtual } from "@/lib/acesso";
 import { telaPeloAviso } from "@/lib/passos";
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   // quem ainda não foi liberado não guarda aparelho (não recebe aviso)
   if ((await situacaoAtual()) !== "liberado") return NextResponse.json({ erro: "acesso não liberado" }, { status: 403 });
   const s = await req.json().catch(() => null);
-  if (!s?.endpoint || !s?.keys?.p256dh || !s?.keys?.auth) return NextResponse.json({ erro: "inscrição inválida" }, { status: 400 });
+  if (!enderecoDeAviso(s?.endpoint) || typeof s?.keys?.p256dh !== "string" || typeof s?.keys?.auth !== "string" || !s.keys.p256dh || !s.keys.auth || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) return NextResponse.json({ erro: "inscrição inválida" }, { status: 400 });
   const ua = req.headers.get("user-agent");
   await saveSubscription(s, ua);
   // no iPhone e no iPad o aviso só liga com o app na tela de início: já marca o "Na tela" da pessoa

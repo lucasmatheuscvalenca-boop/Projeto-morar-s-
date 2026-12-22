@@ -8,7 +8,7 @@ import { money, r2 } from "./money";
 import { apertoDoMes, type Aperto } from "./projecao";
 import { pushAll } from "./push";
 import { datasetOf } from "./repo";
-import { mutate, readDoc, trimTail } from "./store";
+import { mutate, readDoc, comEnviado } from "./store";
 import { avisoNoZap } from "./zapAvisos";
 import { ritmoPng } from "./cartaoZap";
 
@@ -93,9 +93,12 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
     else if (resto <= 0.004) segue = `Com isso não sobra nada para gastar até ${alvo}: são ${dias(faltam)}.`;
     else {
       const dura = Math.floor(resto / h.gasto);
+      // o fim do mês é o último dia; o dinheiro cai no dia seguinte ao último contado
+      const antes = comDia ? faltam - dura : faltam - dura - 1;
+      const quandoAcaba = comDia ? `${dias(antes)} antes de ${alvo}` : antes <= 0 ? "o último do mês" : `${dias(antes)} antes do fim do mês`;
       segue =
         dura < faltam
-          ? `Se continuar nesse ritmo, você fica sem ter o que gastar ${dura === 0 ? "já amanhã" : `a partir do dia ${ddmm(addDays(hoje, dura + 1))}`}, ${dias(faltam - dura)} antes de ${alvo}. Segurando, ainda dá ${money(resto / faltam)} por dia a partir de amanhã.`
+          ? `Se continuar nesse ritmo, você fica sem ter o que gastar ${dura === 0 ? "já amanhã" : `a partir do dia ${ddmm(addDays(hoje, dura + 1))}`}, ${quandoAcaba}. Segurando, ainda dá ${money(resto / faltam)} por dia a partir de amanhã.`
           : `Ainda dá para chegar até ${alvo}: ficam ${money(resto / faltam)} por dia.`;
     }
     const dura = resto <= 0.004 ? 0 : Math.floor(resto / h.gasto);
@@ -167,7 +170,7 @@ export async function avisarRitmo(hoje: string, origem: string): Promise<Ritmo |
   if (!r || r.tipo !== "acima") return null;
   const daVez = await mutate((d) => {
     if (d.sent.includes(chave)) return false;
-    d.sent = trimTail([...d.sent, chave], 500);
+    d.sent = comEnviado(d.sent, chave);
     return true;
   });
   if (!daVez) return null;
@@ -195,7 +198,7 @@ export async function elogioDoDia(hoje: string, anotouHoje: boolean, mandar = tr
     // marca antes de mandar: duas rodadas ao mesmo tempo (a da Vercel e a reserva) não mandam dois elogios
     const daVez = await mutate((x) => {
       if (x.sent.includes(chave)) return false;
-      x.sent = trimTail([...x.sent, chave], 500);
+      x.sent = comEnviado(x.sent, chave);
       return true;
     });
     if (daVez) {

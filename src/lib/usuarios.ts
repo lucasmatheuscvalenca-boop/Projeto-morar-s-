@@ -105,6 +105,8 @@ export async function apagarUsuario(id: string): Promise<void> {
     d.usuarios = (d.usuarios ?? []).filter((x) => x.id !== id);
     // a vaga do cupom volta para quem deu
     for (const c of d.venda?.cupons ?? []) c.usos = c.usos.filter((x) => x.id !== id);
+    // a conversa do suporte também é dado da pessoa
+    if (d.suporte) d.suporte = d.suporte.filter((x) => x.uid !== id);
   });
   await apagarDadosDe(id);
 }

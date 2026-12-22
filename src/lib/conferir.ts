@@ -1,7 +1,7 @@
 // Antes de anotar: quando a mensagem pode cair no mês errado, o banqueiro pergunta em vez de adivinhar.
 // A pergunta termina com as duas respostas prontas; no WhatsApp elas viram botões (zapUi.ts) e, tocando,
 // a pessoa manda a frase certa. Sem estado guardado: a resposta é uma mensagem como outra qualquer.
-import { addMonths, monthKeyOf } from "./dates";
+import { daysInMonth, addMonths, monthKeyOf } from "./dates";
 import { fold } from "./text";
 
 const MES = /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/;
@@ -33,7 +33,9 @@ export function perguntaAntes(text: string, today: string): string | null {
     const hoje = Number(today.slice(8, 10));
     if (n >= 1 && n <= 31 && n > hoje) {
       const mm = (k: string) => k.slice(5, 7);
-      const passado = `${n}/${mm(addMonths(monthKeyOf(today), -1))}`;
+      // novembro não tem dia 31: o botão falava em "31/11"
+      const ant = addMonths(monthKeyOf(today), -1);
+      const passado = `${Math.min(n, daysInMonth(Number(ant.slice(0, 4)), Number(ant.slice(5, 7))))}/${mm(ant)}`;
       const vem = `${n}/${mm(monthKeyOf(today))}`;
       const nomeGasto = dia[1].trim();
       return `O dia ${n} deste mês ainda não chegou. Esse gasto *já aconteceu* (em ${passado}) ou *ainda vai acontecer* (em ${vem})?\n\n${frase(`${nomeGasto} ${dia[2]} dia ${passado}`, `Foi dia ${passado}`, `dia ${vem} vou gastar ${dia[2]} em ${nomeGasto}`, `Vai ser dia ${vem}`)}`;

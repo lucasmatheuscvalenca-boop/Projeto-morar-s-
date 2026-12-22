@@ -1,3 +1,4 @@
+import { prendeReal } from "@/lib/text";
 import { aplicarAjusteMesesAction, desfazerAjusteMesesAction } from "@/app/actions";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
@@ -20,7 +21,7 @@ function Lista({ titulo, nota, itens }: { titulo: string; nota?: string; itens: 
       <div className="grupo">
         {itens.map((a, i) => (
           <div className="a-line" key={i}>
-            <span>{a.nome}{a.antes && <span className="sub">antes: {a.antes}</span>}</span>
+            <span>{a.nome}{a.antes && <span className="sub">antes: {prendeReal(a.antes)}</span>}</span>
             <b className="ajuste-depois">{a.depois}</b>
           </div>
         ))}

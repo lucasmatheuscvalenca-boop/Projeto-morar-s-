@@ -20,7 +20,7 @@ test("aviso de gestão vai no WhatsApp com a janela aberta e não vai com ela fe
   process.env.WHATSAPP_PHONE_NUMBER_ID = "123";
   globalThis.fetch = (async (_url: unknown, init: { body: string }) => {
     const b = JSON.parse(init.body);
-    enviados.push({ to: String(b.to), texto: b.text?.body ?? "" });
+    enviados.push({ to: String(b.to), texto: String(b.text?.body ?? "").replace(/\u00a0/g, " ") });
     return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 });
   }) as typeof fetch;
   try {

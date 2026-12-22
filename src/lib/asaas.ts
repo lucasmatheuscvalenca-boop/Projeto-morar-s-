@@ -98,7 +98,13 @@ export async function confirmarPagamento(checkoutId: string, hoje = todayISO()):
   return mutateDe(ADMIN, (d) => contarPagamento(d, d.venda?.cobrancas?.find((x) => x.id === checkoutId), hoje));
 }
 
-export type Pago = { nome: string; plano: Plano; valor: number; conferir: boolean; semConta?: true; cortesia?: true };
+export type Pago = { nome: string; plano: Plano; valor: number; conferir: boolean; semConta?: true; cortesia?: true; /** a conta existe, mas está desativada na Gestão */ desativada?: true; /** o dinheiro foi devolvido antes de o aviso de pago chegar */ devolvido?: true };
+
+/** Quantos dias o acesso ganhou entre o "até" de antes e o de agora (de antes vencido ou vazio: conta de hoje). */
+const diasSomados = (antes: string | undefined, depois: string | undefined, hoje: string): number => {
+  const base = antes && antes > hoje ? antes : hoje;
+  return depois ? Math.max(0, Math.round((Date.parse(`${depois}T12:00:00Z`) - Date.parse(`${base}T12:00:00Z`)) / 86_400_000)) : 0;
+};
 
 /**
  * Marca a cobrança como paga e soma o período na MESMA gravação. Em duas gravações, uma falha do banco no meio
@@ -109,6 +115,8 @@ function contarPagamento(d: Doc, c: Cobranca | undefined, hoje: string): Pago | 
   const u = d.usuarios?.find((x) => x.id === c.uid);
   c.pagoEm = hoje;
   const base = { plano: c.plano, valor: c.valor, conferir: false };
+  // a devolução chegou antes do aviso de "pago" (o Asaas não garante a ordem): o acesso não abre
+  if (c.devolvidoEm || (c.recorrente && c.devolvidos?.length)) return { ...base, nome: u?.nome ?? "", devolvido: true };
   // a conta foi apagada antes de o pagamento cair: fica anotado, para quem cuida do app devolver o dinheiro
   if (!u) return { ...base, nome: "", semConta: true };
   // ganhou a cortesia com a página de pagamento ainda aberta: a cortesia (sem prazo) fica, e quem cuida do app devolve o dinheiro
@@ -119,8 +127,10 @@ function contarPagamento(d: Doc, c: Cobranca | undefined, hoje: string): Pago | 
     u.acesso = { ...u.acesso, pagou: { em: hoje, meses: (u.acesso.pagou?.meses ?? 0) + meses } };
     return { ...base, nome: u.nome, conferir: true };
   }
+  const ateAntes = u.acesso?.ate;
   somarPeriodo(u, meses, hoje);
-  return { ...base, nome: u.nome };
+  c.somou = diasSomados(ateAntes, u.acesso?.ate, hoje);
+  return { ...base, nome: u.nome, ...(u.ativo ? {} : { desativada: true as const }) };
 }
 
 /** A página de pagamento é nossa? (serve para um aviso repetido do Asaas não virar alarme falso) */
@@ -132,7 +142,13 @@ export async function cobrancaConhecida(checkoutId: string): Promise<boolean> {
 export async function desfazerPagamento(checkoutId: string, hoje = todayISO(), cobrancaDaAssinatura?: string | null): Promise<boolean> {
   return mutateDe(ADMIN, (d) => {
     const c = d.venda?.cobrancas?.find((x) => x.id === checkoutId);
-    if (!c || !c.pagoEm) return false;
+    if (!c) return false;
+    if (!c.pagoEm) {
+      // a devolução antes do aviso de "pago": guarda, para o "pago" atrasado não abrir o acesso
+      if (c.recorrente && cobrancaDaAssinatura) c.devolvidos = [...new Set([...(c.devolvidos ?? []), cobrancaDaAssinatura])].slice(-40);
+      else c.devolvidoEm ??= hoje;
+      return false;
+    }
     // a página que renova sozinha tem uma cobrança por mês: cada devolução conta pela cobrança, não pela página
     if (c.recorrente && cobrancaDaAssinatura) {
       if (c.devolvidos?.includes(cobrancaDaAssinatura)) return false;
@@ -147,7 +163,7 @@ export async function desfazerPagamento(checkoutId: string, hoje = todayISO(), c
       u.acesso = meses > 0 ? { ...resto, pagou: { ...u.acesso.pagou, meses } } : resto;
     }
     if (u?.acesso?.ate && (u.acesso.status === "ativa" || u.acesso.status === "cancelada")) {
-      const ate = addDays(u.acesso.ate, c.plano === "anual" ? -365 : -30);
+      const ate = addDays(u.acesso.ate, -(c.somou ?? (c.plano === "anual" ? 365 : 30)));
       // sobrou período pago (pagou duas vezes, por exemplo): só encurta; senão, o acesso acaba hoje
       u.acesso = ate > hoje ? { ...u.acesso, ate } : { ...u.acesso, status: "cancelada", ate: addDays(hoje, -1) };
     }
@@ -292,6 +308,8 @@ export async function pagamentoDaAssinatura(p: { id: string; subscription: strin
     const c = d.venda?.cobrancas?.find((x) => x.id === pagina);
     if (!c || c.pagamentos?.includes(p.id)) return null;
     c.pagamentos = [...(c.pagamentos ?? []), p.id].slice(-40);
+    // esta cobrança já foi devolvida (o aviso da devolução chegou antes): não soma
+    if (c.devolvidos?.includes(p.id)) return null;
     if (!c.pagoEm) {
       // no Pix a assinatura nasce antes do pagamento: só agora, com o primeiro Pix pago, ela passa a valer para a pessoa
       const dono = c.pix ? d.usuarios?.find((x) => x.id === c.uid) : undefined;
@@ -313,6 +331,7 @@ export async function pagamentoDaAssinatura(p: { id: string; subscription: strin
     else if (a.status !== "cortesia") {
       const ate = addDays(venc, 31 + (a.assinatura?.folga ?? 0));
       u.acesso = { ...a, status: "ativa", ate: a.ate && a.ate > ate ? a.ate : ate, pagoEm: hoje };
+      c.somou = diasSomados(a.ate, u.acesso.ate, hoje);
     }
     return { tipo: "renovacao" as const, nome: u.nome, valor: c.valor, uid: c.uid, pix: Boolean(c.pix) };
   });

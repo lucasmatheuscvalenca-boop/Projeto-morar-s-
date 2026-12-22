@@ -25,6 +25,7 @@ export interface LancamentoExtrato {
 export const NAO_E_GASTO = new Set(["pix_pessoa", "transferencia_propria", "investimento", "fatura_cartao", "entrada"]);
 
 /** Fatura do cartão, dinheiro entre contas da própria pessoa, aplicações e compras do dia a dia não viram cadastro. */
+const DIA_A_DIA = /\b(uber|99|99app|99pop|99taxis?|cabify|indrive|ifood|rappi|mercado|supermercado|padaria|posto|farmacia|drogaria|restaurante|lanchonete|pizzaria|bar)\b/;
 const IGNORAR = new Set(["fatura_cartao", "transferencia_propria", "investimento", "compra"]);
 
 const DATA = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b|\b(\d{4})-(\d{2})-(\d{2})\b/;
@@ -79,6 +80,8 @@ export function recorrentes(e: ExtratoLido, hoje: string): Intent[] {
     if (meses.length < 2) continue;
     // várias vezes no mês (Uber, mercado): é gasto do dia a dia, não conta fixa
     if (oc.length > meses.length * 2) continue;
+    // uma corrida em dezembro e outra em janeiro, do mesmo tamanho: continua sendo dia a dia ("Uber One" é assinatura)
+    if (g.tipo !== "entrada" && meses.length < 3 && !g.parcelasTotal && DIA_A_DIA.test(fold(g.nome)) && !/\b(one|clube?|plus|pass|assinatura|mensalidade)\b/.test(fold(g.nome))) continue;
     const ultimoMes = meses[meses.length - 1];
     if (monthDiff(ultimoMes, mesAtual) > 2) continue; // parou de aparecer
     const porMes = meses.map((m) => r2(oc.filter((o) => o.data.startsWith(m)).reduce((s, o) => s + o.valor, 0)));

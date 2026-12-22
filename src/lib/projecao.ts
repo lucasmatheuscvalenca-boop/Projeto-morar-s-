@@ -41,7 +41,7 @@ export interface Aperto {
 
 export interface Projecao {
   base: number;
-  /** quanto sai por dia nos dias que faltam: o livre do mês dividido por eles (ou o aperto, até o dinheiro cair) */
+  /** o valor por dia que o app mostra: o livre do mês pelos dias que faltam, com hoje (ou o aperto, até o dinheiro cair) */
   porDia: number;
   /** até o dinheiro cair, o valor do dia vem do que está na conta (null quando não aperta) */
   aperto: Aperto | null;
@@ -204,7 +204,7 @@ export function projecaoSaldo(c: Computed, m: MonthView, doc: DocSaldo, hoje: st
     dias.push({ data: isoDate(y, mo, d), dia: d, saldo: r2(saldo), eventos: ev });
   }
   const menor = dias.reduce((a, x) => (x.saldo < a.saldo ? x : a), dias[0]);
-  return { base, porDia: r2(aperto ? aperto.porDia : passoMes), aperto, dias, menor, fim: dias[dias.length - 1], negativoEm: dias.find((x) => x.saldo < 0) ?? null, conferidoEm: doc.saldos[doc.saldos.length - 1].em };
+  return { base, porDia: r2(aperto ? aperto.porDia : livre / (restantes + 1)), aperto, dias, menor, fim: dias[dias.length - 1], negativoEm: dias.find((x) => x.saldo < 0) ?? null, conferidoEm: doc.saldos[doc.saldos.length - 1].em };
 }
 
 /** "gastando só o livre (R$ 80,00 por dia)" ou, com aperto, "gastando só o de cada dia (R$ 33,00 até o dia 14)". */

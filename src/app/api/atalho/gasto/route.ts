@@ -3,6 +3,7 @@ import { depoisDaAproximacao } from "@/lib/aproximacao";
 import { contarUsoDoAtalho, donoDoToken, valorDoAtalho } from "@/lib/atalho";
 import { runText } from "@/lib/commands";
 import { money } from "@/lib/money";
+import { acessoAberto } from "@/lib/acesso";
 import { comUsuario, mutate } from "@/lib/store";
 import { todayISO } from "@/lib/dates";
 
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "") || req.nextUrl.searchParams.get("t") || "";
   const uid = token ? await donoDoToken(token) : null;
   if (!uid) return new NextResponse("Link inválido. Gere um novo em Ajustes → Pagamento por aproximação.", { status: 401 });
+  if (!(await acessoAberto(uid))) return new NextResponse("Seu acesso venceu, então não anotei. Abra o Meu Banqueiro para renovar.", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
   let corpo: Record<string, unknown> = {};
   try {
     const tipo = req.headers.get("content-type") ?? "";

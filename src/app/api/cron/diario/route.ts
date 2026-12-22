@@ -5,7 +5,7 @@ import { pushAll } from "@/lib/push";
 import { apagarUsuario } from "@/lib/usuarios";
 import { todayISO } from "@/lib/dates";
 import { previewDaily, runDaily } from "@/lib/notify";
-import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe, readDocDe, trimTail } from "@/lib/store";
+import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe, readDocDe, comEnviado, emLotes, juntarLeituras } from "@/lib/store";
 import { registrarErro } from "@/lib/erros";
 import { atualizarTaxas } from "@/lib/taxas";
 
@@ -31,19 +31,11 @@ export async function GET(req: NextRequest) {
   const falhas: string[] = [];
   // a segunda cópia, fora do banco: vale quando deu certo para todo mundo
   const fora = new Set<string>();
-  for (const uid of pessoas) {
-    resultado[uid === ADMIN ? "administrador" : uid] = await comUsuario(uid, async () => {
-      const r = await runDaily(today).catch((e) => ({ erro: String(e) }));
-      await backupDoc(today, true).then(
-        (c) => fora.add(c),
-        async (e) => {
-          falhas.push(uid === ADMIN ? "administrador" : uid);
-          await registrarErro(`backup ${uid === ADMIN ? "administrador" : uid}`, e);
-        },
-      );
-      return r;
-    });
-  }
+  const nome = (uid: string) => (uid === ADMIN ? "administrador" : uid);
+  // primeiro os avisos de todo mundo, 5 pessoas de cada vez: antes, uma cópia travada deixava as outras sem o aviso do dia
+  await emLotes(pessoas, 5, async (uid) => {
+    resultado[nome(uid)] = await comUsuario(uid, () => juntarLeituras(() => runDaily(today))).catch((e) => ({ erro: String(e) }));
+  });
   // quem está com o acesso acabando recebe um aviso no celular (uma vez por marco: 3 dias antes, no dia, e no fim da tolerância)
   const preco = vendaDe(await readDocDe(ADMIN)).preco;
   for (const u of (await listarUsuarios()).filter((x) => x.ativo)) {
@@ -52,14 +44,26 @@ export async function GET(req: NextRequest) {
     try {
       const novo = await mutateDe(u.id, (d) => {
         if (d.sent.includes(aviso.chave)) return false;
-        d.sent = trimTail([...d.sent, aviso.chave], 500);
+        d.sent = comEnviado(d.sent, aviso.chave);
         return true;
       });
-      if (novo) await comUsuario(u.id, async () => pushAll({ title: aviso.titulo, body: `${await jaVoltou(hojeDasPessoas, preco)}${aviso.corpo}`, url: "/assinar", tag: "acesso" }));
+      const foi = novo ? await comUsuario(u.id, async () => pushAll({ title: aviso.titulo, body: `${await jaVoltou(hojeDasPessoas, preco)}${aviso.corpo}`, url: "/assinar", tag: "acesso" })) : 1;
+      // não chegou em nenhum aparelho: solta a marca, para tentar no dia seguinte
+      if (!foi) await mutateDe(u.id, (d) => { d.sent = d.sent.filter((k) => k !== aviso.chave); });
     } catch (e) {
       await registrarErro("acesso: avisar vencimento", e);
     }
   }
+  // agora as cópias de segurança (a do banco e a de fora)
+  await emLotes(pessoas, 5, (uid) =>
+    comUsuario(uid, () => backupDoc(today, true)).then(
+      (c) => void fora.add(c),
+      async (e) => {
+        falhas.push(nome(uid));
+        await registrarErro(`backup ${nome(uid)}`, e);
+      },
+    ),
+  );
   // conta criada sem cupom que nunca pagou sai depois de 30 dias (o número fica livre para a pessoa se cadastrar de novo)
   // quem abriu uma página de pagamento nos últimos 2 dias pode estar pagando agora: fica
   const pagando = new Set(((await readDocDe(ADMIN)).venda?.cobrancas ?? []).filter((c) => Date.now() - Date.parse(c.criadoEm) < 2 * 86_400_000).map((c) => c.uid));

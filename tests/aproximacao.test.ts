@@ -141,7 +141,7 @@ test("no WhatsApp, os botões só vão com a janela de 24 horas aberta (sem cust
   process.env.WHATSAPP_PHONE_NUMBER_ID = "123";
   globalThis.fetch = (async (_url: unknown, init: { body: string }) => {
     const b = JSON.parse(init.body);
-    enviados.push({ to: String(b.to), ids: (b.interactive?.action?.buttons ?? []).map((x: { reply: { id: string } }) => x.reply.id), texto: b.interactive?.body?.text ?? "" });
+    enviados.push({ to: String(b.to), ids: (b.interactive?.action?.buttons ?? []).map((x: { reply: { id: string } }) => x.reply.id), texto: String(b.interactive?.body?.text ?? "").replace(/\u00a0/g, " ") });
     return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 });
   }) as typeof fetch;
   try {

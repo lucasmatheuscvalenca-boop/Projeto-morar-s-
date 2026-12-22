@@ -85,9 +85,10 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
     const contas = r2(recorrentes + avulsas + fatura);
     const lancado = view ? r2(view.incomes.filter((i) => !i.auto).reduce((a, i) => a + i.ganho, 0)) : 0;
     // mês que ainda não existe: herda os ganhos fixos do último mês montado (como o app faz quando ele chega), VR incluído
-    const modelo = view ? null : [...c.months].reverse().find((m) => m.key < key && m.incomes.some(fixoDeTodoMes));
+    const modelo = view ? null : [...c.months].reverse().find((m) => m.key < key);
     const fixoDoMes = modelo ? r2(modelo.incomes.filter(fixoDeTodoMes).reduce((a, i) => a + i.ganho, 0)) : fixo;
-    const entraFixo = view ? Math.max(lancado, fixo) : fixoDoMes;
+    // mês já montado: vale o que está nele (antes o Plano mostrava o fixo de hoje e o Mês, o valor menor de janeiro)
+    const entraFixo = view ? (comFixo?.key === atual && !view.incomes.some((i) => !i.auto) ? fixo : lancado) : fixoDoMes;
     const entraMedia = media == null ? null : r2(Math.max(entraFixo, media));
     const guardarFixo = r2(entraFixo * s.metaGuardar);
     const guardarMedia = entraMedia == null ? null : r2(entraMedia * s.metaGuardar);

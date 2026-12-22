@@ -95,7 +95,11 @@ export async function POST(req: NextRequest) {
       await registrarErro("asaas: pagamento de conta apagada", new Error(`chegou um pagamento de ${valor} (plano ${pago.plano}) de uma conta que já foi apagada; devolva o dinheiro pelo Asaas`));
       await avisarDono({ title: "Pagamento de conta apagada", body: `Chegou um pagamento de ${valor} de uma conta que não existe mais. Devolva o dinheiro pelo Asaas.`, url: "/gestao", tag: "pagamento" }).catch(() => {});
     } else if (pago?.cortesia) await avisarCortesia(pago.nome, pago.valor);
-    else if (pago) {
+    else if (pago?.devolvido) console.log("[asaas] pago que já tinha sido devolvido: o acesso não abre");
+    else if (pago?.desativada) {
+      const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      await avisarDono({ title: "Pagamento de conta desativada", body: `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}), mas a conta está desativada. Ative na Gestão ou devolva o dinheiro.`, url: "/gestao", tag: "pagamento" }).catch((e) => registrarErro("asaas: avisar", e));
+    } else if (pago) {
       const valor = pago.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
       await avisarDono({ title: "Pagamento recebido", body: pago.conferir ? `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). Confira se caiu e libere o acesso na Gestão.` : `${pago.nome.split(" ")[0]} pagou o plano ${pago.plano} (${valor}). O acesso já está aberto.`, url: "/gestao", tag: "pagamento" }).catch((e) => registrarErro("asaas: avisar", e));
     }

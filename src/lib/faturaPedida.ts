@@ -15,7 +15,7 @@ const ENCHE = new Set(
     "fatura faturas cartao cartoes credito boleto conta contas pagamento valor " +
     "atual passado passada proximo proxima anterior mes ano dia hoje ontem agora vem venceu vence vencida atrasada atrasado " +
     "tudo toda todo inteira inteiro total completa completo resto restante parte pedaco metade minimo minima aberta aberto fechada fechado antecipado adiantado adiantada " +
-    "paguei pagar pago paga adiantei quitei pix debito dinheiro reais real rs r").split(" "),
+    "paguei pagamos pagar pago paga adiantei adiantamos antecipei antecipamos quitei quitamos pix debito dinheiro reais real rs r").split(" "),
 );
 
 export interface FaturaPedida {

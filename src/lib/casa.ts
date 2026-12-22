@@ -56,6 +56,20 @@ export function saldoCasa(casa: Casa, a: string, b: string): number {
   return r2(s);
 }
 
+/** Guarda só os 500 itens e os 200 acertos mais novos, sem mexer em quem deve quanto: o que sai da lista vira uma linha
+    "Saldo de antes" com a diferença (antes o item antigo sumia e o acerto dele ficava, e a dívida mudava sozinha). */
+export function enxugarCasa(casa: Casa, a: string, b: string, maxItens = 500, maxAcertos = 200): void {
+  if (casa.itens.length <= maxItens && casa.acertos.length <= maxAcertos) return;
+  const antes = saldoCasa(casa, a, b);
+  const saiu = casa.itens.slice(0, Math.max(0, casa.itens.length - (maxItens - 1)));
+  casa.itens = casa.itens.filter((i) => i.id !== "antes").slice(-(maxItens - 1));
+  casa.acertos = casa.acertos.slice(-maxAcertos);
+  const falta = r2(antes - saldoCasa(casa, a, b));
+  if (Math.abs(falta) < 0.005) return;
+  const data = saiu.at(-1)?.data ?? casa.itens[0]?.data ?? casa.acertos[0].data;
+  casa.itens = [{ id: "antes", descricao: "Saldo de antes", valor: Math.abs(falta), pagou: falta > 0 ? a : b, data, doOutro: Math.abs(falta), por: "" }, ...casa.itens];
+}
+
 /** Quanto cada um pagou das contas da casa num mês (só para mostrar; quem deve quanto vem de saldoCasa). */
 export function pagoNoMes(casa: Casa, mes: string): Record<string, number> {
   const r: Record<string, number> = {};
@@ -151,7 +165,8 @@ export async function anotarNaCasa(item: { descricao: string; valor: number; pag
       por: eu,
     };
     d.casa ??= { itens: [], acertos: [] };
-    d.casa.itens = [...d.casa.itens, novo].slice(-500);
+    d.casa.itens = [...d.casa.itens, novo];
+    enxugarCasa(d.casa, eu, outro);
     return novo;
   });
 }
@@ -166,7 +181,8 @@ export async function acertarCasa(data: string): Promise<AcertoCasa | null> {
     const s = saldoCasa(casa, eu, outro);
     if (Math.abs(s) < 0.005) return null;
     const a: AcertoCasa = { id: novoId(), de: s > 0 ? outro : eu, para: s > 0 ? eu : outro, valor: Math.abs(s), data, por: eu };
-    casa.acertos = [...casa.acertos, a].slice(-200);
+    casa.acertos = [...casa.acertos, a];
+    enxugarCasa(casa, eu, outro);
     return a;
   });
 }

@@ -64,6 +64,8 @@ export interface ContextoCoord {
   rendaAtual: number;
   /** dias até o fim do mês, contando hoje */
   diasAteFim: number;
+  /** até o próximo dinheiro cair, quando a conta aperta mais que o livre do mês: o que está nela sem destino, e quando cai */
+  caixa?: { disponivel: number; porDia: number; dias: number; quando: string } | null;
   /** tudo o que está guardado */
   guardado: number;
   /** quanto custa um mês (a média das contas) */
@@ -136,7 +138,7 @@ export function feminino(nome: string): boolean {
   // sigla é masculina: o IPVA, o IPTU, o FGTS
   if (/^[A-Z]{2,6}$/.test(original)) return false;
   const p = fold(nome).trim().split(/\s+/)[0] ?? "";
-  return /(a|cao|sao|dade|gem)$/.test(p) && !/^(dia|mapa|sistema|problema|programa|plano)$/.test(p);
+  return /(a|cao|sao|dade|gem)$/.test(p) && !/(ema|oma)$|^(dia|mapa|pijama|sofa|cha|guarda|para|panorama|delta)/.test(p);
 }
 const art = (nome: string) => (feminino(nome) ? "a" : "o");
 const pelo = (nome: string) => (feminino(nome) ? "pela" : "pelo");
@@ -707,15 +709,33 @@ export function possoComprar(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord
 
   // cabe no livre do mês (com folga; o do dia a dia, só não pode passar)
   const margemHoje = margem({ renda: ctx.rendaAtual });
+  // cabe no mês, mas a conta não aguenta até o dinheiro cair (o app já mostrava um valor do dia bem menor que o daqui)
+  const caixa = ctx.caixa ?? null;
+  if (caixa && depois >= 0 && p.preco > caixa.disponivel + 0.004) {
+    return {
+      cartao: {
+        tipo: "comprar", tag, tom: "atencao", veredito: "Cabe no mês, mas não na conta agora.",
+        lados: [
+          { rotulo: "Na conta, sem destino", valor: Math.max(0, r2(caixa.disponivel)), sub: caixa.quando },
+          { rotulo: "Livre do mês", valor: livre, sub: "contando o que ainda vai cair" },
+        ],
+        porque: [linhaTeto ?? "Se der, espere o dinheiro cair: aí cabe sem apertar nenhuma conta."],
+        aviso: "Conta feita com o seu mês de hoje. A decisão é sua.",
+      },
+      botoes: comVerTudo([{ titulo: "Quanto dá hoje?", texto: "quanto dá para gastar hoje?" }]),
+      legenda: LEGENDA,
+    };
+  }
+  const porDiaCom = (v: number, naConta: number) => r2(Math.min(v / dias, caixa ? Math.max(0, naConta) / Math.max(1, caixa.dias) : Infinity));
   if (depois >= (p.consumo ? 0 : Math.min(margemHoje, livre * 0.25)) && depois >= 0) {
     return {
       cartao: {
         tipo: "comprar", tag, tom: linhaTeto ? "atencao" : "bom", veredito: "Cabe no livre do mês.",
         lados: [
-          { rotulo: "Livre agora", valor: livre, sub: `${money(r2(livre / dias))} por dia` },
-          { rotulo: "Depois da compra", valor: depois, sub: `${money(r2(depois / dias))} por dia`, forte: true },
+          { rotulo: "Livre agora", valor: livre, sub: `${money(porDiaCom(livre, caixa?.disponivel ?? 0))} por dia` },
+          { rotulo: "Depois da compra", valor: depois, sub: `${money(porDiaCom(depois, (caixa?.disponivel ?? 0) - p.preco))} por dia`, forte: true },
         ],
-        porque: [linhaTeto ?? `Até o fim do mês, dá ${money(r2(depois / dias))} por dia depois ${p.descricao ? `${feminino(coisa) ? "da" : "do"} ${minusc(coisa)}` : "dela"}.`],
+        porque: [linhaTeto ?? `${caixa ? caixa.quando.charAt(0).toUpperCase() + caixa.quando.slice(1) : "Até o fim do mês"}, dá ${money(porDiaCom(depois, (caixa?.disponivel ?? 0) - p.preco))} por dia depois ${p.descricao ? `${feminino(coisa) ? "da" : "do"} ${minusc(coisa)}` : "dela"}.`],
         aviso: "Conta feita com o seu mês de hoje. A decisão é sua.",
       },
       botoes: comVerTudo([anotar, ...(!p.consumo && p.preco >= 300 ? [consultor] : [])]),
