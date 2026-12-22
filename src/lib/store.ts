@@ -371,6 +371,9 @@ export interface Doc {
     copiaGithubEm?: string;
     /** O Pix que renova sozinho foi ligado a pedido (uma vez só; depois vale o botão da Gestão). */
     pixPedidoEm?: string;
+    /** Qual logo já está na foto do WhatsApp (ver fotoZap.ts) e o dia da última tentativa de trocar. */
+    fotoZap?: string;
+    fotoZapTentou?: string;
     copiaForaFalhou?: boolean;
     /** uso do banco no mês (medido por amostra) e o último aviso dado ao administrador ("2026-12:50") */
     banco?: { usados: number; em: string };

@@ -34,7 +34,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
     <div className="site s-passo-pagina">
       <aside className="s-lado">
         <Link href="/conheca" aria-label="Voltar para o site"><Logo altura={30} /></Link>
-        <h1>{cupom ? `Presente de ${cupom.nome}.` : comConvite ? "Você foi convidado." : "Seu dinheiro em boas mãos."}</h1>
+        <h1>{cupom ? `Presente de ${cupom.nome}.` : comConvite ? "Você foi convidado." : "Pergunte antes de gastar."}</h1>
         <p>{cupom?.semCusto ? "Sua conta é presente: você não paga nada. É só criar e começar." : cupom ? "Um mês grátis já está aplicado. É só criar a conta e começar." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
         <ul>
           <li>{pagar ? "Pix ou cartão, sem fidelidade" : "Sem cartão para começar"}</li>

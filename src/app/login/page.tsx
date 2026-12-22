@@ -20,7 +20,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       {/* celular: a marca numa faixa no topo, e o formulário logo abaixo */}
       <div className="login-faixa cel-so">
         <Logo altura={36} />
-        <p>Seu dinheiro em boas mãos.</p>
+        <p>Pergunte antes de gastar.</p>
         <Carteira className="login-carteira" />
       </div>
       <div className="card stack">

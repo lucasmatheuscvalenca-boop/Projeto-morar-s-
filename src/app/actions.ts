@@ -36,7 +36,7 @@ import { encrypt } from "@/lib/secrets";
 import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
-import { autoSetup, normalizeBR, sendHello, trocarFotoPerfil } from "@/lib/whatsapp";
+import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 import { rodarResumoZap } from "@/lib/resumoZap";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -767,14 +767,10 @@ export async function mandarResumoSemanaAction(_prev: { texto: string } | undefi
 /** Gestão → O app → WhatsApp: põe o logo atual na foto do perfil do número do banqueiro. */
 export async function trocarFotoWhatsappAction(_prev: { ok: boolean; texto: string } | undefined): Promise<{ ok: boolean; texto: string }> {
   await exigirAdmin();
-  const cfg = waConfig(await readDoc());
-  if (!cfg.token || !cfg.phoneNumberId) return { ok: false, texto: "Conecte o WhatsApp primeiro." };
-  const r = await fetch(`${await baseUrl()}/marca/whatsapp-perfil.jpg?v=2`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
-  if (!r?.ok) return { ok: false, texto: "Não consegui abrir a imagem do logo. Tente de novo." };
-  const erro = await trocarFotoPerfil(cfg, Buffer.from(await r.arrayBuffer()), "image/jpeg");
+  const erro = await (await import("@/lib/fotoZap")).porLogoNoWhatsapp(await baseUrl());
   if (erro) {
     await (await import("@/lib/erros")).registrarErro("foto do WhatsApp", erro);
-    return { ok: false, texto: `A Meta não aceitou: ${erro}` };
+    return { ok: false, texto: erro };
   }
   return { ok: true, texto: "Pronto: a foto do WhatsApp agora é o logo novo. Pode levar alguns minutos para aparecer nos celulares." };
 }

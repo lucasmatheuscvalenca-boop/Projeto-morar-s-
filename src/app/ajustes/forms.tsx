@@ -184,7 +184,7 @@ export function FotoWhatsappForm() {
         if (!confirm("Trocar a foto do WhatsApp do banqueiro por este logo? Todo mundo que conversa com ele passa a ver a foto nova.")) e.preventDefault();
       }}
     >
-      <img src="/marca/whatsapp-perfil.jpg?v=2" alt="O logo que vai na foto" width={44} height={44} style={{ borderRadius: "50%", flex: "none" }} />
+      <img src="/marca/whatsapp-perfil.jpg?v=3" alt="O logo que vai na foto" width={44} height={44} style={{ borderRadius: "50%", flex: "none" }} />
       <button className="btn small" disabled={pending}>{pending ? "Trocando…" : "Pôr o logo na foto do WhatsApp"}</button>
       {state?.texto && <div className="small muted" style={{ flexBasis: "100%" }}>{state.texto}</div>}
     </form>

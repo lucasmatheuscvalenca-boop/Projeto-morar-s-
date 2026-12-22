@@ -50,6 +50,21 @@ async function handle(req: NextRequest) {
       void registrarErro("pix que renova sozinho: ligar", e);
     }
   }
+  // a foto do WhatsApp acompanha a marca: logo novo, foto nova (uma vez só; ver fotoZap.ts)
+  if (!simular && !forcar && autorizado) {
+    try {
+      const foto = await (await import("@/lib/fotoZap")).fotoDaMarcaEmDia();
+      if (foto === "trocada") {
+        console.log("foto do WhatsApp: trocada pelo logo novo");
+        await comUsuario(ADMIN, () => pushAll({ title: "Foto do WhatsApp trocada", body: "O banqueiro já aparece com o logo novo. Pode levar alguns minutos para mudar em todos os celulares.", url: "/gestao", tag: "foto-zap" }));
+      } else if (typeof foto === "object") {
+        console.log("foto do WhatsApp: não trocou:", foto.erro);
+        void registrarErro("foto do WhatsApp", foto.erro);
+      }
+    } catch (e) {
+      void registrarErro("foto do WhatsApp", e);
+    }
+  }
   const rs = [];
   const agenda: string[] = [];
   const resumos: ResultadoResumo[] = [];
