@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Cobrar com Pix: a mensagem pronta, o código com o valor, o QR code e os pedidos na conversa.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,4 +49,10 @@ test("os pedidos na conversa", () => {
   assert.equal(pedidoDeChavePix("minha chave pix é 529.982.247-25"), "529.982.247-25");
   assert.equal(pedidoDeChavePix("chave pix: bruno@exemplo.com"), "bruno@exemplo.com");
   assert.equal(pedidoDeChavePix("paguei o pix da luz"), null);
+});
+
+test("chave Pix na conversa: a máscara não usa * (viraria negrito e pareceria uma chave errada)", () => {
+  const fonte = readFileSync(new URL("../src/lib/cobrarConversa.ts", import.meta.url), "utf8");
+  assert.match(fonte, /Guardei a sua chave Pix \(\$\{chaveEscondida\(p\)\.replace\(\/\\\*\/g, "•"\)\}\)/);
+  assert.equal(chaveEscondida(lerChavePix("rosa@exemplo.com", "Rosa")!).replace(/\*/g, "•"), "ros•••@exemplo.com");
 });

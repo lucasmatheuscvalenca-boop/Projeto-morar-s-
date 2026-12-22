@@ -28,7 +28,8 @@ export async function responderCobranca(texto: string, hoje: string): Promise<Re
       x.pix = p;
     });
     await mostrarPixNaCasa(p);
-    return { reply: `Guardei a sua chave Pix (${chaveEscondida(p)}). Agora as cobranças vão com o código copia e cola e o QR code, já com o valor. Para cobrar alguém, mande *cobra o João*.` };
+    // na conversa e no WhatsApp o * é negrito: "ros***@…" aparecia como "ros@…", parecendo chave errada
+    return { reply: `Guardei a sua chave Pix (${chaveEscondida(p).replace(/\*/g, "•")}). Agora as cobranças vão com o código copia e cola e o QR code, já com o valor. Para cobrar alguém, mande *cobra o João*.` };
   }
 
   const quem = pedidoDeCobranca(texto);
