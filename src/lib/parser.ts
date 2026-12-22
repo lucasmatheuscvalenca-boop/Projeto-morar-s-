@@ -385,6 +385,16 @@ const SEM_REAIS = new RegExp(
   `(^\\s*(?:(?:eu |ja |hoje |ontem )*(?:gastei|paguei|torrei|recebi|ganhei|guardei|abasteci|deixei|dei|mandei|passei|botei|coloquei|pus|deu|foram|foi)\\s+)?)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*[.!]*\\s*$|\\s+(?:no|na|nos|nas|em|com|pro|pra|para|pelo|pela|de|hoje|ontem)\\b(?!\\s+(?:as\\s|${PALAVRA_NUMERO}\\b|\\d)))`,
   "g",
 );
+/** Na pergunta de compra o número fecha a ideia sem o "reais": "tênis de trezentos, dá?", "esse tá mil e duzentos. posso?" */
+const PRECO_NA_PERGUNTA = new RegExp(`(\\b(?:de|por|a|ta|esta|custa|sai|deu|ficou|saiu)\\s+)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*[.,;:?!])`, "g");
+/** Quantas vezes, falado: "em dez vezes". */
+const VEZES_FALADAS = new RegExp(`(\\bem\\s+)(${PALAVRA_NUMERO})(?=\\s+(?:vezes|parcelas)\\b)`, "g");
+/** Só para a pergunta "dá pra gastar?" (quase sempre vinda de áudio): os números falados viram algarismo. */
+export function numerosDaPergunta(t: string): string {
+  const conta = contaExtenso;
+  return numerosPorExtenso(trocar(trocar(t, VEZES_FALADAS, (m) => `${m[1]}${conta(m[2])}`), PRECO_NA_PERGUNTA, (m) => (conta(m[2]) >= 5 ? `${m[1]}${conta(m[2])}` : m[0])));
+}
+
 /** Troca trechos achados na versão sem acento, mantendo o resto como a pessoa escreveu. */
 function trocar(t: string, re: RegExp, por: (m: RegExpMatchArray) => string): string {
   const f = fold(t);
@@ -402,16 +412,18 @@ function trocar(t: string, re: RegExp, por: (m: RegExpMatchArray) => string): st
   return out + t.slice(fim);
 }
 
+function contaExtenso(x: string): number {
+  let total = 0, parte = 0;
+  for (const w of x.split(/\s+/)) {
+    if (w === "e") continue;
+    if (w === "mil") { total += (parte || 1) * 1000; parte = 0; } else parte += POR_EXTENSO[w] ?? 0;
+  }
+  return total + parte;
+}
+
 /** "gastei cinquenta reais na farmácia", "vinte e cinco reais e noventa centavos": o áudio e quem escreve por extenso. */
-function numerosPorExtenso(t: string): string {
-  const conta = (x: string) => {
-    let total = 0, parte = 0;
-    for (const w of x.split(/\s+/)) {
-      if (w === "e") continue;
-      if (w === "mil") { total += (parte || 1) * 1000; parte = 0; } else parte += POR_EXTENSO[w] ?? 0;
-    }
-    return total + parte;
-  };
+export function numerosPorExtenso(t: string): string {
+  const conta = contaExtenso;
   // sem "reais", só depois do verbo ou abrindo a frase, e seguido de onde foi: "gastei cento e vinte no posto" (não "paguei as duas contas")
   t = trocar(t, SEM_REAIS, (m) => (conta(m[2]) >= 5 ? `${m[1]}${conta(m[2])}` : m[0]));
   let out = "";

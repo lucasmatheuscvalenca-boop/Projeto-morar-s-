@@ -1,12 +1,14 @@
 // "sofá de 2.890, dá?", "pneu novo, 180. posso?", "geladeira nova, 3.500?": a pessoa ainda não comprou, está perguntando.
 // Até 22/12 isso era anotado como gasto. O nome e o valor saem do mesmo leitor dos lançamentos.
-import { parseMessage } from "./parser";
+import { numerosDaPergunta, parseMessage } from "./parser";
 import { fold } from "./text";
 
 /** O fim que faz a pergunta: "…, dá?", "… posso?", "… cabe esse mês?" */
 const RABO = /(?:^|[\s,.;:–—-]+)(?:sera que )?(?:da|daria|posso|pode|podemos|cabe|caberia|rola|compro|levo|consigo|encaro)(?:\s+(?:pra|para)\s+(?:mim|comprar|levar|pagar|encarar|gastar))?(?:\s+(?:hoje|agora|ou nao|ne|(?:n?esse|n?este|no) mes))*\s*[?!.\s]*$/;
 /** Já aconteceu (ou é conta que chegou): segue o caminho de anotar, mesmo com a interrogação. */
 const JA_FOI = /\b(?:gastei|gastou|gastamos|paguei|pagou|pagamos|comprei|comprou|compramos|recebi|recebeu|ganhei|guardei|anotei|anotou|anota|anote|foi|ficou|deu|custou|saiu|veio|caiu|entrou|vendi|devo|deve|vence|venceu|falta|faltam|fatura|boleto|saldo)\b/;
+/** No caixa: "mercado deu 187, dá?" o total saiu, mas ainda não foi pago. */
+const TOTAL_SAIU = /\b(?:deu|ficou|saiu)\b/;
 const PERGUNTA_OUTRA = /^(?:quanto|quanta|quantos|quantas|quem|qual|quais|onde|quando|por ?que|como|cade|o que|sera que (?:eu )?(?:gastei|paguei))\b/;
 
 export interface CompraNaDuvida {
@@ -16,13 +18,27 @@ export interface CompraNaDuvida {
   vezes: number | null;
 }
 
+/** "Esse tênis tá", "Tem um tênis", "Achei uma bolsa por": na resposta vai só "Tênis", "Bolsa". */
+function soACoisa(nome: string): string {
+  const f = fold(nome);
+  if (f.length !== nome.length) return nome;
+  const a = f.match(/^(?:(?:tem|achei|vi|olha|queria|quero|to querendo|estou querendo)\s+)?(?:(?:um|uma|uns|umas|o|a|esse|essa|este|esta|aquele|aquela)\s+)?/)![0].length;
+  const z = f.slice(a).match(/\s+(?:ta|esta|custa|sai|por|a|de|e)$/);
+  const so = nome.slice(a, z ? a + z.index! : undefined).trim();
+  return so.length < 2 ? nome : so[0].toUpperCase() + so.slice(1);
+}
+
 /** `contas`: os nomes das contas do mês. "aluguel 1300?" fala da conta, não de uma compra. */
 export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] = []): CompraNaDuvida | null {
-  const t = (texto ?? "").trim();
+  // no áudio o preço vem falado: "um tênis de trezentos reais. Dá pra gastar?" (até 22/12 virava gasto)
+  const falado = (texto ?? "").trim();
+  const t = falado.length > 140 || /\d/.test(falado) ? falado : numerosDaPergunta(falado);
   if (!t || t.length > 140 || /\n/.test(t) || !/\d/.test(t)) return null;
   const f = fold(t);
-  if (f.length !== t.length || PERGUNTA_OUTRA.test(f) || JA_FOI.test(f)) return null;
+  if (f.length !== t.length || PERGUNTA_OUTRA.test(f)) return null;
   const rabo = f.match(RABO);
+  const noCaixa = !!rabo && TOTAL_SAIU.test(f);
+  if (JA_FOI.test(noCaixa ? f.replace(TOTAL_SAIU, " ") : f)) return null;
   const interroga = /\?[\s!.?]*$/.test(f);
   // sem a interrogação, só com a pergunta separada: "sofá 2.890, dá"
   if (!interroga && !(rabo && /^\s*[,.;:–—-]/.test(rabo[0]))) return null;
@@ -34,8 +50,8 @@ export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] 
   if (i.kind === "contaFixa") return i.parcelas && i.parcelas > 1 ? { tipo: "comprar", preco: Math.round(i.valor * i.parcelas * 100) / 100, descricao: i.conta, vezes: i.parcelas } : null;
   if (i.kind !== "gasto" && i.kind !== "gastoPrevisto") return null;
   const nome = fold(i.descricao);
-  if (!rabo && contas.some((c) => fold(c) === nome)) return null;
-  return { tipo: "comprar", preco: i.valor, descricao: nome === "gasto" ? "" : i.descricao, vezes: i.kind === "gasto" ? i.parcelas ?? null : null };
+  if ((!rabo || noCaixa) && contas.some((c) => fold(c) === nome)) return null;
+  return { tipo: "comprar", preco: i.valor, descricao: nome === "gasto" ? "" : soACoisa(i.descricao), vezes: i.kind === "gasto" ? i.parcelas ?? null : null };
 }
 
 /** "Meu banqueiro, padaria 14", "banqueiro, dá pra gastar?": chamar pelo nome não faz parte do pedido. */

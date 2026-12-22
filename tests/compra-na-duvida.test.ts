@@ -80,6 +80,24 @@ describe("compra na dúvida", () => {
     }
   });
 
+  test("perguntado em áudio, com o preço falado, responde e não anota", async () => {
+    const { lerCompraNaDuvida, semChamar } = await import("../src/lib/compraNaDuvida");
+    for (const [t, preco, nome, vezes] of [
+      ["Um tênis de trezentos reais. Dá pra gastar?", 300, "Tênis", null], ["Banqueiro, um tênis de trezentos reais. Dá pra gastar?", 300, "Tênis", null],
+      ["Tênis de trezentos, dá?", 300, "Tênis", null], ["Esse tênis tá trezentos reais, dá pra gastar?", 300, "Tênis", null], ["esse tênis está 300, dá?", 300, "Tênis", null],
+      ["Um sofá de dois mil e quinhentos reais em dez vezes, posso?", 2500, "Sofá", 10], ["Geladeira por três mil e duzentos reais, cabe esse mês?", 3200, "Geladeira", null],
+      ["Uma pizza de sessenta reais, posso?", 60, "Pizza", null], ["O mercado deu cento e oitenta, dá?", 180, "Mercado", null], ["mercado deu 187,40, dá?", 187.4, "Mercado", null],
+    ] as const) assert.deepEqual(lerCompraNaDuvida(semChamar(t), T), { tipo: "comprar", preco, descricao: nome, vezes }, t);
+    for (const t of ["Gastei cinquenta reais no mercado", "paguei trezentos reais no tênis, pode?", "deu cinquenta reais no mercado", "mercado deu 187", "Comprei dois tênis de trezentos reais, dá?", "luz deu 187, dá?"]) assert.equal(lerCompraNaDuvida(t, T, ["Luz"]), null, t);
+    await pessoa(async ({ manda, ler }) => {
+      const r = await manda("Um tênis de trezentos reais. Dá pra gastar?");
+      assert.match(limpo(r), /1\.100,00/); // 1.400 livres menos os 300
+      assert.equal((await ler()).bills.length, 0, r);
+      await manda("Gastei cinquenta reais no mercado");
+      assert.deepEqual((await ler()).bills.map((b: any) => [b.conta, b.valor]), [["Mercado", 50]]);
+    }, undefined, 0);
+  });
+
   test("dois gastos na mesma linha continuam dois", async () => {
     const { parseMessage } = await import("../src/lib/parser");
     for (const t of ["mercado 180, uber 23", "uber 20, 30 na padaria", "20 no uber, 14 na padaria", "gastei 50 no mercado e 20 na farmácia", "15 uber, 30 ifood"]) assert.equal(parseMessage(t, T).length, 2, t);
