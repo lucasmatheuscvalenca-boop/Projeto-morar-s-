@@ -326,7 +326,7 @@ const EXEMPLOS: [string, string][] = [
 export function ConviteConversa({ escrever, foto }: { escrever: (t: string) => void; foto: () => void }) {
   return (
     <div className="cc-convite">
-      <Carinha tamanho={64} />
+      <Carinha tamanho={78} />
       <h2>Anote ou pergunte do seu jeito</h2>
       <p>Escreva, fale ou mande a foto do comprovante ou do seu caderno. Toque num exemplo para experimentar.</p>
       <div className="cc-exemplos">
@@ -352,7 +352,7 @@ export function ConviteConversa({ escrever, foto }: { escrever: (t: string) => v
 export function CartaoComeco({ sozinho, children }: { sozinho: boolean; children: ReactNode }) {
   return (
     <div className={`cc-cartao cc-comeco ${sozinho ? "sozinho" : ""}`}>
-      {sozinho && <Carinha tamanho={56} />}
+      {sozinho && <Carinha tamanho={68} />}
       {children}
     </div>
   );

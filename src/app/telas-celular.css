@@ -203,10 +203,10 @@
 
   /* ── Entrar: a marca na faixa e o formulário num cartão que sobe sobre ela ── */
   .login { display: block; padding: 0 0 32px; }
-  .login-faixa { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; position: relative; overflow: hidden; padding: calc(env(safe-area-inset-top) + 64px) 24px 92px; background: var(--faixa); color: var(--faixa-ink); border-radius: 0 0 28px 28px; --marca-70: #FFFFFF; --marca-30: #A9F0DD; }
-  .login-faixa > svg:first-child { display: block; }
+  .login-faixa { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; position: relative; overflow: hidden; padding: calc(env(safe-area-inset-top) + 64px) 24px 92px; background: var(--faixa); color: var(--faixa-ink); border-radius: 0 0 28px 28px; }
+  .login-faixa > svg:first-child { display: block; height: 33px; width: auto; }
   .login-faixa p { margin: 14px 0 0; max-width: 52%; font-size: 16px; line-height: 1.4; color: var(--faixa-apoio); }
-  .login-carteira { position: absolute; right: 14px; bottom: 50px; width: 118px; height: auto; }
+  .login-carteira { position: absolute; right: 16px; bottom: 50px; width: 106px; height: auto; }
   .login .card { position: relative; width: auto; max-width: 440px; margin: -44px 16px 0; padding: 22px 20px 24px; background: var(--surface); border: var(--borda); border-radius: 20px; }
   .login-topo .logo-titulo, .faceid-hero .logo-faceid { display: none; }
   .login-topo .muted.small { font-size: 18px; font-weight: 600; color: var(--text); }
@@ -214,7 +214,7 @@
   /* ── Conversa (a folha que sobe pelo botão do meio) ── */
   dialog.folha.conversa .conv-topo { background: var(--faixa); color: var(--faixa-ink); border-bottom: 0; }
   dialog.folha.conversa .conv-topo .grow span { color: var(--faixa-apoio); }
-  dialog.folha.conversa .conv-topo .av { background: rgba(255, 255, 255, 0.16); --marca-70: #FFFFFF; --marca-30: #A9F0DD; }
+  dialog.folha.conversa .conv-topo .av { background: rgba(255, 255, 255, 0.16); }
   dialog.folha.conversa .conv-topo .ib { background: var(--faixa-botao); color: var(--faixa-ink); }
   dialog.folha.conversa .conv-topo .ib:focus-visible { outline-color: #FFFFFF; }
   dialog.folha.conversa .bolha.eu { background: var(--accent-soft); color: var(--text); }
@@ -260,7 +260,7 @@ main.wrap > .card, main.wrap > .section > .card { padding: 14px 16px; border-rad
 
 /* 4 · menu lateral: o botão de recolher cabe (globals.css:202-204, 1053-1060) */
 .side-topo .marca { padding-right: 0; min-width: 0; }
-.side-topo .marca svg { height: 26px; width: auto; }
+.side-topo .marca svg { height: 20px; width: auto; }
 
 /* 5 · Lançamentos no celular: os dois filtros um embaixo do outro (telas-celular.css:122) */
 @media (max-width: 430px) { .ext-chips { grid-template-columns: minmax(0, 1fr); } }

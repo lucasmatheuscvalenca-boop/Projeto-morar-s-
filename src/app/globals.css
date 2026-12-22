@@ -734,13 +734,13 @@ details.pessoa { border-top: 0.5px solid var(--sep); padding-top: 10px; }
 details.pessoa > summary { cursor: pointer; list-style: none; }
 details.pessoa > summary::-webkit-details-marker { display: none; }
 
-/* ───── Marca: o anel dos 30% ───── */
-:root { --marca-70: #176A41; --marca-30: #45A574; }
+/* ───── Marca: a vírgula com olhos ─────
+   No nome, os olhos têm a cor do fundo (parecem vazados): claros de dia, escuros de noite. */
+:root { --marca-olho: #FFFFFF; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="claro"]) { --marca-70: #FFFFFF; --marca-30: #3FAE73; }
+  :root:not([data-theme="claro"]) { --marca-olho: #0A0B0D; }
 }
-:root[data-theme="escuro"] { --marca-70: #FFFFFF; --marca-30: #3FAE73; }
-.conv-topo .av { --marca-70: #FFFFFF; --marca-30: #A9DFC0; }
+:root[data-theme="escuro"] { --marca-olho: #0A0B0D; }
 .conv-topo .av svg { display: block; }
 .side .marca { color: var(--text); }
 .side .marca svg { display: block; }
@@ -778,18 +778,18 @@ details.pessoa > summary::-webkit-details-marker { display: none; }
 .casal-juntos { display: block; font-size: 12px; color: var(--muted); }
 .anel-dentro:has(.casal-pct) { display: flex; flex-direction: column; align-items: center; text-align: center; }
 
-/* O rosto da marca se desenha quando guarda dinheiro: o anel, o sorriso e os olhinhos fechados de alegria */
-.anel-anima { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; align-content: center; gap: 10px; pointer-events: none; background: color-mix(in srgb, var(--bg) 70%, transparent); animation: anel-some 1.5s ease forwards; }
-.anel-anima svg { width: 92px; height: 92px; }
-.anel-anima .a70, .anel-anima .a30 { stroke-dasharray: 100; stroke-dashoffset: 100; }
-.anel-anima .ro-olho { transform-box: fill-box; transform-origin: center; animation: anel-olho 0.32s cubic-bezier(.34,1.56,.64,1) 0.78s both; }
-.anel-anima .a70 { animation: anel-traco 0.62s cubic-bezier(.3,.7,.2,1) forwards; }
-.anel-anima .a30 { animation: anel-traco 0.38s cubic-bezier(.3,.7,.2,1) 0.55s forwards; }
-.anel-anima span { font-size: 17px; font-weight: 600; color: var(--tint); }
-@keyframes anel-traco { to { stroke-dashoffset: 0; } }
-@keyframes anel-olho { from { opacity: 0; transform: scale(0.2); } }
-@keyframes anel-some { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .anel-anima { display: none; } }
+/* A vírgula da marca se desenha quando guarda dinheiro: o contorno, o corpo e os olhinhos fechados de alegria */
+.comemora { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; align-content: center; gap: 10px; pointer-events: none; background: color-mix(in srgb, var(--bg) 70%, transparent); animation: comemora-some 1.5s ease forwards; }
+.comemora svg { height: 104px; width: auto; overflow: visible; }
+.comemora .vg-traco { stroke-dasharray: 100; stroke-dashoffset: 100; animation: vg-traco 0.62s cubic-bezier(.3,.7,.2,1) forwards; }
+.comemora .vg-corpo { animation: vg-corpo 0.34s ease-out 0.46s both; }
+.comemora .vg-olho { transform-box: fill-box; transform-origin: center; animation: vg-olho 0.32s cubic-bezier(.34,1.56,.64,1) 0.78s both; }
+.comemora span { font-size: 17px; font-weight: 600; color: var(--tint); }
+@keyframes vg-traco { to { stroke-dashoffset: 0; } }
+@keyframes vg-corpo { from { opacity: 0; } }
+@keyframes vg-olho { from { opacity: 0; transform: scale(0.2); } }
+@keyframes comemora-some { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .comemora { display: none; } }
 
 /* Dia a dia e a linha do livre do mês */
 .diaadia { display: grid; gap: 10px; }

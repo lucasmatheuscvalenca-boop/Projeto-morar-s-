@@ -1,8 +1,11 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
 import type { EstadoCarinha, Reacao } from "@/lib/reacaoCarinha";
+import { DegradeAurora } from "./Marca";
+import { OLHAR, TRACO_OLHO, VIRGULA } from "./marcaGeometria";
 
-// A carinha do banqueiro: uma bolinha verde-água com dois olhos que acompanham o mouse (ou o último toque).
+// A carinha do banqueiro: a vírgula da marca, com dois olhos que acompanham o mouse (ou o último toque).
+// Ela fala só com os olhos: nunca tem boca (é o que a diferencia dos outros rostinhos por aí).
 // Ao clicar em qualquer lugar, ela olha para lá e dá um pulinho. De vez em quando pisca.
 // Todas as carinhas da tela dividem os mesmos ouvintes (um só para a página inteira), sem renderizar de novo:
 // a posição dos olhos vai direto em variáveis CSS.
@@ -18,8 +21,8 @@ let ligado = false;
 let parado: number | undefined;
 let piscada: number | undefined;
 
-/** Quanto os olhos andam (no desenho de 48 x 48). */
-const ALCANCE = 5.4;
+/** Quanto os olhos andam (na caixa de 100 x 100 da vírgula). */
+const ALCANCE = 7;
 
 function desenhar() {
   quadro = 0;
@@ -200,9 +203,9 @@ function ligarLacos(el: HTMLElement) {
   const e = PRIORIDADE.find((x) => estados.has(x));
   const v: (Animation | null)[] = [];
   if (e === "lendo")
-    v.push(animar(el.querySelector(".cr-ler"), [{ transform: "translate(0,0)" }, { transform: "translate(-2.6px,1.4px)", offset: 0.12 }, { transform: "translate(2.6px,1.4px)", offset: 0.5 }, { transform: "translate(-2.6px,1.4px)", offset: 0.88 }, { transform: "translate(0,0)" }], { duration: 1600, iterations: Infinity, easing: "ease-in-out" }));
+    v.push(animar(el.querySelector(".cr-ler"), [{ transform: "translate(0,0)" }, { transform: "translate(-4.4px,2.4px)", offset: 0.12 }, { transform: "translate(4.4px,2.4px)", offset: 0.5 }, { transform: "translate(-4.4px,2.4px)", offset: 0.88 }, { transform: "translate(0,0)" }], { duration: 1600, iterations: Infinity, easing: "ease-in-out" }));
   if (e === "ouvindo") {
-    v.push(animar(el.querySelector(".cr-ler"), [{ transform: "translate(1.2px,-1.6px)" }, { transform: "translate(1.2px,-1.6px)" }], { duration: 1000, iterations: Infinity }));
+    v.push(animar(el.querySelector(".cr-ler"), [{ transform: "translate(2px,-2.8px)" }, { transform: "translate(2px,-2.8px)" }], { duration: 1000, iterations: Infinity }));
     el.querySelectorAll(".cr-anel").forEach((a, i) => v.push(animar(a, [{ transform: "scale(1)", opacity: 0.75 }, { transform: "scale(1.5)", opacity: 0 }], { duration: 1000, delay: i * 500, iterations: Infinity, easing: "ease-out" })));
     v.push(animar(el.querySelector(".cr-bola"), [{ transform: "scale(1)" }, { transform: "scale(1.04)" }, { transform: "scale(1)" }], { duration: 600, iterations: Infinity, easing: "ease-in-out" }));
   }
@@ -358,66 +361,52 @@ function sairDasReacoes(el: HTMLElement) {
 }
 
 const estrela = (cx: number, cy: number, r: number) => `M${cx} ${cy - r}Q${cx} ${cy} ${cx + r} ${cy}Q${cx} ${cy} ${cx} ${cy + r}Q${cx} ${cy} ${cx - r} ${cy}Q${cx} ${cy} ${cx} ${cy - r}Z`;
-const espiral = (cx: number, cy: number) => `M${cx} ${cy}a0.8 0.8 0 1 1 1.5 0.4a1.9 1.9 0 1 1 -3.3 -1.3a3 3 0 1 1 5 2.6`;
 const CORES_CONFETE = ["#3CCFB8", "#2C6FE0", "#14A091", "#9BEBD5", "#F2B84B"];
 
-/** Os rostos (só um aparece por vez, pelo data-rosto da carinha). Em branco, no desenho de 48 x 48. */
+/** Meio de cada olho quando ele é um traço ou um desenho (as pílulas vêm da marca). */
+const [ESQ, DIR] = [39.9, 60.1];
+const pilulas = (h: "feliz" | "atento" | "preocupado", qual?: 0 | 1) =>
+  OLHAR[h].olhos?.map((o, i) => (qual == null || qual === i) && (
+    <rect key={i} className={h === "feliz" && qual == null ? "cr-olho" : undefined} x={o.x} y={o.y} width={o.w} height={o.h} rx={o.w / 2} transform={o.giro ? `rotate(${o.giro} ${o.x + o.w / 2} ${o.y + o.h / 2})` : undefined} />
+  ));
+
+/** Os olhares (só um aparece por vez, pelo data-rosto da carinha), na caixa de 100 x 100 da vírgula. */
 function Rostos() {
   return (
     <>
-      <g className="cr-f" data-f="normal">
-        <rect className="cr-olho" x="15.5" y="17.5" width="5.6" height="11.5" rx="2.8" />
-        <rect className="cr-olho" x="26.9" y="17.5" width="5.6" height="11.5" rx="2.8" />
-      </g>
-      <g className="cr-f" data-f="atenta">
-        <rect x="15.2" y="15.6" width="6.2" height="15" rx="3.1" />
-        <rect x="26.6" y="15.6" width="6.2" height="15" rx="3.1" />
-      </g>
-      <g className="cr-f" data-f="feliz">
-        <path className="cr-t" d="M15.6 24.6Q18.3 18.6 21 24.6" />
-        <path className="cr-t" d="M27 24.6Q29.7 18.6 32.4 24.6" />
-        <path className="cr-t" d="M18.4 29.8Q24 35 29.6 29.8" />
-      </g>
+      <g className="cr-f" data-f="normal">{pilulas("feliz")}</g>
+      <g className="cr-f" data-f="atenta">{pilulas("atento")}</g>
+      <g className="cr-f" data-f="feliz">{OLHAR.comemorando.arcos?.map((d) => <path key={d} className="cr-t" d={d} />)}</g>
       <g className="cr-f" data-f="pisca">
-        <rect x="15.5" y="17.5" width="5.6" height="11.5" rx="2.8" />
-        <path className="cr-t" d="M27 24.6Q29.7 18.6 32.4 24.6" />
-        <path className="cr-t" d="M19.6 30.2Q24 34 28.4 30.2" />
+        {pilulas("feliz", 0)}
+        <path className="cr-t" d="M53.6 43.2H63.6" />
       </g>
       <g className="cr-f" data-f="alivio">
-        <path className="cr-t" d="M15.4 22.4Q18.3 26.4 21.2 22.4" />
-        <path className="cr-t" d="M26.8 22.4Q29.7 26.4 32.6 22.4" />
-        <path className="cr-t" d="M20 30.4Q24 33.6 28 30.4" />
+        {[ESQ, DIR].map((x) => <path key={x} className="cr-t" d={`M${x - 5.5} 40.5Q${x} 49.5 ${x + 5.5} 40.5`} />)}
       </g>
       <g className="cr-f" data-f="surpresa">
-        <circle cx="18.3" cy="22" r="3.8" />
-        <circle cx="29.7" cy="22" r="3.8" />
-        <ellipse cx="24" cy="31.8" rx="2.4" ry="2.9" />
+        <circle cx="40.4" cy="41" r="6.6" />
+        <circle cx="59.6" cy="41" r="6.6" />
       </g>
-      <g className="cr-f" data-f="preocupada">
-        <rect x="15.6" y="19" width="5.4" height="9.5" rx="2.7" transform="rotate(14 18.3 23.75)" />
-        <rect x="27" y="19" width="5.4" height="9.5" rx="2.7" transform="rotate(-14 29.7 23.75)" />
-        <path className="cr-t fino" d="M19.2 32.4q1.2-1.5 2.4 0t2.4 0t2.4 0t2.4 0" />
-      </g>
+      <g className="cr-f" data-f="preocupada">{pilulas("preocupado")}</g>
       <g className="cr-f" data-f="estrela">
-        <path d={estrela(18.3, 22.6, 5)} />
-        <path d={estrela(29.7, 22.6, 5)} />
-        <path className="cr-t" d="M18.6 30Q24 34.8 29.4 30" />
+        <path d={estrela(ESQ, 42, 9.4)} />
+        <path d={estrela(DIR, 42, 9.4)} />
       </g>
       <g className="cr-f" data-f="sono">
-        <path className="cr-t" d="M15.8 24.2H20.8" />
-        <path className="cr-t" d="M27.2 24.2H32.2" />
-        <circle cx="24" cy="31" r="1.5" />
+        {[ESQ, DIR].map((x) => <path key={x} className="cr-t" d={`M${x - 4.8} 45H${x + 4.8}`} />)}
       </g>
       <g className="cr-f" data-f="tonta">
-        <path className="cr-t espiral" d={espiral(18.3, 23)} />
-        <path className="cr-t espiral" d={espiral(29.7, 23)} />
-        <path className="cr-t fino" d="M18.6 32q1.35-1.6 2.7 0t2.7 0t2.7 0t2.7 0" />
+        {[ESQ, DIR].map((x) => <path key={x} className="cr-t espiral" transform={`translate(${x} 42)`} d="M0 0a1.6 1.6 0 1 1 3 0.8a3.8 3.8 0 1 1 -6.6 -2.6a6 6 0 1 1 10 5.2" />)}
       </g>
     </>
   );
 }
 
-/** A carinha do banqueiro (decorativa: quem a usa diz o que o botão faz). */
+/** A vírgula na caixa de 48 x 48 da carinha: 46 de altura, com a cabeça no alto. */
+const NA_CAIXA = "translate(-4 -4.6) scale(0.56)";
+
+/** A carinha do banqueiro (decorativa: quem a usa diz o que o botão faz). "tamanho" é a altura. */
 export function Carinha({ tamanho = 32, className }: { tamanho?: number; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const id = `cr${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -427,47 +416,38 @@ export function Carinha({ tamanho = 32, className }: { tamanho?: number; classNa
   }, []);
   return (
     <span ref={ref} className={`carinha${className ? ` ${className}` : ""}`} style={{ width: tamanho, height: tamanho }} aria-hidden="true">
-      {/* atrás da bolinha: as ondinhas de som */}
+      {/* atrás dela: as ondinhas de som */}
       <svg className="cr-fx atras" viewBox="-24 -24 96 96" focusable="false">
-        <circle className="cr-anel" cx="24" cy="24" r="24" />
-        <circle className="cr-anel" cx="24" cy="24" r="24" />
+        <circle className="cr-anel" cx="24" cy="19" r="19" />
+        <circle className="cr-anel" cx="24" cy="19" r="19" />
       </svg>
       <svg className="cr-bola" viewBox="0 0 48 48" width={tamanho} height={tamanho} focusable="false">
         <defs>
-          <radialGradient id={`${id}g`} cx="36%" cy="28%" r="78%">
-            <stop offset="0" stopColor="#F2FFFB" />
-            <stop offset="0.34" stopColor="#9BEBD5" />
-            <stop offset="0.72" stopColor="#3FB8D8" />
-            <stop offset="1" stopColor="#2C6FE0" />
-          </radialGradient>
-          <radialGradient id={`${id}b`} cx="70%" cy="88%" r="50%">
-            <stop offset="0" stopColor="#BFF5E2" stopOpacity="0.55" />
-            <stop offset="1" stopColor="#BFF5E2" stopOpacity="0" />
-          </radialGradient>
+          <DegradeAurora id={id} />
         </defs>
-        <circle cx="24" cy="24" r="24" fill={`url(#${id}g)`} />
-        <circle cx="24" cy="24" r="24" fill={`url(#${id}b)`} />
-        <ellipse cx="16.5" cy="11.5" rx="7.5" ry="4" fill="#FFFFFF" opacity="0.32" transform="rotate(-24 16.5 11.5)" />
-        <g className="cr-olhos">
-          <g className="cr-ler">
-            <g className="cr-rosto">
-              <Rostos />
+        <g transform={NA_CAIXA}>
+          <path d={VIRGULA} fill={`url(#${id})`} />
+          <g className="cr-olhos" strokeWidth={TRACO_OLHO}>
+            <g className="cr-ler">
+              <g className="cr-rosto">
+                <Rostos />
+              </g>
             </g>
           </g>
         </g>
       </svg>
       {/* na frente: brilhos, confete, a gotinha e os "z" */}
       <svg className="cr-fx frente" viewBox="-24 -24 96 96" focusable="false">
-        <path className="cr-brilho" d={estrela(48, -2, 5)} />
-        <path className="cr-brilho" d={estrela(56, 14, 3.6)} />
-        <path className="cr-brilho" d={estrela(-4, 2, 4)} />
+        <path className="cr-brilho" d={estrela(44, -2, 5)} />
+        <path className="cr-brilho" d={estrela(51, 13, 3.6)} />
+        <path className="cr-brilho" d={estrela(1, 1, 4)} />
         {CORES_CONFETE.concat(CORES_CONFETE, CORES_CONFETE.slice(0, 2)).map((c, i) => (
-          <rect key={i} className="cr-conf" x="22.6" y="22.2" width="2.8" height="3.6" rx="0.8" fill={c} />
+          <rect key={i} className="cr-conf" x="22.6" y="17.2" width="2.8" height="3.6" rx="0.8" fill={c} />
         ))}
-        <path className="cr-gota" d="M47 2c2.4 3.4 3.6 5.4 3.6 7a3.6 3.6 0 1 1 -7.2 0c0-1.6 1.2-3.6 3.6-7z" />
-        <text className="cr-z" x="41" y="9">z</text>
-        <text className="cr-z" x="48" y="0" fontSize="13">z</text>
-        <text className="cr-z" x="56" y="-10" fontSize="16">z</text>
+        <path className="cr-gota" d="M43 0c2.4 3.4 3.6 5.4 3.6 7a3.6 3.6 0 1 1 -7.2 0c0-1.6 1.2-3.6 3.6-7z" />
+        <text className="cr-z" x="39" y="5">z</text>
+        <text className="cr-z" x="46" y="-4" fontSize="13">z</text>
+        <text className="cr-z" x="54" y="-14" fontSize="16">z</text>
       </svg>
     </span>
   );

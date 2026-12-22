@@ -1,53 +1,68 @@
-// A marca do Meu Banqueiro: o anel que sorri (o anel vira o rosto, o pedaço dos 30% vira o sorriso) e o nome em curvas.
-// As cores vêm de --marca-70 (anel e olhos) e --marca-30 (sorriso), claro e escuro em globals.css; o nome usa a cor do texto.
-import { LOGO_ESCALA_ANEL, LOGO_VIEWBOX, NOME_EM_CURVAS } from "./marcaGeometria";
-import { ROSTO, TRACO, TRACO_OLHO, type Humor } from "./rostoGeometria";
+// A marca do Meu Banqueiro: a vírgula com olhos (aprovada em 21/12) e o nome em curvas, com ela no fim.
+// A vírgula separa os reais dos centavos, chama alguém ("Meu banqueiro, dá pra gastar?") e parece um balão de conversa.
+// O corpo tem sempre o degradê aurora. No símbolo os olhos são escuros; no nome eles têm a cor do fundo (--marca-olho).
+import { useId } from "react";
+import { LOGO, OLHAR, TRACO_OLHO, VIRGULA, VIRGULA_CAIXA, type Humor } from "./marcaGeometria";
 
 export type { Humor };
 
+const NOITE = "#0A0B0D";
+
+/** O degradê da marca, na caixa de 100 x 100 da vírgula. */
+export function DegradeAurora({ id }: { id: string }) {
+  return (
+    <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="24" y1="10" x2="70" y2="96">
+      <stop offset="0" stopColor="#A6F5E4" />
+      <stop offset="0.42" stopColor="#3CCFB8" />
+      <stop offset="1" stopColor="#2C78CF" />
+    </linearGradient>
+  );
+}
+
 /**
- * O rosto numa caixa de 100 x 100 (para ir dentro de um <svg>).
- * O anel tem a classe "a70", o sorriso "a30" e os olhos "ro-olhos"/"ro-olho" (as animações usam esses nomes).
+ * A vírgula numa caixa de 100 x 100 (para ir dentro de um <svg>).
+ * "desenha" põe também o contorno, para as animações em que ela se desenha: contorno "vg-traco", corpo "vg-corpo" e olhos "vg-olho".
  */
-export function Rosto({ humor = "feliz", anel = "var(--marca-70)", sorriso = "var(--marca-30)", olhos = anel }: { humor?: Humor; anel?: string; sorriso?: string; olhos?: string }) {
-  const d = ROSTO[humor];
+export function Virgula({ humor = "feliz", olhos = NOITE, desenha = false }: { humor?: Humor; olhos?: string; desenha?: boolean }) {
+  const id = `vg${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const o = OLHAR[humor];
   return (
     <>
-      <g fill="none" strokeWidth={TRACO} strokeLinecap="round">
-        <path className="a70" d={d.corpo} pathLength={100} stroke={anel} />
-        <path className="a30" d={d.sorriso} pathLength={100} stroke={sorriso} />
-      </g>
-      <g className="ro-olhos">
-        {d.olhos
-          ? d.olhos.map((o, i) => (
-              <g key={i} transform={o.giro ? `rotate(${o.giro} ${o.x + o.w / 2} ${o.y + o.h / 2})` : undefined}>
-                <rect className="ro-olho" x={o.x} y={o.y} width={o.w} height={o.h} rx={o.w / 2} fill={olhos} />
-              </g>
-            ))
-          : d.arcos?.map((p, i) => <path key={i} className="ro-olho" d={p} fill="none" stroke={olhos} strokeWidth={TRACO_OLHO} strokeLinecap="round" strokeLinejoin="round" />)}
-      </g>
+      <defs>
+        <DegradeAurora id={id} />
+      </defs>
+      <path className="vg-corpo" d={VIRGULA} fill={`url(#${id})`} />
+      {desenha && <path className="vg-traco" d={VIRGULA} pathLength={100} fill="none" stroke={`url(#${id})`} strokeWidth={3} strokeLinecap="round" />}
+      {o.olhos?.map((p, i) => (
+        <g key={i} transform={p.giro ? `rotate(${p.giro} ${p.x + p.w / 2} ${p.y + p.h / 2})` : undefined}>
+          <rect className="vg-olho" x={p.x} y={p.y} width={p.w} height={p.h} rx={p.w / 2} fill={olhos} />
+        </g>
+      ))}
+      {o.arcos?.map((d, i) => <path key={i} className="vg-olho" d={d} fill="none" stroke={olhos} strokeWidth={TRACO_OLHO} strokeLinecap="round" />)}
     </>
   );
 }
 
-/** Só o rosto (o símbolo). */
-export function Anel({ tamanho = 28, className, humor }: { tamanho?: number; className?: string; humor?: Humor }) {
+/** Só a vírgula (o símbolo). "tamanho" é a altura; ela é um pouco mais estreita. */
+export function Simbolo({ tamanho = 28, className, humor }: { tamanho?: number; className?: string; humor?: Humor }) {
+  const [, , w, h] = VIRGULA_CAIXA.split(" ").map(Number);
   return (
-    <svg className={className} width={tamanho} height={tamanho} viewBox="12 12 76 76" aria-hidden="true" focusable="false">
-      <Rosto humor={humor} />
+    <svg className={className} width={Math.round((tamanho * w) / h)} height={tamanho} viewBox={VIRGULA_CAIXA} aria-hidden="true" focusable="false">
+      <Virgula humor={humor} />
     </svg>
   );
 }
 
-/** Rosto e nome, lado a lado. */
+/** O nome com a vírgula no fim. Até 44 px de altura vai na letra normal (a fina some); acima, na fina. */
 export function Logo({ altura = 28, className }: { altura?: number; className?: string }) {
-  const [, , w, h] = LOGO_VIEWBOX.split(" ").map(Number);
+  const l = LOGO[altura > 44 ? "fino" : "normal"];
+  const [, , w, h] = l.vb.split(" ").map(Number);
   return (
-    <svg className={className} height={altura} width={Math.round((altura * w) / h)} viewBox={LOGO_VIEWBOX} role="img" aria-label="Meu Banqueiro">
-      <g transform={`scale(${LOGO_ESCALA_ANEL})`}>
-        <Rosto />
+    <svg className={className} height={altura} width={Math.round((altura * w) / h)} viewBox={l.vb} preserveAspectRatio="xMinYMid meet" role="img" aria-label="Meu Banqueiro">
+      <path d={l.nome} fill="currentColor" />
+      <g transform={l.virgula}>
+        <Virgula olhos="var(--marca-olho, #FFFFFF)" />
       </g>
-      <path d={NOME_EM_CURVAS} fill="currentColor" />
     </svg>
   );
 }

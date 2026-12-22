@@ -62,8 +62,8 @@ self.addEventListener("push", (event) => {
     Promise.all([
       self.registration.showNotification(title, {
         body: data.body || "",
-        icon: "/icons/icon-192.png?v=5",
-        badge: "/icons/badge-96.png?v=5",
+        icon: "/icons/icon-192.png?v=6",
+        badge: "/icons/badge-96.png?v=6",
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),
         // vibração própria (Android): dois toques curtos e um longo para dinheiro e gente nova; dois toques para o resto
@@ -102,7 +102,7 @@ self.addEventListener("notificationclick", (event) => {
       })
         // 409: o aviso era de outra conta neste aparelho (a resposta explica)
         .then((r) => (r.ok || r.status === 409 ? r.json() : Promise.reject(r.status)))
-        .then((j) => self.registration.showNotification(j.titulo || "Meu Banqueiro", { body: j.texto || "", icon: "/icons/icon-192.png?v=5", badge: "/icons/badge-96.png?v=5", tag: "confirmacao" }))
+        .then((j) => self.registration.showNotification(j.titulo || "Meu Banqueiro", { body: j.texto || "", icon: "/icons/icon-192.png?v=6", badge: "/icons/badge-96.png?v=6", tag: "confirmacao" }))
         .catch(() => abrir(url)),
     );
     return;

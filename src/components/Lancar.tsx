@@ -8,7 +8,7 @@ import { comTravaDaFila, gravarFila, lerFila, novoIdFila, type ItemFila } from "
 import { IconCamera, IconChevR, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
 import { MODELO_CADASTRO } from "@/lib/modelo";
-import { EVENTO_ANEL } from "./AnelAnimado";
+import { EVENTO_COMEMORA } from "./Comemora";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
@@ -160,7 +160,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   useEffect(() => {
     if (!state.n) return;
     // guardou dinheiro: o anel da marca se completa
-    if (state.reply && /^\*?guardad|guardei/i.test(state.reply.trim())) window.dispatchEvent(new CustomEvent(EVENTO_ANEL, { detail: { texto: "Guardado" } }));
+    if (state.reply && /^\*?guardad|guardei/i.test(state.reply.trim())) window.dispatchEvent(new CustomEvent(EVENTO_COMEMORA, { detail: { texto: "Guardado" } }));
     form.current?.reset();
     crescer();
     conversaAction()

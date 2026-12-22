@@ -7,7 +7,8 @@
 // A carinha do menu não é tocada aqui.
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { Rosto } from "./Marca";
+import { Virgula } from "./Marca";
+import { VIRGULA_CAIXA } from "./marcaGeometria";
 import { chaveDia, direcaoTroca, lerValor, passoDaTroca, podeContar, rumo, saida, trocarValor } from "@/lib/movimento";
 
 const SAI = "cubic-bezier(.2,.8,.2,1)";
@@ -300,8 +301,8 @@ function entrarTela(de: string, para: string) {
 }
 
 // ───────────── abrir o app (embaçado, escolhido em 19/12) ─────────────
-// A tela já está à mostra, embaçada, com o anel se desenhando por cima (movimento.css).
-// Quando o anel termina, o embaçado some, o anel vai para o número e a tela entra como antes (C): pedaços subindo e o número contando.
+// A tela já está à mostra, embaçada, com a vírgula da marca se desenhando por cima (movimento.css).
+// Quando ela termina, o embaçado some, ela vai para o número e a tela entra como antes (C): pedaços subindo e o número contando.
 function abrirApp(procurarGraficos: () => void) {
   const html = document.documentElement;
   const acabar = () => {
@@ -318,8 +319,8 @@ function abrirApp(procurarGraficos: () => void) {
   // pediu menos movimento, ou demorou tanto que a tela já ficou nítida sozinha (3 s): sem abertura
   if (calmo() || !capa || desde > 2700) return acabar();
   html.setAttribute("data-abrindo", "2");
-  // espera o anel terminar de se desenhar (com um limite), e fica um instante desenhado
-  const desenho = capa.querySelector(".a30")?.getAnimations?.()[0];
+  // espera a vírgula terminar de se desenhar (com um limite), e fica um instante desenhada
+  const desenho = capa.querySelector(".vg-corpo")?.getAnimations?.()[0];
   const desenhado = desenho && desenho.playState !== "finished" ? desenho.finished.then(() => 160, () => 0) : Promise.resolve(desde > 1300 ? 0 : 160);
   const limite = new Promise<number>((r) => window.setTimeout(() => r(0), 1400));
   void Promise.race([desenhado, limite]).then((pausa) => window.setTimeout(() => clarear(capa, acabar), pausa));
@@ -361,12 +362,12 @@ function clarear(capa: HTMLElement, acabar: () => void) {
   window.setTimeout(acabar, 660);
 }
 
-/** Desenha o rosto da abertura já no HTML (aparece por cima da tela embaçada antes de o app carregar). */
+/** Desenha a vírgula da abertura já no HTML (aparece por cima da tela embaçada antes de o app carregar). */
 export function CapaAbertura() {
   return (
     <div className="mv-capa" aria-hidden="true">
-      <svg viewBox="12 12 76 76" width="92" height="92">
-        <Rosto />
+      <svg viewBox={VIRGULA_CAIXA} width="80" height="101">
+        <Virgula desenha />
       </svg>
     </div>
   );

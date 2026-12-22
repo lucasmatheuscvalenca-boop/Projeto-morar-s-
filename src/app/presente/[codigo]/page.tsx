@@ -1,7 +1,7 @@
 // O cartão-presente: quem recebe o link de alguém vê de quem é o presente antes de criar a conta.
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Anel } from "@/components/Marca";
+import { Simbolo } from "@/components/Marca";
 import { cupomVale, vendaDe } from "@/lib/acesso";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { ContarAbertura } from "./ContarAbertura";
@@ -35,7 +35,7 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
         <p className="de">Um presente de</p>
         <h1>{cupom.nome}</h1>
         <div className="s-mimo">
-          <Anel tamanho={52} />
+          <Simbolo tamanho={60} />
           {cupom.semCusto ? (
             <>
               <strong>Grátis</strong>

@@ -1,5 +1,5 @@
 // A tela que o iPhone e o iPad mostram enquanto o app instalado abre (no lugar da tela preta ou branca):
-// a tela Início embaçada, do jeito que ela aparece embaçada no começo da abertura (o anel se desenha por cima depois).
+// a tela Início embaçada, do jeito que ela aparece embaçada no começo da abertura (a vírgula da marca se desenha por cima depois).
 // O aparelho escolhe a imagem pelo tamanho da tela, pela posição (em pé ou deitado) e pelo tema (claro ou escuro).
 // As fotos embaçadas (pequenas) ficam em lib/abertura-fundos, feitas com scripts/abertura-fundos.cjs (conta de mentira).
 
@@ -55,7 +55,7 @@ export function imagensDaAbertura(): { url: string; media: string }[] {
 }
 
 /**
- * O roteirinho do <head>: decide antes de a tela aparecer se tem abertura (tela embaçada com o anel se desenhando).
+ * O roteirinho do <head>: decide antes de a tela aparecer se tem abertura (tela embaçada com a vírgula se desenhando).
  * No app instalado, toda vez que ele abre do zero (o iPhone e o iPad já mostraram a mesma tela embaçada enquanto
  * carregava, com as imagens acima). No navegador, só na primeira vez do dia. Anota quando marcou (data-abrindo-em).
  * No Android não tem: o próprio Android já mostra o ícone enquanto o app carrega, e duas aberturas seguidas

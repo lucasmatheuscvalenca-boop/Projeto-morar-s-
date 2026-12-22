@@ -185,14 +185,6 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
 }
 .cab-verde .cv-nav { color: var(--muted); }
 
-/* a marca (o anel dos 30%): o mesmo desenho, nas cores do caminho Conversa */
-:root { --marca-70: #121216; --marca-30: #14A091; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) { --marca-70: #F2F2F4; --marca-30: #3CCFB8; } }
-:root[data-theme="escuro"] { --marca-70: #F2F2F4; --marca-30: #3CCFB8; }
-.conv-topo .av { --marca-70: #FFFFFF; --marca-30: #A9F0DD; }
-:root[data-theme="escuro"] .conv-topo .av { --marca-70: #0B0C0E; --marca-30: #14A091; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .conv-topo .av { --marca-70: #0B0C0E; --marca-30: #14A091; } }
-
 /* ═══════ barra de baixo (celular e iPad): a pílula flutuante (escolhida) ═══════
    Ícone e nome, área de toque de 48px e a aba atual marcada também pela forma (não só pela cor). */
 .tabbar {

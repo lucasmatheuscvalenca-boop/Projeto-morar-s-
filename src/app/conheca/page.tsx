@@ -2,7 +2,7 @@
 import { marcaDe } from "@/lib/marcas";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Anel, Logo } from "@/components/Marca";
+import { Simbolo, Logo } from "@/components/Marca";
 import { Carteira } from "@/components/Carteira";
 import { precoTexto, vitrine } from "@/lib/vitrine";
 import { Oferta } from "./Oferta";
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   description: DESCRICAO,
   robots: { index: true, follow: true },
   alternates: { canonical: "https://meubanqueiro.com/conheca" },
-  openGraph: { title: "Meu Banqueiro · Quanto dá para gastar hoje?", description: DESCRICAO, url: "https://meubanqueiro.com/conheca", siteName: "Meu Banqueiro", locale: "pt_BR", type: "website" },
+  openGraph: { title: "Meu Banqueiro · Quanto dá para gastar hoje?", description: DESCRICAO, url: "https://meubanqueiro.com/conheca", siteName: "Meu Banqueiro", locale: "pt_BR", type: "website", images: [{ url: "/marca/compartilhar.jpg?v=1", width: 1200, height: 630, alt: "Meu banqueiro, dá pra gastar?" }] },
 };
 export const dynamic = "force-dynamic";
 
@@ -62,6 +62,13 @@ function Etiquetas({ itens }: { itens: [keyof typeof TRACOS, string][] }) {
 }
 const Seguro = ({ children }: { children: React.ReactNode }) => <p className="s-seguro"><Ic n="cadeado" />{children}</p>;
 
+/** O jeito de perguntar (a frase da marca: "Meu banqueiro, dá pra gastar?"). As contas batem com o exemplo da abertura. */
+const PERGUNTAS = [
+  ["dá pra pedir uma pizza de 40 hoje?", "Dá.", "Ainda sobram R$\u00A04,10 para hoje."],
+  ["dá pra jantar fora por 120?", "Hoje não.", "Ainda cabem R$\u00A044,10."],
+  ["dá pra comprar um tênis de 539,40?", "Em 6x, dá.", "São R$\u00A089,90 por mês, a partir de janeiro."],
+] as const;
+
 export default async function Conheca() {
   const { preco, anual, diasGratis } = await vitrine();
   const gratis = diasGratis > 0 ? `${diasGratis} dias grátis` : "Comece hoje";
@@ -81,7 +88,7 @@ export default async function Conheca() {
             <a href="#duvidas">Dúvidas</a>
           </nav>
           <Link href="/login" className="entrar">Entrar</Link>
-          <Link href="/comecar" className="s-btn cheio pequeno">{chamar}</Link>
+          <Link href="/comecar" className="s-btn cheio pequeno"><span className="so-largo">{chamar}</span><span className="so-fino">Começar</span></Link>
         </div>
       </header>
 
@@ -90,8 +97,8 @@ export default async function Conheca() {
           <div className="s-dentro">
             <div className="s-abre-texto">
             <span className="s-selo"><i />Pelo WhatsApp, do seu jeito</span>
-            <h1>Quanto dá para <em>gastar hoje?</em></h1>
-            <p className="sub">Você conta o que gastou, por texto, áudio ou foto. O Meu Banqueiro tira as contas do mês, guarda a sua parte e responde com um número só.</p>
+            <h1>Meu banqueiro, <em>dá pra gastar?</em></h1>
+            <p className="sub">Você pergunta no WhatsApp e ele responde com um número só. É só ir contando o que gastou, por texto, áudio ou foto: ele tira as contas do mês e guarda a sua parte.</p>
             <div className="acoes">
               <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
               <a href="#como" className="s-btn claro">Ver como funciona</a>
@@ -103,8 +110,23 @@ export default async function Conheca() {
               <Fone nome="mes" alt="" />
               <div className="s-flut a"><small>Hoje ainda dá</small><b className="s-num verde">R$ <span data-conta="44">44</span></b></div>
               <div className="s-flut b">gastei 42 no mercado</div>
-              <div className="s-flut c"><Anel tamanho={38} /><div><small>Meta de guardar</small><b className="s-num"><span data-conta="30">30</span>%</b></div></div>
+              <div className="s-flut c"><Simbolo tamanho={38} /><div><small>Meta de guardar</small><b className="s-num"><span data-conta="30">30</span>%</b></div></div>
             </div>
+          </div>
+        </section>
+
+        <section className="s-voz">
+          <div className="s-dentro">
+            <h2 data-ver>As pessoas não procuram “controle financeiro”. <em>Elas perguntam se dá.</em></h2>
+            <div className="s-perguntas">
+              {PERGUNTAS.map(([p, r1, r2]) => (
+                <div key={p} data-ver>
+                  <p className="s-bolha eu">{p}</p>
+                  <p className="s-bolha ele"><b>{r1}</b> {r2}</p>
+                </div>
+              ))}
+            </div>
+            <span className="s-voz-vg" data-ver="escala"><Simbolo tamanho={300} /></span>
           </div>
         </section>
 
@@ -166,13 +188,13 @@ export default async function Conheca() {
             <div className="s-feito vira" data-ver>
               <div>
                 <h3>Guardar vem primeiro.</h3>
-                <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto. O anel da marca é isso: uma parte para viver, outra guardada.</p>
+                <p>Você escolhe quanto quer guardar. Essa parte sai da conta antes de virar gasto, e o valor do dia já aparece sem ela.</p>
                 <Etiquetas itens={[["alvo", "Meta de guardar"], ["escudo", "Reserva"], ["bandeira", "Metas: viagem, casa, carro"]]} />
                 <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra s-guarda">
                 <div className="s-guardado" data-passo>
-                  <div className="s-anel"><Anel tamanho={96} humor="comemorando" /></div>
+                  <div className="s-anel"><Simbolo tamanho={96} humor="comemorando" /></div>
                   <div><small>Guardado este mês</small><b className="s-num">R$ 1.260,00</b><span className="s-etq ok">meta de 30% batida</span></div>
                 </div>
                 <div className="s-quadro" data-passo="1000">
@@ -198,7 +220,7 @@ export default async function Conheca() {
                   <div className="s-item" data-passo="500"><span className="s-dnum sai">15</span><div>Luz<small>vence no mesmo dia</small></div><b className="s-num vermelho">− R$ 160,00</b></div>
                   <div className="s-item" data-passo="500"><span className="s-dnum entra">18</span><div>Freela<small>a receber</small></div><b className="s-num verde">+ R$ 800,00</b></div>
                 </div>
-                <div className="s-notif" data-passo="1200"><Anel tamanho={30} /><div><small>Meu Banqueiro · terça, 13h</small><span>Daqui a pouco: <b>Dentista</b>, hoje às 14h.</span></div></div>
+                <div className="s-notif" data-passo="1200"><Simbolo tamanho={30} /><div><small>Meu Banqueiro · terça, 13h</small><span>Daqui a pouco: <b>Dentista</b>, hoje às 14h.</span></div></div>
               </Cena>
             </div>
 
@@ -238,7 +260,7 @@ export default async function Conheca() {
                   <div className="s-item" data-passo="450"><span className="s-dnum sai">10</span><div>Escola Aurora<small>boleto · vence em janeiro</small></div><b className="s-num">R$ 640,00</b></div>
                   <div className="s-confirma" data-passo="600"><small>34191.79001 01043.510047…</small><span>Copiar código</span></div>
                 </div>
-                <div className="s-notif" data-passo="1200"><Anel tamanho={30} /><div><small>Meu Banqueiro · 10/01, 8h</small><span>Hoje vence: <b>Escola Aurora</b>. Toque para copiar o código.</span></div></div>
+                <div className="s-notif" data-passo="1200"><Simbolo tamanho={30} /><div><small>Meu Banqueiro · 10/01, 8h</small><span>Hoje vence: <b>Escola Aurora</b>. Toque para copiar o código.</span></div></div>
               </Cena>
             </div>
 
@@ -347,7 +369,7 @@ export default async function Conheca() {
         </section>
 
         <section className="s-fecho" data-rola>
-          <h2 data-ver>Pare de fazer conta de cabeça.</h2>
+          <h2 data-ver>Pergunte antes de gastar.</h2>
           <p data-ver>Crie sua conta em uns cinco minutos e saiba, ainda hoje, quanto dá para gastar por dia.</p>
           <Link href="/comecar" className="s-btn branco">{chamar}</Link>
           <Carteira className="cart" />

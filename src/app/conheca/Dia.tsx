@@ -2,7 +2,7 @@
 // "Um dia com o Meu Banqueiro": a conversa de um dia inteiro passa sozinha, como um vídeo, e recomeça no fim.
 // Só anda com a seção na tela; com "reduzir movimento" ligado, fica parada na primeira conversa. Tudo inventado.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Anel } from "@/components/Marca";
+import { Simbolo } from "@/components/Marca";
 
 // "fazendo": o que ele mostra que está fazendo antes de responder (no lugar dos três pontinhos)
 type Fala = { de: "eu" | "ele"; tipo?: string; fazendo?: string[]; corpo: ReactNode };
@@ -120,7 +120,7 @@ export function Dia({ children }: { children?: ReactNode }) {
       <div className="s-fone" aria-hidden="true">
         <div className="tela">
           <div className="s-chat">
-            <div className="cab"><Anel tamanho={26} /><div>Meu Banqueiro<small>{p.digitando ? "digitando…" : "online"}</small></div><time className="s-num">{m.hora}</time></div>
+            <div className="cab"><Simbolo tamanho={26} /><div>Meu Banqueiro<small>{p.digitando ? "digitando…" : "online"}</small></div><time className="s-num">{m.hora}</time></div>
             <div className="msgs" key={volta}>
               {MOMENTOS.slice(0, p.cena + 1).map((x, c) => (
                 <div className="s-cena-dia" key={x.hora}>

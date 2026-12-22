@@ -13,7 +13,7 @@ import { imagensDaAbertura, SCRIPT_ABERTURA } from "@/lib/abertura";
 import { COOKIE } from "@/lib/auth";
 import { Nav, Rail } from "@/components/Nav";
 import { SwRegister } from "@/components/SwRegister";
-import { AnelAnimado } from "@/components/AnelAnimado";
+import { Comemora } from "@/components/Comemora";
 import { Movimento } from "@/components/Movimento";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
@@ -46,14 +46,19 @@ import "./cara.css";
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 60;
 
+const IMAGEM_DO_LINK = { url: "/marca/compartilhar.jpg?v=1", width: 1200, height: 630, alt: "Meu banqueiro, dá pra gastar?" };
+
 export const metadata: Metadata = {
   title: "Meu Banqueiro",
-  description: "Meu Banqueiro: controle financeiro pessoal",
+  description: "Pergunte antes de gastar: ele responde no WhatsApp quanto ainda dá.",
+  metadataBase: new URL("https://meubanqueiro.com"),
+  // o que aparece quando alguém manda o link (WhatsApp, Instagram)
+  openGraph: { siteName: "Meu Banqueiro", locale: "pt_BR", type: "website", images: [IMAGEM_DO_LINK] },
   manifest: "/manifest.webmanifest",
   robots: { index: false, follow: false },
   // startupImage: enquanto o app instalado abre, o iPhone e o iPad mostram a tela Início embaçada (e não uma tela preta ou branca)
   appleWebApp: { capable: true, title: "Meu Banqueiro", statusBarStyle: "default", startupImage: imagensDaAbertura() },
-  icons: { icon: [{ url: "/favicon.svg?v=5", type: "image/svg+xml" }, { url: "/icons/icon-192.png?v=5", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png?v=5" },
+  icons: { icon: [{ url: "/favicon.svg?v=6", type: "image/svg+xml" }, { url: "/icons/icon-192.png?v=6", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png?v=6" },
   formatDetection: { telephone: false },
 };
 
@@ -114,7 +119,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // suppressHydrationWarning: o roteirinho da abertura marca o <html> antes de o app carregar
     <html lang="pt-BR" data-theme={t.id} data-cara="aurora" data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
       <head>
-        {/* abrir o app: a tela embaçada com o anel se desenhando por cima; não aparece junto com o passo a passo */}
+        {/* abrir o app: a tela embaçada com a vírgula da marca se desenhando por cima; não aparece junto com o passo a passo */}
         {casca && !primeiraVez && <script dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}
       </head>
       <body>
@@ -124,7 +129,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {casca && <Rail whatsapp={whatsapp} />}
         {casca && <Passeio primeiraVez={primeiraVez} />}
         <SwRegister />
-        {logado && liberado && <AnelAnimado />}
+        {logado && liberado && <Comemora />}
         {casca && <Movimento />}
         <AvisoSemInternet />
         {logado && <AtualizaSozinho />}

@@ -416,7 +416,7 @@ export async function semanaPng(s: SemanaDados): Promise<Buffer> {
 
 const SV = { largura: 1080, altura: 1350, texto: "#F2F4F5", apagado: "#A9B2B6", trilho: "rgba(255,255,255,0.10)", tinta: "#4FD8C4" };
 let logoClaro: Promise<string> | null = null;
-/** O logo inteiro (rosto e nome) para fundo escuro, como imagem. */
+/** O logo inteiro (o nome com a vírgula) para fundo escuro, como imagem. */
 function logoParaEscuro(): Promise<string> {
   logoClaro?.catch(() => { logoClaro = null; });
   logoClaro ??= readFile(path.join(process.cwd(), "public/marca/logo-escuro.svg")).then((b) => `data:image/svg+xml;base64,${b.toString("base64")}`);
@@ -435,7 +435,7 @@ function CartaoSemValores({ v, logo }: { v: SemanaSemValores; logo: string }) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} width={349} height={55} alt="" />
+        <img src={logo} width={423} height={52} alt="" />
         <span style={{ fontSize: 32, lineHeight: "44px", color: SV.apagado }}>{v.periodo}</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", flexShrink: 0 }}>

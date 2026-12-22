@@ -1,11 +1,11 @@
 /* As animações escolhidas em 18/12 (o comportamento fica em components/Movimento.tsx). */
 
-/* ── abrir o app (escolhido em 19/12): a tela aparece embaçada, o rosto do logo se desenha por cima (anel, sorriso e olhos),
-   e a tela fica nítida com o anel indo para o número. Sem tela preta ou branca: enquanto o aparelho carrega,
+/* ── abrir o app (escolhido em 19/12): a tela aparece embaçada, a vírgula da marca se desenha por cima (contorno, cor e olhos),
+   e a tela fica nítida com ela indo para o número. Sem tela preta ou branca: enquanto o aparelho carrega,
    o iPhone e o iPad mostram a mesma tela embaçada (as imagens de lib/abertura.ts).
    No app instalado, toda vez que ele abre do zero; no navegador, na primeira vez do dia. No Android, nunca
    (o próprio Android já mostra o ícone enquanto carrega; quem decide é o SCRIPT_ABERTURA, em lib/abertura.ts).
-   data-abrindo: 1 = o <head> marcou (embaçado, anel se desenhando); 2 = o app assumiu; 3 = a tela está ficando nítida.
+   data-abrindo: 1 = o <head> marcou (embaçado, vírgula se desenhando); 2 = o app assumiu; 3 = a tela está ficando nítida.
    Se algo der errado, em 3 s a tela fica nítida sozinha. */
 .mv-capa { display: none; }
 html[data-abrindo] .mv-capa {
@@ -15,21 +15,21 @@ html[data-abrindo] .mv-capa {
   -webkit-backdrop-filter: blur(22px) saturate(1.2);
   backdrop-filter: blur(22px) saturate(1.2);
 }
-html[data-abrindo] .mv-capa svg { overflow: visible; animation: mv-anel-entra 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-/* iPad e computador: o anel um pouco maior, para a animação aparecer na tela grande */
-@media (min-width: 700px) { html[data-abrindo] .mv-capa svg { width: 116px; height: 116px; } }
-html[data-abrindo] .mv-capa .a70, html[data-abrindo] .mv-capa .a30 { stroke-dasharray: 100; stroke-dashoffset: 100; }
-html[data-abrindo] .mv-capa .a70 { animation: mv-traca 0.62s cubic-bezier(0.45, 0, 0.2, 1) 0.08s forwards; }
-html[data-abrindo] .mv-capa .a30 { animation: mv-traca 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0.5s forwards; }
-/* o rosto acorda: os olhos abrem depois do anel e do sorriso */
-html[data-abrindo] .mv-capa .ro-olho { transform-box: fill-box; transform-origin: center; animation: mv-olho 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.7s both; }
-@keyframes mv-anel-entra { from { opacity: 0; transform: scale(0.82); } }
+html[data-abrindo] .mv-capa svg { overflow: visible; animation: mv-entra 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* iPad e computador: um pouco maior, para a animação aparecer na tela grande */
+@media (min-width: 700px) { html[data-abrindo] .mv-capa svg { width: 101px; height: 128px; } }
+html[data-abrindo] .mv-capa .vg-traco { stroke-dasharray: 100; stroke-dashoffset: 100; animation: mv-traca 0.62s cubic-bezier(0.45, 0, 0.2, 1) 0.08s forwards; }
+html[data-abrindo] .mv-capa .vg-corpo { animation: mv-enche 0.4s ease-out 0.5s both; }
+/* ela acorda: os olhos abrem depois da cor */
+html[data-abrindo] .mv-capa .vg-olho { transform-box: fill-box; transform-origin: center; animation: mv-olho 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.7s both; }
+@keyframes mv-entra { from { opacity: 0; transform: scale(0.82); } }
 @keyframes mv-olho { from { opacity: 0; transform: scaleY(0.1); } }
+@keyframes mv-enche { from { opacity: 0; } }
 @keyframes mv-traca { to { stroke-dashoffset: 0; } }
 html[data-abrindo="1"] .mv-capa { animation: mv-some 0.4s ease 3s forwards; }
 @keyframes mv-some { to { opacity: 0; visibility: hidden; } }
-/* o anel antigo da abertura não aparece junto */
-html[data-abrindo] .anel-anima { display: none; }
+/* a comemoração de guardar não aparece junto */
+html[data-abrindo] .comemora { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* trocar de tela: enquanto a tela anda de lado, a página não alarga */

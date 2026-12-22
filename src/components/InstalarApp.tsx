@@ -70,7 +70,7 @@ function Des({ d }: { d: Desenho }) {
   if (d === "instalar") return <svg {...p}><rect x="3" y="4" width="18" height="13" rx="2.5" /><path d="M12 7.5v6M9.5 11l2.5 2.5 2.5-2.5M8.5 20.5h7" /></svg>;
   if (d === "abrir") return <svg {...p}><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src="/icons/icon-192.png?v=5" alt="" width={30} height={30} style={{ borderRadius: 8 }} />;
+  return <img src="/icons/icon-192.png?v=6" alt="" width={30} height={30} style={{ borderRadius: 8 }} />;
 }
 
 /** O que dizer em cada lugar da seta. */
@@ -279,7 +279,7 @@ export function InstalarAviso() {
     <section className="inst-aviso" aria-label="Colocar o app na tela">
       <div className="inst-aviso-topo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icons/icon-192.png?v=5" alt="" width={44} height={44} />
+        <img src="/icons/icon-192.png?v=6" alt="" width={44} height={44} />
         <div>
           <b>Coloque o Meu Banqueiro na tela</b>
           <span>Abre com um toque, como um aplicativo, e os avisos chegam.</span>

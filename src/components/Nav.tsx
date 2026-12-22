@@ -79,7 +79,7 @@ const semMenu = (p: string) => p.startsWith("/login") || p.startsWith("/privacid
 function ConversaTopo({ fechar, whatsapp = true }: { fechar?: () => void; whatsapp?: boolean }) {
   return (
     <div className="conv-topo">
-      <Carinha tamanho={36} className="av-carinha" />
+      <Carinha tamanho={42} className="av-carinha" />
       <div className="grow">
         <b>Seu banqueiro</b>
         <span>{whatsapp ? "no WhatsApp e aqui no app" : "aqui no app"}</span>
@@ -269,7 +269,7 @@ export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, p
           </button>
         </div>
         <button type="button" className="side-ask" onClick={alternarConversa} data-dica={atalho ? `Pergunte ao banqueiro (${atalho})` : "Pergunte ao banqueiro"}>
-          <Carinha tamanho={32} />
+          <Carinha tamanho={36} />
           <span className="rot ask-txt">
             <b>Seu banqueiro</b>
             <small>pergunte ou anote</small>

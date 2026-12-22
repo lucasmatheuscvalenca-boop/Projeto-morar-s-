@@ -769,7 +769,7 @@ export async function trocarFotoWhatsappAction(_prev: { ok: boolean; texto: stri
   await exigirAdmin();
   const cfg = waConfig(await readDoc());
   if (!cfg.token || !cfg.phoneNumberId) return { ok: false, texto: "Conecte o WhatsApp primeiro." };
-  const r = await fetch(`${await baseUrl()}/marca/whatsapp-perfil.jpg?v=1`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  const r = await fetch(`${await baseUrl()}/marca/whatsapp-perfil.jpg?v=2`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
   if (!r?.ok) return { ok: false, texto: "Não consegui abrir a imagem do logo. Tente de novo." };
   const erro = await trocarFotoPerfil(cfg, Buffer.from(await r.arrayBuffer()), "image/jpeg");
   if (erro) {

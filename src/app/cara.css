@@ -79,11 +79,6 @@
   :root[data-cara] .faixa .gs-nums small { color: var(--muted); }
 }
 
-/* ── tela de entrar: a marca nas cores do tema (era branca, em cima da faixa) ── */
-:root[data-cara] .login-faixa { --marca-70: #121216; --marca-30: #0E8C80; }
-@media (prefers-color-scheme: dark) { :root[data-cara]:not([data-theme="claro"]) .login-faixa { --marca-70: #F2F2F4; --marca-30: #3CCFB8; } }
-:root[data-cara][data-theme="escuro"] .login-faixa { --marca-70: #F2F2F4; --marca-30: #3CCFB8; }
-
 /* ── as legendas: letras pequenas, espaçadas, em verde-água ── */
 :root[data-cara] .cv-rot,
 :root[data-cara] .faixa .destaque .d-rot,
