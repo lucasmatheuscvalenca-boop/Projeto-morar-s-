@@ -158,7 +158,7 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
 
   // "posso comprar uma geladeira de 3.500?", "cabe um tênis de 300?", "quero comprar um celular de 2 mil"
   const temValor = /\d/.test(f);
-  const pergunta = /^(?:posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu)\b|\bposso (?:gastar|comprar|pagar|pegar|trocar)\b/.test(f);
+  const pergunta = /^(?:quando (?:e que )?(?:eu |a gente )?(?:posso|consigo|da pra|da para|vai dar pra|vai dar para|vou poder|vou conseguir)|posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu)\b|\bposso (?:gastar|comprar|pagar|pegar|trocar)\b/.test(f);
   const vontade = /^(?:eu\s+)?(?:quero|queria|to querendo|estou querendo|tou querendo|pensando em) comprar\b/.test(f) && !/\b(?:vou|preciso|tenho que|tenho de|amanha|hoje|ontem|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia \d)/.test(f);
   if (temValor && (pergunta || vontade) && !/^quanto\b/.test(f)) {
     const p = lerPerguntaConsultor(texto);

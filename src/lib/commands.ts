@@ -1,5 +1,6 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
+import { lerCompraNaDuvida, semChamar } from "./compraNaDuvida";
 import { aiExtrato, aiParse, aiPergunta, MODELO_LEITURA, recordUsage, type Anexo } from "./ai";
 import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
 import { compararComAnotados, lerExtratoCompleto, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, VOLTOU, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
@@ -2113,7 +2114,10 @@ function semEnchimento(t: string): string {
  */
 export function runText(text: string, opts: RunOpts = { source: "app" }): Promise<RunResult> {
   // uma mensagem pede o mesmo documento várias vezes: as leituras repetidas valem uma só
-  return juntarLeituras(() => runTextJunto(semEnchimento(text), opts));
+  // "meu banqueiro, padaria 14": o chamado sai antes de ler (na conversa fica como a pessoa escreveu)
+  const digitada = !opts.anexo && !opts.intents && !opts.aproximacao;
+  const pedido = digitada ? semChamar(text) : text;
+  return juntarLeituras(() => runTextJunto(semEnchimento(pedido), pedido === text ? opts : { ...opts, rotulo: opts.rotulo ?? text }));
 }
 
 async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
@@ -2186,7 +2190,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     }
     // o coordenador do mês: meta com prazo, sair das dívidas, dinheiro extra, reserva e "posso comprar?"
     const { responderCoordenador } = await import("./coordenadorConversa");
-    const coord = await responderCoordenador(text, today);
+    // "sofá de 2.890, dá?", "geladeira nova, 3.500?": é pergunta, não um gasto
+    const naDuvida = lerCompraNaDuvida(text, today, antes.recurring.map((r) => r.conta));
+    const coord = (await responderCoordenador(text, today)) ?? (naDuvida ? await responderCoordenador(text, today, naDuvida) : null);
     if (coord) {
       await guardarNaConversa(opts.rotulo ?? text, coord, opts.source);
       await marcarUso([coord.uso]);

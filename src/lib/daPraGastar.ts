@@ -21,6 +21,7 @@ const COMO_ESTOU = new RegExp(`^${ANTES}como (?:e )?(?:que )?(?:eu |a gente |nos
 
 /** "posso pedir um ifood?", "dá pra jantar fora?": quer comprar, mas não disse o preço. */
 const QUER = new RegExp(`^${ANTES}(?:da|daria|posso|podemos|consigo|tem como|tenho como|rola|devo)\\s+(?:pra |para )?(?:eu |a gente |nos )?(comprar|pedir|sair|jantar|almocar|lanchar|viajar|ir)\\b(.*)$`);
+const QUERO_POSSO = new RegExp(`^${ANTES}(?:(?:(?:quero|queria|gostei|trabalhei)(?: (?:isso|muito|tanto|esse|essa))?\\s+)+(?:posso|mereco|eu mereco)|eu mereco)$`);
 const NAO_E_COMPRA = /\b(ajuda|relatorio|extrato|pix|senha|desconto|app|aplicativo|aqui|voce|vc|contas?|suporte|lembrete|agenda|reembolso|dinheiro de volta|emprestimo|emprestado|demissao|do vermelho|das? dividas?|do grupo)\b/;
 
 export interface PediuGastar {
@@ -40,6 +41,8 @@ export function lerDaPraGastar(f: string): PediuGastar | null {
   if (QUANTO_HOJE.test(t) && /\bhoje\b/.test(t) && TEM_HOJE.test(t) && !NAO_E_DO_DIA.test(t)) return { tipo: "hoje" };
   if (SOBRA_DO_MES.test(t)) return { tipo: "resumo" };
   if (DA_QUANTO.test(t)) return { tipo: /\bmes\b/.test(t) ? "resumo" : "hoje" };
+  // "quero, posso?", "trabalhei, mereço?": o jeito da marca de perguntar, sem dizer o quê
+  if (QUERO_POSSO.test(t)) return { tipo: "hoje", semPreco: true };
   const q = t.match(QUER);
   // "posso comprar?" sozinho já tem a explicação de como perguntar; "dá pra ir?" sem dizer aonde não é compra
   if (q && !NAO_E_COMPRA.test(q[2]) && (q[2].trim() || /^(sair|jantar|almocar|lanchar|viajar)$/.test(q[1]))) return { tipo: "hoje", semPreco: true };

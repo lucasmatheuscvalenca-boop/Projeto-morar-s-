@@ -199,7 +199,8 @@ function clean(original: string, folded: string, remove: RegExp[], extra: [numbe
   // tira preposições soltas nas pontas
   let words = s.split(" ").filter(Boolean);
   while (words.length && EDGE_WORDS.test(fold(words[0]).replace(/[.,:]/g, ""))) words.shift();
-  while (words.length && EDGE_WORDS.test(fold(words[words.length - 1]).replace(/[.,:]/g, ""))) words.pop();
+  // "pneu novo, 180." sobrava "Pneu novo e": o ponto solto no fim também sai
+  while (words.length && (/^[.,:]+$/.test(words[words.length - 1]) || EDGE_WORDS.test(fold(words[words.length - 1]).replace(/[.,:]/g, "")))) words.pop();
   return words.join(" ").replace(/^[,.:\-–—\s]+|[,.:\-–—\s]+$/g, "");
 }
 
@@ -717,6 +718,10 @@ export function mesMaisProximo(f: string, today: string): string | null {
   return `${ano}-${String(n).padStart(2, "0")}`;
 }
 
+/** "2 pizzas, 80", "comprei 3 cervejas, 36": o primeiro número é quantas, o segundo é o preço (era lido como R$ 2 e R$ 80). */
+const QUANTIDADE = /^\s*(?:(?:eu |ja )*(?:comprei|pedi|peguei|gastei com|paguei)\s+)?(?:[2-9]|1\d|20)\s+(?!(?:no|na|nos|nas|em|de|do|da|pra|pro|para|com|reais|real|conto|contos|pila|x|vezes|mil|hoje|ontem)\b)[a-z]{3,}[a-z ]*$/;
+const SO_VALOR = /^\s*(?:r\$\s*)?\d+(?:[.,]\d+)*\s*(?:reais|real|conto|contos|pila)?\s*[.!?]*\s*$/;
+
 /** Separa "gastei 50 no mercado e 20 na farmácia" em dois lançamentos. */
 function segments(text: string): string[] {
   const out: string[] = [];
@@ -725,6 +730,7 @@ function segments(text: string): string[] {
     let buf = "";
     for (const p of parts) {
       if (!buf) buf = p;
+      else if (QUANTIDADE.test(fold(buf)) && SO_VALOR.test(fold(p))) buf = `${buf} ${p}`;
       else if (temValor(p) && temValor(buf)) {
         out.push(buf);
         buf = p;
@@ -1934,5 +1940,7 @@ function lerMensagem(text: string, today: string): Intent[] {
       if (!estorno && (it.kind === "gasto" || it.kind === "pagar" || it.kind === "recebimento" || it.kind === "guardar" || it.kind === "contrato" || it.kind === "contaFixa")) inherited = it.kind;
     }
   }
+  // "quem gastou 312 no mercado?": pergunta com um valor dentro não é gasto novo
+  if (/^\s*(?:quem|quando|onde|por ?que|qual|quais|cade)\b[^?]*\?\s*$/.test(f) && intents.length && intents.every((i) => i.kind === "gasto")) return [{ kind: "desconhecido", texto: raw }];
   return intents.length ? intents : [{ kind: "desconhecido", texto: raw }];
 }
