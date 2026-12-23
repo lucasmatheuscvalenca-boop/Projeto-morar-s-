@@ -1,5 +1,5 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
-import { livreDoMes } from "./diaADia";
+import { livreDoMes, semGanhoNoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, monthKeyOf, monthName, parseISO } from "./dates";
 import { entrouNoMes } from "./retro";
 import { money, pct } from "./money";
@@ -63,16 +63,18 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const doc = await readDoc();
   const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
   const hoje = abertas.filter((a) => a.data === today && !adiada(a.ref));
-  const amanha = abertas.filter((a) => a.data === addDays(today, 1));
+  const amanha = abertas.filter((a) => a.data === addDays(today, 1) && !doc.sent.includes(`lembconta:${today}:${a.ref}`));
   const em3 = abertas.filter((a) => a.data === addDays(today, 3));
   const vencidas = abertas.filter((a) => a.data != null && a.data < today && !adiada(a.ref));
+  // o lembrete das 6h já falou desta conta hoje: o aviso das 8h não repete
+  const jaLembrada = (a: { ref: string }) => doc.sent.includes(`lembconta:${today}:${a.ref}`);
   const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));
   const botoes = [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }];
 
   if (hoje.length > 3)
     out.push({ key: `vence-hoje:${today}`, payload: { title: "Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" } });
   else
-    for (const a of hoje)
+    for (const a of hoje.filter((x) => !jaLembrada(x)))
       out.push({
         key: `vence-hoje:${today}:${a.id}`,
         payload: a.previsto
@@ -99,13 +101,13 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       key: `vence-em-3:${today}`,
       payload: { title: em3.length === 1 ? (em3[0].previsto ? `Daqui a 3 dias: ${em3[0].nome}` : `${em3[0].nome} vence em 3 dias`) : "Daqui a 3 dias", body: em3.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas-3" },
     });
-  for (const a of vencidas)
+  for (const a of vencidas.filter((x) => !jaLembrada(x)))
     out.push({
       // a do mês passado usa a chave daquele mês: o aviso que já saiu lá não se repete
       key: doPassado.includes(a) ? `vencida:${addMonths(m.key, -1)}:${a.id.split(":")[0]}` : `vencida:${m.key}:${a.id}`,
       payload: a.previsto
         ? { title: `Previsto para ${a.data!.slice(8, 10)}/${a.data!.slice(5, 7)}: ${a.nome}`, body: `${money(a.valor)} ainda separados. Gastou? Toque em "Paguei". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
-        : { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ainda não foi paga.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
+        : { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ${a.data ? `venceu dia ${a.data.slice(8, 10)}/${a.data.slice(5, 7)}` : "ainda não foi paga"}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
     });
 
   // Quem me deve: no dia combinado (e uma vez quando passa uma semana sem voltar)
@@ -186,7 +188,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       payload: {
         title: `${m.label} começou`,
         body: clt
-          ? `Contas do mês: ${money(m.contas)}. Entradas previstas: ${money(m.ganhos)}.`
+          ? `Contas do mês: ${money(m.contas)}. ${m.ganhos > 0.004 ? `Entradas previstas: ${money(m.ganhos)}.` : "Anote o que entrar e eu digo quanto dá para gastar."}`
           : `Contas do mês: ${money(m.contas)}. Preciso ganhar ${money(m.precisoGanhar)} (${m.diasUteis} dias úteis).`,
         url,
         tag: "mes",
@@ -201,7 +203,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     });
 
   // Último dia: lembrar de anotar quanto guardou
-  if (d === last && !(m.guardado && m.guardado > 0) && m.guardadoPrevisto > 0.004)
+  if (d === last && !(m.guardado && m.guardado > 0) && m.guardadoPrevisto > 0.004 && !doc.sent.some((k) => k.startsWith(`lembtipo:${today}:guardar:`)))
     out.push({
       key: `guardar:${m.key}`,
       payload: { title: "Quanto você guardou este mês?", body: `${m.comeco ? "No primeiro mês, conta o que você guardou de fato" : `A meta de ${pct(ds.settings.metaGuardar)} é ${money(m.guardadoPrevisto)}`}. Mande "guardei 1000" ${ondeAnotar}.`, url, tag: "guardar" },
@@ -209,7 +211,9 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
 
   // Mês no vermelho: mesmo recebendo tudo, as contas + o que vai guardar passam dos ganhos
   const folgaPrevista = livreDoMes(m).livre;
-  if (folgaPrevista < 0)
+  // sem nenhum ganho anotado neste mês (o mês acabou de virar, ou a pessoa acabou de chegar) não dá para dizer isso: os
+  // lembretes pedem o ganho, e este aviso dizia "no vermelho" logo no dia 1
+  if (folgaPrevista < 0 && !semGanhoNoMes(m, today))
     out.push({
       key: `vermelho:${m.key}:${Math.floor(d / 7)}`,
       payload: {
@@ -221,7 +225,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         tag: "limite",
       },
     });
-  else if (m.gasteComoQuiser < 0 && m.aReceber <= 0.004)
+  else if (folgaPrevista >= 0 && m.gasteComoQuiser < 0 && m.aReceber <= 0.004)
     out.push({
       key: `negativo:${m.key}:${Math.floor(d / 7)}`,
       payload: { title: "Passou do limite", body: `Já recebeu tudo e o "gaste como quiser" está em ${money(m.gasteComoQuiser)}.`, url, tag: "limite" },

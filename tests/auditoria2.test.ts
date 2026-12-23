@@ -37,7 +37,8 @@ test("Posso gastar: responde sem lançar nada", async () => {
   const antes = (await readDoc()).bills.length;
   const r = await runText("posso gastar 200 num jantar?", { source: "app", today: T });
   assert.equal(r.changed, false);
-  assert.match(r.reply, /Cabe|Não cabe/);
+  // sem nenhum ganho anotado, a resposta honesta é pedir quanto a pessoa ganha (com ganho: tests/chegada-2312)
+  assert.match(r.reply, /^Ainda não consigo dizer se jantar \(R\$\s200,00\) cabe\./);
   assert.equal((await readDoc()).bills.length, antes);
 });
 

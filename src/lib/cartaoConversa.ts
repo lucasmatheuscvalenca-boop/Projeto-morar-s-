@@ -3,7 +3,7 @@
 // vai para o WhatsApp, o que fica no histórico e o que o app antigo mostra). O app novo desenha os cartões e tira do
 // texto só o pedaço que cada cartão já mostra. Sem nada de servidor: roda no app e no servidor.
 import { monthKeyOf, monthName, todayISO } from "./dates";
-import { hojeDoMes, livreDoMes } from "./diaADia";
+import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import type { MonthView } from "./finance";
 import { money } from "./money";
 import type { Aperto } from "./projecao";
@@ -159,15 +159,13 @@ export function livreConversa(m: MonthView, hoje = todayISO()): { rotulo: string
   return { rotulo: quando, valor: m.key < monthKeyOf(hoje) ? m.gasteComoQuiser : livreDoMes(m).livre };
 }
 
-/** O mês de hoje ainda não tem nenhum ganho, nem previsto: sem ele não dá para dizer quanto sobra. */
-export function semGanhoNoMes(m: Pick<MonthView, "key" | "ganhos">, hoje = todayISO()): boolean {
-  return m.key === monthKeyOf(hoje) && m.ganhos <= 0.004;
-}
+// a regra mora em diaADia.ts (o resumo e o fechamento da semana também usam)
+export { semGanhoNoMes } from "./diaADia";
 
 /** O rodapé das respostas que mudam o mês (o texto é o mesmo de sempre; os números vão para o cartão). */
 export function rodapeConversa(m: MonthView, hoje = todayISO()): RodapeConversa {
   const l = livreConversa(m, hoje);
-  if (semGanhoNoMes(m, hoje)) return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\nPara eu dizer quanto ainda dá para gastar, mande quanto você ganha. Por exemplo: *recebo 3000 dia 5*.` };
+  if (semGanhoNoMes(m, hoje)) return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\n${FALTA_GANHO}` };
   return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}` };
 }
 
@@ -193,17 +191,19 @@ export function cartaoGastar(m: MonthView, metaGuardar: number, hoje: string, ap
  */
 export function cartaoHoje(m: MonthView, hoje: string, aperto: Aperto | null): CartaoGastar {
   const h = hojeDoMes(m, hoje, undefined, aperto);
-  const semFolga = h.limite <= 0.004;
+  // sem nenhum ganho anotado não há valor do dia: o cartão mostra o que saiu, e não "sem folga" em vermelho
+  const semGanho = semGanhoNoMes(m, hoje);
+  const semFolga = !semGanho && h.limite <= 0.004;
   const sobra = Math.round((h.limite - h.gasto) * 100) / 100;
   return {
-    porDia: semFolga ? null : Math.max(0, sobra),
+    porDia: semFolga || semGanho ? null : Math.max(0, sobra),
     entra: h.entra ?? aperto?.entra ?? null,
     semFolga,
     livre: livreConversa(m, hoje),
     aPagar: m.aPagar,
     aReceber: m.aReceber,
     texto: "",
-    hoje: { gasto: Math.round(h.gasto * 100) / 100, passou: sobra < -0.004 ? -sobra : 0 },
+    hoje: { gasto: Math.round(h.gasto * 100) / 100, passou: !semGanho && sobra < -0.004 ? -sobra : 0 },
   };
 }
 

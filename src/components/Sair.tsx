@@ -2,6 +2,7 @@
 // Sair da conta neste aparelho: antes de encerrar a sessão, os avisos deste aparelho deixam de ser
 // desta pessoa (senão, quem entrar depois no mesmo celular receberia os avisos de quem saiu).
 import type { MouseEvent, ReactNode } from "react";
+import { apagarRascunhos } from "@/lib/rascunho";
 
 /** Tira este aparelho dos avisos da conta (no servidor, enquanto ainda tem sessão) e desliga a inscrição dele. */
 export async function soltarAvisosDoAparelho(): Promise<void> {
@@ -17,6 +18,7 @@ export async function soltarAvisosDoAparelho(): Promise<void> {
 
 async function sair(e: MouseEvent) {
   e.preventDefault();
+  apagarRascunhos();
   await soltarAvisosDoAparelho();
   window.location.href = "/sair";
 }

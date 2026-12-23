@@ -125,7 +125,9 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
   }
 
   // "vou receber 2.400 de décimo terceiro. quito a fatura ou guardo?"
-  const origem = ORIGENS.find(([re]) => re.test(f));
+  // sem dizer de onde vem: só com a pergunta no fim ("vou receber 500. quito a fatura ou guardo?"), senão é um ganho para anotar
+  const semOrigem = /^(?:eu\s+)?(?:vou receber|vou ganhar|vai entrar|vai cair|recebi|ganhei|entrou|entraram|caiu|cairam)\b.*\d.*\b(?:quito|quitar|guardo|guardar|o que (?:eu )?(?:faco|fazer))\b.*\?$/.test(f);
+  const origem = ORIGENS.find(([re]) => re.test(f)) ?? (semOrigem ? ORIGENS.find(([, nome]) => nome === "dinheiro extra") : undefined);
   if (origem && QUESTAO_EXTRA.test(f) && !/^(?:quanto|qual)\b.*\b(?:recebo|vou receber|cai|vem)\b/.test(f)) {
     let valor: number | null = null;
     for (const m of f.matchAll(new RegExp(String.raw`(?:r\$\s*)?${NUM}`, "g"))) {

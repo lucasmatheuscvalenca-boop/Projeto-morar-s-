@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, readDocDe, usuarioAtual } from "@/lib/store";
 import { temRespostaNova } from "@/lib/suporte";
 import { bolinhaDeQuemCuida } from "@/lib/appGeral";
+import { IrPara } from "@/components/IrPara";
 import { Passeio } from "@/components/Passeio";
 
 /** Contas criadas a partir deste dia veem o passo a passo na primeira entrada (quem já usava o app não é interrompido). */
@@ -86,12 +87,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // pessoa desativada ou senha trocada em outro aparelho: sai e pede para entrar de novo
   const uid = await usuarioAtual();
   const logado = uid !== BLOQUEADO;
-  if (!logado && jar.get(COOKIE)?.value) redirect("/sair");
+  const cabecalhos = await headers();
+  // só o pedido da página inteira pode ser redirecionado daqui; com a tela já aberta, quem leva é o IrPara
+  const paginaInteira = (cabecalhos.get("accept") ?? "").includes("text/html");
+  let irPara: string | null = !logado && jar.get(COOKIE)?.value ? "/sair" : null;
   const whatsapp = uid === ADMIN;
   // quem se cadastrou e ainda não foi liberado (ou o período acabou) só vê a tela do acesso
   const liberado = !logado || uid === ADMIN || (await situacaoAtual().catch(() => "liberado")) === "liberado";
-  const caminho = (await headers()).get("x-mb-path") ?? "";
-  if (!liberado && caminho && !/^\/(acesso|assinar|suporte|sair|privacidade|termos|conheca)$/.test(caminho) && !caminho.startsWith("/presente/")) redirect("/acesso");
+  const caminho = cabecalhos.get("x-mb-path") ?? "";
+  if (!liberado && caminho && !/^\/(acesso|assinar|suporte|sair|privacidade|termos|conheca)$/.test(caminho) && !caminho.startsWith("/presente/")) irPara = "/acesso";
+  if (irPara && paginaInteira) redirect(irPara);
+  if (irPara) return <html lang="pt-BR" data-theme={t.id} data-cara="aurora" suppressHydrationWarning><body><IrPara para={irPara} /></body></html>;
   const casca = precisaCasca(logado && liberado, caminho);
   const casa = logado ? await temCasa().catch(() => false) : false;
   // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)

@@ -12,6 +12,7 @@ import { EVENTO_COMEMORA } from "./Comemora";
 import { PEDIDOS } from "@/lib/ajuda";
 import { fold } from "@/lib/text";
 import { partesDaResposta } from "@/lib/cartaoConversa";
+import { apagarRascunho, guardarRascunho, jaChegou, lerRascunho } from "@/lib/rascunho";
 import { reacaoDaResposta } from "@/lib/reacaoCarinha";
 import { marcarEstado, reagir } from "./Carinha";
 import { BotoesConversa, CartaoAnotados, CartaoComeco, CartaoDeGastar, CartaoDica, CartaoDoConsultor, CartaoDoCoordenador, CartaoDaCobranca, CartaoExplica, CartaoRitmo, ConviteConversa, LinhaLivre } from "./ConversaCartoes";
@@ -157,8 +158,21 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     window.addEventListener("mb:conversa", f);
     return () => window.removeEventListener("mb:conversa", f);
   }, []);
+  // a tela recarregou antes da resposta (versão nova do app, internet): o que foi mandado e não chegou volta para a caixa
+  const devolvido = useRef(false);
+  useEffect(() => {
+    if (!conversa || devolvido.current) return;
+    devolvido.current = true;
+    const r = lerRascunho<string>("conversa");
+    if (!r) return;
+    apagarRascunho("conversa");
+    if (typeof r.dados !== "string" || jaChegou(r.dados, r.em, conversa.mensagens) || input.current?.value.trim()) return;
+    escrever(r.dados, false);
+    setAviso("Sua mensagem não chegou. Ela está aqui embaixo: é só mandar de novo.");
+  }, [conversa]);
   useEffect(() => {
     if (!state.n) return;
+    apagarRascunho("conversa");
     // guardou dinheiro: o anel da marca se completa
     if (state.reply && /^\*?guardad|guardei/i.test(state.reply.trim())) window.dispatchEvent(new CustomEvent(EVENTO_COMEMORA, { detail: { texto: "Guardado" } }));
     form.current?.reset();
@@ -524,6 +538,8 @@ export function Lancar({ aberto }: { aberto: boolean }) {
             crescer();
             return;
           }
+          if (t) guardarRascunho("conversa", t);
+          setAviso(null);
           setEnviando(t || null);
           setTemTexto(false);
         }}

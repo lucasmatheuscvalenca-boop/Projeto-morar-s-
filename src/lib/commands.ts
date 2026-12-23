@@ -33,7 +33,7 @@ import { conferirSaldo } from "./saldo";
 import { exemploDeReceber, perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
-import { diasAteFim, hojeDoMes, livreDoMes } from "./diaADia";
+import { diasAteFim, hojeDoMes, livreDoMes, FALTA_GANHO, semGanhoNoMes } from "./diaADia";
 import { anotarFalhaClaude, claudeVoltou } from "./saude";
 import { bancoDoTexto, nomeBanco } from "./bancos";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
@@ -190,7 +190,8 @@ export function fraseDoFimDoMes(quando: string): string {
 
 /** O resumo do mês: o livre em destaque e três linhas (entra, contas e gastos, guardar), como na tela do Mês. */
 export function resumoTexto(m: MonthView, metaGuardar = 0.3, hoje = todayISO(), whatsapp = false, aperto: Aperto | null = null): string {
-  return textoResumo(dadosResumo(m, metaGuardar, hoje, aperto), whatsapp);
+  const dados = dadosResumo(m, metaGuardar, hoje, aperto);
+  return textoResumo(dados, whatsapp) + (dados.faltaGanho ? `\n\n${FALTA_GANHO}` : "");
 }
 
 function contasTexto(m: MonthView): string {
@@ -285,6 +286,12 @@ function periodoTexto(c: Computed, de: string, ate: string, today: string, filtr
 /** "Quanto gastei hoje?": os gastos do dia contra o limite do dia (a mesma conta do cartão Hoje do app). */
 export function hojeTexto(m: MonthView, today: string, aperto: Aperto | null = null): string {
   const h = hojeDoMes(m, today, undefined, aperto);
+  // sem nenhum ganho anotado não há "valor do dia": mostra o que saiu e pede o ganho (antes: "Livre no mês: -R$ 50")
+  if (semGanhoNoMes(m, today)) {
+    if (!h.itens.length) return `Nada lançado hoje ainda.\n${FALTA_GANHO}`;
+    const itens = h.itens.map((b) => `${b.conta}: ${money(b.valor)}${b.previsto ? " (previsto)" : b.noCartao ? " (cartão)" : ""}`);
+    return `*Hoje*\n${itens.join("\n")}\nSaiu *${money(h.gasto)}*.\n\nContas e gastos do mês: ${money(m.contas)}\n${FALTA_GANHO}`;
+  }
   const { livre } = livreDoMes(m);
   const porDia = livre < -0.004 ? "sem folga até o fim do mês" : `${money(h.porDia)} por dia ${h.entra ? `até o dinheiro cair (dia ${h.entra})` : "até o fim"}`;
   const semFolga = h.limite <= 0.004;
@@ -402,7 +409,7 @@ function resumoCadastro(itens: NonNullable<Step["cadastro"]>[]): string {
   const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}` : xs[0]);
   const contasPassou = contas.filter((i) => i.passou);
   const ganhosPassou = ganhos.filter((i) => i.passou);
-  if (contasPassou.length) blocos.push(`O dia de ${lista(nomes(contasPassou))} já passou este mês. Se já pagou, mande: *paguei ${nomes(contasPassou)[0]}*.`);
+  if (contasPassou.length) blocos.push(`O dia de ${lista(nomes(contasPassou))} já passou este mês. Se já pagou, mande: *paguei ${lista(nomes(contasPassou))}*${contasPassou.length > 1 ? " (ou só as que pagou)" : ""}.`);
   if (ganhosPassou.length) blocos.push(`O dia do ${lista(nomes(ganhosPassou))} já passou. Se já caiu, mande: *recebi o ${nomes(ganhosPassou)[0]}*.`);
   if (ganhos.some((g) => nomeBeneficio(g.nome)))
     blocos.push("O VR entrou como dinheiro, em Ganhos. Se preferir deixar o VR separado do dinheiro do mês, mande *VR separado*. O valor pode mudar de um mês para outro: quando cair, mande *recebi o VR* com o valor (ex.: *recebi o VR 760*) e eu acerto o mês."); 
@@ -932,6 +939,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       const apertado = aperto && aperto.porDia < Math.max(0, livre / restantes) - 0.004 ? aperto : null;
       const ateCair = apertado ? (apertado.semData ? "até o próximo dinheiro cair" : `até o dinheiro cair (dia ${apertado.entra}${apertado.proximoMes ? " do mês que vem" : ""})`) : "";
       let texto: string;
+      if (semGanhoNoMes(cur, today)) return `Ainda não consigo dizer se ${coisa} (${money(it.valor)}) cabe. ${FALTA_GANHO}`;
       if (depois < 0) texto = `Não cabe sem mexer no guardado: ${coisa} (${money(it.valor)}) passa ${money(-depois)} do livre do mês, que está em ${money(livre)}.`;
       else if (apertado) {
         const naConta = r2(apertado.disponivel - it.valor);
@@ -1128,6 +1136,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return { line, undo, month: monthKeyOf(today) };
     }
     case "desfazer": {
+      const fora = it.apagar ? ops.apagarCorrigido(d) : null;
+      if (fora) return `Desfeito: ${fora.nome} ${money(fora.valor)} saiu dos gastos.`;
       const s = ops.undoLast(d);
       // os totais da resposta de antes ("Total no mês R$ 400") já não valem depois de desfazer: fica só o que foi desfeito
       return s ? `Desfeito: ${s.replace(/\.? (?:Total no mês|Guardado no mês|Agora) R\$[^|]*/g, "").replace(/\. (?:Restam|Ficam|Quando gastar|Quando pagar|Se era|Se já)\b[^|]*/g, "").trim()}` : "Não há nada para desfazer.";
@@ -1554,7 +1564,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const quando = it.data === today ? "hoje" : it.data === amanha ? `amanhã (${formatDay(it.data)})` : `${DIAS_SEMANA[weekday(it.data)]} (${formatDay(it.data)})`;
       const mesmoMes = mes === monthKeyOf(today);
       const livreDepois = mesmoMes ? computeAll(datasetOf(d), today).months.find((v) => v.key === mes) : null;
-      const livreTxt = livreDepois ? ` Ficam ${money(livreDoMes(livreDepois).livre)} livres no mês.` : "";
+      const livreTxt = livreDepois && !semGanhoNoMes(livreDepois, today) ? ` Ficam ${money(livreDoMes(livreDepois).livre)} livres no mês.` : "";
       const pagar = `*paguei ${nome.toLowerCase()}*`;
       return {
         line: it.data === today
@@ -3066,8 +3076,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   if (soResumo && opts.source === "whatsapp" && out.fm) {
     const dados = dadosResumo(out.fm, out.metaGuardar, today, out.aperto);
     const antes = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
-    resumo = { dados, legenda: `${antes}${pedeGastar ? fraseDoFimDoMes(dados.quando) : legendaResumo(dados)}` };
-    zap = `${antes}${textoResumo(dados, true)}${posfacio ? `\n\n${posfacio}` : ""}`;
+    resumo = { dados, legenda: `${antes}${pedeGastar && !dados.faltaGanho ? fraseDoFimDoMes(dados.quando) : legendaResumo(dados)}${dados.faltaGanho ? `\n${FALTA_GANHO}` : ""}` };
+    zap = `${antes}${textoResumo(dados, true)}${dados.faltaGanho ? `\n\n${FALTA_GANHO}` : ""}${posfacio ? `\n\n${posfacio}` : ""}`;
   }
   const antesDaResposta = (opts.prefixo ? `${opts.prefixo}\n\n` : "") + (cabecalho ? `${cabecalho}\n\n` : "");
   let gastarZap: RunResult["gastar"];
@@ -3076,7 +3086,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const h = cartaoHoje(out.fm, today, out.aperto);
     const dias = diasAteFim(out.fm, today);
     const linha = h.hoje && h.hoje.gasto > 0.004 ? `Hoje já saíram ${money(h.hoje.gasto)}.` : fraseDoFimDoMes(dias <= 1 ? "último dia do mês" : `faltam ${dias} dias`);
-    gastarZap = { cartao: h, legenda: `${antesDaResposta}${linha}` };
+    gastarZap = { cartao: h, legenda: `${antesDaResposta}${linha}${semGanhoNoMes(out.fm, today) ? `\n${FALTA_GANHO}` : ""}` };
   }
   // só o fechamento da semana: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto)
   let semana: RunResult["semana"];

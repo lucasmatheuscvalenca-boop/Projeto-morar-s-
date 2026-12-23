@@ -529,6 +529,29 @@ export const ops = {
     a.undone = true;
     return a.summary;
   },
+
+  /**
+   * "apaga o último" logo depois de corrigir ("mercado 230" e "não, era 203"): a pessoa quer o gasto fora, e não a
+   * correção de volta para 230. Volta pelas correções seguidas do mesmo lançamento até o registro que o criou e desfaz
+   * tudo. Devolve o que saiu; null quando o último registro não é uma correção (aí vale o desfazer de sempre).
+   */
+  apagarCorrigido(d: Doc): { nome: string; valor: number } | null {
+    const vivas = d.actions.filter((x) => !x.undone && x.undo?.length).reverse();
+    const corrige = (a: (typeof vivas)[number], id: number) =>
+      a.undo!.length > 0 && a.undo!.every((u) => {
+        if (u.op !== "restoreBill" || u.row.id !== id) return false;
+        const b = d.bills.find((x) => x.id === id);
+        return Boolean(b && b.pago === u.row.pago);
+      });
+    const alvo = vivas[0]?.undo?.[0];
+    if (alvo?.op !== "restoreBill") return null;
+    const id = alvo.row.id;
+    const nova = vivas.findIndex((a) => !corrige(a, id));
+    if (nova < 1 || !vivas[nova].undo!.some((u) => u.op === "deleteBill" && u.id === id)) return null;
+    const { conta, valor } = d.bills.find((x) => x.id === id)!;
+    for (let i = 0; i <= nova; i++) ops.undoLast(d);
+    return { nome: conta, valor };
+  },
 };
 
 // ───────────────────────── atalhos assíncronos ─────────────────────────

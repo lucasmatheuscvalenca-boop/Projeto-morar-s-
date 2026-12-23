@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { PHASE_PRODUCTION_BUILD } from "next/constants.js";
+
 // A versão deste build: o app aberto no aparelho compara com a do servidor (/api/versao) e, quando sai uma nova,
 // abre a nova sozinho (AtualizaSozinho). Na Vercel muda a cada publicação; fora dela, a cada build.
 // Precisa ser a mesma no app e no servidor: o build lê esta configuração em mais de um processo, e a hora mudaria
@@ -45,4 +48,16 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+// O nome interno de cada botão que fala com o servidor depende de uma chave. Sem uma fixa, o Next sorteia outra de tempos em
+// tempos, e quem estava com o app aberto toca num botão que "não existe mais": a tela recarrega e o que foi digitado se
+// perde. Com a chave saindo do segredo do próprio app, ela é sempre a mesma, de uma publicação para a outra.
+// Nunca imprimir a chave: ela fica só no servidor.
+function fixarBotoes() {
+  if (process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || !process.env.AUTH_SECRET) return;
+  process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = createHash("sha256").update(`botoes|${process.env.AUTH_SECRET}`).digest("base64");
+}
+
+export default function config(fase) {
+  if (fase === PHASE_PRODUCTION_BUILD) fixarBotoes();
+  return nextConfig;
+}

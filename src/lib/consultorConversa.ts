@@ -6,6 +6,7 @@ import { completarPergunta, ehPerguntaConsultor, lerPerguntaConsultor } from "./
 import type { BotaoConversa, CartaoConsultor, CartoesConversa } from "./cartaoConversa";
 import { addMonths, monthKeyOf, monthName } from "./dates";
 import { money, parseValor, r2 } from "./money";
+import { FALTA_GANHO } from "./diaADia";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, nextId, readDoc, readDocDe, trimTail, usuarioAtual } from "./store";
 import { fold } from "./text";
@@ -104,7 +105,13 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   const { ds, c } = await getComputed(hoje);
   const admin = (await usuarioAtual()) === ADMIN;
   const taxas = (admin ? doc : await readDocDe(ADMIN)).taxas ?? null;
-  const r = aconselhar(pergunta, contextoDoConsultor(doc, ds, c, hoje, pergunta.descricao, taxas));
+  const ctx = contextoDoConsultor(doc, ds, c, hoje, pergunta.descricao, taxas);
+  const r = aconselhar(pergunta, ctx);
+  // ninguém contou ao app quanto entra: "melhor esperar" seria chute; pede o que falta
+  if ("conselho" in r && r.conselho.decisao === "esperar" && ctx.meses.every((m) => m.renda <= 0.004)) {
+    if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
+    return { reply: `Ainda não consigo dizer qual é o melhor jeito de pagar. ${FALTA_GANHO}`, cartoes: {} };
+  }
   if ("falta" in r) {
     const q = perguntaQueFalta(r.falta, pergunta.descricao);
     const p = pergunta;

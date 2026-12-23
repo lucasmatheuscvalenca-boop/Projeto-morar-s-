@@ -7,6 +7,7 @@ import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseI
 import { parseValor } from "./money";
 import { nomeBanco, saldoPorBanco } from "./bancos";
 import type { Forma } from "./finance";
+import { pedeAjuda } from "./pedeAjuda";
 import { capitalize, fold } from "./text";
 import { jeitoDeEscrever, lerDaPraGastar } from "./daPraGastar";
 import { lerPerguntaDaFatura } from "./faturaTexto";
@@ -98,7 +99,7 @@ export type Intent =
   | { kind: "fecharMes"; mes: string | null }
   /** Dinheiro de passagem: "os 368 do Lucas são para o meu pai" (entrou e sai para outra pessoa; não conta) */
   | { kind: "repasse"; valor: number | null; de: string | null; para: string | null }
-  | { kind: "desfazer" }
+  | { kind: "desfazer"; /** "apaga o último": depois de uma correção, sai o lançamento inteiro */ apagar?: true }
   /** "foi ontem", "uber e lanche foram ontem", "o pix foi dia 2": o gasto anotado no dia errado vai para o dia certo */
   | { kind: "mudarDia"; nomes: string[]; data: string }
   /** "muda o dentista para dia 29", "adia a consulta para sexta às 15h": outro dia (ou hora) para o que está na agenda */
@@ -734,11 +735,37 @@ export function mesMaisProximo(f: string, today: string): string | null {
 const QUANTIDADE = /^\s*(?:(?:eu |ja )*(?:comprei|pedi|peguei|gastei com|paguei)\s+)?(?:[2-9]|1\d|20)\s+(?!(?:no|na|nos|nas|em|de|do|da|pra|pro|para|com|reais|real|conto|contos|pila|x|vezes|mil|hoje|ontem)\b)[a-z]{3,}[a-z ]*$/;
 const SO_VALOR = /^\s*(?:r\$\s*)?\d+(?:[.,]\d+)*\s*(?:reais|real|conto|contos|pila)?\s*[.!?]*\s*$/;
 
+/** O pedaço depois do ponto é outro lançamento: começa com o que a pessoa fez, ou é só "nome e valor". */
+const OUTRA_FRASE = new RegExp(
+  String.raw`^\s*(?:(?:e|ai|dai|depois|hoje|ontem|anteontem|tambem)\s+)*(?:eu\s+)?(?:(?:ja\s+)?(?:gastei|paguei|comprei|recebi|ganhei|guardei|pedi|abasteci|almocei|jantei|separei|depositei|transferi)\b|` +
+    String.raw`(?!(?:(?:o|a|os|as)\s+)?(?:era|eram|foi|foram|sao|nao|mas|total|sobrou|ficou|ficam|faltam|falta|deu|deram|desculpa|quer|corrige|corrigindo|errei|na verdade|ate|dia|em|de|com|sem|so|vence|parcela|parcelas|cada|troco|desconto|custou|custava|saiu|valor|dos|das|do|da)\b)[a-z][a-z ]{1,30}?\s+(?:r\$\s*)?\d+(?:[.,]\d{1,2})?\s*(?:reais|real|conto|contos|pila)?\s*[.!]*\s*$)`,
+);
+
+/**
+ * "Gastei 10 na padaria. Gastei 20 no uber": o ponto separa dois lançamentos (é assim que o áudio vira texto). Antes, os
+ * dois viravam um só, com o nome misturado, e o primeiro valor se perdia. O resto continua junto: "mercado 50. foi ontem".
+ */
+function porPonto(trecho: string): string[] {
+  const out: string[] = [];
+  for (const p of trecho.split(/(?<=[\p{L}\d])\.\s+/u)) {
+    const ant = out[out.length - 1];
+    if (ant === undefined) out.push(p);
+    // "mercado 50. obrigado": a gentileza não é nome de gasto
+    else if (temValor(ant) && SO_GENTILEZA.test(fold(p))) continue;
+    else if (temValor(ant) && temValor(p) && !ABREVIADO.test(fold(ant)) && OUTRA_FRASE.test(fold(p))) out.push(p.replace(/^\s*(?:(?:e|a[ií]|da[ií]|depois|tamb[eé]m)\s+)+/i, ""));
+    else out[out.length - 1] = `${ant}. ${p}`;
+  }
+  return out;
+}
+const SO_GENTILEZA = /^\s*(?:muito |e )?(?:obrigad[oa]|brigad[oa]|valeu|vlw|ok|blz|beleza|pronto|certo|por favor|pfv|so isso|foi isso|e isso|mais nada|anota ai|tchau|bom dia|boa tarde|boa noite)\s*[.!]*\s*$/;
+/** "dr. Paulo 200", "av. Brasil 30": o ponto é da abreviação. */
+const ABREVIADO = /\b(?:dr|dra|sr|sra|srta|prof|profa|av|r|st|sto|sta|n|no|num|tel|ap|apt|apto|bl|ed|min|max|aprox)$/;
+
 /** Separa "gastei 50 no mercado e 20 na farmácia" em dois lançamentos. */
 function segments(text: string): string[] {
   const out: string[] = [];
   for (const line of text.split(/\n+/)) {
-    const parts = line.split(/,\s+|;\s*|\s+e\s+|\s+tambem\s+/i);
+    const parts = line.split(/,\s+|;\s*|\s+e\s+|\s+tambem\s+/i).flatMap(porPonto);
     let buf = "";
     for (const p of parts) {
       if (!buf) buf = p;
@@ -1759,7 +1786,9 @@ function lerMensagem(text: string, today: string): Intent[] {
   const hasAmount = findAmounts(f).length > 0;
   if (/^\s*(?:(?:muito|mt|mto)\s+)?(?:obrigad[oa]|brigad[oa]|brigadao|obg|obgd|valeu|vlw|agradecid[oa])(?:\s+(?:mesmo|demais|viu|ai|banqueiro|meu banqueiro|pela ajuda|por tudo))*\s*[!.]*\s*$/.test(f)) return [{ kind: "obrigado" }];
 
-  if (RE.desfazer.test(f)) return [{ kind: "desfazer" }];
+  // "o que posso pedir?" tem a lista completa por assunto, logo adiante
+  if (!hasAmount && !/\bpedir\b/.test(f) && pedeAjuda(f)) return [{ kind: "ajuda" }];
+  if (RE.desfazer.test(f)) return [{ kind: "desfazer", ...(/^\s*apaga/.test(f) ? { apagar: true as const } : {}) }];
   // "quanto tá a fatura?", "qual o limite do meu cartão?"
   const fatura = hasAmount ? null : lerPerguntaDaFatura(f);
   if (fatura) return [{ kind: "consulta", tipo: fatura.limite ? "limite" : "fatura", ...(fatura.proxima ? { proxima: true as const } : {}), ...(fatura.texto ? { filtro: fatura.texto } : {}) }];

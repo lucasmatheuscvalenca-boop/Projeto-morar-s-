@@ -197,7 +197,7 @@ test("#5 a luz de dezembro vencida e não paga continua no ícone, nos avisos e 
       assert.equal(vencida!.key, "vencida:2026-12:r10");
       assert.equal(vencida!.ref, "rec:10:2026-12", "o \"Paguei\" do aviso marca a luz de dezembro");
       const l = escolherLembrete(c, doc, hoje, 12, { ds });
-      assert.match(l.payload.title, /Luz está vencida/);
+      assert.match(l.payload.title, /Luz venceu dia \d\d\/12/);
       // só na primeira semana: no dia 8 a conta de dezembro que ninguém marcou sai (não faz barulho o mês inteiro)
       const dia8 = await getComputed("2027-01-08");
       assert.equal(contasDoBadge(dia8.c, "2027-01-08", dia8.ds), 0);

@@ -11,7 +11,7 @@ import {
 import { lerPedidoCoordenador, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { monthDiff, monthKeyOf } from "./dates";
 import { apertoDoMes } from "./projecao";
-import { diasAteFim, livreDoMes } from "./diaADia";
+import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
 import type { Computed, Dataset, MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { getComputed } from "./repo";
@@ -155,6 +155,9 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
   const cdi = precisaTaxa ? ((await usuarioAtual()) === ADMIN ? doc : await readDocDe(ADMIN)).taxas?.cdi ?? null : null;
   const ctx = contextoDoCoordenador(doc, ds, c, hoje, cdi);
 
+  // ninguém contou ao app quanto entra: "não cabe em 12 meses" seria mentira; pede o que falta
+  const semRenda = ctx.rendaAtual <= 0.004 && ctx.meses.every((m) => m.renda <= 0.004);
+
   switch (pedido.tipo) {
     case "anotarDivida":
     case "quitarDivida":
@@ -167,6 +170,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     case "meta": {
       const ja = doc.metas.find((m) => fold(m.nome) === fold(pedido.nome));
       const r = planoDaMeta({ nome: pedido.nome, alvo: pedido.alvo, prazo: pedido.prazo!, jaTem: ja?.atual ?? 0 }, ctx);
+      if (semRenda && !("erro" in r) && r.cartao.tom === "atencao") return soTexto(`Ainda não consigo dizer se dá para juntar ${money(pedido.alvo)} até lá. ${FALTA_GANHO}`, "meta");
       return "erro" in r ? soTexto(r.erro, "meta") : montar(r, "meta");
     }
     case "comprar": {
@@ -175,7 +179,10 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const limite = cat ? doc.limites?.[cat] : undefined;
       const cur = c.overview.atual;
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
-      return montar(possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo, teto }, ctx), "comprar");
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo, teto }, ctx);
+      if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
+        return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
+      return montar(r, "comprar");
     }
   }
 }

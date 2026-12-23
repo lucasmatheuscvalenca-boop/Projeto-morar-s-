@@ -3,7 +3,7 @@
 // no dia seguinte tudo recomeça. Todo dia, mesmo atualizando, chegam a abertura (8h: quanto dá para gastar hoje)
 // e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
 import { apertoDoMes } from "./projecao";
-import { hojeDoMes, livreDoMes } from "./diaADia";
+import { hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
 import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
 
@@ -127,15 +127,16 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   const usados = (tipo: string) => doc.sent.filter((k) => k.startsWith(`lembtipo:${hoje}:${tipo}`)).length;
   const { y, m: mo, d } = parseISO(hoje);
   const ultimoDia = daysInMonth(y, mo);
-  const gaste = m ? ` Livre no mês: ${money(livreDoMes(m).livre)}.` : "";
+  // sem nenhum ganho anotado no mês, o "livre" seria só o gasto com sinal de menos: fica de fora
+  const gaste = m && !semGanhoNoMes(m, hoje) ? ` Livre no mês: ${money(livreDoMes(m).livre)}.` : "";
   const sem = diasSemAtualizar(doc.atividade.dias, hoje);
   // as contas com dia deste mês, as do mês passado que ficaram vencidas e, no fim do mês, as do começo do mês que
   // vem que vencem até amanhã
   const abertas = m
     ? [...vencidasDoMesPassado(c, hoje), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, opcoes.ds, hoje, addDays(hoje, 1))].filter((a): a is typeof a & { data: string } => a.data != null)
     : [];
-  const listaContas = (l: { nome: string; valor: number }[]) =>
-    l.slice(0, 2).map((a) => `${a.nome} (${money(a.valor)})`).join(", ") + (l.length > 2 ? ` e mais ${l.length - 2}` : "");
+  const listaContas = (l: { nome: string; valor: number; data?: string }[]) =>
+    l.slice(0, 2).map((a) => `${a.nome}${a.data && l.filter((x) => x.nome === a.nome).length > 1 ? ` de ${a.data.slice(8, 10)}/${a.data.slice(5, 7)}` : ""} (${money(a.valor)})`).join(", ") + (l.length > 2 ? ` e mais ${l.length - 2}` : "");
 
   // Abertura e fechamento do dia
   if (m && (janela === ABERTURA || janela === FECHAMENTO)) {
@@ -146,9 +147,14 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     const faltaGanho = `Ainda não consigo te dizer quanto você tem para gastar: falta ${opcoes.semFixo ? "o que você recebeu" : opcoes.clt ? "o salário" : "o ganho"} deste mês. Mande ${opcoes.semFixo ? '"recebi 300 de um serviço" quando entrar dinheiro,' : '"salário 3500, cai dia 5"'} ${ondeAnotar}.`;
 
     if (janela === ABERTURA) {
-      const hojeVence = abertas.filter((a) => a.data <= hoje && !a.previsto);
+      const hojeVence = abertas.filter((a) => a.data === hoje && !a.previsto);
+      // a que já passou do dia não é "para pagar hoje": quem acabou de chegar costuma já ter pago
+      const passou = abertas.filter((a) => a.data < hoje && !a.previsto);
+      const emAberto = passou.length
+        ? ` Ainda em aberto: ${listaContas(passou)}. Já pagou? Mande "paguei ${passou[0].nome.toLowerCase()}".`
+        : "";
       const hojePrevisto = abertas.filter((a) => a.data === hoje && a.previsto);
-      const vence = (hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "") + (hojePrevisto.length ? ` Previsto para hoje (já separado): ${listaContas(hojePrevisto)}.` : "");
+      const vence = (hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "") + (hojePrevisto.length ? ` Previsto para hoje (já separado): ${listaContas(hojePrevisto)}.` : "") + emAberto;
       if (sem >= 1)
         return {
           tipo: "abertura",
@@ -258,7 +264,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     if (urgente) {
       const quando = urgente.previsto
         ? urgente.data < hoje ? `estava previsto para ${urgente.data.slice(8, 10)}/${urgente.data.slice(5, 7)}` : urgente.data === hoje ? "está previsto para hoje" : "está previsto para amanhã"
-        : urgente.data < hoje ? "está vencida" : urgente.data === hoje ? "vence hoje" : "vence amanhã";
+        : urgente.data < hoje ? `venceu dia ${urgente.data.slice(8, 10)}/${urgente.data.slice(5, 7)}` : urgente.data === hoje ? "vence hoje" : "vence amanhã";
       return {
         tipo: "conta",
         payload: {
@@ -410,7 +416,7 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const aparelhos = await pushAll(l.payload);
   await mutate((d) => {
     // sem nenhum aparelho, a janela fica livre de novo (como antes); com aparelho, registra o tipo
-    d.sent = aparelhos > 0 ? comEnviado(d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`) : d.sent.filter((k) => k !== chave);
+    d.sent = aparelhos > 0 ? comEnviado(d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`, ...(l.tipo === "conta" && l.payload.ref ? [`lembconta:${hoje}:${l.payload.ref}`] : [])) : d.sent.filter((k) => k !== chave);
   });
   return { ...base, enviado: l.payload.title, aparelhos, motivo: aparelhos ? "enviado" : "nenhum aparelho com notificação ligada" };
 }

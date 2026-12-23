@@ -1,9 +1,10 @@
 "use client";
 // O cadastro em 4 passos curtos. Só o último envia; os anteriores conferem o que foi digitado e avançam.
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { cadastrarAction } from "@/app/acesso-actions";
 import { BotaoGoogle } from "@/components/BotaoGoogle";
+import { apagarRascunho, guardarRascunho, lerRascunho } from "@/lib/rascunho";
 
 const soNumeros = (s: string) => s.replace(/\D/g, "");
 function mascara(v: string) {
@@ -15,6 +16,9 @@ function mascara(v: string) {
   if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
+
+/** O que volta se a tela recarregar (sem a senha). */
+interface Guardado { passo: number; nome: string; zap: string; digitado: string; google: boolean }
 
 export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, anual, diasGratis, direto, pagar, podeCupom, google, nomeGoogle }: { google: boolean; nomeGoogle: string; convite: string; cupom: string; presenteDe: string; semCusto?: boolean; preco: string; anual: string; diasGratis: number; direto: boolean; pagar: boolean; podeCupom: boolean }) {
   const [state, action, pending] = useActionState(cadastrarAction, undefined);
@@ -34,15 +38,33 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
   const [erro, setErro] = useState("");
   const forma = useRef<HTMLFormElement>(null);
 
+  // a tela recarregou no meio do cadastro (versão nova do app, o celular fechou a aba): o que foi digitado volta e a
+  // pessoa continua de onde parou. A senha nunca é guardada: só ela é digitada de novo.
+  useEffect(() => {
+    const r = lerRascunho<Guardado>("cadastro")?.dados;
+    apagarRascunho("cadastro");
+    if (!r || r.google !== peloGoogle) return;
+    if (r.nome) setNome(r.nome);
+    if (r.zap) setZap(r.zap);
+    if (r.digitado) { setTemCupom(true); setDigitado(r.digitado); }
+    if (!peloGoogle) setPasso(Math.min(r.passo, 2));
+    if (r.passo >= 2) setErro(peloGoogle ? "A tela recarregou. Confira o número e continue." : "A tela recarregou, mas guardei o resto. Crie a senha de novo e pronto.");
+  }, [peloGoogle]);
+  // conta criada: a tela troca sozinha, e o que estava guardado não serve mais
+  const enviado = useRef(false);
+  useEffect(() => () => { if (enviado.current) apagarRascunho("cadastro"); }, []);
+  const guardar = (p: number) => guardarRascunho("cadastro", { passo: p, nome: nome.trim(), zap, digitado: temCupom ? digitado.trim() : "", google: peloGoogle } satisfies Guardado);
+
   function avancar() {
     setErro("");
     if (passo === 0 && nome.trim().length < 2) return setErro("Digite como quer ser chamado.");
     if (passo === 1 && ![10, 11].includes(soNumeros(zap).length)) return setErro("Confira o número: DDD e número, por exemplo (81) 99999-0000.");
     if (passo === 1 && peloGoogle && nome.trim().length < 2) return setErro("Digite como quer ser chamado.");
     if (passo === 1 && peloGoogle && !aceito) return setErro("Marque que você leu os termos e a privacidade.");
-    if (passo === 1 && peloGoogle) { setPasso(3); return; }
+    if (passo === 1 && peloGoogle) { guardar(3); setPasso(3); return; }
     if (passo === 2 && senha.length < 8) return setErro("A senha precisa ter pelo menos 8 caracteres.");
     if (passo === 2 && !aceito) return setErro("Marque que você leu os termos e a privacidade.");
+    guardar(passo + 1);
     setPasso((p) => p + 1);
     window.setTimeout(() => forma.current?.querySelector<HTMLElement>(".s-etapa:not([hidden]) input, .s-etapa:not([hidden]) .s-btn.cheio")?.focus(), 60);
   }
@@ -60,7 +82,11 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
         if (passo < 3) {
           e.preventDefault();
           avancar();
-        } else setMandado(digitado.trim());
+        } else {
+          guardar(3);
+          enviado.current = true;
+          setMandado(digitado.trim());
+        }
       }}
     >
       <div className="s-pontos" aria-hidden="true">{(peloGoogle ? [1, 3] : [0, 1, 2, 3]).map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>

@@ -1331,7 +1331,7 @@ export function trimTail<T>(arr: T[], max: number): T[] {
 }
 
 /** Marcas de avisos de todo dia: depois de 45 dias não servem mais. As outras (um marco, um mês, uma conta) ficam. */
-const MARCA_DO_DIA = /^(?:lembrete|lembtipo|adiado|ritmo|semacesso|acessoparado|ligarzap):/;
+const MARCA_DO_DIA = /^(?:lembrete|lembtipo|lembconta|adiado|ritmo|semacesso|acessoparado|ligarzap):/;
 
 /**
  * Anota os avisos que saíram. Guardar só os últimos 500 fazia um aviso antigo ("faltam 60 dias para o IPVA") sair de novo

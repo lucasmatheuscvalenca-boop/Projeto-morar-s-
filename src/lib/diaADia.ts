@@ -1,9 +1,17 @@
 // O livre do mês (o número que diminui a cada gasto) e o "dia a dia": os gastos pequenos que mais pesam no mês.
-import { daysInMonth, parseISO } from "./dates";
+import { daysInMonth, monthKeyOf, parseISO } from "./dates";
 import type { Computed, MonthView } from "./finance";
 import { r2 } from "./money";
 import { gastosDoDia } from "./diaDoGasto";
 import type { Aperto } from "./projecao";
+
+/** O mês de hoje ainda não tem nenhum ganho, nem previsto: sem ele não dá para dizer quanto sobra. */
+export function semGanhoNoMes(m: Pick<MonthView, "key" | "ganhos">, hoje: string): boolean {
+  return m.key === monthKeyOf(hoje) && m.ganhos <= 0.004;
+}
+
+/** O pedido do ganho, no lugar de um "livre" negativo que assusta quem acabou de chegar (ou o mês que acabou de virar). */
+export const FALTA_GANHO = "Para eu dizer quanto ainda dá para gastar, mande quanto você ganha. Por exemplo: *recebo 3000 dia 5* ou *recebi 300 hoje*.";
 
 /** Livre no mês: o que entra menos as contas e o guardado. Começa cheio e cai a cada gasto. */
 export function livreDoMes(m: MonthView): { livre: number; inicial: number; gastos: number } {

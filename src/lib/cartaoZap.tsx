@@ -387,7 +387,7 @@ function CartaoSemana({ s }: { s: SemanaDados }) {
       </div>
       <div style={{ display: "flex", flexDirection: "column", background: C.faixa, padding: "20px 32px", flexShrink: 0 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ fontSize: 25, lineHeight: "36px", color: C.apagado }}>Livre no mês</span>
+          <span style={{ fontSize: 25, lineHeight: "36px", color: C.apagado }}>{s.faltaGanho ? "Contas e gastos do mês" : "Livre no mês"}</span>
           <span style={{ fontSize: 30, lineHeight: "36px", fontWeight: 600, color: s.livre < 0 ? C.vermelho : C.texto }}>{brl(s.livre)}</span>
         </div>
         {/* na largura toda: "R$ 30,00 por dia até o dinheiro cair (dia 20)", como no app, não cabe ao lado do valor */}

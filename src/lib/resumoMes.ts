@@ -2,7 +2,7 @@
 // depois três linhas — o que entra, as contas e gastos, o guardar. Serve para o texto (app e WhatsApp)
 // e para o cartão em imagem do WhatsApp. Sem nada de servidor: dá para testar direto.
 import { monthKeyOf, monthName } from "./dates";
-import { livreDoMes, diasAteFim } from "./diaADia";
+import { livreDoMes, diasAteFim, semGanhoNoMes } from "./diaADia";
 import type { MonthView } from "./finance";
 import { money, pct } from "./money";
 import type { Aperto } from "./projecao";
@@ -27,6 +27,8 @@ export interface ResumoDados {
   /** quanto do livre do começo do mês ainda está livre (0 a 1), para a barra */
   barra: number | null;
   linhas: LinhaResumo[];
+  /** ainda não anotou nenhum ganho neste mês: o número grande é o que saiu, e quem mostra pede o ganho (FALTA_GANHO) */
+  faltaGanho?: true;
 }
 
 /**
@@ -39,7 +41,7 @@ export function porDiaDoResumo(m: MonthView, hoje: string, aperto: Aperto | null
   const futuro = !passado && m.key > atual;
   const { livre } = livreDoMes(m);
   const dias = diasAteFim(m, hoje);
-  if (passado || futuro || dias <= 0) return null;
+  if (passado || futuro || dias <= 0 || semGanhoNoMes(m, hoje)) return null;
   if (livre < -0.004) return "sem folga";
   return aperto && aperto.porDia < livre / dias ? { valor: aperto.porDia, entra: aperto.entra } : { valor: livre / dias, entra: null };
 }
@@ -54,6 +56,8 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
   const pd = porDiaDoResumo(m, hoje, aperto);
   const guardado = m.guardado ?? 0;
   const quando = passado ? "mês fechado" : futuro ? "mês que vem" : dias <= 1 ? "último dia do mês" : `faltam ${dias} dias`;
+  // sem ganho anotado, o "livre" seria só o gasto com sinal de menos (quem acabou de chegar achava que já devia)
+  const semGanho = !passado && semGanhoNoMes(m, hoje);
   const linhas: LinhaResumo[] = passado
     ? [
         { rotulo: "Entrou", valor: m.ganhos, sub: m.aReceber > 0.004 ? `a receber ${money(m.aReceber)}` : "tudo recebido" },
@@ -61,8 +65,8 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
         { rotulo: "Guardou", valor: guardado, sub: m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : "" },
       ]
     : [
-        { rotulo: "Entra", valor: m.ganhos, sub: futuro ? "previsto" : m.aReceber > 0.004 ? `a receber ${money(m.aReceber)}` : "tudo recebido" },
-        { rotulo: "Contas e gastos", valor: m.contas, sub: futuro ? "previsto" : m.aPagar > 0.004 ? `a pagar ${money(m.aPagar)}` : "tudo pago" },
+        { rotulo: "Entra", valor: m.ganhos, sub: semGanho ? "falta anotar" : futuro ? "previsto" : m.aReceber > 0.004 ? `a receber ${money(m.aReceber)}` : "tudo recebido" },
+        semGanho ? { rotulo: "A pagar", valor: m.aPagar, sub: "" } : { rotulo: "Contas e gastos", valor: m.contas, sub: futuro ? "previsto" : m.aPagar > 0.004 ? `a pagar ${money(m.aPagar)}` : "tudo pago" },
         m.comeco
           ? { rotulo: "Guardado", valor: guardado, sub: "primeiro mês no app" }
           : { rotulo: `Guardar ${pct(metaGuardar)}`, valor: m.guardadoPrevisto, sub: futuro ? "do que entra" : `guardado ${money(guardado)}${m.guardadoPrevisto > 0.004 ? ` (${pct(guardado / m.guardadoPrevisto)})` : ""}` },
@@ -70,8 +74,8 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
   return {
     mes: m.label,
     quando,
-    rotulo: passado ? `Sobrou em ${nome}` : futuro ? `Previsto para ${nome}` : "Livre no mês",
-    valor: passado ? m.gasteComoQuiser : livre,
+    rotulo: passado ? `Sobrou em ${nome}` : futuro ? `Previsto para ${nome}` : semGanho ? "Contas e gastos" : "Livre no mês",
+    valor: passado ? m.gasteComoQuiser : semGanho ? m.contas : livre,
     porDia: pd == null
       ? null
       : pd === "sem folga"
@@ -81,6 +85,7 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
           : `${money(pd.valor)} por dia até o fim`,
     barra: !passado && !futuro && inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : null,
     linhas,
+    ...(semGanho ? { faltaGanho: true as const } : {}),
   };
 }
 

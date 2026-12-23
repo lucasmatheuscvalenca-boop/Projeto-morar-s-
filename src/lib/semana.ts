@@ -4,7 +4,7 @@
 // notificação do celular (quando a janela do WhatsApp está fechada).
 import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
 import { addDays, addMonths, monthKeyOf, weekday } from "./dates";
-import { hojeDoMes, livreDoMes } from "./diaADia";
+import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
 import type { Computed, Dataset } from "./finance";
 import { money } from "./money";
@@ -23,7 +23,9 @@ export interface SemanaDados {
   /** onde mais saiu (até 4 linhas) e o resto junto em "outras" */
   cats: { cat: string; valor: number }[];
   outras: number;
+  /** o livre do mês; sem nenhum ganho anotado (faltaGanho), o que saiu no mês */
   livre: number;
+  faltaGanho?: true;
   /** quanto dá por dia até o fim do mês (null sem folga) */
   porDia: number | null;
   /** com aperto: o dia em que o próximo dinheiro cai (até lá, o valor do dia vem do que está na conta) */
@@ -89,7 +91,8 @@ export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null, apert
     antes: antesLista.length ? r2(antesLista.reduce((s, b) => s + b.valor, 0)) : null,
     cats,
     outras: r2(ordem.slice(cats.length).reduce((s, x) => s + x.valor, 0)),
-    livre,
+    livre: semGanhoNoMes(m, dia) ? m.contas : livre,
+    ...(semGanhoNoMes(m, dia) ? { faltaGanho: true as const } : {}),
     porDia: livre > 0.004 ? hojeDoMes(m, dia, undefined, aperto).porDia : null,
     entra: livre > 0.004 ? hojeDoMes(m, dia, undefined, aperto).entra : null,
     contas,
@@ -112,7 +115,7 @@ export function contasSemana(s: SemanaDados): string {
   return `*Próximos dias*: ${s.contas.map((a) => `${a.nome} ${quando(a.data, s.fim)} ${money(a.valor)}`).join(" · ")}`;
 }
 
-const livreLinha = (s: SemanaDados) => `Livre no mês: ${money(s.livre)}${s.porDia ? ` · ${money(s.porDia)} por dia ${s.entra ? `até o dinheiro cair (dia ${s.entra})` : "até o fim"}` : ""}`;
+const livreLinha = (s: SemanaDados) => s.faltaGanho ? `Contas e gastos do mês: ${money(s.livre)}\n${FALTA_GANHO}` : `Livre no mês: ${money(s.livre)}${s.porDia ? ` · ${money(s.porDia)} por dia ${s.entra ? `até o dinheiro cair (dia ${s.entra})` : "até o fim"}` : ""}`;
 
 /** A legenda do cartão: uma linha com o total e a comparação, e as contas dos próximos dias. */
 export function legendaSemana(s: SemanaDados): string {
@@ -138,10 +141,11 @@ export function textoSemana(s: SemanaDados): string {
 
 /** A notificação do celular, quando o cartão não pode ir pelo WhatsApp. */
 export function pushSemana(s: SemanaDados) {
+  const doMes = s.faltaGanho ? "" : ` Livre no mês: ${money(s.livre)}.`;
   const comp = comparacaoSemana(s);
   const body = s.n
-    ? `${money(s.total)} em ${s.n} ${s.n === 1 ? "gasto" : "gastos"}${comp ? ` (${comp.texto})` : ""}.${s.cats[0] ? ` Mais em ${s.cats[0].cat}.` : ""} Livre no mês: ${money(s.livre)}.`
-    : `Nenhum gasto anotado nesses 7 dias. Livre no mês: ${money(s.livre)}.`;
+    ? `${money(s.total)} em ${s.n} ${s.n === 1 ? "gasto" : "gastos"}${comp ? ` (${comp.texto})` : ""}.${s.cats[0] ? ` Mais em ${s.cats[0].cat}.` : ""}${doMes}`
+    : `Nenhum gasto anotado nesses 7 dias.${doMes}`;
   return { title: `Sua semana · ${periodoSemana(s)}`, body, url: s.n ? "/semana" : "/resumo", tag: "semana" };
 }
 
