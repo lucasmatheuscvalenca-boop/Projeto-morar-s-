@@ -1,6 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
-import { avisarQueEstouLendo, demoraParaLer, lerArquivo, seiLer } from "@/lib/arquivoConversa";
-import { runText } from "@/lib/commands";
+import { avisarQueEstouLendo, demoraParaLer, lerArquivoDoZap, seiLer } from "@/lib/arquivoConversa";
+import { runText, type RunResult } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual, comEnviado } from "@/lib/store";
@@ -8,7 +8,7 @@ import { ArquivoGrande, baixarMidia, extractMessages, extractStatuses, markRead,
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { avisarDono } from "@/lib/avisarDono";
-import { avisarPrazoSeFaltar, mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
+import { avisarPrazoSeFaltar, mandarPergunta, mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
@@ -59,6 +59,23 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
   }
   if (!nova) return;
   await markRead(cfg, msg.id);
+  // cada resposta com a notificação do que foi anotado
+  const responder = async (r: RunResult) => {
+    await mandarResposta(cfg, to, r);
+    if (!r.changed) return;
+    const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
+    await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" })
+      // já foi anotado e respondido: a notificação que falha não pode virar "não consegui anotar"
+      .catch((e) => registrarErro("whatsapp: notificação do que foi anotado", e));
+  };
+  const falhou = async (e: unknown) => {
+    if (e instanceof ArquivoGrande) {
+      await sendText(cfg, to, "Este arquivo é grande demais (passa de 15 MB). Baixe no app do banco um mês de cada vez, ou mande um print das páginas.");
+      return;
+    }
+    await registrarErro("whatsapp: processar a mensagem", e);
+    await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
+  };
   try {
     let r;
     if ((msg.type === "image" || msg.type === "document") && msg.media) {
@@ -70,8 +87,13 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
       // o extrato demora para ler: sem isto a pessoa acha que não chegou (vários arquivos seguidos avisam uma vez só)
       if (demoraParaLer(msg.media) && (await avisarQueEstouLendo().catch(() => false)))
         await sendText(cfg, to, "Recebi. Estou lendo, leva uns minutinhos. Se tiver mais extratos ou a fatura do cartão, pode mandar todos.").catch(() => false);
-      const m = await baixarMidia(cfg, msg.media.id);
-      r = await lerArquivo({ dados: m.data, mime: msg.media.mime || m.mime, nome: msg.media.nome, legenda: msg.text }, { source: "whatsapp", agora: msg.enviadaEm });
+      const midia = msg.media;
+      const pergunta = await lerArquivoDoZap(async () => {
+        const m = await baixarMidia(cfg, midia.id);
+        return { dados: m.data, mime: midia.mime || m.mime, nome: midia.nome, legenda: msg.text };
+      }, { agora: msg.enviadaEm, responder, falhou });
+      if (pergunta) await mandarPergunta(cfg, to, pergunta);
+      return;
     } else if (msg.type === "audio" && msg.media) {
       // Áudio: vira texto no serviço de transcrição e segue como mensagem normal
       // a chave de transcrição é do administrador (vale para todos)
@@ -106,20 +128,9 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
       if (await responderConversa(cfg, to, msg.text)) return;
       r = await runText(msg.text, { source: "whatsapp", agora: msg.enviadaEm });
     }
-    await mandarResposta(cfg, to, r);
-    if (r.changed) {
-      const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
-      await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" })
-        // já foi anotado e respondido: a notificação que falha não pode virar "não consegui anotar"
-        .catch((e) => registrarErro("whatsapp: notificação do que foi anotado", e));
-    }
+    await responder(r);
   } catch (e) {
-    if (e instanceof ArquivoGrande) {
-      await sendText(cfg, to, "Este arquivo é grande demais (passa de 15 MB). Baixe no app do banco um mês de cada vez, ou mande um print das páginas.");
-      return;
-    }
-    await registrarErro("whatsapp: processar a mensagem", e);
-    await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
+    await falhou(e);
   } finally {
     // os dias estão acabando e a notificação não chegou: avisa aqui, depois da resposta
     await avisarPrazoSeFaltar(cfg, to).catch((e) => registrarErro("whatsapp: avisar que o prazo acaba", e));

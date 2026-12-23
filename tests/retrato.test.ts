@@ -77,7 +77,7 @@ test("retrato: o leitor próprio tira o resumo dos grupos (fatura à parte, dinh
 });
 
 test("retrato: o extrato colado guarda o retrato, devolve o card uma vez e responde a 'meu retrato'", async () => {
-  const { comUsuario, readDoc } = await import("../src/lib/store");
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
   const { criarUsuario } = await import("../src/lib/usuarios");
   const { runText } = await import("../src/lib/commands");
   const linhas = (mm: string) => [
@@ -88,6 +88,8 @@ test("retrato: o extrato colado guarda o retrato, devolve o card uma vez e respo
   const u = await criarUsuario("Retrato", "retratada", "senha-do-retrato");
   assert.ok(u.usuario, u.erro);
   await comUsuario(u.usuario!.id, async () => {
+    // no começo guiado o retrato não sai a cada arquivo (fica no botão do fim): aqui, já passou dele
+    await mutate((d) => { d.comecoFeito = HOJE; });
     const antes = await runText("meu retrato", { source: "whatsapp", today: HOJE });
     assert.match(antes.reply, /Ainda não tenho o seu retrato/);
     assert.equal(antes.retrato, undefined);

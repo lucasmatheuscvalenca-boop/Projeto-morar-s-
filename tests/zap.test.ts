@@ -122,7 +122,7 @@ test("lista grande: o botão Cancelar não grava nada; tocado depois, só avisa"
     const r = await runText("mercado 230,55\nuber 25\nfarmácia 40\npadaria 12\nifood 58,90", { source: "whatsapp", today: T });
     assert.match(r.reply, /Antes de gravar/);
     const c = await runText("cancelar lista", { source: "whatsapp", today: T });
-    assert.equal(c.reply, "Tudo bem, não gravei nada.");
+    assert.match(c.reply, /^Tudo bem, não gravei nada\./);
     const d = await readDoc();
     assert.equal(d.listaPendente, undefined);
     assert.equal(d.bills.length, 0);

@@ -4,6 +4,7 @@
 // chegarem. Desde 23/12 (a primeira pessoa de fora mandou os extratos e as faturas juntos).
 import { contaDaFatura, type FaturaDoClaude } from "./ai";
 import { salvarCartaoNoDoc } from "./cadastroCartao";
+import { comecoAtivo } from "./comeco";
 import type { BotaoConversa } from "./cartaoConversa";
 import { NOME_REDE, REDES, bancoPorChave, chaveDoBanco, nomeParaCartao, visualDoCartao, type Rede } from "./cartoesVisual";
 import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
@@ -170,6 +171,13 @@ function abater(compras: CompraFatura[], valor: number): number {
 const veioDoBanco = (d: Pick<Doc, "bills">, cartoes: CartaoCfg[], id: string, mes: string) =>
   d.bills.some((b) => b.noCartao && b.origem === "fatura" && b.faturaDoBanco === mes && !b.parcelaDe && cartaoDaCompra(b, cartoes) === id);
 
+/** Os cartões sem a fatura deste mês nem a do próximo vindas do banco: faltam as compras de agora. */
+export function cartoesSemFatura(d: Pick<Doc, "bills" | "settings" | "faturasInformadas">, hoje: string): string[] {
+  const cartoes = listaCartoes(d.settings);
+  const mes = monthKeyOf(hoje);
+  return cartoes.filter((c) => ![mes, addMonths(mes, 1)].some((k) => veioDoBanco(d, cartoes, c.id, k) || d.faturasInformadas?.[chaveFaturaPaga(k, c.id)] != null)).map((c) => c.nome);
+}
+
 /**
  * Marca como paga a fatura cujo pagamento já apareceu: no extrato da conta ("Pagamento da fatura") ou na fatura seguinte
  * ("Pagamento recebido"). Vale em qualquer ordem: chamada depois de cada fatura e de cada extrato.
@@ -325,7 +333,7 @@ export function descreverCartao(c: CartaoCfg, comModelo = true): string {
 }
 
 /** "É esse o seu cartão?": o que a fatura disse dele; sem o modelo escrito, pergunta qual é. */
-function perguntaDoCartao(c: CartaoCfg, criou: boolean): { texto: string; botoes: BotaoConversa[] } {
+export function perguntaDoCartao(c: CartaoCfg, criou: boolean): { texto: string; botoes: BotaoConversa[] } {
   const banco = c.banco && c.banco !== "outro" ? bancoPorChave(c.banco) : null;
   const modelos = banco && !c.modelo ? banco.modelos.map((m) => m.nome).filter((n) => fold(n) !== "cartao") : [];
   const datas = `fecha dia ${c.fechamento} e vence dia ${c.vencimento}`;
@@ -371,12 +379,15 @@ const fraseJaPaguei = (d: Pick<Doc, "settings">, c: CartaoCfg, mes: string) => `
 /** Põe no app as faturas lidas de um arquivo e monta a resposta, com a pergunta do cartão. */
 export function aplicarFaturas(d: Doc, faturas: FaturaDoClaude[], opts: { source: string; hoje: string }): RespostaFatura {
   const { source, hoje } = opts;
+  // no começo guiado, uma pergunta de cada vez: a do cartão (e a do vencimento) sai na vez dela (comecoConversa.ts)
+  const guiado = comecoAtivo(d, hoje);
   const partes: string[] = [];
   const botoes: BotaoConversa[] = [];
   const semData: FaturaDoClaude[] = [];
   let changed = false;
   let headline = "";
   let perguntar = null as { id: string; criou: boolean } | null;
+  const outros: string[] = [];
   for (const f of [...faturas].sort((a, b) => (a.vencimento ?? "9").localeCompare(b.vencimento ?? "9"))) {
     const x = aplicarUma(d, f, source, hoje);
     if (!x) {
@@ -386,16 +397,19 @@ export function aplicarFaturas(d: Doc, faturas: FaturaDoClaude[], opts: { source
     }
     changed = true;
     const id = x.tipo === "posta" ? x.r.cartao.id : x.cartaoId;
-    if (x.criou || x.cara) perguntar = { id, criou: x.criou || Boolean(perguntar?.id === id && perguntar.criou) };
+    if (x.criou || x.cara) {
+      if (perguntar && perguntar.id !== id && !outros.includes(perguntar.id)) outros.push(perguntar.id);
+      perguntar = { id, criou: x.criou || Boolean(perguntar?.id === id && perguntar.criou) };
+    }
     if (x.tipo === "posta") {
       partes.push(textoDaPosta(x, d, hoje).join("\n"));
       headline = `Fatura de ${nomeMes(x.r.mes)}: ${money(x.r.total)}`;
-      if (!x.paga && x.r.vence < hoje && x.r.adiantado < 0.005) botoes.push({ titulo: "Já paguei a fatura", texto: fraseJaPaguei(d, x.r.cartao, x.r.mes) });
+      if (!guiado && !x.paga && x.r.vence < hoje && x.r.adiantado < 0.005) botoes.push({ titulo: "Já paguei a fatura", texto: fraseJaPaguei(d, x.r.cartao, x.r.mes) });
     } else {
       const cart = listaCartoes(d.settings).find((c) => c.id === x.cartaoId)!;
       const linhas = [`Li a fatura de *${nomeMes(x.mes)}* do *${cart.nome}* (${money(x.total)}). Ela é de antes de você começar aqui, então não pus as compras no seu mês.`];
       if (x.parcelas.length) linhas.push(`Das parceladas, já contei o que falta: ${x.parcelas.slice(0, 5).map((p) => `*${p.nome}* ${money(p.valor)} (${p.de}/${p.ate})`).join(", ")}${x.parcelas.length > 5 ? ` e mais ${x.parcelas.length - 5}` : ""}.`);
-      if (!veioDoBanco(d, listaCartoes(d.settings), cart.id, monthKeyOf(hoje)) && !veioDoBanco(d, listaCartoes(d.settings), cart.id, addMonths(monthKeyOf(hoje), 1)))
+      if (!guiado && !veioDoBanco(d, listaCartoes(d.settings), cart.id, monthKeyOf(hoje)) && !veioDoBanco(d, listaCartoes(d.settings), cart.id, addMonths(monthKeyOf(hoje), 1)))
         linhas.push(`Para o seu mês ficar certo, mande também a fatura de ${nomeMes(monthKeyOf(hoje))} e a que está aberta agora.`);
       partes.push(linhas.join("\n"));
     }
@@ -404,16 +418,22 @@ export function aplicarFaturas(d: Doc, faturas: FaturaDoClaude[], opts: { source
     d.faturaPendente = { em: new Date().toISOString(), faturas: semData };
     const f = semData[0];
     const quantas = f.linhas.filter((l) => l.tipo !== "pagamento").length;
-    partes.push(`Li a fatura${f.banco ? ` do *${f.banco}*` : ""} (${plural(quantas, "linha", "linhas")}), mas ela não diz o dia em que vence, e o seu cartão ainda não está no app. *Em que dia ela vence?* Mande, por exemplo: *vence dia 10*. Aí eu cadastro o cartão e ponho as compras: não precisa mandar a fatura de novo.`);
+    partes.push(`Li a fatura${f.banco ? ` do *${f.banco}*` : ""} (${plural(quantas, "linha", "linhas")}), mas ela não diz o dia em que vence, e o seu cartão ainda não está no app.${guiado ? " Já já eu pergunto isso." : " *Em que dia ela vence?* Mande, por exemplo: *vence dia 10*. Aí eu cadastro o cartão e ponho as compras: não precisa mandar a fatura de novo."}`);
   }
   if (perguntar) {
     const cart = listaCartoes(d.settings).find((c) => c.id === perguntar!.id);
     if (cart) {
       const p = perguntaDoCartao(cart, perguntar.criou);
-      partes.push(p.texto);
-      // a pergunta do cartão primeiro; sobrando lugar (são 3), o "já paguei"
-      botoes.unshift(...p.botoes);
-      d.confirmaCartao = { em: new Date().toISOString(), id: cart.id };
+      if (!guiado) {
+        partes.push(p.texto);
+        // a pergunta do cartão primeiro; sobrando lugar (são 3), o "já paguei"
+        botoes.unshift(...p.botoes);
+      }
+      // o cartão de outra fatura que a pessoa ainda não confirmou espera a vez, em vez de sumir
+      const antes = guiado && d.confirmaCartao && valendo(d.confirmaCartao.em, PRAZO_CONFIRMA) ? [d.confirmaCartao.id, ...(d.confirmaCartao.fila ?? [])] : [];
+      const fila = guiado ? [...new Set([...outros, ...antes])].filter((id) => id !== cart.id) : [];
+      const criou = perguntar.criou || (d.confirmaCartao?.id === cart.id && d.confirmaCartao.criou === true);
+      d.confirmaCartao = { em: new Date().toISOString(), id: cart.id, criou, ...(fila.length ? { fila } : {}) };
     }
   }
   return { reply: partes.join("\n\n"), ...(botoes.length ? { botoes: botoes.slice(0, 3) } : {}), changed, headline };
@@ -485,6 +505,13 @@ export function lerCartaoDito(texto: string, bancoAtual: string): { banco?: stri
   return out;
 }
 
+/** Este cartão está conferido: passa para o próximo que veio das faturas, se houver. */
+function proximoCartao(d: Doc): void {
+  const [id, ...resto] = (d.confirmaCartao?.fila ?? []).filter((x) => listaCartoes(d.settings).some((c) => c.id === x));
+  if (id) d.confirmaCartao = { em: new Date().toISOString(), id, criou: true, ...(resto.length ? { fila: resto } : {}) };
+  else delete d.confirmaCartao;
+}
+
 /** A resposta à pergunta do cartão que veio da fatura. Nulo quando a mensagem não é sobre isso. */
 export async function responderCartaoDaFatura(texto: string): Promise<RespostaFatura | null> {
   const doc = await readDoc();
@@ -494,9 +521,10 @@ export async function responderCartaoDaFatura(texto: string): Promise<RespostaFa
   if (!cart) return null;
   const f = limpar(texto);
   // "sim" e "não" sozinhos podem ser de outra pergunta que está esperando (a lista do extrato, por exemplo)
-  const soEsta = !doc.revisaoExtrato?.itens.length && !doc.listaPendente && !doc.duvidasExtrato?.itens.length;
+  const naVez = (x: { em: string; itens: unknown[] } | undefined) => Boolean(x?.itens.length) && valendo(x!.em, PRAZO_CONFIRMA);
+  const soEsta = !naVez(doc.revisaoExtrato) && !doc.listaPendente && !naVez(doc.duvidasExtrato);
   if (E_ESSE.test(f) || (soEsta && SO_SIM.test(f))) {
-    await mutate((d) => { delete d.confirmaCartao; });
+    await mutate((d) => { proximoCartao(d); });
     return { reply: `Fechado! ${descreverCartao(cart)} está no seu app, com a fatura no mês em que vence. Quando gastar nele, é só dizer *no cartão*.`, changed: false, headline: "" };
   }
   if (E_OUTRO.test(f) || (soEsta && /^(?:nao|n)$/.test(f)))
@@ -518,7 +546,7 @@ export async function responderCartaoDaFatura(texto: string): Promise<RespostaFa
       // as compras que a fatura pôs dizem de que banco são
       for (const b of d.bills.filter((x) => x.noCartao && x.origem === "fatura" && cartaoDaCompra(x, cartoes) === c.id && x.banco !== patch.nome)) undo.push(...ops.updateBill(d, b.id, { banco: bancoPorChave(banco).nome }));
     }
-    delete d.confirmaCartao;
+    proximoCartao(d);
     const agora = listaCartoes(d.settings).find((x) => x.id === c.id)!;
     ops.log(d, "app", `Cartão: ${descreverCartao(agora).replace(/\*/g, "")}`, undo);
     const semDesenho = dito.nivel && !dito.modelo ? ` Não tenho o desenho do ${dito.nivel[0].toUpperCase()}${dito.nivel.slice(1)}, então ele aparece como *${visualDoCartao(agora).modelo.nome}*.` : "";

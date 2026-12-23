@@ -80,7 +80,7 @@ a.g-atalho .dir::after { content: "›"; font-size: 24px; line-height: 1; color:
 .g-pontos { display: flex; gap: 5px; } .g-pontos i { width: 6px; height: 6px; border-radius: 6px; background: var(--ring); transition: width 0.2s; } .g-pontos i.on { width: 18px; background: var(--accent, var(--tint)); }
 .g-pular, .g-prox { font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; border: 0; border-radius: 999px; cursor: pointer; }
 .g-pular { background: none; color: var(--muted); padding: 0 12px; }
-.g-prox { background: var(--accent-ink, var(--tint)); color: #fff; padding: 0 20px; }
+.g-prox { background: #0E837C; color: #fff; padding: 0 20px; }
 /* passo a passo: enquanto a tela do passo abre, o botão espera */
 .g-prox:disabled { opacity: 0.6; cursor: progress; }
 .g-alvo { outline: 3px solid var(--accent, #0E837C) !important; outline-offset: 3px; border-radius: 16px; animation: g-pulsa 1.5s ease-in-out infinite; position: relative; z-index: 1; }

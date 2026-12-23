@@ -214,7 +214,7 @@ function MetadeMeta({ v }: { v: VisaoCasal }) {
         <div className="pn-row"><span className="pn-nome">Falta na sua parte<small>de {money(eu.alvo)} para cada um</small></span><b className="pn-v num"><Valor texto={money(Math.max(0, eu.alvo - eu.total))} /></b></div>
         <div className="pn-row"><span className="pn-nome">Guardar por mês até {ate}</span><b className="pn-v num"><Valor texto={money(eu.porMes)} /></b></div>
         {eu.ritmo != null && (
-          <div className="pn-row"><span className="pn-nome">Sua previsão por mês{eu.ritmoEscolhido ? "" : <small>os 30% do que entra</small>}</span><b className="pn-v num"><Valor texto={money(eu.ritmo)} /></b></div>
+          <div className="pn-row"><span className="pn-nome">Sua previsão por mês{eu.ritmoEscolhido ? "" : <small>a sua parte de guardar</small>}</span><b className="pn-v num"><Valor texto={money(eu.ritmo)} /></b></div>
         )}
         <div className="pn-row">
           <span className="pn-nome">No ritmo dos dois, em {ate}<small>{v.meses} {v.meses === 1 ? "mês" : "meses"}, {monthShort(v.primeiroMes).toLowerCase()} a {ate}</small></span>
@@ -238,7 +238,7 @@ function MetadeMeta({ v }: { v: VisaoCasal }) {
             <form action={salvarCasalAction} className="edit">
               <div className="fields">
                 <label className="field"><span>Já tinha guardado</span><input className="input" name="inicial" inputMode="decimal" defaultValue={fmt(eu.inicial)} placeholder="0,00" /></label>
-                <label className="field"><span>Previsão por mês</span><input className="input" name="ritmo" inputMode="decimal" defaultValue={eu.ritmoEscolhido ? fmt(eu.ritmo) : ""} placeholder="os 30% do mês" /></label>
+                <label className="field"><span>Previsão por mês</span><input className="input" name="ritmo" inputMode="decimal" defaultValue={eu.ritmoEscolhido ? fmt(eu.ritmo) : ""} placeholder="a sua parte do mês" /></label>
               </div>
               <button className="btn primary">Salvar</button>
             </form>

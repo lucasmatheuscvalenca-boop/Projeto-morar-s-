@@ -136,10 +136,12 @@ export default async function MesesLadoALado() {
                 {colunas.map((col) => <td key={col.key} className={cls(col, col.outras > 0.004 ? "" : "vazio")}><V v={col.outras} /></td>)}
               </tr>
             )}
-            <tr className="ml-grupo">
-              <th scope="row">Guardar {Math.round(ds.settings.metaGuardar * 100)}%</th>
-              {colunas.map((col) => <td key={col.key} className={cls(col)}><V v={col.guardar} /></td>)}
-            </tr>
+            {(ds.settings.metaGuardar > 0 || colunas.some((col) => col.guardar > 0.004)) && (
+              <tr className="ml-grupo">
+                <th scope="row">{ds.settings.metaGuardar > 0 ? `Guardar ${Math.round(ds.settings.metaGuardar * 100)}%` : "Guardado"}</th>
+                {colunas.map((col) => <td key={col.key} className={cls(col)}><V v={col.guardar} /></td>)}
+              </tr>
+            )}
             <tr className="ml-fim">
               <th scope="row">Livre / sobra</th>
               {colunas.map((col) => <td key={col.key} className={cls(col, col.livre < 0 ? "neg" : "")}><Valor simbolo={false} texto={numBR(col.livre)} /></td>)}
@@ -148,7 +150,7 @@ export default async function MesesLadoALado() {
         </table>
       </div>
       <p className="mlado-nota">
-        {atual ? `${MES(atual.key)} mostra o livre de agora, depois dos gastos do dia a dia. ` : ""}Os outros meses mostram a sobra prevista depois das contas e dos {Math.round(ds.settings.metaGuardar * 100)}%{comMedia ? ", com a média dos ganhos" : ""}. Toque no mês para abrir.
+        {atual ? `${MES(atual.key)} mostra o livre de agora, depois dos gastos do dia a dia. ` : ""}Os outros meses mostram a sobra prevista depois das contas{ds.settings.metaGuardar > 0 ? ` e dos ${Math.round(ds.settings.metaGuardar * 100)}%` : ""}{comMedia ? ", com a média dos ganhos" : ""}. Toque no mês para abrir.
       </p>
     </main>
   );

@@ -108,7 +108,7 @@ export function comprometido(m: MonthView, metaGuardar: number): string {
   if (partes.length) linhas.push(partes.join(" · "));
   if (m.ganhos > 0) {
     const { livre } = livreDoMes(m);
-    linhas.push(`Entra previsto: ${money(m.ganhos)}. Separando ${pct(metaGuardar)} para guardar, ficam *${money(livre)}* para o dia a dia de ${nome}${total > 0 ? ` (${pct(total / m.ganhos)} do que entra já tem destino)` : ""}.`);
+    linhas.push(`Entra previsto: ${money(m.ganhos)}. ${metaGuardar > 0 ? `Separando ${pct(metaGuardar)} para guardar, ficam` : "Tirando isso, ficam"} *${money(livre)}* para o dia a dia de ${nome}${total > 0 ? ` (${pct(total / m.ganhos)} do que entra já tem destino)` : ""}.`);
   } else linhas.push(`Ainda não tem ganho previsto para ${nome}.`);
   if (parcelas.length) {
     const fim = parcelas.filter((r) => r.parcela.split("/")[0] === r.parcela.split("/")[1]).map((r) => r.recurring.conta);

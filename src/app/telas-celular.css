@@ -448,6 +448,7 @@ dialog.folha.explica p.muted { font-size: 14.5px; }
 .rs3-meses .rs3-tbl { container-type: inline-size; border: 0; border-radius: 0; }
 .rs3-meses .rs3-tbl .a-tr.cr { grid-template-columns: 44px repeat(3, minmax(0, 1fr)); gap: 10px; padding-inline: 0; }
 .rs3-meses .rs3-tbl .a-tr.cr:not(.h) { font-size: max(11px, min(16px, calc((100cqi - 74px) / 3 / var(--em, 4.6)))); }
+.rs3-meses .rs3-tbl.sem-g .a-tr.cr { grid-template-columns: 44px repeat(2, minmax(0, 1fr)); }
 .rs3-meses .rs3-tbl .a-tr.h + .a-tr::before { border-top-color: var(--sep); }
 .rs3-rel { margin: 0; border-top: 0; }
 /* tela larga: as duas colunas terminam na mesma linha. A que for mais baixa estica: do lado do gráfico a rosca

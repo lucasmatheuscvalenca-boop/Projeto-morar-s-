@@ -961,7 +961,11 @@ function lerAjustesConversa(f: string, raw: string): Intent | null {
   if (mg && (mg[2] || mg[3])) {
     const n = Number(mg[1].replace(/\./g, "").replace(",", "."));
     if (Number.isFinite(n) && n > 0) return mg[2] ? { kind: "metaGuardar", pct: n } : { kind: "metaGuardar", valor: n };
+    if (n === 0) return { kind: "metaGuardar", pct: 0 };
   }
+  // "não quero guardar", "não quero mais guardar 30%", "para de separar os 30%", "tira a meta de guardar"
+  if (/^(?:eu )?(?:nao|n) (?:quero|vou|pretendo|preciso|consigo)(?: mais)? (?:guardar|poupar|economizar|juntar|reservar|separar)(?: (?:mais|nada|dinheiro|todo mes|por mes|por enquanto|agora|(?:os )?\d{1,2} ?(?:%|por cento)))*$/.test(t)
+    || /^(?:para|pare|parar|pode parar|quero parar|tira|tire|tirar|cancela|cancelar) (?:de (?:guardar|separar|poupar)|(?:a |minha |a minha )?meta de guardar|(?:os|esses) \d{1,2} ?(?:%|por cento))(?: (?:para guardar|de guardar|todo mes|por mes|(?:os )?\d{1,2} ?(?:%|por cento)))*$/.test(t)) return { kind: "metaGuardar", pct: 0 };
   if (/\b(para|pare|parar|pausa|pausar|nao (me )?mand[ae]|desliga)\b.*\bresumo\b/.test(t)) return { kind: "resumoHora", h: null, m: 0, pausar: true };
   if (/\b(volta|voltar|pode voltar|religa|liga de novo)\b.*\bresumo\b/.test(t)) return { kind: "resumoHora", h: null, m: 0, pausar: false };
   const h = t.match(/\bresumo\b.*?\b(?:as|a partir das|la pelas|pelas)?\s*(\d{1,2})(?:h|:|\s*horas?)\s*(\d{2})?\b/);

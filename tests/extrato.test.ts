@@ -65,7 +65,7 @@ test("parcela vista no extrato: segue com o número certo; a que já acabou fica
 });
 
 test("na conversa: um mês só pede os outros; três meses cadastram o que se repete", async () => {
-  const { comUsuario, readDoc } = await import("../src/lib/store");
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
   const { criarUsuario } = await import("../src/lib/usuarios");
   const { runText } = await import("../src/lib/commands");
   const r = await criarUsuario("Dani", "dani", "senha-da-dani");
@@ -74,7 +74,9 @@ test("na conversa: um mês só pede os outros; três meses cadastram o que se re
     const so = EXTRATO.split("\n").filter((l) => l.includes("/09")).join("\n");
     const um = await runText(so, { source: "app", today: T });
     assert.equal(um.changed, false);
-    assert.match(um.reply, /mande também os extratos dos meses anteriores/);
+    assert.match(um.reply, /Já li setembro\. Faltam \*novembro\* \(até hoje\) e \*outubro\*/);
+    // daqui em diante, como quem já passou do começo guiado
+    await mutate((d) => { d.comecoFeito = T; });
     const tres = await runText(EXTRATO, { source: "app", today: T });
     assert.ok(tres.changed);
     assert.match(tres.reply, /Li os extratos de set, out e nov/);
@@ -156,7 +158,7 @@ test("Depois do extrato, a conversa confere o que montou: 'tira o 2' tira, 'sim'
     const tres = await runText(EXTRATO, { source: "app", today: T });
     assert.match(tres.reply, /\*Entra todo mês\*\n1\. Salário/);
     assert.match(tres.reply, /\*Sai todo mês\*\n2\. /);
-    assert.match(tres.reply, /Confere comigo/);
+    assert.match(tres.reply, /Achei isto nos seus extratos\. Confere para mim\?/);
     let d = await readDoc();
     assert.equal(d.revisaoExtrato?.itens.length, 3);
     assert.equal(d.recurring.length, 2);
@@ -200,8 +202,10 @@ test("extrato de quem não tem valor fixo: o que entrou este mês vira ganho, e 
   await comUsuario(a.usuario!.id, async () => {
     await saveSettings({ recebe: "variavel", perfil: "clt" });
     const r = await runText(AUTONOMO, { source: "whatsapp", today: HOJE });
-    assert.match(r.reply, /Também entrou este mês e eu anotei como recebido:\n• Pedro alves R\$ 700,00 \(02\/12\)/);
-    assert.match(r.reply, /Livre no mês: \*R\$ 180,10\*/, "o livre da resposta já conta o que entrou");
+    assert.match(r.reply, /Também entrou em dezembro, e já conta no seu mês:\n• Pedro alves: R\$ 700,00 \(02\/12\)/);
+    const { getComputed } = await import("../src/lib/repo");
+    const { livreDoMes } = await import("../src/lib/diaADia");
+    assert.equal(livreDoMes((await getComputed(HOJE)).c.overview.atual!).livre, 180.1, "o livre já conta o que entrou");
     const d = await readDoc();
     assert.ok(d.incomes.some((i) => i.month === "2026-12" && i.descricao === "Pedro alves" && i.ganhoManual === 700 && i.status === "Recebido"));
     assert.ok(!d.incomes.some((i) => /maria|ana reis/i.test(i.descricao)), "o que entrou em meses passados não é lançado");

@@ -69,7 +69,7 @@ function LinhaMeta({ m, mesAtual, guardarPct }: { m: MetaVista; mesAtual: string
         <input type="hidden" name="id" value={m.id} />
         <div className="fields">
           <label className="field full"><span>Quanto guardou agora</span><input className="input" name="valor" inputMode="decimal" placeholder={m.porMes > 0 ? String(m.porMes).replace(".", ",") : "0,00"} required /></label>
-          <label className="check full"><input type="checkbox" name="contar" defaultChecked /> Contar no guardado do mês ({pct(guardarPct)})</label>
+          <label className="check full"><input type="checkbox" name="contar" defaultChecked /> Contar no guardado do mês{guardarPct > 0 ? ` (${pct(guardarPct)})` : ""}</label>
         </div>
         <button className="btn primary">Guardar nesta meta</button>
       </form>
@@ -162,7 +162,7 @@ export default async function PlanoPage() {
           {!vazia && <section className="pn-card pn-meses" aria-label="Sobra prevista">
             <h2>Sobra prevista{ini && fim ? `, ${mesNome(ini).toLowerCase()} a ${mesNome(fim).toLowerCase()}` : ""}</h2>
             <div className={`pn-big num ${sobraTotal < 0 ? "neg" : ""}`}><Grande v={sobraTotal} /></div>
-            <p className="pn-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas e dos {pct(ds.settings.metaGuardar)} guardados</p>
+            <p className="pn-sub">{clt ? "com o salário" : comMedia ? "com a média de ganhos" : "só com o ganho fixo"}, depois das contas{ds.settings.metaGuardar > 0 ? ` e dos ${pct(ds.settings.metaGuardar)} guardados` : ""}</p>
 
             <div className="pn-mlista num" style={{ ["--n" as string]: p.meses.length + 1, ["--pn-c1" as string]: `${larguras[0]}px`, ["--pn-c2" as string]: `${larguras[1]}px`, ["--pn-c3" as string]: `${larguras[2]}px` }}>
               <div className={`pn-mes h ${colunas}`}>

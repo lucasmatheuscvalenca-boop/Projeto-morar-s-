@@ -3,7 +3,7 @@
 import { ehCLT, exemploDeReceber } from "@/lib/perfil";
 import { validarBackup } from "@/lib/backup";
 import { umaVezSo } from "@/lib/fila";
-import { chegadaAtiva, comecoAtivo, passosDaChegada, passosDoComeco } from "@/lib/comeco";
+import { chegadaAtiva, comecoAtivo, mesesDoComeco, mesesPorExtenso, passosDaChegada, passosDoComeco } from "@/lib/comeco";
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
 import { desfazerDoCartao, estadoDosCartoes } from "@/lib/desfazerCartao";
@@ -22,7 +22,7 @@ import type { Repeticao } from "@/lib/repeticao";
 import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
 import { cortar, fold } from "@/lib/text";
 import { guardarDivida, tirarDivida } from "@/lib/coordenadorConversa";
-import { FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
+import { escolheGuardar, FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
 import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_ERROS_CONTA, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
@@ -600,10 +600,14 @@ export async function saveSettingsAction(f: FormData) {
     return v == null ? atual : v / 100;
   };
   const perfil = str(f, "perfil");
+  const meta = Math.min(0.95, pctField("metaGuardar", s.metaGuardar));
+  // mudou quanto quer guardar por aqui: a conversa não pergunta de novo, e vale já
+  const escolheu = Math.abs(meta - s.metaGuardar) > 0.0005;
   await saveSettings({
+    ...(escolheu ? { guardarEscolha: todayISO(), guardarDesde: undefined } : {}),
     ...(perfil === "clt" || perfil === "comissao" ? { perfil } : {}),
     taxaComissao: pctField("taxaComissao", s.taxaComissao),
-    metaGuardar: Math.min(0.95, pctField("metaGuardar", s.metaGuardar)),
+    metaGuardar: meta,
     mesesReserva: int(f, "mesesReserva") ?? s.mesesReserva,
     diaSaldoAnterior: Math.min(28, Math.max(1, int(f, "diaSaldoAnterior") ?? s.diaSaldoAnterior)),
     diaFixo: Math.min(31, Math.max(1, int(f, "diaFixo") ?? s.diaFixo ?? 1)),
@@ -951,7 +955,17 @@ export async function desligarCalendarioAction() {
 // ───────── botão +: conversa com o banqueiro ─────────
 
 export async function conversaAction() {
-  const d = await readDoc();
+  let d = await readDoc();
+  // abriu a conversa no meio do começo (o cartão foi cadastrado pela tela, por exemplo): a pergunta de agora aparece com
+  // os botões. O primeiro pedido, o dos extratos, já está no cartão "Vamos começar?".
+  if (escolheGuardar(d.settings)) {
+    const { comPergunta, perguntaDoComeco } = await import("@/lib/comecoConversa");
+    const q = perguntaDoComeco(d, todayISO());
+    if (q && q.marca !== "extratos:0" && q.marca !== d.comecoPerguntou) {
+      await comPergunta({ reply: "", changed: false, headline: "", intents: [], claude: false }, { source: "app", hoje: todayISO() }).catch(() => null);
+      d = await readDoc();
+    }
+  }
   const ultimo = [...d.actions].reverse().find((a) => !a.undone && a.undo && a.undo.length);
   const mensagens = d.conversa.slice(-40);
   return {
@@ -970,11 +984,13 @@ export async function conversaAction() {
     deSempre: deSempre(d.bills, todayISO()),
     /** começo guiado: em que passo está (null quando não vale ou já terminou) */
     guia: await guiaDoComeco(d),
+    /** os meses que o primeiro pedido cita: "dezembro (até hoje), novembro e outubro" */
+    mesesExtrato: mesesPorExtenso(mesesDoComeco(todayISO()), todayISO()),
   };
 }
 
 /**
- * O começo na conversa: quantos passos já foram (dos seis de quem chega; dos quatro dos dados para quem cuida do app)
+ * O começo na conversa: quantos passos já foram (todos os de quem chega; só os dos dados para quem cuida do app)
  * e o próximo que a conversa resolve (os dados: o app na tela e o WhatsApp ficam no cartão do Início).
  */
 async function guiaDoComeco(d: Awaited<ReturnType<typeof readDoc>>): Promise<{ feitos: number; total: number; texto: string; modelo: string } | null> {
@@ -1209,8 +1225,16 @@ export async function fotoConversaAction(f: FormData) {
   const arq = f.get("foto");
   if (!(arq instanceof File) || arq.size === 0) return conversaAction();
   const { lerArquivo } = await import("@/lib/arquivoConversa");
-  await lerArquivo({ dados: Buffer.from(await arq.arrayBuffer()), mime: arq.type, nome: arq.name, legenda: str(f, "legenda") }, { source: "app" });
+  await lerArquivo({ dados: Buffer.from(await arq.arrayBuffer()), mime: arq.type, nome: arq.name, legenda: str(f, "legenda") }, { source: "app", esperar: Number(str(f, "faltam")) > 0 });
   done();
+  return conversaAction();
+}
+
+/** O último arquivo não foi (grande demais, sem internet): a pergunta do começo que esperava por ele sai agora. */
+export async function fimDosArquivosAction() {
+  await exigirSessao();
+  const { comPergunta } = await import("@/lib/comecoConversa");
+  await comPergunta({ reply: "", changed: false, headline: "", intents: [], claude: false }, { source: "app", hoje: todayISO() });
   return conversaAction();
 }
 

@@ -30,11 +30,11 @@ interface Tema {
 const TEMAS: Tema[] = [
   {
     chaves: /\b(livre|por dia|quanto posso gastar|numero verde|numero grande)\b/,
-    texto: "O *livre* é o que dá para gastar no mês sem mexer no guardado: o que entra, menos as contas (fixas, parcelas, faturas e avulsas), menos a parte de guardar, menos os gastos do dia a dia já anotados. Dividido pelos dias que faltam, vira o *por dia*. Num mês que ainda vem, o mesmo número aparece como *previsto*.",
+    texto: "O *livre* é o que dá para gastar no mês sem mexer no guardado: o que entra, menos as contas (fixas, parcelas, faturas e avulsas), menos a parte de guardar (se você escolheu guardar), menos os gastos do dia a dia já anotados. Dividido pelos dias que faltam, vira o *por dia*. Num mês que ainda vem, o mesmo número aparece como *previsto*.",
   },
   {
     chaves: /\b(guardar|guardado|30|meta|reserva|poupar|poupanca)\b/,
-    texto: "A *meta de guardar* é a parte do que entra que fica separada antes de tudo (30% para começar; muda em Ajustes → Regras do controle). O livre já desconta essa parte. Quando guardar de fato, mande *guardei 500*. A *reserva* é quanto você já guardou contado em meses de contas: a meta é ter alguns meses guardados.",
+    texto: "A *meta de guardar* é a parte do que entra que fica separada antes de tudo. Você escolhe: *quero guardar 20% por mês* ou *não quero guardar* (também em Ajustes → Regras do controle). O livre já desconta essa parte. Quando guardar de fato, mande *guardei 500*. A *reserva* é quanto você já guardou contado em meses de contas: a meta é ter alguns meses guardados.",
   },
   {
     chaves: /\b(cartao|fatura|credito|fechamento|vencimento)\b/,

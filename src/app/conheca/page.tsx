@@ -227,7 +227,7 @@ export default async function Conheca() {
             <div className="s-feito vira" data-ver>
               <div>
                 <h3>Lê o extrato do banco.</h3>
-                <p>Mande os extratos dos últimos 3 meses e ele acha o que você recebe e paga todo mês. Você só confere.</p>
+                <p>Mande os extratos deste mês e dos 2 anteriores e ele acha o que você recebe e paga todo mês. Você só confere.</p>
                 <Etiquetas itens={[["arquivo", "PDF"], ["foto", "Foto"], ["banco", "Arquivo do banco"]]} />
                 <Link href="/comecar" className="s-seta">{chamar}</Link>
                 <Seguro>Não pedimos a senha do banco nem ligamos na sua conta. O dinheiro continua no seu banco.</Seguro>
@@ -303,7 +303,7 @@ export default async function Conheca() {
             <ol className="s-tres">
               <li data-ver style={{ ["--i" as string]: 0 }}><b>Crie sua conta</b><span>{temGratis ? "Nome, WhatsApp e uma senha. Não pedimos cartão." : "Nome, WhatsApp e uma senha. Depois você escolhe o plano, mensal ou anual."}</span></li>
               <li data-ver style={{ ["--i" as string]: 1 }}><b>Ligue o seu WhatsApp</b><span>Um toque abre a conversa com o código pronto para enviar.</span></li>
-              <li data-ver style={{ ["--i" as string]: 2 }}><b>Mande os extratos, ou só anote</b><span>Com os extratos dos últimos 3 meses ele acha sozinho o que você recebe e paga todo mês. Não é obrigatório: se preferir, é só anotar o dia a dia.</span></li>
+              <li data-ver style={{ ["--i" as string]: 2 }}><b>Mande os extratos, ou só anote</b><span>Com os extratos deste mês e dos 2 anteriores ele acha sozinho o que você recebe e paga todo mês. Não é obrigatório: se preferir, é só anotar o dia a dia.</span></li>
             </ol>
           </div>
         </section>

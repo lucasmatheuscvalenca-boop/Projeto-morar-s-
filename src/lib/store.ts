@@ -39,7 +39,7 @@ export type UndoOp =
   | { op: "setFaturaParcial"; chave: string; valor: number }
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
-  | { op: "setMetaGuardar"; value: number };
+  | { op: "setMetaGuardar"; value: number; desde?: string };
 
 export interface ActionLog {
   id: number;
@@ -488,8 +488,24 @@ export interface Doc {
   dicas?: { vistas: string[]; dia?: string; desligadas?: boolean; /** o que a pessoa já usa (sem dica disso; o botão dá lugar a outra coisa) */ usadas?: string[]; /** dias em que anotou algo (depois de 10, sem dicas) */ diasDeUso?: string[] };
   /** Os vídeos curtos por assunto que a pessoa já recebeu (um por dia, cada um uma vez). */
   videos?: { vistos: string[]; dia?: string };
-  /** Começo guiado: dia em que terminou os quatro passos. */
+  /** Começo guiado: dia em que terminou os passos dos dados. */
   comecoFeito?: string;
+  /** Começo guiado: a última pergunta que o banqueiro já fez (cada uma sai uma vez só, quando muda). */
+  comecoPerguntou?: string;
+  /** Começo guiado: os meses que os extratos mandados cobrem (AAAA-MM). */
+  mesesDoExtrato?: string[];
+  /** Começo guiado: a pessoa disse que não tem outros extratos (ou que prefere começar sem eles). */
+  semMaisExtratos?: boolean;
+  /** Começo guiado sem extrato: a pessoa deixou para contar depois o que entra e sai todo mês. */
+  contasDepois?: boolean;
+  /** O saldo que cada extrato mostra na última linha dele, por banco: o app pergunta se é esse mesmo (null: não aparece). */
+  saldosLidos?: { banco: string; valor: number | null; data: string }[];
+  /** A primeira conferência do saldo deu diferente do que os extratos explicam: conta no mês ou não? */
+  perguntaSobra?: { em: string; valor: number };
+  /** Os arquivos sendo lidos agora (chegam vários de uma vez): a pergunta do começo só sai no fim do último. */
+  lendoArquivos?: { id: string; em: string }[];
+  /** começo: o dinheiro que entrou este mês, dos extratos; depois do último arquivo, o que não é ganho de todo mês é anotado */
+  entradasLidas?: { data: string; descricao: string; valor: number; banco?: string }[];
   /** Quantas perguntas livres o Claude já traduziu para a pessoa neste mês (AAAA-MM). */
   perguntasLivres?: { mes: string; n: number };
   /** Lista grande colada na conversa, esperando "sim" para gravar (ou "tira o 2"). */
@@ -509,7 +525,7 @@ export interface Doc {
    */
   duvidasExtrato?: { em: string; banco?: string; itens: { n: number; data: string; descricao: string; valor: number; categoria?: string; anotado: string; diaAnotado: number | null; banco?: string }[] };
   /** O cartão que o app achou na fatura e perguntou se é aquele mesmo ("é esse mesmo", "é o Ultravioleta", "é o Inter Black"). */
-  confirmaCartao?: { em: string; id: string };
+  confirmaCartao?: { em: string; id: string; /** o app cadastrou este cartão agora (senão, completou um que já existia) */ criou?: boolean; /** outros cartões achados nas faturas, esperando a vez */ fila?: string[] };
   /** A fatura (ou as faturas) que chegou sem dizer o vencimento, de quem não tem o cartão no app: espera "vence dia 10". */
   faturaPendente?: { em: string; faturas: import("./ai").FaturaDoClaude[] };
   /** Os pagamentos de fatura que as próprias faturas mostram: marcam a fatura anterior como paga, em qualquer ordem que cheguem. */

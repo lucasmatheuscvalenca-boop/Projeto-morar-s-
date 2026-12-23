@@ -309,7 +309,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           <section className="qd-grupo" style={{ flexGrow: linhas.dinheiro }}>
             <h2 className="qd-tit">Seu dinheiro</h2>
             <div className="qd-cartao">
-              <LinhaAjuste id="regras" icone={<AjIc n="regras" />} nome="Regras do controle" desc="Como você recebe e quanto quer guardar" estado={`guardar ${pct(s.metaGuardar)}`}>
+              <LinhaAjuste id="regras" icone={<AjIc n="regras" />} nome="Regras do controle" desc="Como você recebe e quanto quer guardar" estado={s.metaGuardar > 0 ? `guardar ${pct(s.metaGuardar)}` : "sem guardar"}>
         <form action={saveSettingsAction} className="card stack">
           <div className="fields">
             <label className="field full"><span>Como você recebe</span>
@@ -319,7 +319,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </select>
             </label>
             {!clt && <label className="field"><span>Comissão sobre o contrato (%)</span><input className="input" name="taxaComissao" inputMode="decimal" defaultValue={String(Number((s.taxaComissao * 100).toFixed(4))).replace(".", ",")} /></label>}
-            <label className="field"><span>Meta de guardar (%)</span><input className="input" name="metaGuardar" inputMode="decimal" defaultValue={String(Number((s.metaGuardar * 100).toFixed(4))).replace(".", ",")} /></label>
+            <label className="field"><span>Guardar todo mês (%)</span><input className="input" name="metaGuardar" inputMode="decimal" defaultValue={String(Number((s.metaGuardar * 100).toFixed(4))).replace(".", ",")} /></label>
             <label className="field"><span>Reserva: meses de contas</span><input className="input" name="mesesReserva" inputMode="numeric" defaultValue={s.mesesReserva} /></label>
             {!clt && <label className="field"><span>Saldo passa para o mês seguinte após o dia</span><input className="input" name="diaSaldoAnterior" inputMode="numeric" defaultValue={s.diaSaldoAnterior} /></label>}
             <label className="field"><span>Dia que cai o {clt ? "salário" : "fixo"}</span><input className="input" name="diaFixo" inputMode="numeric" defaultValue={s.diaFixo ?? 1} /></label>
@@ -330,7 +330,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           ) : (
             <>
               <div className="tiny muted">O dinheiro conta no mês em que cai na conta: o fixo de um mês e as comissões das vendas de um mês caem no mês seguinte. {admin && <Link href="/ajuste" className="linkbtn">Ajuste dos meses</Link>}</div>
-              <div className="tiny muted">“Preciso ganhar” = contas ÷ (1 − {pct(s.metaGuardar)}).</div>
+              <div className="tiny muted">“Preciso ganhar” = {s.metaGuardar > 0 ? <>contas ÷ (1 − {pct(s.metaGuardar)})</> : "o total das contas"}.</div>
             </>
           )}
           <button className="btn primary small" style={{ justifySelf: "start" }}>Salvar regras</button>

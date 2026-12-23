@@ -111,13 +111,13 @@ test("Começo guiado: a conversa puxa o próximo passo e fecha no saldo", async 
     assert.ok(comecoAtivo(await readDoc(), T));
     assert.equal(proximoPasso(await readDoc())?.chave, "cartao");
     const sem = await runText("não tenho cartão", { source: "app", today: T });
-    assert.match(sem.reply, /\*Passo 4 de 4:\* Por último/);
+    assert.match(sem.reply, /\*Passo 4 de 4\*\nQuanto você tem hoje em cada banco\?/);
     const fim = await runText("saldo Itaú 0, Inter 120", { source: "app", today: T });
-    assert.match(fim.reply, /o começo está feito/);
+    assert.match(fim.reply, /o seu mês está montado/);
     const d = await readDoc();
     assert.equal(d.comecoFeito, T);
     assert.ok(!comecoAtivo(d, T));
-    assert.match(d.conversa.at(-1)!.texto, /o começo está feito/, "a conversa guarda a mensagem completa");
+    assert.match(d.conversa.at(-1)!.texto, /o seu mês está montado/, "a conversa guarda a mensagem completa");
   });
 });
 

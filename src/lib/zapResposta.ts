@@ -13,7 +13,9 @@ import { textoSemValores } from "./semana";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Botao, type Cabecalho } from "./whatsapp";
 import { BOTAO_SEM_VALORES, BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, VIDEO_DESDE } from "./zapUi";
 import { ADMIN, comEnviado, listarUsuarios, mutate, readDoc, trimTail, usuarioAtual } from "./store";
-import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
+import { comecoAtivo } from "./comeco";
+import { perguntarAgora, type PerguntaDoComeco } from "./comecoConversa";
+import { getComputed } from "./repo";
 import { todayISO } from "./dates";
 import { arquivoDoVideo, legendaDaVez, VIDEOS } from "./videos";
 
@@ -150,6 +152,15 @@ async function mandarVideoCurto(cfg: WaEffective, to: string, id: string, texto:
 
 /** A resposta de uma mensagem, e depois dela o vídeo curto do assunto usado pela primeira vez. */
 export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
+  await mandarSemPergunta(cfg, to, r);
+  // começo guiado: a próxima pergunta vai por último, com os botões dela
+  if (r.pergunta) await mandarPergunta(cfg, to, r.pergunta);
+}
+
+/** A pergunta do começo guiado, com os botões de resposta. */
+export const mandarPergunta = (cfg: WaEffective, to: string, q: Pick<PerguntaDoComeco, "texto" | "botoes">) => mandarTexto(cfg, to, q.texto, botoesZap(q.botoes));
+
+async function mandarSemPergunta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
   if (r.videoLista) {
     const linhas = VIDEOS.map((v) => ({ id: `cmd:${v.pedido}`, titulo: v.titulo, descricao: v.ensina }));
     if (await sendList(cfg, to, "Vídeos curtos, menos de 20 segundos cada. Escolha o assunto:", "Ver assuntos", [{ titulo: "Vídeos curtos", linhas }])) return;
@@ -301,31 +312,34 @@ async function nomeDaPessoa(apelido: string | undefined): Promise<string> {
 export async function responderConversa(cfg: WaEffective, to: string, text: string): Promise<boolean> {
   const tipo = tipoDeConversa(text);
   if (!tipo) return false;
-  const doc = await readDoc();
   if (tipo === "ajuda") {
     const m = menuAjuda();
     if (!(await sendList(cfg, to, m.texto, m.botao, m.secoes))) await sendText(cfg, to, `${m.texto} Mande *ajuda gastos*, *ajuda contas*, *ajuda perguntas*…`);
     return true;
   }
   // oi: no primeiro, as boas-vindas (com o vídeo, quando houver); nos outros, uma linha
-  const nome = await nomeDaPessoa(doc.apelido);
   const hoje = todayISO();
-  const passo = comecoAtivo(doc, hoje) ? proximoPasso(doc) : null;
+  // quem ligou o WhatsApp antes de abrir o app ainda não tem o mês criado: é aqui que o começo ganha a data
+  const { doc } = await getComputed(hoje);
+  const nome = await nomeDaPessoa(doc.apelido);
   const primeiro = !doc.zapBoasVindas;
-  const passoTexto = passo ? `*Passo ${passo.n} de ${TOTAL_PASSOS}:* ${passo.pedido}` : "";
+  // no começo guiado, o que ela pede agora: "me envie o extrato deste mês e dos dois últimos"
+  const pergunta = comecoAtivo(doc, hoje) ? await perguntarAgora(hoje) : null;
   if (!primeiro) {
-    // nos outros oi: uma linha; no começo guiado, o passo que falta
-    if (passo) await mandarTexto(cfg, to, `${saudacao(nome)}\n\n${passoTexto}`);
+    // nos outros oi: uma linha; no começo guiado, a pergunta que falta responder
+    if (pergunta) await mandarPergunta(cfg, to, { ...pergunta, texto: `${saudacao(nome)}\n\n${pergunta.texto}` });
     else if (!(await sendButtons(cfg, to, textoOi(nome), BOTOES_OI))) await sendText(cfg, to, textoOi(nome));
     return true;
   }
-  // no começo guiado, o "me manda do seu jeito" dá lugar ao passo que falta, numa mensagem logo depois
-  const texto = passo ? textoBoasVindas(nome).split("\n\n")[0] : textoBoasVindas(nome);
+  // no começo guiado, o "me manda do seu jeito" dá lugar ao pedido dos extratos, numa mensagem logo depois
+  const texto = pergunta ? textoBoasVindas(nome).split("\n\n")[0] : textoBoasVindas(nome);
+  // sem nada anotado, o "Meu resumo" não teria o que mostrar
+  const botoes = pergunta ? BOTOES_OI.slice(0, 1) : BOTOES_OI;
   const video = doc.zapVideo ? null : await videoNoAr();
   const cabecalho: Cabecalho | undefined = video ? { tipo: "video", link: video } : undefined;
-  const comVideo = Boolean(cabecalho) && (await sendButtons(cfg, to, texto, BOTOES_OI, { cabecalho, rodape: RODAPE_VIDEO }));
-  if (!comVideo && !(await sendButtons(cfg, to, texto, BOTOES_OI))) await sendText(cfg, to, texto);
-  if (passo) await mandarTexto(cfg, to, passoTexto);
+  const comVideo = Boolean(cabecalho) && (await sendButtons(cfg, to, texto, botoes, { cabecalho, rodape: RODAPE_VIDEO }));
+  if (!comVideo && !(await sendButtons(cfg, to, texto, botoes))) await sendText(cfg, to, texto);
+  if (pergunta) await mandarPergunta(cfg, to, pergunta);
   await mutate((d) => {
     d.zapBoasVindas = new Date().toISOString();
     if (comVideo) d.zapVideo = d.zapBoasVindas;

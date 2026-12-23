@@ -151,6 +151,10 @@ export interface MonthRow {
 export interface Settings {
   taxaComissao: number; // 10%
   metaGuardar: number; // 30%
+  /** Quem começou depois de 23/12: o dia em que a pessoa respondeu se quer guardar todo mês (sem isto, o app pergunta). */
+  guardarEscolha?: string;
+  /** O primeiro mês em que a meta de guardar vale (AAAA-MM): quem decide no meio do mês, sem sobra para isso, começa no próximo. */
+  guardarDesde?: string;
   mesesReserva: number; // 6 meses de contas
   diaSaldoAnterior: number; // depois do dia 15 o que ficou a receber passa para o mês seguinte
   /** Dia em que o fixo cai na conta (o fixo de um mês cai no mês seguinte). */
@@ -198,6 +202,23 @@ export interface CartaoConfig {
   /** mastercard, visa, elo ou amex */
   bandeira?: string;
 }
+
+/**
+ * Quem começa deste dia em diante escolhe se quer guardar uma parte do que entra (antes, todos começavam com 30%).
+ * Enquanto não responde, nada é separado: tudo que sobra aparece como livre.
+ */
+export const GUARDAR_DESDE = "2026-12-23";
+const META_DE_FABRICA = 0.3;
+export const escolheGuardar = (s: Pick<Settings, "comecoEm">) => Boolean(s.comecoEm && s.comecoEm >= GUARDAR_DESDE);
+/** Falta perguntar se a pessoa quer guardar todo mês. */
+export const faltaEscolherGuardar = (s: Pick<Settings, "comecoEm" | "guardarEscolha" | "metaGuardar">): boolean =>
+  escolheGuardar(s) && !s.guardarEscolha && !(s.metaGuardar > 0 && s.metaGuardar !== META_DE_FABRICA);
+/** Não separa nada e não guardou nada: o mês não mostra a parte de guardar. */
+export const semGuardar = (m: Pick<MonthView, "metaGuardar" | "guardado">): boolean => m.metaGuardar === 0 && !(m.guardado && m.guardado > 0.004);
+/** Os 30% de fábrica que a pessoa ainda não escolheu: saem até ela responder. */
+export const guardarDeFabrica = (s: Pick<Settings, "comecoEm" | "guardarEscolha" | "metaGuardar">): boolean => faltaEscolherGuardar(s) && s.metaGuardar === META_DE_FABRICA;
+/** A meta de guardar que vale num mês (0: nada é separado). */
+export const metaDoMes = (s: Pick<Settings, "metaGuardar" | "guardarDesde">, mes: string): number => (s.guardarDesde && mes < s.guardarDesde ? 0 : s.metaGuardar);
 
 export const DEFAULT_SETTINGS: Settings = {
   taxaComissao: 0.1,
@@ -316,6 +337,8 @@ export interface MonthView {
   contas: number; // D20
   guardado: number | null; // B23
   guardadoPrevisto: number; // D23
+  /** a parte do que entra que a pessoa quer guardar neste mês (0: não separa nada, e o "guardar" some das telas) */
+  metaGuardar: number;
   /** Primeiro mês, começado depois do dia 15: o livre conta o que foi guardado de fato, e os 30% valem a partir do mês seguinte. */
   comeco: boolean;
   guardadoPct: number | null; // D24
@@ -856,12 +879,13 @@ export function computeAll(ds: Dataset, today: string): Computed {
     // (senão 30% dele iria para a meta e o livre não voltaria inteiro)
     // o ajuste do livre também não: ele tem que mudar o livre exatamente no valor do ajuste
     const devolvido = sum(incomes.filter((i) => !i.auto && (DEVOLVIDO.test(i.descricao) || AJUSTE_LIVRE.test(i.descricao))).map((i) => i.ganho));
-    const guardadoPrevisto = r2(Math.max(0, ganhos - devolvido) * s.metaGuardar);
+    const meta = metaDoMes(s, key);
+    const guardadoPrevisto = r2(Math.max(0, ganhos - devolvido) * meta);
     const comeco = Boolean(s.comecoEm && s.comecoEm.slice(0, 7) === key && Number(s.comecoEm.slice(8, 10)) > DIA_COMECO_TARDE);
     const recebido = sum(incomes.map((i) => i.recebido));
     const aReceber = r2(ganhos - recebido);
     const restante = r2(recebido - pago);
-    const precisoGanhar = contas / (1 - s.metaGuardar);
+    const precisoGanhar = contas / (1 - meta);
     const metaBatida = ganhos >= precisoGanhar;
     const guardadoAcumulado = r2((prevSeq?.guardadoAcumulado ?? 0) + guardadoN);
     const mesesComGuardado = (prevSeq?.mesesComGuardado ?? 0) + (guardadoN > 0 ? 1 : 0);
@@ -891,6 +915,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       contas,
       guardado,
       guardadoPrevisto,
+      metaGuardar: meta,
       comeco,
       guardadoPct: guardadoPrevisto === 0 ? null : guardadoN / guardadoPrevisto,
       recebido,
@@ -997,7 +1022,8 @@ export function computeResumo(views: MonthView[], s: Settings): Resumo {
       meta: v.guardadoPrevisto,
       pct: v.ganhos === 0 ? null : g / v.ganhos,
       // o primeiro mês, começado no fim, não conta para "bateu os 30%"
-      bateu: v.status !== "finalizado" || v.comeco ? null : g >= v.guardadoPrevisto,
+      // sem meta de guardar (a pessoa não quis), não tem o que bater
+      bateu: v.status !== "finalizado" || v.comeco || (s.metaGuardar === 0 && v.guardadoPrevisto < 0.005) ? null : g >= v.guardadoPrevisto,
       status: v.status,
       acumulado: v.guardadoAcumulado,
       saldoRepassado: v.saldoRepassado,

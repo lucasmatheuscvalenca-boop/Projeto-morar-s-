@@ -2,7 +2,7 @@ import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { conferirSaldo } from "./saldo";
-import { computeAll, faturasDaPrevisao, fixoDeTodoMes, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
+import { computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
@@ -52,12 +52,15 @@ export async function getComputed(today: string = todayISO()): Promise<{ doc: Do
   const vr = temVrErrado(doc);
   // o dia em que a pessoa começou (só para as outras pessoas: os meses do administrador não mudam)
   const comeco = !admin && !doc.settings.comecoEm;
-  if (!doc.months.some((m) => m.key === key) || migrar || vr || comeco) {
+  // quem chega escolhe se quer guardar: até responder, nada é separado do livre
+  const guardar = guardarDeFabrica(doc.settings);
+  if (!doc.months.some((m) => m.key === key) || migrar || vr || comeco || guardar) {
     doc = await mutate((d) => {
       ops.ensureMonth(d, key);
       if (migrar) aplicarMigracoes(d, today);
       if (temVrErrado(d)) corrigirVr(d, today);
       if (!admin && !d.settings.comecoEm) d.settings.comecoEm = diaDoComeco(d, today);
+      if (guardarDeFabrica(d.settings)) d.settings.metaGuardar = 0;
       return d;
     });
   }
@@ -418,6 +421,23 @@ export const ops = {
     delete d.duvidasExtrato;
     delete d.cartaoPendente;
     delete d.confirmarVR;
+    delete d.confirmaCartao;
+    delete d.faturaPendente;
+    delete d.pagamentosFatura;
+    delete d.retrato;
+    // o começo guiado também recomeça: extratos, cartão, saldo e a escolha de guardar
+    delete d.comecoFeito;
+    delete d.semCartao;
+    delete d.comecoPerguntou;
+    delete d.mesesDoExtrato;
+    delete d.semMaisExtratos;
+    delete d.contasDepois;
+    delete d.saldosLidos;
+    delete d.perguntaSobra;
+    delete d.lendoArquivos;
+    delete d.entradasLidas;
+    delete d.settings.guardarEscolha;
+    delete d.settings.guardarDesde;
     // começou de novo hoje: se for depois do dia 15, este mês conta o que guardar de fato e os 30% valem a partir do próximo
     d.settings.comecoEm = hoje;
   },
@@ -496,10 +516,13 @@ export const ops = {
         ops.setFaturaInformada(d, op.chave, op.valor);
         return;
       case "setMetaGuardar":
-        d.settings = { ...d.settings, metaGuardar: op.value };
+        d.settings = { ...d.settings, metaGuardar: op.value, guardarDesde: op.desde };
+        if (!op.desde) delete d.settings.guardarDesde;
         return;
       case "setSaldos": {
         d.saldos = op.value;
+        // a pergunta do começo era sobre a conferência que saiu
+        delete d.perguntaSobra;
         return;
       }
       case "setDiaFixo": {

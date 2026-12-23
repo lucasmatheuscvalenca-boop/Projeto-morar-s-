@@ -1,7 +1,7 @@
 "use client";
 
-// "Seu começo": um cartão só, no topo do Início, com as seis bolinhas de quem chega (o app na tela, o WhatsApp e os
-// quatro dos dados). Mostra o passo de agora e um botão que leva direto a ele. Some quando tudo fica feito.
+// "Seu começo": um cartão só, no topo do Início, com as bolinhas de quem chega (o app na tela, o WhatsApp e os
+// dos dados). Mostra o passo de agora e um botão que leva direto a ele. Some quando tudo fica feito.
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { pularComecoAction } from "@/app/actions";
@@ -9,14 +9,14 @@ import { naTelaAction } from "@/app/acesso-actions";
 import { AbrirConversa } from "./Gestos";
 import { BotaoInstalar, InstalarApp } from "./InstalarApp";
 
-export type ChaveDaChegada = "tela" | "whatsapp" | "extratos" | "repetidos" | "cartao" | "saldo";
+export type ChaveDaChegada = "tela" | "whatsapp" | "extratos" | "repetidos" | "cartao" | "saldo" | "guardar";
 export interface BolinhaDoComeco {
   chave: ChaveDaChegada;
   ok: boolean;
   modelo: string;
 }
 
-const NOME: Record<ChaveDaChegada, string> = { tela: "Na tela", whatsapp: "WhatsApp", extratos: "Extratos", repetidos: "O que se repete", cartao: "Cartão", saldo: "Bancos" };
+const NOME: Record<ChaveDaChegada, string> = { tela: "Na tela", whatsapp: "WhatsApp", extratos: "Extratos", repetidos: "O que se repete", cartao: "Cartão", saldo: "Bancos", guardar: "Guardar" };
 const AGORA: Record<ChaveDaChegada, string> = {
   tela: "pôr o app na tela",
   whatsapp: "ligar o WhatsApp",
@@ -24,14 +24,16 @@ const AGORA: Record<ChaveDaChegada, string> = {
   repetidos: "conferir o que se repete",
   cartao: "contar do cartão",
   saldo: "quanto tem em cada banco",
+  guardar: "guardar todo mês, ou não",
 };
 const NOTA: Record<ChaveDaChegada, string> = {
   tela: "30 segundos. Abre com um toque e os avisos chegam.",
   whatsapp: "1 minuto: é só mandar o código que aparece.",
-  extratos: "Dos últimos 3 meses, PDF ou print.",
-  repetidos: "Responda sim, ou tire o que não se repete.",
+  extratos: "Deste mês e dos 2 anteriores, PDF ou\u00a0print.",
+  repetidos: "Responda à pergunta na conversa.",
   cartao: "As datas da fatura, iguais às do app do banco.",
   saldo: "Eu confiro se fecha com o que anotei.",
+  guardar: "Você escolhe: 30%, outro valor ou nada.",
 };
 const BOTAO: Record<ChaveDaChegada, string> = {
   tela: "Ver como",
@@ -40,6 +42,7 @@ const BOTAO: Record<ChaveDaChegada, string> = {
   repetidos: "Conferir agora",
   cartao: "Contar agora",
   saldo: "Mandar os saldos",
+  guardar: "Escolher agora",
 };
 
 const s = { viewBox: "0 0 24 24", "aria-hidden": true as const };
@@ -51,6 +54,7 @@ const ICONE: Record<ChaveDaChegada | "ok", ReactNode> = {
   repetidos: <svg {...s}><path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5" /></svg>,
   cartao: <svg {...s}><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M3 10.5h18M7 15h4" /></svg>,
   saldo: <svg {...s}><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18" /></svg>,
+  guardar: <svg {...s}><path d="M4 9h16v11H4z" /><path d="M4 9l2-4h12l2 4M10 13h4" /></svg>,
 };
 
 /** Os passos do aparelho deixados para depois neste aparelho (o resto do cartão segue). */

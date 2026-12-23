@@ -1149,6 +1149,7 @@ span.tick { cursor: default; }
   .painel-cab > .cv-sub.so-cel { display: none; }
   .painel-cab > .cv-barra { grid-area: barra; }
   .painel-cab > .cv-cols { grid-area: cols; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-self: stretch; margin-top: 8px; }
+  .painel-cab > .cv-cols:has(> .cv-col:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cv-col { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 4px 22px; border-left: 1px solid rgba(255, 255, 255, 0.16); min-width: 0; }
   .cv-col > span { font-size: 15px; color: rgba(255, 255, 255, 0.85); }
   .cv-col > b { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }

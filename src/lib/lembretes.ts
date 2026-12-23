@@ -9,7 +9,7 @@ import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO }
 
 /** Os minutos da hora agora, no fuso do app. */
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
-import type { Computed, Dataset, MonthView } from "./finance";
+import { semGuardar, type Computed, type Dataset, type MonthView } from "./finance";
 import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
@@ -180,8 +180,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
           title: "Abertura do dia",
           body:
             livre > 0.004
-              ? `Hoje você pode gastar até ${money(h.limite)}.${jaSaiu}${ateCair} No mês ficam livres ${money(livre)} até ${ate}, já separando as contas e o guardado${receber}.${vence}`
-              : `Hoje o ideal é não gastar: as contas e o guardado já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`,
+              ? `Hoje você pode gastar até ${money(h.limite)}.${jaSaiu}${ateCair} No mês ficam livres ${money(livre)} até ${ate}, já separando as contas${semGuardar(m) ? "" : " e o guardado"}${receber}.${vence}`
+              : `Hoje o ideal é não gastar: as contas${semGuardar(m) ? "" : " e o guardado"} já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`,
           url: "/",
           tag: "lembrete",
         },
@@ -216,7 +216,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
           ? aperto && aperto.dias > 1 && Math.max(0, aperto.disponivel) / (aperto.dias - 1) < livre / (ultimoDia - d)
             ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.dias - 1))}: até o dinheiro cair (dia ${aperto.entra}), só o que está na conta. No mês ficam livres ${money(livre)} até ${ate}.`
             : `Amanhã você pode gastar até ${money(livre / (ultimoDia - d))}: ficam livres ${money(livre)} até ${ate}.`
-          : `As contas e o guardado ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
+          : `As contas${semGuardar(m) ? "" : " e o guardado"} ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
     return {
       tipo: "fechamento",
       payload: {

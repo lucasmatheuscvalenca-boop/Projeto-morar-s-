@@ -82,6 +82,9 @@ const Extrato = z.object({
     categoria: z.enum(CATEGORIAS).nullable(),
   })),
   resumo_meses: z.array(ResumoMes),
+  /** o saldo da conta no fim do extrato e o dia dele ("" quando o extrato não mostra saldo) */
+  saldo_final: z.number(),
+  saldo_data: z.string(),
 });
 /** Fotos, PDFs, extratos e faturas: o Opus 5.6 lê (pedido do Lucas em 23/12). */
 export const MODELO_LEITURA = "claude-opus-5-6";
@@ -106,6 +109,8 @@ const ExtratoAnexo = z.object({
     categoria: z.enum([...CATEGORIAS, SEM_CATEGORIA]),
   })),
   resumo_meses: z.array(ResumoMes),
+  saldo_final: z.number(),
+  saldo_data: z.string(),
 });
 /** A fatura do cartão (PDF, print ou planilha), linha a linha. Sem nenhum campo null, pelo limite da API. */
 const FaturaAnexo = z.object({
@@ -136,12 +141,21 @@ function extratoDoAnexo(lista: z.infer<typeof ExtratoAnexo>[] | undefined): z.in
     banco: lista.find((x) => x.banco.trim())?.banco ?? "", grupos: lista.flatMap((x) => x.grupos),
     lancamentos_do_mes: lista.flatMap((x) => x.lancamentos_do_mes ?? []), resumo_meses: lista.flatMap((x) => x.resumo_meses ?? []),
   };
+  // o saldo que vale é o do dia mais novo
+  const saldo = lista.filter((x) => x.saldo_data).sort((a, b) => b.saldo_data.localeCompare(a.saldo_data))[0];
   return {
     banco: e.banco.trim() || null,
     grupos: e.grupos.map((g) => ({ ...g, parcela_atual: g.parcela_atual > 0 ? g.parcela_atual : null, parcelas_total: g.parcelas_total > 0 ? g.parcelas_total : null })),
     lancamentos_do_mes: e.lancamentos_do_mes.map((l) => ({ ...l, categoria: l.categoria === SEM_CATEGORIA ? null : l.categoria })),
     resumo_meses: e.resumo_meses ?? [],
+    saldo_final: saldo?.saldo_final ?? 0,
+    saldo_data: saldo?.saldo_data ?? "",
   };
+}
+/** O saldo da conta no fim do extrato. Null quando ele não mostra (zero escrito é zero, não é falta). */
+function saldoDoExtrato(e: { saldo_final?: number; saldo_data?: string } | null | undefined): { valor: number; data: string } | null {
+  const data = e?.saldo_data?.trim().slice(0, 10) ?? "";
+  return /^20\d\d-\d\d-\d\d$/.test(data) && typeof e?.saldo_final === "number" && Number.isFinite(e.saldo_final) ? { valor: Math.round(e.saldo_final * 100) / 100, data } : null;
 }
 /** Os formatos de resposta (exportados para o teste que confere o limite da API). */
 /** A pergunta livre traduzida: o que somar e de quando a quando. Sem campos null: vazio é "" e zero é 0. */
@@ -189,7 +203,11 @@ const COMO_LER_EXTRATO =
   "com a categoria pelo que o lugar é; \"sem_categoria\" quando não der para saber), entrada (dinheiro que entrou de fora: salário, benefício, " +
   "Pix ou transferência recebida de outra pessoa ou empresa), fatura_cartao (pagamento da fatura do cartão) e pix_pessoa (Pix, TED ou transferência " +
   "enviada para outra PESSOA); nessas três a categoria é \"sem_categoria\". Dinheiro entre contas da própria pessoa, aplicações e resgates " +
-  "ficam de fora do resumo_meses. Um item para cada combinação de mês, classe e categoria.";
+  "ficam de fora do resumo_meses. Um item para cada combinação de mês, classe e categoria. " +
+  "Em saldo_final, o saldo da CONTA no fim do extrato (\"saldo final do período\", \"saldo em conta\", \"saldo disponível\" ou o saldo depois do último " +
+  "lançamento; negativo se a conta está no vermelho) e em saldo_data o dia desse saldo (AAAA-MM-DD; sem dia escrito, o dia do último lançamento ou o fim do período). " +
+  "Nunca o saldo do começo, o limite do cheque especial, nem o que está em investimento, caixinha, cofrinho ou poupança. Só o que está escrito: não calcule. " +
+  "Se o extrato não mostra o saldo da conta, saldo_final 0 e saldo_data \"\".";
 
 const COMO_LER_FATURA =
   "Uma FATURA DO CARTÃO DE CRÉDITO (tem vencimento, total da fatura ou pagamento mínimo, limite e a lista de compras no cartão; o arquivo ou o print pode ser " +
@@ -380,7 +398,7 @@ async function lerDocumento<T>(o: {
 export const temSenha = (e: unknown): boolean => /password|encrypt/i.test(`${String((e as { message?: unknown } | null)?.message ?? "")}`);
 
 /** Extrato colado em texto (ou em CSV, OFX e planilha): os grupos (o que se repete) e os lançamentos do mês; se o texto for a fatura do cartão, a fatura. */
-export async function aiExtrato(texto: string, today: string, opts: { apiKey: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; resumo: ParcelaRetrato[]; banco: string | null; faturas: FaturaDoClaude[]; costUsd: number }> {
+export async function aiExtrato(texto: string, today: string, opts: { apiKey: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; resumo: ParcelaRetrato[]; banco: string | null; saldo: { valor: number; data: string } | null; faturas: FaturaDoClaude[]; costUsd: number }> {
   const { dados, costUsd } = await lerDocumento({
     apiKey: opts.apiKey,
     pedido: SaidaTexto,
@@ -391,7 +409,7 @@ export async function aiExtrato(texto: string, today: string, opts: { apiKey: st
     conferir: (x) => faturaNaoBate(faturasLidas(x.fatura)),
   });
   const { extrato } = dados;
-  return { grupos: gruposDoExtrato(extrato.grupos), lancamentos: lancamentosDoExtrato(extrato.lancamentos_do_mes), resumo: resumoDoExtrato(extrato.resumo_meses), banco: extrato.banco?.trim() || null, faturas: faturasLidas(dados.fatura), costUsd };
+  return { grupos: gruposDoExtrato(extrato.grupos), lancamentos: lancamentosDoExtrato(extrato.lancamentos_do_mes), resumo: resumoDoExtrato(extrato.resumo_meses), banco: extrato.banco?.trim() || null, saldo: saldoDoExtrato(extrato), faturas: faturasLidas(dados.fatura), costUsd };
 }
 /** O que o app aceita de volta: a lista da fatura pode faltar. */
 const LeituraTexto = SaidaTexto.extend({ fatura: z.array(FaturaAnexo).optional() });
@@ -536,7 +554,7 @@ export async function aiParse(
   text: string,
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo },
-): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato>; resumo?: ParcelaRetrato[]; banco?: string | null; faturas?: FaturaDoClaude[] }> {
+): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato>; resumo?: ParcelaRetrato[]; banco?: string | null; saldo?: { valor: number; data: string } | null; faturas?: FaturaDoClaude[] }> {
   // mensagem de texto: 2 tentativas de 24 s (a pessoa está esperando); foto e PDF têm o prazo deles (lerDocumento)
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: 24_000, maxRetries: 1 });
   const content: Anthropic.ContentBlockParam[] | string = opts.anexo
@@ -580,8 +598,10 @@ export async function aiParse(
     const ext = extratoLido ? gruposDoExtrato(extratoLido.grupos) : [];
     const lancs = extratoLido ? lancamentosDoExtrato(extratoLido.lancamentos_do_mes ?? []) : [];
     const faturas = faturasLidas(lido.dados.fatura);
-    if (ext.length || lancs.length || faturas.length)
-      return { intents: [], costUsd, extrato: ext, lancamentos: lancs, resumo: resumoDoExtrato(extratoLido?.resumo_meses), banco: extratoLido?.banco?.trim() || null, faturas };
+    // a conta parada: o extrato só mostra o saldo
+    const soSaldo = !(lido.dados.acoes ?? []).length && Boolean(saldoDoExtrato(extratoLido));
+    if (ext.length || lancs.length || faturas.length || soSaldo)
+      return { intents: [], costUsd, extrato: ext, lancamentos: lancs, resumo: resumoDoExtrato(extratoLido?.resumo_meses), banco: extratoLido?.banco?.trim() || null, saldo: saldoDoExtrato(extratoLido), faturas };
   } else {
     const res = await client.messages.parse({
       model: opts.model,

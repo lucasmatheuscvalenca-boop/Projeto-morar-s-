@@ -3,7 +3,7 @@
 // e para o cartão em imagem do WhatsApp. Sem nada de servidor: dá para testar direto.
 import { monthKeyOf, monthName } from "./dates";
 import { livreDoMes, diasAteFim, semGanhoNoMes } from "./diaADia";
-import type { MonthView } from "./finance";
+import { semGuardar, type MonthView } from "./finance";
 import { money, pct } from "./money";
 import type { Aperto } from "./projecao";
 
@@ -62,14 +62,15 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
     ? [
         { rotulo: "Entrou", valor: m.ganhos, sub: m.aReceber > 0.004 ? `a receber ${money(m.aReceber)}` : "tudo recebido" },
         { rotulo: "Contas e gastos", valor: m.contas, sub: m.aPagar > 0.004 ? `a pagar ${money(m.aPagar)}` : "tudo pago" },
-        { rotulo: "Guardou", valor: guardado, sub: m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : "" },
+        ...(semGuardar(m) ? [] : [{ rotulo: "Guardou", valor: guardado, sub: m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : "" }]),
       ]
     : [
         { rotulo: "Entra", valor: m.ganhos, sub: semGanho ? "falta anotar" : futuro ? "previsto" : m.aReceber > 0.004 ? `a receber ${money(m.aReceber)}` : "tudo recebido" },
         semGanho ? { rotulo: "A pagar", valor: m.aPagar, sub: "" } : { rotulo: "Contas e gastos", valor: m.contas, sub: futuro ? "previsto" : m.aPagar > 0.004 ? `a pagar ${money(m.aPagar)}` : "tudo pago" },
-        m.comeco
-          ? { rotulo: "Guardado", valor: guardado, sub: "primeiro mês no app" }
-          : { rotulo: `Guardar ${pct(metaGuardar)}`, valor: m.guardadoPrevisto, sub: futuro ? "do que entra" : `guardado ${money(guardado)}${m.guardadoPrevisto > 0.004 ? ` (${pct(guardado / m.guardadoPrevisto)})` : ""}` },
+        // quem não quer guardar nada não vê a linha
+        ...(semGuardar(m) ? [] : [m.comeco || m.metaGuardar === 0
+          ? { rotulo: "Guardado", valor: guardado, sub: m.comeco ? "primeiro mês no app" : "neste mês" }
+          : { rotulo: `Guardar ${pct(m.metaGuardar ?? metaGuardar)}`, valor: m.guardadoPrevisto, sub: futuro ? "do que entra" : `guardado ${money(guardado)}${m.guardadoPrevisto > 0.004 ? ` (${pct(guardado / m.guardadoPrevisto)})` : ""}` }]),
       ];
   return {
     mes: m.label,

@@ -44,6 +44,8 @@ const extrato = (mes: string, faturaPaga: number, lancamentos: object[] = []) =>
   ],
   lancamentos_do_mes: lancamentos,
   resumo_meses: [{ mes, classe: "gasto", categoria: "Mercado", valores: [80, 40] }],
+  saldo_final: 0,
+  saldo_data: "",
 });
 const E_OUT = extrato("2026-10", 350);
 const E_NOV = extrato("2026-11", 370);
@@ -73,8 +75,10 @@ globalThis.fetch = (async (url: unknown, init: { body: string }) => {
   return resposta({ id: "msg_1", type: "message", role: "assistant", model: corpo.model, stop_reason: "end_turn", stop_sequence: null, content: [{ type: "text", text: JSON.stringify(LEITURAS[chave] ?? { acoes: [], extrato: [], fatura: [] }) }], usage: { input_tokens: 1000, output_tokens: 500 } });
 }) as never;
 
+type Pergunta = { texto: string; botoes?: { titulo: string; texto: string }[] };
+const juntar = (r: { reply: string; botoes?: { titulo: string; texto: string }[]; pergunta?: Pergunta }) => ({ reply: [r.reply, r.pergunta?.texto].filter(Boolean).join("\n\n"), botoes: [...(r.botoes ?? []), ...(r.pergunta?.botoes ?? [])] });
 let n = 0;
-async function pessoa<T>(fn: (h: { mandar: (chave: string, source?: "app" | "whatsapp") => Promise<{ reply: string; botoes?: { titulo: string; texto: string }[] }>; dizer: (t: string) => Promise<{ reply: string }>; doc: () => Promise<import("../src/lib/store").Doc> }) => Promise<T>): Promise<T> {
+async function pessoa<T>(fn: (h: { mandar: (chave: string, source?: "app" | "whatsapp") => Promise<{ reply: string; botoes?: { titulo: string; texto: string }[] }>; dizer: (t: string) => Promise<{ reply: string }>; doc: () => Promise<import("../src/lib/store").Doc> }) => Promise<T>, semExtrato = false): Promise<T> {
   const { comUsuario, mutateDe, readDoc } = await import("../src/lib/store");
   const { criarUsuario } = await import("../src/lib/usuarios");
   const { lerArquivo } = await import("../src/lib/arquivoConversa");
@@ -82,9 +86,10 @@ async function pessoa<T>(fn: (h: { mandar: (chave: string, source?: "app" | "wha
   const login = `pessoa${++n}`;
   const id = (await criarUsuario(`Pessoa ${n}`, login, "senha-teste-123")).usuario!.id;
   // começou em dezembro (o teste não depende do dia em que roda)
-  await mutateDe(id, (d) => { d.settings.comecoEm = HOJE; });
+  await mutateDe(id, (d) => { d.settings.comecoEm = HOJE; if (semExtrato) d.semMaisExtratos = d.contasDepois = true; });
   return comUsuario(id, () => fn({
-    mandar: (chave, source = "app") => lerArquivo({ dados: Buffer.from(`%PDF ARQ:${chave}`), nome: `${chave}.pdf`, mime: "application/pdf" }, { source, agora: AGORA }) as never,
+    // a pergunta do começo sai numa mensagem só dela: aqui, junta com a resposta
+    mandar: async (chave, source = "app") => juntar(await lerArquivo({ dados: Buffer.from(`%PDF ARQ:${chave}`), nome: `${chave}.pdf`, mime: "application/pdf" }, { source, agora: AGORA })),
     dizer: (t) => runText(t, { source: "whatsapp", today: HOJE }),
     doc: readDoc,
   }));
@@ -120,7 +125,7 @@ test("a fatura cadastra o cartão com a cara dele, põe as compras no mês e per
     assert.match(r.reply, /Nubank Ultravioleta\*, Mastercard, final 4321, fecha dia 3 e vence dia 10, limite de R\$\s5\.000,00/);
     assert.match(r.reply, /É esse mesmo\?/);
     assert.match(r.reply, /\*paguei a fatura de dezembro\*/);
-    assert.deepEqual(r.botoes?.map((b) => b.titulo), ["É esse mesmo", "É outro cartão", "Já paguei a fatura"]);
+    assert.deepEqual(r.botoes?.map((b) => b.titulo), ["É esse mesmo", "É outro cartão"]);
     await conferir(await doc(), false);
     assert.equal(pedidos.at(-1)!.modelo, "claude-opus-5-6");
     // o botão "já paguei" e a confirmação
@@ -128,7 +133,7 @@ test("a fatura cadastra o cartão com a cara dele, põe as compras no mês e per
     assert.equal((await doc()).faturasPagas?.["2026-12"], true);
     assert.match((await dizer("é esse mesmo")).reply, /^Fechado! \*Nubank Ultravioleta\*/);
     assert.equal((await doc()).confirmaCartao, undefined);
-  });
+  }, true);
 });
 
 test("três extratos e três faturas, em várias ordens: o mês sai sempre igual", async () => {
@@ -180,7 +185,7 @@ test("sem o modelo na fatura, pergunta qual é, com botões", async () => {
     assert.deepEqual(r.botoes?.slice(0, 2).map((b) => b.texto), ["é o Roxinho", "é o Ultravioleta"]);
     await dizer(r.botoes![1].texto);
     assert.equal((await doc()).settings.cartao?.modelo, "Ultravioleta");
-  });
+  }, true);
 });
 
 test("sem vencimento: guarda a fatura, pergunta o dia e põe as compras com a resposta", async () => {
@@ -194,24 +199,24 @@ test("sem vencimento: guarda a fatura, pergunta o dia e põe as compras com a re
     const d = await doc();
     assert.deepEqual([d.settings.cartao?.fechamento, d.settings.cartao?.vencimento], [3, 10]);
     assert.equal(d.faturaPendente, undefined);
-  });
+  }, true);
 });
 
 test("o arquivo CSV da fatura de quem ainda não tem cartão não se perde", async () => {
   const csv = "date,title,amount\n2026-11-20,Uber,\"45,50\"\n2026-11-21,Cinema Estrela,\"60,00\"\n2026-11-28,Mercado Bom Preco,\"310,00\"\n";
   const { lerArquivo } = await import("../src/lib/arquivoConversa");
   await pessoa(async ({ dizer, doc }) => {
-    const r = await lerArquivo({ dados: Buffer.from(csv), nome: "fatura.csv", mime: "text/csv" }, { source: "whatsapp", agora: AGORA });
+    const r = juntar(await lerArquivo({ dados: Buffer.from(csv), nome: "fatura.csv", mime: "text/csv" }, { source: "whatsapp", agora: AGORA }));
     assert.match(r.reply, /Em que dia ela vence\?/);
     assert.match((await dizer("vence dia 10")).reply, /\*dezembro\* do \*Nubank\*: \*R\$\s415,50\*/);
     assert.equal((await doc()).bills.length, 3);
-  });
+  }, true);
   // o nome que o Nubank dá ao arquivo diz o vencimento: nem pergunta
   await pessoa(async ({ doc }) => {
-    const r = await lerArquivo({ dados: Buffer.from(csv), nome: "Nubank_2026-12-10.csv", mime: "application/octet-stream" }, { source: "app", agora: AGORA });
+    const r = juntar(await lerArquivo({ dados: Buffer.from(csv), nome: "Nubank_2026-12-10.csv", mime: "application/octet-stream" }, { source: "app", agora: AGORA }));
     assert.match(r.reply, /\*dezembro\* do \*Nubank\*/);
     assert.equal((await doc()).settings.cartao?.vencimento, 10);
-  });
+  }, true);
 });
 
 test("total que não bate: diferença vira uma linha, e o que passa do total não infla o mês", async () => {

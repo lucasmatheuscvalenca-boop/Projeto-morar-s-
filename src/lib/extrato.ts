@@ -2,7 +2,7 @@
 // cadastra o que se repete todo mês: contas fixas (saídas) e ganhos fixos (entradas, como salário e VR).
 // Os gastos do dia a dia de meses passados não viram lançamento.
 import { nomeBeneficio } from "./beneficio";
-import { monthDiff, monthKeyOf, monthShort, parseISO } from "./dates";
+import { monthDiff, monthKeyOf, monthName, monthShort, parseISO } from "./dates";
 import { parseValor, r2 } from "./money";
 import type { Intent } from "./parser";
 import type { ExtratoLido } from "./store";
@@ -63,21 +63,49 @@ export function mesesLidos(e: ExtratoLido | undefined): string[] {
   return [...s].sort();
 }
 
+/** Os meses que um arquivo cobre: uma linha solta do mês vizinho não conta como o mês inteiro. */
+export function mesesDoArquivo(grupos: GrupoExtrato[], hoje: string): string[] {
+  const n = new Map<string, number>();
+  for (const g of grupos) for (const o of g.ocorrencias) if (/^\d{4}-\d{2}-\d{2}$/.test(o.data) && o.data.slice(0, 7) <= hoje.slice(0, 7)) n.set(o.data.slice(0, 7), (n.get(o.data.slice(0, 7)) ?? 0) + 1);
+  const maior = Math.max(0, ...n.values());
+  return [...n].filter(([, q]) => q >= 3 || q === maior).map(([k]) => k).sort();
+}
+
+/** "*outubro*, *novembro* e *dezembro*" */
+export function mesesEscritos(meses: string[]): string {
+  const n = meses.map((m) => `*${monthName(m).toLowerCase()}*`);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n[n.length - 1]}` : n[0] ?? "";
+}
+
 const mediana = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor((s.length - 1) / 2)] : 0;
 };
 
+/** O nome com que o ganho do extrato é cadastrado ("Salário", quando só há um; "VR"). */
+const nomeDoGanho = (g: GrupoExtrato, salarios: number) => nomeBeneficio(g.nome) ?? (g.natureza === "salario" && salarios === 1 ? "Salário" : capitalize(g.nome));
+const quantosSalarios = (e: ExtratoLido) => e.grupos.filter((g) => g.tipo === "entrada" && g.natureza === "salario").length;
+/** Com um mês só ("só tenho esse extrato"), vale o que o nome já diz que é de todo mês. A pessoa confere a lista. */
+const DE_TODO_MES = new Set(["salario", "beneficio", "conta", "assinatura", "parcela"]);
+
+/** As entradas de um mês que são de um ganho de todo mês (já estão no cadastro dele). */
+export function entradasDosGanhos(e: ExtratoLido | undefined, hoje: string, mes: string, umMes = false): { data: string; valor: number }[] {
+  if (!e) return [];
+  const fixos = new Set(recorrentes(e, hoje, umMes).flatMap((i) => (i.kind === "ganhoFixo" ? [i.descricao] : [])));
+  const n = quantosSalarios(e);
+  return e.grupos.filter((g) => g.tipo === "entrada" && fixos.has(nomeDoGanho(g, n))).flatMap((g) => g.ocorrencias.filter((o) => o.data.startsWith(mes)).map((o) => ({ data: o.data, valor: o.valor })));
+}
+
 /** O que se repete todo mês vira cadastro: contas fixas (saídas) e ganhos fixos (entradas). */
-export function recorrentes(e: ExtratoLido, hoje: string): Intent[] {
+export function recorrentes(e: ExtratoLido, hoje: string, umMes = false): Intent[] {
   const out: Intent[] = [];
   const mesAtual = monthKeyOf(hoje);
-  const salarios = e.grupos.filter((g) => g.tipo === "entrada" && g.natureza === "salario").length;
+  const salarios = quantosSalarios(e);
   for (const g of e.grupos) {
     if (IGNORAR.has(g.natureza)) continue;
     const oc = g.ocorrencias.filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.data) && o.valor > 0).sort((a, b) => a.data.localeCompare(b.data));
     const meses = [...new Set(oc.map((o) => o.data.slice(0, 7)))];
-    if (meses.length < 2) continue;
+    if (meses.length < 2 && !(umMes && meses.length === 1 && (DE_TODO_MES.has(g.natureza) || g.parcelasTotal))) continue;
     // várias vezes no mês (Uber, mercado): é gasto do dia a dia, não conta fixa
     if (oc.length > meses.length * 2) continue;
     // uma corrida em dezembro e outra em janeiro, do mesmo tamanho: continua sendo dia a dia ("Uber One" é assinatura)
@@ -93,8 +121,7 @@ export function recorrentes(e: ExtratoLido, hoje: string): Intent[] {
     const dia = mediana(oc.map((o) => Number(o.data.slice(8, 10))));
     const valor = estavel ? porMes[porMes.length - 1] : r2(porMes.reduce((s, x) => s + x, 0) / porMes.length);
     if (g.tipo === "entrada") {
-      const nome = nomeBeneficio(g.nome) ?? (g.natureza === "salario" && salarios === 1 ? "Salário" : capitalize(g.nome));
-      out.push({ kind: "ganhoFixo", descricao: nome, valor, dia: dia || null });
+      out.push({ kind: "ganhoFixo", descricao: nomeDoGanho(g, salarios), valor, dia: dia || null });
       continue;
     }
     if (g.parcelasTotal && g.parcelaAtual) {
@@ -125,7 +152,8 @@ export function lerExtratoTexto(texto: string, hoje: string): GrupoExtrato[] {
   return lerExtratoCompleto(texto, hoje).grupos;
 }
 
-export function lerExtratoCompleto(texto: string, hoje: string): { grupos: GrupoExtrato[]; lancamentos: LancamentoExtrato[] } {
+export function lerExtratoCompleto(texto: string, hoje: string): { grupos: GrupoExtrato[]; lancamentos: LancamentoExtrato[]; saldo: { valor: number; data: string } | null } {
+  let saldo: { valor: number; data: string } | null = null;
   const { y: anoHoje, m: mesHoje } = parseISO(hoje);
   const grupos = new Map<string, GrupoExtrato>();
   const lancamentos: LancamentoExtrato[] = [];
@@ -147,6 +175,12 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
     if (!valores.length) continue;
     const v = valores[valores.length - 1];
     const valor = parseValor(v[2]);
+    // "saldo do dia", "saldo anterior": não é dinheiro que entrou nem saiu; o do dia mais novo é o saldo da conta
+    const semData = fold(linha.replace(DATA, " ")).replace(/[^a-z ]/g, " ").trim();
+    if (/^saldo\b/.test(semData)) {
+      if (valor != null && !/^saldo (?:anterior|inicial)\b/.test(semData) && (!saldo || data >= saldo.data)) saldo = { valor: v[1] === "-" ? -valor : valor, data };
+      continue;
+    }
     if (!valor || valor <= 0) continue;
     const f = fold(linha);
     const entrada = v[1] === "+" || (v[3] ?? "").toLowerCase() === "c" || (/\b(recebid[oa]|credito|salario|deposito|estorno)\b/.test(f) && v[1] !== "-");
@@ -175,7 +209,16 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
     const legivel = /[a-zà-ú]/.test(desc) ? desc : desc.toLowerCase();
     if (!["fatura_cartao", "investimento", "transferencia_propria"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(legivel.slice(0, 60)), valor, entrada });
   }
-  return { grupos: [...grupos.values()], lancamentos };
+  return { grupos: [...grupos.values()], lancamentos, saldo };
+}
+
+/** O saldo da conta que o OFX traz (LEDGERBAL). */
+export function saldoDoOfx(ofx: string): { valor: number; data: string } | null {
+  const bloco = ofx.match(/<LEDGERBAL>([\s\S]{0,400})/i)?.[1];
+  const v = bloco?.match(/<BALAMT>\s*(-?[\d.,]+)/i)?.[1];
+  const dt = bloco?.match(/<DTASOF>\s*(\d{8})/i)?.[1];
+  const valor = v ? Number(v.includes(",") && !v.includes(".") ? v.replace(",", ".") : v) : NaN;
+  return dt && Number.isFinite(valor) ? { valor, data: `${dt.slice(0, 4)}-${dt.slice(4, 6)}-${dt.slice(6, 8)}` } : null;
 }
 
 /** Arquivo OFX do banco: vira linhas "data descrição valor" que o leitor de extrato entende. */
@@ -190,6 +233,9 @@ export function ofxParaTexto(ofx: string): string {
     const valor = Math.abs(v).toFixed(2).replace(".", ",");
     linhas.push(`${dt.slice(6, 8)}/${dt.slice(4, 6)}/${dt.slice(0, 4)} ${desc} ${v < 0 ? "-" : "+"}${valor}`);
   }
+  const s = saldoDoOfx(ofx);
+  // a linha do saldo fica no fim, com outro formato: o leitor sabe que não é lançamento
+  if (s && linhas.length) linhas.push(`Saldo final da conta (${s.data.slice(8, 10)}/${s.data.slice(5, 7)}/${s.data.slice(0, 4)}): R$ ${s.valor.toFixed(2).replace(".", ",")}`);
   return linhas.join("\n");
 }
 

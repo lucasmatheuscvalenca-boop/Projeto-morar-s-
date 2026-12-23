@@ -3,7 +3,7 @@ import { reduzirFoto } from "./reduzirFoto";
 import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { audioConversaAction, conversaAction, desfazerConversaAction, enviarFilaAction, fotoConversaAction, runQuickAction } from "@/app/actions";
+import { audioConversaAction, conversaAction, desfazerConversaAction, enviarFilaAction, fimDosArquivosAction, fotoConversaAction, runQuickAction } from "@/app/actions";
 import { comTravaDaFila, gravarFila, lerFila, novoIdFila, type ItemFila } from "./SemInternet";
 import { IconCamera, IconChevR, IconEnviar, IconMic, IconParar } from "./icons";
 import { ComValores } from "./Valor";
@@ -137,7 +137,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
   }
 
   useEffect(() => {
-    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, desfazerAcao: null, desfeitas: [], novo: false, clt: false, exemplo: "recebi o salário", deSempre: [], guia: null }));
+    if (aberto) conversaAction().then(setConversa).catch(() => setConversa({ mensagens: [], desfazer: null, desfazerAcao: null, desfeitas: [], novo: false, clt: false, exemplo: "recebi o salário", deSempre: [], guia: null, mesesExtrato: "" }));
   }, [aberto]);
   // começou do zero (ou outra tela pediu): busca a conversa de novo
   useEffect(() => {
@@ -250,9 +250,11 @@ export function Lancar({ aberto }: { aberto: boolean }) {
     setLendo(true);
     startMidia(async () => {
       const falhou: string[] = [];
+      let ultimoFoi = true;
       for (const [i, f] of lista.entries()) {
         const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
         const imagem = f.type.startsWith("image/");
+        ultimoFoi = false;
         setEnviando(`${pdf ? "PDF" : imagem ? "Foto" : "Arquivo"}${lista.length > 1 ? ` ${i + 1} de ${lista.length}` : ""}`);
         try {
           // PDF, planilha, CSV e OFX vão como estão; a foto vai menor
@@ -264,12 +266,16 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           }
           const fd = new FormData();
           fd.append("foto", imagem ? new File([b], "comprovante.jpg", { type: b.type || "image/jpeg" }) : f);
+          // com outros na fila, a próxima pergunta do começo espera o último
+          fd.append("faltam", String(lista.length - 1 - i));
           setConversa(await fotoConversaAction(fd));
+          ultimoFoi = true;
           pediu.current = true;
         } catch {
           falhou.push(imagem ? "Não consegui mandar a foto. Tente de novo." : `Não consegui mandar ${lista.length > 1 ? f.name : "o arquivo"}. Tente de novo.`);
         }
       }
+      if (!ultimoFoi && lista.length > 1) await fimDosArquivosAction().then(setConversa).catch(() => undefined);
       // deu certo ou não, a conversa sai do "lendo" (antes, uma foto que não abria deixava o "Foto…" parado)
       if (falhou.length) setAviso(falhou.join(" "));
       setLendo(false);
@@ -308,7 +314,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
           try {
             const r = await audioConversaAction(fd);
             pediu.current = true;
-            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, desfazerAcao: r.desfazerAcao, desfeitas: r.desfeitas, novo: c?.novo ?? false, clt: c?.clt ?? false, exemplo: c?.exemplo ?? "recebi o salário", deSempre: c?.deSempre ?? [], guia: c?.guia ?? null }));
+            setConversa((c) => ({ mensagens: r.mensagens, desfazer: r.desfazer, desfazerAcao: r.desfazerAcao, desfeitas: r.desfeitas, novo: c?.novo ?? false, clt: c?.clt ?? false, exemplo: c?.exemplo ?? "recebi o salário", deSempre: c?.deSempre ?? [], guia: c?.guia ?? null, mesesExtrato: c?.mesesExtrato ?? "" }));
             if (r.erro) setAviso(r.erro);
             router.refresh();
           } catch {
@@ -466,7 +472,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         {conversa?.novo && !enviando && (
           <CartaoComeco sozinho={msgs.length === 0 && !fila.length}>
             <div className="texto">
-              <b>Vamos começar?</b> Aqui na conversa são 4 passos: os extratos, conferir o que se repete, o cartão e quanto tem em cada banco. O primeiro: mande os extratos dos últimos 3 meses de cada banco (PDF ou print) pelo botão da câmera aqui embaixo. Eu leio, monto o que entra e o que sai todo mês e confiro com você.
+              <b>Vamos começar?</b> Me envie o extrato do banco {conversa.mesesExtrato ? `de ${conversa.mesesExtrato}` : "deste mês e dos 2 anteriores"}. Se tiver as faturas do cartão desses mesmos meses, envie também. É pelo botão da câmera aqui embaixo: PDF ou print, tudo de uma vez. Eu leio, monto o seu mês e só confiro algumas coisas com você.
               {temTexto ? (
                 <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia.</span>
               ) : (

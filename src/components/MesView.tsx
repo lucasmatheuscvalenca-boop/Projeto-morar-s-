@@ -11,7 +11,7 @@ import { bancoDoCartao } from "@/lib/cartaoBanco";
 import { contaDoLimite, resumoDoCartao } from "@/lib/cartaoResumo";
 import { visualDoCartao } from "@/lib/cartoesVisual";
 import { CartoesMes, type ItemCartaoMes } from "./CartoesMes";
-import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturaDaCompra, faturasDoCartao, listaCartoes, textoDaFatura, type BillView } from "@/lib/finance";
+import { cartaoDaCompra, chaveFaturaPaga, datasDoCartaoEstranhas, diasFechaVence, faturaDaCompra, faturasDoCartao, listaCartoes, semGuardar, textoDaFatura, type BillView } from "@/lib/finance";
 import { sugestoes } from "@/lib/sugestoes";
 import { assinaturasDoCartao, avisosDeAssinatura, painelDeAssinaturas } from "@/lib/assinaturas";
 import { avisosDoAno } from "@/lib/contasFixas";
@@ -216,6 +216,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   const semGanho = ehAtual && !vazia && semGanhoNoMes(m, hoje);
   // o que o livre separa para guardar (a mesma conta de livreDoMes), para a explicação ao tocar no número
   const reserva = m.comeco ? guardado : Math.max(guardado, m.guardadoPrevisto);
+  // não quis guardar e não guardou nada: a parte de guardar não aparece
+  const semReserva = semGuardar(m);
   const gastosHoje = hojeM.itens;
   const gastoHoje = hojeM.gasto;
   const dias = hojeM.dias;
@@ -510,11 +512,11 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   // tocou no "Livre no mês": a conta dele
   const explicaLivre = (
     <>
-      <p>É o que sobra para gastar em {nomeMin}, depois das contas e do que é para guardar.</p>
+      <p>É o que sobra para gastar em {nomeMin}, depois das contas{semReserva ? "" : " e do que é para guardar"}.</p>
       <div className="folha-info num">
         <div><span className="muted">Entra no mês</span><V v={m.ganhos} /></div>
         <div><span className="muted">Contas e gastos</span><span>− <V v={m.contas} /></span></div>
-        <div><span className="muted">{m.comeco ? "Guardado" : "Para guardar"}</span><span>− <V v={reserva} /></span></div>
+        {!semReserva && <div><span className="muted">{m.comeco ? "Guardado" : "Para guardar"}</span><span>− <V v={reserva} /></span></div>}
         <div><b>Livre no mês</b><b><V v={livre} /></b></div>
       </div>
       <p className="muted">
@@ -530,14 +532,16 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
       ? [
           ["Entrou", m.ganhos, m.aReceber > 0.004 ? <>a receber <V v={m.aReceber} /></> : "tudo recebido"],
           ["Gastou", m.contas, m.aPagar > 0.004 ? <>a pagar <V v={m.aPagar} /></> : "contas e gastos"],
-          ["Guardou", guardado, m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : ""],
+          ...(semReserva ? [] : [["Guardou", guardado, m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : ""] as [string, number, ReactNode]]),
         ]
       : [
           ["Entra", m.ganhos, m.aReceber > 0.004 ? <>a receber <V v={m.aReceber} /></> : quando === "futuro" ? "previsto" : "tudo recebido"],
           ["Contas e gastos", m.contas, m.aPagar > 0.004 ? <>a pagar <V v={m.aPagar} /></> : "tudo pago"],
-          m.comeco
-            ? ["Guardado", guardado, "primeiro mês no app"]
-            : [`Guardar ${pct(s.metaGuardar)}`, m.guardadoPrevisto, quando === "futuro" ? "do que entra" : <>guardado <V v={guardado} />{m.guardadoPrevisto > 0.004 ? ` · ${pct(guardado / m.guardadoPrevisto)}` : ""}</>],
+          ...(semReserva
+            ? []
+            : [(m.comeco || m.metaGuardar === 0
+                ? ["Guardado", guardado, m.comeco ? "primeiro mês no app" : "neste mês"]
+                : [`Guardar ${pct(m.metaGuardar)}`, m.guardadoPrevisto, quando === "futuro" ? "do que entra" : <>guardado <V v={guardado} />{m.guardadoPrevisto > 0.004 ? ` · ${pct(guardado / m.guardadoPrevisto)}` : ""}</>]) as [string, number, ReactNode]]),
         ];
 
   return (
@@ -583,7 +587,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
                 </div>
               </>
             )}
-            {m.comeco && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
+            {m.comeco && s.metaGuardar > 0 && <div className="cv-sub num">Primeiro mês: conta o que você guardou{proxMeta > 0.004 ? <> · em {MES(monthLabel(next)).toLowerCase()}, guardar <V v={proxMeta} /></> : null}</div>}
             <div className="cv-barra" role="img" aria-label={`${pct(pctLivre)} do mês ainda livre`}><i style={{ width: `${(pctLivre * 100).toFixed(1)}%` }} /></div>
             <div className="cv-atalhos">
               {ATALHOS_MES.map(([rot, txt, ic]) => (
@@ -595,13 +599,13 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           <>
             <div className="cv-rot">Sobrou em {nomeMin}</div>
             <div className={`cv-num num ${m.gasteComoQuiser < 0 ? "neg" : ""}`}><Grande v={m.gasteComoQuiser} /></div>
-            <div className="cv-sub num so-cel"><span>Entrou <V v={m.ganhos} /></span> · <span>gastou <V v={m.contas} /></span> · <span>guardou <V v={guardado} /></span></div>
+            <div className="cv-sub num so-cel"><span>Entrou <V v={m.ganhos} /></span> · <span>gastou <V v={m.contas} /></span>{!semReserva && <> · <span>guardou <V v={guardado} /></span></>}</div>
           </>
         ) : (
           <>
             <div className="cv-rot">Previsto para {nomeMin}</div>
             <div className={`cv-num num ${livre < 0 ? "neg" : ""}`}><Grande v={livre} /></div>
-            <div className="cv-sub num so-cel"><span>Entra <V v={m.ganhos} /></span> · <span>contas <V v={m.contas} /></span> · <span>guardar <V v={m.guardadoPrevisto} /></span></div>
+            <div className="cv-sub num so-cel"><span>Entra <V v={m.ganhos} /></span> · <span>contas <V v={m.contas} /></span>{m.metaGuardar > 0 && <> · <span>guardar <V v={m.guardadoPrevisto} /></span></>}</div>
           </>
         )}
         {/* no computador: os números do mês lado a lado */}
@@ -1041,7 +1045,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         >
           {!clt && (m.precisoGanhar > 0.004 || m.ganhos > 0.004) && (
             <div className="sl">
-              <span className="sl-n">Meta do mês<small><V v={m.precisoGanhar} /> para guardar {pct(s.metaGuardar)}{!m.metaBatida && m.precisoPorDiaUtil != null && m.status === "aberto" ? <> · <V v={m.precisoPorDiaUtil} /> por dia útil</> : null}</small></span>
+              <span className="sl-n">Meta do mês<small><V v={m.precisoGanhar} /> {m.metaGuardar > 0 ? `para guardar ${pct(m.metaGuardar)}` : "para pagar tudo"}{!m.metaBatida && m.precisoPorDiaUtil != null && m.status === "aberto" ? <> · <V v={m.precisoPorDiaUtil} /> por dia útil</> : null}</small></span>
               {m.metaBatida ? <Chip tone="good">Batida</Chip> : <span className="sl-v num">faltam <V v={m.precisoGanhar - m.ganhos} /></span>}
             </div>
           )}
@@ -1098,8 +1102,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           </Folha>
         </Secao>
 
-        {/* Guardado */}
-        <Secao
+        {/* Guardado: só para quem guarda (ou quer guardar) */}
+        {(!semReserva || s.metaGuardar > 0 || Math.abs(m.guardadoAcumulado) > 0.004 || casal) && <Secao
           className="o-6"
           fixaNoPc
           icone={<Anel pct={m.guardadoPrevisto > 0.004 ? guardado / m.guardadoPrevisto : guardado > 0.004 ? 1 : 0} size={32} grossura={5} cor="var(--accent)" />}
@@ -1107,7 +1111,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           titulo="Guardado"
           sub={
             <>
-              {m.comeco ? "primeiro mês no app" : m.guardadoPrevisto > 0.004 ? <>meta de {pct(s.metaGuardar)}: <V v={m.guardadoPrevisto} />{metaGuardado ? <span className={metaGuardado === "faltou" ? "neg" : ""}> · {metaGuardado}</span> : null}</> : "sem meta este mês"}
+              {m.comeco ? "primeiro mês no app" : m.guardadoPrevisto > 0.004 ? <>meta de {pct(m.metaGuardar)}: <V v={m.guardadoPrevisto} />{metaGuardado ? <span className={metaGuardado === "faltou" ? "neg" : ""}> · {metaGuardado}</span> : null}</> : "sem meta este mês"}
               {casal ? ` · casal ${pct(casal.pct)}` : ""}
             </>
           }
@@ -1117,10 +1121,10 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           {m.comeco ? (
             <>
               <div className="sl"><span className="sl-n">Este mês<small>primeiro mês: conta o que você guardou</small></span><span className="sl-v num">{m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : "—"}</span></div>
-              <div className="sl"><span className="sl-n">A partir de {MES(monthLabel(next)).toLowerCase()}<small>{pct(s.metaGuardar)} do que entra</small></span><span className="sl-v num">{proxMeta > 0.004 ? <V v={proxMeta} /> : "—"}</span></div>
+              {s.metaGuardar > 0 && <div className="sl"><span className="sl-n">A partir de {MES(monthLabel(next)).toLowerCase()}<small>{pct(s.metaGuardar)} do que entra</small></span><span className="sl-v num">{proxMeta > 0.004 ? <V v={proxMeta} /> : "—"}</span></div>}
             </>
-          ) : (
-            <div className="sl"><span className="sl-n">Meta do mês<small>{pct(s.metaGuardar)} do que entra</small></span><span className="sl-v num"><V v={m.guardadoPrevisto} /></span></div>
+          ) : m.metaGuardar > 0 && (
+            <div className="sl"><span className="sl-n">Meta do mês<small>{pct(m.metaGuardar)} do que entra</small></span><span className="sl-v num"><V v={m.guardadoPrevisto} /></span></div>
           )}
           <div className="sl"><span className="sl-n">Guardado até agora</span><span className="sl-v num"><V v={m.guardadoAcumulado} /></span></div>
           {m.mediaGuardada != null && <div className="sl"><span className="sl-n">Média por mês<small>{m.mesesComGuardado} {m.mesesComGuardado === 1 ? "mês" : "meses"}</small></span><span className="sl-v num"><V v={m.mediaGuardada} /></span></div>}
@@ -1145,7 +1149,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
               <SaldoForm ultima={ultimaConf ? new Date(ultimaConf.em).toLocaleDateString("pt-BR", { timeZone: "America/Recife" }) : null} />
             </Folha>
           )}
-        </Secao>
+        </Secao>}
         </div>
       </div>
 

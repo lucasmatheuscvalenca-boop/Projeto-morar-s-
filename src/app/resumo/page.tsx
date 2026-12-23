@@ -63,6 +63,8 @@ export default async function ResumoPage() {
   // a tabela de cada mês: com valores de seis dígitos ou mais, sem centavos; e a letra diminui só o quanto precisa
   // para o número mais comprido caber na coluna (--em: a largura dele em "em"; o CSS faz a conta com a largura da tabela)
   const todosDaTabela = [...linhas.flatMap((l) => [l.ganhos, l.contas, l.guardado]), total.ganhos, total.contas, total.guardado];
+  // quem não guarda (e nunca guardou) não vê a coluna do guardado
+  const semGuardado = !(meta > 0) && linhas.every((l) => Math.abs(l.guardado) < 0.005);
   const nt = formatoDaTabela(todosDaTabela);
   const emTabela = Math.max(4, ...todosDaTabela.map((v) => emDoTexto(nt(v)))).toFixed(2);
 
@@ -164,7 +166,7 @@ export default async function ResumoPage() {
                   <p className="eco-evitar">{fraseDasMensalidades(voltou, mensal)}</p>
                 </section>
               )}
-              <section className="rs3-card" aria-label="O que você guardou">
+              {(meta > 0 || r.acumulado > 0.004) && <section className="rs3-card" aria-label="O que você guardou">
                 <h2>O que você guardou</h2>
                 <p className="rs3-sub">{periodo ? `de ${periodo}` : "desde o começo"}</p>
                 {/* o guardado em destaque numa linha só e, embaixo, as duas medidas lado a lado: nenhum número divide espaço com outro */}
@@ -172,34 +174,34 @@ export default async function ResumoPage() {
                   <div className="rs3-g"><span>Guardado</span><b className="num"><V v={r.acumulado} /></b></div>
                   <div className="rs3-dois">
                     <div><span>Da renda</span><b className="num">{pct(r.pctRenda, 1)}</b></div>
-                    <div><span>Meses nos {pct(meta)}</span><b className="num">{comMeta > 0 ? `${bateram} de ${comMeta}` : "—"}</b></div>
+                    {meta > 0 && <div><span>Meses nos {pct(meta)}</span><b className="num">{comMeta > 0 ? `${bateram} de ${comMeta}` : "—"}</b></div>}
                   </div>
                 </div>
-              </section>
+              </section>}
               {!po && ecoCartao}
               {linhas.length > 0 && (
                 <section className="rs3-card rs3-meses" aria-label="Como foi cada mês">
                   <h2>Como foi cada mês</h2>
-                  <p className="rs3-sub">{periodo || "ganhos, contas e guardado"}</p>
+                  <p className="rs3-sub">{periodo || (semGuardado ? "ganhos e contas" : "ganhos, contas e guardado")}</p>
                   <BarrasDuplas rotulo="Ganhos e contas por mês" legA="Ganhos" legB="Contas" dados={linhas.map((l) => ({ rotulo: l.short.split("/")[0], a: l.ganhos - l.saldoRepassado, b: l.contas, href: `/mes/${l.key}` }))} />
-                  <div className="a-tbl num rs3-tbl" style={{ ["--em" as string]: emTabela }}>
-                    <div className="a-tr h cr"><span>Mês</span><span className="r">Ganhos</span><span className="r">Contas</span><span className="r">Guardado</span></div>
+                  <div className={`a-tbl num rs3-tbl${semGuardado ? " sem-g" : ""}`} style={{ ["--em" as string]: emTabela }}>
+                    <div className="a-tr h cr"><span>Mês</span><span className="r">Ganhos</span><span className="r">Contas</span>{!semGuardado && <span className="r">Guardado</span>}</div>
                     {linhas.map((l) => (
                       <Link href={`/mes/${l.key}`} className="a-tr cr" key={l.key}>
                         <span>{l.short.split("/")[0]}{l.status === "aberto" && <span className="sub">aberto</span>}</span>
                         <span className="r"><Valor simbolo={false} texto={nt(l.ganhos)} /></span>
                         <span className="r"><Valor simbolo={false} texto={nt(l.contas)} /></span>
-                        <span className="r">
+                        {!semGuardado && <span className="r">
                           <Valor simbolo={false} texto={nt(l.guardado)} />
                           {l.guardado > 0 && <span className={`sub ${l.bateu === false ? "neg" : ""}`}>{pct(l.pct, 1)}</span>}
-                        </span>
+                        </span>}
                       </Link>
                     ))}
                     <div className="a-tr t cr">
                       <span>Total</span>
                       <span className="r"><Valor simbolo={false} texto={nt(total.ganhos)} /></span>
                       <span className="r"><Valor simbolo={false} texto={nt(total.contas)} /></span>
-                      <span className="r"><Valor simbolo={false} texto={nt(total.guardado)} /></span>
+                      {!semGuardado && <span className="r"><Valor simbolo={false} texto={nt(total.guardado)} /></span>}
                     </div>
                   </div>
                   {/* o relatório do mês fica no fim deste cartão (antes era uma caixa sozinha embaixo) */}
