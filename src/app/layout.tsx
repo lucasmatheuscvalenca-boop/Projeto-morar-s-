@@ -46,7 +46,7 @@ import "./cartoes.css";
 import "./cara.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const IMAGEM_DO_LINK = { url: "/marca/compartilhar.jpg?v=1", width: 1200, height: 630, alt: "Meu banqueiro, dá pra gastar?" };
 

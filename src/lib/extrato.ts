@@ -106,6 +106,12 @@ export function recorrentes(e: ExtratoLido, hoje: string): Intent[] {
   return out;
 }
 
+/** Os pagamentos do mês, no extrato, das contas que se repetem (pelo nome com que `recorrentes` as cadastra). */
+export function pagamentosDasFixas(e: ExtratoLido | undefined, contas: string[], mes: string): { data: string; valor: number; nome: string }[] {
+  const nomes = new Set(contas.map((c) => fold(c).trim()));
+  return (e?.grupos ?? []).filter((g) => g.tipo === "saida" && nomes.has(fold(g.nome).trim())).flatMap((g) => g.ocorrencias.filter((o) => o.data.startsWith(mes)).map((o) => ({ ...o, nome: g.nome })));
+}
+
 /** "ago, set e out" */
 export function listaMeses(meses: string[]): string {
   const n = meses.map((m) => monthShort(m).split("/")[0].toLowerCase());

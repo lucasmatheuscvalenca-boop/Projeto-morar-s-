@@ -115,6 +115,8 @@ function trocarChaveDoCartao(d: Doc, id: string) {
   troca(d.faturasPagas);
   troca(d.faturasParciais);
   troca(d.faturasInformadas);
+  // e os pagamentos que as faturas dele mostraram (os do principal de antes saem com ele)
+  if (d.pagamentosFatura) d.pagamentosFatura = d.pagamentosFatura.filter((p) => p.cartao !== "principal").map((p) => (p.cartao === id ? { ...p, cartao: "principal" } : p));
 }
 
 function semVisual<T extends Partial<CartaoConfig>>(c: T): T {
@@ -178,7 +180,10 @@ export function salvarCartaoNoDoc(d: Doc, c: CamposCartao, hoje: string): { id: 
     d.settings.cartoes = lista.map((x) => (x === atual ? { ...(c.temVisual ? semVisual(atual) : atual), ...base, nome: nome || "Cartão", ...visual } : x));
     return { id };
   }
-  const novo = { ...base, nome: nome || "Cartão", ...visual, id: `c${Date.now().toString(36)}`, desde: hoje };
+  // dois cartões cadastrados no mesmo instante (as faturas de um arquivo só) não podem ter o mesmo id
+  let idNovo = `c${Date.now().toString(36)}`;
+  while (lista.some((x) => x.id === idNovo)) idNovo += "a";
+  const novo = { ...base, nome: nome || "Cartão", ...visual, id: idNovo, desde: hoje };
   d.settings.cartoes = [...lista, novo];
   delete d.semCartao;
   return { id: novo.id };

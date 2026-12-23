@@ -50,7 +50,7 @@ export interface IncomingMessage {
   type: string;
   text: string;
   /** Foto, documento ou áudio: o id para baixar na Meta. */
-  media?: { id: string; mime: string };
+  media?: { id: string; mime: string; /** o nome do arquivo (documento) */ nome?: string };
   /** Quando a pessoa mandou (a Meta pode entregar atrasado). */
   enviadaEm?: Date;
 }
@@ -76,7 +76,7 @@ export function extractMessages(payload: any): IncomingMessage[] {
         }
         else if (m.type === "image" || m.type === "document" || m.type === "video") text = m[m.type]?.caption ?? "";
         const md = m.type === "image" || m.type === "document" || m.type === "audio" ? m[m.type] : null;
-        const media = md?.id ? { id: String(md.id), mime: String(md.mime_type ?? "") } : undefined;
+        const media = md?.id ? { id: String(md.id), mime: String(md.mime_type ?? ""), ...(md.filename ? { nome: String(md.filename).slice(0, 120) } : {}) } : undefined;
         // a hora em que foi mandada (segundos); só vale se for plausível (até 7 dias atrás, que é até quando a Meta tenta entregar, e não no futuro)
         const ts = Number(m.timestamp) * 1000;
         const enviadaEm = Number.isFinite(ts) && ts > Date.now() - 7 * 86400000 && ts <= Date.now() + 60_000 ? new Date(ts) : undefined;
@@ -440,11 +440,13 @@ export async function sendHello(cfg: WaEffective, to: string): Promise<string | 
 }
 
 
+export class ArquivoGrande extends Error {}
+
 /** Baixa uma foto, documento ou áudio que você mandou (a Meta guarda por pouco tempo). */
 export async function baixarMidia(cfg: WaEffective, mediaId: string): Promise<{ data: Buffer; mime: string }> {
   const info = await graph(cfg, mediaId);
   if (!info?.url) throw new Error("a Meta não devolveu o endereço do arquivo");
-  if (info.file_size && Number(info.file_size) > 15 * 1024 * 1024) throw new Error("arquivo grande demais");
+  if (info.file_size && Number(info.file_size) > 15 * 1024 * 1024) throw new ArquivoGrande("arquivo grande demais");
   const res = await fetch(String(info.url), { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`não consegui baixar o arquivo (${res.status})`);
   return { data: Buffer.from(await res.arrayBuffer()), mime: String(info.mime_type ?? res.headers.get("content-type") ?? "") };

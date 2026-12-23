@@ -43,7 +43,7 @@ export function passosDoComeco(d: Pick<Doc, "extrato" | "recurring" | "revisaoEx
     {
       chave: "cartao",
       texto: "Cartão de crédito",
-      pedido: "Agora o cartão: abra a fatura no app do banco e me diga o dia em que ela fecha, o dia em que vence e quanto está agora, por exemplo *a fatura tá 650, fecha 28 e vence 4*. O fechamento precisa ser o mesmo do banco: é ele que decide em qual fatura cada compra cai. Tem mais de um? Mande um de cada vez, com o nome: *meu cartão do Inter fecha dia 20 e vence dia 27*. Depois, quando disser só “no cartão”, eu pergunto em qual foi. Se não usa cartão, mande *não tenho cartão*.",
+      pedido: "Agora o cartão: mande aqui a fatura dele, em PDF ou print. Com ela eu descubro qual é o cartão, as datas e as compras, e já ponho no app. Tem mais de um? Mande a fatura de cada um. Se preferir escrever, diga o dia em que ela fecha, o dia em que vence e quanto está agora, por exemplo *a fatura tá 650, fecha 28 e vence 4*. Se não usa cartão, mande *não tenho cartão*.",
       modelo: "a fatura tá ",
       ok: Boolean(d.settings.cartao) || Boolean(d.semCartao),
     },

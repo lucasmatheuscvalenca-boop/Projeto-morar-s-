@@ -59,6 +59,9 @@ const hora = (iso: string) => {
   return dia(d) === dia(new Date()) ? h : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Recife" })} ${h}`;
 };
 
+/** O que cabe num envio só (o servidor recusa acima de 4,5 MB). */
+const LIMITE_ARQUIVO = 4.3 * 1024 * 1024;
+
 /** Botão +: conversa com o banqueiro, do mesmo jeito que no WhatsApp. */
 export function Lancar({ aberto }: { aberto: boolean }) {
   const [state, action, pending] = useActionState(runQuickAction, { reply: null as string | null, n: 0 });
@@ -240,32 +243,39 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       router.refresh();
     });
 
-  function enviarFoto(f: File | undefined) {
-    if (!f) return;
+  /** Uma foto ou vários arquivos (os extratos dos últimos meses e a fatura): um de cada vez, na ordem escolhida. */
+  function enviarArquivos(lista: File[]) {
+    if (!lista.length) return;
     setAviso(null);
-    setEnviando(f.type === "application/pdf" ? "PDF" : "Foto");
     setLendo(true);
     startMidia(async () => {
-      try {
-        const fd = new FormData();
-        // extrato em arquivo (CSV ou OFX do banco): vai como está
-        if (/\.(csv|ofx|txt)$/i.test(f.name) || /^text\//.test(f.type) || /ofx/i.test(f.type)) fd.append("foto", f);
-        else {
-          const b = await reduzirFoto(f);
-          fd.append("foto", new File([b], f.type === "application/pdf" ? "comprovante.pdf" : "comprovante.jpg", { type: f.type === "application/pdf" ? "application/pdf" : b.type || "image/jpeg" }));
+      const falhou: string[] = [];
+      for (const [i, f] of lista.entries()) {
+        const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+        const imagem = f.type.startsWith("image/");
+        setEnviando(`${pdf ? "PDF" : imagem ? "Foto" : "Arquivo"}${lista.length > 1 ? ` ${i + 1} de ${lista.length}` : ""}`);
+        try {
+          // PDF, planilha, CSV e OFX vão como estão; a foto vai menor
+          const b = imagem ? await reduzirFoto(f) : f;
+          // o servidor não recebe mais que isso de uma vez
+          if (b.size > LIMITE_ARQUIVO) {
+            falhou.push(`${lista.length > 1 ? f.name : "Este arquivo"} é grande demais para mandar por aqui (o limite é 4 MB). Mande pelo WhatsApp, ou um print das páginas.`);
+            continue;
+          }
+          const fd = new FormData();
+          fd.append("foto", imagem ? new File([b], "comprovante.jpg", { type: b.type || "image/jpeg" }) : f);
+          setConversa(await fotoConversaAction(fd));
+          pediu.current = true;
+        } catch {
+          falhou.push(imagem ? "Não consegui mandar a foto. Tente de novo." : `Não consegui mandar ${lista.length > 1 ? f.name : "o arquivo"}. Tente de novo.`);
         }
-        const c = await fotoConversaAction(fd);
-        pediu.current = true;
-        setConversa(c);
-        router.refresh();
-      } catch {
-        setAviso("Não consegui mandar a foto. Tente de novo.");
-      } finally {
-        // deu certo ou não, a conversa sai do "lendo" (antes, uma foto que não abria deixava o "Foto…" parado)
-        setLendo(false);
-        setEnviando(null);
-        if (foto.current) foto.current.value = "";
       }
+      // deu certo ou não, a conversa sai do "lendo" (antes, uma foto que não abria deixava o "Foto…" parado)
+      if (falhou.length) setAviso(falhou.join(" "));
+      setLendo(false);
+      setEnviando(null);
+      if (foto.current) foto.current.value = "";
+      router.refresh();
     });
   }
 
@@ -547,7 +557,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         <button type="button" className="anexar" onClick={() => foto.current?.click()} aria-label="Mandar foto do comprovante" disabled={pending || gravando}>
           <IconCamera />
         </button>
-        <input ref={foto} type="file" accept="image/*,application/pdf,.csv,.ofx,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => enviarFoto(e.target.files?.[0])} />
+        <input ref={foto} type="file" accept="image/*,application/pdf,.csv,.ofx,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden onChange={(e) => enviarArquivos([...(e.target.files ?? [])])} />
         <textarea
           ref={input}
           className="input"

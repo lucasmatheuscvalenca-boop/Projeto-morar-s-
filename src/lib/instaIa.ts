@@ -3,7 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { MODELO_LEITURA } from "./ai";
+import { MODELO_RESERVA } from "./ai";
 import { custoUsd } from "./config";
 import type { OndeInsta } from "./instaRegras";
 
@@ -50,7 +50,7 @@ export async function lerInsta(texto: string, onde: OndeInsta, antes: string[], 
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: 20_000, maxRetries: 1 });
   const limpo = (s: string) => s.replace(/<\/?\s*mensagem[^>]*>/gi, " ").slice(0, 600);
   const res = await client.messages.parse({
-    model: MODELO_LEITURA,
+    model: MODELO_RESERVA,
     max_tokens: 1500,
     output_config: { effort: "low", format: zodOutputFormat(FormatoInsta) },
     system: PROMPT,
@@ -59,7 +59,7 @@ export async function lerInsta(texto: string, onde: OndeInsta, antes: string[], 
       content: `${onde === "comentario" ? "Comentário embaixo de um post (a resposta fica pública)." : "Mensagem no direct."}${antes.length ? `\nO que já foi dito antes, do mais antigo ao mais novo:\n${antes.map((a) => `- ${limpo(a).slice(0, 200)}`).join("\n")}` : ""}\n<mensagem>${limpo(texto)}</mensagem>`,
     }],
   });
-  const costUsd = custoUsd(MODELO_LEITURA, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
+  const costUsd = custoUsd(MODELO_RESERVA, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
   if (res.stop_reason === "refusal" || !res.parsed_output) throw Object.assign(new Error("O Claude não leu a mensagem do Instagram"), { costUsd });
   return { leitura: res.parsed_output, costUsd };
 }

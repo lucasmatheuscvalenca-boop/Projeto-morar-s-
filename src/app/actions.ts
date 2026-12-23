@@ -7,7 +7,6 @@ import { chegadaAtiva, comecoAtivo, passosDaChegada, passosDoComeco } from "@/li
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
 import { desfazerDoCartao, estadoDosCartoes } from "@/lib/desfazerCartao";
-import { csvParaTexto, ofxParaTexto } from "@/lib/extrato";
 import { novoToken } from "@/lib/atalho";
 import { acertarCasa, anotarNaCasa, apagarDaCasa, mostrarPixNaCasa } from "@/lib/casa";
 import { lerChavePix } from "@/lib/cobrar";
@@ -1209,40 +1208,8 @@ export async function fotoConversaAction(f: FormData) {
   await exigirSessao();
   const arq = f.get("foto");
   if (!(arq instanceof File) || arq.size === 0) return conversaAction();
-  if (arq.size > 9 * 1024 * 1024) return conversaAction();
-  const buf = Buffer.from(await arq.arrayBuffer());
-  const legenda = str(f, "legenda");
-  // planilha do Excel (.xlsx): a primeira aba vira texto e passa pelo leitor de extratos
-  if (/\.xlsx$/i.test(arq.name) || /spreadsheetml/.test(arq.type)) {
-    const { xlsxParaCsv } = await import("@/lib/xlsx");
-    let csv = "";
-    try {
-      csv = xlsxParaCsv(buf);
-    } catch {
-      await runText("", { source: "app", rotulo: `Planilha (${arq.name})`, prefixo: "Não consegui abrir essa planilha. Salve como .xlsx ou CSV e mande de novo." });
-      return conversaAction();
-    }
-    await runText(csvParaTexto(csv), { source: "app", rotulo: `Planilha (${arq.name})` });
-    done();
-    return conversaAction();
-  }
-  // extrato em arquivo do banco (CSV ou OFX): vira texto e passa pelo leitor de extratos
-  if (/\.(csv|ofx|txt)$/i.test(arq.name) || /^text\//.test(arq.type) || /ofx/i.test(arq.type)) {
-    const bruto = buf.toString("utf8");
-    const ofx = /<OFX>|<STMTTRN>/i.test(bruto);
-    // a fatura do cartão (date,title,amount): cada linha é compra no cartão, não gasto da conta
-    const { pareceFaturaCsv, importarFaturaArquivo } = await import("@/lib/faturaArquivo");
-    if (!ofx && pareceFaturaCsv(bruto)) {
-      await importarFaturaArquivo(bruto, { source: "app", rotulo: "Fatura do cartão em arquivo (CSV)" });
-      done();
-      return conversaAction();
-    }
-    const texto = ofx ? ofxParaTexto(bruto) : csvParaTexto(bruto);
-    await runText(texto, { source: "app", rotulo: `Extrato em arquivo (${ofx ? "OFX" : "CSV"})` });
-    done();
-    return conversaAction();
-  }
-  await runText(legenda, { source: "app", anexo: { base64: buf.toString("base64"), mime: arq.type || "image/jpeg" }, rotulo: legenda ? `Foto do comprovante: ${legenda}` : "Foto do comprovante" });
+  const { lerArquivo } = await import("@/lib/arquivoConversa");
+  await lerArquivo({ dados: Buffer.from(await arq.arrayBuffer()), mime: arq.type, nome: arq.name, legenda: str(f, "legenda") }, { source: "app" });
   done();
   return conversaAction();
 }

@@ -37,7 +37,9 @@ export function newVerifyToken(): string {
 
 // Preço por milhão de tokens (entrada, saída) em US$
 const PRECOS: Record<string, [number, number]> = {
+  "claude-opus-5-6": [4, 20],
   "claude-opus-5-5": [4, 20],
+  "claude-sonnet-5-6": [2, 10],
   "claude-sonnet-5-5": [2, 10],
   "claude-haiku-5-5": [0.1, 0.5],
 };
@@ -51,11 +53,11 @@ export const MODELOS = [
 
 /**
  * Custo de uma chamada. O que foi guardado no cache custa 1,25x na primeira vez; o que foi lido
- * do cache custa 0,05x no Opus e no Sonnet 5.5 e 0,1x nos outros.
+ * do cache custa 0,05x no Opus e no Sonnet (5.5 e 5.6) e 0,1x nos outros.
  */
 export function custoUsd(model: string, input: number, output: number, cacheGravado = 0, cacheLido = 0): number {
   const [pi, po] = PRECOS[model] ?? PRECOS["claude-opus-5-5"];
-  const leitura = /opus-5-5|sonnet-5-5/.test(model) ? 0.05 : 0.1;
+  const leitura = /(opus|sonnet)-5-[56]/.test(model) ? 0.05 : 0.1;
   return (input * pi + cacheGravado * pi * 1.25 + cacheLido * pi * leitura + output * po) / 1_000_000;
 }
 
@@ -71,12 +73,17 @@ export interface AiState {
 
 /** Teto do Claude por pessoa, por mês, quando o administrador não escolheu outro (US$). */
 export const TETO_PESSOA_PADRAO = 1;
-/** Fotos e PDFs só o Claude lê: eles seguem até o dobro do teto, para a pessoa não ficar sem resposta cedo. */
-export const FOLGA_DO_ANEXO = 2;
+/**
+ * Fotos, PDFs e extratos só o Claude lê, e quem chega manda tudo de uma vez (3 extratos e as faturas do cartão, uns
+ * US$ 0,10 a 0,30 cada um): eles têm uma conta à parte, até 4 vezes o teto. O que eles gastam não tira as mensagens.
+ */
+export const FOLGA_DO_ANEXO = 4;
 
 export const tetoPorPessoa = (d: Doc): number => (typeof d.ai.tetoPessoaUsd === "number" && d.ai.tetoPessoaUsd >= 0 ? d.ai.tetoPessoaUsd : TETO_PESSOA_PADRAO);
 /** Quanto a pessoa já usou do Claude no mês (lido do documento do administrador). */
 export const usoDaPessoa = (d: Doc, id: string, today = todayISO()): number => d.aiUsage.porPessoa?.[monthKeyOf(today)]?.[id] ?? 0;
+/** A parte disso que foi com fotos, PDFs e extratos. */
+export const usoEmAnexos = (d: Doc, id: string, today = todayISO()): number => d.aiUsage.anexosPorPessoa?.[monthKeyOf(today)]?.[id] ?? 0;
 
 /**
  * "pessoa" é quem está mandando a mensagem, quando não é o administrador: ela tem um teto por mês.
@@ -86,7 +93,8 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo
   const key = process.env.ANTHROPIC_API_KEY || decrypt(d.secrets.anthropic);
   const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[monthKeyOf(today)] ?? 0 : d.aiUsage.totalUsd;
   const teto = tetoPorPessoa(d) * (pessoa?.anexo ? FOLGA_DO_ANEXO : 1);
-  const noTeto = Boolean(pessoa) && teto > 0 && usoDaPessoa(d, pessoa!.id, today) >= teto;
+  const usado = pessoa ? usoDaPessoa(d, pessoa.id, today) - (pessoa.anexo ? 0 : usoEmAnexos(d, pessoa.id, today)) : 0;
+  const noTeto = Boolean(pessoa) && teto > 0 && usado >= teto;
   const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : noTeto ? "teto da pessoa" : null;
   return { key, model: process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
 }

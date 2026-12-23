@@ -5,10 +5,10 @@
 // sai: agora a fatura é a soma das compras do banco. O que já estava anotado (mesmo valor, até 3 dias de diferença) não
 // entra de novo. Antes, o arquivo da fatura passava pelo leitor do extrato da conta, e cada compra do cartão virava
 // gasto da conta (contando em dobro com a fatura).
-import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, monthName, parseISO } from "./dates";
+import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
 import { cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, contaNoMes, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
 import { money, r2 } from "./money";
-import { ops } from "./repo";
+import { ops, type NewBill } from "./repo";
 import { mutate, trimTail, type Doc, type UndoOp } from "./store";
 import { bestMatch, fold } from "./text";
 
@@ -19,7 +19,12 @@ export interface CompraFatura {
   valor: number;
   /** quanto de estorno foi abatido dela */
   estorno?: number;
+  /** "parcela 3 de 10": 3 e 10 (o valor é o da parcela) */
+  parcela?: number;
+  parcelas?: number;
 }
+/** Uma linha da fatura: `valor` positivo é compra (ou juros, IOF…); crédito e pagamento também vêm positivos. */
+export interface LinhaFatura { tipo: "compra" | "credito" | "pagamento"; data: string; descricao: string; valor: number; parcela?: number; parcelas?: number }
 export interface FaturaLida {
   compras: CompraFatura[];
   pagamentos: { data: string; valor: number }[];
@@ -118,23 +123,35 @@ export function nomeDaCompra(s: string): string {
   return (t || s).slice(0, 60);
 }
 
-/** Lê o CSV da fatura: compras (com os estornos abatidos) e pagamentos. Nulo quando não é fatura. */
-export function lerFaturaCsv(csv: string): FaturaLida | null {
+/** As linhas do CSV da fatura. Nulo quando não é fatura. */
+export function linhasDaFaturaCsv(csv: string): LinhaFatura[] | null {
   const cab = cabecalho(csv);
   if (!cab) return null;
-  const linhas = csv.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1).filter((l) => l.trim());
-  const compras: (CompraFatura & { loja: string; ordem: number })[] = [];
-  const creditos: { data: string; descricao: string; valor: number }[] = [];
-  const pagamentos: { data: string; valor: number }[] = [];
-  linhas.forEach((l, ordem) => {
+  return csv.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1).filter((l) => l.trim()).flatMap((l): LinhaFatura[] => {
     const cs = colunas(l, cab.sep);
     const data = dataDaLinha(cs[cab.data] ?? "");
     const valor = valorDaFatura(cs[cab.valor] ?? "");
     const descricao = (cs[cab.desc] ?? "").trim();
-    if (!data || valor == null || Math.abs(valor) < 0.005 || !descricao) return;
-    if (valor < 0 && PAGAMENTO.test(fold(descricao))) pagamentos.push({ data, valor: -valor });
-    else if (valor < 0) creditos.push({ data, descricao, valor: -valor });
-    else compras.push({ data, descricao, valor, loja: loja(descricao), ordem });
+    if (!data || valor == null || Math.abs(valor) < 0.005 || !descricao) return [];
+    return [{ tipo: valor > 0 ? "compra" : PAGAMENTO.test(fold(descricao)) ? "pagamento" : "credito", data, descricao, valor: Math.abs(valor) }];
+  });
+}
+
+/** Lê o CSV da fatura: compras (com os estornos abatidos) e pagamentos. Nulo quando não é fatura. */
+export function lerFaturaCsv(csv: string): FaturaLida | null {
+  const linhas = linhasDaFaturaCsv(csv);
+  return linhas && montarFatura(linhas);
+}
+
+/** Junta as linhas: cada estorno abate a compra da mesma loja, e os pagamentos ficam à parte. */
+export function montarFatura(linhas: LinhaFatura[]): FaturaLida {
+  const compras: (CompraFatura & { loja: string; ordem: number })[] = [];
+  const creditos: { data: string; descricao: string; valor: number }[] = [];
+  const pagamentos: { data: string; valor: number }[] = [];
+  linhas.forEach(({ tipo, data, descricao, valor, parcela, parcelas }, ordem) => {
+    if (tipo === "pagamento") pagamentos.push({ data, valor });
+    else if (tipo === "credito") creditos.push({ data, descricao, valor });
+    else compras.push({ data, descricao, valor, ...(parcela && parcelas ? { parcela, parcelas } : {}), loja: loja(descricao), ordem });
   });
   // o estorno abate a compra da mesma loja: a do mesmo dia, senão a mais perto antes dele, senão qualquer uma (a maior)
   const estornosSoltos: FaturaLida["estornosSoltos"] = [];
@@ -185,6 +202,8 @@ export interface ResultadoFatura {
   trocadas: { conta: string; de: number; para: number }[];
   estornos: number;
   estornosSoltos: FaturaLida["estornosSoltos"];
+  /** a parte do total impresso que as linhas lidas não explicam */
+  outras: number;
   /** o total que a pessoa tinha dito e saiu */
   informadoAntes: number | null;
   /** adiantado desta fatura (pagamentos depois do vencimento da anterior) */
@@ -202,28 +221,70 @@ export interface ResultadoFatura {
   totalAnterior: number;
 }
 
+/** O que a fatura em PDF diz e o CSV não: de que mês e de que cartão ela é, e o total impresso (faturaLida.ts). */
+export interface FaturaConhecida {
+  mes: string;
+  cartaoId: string;
+  /** o total impresso: o que as linhas não explicam entra como "Outras compras no cartão" */
+  total?: number;
+  /** quanto desta fatura já foi adiantado (os outros pagamentos foram da anterior) */
+  adiantado: number;
+  /** o que já mudou nesta mesma leva (o cartão cadastrado): um desfazer só */
+  undo: UndoOp[];
+}
+
+/** O nome da linha com a parte da fatura que não veio compra a compra. */
+export const OUTRAS_COMPRAS = "Outras compras no cartão";
+
+/** A parcelada no app: de quantas ela é ao todo e o número da parcela que cai no mês k. */
+const serie = (b: Bill, primeira: string, k: string) => ({ total: (b.parcelaDe ?? 1) - 1 + Math.round(b.parcelas ?? 1), numero: (b.parcelaDe ?? 1) + monthDiff(primeira, k) });
+
+/**
+ * A parcela 3/10 da fatura do mês `k` já está no app? Diz a compra (e se ela começa depois: a fatura mais nova chegou
+ * primeiro, com a 4/10). `usadas`: duas compras iguais são duas.
+ */
+export function acharParcelada(d: Pick<Doc, "bills">, cartoes: CartaoCfg[], cartaoId: string, k: string, c: CompraFatura, usadas: Set<number>): { b: Bill; antes: boolean } | null {
+  const perto = d.bills.flatMap((b) => {
+    if (!b.noCartao || usadas.has(b.id) || cartaoDaCompra(b, cartoes) !== cartaoId) return [];
+    const n = Math.max(1, Math.round(b.parcelas ?? 1));
+    if (n < 2 && !b.parcelaDe) return [];
+    const f = faturaDaCompra(b, cartoes);
+    if (!f) return [];
+    const s = serie(b, f.primeira, k);
+    if (s.total !== c.parcelas || Math.abs(b.valor / n - c.valor) > Math.max(1, c.valor * 0.06)) return [];
+    // a anotada à mão pode ter começado um mês antes ou depois do que o banco pôs
+    const folga = b.origem === "fatura" ? 0 : 1;
+    if (Math.abs(s.numero - c.parcela!) > folga || s.numero > s.total) return [];
+    return [{ b, antes: s.numero < (b.parcelaDe ?? 1), nome: mesmoNome(b.conta, c.descricao), exata: s.numero === c.parcela }];
+  });
+  const par = perto.filter((p) => p.nome).sort((x, y) => Number(y.exata) - Number(x.exata))[0] ?? (perto.length === 1 && perto[0].b.origem !== "fatura" ? perto[0] : undefined);
+  if (!par) return null;
+  usadas.add(par.b.id);
+  return { b: par.b, antes: par.antes };
+}
+
 /**
  * Põe a fatura lida no app, no cartão (o único, ou o do banco do arquivo). Devolve o resumo e o desfazer.
  * Nulo quando não há cartão cadastrado ou o arquivo não tem compras.
  */
-export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = "Nubank"): { r: ResultadoFatura; undo: UndoOp[] } | null {
+export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = "Nubank", conhecida?: FaturaConhecida): { r: ResultadoFatura; undo: UndoOp[] } | null {
   const cartoes = listaCartoes(d.settings);
-  if (!cartoes.length || !lida.compras.length) return null;
-  const cart = cartoes.length === 1 ? cartoes[0] : bestMatch(banco, cartoes, (c) => c.nome) ?? cartoes[0];
+  if (!cartoes.length || (!lida.compras.length && !conhecida?.total)) return null;
+  const cart = (conhecida && cartoes.find((c) => c.id === conhecida.cartaoId)) ?? (cartoes.length === 1 ? cartoes[0] : bestMatch(banco, cartoes, (c) => c.nome) ?? cartoes[0]);
   const datas = lida.compras.map((c) => c.data).sort();
-  const mes = mesDaFatura(datas[datas.length - 1], cart);
+  const mes = conhecida?.mes ?? mesDaFatura(datas[datas.length - 1], cart);
   const chave = chaveFaturaPaga(mes, cart.id);
   const venceEm = (k: string) => {
     const { y, m } = parseISO(`${k}-01`);
     return isoDate(y, m, Math.min(cart.vencimento, daysInMonth(y, m)));
   };
-  const undo: UndoOp[] = [];
+  const undo: UndoOp[] = [...(conhecida?.undo ?? [])];
   const doCartao = (b: Bill) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id;
   // o total dito antes: a marca e a linha "Outras compras no cartão" desta fatura, ou a "Compras no cartão até agora" do
   // cadastro do cartão ("meu cartão fecha dia 5, vence dia 12, fatura 900") que caiu nela
   const naFatura = (b: Bill) => (faturasDoCartao([b], cart).has(mes));
   const linhasInformadas = d.bills.filter(
-    (b) => doCartao(b) && !b.faturaDoBanco && (b.ajusteFatura === mes || (!b.ajusteFatura && b.conta === TOTAL_DO_CADASTRO && naFatura(b))),
+    (b) => doCartao(b) && (b.ajusteFatura === mes || (!b.faturaDoBanco && !b.ajusteFatura && b.conta === TOTAL_DO_CADASTRO && naFatura(b))),
   );
   const informadoAntes = d.faturasInformadas?.[chave]?.valor ?? (linhasInformadas.length ? r2(linhasInformadas.reduce((s, b) => s + b.valor, 0)) : null);
   for (const b of linhasInformadas) undo.push(...ops.deleteBill(d, b.id));
@@ -231,8 +292,9 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   // as compras desta fatura que já estavam no app
   const ids = new Set((faturasDoCartao(d.bills.filter((b) => doCartao(b) && !b.ajusteFatura), cart).get(mes) ?? []).map((i) => i.billId));
   // e as do mesmo período que, pelo fechamento do app, caíram numa fatura vizinha ainda aberta: o banco diz que são desta
-  const de = addDays(datas[0], -3);
-  const ate = addDays(datas[datas.length - 1], 3);
+  const semParcela = lida.compras.filter((c) => !c.parcelas).map((c) => c.data).sort();
+  const de = addDays((semParcela.length ? semParcela : datas)[0] ?? `${mes}-01`, -3);
+  const ate = addDays(datas[datas.length - 1] ?? `${mes}-01`, 3);
   const vizinha = (b: Bill) => {
     if (ids.has(b.id) || b.ajusteFatura || b.faturaDoBanco || !doCartao(b)) return false;
     const x = dataDe(b);
@@ -248,7 +310,26 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   const trocadas: ResultadoFatura["trocadas"] = [];
   // primeiro as iguais (mesmo valor), em todas as compras; depois as parecidas, para a parecida não tomar o par de uma igual
   const pares = new Map<CompraFatura, (typeof anotadas)[number]>();
+  // a mesma fatura já tinha sido lida como se fosse o extrato da conta (até 23/12 o PDF da fatura não tinha caminho
+  // próprio): a compra que entrou como gasto da conta sai, porque agora entra no cartão
+  if (conhecida) {
+    for (const c of lida.compras) {
+      const daConta = d.bills.find((b) => b.origem === "extrato" && !b.noCartao && b.dia != null && b.month === c.data.slice(0, 7) && b.dia === Number(c.data.slice(8, 10)) &&
+        Math.abs(b.valor - r2(c.valor + (c.estorno ?? 0))) < 0.01 && mesmoNome(b.conta, c.descricao));
+      if (daConta) undo.push(...ops.deleteBill(d, daConta.id));
+    }
+  }
+  // "parcela 3 de 10": a compra que já está em 10x no app; senão entra com as que faltam (a 3 nesta fatura, a 4 na
+  // próxima…), no lugar da parcela que a pessoa tenha anotado sozinha
+  const usadas = new Set<number>();
+  const naSerie = new Map<CompraFatura, { b: Bill; antes: boolean }>();
   for (const c of lida.compras) {
+    if (!c.parcelas) continue;
+    const ja = acharParcelada(d, cartoes, cart.id, mes, c, usadas);
+    if (ja) naSerie.set(c, ja);
+  }
+  for (const c of lida.compras) {
+    if (c.parcelas) continue;
     const par = anotadas
       .filter((a) => !a.usada && Math.abs(a.b.valor - c.valor) < 0.01 && dias(a.data, c.data) <= 3)
       .sort((x, y) => dias(x.data, c.data) - dias(y.data, c.data))[0];
@@ -276,6 +357,23 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
     return Boolean(par);
   };
   for (const c of lida.compras) {
+    if (c.parcelas) {
+      const ja = naSerie.get(c);
+      if (ja) {
+        // a fatura mais nova chegou antes, com a parcela 4: a compra passa a começar nesta, na 3
+        if (ja.antes) undo.push(...ops.updateBill(d, ja.b.id, { faturaDoBanco: mes, parcelaDe: c.parcela, parcelas: c.parcelas - c.parcela! + 1, valor: r2(ja.b.valor + c.valor) }));
+        jaEstavam.push(c);
+        continue;
+      }
+      const sozinha = anotadas.find((a) => !a.usada && Math.abs(a.b.valor - c.valor) < 0.01 && (dias(a.data, c.data) <= 3 || mesmoNome(a.b.conta, c.descricao)));
+      if (sozinha) {
+        sozinha.usada = true;
+        undo.push(...ops.deleteBill(d, sozinha.b.id));
+      }
+      undo.push(...ops.addBill(d, { ...compraParcelada(c, c.parcela!, mes, cart, banco), ...(sozinha?.b.categoria ? { categoria: sozinha.b.categoria } : {}) }));
+      (sozinha ? jaEstavam : lancadas).push(c);
+      continue;
+    }
     if (!pares.has(c) && jaParcelada(c)) {
       jaEstavam.push(c);
       continue;
@@ -307,7 +405,18 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   }
   const soNoApp = anotadas.filter((a) => !a.usada && !a.vizinha).map((a) => ({ conta: a.b.conta, valor: a.b.valor, data: a.data }));
   ops.ensureMonth(d, mes);
-  const total = r2((faturasDoCartao(d.bills.filter(doCartao), cart).get(mes) ?? []).reduce((s, i) => s + i.valor, 0));
+  const somaDaFatura = () => r2((faturasDoCartao(d.bills.filter(doCartao), cart).get(mes) ?? []).reduce((s, i) => s + i.valor, 0));
+  // o que o total impresso tem e as linhas não (uma página que faltou, o que ficou da fatura anterior): uma linha só
+  const somaLida = r2(lida.compras.reduce((s, c) => s + c.valor, 0));
+  const outras = conhecida?.total ? r2(conhecida.total + conhecida.adiantado - somaLida) : 0;
+  if (outras > 1) {
+    const { d: dia } = parseISO(datas[datas.length - 1] ?? `${mes}-01`);
+    undo.push(...ops.addBill(d, {
+      month: monthKeyOf(datas[datas.length - 1] ?? `${mes}-01`), conta: OUTRAS_COMPRAS, tipo: "Variável", dia, valor: outras, pago: true, noCartao: true,
+      forma: "credito", categoria: "Fatura do cartão", origem: "fatura", banco, faturaDoBanco: mes, ajusteFatura: mes, ...(cart.id !== "principal" ? { cartaoId: cart.id } : {}),
+    }));
+  }
+  const total = somaDaFatura();
   // a conta fixa que prevê a fatura deste cartão ("Fatura Nubank 900") passa a ser a do banco naquele mês: a fatura de
   // verdade chegou, então a previsão não soma mais nada além dela
   for (const r of d.recurring) {
@@ -325,9 +434,9 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   const totalAnterior =
     d.faturasInformadas?.[chaveAnterior]?.valor ?? r2((faturasDoCartao(d.bills.filter(doCartao), cart).get(mesAnterior) ?? []).reduce((s, i) => s + i.valor, 0));
   let faltaAnterior = totalAnterior > 0.004 ? totalAnterior : Infinity;
-  let adiantado = 0;
-  let pagoAnterior = 0;
-  for (const p of lida.pagamentos) {
+  let adiantado = conhecida?.adiantado ?? 0;
+  let pagoAnterior = conhecida ? r2(lida.pagamentos.reduce((s, p) => s + p.valor, 0) - adiantado) : 0;
+  if (!conhecida) for (const p of lida.pagamentos) {
     if (p.data <= venceAnterior && faltaAnterior > 0.5) {
       pagoAnterior += p.valor;
       faltaAnterior -= p.valor;
@@ -338,16 +447,29 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   if (adiantado > 0.004 && !d.faturasPagas?.[chave] && adiantado > (d.faturasParciais?.[chave] ?? 0) + 0.004) {
     undo.push(...ops.setFaturaParcial(d, chave, Math.min(adiantado, total)));
   }
-  const foraDoFechamento = lida.compras.filter((c) => mesDaFatura(c.data, cart) !== mes).length;
+  const foraDoFechamento = conhecida ? 0 : lida.compras.filter((c) => mesDaFatura(c.data, cart) !== mes).length;
   if (undo.length) ops.log(d, source, `Fatura de ${mes} do arquivo do banco: ${lancadas.length} ${lancadas.length === 1 ? "compra" : "compras"}`, undo);
   return {
     r: {
       cartao: cart, mes, vence: venceEm(mes), total, lancadas, jaEstavam, soNoApp, trocadas,
       estornos: r2([...lida.compras, ...lida.devolvidas].reduce((s, c) => s + (c.estorno ?? 0), 0)), estornosSoltos: lida.estornosSoltos,
+      outras: outras > 1 ? outras : 0,
       informadoAntes, adiantado: d.faturasPagas?.[chave] ? 0 : Math.max(adiantado, d.faturasParciais?.[chave] ?? 0), pagoAnterior, foraDoFechamento,
       paga: Boolean(d.faturasPagas?.[chave]), mesAnterior, anteriorPaga: Boolean(d.faturasPagas?.[chaveAnterior]), venceAnterior, totalAnterior,
     },
     undo,
+  };
+}
+
+/** A compra parcelada a partir da parcela `de`, na fatura do mês `mes`: o valor é o das parcelas que faltam. */
+export function compraParcelada(c: CompraFatura, de: number, mes: string, cart: CartaoCfg, banco?: string): NewBill {
+  const n = c.parcelas! - de + 1;
+  // o banco às vezes imprime o dia da compra, de meses atrás: aqui ela fica no começo desta fatura
+  const comeco = inicioDaFatura(mes, cart);
+  const data = c.data && c.data >= addMonths(mes, -2) ? c.data : comeco;
+  return {
+    month: monthKeyOf(data), conta: nomeDaCompra(c.descricao), tipo: "Variável", dia: parseISO(data).d, valor: r2(c.valor * n), pago: true, noCartao: true,
+    forma: "credito", origem: "fatura", faturaDoBanco: mes, parcelas: n, parcelaDe: de, ...(banco ? { banco } : {}), ...(cart.id !== "principal" ? { cartaoId: cart.id } : {}),
   };
 }
 

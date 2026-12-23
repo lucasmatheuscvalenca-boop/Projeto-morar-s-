@@ -347,7 +347,7 @@ export interface Doc {
   secrets: Record<string, string>;
   whatsapp: WhatsappConfig;
   ai: AiConfig;
-  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[]; /** uso de cada pessoa, por mês (AAAA-MM -> id -> US$); guarda os 3 últimos meses */ porPessoa?: Record<string, Record<string, number>> };
+  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[]; /** uso de cada pessoa, por mês (AAAA-MM -> id -> US$); guarda os 3 últimos meses */ porPessoa?: Record<string, Record<string, number>>; /** a parte disso que foi com fotos, PDFs e extratos (conta à parte no teto) */ anexosPorPessoa?: Record<string, Record<string, number>> };
   theme?: string;
   /** Metas do Plano (ex.: morar só). */
   metas: Meta[];
@@ -507,7 +507,15 @@ export interface Doc {
    * Gastos do extrato com o mesmo valor de algo já anotado, mas com outro nome: o app pergunta se é o mesmo
    * antes de lançar ("é o mesmo", "lança" ou "lança o 2").
    */
-  duvidasExtrato?: { em: string; banco?: string; itens: { n: number; data: string; descricao: string; valor: number; categoria?: string; anotado: string; diaAnotado: number | null }[] };
+  duvidasExtrato?: { em: string; banco?: string; itens: { n: number; data: string; descricao: string; valor: number; categoria?: string; anotado: string; diaAnotado: number | null; banco?: string }[] };
+  /** O cartão que o app achou na fatura e perguntou se é aquele mesmo ("é esse mesmo", "é o Ultravioleta", "é o Inter Black"). */
+  confirmaCartao?: { em: string; id: string };
+  /** A fatura (ou as faturas) que chegou sem dizer o vencimento, de quem não tem o cartão no app: espera "vence dia 10". */
+  faturaPendente?: { em: string; faturas: import("./ai").FaturaDoClaude[] };
+  /** Os pagamentos de fatura que as próprias faturas mostram: marcam a fatura anterior como paga, em qualquer ordem que cheguem. */
+  pagamentosFatura?: { cartao: string; data: string; valor: number }[];
+  /** Quando o app avisou "recebi, estou lendo" pela última vez (vários arquivos seguidos avisam uma vez só). */
+  lendoDesde?: string;
   /** O que o app leu dos extratos enviados na conversa (para achar o que se repete todo mês). */
   extrato?: ExtratoLido;
   /** Só no documento do administrador: o CDI do Banco Central (ao ano, 0,1365) e o dia, para a conta do consultor. */

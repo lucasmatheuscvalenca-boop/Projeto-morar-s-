@@ -31,16 +31,22 @@ test("teto do Claude por pessoa: conta por pessoa e por mês, sem mexer com o ad
 
   await comUsuario(ana, () => recordUsage(0.5, hoje));
   d = await readDocDe(ADMIN);
-  // passou do teto: mensagem de texto vai para o leitor próprio; foto ainda é lida (até o dobro)
+  // passou do teto: mensagem de texto vai para o leitor próprio; foto e extrato ainda são lidos (até quatro vezes o teto)
   assert.equal(aiState(d, hoje, { id: ana }).motivo, "teto da pessoa");
   assert.equal(aiState(d, hoje, { id: ana, anexo: true }).ligado, true);
   // as outras pessoas e o administrador seguem normais
   assert.equal(aiState(d, hoje, { id: bia }).ligado, true);
   assert.equal(aiState(d, hoje).ligado, true);
 
-  await comUsuario(ana, () => recordUsage(1, hoje));
+  await comUsuario(ana, () => recordUsage(3, hoje));
   d = await readDocDe(ADMIN);
   assert.equal(aiState(d, hoje, { id: ana, anexo: true }).motivo, "teto da pessoa");
+  // os extratos e as faturas do começo não gastam as mensagens do mês: contam à parte
+  await comUsuario(bia, () => recordUsage(2.5, hoje, true));
+  d = await readDocDe(ADMIN);
+  assert.equal(usoDaPessoa(d, bia, hoje), 2.5);
+  assert.equal(aiState(d, hoje, { id: bia }).ligado, true);
+  assert.equal(aiState(d, hoje, { id: bia, anexo: true }).ligado, true);
   // mês novo: a conta dela zera
   assert.equal(aiState(d, "2027-01-01", { id: ana }).ligado, true);
 

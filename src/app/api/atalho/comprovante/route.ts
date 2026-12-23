@@ -6,7 +6,7 @@ import { comUsuario, mutate } from "@/lib/store";
 import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const texto = (t: string, status = 200) => new NextResponse(t, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 

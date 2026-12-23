@@ -138,6 +138,9 @@ export interface Bill {
   /** Compra no cartão que veio do arquivo da fatura do banco: a fatura (AAAA-MM) em que o banco pôs a compra. Vale
    *  mais que o dia de fechamento do app (o banco é quem sabe), e entra mesmo antes de `desde`. */
   faturaDoBanco?: string;
+  /** Compra parcelada que chegou pela fatura no meio do caminho ("parcela 3 de 10"): 3. As de antes foram pagas fora do
+   *  app: `valor` e `parcelas` são só do que falta, a partir da fatura em que ela entrou. */
+  parcelaDe?: number;
 }
 
 export interface MonthRow {
@@ -750,11 +753,12 @@ export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig, regras?: Regra
     const n = Math.max(1, Math.min(48, Math.round(b.parcelas ?? 1)));
     const base = Math.floor((b.valor / n) * 100) / 100;
     const primeira = b.faturaDoBanco ?? mesDaFatura(data, cfg);
+    const p1 = b.parcelaDe ?? 1;
     for (let i = 0; i < n; i++) {
       const valor = i === n - 1 ? r2(b.valor - base * (n - 1)) : base;
       const k = addMonths(primeira, i);
       const xs = out.get(k) ?? [];
-      xs.push({ conta: b.conta, valor, parcela: n > 1 ? `${i + 1}/${n}` : null, data, cat: b.categoria || categorizarCom(b.conta, regras), billId: b.id });
+      xs.push({ conta: b.conta, valor, parcela: n > 1 || p1 > 1 ? `${i + p1}/${n + p1 - 1}` : null, data, cat: b.categoria || categorizarCom(b.conta, regras), billId: b.id });
       out.set(k, xs);
     }
   }

@@ -83,8 +83,14 @@ const Extrato = z.object({
   })),
   resumo_meses: z.array(ResumoMes),
 });
-/** Fotos e extratos: o Sonnet lê bem e responde mais rápido (aprovado na auditoria). */
-export const MODELO_LEITURA = "claude-sonnet-5-5";
+/** Fotos, PDFs, extratos e faturas: o Opus 5.6 lê (pedido do Lucas em 23/12). */
+export const MODELO_LEITURA = "claude-opus-5-6";
+/** Se a leitura do Opus falhar (demora, sobrecarga, resposta incompleta), o Sonnet tenta no tempo que sobra. */
+export const MODELO_RESERVA = "claude-sonnet-5-5";
+/** A leitura inteira cabe nos 300 segundos da Vercel, com folga para baixar o arquivo e gravar o resultado. */
+const PRAZO_LEITURA_MS = 260_000;
+/** O tempo da primeira tentativa: um extrato de um mês cheio, lançamento por lançamento, leva mais de um minuto. */
+const PRAZO_PRIMEIRA_MS = 160_000;
 /**
  * Foto ou PDF: um comprovante (ações) ou um extrato (grupos).
  * A API aceita no máximo 16 campos que podem ser null num formato de resposta, e as ações já usam 16. Por isso o
@@ -101,10 +107,35 @@ const ExtratoAnexo = z.object({
   })),
   resumo_meses: z.array(ResumoMes),
 });
-const SaidaAnexo = z.object({ acoes: z.array(Acao), extrato: z.array(ExtratoAnexo) });
+/** A fatura do cartão (PDF, print ou planilha), linha a linha. Sem nenhum campo null, pelo limite da API. */
+const FaturaAnexo = z.object({
+  banco: z.string(),
+  /** o modelo do cartão, se está escrito ("Ultravioleta", "Platinum", "Black") */
+  modelo: z.string(),
+  bandeira: z.enum(["mastercard", "visa", "elo", "amex", "outra"]),
+  /** os 4 últimos números do cartão principal */
+  final: z.string(),
+  vencimento: z.string(),
+  fechamento: z.string(),
+  /** o total a pagar desta fatura, como está impresso */
+  total: z.number(),
+  limite: z.number(),
+  linhas: z.array(z.object({
+    tipo: z.enum(["compra", "encargo", "credito", "pagamento"]),
+    data: z.string(), descricao: z.string(), valor: z.number(), parcela_atual: z.number(), parcelas_total: z.number(),
+  })),
+});
+const SaidaAnexo = z.object({ acoes: z.array(Acao), extrato: z.array(ExtratoAnexo), fatura: z.array(FaturaAnexo) });
+/** O extrato colado (ou em CSV, OFX e planilha): pode ser também a fatura do cartão nesse formato. */
+const SaidaTexto = z.object({ extrato: Extrato, fatura: z.array(FaturaAnexo) });
 /** O extrato lido da foto ou do PDF no mesmo formato do extrato colado em texto. */
-function extratoDoAnexo(e: z.infer<typeof ExtratoAnexo> | undefined): z.infer<typeof Extrato> | null {
-  if (!e) return null;
+function extratoDoAnexo(lista: z.infer<typeof ExtratoAnexo>[] | undefined): z.infer<typeof Extrato> | null {
+  if (!lista?.length) return null;
+  // o pedido é um item só; se vierem dois (um por mês, por exemplo), valem os dois
+  const e = {
+    banco: lista.find((x) => x.banco.trim())?.banco ?? "", grupos: lista.flatMap((x) => x.grupos),
+    lancamentos_do_mes: lista.flatMap((x) => x.lancamentos_do_mes ?? []), resumo_meses: lista.flatMap((x) => x.resumo_meses ?? []),
+  };
   return {
     banco: e.banco.trim() || null,
     grupos: e.grupos.map((g) => ({ ...g, parcela_atual: g.parcela_atual > 0 ? g.parcela_atual : null, parcelas_total: g.parcelas_total > 0 ? g.parcelas_total : null })),
@@ -132,7 +163,7 @@ const Pergunta = z.object({
   corte_por_cento: z.number(),
   fim_de_semana: z.boolean(),
 });
-export const FORMATOS = { Saida, SaidaAnexo, Extrato, Pergunta };
+export const FORMATOS = { Saida, SaidaAnexo, SaidaTexto, Extrato, Pergunta };
 
 const COMO_LER_EXTRATO =
   "Um EXTRATO (do banco ou da conta, com vários lançamentos de dias ou meses diferentes) serve para achar o que se repete todo mês. " +
@@ -159,6 +190,21 @@ const COMO_LER_EXTRATO =
   "Pix ou transferência recebida de outra pessoa ou empresa), fatura_cartao (pagamento da fatura do cartão) e pix_pessoa (Pix, TED ou transferência " +
   "enviada para outra PESSOA); nessas três a categoria é \"sem_categoria\". Dinheiro entre contas da própria pessoa, aplicações e resgates " +
   "ficam de fora do resumo_meses. Um item para cada combinação de mês, classe e categoria.";
+
+const COMO_LER_FATURA =
+  "Uma FATURA DO CARTÃO DE CRÉDITO (tem vencimento, total da fatura ou pagamento mínimo, limite e a lista de compras no cartão; o arquivo ou o print pode ser " +
+  "da fatura fechada ou da que está aberta) NÃO é extrato da conta: as compras dela não saíram da conta. Devolva em fatura um item com: " +
+  "\"banco\" (quem emite o cartão: Nubank, Itaú, Inter, C6, Bradesco, Santander, Banco do Brasil, Caixa, PicPay, Mercado Pago, XP…), \"modelo\" (o nome do cartão, só se estiver " +
+  "escrito: Ultravioleta, Platinum, Gold, Black, Click, SX…; senão \"\"), \"bandeira\" (outra quando não aparece), \"final\" (os 4 últimos números do cartão " +
+  "principal, senão \"\"), \"vencimento\" e \"fechamento\" (AAAA-MM-DD; \"\" quando não aparece; o fechamento é o dia em que ESTA fatura fechou, também chamado de corte ou emissão; num período \"03 NOV a 03 DEZ\", é a segunda data; nunca é o fechamento da PRÓXIMA fatura), " +
+  "\"total\" (o total a pagar desta fatura, como está impresso; 0 se não aparece) e \"limite\" (o limite total do cartão; 0 se não aparece). " +
+  "Em linhas, UMA linha para CADA lançamento desta fatura, na ordem do arquivo, de todas as páginas e de todos os cartões dela (titular, adicional e virtual), sem juntar, sem somar e sem pular nenhum: " +
+  "compra (inclusive cada parcela cobrada nesta fatura), encargo (juros, IOF, multa, anuidade, seguro, saque, saldo da fatura anterior que ficou sem pagar), " +
+  "credito (estorno, desconto, cashback, crédito de compra devolvida) e pagamento (o pagamento da fatura anterior ou um adiantamento). Em cada uma: \"data\" (AAAA-MM-DD, com o ano certo: " +
+  "sem ano escrito, é a data mais recente que não passa do vencimento), \"descricao\" (o nome da loja como está, sem o número da parcela, sem o final do cartão e sem a cotação da moeda), \"valor\" (positivo, em reais; em compra em outra moeda, o valor já convertido) e, " +
+  "quando for parcela (\"03/10\", \"Parcela 3 de 10\"), parcela_atual 3 e parcelas_total 10; senão 0 e 0. " +
+  "NÃO ponha em linhas: total, subtotal, saldo, limite, valor de pagamento mínimo, simulação de parcelamento da fatura, e o quadro de compras parceladas das PRÓXIMAS faturas. " +
+  "Confira: compras mais encargos menos créditos dá o total da fatura (o pagamento da fatura anterior não entra nessa conta). ";
 
 /** Grupos do extrato no formato do app. */
 function gruposDoExtrato(g: z.infer<typeof Extrato>["grupos"]) {
@@ -195,21 +241,161 @@ function lancamentosDoExtrato(l: z.infer<typeof Extrato>["lancamentos_do_mes"]) 
     .map((x) => ({ data: x.data, descricao: x.descricao.trim().slice(0, 60), valor: Math.round(Math.abs(x.valor) * 100) / 100, entrada: x.entrada || x.tipo === "entrada", tipo: x.tipo, categoria: x.categoria ?? undefined }));
 }
 
-/** Extrato colado em texto: os grupos (o que se repete) e os lançamentos do mês. */
-export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; model: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; resumo: ParcelaRetrato[]; banco: string | null; costUsd: number }> {
-  // cabe nos 60 segundos da Vercel, com folga para gravar o resultado
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 50_000, maxRetries: 0 });
-  const res = await client.messages.parse({
-    model: opts.model,
-    max_tokens: 8000,
-    output_config: { effort: "low", format: zodOutputFormat(Extrato) },
-    system: `Você lê extratos em português do Brasil colados num app de controle financeiro pessoal. Hoje é ${today}. ${COMO_LER_EXTRATO}`,
-    messages: [{ role: "user", content: texto.slice(0, 60000) }],
-  });
-  const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0);
-  if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
-  return { grupos: gruposDoExtrato(res.parsed_output.grupos), lancamentos: lancamentosDoExtrato(res.parsed_output.lancamentos_do_mes), resumo: resumoDoExtrato(res.parsed_output.resumo_meses), banco: res.parsed_output.banco?.trim() || null, costUsd };
+/** Uma linha da fatura lida: compra e encargo somam, crédito desconta, pagamento é da fatura anterior ou adiantado. */
+export interface LinhaFaturaLida { tipo: "compra" | "encargo" | "credito" | "pagamento"; data: string; descricao: string; valor: number; parcela?: number; parcelas?: number }
+/** A fatura como o Claude leu. O que não apareceu no arquivo fica de fora. */
+export interface FaturaDoClaude { banco?: string; modelo?: string; bandeira?: string; final?: string; vencimento?: string; fechamento?: string; total?: number; limite?: number; linhas: LinhaFaturaLida[] }
+
+const DATA_ISO = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const centavos = (n: number) => Math.round(Math.abs(n) * 100) / 100;
+function faturasLidas(fs: z.infer<typeof FaturaAnexo>[] | undefined): FaturaDoClaude[] {
+  return (fs ?? [])
+    .map((f) => {
+      const final = f.final.replace(/\D/g, "").slice(-4);
+      return {
+        ...(f.banco.trim() ? { banco: nomeBanco(f.banco) } : {}),
+        ...(f.modelo.trim() ? { modelo: f.modelo.trim().slice(0, 30) } : {}),
+        ...(f.bandeira !== "outra" ? { bandeira: f.bandeira } : {}),
+        ...(final.length === 4 ? { final } : {}),
+        ...(DATA_ISO.test(f.vencimento) ? { vencimento: f.vencimento } : {}),
+        ...(DATA_ISO.test(f.fechamento) ? { fechamento: f.fechamento } : {}),
+        ...(Number.isFinite(f.total) && f.total > 0 ? { total: centavos(f.total) } : {}),
+        ...(Number.isFinite(f.limite) && f.limite > 0 ? { limite: centavos(f.limite) } : {}),
+        linhas: f.linhas
+          .filter((l) => Number.isFinite(l.valor) && centavos(l.valor) > 0 && l.descricao.trim())
+          .map((l) => ({
+            tipo: l.tipo, data: DATA_ISO.test(l.data) ? l.data : "", descricao: l.descricao.trim().slice(0, 80), valor: centavos(l.valor),
+            ...(l.parcelas_total >= 2 && l.parcela_atual >= 1 && l.parcela_atual <= l.parcelas_total ? { parcela: Math.round(l.parcela_atual), parcelas: Math.min(48, Math.round(l.parcelas_total)) } : {}),
+          })),
+      };
+    })
+    .filter((f) => f.linhas.some((l) => l.tipo === "compra" || l.tipo === "encargo") || (f.total ?? 0) > 0);
 }
+/**
+ * Compras mais encargos menos créditos: tem que dar o total impresso. Quando dá mais, a diferença pode ser o que já foi
+ * adiantado desta fatura (alguns bancos já descontam): vale se bate com um pagamento, ou com a soma de alguns.
+ */
+export function contaDaFatura(f: FaturaDoClaude): { soma: number; diferenca: number; adiantado: number } {
+  const cent = (n: number) => Math.round(n * 100) / 100;
+  const de = (t: LinhaFaturaLida["tipo"][]) => f.linhas.filter((l) => t.includes(l.tipo)).reduce((s, l) => s + l.valor, 0);
+  const soma = cent(de(["compra", "encargo"]) - de(["credito"]));
+  if (!f.total) return { soma, diferenca: 0, adiantado: 0 };
+  const falta = cent(soma - f.total);
+  if (falta > 1) {
+    const pagos = f.linhas.filter((l) => l.tipo === "pagamento").map((l) => l.valor).slice(0, 10);
+    for (let i = 1; i < 1 << pagos.length; i++) {
+      const p = cent(pagos.reduce((s, v, k) => s + (i & (1 << k) ? v : 0), 0));
+      if (Math.abs(p - falta) <= 1) return { soma, diferenca: 0, adiantado: p };
+    }
+  }
+  return { soma, diferenca: -falta || 0, adiantado: 0 };
+}
+/** A soma não bateu com o total impresso: o que dizer para a segunda leitura (nulo quando bate). */
+function faturaNaoBate(fs: FaturaDoClaude[]): { frase: string; erro: number } | null {
+  const ruins = fs.map((f) => ({ f, ...contaDaFatura(f) })).filter((x) => x.f.total && Math.abs(x.diferenca) > Math.max(1, x.f.total * 0.005));
+  if (!ruins.length) return null;
+  const v = (n: number) => n.toFixed(2).replace(".", ",");
+  return {
+    erro: ruins.reduce((s, x) => s + Math.abs(x.diferenca), 0),
+    frase: `Numa primeira leitura desta fatura, as compras mais os encargos menos os créditos deram R$ ${v(ruins[0].soma)}, mas o total impresso é R$ ${v(ruins[0].f.total!)}. ` +
+      "Leia de novo com calma, página por página: veja se faltou alguma linha, se alguma entrou duas vezes, se um valor saiu errado ou se entrou o quadro das próximas faturas.",
+  };
+}
+
+const semCercas = (s: string) => s.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+/**
+ * Lê um documento (foto, PDF ou extrato em texto): primeiro o Opus; se ele demorar, estiver sobrecarregado ou devolver
+ * uma resposta incompleta, o Sonnet tenta no tempo que sobra. "conferir" diz se a leitura não fechou (a soma da fatura
+ * não bate com o total): se der tempo, lê mais uma vez e fica com a melhor das duas.
+ */
+async function lerDocumento<T>(o: {
+  apiKey: string; pedido: z.ZodType; leitura: z.ZodType<T>; system: string | Anthropic.TextBlockParam[]; content: Anthropic.ContentBlockParam[];
+  conferir?: (x: T) => { frase: string; erro: number } | null;
+}): Promise<{ dados: T; costUsd: number }> {
+  const fim = Date.now() + PRAZO_LEITURA_MS;
+  let costUsd = 0;
+  /** livre: sem o formato travado pela API (se ela recusar o formato, o pedido vai com ele escrito) */
+  const chamar = async (model: string, timeout: number, content: Anthropic.ContentBlockParam[], livre = false): Promise<T> => {
+    const formato = zodOutputFormat(o.pedido);
+    if (livre) content = [...content, { type: "text", text: `Responda só com um JSON, sem nenhum texto antes ou depois, neste formato (JSON Schema): ${JSON.stringify(formato.schema)}` }];
+    const client = new Anthropic({ apiKey: o.apiKey, timeout, maxRetries: 0 });
+    const res = await client.messages.create({
+      model,
+      max_tokens: 24_000,
+      output_config: { effort: "low", ...(livre ? {} : { format: formato }) },
+      system: o.system,
+      messages: [{ role: "user", content }],
+    });
+    costUsd += custoUsd(model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
+    if (res.stop_reason === "refusal") throw new Error("O modelo recusou o documento");
+    // cortada no meio ou fora do formato (a API responde 200 nos dois casos): não serve
+    if (res.stop_reason !== "end_turn") throw new Error(`Resposta incompleta (${res.stop_reason})`);
+    let lido: unknown;
+    try {
+      lido = JSON.parse(semCercas(res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("")));
+    } catch {
+      throw new Error("Resposta sem JSON válido");
+    }
+    const ok = o.leitura.safeParse(lido);
+    if (!ok.success) throw new Error("Resposta fora do formato");
+    return ok.data;
+  };
+  const comeco = Date.now();
+  let dados: T;
+  try {
+    dados = await chamar(MODELO_LEITURA, PRAZO_PRIMEIRA_MS, o.content);
+  } catch (e) {
+    const tipo = tipoDaFalha(e);
+    const resta = fim - Date.now();
+    // chave recusada, conta sem crédito e PDF com senha: outro modelo não resolve
+    if (tipo === "chave" || tipo === "credito" || temSenha(e) || resta < 25_000) throw Object.assign(e instanceof Error ? e : new Error(String(e)), { costUsd });
+    // para aparecer no registro do servidor (sem nada do documento)
+    console.warn(`[leitura] o ${MODELO_LEITURA} falhou (${(e as { status?: number })?.status ?? "sem código"}, ${tipo}): tentando o reserva`);
+    try {
+      return { dados: await chamar(MODELO_RESERVA, resta, o.content), costUsd };
+    } catch (e2) {
+      let ultimo = e2;
+      const sobra = fim - Date.now();
+      if ((e2 as { status?: number })?.status === 400 && !temSenha(e2) && sobra > 25_000) {
+        console.warn("[leitura] a API recusou o pedido: tentando sem o formato travado");
+        try {
+          return { dados: await chamar(MODELO_RESERVA, sobra, o.content, true), costUsd };
+        } catch (e3) {
+          ultimo = e3;
+        }
+      }
+      throw Object.assign(ultimo instanceof Error ? ultimo : new Error(String(ultimo)), { costUsd });
+    }
+  }
+  const levou = Date.now() - comeco;
+  const ruim = o.conferir?.(dados);
+  const resta = fim - Date.now();
+  if (ruim && resta > Math.max(20_000, levou * 1.3)) {
+    const outra = await chamar(MODELO_LEITURA, resta, [...o.content, { type: "text", text: ruim.frase }]).catch(() => null);
+    if (outra && (o.conferir?.(outra)?.erro ?? 0) < ruim.erro) dados = outra;
+  }
+  return { dados, costUsd };
+}
+/** O PDF tem senha (muito banco manda a fatura assim, com os números do CPF). */
+export const temSenha = (e: unknown): boolean => /password|encrypt/i.test(`${String((e as { message?: unknown } | null)?.message ?? "")}`);
+
+/** Extrato colado em texto (ou em CSV, OFX e planilha): os grupos (o que se repete) e os lançamentos do mês; se o texto for a fatura do cartão, a fatura. */
+export async function aiExtrato(texto: string, today: string, opts: { apiKey: string }): Promise<{ grupos: ReturnType<typeof gruposDoExtrato>; lancamentos: ReturnType<typeof lancamentosDoExtrato>; resumo: ParcelaRetrato[]; banco: string | null; faturas: FaturaDoClaude[]; costUsd: number }> {
+  const { dados, costUsd } = await lerDocumento({
+    apiKey: opts.apiKey,
+    pedido: SaidaTexto,
+    leitura: LeituraTexto,
+    system: `Você lê extratos e faturas em português do Brasil colados num app de controle financeiro pessoal. Hoje é ${today}. ${COMO_LER_EXTRATO} ${COMO_LER_FATURA}` +
+      "Se o texto for o extrato da conta, a lista fatura fica vazia; se for a fatura do cartão, preencha só a fatura e deixe as listas do extrato vazias.",
+    content: [{ type: "text", text: texto.slice(0, 120_000) }],
+    conferir: (x) => faturaNaoBate(faturasLidas(x.fatura)),
+  });
+  const { extrato } = dados;
+  return { grupos: gruposDoExtrato(extrato.grupos), lancamentos: lancamentosDoExtrato(extrato.lancamentos_do_mes), resumo: resumoDoExtrato(extrato.resumo_meses), banco: extrato.banco?.trim() || null, faturas: faturasLidas(dados.fatura), costUsd };
+}
+/** O que o app aceita de volta: a lista da fatura pode faltar. */
+const LeituraTexto = SaidaTexto.extend({ fatura: z.array(FaturaAnexo).optional() });
+const LeituraAnexo = SaidaAnexo.extend({ fatura: z.array(FaturaAnexo).optional() });
 
 export interface AiContext {
   today: string;
@@ -306,7 +492,7 @@ Esta pessoa recebe salário fixo (e pode ter VR/VA em dinheiro): não tem comiss
 const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
 
 /** Soma o custo da chamada ao total usado (para respeitar o limite de gasto). */
-export async function recordUsage(costUsd: number, today: string): Promise<void> {
+export async function recordUsage(costUsd: number, today: string, documento = false): Promise<void> {
   // o gasto conta no limite do administrador (quem paga a chave)
   const quem = await usuarioAtual().catch(() => ADMIN);
   await mutateDe(ADMIN, (d) => {
@@ -317,6 +503,12 @@ export async function recordUsage(costUsd: number, today: string): Promise<void>
       const mes = (pp[m] ??= {});
       mes[quem] = Math.round(((mes[quem] ?? 0) + costUsd) * 1e6) / 1e6;
       for (const k of Object.keys(pp).sort().slice(0, -3)) delete pp[k];
+      if (documento) {
+        const an = (d.aiUsage.anexosPorPessoa ??= {});
+        const doMes = (an[m] ??= {});
+        doMes[quem] = Math.round(((doMes[quem] ?? 0) + costUsd) * 1e6) / 1e6;
+        for (const k of Object.keys(an).sort().slice(0, -3)) delete an[k];
+      }
     }
     d.aiUsage.totalUsd = Math.round((d.aiUsage.totalUsd + costUsd) * 1e6) / 1e6;
     d.aiUsage.byMonth[m] = Math.round(((d.aiUsage.byMonth[m] ?? 0) + costUsd) * 1e6) / 1e6;
@@ -344,16 +536,16 @@ export async function aiParse(
   text: string,
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo },
-): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato>; resumo?: ParcelaRetrato[]; banco?: string | null }> {
-  // tudo precisa caber nos 60 segundos da Vercel: texto tem 2 tentativas de 24 s; foto e extrato, uma de 50 s
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.anexo ? 50_000 : 24_000, maxRetries: opts.anexo ? 0 : 1 });
+): Promise<{ intents: Intent[]; costUsd: number; extrato?: ReturnType<typeof gruposDoExtrato>; lancamentos?: ReturnType<typeof lancamentosDoExtrato>; resumo?: ParcelaRetrato[]; banco?: string | null; faturas?: FaturaDoClaude[] }> {
+  // mensagem de texto: 2 tentativas de 24 s (a pessoa está esperando); foto e PDF têm o prazo deles (lerDocumento)
+  const client = new Anthropic({ apiKey: opts.apiKey, timeout: 24_000, maxRetries: 1 });
   const content: Anthropic.ContentBlockParam[] | string = opts.anexo
     ? [
         conteudoDoAnexo(opts.anexo),
         {
           type: "text",
           text:
-            "Esta é uma foto ou PDF de comprovante (nota fiscal, cupom, Pix, cartão), de um boleto ou de uma conta (luz, água, internet). " +
+            "Esta é uma foto ou PDF de comprovante (nota fiscal, cupom, Pix, cartão), de um boleto, de uma conta (luz, água, internet), do extrato do banco ou da fatura do cartão de crédito. " +
             "Se for um BOLETO ou uma CONTA AINDA PARA PAGAR (tem vencimento, código de barras e nenhuma autenticação, carimbo ou comprovante de pagamento), " +
             "use conta_avulsa: \"descricao\" é quem cobra (curto: \"Energia Neoenergia\", \"Condomínio\"), \"valor\" o valor do documento, \"data\" o vencimento (AAAA-MM-DD) " +
             "e \"codigo_boleto\" a linha digitável inteira, exatamente como está impressa (só os números, pontos e espaços). Em qualquer outra ação, \"codigo_boleto\" é \"\" (vazio). " +
@@ -367,36 +559,42 @@ export async function aiParse(
             "Nunca vira ação: linha de TOTAL, soma, saldo, sobra, conta de cabeça ou número solto sem nome, e linha riscada. no_cartao = true só se a linha disser cartão ou crédito. " +
             "Linha com valor ou nome que não dá para ler com certeza: NÃO chute; devolva uma ação desconhecido com o pedaço que deu para ler em \"descricao\". " +
             "Se não for comprovante, conta, extrato nem anotação de gastos, use desconhecido com \"descricao\" vazia. " +
-            "Se for um EXTRATO, não devolva ações (acoes vazio) e devolva o extrato como o único item da lista extrato. " + COMO_LER_EXTRATO +
+            "Se for um EXTRATO, não devolva ações (acoes vazio) e devolva o extrato como o único item da lista extrato. " + COMO_LER_EXTRATO + " " + COMO_LER_FATURA +
+            "Se for a fatura do cartão, acoes e extrato ficam vazios (ela não é boleto nem conta_avulsa, mesmo com o código de barras). " +
             " Neste formato não existe null no extrato: banco desconhecido é \"\", parcela sem número é 0 e categoria desconhecida é \"sem_categoria\"." +
-            " Se for comprovante ou caderno, a lista extrato fica vazia." +
+            " Se for comprovante, boleto ou caderno, as listas extrato e fatura ficam vazias; se for extrato, a lista fatura fica vazia." +
             (text ? ` Ele escreveu junto: "${text.slice(0, 300)}"` : ""),
         },
       ]
     : text;
-  const res = opts.anexo
-    ? await client.messages.parse({
-        model: opts.model,
-        max_tokens: 8000,
-        output_config: { effort: "low", format: zodOutputFormat(SaidaAnexo) },
-        system: systemPrompt(ctx),
-        messages: [{ role: "user", content }],
-      })
-    : await client.messages.parse({
-        model: opts.model,
-        max_tokens: 4000,
-        output_config: { effort: "low", format: zodOutputFormat(Saida) },
-        system: systemPrompt(ctx),
-        messages: [{ role: "user", content }],
-      });
-  const costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
-  if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
-  const out = res.parsed_output;
-  if (!out) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
-  const extratoLido = opts.anexo ? extratoDoAnexo((out as z.infer<typeof SaidaAnexo>).extrato?.[0]) : null;
-  const ext = extratoLido ? gruposDoExtrato(extratoLido.grupos) : [];
-  const lancs = extratoLido ? lancamentosDoExtrato(extratoLido.lancamentos_do_mes ?? []) : [];
-  if (ext.length || lancs.length) return { intents: [], costUsd, extrato: ext, lancamentos: lancs, resumo: resumoDoExtrato(extratoLido?.resumo_meses), banco: extratoLido?.banco?.trim() || null };
+  let costUsd: number;
+  let out: { acoes: z.infer<typeof Acao>[] };
+  if (opts.anexo) {
+    const lido = await lerDocumento({
+      apiKey: opts.apiKey, pedido: SaidaAnexo, leitura: LeituraAnexo, system: systemPrompt(ctx), content: content as Anthropic.ContentBlockParam[],
+      conferir: (x) => faturaNaoBate(faturasLidas(x.fatura)),
+    });
+    costUsd = lido.costUsd;
+    out = lido.dados;
+    const extratoLido = extratoDoAnexo(lido.dados.extrato);
+    const ext = extratoLido ? gruposDoExtrato(extratoLido.grupos) : [];
+    const lancs = extratoLido ? lancamentosDoExtrato(extratoLido.lancamentos_do_mes ?? []) : [];
+    const faturas = faturasLidas(lido.dados.fatura);
+    if (ext.length || lancs.length || faturas.length)
+      return { intents: [], costUsd, extrato: ext, lancamentos: lancs, resumo: resumoDoExtrato(extratoLido?.resumo_meses), banco: extratoLido?.banco?.trim() || null, faturas };
+  } else {
+    const res = await client.messages.parse({
+      model: opts.model,
+      max_tokens: 4000,
+      output_config: { effort: "low", format: zodOutputFormat(Saida) },
+      system: systemPrompt(ctx),
+      messages: [{ role: "user", content }],
+    });
+    costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
+    if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
+    if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
+    out = res.parsed_output;
+  }
 
   const intents: Intent[] = [];
   for (const a of out.acoes) {

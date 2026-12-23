@@ -83,6 +83,8 @@ export async function loadSettings(): Promise<Settings> {
 // ───────────────────────── operações no documento ─────────────────────────
 
 export interface NewBill {
+  /** a primeira parcela que ela cobre aqui (finance.ts: Bill.parcelaDe) */
+  parcelaDe?: number;
   month: string;
   conta: string;
   tipo?: "Fixa" | "Variável";
@@ -161,6 +163,7 @@ export const ops = {
       ...(b.previsto ? { previsto: true } : {}),
       ...(b.ajusteFatura ? { ajusteFatura: b.ajusteFatura } : {}),
       ...(b.noCartao && b.faturaDoBanco ? { faturaDoBanco: b.faturaDoBanco } : {}),
+      ...(b.noCartao && b.parcelaDe && b.parcelaDe > 1 ? { parcelaDe: b.parcelaDe } : {}),
       ...(b.codigo ? { codigo: b.codigo.slice(0, 64) } : {}),
     });
     return [{ op: "deleteBill", id }];

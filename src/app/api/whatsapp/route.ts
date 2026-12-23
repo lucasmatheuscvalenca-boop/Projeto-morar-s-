@@ -1,9 +1,10 @@
 import { after, NextResponse, type NextRequest } from "next/server";
+import { avisarQueEstouLendo, demoraParaLer, lerArquivo, seiLer } from "@/lib/arquivoConversa";
 import { runText } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual, comEnviado } from "@/lib/store";
-import { baixarMidia, extractMessages, extractStatuses, markRead, numeroDoApp, sameNumber, seFaltaPagamento, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { ArquivoGrande, baixarMidia, extractMessages, extractStatuses, markRead, numeroDoApp, sameNumber, seFaltaPagamento, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { avisarDono } from "@/lib/avisarDono";
@@ -16,7 +17,8 @@ import { ligarZapPorCodigo, situacao } from "@/lib/acesso";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// o extrato de um mês inteiro em PDF leva alguns minutos para o Claude ler
+export const maxDuration = 300;
 
 // Verificação do webhook (a Meta chama quando o webhook é registrado)
 async function getWa(req: NextRequest) {
@@ -60,13 +62,16 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
   try {
     let r;
     if ((msg.type === "image" || msg.type === "document") && msg.media) {
-      // Foto ou PDF de comprovante: o Claude lê
-      if (msg.type === "document" && !/pdf/.test(msg.media.mime)) {
-        await sendText(cfg, to, "Desse tipo de arquivo eu não leio. Mande uma foto ou um PDF.");
+      // Foto, PDF, planilha ou CSV: comprovante, extrato do banco ou fatura do cartão
+      if (!seiLer(msg.media)) {
+        await sendText(cfg, to, "Desse tipo de arquivo eu não leio. Mande o PDF, a planilha (CSV, OFX ou Excel) ou um print.");
         return;
       }
+      // o extrato demora para ler: sem isto a pessoa acha que não chegou (vários arquivos seguidos avisam uma vez só)
+      if (demoraParaLer(msg.media) && (await avisarQueEstouLendo().catch(() => false)))
+        await sendText(cfg, to, "Recebi. Estou lendo, leva uns minutinhos. Se tiver mais extratos ou a fatura do cartão, pode mandar todos.").catch(() => false);
       const m = await baixarMidia(cfg, msg.media.id);
-      r = await runText(msg.text, { source: "whatsapp", agora: msg.enviadaEm, anexo: { base64: m.data.toString("base64"), mime: m.mime || msg.media.mime }, rotulo: msg.text ? `Foto do comprovante: ${msg.text}` : "Foto do comprovante" });
+      r = await lerArquivo({ dados: m.data, mime: msg.media.mime || m.mime, nome: msg.media.nome, legenda: msg.text }, { source: "whatsapp", agora: msg.enviadaEm });
     } else if (msg.type === "audio" && msg.media) {
       // Áudio: vira texto no serviço de transcrição e segue como mensagem normal
       // a chave de transcrição é do administrador (vale para todos)
@@ -109,6 +114,10 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
         .catch((e) => registrarErro("whatsapp: notificação do que foi anotado", e));
     }
   } catch (e) {
+    if (e instanceof ArquivoGrande) {
+      await sendText(cfg, to, "Este arquivo é grande demais (passa de 15 MB). Baixe no app do banco um mês de cada vez, ou mande um print das páginas.");
+      return;
+    }
     await registrarErro("whatsapp: processar a mensagem", e);
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
   } finally {
@@ -327,7 +336,11 @@ async function postWa(req: NextRequest) {
   if (msgs.length)
     after(async () => {
       // uma mensagem com erro (no banco, por exemplo) não derruba as outras do mesmo lote
-      for (const x of msgs) await comUsuario(x.uid!, () => handle(cfg, x.m, remetentes.find((r) => r.id === x.uid)?.numero || undefined)).catch((e) => registrarErro("whatsapp: processar mensagem", e));
+      const atender = (x: (typeof msgs)[number]) => comUsuario(x.uid!, () => handle(cfg, x.m, remetentes.find((r) => r.id === x.uid)?.numero || undefined)).catch((e) => registrarErro("whatsapp: processar mensagem", e));
+      // os arquivos (cada extrato leva minutos) são lidos ao mesmo tempo; o resto, na ordem em que chegou
+      const arquivos = msgs.filter((x) => x.m.type === "document").map(atender);
+      for (const x of msgs) if (x.m.type !== "document") await atender(x);
+      await Promise.all(arquivos);
     });
   return NextResponse.json({ ok: true });
 }
