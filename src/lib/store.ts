@@ -185,6 +185,8 @@ export interface Cupom {
   semCusto?: boolean;
   /** Para quem é o presente sem custo (só quem cuida do app vê, para saber qual é qual). */
   para?: string;
+  /** Presente do Instagram (`de` é "instagram"): um por perfil, vale para uma pessoa só e até o dia `ate`. `quem` é o número do perfil na Meta. */
+  insta?: { quem: string; arroba?: string; ate: string };
 }
 
 /** Só no documento do administrador: como as pessoas novas entram e quanto custa. */
@@ -249,6 +251,81 @@ export interface AiConfig {
   periodo: "total" | "mensal";
   /** Quanto cada pessoa (fora quem administra) pode usar do Claude por mês, em US$. 0 = sem teto. Sem valor, vale o padrão. */
   tetoPessoaUsd?: number;
+}
+
+/**
+ * Como o atendimento do Instagram trabalha: desligado; teste (só responde a um perfil); ensaio (escreve e espera o ok);
+ * sozinho (responde, e só deixa para quem cuida do app o que pede cuidado).
+ */
+export type ModoInsta = "desligado" | "teste" | "ensaio" | "sozinho";
+export interface ConfigInsta {
+  modo: ModoInsta;
+  /** o perfil ligado */
+  contaId?: string;
+  usuario?: string;
+  verifyToken?: string;
+  /** até quando a chave da Meta vale, e o dia da última tentativa de renovar */
+  tokenAte?: string;
+  tentouRenovar?: string;
+  /** presentes por mês */
+  teto?: number;
+  /** no teste, o único perfil que recebe resposta */
+  soEste?: string;
+  /** só responde ao que chegou depois de ligar */
+  ligadoEm?: string;
+  /** quantas respostas esperam o ok (para a bolinha do menu) */
+  esperam?: number;
+  /** o que a Meta respondeu quando algo parou de funcionar */
+  problema?: string;
+}
+export interface ItemInsta {
+  /** o número do comentário ou da mensagem na Meta */
+  id: string;
+  onde: import("./instaRegras").OndeInsta;
+  quem: string;
+  arroba?: string;
+  texto: string;
+  em: string;
+  tipo: import("./instaRegras").TipoInsta;
+  /** mandando: saiu daqui e ainda não voltou a confirmação */
+  estado: "espera" | "mandando" | "respondido" | "calado" | "ignorado" | "falhou";
+  publico?: string;
+  privado?: string;
+  presente?: true;
+  /** o código do presente que foi mandado */
+  codigo?: string;
+  feitoEm?: string;
+  /** foi sozinho ou com o ok de quem cuida do app */
+  ok?: true;
+  porque?: string;
+}
+export interface PessoaInsta {
+  arroba?: string;
+  /** a última mensagem que a pessoa mandou no direct (a Meta deixa responder por 24 horas) */
+  falouEm?: string;
+  /** já recebeu alguma mensagem nossa no direct */
+  conhece?: true;
+  presenteEm?: string;
+  /** quem cuida do app entrou na conversa: o automático espera */
+  pausadoAte?: string;
+  parou?: true;
+  dia?: string;
+  comentarios?: number;
+  diretas?: number;
+}
+export interface EstadoInsta {
+  itens: ItemInsta[];
+  vistos: string[];
+  /** mensagens que o app mandou (para saber quando foi uma pessoa que respondeu) */
+  enviadas: string[];
+  pessoas: Record<string, PessoaInsta>;
+  dia: { dia: string; publicas: number; diretas: number };
+  /** quantos comentários cada publicação tinha na última olhada */
+  contagem?: Record<string, number>;
+  checadoEm?: string;
+  /** o último aviso que a Meta mandou sozinha */
+  avisoEm?: string;
+  avisadoEm?: string;
 }
 
 export interface Doc {
@@ -349,6 +426,10 @@ export interface Doc {
   venda?: Venda;
   /** Só no documento do administrador: os pedidos de suporte de todo mundo. */
   suporte?: Pedido[];
+  /** Só no documento do administrador: o atendimento do Instagram (ligado ou não, em que perfil). As chaves ficam em `secrets`. */
+  instagram?: ConfigInsta;
+  /** Só no documento do próprio atendimento (ver INSTA em instagram.ts): comentários e mensagens dos últimos 30 dias. */
+  insta?: EstadoInsta;
   /** Quando a pessoa viu (ou pulou) o passo a passo da primeira entrada. */
   passeioEm?: string;
   /** Só no documento do administrador: a meta do casal (cada um vê só o que guardou para ela). */
@@ -373,6 +454,8 @@ export interface Doc {
     copiaGithubEm?: string;
     /** O Pix que renova sozinho foi ligado a pedido (uma vez só; depois vale o botão da Gestão). */
     pixPedidoEm?: string;
+    /** a última vez que a Meta não entregou por falta de forma de pagamento (as grátis do mês acabaram) */
+    zapSemPagamento?: string;
     /** Qual logo já está na foto do WhatsApp (ver fotoZap.ts) e o dia da última tentativa de trocar. */
     fotoZap?: string;
     fotoZapTentou?: string;

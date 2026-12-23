@@ -94,12 +94,12 @@ export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela
     return (
       <section className="tr-passo" aria-label="Passo 1 de 3">
         {barra(1)}
-        <h1>{inicio === 1 && p.inicio === 1 ? `${p.nome}, bem-vindo! ` : ""}Ponha o app na tela {ondeTitulo}</h1>
+        <h1>{inicio === 1 && p.inicio === 1 ? `${p.nome}, boas-vindas! ` : ""}Ponha o app na tela {ondeTitulo}</h1>
         <p className="tr-txt">{p.gratis}Assim ele abre com um toque, como um aplicativo, e os avisos das contas chegam.</p>
         {computador ? (
           <div className="tr-qr">
             {p.qr && <span className="tr-qr-img" dangerouslySetInnerHTML={{ __html: p.qr }} />}
-            <p>Aponte a câmera do celular para este quadrado: o Meu Banqueiro abre lá, e você põe na tela por lá.</p>
+            <p>Aponte a câmera do celular para este quadrado: o Meu Banqueiro abre lá, você entra com a sua senha e põe na{"\u00a0"}tela.</p>
           </div>
         ) : (
           <>

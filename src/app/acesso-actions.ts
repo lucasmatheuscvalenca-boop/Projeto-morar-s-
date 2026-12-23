@@ -6,7 +6,7 @@ import { avisarDono } from "@/lib/avisarDono";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { acharCupom, anotarPagamento, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { acharCupom, anotarPagamento, DO_INSTAGRAM, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
 import { abrirPagamento, abrirPixAutomatico, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
@@ -20,7 +20,7 @@ const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const done = () => revalidatePath("/", "layout");
 
 /** Cadastro aberto no site. No máximo 20 por hora por rede (operadora de celular divide o mesmo endereço entre muita gente); campo-isca contra robôs. */
-export async function cadastrarAction(_: { erro?: string } | undefined, f: FormData): Promise<{ erro?: string }> {
+export async function cadastrarAction(_: { erro?: string; cupom?: true } | undefined, f: FormData): Promise<{ erro?: string; /** o erro é do cupom digitado */ cupom?: true }> {
   // campo escondido que gente não preenche
   if (str(f, "site")) return { erro: "Não deu certo. Tente de novo." };
   if (f.get("aceito") !== "on") return { erro: "Marque que você leu os termos e a privacidade." };
@@ -34,7 +34,7 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   // a tela estava no modo Google, mas o bilhete venceu (20 minutos parado)
   if (str(f, "google") && !doGoogle?.sub) return { erro: "Demorou um pouco e o Google desligou. Volte e toque em Continuar com Google de novo." };
   const r = await cadastrar({ nome: str(f, "nome").slice(0, 80), whatsapp: str(f, "whatsapp").slice(0, 30), senha: doGoogle?.sub ? randomBytes(24).toString("hex") : String(f.get("senha") ?? ""), google: doGoogle?.sub ?? null, convite: str(f, "convite").slice(0, 40) || null, cupom: str(f, "cupom").slice(0, 40) || null });
-  if (!r.usuario) return { erro: doGoogle?.sub && /número já tem conta/.test(r.erro ?? "") ? "Esse número já tem conta. Entre com a sua senha e ligue o Google em Ajustes." : (r.erro ?? "Não deu certo. Tente de novo.") };
+  if (!r.usuario) return { erro: doGoogle?.sub && /número já tem conta/.test(r.erro ?? "") ? "Esse número já tem conta. Entre com a sua senha e ligue o Google em Ajustes." : (r.erro ?? "Não deu certo. Tente de novo."), ...(r.cupom ? { cupom: true as const } : {}) };
   const u = r.usuario;
   jar.delete(COOKIE_NOVO);
   jar.set(COOKIE, await makeSession(u.id, u.versao), opcoesDaSessao());
@@ -48,7 +48,7 @@ export async function cadastrarAction(_: { erro?: string } | undefined, f: FormD
   const semCusto = Boolean(usado?.semCusto);
   // quem cuida do app fica sabendo na hora (só o primeiro nome vai na notificação)
   await avisarDono(
-    { title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : presente ? (semCusto ? `${u.nome.split(" ")[0]} entrou com o presente de ${presente} e já está usando, sem custo.` : `${u.nome.split(" ")[0]} entrou com o cupom de ${presente} e já está usando: 1 mês grátis a partir de hoje.`) : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" },
+    { title: esperando ? "Alguém pediu acesso" : "Pessoa nova no Meu Banqueiro", body: esperando ? (presente ? `${u.nome.split(" ")[0]} se cadastrou com o cupom de ${presente} e espera a sua liberação.` : `${u.nome.split(" ")[0]} se cadastrou e espera a sua liberação.`) : pagar ? `${u.nome.split(" ")[0]} criou a conta e foi escolher o plano.` : usado?.de === DO_INSTAGRAM ? `${u.nome.split(" ")[0]} veio do Instagram com o presente e já está usando: 1 mês grátis a partir de hoje.` : presente ? (semCusto ? `${u.nome.split(" ")[0]} entrou com o presente de ${presente} e já está usando, sem custo.` : `${u.nome.split(" ")[0]} entrou com o cupom de ${presente} e já está usando: 1 mês grátis a partir de hoje.`) : `${u.nome.split(" ")[0]} entrou com o seu convite.`, url: "/gestao", tag: "cadastro" },
   ).catch((e) => registrarErro("cadastro: avisar", e));
   redirect(esperando ? "/acesso" : pagar ? (temPagamento ? "/assinar" : "/acesso") : "/bem-vindo");
 }

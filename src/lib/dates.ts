@@ -104,6 +104,12 @@ export function diaComAno(dateISO: string, hoje: string): string {
   return dateISO.slice(0, 4) === hoje.slice(0, 4) ? formatDay(dateISO) : formatDate(dateISO);
 }
 
+/** "sexta, 2/1": o dia da semana e a data curta. */
+export function diaEData(dateISO: string): string {
+  const { m, d } = parseISO(dateISO);
+  return `${["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][weekday(dateISO)]}, ${d}/${m}`;
+}
+
 export function formatDate(dateISO: string): string {
   const { y, m, d } = parseISO(dateISO);
   return `${pad(d)}/${pad(m)}/${y}`;

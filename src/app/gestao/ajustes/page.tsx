@@ -9,7 +9,7 @@ import { AsaasForm, CupomForm, PixAutoForm, PresenteSemCustoForm, RenovacaoForm,
 import { Copiar } from "@/components/Copiar";
 import { Folha } from "@/components/Folha";
 import { TopBar } from "@/components/TopBar";
-import { CUPOM_DIAS, deQuemVeio, garantirLinksSemNome, limiteDoCupom, nomeDoPresente, precoAnualDe, vendaDe } from "@/lib/acesso";
+import { CUPOM_DIAS, deQuemVeio, garantirLinksSemNome, limiteDoCupom, nomeDoPresente, precoAnualDe, presentesDoMes, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Cupom } from "@/lib/store";
 import "../../quadros.css";
@@ -36,7 +36,9 @@ export default async function GestaoAjustes() {
   const cupons = venda.cupons ?? [];
   const todas = [{ id: "admin", nome: doc.apelido || "Eu" }, ...pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome }))];
   const semCupom = todas.filter((x) => !cupons.some((c) => c.de === x.id && !c.semCusto));
-  const doMes = cupons.filter((c) => !c.semCusto);
+  // os do Instagram são muitos (um por pessoa): aqui aparece só quantos saíram no mês
+  const doMes = cupons.filter((c) => !c.semCusto && !c.insta);
+  const doInsta = presentesDoMes(cupons, hojeISO).length;
   const semCusto = cupons.filter((c) => c.semCusto);
   const nomeDe = (id: string) => pessoas.find((p) => p.id === id)?.nome;
   const convites = (venda.convites ?? []).filter((c) => !c.usadoPor && c.ate >= hojeISO);
@@ -121,6 +123,13 @@ export default async function GestaoAjustes() {
                 <p className="cp-texto">Quem abrir o link ganha {dias} dias grátis. O cupom vale para 3 presentes (o seu, para 30) e o link não leva o nome de{"\u00a0"}ninguém.</p>
                 <CupomForm pessoas={semCupom} />
               </>, true)}
+              {doInsta > 0 && (
+                <Link href="/gestao/instagram" className="gs-pessoa cp-ir">
+                  <span className="qt-av" aria-hidden>@</span>
+                  <span className="g-quem qt-meio"><b>Presentes do Instagram</b><small>{doInsta === 1 ? "1 dado neste mês" : `${doInsta} dados neste mês`}</small></span>
+                  <i className="g-seta" aria-hidden>›</i>
+                </Link>
+              )}
               <Link href="/gestao/quem-trouxe" className="gs-pessoa cp-ir">
                 <span className="qt-av" aria-hidden>↗</span>
                 <span className="g-quem qt-meio"><b>Quem trouxe quem</b><small>{entraram === 0 ? "ninguém entrou por presente ainda" : entraram === 1 ? "1 pessoa entrou por presente" : `${entraram} pessoas entraram por\u00a0presente`}</small></span>

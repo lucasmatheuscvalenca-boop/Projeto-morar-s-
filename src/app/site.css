@@ -329,7 +329,8 @@
 .s-etapa[hidden] { display: none; }
 .s-resumo { margin-top: 22px; border: 1px solid var(--s-linha); border-radius: 22px; padding: 20px; display: grid; gap: 12px; background: var(--s-card); }
 .s-resumo div { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; }
-.s-resumo div span { color: var(--s-ink2); }
+.s-resumo div span { color: var(--s-ink2); min-width: 0; }
+.s-resumo div > b { flex: none; max-width: 65%; text-align: right; overflow-wrap: anywhere; }
 .s-resumo .total { border-top: 1px solid var(--s-linha); padding-top: 12px; font-weight: 700; font-size: 18px; }
 .s-ja { margin-top: 22px; font-size: 15px; color: var(--s-ink2); text-align: center; }
 .s-ja a { color: var(--s-violeta-txt); font-weight: 600; }
@@ -632,8 +633,8 @@
 .tr-barra i.cheia { background: var(--s-violeta); }
 .tr-conta { font-size: 14px; color: var(--s-ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tr-passo h1 { font-size: clamp(26px, 4.2vw, 34px); letter-spacing: -0.02em; line-height: 1.1; margin-top: 22px; text-wrap: balance; }
-.tr-txt { color: var(--s-ink2); margin-top: 12px; text-wrap: pretty; }
-.tr-nota { color: var(--s-ink2); font-size: 15px; margin-top: 14px; text-wrap: pretty; }
+.site .tr-txt { color: var(--s-ink2); margin-top: 12px; text-wrap: pretty; }
+.site .tr-nota { color: var(--s-ink2); font-size: 15px; margin-top: 14px; text-wrap: pretty; }
 .tr-passo > .s-btn.tr-acao, .tr-passo .tr-acao { width: 100%; margin-top: 22px; }
 .tr-codigo { margin-top: 16px; }
 .tr-link { background: none; border: 0; padding: 0 2px; font: inherit; color: var(--s-violeta-txt); text-decoration: underline; cursor: pointer; min-height: 44px; }

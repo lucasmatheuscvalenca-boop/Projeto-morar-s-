@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { iconeGuardado, iconePodeSerAntigo, ondeEstou, type Onde } from "@/lib/aparelho";
 
 function keyToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const pad = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -114,6 +115,46 @@ export function PushManager({ publicKey }: { publicKey: string | null }) {
         )}
       </div>
       {msg && <div className="small muted">{msg}</div>}
+      {state === "ligado" && <IconeAntigo />}
     </div>
+  );
+}
+
+/** Quem pôs o app na tela antes do desenho novo: o aparelho mostra nos avisos o ícone daquele dia. Diz como trocar. */
+function IconeAntigo() {
+  const [caso, setCaso] = useState<{ como: "colocar-de-novo" | "troca-sozinho"; o: Onde } | null>(null);
+  useEffect(() => {
+    const o = ondeEstou(navigator.userAgent, navigator.maxTouchPoints);
+    const instalado = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+    const como = iconePodeSerAntigo(o, instalado, iconeGuardado());
+    if (como) setCaso({ como, o });
+  }, []);
+  if (!caso) return null;
+  const { como, o } = caso;
+  return (
+    <details className="small">
+      <summary className="linkbtn">O aviso chega com o desenho antigo?</summary>
+      {como === "troca-sozinho" ? (
+        <p className="muted">O Android troca sozinho em alguns dias, com o celular no Wi-Fi e carregando. Para trocar já, desinstale o app e instale de{"\u00a0"}novo.</p>
+      ) : (
+        <>
+          <p className="muted">A Apple usa nos avisos o ícone do dia em que o app foi para a tela. Para trocar, coloque de novo. Seus dados ficam{"\u00a0"}guardados.</p>
+          <ol className="passos-atalho">
+            {o.mac ? (
+              <>
+                <li>Tire o app do Dock e apague o <b>Meu Banqueiro</b> da pasta Aplicativos do seu usuário.</li>
+                <li>No Safari, abra <b>meubanqueiro.com</b> e escolha Arquivo → <b>Adicionar ao{"\u00a0"}Dock</b>.</li>
+              </>
+            ) : (
+              <>
+                <li>Segure o ícone do app e toque em <b>Remover da Tela de{"\u00a0"}Início</b> ou em Apagar.</li>
+                <li>No Safari, abra <b>meubanqueiro.com</b>, toque em Compartilhar e em <b>Adicionar à Tela de{"\u00a0"}Início</b>.</li>
+              </>
+            )}
+            <li>Abra pelo ícone novo, entre com a sua senha e ligue as notificações de{"\u00a0"}novo.</li>
+          </ol>
+        </>
+      )}
+    </details>
   );
 }

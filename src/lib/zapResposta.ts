@@ -1,5 +1,6 @@
 // O que vai de volta pelo WhatsApp: o cartão em imagem, os botões no lugar do "responda sim",
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
+import { avisoDeVencimento } from "./acesso";
 import { urlDoApp, type WaEffective } from "./config";
 import type { RunResult } from "./commands";
 import { cartaoPng, consultorPng, coordenadorPng, explicaPng, gastarPng, resumoPng, retratoPng, ritmoPng, semanaPng, semValoresPng } from "./cartaoZap";
@@ -11,7 +12,7 @@ import { registrarErro } from "./erros";
 import { textoSemValores } from "./semana";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Botao, type Cabecalho } from "./whatsapp";
 import { BOTAO_SEM_VALORES, BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, VIDEO_DESDE } from "./zapUi";
-import { ADMIN, listarUsuarios, mutate, readDoc, trimTail, usuarioAtual } from "./store";
+import { ADMIN, comEnviado, listarUsuarios, mutate, readDoc, trimTail, usuarioAtual } from "./store";
 import { comecoAtivo, proximoPasso, TOTAL_PASSOS } from "./comeco";
 import { todayISO } from "./dates";
 import { arquivoDoVideo, legendaDaVez, VIDEOS } from "./videos";
@@ -72,6 +73,28 @@ export async function mandarVideoSeFaltar(cfg: WaEffective, to: string): Promise
       delete d.zapVideo;
       d.zapVideoFalhas = (d.zapVideoFalhas ?? 0) + 1;
     });
+}
+
+/**
+ * O acesso está acabando (3 dias antes, no último dia) e a notificação do celular não chegou, porque a pessoa só usa
+ * o WhatsApp ou não ligou os avisos: conta logo depois da resposta, dentro da conversa que ela mesma abriu. É a mesma
+ * marca da notificação: quem já foi avisado por lá não ouve de novo por aqui.
+ */
+export async function avisarPrazoSeFaltar(cfg: WaEffective, to: string): Promise<boolean> {
+  const uid = await usuarioAtual();
+  if (uid === ADMIN) return false;
+  const u = (await listarUsuarios()).find((x) => x.id === uid);
+  const aviso = u ? avisoDeVencimento(u, todayISO()) : null;
+  if (!aviso) return false;
+  const daVez = await mutate((d) => {
+    if (d.sent.includes(aviso.chave)) return false;
+    d.sent = comEnviado(d.sent, aviso.chave);
+    return true;
+  });
+  if (!daVez) return false;
+  const foi = await sendText(cfg, to, `*${aviso.titulo}.* ${aviso.corpo}\n${urlDoApp()}/assinar`);
+  if (!foi) await mutate((d) => { d.sent = d.sent.filter((k) => k !== aviso.chave); });
+  return foi;
 }
 
 /**

@@ -23,6 +23,8 @@ export async function GET(req: NextRequest) {
   if (req.nextUrl.searchParams.get("simular") === "1") return NextResponse.json({ hoje: today, alertas: await previewDaily(today) });
   // o CDI do dia para a conta do "à vista ou parcelado?" (sem o Banco Central, fica o último)
   await atualizarTaxas(today).catch((e) => registrarErro("taxas: CDI do Banco Central", e));
+  // a chave do Instagram dura 60 dias: renova antes de vencer
+  await (await import("@/lib/instagram")).renovarInsta(today).catch((e) => registrarErro("instagram: renovar a chave", e));
   // para cada pessoa: os avisos do dia e a cópia de segurança diária (fica 120 dias)
   // quem espera liberação, não pagou ou venceu não recebe aviso nem gasta leitura do banco
   const hojeDasPessoas = todayISO();

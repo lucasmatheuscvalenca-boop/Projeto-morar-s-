@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { Folha } from "@/components/Folha";
 import { TopBar } from "@/components/TopBar";
-import { deQuemVeio, garantirLinksSemNome, limiteDoCupom, vendaDe } from "@/lib/acesso";
+import { deQuemVeio, DO_INSTAGRAM, garantirLinksSemNome, limiteDoCupom, presentesDoMes, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ESTADO_DE_UMA, fraseDoCaminho, fraseSemCupom, quemTrouxeQuem, rotuloDoEstado, type Caminho, type Estado, type QuemTrouxe } from "@/lib/quemTrouxe";
 import { ADMIN, readDocDe, usuarioAtual } from "@/lib/store";
@@ -44,15 +44,17 @@ export default async function QuemTrouxePagina() {
     await Promise.all(trazidas.map(async (u) => [u.id, (await readDocDe(u.id).catch(() => null))?.atividade?.ultima] as const)),
   );
   const p = quemTrouxeQuem(usuarios, cupons, ultimas, hoje);
+  const noMes = presentesDoMes(cupons, hoje).length;
   const sub = (q: QuemTrouxe) => {
+    if (q.id === DO_INSTAGRAM) return `${noMes} ${noMes === 1 ? "presente dado" : "presentes dados"} neste mês`;
     const partes = [
-      q.veioDe ? (q.veioDe === ADMIN ? "veio pelo seu presente" : `veio pelo presente de ${primeiro(p.nomeDe(q.veioDe))}`) : "",
+      q.veioDe ? (q.veioDe === ADMIN ? "veio pelo seu presente" : q.veioDe === DO_INSTAGRAM ? "veio do Instagram" : `veio pelo presente de ${primeiro(p.nomeDe(q.veioDe))}`) : "",
       q.cupom ? `${q.cupom.usos.length} de ${limiteDoCupom(q.cupom)} presentes usados` : q.id === ADMIN ? "" : "sem cupom agora",
     ].filter(Boolean);
     return partes.join(" · ");
   };
 
-  const titulo = (q: QuemTrouxe) => (q.id === ADMIN ? "Os seus presentes" : `Presentes de ${q.nome}`);
+  const titulo = (q: QuemTrouxe) => (q.id === ADMIN ? "Os seus presentes" : q.id === DO_INSTAGRAM ? "Presentes do Instagram" : `Presentes de ${q.nome}`);
   /** O caminho do presente e quem entrou: na folha (toque na pessoa) e, no computador, aberto embaixo da lista. */
   const detalhe = (q: QuemTrouxe) => (
     <div className="qt-detalhe">

@@ -6,13 +6,13 @@ import { apagarPessoaAction, ativarPessoaAction } from "@/app/actions";
 import { conferiPagamentoAction, cortesiaPessoaAction, liberarPessoaAction, pagamentoPessoaAction } from "@/app/acesso-actions";
 import { NovaPessoaForm, SenhaPessoaForm, WhatsappPessoaForm } from "@/app/ajustes/forms";
 import { TopBar } from "@/components/TopBar";
-import { CUPOM_DIAS, deQuemVeio, diasRestantes, garantirLinksSemNome, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
+import { CUPOM_DIAS, deQuemVeio, diasRestantes, DO_INSTAGRAM, garantirLinksSemNome, numerosDoPainel, ordemDoPainel, resumoDoAcesso, situacao, vendaDe } from "@/lib/acesso";
 import { tetoPorPessoa, urlDoApp, usoDaPessoa } from "@/lib/config";
 import { addDays, todayISO } from "@/lib/dates";
 import { ADMIN, emLotes, readDocDe, usuarioAtual, type Usuario } from "@/lib/store";
 import { pedidosAbertos, ROTULO_MOTIVO } from "@/lib/suporte";
 import { fraseDosPassos, paradaNoPasso, passosDaPessoa, telaPeloAviso, type ChaveDoPasso } from "@/lib/passos";
-import { estadoDoApp } from "@/lib/appGeral";
+import { doInstagram, estadoDoApp } from "@/lib/appGeral";
 import { AjIc } from "@/components/AjIc";
 import { Folha } from "@/components/Folha";
 import { Recolhe } from "@/components/Recolhe";
@@ -77,7 +77,8 @@ export default async function Gestao() {
   const app = estadoDoApp(doc);
   const problemas = app.filter((i) => i.problema);
   const dentroDoApp = await conteudoDoApp(doc, todas, base);
-  const precisa = pedidos.length + avisar.length + semZap.length + pagaram.length + esperando.length + venceu.length + semPagar.length + problemas.length;
+  const insta = doInstagram(doc);
+  const precisa = pedidos.length + avisar.length + semZap.length + pagaram.length + esperando.length + venceu.length + semPagar.length + problemas.length + (insta ? 1 : 0);
   // dia sem pendência: quem é o próximo a vencer
   const proximo = vivas.filter((u) => u.acesso?.ate && u.acesso.ate >= hoje && (u.acesso.status === "teste" || u.acesso.status === "ativa" || u.acesso.status === "cancelada")).sort((a, b) => (a.acesso!.ate! < b.acesso!.ate! ? -1 : 1))[0];
   const nomes = (l: Usuario[]) => { const p = l.map((u) => primeiro(u.nome)); return p.length <= 1 ? p.join("") : p.length <= 5 ? `${p.slice(0, -1).join(", ")} e ${p[p.length - 1]}` : `${p.slice(0, 4).join(", ")} e mais ${p.length - 4}`; };
@@ -109,7 +110,7 @@ export default async function Gestao() {
     const href = texto ? zap(u.whatsapp ?? u.zapPedido, texto) : null;
     return href ? <LembrarZap id={u.id} href={href} /> : null;
   };
-  const nomeDoDono = (id: string) => (id === ADMIN ? "seu presente" : `presente de ${primeiro((doc.usuarios ?? []).find((x) => x.id === id)?.nome ?? "alguém")}`);
+  const nomeDoDono = (id: string) => (id === ADMIN ? "seu presente" : id === DO_INSTAGRAM ? "Instagram" : `presente de ${primeiro((doc.usuarios ?? []).find((x) => x.id === id)?.nome ?? "alguém")}`);
 
   /** As ações de uma pessoa: só as que fazem sentido para a situação dela. O que é raro fica em "Mais opções". */
   const acoes = (p: Usuario, jaTemBotao: boolean) => {
@@ -223,6 +224,12 @@ export default async function Gestao() {
                 {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
                 {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}
                 {semPagar.map((p) => linha(p, cobrar(p, "Lembrar", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. A sua conta está criada, falta só escolher o plano para começar: ${base}/assinar`)))}
+                {insta && (
+                  <Link href="/gestao/instagram" className="gs-pessoa">
+                    <span className="g-quem"><b>Instagram</b><small>{junta(insta.texto)}</small></span>
+                    <span className="g-chip">Ver</span>
+                  </Link>
+                )}
                 {/* <a> comum: a âncora abre a folha da parte do app, no quadro "O app" desta tela */}
                 {problemas.map((i) => (
                   <a key={i.id} href={`#${i.id}`} className="gs-pessoa">
@@ -275,6 +282,7 @@ export default async function Gestao() {
               </div>
               <Link href="/gestao/ajustes" className="qd-linha"><span className="qd-n"><b>Preço e cupons</b></span><span className="qd-d"><span>{reais(venda.preco)}</span></span></Link>
               <Link href="/gestao/quem-trouxe" className="qd-linha"><span className="qd-n"><b>Quem trouxe quem</b></span><span className="qd-d"><span>{porCupom === 0 ? "ninguém ainda" : `${porCupom} por presente`}</span></span></Link>
+              <Link href="/gestao/instagram" className="qd-linha"><span className="qd-n"><b>Instagram</b></span><span className="qd-d"><span>{{ desligado: "desligado", teste: "em teste", ensaio: "em ensaio", sozinho: "ligado" }[doc.instagram?.modo ?? "desligado"]}</span></span></Link>
               <Folha titulo="Criar uma pessoa à mão" className="qd-linha" gatilho={<><span className="qd-n"><b>Criar uma pessoa à mão</b></span><span className="qd-d" /></>}>
                 <div data-manter><NovaPessoaForm /></div>
               </Folha>

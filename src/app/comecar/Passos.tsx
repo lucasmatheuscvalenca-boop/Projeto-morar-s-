@@ -27,7 +27,10 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
   const [aceito, setAceito] = useState(false);
   const [temCupom, setTemCupom] = useState(false);
   const [digitado, setDigitado] = useState("");
-  const comCupom = podeCupom && temCupom && digitado.trim().length > 0;
+  // o servidor recusou o cupom que foi mandado: a tela para de prometer o mês grátis até a pessoa mudar o código
+  const [mandado, setMandado] = useState("");
+  const recusado = Boolean(state?.cupom) && !pending && digitado.trim().length > 0 && digitado.trim() === mandado;
+  const comCupom = podeCupom && temCupom && digitado.trim().length > 0 && !recusado;
   const [erro, setErro] = useState("");
   const forma = useRef<HTMLFormElement>(null);
 
@@ -43,7 +46,8 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
     setPasso((p) => p + 1);
     window.setTimeout(() => forma.current?.querySelector<HTMLElement>(".s-etapa:not([hidden]) input, .s-etapa:not([hidden]) .s-btn.cheio")?.focus(), 60);
   }
-  const mostra = erro || (passo === 3 ? state?.erro : "");
+  // mudou o código depois de uma recusa: o aviso do código antigo sai
+  const mostra = erro || (passo === 3 && !(state?.cupom && digitado.trim() !== mandado) ? state?.erro : "");
   const primeiro = nome.trim().split(/\s+/)[0];
 
   return (
@@ -56,7 +60,7 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
         if (passo < 3) {
           e.preventDefault();
           avancar();
-        }
+        } else setMandado(digitado.trim());
       }}
     >
       <div className="s-pontos" aria-hidden="true">{(peloGoogle ? [1, 3] : [0, 1, 2, 3]).map((i) => <i key={i} className={i <= passo ? "feito" : ""} />)}</div>
@@ -88,12 +92,12 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
       </div>}
 
       <div className="s-etapa" hidden={passo !== 3}>
-        <h2>{convite || direto || comCupom ? "Tudo certo. Vamos começar?" : "Tudo certo. Falta escolher o plano."}</h2>
-        <p className="ajuda">{peloGoogle ? "" : "Passo 4 de 4. "}{convite || semCusto ? "Seu acesso abre agora." : direto || comCupom ? "Seu acesso abre agora, e o mês grátis começa a contar hoje." : "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual. Depois do pagamento, liberamos o seu acesso."}</p>
+        <h2>{recusado ? "Falta acertar o cupom." : convite || direto || comCupom ? "Tudo certo. Vamos começar?" : "Tudo certo. Falta escolher o plano."}</h2>
+        <p className="ajuda">{peloGoogle ? "" : "Passo 4 de 4. "}{recusado ? "Confira o código que veio no link. Sem cupom, você escolhe o plano na tela seguinte." : convite || semCusto ? "Seu acesso abre agora." : direto || comCupom ? "Seu acesso abre agora, e o mês grátis começa a contar hoje." : "Você cria a conta e, na tela seguinte, escolhe entre o mensal e o anual. Depois do pagamento, liberamos o seu acesso."}</p>
         <div className="s-resumo">
           <div><span>Nome</span><b>{nome.trim()}</b></div>
           <div><span>WhatsApp</span><b>{zap}</b></div>
-          {presenteDe && <div><span>Presente de {presenteDe}</span><b className="verde">{semCusto ? "Sem custo" : "1 mês grátis"}</b></div>}
+          {presenteDe && <div><span>Presente {presenteDe}</span><b className="verde">{semCusto ? "Sem custo" : "1 mês grátis"}</b></div>}
           {!presenteDe && diasGratis > 0 && <div><span>Primeiros {diasGratis} dias</span><b>Grátis</b></div>}
           {pagar && !comCupom ? <><div><span>Mensal</span><b>R$&nbsp;{preco}</b></div><div><span>Anual, com desconto</span><b>R$&nbsp;{anual}</b></div></> : <div className="total"><span>Hoje você paga</span><span>R$ 0,00</span></div>}
         </div>

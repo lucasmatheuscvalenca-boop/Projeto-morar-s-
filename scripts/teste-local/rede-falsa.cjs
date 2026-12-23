@@ -29,6 +29,20 @@ globalThis.fetch = async (u, init) => {
   if (host === "graph.facebook.com" && cam.includes("/upload:")) return j({ h: "recibo-falso" });
   if (host === "graph.facebook.com" && cam.endsWith("/whatsapp_business_profile")) return j({ success: true });
   if (host === "graph.facebook.com") return j({ messages: [{ id: "wamid.falso" + ++n }] });
+  // o Instagram de mentira: dois comentários novos numa publicação; o direct de quem se chama "fechado" a Meta recusa
+  if (host === "graph.instagram.com") {
+    if (cam.endsWith("/me/subscribed_apps")) return j({ success: true });
+    if (cam.endsWith("/refresh_access_token")) return j({ access_token: "IGrenovada" + "x".repeat(50), expires_in: 5184000 });
+    if (cam.endsWith("/me/media")) return j({ data: [{ id: "17900000000000001", comments_count: 2 }] });
+    if (cam.endsWith("/me/messages")) return corpo.includes("fechado") ? j({ error: { message: "Application does not have the capability", code: 3 } }, 400) : j({ message_id: "mid.falso" + ++n });
+    if (cam.endsWith("/comments")) return j({ data: [
+      { id: "18000000000000001", text: "QUERO", timestamp: new Date().toISOString(), username: "bia.teste", from: { id: "9001", username: "bia.teste" } },
+      { id: "18000000000000002", text: "o que mais some é no delivery", timestamp: new Date().toISOString(), username: "caio.teste", from: { id: "9002", username: "caio.teste" } },
+    ] });
+    if (cam.endsWith("/replies")) return j({ id: "18000000000009" + ++n });
+    if (cam.endsWith("/me")) return j({ user_id: "17841400000000000", username: "meubanqueiro.teste", account_type: "BUSINESS" });
+    return j({ username: "pessoa.teste" });
+  }
   if (host === "api.groq.com" || host === "api.openai.com") return j({ text: "gastei 10 no teste de audio" });
   if (host === "api.anthropic.com") return j({ type: "error", error: { type: "authentication_error", message: "falso" } }, 401);
   return j({ erro: "rede bloqueada" }, 503);

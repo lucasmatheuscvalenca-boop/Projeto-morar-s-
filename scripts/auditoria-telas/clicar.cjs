@@ -17,7 +17,7 @@ const APARELHOS = [['iphone', 390, 844], ['android', 360, 740], ['ipadp', 820, 1
 const LENTO = process.env.LENTO === '1';
 const FOLHAS = process.env.FOLHAS !== '0';
 // as telas em que as folhas são abertas uma a uma
-const TELAS_FOLHAS = ['/', '/agenda', '/plano', '/resumo', '/extrato', '/contas', '/ajustes', '/a-dois', '/suporte', '/gestao', '/gestao/ajustes', '/planos', '/casa', '/casal'];
+const TELAS_FOLHAS = ['/', '/agenda', '/plano', '/resumo', '/extrato', '/contas', '/ajustes', '/a-dois', '/suporte', '/gestao', '/gestao/ajustes', '/gestao/instagram', '/planos', '/casa', '/casal'];
 // o passo a passo: em que tela cada passo tem de estar (igual a PASSOS de src/components/Passeio.tsx)
 const ROTAS_DO_PASSEIO = ['/', '/agenda', '/agenda', '/plano', '/resumo', '/resumo', '/'];
 fs.mkdirSync(OUT, { recursive: true });
@@ -174,11 +174,15 @@ async function conversa(p, ctx) {
     if (!(await p.evaluate(() => !!document.querySelector('dialog.conversa[open]')))) return achar({ ...ctx, onde: '/', o_que: 'a conversa não abriu' });
     caixa = p.locator('dialog.conversa[open] .composer .input').first();
   }
-  const antes = await p.evaluate(() => document.body.innerText.length);
+  // conta as respostas do banqueiro (o tamanho do texto da tela engana: outra parte pode encolher)
+  const RAIZ = lado ? '.rail' : 'dialog.conversa[open]';
+  const respostas = ([raiz]) => { const l = document.querySelectorAll(`${raiz} .cc-msg, ${raiz} .bolha.app`); return `${l.length}|${l.length ? l[l.length - 1].innerText : ''}`; };
+  await p.waitForFunction((raiz) => !document.querySelector(`${raiz} .chat-vazio`), RAIZ, { timeout: 15000 }).catch(() => {});
+  const antes = await p.evaluate(respostas, [RAIZ]);
   await caixa.click(); await caixa.fill('quanto posso gastar hoje?');
   const enviar = lado ? p.locator('.rail button.enviar').first() : p.locator('dialog.conversa[open] button.enviar').first();
   await enviar.click();
-  const respondeu = await p.waitForFunction((n) => document.body.innerText.length > n + 30, antes, { timeout: LENTO ? 40000 : 15000 }).then(() => true, () => false);
+  const respondeu = await p.waitForFunction(([raiz, a]) => { const l = document.querySelectorAll(`${raiz} .cc-msg, ${raiz} .bolha.app`); return `${l.length}|${l.length ? l[l.length - 1].innerText : ''}` !== a; }, [RAIZ, antes], { timeout: LENTO ? 40000 : 15000 }).then(() => true, () => false);
   if (!respondeu) achar({ ...ctx, onde: 'conversa', o_que: 'a conversa não respondeu "quanto posso gastar hoje?"' });
   const raiz = lado ? '.rail' : 'dialog.conversa[open]';
   const medida = (await p.evaluate(`(${colisoes.toString()})('${raiz}')`)).filter((x) => DEFEITO.includes(x.tipo));

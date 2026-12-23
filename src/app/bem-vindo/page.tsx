@@ -11,7 +11,7 @@ import { ComoRecebe } from "./ComoRecebe";
 import { Trilho } from "./Trilho";
 import "../site.css";
 
-export const metadata = { title: "Bem-vindo · Meu Banqueiro" };
+export const metadata = { title: "Boas-vindas · Meu Banqueiro" };
 export const dynamic = "force-dynamic";
 
 const bonito = (n: string) => {

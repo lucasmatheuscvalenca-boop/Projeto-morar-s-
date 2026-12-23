@@ -16,7 +16,7 @@ const PORTA = process.argv[2] || '3300';
 const BASE = `http://127.0.0.1:${PORTA}`;
 const CONTAS = (process.argv[3] || 'admin,nina').split(',');
 const APARELHOS = [['android', 360, 740], ['iphone', 390, 844], ['ipadp', 820, 1180], ['pc', 1440, 900]].filter(([n]) => !process.argv[4] || process.argv[4].split(',').includes(n));
-const TELAS = (process.argv[5] || '/,/mes/2026-11,/mes/2027-01,/agenda,/plano,/resumo,/extrato,/contas,/ajustes,/a-dois,/planos,/casa,/casal,/suporte,/gestao').split(',');
+const TELAS = (process.argv[5] || '/,/mes/2026-11,/mes/2027-01,/agenda,/plano,/resumo,/extrato,/contas,/ajustes,/a-dois,/planos,/casa,/casal,/suporte,/gestao,/gestao/instagram').split(',');
 const CPU = Number(process.env.CPU || 4);
 const achados = [];
 let olhados = 0;

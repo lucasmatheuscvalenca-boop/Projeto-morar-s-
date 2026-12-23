@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
-import { conviteVale, CUPOM_DIAS, cupomVale, precoAnualDe, vendaDe } from "@/lib/acesso";
+import { conviteVale, CUPOM_DIAS, cupomVale, deQuemE, precoAnualDe, vendaDe } from "@/lib/acesso";
 import { cookies, headers } from "next/headers";
 import { todayISO } from "@/lib/dates";
 import { abrir, COOKIE_NOVO, googleLigado, navegadorEmbutido } from "@/lib/google";
@@ -34,7 +34,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
     <div className="site s-passo-pagina">
       <aside className="s-lado">
         <Link href="/conheca" aria-label="Voltar para o site"><Logo altura={30} /></Link>
-        <h1>{cupom ? `Presente de ${cupom.nome}.` : comConvite ? "Você foi convidado." : "Pergunte antes de gastar."}</h1>
+        <h1>{cupom ? `Presente ${deQuemE(cupom.nome)}.` : comConvite ? "Você foi convidado." : "Pergunte antes de gastar."}</h1>
         <p>{cupom?.semCusto ? "Sua conta é presente: você não paga nada. É só criar e começar." : cupom ? "Um mês grátis já está aplicado. É só criar a conta e começar." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
         <ul>
           <li>{pagar ? "Pix ou cartão, sem fidelidade" : "Sem cartão para começar"}</li>
@@ -52,7 +52,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
         ) : (
           <>
           {convite && !comConvite && <div className="s-erro s-aviso-convite" role="status">Este convite já foi usado ou venceu. Você ainda pode criar a conta normalmente.</div>}
-          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom?.nome ?? ""} semCusto={Boolean(cupom?.semCusto)} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} google={comGoogle && !navegadorEmbutido((await headers()).get("user-agent"))} nomeGoogle={doGoogle ? doGoogle.nome || "Você" : ""} />
+          <Passos convite={comConvite ? convite : ""} cupom={cupom?.codigo ?? ""} presenteDe={cupom ? deQuemE(cupom.nome) : ""} semCusto={Boolean(cupom?.semCusto)} preco={precoTexto(venda.preco)} anual={precoTexto(precoAnualDe(venda))} diasGratis={dias} direto={direto} pagar={pagar} podeCupom={!direto} google={comGoogle && !navegadorEmbutido((await headers()).get("user-agent"))} nomeGoogle={doGoogle ? doGoogle.nome || "Você" : ""} />
           </>
         )}
       </main>

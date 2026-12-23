@@ -216,7 +216,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <label className="field">
               <span>Lembretes para atualizar o dia</span>
               <select key={doc.lembretes.modo} className="input" name="modo" defaultValue={doc.lembretes.modo}>
-                <option value="2h">A cada 2 horas (das 6h à meia-noite)</option>
+                <option value="2h">A cada 2 horas (6h à meia-noite)</option>
                 <option value="3x">Poucos (8h, 12h, 18h e 22h)</option>
                 <option value="off">Desligados</option>
               </select>

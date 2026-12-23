@@ -34,7 +34,7 @@ import { computePlano } from "@/lib/plano";
 import { Folha } from "./Folha";
 import { BotoesCobrar } from "./CobrarPix";
 import { BillAdd, BillEdit, GuardadoEdit, IncomeEdit, Paguei, Tick } from "./forms";
-import { IconCheck, IconChevL, IconChevR, IconMorar, IconWhats } from "./icons";
+import { IconAgenda, IconCheck, IconChevL, IconChevR, IconMorar, IconWhats } from "./icons";
 import { Olho } from "./Olho";
 import { BotaoAjuda, BotaoMenu } from "./TopoBotoes";
 import { Anel, AnelPartes } from "./Anel";
@@ -108,7 +108,7 @@ type LinhaConta = {
  * (livre no mês de hoje, o que sobrou nos que passaram, o previsto nos que vêm)
  * e, embaixo, cada parte do mês numa linha que abre no lugar.
  */
-export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu começo" de quem chega, logo abaixo da faixa */ comeco?: ReactNode }) {
+export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias de acesso estão acabando: primeira linha do "Pede atenção" */ prazo?: { titulo: string; sub: string } | null; /** o cartão "Seu começo" de quem chega, logo abaixo da faixa */ comeco?: ReactNode }) {
   let { doc, ds, c } = await getComputed();
   // quem vive de salário/bolsa: o mês seguinte já continua sozinho (ganho fixo, contas fixas e parcelas),
   // sem precisar tocar em "Começar"; até 12 meses à frente
@@ -630,6 +630,13 @@ export async function MesView({ mes, comeco }: { mes: string; /** o cartão "Seu
         <div className="mes-a-at">
           <h2 className="grupo-tit">Pede atenção</h2>
           <section className="atencao-d" aria-label="Pede atenção">
+            {prazo && (
+              <div className="at-l at-cfg">
+                <span className="at-ic at-ic-cfg" aria-hidden="true"><IconAgenda /></span>
+                <span className="at-t"><b>{prazo.titulo}</b><small>{prazo.sub}</small></span>
+                <span className="at-cfg-dir"><Link href="/assinar" className="at-cfg-btn">Continuar</Link></span>
+              </div>
+            )}
             {/* primeiro, o que é de configurar: ligar os avisos neste aparelho e o ajuste dos meses */}
             <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={await linkDoAtalhoComprovante()} />
             {admin && precisaAjuste(doc) && (

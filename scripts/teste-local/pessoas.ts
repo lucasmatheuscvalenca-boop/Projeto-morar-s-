@@ -202,6 +202,29 @@ if (!calmo) {
 await comUsuario(ids.gabi, () => mutate((d) => {
   d.atividade = { dias: { ...d.atividade.dias, [addDays(hoje, -20)]: 2, [addDays(hoje, -6)]: 3, [addDays(hoje, -2)]: 5, [hoje]: 4 }, ultima: new Date().toISOString() };
 }));
+// 23/12: o atendimento do Instagram em ensaio, com respostas esperando o ok, conversas prontas e presentes do mês (perfis inventados)
+if (!calmo) {
+  const { INSTA } = await import("../../src/lib/instagram");
+  const { encrypt } = await import("../../src/lib/secrets");
+  const { mensagemDoPresente } = await import("../../src/lib/instaRegras");
+  const h = (horas: number) => new Date(Date.now() - horas * 3600_000).toISOString();
+  await mutateDe(ADMIN, (d) => {
+    d.secrets.igToken = encrypt("IG" + "x".repeat(60));
+    d.secrets.igAppSecret = encrypt("0123456789abcdef0123456789abcdef");
+    d.instagram = { modo: "ensaio", contaId: "17841400000000000", usuario: "meubanqueiro.teste", verifyToken: "codigo-de-teste", tokenAte: addDays(hoje, 55), ligadoEm: h(48), esperam: 3 } as any;
+    d.venda!.cupons = [...(d.venda!.cupons ?? []), ...["insta7", "insta8", "insta9"].map((codigo, i) => ({ codigo, neutro: true as const, de: "instagram", nome: "Meu Banqueiro", criadoEm: h(20 - i), usos: [], ...(i ? { abertos: { n: i, desde: hoje, dia: hoje, noDia: i } } : {}), insta: { quem: `90${i}`, arroba: `perfil.${i}`, ate: addDays(hoje, 6) } }))] as any;
+  });
+  await mutateDe(INSTA, (d) => {
+    const it = (id: string, arroba: string, texto: string, x: object) => ({ id, onde: "comentario", quem: id, arroba, texto, em: h(3), estado: "espera", tipo: "pessoa", ...x });
+    d.insta = { vistos: [], enviadas: [], contagem: {}, pessoas: {}, dia: { dia: hoje, publicas: 2, diretas: 1 }, itens: [
+      it("i1", "bia.teste", "QUERO", { tipo: "quero", presente: true, publico: "Tá no seu direct.", privado: mensagemDoPresente(true) }),
+      it("i2", "um.perfil.com.nome.bem.comprido", "Perdi o emprego esse mês. Como eu saio das dívidas sem o banco me ligar todo dia? Preciso muito de ajuda com isso", { tipo: "vida" }),
+      it("i3", "caio.teste", "não consigo entrar no app", { onde: "direct", tipo: "suporte" }),
+      it("i4", "dani.teste", "quanto custa?", { tipo: "preco", estado: "respondido", feitoEm: h(2), publico: "Está tudo no site: meubanqueiro.com." }),
+      it("i5", "edu.teste", "@amiga olha isso", { tipo: "nada", estado: "calado" }),
+    ] } as any;
+  });
+}
 console.log(Object.keys(ids).join(", "));
 
 })();

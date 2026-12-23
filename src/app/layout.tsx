@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, readDocDe, usuarioAtual } from "@/lib/store";
 import { temRespostaNova } from "@/lib/suporte";
@@ -108,6 +109,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     semTela = Boolean(eu && !eu.naTelaEm);
     if (casca) {
       const central = uid === ADMIN ? doc : await readDocDe(ADMIN).catch(() => null);
+      // o atendimento do Instagram ligado: aproveita que alguém abriu o app para olhar os comentários (no máximo a cada poucos minutos)
+      if (central?.instagram && central.instagram.modo !== "desligado") after(() => import("@/lib/instagram").then((m) => m.olharInstagram()).catch(() => {}));
       if (central) aviso = uid === ADMIN ? bolinhaDeQuemCuida(central) : temRespostaNova(central, uid) ? 1 : 0;
       // só depois que a pessoa contou o mês dela (um ganho fixo ou uma conta): o passeio mostra telas com conteúdo, não um app vazio
       const temMes = Boolean(doc && (doc.recurring.length > 0 || doc.incomes.some((i) => i.tipo === "Fixo" && !i.auto)));

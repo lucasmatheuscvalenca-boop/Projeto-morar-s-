@@ -60,7 +60,7 @@ export function receita(o: Onde): Receita {
       passos: [
         { desenho: "pontos", texto: "Você abriu por dentro de outro aplicativo. Toque nos três pontinhos, no alto da tela." },
         { desenho: "abrir", texto: apple ? "Escolha “Abrir no Safari” (ou “Abrir no navegador”)." : "Escolha “Abrir no Chrome” (ou “Abrir no navegador”)." },
-        { desenho: "icone", texto: "Lá, esta página mostra como colocar o app na tela." },
+        { desenho: "icone", texto: "Lá, entre com o WhatsApp e a senha que você acabou de criar. A página mostra como colocar o app na tela." },
       ],
     };
   if (apple) {
@@ -135,3 +135,39 @@ export function guiaApple(o: Onde, ua: string | null | undefined, deitado = fals
   if (o.mac && o.navegador === "safari" && v >= 17) return { lugares: ["menu-alto"], botao: "Adicionar ao Dock", direita: 0 };
   return null;
 }
+
+// ───────── o ícone que o aparelho guardou ─────────
+
+/** guardado quando o app foi aberto por um ícone colocado na tela depois do desenho novo */
+const GUARDA_ICONE = "mb:icone";
+
+/**
+ * O endereço de abertura do app instalado leva um número (`/?i=7`, no manifest). O iPhone, o iPad e o Mac guardam o
+ * ícone e o endereço do dia em que o app foi para a tela, e os avisos mostram esse ícone: sem o número, ele é de antes.
+ * Mudou o desenho do ícone? Suba o número no manifest e aqui.
+ */
+export const VERSAO_ICONE = 7;
+
+/** Aberto pelo ícone novo: guarda e tira o número do endereço. */
+export function anotarIcone(): void {
+  try {
+    const n = Number(new URLSearchParams(location.search).get("i"));
+    if (!n || location.pathname !== "/") return;
+    localStorage.setItem(GUARDA_ICONE, String(n));
+    history.replaceState(null, "", "/");
+  } catch {}
+}
+
+/** O ícone deste aparelho pode ser o antigo? Só vale para o app instalado; devolve quem troca: a pessoa ou o próprio aparelho. */
+export function iconePodeSerAntigo(o: Onde, instalado: boolean, guardado: string | null): "colocar-de-novo" | "troca-sozinho" | null {
+  if (!instalado || Number(guardado) >= VERSAO_ICONE) return null;
+  if (o.aparelho === "iphone" || o.aparelho === "ipad" || (o.mac && o.navegador === "safari")) return "colocar-de-novo";
+  return o.aparelho === "android" ? "troca-sozinho" : null;
+}
+export const iconeGuardado = (): string | null => {
+  try {
+    return localStorage.getItem(GUARDA_ICONE);
+  } catch {
+    return null;
+  }
+};

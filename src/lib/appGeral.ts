@@ -46,12 +46,14 @@ export function estadoDoApp(d: Doc, agora: Date = new Date(), lugar: string = st
   const waConectado = Boolean(wa.token && wa.appSecret && wa.phoneNumberId);
   const zap = enviadasNoMes(d, hoje);
   const semWebhook = waConectado && d.whatsapp.webhookOk === false;
+  // some sozinho um dia depois da última recusa (a forma de pagamento foi cadastrada ou o mês virou)
+  const semPagamento = waConectado && agora.getTime() - Date.parse(saude.zapSemPagamento ?? "") < 86400_000;
   const whatsapp: ItemDoApp = {
     id: "whatsapp", nome: "WhatsApp",
-    estado: !waConectado ? "Desconectado" : semWebhook ? "Olhar" : "Conectado",
-    tom: waConectado && !semWebhook ? "good" : "warn",
+    estado: !waConectado ? "Desconectado" : semWebhook || semPagamento ? "Olhar" : "Conectado",
+    tom: waConectado && !semWebhook && !semPagamento ? "good" : "warn",
     uso: waConectado ? `${zap.toLocaleString("pt-BR")} de ${COTA_GRATIS.toLocaleString("pt-BR")} mensagens grátis no mês${zap >= LIMITE_AVISOS_MES ? " · o fechamento da semana parou" : ""}` : "o bot não está ligado a um número",
-    ...(semWebhook ? { problema: "o WhatsApp não foi confirmado pela Meta: é preciso reconectar" } : {}),
+    ...(semWebhook ? { problema: "o WhatsApp não foi confirmado pela Meta: é preciso reconectar" } : semPagamento ? { problema: "o WhatsApp parou de responder: falta a forma de pagamento na Meta" } : {}),
   };
 
   const ai = aiState(d, hoje);
@@ -106,9 +108,17 @@ export function estadoDoApp(d: Doc, agora: Date = new Date(), lugar: string = st
 /** O que no app espera por quem cuida dele (entra em "Precisa de você" e na bolinha do menu). */
 export const problemasDoApp = (d: Doc, agora: Date = new Date(), lugar: string = storageName()): ItemDoApp[] => estadoDoApp(d, agora, lugar).filter((i) => i.problema);
 
+/** O que o Instagram espera de quem cuida do app: respostas para aprovar ou a ligação com a Meta que parou. */
+export function doInstagram(d: Doc): { n: number; texto: string } | null {
+  const i = d.instagram;
+  if (!i || i.modo === "desligado") return null;
+  if (i.problema) return { n: 1, texto: i.problema };
+  return i.esperam ? { n: 1, texto: i.esperam === 1 ? "1 resposta espera o seu ok" : `${i.esperam} respostas esperam o seu ok` } : null;
+}
+
 /**
  * A bolinha do menu de quem cuida do app: as pessoas e os pedidos que esperam por ela (suporte, atrasados,
  * quem não pagou) mais cada parte do app com problema.
  */
 export const bolinhaDeQuemCuida = (d: Doc, agora: Date = new Date(), lugar: string = storageName()): number =>
-  precisaDeVoce(d, todayISO(agora)) + problemasDoApp(d, agora, lugar).length;
+  precisaDeVoce(d, todayISO(agora)) + problemasDoApp(d, agora, lugar).length + (doInstagram(d)?.n ?? 0);

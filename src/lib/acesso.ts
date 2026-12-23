@@ -31,11 +31,19 @@ export const CUPOM_DIAS = 30;
 export const CUPOM_MAX_USOS = 3;
 /** O cupom de quem cuida do app vale para mais gente (com teto, para um link que vazou não abrir a porta para todo mundo). */
 export const CUPOM_MAX_USOS_ADMIN = 30;
-export const limiteDoCupom = (c: Pick<Cupom, "de" | "semCusto">) => (c.semCusto ? 1 : c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+export const limiteDoCupom = (c: Pick<Cupom, "de" | "semCusto" | "insta">) => (c.semCusto || c.insta ? 1 : c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+/** Quem dá o presente do Instagram: não é uma pessoa, é o perfil do Meu Banqueiro. */
+export const DO_INSTAGRAM = "instagram";
+/** O nome que aparece no presente do Instagram. */
+export const NOME_DO_APP = "Meu Banqueiro";
+/** O presente do Instagram espera a pessoa abrir por estes dias. */
+export const INSTA_DIAS = 7;
+/** Quantos presentes do Instagram saem por mês, quando quem cuida do app não escolheu outro número. */
+export const INSTA_TETO = 50;
 /** Presentes sem custo ainda não usados, no máximo (cada um abre uma conta que nunca paga). */
 export const MAX_SEM_CUSTO_ABERTOS = 10;
 /** Quantos presentes ainda dá para dar com este cupom. */
-export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos" | "semCusto">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
+export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
 
 export type Situacao = "liberado" | "aguardando" | "vencido";
 
@@ -259,7 +267,7 @@ export function deQuemVeio(u: Pick<Usuario, "id" | "cupom" | "veioDe">, cupons: 
 /** Ainda tem link com nome, ou pessoa trazida por cupom sem o "quem trouxe" gravado? */
 export function precisaTirarNomes(d: DocDosCupons): boolean {
   const cupons = d.venda?.cupons ?? [];
-  return cupons.some((c) => !c.neutro && !c.semCusto) || (d.usuarios ?? []).some((u) => !u.veioDe && Boolean(deQuemVeio(u, cupons)));
+  return cupons.some((c) => !c.neutro && !c.semCusto && !c.insta) || (d.usuarios ?? []).some((u) => !u.veioDe && Boolean(deQuemVeio(u, cupons)));
 }
 
 /**
@@ -272,7 +280,7 @@ export function tirarNomesDosLinks(d: DocDosCupons): boolean {
   const emUso = codigosEmUso(cupons);
   let mudou = false;
   for (const c of cupons) {
-    if (c.neutro || c.semCusto) continue;
+    if (c.neutro || c.semCusto || c.insta) continue;
     const novo = codigoNovo(emUso);
     emUso.add(novo);
     c.antigos = [...(c.antigos ?? []), c.codigo];
@@ -329,7 +337,7 @@ export async function contarAbertura(codigo: string, agora = new Date().toISOStr
  * (o de quem cuida do app, por engano), vale o nome do cadastro da dona do cupom, inclusive nos links já enviados.
  */
 export function nomeDoPresente(c: Cupom, pessoas: { id: string; nome: string }[] | undefined): string {
-  if (c.de === ADMIN) return c.nome;
+  if (c.de === ADMIN || c.insta) return c.nome;
   const dona = (pessoas ?? []).find((u) => u.id === c.de);
   const partes = (dona?.nome ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   if (!partes.length) return c.nome;
@@ -339,10 +347,16 @@ export function nomeDoPresente(c: Cupom, pessoas: { id: string; nome: string }[]
   return partes.slice(0, 2).join(" ").slice(0, 40);
 }
 
-/** O cupom, se existe e ainda tem vaga. Com a lista das pessoas, já vem com o nome certo de quem dá. */
-export function cupomVale(v: Venda, codigo: string | undefined | null, pessoas?: { id: string; nome: string }[]): Cupom | null {
+/** "de Ana", "do Meu Banqueiro" (o presente do Instagram não é de uma pessoa). */
+export const deQuemE = (nome: string) => (nome === NOME_DO_APP ? `do ${nome}` : `de ${nome}`);
+
+/** O presente do Instagram que ninguém abriu a tempo. */
+export const cupomPassou = (c: Pick<Cupom, "insta">, hoje: string) => Boolean(c.insta && c.insta.ate < hoje);
+
+/** O cupom, se existe, ainda tem vaga e não passou do dia. Com a lista das pessoas, já vem com o nome certo de quem dá. */
+export function cupomVale(v: Venda, codigo: string | undefined | null, pessoas?: { id: string; nome: string }[], hoje = todayISO()): Cupom | null {
   const achado = acharCupom(v.cupons, codigo);
-  if (!achado || vagasDoCupom(achado) <= 0) return null;
+  if (!achado || vagasDoCupom(achado) <= 0 || cupomPassou(achado, hoje)) return null;
   return pessoas ? { ...achado, nome: nomeDoPresente(achado, pessoas) } : achado;
 }
 
@@ -365,6 +379,37 @@ export async function criarCupom(de: string, nome: string, extra: { semCusto?: b
     const novo: Cupom = { codigo, neutro: true, de, nome: limpo, criadoEm: new Date().toISOString(), usos: [], ...(extra.semCusto ? { semCusto: true, para } : {}) };
     d.venda = { ...v, cupons: [...cupons, novo] };
     return { codigo };
+  });
+}
+
+/** Os presentes do Instagram criados neste mês (é o que conta para o teto). */
+export const presentesDoMes = (cupons: Cupom[] | undefined, hoje: string) => (cupons ?? []).filter((c) => c.insta && diaLocal(c.criadoEm).slice(0, 7) === hoje.slice(0, 7));
+
+export type PresenteInsta = { codigo: string; ate: string; novo: boolean } | { nao: "usado" | "teto" };
+
+/**
+ * O presente de quem comentou ou chamou no Instagram: 30 dias, um por perfil, para abrir em 7 dias. Quem volta depois
+ * do prazo recebe o mesmo link com mais 7 dias; quem já usou não ganha outro. Os velhos saem da lista: os que ninguém
+ * abriu, um mês depois do prazo; os usados, depois de 60 dias (de onde a pessoa veio fica na conta dela).
+ */
+export async function presenteDoInstagram(p: { quem: string; arroba?: string }, teto = INSTA_TETO, hoje = todayISO()): Promise<PresenteInsta> {
+  const ate = addDays(hoje, INSTA_DIAS);
+  const arroba = (p.arroba ?? "").replace(/^@/, "").slice(0, 40);
+  return mutateDe(ADMIN, (d): PresenteInsta => {
+    const v = vendaDe(d);
+    const cupons = (v.cupons ?? []).filter((c) => !c.insta || (c.usos.length ? diaLocal(c.usos[0].em) >= addDays(hoje, -60) : c.insta.ate >= addDays(hoje, -30)));
+    const dela = cupons.find((c) => c.insta?.quem === p.quem);
+    if (dela?.usos.length) return { nao: "usado" };
+    if (dela) {
+      dela.insta = { ...dela.insta!, ate, ...(arroba ? { arroba } : {}) };
+      d.venda = { ...v, cupons };
+      return { codigo: dela.codigo, ate, novo: false };
+    }
+    if (presentesDoMes(cupons, hoje).length >= teto) return { nao: "teto" };
+    const codigo = codigoNovo(codigosEmUso(cupons));
+    const novo: Cupom = { codigo, neutro: true, de: DO_INSTAGRAM, nome: NOME_DO_APP, criadoEm: new Date().toISOString(), usos: [], insta: { quem: p.quem, ate, ...(arroba ? { arroba } : {}) } };
+    d.venda = { ...v, cupons: [...cupons, novo] };
+    return { codigo, ate, novo: true };
   });
 }
 

@@ -3,11 +3,11 @@ import { runText } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual, comEnviado } from "@/lib/store";
-import { baixarMidia, extractMessages, extractStatuses, markRead, numeroDoApp, sameNumber, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { baixarMidia, extractMessages, extractStatuses, markRead, numeroDoApp, sameNumber, seFaltaPagamento, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { avisarDono } from "@/lib/avisarDono";
-import { mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
+import { avisarPrazoSeFaltar, mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
@@ -112,6 +112,8 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     await registrarErro("whatsapp: processar a mensagem", e);
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
   } finally {
+    // os dias estão acabando e a notificação não chegou: avisa aqui, depois da resposta
+    await avisarPrazoSeFaltar(cfg, to).catch((e) => registrarErro("whatsapp: avisar que o prazo acaba", e));
     // o vídeo de apresentação, uma vez por pessoa, depois da resposta (quem não recebeu no primeiro oi)
     await mandarVideoSeFaltar(cfg, to).catch((e) => registrarErro("whatsapp: vídeo de apresentação", e));
   }
@@ -173,7 +175,10 @@ async function postWa(req: NextRequest) {
   }
 
   for (const st of extractStatuses(payload)) {
-    if (st.erro) await registrarErro(`whatsapp: mensagem ${st.status}`, st.erro);
+    if (st.erro) {
+      await registrarErro(`whatsapp: mensagem ${st.status}`, st.erro);
+      await seFaltaPagamento(st.erro);
+    }
     else console.log(`[whatsapp] mensagem ${st.status}`);
   }
 

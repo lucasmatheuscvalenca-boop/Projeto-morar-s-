@@ -115,7 +115,7 @@ async function graph(cfg: WaEffective, pathPart: string, init: { method?: string
   const json: any = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = json?.error?.error_user_msg || json?.error?.message || `erro ${res.status}`;
-    throw Object.assign(new Error(msg), { status: res.status });
+    throw Object.assign(new Error(msg), { status: res.status, codigo: json?.error?.code });
   }
   return json;
 }
@@ -188,6 +188,7 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
       const msg = e instanceof Error ? e.message : String(e);
       if (!msg.includes("131030") || i === candidatos.length - 1) {
         await registrarErro(`whatsapp: enviar ${oque}`, msg);
+        await seFaltaPagamento((e as { codigo?: unknown })?.codigo);
         return false;
       }
     }
@@ -228,6 +229,21 @@ async function contarEnvio(): Promise<void> {
         ? { title: "WhatsApp passou da cota grátis", body: "1.000 mensagens neste mês: até o mês virar, a Meta cobra cada resposta. Veja em Gestão → O app → WhatsApp." }
         : null;
   if (aviso) await comUsuario(ADMIN, () => pushAll({ ...aviso, url: "/gestao#whatsapp", tag: "whatsapp-cota" })).catch(() => 0);
+}
+
+/**
+ * Sem forma de pagamento na conta da Meta, o que passa das 1.000 grátis do mês não chega em ninguém (erro 131042): a pessoa
+ * escreve e fica sem resposta. Quem cuida do app fica sabendo na hora (uma vez por dia) e vê em "Precisa de você".
+ */
+export async function seFaltaPagamento(codigo: unknown): Promise<void> {
+  if (!/\b131042\b/.test(String(codigo))) return;
+  const agora = new Date().toISOString();
+  const avisar = await mutateDe(ADMIN, (d) => {
+    const antes = d.saude?.zapSemPagamento;
+    d.saude = { ...(d.saude ?? {}), zapSemPagamento: agora };
+    return !antes || todayISO(new Date(antes)) !== todayISO();
+  }).catch(() => false);
+  if (avisar) await comUsuario(ADMIN, () => pushAll({ title: "O WhatsApp parou de responder", body: "As mensagens grátis do mês acabaram e falta a forma de pagamento na Meta. Cadastre um cartão no Gerenciador do WhatsApp.", url: "/gestao#whatsapp", tag: "whatsapp-pagamento" })).catch(() => 0);
 }
 
 /** Um botão de resposta: o id volta para o app quando a pessoa toca ("cmd:sim" vira a mensagem "sim"). */

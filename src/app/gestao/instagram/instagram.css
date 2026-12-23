@@ -1,0 +1,28 @@
+/* Gestão · Instagram */
+.ig-quem { gap: 10px; }
+.ig-texto { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ig-modos { display: grid; gap: 8px; }
+.ig-modo { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border-radius: 16px; border: 1px solid var(--line); cursor: pointer; }
+.ig-modo.on { border-color: var(--accent, var(--tint)); background: var(--accent-soft, var(--tint-soft)); }
+.ig-modo input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent, var(--tint)); }
+.ig-modo:has(input:disabled) { opacity: 0.6; cursor: default; }
+.ig-modo b { display: block; font-weight: 500; }
+.ig-modo small { display: block; margin-top: 1px; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+.ig-olhar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.ig-simula, .ig-responde, .ig-caixa { display: grid; gap: 12px; min-width: 0; }
+.ig-onde { display: flex; gap: 6px; }
+.ig-onde label { position: relative; flex: 1; }
+.ig-onde input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ig-onde span { display: grid; place-items: center; min-height: 44px; padding: 0 12px; border-radius: 999px; background: var(--fill, var(--line)); font-size: 14.5px; }
+.ig-onde input:checked + span { background: var(--text); color: var(--bg); }
+.ig-onde input:focus-visible + span { outline: 2px solid var(--accent, var(--tint)); outline-offset: 2px; }
+.ig-linha { display: flex; gap: 8px; }
+.ig-linha .input { flex: 1; min-width: 0; }
+.ig-linha .btn { flex: none; }
+.ig-fala { display: grid; gap: 8px; justify-items: start; min-width: 0; }
+.ig-fala p { margin: 0; }
+.ig-disse, .ig-resp { max-width: 100%; padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; }
+.ig-disse { background: var(--fill, var(--line)); border-bottom-left-radius: 6px; }
+.ig-resp { justify-self: end; background: var(--accent-soft, var(--tint-soft)); border-bottom-right-radius: 6px; }
+.ig-resp small { display: block; margin-bottom: 2px; font-size: 12.5px; color: var(--muted); }
+.ig-responde textarea { resize: vertical; line-height: 1.45; }

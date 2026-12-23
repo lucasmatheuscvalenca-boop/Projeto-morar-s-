@@ -21,9 +21,11 @@ const ROTAS = ['/', '/agenda', '/plano', '/resumo', '/extrato', '/contas', '/aju
   // 19/12: boas-vindas em três passos, telas de quem cuida do app e as que ficavam de fora
   '/bem-vindo', '/bem-vindo?passo=2', '/bem-vindo?passo=3', '/novo', '/ajuste', '/gestao/ajustes', '/gestao/suporte/ped_g2', '/retro',
   // 22/12: as telas dos cartões (CARTAO vira o primeiro cartão da conta) e a semana para compartilhar
-  '/semana', '/cartoes/novo', '/cartoes/CARTAO', '/cartoes/CARTAO/editar'];
+  '/semana', '/cartoes/novo', '/cartoes/CARTAO', '/cartoes/CARTAO/editar',
+  // 23/12: o atendimento do Instagram (só quem cuida do app vê)
+  '/gestao/instagram'].filter((r) => !process.env.ROTAS || process.env.ROTAS.split(',').includes(r)); // ROTAS=/,/gestao mede só essas
 // 22/12: as telas de quem ainda não entrou, numa conta de faz de conta chamada "publico" (sem login)
-const PUBLICAS = ['/conheca', '/login', '/login/esqueci', '/login/nova-senha', '/comecar', '/assinar', '/presente/nao-existe', '/privacidade', '/termos'];
+const PUBLICAS = ['/conheca', '/login', '/login/esqueci', '/login/nova-senha', '/comecar', '/assinar', '/presente/nao-existe', '/presente/insta7', '/comecar?cupom=insta7', '/privacidade', '/termos'];
 const TAM = process.env.TAM ? process.env.TAM.split(',') : null; // TAM=pc,pcf mede só esses tamanhos
 const TAMANHOS = [['iphone', 390, 844], ['android', 360, 740], ['ipadp', 820, 1180], ['ipadl', 1180, 820], ['pc', 1440, 900], ['pcf', 1440, 900]].filter(([n]) => !TAM || TAM.includes(n)); // pcf: computador com a barra do lado fechada (22/12: os títulos saíam cortados e ninguém media)
 fs.mkdirSync(OUT, { recursive: true });

@@ -78,3 +78,20 @@ test("a seta do iPhone, iPad e Mac aponta para o lugar certo e troca quando a pe
     assert.equal(new Set(l).size, l.length);
   }
 });
+
+test("ícone antigo nos avisos: só fala com quem pôs o app na tela antes do desenho novo, e com o jeito de cada aparelho", async () => {
+  const { iconePodeSerAntigo, VERSAO_ICONE } = await import("../src/lib/aparelho");
+  const mac = ondeEstou("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15");
+  const android = ondeEstou("Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36");
+  const iphone = ondeEstou(UA.iphoneSafari);
+  assert.equal(iconePodeSerAntigo(iphone, true, null), "colocar-de-novo");
+  assert.equal(iconePodeSerAntigo(mac, true, null), "colocar-de-novo");
+  assert.equal(iconePodeSerAntigo(android, true, null), "troca-sozinho");
+  assert.equal(iconePodeSerAntigo(iphone, false, null), null, "no navegador não aparece");
+  assert.equal(iconePodeSerAntigo(iphone, true, String(VERSAO_ICONE)), null, "já abriu pelo ícone novo");
+  assert.equal(iconePodeSerAntigo(iphone, true, String(VERSAO_ICONE - 1)), "colocar-de-novo");
+  // o número do endereço de abertura e o do app andam juntos, e o app continua o mesmo (id) para o aparelho
+  const m = JSON.parse((await import("node:fs")).readFileSync("public/manifest.webmanifest", "utf8"));
+  assert.equal(m.id, "/");
+  assert.equal(m.start_url, `/?i=${VERSAO_ICONE}`);
+});

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { checkSession, COOKIE } from "@/lib/auth";
 
-const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/conheca$/, /^\/comecar$/, /^\/presente\/[^/]{1,60}$/, /^\/api\/presente\/aberto$/, /^\/lp\//, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp/, /^\/api\/asaas$/, /^\/api\/google\/(ir|volta)$/, /^\/api\/cron\//, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/, /^\/abertura\/[\w.-]{1,40}$/];
+const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/conheca$/, /^\/comecar$/, /^\/presente\/[^/]{1,60}$/, /^\/api\/presente\/aberto$/, /^\/lp\//, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp/, /^\/api\/instagram$/, /^\/api\/asaas$/, /^\/api\/google\/(ir|volta)$/, /^\/api\/cron\//, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/, /^\/abertura\/[\w.-]{1,40}$/];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

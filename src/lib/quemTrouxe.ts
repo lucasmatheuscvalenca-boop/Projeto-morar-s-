@@ -1,7 +1,7 @@
 // Quem trouxe quem: cada pessoa que entrou por um presente, quem deu, e como cada uma está hoje.
 // Só quem cuida do app vê os nomes. A própria pessoa vê só quantas entraram pelo presente dela.
 import { addDays, diaLocal } from "./dates";
-import { deQuemVeio, situacao } from "./acesso";
+import { deQuemVeio, DO_INSTAGRAM, situacao } from "./acesso";
 import { ADMIN, type Cupom, type Usuario } from "./store";
 
 /** O dia em que o app começou a contar as aberturas dos links (quem entrou antes disso abriu sem ser contado). */
@@ -107,7 +107,7 @@ export function quemTrouxeQuem(usuarios: Usuario[], cupons: Cupom[], ultimas: Re
     const g = deQuemVeio(u, cupons);
     if (g && g !== u.id) de.set(u.id, g);
   }
-  const nomeDe = (id: string) => (id === ADMIN ? nomeAdmin : usuarios.find((u) => u.id === id)?.nome ?? "Conta apagada");
+  const nomeDe = (id: string) => (id === ADMIN ? nomeAdmin : id === DO_INSTAGRAM ? "Instagram" : usuarios.find((u) => u.id === id)?.nome ?? "Conta apagada");
   const trouxe = (id: string) => [...de.values()].filter((g) => g === id).length;
   const trazida = (u: Usuario): Trazida => ({ u, estado: estadoDe(u, ultimas[u.id], hoje), ativa: u.ativo && recente(ultimas[u.id], hoje, DIAS_USANDO), trouxe: trouxe(u.id) });
   const doadores = [...new Set(de.values())];
@@ -117,7 +117,7 @@ export function quemTrouxeQuem(usuarios: Usuario[], cupons: Cupom[], ultimas: Re
       const seus = cupons.filter((c) => c.de === g);
       const abertos = seus.reduce((s, c) => s + (c.abertos?.n ?? 0), 0);
       const contas = ORDEM.map((estado) => ({ estado, n: trazidas.filter((t) => t.estado === estado).length })).filter((x) => x.n > 0);
-      return { id: g, nome: nomeDe(g), veioDe: de.get(g), trazidas, cupom: seus.find((c) => !c.semCusto), caminho: caminhoDe(trazidas, abertos), contas };
+      return { id: g, nome: nomeDe(g), veioDe: de.get(g), trazidas, cupom: seus.find((c) => !c.semCusto && !c.insta), caminho: caminhoDe(trazidas, abertos), contas };
     })
     .sort((a, b) => b.trazidas.length - a.trazidas.length || a.nome.localeCompare(b.nome, "pt-BR"));
   const sem = usuarios.filter((u) => !de.has(u.id));

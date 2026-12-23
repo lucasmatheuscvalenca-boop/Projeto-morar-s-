@@ -21,6 +21,7 @@ export const maxDuration = 60;
  * Aceita ?simular=1, ?hoje= e ?hora= para testar, e ?resumo=semana para mandar o fechamento agora (só pelo WhatsApp).
  */
 async function handle(req: NextRequest) {
+  const comecou = Date.now();
   const secret = process.env.CRON_SECRET;
   const autorizado = Boolean(secret) && req.headers.get("authorization") === `Bearer ${secret}`;
   // só o agendamento (Vercel e GitHub, com a senha do agendamento) roda os lembretes; sem a senha configurada, só fora da produção
@@ -101,6 +102,11 @@ async function handle(req: NextRequest) {
     agenda.push(...a);
     return { resumo, r };
   });
+  // o atendimento do Instagram, quando está ligado: olha os comentários novos. Por último e com hora para acabar: uma Meta
+  // lenta não pode atrasar o lembrete de ninguém (o que faltar fica para a próxima olhada)
+  const sobra = 50_000 - (Date.now() - comecou);
+  if (!simular && !forcar && autorizado && sobra > 8000)
+    await Promise.race([(await import("@/lib/instagram")).olharInstagram(), new Promise((ok) => setTimeout(ok, sobra).unref?.())]).catch((e) => registrarErro("instagram: olhar", e));
   const resumos = feitas.map((f) => f.resumo);
   const rs = feitas.flatMap((f) => (f.r ? [f.r] : []));
   // (só se sabe quantos resumos foram, nunca o texto: a resposta aparece no registro do GitHub)
