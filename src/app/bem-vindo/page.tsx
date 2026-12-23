@@ -2,7 +2,7 @@
 // avisos e ligar o WhatsApp. Antes deles, a pergunta de como a pessoa recebe.
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
-import { codigoDoZap, diasRestantes, situacao } from "@/lib/acesso";
+import { diasRestantes, ligacaoDoZap, situacao } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { urlDoApp } from "@/lib/config";
@@ -13,11 +13,6 @@ import "../site.css";
 
 export const metadata = { title: "Boas-vindas · Meu Banqueiro" };
 export const dynamic = "force-dynamic";
-
-const bonito = (n: string) => {
-  const d = n.replace(/^55/, "");
-  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-};
 
 export default async function BemVindo({ searchParams }: { searchParams: Promise<{ passo?: string }> }) {
   const uid = await usuarioAtual();
@@ -41,11 +36,7 @@ export default async function BemVindo({ searchParams }: { searchParams: Promise
       </div>
     );
   const ligado = Boolean(eu.whatsapp);
-  const bot = (admin.whatsapp.displayNumber ?? "").replace(/\D/g, "");
-  const codigo = !ligado && bot ? await codigoDoZap(uid) : null;
-  const zap = codigo
-    ? { codigo, link: `https://wa.me/${bot}?text=${encodeURIComponent(`Oi! Meu código é ${codigo}`)}`, numero: eu.zapPedido ? bonito(eu.zapPedido) : "do cadastro" }
-    : null;
+  const zap = await ligacaoDoZap(eu);
   const dias = diasRestantes(eu, hoje);
   const pedido = Number((await searchParams).passo);
   const inicio = pedido >= 1 && pedido <= 3 ? pedido : (eu.trilho ?? 1);

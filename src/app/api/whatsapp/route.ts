@@ -317,7 +317,7 @@ async function postWa(req: NextRequest) {
       if (doNumero)
         orientar.set(doNumero.id, {
           para: x.m.from,
-          texto: `${codigo ? "Esse código já venceu ou não é o mais novo." : "Achei o seu cadastro, mas falta ligar este número a ele."} Abra ${urlDoApp()}/bem-vindo, toque em *Abrir o WhatsApp* e envie a mensagem que já vem pronta (ela leva um código que vale 30 minutos).`,
+          texto: `${codigo ? "Esse código já venceu ou não é o mais novo." : "Achei o seu cadastro, mas falta ligar este número a ele."} Abra ${urlDoApp()}/bem-vindo, toque em *Abrir o WhatsApp* e envie a mensagem que já vem pronta (ela já leva o código).`,
         });
       else if (doCodigo)
         orientar.set(doCodigo.id, {

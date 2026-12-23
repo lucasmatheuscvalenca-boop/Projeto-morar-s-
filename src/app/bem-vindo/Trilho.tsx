@@ -8,18 +8,12 @@ import { naTelaAction, pularPassoAction, terminarBoasVindasAction } from "@/app/
 import { InstalarApp } from "@/components/InstalarApp";
 import { usePush } from "@/components/PushManager";
 import { ondeEstou, type Aparelho } from "@/lib/aparelho";
+import type { LigacaoDoZap } from "@/lib/acesso";
 import { TrocarNumero } from "./TrocarNumero";
-
-export interface ZapDoTrilho {
-  codigo: string;
-  link: string;
-  /** o número do cadastro, já escrito bonito */
-  numero: string;
-}
 
 const NOME_DO_APARELHO: Record<Aparelho, string> = { iphone: "do iPhone", ipad: "do iPad", android: "do celular", computador: "do celular" };
 
-export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela: boolean; ligado: boolean; zap: ZapDoTrilho | null; publicKey: string | null; qr: string | null }) {
+export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela: boolean; ligado: boolean; zap: LigacaoDoZap | null; publicKey: string | null; qr: string | null }) {
   const push = usePush(p.publicKey);
   const [inicio, setInicio] = useState(Math.min(Math.max(p.inicio, 1), 4));
   const [standalone, setStandalone] = useState(false);
@@ -143,10 +137,10 @@ export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela
         <h1>Ligue o seu WhatsApp</h1>
         {p.zap ? (
           <>
-            <p className="tr-txt">Toque no botão e envie a mensagem que já vem pronta, pelo número <b>{p.zap.numero}</b>. Ela leva este código:</p>
+            <p className="tr-txt">Toque no botão e envie a mensagem que já vem pronta, pelo número <b>{p.zap.numero ?? "do cadastro"}</b>. Ela leva este código:</p>
             <span className="s-codigo s-num tr-codigo" aria-label={`Seu código: ${p.zap.codigo}`}>{p.zap.codigo}</span>
             <a href={p.zap.link} className="s-btn cheio tr-acao" rel="noopener noreferrer" onClick={() => sessionStorage.setItem("mb:foi-ao-zap", "1")}>Abrir o WhatsApp</a>
-            <p className="tr-nota">O código vale por 30 minutos. <button type="button" className="tr-link" onClick={() => window.location.reload()}>Já mandei</button></p>
+            <p className="tr-nota">O código vale por 24 horas. <button type="button" className="tr-link" onClick={() => window.location.reload()}>Já mandei</button></p>
             <TrocarNumero />
           </>
         ) : (

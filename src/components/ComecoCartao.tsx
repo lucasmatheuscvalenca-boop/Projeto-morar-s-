@@ -3,9 +3,12 @@
 // "Seu começo": um cartão só, no topo do Início, com as bolinhas de quem chega (o app na tela, o WhatsApp e os
 // dos dados). Mostra o passo de agora e um botão que leva direto a ele. Some quando tudo fica feito.
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { pularComecoAction } from "@/app/actions";
 import { naTelaAction } from "@/app/acesso-actions";
+import type { LigacaoDoZap } from "@/lib/acesso";
+import { ondeEstou } from "@/lib/aparelho";
 import { AbrirConversa } from "./Gestos";
 import { BotaoInstalar, InstalarApp } from "./InstalarApp";
 
@@ -60,7 +63,9 @@ const ICONE: Record<ChaveDaChegada | "ok", ReactNode> = {
 /** Os passos do aparelho deixados para depois neste aparelho (o resto do cartão segue). */
 const GUARDA = "mb:comeco-depois";
 
-export function ComecoCartao({ passos }: { passos: BolinhaDoComeco[] }) {
+export function ComecoCartao({ passos, zap = null }: { passos: BolinhaDoComeco[]; zap?: LigacaoDoZap | null }) {
+  const router = useRouter();
+  const [computador, setComputador] = useState(false);
   const [standalone, setStandalone] = useState(false);
   const [depois, setDepois] = useState<string[]>([]);
   const [aberto, setAberto] = useState(false);
@@ -76,10 +81,24 @@ export function ComecoCartao({ passos }: { passos: BolinhaDoComeco[] }) {
     }
   }, [passos]);
 
+  // de volta do WhatsApp (o código foi mandado lá): o cartão já passa para os extratos
+  const faltaZap = passos.some((p) => p.chave === "whatsapp" && !p.ok);
+  useEffect(() => {
+    setComputador(ondeEstou(navigator.userAgent, navigator.maxTouchPoints).aparelho === "computador");
+    if (!faltaZap) return;
+    const voltou = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", voltou);
+    return () => document.removeEventListener("visibilitychange", voltou);
+  }, [faltaZap, router]);
+
   const lista = passos.map((p) => (p.chave === "tela" && standalone ? { ...p, ok: true } : p));
   const feitos = lista.filter((p) => p.ok).length;
   if (feitos === lista.length) return null;
   const atual = lista.find((p) => !p.ok && !depois.includes(p.chave)) ?? lista.find((p) => !p.ok)!;
+  // com o número do cadastro à mão, o toque vai direto para o WhatsApp; sem ele, passa pela tela que pergunta o número
+  const direto = atual.chave === "whatsapp" && zap?.numero ? zap : null;
   const doAparelho = atual.chave === "tela" || atual.chave === "whatsapp";
 
   const deixar = () => {
@@ -110,6 +129,11 @@ export function ComecoCartao({ passos }: { passos: BolinhaDoComeco[] }) {
       <div className="chg-acao">
         {atual.chave === "tela" ? (
           aberto ? <InstalarApp semTitulo /> : <BotaoInstalar className="chg-btn" seNao={() => setAberto(true)} />
+        ) : direto ? (
+          <>
+            <p className="chg-codigo"><span>Seu código</span><b>{direto.codigo}</b></p>
+            <a className="chg-btn" href={direto.link} rel="noopener noreferrer" target={computador ? "_blank" : undefined}>Abrir o WhatsApp</a>
+          </>
         ) : atual.chave === "whatsapp" ? (
           // <a> comum: as boas-vindas abrem sem a barra do app
           <a className="chg-btn" href="/bem-vindo?passo=3">{BOTAO.whatsapp}</a>
@@ -119,10 +143,13 @@ export function ComecoCartao({ passos }: { passos: BolinhaDoComeco[] }) {
         ) : (
           <AbrirConversa className="chg-btn" texto={atual.modelo || undefined}>{BOTAO[atual.chave]}</AbrirConversa>
         )}
-        {!aberto && <p className="chg-nota">{NOTA[atual.chave]}</p>}
+        {!aberto && <p className="chg-nota">{direto ? <>O código já vai escrito: é só enviar, pelo número <span className="num">{direto.numero}</span>.</> : NOTA[atual.chave]}</p>}
         <div className="chg-pe">
           {doAparelho ? (
-            <button type="button" className="chg-link" onClick={deixar}>Fazer depois</button>
+            <>
+              {direto && <a className="chg-link" href="/bem-vindo?passo=3">Trocar o número</a>}
+              <button type="button" className="chg-link" onClick={deixar}>Fazer depois</button>
+            </>
           ) : (
             <form action={pularComecoAction}><button className="chg-link">Já sei usar</button></form>
           )}

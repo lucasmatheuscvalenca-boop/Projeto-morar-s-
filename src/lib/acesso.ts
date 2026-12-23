@@ -16,7 +16,10 @@ export const MAX_NA_FILA = 40;
 export const MAX_SEM_PAGAR = 200;
 export const CONVITE_DIAS = 14;
 /** O código do WhatsApp vale por este tempo depois de aparecer na tela. */
-export const CODIGO_MINUTOS = 30;
+/** O código fica à mostra no Início: vale o dia todo. Só funciona vindo do número do cadastro. */
+export const CODIGO_MINUTOS = 24 * 60;
+/** Com menos que isto pela frente, a tela já mostra um código novo. */
+const CODIGO_FOLGA = 60 * 60_000;
 /** Desconto do plano anual quando o valor não foi escolhido à mão. */
 export const DESCONTO_ANUAL = 0.3;
 /** O anual: o valor escolhido, ou 12 mensalidades com 30% de desconto, arredondado para terminar em 9 (29,90 → 249). */
@@ -461,16 +464,16 @@ export function numerosDoPainel(pessoas: Pick<Usuario, "acesso" | "ativo">[], ho
 
 /**
  * O código para ligar o WhatsApp: a pessoa vê na tela (já dentro da conta) e manda pelo próprio WhatsApp.
- * Reaproveita o código que ainda vale por mais de 5 minutos, para a tela não trocar o número a cada visita.
+ * Reaproveita o código que ainda vale por mais de uma hora, para a tela não trocar o número a cada visita.
  */
 export async function codigoDoZap(uid: string, agora = Date.now()): Promise<string | null> {
   if (uid === ADMIN || uid === BLOQUEADO) return null;
   const atual = (await listarUsuarios(true)).find((x) => x.id === uid)?.zapCodigo;
-  if (atual && atual.ate - agora > 5 * 60_000) return atual.codigo;
+  if (atual && atual.ate - agora > CODIGO_FOLGA) return atual.codigo;
   return mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === uid);
     if (!u) return null;
-    if (u.zapCodigo && u.zapCodigo.ate - agora > 5 * 60_000) return u.zapCodigo.codigo;
+    if (u.zapCodigo && u.zapCodigo.ate - agora > CODIGO_FOLGA) return u.zapCodigo.codigo;
     const emUso = new Set((d.usuarios ?? []).map((x) => x.zapCodigo?.codigo));
     let codigo = "";
     do codigo = String(randomInt(100_000, 1_000_000));
@@ -478,6 +481,28 @@ export async function codigoDoZap(uid: string, agora = Date.now()): Promise<stri
     u.zapCodigo = { codigo, ate: agora + CODIGO_MINUTOS * 60_000 };
     return codigo;
   });
+}
+
+/** O que a tela precisa para ligar o WhatsApp num toque: o código, a conversa já com ele escrito e o número certo. */
+export interface LigacaoDoZap {
+  codigo: string;
+  link: string;
+  /** o número do cadastro, já escrito bonito (null: ainda não disse qual é) */
+  numero: string | null;
+}
+
+const bonito = (n: string) => {
+  const d = n.replace(/^55/, "");
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+};
+
+/** null: o WhatsApp do app ainda não tem número, ou a pessoa já ligou o dela. */
+export async function ligacaoDoZap(eu: Pick<Usuario, "id" | "whatsapp" | "zapPedido">): Promise<LigacaoDoZap | null> {
+  if (eu.whatsapp) return null;
+  const bot = ((await readDocDe(ADMIN)).whatsapp.displayNumber ?? "").replace(/\D/g, "");
+  const codigo = bot ? await codigoDoZap(eu.id) : null;
+  if (!codigo) return null;
+  return { codigo, link: `https://wa.me/${bot}?text=${encodeURIComponent(`Oi! Meu código é ${codigo}`)}`, numero: eu.zapPedido ? bonito(eu.zapPedido) : null };
 }
 
 /** O código dentro de uma mensagem ("Meu código é 123456"). */

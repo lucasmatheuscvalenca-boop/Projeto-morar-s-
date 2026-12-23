@@ -4,7 +4,7 @@ import { ADMIN, BLOQUEADO, listarUsuarios, readDoc, usuarioAtual } from "@/lib/s
 import { InstalarAviso } from "@/components/InstalarApp";
 import { ComecoCartao } from "@/components/ComecoCartao";
 import { monthKeyOf, todayISO } from "@/lib/dates";
-import { avisoDeVencimento, situacaoAtual } from "@/lib/acesso";
+import { avisoDeVencimento, ligacaoDoZap, situacaoAtual } from "@/lib/acesso";
 import { chegadaAtiva, passosDaChegada } from "@/lib/comeco";
 
 export const dynamic = "force-dynamic";
@@ -24,16 +24,20 @@ export default async function Inicio() {
   const noMeio = (u: Awaited<ReturnType<typeof eu>>) => Boolean(u?.trilho) && !(u?.naTelaEm && u?.whatsapp);
   if (pessoa && noMeio(await eu(false)) && noMeio(await eu(true))) redirect("/bem-vindo");
   const hoje = todayISO();
-  const u = pessoa ? await eu(false) : undefined;
+  let u = pessoa ? await eu(false) : undefined;
+  // falta ligar o WhatsApp: confere agora (quem acabou de mandar o código volta para cá e já vê o passo seguinte)
+  if (u && !u.whatsapp) u = await eu(true);
   const doc = u ? await readDoc() : null;
   const chegando = u && doc && chegadaAtiva(doc, u, hoje) ? passosDaChegada(doc, u).map((p) => ({ chave: p.chave, ok: p.ok, modelo: p.modelo })) : null;
+  // o código à mostra no cartão: um toque abre o WhatsApp com ele já escrito
+  const zap = chegando && u ? await ligacaoDoZap(u) : null;
   // os dias de acesso estão acabando: aparece no Início também (nem todo mundo liga as notificações)
   const acaba = u ? avisoDeVencimento(u, hoje) : null;
   const prazo = acaba ? { titulo: acaba.titulo.replace(/(\d+) dias$/, "$1\u00a0dias"), sub: u!.acesso!.status === "teste" ? "escolha o plano para seguir\u00a0anotando" : "renove para seguir\u00a0anotando" } : null;
   return (
     <main className="wrap largo">
       {!chegando && <InstalarAviso />}
-      <MesView mes={monthKeyOf(hoje)} prazo={prazo} comeco={chegando ? <ComecoCartao passos={chegando} /> : undefined} />
+      <MesView mes={monthKeyOf(hoje)} prazo={prazo} comeco={chegando ? <ComecoCartao passos={chegando} zap={zap} /> : undefined} />
     </main>
   );
 }

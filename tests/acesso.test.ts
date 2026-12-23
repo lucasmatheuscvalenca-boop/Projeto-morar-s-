@@ -212,7 +212,24 @@ describe("ligar o WhatsApp com o código", () => {
     const errado = codigo === "123456" ? "654321" : "123456";
     assert.equal(await L.ligarZapPorCodigo(zap, `Meu código é ${errado}`, null, AGORA, HOJE), null);
     assert.equal(await L.ligarZapPorCodigo(zap, "oi, quero usar", null, AGORA, HOJE), null);
-    assert.equal(await L.ligarZapPorCodigo(zap, `Meu código é ${codigo}`, null, AGORA + 31 * 60_000, HOJE), null);
+    assert.equal(await L.ligarZapPorCodigo(zap, `Meu código é ${codigo}`, null, AGORA + 25 * 3_600_000, HOJE), null);
+  });
+
+  test("o código à mostra no Início: vale o dia todo e o toque já abre a conversa com ele escrito", async () => {
+    const { L, id, zap } = await liberada("Rita");
+    const eu = async () => (await L.listarUsuarios(true)).find((x: any) => x.id === id)!;
+    // sem o número do app cadastrado não há para onde mandar
+    await L.mutateDe(L.ADMIN, (d: any) => { delete d.whatsapp.displayNumber; });
+    assert.equal(await L.ligacaoDoZap(await eu()), null);
+    await L.mutateDe(L.ADMIN, (d: any) => { d.whatsapp.displayNumber = "+55 11 0000-0000"; });
+    const z = (await L.ligacaoDoZap(await eu()))!;
+    assert.equal(z.link, `https://wa.me/551100000000?text=${encodeURIComponent(`Oi! Meu código é ${z.codigo}`)}`);
+    assert.match(z.numero!, /^\(\d{2}\) \d{5}-\d{4}$/);
+    assert.equal((await L.ligacaoDoZap(await eu()))!.codigo, z.codigo, "não troca a cada visita");
+    // horas depois, a mensagem que o link escreve ainda liga
+    const texto = decodeURIComponent(z.link.split("text=")[1]);
+    assert.equal((await L.ligarZapPorCodigo(zap, texto, null, Date.now() + 22 * 3_600_000, HOJE))?.id, id);
+    assert.equal(await L.ligacaoDoZap(await eu()), null, "já ligou: o cartão passa para os extratos");
   });
 
   test("quem ainda espera a liberação não liga o WhatsApp, mesmo com o código", async () => {

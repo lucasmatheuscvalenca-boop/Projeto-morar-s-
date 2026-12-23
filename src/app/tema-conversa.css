@@ -273,16 +273,20 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
 .chg-agora { margin: 0; font-size: 15px; color: var(--muted); }
 .chg-agora b { color: var(--text); }
 .chg-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 999px; border: 0; font: inherit; font-size: 16px; font-weight: 600; background: #0E837C; color: #fff; cursor: pointer; text-decoration: none; width: 100%; }
+.chg-codigo { margin: 0; display: grid; justify-items: center; gap: 2px; padding: 10px 12px; border-radius: 16px; background: var(--fill); }
+.chg-codigo span { font-size: 13px; color: var(--muted); }
+.chg-codigo b { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: 0.16em; margin-right: -0.16em; font-variant-numeric: tabular-nums; color: var(--text); user-select: all; }
+.chg-nota .num { white-space: nowrap; }
 .chg-btn:active { transform: scale(0.98); }
 .chg-nota { margin: -4px 0 0; font-size: 14px; color: var(--muted); text-align: center; text-wrap: balance; }
 .chg-pe { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: -6px; }
 .chg-pe form { display: contents; }
-.chg-link { min-height: 44px; padding: 0 6px; background: none; border: 0; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.chg-link { min-height: 44px; padding: 0 6px; background: none; border: 0; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; display: inline-flex; align-items: center; }
 .chg .inst { margin-top: 0; }
 .chg-acao { display: grid; gap: 12px; }
 /* tela larga: bolinhas à esquerda, o que fazer à direita (sem sobrar meia tela vazia) */
 @media (min-width: 900px) {
-  .chg { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); column-gap: 40px; padding: 20px 24px; }
+  .chg { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto auto 1fr; column-gap: 40px; padding: 20px 24px; }
   .chg-t, .chg-dots, .chg-agora { grid-column: 1; }
   .chg-acao { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
   .chg-dots { justify-items: start; }
