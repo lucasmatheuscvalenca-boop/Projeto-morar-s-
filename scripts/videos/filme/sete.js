@@ -1,6 +1,6 @@
 // Sete segundos. Os lápis seguram a tela, a frase vira o tempo do áudio, e os mesmos lápis marcam a agenda e riscam a assinatura.
 const BASE='/sete/';const doisD=n=>String(n).padStart(3,'0');
-const NG=102,NL=86,G=[],LS=[];for(let i=0;i<NG;i++)G.push(img(BASE+'giro/'+doisD(i)+'.webp'));for(let i=0;i<NL;i++)LS.push(img(BASE+'lasca/'+doisD(i)+'.webp'));
+const NG=71,NL=86,G=[],LS=[];for(let i=0;i<NG;i++)G.push(img(BASE+'giro/'+doisD(i)+'.webp'));for(let i=0;i<NL;i++)LS.push(img(BASE+'lasca/'+doisD(i)+'.webp'));
 const LV=img(BASE+'inteiro-verde.webp'),LA=img(BASE+'inteiro-azul.webp');
 const ok=i=>i.complete&&i.naturalWidth>0;
 // desenha uma metade do quadro de giro (de cima = verde, de baixo = azul), deslocada
@@ -15,7 +15,7 @@ cena(0,14.2,`<div class="f" style="background:#030606"></div><canvas class="f cv
  return t=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#030606';g.fillRect(0,0,1080,1920);
   // luz de fundo muito leve entre as pontas, cresce com a tensão
   const te=P(t,0,T7,E.ic),gg=g.createRadialGradient(540,960,0,540,960,760);gg.addColorStop(0,`rgba(60,207,184,${(.05+.09*te)*(1-P(t,TS,TS+.3,E.l))})`);gg.addColorStop(1,'rgba(60,207,184,0)');g.fillStyle=gg;g.fillRect(0,0,1080,1920);
-  const fi=t<T7?t*12:84+(t-T7)*(17/6.4),f=folga(t),esc=1.06+.10*P(t,0,TS,E.s);const tr=(1-P(t,T7,T7+.8,E.l)*.6)*te*1.5;const dx=Math.sin(t*41)*tr+Math.sin(t*27)*tr*.6;
+  const d7=Math.abs(t-T7),fi=Math.max(0,Math.floor(70-10*(d7>.4?d7-.2:d7*d7/.8)+1e-6)),f=folga(t),esc=1.06+.10*P(t,0,TS,E.s);const tr=(1-P(t,T7,T7+.8,E.l)*.6)*te*1.5;const dx=Math.sin(t*41)*tr+Math.sin(t*27)*tr*.6;
   g.save();g.translate(dx,0);meia(g,fi,true,-f,esc);g.restore();g.save();g.translate(-dx,0);meia(g,fi,false,f,esc);g.restore();
   TX.forEach(([a,b],i)=>{const p=PARES[i],fim=i<4?PARES[i+1][2]-.16:TS-.02;[[a,p[2],-1],[b,p[3],1]].forEach(([e,ti,s])=>{const k=P(t,ti-.05,ti+.32,E.o5),z=P(t,fim,fim+.16,E.ic);T(e,{x:s*((1-k)*38+z*30),o:k*(1-z),b:(1-k)*9+z*6})})});
  }});
@@ -99,7 +99,7 @@ const TB=34.5; // o toque
 cena(32.3,45,`<div class="f fu" style="background:#030606"></div><div class="f fn" style="background:${fundoNoite};opacity:0"></div><canvas class="f cv" width="1080" height="1920"></canvas><div class="f br" style="background:#EFFFFB;opacity:0"></div><svg class="f sv" width="1080" height="1920" viewBox="0 0 1080 1920" style="visibility:hidden"><g transform="translate(540 880) scale(6.4) translate(-50 -51)"><path d="${V}" fill="url(#au)"/><g class="oo">${olhos(NOITE)}</g></g></svg>`,o=>{
  const g=o.q('.cv').getContext('2d'),br=o.q('.br'),sv=o.q('.sv'),ol=sv.querySelector('.ol'),fn=o.q('.fn');const A=legL(o.el,'Simples','assim.'),F1=fechoMarca(o.el,'O seu dinheiro do seu jeito.',{fs:74});
  return t=>{g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,1080,1920);
-  if(t<TB+.3){const f=t<TB?L(1100,150,P(t,32.4,33.05,E.o5))-L(0,162.5,E.iq(cl((t-33.0)/(TB-33.0)))):-12.5+L(0,900,P(t,TB,TB+.3,E.oc));const esc=1.14+.05*P(t,32.4,TB,E.l),fi=cl((t-32.4)*18,0,NG-1);const re=t>=TB?1-P(t,TB+.02,TB+.26,E.l):1;const tr=P(t,33.4,TB,E.ic)*3;g.save();g.translate(Math.sin(t*43)*tr,0);meia(g,fi,true,-f,esc,re);meia(g,fi,false,f,esc,re);g.restore()}
+  if(t<TB+.3){const f=t<TB?L(1100,150,P(t,32.4,33.05,E.o5))-L(0,162.5,E.iq(cl((t-33.0)/(TB-33.0)))):-12.5+L(0,900,P(t,TB,TB+.3,E.oc));const esc=1.14+.05*P(t,32.4,TB,E.l),fi=cl(Math.floor((t-32.4)*15+1e-6),0,NG-1);const re=t>=TB?1-P(t,TB+.02,TB+.26,E.l):1;const tr=P(t,33.4,TB,E.ic)*3;g.save();g.translate(Math.sin(t*43)*tr,0);meia(g,fi,true,-f,esc,re);meia(g,fi,false,f,esc,re);g.restore()}
   [[A[0],W.S.w[0][1],-1],[A[1],W.S.w[1][1],1]].forEach(([e,ti,s])=>{const k=P(t,ti-.05,ti+.32,E.o5),z=P(t,TB-.42,TB-.2,E.ic);T(e,{x:s*((1-k)*38+z*30),o:k*(1-z),b:(1-k)*9+z*6})});
   O(br,t>=TB?.30*(1-P(t,TB,TB+.10,E.l)):0);
   const TF=TB+2.62; // troca para a vírgula limpa
