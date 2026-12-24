@@ -869,6 +869,30 @@ export async function startMonthAction(f: FormData) {
   done();
 }
 
+// ───────── meses de antes do app (dos extratos) ─────────
+
+/** Ver todos os meses ou só a média. */
+export async function mesesAntigosAction(f: FormData) {
+  const como = str(f, "como");
+  if (como !== "todos" && como !== "media") return;
+  await mutate((d) => { d.mesesAntigos = como; });
+  done();
+}
+
+/** "Isto não é ganho": vale para a mesma pessoa ou lugar em todos os meses antigos. Sem tipo, volta como o extrato mostrou. */
+export async function mesAntigoTipoAction(f: FormData) {
+  const tipo = str(f, "tipo");
+  if (tipo !== "proprio" && tipo !== "ganho" && tipo !== "") return;
+  let chaves: unknown;
+  try { chaves = JSON.parse(str(f, "chaves")); } catch { return; }
+  if (!Array.isArray(chaves)) return;
+  const { corrigirNoHistorico } = await import("@/lib/historico");
+  await mutate((d) => {
+    if (d.historico) d.historico = corrigirNoHistorico(d.historico, (chaves as unknown[]).filter((x): x is string => typeof x === "string"), tipo || null);
+  });
+  done();
+}
+
 // ───────── botão +: últimos lançamentos ─────────
 
 // ───────── categorias: limite por mês ─────────

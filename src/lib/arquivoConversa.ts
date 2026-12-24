@@ -4,6 +4,7 @@ import { runText, type RunResult } from "./commands";
 import { comecouArquivo, comPergunta, noComeco } from "./comecoConversa";
 import { todayISO } from "./dates";
 import { csvParaTexto, ofxParaTexto } from "./extrato";
+import { extratoDoCsv, extratoDoOfx } from "./extratoArquivo";
 import { pareceFaturaCsv } from "./faturaArquivo";
 import { receberFaturaCsv } from "./faturaLida";
 import { mutate } from "./store";
@@ -76,6 +77,9 @@ async function lerUm(a: ArquivoMandado, opts: { source: "app" | "whatsapp"; agor
   const semPergunta = true;
   const hoje = todayISO(agora);
   const deFatura = async (csv: string, rotulo: string): Promise<RunResult> => ({ ...(await receberFaturaCsv(csv, { source, hoje, rotulo, nome: a.nome })), intents: [], claude: false });
+  // o extrato em arquivo do banco traz data, valor e saldo exatos; o que não tem cara de extrato segue como texto
+  const doBanco = (lido: ReturnType<typeof extratoDoOfx>, texto: string, rotulo: string) =>
+    lido ? runText("", { source, agora, semPergunta, rotulo, extratoArquivo: { lido, texto } }) : runText(texto, { source, agora, semPergunta, rotulo });
   if (ehPlanilha(a)) {
     const rotulo = `Planilha${a.nome ? ` (${a.nome})` : ""}`;
     let csv = "";
@@ -85,14 +89,14 @@ async function lerUm(a: ArquivoMandado, opts: { source: "app" | "whatsapp"; agor
       return runText("", { source, agora, semPergunta, rotulo, prefixo: "Não consegui abrir essa planilha. Salve como .xlsx ou CSV e mande de novo." });
     }
     if (pareceFaturaCsv(csv)) return deFatura(csv, "Fatura do cartão em planilha");
-    return runText(csvParaTexto(csv), { source, agora, semPergunta, rotulo });
+    return doBanco(extratoDoCsv(csv, hoje, a.nome), csvParaTexto(csv), rotulo);
   }
   if (ehTexto(a)) {
     const bruto = comoTexto(a.dados);
     const ofx = /<OFX>|<STMTTRN>/i.test(bruto);
     // a fatura do cartão (date,title,amount): cada linha é compra no cartão, não gasto da conta
     if (!ofx && pareceFaturaCsv(bruto)) return deFatura(bruto, "Fatura do cartão em arquivo (CSV)");
-    return runText(ofx ? ofxParaTexto(bruto) : csvParaTexto(bruto), { source, agora, semPergunta, rotulo: `Extrato em arquivo (${ofx ? "OFX" : "CSV"})` });
+    return doBanco(ofx ? extratoDoOfx(bruto) : extratoDoCsv(bruto, hoje, a.nome), ofx ? ofxParaTexto(bruto) : csvParaTexto(bruto), `Extrato em arquivo (${ofx ? "OFX" : "CSV"})`);
   }
   const pdf = ehPdf(a);
   const legenda = a.legenda?.trim() ?? "";

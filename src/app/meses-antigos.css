@@ -1,0 +1,56 @@
+/* Os meses de antes do app, pelos extratos: a tela de cada mês (.ma) e os cartões do Resumo. */
+.ma-linha { border-top: 0.5px solid var(--sep); }
+.rs3-sub + .ma-linha { border-top: 0; }
+.ma-linha > summary { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 52px; padding: 8px 0; }
+.ma-linha > summary > span { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 15.5px; overflow-wrap: anywhere; }
+.ma-linha > summary small, .ma-fontes small, .ma-bancos small { font-size: 13px; color: var(--muted); }
+.ma-linha > summary > b { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; font-size: 15.5px; font-weight: 500; }
+.ma-linha > summary .seta { font-style: normal; color: var(--muted); display: inline-block; }
+.ma-barra { display: block; height: 4px; margin-top: 7px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.ma-barra > i { display: block; height: 100%; border-radius: 2px; }
+.ma-itens { list-style: none; margin: 0 0 10px; padding: 0 0 0 12px; border-left: 2px solid var(--sep); }
+.ma-itens li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }
+.ma-itens span { display: flex; flex-direction: column; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.ma-itens small { font-size: 12.5px; color: var(--muted); }
+.ma-itens b { white-space: nowrap; font-size: 14px; font-weight: 500; }
+.ma-acao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 14px; }
+.ma-acao .btn, .ma-trocar .btn { min-height: 44px; }
+.ma-acao small { font-size: 13px; color: var(--muted); }
+.ma-bancos, .ma-fontes { list-style: none; margin: 4px 0 0; padding: 0; }
+.ma-bancos li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 10px 0; }
+.ma-bancos li + li, .ma-fontes li + li { border-top: 0.5px solid var(--sep); }
+.ma-bancos li > i { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--fill); color: var(--muted); font-style: normal; font-size: 14px; font-weight: 600; }
+.ma-bancos li > i svg { width: 14px; height: 14px; }
+.ma-bancos .bate > i { background: var(--good-soft); color: var(--good); }
+.ma-bancos .falta > i, .ma-bancos .parte > i { background: var(--warn-soft); color: var(--warn); }
+.ma-bancos li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ma-bancos b { font-size: 15.5px; font-weight: 500; }
+.ma-bancos small.num { white-space: normal; }
+.nb { white-space: nowrap; }
+.ma-fontes li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 10px 0; }
+.ma-fontes li > span { display: flex; flex-direction: column; min-width: 0; font-size: 15.5px; overflow-wrap: anywhere; }
+.ma-fontes b { white-space: nowrap; font-size: 15.5px; font-weight: 500; }
+.ma-medias { margin: 6px 0 2px; }
+.ma-medias b { font-weight: 500; white-space: nowrap; }
+.ma-trocar { margin-top: 12px; }
+.ma-nota { margin: 10px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.ma-mes { display: inline-flex; align-items: center; gap: 5px; }
+.ma-mes i { display: inline-grid; place-items: center; flex: none; width: 13px; font-style: normal; font-size: 13px; font-weight: 700; }
+.ma-mes i svg { width: 12px; height: 12px; }
+.ma-mes .ma-ok { color: var(--good); }
+.ma-mes .ma-nao { color: var(--warn); }
+.rs3-meses .rs3-tbl .a-tr.cr:has(.ma-mes), .rs3-meses .rs3-tbl:has(.ma-mes) .a-tr.cr { grid-template-columns: 54px repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rs3-meses .rs3-tbl.ma-ano:has(.ma-mes) .a-tr.cr { grid-template-columns: 70px repeat(3, minmax(0, 1fr)); }
+.rs3-meses .rs3-tbl:has(.ma-mes) .a-tr.cr:not(.h) { font-size: max(11px, min(15.5px, calc((100cqi - 78px) / 3 / var(--em, 4.6)))); }
+.rs3-meses .rs3-tbl.ma-ano:has(.ma-mes) .a-tr.cr:not(.h) { font-size: max(10.5px, min(15.5px, calc((100cqi - 94px) / 3 / var(--em, 4.6)))); }
+/* o mês antigo e o Resumo: o bloco dos extratos embaixo do resto, na largura toda */
+.rs3-grade + .rs3-grade { margin-top: 12px; }
+.rs3-tbl .ma-med { color: var(--muted); }
+@container rs3 (min-width: 800px) {
+  .rs3-grade + .rs3-grade { margin-top: 14px; }
+  .rs3-grade.ma-dupla:not(.so) { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  .ma .rs3-grade:not(.so) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ma .rs3-col > .rs3-card:last-child { flex: 1; }
+}
+/* o desenho cresce com a tela; a letra dos meses, não */
+@media (min-width: 700px) { .rs3-meses .grafico .g-rot { font-size: 9.5px; } }

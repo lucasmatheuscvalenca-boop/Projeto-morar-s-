@@ -425,6 +425,9 @@ export const ops = {
     delete d.faturaPendente;
     delete d.pagamentosFatura;
     delete d.retrato;
+    delete d.historico;
+    delete d.mesesAntigos;
+    delete d.perguntouMeses;
     // o começo guiado também recomeça: extratos, cartão, saldo e a escolha de guardar
     delete d.comecoFeito;
     delete d.semCartao;

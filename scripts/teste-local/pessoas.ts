@@ -14,6 +14,10 @@ const gente: [string, string, any][] = [
   ["Gabi Rocha", "gabi", { status: "ativa", ate: addDays(hoje, 21), pagoEm: addDays(hoje, -9) }],
   ["Heitor Lima", "heitor", { status: "cortesia" }],
   ["Nina Nova", "nina", { status: "teste", ate: addDays(hoje, 30), origem: "cupom" }],
+  // 24/12: os meses de antes do app, pelos extratos: tudo batendo; com falhas, dois anos e valores enormes; e só a média
+  ["Olga Prado", "olga", { status: "ativa", ate: addDays(hoje, 25), pagoEm: addDays(hoje, -5) }],
+  ["Paula Reis", "paula", { status: "ativa", ate: addDays(hoje, 25), pagoEm: addDays(hoje, -5) }],
+  ["Quico Melo", "quico", { status: "ativa", ate: addDays(hoje, 25), pagoEm: addDays(hoje, -5) }],
 ];
 // MB_TESTE_CALMO=1: um dia sem pendência (ninguém atrasado, sem pedido aberto, cópia em dia), para ver a Gestão calma
 const calmo = Boolean(process.env.MB_TESTE_CALMO);
@@ -223,6 +227,46 @@ if (!calmo) {
       it("i4", "dani.teste", "quanto custa?", { tipo: "preco", estado: "respondido", feitoEm: h(2), publico: "Está tudo no site: meubanqueiro.com." }),
       it("i5", "edu.teste", "@amiga olha isso", { tipo: "nada", estado: "calado" }),
     ] } as any;
+  });
+}
+if (!calmo) {
+  const { anoInventado, leituraDe, MESES_DO_ANO } = await import("../../tests/apoio-ano");
+  const { lerLinha, montarExtrato } = await import("../../src/lib/extratoLinhas");
+  const { guardarNoHistorico } = await import("../../src/lib/historico");
+  const { ops } = await import("../../src/lib/repo");
+  const montar = (login: string, semente: number, mexe?: (l: any, banco: string) => any) => {
+    const { azul, verde } = anoInventado(semente);
+    let h: any;
+    for (const c of [azul, verde]) for (const mes of MESES_DO_ANO.slice(0, 11)) {
+      const l = mexe ? mexe(leituraDe(c, [mes]), c.banco) : (leituraDe(c, [mes]) as any);
+      if (!l) continue;
+      const m = l.meses[0].mes;
+      const p = { banco: l.banco, lancs: l.meses[0].linhas.flatMap((x: string) => lerLinha(x, m) ?? []), inicial: l.saldo_inicial_data ? l.saldo_inicial : null, final: l.saldo_data ? { valor: l.saldo_final, data: l.saldo_data } : null, meio: [], de: l.periodo_de, ate: l.periodo_ate };
+      for (const y of montarExtrato([p], hoje).lidos) h = guardarNoHistorico(h, y, "2026-12", new Date().toISOString()).h;
+    }
+    return comUsuario(ids[login], () => mutate((d) => {
+      d.settings.comecoEm = "2026-12-01"; d.comecoFeito = "2026-12-02"; d.historico = h; d.mesesAntigos = login === "quico" ? "media" : "todos";
+      ops.ensureMonth(d, "2026-12");
+      ops.addIncome(d, { month: "2026-12", descricao: "Aposentadoria", tipo: "Fixo", valorSistema: null, ganhoManual: 2210.4, status: "Recebido", valorRecebido: null, obs: null, dia: 5 });
+      ops.addBill(d, { month: "2026-12", conta: "Supermercado Boa Vista", dia: 8, valor: 184.3, pago: true });
+    }));
+  };
+  await montar("olga", 7);
+  await montar("quico", 21);
+  // a Paula: valores e nomes enormes, um mês sem extrato, um lançamento perdido, um banco sem saldo e um mês pela metade
+  await montar("paula", 58, (l, banco) => {
+    const mes = l.meses[0].mes;
+    if (mes === "2026-04") return null;
+    const x = JSON.parse(JSON.stringify(l).replaceAll("Marina Lopes", "Associacao Beneficente dos Moradores do Conjunto Habitacional Jardim das Acacias").replaceAll("Padaria Pao Quente", "Panificadoraeconfeitariapaoquentedobairro"));
+    x.meses[0].linhas = x.meses[0].linhas.map((y: string) => { const p = y.split("|"); p[1] = (Number(p[1]) * 731).toFixed(2); return p.join("|"); });
+    x.saldo_inicial *= 731; x.saldo_final *= 731; x.saldos = [];
+    x.saldo_inicial = Math.round(x.saldo_inicial * 100) / 100; x.saldo_final = Math.round(x.saldo_final * 100) / 100;
+    if (mes === "2026-06" && banco === "Banco Azul") x.meses[0].linhas.splice(5, 1);
+    if (mes === "2026-08" && banco === "Banco Verde") Object.assign(x, { periodo_ate: "2026-08-14", saldo_final: 0, saldo_data: "" });
+    if (mes < "2026-03") { x.banco = "Cooperativa de Credito dos Servidores do Vale"; Object.assign(x, { saldo_inicial_data: "", saldo_data: "" }); }
+    // dois anos: o começo cai em 2025
+    const ano = (t: string) => (mes < "2026-03" ? t.replaceAll("2026-", "2025-") : t);
+    return JSON.parse(ano(JSON.stringify(x)));
   });
 }
 console.log(Object.keys(ids).join(", "));

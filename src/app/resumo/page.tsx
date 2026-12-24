@@ -4,6 +4,8 @@ import { SecaoLink } from "@/components/Secao";
 import { ParaOndeVai } from "@/components/ParaOndeVai";
 import { mesParaOnde, paraOnde } from "@/lib/paraOnde";
 import { catsPorMesGuardado } from "@/lib/retrato";
+import { MesesAntigos } from "@/components/MesesAntigos";
+import { anoPassado, catsDoHistorico } from "@/lib/historico";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
 import { computeResumo } from "@/lib/finance";
@@ -46,11 +48,13 @@ export default async function ResumoPage() {
   const primeiroComGasto = mesesDoApp.find((m) => m.porCategoria.some((g) => g.total > 0.004))?.key;
   const doApp = mesesDoApp.map((m) => mesParaOnde(m, hoje, m.key === primeiroComGasto));
   const primeiro = doApp[0]?.key ?? mesHoje;
-  const doExtrato = Object.entries(catsPorMesGuardado(doc.retrato)).filter(([k]) => k < primeiro).map(([key, cats]) => ({ key, cats }));
+  // os meses com extrato guardado usam os mesmos números da tela de cada mês
+  const doExtrato = Object.entries({ ...catsPorMesGuardado(doc.retrato), ...catsDoHistorico(doc.historico) }).filter(([k]) => k < primeiro).map(([key, cats]) => ({ key, cats }));
   const po = paraOnde([...doExtrato, ...doApp]);
   const periodo = linhas.length ? `${linhas[0].short.split("/")[0].toLowerCase()} a ${linhas[linhas.length - 1].short.split("/")[0].toLowerCase()}` : "";
 
-  const vazia = contaVazia(ds);
+  const antigos = anoPassado(doc.historico);
+  const vazia = contaVazia(ds) && !antigos;
   // o dinheiro que escapou no ano (juros, multa, tarifa, anuidade e IOF dos gastos) e, à parte, as assinaturas canceladas
   // perto de renovar o plano: quanto a pessoa confirmou que já voltou, ao lado do preço (quem não paga não vê)
   const uid = await usuarioAtual();
@@ -220,6 +224,7 @@ export default async function ResumoPage() {
               )}
             </div>
           </div>
+          {antigos && <MesesAntigos a={antigos} media={doc.mesesAntigos === "media"} hoje={hoje} />}
         </div>
       )}
     </main>

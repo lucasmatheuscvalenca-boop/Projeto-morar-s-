@@ -380,6 +380,7 @@ input[type="date"].input, input[type="month"].input { min-width: 0; }
 .po-miolo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .po-miolo > span { font-size: 13px; color: var(--muted); }
 .po-miolo b { font-size: 23px; font-weight: 600; color: var(--text); }
+.po-miolo b.longo { font-size: 18px; }
 .po-linhas { list-style: none; margin: 0; padding: 0; }
 .po-linhas li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--sep); }
 .po-linhas i { width: 10px; height: 10px; border-radius: 50%; }

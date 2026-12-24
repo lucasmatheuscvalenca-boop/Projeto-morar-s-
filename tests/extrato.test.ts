@@ -80,7 +80,7 @@ test("na conversa: um mês só pede os outros; três meses cadastram o que se re
     const tres = await runText(EXTRATO, { source: "app", today: T });
     assert.ok(tres.changed);
     assert.match(tres.reply, /Li os extratos de set, out e nov/);
-    assert.match(tres.reply, /não lancei/);
+    assert.match(tres.reply, /Em \*setembro\* e \*outubro\*: entraram \*R\$\s6\.400,00\* e saíram/, "os meses de antes ficam guardados à parte");
     const d = await readDoc();
     assert.equal(d.recurring.length, 2);
     assert.ok(d.incomes.some((i) => i.descricao === "Salário" && i.ganhoManual === 3200));
@@ -155,7 +155,9 @@ test("Depois do extrato, a conversa confere o que montou: 'tira o 2' tira, 'sim'
   const r = await criarUsuario("Lia", "lia", "senha-da-lia");
   assert.ok(r.usuario, r.erro);
   await comUsuario(r.usuario!.id, async () => {
-    const tres = await runText(EXTRATO, { source: "app", today: T });
+    // primeiro, como ver os meses de antes; depois, a lista
+    assert.match((await runText(EXTRATO, { source: "app", today: T })).reply, /Li \*3 meses\*[\s\S]*Como você quer ver no app\?/);
+    const tres = await runText("só a média", { source: "app", today: T });
     assert.match(tres.reply, /\*Entra todo mês\*\n1\. Salário/);
     assert.match(tres.reply, /\*Sai todo mês\*\n2\. /);
     assert.match(tres.reply, /Achei isto nos seus extratos\. Confere para mim\?/);

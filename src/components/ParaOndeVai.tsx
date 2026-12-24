@@ -101,7 +101,7 @@ export function ParaOndeVai({ visoes, inicial }: { visoes: VisaoPO[]; inicial: s
             return el;
           })}
         </svg>
-        <div className="po-miolo"><span>{v.titulo}</span><b className="num"><Valor texto={reais(v.total)} /></b></div>
+        <div className="po-miolo"><span>{v.titulo}</span><b className={`num ${reais(v.total).length > 11 ? "longo" : ""}`}><Valor texto={reais(v.total)} /></b></div>
       </div>
       <ul className="po-linhas">
         {v.linhas.map((l) => {

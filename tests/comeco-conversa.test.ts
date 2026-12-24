@@ -263,7 +263,7 @@ test("o saldo mudou, vários bancos, conta parada e dinheiro que entrou uma vez 
 test("falta mês: pede só o que falta; só tem um: monta com ele; não tem nenhum: pergunta por escrito", async () => {
   await pessoa(async (h) => {
     const sem = await h.mandar("OUT", "NOV");
-    assert.match(ultima(sem).texto, /Já li novembro e outubro\. Falta o extrato de \*dezembro\* \(até hoje\)/);
+    assert.match(ultima(sem).texto, /Já li outubro e novembro\. Falta o extrato de \*dezembro\* \(até hoje\)/);
     // responder outra coisa enquanto procura o arquivo não confirma uma lista que ainda não foi mostrada
     for (const t of ["sim", "vou mandar", "depois"]) assert.match(tudo(await h.dizer(t)), /Combinado\. É só mandar aqui quando estiver com ele/, t);
     assert.ok((await h.doc()).revisaoExtrato?.itens.length);

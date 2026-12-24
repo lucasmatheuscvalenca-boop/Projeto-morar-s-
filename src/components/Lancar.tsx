@@ -472,7 +472,7 @@ export function Lancar({ aberto }: { aberto: boolean }) {
         {conversa?.novo && !enviando && (
           <CartaoComeco sozinho={msgs.length === 0 && !fila.length}>
             <div className="texto">
-              <b>Vamos começar?</b> Me envie o extrato do banco {conversa.mesesExtrato ? `de ${conversa.mesesExtrato}` : "deste mês e dos 2 anteriores"}. Se tiver as faturas do cartão desses mesmos meses, envie também. É pelo botão da câmera aqui embaixo: PDF ou print, tudo de uma vez. Eu leio, monto o seu mês e só confiro algumas coisas com você.
+              <b>Vamos começar?</b> Me envie o extrato do banco {conversa.mesesExtrato ? `de ${conversa.mesesExtrato}` : "dos 3 últimos meses"}. Se tiver as faturas do cartão desses mesmos meses, envie também. Se quiser, pode mandar até o ano inteiro: quanto mais meses, melhor. É pelo botão da câmera aqui embaixo: PDF, CSV ou print, tudo de uma vez. Eu leio, monto o seu mês e só confiro algumas coisas com você.
               {temTexto ? (
                 <span className="modelo-dica">Troque os valores do modelo aí embaixo pelos seus e toque na seta. Parcela: “celular 10x de 300” ou “carro 800, faltam 12”. VR em dinheiro: “VR 700 cai dia 3”, com o seu valor e o seu dia.</span>
               ) : (

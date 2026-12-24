@@ -323,7 +323,7 @@ export async function responderConversa(cfg: WaEffective, to: string, text: stri
   const { doc } = await getComputed(hoje);
   const nome = await nomeDaPessoa(doc.apelido);
   const primeiro = !doc.zapBoasVindas;
-  // no começo guiado, o que ela pede agora: "me envie o extrato deste mês e dos dois últimos"
+  // no começo guiado, o que ela pede agora: "me envie os extratos"
   const pergunta = comecoAtivo(doc, hoje) ? await perguntarAgora(hoje) : null;
   if (!primeiro) {
     // nos outros oi: uma linha; no começo guiado, a pergunta que falta responder

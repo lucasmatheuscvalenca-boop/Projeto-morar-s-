@@ -2,7 +2,7 @@
 // A resposta de cada pergunta também é lida aqui; o que ela muda no mês passa pelo caminho de sempre (commands.ts).
 import { nomeBanco, saldoPorBanco, bancoConhecido } from "./bancos";
 import { livreConversa, semGanhoNoMes, type BotaoConversa } from "./cartaoConversa";
-import { comecoAtivo, faltaContar, mesesDoComeco, mesesPorExtenso, naJanelaDoComeco, passosDoComeco, PRAZO_DA_PERGUNTA, proximoPasso } from "./comeco";
+import { comecoAtivo, faltaContar, mesesDoComeco, mesesPorExtenso, mesesQueFaltam, naJanelaDoComeco, passosDoComeco, PRAZO_DA_PERGUNTA, proximoPasso, seJaGastou } from "./comeco";
 import type { RunResult } from "./commands";
 import { cartoesSemFatura, perguntaDoCartao } from "./faturaLida";
 import { computeAll, type Computed, type MonthView } from "./finance";
@@ -14,6 +14,8 @@ import { entradasDosGanhos } from "./extrato";
 import { datasetOf, ops } from "./repo";
 import { nomeBeneficio } from "./beneficio";
 import { retratoDe } from "./retrato";
+import { esperaEscolha, faltaEscolherMeses, perguntaDosMeses } from "./mesesAntigos";
+import { mesesEmPalavras } from "./historico";
 import { mutate, readDoc, trimTail, type Doc } from "./store";
 import { fold } from "./text";
 
@@ -66,18 +68,20 @@ function doExtrato(d: Doc, hoje: string, pedido: string): Parte {
   if (!lidos.length) {
     // já mandou a fatura: falta só o banco
     if (d.settings.cartao || d.confirmaCartao)
-      return { marca: "banco", texto: `Agora falta o extrato do banco de ${mesesPorExtenso(pedidos, hoje)}. Pode ser PDF ou print, tudo de uma vez.\n\nNão tem agora? Mande *sem extrato* e eu sigo.` };
+      return { marca: "banco", texto: `Agora falta o extrato do banco de ${mesesPorExtenso(pedidos, hoje)}.${seJaGastou(hoje)} Pode ser PDF, CSV ou print, tudo de uma vez. Se tiver mais meses, melhor.\n\nNão tem agora? Mande *sem extrato* e eu sigo.` };
     return { marca: "0", texto: pedido };
   }
   const agora = monthKeyOf(hoje);
-  const ja = `Já li ${juntar([...lidos].sort().reverse().map(mesMin))}.`;
-  // os dois meses de antes vieram, mas o de agora não: é ele que monta o mês
-  if (lidos.length >= 2) return { marca: lidos.join(","), texto: `${ja} Falta o extrato de ${mesesPorExtenso([agora], hoje)}: é com ele que eu monto o seu mês.`, botoes: [{ titulo: "Não tenho esse", texto: "não tenho esse extrato" }] };
-  const faltam = pedidos.filter((k) => !lidos.includes(k));
+  const faltam = d.semMaisExtratos ? [] : mesesQueFaltam(lidos, hoje);
+  // já dá para começar: como a pessoa quer ver os meses de antes
+  if (!faltam.length && esperaEscolha(d)) return perguntaDosMeses(d, hoje);
+  const ja = `Já li ${mesesEmPalavras(lidos, hoje, false)}.`;
+  // os meses de antes vieram, mas o de agora não: é ele que monta o mês
+  if (faltam.length === 1 && faltam[0] === agora) return { marca: lidos.join(","), texto: `${ja} Falta o extrato de ${mesesPorExtenso([agora], hoje)}: é com ele que eu monto o seu mês.`, botoes: [{ titulo: "Não tenho esse", texto: "não tenho esse extrato" }] };
   return {
     marca: lidos.join(","),
-    texto: `${ja} ${faltam.length > 1 ? "Faltam" : "Falta"} ${mesesPorExtenso(faltam, hoje)}: comparando os meses, eu separo a conta de todo mês do gasto de uma vez só.`,
-    botoes: [{ titulo: "Só tenho esse", texto: "só tenho esse extrato" }],
+    texto: `${ja} ${faltam.length > 1 ? "Faltam" : "Falta"} ${mesesPorExtenso(faltam, hoje)}: comparando os meses, eu separo a conta de todo mês do gasto de uma vez só. Se tiver mais meses, pode mandar.`,
+    botoes: [{ titulo: lidos.length > 1 ? "Só tenho esses" : "Só tenho esse", texto: lidos.length > 1 ? "só tenho esses extratos" : "só tenho esse extrato" }],
   };
 }
 
@@ -202,7 +206,7 @@ function fechoDoComeco(d: Doc, hoje: string): PerguntaDoComeco {
 
 const SIM = /^(?:sim|s|isso|isso mesmo|isso ai|e isso|e isso mesmo|e esse|e esse mesmo|esse mesmo|certo|ta certo|esta certo|correto|confere|confirmo|confirmado|exato|exatamente|ok|okay|pode|pode sim|pode ser|quero|quero sim|claro|com certeza|beleza|blz|ta bom)$/;
 const NAO = /^(?:nao|n|nao,? obrigad[oa]|agora nao|nao quero|nao precisa|negativo)$/;
-const SEM_EXTRATO = /^(?:sem (?:o |os )?extratos?|(?:quero |vou |prefiro )?comecar sem(?: (?:o |os )?extratos?)?|(?:nao|n) (?:tenho|consigo|quero mandar|tenho como)(?: (?:mais|outros?|esses?|o|os|os outros|mandar|pegar))*(?: extratos?)?(?: agora| aqui)?|(?:eu )?so (?:tenho|tem|consegui)? ?(?:esse|este|isso)(?: extrato| mes)?|pular?)$/;
+const SEM_EXTRATO = /^(?:sem (?:o |os )?extratos?|(?:quero |vou |prefiro )?comecar sem(?: (?:o |os )?extratos?)?|(?:nao|n) (?:tenho|consigo|quero mandar|tenho como)(?: (?:mais|outros?|esses?|o|os|os outros|mandar|pegar))*(?: extratos?)?(?: agora| aqui)?|(?:eu )?so (?:tenho|tem|consegui)? ?(?:esse|este|isso)(?: extrato| mes)?|(?:eu )?so (?:tenho|consegui)? ?(?:esses|estes)(?: extratos| meses)?|pular?)$/;
 
 export type RespostaDoComeco =
   /** segue o caminho de sempre, já entendida */
@@ -218,6 +222,9 @@ export function respostaDoComeco(text: string, d: Doc, hoje: string): RespostaDo
   if (!passo) return null;
   const f = fold(text).replace(/\s+/g, " ").trim().replace(/[\s.!?]+$/, "");
   if (!f || f.length > 80) return null;
+  if (passo.chave === "extratos" && esperaEscolha(d) && (d.semMaisExtratos || !mesesQueFaltam(d.mesesDoExtrato ?? [], hoje).length))
+    // a escolha em si é lida antes, em qualquer hora (commands.ts)
+    return SIM.test(f) || NAO.test(f) ? { reply: "Qual dos dois? Mande *todos os meses* ou *só a média*." } : null;
   if (passo.chave === "extratos") {
     // "sim", "vou mandar", "depois": espera o arquivo (e não vale como resposta para outra pergunta)
     if (SIM.test(f) || VOU_MANDAR.test(f)) return { reply: "Combinado. É só mandar aqui quando estiver com ele, que eu continuo de onde paramos. Para seguir sem ele, mande *sem extrato*." };
@@ -341,15 +348,25 @@ export async function comPergunta(r: RunResult, o: { source: "app" | "whatsapp";
       d.lendoArquivos = lendoAgora(d).filter((a) => a.id !== o.arquivo);
       if (!d.lendoArquivos.length) delete d.lendoArquivos;
     }
-    if (!naJanelaDoComeco(d, o.hoje) || o.esperar || lendoAgora(d).length || outraNaVez(d)) return null;
+    if (o.esperar || lendoAgora(d).length || outraNaVez(d)) return null;
+    if (!naJanelaDoComeco(d, o.hoje)) {
+      // quem já usava o app e mandou meses antigos: como quer ver (uma vez só)
+      if (!o.arquivo || !faltaEscolherMeses(d) || d.perguntouMeses || d.revisaoExtrato?.itens.length) return null;
+      const q = perguntaDosMeses(d, o.hoje);
+      d.perguntouMeses = q.marca;
+      d.conversa = trimTail([...d.conversa, { de: "banqueiro", texto: q.texto, at: new Date().toISOString(), via: o.source, cartoes: { botoes: q.botoes } }], 120);
+      return { q, junta: false };
+    }
     let q = perguntaDoComeco(d, o.hoje);
     if (o.jaFeita && !d.comecoPerguntou) d.comecoPerguntou = o.jaFeita;
     let entrou = "";
     if (q) {
-      // passou dos extratos: eles não são pedidos de novo se o mês virar no meio das perguntas
-      if (d.mesesDoExtrato?.length && !q.marca.startsWith("extratos:")) {
+      // passou dos extratos: eles não são pedidos de novo se o mês virar no meio das perguntas. Na pergunta de como ver
+      // os meses, o que entrou no de agora já conta (a pessoa pode demorar a responder), e ainda cabem mais arquivos
+      const vendoMeses = q.marca.startsWith("extratos:meses:");
+      if (d.mesesDoExtrato?.length && (vendoMeses || !q.marca.startsWith("extratos:"))) {
         entrou = lancarEntradasDoMes(d, o.hoje, o.source);
-        d.semMaisExtratos = true;
+        if (!vendoMeses) d.semMaisExtratos = true;
         // a conta de agora já é com esse dinheiro
         if (entrou) q = perguntaDoComeco(d, o.hoje) ?? q;
       }

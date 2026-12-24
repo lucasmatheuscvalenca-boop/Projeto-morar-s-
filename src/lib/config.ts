@@ -78,6 +78,9 @@ export const TETO_PESSOA_PADRAO = 1;
  * US$ 0,10 a 0,30 cada um): eles têm uma conta à parte, até 4 vezes o teto. O que eles gastam não tira as mensagens.
  */
 export const FOLGA_DO_ANEXO = 4;
+/** Quem acabou de chegar pode mandar o ano inteiro de extratos (cerca de US$ 1 por banco): nos primeiros 45 dias, a folga é maior. */
+export const FOLGA_DE_QUEM_CHEGA = 10;
+const CHEGOU_AGORA = 45;
 
 export const tetoPorPessoa = (d: Doc): number => (typeof d.ai.tetoPessoaUsd === "number" && d.ai.tetoPessoaUsd >= 0 ? d.ai.tetoPessoaUsd : TETO_PESSOA_PADRAO);
 /** Quanto a pessoa já usou do Claude no mês (lido do documento do administrador). */
@@ -89,10 +92,10 @@ export const usoEmAnexos = (d: Doc, id: string, today = todayISO()): number => d
  * "pessoa" é quem está mandando a mensagem, quando não é o administrador: ela tem um teto por mês.
  * Passou do teto, o app segue respondendo com o leitor próprio, sem avisar nada.
  */
-export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo?: boolean }): AiState {
+export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo?: boolean; /** o dia em que a pessoa começou no app */ chegouEm?: string | null }): AiState {
   const key = process.env.ANTHROPIC_API_KEY || decrypt(d.secrets.anthropic);
   const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[monthKeyOf(today)] ?? 0 : d.aiUsage.totalUsd;
-  const teto = tetoPorPessoa(d) * (pessoa?.anexo ? FOLGA_DO_ANEXO : 1);
+  const teto = tetoPorPessoa(d) * (!pessoa?.anexo ? 1 : pessoa.chegouEm && Date.parse(today) - Date.parse(pessoa.chegouEm) <= CHEGOU_AGORA * 86_400_000 ? FOLGA_DE_QUEM_CHEGA : FOLGA_DO_ANEXO);
   const usado = pessoa ? usoDaPessoa(d, pessoa.id, today) - (pessoa.anexo ? 0 : usoEmAnexos(d, pessoa.id, today)) : 0;
   const noTeto = Boolean(pessoa) && teto > 0 && usado >= teto;
   const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : noTeto ? "teto da pessoa" : null;

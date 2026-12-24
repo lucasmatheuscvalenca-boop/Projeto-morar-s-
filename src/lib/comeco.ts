@@ -2,6 +2,7 @@
 // Os dois primeiros são do aparelho e do WhatsApp (pôr o app na tela, ligar o WhatsApp); os cinco outros, dos dados
 // (extratos, o que se repete, cartão, bancos, guardar), que a conversa vai puxando, uma pergunta de cada vez
 // (comecoConversa.ts). Aparecem no topo do Início, como bolinhas.
+import { esperaEscolha } from "./mesesAntigos";
 import type { Doc, Usuario } from "./store";
 import { addMonths, diaLocal, monthKeyOf, monthName, todayISO } from "./dates";
 import { escolheGuardar, faltaEscolherGuardar } from "./finance";
@@ -24,8 +25,24 @@ const DIAS_DE_COMECO = 60;
 export const PRAZO_DA_PERGUNTA = 3 * 86_400_000;
 const esperando = (p: { em: string } | undefined, agora: number) => Boolean(p) && agora - Date.parse(p!.em) < PRAZO_DA_PERGUNTA;
 
-/** Os meses que o começo pede: o de hoje (até agora) e os dois anteriores, para comparar e achar o que se repete. */
-export const mesesDoComeco = (hoje: string): string[] => [0, -1, -2].map((n) => addMonths(monthKeyOf(hoje), n));
+/** A partir deste dia, o extrato do mês de agora já diz alguma coisa: antes, valem os três meses que fecharam. */
+export const DIA_DO_MES_DE_AGORA = 10;
+const mesCorrendo = (hoje: string) => Number(hoje.slice(8, 10)) >= DIA_DO_MES_DE_AGORA;
+/**
+ * Os meses que o começo pede, três no mínimo e sem máximo (quanto mais, melhor o app conhece a pessoa): do dia 10 em
+ * diante, o de hoje até agora e os dois anteriores; antes do dia 10, os três que já fecharam.
+ */
+export const mesesDoComeco = (hoje: string): string[] => (mesCorrendo(hoje) ? [0, -1, -2] : [-1, -2, -3]).map((n) => addMonths(monthKeyOf(hoje), n));
+/** Os meses que ainda faltam para começar (vazio: já dá). Três outros meses também servem, desde que o de agora venha a partir do dia 10. */
+export function mesesQueFaltam(lidos: string[], hoje: string): string[] {
+  const agora = monthKeyOf(hoje);
+  const faltam = mesesDoComeco(hoje).filter((m) => !lidos.includes(m));
+  return lidos.length >= 3 ? faltam.filter((m) => m === agora) : faltam;
+}
+/** O recado do ano inteiro: mínimo, não máximo. */
+export const QUANTO_MAIS = "São 3 meses no mínimo. Se quiser, mande até o ano inteiro: quanto mais meses, melhor eu conheço os seus gastos e o que entra.";
+/** Nos primeiros dias, o mês de agora entra se a pessoa já gastou alguma coisa nele. */
+export const seJaGastou = (hoje: string): string => (mesCorrendo(hoje) ? "" : ` Se já gastou alguma coisa em *${nomeDoMes(monthKeyOf(hoje))}*, mande o deste mês também.`);
 const nomeDoMes = (k: string) => monthName(k).toLowerCase();
 /** "*dezembro* (até hoje), *novembro* e *outubro*" */
 export function mesesPorExtenso(meses: string[], hoje: string): string {
@@ -33,7 +50,7 @@ export function mesesPorExtenso(meses: string[], hoje: string): string {
   return nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}` : nomes[0] ?? "";
 }
 
-type DadosDoComeco = Pick<Doc, "extrato" | "recurring" | "revisaoExtrato" | "settings" | "saldos" | "semCartao"> & Partial<Pick<Doc, "confirmaCartao" | "perguntaSobra" | "mesesDoExtrato" | "semMaisExtratos" | "saldosLidos" | "incomes" | "contasDepois">>;
+type DadosDoComeco = Pick<Doc, "extrato" | "recurring" | "revisaoExtrato" | "settings" | "saldos" | "semCartao"> & Partial<Pick<Doc, "confirmaCartao" | "perguntaSobra" | "mesesDoExtrato" | "semMaisExtratos" | "saldosLidos" | "incomes" | "contasDepois" | "historico" | "mesesAntigos">>;
 
 /** Começou sem extrato e ainda não contou nada do que entra e sai todo mês: a conversa pergunta (quem já usava o app não passa por isto). */
 export const faltaContar = (d: DadosDoComeco): boolean =>
@@ -41,16 +58,16 @@ export const faltaContar = (d: DadosDoComeco): boolean =>
 
 export function passosDoComeco(d: DadosDoComeco, agora: number = Date.now(), hoje: string = todayISO(new Date(agora))): PassoComeco[] {
   const revisando = Boolean(d.revisaoExtrato?.itens.length) && esperando(d.revisaoExtrato, agora);
-  // com um mês só não dá para saber o que se repete, e sem o mês de agora não dá para montar o mês: pede o que falta
-  // (ou a pessoa diz que não tem). Nos primeiros dias, o mês de agora ainda não tem extrato.
+  // três meses no mínimo, para saber o que se repete e montar o mês: pede o que falta (ou a pessoa diz que não tem).
+  // Com os extratos lidos, a última pergunta deste passo: ver todos os meses ou só a média
   const lidos = d.mesesDoExtrato;
-  const temAgora = !lidos || lidos.includes(monthKeyOf(hoje)) || Number(hoje.slice(8, 10)) <= 3;
-  const extratos = Boolean(d.semMaisExtratos) || (lidos ? lidos.length >= 2 && temAgora : d.recurring.length > 0 || (d.extrato?.grupos.length ?? 0) > 0);
+  const temExtratos = Boolean(d.semMaisExtratos) || (lidos ? !mesesQueFaltam(lidos, hoje).length : d.recurring.length > 0 || (d.extrato?.grupos.length ?? 0) > 0);
+  const extratos = temExtratos && !(lidos && esperaEscolha(d, agora));
   const passos: Omit<PassoComeco, "n">[] = [
     {
       chave: "extratos",
       texto: "Mandar os extratos",
-      pedido: `Me envie o extrato do banco de ${mesesPorExtenso(mesesDoComeco(hoje), hoje)}. Se tiver as faturas do cartão desses mesmos meses, envie também.\n\nPode ser PDF ou print, tudo de uma vez, sem escrever nada. Eu leio e já monto o seu mês.\n\nNão tem agora? Mande *sem extrato* e eu sigo.`,
+      pedido: `Me envie o extrato do banco de ${mesesPorExtenso(mesesDoComeco(hoje), hoje)}. ${seJaGastou(hoje)} Se tiver as faturas do cartão desses mesmos meses, envie também.\n\n${QUANTO_MAIS}\n\nPode ser PDF, CSV ou print, tudo de uma vez, sem escrever nada. Não tem agora? Mande *sem extrato* e eu sigo.`,
       modelo: "",
       ok: extratos,
     },
@@ -173,7 +190,7 @@ export function avisoDoPasso(chave: PassoComeco["chave"]): { title: string; body
     case "whatsapp":
       return { title: "Falta 1 minuto", body: "Ligue o seu WhatsApp: toque e o código já aparece.", url: "/bem-vindo?passo=3" };
     case "extratos":
-      return { title: "Seu mês em 1 minuto", body: "Mande o extrato deste mês e dos 2 anteriores e eu monto o seu mês sozinho.", url: "/?comecar=passo" };
+      return { title: "Seu mês em 1 minuto", body: "Mande os extratos dos 3 últimos meses e eu monto o seu mês sozinho.", url: "/?comecar=passo" };
     case "repetidos":
       return { title: "Confira o que se repete", body: "Separei o que entra e sai todo mês. Confira se está certo.", url: "/?comecar=passo" };
     case "cartao":

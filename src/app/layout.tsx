@@ -44,6 +44,7 @@ import "./movimento.css";
 import "./mes-d.css";
 import "./cartoes.css";
 import "./cara.css";
+import "./meses-antigos.css";
 
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 300;

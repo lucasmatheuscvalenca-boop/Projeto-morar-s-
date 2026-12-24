@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
-  deleteBillAction, devolverEmprestimoAction, responderAssinaturaAction, apagarEmprestimoAction, ignorarSugestaoAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
+  deleteBillAction, devolverEmprestimoAction, responderAssinaturaAction, apagarEmprestimoAction, ignorarSugestaoAction, mesesAntigosAction, nadaHojeAction, receiveIncomeAction, fecharMesAction, voltarAContarAction, saveLimiteAction, startMonthAction, toggleBillAction,
   toggleFaturaAction, toggleRecurringAction, virarFixaAction,
 } from "@/app/actions";
 import { contaVazia } from "@/lib/comeco";
@@ -30,6 +30,8 @@ import { SaldoForm } from "./SaldoForm";
 import { addDays, addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, monthName, parseISO, TIMEZONE } from "@/lib/dates";
 import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
+import { mesesDoHistorico, mesPassado } from "@/lib/historico";
+import { MesAntigo } from "./MesAntigo";
 import { computePlano } from "@/lib/plano";
 import { Folha } from "./Folha";
 import { BotoesCobrar } from "./CobrarPix";
@@ -149,6 +151,23 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
     // mês de antes de a pessoa começar no app: não conta, e não dá para "começar" ele
     const desde = mesDoComeco(doc);
     const antesDoComeco = Boolean(desde && mes < desde);
+    // os extratos mostraram este mês: ele aparece inteiro, só para ver (quem escolheu "só a média" abre quando quiser)
+    const antigo = quando === "passado" ? mesPassado(doc.historico, mes) : null;
+    if (antigo && doc.mesesAntigos !== "media") {
+      return (
+        <SwipeMes prev={href(prev)} next={href(next)}>
+          <section className="cab-verde" aria-label={`${nome}, pelos seus extratos`}>
+            {topo}
+            <div className="cv-rot">{antigo.sobrou < 0 ? "Saiu mais do que entrou" : `Sobrou em ${nomeMin}`}</div>
+            <div className={`cv-num num ${antigo.sobrou < 0 ? "neg" : ""}`}><Grande v={antigo.sobrou} /></div>
+            <div className="cv-sub num"><span>Entrou <V v={antigo.entrou} /></span> · <span>saiu <V v={antigo.saiu} /></span></div>
+          </section>
+          <MesAntigo m={antigo} corrigidas={new Set(Object.keys(doc.historico?.regras ?? {}))} />
+        </SwipeMes>
+      );
+    }
+    const temOutros = mesesDoHistorico(doc.historico);
+    const buraco = !antigo && temOutros.length > 0 && mes > temOutros[0] && mes < (desde ?? atual);
     const p = quando === "futuro" ? computePlano(ds, c, doc.metas, 12).meses.find((x) => x.key === mes) : undefined;
     const entra = p ? (clt ? p.entraFixo : p.entraMedia ?? p.entraFixo) : 0;
     const guardar = p ? (clt ? p.guardarFixo : p.guardarMedia ?? p.guardarFixo) : 0;
@@ -166,7 +185,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           ) : antesDoComeco ? (
             <>
               <div className="cv-rot">Antes de você começar no app</div>
-              <div className="cv-sub">O app conta a partir de {MES(monthLabel(desde!)).toLowerCase()}. O que aconteceu em {nomeMin} não entra nas contas.</div>
+              <div className="cv-sub">O app conta a partir de {MES(monthLabel(desde!)).toLowerCase()}. {antigo ? `O extrato de ${nomeMin} está guardado e entra na sua média.` : buraco ? `Ainda não tenho o extrato de ${nomeMin}.` : `O que aconteceu em ${nomeMin} não entra nas contas.`}</div>
             </>
           ) : (
             <div className="cv-rot">{quando === "passado" ? "Nada anotado neste mês" : "Ainda não começou"}</div>
@@ -176,9 +195,22 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         {antesDoComeco && (
           <div className="cz-tela-wrap">
             <section className="convite-vazio cz-tela cz-abaixo" aria-label="O começo">
-              <b>Você começou em {MES(monthLabel(desde!)).toLowerCase()}</b>
-              <p>Suas contas e gastos começam lá.</p>
-              <Link href={href(desde!)} className="btn primary">Ir para {MES(monthLabel(desde!)).toLowerCase()}</Link>
+              {antigo ? (
+                <>
+                  <b>Você escolheu ver só a média</b>
+                  <p>Quer abrir {nomeMin} e os outros meses dos seus extratos?</p>
+                  <form action={mesesAntigosAction}>
+                    <input type="hidden" name="como" value="todos" />
+                    <button className="btn primary">Ver todos os meses</button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <b>{buraco ? `Falta o extrato de ${nomeMin}` : `Você começou em ${MES(monthLabel(desde!)).toLowerCase()}`}</b>
+                  <p>{buraco ? "Mande na conversa, em PDF, CSV ou print, que eu monto este mês também." : "Suas contas e gastos começam lá."}</p>
+                  <Link href={href(desde!)} className="btn primary">Ir para {MES(monthLabel(desde!)).toLowerCase()}</Link>
+                </>
+              )}
             </section>
           </div>
         )}

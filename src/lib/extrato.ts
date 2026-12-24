@@ -49,11 +49,21 @@ export function mesclarExtrato(atual: ExtratoLido | undefined, novos: GrupoExtra
       grupos.push({ ...n, ocorrencias: n.ocorrencias.filter((o, i, l) => l.findIndex((x) => ocorrenciaIgual(x, o)) === i) });
       continue;
     }
+    // o número da parcela é o do lançamento mais novo, em qualquer ordem que os arquivos cheguem
+    const ultima = (x: GrupoExtrato) => x.ocorrencias.reduce((m, o) => (o.data > m ? o.data : m), "");
+    const maisNovo = ultima(n) >= ultima(g);
     for (const o of n.ocorrencias) if (!g.ocorrencias.some((x) => ocorrenciaIgual(x, o))) g.ocorrencias.push(o);
-    if (n.parcelaAtual) g.parcelaAtual = n.parcelaAtual;
-    if (n.parcelasTotal) g.parcelasTotal = n.parcelasTotal;
+    if (n.parcelaAtual && (maisNovo || !g.parcelaAtual)) g.parcelaAtual = n.parcelaAtual;
+    if (n.parcelasTotal && (maisNovo || !g.parcelasTotal)) g.parcelasTotal = n.parcelasTotal;
   }
-  return { grupos: grupos.slice(-400), atualizadoEm: agora };
+  // com o ano inteiro de extratos, os nomes passam do teto: saem primeiro os que apareceram uma vez só, há mais tempo
+  const MAX = 400;
+  if (grupos.length > MAX) {
+    const peso = (g: GrupoExtrato) => { const ms = new Set(g.ocorrencias.map((o) => o.data.slice(0, 7))); return `${ms.size > 1 ? "1" : "0"}${[...ms].sort().pop() ?? ""}`; };
+    const saem = new Set([...grupos].sort((a, b) => peso(a).localeCompare(peso(b))).slice(0, grupos.length - MAX));
+    return { grupos: grupos.filter((g) => !saem.has(g)), atualizadoEm: agora };
+  }
+  return { grupos, atualizadoEm: agora };
 }
 
 /** Os meses que aparecem no que já foi lido (AAAA-MM). */
@@ -101,9 +111,12 @@ export function recorrentes(e: ExtratoLido, hoje: string, umMes = false): Intent
   const out: Intent[] = [];
   const mesAtual = monthKeyOf(hoje);
   const salarios = quantosSalarios(e);
+  // com muitos meses, vale o jeito de agora: os últimos seis (o aluguel de março não decide o de dezembro)
+  const lidos = mesesLidos(e).filter((m) => m <= mesAtual);
+  const deAgora = lidos.slice(-6);
   for (const g of e.grupos) {
     if (IGNORAR.has(g.natureza)) continue;
-    const oc = g.ocorrencias.filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.data) && o.valor > 0).sort((a, b) => a.data.localeCompare(b.data));
+    const oc = g.ocorrencias.filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.data) && o.valor > 0 && (lidos.length <= 6 || o.data.slice(0, 7) >= deAgora[0])).sort((a, b) => a.data.localeCompare(b.data));
     const meses = [...new Set(oc.map((o) => o.data.slice(0, 7)))];
     if (meses.length < 2 && !(umMes && meses.length === 1 && (DE_TODO_MES.has(g.natureza) || g.parcelasTotal))) continue;
     // várias vezes no mês (Uber, mercado): é gasto do dia a dia, não conta fixa
@@ -112,12 +125,19 @@ export function recorrentes(e: ExtratoLido, hoje: string, umMes = false): Intent
     if (g.tipo !== "entrada" && meses.length < 3 && !g.parcelasTotal && DIA_A_DIA.test(fold(g.nome)) && !/\b(one|clube?|plus|pass|assinatura|mensalidade)\b/.test(fold(g.nome))) continue;
     const ultimoMes = meses[meses.length - 1];
     if (monthDiff(ultimoMes, mesAtual) > 2) continue; // parou de aparecer
-    const porMes = meses.map((m) => r2(oc.filter((o) => o.data.startsWith(m)).reduce((s, o) => s + o.valor, 0)));
+    // visto desde que começou em 4 meses ou mais: precisa estar na maioria deles (o Pix de alguém em dois de seis não é de todo mês)
+    const desde = lidos.filter((m) => m >= meses[0] && m <= mesAtual);
+    if (desde.length >= 4 && meses.length / desde.length < 0.6) continue;
+    const todosPorMes = meses.map((m) => r2(oc.filter((o) => o.data.startsWith(m)).reduce((s, o) => s + o.valor, 0)));
+    // o valor é o dos últimos três meses (o aluguel que subiu em junho já é o novo)
+    const porMes = desde.length >= 4 ? todosPorMes.slice(-3) : todosPorMes;
     const med = mediana(porMes);
     const estavel = Math.max(...porMes) - Math.min(...porMes) <= Math.max(5, med * 0.15);
     // luz e água mudam um pouco todo mês; salário e VR também. Uma compra parecida em dois meses, não.
     const podeVariar = g.tipo === "entrada" || g.natureza === "conta" || g.natureza === "salario" || g.natureza === "beneficio";
     if (!estavel && !podeVariar) continue;
+    // quem paga cada mês um valor bem diferente (venda, serviço) não é ganho fixo: entra no mês pelo que caiu de verdade
+    if (!estavel && g.natureza === "outro_ganho" && (lidos.length >= 4 || Math.max(...porMes) > 2 * Math.min(...porMes))) continue;
     const dia = mediana(oc.map((o) => Number(o.data.slice(8, 10))));
     const valor = estavel ? porMes[porMes.length - 1] : r2(porMes.reduce((s, x) => s + x, 0) / porMes.length);
     if (g.tipo === "entrada") {

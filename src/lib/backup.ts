@@ -23,6 +23,9 @@ export interface Backup {
    * ela seguiria das conferências antigas, que contavam com os dados de antes.
    */
   saldoDoBanco?: { valor: number; em: string };
+  /** os meses de antes do app, dos extratos, e como a pessoa quer vê-los */
+  historico?: Doc["historico"];
+  mesesAntigos?: Doc["mesesAntigos"];
 }
 
 export function docToBackup(d: Doc): Backup {
@@ -39,6 +42,8 @@ export function docToBackup(d: Doc): Backup {
     settings: d.settings,
     metas: d.metas,
     limites: d.limites,
+    ...(d.historico ? { historico: d.historico } : {}),
+    ...(d.mesesAntigos ? { mesesAntigos: d.mesesAntigos } : {}),
   };
 }
 
@@ -60,6 +65,13 @@ const SchemaBackup = z.looseObject({
   metas: lista(z.looseObject({ id: int })),
   limites: z.record(z.string(), num).optional(),
   saldoDoBanco: z.looseObject({ valor: num, em: z.string().refine((x) => !Number.isNaN(Date.parse(x))) }).optional(),
+  historico: z.looseObject({
+    meses: z.record(z.string(), z.array(z.string())),
+    saldos: z.record(z.string(), z.array(z.looseObject({ d: z.string(), v: num }))),
+    periodos: z.record(z.string(), z.array(z.tuple([z.string(), z.string()]))),
+    atualizadoEm: z.string(),
+  }).optional(),
+  mesesAntigos: z.enum(["todos", "media"]).optional(),
 });
 
 /** Confere o arquivo antes de importar; o erro diz onde está o problema. */
@@ -85,6 +97,9 @@ export function docFromBackup(entrada: Backup, base: Doc): Doc {
   base.settings = { ...DEFAULT_SETTINGS, ...(b.settings ?? {}) };
   if (Array.isArray(b.metas)) base.metas = b.metas;
   if (b.limites && typeof b.limites === "object") base.limites = b.limites;
+  // arquivo de antes dos meses antigos: os que já estão aqui ficam
+  if (b.historico) base.historico = b.historico;
+  if (b.mesesAntigos) base.mesesAntigos = b.mesesAntigos;
   // o que estava pela metade na conversa era sobre os dados de antes
   base.revisaoExtrato = undefined;
   base.cartaoPendente = undefined;

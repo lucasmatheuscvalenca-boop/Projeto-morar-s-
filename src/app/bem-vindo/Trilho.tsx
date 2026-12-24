@@ -161,7 +161,7 @@ export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela
           <li key={nome} className={ok ? "tr-ok" : undefined}><i aria-hidden="true">{ok ? "✓" : ""}</i><b>{nome}</b><span>{ok ? "feito" : "fica na lista do Início"}</span></li>
         ))}
       </ul>
-      <p className="tr-txt">Para começar, mande o extrato do banco deste mês e dos 2 anteriores, pelo WhatsApp ou pelo app. Se tiver as faturas do cartão, mande junto. Com eles o banqueiro acha sozinho o que entra e o que sai todo mês.</p>
+      <p className="tr-txt">Para começar, mande o extrato do banco dos 3 últimos meses, pelo WhatsApp ou pelo app. Se quiser, pode ser do ano inteiro. Se tiver as faturas do cartão, mande junto. Com eles o banqueiro acha sozinho o que entra e o que sai todo mês.</p>
       <button type="button" className="s-btn cheio tr-acao" onClick={abrirApp} disabled={indo}>{indo ? "Abrindo…" : "Abrir o app"}</button>
     </section>
   );

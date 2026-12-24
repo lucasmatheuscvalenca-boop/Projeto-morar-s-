@@ -31,7 +31,7 @@ const REGRAS: [Categoria, RegExp][] = [
   ["Transporte", /\b(uber|99|99 ?pop|taxi|corrida|onibus|metro|brt|vem|gasolina|gazolina|gasosa|combustivel|etanol|alcool|posto|abasteci|abastecer|flanelinha|borracharia|borracheiro|bilhete unico|(?:conserto|revisao|troca de oleo|pneus?) d[oa] (?:carro|moto)|estacionamento|pedagio|oficina|mecanico|ipva|seguro do carro|moto|lavagem|lava ?jato)\b/],
   ["Cuidados pessoais", /\b(cabelo|cabeleireir[oa]|barbearia|barbeiro|barba|salao|manicure|unhas?|estetica|depilacao|sobrancelha|skin ?care|cosmeticos?)\b/],
   ["Viagem", /\b(passage(?:m|ns)|hotel|hospedagem|airbnb|viagem|aeroporto|pousada)\b/],
-  ["Casa", /\b(aluguel|condominio|luz|energia|celpe|agua|compesa|gas|iptu|casa|moveis|movel|reforma|faxina|diarista|lavanderia|geladeira|fogao|microondas|maquina de lavar|eletrodomesticos?|colchao|cama|sofa)\b/],
+  ["Casa", /\b(aluguel|imobiliaria|condominio|luz|energia|celpe|agua|compesa|gas|iptu|casa|moveis|movel|reforma|faxina|diarista|lavanderia|geladeira|fogao|microondas|maquina de lavar|eletrodomesticos?|colchao|cama|sofa)\b/],
   ["Contas e assinaturas", /\b(telefone|celular|internet|netflix|spotify|assinatura|streaming|icloud|google one|prime video|disney|hbo|max|youtube premium|deezer|plano)\b/],
   ["Educação", /\b(curso|faculdade|mensalidade|livros?|escola|apostila|aula)\b/],
   ["Lazer", /\b(cinema|show|ingressos?|festa|bar|cerveja|chopp|balada|jogos?|teatro|praia|passeio|parque)\b/],

@@ -32,7 +32,7 @@ const AGORA: Record<ChaveDaChegada, string> = {
 const NOTA: Record<ChaveDaChegada, string> = {
   tela: "30 segundos. Abre com um toque e os avisos chegam.",
   whatsapp: "1 minuto: é só mandar o código que aparece.",
-  extratos: "Deste mês e dos 2 anteriores, PDF ou\u00a0print.",
+  extratos: "Os 3 últimos meses, ou o ano\u00a0inteiro.",
   repetidos: "Responda à pergunta na conversa.",
   cartao: "As datas da fatura, iguais às do app do banco.",
   saldo: "Eu confiro se fecha com o que anotei.",

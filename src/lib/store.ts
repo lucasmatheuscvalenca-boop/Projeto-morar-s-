@@ -544,6 +544,12 @@ export interface Doc {
   pix?: import("./cobrar").ChavePix;
   /** A média dos gastos por categoria nos meses passados que o extrato mostrou (o card "Seu retrato"). */
   retrato?: RetratoGuardado;
+  /** Os meses de antes do app, montados pelos extratos: cada um com tudo que entrou e saiu, à parte do mês de agora. */
+  historico?: import("./historico").HistoricoGuardado;
+  /** Como a pessoa quer ver esses meses: todos, um por um, ou só a média (sem escolha: todos). */
+  mesesAntigos?: "todos" | "media";
+  /** A pergunta "todos ou só a média?" que já saiu para quem não está no começo guiado (sai uma vez). */
+  perguntouMeses?: string;
 }
 
 /** Lançamentos de extrato agrupados por favorecido ou origem. */
