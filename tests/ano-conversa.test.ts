@@ -10,6 +10,7 @@ import { anoInventado, certo, csvComSaldo, HOJE_ANO, leituraDe, MESES_DO_ANO, of
 process.env.DATA_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ano-")), "dados.json");
 process.env.APP_PASSWORD = "senha-do-admin";
 process.env.AUTH_SECRET = "teste";
+process.env.ESPERA_CLAUDE_MS = "5,5"; // a espera antes de pedir de novo não precisa ser a de verdade
 for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "KV_REST_API_TOKEN", "DADOS_INICIAIS", "ADMIN_NOME",
   "WHATSAPP_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_PHONE_NUMBER_ID", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "NEXT_PUBLIC_VAPID_PUBLIC_KEY"]) delete process.env[k];
 process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
