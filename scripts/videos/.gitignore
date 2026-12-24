@@ -1,0 +1,13 @@
+# gravações de voz, renders e sobras nunca vão para o git
+voz/
+fib/
+fan/
+seg/
+giro/
+lasca/
+*.wav
+*.npz
+*.mp4
+*.webp
+*.jpg
+__pycache__/

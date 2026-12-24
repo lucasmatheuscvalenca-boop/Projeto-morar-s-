@@ -51,6 +51,10 @@ Faça no modelo aprovado em 18/12 e corrija o que achar, sem perguntar. As ferra
 
 Na auditoria completa, a parte de design (item 2 acima) também usa essa rodada como base.
 
+## Quando o Lucas mandar um vídeo de referência
+
+Adapte no padrão aprovado no comercial de 24/12, sem perguntar o básico: a estrutura do vídeo dele, com a nossa marca, legenda, o mesmo narrador e uma parte do app que os outros vídeos ainda não mostraram. A receita, o que já foi mostrado e as ferramentas estão em `scripts/videos/LEIAME.md`. Nada é agendado ou postado sem o ok dele.
+
 ## Regras fixas
 
 - Só dados fictícios em telas, testes, vídeos e páginas. Nunca ler dados reais nem de produção.
