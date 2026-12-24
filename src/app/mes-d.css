@@ -91,7 +91,6 @@
 /* ═══════ celular e iPad em pé ═══════ */
 @media (max-width: 1100px) {
   /* ── o topo: "Hoje dá para gastar", a frase, o livre do mês e os atalhos em bolinhas sobre o degradê ── */
-  .heroi-d > .cv-carteira { display: none; }
   .cab-verde.heroi-d > .cv-pordia { padding-right: 0; margin-top: 4px; font-size: 15px; line-height: 1.4; max-width: 34em; text-wrap: pretty; }
   .heroi-d > .cv-pordia b { color: var(--faixa-ink); font-weight: 600; }
   .heroi-d > .cv-livre { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-top: 16px; font-size: 14.5px; color: var(--faixa-apoio); }
@@ -179,7 +178,6 @@
   .sec-ic-d { display: none; }
   .painel-cab .cv-at i svg { width: 16px; height: 16px; }
   .cab-verde.painel-cab.heroi-d { grid-template-areas: "topo at" "rot cols" "num cols" "dia cols" "livre cols" "sub cols" "barra cols"; }
-  .heroi-d > .cv-carteira { display: none; }
   .heroi-d > .cv-pordia { max-width: 34em; line-height: 1.4; }
   .heroi-d > .cv-pordia b { color: var(--text); font-weight: 600; }
   .heroi-d > .cv-livre { grid-area: livre; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 16px; margin-top: 12px; font-size: 14.5px; color: var(--muted); }

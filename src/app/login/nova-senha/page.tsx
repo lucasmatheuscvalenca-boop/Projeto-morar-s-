@@ -1,11 +1,14 @@
 // A tela da senha nova: só abre pelo link que o banqueiro manda no WhatsApp (uso único, vida curta).
 import Link from "next/link";
 import { Logo } from "@/components/Marca";
+import { TelaEscura } from "@/components/TelaEscura";
+import { COR_ESCURO } from "@/lib/themes";
 import { linkDaTroca } from "@/lib/trocaSenha";
 import { NovaSenha } from "./NovaSenha";
 import "../../site.css";
 
 export const metadata = { title: "Senha nova · Meu Banqueiro", robots: { index: false }, referrer: "no-referrer" as const };
+export const viewport = { themeColor: COR_ESCURO };
 export const dynamic = "force-dynamic";
 
 export default async function Pagina({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
@@ -13,7 +16,8 @@ export default async function Pagina({ searchParams }: { searchParams: Promise<{
   const token = typeof t === "string" ? t : "";
   const dono = token ? await linkDaTroca(token).catch(() => null) : null;
   return (
-    <div className="site s-meio">
+    <div className="site noite s-meio">
+      <TelaEscura />
       <main className="s-cartao">
         <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
         {dono ? (

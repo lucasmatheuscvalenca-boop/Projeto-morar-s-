@@ -1,6 +1,8 @@
 // Quem tem conta mas ainda não pode usar: esperando a liberação, ou com o período encerrado.
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
+import { TelaEscura } from "@/components/TelaEscura";
+import { COR_ESCURO } from "@/lib/themes";
 import { situacao, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
@@ -9,6 +11,7 @@ import { precoTexto } from "@/lib/vitrine";
 import "../site.css";
 
 export const metadata = { title: "Seu acesso · Meu Banqueiro" };
+export const viewport = { themeColor: COR_ESCURO };
 export const dynamic = "force-dynamic";
 
 export default async function Acesso() {
@@ -27,7 +30,8 @@ export default async function Acesso() {
   const bot = (admin.whatsapp.displayNumber ?? "").replace(/\D/g, "");
   const falar = bot ? `https://wa.me/${bot}?text=${encodeURIComponent("Oi! Quero continuar com o Meu Banqueiro.")}` : null;
   return (
-    <div className="site s-meio">
+    <div className="site noite s-meio">
+      <TelaEscura />
       <main className="s-cartao">
         <Logo altura={28} />
         {sit === "aguardando" ? (

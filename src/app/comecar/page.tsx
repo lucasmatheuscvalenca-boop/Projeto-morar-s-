@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
+import { TelaEscura } from "@/components/TelaEscura";
+import { COR_ESCURO } from "@/lib/themes";
 import { conviteVale, CUPOM_DIAS, cupomVale, deQuemE, garantirLinksSemNome, precoAnualDe, vendaDe } from "@/lib/acesso";
 import { cookies, headers } from "next/headers";
 import { todayISO } from "@/lib/dates";
@@ -12,6 +14,7 @@ import { Passos } from "./Passos";
 import "../site.css";
 
 export const metadata = { title: "Criar conta · Meu Banqueiro" };
+export const viewport = { themeColor: COR_ESCURO };
 export const dynamic = "force-dynamic";
 
 export default async function Comecar({ searchParams }: { searchParams: Promise<{ convite?: string; cupom?: string }> }) {
@@ -32,7 +35,8 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   const fechado = venda.modo === "fechado" && !comConvite && !cupom;
   const dias = cupom?.semCusto ? 0 : cupom ? Math.max(CUPOM_DIAS, venda.diasGratis) : direto ? venda.diasGratis : 0;
   return (
-    <div className="site s-passo-pagina">
+    <div className="site noite s-passo-pagina">
+      <TelaEscura />
       <aside className="s-lado">
         <Link href="/conheca" aria-label="Voltar para o site"><Logo altura={30} /></Link>
         <h1>{cupom ? `Presente ${deQuemE(cupom.nome)}.` : comConvite ? "Você foi convidado." : "Antes\u00a0de\u00a0gastar, uma\u00a0vírgula."}</h1>

@@ -2,6 +2,8 @@
 // avisos e ligar o WhatsApp. Antes deles, a pergunta de como a pessoa recebe.
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
+import { TelaEscura } from "@/components/TelaEscura";
+import { COR_ESCURO } from "@/lib/themes";
 import { diasRestantes, ligacaoDoZap, situacao } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
@@ -12,6 +14,7 @@ import { Trilho } from "./Trilho";
 import "../site.css";
 
 export const metadata = { title: "Boas-vindas · Meu Banqueiro" };
+export const viewport = { themeColor: COR_ESCURO };
 export const dynamic = "force-dynamic";
 
 export default async function BemVindo({ searchParams }: { searchParams: Promise<{ passo?: string }> }) {
@@ -26,7 +29,8 @@ export default async function BemVindo({ searchParams }: { searchParams: Promise
   // conta nova: antes de tudo, como a pessoa recebe (para o app já nascer do jeito dela)
   if (eu.perguntarRenda)
     return (
-      <div className="site s-meio">
+      <div className="site noite s-meio">
+        <TelaEscura />
         <main className="s-cartao">
           <Logo altura={28} />
           <h1>{eu.nome.split(" ")[0]}, como você recebe?</h1>
@@ -44,7 +48,8 @@ export default async function BemVindo({ searchParams }: { searchParams: Promise
   const QR = await import("qrcode");
   const qr = await QR.toString(`${urlDoApp()}/bem-vindo`, { type: "svg", errorCorrectionLevel: "M", margin: 1, color: { dark: "#000000", light: "#ffffff" } }).catch(() => null);
   return (
-    <div className="site s-meio">
+    <div className="site noite s-meio">
+      <TelaEscura />
       <main className="s-cartao tr-cartao">
         <Logo altura={28} />
         <Trilho

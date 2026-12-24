@@ -31,7 +31,7 @@
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
-/* o site é sempre claro, mesmo com o aparelho no escuro */
+/* o site é sempre claro, mesmo com o aparelho no escuro; a entrada e o cadastro são sempre escuros (.noite, no fim do arquivo) */
 .site { color-scheme: light; }
 
 .site * { box-sizing: border-box; }
@@ -270,8 +270,11 @@
 .s-fecho h2 { font-weight: 300; font-size: clamp(38px, 6vw, 70px); letter-spacing: -0.045em; line-height: 1.04; max-width: 640px; }
 .s-fecho p { color: rgba(255, 255, 255, 0.84); font-size: clamp(16px, 2vw, 20px); margin-top: 16px; max-width: 520px; }
 .s-fecho .s-btn { margin-top: 28px; }
-.s-fecho .cart { position: absolute; right: -30px; bottom: -40px; width: clamp(180px, 30vw, 380px); height: auto; opacity: 0.95; transform: rotate(-8deg) translateY(calc(30px - var(--p, 0.5) * 60px)); }
-@media (max-width: 700px) { .s-fecho .cart { position: static; display: block; margin: 26px 0 -70px auto; width: 190px; } }
+/* a vírgula da marca, com a beirada branca de adesivo: sem ela, o rabinho azul some no azul do quadro */
+.s-fecho .cart { position: absolute; right: clamp(28px, 6vw, 84px); top: 50%; height: clamp(190px, 24vw, 300px); width: auto; overflow: visible; translate: 0 -50%; transform: translateY(calc(14px - var(--p, 0.5) * 28px)); }
+.s-fecho .cart .vg-corpo { stroke: #fff; stroke-width: 6; stroke-linejoin: round; paint-order: stroke; }
+@media (max-width: 860px) { .s-fecho .cart { top: auto; bottom: 34px; height: 142px; translate: none; transform: none; } }
+@media (max-width: 699px) { .s-fecho .cart { position: static; display: block; margin: 34px 6px 0 auto; height: 148px; } }
 .s-pe { padding: 30px 0 calc(40px + env(safe-area-inset-bottom)); color: var(--s-ink2); font-size: 14px; }
 .s-pe .s-dentro { display: flex; flex-wrap: wrap; gap: 14px 26px; align-items: center; }
 .s-pe a { padding: 10px 0; } .s-pe a:hover { color: var(--s-ink); }
@@ -651,3 +654,40 @@
 .tr-fim li.tr-ok i { border: 0; background: var(--s-verde-suave); color: var(--s-verde); }
 .tr-fim li span { grid-area: s; font-size: 14px; color: var(--s-ink2); }
 .tr-passo .inst { margin-top: 18px; }
+
+/* ───────── a entrada e o cadastro no escuro do app (24/12) ─────────
+   Os mesmos tons do app no escuro (globals.css, tema-conversa.css e cara.css): fundo, cartão, linha, letra e o brilho do alto. */
+.site.noite {
+  color-scheme: dark;
+  --s-bg: #0B0C0E;
+  --s-bg2: #1E1F23;
+  --s-card: #17181B;
+  --s-ink: #F2F2F4;
+  --s-ink2: #A0A0A8;
+  --s-linha: #2A2B30;
+  --s-violeta-txt: #3CCFB8;
+  --s-violeta-suave: rgba(60, 207, 184, 0.14);
+  --s-verde: #2DBE86;
+  --s-verde-suave: rgba(45, 190, 134, 0.16);
+  --s-sombra: 0 30px 80px -30px rgba(0, 0, 0, 0.7);
+  --marca-olho: #0A0B0D;
+  --n-brilho: radial-gradient(110% 420px at 92% -60px, rgba(27, 108, 184, 0.56), transparent 72%) no-repeat, radial-gradient(90% 360px at 0% -40px, rgba(16, 128, 127, 0.64), transparent 70%) no-repeat;
+}
+.site.noite.s-meio, .site.noite.s-passo-pagina { background: var(--n-brilho), var(--s-bg); }
+@media (min-width: 1101px) {
+  .site.noite { --n-brilho: radial-gradient(52vw 460px at 96% -120px, rgba(27, 108, 184, 0.56), transparent 70%) no-repeat, radial-gradient(46vw 420px at 18% -140px, rgba(16, 128, 127, 0.64), transparent 70%) no-repeat; }
+}
+/* o cadastro: sem a emenda entre a faixa do alto e o formulário */
+.noite .s-lado { background: none; }
+.noite .s-campo input { background: #222327; border-color: transparent; }
+.noite .s-campo input:focus { border-color: #3CCFB8; box-shadow: 0 0 0 4px rgba(60, 207, 184, 0.18); }
+.noite .s-campo input::placeholder { color: #8A8A93; }
+.noite .s-pontos i.feito, .noite .tr-barra i.cheia { background: #3CCFB8; }
+.noite .s-lista li.agora, .noite .s-plano.escolhido, .noite .s-modo.escolhido, .noite .s-renda-op.marcada { border-color: #3CCFB8; }
+.noite .s-tem-cupom { color: #3CCFB8; }
+.noite .s-aceito input, .noite .s-modo input { accent-color: #3CCFB8; }
+.noite .s-btn.claro { background: #222327; }
+.noite .s-erro { background: rgba(255, 99, 105, 0.14); color: #FF9CA0; }
+.noite .s-erro.s-aviso-convite { background: var(--s-violeta-suave); color: var(--s-ink); }
+.noite .s-ok { background: var(--s-verde-suave); color: #8FE3BF; }
+.noite .tr-qr { background: #222327; }

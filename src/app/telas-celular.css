@@ -206,7 +206,7 @@
   .login-faixa { display: block; box-sizing: border-box; width: 100%; max-width: none; margin: 0; position: relative; overflow: hidden; padding: calc(env(safe-area-inset-top) + 64px) 24px 92px; background: var(--faixa); color: var(--faixa-ink); border-radius: 0 0 28px 28px; }
   .login-faixa > svg:first-child { display: block; height: 33px; width: auto; }
   .login-faixa p { margin: 14px 0 0; max-width: 52%; font-size: 16px; line-height: 1.4; color: var(--faixa-apoio); }
-  .login-carteira { position: absolute; right: 16px; bottom: 50px; width: 106px; height: auto; }
+  .login-faixa > .login-virgula { position: absolute; right: 14px; bottom: 48px; width: 96px !important; height: 96px !important; }
   .login .card { position: relative; width: auto; max-width: 440px; margin: -44px 16px 0; padding: 22px 20px 24px; background: var(--surface); border: var(--borda); border-radius: 20px; }
   .login-topo .logo-titulo, .faceid-hero .logo-faceid { display: none; }
   .login-topo .muted.small { font-size: 18px; font-weight: 600; color: var(--text); }
@@ -232,7 +232,7 @@
 }
 @media (min-width: 700px) and (max-width: 1100px) {
   .login-faixa { padding-left: 40px; padding-right: 40px; }
-  .login-carteira { right: 40px; width: 160px; }
+  .login-faixa > .login-virgula { right: 40px; width: 124px !important; height: 124px !important; }
   .login .card { margin-left: auto; margin-right: auto; }
 }
 

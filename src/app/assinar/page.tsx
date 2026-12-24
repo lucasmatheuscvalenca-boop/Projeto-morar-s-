@@ -1,6 +1,8 @@
 // Escolher o plano e pagar: mensal, ou anual com desconto. O pagamento acontece na página do Asaas (Pix ou cartão).
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
+import { TelaEscura } from "@/components/TelaEscura";
+import { COR_ESCURO } from "@/lib/themes";
 import { diasRestantes, precoAnualDe, situacao, vendaDe } from "@/lib/acesso";
 import { diaComAno, todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
@@ -15,6 +17,7 @@ import { CancelarRenovacao, Planos } from "./Planos";
 import "../site.css";
 
 export const metadata = { title: "Continuar · Meu Banqueiro" };
+export const viewport = { themeColor: COR_ESCURO };
 export const dynamic = "force-dynamic";
 
 export default async function Assinar({ searchParams }: { searchParams: Promise<{ volta?: string }> }) {
@@ -64,7 +67,8 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
     </section>
   );
   return (
-    <div className="site s-meio">
+    <div className="site noite s-meio">
+      <TelaEscura />
       <main className="s-cartao s-assinar">
         <Logo altura={28} />
         {conferindo ? (

@@ -26,7 +26,7 @@ import { precisaCasca } from "@/lib/casca";
 import { temCasa } from "@/lib/casa";
 import { situacaoAtual } from "@/lib/acesso";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
-import { COR_CLARO, COR_ESCURO, THEME_COOKIE, themeById } from "@/lib/themes";
+import { COR_CLARO, COR_ESCURO, sempreEscura, THEME_COOKIE, themeById } from "@/lib/themes";
 import "@fontsource/geist-sans/300.css";
 import "@fontsource/geist-sans/400.css";
 import "@fontsource/geist-sans/500.css";
@@ -98,7 +98,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const caminho = cabecalhos.get("x-mb-path") ?? "";
   if (!liberado && caminho && !/^\/(acesso|assinar|suporte|sair|privacidade|termos|conheca)$/.test(caminho) && !caminho.startsWith("/presente/")) irPara = "/acesso";
   if (irPara && paginaInteira) redirect(irPara);
-  if (irPara) return <html lang="pt-BR" data-theme={t.id} data-cara="aurora" suppressHydrationWarning><body><IrPara para={irPara} /></body></html>;
+  if (irPara) return <html lang="pt-BR" data-theme={sempreEscura(caminho) ? "escuro" : t.id} data-cara="aurora" suppressHydrationWarning><body><IrPara para={irPara} /></body></html>;
   const casca = precisaCasca(logado && liberado, caminho);
   const casa = logado ? await temCasa().catch(() => false) : false;
   // o perfil no menu: o nome (o apelido, se tiver) e a foto (o endereço muda quando a foto é trocada)
@@ -127,7 +127,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
   return (
     // suppressHydrationWarning: o roteirinho da abertura marca o <html> antes de o app carregar
-    <html lang="pt-BR" data-theme={t.id} data-cara="aurora" data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
+    <html lang="pt-BR" data-theme={sempreEscura(caminho) ? "escuro" : t.id} data-cara="aurora" data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
       <head>
         {/* abrir o app: a tela embaçada com a vírgula da marca se desenhando por cima; não aparece junto com o passo a passo */}
         {casca && !primeiraVez && <script dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}

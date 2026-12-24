@@ -1,11 +1,14 @@
 // "Esqueci minha senha": a troca começa no WhatsApp da própria pessoa (o número da conta prova que é ela).
 import Link from "next/link";
 import { Logo } from "@/components/Marca";
+import { TelaEscura } from "@/components/TelaEscura";
+import { COR_ESCURO } from "@/lib/themes";
 import { ADMIN, readDocDe } from "@/lib/store";
 import { vitrine } from "@/lib/vitrine";
 import "../../site.css";
 
 export const metadata = { title: "Esqueci minha senha · Meu Banqueiro", robots: { index: false } };
+export const viewport = { themeColor: COR_ESCURO };
 export const dynamic = "force-dynamic";
 
 export default async function Esqueci() {
@@ -13,7 +16,8 @@ export default async function Esqueci() {
   const { contato } = await vitrine();
   const link = bot ? `https://wa.me/${bot}?text=${encodeURIComponent("Esqueci minha senha")}` : null;
   return (
-    <div className="site s-meio">
+    <div className="site noite s-meio">
+      <TelaEscura />
       <main className="s-cartao">
         <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
         <h1>Esqueceu a senha?</h1>

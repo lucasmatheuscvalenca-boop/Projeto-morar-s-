@@ -53,16 +53,25 @@ export function Simbolo({ tamanho = 28, className, humor }: { tamanho?: number; 
   );
 }
 
-/** O nome com a vírgula no fim. Até 44 px de altura vai na letra normal (a fina some); acima, na fina. */
-export function Logo({ altura = 28, className }: { altura?: number; className?: string }) {
+/** O lugar da vírgula no fim do nome: ela (530) e o vão antes dela (84), as medidas de scripts/gerar-marca.py. */
+const LUGAR_DA_VIRGULA = 530 + 84;
+
+/**
+ * O nome com a vírgula no fim. Até 44 px de altura vai na letra normal (a fina some); acima, na fina.
+ * "semVirgula" é para quando a vírgula aparece grande ao lado: a marca nunca aparece duas vezes juntas.
+ */
+export function Logo({ altura = 28, className, semVirgula = false }: { altura?: number; className?: string; semVirgula?: boolean }) {
   const l = LOGO[altura > 44 ? "fino" : "normal"];
-  const [, , w, h] = l.vb.split(" ").map(Number);
+  const [x, y, larga, h] = l.vb.split(" ").map(Number);
+  const w = semVirgula ? larga - LUGAR_DA_VIRGULA : larga;
   return (
-    <svg className={className} height={altura} width={Math.round((altura * w) / h)} viewBox={l.vb} preserveAspectRatio="xMinYMid meet" role="img" aria-label="Meu Banqueiro">
+    <svg className={className} height={altura} width={Math.round((altura * w) / h)} viewBox={`${x} ${y} ${w} ${h}`} preserveAspectRatio="xMinYMid meet" role="img" aria-label="Meu Banqueiro">
       <path d={l.nome} fill="currentColor" />
-      <g transform={l.virgula}>
-        <Virgula olhos="var(--marca-olho, #FFFFFF)" />
-      </g>
+      {!semVirgula && (
+        <g transform={l.virgula}>
+          <Virgula olhos="var(--marca-olho, #FFFFFF)" />
+        </g>
+      )}
     </svg>
   );
 }

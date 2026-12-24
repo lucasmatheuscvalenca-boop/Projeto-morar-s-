@@ -1477,8 +1477,8 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .inst-passos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; counter-reset: inst; }
 .inst-passos li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 15px; line-height: 1.35; }
 .inst-des { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, #0E837C 16%, transparent); color: #0E837C; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .inst-des { color: #7EDCCB; } }
-:root[data-theme="dark"] .inst-des { color: #7EDCCB; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .inst-des { color: #7EDCCB; } }
+:root[data-theme="escuro"] .inst-des { color: #7EDCCB; }
 .inst-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 24px; border-radius: 999px; border: 0; font: inherit; font-size: 16px; font-weight: 600; background: #0E837C; color: #fff; cursor: pointer; justify-self: start; }
 .inst-btn:active { transform: scale(0.97); }
 .inst-nota { font-size: 14px; opacity: 0.7; margin: 0; }
@@ -1515,8 +1515,8 @@ button.btn.small::after, a.btn.small::after { content: ""; position: absolute; i
 .gi-botoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 2px; }
 .gi-outro { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; opacity: 0.8; cursor: pointer; }
 .gi-ok { min-height: 44px; margin-left: auto; padding: 0 22px; border: 0; border-radius: 999px; background: #0E837C; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .gi-ico { color: #7EDCCB; } }
-:root[data-theme="dark"] .gi-ico { color: #7EDCCB; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="claro"]) .gi-ico { color: #7EDCCB; } }
+:root[data-theme="escuro"] .gi-ico { color: #7EDCCB; }
 
 /* Boleto da conta: a linha digitável para copiar, e o "Já paguei" */
 .boleto-cx { display: grid; gap: 6px; margin: 4px 0 6px; padding: 12px 14px; border-radius: 14px; background: var(--fill); }

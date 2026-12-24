@@ -135,8 +135,6 @@
   :root[data-cara] .cab-verde .cv-at:active i { background: var(--ouro-suave); }
   :root[data-cara] .heroi-d > .cv-pordia b,
   :root[data-cara] .heroi-d > .cv-livre b { color: var(--text); }
-  /* a ilustração da carteira some: o alto é limpo */
-  :root[data-cara] .cab-verde > .cv-carteira { display: none; }
   :root[data-cara] .cab-verde > .cv-pordia { padding-right: 0; }
 }
 

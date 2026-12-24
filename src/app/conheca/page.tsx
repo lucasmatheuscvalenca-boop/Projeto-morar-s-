@@ -3,7 +3,6 @@ import { marcaDe } from "@/lib/marcas";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Simbolo, Logo } from "@/components/Marca";
-import { Carteira } from "@/components/Carteira";
 import { precoTexto, vitrine } from "@/lib/vitrine";
 import { Oferta } from "./Oferta";
 import { Dia } from "./Dia";
@@ -372,7 +371,7 @@ export default async function Conheca() {
           <h2 data-ver>Antes&nbsp;de&nbsp;gastar, uma&nbsp;vírgula.</h2>
           <p data-ver>Crie sua conta em uns cinco minutos e saiba, ainda hoje, quanto dá para gastar por dia.</p>
           <Link href="/comecar" className="s-btn branco">{chamar}</Link>
-          <Carteira className="cart" />
+          <Simbolo tamanho={300} className="cart" />
         </section>
       </main>
 

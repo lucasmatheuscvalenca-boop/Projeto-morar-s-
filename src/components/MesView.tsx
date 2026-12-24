@@ -40,7 +40,6 @@ import { IconAgenda, IconCheck, IconChevL, IconChevR, IconMorar, IconWhats } fro
 import { Olho } from "./Olho";
 import { BotaoAjuda, BotaoMenu } from "./TopoBotoes";
 import { Anel, AnelPartes } from "./Anel";
-import { Carteira } from "./Carteira";
 import { IrParaSecao, VerTodas } from "./MesCelular";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 import { hojeDoMes, livreDoMes } from "@/lib/diaADia";
@@ -585,7 +584,6 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         {topo}
         {ehAtual ? (
           <>
-            {Math.abs(livre) < 100000 && <Carteira className="cv-carteira" />}
             {vazia || semGanho ? (
               <>
                 <div className="cv-rot">{semGanho ? "Contas e gastos" : "Livre no mês"}</div>
