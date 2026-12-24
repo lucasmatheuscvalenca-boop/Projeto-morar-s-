@@ -1,7 +1,7 @@
 // O ano inteiro de extratos: cada mês separado, tudo batendo com o banco, em qualquer formato e em qualquer ordem.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extratoDoCsv, extratoDoOfx } from "../src/lib/extratoArquivo";
+import { extratoDoCsv, extratoDoOfx, nomeLocal } from "../src/lib/extratoArquivo";
 import { diferencaDoPedaco, juntarPedacos, lerLinha, montarExtrato, pedacoDoArquivo, type PedacoLido } from "../src/lib/extratoLinhas";
 import { anoPassado, corrigirNoHistorico, guardarNoHistorico, mesesDoHistorico, mesPassado, type HistoricoGuardado } from "../src/lib/historico";
 import { recorrentes } from "../src/lib/extrato";
@@ -31,6 +31,25 @@ function confere(h: HistoricoGuardado | undefined, contas: Conta[], meses = PASS
 }
 /** embaralha sempre do mesmo jeito */
 const misturar = <T,>(xs: T[], s: number) => xs.map((x, i) => ({ x, k: ((i + 1) * 7919 * s) % 101 })).sort((a, b) => a.k - b.k).map((o) => o.x);
+
+test("a sigla do banco sai do nome só quando é palavra inteira", () => {
+  const n = (x: string) => nomeLocal(x, false).nome;
+  assert.deepEqual(["DEB AUT INTERNET RAPIDA", "INT TED JOAO SILVA", "DOCERIA DA ANA", "TEDESCO MATERIAIS", "PIXEL STORE", "PIX-MARINA LOPES"].map(n),
+    ["Internet rapida", "Joao silva", "Doceria da ana", "Tedesco materiais", "Pixel store", "Marina lopes"]);
+});
+
+test("fora de ordem, a resposta de cada arquivo já sai certa: o mês lido antes do vizinho não parece incompleto", () => {
+  for (const semente of [7, 21, 47, 58]) for (const c of Object.values(anoInventado(semente))) for (const volta of [1, 2, 3]) {
+    let h: HistoricoGuardado | undefined;
+    for (const mes of misturar(PASSADOS, semente + volta)) {
+      const r = extratoDoCsv(csvComSaldo(c, [mes]), HOJE_ANO)!;
+      h = guardar(h, { ...pedacoDoArquivo(r, new Map()), banco: c.banco });
+      const m = mesPassado(h, mes)!;
+      assert.equal(m.estado, "bate", `${semente} ${c.banco} ${mes}: ${JSON.stringify(m.bancos)}`);
+      assert.equal(m.saiu, certo([c], mes).saiu);
+    }
+  }
+});
 
 for (const semente of [7, 21, 58]) test(`doze arquivos por banco, fora de ordem e com repetidos: cada mês bate (sorteio ${semente})`, () => {
   const { azul, verde } = anoInventado(semente);

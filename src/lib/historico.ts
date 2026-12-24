@@ -284,10 +284,13 @@ function conferir(h: HistoricoGuardado, b: string, mes: string): Conferencia {
   const dias = (h.meses[`${b}|${mes}`] ?? []).map((l) => Number(l.split("|")[0]));
   const primeiroLanc = dias.length ? `${mes}-${String(Math.min(...dias)).padStart(2, "0")}` : ultimo;
   const ultimoLanc = dias.length ? `${mes}-${String(Math.max(...dias)).padStart(2, "0")}` : vespera;
-  // o saldo de antes: o mais novo até a véspera (ou, no primeiro mês, o de antes do primeiro lançamento)
-  const antes = [...xs].reverse().find((x) => x.d <= vespera) ?? xs.find((x) => x.d < primeiroLanc);
-  // o saldo de depois: o primeiro do fim do mês em diante (ou o de depois do último lançamento dele)
-  const depois = xs.find((x) => x.d >= ultimo) ?? [...xs].reverse().find((x) => x.d >= ultimoLanc && x.d.slice(0, 7) === mes);
+  // o saldo de antes: o mais novo até a véspera (ou, no primeiro mês, o de antes do primeiro lançamento); e se entre ele e o
+  // mês faltam dias (o extrato de fevereiro ainda não chegou), vale o que o próprio extrato do mês mostra
+  const deFora = [...xs].reverse().find((x) => x.d <= vespera), noComeco = xs.find((x) => x.d > vespera && x.d < primeiroLanc);
+  const antes = deFora && (!noComeco || deFora.d === vespera || cobre(h, b, addDays(deFora.d, 1), vespera)) ? deFora : noComeco;
+  // o saldo de depois: o primeiro do fim do mês em diante (ou o de depois do último lançamento dele), com a mesma regra
+  const adiante = xs.find((x) => x.d >= ultimo), noFim = [...xs].reverse().find((x) => x.d >= ultimoLanc && x.d < ultimo && x.d.slice(0, 7) === mes);
+  const depois = adiante && (!noFim || adiante.d === ultimo || cobre(h, b, addDays(ultimo, 1), adiante.d)) ? adiante : noFim;
   const ini = antes ? r2(antes.v + (antes.d < vespera ? soma(addDays(antes.d, 1), vespera) : 0) / 100) : null;
   const fim = depois ? r2(depois.v - (depois.d > ultimo ? soma(addDays(ultimo, 1), depois.d) : 0) / 100) : null;
   if (!antes || !depois || depois.d <= antes.d) return { banco, ini: antes === depois ? null : ini, fim, estado: "sem", dif: 0 };

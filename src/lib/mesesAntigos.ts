@@ -27,7 +27,7 @@ function conferencia(ms: MesPassado[], hoje: string): string {
     out.push(`Em ${nome(m.mes, hoje)} ficou uma diferença de *${money(Math.abs(dif))}*: se tiver, mande o extrato desse mês sozinho, que eu confiro de novo.`);
   }
   if (faltam.length > 3) out.push(`Outros ${faltam.length - 3} meses também não fecharam. Eles aparecem marcados no app.`);
-  if (parte.length) out.push(`${lista(parte.slice(0, 4).map((m) => nome(m.mes, hoje)))} ${parte.length === 1 ? "está incompleto: faltam dias" : "estão incompletos: faltam dias"} no extrato.`);
+  if (parte.length) out.push(parte.length === 1 ? `Em ${nome(parte[0].mes, hoje)} faltam dias no extrato.` : `Faltam dias nos extratos de ${lista(parte.slice(0, 4).map((m) => nome(m.mes, hoje)))}.`);
   return out.join(" ");
 }
 

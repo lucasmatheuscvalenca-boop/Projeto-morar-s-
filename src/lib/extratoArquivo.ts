@@ -264,7 +264,7 @@ export type Natureza = GrupoExtrato["natureza"];
 /** O que um nome do extrato é. */
 export interface NomeLido { nome: string; natureza: string; categoria?: string; parcelaAtual?: number | null; parcelasTotal?: number | null }
 
-const ANTES = /^(?:transferencia (?:enviada|recebida)(?: pelo pix)?|(?:pix|ted|doc|tef)(?: (?:enviad[oa]|recebid[oa]|transf\w*|qr ?code|dinamico|estatico|des|rem))*|compra (?:no |com |em )?(?:cartao )?(?:de )?(?:debito|credito|elo|visa|master\w*)(?: (?:no|em|via|nacional|nupay))*|pagamento (?:de |do |da )?(?:boleto|conta|titulo|efetuado|efetivado)?|pagto(?: (?:eletron|cobranca|de|conta))*|debito automatico|deb(?:ito)? aut\w*|boleto(?: pago)?|envio|recebimento|sispag|int|mov tit|cobranca|deposito(?: recebido)?|credito em conta|estorno(?= -))\s*[-:–|]*\s*/;
+const ANTES = /^(?:transferencia (?:enviada|recebida)(?: pelo pix)?|(?:pix|ted|doc|tef)(?: (?:enviad[oa]|recebid[oa]|transf\w*|qr ?code|dinamico|estatico|des|rem))*|compra (?:no |com |em )?(?:cartao )?(?:de )?(?:debito|credito|elo|visa|master\w*)(?: (?:no|em|via|nacional|nupay))*|pagamento (?:de |do |da )?(?:boleto|conta|titulo|efetuado|efetivado)?|pagto(?: (?:eletron|cobranca|de|conta))*|debito automatico|deb(?:ito)? aut\w*|boleto(?: pago)?|envio|recebimento|sispag|int|mov tit|cobranca|deposito(?: recebido)?|credito em conta|estorno(?= -))(?![a-z])\s*[-:–|]*\s*/; // só a palavra inteira: "int" não corta "internet"
 
 /** Sem o Claude: o nome limpo e o que é, pelas palavras do próprio extrato. */
 export function nomeLocal(descricao: string, entrada: boolean): NomeLido {
