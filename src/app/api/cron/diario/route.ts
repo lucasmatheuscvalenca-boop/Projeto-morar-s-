@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ehOAgendamento } from "@/lib/agendamento";
 import { avisoDeVencimento, contasAbandonadas, situacao, vendaDe } from "@/lib/acesso";
 import { jaVoltou } from "@/lib/voltou";
 import { pushAll } from "@/lib/push";
@@ -14,8 +15,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
+  if (!ehOAgendamento(req.headers.get("authorization"))) {
     return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   }
   const hoje = req.nextUrl.searchParams.get("hoje");

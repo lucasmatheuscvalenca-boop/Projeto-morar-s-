@@ -2,6 +2,7 @@
 // O administrador cria, desativa, redefine a senha ou apaga, mas não vê os dados de ninguém.
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { MSG_SENHA_FRACA, senhaFraca } from "./senhaFraca";
 import { ADMIN, apagarDadosDe, listarUsuarios, mutateDe, readDocDe, type Usuario } from "./store";
 
 const scrypt = promisify(scryptCb) as (senha: string, salt: Buffer, tamanho: number) => Promise<Buffer>;
@@ -51,6 +52,7 @@ export async function criarUsuario(nome: string, login: string, senha: string): 
   if (!nome.trim()) return { erro: "Digite o nome." };
   if (!LOGIN_OK.test(l) || l === ADMIN) return { erro: "Usuário: de 3 a 30 letras minúsculas ou números, sem espaço." };
   if (senha.length < SENHA_MIN) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
+  if (senhaFraca(senha, nome)) return { erro: MSG_SENHA_FRACA };
   const senhaHash = await hashSenha(senha);
   return mutateDe(ADMIN, (d) => {
     d.usuarios ??= [];
@@ -165,6 +167,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
   if (!/^55\d{10,11}$/.test(n)) return { erro: "Confira o número: DDD e número, por exemplo 81 99999-0000." };
   if (dados.senha.length < SENHA_MIN) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
   if (dados.senha.length > 200) return { erro: "Senha longa demais." };
+  if (!dados.google && senhaFraca(dados.senha, nome, n)) return { erro: MSG_SENHA_FRACA };
   const senhaHash = await hashSenha(dados.senha);
   const { waConfig } = await import("./config");
   // o número de quem cuida do app pode estar nos Ajustes ou na configuração do servidor

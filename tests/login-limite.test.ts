@@ -20,12 +20,13 @@ test("Login: a conta trava depois de 10 erros, mesmo com logins certos de outra 
   const contaDiego = await U.chaveDaConta("diego");
   assert.equal(await U.chaveDaConta(" Diego "), contaDiego, "o mesmo login escrito de outro jeito cai na mesma chave");
   let chutes = 0;
-  // a mesma sequência do loginAction: confere a conta e o aparelho, conta a tentativa, e no erro soma na conta
+  // a mesma sequência do loginAction: confere a conta e o aparelho, conta a tentativa nos dois antes de olhar a senha
   const tentar = async (usuario: string, senha: string) => {
     const conta = await U.chaveDaConta(usuario);
     if ((await L.checarBloqueio(conta)).erro) return "travada";
     if ((await L.checarBloqueio(ip)).erro || (await L.contarTentativa(ip)) > L.MAX_ERROS) return "aparelho";
-    if (!(await U.entrarComSenha(usuario, senha))) { await L.registrarFalha(conta, Date.now(), L.MAX_ERROS_CONTA); return "errou"; }
+    if ((await L.contarTentativa(conta, Date.now(), L.MAX_ERROS_CONTA)) > L.MAX_ERROS_CONTA) return "travada";
+    if (!(await U.entrarComSenha(usuario, senha))) return "errou";
     await L.limparFalhas(ip);
     await L.limparFalhas(conta);
     return "entrou";
@@ -43,4 +44,11 @@ test("Login: a conta trava depois de 10 erros, mesmo com logins certos de outra 
   assert.ok(chutes <= L.MAX_ERROS_CONTA, `no máximo ${L.MAX_ERROS_CONTA} chutes (${chutes})`);
   // a senha certa também espera os 15 min (quem atacava não sabe quando destrava)
   assert.equal(await tentar("diego", "senha-certa-do-diego"), "travada");
+});
+
+test("Login: 30 chutes no mesmo instante, cada um de um aparelho, não passam do limite da conta", async () => {
+  const L = await import("../src/lib/login");
+  const vistos = await Promise.all(Array.from({ length: 30 }, () => L.contarTentativa("conta:juntos", Date.now(), L.MAX_ERROS_CONTA)));
+  assert.equal(vistos.filter((n) => n <= L.MAX_ERROS_CONTA).length, L.MAX_ERROS_CONTA);
+  assert.ok((await L.checarBloqueio("conta:juntos")).erro);
 });

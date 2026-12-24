@@ -1,6 +1,6 @@
 "use server";
 import { randomBytes } from "node:crypto";
-import { abrir, COOKIE_NOVO, googleLigado } from "@/lib/google";
+import { abrir, baseDoPedido, COOKIE_NOVO, googleLigado } from "@/lib/google";
 import { avisarDono } from "@/lib/avisarDono";
 // Cadastro pelo site, liberação e pagamento (por enquanto anotado à mão por quem cuida do app).
 import { revalidatePath } from "next/cache";
@@ -74,7 +74,8 @@ export async function pagarAction(_: { erro?: string } | undefined, f: FormData)
   const chave = `pagar:${uid}`;
   if ((await checarBloqueio(chave)).erro || (await contarTentativa(chave, Date.now(), 7, 60 * 60_000)) > 6) return { erro: "Muitas tentativas seguidas. Tente de novo mais tarde." };
   const h = await headers();
-  const base = `https://${h.get("x-forwarded-host") ?? h.get("host") ?? "meubanqueiro.com"}`;
+  // a volta do pagamento é sempre para o endereço do app, nunca para o que veio escrito no pedido
+  const base = baseDoPedido(h.get("host"));
   let link: string | undefined;
   try {
     const mensal = str(f, "plano") === "mensal";
@@ -270,7 +271,7 @@ export async function pixAutoAction(_: { erro?: string; msg?: string } | undefin
   await exigirAdmin();
   const liga = f.get("liga") === "1";
   const h = await headers();
-  const r = await ligarRenovacao(liga, `https://${h.get("x-forwarded-host") ?? h.get("host") ?? "meubanqueiro.com"}`, "pixAuto");
+  const r = await ligarRenovacao(liga, baseDoPedido(h.get("host")), "pixAuto");
   if ("erro" in r) return { erro: r.erro };
   done();
   return { msg: liga ? "Ligado. Quem escolher o mensal já pode pagar por Pix com renovação automática." : "Desligado. Quem já assinou continua renovando; os novos não veem mais essa opção." };
@@ -281,7 +282,7 @@ export async function renovacaoAction(_: { erro?: string; msg?: string } | undef
   await exigirAdmin();
   const liga = f.get("liga") === "1";
   const h = await headers();
-  const r = await ligarRenovacao(liga, `https://${h.get("x-forwarded-host") ?? h.get("host") ?? "meubanqueiro.com"}`);
+  const r = await ligarRenovacao(liga, baseDoPedido(h.get("host")));
   if ("erro" in r) return { erro: r.erro };
   done();
   return { msg: liga ? "Ligado. Quem escolher o mensal já pode pagar no cartão com renovação automática." : "Desligado. Quem já assinou continua renovando; os novos pagam mês a mês." };

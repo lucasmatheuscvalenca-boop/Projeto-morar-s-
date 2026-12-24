@@ -130,7 +130,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="pt-BR" data-theme={sempreEscura(caminho) ? "escuro" : t.id} data-cara="aurora" data-ocultar={oculto ? "1" : undefined} data-lateral={lateralFechada ? "fechada" : undefined} data-conversa={conversaFechada ? "fechada" : undefined} suppressHydrationWarning>
       <head>
         {/* abrir o app: a tela embaçada com a vírgula da marca se desenhando por cima; não aparece junto com o passo a passo */}
-        {casca && !primeiraVez && <script dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}
+        {casca && !primeiraVez && <script nonce={cabecalhos.get("x-nonce") ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: SCRIPT_ABERTURA }} />}
       </head>
       <body>
         {/* sem sessão (tela de entrada): sem menu e sem conversa */}

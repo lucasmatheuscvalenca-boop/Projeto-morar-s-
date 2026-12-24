@@ -35,7 +35,7 @@ test("cada pessoa tem os próprios dados; o administrador não vê os dela e vic
   const ana = r.usuario!;
   assert.equal(ana.login, "ana");
   assert.match(ana.id, /^u[a-f0-9]{16}$/);
-  assert.equal((await criarUsuario("Outra", "ana", "12345678")).erro, "Já existe alguém com esse usuário.");
+  assert.equal((await criarUsuario("Outra", "ana", "senha-da-outra")).erro, "Já existe alguém com esse usuário.");
 
   await comUsuario(ana.id, async () => {
     assert.equal(await usuarioAtual(), ana.id);

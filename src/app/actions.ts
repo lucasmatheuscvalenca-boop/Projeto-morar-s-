@@ -25,7 +25,8 @@ import { guardarDivida, tirarDivida } from "@/lib/coordenadorConversa";
 import { escolheGuardar, FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
 import { avisarLimites } from "@/lib/limites";
-import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, JANELA_GERAL, limparFalhas, MAX_ERROS, MAX_ERROS_CONTA, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, registrarFalha, sessaoValida, voltaSegura } from "@/lib/login";
+import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, esperaDoErro, JANELA_GERAL, JANELA_LOGIN, limparFalhas, MAX_ERROS, MAX_ERROS_CONTA, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, sessaoValida, voltaSegura } from "@/lib/login";
+import { MSG_SENHA_FRACA, senhaFraca } from "@/lib/senhaFraca";
 import { money, parseSaldoCampo, parseValorCampo } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, mesDoComeco, ops, saveRecurring,
@@ -72,16 +73,19 @@ export async function loginAction(_: { erro?: string } | undefined, f: FormData)
   // conta a tentativa antes de conferir: várias ao mesmo tempo não passam do limite
   const falhas = await contarTentativa(chave);
   if (falhas > MAX_ERROS) return { erro: MSG_BLOQUEADO };
+  // e na conta também: 30 chutes no mesmo instante, cada um de um aparelho, liam "0 erros" e passavam todos (24/12)
+  const chaveDaSenha = chaveConta ?? CHAVE_GERAL_ADMIN;
+  const maxDaSenha = chaveConta ? MAX_ERROS_CONTA : MAX_GERAL;
+  if ((await contarTentativa(chaveDaSenha, Date.now(), maxDaSenha, chaveConta ? JANELA_LOGIN : JANELA_GERAL)) > maxDaSenha) return { erro: MSG_BLOQUEADO };
   const pessoa = usuario ? await entrarComSenha(usuario, str(f, "senha")) : null;
   const ok = usuario ? Boolean(pessoa) : await passwordOk(str(f, "senha"));
   if (!ok) {
-    if (!usuario) await registrarFalha(CHAVE_GERAL_ADMIN, Date.now(), MAX_GERAL, JANELA_GERAL);
-    else await registrarFalha(chaveConta!, Date.now(), MAX_ERROS_CONTA);
+    await esperaDoErro();
     if (falhas >= MAX_ERROS) return { erro: MSG_BLOQUEADO };
     return { erro: `${usuario ? "Usuário ou senha incorretos" : "Senha incorreta"}. ${MAX_ERROS - falhas} ${MAX_ERROS - falhas === 1 ? "tentativa" : "tentativas"} antes de bloquear por 15 min.` };
   }
   await limparFalhas(chave);
-  if (chaveConta) await limparFalhas(chaveConta);
+  await limparFalhas(chaveDaSenha);
   (await cookies()).set(COOKIE, pessoa ? await makeSession(pessoa.id, pessoa.versao) : await makeSession(ADMIN, await versaoDoAdmin(true)), opcoesDaSessao());
   redirect(voltaSegura(str(f, "volta")));
 }
@@ -145,6 +149,7 @@ export async function criarPessoaAction(_: Resp, f: FormData): Promise<Resp> {
 export async function redefinirSenhaPessoaAction(_: Resp, f: FormData): Promise<Resp> {
   await exigirAdmin();
   if (str(f, "senha").length < SENHA_MIN) return { erro: `A senha precisa ter pelo menos ${SENHA_MIN} caracteres.` };
+  if (senhaFraca(str(f, "senha"))) return { erro: MSG_SENHA_FRACA };
   const v = await definirSenha(str(f, "id"), str(f, "senha"));
   if (v == null) return { erro: "Essa pessoa não existe mais. Atualize a tela." };
   done();
@@ -180,7 +185,12 @@ export async function trocarMinhaSenhaAction(_: Resp, f: FormData): Promise<Resp
   if (uid === ADMIN) return { erro: "A senha do administrador fica na Vercel (APP_PASSWORD)." };
   const eu = (await listarUsuarios(true)).find((u) => u.id === uid);
   if (!eu) return { erro: "Entre de novo." };
+  // quem acha o aparelho aberto não pode ficar chutando a senha atual
+  const chave = `troca:${uid}`;
+  if ((await checarBloqueio(chave)).erro || (await contarTentativa(chave)) > MAX_ERROS) return { erro: MSG_BLOQUEADO };
   if (!(await confereSenha(str(f, "atual"), eu.senha))) return { erro: "A senha atual não confere." };
+  await limparFalhas(chave);
+  if (senhaFraca(str(f, "nova"), eu.nome, eu.whatsapp ?? eu.login)) return { erro: MSG_SENHA_FRACA };
   const v = await definirSenha(uid, str(f, "nova"));
   if (v == null) return { erro: `A senha nova precisa ter pelo menos ${SENHA_MIN} caracteres.` };
   // continua neste aparelho com a sessão nova; os outros saem

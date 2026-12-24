@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ehOAgendamento } from "@/lib/agendamento";
 import { todayISO } from "@/lib/dates";
 import { situacao } from "@/lib/acesso";
 import { rodarCobrancaDoComeco, rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
@@ -23,10 +24,9 @@ export const maxDuration = 60;
  */
 async function handle(req: NextRequest) {
   const comecou = Date.now();
-  const secret = process.env.CRON_SECRET;
-  const autorizado = Boolean(secret) && req.headers.get("authorization") === `Bearer ${secret}`;
+  const autorizado = ehOAgendamento(req.headers.get("authorization"));
   // só o agendamento (Vercel e GitHub, com a senha do agendamento) roda os lembretes; sem a senha configurada, só fora da produção
-  if (!autorizado && (secret || process.env.NODE_ENV === "production")) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
+  if (!autorizado && (process.env.CRON_SECRET || process.env.NODE_ENV === "production")) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   const q = req.nextUrl.searchParams;
   const hoje = autorizado && /^\d{4}-\d{2}-\d{2}$/.test(q.get("hoje") ?? "") ? (q.get("hoje") as string) : undefined;
   const hora = autorizado && q.get("hora") != null ? Number(q.get("hora")) : undefined;

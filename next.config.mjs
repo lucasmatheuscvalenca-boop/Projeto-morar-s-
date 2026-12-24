@@ -39,9 +39,14 @@ const nextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
-          // o app não abre dentro de outro site (proteção contra toque falso por cima)
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // o app não abre dentro de outro site (proteção contra toque falso por cima). A lista completa do que pode
+          // rodar em cada tela (Content-Security-Policy) sai do middleware, porque muda a cada pedido.
           { key: "X-Frame-Options", value: "DENY" },
+          // sempre pela conexão segura, mesmo que alguém digite sem o https
+          { key: "Strict-Transport-Security", value: "max-age=63072000" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          // só o microfone (o áudio da conversa); câmera ao vivo, localização e o resto o app não usa
+          { key: "Permissions-Policy", value: "microphone=(self), camera=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=()" },
         ],
       },
     ];
@@ -57,7 +62,23 @@ function fixarBotoes() {
   process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = createHash("sha256").update(`botoes|${process.env.AUTH_SECRET}`).digest("base64");
 }
 
+// No registro da publicação (que só o dono vê) fica escrito se as senhas do servidor são compridas o bastante. Nunca o valor.
+function conferirSenhas() {
+  if (!process.env.VERCEL || process.env.MB_SENHAS_VISTAS) return;
+  process.env.MB_SENHAS_VISTAS = "1";
+  const mostra = (nome, minimo) => {
+    const n = (process.env[nome] ?? "").length;
+    console.log(`[segurança] ${nome}: ${n === 0 ? "FALTA" : n >= minimo ? "boa" : "CURTA"}`);
+  };
+  mostra("AUTH_SECRET", 32);
+  mostra("CRON_SECRET", 24);
+  mostra("APP_PASSWORD", 12);
+}
+
 export default function config(fase) {
-  if (fase === PHASE_PRODUCTION_BUILD) fixarBotoes();
+  if (fase === PHASE_PRODUCTION_BUILD) {
+    fixarBotoes();
+    conferirSenhas();
+  }
   return nextConfig;
 }

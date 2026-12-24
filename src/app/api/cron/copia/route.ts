@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { ehOAgendamento } from "@/lib/agendamento";
 import { senhaDaCopia, trancar } from "@/lib/copiaFora";
 import { registrarErro } from "@/lib/erros";
 import { ADMIN, listarUsuarios, mutateDe, readDocDe } from "@/lib/store";
@@ -13,10 +13,7 @@ export const maxDuration = 60;
  * configurada, não devolve nada. O pacote só abre com a senha, que nunca passa pelo GitHub.
  */
 export async function POST(req: NextRequest) {
-  const secret = process.env.CRON_SECRET ?? "";
-  const veio = Buffer.from(req.headers.get("authorization") ?? "");
-  const certo = Buffer.from(`Bearer ${secret}`);
-  if (!secret || veio.length !== certo.length || !timingSafeEqual(veio, certo)) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
+  if (!ehOAgendamento(req.headers.get("authorization"))) return NextResponse.json({ erro: "não autorizado" }, { status: 401 });
   const senha = senhaDaCopia();
   if (!senha) return NextResponse.json({ erro: "cópia fora desligada: falta a COPIA_SENHA" }, { status: 503 });
   try {

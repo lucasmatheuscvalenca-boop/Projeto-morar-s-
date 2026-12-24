@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 23/12/2026
+Atualizado em: 24/12/2026
 
 ## Com o Lucas
 
@@ -15,7 +15,7 @@ Atualizado em: 23/12/2026
 - [ ] **Ícone antigo nos avisos (23/12):** no iPhone, no iPad e no Mac o aparelho guarda o ícone do dia em que o app foi para a tela; é preciso tirar e colocar de novo (Ajustes → Notificações mostra os passos). O Android troca sozinho em alguns dias.
 - [ ] **Vídeos, segunda etapa:** TikTok e Reels ficam para depois do Instagram. O Claude faz o vídeo, ele faz a voz no ElevenLabs. Os vídeos que já existem (boas-vindas do WhatsApp, os curtos do site e os 15 do TikTok) ainda têm a carinha antiga e entram nessa leva.
 - [ ] **Prioridade 1 · Ligar o "Continuar com Google"** (o código já está publicado; o botão só aparece depois disto, uma vez só, uns 10 minutos): no Google Cloud (console.cloud.google.com), criar um projeto, configurar a tela de consentimento como "Externo" e publicar, e criar uma credencial "ID do cliente OAuth" do tipo "Aplicativo da Web" com os dois endereços de retorno: `https://meubanqueiro.com/api/google/volta` e `https://www.meubanqueiro.com/api/google/volta`. Depois, guardar na Vercel (Settings → Environment Variables, Production) o ID como `GOOGLE_CLIENT_ID` e a chave secreta como `GOOGLE_CLIENT_SECRET`, e publicar de novo (Redeploy). Nunca colar essas chaves no chat.
-- [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility).
+- [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility). Com ele privado e a Vercel no plano grátis, só é publicado o que vem assinado pelo dono da conta: antes de virar, combinar a assinatura; depois, publicar algo pequeno para provar.
 - [ ] Testar o Pix que renova sozinho (já ligado): assinar o mensal com o próprio CPF, ver se o banco oferece o Pix Automático, e cancelar.
 - [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
 - [ ] Decidir o plano da Vercel antes do fim de dezembro (o grátis é só para uso pessoal, sem cobrança de clientes).

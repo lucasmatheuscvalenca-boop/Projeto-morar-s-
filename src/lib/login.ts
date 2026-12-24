@@ -40,9 +40,12 @@ export const JANELA_GERAL = 60 * 60_000;
 /** Conta mais um erro (e bloqueia no 5º, ou no limite dado). Espera um pouco antes de responder. Devolve quantos erros já são. */
 export async function registrarFalha(chave: string, agora = Date.now(), max = MAX_ERROS, janela = JANELA_LOGIN): Promise<number> {
   const falhas = await contarTentativa(chave, agora, max, janela);
-  await new Promise((r) => setTimeout(r, 700));
+  await esperaDoErro();
   return falhas;
 }
+
+/** Quem errou espera um pouco pela resposta: chutar em série fica lento. */
+export const esperaDoErro = () => new Promise<void>((r) => setTimeout(r, 700));
 
 /**
  * Conta a tentativa ANTES de conferir a senha: várias tentativas ao mesmo tempo não passam do limite (antes, todas

@@ -8,7 +8,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const csvCell = (v: unknown) => {
-  const s = v == null ? "" : typeof v === "number" ? String(v).replace(".", ",") : String(v);
+  let s = v == null ? "" : typeof v === "number" ? String(v).replace(".", ",") : String(v);
+  // um nome vindo do extrato que começa com "=" ou "@" rodaria como fórmula na planilha: vira texto
+  if (typeof v === "string" && /^[=+@\t\r]|^-./.test(s)) s = `'${s}`;
   return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { cadastrarAction } from "@/app/acesso-actions";
 import { BotaoGoogle } from "@/components/BotaoGoogle";
 import { apagarRascunho, guardarRascunho, lerRascunho } from "@/lib/rascunho";
+import { MSG_SENHA_FRACA, senhaFraca } from "@/lib/senhaFraca";
 
 const soNumeros = (s: string) => s.replace(/\D/g, "");
 function mascara(v: string) {
@@ -63,6 +64,7 @@ export function Passos({ convite, cupom, presenteDe, semCusto = false, preco, an
     if (passo === 1 && peloGoogle && !aceito) return setErro("Marque que você leu os termos e a privacidade.");
     if (passo === 1 && peloGoogle) { guardar(3); setPasso(3); return; }
     if (passo === 2 && senha.length < 8) return setErro("A senha precisa ter pelo menos 8 caracteres.");
+    if (passo === 2 && senhaFraca(senha, nome, zap)) return setErro(MSG_SENHA_FRACA);
     if (passo === 2 && !aceito) return setErro("Marque que você leu os termos e a privacidade.");
     guardar(passo + 1);
     setPasso((p) => p + 1);

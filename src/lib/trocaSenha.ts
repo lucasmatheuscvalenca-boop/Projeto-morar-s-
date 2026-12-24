@@ -3,6 +3,7 @@
 // O link nunca fica guardado: só a impressão dele (hash).
 import { createHash, randomBytes } from "node:crypto";
 import { diaLocal, todayISO } from "./dates";
+import { MSG_SENHA_FRACA, senhaFraca } from "./senhaFraca";
 import { ADMIN, listarUsuarios, mutateDe, type Usuario } from "./store";
 import { fold } from "./text";
 import { hashSenha, SENHA_MIN } from "./usuarios";
@@ -118,6 +119,8 @@ export async function trocarSenhaPeloLink(token: string, senha: string, agora = 
   if (senha.length > 200) return { erro: "Senha longa demais." };
   if (!(await linkDaTroca(token, agora))) return { erro: "Este link já foi usado ou venceu. Peça outro pelo WhatsApp." };
   const hash = impressao(token);
+  const dona = (await listarUsuarios(true)).find((x) => valeOLink(x, hash, agora));
+  if (senhaFraca(senha, dona?.nome, dona?.whatsapp ?? dona?.login)) return { erro: MSG_SENHA_FRACA };
   const nova = await hashSenha(senha);
   return mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => valeOLink(x, hash, agora));
