@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Simbolo } from "@/components/Marca";
-import { acharCupom, cupomPassou, cupomVale, vendaDe } from "@/lib/acesso";
+import { acharCupom, cupomPassou, cupomVale, garantirLinksSemNome, vendaDe } from "@/lib/acesso";
 import { diaEData, todayISO } from "@/lib/dates";
-import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual, type Doc } from "@/lib/store";
 import { ContarAbertura } from "./ContarAbertura";
 import "../../site.css";
 
@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 export default async function Presente({ params }: { params: Promise<{ codigo: string }> }) {
   if ((await usuarioAtual()) !== BLOQUEADO) redirect("/");
   const { codigo } = await params;
-  const docAdmin = await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] }));
+  const docLido = await readDocDe(ADMIN).catch(() => ({} as Partial<Doc>));
+  const docAdmin = docLido.venda ? await garantirLinksSemNome(docLido).catch(() => docLido) : docLido;
   const venda = vendaDe(docAdmin);
   const cupom = cupomVale(venda, codigo, docAdmin.usuarios ?? []);
   // o do Instagram espera 7 dias: passou, a pessoa pede outro por lá mesmo

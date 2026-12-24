@@ -185,6 +185,8 @@ export interface Cupom {
   semCusto?: boolean;
   /** Para quem é o presente sem custo (só quem cuida do app vê, para saber qual é qual). */
   para?: string;
+  /** Mês grátis para quantas pessoas abrirem, até quem cuida do app voltar ao limite (Gestão → Ajustes → Cupons). */
+  semLimite?: true;
   /** Presente do Instagram (`de` é "instagram"): um por perfil, vale para uma pessoa só e até o dia `ate`. `quem` é o número do perfil na Meta. */
   insta?: { quem: string; arroba?: string; ate: string };
 }

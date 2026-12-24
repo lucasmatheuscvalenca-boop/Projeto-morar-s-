@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
-import { conviteVale, CUPOM_DIAS, cupomVale, deQuemE, precoAnualDe, vendaDe } from "@/lib/acesso";
+import { conviteVale, CUPOM_DIAS, cupomVale, deQuemE, garantirLinksSemNome, precoAnualDe, vendaDe } from "@/lib/acesso";
 import { cookies, headers } from "next/headers";
 import { todayISO } from "@/lib/dates";
 import { abrir, COOKIE_NOVO, googleLigado, navegadorEmbutido } from "@/lib/google";
-import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
+import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual, type Doc } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
 import { Passos } from "./Passos";
 import "../site.css";
@@ -19,7 +19,8 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
   if ((await usuarioAtual()) !== BLOQUEADO) redirect("/");
   const sp = await searchParams;
   const convite = (sp.convite ?? "").slice(0, 40);
-  const docAdmin = await readDocDe(ADMIN).catch(() => ({} as { venda?: undefined; usuarios?: { id: string; nome: string }[] }));
+  const docLido = await readDocDe(ADMIN).catch(() => ({} as Partial<Doc>));
+  const docAdmin = docLido.venda ? await garantirLinksSemNome(docLido).catch(() => docLido) : docLido;
   const venda = vendaDe(docAdmin);
   const comConvite = conviteVale(venda, convite, todayISO());
   const cupom = comConvite ? null : cupomVale(venda, (sp.cupom ?? "").slice(0, 40), docAdmin.usuarios ?? []);

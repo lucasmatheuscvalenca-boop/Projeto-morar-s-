@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { Folha } from "@/components/Folha";
 import { TopBar } from "@/components/TopBar";
-import { deQuemVeio, DO_INSTAGRAM, garantirLinksSemNome, limiteDoCupom, presentesDoMes, vendaDe } from "@/lib/acesso";
+import { deQuemVeio, DO_INSTAGRAM, garantirLinksSemNome, presentesDoMes, usoDoCupom, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ESTADO_DE_UMA, fraseDoCaminho, fraseSemCupom, quemTrouxeQuem, rotuloDoEstado, type Caminho, type Estado, type QuemTrouxe } from "@/lib/quemTrouxe";
 import { ADMIN, readDocDe, usuarioAtual } from "@/lib/store";
@@ -49,7 +49,7 @@ export default async function QuemTrouxePagina() {
     if (q.id === DO_INSTAGRAM) return `${noMes} ${noMes === 1 ? "presente dado" : "presentes dados"} neste mês`;
     const partes = [
       q.veioDe ? (q.veioDe === ADMIN ? "veio pelo seu presente" : q.veioDe === DO_INSTAGRAM ? "veio do Instagram" : `veio pelo presente de ${primeiro(p.nomeDe(q.veioDe))}`) : "",
-      q.cupom ? `${q.cupom.usos.length} de ${limiteDoCupom(q.cupom)} presentes usados` : q.id === ADMIN ? "" : "sem cupom agora",
+      q.cupom ? usoDoCupom(q.cupom) : q.id === ADMIN ? "" : "sem cupom agora",
     ].filter(Boolean);
     return partes.join(" · ");
   };

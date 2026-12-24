@@ -2,9 +2,9 @@
 // Quem foi criado à mão (sem `acesso`) entra sem prazo, como sempre foi.
 import { randomBytes, randomInt } from "node:crypto";
 import { addDays, diaComAno, diaLocal, todayISO } from "./dates";
-import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Acesso, type Cupom, type Usuario, type Venda } from "./store";
+import { ADMIN, BLOQUEADO, listarUsuarios, mutateDe, readDocDe, usuarioAtual, type Acesso, type Cupom, type Doc, type Usuario, type Venda } from "./store";
 
-type DocDosCupons = { venda?: Venda; usuarios?: Usuario[] };
+type DocDosCupons = Pick<Doc, "venda" | "usuarios" | "metaCasal" | "migracoes">;
 
 export const PRECO_PADRAO = 29.9;
 export const DIAS_GRATIS = 30;
@@ -34,7 +34,17 @@ export const CUPOM_DIAS = 30;
 export const CUPOM_MAX_USOS = 3;
 /** O cupom de quem cuida do app vale para mais gente (com teto, para um link que vazou não abrir a porta para todo mundo). */
 export const CUPOM_MAX_USOS_ADMIN = 30;
-export const limiteDoCupom = (c: Pick<Cupom, "de" | "semCusto" | "insta">) => (c.semCusto || c.insta ? 1 : c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+/** O limite de sempre (o presente sem custo e o do Instagram são sempre de uma pessoa só). */
+export const limiteNormal = (c: Pick<Cupom, "de" | "semCusto" | "insta">) => (c.semCusto || c.insta ? 1 : c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+/** Quantas pessoas este cupom aceita agora: `Infinity` quando quem cuida do app deixou sem limite. */
+export const limiteDoCupom = (c: Pick<Cupom, "de" | "semCusto" | "insta" | "semLimite">) => (c.semLimite && !c.semCusto && !c.insta ? Infinity : limiteNormal(c));
+/** "2 de 3 usados", "14 usados · sem limite". Voltou ao limite com mais gente do que cabe: "14 usados · encerrado". */
+export function usoDoCupom(c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta" | "semLimite">): string {
+  const n = c.usos.length;
+  const usados = `${n} ${n === 1 ? "usado" : "usados"}`;
+  const max = limiteDoCupom(c);
+  return max === Infinity ? `${usados} · sem limite` : n > max ? `${usados} · encerrado` : `${n} de ${max} usados`;
+}
 /** Quem dá o presente do Instagram: não é uma pessoa, é o perfil do Meu Banqueiro. */
 export const DO_INSTAGRAM = "instagram";
 /** O nome que aparece no presente do Instagram. */
@@ -46,7 +56,7 @@ export const INSTA_TETO = 50;
 /** Presentes sem custo ainda não usados, no máximo (cada um abre uma conta que nunca paga). */
 export const MAX_SEM_CUSTO_ABERTOS = 10;
 /** Quantos presentes ainda dá para dar com este cupom. */
-export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
+export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta" | "semLimite">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
 
 export type Situacao = "liberado" | "aguardando" | "vencido";
 
@@ -302,24 +312,59 @@ export function tirarNomesDosLinks(d: DocDosCupons): boolean {
   return mudou;
 }
 
-/** Antes de mostrar um link de presente: faz a troca, se ainda falta, e devolve o documento já trocado. */
+const CUPOM_DO_PAR = "2026-12-cupom-sem-limite";
+
+/** O cupom de mês grátis de quem faz par com quem cuida do app (as duas pessoas da meta do casal). */
+function cupomDoPar(d: DocDosCupons): Cupom | undefined {
+  const outras = (d.metaCasal?.pessoas ?? []).filter((p) => p.uid !== ADMIN);
+  return outras.length === 1 ? d.venda?.cupons?.find((c) => c.de === outras[0].uid && !c.semCusto && !c.insta) : undefined;
+}
+
+const faltaSoltarOPar = (d: DocDosCupons): boolean => !d.migracoes?.includes(CUPOM_DO_PAR) && Boolean(cupomDoPar(d));
+
+/**
+ * Pedido em 23/12/2026: o cupom desse par foi espalhado em grupos e, por enquanto, vale para quantas pessoas quiserem.
+ * Uma vez só: depois, quem manda é o botão da Gestão. Devolve se mudou alguma coisa.
+ */
+export function soltarCupomDoPar(d: DocDosCupons): boolean {
+  if (!faltaSoltarOPar(d)) return false;
+  cupomDoPar(d)!.semLimite = true;
+  (d.migracoes ??= []).push(CUPOM_DO_PAR);
+  return true;
+}
+
+/** Quem cuida do app deixa o cupom de mês grátis sem limite, ou volta ao limite de sempre. */
+export async function cupomSemLimite(codigo: string, sem: boolean): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    const c = acharCupom(d.venda?.cupons, codigo);
+    if (!c || c.semCusto || c.insta) return;
+    if (sem) c.semLimite = true;
+    else delete c.semLimite;
+  });
+}
+
+/** Antes de mostrar um link de presente: faz as trocas de uma vez só que ainda faltam e devolve o documento já trocado. */
 export async function garantirLinksSemNome<T extends DocDosCupons>(doc: T): Promise<T> {
-  if (!precisaTirarNomes(doc)) return doc;
+  if (!precisaTirarNomes(doc) && !faltaSoltarOPar(doc)) return doc;
   const novo = await mutateDe(ADMIN, (d) => {
     tirarNomesDosLinks(d);
-    return { venda: d.venda, usuarios: d.usuarios };
+    soltarCupomDoPar(d);
+    return { venda: d.venda, usuarios: d.usuarios, migracoes: d.migracoes };
   });
   return { ...doc, ...novo };
 }
 
 /** Teto de aberturas contadas por dia em cada link (um robô que abre mil vezes não enche o banco). */
 export const ABERTURAS_POR_DIA = 60;
+/** O link sem limite vai para grupos: conta mais gente antes de parar. */
+export const ABERTURAS_SEM_LIMITE = 300;
+const tetoDeAberturas = (c: Pick<Cupom, "semLimite">) => (c.semLimite ? ABERTURAS_SEM_LIMITE : ABERTURAS_POR_DIA);
 
 /** Conta uma abertura do link (sem saber quem abriu). */
 export async function contarAbertura(codigo: string, agora = new Date().toISOString(), hoje = todayISO()): Promise<void> {
   // lê antes: código que não existe, ou dia que já bateu o teto, não grava nada
   const antes = acharCupom(vendaDe(await readDocDe(ADMIN)).cupons, codigo);
-  if (!antes || (antes.abertos?.dia === hoje && antes.abertos.noDia >= ABERTURAS_POR_DIA)) return;
+  if (!antes || (antes.abertos?.dia === hoje && antes.abertos.noDia >= tetoDeAberturas(antes))) return;
   await mutateDe(ADMIN, (d) => {
     const c = acharCupom(d.venda?.cupons, codigo);
     if (!c) return;
@@ -328,7 +373,7 @@ export async function contarAbertura(codigo: string, agora = new Date().toISOStr
       a.dia = hoje;
       a.noDia = 0;
     }
-    if (a.noDia >= ABERTURAS_POR_DIA) return;
+    if (a.noDia >= tetoDeAberturas(c)) return;
     a.n += 1;
     a.noDia += 1;
     c.abertos = a;

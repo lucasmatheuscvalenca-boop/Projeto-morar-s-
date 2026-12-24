@@ -202,6 +202,9 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
 .cp-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
 .cp-texto { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
 .cp-apagar { display: flex; padding-top: 4px; }
+.cp-limite { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.cp-limite .cp-texto { flex: 1 1 180px; }
+.cp-limite b { color: var(--text); font-weight: 600; }
 .cp-ir .qt-av { font-size: 16px; }
 /* Gestão: os passos da pessoa (bolinhas) na folha dela */
 .ps { display: grid; gap: 10px; padding: 12px 10px; border-radius: 14px; background: var(--sheet-field, var(--surface)); }

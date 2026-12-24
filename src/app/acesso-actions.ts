@@ -6,7 +6,7 @@ import { avisarDono } from "@/lib/avisarDono";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { acharCupom, anotarPagamento, DO_INSTAGRAM, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { acharCupom, anotarPagamento, DO_INSTAGRAM, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomSemLimite, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
 import { abrirPagamento, abrirPixAutomatico, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
@@ -218,6 +218,13 @@ export async function criarCupomAction(_: { erro?: string; msg?: string } | unde
 export async function apagarCupomAction(f: FormData) {
   await exigirAdmin();
   await apagarCupom(str(f, "codigo"));
+  done();
+}
+
+/** Mês grátis para quantas pessoas abrirem, ou de volta ao limite de sempre. */
+export async function cupomSemLimiteAction(f: FormData) {
+  await exigirAdmin();
+  await cupomSemLimite(str(f, "codigo"), str(f, "sem") === "1");
   done();
 }
 

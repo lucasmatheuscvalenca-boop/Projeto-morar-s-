@@ -7,6 +7,7 @@ Atualizado em: 23/12/2026
 
 ## Com o Lucas
 
+- [ ] O cupom de mês grátis que foi para os grupos está **sem limite por enquanto** (pedido do Lucas em 23/12). Quando quiser fechar: Gestão → Ajustes → Cupons → "Voltar para 3 pessoas". O presente sem custo continua valendo para uma pessoa só.
 - [ ] **Ligar o atendimento do Instagram (23/12):** está pronto e desligado em Gestão → Instagram. Falta seguir os passos da tela (Conexão): no aplicativo da Meta que já é usado no WhatsApp, adicionar o caso de uso do Instagram e colar as duas chaves, escolher "Teste" e pôr um perfil só dele. Depois do teste: "Ensaio" (o app escreve, ele aprova) e só então "Sozinho". O post que pede para comentar só sai depois disso.
 - [ ] **Forma de pagamento na Meta (23/12):** as respostas do WhatsApp têm 1.000 grátis por mês no número; sem cartão cadastrado, o que passa disso não é entregue. Cadastrar antes de abrir os presentes do Instagram.
 - [ ] **Limite geral do Claude na Gestão (23/12):** conferir antes da campanha; quando ele acaba, foto, PDF e perguntas livres param para todo mundo.

@@ -191,3 +191,64 @@ describe("o link do presente espalhado em grupos: muita gente abrindo ao mesmo t
     assert.equal(d.usuarios?.length, 1 + CUPOM_MAX_USOS + CUPOM_MAX_USOS_ADMIN + 1);
   });
 });
+
+describe("o cupom espalhado em grupos fica sem limite, por enquanto", () => {
+  const casal = (uid: string) => ({ nome: "Meta", alvo: 1000, prazo: "2027-08", inicio: "2026-12", criadaEm: "2026-12-01T12:00:00.000Z", pessoas: [{ uid: "admin", nome: null, inicial: null, ritmo: null }, { uid, nome: null, inicial: null, ritmo: null }] });
+
+  test("só o mês grátis de quem faz par com quem cuida do app; o grátis para sempre continua de uma pessoa", async () => {
+    const { ADMIN, mutateDe, readDocDe } = await import("../src/lib/store");
+    const { cupomSemLimite, cupomVale, garantirLinksSemNome, usoDoCupom, vagasDoCupom, vendaDe } = await import("../src/lib/acesso");
+    const { cadastrar } = await import("../src/lib/usuarios");
+    const usos = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `x${i}`, em: "2026-12-20T12:00:00.000Z" }));
+    await mutateDe(ADMIN, (d) => {
+      d.usuarios = [pessoa("u1", "Carla Dias"), pessoa("u22", "Bruno Alves")];
+      d.migracoes = [];
+      d.metaCasal = casal("u1");
+      // o dela já estava todo usado: o link que está nos grupos dizia "não vale mais"
+      d.venda = { modo: "automatico", preco: 29.9, diasGratis: 30, cupons: [cupom("semcus", "u1", { neutro: true, semCusto: true, usos: usos(1) }), cupom("dogrup", "u1", { neutro: true, usos: usos(3) }), cupom("dooutr", "u22", { neutro: true, usos: usos(3) })] };
+    });
+    // quem chega pelo link com o cupom ainda no limite antigo já entra
+    let n = 0;
+    const chega = (codigo: string, quantas: number) => Promise.all(Array.from({ length: quantas }, () => cadastrar({ nome: "Gente Nova", whatsapp: `819${String(70000000 + ++n)}`, senha: "senha-teste-123", cupom: codigo }, HOJE)));
+    const grupo = await chega("dogrup", 40);
+    assert.equal(grupo.filter((r) => r.usuario).length, 40, "todo mundo do grupo entra, mesmo junto");
+    assert.ok(grupo.every((r) => r.usuario!.acesso?.status === "teste" && r.usuario!.acesso.ate === "2027-01-18" && r.usuario!.veioDe === "u1"), "cada um com 30 dias, ninguém de graça para sempre");
+    assert.equal((await chega("semcus", 3)).filter((r) => r.usuario).length, 0);
+    assert.equal((await chega("dooutr", 3)).filter((r) => r.usuario).length, 0);
+    const [sem, dela, outro] = vendaDe(await readDocDe(ADMIN)).cupons!;
+    assert.deepEqual([sem, dela, outro].map((c) => c.semLimite), [undefined, true, undefined]);
+    assert.equal(usoDoCupom(dela), "43 usados · sem limite");
+    assert.equal(usoDoCupom(outro), "3 de 3 usados");
+    // o botão da Gestão volta ao limite, e a troca única não liga de novo sozinha
+    await cupomSemLimite("dogrup", false);
+    const depois = await garantirLinksSemNome(await readDocDe(ADMIN));
+    assert.equal(cupomVale(vendaDe(depois), "dogrup"), null);
+    assert.equal(usoDoCupom(vendaDe(depois).cupons![1]), "43 usados · encerrado");
+    // liga de novo; o grátis para sempre nunca fica sem limite
+    await cupomSemLimite("dogrup", true);
+    await cupomSemLimite("semcus", true);
+    const fim = vendaDe(await readDocDe(ADMIN));
+    assert.equal(vagasDoCupom(fim.cupons![1]), Infinity);
+    assert.equal(cupomVale(fim, "semcus"), null);
+    assert.equal(JSON.parse(JSON.stringify(fim.cupons![1])).semLimite, true);
+  });
+
+  test("a página do presente e a Gestão já mostram o cupom aberto, sem mexer em mais nada; sem par, nada muda", async () => {
+    const { ADMIN, mutateDe, readDocDe } = await import("../src/lib/store");
+    const { cupomVale, garantirLinksSemNome, vendaDe } = await import("../src/lib/acesso");
+    const monta = (par: boolean) => mutateDe(ADMIN, (d) => {
+      d.usuarios = [pessoa("u1", "Carla Dias")];
+      d.migracoes = ["outra"];
+      if (par) d.metaCasal = casal("u1");
+      else delete d.metaCasal;
+      d.venda = { modo: "automatico", preco: 29.9, diasGratis: 30, cupons: [cupom("dogrup", "u1", { neutro: true, usos: [1, 2, 3].map((i) => ({ id: `x${i}`, em: "2026-12-20T12:00:00.000Z" })) })] };
+    });
+    await monta(false);
+    assert.equal(cupomVale(vendaDe(await garantirLinksSemNome(await readDocDe(ADMIN))), "dogrup"), null);
+    await monta(true);
+    const doc = await garantirLinksSemNome(await readDocDe(ADMIN));
+    assert.ok(cupomVale(vendaDe(doc), "dogrup"));
+    assert.deepEqual((await readDocDe(ADMIN)).migracoes, ["outra", "2026-12-cupom-sem-limite"]);
+    assert.equal(doc.usuarios?.length, 1);
+  });
+});

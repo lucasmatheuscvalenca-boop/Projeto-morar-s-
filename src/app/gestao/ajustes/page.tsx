@@ -4,12 +4,12 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { apagarConviteAction, apagarCupomAction, criarConviteAction } from "@/app/acesso-actions";
+import { apagarConviteAction, apagarCupomAction, criarConviteAction, cupomSemLimiteAction } from "@/app/acesso-actions";
 import { AsaasForm, CupomForm, PixAutoForm, PresenteSemCustoForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
 import { Copiar } from "@/components/Copiar";
 import { Folha } from "@/components/Folha";
 import { TopBar } from "@/components/TopBar";
-import { CUPOM_DIAS, deQuemVeio, garantirLinksSemNome, limiteDoCupom, nomeDoPresente, precoAnualDe, presentesDoMes, vendaDe } from "@/lib/acesso";
+import { CUPOM_DIAS, deQuemVeio, garantirLinksSemNome, limiteNormal, nomeDoPresente, precoAnualDe, presentesDoMes, usoDoCupom, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Cupom } from "@/lib/store";
 import "../../quadros.css";
@@ -108,19 +108,25 @@ export default async function GestaoAjustes() {
             <div className="qd-cartao gs-lista">
               {doMes.map((c) => {
                 const nome = nomeDoPresente(c, pessoas);
-                return linha(c.codigo, `Cupom de ${nome}`, inicial(nome), nome, `${c.usos.length} de ${limiteDoCupom(c)} usados`, <>
+                return linha(c.codigo, `Cupom de ${nome}`, inicial(nome), nome, usoDoCupom(c), <>
                   <p className="cp-link">{host}/presente/{c.codigo}</p>
                   <div className="cp-botoes">
                     <Copiar texto={`${origem}/presente/${c.codigo}`} rotulo="Copiar o link" />
                     <a className="btn small" href={zap(textoDoPresente(c.codigo))} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
                     <a className="btn small" href={`/presente/${c.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
                   </div>
+                  <form action={cupomSemLimiteAction} className="cp-limite">
+                    <input type="hidden" name="codigo" value={c.codigo} />
+                    <input type="hidden" name="sem" value={c.semLimite ? "" : "1"} />
+                    <p className="cp-texto">{c.semLimite ? <><b>Sem limite.</b> Todo mundo que abrir ganha {dias} dias{"\u00a0"}grátis.</> : <>Vale para {limiteNormal(c)}{"\u00a0"}pessoas.</>}</p>
+                    <button className="btn small">{c.semLimite ? `Voltar para ${limiteNormal(c)} pessoas` : "Deixar sem limite"}</button>
+                  </form>
                   {quemEntrou(c)}
                   <form action={apagarCupomAction} className="cp-apagar"><input type="hidden" name="codigo" value={c.codigo} /><button className="btn small danger">Apagar o cupom</button></form>
                 </>);
               })}
               {semCupom.length > 0 && linha("criar-cupom", "Criar cupom de presente", "+", "Criar cupom para alguém", "", <>
-                <p className="cp-texto">Quem abrir o link ganha {dias} dias grátis. O cupom vale para 3 presentes (o seu, para 30) e o link não leva o nome de{"\u00a0"}ninguém.</p>
+                <p className="cp-texto">Quem abrir o link ganha {dias} dias grátis. O cupom vale para 3 presentes (o seu, para 30), ou sem limite se você quiser depois. O link não leva o nome de{"\u00a0"}ninguém.</p>
                 <CupomForm pessoas={semCupom} />
               </>, true)}
               {doInsta > 0 && (

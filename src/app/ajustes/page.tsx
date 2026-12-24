@@ -187,19 +187,19 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
                 <Link href="/gestao/ajustes#cupons" id="cupom" className="qd-linha aj-linha"><AjIc n="cupom" /><span className="qd-n"><b>Meu cupom de presente</b><small className="aj-desc">Dar 1 mês grátis para alguém</small></span><span className="qd-d"><span>criar</span></span></Link>
               )}
               {meuCupom && (
-              <LinhaAjuste id="cupom" icone={<AjIc n="cupom" />} nome="Meu cupom de presente" desc="Dar 1 mês grátis para alguém" estado={vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}>
+              <LinhaAjuste id="cupom" icone={<AjIc n="cupom" />} nome="Meu cupom de presente" desc="Dar 1 mês grátis para alguém" estado={limiteDoCupom(meuCupom) === Infinity ? "sem limite" : vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}>
           <div className="card stack small">
             <div><b>Dê 1 mês grátis de Meu Banqueiro</b></div>
             <div className="muted">Quem abrir o seu link vê um presente com o seu nome e ganha {CUPOM_DIAS} dias grátis. O link não leva o seu{"\u00a0"}nome.</div>
             {trouxe > 0 && <div className="aj-trouxe">{trouxe === 1 ? "1 pessoa já entrou pelo seu presente." : `${trouxe} pessoas já entraram pelo seu presente.`}</div>}
-            {vagasDoCupom(meuCupom) > 0 && <div className="muted">{meuCupom.usos.length > 0 ? `Ainda dá para dar ${vagasDoCupom(meuCupom)}.` : `Você tem ${limiteDoCupom(meuCupom)} presentes para dar.`}</div>}
+            {vagasDoCupom(meuCupom) > 0 && <div className="muted">{limiteDoCupom(meuCupom) === Infinity ? "Pode dar para quantas pessoas quiser." : meuCupom.usos.length > 0 ? `Ainda dá para dar ${vagasDoCupom(meuCupom)}.` : `Você tem ${limiteDoCupom(meuCupom)} presentes para dar.`}</div>}
             {vagasDoCupom(meuCupom) > 0 ? (
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(textoDoPresente(meuCupom.codigo))}`} target="_blank" rel="noreferrer">Mandar no WhatsApp</a>
                 <Copiar texto={`${origem}/presente/${meuCupom.codigo}`} rotulo="Copiar o link" />
                 <a className="btn small" href={`/presente/${meuCupom.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
               </div>
-            ) : <div className="muted">Você já deu os seus {limiteDoCupom(meuCupom)} presentes. Obrigado por espalhar.</div>}
+            ) : <div className="muted">Você já deu todos os seus presentes. Obrigado por espalhar.</div>}
           </div>
   
               </LinhaAjuste>

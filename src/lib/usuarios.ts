@@ -156,7 +156,7 @@ export async function usaWhatsapp(uid: string): Promise<boolean> {
  */
 export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null; cupom?: string | null; google?: string | null }, hoje?: string): Promise<{ erro?: string; /** o erro é do cupom */ cupom?: true; usuario?: Usuario }> {
   const { sameNumber, normalizeBR } = await import("./whatsapp");
-  const { acharCupom, conviteVale, cupomPassou, cupomVale, CUPOM_DIAS, MAX_NA_FILA, MAX_SEM_PAGAR, vendaDe } = await import("./acesso");
+  const { acharCupom, conviteVale, cupomPassou, cupomVale, CUPOM_DIAS, MAX_NA_FILA, MAX_SEM_PAGAR, soltarCupomDoPar, vendaDe } = await import("./acesso");
   const { addDays, todayISO } = await import("./dates");
   const dia = hoje ?? todayISO();
   const nome = dados.nome.replace(/\s+/g, " ").trim();
@@ -171,6 +171,7 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
   const numeroDoAdmin = (d: Parameters<typeof waConfig>[0]) => waConfig(d).allowedNumber;
   return mutateDe(ADMIN, (d) => {
     d.usuarios ??= [];
+    soltarCupomDoPar(d);
     const v = vendaDe(d);
     const comConvite = conviteVale(v, dados.convite, dia);
     const cupom = comConvite ? null : cupomVale(v, dados.cupom, undefined, dia);
