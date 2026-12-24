@@ -54,7 +54,7 @@ export type Intent =
   | { kind: "devolucao"; pessoa: string; valor: number | null }
   | { kind: "quemDeve" }
   /** Agenda: "marca consulta dia 15 às 14h" (compromisso) e "me lembra de ligar pro João amanhã às 10h" (lembrete) */
-  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** "toda segunda", "todo dia às 8h" */ repete?: Repeticao; /** pediu para repetir, mas falta o dia (ou são vários horários por dia) */ repeteFalta?: FaltaRepeticao }
+  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** "toda segunda", "todo dia às 8h" */ repete?: Repeticao; /** "me lembra 30 minutos antes" */ antes?: number; /** pediu para repetir, mas falta o dia (ou são vários horários por dia) */ repeteFalta?: FaltaRepeticao }
   /** "o que tenho na agenda?", "o que tenho amanhã?" */
   | { kind: "verAgenda"; data: string | null }
   /** "desmarca a consulta" */
@@ -1148,8 +1148,31 @@ function lerEmprestimo(f: string, raw: string, today: string): Intent | null {
   return null;
 }
 
-/** Data e hora ditas do jeito de sempre ("amanhã às 10h", "dia 15 às 14h30", "sexta", "15/12"), com os trechos usados. */
-function lerQuando(t: string, today: string): { data: string | null; hora: string | null; usados: [number, number][]; meiaNoite: boolean } {
+const NUM_FALADO: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12, quinze: 15, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50 };
+/** "20 minutos", "2 horas", "1h30", "uma hora e meia", "meia hora": o tempo em minutos (os grupos vêm nesta ordem). */
+const DURACAO = `(?:(\\d{1,3}|${Object.keys(NUM_FALADO).join("|")})\\s*(minutos?|mins?|horas?|hrs?|hs?)(?:\\s*(\\d{2})(?:\\s*min(?:utos?)?)?\\b| e (meia|\\d{1,2})(?:\\s*min(?:utos?)?)?)?|(meia) hora)`;
+const minutosDaDuracao = (m: (string | undefined)[], i: number): number => {
+  if (m[i + 4]) return 30;
+  const n = NUM_FALADO[m[i] ?? ""] ?? Number(m[i]);
+  if (/^m/.test(m[i + 1] ?? "")) return n;
+  return n * 60 + (m[i + 3] === "meia" ? 30 : Number(m[i + 2] ?? m[i + 3] ?? 0));
+};
+
+/**
+ * "e me lembra 30 minutos antes", ", me avisa 2 horas antes", "com aviso 1 dia antes": quanto antes da hora a pessoa quer
+ * o aviso (em minutos), com o trecho usado. Um dia ou mais já tem os avisos da véspera e de 2 dias antes.
+ */
+export function lerAntes(t: string): { min: number; usado: [number, number] } | null {
+  const m = t.match(new RegExp(`[,;.]?\\s*(?:\\be\\s+)?(?:\\b(?:pode |vc pode |voce pode )?me\\s+(?:lembr(?:a|e|ar)|avis(?:a|e|ar))|\\bcom (?:um )?(?:aviso|lembrete))\\s+(?:de\\s+|com\\s+|uns\\s+|umas\\s+)?(?:${DURACAO}|(?:\\d{1,2}|um|uma|dois|duas) (dias?|semanas?))\\s+(?:de antecedencia|antes)\\b`));
+  if (!m || m.index == null) return null;
+  return { min: m[6] ? 1440 : minutosDaDuracao(m, 1), usado: [m.index, m.index + m[0].length] };
+}
+
+/**
+ * Data e hora ditas do jeito de sempre ("amanhã às 10h", "dia 15 às 14h30", "sexta", "15/12"), com os trechos usados.
+ * No lembrete, "em 20 minutos" é o mesmo que "daqui a 20 minutos" (num gasto, não: "gastei 50 em 2 horas").
+ */
+function lerQuando(t: string, today: string, lembrete = false): { data: string | null; hora: string | null; usados: [number, number][]; meiaNoite: boolean } {
   const usados: [number, number][] = [];
   const marca = (m: RegExpMatchArray | null) => {
     if (m && m.index != null) {
@@ -1170,6 +1193,11 @@ function lerQuando(t: string, today: string): { data: string | null; hora: strin
   };
   let data: string | null = null;
   let m: RegExpMatchArray | null;
+  // "daqui a 20 minutos", "daqui a 2 horas", "daqui a meia hora": conta a partir de agora
+  if ((m = marca(t.match(new RegExp(`\\b(?:daqui (?:a |uns |umas |ha )?${lembrete ? "|em |dentro de " : ""})${DURACAO}\\b`))))) {
+    const min = agoraAqui().min + minutosDaDuracao(m, 1);
+    return { data: somar(Math.floor(min / 1440)), hora: `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`, usados, meiaNoite: false };
+  }
   if ((m = marca(t.match(/\b(?:para |pra )?depois de amanha\b/)))) data = somar(2);
   else if ((m = marca(t.match(/\b(?:para |pra )?amanha\b/)))) data = somar(1);
   else if ((m = marca(t.match(/\b(?:para |pra )?hoje\b/)))) data = today;
@@ -1214,7 +1242,9 @@ function lerQuando(t: string, today: string): { data: string | null; hora: strin
     hora = /e meia/.test(m[0]) ? "00:30" : "00:00";
     meiaNoite = true;
   } else if ((m = marca(t.match(/\b(?:as |a |ao |o |pelas |la pelas |por volta das |por volta do )?(?:meio[- ]dia)(?: e meia)?\b/)))) hora = /e meia/.test(m[0]) ? "12:30" : "12:00";
-  else if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta das )(\d{1,2})(?:(?:h|:)(\d{2})?)?(?:\s*(?:h|hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/)) ?? marca(t.match(/\b(\d{1,2})(?:h|:)(\d{2})?(?:\s*(?:hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/)))) {
+  else if ((m = marca(t.match(/\b(?:as |a |pelas |la pelas |por volta das )(\d{1,2})(?:(?:h|:)(\d{2})?)?(?:\s*(?:h|hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/)) ?? marca(t.match(/\b(\d{1,2})(?:h|:)(\d{2})?(?:\s*(?:hs|hrs|horas?))?(?: e meia)?(?: da (manha|tarde|noite))?\b/))
+    // "segunda 8 da manhã", "amanhã 15 horas": sem o "às"
+    ?? marca(t.match(/\b(\d{1,2})()(?: (?:hs|hrs|horas))?(?: e meia)? da (manha|tarde|noite)\b/)) ?? marca(t.match(/\b(\d{1,2}) (?:hs|hrs|horas)\b/)))) {
     let h = Number(m[1]);
     const mi = m[2] ? Number(m[2]) : /e meia/.test(m[0]) ? 30 : 0;
     if (m[3] && (m[3] === "tarde" || m[3] === "noite") && h < 12) h += 12;
@@ -1500,19 +1530,29 @@ function quandoNaFrente(f: string, raw: string, today: string): [string, string]
   return [vira(f), vira(raw)];
 }
 
+const NA_AGENDA = /^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:ai\s+)?(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\b/;
+
 /** "marca na minha agenda consulta no dentista dia 15 às 14h", "tenho reunião amanhã às 10", "me lembra de ligar pro João amanhã às 10h" */
 function lerCompromisso(f: string, raw: string, today: string): Intent | null {
-  const t = f.replace(/[?!.]+\s*$/, "");
-  const r = raw.slice(0, t.length);
+  let t = f.replace(/[?!.]+\s*$/, "");
+  let r = raw.slice(0, t.length);
   if (/^\s*(o que|quais?|quanto|qual)\b/.test(t)) return null;
+  // "... e me lembra 30 minutos antes": sai do texto (nos dois, nas mesmas posições) e vira o tempo do aviso
+  const antes = lerAntes(t);
+  if (antes && antes.usado[0] > 0) {
+    const [a, b] = antes.usado;
+    t = `${t.slice(0, a)}${" ".repeat(b - a)}${t.slice(b)}`;
+    r = `${r.slice(0, a)}${" ".repeat(b - a)}${r.slice(b)}`;
+  }
+  const comAntes = antes && antes.usado[0] > 0 && antes.min < 1440 ? { antes: antes.min } : {};
   let m = t.match(/^\s*(?:(?:me|pode me|vc pode me|voce pode me)\s+)?(?:lembr(?:a|e|ar)|avis(?:a|e|ar))\s+(?:de (?!(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|manha|tarde|noite|\d)\b)|que |da |do |pra |para )?/);
   let tipo: "compromisso" | "lembrete" | null = m ? "lembrete" : null;
   if (!m && (m = t.match(/^\s*lembrete\s*:?\s*/))) tipo = "lembrete";
   // "na agenda" dito com todas as letras vale para qualquer verbo; sem isso, só "marca" e "agenda" (anota, coloca e bota são de gasto)
-  const naAgenda = /^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:ai\s+)?(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\b/.test(t);
+  const naAgenda = NA_AGENDA.test(t);
   if (!m && (m = t.match(naAgenda
     ? /^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:ai\s+)?(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\s*:?\s*(?:uma?\s+|o\s+|a\s+)?/
-    : /^\s*(?:marca|marcar|marque|agenda|agendar|agende)\s+(?:uma?\s+|o\s+|a\s+)?/))) tipo = "compromisso";
+    : /^\s*(?:marca|marcar|marque|agenda|agendar|agende)\s+(?:ai\s+|(?:pra|para) mim\s+)?(?:uma?\s+|o\s+|a\s+)?/))) tipo = "compromisso";
   // "marca ..." só vale para agenda quando tem data ou hora (senão pode ser outra coisa, como "marca a luz como paga")
   if (!m && (m = t.match(/^\s*(?:tenho|vou ter|terei)\s+(?:uma?\s+)?/))) tipo = "compromisso";
   // "dentista sexta 15h", "reunião amanhã às 10": sem o verbo, quando a palavra é de agenda e vêm o dia e a hora
@@ -1527,7 +1567,7 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   // "todo dia às 8h", "toda segunda", "todo dia 10", "a cada 15 dias"
   const rep = lerRepeticao(resto);
   for (const [a, b] of rep?.usados ?? []) resto = resto.slice(0, a) + " ".repeat(b - a) + resto.slice(b);
-  const q = lerQuando(resto, today);
+  const q = lerQuando(resto, today, tipo === "lembrete");
   // "hoje à noite", "amanhã cedo", "de manhã": é o quando, não faz parte do título. No lembrete sem hora, vira uma hora
   let periodo = rep?.periodo ?? null;
   let semOquando = resto;
@@ -1568,7 +1608,7 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
     const [h, mi] = (hora ?? "08:00").split(":").map(Number);
     const desde = q.data ?? (regra.a === "dia" && regra.n > 1 ? addDays(today, regra.n) : today);
     const data = primeiroDia(regra, desde === today && h * 60 + mi <= min ? addDays(today, 1) : desde);
-    return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora, repete: regra };
+    return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora, repete: regra, ...(hora ? comAntes : {}) };
   }
   // "dia 31 à meia-noite": a virada do dia 31 para o 1º (sem dia, a próxima meia-noite, logo abaixo)
   let data = q.data && q.meiaNoite ? addDays(q.data, 1) : q.data;
@@ -1579,7 +1619,7 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
     const [ay, am, ad] = today.split("-").map(Number);
     data = h * 60 + mi > agoraMin ? today : new Date(Date.UTC(ay, am - 1, ad + 1)).toISOString().slice(0, 10);
   }
-  return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora: q.hora };
+  return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora: q.hora, ...(q.hora ? comAntes : {}) };
 }
 
 /** "o que tenho na agenda?", "o que tenho amanhã?", "meus compromissos", "desmarca a consulta" */
@@ -1844,7 +1884,7 @@ function lerMensagem(text: string, today: string): Intent[] {
     if (vontade) return [vontade];
   }
   // "me lembra daqui 3 dias de ligar pro banco": o número não é dinheiro (antes virava um gasto de R$ 3)
-  if (!hasAmount || /^\s*(?:(?:pode |vc pode |voce pode )?me (?:lembr|avis)[ae]r?|lembrete)\b/.test(f) || /\b(as|a|pelas)\s+\d{1,2}\b|\d{1,2}(h|:\d{2})\b|\bdia \d{1,2}\b/.test(f)) {
+  if (!hasAmount || /^\s*(?:(?:pode |vc pode |voce pode )?me (?:lembr|avis)[ae]r?|lembrete)\b/.test(f) || /^\s*daqui\b.{2,30}\bme (?:lembr|avis)[ae]/.test(f) || NA_AGENDA.test(f) || /\b(as|a|pelas)\s+\d{1,2}\b|\d{1,2}(h|:\d{2})\b|\bdia \d{1,2}\b|\b\d{1,2}(?: horas)?(?: e meia)? da (?:manha|tarde|noite)\b|\b\d{1,2} horas\b/.test(f)) {
     const comp = lerCompromisso(...(quandoNaFrente(f, raw, today) ?? [f, raw]), today);
     if (comp) return [comp];
   }

@@ -282,7 +282,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </LinhaAjuste>
               <LinhaAjuste id="calendario" icone={<AjIc n="calendario" />} nome="Calendário" desc="Suas contas no calendário do celular" estado={doc.calendario ? "Ligado" : "Apple e Google"}>
         <div className="card stack small">
-          <div className="muted">As contas a pagar, as faturas, as contas de toda semana e os ganhos que vão cair aparecem no calendário do iPhone, do Mac ou no Google Agenda, e se atualizam sozinhos. Só leitura: o que muda é sempre aqui no app.</div>
+          <div className="muted">Seus compromissos e lembretes, as contas a pagar, as faturas e os ganhos que vão cair aparecem no calendário do iPhone, do Mac ou no Google Agenda, e se atualizam sozinhos. Só leitura: o que muda é sempre aqui no app.</div>
           {linkCal ? (
             <>
               <div className="btns">

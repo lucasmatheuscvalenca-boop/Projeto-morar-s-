@@ -1494,6 +1494,7 @@ export async function addCompromissoAction(f: FormData) {
   await mutate((d) => {
     adicionarCompromisso(d, { titulo, data: repete ? primeiroDia(repete, data) : data, hora, tipo: str(f, "tipo") === "lembrete" ? "lembrete" : "compromisso", ...(repete ? { repete } : {}) });
   });
+  await (await import("@/lib/naHora")).marcarNaHora();
   done();
 }
 

@@ -161,3 +161,33 @@ describe("quem trouxe quem", () => {
     assert.equal(fraseDoCaminho({ abriram: 1, criaram: 1, usando: 0, pagando: 0 }), "De 1 pessoa que abriu o link, 1 criou a conta. Ninguém anotou nada nesta semana, e ninguém paga ainda.");
   });
 });
+
+describe("o link do presente espalhado em grupos: muita gente abrindo ao mesmo tempo", () => {
+  test("cada presente vale só para quantas pessoas ele foi feito; o resto não ganha nada e segue podendo criar a conta", async () => {
+    const { ADMIN, mutateDe, readDocDe } = await import("../src/lib/store");
+    const { cadastrar } = await import("../src/lib/usuarios");
+    const { CUPOM_MAX_USOS, CUPOM_MAX_USOS_ADMIN } = await import("../src/lib/acesso");
+    await mutateDe(ADMIN, (d) => {
+      d.usuarios = [pessoa("u1", "Carla Dias")];
+      d.venda = { modo: "automatico", preco: 29.9, diasGratis: 30, cupons: [cupom("semcus", "u1", { semCusto: true, usos: [{ id: "u9", em: "2026-12-10T12:00:00.000Z" }] }), cupom("pessoa", "u1"), cupom("dodono", ADMIN)] };
+    });
+    let n = 0;
+    const chega = (codigo: string | null, quantas: number) => Promise.all(Array.from({ length: quantas }, () => cadastrar({ nome: "Gente Nova", whatsapp: `819${String(80000000 + ++n)}`, senha: "senha-teste-123", cupom: codigo }, HOJE)));
+    // o presente sem custo já aberto por quem ganhou: ninguém mais entra de graça por ele
+    const sem = await chega("semcus", 6);
+    assert.equal(sem.filter((r) => r.usuario).length, 0);
+    assert.ok(sem.every((r) => /já foi todo usado/.test(r.erro ?? "") && r.cupom));
+    // o cupom de uma pessoa: 3 entram, mesmo com todo mundo junto
+    const comum = await chega("pessoa", 8);
+    assert.equal(comum.filter((r) => r.usuario).length, CUPOM_MAX_USOS);
+    assert.ok(comum.filter((r) => r.usuario).every((r) => r.usuario!.acesso?.status === "teste" && r.usuario!.veioDe === "u1"));
+    // o de quem cuida do app: 30
+    assert.equal((await chega("dodono", 34)).filter((r) => r.usuario).length, CUPOM_MAX_USOS_ADMIN);
+    // sem o presente, a pessoa cria a conta e só usa depois de pagar
+    const [normal] = await chega(null, 1);
+    assert.equal(normal.usuario?.acesso?.status, "pagar");
+    const d = await readDocDe(ADMIN);
+    assert.deepEqual(d.venda?.cupons?.map((c) => c.usos.length), [1, CUPOM_MAX_USOS, CUPOM_MAX_USOS_ADMIN]);
+    assert.equal(d.usuarios?.length, 1 + CUPOM_MAX_USOS + CUPOM_MAX_USOS_ADMIN + 1);
+  });
+});

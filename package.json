@@ -21,6 +21,7 @@
     "@simplewebauthn/server": "14.1.0",
     "@vercel/blob": "2.9.0",
     "@vercel/oidc": "3.8.10",
+    "@vercel/queue": "0.11.1",
     "next": "15.5.29",
     "pdf-lib": "1.17.1",
     "qrcode": "1.5.4",
@@ -39,6 +40,7 @@
     "typescript": "5.9.3"
   },
   "overrides": {
+    "minimatch": "11.0.20",
     "postcss": "8.5.34",
     "zod": "$zod"
   }

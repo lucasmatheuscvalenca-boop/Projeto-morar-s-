@@ -78,7 +78,7 @@ const TEMAS: Tema[] = [
   },
   {
     chaves: /\b(agenda|compromisso|compromissos|lembrete|lembretes|lembrar|consulta|agendamento)\b/,
-    texto: "Mande do seu jeito: *marca consulta no dentista dia 15 às 14h* ou *me lembra de ligar pro João amanhã às 10h*. O compromisso aparece na Agenda e no seu calendário, e eu aviso 2 dias antes, na véspera (18h), de manhã no dia e cerca de 1 hora antes. Se você falou comigo no WhatsApp nas últimas 24 horas, o aviso chega lá também. O lembrete chega na hora pedida e pode repetir: *me lembra do lixo toda segunda às 8h*, *todo dia 10*, *de segunda a sexta*. Para ver: *o que tenho amanhã?*; para cancelar: *desmarca o dentista*.",
+    texto: "Mande do seu jeito: *marca consulta no dentista dia 15 às 14h* ou *me lembra de ligar pro João amanhã às 10h*. O compromisso aparece na Agenda (e no calendário do celular, se você ligar em Ajustes), e eu aviso 2 dias antes, na véspera (18h), de manhã no dia e 1 hora antes. Quer outro tempo? Peça junto: *me lembra 30 minutos antes*. Se você falou comigo no WhatsApp nas últimas 24 horas, o aviso chega lá também. O lembrete chega na hora pedida (também vale *daqui a 20 minutos*) e pode repetir: *me lembra do lixo toda segunda às 8h*, *todo dia 10*, *de segunda a sexta*. Para ver: *o que tenho amanhã?*; para cancelar: *desmarca o dentista*.",
   },
   {
     chaves: /\b(desfazer|errei|errado|corrigir|apagar)\b/,

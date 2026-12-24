@@ -80,7 +80,8 @@ export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Com
   // compromissos: aviso na véspera e uma hora antes; lembretes: na hora
   for (const x of compromissos) {
     if (!x.repete && (x.feito || x.data < addDays(hoje, -7))) continue;
-    const alarmes = x.tipo === "lembrete" ? [x.hora ? "PT0M" : "PT8H"] : x.repete ? [x.hora ? "-PT1H" : "PT8H"] : x.hora ? ["-P1D", "-PT1H"] : ["-PT6H", "PT8H"];
+    const umaHora = `-PT${x.antes ?? 60}M`;
+    const alarmes = x.tipo === "lembrete" ? [x.hora ? "PT0M" : "PT8H"] : x.repete ? [x.hora ? umaHora : "PT8H"] : x.hora ? ["-P1D", umaHora] : ["-PT6H", "PT8H"];
     out.push({ uid: `agenda-${x.id}`, data: x.data, hora: x.hora ?? null, titulo: x.tipo === "lembrete" ? `Lembrete: ${x.titulo}` : x.titulo, descricao: `${x.tipo === "lembrete" ? "Lembrete" : "Compromisso"} · Meu Banqueiro`, aviso: true, alarmes, ...(x.repete ? { regra: regraDoCalendario(x.repete) } : {}) });
   }
   return out.sort((a, b) => a.data.localeCompare(b.data));

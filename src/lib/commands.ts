@@ -1164,8 +1164,8 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
         const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
         // como se fosse marcado agora: os avisos que já saíram eram do dia antigo
         d.compromissos = (d.compromissos ?? []).filter((x) => x.id !== comp.id);
-        const novo = adicionarCompromisso(d, { titulo: comp.titulo, data, hora, tipo: comp.tipo });
-        const sai = comp.tipo === "lembrete" ? avisoDoLembrete(novo, today, minutoDoDia()) : avisosQueCabem(data, hora, today, minutoDoDia());
+        const novo = adicionarCompromisso(d, { titulo: comp.titulo, data, hora, tipo: comp.tipo, ...(comp.antes ? { antes: comp.antes } : {}) });
+        const sai = comp.tipo === "lembrete" ? avisoDoLembrete(novo, today, minutoDoDia()) : avisosQueCabem(data, hora, today, minutoDoDia(), novo.antes);
         return { line: `Mudei na sua agenda: *${comp.titulo}* · era ${quandoTexto(comp, today)}, agora é *${quandoTexto(novo, today)}*.${sai ? ` ${sai}` : ""}`, undo: [{ op: "setCompromissos", value: antes }] };
       }
       // uma conta a pagar com dia ("muda o seguro para dia 29")
@@ -1807,7 +1807,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (!it.data) return `Para quando? Por exemplo: *${pedido} ${it.tipo === "lembrete" ? "amanhã às 10h" : "dia 15 às 14h"}*.`;
       if (it.data < today) return `Esse dia já passou (${it.data.slice(8, 10)}/${it.data.slice(5, 7)}). Para quando é?`;
       const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
-      const c = adicionarCompromisso(d, { titulo: it.titulo, data: it.data, hora: it.hora, tipo: it.tipo, ...(it.repete ? { repete: it.repete } : {}) });
+      const c = adicionarCompromisso(d, { titulo: it.titulo, data: it.data, hora: it.hora, tipo: it.tipo, ...(it.repete ? { repete: it.repete } : {}), ...(it.antes ? { antes: it.antes } : {}) });
       if (c.repete) {
         const sai = it.tipo === "lembrete" ? avisoDoLembrete(c, today, minutoDoDia()) : null;
         const vezes = c.repete.a === "ano" ? "" : ` O primeiro é ${quandoTexto({ data: c.data }, today)}.`;
@@ -1819,8 +1819,10 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const saiQuando = it.tipo === "lembrete" ? avisoDoLembrete(c, today, minutoDoDia()) : null;
       const linha = it.tipo === "lembrete"
         ? `Combinado: te lembro de *${c.titulo}* ${quando}${c.hora ? "" : " (de manhã)"}.${saiQuando ? ` ${saiQuando}` : ""}`
-        : `Marquei na sua agenda: *${c.titulo}* · ${quando}. ${avisosQueCabem(c.data, c.hora, today, minutoDoDia())}`;
-      return { line: `${linha} Também aparece na Agenda e no seu calendário.`, undo: [{ op: "setCompromissos", value: antes }] };
+        : `Marquei na sua agenda: *${c.titulo}* · ${quando}. ${avisosQueCabem(c.data, c.hora, today, minutoDoDia(), c.antes)}`;
+      // sem o calendário ligado, não promete: diz onde ligar (só na primeira vez)
+      const onde = d.calendario ? "Também aparece na Agenda e no seu calendário." : `Também aparece na Agenda do app.${antes.length ? "" : " Para ver no calendário do celular, ligue em *Ajustes → Calendário*."}`;
+      return { line: `${linha} ${onde}`, undo: [{ op: "setCompromissos", value: antes }] };
     }
     case "verAgenda":
       return agendaTexto(d, today, it.data);
@@ -3384,6 +3386,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const botoes = (soResumo || soHoje) && out.fm ? botoesDaResposta(pedeGastar || soHoje ? "gastar" : "resumo", doc.dicas?.usadas ?? []) : out.qual?.botoes;
   if (botoes) cartoes.botoes = botoes;
   await registrar(reply, out.recibos, cartoes);
+  // marcou (ou mudou) algo com hora na agenda: o aviso sai no minuto certo, pela fila
+  if (out.changed && lista.some((i) => i.kind === "compromisso" || i.kind === "remarcar")) await (await import("./naHora")).marcarNaHora();
   // no WhatsApp não dá para desenhar o cartão: vai um bloco de texto em destaque no lugar das linhas que ele cobre
   let zap = opts.source === "whatsapp" && out.recibos.length ? `${recibosWhatsApp(out.recibos)}\n\n${semLinhasDoRecibo(reply)}`.trim() : reply;
   let resumo: RunResult["resumo"];

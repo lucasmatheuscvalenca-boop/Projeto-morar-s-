@@ -1,7 +1,8 @@
 // Compromissos e lembretes: "marca consulta no dentista dia 15 às 14h", "me lembra de ligar pro João amanhã às 10h".
 // Ficam na Agenda e no calendário assinado; o compromisso avisa 2 dias antes e na véspera (18h), de manhã no dia
-// (6h se for de manhã, 9h se for de tarde ou de noite) e cerca de 1 hora antes; o lembrete avisa na hora pedida
-// (ou às 8h do dia, sem hora).
+// (6h se for de manhã, 9h se for de tarde ou de noite) e 1 hora antes (ou o tempo que a pessoa pedir); o lembrete avisa
+// na hora pedida (ou às 8h do dia, sem hora). Quem acorda o app no minuto certo é a fila (naHora.ts); a rodada de hora em
+// hora fica de reserva.
 import { addDays, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
 import { ocorrencias, repeticaoTexto, type Repeticao } from "./repeticao";
 import { bestMatch } from "./text";
@@ -17,6 +18,8 @@ export interface Compromisso {
   feito?: boolean;
   /** repete ("toda segunda", "todo dia 10"): "data" é o primeiro dia; os outros saem da regra */
   repete?: Repeticao | null;
+  /** quantos minutos antes a pessoa quer o aviso ("me lembra 30 minutos antes"); sem isso, 1 hora */
+  antes?: number;
   /** nos que repetem: os dias já marcados como feitos */
   feitos?: string[];
   criadoEm: string;
@@ -88,6 +91,12 @@ const manhaDe = (hora?: string | null) => (!hora ? 7 * 60 : minutos(hora) < 12 *
 const LEMBRETE_SEM_HORA_MIN = 8 * 60;
 /** Quanto antes da hora vai o "daqui a pouco" (os avisos rodam de hora em hora: sai entre 30 e 90 minutos antes). */
 const ANTES_MIN = 90;
+/** "30 minutos antes", "1 hora antes", "1h30 antes" */
+export const antesTexto = (antes?: number) => {
+  const min = antes ?? 60;
+  const h = Math.floor(min / 60), m = min % 60;
+  return `${!h ? `${m} ${m === 1 ? "minuto" : "minutos"}` : m ? `${h}h${String(m).padStart(2, "0")}` : `${h} ${h === 1 ? "hora" : "horas"}`} antes`;
+};
 /** Os avisos rodam das 6h05 às 23h05 (e a reserva do GitHub até 23h37): de madrugada não sai nada. */
 export const ULTIMA_RODADA_MIN = 23 * 60;
 export const PRIMEIRA_RODADA_MIN = 6 * 60;
@@ -169,12 +178,33 @@ export function avisosDevidos(c: Compromisso, hoje: string, agoraMin: number, en
     out.push({ chaves: [kV], titulo: `Amanhã: ${c.titulo}`, corpo: `${Quando}. ${cedo ? "Te lembro de novo hoje às 21h." : "Te lembro de novo no dia."}` });
   if (c.data === hoje) {
     const falta = c.hora ? minutos(c.hora) - agoraMin : null;
-    if (falta != null && falta > 0 && falta <= ANTES_MIN && !ja(kA))
+    if (falta != null && falta > 0 && falta <= (c.antes ?? ANTES_MIN) && !ja(kA))
       out.push({ chaves: [kA, kD], titulo: `Daqui a pouco: ${c.titulo}`, corpo: `Hoje às ${horaBonita(c.hora!)}.` });
     else if (agoraMin >= manhaDe(c.hora) && (falta == null || falta > 0) && !ja(kD) && !ja(kA))
-      out.push({ chaves: [kD], titulo: `Hoje: ${c.titulo}`, corpo: c.hora ? `Às ${horaBonita(c.hora)}. Te aviso de novo cerca de 1 hora antes.` : "Está na sua agenda para hoje." });
+      out.push({ chaves: [kD], titulo: `Hoje: ${c.titulo}`, corpo: c.hora ? `Às ${horaBonita(c.hora)}. Te aviso de novo ${antesTexto(c.antes)}.` : "Está na sua agenda para hoje." });
   }
   return out;
+}
+
+/**
+ * Os minutos (a partir da meia-noite de hoje) em que um aviso com hora certa precisa sair, daqui até "ate" minutos à
+ * frente: o lembrete na hora pedida e o compromisso 1 hora antes (ou o tempo pedido). O que cai antes das 6h ou depois das
+ * 23h fica com a rodada de hora em hora, que já sabe adiantar.
+ */
+export function minutosDosAvisos(xs: Compromisso[], hoje: string, agoraMin: number, ate: number): number[] {
+  const out = new Set<number>();
+  for (const c of comAvisoPerto(xs, hoje)) {
+    const dia = c.data === hoje ? 0 : c.data === addDays(hoje, 1) ? 1440 : null;
+    if (dia == null || c.feito) continue;
+    const h = c.hora ? minutos(c.hora) : c.tipo === "lembrete" ? LEMBRETE_SEM_HORA_MIN : null;
+    if (h == null) continue;
+    let quando = c.tipo === "lembrete" ? h : h - (c.antes ?? 60);
+    // marcado em cima da hora: 15 minutos antes
+    if (c.tipo === "compromisso" && dia + quando <= agoraMin) quando = h - 15;
+    if (quando < PRIMEIRA_RODADA_MIN || quando > ULTIMA_RODADA_MIN) continue;
+    if (dia + quando > agoraMin && dia + quando <= agoraMin + ate) out.add(dia + quando);
+  }
+  return [...out].sort((a, b) => a - b);
 }
 
 /** "o que tenho na agenda?" */

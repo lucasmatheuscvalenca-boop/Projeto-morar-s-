@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["gru1"],
+  "functions": {
+    "src/app/api/fila/agenda/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "agenda" }]
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/diario",

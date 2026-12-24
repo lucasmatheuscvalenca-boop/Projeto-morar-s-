@@ -12,7 +12,7 @@ import { z } from "zod";
 import { lerBoleto } from "./boleto";
 import { custoUsd } from "./config";
 import { addDays, monthKeyOf, weekday } from "./dates";
-import type { Intent } from "./parser";
+import { lerAntes, type Intent } from "./parser";
 import { FONTES, MEDIDAS, type Periodo, type PlanoPergunta } from "./perguntaLer";
 import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
@@ -1016,7 +1016,8 @@ export async function aiParse(
         const rep = lerRepeticao(fold(text));
         const repete = rep ? completarRepeticao(rep, validDate(a.data)) : null;
         const data = repete ? primeiroDia(repete, validDate(a.data) ?? ctx.today) : validDate(a.data);
-        intents.push({ kind: "compromisso", tipo: a.tipo, titulo: desc.slice(0, 80), data, hora, ...(repete ? { repete } : rep ? { data: null, repeteFalta: rep.pede ?? "semana" } : {}) });
+        const antes = hora ? lerAntes(fold(text)) : null;
+        intents.push({ kind: "compromisso", tipo: a.tipo, titulo: desc.slice(0, 80), data, hora, ...(antes && antes.min < 1440 ? { antes: antes.min } : {}), ...(repete ? { repete } : rep ? { data: null, repeteFalta: rep.pede ?? "semana" } : {}) });
         break;
       }
       case "ver_agenda":

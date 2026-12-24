@@ -7,6 +7,7 @@ import { registrarRodada } from "@/lib/saude";
 import { registrarErro } from "@/lib/erros";
 import { pushAll } from "@/lib/push";
 import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
+import { marcarNaHora, testarFila } from "@/lib/naHora";
 import { rodarResumoZap, type ResultadoResumo } from "@/lib/resumoZap";
 import { rodarRetro } from "@/lib/retro";
 
@@ -66,6 +67,7 @@ async function handle(req: NextRequest) {
       void registrarErro("foto do WhatsApp", e);
     }
   }
+  if (!simular && !forcar && autorizado) await testarFila();
   const agenda: string[] = [];
   const comecos: string[] = [];
   const horaOk = Number.isFinite(hora) ? hora : undefined;
@@ -100,6 +102,8 @@ async function handle(req: NextRequest) {
       return [] as string[];
     });
     agenda.push(...a);
+    // o que tem hora certa nas próximas horas já fica marcado na fila (sai no minuto, sem esperar a rodada seguinte)
+    if (!simular && !hoje && horaOk === undefined) await comUsuario(uid, () => juntarLeituras(() => marcarNaHora()));
     return { resumo, r };
   });
   // o atendimento do Instagram, quando está ligado: olha os comentários novos. Por último e com hora para acabar: uma Meta

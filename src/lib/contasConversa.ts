@@ -2,6 +2,7 @@
 // ("já paguei a luz?", "quando vence a internet?"), o "não paguei", a conta que veio com outro valor ("a luz veio 210"),
 // duas contas numa frase ("paguei a luz e a internet") e o último lançamento, para "o certo é 32".
 import { addMonths, isoDate, daysInMonth, monthKeyOf, monthName, parseISO, addDays } from "./dates";
+import { antesTexto } from "./compromissos";
 import { chaveFaturaPaga, contaNoMes, type Computed, type MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { mesMaisProximo, type Intent } from "./parser";
@@ -170,15 +171,15 @@ export function ultimoAnotado(d: Doc, valor: number | null): Ultimo {
 }
 
 /** Os avisos que ainda cabem antes do compromisso ("Te lembro na véspera e no dia"): não promete o que já passou. */
-export function avisosQueCabem(data: string, hora: string | null | undefined, hoje: string, agoraMin: number): string {
+export function avisosQueCabem(data: string, hora: string | null | undefined, hoje: string, agoraMin: number, antes?: number): string {
   const h = hora ? Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5)) : null;
   if (data === hoje) {
     if (h == null) return "É hoje, então não mando outro aviso.";
     const falta = h - agoraMin;
-    return falta >= 90 ? "Te lembro cerca de 1 hora antes." : falta >= 30 ? "É daqui a pouco: se der tempo, eu lembro antes da hora." : "É agora, então não mando outro aviso.";
+    return falta > (antes ?? 60) ? `Te lembro ${antesTexto(antes)}.` : falta > 20 ? "É daqui a pouco: te lembro antes da hora." : "É agora, então não mando outro aviso.";
   }
-  const noDia = `no dia${hora ? ", de manhã e cerca de 1 hora antes" : ""}`;
-  if (data === addDays(hoje, 1)) return `Te lembro ${agoraMin < 23 * 60 ? "ainda hoje e " : ""}${hora ? "amanhã, de manhã e cerca de 1 hora antes" : "amanhã de manhã"}.`;
+  const noDia = `no dia${hora ? `, de manhã e ${antesTexto(antes)}` : ""}`;
+  if (data === addDays(hoje, 1)) return `Te lembro ${agoraMin < 23 * 60 ? "ainda hoje e " : ""}${hora ? `amanhã, de manhã e ${antesTexto(antes)}` : "amanhã de manhã"}.`;
   return data >= addDays(hoje, 3) ? `Te lembro 2 dias antes, na véspera e ${noDia}.` : `Te lembro na véspera e ${noDia}.`;
 }
 
