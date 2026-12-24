@@ -432,12 +432,15 @@ async function lerDocumento<T>(o: {
   soOpus?: boolean;
 }): Promise<Lido<T>> {
   const fim = o.ate ?? Date.now() + PRAZO_LEITURA_MS;
+  // quanto precisa sobrar para valer pedir de novo ao Opus: num prazo curto, metade dele
+  const folga = Math.min(45_000, (fim - Date.now()) / 2);
   let costUsd = 0;
   /** livre: sem o formato travado pela API (se ela recusar o formato, o pedido vai com ele escrito) */
   const chamar = async (model: string, timeout: number, content: Anthropic.ContentBlockParam[], livre = false, esforco = o.esforco ?? "low"): Promise<T> => {
     const formato = zodOutputFormat(o.pedido);
     if (livre) content = [...content, { type: "text", text: `Responda só com um JSON, sem nenhum texto antes ou depois, neste formato (JSON Schema): ${JSON.stringify(formato.schema)}` }];
-    const client = new Anthropic({ apiKey: o.apiKey, timeout, maxRetries: 0 });
+    // a biblioteca recusa prazo quebrado (26000,5 ms) antes mesmo de mandar o pedido, e aí o Opus nem era chamado
+    const client = new Anthropic({ apiKey: o.apiKey, timeout: Math.ceil(timeout), maxRetries: 0 });
     const res = await client.messages.create({
       model,
       max_tokens: 24_000,
@@ -468,7 +471,7 @@ async function lerDocumento<T>(o: {
         const semRede = (e as { constructor?: { name?: string } } | null)?.constructor?.name === "APIConnectionError";
         const espera = quebrada ? 0 : esperaDaApi(e, vez);
         const vale = quebrada ? vez < 1 : (tipoDaFalha(e) === "ocupado" || semRede) && vez < ESPERAS_MS.length;
-        if (!vale || fim - Date.now() - espera < 45_000) throw e;
+        if (!vale || fim - Date.now() - espera < folga) throw e;
         console.warn(`[leitura] o ${MODELO_LEITURA} não respondeu direito (${(e as { status?: number })?.status ?? (quebrada ? "formato" : "rede")}): peço a ele de novo`);
         await new Promise((r) => setTimeout(r, espera));
       }

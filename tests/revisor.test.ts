@@ -263,3 +263,64 @@ test("o limite geral do Claude sobe para US$ 50 uma vez só, e nunca abaixa um m
   subirLimite(b);
   assert.equal(b.ai.limitUsd, 80);
 });
+
+test("a leitura falhou: a pessoa não vê o nome de quem lê por trás do app; quem cuida do app vê", async () => {
+  const { ADMIN, comUsuario } = await import("../src/lib/store");
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { runText } = await import("../src/lib/commands");
+  process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
+  try {
+    const id = (await criarUsuario("Pessoa Teste", "pessoanome", "senha-teste-123")).usuario!.id;
+    const mandar = (quem: string, mime: string) => comUsuario(quem, () => runText("", { source: "whatsapp", today: HOJE_ANO, anexo: { base64: pdf, mime } }));
+    for (const erro of [529, 408, 401, 402, 400]) {
+      for (const mime of ["application/pdf", "image/jpeg"]) {
+        zerar();
+        leitor = () => erro;
+        const { reply } = await mandar(id, mime);
+        assert.match(reply, /[Nn]ão consig|[Nn]ão consegui/, `${erro} ${mime}`);
+        assert.doesNotMatch(reply, /claude|opus|sonnet|anthropic|gestão/i, `${erro} ${mime}`);
+      }
+    }
+    zerar();
+    leitor = () => 529;
+    assert.match((await mandar(ADMIN, "application/pdf")).reply, /o Claude está sobrecarregado/);
+  } finally { delete process.env.ANTHROPIC_API_KEY; }
+});
+
+/** O relógio anda 7 ms a cada olhada, como na vida real: nenhuma conta de tempo cai em número redondo. */
+async function comRelogioAndando<T>(fn: () => Promise<T>): Promise<T> {
+  const real = Date.now;
+  let agora = real();
+  Date.now = () => (agora += 7);
+  try { return await fn(); } finally { Date.now = real; }
+}
+
+test("quem lê é sempre o Opus: PDF grande, planilha do banco e segunda tentativa, com o tempo passando", async () => {
+  const { PDFDocument } = await import("pdf-lib");
+  const d = await PDFDocument.create();
+  for (let i = 0; i < 24; i++) d.addPage([300, 400]);
+  const grande = Buffer.from(await d.save()).toString("base64");
+  const ehTipo = (p: Pedido) => !/as páginas \d+ a \d+/.test(p.texto);
+  const parte = lida(azul, ["2026-11"]);
+  const soOpus = (caso: string) => { assert.ok(pedidos.length > 0, caso); assert.deepEqual(pedidos.filter((p) => p.modelo !== OPUS).map((p) => p.modelo), [], caso); };
+
+  zerar();
+  leitor = (p) => (ehTipo(p) ? { tipo: "extrato", banco: "Banco Azul" } : { extrato: parte });
+  await comRelogioAndando(() => ler(grande));
+  assert.ok(pedidos.some(ehTipo) && pedidos.some((p) => !ehTipo(p)));
+  soOpus("PDF grande");
+
+  // ocupado na primeira vez, inclusive na pergunta rápida de que documento é: pede de novo ao Opus
+  zerar();
+  const jaFoi = new Set<string>();
+  leitor = (p) => { if (!jaFoi.has(p.texto)) { jaFoi.add(p.texto); return 529; } return ehTipo(p) ? { tipo: "extrato", banco: "Banco Azul" } : { extrato: parte }; };
+  await comRelogioAndando(() => ler(grande));
+  soOpus("segunda tentativa");
+
+  const { aiNomes } = await import("../src/lib/ai");
+  zerar();
+  leitor = () => ({ cartao: false, linhas: ["1|compra|Mercado|Mercado Modelo"] });
+  const { nomes } = await comRelogioAndando(() => aiNomes([{ data: "2026-11-03", descricao: "COMPRA MERCADO MODELO", valor: 50, entrada: false }], HOJE_ANO, { apiKey: "k" }));
+  assert.equal([...nomes.values()][0].nome, "Mercado Modelo");
+  soOpus("planilha do banco");
+});

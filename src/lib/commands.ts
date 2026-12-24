@@ -2870,7 +2870,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       pdfComSenha
         ? "Este PDF está com senha, então não consigo abrir. Baixe o extrato ou a fatura direto no app do banco (lá costuma vir sem senha), ou abra o PDF no celular e mande um print de cada página. Não precisa me dizer a senha."
       : falha === "ocupado" || falha === "demorou"
-        ? `Não consegui ler agora: ${TEXTO_FALHA[falha]}. Mande ${ehPdf ? "o arquivo" : "a foto"} de novo daqui a alguns minutos. ${ESCREVA}`
+        // o nome de quem lê por trás só interessa a quem cuida do app
+        ? `Não consegui ler agora: ${admin ? TEXTO_FALHA[falha] : falha === "ocupado" ? "a leitura está sobrecarregada" : "a leitura demorou demais"}. Mande ${ehPdf ? "o arquivo" : "a foto"} de novo daqui a alguns minutos. ${ESCREVA}`
         : falha === "chave" || falha === "credito"
           ? admin
             ? `Não consegui ler: ${TEXTO_FALHA[falha]}. Veja em Gestão → O app → Claude. ${ESCREVA}`
