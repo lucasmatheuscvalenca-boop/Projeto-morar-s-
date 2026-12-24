@@ -11,7 +11,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { lerBoleto } from "./boleto";
 import { custoUsd } from "./config";
-import { addDays, monthKeyOf, weekday } from "./dates";
+import { addDays, addMonths, formatDay, monthFirst, monthKeyOf, weekday } from "./dates";
 import { lerAntes, type Intent } from "./parser";
 import { FONTES, MEDIDAS, type Periodo, type PlanoPergunta } from "./perguntaLer";
 import { nomeBeneficio } from "./beneficio";
@@ -934,8 +934,9 @@ export function avisoDoLimite(d: Pick<Doc, "ai" | "aiUsage">, today: string): { 
   if (d.aiUsage.avisos.includes(marca(nivel))) return null;
   d.aiUsage.avisos = [...d.aiUsage.avisos, marca(nivel)].slice(-12);
   const usd = (n: number) => `US$ ${n.toFixed(2).replace(".", ",")}`;
+  const volta = d.ai.periodo === "mensal" ? `. Voltam sozinhos em ${formatDay(monthFirst(addMonths(mes, 1)))}, ou antes, se o limite subir.` : " até o limite subir.";
   return nivel === 100
-    ? { title: "O limite do Claude acabou", body: `Já foram ${usd(gasto)} de ${usd(limite)}. Fotos, PDFs e extratos pararam de ser lidos para todo mundo até o limite subir.` }
+    ? { title: "O limite do Claude acabou", body: `Já foram ${usd(gasto)} de ${usd(limite)}. Fotos, PDFs e extratos pararam de ser lidos para todo mundo${volta}` }
     : { title: "O Claude já usou 80% do limite", body: `Foram ${usd(gasto)} de ${usd(limite)}. Quando acabar, o app para de ler fotos, PDFs e extratos.` };
 }
 

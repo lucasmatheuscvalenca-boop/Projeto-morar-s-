@@ -103,12 +103,13 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo
 }
 
 const LIMITE_DE_50 = "2026-12-limite-claude-50";
-export const faltaSubirLimite = (d: Pick<Doc, "migracoes">): boolean => !d.migracoes?.includes(LIMITE_DE_50);
-/** Uma vez só: o limite geral do Claude sobe para US$ 50 (o Lucas aprovou em 24/12). Nunca abaixa um limite maior. */
-export function subirLimite(d: Pick<Doc, "ai" | "migracoes">): void {
-  if (!faltaSubirLimite(d)) return;
-  (d.migracoes ??= []).push(LIMITE_DE_50);
-  if (d.ai.limitUsd > 0 && d.ai.limitUsd < 50) d.ai.limitUsd = 50;
+const LIMITE_POR_MES = "2026-12-limite-claude-por-mes";
+export const faltaAcertarLimite = (d: Pick<Doc, "migracoes">): boolean => [LIMITE_DE_50, LIMITE_POR_MES].some((m) => !d.migracoes?.includes(m));
+/** Uma vez só cada: o limite geral do Claude sobe para US$ 50 (nunca abaixa um maior) e passa a recomeçar todo mês. O Lucas aprovou os dois em 24/12. */
+export function acertarLimite(d: Pick<Doc, "ai" | "migracoes">): void {
+  const uma = (nome: string, fn: () => void) => { if (!d.migracoes?.includes(nome)) { (d.migracoes ??= []).push(nome); fn(); } };
+  uma(LIMITE_DE_50, () => { if (d.ai.limitUsd > 0 && d.ai.limitUsd < 50) d.ai.limitUsd = 50; });
+  uma(LIMITE_POR_MES, () => { d.ai.periodo = "mensal"; });
 }
 
 /** O endereço do app (para links nas respostas): o domínio de produção na Vercel, ou o de sempre. */

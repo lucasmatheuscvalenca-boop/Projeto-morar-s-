@@ -2682,7 +2682,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       : !admin
       ? "Ainda não consigo ler fotos e PDFs por aqui. Tente de novo mais tarde. Enquanto isso, escreva o gasto, por exemplo: gastei 87,40 no mercado."
       : ai.motivo === "limite atingido"
-        ? "O limite de gasto do Claude acabou, então não consigo ler fotos e PDFs agora. Aumente o limite em Gestão → O app → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado."
+        ? `O limite de gasto do Claude acabou, então não consigo ler fotos e PDFs agora. ${ai.periodo === "mensal" ? `Ele volta sozinho em ${formatDay(monthFirst(addMonths(monthKeyOf(today), 1)))}; para voltar antes, aumente` : "Aumente"} o limite em Gestão → O app → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.`
         : "Para eu ler fotos e PDFs, ligue o Claude em Gestão → O app → Claude. Enquanto isso, escreva o valor, por exemplo: gastei 87,40 no mercado.";
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: [], claude: false };

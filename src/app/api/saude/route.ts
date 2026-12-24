@@ -10,8 +10,8 @@ export async function GET() {
   try {
     const inicio = Date.now();
     let d = await comUsuario(ADMIN, () => readDoc());
-    const { faltaSubirLimite, subirLimite } = await import("@/lib/config");
-    if (faltaSubirLimite(d)) d = await mutateDe(ADMIN, (x) => { subirLimite(x); return x; });
+    const { acertarLimite, faltaAcertarLimite } = await import("@/lib/config");
+    if (faltaAcertarLimite(d)) d = await mutateDe(ADMIN, (x) => { acertarLimite(x); return x; });
     // `ms` é quanto a leitura demorou: mostra se o banco está perto do app
     // os totais do app vão só para o registro da Vercel, nunca na resposta (que é pública)
     console.log("[conferência]", (await import("@/lib/conferencia")).linhaDaConferencia(d));
