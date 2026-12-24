@@ -18,7 +18,7 @@ Preço, número de WhatsApp, marca de outra empresa, dado real, promessa que o a
 
 ## O que o Lucas já decidiu (24/12)
 
-- **Vírgula nascendo dos gráficos**: gostou bastante da formação. Sem fórmula, sem conta e sem número na tela: só os gráficos. A vírgula enche como líquido, da ponta da cauda até o alto, devagar o bastante para a pessoa perceber que é uma vírgula; os olhos só abrem quando ela está cheia.
+- **Vírgula nascendo dos gráficos**: gostou bastante da formação. Sem fórmula, sem conta e sem número na tela: só os gráficos. A vírgula enche como líquido, da ponta da cauda até o alto, devagar o bastante para a pessoa perceber que é uma vírgula; os olhos só abrem quando ela está cheia. Sem bolhas. Líquido e linhas nas nossas cores (menta, aurora, azul), sem faixa larga de azul-piscina entre o verde e o azul.
 - **Fantasminha (a bexiga)**: não gostou, não usar. Se um dia voltar, o giro tem de ser anti-horário, no desenho da vírgula.
 - **Frases do fim**: "Até a vírgula faz conta" não agrada. "Seu dinheiro some? Eu mostro onde." só quando combinar com o vídeo.
 - **Frase de que ele gosta**: a vírgula é "o que separa os reais dos centavos", porque a pessoa enxerga. Novas frases seguem essa linha (as opções foram mandadas em 24/12; o slogan do app só muda com o ok dele).

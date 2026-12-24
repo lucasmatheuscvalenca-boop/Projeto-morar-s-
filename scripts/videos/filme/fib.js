@@ -10,20 +10,23 @@ const cantos=q=>{const s=[[1,1],[1,-1],[-1,-1],[-1,1]][q.d];return[Math.min(q.cx
 const T0=.38,PASSO=[0,.30,.60,.88,1.15,1.41,1.66,1.90,2.14,2.40].map(x=>x+T0),FIMQ=PASSO[9]+.42;
 const polo=(()=>{const q=Q[0];return[q.cx,q.cy]})();
 cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px 860px,#0B3F39,#04211E 75%)"></div><div class="f fn" style="background:${fundoNoite};opacity:0"></div><canvas class="f cv" width="1080" height="1920"></canvas>
-<svg class="f sv" width="1080" height="1920" viewBox="0 0 1080 1920"><defs><clipPath id="cv2"><path class="cpv" d="${V}"/></clipPath><linearGradient id="au2" gradientUnits="userSpaceOnUse" x1="24" y1="10" x2="70" y2="96"><stop offset="0" stop-color="#A6F5E4"/><stop offset=".42" stop-color="#3CCFB8"/><stop offset="1" stop-color="#2C78CF"/></linearGradient></defs>
-<g class="mundo"><g clip-path="url(#cv2)"><rect class="vid" x="10" y="5" width="80" height="92" fill="#A6F5E4"/><path class="liqt" fill="#7FE3CF"/><path class="liq" fill="url(#au2)"/><g class="bol"></g><path class="sup" fill="none" stroke="#EFFFFB" stroke-width=".55" stroke-linecap="round"/></g><path class="li" d="${V}" fill="none" stroke="#EFFFFB" stroke-width=".5" pathLength="1"/><g class="oo">${olhos('#04211E')}</g></g></svg>`,o=>{
+<svg class="f sv" width="1080" height="1920" viewBox="0 0 1080 1920"><defs><clipPath id="cv2"><path class="cpv" d="${V}"/></clipPath><linearGradient id="au2" gradientUnits="userSpaceOnUse" x1="24" y1="10" x2="70" y2="96"></linearGradient></defs>
+<g class="mundo"><g clip-path="url(#cv2)"><rect class="vid" x="10" y="5" width="80" height="92" fill="#A6F5E4"/><path class="liqt" fill="#7FE3CF"/><path class="liq" fill="url(#au2)"/><path class="sup" fill="none" stroke="#EFFFFB" stroke-width=".55" stroke-linecap="round"/></g><path class="li" d="${V}" fill="none" stroke="#EFFFFB" stroke-width=".5" pathLength="1"/><g class="oo">${olhos('#04211E')}</g></g></svg>`,o=>{
  const g=o.q('.cv').getContext('2d'),mu=o.q('.mundo'),liq=o.q('.liq'),li=o.q('.li'),oo=o.q('.oo'),ol=oo.querySelector('.ol'),fn=o.q('.fn'),sv=o.q('.sv');
  const F1=fechoMarca(o.el,'',{});
  // líquido: sobe da ponta da cauda até o alto da cabeça. Metade do ritmo é por altura e metade por volume: a cauda dá tempo de ver, a cabeça enche mais devagar
- const L0=5.3,L1=8.0,vid=o.q('.vid'),liqt=o.q('.liqt'),sup=o.q('.sup'),bol=o.q('.bol');
+ const L0=5.3,L1=8.0,vid=o.q('.vid'),liqt=o.q('.liqt'),sup=o.q('.sup');
+ // degradê do líquido: [posição, cor enquanto enche, cor do símbolo no fim]
+ const mix=(a,b,k)=>'#'+[1,3,5].map(i=>Math.round(L(parseInt(a.substr(i,2),16),parseInt(b.substr(i,2),16),k)).toString(16).padStart(2,'0')).join('');
+ const sim=x=>x<.42?mix('#A6F5E4','#3CCFB8',x/.42):mix('#3CCFB8','#2C78CF',(x-.42)/.58),FORCA=window.FORCA??.6;
+ const LIQ=[[0,'#A6F5E4'],[.2,'#74E4D0'],[.4,'#3CCFB8'],[.56,'#35BDB6'],[.66,'#2F96C4'],[.76,'#2C78CF'],[1,'#2566B8']].map(([x,c])=>[x,mix(sim(x),c,FORCA),sim(x)]);
+ const gli=o.q('#au2');gli.innerHTML=LIQ.map(([x,c])=>`<stop offset="${x}" stop-color="${c}"/>`).join('');const gs=[...gli.children];
  const nivel=(()=>{const x=document.createElement('canvas').getContext('2d'),pv=new Path2D(V),ac=[0];for(let i=0;i<=160;i++){const y=92-i*.52;let n=0;for(let k=0;k<=70;k++)if(x.isPointInPath(pv,16+k,y))n++;ac.push(ac[i]+n)}const tot=ac[ac.length-1];
   return v=>{let i=0;while(i<ac.length-1&&ac[i]<v*tot)i++;const yv=92-Math.max(0,i-1+(v*tot-ac[Math.max(0,i-1)])/Math.max(1,ac[i]-ac[Math.max(0,i-1)]))*.52;return L(92.4-v*83.2,yv,.4)}})();
  const cheio=t=>{const x=cl((t-L0)/(L1-L0));return .4*x+.6*x*x*(3-2*x)},alt=t=>nivel(cheio(t));
  const chega=y=>{for(let q=L0;q<L1;q+=.01)if(alt(q)<=y)return q;return L1}; // hora em que o líquido alcança a altura y
  const sobe=(t,x,f)=>{const v=cheio(t),e=P(v,.02,.12,E.l)*(1-P(v,.86,1,E.l));return alt(t)+e*(f?(-1.5+Math.sin(x*.13-t*7.5+1)*1.5-Math.sin((t-L0)*6.6)*(x-50)*.055):(Math.sin((t-L0)*6.6)*(x-50)*.075+Math.sin(x*.15+t*8.5)*1.25+Math.sin(x*.31-t*12)*.45))};
  const onda=(t,f)=>{let d='';for(let x=10;x<=90;x+=1.5)d+=`${d?'L':'M'}${x} ${sobe(t,x,f).toFixed(2)}`;return d};
- const BO=Array.from({length:24},(_,i)=>{const a=(n)=>{const s=Math.sin((i+1)*n)*43758.5453;return s-Math.floor(s)};return{t:L0+.5+i*.098,x:36+a(12.9898)*38,y:7+a(78.233)*36,r:.45+a(39.425)*1.05,v:15+a(94.67)*20,f:a(7.31)*6}});
- bol.innerHTML=BO.map(()=>'<circle fill="#EFFFFB" fill-opacity=".34" stroke="#EFFFFB" stroke-opacity=".6" stroke-width=".22"/>').join('');const bc=[...bol.children];
  const NOS=[[82,42],[18,42],[50,10],[47.9,73.93],[49.91,77.65],[42.86,86.27],[45.71,91.41]].map(q=>[...q,Math.min(L1-.12,chega(q[1]))]);
  const SC=9.3,CX=540,CY=880; // enquadramento da vírgula
  const cam=t=>{ // escala exponencial: cada quadrado novo enche a tela
@@ -60,7 +63,7 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
    let ip=-1;for(let i=0;i<10;i++)if(t>PASSO[i]+.02)ip=i;if(ip>=0&&t<3.7){const q=Q[ip],a=A0[q.d]+Math.PI/2*P(t,PASSO[ip]+.02,PASSO[ip]+.36,E.io),x=X(q.cx+q.r*Math.cos(a)),y=Y(q.cy+q.r*Math.sin(a));const gg=g.createRadialGradient(x,y,0,x,y,46);gg.addColorStop(0,'rgba(166,245,228,.95)');gg.addColorStop(.25,'rgba(166,245,228,.5)');gg.addColorStop(1,'rgba(166,245,228,0)');g.globalAlpha=1-P(t,3.4,3.7,E.l);g.fillStyle=gg;g.beginPath();g.arc(x,y,46,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(x,y,8,0,7);g.fill()}}}
   // os dois últimos arcos se completam: 34 e 55
   const q8=Q[8],q9=Q[9],c2=centro(49.91,77.65,42.86,86.27,32,1);
-  [[q8.cx,q8.cy,32,A0[1],3.72,'#A6F5E4',3],[q9.cx,q9.cy,51.78,A0[0],3.86,'#7FD8FF',3],[c2[0],c2[1],32,-.3,4.35,'#7FE3CF',2]].forEach(([x,y,r,a0,ti,cor,lw],i)=>{const k=P(t,ti,ti+.85,E.io),z=P(t,6.0+i*.3,7.15+i*.3,E.io);if(k<=0||z>=1)return;g.globalAlpha=i<2?.85:.5;g.strokeStyle=cor;g.lineWidth=lw;g.beginPath();g.arc(X(x),Y(y),r*c.s,a0+Math.PI*2*z,a0+Math.PI*2*k);g.stroke()});
+  [[q8.cx,q8.cy,32,A0[1],3.72,'#A6F5E4',3],[q9.cx,q9.cy,51.78,A0[0],3.86,'#3CCFB8',3],[c2[0],c2[1],32,-.3,4.35,'#7FE3CF',2]].forEach(([x,y,r,a0,ti,cor,lw],i)=>{const k=P(t,ti,ti+.85,E.io),z=P(t,6.0+i*.3,7.15+i*.3,E.io);if(k<=0||z>=1)return;g.globalAlpha=i<2?.85:.5;g.strokeStyle=cor;g.lineWidth=lw;g.beginPath();g.arc(X(x),Y(y),r*c.s,a0+Math.PI*2*z,a0+Math.PI*2*k);g.stroke()});
   // linhas-guia
   {const G=[['h',42],['v',82],['v',18],['h',10],['h',91.41],['v',50]];G.forEach(([d,v],i)=>{const k=P(t,3.95+i*.06,4.7+i*.06,E.io),z=P(t,6.1+i*.14,7.0+i*.14,E.io);if(k<=z)return;g.globalAlpha=.34;g.strokeStyle='#7FE3CF';g.lineWidth=1.8;g.beginPath();if(d==='h'){g.moveTo(1080*z,Y(v));g.lineTo(1080*k,Y(v))}else{g.moveTo(X(v),1920*z);g.lineTo(X(v),1920*k)}g.stroke()})}
   // raios
@@ -72,9 +75,9 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
   const pu=1+.05*Math.sin(P(t,8.0,8.36,E.l)*Math.PI);
   mu.setAttribute('transform',`translate(${CX} ${CY}) scale(${c.s*pu}) translate(${-c.x} ${-c.y})`);
   const tr=P(t,4.62,5.4,E.io);li.setAttribute('stroke-dasharray',`${Math.max(.0001,tr)} 2`);li.style.visibility=tr>.001?'visible':'hidden';O(li,1-P(t,7.9,8.1,E.l));
-  const on=t>L0+.01;liq.style.visibility=liqt.style.visibility=sup.style.visibility=bol.style.visibility=on?'visible':'hidden';O(vid,.07*P(t,4.95,5.5,E.l));
-  if(on){const a=onda(t,0),fim=t>=L1;liq.setAttribute('d',fim?'M0 0H100V110H0Z':a+'V110H10Z');liqt.setAttribute('d',onda(t,1)+'V110H10Z');sup.setAttribute('d',a);O(liqt,.42*(1-P(t,7.7,8,E.l)));O(sup,.8*P(t,L0,L0+.3,E.l)*(1-P(t,7.55,7.95,E.l)));
-   BO.forEach((b,i)=>{const id=t-b.t,y0=Math.min(90,alt(b.t)+b.y),y=y0-b.v*Math.max(0,id),x=b.x+Math.sin(id*5+b.f)*1.1,s=sobe(t,x,0),q=id>0?P(id,0,.18,E.oc)*cl((y-s-b.r*.4)/1.6)*(1-P(t,7.8,8.05,E.l)):0;bc[i].setAttribute('cx',x.toFixed(2));bc[i].setAttribute('cy',y.toFixed(2));bc[i].setAttribute('r',(b.r*Math.max(.01,q)).toFixed(3));O(bc[i],q)})}
+  {const k=P(t,8.05,8.8,E.io);gs.forEach((e,i)=>e.setAttribute('stop-color',mix(LIQ[i][1],LIQ[i][2],k)))}
+  const on=t>L0+.01;liq.style.visibility=liqt.style.visibility=sup.style.visibility=on?'visible':'hidden';O(vid,.07*P(t,4.95,5.5,E.l));
+  if(on){const a=onda(t,0),fim=t>=L1;liq.setAttribute('d',fim?'M0 0H100V110H0Z':a+'V110H10Z');liqt.setAttribute('d',onda(t,1)+'V110H10Z');sup.setAttribute('d',a);O(liqt,.42*(1-P(t,7.7,8,E.l)));O(sup,.8*P(t,L0,L0+.3,E.l)*(1-P(t,7.55,7.95,E.l)));}
   O(oo,P(t,8.02,8.12,E.oc));pisca(ol,t,[8.2,8.52]);
   // vira a marca
   const tf=8.9;O(fn,P(t,8.72,9.3,E.l));sv.style.visibility=t>=tf?'hidden':'visible';F1.go(t,tf,{x:CX+(50-c.x)*c.s,y:CY+(51-c.y)*c.s,s:c.s},{pisca:[9.85,10.9],semAneis:1,pill:10.05});

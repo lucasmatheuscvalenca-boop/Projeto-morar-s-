@@ -15,13 +15,13 @@ for i in range(16): por(fxs,4.64+.72*(.5-np.cos(np.pi*(i+.5)/16)/2),tique(.9,230
 for i,t in enumerate(np.arange(3.8,5.95,.125)):
     ns=([67,70,74,77] if t<4.8 else [67,72,76,79]); por(seco,t,pluck(ns[i%4],.6,.26+.022*i,.8+.01*i),1,-.45 if i%2 else .45)
 for i,t in enumerate(np.arange(4.8,5.9,.25)): por(bat,t,caixinha(.5),1,.3 if i%2 else -.3)
-# líquido enche a vírgula (5,3 a 8,0): corrente grave que afina conforme sobra menos espaço, gluglu e bolhas
+# líquido enche a vírgula (5,3 a 8,0): corrente grave que afina conforme sobra menos espaço, sem estalo de bolha: só um gluglu baixinho
 D=2.65; t=tt(D); x=t/D; e=np.minimum(1,t/.25)*np.minimum(1,(D-t)/.12)
 co=vento(D,260,1150,.55,.45,.8,0); por(fxs,5.35,co*(.75+.25*np.sin(2*np.pi*(6.5+3*x)*t))[:,None],3.2)
 por(fxs,5.35,np.sin(2*np.pi*np.cumsum(150*2**(x*2.1))/SR)*e*.15*(1+.55*np.sin(2*np.pi*np.cumsum(7+6*x)/SR)))
 q=5.42
 while q<7.85:
-    k=(q-5.35)/D; por(fxs,q,pop(300+520*k+170*rng.random(),.62+.25*rng.random()),1,rng.random()*1.2-.6); q+=.075+.10*rng.random()
+    k=(q-5.35)/D; por(fxs,q,pop(300+520*k+170*rng.random(),.20+.10*rng.random()),1,rng.random()*1.2-.6); q+=.075+.10*rng.random()
 por(amb,5.95,pad([57,62,65,69,74],1.05,1.1,a=.15),1.05); por(sub,6.0,baixo(38,.95,.7)[:,None]*np.ones(2),.75); por(amb,6.95,pad([55,60,64,67,72],1.05,1.2,a=.15),1.1); por(sub,7.0,baixo(36,.92,.8)[:,None]*np.ones(2),.8)
 for i,t in enumerate(np.arange(6.0,7.95,.125)):
     ns=([69,74,77,81] if t<7 else [67,72,76,84]); por(seco,t,pluck(ns[i%4],.6,.22+.018*i,.8+.01*i),1,-.45 if i%2 else .45)
