@@ -62,9 +62,9 @@ const SX=540,SY=1190,SR_=400,SC=20.4,AU=137.50776*Math.PI/180,A0=-.55,NT=350;
 const grao=(x,y,a,s,cor,bd=3)=>{g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(-s*1.15,0);g.quadraticCurveTo(-s*.35,-s*.86,s*.5,-s*.62);g.quadraticCurveTo(s*1.15,-s*.2,s*1.15,0);g.quadraticCurveTo(s*1.15,s*.2,s*.5,s*.62);g.quadraticCurveTo(-s*.35,s*.86,-s*1.15,0);g.closePath();if(bd){g.lineWidth=bd;g.strokeStyle='#fff';g.lineJoin='round';g.stroke()}g.fillStyle=cor;g.fill();g.restore()};
 const TS=[w('B4',3),w('B4',8),w('B4',9)+.25,w('B4',12),w('B4',14)+.1,w('B4',16)+.1],TG0=w('B4',18),TG1=w('B5',14);
 const conta=t=>{if(t<TS[0])return 0;for(let i=0;i<5;i++)if(t<TS[i+1])return i+P(t,TS[i],TS[i]+.45,E.o3);if(t<TG0)return 5+P(t,TS[5],TS[5]+.45,E.o3);return 6*Math.exp(Math.log(NT/6)*P(t,TG0,TG1,x=>x<.5?2*x*x*.9+.1*x:1-.9*2*(1-x)*(1-x)-.1*(1-x)))};
-const c6=t=>{const tA=ini('B4')-.25,n=conta(t),es=w('B5',19),ep=w('B5',21);let z;if(t<tA)z=1;else{const zn=Math.min(3.1,Math.max(1,330/(SC*Math.sqrt(Math.max(1,n)))));z=L(1,zn,P(t,tA,tA+.8,E.io))}z*=chega(t,G.r5,.8);const ab=P(t,ep-.62,ep+.63,E.io);z*=L(1,.63,ab);const c={x:540,y:SY-(L(225,250,ab))/z,z};chao(noite,'#fff',.07,c);cam(c,()=>{
+const c6=t=>{const tA=ini('B4')-.25,n=conta(t),es=w('B5',19),ep=w('B5',21);let z;if(t<tA)z=1;else{const zn=Math.min(3.1,Math.max(1,330/(SC*Math.sqrt(Math.max(1,n)))));z=L(1,zn,P(t,tA,tA+.8,E.io))}z*=chega(t,G.r5,.8);const ab=P(t,ep-1.0,ep+.2,E.io);z*=L(1,.63,ab);const c={x:540,y:SY-(L(225,250,ab))/z,z};chao(noite,'#fff',.07,c);cam(c,()=>{
   // o miolo do girassol: círculo de canetinha
-  const pt=pulo(t,ep-.15);if(pt)foto('girassol',SX,SY+32,1640,{s:pt.s,vivo:0,r:-3,ay:505/(1010*IM.girassol.height/IM.girassol.width)});
+  const pt=pulo(t,ep-.15);if(pt)foto('girassol',SX,SY+32,1640,{s:Math.min(1,pt.s),vivo:0,r:-3,ay:505/(1010*IM.girassol.height/IM.girassol.width)});
   if(pt||t>es-.3){g.save();g.globalAlpha=pt?1:0;g.fillStyle='#0A0B0D';g.beginPath();g.arc(SX,SY,SR_+18,0,7);g.fill();g.restore()}
   const cc=[];for(let i=0;i<=60;i++){const a=-1.9+i/60*6.5;cc.push([SX+(SR_+14+i*.1)*Math.cos(a),SY+(SR_+12+i*.1)*Math.sin(a)])}if(!pt)alfa(cl((1.6-z)/.25),()=>risco(cc,P(t,G.r5[0]+.35,G.r5[0]+1.35,E.io),{w:10,c:branco,sd:6,j:1.6}));
   // jeito errado: todas na mesma direção
