@@ -1,12 +1,8 @@
 import json,os,sys
-W=json.loads(open('filme/cortes.js').read()[len('window.W='):-2]); ini=lambda k:W[k]['t']; fim=lambda k:W[k]['t']+W[k]['dur']
-def onde(k,p):
-    for a,b in W[k]['w']:
-        if a.lower().startswith(p): return b
-    return ini(k)
-TF=ini('D1')-.42; sys.argv=['x',f'{TF+6.7:.3f}']
+W=json.loads(open('filme/cortes.js').read()[len('window.W='):-2]); ini=lambda k:W[k]['t']; fim=lambda k:W[k]['t']+W[k]['dur']; w=lambda k,i:W[k]['w'][min(i,len(W[k]['w'])-1)][1]
+TF=ini('F1')-.42; sys.argv=['x',f'{TF+6.7:.3f}']
 exec(open('som/base.py').read())
-G=dict(r1=ini('A2')-.34,r2=ini('A3')-.36,r3=ini('A4')-.36,r4=ini('A5')-.38,r5=ini('B1')-.34,r6=ini('B3')-.40,r7=ini('C1')-.36,r8=ini('C3')-.36)
+G=dict(r1=ini('A3')-.60,r2=ini('A4')-.66,r3=ini('A5')-.66,r4=ini('B1')-.58,r5=ini('B3')-.60,r6=ini('C1')-.70,r7=ini('D1')-.66,r8=ini('E1')-.60)
 L_=lambda x:x[:,None]*np.ones(2)
 # ---------- papel e canetinha
 def papel(t0,v=1,pn=0,peso=1):   # recorte batendo na mesa: estalo curto + corpo surdo
@@ -22,53 +18,84 @@ def letras(t0,d,n,v=1,pn=0):
     for i in range(n): caneta(t0+d*i/n,d/n*.72,v,pn+.03*i,pn+.03*i,7)
 def mergulho(t0,v=1): V(t0-.14,.62,300,3400,1.0*v,-.1,.62); por(fxr,t0+.18,batida(.42*v,1.1)); V(t0+.22,.5,2600,600,.45*v,.3,.25)
 # ---------- cena a cena
-for i in range(6): pass
-papel(.02,.8); caneta(.10,1.25,1.1,-.5,.5,3); por(seco,onde('A1','fibonacci')-.03,sino(81,2.2,.45),1,.15);
-rasgo(G['r1'],.42,1.15); a=G['r1']+.30
-for i in range(6): caneta(a+.10+i*.07,.26,.75,-.5+.18*i,-.4+.18*i,5)
-papel(a+.62,.9); caneta(a+.30,1.05,1.2,-.6,.5,2.5); [por(seco,a+.34+i*.13,sino(m,1.4,.16+.02*i),1,-.5+.14*i) for i,m in enumerate((65,69,72,76,77,81,84,89))]
-mergulho(G['r2']); papel(G['r2']+.26,.9); letras(onde('A3','leonardo')-.02,.78,14,.9,-.2); papel(onde('A3','matem')-.03,.8,.4)
-rasgo(G['r3'],.42,1.1,.7,-.5); a=G['r3']+.26; b=max(a+1.2,fim('A4')-.35)
-for i,m in enumerate((65,69,72,74,77,81)): t0=a+(b-a)*i/5; papel(t0,.6+.09*i,(-.3,.3)[i%2],.7+.12*i); por(seco,t0,sino(m,1.6,.30+.03*i),1,(-.3,.3)[i%2])
-caneta(a+.2,b+.25-a,.7,.2,-.3,2)
-mergulho(G['r4']); papel(G['r4']+.24,.95); w=[x[1] for x in W['A5']['w']]; nu=[i for i,x in enumerate(W['A5']['w']) if i>5 and x[0]=='um'][0]
-caneta(w[nu]-.03,.2,1.1); por(fxs,w[nu+1]-.03,pop(560,1.0)); por(seco,w[nu+1]-.03,sino(77,1.8,.6)); letras(w[nu+2]-.03,.5,6,1.0,.1); [caneta(w[nu+2]+.42+i*.05,.05,1,(-.6,.6)[i%2],0,1) for i in range(6)]
-por(seco,onde('A5','ouro')-.02,sino(84,2.4,.5),1,.1); por(seco,onde('A5','ouro')-.02,sino(89,2.4,.28),1,-.1)
-mergulho(G['r5'],1.1); papel(G['r5']+.22,1.0); [caneta(G['r5']+.55+i*.05,.05,1,(-.6,.6)[i%2],0,1) for i in range(6)]
-ol,es,se=onde('B2','olha'),onde('B2','espirais'),onde('B2','sementes'); V(ol-.1,max(.6,es-ol),260,1300,.45,-.2,.6); papel(se-.08,.75,-.1)
-for k in range(8): caneta(se-.05+k*.09,.42,.55,-.4+.1*k,.4-.1*k,2); por(seco,se+k*.09,sino((69,72,74,77,81,84,86,89)[k],1.3,.13+.012*k),1,-.5+.14*k)
-rasgo(G['r6'],.44,1.1); papel(ini('B3')+.02,.7,-.3,.8); di=onde('B3','divide'); pt=onde('B3','ponto')
-i=0; q=di
-while q<pt+.05: por(fxs,q,chave()*.55,1,.25); caneta(q+.02,.07,.6,.25,.25,1); q+=.2; i+=1
-co=pt+.12; por(fxs,co,camera()*.9,1,.2); papel(co+.02,1.0,.2); por(sub,co,L_(bumbo(.6)),.7)
-ma,me=onde('B3','maior'),onde('B3','menor'); caneta(ma-.35,.38,.9,-.5,.1,2); letras(ma-.02,.5,10,.8,-.4); caneta(me-.35,.38,.9,.2,.6,2); letras(me-.02,.42,6,.8,.3); papel(ma-.10,.7,.2)
-rasgo(G['r7'],.44,1.1,.6,-.6); papel(ini('C1')+.27,.95)
-for p_,n in (('aluguel',7),('luz',3),('fatura',6),('sua',3)): letras(onde('C2',p_)-.03,.05*n+.08,n,.8,-.4 if p_!='sua' else .5)
-dn=onde('C2','dono'); caneta(dn-.5,.5,.8,-.6,.1,2); letras(dn-.2,.36,9,.7,-.2); ou=onde('C2','outra'); V(ou-.1,.55,500,2000,.4,.5,.5); ni=onde('C2','ningu'); papel(ni-.03,.9,-.1); q=ni; i=0
-while q<G['r8']-.1: por(fxs,q,pop((470,390,520)[i%3],.42),1,(.3,-.1,.5)[i%3]); q+=1/4.2; i+=1
-mergulho(G['r8'],1.0); vi=onde('C3','vírgula'); V(G['r8']+.40,max(.4,vi-G['r8']-.45),1800,420,.5,0,.8)
-por(fxr,vi,batida(.85,1.8)); por(bat,vi,bumbo(1)); papel(vi,1.0); por(fxs,vi+.02,pop(620,.9)); por(fxs,vi+.09,pop(780,.7)); por(seco,vi+.02,sino(77,2.4,.7)); por(seco,vi+.14,sino(84,2.4,.45),1,.2)
-for q in (vi+.75,ini('C4')-.12,W['C4']['w'][-1][1]+.55): por(fxs,q+.05,tique(.8,1500))
-V(TF-.5,.55,400,2400,.8,0,.75)
-# ---------- música: pizzicato curioso no começo, ganha chão quando chega no salário e abre na vírgula
-MU=[(0,'F',[53,57,60,64,69]),(G['r1'],'D',[50,57,60,65,69]),(G['r2'],'Bb',[46,53,57,62,65]),(G['r3'],'C',[48,55,60,64,67]),(G['r4'],'D',[50,57,60,65,69]),(w[nu+1],'Bb',[46,53,58,62,69]),(G['r5'],'F',[53,57,60,64,72]),(ini('B2')+.0,'C',[52,55,60,62,67]),(se,'Bb',[46,53,57,62,65]),(G['r6'],'D',[50,57,60,65,69]),(co,'C',[48,55,60,64,67]),(G['r7'],'F',[53,57,60,64,67]),(ini('C2'),'D',[50,57,60,64,65]),(ou,'Bb',[46,53,57,60,65]),(ni,'G',[43,53,58,62,65]),(G['r8'],'C',[48,55,60,62,67]),(vi,'F',[53,57,60,64,69]),(ini('C4'),'D',[50,57,60,65,69]),(onde('C4','do'),'Bb',[46,53,57,62,65]),(TF-.3,'x',[48,55,60])]
-RZ={'F':41,'C':36,'D':38,'Bb':34,'G':43}
+sn=lambda t,m,v=.4,pn=.1,d=1.9: por(seco,t,sino(m,d,v),1,pn)
+# 1 o desenho
+caneta(.02,1.9,1.0,-.6,.6,2.2); sn(w('A1',7)-.03,81,.42); es=w('A2',3)-.12; papel(es,1.0); sn(w('A2',8)-.03,77,.32,-.2)
+# 2 a soma: um papel por número
+mergulho(G['r1'],.9); TQ=[G['r1']+.55,w('A3',11),w('A3',20),w('A3',24),w('A3',28),w('A3',30)]
+for i,(t,m) in enumerate(zip(TQ,(65,69,72,77,81,84))): papel(t-.05,.8,(-.25,.25)[i%2]); sn(t-.03,m,.26+.03*i,(-.3,.3)[i%2]); caneta(t+.15,.7,.55,-.3,.3,2)
+for a,b in ((17,20),(21,24),(25,28),(29,30)): letras(w('A3',a)-.06,max(.4,w('A3',b)-w('A3',a)),5,.6,-.1); caneta(w('A3',b)-.04,.2,.9,.2,.2,5)
+# 3 o nome
+rasgo(G['r2'],.70,1.0); papel(G['r2']+.42,.95); lo=w('A4',7); letras(lo-.04,1.1,14,.8,-.1); sn(lo-.02,77,.34)
+# 4 a divisão
+rasgo(G['r3'],.70,1.0,.7,-.5); a=G['r3']+.7; letras(a,.75,5,.7,-.2); letras(a+.55,.75,8,.7,.1); di=w('A5',6)
+for i,t in enumerate((di+.15,w('A5',10)-.05,w('A5',13)-.05,w('A5',15),w('A5',18)-.05)): papel(t,.7,(-.2,.2)[i%2]); sn(t+.02,(69,65,68,66,67)[i]+5,.24,(.25,-.25)[i%2],1.3)
+n1,nv,ns_=w('A5',20),w('A5',21),w('A5',22); V(n1-.75,.5,2200,600,.4,.2,-.8); papel(n1-.42,1.0); caneta(n1-.05,.25,1.0); por(fxs,nv-.03,pop(560,.9)); sn(nv-.03,77,.5); letras(ns_-.05,max(.6,w('A5',24)+.35-ns_),7,.8,.1)
+ou=w('A5',32); sn(ou-.02,84,.44); sn(ou-.02,89,.24,-.1); [caneta(w('A5',30)-.1+i*.06,.06,.8,(-.6,.6)[i%2],0,1) for i in range(6)]
+# 5 o girassol
+mergulho(G['r4'],.9); letras(G['r4']+.45,.8,5,.8); ol=w('B1',8)-.12; papel(ol,1.1); por(fxr,ol,batida(.35,1.0)); sn(ol+.05,81,.4); [caneta(ol+.35+i*.06,.06,.8,(-.6,.6)[i%2],0,1) for i in range(6)]
+V(ini('B2')-.2,1.6,240,900,.35,-.1,.4); papel(w('B2',3)-.35,.7,-.1); caneta(w('B2',8)-.25,.9,.9,-.5,.5,2)
+# 6 a fila, o vazio, o giro
+mergulho(G['r5'],.85); caneta(G['r5']+.35,1.0,.8,-.5,.5,2); f0,f1=w('B3',3)-.1,w('B3',9)+.35
+for i in range(8): por(fxs,f0+(f1-f0)*i/8,pop(300,.42),1,i*.06)
+so=w('B3',11); [caneta(so-.1+i*.14,.3,.5,-.5+.1*i,-.2+.1*i,3) for i in range(8)]; letras(so+.35,.4,5,.8,-.2); letras(so+.75,.4,5,.8,.1); por(sub,so+.35,L_(baixo(31,1.0,.6)),.6)
+TS=[w('B4',3),w('B4',8),w('B4',9)+.25,w('B4',12),w('B4',14)+.1,w('B4',16)+.1]; g0,g1=w('B4',18),w('B5',14)
+for i,t in enumerate(TS):
+    por(fxs,t,pop(430+30*i,.8),1,(-.25,.25)[i%2]); sn(t,(65,69,72,74,77,81)[i],.30,(-.3,.3)[i%2],1.5)
+    if i: caneta(t-.45,.45,.75,-.3,.3,2)
+nn=30
+for i in range(nn): k=i/nn; por(fxs,g0+(g1-g0)*k,pop(420+260*k+90*rng.random(),.16+.05*rng.random()),1,rng.random()*1.2-.6)
+for i in range(16): sn(g0+(g1-g0)*i/16,(65,69,72,77,81,77,72,69)[i%8]+(12 if i>7 else 0),.09+.008*i,(-.5,.5)[i%2],1.0)
+se,ep=w('B5',19),w('B5',21)
+for k in range(7): caneta(se+k*.09,.8,.5,-.4+.1*k,.4-.1*k,2); sn(se+k*.13,(69,72,74,77,81,84,89)[k],.20+.02*k,-.5+.15*k,1.6)
+papel(ep-.15,1.1); por(fxr,ep-.15,batida(.45,1.4)); V(ep-.15,1.2,900,300,.4,-.2,.3)
+# 7 a linha
+rasgo(G['r6'],.76,1.0); im=w('C1',3); papel(im-.03,.6,-.4,.7); V(im-.05,1.1,300,900,.3,-.6,.9); di,co=w('C2',1),w('C2',5)+.12; q=di
+while q<co-.05: por(fxs,q,chave()*.5,1,.25); caneta(q+.02,.09,.5,.25,.25,1); q+=.26
+por(fxs,co,camera()*.8,1,.2); papel(co+.02,1.0,.2); por(sub,co,L_(bumbo(.6)),.7)
+for t,n,pn in ((w('C2',7),10,-.4),(w('C2',10),6,.4)): caneta(t-.4,.55,.8,pn-.3,pn+.2,2); letras(t-.1,.55,n,.7,pn)
+papel(w('C3',2)-.12,.9); sn(w('C3',3),77,.36); it,m1,m3,fi=w('C3',7),w('C3',12),w('C3',22),w('C3',27)
+caneta(it-.25,.65,.8,-.6,.6,2); letras(it-.05,.7,13,.6,0); letras(m1-.05,.8,14,.6,.1); letras(m3-.35,.8,14,.6,-.3); sn(m1,72,.24,.2); sn(m3-.3,72,.24,-.2); caneta(fi-.25,.75,1.0,-.2,.4,2); sn(fi,84,.46); sn(fi,89,.24,-.1)
+# 8 o salário
+rasgo(G['r7'],.74,1.0,.6,-.6); papel(G['r7']+.62,.9)
+for i,n,pn in ((5,7,-.5),(6,3,-.3),(7,6,-.1),(12,3,.5)): letras(w('D2',i)-.04,.06*n+.12,n,.75,pn)
+dn=w('D2',4); caneta(dn-.6,.6,.8,-.6,.1,2); letras(dn-.4,.7,9,.6,-.2); V(w('D2',9)-.1,.7,500,1700,.35,.5,.5); sn(w('D2',12),81,.36,.4)
+ni,ae,ga,ja=w('D3',2),w('D3',9),w('D3',12),w('D3',15); papel(ni-.05,.8,-.1); q=ni; i=0
+while q<ae-.15: por(fxs,q,pop((470,390,520)[i%3],.34),1,(.3,-.1,.5)[i%3]); q+=1/2.6; i+=1
+papel(ae-.05,.8,.1); V(ga-.1,max(.7,ja-ga),1600,300,.45,.5,-.3); caneta(ja-.15,.65,1.0,-.2,.2,2); letras(ja+.1,.4,4,.9,.4); por(seco,ja+.1,sino(68,1.2,.3),1,.3); por(sub,ja,L_(baixo(31,1.0,.7)),.6)
+# 9 a vírgula
+mergulho(G['r8'],.9); vi=w('E1',7); V(w('E1',5)-.1,max(.4,vi-w('E1',5)),1800,420,.5,0,.8)
+por(fxr,vi,batida(.8,1.8)); por(bat,vi,bumbo(1)); papel(vi,1.0); por(fxs,vi+.02,pop(620,.9)); por(fxs,vi+.09,pop(780,.7)); sn(vi+.02,77,.66); sn(vi+.14,84,.42,.2,2.4)
+for q in (vi+.95,w('E1',10)-.15,ini('E2')-.12,w('E2',13)+.7): por(fxs,q+.05,tique(.7,1500))
+qe=w('E3',7); papel(qe-.12,1.0,.15); sn(qe,81,.36); sn(w('E3',11),84,.34,.25); me,re,ce=w('E1',10),w('E1',15),w('E1',17); letras(me-.05,.45,3,.9,-.2); por(fxs,me+.35,pop(560,.7)); letras(me+.45,.4,3,.9,.3); caneta(re-.25,.35,.7,-.4,-.1,2); letras(re-.08,.4,5,.7,-.3); caneta(ce-.25,.35,.7,.1,.5,2); letras(ce-.08,.55,8,.7,.3)
+V(TF-.6,.62,400,2400,.7,0,.75)
+# ---------- música: pizzicato calmo e curioso, ganha chão no salário e abre na vírgula
+AC={'F':[53,57,60,64,69],'D':[50,57,60,65,69],'Bb':[46,53,57,62,65],'C':[48,55,60,62,67],'G':[43,53,58,62,65]}
+PASSA=[(0,G['r1'],'F D'),(G['r1'],G['r2'],'D Bb F C'),(G['r2'],G['r3'],'Bb'),(G['r3'],G['r4'],'D Bb F C'),(G['r4'],G['r5'],'F C'),(G['r5'],ini('B4')-.25,'D G'),(ini('B4')-.25,w('B5',19),'Bb F C D'),(w('B5',19),G['r6'],'F C'),(G['r6'],G['r7'],'D Bb F C'),(G['r7'],ini('D3')-.2,'F D Bb'),(ini('D3')-.2,G['r8'],'G D'),(G['r8'],vi,'C'),(vi,ini('E2')-.1,'F D'),(ini('E2')-.1,ini('E3')-.15,'Bb'),(ini('E3')-.15,TF-.3,'D C')]
+MU=[]
+for a,b,cs in PASSA:
+    cs=cs.split(); n=max(1,round((b-a)/4.0)); MU+=[(a+(b-a)*i/n,cs[i%len(cs)],AC[cs[i%len(cs)]]) for i in range(n)]
+MU.append((TF-.3,'x',[48,55,60])); RZ={'F':41,'C':36,'D':38,'Bb':34,'G':43}
 ac=lambda t:[a for a in MU if t>=a[0]-.03][-1]
+gg=w('B4',18)
 def forca(t):
     if t<.5: return 0
+    if t<G['r1']: return .36
     if t<G['r3']: return .42
-    if t<G['r5']: return .55
-    if t<G['r6']: return .45
-    if t<G['r7']: return .55
-    if t<ni: return .66
-    if t<vi: return .40
-    if t<TF-.35: return .85
+    if t<G['r4']: return .50
+    if t<G['r5']: return .42
+    if t<gg: return .34
+    if t<G['r6']: return .56
+    if t<G['r7']: return .42
+    if t<ini('D3')-.2: return .58
+    if t<vi: return .34
+    if t<TF-.35: return .72
     return 0
 for (t,n,ns),e in zip(MU[:-1],[a[0] for a in MU[1:]]): por(amb,t-.06,pad(ns[1:],e-t+.1,.72+.35*forca(t+.01),a=.12 if t in(vi,) else .32),1.0)
 PAD=[0,2,4,1,3,2,4,3]; PV=[1,.5,.8,.45,.9,.5,.75,.6]
 for i in range(4,int((TF-.35)/.125)):
     t=i*.125; F=forca(t); n8=i%4; ns=ac(t)[2]; ns=ns[1:]+[ns[1]+12]
-    if (F<=.45 and n8 in(1,)) or (F<.6 and n8==3 and i%8!=7): continue
+    if (F<=.45 and (n8 in(1,3) or i%16==14)) or (F<.6 and n8==3 and i%8!=7): continue
     por(seco,t+(.008 if i%2 else 0),pluck(ns[PAD[i%8]%len(ns)]+12,.7,PV[i%8]*(.40+.36*F),.78+.28*F),1,(-.45 if i%2 else .45)*(.6+.4*F))
     if F>.5: por(bat,t,chim([.42,.18,.85,.22][i%4]*(.4+.4*F)),.75)
     if i%8==4 and F<.8: por(bat,t,caixinha(.55),.9,.2)
@@ -102,4 +129,4 @@ for k,w_ in W.items():
     if not os.path.exists(p): continue
     if voz is None: voz=np.zeros(N)
     x,_=sf.read(p); x=x.mean(1) if x.ndim>1 else x; at=np.sqrt(cvv(x**2,np.ones(2400)/2400,'same')); r=np.sqrt(np.mean(x[at>at.max()*.15]**2)); x=x*(10**(-17.5/20)/r); i=int(w_['t']*SR); j=min(N,i+len(x)); voz[i:j]+=x[:j-i]
-fecha('som/som.wav',voz=voz,alvo=-18.5,efx=.72,fade=1.0,bombo=[b for b in bo]+[B,B+1,B+2])
+fecha('som/som.wav',voz=voz,alvo=-19.5,efx=.72,fade=1.0,bombo=[b for b in bo]+[B,B+1,B+2])

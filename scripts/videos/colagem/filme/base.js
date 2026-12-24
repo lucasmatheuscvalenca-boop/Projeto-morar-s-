@@ -21,8 +21,8 @@ const cam=(c,f)=>{g.save();g.translate(540,960);g.rotate((c.r||0)*Math.PI/180);g
 const sombra=(f=1)=>{g.shadowColor='rgba(0,0,0,.42)';g.shadowBlur=16*f;g.shadowOffsetX=7*f;g.shadowOffsetY=13*f};
 const solto=()=>{g.shadowColor='transparent'};
 // recorte: entra com um pulo de papel (cresce, passa, volta) e depois respira
-const PULO=[[0,0],[.55,-9],[1.10,5],[.965,-3],[1.02,1.5],[1,0]];
-const pulo=(t,t0)=>{const i=Math.floor((t-t0)*PASSO+1e-6);return i<0?null:{s:PULO[Math.min(i+1,5)][0],r:PULO[Math.min(i+1,5)][1]}};
+const PULO=[[0,0],[.40,-7],[.76,-3.5],[1.0,1],[1.05,2.4],[1.025,1.2],[.99,-.7],[1,0]];
+const pulo=(t,t0)=>{const i=Math.floor((t-t0)*PASSO+1e-6);return i<0?null:{s:PULO[Math.min(i+1,7)][0],r:PULO[Math.min(i+1,7)][1]}};
 const foto=(n,cx,cy,w,o={})=>{const i=IM[n];if(!i)return;const h=w*i.height/i.width,s=(o.s??1);if(s<=0)return;g.save();g.translate(cx,cy);g.rotate(((o.r||0)+(o.vivo===0?0:respira(n.length+Math.round(w),.45)))*Math.PI/180);g.scale(s*(o.vira||1),s);if(o.a!==undefined)g.globalAlpha=o.a;sombra(1.1);g.drawImage(i,-w*(o.ax??.5),-h*(o.ay??.5),w,h);g.restore()};
 const rasgo=(w,h,k,sd,pas=15)=>{const r=semente(sd),p=[],e=(x1,y1,x2,y2)=>{const n=Math.max(2,Math.round(Math.hypot(x2-x1,y2-y1)/pas));for(let i=0;i<n;i++)p.push([x1+(x2-x1)*i/n+(r()-.5)*k,y1+(y2-y1)*i/n+(r()-.5)*k])};e(0,0,w,0);e(w,0,w,h);e(w,h,0,h);e(0,h,0,0);return p};
 const poli=(p,f=true)=>{g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));if(f)g.closePath()};
@@ -39,7 +39,7 @@ const escreve=(f,x,y,tx,s,cor,al='left')=>{g.font=FT[f](s);g.letterSpacing=(s*LS
 // letra à mão, revelada da esquerda para a direita como quem escreve
 const mao=(x,y,tx,s,cor,k,al='left')=>{if(k<=0)return;const w=mede('M',s,tx),x0=al==='center'?x-w/2:x;g.save();g.beginPath();g.rect(x0-20,y-s*1.1,(w+40)*k,s*1.6);g.clip();g.translate(respira(tx.length,1),respira(tx.length+9,1));escreve('M',x0,y,tx,s,cor);g.restore()};
 // título: cada palavra aparece parada no lugar, focando, na hora em que é falada
-const titulo=(t,ls,sai)=>{const z=sai===undefined?0:P(t,sai,sai+.2);if(z>=1)return;let ult=0;ls.forEach(l=>{const[f,x,y,tx,s,cor,ts]=l;let cx=x??ult+s*.02;const ps=tx.split(' ');ps.forEach((p,i)=>{const t0=Array.isArray(ts)?ts[Math.min(i,ts.length-1)]:ts+i*.1,k=P(t,t0-.08,t0+.26,E.o3);if(k>0){g.save();g.globalAlpha=Math.min(1,k*1.15)*(1-z);const b=(1-k)*14+z*10;if(b>.4)g.filter=`blur(${b.toFixed(1)}px)`;escreve(f,cx,y,p,s,cor);g.restore()}cx+=mede(f,s,p+' ')});ult=cx})};
+const titulo=(t,ls,sai)=>{const z=sai===undefined?0:P(t,sai,sai+.32);if(z>=1)return;let ult=0;ls.forEach(l=>{let[f,x,y,tx,s,cor,ts]=l;let cx=x??ult+s*.02;const cabe=984-cx,larg=mede(f,s,tx);if(larg>cabe){const n=s*cabe/larg;y-=(s-n)*.42;s=n}const ps=tx.split(' ');ps.forEach((p,i)=>{const t0=Array.isArray(ts)?ts[Math.min(i,ts.length-1)]:ts+i*.1,k=P(t,t0-.10,t0+.38,E.o3);if(k>0){g.save();g.globalAlpha=Math.min(1,k*1.15)*(1-z);const b=(1-k)*14+z*10;if(b>.4)g.filter=`blur(${b.toFixed(1)}px)`;escreve(f,cx,y,p,s,cor);g.restore()}cx+=mede(f,s,p+' ')});ult=cx})};
 const PV=()=>new Path2D(VG);
 // a vírgula da marca em papel recortado; olho: para onde olha (-1..1), pisca 0..1
 const virgula=(cx,cy,s,o={})=>{if(s<=0)return;g.save();g.translate(cx,cy);g.rotate((o.r||0)*Math.PI/180);g.scale(s,s);g.translate(-50.8,-50);const p=PV();if((o.borda??5)>0){sombra();g.fillStyle=g.strokeStyle='#F4F1EA';g.lineWidth=o.borda??5;g.lineJoin='round';g.stroke(p);solto();g.fill(p)}const a=g.createLinearGradient(24,10,70,96);a.addColorStop(0,'#A6F5E4');a.addColorStop(.42,'#3CCFB8');a.addColorStop(1,'#2C78CF');g.fillStyle=a;g.fill(p);const e=o.olho??1;if(e>0){g.fillStyle='#0A0B0D';const h=19*e,dx=(o.dx||0)*4;[36.5,56.5].forEach(x=>{g.beginPath();g.roundRect(x+dx,42.5-h/2,8.6,h,Math.min(4.3,h/2));g.fill()})}g.restore()};

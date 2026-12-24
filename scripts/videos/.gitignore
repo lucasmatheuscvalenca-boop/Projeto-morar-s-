@@ -11,3 +11,4 @@ lasca/
 *.webp
 *.jpg
 __pycache__/
+!colagem/arte/r/*.webp

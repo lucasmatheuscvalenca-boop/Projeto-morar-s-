@@ -1,0 +1,22 @@
+A1|Você já ouviu falar na fórmula de Fibonacci?
+A2|Mesmo que não, esse desenho você já deve ter visto.
+A3|Ele nasce de uma conta bem simples: cada número é a soma dos dois que vieram antes. Um mais um, dois. Um mais dois, três. Dois mais três, cinco. E assim vai, sem parar.
+A4|O nome vem de um matemático italiano: Leonardo Fibonacci.
+A5|E aqui vem a parte curiosa. Divide um número pelo anterior, e o resultado chega cada vez mais perto de um vírgula seiscentos e dezoito. É o que chamam de número de ouro.
+B1|E o que ele tem de tão especial? Olha o girassol.
+B2|Ele precisa encaixar centenas de sementes no mesmo círculo, sem deixar buraco.
+B3|Se cada semente nascesse na mesma direção, elas fariam fila, e o resto ficaria vazio.
+B4|Então, a cada semente nova, ele dá um giro. Sempre do mesmo tamanho. E esse tamanho vem do número de ouro.
+B5|Por isso, uma nunca fica atrás da outra. Cada semente cai no espaço que sobrou. E é daí que aparecem as espirais.
+C1|Pra entender melhor, imagina uma linha.
+C2|Agora divide ela em duas partes: uma maior e uma menor.
+C3|Existe um ponto certo, em que a linha inteira combina com a parte maior do mesmo jeito que a maior combina com a menor. Esse é o ponto de ouro.
+D1|Agora, imagina que essa linha é o seu salário.
+D2|Uma parte já tem dono: aluguel, luz, fatura. A outra parte é sua.
+D3|Só que ninguém te mostra onde fica essa divisão. E aí, você gasta o que já tinha dono.
+E1|Por isso, o Meu Banqueiro colocou uma vírgula bem ali. A mesma que separa os reais dos centavos.
+E2|De um lado, o que já tem dono. Do outro, o que é seu.
+E3|É isso que ele te mostra todo dia: quanto ainda dá pra gastar.
+F1|No dinheiro, o número de ouro é o seu.
+F2|Meu Banqueiro.
+V1|Você ficou sete segundos vendo dois lápis. É o tempo que leva pra anotar os seus gastos do dia inteiro.

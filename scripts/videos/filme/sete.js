@@ -11,7 +11,7 @@ const T7=7,TS=13.34; // legenda começa; lápis se separam
 const folga=t=>t<T7?L(330,6,1-Math.pow(1-cl(t/T7),1.75)):t<TS?L(6,-4.5,P(t,T7,TS,E.l)):-4.5+1300*P(t,TS,TS+.42,E.ic);
 // uma frase curta de cada lado, no compasso da fala (VZ = as palavras do narrador; sem elas, tempos de guia)
 const VZ=(W.V?W.V.w:[]).map(x=>x[1]),pt=(i,g)=>VZ.length?VZ[i]-.12:g;
-const PARES=[['Você ficou','7 segundos',pt(0,7.05),pt(2,7.60)],['vendo','dois lápis.',pt(4,8.52),pt(5,8.92)],['É o tempo','que leva',pt(7,9.95),pt(10,10.42)],['pra anotar','seus gastos',pt(12,11.12),pt(14,11.60)],['do dia','inteiro.',pt(16,12.34),pt(18,12.74)]];
+const PARES=[['Você ficou','7 segundos',pt(0,7.05),pt(2,7.60)],['vendo','dois lápis.',pt(4,8.52),pt(5,8.92)],['É o tempo','que leva',pt(7,9.95),pt(10,10.42)],['pra anotar','seus gastos',pt(12,11.12),pt(14,11.60)],['do dia','inteiro.',pt(17,12.34),pt(19,12.74)]];
 const legL=(p,a,b)=>[onda(p,[a],{x:0,w:452,al:'right',y:918,fs:76,fw:200,st:'line-height:1.2;'}),onda(p,[b],{x:628,w:452,al:'left',y:918,fs:76,fw:600,st:'line-height:1.2;letter-spacing:-.04em;'})];
 cena(0,14.2,`<div class="f" style="background:#030606"></div><canvas class="f cv" width="1080" height="1920"></canvas>`,o=>{const g=o.q('.cv').getContext('2d');const TX=PARES.map(p=>legL(o.el,p[0],p[1]));
  return t=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#030606';g.fillRect(0,0,1080,1920);
