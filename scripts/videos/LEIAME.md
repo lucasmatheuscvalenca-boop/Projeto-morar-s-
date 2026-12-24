@@ -37,7 +37,7 @@ Estilo aprovado em 24/12 ("achei linda essas artes"): recorte em preto e branco 
 - **Imagens antigas**: gravura do Fibonacci (1850) e A Grande Onda (Hokusai, por volta de 1831), as duas em domínio público, baixadas do Wikimedia Commons. Recortes prontos em `arte/r/`.
 - **Tempos**: `roteiro.txt` tem as falas e `filme/tempos.py` dá o respiro entre elas. Sem voz, usa tempos de guia; com `filme/voz.json` (feito por `../narrador/encaixa.py`), o filme e o som se acertam sozinhos.
 - **Conferir antes de fazer o filme**: `filme/confere-legendas.cjs` acusa legenda que entra antes de a anterior sumir ou que fica menos de meio segundo inteira. Só siga com 0 problemas.
-- **Fazer**: `filme/tempos.py`, depois `filme/tudo.sh` (imagem em 4 partes e som) e `filme/junta.sh saida.mp4`. O fecho usa os quadros do filme da vírgula enchendo, em `filme/fecho/001.jpg` a `201.jpg`. O servidor espera a pasta com o nome `ouro` ao lado de `fontes` (Geist, Playfair Display itálica e Caveat Brush, do npm `@fontsource`), e `som/base.py` é o mesmo da pasta `som/` de cima.
+- **Fazer**: `filme/tempos.py`, depois `filme/tudo.sh` (imagem em 4 partes e som) e `filme/junta.sh saida.mp4`. Para trocar só um trecho sem refazer tudo: `filme/remenda.sh`. O fecho usa os quadros do filme da vírgula enchendo, em `filme/fecho/001.jpg` a `201.jpg`. O servidor espera a pasta com o nome `ouro` ao lado de `fontes` (Geist, Playfair Display itálica e Caveat Brush, do npm `@fontsource`), e `som/base.py` é o mesmo da pasta `som/` de cima.
 
 ## Narração na voz do Lucas, de graça (`narrador/`)
 
