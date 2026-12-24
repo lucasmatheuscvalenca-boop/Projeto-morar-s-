@@ -477,7 +477,7 @@ dialog.folha::backdrop { background: var(--backdrop); }
   padding: 8px max(16px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   display: grid; gap: 14px; max-height: 94dvh; overflow-y: auto; overscroll-behavior: contain;
 }
-.folha .input { background: var(--sheet-field); }
+.folha .input { background-color: var(--sheet-field); }
 .folha .a-tbl, .folha .list { background: var(--sheet-field); }
 .folha-grab { width: 36px; height: 5px; border-radius: 3px; background: var(--ring); justify-self: center; }
 .folha-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -925,6 +925,9 @@ dialog.folha .a-tbl, dialog.folha .list { background: var(--sheet-field); border
 dialog.folha .a-tr, dialog.folha .a-tr.h { padding-left: 14px; padding-right: 14px; }
 dialog.folha .a-tr ~ .a-tr::before { left: 14px; }
 dialog.folha .card, dialog.folha .a-box { background: var(--sheet-field); border-radius: 10px; padding: 12px 14px; }
+/* dentro de um cartão da folha, o campo tinha a mesma cor do cartão e sumia: fica um tom acima, no claro e no escuro */
+dialog.folha .fields > .field { align-content: end; }
+dialog.folha :is(.card, .a-box, .list) .input { background-color: color-mix(in srgb, var(--text) 7%, var(--sheet-field)); }
 
 /* Ajustes: cada item uma linha que abre no lugar */
 .blocos { border-top: 0.5px solid var(--sep); border-bottom: 0.5px solid var(--sep); }

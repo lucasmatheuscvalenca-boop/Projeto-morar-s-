@@ -18,6 +18,7 @@ import { getComputed } from "@/lib/repo";
 import { readDocDe, ADMIN, listarUsuarios, usuarioAtual } from "@/lib/store";
 import { THEMES, themeById } from "@/lib/themes";
 import { MinhaSenhaForm, SairDosOutrosForm, WhatsappPessoaForm } from "./forms";
+import { SENHA_MIN_ADMIN, senhaDoAdminCurta } from "@/lib/usuarios";
 import { datasDoCartaoEstranhas, diasFechaVence, listaCartoes } from "@/lib/finance";
 import { IconCheck } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
@@ -100,7 +101,8 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   const abertura = doc.lembretes.semResumo ? "off" : `${String(doc.lembretes.abertura?.h ?? 8).padStart(2, "0")}:${String(doc.lembretes.abertura?.m ?? 0).padStart(2, "0")}`;
   // quantas linhas cada grupo tem: no computador a altura de cada quadro acompanha
   const pessoa = !admin && Boolean(eu);
-  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin || meuCupom ? 1 : 0), avisos: 4, dinheiro: 5 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
+  const senhaCurta = admin && (await senhaDoAdminCurta());
+  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin ? 2 : meuCupom ? 1 : 0), avisos: 4, dinheiro: 5 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
   const emCasa = await temCasa();
   const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
 
@@ -137,6 +139,14 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           ))}
         </div>
               </LinhaAjuste>
+              {admin && (
+              <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha senha" desc="A senha de entrar no app" estado={senhaCurta ? "é curta, troque" : "protegida"}>
+          <div className="card stack small">
+            <div className="muted">Use 12 letras ou mais. Três palavras que só você juntaria já{"\u00a0"}servem.</div>
+            <MinhaSenhaForm minimo={SENHA_MIN_ADMIN} />
+          </div>
+              </LinhaAjuste>
+              )}
               {!admin && eu && (
               <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha conta" desc="A sua senha e o seu acesso" estado={eu.acesso ? resumoDoAcesso(eu, hojeISO) : eu.login}>
           <div className="card stack small">

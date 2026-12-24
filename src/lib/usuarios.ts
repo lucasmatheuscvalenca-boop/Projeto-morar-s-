@@ -2,6 +2,7 @@
 // O administrador cria, desativa, redefine a senha ou apaga, mas não vê os dados de ninguém.
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { marcaDaSenhaDaVercel, passwordOk } from "./auth";
 import { MSG_SENHA_FRACA, senhaFraca } from "./senhaFraca";
 import { ADMIN, apagarDadosDe, listarUsuarios, mutateDe, readDocDe, type Usuario } from "./store";
 
@@ -20,6 +21,38 @@ export async function confereSenha(senha: string, reg: { salt: string; hash: str
   const esperado = Buffer.from(reg.hash, "base64");
   const calc = await scrypt(senha, Buffer.from(reg.salt, "base64"), esperado.length);
   return calc.length === esperado.length && timingSafeEqual(calc, esperado);
+}
+
+/** Quem administra vê os dados de todo mundo: a senha dele é maior que a das outras pessoas. */
+export const SENHA_MIN_ADMIN = 12;
+
+/** A senha escolhida em Ajustes, se ainda vale (trocar a da Vercel cancela ela). */
+async function senhaEscolhidaPeloAdmin() {
+  const s = (await readDocDe(ADMIN)).adminSenha;
+  return s && s.marca === (await marcaDaSenhaDaVercel()) ? s : null;
+}
+
+/** Quem administra acertou a senha? */
+export async function senhaDoAdminConfere(senha: string): Promise<boolean> {
+  // sem a senha da Vercel não existe entrada (é o que o resto do app já exige)
+  if (!process.env.APP_PASSWORD) return false;
+  const escolhida = await senhaEscolhidaPeloAdmin();
+  return escolhida ? confereSenha(senha, escolhida) : passwordOk(senha);
+}
+
+/** A senha de quem administra ainda é a curta que veio da Vercel? */
+export async function senhaDoAdminCurta(): Promise<boolean> {
+  return (process.env.APP_PASSWORD ?? "").length < SENHA_MIN_ADMIN && !(await senhaEscolhidaPeloAdmin());
+}
+
+/** Troca a senha de quem administra; os outros aparelhos dele saem. Devolve a versão nova das sessões. */
+export async function definirSenhaDoAdmin(senha: string): Promise<number | null> {
+  if (senha.length < SENHA_MIN_ADMIN) return null;
+  const nova = { ...(await hashSenha(senha)), marca: await marcaDaSenhaDaVercel() };
+  return mutateDe(ADMIN, (d) => {
+    d.adminSenha = nova;
+    return (d.adminVersao = (d.adminVersao ?? 0) + 1);
+  });
 }
 
 export const normalizaLogin = (s: string) => s.slice(0, 80).trim().toLowerCase();

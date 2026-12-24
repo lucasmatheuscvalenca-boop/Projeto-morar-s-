@@ -52,3 +52,30 @@ test("Login: 30 chutes no mesmo instante, cada um de um aparelho, não passam do
   assert.equal(vistos.filter((n) => n <= L.MAX_ERROS_CONTA).length, L.MAX_ERROS_CONTA);
   assert.ok((await L.checarBloqueio("conta:juntos")).erro);
 });
+
+test("Senha de quem administra: a escolhida em Ajustes vale no lugar da Vercel, e trocar a da Vercel é a saída de quem esqueceu", async () => {
+  const U = await import("../src/lib/usuarios");
+  const S = await import("../src/lib/store");
+  assert.equal(await U.senhaDoAdminConfere("senha-do-admin"), true, "sem troca, vale a da Vercel");
+  assert.equal(await U.definirSenhaDoAdmin("onze-letras"), null, "menos de 12 letras não entra");
+  const antes = await S.versaoDoAdmin(true);
+  const v = await U.definirSenhaDoAdmin("girafa telhado sopa");
+  assert.equal(v, antes + 1, "os outros aparelhos saem");
+  assert.equal(await U.senhaDoAdminConfere("girafa telhado sopa"), true);
+  assert.equal(await U.senhaDoAdminConfere("senha-do-admin"), false, "a antiga deixa de entrar");
+  assert.equal(await U.senhaDoAdminConfere(""), false);
+  const guardada = JSON.stringify((await S.readDocDe(S.ADMIN)).adminSenha);
+  assert.ok(!guardada.includes("girafa"), "a senha nunca fica escrita");
+  assert.equal(await U.senhaDoAdminCurta(), false);
+  // esqueceu a do app: trocar a da Vercel cancela a escolhida
+  process.env.APP_PASSWORD = "outra-na-vercel";
+  assert.equal(await U.senhaDoAdminConfere("girafa telhado sopa"), false);
+  assert.equal(await U.senhaDoAdminConfere("outra-na-vercel"), true);
+  process.env.APP_PASSWORD = "curta";
+  assert.equal(await U.senhaDoAdminCurta(), true);
+  // sem senha nenhuma na Vercel, ninguém entra
+  delete process.env.APP_PASSWORD;
+  assert.equal(await U.senhaDoAdminConfere(""), false);
+  assert.equal(await U.senhaDoAdminConfere("undefined"), false);
+  process.env.APP_PASSWORD = "senha-do-admin";
+});

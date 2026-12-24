@@ -477,6 +477,9 @@ export interface Doc {
   processados?: string[];
   /** versão das sessões do administrador: sobe em "sair de todos os aparelhos" */
   adminVersao?: number;
+  /** A senha que quem administra escolheu em Ajustes (só o resumo dela, como a das outras pessoas). Vale no lugar da que
+   * está na Vercel; trocar a de lá volta a valer a de lá (a saída para quem esqueceu a daqui). */
+  adminSenha?: { salt: string; hash: string; marca: string };
   /** O VR entrou nos ganhos sem a pessoa dizer o valor: o app pede para confirmar (valor, dia e se recebe em dinheiro). */
   confirmarVR?: boolean;
   /** O que o extrato acabou de cadastrar, numerado, para a pessoa conferir na conversa ("sim" ou "tira o 3"). */

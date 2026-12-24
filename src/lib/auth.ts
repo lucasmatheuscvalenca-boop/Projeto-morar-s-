@@ -1,4 +1,4 @@
-// Login: o administrador entra com APP_PASSWORD; as outras pessoas com usuário e senha próprios. Cookie assinado com HMAC.
+// Login: o administrador entra com a senha que escolheu em Ajustes (ou, sem ela, com APP_PASSWORD); as outras pessoas com usuário e senha próprios. Cookie assinado com HMAC.
 // Usa Web Crypto para rodar também no middleware.
 
 export const COOKIE = "cf_sessao";
@@ -66,6 +66,11 @@ export async function passwordOk(input: string): Promise<boolean> {
   let diff = a.length ^ b.length;
   for (let i = 0; i < Math.min(a.length, b.length); i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+/** Marca da senha da Vercel (não dá para voltar dela à senha): se ela mudar lá, a marca muda junto. */
+export async function marcaDaSenhaDaVercel(): Promise<string> {
+  return hmac("marca-da-senha-da-vercel");
 }
 
 // Desafio do Face ID/digital (WebAuthn): fica num cookie curto e assinado, nunca no documento.

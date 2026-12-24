@@ -15,7 +15,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { recordUsage, testKey } from "@/lib/ai";
-import { COOKIE, makeSession, passwordOk } from "@/lib/auth";
+import { COOKIE, makeSession } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import type { Repeticao } from "@/lib/repeticao";
@@ -34,7 +34,7 @@ import {
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
 import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
-import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN } from "@/lib/usuarios";
+import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, definirSenhaDoAdmin, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN, SENHA_MIN_ADMIN, senhaDoAdminConfere } from "@/lib/usuarios";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 import { rodarResumoZap } from "@/lib/resumoZap";
@@ -78,7 +78,7 @@ export async function loginAction(_: { erro?: string } | undefined, f: FormData)
   const maxDaSenha = chaveConta ? MAX_ERROS_CONTA : MAX_GERAL;
   if ((await contarTentativa(chaveDaSenha, Date.now(), maxDaSenha, chaveConta ? JANELA_LOGIN : JANELA_GERAL)) > maxDaSenha) return { erro: MSG_BLOQUEADO };
   const pessoa = usuario ? await entrarComSenha(usuario, str(f, "senha")) : null;
-  const ok = usuario ? Boolean(pessoa) : await passwordOk(str(f, "senha"));
+  const ok = usuario ? Boolean(pessoa) : await senhaDoAdminConfere(str(f, "senha"));
   if (!ok) {
     await esperaDoErro();
     if (falhas >= MAX_ERROS) return { erro: MSG_BLOQUEADO };
@@ -170,7 +170,6 @@ export async function apagarPessoaAction(f: FormData) {
   done();
 }
 
-/** A própria pessoa troca a senha (o administrador usa a senha do app, que fica na Vercel). */
 /** Começar do zero (só a outra pessoa, nos próprios dados): para cadastrar tudo de novo. */
 export async function recomecarAction(f: FormData) {
   if (await souAdmin()) return;
@@ -180,19 +179,20 @@ export async function recomecarAction(f: FormData) {
   redirect("/?conversa=1");
 }
 
+/** Cada um troca a própria senha, sabendo a atual. A de quem administra vale no lugar da que está na Vercel. */
 export async function trocarMinhaSenhaAction(_: Resp, f: FormData): Promise<Resp> {
   const uid = await usuarioAtual();
-  if (uid === ADMIN) return { erro: "A senha do administrador fica na Vercel (APP_PASSWORD)." };
-  const eu = (await listarUsuarios(true)).find((u) => u.id === uid);
-  if (!eu) return { erro: "Entre de novo." };
+  if (uid === BLOQUEADO) return { erro: "Entre de novo." };
+  const eu = uid === ADMIN ? null : (await listarUsuarios(true)).find((u) => u.id === uid);
+  if (uid !== ADMIN && !eu) return { erro: "Entre de novo." };
   // quem acha o aparelho aberto não pode ficar chutando a senha atual
   const chave = `troca:${uid}`;
   if ((await checarBloqueio(chave)).erro || (await contarTentativa(chave)) > MAX_ERROS) return { erro: MSG_BLOQUEADO };
-  if (!(await confereSenha(str(f, "atual"), eu.senha))) return { erro: "A senha atual não confere." };
+  if (!(eu ? await confereSenha(str(f, "atual"), eu.senha) : await senhaDoAdminConfere(str(f, "atual")))) return { erro: "A senha atual não confere." };
   await limparFalhas(chave);
-  if (senhaFraca(str(f, "nova"), eu.nome, eu.whatsapp ?? eu.login)) return { erro: MSG_SENHA_FRACA };
-  const v = await definirSenha(uid, str(f, "nova"));
-  if (v == null) return { erro: `A senha nova precisa ter pelo menos ${SENHA_MIN} caracteres.` };
+  if (senhaFraca(str(f, "nova"), eu?.nome, eu ? (eu.whatsapp ?? eu.login) : undefined)) return { erro: MSG_SENHA_FRACA };
+  const v = eu ? await definirSenha(uid, str(f, "nova")) : await definirSenhaDoAdmin(str(f, "nova"));
+  if (v == null) return { erro: `A senha nova precisa ter pelo menos ${eu ? SENHA_MIN : SENHA_MIN_ADMIN} caracteres.` };
   // continua neste aparelho com a sessão nova; os outros saem
   (await cookies()).set(COOKIE, await makeSession(uid, v), opcoesDaSessao());
   done();

@@ -107,13 +107,13 @@ export function SenhaPessoaForm({ id }: { id: string }) {
   );
 }
 
-export function MinhaSenhaForm() {
+export function MinhaSenhaForm({ minimo = 8 }: { minimo?: number }) {
   const [state, action, pending] = useActionState(trocarMinhaSenhaAction, undefined);
   return (
     <form action={action} className="stack">
       <div className="fields">
         <label className="field full"><span>Senha atual</span><input className="input" name="atual" type="password" autoComplete="current-password" required /></label>
-        <label className="field full"><span>Senha nova</span><input className="input" name="nova" type="password" autoComplete="new-password" minLength={8} required /></label>
+        <label className="field full"><span>Senha nova</span><input className="input" name="nova" type="password" autoComplete="new-password" minLength={minimo} required /></label>
       </div>
       <button className="btn primary" disabled={pending}>{pending ? "Trocando…" : "Trocar minha senha"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
