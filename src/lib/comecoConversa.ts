@@ -260,7 +260,7 @@ export function respostaDoComeco(text: string, d: Doc, hoje: string): RespostaDo
     if (lido && (SIM.test(f) || /^(?:o )?(?:meu )?saldo (?:e|esta|ta) (?:esse|isso|certo)(?: mesmo)?$/.test(f)))
       return { intents: [{ kind: "saldo", valor: lido.total, ...(lido.itens[0].banco ? { bancos: lido.itens.map((x) => ({ nome: nomeBanco(x.banco), valor: x.valor })) } : {}) }] };
     if (lido && (NAO.test(f) || /^(?:o )?(?:meu )?(?:saldo )?(?:ja )?mudou(?: o saldo)?$|^(?:nao|n) (?:e|eh)(?: (?:esse|isso|mais))*$/.test(f)))
-      return { reply: "Sem problema, vale o de agora.", grava: (x) => { x.saldosLidos = (x.saldosLidos ?? []).map((b) => ({ ...b, valor: null })); } };
+      return { reply: "Sem problema, vale o de agora.", grava: (x) => { x.saldosLidos = [...(x.saldosLidos ?? [])].sort((a, b) => (b.valor ?? 0) - (a.valor ?? 0)).map((b) => ({ ...b, valor: null })); } }; // a mesma ordem da lista que a pessoa viu
     // só o número ("250"), ou os bancos sem a palavra saldo ("nubank 250, itau 0"): antes viravam gasto
     const bancos = (d.saldosLidos ?? []).filter((x) => x.banco);
     const so = f.match(/^(?:r\$ ?)?(-?)(?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)(?: reais)?$/);

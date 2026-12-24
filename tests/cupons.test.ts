@@ -279,7 +279,7 @@ describe("nada para quem cuida do app conferir à mão", () => {
     assert.equal(cupomVale(v, "semdoo"), null, "o de quem não está sem limite segue fechado");
     const linha = linhaDaConferencia(await readDocDe(ADMIN), HOJE);
     assert.match(linha, /whatsapp 2026-12: 212 de 1000 \| claude: US\$ 0\.00 de US\$ 20\.00 \(total\)/);
-    assert.match(linha, /cupom dos grupos: 12 usados · sem limite \| presentes sem custo: 3, 1 sem usar$/);
+    assert.match(linha, /cupom dos grupos: 12 usados · sem limite \| presentes sem custo: 3, 1 sem usar \| leituras: nenhuma ainda$/);
     assert.doesNotMatch(linha, /Carla|Bruno|Gente|dogrup|semcus|818/, "nenhum nome, telefone ou código no registro");
     await cupomSemLimite("dogrup", false);
     assert.equal(cupomVale(vendaDe(await readDocDe(ADMIN)), "semcus"), null, "voltou ao limite: o link usado fecha de novo");

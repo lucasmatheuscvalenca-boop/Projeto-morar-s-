@@ -12,6 +12,7 @@ import { aiState, MODELOS, tetoPorPessoa, waConfig } from "@/lib/config";
 import { monthLabel, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { calcularUso } from "@/lib/redis";
+import { resumoDasLeituras } from "@/lib/revisor";
 import { previaFechamento } from "@/lib/resumoZap";
 import { HORAS_BACKUP, HORAS_PARADO, horasParado, horasSemBackup } from "@/lib/saude";
 import { storageName, type Doc, type Usuario } from "@/lib/store";
@@ -19,6 +20,8 @@ import { AUDIOS_POR_MES } from "@/lib/stt";
 import { COTA_GRATIS, enviadasNoMes, LIMITE_AVISOS_MES } from "@/lib/zapAvisos";
 
 const usd = (n: number) => `US$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const tempo = (s: number) => (s < 90 ? `${Math.round(s)} segundos` : `${(s / 60).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} minutos`);
 
 /** O conteúdo da folha de cada linha do quadro "O app". `doc` é o documento de quem cuida do app. */
 export async function conteudoDoApp(doc: Doc, pessoas: Usuario[], base: string): Promise<Record<ItemDoApp["id"] | "apagar-mes", ReactNode>> {
@@ -31,6 +34,7 @@ export async function conteudoDoApp(doc: Doc, pessoas: Usuario[], base: string):
   // o custo de verdade por leitura do Claude (com 5 ou mais, para a média valer)
   const mediaIa = doc.aiUsage.calls >= 5 && doc.aiUsage.totalUsd > 0 ? doc.aiUsage.totalUsd / doc.aiUsage.calls : null;
   const restamIa = mediaIa && ai.limit > ai.gasto ? Math.floor((ai.limit - ai.gasto) / mediaIa / 10) * 10 : null;
+  const leituras = resumoDasLeituras(doc.aiUsage.leituras);
   const semBackup = horasSemBackup(doc);
   const backupOk = !saude.backupFalhou && semBackup != null && semBackup < HORAS_BACKUP;
   const lembretesOk = horasParado(saude.lembretesEm) < HORAS_PARADO;
@@ -110,6 +114,10 @@ export async function conteudoDoApp(doc: Doc, pessoas: Usuario[], base: string):
               Média real: US$ {mediaIa.toLocaleString("pt-BR", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} por leitura (mensagens, fotos e extratos).{restamIa != null ? ` Nesse ritmo, o que falta do limite dá para umas ${restamIa.toLocaleString("pt-BR")} leituras.` : ""}
             </div>
           )}
+        </div>
+        <div className="tiny muted">
+          <b>Documentos:</b> o Opus 5.6 lê, e um revisor (outro Opus 5.6) confere quando a conta não fecha com o saldo do banco, quando o extrato não mostra saldo e quando são muitos meses.
+          {leituras ? ` ${leituras.n === 1 ? "Na última leitura" : `Nas últimas ${leituras.n} leituras`}: em geral ${tempo(leituras.meio)}, a mais demorada ${tempo(leituras.maior)}; o revisor entrou em ${leituras.revisadas} e corrigiu ${leituras.corrigidas}${leituras.comProva ? `; a conta fechou em ${leituras.fechou} de ${leituras.comProva}` : ""}.` : ""}
         </div>
         <AiForm temChave={Boolean(ai.key)} modelo={doc.ai.model} limite={doc.ai.limitUsd} periodo={doc.ai.periodo} teto={tetoPorPessoa(doc)} modelos={MODELOS} />
         {ai.key && !process.env.ANTHROPIC_API_KEY && (

@@ -6,7 +6,7 @@ import { PDFDocument } from "pdf-lib";
 /** Até este número de páginas, o arquivo vai inteiro numa leitura só. */
 export const PAGINAS_DE_UMA_VEZ = 5;
 /** Quantas partes no máximo (o que passar disso fica de fora, e o app diz a partir de que página). */
-export const MAX_PARTES = 14;
+export const MAX_PARTES = 20;
 
 export interface PartePdf {
   base64: string;

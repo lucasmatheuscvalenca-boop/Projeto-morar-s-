@@ -70,6 +70,8 @@ export interface PedacoLido {
   meio: { d: string; v: number }[];
   de: string | null;
   ate: string | null;
+  /** os dias em que um pedaço acaba e o outro começa (o saldo dali pode ser do meio do dia) */
+  emendas?: string[];
 }
 
 const cent = (n: number) => Math.round(n * 100);
@@ -101,6 +103,8 @@ export function juntarPedacos(ps: PedacoLido[]): PedacoLido {
     out.lancs.push(...p.lancs.slice(rep));
     out.banco ||= p.banco;
     out.meio.push(...p.meio);
+    // o saldo no pé de um pedaço pode ser do meio do dia (a página virou): a conferência sabe que ali é uma emenda
+    if (out.final) out.emendas = [...(out.emendas ?? []), out.final.data];
     if (p.final && (!out.final || p.final.data >= out.final.data)) out.final = p.final;
     if (p.ate && (!out.ate || p.ate > out.ate)) out.ate = p.ate;
     if (p.de && (!out.de || p.de < out.de)) out.de = p.de;

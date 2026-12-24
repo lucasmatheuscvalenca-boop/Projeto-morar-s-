@@ -102,6 +102,15 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo
   return { key, model: process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
 }
 
+const LIMITE_DE_50 = "2026-12-limite-claude-50";
+export const faltaSubirLimite = (d: Pick<Doc, "migracoes">): boolean => !d.migracoes?.includes(LIMITE_DE_50);
+/** Uma vez só: o limite geral do Claude sobe para US$ 50 (o Lucas aprovou em 24/12). Nunca abaixa um limite maior. */
+export function subirLimite(d: Pick<Doc, "ai" | "migracoes">): void {
+  if (!faltaSubirLimite(d)) return;
+  (d.migracoes ??= []).push(LIMITE_DE_50);
+  if (d.ai.limitUsd > 0 && d.ai.limitUsd < 50) d.ai.limitUsd = 50;
+}
+
 /** O endereço do app (para links nas respostas): o domínio de produção na Vercel, ou o de sempre. */
 export function urlDoApp(): string {
   const v = process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "https://meubanqueiro.com");

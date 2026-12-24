@@ -2,7 +2,7 @@
 // Sem chave, com o limite de gasto atingido ou se der erro, usa o leitor próprio (parser.ts).
 
 import type { ParcelaRetrato } from "./retrato";
-import { diferencaDoPedaco, juntarPedacos, lerLinha, montarExtrato, type ExtratoMontado, type PedacoLido } from "./extratoLinhas";
+import { lerLinha, montarExtrato, type ExtratoMontado, type PedacoLido } from "./extratoLinhas";
 import { mesesDoArquivo } from "./extrato";
 import { chaveDaLinha, type LinhaDoArquivo, type NomeLido } from "./extratoArquivo";
 import { partirPdf, type PdfAberto } from "./pdfPartes";
@@ -18,6 +18,10 @@ import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
 import { CATEGORIAS } from "./categorias";
 import { ADMIN, comUsuario, mutateDe, usuarioAtual, type Doc } from "./store";
+import {
+  aplicarCorrecoes, aplicarNoConjunto, contaDe, erroDaLeitura, LEITURAS_GUARDADAS, linhasDoConjunto, nomesDoConjunto, paraRevisar, precisaVerConjunto, quemRevisar, revisaoVale,
+  type ParteLida, type RegistroLeitura,
+} from "./revisor";
 import { completarRepeticao, lerRepeticao, primeiroDia } from "./repeticao";
 import { cortar, fold } from "./text";
 
@@ -119,6 +123,11 @@ export const MODELO_LEITURA = "claude-opus-5-6";
 export const MODELO_RESERVA = "claude-sonnet-5-5";
 /** A leitura inteira cabe nos 300 segundos da Vercel, com folga para baixar o arquivo e gravar o resultado. */
 const PRAZO_LEITURA_MS = 260_000;
+/** O revisor devolve só as correções: se passar disso, vale a leitura que já existe. */
+const PRAZO_REVISAO_MS = 75_000;
+const PRAZO_CONJUNTO_MS = 45_000;
+/** Quanto esperar antes de pedir ao Opus de novo quando ele está sobrecarregado (e ele não diz quanto). */
+const ESPERAS_MS = (process.env.ESPERA_CLAUDE_MS ?? "2500,7000").split(",").map(Number);
 /** O tempo da primeira tentativa: um extrato de um mês cheio, lançamento por lançamento, leva mais de um minuto. */
 const PRAZO_PRIMEIRA_MS = 160_000;
 /** O que o app aceita de volta: o formato de agora ou o de antes. */
@@ -154,6 +163,8 @@ const SaidaAnexo = z.object({ acoes: z.array(Acao), extrato: z.array(Extrato), f
 const SaidaTexto = z.object({ extrato: Extrato, fatura: z.array(FaturaAnexo) });
 /** Um pedaço de um extrato grande: só extrato. */
 const SaidaParte = z.object({ extrato: Extrato });
+/** O que o revisor devolve: só as correções, uma por linha de texto. */
+const SaidaRevisao = z.object({ correcoes: z.array(z.string()) });
 /** De que documento é o PDF grande (olhando as duas primeiras páginas). */
 const SaidaTipo = z.object({ tipo: z.enum(["extrato", "fatura", "outro"]) });
 /** Quem é cada nome do arquivo do banco (OFX, CSV, planilha). */
@@ -183,7 +194,7 @@ const Pergunta = z.object({
   corte_por_cento: z.number(),
   fim_de_semana: z.boolean(),
 });
-export const FORMATOS = { Saida, SaidaAnexo, SaidaTexto, SaidaParte, SaidaTipo, SaidaNomes, Extrato, Pergunta };
+export const FORMATOS = { Saida, SaidaAnexo, SaidaTexto, SaidaParte, SaidaTipo, SaidaNomes, SaidaRevisao, Extrato, Pergunta };
 
 /** O que é cada tipo da linha (as mesmas palavras para o PDF e para os nomes do arquivo). */
 const TIPOS_EM_PALAVRAS =
@@ -222,6 +233,28 @@ const COMO_LER_EXTRATO =
   "Nenhum saldo é o limite do cheque especial, nem o que está em investimento, caixinha, cofrinho ou poupança. Só o que está escrito: não calcule. " +
   "Se o extrato não mostra o saldo da conta, saldo_final 0 e saldo_data \"\". Conta sem movimento: meses vazio e só o saldo. " +
   "Neste formato não existe null: o que não aparece é \"\" ou 0.";
+
+/** O revisor recebe o mesmo documento e a leitura numerada (revisor.ts: paraRevisar). */
+const COMO_REVISAR =
+  "Você é o revisor de um app brasileiro de controle financeiro pessoal. O documento é um extrato do banco, e a leitura que já foi feita dele vem numerada. " +
+  "Compare com o documento, linha por linha, e devolva em correcoes SÓ o que está errado, um item de texto para cada correção (lista vazia quando está tudo certo):\n" +
+  "- TROCAR|NÚMERO|AAAA-MM-DD|VALOR|TIPO|CATEGORIA|NOME: a linha existe, mas tem algo errado (escreva a linha inteira, já certa).\n" +
+  "- TIRAR|NÚMERO: a linha não está no documento, entrou duas vezes, ou não é lançamento (saldo, total, agendado).\n" +
+  "- FALTOU|AAAA-MM-DD|VALOR|TIPO|CATEGORIA|NOME: está no documento e não está na leitura.\n" +
+  "- SALDO_INICIAL|AAAA-MM-DD|VALOR, SALDO_FINAL|AAAA-MM-DD|VALOR ou SALDO_NO_MEIO|AAAA-MM-DD|VALOR: um saldo da conta foi lido errado.\n" +
+  "VALOR vai com ponto nos centavos, sem ponto de milhar, negativo quando saiu da conta. Dois lançamentos iguais no mesmo dia podem ser verdadeiros: só tire se o documento mostra um só. " +
+  `TIPO é uma destas palavras: ${TIPOS_EM_PALAVRAS}. CATEGORIA só em compra, conta, assinatura e parcela: ${CATEGORIAS.join(", ")}. NOME é ${COMO_E_O_NOME}. ` +
+  "Comece pelos trechos em que a conta não fecha: ali tem algo faltando, sobrando, com o valor, o sinal ou o dia errado. " +
+  "Só vale o que está escrito no documento: nunca invente um lançamento, um valor nem um saldo para a conta fechar; se não achar a diferença, devolva só aquilo de que tem certeza. " +
+  "Não devolva linha que já está certa, nem troque nome ou categoria por gosto.";
+
+const COMO_REVISAR_O_CONJUNTO =
+  "Você é o revisor de um app brasileiro de controle financeiro pessoal. Um extrato de vários meses já foi lido, e cada nome que apareceu nele vem uma vez só, assim: " +
+  "NÚMERO|ENTROU ou SAIU|TIPO|CATEGORIA|NOME|QUANTAS VEZES|VALORES. Olhe todos juntos e devolva em correcoes SÓ as linhas em que o tipo, a categoria ou o nome está errado, já certas, neste formato: NÚMERO|TIPO|CATEGORIA|NOME (lista vazia quando está tudo certo).\n" +
+  `TIPO é uma destas palavras: ${TIPOS_EM_PALAVRAS}. CATEGORIA só em compra, conta, assinatura e parcela: ${CATEGORIAS.join(", ")}; vazia nos outros.\n` +
+  "Procure o que só dá para ver no conjunto: a mesma pessoa ou o mesmo lugar escrito de dois jeitos (fique com um nome só); o mesmo favorecido com tipos diferentes sem motivo; salário ou aposentadoria que ficou como ganho; " +
+  "conta de todo mês que ficou como compra; dinheiro entre contas da própria pessoa, aplicação, resgate ou pagamento de fatura que ficou como gasto ou ganho; estorno que ficou como ganho. " +
+  "Pessoas diferentes nunca viram o mesmo nome. Na dúvida, deixe como está, e não troque nada por gosto. Datas e valores não mudam aqui. ";
 
 const COMO_LER_FATURA =
   "Uma FATURA DO CARTÃO DE CRÉDITO (tem vencimento, total da fatura ou pagamento mínimo, limite e a lista de compras no cartão; o arquivo ou o print pode ser " +
@@ -294,32 +327,9 @@ function pedacoLido(e: ExtratoLidoAgora): PedacoLido {
 /** Quantas linhas vieram num formato que o app não entendeu. */
 const linhasPerdidas = (e: ExtratoLidoAgora) => e.meses.reduce((n, m) => n + m.linhas.filter((l) => l.trim() && !lerLinha(l, m.mes)).length, 0);
 
-/** Os lançamentos não explicam o saldo que o próprio extrato mostra: o que dizer para a segunda leitura (nulo quando bate). */
-function extratoNaoBate(x: ExtratoLidoAgora | null): { frase: string; erro: number } | null {
-  if (!x) return null;
-  const perdidas = linhasPerdidas(x);
-  const dif = diferencaDoPedaco(pedacoLido(x));
-  if (!perdidas && (dif == null || Math.abs(dif) < 0.005)) return null;
-  const v = (n: number) => Math.abs(n).toFixed(2).replace(".", ",");
-  return {
-    erro: Math.abs(dif ?? 0) + perdidas * 100,
-    frase: [
-      perdidas ? `Numa primeira leitura, ${perdidas} linhas saíram fora do formato DIA|VALOR|TIPO|CATEGORIA|NOME.` : "",
-      dif ? `Numa primeira leitura deste extrato, o saldo do começo mais o que entrou menos o que saiu ficou R$ ${v(dif)} ${dif > 0 ? "abaixo" : "acima"} do saldo do fim que está impresso.` : "",
-      "Leia de novo com calma, página por página: veja se faltou algum lançamento, se algum entrou duas vezes, se um valor ou um sinal saiu errado, ou se um saldo entrou como lançamento.",
-    ].filter(Boolean).join(" "),
-  };
-}
-
-/** O extrato de antes ou o de agora, no que o app usa. */
+/** Um extrato no formato de antes (grupos), no que o app usa. O de agora passa pelo revisor (extratoRevisado). */
 function extratoPronto(lista: z.infer<typeof ExtratoAceito>[], hoje: string): ExtratoMontado | null {
   if (!lista.length) return null;
-  const novos = lista.filter((x): x is ExtratoLidoAgora => "meses" in x);
-  if (novos.length) {
-    // se vierem dois itens (um por mês, por exemplo), valem os dois, em ordem
-    const ps = novos.map(pedacoLido).sort((a, b) => (a.lancs[0]?.data ?? "9").localeCompare(b.lancs[0]?.data ?? "9"));
-    return montarExtrato([ps.length > 1 ? { ...juntarPedacos(ps), inicial: ps[0].inicial } : ps[0]], hoje);
-  }
   const velhos = lista.filter((x): x is Exclude<typeof x, ExtratoLidoAgora> => !("meses" in x));
   const saldo = velhos.map(saldoDoExtrato).filter((x) => x != null).sort((a, b) => b.data.localeCompare(a.data))[0] ?? null;
   const grupos = gruposDoExtrato(velhos.flatMap((x) => x.grupos));
@@ -397,28 +407,41 @@ function faturaNaoBate(fs: FaturaDoClaude[]): { frase: string; erro: number } | 
 }
 
 const semCercas = (s: string) => s.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+/** Quanto a API pede para esperar (cabeçalho retry-after), ou o de sempre; no máximo 20 segundos. */
+function esperaDaApi(e: unknown, vez: number): number {
+  const h = (e as { headers?: { get?: (k: string) => string | null } | Record<string, string> } | null)?.headers;
+  const dito = Number(typeof (h as { get?: unknown })?.get === "function" ? (h as { get: (k: string) => string | null }).get("retry-after") : (h as Record<string, string> | undefined)?.["retry-after"]);
+  return dito > 0 ? Math.min(20_000, dito * 1000) : ESPERAS_MS[Math.min(vez, ESPERAS_MS.length - 1)];
+}
+
+interface Lido<T> { dados: T; costUsd: number; /** o Opus não respondeu e quem leu foi o reserva */ reserva: boolean; /** a conferência pediu outra leitura */ revisou: boolean; /** e a outra leitura ficou melhor */ melhorou: boolean }
 /**
- * Lê um documento (foto, PDF ou extrato em texto): primeiro o Opus; se ele demorar, estiver sobrecarregado ou devolver
- * uma resposta incompleta, o Sonnet tenta no tempo que sobra. "conferir" diz se a leitura não fechou (a soma da fatura
- * não bate com o total): se der tempo, lê mais uma vez e fica com a melhor das duas.
+ * Lê um documento (foto, PDF ou extrato em texto) com o Opus 5.6. Se ele estiver sobrecarregado ou devolver uma resposta
+ * quebrada, o app espera um instante e pede ao próprio Opus de novo; o Sonnet só entra se nem assim (e o que ele lê de um
+ * extrato passa pelo revisor, que é o Opus). "conferir" diz se a leitura não fechou (a soma da fatura não bate com o
+ * total): se der tempo, o revisor lê mais uma vez e fica a melhor das duas.
  */
 async function lerDocumento<T>(o: {
   apiKey: string; pedido: z.ZodType; leitura: z.ZodType<T>; system: string | Anthropic.TextBlockParam[]; content: Anthropic.ContentBlockParam[];
   conferir?: (x: T) => { frase: string; erro: number } | null;
   /** até quando dá para ler (as partes de um arquivo dividem o mesmo prazo) */
   ate?: number;
-}): Promise<{ dados: T; costUsd: number }> {
+  /** o revisor pensa mais que o leitor */
+  esforco?: "low" | "medium";
+  /** sem o reserva: o revisor é sempre o Opus */
+  soOpus?: boolean;
+}): Promise<Lido<T>> {
   const fim = o.ate ?? Date.now() + PRAZO_LEITURA_MS;
   let costUsd = 0;
   /** livre: sem o formato travado pela API (se ela recusar o formato, o pedido vai com ele escrito) */
-  const chamar = async (model: string, timeout: number, content: Anthropic.ContentBlockParam[], livre = false): Promise<T> => {
+  const chamar = async (model: string, timeout: number, content: Anthropic.ContentBlockParam[], livre = false, esforco = o.esforco ?? "low"): Promise<T> => {
     const formato = zodOutputFormat(o.pedido);
     if (livre) content = [...content, { type: "text", text: `Responda só com um JSON, sem nenhum texto antes ou depois, neste formato (JSON Schema): ${JSON.stringify(formato.schema)}` }];
     const client = new Anthropic({ apiKey: o.apiKey, timeout, maxRetries: 0 });
     const res = await client.messages.create({
       model,
       max_tokens: 24_000,
-      output_config: { effort: "low", ...(livre ? {} : { format: formato }) },
+      output_config: { effort: esforco, ...(livre ? {} : { format: formato }) },
       system: o.system,
       messages: [{ role: "user", content }],
     });
@@ -436,26 +459,42 @@ async function lerDocumento<T>(o: {
     if (!ok.success) throw new Error("Resposta fora do formato");
     return ok.data;
   };
+  const comOpus = async (): Promise<T> => {
+    for (let vez = 0; ; vez++) {
+      try {
+        return await chamar(MODELO_LEITURA, Math.min(PRAZO_PRIMEIRA_MS, Math.max(20_000, (fim - Date.now()) * (o.soOpus ? 1 : 0.65))), o.content);
+      } catch (e) {
+        const quebrada = /schema_enforcement|sem JSON|fora do formato/.test(String((e as Error)?.message ?? ""));
+        const semRede = (e as { constructor?: { name?: string } } | null)?.constructor?.name === "APIConnectionError";
+        const espera = quebrada ? 0 : esperaDaApi(e, vez);
+        const vale = quebrada ? vez < 1 : (tipoDaFalha(e) === "ocupado" || semRede) && vez < ESPERAS_MS.length;
+        if (!vale || fim - Date.now() - espera < 45_000) throw e;
+        console.warn(`[leitura] o ${MODELO_LEITURA} não respondeu direito (${(e as { status?: number })?.status ?? (quebrada ? "formato" : "rede")}): peço a ele de novo`);
+        await new Promise((r) => setTimeout(r, espera));
+      }
+    }
+  };
   const comeco = Date.now();
   let dados: T;
   try {
-    dados = await chamar(MODELO_LEITURA, Math.min(PRAZO_PRIMEIRA_MS, Math.max(20_000, (fim - comeco) * 0.65)), o.content);
+    dados = await comOpus();
   } catch (e) {
     const tipo = tipoDaFalha(e);
     const resta = fim - Date.now();
     // chave recusada, conta sem crédito e PDF com senha: outro modelo não resolve
-    if (tipo === "chave" || tipo === "credito" || temSenha(e) || resta < 25_000) throw Object.assign(e instanceof Error ? e : new Error(String(e)), { costUsd });
+    if (o.soOpus || tipo === "chave" || tipo === "credito" || temSenha(e) || resta < 25_000) throw Object.assign(e instanceof Error ? e : new Error(String(e)), { costUsd });
     // para aparecer no registro do servidor (sem nada do documento)
     console.warn(`[leitura] o ${MODELO_LEITURA} falhou (${(e as { status?: number })?.status ?? "sem código"}, ${tipo}): tentando o reserva`);
+    const doReserva = (d: T): Lido<T> => ({ dados: d, costUsd, reserva: true, revisou: false, melhorou: false });
     try {
-      return { dados: await chamar(MODELO_RESERVA, resta, o.content), costUsd };
+      return doReserva(await chamar(MODELO_RESERVA, resta, o.content));
     } catch (e2) {
       let ultimo = e2;
       const sobra = fim - Date.now();
       if ((e2 as { status?: number })?.status === 400 && !temSenha(e2) && sobra > 25_000) {
         console.warn("[leitura] a API recusou o pedido: tentando sem o formato travado");
         try {
-          return { dados: await chamar(MODELO_RESERVA, sobra, o.content, true), costUsd };
+          return doReserva(await chamar(MODELO_RESERVA, sobra, o.content, true));
         } catch (e3) {
           ultimo = e3;
         }
@@ -466,17 +505,108 @@ async function lerDocumento<T>(o: {
   const levou = Date.now() - comeco;
   const ruim = o.conferir?.(dados);
   const resta = fim - Date.now();
+  let revisou = false, melhorou = false;
   if (ruim && resta > Math.max(20_000, levou * 1.3)) {
-    const outra = await chamar(MODELO_LEITURA, resta, [...o.content, { type: "text", text: ruim.frase }]).catch(() => null);
-    if (outra && (o.conferir?.(outra)?.erro ?? 0) < ruim.erro) dados = outra;
+    revisou = true;
+    const outra = await chamar(MODELO_LEITURA, resta, [...o.content, { type: "text", text: ruim.frase }], false, "medium").catch(() => null);
+    if (outra && (o.conferir?.(outra)?.erro ?? 0) < ruim.erro) { dados = outra; melhorou = true; }
   }
-  return { dados, costUsd };
+  return { dados, costUsd, reserva: false, revisou, melhorou };
+}
+
+/** O que a revisão de um extrato fez, para o registro. */
+interface Revisao { costUsd: number; revisou: boolean; correcoes: number }
+interface DeQuemLe { apiKey: string; ate: number; today: string; /** o nome da pessoa: dinheiro entre contas dela não é gasto nem ganho */ pessoa?: string }
+
+interface ParteComDocumento extends ParteLida { documento: Anthropic.ContentBlockParam[] }
+/**
+ * O revisor com o documento na mão: acha o que falta, sobra ou saiu errado. Só vão para ele os pedaços que precisam, todos
+ * ao mesmo tempo; até duas voltas, e só entra o que não piora a conta do arquivo inteiro.
+ */
+async function revisarPartes(partes: ParteComDocumento[], o: DeQuemLe): Promise<Revisao & { ps: PedacoLido[] }> {
+  const r = { ps: partes.map((x) => x.p), costUsd: 0, revisou: false, correcoes: 0 };
+  for (let volta = 0; volta < 2 && o.ate - Date.now() > 20_000; volta++) {
+    const agora = partes.map((x, i) => ({ ...x, p: r.ps[i], perdidas: volta ? 0 : x.perdidas }));
+    const alvos = quemRevisar(agora, volta > 0);
+    if (!alvos.length) break;
+    const temProva = erroDaLeitura(contaDe(r.ps)) != null;
+    const voltas = await emParalelo(alvos, async ({ i, trechos }) => {
+      try {
+        const x = await lerDocumento({
+          apiKey: o.apiKey, pedido: SaidaRevisao, leitura: SaidaRevisao, esforco: "medium", soOpus: true, ate: Math.min(o.ate, Date.now() + PRAZO_REVISAO_MS),
+          system: `${COMO_REVISAR} Hoje é ${o.today}.`, content: [...partes[i].documento, { type: "text", text: paraRevisar(agora[i], trechos, temProva, partes.length > 1) }],
+        });
+        return { i, linhas: x.dados.correcoes, costUsd: x.costUsd };
+      } catch (e: any) {
+        // sem o revisor, vale a leitura (e a tela do mês diz se a conta não fechou)
+        console.warn(`[revisor] não respondeu (${(e as { status?: number })?.status ?? tipoDaFalha(e)})`);
+        return { i, linhas: null, costUsd: Number(e?.costUsd ?? 0) };
+      }
+    });
+    let mudou = false;
+    for (const v of voltas) {
+      r.costUsd += v.costUsd;
+      if (!v.linhas) continue;
+      r.revisou = true;
+      const novo = aplicarCorrecoes(r.ps[v.i], v.linhas);
+      const ps = r.ps.map((p, i) => (i === v.i ? novo.p : p));
+      if (!revisaoVale(contaDe(r.ps), contaDe(ps), novo.feitas, r.ps[v.i].lancs.length)) continue;
+      r.ps = ps;
+      r.correcoes += novo.feitas;
+      mudou = true;
+    }
+    if (!mudou) break;
+  }
+  return r;
+}
+
+/** O revisor vendo todos os meses juntos: só o que é cada nome (tipo, categoria, nome). Datas e valores não mudam. */
+async function revisarConjunto(trechos: PedacoLido[], partes: number, o: DeQuemLe): Promise<Revisao & { trechos: PedacoLido[] }> {
+  const lancs = trechos.flatMap((t) => t.lancs);
+  const nada = { trechos, costUsd: 0, revisou: false, correcoes: 0 };
+  if (!precisaVerConjunto(lancs, partes) || o.ate - Date.now() < 20_000) return nada;
+  const nomes = nomesDoConjunto(lancs);
+  try {
+    const x = await lerDocumento({
+      apiKey: o.apiKey, pedido: SaidaRevisao, leitura: SaidaRevisao, esforco: "medium", soOpus: true, ate: Math.min(o.ate, Date.now() + PRAZO_CONJUNTO_MS),
+      system: COMO_REVISAR_O_CONJUNTO + (o.pessoa ? `A dona ou o dono da conta se chama ${o.pessoa.slice(0, 60)}. ` : "") + `Hoje é ${o.today}.`,
+      content: [{ type: "text", text: linhasDoConjunto(nomes) }],
+    });
+    let correcoes = 0;
+    const novos = trechos.map((t) => { const r = aplicarNoConjunto(t.lancs, nomes, x.dados.correcoes); correcoes = Math.max(correcoes, r.feitas); return { ...t, lancs: r.lancs }; });
+    return { trechos: novos, costUsd: x.costUsd, revisou: true, correcoes };
+  } catch (e: any) {
+    console.warn(`[revisor] o conjunto ficou sem revisão (${(e as { status?: number })?.status ?? tipoDaFalha(e)})`);
+    return { ...nada, costUsd: Number(e?.costUsd ?? 0) };
+  }
+}
+
+const mesesDosTrechos = (ts: PedacoLido[]) => new Set(ts.flatMap((t) => t.lancs.map((l) => l.data.slice(0, 7)))).size;
+/** Uma linha para o registro das leituras: só quantidades e tempo. */
+function registroDe(tipo: RegistroLeitura["tipo"], inicio: number, ts: PedacoLido[], r: Omit<Revisao, "costUsd">, mais: { paginas?: number; reserva?: boolean } = {}): RegistroLeitura {
+  const erros = ts.map(erroDaLeitura).filter((x): x is number => x != null);
+  return {
+    em: new Date().toISOString(), tipo, ...(mais.paginas ? { paginas: mais.paginas } : {}), meses: mesesDosTrechos(ts), lancamentos: ts.reduce((n, t) => n + t.lancs.length, 0),
+    segundos: Math.round((Date.now() - inicio) / 100) / 10, revisou: r.revisou, correcoes: r.correcoes, fechou: erros.length ? erros.every((x) => x === 0) : null, ...(mais.reserva ? { reserva: true as const } : {}),
+  };
+}
+
+/** Os pedaços que o Claude acabou de ler, revisados com o documento na mão, juntos e conferidos no conjunto. */
+async function extratoRevisado(lista: z.infer<typeof ExtratoAceito>[], documento: Anthropic.ContentBlockParam[], o: DeQuemLe & { reserva: boolean; inicio: number; paginas?: number }): Promise<{ e: ExtratoMontado | null; costUsd: number; registro?: RegistroLeitura }> {
+  const novos = lista.filter((x): x is ExtratoLidoAgora => "meses" in x);
+  if (!novos.length) return { e: extratoPronto(lista, o.today), costUsd: 0 };
+  // se vierem dois itens (um por mês, por exemplo), valem os dois, em ordem
+  const ps = novos.map(pedacoLido).sort((a, b) => (a.lancs[0]?.data ?? "9").localeCompare(b.lancs[0]?.data ?? "9"));
+  const r1 = await revisarPartes([{ p: contaDe(ps), documento, perdidas: novos.reduce((n, x) => n + linhasPerdidas(x), 0), reserva: o.reserva }], o);
+  const r2 = await revisarConjunto(r1.ps, 1, o);
+  const revisao = { revisou: r1.revisou || r2.revisou, correcoes: r1.correcoes + r2.correcoes };
+  return { e: montarExtrato(r2.trechos, o.today), costUsd: r1.costUsd + r2.costUsd, registro: registroDe("extrato", o.inicio, r2.trechos, revisao, o) };
 }
 /** O PDF tem senha (muito banco manda a fatura assim, com os números do CPF). */
 export const temSenha = (e: unknown): boolean => /password|encrypt/i.test(`${String((e as { message?: unknown } | null)?.message ?? "")}`);
 
 /** O extrato que o app recebe: montado, com o custo e, num arquivo grande, as páginas que ficaram de fora. */
-export interface LeituraDoExtrato extends ExtratoMontado { faturas: FaturaDoClaude[]; costUsd: number; /** "11 a 15": as páginas que não deu para ler */ faltaram?: string[] }
+export interface LeituraDoExtrato extends ExtratoMontado { faturas: FaturaDoClaude[]; costUsd: number; /** "11 a 15": as páginas que não deu para ler */ faltaram?: string[]; registro?: RegistroLeitura }
 
 /** Até este tamanho, o texto vai numa leitura só; maior que isso, em partes (cortadas entre uma linha e outra). */
 const TEXTO_DE_UMA_VEZ = 14_000;
@@ -490,24 +620,45 @@ function pedacosDoTexto(t: string): string[] {
   return atual.trim() ? [...out, atual] : out;
 }
 
-/** Extrato colado em texto: todos os lançamentos; se o texto for a fatura do cartão, a fatura. */
-export async function aiExtrato(texto: string, today: string, opts: { apiKey: string }): Promise<LeituraDoExtrato> {
+/** Extrato colado em texto: todos os lançamentos, revisados; se o texto for a fatura do cartão, a fatura. */
+export async function aiExtrato(texto: string, today: string, opts: { apiKey: string; pessoa?: string }): Promise<LeituraDoExtrato> {
   const system = `Você lê extratos e faturas em português do Brasil colados num app de controle financeiro pessoal. Hoje é ${today}. ${COMO_LER_EXTRATO} ${COMO_LER_FATURA}` +
     "Se o texto for o extrato da conta, a lista fatura fica vazia; se for a fatura do cartão, preencha só a fatura e deixe meses vazio, os textos \"\" e os números 0.";
-  const ate = Date.now() + PRAZO_LEITURA_MS;
+  const inicio = Date.now();
+  const quem: DeQuemLe = { apiKey: opts.apiKey, ate: inicio + PRAZO_LEITURA_MS, today, pessoa: opts.pessoa };
   const partes = pedacosDoTexto(texto.slice(0, 400_000));
-  const ler = (t: string) => lerDocumento({ apiKey: opts.apiKey, pedido: SaidaTexto, leitura: LeituraTexto, system, content: [{ type: "text", text: t }], conferir: (x) => faturaNaoBate(faturasLidas(x.fatura)) ?? extratoNaoBate("meses" in x.extrato ? x.extrato : null), ate });
+  const doc = (t: string): Anthropic.ContentBlockParam[] => [{ type: "text", text: t }];
+  const ler = (t: string) => lerDocumento({ apiKey: opts.apiKey, pedido: SaidaTexto, leitura: LeituraTexto, system, content: doc(t), conferir: (x) => faturaNaoBate(faturasLidas(x.fatura)), ate: quem.ate });
   if (partes.length <= 1) {
-    const { dados, costUsd } = await ler(texto.slice(0, 400_000));
-    return { ...(extratoPronto([dados.extrato], today) ?? VAZIO), faturas: faturasLidas(dados.fatura), costUsd };
+    const t = texto.slice(0, 400_000);
+    const { dados, costUsd, reserva, revisou, melhorou } = await ler(t);
+    const faturas = faturasLidas(dados.fatura);
+    if (faturas.length) return { ...(extratoPronto([dados.extrato], today) ?? VAZIO), faturas, costUsd, registro: { ...registroDe("fatura", inicio, [], { revisou, correcoes: melhorou ? 1 : 0 }, { reserva }), lancamentos: faturas.reduce((n, f) => n + f.linhas.length, 0), fechou: !faturaNaoBate(faturas) } };
+    const r = await extratoRevisado([dados.extrato], doc(`TEXTO DO EXTRATO:\n${t}`), { ...quem, reserva, inicio });
+    return { ...(r.e ?? VAZIO), faturas, costUsd: costUsd + r.costUsd, ...(r.registro ? { registro: r.registro } : {}) };
   }
-  const lidas = await emParalelo(partes, (t) => ler(t).catch((e) => ({ erro: e, costUsd: Number(e?.costUsd ?? 0) })));
-  const costUsd = lidas.reduce((n, x) => n + x.costUsd, 0);
-  const boas = lidas.flatMap((x) => ("dados" in x ? [x.dados] : []));
+  const lidas = await emParalelo(partes, async (t) => {
+    try {
+      const x = await ler(t);
+      const e = x.dados.extrato;
+      return { ...x, parte: "meses" in e && !x.dados.fatura?.length ? { p: pedacoLido(e), perdidas: linhasPerdidas(e), reserva: x.reserva, documento: doc(`UM PEDAÇO DO TEXTO DO EXTRATO:\n${t}`) } : null };
+    } catch (e: any) {
+      return { erro: e, costUsd: Number(e?.costUsd ?? 0) };
+    }
+  });
+  let costUsd = lidas.reduce((n, x) => n + x.costUsd, 0);
+  const boas = lidas.flatMap((x) => ("dados" in x ? [x] : []));
   const erro = lidas.find((x) => "erro" in x);
   // faltou um pedaço no meio: melhor pedir de novo do que montar um mês pela metade
   if (erro && "erro" in erro) throw Object.assign(erro.erro instanceof Error ? erro.erro : new Error(String(erro.erro)), { costUsd });
-  return { ...(extratoPronto(boas.map((x) => x.extrato), today) ?? VAZIO), faturas: faturasLidas(boas.flatMap((x) => x.fatura ?? [])), costUsd };
+  const faturas = faturasLidas(boas.flatMap((x) => x.dados.fatura ?? []));
+  const ps = boas.flatMap((x) => (x.parte ? [x.parte] : []));
+  if (!ps.length) return { ...(extratoPronto(boas.map((x) => x.dados.extrato), today) ?? VAZIO), faturas, costUsd };
+  const v = await revisarPartes(ps, quem);
+  const c = await revisarConjunto([contaDe(v.ps)], ps.length, quem);
+  costUsd += v.costUsd + c.costUsd;
+  const revisao = { revisou: v.revisou || c.revisou, correcoes: v.correcoes + c.correcoes };
+  return { ...montarExtrato(c.trechos, today), faturas, costUsd, registro: registroDe("extrato", inicio, c.trechos, revisao, { reserva: boas.some((x) => x.reserva) }) };
 }
 const VAZIO: ExtratoMontado = { grupos: [], lancamentos: [], resumo: [], banco: null, saldo: null, lidos: [], meses: [] };
 /** O que o app aceita de volta: a lista da fatura pode faltar, e o extrato pode vir no formato de antes. */
@@ -515,7 +666,7 @@ const LeituraTexto = z.object({ extrato: ExtratoAceito, fatura: z.array(FaturaAn
 const LeituraAnexo = z.object({ acoes: z.array(Acao), extrato: z.array(ExtratoAceito), fatura: z.array(FaturaAnexo).optional() });
 
 /** Várias leituras ao mesmo tempo, até 8 (o que a chave aguenta sem recusar). */
-async function emParalelo<A, B>(xs: A[], f: (x: A, i: number) => Promise<B>, n = 8): Promise<B[]> {
+async function emParalelo<A, B>(xs: A[], f: (x: A, i: number) => Promise<B>, n = 10): Promise<B[]> {
   const out = new Array<B>(xs.length);
   let prox = 0;
   await Promise.all(Array.from({ length: Math.min(n, xs.length) }, async () => {
@@ -524,34 +675,37 @@ async function emParalelo<A, B>(xs: A[], f: (x: A, i: number) => Promise<B>, n =
   return out;
 }
 
-/** Um PDF de extrato com muitas páginas (o ano inteiro): cada parte lida por si, ao mesmo tempo, e tudo junto no fim. */
-async function lerExtratoGrande(pdf: PdfAberto, today: string, apiKey: string, ate: number, legenda: string): Promise<LeituraDoExtrato> {
+/** Um PDF de extrato com muitas páginas (o ano inteiro): cada parte lida por si, ao mesmo tempo; a conta é conferida no arquivo todo, e o revisor pega só a parte que não fecha. */
+async function lerExtratoGrande(pdf: PdfAberto, legenda: string, inicio: number, o: DeQuemLe): Promise<LeituraDoExtrato> {
+  const { today, apiKey, ate } = o;
   const system = `Você lê extratos do banco em português do Brasil para um app de controle financeiro pessoal. Hoje é ${today}. ${COMO_LER_EXTRATO}`;
   const lidas = await emParalelo(pdf.partes, async (p) => {
     if (ate - Date.now() < 30_000) return { p, erro: true as const, costUsd: 0 };
     try {
+      const pagina: Anthropic.ContentBlockParam = { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.base64 } };
+      const qual = `Este é um pedaço de um extrato grande: as páginas ${p.de} a ${p.ate} de ${pdf.paginas}. `;
       const r = await lerDocumento({
         apiKey, pedido: SaidaParte, leitura: SaidaParte, system, ate,
         content: [
-          { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.base64 } },
-          { type: "text", text: `Este é um pedaço de um extrato grande: as páginas ${p.de} a ${p.ate} de ${pdf.paginas}. ` +
+          pagina,
+          { type: "text", text: qual +
             (p.repete ? "A PRIMEIRA página daqui já foi lida no pedaço anterior: use só para saber a data, o ano e o banco em que a lista continua, e NÃO devolva os lançamentos dela. O saldo_inicial é o último saldo da primeira página, se aparece. " : "") +
             "Devolva todos os lançamentos das outras páginas. saldo_final é o último saldo da conta que aparece neste pedaço, com o dia dele." + (legenda ? ` A pessoa escreveu junto: "${legenda.slice(0, 200)}"` : "") },
         ],
-        conferir: (x) => extratoNaoBate(x.extrato),
       });
-      return { p, lido: pedacoLido(r.dados.extrato), costUsd: r.costUsd };
+      const documento: Anthropic.ContentBlockParam[] = [pagina, { type: "text", text: qual + (p.repete ? "A PRIMEIRA página daqui já foi lida no pedaço anterior: os lançamentos dela ficam de fora da leitura de propósito (não os devolva), e o saldo inicial é o último saldo dela." : "") }];
+      return { p, lido: { p: pedacoLido(r.dados.extrato), perdidas: linhasPerdidas(r.dados.extrato), reserva: r.reserva, documento }, costUsd: r.costUsd };
     } catch (e: any) {
       return { p, erro: true as const, costUsd: Number(e?.costUsd ?? 0), falha: e };
     }
   });
-  const costUsd = lidas.reduce((n, x) => n + x.costUsd, 0);
+  let costUsd = lidas.reduce((n, x) => n + x.costUsd, 0);
   if (!lidas.some((x) => "lido" in x)) {
     const e = lidas.map((x) => ("falha" in x ? x.falha : null)).find(Boolean) ?? new Error("Nenhuma parte lida");
     throw Object.assign(e instanceof Error ? e : new Error(String(e)), { costUsd });
   }
   // cada trecho seguido vira um; onde uma parte falhou, o app sabe que ali falta um pedaço
-  const trechos: PedacoLido[][] = [[]];
+  const trechos: ParteComDocumento[][] = [[]];
   const faltaram: string[] = [];
   for (const x of lidas) {
     if ("lido" in x && x.lido) trechos[trechos.length - 1].push(x.lido);
@@ -559,11 +713,18 @@ async function lerExtratoGrande(pdf: PdfAberto, today: string, apiKey: string, a
   }
   const ultima = pdf.partes[pdf.partes.length - 1].ate;
   if (ultima < pdf.paginas) faltaram.push(`${ultima + 1} a ${pdf.paginas}`);
-  const juntos = trechos.filter((t) => t.length).map((t) => juntarPedacos(t));
+  const revistos = await Promise.all(trechos.filter((t) => t.length).map((t) => revisarPartes(t, o)));
+  const juntos = revistos.map((v) => contaDe(v.ps));
   // o período impresso vale para o arquivo inteiro: com um buraco no meio, cada trecho só responde pelos dias dele
   if (faltaram.length) for (const t of juntos) { t.de = null; t.ate = null; }
   const banco = juntos.find((t) => t.banco)?.banco ?? "";
-  return { ...montarExtrato(juntos.map((t) => ({ ...t, banco: t.banco || banco })), today), faturas: [], costUsd, ...(faltaram.length ? { faltaram } : {}) };
+  const c = await revisarConjunto(juntos.map((t) => ({ ...t, banco: t.banco || banco })), pdf.partes.length, o);
+  costUsd += c.costUsd + revistos.reduce((n, v) => n + v.costUsd, 0);
+  const revisao = { revisou: c.revisou || revistos.some((v) => v.revisou), correcoes: c.correcoes + revistos.reduce((n, v) => n + v.correcoes, 0) };
+  return {
+    ...montarExtrato(c.trechos, today), faturas: [], costUsd, ...(faltaram.length ? { faltaram } : {}),
+    registro: registroDe("extrato", inicio, c.trechos, revisao, { paginas: pdf.paginas, reserva: trechos.flat().some((x) => x.reserva) }),
+  };
 }
 
 /** O PDF grande é o extrato da conta ou a fatura do cartão? (as duas primeiras páginas respondem) */
@@ -623,6 +784,11 @@ export async function aiNomes(linhas: LinhaDoArquivo[], today: string, opts: { a
     nomes.set(alvo.chave, { nome: nome.slice(0, 60), natureza, ...(categoria ? { categoria } : {}) });
   }
   return { nomes, cartao: lidas.filter((x) => x.cartao).length > lidas.length / 2, costUsd };
+}
+/** O arquivo do banco já montado (valores exatos): com muitos meses, o revisor olha o que é cada nome no conjunto. */
+export async function aiRevisarArquivo(p: PedacoLido, today: string, opts: { apiKey: string; pessoa?: string; inicio: number }): Promise<{ p: PedacoLido; costUsd: number; registro: RegistroLeitura }> {
+  const r = await revisarConjunto([p], 1, { apiKey: opts.apiKey, ate: Date.now() + PRAZO_CONJUNTO_MS, today, pessoa: opts.pessoa });
+  return { p: r.trechos[0], costUsd: r.costUsd, registro: registroDe("arquivo", opts.inicio, r.trechos, r) };
 }
 const NATUREZA_DO_TIPO: Record<string, string> = { compra: "compra", conta: "conta", assinatura: "assinatura", parcela: "parcela", pix: "pix_pessoa", fatura: "fatura_cartao", propria: "transferencia_propria", investimento: "investimento", salario: "salario", beneficio: "beneficio", ganho: "outro_ganho", estorno: "compra" };
 
@@ -721,7 +887,8 @@ Esta pessoa recebe salário fixo (e pode ter VR/VA em dinheiro): não tem comiss
 const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null);
 
 /** Soma o custo da chamada ao total usado (para respeitar o limite de gasto). */
-export async function recordUsage(costUsd: number, today: string, documento = false): Promise<void> {
+export async function recordUsage(costUsd: number, today: string, documento = false, registro?: RegistroLeitura): Promise<void> {
+  if (registro) console.log("[leitura]", JSON.stringify(registro));
   // o gasto conta no limite do administrador (quem paga a chave)
   const quem = await usuarioAtual().catch(() => ADMIN);
   const aviso = await mutateDe(ADMIN, (d) => {
@@ -742,6 +909,7 @@ export async function recordUsage(costUsd: number, today: string, documento = fa
     d.aiUsage.totalUsd = Math.round((d.aiUsage.totalUsd + costUsd) * 1e6) / 1e6;
     d.aiUsage.byMonth[m] = Math.round(((d.aiUsage.byMonth[m] ?? 0) + costUsd) * 1e6) / 1e6;
     d.aiUsage.calls += 1;
+    if (registro) d.aiUsage.leituras = [...(d.aiUsage.leituras ?? []), registro].slice(-LEITURAS_GUARDADAS);
     d.aiUsage.lastAt = new Date().toISOString();
     return avisoDoLimite(d, today);
   });
@@ -786,8 +954,8 @@ function conteudoDoAnexo(a: Anexo): Anthropic.ContentBlockParam {
 export async function aiParse(
   text: string,
   ctx: AiContext,
-  opts: { apiKey: string; model: string; anexo?: Anexo },
-): Promise<{ intents: Intent[]; costUsd: number; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[] }> {
+  opts: { apiKey: string; model: string; anexo?: Anexo; pessoa?: string },
+): Promise<{ intents: Intent[]; costUsd: number; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura }> {
   // mensagem de texto: 2 tentativas de 24 s (a pessoa está esperando); foto e PDF têm o prazo deles (lerDocumento)
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: 24_000, maxRetries: 1 });
   const content: Anthropic.ContentBlockParam[] | string = opts.anexo
@@ -820,7 +988,9 @@ export async function aiParse(
   let costUsd: number;
   let out: { acoes: z.infer<typeof Acao>[] };
   if (opts.anexo) {
-    const ate = Date.now() + PRAZO_LEITURA_MS;
+    const inicio = Date.now();
+    const quem: DeQuemLe = { apiKey: opts.apiKey, ate: inicio + PRAZO_LEITURA_MS, today: ctx.today, pessoa: opts.pessoa };
+    const { ate } = quem;
     // o PDF com muitas páginas: se for extrato, vai em partes; a fatura continua inteira (o total confere o arquivo todo)
     let antes = 0;
     const grande = opts.anexo.mime.includes("pdf") ? await partirPdf(opts.anexo.base64) : null;
@@ -828,21 +998,28 @@ export async function aiParse(
       const t = await tipoDoPdf(grande.comeco, opts.apiKey, ate);
       antes = t.costUsd;
       if (t.tipo === "extrato") {
-        const r = await lerExtratoGrande(grande, ctx.today, opts.apiKey, ate, text).catch((e) => { throw Object.assign(e, { costUsd: Number(e?.costUsd ?? 0) + antes }); });
-        return { intents: [], costUsd: r.costUsd + antes, extrato: r, faturas: [], ...(r.faltaram ? { faltaram: r.faltaram } : {}) };
+        const r = await lerExtratoGrande(grande, text, inicio, quem).catch((e) => { throw Object.assign(e, { costUsd: Number(e?.costUsd ?? 0) + antes }); });
+        return { intents: [], costUsd: r.costUsd + antes, extrato: r, faturas: [], ...(r.faltaram ? { faltaram: r.faltaram } : {}), ...(r.registro ? { registro: r.registro } : {}) };
       }
     }
     const lido = await lerDocumento({
       apiKey: opts.apiKey, pedido: SaidaAnexo, leitura: LeituraAnexo, system: systemPrompt(ctx), content: content as Anthropic.ContentBlockParam[], ate,
-      conferir: (x) => faturaNaoBate(faturasLidas(x.fatura)) ?? (x.extrato.length === 1 && "meses" in x.extrato[0] ? extratoNaoBate(x.extrato[0]) : null),
+      conferir: (x) => faturaNaoBate(faturasLidas(x.fatura)),
     });
     costUsd = lido.costUsd + antes;
     out = lido.dados;
-    const extrato = extratoPronto(lido.dados.extrato, ctx.today);
+    const revisado = await extratoRevisado(lido.dados.extrato, [conteudoDoAnexo(opts.anexo)], { ...quem, reserva: lido.reserva, inicio });
+    costUsd += revisado.costUsd;
+    const extrato = revisado.e;
     const faturas = faturasLidas(lido.dados.fatura);
     // a conta parada (o extrato só mostra o saldo) também vale, se não veio nenhuma ação junto
     const serve = temAlgo(extrato) && (extrato.grupos.length > 0 || extrato.lancamentos.length > 0 || extrato.lidos.some((l) => l.lancs.length) || !(lido.dados.acoes ?? []).length);
-    if (serve || faturas.length) return { intents: [], costUsd, ...(serve ? { extrato } : {}), faturas };
+    if (serve || faturas.length) {
+      const registro = faturas.length
+        ? { ...registroDe("fatura", inicio, [], { revisou: lido.revisou, correcoes: lido.melhorou ? 1 : 0 }, { reserva: lido.reserva }), lancamentos: faturas.reduce((n, f) => n + f.linhas.length, 0), fechou: !faturaNaoBate(faturas) }
+        : revisado.registro;
+      return { intents: [], costUsd, ...(serve ? { extrato } : {}), faturas, ...(registro ? { registro } : {}) };
+    }
   } else {
     const res = await client.messages.parse({
       model: opts.model,

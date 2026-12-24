@@ -61,6 +61,8 @@ const hora = (iso: string) => {
 
 /** O que cabe num envio só (o servidor recusa acima de 4,5 MB). */
 const LIMITE_ARQUIVO = 4.3 * 1024 * 1024;
+/** Quantos arquivos o app manda ler ao mesmo tempo. */
+const AO_MESMO_TEMPO = 5;
 
 /** Botão +: conversa com o banqueiro, do mesmo jeito que no WhatsApp. */
 export function Lancar({ aberto }: { aberto: boolean }) {
@@ -243,39 +245,51 @@ export function Lancar({ aberto }: { aberto: boolean }) {
       router.refresh();
     });
 
-  /** Uma foto ou vários arquivos (os extratos dos últimos meses e a fatura): um de cada vez, na ordem escolhida. */
+  /** Uma foto ou vários arquivos (os extratos do ano e a fatura): vários vão juntos, alguns ao mesmo tempo. */
   function enviarArquivos(lista: File[]) {
     if (!lista.length) return;
     setAviso(null);
     setLendo(true);
     startMidia(async () => {
       const falhou: string[] = [];
-      let ultimoFoi = true;
-      for (const [i, f] of lista.entries()) {
+      const varios = lista.length > 1;
+      let prontos = 0;
+      const andamento = () => setEnviando(prontos ? `${lista.length} arquivos · ${prontos} ${prontos === 1 ? "pronto" : "prontos"}` : `${lista.length} arquivos`);
+      const mandarUm = async (f: File) => {
         const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
         const imagem = f.type.startsWith("image/");
-        ultimoFoi = false;
-        setEnviando(`${pdf ? "PDF" : imagem ? "Foto" : "Arquivo"}${lista.length > 1 ? ` ${i + 1} de ${lista.length}` : ""}`);
+        if (!varios) setEnviando(pdf ? "PDF" : imagem ? "Foto" : "Arquivo");
         try {
           // PDF, planilha, CSV e OFX vão como estão; a foto vai menor
           const b = imagem ? await reduzirFoto(f) : f;
           // o servidor não recebe mais que isso de uma vez
           if (b.size > LIMITE_ARQUIVO) {
-            falhou.push(`${lista.length > 1 ? f.name : "Este arquivo"} é grande demais para mandar por aqui (o limite é 4 MB). Mande pelo WhatsApp, ou um print das páginas.`);
-            continue;
+            falhou.push(`${varios ? f.name : "Este arquivo"} é grande demais para mandar por aqui (o limite é 4 MB). Mande pelo WhatsApp, ou um print das páginas.`);
+            return;
           }
           const fd = new FormData();
           fd.append("foto", imagem ? new File([b], "comprovante.jpg", { type: b.type || "image/jpeg" }) : f);
-          // com outros na fila, a próxima pergunta do começo espera o último
-          fd.append("faltam", String(lista.length - 1 - i));
-          setConversa(await fotoConversaAction(fd));
-          ultimoFoi = true;
+          if (varios) {
+            const r = await fetch("/api/arquivo", { method: "POST", body: fd });
+            if (r.status === 403) { location.href = "/acesso"; return; }
+            if (!r.ok) throw new Error(String(r.status));
+            // cada resposta aparece assim que o arquivo dela termina
+            await conversaAction().then(setConversa).catch(() => undefined);
+          } else setConversa(await fotoConversaAction(fd));
           pediu.current = true;
         } catch {
-          falhou.push(imagem ? "Não consegui mandar a foto. Tente de novo." : `Não consegui mandar ${lista.length > 1 ? f.name : "o arquivo"}. Tente de novo.`);
+          falhou.push(imagem ? "Não consegui mandar a foto. Tente de novo." : `Não consegui mandar ${varios ? f.name : "o arquivo"}. Tente de novo.`);
         }
-      }
-      if (!ultimoFoi && lista.length > 1) await fimDosArquivosAction().then(setConversa).catch(() => undefined);
+        prontos++;
+        if (varios) andamento();
+      };
+      if (varios) {
+        andamento();
+        const fila = [...lista];
+        await Promise.all(Array.from({ length: Math.min(AO_MESMO_TEMPO, lista.length) }, async () => { for (let f = fila.shift(); f; f = fila.shift()) await mandarUm(f); }));
+        // a próxima pergunta do começo sai depois do último
+        await fimDosArquivosAction().then(setConversa).catch(() => undefined);
+      } else await mandarUm(lista[0]);
       // deu certo ou não, a conversa sai do "lendo" (antes, uma foto que não abria deixava o "Foto…" parado)
       if (falhou.length) setAviso(falhou.join(" "));
       setLendo(false);

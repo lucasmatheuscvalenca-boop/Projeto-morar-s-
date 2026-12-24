@@ -1,12 +1,12 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
 import { lerCompraNaDuvida, semChamar } from "./compraNaDuvida";
-import { aiExtrato, aiNomes, aiParse, aiPergunta, recordUsage, temSenha, type Anexo, type FaturaDoClaude } from "./ai";
+import { aiExtrato, aiNomes, aiParse, aiPergunta, aiRevisarArquivo, recordUsage, temSenha, type Anexo, type FaturaDoClaude } from "./ai";
 import { aplicarFaturas, casarFaturasPagas, receberFaturaCsv, responderCartaoDaFatura, responderFaturaPendente, type RespostaFatura } from "./faturaLida";
 import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
 import { compararComAnotados, lerExtratoCompleto, mesesDoArquivo, mesesDoExtrato, listaMeses, mesclarExtrato, mesesLidos, NAO_E_GASTO, pareceExtrato, recorrentes, VOLTOU, type GrupoExtrato, type LancamentoExtrato, pagamentosDasFixas } from "./extrato";
 import { aiState, urlDoApp } from "./config";
-import { montarExtrato, pedacoDoArquivo, pedacoDosGrupos, type ExtratoMontado } from "./extratoLinhas";
+import { montarExtrato, pedacoDoArquivo, pedacoDosGrupos, type ExtratoMontado, type PedacoLido } from "./extratoLinhas";
 import type { ExtratoDeArquivo, NomeLido } from "./extratoArquivo";
 import { guardarNoHistorico, mesesDoHistorico, mesesEmPalavras } from "./historico";
 import { escolhaDosMeses, faltaEscolherMeses, linhaDosMeses, respostaDosMeses } from "./mesesAntigos";
@@ -2757,13 +2757,20 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const { lido, texto } = opts.extratoArquivo;
     let nomes = new Map<string, NomeLido>();
     let cartao = false;
+    let doArquivo: PedacoLido | null = null;
+    const categoriaDele = (n: string) => { const c = categorizarCom(n, doc.regrasCategoria); return c === "Outros" ? undefined : c; };
     if (ai.ligado && ai.key) {
       try {
-        const r = await aiNomes(lido.linhas, today, { apiKey: ai.key, pessoa: await nomeDeQuemUsa().catch(() => undefined) });
+        const inicio = Date.now();
+        const pessoa = await nomeDeQuemUsa().catch(() => undefined);
+        const r = await aiNomes(lido.linhas, today, { apiKey: ai.key, pessoa });
         nomes = r.nomes;
         cartao = r.cartao;
         viaClaude = true;
-        await recordUsage(r.costUsd, today, true);
+        // muitos meses: o revisor olha o que é cada nome vendo tudo junto (os valores são os do arquivo)
+        const v = cartao ? null : await aiRevisarArquivo(pedacoDoArquivo(lido, nomes, categoriaDele), today, { apiKey: ai.key, pessoa, inicio });
+        if (v) doArquivo = v.p;
+        await recordUsage(r.costUsd + (v?.costUsd ?? 0), today, true, v?.registro);
         await claudeRespondeu();
       } catch (e: any) {
         if (e?.costUsd) await recordUsage(e.costUsd, today, true).catch(() => {});
@@ -2773,7 +2780,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // era a fatura do cartão com cara de extrato: segue pelo leitor de texto, que sabe separar
     if (cartao) textoDoExtrato = texto;
     else {
-      usarExtrato(montarExtrato([pedacoDoArquivo(lido, nomes, (n) => { const c = categorizarCom(n, doc.regrasCategoria); return c === "Outros" ? undefined : c; })], today));
+      usarExtrato(montarExtrato([doArquivo ?? pedacoDoArquivo(lido, nomes, categoriaDele)], today));
       bancoExtrato ??= bancoDoTexto(texto);
       intents = [];
     }
@@ -2781,11 +2788,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   if (!opts.anexo && !intents && pareceExtrato(textoDoExtrato)) {
     if (ai.ligado && ai.key) {
       try {
-        const r = await aiExtrato(textoDoExtrato, today, { apiKey: ai.key });
+        const r = await aiExtrato(textoDoExtrato, today, { apiKey: ai.key, pessoa: await nomeDeQuemUsa().catch(() => undefined) });
         usarExtrato(r);
         faturasLidas = r.faturas;
         viaClaude = true;
-        await recordUsage(r.costUsd, today, true);
+        await recordUsage(r.costUsd, today, true, r.registro);
         await claudeRespondeu();
       } catch (e: any) {
         if (e?.costUsd) await recordUsage(e.costUsd, today, true).catch(() => {});
@@ -2817,11 +2824,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           categorias: todasCategorias(doc.categoriasProprias),
           agenda: proximosCompromissos(doc, today, 120).slice(0, 20).map((x) => `${x.titulo} (${x.data.slice(8, 10)}/${x.data.slice(5, 7)}${x.hora ? ` ${x.hora}` : ""})`),
         },
-        { apiKey: ai.key, model: ai.model, anexo: opts.anexo },
+        { apiKey: ai.key, model: ai.model, anexo: opts.anexo, ...(opts.anexo ? { pessoa: await nomeDeQuemUsa().catch(() => undefined) } : {}) },
       );
       intents = estornoComoEntrada(r.intents, pre);
       viaClaude = true;
-      await recordUsage(r.costUsd, today, Boolean(opts.anexo));
+      await recordUsage(r.costUsd, today, Boolean(opts.anexo), r.registro);
       await claudeRespondeu();
       faturasLidas = r.faturas ?? [];
       if (faturasLidas.length) rotulo = opts.anexo?.mime.includes("pdf") ? "Fatura do cartão em PDF" : "Print da fatura do cartão";

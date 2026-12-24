@@ -1249,16 +1249,17 @@ export async function fotoConversaAction(f: FormData) {
   const arq = f.get("foto");
   if (!(arq instanceof File) || arq.size === 0) return conversaAction();
   const { lerArquivo } = await import("@/lib/arquivoConversa");
-  await lerArquivo({ dados: Buffer.from(await arq.arrayBuffer()), mime: arq.type, nome: arq.name, legenda: str(f, "legenda") }, { source: "app", esperar: Number(str(f, "faltam")) > 0 });
+  await lerArquivo({ dados: Buffer.from(await arq.arrayBuffer()), mime: arq.type, nome: arq.name, legenda: str(f, "legenda") }, { source: "app" });
   done();
   return conversaAction();
 }
 
-/** O último arquivo não foi (grande demais, sem internet): a pergunta do começo que esperava por ele sai agora. */
+/** Vários arquivos de uma vez (/api/arquivo): acabou o último, a pergunta que esperava por eles sai agora. */
 export async function fimDosArquivosAction() {
   await exigirSessao();
   const { comPergunta } = await import("@/lib/comecoConversa");
-  await comPergunta({ reply: "", changed: false, headline: "", intents: [], claude: false }, { source: "app", hoje: todayISO() });
+  await comPergunta({ reply: "", changed: false, headline: "", intents: [], claude: false }, { source: "app", hoje: todayISO(), arquivo: "fim" });
+  done();
   return conversaAction();
 }
 

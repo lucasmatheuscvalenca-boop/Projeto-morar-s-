@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ADMIN, comUsuario, readDoc, storageName } from "@/lib/store";
+import { ADMIN, comUsuario, mutateDe, readDoc, storageName } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +9,9 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const inicio = Date.now();
-    const d = await comUsuario(ADMIN, () => readDoc());
+    let d = await comUsuario(ADMIN, () => readDoc());
+    const { faltaSubirLimite, subirLimite } = await import("@/lib/config");
+    if (faltaSubirLimite(d)) d = await mutateDe(ADMIN, (x) => { subirLimite(x); return x; });
     // `ms` é quanto a leitura demorou: mostra se o banco está perto do app
     // os totais do app vão só para o registro da Vercel, nunca na resposta (que é pública)
     console.log("[conferência]", (await import("@/lib/conferencia")).linhaDaConferencia(d));

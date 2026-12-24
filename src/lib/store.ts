@@ -349,7 +349,7 @@ export interface Doc {
   secrets: Record<string, string>;
   whatsapp: WhatsappConfig;
   ai: AiConfig;
-  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[]; /** uso de cada pessoa, por mês (AAAA-MM -> id -> US$); guarda os 3 últimos meses */ porPessoa?: Record<string, Record<string, number>>; /** a parte disso que foi com fotos, PDFs e extratos (conta à parte no teto) */ anexosPorPessoa?: Record<string, Record<string, number>> };
+  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[]; /** uso de cada pessoa, por mês (AAAA-MM -> id -> US$); guarda os 3 últimos meses */ porPessoa?: Record<string, Record<string, number>>; /** a parte disso que foi com fotos, PDFs e extratos (conta à parte no teto) */ anexosPorPessoa?: Record<string, Record<string, number>>; /** as últimas leituras de documento: só tempo e quantidades, sem dizer de quem */ leituras?: import("./revisor").RegistroLeitura[] };
   theme?: string;
   /** Metas do Plano (ex.: morar só). */
   metas: Meta[];
