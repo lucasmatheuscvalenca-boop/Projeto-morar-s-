@@ -17,7 +17,7 @@ import { FONTES, MEDIDAS, type Periodo, type PlanoPergunta } from "./perguntaLer
 import { nomeBeneficio } from "./beneficio";
 import { nomeBanco } from "./bancos";
 import { CATEGORIAS } from "./categorias";
-import { ADMIN, mutateDe, usuarioAtual } from "./store";
+import { ADMIN, comUsuario, mutateDe, usuarioAtual, type Doc } from "./store";
 import { completarRepeticao, lerRepeticao, primeiroDia } from "./repeticao";
 import { cortar, fold } from "./text";
 
@@ -724,7 +724,7 @@ const validDate = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s 
 export async function recordUsage(costUsd: number, today: string, documento = false): Promise<void> {
   // o gasto conta no limite do administrador (quem paga a chave)
   const quem = await usuarioAtual().catch(() => ADMIN);
-  await mutateDe(ADMIN, (d) => {
+  const aviso = await mutateDe(ADMIN, (d) => {
     const m = monthKeyOf(today);
     if (quem !== ADMIN) {
       // o uso de cada pessoa no mês (para o teto por pessoa); guarda só os 3 últimos meses
@@ -743,7 +743,29 @@ export async function recordUsage(costUsd: number, today: string, documento = fa
     d.aiUsage.byMonth[m] = Math.round(((d.aiUsage.byMonth[m] ?? 0) + costUsd) * 1e6) / 1e6;
     d.aiUsage.calls += 1;
     d.aiUsage.lastAt = new Date().toISOString();
+    return avisoDoLimite(d, today);
   });
+  // quem cuida do app fica sabendo antes de a leitura parar para todo mundo
+  if (aviso) {
+    const { pushAll } = await import("./push");
+    await comUsuario(ADMIN, () => pushAll({ ...aviso, url: "/gestao#claude", tag: "claude-limite" })).catch(() => 0);
+  }
+}
+
+/** O gasto geral passou de 80% ou de 100% do limite: um aviso de cada (de novo se o limite mudar ou, no mensal, no mês seguinte). */
+export function avisoDoLimite(d: Pick<Doc, "ai" | "aiUsage">, today: string): { title: string; body: string } | null {
+  const mes = monthKeyOf(today);
+  const limite = d.ai.limitUsd;
+  const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[mes] ?? 0 : d.aiUsage.totalUsd;
+  const nivel = !(limite > 0) ? 0 : gasto >= limite ? 100 : gasto >= limite * 0.8 ? 80 : 0;
+  if (!nivel) return null;
+  const marca = (n: number) => `limite:${d.ai.periodo === "mensal" ? mes : "total"}:${limite}:${n}`;
+  if (d.aiUsage.avisos.includes(marca(nivel))) return null;
+  d.aiUsage.avisos = [...d.aiUsage.avisos, marca(nivel)].slice(-12);
+  const usd = (n: number) => `US$ ${n.toFixed(2).replace(".", ",")}`;
+  return nivel === 100
+    ? { title: "O limite do Claude acabou", body: `Já foram ${usd(gasto)} de ${usd(limite)}. Fotos, PDFs e extratos pararam de ser lidos para todo mundo até o limite subir.` }
+    : { title: "O Claude já usou 80% do limite", body: `Foram ${usd(gasto)} de ${usd(limite)}. Quando acabar, o app para de ler fotos, PDFs e extratos.` };
 }
 
 /** Foto ou PDF de comprovante, nota fiscal ou boleto que o Claude vai ler. */

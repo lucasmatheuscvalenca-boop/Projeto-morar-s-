@@ -315,7 +315,7 @@ export function tirarNomesDosLinks(d: DocDosCupons): boolean {
 const CUPOM_DO_PAR = "2026-12-cupom-sem-limite";
 
 /** O cupom de mês grátis de quem faz par com quem cuida do app (as duas pessoas da meta do casal). */
-function cupomDoPar(d: DocDosCupons): Cupom | undefined {
+export function cupomDoPar(d: DocDosCupons): Cupom | undefined {
   const outras = (d.metaCasal?.pessoas ?? []).filter((p) => p.uid !== ADMIN);
   return outras.length === 1 ? d.venda?.cupons?.find((c) => c.de === outras[0].uid && !c.semCusto && !c.insta) : undefined;
 }
@@ -401,9 +401,17 @@ export const deQuemE = (nome: string) => (nome === NOME_DO_APP ? `do ${nome}` : 
 /** O presente do Instagram que ninguém abriu a tempo. */
 export const cupomPassou = (c: Pick<Cupom, "insta">, hoje: string) => Boolean(c.insta && c.insta.ate < hoje);
 
+/**
+ * O presente sem custo é de uma pessoa só, mas o link dele pode ir parar num grupo: depois de usado, quem abre leva o mês
+ * grátis de quem deu, se ele estiver sem limite (ninguém entra de graça para sempre, e ninguém dá com a porta fechada).
+ */
+const mesNoLugar = (cupons: Cupom[] | undefined, c: Cupom | undefined): Cupom | undefined =>
+  c?.semCusto && c.usos.length ? (cupons ?? []).find((x) => x.de === c.de && x.semLimite && !x.semCusto && !x.insta) : undefined;
+
 /** O cupom, se existe, ainda tem vaga e não passou do dia. Com a lista das pessoas, já vem com o nome certo de quem dá. */
 export function cupomVale(v: Venda, codigo: string | undefined | null, pessoas?: { id: string; nome: string }[], hoje = todayISO()): Cupom | null {
-  const achado = acharCupom(v.cupons, codigo);
+  const pedido = acharCupom(v.cupons, codigo);
+  const achado = mesNoLugar(v.cupons, pedido) ?? pedido;
   if (!achado || vagasDoCupom(achado) <= 0 || cupomPassou(achado, hoje)) return null;
   return pessoas ? { ...achado, nome: nomeDoPresente(achado, pessoas) } : achado;
 }

@@ -213,23 +213,25 @@ describe("o cupom espalhado em grupos fica sem limite, por enquanto", () => {
     const grupo = await chega("dogrup", 40);
     assert.equal(grupo.filter((r) => r.usuario).length, 40, "todo mundo do grupo entra, mesmo junto");
     assert.ok(grupo.every((r) => r.usuario!.acesso?.status === "teste" && r.usuario!.acesso.ate === "2027-01-18" && r.usuario!.veioDe === "u1"), "cada um com 30 dias, ninguém de graça para sempre");
-    assert.equal((await chega("semcus", 3)).filter((r) => r.usuario).length, 0);
+    // o link do presente sem custo, já usado, dá o mês grátis (e só ele)
+    assert.deepEqual((await chega("semcus", 3)).map((r) => [r.usuario?.acesso?.status, r.usuario?.cupom]), Array(3).fill(["teste", "dogrup"]));
     assert.equal((await chega("dooutr", 3)).filter((r) => r.usuario).length, 0);
     const [sem, dela, outro] = vendaDe(await readDocDe(ADMIN)).cupons!;
     assert.deepEqual([sem, dela, outro].map((c) => c.semLimite), [undefined, true, undefined]);
-    assert.equal(usoDoCupom(dela), "43 usados · sem limite");
+    assert.equal(usoDoCupom(dela), "46 usados · sem limite");
     assert.equal(usoDoCupom(outro), "3 de 3 usados");
     // o botão da Gestão volta ao limite, e a troca única não liga de novo sozinha
     await cupomSemLimite("dogrup", false);
     const depois = await garantirLinksSemNome(await readDocDe(ADMIN));
     assert.equal(cupomVale(vendaDe(depois), "dogrup"), null);
-    assert.equal(usoDoCupom(vendaDe(depois).cupons![1]), "43 usados · encerrado");
+    assert.equal(usoDoCupom(vendaDe(depois).cupons![1]), "46 usados · encerrado");
     // liga de novo; o grátis para sempre nunca fica sem limite
     await cupomSemLimite("dogrup", true);
     await cupomSemLimite("semcus", true);
     const fim = vendaDe(await readDocDe(ADMIN));
     assert.equal(vagasDoCupom(fim.cupons![1]), Infinity);
-    assert.equal(cupomVale(fim, "semcus"), null);
+    assert.equal(fim.cupons![0].semLimite, undefined);
+    assert.equal(cupomVale(fim, "semcus")?.codigo, "dogrup");
     assert.equal(JSON.parse(JSON.stringify(fim.cupons![1])).semLimite, true);
   });
 
@@ -250,5 +252,55 @@ describe("o cupom espalhado em grupos fica sem limite, por enquanto", () => {
     assert.ok(cupomVale(vendaDe(doc), "dogrup"));
     assert.deepEqual((await readDocDe(ADMIN)).migracoes, ["outra", "2026-12-cupom-sem-limite"]);
     assert.equal(doc.usuarios?.length, 1);
+  });
+});
+
+describe("nada para quem cuida do app conferir à mão", () => {
+  test("o presente sem custo já usado, espalhado num grupo, vira o mês grátis de quem deu; sem o cupom aberto, segue fechado", async () => {
+    const { ADMIN, mutateDe, readDocDe } = await import("../src/lib/store");
+    const { cupomSemLimite, cupomVale, vendaDe } = await import("../src/lib/acesso");
+    const { cadastrar } = await import("../src/lib/usuarios");
+    const { linhaDaConferencia } = await import("../src/lib/conferencia");
+    const uso = [{ id: "x1", em: "2026-12-20T12:00:00.000Z" }];
+    await mutateDe(ADMIN, (d) => {
+      d.usuarios = [pessoa("u1", "Carla Dias"), pessoa("u22", "Bruno Alves")];
+      d.migracoes = [];
+      d.metaCasal = { nome: "Meta", alvo: 1000, prazo: "2027-08", inicio: "2026-12", criadaEm: "2026-12-01T12:00:00.000Z", pessoas: [{ uid: "admin", nome: null, inicial: null, ritmo: null }, { uid: "u1", nome: null, inicial: null, ritmo: null }] };
+      d.venda = { modo: "automatico", preco: 29.9, diasGratis: 30, cupons: [cupom("semcus", "u1", { neutro: true, semCusto: true, usos: uso }), cupom("novo22", "u1", { neutro: true, semCusto: true }), cupom("dogrup", "u1", { neutro: true }), cupom("semdoo", "u22", { neutro: true, semCusto: true, usos: uso }), cupom("dooutr", "u22", { neutro: true })] };
+      d.zapMes = { mes: "2026-12", n: 212 };
+    });
+    let n = 0;
+    const chega = (codigo: string) => cadastrar({ nome: "Gente Nova", whatsapp: `818${String(70000000 + ++n)}`, senha: "senha-teste-123", cupom: codigo }, HOJE);
+    const rs = await Promise.all(Array.from({ length: 12 }, () => chega("semcus")));
+    assert.ok(rs.every((r) => r.usuario?.acesso?.status === "teste" && r.usuario.acesso.ate === "2027-01-18" && r.usuario.cupom === "dogrup"), "todos com 30 dias, ninguém de graça para sempre");
+    const v = vendaDe(await readDocDe(ADMIN));
+    assert.deepEqual(v.cupons!.map((c) => c.usos.length), [1, 0, 12, 1, 0]);
+    assert.equal(cupomVale(v, "novo22")?.semCusto, true, "o que ainda não foi usado continua sendo o presente sem custo");
+    assert.equal(cupomVale(v, "semdoo"), null, "o de quem não está sem limite segue fechado");
+    const linha = linhaDaConferencia(await readDocDe(ADMIN), HOJE);
+    assert.match(linha, /whatsapp 2026-12: 212 de 1000 \| claude: US\$ 0\.00 de US\$ 20\.00 \(total\)/);
+    assert.match(linha, /cupom dos grupos: 12 usados · sem limite \| presentes sem custo: 3, 1 sem usar$/);
+    assert.doesNotMatch(linha, /Carla|Bruno|Gente|dogrup|semcus|818/, "nenhum nome, telefone ou código no registro");
+    await cupomSemLimite("dogrup", false);
+    assert.equal(cupomVale(vendaDe(await readDocDe(ADMIN)), "semcus"), null, "voltou ao limite: o link usado fecha de novo");
+  });
+
+  test("o limite do Claude avisa uma vez em 80% e outra quando acaba; limite novo, avisos novos", async () => {
+    const { avisoDoLimite } = await import("../src/lib/ai");
+    const d = { ai: { model: "m", limitUsd: 20, periodo: "total" as "total" | "mensal" }, aiUsage: { totalUsd: 15.9, byMonth: { "2026-12": 9 } as Record<string, number>, calls: 1, avisos: [] as string[] } };
+    assert.equal(avisoDoLimite(d, HOJE), null);
+    d.aiUsage.totalUsd = 16;
+    assert.match(avisoDoLimite(d, HOJE)!.body, /US\$ 16,00 de US\$ 20,00/);
+    assert.equal(avisoDoLimite(d, HOJE), null);
+    d.aiUsage.totalUsd = 20.4;
+    assert.equal(avisoDoLimite(d, HOJE)!.title, "O limite do Claude acabou");
+    assert.equal(avisoDoLimite(d, HOJE), null);
+    d.ai.limitUsd = 50;
+    assert.equal(avisoDoLimite(d, HOJE), null);
+    d.aiUsage.totalUsd = 41;
+    assert.match(avisoDoLimite(d, HOJE)!.title, /80%/);
+    d.ai = { model: "m", limitUsd: 10, periodo: "mensal" };
+    assert.match(avisoDoLimite(d, HOJE)!.title, /80%/);
+    assert.equal(avisoDoLimite(d, "2027-01-05"), null, "mês novo, conta nova");
   });
 });

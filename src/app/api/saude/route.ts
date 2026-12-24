@@ -11,6 +11,8 @@ export async function GET() {
     const inicio = Date.now();
     const d = await comUsuario(ADMIN, () => readDoc());
     // `ms` é quanto a leitura demorou: mostra se o banco está perto do app
+    // os totais do app vão só para o registro da Vercel, nunca na resposta (que é pública)
+    console.log("[conferência]", (await import("@/lib/conferencia")).linhaDaConferencia(d));
     const corpo: Record<string, unknown> = { ok: true, armazenamento: storageName(), comDados: d.months.length > 0, ms: Date.now() - inicio };
     // quanto do limite grátis do banco o mês já gastou (em %), para conferir a folga sem abrir o app
     if (storageName() === "redis") {
