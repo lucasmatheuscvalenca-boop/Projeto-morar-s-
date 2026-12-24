@@ -19,8 +19,8 @@ export const THEME_COOKIE = "cf_tema";
 export const COR_CLARO = "#F4F4F6";
 export const COR_ESCURO = "#0B0C0E";
 
-/** A entrada e o cadastro (até as boas-vindas) são sempre escuros, na cor do app. O site segue claro. */
-export const sempreEscura = (caminho: string) => /^\/(login|comecar|assinar|acesso|bem-vindo)(\/|$)/.test(caminho);
+/** O site, a entrada e o cadastro (até as boas-vindas) são sempre escuros, na cor do app. */
+export const sempreEscura = (caminho: string) => /^\/(login|comecar|assinar|acesso|bem-vindo|conheca)(\/|$)/.test(caminho);
 
 // Nomes antigos (visuais da planilha) continuam valendo.
 const ANTIGOS: Record<string, Theme["id"]> = { planilha: "auto", noite: "escuro" };

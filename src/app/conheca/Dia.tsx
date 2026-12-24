@@ -115,8 +115,8 @@ export function Dia({ children }: { children?: ReactNode }) {
       </div>
       {/* os três aparelhos: o computador e o iPad com o app parado, o celular na frente com a conversa passando */}
       <div className="s-apar" aria-hidden="true">
-      <div className="s-note"><div className="tela"><img src="/lp/pc-claro.jpg" alt="" loading="lazy" decoding="async" /></div></div>
-      <div className="s-tab"><img src="/lp/ipad-claro.jpg" alt="" loading="lazy" decoding="async" /></div>
+      <div className="s-note"><div className="tela"><img src="/lp/pc-escuro.jpg" alt="" loading="lazy" decoding="async" /></div></div>
+      <div className="s-tab"><img src="/lp/ipad-escuro.jpg" alt="" loading="lazy" decoding="async" /></div>
       <div className="s-fone" aria-hidden="true">
         <div className="tela">
           <div className="s-chat">

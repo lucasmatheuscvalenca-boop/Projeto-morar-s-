@@ -691,3 +691,35 @@
 .noite .s-erro.s-aviso-convite { background: var(--s-violeta-suave); color: var(--s-ink); }
 .noite .s-ok { background: var(--s-verde-suave); color: #8FE3BF; }
 .noite .tr-qr { background: #222327; }
+
+/* ───────── o site (LP) no escuro do app (24/12) ─────────
+   Os mesmos tons da entrada e do cadastro, para a pessoa não mudar de mundo entre o site e o app. */
+.site.noite {
+  --s-bg2: #121316;
+  --s-chat: #101114;
+  --s-bolha-eu: #103A3A;
+  --s-bolha-ele: #1E1F23;
+  color-scheme: dark;
+}
+.site.noite .s-abre::before { background: radial-gradient(90% 52% at 100% 10%, rgba(27, 108, 184, 0.56), transparent 72%), radial-gradient(90% 48% at 0% 10%, rgba(16, 128, 127, 0.64), transparent 72%); }
+.site.noite .s-abre h1 em { background-image: linear-gradient(100deg, #A6F5E4, #3CCFB8 45%, #5BA6EE); -webkit-background-clip: text; background-clip: text; }
+.site.noite .s-topo { border-bottom-color: rgba(255, 255, 255, 0.08); }
+.site.noite .s-perguntas .s-bolha.eu { background: #103A3A; color: #F2F2F4; }
+.site.noite .s-perguntas .s-bolha.ele { background: #1E1F23; }
+/* os aparelhos precisam de um fio claro para não sumirem no fundo */
+.site.noite .s-fone { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), var(--s-sombra); }
+.site.noite .s-note { filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.6)); }
+.site.noite .s-note .tela { background: #0B0C0E; outline: 1px solid rgba(255, 255, 255, 0.16); }
+.site.noite .s-note::after { background: linear-gradient(#3A3C43, #1C1D21); }
+.site.noite .s-tab { background: #0B0C0E; outline: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.8); }
+.site.noite .s-tem li, .site.noite .s-jeito li { background: #17181B; }
+.site.noite .s-quadro, .site.noite .s-guardado, .site.noite .s-notif { box-shadow: 0 0 0 1px #2A2B30; }
+.site.noite .s-junta u, .site.noite .s-meses i:not(.on) { background: #2A2B30; }
+.site.noite .s-etq.ok { background: rgba(45, 190, 134, 0.18); color: #5FE0AE; }
+.site.noite .s-etq.av { background: rgba(240, 170, 60, 0.18); color: #F2BE6B; }
+.site.noite .s-prova dd.av { color: #F2BE6B; }
+.site.noite .s-dnum.sai { background: rgba(255, 99, 105, 0.16); color: #FF8A8F; }
+.site.noite .s-num.vermelho { color: #FF6369; }
+.site.noite .s-nota { background: #EDEAE0; }
+/* a faixa "As pessoas não procuram" nasce do fundo, sem corte seco */
+.site.noite .s-voz { background: linear-gradient(#0B0C0E, transparent 190px), linear-gradient(transparent calc(100% - 120px), #0B0C0E), radial-gradient(60% 70% at 0% 34%, rgba(16, 128, 127, 0.62), transparent 70%), radial-gradient(56% 70% at 100% 34%, rgba(27, 108, 184, 0.56), transparent 72%), #0B0C0E; }

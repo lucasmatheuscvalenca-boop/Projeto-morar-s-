@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Simbolo, Logo } from "@/components/Marca";
 import { precoTexto, vitrine } from "@/lib/vitrine";
+import { COR_ESCURO } from "@/lib/themes";
 import { Oferta } from "./Oferta";
 import { Dia } from "./Dia";
 import { Cena } from "./Cena";
@@ -18,13 +19,15 @@ export const metadata: Metadata = {
   alternates: { canonical: "https://meubanqueiro.com/conheca" },
   openGraph: { title: "Meu Banqueiro · Quanto dá para gastar hoje?", description: DESCRICAO, url: "https://meubanqueiro.com/conheca", siteName: "Meu Banqueiro", locale: "pt_BR", type: "website", images: [{ url: "/marca/compartilhar.jpg?v=1", width: 1200, height: 630, alt: "Meu banqueiro, dá pra gastar?" }] },
 };
+// o site é sempre no escuro do app, igual à entrada e ao cadastro
+export const viewport = { themeColor: COR_ESCURO };
 export const dynamic = "force-dynamic";
 
 function Fone({ nome, alt }: { nome: string; alt: string }) {
   return (
     <div className="s-fone">
       <div className="tela">
-        <img src={`/lp/${nome}-claro.jpg`} alt={alt} loading="lazy" decoding="async" />
+        <img src={`/lp/${nome}-escuro.jpg`} alt={alt} loading="lazy" decoding="async" />
       </div>
     </div>
   );
@@ -74,7 +77,7 @@ export default async function Conheca() {
   const temGratis = diasGratis > 0;
   const chamar = temGratis ? "Começar grátis" : "Criar minha conta";
   return (
-    <div className="site">
+    <div className="site noite">
       <Movimento />
       <header className="s-topo">
         <div className="s-dentro">
