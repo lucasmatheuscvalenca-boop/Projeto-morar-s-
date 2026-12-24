@@ -117,25 +117,26 @@ const c8=t=>{const c=t>G.r8[0]-.15?mergulha(t,G.r8,676,1085,9):{x:540,y:960,z:1+
  titulo(t,[['T',92,300,'Só que ninguém te mostra',80,branco,ws('D3',0,5)],['K',86,450,'onde fica',140,menta,ws('D3',5,7)],['K',86,596,'essa divisão.',140,menta,ws('D3',7,9)]],ae-.43);
  titulo(t,[['T',92,300,'E aí, você gasta',104,branco,ws('D3',9,13)],['K',86,456,'o que já tinha dono.',114,menta,ws('D3',13,18)]],G.r8[0]-.02)};
 // 9 ── a gente pôs uma vírgula ali
-const FX=548.5,FY=872,FS=9.28; // onde a vírgula do fecho nasce (acertado pela foto do filme)
+const FX=540,FY=888,FS=.05; // a vírgula se recolhe no ponto exato de onde a espiral do fecho começa a ser desenhada
+const ponto=(k)=>{if(k<=0)return;g.save();g.globalAlpha=k;const a=g.createRadialGradient(FX,FY,0,FX,FY,46);a.addColorStop(0,'rgba(166,245,228,.95)');a.addColorStop(.25,'rgba(166,245,228,.5)');a.addColorStop(1,'rgba(166,245,228,0)');g.fillStyle=a;g.beginPath();g.arc(FX,FY,46,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(FX,FY,8,0,7);g.fill();g.restore()};
 const c9=t=>{const v=w('E1',7),me=w('E1',10),re=w('E1',15),ce=w('E1',17),qe=w('E3',7),ld=w('E2',2),do_=w('E2',9),se=w('E2',13);const z=chega(t,G.r8,.7);const sai=P(t,TF-.6,TF-.02,E.io);const c={x:540,y:960,z};chao(noite,'#fff',.07*(1-sai),c);cam(c,()=>{const Y=1060,ab=t<v?0:cl(pulo(t,v).s);
   papel(L(330,190,ab)-sai*700,Y+75,500,150,branco,{sd:111,r:-1});papel(L(770,925,ab)+sai*700,Y+79,470,150,vivo,{sd:112,r:1.4});
   mao(L(190,60,ab)-sai*700,Y+100,'contas',82,tinta,1);mao(L(790,850,ab)+sai*700,Y+106,'você',92,tinta,1);
   // a vírgula escrita do 1,618 cai e vira a nossa
   if(t<v){const k=P(t,w('E1',5)-.1,v-.03);if(k>0){const y=L(600,Y+60,E.i3(k));g.save();g.globalAlpha=cl(k*6);g.translate(555,y);g.rotate(L(-.8,.12,k));escreve('M',-40,40,',',360,vivo);g.restore()}}
-  else{const p=pulo(t,v),dx=t<ld?0:t<do_-.05?-1:t<se+.6?1:0,pis=[v+.95,me-.15,ini('E2')-.12,se+.7].some(b=>t>=b&&t<b+.14)?.12:1;const q=E.io(sai);virgula(L(560,FX,q),L(Y-24,FY,q),L(4.6,FS,q)*p.s,{r:p.r*.8,olho:pis*(1-P(t,TF-.2,TF-.06)),dx,borda:5*(1-q)});
+  else{const p=pulo(t,v),dx=t<ld?0:t<do_-.05?-1:t<se+.6?1:0,pis=[v+.95,me-.15,ini('E2')-.12,se+.7].some(b=>t>=b&&t<b+.14)?.12:1;const q=P(t,TF-.62,TF-.04,E.io);virgula(L(560,FX,q),L(Y-24,FY,q),L(4.6,FS,q)*p.s,{r:p.r*.8-14*Math.sin(q*Math.PI),olho:pis*(1-P(t,TF-.2,TF-.06)),dx,borda:5*(1-q)});ponto(P(t,TF-.24,TF-.06));
    raios(560,Y-20,300,400,[-140,-115,-90,-65,-40],P(t,v+.15,v+.7)*some(t,me-.1,.25),{c:menta})}
   // a mesma vírgula do preço: reais de um lado, centavos do outro
-  {const q=pulo(t,qe-.12);if(q&&sai<1){const e=1-sai;alfa(e,()=>{papel(560,1510,820,300,branco,{s:q.s,r:q.r*.4+1.2,sd:171,b:6,dentro:(W_,H)=>{escreve('T',58,104,'Hoje dá pra gastar',60,tinta);escreve('K',52,246,'R$\u00a084,50',138,fundo)}});if(q.s===1)escreve('T',560,1736,'valor de exemplo',34,'rgba(255,255,255,.62)','center')})}}
+  {const q=pulo(t,qe-.12);if(q&&sai<1){const e=1-P(t,TF-.62,TF-.30,E.io);alfa(e,()=>{papel(560,1510,820,300,branco,{s:q.s,r:q.r*.4+1.2,sd:171,b:6,dentro:(W_,H)=>{escreve('T',58,104,'Hoje dá pra gastar',60,tinta);escreve('K',52,246,'R$\u00a084,50',138,fundo)}});if(q.s===1)escreve('T',560,1736,'valor de exemplo',34,'rgba(255,255,255,.62)','center')})}}
   const zz=some(t,ini('E2')-.35,.3);alfa(zz,()=>{const s=230,wr=mede('M',s,'10'),k=P(t,me-.05,me+.6);const x0=540-wr-22;mao(x0,1545,'10',s,branco,P(t,me-.05,me+.35));if(t>me+.35){const q=pulo(t,me+.35);g.save();g.translate(554,1530);g.scale(q.s,q.s);escreve('M',-24,15,',',s*1.15,vivo);g.restore()}mao(612,1545,'50',s,menta,P(t,me+.45,me+.85));
    risco(quebrada([x0,1592],[x0,1618],[520,1618],[520,1592]),P(t,re-.25,re+.1),{w:8,c:branco,sd:41});mao(x0+wr/2+4,1702,'reais',86,branco,P(t,re-.08,re+.35),'center');
    risco(quebrada([606,1592],[606,1618],[606+wr,1618],[606+wr,1592]),P(t,ce-.25,ce+.1),{w:8,c:menta,sd:42});mao(606+wr/2+30,1702,'centavos',86,menta,P(t,ce-.08,ce+.5),'center')})});
  const z2=TF-.62;titulo(t,[['T',92,280,'O Meu Banqueiro',100,branco,ws('E1',2,5)],['T',92,390,'colocou uma',100,branco,ws('E1',5,7)],['K',86,556,'vírgula',176,menta,v],['T',null,550,'bem ali.',100,branco,ws('E1',8,10)]],ini('E3')-.32);
  titulo(t,[['T',92,1420,'De um lado, o que já tem dono.',66,branco,ws('E2',0,8)],['T',92,1515,'Do outro, o que é seu.',66,menta,ws('E2',8,14)]],ini('E3')-.32);
  titulo(t,[['T',92,290,'Ele te mostra, todo dia,',92,branco,ws('E3',3,7)],['K',86,440,'quanto ainda',146,menta,ws('E3',7,9)],['K',86,586,'dá pra gastar.',146,menta,ws('E3',9,12)]],z2)};
-// 10 ── o fecho: a vírgula enche como líquido (filme pronto) e a frase entra por cima
-const NF=201;const c10=t=>{const n=Math.min(NF,Math.floor((t-TF)*30+1e-6)+1),i=IM['f'+n];if(i)g.drawImage(i,0,0,1080,1920);{const k=1-P(t,TF,TF+.34);if(k>0){g.save();g.globalAlpha=k;virgula(FX,FY,FS,{olho:0,borda:0});g.restore()}}const s=TF+3.62;titulo(t,[['T',92,300,'No dinheiro, o número',88,branco,ws('F1',0,4)],['T',92,404,'de ouro é',88,branco,ws('F1',4,7)],['K',null,408,'o seu.',138,menta,ws('F1',7,9)]],s)};
-window.DUR=TF+6.7;window.TF=TF;
+// 10 ── o fecho completo (filme pronto): Fibonacci, os círculos, a vírgula se forma, enche e vira a marca. A frase entra enquanto a espiral se desenha
+const NF=339;const c10=t=>{const z=t-TF,n=Math.min(NF,Math.floor(z*30+1e-6)+1),i=IM['f'+n];if(z<.4)chao(noite,'#fff',0);if(i){g.save();g.globalAlpha=P(z,0,.36,E.l);g.drawImage(i,0,0,1080,1920);g.restore()}ponto(1-P(z,.42,.5));titulo(t,[['T',92,300,'No dinheiro, o número',88,branco,ws('F1',0,4)],['T',92,404,'de ouro é',88,branco,ws('F1',4,7)],['K',null,408,'o seu.',138,menta,ws('F1',7,9)]],TF+3.42)};
+window.DUR=TF+11.3;window.TF=TF;
 window.frame=t=>{T_=t;if(t>=TF){g.setTransform(1,0,0,1,0,0);return c10(t)}t=Math.floor(t*PASSO+1e-4)/PASSO;BO=Math.floor(t*4);g.setTransform(1,0,0,1,0,0);solto();const at=([a,d])=>t<a+d;
  if(t<G.r2[0]-.02)troca(t,G.r1,()=>c1(t),()=>c2(t));
  else if(at(G.r2))rasga(t,...G.r2,'esq',()=>c2(t),()=>c3(t));

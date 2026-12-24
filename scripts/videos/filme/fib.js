@@ -28,7 +28,7 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
  const sobe=(t,x,f)=>{const v=cheio(t),e=P(v,.02,.12,E.l)*(1-P(v,.86,1,E.l));return alt(t)+e*(f?(-1.5+Math.sin(x*.13-t*7.5+1)*1.5-Math.sin((t-L0)*6.6)*(x-50)*.055):(Math.sin((t-L0)*6.6)*(x-50)*.075+Math.sin(x*.15+t*8.5)*1.25+Math.sin(x*.31-t*12)*.45))};
  const onda=(t,f)=>{let d='';for(let x=10;x<=90;x+=1.5)d+=`${d?'L':'M'}${x} ${sobe(t,x,f).toFixed(2)}`;return d};
  const NOS=[[82,42],[18,42],[50,10],[47.9,73.93],[49.91,77.65],[42.86,86.27],[45.71,91.41]].map(q=>[...q,Math.min(L1-.12,chega(q[1]))]);
- const SC=9.3,CX=540,CY=880; // enquadramento da vírgula
+ const SC=9.3,CX=540;let CY=880; // enquadramento da vírgula
  const cam=t=>{ // escala exponencial: cada quadrado novo enche a tela
   const S1=[230,190,140,96,66,44,30,21,16.2,12.2];let s=S1[0];
   for(let i=1;i<10;i++)s*=Math.pow(S1[i]/S1[i-1],P(t,PASSO[i]-(i>7?.30:.18),PASSO[i]+(i>7?.20:.34),E.io));
@@ -39,6 +39,7 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
    const w=P(t,PASSO[i]-(i>7?.30:.18),PASSO[i]+(i>7?.20:.34),E.io);fx=L(fx,(x0+x1)/2,w);fy=L(fy,(y0+y1)/2,w)}
   return{s,x:L(fx,50,k),y:L(fy,51,k),k}};
  return t=>{
+  CY=880+(window.DESCE||0)*(1-P(t,3.55,4.35,E.io)); // a espiral desce para dar lugar à frase e volta ao centro
   const c=cam(t),X=x=>CX+(x-c.x)*c.s,Y=y=>CY+(y-c.y)*c.s;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,1080,1920);
   const sai=P(t,6.7,7.95,E.io),vis=P(t,.0,.45,E.l)*(1-sai);
   // plano cartesiano: linhas em todas as escalas da sequência; só aparecem as que cabem no olho

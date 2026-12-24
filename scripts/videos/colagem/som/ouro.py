@@ -1,6 +1,6 @@
 import json,os,sys
 W=json.loads(open('filme/cortes.js').read()[len('window.W='):-2]); ini=lambda k:W[k]['t']; fim=lambda k:W[k]['t']+W[k]['dur']; w=lambda k,i:W[k]['w'][min(i,len(W[k]['w'])-1)][1]
-TF=ini('F1')-.42; sys.argv=['x',f'{TF+6.7:.3f}']
+TF=ini('F1')-.42; sys.argv=['x',f'{TF+11.3:.3f}']
 exec(open('som/base.py').read())
 G=dict(r1=ini('A3')-.60,r2=ini('A4')-.66,r3=ini('A5')-.66,r4=ini('B1')-.58,r5=ini('B3')-.60,r6=ini('C1')-.70,r7=ini('D1')-.66,r8=ini('E1')-.60)
 L_=lambda x:x[:,None]*np.ones(2)
@@ -107,8 +107,18 @@ for i in range(1,int((TF-.35)/.5)):
     if F>=.4: por(sub,t,L_(baixo(r,.40 if F<.6 else .24,.62+.3*F)),.75)
     if F>=.6: por(sub,t+.25,L_(baixo(r,.2,.9)),.7)
 por(fxr,vi-.75,sobe(.72,.5))
-# ---------- fecho: a vírgula enche (mesmo som do filme dela)
-Z=TF-4.6
+# ---------- fecho completo: cada quadrado toca uma nota, os círculos se traçam, a vírgula se forma e enche (mesmo som do filme dela)
+Z=TF
+por(amb,Z,pad([53,60,65],3.4,.55,a=.5),.8); por(sub,Z+.3,L_(baixo(29,3.0,.35)),.7)
+for i,(t,m) in enumerate(zip([x+.38 for x in (0,.30,.60,.88,1.15,1.41,1.66,1.90,2.14,2.40)],[65,65,67,69,72,77,81,84,89,93])):
+    v=.34+.045*i; pn=(.4 if i%2 else -.4)*(i/9); por(seco,Z+t,sino(m,2.0,v),.8,-pn); por(seco,Z+t,pluck(m-12,.9,.48+.03*i,.9),1,pn); por(fxs,Z+t,tique(1.0,2300+120*i)); V(Z+t-.05,.42,300+90*i,1500+330*i,.24+.03*i,-pn,.35)
+    if i>=4: por(bat,Z+t,palma(.10+.04*(i-4)))
+por(fxr,Z+2.0,sobe(.80,.40)); por(fxr,Z+2.78,batida(.70,1.8)); por(bat,Z+2.78,bumbo(.9)); por(sub,Z+2.78,L_(baixo(34,1.0,.8)),.8); por(amb,Z+2.7,pad([53,57,62,65,69],1.15,1.0,a=.1),1.1)
+por(amb,Z+3.75,pad([55,58,62,65,70],1.0,.9,a=.15),1.05); por(sub,Z+3.8,L_(baixo(31,.95,.7)),.8)
+V(Z+3.68,.9,500,2400,.5,-.6,.6); V(Z+3.86,.95,350,1700,.45,.6,.6)
+for o,m,pn in ((4.12,77,.3),(4.27,74,-.3)): por(fxs,Z+o,tique(1.4,2100 if m>75 else 1800)); por(seco,Z+o+.02,sino(m,1.4,.42),1,pn)
+for i in range(7): por(fxs,Z+4.5+i*.05,pop(520+70*i,.42),1,-.5+.16*i)
+for i,t in enumerate(np.arange(3.8,4.8,.125)): por(seco,Z+t,pluck([67,70,74,77][i%4],.6,.22+.012*i,.8+.01*i),1,-.45 if i%2 else .45)
 por(amb,Z+4.75,pad([55,60,64,67,70],1.25,1.1,a=.2),1.1); por(sub,Z+4.8,L_(baixo(36,1.15,.8)),.8)
 for i in range(12): por(fxs,Z+4.64+.72*(.5-np.cos(np.pi*(i+.5)/12)/2),tique(.7,2300+110*i),1,-.4+.05*i)
 D=2.65; t=tt(D); x=t/D; e=np.minimum(1,t/.25)*np.minimum(1,(D-t)/.12); c_=vento(D,260,1150,.55,.45,.8,0); por(fxs,Z+5.35,c_*(.75+.25*np.sin(2*np.pi*(6.5+3*x)*t))[:,None],2.6)
