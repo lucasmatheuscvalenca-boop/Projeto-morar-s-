@@ -21,7 +21,8 @@ Preço, número de WhatsApp, marca de outra empresa, dado real, promessa que o a
 - **Vírgula nascendo dos gráficos**: gostou bastante da formação. Sem fórmula, sem conta e sem número na tela: só os gráficos. A vírgula enche como líquido, da ponta da cauda até o alto, devagar o bastante para a pessoa perceber que é uma vírgula; os olhos só abrem quando ela está cheia. Sem bolhas. Líquido e linhas nas nossas cores (menta, aurora, azul), sem faixa larga de azul-piscina entre o verde e o azul.
 - **Fantasminha (a bexiga)**: não gostou, não usar. Se um dia voltar, o giro tem de ser anti-horário, no desenho da vírgula.
 - **Frases do fim**: "Até a vírgula faz conta" não agrada. "Seu dinheiro some? Eu mostro onde." só quando combinar com o vídeo.
-- **Frase de que ele gosta**: a vírgula é "o que separa os reais dos centavos", porque a pessoa enxerga. Novas frases seguem essa linha (as opções foram mandadas em 24/12; o slogan do app só muda com o ok dele).
+- **Frase de que ele gosta**: a vírgula é "o que separa os reais dos centavos", porque a pessoa enxerga. Novas frases seguem essa linha (as opções foram mandadas em 24/12).
+- **Slogan aprovado (24/12)**: "Antes de gastar, uma vírgula." Mas cada vídeo termina com a sua própria frase, que chama a atenção; o slogan só entra quando combina com o assunto. Se a logo já está na tela, a vírgula da frase é escrita normal, para a logo não aparecer duas vezes.
 
 ## Ideia guardada (só fazer quando ele pedir)
 

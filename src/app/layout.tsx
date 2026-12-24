@@ -53,7 +53,7 @@ const IMAGEM_DO_LINK = { url: "/marca/compartilhar.jpg?v=1", width: 1200, height
 
 export const metadata: Metadata = {
   title: "Meu Banqueiro",
-  description: "Pergunte antes de gastar: ele responde no WhatsApp quanto ainda dá.",
+  description: "Antes de gastar, uma vírgula: pergunte no WhatsApp e ele responde quanto ainda dá.",
   metadataBase: new URL("https://meubanqueiro.com"),
   // o que aparece quando alguém manda o link (WhatsApp, Instagram)
   openGraph: { siteName: "Meu Banqueiro", locale: "pt_BR", type: "website", images: [IMAGEM_DO_LINK] },

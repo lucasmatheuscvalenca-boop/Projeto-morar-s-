@@ -1,7 +1,7 @@
 {
   "name": "Meu Banqueiro",
   "short_name": "Meu Banqueiro",
-  "description": "Pergunte antes de gastar: ele responde no WhatsApp quanto ainda dá.",
+  "description": "Antes de gastar, uma vírgula: pergunte no WhatsApp e ele responde quanto ainda dá.",
   "lang": "pt-BR",
   "id": "/",
   "start_url": "/?i=7",

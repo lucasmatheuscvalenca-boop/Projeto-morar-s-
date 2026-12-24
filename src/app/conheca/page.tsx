@@ -369,7 +369,7 @@ export default async function Conheca() {
         </section>
 
         <section className="s-fecho" data-rola>
-          <h2 data-ver>Pergunte antes de gastar.</h2>
+          <h2 data-ver>Antes&nbsp;de&nbsp;gastar, uma&nbsp;vírgula.</h2>
           <p data-ver>Crie sua conta em uns cinco minutos e saiba, ainda hoje, quanto dá para gastar por dia.</p>
           <Link href="/comecar" className="s-btn branco">{chamar}</Link>
           <Carteira className="cart" />

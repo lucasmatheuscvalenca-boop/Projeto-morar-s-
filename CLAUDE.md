@@ -55,6 +55,12 @@ Na auditoria completa, a parte de design (item 2 acima) também usa essa rodada 
 
 Adapte no padrão aprovado no comercial de 24/12, sem perguntar o básico: a estrutura do vídeo dele, com a nossa marca, legenda, o mesmo narrador e uma parte do app que os outros vídeos ainda não mostraram. A receita, o que já foi mostrado e as ferramentas estão em `scripts/videos/LEIAME.md`. Nada é agendado ou postado sem o ok dele.
 
+## Quando o Lucas pedir "minhas falas" ou "minha frase sobre o Meu Banqueiro"
+
+Ele guarda as próprias definições do app num documento particular chamado **"Minhas falas sobre o Meu Banqueiro"** (nos artefatos da conta dele; achar pelo nome). Traga as falas com as palavras exatas dele, sem reescrever; versão arrumada só se ele pedir. Quando ele explicar o que o Meu Banqueiro é, acrescente a fala nova lá, com a data. As falas não ficam no repositório, porque ele é público.
+
+O slogan aprovado em 24/12 é **"Antes de gastar, uma vírgula."**. Com a logo na tela, a vírgula da frase é escrita normal (a logo nunca aparece duas vezes). Nos vídeos, cada um termina com a própria frase; o slogan só entra quando combina.
+
 ## Regras fixas
 
 - Só dados fictícios em telas, testes, vídeos e páginas. Nunca ler dados reais nem de produção.
