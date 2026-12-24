@@ -1,0 +1,12 @@
+// legenda que surge parada no lugar: uma onda larga de luz atravessa a linha e deixa a letra nítida atrás dela. Sem pulo, sem subir.
+const onda=(p,ls,o)=>{const S=o.soft||3.4*o.fs,PX=48,pad=`${(.14*o.fs).toFixed(1)}px ${(.08*o.fs).toFixed(1)}px ${(.26*o.fs).toFixed(1)}px`,mar=`${(-.14*o.fs).toFixed(1)}px ${(-.08*o.fs).toFixed(1)}px ${(-.26*o.fs).toFixed(1)}px`;
+ const e=el(`<div class="txt" style="left:${o.x??0}px;top:${o.y}px;${o.w?`width:${o.w}px;`:''}text-align:${o.al||'center'};font-size:${o.fs}px;font-weight:${o.fw||300};color:${o.cor||'#fff'};${o.st||''}">${ls.map((l,i)=>`<span class="ln"><span class="on" style="display:inline-block;position:relative;vertical-align:top;padding:${pad};margin:${mar};${o.fws?`font-weight:${o.fws[i]}`:''}"><span class="oa" style="display:block">${l}</span><span class="ob" style="position:absolute;left:${-PX}px;top:${-PX}px;right:${-PX}px;bottom:${-PX}px;padding:${PX}px;filter:blur(9px);color:${o.luz||'#A6F5E4'}"><span style="display:block;padding:${pad}">${l}</span></span></span></span>`).join('')}</div>`,p);
+ const L_=[...e.querySelectorAll('.on')].map(n=>({n,a:n.querySelector('.oa'),b:n.querySelector('.ob'),w:0}));MED.push(()=>{const c=e.closest('.c'),s=c.style.display;c.style.display='block';L_.forEach(q=>q.w=q.n.offsetWidth);c.style.display=s});
+ const m=(x,g)=>{x.style.webkitMaskImage=x.style.maskImage=g};
+ const poe=(q,k)=>{q.n.style.visibility=k<=0?'hidden':'visible';if(k<=0)return;const X=L(0,q.w+S,k);if(k>=1){m(q.a,'none');q.b.style.visibility='hidden';return}q.b.style.visibility='visible';
+  m(q.a,`linear-gradient(90deg,#000 ${(X-S).toFixed(1)}px,rgba(0,0,0,.5) ${(X-S*.62).toFixed(1)}px,transparent ${(X-S*.18).toFixed(1)}px)`);const Y=X+PX;m(q.b,`linear-gradient(90deg,transparent ${(Y-S).toFixed(1)}px,rgba(0,0,0,.85) ${(Y-S*.5).toFixed(1)}px,transparent ${Y.toFixed(1)}px)`)};
+ const sua=x=>x*.6+E.s(x)*.4;
+ // tl: [[início, fim] de cada linha]; sai: some inteira, desfocando no lugar
+ return{e,linha(t,tl,sai,d=.34){const z=sai===undefined?0:P(t,sai,sai+d,E.s);e.style.visibility=z>=1?'hidden':'visible';e.style.opacity=(1-z).toFixed(4);e.style.filter=z>0?`blur(${(z*9).toFixed(2)}px)`:'none';L_.forEach((q,i)=>poe(q,z>=1?0:sua(cl((t-tl[i][0])/(tl[i][1]-tl[i][0])))))},
+  // com a narração: a onda de cada linha começa na primeira palavra dela e termina logo depois da última
+  go(t,ts,sai,d){let n=0;const tl=ls.map(l=>{const q=l.split(' ').length,a=ts[Math.min(n,ts.length-1)]-.16,b=ts[Math.min(n+q-1,ts.length-1)]+.5;n+=q;return[a,Math.max(b,a+.75)]});this.linha(t,tl,sai,d)}}};

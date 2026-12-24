@@ -26,7 +26,7 @@ svg{display:block;overflow:visible}
 <linearGradient id="au" gradientUnits="userSpaceOnUse" x1="24" y1="10" x2="70" y2="96"><stop offset="0" stop-color="#A6F5E4"/><stop offset=".42" stop-color="#3CCFB8"/><stop offset="1" stop-color="#2C78CF"/></linearGradient>
 <linearGradient id="auL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#A6F5E4"/><stop offset=".5" stop-color="#3CCFB8"/><stop offset="1" stop-color="#2C78CF"/></linearGradient>
 </defs></svg>
-<script src="cortes.js"></script><script src="base.js"></script><script src="nome.js"></script><script src="fecho.js"></script><script src="tel.js"></script><script src="sete.js"></script><script>
+<script src="cortes.js"></script><script src="base.js"></script><script src="onda.js"></script><script src="nome.js"></script><script src="fecho.js"></script><script src="tel.js"></script><script src="sete.js"></script><script>
 window.frame=t=>{for(const c of C){const on=t>=c.a&&t<c.b;if(c.on!==on){c.el.style.display=on?'block':'none';c.on=on}if(on)c.f(t)}};
 const espera=f=>new Promise(r=>{const i=setInterval(()=>{if(f()){clearInterval(i);r()}},20)});
 window.pronto=Promise.all([document.fonts.load('300 40px G'),document.fonts.load('200 40px G'),document.fonts.load('700 40px G'),espera(()=>LETRAS),...IMGS.map(i=>i.decode().catch(()=>console.log('sem',i.src)))]).then(()=>{MED.forEach(f=>f());frame(0);return true});

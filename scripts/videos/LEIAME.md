@@ -7,7 +7,7 @@ Quando o Lucas mandar um vídeo de referência e pedir para adaptar, siga este c
 1. **Ler a referência**: tirar quadros, separar em cenas e anotar o que prende (o gancho, o ritmo, a virada, o fim). Copiar a estrutura, nunca a imagem, a marca ou o texto.
 2. **Trocar pelos nossos objetos**: verde-aurora, azul, papel e noite; letra Geist fina com a palavra forte em negrito; a vírgula com dois olhos.
 3. **Uma parte do app por vídeo**: cada vídeo explica algo que os outros ainda não mostraram (ver a lista abaixo). Conferir no app se a promessa é verdade antes de escrever.
-4. **Narrador + legenda**: a mesma voz do comercial, com a legenda entrando palavra por palavra junto com a fala. Música e efeitos feitos aqui (nada de trilha de terceiros), abaixando quando ele fala.
+4. **Narrador + legenda**: a mesma voz do comercial, com a legenda aparecendo em **onda** (`filme/onda.js`) junto com a fala: o texto surge parado no lugar, focando da esquerda para a direita, primeiro uma parte e depois a outra. Nunca pulando de um lado para o outro, nunca subindo de baixo, e sem tique no som. Música e efeitos feitos aqui (nada de trilha de terceiros), abaixando quando ele fala.
 5. **Ligar as cenas**: um objeto leva ao próximo (o vão dos lápis vira o áudio, o círculo do lápis vira a janela do celular). Sem corte seco sem motivo.
 6. **Terminar curto**: a vírgula, o nome e meubanqueiro.com. Frase no fim só quando ela nasce do assunto do vídeo; na dúvida, sem frase.
 7. **Conferir**: folha de quadros, quadros do meio das passagens, texto encostado, som segundo a segundo. Só depois mostrar.
@@ -23,6 +23,8 @@ Preço, número de WhatsApp, marca de outra empresa, dado real, promessa que o a
 - **Frases do fim**: "Até a vírgula faz conta" não agrada. "Seu dinheiro some? Eu mostro onde." só quando combinar com o vídeo.
 - **Frase de que ele gosta**: a vírgula é "o que separa os reais dos centavos", porque a pessoa enxerga. Novas frases seguem essa linha (as opções foram mandadas em 24/12).
 - **Slogan aprovado (24/12)**: "Antes de gastar, uma vírgula." Mas cada vídeo termina com a sua própria frase, que chama a atenção; o slogan só entra quando combina com o assunto. Se a logo já está na tela, a vírgula da frase é escrita normal, para a logo não aparecer duas vezes.
+
+- **Legendas (24/12, vídeo dos lápis)**: não gostou de frase alternando rápido de um lado e do outro ("1, 2, 1, 2"), com tique, nem de palavras subindo de baixo para cima: fica ruim de ler. Gosta de aparecer uma coisa, depois a outra, com uma animação pequena. Ficou o padrão "onda".
 
 ## Ideia guardada (só fazer quando ele pedir)
 
