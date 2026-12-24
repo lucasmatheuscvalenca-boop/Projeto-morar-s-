@@ -36,6 +36,7 @@ Estilo aprovado em 24/12 ("achei linda essas artes"): recorte em preto e branco 
 - **Cuidado com a verdade**: sem Parthenon (não há prova), a onda é só para lembrar a espiral, e nunca dizer que 1,618 é a divisão certa do dinheiro.
 - **Imagens antigas**: gravura do Fibonacci (1850) e A Grande Onda (Hokusai, por volta de 1831), as duas em domínio público, baixadas do Wikimedia Commons. Recortes prontos em `arte/r/`.
 - **Tempos**: `roteiro.txt` tem as falas e `filme/tempos.py` dá o respiro entre elas. Sem voz, usa tempos de guia; com `filme/voz.json` (feito por `../narrador/encaixa.py`), o filme e o som se acertam sozinhos.
+- **Conferir antes de fazer o filme**: `filme/confere-legendas.cjs` acusa legenda que entra antes de a anterior sumir ou que fica menos de meio segundo inteira. Só siga com 0 problemas.
 - **Fazer**: `filme/tempos.py`, depois `filme/tudo.sh` (imagem em 4 partes e som) e `filme/junta.sh saida.mp4`. O fecho usa os quadros do filme da vírgula enchendo, em `filme/fecho/001.jpg` a `201.jpg`. O servidor espera a pasta com o nome `ouro` ao lado de `fontes` (Geist, Playfair Display itálica e Caveat Brush, do npm `@fontsource`), e `som/base.py` é o mesmo da pasta `som/` de cima.
 
 ## Narração na voz do Lucas, de graça (`narrador/`)
@@ -45,6 +46,8 @@ Pedido dele em 24/12. Um programa aberto (Qwen3-TTS, licença livre) roda aqui d
 1. `lote.py <trecho> <pasta> <semente> <falas>` gera várias falas de uma vez, lendo `roteiro.txt`. Faça duas ou três sementes e escolha.
 2. `confere.py arquivos` transcreve, compara palavra por palavra e mede timbre, altura e ritmo contra as gravações dele.
 3. `encaixa.py voz.json pasta A1=arquivo.wav:0.95 ...` acha o tempo de cada palavra, completa o respiro entre as frases e iguala o volume. O número depois dos dois-pontos deixa a fala mais calma (não passar de 12%).
+
+4. `pausa.py voz.json pasta A3:7=.25 ...` põe mais respiro antes de uma palavra, quando a legenda troca depressa demais.
 
 Regras: só a voz do próprio Lucas, só para os vídeos do Meu Banqueiro. **As gravações e os trechos nunca entram no repositório** (toda pasta chamada `voz/` fica de fora sozinha). Ao postar, ligar o aviso de conteúdo feito com IA. Se uma palavra soar errada, mude a frase em vez de insistir ("sobraria um monte" virava "sobrariam").
 

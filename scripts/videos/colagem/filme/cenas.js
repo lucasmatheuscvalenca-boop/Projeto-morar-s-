@@ -20,7 +20,7 @@ const c1=t=>{const m=t>G.r1[0]-.15?mergulha(t,G.r1,QD.espiral[110][0],QD.espiral
   const p=pulo(t,es-.12);if(p)foto('onda',540,1165,1190,{s:p.s,r:p.r*.35});
   QD.q.forEach(([x,y,s],i)=>risco(quebrada([x,y],[x+s,y],[x+s,y+s],[x,y+s],[x,y]),P(t,-1.5+i*.10,-.7+i*.12),{w:7,c:t<es?branco:tinta,sd:i+2,j:1.6}));
   const k=P(t,-1.15,2.5,E.io);risco(QD.espiral,k,{w:24,c:t<es?fundo:'#fff',sd:9,j:1.2});risco(QD.espiral,k,{w:15,c:t<es?menta:aurora,sd:9,j:1.2})});
- titulo(t,[['T',92,280,'Você já ouviu falar',92,branco,ws('A1',0,4)],['T',92,384,'na fórmula de',92,branco,ws('A1',4,7)],['K',86,556,'Fibonacci?',176,branco,w('A1',7)]],w('A2',0)-.30);
+ titulo(t,[['T',92,280,'Você já ouviu falar',92,branco,ws('A1',0,4)],['T',92,384,'na fórmula de',92,branco,ws('A1',4,7)],['K',86,556,'Fibonacci?',176,branco,w('A1',7)]],w('A2',0)-.43);
  titulo(t,[['T',92,290,'Esse desenho',104,branco,ws('A2',3,5)],['K',86,446,'você já deve',144,menta,ws('A2',5,8)],['K',86,596,'ter visto.',144,menta,ws('A2',8,10)]],G.r1[0]-.05)};
 // 2 ── a conta: cada número é a soma dos dois que vieram antes; os quadrados montam a mesma espiral
 const U=72,GY=1215,QQ=(()=>{const b=quadros(540-13*U/2,GY-4*U,U);return{q:b.q.map(([x,y,s])=>{const cx=x+s/2,cy=y+s/2;return[540-(cy-GY),GY+(cx-540),s]}),e:deitado(b.espiral,540,GY)}})();
@@ -30,7 +30,7 @@ const c2=t=>{let c={...CX[0]};c.z*=chega(t,G.r1,.7);for(let i=1;i<6;i++){const k
   ord.forEach((j,i)=>{const p=pulo(t,TQ[i]-.05),[x,y,s]=QQ.q[j];if(p)papel(x,y,s-8,s-8,cs[i],{s:p.s,r:p.r+[-1,1.4,-.8,.7,-.5,.4][i],sd:60+i,b:4,dentro:(W_,H)=>escreve('M',W_/2,H/2+s*.24,String(F[j]),Math.min(s*.74,300),tinta,'center')})});
   const k=TQ.reduce((q,a)=>q+P(t,a+.15,a+.85,E.io)/6,0);risco([...QQ.e].reverse(),k,{w:10/Math.pow(Math.min(c.z,4.2),.62),c:tinta,sd:4,j:1.4/Math.min(c.z,4.2)})});
  const eq=[[17,20,'1 + 1 =','2'],[21,24,'1 + 2 =','3'],[25,28,'2 + 3 =','5'],[29,30,'3 + 5 =','8']];eq.forEach(([a,b,x,y],i)=>{const t0=w('A3',a),t1=w('A3',b),z=some(t,(i<3?w('A3',eq[i+1][0]):G.r2[0])-.22,.2);alfa(z,()=>{const lw=mede('M',136,x+' ');mao(540-(lw+60)/2,664,x,136,branco,P(t,t0-.08,Math.max(t0+.5,t1-.1)));mao(540-(lw+60)/2+lw,664,y,136,menta,P(t,t1-.05,t1+.25))})});
- titulo(t,[['T',92,290,'Ele nasce de uma',96,branco,ws('A3',0,4)],['K',86,440,'conta bem simples.',116,menta,ws('A3',4,7)]],w('A3',7)-.30);
+ titulo(t,[['T',92,290,'Ele nasce de uma',96,branco,ws('A3',0,4)],['K',86,440,'conta bem simples.',116,menta,ws('A3',4,7)]],w('A3',7)-.43);
  titulo(t,[['T',92,280,'Cada número é a soma dos',76,branco,ws('A3',7,13)],['K',86,420,'dois que vieram antes.',98,menta,ws('A3',13,17)]],G.r2[0]+.1)};
 // 3 ── de onde vem o nome
 const c3=t=>{const c={x:540,y:960,z:1+.05*P(t,G.r2[0],G.r3[0]+.5)};chao(azul,'#fff',.10,c);const lo=w('A4',7);cam(c,()=>{const p=pulo(t,G.r2[0]+.42);if(p){
@@ -45,8 +45,8 @@ const c4=t=>{const s=212,x0=547-s*1.06,y0=1262,xv=x0+56/142*s,vx=xv+s*.11,vy=y0+
   const tl=[di+.15,w('A5',10)-.05,w('A5',13)-.05,w('A5',15),w('A5',18)-.05];LI.forEach(([a,b],i)=>{const p=pulo(t,tl[i]);if(!p)return;const x=540-1300*P(t,n1-.75+i*.06,n1-.30+i*.06,E.ie);if(x<-500)return;papel(x,730+i*172,840,136,branco,{s:p.s,r:p.r*.4+[-.8,.6,-.4,.9,-.6][i],sd:140+i,b:5,dentro:(W_,H)=>{escreve('M',70,H/2+34,a,108,tinta);escreve('M',W_-70,H/2+34,'= '+b,108,fundo,'right')}})});
   const p=pulo(t,n1-.42);if(p){foto('mao',mx,my,mw,{s:p.s,r:p.r*.4,vivo:0});if(p.s===1||t>n1-.05){mao(x0,y0,'1',s,tinta,P(t,n1-.05,n1+.25));if(t>=nv-.05){const q=pulo(t,nv-.05);g.save();g.translate(vx,vy);g.scale(q.s,q.s);escreve('M',-s*.11,-s*.06,',',s,aurora);g.restore()}mao(xv+36/142*s,y0,'618',s,tinta,P(t,ns-.05,nf+.35))}}
   raios(547,1210,470,560,[-155,-143,-131,-49,-37,-25],P(t,w('A5',30)-.1,w('A5',30)+.5),{c:fundo})});
- titulo(t,[['T',92,300,'E aqui vem',104,tinta,ws('A5',0,3)],['K',86,460,'a parte curiosa.',132,fundo,ws('A5',3,6)]],di-.30);
- titulo(t,[['T',92,300,'Divide um número',104,tinta,ws('A5',6,9)],['K',86,460,'pelo anterior.',140,fundo,ws('A5',9,11)]],w('A5',25)-.32);
+ titulo(t,[['T',92,300,'E aqui vem',104,tinta,ws('A5',0,3)],['K',86,460,'a parte curiosa.',132,fundo,ws('A5',3,6)]],di-.43);
+ titulo(t,[['T',92,300,'Divide um número',104,tinta,ws('A5',6,9)],['K',86,460,'pelo anterior.',140,fundo,ws('A5',9,11)]],w('A5',25)-.43);
  titulo(t,[['T',92,300,'É o que chamam de',96,tinta,ws('A5',25,30)],['K',86,460,'número de ouro.',134,fundo,ws('A5',30,33)]],G.r4[0]-.05)};
 // 5 ── o que ele tem de tão especial? O girassol precisa encaixar centenas de sementes
 const c5=t=>{const ol=w('B1',8)-.12,ci=w('B2',8),k=P(t,ini('B2')-.2,ci,E.io),z=L(1,1.5,k)*(1+.03*P(t,ol,ini('B2')));const c=t>G.r5[0]-.15?mergulha(t,G.r5,545,1175,9):{x:L(540,545,k),y:L(960,1175-225/1.5,k),z:z*chega(t,G.r4,.8)};if(t>G.r5[0]-.15){const q=P(t,G.r5[0]-.12,G.r5[0]+.25,E.io);c.z=Math.max(1.545,c.z);c.y=L(1175-225/1.5,1175,q);c.x=545}chao(aurora,'#fff',.13,c);cam(c,()=>{
@@ -66,7 +66,7 @@ const c6=t=>{const tA=ini('B4')-.25,n=conta(t),es=w('B5',19),ep=w('B5',21);let z
   // o miolo do girassol: círculo de canetinha
   const pt=pulo(t,ep-.15);if(pt)foto('girassol',SX,SY+32,1640,{s:pt.s,vivo:0,r:-3,ay:505/(1010*IM.girassol.height/IM.girassol.width)});
   if(pt||t>es-.3){g.save();g.globalAlpha=pt?1:0;g.fillStyle='#0A0B0D';g.beginPath();g.arc(SX,SY,SR_+18,0,7);g.fill();g.restore()}
-  const cc=[];for(let i=0;i<=60;i++){const a=-1.9+i/60*6.5;cc.push([SX+(SR_+14+i*.1)*Math.cos(a),SY+(SR_+12+i*.1)*Math.sin(a)])}if(!pt)alfa(cl((2.3-z)/.7),()=>risco(cc,P(t,G.r5[0]+.35,G.r5[0]+1.35,E.io),{w:10,c:branco,sd:6,j:1.6}));
+  const cc=[];for(let i=0;i<=60;i++){const a=-1.9+i/60*6.5;cc.push([SX+(SR_+14+i*.1)*Math.cos(a),SY+(SR_+12+i*.1)*Math.sin(a)])}if(!pt)alfa(cl((1.6-z)/.25),()=>risco(cc,P(t,G.r5[0]+.35,G.r5[0]+1.35,E.io),{w:10,c:branco,sd:6,j:1.6}));
   // jeito errado: todas na mesma direção
   const e0=some(t,tA,.35);if(e0>0){const n1=8*P(t,w('B3',3)-.1,w('B3',9)+.35),ang=-.12;alfa(e0,()=>{for(let i=0;i<Math.ceil(n1);i++){const q=n1-i,r=26+q*43.5;grao(SX+r*Math.cos(ang),SY+r*Math.sin(ang),ang,23*Math.min(1,q*1.4),menta,5)}
     const so=w('B3',11),kh=P(t,so-.1,so+1.3);g.save();g.beginPath();g.arc(SX,SY,SR_-26,0,7);const lv=mede('M',150,'vazio')+56;g.rect(SX-40-lv/2,SY-282,lv,170);g.rect(SX-60-lv/2,SY+138,lv,170);g.clip('evenodd');for(let i=0;i<9;i++){const y=-330+i*82;if(Math.abs(y+30)<70)continue;const h=Math.sqrt(Math.max(0,370*370-y*y));risco(reta(SX-h,SY+y+46,SX+h*(Math.abs(y)<150?.2:1),SY+y-46,10),cl(kh*2.2-i*.13),{w:7,c:'rgba(166,245,228,.38)',sd:i+20,j:3})}g.restore();mao(SX-40,SY-150,'vazio',150,branco,P(t,so+.35,so+.8),'center');mao(SX-60,SY+270,'vazio',150,branco,P(t,so+.75,so+1.2),'center')})}
@@ -76,12 +76,12 @@ const c6=t=>{const tA=ini('B4')-.25,n=conta(t),es=w('B5',19),ep=w('B5',21);let z
     for(let i=1;i<6;i++){const k=P(t,TS[i]-.45,TS[i]+.05,E.io),f=some(t,(TS[i+1]||TG0+.1)-.42,.25);if(k<=0||f<=0)continue;const a=A0+(i-1)*AU,R=74,ar=Array.from({length:25},(_,j)=>[SX+R*Math.cos(a+AU*j/24),SY+R*Math.sin(a+AU*j/24)]);alfa(f,()=>{risco(ar,k,{w:4.2,c:vivo,sd:i,j:.5});if(k>.95){const b=a+AU,ex=SX+R*Math.cos(b),ey=SY+R*Math.sin(b);[2.55,-2.55].forEach(d=>{const an=b+Math.PI/2+d;risco(reta(ex,ey,ex+17*Math.cos(an),ey+17*Math.sin(an),3),1,{w:4.2,c:vivo,sd:i,j:.3})})}})}
     // as espirais aparecem sozinhas
     if(t>es){const nn=Math.ceil(n);for(let b=0;b<21;b+=3){const p=[];for(let i=b;i<nn;i+=21){const q=n-i,r=SC*Math.sqrt(q);if(r>70)p.push([SX+r*Math.cos(A0+i*AU),SY+r*Math.sin(A0+i*AU)])}p.reverse();if(p.length>2)risco(p,P(t,es+b*.03,es+.9+b*.03,E.io),{w:7,c:branco,sd:b+2,j:.8})}}}});
- titulo(t,[['T',92,290,'Na mesma direção,',96,branco,ws('B3',4,7)],['K',86,444,'elas fariam fila.',138,menta,ws('B3',7,10)]],w('B3',10)-.12);
+ titulo(t,[['T',92,290,'Na mesma direção,',96,branco,ws('B3',4,7)],['K',86,444,'elas fariam fila.',138,menta,ws('B3',7,10)]],w('B3',10)-.43);
  titulo(t,[['T',92,290,'E o resto',104,branco,ws('B3',10,13)],['K',86,444,'ficaria vazio.',150,menta,ws('B3',13,15)]],ini('B4')-.28);
- titulo(t,[['T',92,290,'A cada semente nova,',92,branco,ws('B4',1,5)],['K',86,444,'ele dá um giro.',146,menta,ws('B4',5,9)]],w('B4',13)-.30);
+ titulo(t,[['T',92,290,'A cada semente nova,',92,branco,ws('B4',1,5)],['K',86,444,'ele dá um giro.',146,menta,ws('B4',5,9)]],w('B4',13)-.43);
  titulo(t,[['T',92,290,'Esse tamanho vem',96,branco,ws('B4',14,17)],['K',86,444,'do número de ouro.',114,menta,ws('B4',17,21)]],ini('B5')-.18);
- titulo(t,[['T',92,290,'Uma nunca fica',100,branco,ws('B5',2,5)],['K',86,444,'atrás da outra.',142,menta,ws('B5',5,8)]],w('B5',8)-.30);
- titulo(t,[['T',92,290,'Cada semente cai',100,branco,ws('B5',8,11)],['K',86,444,'no espaço que sobrou.',98,menta,ws('B5',11,15)]],w('B5',15)-.30);
+ titulo(t,[['T',92,290,'Uma nunca fica',100,branco,ws('B5',2,5)],['K',86,444,'atrás da outra.',142,menta,ws('B5',5,8)]],w('B5',8)-.43);
+ titulo(t,[['T',92,290,'Cada semente cai',100,branco,ws('B5',8,11)],['K',86,444,'no espaço que sobrou.',98,menta,ws('B5',11,15)]],w('B5',15)-.43);
  titulo(t,[['T',92,290,'E é daí que aparecem',92,branco,ws('B5',15,20)],['K',86,444,'as espirais.',160,menta,ws('B5',20,22)]],G.r6[0]+.15)};
 // 7 ── imagina uma linha: divide no ponto em que as partes combinam
 const LY=966,LH=132,LX=90,LW=900,CO=LX+LW*.618;
@@ -97,9 +97,9 @@ const c7=t=>{chao(PAP,aurora,.34);const im=w('C1',3),di=w('C2',1),corte=w('C2',5
  mao(540,LY-100,'= 1,618 × a maior',72,fundo,P(t,m1-.05,m1+.75),'center');mao(LX+280,yb+206,'= 1,618 × a menor',72,fundo,P(t,m3-.35,m3+.45),'center');
  {const p=pulo(t,pt-.12);if(p){foto('mao',540,1700,560,{s:p.s,r:p.r*.4,vivo:0});if(p.s===1){const q=560/620;mao(540-154*q,1700-38*q,'1',134*q,tinta,1);mao(540-101*q,1700-38*q,',',134*q,aurora,1);mao(540-67*q,1700-38*q,'618',134*q,tinta,1)}}}
  {const kk=P(t,w('C3',27)-.25,w('C3',27)+.5,E.io),e=[];for(let i=0;i<=50;i++){const a=-1.6+i/50*6.7;e.push([CO+8+(74+i*.12)*Math.cos(a),LY+66+(108+i*.12)*Math.sin(a)])}risco(e,kk,{w:12,c:tinta,sd:19,j:1.8})}
- titulo(t,[['T',92,300,'Pra entender melhor,',96,tinta,ws('C1',0,3)],['K',86,456,'imagina uma linha.',126,fundo,ws('C1',3,6)]],ini('C2')-.25);
- titulo(t,[['T',92,300,'Agora divide ela',104,tinta,ws('C2',0,3)],['K',86,456,'em duas partes.',142,fundo,ws('C2',3,6)]],ini('C3')-.30);
- titulo(t,[['T',92,300,'Existe um',104,tinta,ws('C3',0,2)],['K',86,456,'ponto certo.',160,fundo,ws('C3',2,4)]],fi-.32);
+ titulo(t,[['T',92,300,'Pra entender melhor,',96,tinta,ws('C1',0,3)],['K',86,456,'imagina uma linha.',126,fundo,ws('C1',3,6)]],ini('C2')-.43);
+ titulo(t,[['T',92,300,'Agora divide ela',104,tinta,ws('C2',0,3)],['K',86,456,'em duas partes.',142,fundo,ws('C2',3,6)]],ini('C3')-.43);
+ titulo(t,[['T',92,300,'Existe um',104,tinta,ws('C3',0,2)],['K',86,456,'ponto certo.',160,fundo,ws('C3',2,4)]],fi-.43);
  titulo(t,[['T',92,300,'Esse é o',104,tinta,ws('C3',24,27)],['K',86,456,'ponto de ouro.',150,fundo,ws('C3',27,30)]])};
 // 8 ── a linha é o salário
 const c8=t=>{const c=t>G.r8[0]-.15?mergulha(t,G.r8,676,1085,9):{x:540,y:960,z:1+.03*P(t,G.r7[0],G.r8[0])};chao(azul,'#fff',.10,c);const al=w('D2',5),lu=w('D2',6),fa=w('D2',7),do_=w('D2',4),ou=w('D2',9),su=w('D2',12),ni=w('D3',2),ae=w('D3',9),ga=w('D3',12),ja=w('D3',15),Y=1010;cam(c,()=>{
@@ -113,8 +113,8 @@ const c8=t=>{const c=t>G.r8[0]-.15?mergulha(t,G.r8,676,1085,9):{x:540,y:960,z:1+
   if(t>ni-.05&&t<ae-.1){const m=Math.floor((t-ni)*2.6),px=[690,780,650,745,700,770,670][m%7];risco(reta(px,Y-150,px-4,Y+230,14),1,{w:9,c:menta,d:[26,20],sd:12});mao(px+24,Y-122,'aqui?',84,menta,1)}
   // gastou o que já tinha dono
   if(t>ga-.1){const e=[];for(let i=0;i<=50;i++){const a=-2.4+i/50*6.7;e.push([494+(126+i*.1)*Math.cos(a),Y+76+(72+i*.1)*Math.sin(a)])}risco(e,P(t,ja-.15,ja+.5,E.io),{w:10,c:tinta,sd:19,j:1.8});mao(700,Y-104,'ops!',120,menta,P(t,ja+.1,ja+.5))}});
- titulo(t,[['T',92,300,'Agora, imagina',104,branco,ws('D1',0,2)],['T',92,412,'que essa linha é',104,branco,ws('D1',2,6)],['K',86,570,'o seu salário.',150,menta,ws('D1',6,9)]],ni-.30);
- titulo(t,[['T',92,300,'Só que ninguém te mostra',80,branco,ws('D3',0,5)],['K',86,450,'onde fica',140,menta,ws('D3',5,7)],['K',86,596,'essa divisão.',140,menta,ws('D3',7,9)]],ae-.28);
+ titulo(t,[['T',92,300,'Agora, imagina',104,branco,ws('D1',0,2)],['T',92,412,'que essa linha é',104,branco,ws('D1',2,6)],['K',86,570,'o seu salário.',150,menta,ws('D1',6,9)]],ini('D3')-.45);
+ titulo(t,[['T',92,300,'Só que ninguém te mostra',80,branco,ws('D3',0,5)],['K',86,450,'onde fica',140,menta,ws('D3',5,7)],['K',86,596,'essa divisão.',140,menta,ws('D3',7,9)]],ae-.43);
  titulo(t,[['T',92,300,'E aí, você gasta',104,branco,ws('D3',9,13)],['K',86,456,'o que já tinha dono.',114,menta,ws('D3',13,18)]],G.r8[0]-.02)};
 // 9 ── a gente pôs uma vírgula ali
 const FX=548.5,FY=872,FS=9.28; // onde a vírgula do fecho nasce (acertado pela foto do filme)
