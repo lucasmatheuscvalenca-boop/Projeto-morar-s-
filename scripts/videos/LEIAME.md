@@ -9,12 +9,23 @@ Quando o Lucas mandar um vídeo de referência e pedir para adaptar, siga este c
 3. **Uma parte do app por vídeo**: cada vídeo explica algo que os outros ainda não mostraram (ver a lista abaixo). Conferir no app se a promessa é verdade antes de escrever.
 4. **Narrador + legenda**: a mesma voz do comercial, com a legenda entrando palavra por palavra junto com a fala. Música e efeitos feitos aqui (nada de trilha de terceiros), abaixando quando ele fala.
 5. **Ligar as cenas**: um objeto leva ao próximo (o vão dos lápis vira o áudio, o círculo do lápis vira a janela do celular). Sem corte seco sem motivo.
-6. **Terminar curto**: a vírgula, o nome, uma frase e meubanqueiro.com.
+6. **Terminar curto**: a vírgula, o nome e meubanqueiro.com. Frase no fim só quando ela nasce do assunto do vídeo; na dúvida, sem frase.
 7. **Conferir**: folha de quadros, quadros do meio das passagens, texto encostado, som segundo a segundo. Só depois mostrar.
 
 ## O que nunca entra
 
 Preço, número de WhatsApp, marca de outra empresa, dado real, promessa que o app não cumpre. Valores na tela levam "valores de exemplo". Nada é agendado ou postado sem o ok do Lucas.
+
+## O que o Lucas já decidiu (24/12)
+
+- **Vírgula nascendo dos gráficos**: gostou bastante da formação. Sem fórmula, sem conta e sem número na tela: só os gráficos.
+- **Fantasminha (a bexiga)**: não gostou, não usar. Se um dia voltar, o giro tem de ser anti-horário, no desenho da vírgula.
+- **Frases do fim**: "Até a vírgula faz conta" não agrada. "Seu dinheiro some? Eu mostro onde." só quando combinar com o vídeo.
+- **Frase de que ele gosta**: a vírgula é "o que separa os reais dos centavos", porque a pessoa enxerga. Novas frases seguem essa linha (as opções foram mandadas em 24/12; o slogan do app só muda com o ok dele).
+
+## Ideia guardada (só fazer quando ele pedir)
+
+Um vídeo que explica **o porquê da nossa marca**: a ideia do Fibonacci levada para a vida das pessoas, com a espiral crescendo de pequenos passos do dia a dia até virar a vírgula. Também sem fórmula nem número.
 
 ## O que cada vídeo já mostrou
 
@@ -22,8 +33,8 @@ Preço, número de WhatsApp, marca de outra empresa, dado real, promessa que o a
 | --- | --- |
 | Comercial (24/12) | anotar por mensagem, posso gastar?, despesas divididas, foto do comprovante, próximos seis meses, gráficos, plano para um sonho |
 | Sete segundos | três gastos num áudio só, agenda, aviso antes de vencer, assinaturas esquecidas |
-| Espiral | nenhuma: só a marca nascendo |
-| Fantasminha | nenhuma: só a marca brincando |
+| Vírgula nascendo dos gráficos | nenhuma: só a marca nascendo |
+| Fantasminha (não usar) | nenhuma: só a marca brincando |
 
 ## Como rodar
 

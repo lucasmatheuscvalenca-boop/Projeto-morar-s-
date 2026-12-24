@@ -11,12 +11,9 @@ const T0=.38,PASSO=[0,.30,.60,.88,1.15,1.41,1.66,1.90,2.14,2.40].map(x=>x+T0),FI
 const polo=(()=>{const q=Q[0];return[q.cx,q.cy]})();
 cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px 860px,#0B3F39,#04211E 75%)"></div><div class="f fn" style="background:${fundoNoite};opacity:0"></div><canvas class="f cv" width="1080" height="1920"></canvas>
 <svg class="f sv" width="1080" height="1920" viewBox="0 0 1080 1920"><defs><clipPath id="cv2"><path class="cpv" d="${V}"/></clipPath><linearGradient id="au2" gradientUnits="userSpaceOnUse" x1="24" y1="10" x2="70" y2="96"><stop offset="0" stop-color="#A6F5E4"/><stop offset=".42" stop-color="#3CCFB8"/><stop offset="1" stop-color="#2C78CF"/></linearGradient></defs>
-<g class="mundo"><g clip-path="url(#cv2)"><path class="liq" fill="url(#au2)"/></g><path class="li" d="${V}" fill="none" stroke="#EFFFFB" stroke-width=".5" pathLength="1"/><g class="oo">${olhos('#04211E')}</g></g></svg>
-<div class="a fo" style="left:0;top:160px;width:1080px;text-align:center;font-size:80px;font-weight:200;letter-spacing:-.03em;color:#DDF7F0;white-space:nowrap"><span>F<sub>n</sub></span> <span>=</span> <span>F<sub>n−1</sub></span> <span>+</span> <span>F<sub>n−2</sub></span></div>
-<div class="a so" style="left:0;top:1590px;width:1080px;text-align:center;font-size:104px;font-weight:200;letter-spacing:-.03em;color:#fff;white-space:nowrap;font-feature-settings:'tnum' 1"></div>`,o=>{
- el('<style>.fo sub{font-size:.46em;vertical-align:-.28em;letter-spacing:0;margin-left:.04em}.fo span{display:inline-block}</style>',o.el);
- const g=o.q('.cv').getContext('2d'),mu=o.q('.mundo'),liq=o.q('.liq'),li=o.q('.li'),oo=o.q('.oo'),ol=oo.querySelector('.ol'),fo=o.q('.fo'),fs=[...fo.querySelectorAll('span')],so=o.q('.so'),fn=o.q('.fn'),sv=o.q('.sv');
- const F1=fechoMarca(o.el,'Até a vírgula faz conta.',{fs:80});
+<g class="mundo"><g clip-path="url(#cv2)"><path class="liq" fill="url(#au2)"/></g><path class="li" d="${V}" fill="none" stroke="#EFFFFB" stroke-width=".5" pathLength="1"/><g class="oo">${olhos('#04211E')}</g></g></svg>`,o=>{
+ const g=o.q('.cv').getContext('2d'),mu=o.q('.mundo'),liq=o.q('.liq'),li=o.q('.li'),oo=o.q('.oo'),ol=oo.querySelector('.ol'),fn=o.q('.fn'),sv=o.q('.sv');
+ const F1=fechoMarca(o.el,'',{});
  const SC=9.3,CX=540,CY=880; // enquadramento da vírgula
  const cam=t=>{ // escala exponencial: cada quadrado novo enche a tela
   const S1=[230,190,140,96,66,44,30,21,16.2,12.2];let s=S1[0];
@@ -27,7 +24,6 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
   let fx=polo[0],fy=polo[1];for(let i=1;i<10;i++){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let j=0;j<=i;j++){const [x,y]=cantos(Q[j]);x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+Q[j].r);y1=Math.max(y1,y+Q[j].r)}
    const w=P(t,PASSO[i]-(i>7?.30:.18),PASSO[i]+(i>7?.20:.34),E.io);fx=L(fx,(x0+x1)/2,w);fy=L(fy,(y0+y1)/2,w)}
   return{s,x:L(fx,50,k),y:L(fy,51,k),k}};
- const txt=(s,x,y,h,a,w=200)=>{g.globalAlpha=a;g.font=`${w} ${h}px G`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y+h*.04)};
  return t=>{
   const c=cam(t),X=x=>CX+(x-c.x)*c.s,Y=y=>CY+(y-c.y)*c.s;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,1080,1920);
   const sai=P(t,5.55,6.0,E.l),vis=P(t,.0,.45,E.l)*(1-sai);
@@ -36,19 +32,17 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
   for(let n=-6;n<10;n++){const d=51.78*Math.pow(PHI,n-9),px=d*c.s;if(px<44||px>700)continue;const al=cl((px-44)/70)*cl((700-px)/420)*.17*vis;if(al<.004)continue;g.globalAlpha=al;g.beginPath();
    const q=(t<1?P(t,.05,.8,E.o5):1);for(let k=Math.ceil((0-CX)/px);k<=(1080-CX)/px;k++){const x=X(82)+(k+Math.round((CX-X(82))/px))*px;g.moveTo(x,960-960*q);g.lineTo(x,960+960*q)}
    for(let k=Math.ceil((0-CY)/px);k<=(1920-CY)/px;k++){const y=Y(42)+(k+Math.round((CY-Y(42))/px))*px;g.moveTo(540-540*q,y);g.lineTo(540+540*q,y)}g.stroke()}
-  g.globalAlpha=1;g.globalCompositeOperation='destination-out';for(const [y,h] of[[215,120],[1655,150]]){const m=g.createLinearGradient(0,y-h,0,y+h);m.addColorStop(0,'rgba(0,0,0,0)');m.addColorStop(.35,'rgba(0,0,0,.92)');m.addColorStop(.65,'rgba(0,0,0,.92)');m.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=m;g.fillRect(0,y-h,1080,2*h)}g.globalCompositeOperation='source-over';
   // eixos com marcas
-  {const q=P(t,.12,.75,E.o5),al=.62*vis;g.globalAlpha=al;g.lineWidth=2.4;const ax=X(82),ay=Y(42);const vx=cl(ax,-50,1130),vy=ay>1540?1970:cl(ay,-50,1970);g.beginPath();g.moveTo(540-540*q,vy);g.lineTo(540+540*q,vy);g.moveTo(vx,CY-(CY-300)*q);g.lineTo(vx,CY+(1545-CY)*q);g.stroke();
+  {const q=P(t,.12,.75,E.o5),al=.62*vis;g.globalAlpha=al;g.lineWidth=2.4;const ax=X(82),ay=Y(42);const vx=cl(ax,-50,1130),vy=ay>1540?1970:cl(ay,-50,1970);g.beginPath();g.moveTo(540-540*q,vy);g.lineTo(540+540*q,vy);g.moveTo(vx,CY-(CY+20)*q);g.lineTo(vx,CY+(1940-CY)*q);g.stroke();
    g.beginPath();for(let n=2;n<14;n++){const d=U*c.s*[1,2,3,5,8,13,21,34,55,89,144,233][n-2];if(d<40||d>1000)continue;for(const s of[-1,1]){g.moveTo(vx+s*d,vy-9);g.lineTo(vx+s*d,vy+9);g.moveTo(vx-9,vy+s*d);g.lineTo(vx+9,vy+s*d)}}g.stroke()}
-  // quadrados + números
+  // quadrados
   const some=P(t,3.62,4.1,E.l);
   for(let i=0;i<10;i++){const q=Q[i],a=P(t,PASSO[i],PASSO[i]+.34,E.o5);if(a<=0||some>=1)continue;const [x,y]=cantos(q),w=q.r*c.s;const px=X(x),py=Y(y);
    // nasce do lado da emenda e abre
    const s=[[1,1],[1,-1],[-1,-1],[-1,1]][q.d];g.save();g.beginPath();const ww=w*a;const horiz=(q.d%2===1);
    const rx=horiz?(s[0]>0?px:px+w-ww):px,ry=horiz?py:(s[1]>0?py:py+w-ww);const RX=horiz?ww:w,RY=horiz?w:ww;
    g.rect(rx,ry,RX,RY);const lum=Math.max(0,1-(t-PASSO[i])/.7);const gr=g.createLinearGradient(px,py,px+w,py+w);gr.addColorStop(0,'#A6F5E4');gr.addColorStop(.5,'#3CCFB8');gr.addColorStop(1,'#2C78CF');
-   g.globalAlpha=(.05+.34*lum*lum+(i>7?.02:0))*(1-some);g.fillStyle=gr;g.fill();g.globalAlpha=(.55+.45*lum)*(1-some);g.strokeStyle='#A6F5E4';g.lineWidth=2.4;g.stroke();g.clip();
-   if(w>26){g.fillStyle='#EFFFFB';txt(String(q.n),px+w*(.5-s[0]*0),py+w*.52,w*(q.n>9?.42:.5),(.30+.65*lum)*(1-some)*cl((w-26)/60),200)}g.restore()}
+   g.globalAlpha=(.05+.34*lum*lum+(i>7?.02:0))*(1-some);g.fillStyle=gr;g.fill();g.globalAlpha=(.55+.45*lum)*(1-some);g.strokeStyle='#A6F5E4';g.lineWidth=2.4;g.stroke();g.clip();g.restore()}
   // espiral
   {const fim=P(t,5.42,5.8,E.ic);if(fim<1){g.globalAlpha=(1-fim);g.strokeStyle='#fff';g.lineWidth=5.2;g.lineCap='round';g.beginPath();let on=false;for(let i=0;i<10;i++){const a=P(t,PASSO[i]+.02,PASSO[i]+.36,E.io);if(a<=0)break;const q=Q[i];const some2=i<8?P(t,4.15+i*.04,4.6+i*.04,E.ic):0;if(some2>=1){on=false;continue}const a0=A0[q.d]+Math.PI/2*some2,a1=A0[q.d]+Math.PI/2*a;if(!on){g.moveTo(X(q.cx+q.r*Math.cos(a0)),Y(q.cy+q.r*Math.sin(a0)));on=true}g.arc(X(q.cx),Y(q.cy),q.r*c.s,a0,Math.max(a0,a1))}g.stroke();
    // ponta que desenha
@@ -58,9 +52,8 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
   [[q8.cx,q8.cy,32,A0[1],3.72,'#A6F5E4',3],[q9.cx,q9.cy,51.78,A0[0],3.86,'#7FD8FF',3],[c2[0],c2[1],32,-.3,4.35,'#7FE3CF',2]].forEach(([x,y,r,a0,ti,cor,lw],i)=>{const k=P(t,ti,ti+.85,E.io),z=P(t,5.42+i*.05,5.9+i*.05,E.ic);if(k<=0||z>=1)return;g.globalAlpha=i<2?.85:.5;g.strokeStyle=cor;g.lineWidth=lw;g.beginPath();g.arc(X(x),Y(y),r*c.s,a0+Math.PI*2*z,a0+Math.PI*2*k);g.stroke()});
   // linhas-guia
   {const G=[['h',42],['v',82],['v',18],['h',10],['h',91.41],['v',50]];G.forEach(([d,v],i)=>{const k=P(t,3.95+i*.06,4.7+i*.06,E.io),z=P(t,5.42+i*.03,5.9+i*.03,E.ic);if(k<=z)return;g.globalAlpha=.34;g.strokeStyle='#7FE3CF';g.lineWidth=1.8;g.beginPath();if(d==='h'){g.moveTo(1080*z,Y(v));g.lineTo(1080*k,Y(v))}else{g.moveTo(X(v),1920*z);g.lineTo(X(v),1920*k)}g.stroke()})}
-  // raios com o número
-  [[50,42,-Math.PI*.75,32,'34',4.12],[30.22,42,Math.PI*.5,51.78,'55',4.27]].forEach(([x,y,a,r,n,ti])=>{const k=P(t,ti,ti+.4,E.o5)*(1-P(t,5.3,5.6,E.ic));if(k<=.01)return;g.globalAlpha=.95*k;g.strokeStyle='#EFFFFB';g.lineWidth=2.4;g.setLineDash([10,9]);g.beginPath();g.moveTo(X(x),Y(y));g.lineTo(X(x+Math.cos(a)*r*k),Y(y+Math.sin(a)*r*k));g.stroke();g.setLineDash([]);g.fillStyle='#EFFFFB';g.beginPath();g.arc(X(x),Y(y),7,0,7);g.fill();
-   const mx=X(x+Math.cos(a)*r*.52),my=Y(y+Math.sin(a)*r*.56);const h=n==='34'?58:66;g.globalAlpha=k;txt(n,mx+(n==='34'?46:-54),my+(n==='34'?-30:0),h,k,300)});
+  // raios
+  [[50,42,-Math.PI*.75,32,'34',4.12],[30.22,42,Math.PI*.5,51.78,'55',4.27]].forEach(([x,y,a,r,n,ti])=>{const k=P(t,ti,ti+.4,E.o5)*(1-P(t,5.3,5.6,E.ic));if(k<=.01)return;g.globalAlpha=.95*k;g.strokeStyle='#EFFFFB';g.lineWidth=2.4;g.setLineDash([10,9]);g.beginPath();g.moveTo(X(x),Y(y));g.lineTo(X(x+Math.cos(a)*r*k),Y(y+Math.sin(a)*r*k));g.stroke();g.setLineDash([]);g.fillStyle='#EFFFFB';g.beginPath();g.arc(X(x),Y(y),7,0,7);g.fill();});
   // nós com alças
   [[82,42],[18,42],[50,10],[47.9,73.93],[49.91,77.65],[42.86,86.27],[45.71,91.41]].forEach(([x,y],i)=>{const k=P(t,4.45+i*.05,4.75+i*.05,E.ob)*(1-P(t,5.45+i*.02,5.65+i*.02,E.ic));if(k<=.01)return;g.save();g.translate(X(x),Y(y));g.rotate((1-k)*1.57);g.scale(k,k);g.globalAlpha=1;g.strokeStyle='#A6F5E4';g.lineWidth=2;g.beginPath();g.moveTo(-46,0);g.lineTo(46,0);g.stroke();g.fillStyle='#A6F5E4';for(const s of[-46,46]){g.beginPath();g.arc(s,0,5,0,7);g.fill()}g.fillStyle='#04211E';g.strokeStyle='#EFFFFB';g.lineWidth=3;g.beginPath();g.rect(-9,-9,18,18);g.fill();g.stroke();g.restore()});
   for(const i of[0,1]){const k=P(t,6.02+i*.1,6.8+i*.1,E.oc);if(k>0&&k<1){g.globalAlpha=(1-k)*.85;g.strokeStyle=i?'#A6F5E4':'#3CCFB8';g.lineWidth=L(26,1,k);g.beginPath();g.arc(CX,CY,L(340,900,k),0,7);g.stroke()}}
@@ -70,11 +63,7 @@ cena(0,20,`<div class="f" style="background:radial-gradient(900px 900px at 540px
   const tr=P(t,4.62,5.4,E.io);li.setAttribute('stroke-dasharray',`${Math.max(.0001,tr)} 2`);li.style.visibility=tr>.001?'visible':'hidden';O(li,1-P(t,6.02,6.14,E.l));
   const n=P(t,5.38,6.02,E.io),yy=L(96,6,n);let d=`M0 110V${yy}`;for(let x=0;x<=100;x+=2)d+=`L${x} ${(yy+Math.sin(x*.16+t*14)*1.9*(1-n*.7)).toFixed(2)}`;liq.setAttribute('d',d+'V110Z');liq.style.visibility=n>.001?'visible':'hidden';
   O(oo,P(t,6.0,6.1,E.oc));pisca(ol,t,[6.18,6.5]);
-  // fórmula e a conta do momento
-  fs.forEach((e,i)=>{const k=P(t,.12+i*.04,.6+i*.04,E.o5),z=P(t,5.3+i*.02,5.62+i*.02,E.ic);e.style.transform=`translateY(${((1-k)*46-z*40).toFixed(1)}px)`;O(e,k*(1-z))});
-  let i=-1;for(let j=2;j<10;j++)if(t>PASSO[j]-.02)i=j;const m=t>3.72?'55 ÷ 34 = <b style="font-weight:500;color:#A6F5E4">1,618</b>':i<0?'':`${F[i-2]} + ${F[i-1]} = <b style="font-weight:500;color:#A6F5E4">${F[i]}</b>`;if(so.dataset.m!==m){so.innerHTML=m;so.dataset.m=m}
-  const tb=t>3.72?3.72:(i<0?0:PASSO[i]-.02),kb=P(t,tb,tb+.2,E.o5);T(so,{y:(1-kb)*18-P(t,5.3,5.6,E.ic)*40,o:m?kb*(1-P(t,5.3,5.6,E.l)):0});
   // vira a marca
-  const tf=6.9;O(fn,P(t,6.72,7.3,E.l));sv.style.visibility=t>=tf?'hidden':'visible';F1.go(t,tf,{x:CX+(50-c.x)*c.s,y:CY+(51-c.y)*c.s,s:c.s},{pisca:[7.85,9.1],semAneis:1});
+  const tf=6.9;O(fn,P(t,6.72,7.3,E.l));sv.style.visibility=t>=tf?'hidden':'visible';F1.go(t,tf,{x:CX+(50-c.x)*c.s,y:CY+(51-c.y)*c.s,s:c.s},{pisca:[7.85,8.9],semAneis:1,pill:8.05});
  }});
-window.DUR=10;window.RAP=[[.3,3.3],[3.5,4.4],[6.9,7.9]];
+window.DUR=9.6;window.RAP=[[.3,3.3],[3.5,4.4],[6.9,7.9]];

@@ -21,10 +21,10 @@ for i in range(9): por(fxs,5.45+i*.055,pop(380+60*i+60*rng.random(),.28),1,rng.r
 por(fxr,5.15,sobe(.86,.75))
 # olhos
 B=6.02; por(fxr,B,batida(1.0,2.2)); por(bat,B,bumbo(1)); por(fxs,B+.02,pop(620,.9)); por(fxs,B+.09,pop(780,.7)); por(amb,B-.03,pad([53,57,60,64,67,72],3.9,1.25,a=.05,r=.6),1.15); por(sub,B,baixo(29,1.4,1)[:,None]*np.ones(2),.9); por(sub,B+1.5,baixo(29,2.2,.7)[:,None]*np.ones(2),.8)
-for t in (6.18,6.5,7.85,9.1): por(fxs,t+.06,tique(.9,1500))
+for t in (6.18,6.5,7.85,8.9): por(fxs,t+.06,tique(.9,1500))
 for i,t in enumerate(np.arange(6.0,9.0,.125)): por(seco,t+.02,pluck([65,69,72,76,79,76,72,69][i%8],.7,.44*(1-i/30),.95),1,-.5 if i%2 else .5)
 for t in np.arange(6.5,8.6,.5): por(bat,t+.02,palma(.5) if int(round(t*2))%2 else bumbo(.8))
 V(6.88,.75,2600,500,.6,.3,.4)
 for o,m in ((0,72),(.25,77),(.5,81),(1.0,79)): por(seco,7.27+o,sino(m,2.4,.85),.95,.1)
-por(seco,8.68,sino(77,1.4,.6)); por(seco,8.68,sino(84,1.4,.35)); por(fxs,8.68,pop(620,.7))
+por(seco,8.08,sino(77,1.4,.6)); por(seco,8.08,sino(84,1.4,.35)); por(fxs,8.08,pop(620,.7))
 fecha('fib/som.wav',alvo=-17.5,bombo=(2.78,6.02,7.02,8.02))
