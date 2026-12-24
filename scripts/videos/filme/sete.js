@@ -9,16 +9,17 @@ const meia=(g,fi,cima,dy,esc,al=1)=>{let a=Math.floor(fi),q=fi-a;a=Math.min(a,NG
 const T7=7,TS=13.34; // legenda começa; lápis se separam
 // distância extra de cada ponta até o encontro (px)
 const folga=t=>t<T7?L(330,6,1-Math.pow(1-cl(t/T7),1.75)):t<TS?L(6,-4.5,P(t,T7,TS,E.l)):-4.5+1300*P(t,TS,TS+.42,E.ic);
-// as legendas ao lado das pontas: [esquerda], [direita], [início esq, fim esq], [início dir, fim dir], sai
-const PARES=[[['Você ficou','7 segundos'],['vendo','dois lápis.'],7.02,7.86,9.40],[['É o tempo','que leva'],['pra anotar','seus gastos'],9.62,10.46,11.86],[['do dia'],['inteiro.'],12.06,12.44,13.30]];
-const legL=(p,a,b)=>{const y=n=>960-42*n;return[onda(p,a,{x:0,w:452,al:'right',y:y(a.length),fs:70,fw:200,st:'line-height:1.2;'}),onda(p,b,{x:628,w:452,al:'left',y:y(b.length),fs:70,fw:600,st:'line-height:1.2;letter-spacing:-.04em;'})]};
+// uma frase curta de cada lado, no compasso da fala (VZ = as palavras do narrador; sem elas, tempos de guia)
+const VZ=(W.V?W.V.w:[]).map(x=>x[1]),pt=(i,g)=>VZ.length?VZ[i]-.12:g;
+const PARES=[['Você ficou','7 segundos',pt(0,7.05),pt(2,7.60)],['vendo','dois lápis.',pt(4,8.52),pt(5,8.92)],['É o tempo','que leva',pt(7,9.95),pt(10,10.42)],['pra anotar','seus gastos',pt(12,11.12),pt(14,11.60)],['do dia','inteiro.',pt(16,12.34),pt(18,12.74)]];
+const legL=(p,a,b)=>[onda(p,[a],{x:0,w:452,al:'right',y:918,fs:76,fw:200,st:'line-height:1.2;'}),onda(p,[b],{x:628,w:452,al:'left',y:918,fs:76,fw:600,st:'line-height:1.2;letter-spacing:-.04em;'})];
 cena(0,14.2,`<div class="f" style="background:#030606"></div><canvas class="f cv" width="1080" height="1920"></canvas>`,o=>{const g=o.q('.cv').getContext('2d');const TX=PARES.map(p=>legL(o.el,p[0],p[1]));
  return t=>{g.setTransform(1,0,0,1,0,0);g.fillStyle='#030606';g.fillRect(0,0,1080,1920);
   // luz de fundo muito leve entre as pontas, cresce com a tensão
   const te=P(t,0,T7,E.ic),gg=g.createRadialGradient(540,960,0,540,960,760);gg.addColorStop(0,`rgba(60,207,184,${(.05+.09*te)*(1-P(t,TS,TS+.3,E.l))})`);gg.addColorStop(1,'rgba(60,207,184,0)');g.fillStyle=gg;g.fillRect(0,0,1080,1920);
   const d7=Math.abs(t-T7),fi=Math.max(0,Math.floor(70-10*(d7>.4?d7-.2:d7*d7/.8)+1e-6)),f=folga(t),esc=1.06+.10*P(t,0,TS,E.s);const tr=(1-P(t,T7,T7+.8,E.l)*.6)*te*1.5;const dx=Math.sin(t*41)*tr+Math.sin(t*27)*tr*.6;
   g.save();g.translate(dx,0);meia(g,fi,true,-f,esc);g.restore();g.save();g.translate(-dx,0);meia(g,fi,false,f,esc);g.restore();
-  TX.forEach((q,i)=>{const p=PARES[i];q.forEach((e,s)=>e.linha(t,p[s].map((_,n)=>[p[2+s]+n*.26,p[2+s]+n*.26+1.0]),p[4],i<2?.36:.24))});
+  TX.forEach((q,i)=>{const p=PARES[i],sai=i<4?PARES[i+1][2]-.20:TS-.06;q.forEach((e,s)=>e.linha(t,[[p[2+s],p[2+s]+.62]],sai,.24))});
  }});
 // ---------- o áudio ----------
 const VOL=Array.from({length:56},(_,i)=>{const w=[[2,9],[12,18],[24,33],[36,41],[45,53]].reduce((m,[a,b])=>i>=a&&i<=b?Math.sin((i-a+.6)/(b-a+1.2)*Math.PI):m,.0);return .10+w*(.45+.55*rnd(i+3))});

@@ -24,11 +24,17 @@ Preço, número de WhatsApp, marca de outra empresa, dado real, promessa que o a
 - **Frase de que ele gosta**: a vírgula é "o que separa os reais dos centavos", porque a pessoa enxerga. Novas frases seguem essa linha (as opções foram mandadas em 24/12).
 - **Slogan aprovado (24/12)**: "Antes de gastar, uma vírgula." Mas cada vídeo termina com a sua própria frase, que chama a atenção; o slogan só entra quando combina com o assunto. Se a logo já está na tela, a vírgula da frase é escrita normal, para a logo não aparecer duas vezes.
 
-- **Legendas (24/12, vídeo dos lápis)**: não gostou de frase alternando rápido de um lado e do outro ("1, 2, 1, 2"), com tique, nem de palavras subindo de baixo para cima: fica ruim de ler. Gosta de aparecer uma coisa, depois a outra, com uma animação pequena. Ficou o padrão "onda".
+- **Legendas (24/12, vídeo dos lápis)**: não gostou de frase alternando rápido de um lado e do outro ("1, 2, 1, 2"), com tique, nem de palavras subindo de baixo para cima: fica ruim de ler. Gosta de aparecer uma coisa, depois a outra, com uma animação pequena. Ficou o padrão "onda". Depois pediu frases curtas e únicas no começo (uma do lado esquerdo, depois uma do direito, nunca um bloco de texto de cada lado) e a **narração já nesse momento**, porque nem todo mundo lê.
 
-## Ideia guardada (só fazer quando ele pedir)
+## Colagem: o vídeo do porquê da vírgula (`colagem/`)
 
-Um vídeo que explica **o porquê da nossa marca**: a ideia do Fibonacci levada para a vida das pessoas, com a espiral crescendo de pequenos passos do dia a dia até virar a vírgula. Também sem fórmula nem número.
+Estilo aprovado em 24/12 ("achei linda essas artes"): recorte em preto e branco com grão de xerox e borda de tesoura, chão de uma cor só (verde-aurora, papel, azul ou noite) com quadriculado, uma cor de destaque, canetinha à mão, título em Geist com a palavra forte em serifa itálica pesada. Tudo anda em pulinhos de 15 desenhos por segundo. As cenas se ligam por folha rasgada ou por mergulho da câmera num objeto (a vírgula do 1,618 vira o chão da cena seguinte).
+
+- **Ordem que ele pediu**: "Você já ouviu falar de Fibonacci?" com a fotinha dele, a espiral que muita gente já viu, os números, o número de ouro, o girassol, a linha dividida, o salário como linha, a nossa vírgula e o fecho enchendo como líquido.
+- **Cuidado com a verdade**: sem Parthenon (não há prova), a onda é só para lembrar a espiral, e nunca dizer que 1,618 é a divisão certa do dinheiro.
+- **Imagens antigas**: gravura do Fibonacci (1850) e A Grande Onda (Hokusai, por volta de 1831), as duas em domínio público, baixadas do Wikimedia Commons. Recortes prontos em `arte/r/`.
+- **Tempos**: `filme/tempos.py` tem as falas. Sem voz, usa tempos de guia; com `filme/voz.json` (feito por `voz/voz.py`), o filme e o som se acertam sozinhos.
+- **Fazer**: `filme/tempos.py`, depois `filme/tudo.sh` (imagem em 4 partes e som) e `filme/junta.sh saida.mp4`. O fecho usa os quadros do filme da vírgula enchendo, em `filme/fecho/001.jpg` a `201.jpg`. O servidor espera a pasta com o nome `ouro` ao lado de `fontes` (Geist, Playfair Display itálica e Caveat Brush, do npm `@fontsource`), e `som/base.py` é o mesmo da pasta `som/` de cima.
 
 ## O que cada vídeo já mostrou
 
@@ -37,6 +43,7 @@ Um vídeo que explica **o porquê da nossa marca**: a ideia do Fibonacci levada 
 | Comercial (24/12) | anotar por mensagem, posso gastar?, despesas divididas, foto do comprovante, próximos seis meses, gráficos, plano para um sonho |
 | Sete segundos | três gastos num áudio só, agenda, aviso antes de vencer, assinaturas esquecidas |
 | Vírgula nascendo dos gráficos | nenhuma: só a marca nascendo |
+| Porquê da vírgula (colagem) | a ideia da marca: o que já tem dono e o que é seu |
 | Fantasminha (não usar) | nenhuma: só a marca brincando |
 
 ## Como rodar
