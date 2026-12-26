@@ -73,4 +73,33 @@ describe("a dívida que ela já contou", () => {
     await manda("paguei no pix");
     assert.deepEqual((await readDoc()).bills.map((b) => [b.conta, b.valor]), [["TV", 1800]]);
   });
+  test("o desconto é só do Pix: a parcela é a do preço cheio, caiba ou não", async () => {
+    await mutate((d) => { ops.addRecurring(d, { conta: "Aluguel", tipo: "Fixo", dia: 5, valor: 1700, inicio: MES, fim: null } as never); });
+    for (const t of ["posso comprar uma tv de 2000 em 12x, à vista tem 10% de desconto", "posso comprar uma tv de 2000 em 12x, 10% de desconto à vista?"]) {
+      const r = await manda(t);
+      assert.match(r, /R\$ 1\.800,00/, t);
+      // o número de vezes é o melhor para ela, até as 12 da loja, e a soma das parcelas é o preço cheio
+      const m = r.match(/(\d+)x de R\$ ([\d.,]+) dá R\$ 2\.000,00/);
+      assert.ok(m && Number(m[1]) <= 12, r);
+    }
+    await mutate((d) => { d.incomes.forEach((x) => { x.ganhoManual = 600; }); });
+    const r = await manda("posso comprar uma tv de 2000, 10% no pix ou em até 12x?");
+    assert.match(r, /R\$ 166,67/);
+    assert.doesNotMatch(r, /R\$ 150,00/);
+  });
+  test("quanto falta do empréstimo, e a dívida contada com juros", async () => {
+    await manda("devo 3000 de empréstimo a 3% ao mês");
+    await manda("paguei 500 do empréstimo");
+    for (const t of ["quanto falta do empréstimo?", "quanto ainda devo?", "quanto falta pagar da dívida do empréstimo"]) assert.match(await manda(t), /^Faltam \*R\$ 2\.500,00 de R\$ 3\.000,00\* · Empréstimo/, t);
+    await manda("devo 1.200 no cheque especial a 8% ao mês");
+    assert.match(await manda("quanto eu devo?"), /Total: \*R\$ 3\.700,00\*/);
+    for (const t of ["quanto falta?", "quanto falta do cartão?", "quanto falta para o dia 5?"]) assert.doesNotMatch(await manda(t), /Empréstimo/, t);
+  });
+  test("partes, lembrete e dois trabalhos não viram gasto, conta paga nem compromisso", async () => {
+    await mutate((d) => { ops.addRecurring(d, { conta: "Luz", tipo: "Fixo", dia: 20, valor: 180, inicio: MES, fim: null } as never); });
+    for (const t of ["divide a conta do restaurante em 4", "cria um lembrete pra pagar a luz", "tenho dois trabalhos: o que ganho na loja é das contas e o do fim de semana é pra guardar"]) await manda(t);
+    const d = await readDoc();
+    assert.deepEqual([d.bills.length, d.recurringPaid.filter((x) => x.pago).length, (d.compromissos ?? []).length], [0, 0, 0]);
+    assert.match(await manda("faz uma categoria só pra faculdade"), /Categoria \*Faculdade\* criada/);
+  });
 });

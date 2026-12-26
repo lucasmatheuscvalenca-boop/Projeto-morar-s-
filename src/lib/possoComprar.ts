@@ -386,9 +386,10 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   const cc = paraOConsultor(cp);
   // com desconto no Pix, o que se divide é o preço cheio: o número sai da mesma conta de sempre
   if (p.cheio && !p.oferta && p.cheio > p.preco + 0.5) {
-    const n = escolherVezes(p.cheio, limiteDeVezes(p.cheio, p.ate), cp, cc).melhor?.n;
+    // sem nenhuma vez que caiba, a conta mostrada ainda é a do preço cheio: o desconto é só do Pix
+    const n = escolherVezes(p.cheio, limiteDeVezes(p.cheio, p.ate), cp, cc).melhor?.n ?? limiteDeVezes(p.cheio, p.ate);
     const { cheio, ...resto } = p;
-    return compra({ ...resto, ...(n ? { oferta: { n, parcela: cheio / n } } : {}) }, ctx);
+    return compra({ ...resto, oferta: { n, parcela: cheio / n } }, ctx);
   }
   // sem a pessoa dizer: o que a loja faz, ou até 12 vezes
   const vezes = p.oferta?.n ?? p.vezes ? Math.min(24, Math.max(2, p.oferta?.n ?? p.vezes!)) : limiteDeVezes(p.preco, p.ate);

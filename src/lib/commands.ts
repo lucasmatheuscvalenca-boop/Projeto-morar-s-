@@ -45,13 +45,13 @@ import { lerOutraHistoria, salarioDeNovo } from "./outraHistoriaConversa";
 import { acharFonte, ehDaFonte, fixoEmDias, fraseDasPartes, lerChegouNaConta, lerMudancaDeRenda, lerPartes, nomeGuardado, mesmaFonte, fontesNoExtrato, fontesParaLeitura, juntarFontes, lerFontesInteiro, lerNaoVem, lerQuemPagaAFonte, linhasDasFontes, NOMES_DE_FONTE, nomePelaFonte, preverFonte, proximaQueda, quedasDoMes, type FonteDita, type PartesDoSalario, type QuedaPrevista } from "./fontes";
 import { esquecer, guardadoContado, guardadoDaPessoa, juntarSobre, semGuardadoContado, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
-import { daDividaDela, continuaCompra, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
+import { daDividaDela, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira } from "./continuacao";
 import { contaContada, respostaDaContaDita } from "./contaContada";
 import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
-import { aplicarSeparacao, comoDivisao, destinoDoGanho, esperaASeparacao, gastoComGrupo, grupoDoUltimo, lerSeparacao, respostaDoGrupo, sabeParaSeparar, textoDaSeparacao } from "./separar";
+import { aplicarSeparacao, comoDivisao, destinoDoGanho, esperaASeparacao, gastoComGrupo, grupoDoUltimo, lerSeparacao, naOrdemDela, perguntaSeSepara, respostaDoGrupo, sabeParaSeparar, textoDaSeparacao } from "./separar";
 import { aplicarJeito, estadoDoJeito, lerMeuJeito, linhasDoJeito, temJeito } from "./meuJeito";
 import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaDoEsperado, type Esperando } from "./iniciativa";
 import { conversaRecente, quadroDaPessoa, valorInventado } from "./quadro";
@@ -279,7 +279,7 @@ const barra = (r: number) => {
 };
 
 /** "quanto gastei esse mês?" e "quanto gastei com mercado?" */
-function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?: string, d?: Pick<Doc, "categoriasProprias" | "regrasCategoria">): string {
+function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?: string, d?: Pick<Doc, "categoriasProprias" | "regrasCategoria" | "separa">): string {
   const mes = m.label.split(" ")[0].toLowerCase();
   const lim = (cat: string, total: number) => {
     const l = limites[cat];
@@ -309,6 +309,15 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
   const grupos = m.porCategoria.filter((g) => g.total > 0.004).sort((a, b) => b.total - a.total);
   if (!grupos.length) return `Nenhum gasto em ${mes} ainda.`;
   const total = r2(grupos.reduce((a, g) => a + g.total, 0));
+  // quem explicou como separa vê os grupos dela primeiro, e o resto depois
+  const dela = d?.separa?.grupos ?? [];
+  const emOrdem = naOrdemDela(grupos, d?.separa);
+  const meus = emOrdem.filter((g) => dela.includes(g.categoria));
+  if (meus.length) {
+    const l = (x: typeof grupos) => x.map((g) => `${g.categoria}: ${money(g.total)}${lim(g.categoria, g.total)}`).join("\n");
+    const resto = emOrdem.filter((g) => !dela.includes(g.categoria));
+    return `Você gastou *${money(total)}* em ${mes}.${m.totalCartao ? ` (inclui ${money(m.totalCartao)} no cartão, que entra na fatura)` : ""}\n\n*Do jeito que você separa*\n${l(meus)}${resto.length ? `\n\n*O resto: ${money(r2(resto.reduce((a, g) => a + g.total, 0)))}*\n${l(resto)}` : ""}\n\nPara ver um: "quanto gastei com ${fold(meus[0].categoria)}?"`;
+  }
   const linhas = grupos.map((g) => `${g.categoria}: ${money(g.total)}${lim(g.categoria, g.total)}`);
   return `Você gastou *${money(total)}* em ${mes}.${m.totalCartao ? ` (inclui ${money(m.totalCartao)} no cartão, que entra na fatura)` : ""}\n\n*Gastos de ${mes} por categoria*\n${linhas.join("\n")}\n\nPara ver uma: "quanto gastei com mercado?"`;
 }
@@ -1647,8 +1656,10 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (jaPaga && it.valor == null) return `*${jaPaga}* já estava paga em ${m.label.toLowerCase()}.`;
       if (it.valor != null) {
         const undo = ops.addBill(d, { month, conta: it.descricao || "Pagamento", dia: parseISO(it.data).d, valor: it.valor, pago: true, origem: source });
-        const recibo: Recibo = { tipo: "gasto", conta: it.descricao || "Pagamento", valor: it.valor, cat: categorizarCom(it.descricao || "Pagamento", d.regrasCategoria), data: it.data };
-        return { line: `Anotado: *${money(it.valor)}* · ${it.descricao || "Pagamento"}`, undo, month, recibo };
+        const cat = categorizarCom(it.descricao || "Pagamento", d.regrasCategoria);
+        const recibo: Recibo = { tipo: "gasto", conta: it.descricao || "Pagamento", valor: it.valor, cat, data: it.data };
+        // pago sem conta cadastrada: se é de um grupo que ela explicou, diz qual, como no "gastei"
+        return { line: `Anotado: *${money(it.valor)}* · ${it.descricao || "Pagamento"}${d.separa?.grupos.includes(cat) ? ` (${cat})` : ""}`, undo, month, recibo };
       }
       // "adiantei a fatura do Nubank" sem nenhuma compra nela: antes procurava uma conta com a frase inteira no nome
       if (pedeFatura && !pedida.mes && cartoes.length) return `Não achei fatura em aberto para pagar.\n\n${faturaTexto(datasetOf(d), today, { texto: it.descricao })}`;
@@ -2909,7 +2920,10 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     // "posso pegar um empréstimo de 2 mil?": é dinheiro que volta, e não uma compra. Quem lê melhor responde
     const divida = antes.dividas?.length ? daDividaDela(text, antes.dividas.map((x) => x.nome)) : null;
     if (divida && divida !== text) return runTextJunto(divida, { ...opts, rotulo: opts.rotulo ?? text });
-    const emprestimo = querEmprestimo(text) != null && !/\bda dívida do\b/.test(text);
+    const falta = quantoFalta(text, antes.dividas ?? []);
+    if (falta) return direto(falta, undefined, { botoes: [{ titulo: "Minhas dívidas", texto: "minhas dívidas" }] });
+    // "devo 1.200 no cheque especial a 8% ao mês" conta uma dívida: vai para as dívidas dela
+    const emprestimo = querEmprestimo(text) != null && !/\bda dívida do\b/.test(text) && !(/%|por cento/.test(text) && /^(?:eu )?devo\b/i.test(text.trim()));
     // a conversa virou para o empréstimo: o "e em 12x?" de depois não é mais da compra de antes
     if (emprestimo && antes.ultimaCompra) await mutate((d) => { delete d.ultimaCompra; });
     // "3.500", logo depois de "quanto custa o ps5?": é o preço da compra que ela perguntou
@@ -3654,6 +3668,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // sem ninguém para escrever a resposta: o que o próprio app entendeu das fontes vale mais que o leitor de gastos
   // a explicação de como ela separa, que ninguém leu melhor: aceita um pouco mais do que na primeira leitura
   const separou = !intents && !opts.anexo && !dasFontes ? lerSeparacao(text, sabeParaSeparar(doc), true) : null;
+  const seSepara = separou && perguntaSeSepara(separou);
+  if (seSepara) {
+    await registrar(seSepara.texto, undefined, { botoes: seSepara.botoes });
+    return { reply: seSepara.texto, changed: false, headline: "", intents: [], claude: false, botoes: seSepara.botoes };
+  }
   if (separou && separou.tipo !== "ver") intents = [{ kind: "separar", pedido: separou }];
   if (!intents) {
     const contas = opts.anexo ? null : contasQuePago(text) ?? ganhosQueVieram(text);

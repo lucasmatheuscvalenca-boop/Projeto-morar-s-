@@ -221,3 +221,119 @@ describe("a pergunta única", () => {
     assert.equal(escolhe(base({ semIniciativa: true }), 17), null, "pediu silêncio");
   });
 });
+
+describe("as falhas que o testador achou em 26/12", () => {
+  const limpo = () => mutate((d) => { d.bills = []; d.recurring = []; d.incomes = []; d.recurringPaid = []; delete d.separa; delete d.esperando; d.regrasCategoria = []; d.categoriasProprias = []; d.months = []; d.actions = []; ops.ensureMonth(d, MES); });
+  beforeEach(async () => { await limpo(); });
+  const manda = async (t: string) => (await runText(t, { source: "app" })).reply.replace(/\u00a0/g, " ");
+  test("sem vírgula, como no áudio, cada nome é um grupo", () => {
+    for (const [t, certo] of [
+      ["separo em casa carro e filha", "Casa: | Carro: | Filha:"], ["separo em casa carro filha e lazer", "Casa: | Carro: | Filha: | Lazer:"],
+      ["separo em casa trabalho filhos e lazer", "Casa: | Trabalho: | Filhos: | Lazer:"], ["eu separo em mercado casa e carro", "Mercado: | Casa: | Carro:"],
+      ["separo em caza carro e filia", "Casa: | Carro: | Filha:"], ["separo em contas da casa carro e lazer", "Casa: | Carro: | Lazer:"],
+    ]) assert.equal(grupos(t), certo, t);
+    // um nome que o app não conhece ao lado de um que conhece: quem lê melhor decide
+    assert.equal(lerSeparacao("separo em casa praia e carro", sabe), null);
+    assert.equal(grupos("separo em casa da praia e carro"), "Casa da praia: | Carro:");
+    assert.equal(grupos(comoDivisao("casa carro e filha")), "Casa: | Carro: | Filha:");
+    assert.equal(grupos(comoDivisao("casa carro filha")), "Casa: | Carro: | Filha:");
+    assert.equal(comoDivisao("tudo bem por aí"), "tudo bem por aí");
+  });
+  test("primeiro o grupo, depois o que entra nele", () => {
+    for (const [t, certo] of [
+      ["transporte é uber e gasolina", "Transporte: uber, gasolina"], ["o grupo carro é gasolina e oficina", "Carro: gasolina, oficina"],
+      ["casa é aluguel e luz, carro é gasolina e seguro", "Casa: aluguel, luz | Carro: gasolina, seguro"], ["casa é aluguel e luz carro é gasolina e seguro", "Casa: aluguel, luz | Carro: gasolina, seguro"],
+      ["moradia é aluguel e luz, transporte é uber e gasolina, diversão é cinema e ifood", "Moradia: aluguel, luz | Transporte: uber, gasolina | Diversão: cinema, ifood"],
+      ["no carro eu coloco gasolina e seguro", "Carro: gasolina, seguro"], ["carro inclui gasolina, seguro e oficina", "Carro: gasolina, seguro, oficina"],
+    ]) assert.equal(grupos(t), certo, t);
+    // o que ela gasta, de onde vem o dinheiro, ou um comentário: não é uma explicação
+    for (const t of ["meus gastos são mercado, uber e ifood", "minhas contas são aluguel, luz e internet", "meu trabalho é uber e ifood", "em casa tem internet e luz", "no trabalho tem almoço e café"]) assert.equal(lerSeparacao(t, sabe), null, t);
+    for (const t of ["mercado é caro e longe", "casa é alugada", "meu trabalho é longe e cansativo", "transporte é uber"]) assert.equal(lerSeparacao(t, sabe), null, t);
+  });
+  test("comentário não vira grupo: quem lê melhor decide e, sem ninguém, o app pergunta antes", async () => {
+    for (const t of ["o plano de saúde é da empresa", "a festa é de criança", "sou diarista, passagem é do serviço", "o carro é da minha filha", "carro é dívida", "trabalho é trabalho", "mercado é essencial né"])
+      assert.equal(lerSeparacao(t, { ...sabe, contas: ["Aluguel", "Parcela do carro"] }), null, t);
+    assert.equal(lerSeparacao("o presente é pra minha filha", { ...sabe, proprias: ["Filha"], separa: { grupos: ["Filha"], em: "" } }), null);
+    const r = await runText("o plano de saúde é da empresa", { source: "app" });
+    assert.match(r.reply, /Quer que eu ponha \*Plano de saúde\* no grupo \*Empresa\*/);
+    assert.equal((await readDoc()).separa, undefined);
+    const sim = r.botoes!.find((b) => b.titulo === "Sim")!.texto;
+    assert.match(await manda(sim), /\*Plano de saúde\* agora é \*Empresa\*/);
+  });
+  test("singular e plural são o mesmo grupo, e “meu” não entra no nome", async () => {
+    await manda("cria um grupo crianças");
+    await manda("quero um grupo pro meu sítio");
+    await manda("cria um grupo meu casamento");
+    assert.deepEqual((await readDoc()).separa!.grupos, ["Crianças", "Sítio", "Casamento"]);
+    const cat = async (t: string) => { await manda(t); const d = await readDoc(); return categoriaDe(d.bills[d.bills.length - 1], d.regrasCategoria); };
+    assert.equal(await cat("gastei 40 com remédio da criança"), "Crianças");
+    assert.equal(await cat("gastei 200 com mourão do sítio"), "Sítio");
+    assert.equal(await cat("gastei 500 com buffet do casamento"), "Casamento");
+  });
+  test("fixo e variável, e “o resto”, pegam tudo o que está anotado", async () => {
+    await mutate((d) => {
+      ops.addRecurring(d, { conta: "Aluguel", tipo: "Fixo", dia: 5, valor: 1200, inicio: MES, fim: null } as never);
+      ops.addRecurring(d, { conta: "Academia", tipo: "Fixo", dia: 8, valor: 90, inicio: MES, fim: null } as never);
+      ops.addBill(d, { month: MES, conta: "Mercado", dia: 1, valor: 100, pago: true });
+      ops.addBill(d, { month: MES, conta: "Coisa sem nome", dia: 1, valor: 10, pago: true });
+    });
+    const de = async () => { const d = await readDoc(); return [...d.recurring, ...d.bills].map((x) => categoriaDe(x, d.regrasCategoria)); };
+    await manda("separo em gastos fixos e variáveis");
+    assert.deepEqual(await de(), ["Gastos fixos", "Gastos fixos", "Variáveis", "Variáveis"]);
+    // conta nova de todo mês entra no fixo
+    await mutate((d) => { ops.addRecurring(d, { conta: "Natação", tipo: "Fixo", dia: 8, valor: 90, inicio: MES, fim: null } as never); });
+    assert.equal((await de())[2], "Gastos fixos");
+    await manda("separo em casa e o resto");
+    assert.deepEqual(await de(), ["Casa", "Resto", "Resto", "Resto", "Resto"]);
+    await manda("desfazer");
+    assert.deepEqual(await de(), ["Gastos fixos", "Gastos fixos", "Gastos fixos", "Variáveis", "Variáveis"]);
+    await limpo();
+    await manda("divido em contas da casa e meus gastos");
+    assert.deepEqual((await readDoc()).separa!.grupos, ["Casa", "Meus gastos"]);
+  });
+  test("uma divisão nova toma o lugar da de antes, e o que ela explicou um a um fica", async () => {
+    await manda("separo em casa, carro e crianças");
+    await manda("uber é do trabalho, não é lazer");
+    assert.match(await manda("separo em essencial e vontade"), /No lugar de Casa, Carro e Crianças/);
+    const d = await readDoc();
+    assert.deepEqual([d.separa!.grupos, categorizarCom("Uber", d.regrasCategoria), categorizarCom("Gasolina", d.regrasCategoria)], [["Essencial", "Vontade", "Trabalho"], "Trabalho", "Essencial"]);
+    await manda("desfazer");
+    assert.deepEqual((await readDoc()).separa!.grupos, ["Casa", "Carro", "Crianças", "Trabalho"]);
+  });
+  test("50 30 20 e o destino do décimo terceiro", async () => {
+    assert.equal(grupos("eu uso o 50 30 20, essencial, vontade e guardar"), "Essencial: | Vontade: | Guardar:");
+    await manda("décimo terceiro é pra dívida");
+    const s = (await readDoc()).separa;
+    for (const n of ["Décimo terceiro", "13º salário", "13 salário"]) assert.equal(destinoDoGanho(s, n), "dívida", n);
+  });
+});
+
+describe("ver o dinheiro nos grupos dela", () => {
+  beforeEach(async () => { await mutate((d) => { d.bills = []; d.recurring = []; d.incomes = []; d.recurringPaid = []; delete d.separa; d.regrasCategoria = []; d.categoriasProprias = []; d.months = []; ops.ensureMonth(d, MES); }); });
+  const anota = async (l: [string, number][]) => { await mutate((d) => { for (const [conta, valor] of l) ops.addBill(d, { month: MES, conta, dia: 1, valor, pago: true, origem: "app" }); }); };
+  test("para onde foi meu dinheiro: os grupos primeiro, o resto depois, e a soma bate", async () => {
+    await anota([["Uber", 25], ["Mercado", 100.1], ["Farmácia", 40]]);
+    await runText("uber é do trabalho, não é lazer", { source: "app" });
+    await runText("paguei 60 da natação", { source: "app" });
+    await runText("natação é da filha", { source: "app" });
+    for (const t of ["para onde foi meu dinheiro?", "pra onde vai o meu dinheiro esse mês", "quanto gastei em cada grupo?"]) {
+      const r = (await runText(t, { source: "app" })).reply;
+      assert.match(r, /R\$ 225,10/, t);
+      assert.match(r, /Do jeito que você separa\*\n[\s\S]*Trabalho: R\$ 25,00[\s\S]*O resto: R\$ 140,10/, t);
+      assert.match(r, /Filha: R\$ 60,00[\s\S]*O resto/, t);
+    }
+  });
+  test("sem explicar nada, a mesma pergunta mostra por categoria", async () => {
+    await anota([["Mercado", 100]]);
+    const r = (await runText("para onde foi o dinheiro?", { source: "app" })).reply;
+    assert.match(r, /por categoria\*\nMercado: R\$ 100,00/);
+  });
+  test("o que paga e é de um grupo dela já diz o grupo", async () => {
+    await runText("separo em casa, carro e filha", { source: "app" });
+    assert.match((await runText("paguei 60 da natação", { source: "app" })).reply, /Natação \(Filha\)/);
+  });
+  test("como eu separo", async () => {
+    await runText("separo em casa, carro e filha", { source: "app" });
+    assert.match((await runText("me mostra como eu separo", { source: "app" })).reply, /Como eu separo os seus gastos/);
+  });
+});

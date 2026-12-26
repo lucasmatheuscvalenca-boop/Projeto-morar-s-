@@ -4,7 +4,7 @@
 import { nomeDaCompra } from "./frasesDoDia";
 import { addMonths, monthKeyOf } from "./dates";
 import { jurosDaFrase, lerPerguntaConsultor, parcelaComJuros } from "./consultorPedido";
-import { parseValor } from "./money";
+import { money, parseValor } from "./money";
 import { numerosDaPergunta } from "./parser";
 import { capitalize, fold, semInternetes } from "./text";
 
@@ -147,6 +147,25 @@ export function daDividaDela(texto: string, nomes: readonly string[]): string | 
   return nome ? `${m[1]} da dívida do ${nome}` : null;
 }
 
+/** "quanto falta do empréstimo?", "quanto ainda devo?", de quem já contou a dívida: o que falta dela. Null: é outra coisa. */
+export function quantoFalta(texto: string, dividas: readonly { nome: string; saldo: number; comeco?: number }[]): string | null {
+  const f = fold(texto).replace(/[?!.\s]+$/, "").replace(/\s+/g, " ").trim();
+  if (!dividas.length || f.length > 80) return null;
+  const m = f.match(/^(?:(?:e|entao|oi|me diz|sabe) )*quanto (?:e que )?(?:eu )?(?:ainda )?(?:falta|resta|devo|to devendo|estou devendo)(?: (?:ainda|eu|pra mim))*(?: (?:pagar|quitar|pra pagar|para pagar|pra quitar|para quitar|acabar))?(?: (?:d[aoe]s?|n[ao]s?|pr[ao]|para [ao]) (?:meu |minha |meus |minhas )?(.{3,40}))?(?: (?:ainda|hoje|agora))?$/);
+  if (!m) return null;
+  const linha = (d: { nome: string; saldo: number; comeco?: number }) => `${money(d.saldo)}${d.comeco && d.comeco > d.saldo + 0.5 ? ` de ${money(d.comeco)}` : ""}`;
+  const dito = (m[1] ?? "").replace(/^dividas?(?: (?:d[aoe]s?|n[ao]s?|com [oa]?) ?)?/, "").trim();
+  if (dito) {
+    if (/\b(?:cartao|fatura)\b/.test(dito)) return null;
+    const d = dividas.find((x) => fold(x.nome) === dito) ?? dividas.find((x) => fold(x.nome).split(" ").includes(dito) || dito.includes(fold(x.nome)));
+    return d ? `Faltam *${linha(d)}* · ${d.nome}` : null;
+  }
+  // "quanto falta?", sem dizer de quê, pode ser do mês
+  if (!m[1] && !/devo|devendo/.test(f)) return null;
+  if (dividas.length === 1) return `Faltam *${linha(dividas[0])}* · ${dividas[0].nome}`;
+  return `*O que você ainda deve*\n${dividas.map((d) => `• ${d.nome}: ${linha(d)}`).join("\n")}\nTotal: *${money(dividas.reduce((a, d) => a + d.saldo, 0))}*`;
+}
+
 /** A mensagem é uma pergunta do coordenador (ou uma dívida contada)? O pedido, ou null. */
 export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord | null {
   const orig = texto.replace(/\s+/g, " ").trim();
@@ -278,19 +297,21 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   const noPix = !pct && origem.length <= 200 ? semVezes.match(VALOR_NO_PIX) : null;
   const oferta = pct ?? noPix;
   // "…em 10x ou com 5% à vista?", com as vezes certas, é a conta de comparar os dois (consultorPedido.ts)
-  if ((oferta || vezesDaLoja) && !/\d\s*(?:x\b|vezes|parcelas)/i.test(semVezes)) {
+  const comVezes = /\d\s*(?:x\b|vezes|parcelas)/i.test(semVezes);
+  // "em 12x, à vista tem 10% de desconto": as vezes são da loja, e o desconto é só do à vista
+  if ((oferta || vezesDaLoja) && (!comVezes || (oferta && !/\bou\b/.test(dobrado)))) {
     const resto = (oferta ? semVezes.replace(oferta[0], " ") : semVezes).replace(/\s+/g, " ").replace(/\s+([?!.,])/g, "$1").trim();
     // "geladeira custa 3.600, com 10% à vista ou em até 12x": está na loja, com a oferta na mão
     const naLoja = /^(?:(?:um|uma|o|a|esse|essa)\s+)?([a-zà-ú][a-zà-ú0-9 ]{1,28}?)\s+(?:custa|est[aá] por|t[aá] por|sai por|por|de|[eé])\s+((?:r\$\s*)?\d[\d.,]*(?:\s*mil)?)[\s,.?!]*$/i.exec(resto);
     const r = lerCompra(resto, fold(resto)) ?? (naLoja && !/^(?:comprei|paguei|gastei|parcelei|peguei|recebi|ganhei)\b/.test(fold(naLoja[1])) ? lerCompra(`posso comprar um ${naLoja[1]} de ${naLoja[2]}?`, fold(`posso comprar um ${naLoja[1]} de ${naLoja[2]}?`)) : null);
     if (r?.tipo === "comprar") {
       const ate = Number(vezesDaLoja?.[1]);
-      const base = ate >= 2 && ate <= 24 && !r.vezes ? { ...r, ate } : r;
+      const base = ate >= 2 && ate <= 24 && !r.vezes ? { ...r, ate } : comVezes && r.vezes && r.vezes >= 2 ? { ...r, vezes: null, ate: Math.min(24, r.vezes) } : r;
       const vista = pct ? Math.round(r.preco * (100 - Number(pct[1]))) / 100 : noPix ? valorDe(noPix[1], noPix[2]) : null;
       if (!vista || r.mensal || r.oferta || r.juros || vista >= r.preco || vista < r.preco * 0.4) return base;
       return { ...base, preco: vista, cheio: r.preco, doDesconto: true };
     }
-    if (oferta) return null;
+    if (oferta && !comVezes) return null;
   }
   if (origem.length <= 200 && DE_COMPRAR.test(dobrado)) {
     const dita = falaDaLoja(origem.length > 160 ? origem : numerosDaPergunta(origem));

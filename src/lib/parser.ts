@@ -305,6 +305,8 @@ function periodoDaPergunta(f: string, today: string, comFiltro: boolean): { de: 
 function consultaComFiltro(f: string, today: string): { tipo: Consulta; filtro?: string; de?: string; ate?: string; mes?: string; meses?: string[]; semValores?: true } | null {
   // "compartilhar minha semana", "minha semana sem os valores": o cartão para mandar para outra pessoa (só porcentagens)
   if (/\bsemana\b/.test(f) && (/\b(compartilh\w*|encaminh\w*)\b/.test(f) || /\bsem (os |nenhum |mostrar (os )?)?valor(es)?\b/.test(f))) return { tipo: "semana", semValores: true };
+  // "para onde foi meu dinheiro?", "quanto gastei em cada grupo?", "como estão divididos meus gastos?": tudo, separado do jeito dela
+  if (PARA_ONDE_FOI.test(f.replace(/[?!.\s]+$/, ""))) { const mes = /\b(?:mes passado|ultimo mes)\b/.test(f) ? addMonths(monthKeyOf(today), -1) : mesQueJaFoi(f, today); return { tipo: "categorias", ...(mes && mes !== monthKeyOf(today) ? { mes } : {}) }; }
   const filtroDito = /\b(gastei|gastos?|gastando|foi|saiu)\b/.test(f) ? filtroGasto(f) : "";
   // "resumo da semana passada", "como foi a semana passada": o fechamento dos 7 dias de uma semana atrás
   if (/\bsemana passada\b/.test(f) && !filtroDito && /\b(resumo|fechamento|como foi|balanco)\b/.test(f)) return { tipo: "semana", ate: addDays(today, -7) };
@@ -740,6 +742,9 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
 const temValor = (s: string) => findAmounts(fold(s)).length > 0;
 
 const NOME_DE_MES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
+/** "para onde foi meu dinheiro (em novembro)?", "quanto gastei em cada grupo?" */
+const QUANDO_FOI = `(?: (?:(?:n?esse|n?este|no|do|desse|deste) mes(?: passado)?|(?:em|de|no mes de) (?:${NOME_DE_MES})|ate (?:agora|hoje)|hoje em dia))?`;
+const PARA_ONDE_FOI = new RegExp(`^(?:me (?:diz|fala|mostra|conta) )?(?:(?:pra|para) onde (?:e que )?(?:foi|vai|ta indo|esta indo|foram|vao|anda indo)(?: parar)? (?:(?:todo|tudo) )?(?:o |os )?(?:meu |meus |nosso )?(?:dinheiro|gastos?|grana|salario)|(?:o )?que (?:eu )?fiz com (?:o )?meu (?:dinheiro|salario)|(?:quanto (?:eu )?(?:gastei|foi|saiu|deu)|(?:os )?(?:meus )?gastos|(?:o )?total) (?:em |de |com |por )?(?:cada )?(?:um d(?:os|esses) )?(?:meus )?(?:grupos?|categorias?|partes?|separacao))${QUANDO_FOI}$`);
 /** "recebi 500 em dezembro", "guardei 200 no mês passado": é quando, não de quem nem para onde. */
 const EM_MES = new RegExp(`\\b(?:em|no mes de) (?:${NOME_DE_MES})(?: (?:de|do) (?:20\\d\\d|ano passado))?\\b|\\b(?:no )?mes passado\\b`, "g");
 
@@ -1067,7 +1072,7 @@ const FIM_REGRA = /\s+(?:a partir de agora|daqui pra frente|daqui para frente|de
 function lerCategoriaNova(f: string, raw: string): Intent | null {
   const t = f.trim().replace(/[.!]+$/, "");
   const m =
-    t.match(/^(?:cria|criar|crie|adiciona|adicionar|adicione|faz|faca|quero|bota|coloca)\s+(?:uma\s+|a\s+)?(?:nova\s+)?categoria\s*(?:chamada\s+|com o nome\s+|de\s+|:\s*)?(.{2,24})$/) ??
+    t.match(/^(?:cria|criar|crie|adiciona|adicionar|adicione|faz|faca|quero|bota|coloca)\s+(?:uma\s+|a\s+)?(?:nova\s+)?categoria\s*(?:chamada\s+|com o nome\s+|de\s+|(?:so\s+)?(?:pra|para|pro)\s+(?:(?:a|o|minha|meu)\s+)?|:\s*)?(.{2,24})$/) ??
     t.match(/^(?:nova|outra) categoria\s*:?\s*(.{2,24})$/);
   if (!m) return null;
   const nome = doOriginal(f, raw.trim(), m[1]).replace(/["“”']/g, "").trim();
@@ -1676,14 +1681,15 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   const comAntes = antes && antes.usado[0] > 0 && antes.min < 1440 ? { antes: antes.min } : {};
   let m = t.match(/^\s*(?:(?:me|pode me|vc pode me|voce pode me)\s+)?(?:lembr(?:a|e|ar)|avis(?:a|e|ar))\s+(?:de (?!(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|manha|tarde|noite|\d)\b)|que |da |do |pra |para )?/);
   let tipo: "compromisso" | "lembrete" | null = m ? "lembrete" : null;
-  if (!m && (m = t.match(/^\s*lembrete\s*:?\s*/))) tipo = "lembrete";
+  if (!m && (m = t.match(/^\s*lembrete\s*:?\s*/) ?? t.match(/^\s*(?:pode\s+)?(?:cria|crie|criar|faz|faca|bota|coloca|poe|adiciona|quero|preciso de|marca|anota)\s+(?:um\s+|o\s+|meu\s+)?lembrete\s*(?::|(?:de|que|pra|para)(?: eu| mim)?\s)?\s*/))) tipo = "lembrete";
   // "na agenda" dito com todas as letras vale para qualquer verbo; sem isso, só "marca" e "agenda" (anota, coloca e bota são de gasto)
   const naAgenda = NA_AGENDA.test(t);
   if (!m && (m = t.match(naAgenda
     ? /^\s*(?:marca|marcar|marque|agenda|agendar|agende|anota|anotar|coloca|coloque|bota|poe)\s+(?:ai\s+)?(?:na|em|pra mim na|no)\s+(?:minha\s+|meu\s+)?(?:agenda|calendario)\s*:?\s*(?:uma?\s+|o\s+|a\s+)?/
     : /^\s*(?:marca|marcar|marque|agenda|agendar|agende)\s+(?:ai\s+|(?:pra|para) mim\s+)?(?:uma?\s+|o\s+|a\s+)?/))) tipo = "compromisso";
   // "marca ..." só vale para agenda quando tem data ou hora (senão pode ser outra coisa, como "marca a luz como paga")
-  if (!m && (m = t.match(/^\s*(?:tenho|vou ter|terei)\s+(?:uma?\s+)?/))) tipo = "compromisso";
+  // "tenho dois trabalhos: o que ganho na loja…" conta como ela recebe, e não um compromisso
+  if (!m && !/\b(?:ganho|recebo|(?:dois|duas|tres|varios|varias|outros?|outras?) (?:trabalhos?|empregos?|rendas?|fontes|servicos))\b/.test(t) && (m = t.match(/^\s*(?:tenho|vou ter|terei)\s+(?:uma?\s+)?/))) tipo = "compromisso";
   // "dentista sexta 15h", "reunião amanhã às 10": sem o verbo, quando a palavra é de agenda e vêm o dia e a hora
   // "daqui a 2 semanas dentista": o quando pode vir na frente, e aí não precisa da hora
   const daqui = DAQUI.exec(t);

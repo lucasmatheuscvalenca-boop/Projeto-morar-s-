@@ -35,6 +35,8 @@ export function numeroDeOutraCoisa(texto: string): "hora" | "outro" | null {
   const hora = f.match(/\b(?:as|pelas|ate as) (\d{1,2})(?:h\d{0,2}|:\d{2}| ?(?:horas?|hs?)| (?:e meia|em ponto|da (?:manha|tarde|noite)))*$/);
   if (hora && Number(hora[1]) <= 24) return "hora";
   if (/\b(?:e|eh|era|desde|nasceu em|nasceu|nasci em|nasci|foi em|la de)(?: de)? (?:19\d{2}|20[0-3]\d)$/.test(f)) return "outro";
+  // "divide a conta do restaurante em 4", "eu uso o 50 30 20": são partes, e não reais
+  if (/^(?:pode )?(?:divid|rach|repart)\w+\b\D*\b(?:em|por|entre|pra|para) \d{1,2}(?: pessoas| amigos| partes)?$/.test(f) || /\b50\W{0,3}(?:e )?30\W{0,3}(?:e )?20\b/.test(f)) return "outro";
   const N = "(?:(?:e|eh|foi|ficou|deu|numero|n|o|a|do|da) )*\\d{1,4}$";
   if (new RegExp(`(?:^|\\b(?:n[oa]|d[oa]|o|a|meu|minha|nosso|nossa|e|eh) )(?:quarto|sala|linha|capitulo|pagina|andar|placar|prazo|portao|poltrona|assento|questao|exercicio|versiculo|nivel|fase|episodio|temporada|turma|canal|ficha|plataforma|corredor|versao|grau) ${N}`).test(f)) return "outro";
   // "meu sapato é 38" é o número que ela calça; "o sapato foi 380" é o preço

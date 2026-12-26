@@ -91,7 +91,10 @@ export function regraDe(texto: string, regras: readonly RegraCat[] | null | unde
   return ordem.find((r) => {
     const t = palavras(r.termo).trim();
     if (!t) return false;
-    return r.nome ? f.trim() === t || new RegExp(` (?:d[aeo]s?|n[ao]s?|pr[ao]|para|com|em) (?:[ao]s? |meus? |minhas? )?${t} `).test(f) : f.includes(` ${t} `);
+    if (!r.nome) return f.includes(` ${t} `);
+    // "remédio da criança", com o grupo Crianças: singular e plural são o mesmo grupo
+    const um = t.split(" ").map((w) => (/ns$/.test(w) && w.length > 4 ? `${w.slice(0, -2)}(?:m|ns)` : w.length > 4 && w.endsWith("s") ? `${w}?` : w.length > 3 && !w.endsWith("s") ? `${w}s?` : w)).join(" ");
+    return new RegExp(`^ ${um} $| (?:d[aeo]s?|n[ao]s?|pr[ao]|para|com|em) (?:[ao]s? |meus? |minhas? )?${um} `).test(f);
   }) ?? null;
 }
 

@@ -97,7 +97,7 @@ const FECHAR_NO_AZUL = /\bfechar (?:o |esse |este |mais um )?mes\b|\b(?:fechar|t
 const QUERIA_E_NAO_DA = /^(?:(?:oi|poxa|ai|eu)[ ,]+)*(?:queria|quero|gostaria|tava querendo)\b.{3,60}\b(?:mas|e|so que|porem)\b.{0,20}\b(?:nao (?:tenho|posso|deu|da|consigo|tinha|sobrou|sobra|consegui)|(?:to|tou|estou) sem|falta)\b/;
 /** "além do salário e das comissões eu tenho várias outras fontes de recebimento": contou que tem, e ainda não contou quais. */
 const VARIAS_FONTES = /\b(?:varias|outras|muitas|diferentes|diversas|mais de uma|algumas)\b.{0,20}\b(?:fontes?|entradas?|rendas?|formas? de receb\w+|recebimentos?|ganhos)\b/;
-const EMPRESTARAM = /\b(?:peguei|pegar|pedi|tomei|fiz|arrumei|consegui)\b.{0,30}\b(?:emprestad[oa]|(?:um |de )?emprestimo)\b|\bme emprest(?:ou|aram)\b/;
+const EMPRESTARAM = /\b(?:peguei|pegar|pedi|tomei|fiz|arrumei|consegui)\b.{0,30}\b(?:emprestad[oa]|(?:um |de )?emprestimo)\b|\bme emprest(?:ou|aram)\b|\b(?:peguei|tomei) (?:uns? )?(?:r\$ ?)?\d[\d.,]*(?: reais| conto| contos| pila)? (?:com|d[aeo]) (?:[ao] )?(?:um |uma )?(?:meu |minha )?(?:mae|pai|irma|irmao|tia|tio|avo|sogr[ao]|cunhad[ao]|prim[ao]|amig[ao]|chefe|patrao|patroa|namorad[ao]|marido|esposa|mulher|vizinh[ao]|colega|agiota)\b/;
 const SONHO_DE_GANHAR = /^(?:eu )?(?:quero|queria|gostaria de|preciso|pretendo|sonho em|meu sonho e|vou) (?:ganhar|receber|tirar|faturar|passar a ganhar) .*\b(?:por|ao|no|todo) mes\b/;
 const POR_CONTA = /\b(?:sou|trabalho (?:de|como)) (?:freela\w*|autonom[oa]|motorista|diarista|manicure|entregador\w*|vendedor\w*)\b|\bum mes\b.*\bout?ro\b|\bnao tenho (?:salario|renda) fix[oa]\b/;
 /** "minha comissão atrasou", "o salário ainda não caiu". */

@@ -99,7 +99,7 @@ const SchemaBackup = z.looseObject({
   jeito: z.object({ foco: z.object({ tipo: z.enum(FOCOS as [Foco, ...Foco[]]), em: z.string() }).optional(), primeiro: z.enum(BLOCOS as [Bloco, ...Bloco[]]).optional(), esconde: z.array(z.enum(BLOCOS as [Bloco, ...Bloco[]])).optional(), curto: z.literal(true).optional() }).optional(),
   categoriasProprias: lista(z.string().max(40)),
   regrasCategoria: lista(z.object({ termo: z.string().max(60), categoria: z.string().max(40), auto: z.literal(true).optional(), tudo: z.literal(true).optional(), nome: z.literal(true).optional() })),
-  separa: z.object({ grupos: z.array(z.string().max(40)).max(20), ganhos: z.array(z.object({ nome: z.string().max(60), para: z.string().max(80) })).max(20).optional(), perguntou: z.array(z.string()).optional(), em: z.string() }).optional(),
+  separa: z.object({ grupos: z.array(z.string().max(40)).max(20), ganhos: z.array(z.object({ nome: z.string().max(60), para: z.string().max(80) })).max(20).optional(), divisao: z.array(z.string().max(40)).max(20).optional(), perguntou: z.array(z.string()).optional(), em: z.string() }).optional(),
 });
 
 /** Confere o arquivo antes de importar; o erro diz onde está o problema. */

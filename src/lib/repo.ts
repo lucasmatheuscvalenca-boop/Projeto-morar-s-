@@ -1,4 +1,4 @@
-import { voltarSeparacao } from "./separar";
+import { contaNovaNoFixo, voltarSeparacao } from "./separar";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
@@ -149,6 +149,7 @@ export const ops = {
     const id = nextId(d, "recurring");
     const ordem = d.recurring.reduce((m, x) => Math.max(m, x.ordem), 0) + 1;
     d.recurring.push({ ...r, id, ordem });
+    contaNovaNoFixo(d, r.conta);
     return { id, undo: [{ op: "deleteRecurring", id }] };
   },
 
