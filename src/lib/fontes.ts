@@ -429,6 +429,8 @@ function lerAsFontes(texto: string): Leitura | null {
   if (orig.length < 12 || orig.length > 900) return null;
   const tudo = semProfissao(fold(orig).replace(/\s+/g, " "))
     // "cai dia 15 e não mais dia 20", "em vez do dia 20": o dia que deixou de valer sai da conta
+    // "meu salário é 2.500 dia 5": o "é", sem acento, não é o "e" que abre outra coisa
+    .replace(/\b(salario|ordenado|fixo|renda|aposentadoria|pensao|comissao|reembolso|adiantamento|vale|participacao) (?:e|eh) (?=(?:de |uns |cerca de )?(?:r\$ ?)?\d)/g, "$1 ")
     // "recebo 13 em duas vezes", "o 13 cai em novembro": é o 13º, não um valor de R$ 13
     .replace(/\b13(?= (?:em (?:duas|2|uma|1) (?:vez|parte|parcela)|salario\b|(?:cai |vem |entra )?(?:em |no fim d))|$)/g, "13º salario")
     // "a comissão mudou, agora é dia 25": uma coisa só
@@ -588,6 +590,8 @@ export function lerQuemPagaAFonte(texto: string): { nome: string; tambem: string
   const m = t.match(/^(?:(?:o|a|os|as|esse|essa|esses|essas)\s+)?(?:(?:pix|dinheiro|dep[oó]sitos?|transfer[eê]ncias?|valor(?:es)?)\s+(?:d[aoe]s?|que vem d[aoe]s?)\s+)?(.{3,45}?)\s+(?:é|eh|são|sao)\s+(?:(?:o|a|os|as|meu|minha|meus|minhas|um|uma)\s+)*(.{3,60})$/i);
   if (!m) return null;
   const alvo = fold(m[2]);
+  // "minha internet é 99 dia 20": é o preço, e não o aplicativo
+  if (/^\d/.test(alvo)) return null;
   const nome = NOMES_DE_FONTE.find(([re]) => { const x = alvo.match(re); return x != null && (x.index ?? 9) <= 3; })?.[1];
   // "minha comissão é variável", "o salário é fixo": fala do jeito, não de quem paga
   if (!nome || NOMES_DE_FONTE.some(([re]) => re.test(fold(m[1])))) return null;

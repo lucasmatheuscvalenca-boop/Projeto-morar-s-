@@ -48,7 +48,8 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
     };
     const mv: MonthView | undefined = cheio.months.find((x) => x.key === key);
     const montado = c.months.some((x) => x.key === key) && Boolean(mv?.incomes.some((i) => !i.auto));
-    const modelo = montado ? mv : [...c.months].reverse().find((x) => x.key <= atual && x.incomes.some(fixoDeTodoMes));
+    // o último mês conhecido antes deste: "emprego novo a partir de janeiro" também vale em fevereiro
+    const modelo = montado ? mv : [...c.months].reverse().find((x) => x.key <= key && x.incomes.some(fixoDeTodoMes));
     for (const i of modelo?.incomes ?? []) {
       if (i.auto || (!montado && !fixoDeTodoMes(i))) continue;
       const dia = i.dia ?? (i.tipo === "Fixo" ? d.settings.diaFixo : null);

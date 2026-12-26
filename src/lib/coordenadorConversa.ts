@@ -19,6 +19,7 @@ import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc } from "./store";
+import { guardadoContado } from "./sobreMim";
 import { fold } from "./text";
 
 export interface RespostaCoordenador {
@@ -85,7 +86,8 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     rendaAtual: meses[0]?.renda ?? 0,
     diasAteFim: cur ? diasAteFim(cur, hoje) : 30,
     caixa: cur ? caixaDeHoje(c, cur, d, hoje) : null,
-    guardado: r2(Math.max(0, c.overview.totalGuardado)),
+    guardado: r2(Math.max(0, c.overview.totalGuardado, guardadoContado(d))),
+    ...(guardadoContado(d) > c.overview.totalGuardado + 0.004 ? { guardadoContado: true as const } : {}),
     custoMes: r2(Math.max(0, c.overview.mediaContas)),
     mesesReserva: d.settings.mesesReserva || 6,
     metas: d.metas.map((m) => ({ nome: m.nome, alvo: m.alvo, atual: m.atual, prazo: m.prazo })),
@@ -218,11 +220,16 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     case "comprar": {
       const f = fold(texto);
       // "dá pra bancar um plano de internet de 160 no lugar do meu?": o que muda no mês é só a diferença
-      if (/\b(?:no lugar d[oea]s?|em vez d[oea]s?|trocar (?:o |a )?(?:meu|minha) (?:plano|pacote|assinatura|internet|celular por um plano|academia|seguro)|substituir) ?(?:meu|minha|que (?:eu )?(?:ja )?tenho|atual|de hoje)?\b/.test(f)) {
+      // ("uma bicicleta de 500 em vez da academia" e "um roteador no lugar do meu" são compras: a coisa tem de ser um plano também)
+      const porOutra = f.match(/\btrocar (?:o |a )?(?:meu |minha )?([a-z][a-z ]{2,25}?) por (?:um|uma|outr[oa])\b/)?.[1];
+      const coisa = porOutra ?? fold(pedido.descricao).split(" ")[0] ?? "";
+      const servico = /^(?:plano|pacote|assinatura|mensalidade|internet|academia|seguro|streaming|netflix|spotify|curso)\b/.test(coisa) || Boolean(pedido.mensal);
+      if (servico && (porOutra || /\b(?:no lugar d[oea]s?|em vez d[oea]s?|trocar (?:o |a )?(?:meu|minha) (?:plano|pacote|assinatura|internet|celular por um plano|academia|seguro)|substituir) ?(?:meu|minha|que (?:eu )?(?:ja )?tenho|atual|de hoje)?\b/.test(f))) {
         const palavras = fold(`${pedido.descricao} ${texto}`).split(/[^a-z0-9]+/).filter((p) => p.length >= 4 && !/^(?:plano|conta|lugar|posso|pagar|bancar|comprar|trocar|minha|para|cabe|reais|mais|tenho)$/.test(p));
         const mesAtual = hoje.slice(0, 7);
         const atual = doc.recurring.find((r) => !r.parcelas && r.semana == null && !(r.fim && r.fim < mesAtual) && fold(r.conta).split(/[^a-z0-9]+/).some((p) => palavras.includes(p)));
-        if (atual) {
+        // muito longe do que ela paga hoje, não é a mesma coisa em outro preço
+        if (atual && pedido.preco <= atual.valor * 4) {
           const muda = Math.round((pedido.preco - atual.valor) * 100) / 100, troca = `${money(pedido.preco)} no lugar de *${atual.conta}* (${money(atual.valor)})`;
           if (muda <= 0.004) return soTexto(`Cabe: ${troca} ${muda < -0.004 ? `são *${money(-muda)} a menos* por mês` : "dá na mesma"}.\nQuando trocar, mande *${atual.conta.toLowerCase()} agora é ${emReais(pedido.preco)}*.`, "comprar");
           const r = possoComprar({ preco: muda, descricao: `${atual.conta} nova`, frase: texto, vezes: null, consumo: false, mensal: true, teto: null }, ctx);

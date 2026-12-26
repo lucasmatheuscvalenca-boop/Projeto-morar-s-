@@ -8,7 +8,7 @@ const MES = /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|o
 /** já diz de quando é (ou é um pagamento): não precisa perguntar */
 const JA_DIZ = /\b(mes|proxim[ao]|que vem|paguei|pago|pagar|pagamento|hoje|ontem|passad[ao]|adiantei|parcela)\b/;
 /** "X valor dia N" que é cadastro, lembrete ou outra coisa que tem o caminho dela */
-const NAO_E_GASTO = /\b(todo|toda|todos|cai|vence|vencimento|fecha|vou|vai|paguei|pagar|recebi|receber|salario|lembra|lembrar|marca|marcar|fatura|parcela|parcelas|guardar|guardei|mensal|fixa|fixo|emprestei|devolve|desde|ate|comissao|comissoes|reembolso|decimo|13o|bonus|premio|premiacao|participacao|plr|aposentadoria|pensao|adiantamento|rendimentos?|gorjetas?|freelas?)\b|\d\s?x\b/;
+const NAO_E_GASTO = /\b(todo|toda|todos|cai|vence|vencimento|fecha|vou|vai|paguei|pagar|recebi|receber|salario|lembra|lembrar|marca|marcar|fatura|parcela|parcelas|guardar|guardei|mensal|fixa|fixo|emprestei|devolve|desde|ate|comissao|comissoes|reembolso|decimo|13o|bonus|premio|premiacao|participacao|plr|aposentadoria|pensao|adiantamento|rendimentos?|gorjetas?|freelas?|vend[aei]\w*|deve\w*|ping\w+|entr[ao]\w*|cair\w*|caiu|ganh\w+|bico|extra|cliente)\b|\d\s?x\b/;
 
 const frase = (a: string, ta: string, b: string, tb: string) => `Para confirmar, responda *${a}* (${ta}) ou *${b}* (${tb}).`;
 
@@ -28,7 +28,8 @@ export function perguntaAntes(text: string, today: string): string | null {
 
   // "mercado 180 dia 20", mandado antes do dia 20: foi no mês passado ou ainda vai ser?
   const dia = t.match(/^(.{2,40}?) (?:r\$ ?)?(\d[\d.,]*\d|\d)(?: reais)? (?:no )?dia (\d{1,2})[.!]?$/i);
-  if (dia && !NAO_E_GASTO.test(f) && !MES.test(f)) {
+  // "minha internet é 99 dia 20": está contando a conta, e não um gasto
+  if (dia && !NAO_E_GASTO.test(f) && !MES.test(f) && !/^(?:o |a )?(?:meu|minha) .*\b(?:e|eh|custa|fica|sai)$/.test(fold(dia[1]))) {
     const n = Number(dia[3]);
     const hoje = Number(today.slice(8, 10));
     if (n >= 1 && n <= 31 && n > hoje) {

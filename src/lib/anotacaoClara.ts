@@ -47,6 +47,8 @@ export function numeroDeOutraCoisa(texto: string): "hora" | "outro" | null {
 export function podeNaoSerDinheiro(texto: string): boolean {
   if (numeroDeOutraCoisa(texto)) return true;
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
+  // "saí do hospital 2", "cheguei no trabalho 8": a hora, quase sempre
+  if (/^(?:(?:eu|ja|hoje|ontem|so) )*(?:sai|cheguei|voltei|entrei|acordei|levantei|dormi) [a-z ]{0,30}\d{1,2}$/.test(f)) return true;
   // "o bico deu 200", "a comissão do Pedro foi 800": é dinheiro que entra
   if (DE_ENTRADA.test(f) || E_ENTRADA.test(f)) return false;
   const m = f.match(/^(?:o |a |os |as |meu |minha )?([a-z][a-z ]{1,30}?) (e|eh|sao|foi|foram|deu|ficou|ta|esta) (?:de |em )?\d[\d.,]*$/);
@@ -101,6 +103,8 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   if (INCERTO.test(f) || podeNaoSerDinheiro(texto)) return false;
   const deTodaSemana = anota.every((i) => i.kind === "contaFixa" && (i.semana != null || i.anual != null));
   if (NAO_FOI.test(f) && !deTodaSemana) return false;
+  // "gastei 22 na padaria e minha irmã gastou 30": o dela não é daqui
+  if (/\b(?:minha|meu|a|o) [a-z]{2,15} (?:tambem )?(?:gastou|pagou|comprou|torrou)\b/.test(f)) return false;
   // todo valor que ela disse tem de estar em algum lançamento: "almoço 28 janta 35" não pode virar só um deles
   const ditos = valoresDaFrase(texto), guardados = anota.map(valorDe).filter((v): v is number => v != null);
   const vezes = [...f.matchAll(/\b(\d{1,2}) ?(?:x|vezes|parcelas)\b/g)].map((m) => Number(m[1]));
@@ -150,12 +154,21 @@ export function lerComCerteza(texto: string, itens: Intent[], ler: (t: string) =
   // "ganho 1.500 de salário dia 5 e 400 de vale dia 20": quem abre dizendo que recebe está contando o que entra
   if (/^(?:eu )?(?:recebo|ganho|minha renda)\b/.test(f) && !/\b(?:pago|gasto|devo|conta|contas)\b/.test(f) && itens.length > 1 && itens.every((i) => i.kind === "ganhoFixo" || (i.kind === "contaFixa" && !i.parcelas)))
     itens = itens.map((i) => (i.kind === "contaFixa" ? { kind: "ganhoFixo", descricao: i.conta, valor: i.valor, dia: i.dia ?? null } : i));
+  // "recebo 2.200 dia 6 e pago 700 de aluguel dia 10": os dois são de todo mês
+  if (/^(?:eu )?(?:recebo|ganho)\b.*\bpago\b/.test(f) && itens.some((i) => i.kind === "ganhoFixo"))
+    itens = itens.map((i) => (i.kind === "pagar" && i.valor != null && i.data ? { kind: "contaFixa", conta: i.descricao, valor: i.valor, dia: Number(i.data.slice(8, 10)), parcelas: null } : i));
   if (anotacaoClara(texto, itens)) return itens;
   // "faturei quatrocentos e vinte hj": o valor falado
   const falado = NUMERO_FALADO.test(f) ? numerosDaPergunta(texto) : texto;
   if (falado !== texto && /\d/.test(falado)) {
     const x = ler(falado);
     if (x.length && !NUMERO_FALADO.test(fold(falado)) && anotacaoClara(falado, x)) return x;
+  }
+  // "o saco de ração pesa 15 kg e custou 160", "3 kg de carne deu 87": a medida não é o preço
+  const semMedida = texto.replace(/\b(?:pesa(?:ndo)?|com|de|tem|mede)?\s*\d+(?:[.,]\d+)?\s?(?:kg|kilos?|quilos?|gramas?|litros?|ml|metros?|m2|m²|km|anos|megas?|gb|polegadas)\b(?:\s+de\b)?(?:\s*[,e]\s+(?=\S*\s*\d))?/gi, " ").replace(/\s+/g, " ").trim();
+  if (semMedida !== texto.trim() && /\d/.test(semMedida)) {
+    const x = ler(semMedida);
+    if (x.length === 1 && x[0].kind === "gasto" && anotacaoClara(semMedida, x)) return x;
   }
   const lista = listaSemVirgula(texto);
   const t = texto.replace(/\s+/g, " ").trim();

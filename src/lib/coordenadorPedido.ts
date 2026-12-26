@@ -189,7 +189,8 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
   }
 
   // "quanto tenho de reserva?", "minha reserva", "minha reserva está boa?"
-  if (/\breserva\b/.test(f) && !/^(?:guardei|coloquei|botei|pus|tirei|usei|peguei|saquei|resgatei|transferi|depositei|mandei)\b/.test(f)) {
+  // ("posso pegar 200 da reserva?" quer saber se pode, e não como ela está)
+  if (/\breserva\b/.test(f) && !/\b(?:pegar|usar|usando|tirar|tirando|mexer|sacar|gastar|comprar)\b/.test(f) && !/^(?:guardei|coloquei|botei|pus|tirei|usei|peguei|saquei|resgatei|transferi|depositei|mandei)\b/.test(f)) {
     if (/\?/.test(f) || /^(?:minha reserva|reserva|reserva de emergencia|minha reserva de emergencia|ver (?:a |minha )?reserva)$/.test(f) || /\b(?:quanto|como (?:esta|ta)|cobre|suficiente|ideal|preciso ter|devo ter)\b/.test(f)) return { tipo: "reserva" };
   }
 
@@ -219,7 +220,11 @@ const VERBO_DE_COMPRA = /\b(?:compr(?:ar|o|asse)|gast(?:ar|o|asse)|peg(?:ar|o|as
 function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   // no áudio o preço e as vezes vêm falados: "um tênis de trezentos reais", "em doze vezes"
   let orig = origem.length > 160 ? origem : numerosDaPergunta(semInternetes(origem));
+  // "uma bicicleta de 500 em vez da academia": o que fica de fora não é o nome da compra
+  orig = orig.replace(/\s+(?:em vez|no lugar|ao inv[eé]s) d[aeo]s?\s+[^?.!]*/i, "");
   let f = orig === origem ? dobrado : fold(orig);
+  // "posso pegar 200 da reserva?": é dinheiro guardado, e não uma compra
+  if (/\b(?:pegar|usar|tirar|sacar|mexer)\b[^?]*\b(?:(?:da|na|minha) (?:reserva|poupanca|caixinha)|(?:do|no|meu) (?:guardado|cofrinho))\b/.test(f) && !/\bcompr/.test(f)) return null;
   // "tenho 1.000 guardado, posso comprar um sofá de 1.600?": o que ela já tem sai da frase e entra na conta
   const tem = jaTemDito(f);
   if (tem && f.length === orig.length) {
@@ -349,6 +354,15 @@ export function continuaCompra(texto: string, ultima?: CompraPerguntada): Pedido
     const n = Number(v[1]);
     // "e em 10x?": se a loja já deu a parcela em 10x, é a dela
     return n >= 1 && n <= 24 ? (ultima ? { ...base, vezes: n > 1 ? n : null, ...(ultima.oferta?.n === n ? { oferta: ultima.oferta } : ultima.juros && n > 1 && !/sem juros/.test(f) ? { vezes: null, oferta: { n, parcela: parcelaComJuros(ultima.preco, ultima.juros, n) } } : {}) } : true) : nao;
+  }
+  // "e em 10x de 170?": o parcelado da loja, contra o preço que ela já disse
+  const vz = f.match(new RegExp(inicio + String.raw`(?:em\s+)?(\d{1,2})\s*(?:x|vezes|parcelas)\s+de\s+(?:r\$\s*)?${NUM}(?:\s*reais)?(?:\s+sem juros)?$`));
+  if (vz) {
+    const n = Number(vz[1]), parcela = valorDe(vz[2], vz[3]);
+    if (n < 2 || n > 24 || !parcela) return nao;
+    if (!ultima) return true;
+    if (ultima.mensal || parcela >= ultima.preco) return null;
+    return n * parcela > ultima.preco * 1.005 ? { ...base, vezes: null, oferta: { n, parcela } } : { ...base, vezes: n };
   }
   // "e parcelado?", "e se eu parcelar?": a mesma compra, em vezes
   if (/^(?:e|mas|se)\b/.test(f) && new RegExp(inicio + String.raw`(?:parcelad[oa]|parcelar|no cartao|em vezes)$`).test(f)) return ultima ? { ...base, vezes: ultima.vezes ?? 10 } : true;

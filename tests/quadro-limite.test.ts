@@ -46,3 +46,38 @@ test("número certo no lugar certo: a resposta sai", () => {
   ]) assert.equal(passa(r), true, r);
   assert.equal(passa("Pode, sim. Gastando R$ 50,00, sobram R$ 11,00 até o fim do mês.", "posso gastar 50 hoje?"), true);
 });
+
+test("o mesmo erro dito de outro jeito também não sai", () => {
+  for (const r of [
+    "Ainda dá para você gastar R$ 1.350,00 até o fim do mês.",
+    "Você tem R$ 2.800,00 disponíveis para este mês.",
+    "Cabe gastar até R$ 900,00 sem susto.",
+    "Você tem R$ 2.800,00 na conta.",
+    "Hoje você tem R$ 900,00 para gastar.",
+    "Seu saldo é R$ 2.800,00.",
+    "Gaste no máximo R$ 900,00 até o fim do mês.",
+    "Seu limite do mês é R$ 900,00.",
+    "Você está com R$ 1.300,00 em conta.",
+    "Tem folga de R$ 900,00 neste mês.",
+    "Cabe um gasto de até R$ 900,00.",
+    "A luz é R$ 1.300,00 e vence dia 15.",
+    "O aluguel é R$ 180,00.",
+    "Aluguel: R$ 100,00.",
+  ]) assert.equal(passa(r), false, r);
+});
+
+test("o certo, dito desses outros jeitos, sai", () => {
+  for (const r of [
+    "Ainda dá para você gastar R$ 61,00 até o fim do mês.",
+    "Você tem R$ 61,00 disponíveis para este mês.",
+    "Em janeiro deve ter folga de R$ 1.085,00.",
+    "O aluguel de R$ 1.300,00 está atrasado desde o dia 10.",
+    "A luz é R$ 180,00 e a internet, R$ 100,00.",
+    "São R$ 100,00 da internet mais R$ 180,00 da luz: R$ 280,00.",
+    "A comissão pode ir até R$ 1.350,00.",
+    "Se você gastar R$ 900,00 agora, o mês fecha no vermelho.",
+    "Caem R$ 2.800,00 na conta dia 5.",
+    "O reembolso de combustível de R$ 300,00 cai dia 10.",
+  ]) assert.equal(passa(r), true, r);
+  assert.equal(passa("Com esses R$ 1.090,00 na conta, dá para pagar a luz.", "tenho 1.090 no banco"), true);
+});

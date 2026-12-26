@@ -13,7 +13,7 @@ import { escolhaDosMeses, faltaEscolherMeses, linhaDosMeses, respostaDosMeses } 
 import { addDays, addMonths, daysBetween, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthFirst, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday, diaLocal } from "./dates";
 import { escolheGuardar, fixoDeTodoMes, viveDeSalario, cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, ehNomeDeFatura, faturaDaCompra, faturaDoMesPorCartao, faturasDaPrevisao, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, textoDaFatura, valorNoMes, vezesNoMes, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2, parseValor } from "./money";
-import { parseMessage, semCumprimento, type Intent } from "./parser";
+import { naoEFechar, parseMessage, semCumprimento, type Intent } from "./parser";
 import { acharConta, avisosQueCabem, contasDoPeriodo, mesDito, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, listarUsuarios, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
@@ -40,9 +40,9 @@ import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
 import { numerosFalados } from "./falado";
 import { querEmprestimo } from "./outraHistoria";
-import { lerOutraHistoria } from "./outraHistoriaConversa";
+import { lerOutraHistoria, salarioDeNovo } from "./outraHistoriaConversa";
 import { acharFonte, ehDaFonte, fixoEmDias, fraseDasPartes, lerChegouNaConta, lerMudancaDeRenda, lerPartes, nomeGuardado, mesmaFonte, fontesNoExtrato, fontesParaLeitura, juntarFontes, lerFontesInteiro, lerNaoVem, lerQuemPagaAFonte, linhasDasFontes, NOMES_DE_FONTE, nomePelaFonte, preverFonte, proximaQueda, quedasDoMes, type FonteDita, type PartesDoSalario, type QuedaPrevista } from "./fontes";
-import { esquecer, juntarSobre, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
+import { esquecer, guardadoContado, juntarSobre, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
 import { continuaCompra, porMesDito } from "./coordenadorPedido";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
@@ -146,6 +146,8 @@ export interface RunResult {
   /** Linha curta para a notificação no celular. */
   headline: string;
   intents: Intent[];
+  /** pediu só a leitura do cérebro (`soCerebro`), e ele não respondeu: nada foi feito */
+  semCerebro?: true;
   /** true quando quem entendeu a mensagem foi o Claude (e não o leitor próprio). */
   claude: boolean;
   /** A resposta para o WhatsApp, quando é diferente (com o cartãozinho em texto no lugar das linhas "Anotado: …"). */
@@ -773,7 +775,8 @@ function corrigirRecente(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent
     const f = fold(it.descricao ?? "").trim();
     const deHoje = d.bills.filter((b) => (b.pago || b.noCartao) && diaDoGasto(b) === today && fold(b.conta).trim() === f);
     // "não, o mercado foi 88": está corrigindo o que já contou, mesmo que o mercado tenha sido ontem
-    const recente = it.corrigindo ? d.bills.filter((b) => (b.pago || b.noCartao) && (diaDoGasto(b) ?? "") >= addDays(today, -4) && (diaDoGasto(b) ?? "") <= today && fold(b.conta).trim() === f).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0] : undefined;
+    const agora = Date.now(), acabou = deHoje.length ? [] : d.bills.filter((b) => (b.pago || b.noCartao) && fold(b.conta).trim() === f && agora - Date.parse(b.createdAt) < 30 * 60_000 && diaDoGasto(b) >= addDays(today, -4));
+    const recente = acabou.length === 1 ? acabou[0] : it.corrigindo ? d.bills.filter((b) => (b.pago || b.noCartao) && (diaDoGasto(b) ?? "") >= addDays(today, -4) && (diaDoGasto(b) ?? "") <= today && fold(b.conta).trim() === f).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0] : undefined;
     const alvo = deHoje.length === 1 ? deHoje[0] : recente;
     if (!alvo) return execute(it.seNao, d, c, cur, source, today, clt);
     const r = corrigirLancamento(d, c, cur, it, today, { tipo: "gasto", id: alvo.id, nome: alvo.conta, valor: alvo.valor, dia: alvo.dia, mes: alvo.month });
@@ -1029,6 +1032,7 @@ function oQueSei(d: Doc, c: Computed, cur: MonthView, today: string, clt: boolea
     contas: movs.filter((m) => m.valor < 0),
     maior: maior && maior.total > 0.004 ? { categoria: maior.categoria, total: maior.total } : null,
     temDividas: Boolean(d.dividas?.length),
+    guardado: r2(Math.max(0, c.overview.totalGuardado, guardadoContado(d))),
     exemploDeReceber: exemploDeReceber(d.settings, clt),
   };
 }
@@ -2339,6 +2343,8 @@ export interface RunOpts {
   semPergunta?: boolean;
   /** refaz a lista do que se repete com o extrato que já foi lido; é o começo da resposta */
   releitura?: string;
+  /** a frase conta uma história: quem lê é o cérebro, sem atalho; se ele não responder, volta `semCerebro` e nada é feito */
+  soCerebro?: true;
 }
 
 /** Lista colada com tantos lançamentos ou mais: o app mostra antes de gravar. */
@@ -2398,6 +2404,10 @@ export function mensagemSimples(text: string, pre: Intent[]): boolean {
   // "oi, uber 25", "bom dia, paguei a luz": sem o cumprimento, é a mesma mensagem curta
   const t = fold(semCumprimento(text)).trim().replace(/\s+/g, " ");
   if (!t || /\n/.test(text.trim()) || t.length > 40 || pre.length !== 1) return false;
+  // "saí do hospital 2", "cheguei no trabalho 8": não é gasto
+  if (/^(?:eu |ja )*(?:sai|cheguei|voltei|entrei|acordei|dormi) /.test(t)) return false;
+  // "paguei a luz e a net": são duas, e o leitor daqui só acha uma
+  if (pre[0].kind === "pagar" && / e /.test(t)) return false;
   const i = pre[0];
   // "como faço pra começar": é uma pergunta, não o pedido da lista inteira
   if (i.kind === "ajuda") return !/\b(?:comec\w+|sou|chamo)\b/.test(t);
@@ -2667,6 +2677,11 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     }
     // emprego novo, dois empregos, salário com desconto, gasto de outra pessoa, "ia gastar 100 mas gastei 60"
     const historia = lerOutraHistoria(text, antes, today, opts.source);
+    // não é certeza: quem lê é o cérebro, e a leitura daqui só vale se ele não responder
+    if (historia && !historia.certa && !comecoAtivo(antes, today) && (await temCerebro(antes, today))) {
+      const r = await responder(text, { ...opts, soCerebro: true });
+      if (!r.semCerebro) return r;
+    }
     if (historia) {
       if (historia.leia) return runTextJunto(historia.leia, { ...opts, rotulo: opts.rotulo ?? text });
       if (historia.anote) {
@@ -2745,6 +2760,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     if (chegou && (chegou.dia ?? 0) <= Number(today.slice(8))) {
       const dela = acharFonte(antes.fontes, chegou.nome), fixo = dela ? null : doMes.find((i) => i.descricao === chegou.nome);
       const costuma = fixo ? fixo.ganhoManual ?? fixo.valorSistema ?? 0 : dela?.de ?? (dela ? preverFonte(dela, antes, today)?.menor : 0) ?? 0;
+      // ("meu salário caiu 200" é a diferença, e não o que chegou)
+      const deNovo = fixo && chegou.valor != null && !(chegou.diminuiu && chegou.valor < costuma * 0.5) ? salarioDeNovo([{ kind: "recebimento", valor: chegou.valor, de: chegou.nome } as Intent], ((v) => (v.overview.atual ?? v.months[v.months.length - 1]).incomes)((await getComputed(today)).c), text) : null;
+      if (deNovo) return { ...(await direto(deNovo.texto, undefined, { botoes: deNovo.botoes })), botoes: deNovo.botoes };
       const recebi = chegou.valor == null ? "" : `recebi ${emReais(chegou.valor)} de ${chegou.nome.toLowerCase()}`;
       const data = chegou.dia ? `${today.slice(0, 8)}${String(chegou.dia).padStart(2, "0")}` : chegou.ontem ? addDays(today, -1) : null;
       const pouco = chegou.valor != null && costuma > 0 && chegou.valor < costuma * 0.5;
@@ -2782,6 +2800,8 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     if (rendaNova && !jaTemEssa) return direto(`Entendi: *${rendaNova.nome.toLowerCase()}* no dia ${rendaNova.dia}. Quanto cai? Pode mandar só o valor.`, (d) => { d.esperando = { nome: rendaNova.nome, entrada: true, em: new Date().toISOString(), fixo: { dia: rendaNova.dia } }; });
     // "posso pegar um empréstimo de 2 mil?": é dinheiro que volta, e não uma compra. Quem lê melhor responde
     const emprestimo = querEmprestimo(text) != null;
+    // a conversa virou para o empréstimo: o "e em 12x?" de depois não é mais da compra de antes
+    if (emprestimo && antes.ultimaCompra) await mutate((d) => { delete d.ultimaCompra; });
     // "3.500", logo depois de "quanto custa o ps5?": é o preço da compra que ela perguntou
     const comPreco = emprestimo ? null : precoDaCompra(text, antes.esperando, antes.conversa, opts.agora ?? new Date());
     if (comPreco) {
@@ -2969,6 +2989,13 @@ function nomeDoOutroGanho(incomes: MonthView["incomes"], nome: string, valor: nu
   const ja = incomes.find((i) => fixoDeTodoMes(i) && fold(i.descricao).trim() === fold(nome).trim());
   if (!ja || dia == null || ja.dia == null || ja.dia === dia || ja.ganho < 0.005 || Math.abs(valor - ja.ganho) <= ja.ganho * 0.4) return null;
   return `Pagamento do dia ${dia}`;
+}
+
+/** Há quem leia a mensagem (a chave está ligada e o teto não acabou)? */
+async function temCerebro(d: Doc, today: string): Promise<boolean> {
+  const id = await usuarioAtual(), admin = id === ADMIN;
+  const ai = aiState(admin ? d : await readDocDe(ADMIN), today, admin ? undefined : { id, anexo: false, chegouEm: d.settings.comecoEm });
+  return Boolean(ai.ligado && ai.key);
 }
 
 async function responder(text: string, opts: RunOpts): Promise<RunResult> {
@@ -3192,7 +3219,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // "uns 400", solto: não é gasto anotado, é resposta ou conversa. Quem tem o assunto na cabeça lê; sem ninguém, pergunta
   const pre = opts.anexo || extratoColado || SO_UM_VALOR_APROXIMADO.test(fold(text)) ? [] : parseMessage(text, today);
   // "Quanto foi?" respondido só com o número, e o "caiu?" da iniciativa
-  const esperado = escrita ? respostaDoEsperado(text, doc, today, opts.agora ?? new Date()) : null;
+  const esperado = escrita && !opts.soCerebro ? respostaDoEsperado(text, doc, today, opts.agora ?? new Date()) : null;
   if (esperado && "reply" in esperado) {
     const agora = new Date().toISOString();
     await mutate((d) => {
@@ -3212,6 +3239,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const dasFontes: Intent[] | null = fontesLidas ? [{ kind: "fontes", fontes: fontesLidas.fontes.flatMap(fixoEmDias), ...(fontesLidas.faltou ? { faltou: fontesLidas.faltou } : {}) }] : quemPaga ? [{ kind: "fontes", fontes: [{ nome: quemPaga.nome, dias: [], fixo: false, tambem: [quemPaga.tambem] }] }] : null;
   let aviso = false;
   if (opts.intents) intents = opts.intents;
+  else if (opts.soCerebro) intents = null;
   else if (esperado && "intents" in esperado) intents = esperado.intents;
   else if (dasFontes && !fontesLidas?.sobrou) intents = dasFontes;
   // "posso comprar um ps5?": falta o preço, e a pergunta curta é sempre a mesma
@@ -3255,7 +3283,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // traduz o que somar e de quando a quando (não vê os lançamentos), e a conta é do app. Com um limite por mês
   const lancou = (xs: Intent[]) => xs.some((i) => LANCAMENTO.has(i.kind));
   const perguntaSolta =
-    !opts.anexo && !opts.intents && !extratoColado && perguntaDoPassado(fold(text)) && (lancou(pre) || pre.every((i) => i.kind === "desconhecido") || (pre.length === 1 && pre[0].kind === "consulta" && nomeComDuvida(pre[0].filtro)));
+    !opts.soCerebro && !opts.anexo && !opts.intents && !extratoColado && perguntaDoPassado(fold(text)) && (lancou(pre) || pre.every((i) => i.kind === "desconhecido") || (pre.length === 1 && pre[0].kind === "consulta" && nomeComDuvida(pre[0].filtro)));
   if (perguntaSolta && ai.ligado && ai.key) {
     const mes = monthKeyOf(today);
     const usadas = doc.perguntasLivres?.mes === mes ? doc.perguntasLivres.n : 0;
@@ -3420,6 +3448,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       break;
     }
   }
+  if (opts.soCerebro && !intents) return { reply: "", changed: false, headline: "", intents: [], claude: false, semCerebro: true };
   // "tô de olho num videogame, 3.500": quem lê entendeu a compra; a conta (à vista, em quantas vezes, em que dia) é do
   // coordenador, com o que entra e o que sai de cada data
   const compra = viaClaude && !opts.anexo ? intents?.find((i) => i.kind === "possoGastar") : undefined;
@@ -3511,6 +3540,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // uma pergunta nunca vira lançamento ("quanto paguei de juros do 13º?" não é uma conta paga)
   if (!opts.intents && !opts.anexo && intents && !/\b(?:salari|ordenado|fixo|agora|aument|passei|passou|mudou|novo|promo[cv])/.test(fold(text)))
     intents = intents.map((i) => (i.kind === "ganhoFixo" && !i.parcelas && fold(i.descricao) === "salario" ? { ...i, descricao: nomeDoOutroGanho(cur0.incomes, i.descricao, i.valor, i.dia ?? null) ?? i.descricao } : i));
+  // "tô com medo de não fechar o mês" nunca fecha o mês, nem quando quem lê se engana
+  if (!opts.intents && intents.some((i) => i.kind === "fecharMes") && naoEFechar(fold(text))) {
+    const resto = intents.filter((i) => i.kind !== "fecharMes");
+    intents = resto.length ? resto : [{ kind: "desconhecido", texto: text }];
+  }
   if (!opts.intents && !opts.anexo && !gruposExtrato && nuncaLancamento(fold(text)) && lancou(intents)) intents = [{ kind: "desconhecido", texto: text }];
 
   // o dia do gasto sem data: de madrugada (até as 5h) ainda é a noite de ontem; de manhã, pode ser o de ontem
@@ -3546,6 +3580,12 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     return { reply, changed: false, headline: "", intents: itens, claude: viaClaude };
   }
 
+  // "meu salário veio 2.430", com o deste mês já recebido: veio diferente, ou é outro dinheiro?
+  const deNovo = opts.intents || opts.anexo || gruposExtrato ? null : salarioDeNovo(intents, cur0.incomes, text);
+  if (deNovo) {
+    await registrar(deNovo.texto, undefined, { botoes: deNovo.botoes });
+    return { reply: deNovo.texto, changed: false, headline: "", intents: [], claude: viaClaude, botoes: deNovo.botoes };
+  }
   // "luz 210" com a Luz deste mês em aberto: é o pagamento dela? (antes virava um gasto e a conta seguia a pagar: contava duas vezes)
   if (!gruposExtrato && !opts.aproximacao) {
     // "a luz foi 210" com a Luz em aberto é a mesma dúvida; com uma luz já anotada hoje, é a correção dela

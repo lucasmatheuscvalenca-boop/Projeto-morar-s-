@@ -10,7 +10,7 @@ const valorDe = (n: string | undefined, mil?: string): number | null => {
   return v == null ? null : Math.round(v * (mil ? 1000 : 1) * 100) / 100;
 };
 const limpo = (t: string) => fold(t ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
-const OI = String.raw`^(?:(?:oi|ola|opa|olha|gente|eu|hoje|agora|entao|meu banqueiro)[ ,!]+)*`;
+const OI = String.raw`^(?:(?:oi|ola|opa|olha|gente|bom dia|boa tarde|boa noite|eu|hoje|agora|entao|meu banqueiro)[ ,!.]+)*`;
 const DIA = String.raw`(?:(?:no |todo |cai |caindo |pago |pagando |recebo |pra |pro |para o |ate o |em )*dia (\d{1,2})|(?:no |todo )*(?:5o|5º|quinto|5) dia util)`;
 const diaDito = (n: string | undefined): number => (n ? Number(n) : 7);
 
@@ -24,7 +24,7 @@ const PEGAR_DE_ALGUEM = new RegExp(String.raw`\b(?:pegar|pego|pedir|peco) (?:uns
  */
 export function querEmprestimo(texto: string): { valor: number | null; de: "banco" | "cheque" | "fgts" | "alguem"; vezes?: number; parcela?: number } | null {
   const f = limpo(texto);
-  if (f.length > 200 || /\b(?:emprestei|emprestar (?:pra|para|pro|ao)|empresto|(?:me )?(?:pediu|pediram|devolveu|deve)|devo (?:uns |mais de |quase )?(?:r\$ ?)?\d|devendo|ja (?:tenho|peguei)|paguei|quitei|parcela do|pagar o|quitar)\b/.test(f)) return null;
+  if (f.length > 200 || /\b(?:emprestei|emprestar (?:pra|para|pro|ao)|empresto|(?:me )?(?:pediu|pediram|devolveu|deve)|devo (?:uns |mais de |quase )?(?:r\$ ?)?\d|devendo|ja (?:tenho|peguei)|paguei|quitei|parcela do|pagar o|quitar|(?:adiantar|antecipar) (?:\d{1,2} |a |as |o |os |uma |duas |tres |umas |algumas )?(?:parcelas?|prestac\w+))\b|\b(?:da|na|minha) (?:reserva|poupanca|caixinha)\b|\b(?:do|no|meu) (?:guardado|cofrinho)\b/.test(f)) return null;
   const alguem = f.match(PEGAR_DE_ALGUEM), banco = EMPRESTIMO.test(f) || /\bemprestad[oa]s?\b/.test(f);
   if (!alguem && !banco) return null;
   const pergunta = /\?/.test(texto) || /\b(?:posso|consigo|da pra|da para|vale a pena|compensa|devo|deveria|sera que|e bom|e boa|cabe|quero|queria|to pensando|estou pensando|pensei em|penso em|preciso|vou)\b/.test(f);
@@ -39,16 +39,20 @@ export function querEmprestimo(texto: string): { valor: number | null; de: "banc
 
 // ───────── o que entra ─────────
 
-export type EmpregoNovo = { tipo: "segundo" | "novo" | "avulso"; nome: string; valor: number; dia: number };
+/** `certo`: a frase é só isso, sem sobrar história */
+export type EmpregoNovo = { tipo: "segundo" | "novo" | "avulso"; nome: string; valor: number; dia: number; certo: boolean };
+/** Fala de dinheiro que sai: "tenho outro trabalho, gasto 200 de passagem dia 10". */
+const SAI = /\b(?:gast\w+|pag(?:o|uei|ar|amos)|cust\w+|compr\w+|dev(?:o|endo)|conta|contas|boleto|passage\w*|aluguel|parcela\w*|descont\w*)\b/;
 /** "consegui outro emprego, 1.500 dia 10", "comecei num emprego novo, 2.900 dia 5", "peguei um freela de 900 pro dia 22". */
 export function empregoNovo(texto: string): EmpregoNovo | null {
   const f = limpo(texto);
   if (f.length > 120 || /[?\n]/.test(f) || /\b(?:nao|quase|se|talvez|perdi|sai d|quero|queria|procur\w+)\b/.test(f)) return null;
-  const m = f.match(new RegExp(String.raw`${OI}(?:consegui|arrumei|arranjei|peguei|comecei(?: a trabalhar)?|entrei|fechei|to|tou|estou|passei|tenho)(?: com| em| n?um| n?uma)? ?(?:um |uma |o |num |numa )?(?:(segundo|outro|novo) )?(empreg(?:o|uinho)|trabalho|trampo|servico|bico|free?la\w*|frila\w*|extra|plantao)( novo)?\b(.*)$`));
-  if (!m) return null;
-  const avulso = /^(?:bico|fre|fri|extra|plantao)/.test(m[2]), qual = m[1] ?? (m[3] ? "novo" : null);
+  const m = f.match(new RegExp(String.raw`${OI}(consegui|arrumei|arranjei|peguei|comecei(?: a trabalhar)?|entrei|fechei|to|tou|estou|passei|tenho)(?: com| em| n?um| n?uma)? ?(?:um |uma |o |num |numa )?(?:(segundo|segunda|outro|outra|novo|nova) )?(empreg(?:o|uinho)|trabalho|trampo|servico|firma|empresa|bico|free?la\w*|frila\w*|extra|plantao)( nov[oa])?\b(.*)$`));
+  if (!m || SAI.test(m[5])) return null;
+  // "arrumei emprego! 1.900 todo dia 5": quem arruma emprego começou um novo
+  const avulso = /^(?:bico|fre|fri|extra|plantao)/.test(m[3]), qual = m[2] ? (/^nov/.test(m[2]) ? "novo" : "segundo") : m[4] || (/^(?:consegui|arrumei|arranjei|comecei|entrei)/.test(m[1]) && !/^(?:firma|empresa)/.test(m[3])) ? "novo" : null;
   if (!avulso && !qual) return null;
-  const resto = m[4];
+  const resto = m[5];
   const dias = [...resto.matchAll(new RegExp(DIA, "g"))];
   if (dias.length !== 1) return null;
   const semDia = resto.replace(dias[0][0], " ");
@@ -58,15 +62,16 @@ export function empregoNovo(texto: string): EmpregoNovo | null {
   // o resto só pode dizer onde, quando ou de quê ("de noite", "numa loja"), sem outra história
   const sobra = semDia.replace(vs[0][0], " ").replace(/\b(?:de|do|da|a|o|na|no|numa|num|uma|um|e|ganhando|ganho|recebendo|recebo|pagando|paga|pagam|cai|caindo|vou receber|vai ser|por mes|todo mes|mes|pra|pro|para|fim de semana|noite|tarde|manha|sabados?|domingos?|fixo|salario|com|como|em)\b/g, " ").replace(/[^a-z]+/g, " ").trim();
   if (!valor || valor < 20 || dia < 1 || dia > 31 || sobra.split(" ").length > 3) return null;
-  if (avulso) return { tipo: "avulso", nome: /^(?:fre|fri)/.test(m[2]) ? "Freela" : m[2] === "plantao" ? "Plantão" : m[2] === "extra" ? "Extra" : "Bico", valor, dia };
-  return qual === "novo" ? { tipo: "novo", nome: "Salário", valor, dia } : { tipo: "segundo", nome: "Segundo emprego", valor, dia };
+  const certo = sobra === "";
+  if (avulso) return { tipo: "avulso", nome: /^(?:fre|fri)/.test(m[3]) ? "Freela" : m[3] === "plantao" ? "Plantão" : m[3] === "extra" ? "Extra" : "Bico", valor, dia, certo };
+  return qual === "novo" ? { tipo: "novo", nome: "Salário", valor, dia, certo } : { tipo: "segundo", nome: "Segundo emprego", valor, dia, certo };
 }
 
 const LUGAR: Record<string, string> = { escolas: "Escola", colegios: "Colégio", empregos: "Emprego", trabalhos: "Trabalho", lugares: "Trabalho", empresas: "Empresa", lojas: "Loja", hospitais: "Hospital", clinicas: "Clínica", casas: "Casa", faculdades: "Faculdade", restaurantes: "Restaurante", salarios: "Salário", bares: "Bar", igrejas: "Igreja", academias: "Academia", trampos: "Trabalho" };
 /** "sou professora em duas escolas, uma me paga 2.100 no 5º dia útil e a outra 1.300 dia 12": são dois ganhos certos. */
 export function doisEmpregos(texto: string): { nome: string; valor: number; dia: number }[] | null {
   const f = limpo(texto);
-  if (f.length > 220 || /[?\n]/.test(f) || /\b(?:pago|gasto|devo|varia\w*|depende|as vezes|entre|ate)\b/.test(f)) return null;
+  if (f.length > 220 || /[?\n]/.test(f) || SAI.test(f) || /\b(?:varia\w*|depende|as vezes|entre|ate)\b/.test(f)) return null;
   const m = f.match(new RegExp(String.raw`\b(?:duas|dois|2) (${Object.keys(LUGAR).join("|")})\b(.*?)\b(?:n?uma?|a primeira|o primeiro|a 1a|o 1o)\b(.*?)(?:,| e|;)+ ?(?:n?[ao]s? )?(?:outr[oa]|segund[oa])\b(.*)$`));
   if (!m || /\d/.test(m[2])) return null;
   const parte = (p: string) => {
@@ -77,22 +82,24 @@ export function doisEmpregos(texto: string): { nome: string; valor: number; dia:
     return valor && valor >= 20 && dia >= 1 && dia <= 31 ? { valor, dia } : null;
   };
   const a = parte(m[3]), b = parte(m[4]);
-  return a && b ? [{ nome: `${LUGAR[m[1]]} 1`, ...a }, { nome: `${LUGAR[m[1]]} 2`, ...b }] : null;
+  // A e B, e não 1 e 2: com número no nome, "recebi hospital 1" virava R$ 1,00
+  return a && b ? [{ nome: `${LUGAR[m[1]]} A`, ...a }, { nome: `${LUGAR[m[1]]} B`, ...b }] : null;
 }
 
 /** "esse mês meu salário veio com desconto, caiu 2.430": só o deste mês mudou. O nome do que veio menor, e quanto. */
 export function veioComDesconto(texto: string): { nome: string; valor: number } | null {
   const f = limpo(texto);
   if (f.length > 130 || /[?\n%]/.test(f)) return null;
-  const m = f.match(new RegExp(String.raw`${OI}(?:(?:n?esse|n?este) mes,? )?(?:o |a )?(?:meu |minha )?([a-z][a-z ]{2,30}?)(?: (?:d?esse|d?este) mes)? (?:veio|caiu|chegou|entrou) (?:com (?:um |uns )?descontos?|menor|a menos|mais baix[oa]|faltando|descontad[oa]|errad[oa])(?: (?:esse|este|nesse|neste) mes)?[, ]+(?:(?:e|so|caiu|veio|entrou|chegou|recebi|foi|deu|ficou em)[ ,]+)*${VAL}(?: (?:esse|este|nesse|neste) mes)?$`));
+  const m = f.match(new RegExp(String.raw`${OI}(?:(?:n?esse|n?este) mes,? )?(?:o |a )?(?:meu |minha )?([a-z][a-z ]{2,30}?)(?: (?:d?esse|d?este) mes)? (?:veio|caiu|chegou|entrou) (?:com (?:um |uns )?(?:grande )?descontos?(?: (?:grande|enorme|alto|bem grande|do inss))?|menor|maior|diferente|a menos|mais baix[oa]|faltando|descontad[oa]|errad[oa])(?: (?:esse|este|nesse|neste) mes)?[, ]+(?:(?:e|so|caiu|veio|entrou|chegou|recebi|foi|deu|ficou em)[ ,]+)*${VAL}(?: (?:esse|este|nesse|neste) mes)?$`));
   const valor = m ? valorDe(m[2], m[3]) : null;
   return m && valor && valor >= 20 ? { nome: m[1].trim(), valor } : null;
 }
 
-/** "me pagaram os 150 que tavam me devendo": o empréstimo voltou. */
-export function voltouOQueDeviam(texto: string): number | null {
-  const m = limpo(texto).match(new RegExp(String.raw`${OI}(?:ja )?(?:me )?(?:pagaram|devolveram|acertaram|pagou|devolveu|acertou) (?:aqueles |os |as )?${VAL} que (?:(?:ele|ela|eles|elas|tava|tavam|estava|estavam|ta|tao|esta|estao|me)\s)*dev(?:endo|ia|iam|e|em)$`));
-  return m ? valorDe(m[1], m[2]) : null;
+/** "me pagaram os 150 que tavam me devendo", "minha prima pagou os 80 que me devia": o empréstimo voltou. */
+export function voltouOQueDeviam(texto: string): { valor: number; quem: string | null } | null {
+  const m = limpo(texto).match(new RegExp(String.raw`${OI}(?:(?:(?:a |o )?(?:minha|meu) )?([a-z]{2,14}) )?(?:ja )?(?:me )?(?:pagaram|devolveram|acertaram|pagou|devolveu|acertou) (?:aqueles |os |as )?${VAL} (?:que|d?o que) (?:(?:ele|ela|eles|elas|tava|tavam|estava|estavam|ta|tao|esta|estao)\s)*(?:me\s)?dev(?:endo|ia|iam|e|em)$`));
+  const valor = m ? valorDe(m[2], m[3]) : null;
+  return m && valor ? { valor, quem: m[1] && !/^(?:ele|ela|ja|me|hoje|ontem|gente)$/.test(m[1]) ? m[1] : null } : null;
 }
 
 // ───────── o que não é dela, ou não aconteceu ─────────
@@ -115,21 +122,30 @@ export function gastoDeOutraPessoa(texto: string): { quem: string; ela: boolean;
 export function oQueAconteceu(texto: string): string | null {
   const orig = (texto ?? "").replace(/\s+/g, " ").trim(), f = fold(orig);
   if (f.length !== orig.length || f.length > 160 || /[?\n]/.test(f)) return null;
-  const m = f.match(/^(?:eu )?(?:ia|era (?:pra|para)(?: eu)?|pretendia|pensei em|queria) (?:so )?(?:gastar|comprar|pagar|pedir|pegar|levar)\b.*?(?:,| mas| so que| e)+ (?:(?:acabei|no fim|eu|so)[ ,]+)*((?:gastei|gastando|paguei|pagando|comprei|comprando|peguei|levei|pedi|foi|deu)\b.*\d.*)$/);
+  // "fui no bar, ia gastar 40 mas gastei 72": o lugar veio antes
+  const lugar = f.match(/^(?:eu |hoje |ontem )*(?:fui|passei|sai) ((?:n[oa]|a[o]?|pr[oa]|para [oa]) [a-z ]{2,25}?)(?:,| e)+ (?=(?:eu )?(?:ia|queria|pretendia|era (?:pra|para)) )/);
+  const resto = lugar ? f.slice(lugar[0].length) : f;
+  const m = resto.match(/^(?:eu )?(?:ia|era (?:pra|para)(?: eu)?|pretendia|pensei em|queria) (?:so )?(?:gastar|comprar|pagar|pedir|pegar|levar)\b.*?(?:,| mas| so que| e)+ (?:(?:acabei|no fim|eu|so)[ ,]+)*((?:gastei|gastando|paguei|pagando|comprei|comprando|peguei|levei|pedi|foi|deu)\b.*\d.*)$/);
   if (!m) return null;
-  return orig.slice(f.length - m[1].length).replace(/^gastando\b/i, "gastei").replace(/^pagando\b/i, "paguei").replace(/^comprando\b/i, "comprei");
+  const onde = lugar && /^(?:gastei|gastando|paguei|pagando|foi|deu) (?:r\$ ?)?[\d.,]+(?: reais)?[.!]*$/.test(m[1]) ? ` no ${orig.slice(orig.toLowerCase().indexOf(" ", f.indexOf(lugar[1])) + 1, f.indexOf(lugar[1]) + lugar[1].length).replace(/^[oa] /i, "")}` : "";
+  return (orig.slice(f.length - m[1].length).replace(/[.!]+$/, "") + onde).replace(/^gastando\b/i, "gastei").replace(/^pagando\b/i, "paguei").replace(/^comprando\b/i, "comprei");
 }
 /** "ia almoçar fora mas comi em casa", "quase comprei, mas desisti": economizou. */
 export function desistiuDeGastar(texto: string): boolean {
   const f = limpo(texto);
   if (/[\d?\n]/.test(f) || f.length > 120) return false;
-  return /^(?:eu )?(?:quase|ia|era (?:pra|para) eu|pensei em|queria) .{3,60}?(?:,| mas| so que| e)+ (?:eu )?(?:acabei )?(?:nao |desisti|deixei|comi em casa|fiz em casa|fiquei em casa|cozinhei|segurei|me segurei|levei marmita|voltei pra casa|fui (?:a pe|de onibus))/.test(f);
+  // "ia pagar o aluguel mas não caiu meu dinheiro", "queria viajar mas não tenho dinheiro": é aperto, e não economia
+  if (/\b(?:pagar|ajudar|viajar|nao (?:tenho|tinha|tem|deu|da|posso|pude|consigo|consegui|caiu|sobrou|sobra|entrou|recebi)|falt\w+|sem dinheiro|sem grana|dinheiro|grana|saldo|cartao (?:nao|foi recusado|recusou)|triste|chorando)\b/.test(f)) return false;
+  return /^(?:eu )?(?:quase|ia|era (?:pra|para) eu|pensei em|queria) .{3,60}?(?:,| mas| so que| e)+ (?:eu )?(?:acabei )?(?:nao (?:comprei|fui|pedi|gastei|peguei|levei|comprando|indo|pedindo)|desisti|deixei|comi em casa|fiz em casa|fiquei em casa|cozinhei|segurei|me segurei|levei marmita|voltei pra casa|fui (?:a pe|de onibus))/.test(f);
 }
 
-/** "devolvi a blusa e me deram 80 de volta": o dinheiro da compra voltou. Null: outra coisa. */
+/**
+ * "devolvi a blusa e me deram 80 de volta": o dinheiro da compra voltou. Null: outra coisa ("troquei o óleo do carro e deu
+ * 180" é quanto custou, e "devolvi o carro alugado e deu 350" também).
+ */
 export function devolveuACompra(texto: string): { coisa: string; valor: number } | null {
   const orig = (texto ?? "").replace(/\s+/g, " ").trim(), f = fold(orig).replace(/[.!]+$/, "");
-  const m = f.match(new RegExp(String.raw`${OI}(?:devolvi|troquei|cancelei) (?:o |a |os |as |um |uma )?([a-z][a-z ]{1,30}?)(?: (?:na|da|la na) loja)?(?:,| e)+ (?:(?:me|ja|eles|a loja) )*(?:deram|devolveram|voltaram|estornaram|recebi|voltou|peguei|deu) ${VAL}(?: (?:de volta|de troco|no pix|em dinheiro))*$`));
+  const m = f.match(new RegExp(String.raw`${OI}(?:devolvi|troquei|cancelei) (?:o |a |os |as |um |uma )?([a-z][a-z ]{1,30}?)(?: (?:na|da|la na) loja)?(?:,| e)+ (?:(?:ja|eles|a loja) )*(?:me (?:deram|devolveram|voltaram|estornaram|deu|devolveu)|devolveram|estornaram|(?:recebi|voltou|voltaram|peguei)(?= .*de volta)) ${VAL}(?: (?:de volta|de troco|no pix|em dinheiro))*$`));
   const valor = m ? valorDe(m[2], m[3]) : null;
   if (!m || !valor || fold(orig).length !== orig.length) return null;
   const i = fold(orig).indexOf(m[1]);

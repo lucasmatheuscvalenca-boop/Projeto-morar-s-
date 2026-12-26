@@ -14,9 +14,12 @@ const COISA = /^\s+(?:anos?|mes(?:es)?|dias|horas?|minutos?|semanas?|pessoas?|am
 /** Depois de "mil" sozinho, isto diz que é dinheiro. */
 const FECHA = /^\s*(?:$|[.,;!?)]|(?:reais|contos?|pilas?|de|do|da|dia|dias|no|na|nos|nas|em|por|pra|pro|para|com|todo|toda|hoje|ontem|a|e)\b)/;
 
+/** O que vem antes de um preço falado: "gastei …", "custou …", "café de …". */
+const PRECO_ANTES = /(?:^|\b(?:gastei|paguei|dei|custou|custa|custava|foi|foram|deu|saiu|cobrou|cobraram|recebi|comprei|por|de|a|ficou|ta|esta|mais|com) )$|\b(?:gastei|paguei|dei|custou|custa|custava|foi|foram|deu|saiu|cobrou|cobraram|recebi|por|de|ficou|mais)$/;
+
 interface Lido { valor: number; texto: string; palavras: number }
 /** Lê uma corrida de palavras ("cento", "e", "trinta"…) do começo: o número e quantas palavras gastou. */
-function lerCorrida(p: string[], centavos: boolean): Lido | null {
+function lerCorrida(p: string[], centavos: boolean, preco = false): Lido | null {
   let i = 0;
   const e = (j: number) => p[j] === "e";
   /** até 999: centena, dezena e unidade, na ordem da fala */
@@ -48,6 +51,8 @@ function lerCorrida(p: string[], centavos: boolean): Lido | null {
       return { valor: a.v * 1000 + c.v, texto: String(a.v * 1000 + c.v), palavras: c.j };
     }
     v = a.v; i = a.j; fechou = a.fechou;
+    // "gastei dois e cinquenta no café": R$ 2,50 ("às três e trinta" é a hora)
+    if (preco && v < 10 && !/^(?:uma|duas)$/.test(p[0]) && e(i) && DEZENAS[p[i + 1]]) fechou = true;
     if (p[i] === "mil") { v *= 1000; i++; fechou = false; }
   }
   if (v >= 1000) {
@@ -77,14 +82,14 @@ export function numerosFalados(texto: string): string {
       // "2 mil", "3 mil e quinhentos": o número já veio em algarismo
       if (/\d$/.test(naFrase)) break;
       const diaAqui = /\bdias?(?: (?:\d{1,2}|[a-z]+) e)?$/.test(naFrase) || (k > 0 && dia);
-      const r = lerCorrida(partes.slice(k).map((x) => x.w), !diaAqui && !/\b(?:entre|as|das|ate as|dias?|uns|umas)$/.test(naFrase));
+      const r = lerCorrida(partes.slice(k).map((x) => x.w), !diaAqui && !/\b(?:entre|as|das|ate as|dias?|uns|umas)$/.test(naFrase), PRECO_ANTES.test(naFrase) && !/^\s+(?:da|de) (?:manha|tarde|noite|madrugada)\b/.test(f.slice(partes[partes.length - 1].i + partes[partes.length - 1].w.length)));
       if (!r) { k++; continue; }
       const ini = partes[k].i, ultima = partes[k + r.palavras - 1], ate = ultima.i + ultima.w.length, depois = f.slice(ate);
       const vezes = /^\s+(?:vezes|parcelas|x)\b/.test(depois);
       const serve = /\bdias?$/.test(naFrase) ? r.valor <= 31
         : vezes ? r.valor >= 2 && /\b(?:em|de|por)$/.test(naFrase)
         : COISA.test(depois) ? false
-        : r.valor < 10 ? /^\s+(?:reais|contos?|pilas?)\b/.test(depois)
+        : r.valor < 10 && !r.texto.includes(",") ? /^\s+(?:reais|contos?|pilas?)\b/.test(depois)
         : r.palavras === 1 && partes[k].w === "mil" ? FECHA.test(depois) && !/^\s+e\s+uma?\b/.test(depois)
         : true;
       if (serve) { out += texto.slice(fim, ini) + r.texto; fim = ate; }

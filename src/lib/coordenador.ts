@@ -73,6 +73,8 @@ export interface ContextoCoord {
   caixa?: { disponivel: number; porDia: number; dias: number; quando: string } | null;
   /** tudo o que está guardado */
   guardado: number;
+  /** o guardado veio do que a pessoa contou, e não dos meses do app */
+  guardadoContado?: true;
   /** quanto custa um mês (a média das contas) */
   custoMes: number;
   /** a meta de reserva da pessoa, em meses de contas */
@@ -654,7 +656,7 @@ export function situacaoReserva(ctx: ContextoCoord): RespostaCoord {
   const aviso = "Reserva é dinheiro fácil de tirar, para imprevisto. A decisão é sua.";
   if (ctx.custoMes <= 0.004) {
     return {
-      cartao: { tipo: "reserva", tag, tom: "bom", veredito: "Ainda não sei o custo do seu mês.", lados: [{ rotulo: "Guardado", valor: ctx.guardado, sub: "somando os meses" }], porque: ["Anote as contas fixas e os gastos deste mês: com eles eu calculo quantos meses a reserva cobre."], aviso },
+      cartao: { tipo: "reserva", tag, tom: "bom", veredito: "Ainda não sei o custo do seu mês.", lados: [{ rotulo: "Guardado", valor: ctx.guardado, sub: ctx.guardadoContado ? "você me contou" : "somando os meses" }], porque: ["Anote as contas fixas e os gastos deste mês: com eles eu calculo quantos meses a reserva cobre."], aviso },
       botoes: comVerTudo([...(botaoDe("repete") ? [botaoDe("repete")!] : [])]),
       legenda: "Quando anotar as contas, pergunte de novo.",
     };
@@ -682,7 +684,7 @@ export function situacaoReserva(ctx: ContextoCoord): RespostaCoord {
       tipo: "reserva", tag, tom: completa || cobre >= 1 ? "bom" : "atencao",
       veredito: completa ? `Sua reserva está completa: ${emMeses(cobre)}.` : cobre < 0.05 ? "Você ainda não tem reserva." : `Sua reserva cobre ${emMeses(cobre)}.`,
       lados: [
-        { rotulo: "Guardado", valor: ctx.guardado, sub: "somando os meses" },
+        { rotulo: "Guardado", valor: ctx.guardado, sub: ctx.guardadoContado ? "você me contou" : "somando os meses" },
         { rotulo: "Custo de um mês", valor: ctx.custoMes, sub: "média das contas" },
       ],
       barra: { de: Math.min(cobre, meta), ate: meta, rotulo: `De 0 a ${meta} ${meta === 1 ? "mês" : "meses"}, a sua meta de reserva` },

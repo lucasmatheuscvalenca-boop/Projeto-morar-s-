@@ -33,7 +33,9 @@ const palavras = (t: string) => new Set(fold(t).split(/[^a-z0-9]+/).filter((p) =
 function parecida(a: string, b: string): boolean {
   const x = palavras(a), y = palavras(b);
   if (!x.size || !y.size) return fold(a) === fold(b);
-  const comuns = [...x].filter((p) => y.has(p)).length;
+  // "trabalho com vendas" e "trabalha com vendas": a mesma palavra, em outra pessoa
+  const igual = (p: string, q: string) => p === q || (p.length >= 6 && q.length >= 6 && p.slice(0, Math.max(5, Math.min(p.length, q.length) - 2)) === q.slice(0, Math.max(5, Math.min(p.length, q.length) - 2)));
+  const comuns = [...x].filter((p) => [...y].some((q) => igual(p, q))).length;
   return comuns / Math.min(x.size, y.size) >= 0.75;
 }
 
@@ -73,6 +75,11 @@ export function esquecer(d: { fontes?: FonteRenda[]; sobre?: string[]; retornos?
   return { fontes: fontes.filter((x) => !saiF.includes(x)), sobre: sobre.filter((x) => !saiS.includes(x)), saiu: [...saiF.map((x) => x.nome), ...saiS] };
 }
 
+/** Quanto a pessoa contou que já tem guardado ("tenho 800 guardado"), que não passou pelos meses do app. */
+export function guardadoContado(d: { sobre?: string[] }): number {
+  const m = (d.sobre ?? []).map((x) => /^tem R\$\s*([\d.]+(?:,\d{1,2})?) guardad/i.exec(x.replace(/\u00a0/g, " "))).find(Boolean);
+  return m ? Number(m[1].replace(/\./g, "").replace(",", ".")) || 0 : 0;
+}
 type DocSobre = DadosDaRenda & { fontes?: FonteRenda[]; sobre?: string[]; retornos?: { data: string; pergunta: string }[]; settings: { diaFixo?: number | null } };
 
 export const COMO_CONTAR = "Me conte do seu jeito, por exemplo: *recebo 2.800 dia 5, comissão dia 20 que varia de 500 a 1.200 e reembolso de combustível dia 10*.";

@@ -340,7 +340,7 @@ function mesDaConsulta(tipo: Consulta, f: string, today: string): { mes?: string
 }
 
 function consulta(f: string): Consulta | null {
-  if (/\b(a receber|receber|quem (me )?deve|falta receber|pendentes?)\b/.test(f)) return "receber";
+  if (/\b(a receber|receber|quem (me )?deve|falta receber|pendentes?)\b/.test(f) && !/\balem d[eo] (?:eu )?receber\b/.test(f)) return "receber";
   if (/\b(contas|a pagar|boletos?|vencimentos?|vence|falta pagar|o que falta)\b/.test(f)) return "contas";
   if (/\b(gastos|lancamentos|extrato|ultimos|historico|o que gastei)\b/.test(f)) return "gastos";
   // "quando fecha o mês?", "já fechou o mês?": é pergunta (fechar é "fecha o mês")
@@ -569,6 +569,8 @@ function diaDoMes(f: string): number | null {
   return d >= 1 && d <= 31 ? d : null;
 }
 
+/** "minha internet é 99 dia 20", "meu aluguel é 900, dia 5": conta como é, e não um gasto de hoje. */
+export const CONTA_DITA = /^(?:o |a )?(?:meu |minha )(?:aluguel|luz|energia|agua|gas|internet|condominio|escola|creche|faculdade|curso|academia|telefone|celular|plano(?: de saude| do celular)?|prestacao(?: d[aeo] [a-z]+)?|financiamento(?: d[aeo] [a-z]+)?) (?:e|eh|custa|sai por|fica em|fica) (?:de |uns )?(?:r\$ ?)?\d[\d.,]*(?: reais)?,? (?:e )?(?:vence )?(?:todo |no )?dia \d{1,2}[.! ]*$/;
 /** Esta linha cadastra uma conta fixa ou um ganho fixo? */
 function cadastroKind(f: string, today: string): "contaFixa" | "ganhoFixo" | null {
   if (JA_ACONTECEU.test(f)) return null;
@@ -577,7 +579,7 @@ function cadastroKind(f: string, today: string): "contaFixa" | "ganhoFixo" | nul
   if (/\b(cartao de credito|no cartao)\b/.test(f)) return null;
   // "comprei geladeira 2400 em 12x": uma compra parcelada (no cartão, se a pessoa tem um), não uma conta fixa; no carnê ou no boleto, é conta
   if (/\b(comprei|compramos|passei|parcelei)\b/.test(f) && !/\b(carne|boletos?|crediario|financiad[oa]|financiei|faltam|parcela \d)\b/.test(f) && !FIXA_FORTE.test(f)) return null;
-  if (FIXA_FORTE.test(f) || infoParcelas(f, today)) return "contaFixa";
+  if (FIXA_FORTE.test(f) || infoParcelas(f, today) || CONTA_DITA.test(f)) return "contaFixa";
   return null;
 }
 
@@ -603,12 +605,12 @@ function parseCadastro(kind: "contaFixa" | "ganhoFixo", original: string, f: str
       const mes = mesQueVem(f, today, false);
       return { kind: "ganhoFixo", descricao: nome || "Ganho a receber", valor: amt.valor, dia, parcelas: 1, ...(mes ? { aPartirDe: mes } : {}) };
     }
-    const d = clean(original, f, [...TIRAR_CADASTRO, /\b(meu|minha|meus|minhas|recebo|ganho|ganhos|renda|e|eh)\b/g], span);
+    const d = clean(original, f, [...TIRAR_CADASTRO, /\b(?:por volta de|na faixa de|em torno de|cerca de|perto de|mais ou menos|em media|aproximadamente|quase|uns|umas|por volta|na faixa)\b/g, /\b(meu|minha|meus|minhas|recebo|ganho|ganhos|renda|e|eh)\b/g], span);
     const descricao = nomeBeneficio(original) ?? capitalize(d && !/^(mensal|por mes)$/i.test(d) ? d : "Salário");
     return { kind: "ganhoFixo", descricao, valor: amt.valor, dia, ...aPartirDe };
   }
   const p = infoParcelas(f, today);
-  const conta = capitalize(clean(original, f, [...TIRAR_CADASTRO, /\b(?:comprei|compramos|passei|parcelei|financiei)\b(?:\s+uma?\b)?/g, /\b(meu|minha|meus|minhas)\b/g], span)) || "Conta fixa";
+  const conta = capitalize(clean(original, f, [...TIRAR_CADASTRO, ...(CONTA_DITA.test(f) ? [/\b(?:e|eh|custa|sai por|fica em|fica|de|uns)\b/g] : []), /\b(?:comprei|compramos|passei|parcelei|financiei)\b(?:\s+uma?\b)?/g, /\b(meu|minha|meus|minhas)\b/g], span)) || "Conta fixa";
   if (!p) return { kind: "contaFixa", conta, valor: amt.valor, dia, parcelas: null, ...aPartirDe };
   const valor = p.total ? Math.round((amt.valor / p.parcelas) * 100) / 100 : amt.valor;
   // "TV 1.200 em 3x ontem" dito no dia 1: a primeira parcela é do mês da compra
@@ -958,10 +960,13 @@ function lerFaturaDoMes(f: string, today: string): Intent | null {
   const cartao = banco ? nomeBanco(banco[1]) : temCartao ? nomeDoCartao(f) : undefined;
   return { kind: "faturaMes", mes, valor: a.valor, ...(cartao ? { cartao } : {}) };
 }
+/** "fecha o mês", "fechei novembro": a ordem ou o fato, sem mais nada na frase. */
+const ORDEM_DE_FECHAR = new RegExp(`^(?:(?:oi|ola|entao|pronto|ja|eu|agora|por favor|pode|quero|vou|vamos|banqueiro)[ ,]+)*(?:fechar|fecha|fechei|feche|encerrar|encerra|encerrei|encerre)\\s+(?:o\\s+)?(?:mes(?:\\s+(?:de\\s+)?(?:${NOMES_MES}))?|${NOMES_MES})(?:\\s+(?:passado|atual|agora|ai|ja|por favor|pra mim|para mim|de 20\\d\\d))*[.! ]*$|^(?:o )?mes (?:de (?:${NOMES_MES}) )?(?:fechado|encerrado)[.! ]*$`);
+/** Medo, dúvida, costume ou vontade ("tô com medo de não fechar o mês"): conta como está, não é para fechar nada. */
+const NAO_E_FECHAR = /\b(?:medo|receio|quase|acho|talvez|se eu|se nao|consig\w+|consegu\w+|dificil|tent\w+|espero|sempre|toda vez|todo mes|todos os meses|cada mes|preocupad\w+|sera)\b|\bnao sobrou nada (?:d[aeo]s? (?!dinheiro|grana|livre|mes|salario|que)|n[ao] )|\b(?:sem nada) (?:pra|para|de|na|no) (?!gastar|o mes)/;
+export const naoEFechar = (f: string): boolean => NAO_E_FECHAR.test(f) || /\?/.test(f);
 const FECHAR_MES = new RegExp(
   [
-    `\\b(fechar|fecha|fechei|feche|fechou|encerrar|encerra|encerrei)\\s+(o\\s+)?(mes|${NOMES_MES})\\b`,
-    `\\bmes (fechado|encerrado)\\b`,
     `\\b(gastei|torrei|usei)\\s+(todo|tudo|toda)\\s+(o\\s+|a\\s+)?(dinheiro|livre|grana|sobra|que sobrou|que tinha)`,
     `\\bfiquei (zerad[oa]|sem nada|liso|lisa)\\b`,
     `\\bnao sobrou nada\\b`,
@@ -970,7 +975,8 @@ const FECHAR_MES = new RegExp(
 
 /** "gastei tudo de novembro e fiquei zerado", "fecha o mês": o mês dito, ou null (o app escolhe o que acabou). */
 function lerFecharMes(f: string, today: string): Intent | null {
-  if (!FECHAR_MES.test(f)) return null;
+  if (!ORDEM_DE_FECHAR.test(f.trim()) && !FECHAR_MES.test(f)) return null;
+  if (NAO_E_FECHAR.test(f)) return null;
   // "como fechou novembro?", "quando fecha o mês?", "já fechou o mês?": é pergunta (antes, lançava o livre como gasto)
   if (/\?/.test(f) || /^\s*(?:e\s+)?(?:como|quando|quanto|quantos|qual|quais|em quanto|que dia|o que|por que|sera|ja fechou|ja encerrou)\b/.test(f)) return null;
   // falar do banco é conferência de saldo, não fechar o mês

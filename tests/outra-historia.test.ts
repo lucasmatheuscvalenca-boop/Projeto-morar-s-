@@ -14,22 +14,23 @@ test("empréstimo que ela pensa em pegar", () => {
 });
 
 test("emprego novo, segundo emprego e bico", () => {
-  assert.deepEqual(empregoNovo("arrumei um segundo emprego de noite, 1.200 dia 15"), { tipo: "segundo", nome: "Segundo emprego", valor: 1200, dia: 15 });
-  assert.deepEqual(empregoNovo("comecei num emprego novo, 2.900 dia 5"), { tipo: "novo", nome: "Salário", valor: 2900, dia: 5 });
-  assert.deepEqual(empregoNovo("peguei um freela de 900 pro dia 22"), { tipo: "avulso", nome: "Freela", valor: 900, dia: 22 });
+  assert.deepEqual(empregoNovo("arrumei um segundo emprego de noite, 1.200 dia 15"), { tipo: "segundo", nome: "Segundo emprego", valor: 1200, dia: 15, certo: true });
+  assert.deepEqual(empregoNovo("comecei num emprego novo, 2.900 dia 5"), { tipo: "novo", nome: "Salário", valor: 2900, dia: 5, certo: true });
+  assert.deepEqual(empregoNovo("peguei um freela de 900 pro dia 22"), { tipo: "avulso", nome: "Freela", valor: 900, dia: 22, certo: true });
   for (const f of ["quero outro emprego de 3.000 dia 5", "perdi o emprego", "consegui outro emprego", "comecei num emprego novo, 80 por dia dia 5", "comecei num emprego novo"])
     assert.equal(empregoNovo(f), null, f);
 });
 
 test("dois empregos na mesma frase", () => {
-  assert.deepEqual(doisEmpregos("sou professora em duas escolas, uma me paga 2.100 no 5º dia util e a outra 1.300 dia 12"), [{ nome: "Escola 1", valor: 2100, dia: 7 }, { nome: "Escola 2", valor: 1300, dia: 12 }]);
+  assert.deepEqual(doisEmpregos("sou professora em duas escolas, uma me paga 2.100 no 5º dia util e a outra 1.300 dia 12"), [{ nome: "Escola A", valor: 2100, dia: 7 }, { nome: "Escola B", valor: 1300, dia: 12 }]);
   for (const f of ["tenho duas escolas pra pagar, uma 300 dia 5 e a outra varia", "trabalho em dois lugares"]) assert.equal(doisEmpregos(f), null, f);
 });
 
 test("o que veio menor, o que voltou e o que não aconteceu", () => {
   assert.deepEqual(veioComDesconto("esse mes meu salario veio com desconto, caiu 2.430"), { nome: "salario", valor: 2430 });
   assert.equal(veioComDesconto("comprei com desconto, 80"), null);
-  assert.equal(voltouOQueDeviam("me pagaram os 150 que tavam me devendo"), 150);
+  assert.equal(voltouOQueDeviam("me pagaram os 150 que tavam me devendo")?.valor, 150);
+  assert.deepEqual(voltouOQueDeviam("minha prima pagou os 80 que me devia"), { valor: 80, quem: "prima" });
   assert.equal(voltouOQueDeviam("paguei os 150 que tava devendo"), null);
   assert.equal(oQueAconteceu("ia gastar 100 mas gastei 60 no mercado"), "gastei 60 no mercado");
   assert.equal(oQueAconteceu("ia gastar 100 no mercado"), null);

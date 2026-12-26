@@ -12,7 +12,7 @@ import { r2 } from "./money";
 import { fold } from "./text";
 
 /** O nome que o app dá ao dinheiro de gasto que voltou ("Estorno (Uber)", "Reembolso", "Cashback"). */
-export const DEVOLVIDO = /^(Estorno|Reembolso|Cashback)\b/i;
+export const DEVOLVIDO = /^(Estorno|Reembolso|Cashback|Devolução|Dinheiro que)\b/i;
 
 /** O ajuste que a pessoa lança ao acertar o livre do mês ("Ajuste do livre de dezembro"): corrige a conta do app,
  *  não é dinheiro que entrou ou saiu. Não entra na meta de guardar nem na conferência com o banco. */

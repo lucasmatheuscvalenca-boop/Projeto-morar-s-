@@ -122,12 +122,52 @@ export function valorInventado(v: number, sabe: { quadro: string; mensagem: stri
   return !pcts.some((p) => [...ditos, ...quadro].some((a) => Math.abs((a * p) / 100 - v) < 0.02 || Math.abs(a * (1 - p / 100) - v) < 0.02 || Math.abs(a * (1 + p / 100) - v) < 0.02));
 }
 
+/** O que está entre "pode" e o valor: "ainda dá para você gastar até R$ 900". */
+const NO_MEIO = String.raw`(?:(?:para|pra|voce|vc|ela|a gente|ainda|so|ate|no maximo|cerca de|em torno de|perto de|uns|umas|mais|hoje|agora|tranquil[oa]|livremente|esses|os)[ ,]+)*`;
+const REAIS = String.raw`r\$\s*(\d[\d.]*(?:,\d{1,2})?)(\s*mil\b)?`;
+const GASTAR = "(?:gastar|usar|torrar)";
+const FALA_DO_LIVRE: ["pode" | "sobra" | "conta", string][] = [
+  ["pode", String.raw`\b(?:pode(?:ria)?|podem|da|daria|consegue|tem|cabe(?:m|ria)?)\s+${NO_MEIO}${GASTAR}\s+${NO_MEIO}${REAIS}`],
+  ["pode", String.raw`\b(?:gast[ae]r?|gastando|use|usar|torrar)\s+(?:ate|no maximo)[ ,]+${NO_MEIO}${REAIS}`],
+  ["pode", String.raw`\bvoce pode ir ${NO_MEIO}${REAIS}`],
+  ["pode", String.raw`\bcabe(?:m|ria)?\s+(?:(?:ainda|so|ate|mais|uns|umas|um|uma|gastos?|compras?|de|no mes|neste mes)\s+)*${REAIS}`],
+  ["pode", String.raw`\b(?:limite|teto|maximo) (?:(?:para|pra) ${GASTAR}|de gastos?|do mes|deste mes|de hoje|hoje)(?: (?:e|esta em|fica em|de))*:?\s+${REAIS}`],
+  ["sobra", String.raw`\b(?:sobra(?:m|ria|riam)?|rest(?:a|am)|folga|margem|disponive(?:l|is))\s*:?\s*(?:(?:para|pra|voce|gastar|ainda|so|ate|uns|umas|mais|hoje|agora|esses|os|e|de|em|esta|no mes|neste mes|este mes)\s+)*${REAIS}`],
+  ["sobra", String.raw`${REAIS}(?= (?:(?:reais|ainda|livres?|que (?:voce )?(?:tem|pode)) )*(?:disponive(?:l|is)|sobrando|de sobra|de folga|de margem|(?:para|pra) (?:voce )?(?:ainda )?(?:gastar|usar|torrar|viver)\b))`],
+  ["conta", String.raw`\b(?:tem|tera|teria|ha|(?:esta|ta|ficou|fica) com)\s+(?:(?:hoje|agora|ainda|so|ja|uns|exatos)\s+)*${REAIS}(?= (?:n[ao] (?:sua |seu )?(?:conta(?! d[aeo])|banco)|em (?:conta|caixa)|de saldo))`],
+  ["conta", String.raw`\bsaldo(?: (?:e|esta|de|em|atual|hoje|agora|na conta|no banco))*:?\s+${REAIS}`],
+];
+
+/**
+ * "A luz é R$ 1.300,00", com a luz de R$ 180 e o aluguel de R$ 1.300: o valor existe, mas é de outra conta. Só olha o valor
+ * colado no nome; numa soma ("internet e luz: R$ 280,00") não dá para dizer de quem é.
+ */
+function contaTrocada(t: string, sabe: { quadro: string; mensagem: string; conversa?: string }): boolean {
+  const f = fold(t).replace(/\*/g, "");
+  const pedacos = sabe.quadro.split(/;|\n|\.\s/).map((x) => fold(x));
+  const nomes = new Set([...sabe.quadro.matchAll(/(?:^|[ :;])(?:atrasada desde \d{1,2}\/\d{1,2}:|\d{1,2}\/\d{1,2}) ([^;:\n]+?) R\$/g)].map((m) => fold(m[1]).replace(/…$/, "").trim()).filter((n) => n.length >= 3));
+  const falados = [...dinheiroDe(sabe.mensagem, false), ...dinheiroDe(sabe.conversa ?? "", true)];
+  const ate = (i: number) => [...f.slice(0, i).matchAll(new RegExp(REAIS, "g"))].map((m) => valor(m[1].replace(/[.,]$/, "")) * (m[2] ? 1000 : 1));
+  for (const nome of nomes) {
+    const certos = [...pedacos.filter((p) => p.includes(nome)).flatMap((p) => [...p.matchAll(new RegExp(REAIS, "g"))].map((m) => valor(m[1].replace(/[.,]$/, "")) * (m[2] ? 1000 : 1))), ...falados];
+    for (const m of f.matchAll(new RegExp(String.raw`(?<![a-z])${nome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?: (?:e|de|custa|sai(?: por)?|fica em|esta em|vem|foi|deu|veio|que e))*(?::| \()?\s*(?:de |por )?${REAIS}(?!\s*(?:por|ao|a|/|para|pra) ?(?:dia|semana|pessoa|cada))`, "g"))) {
+      if (/(?:\be|,|\+|\bmais|\bcom)\s+(?:(?:o|a|os|as|sua|seu|do|da)\s+)?$/.test(f.slice(Math.max(0, m.index! - 14), m.index!))) continue;
+      const v = valor(m[1].replace(/[.,]$/, "")) * (m[2] ? 1000 : 1);
+      // "R$ 100 da internet mais R$ 180 da luz: R$ 280": é a soma do que veio antes
+      const antes = ate(m.index!);
+      if (antes.length > 1 && (Math.abs(antes.reduce((a, x) => a + x, 0) - v) < 0.011 || antes.some((a, i) => antes.some((x, k) => k > i && Math.abs(a + x - v) < 0.011)))) continue;
+      if (!certos.some((x) => Math.abs(x - v) < 0.011 || (Number.isInteger(v) && Math.abs(x - v) < Math.max(1, x * 0.03)))) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * "Você pode gastar R$ 2.800", "dá R$ 900 por dia", "sobram R$ 1.500 para gastar", com o livre em R$ 61: o valor existe
  * (é o salário, é a comissão), mas dizer que pode gastar isso faz a pessoa se apertar. O teto é o que está livre, de hoje
  * ou dos próximos meses. E o que é chamado de salário precisa ser o salário, no dia dele.
  */
-function limiteCerto(t: string, sabe: { quadro: string; mensagem: string }, ditos: number[]): boolean {
+function limiteCerto(t: string, sabe: { quadro: string; mensagem: string; conversa?: string }, ditos: number[]): boolean {
   const f = fold(t).replace(/\*/g, "");
   const R = String.raw`r\$\s*(\d[\d.]*(?:,\d{1,2})?)(\s*mil\b)?`;
   const ler = (n: string, mil?: string) => valor(n.replace(/[.,]$/, "")) * (mil ? 1000 : 1);
@@ -151,10 +191,11 @@ function limiteCerto(t: string, sabe: { quadro: string; mensagem: string }, dito
     const contagens = [...contagensDe(sabe.mensagem), ...contagensDe(t)];
     const tetoDia = Math.max(0, ...daLinha(/\(R\$[^)\n]* por dia\)|a conta só aguenta[^\n]*/g), ...daLinha(/Costuma gastar[^\n]*/g).map((v) => v / 30)) * 1.03 + 1;
     const nega = (i: number) => /\b(?:nao|nunca|sem|nem|passa|passaria|acima de|mais (?:do )?que)\b[^.!?\n]{0,40}$/.test(f.slice(Math.max(0, i - 60), i + 1));
-    for (const m of f.matchAll(new RegExp(String.raw`(\b(?:pode(?:ria)?|da (?:pra|para)|daria (?:pra|para)|consegue|tem)\s+(?:para\s+)?(?:gastar|usar|torrar)|\bsobra(?:m|ria|riam)?|\brest(?:a|am))\s+(?:(?:ainda|so|ate|uns|umas|mais|cerca de|tranquilo|hoje|voce|esses|os)\s+)*${R}([^.!?\n]{0,24})`, "g"))) {
-      const v = ler(m[2], m[3]), porDia = /^\s*(?:por|ao|\/)\s*dia\b/.test(m[4]);
-      if (nega(m.index!) || (/^\b(?:sobra|rest)/.test(m[1]) && conta(v))) continue;
-      if (v > (porDia ? tetoDia : tetoDe(m.index!, /^\b(?:sobra|rest)/.test(m[1])))) return false;
+    // o que diz "pode gastar", "cabe", "sobra", "disponível" e "na conta", antes ou depois do valor
+    for (const [qual, re] of FALA_DO_LIVRE) for (const m of f.matchAll(new RegExp(re, "g"))) {
+      const v = ler(m[1], m[2]), porDia = /^\s*(?:por|ao|\/)\s*dia\b/.test(f.slice(m.index! + m[0].length));
+      if (nega(m.index!) || (qual === "sobra" && conta(v)) || (qual === "conta" && [...ditos, ...dinheiroDe(sabe.conversa ?? "", true)].some((x) => Math.abs(x - v) < 0.011))) continue;
+      if (v > (porDia ? tetoDia : tetoDe(m.index!, qual === "sobra"))) return false;
     }
     for (const m of f.matchAll(new RegExp(String.raw`${R}\s*(?:por|ao|\/)\s*dia\b`, "g"))) {
       const v = ler(m[1], m[2]);
@@ -175,7 +216,7 @@ function limiteCerto(t: string, sabe: { quadro: string; mensagem: string }, dito
 
 /** O que a resposta chama de "livre" e de "guardado" é mesmo o livre e o guardado do quadro (ou o que sobra depois do valor dito). */
 function lugarCerto(t: string, sabe: { quadro: string; mensagem: string; conversa?: string }, ditos: number[]): boolean {
-  if (!limiteCerto(t, sabe, ditos)) return false;
+  if (!limiteCerto(t, sabe, ditos) || contaTrocada(t, sabe)) return false;
   const f = fold(t).replace(/\*/g, "");
   const R = "r\\$\\s*(\\d[\\d.]*(?:,\\d{1,2})?)(\\s*mil\\b)?";
   const linha = (re: RegExp) => [...sabe.quadro.matchAll(re)].flatMap((m) => [...dinheiroDe(m[0], true)]);
