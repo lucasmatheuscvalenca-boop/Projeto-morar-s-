@@ -274,11 +274,13 @@ const DE_COMPRAR = /\b(?:comprar|levar|compro|levo)\b|\b(?:posso|consigo|cabe|ro
 export const nomeSemApontar = (nome: string): string => {
   const n = (nome ?? "").trim()
     // "oi sapato", "ei mochila", "então presente": o cumprimento não é o nome da compra
-    .replace(/^(?:(?:oi+|ol[aá]|opa|ei|hey|e a[ií]|ent[aã]o|olha|bom dia|boa tarde|boa noite|banqueiro|cara|gente|amig[oa]|tipo|por favor|ser[aá]|quantas|quantos|quanto|qual|melhor|vou|quero|queria|preciso|quantidade|parcelas?|comprar)[\s,!.]+)+(?=\S)/i, "")
+    .replace(/^(?:(?:oi+|ol[aá]|opa|ei|hey|e a[ií]|ent[aã]o|olha|bom dia|boa tarde|boa noite|banqueiro|cara|gente|amig[oa]|tipo|por favor|ser[aá]|quantas|quantos|quanto|qual|melhor|vou|quero|queria|preciso|quantidade|parcelas?|parcelamento|comprar)[\s,!.]+)+(?=\S)/i, "")
     // "TV número", "celular quantas", "TV bom": sobra da pergunta de quantas vezes
     .replace(/(?:\s+(?:quantas|quantos|quanto|n[uú]mero|melhor|bom|vezes|parcelas))+$/i, "")
     // "cadeira, à vista ou parcelado?": o jeito de pagar não é o nome
     .replace(/[\s,]+(?:de\s+|d[aeo]\s+)?(?:[aà] vista|avista|parcelad[oa]|parcelar|no pix)(?:\s+ou(?:\s+\S+)?)?$/i, "")
+    // "celular de 1500, parcelo ou pago à vista?", "compensa parcelar ou dar tudo?"
+    .replace(/[\s,]+(?:de\s+)?(?:parcelo|parcelar|parcela|divido|dividir|pago|pagar)(?:\s+(?:ou|tudo).*)?$/i, "").replace(/\s+(?:dar|pagar|compensa)$/i, "").replace(/[\s,]+(?:de|por)(?:[\s,]+(?:e|ou))?[\s,]*$/i, "")
     // "fogão bocas", "TV polegadas": sem o número, a medida não diz nada
     .replace(/^(\D+?)\s+(?:bocas|polegadas|litros|lugares|portas|gigas?|gb|quilos|kg|btus?|metros|pe[cç]as)$/i, "$1")
     .replace(/^(?:(?:um|uma|uns|umas|esse|essa|este|esta|aquele|aquela|desse|dessa)\s+)+(?=\S)/i, "").replace(/(?:\s+(?:aqui|ali|l[aá]|a[ií]|desse|dessa|deste|desta|esse|essa))+$/i, "");
@@ -356,7 +358,7 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
     || /^(?:eu )?(?:vi|achei|encontrei|tem|gostei d[eao])\b.*[\s,.;](?:sera que )?(?:eu )?(?:posso|consigo|cabe|(?:da|daria) (?:pra|para)(?: eu)?)(?: (?:comprar|levar|pegar))?(?: (?:ele|ela|esse|essa|isso))?[\s?!.]*$/.test(semRodeio)
     || /^(?:vi|achei|tem|to vendo|estou vendo|to de olho|quero|queria|to querendo)\b.*\b(?:sera que (?:rola|da|cabe|posso|compro|vale)|o que (?:voce )?acha|(?:voce )?acha que (?:da|rola|cabe|vale)|vale a pena|rola|compro)\b[\s?!.]*$/.test(semRodeio);
   // "celular de 2.000 em quantas vezes?", "em quantas vezes é melhor parcelar uma tv de 2.000?"
-  const quantasVezes = /\b(?:em )?quantas (?:vezes|parcelas)\b|\b(?:numero|quantidade) (?:\w+ )?de (?:vezes|parcelas)\b/.test(semRodeio) && !/\b(?:ja|paguei|faltam|falta|foi|comprei|parcelei)\b/.test(semRodeio);
+  const quantasVezes = /\b(?:em )?quantas (?:vezes|parcelas)\b|\b(?:numero|quantidade) (?:\w+ )?de (?:vezes|parcelas)\b|\bmelhor parcela(?:mento)?\b/.test(semRodeio) && !/\b(?:ja|paguei|faltam|falta|foi|comprei|parcelei)\b/.test(semRodeio);
   const vontade = /^(?:eu\s+)?(?:quero|queria|to querendo|estou querendo|tou querendo|to pensando em|tou pensando em|estou pensando em|pensando em|penso em|to afim de|to a fim de|estou a fim de|tava querendo|estava querendo|to namorando|to de olho em|estou de olho em|sonho em)\s+(?:comprar|parcelar|pegar|trocar|adquirir|financiar|assinar|(?:um|uma|uns|umas|num|numa|aquele|aquela|o|a)\s+[a-z])/.test(semRodeio) && !NAO_E_VONTADE.test(semRodeio) && !TEM_DIA.test(semRodeio);
   // "minha tv quebrou, preciso de outra, uns 1.500"
   const quebrou = f.match(/\b(?:minha|meu|a|o)\s+([a-z]+(?: de [a-z]+)?)\s+(?:quebrou|pifou|queimou|estragou|parou|morreu|deu pau)\b.*\b(?:preciso|precisando|tenho que comprar|vou ter que comprar)\b.*\b(?:outr[oa]|nov[oa]|um|uma)\b/);

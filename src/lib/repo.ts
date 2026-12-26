@@ -3,7 +3,7 @@ import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { conferirSaldo } from "./saldo";
-import { computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
+import { valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
@@ -201,11 +201,15 @@ export const ops = {
     const i = byId(d.recurring, id);
     if (i < 0) return [];
     const r = d.recurring[i];
-    if (Math.abs(r.valor - valor) < 0.005) return [];
+    // já havia uma mudança marcada para mais adiante ("a partir de janeiro é 1.400"): a de agora entra no lugar dela
+    const adiante = (r.valoresAntes ?? []).some((v) => v.ate >= mesAtual);
+    if (Math.abs(r.valor - valor) < 0.005 && !adiante) return [];
     const prev = { ...r };
     const ultimoPassado = addMonths(mesAtual, -1);
+    const passado = valorNoMes({ valor: r.valor, valoresAntes: r.valoresAntes }, ultimoPassado);
+    if (adiante) r.valoresAntes = r.valoresAntes!.filter((v) => v.ate < mesAtual);
     if (monthKeyOf(r.inicio) <= ultimoPassado && !(r.valoresAntes ?? []).some((v) => v.ate >= ultimoPassado))
-      r.valoresAntes = [...(r.valoresAntes ?? []), { ate: ultimoPassado, valor: r.valor }];
+      r.valoresAntes = [...(r.valoresAntes ?? []), { ate: ultimoPassado, valor: passado }];
     r.valor = valor;
     return [{ op: "restoreRecurring", row: prev }];
   },

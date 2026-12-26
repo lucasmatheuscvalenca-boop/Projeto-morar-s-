@@ -95,7 +95,7 @@ export type Intent =
   /** apagar um lançamento que está errado ("apaga o ganho da Lumina", "tira os ingressos de dezembro") */
   | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Marcos do dia 3 foi 140") */
-  | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }>; /** "não, o mercado foi 88": está corrigindo, e não contando outro */ corrigindo?: true }
+  | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }>; /** "não, o mercado foi 88": está corrigindo, e não contando outro */ corrigindo?: true; /** a conta fixa muda só a partir deste mês (AAAA-MM) */ desde?: string }
   | { kind: "lancarDiferenca" }
   /** "recomeçar a conferência": as conferências antigas saem; a próxima compara com tudo o que está anotado */
   | { kind: "recomecarConferencia" }
@@ -220,9 +220,13 @@ function semApontar(nome: string): string {
   const n = nome
     // "aluguel 900 dia 10 é da casa": o grupo não entra no nome
     .replace(/\s+(?:é|eh|vai|fica)\s+(?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|coisa de|gasto de)\s+\S+(?:\s+\S+)?$/i, "")
-    .replace(/(?:\s+(?:bem\s+|logo\s+)?(?:aqui|ali|l[aá]|a[ií]))(?:\s+(?:perto|do lado|em cima|embaixo|d[ae] (?:rua|esquina|casa|cidade)|n[ao] (?:rua|esquina|cidade|centro)|perto de casa|em casa))?$/i, "")
+    // "um boné de 80 aqui"
+    .replace(/\s+(?:de|por)\s+(?:aqui|ali|l[aá]|a[ií])$/i, "")
+    // "pastel aqui na feira", "salão ali da Bia": sai só o que aponta
+    .replace(/(\S)\s+(?:bem\s+|logo\s+)?(?:aqui|ali|l[aá]|a[ií])\s+(?=(?:n[ao]s?|d[aeo]s?|em)\s+(?!(?:rua|esquina|cidade|centro|lado|casa)\b)\S)/i, "$1 ")
+    .replace(/(?<!\b(?:d[aeo]|n[ao]))(?:\s+(?:bem\s+|logo\s+)?(?:aqui|ali|l[aá]|a[ií]))(?:\s+(?:perto|do lado|em cima|embaixo|d[ae] (?:rua|esquina|casa|cidade)|n[ao] (?:rua|esquina|cidade|centro)|perto de casa|em casa))?$/i, "")
     .replace(/^(?:(?:aqui|ali|l[aá]|a[ií])\s+)?(?:(?:n[ao]s?|nuns|numas|num|numa|dum|duma|em|com)\s+(?:(?:um|uma|uns|umas|o|a|os|as)\s+)?)?(?=\S)/i, "")
-    .replace(/^(?:aqui|ali)\s+(?=\S)/i, "")
+    .replace(/^(?:aqui|ali)\s+(?!tem\b)(?=\S)/i, "")
     .replace(/^(?:esse|essa|esses|essas|este|esta|aquele|aquela|aqueles|aquelas|desse|dessa|nesse|nessa|naquele|naquela)\s+(?=(?!(?:m[eê]s|ano|semana|dia|noite|tarde)\b)\S)/i, "")
     .trim();
   return n || nome;
@@ -706,7 +710,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
     // "outro uber 4,98", "mais um uber 4,98", "uber 4,98 de novo": mais uma vez o mesmo gasto (o nome é "Uber")
     const semOutro = descricao.replace(/^\s*(?:outr[oa]s?|mais\s+(?:um|uma))\s+/i, "").replace(/\s+(?:de\s+novo|outra\s+vez|novamente)\s*$/i, "").trim() || descricao;
     // "60 no posto com o cartão do Nubank": sobrava "Posto com o"
-    const desc = tirarBancoDaDescricao(capitalize(semApontar(semOutro)), meio).replace(/\s+(?:com|n|pel|d)\s?(?:o|a)?$/i, "").trim();
+    const desc = tirarBancoDaDescricao(capitalize(semApontar(semOutro)), meio).replace(/\s+(?:com|n|pel|d)\s?(?:o|a|e)?$/i, "").trim();
     return { kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: noCartao || meio.forma === "credito" || Boolean(meio.cartao), ...(parcelas > 1 ? { parcelas } : {}), ...(meio.forma ? { forma: meio.forma } : {}), ...(meio.banco ? { banco: meio.banco } : {}), ...(meio.cartao ? { cartao: meio.cartao } : {}), ...(aindaVem ? { aindaVem } : {}) };
   };
 
@@ -1192,6 +1196,8 @@ function lerExplicar(f: string): Intent | null {
   if (/^como (?:e que )?(?:eu )?(?:pago|pagar) (?:(?:a |o |minha |meu )?(?:fatura|cartao)(?: d[eo] (?:cartao|credito))?|isso)$/.test(t)) return { kind: "explicar", tema: t.replace(/^como (?:e que )?/, "") };
   // "como faço pra fechar dezembro no positivo?" quer dinheiro sobrando, e não o "fecha o mês" (que zera o livre)
   if (/\bno (?:azul|positivo|verde|lucro)\b/.test(t)) return null;
+  // "o que é farmácia é da minha mãe": ela conta como separa, e não pergunta o que é
+  if (/^o que (?:e|eh) .+? (?:e|eh|sao|vai|vao|fica|ficam|entra|entram|conta|contam) (?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|em|com[o]?|junto|coisa|gasto)\b/.test(t)) return null;
   const m = t.match(/^(?:o que (?:e|eh|significa|quer dizer)|como (?:e que )?funciona|como (?:eu )?(?:faco|ligo|uso|coloco|vejo|mudo|cadastro|conecto|desligo|confiro|apago|corrijo|somo)|pra que serve|para que serve|me explica|explica)\s+(?:o |a |os |as |um |uma |esse |essa |isso de )?(.{2,60})$/);
   return m ? { kind: "explicar", tema: m[1] } : null;
 }
@@ -1621,13 +1627,16 @@ function lerRemarcar(f: string, raw: string, today: string): Intent | null {
 function lerMudouDeValor(f: string, raw: string, today: string): Intent | null {
   const t = f.trim().replace(/[!.\s]+$/, "");
   if (/\?|\n/.test(raw)) return null;
-  const v = t.match(/^(?:o |a |os |as |meu |minha )?([a-z][a-z ]{1,40}?) (?:ja )?(?:aumentou|subiu|baixou|diminuiu|caiu|passou|mudou|foi reajustad[oa]|reajustou|agora) (?:pra|para|pro|e|eh|esta|ta|custa) (?:r\$\s*)?(\d[\d.,]*)(?: reais)?(?: (?:por|ao|todo) mes)?$/);
+  // "… a partir de janeiro": até lá, vale o de antes
+  const quando = t.match(/ a partir de [a-z ]+(?:20\d\d)?$/)?.[0] ?? "", desde = quando ? mesQueVem(quando, today, true) : null;
+  const v = t.slice(0, t.length - quando.length).match(/^(?:o |a |os |as |meu |minha )?([a-z][a-z ]{1,40}?) (?:ja )?(?:aumentou|subiu|baixou|diminuiu|caiu|passou|mudou|foi reajustad[oa]|reajustou|agora) (?:pra|para|pro|e|eh|esta|ta|custa) (?:r\$\s*)?(\d[\d.,]*)(?: reais)?(?: (?:por|ao|todo) mes)?$/);
   if (v) {
     const valor = parseValor(v[2]);
     if (!valor) return null;
     const nome = doOriginal(f, raw.trim(), v[1]);
-    if (/^(salario|pagamento|renda|vale|vr|va|aposentadoria|pensao|bolsa|adiantamento)\b/.test(v[1])) return { kind: "ganhoFixo", descricao: capitalize(nome), valor, dia: null };
-    return { kind: "corrigir", alvo: "conta_fixa", descricao: nome, valor: null, mes: null, dia: null, valorNovo: valor, descricaoNova: null };
+    if (quando && !desde && !/\b(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(quando)) return null;
+    if (/^(salario|pagamento|renda|vale|vr|va|aposentadoria|pensao|bolsa|adiantamento)\b/.test(v[1])) return desde ? null : { kind: "ganhoFixo", descricao: capitalize(nome), valor, dia: null };
+    return { kind: "corrigir", alvo: "conta_fixa", descricao: nome, valor: null, mes: null, dia: null, valorNovo: valor, descricaoNova: null, ...(desde ? { desde } : {}) };
   }
   const d = t.match(/^(?:o |a |os |as |meu |minha )?([a-z][a-z ]{1,40}?) (?:agora )?(?:vence|cai) (?:todo |no )?dia (\d{1,2})$/);
   if (d && Number(d[2]) >= 1 && Number(d[2]) <= 31 && !/\b(fatura|cartao|quando|que|qual|quais|salario|quanto)\b/.test(d[1])) {

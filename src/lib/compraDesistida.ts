@@ -12,7 +12,9 @@ const COMECO = String.raw`(?:(?:nao|ah|oi|opa|entao|ok|ta|bom|olha|mas|e|eu|pois
 const FEITO = String.raw`(?:comprei|levei|peguei|parcelei|fechei)`;
 const FAZER = String.raw`(?:comprar|levar|pegar|parcelar|fechar)`;
 const NAO: RegExp[] = [
-  new RegExp(String.raw`^${COMECO}nao (?:o |a |os |as )?${FEITO}(?<resto>.*)$`),
+  new RegExp(String.raw`^${COMECO}(?:nao|nem) (?:o |a |os |as )?${FEITO}(?<resto>.*)$`),
+  // "não gastei isso não": é o que o app acabou de anotar
+  new RegExp(String.raw`^${COMECO}nao gastei (?:isso|esse(?: dinheiro| valor)?|essa|nada disso)(?: nao)?(?<resto>)$`),
   new RegExp(String.raw`^${COMECO}nao (?:vou|quis|quero|pude|consegui|deu pra|deu para|da pra|da para|preciso)(?: mais)? ${FAZER}(?<resto>.*)$`),
   new RegExp(String.raw`^${COMECO}(?:acabei|resolvi|decidi|preferi)(?: por)? nao (?:comprando|levando|pegando|${FAZER})(?<resto>.*)$`),
   new RegExp(String.raw`^${COMECO}(?:fui embora|sai(?: da loja)?|voltei(?: pra casa| para casa)?|vim embora) sem (?:comprar|levar|pegar)(?<resto>.*)$`),
@@ -39,6 +41,8 @@ export function desistiuDaCompra(texto: string, nome = "", noAssunto = false): D
   if (!f || f.length > 90 || /\d/.test(f)) return null;
   // "não comprei, não tinha meu número": o motivo não muda a resposta (a não ser que ela conte outra compra)
   if (/^nao comprei ?[,.;]/.test(f) && !/\b(?:comprei|gastei|paguei|levei|peguei)\b/.test(f.slice(11)) && !/\bcar[oa]\b/.test(f)) f = "nao comprei";
+  // "não comprei a mesa, desisti", "na verdade não comprei, me arrependi"
+  f = f.replace(/^((?:na verdade |no fim |no final )?(?:nao|nem) comprei(?: [a-z ]{1,30}?)?) ?[,;.] ?(?:e )?(?:(?:eu )?(?:desisti|me arrependi|deixei|resolvi|mudei de ideia|vou|to sem|nao (?:tinha|deu|gostei|quis|achei|serviu)|fica|era)\b.*)$/, "$1");
   const doNome = new Set(fold(nome).split(/[^a-z0-9]+/).filter(Boolean));
   const casa = (res: RegExp[]) => res.some((re) => {
     const m = f.match(re);
@@ -57,10 +61,13 @@ export function desistiuDaCompra(texto: string, nome = "", noAssunto = false): D
 export function nomeDoUltimo(doc: Pick<Doc, "actions"> & Partial<Pick<Doc, "bills">>): string {
   const ult = [...doc.actions].reverse().find((a) => a.undo?.length && !a.undone);
   if (!ult || Date.now() - Date.parse(ult.createdAt) >= 2 * 3600_000) return "";
-  const b = (doc.bills ?? []).filter((x) => Math.abs(Date.parse(x.createdAt) - Date.parse(ult.createdAt)) < 5_000);
+  let b = (doc.bills ?? []).filter((x) => Math.abs(Date.parse(x.createdAt) - Date.parse(ult.createdAt)) < 5_000);
+  // dois gastos no mesmo instante: vale o que está escrito na anotação
+  if (b.length > 1) b = b.filter((x) => fold(ult.summary).includes(fold(x.conta)));
   return b.length === 1 && (b[0].pago || b[0].noCartao) ? b[0].conta : "";
 }
-const citaONome = (texto: string, nome: string) => { const t = new Set(fold(texto).split(/[^a-z0-9]+/)); return fold(nome).split(/[^a-z0-9]+/).some((p) => p.length > 2 && t.has(p)); };
+/** Quantas palavras do nome a frase diz. */
+const citaONome = (texto: string, nome: string) => { const t = new Set(fold(texto).split(/[^a-z0-9]+/)); return fold(nome).split(/[^a-z0-9]+/).filter((p) => p.length > 2 && t.has(p)).length; };
 
 const emReais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
 
@@ -75,10 +82,13 @@ export function respostaDeQuemDesistiu(d: Desistencia, u: (CompraPerguntada & { 
   const acabou = ult && banq && !(u?.em && Date.parse(u.em) > Date.parse(ult.createdAt)) && Date.now() - Date.parse(ult.createdAt) < 2 * 3600_000 && Math.abs(Date.parse(banq.at) - Date.parse(ult.createdAt)) < 30_000;
   const nome = u?.descricao ? fold(u.descricao) : "";
   // "não comprei a cafeteira": ela disse o nome do que está anotado, mesmo que já tenham falado de outra coisa
-  const dito = nomeDoUltimo(doc) && citaONome(texto, nomeDoUltimo(doc));
-  const eCompra = dito || (acabou && (/\b(?:comprei|parcelei|levei|peguei)\b/.test(fold(dela?.texto ?? "")) || (!u && Boolean(nomeDoUltimo(doc))) || (nome.length > 2 && fold(`${ult.summary} ${dela?.texto ?? ""}`).includes(nome))));
+  // e "não comprei o tênis de corrida", com um tênis anotado antes, é da compra que ela perguntou: quem tem mais do nome, ou veio por último
+  const doUlt = citaONome(texto, nomeDoUltimo(doc)), daPergunta = u?.descricao ? citaONome(texto, u.descricao) : 0;
+  const outra = daPergunta > doUlt || (daPergunta > 0 && daPergunta === doUlt && Boolean(ult && u?.em && Date.parse(u.em) > Date.parse(ult.createdAt)));
+  const dito = doUlt > 0 && !outra;
+  const eCompra = !outra && (dito || (acabou && (/\b(?:comprei|parcelei|levei|peguei)\b/.test(fold(dela?.texto ?? "")) || (!u && Boolean(nomeDoUltimo(doc))) || (nome.length > 2 && fold(`${ult.summary} ${dela?.texto ?? ""}`).includes(nome)))));
   if (eCompra && ult && d === "nao") {
-    const oQue = cortar(ult.summary.replace(/[*_]/g, "").replace(/^(?:anotado|anotei|gasto)\s*:?\s*/i, "").replace(/\s+/g, " ").trim(), 60);
+    const oQue = cortar(ult.summary.replace(/[*_]/g, "").replace(/^(?:anotado|anotei|gasto)\s*:?\s*/i, "").replace(/\s+/g, " ").split(" · ").slice(0, 2).join(" · ").trim(), 60);
     return { texto: `Entendi. Apago o que anotei agora${oQue ? ` (*${oQue}*)` : ""}?`, botoes: [{ titulo: "Apagar", texto: "desfazer" }, { titulo: "Deixar como está", texto: "deixa pra lá" }], apagar: true };
   }
   if (!u) return null;

@@ -847,7 +847,13 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
   const a = achado ?? acharLancamento(d, c, cur, it);
   if (typeof a === "string") return a;
   const mudou: string[] = [];
-  if (it.valorNovo != null && Math.abs(it.valorNovo - a.valor) > 0.005) mudou.push(`${money(a.valor)} → *${money(it.valorNovo)}*`);
+  // a conta de todo mês: o valor novo vale deste mês em diante, ou do mês que ela disse. A deste mês já paga fica como foi paga
+  const fixa = a.tipo === "conta" && it.valorNovo != null ? d.recurring.find((r) => r.id === a.id) : undefined;
+  const esteMes = monthKeyOf(today), pagaJa = Boolean(fixa && c.months.find((m) => m.key === esteMes)?.recorrentes.some((r) => r.recurring.id === fixa.id && r.pago));
+  const desde = it.desde && it.desde > esteMes ? it.desde : fixa && pagaJa && fixa.semana == null ? addMonths(esteMes, 1) : esteMes;
+  const valeHoje = fixa ? valorNoMes(fixa, esteMes) : a.valor;
+  if (fixa && it.valorNovo != null && (Math.abs(valorNoMes(fixa, desde) - it.valorNovo) > 0.005 || Math.abs(fixa.valor - it.valorNovo) > 0.005)) mudou.push(`${money(desde > esteMes ? valeHoje : a.valor)} → *${money(it.valorNovo)}*`);
+  else if (!fixa && it.valorNovo != null && Math.abs(it.valorNovo - a.valor) > 0.005) mudou.push(`${money(a.valor)} → *${money(it.valorNovo)}*`);
   const nome = it.descricaoNova?.slice(0, 60);
   if (nome && fold(nome) !== fold(a.nome)) mudou.push(`nome: ${a.nome} → *${nome}*`);
   if (!mudou.length) return `${QUE[a.tipo][0].toUpperCase()}${QUE[a.tipo].slice(1)} ${descreve(a)} já está assim.`;
@@ -864,8 +870,18 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
     const row = d.recurring.find((r) => r.id === a.id)!;
     undo = [{ op: "restoreRecurring", row: { ...row } }];
     // o valor novo vale deste mês em diante: os meses que passaram ficam com o de antes
-    if (it.valorNovo != null) ops.mudarValorFixa(d, a.id, it.valorNovo, monthKeyOf(today));
+    if (it.valorNovo != null) {
+      ops.mudarValorFixa(d, a.id, it.valorNovo, desde);
+      // "a luz é 180" valia só para este mês; "agora é 200" vale também para ele
+      if (row.valoresMes?.[desde] != null) { const { [desde]: _so, ...outros } = row.valoresMes; row.valoresMes = outros; }
+    }
     if (nome) row.conta = nome;
+    if (desde > esteMes) {
+      ops.ensureMonth(d, desde);
+      const mes = `${monthName(desde).toLowerCase()}${monthDiff(esteMes, desde) >= 12 ? ` de ${desde.slice(0, 4)}` : ""}`, hoje = monthName(esteMes), novo = money(it.valorNovo!);
+      const porque = it.desde && it.desde > esteMes ? `Até lá, continua ${money(valeHoje)}.` : `A de ${hoje.toLowerCase()} já está paga, com ${money(valeHoje)}, e não mudou. Se ela também foi ${novo}, mande *${a.nome.toLowerCase()} veio ${emReais(it.valorNovo!)}*.`;
+      return { line: `*${a.nome}* a partir de ${mes}: ${mudou.join(" · ")}. ${porque}`, undo, month: desde };
+    }
   }
   const nota = it.valorNovo != null ? notaDaFatura(fat, mantidas, false) : "";
   return { line: `Corrigi ${QUE[a.tipo]} *${a.nome}*${a.mes ? ` de ${monthName(a.mes).toLowerCase()}` : ""}: ${mudou.join(" · ")}.${nota}`, undo, month: fat?.mes ?? a.mes ?? cur.key };
@@ -1659,8 +1675,14 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const jaPaga = bestMatch(it.descricao, [...m.recorrentes.filter((r) => r.pago).map((r) => r.recurring.conta), ...m.avulsas.filter((b) => b.pago && b.origem === "planilha").map((b) => b.conta)], (x) => x);
       if (jaPaga && it.valor == null) return `*${jaPaga}* já estava paga em ${m.label.toLowerCase()}.`;
       // "paguei a luz 210" mandado duas vezes (ou o botão tocado de novo): a mesma conta, com o mesmo valor
-      const repetida = it.valor != null && !it.noCartao ? m.recorrentes.find((r) => r.pago && r.recurring.semana == null && fold(r.recurring.conta).trim() === fold(it.descricao).trim() && Math.abs(r.valor - it.valor!) < 0.005) : undefined;
+      const daConta = it.valor != null && !it.noCartao ? m.recorrentes.find((r) => r.pago && r.recurring.semana == null && fold(r.recurring.conta).trim() === fold(it.descricao).trim()) : undefined;
+      const repetida = daConta && Math.abs(daConta.valor - it.valor!) < 0.005 ? daConta : undefined;
       if (repetida) return `*${repetida.recurring.conta}* de ${monthName(m.key).toLowerCase()} já está paga, com ${money(repetida.valor)}: não anotei de novo. Se foi outro pagamento, mande *gastei ${String(it.valor).replace(".", ",")} com ${repetida.recurring.conta.toLowerCase()}*.`;
+      // e com outro valor: pode ser o certo ou outro pagamento. Somar sozinho contaria a conta duas vezes
+      if (daConta && it.valor != null) {
+        const n = daConta.recurring.conta, v = String(it.valor).replace(".", ",");
+        return `*${n}* de ${monthName(m.key).toLowerCase()} já está paga, com ${money(daConta.valor)}. Se o certo é *${money(it.valor)}*, mande *${n.toLowerCase()} veio ${v}*. Se foi outro pagamento, mande *gastei ${v} com ${n.toLowerCase()}*.`;
+      }
       if (it.valor != null) {
         const undo = ops.addBill(d, { month, conta: it.descricao || "Pagamento", dia: parseISO(it.data).d, valor: it.valor, pago: true, origem: source });
         const cat = categorizarCom(it.descricao || "Pagamento", d.regrasCategoria);
@@ -2198,7 +2220,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         undo = [{ op: "restoreRecurring", row: { ...mesma } }];
         if (Math.abs(mesma.valor - dados.valor) > 0.005) era = ` (era ${money(mesma.valor)})`;
         // o valor novo vale deste mês em diante (a não ser que as parcelas sejam refeitas)
-        if (!it.parcelas) ops.mudarValorFixa(d, mesma.id, dados.valor, monthKeyOf(today));
+        if (!it.parcelas) ops.mudarValorFixa(d, mesma.id, dados.valor, base !== cur.key ? base : monthKeyOf(today));
         Object.assign(mesma, { dia: dados.dia ?? mesma.dia }, it.parcelas ? { valor: dados.valor, parcelas: dados.parcelas, inicio: dados.inicio, tipo: dados.tipo } : {});
         // "IPVA 3x de 500": a conta de uma vez por ano (ou de toda semana) vira parcela de todo mês
         if (it.parcelas) { delete mesma.anual; delete mesma.semana; delete mesma.fim; }
@@ -2502,6 +2524,8 @@ const pediuAsContas = (ultima: string | undefined) => /todo m[eê]s/i.test(ultim
 const CONTA_TODO_MES = /^(?:o |a )?(?:aluguel|luz|energia|agua|gas|internet|condominio|escola|creche|faculdade|curso|academia|telefone|celular|plano(?: de saude| do celular)?|prestacao(?: d[aeo] [a-z]+)?|financiamento(?: d[aeo] [a-z]+)?)$/;
 function gastoOuConta(intents: Intent[], cur: MonthView, text: string, today: string, pediu = false): Intent[] | string {
   if (/^\s*(gastei|comprei|outr[oa]|mais um|mais uma)\b/.test(fold(semCumprimento(text)))) return intents;
+  // "conta de luz 230" é a Luz
+  intents = intents.map((i) => (i.kind === "gasto" && /^conta d[aeo] \S/i.test(i.descricao) && cur.recorrentes.some((r) => fold(r.recurring.conta).trim() === fold(i.descricao).replace(/^conta d[aeo] /, "").trim()) ? { ...i, descricao: i.descricao.replace(/^conta d[aeo] /i, "").replace(/^./, (x) => x.toUpperCase()) } : i));
   const abertas = [
     ...cur.recorrentes.filter((r) => !r.pago && r.previsaoFatura == null && r.recurring.semana == null).map((r) => ({ nome: r.recurring.conta, valor: r.valor })),
     ...cur.avulsas.filter((b) => !b.pago && !b.fatura && b.tipo === "Fixa" && b.previsto).map((b) => ({ nome: b.conta, valor: b.valor })),
@@ -3418,6 +3442,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || (pre[0].kind === "compromisso" && (pre[0].data != null || !/\d/.test(pre[0].titulo))) || (pre[0].kind === "guardar" && pre[0].valor < 0) || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "livre" || pre[0].kind === "explicar" || (pre[0].kind === "contaAvulsa" && !pre[0].duvida) || SEMPRE_LOCAL.has(pre[0].kind) || (pre[0].kind === "possoGastar" && nomeLimpo(pre[0].descricao)) || (pre[0].kind === "corrigir" && pre[0].descricaoNova != null && !pre[0].alvo) || (pre[0].kind === "corrigir" && pre[0].valorNovo != null && !podeNaoSerDinheiro(text) && (Boolean(pre[0].seNao) || (!pre[0].alvo && !pre[0].descricao))) || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
   // "quarta vou gastar 200 no mercado" (e vários de uma vez): gasto previsto, o leitor próprio já resolve
   else if (pre.length > 0 && pre.every((i) => i.kind === "gastoPrevisto")) intents = pre;
+  // "Aluguel agora é 1400 a partir de janeiro", de uma conta que ela tem: não há o que perguntar
+  else if (pre.length === 1 && pre[0].kind === "corrigir" && pre[0].alvo === "conta_fixa" && pre[0].valorNovo != null && /^[^\d,?\n]+ agora é (?:r\$ ?)?[\d.,]+(?: a partir de [a-zç]+(?: [a-zç]+)*(?: 20\d\d)?)?$/i.test(text.trim()) && bestMatch(pre[0].descricao ?? "", doc.recurring.filter((r) => r.parcelas == null && !r.fim), (r) => r.conta)) intents = pre;
   // mensagem curta e sem dúvida ("uber 25", "paguei a luz", "quanto gastei hoje?"): o leitor próprio resolve, sem gastar com o Claude
   else if (mensagemSimples(text, pre)) intents = pre;
   // a chave do Claude, o limite e o gasto são do administrador (valem para todos)

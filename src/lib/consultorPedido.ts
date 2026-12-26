@@ -58,7 +58,7 @@ export function ehPerguntaConsultor(texto: string): boolean {
  */
 export function soQuerSaberComo(texto: string, p: Pergunta): boolean {
   return p.preco >= 10 && p.vezes == null && p.vista == null && p.descontoPct == null && !p.semDesconto
-    && /^(?:eu\s+)?(?:quero|queria|to querendo|tou querendo|estou querendo|to pensando em|pensando em|posso|consigo|da pra|da para|sera que|(?:qual )?(?:e )?(?:a |o )?melhor (?:quantidade|numero) de (?:parcelas|vezes)|vou comprar)\b/.test(fold(texto).trim());
+    && /^(?:eu\s+)?(?:quero|queria|to querendo|tou querendo|estou querendo|to pensando em|pensando em|posso|consigo|da pra|da para|sera que|(?:qual )?(?:e )?(?:a |o )?melhor (?:(?:quantidade|numero) de (?:parcelas|vezes)|parcela(?:mento)?)|vou comprar)\b|\b(?:compensa|vale(?: mais)? a pena|e melhor|melhor)\b.{0,12}\bparcelar? ou\b/.test(fold(texto).trim());
 }
 
 /** Os números e o nome da coisa, do jeito que a pessoa escreveu. */

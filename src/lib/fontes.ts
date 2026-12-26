@@ -250,9 +250,11 @@ export const lerFontes = (texto: string): FonteDita[] | null => lerFontesInteiro
 const NO_BANCO = /(?:\s*[,;.]\s*|\s+)(?:e\s+)?(?:(?:no|pelo)\s+(?:meu\s+)?(?:extrato|banco)\s+)?(?:(?:ela|ele|isso|que)\s+)?(?:aparece|vem|cai|entra|chega)\s+(?:(?:no|pelo)\s+(?:meu\s+)?(?:extrato|banco)\s+)?(?:como|com o nome(?: de)?|em nome d[aeo]|no nome d[aeo])\s+["“]?([^,.;\n"”]{3,40}?)["”]?(?=\s*(?:[,.;\n]|$|\se\s))/gi;
 /** "tudo que é gasolina vai pro trabalho", "o que for uber é do trabalho": é como ela separa os gastos, e não um dinheiro que entra. */
 const SEPARA_ASSIM = /\b(?:tudo(?: o)? que|o que|as coisas que|os gastos que) (?:e|eh|for|forem|seja|sejam|sao) [^\d]{2,40}? (?:e|eh|sao|vai|vao|fica|ficam|entra|entram|conta|contam|pertence|pertencem) (?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|em|como|junto|tudo|sempre|coisa|gasto|despesa) /;
+/** "tudo que é uber entra como renda": aí é dinheiro que entra mesmo. */
+export const VIRA_RENDA = /\b(?:e|eh|sao|entra|entram|vira|viram|conta|contam) (?:como |na |no )?(?:a |o )?(?:minha |meu )?(?:renda|salario|ganhos?|receita|faturamento|lucro)\b/;
 export function lerFontesInteiro(texto: string): Leitura | null {
   // o nome do banco sai da frase antes de ler o resto, e vai para a fonte de que se falava ali
-  if (SEPARA_ASSIM.test(fold(texto ?? "").replace(/\s+/g, " ")) && !RECEBE_MESMO.test(fold(texto ?? ""))) return null;
+  if (SEPARA_ASSIM.test(fold(texto ?? "").replace(/\s+/g, " ")) && !RECEBE_MESMO.test(fold(texto ?? "")) && !VIRA_RENDA.test(fold(texto ?? ""))) return null;
   const nomes: { de: string | null; tambem: string }[] = [];
   const resto = (texto ?? "").replace(NO_BANCO, (tudo, nome: string, i: number) => {
     if (NOMES_DE_FONTE.some(([re]) => re.test(fold(nome)))) return tudo;

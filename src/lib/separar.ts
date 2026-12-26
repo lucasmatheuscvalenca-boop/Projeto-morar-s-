@@ -3,6 +3,7 @@
 // passa a separar assim, porque os grupos são categorias e o que entra neles são regras (categorias.ts).
 // Leitura estrita: na dúvida devolve null e quem lê melhor decide; sem ninguém, `solto` aceita um pouco mais.
 // Função pura (sem servidor), testada em tests/separar.test.ts.
+import { VIRA_RENDA } from "./fontes";
 import { categoriaDe, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias, type RegraCat } from "./categorias";
 import { capitalize, fold } from "./text";
 
@@ -37,7 +38,7 @@ const COMUNS: Comum[] = [
   { re: /^(?:casa|lar|moradia|minha casa|nossa casa)$/, cats: ["Casa"], termos: ["internet", "wifi", "diarista", "faxina"] },
   { re: /^(?:carros?|automovel|veiculos?|motos?)$/, termos: DO_CARRO, ex: "gasolina, oficina, IPVA" },
   { re: /^(?:filh[oa]s?|crianc?as?|bebe|filhinh[oa]|menin[oa]s?|kids)$/, ex: "escola, natação, fralda", termos: ["escola", "creche", "natação", "fralda", "fraldas", "pediatra", "mesada", "material escolar", "uniforme", "babá", "brinquedo", "van escolar", "transporte escolar", "reforço escolar"] },
-  { re: /^(?:pets?|cachorr[oa]s?|gat[oa]s?|dogs?|bichos?|animais)$/, ex: "ração, petshop, veterinário", termos: ["ração", "petshop", "pet shop", "veterinário", "veterinária", "banho e tosa", "areia do gato"] },
+  { re: /^(?:pets?|cachorr[oa]s?|gat[oa]s?|dogs?|bichos?|animais)$/, ex: "ração, petshop, veterinário", termos: ["pet", "pets", "ração", "petshop", "pet shop", "veterinário", "veterinária", "banho e tosa", "areia do gato"] },
   { re: /^(?:comidas?|alimentacao|comer)$/, ex: "mercado, padaria, delivery", cats: ["Mercado", "Alimentação"] },
   { re: /^(?:contas?|contas da casa|contas de casa)$/, cats: ["Casa", "Contas e assinaturas"] },
   { re: /^(?:(?:contas |gastos |custos |despesas )?fix[oa]s?|contas do mes|todo mes)$/, cats: ["Casa", "Contas e assinaturas"], fixas: true, ex: "aluguel, luz, internet" },
@@ -225,7 +226,7 @@ function porGrupo(f: string, o: string, sabe: SabeParaSeparar, solto: boolean): 
   return mapa;
 }
 /** "tudo que é gasolina", "o que for uber", "o que eu gasto com ifood": ela está dizendo a regra, e não comentando. */
-const TUDO_QUE = /^\s*(?:(?:e|mas) )?(?:tudo(?: o)?|o|os gastos|as coisas) que (?:eu |a gente )?(?:for|forem|seja|sejam|e|eh|sao|gasto|gastar|gastamos|compro|comprar|pago|pagar) /;
+const TUDO_QUE = /^\s*(?:(?:e|mas) )?(?:tudo (?:de|com|d[ao]) |(?:tudo(?: o)?|o|os gastos|as coisas) que (?:eu |a gente )?(?:for|forem|seja|sejam|e|eh|sao|gasto|gastar|gastamos|compro|comprar|pago|pagar) )/;
 /** "uber é trabalho, ifood é besteira": primeiro os gastos, depois o grupo. */
 function porGasto(f: string, o: string, sabe: SabeParaSeparar, solto: boolean, declarou: boolean): { mapa: { nome: string; itens: string[] }[]; duvida?: true } | null {
   // "uber não é lazer, é trabalho" e "uber é do trabalho, não é lazer": o que não é sai
@@ -327,6 +328,8 @@ export function lerSeparacao(texto: string, sabe: SabeParaSeparar = {}, solto = 
   const tira = () => { const m = fold(o).match(COMECO); if (m && m[0].length < o.length) o = o.slice(m[0].length); const z = fold(o).match(FIM); if (z) o = o.slice(0, z.index); };
   sabe = { ...sabe, fim: fold(o).slice(-8) };
   tira(); tira();
+  // "tudo que é uber eu coloco no trabalho" é "tudo que é uber vai pro trabalho"
+  if (/^(?:tudo|o que|os gastos|as coisas)\b/.test(fold(o))) o = o.replace(/ (?:eu |a gente )?(?:sempre )?(?:coloco|boto|ponho|somo|jogo|conto|considero|colocamos)(?: sempre)? (?:como|n[oa]s?|em|junto com)(?: (?:gastos? d[aeo]s?|coisas? d[aeo]s?|o|a))? /i, " vai pra ");
   const f0 = fold(o).replace(/\?+$/, "").trim();
 
   // ver e tirar
@@ -339,6 +342,8 @@ export function lerSeparacao(texto: string, sabe: SabeParaSeparar = {}, solto = 
   if (/^(?:(?:eu|quero|gosto de|vou)\s+)*(?:uso|usar|sigo|seguir|faco|fazer|separo|separar|divido|dividir)\b.{0,30}\b50\W{0,4}(?:e )?30\W{0,4}(?:e )?20\b/.test(f0))
     return { tipo: "separar", declarou: true, ganhos: [], grupos: [{ nome: "Essencial", itens: [] }, { nome: "Vontade", itens: [] }, { nome: "Guardar", itens: [] }] };
   if (/\?/.test(texto) || /\d/.test(f0)) return null;
+  // "o que entra de uber é meu salário": fala do que recebe, e não de um grupo de gastos
+  if (/^(?:tudo(?: o)?|o) que\b/.test(f0) && VIRA_RENDA.test(f0)) return null;
   // "deixa o mercado à parte"
   const parte = f0.match(/^(?:pode )?(?:deixa|deixe|fica|mantem|bota|poe|coloca) (?:(?:o|a|os|as) )?([a-z][a-z ]{1,28}?) (?:a parte|separad[oa]|sozinh[oa]|como (?:esta|ta|era)|fora)(?: mesmo)?$/);
   if (parte) { const cat = grupoQueExiste(parte[1], sabe) ?? (sabe.separa?.esperando && fold(sabe.separa.esperando.cat) === parte[1] ? sabe.separa.esperando.cat : null); return cat ? { tipo: "aParte", cat } : null; }

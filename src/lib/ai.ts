@@ -903,7 +903,7 @@ Tipos de ação:
 
 Regras:
 - "valor" é um número em reais: "45,90" -> 45.9; "1.500" -> 1500; "1,5 mil" ou "1,5k" -> 1500.
-- "data" no formato AAAA-MM-DD, para gasto e pagar_conta (null quando ele não falou de data: vale hoje). Em conta_fixa e ganho_fixo, "data" é o dia 1 do mês em que começa, quando ele diz que só começa depois ("a partir de dezembro", "começo a receber em dezembro"); senão null.
+- "data" no formato AAAA-MM-DD, para gasto e pagar_conta (null quando ele não falou de data: vale hoje). Em conta_fixa, em ganho_fixo e ao corrigir o valor de uma conta fixa, "data" é o dia 1 do mês em que começa, quando ele diz que só começa depois ("a partir de dezembro", "começo a receber em dezembro", "o aluguel vai para 1.400 em janeiro"); senão null.
 - "parcelas": em quantas vezes foi uma compra parcelada ("em 3x" -> 3; o "valor" é o TOTAL da compra: "10x de 300" -> valor 3000, parcelas 10), ou, em conta_fixa, quantas parcelas faltam; null quando não se aplica.
 - "dia_semana": só para conta_fixa que se repete toda semana ("toda segunda tem 89,90 da academia" -> 1); 0 = domingo … 6 = sábado; null nos outros. Nesse caso "valor" é o de cada vez e "dia" fica null.
 - "dia" e "parcela_atual": só para conta_fixa e ganho_fixo ("dia" também para cartao, o fechamento); null nos outros. "vencimento" só para cartao.
@@ -1218,7 +1218,7 @@ export async function aiParse(
         else {
           const valorNovo = a.valor_novo != null && Number.isFinite(a.valor_novo) && a.valor_novo > 0 ? Math.round(a.valor_novo * 100) / 100 : null;
           const descricaoNova = (a.descricao_nova ?? "").trim() || null;
-          if (valorNovo != null || descricaoNova) intents.push({ kind: "corrigir", alvo, descricao: desc || null, valor, mes, dia, valorNovo, descricaoNova });
+          if (valorNovo != null || descricaoNova) intents.push({ kind: "corrigir", alvo, descricao: desc || null, valor, mes, dia, valorNovo, descricaoNova, ...(alvo === "conta_fixa" && valorNovo != null && mes && mes > monthKeyOf(ctx.today) ? { desde: mes } : {}) });
         }
         break;
       }
