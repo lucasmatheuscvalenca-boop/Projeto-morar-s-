@@ -141,7 +141,7 @@ describe("não comprei, depois de anotado", () => {
   test("a compra perguntada depois do mercado é a que não aconteceu", async () => {
     await manda("mercado 80");
     await new Promise((r) => setTimeout(r, 5));
-    await manda("posso comprar um sofá de 900?");
+    await manda("posso comprar um sofá de 1150?");
     assert.doesNotMatch(await manda("não comprei"), /Apago/);
     assert.deepEqual(await gastos(), ["Mercado 80"]);
   });

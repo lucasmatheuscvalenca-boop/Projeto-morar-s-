@@ -407,3 +407,14 @@ test("multa, IPTU e taxa não mudam a conta principal, e o salário da secretari
   await manda("escola do joão 600 dia 10 todo mês");
   assert.match(await manda("paguei a escola do meu filho"), /Paga: \*Escola do joão\*/);
 });
+
+test("aluguel com IPTU, luz com multa e taxa de luz são a própria conta, com um valor a mais", async () => {
+  for (const [a, b] of [["aluguel mais o iptu", "Aluguel"], ["aluguel e iptu", "Aluguel"], ["aluguel + iptu", "Aluguel"], ["luz com multa + juros", "Luz"], ["aluguel com condomínio e iptu", "Aluguel"], ["academia, com a matrícula", "Academia"], ["taxa de luz", "Luz"], ["taxa da academia", "Academia"]])
+    for (const so of [undefined, "dono"] as const) assert.equal(eOutraConta(a, b, so), false, `${a} | ${b}`);
+  for (const [a, b] of [["multa e os juros do aluguel", "Aluguel"], ["taxa extra do condomínio", "Condomínio"], ["taxa de matrícula da academia", "Academia"], ["multa do iptu", "IPTU"]]) assert.equal(eOutraConta(a, b), true, `${a} | ${b}`);
+  await vazio();
+  assert.match(await manda("o aluguel com multa foi 1250"), /\*Aluguel\* está nas suas contas deste mês.*são o pagamento dela/);
+  assert.match(await manda("sim"), /Paga: \*Aluguel\*/);
+  assert.match(await manda("paguei a taxa da internet mais multa 105"), /Paga: \*Internet\* · R\$ 105,00/);
+  assert.deepEqual((await readDoc()).bills.filter((b) => /multa|taxa/i.test(b.conta)), []);
+});

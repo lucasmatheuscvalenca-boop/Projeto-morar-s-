@@ -49,7 +49,7 @@ import { proximosMovimentos } from "./agendaDinheiro";
 import { daDividaDela, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira, perguntaDaMudanca } from "./continuacao";
-import { cobrancaAParte, contaDita, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
+import { cobrancaAParte, contaDita, eOutraConta, nomeDito, perguntaQualConta, semOQueVemJunto } from "./mesmaConta";
 import { contaContada, respostaDaContaDita } from "./contaContada";
 import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
@@ -2580,9 +2580,11 @@ function gastoOuConta(intents: Intent[], cur: MonthView, text: string, today: st
     const deConta = (it: Intent) => it.kind === "gasto" && !it.noCartao && !it.cartao && !it.parcelas && monthKeyOf(it.data) === cur.key && abertas.some((x) => fold(x.nome).trim() === fold(it.descricao).trim());
     if (intents.every(deConta)) return intents.map((it) => (it.kind === "gasto" ? { kind: "valorDaConta", conta: it.descricao, valor: it.valor, data: it.data } : it));
   }
+  // "o aluguel com multa foi 1350", "a luz atrasada 190": é a conta, com um valor a mais
+  const soONome = (dito: string) => fold(semOQueVemJunto(dito)).replace(/ (?:atrasad|vencid)[oa]$/, "").trim();
   const out: Intent[] = [];
   for (const it of intents) {
-    const conta = it.kind === "gasto" && !it.noCartao && !it.cartao && !it.parcelas && monthKeyOf(it.data) === cur.key ? abertas.find((x) => fold(x.nome).trim() === fold(it.descricao).trim()) : undefined;
+    const conta = it.kind === "gasto" && !it.noCartao && !it.cartao && !it.parcelas && monthKeyOf(it.data) === cur.key ? abertas.find((x) => fold(x.nome).trim() === fold(it.descricao).trim()) ?? abertas.find((x) => fold(x.nome).trim() === soONome(it.descricao)) : undefined;
     if (!conta || it.kind !== "gasto") {
       out.push(it);
       continue;
