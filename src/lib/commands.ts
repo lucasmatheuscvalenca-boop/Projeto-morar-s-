@@ -47,6 +47,9 @@ import { acharFonte, ehDaFonte, fixoEmDias, fraseDasPartes, lerChegouNaConta, le
 import { esquecer, guardadoContado, guardadoDaPessoa, juntarSobre, semGuardadoContado, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
 import { daDividaDela, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
+import { completarPergunta } from "./consultorPedido";
+import { pedidoDeChavePix } from "./cobrar";
+import { lerBoleto } from "./boleto";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira, perguntaDaMudanca } from "./continuacao";
 import { cobrancaAParte, contaDita, eOutraConta, nomeDito, perguntaQualConta, semOQueVemJunto } from "./mesmaConta";
@@ -56,7 +59,8 @@ import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemV
 import { aplicarSeparacao, comoDivisao, destinoDoGanho, esperaASeparacao, gastoComGrupo, grupoDoUltimo, lerSeparacao, naOrdemDela, perguntaSeSepara, respostaDoGrupo, sabeParaSeparar, textoDaSeparacao } from "./separar";
 import { aplicarJeito, estadoDoJeito, lerMeuJeito, linhasDoJeito, temJeito } from "./meuJeito";
 import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaDoEsperado, type Esperando } from "./iniciativa";
-import { conversaRecente, quadroDaPessoa, valorInventado } from "./quadro";
+import { conversaParaConferir, conversaRecente, quadroDaPessoa, valorInventado } from "./quadro";
+import type { Contexto } from "./comandos";
 import { diasAteFim, hojeDoMes, livreDoMes, FALTA_GANHO, semGanhoNoMes } from "./diaADia";
 import { anotarFalhaClaude, claudeVoltou } from "./saude";
 import { bancoDoTexto, nomeBanco } from "./bancos";
@@ -154,6 +158,10 @@ export interface RunResult {
   intents: Intent[];
   /** pediu só a leitura do cérebro (`soCerebro`), e ele não respondeu: nada foi feito */
   semCerebro?: true;
+  /** a resposta já saiu inteira (com a dica e a pergunta do começo): quem recebe só repassa */
+  pronta?: true;
+  /** duas coisas numa mensagem só: no WhatsApp vai uma resposta depois da outra, cada uma com o cartão dela */
+  partes?: RunResult[];
   /** true quando quem entendeu a mensagem foi o Claude (e não o leitor próprio). */
   claude: boolean;
   /** A resposta para o WhatsApp, quando é diferente (com o cartãozinho em texto no lugar das linhas "Anotado: …"). */
@@ -2469,9 +2477,20 @@ export interface RunOpts {
   semPergunta?: boolean;
   /** refaz a lista do que se repete com o extrato que já foi lido; é o começo da resposta */
   releitura?: string;
-  /** a frase conta uma história: quem lê é o cérebro, sem atalho; se ele não responder, volta `semCerebro` e nada é feito */
+  /** quem lê é o cérebro, sem atalho; se ele não responder, volta `semCerebro` e nada é feito */
   soCerebro?: true;
+  /**
+   * o cérebro não lê esta: ele acabou de falhar ("falhou": a leitura do app assume), ou é a frase que ele escolheu para
+   * o app fazer ("comando", de comandos.ts)
+   */
+  semCerebro?: "falhou" | "comando";
+  /** o que veio da leitura além das ações */
+  veio?: Veio;
+  /** o toque num botão do WhatsApp: o texto já é o pedido exato */
+  botao?: boolean;
 }
+/** O que o cérebro devolve além das ações: o que o app faz sozinho (comandos.ts) e a frase de gente que vai antes. */
+interface Veio { comando?: string; fala?: string }
 
 /** Lista colada com tantos lançamentos ou mais: o app mostra antes de gravar. */
 export const LISTA_GRANDE = 5;
@@ -2661,6 +2680,7 @@ function semInventar(itens: Intent[], mensagem: string, sabe: { quadro: string; 
   return [...itens.filter((x) => !inventou(x)), { kind: "desconhecido", texto: `${i.kind === "recebimento" ? "recebi" : "comprei"} ${nome}`.trim() }];
 }
 
+const NAO_SEPARA = /^(?:nao|n|agora nao|nao agora|nao quero|nao precisa|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|depois|outra hora|nao sei|sei la|nao separo|nenhum|nada|tanto faz)$/;
 const SEM_CARTAO = /^(eu )?(nao tenho|nao uso|sem|nunca uso|nao tenho nenhum) cart(ao|oes)( de credito)?[.!]*$/;
 
 /**
@@ -2739,7 +2759,16 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   // texto inteiro era lido como um pedido só e "Pagamento da fatura do cartão" com o "de dezembro" do título virava
   // "fatura de dezembro 59,90" (o primeiro valor do extrato)
   const extratoColado = digitada && pareceExtrato(text);
-  if (digitada && !extratoColado) {
+  // toda mensagem passa primeiro por quem entende de verdade. Aqui ficam só os botões, as respostas exatas ao que o app
+  // perguntou e a anotação seca ("uber 25"). Se ninguém responder, a leitura do app assume: até ali, nada foi feito
+  let lida: RunResult | null = null;
+  if (digitada && !extratoColado && !opts.semCerebro && !ficaAqui(text, antes, opts, today) && (await temCerebro(antes, today))) {
+    const r = await lerComOCerebro(text, { ...opts, soCerebro: true });
+    if (r.pronta) return r;
+    if (r.semCerebro) opts = { ...opts, semCerebro: "falhou" };
+    else lida = r;
+  }
+  if (digitada && !extratoColado && !lida) {
     // "ver todos os meses" ou "só a média": os meses que os extratos trouxeram, a qualquer hora
     const escolha = mesesDoHistorico(antes.historico).length ? escolhaDosMeses(text, faltaEscolherMeses(antes)) : null;
     if (escolha) {
@@ -2795,7 +2824,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const sep = respostaDoGrupo(text, antes.separa, agoraSep, (em) => antes.conversa.some((m) => Date.parse(m.at) > Date.parse(em) + 15_000)) ?? lerSeparacao(esperaASeparacao(antes, agoraSep) ? comoDivisao(text) : text, sabeParaSeparar(antes));
     if (sep?.tipo === "ver") return direto(textoDaSeparacao(antes, monthKeyOf(today)));
     if (sep) return runTextJunto(text, { ...opts, intents: [{ kind: "separar", pedido: sep }], rotulo: opts.rotulo ?? text });
-    if (esperaASeparacao(antes, agoraSep) && /^(?:nao|n|agora nao|nao agora|nao quero|nao precisa|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|depois|outra hora|nao sei|sei la|nao separo|nenhum|nada|tanto faz)$/.test(fold(text).replace(/[.!,]+/g, "").trim()))
+    if (esperaASeparacao(antes, agoraSep) && NAO_SEPARA.test(fold(text).replace(/[.!,]+/g, "").trim()))
       return direto("Tudo bem, fica como está. Quando quiser, é só me contar, por exemplo: *separo em casa, carro e filha*.", (d) => { delete d.esperando; });
     // "uber 25 do trabalho", com o grupo Trabalho dela
     const comGrupo = gastoComGrupo(text, antes.categoriasProprias);
@@ -2861,7 +2890,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     // emprego novo, dois empregos, salário com desconto, gasto de outra pessoa, "ia gastar 100 mas gastei 60"
     const historia = lerOutraHistoria(text, antes, today, opts.source);
     // não é certeza: quem lê é o cérebro, e a leitura daqui só vale se ele não responder
-    if (historia && !historia.certa && !comecoAtivo(antes, today) && (await temCerebro(antes, today))) {
+    if (historia && !historia.certa && !opts.semCerebro && !comecoAtivo(antes, today) && (await temCerebro(antes, today))) {
       const r = await responder(text, { ...opts, soCerebro: true });
       if (!r.semCerebro) return r;
     }
@@ -3107,9 +3136,10 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   }
   if (!comecoAtivo(antes, today)) {
     // pode cair no mês errado: pergunta antes de anotar (a lista esperando conferência tem a vez dela)
-    const duvida = digitada && !extratoColado && !antes.listaPendente?.intents.length && !lerFontesInteiro(text)?.completo ? perguntaAntes(text, today) : null;
+    const duvida = digitada && !extratoColado && !lida && !antes.listaPendente?.intents.length && !lerFontesInteiro(text)?.completo ? perguntaAntes(text, today) : null;
     if (duvida) return direto(opts.prefixo ? `${opts.prefixo}\n\n${duvida}` : duvida);
-    const r = await responder(text, opts);
+    const r = lida ?? (await lerComOCerebro(text, opts));
+    if (r.pronta) return r;
     const uso = { intents: r.intents, texto: text, anexo: Boolean(opts.anexo), audio: /^Áudio/.test(opts.rotulo ?? ""), source: opts.source === "whatsapp" ? ("whatsapp" as const) : ("app" as const), hoje: today };
     // o que a pessoa usou agora: não recebe a dica disso (nem agora), e o botão dá lugar a outra coisa
     const usos = usosDaMensagem(uso);
@@ -3149,12 +3179,147 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     return { ...r, reply, ...(r.whatsapp ? { whatsapp: `${r.whatsapp}\n\n${dica.linha}` } : {}), dica: faixa, ...(dica.botoes.length ? { botoes: dica.botoes } : {}) };
   }
   // o começo guiado: a resposta à pergunta de agora ("é isso mesmo", "250", "não quero guardar") e, depois, a próxima
-  const dada = digitada && !extratoColado ? respostaDoComeco(text, antes, today) : null;
+  const dada = digitada && !extratoColado && !lida ? respostaDoComeco(text, antes, today) : null;
   if (dada && "reply" in dada && dada.reler) await mutate((d) => { dada.grava?.(d); });
   const r = dada && "reply" in dada
     ? dada.reler ? await responder(text, { ...opts, releitura: dada.reply, rotulo: opts.rotulo ?? text }) : await direto(dada.reply, dada.grava)
-    : await responder(text, dada ? { ...opts, intents: dada.intents, rotulo: opts.rotulo ?? text } : opts);
-  return opts.semPergunta ? r : comPergunta(r, { source: opts.source, hoje: today, ...(escolheGuardar(antes.settings) ? {} : { jaFeita: perguntaDoComeco(antes, today)?.marca }) });
+    : lida ?? (dada ? await responder(text, { ...opts, intents: dada.intents, rotulo: opts.rotulo ?? text }) : await lerComOCerebro(text, opts));
+  return opts.semPergunta || r.pronta ? r : comPergunta(r, { source: opts.source, hoje: today, ...(escolheGuardar(antes.settings) ? {} : { jaFeita: perguntaDoComeco(antes, today)?.marca }) });
+}
+
+/**
+ * A leitura de quem entende, até o fim: as ações, o que ela pediu que o app já faz sozinho (comandos.ts) e a frase de
+ * gente antes da resposta. Sem ninguém para ler, volta `semCerebro` (só com `soCerebro`) ou a leitura do app.
+ */
+async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
+  const veio: Veio = {};
+  const r = await responder(text, { ...opts, veio });
+  if (r.semCerebro) return r;
+  if (!veio.comando) return comFala(r, veio.fala, opts);
+  const pedido: RunOpts = { ...opts, soCerebro: undefined, veio: undefined, semCerebro: "comando" };
+  if (!r.intents.length) return { ...(await comFala(await runTextJunto(veio.comando, { ...pedido, rotulo: opts.rotulo ?? text }), veio.fala, opts)), pronta: true };
+  // contou uma coisa e pediu outra: cada uma tem a sua resposta, e a frase que o app escolheu não aparece na conversa
+  const a = await comFala(r, veio.fala, opts);
+  const b = await runTextJunto(veio.comando, { ...pedido, prefixo: undefined, rotulo: veio.comando });
+  await mutate((d) => {
+    const i = d.conversa.map((m) => m.de === "voce" && m.texto === veio.comando!.slice(0, 2000)).lastIndexOf(true);
+    if (i >= 0 && i >= d.conversa.length - 3) d.conversa.splice(i, 1);
+  }).catch(() => {});
+  return { ...b, reply: `${a.reply}\n\n${b.reply}`, changed: a.changed || b.changed, headline: a.headline || b.headline, claude: true, intents: [...a.intents, ...b.intents], partes: [a, b], pronta: true };
+}
+
+/** A frase de gente ("Que alívio, carro parado custa caro.") antes da resposta do app: no texto, na legenda do cartão e na conversa. */
+async function comFala(r: RunResult, fala: string | undefined, opts: RunOpts): Promise<RunResult> {
+  if (!fala || !r.reply || fold(r.reply).includes(fold(fala))) return r;
+  const antes = opts.prefixo ? `${opts.prefixo}\n\n` : "";
+  const com = (t: string) => (antes && t.startsWith(antes) ? `${antes}${fala}\n\n${t.slice(antes.length)}` : `${fala}\n\n${t}`);
+  const reply = com(r.reply);
+  await mutate((d) => {
+    const ult = [...d.conversa].reverse().find((m) => m.de === "banqueiro");
+    if (ult && ult.texto === r.reply.slice(0, 3000)) ult.texto = reply.slice(0, 3000);
+  }).catch(() => null);
+  return {
+    ...r, reply,
+    ...(r.whatsapp ? { whatsapp: com(r.whatsapp) } : {}),
+    ...(r.coordenador ? { coordenador: { ...r.coordenador, legenda: com(r.coordenador.legenda) } } : {}),
+    ...(r.gastar ? { gastar: { ...r.gastar, legenda: com(r.gastar.legenda) } } : {}),
+    ...(r.resumo ? { resumo: { ...r.resumo, legenda: com(r.resumo.legenda) } } : {}),
+    ...(r.semana ? { semana: { ...r.semana, legenda: com(r.semana.legenda) } } : {}),
+  };
+}
+
+/** A última fala do app, há pouco, terminou numa pergunta: "25" ou "padaria 14" podem ser a resposta. */
+function perguntaNoAr(d: Doc, agora: Date): boolean {
+  const ult = d.conversa[d.conversa.length - 1];
+  return ult?.de === "banqueiro" && agora.getTime() - Date.parse(ult.at) < 2 * 3600_000 && /\?[\s*_.]*$/.test(ult.texto);
+}
+
+/** A lista que espera o "sim", se ainda vale e esta mensagem é resposta a ela ("sim", "tira o 2", "o uber foi 45"). */
+function daListaPendente(f: string, d: Doc): boolean {
+  const pend = d.listaPendente;
+  if (!pend?.intents.length || Date.now() - Date.parse(pend.em) >= 86400000) return false;
+  if (CONFIRMA.test(f) || CANCELA_LISTA.test(f) || f === "cancelar lista" || ACERTA_LINHA.test(f)) return true;
+  if (TIRA.test(f) && f.length <= 45) return /\d/.test(f) || linhasComNome(pend.intents, f).length > 0;
+  const nome = ACERTA_NOME.exec(f);
+  return Boolean(nome && linhasComNome(pend.intents, nome[1]).length === 1);
+}
+
+/**
+ * O que o app resolve sem ninguém ler: o toque num botão, a resposta exata ao que ele perguntou, o que não pode sair
+ * daqui (senha, chave Pix, boleto) e a anotação seca de uma coisa conhecida ("uber 25"), que sai na hora.
+ */
+function ficaAqui(text: string, d: Doc, opts: RunOpts, today: string): boolean {
+  if (opts.botao) return true;
+  const agora = opts.agora ?? new Date();
+  const f = fold(text).replace(/\s+/g, " ").trim();
+  const seco = f.replace(/[\s.!?]+$/, "");
+  if (!seco) return true;
+  if (d.conversa.slice(-8).some((m) => m.cartoes?.botoes?.some((b) => fold(b.texto).trim().replace(/[\s.!?]+$/, "") === seco))) return true;
+  if (/^(?:desfaz(?:er)?|resumo|meu resumo|ajuda|menu|ver tudo(?: que (?:voce|vc) faz)?|cancelar lista)$/.test(seco)) return true;
+  if (numeroQueNaoEDinheiro(text)?.esconder || pedidoDeChavePix(text) || lerBoleto(text, today)) return true;
+  if (explicacaoPedida(text) || lerMeuJeito(text) || (VIDEOS_NO_AR && pedidoDeVideo(text))) return true;
+  const pre = seco.length <= 60 ? parseMessage(text, today) : [];
+  if (seco.length <= 60) {
+    if (daListaPendente(f, d)) return true;
+    const vale = (o: { em: string } | undefined, h: number) => Boolean(o) && agora.getTime() - Date.parse(o!.em) < h * 3600_000;
+    if (vale(d.duvidasExtrato, 72) && f.length <= 40 && responderDuvidas(text, d.duvidasExtrato!.itens)) return true;
+    if (vale(d.revisaoExtrato, 72) && f.length <= 40 && responderRevisao(text, d.revisaoExtrato!)) return true;
+    if (respostaDoEsperado(text, d, today, agora) || fraseCompletada(text, d.esperando, d.conversa, agora) || precoDaCompra(text, d.esperando, d.conversa, agora)) return true;
+    if (respostaDoGrupo(text, d.separa, agora, (em) => d.conversa.some((m) => Date.parse(m.at) > Date.parse(em) + 15_000))) return true;
+    if (esperaASeparacao(d, agora) && NAO_SEPARA.test(seco.replace(/[.!,]+/g, ""))) return true;
+    if (mesesDoHistorico(d.historico).length && escolhaDosMeses(text, faltaEscolherMeses(d))) return true;
+    if (comecoAtivo(d, today) && respostaDoComeco(text, d, today)) return true;
+    if (vale(d.consultaPendente, 2) && completarPergunta(d.consultaPendente!.pergunta, d.consultaPendente!.falta, text)) return true;
+    // "em 5x", "e à vista?", logo depois do conselho de compra: a mesma conta, na hora
+    if (vale(d.ultimaCompra, 2) && d.conversa[d.conversa.length - 1]?.de === "banqueiro" && Date.parse(d.conversa[d.conversa.length - 1].at) <= Date.parse(d.ultimaCompra!.em) + 30_000 && continuaCompra(text, d.ultimaCompra!)) return true;
+  }
+  if (perguntaAntes(text, today)) return true;
+  // a anotação seca do que o app conhece sai na hora; com uma pergunta no ar, ela pode ser a resposta, e quem lê é o cérebro
+  if (perguntaNoAr(d, agora) || !mensagemSimples(text, pre)) return false;
+  const i = pre[0];
+  const igual = (nome: string) => fold(nome).trim() === fold(i.kind === "gasto" || i.kind === "pagar" ? i.descricao : "").trim();
+  if (i.kind === "gasto") return categorizarCom(i.descricao, d.regrasCategoria) !== "Outros" || d.bills.some((b) => igual(b.conta));
+  if (i.kind === "pagar") return Boolean(bestMatch(i.descricao, d.recurring, (r) => r.conta)) || d.bills.some((b) => igual(b.conta));
+  // cumprimento, pergunta e pedido de ajuda são conversa: quem responde é ele
+  return false;
+}
+
+/** O que ficou em aberto e ela ainda não respondeu: em texto, para quem lê, e o que pode ser respondido (comandos.ts). */
+function oQueEspera(d: Doc, today: string, agora: Date): { texto: string; contextos: Contexto[] } {
+  const l: string[] = [], contextos: Contexto[] = [];
+  const vale = (em: string | undefined, h: number) => em != null && agora.getTime() - Date.parse(em) < h * 3600_000;
+  const pend = d.listaPendente;
+  if (pend?.intents.length && vale(pend.em, 24)) {
+    contextos.push("lista");
+    l.push(`Uma lista para conferir antes de gravar:\n${pend.intents.slice(0, 40).map((i, n) => `${n + 1}. ${linhaDaLista(i, today)}`).join("\n")}`);
+  }
+  if (d.duvidasExtrato?.itens.length && vale(d.duvidasExtrato.em, 72)) {
+    contextos.push("duvidas");
+    l.push(`Gastos do extrato com o mesmo valor de um já anotado (é o mesmo ou é outro?):\n${d.duvidasExtrato.itens.slice(0, 15).map((i) => `${i.n}. ${i.descricao}, ${money(i.valor)}, parecido com ${i.anotado}`).join("\n")}`);
+  }
+  if (d.revisaoExtrato?.itens.length && vale(d.revisaoExtrato.em, 72)) {
+    contextos.push("revisao");
+    l.push(`O que o extrato mostrou que se repete todo mês (está certo?):\n${d.revisaoExtrato.itens.slice(0, 25).map((i) => `${i.n}. ${i.texto}`).join("\n")}`);
+  }
+  const e = d.esperando;
+  if (e && vale(e.em, 20) && !d.conversa.some((m) => m.de === "voce" && Date.parse(m.at) > Date.parse(e.em) + 15_000)) {
+    if (e.sim) { contextos.push("sim"); l.push(`O "sim" dela para: ${e.sim}.`); }
+    else if (e.separa) l.push("Como ela separa o dinheiro dela, com as palavras dela.");
+    else if (e.compra) l.push(`Quanto custa: ${e.nome}.`);
+    else if (e.nome) l.push(`${e.entrada ? "Quanto entrou" : "Quanto foi"}: ${e.nome}.`);
+  }
+  const compra = d.ultimaCompra;
+  if (compra && vale(compra.em, 72)) {
+    contextos.push("compra");
+    l.push(`A última compra de que falaram: ${compra.descricao || "uma compra"} de ${money(compra.preco)}${compra.vezes && compra.vezes > 1 ? ` em ${compra.vezes}x` : ""}. Ela ainda não disse se comprou.`);
+  }
+  const ult = [...d.actions].reverse().find((a) => !a.undone && a.undo?.length);
+  if (ult && agora.getTime() - Date.parse(ult.createdAt) < 30 * 60_000) { contextos.push("ultimo"); l.push(`Acabou de anotar: ${ult.summary}.`); }
+  if (comecoAtivo(d, today)) {
+    const q = perguntaDoComeco(d, today);
+    if (q) l.push(`Ela acabou de chegar, e o aplicativo está perguntando: "${q.texto.replace(/\s+/g, " ").slice(0, 260)}". Ele repete essa pergunta logo depois da sua resposta: não a repita nem faça outra.`);
+  }
+  return { texto: l.join("\n"), contextos };
 }
 
 /** O gasto que ela acabou de anotar (e talvez corrigir), refeito com o que contou agora: o cartão, as vezes, o Pix, o lugar. */
@@ -3221,7 +3386,7 @@ function nomeDoOutroGanho(incomes: MonthView["incomes"], nome: string, valor: nu
 }
 
 /** Há quem leia a mensagem (a chave está ligada e o teto não acabou)? */
-async function temCerebro(d: Doc, today: string): Promise<boolean> {
+export async function temCerebro(d: Doc, today: string): Promise<boolean> {
   const id = await usuarioAtual(), admin = id === ADMIN;
   const ai = aiState(admin ? d : await readDocDe(ADMIN), today, admin ? undefined : { id, anexo: false, chegouEm: d.settings.comecoEm });
   return Boolean(ai.ligado && ai.key);
@@ -3313,7 +3478,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // lista grande esperando a conferência: "sim" grava, "tira o 2" tira; outra mensagem deixa a lista de lado
   const pend = doc.listaPendente;
   let notaDaLista = "";
-  if (!opts.anexo && !opts.intents && !extratoColado && pend?.intents.length) {
+  const oDaLista = (n: number) => (n === 1 ? "O lançamento de antes" : `A lista de antes (${n} lançamentos)`);
+  const aListaEspera = (n: number) => `${oDaLista(n)} continua esperando: responda *sim* para gravar ou *cancela* para deixar para lá.`;
+  const aListaSaiu = (n: number) => `${oDaLista(n)} não foi ${n === 1 ? "gravado" : "gravada"}. Se era para gravar, mande de novo.`;
+  // (com o cérebro lendo, o que acontece com a lista se decide depois de saber o que ela quis)
+  if (!opts.anexo && !opts.intents && !opts.soCerebro && !extratoColado && pend?.intents.length) {
     const f = fold(text).replace(/\s+/g, " ").trim();
     const valendo = Date.now() - Date.parse(pend.em) < 86400000;
     let tirar = valendo && TIRA.test(f) ? [...f.matchAll(/\b(\d{1,2})\b/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= pend.intents.length) : [];
@@ -3366,13 +3535,12 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     }
     const lido = parseMessage(text, today);
     const n = pend.intents.length;
-    const daLista = n === 1 ? "O lançamento de antes" : `A lista de antes (${n} lançamentos)`;
     if (valendo && lido.every((i) => SO_PERGUNTA.has(i.kind) || (i.kind === "contaStatus" && i.tipo === "pergunta"))) {
       // só uma pergunta no meio: responde e a lista continua esperando
-      notaDaLista = `${daLista} continua esperando: responda *sim* para gravar ou *cancela* para deixar para lá.`;
+      notaDaLista = aListaEspera(n);
     } else {
       // mandou outra coisa: a lista fica sem gravar, e a pessoa fica sabendo
-      if (valendo) notaDaLista = `${daLista} não foi ${n === 1 ? "gravado" : "gravada"}. Se era para gravar, mande de novo.`;
+      if (valendo) notaDaLista = aListaSaiu(n);
       await mutate((d) => {
         d.listaPendente = undefined;
       });
@@ -3383,7 +3551,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // dúvidas do extrato (mesmo valor de algo anotado, outro nome): "é o mesmo", "lança" ou "lança o 2"
   const duv = doc.duvidasExtrato;
-  if (!opts.anexo && !opts.intents && !extratoColado && duv?.itens.length && Date.now() - Date.parse(duv.em) < 3 * 86400000) {
+  if (!opts.anexo && !opts.intents && !opts.soCerebro && !extratoColado && duv?.itens.length && Date.now() - Date.parse(duv.em) < 3 * 86400000) {
     const resp = responderDuvidas(text, duv.itens);
     if (resp) {
       const r = await mutate((d) => {
@@ -3412,7 +3580,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     }
   }
   const rev = doc.revisaoExtrato;
-  if (!opts.anexo && !opts.intents && !extratoColado && rev?.itens.length && Date.now() - Date.parse(rev.em) < 3 * 86400000) {
+  if (!opts.anexo && !opts.intents && !opts.soCerebro && !extratoColado && rev?.itens.length && Date.now() - Date.parse(rev.em) < 3 * 86400000) {
     const resp = responderRevisao(text, rev);
     if (resp) {
       const r = await mutate((d) => {
@@ -3642,7 +3810,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // quem pensa: o modelo da configuração; se ele falhar (ocupado, demorou, recusou), o leve responde no lugar dele, para
   // a pessoa nunca ficar sem resposta. Passou do teto do mês, é direto o leve. Foto e PDF têm a reserva deles (ai.ts)
-  const cerebros = !ai.ligado || !ai.key ? [] : opts.anexo || ai.leve ? [ai.model] : [...new Set([ai.model, MODELO_LEVE])];
+  const cerebros = !ai.ligado || !ai.key || opts.semCerebro ? [] : opts.anexo || ai.leve ? [ai.model] : [...new Set([ai.model, MODELO_LEVE])];
+  const agoraDela = opts.agora ?? new Date();
+  const quadro = opts.anexo || intents || !cerebros.length ? "" : quadroDaPessoa(doc, ds0, c0, today);
+  const falas = opts.anexo || !cerebros.length ? [] : conversaRecente(doc.conversa, agoraDela);
+  const espera = opts.anexo || !cerebros.length ? null : oQueEspera(doc, today, agoraDela);
   for (const [vez, model] of cerebros.entries()) {
     if (intents) break;
     try {
@@ -3655,13 +3827,14 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           clt,
           anotados: anotadosParaIa(c0, cur0, doc),
           categorias: todasCategorias(doc.categoriasProprias),
-          ...(opts.anexo ? {} : { quadro: quadroDaPessoa(doc, ds0, c0, today), conversa: conversaRecente(doc.conversa, opts.agora ?? new Date()) }),
+          ...(opts.anexo ? {} : { quadro, conversa: falas, ...(espera?.texto ? { esperando: espera.texto, contextos: espera.contextos } : {}) }),
           agenda: proximosCompromissos(doc, today, 120).slice(0, 20).map((x) => `${x.titulo} (${x.data.slice(8, 10)}/${x.data.slice(5, 7)}${x.hora ? ` ${x.hora}` : ""})`),
         },
         { apiKey: ai.key as string, model, anexo: opts.anexo, ...(vez ? { rapido: true } : {}), ...(opts.anexo ? { pessoa: await nomeDeQuemUsa().catch(() => undefined), ...(rendaDita ? { renda: rendaDita } : {}) } : {}) },
       );
       intents = estornoComoEntrada(r.intents, pre);
-      if (!opts.anexo && text.length < 1500) intents = semInventar(intents, text, { quadro: quadroDaPessoa(doc, ds0, c0, today), conversa: conversaRecente(doc.conversa, opts.agora ?? new Date()).map((m) => m.texto).join("\n") });
+      if (!opts.anexo && text.length < 1500) intents = semInventar(intents, text, { quadro, conversa: conversaParaConferir(falas) });
+      if (opts.veio) { opts.veio.comando = r.comando; opts.veio.fala = r.fala; }
       viaClaude = true;
       await recordUsage(r.costUsd, today, Boolean(opts.anexo), r.registro);
       await claudeRespondeu();
@@ -3683,7 +3856,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       break;
     }
   }
-  if (opts.soCerebro && !intents) return { reply: "", changed: false, headline: "", intents: [], claude: false, semCerebro: true };
+  // ninguém respondeu, ou quem respondeu não entendeu nem perguntou: a leitura do app assume
+  const naoLeu = !intents || (viaClaude && !opts.veio?.comando && intents.length > 0 && intents.every((i) => i.kind === "desconhecido" && i.texto === text));
+  if (opts.soCerebro && naoLeu) return { reply: "", changed: false, headline: "", intents: [], claude: false, semCerebro: true };
+  // só o que o app faz sozinho: quem pediu a leitura manda fazer
+  if (viaClaude && opts.veio?.comando && !intents?.length) return { reply: "", changed: false, headline: "", intents: [], claude: true };
+  if (opts.soCerebro && pend?.intents.length && intents) {
+    const valendo = Date.now() - Date.parse(pend.em) < 86400000;
+    const soFalou = intents.every((i) => SO_PERGUNTA.has(i.kind) || ["conversa", "retorno", "fontes", "separar", "jeito", "desconhecido"].includes(i.kind) || (i.kind === "contaStatus" && i.tipo === "pergunta"));
+    if (valendo) notaDaLista = soFalou ? aListaEspera(pend.intents.length) : aListaSaiu(pend.intents.length);
+    if (!valendo || !soFalou) await mutate((d) => { d.listaPendente = undefined; });
+  }
   // "tô de olho num videogame, 3.500": quem lê entendeu a compra; a conta (à vista, em quantas vezes, em que dia) é do
   // coordenador, com o que entra e o que sai de cada data
   const compra = viaClaude && !opts.anexo ? intents?.find((i) => i.kind === "possoGastar") : undefined;

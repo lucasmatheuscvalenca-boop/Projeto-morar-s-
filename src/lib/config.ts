@@ -73,15 +73,18 @@ export interface AiState {
   leve?: boolean;
 }
 
-/** Teto do Claude por pessoa, por mês, quando o administrador não escolheu outro (US$). */
-export const TETO_PESSOA_PADRAO = 1;
+/**
+ * Teto do Claude por pessoa, por mês, quando o administrador não escolheu outro (US$). Ele lê todas as mensagens, e não só
+ * as difíceis: US$ 5 são umas 200 conversas no mês. O limite geral do app (US$ 50) não muda.
+ */
+export const TETO_PESSOA_PADRAO = 5;
 /**
  * Fotos, PDFs e extratos só o Claude lê, e quem chega manda tudo de uma vez (3 extratos e as faturas do cartão, uns
- * US$ 0,10 a 0,30 cada um): eles têm uma conta à parte, até 4 vezes o teto. O que eles gastam não tira as mensagens.
+ * US$ 0,10 a 0,30 cada um): eles têm uma conta à parte, de US$ 4 com o teto padrão. O que eles gastam não tira as mensagens.
  */
-export const FOLGA_DO_ANEXO = 4;
-/** Quem acabou de chegar pode mandar o ano inteiro de extratos (cerca de US$ 1 por banco): nos primeiros 45 dias, a folga é maior. */
-export const FOLGA_DE_QUEM_CHEGA = 10;
+export const FOLGA_DO_ANEXO = 0.8;
+/** Quem acabou de chegar pode mandar o ano inteiro de extratos (cerca de US$ 1 por banco): nos primeiros 45 dias, a folga é maior (US$ 10 com o teto padrão). */
+export const FOLGA_DE_QUEM_CHEGA = 2;
 const CHEGOU_AGORA = 45;
 
 /** O modelo que responde as mensagens quando o principal falha ou quando a pessoa passou do teto do mês. */
@@ -102,7 +105,9 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo
   const key = process.env.ANTHROPIC_API_KEY || decrypt(d.secrets.anthropic);
   const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[monthKeyOf(today)] ?? 0 : d.aiUsage.totalUsd;
   const teto = tetoPorPessoa(d) * (!pessoa?.anexo ? 1 : pessoa.chegouEm && Date.parse(today) - Date.parse(pessoa.chegouEm) <= CHEGOU_AGORA * 86_400_000 ? FOLGA_DE_QUEM_CHEGA : FOLGA_DO_ANEXO);
-  const usado = pessoa ? usoDaPessoa(d, pessoa.id, today) - (pessoa.anexo ? 0 : usoEmAnexos(d, pessoa.id, today)) : 0;
+  // duas contas separadas: conversar muito não impede de mandar um extrato, e o extrato não tira as mensagens
+  const emAnexos = pessoa ? usoEmAnexos(d, pessoa.id, today) : 0;
+  const usado = !pessoa ? 0 : pessoa.anexo ? emAnexos : usoDaPessoa(d, pessoa.id, today) - emAnexos;
   // passou do teto numa mensagem: quem responde é o modelo leve (dezenas de vezes mais barato), até um quarto a mais. Assim
   // ninguém volta a ser mal entendido no fim do mês, e o gasto continua com limite
   const leve = Boolean(pessoa) && !pessoa?.anexo && teto > 0 && usado >= teto && usado < teto * FOLGA_DO_LEVE;
@@ -113,12 +118,15 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo
 
 const LIMITE_DE_50 = "2026-12-limite-claude-50";
 const LIMITE_POR_MES = "2026-12-limite-claude-por-mes";
-export const faltaAcertarLimite = (d: Pick<Doc, "migracoes">): boolean => [LIMITE_DE_50, LIMITE_POR_MES].some((m) => !d.migracoes?.includes(m));
+const TETO_DE_5 = "2026-12-teto-pessoa-5";
+export const faltaAcertarLimite = (d: Pick<Doc, "migracoes">): boolean => [LIMITE_DE_50, LIMITE_POR_MES, TETO_DE_5].some((m) => !d.migracoes?.includes(m));
 /** Uma vez só cada: o limite geral do Claude sobe para US$ 50 (nunca abaixa um maior) e passa a recomeçar todo mês. O Lucas aprovou os dois em 24/12. */
 export function acertarLimite(d: Pick<Doc, "ai" | "migracoes">): void {
   const uma = (nome: string, fn: () => void) => { if (!d.migracoes?.includes(nome)) { (d.migracoes ??= []).push(nome); fn(); } };
   uma(LIMITE_DE_50, () => { if (d.ai.limitUsd > 0 && d.ai.limitUsd < 50) d.ai.limitUsd = 50; });
   uma(LIMITE_POR_MES, () => { d.ai.periodo = "mensal"; });
+  // o Claude passou a ler todas as mensagens (pedido do Lucas em 26/12): o teto de cada pessoa sobe de US$ 1 para US$ 5
+  uma(TETO_DE_5, () => { if (d.ai.tetoPessoaUsd && d.ai.tetoPessoaUsd < 5) d.ai.tetoPessoaUsd = 5; });
 }
 
 /** O endereço do app (para links nas respostas): o domínio de produção na Vercel, ou o de sempre. */

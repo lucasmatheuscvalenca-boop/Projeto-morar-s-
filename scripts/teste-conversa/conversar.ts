@@ -2,6 +2,7 @@
 // que mudou nos dados. Ver scripts/teste-conversa/LEIAME.md.
 //   npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/conversar.ts "gastei 32 no almoço" "e ontem?" --seguida
 //   … --frases scripts/teste-conversa/frases.txt --perfil comissao --cerebro /tmp/cerebro --saida /tmp/saida.txt
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -24,29 +25,108 @@ process.env.AUTH_SECRET = "teste";
 process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
 for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "KV_REST_API_TOKEN", "DADOS_INICIAIS"]) delete process.env[k];
 
-// o Claude de mentira: guarda o pedido em --cerebro e devolve a resposta que estiver lá (<n>-resposta.json); sem ela, falha,
-// e aparece o que o app responde sozinho
+// o Claude de mentira: guarda cada pedido em --cerebro (<n>-pedido.txt e <n>-formato.json; se a mesma frase fizer outro
+// pedido, <n>b, <n>c…) e devolve a resposta que estiver lá (<n>-resposta.json). Sem ela, falha, e aparece o que o app
+// responde sozinho
+const num = (n: number) => String(n).padStart(3, "0");
+const naPasta = (nome: string) => path.join(CEREBRO!, nome);
+interface Chamada { nome: string; texto: string; status: "respondeu" | "sem resposta" | "recusada"; motivo?: string; escrita?: string }
 let vez = 0;
-let pediu = "";
-if (CEREBRO) fs.mkdirSync(CEREBRO, { recursive: true });
+let chamadas: Chamada[] = [];
+/** na conversa seguida, um pedido sem resposta muda todos os que vêm depois: só ele fica gravado */
+let esperando = "";
+/** as respostas que estavam na pasta e eram de outra frase, guardadas com outro nome */
+const trocadas = new Set<string>();
+
+/** O que está fora do formato pedido (o pedaço de JSON Schema que a API usa), ou null se está certo. */
+function foraDoFormato(v: any, f: any, onde = ""): string | null {
+  const em = onde ? ` em "${onde}"` : "";
+  if (!f || typeof f !== "object") return null;
+  if (f.anyOf) return f.anyOf.some((x: any) => !foraDoFormato(v, x, onde)) ? null : `valor que não serve${em}: ${JSON.stringify(v)}`;
+  if (f.enum) return f.enum.includes(v) ? null : `valor que não serve${em}: ${JSON.stringify(v)}`;
+  if ("const" in f) return f.const === v ? null : `valor que não serve${em}: ${JSON.stringify(v)}`;
+  const tipo = v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
+  const tipos: string[] = [f.type ?? []].flat();
+  if (tipos.length && !tipos.includes(tipo) && !(tipos.includes("integer") && Number.isInteger(v))) return `tipo errado${em}: veio ${tipo}, era ${tipos.join(" ou ")}`;
+  if (tipo === "array") { for (const [i, x] of v.entries()) { const e = foraDoFormato(x, f.items, `${onde}[${i}]`); if (e) return e; } return null; }
+  if (tipo !== "object") return null;
+  for (const k of f.required ?? []) if (!(k in v)) return `falta o campo "${k}"${em}`;
+  for (const [k, x] of Object.entries(v)) {
+    if (!f.properties?.[k]) { if (f.additionalProperties === false) return `campo que não existe${em}: "${k}"`; continue; }
+    const e = foraDoFormato(x, f.properties[k], onde ? `${onde}.${k}` : k);
+    if (e) return e;
+  }
+  return null;
+}
+
+if (CEREBRO) {
+  fs.mkdirSync(CEREBRO, { recursive: true });
+  const daVolta = fs.readdirSync(CEREBRO);
+  // os pedidos da rodada passada saem: fica só o que esta rodada pediu
+  for (const a of daVolta) if (/^\d{3}[b-z]?-(pedido\.txt|formato\.json)$/.test(a)) fs.rmSync(naPasta(a));
+  // de qual frase é cada resposta; na conversa seguida, também o que foi dito e respondido antes dela
+  const registro = naPasta("frases.json");
+  const antes: Record<string, string> = fs.existsSync(registro) ? JSON.parse(fs.readFileSync(registro, "utf8")) : {};
+  let conversa = "";
+  for (const [i, frase] of frases.entries()) {
+    const n = num(i + 1);
+    const chave = `${frase} | ${createHash("sha256").update(JSON.stringify([frase, PERFIL, HOJE, SEGUIDA, conversa])).digest("hex").slice(0, 16)}`;
+    const dela = daVolta.filter((a) => new RegExp(`^${n}[b-z]?-resposta\\.json$`).test(a)).sort();
+    if (antes[n] && antes[n] !== chave) for (const a of dela.splice(0)) { fs.renameSync(naPasta(a), naPasta(a.replace(".json", ".velha.json"))); trocadas.add(n); }
+    antes[n] = chave;
+    if (SEGUIDA) conversa += JSON.stringify([frase, ...dela.map((a) => fs.readFileSync(naPasta(a), "utf8"))]);
+  }
+  fs.writeFileSync(registro, JSON.stringify(antes, null, 1));
+}
+
+function atender(b: any): Chamada {
+  const sistema = Array.isArray(b.system) ? b.system.map((x: { text: string }) => x.text).join("\n\n") : String(b.system);
+  const msg = b.messages.map((m: { content: unknown }) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n");
+  const texto = `${sistema}\n\n=== MENSAGEM ===\n${msg}\n`;
+  // o mesmo pedido de novo (o outro modelo tentando) recebe a mesma resposta; depois de uma falha, o resto é só a reserva
+  const igual = chamadas.find((c) => c.texto === texto) ?? chamadas.find((c) => c.status !== "respondeu");
+  if (igual) return igual;
+  const nome = num(vez) + (chamadas.length ? String.fromCharCode(97 + chamadas.length) : "");
+  const c: Chamada = { nome, texto, status: "sem resposta" };
+  chamadas.push(c);
+  if (!CEREBRO) return c;
+  if (esperando) { c.motivo = `falta responder ${esperando} antes`; return c; }
+  const formato = b.output_config?.format ?? null;
+  fs.writeFileSync(naPasta(`${nome}-pedido.txt`), texto);
+  for (const a of [`${nome}-formato.json`, "formato.json"]) fs.writeFileSync(naPasta(a), JSON.stringify(formato, null, 1));
+  const arq = naPasta(`${nome}-resposta.json`);
+  if (fs.existsSync(arq)) {
+    c.escrita = fs.readFileSync(arq, "utf8");
+    try { c.motivo = foraDoFormato(JSON.parse(c.escrita), formato?.schema) ?? undefined; } catch { c.motivo = "não é um JSON"; }
+    c.status = c.motivo ? "recusada" : "respondeu";
+  } else if (trocadas.has(num(vez))) c.motivo = "a que estava na pasta era de outra frase ou de outra conversa, e virou .velha.json";
+  if (SEGUIDA && c.status !== "respondeu") esperando = nome;
+  return c;
+}
+
 globalThis.fetch = (async (u: unknown, init?: { body?: unknown }) => {
   const url = typeof u === "string" ? u : String((u as { url?: string }).url ?? u);
   if (!url.includes("api.anthropic.com")) throw new Error("sem internet neste teste");
-  const n = String(vez).padStart(3, "0");
   const b = JSON.parse(String(init?.body ?? "{}"));
-  if (!pediu) {
-    pediu = b.model;
-    if (CEREBRO) {
-      const sistema = Array.isArray(b.system) ? b.system.map((x: { text: string }) => x.text).join("\n\n") : String(b.system);
-      const msg = b.messages.map((m: { content: unknown }) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n");
-      fs.writeFileSync(path.join(CEREBRO, `${n}-pedido.txt`), `${sistema}\n\n=== MENSAGEM ===\n${msg}\n`);
-      fs.writeFileSync(path.join(CEREBRO, "formato.json"), JSON.stringify(b.output_config?.format ?? null, null, 1));
-    }
-  }
-  const r = CEREBRO ? path.join(CEREBRO, `${n}-resposta.json`) : "";
-  if (r && fs.existsSync(r)) return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: b.model, content: [{ type: "text", text: fs.readFileSync(r, "utf8") }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }), { headers: { "content-type": "application/json" } });
+  const c = atender(b);
+  if (c.status === "respondeu") return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: b.model, content: [{ type: "text", text: c.escrita }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }), { headers: { "content-type": "application/json" } });
   return new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "sem cérebro neste teste" } }), { status: 400, headers: { "content-type": "application/json", "x-should-retry": "false" } });
 }) as typeof fetch;
+
+const soLetras = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** O que aconteceu com cada pedido da frase, e se o texto que o cérebro escreveu chegou à pessoa. */
+function comoFoi(recebeu?: string): string {
+  if (!chamadas.length) return "o app leu sozinho";
+  return chamadas.map((c, i) => {
+    let extra = c.motivo ? `, ${c.motivo}` : "";
+    // se ele teve que refazer, o que vale é o último texto
+    if (c.status === "respondeu" && recebeu !== undefined && i === chamadas.length - 1) {
+      const dita = JSON.parse(c.escrita!)?.resposta;
+      if (typeof dita === "string" && soLetras(dita) && !soLetras(recebeu).includes(soLetras(dita))) extra = ", mas o texto dele não saiu igual: o app trocou";
+    }
+    return `${chamadas.length > 1 ? `${c.nome} ` : ""}${c.status}${extra}`;
+  }).join("; ");
+}
 
 type D = Record<string, any>;
 const ganho = (month: string, descricao: string, tipo: string, valor: number, dia: number, status = "Recebido") => ({ month, descricao, tipo, valorSistema: null, ganhoManual: valor, status, valorRecebido: null, obs: null, dia });
@@ -104,10 +184,11 @@ async function main() {
   const { runText } = await import("../../src/lib/commands");
   await mutateDe(ADMIN, (d: D) => { d.ai.limitUsd = 999; d.ai.tetoPessoaUsd = 0; });
   const out: string[] = [];
+  const placar: string[] = [];
   let id = "";
   for (const f of frases) {
     vez++;
-    pediu = "";
+    chamadas = [];
     if (!id || !SEGUIDA) {
       const r = await criarUsuario(`Pessoa ${vez}`, `cliente${vez}x`, `senha-cliente-${vez}-123`);
       id = r.usuario!.id;
@@ -125,11 +206,13 @@ async function main() {
         tipo = r.intents.map((i: D) => i.kind).join("+") || (r.coordenador ? "coordenador" : r.consultor ? "consultor" : "resposta pronta");
         botoes = (r.botoes ?? []).map((b: D) => `[${b.titulo}]`).join(" ");
       } catch (e) { resp = `ERRO: ${(e as Error).stack}`; }
-      out.push(`#${String(vez).padStart(3, "0")} ${pediu ? "(foi ao cérebro)" : "(o app leu sozinho)"} ${tipo}\n👤 ${f}\n🏦 ${resp.replace(/\u00a0/g, " ")}${botoes ? `\n   ${botoes}` : ""}\n   mudou: ${mudou(antes, await readDoc())}\n`);
+      // só o andamento, sem o que o app respondeu: quem faz o papel do cérebro lê isto e não a saída
+      placar.push(`${num(vez)} ${comoFoi()}`);
+      out.push(`#${String(vez).padStart(3, "0")} (${chamadas.length ? `foi ao cérebro${CEREBRO ? `: ${comoFoi(resp)}` : ""}` : "o app leu sozinho"}) ${tipo}\n👤 ${f}\n🏦 ${resp.replace(/\u00a0/g, " ")}${botoes ? `\n   ${botoes}` : ""}\n   mudou: ${mudou(antes, await readDoc())}\n`);
     });
   }
   console.error = erro; console.warn = aviso;
-  if (SAIDA) { fs.writeFileSync(SAIDA, out.join("\n")); console.log(`${out.length} frases em ${SAIDA}`); } else console.log(out.join("\n"));
+  if (SAIDA) { fs.writeFileSync(SAIDA, out.join("\n")); console.log(`${out.length} frases em ${SAIDA}`); if (CEREBRO) console.log(placar.join("\n")); } else console.log(out.join("\n"));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

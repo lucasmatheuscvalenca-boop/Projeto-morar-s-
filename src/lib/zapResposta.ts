@@ -2,7 +2,7 @@
 // as boas-vindas e o menu de ajuda. Se a imagem ou os botões falharem, vai o texto de sempre.
 import { avisoDeVencimento } from "./acesso";
 import { urlDoApp, type WaEffective } from "./config";
-import type { RunResult } from "./commands";
+import { temCerebro, type RunResult } from "./commands";
 import { cartaoPng, consultorPng, coordenadorPng, explicaPng, gastarPng, resumoPng, retratoPng, ritmoPng, semanaPng, semValoresPng } from "./cartaoZap";
 import type { BotaoConversa } from "./cartaoConversa";
 import { legendaExplica } from "./descobrir";
@@ -152,7 +152,8 @@ async function mandarVideoCurto(cfg: WaEffective, to: string, id: string, texto:
 
 /** A resposta de uma mensagem, e depois dela o vídeo curto do assunto usado pela primeira vez. */
 export async function mandarResposta(cfg: WaEffective, to: string, r: RunResult): Promise<void> {
-  await mandarSemPergunta(cfg, to, r);
+  // duas coisas numa mensagem só ("paguei a luz e me mostra o mês"): cada uma com a resposta e o cartão dela
+  for (const parte of r.partes ?? [r]) await mandarSemPergunta(cfg, to, parte);
   // começo guiado: a próxima pergunta vai por último, com os botões dela
   if (r.pergunta) await mandarPergunta(cfg, to, r.pergunta);
 }
@@ -328,6 +329,8 @@ export async function responderConversa(cfg: WaEffective, to: string, text: stri
   if (!primeiro) {
     // nos outros oi: uma linha; no começo guiado, a pergunta que falta responder
     if (pergunta) await mandarPergunta(cfg, to, { ...pergunta, texto: `${saudacao(nome)}\n\n${pergunta.texto}` });
+    // quem conversa responde como gente, sabendo o que já foi falado; sem ele, a linha com os botões
+    else if (await temCerebro(doc, hoje)) return false;
     else if (!(await sendButtons(cfg, to, textoOi(nome), BOTOES_OI))) await sendText(cfg, to, textoOi(nome));
     return true;
   }

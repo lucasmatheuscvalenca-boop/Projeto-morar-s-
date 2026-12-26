@@ -1,5 +1,5 @@
 // Anotações feitas sem internet: cada uma tem um número, e o mesmo número nunca entra duas vezes.
-import { mutate } from "./store";
+import { mutate, reservar, soltar, usuarioAtual } from "./store";
 
 const GUARDAR = 300;
 
@@ -25,4 +25,27 @@ export async function umaVezSo(id: string, fn: () => Promise<unknown>): Promise<
     throw e;
   }
   return true;
+}
+
+/** Quanto uma mensagem pode levar para ser lida e respondida, e quanto a seguinte espera por ela. */
+const VEZ_MS = 90_000;
+const ESPERA_MS = 75_000;
+
+/**
+ * Uma mensagem de cada vez para cada pessoa: quem manda "vou comprar uma tv" e, logo em seguida, "3500", tem a segunda
+ * lida depois da resposta da primeira, já sabendo do que se trata. Se a primeira demorar demais, ou se a reserva falhar,
+ * a segunda segue mesmo assim: esperar nunca vira mensagem sem resposta.
+ */
+export async function naVez<T>(fn: () => Promise<T>, espera = ESPERA_MS): Promise<T> {
+  const nome = await usuarioAtual();
+  const ate = Date.now() + espera;
+  let senha: string | null = null;
+  try {
+    while (!(senha = await reservar(nome, VEZ_MS)) && Date.now() < ate) await new Promise((ok) => setTimeout(ok, 600));
+  } catch { /* sem a reserva, segue */ }
+  try {
+    return await fn();
+  } finally {
+    if (senha) await soltar(nome, senha).catch(() => {});
+  }
 }

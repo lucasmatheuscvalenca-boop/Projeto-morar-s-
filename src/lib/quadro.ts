@@ -4,7 +4,7 @@
 import { separacaoEmLinha } from "./separar";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
 import { mesesDoPlano } from "./consultorDados";
-import { addDays, addMonths, monthKeyOf, monthName, weekday } from "./dates";
+import { addDays, addMonths, diaLocal, hourIn, monthKeyOf, monthName, weekday } from "./dates";
 import { diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
 import type { Computed, Dataset } from "./finance";
 import { focoEmFrase } from "./focoNumeros";
@@ -37,7 +37,7 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const entra = movs.filter((m) => m.valor > 0 || m.semValor).slice(0, 6);
   const todasSaidas = movs.filter((m) => m.valor < 0);
   const sai = todasSaidas.slice(0, 10), resto = todasSaidas.slice(10);
-  if (entra.length) l.push(`Vai entrar: ${entra.map((m) => `${ddmm(m.data)} ${cortar(m.nome, 30)} ${m.semValor ? "(não se sabe quanto)" : `${money(m.valor)}${m.varia ? " (valor que varia: esta é a previsão pelos meses fracos)" : ""}`}`).join("; ")}.`);
+  if (entra.length) l.push(`Vai entrar: ${entra.map((m) => `${ddmm(m.data)} ${cortar(m.nome, 30)} ${m.semValor ? "(não se sabe quanto)" : `${money(m.valor)}${m.varia ? " (valor que varia: esta é a previsão pelos meses fracos, e ainda não está no livre)" : m.data.startsWith(atual) ? " (já contado no livre)" : ""}`}`).join("; ")}.`);
   if (sai.length) l.push(`Vai sair: ${sai.map((m) => `${m.atrasada ? `atrasada desde ${ddmm(m.atrasada)}:` : ddmm(m.data)} ${cortar(m.nome, 30)} ${money(-m.valor)}`).join("; ")}${resto.length ? `; e mais ${resto.length} ${resto.length === 1 ? "conta" : "contas"}, somando ${money(r2(-resto.reduce((a, m) => a + m.valor, 0)))}` : ""}. Tudo isso já está descontado do livre.`);
   const doMes = todasSaidas.filter((m) => m.data.startsWith(atual));
   if (doMes.length) l.push(`Ainda falta pagar neste mês: ${money(r2(-doMes.reduce((a, m) => a + m.valor, 0)))} (${doMes.length} ${doMes.length === 1 ? "conta" : "contas"}).`);
@@ -72,15 +72,33 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   return l.join("\n").slice(0, 3500);
 }
 
-/** As últimas falas (até 3 horas atrás), curtas: "e se for 2 mil?" só faz sentido com elas. */
-export function conversaRecente(conversa: Pick<MensagemConversa, "de" | "texto" | "at">[], agora: Date): { de: "ela" | "voce"; texto: string }[] {
-  const desde = agora.getTime() - 3 * 3600_000;
+/** Uma fala de antes. `quando` só vem nas que já esfriaram (mais de 3 horas): servem de memória, e os números delas podem ter mudado. */
+export interface Fala { de: "ela" | "voce"; texto: string; quando?: string }
+const AGORA_HA_POUCO = 3 * 3600_000, MEMORIA = 48 * 3600_000, MAX_FALAS = 16;
+
+/** "hoje às 9h", "ontem às 21h", "quinta às 18h". */
+function quandoFoi(em: Date, agora: Date): string {
+  const dia = diaLocal(em.toISOString()), hoje = diaLocal(agora.toISOString());
+  return `${dia === hoje ? "hoje" : dia === addDays(hoje, -1) ? "ontem" : DIAS[weekday(dia)]} às ${hourIn(em)}h`;
+}
+
+/**
+ * A conversa de antes, dos dois últimos dias: "e se for 2 mil?" só faz sentido com a fala de há pouco, e "deu certo aquilo
+ * de ontem" com a de ontem. As mais velhas vão mais curtas e com o dia.
+ */
+export function conversaRecente(conversa: Pick<MensagemConversa, "de" | "texto" | "at">[], agora: Date): Fala[] {
   return conversa
-    .filter((m) => Date.parse(m.at) >= desde)
-    .slice(-6)
-    .map((m) => ({ de: m.de === "voce" ? ("ela" as const) : ("voce" as const), texto: cortar(m.texto.replace(/\s+/g, " ").trim(), m.de === "voce" ? 240 : 320) }))
+    .filter((m) => agora.getTime() - Date.parse(m.at) <= MEMORIA)
+    .slice(-MAX_FALAS)
+    .map((m) => {
+      const velha = agora.getTime() - Date.parse(m.at) > AGORA_HA_POUCO, dela = m.de === "voce";
+      return { de: dela ? ("ela" as const) : ("voce" as const), texto: cortar(m.texto.replace(/\s+/g, " ").trim(), dela ? (velha ? 200 : 400) : velha ? 160 : 320), ...(velha ? { quando: quandoFoi(new Date(m.at), agora) } : {}) };
+    })
     .filter((m) => m.texto);
 }
+
+/** Onde um número da resposta pode ter saído na conversa: o que ela disse (sempre) e o que o app disse há pouco. O livre de ontem não vale hoje. */
+export const conversaParaConferir = (falas: Fala[] | undefined): string => (falas ?? []).filter((m) => m.de === "ela" || !m.quando).map((m) => m.texto).join("\n");
 
 /** "sábado, 12 de dezembro": para quem conversa saber que dia é. */
 export const diaPorExtenso = (iso: string) => `${DIAS[weekday(iso)]}, ${Number(iso.slice(8, 10))} de ${monthName(iso.slice(0, 7)).toLowerCase()}`;
@@ -94,6 +112,8 @@ const comNumeros = (t: string) => `${t}\n${numerosDaPergunta(t)}`;
 
 /** Todos os números de um texto (os dias, os meses e os valores), também os escritos como "25 mil" e "5k". */
 const numerosDe = (t: string) => new Set([...comNumeros(t).matchAll(NUM)].flatMap((m) => (m[2] ? [valor(m[1], m[2]), valor(m[1])] : [valor(m[1])])));
+/** Os números de um texto que não aparecem em nenhum dos outros ("quero juntar 3.000", de quem disse "3 mil", tem o seu). */
+export const numerosNovos = (t: string, ditos: string[]): number[] => { const todos = new Set(ditos.flatMap((x) => [...numerosDe(x)])); return [...t.matchAll(NUM)].map((m) => valor(m[1], m[2])).filter((n) => !todos.has(n)); };
 /** Só o que é dinheiro: na mensagem, o que não é dia, vezes nem porcentagem; no quadro, o que vem com R$. */
 const dinheiroDe = (t: string, soComCifrao: boolean) => new Set([...comNumeros(t).matchAll(NUM)].filter((m) => {
   const antes = t.length ? comNumeros(t).slice(Math.max(0, m.index - 6), m.index) : "";
@@ -308,5 +328,19 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
     const conta = /^\s*dias\b/.test(t.slice(m.index! + m[0].length));
     if ((v > 31 || (conta && v > 3 && v !== 7 && v !== 15 && v !== 30)) && !todos.has(v)) return null;
   }
+  return t;
+}
+
+/**
+ * A linha de gente que vem antes do que o app respondeu ("Que bom que consertaram!"). Curta, sem dizer que anotou (o
+ * recibo já diz) e sem número que ela não falou: os do app mudam com a própria anotação.
+ */
+export function falaSegura(fala: string, mensagem: string): string | null {
+  const t = respostaSegura(fala, { quadro: "", mensagem, prometeu: false });
+  if (!t || t.length > 220 || /^ficou de fora\b/i.test(t)) return null;
+  const f = fold(t);
+  if (/\b(?:anotad|registrad|lancad|marcad|cadastrad|guardad)[oa]s?\b/.test(f) || /^(?:pronto|feito|certo|ok|okay|combinado|perfeito|entendi|beleza|claro)[.! ]*$/.test(f)) return null;
+  // o veredito e os números são do app: "pode comprar" antes da conta feita diria o contrário dela
+  if (/\b(?:pode (?:comprar|gastar|ir)|da (?:sim|para comprar|pra comprar)|cabe (?:sim|no)|nao cabe|compensa|vale a pena|melhor (?:a vista|parcelar))\b/.test(f)) return null;
   return t;
 }

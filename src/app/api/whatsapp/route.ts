@@ -14,6 +14,7 @@ import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
 import { registrarErro } from "@/lib/erros";
 import { ligarZapPorCodigo, situacao } from "@/lib/acesso";
+import { naVez } from "@/lib/fila";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,7 +79,6 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
   };
   try {
-    let r;
     if ((msg.type === "image" || msg.type === "document") && msg.media) {
       // Foto, PDF, planilha ou CSV: comprovante, extrato do banco ou fatura do cartão
       if (!seiLer(msg.media)) {
@@ -120,16 +120,18 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
         await sendText(cfg, to, "Não consegui entender o áudio. Tente de novo, mais perto do microfone.");
         return;
       }
-      r = await runText(texto, { source: "whatsapp", agora: msg.enviadaEm, rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` });
+      await naVez(async () => responder(await runText(texto, { source: "whatsapp", agora: msg.enviadaEm, rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` })));
     } else if (!msg.text) {
       await sendText(cfg, to, "Desse tipo de mensagem eu ainda não entendo. Mande texto, áudio ou a foto do comprovante.");
       return;
     } else {
-      // oi, ajuda e os assuntos da ajuda: com botões e lista
-      if (await responderConversa(cfg, to, msg.text)) return;
-      r = await runText(msg.text, { source: "whatsapp", agora: msg.enviadaEm });
+      // uma mensagem de cada vez: a segunda já é lida sabendo o que a primeira respondeu
+      await naVez(async () => {
+        // o primeiro oi, a ajuda e os assuntos da ajuda: com botões e lista
+        if (await responderConversa(cfg, to, msg.text)) return;
+        await responder(await runText(msg.text, { source: "whatsapp", agora: msg.enviadaEm, botao: msg.botao }));
+      });
     }
-    await responder(r);
   } catch (e) {
     await falhou(e);
   } finally {

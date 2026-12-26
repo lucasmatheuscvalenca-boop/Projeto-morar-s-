@@ -262,11 +262,17 @@ test("o limite geral do Claude sobe para US$ 50 e passa a ser por mês, uma vez 
   const b = doc(80);
   acertarLimite(b);
   assert.equal(b.ai.limitUsd, 80);
+  // ele passou a ler todas as mensagens: o teto por pessoa sobe junto; 0 (sem teto) e um maior ficam
+  for (const [antes, depois] of [[1, 5], [0, 0], [8, 8]]) {
+    const p = { ...doc(50), ai: { ...doc(50).ai, tetoPessoaUsd: antes } };
+    acertarLimite(p);
+    assert.equal(p.ai.tetoPessoaUsd, depois);
+  }
   // quem já tinha recebido os US$ 50 (o app de verdade): só falta virar por mês
   const c = { ...doc(50), migracoes: ["2026-12-limite-claude-50"] };
   assert.equal(faltaAcertarLimite(c), true);
   acertarLimite(c);
-  assert.deepEqual([c.ai.limitUsd, c.ai.periodo, c.migracoes.length], [50, "mensal", 2]);
+  assert.deepEqual([c.ai.limitUsd, c.ai.periodo, c.migracoes.length], [50, "mensal", 3]);
 });
 
 test("limite por mês: chegou nos US$ 50, para; virou o mês, recomeça do zero sozinho, e os avisos também", async () => {

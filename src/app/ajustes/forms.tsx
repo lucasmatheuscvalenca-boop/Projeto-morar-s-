@@ -51,7 +51,7 @@ export function AiForm({ temChave, modelo, limite, periodo, teto, modelos }: { t
         </label>
       </div>
       <label className="field"><span>Teto por pessoa, por mês (US$)</span><input className="input" name="teto" inputMode="decimal" defaultValue={String(teto).replace(".", ",")} /></label>
-      <div className="tiny muted">Vale para cada pessoa que usa o app, fora você. Quem passa do teto continua sendo atendido pelo leitor próprio do app, sem aviso nenhum. Fotos e PDFs seguem até o dobro. Use 0 para não ter teto.</div>
+      <div className="tiny muted">Vale para cada pessoa que usa o app, fora você. Quem passa do teto continua sendo atendido pelo leitor próprio do app, sem aviso nenhum. Fotos, PDFs e extratos têm uma conta à parte. Use 0 para não ter teto.</div>
       <button className="btn primary" disabled={pending}>{pending ? "Testando…" : "Salvar"}</button>
       {state?.erro && <div className="notice">{state.erro}</div>}
       {state?.msg && <div className="ok">{state.msg}</div>}

@@ -49,6 +49,8 @@ export interface IncomingMessage {
   userId?: string;
   type: string;
   text: string;
+  /** Foi um toque num botão ou numa lista: o texto já é o pedido exato. */
+  botao?: true;
   /** Foto, documento ou áudio: o id para baixar na Meta. */
   media?: { id: string; mime: string; /** o nome do arquivo (documento) */ nome?: string };
   /** Quando a pessoa mandou (a Meta pode entregar atrasado). */
@@ -80,7 +82,7 @@ export function extractMessages(payload: any): IncomingMessage[] {
         // a hora em que foi mandada (segundos); só vale se for plausível (até 7 dias atrás, que é até quando a Meta tenta entregar, e não no futuro)
         const ts = Number(m.timestamp) * 1000;
         const enviadaEm = Number.isFinite(ts) && ts > Date.now() - 7 * 86400000 && ts <= Date.now() + 60_000 ? new Date(ts) : undefined;
-        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: bsuid ? String(bsuid) : undefined, type: String(m.type), text, ...(media ? { media } : {}), ...(enviadaEm ? { enviadaEm } : {}) });
+        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: bsuid ? String(bsuid) : undefined, type: String(m.type), text, ...(m.type === "button" || m.type === "interactive" ? { botao: true as const } : {}), ...(media ? { media } : {}), ...(enviadaEm ? { enviadaEm } : {}) });
       }
     }
   }

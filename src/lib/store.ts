@@ -927,6 +927,28 @@ function redisDriver(uid: string): Driver {
   };
 }
 
+// Reserva por um tempo curto ("estou lendo a mensagem desta pessoa"), sem mexer no documento dela.
+const SCRIPT_SOLTAR = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+return 0`;
+const reservas = new Map<string, { senha: string; ate: number }>();
+/** Reserva `nome` por até `ms`. Devolve a senha para soltar, ou null se outra requisição está com ele. */
+export async function reservar(nome: string, ms: number): Promise<string | null> {
+  const senha = crypto.randomBytes(8).toString("hex");
+  if (storageName() === "redis") {
+    const [ok] = await redis([["SET", `mb:vez:${nome}`, senha, "NX", "PX", ms]]);
+    return ok === "OK" ? senha : null;
+  }
+  const tem = reservas.get(nome);
+  if (tem && tem.ate > Date.now()) return null;
+  reservas.set(nome, { senha, ate: Date.now() + ms });
+  return senha;
+}
+/** Solta a reserva, só se ainda é a mesma (se o tempo acabou e outra requisição pegou, não mexe na dela). */
+export async function soltar(nome: string, senha: string): Promise<void> {
+  if (storageName() === "redis") { await redis([["EVAL", SCRIPT_SOLTAR, 1, `mb:vez:${nome}`, senha]]); return; }
+  if (reservas.get(nome)?.senha === senha) reservas.delete(nome);
+}
+
 // ───────────────────────── a mudança do Blob para o Redis ─────────────────────────
 
 /** O que a mudança usa do @vercel/blob (trocável nos testes). */

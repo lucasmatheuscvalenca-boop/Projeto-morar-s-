@@ -15,8 +15,33 @@ Cada resposta mostra quem leu (o app sozinho ou o cérebro), o que a pessoa rece
 
 ## Fazer o papel do cérebro (sem usar a chave)
 
-1. Rode com `--cerebro pasta`. Quando o app chama o cérebro, o pedido inteiro fica em `NNN-pedido.txt` e o formato da resposta em `formato.json`.
-2. Leia o pedido, escreva em `NNN-resposta.json` exatamente o que ele pede, no formato (todos os campos).
-3. Rode de novo com as mesmas frases: o app recebe a sua resposta, confere os números e mostra o que a pessoa veria.
+Quem responde é o agente `cerebro`. Passe para ele só o comando e a pasta, nunca o que você espera ver.
 
-Isso testa as instruções e a conferência do app. Não prova o que o modelo de verdade vai responder: isso só se vê com uso real.
+```
+npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/conversar.ts "ce acha q da pra eu i no cinema hj" "e se for amanha" --cerebro PASTA --saida PASTA/saida.txt
+```
+
+1. Rode o comando. Cada pedido que o app faria fica em `NNN-pedido.txt` (001 é a primeira frase), com o formato da resposta em `NNN-formato.json`.
+2. Para cada pedido "sem resposta", leia o pedido e escreva `NNN-resposta.json`: só o JSON, com todos os campos do formato.
+3. Rode o mesmo comando de novo e repita até não sobrar nenhum "sem resposta" nem "recusada". Com `--seguida`, cada resposta muda o pedido seguinte, então só aparece um pedido por vez.
+
+Com `--saida`, a tela mostra só o andamento, sem o que o app respondeu:
+
+- **o app leu sozinho:** não houve pedido.
+- **respondeu:** a resposta entrou. Se em `saida.txt` aparece "o app trocou", a resposta estava no formato, mas o texto não chegou igual à pessoa (um número que não bate, por exemplo).
+- **sem resposta:** falta escrever, e a pessoa viu a reserva.
+- **recusada:** fora do formato, com o motivo. A pessoa também viu a reserva.
+
+Se o app faz outro pedido na mesma frase (para refazer a resposta, por exemplo), ele vira `NNNb-pedido.txt`, depois `NNNc`, cada um com a sua resposta. Ele só aparece quando o anterior já foi respondido.
+
+`frases.json` guarda de qual frase é cada resposta. Mudou a frase, o perfil, o dia ou, na conversa seguida, o que veio antes: a resposta velha vira `NNN-resposta.velha.json` e não é usada. Mudou a instrução do app: use uma pasta nova, porque a resposta antiga foi escrita para a instrução antiga.
+
+## Vários agentes ao mesmo tempo
+
+- Uma pasta para cada um, fora do repositório. O comando limpa e regrava os pedidos da pasta de `--cerebro`: nunca aponte para a pasta de outro.
+- Para usar as respostas do cérebro enquanto ele trabalha, copie e rode na cópia o mesmo comando, com as mesmas frases, o mesmo perfil e a mesma ordem: `cp -r PASTA_DO_CEREBRO SUA_PASTA/conversa-1`. Para pegar as que chegaram depois, copie de novo para `conversa-2`.
+
+## O que isto não mostra
+
+- Para ver a reserva (o app sem o cérebro), rode as mesmas frases sem `--cerebro`.
+- Isto testa as instruções e a conferência do app. Não prova o que o modelo de verdade vai responder: isso só se vê com uso real.

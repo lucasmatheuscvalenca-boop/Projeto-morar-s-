@@ -152,6 +152,8 @@ test("o Claude traduz a que sobrou, a conta é do app, e o limite do mês vale p
   const antes = globalThis.fetch;
   const responde = (o: object) => {
     globalThis.fetch = (async (_u: unknown, init: { body: string }) => {
+      // quem conversa lê primeiro; aqui ele falha, para ver a tradução da pergunta
+      if (/"acoes"/.test(String(init?.body ?? ""))) return new Response("{}", { status: 400, headers: { "content-type": "application/json", "x-should-retry": "false" } });
       pedidos.push(String(init?.body ?? ""));
       const vazio = { entendi: true, fonte: "gastos", medida: "total", com: "", com_b: "", sem: "", de: "", ate: "", periodo: "", de_b: "", ate_b: "", periodo_b: "", media_por: "mes", quantos: 0, corte_por_cento: 0, fim_de_semana: false };
       return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "x", stop_reason: "end_turn", stop_sequence: null, content: [{ type: "text", text: JSON.stringify({ ...vazio, ...o }) }], usage: { input_tokens: 900, output_tokens: 100 } }), { status: 200, headers: { "content-type": "application/json" } });

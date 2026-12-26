@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 // Cobrar com Pix: a mensagem pronta, o código com o valor, o QR code e os pedidos na conversa.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chaveEscondida, codigoParaReceber, lerChavePix, linkWhatsApp, pedidoDeChavePix, pedidoDeCobranca, qrSvg, textoDaCobranca } from "../src/lib/cobrar";
+import { chaveEscondida, codigoParaReceber, lerChavePix, linkWhatsApp, pedidoDeChavePix, pedidoDeCobranca, valorDaCobranca, qrSvg, textoDaCobranca } from "../src/lib/cobrar";
 import { lerPix } from "../src/lib/pixCopiaCola";
 
 // CPF de exemplo (válido só na conta dos dígitos, não é de ninguém)
@@ -44,7 +44,12 @@ test("os pedidos na conversa", () => {
   assert.equal(pedidoDeCobranca("manda a cobrança pro Pedro no whats"), "pedro");
   assert.equal(pedidoDeCobranca("cobra a casa"), "casa");
   assert.equal(pedidoDeCobranca("cobrança da Netflix veio duplicada"), null);
-  assert.equal(pedidoDeCobranca("cobrar 30 do João"), null);
+  // o valor vem junto: sai do nome, e a mensagem pronta usa ele
+  for (const t of ["cobrar 30 do João", "cobra o João de 30", "cobra do João 30 reais", "cobra r$ 30,00 do joão"]) {
+    assert.equal(pedidoDeCobranca(t), "joao", t);
+    assert.equal(valorDaCobranca(t), 30, t);
+  }
+  assert.equal(valorDaCobranca("cobra o João"), 0);
   assert.equal(pedidoDeCobranca("gastei 50 no mercado"), null);
   assert.equal(pedidoDeChavePix("minha chave pix é 529.982.247-25"), "529.982.247-25");
   assert.equal(pedidoDeChavePix("chave pix: bruno@exemplo.com"), "bruno@exemplo.com");

@@ -3,10 +3,10 @@
 // WhatsApp vem numa mensagem à parte, pronta para encaminhar.
 import { mostrarPixNaCasa, verCasa } from "./casa";
 import type { CartaoCobranca } from "./cartaoConversa";
-import { chaveEscondida, codigoParaReceber, lerChavePix, linkWhatsApp, pedidoDeChavePix, pedidoDeCobranca, textoDaCobranca } from "./cobrar";
+import { chaveEscondida, codigoParaReceber, lerChavePix, linkWhatsApp, pedidoDeChavePix, pedidoDeCobranca, valorDaCobranca, textoDaCobranca } from "./cobrar";
 import { monthKeyOf } from "./dates";
 import { acharEmprestimo, emAberto } from "./emprestimos";
-import { money, parseValor } from "./money";
+import { money } from "./money";
 import { listarUsuarios, mutate, readDoc, trimTail, usuarioAtual, ADMIN } from "./store";
 import { fold } from "./text";
 
@@ -47,12 +47,12 @@ export async function responderCobranca(texto: string, hoje: string): Promise<Re
   }
 
   const e = acharEmprestimo(d, quem);
-  if (e) return montar(e.pessoa, emAberto(e), "emprestimo", pix, semChave);
-  // "faz um texto pra eu cobrar o João que me deve 200": o valor veio junto; a mensagem sai pronta, sem anotar nada
-  const deve = fold(texto).match(/\bme deve(?:ndo)?\s+(?:uns |umas )?(?:r\$\s*)?(\d[\d.,]*)( mil)?/);
-  const valor = deve ? (parseValor(deve[1].replace(/[.,]$/, "")) ?? 0) * (deve[2] ? 1000 : 1) : 0;
+  // "faz um texto pra eu cobrar o João que me deve 200", "cobra 50 do Bruno": o valor veio junto; a mensagem sai pronta,
+  // sem anotar nada. Se ele já está em quem deve, vale o que está anotado, a não ser que ela peça outro valor
+  const valor = valorDaCobranca(texto);
+  if (e) return montar(e.pessoa, valor > 0 && !/\bme deve/.test(fold(texto)) ? valor : emAberto(e), "emprestimo", pix, semChave);
   if (valor > 0) {
-    const i = fold(texto).length === texto.length ? fold(texto).lastIndexOf(quem, fold(texto).indexOf("me deve")) : -1;
+    const i = fold(texto).length === texto.length ? fold(texto).lastIndexOf(quem, fold(texto).includes("me deve") ? fold(texto).indexOf("me deve") : undefined) : -1;
     const nome = (i >= 0 ? texto.slice(i, i + quem.length) : quem).replace(/(^|\s)\p{Ll}/gu, (l) => l.toUpperCase());
     return montar(nome, valor, "emprestimo", pix, semChave);
   }

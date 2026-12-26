@@ -1,6 +1,6 @@
 // Cobrar com Pix: a mensagem pronta para mandar (pelo WhatsApp da própria pessoa), o código copia e cola com o
 // valor e o QR code. O app nunca manda nada para quem deve: quem manda é a pessoa, do WhatsApp dela.
-import { money } from "./money";
+import { money, parseValor } from "./money";
 import { normalizarChave, pixCopiaCola, type TipoChave } from "./pixCopiaCola";
 import { fold } from "./text";
 
@@ -79,10 +79,19 @@ export function pedidoDeCobranca(texto: string): string | null {
   // só o verbo (cobra, manda a cobrança): "cobrança da Netflix veio duplicada" não é pedido de cobrar ninguém
   const m = t.match(/^(?:me ajuda a )?(?:cobra|cobrar|cobre|manda(?:r)? (?:a |uma )?cobranca|faz(?:er)? (?:a |uma )?cobranca|monta(?:r)? (?:a |uma )?cobranca)\s+(?:(?:pro|pra|para|ao|a|o|do|da|de)\s+)?(?:o |a )?(.{2,40})$/);
   if (!m) return null;
-  const quem = m[1].replace(/\s+(?:no|pelo) (?:whats|whatsapp|zap|pix)$/, "").trim();
-  // com número no meio ("cobrar 30 do João") não é este pedido: segue o caminho de sempre
+  // "cobra 50 do Bruno", "cobra o Bruno de 50": o valor sai do nome (quem lê é `valorDaCobranca`)
+  const quem = m[1].replace(/\s+(?:no|pelo) (?:whats|whatsapp|zap|pix)$/, "").replace(VALOR_ANTES, "").replace(VALOR_DEPOIS, "").trim();
   if (!quem || /\d/.test(quem)) return null;
   return quem;
+}
+const VALOR = String.raw`(?:r\$ ?)?\d[\d.,]*(?: mil)?(?: reais| conto| contos| pila| pilas)?`;
+const VALOR_ANTES = new RegExp(`^(?:os |uns |as |umas )?${VALOR} (?:do|da|de|ao|pro|pra) (?:o |a )?`);
+const VALOR_DEPOIS = new RegExp(` (?:de |em |os |uns |as |umas )?${VALOR}(?: que .*)?$`);
+/** "cobra 50 do Bruno": quanto cobrar, quando o valor veio no pedido. */
+export function valorDaCobranca(texto: string): number {
+  const t = fold(texto);
+  const m = t.match(/\bme deve(?:ndo)?\s+(?:uns |umas )?(?:r\$\s*)?(\d[\d.,]*)( mil)?/) ?? t.match(/\bcobr\w*\s.*?(\d[\d.,]*)( mil)?/);
+  return m ? (parseValor(m[1].replace(/[.,]$/, "")) ?? 0) * (m[2] ? 1000 : 1) : 0;
 }
 
 /** "minha chave pix é ...", "chave pix: ..." → o que vem depois (a chave crua). */

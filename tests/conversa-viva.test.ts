@@ -21,7 +21,7 @@ const acao = (o: Record<string, unknown>) => ({
   tipo: "gasto", valor: null, descricao: null, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null,
   categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "", ...o,
 });
-const nada = { acoes: [] as unknown[], fontes: [] as unknown[], sobre: [] as string[], separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "" };
+const nada = { acoes: [] as unknown[], fontes: [] as unknown[], sobre: [] as string[], comando: "", separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "" };
 type Saida = Partial<typeof nada> | { status: number };
 /** o Claude de mentira: responde o que o teste mandar, um pedido de cada vez, e guarda o que recebeu */
 async function comClaude<R>(saidas: Saida[], fn: (pedidos: any[]) => Promise<R>): Promise<R> {
@@ -153,13 +153,13 @@ test("o principal falhou: o leve responde no lugar; os dois falharam: o app resp
   });
 });
 
-test("bom dia, quem é você e como funciona: curto, sem gastar com ninguém", async () => {
+test("quem é você e como funciona: se ninguém responder, o app diz curto", async () => {
   await comPessoa(async ({ manda }) => comClaude([{ status: 500 }], async (pedidos) => {
     for (const [t, re] of [["me explica como funciona", /banqueiro de bolso/], ["quem é você?", /banqueiro de bolso/]] as const) {
       const r = limpo(await manda(t));
       assert.match(r, re, t); assert.ok(r.length < 420, `${t}: ${r.length} letras`);
     }
-    assert.equal(pedidos.length, 0);
+    assert.ok(pedidos.length > 0, "quem conversa lê primeiro");
   }));
 });
 
