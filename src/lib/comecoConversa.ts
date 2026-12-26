@@ -214,11 +214,20 @@ export type RespostaDoComeco =
   | { intents: Intent[] }
   | { reply: string; grava?: (d: Doc) => void; /** refaz a lista do que se repete com o que já foi lido */ reler?: boolean };
 
+/**
+ * O app perguntou outra coisa depois da pergunta do começo ("O aluguel ainda aparece em aberto. Já pagou?"): a resposta
+ * curta é dela. Vale a última pergunta ("não" virava "não tenho cartão").
+ */
+function outraPerguntaDepois(d: Doc): boolean {
+  const e = d.esperando, ult = d.conversa?.[d.conversa.length - 1];
+  return Boolean(e) && ult?.de === "banqueiro" && Date.parse(ult.at) <= Date.parse(e!.em) + 15_000 && Date.parse(ult.at) >= Date.parse(e!.em) - 15_000 && !/\*Passo \d+ de \d+\*/.test(ult.texto);
+}
+
 /** O que a pessoa respondeu à pergunta de agora do começo. Null: a mensagem é outra coisa e segue o caminho normal. */
 const VOU_MANDAR = /^(?:(?:ta|ta bom|ok|certo|blz|beleza|sim|calma)[, ]+)?(?:(?:ja |eu )*vou (?:mandar|enviar|pegar|procurar|baixar|buscar|ver|achar|tentar)(?: .*)?|ja (?:mando|envio|te mando|te envio)(?: .*)?|depois(?: eu (?:mando|envio))?|mais tarde(?: eu (?:mando|envio))?|(?:mando|envio) (?:depois|mais tarde|daqui a pouco|amanha|ja ja)|daqui a pouco|ja ja|amanha|agora nao(?: (?:posso|da|tenho))?|(?:pera|espera)(?: ai| um pouco)?|calma)$/;
 
 export function respostaDoComeco(text: string, d: Doc, hoje: string): RespostaDoComeco | null {
-  if (!comecoAtivo(d, hoje) || outraNaVez(d)) return null;
+  if (!comecoAtivo(d, hoje) || outraNaVez(d) || outraPerguntaDepois(d)) return null;
   const passo = proximoPasso(d, hoje);
   if (!passo) return null;
   const f = fold(text).replace(/\s+/g, " ").trim().replace(/[\s.!?]+$/, "");

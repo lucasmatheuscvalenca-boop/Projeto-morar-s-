@@ -270,9 +270,10 @@ function semValor(f: string, texto: string): RespostaLivre | null {
 
 /**
  * "quanto sobra se eu guardar 200 por mês?": 200 no lugar do que está separado, e não além dele (o livre já vem sem o
- * separado: tirar os 200 dali descontava duas vezes). Só com "a mais" ou "além" a conta parte do livre.
+ * separado: tirar os 200 dali descontava duas vezes). Só com "a mais" ou "além" a conta parte do livre. O que ela já
+ * guardou no mês saiu do bolso: quem guardou 1.000 e pergunta de 200 não tem 800 de volta para gastar.
  */
-function seGuardar(f: string, valor: number, { sobra, separado }: SobraDoMes): string {
+function seGuardar(f: string, valor: number, { sobra, separado, guardado }: SobraDoMes): string {
   const aMais = separado > 0.004 && /\ba mais\b|\balem\b|\b(?:guard|junt|poup|econom|separ)[a-z]* mais\b/.test(f);
   if (aMais) {
     const livre = r2(sobra - separado), fica = r2(livre - valor);
@@ -280,9 +281,14 @@ function seGuardar(f: string, valor: number, { sobra, separado }: SobraDoMes): s
       ? `Neste mês cabe, além dos ${money(separado)} que já estão separados: do livre de *${money(livre)}*, ficariam *${money(Math.max(0, fica))}*.`
       : `Neste mês não cabe guardar mais ${money(valor)}: ${livre > 0.004 ? `tirando os ${money(separado)} que já estão separados, o livre é de *${money(livre)}*` : `os ${money(separado)} que já estão separados ${livre < -0.004 ? "nem cabem inteiros" : "levam tudo o que sobra"}`}.`;
   }
+  const trocar = `Para ${guardado >= separado - 0.004 ? "ser esse o valor de todo mês" : "trocar"}, mande *quero guardar ${emReais(valor)} por mês*.`;
+  if (guardado > 0.004 && guardado >= valor - 0.004) {
+    const resta = r2(sobra - guardado);
+    return `${guardado - valor < 0.5 ? `Isso você já guardou neste mês: *${money(guardado)}*.` : `Neste mês você já guardou mais que isso: *${money(guardado)}*.`} ${resta > -0.005 ? `Pagando tudo, ficam *${money(Math.max(0, resta))}* para gastar` : `Pagando tudo, faltam *${money(-resta)}*`}${separado > guardado + 0.004 ? `, sem guardar mais nada.\nO planejado é guardar ${money(separado)}. ${trocar}` : `.\n${trocar}`}`;
+  }
   const fica = r2(sobra - valor), igual = Math.abs(separado - valor) < 0.5;
-  if (fica > -0.005) return `Neste mês cabe: pagando tudo, sobram *${money(sobra)}*. Guardando ${money(valor)}, ficariam *${money(Math.max(0, fica))}* para gastar.\n${separado < 0.005 ? `Para valer todo mês, guarde logo que o dinheiro cair e me avise: *guardei ${emReais(valor)}*.` : igual ? "É o que já está separado para guardar." : `O planejado é guardar ${money(separado)}. Para trocar, mande *quero guardar ${emReais(valor)} por mês*.`}`;
-  return `Neste mês não cabe: pagando tudo, ${sobra > 0.004 ? `${sobra < 2 ? "sobra" : "sobram"} só *${money(sobra)}*` : sobra < -0.004 ? `já faltam *${money(-sobra)}*` : "não sobra nada"}.${separado < 0.005 || igual ? "" : separado > sobra + 0.004 ? ` O planejado, guardar ${money(separado)}, também não cabe inteiro.` : ` O planejado, guardar ${money(separado)}, cabe.`}`;
+  if (fica > -0.005) return `Neste mês cabe: pagando tudo, sobram *${money(sobra)}*. Guardando ${money(valor)}, ficariam *${money(Math.max(0, fica))}* para gastar.\n${separado < 0.005 ? `Para valer todo mês, guarde logo que o dinheiro cair e me avise: *guardei ${emReais(valor)}*.` : igual ? "É o que já está separado para guardar." : guardado >= separado - 0.004 ? `Neste mês você já guardou ${money(guardado)}. ${trocar}` : `O planejado é guardar ${money(separado)}. ${trocar}`}`;
+  return `Neste mês não cabe: pagando tudo, ${sobra > 0.004 ? `${sobra < 2 ? "sobra" : "sobram"} só *${money(sobra)}*` : sobra < -0.004 ? `já faltam *${money(-sobra)}*` : "não sobra nada"}.${separado < 0.005 || igual ? "" : guardado >= separado - 0.004 ? ` Neste mês você já guardou ${money(guardado)}.` : separado > sobra + 0.004 ? ` O planejado, guardar ${money(separado)}, também não cabe inteiro.` : ` O planejado, guardar ${money(separado)}, cabe.`}`;
 }
 
 const SEM_FIXO: RespostaLivre = { texto: "Entendi: cada mês vem de um jeito. Então vá me contando quando cair: *recebi 300 da Ana*. Eu somo e digo quanto dá para gastar com o que já entrou.\nSe alguma parte tem dia certo, me diga também: *recebo comissão dia 20, que varia*." };
@@ -562,7 +568,7 @@ function deQuemE(f: string, texto: string): RespostaLivre | null {
   const vaiPagar = f.match(/^(?:.*?[ ,.;])?(?:vai|vao|ficou de|ficaram de|prometeu|prometeram|combinou de) (?:pagar|depositar|transferir|devolver) (.*\d.*)$/);
   if (vaiPagar && !/\b(?:eu|a gente|nos|vou|vamos)\b/.test(f)) {
     const pessoa = f.match(/^(?:(?:o|a|os|as|meu|minha) )?((?:seu |dona )?[a-z]{2,20}(?: [a-z]{2,20})?) (?:vai|vao|ficou de|ficaram de|prometeu|prometeram|combinou de) /)?.[1] ?? null;
-    const dela = pessoa && !/^(?:ele|ela|eles|elas|entao|que|e|ai)\b/.test(pessoa) ? ` do ${dito(pessoa)}` : "";
+    const dela = pessoa && !/^(?:ele|ela|eles|elas|entao|que|e|ai)\b/.test(pessoa) ? ` ${/^(?:a|as|minha) |^dona /.test(f) ? "da" : "do"} ${dito(pessoa)}` : "";
     const quando = f.match(/\b(?:hoje|amanha|depois de amanha|(?:proxim[ao] )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:-feira| feira)?(?: que vem)?|dia \d{1,2}(?:\/\d{1,2})?|semana que vem|mes que vem)\b/)?.[0];
     return {
       texto: `Esses ${money(v)} vão entrar para você, ou é você que paga?`,

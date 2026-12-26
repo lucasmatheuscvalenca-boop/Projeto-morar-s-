@@ -26,6 +26,8 @@ interface Pedido {
   model: string;
   /** quem manda a mensagem, quando não é quem administra (que só tem o limite geral) */
   pessoa?: QuemUsa;
+  /** foto, PDF ou extrato */
+  documento?: boolean;
   /** quanto a leitura pode custar (as contas estão no fim deste arquivo) */
   usd: number;
 }
@@ -64,10 +66,12 @@ const podeTerCobrado = (e: unknown) => tipoDaFalha(e) === "demorou" || /abort|ti
 
 function reservar(d: Doc, o: Pedido, id: string): FaltaDeVaga | null {
   const agora = Date.now();
-  const quem = o.pessoa?.id ?? ADMIN, documento = Boolean(o.pessoa?.anexo);
+  const quem = o.pessoa?.id ?? ADMIN, documento = Boolean(o.documento || o.pessoa?.anexo);
   const vivas = (d.aiUsage.reservas ?? []).filter((r) => r.ate > agora);
   const { gasto, limit } = aiState(d, o.today);
-  if (gasto + o.usd > limit) return "limite atingido";
+  // no limite geral, que não pode passar, o documento conta em dobro: quando a soma não fecha, ele é lido outra vez
+  const noGeral = (usd: number, doc?: boolean) => usd * (doc ? 2 : 1);
+  if (gasto + noGeral(o.usd, documento) > limit) return "limite atingido";
   if (o.pessoa) {
     const { teto, usado } = contaDoTeto(d, o.today, o.pessoa);
     const maximo = teto * (o.model === MODELO_LEVE && o.pessoa.teto == null ? FOLGA_DO_LEVE : 1);
@@ -77,7 +81,7 @@ function reservar(d: Doc, o: Pedido, id: string): FaltaDeVaga | null {
     if (!cabe(usado)) return "teto da pessoa";
     if (!cabe(usado + soma(vivas.filter((r) => r.quem === quem && Boolean(r.doc) === documento)))) return "ocupado";
   }
-  if (gasto + soma(vivas) + o.usd > limit) return "ocupado";
+  if (vivas.reduce((n, r) => n + noGeral(r.usd, r.doc), gasto + noGeral(o.usd, documento)) > limit) return "ocupado";
   d.aiUsage.reservas = [...vivas, { id, quem, usd: mais(0, o.usd), ate: agora + (documento ? VENCE_DOCUMENTO_MS : VENCE_CONVERSA_MS), ...(documento ? { doc: true as const } : {}) }];
   return null;
 }
@@ -128,15 +132,20 @@ export function estimarMensagem(model: string, texto: string, ctx: AiContext): n
 export const estimarPergunta = (model: string): number => custoUsd(model, 5_000, SAIDA.pergunta);
 export const estimarInstagram = (model: string): number => custoUsd(model, 4_000, SAIDA.instagram);
 
+/** O PDF que esconde as páginas (comprimido) conta como um de tamanho comum. */
+const PAGINAS_ESCONDIDAS = 6;
 /**
- * Documento é estimado pelo tamanho, no custo comum (US$ 0,10 a 0,30; o ano inteiro num arquivo, cerca de US$ 1): o pior
- * caso travaria quem manda três extratos seguidos.
+ * Documento é estimado pelo tamanho, no custo comum (US$ 0,10 a 0,30; o ano inteiro num arquivo, cerca de US$ 1), com uma
+ * folga pequena: o pior caso travaria quem manda três extratos seguidos, ou as doze faturas do ano de uma vez.
  */
 export function estimarDocumento(o: { anexo?: Anexo; letras?: number; nomes?: number }): number {
   if (o.nomes != null) return 0.08 + Math.min(o.nomes, 1_100) * 0.0006;
   if (o.letras != null) return 0.08 + o.letras * 0.000011;
   if (!o.anexo?.mime.includes("pdf")) return 0.12;
-  // as páginas que dá para contar sem abrir o arquivo (algumas vêm escondidas: aí vale o mínimo)
-  const paginas = Buffer.from(o.anexo.base64, "base64").toString("latin1").match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
-  return Math.min(2, 0.3 + paginas * 0.05);
+  // as páginas que dá para contar sem abrir o arquivo. Uma fatura de cinco custa uns US$ 0,21 (0,04 de instruções, 0,09
+  // das páginas e 0,08 da lista de compras que volta) e reserva 0,26
+  const pdf = Buffer.from(o.anexo.base64, "base64").toString("latin1");
+  const contadas = pdf.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+  const paginas = !contadas || pdf.includes("/ObjStm") ? Math.max(contadas, PAGINAS_ESCONDIDAS) : contadas;
+  return Math.min(2, 0.08 + paginas * 0.035);
 }

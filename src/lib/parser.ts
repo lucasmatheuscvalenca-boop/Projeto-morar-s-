@@ -1502,7 +1502,7 @@ const TRABALHOU = /\b(?:fiz|terminei|entreguei|vendi|trabalhei|prestei|atendi|li
 function lerVaiMePagar(f: string, raw: string, today: string): Intent | null {
   const t = f.replace(/[!.\s]+$/, "");
   if (t.length > 400 || /\n/.test(t) || /\bemprest/.test(t)) return null;
-  if (/\b(?:me deve|me devendo)\b/.test(t)) return lerEmprestimo(f, raw, today);
+  if (/\b(?:me deve|me devendo)\b/.test(t)) return lerEmprestimo(f, raw, today) ?? (new RegExp(`\\b${VAI} (?:me )?(?:pagar|passar|devolver)\\b`).test(t) && !/\bvou\b/.test(t) ? { kind: "desconhecido", texto: raw } : null);
   const ACAO = `${VAI} (me )?(?:pagar|passar|mandar|dar|depositar|transferir|devolver|acertar)\\b`;
   const inicio = t.match(new RegExp(`^(\\s*(?:(?:entao|olha|ai|oi|hoje|amanha),? )*)([a-z][a-z ]{1,40}?) ${ACAO}`));
   const ele = t.match(new RegExp(`^(.*?)[\\s,.;]+(?:(?:e|que|ai|mas|entao) )?(?:ele|ela|eles|elas) ${ACAO}`)) ?? t.match(new RegExp(`^()(?:ele|ela|eles|elas) ${ACAO}`));
@@ -2316,7 +2316,7 @@ function lerMensagem(text: string, today: string): Intent[] {
       intents.push(ap);
       continue;
     }
-    const herda = modo ?? inherited ?? (listaDeCadastro ? "contaFixa" : null);
+    const herda: Kind | null = modo ?? inherited ?? (listaDeCadastro ? "contaFixa" : null);
     const fs = fold(seg);
     // "gastei 30 na padaria, não gastei 50 no mercado": só o primeiro aconteceu
     if (naoEMesmoGasto(fs)) continue;
@@ -2327,7 +2327,9 @@ function lerMensagem(text: string, today: string): Intent[] {
       intents.push({ kind: "ganhoFixo", descricao: `${antes.descricao} (dia ${dia2})`, valor: pickAmount(findAmounts(fs), fs)!.valor, dia: dia2 });
       continue;
     }
-    let it = parseSegment(seg, today, herda);
+    // "vou receber 300 da Ana e 200 do Bruno sexta": o segundo também é para receber (virava uma conta de todo mês)
+    const tambemVem: boolean = antes?.kind === "ganhoFixo" && antes.parcelas === 1 && VOU_RECEBER.test(f) && /^\s*(?:mais |uns )?(?:r\$ ?)?\d[\d.,]*(?: reais)? d[oa] (?!(?:aluguel|luz|agua|internet|escola|cartao|fatura|mercado|condominio)\b)[a-z]/.test(fs) && !cadastroKind(fs, today);
+    let it: Intent | null = tambemVem ? parseSegment(`vou receber ${seg}`, today, null) : parseSegment(seg, today, herda);
     if (it && diaDaLista && diaDaLista !== today && !temData(fs)) {
       if (it.kind === "gasto" || it.kind === "pagar") it = { ...it, data: diaDaLista };
       else if ((it.kind === "recebimento" || it.kind === "guardar") && !it.data) it = { ...it, data: diaDaLista };

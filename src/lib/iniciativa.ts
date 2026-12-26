@@ -188,6 +188,22 @@ function feito(pedido: string, hoje: string, d: Partial<Doc>): Intent[] {
 }
 
 /**
+ * "O aluguel ainda aparece em aberto. Já pagou?" e a pessoa responde "já", "paguei ontem" ou "sim, 1350": é a baixa dele,
+ * com o que ela disse (o valor virava um gasto a mais, com o aluguel ainda em aberto). O número sozinho vale quando é
+ * parecido com o da conta. Null: a pergunta era outra, ou a mensagem é.
+ */
+function contaPaga(f: string, e: Esperando, d: Partial<Doc>): { pedido: string } | { reply: string } | null {
+  if (!e.sim?.startsWith("paguei ") || /\d/.test(e.sim) || f.length > 60) return null;
+  if (/^(?:(?:nao|n),? )?(?:eu )?(?:ainda )?(?:nao|n)(?: (?:paguei|foi pag[ao]|(?:ta|esta) pag[ao]))?(?: (?:ele|ela|isso|essa|esse))?(?: ainda(?: nao)?)?$|^(?:nao,? )?(?:eu )?(?:ainda )?vou pagar(?: (?:ele|ela|hoje|amanha|depois|mais tarde|essa semana|semana que vem|dia \d{1,2}))?$/.test(f)) return { reply: "Certo, fica como está." };
+  const m = numerosDaPergunta(f).match(/^((?:(?:sim|s|ss|ja|isso|aham|uhum|claro|eu|opa)\b,? ?)*)((?:paguei|pagamos|quitei|(?:foi|ta|esta) pag[ao]|pag[ao]|foi|deu|veio|foram)\b ?)?(?:(?:sim|ja|isso|ele|ela|tudo)\b ?)*,? ?(?:(?:uns |r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)(?: reais)?)?((?: ?(?:hoje|ontem|anteontem|(?:no )?dia \d{1,2}))?)(?: (?:no|em|com|por) (?:pix|dinheiro|debito|boleto))?$/);
+  if (!m || (!m[1] && !m[2] && !m[3])) return null;
+  const v = m[3] ? parseValor(m[3]) : null, nome = e.sim.slice(7);
+  const costuma = [...(d.recurring ?? []), ...(d.bills ?? []).filter((b) => !b.pago)].find((r) => fold(r.conta) === fold(nome))?.valor;
+  if (m[3] && (!v || (!m[1] && !m[2] && !(costuma && v >= costuma / 2 && v <= costuma * 2)))) return null;
+  return { pedido: [e.sim, m[3] ?? "", m[4].trim()].filter(Boolean).join(" ") };
+}
+
+/**
  * "Quanto foi?" respondido só com o número ("45", "foi 45,90", "caiu 480"), se a pergunta foi a última coisa dita.
  * "ainda não caiu" também responde. Null: a mensagem é outra coisa.
  */
@@ -199,6 +215,8 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   if (e.compra || e.frase) return null;
+  const conta = contaPaga(f, e, d);
+  if (conta) return "reply" in conta ? conta : { intents: feito(conta.pedido, hoje, d) };
   if (e.sim && /^(?:nao|n|nao(?: precisa| quero| obrigad[oa]|,? deixa(?: assim)?)|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|agora nao|nao agora|depois|(?:e |era |foi )?(?:so|apenas) (?:o )?precos?|(?:ainda )?nao gastei(?: nada| ainda)?)$/.test(f)) return { reply: "Certo, fica como está." };
   if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje, d) } : null;
   if (e.separa) return null;

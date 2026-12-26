@@ -47,7 +47,7 @@ async function comPessoa<R>(fn: (f: F) => Promise<R>, extra?: (d: any) => void):
       d.comecoFeito = "2026-10-01T12:00:00Z"; d.settings.comecoEm = "2026-10-01T12:00:00Z"; d.settings.guardarPct = 0;
       d.months = ["2026-10", "2026-11", "2026-12"].map((key) => ({ key, guardado: null }));
       d.incomes = [{ id: 1, month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 2800, status: "Recebido", valorRecebido: null, obs: null, auto: false, ordem: 1, dia: 5 }];
-      d.nextId = 50;
+      d.seq = { ...d.seq, income: 50, bill: 50, recurring: 50 };
       extra?.(d);
     });
     let k = 0;
@@ -125,7 +125,8 @@ test("a frase que voltou da leitura é conferida: fora da lista, ou com número 
       await comClaude([{ comando, resposta: "Entendi." }], async () => {
         const r = await manda("tô querendo organizar a vida");
         assert.equal(r.changed, false, comando);
-        assert.match(limpo(r), /Entendi/, comando);
+        // sem nada esperando o "sim", a conversa segue; o resto não pode soar como feito
+        assert.match(limpo(r), comando === "sim" ? /Entendi/ : /Ainda não mexi em nada/, comando);
       });
     }
     assert.equal((await ler()).metas?.length ?? 0, 0);

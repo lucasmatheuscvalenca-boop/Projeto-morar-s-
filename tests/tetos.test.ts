@@ -132,6 +132,32 @@ test("o limite geral de US$ 50 vale para todos, também para quem administra, qu
   assert.match(r.reply, /37/);
 });
 
+test("a sobra do limite geral não paga mais nem uma mensagem: acabou, avisa uma vez, e o gasto não passa de US$ 50", async () => {
+  zerar();
+  const { ADMIN, readDocDe } = await import("../src/lib/store");
+  const { avisoDoLimite } = await import("../src/lib/ai");
+  const { aiState } = await import("../src/lib/config");
+  const ivo = await pessoa();
+  await gastoDe(49.96);
+  let parou = false;
+  for (let i = 0; i < 60 && !parou; i++) {
+    const antes = pedidos.length;
+    assert.ok((await manda(ivo, FRASE)).reply.trim().length > 0);
+    parou = pedidos.length === antes;
+  }
+  assert.ok(parou);
+  const d = await readDocDe(ADMIN);
+  console.log(`o limite geral acabou em US$ ${d.aiUsage.byMonth[MES]}, depois de ${pedidos.length} mensagens no modelo leve`);
+  assert.ok(pedidos.length > 3 && d.aiUsage.byMonth[MES] <= 50);
+  const ai = aiState(d, HOJE);
+  assert.deepEqual([ai.ligado, ai.motivo], [false, "limite atingido"]);
+  assert.equal(d.aiUsage.avisos.filter((a) => a.endsWith(":100")).length, 1, `avisos: ${d.aiUsage.avisos}`);
+  assert.equal(avisoDoLimite(d, HOJE), null, "o aviso sai uma vez só");
+  // o Lucas aumentou o limite: volta na hora
+  d.ai.limitUsd = 60;
+  assert.equal(aiState(d, HOJE).ligado, true);
+});
+
 test("a reserva cobre o pior caso de cada leitura da conversa (se o prompt crescer, este teste avisa)", async () => {
   zerar();
   const { comReserva, estimarInstagram, estimarPergunta } = await import("../src/lib/gasto");
@@ -150,13 +176,18 @@ test("a reserva cobre o pior caso de cada leitura da conversa (se o prompt cresc
   await manda(eva, "me explica uma coisa ".repeat(280));
   await gastoDe(5.1, { [eva]: 5.1 });
   await manda(eva, FRASE);
-  assert.ok(conferir.some((x) => /haiku/.test(x.modelo)), "o leve também é conferido");
+  await manda(eva, "me explica uma coisa ".repeat(280));
+  const leves = conferir.filter((x) => /haiku/.test(x.modelo));
+  assert.equal(leves.length, 2, "o leve também é conferido");
+  // enquanto o limite geral não acabou, a mensagem mais barata sempre cabe: não existe "ligado" sem responder ninguém
+  const { limiteAcabou } = await import("../src/lib/config");
+  for (const x of leves) assert.ok(limiteAcabou(50 - x.reservado, 50), `com US$ ${x.reservado} de sobra ninguém é atendido, e o limite não acabou`);
   responde = () => ({ tipo: "conversa", resposta: "Certo.", certeza: "alta" });
   await comReserva({ today: HOJE, model: MODELO_RESERVA, pessoa: { id: "uinstagram", teto: 1.25 }, usd: estimarInstagram(MODELO_RESERVA) }, () => lerInsta("oi ".repeat(300), "direct" as never, Array.from({ length: 6 }, () => "fala ".repeat(60)), { apiKey: "sk-ant-ficticia" }));
   const opus = "claude-opus-5-5";
   responde = () => ({ entendi: false, fonte: "gastos", medida: "total", com: "", com_b: "", sem: "", de: "", ate: "", periodo: "", de_b: "", ate_b: "", periodo_b: "", media_por: "mes", quantos: 0, corte_por_cento: 0, fim_de_semana: false });
   await comReserva({ today: HOJE, model: opus, usd: estimarPergunta(opus) }, () => aiPergunta("quanto gastei com isso? ".repeat(20), { today: HOJE, categorias: Array.from({ length: 40 }, (_, i) => `Categoria comprida ${i}`) }, { apiKey: "sk-ant-ficticia", model: opus })).catch((e) => assert.match(String(e), /parse/));
-  assert.equal(conferir.length, 5);
+  assert.equal(conferir.length, 6);
   for (const x of conferir) assert.ok(x.custo <= x.reservado, `${x.modelo}: reservou US$ ${x.reservado} e o pior caso é US$ ${x.custo}`);
   console.log("reservado x pior caso:", conferir.map((x) => `${x.modelo} ${x.reservado.toFixed(4)} x ${x.custo.toFixed(4)}`).join("; "));
 });
@@ -235,6 +266,79 @@ test("foto e PDF: começam se ainda há saldo; juntos demais, pedem para mandar 
   assert.match((await foto()).reply, /cheguei no limite de leitura/);
 });
 
+test("as doze faturas do ano juntas são lidas; com arquivos demais, o teto dos documentos segura", async () => {
+  zerar();
+  const { comUsuario, mutate } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const { estimarDocumento } = await import("../src/lib/gasto");
+  const pdf = (paginas: number, resto = "") => ({ base64: Buffer.from(`%PDF-1.5\n${"1 0 obj << /Type /Page /Parent 2 0 R >> endobj\n".repeat(paginas)}${resto}%%EOF`).toString("base64"), mime: "application/pdf" });
+  const varios = (id: string, n: number, paginas: number) => juntos(n, (i) => comUsuario(id, () => runText("", { source: "whatsapp", today: HOJE, hora: 12, agora: new Date("2026-12-14T15:00:00Z"), semPergunta: true, rotulo: `Arquivo ${i}`, anexo: pdf(paginas) })));
+  const recusados = (rs: { reply: string }[]) => rs.filter((r) => /de novo daqui a alguns minutos/.test(r.reply)).length;
+  responde = () => ({ acoes: [], extrato: [], fatura: [] });
+  // uma fatura com umas 200 compras: US$ 0,20 cada uma
+  saida = () => 8_000;
+  const custou = async (id: string) => (await gastoAtual()).anexosPorPessoa![MES][id];
+  const [noe, mia, leo] = [await pessoa(), await pessoa(), await pessoa()];
+  await gastoDe(0);
+  assert.equal(recusados(await varios(noe, 12, 5)), 0);
+  assert.ok(await custou(noe) > 2 && await custou(noe) <= 4, `as doze: US$ ${await custou(noe)}`);
+  // quem acabou de chegar manda o ano de dois cartões
+  await comUsuario(mia, () => mutate((d) => { d.settings.comecoEm = "2026-12-10T12:00:00Z"; }));
+  assert.equal(recusados(await varios(mia, 24, 6)), 0);
+  assert.ok(await custou(mia) <= 10);
+  // 40 juntos não passam do teto: os que não couberam pedem para mandar de novo
+  const demais = recusados(await varios(leo, 40, 5));
+  console.log(`12 faturas: US$ ${(await custou(noe)).toFixed(2)}; 24 de quem chegou: US$ ${(await custou(mia)).toFixed(2)}; 40 juntas: ${40 - demais} lidas, US$ ${(await custou(leo)).toFixed(2)}`);
+  assert.ok(demais > 0 && await custou(leo) <= 4.26, `40 juntas: US$ ${await custou(leo)} (o último pode passar do teto, e mais nenhum)`);
+  // o limite geral não passa nem quando cada arquivo custa mais que o comum, também com os de quem administra
+  saida = () => 16_000;
+  await gastoDe(48);
+  const { ADMIN } = await import("../src/lib/store");
+  await Promise.all([varios(ADMIN, 10, 5), varios(leo, 10, 5)]);
+  const geral = (await gastoAtual()).byMonth[MES];
+  console.log(`20 arquivos caros a partir de US$ 48,00 no geral: foi a US$ ${geral.toFixed(2)}`);
+  assert.ok(geral > 48 && geral <= 50, `o geral foi a US$ ${geral}`);
+  // o arquivo comprimido esconde as páginas (todas, ou menos a primeira): não pode parecer pequeno
+  const comum = estimarDocumento({ anexo: pdf(5) });
+  assert.ok(comum > 0.2 && comum < 0.3, `cinco páginas: US$ ${comum}`);
+  for (const escondido of [pdf(0), pdf(1, "9 0 obj << /Type /ObjStm /N 40 >> endobj\n")]) assert.ok(estimarDocumento({ anexo: escondido }) >= comum);
+  assert.ok(estimarDocumento({ anexo: pdf(40) }) > 1 && estimarDocumento({ anexo: pdf(400) }) === 2);
+});
+
+test("lista comprida: o app lê todas as linhas; o que o Claude não leu, a pessoa fica sabendo e sabe de onde continuar", async () => {
+  zerar();
+  saida = () => 500;
+  const { readDocDe } = await import("../src/lib/store");
+  const bel = await pessoa();
+  await gastoDe(0);
+  const lojas = ["Supermercado Bom Preço da Vila Mariana", "Farmácia São João da rua de casa mesmo", "Posto da avenida principal do bairro", "Restaurante da Dona Maria com o pessoal"];
+  const lista = Array.from({ length: 120 }, (_, n) => `${lojas[n % 4]} ${20 + n},90 no cartão Nubank`);
+  assert.ok(lista.join("\n").length > 6_000);
+  await manda(bel, lista.join("\n"));
+  assert.equal(pedidos.length, 0, "não gasta com o Claude");
+  assert.equal((await readDocDe(bel)).listaPendente?.intents.length, 120);
+
+  // com uma história em cada linha, quem lê é o Claude, e só o começo cabe: ele para no fim de uma linha
+  const dia = await pessoa();
+  const cheia = lista.map((l, n) => `teve também o que a gente comprou para a festa do fim de semana na casa da minha tia, item ${n + 1}: ${l}`);
+  const campos = { data: null, parcelas: null, dia: null, parcela_atual: null, vencimento: null, categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "" };
+  const lido = (b: Corpo) => { const c = b.messages.at(-1)!.content; return typeof c === "string" ? c : (c as { text?: string }[]).map((x) => x.text ?? "").join("\n"); };
+  responde = (b) => ({ ...nada, resposta: "", acoes: [...lido(b).matchAll(/item \d+: (.*?) (\d+),90 no cartão Nubank$/gm)].map((m) => ({ ...campos, tipo: "gasto", valor: Number(m[2]) + 0.9, descricao: m[1], no_cartao: true })) });
+  const r = await manda(dia, cheia.join("\n"));
+  const foram = (await readDocDe(dia)).listaPendente!.intents.length;
+  assert.ok(foram > 20 && foram < 120);
+  assert.ok(lido(pedidos.at(-1)!).includes(cheia[foram - 1]) && !lido(pedidos.at(-1)!).includes(`item ${foram + 1}:`), "a última linha foi inteira, e a seguinte nem começou");
+  const aviso = `li até a linha ${foram} de 120. Depois desta parte, me mande as outras ${120 - foram}, a partir de “${cheia[foram].slice(0, 60).trim()}`;
+  assert.ok(r.reply.includes(aviso), r.reply.slice(0, 400));
+  assert.ok((await readDocDe(dia)).conversa.at(-1)!.texto.includes(aviso), "fica escrito na conversa também");
+  // sem o Claude, a leitura do app lê tudo, e não há o que avisar
+  const gui = await pessoa();
+  erro = recusa(529, "overloaded");
+  const semEle = await manda(gui, cheia.join("\n"));
+  assert.equal((await readDocDe(gui)).listaPendente?.intents.length, 120);
+  assert.doesNotMatch(semEle.reply, /comprida demais/);
+});
+
 test("mensagem de 390 mil letras: só o começo vai ao Claude; a lista de gastos o app lê inteira; o extrato colado vai todo", async () => {
   zerar();
   const { readDocDe } = await import("../src/lib/store");
@@ -248,6 +352,10 @@ test("mensagem de 390 mil letras: só o começo vai ao Claude; a lista de gastos
   assert.equal(pedidos.length, 1);
   assert.ok(JSON.stringify(pedidos[0].messages).length < 6_200, `foram ${JSON.stringify(pedidos[0].messages).length} letras`);
   assert.ok((await gastoAtual()).byMonth[MES] < 0.16);
+  // e ela sabe de onde continuar, sem palavra partida
+  const de = r.reply.match(/comprida demais.*li só o começo.*a partir de “([^”]+)”/)?.[1];
+  assert.ok(de && grande.includes(` ${de}`), r.reply.slice(0, 300));
+  assert.ok(!JSON.stringify(pedidos[0].messages).includes(de));
 
   // o Claude não entendeu nada dela: a leitura do app assume, como numa mensagem curta
   responde = () => ({ ...nada, resposta: "" });

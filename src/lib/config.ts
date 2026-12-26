@@ -61,6 +61,13 @@ export function custoUsd(model: string, input: number, output: number, cacheGrav
   return (input * pi + cacheGravado * pi * 1.25 + cacheLido * pi * leitura + output * po) / 1_000_000;
 }
 
+/**
+ * O gasto geral para antes de chegar no limite, porque nenhuma leitura começa se não couber inteira. Com menos que isto
+ * de sobra (US$), nem a mensagem mais barata cabe: o limite acabou, e não fica "ligado" sem responder ninguém.
+ */
+const MENOR_LEITURA = 0.01;
+export const limiteAcabou = (gasto: number, limite: number): boolean => gasto > limite - MENOR_LEITURA;
+
 export interface AiState {
   key: string | null;
   model: string;
@@ -132,7 +139,7 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: QuemUsa): AiState {
   // ninguém volta a ser mal entendido no fim do mês, e o gasto continua com limite
   const leve = Boolean(pessoa) && !pessoa?.anexo && pessoa?.teto == null && teto > 0 && usado >= teto && usado < teto * FOLGA_DO_LEVE;
   const noTeto = Boolean(pessoa) && teto > 0 && usado >= teto && !leve;
-  const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : noTeto ? "teto da pessoa" : null;
+  const motivo = !key ? "sem chave" : limiteAcabou(gasto, d.ai.limitUsd) ? "limite atingido" : noTeto ? "teto da pessoa" : null;
   return { key, ...(leve ? { leve } : {}), model: leve ? MODELO_LEVE : process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
 }
 

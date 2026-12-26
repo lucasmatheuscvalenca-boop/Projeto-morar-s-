@@ -29,8 +29,12 @@ const MES = String.raw`(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|
 /** Ela pediu mesmo para esquecer: "vou tirar férias" e "esqueci de te contar" não são pedido. */
 const ESQUECE = /\b(?:esquec(?:e|er|a|am)|apag(?:a|ar|ue)|delet(?:a|ar|e)|remov(?:e|er|a)|limp(?:a|ar|e)|tira (?:isso|iss?o? ai|o|a|os|as|ess[ae]s?|aquel[ae]s?|da)|nao (?:guarda|guarde|lembra|lembre|precisa (?:mais )?(?:guardar|lembrar|saber)))\b/;
 /** Um "sim" de verdade, sem "não" no meio ("não sei se tá certo isso não" não grava nada). */
-const CONCORDOU = /\b(?:sim|s|ss|pode|podem|podes|isso|ok|okay|blz|beleza|manda|mande|mandar|grava|grave|gravar|lanca|anota|anote|certo|certos|certinho|certinha|correto|confirma|confirmo|confirmado|fechou|fechado|fecha|bora|show|joia|perfeito|exato|exatamente|claro|quero|aham|uhum|vai|vamos|top|concordo|tudo|todos|todas|bate|bateu|positivo|obvio|com certeza|por favor|pfv|pf|to dentro|segue|manda ver|ta|esta)\b|[\u{1F44D}\u{2705}\u{1F44C}\u{1F44F}]/u;
+const CONCORDOU = /\b(?:sim|s|ss|pode|podem|podes|isso|ok|okay|blz|beleza|manda|mande|mandar|grava|grave|gravar|salva|salve|salvar|registra|registre|registrar|lanca|anota|anote|(?:coloca|bota|inclui) (?:ai|tudo|isso)$|certo|certos|certinho|certinha|correto|confirma|confirmo|confirmado|fechou|fechado|fecha|bora|show|joia|perfeito|exato|exatamente|claro|quero|aham|uhum|vai|vamos|top|concordo|tudo|todos|todas|bate|bateu|positivo|obvio|com certeza|por favor|pfv|pf|to dentro|segue|manda ver|ta|esta)\b|[\u{1F44D}\u{2705}\u{1F44C}\u{1F44F}]/u;
+/** "não falta nada", "sem dúvida", "não esqueci nada": tem "não" e concorda. */
+const NAO_QUE_CONCORDA = /\b(?:(?:nao|nem) (?:ta |esta )?(?:falt\w+|esqueci|tem|ha|precisa)(?: de| mais| que| mexer| mudar| corrigir| tirar| em)* nada(?! (?:certo|certa|disso|dessas|desses|ai|ok))|(?:nao|nem) (?:tem|ha|vi|vejo|achei) (?:mais )?(?:nenhum )?(?:erro|problema)|sem (?:duvidas?|erros?|problemas?)|nada (?:a|para|pra) (?:mudar|corrigir|tirar)|por ?que nao)\b/g;
 const DISCORDOU = /\b(?:nao|nem|nunca|num|negativo|errad\w*|espera|pera|calma|cancel\w*|deix[ae]|duvida)\b/;
+/** Só o começo da frase discorda: "sim, menos o uber" é sim. */
+const concorda = (m: string): boolean => { const t = m.replace(NAO_QUE_CONCORDA, " sim "); return CONCORDOU.test(t) && !DISCORDOU.test(t.replace(/\b(?:menos|tirando|so|mas|mais)\b.*$/, "")); };
 
 const COMANDOS: Comando[] = [
   // ── compras ──
@@ -72,7 +76,7 @@ const COMANDOS: Comando[] = [
   { frase: "sem dicas", quando: "ela não quer as dicas do aplicativo; para voltar, \"quero dicas\"", re: /^(?:sem dicas|quero dicas)$/, exemplos: ["sem dicas", "quero dicas"] },
   { frase: "ver tudo que você faz", quando: "ela pergunta o que você sabe fazer", re: /^ver tudo que voce faz$/, exemplos: ["ver tudo que você faz"] },
   // ── o que está esperando resposta (o ESPERANDO, no fim) ──
-  { frase: "sim", quando: "ela concordou com o que está esperando o ok dela", re: /^sim$/, exemplos: [], so: ["lista", "revisao", "sim"], dito: (m) => CONCORDOU.test(m) && !DISCORDOU.test(m.replace(/\b(?:menos|tirando|so|mas|mais)\b.*$/, "")) },
+  { frase: "sim", quando: "ela concordou com o que está esperando o ok dela", re: /^sim$/, exemplos: [], so: ["lista", "revisao", "sim"], dito: concorda },
   { frase: "cancela", quando: "ela não quer o que está esperando o ok dela", re: /^cancela$/, exemplos: [], so: ["lista", "revisao", "sim"], dito: /\b(?:nao|n|nem|deix\w+|cancel\w+|esquec\w+|para|larga|descart\w+|joga|depois|outra hora|errad\w+|apag\w+|tira|some|pra la)\b/ },
   { frase: "tira o 2", quando: "ela quer tirar uma linha da lista que está esperando (o número é o da lista: \"tira o 2\")", re: /^tira o \d{1,2}$/, exemplos: [], so: ["lista", "revisao"] },
   { frase: "o 2 é 45,90", quando: "ela acerta o valor de uma linha da lista", re: /^o \d{1,2} e (?:r\$ ?)?\d[\d.]*(?:,\d{1,2})?$/, exemplos: [], so: ["lista"] },

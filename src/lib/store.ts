@@ -53,6 +53,8 @@ export interface ActionLog {
   undo: UndoOp[] | null;
   undone: boolean;
   createdAt: string;
+  /** veio na mesma mensagem que outras: o "desfaz" volta todas */
+  junto?: string;
 }
 
 export interface PushSub {

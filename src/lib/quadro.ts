@@ -148,6 +148,7 @@ const numerosDe = (t: string) => new Set([...comNumeros(t).matchAll(NUM)].flatMa
 /** De um a dez, e o "meio" de "meio milhão". */
 const UM_A_DEZ: Record<string, number> = { meio: 0.5, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
 const QUANTOS = String.raw`(\d[\d.]*(?:,\d{1,2})?|${Object.keys(UM_A_DEZ).join("|")})`;
+const DEZENA: Record<string, number> = { dez: 10, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90 };
 /** "cinquentinha", "vintão": o valor com jeito de falar. */
 const COM_CARINHO: Record<string, number> = { dez: 10, quinz: 15, vint: 20, trint: 30, quarent: 40, cinquent: 50, sessent: 60, setent: 70, oitent: 80, novent: 90, cen: 100, cem: 100, duzent: 200, trezent: 300, quatrocent: 400, quinhent: 500, mil: 1000 };
 /**
@@ -159,11 +160,15 @@ export function valoresFalados(texto: string, de: number[] = []): number[] {
   const f = fold(texto), v: number[] = [];
   const n = (x: string) => UM_A_DEZ[x] ?? valor(x.replace(/[.,]$/, ""));
   for (const m of f.matchAll(new RegExp(String.raw`\b${QUANTOS} milh(?:ao|oes)\b`, "g"))) v.push(n(m[1]) * 1_000_000);
-  for (const m of f.matchAll(new RegExp(String.raw`\b${QUANTOS} (?:e meio )?(?:paus?|contos?|pilas?|pratas?|mangos|barao|baroes)\b`, "g"))) { const x = n(m[1]) + (/ e meio /.test(m[0]) ? 0.5 : 0); v.push(x, x * 1000); }
+  for (const m of f.matchAll(new RegExp(String.raw`\b${QUANTOS} (?:e meio )?(?:paus?|contos?|pilas?|pratas?|mangos|barao|baroes)(?: e (?:(mei[ao])|(dez|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|\d{2}))(?! (?:reais|na|no|em|de)\b(?! \w+$))?\b)?`, "g"))) {
+    // "um pau e meio" é 1.500 e "dez pila e cinquenta" é 10,50
+    const x = n(m[1]) + (/ e meio /.test(m[0].replace(/ e meio$/, "")) || m[2] ? 0.5 : 0);
+    v.push(x, x * 1000, ...(m[3] ? [n(m[1]) + (DEZENA[m[3]] ?? Number(m[3])) / 100] : []));
+  }
   for (const m of f.matchAll(new RegExp(String.raw`\b${QUANTOS} (mil )?e mei[ao]\b`, "g"))) v.push(...(m[2] ? [n(m[1]) * 1000 + 500] : [n(m[1]) + 0.5, (n(m[1]) + 0.5) * 1000]));
   if (/\bmil e meio\b/.test(f)) v.push(1500);
   if (/\bbarao\b/.test(f)) v.push(1000);
-  if (/\b(?:um|de|uns|so|deu|foi|custou|gastei|paguei) (?:um )?(?:galo|onca)\b/.test(f)) v.push(50);
+  if (/\b(?:uma?|de|uns|so|deu|foi|custou|gastei|paguei) (?:uma? )?(?:galo|onca)\b/.test(f)) v.push(50);
   for (const m of f.matchAll(/\b(dez|quinz|vint|trint|quarent|cinquent|sessent|setent|oitent|novent|cen|cem|duzent|trezent|quatrocent|quinhent|mil)(?:z?inh[oa]s?|z?ao)\b/g)) v.push(COM_CARINHO[m[1]]);
   // "38 e 90", "12 reais e 50 centavos", "50 centavos"
   for (const m of f.matchAll(/(\d+)(?: reais)? e (\d{2})\b(?!\d)/g)) v.push(Number(m[1]) + Number(m[2]) / 100);

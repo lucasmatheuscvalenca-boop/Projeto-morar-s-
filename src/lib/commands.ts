@@ -61,7 +61,7 @@ import { aplicarSeparacao, comoDivisao, destinoDoGanho, esperaASeparacao, gastoC
 import { aplicarJeito, estadoDoJeito, lerMeuJeito, linhasDoJeito, temJeito } from "./meuJeito";
 import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaComMais, respostaDoEsperado, type Esperando } from "./iniciativa";
 import { conversaParaConferir, conversaRecente, numerosDitos, quadroDaPessoa, valoresFalados, valorInventado } from "./quadro";
-import { semSegredos } from "./segredos";
+import { semSegredos, semSenha } from "./segredos";
 import type { Contexto } from "./comandos";
 import { diasAteFim, hojeDoMes, livreDoMes, sobraDoMes, FALTA_GANHO, semGanhoNoMes } from "./diaADia";
 import { anotarFalhaClaude, claudeVoltou } from "./saude";
@@ -553,6 +553,35 @@ const linhasComNome = (itens: Intent[], nome: string): number[] => {
   return ditas.length ? itens.flatMap((i, n) => (ditas.every((p) => new RegExp(`\\b${p}`).test(nomeDe(i))) ? [n + 1] : [])) : [];
 };
 const TIRA = /\b(tira|tirar|tire|remove|remover|remova|apaga|apagar|apague|exclui|excluir|exclua)\b|\bnao (e|sao) fix/;
+/** As palavras de quem só pede para tirar. O que sobra ("e põe 12 de pão") é outro pedido. */
+const DE_QUEM_TIRA = /\b(?:tir\w+|remov\w+|apag\w+|exclu\w+|nao (?:e|sao) fix\w*|o|a|os|as|e|de|da|do|das|dos|d?ai|la|lista|numeros?|linhas?|itens|item|tambem|por favor|pfv|favor|isso|ess[ae]s?|ok|blz|beleza|sim|so|pode|quero|queria)\b/g;
+/**
+ * "tira o 2 e o 3", "tira o uber e a farmácia", "tira o 2 e o mercado é 90": as linhas que saem e a que muda de valor.
+ * `sobra`: ela disse mais alguma coisa, que não é daqui.
+ */
+function tiraDaLista(texto: string, itens: Intent[]): { tirar: number[]; linha?: number; valor?: number; sobra: boolean } | null {
+  // o "é" sem acento vira "e", e "o 3 é 40" pareceria "o 3 e o 40"
+  const f = fold(texto.replace(/(^|\s)é(?=\s)/gi, "$1eh")).replace(/\s+/g, " ").replace(/[\s.!]+$/, "").trim();
+  if (!TIRA.test(f)) return null;
+  const m = /^(.*?)(?:,| e) (?:o |a )?(\d{1,2}|[a-z][a-z ]{1,30}?) (eh|foi|era|deu|custou|e|=|:) (?:r\$ ?)?(\d[\d.,]*)(?: reais| contos?)?$/.exec(f);
+  const v = m && TIRA.test(m[1]) ? parseValor(m[4]) : null;
+  let so = f, linha: number | undefined, valor: number | undefined;
+  if (m && v && v > 0 && (m[3] !== "e" || v > itens.length || /[.,]/.test(m[4]))) {
+    const quais = /^\d/.test(m[2]) ? [Number(m[2])].filter((n) => n >= 1 && n <= itens.length) : linhasComNome(itens, m[2]);
+    if (quais.length !== 1) return { tirar: [], sobra: true };
+    so = m[1]; linha = quais[0]; valor = v;
+  }
+  const numeros = [...so.matchAll(/\b(\d{1,2})\b(?!,\d| ?(?:reais|contos?|x\b|%|de\b))/g)].map((x) => Number(x[1])).filter((n) => n >= 1 && n <= itens.length);
+  let resto = so.replace(DE_QUEM_TIRA, " ");
+  const nomes: number[] = [];
+  if (!numeros.length) for (const pedaco of so.split(/,| e /)) {
+    const achou = linhasComNome(itens, pedaco);
+    nomes.push(...achou);
+    if (achou.length) resto = pedaco.split(" ").filter(Boolean).reduce((t, p) => t.replace(new RegExp(`\\b${p.replace(/[^a-z0-9]/g, "")}\\b`), " "), resto);
+  } else resto = resto.replace(/\b\d{1,2}\b/g, (x) => (numeros.includes(Number(x)) ? " " : x));
+  const tirar = [...new Set([...numeros, ...nomes])].filter((n) => n !== linha).sort((a, b) => a - b);
+  return { tirar, ...(linha ? { linha, valor } : {}), sobra: /[a-z0-9]/.test(resto) };
+}
 
 /** Um gasto do extrato no formato do Mês (pago, com o dia e a categoria que o Claude deu, se for diferente da do nome). */
 function gastoDoExtrato(g: { data: string; descricao: string; valor: number; categoria?: string }, banco?: string) {
@@ -866,6 +895,18 @@ function corrigirRecente(d: Doc, c: Computed, cur: MonthView, it: Extract<Intent
     : { tipo: "ganho", id: i!.id, nome: i!.descricao, valor: i!.ganho, dia: i!.dia ?? null, mes: i!.month });
 }
 
+/**
+ * "1300", logo depois do "Paga: Aluguel · R$ 1.300,00": é o valor daquela conta, e não um gasto a mais. Só quando é
+ * parecido com o que ficou anotado ("25" continua sendo outra coisa).
+ */
+function valorDaBaixa(text: string, d: Doc, today: string, agora: Date): Intent[] | null {
+  const n = text.trim().match(/^(?:foi |deu )?(?:r\$ ?)?(\d[\d.,]*)(?: reais)?[\s.!]*$/i), ult = d.conversa[d.conversa.length - 1];
+  const paga = n && ult?.de === "banqueiro" && agora.getTime() - Date.parse(ult.at) < 2 * 3600_000 ? ult.texto.match(/^Paga: \*([^*]+)\* · R\$\s?([\d.]+,\d\d)/) : null;
+  const v = paga ? parseValor(n![1].replace(/[.,]$/, "")) : null, era = paga ? parseValor(paga[2]) : null;
+  const lida = v && era && v >= era / 2 && v <= era * 2 ? parseMessage(`${paga![1].toLowerCase()} veio ${emReais(v)}`, today) : [];
+  return lida.length === 1 && lida[0].kind === "valorDaConta" ? lida : null;
+}
+
 /** Oferece anotar: o "sim" (ou o botão) roda a frase, e o "não" deixa como está. */
 function ofereceAnotar(d: Doc, line: string, frase: string): Step {
   d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim: frase };
@@ -1169,7 +1210,8 @@ function oQueSei(d: Doc, c: Computed, cur: MonthView, today: string, clt: boolea
     livre: semGanhoNoMes(cur, today) ? null : { total: Math.max(0, livre), porDia: r2(Math.max(0, livre) / dias), dias, mes: soMes(cur) },
     conta: sobraDoMes(cur),
     proximaEntrada: movs.find((m) => m.valor > 0 || m.semValor) ?? null,
-    proximaConta: movs.find((m) => m.valor < 0) ?? null,
+    // de várias vencidas, a mais antiga (no mesmo dia, a maior): na lista todas contam como hoje, da menor para a maior
+    proximaConta: movs.filter((m) => m.atrasada && m.valor < 0).sort((a, b) => a.atrasada!.localeCompare(b.atrasada!) || a.valor - b.valor)[0] ?? movs.find((m) => m.valor < 0) ?? null,
     entradas: movs.filter((m) => m.valor > 0 || m.semValor),
     contas: movs.filter((m) => m.valor < 0),
     maior: ondeSegurar(cur),
@@ -1494,8 +1536,10 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
     case "desfazer": {
       const fora = it.apagar ? ops.apagarCorrigido(d) : null;
       if (fora) return `Desfeito: ${fora.nome} ${money(fora.valor)} saiu dos gastos.`;
-      const daSeparacao = [...d.actions].reverse().find((a) => !a.undone)?.undo?.some((u) => u.op === "setSepara");
-      const s = ops.undoLast(d);
+      const ultima = [...d.actions].reverse().find((a) => !a.undone), daSeparacao = ultima?.undo?.some((u) => u.op === "setSepara");
+      let s = ops.undoLast(d);
+      // "guardei 100 e emprestei 50 pro Bruno" foi uma mensagem só: volta tudo dela
+      if (s && ultima?.junto) while ([...d.actions].reverse().find((a) => !a.undone)?.junto === ultima.junto) { const mais = ops.undoLast(d); if (!mais) break; s = `${s} | ${mais}`; }
       // várias mudanças nos grupos: voltou só a última, e diz como está e como tirar tudo
       if (s && daSeparacao && d.separa?.grupos.length) return `Desfeito: ${s}\nSeus grupos: *${d.separa.grupos.join(", ")}*. Para voltar ao jeito do app, mande *tira a separação*.`;
       // os totais da resposta de antes ("Total no mês R$ 400") já não valem depois de desfazer: fica só o que foi desfeito
@@ -2538,6 +2582,8 @@ export interface RunOpts {
   prefixo?: string;
   /** O que fazer, já entendido (a lista grande que a pessoa confirmou com "sim"). */
   intents?: Intent[];
+  /** Quando esta mensagem começou a ser lida: a lista que ela mesma montou não é "a de antes". */
+  desde?: string;
   /** Quando a mensagem foi mandada (no WhatsApp, a hora dela, mesmo que chegue atrasada). */
   agora?: Date;
   /** A hora do dia (0-23) da mensagem; nos testes, para não depender do relógio. */
@@ -2577,10 +2623,22 @@ export const LISTA_GRANDE = 5;
 const LANCAMENTO = new Set(["gasto", "recebimento", "pagar"]);
 /** Uma conversa cabe em poucos milhares de letras (o WhatsApp manda até 4.096; cinco minutos de áudio dão umas 4.500). Extrato e fatura colados, e o texto que vem num arquivo, não têm este corte. */
 const LETRAS_DA_CONVERSA = 6_000;
+/** O começo de uma mensagem comprida demais, sem partir linha nem número, e o aviso do que ficou de fora: nada some calado. */
+function soOComeco(texto: string): { lido: string; aviso: string } {
+  const cabe = texto.slice(0, LETRAS_DA_CONVERSA + 1);
+  const linha = cabe.lastIndexOf("\n"), palavra = cabe.lastIndexOf(" ");
+  const fim = [linha, palavra].find((n) => n > LETRAS_DA_CONVERSA / 2) ?? LETRAS_DA_CONVERSA;
+  const linhas = (t: string) => t.split("\n").filter((l) => l.trim());
+  const lidas = linhas(texto.slice(0, fim)).length, faltam = linhas(texto.slice(fim));
+  if (!faltam.length) return { lido: texto.slice(0, fim), aviso: "" };
+  const onde = fim === linha ? `li até a linha ${lidas} de ${lidas + faltam.length}` : "li só o começo";
+  const resto = fim !== linha ? "o resto" : faltam.length === 1 ? "a linha que faltou" : `as outras ${faltam.length}`;
+  return { lido: texto.slice(0, fim), aviso: `Sua mensagem é comprida demais para eu ler de uma vez: ${onde}. Depois desta parte, me mande ${resto}, a partir de “${faltam[0].replace(/[*_~`]/g, "").trim().slice(0, 60)}”.` };
+}
 /** Uma lista de gastos: linhas curtas, e quase todas o app entendeu. Um contrato ou uma conversa copiada tem linhas compridas. */
 const listaDeGastos = (texto: string, lidos: Intent[]): boolean => {
   const linhas = texto.split("\n").filter((l) => l.trim());
-  return linhas.length >= 20 && texto.length / linhas.length <= 45 && lidos.filter((i) => LANCAMENTO.has(i.kind)).length >= linhas.length * 0.8;
+  return linhas.length >= 20 && texto.length / linhas.length <= 80 && lidos.filter((i) => LANCAMENTO.has(i.kind)).length >= linhas.length * 0.8;
 };
 /** O leitor próprio só devolve estes quando não há dúvida: não passam pelo Claude. */
 const SO_UM_VALOR_APROXIMADO = /^(?:acho que |acredito que |deve (?:ter )?(?:sido|dar|ser) |da |deu |foi )?(?:uns|umas|cerca de|mais ou menos|por volta de|em torno de|quase|na faixa de|na base de) (?:uns |umas )?(?:r\$ ?)?\d[\d.,]*(?: ?(?:mil|k|reais|real|contos?|pilas?|paus?|e pouco))*[\s.!]*$/;
@@ -2849,13 +2907,15 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   // toda mensagem passa primeiro por quem entende de verdade. Aqui ficam só os botões, as respostas exatas ao que o app
   // perguntou e a anotação seca ("uber 25"). Se ninguém responder, a leitura do app assume: até ali, nada foi feito
   let lida: RunResult | null = null;
+  /** no começo guiado, a pergunta do app vai no fim, depois das partes todas da mensagem */
+  const noFim = (r: RunResult) => (opts.semPergunta || !comecoAtivo(antes, today) ? r : comPergunta(r, { source: opts.source, hoje: today, ...(escolheGuardar(antes.settings) ? {} : { jaFeita: perguntaDoComeco(antes, today)?.marca }) }));
   if (digitada && !extratoColado && !opts.semCerebro && !ficaAqui(text, antes, opts, today) && (await temCerebro(antes, today))) {
     const r = await lerComOCerebro(text, { ...opts, soCerebro: true });
     // "vou deixar pra lá", respondido por ele: a compra também fecha aqui
     const falada = r.semCerebro ? null : assuntoDaCompra(antes);
     const fechou = falada?.perguntada && desistiuDaCompra(text, falada.perguntada.descricao ?? "", falada.noAssunto);
     if (fechou && fechou !== "pensando") await mutate((d) => { if (d.ultimaCompra?.em === antes.ultimaCompra?.em) d.ultimaCompra!.desistiu = true; }).catch(() => null);
-    if (r.pronta) return r;
+    if (r.pronta) return noFim(r);
     if (r.semCerebro) {
       const doApp = await runTextJunto(text, { ...opts, semCerebro: "falhou" });
       return r.reserva && doApp.intents.length && doApp.intents.every((i) => i.kind === "desconhecido") ? trocarFala(doApp, r.reserva) : doApp;
@@ -3283,7 +3343,9 @@ const SOBRE_O_ABERTO = /(?:^|; )(?:sim|cancela|tira o \d|o \d{1,2} e |e o mesmo|
 /** A frase que mexe na lista que espera o ok. */
 const DA_LISTA = /(?:^|; )(?:sim|cancela|tira o \d|o \d{1,2} e )/;
 /** A frase que guarda um valor: ele não pode entrar de novo como gasto. */
-const GUARDA_VALOR = /^(?:emprestei|devo|tenho .* guardad|quero (?:juntar|guardar)|cobra|.{2,40} me (?:deve|devolveu)|.* a [\d,]+% ao mes)/;
+const GUARDA_VALOR = /^(?:emprestei|devo|tenho .* guardad|quero (?:juntar|guardar)|.{2,40} me (?:deve|devolveu)|.* a [\d,]+% ao mes)/;
+/** "quero guardar 300 por mês, e o de dezembro já botei": a meta e o dinheiro guardado, com o mesmo valor. */
+const JA_FEZ = /\b(?:ja|hoje|ontem|agora) (?:\w+ )?(?:botei|guardei|coloquei|pus|separei|depositei|transferi|mandei|joguei|apliquei|paguei|fiz)\b|\b(?:botei|guardei|coloquei|separei|depositei|transferi|apliquei)\b/;
 const palavrasDe = (t: string) => fold(t).split(/[^a-z0-9]+/).filter((p) => p.length >= 2 && !/^(?:de|da|do|das|dos|um|uma|os|as|no|na|em|para|pra|com|reais|mil)$/.test(p));
 
 /**
@@ -3296,9 +3358,25 @@ function semRepetir(acoes: Intent[], comando: string, text: string, d: Doc): { a
   const valorDe = (i: Intent) => ("valor" in i && typeof i.valor === "number" ? i.valor : null);
   const nomeDe = (i: Intent) => ("descricao" in i && i.descricao ? i.descricao : "de" in i && typeof i.de === "string" ? i.de : "");
   const parecidos = (a: string, b: string) => { const x = palavrasDe(a), y = palavrasDe(b); return x.some((p) => y.some((q) => p === q || (p.length > 3 && q.length > 3 && (p.startsWith(q) || q.startsWith(p))))); };
+  // o nome da ação saiu do que ela disse? "Gasto" e "Pix" que ninguém falou são a mesma coisa da frase, com outro nome
+  const dito = palavrasDe(text);
+  const foiDito = (i: Intent) => palavrasDe(nomeDe(i)).some((p) => dito.some((q) => p === q || (p.length > 3 && q.length > 3 && (p.startsWith(q.slice(0, 5)) || q.startsWith(p.slice(0, 5))))));
   const compra = d.ultimaCompra;
-  if (compra && acoes.some((i) => (i.kind === "gasto" || i.kind === "pagar") && (parecidos(nomeDe(i), compra.descricao) || (valorDe(i) != null && Math.abs(valorDe(i)! - compra.preco) <= compra.preco * 0.35)))) frases = frases.filter((x) => !/^comprei/.test(fold(x)));
-  let ficam = acoes;
+  let ficam0 = acoes;
+  if (compra && frases.some((x) => /^comprei/.test(fold(x)))) {
+    // "gastei 90 no mercado" não é o tênis de 100 que ela acabou de fechar: só o nome, ou um valor parecido sem nome, é a compra
+    const ela = acoes.find((i) => (i.kind === "gasto" || i.kind === "pagar") && (parecidos(nomeDe(i), compra.descricao) || (!foiDito(i) && valorDe(i) != null && Math.abs(valorDe(i)! - compra.preco) <= compra.preco * 0.35)));
+    if (ela) {
+      const vezes = Number(frases.map((x) => fold(x).match(/^comprei em (\d{1,2}) ?x/)?.[1]).find(Boolean) ?? 0);
+      // "peguei a tv em 5x", pelo preço combinado: quem sabe parcelar é a frase. Com outro preço, a ação leva as vezes
+      if (vezes > 1 && ela.kind === "gasto" && !ela.parcelas && Math.abs(ela.valor - compra.preco) < 0.01) ficam0 = acoes.filter((i) => i !== ela);
+      else {
+        frases = frases.filter((x) => !/^comprei/.test(fold(x)));
+        if (vezes > 1 && ela.kind === "gasto" && !ela.parcelas) ficam0 = acoes.map((i) => (i === ela ? { ...ela, parcelas: vezes, noCartao: true } : i));
+      }
+    }
+  }
+  let ficam = ficam0;
   // "esse foi no crédito" não anota de novo o gasto que acabou de entrar
   if (frases.some((x) => /^foi (?:no|em)/.test(fold(x)))) {
     const ult = d.bills.filter((b) => Date.now() - Date.parse(b.createdAt) < 30 * 60_000).slice(-1)[0];
@@ -3307,14 +3385,15 @@ function semRepetir(acoes: Intent[], comando: string, text: string, d: Doc): { a
   for (const x of frases) {
     const f = fold(x);
     if (!GUARDA_VALOR.test(f)) continue;
-    for (const v of numerosDitos([f.replace(/\bdia \d+|\d[\d,]*%/g, " ")])) {
+    for (const v of numerosDitos([f.replace(/\bdia \d+|\d[\d,]*%|,? parcela (?:de )?[\d.,]+/g, " ")])) {
       const iguais = ficam.filter((i) => LANCAMENTO.has(i.kind) || i.kind === "guardar" || i.kind === "gastoPrevisto" || i.kind === "ganhoFixo").filter((i) => valorDe(i) === v);
       // "emprestei cinquentinha pro Bruno e gastei 50 no mercado": o valor foi dito duas vezes, são duas coisas
       const vezesQue = (t: string) => t.split(/[^\d.,]+/).filter((n) => parseValor(n.replace(/[.,]$/, "")) === v).length;
       const ditas = Math.max(vezesQue(numerosDaPergunta(text)), vezesQue(text) + valoresFalados(text).filter((n) => n === v).length);
       if (!iguais.length || ditas > iguais.length) continue;
-      const sai = iguais.find((i) => parecidos(nomeDe(i), x) || /emprest|divid|reserva|poup/.test(fold(nomeDe(i)))) ?? iguais[0];
-      ficam = ficam.filter((i) => i !== sai);
+      // "me devolveu os 50 e já torrei no mercado": o mercado é outra coisa, com o mesmo valor
+      const sai = iguais.find((i) => (i.kind === "guardar" ? !JA_FEZ.test(fold(text)) || /^tenho/.test(f) : parecidos(nomeDe(i), x) || /emprest|divid|reserva|poup/.test(fold(nomeDe(i))) || !foiDito(i)));
+      if (sai) ficam = ficam.filter((i) => i !== sai);
     }
   }
   return { acoes: ficam, comando: frases.join("; ") };
@@ -3323,7 +3402,12 @@ function semRepetir(acoes: Intent[], comando: string, text: string, d: Doc): { a
 /** Duas respostas da mesma mensagem, uma depois da outra. */
 const juntas = (a: RunResult, b: RunResult): RunResult => ({ ...b, reply: `${a.reply}\n\n${b.reply}`, changed: a.changed || b.changed, headline: a.headline || b.headline, claude: true, intents: [...a.intents, ...b.intents], partes: [...(a.partes ?? [a]), ...(b.partes ?? [b])], pronta: true });
 /** A primeira parte já foi feita e a segunda falhou: ela sabe do que ficou, e mandar tudo de novo não dobra nada. */
-const soAPrimeira = (a: RunResult): RunResult => ({ ...a, reply: `${a.reply}\n\nO resto eu não consegui agora. Me manda de novo só essa parte?`, ...(a.whatsapp ? { whatsapp: `${a.whatsapp}\n\nO resto eu não consegui agora. Me manda de novo só essa parte?` } : {}), pronta: true });
+async function soAPrimeira(a: RunResult, opts: RunOpts): Promise<RunResult> {
+  const aviso = "O resto eu não consegui agora. Me manda de novo só essa parte?";
+  // o app mostra a conversa guardada, e o WhatsApp manda uma parte de cada vez: o aviso vai como mais uma
+  await mutate((d) => { d.conversa = trimTail([...d.conversa, { de: "banqueiro", texto: aviso, at: new Date().toISOString(), via: opts.source }], 120); }).catch(() => {});
+  return juntas(a, { reply: aviso, changed: false, headline: "", intents: [], claude: true });
+}
 
 /**
  * A leitura de quem entende, até o fim: as ações, o que ela pediu que o app já faz sozinho (comandos.ts) e a frase de
@@ -3331,7 +3415,7 @@ const soAPrimeira = (a: RunResult): RunResult => ({ ...a, reply: `${a.reply}\n\n
  */
 async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
   const comecou = new Date().toISOString(), dela = semSegredos(opts.rotulo ?? text);
-  const pedido: RunOpts = { ...opts, soCerebro: undefined, veio: undefined, semCerebro: "comando", rotulo: dela };
+  const pedido: RunOpts = { ...opts, soCerebro: undefined, veio: undefined, semCerebro: "comando", rotulo: dela, desde: comecou, semPergunta: true };
   /** as frases que ele escolheu, uma por uma, com a fala de gente antes da primeira */
   const rodar = async (comando: string, primeira: boolean): Promise<RunResult> => {
     let tudo: RunResult | null = null;
@@ -3342,26 +3426,31 @@ async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
       } catch (e) {
         if (!tudo?.changed) throw e;
         console.error("[conversa] uma parte do pedido falhou:", (e as Error)?.message);
-        return soAPrimeira(tudo);
+        return soAPrimeira(tudo, opts);
       }
     }
     return tudo!;
   };
+  const daAcao: RunOpts = { ...opts };
   const veio: Veio = {
     juntar: async (acoes) => {
       const certo = semRepetir(acoes, veio.comando!, text, await readDoc());
       veio.comando = certo.comando || undefined;
-      if (veio.comando && certo.acoes.length && SOBRE_O_ABERTO.test(fold(veio.comando))) veio.primeiro = await rodar(veio.comando, true);
+      if (veio.comando && certo.acoes.length && SOBRE_O_ABERTO.test(fold(veio.comando))) {
+        veio.primeiro = await rodar(veio.comando, true);
+        daAcao.prefixo = undefined; // o "Ouvi:" já saiu na primeira
+      }
       return certo.acoes;
     },
   };
   let r: RunResult;
   try {
-    r = await responder(text, { ...opts, veio });
+    daAcao.veio = veio;
+    r = await responder(text, daAcao);
   } catch (e) {
     if (!veio.primeiro?.changed) throw e;
     console.error("[conversa] a segunda parte falhou:", (e as Error)?.message);
-    return soAPrimeira(veio.primeiro);
+    return soAPrimeira(veio.primeiro, opts);
   }
   if (r.semCerebro) return { ...r, ...(veio.reserva ? { reserva: veio.reserva } : {}) };
   // "me cobra do Bruno, meu pix é 11 9…": quem lê não vê a chave, e o app guarda antes de montar a cobrança
@@ -3378,12 +3467,15 @@ async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
     } catch (e) {
       if (!a.changed) throw e;
       console.error("[conversa] a segunda parte falhou:", (e as Error)?.message);
-      tudo = soAPrimeira(a);
+      tudo = await soAPrimeira(a, opts);
     }
   }
-  // cada parte guardou a pergunta dela: na conversa, o que ela escreveu aparece uma vez só
+  // cada parte guardou a pergunta dela: na conversa, o que ela escreveu aparece uma vez só. E o "desfaz" volta a mensagem
+  // inteira, e não só a última parte
   await mutate((d) => {
     let ja = false;
+    const feitas = d.actions.filter((a) => a.createdAt >= comecou && !a.undone);
+    if (feitas.length > 1) for (const a of feitas) a.junto = comecou;
     d.conversa = d.conversa.filter((m) => m.de !== "voce" || m.at < comecou || m.texto !== dela.slice(0, 2000) || (!ja && (ja = true)));
   }).catch(() => {});
   return { ...tudo, pronta: true };
@@ -3425,12 +3517,12 @@ function perguntaNoAr(d: Doc, agora: Date): boolean {
 }
 
 /** A lista que espera o "sim", se ainda vale e esta mensagem é resposta a ela ("sim", "tira o 2", "o uber foi 45"). */
-function daListaPendente(f: string, d: Doc): boolean {
+function daListaPendente(text: string, f: string, d: Doc): boolean {
   const pend = d.listaPendente;
   if (!pend?.intents.length || Date.now() - Date.parse(pend.em) >= 86400000) return false;
   if (CONFIRMA.test(f) || CANCELA_LISTA.test(f) || f === "cancelar lista" || ACERTA_LINHA.test(f)) return true;
-  // "tira o 2 e o mercado foi 90" são duas coisas: quem lê é o cérebro
-  if (TIRA.test(f) && f.length <= 45 && !/\b(?:foi|era|eh|deu|custou|mas|menos)\b/.test(f)) return /\d/.test(f) || linhasComNome(pend.intents, f).length > 0;
+  // "tira o 1 e põe 12 de pão" é mais do que tirar: quem lê é o cérebro
+  if (TIRA.test(f)) { const t = tiraDaLista(text, pend.intents); return Boolean(t?.tirar.length && !t.sobra); }
   const nome = ACERTA_NOME.exec(f);
   return Boolean(nome && linhasComNome(pend.intents, nome[1]).length === 1);
 }
@@ -3454,7 +3546,7 @@ function ficaAqui(text: string, d: Doc, opts: RunOpts, today: string): boolean {
   if (explicacaoPedida(text) || lerMeuJeito(text) || (VIDEOS_NO_AR && pedidoDeVideo(text))) return true;
   const pre = seco.length <= 60 ? parseMessage(text, today) : [];
   if (seco.length <= 60) {
-    if (daListaPendente(f, d)) return true;
+    if (daListaPendente(text, f, d)) return true;
     const vale = (o: { em: string } | undefined, h: number) => Boolean(o) && agora.getTime() - Date.parse(o!.em) < h * 3600_000;
     if (vale(d.duvidasExtrato, 72) && f.length <= 40 && responderDuvidas(text, d.duvidasExtrato!.itens)) return true;
     if (vale(d.revisaoExtrato, 72) && f.length <= 40 && responderRevisao(text, d.revisaoExtrato!)) return true;
@@ -3681,16 +3773,25 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const aListaEspera = (n: number) => `${oDaLista(n)} continua esperando: responda *sim* para gravar ou *cancela* para deixar para lá.`;
   const aListaSaiu = (n: number) => `${oDaLista(n)} não foi ${n === 1 ? "gravado" : "gravada"}. Se era para gravar, mande de novo.`;
   // (com o cérebro lendo, o que acontece com a lista se decide depois de saber o que ela quis)
-  if (!opts.anexo && !opts.intents && !opts.soCerebro && !extratoColado && pend?.intents.length) {
+  // (a lista que esta mesma mensagem acabou de montar não é a "de antes": a outra parte do pedido não mexe nela)
+  if (!opts.anexo && !opts.intents && !opts.soCerebro && !extratoColado && pend?.intents.length && !(opts.desde && pend.em >= opts.desde)) {
     const f = fold(text).replace(/\s+/g, " ").trim();
     const valendo = Date.now() - Date.parse(pend.em) < 86400000;
-    let tirar = valendo && TIRA.test(f) ? [...f.matchAll(/\b(\d{1,2})\b/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= pend.intents.length) : [];
-    if (valendo && !tirar.length && TIRA.test(f) && !/\d/.test(f)) tirar = linhasComNome(pend.intents, f);
+    const sai = valendo ? tiraDaLista(text, pend.intents) : null, tirar = sai?.tirar ?? [];
     if (valendo && CONFIRMA.test(f)) {
       await mutate((d) => {
         d.listaPendente = undefined;
       });
-      return responder(text, { ...opts, intents: pend.intents, rotulo: opts.rotulo ?? text });
+      const desde = new Date().toISOString();
+      try {
+        return await responder(text, { ...opts, intents: pend.intents, rotulo: opts.rotulo ?? text });
+      } catch (e) {
+        // o banco piscou antes de gravar: a lista volta a esperar, e o "sim" pode ser mandado de novo
+        await mutate((d) => {
+          if (!d.listaPendente && !d.actions.some((a) => a.createdAt >= desde)) d.listaPendente = pend;
+        }).catch(() => {});
+        throw e;
+      }
     }
     if (valendo && CANCELA_LISTA.test(f)) {
       const reply = "Tudo bem, não gravei nada.";
@@ -3702,11 +3803,13 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       return { reply, changed: false, headline: "", intents: [], claude: false };
     }
     if (tirar.length) {
-      const resto = pend.intents.filter((_, n) => !tirar.includes(n + 1));
+      const certa = sai?.linha ? pend.intents[sai.linha - 1] : undefined;
+      const resto = pend.intents.map((i) => (i === certa && "valor" in i ? ({ ...i, valor: sai!.valor } as Intent) : i)).filter((_, n) => !tirar.includes(n + 1));
+      const tambem = certa && "valor" in certa ? ` e acertei o valor de ${linhaDaLista(certa, today).split(" · ")[0]}` : "";
       await mutate((d) => {
         d.listaPendente = resto.length ? { ...pend, intents: resto } : undefined;
       });
-      const reply = resto.length ? `Tirei ${tirar.length === 1 ? `o ${tirar[0]}` : `os ${tirar.join(", ")}`}.\n\n${resumoDaLista(resto, today)}` : "Tirei todos. Nada foi gravado.";
+      const reply = resto.length ? `Tirei ${tirar.length === 1 ? `o ${tirar[0]}` : `os ${tirar.join(", ")}`}${tambem}.\n\n${resumoDaLista(resto, today)}${sai?.sobra ? "\n\nO resto da mensagem eu não entendi. Me manda separado?" : ""}` : "Tirei todos. Nada foi gravado.";
       const agora = new Date().toISOString();
       await mutate((d) => {
         d.conversa = trimTail([...d.conversa, { de: "voce", texto: (opts.rotulo ?? text).slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);
@@ -3734,8 +3837,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     }
     const lido = parseMessage(text, today);
     const n = pend.intents.length;
-    if (valendo && lido.every((i) => SO_PERGUNTA.has(i.kind) || (i.kind === "contaStatus" && i.tipo === "pergunta"))) {
-      // só uma pergunta no meio: responde e a lista continua esperando
+    if (valendo && lido.every((i) => SO_PERGUNTA.has(i.kind) || i.kind === "desconhecido" || (i.kind === "contaStatus" && i.tipo === "pergunta"))) {
+      // só uma pergunta no meio, ou uma frase que não deu para entender: a lista continua esperando
       notaDaLista = aListaEspera(n);
     } else {
       // mandou outra coisa: a lista fica sem gravar, e a pessoa fica sabendo
@@ -3964,7 +4067,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         const inicio = Date.now();
         const pessoa = await nomeDeQuemUsa().catch(() => undefined);
         const apiKey = ai.key;
-        const r = await comReserva({ today, model: ai.model, pessoa: quemUsa, usd: estimarDocumento({ nomes: new Set(lido.linhas.map((l) => l.descricao)).size }) }, async () => {
+        const r = await comReserva({ today, model: ai.model, pessoa: quemUsa, documento: true, usd: estimarDocumento({ nomes: new Set(lido.linhas.map((l) => l.descricao)).size }) }, async () => {
           const n = await aiNomes(lido.linhas, today, { apiKey, pessoa, ...(rendaDita ? { renda: rendaDita } : {}) });
           // muitos meses: o revisor olha o que é cada nome vendo tudo junto (os valores são os do arquivo)
           const v = n.cartao ? null : await aiRevisarArquivo(pedacoDoArquivo(lido, n.nomes, categoriaDele), today, { apiKey, pessoa, inicio, ...(rendaDita ? { renda: rendaDita } : {}) });
@@ -3991,7 +4094,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (ai.ligado && ai.key) {
       try {
         const comoLer = { apiKey: ai.key, pessoa: await nomeDeQuemUsa().catch(() => undefined), ...(rendaDita ? { renda: rendaDita } : {}) };
-        const r = await comReserva({ today, model: ai.model, pessoa: quemUsa, usd: estimarDocumento({ letras: textoDoExtrato.length }) }, () => aiExtrato(textoDoExtrato, today, comoLer));
+        const r = await comReserva({ today, model: ai.model, pessoa: quemUsa, documento: true, usd: estimarDocumento({ letras: textoDoExtrato.length }) }, () => aiExtrato(textoDoExtrato, today, comoLer));
         usarExtrato(r);
         faturasLidas = r.faturas;
         viaClaude = true;
@@ -4017,8 +4120,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // comprida demais para uma conversa: a lista de gastos o app lê inteira, linha por linha; do resto, o Claude lê o começo
   const comprida = !opts.anexo && !extratoColado && !opts.semPergunta && text.length > LETRAS_DA_CONVERSA;
   // senha, CPF, cartão e chave Pix não saem do app nem ficam escritos na conversa
-  const paraLer = opts.anexo ? text : semSegredos(comprida ? text.slice(0, LETRAS_DA_CONVERSA) : text);
-  if (!opts.anexo && paraLer !== text && !extratoColado) rotulo = semSegredos(rotulo ?? text);
+  const semSegredo = semSegredos(text);
+  const corte = comprida ? soOComeco(semSegredo) : null;
+  const paraLer = corte?.lido ?? semSegredo;
+  if (paraLer !== text && !extratoColado) rotulo = semSegredos(rotulo ?? text);
   const cerebros = !ai.ligado || !ai.key || opts.semCerebro || (comprida && listaDeGastos(text, pre)) ? [] : opts.anexo || ai.leve ? [ai.model] : [...new Set([ai.model, MODELO_LEVE])];
   const agoraDela = opts.agora ?? new Date();
   const quadro = opts.anexo || intents || !cerebros.length ? "" : quadroDaPessoa(doc, ds0, c0, today);
@@ -4039,12 +4144,13 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       };
       const comoLer = { apiKey: ai.key as string, model, anexo: opts.anexo, ...(vez ? { rapido: true } : {}), ...(opts.anexo ? { pessoa: await nomeDeQuemUsa().catch(() => undefined), ...(rendaDita ? { renda: rendaDita } : {}) } : {}) };
       const r = await comReserva(
-        { today, model, pessoa: quemUsa, usd: opts.anexo ? estimarDocumento({ anexo: opts.anexo }) : estimarMensagem(model, paraLer, contexto) },
+        { today, model, pessoa: quemUsa, documento: Boolean(opts.anexo), usd: opts.anexo ? estimarDocumento({ anexo: opts.anexo }) : estimarMensagem(model, paraLer, contexto) },
         () => aiParse(paraLer, contexto, comoLer),
       );
       intents = estornoComoEntrada(r.intents, pre);
       if (!opts.anexo && text.length < 1500) intents = semInventar(intents, text, { quadro, conversa: conversaParaConferir(falas) });
-      if (opts.veio) { opts.veio.comando = r.comando; opts.veio.fala = r.fala; opts.veio.reserva = r.reserva; }
+      const comAviso = (fala?: string) => [fala, corte?.aviso].filter(Boolean).join("\n\n") || undefined;
+      if (opts.veio) { opts.veio.comando = r.comando; opts.veio.fala = comAviso(r.fala); opts.veio.reserva = r.reserva && comAviso(r.reserva); }
       viaClaude = true;
       await claudeRespondeu();
       faturasLidas = r.faturas ?? [];
@@ -4162,29 +4268,32 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   if (separou && separou.tipo !== "ver") intents = [{ kind: "separar", pedido: separou }];
   if (!intents) {
+    // a senha que veio junto não é valor nem descrição
+    const claro = opts.anexo ? text : semSenha(text) || text;
     // "ah foi 32 e teve padaria 8", depois do "Quanto foi?": o valor que faltava e mais um gasto
-    const comMais = opts.anexo ? null : respostaComMais(text, doc, today, opts.agora ?? new Date());
+    const comMais = opts.anexo ? null : respostaComMais(claro, doc, today, opts.agora ?? new Date());
     if (comMais) await mutate((d) => { delete d.esperando; });
-    const contas = opts.anexo ? null : comMais ?? contasQuePago(text) ?? ganhosQueVieram(text);
+    const contas = opts.anexo ? null : comMais ?? contasQuePago(claro) ?? ganhosQueVieram(claro);
     // "800", depois de uma pergunta de sim ou não: não responde a pergunta, e não dá para saber se saiu ou entrou
     const e = doc.esperando;
-    const soNumero = Boolean(e?.sim) && /^\s*(?:r\$ ?)?\d[\d.,]*(?: reais)?[\s.!]*$/i.test(text) && !doc.conversa.some((x) => Date.parse(x.at) > Date.parse(e!.em) + 15_000);
-    const proprio = contas ?? ((soNumero || SO_UM_VALOR_APROXIMADO.test(fold(text))) && !opts.anexo ? [{ kind: "desconhecido" as const, texto: text }] : parseMessage(text, today));
+    const soNumero = Boolean(e?.sim) && /^\s*(?:r\$ ?)?\d[\d.,]*(?: reais)?[\s.!]*$/i.test(claro) && !doc.conversa.some((x) => Date.parse(x.at) > Date.parse(e!.em) + 15_000);
+    const daBaixa = opts.anexo ? null : valorDaBaixa(claro, doc, today, opts.agora ?? new Date());
+    const proprio = contas ?? daBaixa ?? ((soNumero || SO_UM_VALOR_APROXIMADO.test(fold(claro))) && !opts.anexo ? [{ kind: "desconhecido" as const, texto: text }] : parseMessage(claro, today));
     // um pedaço da explicação não encaixou: só grava se o leitor de sempre achou um ganho para cada valor; senão, pergunta
-    const quantos = new Set(fold(text).replace(/\bdias? \d{1,2}\b/g, " ").match(/\d[\d.,]*/g) ?? []).size;
+    const quantos = new Set(fold(claro).replace(/\bdias? \d{1,2}\b/g, " ").match(/\d[\d.,]*/g) ?? []).size;
     intents = !fontesLidas || fontesLidas.completo ? dasFontes ?? proprio
       : proprio.length === quantos && proprio.every((i) => i.kind === "ganhoFixo") ? proprio : [{ kind: "desconhecido", texto: text }];
     // "meu sapato é 38" e "vendi 12 mil, minha comissão é 5%": o número não é o que entrou nem o que saiu
-    if (!dasFontes && !esperado && !opts.anexo && intents.length && (((text.match(/\bdia \d/gi) ?? []).length > 1 && intents.length === 1 && intents[0].kind === "gasto") || (intents.length === 1 && intents[0].kind === "pagar" && intents[0].valor == null && valoresDaFrase(text).length > 0) || (podeNaoSerDinheiro(text) && intents.every((i) => ["corrigir", "gasto", "contaFixa", "pagar"].includes(i.kind))) || (/%|\bpor cento\b/.test(text) && intents.some((i) => i.kind === "contrato" || i.kind === "recebimento")) || (intents.every((i) => i.kind === "ajuda" || i.kind === "consulta") && /\b(?:nao aguento|cansei|odeio)\b/.test(fold(text))))) intents = [{ kind: "desconhecido", texto: text }];
+    if (!dasFontes && !esperado && !opts.anexo && intents.length && (((claro.match(/\bdia \d/gi) ?? []).length > 1 && intents.length === 1 && intents[0].kind === "gasto") || (intents.length === 1 && intents[0].kind === "pagar" && intents[0].valor == null && valoresDaFrase(claro).length > 0) || (podeNaoSerDinheiro(claro) && intents.every((i) => ["corrigir", "gasto", "contaFixa", "pagar"].includes(i.kind))) || (/%|\bpor cento\b/.test(claro) && intents.some((i) => i.kind === "contrato" || i.kind === "recebimento")) || (intents.every((i) => i.kind === "ajuda" || i.kind === "consulta") && /\b(?:nao aguento|cansei|odeio)\b/.test(fold(claro))))) intents = [{ kind: "desconhecido", texto: text }];
     // e uma pergunta não vira anotação
-    if (aviso || (!dasFontes && !esperado && (ehPergunta(text) || contaUmaSituacao(text)) && intents.some((i) => ["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo", "contrato", "emprestimo", "guardar"].includes(i.kind)))) intents = [{ kind: "desconhecido", texto: text }];
+    if (aviso || (!dasFontes && !esperado && (ehPergunta(claro) || contaUmaSituacao(claro)) && intents.some((i) => ["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo", "contrato", "emprestimo", "guardar"].includes(i.kind)))) intents = [{ kind: "desconhecido", texto: text }];
     // só anota o que está claro: "meu pai deposita 400 pra mim" não é um gasto, "almoço 28 janta 35" são dois
-    if (!dasFontes && !esperado && !contas && !opts.anexo && !opts.aproximacao && !text.trim().includes("\n")) intents = lerComCerteza(text, intents, (t) => parseMessage(t, today))
+    if (!dasFontes && !esperado && !contas && !opts.anexo && !opts.aproximacao && !claro.trim().includes("\n")) intents = lerComCerteza(claro, intents, (t) => parseMessage(t, today))
       // "minha renda é assim: 3 mil do salário dia 5 e 800 de aluguel que recebo dia 12": tudo lido, com nome, valor e dia
       ?? (lidas?.completo && !lidas.sobrou ? [{ kind: "fontes" as const, fontes: lidas.fontes.flatMap(fixoEmDias) }] : [{ kind: "desconhecido" as const, texto: text }]);
     // "ce acha q da pra i no cinema": ninguém leu a gíria, e por extenso dá. Só para pergunta: por aqui nada é anotado
     if (!opts.anexo && proprio.every((i) => i.kind === "desconhecido") && intents.every((i) => i.kind === "desconhecido")) {
-      const extenso = perguntaPorExtenso(text), lida = extenso === text.trim() ? [] : parseMessage(extenso, today);
+      const extenso = perguntaPorExtenso(claro), lida = extenso === claro.trim() ? [] : parseMessage(extenso, today);
       if (lida.length && lida.every((i) => i.kind === "consulta" || i.kind === "possoGastar" || i.kind === "pergunta")) intents = lida;
       else if (lida.length) intents = [{ kind: "desconhecido", texto: extenso }];
     }
@@ -4202,7 +4311,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const resto = intents.filter((i) => i.kind !== "fecharMes");
     intents = resto.length ? resto : [{ kind: "desconhecido", texto: text }];
   }
-  if (!opts.intents && !opts.anexo && !gruposExtrato && nuncaLancamento(fold(text)) && lancou(intents)) intents = [{ kind: "desconhecido", texto: text }];
+  const semAsSenhas = opts.intents || opts.anexo || gruposExtrato ? text : semSenha(text);
+  if (!opts.intents && !opts.anexo && !gruposExtrato && nuncaLancamento(fold(semAsSenhas)) && lancou(intents)) intents = [{ kind: "desconhecido", texto: text }];
+  else if (!viaClaude && semAsSenhas !== text && lancou(intents)) notaDaLista = [notaDaLista, "Senha e código eu nunca preciso saber, e não guardei."].filter(Boolean).join("\n\n");
 
   // o dia do gasto sem data: de madrugada (até as 5h) ainda é a noite de ontem; de manhã, pode ser o de ontem
   // anotado agora (a pessoa corrige com "foi ontem"). O pagamento por aproximação chega na hora em que o cartão
@@ -4232,7 +4343,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     });
     const pedacos = semLer.map((i) => i.texto.trim()).filter(Boolean).slice(0, 5).map((t) => `“${t}”`);
     const naoLi = semLer.length ? `Não consegui ler ${semLer.length === 1 ? "1 linha" : `${semLer.length} linhas`}${pedacos.length ? `: ${pedacos.join(", ")}` : ""}. Depois de gravar, escreva ${semLer.length === 1 ? "ela" : "elas"} do seu jeito.` : "";
-    const reply = resumoDaLista(itens, today, [naoLi, "Algum valor saiu errado? Mande, por exemplo, *o 2 é 45,90*."].filter(Boolean).join("\n"));
+    const reply = [resumoDaLista(itens, today, [naoLi, "Algum valor saiu errado? Mande, por exemplo, *o 2 é 45,90*."].filter(Boolean).join("\n")), pend?.intents.length && Date.now() - Date.parse(pend.em) < 86400000 ? aListaSaiu(pend.intents.length) : ""].filter(Boolean).join("\n\n");
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: itens, claude: viaClaude };
   }
@@ -4287,7 +4398,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     await mutate((d) => {
       d.listaPendente = { em: new Date().toISOString(), intents: itens };
     });
-    const reply = resumoDaLista(itens, today);
+    const reply = [resumoDaLista(itens, today), notaDaLista].filter(Boolean).join("\n\n");
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: itens, claude: viaClaude };
   }

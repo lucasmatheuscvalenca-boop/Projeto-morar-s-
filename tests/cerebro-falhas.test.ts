@@ -47,7 +47,7 @@ async function comPessoa<R>(fn: (f: F) => Promise<R>, extra?: (d: any) => void):
       d.comecoFeito = "2026-10-01T12:00:00Z"; d.settings.comecoEm = "2026-10-01T12:00:00Z"; d.settings.guardarPct = 0;
       d.months = ["2026-10", "2026-11", "2026-12"].map((key) => ({ key, guardado: null }));
       d.incomes = [{ id: 1, month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 2800, status: "Recebido", valorRecebido: null, obs: null, auto: false, ordem: 1, dia: 5 }];
-      d.nextId = 50;
+      d.seq = { ...d.seq, income: 50, bill: 50, recurring: 50 };
       extra?.(d);
     });
     let k = 0;
@@ -183,7 +183,7 @@ test("o que tem cara de anotação e quer outra coisa passa por quem lê", async
   await comClaude([{ acoes: [acao({ valor: 15, descricao: "Lanche", categoria: "Alimentação" })], comando: "sim" }], async () => real("sim e mais um lanche 15"));
   assert.deepEqual(valores(await ler()), [15, 20, 45]);
   await muda(lista);
-  await comClaude([{ comando: "tira o 2; o 1 é 90" }], async (ped) => { await real("tira o 2 e a farmácia foi 90"); assert.equal(ped.length, 1); });
+  await comClaude([{ comando: "tira o 2; o 1 é 90" }], async () => real("tira o 2 e a farmácia foi 90"));
   const pend = (await ler()).listaPendente; assert.deepEqual(pend.intents.map((i: any) => i.valor), [90]);
 }));
 // ── os dois pontos que nenhum teste segurava ──

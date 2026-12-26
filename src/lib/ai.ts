@@ -11,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { lerBoleto } from "./boleto";
-import { custoUsd } from "./config";
+import { custoUsd, limiteAcabou } from "./config";
 import { addDays, addMonths, formatDay, monthFirst, monthKeyOf, weekday } from "./dates";
 import { lerAntes, type Intent } from "./parser";
 import { FONTES, MEDIDAS, type Periodo, type PlanoPergunta } from "./perguntaLer";
@@ -997,11 +997,13 @@ export function mensagemComConversa(texto: string, conversa: AiContext["conversa
   return `A CONVERSA de antes (já atendida):\n${conversa.map((m) => `${m.de === "ela" ? "Ela" : "Você"}${m.quando ? ` (${m.quando})` : ""}: ${m.texto}`).join("\n")}\n\nA mensagem de agora:\n${texto}`;
 }
 
+/** "sim" e "cancela" sem nada esperando: não ficou nada por fazer, e a conversa segue. */
+const NADA_A_FAZER = /^(?:sim|cancela)$/;
 /** O que veio além das ações: a resposta da hora, como a pessoa recebe, o que lembrar e quando perguntar de novo. */
 export function daConversa(
   o: Omit<z.infer<typeof Saida>, "acoes" | "comando"> & { comando?: string },
   sabe: { hoje: string; mensagem: string; quadro?: string; conversa?: AiContext["conversa"]; esperando?: string; contextos?: Contexto[] },
-): { resposta: string | null; /** a mesma resposta, quando serve de frase antes do que o app respondeu */ fala: string | null; comando: string | null; /** pediu uma coisa que o app faz, mas a frase não passou na conferência */ recusado: boolean; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
+): { resposta: string | null; /** a mesma resposta, quando serve de frase antes do que o app respondeu */ fala: string | null; comando: string | null; /** pediu uma coisa que o app faz, mas a frase não passou na conferência (vazio: nada foi recusado) */ recusado: string; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
   const dia = (n: number) => Number.isInteger(n) && n >= 1 && n <= 31;
   const conversa = conversaParaConferir(sabe.conversa ?? []);
   const fontes = o.fontes.slice(0, 8).flatMap((f): FonteDita[] => {
@@ -1030,7 +1032,7 @@ export function daConversa(
   return {
     resposta: o.resposta.trim() ? respostaSegura(o.resposta, { quadro: sabe.quadro ?? "", mensagem: sabe.mensagem, conversa, hoje: sabe.hoje, prometeu: Boolean(data && certa) }) : null,
     fala: o.resposta.trim() ? falaSegura(o.resposta, sabe.mensagem) : null,
-    comando, recusado: Boolean(o.comando?.trim()) && !comando,
+    comando, recusado: comando ? "" : (o.comando ?? "").trim(),
     fontes, sobre,
     separa: separacaoLida(o.separa),
     retorno: data && certa ? { data, pergunta: certa } : null,
@@ -1089,7 +1091,7 @@ export function avisoDoLimite(d: Pick<Doc, "ai" | "aiUsage">, today: string): { 
   const mes = monthKeyOf(today);
   const limite = d.ai.limitUsd;
   const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[mes] ?? 0 : d.aiUsage.totalUsd;
-  const nivel = !(limite > 0) ? 0 : gasto >= limite ? 100 : gasto >= limite * 0.8 ? 80 : 0;
+  const nivel = !(limite > 0) ? 0 : limiteAcabou(gasto, limite) ? 100 : gasto >= limite * 0.8 ? 80 : 0;
   if (!nivel) return null;
   const marca = (n: number) => `limite:${d.ai.periodo === "mensal" ? mes : "total"}:${limite}:${n}`;
   if (d.aiUsage.avisos.includes(marca(nivel))) return null;
@@ -1418,10 +1420,18 @@ export async function aiParse(
     const deFora = resposta && /^ficou de fora\b/i.test(resposta) && resposta.length <= 220 ? [{ kind: "conversa" as const, texto: resposta }] : [];
     // o app responde logo abaixo: a frase de gente vai antes, sem se misturar com a conta dele
     const junto = { ...(comando ? { comando } : {}), ...(mais.fala ? { fala: mais.fala } : {}) };
-    const semFazer = mais.recusado && !deFora.length ? [{ kind: "conversa" as const, texto: "Uma parte do que você pediu eu não fiz. Me manda só ela, com outras palavras?" }] : deFora;
+    // "comprei uma tv no pix": como ela pagou já está na ação, e a frase recusada não deixou nada por fazer
+    const pagou = mais.recusado ? fold(mais.recusado).match(/^(?:comprei|foi)(?:(?: no)? (pix|debito|cartao|credito|dinheiro)| em (\d{1,2}) ?x)?$/) : null;
+    const comprou = pagou ? reais.find((i) => i.kind === "gasto") : undefined;
+    if (pagou && comprou?.kind === "gasto") {
+      if (Number(pagou[2]) > 1) { comprou.parcelas ??= Number(pagou[2]); comprou.noCartao = true; }
+      else if (pagou[1] === "cartao" || pagou[1] === "credito") comprou.noCartao = true;
+      else if (pagou[1] && !comprou.noCartao) comprou.forma ??= pagou[1] as "pix" | "debito" | "dinheiro";
+    }
+    const semFazer = mais.recusado && !comprou && !deFora.length ? [{ kind: "conversa" as const, texto: "Uma parte do que você pediu eu não fiz. Me manda só ela, com outras palavras?" }] : deFora;
     if (reais.length || fontes.length || comando) return { intents: [...reais, ...extras, ...semFazer], costUsd, ...junto };
     // o que ela pediu não passou na conferência: a frase de gente sozinha pareceria que foi feito. Uma pergunta de volta serve
-    if (mais.recusado && !(resposta && /\?[\s*_.]*$/.test(resposta))) return { intents: [{ kind: "desconhecido", texto: text }], costUsd, ...(resposta ? { reserva: resposta } : {}) };
+    if (mais.recusado && !(resposta && /\?[\s*_.]*$/.test(resposta))) return { intents: [{ kind: "desconhecido", texto: text }], costUsd, reserva: NADA_A_FAZER.test(fold(mais.recusado)) && resposta ? resposta : "Ainda não mexi em nada. Me diz com outras palavras o que você quer que eu faça?" };
     if (resposta) return { intents: [{ kind: "conversa", texto: resposta }, ...extras], costUsd };
     if (extras.length) return { intents: extras, costUsd };
   }
