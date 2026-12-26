@@ -31,12 +31,19 @@ test("teto do Claude por pessoa: conta por pessoa e por mês, sem mexer com o ad
 
   await comUsuario(ana, () => recordUsage(0.5, hoje));
   d = await readDocDe(ADMIN);
-  // passou do teto: mensagem de texto vai para o leitor próprio; foto e extrato ainda são lidos (até quatro vezes o teto)
-  assert.equal(aiState(d, hoje, { id: ana }).motivo, "teto da pessoa");
+  // passou do teto (1,10 de 1): quem responde as mensagens é o modelo leve; foto e extrato seguem (até quatro vezes o teto)
+  assert.equal(aiState(d, hoje, { id: ana }).ligado, true);
+  assert.equal(aiState(d, hoje, { id: ana }).leve, true);
+  assert.match(aiState(d, hoje, { id: ana }).model, /haiku/);
+  assert.notEqual(aiState(d, hoje, { id: ana, anexo: true }).leve, true);
   assert.equal(aiState(d, hoje, { id: ana, anexo: true }).ligado, true);
   // as outras pessoas e o administrador seguem normais
   assert.equal(aiState(d, hoje, { id: bia }).ligado, true);
   assert.equal(aiState(d, hoje).ligado, true);
+
+  // e o leve também tem fim: um quarto acima do teto, para tudo
+  await comUsuario(ana, () => recordUsage(0.2, hoje));
+  assert.equal(aiState(await readDocDe(ADMIN), hoje, { id: ana }).motivo, "teto da pessoa");
 
   await comUsuario(ana, () => recordUsage(3, hoje));
   d = await readDocDe(ADMIN);

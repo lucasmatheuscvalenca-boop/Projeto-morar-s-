@@ -29,6 +29,15 @@ export function ehPerguntaConsultor(texto: string): boolean {
   return parcela && vista && pergunta;
 }
 
+/**
+ * "quero um PS5 de 3.500, melhor à vista ou parcelado?": só o preço, sem dizer as vezes nem o desconto. O "posso
+ * comprar?" já responde qual o melhor jeito, sem perguntar mais nada.
+ */
+export function soQuerSaberComo(texto: string, p: Pergunta): boolean {
+  return p.preco >= 10 && p.vezes == null && p.vista == null && p.descontoPct == null && !p.semDesconto
+    && /^(?:eu\s+)?(?:quero|queria|to querendo|tou querendo|estou querendo|to pensando em|pensando em|posso|consigo|da pra|da para|sera que)\b/.test(fold(texto).trim());
+}
+
 /** Os números e o nome da coisa, do jeito que a pessoa escreveu. */
 export function lerPerguntaConsultor(texto: string): Pergunta {
   const f = fold(texto).replace(/\s+/g, " ").trim();
@@ -104,21 +113,26 @@ export function lerPerguntaConsultor(texto: string): Pergunta {
 }
 
 const VAZIAS = new Set(
-  "ir sair indo gastar gastando gasto num numa ao vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora posso consigo cabe caberia daria gastar num numa pegar trocar".split(" "),
+  "meses financiar financio assinar assino assumir assumo saber levar levo tu mim por sair indo gastar gastando gasto num numa ao vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora posso consigo cabe caberia daria gastar num numa pegar trocar sera que diz fala acha voce vc me assumir encarar querendo tou querer namorando olho afim por mes todo mensal mensais mensalidade dela dele tava ate la quando poder conseguir comprei seria sonho pensar penso da dá e é".split(" "),
 );
 
-/** "TV", "Geladeira nova", "Celular": o que vem depois de comprar ou antes do preço. */
+/** O número que faz parte do nome: "iPhone 15", "Galaxy S24", "PlayStation 5". */
+const MODELO = /\b(iphone|galaxy|redmi|note|poco|playstation|play|xbox|switch|ipad|moto g|windows|kindle)\s+(\d{1,3})(?![\d.,])/gi;
+
+/** "TV", "Geladeira nova", "PS5": o que vem depois de comprar ou antes do preço. */
 function descricaoDe(texto: string): string {
   const palavras = texto
     .replace(/r\$\s*/gi, " ")
-    .replace(/\d+(?:[.,]\d+)*\s*(?:mil|k|x|vezes|%)?/gi, " ")
+    .replace(MODELO, "$1§$2")
+    // o número colado numa letra é do nome ("PS5", "S24"); solto, é preço, vezes ou desconto
+    .replace(/(?<![\p{L}\d.,§])\d+(?:[.,]\d+)*\s*(?:(?:mil|k|x|vezes)\b|%)?/giu, " ")
     .replace(/[?!.,;:()]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
   const boas = palavras.filter((p) => !VAZIAS.has(fold(p)) && fold(p).length >= 2);
   // sigla fica como veio ("TV", "PS5"); o resto em minúsculas, com a primeira maiúscula
-  const jeito = (p: string) => (/^[A-Z0-9]{2,4}$/.test(p) && /[A-Z]/.test(p) ? p : p.toLowerCase());
-  return boas.length ? capitalize(boas.slice(0, 2).map(jeito).join(" ")) : "";
+  const jeito = (p: string) => (/^[A-Z0-9]{2,4}$/.test(p) && /[A-Z]/.test(p) ? p : /^(?:[a-z]{1,2}\d{1,3}|tv|pc)$/i.test(p) ? p.toUpperCase() : p.toLowerCase());
+  return boas.length ? capitalize(boas.slice(0, 2).map(jeito).join(" ").replace(/§/g, " ")) : "";
 }
 
 /** A resposta curta ao que faltava: devolve a pergunta completa, ou null se a mensagem é outra coisa. */

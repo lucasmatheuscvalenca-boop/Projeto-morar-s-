@@ -67,7 +67,7 @@ export function passosDoComeco(d: DadosDoComeco, agora: number = Date.now(), hoj
     {
       chave: "extratos",
       texto: "Mandar os extratos",
-      pedido: `Me envie o extrato do banco de ${mesesPorExtenso(mesesDoComeco(hoje), hoje)}. ${seJaGastou(hoje)} Se tiver as faturas do cartão desses mesmos meses, envie também.\n\n${QUANTO_MAIS}\n\nPode ser PDF, CSV ou print, tudo de uma vez, sem escrever nada. Não tem agora? Mande *sem extrato* e eu sigo.`,
+      pedido: `Me envie o extrato do banco de ${mesesPorExtenso(mesesDoComeco(hoje), hoje)}. ${seJaGastou(hoje)} Se tiver as faturas do cartão desses mesmos meses, envie também.\n\n${QUANTO_MAIS}\n\nPode ser PDF, CSV ou print, tudo de uma vez, sem escrever nada. Recebe de mais de um jeito? Me conta antes, do seu jeito, que eu leio melhor: *salário dia 5 e comissão dia 20, que varia*.\n\nNão tem agora? Mande *sem extrato* e eu sigo.`,
       modelo: "",
       ok: extratos,
     },

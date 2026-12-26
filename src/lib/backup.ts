@@ -26,6 +26,9 @@ export interface Backup {
   /** os meses de antes do app, dos extratos, e como a pessoa quer vê-los */
   historico?: Doc["historico"];
   mesesAntigos?: Doc["mesesAntigos"];
+  /** como a pessoa contou que recebe e o que mais contou sobre a vida dela */
+  fontes?: Doc["fontes"];
+  sobre?: Doc["sobre"];
 }
 
 export function docToBackup(d: Doc): Backup {
@@ -44,6 +47,8 @@ export function docToBackup(d: Doc): Backup {
     limites: d.limites,
     ...(d.historico ? { historico: d.historico } : {}),
     ...(d.mesesAntigos ? { mesesAntigos: d.mesesAntigos } : {}),
+    ...(d.fontes?.length ? { fontes: d.fontes } : {}),
+    ...(d.sobre?.length ? { sobre: d.sobre } : {}),
   };
 }
 
@@ -72,6 +77,8 @@ const SchemaBackup = z.looseObject({
     atualizadoEm: z.string(),
   }).optional(),
   mesesAntigos: z.enum(["todos", "media"]).optional(),
+  fontes: lista(z.looseObject({ id: z.string(), nome: z.string(), dias: z.array(int), em: z.string() })),
+  sobre: lista(z.string()),
 });
 
 /** Confere o arquivo antes de importar; o erro diz onde está o problema. */
@@ -100,10 +107,14 @@ export function docFromBackup(entrada: Backup, base: Doc): Doc {
   // arquivo de antes dos meses antigos: os que já estão aqui ficam
   if (b.historico) base.historico = b.historico;
   if (b.mesesAntigos) base.mesesAntigos = b.mesesAntigos;
+  if (b.fontes) base.fontes = b.fontes;
+  if (b.sobre) base.sobre = b.sobre;
   // o que estava pela metade na conversa era sobre os dados de antes
   base.revisaoExtrato = undefined;
   base.cartaoPendente = undefined;
   base.confirmarVR = undefined;
+  base.retornos = undefined;
+  base.esperando = undefined;
   // desfazer depois de importar mexeria em dados que já não existem
   for (const a of base.actions ?? []) a.undo = null;
   base.seq = { ...base.seq, income: max(base.incomes), recurring: max(base.recurring), bill: max(base.bills), meta: max(base.metas ?? []) };

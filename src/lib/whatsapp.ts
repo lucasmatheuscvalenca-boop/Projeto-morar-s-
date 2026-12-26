@@ -4,7 +4,7 @@ import type { WaEffective } from "./config";
 import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
 import { pushAll } from "./push";
-import { ADMIN, comUsuario, mutateDe } from "./store";
+import { ADMIN, comEnviado, comUsuario, mutateDe } from "./store";
 import { prendeReal } from "./text";
 
 const GRAPH = "https://graph.facebook.com";
@@ -88,13 +88,13 @@ export function extractMessages(payload: any): IncomingMessage[] {
 }
 
 /** Situação das mensagens que o app mandou (entregue, lida, falhou), para o registro do servidor. */
-export function extractStatuses(payload: any): { status: string; erro: string | null }[] {
-  const out: { status: string; erro: string | null }[] = [];
+export function extractStatuses(payload: any): { status: string; erro: string | null; categoria?: string }[] {
+  const out: { status: string; erro: string | null; categoria?: string }[] = [];
   for (const entry of payload?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
       for (const s of change?.value?.statuses ?? []) {
         const e = s?.errors?.[0];
-        out.push({ status: String(s?.status ?? "?"), erro: e ? `(#${e.code}) ${e.title ?? ""} ${e.error_data?.details ?? e.message ?? ""}`.trim() : null });
+        out.push({ status: String(s?.status ?? "?"), erro: e ? `(#${e.code}) ${e.title ?? ""} ${e.error_data?.details ?? e.message ?? ""}`.trim() : null, ...(s?.pricing?.category ? { categoria: String(s.pricing.category) } : {}) });
       }
     }
   }
@@ -246,6 +246,23 @@ export async function seFaltaPagamento(codigo: unknown): Promise<void> {
   if (avisar) await comUsuario(ADMIN, () => pushAll({ title: "O WhatsApp parou de responder", body: "As mensagens grátis do mês acabaram e falta a forma de pagamento na Meta. Cadastre um cartão no Gerenciador do WhatsApp.", url: "/gestao#whatsapp", tag: "whatsapp-pagamento" })).catch(() => 0);
 }
 
+/**
+ * A Meta cobra (e pode barrar) quem usa o WhatsApp para um robô de assunto geral. O banqueiro só fala do dinheiro da
+ * pessoa, então não é o caso; se um dia ela classificar assim, quem cuida do app fica sabendo na hora (uma vez por dia).
+ */
+export async function seViramRoboGeral(categoria: string | undefined): Promise<void> {
+  if (!/general_purpose_ai/i.test(categoria ?? "")) return;
+  const chave = `robo-geral:${todayISO()}`;
+  const avisar = await mutateDe(ADMIN, (d) => {
+    if (d.sent.includes(chave)) return false;
+    d.sent = comEnviado(d.sent, chave);
+    return true;
+  }).catch(() => false);
+  if (!avisar) return;
+  await registrarErro("whatsapp: a Meta classificou o app como assistente de uso geral", categoria);
+  await comUsuario(ADMIN, () => pushAll({ title: "WhatsApp: a Meta mudou a cobrança", body: "Ela classificou o banqueiro como robô de assunto geral, que paga por mensagem. Vale contestar no Gerenciador do WhatsApp.", url: "/gestao#whatsapp", tag: "whatsapp-robo" })).catch(() => 0);
+}
+
 /** Um botão de resposta: o id volta para o app quando a pessoa toca ("cmd:sim" vira a mensagem "sim"). */
 export interface Botao {
   id: string;
@@ -313,6 +330,22 @@ export async function uploadMedia(cfg: WaEffective, data: Buffer, mime: string, 
 /** Manda uma imagem já subida, com a legenda embaixo. */
 export async function sendImage(cfg: WaEffective, to: string, mediaId: string, legenda: string): Promise<boolean> {
   return enviar(cfg, to, { type: "image", image: { id: mediaId, ...(legenda ? { caption: prendeReal(legenda).slice(0, 1024) } : {}) } }, "imagem");
+}
+
+/**
+ * "digitando…" enquanto o banqueiro pensa (marca como lida junto). A Meta mostra por até 25 segundos ou até a resposta
+ * chegar: numa leitura longa, renova. Devolve quem para. Não é uma mensagem: não conta nas 1.000 do mês.
+ */
+export async function digitando(cfg: WaEffective, messageId: string): Promise<() => void> {
+  if (!cfg.token || !cfg.phoneNumberId) return () => {};
+  const mandar = () => graph(cfg, `${cfg.phoneNumberId}/messages`, { method: "POST", body: { messaging_product: "whatsapp", status: "read", message_id: messageId, typing_indicator: { type: "text" } } });
+  let vezes = 0;
+  // espera a Meta receber: se chegasse depois da resposta, o "digitando" ficava na tela à toa. E, se falhar, a mensagem
+  // não fica sem os dois risquinhos azuis
+  await mandar().catch(() => markRead(cfg, messageId));
+  const t = setInterval(() => { if (++vezes > 6) clearInterval(t); else void mandar().catch(() => clearInterval(t)); }, 22_000);
+  t.unref?.();
+  return () => clearInterval(t);
 }
 
 export async function markRead(cfg: WaEffective, messageId: string): Promise<void> {

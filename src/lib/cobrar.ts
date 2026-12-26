@@ -73,6 +73,9 @@ export async function qrSvg(codigo: string): Promise<string> {
 /** "cobra o João", "cobrar a Ana", "manda a cobrança pro Pedro", "cobrança da casa": de quem cobrar (sem o "o/a"). */
 export function pedidoDeCobranca(texto: string): string | null {
   const t = fold(texto).replace(/[?!.]+$/, "").trim();
+  // "faz um texto pra eu cobrar o João que me deve 200": é a mensagem pronta, com o valor que ele deve
+  const pronto = t.match(/^(?:(?:me )?(?:faz|faca|fazer|escreve|escreva|escrever|monta|monte|cria|crie|manda|prepara|quero|preciso de) (?:um |uma |a )?(?:texto|mensagem|msg|recado|zap)|(?:como|quero|queria|preciso) (?:eu )?)\s*(?:(?:pra|para|de) )?(?:eu )?cobr(?:ar|o|ando) (?:do |da |o |a )?([a-z]{2,20}(?: [a-z]{2,15})?)(?:,? (?:que|ele|ela)(?: ainda)? me deve(?:ndo)?.*|,? (?:os|as) .*)?$/);
+  if (pronto) return pronto[1].replace(/\s+(?:que|os|as|pelo|no)$/, "").trim();
   // só o verbo (cobra, manda a cobrança): "cobrança da Netflix veio duplicada" não é pedido de cobrar ninguém
   const m = t.match(/^(?:me ajuda a )?(?:cobra|cobrar|cobre|manda(?:r)? (?:a |uma )?cobranca|faz(?:er)? (?:a |uma )?cobranca|monta(?:r)? (?:a |uma )?cobranca)\s+(?:(?:pro|pra|para|ao|a|o|do|da|de)\s+)?(?:o |a )?(.{2,40})$/);
   if (!m) return null;

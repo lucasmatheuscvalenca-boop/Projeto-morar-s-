@@ -364,7 +364,7 @@ export default async function Conheca() {
               <details><summary>Posso usar com outra pessoa?</summary><p>Cada pessoa cria a sua própria conta, com entrada e dados separados. Um não vê o que o outro anota.</p></details>
               <details><summary>Como falo com o suporte?</summary><p>Dentro do app tem uma página de Suporte. Você escolhe o motivo, escreve e acompanha a resposta ali mesmo.</p></details>
               <details><summary>Como eu cancelo?</summary><p>Por uma mensagem no próprio WhatsApp do Meu Banqueiro ou pelo app, sem multa. Pela lei, compra feita pela internet pode ser desfeita em até 7 dias com o dinheiro de volta.</p></details>
-              <details><summary>Quem vê os meus dados?</summary><p>Só você. Cada pessoa tem os dados separados. As mensagens são lidas por um serviço de inteligência artificial apenas para entender o que anotar. Nada é vendido e não tem anúncio.</p></details>
+              <details><summary>Quem vê os meus dados?</summary><p>Só você. Cada pessoa tem os dados separados. As mensagens são lidas por um serviço de inteligência artificial apenas para entender o que anotar e responder você. Nada é vendido e não tem anúncio.</p></details>
               <details><summary>Funciona no iPhone e no Android?</summary><p>Sim. O WhatsApp funciona em qualquer celular. O app abre no navegador e pode ser colocado na tela de início, como um aplicativo.</p></details>
             </div>
           </div>

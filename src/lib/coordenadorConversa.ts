@@ -5,17 +5,19 @@ import { CDI_PADRAO } from "./consultor";
 import { ehConsumo, mesesDoPlano, pagouJurosRecentes } from "./consultorDados";
 import type { CartaoCoordenador, CartoesConversa } from "./cartaoConversa";
 import {
-  ondeUsarExtra, ordemDasDividas, planoDaMeta, possoComprar, situacaoReserva, textoDoCoordenador, pctMes,
-  type ContextoCoord, type Divida, type RespostaCoord,
+  ondeUsarExtra, ordemDasDividas, planoDaMeta, situacaoReserva, textoDoCoordenador, pctMes,
+  type AgendaCoord, type ContextoCoord, type Divida, type RespostaCoord,
 } from "./coordenador";
-import { lerPedidoCoordenador, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
-import { monthDiff, monthKeyOf } from "./dates";
-import { apertoDoMes } from "./projecao";
+import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
+import { possoComprar } from "./possoComprar";
+import { continuaCompra, lerPedidoCoordenador, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
+import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, parseISO } from "./dates";
+import { apertoDoMes, projecaoSaldo } from "./projecao";
 import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
-import type { Computed, Dataset, MonthView } from "./finance";
+import { faturaDaCompra, listaCartoes, type Computed, type Dataset, type MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { getComputed } from "./repo";
-import { ADMIN, mutate, readDocDe, usuarioAtual, type Doc } from "./store";
+import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc } from "./store";
 import { fold } from "./text";
 
 export interface RespostaCoordenador {
@@ -38,6 +40,32 @@ function caixaDeHoje(c: Computed, cur: MonthView, d: Doc, hoje: string): Context
   return { disponivel: a.disponivel, porDia: a.porDia, dias: a.dias, quando: a.semData ? "até o próximo dinheiro cair" : `até o dinheiro cair, dia ${a.entra}${a.proximoMes ? " do mês que vem" : ""}` };
 }
 
+/** Com um cartão só, em que dia vence a fatura de uma compra feita hoje. Com mais de um, não dá para saber qual. */
+function primeiraFatura(d: Doc, hoje: string): AgendaCoord["fatura"] {
+  const cartoes = listaCartoes(d.settings);
+  if (cartoes.length !== 1) return null;
+  const [k] = cartoes;
+  const { y, m, d: dia } = parseISO(hoje);
+  const f = faturaDaCompra({ noCartao: true, month: isoDate(y, m, 1).slice(0, 7), dia, parcelas: 1, cartaoId: k.id }, cartoes);
+  if (!f) return null;
+  const v = parseISO(`${f.primeira}-01`);
+  return { cartao: k.nome, vence: isoDate(v.y, v.m, Math.min(daysInMonth(v.y, v.m), k.vencimento)) };
+}
+
+/** O dinheiro com data dos próximos 4 meses. Null quando a lista não conta quase tudo o que a pessoa ganha (sem datas, erraria). */
+function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: string, rendaDoMesQueVem: number): AgendaCoord | null {
+  const atual = monthKeyOf(hoje);
+  const movimentos = proximosMovimentos(d, ds, c, hoje, 4);
+  const vem = addMonths(atual, 1);
+  const entraNoQueVem = movimentos.filter((m) => m.valor > 0 && m.data.startsWith(vem)).reduce((a, m) => a + m.valor, 0);
+  if (entraNoQueVem <= 0.004 || entraNoQueVem < rendaDoMesQueVem * 0.85) return null;
+  // o que há na conta: o livre do mês sem o que ainda vai entrar e com o que ainda vai sair (e nunca mais que o banco mostrou)
+  const doMes = movimentos.filter((m) => m.data.startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
+  const peloMes = r2(livreDoMes(cur).livre - doMes);
+  const banco = projecaoSaldo(c, cur, d, hoje)?.base ?? null;
+  return { hoje, base: banco == null ? peloMes : Math.min(banco, peloMes), movimentos, ate: monthLast(addMonths(atual, 3)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
+}
+
 export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: string, cdi: number | null = null): ContextoCoord {
   const atual = monthKeyOf(hoje);
   const { meses, irregular } = mesesDoPlano(d, ds, c, hoje);
@@ -50,7 +78,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     .filter((p) => p.restantes > 0);
   return {
     atual,
-    meses: meses.map((m) => ({ key: m.key, rotulo: m.rotulo, renda: m.renda, guardar: m.guardar, sobra: m.folga, parcelas: m.parcelas, ...(m.motivo ? { motivo: m.motivo } : {}) })),
+    meses: meses.map((m) => ({ key: m.key, rotulo: m.rotulo, renda: m.renda, guardar: m.guardar, sobra: m.folga, parcelas: m.parcelas, ...(m.varia > 0.004 ? { varia: m.varia } : {}), ...(m.motivo ? { motivo: m.motivo } : {}) })),
     livreHoje: cur ? livreDoMes(cur).livre : 0,
     rendaAtual: meses[0]?.renda ?? 0,
     diasAteFim: cur ? diasAteFim(cur, hoje) : 30,
@@ -64,6 +92,9 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     cdiAno: cdi ?? CDI_PADRAO,
     jurosRecentes: pagouJurosRecentes(ds, atual),
     rendaIrregular: irregular,
+    semContas: !ds.recurring.some((r) => !(r.fim && r.fim < atual)) && !ds.bills.some((b) => b.tipo === "Fixa"),
+    fonteQueVaria: (d.fontes ?? []).find((f) => !f.meses?.length)?.nome,
+    agenda: cur ? agendaDaPessoa(d, ds, c, cur, hoje, meses[0]?.renda ?? 0) : null,
   };
 }
 
@@ -118,9 +149,18 @@ const soTexto = (reply: string, uso: string, botoes: { titulo: string; texto: st
   uso,
 });
 
+/** "e em 10x?", "e se for 3.000?": continua a última compra perguntada (até 2 horas depois). */
+async function continuaAUltima(texto: string): Promise<PedidoCoord | null> {
+  if (!continuaCompra(texto)) return null;
+  const u = (await readDoc()).ultimaCompra;
+  return u && Date.now() - Date.parse(u.em) < 2 * 3_600_000 ? continuaCompra(texto, u) : null;
+}
+
 /** Responde a uma pergunta do coordenador (ou guarda a dívida contada). null: a mensagem é outra coisa. */
 export async function responderCoordenador(texto: string, hoje: string, pedidoPronto?: PedidoCoord | null): Promise<RespostaCoordenador | null> {
-  const pedido = pedidoPronto ?? lerPedidoCoordenador(texto, hoje);
+  // a continuação vem antes: sem isto, "e se for uns 2 mil?" virava uma compra chamada "se for uns". Sem a última compra
+  // perguntada, quem lê a conversa inteira é que sabe do que se fala
+  const pedido = pedidoPronto ?? (continuaCompra(texto) ? await continuaAUltima(texto) : lerPedidoCoordenador(texto, hoje));
   if (!pedido) return null;
 
   // as perguntas que ainda não têm tudo para a conta
@@ -179,9 +219,10 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const limite = cat ? doc.limites?.[cat] : undefined;
       const cur = c.overview.atual;
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo, teto }, ctx);
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto }, ctx);
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
         return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
+      if (!consumo || pedido.mensal) await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.mensal ? { mensal: true as const } : {}) }; });
       return montar(r, "comprar");
     }
   }

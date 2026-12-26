@@ -1,0 +1,161 @@
+// A iniciativa do banqueiro: a pergunta que ele faz por conta própria, na hora certa. São duas:
+//  1. o retorno combinado: a pessoa contou que "sexta vou negociar o cartão" e, na sexta, ele pergunta como foi;
+//  2. o dinheiro que costuma cair hoje (comissão, reembolso): pergunta se caiu e quanto.
+// Uma por dia, no máximo, de dia, e nunca por cima de uma conversa. A pessoa pode calar ("para de me perguntar").
+// Função pura (sem servidor), testada em tests/iniciativa.test.ts. Quem manda é rodarIniciativa.ts.
+import { comecoAtivo } from "./comeco";
+import { addDays, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./dates";
+import type { Dataset } from "./finance";
+import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
+import { parseValor } from "./money";
+import { parseMessage, type Intent } from "./parser";
+import type { Doc } from "./store";
+import { fold } from "./text";
+
+export interface Retorno { id: string; data: string; pergunta: string; em: string }
+export const MAX_RETORNOS = 10;
+/** Das 10h às 20h: de manhã cedo e à noite, silêncio. */
+export const PRIMEIRA_HORA = 10, ULTIMA_HORA = 20;
+/** O dinheiro do dia: só depois do almoço, quando já deu tempo de cair. */
+const HORA_DO_DINHEIRO = 13;
+const MINUTOS_DE_SOSSEGO = 30;
+
+export interface Iniciativa {
+  /** a marca do que já foi perguntado */
+  chave: string;
+  titulo: string;
+  texto: string;
+  retorno?: string;
+  /** a resposta pode ser só o valor: "480" vira o recebimento desta fonte */
+  espera?: { nome: string; entrada: true };
+}
+
+/** Guarda o retorno: um por dia, os mais próximos primeiro. O do mesmo dia dá lugar ao novo. */
+export function juntarRetorno(atuais: Retorno[] | undefined, novo: { data: string; pergunta: string }, agora: string): Retorno[] {
+  // os que já passaram do prazo saem primeiro, para não tomar o lugar de um que ainda vem
+  const vence = addDays(diaLocal(agora), -2);
+  const outros = (atuais ?? []).filter((r) => r.data >= vence && r.data !== novo.data && fold(r.pergunta) !== fold(novo.pergunta));
+  return [...outros, { id: `r${Date.parse(agora).toString(36)}`, ...novo, em: agora }].sort((a, b) => a.data.localeCompare(b.data)).slice(0, MAX_RETORNOS);
+}
+
+type DocIniciativa = Pick<Doc, "incomes" | "sent" | "conversa" | "lembretes"> & Partial<Doc>;
+
+/** Pode puxar assunto agora? Nada de noite, com os avisos desligados, no começo guiado, nem no meio de uma conversa. */
+export function podePuxarAssunto(d: DocIniciativa, hoje: string, hora: number, agora: Date): boolean {
+  if (d.semIniciativa || d.lembretes.modo === "off") return false;
+  if (hora < PRIMEIRA_HORA || hora >= ULTIMA_HORA) return false;
+  if (d.sent.includes(`iniciativa:${hoje}`)) return false;
+  if (d.listaPendente?.intents.length || d.duvidasExtrato?.itens.length || d.revisaoExtrato?.itens.length) return false;
+  if (comecoAtivo(d as Doc, hoje)) return false;
+  const ult = d.conversa[d.conversa.length - 1];
+  return !ult || agora.getTime() - Date.parse(ult.at) >= MINUTOS_DE_SOSSEGO * 60_000;
+}
+
+/**
+ * Quantas perguntas seguidas ficaram sem resposta. A do dinheiro espera a pessoa falar de novo já na primeira; o que ela
+ * mesma combinou ainda vai mais uma vez, e depois também espera.
+ */
+function semResposta(d: DocIniciativa): number {
+  const falou = d.conversa.filter((m) => m.de === "voce").map((m) => diaLocal(m.at)).sort().pop() ?? "";
+  return d.sent.filter((s) => /^iniciativa:\d{4}/.test(s) && s.slice(11) > falou).length;
+}
+
+const naoUtil = (dia: string) => weekday(dia) === 0 || weekday(dia) === 6 || nationalHolidays(Number(dia.slice(0, 4))).some((x) => x.date === dia);
+/** Os dias de que se pergunta hoje: o próprio e, na volta do fim de semana ou do feriado, os que ficaram para trás. */
+function diasDeHoje(hoje: string): string[] {
+  const dias = [hoje];
+  for (let k = 1; k <= 5 && naoUtil(addDays(hoje, -k)); k++) dias.push(addDays(hoje, -k));
+  return dias;
+}
+
+/** O que perguntar agora (uma coisa só), ou null. */
+export function escolherIniciativa(d: DocIniciativa, ds: Pick<Dataset, "incomes">, hoje: string, hora: number, agora: Date): Iniciativa | null {
+  if (!podePuxarAssunto(d, hoje, hora, agora)) return null;
+  // o combinado vem primeiro; se o dia passou sem dar (avisos desligados, sem agendamento), ainda vale por 2 dias
+  const r = (d.retornos ?? []).filter((x) => x.data <= hoje && x.data >= addDays(hoje, -2)).sort((a, b) => a.data.localeCompare(b.data))[0];
+  if (r && semResposta(d) < 2) return { chave: `retorno:${r.id}`, titulo: "Como foi?", texto: r.pergunta, retorno: r.id };
+  // no fim de semana e no feriado o banco não paga: a pergunta fica para o dia útil seguinte
+  if (hora < HORA_DO_DINHEIRO || semResposta(d) || naoUtil(hoje)) return null;
+  const dias = diasDeHoje(hoje), desde = dias[dias.length - 1];
+  const caiHoje = [...new Set([monthKeyOf(desde), monthKeyOf(hoje)])]
+    .flatMap((mes) => quedasDoMes(d.fontes, { incomes: ds.incomes as Doc["incomes"], historico: d.historico }, mes, desde))
+    .filter((q) => dias.includes(q.data) && !q.semDia)
+    .filter((q) => !d.sent.includes(`caiu:${q.fonte.id}:${q.data}`))
+    // já anotada hoje com o nome dela (no mês em que a pessoa conta o dinheiro): não pergunta
+    .find((q) => !d.incomes.some((i) => !i.auto && i.status === "Recebido" && i.month >= monthKeyOf(q.data) && i.dia != null && i.dia >= Number(q.data.slice(8, 10)) - 3 && ehDaFonte(i.descricao, q.fonte)));
+  if (!caiHoje) return null;
+  const nome = caiHoje.fonte.nome;
+  return {
+    chave: `caiu:${caiHoje.fonte.id}:${caiHoje.data}`,
+    titulo: `${nome}: já caiu?`,
+    texto: `${nome} costuma cair ${caiHoje.data === hoje ? "hoje" : `dia ${Number(caiHoje.data.slice(8, 10))}`}. Já caiu? Me diz quanto foi que eu ponho no seu mês.`,
+    espera: { nome, entrada: true },
+  };
+}
+
+// ───────── a resposta que é só o valor ─────────
+
+export interface Esperando {
+  nome: string;
+  entrada: boolean;
+  em: string;
+  /** "quanto entra de salário por mês?": a resposta é o ganho de todo mês, no dia que a pessoa já disse */
+  fixo?: { dia: number | null };
+  /** "quanto costuma vir?": a resposta é o valor (ou de quanto a quanto) da fonte que varia */
+  faixa?: true;
+  /** "tiro a academia das contas?": a resposta é "sim", e isto é o que se faz */
+  sim?: string;
+}
+/** Quanto tempo a resposta curta ainda é daquela pergunta. */
+const VALE_POR = { entrada: 20 * 3600_000, gasto: 2 * 3600_000 };
+
+/** O pedido que o "sim" confirma, lido como se a pessoa tivesse escrito. */
+function feito(pedido: string, hoje: string): Intent[] {
+  const f = lerFontesInteiro(pedido);
+  return f?.completo ? [{ kind: "fontes", fontes: f.fontes }] : parseMessage(pedido, hoje);
+}
+
+/**
+ * "Quanto foi?" respondido só com o número ("45", "foi 45,90", "caiu 480"), se a pergunta foi a última coisa dita.
+ * "ainda não caiu" também responde. Null: a mensagem é outra coisa.
+ */
+export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Partial<Doc>, hoje: string, agora: Date): { intents: Intent[] } | { reply: string } | null {
+  const e = d.esperando;
+  if (!e) return null;
+  const em = Date.parse(e.em);
+  if (agora.getTime() - em > (e.entrada ? VALE_POR.entrada : VALE_POR.gasto)) return null;
+  if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
+  const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
+  if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje) } : null;
+  if (e.faixa) {
+    const x = faixaDita(f);
+    return x ? { intents: [{ kind: "fontes", fontes: [{ nome: e.nome, dias: [], fixo: false, de: x[0], ate: x[1] }] }] } : null;
+  }
+  if (e.entrada && !e.fixo && /^(?:(?:ainda )?nao(?: caiu| recebi| veio| entrou)?(?: ainda)?|ainda nao(?: caiu)?|nada ainda|nao caiu nada|atrasou|vai atrasar|so amanha|amanha)$/.test(f)) return { reply: `Tudo bem. Quando cair, é só me dizer quanto foi.` };
+  const m = f.match(/^(?:(?:sim|ja|foi|foram|eram|era|caiu|cairam|veio|vieram|entrou|deu|ficou|custou|paguei|gastei|recebi|uns|umas|mais ou menos|por|em|r\$|,)\s*)*(\d[\d.,]*(?:\s?mil|\s?k)?)(?: reais| conto| contos| pila| pau)?(?: hoje| agora)?$/);
+  const v = m ? parseValor(m[1].replace(/[.,]$/, "")) : null;
+  if (!v || v <= 0) return null;
+  return { intents: [e.fixo ? { kind: "ganhoFixo", descricao: e.nome, valor: v, dia: e.fixo.dia } : e.entrada ? { kind: "recebimento", de: e.nome, valor: v } : { kind: "gasto", valor: v, descricao: e.nome, data: hoje, noCartao: false }] };
+}
+
+/** "geralmente entre 500 e 1200", "uns 800", "de 1 a 3 mil": de quanto a quanto. Null: fala de outra coisa. */
+export function faixaDita(f: string): [number, number] | null {
+  const m = f.match(/^(?:(?:geralmente|normalmente|costuma|vir|vem|vai|varia|fica|ficar|em media|media|mais ou menos|as vezes|entre|de|uns|umas|cerca|na faixa|por volta|depende|mas|ah|olha|r\$|,)\s*)*(\d[\d.,]*)(\s?(?:mil|k)\b)?(?: reais)?(?:\s*(?:a|ate|e|ou|-)\s*(?:r\$ ?)?(\d[\d.,]*)(\s?(?:mil|k)\b)?(?: reais)?)?(?: por mes| no mes| cada vez| mais ou menos)?$/);
+  if (!m) return null;
+  const v = (n: string | undefined, mil?: string) => { const x = n ? parseValor(n.replace(/[.,]$/, "")) : null; return x == null ? null : mil ? x * 1000 : x; };
+  const b = v(m[3], m[4]);
+  // "de 1 a 3 mil": o "mil" do fim vale para os dois
+  const a = v(m[1], m[2] ?? (m[4] && Number(m[1].replace(",", ".")) < 100 ? m[4] : undefined));
+  if (!a || a < 10 || (b != null && b < 10)) return null;
+  return b == null ? [a, a] : [Math.min(a, b), Math.max(a, b)];
+}
+
+/** "para de me perguntar" (calar) e "pode me perguntar" (voltar). */
+export function pedidoDeSilencio(texto: string): "calar" | "voltar" | null {
+  const f = fold(texto).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+  if (f.length > 70) return null;
+  if (/^(?:por favor )?(?:nao (?:precisa|quero que (?:voce|vc)?) ?(?:ficar )?(?:me )?pergunt\w+(?: mais)?(?: nada)?|nao me pergunt\w+(?: mais)?(?: nada)?(?: disso)?|(?:para|pare|parar|chega) de (?:ficar )?(?:me )?pergunt\w+(?: as coisas| coisas| tudo)?|nao (?:puxa|puxe) assunto)(?: por favor)?$/.test(f)) return "calar";
+  if (/^(?:(?:por favor|cara|po|meu) )?(?:(?:ja )?(?:para|pare|parar|chega) (?:de |com )?(?:ficar )?(?:me )?(?:encher|perturb\w+|incomod\w+|enche)(?: (?:o |meu )?(?:saco|paciencia))?|(?:para|pare|parar|chega) (?:de |com )(?:mandar |fazer |essas |tant[ao]s? |as |ficar mandando )*pergunt\w+|me deixa? (?:em paz|quiet[oa]|sossegad[oa])|nao (?:me )?(?:enche|perturba|incomoda)(?: (?:o |meu )?saco)?|(?:eu )?nao quero(?: mais)?(?: que)?(?: (?:voce|vc|tu))?(?: fique| ficar)? ?(?:me )?(?:pergunt\w+|receber (?:essas |mais |suas )*pergunt\w+|puxando assunto|puxe assunto)(?: (?:essas|estas|tantas|mais|as|sobre|coisas|nada|isso|disso|perguntas|toda|hora|todo|dia))*|nao (?:me )?(?:manda|mande|faz|faca|mandar|fazer)(?: mais)?(?: essas| nenhuma| mais)* pergunt\w+(?: mais)?)(?: por favor)?$/.test(f)) return "calar";
+  if (/^(?:pode|volta a|volte a) (?:voltar a )?(?:me )?pergunt\w+(?: de novo| as coisas| sim)?$/.test(f)) return "voltar";
+  return null;
+}

@@ -11,6 +11,7 @@ import { addDays, monthKeyOf, monthName } from "./dates";
 import { money, parseValor, r2 } from "./money";
 import type { Intent } from "./parser";
 import { entradasDosGanhos } from "./extrato";
+import { nomePelaFonte } from "./fontes";
 import { datasetOf, ops } from "./repo";
 import { nomeBeneficio } from "./beneficio";
 import { retratoDe } from "./retrato";
@@ -305,7 +306,7 @@ export function lancarEntradasDoMes(d: Doc, hoje: string, source: "app" | "whats
   // o nome já limpo que o extrato deu a quem mandou ("Pix recebido pedro alves" é o Pedro Alves)
   const grupo = (x: { data: string; valor: number }) => d.extrato?.grupos.find((g) => g.tipo === "entrada" && g.ocorrencias.some((o) => o.data === x.data && Math.abs(o.valor - x.valor) < 0.006));
   const deFora = (x: { data: string; valor: number }) => !["transferencia_propria", "investimento"].includes(grupo(x)?.natureza ?? "");
-  const novas = lidas.filter((x) => x.data.startsWith(mes) && deFora(x) && !tirar(fixas, x) && !tirar(jaTem, x)).map((x) => ({ ...x, descricao: grupo(x)?.nome ?? x.descricao }));
+  const novas = lidas.filter((x) => x.data.startsWith(mes) && deFora(x) && !tirar(fixas, x) && !tirar(jaTem, x)).map((x) => { const nome = grupo(x)?.nome ?? x.descricao; return { ...x, descricao: nomePelaFonte(nome, d.fontes) ?? nomePelaFonte(x.descricao, d.fontes) ?? nome }; });
   if (!novas.length) return "";
   const undo = novas.flatMap((x) => ops.addIncome(d, { month: mes, descricao: x.descricao, tipo: "Outro", valorSistema: null, ganhoManual: x.valor, status: "Recebido", valorRecebido: null, obs: "Do extrato", dia: Number(x.data.slice(8, 10)) }));
   ops.log(d, source, `Extrato: também entrou em ${mesMin(mes)}: ${novas.map((x) => `${x.descricao} ${money(x.valor)}`).join(", ")}`.slice(0, 400), undo);

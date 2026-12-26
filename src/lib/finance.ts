@@ -46,6 +46,8 @@ export interface Income {
   repasse?: boolean;
   /** Ganho de outro mês que caiu neste ("Cai em janeiro"): vale só aqui, não vira modelo dos meses seguintes. */
   movidoDe?: string;
+  /** "Não recebo mais": o que já caiu fica como está, mas não serve mais de modelo para os meses seguintes. */
+  acabou?: true;
   /** O livre que sobrou no mês anterior e passou para este ("Sobra de novembro"): o dinheiro já estava na conta,
    *  então não mexe na conferência do saldo. */
   jaNaConta?: boolean;
@@ -54,7 +56,7 @@ export interface Income {
 /** Ganho fixo que se repete todo mês (o que os meses novos copiam). */
 /** Quem vive de salário fixo: o salário que ficou sem marcar não passa para o "Saldo do mês anterior". */
 export const viveDeSalario = (s: Pick<Settings, "perfil" | "comecoEm">) => (s.perfil ?? (s.comecoEm ? "clt" : "comissao")) === "clt";
-export const fixoDeTodoMes = (i: Pick<Income, "tipo" | "auto" | "movidoDe">) => i.tipo === "Fixo" && !i.auto && !i.movidoDe;
+export const fixoDeTodoMes = (i: Pick<Income, "tipo" | "auto" | "movidoDe" | "acabou">) => i.tipo === "Fixo" && !i.auto && !i.movidoDe && !i.acabou;
 
 export interface Recurring {
   id: number;

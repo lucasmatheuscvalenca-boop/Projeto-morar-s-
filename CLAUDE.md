@@ -84,6 +84,24 @@ Para abrir as telas sem tocar na produção:
 - Entrar como quem administra: deixar o usuário vazio, senha `teste123`. Pessoas de mentira (bruno, carla, diego, elisa, fabio, gabi, heitor, nina): senha `senha-teste-123`.
 - Parar: `kill $(cat /tmp/mb-teste/pid)`. Não rodar o build com ele no ar.
 
+## Os três agentes do projeto
+
+Pedidos pelo Lucas em 26/12. Ficam em `.claude/agents/` e trabalham em toda mudança do app, nesta ordem:
+
+1. **Testador**: conversa com o app como clientes inventados, refaz as contas e devolve as falhas reproduzidas. Usa `scripts/teste-conversa/`.
+2. **Construtor**: cria ou melhora um agente quando falta quem cuide de alguma coisa.
+3. **Coordenador**: confere item por item o que o Lucas pediu, com prova, e diz se pode publicar.
+
+Eles rodam dentro da conversa em que o Lucas pede, sem custo novo. Mudança pequena (um texto, uma cor) não precisa dos três.
+
+## O banqueiro que conversa (WhatsApp e app)
+
+- Quem lê é o Claude, pela chave do próprio app, dentro do teto de cada pessoa. Se ele falhar ou o teto acabar, o modelo leve responde; se os dois falharem, o app responde sozinho. A assinatura do Claude não pode atender os clientes (regra da Anthropic).
+- Todo número da resposta é conferido com os dados da pessoa (`src/lib/quadro.ts`). Número que não bate, a resposta não sai.
+- O que a pessoa conta sobre como recebe fica em `fontes`; o resto, em `sobre`. Ela vê com "o que você sabe de mim?" e apaga com "esquece…".
+- Ele puxa conversa no máximo uma vez por dia, das 10h às 20h, e não insiste se a pessoa não responder. "Para de me perguntar" desliga.
+- Assunto que não é dinheiro: responde curto e volta. A Meta proíbe assistente geral no WhatsApp, então nunca anunciar o app como "IA que responde tudo".
+
 ## Agentes automáticos (tarefas agendadas)
 
 Cada um roda numa sessão nova e segue as regras deste arquivo. Nenhum lê dados reais nem manda WhatsApp.

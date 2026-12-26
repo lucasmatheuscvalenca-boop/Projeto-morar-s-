@@ -1,13 +1,14 @@
-// O coordenador do mês: as contas de cinco perguntas, com o plano da pessoa e sem o Claude.
+// O coordenador do mês: as contas de quatro perguntas, com o plano da pessoa e sem o Claude.
 // - "quero juntar 5 mil até julho": quanto por mês, e o mês que aperta;
 // - "como saio das dívidas?": a ordem (dos juros mais altos para os mais baixos) e quando a primeira acaba;
 // - "vou receber o décimo terceiro: quito a fatura ou guardo?": onde o dinheiro extra rende mais;
 // - "quanto tenho de reserva?": quantos meses de contas ela cobre e quando chega na meta;
-// - "posso comprar uma geladeira de 3.500?": se cabe agora, em quantas vezes, ou em que mês dá à vista.
+// ("posso comprar uma geladeira de 3.500?" fica em possoComprar.ts)
 // Nunca indica produto, banco nem investimento: mostra a conta e diz que a decisão é da pessoa.
 // Função pura (sem servidor), testada em tests/coordenador.test.ts. Os dados da pessoa chegam prontos.
 import type { BotaoConversa, CartaoCoordenador } from "./cartaoConversa";
-import { melhorParcelamento, rendimentoMes, testarParcelas, type Contexto } from "./consultor";
+import { rendimentoMes } from "./consultor";
+import type { Movimento } from "./agendaDinheiro";
 import { addMonths, monthDiff, monthName } from "./dates";
 import { botaoDe, comVerTudo } from "./descobrir";
 import { money, r2 } from "./money";
@@ -26,6 +27,8 @@ export interface MesCoord {
   sobra: number;
   /** quanto já sai em parcelas no mês */
   parcelas: number;
+  /** quanto da renda deste mês é dinheiro que varia (comissão, participação), contado pelo valor dos meses fracos */
+  varia?: number;
   /** a conta grande que aperta o mês ("IPVA") */
   motivo?: string;
 }
@@ -80,6 +83,26 @@ export interface ContextoCoord {
   /** pagou juros, multa ou rotativo do cartão nos últimos 3 meses */
   jurosRecentes: boolean;
   rendaIrregular: boolean;
+  /** a pessoa ainda não contou nenhuma conta fixa: "cabe" pode ser engano */
+  semContas?: boolean;
+  /** o nome do dinheiro que varia ("Comissão"), para avisar quando a compra depende dele */
+  fonteQueVaria?: string;
+  /** o dinheiro com data (o que entra e o que sai, dia a dia), quando o app sabe o bastante */
+  agenda?: AgendaCoord | null;
+}
+
+/** O dinheiro com data, para dizer o dia certo de comprar. */
+export interface AgendaCoord {
+  hoje: string;
+  /** quanto há na conta hoje, pelas contas do app */
+  base: number;
+  movimentos: Movimento[];
+  /** até que dia a lista vai */
+  ate: string;
+  /** o que a pessoa costuma gastar por mês no dia a dia (null: ainda não dá para saber) */
+  diaADia: number | null;
+  /** o cartão em que a 1ª parcela cairia, e quando ela vence */
+  fatura?: { cartao: string; vence: string } | null;
 }
 
 /** A resposta: o card (sem o texto, que sai dele) e os botões. */
@@ -90,14 +113,14 @@ export interface RespostaCoord {
   legenda: string;
 }
 
-const AVISO_PLANO = "Conta feita com o seu plano dos próximos meses. A decisão é sua.";
-const LEGENDA = "Quando decidir, me conte.";
+export const AVISO_PLANO = "Conta feita com o seu plano dos próximos meses. A decisão é sua.";
+export const LEGENDA = "Quando decidir, me conte.";
 
 // ───────── ajudantes ─────────
 
-const margem = (m: { renda: number }) => Math.max(100, 0.1 * m.renda);
+export const margem = (m: { renda: number }) => Math.max(100, 0.1 * m.renda);
 const soma = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const reais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
+export const reais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
 const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const curto = (key: string) => MESES_CURTOS[Number(key.slice(5, 7)) - 1] ?? key;
 
@@ -135,15 +158,16 @@ export function pctMes(i: number): string {
 /** "a fatura parcelada", "o empréstimo": o artigo pelo jeito da primeira palavra. */
 export function feminino(nome: string): boolean {
   const original = nome.trim().split(/\s+/)[0] ?? "";
+  if (/^(?:tv|cnh|plr|luz|internet|net|moto|foto|smart|air|bike|van|scooter|rede|chave|estante|parede|mae|fonte|nota|pos)$/.test(fold(original))) return true;
   // sigla é masculina: o IPVA, o IPTU, o FGTS
   if (/^[A-Z]{2,6}$/.test(original)) return false;
   const p = fold(nome).trim().split(/\s+/)[0] ?? "";
   return /(a|cao|sao|dade|gem)$/.test(p) && !/(ema|oma)$|^(dia|mapa|pijama|sofa|cha|guarda|para|panorama|delta)/.test(p);
 }
-const art = (nome: string) => (feminino(nome) ? "a" : "o");
+export const art = (nome: string) => (feminino(nome) ? "a" : "o");
 const pelo = (nome: string) => (feminino(nome) ? "pela" : "pelo");
 const no = (nome: string) => (feminino(nome) ? "na" : "no");
-const comMaiuscula = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+export const comMaiuscula = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 /**
  * O nome no meio da frase: só a primeira palavra vai para minúscula ("Cartão Nubank" → "cartão Nubank"), e nem ela
  * quando é sigla ("TV", "IPVA") ou marca ("Nubank", "Itaú").
@@ -176,7 +200,7 @@ function outrasMetas(ctx: ContextoCoord, key: string, fora?: string): number {
 }
 
 /** O que dá para separar num mês sem apertar: o que já se guarda mais o livre, menos uma folga e as outras metas. */
-function capacidade(ctx: ContextoCoord, m: MesCoord, fora?: string): number {
+export function capacidade(ctx: ContextoCoord, m: MesCoord, fora?: string): number {
   return Math.max(0, r2(m.guardar + m.sobra - margem(m) - outrasMetas(ctx, m.key, fora)));
 }
 
@@ -668,186 +692,10 @@ export function situacaoReserva(ctx: ContextoCoord): RespostaCoord {
   };
 }
 
-// ───────── 5. posso comprar? ─────────
-
-export interface PedidoCompra {
-  preco: number;
-  descricao: string;
-  /** a pessoa disse em quantas vezes */
-  vezes: number | null;
-  /** é gasto do dia a dia (mercado, delivery, restaurante): não se planeja nem se parcela */
-  consumo: boolean;
-  /** o teto da categoria, se a pessoa tem um */
-  teto?: { categoria: string; limite: number; ja: number } | null;
-}
-
-function contextoDoConsultor(ctx: ContextoCoord, consumo: boolean): Contexto {
-  return {
-    cdiAno: ctx.cdiAno,
-    dataTaxa: null,
-    meses: ctx.meses.map((m) => ({ key: m.key, rotulo: m.rotulo, folga: m.sobra, renda: m.renda, parcelas: m.parcelas, ...(m.motivo ? { motivo: m.motivo } : {}) })),
-    disponivel: r2(ctx.guardado + Math.max(0, ctx.livreHoje)),
-    reservaMinima: ctx.custoMes,
-    comprasParceladas: ctx.parceladas.length,
-    rendaIrregular: ctx.rendaIrregular,
-    jurosRecentes: ctx.jurosRecentes,
-    viaja: false,
-    consumo,
-  };
-}
-
-/** "posso comprar uma geladeira de 3.500?": cabe no mês, cabe com o guardado, em quantas vezes, ou em que mês dá à vista. */
-export function possoComprar(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
-  const coisa = p.descricao || "Compra";
-  const tag = `Posso comprar?${p.descricao ? ` · ${nomeCurto(p.descricao)}` : ""}`;
-  const dias = Math.max(1, ctx.diasAteFim);
-  const livre = r2(ctx.livreHoje);
-  const depois = r2(livre - p.preco);
-  const anotar: BotaoConversa = { titulo: "Anotar a compra", texto: `gastei ${reais(p.preco)} ${p.descricao ? minusc(p.descricao) : ""}`.trim() };
-  const consultor: BotaoConversa = { titulo: "Parcelo ou à vista?", texto: `${p.descricao ? minusc(p.descricao) : "compra"} de ${reais(p.preco)}: parcelo ou à vista?` };
-  const linhaTeto = p.teto && p.teto.ja + p.preco > p.teto.limite ? `Passaria do teto de ${p.teto.categoria} (${money(p.teto.limite)}): já foram ${money(p.teto.ja)}.` : null;
-
-  // cabe no livre do mês (com folga; o do dia a dia, só não pode passar)
-  const margemHoje = margem({ renda: ctx.rendaAtual });
-  // cabe no mês, mas a conta não aguenta até o dinheiro cair (o app já mostrava um valor do dia bem menor que o daqui)
-  const caixa = ctx.caixa ?? null;
-  if (caixa && depois >= 0 && p.preco > caixa.disponivel + 0.004) {
-    return {
-      cartao: {
-        tipo: "comprar", tag, tom: "atencao", veredito: "Cabe no mês, mas não na conta agora.",
-        lados: [
-          { rotulo: "Na conta, sem destino", valor: Math.max(0, r2(caixa.disponivel)), sub: caixa.quando },
-          { rotulo: "Livre do mês", valor: livre, sub: "contando o que ainda vai cair" },
-        ],
-        porque: [linhaTeto ?? "Se der, espere o dinheiro cair: aí cabe sem apertar nenhuma conta."],
-        aviso: "Conta feita com o seu mês de hoje. A decisão é sua.",
-      },
-      botoes: comVerTudo([{ titulo: "Quanto dá hoje?", texto: "quanto dá para gastar hoje?" }]),
-      legenda: LEGENDA,
-    };
-  }
-  const porDiaCom = (v: number, naConta: number) => r2(Math.min(v / dias, caixa ? Math.max(0, naConta) / Math.max(1, caixa.dias) : Infinity));
-  if (depois >= (p.consumo ? 0 : Math.min(margemHoje, livre * 0.25)) && depois >= 0) {
-    return {
-      cartao: {
-        tipo: "comprar", tag, tom: linhaTeto ? "atencao" : "bom", veredito: "Cabe no livre do mês.",
-        lados: [
-          { rotulo: "Livre agora", valor: livre, sub: `${money(porDiaCom(livre, caixa?.disponivel ?? 0))} por dia` },
-          { rotulo: "Depois da compra", valor: depois, sub: `${money(porDiaCom(depois, (caixa?.disponivel ?? 0) - p.preco))} por dia`, forte: true },
-        ],
-        porque: [linhaTeto ?? `${caixa ? caixa.quando.charAt(0).toUpperCase() + caixa.quando.slice(1) : "Até o fim do mês"}, dá ${money(porDiaCom(depois, (caixa?.disponivel ?? 0) - p.preco))} por dia depois ${p.descricao ? `${feminino(coisa) ? "da" : "do"} ${minusc(coisa)}` : "dela"}.`],
-        aviso: "Conta feita com o seu mês de hoje. A decisão é sua.",
-      },
-      botoes: comVerTudo([anotar, ...(!p.consumo && p.preco >= 300 ? [consultor] : [])]),
-      legenda: LEGENDA,
-    };
-  }
-  if (p.consumo) {
-    return {
-      cartao: {
-        tipo: "comprar", tag, tom: "atencao", veredito: "Não cabe no livre do mês.",
-        lados: [
-          { rotulo: "Livre agora", valor: Math.max(0, livre), sub: "até o fim do mês" },
-          { rotulo: "Passaria", valor: r2(-depois), sub: "do livre do mês" },
-        ],
-        porque: [linhaTeto ?? "Dá para esperar o mês que vem, ou tirar do guardado se for importante."],
-        aviso: "Conta feita com o seu mês de hoje. A decisão é sua.",
-      },
-      botoes: comVerTudo([{ titulo: "Quanto dá hoje?", texto: "quanto dá para gastar hoje?" }]),
-      legenda: LEGENDA,
-    };
-  }
-
-  // não cabe no livre: com o guardado, ainda fica um mês de contas de reserva?
-  const disp = r2(ctx.guardado + Math.max(0, livre));
-  if (ctx.custoMes > 0 && disp - p.preco >= ctx.custoMes) {
-    const fica = r2(disp - p.preco);
-    return {
-      cartao: {
-        tipo: "comprar", tag, tom: "bom", veredito: "Dá à vista, com o guardado.",
-        lados: [
-          { rotulo: "À vista agora", valor: p.preco, sub: livre > 0.004 ? "com o livre e o guardado" : "sai do guardado", forte: true },
-          { rotulo: "Reserva depois", valor: fica, sub: `${emMeses(fica / ctx.custoMes)} de contas` },
-        ],
-        porque: ["Sua reserva continua acima de um mês de contas.", "Se tiver desconto no Pix, melhor ainda: me pergunte antes de pagar."],
-        aviso: AVISO_PLANO,
-      },
-      botoes: comVerTudo([consultor, anotar]),
-      legenda: LEGENDA,
-    };
-  }
-
-  // não cabe agora: em que mês dá à vista (guardando), e como ficariam os meses parcelando
-  const precisa = r2(p.preco - Math.max(0, livre));
-  let w = 0;
-  let plano: number[] | null = null;
-  for (let k = 1; k <= 12 && !plano; k++) {
-    const caps = Array.from({ length: k }, (_, j) => capacidade(ctx, mesDo(ctx, j + 1)));
-    const d = distribuir(precisa, caps);
-    if (d) {
-      plano = d;
-      w = k;
-    }
-  }
-  const vezes = Math.min(24, Math.max(2, p.vezes ?? 10));
-  const cc = contextoDoConsultor(ctx, false);
-  const { melhor } = melhorParcelamento(p.preco, vezes, cc);
-  const opcao = melhor ?? testarParcelas(p.preco, vezes, cc);
-  const mesW = w ? addMonths(ctx.atual, w) : null;
-  const nomeW = mesW ? mesLongo(ctx.atual, mesW) : "";
-  const pior = opcao.pior.key ? mesLongo(ctx.atual, opcao.pior.key) : "";
-  const parcelaCabe = Boolean(melhor?.folgado && !melhor.pesado);
-  const veredito =
-    parcelaCabe && mesW ? `Cabe em ${opcao.n}x. À vista, em ${nomeW}.`
-    : parcelaCabe ? `Cabe em ${opcao.n}x.`
-    : mesW && pior ? `${comMaiuscula(pior)} aperta. Em ${nomeW}, cabe à vista.`
-    : mesW ? `Em ${nomeW}, cabe à vista.`
-    : "Nos próximos 12 meses, não cabe.";
-  const porMes = plano ? Math.max(...plano) : 0;
-  const mesesBarras = Array.from({ length: Math.min(opcao.n, 12) }, (_, k) => {
-    const m = mesDo(ctx, k + 1);
-    const l = r2(m.sobra - opcao.parcela);
-    return { rotulo: m.rotulo, livre: l, apertado: l < margem(m) };
-  });
-  const vermelhos = mesesBarras.filter((m) => m.livre < 0).length;
-  const subParcela = parcelaCabe ? "por mês: cabe com folga"
-    : vermelhos > 1 ? (vermelhos === mesesBarras.length ? "todos os meses ficam no vermelho" : `${vermelhos} meses ficam no vermelho`)
-    : opcao.pior.livre < 0 ? `${pior} fica no vermelho` : `${pior} fica apertado`;
-  const lados = [
-    ...(mesW ? [{ rotulo: `À vista em ${nomeW}`, valor: p.preco, sub: w === 1 ? `separando ${money(porMes)}` : `guardando ${plano && plano.some((v) => v < porMes - 0.5) ? "uns " : ""}${money(porMes)} por mês`, forte: !parcelaCabe }] : []),
-    { rotulo: `Em ${opcao.n}x agora`, valor: opcao.parcela, sub: subParcela, ...(parcelaCabe ? { forte: true } : {}) },
-  ];
-  const porque: string[] = [];
-  if (!parcelaCabe && vermelhos > 1) porque.push(`Com a parcela de ${money(opcao.parcela)}, ${vermelhos === mesesBarras.length ? "todos os meses ficam" : `${vermelhos} meses ficam`} no vermelho.`);
-  else if (!parcelaCabe && opcao.pior.motivo) porque.push(`${comMaiuscula(pior)} já tem ${opcao.pior.motivo}.`);
-  if (parcelaCabe) porque.push(`A parcela de ${money(opcao.parcela)} cabe em todos os meses, se for sem juros. Para comparar com o preço à vista, me pergunte.`);
-  else if (mesW) porque.push(`Se der para esperar, ${nomeW} é o melhor mês: compra à vista e sem aperto.`);
-  else porque.push("Nem guardando o que sobra dá para juntar esse valor em 12 meses. Vale esperar uma parcela acabar ou procurar um preço menor.");
-  if (linhaTeto) porque.push(linhaTeto);
-  const botoes: BotaoConversa[] = [];
-  // já no mês que vem: o livre de hoje quase paga, não precisa de meta
-  if (mesW && w > 1) {
-    const t = `Guardar até ${monthName(mesW).toLowerCase()}`;
-    botoes.push({ titulo: t.length <= 20 ? t : `Meta até ${monthName(mesW).toLowerCase()}`, texto: pedidoCriarMeta(coisa, p.preco, mesW, ctx.atual) });
-  } else if (botaoDe("meta")) botoes.push(botaoDe("meta")!);
-  botoes.push(consultor);
-  return {
-    cartao: {
-      tipo: "comprar", tag, tom: parcelaCabe ? "bom" : "acento", veredito,
-      lados,
-      meses: mesesBarras,
-      mesesRotulo: `Livre nos próximos meses, com a compra em ${opcao.n}x`,
-      porque: porque.slice(0, 3),
-      aviso: AVISO_PLANO,
-    },
-    botoes: comVerTudo(botoes),
-    legenda: LEGENDA,
-  };
-}
-
 /** O card em texto: vai na conversa do app (o app desenha o card) e no WhatsApp se a imagem falhar. */
 export function textoDoCoordenador(k: Omit<CartaoCoordenador, "texto">): string {
   const lados = (k.lados ?? []).map((l) => `${l.rotulo}: *${money(l.valor)}* (${l.sub})`);
   const lista = (k.lista ?? []).map((l, i) => `${i + 1}. ${l.nome}: ${money(l.valor)} · ${l.sub}`);
-  return [`*${k.veredito}*`, ...lados, ...lista, ...k.porque, `_${k.aviso}_`].filter(Boolean).join("\n");
+  const agenda = k.agenda ? [`${k.agenda.titulo}:`, ...k.agenda.linhas.map((l) => `• ${l.quando}: ${l.nome}, ${l.valor == null ? "valor a confirmar" : `${l.entra ? "+" : "−"}${money(Math.abs(l.valor))}`}`)] : [];
+  return [`*${k.veredito}*`, ...lados, ...agenda, ...lista, ...k.porque, `_${k.aviso}_`].filter(Boolean).join("\n");
 }

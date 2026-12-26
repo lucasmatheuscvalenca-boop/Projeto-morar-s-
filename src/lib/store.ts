@@ -39,7 +39,9 @@ export type UndoOp =
   | { op: "setFaturaParcial"; chave: string; valor: number }
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
-  | { op: "setMetaGuardar"; value: number; desde?: string };
+  | { op: "setMetaGuardar"; value: number; desde?: string }
+  | { op: "setFontes"; value: import("./fontes").FonteRenda[]; sobre?: string[] }
+  | { op: "setRetornos"; value: import("./iniciativa").Retorno[] };
 
 export interface ActionLog {
   id: number;
@@ -551,6 +553,18 @@ export interface Doc {
   retrato?: RetratoGuardado;
   /** Os meses de antes do app, montados pelos extratos: cada um com tudo que entrou e saiu, à parte do mês de agora. */
   historico?: import("./historico").HistoricoGuardado;
+  /** como a pessoa recebe: o que cai em dia certo com valor que muda (comissão, participação, reembolso…) */
+  fontes?: import("./fontes").FonteRenda[];
+  /** o que a pessoa contou sobre a vida dela, em frases curtas ("tem dois filhos na escola"); ela vê e apaga */
+  sobre?: string[];
+  /** o que o banqueiro combinou de perguntar depois ("sexta eu te pergunto como foi") */
+  retornos?: import("./iniciativa").Retorno[];
+  /** a pessoa pediu para não puxar assunto */
+  semIniciativa?: true;
+  /** "Quanto foi?": a resposta pode ser só o número */
+  esperando?: import("./iniciativa").Esperando;
+  /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */
+  ultimaCompra?: { em: string; preco: number; descricao: string; vezes: number | null; mensal?: true };
   /** Como a pessoa quer ver esses meses: todos, um por um, ou só a média (sem escolha: todos). */
   mesesAntigos?: "todos" | "media";
   /** A pergunta "todos ou só a média?" que já saiu para quem não está no começo guiado (sai uma vez). */

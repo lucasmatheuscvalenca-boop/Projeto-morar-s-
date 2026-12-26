@@ -4,6 +4,7 @@
 import { addMonths, monthKeyOf } from "./dates";
 import { lerPerguntaConsultor } from "./consultorPedido";
 import { parseValor } from "./money";
+import { numerosDaPergunta } from "./parser";
 import { capitalize, fold } from "./text";
 
 export type PedidoCoord =
@@ -11,7 +12,7 @@ export type PedidoCoord =
   | { tipo: "dividas" }
   | { tipo: "extra"; valor: number | null; origem: string }
   | { tipo: "reserva" }
-  | { tipo: "comprar"; preco: number; descricao: string; vezes: number | null }
+  | { tipo: "comprar"; preco: number; descricao: string; vezes: number | null; mensal?: true }
   | { tipo: "anotarDivida"; nome: string; saldo: number; juros: number; parcela: number | null }
   | { tipo: "quitarDivida"; nome: string | null };
 
@@ -22,6 +23,48 @@ const valorDe = (n: string, mil?: string) => {
 };
 const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const MES_RE = MESES.join("|");
+
+/** Contas que se pagam, não coisas que se compram. */
+const CONTA_DE_PAGAR = String.raw`(?:faturas?|cartao|cartoes|luz|energia|agua|gas|internet|aluguel|condominio|contas?|boletos?|ipva|iptu|escola|faculdade|creche|parcelas?|prestac\w+|impostos?|multas?|seguro|mensalidades?|telefone|carne)`;
+/**
+ * Tem valor e jeito de pergunta, mas não é "posso comprar X?": emprestar, vender o carro, onde deixar o dinheiro, pagar a
+ * fatura, quanto dá por dia. Quem lê melhor responde; aqui, a conta de compra sairia fora de contexto.
+ */
+const OUTRO_ASSUNTO = [
+  /\b(?:emprest\w*|ofereceu|ofereceram|oferecendo|oferta|proposta|pediu|pediram|vendo|vender|venderia|vendi|parad[oa]s?|poupanca|cdb|cdi|tesouro|renda fixa|cripto\w*|bitcoin|acoes|invest\w*|aplic(?:o|ar|ando)|rende|render|guard(?:o|ar|asse)|junt(?:o|ar)|poupar|economizar)\b/,
+  /\b(?:viver|vivo|sobreviver|passar o mes|passar a semana) com\b|\b(?:por|ao|cada) (?:dia|semana)\b|\bate o (?:fim|final)\b|\bsobra(?:r|ria|va)?\b|\blimite\b|\ba mais\b|\b(?:e|ta|esta|muito|achei|acha) (?:muito )?(?:car[oa]|barat[oa])\b|\bcobr(?:ou|aram|ando|a)\b/,
+  /\bo que (?:que )?(?:eu |da pra |posso )?(?:compr|faco|fazer)\w*|\bchefe\b|\bpatr(?:ao|oa)\b|\baumento\b|\balcool\b|\betanol\b|\bsenha\b|\bde entrada\b|\besper(?:o|ar|asse)\b/,
+  /\bvale a pena\b(?! (?:eu )?(?:comprar|pegar|levar|trocar|parcelar))/,
+  /\b(?:divida|dividas|devendo|devo|agiota)\b/,
+  new RegExp(String.raw`\b(?:pagar|pago|quitar|adiantar)\s+(?:(?:a|o|as|os|minha|meu|minhas|meus|essa|esse|toda|todas|todo|logo|ja|a vista)\s+){1,2}(?:[a-z]+\s+){0,1}?${CONTA_DE_PAGAR}\b`),
+];
+/** Dois preços na mesma pergunta ("a de 900 ou a de 1.200?"): é uma escolha, não uma compra. */
+function doisPrecos(f: string): boolean {
+  const vs = new Set<number>();
+  for (const m of f.matchAll(new RegExp(String.raw`(?<![a-z\d.,])(?:r\$\s*)?${NUM}(?!\s*(?:x\b|vezes|parcelas|prestac|%|por cento|polegadas|pol\b|litros|btus?|gb|kg|meses|anos?)|[a-z])`, "g"))) {
+    const v = valorDe(m[1], m[2]);
+    if (v != null && v >= 100 && !/\b(?:em|\d{1,2}\s*(?:x|vezes|parcelas) de|parcelas? de|prestac\w+ de)\s*(?:r\$\s*)?$/.test(f.slice(0, m.index))) vs.add(v);
+  }
+  return vs.size >= 2;
+}
+/** Tem cara de compra, mas fala de outra coisa? (texto já dobrado) */
+export const naoECompra = (f: string): boolean => OUTRO_ASSUNTO.some((re) => re.test(f)) || doisPrecos(f);
+
+/**
+ * "moto por 400 de parcela em 36 vezes", "um curso, 350 todo mês": o valor é de todo mês, não o preço. Com as vezes, quando a
+ * pessoa disse ("por 48 meses"). null: o valor é o preço da coisa.
+ */
+export function porMesDito(f: string): { valor: number | null; vezes: number | null } | null {
+  const vz = f.match(/\b(?:em|por|durante)\s+(?:ate\s+)?(\d{1,3})\s*(?:x\b|vezes|parcelas|prestac\w+|meses)/) ?? f.match(/\b(\d{1,3})\s*(?:x\b|vezes|parcelas|prestac\w+)/);
+  const vezes = vz && Number(vz[1]) >= 2 && Number(vz[1]) <= 420 ? Number(vz[1]) : null;
+  const deParcela = f.match(new RegExp(String.raw`\b(?:parcelas?|prestac\w+|mensalidades?)\s+(?:de|por|a|fica(?:m)? em|e de|sai(?:a|u|em)? (?:por|a))\s*(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}`)) ?? f.match(new RegExp(String.raw`(?:r\$\s*)?${NUM}\s*(?:reais\s*)?(?:de|a|por)\s+(?:parcela|prestacao|mensalidade)\b`));
+  if (deParcela) return { valor: valorDe(deParcela[1], deParcela[2]), vezes };
+  // "60x de 900": financiamento. "10x de 300" é a compra de loja, com o preço certo pela soma
+  const longo = f.match(new RegExp(String.raw`\b(\d{2,3})\s*(?:x|vezes|parcelas|prestac\w+)\s*de\s*(?:r\$\s*)?${NUM}`));
+  if (longo && Number(longo[1]) > 24) return { valor: valorDe(longo[2], longo[3]), vezes: Number(longo[1]) };
+  if (/\b(?:por mes|ao mes|todo mes|cada mes|todos os meses|mensa(?:l|is|lmente)|\/mes)\b/.test(f) || /\b(?:mensalidade|aluguel|assinatura)\s+(?:de|d[ao]|por|a|que|com)\b/.test(f)) return { valor: null, vezes };
+  return null;
+}
 
 /** O pedaço como a pessoa escreveu (com acento e maiúsculas): o texto dobrado tem o mesmo tamanho do original. */
 function doOriginal(orig: string, pedaco: string): string {
@@ -95,7 +138,7 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
   if (q) return { tipo: "quitarDivida", nome: q[1] ? nomeBonito(q[1]) : null };
 
   // "empréstimo 4.000 a 3% ao mês", "fatura parcelada de 1.800 com juros de 9% ao mês, parcela 300", "devo 2 mil no cheque especial a 8% ao mês"
-  const juros = String.raw`(?:a|com|com juros de|juros de|de juros de|a juros de|com taxa de|taxa de)\s+(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)\s*(ao mes|a\.?\s?m\.?|por mes|mensais|mensal|ao ano|a\.?\s?a\.?|por ano|anual)`;
+  const juros = String.raw`(?:(?:a|com|com juros de|juros de|de juros de|a juros de|com taxa de|taxa de|juros)\s+)?(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)\s*(ao mes|a\.?\s?m\.?|por mes|mensais|mensal|ao ano|a\.?\s?a\.?|por ano|anual)`;
   const parcela = String.raw`(?:\s*(?:,|;|e)?\s*(?:parcela|parcelas|prestacao|prestacoes|pago|pagando)\s*(?:de\s*)?(?:r\$\s*)?${NUM}(?:\s*(?:por mes|ao mes|mensal|mensais))?)?`;
   const fim = String.raw`[.!]?$`;
   const d1 = f.match(new RegExp(String.raw`^(?:(?:tenho|anota|anote|anotar|minha|meu)\s+)?(?:(?:uma|um)\s+)?(?:divida\s+(?:d[aoe]s?\s+|no\s+|na\s+|com o\s+|com a\s+)?)?([a-z][a-z ]{1,38}?)\s+(?:de\s+)?(?:r\$\s*)?${NUM}\s*(?:reais\s*)?,?\s*${juros}${parcela}${fim}`));
@@ -128,7 +171,8 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
   // sem dizer de onde vem: só com a pergunta no fim ("vou receber 500. quito a fatura ou guardo?"), senão é um ganho para anotar
   const semOrigem = /^(?:eu\s+)?(?:vou receber|vou ganhar|vai entrar|vai cair|recebi|ganhei|entrou|entraram|caiu|cairam)\b.*\d.*\b(?:quito|quitar|guardo|guardar|o que (?:eu )?(?:faco|fazer))\b.*\?$/.test(f);
   const origem = ORIGENS.find(([re]) => re.test(f)) ?? (semOrigem ? ORIGENS.find(([, nome]) => nome === "dinheiro extra") : undefined);
-  if (origem && QUESTAO_EXTRA.test(f) && !/^(?:quanto|qual)\b.*\b(?:recebo|vou receber|cai|vem)\b/.test(f)) {
+  // "espero o 13º pra comprar?": é sobre a compra, não sobre o que fazer com o dinheiro
+  if (origem && QUESTAO_EXTRA.test(f) && !(/\besper(?:o|ar)\b/.test(f) && !/\d{3}/.test(f)) && !/^(?:quanto|qual)\b.*\b(?:recebo|vou receber|cai|vem)\b/.test(f)) {
     let valor: number | null = null;
     for (const m of f.matchAll(new RegExp(String.raw`(?:r\$\s*)?${NUM}`, "g"))) {
       const depois = f.slice((m.index ?? 0) + m[0].length);
@@ -159,14 +203,77 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
   }
 
   // "posso comprar uma geladeira de 3.500?", "cabe um tênis de 300?", "quero comprar um celular de 2 mil"
-  const temValor = /\d/.test(f);
-  const pergunta = /^(?:quando (?:e que )?(?:eu |a gente )?(?:posso|consigo|da pra|da para|vai dar pra|vai dar para|vou poder|vou conseguir)|posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu)\b|\bposso (?:gastar|comprar|pagar|pegar|trocar)\b/.test(f);
-  const vontade = /^(?:eu\s+)?(?:quero|queria|to querendo|estou querendo|tou querendo|pensando em) comprar\b/.test(f) && !/\b(?:vou|preciso|tenho que|tenho de|amanha|hoje|ontem|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia \d)/.test(f);
-  if (temValor && (pergunta || vontade) && !/^quanto\b/.test(f)) {
-    const p = lerPerguntaConsultor(texto);
-    if (p.preco >= 1) return { tipo: "comprar", preco: p.preco, descricao: p.descricao, vezes: p.vezes };
+  return lerCompra(orig, f);
+}
+
+const NAO_E_VONTADE = /\b(?:meta|juntar|guardar|economizar|poupar|emprestimo|saber|ver|anotar|apagar|mudar|corrigir|lembrete|relatorio|resumo|grafico|extrato)\b/;
+const TEM_DIA = /\b(?:vou|preciso|tenho que|tenho de|amanha|hoje|ontem|segunda|terca|quarta|quinta|sexta|sabado|domingo|dia \d)/;
+const VERBO_DE_COMPRA = /\b(?:compr(?:ar|o|asse)|gast(?:ar|o|asse)|peg(?:ar|o|asse)|lev(?:ar|o|asse)|troc(?:ar|o|asse)|financi(?:ar|o|asse)|parcel(?:ar|o|asse)|assin(?:ar|o|asse)|assum(?:ir|o|isse)|adquirir)\b/;
+
+/** A pergunta de compra: o preço, o nome da coisa, as vezes, e se o valor é de todo mês. */
+function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
+  // no áudio o preço e as vezes vêm falados: "um tênis de trezentos reais", "em doze vezes"
+  const orig = origem.length > 160 ? origem : numerosDaPergunta(origem);
+  const f = orig === origem ? dobrado : fold(orig);
+  if (!/\d/.test(f) || /^quanto\b/.test(f)) return null;
+  // "queria saber se dá pra eu comprar…", "será que cabe…", "vc acha que dá pra…"
+  const semRodeio = f.replace(/^(?:oi|ola|opa|e ai|ei|bom dia|boa tarde|boa noite|me ajuda|ajuda)[\s,!.]+/, "")
+    .replace(/^(?:sera que|me diz se|me fala se|(?:eu )?(?:queria|quero|gostaria de|preciso) saber se|(?:voce|vc|tu) acha que|acha que)\s+/, "");
+  const pergunta = /^(?:eu\s+)?(?:quando (?:e que )?(?:eu |a gente )?(?:posso|consigo|da pra|da para|vai dar pra|vai dar para|vou poder|vou conseguir)|posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como)\b|\bposso (?:gastar|comprar|pagar|pegar|trocar)\b/.test(semRodeio)
+    || (/^e se (?:eu|a gente)\b/.test(semRodeio) && VERBO_DE_COMPRA.test(semRodeio));
+  const vontade = /^(?:eu\s+)?(?:quero|queria|to querendo|estou querendo|tou querendo|to pensando em|tou pensando em|estou pensando em|pensando em|penso em|to afim de|to a fim de|estou a fim de|tava querendo|estava querendo|to namorando|to de olho em|estou de olho em|sonho em)\s+(?:comprar|pegar|trocar|adquirir|financiar|assinar|(?:um|uma|uns|umas|num|numa|aquele|aquela|o|a)\s+[a-z])/.test(semRodeio) && !NAO_E_VONTADE.test(semRodeio) && !TEM_DIA.test(semRodeio);
+  // "minha tv quebrou, preciso de outra, uns 1.500"
+  const quebrou = f.match(/\b(?:minha|meu|a|o)\s+([a-z]+(?: de [a-z]+)?)\s+(?:quebrou|pifou|queimou|estragou|parou|morreu|deu pau)\b.*\b(?:preciso|precisando|tenho que comprar|vou ter que comprar)\b.*\b(?:outr[oa]|nov[oa]|um|uma)\b/);
+  if (!pergunta && !vontade && !quebrou) return null;
+  if (naoECompra(f)) return null;
+  const p = lerPerguntaConsultor(orig);
+  const descricao = quebrou ? capitalize(doOriginal(orig, quebrou[1])) : p.descricao;
+  const mes = porMesDito(f);
+  const preco = mes?.valor ?? p.preco;
+  if (preco < 20) return null;
+  return { tipo: "comprar", preco, descricao, vezes: mes ? mes.vezes : p.vezes, ...(mes ? { mensal: true as const } : {}) };
+}
+
+/**
+ * A continuação da última compra perguntada: "e em 10x?", "e se for 3.000?", "e à vista?". Sem a última, só diz se a
+ * frase tem esse jeito (para não abrir os dados da pessoa à toa).
+ */
+export function continuaCompra(texto: string): boolean;
+export function continuaCompra(texto: string, ultima: { preco: number; descricao: string; vezes: number | null; mensal?: true }): PedidoCoord | null;
+export function continuaCompra(texto: string, ultima?: { preco: number; descricao: string; vezes: number | null; mensal?: true }): PedidoCoord | null | boolean {
+  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[?!.]+$/, "");
+  const nao = ultima ? null : false;
+  if (!f || f.length > 60) return nao;
+  const base = { tipo: "comprar" as const, preco: ultima?.preco ?? 0, descricao: ultima?.descricao ?? "", vezes: ultima?.vezes ?? null };
+  const inicio = String.raw`^(?:(?:e|mas|e ai|ta)\s+)?(?:(?:se|e se)\s+)?(?:eu\s+)?(?:(?:for|fosse|fizer|fizesse|parcelar|parcelasse|dividir|dividisse|pagar|pagasse|comprar|comprasse|pegar|achar|sair|custar)\s+)?`;
+  const v = f.match(new RegExp(inicio + String.raw`em\s+(?:ate\s+)?(\d{1,2})\s*(?:x|vezes)(?:\s+sem juros)?$`));
+  if (v) {
+    const n = Number(v[1]);
+    return n >= 1 && n <= 24 ? (ultima ? { ...base, vezes: n > 1 ? n : null } : true) : nao;
   }
-  return null;
+  // "e parcelado?", "e se eu parcelar?": a mesma compra, em vezes
+  if (/^(?:e|mas|se)\b/.test(f) && new RegExp(inicio + String.raw`(?:parcelad[oa]|parcelar|no cartao|em vezes)$`).test(f)) return ultima ? { ...base, vezes: ultima.vezes ?? 10 } : true;
+  // "e com desconto de 300?", "e com 10% de desconto?"
+  const desc = f.match(new RegExp(String.raw`^(?:e|mas|se|e se)\s+(?:(?:eu\s+)?(?:conseguir|tiver|pedir|der|derem|com)\s+)?(?:um\s+)?(?:desconto\s+de\s+(?:r\$\s*)?${NUM}\s*(%|por cento)?|(\d{1,2})\s*(?:%|por cento)\s*de\s*desconto)$`));
+  if (desc) {
+    if (!ultima) return true;
+    const n = desc[4] ? Number(desc[4]) : valorDe(desc[1], desc[2]) ?? 0;
+    const novo = Math.round((desc[3] || desc[4] ? ultima.preco * (1 - n / 100) : ultima.preco - n) * 100) / 100;
+    return novo >= 10 && novo < ultima.preco ? { ...base, preco: novo, ...(ultima.mensal ? { mensal: true as const } : {}) } : null;
+  }
+  // "e se eu comprar 2?", "e duas?"
+  const quantas = f.match(/^(?:e|mas)\s+(?:se\s+)?(?:(?:eu\s+)?(?:comprar|levar|pegar|forem|for)\s+)?(2|3|4|dois|duas|tres|quatro)$/);
+  if (quantas) {
+    const q = { dois: 2, duas: 2, tres: 3, quatro: 4 }[quantas[1] as "dois"] ?? Number(quantas[1]);
+    return ultima ? { ...base, preco: Math.round(ultima.preco * q * 100) / 100, ...(ultima.mensal ? { mensal: true as const } : {}) } : true;
+  }
+  if (new RegExp(inicio + String.raw`(?:a vista|avista|no pix)$`).test(f) && /^(?:e|mas|se)\b/.test(f)) return ultima ? { ...base, vezes: null } : true;
+  const p = /^(?:e|mas|se)\b/.test(f) ? f.match(new RegExp(inicio + String.raw`(?:um|uma|por|de|so|uns|umas)?\s*(?:de|por)?\s*(?:r\$\s*)?${NUM}(?:\s*reais)?(?:\s*(?:por mes|ao mes))?$`)) : null;
+  if (p) {
+    const preco = valorDe(p[1], p[2]);
+    return preco && preco >= 10 ? (ultima ? { ...base, preco, ...(ultima.mensal ? { mensal: true as const } : {}) } : true) : nao;
+  }
+  return nao;
 }
 
 /** "Até quando?": os botões com prazos prontos, para a meta sem prazo. */

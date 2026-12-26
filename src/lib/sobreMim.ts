@@ -1,0 +1,123 @@
+// O que a pessoa contou sobre como vive e como recebe: guardar, mostrar ("o que você sabe de mim?") e esquecer
+// ("esquece a comissão"). São frases curtas, dela, que ajudam a ler o extrato e a aconselhar. Só ela vê.
+// Função pura (sem servidor), testada em tests/fontes.test.ts.
+import { linhaDaFonte, NOMES_DE_FONTE, quandoCai, quantoVemCadaVez, type DadosDaRenda, type FonteDita, type FonteRenda } from "./fontes";
+import { money } from "./money";
+import { cortar, fold } from "./text";
+
+export const MAX_SOBRE = 20;
+
+/**
+ * O que não se guarda sobre ninguém, mesmo que quem leu a mensagem tenha posto: saúde, religião, política, vida íntima,
+ * documento, senha e o nome completo de outra pessoa. (Gravidez e filho chegando são família: mudam as contas.)
+ */
+const NAO_GUARDA = /\b(?:doenc\w*|doente|cancer|depress\w*|ansiedade|diabet\w*|hiv|aids|remedio\w*|terapia|psic\w*|cirurg\w*|deficien\w*|autis\w*|alcool\w*|drogas?|internad[oa]|tratamento|laudo|igreja|evangelic\w*|catolic\w*|espirita|umbanda|candomble|judeu|judia|muculman\w*|ateu|ateia|pastor|padre|dizimo|partido|votou?|eleitor\w*|bolsonar\w*|lula|petista|esquerda|direita|sindicat\w*|gay|lesbica|bissexual|trans|homossex\w*|amante|traicao|traiu|cpf|rg|cnh|cep|senha|pin|telefone|celular (?:e|:)|endereco|mora na rua)\b/;
+const NOME_COMPLETO = /\b(?:filh[oa]|marido|espos[oa]|mulher|namorad[oa]|noiv[oa]|m[ãa]e|pai|irm[ãa]o?|amig[oa]|chefe|patr[ãa]o|patroa|s[óo]ci[oa]|cliente|vizinh[oa]|chama(?:-se)?|com [oa]?)\s+(?:se chama\s+|[ée]\s+)?\p{Lu}\p{Ll}+\s+(?:(?:da|de|do|dos|das)\s+)?\p{Lu}\p{Ll}+/u;
+
+/** Uma frase para guardar: curta, sem formatação, sem telefone, documento nem e-mail. Vazia: não é coisa de guardar. */
+export function limparSobre(t: string): string {
+  if (NAO_GUARDA.test(fold(t ?? "")) || NOME_COMPLETO.test(t ?? "")) return "";
+  return cortar(
+    (t ?? "")
+      .replace(/[*_~`<>{}\[\]\n\r]+/g, " ")
+      .replace(/\S+@\S+/g, " ")
+      .replace(/(?:\+?\d[\s().-]*){8,}/g, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+    140,
+  );
+}
+
+const palavras = (t: string) => new Set(fold(t).split(/[^a-z0-9]+/).filter((p) => p.length > 3));
+/** Diz a mesma coisa que a outra (as palavras de uma estão quase todas na outra). */
+function parecida(a: string, b: string): boolean {
+  const x = palavras(a), y = palavras(b);
+  if (!x.size || !y.size) return fold(a) === fold(b);
+  const comuns = [...x].filter((p) => y.has(p)).length;
+  return comuns / Math.min(x.size, y.size) >= 0.75;
+}
+
+/** Junta as frases novas: a que fala da mesma coisa troca a antiga. */
+export function juntarSobre(atuais: string[] | undefined, novas: string[] | undefined): string[] {
+  let l = [...(atuais ?? [])];
+  for (const n of (novas ?? []).map(limparSobre).filter((x) => x.length >= 6)) l = [...l.filter((x) => !parecida(x, n)), n];
+  return l.slice(-MAX_SOBRE);
+}
+
+export type PedidoSobre = { tipo: "ver" } | { tipo: "esquecer"; o: string | null };
+
+/** "o que você sabe de mim?", "como eu recebo?" (ver) e "esquece a comissão", "esquece tudo que sabe de mim" (esquecer). */
+export function lerSobreMim(texto: string): PedidoSobre | null {
+  const f = fold(texto).replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
+  if (f.length > 120) return null;
+  if (/^(?:me (?:fala|diz|conta|mostra) )?(?:o que|oq|oque|q) (?:que )?(?:voce|vc|o meu banqueiro) (?:ja )?(?:sabe|lembra|guardou|anotou) (?:de|sobre) (?:mim|minha vida)$/.test(f)) return { tipo: "ver" };
+  if (/^(?:quais (?:sao )?(?:as )?minhas (?:fontes de renda|fontes|rendas)|(?:minhas )?fontes de renda|minhas fontes|como (?:e que )?(?:eu )?recebo|de onde vem (?:o )?meu dinheiro|quando (?:e que )?(?:eu )?recebo|que dias? (?:eu )?recebo|quanto (?:de )?(?:dinheiro |grana )?(?:me )?(?:entra|cai|vem)(?: (?:pra|para) mim)? (?:por|no|todo|ao|cada) mes(?: (?:pra|para) mim)?)$/.test(f)) return { tipo: "ver" };
+  if (/^(?:esquec[ea]|apaga|pode esquecer|esquece[r]?) (?:tudo )?(?:o )?que (?:voce|vc) (?:sabe|lembra|guardou|anotou) (?:de|sobre) mim$/.test(f)) return { tipo: "esquecer", o: null };
+  const m = f.match(/^(?:pode )?esquec(?:e|a|er) (?:que |a |o |as |os |de |da |do )?(.{3,80})$/);
+  if (m && !/^(?:isso|esse|essa|tudo|ultim[oa]|gasto|lancamento|conta)\b/.test(m[1])) return { tipo: "esquecer", o: m[1] };
+  return null;
+}
+
+/** Tira o que combina com o pedido. Null: não havia nada disso (a mensagem é outra coisa). */
+export function esquecer(d: { fontes?: FonteRenda[]; sobre?: string[] }, o: string | null): { fontes: FonteRenda[]; sobre: string[]; saiu: string[] } | null {
+  const fontes = d.fontes ?? [], sobre = d.sobre ?? [];
+  if (o == null) return fontes.length || sobre.length ? { fontes: [], sobre: [], saiu: [...fontes.map((x) => x.nome), ...sobre] } : null;
+  const alvo = NOMES_DE_FONTE.find(([re]) => re.test(o))?.[1];
+  const saiF = fontes.filter((x) => (alvo ? x.nome === alvo : false) || parecida(x.nome, o));
+  const saiS = saiF.length ? [] : sobre.filter((x) => parecida(x, o));
+  if (!saiF.length && !saiS.length) return null;
+  return { fontes: fontes.filter((x) => !saiF.includes(x)), sobre: sobre.filter((x) => !saiS.includes(x)), saiu: [...saiF.map((x) => x.nome), ...saiS] };
+}
+
+type DocSobre = DadosDaRenda & { fontes?: FonteRenda[]; sobre?: string[]; settings: { diaFixo?: number | null } };
+
+export const COMO_CONTAR = "Me conte do seu jeito, por exemplo: *recebo 2.800 dia 5, comissão dia 20 que varia de 500 a 1.200 e reembolso de combustível dia 10*.";
+
+/** A resposta de "o que você sabe de mim?". */
+export function textoSobreMim(d: DocSobre, fixos: { descricao: string; ganho: number; dia: number | null }[], hoje: string): string {
+  const linhas = [
+    ...fixos.map((i) => `• *${i.descricao}*: ${i.dia ? `dia ${i.dia}, ` : ""}${money(i.ganho)}`),
+    ...(d.fontes ?? []).map((f) => `• ${linhaDaFonte(f, d, hoje)}`),
+  ];
+  const partes = [
+    linhas.length ? `*Como você recebe*\n${linhas.join("\n")}` : `Você ainda não me contou como recebe.\n${COMO_CONTAR}`,
+    d.sobre?.length ? `*O que você me contou*\n${d.sobre.map((x) => `• ${x}`).join("\n")}` : "",
+    linhas.length || d.sobre?.length ? "Mudou alguma coisa? É só me dizer. Para tirar, mande *esquece* e o nome." : "",
+  ];
+  return partes.filter(Boolean).join("\n\n");
+}
+
+/** A resposta de quando a pessoa conta como recebe: o que entendi, uma linha para cada coisa, e o que muda com isso. */
+export function respostaDasFontes(p: {
+  fixas: { nome: string; valor: number; dia: number | null }[];
+  variam: { fonte: FonteRenda; previsao: Parameters<typeof quantoVemCadaVez>[1] }[];
+  acabaram: string[];
+  semValor: FonteDita[];
+  sobre: string[];
+  jaFixa: { nome: string; valor: number }[];
+  /** ganhos de todo mês que pararam, e quanto isso tirou deste mês (0: o deste mês já caiu) */
+  parou?: { nome: string; tirou: number }[];
+  /** a fonte que varia e ninguém sabe quanto vem */
+  semFaixa?: string | null;
+  mes?: string;
+}): string {
+  const linhas = [
+    ...p.fixas.map((f) => `• *${f.nome}*: ${f.dia ? `dia ${f.dia}, ` : ""}${money(f.valor)}, todo mês`),
+    ...p.variam.map(({ fonte, previsao }) => `• *${fonte.nome}*: ${quandoCai(fonte)}, ${quantoVemCadaVez(fonte, previsao)}${fonte.tambem?.length ? `. No banco aparece como ${fonte.tambem.join(" ou ")}` : ""}`),
+  ];
+  const out: string[] = [];
+  if (linhas.length) out.push(`Entendi. Você recebe assim:\n${linhas.join("\n")}`);
+  if (p.acabaram.length) out.push(`Combinado: não conto mais com ${p.acabaram.map((x) => `*${x.toLowerCase()}*`).join(" nem com ")}.`);
+  for (const x of p.parou ?? []) out.push(x.tirou > 0.004 ? `Tirei ${money(x.tirou)} de ${p.mes ?? "deste mês"} e dos próximos meses. Se foi engano, mande *desfazer*.` : `O que já caiu continua anotado; daqui para a frente ele não entra mais. Se foi engano, mande *desfazer*.`);
+  if (p.variam.length && !p.semFaixa) {
+    const ex = p.variam[0];
+    const cada = ex.previsao ? ex.previsao.provavel / (ex.fonte.semana != null ? 4 : 1) : 500;
+    const v = Math.round(cada / 10) * 10 || Math.round(cada);
+    out.push(`O que muda de valor só entra no seu livre quando cair. Aí é só mandar *recebi ${v.toLocaleString("pt-BR")} de ${ex.fonte.nome.toLowerCase()}*. Até lá, uso para te aconselhar e para ler seus extratos.`);
+  }
+  if (p.semFaixa) out.push(`Quanto costuma vir de *${p.semFaixa.toLowerCase()}*? Pode responder só *500 a 1.200*.`);
+  for (const f of p.semValor) out.push(`Quanto entra de *${f.nome.toLowerCase()}* por mês? Mande, por exemplo: *${f.nome.toLowerCase()} 2.800${f.dias[0] ? ` dia ${f.dias[0]}` : ""}*.`);
+  for (const f of p.jaFixa) out.push(`*${f.nome}* está nos seus ganhos como ${money(f.valor)} todo mês. Se preferir contar só quando cair, mande *apaga o ganho ${f.nome.toLowerCase()}*.`);
+  if (p.sobre.length) out.push(linhas.length || p.acabaram.length ? "O resto que você contou também guardei." : `Guardei: ${p.sobre.join("; ")}. Vou levar isso em conta.`);
+  return out.join("\n\n");
+}

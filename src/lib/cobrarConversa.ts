@@ -6,7 +6,7 @@ import type { CartaoCobranca } from "./cartaoConversa";
 import { chaveEscondida, codigoParaReceber, lerChavePix, linkWhatsApp, pedidoDeChavePix, pedidoDeCobranca, textoDaCobranca } from "./cobrar";
 import { monthKeyOf } from "./dates";
 import { acharEmprestimo, emAberto } from "./emprestimos";
-import { money } from "./money";
+import { money, parseValor } from "./money";
 import { listarUsuarios, mutate, readDoc, trimTail, usuarioAtual, ADMIN } from "./store";
 import { fold } from "./text";
 
@@ -48,6 +48,14 @@ export async function responderCobranca(texto: string, hoje: string): Promise<Re
 
   const e = acharEmprestimo(d, quem);
   if (e) return montar(e.pessoa, emAberto(e), "emprestimo", pix, semChave);
+  // "faz um texto pra eu cobrar o João que me deve 200": o valor veio junto; a mensagem sai pronta, sem anotar nada
+  const deve = fold(texto).match(/\bme deve(?:ndo)?\s+(?:uns |umas )?(?:r\$\s*)?(\d[\d.,]*)( mil)?/);
+  const valor = deve ? (parseValor(deve[1].replace(/[.,]$/, "")) ?? 0) * (deve[2] ? 1000 : 1) : 0;
+  if (valor > 0) {
+    const i = fold(texto).length === texto.length ? fold(texto).lastIndexOf(quem, fold(texto).indexOf("me deve")) : -1;
+    const nome = (i >= 0 ? texto.slice(i, i + quem.length) : quem).replace(/(^|\s)\p{Ll}/gu, (l) => l.toUpperCase());
+    return montar(nome, valor, "emprestimo", pix, semChave);
+  }
   if (casa && ehCasa) return { reply: casa.deve ? `Nas contas da casa quem tem a receber é ${nomeOutro || "a outra pessoa"}: você deve ${money(casa.deve.valor)}.` : "As contas da casa estão acertadas: ninguém deve nada." };
   return { reply: `Não achei *${quem}* em quem te deve. Para anotar, mande *emprestei 100 pro ${quem}*.` };
 }

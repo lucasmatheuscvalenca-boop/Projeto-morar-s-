@@ -360,6 +360,8 @@ export const ops = {
     if (!base || !fixoDeTodoMes(base) || (depois && !fixoDeTodoMes(depois)) || base.month < monthKeyOf(hoje)) return [];
     const nome = (x: Pick<Income, "descricao">) => fold(x.descricao).trim();
     const undo: UndoOp[] = [];
+    // saiu de vez: os meses de trás guardam o que caiu, mas não servem mais de modelo (a previsão ia buscar lá o salário apagado)
+    if (antes && !depois) for (const x of d.incomes.filter((x) => x.month < base.month && fixoDeTodoMes(x) && nome(x) === nome(antes))) undo.push(...ops.updateIncome(d, x.id, { acabou: true }));
     for (const { key } of d.months.filter((m) => m.key > base.month)) {
       const la = d.incomes.filter((x) => x.month === key && fixoDeTodoMes(x));
       if (!antes) {
@@ -372,6 +374,24 @@ export const ops = {
       else undo.push(...ops.updateIncome(d, igual.id, { descricao: depois.descricao, ganhoManual: depois.ganhoManual, valorSistema: depois.valorSistema, ...(depois.dia !== undefined ? { dia: depois.dia } : {}) }));
     }
     return undo;
+  },
+
+  /**
+   * "Não recebo mais o salário": o que já caiu fica, o que ainda ia cair sai (deste mês e dos seguintes), e nada mais se
+   * repete. `tirou`: quanto saiu deste mês.
+   */
+  fixoAcabou(d: Doc, i: Income, hoje = todayISO()): { undo: UndoOp[]; tirou: number } {
+    const mes = monthKeyOf(hoje);
+    const nome = (x: Pick<Income, "descricao">) => fold(x.descricao).trim();
+    const undo: UndoOp[] = [];
+    let tirou = 0;
+    for (const x of d.incomes.filter((x) => fixoDeTodoMes(x) && nome(x) === nome(i))) {
+      if (x.month >= mes && x.status === "Pendente") {
+        if (x.month === mes) tirou += x.ganhoManual ?? x.valorSistema ?? 0;
+        undo.push(...ops.deleteIncome(d, x.id));
+      } else undo.push(...ops.updateIncome(d, x.id, { acabou: true }));
+    }
+    return { undo, tirou };
   },
 
   updateIncome(d: Doc, id: number, patch: Partial<Omit<Income, "id">>): UndoOp[] {
@@ -426,6 +446,10 @@ export const ops = {
     delete d.pagamentosFatura;
     delete d.retrato;
     delete d.historico;
+    delete d.fontes;
+    delete d.sobre;
+    delete d.retornos;
+    delete d.esperando;
     delete d.mesesAntigos;
     delete d.perguntouMeses;
     // o começo guiado também recomeça: extratos, cartão, saldo e a escolha de guardar
@@ -521,6 +545,13 @@ export const ops = {
       case "setMetaGuardar":
         d.settings = { ...d.settings, metaGuardar: op.value, guardarDesde: op.desde };
         if (!op.desde) delete d.settings.guardarDesde;
+        return;
+      case "setFontes":
+        d.fontes = op.value;
+        if (op.sobre) d.sobre = op.sobre;
+        return;
+      case "setRetornos":
+        d.retornos = op.value;
         return;
       case "setSaldos": {
         d.saldos = op.value;

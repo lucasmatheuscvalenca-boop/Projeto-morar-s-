@@ -90,7 +90,7 @@ export type Intent =
   | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
   /** apagar um lançamento que está errado ("apaga o ganho da Dock", "tira os ingressos de dezembro") */
   | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
-  /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Cesar do dia 3 foi 140") */
+  /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Marcos do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }> }
   | { kind: "lancarDiferenca" }
   /** "recomeçar a conferência": as conferências antigas saem; a próxima compara com tudo o que está anotado */
@@ -108,6 +108,12 @@ export type Intent =
   | { kind: "contaStatus"; conta: string; tipo: "pergunta" | "naoPaguei" | "parte" }
   /** "a luz veio 210": o valor da conta neste mês (ainda a pagar); sem conta com esse nome, é um gasto */
   | { kind: "valorDaConta"; conta: string; valor: number; data: string }
+  /** Como a pessoa recebe ("comissão dia 20, varia de 800 a 1.500") e o que ela contou da vida dela */
+  | { kind: "fontes"; fontes: import("./fontes").FonteDita[]; sobre?: string[] }
+  /** Conversa: a resposta já vem pronta (não anota nada) */
+  | { kind: "conversa"; texto: string }
+  /** "sexta eu te pergunto como foi": a pergunta que o app faz depois, por conta própria */
+  | { kind: "retorno"; data: string; pergunta: string }
   | { kind: "obrigado" }
   | { kind: "nada" }
   | { kind: "ajuda" }
@@ -358,7 +364,7 @@ function segmentKind(f: string): Kind | null {
   if (RE.contrato.test(f)) return "contrato";
   if (ehEstorno(f)) return "recebimento";
   if (RE.receber.test(f) && !/\bpaguei\b/.test(f)) return "recebimento";
-  if (/\b(fulano|ele|ela|cliente)\b.*\bpagou\b/.test(f) || /\bpagaram\b/.test(f)) return "recebimento";
+  if (/\b(fulano|ele|ela|cliente|patrao|patroa|chefe|empresa|firma)\b.*\b(?:pagou|depositou)\b/.test(f) || /\bpagaram\b/.test(f)) return "recebimento";
   // "comissão de 800 do Pedro", "a comissão do João foi 450": é dinheiro que entra (antes virava gasto)
   if (COMISSAO_QUE_ENTROU.test(f) && !COMISSAO_QUE_SAIU.test(f)) return "recebimento";
   if (RE.pagar.test(f)) return "pagar";
@@ -398,6 +404,8 @@ const SEM_REAIS = new RegExp(
   `(^\\s*(?:(?:eu |ja |hoje |ontem )*(?:gastei|paguei|torrei|recebi|ganhei|guardei|abasteci|deixei|dei|mandei|passei|botei|coloquei|pus|deu|foram|foi)\\s+)?)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*[.!]*\\s*$|\\s+(?:no|na|nos|nas|em|com|pro|pra|para|pelo|pela|de|hoje|ontem)\\b(?!\\s+(?:as\\s|${PALAVRA_NUMERO}\\b|\\d)))`,
   "g",
 );
+/** "paguei a moça da limpeza cento e vinte": o valor falado no fim, depois do que foi. */
+const NO_FIM = new RegExp(`(^\\s*(?:(?:eu|ja|hoje|ontem)\\s+)*(?:gastei|paguei|comprei|dei|mandei|recebi)\\s+[a-z][a-z ]{1,40}?\\s)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*[.!]*\\s*$)`, "g");
 /** Na pergunta de compra o número fecha a ideia sem o "reais": "tênis de trezentos, dá?", "esse tá mil e duzentos. posso?" */
 const PRECO_NA_PERGUNTA = new RegExp(`(\\b(?:de|por|a|ta|esta|custa|sai|deu|ficou|saiu)\\s+)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*[.,;:?!])`, "g");
 /** Quantas vezes, falado: "em dez vezes". */
@@ -438,6 +446,7 @@ function contaExtenso(x: string): number {
 export function numerosPorExtenso(t: string): string {
   const conta = contaExtenso;
   // sem "reais", só depois do verbo ou abrindo a frase, e seguido de onde foi: "gastei cento e vinte no posto" (não "paguei as duas contas")
+  if (!/\d/.test(t)) t = trocar(t, NO_FIM, (m) => (conta(m[2]) >= 10 ? `${m[1]}${conta(m[2])}` : m[0]));
   t = trocar(t, SEM_REAIS, (m) => (conta(m[2]) >= 5 ? `${m[1]}${conta(m[2])}` : m[0]));
   let out = "";
   let fim = 0;
@@ -1893,6 +1902,36 @@ function contaAnual(raw: string, today: string): Intent | null {
   return { kind: "contaFixa", conta: capital(doOriginal(f, raw.replace(/\s+/g, " ").trim(), limpo)).slice(0, 60), valor: a.valor, dia, parcelas: null, anual: key };
 }
 
+/**
+ * "foi 45, não 54", "não foi 54, foi 45" (o valor) e "não é comissão, é bônus", "não foi mercado, foi farmácia" (o nome):
+ * corrige o que está anotado. Antes, os dois valores viravam dois gastos.
+ */
+function lerTroca(f: string, raw: string): Intent | null {
+  if (/\n|\?/.test(raw) || f.length > 90) return null;
+  const t = f.replace(/^\s*(?:(?:opa|ops|nao|na verdade|alias|desculpa|errei|me enganei|banqueiro)\s*[,:.!]\s*|na verdade\s+)+/, "").replace(/[\s.!]+$/, "");
+  const V = String.raw`(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|contos))?`;
+  const E = "(?:e|eh|foi|era|foram|eram|sao)";
+  const direto = t.match(new RegExp(`^(?:${E}\\s+)?${V}\\s*,?\\s*(?:e\\s+)?nao\\s+(?:${E}\\s+)?${V}$`));
+  const inverso = t.match(new RegExp(`^nao\\s+${E}\\s+${V}\\s*,?\\s*(?:mas\\s+|e\\s+sim\\s+)?(?:${E}\\s+)?${V}$`));
+  const [novo, antigo] = direto ? [direto[1], direto[2]] : inverso ? [inverso[2], inverso[1]] : [null, null];
+  if (novo && antigo) {
+    const v = parseValor(novo), velho = parseValor(antigo);
+    if (v && velho && v !== velho) return { kind: "corrigir", alvo: null, descricao: null, valor: velho, mes: null, dia: null, valorNovo: v, descricaoNova: null };
+  }
+  const comNome = t.match(new RegExp(`^(?:o |a )?([a-z][a-z ]{2,25}?)\\s+(?:foi|era|e|eh)\\s+${V}\\s*,?\\s*(?:e\\s+)?nao\\s+(?:${E}\\s+)?${V}$`));
+  if (comNome && !/\b(?:nao|meu|minha)\b/.test(comNome[1])) {
+    const v = parseValor(comNome[2]), velho = parseValor(comNome[3]);
+    if (v && velho && v !== velho) return { kind: "corrigir", alvo: null, descricao: comNome[1].trim(), valor: velho, mes: null, dia: null, valorNovo: v, descricaoNova: null };
+  }
+  if (/\d/.test(f.replace(/\b99\b/g, ""))) return null;
+  const m = t.match(/^nao\s+(?:e|eh|foi|era)\s+(?:o |a |um |uma |no |na |de )?([a-z][a-z ]{2,28}?)\s*,?\s*(?:mas\s+|e\s+sim\s+)?(?:e|eh|foi|era)\s+(?:o |a |um |uma |no |na |de )?(99|[a-z][a-z ]{2,28})$/);
+  if (!m || /\b(?:nao|isso|assim|hoje|ontem|amanha|cartao|credito|debito|pix|dinheiro|meu|minha|nada|verdade)\b/.test(`${m[1]} ${m[2]}`)) return null;
+  // com os acentos, como a pessoa escreveu
+  const i = fold(raw).lastIndexOf(m[2]);
+  const nova = fold(raw).length === raw.length && i >= 0 ? raw.slice(i, i + m[2].length) : m[2];
+  return { kind: "corrigir", alvo: null, descricao: m[1].trim(), valor: null, mes: null, dia: null, valorNovo: null, descricaoNova: capitalize(nova.trim()) };
+}
+
 export function parseMessage(text: string, today: string): Intent[] {
   const inteiro = (text ?? "").trim();
   const pedido = semCumprimento(inteiro);
@@ -1906,7 +1945,8 @@ function lerMensagem(text: string, today: string): Intent[] {
   if (boleto) return [boleto];
   const anual = contaAnual(text, today);
   if (anual) return [anual];
-  const raw = juntarCentavos(numerosPorExtenso(jeitoDeEscrever((text ?? "").trim())));
+  // "meu salário agora é 1.500": o "agora" não muda nada
+  const raw = juntarCentavos(numerosPorExtenso(jeitoDeEscrever((text ?? "").trim().replace(/(\b(?:sal[aá]rio|renda|aposentadoria|pens[aã]o))\s+(?:agora|novo|atual)\s+(é|eh|e)(?=\s+(?:de\s+)?(?:R\$\s*)?\d)/i, "$1 $2"))));
   if (!raw) return [{ kind: "ajuda" }];
   const f0 = fold(raw);
   // "quanto gastei na última semana?" é o mesmo que "nos últimos 7 dias"
@@ -1930,6 +1970,8 @@ function lerMensagem(text: string, today: string): Intent[] {
   const apagar = lerApagar(f);
   if (apagar) return [apagar];
   // "muda o dentista para dia 29": o que está na agenda; sem nada lá com esse nome, o gasto anotado no dia errado
+  const troca = lerTroca(f, raw);
+  if (troca) return [troca];
   const mudou = lerMudouDeValor(f, raw, today);
   if (mudou) return [mudou];
   const remarcar = lerRemarcar(f, raw, today);

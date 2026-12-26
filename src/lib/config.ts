@@ -69,6 +69,8 @@ export interface AiState {
   periodo: "total" | "mensal";
   ligado: boolean;
   motivo: string | null;
+  /** a pessoa passou do teto do mês: quem responde é o modelo leve */
+  leve?: boolean;
 }
 
 /** Teto do Claude por pessoa, por mês, quando o administrador não escolheu outro (US$). */
@@ -81,6 +83,10 @@ export const FOLGA_DO_ANEXO = 4;
 /** Quem acabou de chegar pode mandar o ano inteiro de extratos (cerca de US$ 1 por banco): nos primeiros 45 dias, a folga é maior. */
 export const FOLGA_DE_QUEM_CHEGA = 10;
 const CHEGOU_AGORA = 45;
+
+/** O modelo que responde as mensagens quando o principal falha ou quando a pessoa passou do teto do mês. */
+export const MODELO_LEVE = "claude-haiku-5-5";
+const FOLGA_DO_LEVE = 1.25;
 
 export const tetoPorPessoa = (d: Doc): number => (typeof d.ai.tetoPessoaUsd === "number" && d.ai.tetoPessoaUsd >= 0 ? d.ai.tetoPessoaUsd : TETO_PESSOA_PADRAO);
 /** Quanto a pessoa já usou do Claude no mês (lido do documento do administrador). */
@@ -97,9 +103,12 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo
   const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[monthKeyOf(today)] ?? 0 : d.aiUsage.totalUsd;
   const teto = tetoPorPessoa(d) * (!pessoa?.anexo ? 1 : pessoa.chegouEm && Date.parse(today) - Date.parse(pessoa.chegouEm) <= CHEGOU_AGORA * 86_400_000 ? FOLGA_DE_QUEM_CHEGA : FOLGA_DO_ANEXO);
   const usado = pessoa ? usoDaPessoa(d, pessoa.id, today) - (pessoa.anexo ? 0 : usoEmAnexos(d, pessoa.id, today)) : 0;
-  const noTeto = Boolean(pessoa) && teto > 0 && usado >= teto;
+  // passou do teto numa mensagem: quem responde é o modelo leve (dezenas de vezes mais barato), até um quarto a mais. Assim
+  // ninguém volta a ser mal entendido no fim do mês, e o gasto continua com limite
+  const leve = Boolean(pessoa) && !pessoa?.anexo && teto > 0 && usado >= teto && usado < teto * FOLGA_DO_LEVE;
+  const noTeto = Boolean(pessoa) && teto > 0 && usado >= teto && !leve;
   const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : noTeto ? "teto da pessoa" : null;
-  return { key, model: process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
+  return { key, ...(leve ? { leve } : {}), model: leve ? MODELO_LEVE : process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };
 }
 
 const LIMITE_DE_50 = "2026-12-limite-claude-50";

@@ -9,6 +9,7 @@ import { registrarErro } from "@/lib/erros";
 import { pushAll } from "@/lib/push";
 import { rodarAvisosAgenda } from "@/lib/avisosAgenda";
 import { marcarNaHora, testarFila } from "@/lib/naHora";
+import { rodarIniciativa } from "@/lib/rodarIniciativa";
 import { rodarResumoZap, type ResultadoResumo } from "@/lib/resumoZap";
 import { rodarRetro } from "@/lib/retro";
 
@@ -90,6 +91,8 @@ async function handle(req: NextRequest) {
       });
       if (cb?.enviado) comecos.push(cb.enviado);
     }
+    // a pergunta por conta própria (o retorno combinado, o dinheiro que costuma cair hoje): uma por dia, no lugar do lembrete comum
+    await comUsuario(uid, () => juntarLeituras(() => rodarIniciativa({ hoje, hora: horaOk, simular }))).catch((e) => void registrarErro("iniciativa: rodar", e));
     // os lembretes e avisos vão só no celular
     const r = await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular }))).catch((e) => {
       void registrarErro("lembretes: rodar", e);

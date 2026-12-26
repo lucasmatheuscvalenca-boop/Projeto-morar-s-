@@ -2,7 +2,7 @@
 // responde com o cartão (no app) e a imagem (no WhatsApp), mais os botões do próximo passo.
 import { aconselhar, perguntaQueFalta, type Conselho, type Pergunta } from "./consultor";
 import { contextoDoConsultor } from "./consultorDados";
-import { completarPergunta, ehPerguntaConsultor, lerPerguntaConsultor } from "./consultorPedido";
+import { completarPergunta, ehPerguntaConsultor, lerPerguntaConsultor, soQuerSaberComo } from "./consultorPedido";
 import type { BotaoConversa, CartaoConsultor, CartoesConversa } from "./cartaoConversa";
 import { addMonths, monthKeyOf, monthName } from "./dates";
 import { money, parseValor, r2 } from "./money";
@@ -98,6 +98,8 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   const pend = doc.consultaPendente;
   if (pend && Date.now() - Date.parse(pend.em) < DUAS_HORAS) pergunta = completarPergunta(pend.pergunta, pend.falta, texto);
   if (!pergunta && ehPerguntaConsultor(texto)) pergunta = lerPerguntaConsultor(texto);
+  // só o preço: quem responde é o "posso comprar?", que já diz o melhor jeito
+  if (pergunta && soQuerSaberComo(texto, pergunta)) pergunta = null;
   if (!pergunta) {
     if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
     return null;

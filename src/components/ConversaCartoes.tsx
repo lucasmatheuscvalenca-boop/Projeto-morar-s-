@@ -236,6 +236,20 @@ export function CartaoDoCoordenador({ k }: { k: CartaoCoordenador }) {
           ))}
         </div>
       ) : null}
+      {k.agenda?.linhas.length ? (
+        <div className="cc-coord-agenda">
+          <small>{k.agenda.titulo}</small>
+          <ul>
+            {k.agenda.linhas.map((l, i) => (
+              <li key={i} className={l.entra ? "entra" : ""}>
+                <span className="num">{l.quando}</span>
+                <span>{l.nome}</span>
+                <b className="num">{l.valor == null ? "a confirmar" : <>{l.entra ? "+" : "−"}<V v={Math.abs(l.valor)} /></>}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {k.lista?.length ? (
         <ol className="cc-coord-lista">
           {k.lista.map((l, i) => (

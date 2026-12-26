@@ -15,7 +15,7 @@ globalThis.fetch = (async () => {
   throw new Error("rede bloqueada no teste");
 }) as typeof fetch;
 
-import { andamentoDasDividas, distribuir, emMeses, feminino, nomeCurto, ondeUsarExtra, ordemDasDividas, pedidoCriarMeta, planoDaMeta, planoDeSaida, possoComprar, quitar, situacaoReserva, textoDoCoordenador, type ContextoCoord, type RespostaCoord } from "../src/lib/coordenador";
+import { andamentoDasDividas, distribuir, emMeses, feminino, nomeCurto, ondeUsarExtra, ordemDasDividas, pedidoCriarMeta, planoDaMeta, planoDeSaida, quitar, situacaoReserva, textoDoCoordenador, type ContextoCoord, type RespostaCoord } from "../src/lib/coordenador";
 import { lerPedidoCoordenador, lerPrazo } from "../src/lib/coordenadorPedido";
 import { linhasNaLargura } from "../src/lib/larguraLetras";
 
@@ -199,25 +199,6 @@ describe("reserva zerada", () => {
   });
 });
 
-describe("posso comprar?", () => {
-  test("cabe no livre: mostra o por dia antes e depois", () => {
-    const r = possoComprar({ preco: 800, descricao: "Tênis", vezes: null, consumo: false }, ctx());
-    assert.equal(r.cartao.veredito, "Cabe no livre do mês.");
-    assert.deepEqual(r.cartao.lados!.map((l) => l.valor), [1200, 400]);
-    assert.equal(r.botoes[0].texto, "gastei 800 tênis");
-  });
-
-  test("não cabe agora: o mês em que dá à vista, sem apertar, e a meta até lá", () => {
-    const r = possoComprar({ preco: 3500, descricao: "Geladeira", vezes: null, consumo: false }, ctx());
-    assert.equal(r.cartao.veredito, "Fevereiro aperta. Em abril, cabe à vista.");
-    assert.equal(r.botoes[0].texto, "criar meta: Geladeira, R$ 3500 até abril");
-    assert.equal(r.botoes[1].texto, "geladeira de 3500: parcelo ou à vista?");
-    // nada de palavra sozinha no fim nem número separado do R$ no texto do card
-    const texto = textoDoCoordenador(r.cartao);
-    assert.doesNotMatch(texto, /R\$\n/);
-  });
-});
-
 describe("o card em imagem", () => {
   test("o nome comprido na etiqueta fica numa linha", () => {
     assert.equal(nomeCurto("Viagem para a Europa com a família inteira"), "Viagem para a Europa");
@@ -225,13 +206,6 @@ describe("o card em imagem", () => {
     assert.equal(nomeCurto("Geladeira"), "Geladeira");
     const r = ok(planoDaMeta({ nome: "Viagem para a Europa com a família inteira", alvo: 85000, prazo: "2027-11" }, ctx()));
     assert.equal(r.cartao.tag, "Meta com prazo · Viagem para a Europa");
-  });
-
-  test("sem caber em 12 meses: todos os meses no vermelho, e nada de falar em meta", () => {
-    const r = possoComprar({ preco: 14999.9, descricao: "Notebook", vezes: 12, consumo: false }, ctx({ guardado: 0, livreHoje: -150 }));
-    assert.equal(r.cartao.veredito, "Nos próximos 12 meses, não cabe.");
-    assert.equal(r.cartao.lados!.at(-1)!.sub, "todos os meses ficam no vermelho");
-    assert.ok(!r.cartao.porque.some((p) => /meta/i.test(p)), r.cartao.porque.join(" | "));
   });
 
   test("conta as linhas pela largura das letras", () => {

@@ -4,7 +4,7 @@ import { runText, type RunResult } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
 import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual, comEnviado } from "@/lib/store";
-import { ArquivoGrande, baixarMidia, extractMessages, extractStatuses, markRead, numeroDoApp, sameNumber, seFaltaPagamento, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
+import { ArquivoGrande, baixarMidia, extractMessages, extractStatuses, markRead, digitando, numeroDoApp, sameNumber, seFaltaPagamento, seViramRoboGeral, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { avisarDono } from "@/lib/avisarDono";
@@ -58,7 +58,8 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     return;
   }
   if (!nova) return;
-  await markRead(cfg, msg.id);
+  // "digitando…" até a resposta sair (e os dois risquinhos azuis)
+  const parar = await digitando(cfg, msg.id);
   // cada resposta com a notificação do que foi anotado
   const responder = async (r: RunResult) => {
     await mandarResposta(cfg, to, r);
@@ -132,6 +133,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
   } catch (e) {
     await falhou(e);
   } finally {
+    parar();
     // os dias estão acabando e a notificação não chegou: avisa aqui, depois da resposta
     await avisarPrazoSeFaltar(cfg, to).catch((e) => registrarErro("whatsapp: avisar que o prazo acaba", e));
     // o vídeo de apresentação, uma vez por pessoa, depois da resposta (quem não recebeu no primeiro oi)
@@ -200,6 +202,7 @@ async function postWa(req: NextRequest) {
       await seFaltaPagamento(st.erro);
     }
     else console.log(`[whatsapp] mensagem ${st.status}`);
+    await seViramRoboGeral(st.categoria);
   }
 
   // De quem é cada mensagem: o administrador (o número dos Ajustes) ou uma pessoa que cadastrou o WhatsApp dela.

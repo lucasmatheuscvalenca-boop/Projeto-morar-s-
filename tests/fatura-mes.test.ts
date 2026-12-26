@@ -261,7 +261,7 @@ test("o Claude também manda a fatura de um mês que vem para aquele mês", asyn
     ];
     return new Response(JSON.stringify({
       id: "msg_teste", type: "message", role: "assistant", model: "claude-haiku-4-5",
-      content: [{ type: "text", text: JSON.stringify({ acoes }) }],
+      content: [{ type: "text", text: JSON.stringify({ acoes, fontes: [], sobre: [], retorno: { data: "", pergunta: "" }, resposta: "" }) }],
       stop_reason: "end_turn", stop_sequence: null,
       usage: { input_tokens: 10, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
     }), { status: 200, headers: { "content-type": "application/json" } });

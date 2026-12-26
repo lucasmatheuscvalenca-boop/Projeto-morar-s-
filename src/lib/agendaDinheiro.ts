@@ -1,0 +1,89 @@
+// O dinheiro com data: o que ainda vai entrar e o que ainda vai sair, dia a dia, neste mês e nos próximos. É com isto
+// que o conselho diz "espere até 5 de janeiro" em vez de só "cabe" ou "não cabe".
+// O que varia (comissão, participação, reembolso) entra pelo valor cauteloso e marcado: nunca como dinheiro certo.
+// Função pura (sem servidor), testada em tests/fontes.test.ts.
+import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
+import { computeAll, datasNoMes, fixoDeTodoMes, type Computed, type Dataset, type MonthView } from "./finance";
+import { quedasDoMes, type FonteRenda } from "./fontes";
+import { r2 } from "./money";
+import type { Doc } from "./store";
+
+export interface Movimento {
+  data: string;
+  nome: string;
+  /** entra: positivo · sai: negativo */
+  valor: number;
+  /** o valor muda todo mês: aqui vai o cauteloso */
+  varia?: true;
+  /** cai, mas ninguém sabe quanto */
+  semValor?: true;
+  /** conta que já venceu e ainda não foi paga: o dia em que venceu (em `data` ela conta como hoje) */
+  atrasada?: string;
+}
+
+type DadosDaAgenda = Pick<Doc, "settings" | "incomes" | "historico"> & { fontes?: FonteRenda[] };
+
+/** Tudo que entra e sai com data, de hoje até o fim do último mês pedido, em ordem. */
+export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, hoje: string, quantos = 3): Movimento[] {
+  const atual = monthKeyOf(hoje);
+  const keys = Array.from({ length: quantos }, (_, k) => addMonths(atual, k));
+  const faltam = keys.filter((k) => !c.months.some((m) => m.key === k));
+  // o mês que ainda não existe é calculado como vai ficar (contas fixas, parcelas e faturas)
+  const cheio = faltam.length ? computeAll({ ...ds, months: [...ds.months, ...faltam.map((key) => ({ key, guardado: null }))] }, hoje) : c;
+  const out: Movimento[] = [];
+  for (const key of keys) {
+    const { y, m } = parseISO(`${key}-01`);
+    const ultimo = daysInMonth(y, m);
+    const em = (dia: number | null | undefined) => {
+      const dt = isoDate(y, m, Math.min(ultimo, Math.max(1, dia ?? ultimo)));
+      // o que atrasou neste mês conta como hoje
+      return dt < hoje ? hoje : dt;
+    };
+    const venceu = (dia: number | null | undefined): Partial<Movimento> => {
+      const dt = dia ? isoDate(y, m, Math.min(ultimo, dia)) : null;
+      return dt && dt < hoje ? { atrasada: dt } : {};
+    };
+    const poe = (data: string, nome: string, valor: number, extra: Partial<Movimento> = {}) => {
+      if (Math.abs(valor) >= 0.005 || extra.semValor) out.push({ data, nome, valor: r2(valor), ...extra });
+    };
+    const mv: MonthView | undefined = cheio.months.find((x) => x.key === key);
+    const montado = c.months.some((x) => x.key === key) && Boolean(mv?.incomes.some((i) => !i.auto));
+    const modelo = montado ? mv : [...c.months].reverse().find((x) => x.key <= atual && x.incomes.some(fixoDeTodoMes));
+    for (const i of modelo?.incomes ?? []) {
+      if (i.auto || (!montado && !fixoDeTodoMes(i))) continue;
+      const dia = i.dia ?? (i.tipo === "Fixo" ? d.settings.diaFixo : null);
+      poe(em(dia), i.descricao, montado ? i.falta : i.ganho);
+    }
+    for (const q of quedasDoMes(d.fontes, d, key, hoje)) poe(q.data, q.fonte.nome, q.valor ?? 0, { varia: true, ...(q.valor == null ? { semValor: true as const } : {}) });
+    for (const rv of mv?.recorrentes ?? []) {
+      if (rv.pago) continue;
+      if (rv.recurring.semana != null) {
+        const datas = datasNoMes(rv.recurring.semana, key, rv.recurring.inicio);
+        for (const dt of datas) poe(dt < hoje ? hoje : dt, rv.recurring.conta, -(rv.valor / Math.max(1, datas.length)));
+      } else poe(em(rv.recurring.dia), rv.recurring.conta, -rv.valor, venceu(rv.recurring.dia));
+    }
+    for (const b of mv?.avulsas ?? []) if (!b.pago) poe(em(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), venceu(b.dia));
+  }
+  return out.sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor);
+}
+
+/**
+ * Quanto a pessoa costuma gastar por mês no dia a dia (comida, transporte, lazer), pela média dos últimos meses fechados.
+ * Os gastos do cartão contam só quando não há uma previsão da fatura nas contas fixas (senão contariam duas vezes).
+ * Null: ainda não há mês fechado para saber.
+ */
+export function gastoNoDiaADia(d: Pick<Doc, "settings" | "recurring">, c: Computed, hoje: string): number | null {
+  const atual = monthKeyOf(hoje);
+  const comeco = d.settings.comecoEm;
+  const fechados = c.months.filter((m) => m.key < atual && monthDiff(m.key, atual) <= 3 && (!comeco || comeco.slice(0, 7) < m.key || (comeco.slice(0, 7) === m.key && Number(comeco.slice(8, 10)) <= 5)));
+  if (!fechados.length) return null;
+  const previsaoDaFatura = c.overview.atual?.recorrentes.some((r) => r.previsaoFatura != null) ?? false;
+  const tot = fechados.map((m) => {
+    const soltos = m.avulsas.filter((b) => !b.fatura && b.tipo !== "Fixa" && b.valor > 0).reduce((a, b) => a + b.valor, 0);
+    const cartao = previsaoDaFatura ? 0 : m.comprasCartao.filter((b) => b.valor > 0 && !b.parcelas).reduce((a, b) => a + b.valor, 0);
+    return soltos + cartao;
+  });
+  // um mês só com poucos gastos anotados não diz como a pessoa vive
+  const media = r2(tot.reduce((a, b) => a + b, 0) / tot.length);
+  return media >= 50 ? media : null;
+}

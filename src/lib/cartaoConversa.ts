@@ -100,6 +100,8 @@ export interface CartaoCoordenador {
   /** o livre dos próximos meses */
   meses?: { rotulo: string; livre: number; apertado: boolean }[];
   mesesRotulo?: string;
+  /** o dinheiro com data: o que entra e o que sai até o dia da compra */
+  agenda?: { titulo: string; linhas: { quando: string; nome: string; valor: number | null; entra: boolean }[] };
   /** a barra da reserva: de 0 até a meta, em meses */
   barra?: { de: number; ate: number; rotulo: string };
   /** o porquê, em até três frases */

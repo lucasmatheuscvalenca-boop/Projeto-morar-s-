@@ -755,11 +755,15 @@ function alturaLinhaLista(l: { nome: string; sub: string; valor: number }): numb
   return Math.max(92, 20 + linhasCoord(l.nome, 27, 600, dentro) * 36 + linhasCoord(l.sub, 20, 400, dentro) * 28);
 }
 
+/** A linha de "o que entra e sai até lá": a data, o nome e o valor, sempre numa linha. */
+const ALT_AGENDA = 44;
+
 function alturaCoordenador(k: CartaoCoordenador): number {
   const porque = k.porque.reduce((a, t, i) => a + linhasCoord(t.replace(/\*/g, ""), 22, 400, UTIL) * 32 + (i ? 6 : 0), 0);
   return (
     28 + linhasNaLargura(k.tag.toUpperCase(), 22, 600, UTIL, 1.3) * 34 + 8 + linhasCoord(k.veredito, 38, 700, UTIL) * 48
     + (k.lados?.length ? 18 + alturaLados(k) : 0)
+    + (k.agenda?.linhas.length ? 18 + 28 + 4 + k.agenda.linhas.length * ALT_AGENDA : 0)
     + (k.lista?.length ? 14 + k.lista.reduce((a, l) => a + alturaLinhaLista(l), 0) : 0)
     + (k.meses?.length ? 20 + 28 + 8 + 92 : 0)
     + (k.barra ? 20 + 28 + 10 + 16 : 0)
@@ -784,6 +788,18 @@ function CartaoDoCoordenador({ k }: { k: CartaoCoordenador }) {
                 <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado }}>{semPalavraSozinha(l.rotulo)}</span>
                 <span style={{ fontSize: 32, lineHeight: "42px", fontWeight: 700, color: l.valor < 0 ? C.vermelho : C.texto }}>{brl(l.valor).replace(" ", "\u00a0")}</span>
                 <span style={{ fontSize: 18, lineHeight: "26px", color: C.apagado }}>{semPalavraSozinha(l.sub || " ")}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {k.agenda?.linhas.length ? (
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 18 }}>
+            <span style={{ fontSize: 20, lineHeight: "28px", color: C.apagado, marginBottom: 4 }}>{k.agenda.titulo}</span>
+            {k.agenda.linhas.map((l, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", height: ALT_AGENDA, borderTop: i ? `2px solid ${C.linha}` : "none" }}>
+                <span style={{ fontSize: 19, lineHeight: "28px", color: C.apagado, width: 158, flexShrink: 0 }}>{l.quando}</span>
+                <span style={{ fontSize: 22, lineHeight: "30px", color: C.texto, flexGrow: 1, flexBasis: 0 }}>{l.nome}</span>
+                <span style={{ fontSize: 22, lineHeight: "30px", fontWeight: 600, color: l.entra ? C.verde : C.texto, flexShrink: 0 }}>{l.valor == null ? "a confirmar" : `${l.entra ? "+" : "−"}${brl(Math.abs(l.valor)).replace(" ", "\u00a0")}`}</span>
               </div>
             ))}
           </div>

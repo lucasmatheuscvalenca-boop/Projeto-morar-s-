@@ -6,6 +6,7 @@ import { recurringForMonth, type Computed, type Dataset } from "./finance";
 import { r2 } from "./money";
 import { computePlano } from "./plano";
 import { categorizar } from "./categorias";
+import { rendaDasFontes } from "./fontes";
 import type { Doc } from "./store";
 import { fold } from "./text";
 import { CDI_PADRAO, type Contexto, type MesDoPlano } from "./consultor";
@@ -28,13 +29,18 @@ export function rendaIrregular(d: Doc, fixo: number): boolean {
 }
 
 /** Os próximos 12 meses do plano: o livre (já sem o que guardar), o que guardar, a renda, as parcelas e a conta grande. */
-export function mesesDoPlano(d: Doc, ds: Dataset, c: Computed, hoje: string): { meses: (MesDoPlano & { guardar: number })[]; irregular: boolean; contasDoMes: number } {
+export function mesesDoPlano(d: Doc, ds: Dataset, c: Computed, hoje: string): { meses: (MesDoPlano & { guardar: number; varia: number })[]; irregular: boolean; contasDoMes: number } {
   const plano = computePlano(ds, c, [], 12);
   const irregular = rendaIrregular(d, plano.fixo);
   const meses = plano.meses.map((m) => {
-    const renda = irregular && m.entraMedia != null ? m.entraMedia : m.entraFixo;
-    const folga = irregular && m.sobraMedia != null ? m.sobraMedia : m.sobraFixo;
-    const guardar = irregular && m.guardarMedia != null ? m.guardarMedia : m.guardarFixo;
+    const base = irregular && m.entraMedia != null ? m.entraMedia : m.entraFixo;
+    // o que cai em data certa com valor que muda (comissão, participação, reembolso): pelo valor cauteloso, e só o que
+    // ainda não está na conta (a média de quem vive de comissão já traz a maior parte)
+    const varia = r2(Math.max(0, m.entraFixo + rendaDasFontes(d.fontes, d, m.key, hoje) - base));
+    const parte = r2(varia * ds.settings.metaGuardar);
+    const renda = r2(base + varia);
+    const folga = r2((irregular && m.sobraMedia != null ? m.sobraMedia : m.sobraFixo) + varia - parte);
+    const guardar = r2((irregular && m.guardarMedia != null ? m.guardarMedia : m.guardarFixo) + parte);
     const recs = recurringForMonth(ds, m.key, hoje);
     const parcelas = r2(recs.filter((r) => r.recurring.parcelas != null).reduce((a, r) => a + r.valor, 0));
     // a conta grande do mês (só de uma vez, ou a de todo ano): é ela que aperta
@@ -43,7 +49,7 @@ export function mesesDoPlano(d: Doc, ds: Dataset, c: Computed, hoje: string): { 
     const grande = [...avulsas, ...anuais].sort((a, b) => b.valor - a.valor)[0];
     const motivo = grande && grande.valor >= Math.max(200, 0.08 * renda) ? grande.nome : undefined;
     // "jan", "fev": só o mês (os 12 meses do plano nunca repetem o nome)
-    return { key: m.key, rotulo: monthShort(m.key).slice(0, 3).toLowerCase(), folga: r2(folga), renda: r2(renda), guardar: r2(guardar), parcelas, ...(motivo ? { motivo } : {}) };
+    return { key: m.key, rotulo: monthShort(m.key).slice(0, 3).toLowerCase(), folga: r2(folga), renda: r2(renda), guardar: r2(guardar), varia, parcelas, ...(motivo ? { motivo } : {}) };
   });
   return { meses, irregular, contasDoMes: r2(Math.max(0, plano.meses[0]?.contas ?? 0)) };
 }
@@ -57,7 +63,7 @@ export function pagouJurosRecentes(ds: Dataset, atual: string): boolean {
 export function contextoDoConsultor(d: Doc, ds: Dataset, c: Computed, hoje: string, descricao: string, taxas?: { cdi: number; em: string } | null): Contexto {
   const atual = monthKeyOf(hoje);
   const { meses: comGuardar, irregular, contasDoMes } = mesesDoPlano(d, ds, c, hoje);
-  const meses: MesDoPlano[] = comGuardar.map(({ guardar: _g, ...m }) => m);
+  const meses: MesDoPlano[] = comGuardar.map(({ guardar: _g, varia: _v, ...m }) => m);
   const cur = c.overview.atual ?? c.months.find((m) => m.key === atual);
   const livreHoje = cur ? Math.max(0, livreDoMes(cur).livre) : 0;
   const jurosRecentes = pagouJurosRecentes(ds, atual);
