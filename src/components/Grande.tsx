@@ -9,7 +9,7 @@ export function Grande({ v }: { v: number }) {
   return (
     <span className="valor">
       {/* negativo como no resto do app: "-R$ 557,40" (antes saía "R$ -557,40") */}
-      <span className="v-on">{p[1]}<span className="cur">R$</span><span className="inteiro">{p[2]}</span><span className="dec">{p[3]}</span></span>
+      <span className="v-on">{p[1] && <span className="sinal">{p[1]}</span>}<span className="cur">R$</span><span className="inteiro">{p[2]}</span><span className="dec">{p[3]}</span></span>
       <span className="v-off" aria-label="valor escondido"><span className="cur">R$</span>••••</span>
     </span>
   );

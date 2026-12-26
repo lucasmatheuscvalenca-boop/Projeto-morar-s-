@@ -570,6 +570,8 @@ html[data-ocultar="1"] .valor .v-on { display: none; }
 html[data-ocultar="1"] .g-val, html[data-ocultar="1"] .gl-v { visibility: hidden; }
 /* "R$" não se separa do número na quebra de linha */
 .valor { white-space: nowrap; }
+/* no número grande o "R$" é pequeno e o menos encostava nele */
+.valor .sinal { margin-right: 0.12em; }
 html[data-ocultar="1"] .valor .v-off { display: inline; letter-spacing: 0.06em; }
 .olho .olho-fechado { display: none; }
 html[data-ocultar="1"] .olho .olho-aberto { display: none; }

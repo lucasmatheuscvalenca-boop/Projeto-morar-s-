@@ -99,7 +99,7 @@ export default async function Conheca() {
           <div className="s-dentro">
             <div className="s-abre-texto">
             <span className="s-selo"><i />Pelo WhatsApp, do seu jeito</span>
-            <h1>Meu banqueiro, <em>dá pra{"\u00a0"}gastar?</em></h1>
+            <h1>Meu banqueiro, <em>dá{"\u00a0"}pra{"\u00a0"}gastar?</em></h1>
             <p className="sub">Você pergunta no WhatsApp e ele responde com um número só. É só ir contando o que gastou, por texto, áudio ou foto: ele tira as contas do mês e guarda a sua parte.</p>
             <div className="acoes">
               <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
@@ -140,11 +140,11 @@ export default async function Conheca() {
             </div>
             <div className="s-papel" data-ver>
               <div><span>Entrou no mês</span><i /><b className="s-num">4.200,00</b></div>
-              <div><span>Contas e cartão</span><i /><b className="s-num">− 1.260,00</b></div>
+              <div><span>Contas e cartão</span><i /><b className="s-num">− 1.218,00</b></div>
               <div className="guarda"><span>Para guardar (30%)</span><i /><b className="s-num">− 1.260,00</b></div>
-              <div className="soma"><span>Livre no mês</span><i /><b className="s-num">1.680,00</b></div>
+              <div className="soma"><span>Livre no mês</span><i /><b className="s-num">1.722,00</b></div>
               <div><span>Dias que faltam no mês</span><i /><b className="s-num">÷ 20</b></div>
-              <div className="fim"><span>Dá para gastar por dia</span><strong className="s-num">R$ <span data-conta="84">84</span></strong></div>
+              <div className="fim"><span>Dá para gastar por dia</span><strong className="s-num">R$&nbsp;<span data-conta="86.1" data-casas="2">86,10</span></strong></div>
             </div>
           </div>
         </section>
@@ -202,7 +202,7 @@ export default async function Conheca() {
                 <div className="s-quadro" data-passo="1000">
                   <div className="s-junta" data-passo="500"><div><span>Viagem</span><b className="s-num">R$ 2.400 de R$ 6.000</b></div><u><em /></u></div>
                   <div className="s-item" data-passo="900"><i className="c"><Ic n="escudo" /></i><div>Reserva<small>para imprevistos</small></div><b className="s-num verde">R$ 3.540,00</b></div>
-                  <div className="s-item" data-passo="600"><i className="a"><Ic n="certo" /></i><div>Para viver<small>livre no mês</small></div><b className="s-num">R$ 1.680,00</b></div>
+                  <div className="s-item" data-passo="600"><i className="a"><Ic n="certo" /></i><div>Para viver<small>livre no mês</small></div><b className="s-num">R$ 1.722,00</b></div>
                 </div>
               </Cena>
             </div>

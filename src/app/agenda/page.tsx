@@ -28,10 +28,12 @@ type Item = {
   form: { tipo: "rec"; id: number } | { tipo: "bill"; id: number } | { tipo: "fatura"; cartao: string };
 };
 
+// o dia e o mês não se separam na quebra da linha (saía "ter, 8 de / dez."); só a vírgula do dia da semana quebra, senão
+// no celular de 320 a data não cabe e a palavra se parte
 const quando = (data: string, hoje: string) => {
   if (data === hoje) return "hoje";
   if (data === addDays(hoje, 1)) return "amanhã";
-  return new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(".", "");
+  return new Date(`${data}T12:00:00Z`).toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(".", "").replace(/ de /g, "\u00a0de\u00a0");
 };
 
 /** Agenda: o mês com o que tem para pagar, para receber, os compromissos e os lembretes, cada um na sua cor. */
