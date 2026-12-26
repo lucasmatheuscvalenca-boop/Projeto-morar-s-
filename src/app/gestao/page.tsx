@@ -219,7 +219,7 @@ export default async function Gestao() {
                   </Link>
                 ))}
                 {avisar.map((p) => linha(p, cobrar(p, "Avisar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso foi liberado. É só entrar para começar: ${base}/login`)))}
-                {parados.map(({ u: p, chave, dias }) => linha(p, lembrarPasso(p, chave) ?? undefined, <>parou em: <em className="gs-falta">{(NOME_DO_PASSO[chave] ?? chave).replace(/ /g, "\u00a0")}</em> · {haDias(dias).replace(/ /g, "\u00a0")}</>))}
+                {parados.map(({ u: p, chave, dias }) => linha(p, lembrarPasso(p, chave) ?? undefined, <>parou em: <em className="gs-falta">{(NOME_DO_PASSO[chave] ?? chave).replace(/ /g, "\u00a0")}</em>{"\u00a0· "}{haDias(dias).replace(/ /g, "\u00a0")}</>))}
                 {pagaram.map((p) => linha(p, <form action={conferiPagamentoAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Conferi, liberar</button></form>))}
                 {esperando.map((p) => linha(p, <form action={liberarPessoaAction}><input type="hidden" name="id" value={p.id} /><button className="g-chip">Liberar {diasDe(p)} dias</button></form>))}
                 {venceu.map((p) => linha(p, cobrar(p, "Cobrar no WhatsApp", `Oi, ${primeiro(p.nome)}! Aqui é do Meu Banqueiro. O seu acesso venceu. Para continuar anotando é só renovar por aqui: ${base}/assinar`)))}

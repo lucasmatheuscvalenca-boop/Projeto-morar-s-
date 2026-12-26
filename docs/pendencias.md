@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 24/12/2026
+Atualizado em: 26/12/2026
 
 ## Com o Lucas
 
@@ -11,14 +11,16 @@ Atualizado em: 24/12/2026
 - [ ] **Ligar o atendimento do Instagram (23/12):** está pronto e desligado em Gestão → Instagram. Falta seguir os passos da tela (Conexão): no aplicativo da Meta que já é usado no WhatsApp, adicionar o caso de uso do Instagram e colar as duas chaves, escolher "Teste" e pôr um perfil só dele. Depois do teste: "Ensaio" (o app escreve, ele aprova) e só então "Sozinho". O post que pede para comentar só sai depois disso.
 - [ ] **Forma de pagamento na Meta (23/12):** as respostas do WhatsApp têm 1.000 grátis por mês no número; sem cartão cadastrado, o que passa disso não é entregue. Cadastrar antes de abrir os presentes do Instagram.
 - [x] **Limite geral do Claude:** US$ 50 por mês desde 24/12 (pedido do Lucas): recomeça sozinho no dia 1. O app avisa em 80% e quando acaba.
-- [ ] **Quantos avisos por dia para quem chega (23/12):** quem anota recebe 9 avisos na maioria dos dias, com picos de 12. Sugestão: quem é novo começa em "Poucos" (8h, 12h, 18h e 22h) e aumenta se quiser. Nada mudou ainda.
+- [ ] **Quantos avisos por dia para quem chega (23/12):** quem anota recebe 9 ou 10 avisos na maioria dos dias, com picos de 13 (medido de novo em 26/12, em 97 dias simulados). Sugestão: quem é novo começa em "Poucos" (8h, 12h, 18h e 22h) e aumenta se quiser. Nada mudou ainda.
 - [ ] **Ícone antigo nos avisos (23/12):** no iPhone, no iPad e no Mac o aparelho guarda o ícone do dia em que o app foi para a tela; é preciso tirar e colocar de novo (Ajustes → Notificações mostra os passos). O Android troca sozinho em alguns dias.
 - [ ] **Vídeos, segunda etapa:** TikTok e Reels ficam para depois do Instagram. O Claude faz o vídeo, ele faz a voz no ElevenLabs. Os vídeos que já existem (boas-vindas do WhatsApp, os curtos do site e os 15 do TikTok) ainda têm a carinha antiga e entram nessa leva.
 - [ ] **Prioridade 1 · Ligar o "Continuar com Google"** (o código já está publicado; o botão só aparece depois disto, uma vez só, uns 10 minutos): no Google Cloud (console.cloud.google.com), criar um projeto, configurar a tela de consentimento como "Externo" e publicar, e criar uma credencial "ID do cliente OAuth" do tipo "Aplicativo da Web" com os dois endereços de retorno: `https://meubanqueiro.com/api/google/volta` e `https://www.meubanqueiro.com/api/google/volta`. Depois, guardar na Vercel (Settings → Environment Variables, Production) o ID como `GOOGLE_CLIENT_ID` e a chave secreta como `GOOGLE_CLIENT_SECRET`, e publicar de novo (Redeploy). Nunca colar essas chaves no chat.
-- [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility). Com ele privado e a Vercel no plano grátis, só é publicado o que vem assinado pelo dono da conta: antes de virar, combinar a assinatura; depois, publicar algo pequeno para provar.
+- [ ] Deixar o repositório do código privado no GitHub (Settings → General → Danger Zone → Change visibility). Com ele privado, a Vercel pode recusar publicação que não venha assinada por alguém da conta: antes de virar, combinar a assinatura; depois, publicar algo pequeno para provar.
 - [ ] Testar o Pix que renova sozinho (já ligado): assinar o mensal com o próprio CPF, ver se o banco oferece o Pix Automático, e cancelar.
 - [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
-- [ ] Decidir o plano da Vercel antes do fim de dezembro (o grátis é só para uso pessoal, sem cobrança de clientes).
+- [x] Plano da Vercel: a conta já é do plano pago (Pro), conferido em 26/12. Pode cobrar de clientes.
+- [ ] **Vercel cobrando US$ 60 por mês em vez de US$ 20 (26/12):** desde 5/12 a parte fixa triplicou, com uma pessoa só na conta. Pode ser lugar extra pago. Conferir em vercel.com → Settings → Billing.
+- [ ] Vercel: os agendamentos de hoje mudam sozinhos para o tipo novo ("Schedules") depois de 30/6/2027. Conferir antes dessa data.
 - [ ] Trocar a chave de testes do Asaas (a que foi colada no chat).
 - [ ] Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro (antes de os primeiros 30 dias grátis acabarem).
 - [ ] Assinar com o próprio cartão e cancelar, antes de ligar "Mensal que renova sozinho (cartão)".
@@ -49,6 +51,8 @@ Atualizado em: 24/12/2026
 - [ ] Ver com o Lucas: fatura de cartão vencida e não paga não entra na conta do limite usado do cartão (a tela mostra um limite livre maior do que o do banco).
 
 ## Feito há pouco
+
+- [x] 26/12: **auditoria completa.** 3.784 telas medidas sem defeito, todos os cliques sem falha, 97 dias simulados (até 2/4/2027) sem falha e 4.649 tentativas de invasão no ambiente de mentira sem nenhuma porta aberta. **Datas na conversa:** com o mês passado ainda em aberto, "caiu o salário" e "paguei o aluguel" marcam o deste mês e lembram do outro (antes marcavam o mais antigo); "mês que vem dia 30", "em fevereiro dia 10", "dia 20 de janeiro" e "daqui a 2 semanas" caem no dia certo; gasto de antes do começo no app é avisado em vez de entrar como de hoje. **Segurança:** Next.js 15.5.31, com as 8 falhas corrigidas em 15/12. **Visitas:** o site tem limite próprio, separado do da entrada (cabiam 20 visitas por minuto no mesmo endereço de internet, agora 60). **Telas:** em Ajustes no celular o valor da direita aparece inteiro ("iPhone" saía como "i…"); o medidor ganhou o defeito RETICENCIAS. Testes em `tests/aud2612-datas.test.ts`.
 
 - [x] 24/12: **segurança.** O app foi atacado no ambiente de mentira (4.649 tentativas) e o que abriu foi fechado: conta que não travava com muitos chutes no mesmo instante, senha atual e códigos de presente sem limite, senha fácil aceita, telas sem a lista do que pode rodar. O ataque fica em `scripts/seguranca` para repetir. Quem administra agora troca a senha em Ajustes → Minha senha (12 letras ou mais); esqueceu, é só trocar a APP_PASSWORD na Vercel, que volta a valer a de lá. Os campos das folhas de Ajustes, que sumiam no fundo, aparecem.
 

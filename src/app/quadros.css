@@ -191,10 +191,13 @@ a.gs-pessoa { padding: 10px 0; justify-content: space-between; }
 }
 }
 
-/* Ajustes no celular: o nome da linha fica numa linha só; quem encolhe é o valor da direita (com reticências) */
+/* Ajustes no celular: o valor da direita aparece inteiro ("30 para dar", "iPhone"); se faltar espaço, é o nome que quebra */
 @media (max-width: 560px) {
-  .aj-linha .qd-n { flex: 1 0 auto; max-width: 70%; }
-  .aj-linha .qd-d { flex: 0 1 auto; min-width: 0; max-width: none; font-size: 13.5px; }
+  .aj-linha { gap: 10px; }
+  .aj-linha ~ .aj-linha::before { left: 46px; }
+  .aj-linha .qd-n { flex: 1 1 auto; min-width: 0; }
+  .aj-linha .qd-n b { text-wrap: balance; }
+  .aj-linha .qd-d { flex: none; max-width: 56%; gap: 6px; font-size: 13.5px; }
 }
 /* preço e cupons: o cartão de cada cupom, presente e convite dentro da folha */
 .cp-folha { display: grid; gap: 14px; align-content: start; min-width: 0; }

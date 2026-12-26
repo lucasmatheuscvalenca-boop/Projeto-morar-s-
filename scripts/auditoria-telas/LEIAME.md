@@ -28,6 +28,7 @@ Defeitos (a meta é zero):
 - **BORDA**: texto a menos de 4 px da linha da caixa.
 - **SAI**: texto passando para fora da caixa.
 - **CORTADO**: valor ou texto escondido pela metade, sem reticências (desde 22/12 também letras, como a barra do computador fechada). Dentro de carrossel que rola não conta.
+- **RETICENCIAS** (26/12): texto que termina em "…" sobrando quase nada ("i…" no lugar de "iPhone"), ou sem o fim de um valor, porcentagem ou data. Nome comprido com o fim em "…" não conta.
 - **SEPARADO** (desde 22/12): "R$" no fim de uma linha e o número na outra. No site e nos textos, junte com espaço que não quebra.
 - **TELA**: texto passando da borda da tela. A página não rola para o lado, então o resto some (como o código do boleto numa linha só, em 18/12). Carrossel que rola não conta.
 - **SOZINHA**: um pedaço de 1 ou 2 letras sozinho na última linha, como o "8" de "dia 8".

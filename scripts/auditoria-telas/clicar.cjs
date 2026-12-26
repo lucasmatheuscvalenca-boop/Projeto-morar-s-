@@ -7,7 +7,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const colisoes = require('./colisoes.cjs');
-const DEFEITO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA'];
+const DEFEITO = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'RETICENCIAS', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA'];
 const PORTA = process.argv[2] || '3300';
 const OUT = process.argv[3] || '.';
 const BASE = `http://127.0.0.1:${PORTA}`;

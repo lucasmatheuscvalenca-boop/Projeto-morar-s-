@@ -110,6 +110,21 @@ const CASOS = [
     html: '<nav style="width:64px;overflow:hidden"><p style="margin:8px 12px;height:1px;overflow:hidden;background:#ccc;white-space:nowrap;font-size:0">ORGANIZAR</p></nav>',
   },
   {
+    nome: 'só sobrou "i…" de "iPhone" (26/12, Ajustes no Android pequeno)',
+    espera: ['RETICENCIAS'],
+    html: '<span style="display:block;width:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px">iPhone</span>',
+  },
+  {
+    nome: 'o fim da porcentagem sumiu na reticência (26/12)',
+    espera: ['RETICENCIAS'],
+    html: '<span style="display:block;width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px">guardar 30%</span>',
+  },
+  {
+    nome: 'nome comprido com o fim em reticência (sem defeito)',
+    espera: [],
+    html: '<span style="display:block;width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px">Supermercado do bairro da esquina</span>',
+  },
+  {
     nome: 'carrossel dentro de uma caixa que esconde o resto (sem defeito, 22/12)',
     espera: [],
     html: '<div style="overflow:hidden;width:360px"><div style="overflow-x:auto;display:flex"><span style="flex:0 0 340px">Primeiro cartão do carrossel</span><span style="flex:0 0 340px">Segundo cartão do carrossel</span></div></div>',
@@ -131,7 +146,7 @@ const CASOS = [
   },
 ];
 
-const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO', 'SEPARADO'];
+const ERROS = ['SOBREPOSTO', 'ENCOSTADO', 'BARRA', 'BORDA', 'SAI', 'CORTADO', 'RETICENCIAS', 'TELA', 'VAZA', 'SOZINHA', 'PALAVRA', 'CODIGO', 'SEPARADO'];
 
 (async () => {
   const b = await chromium.launch();

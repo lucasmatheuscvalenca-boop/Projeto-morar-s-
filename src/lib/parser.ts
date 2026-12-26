@@ -22,7 +22,7 @@ export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaMeses" | "porForma" | "saldoDias" | "relatorio";
 
 export type Intent =
-  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string }
+  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }> }
   | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true }
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true }
@@ -54,7 +54,7 @@ export type Intent =
   | { kind: "devolucao"; pessoa: string; valor: number | null }
   | { kind: "quemDeve" }
   /** Agenda: "marca consulta dia 15 às 14h" (compromisso) e "me lembra de ligar pro João amanhã às 10h" (lembrete) */
-  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** "toda segunda", "todo dia às 8h" */ repete?: Repeticao; /** "me lembra 30 minutos antes" */ antes?: number; /** pediu para repetir, mas falta o dia (ou são vários horários por dia) */ repeteFalta?: FaltaRepeticao }
+  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** "me lembra em fevereiro": o mês dito, sem o dia (AAAA-MM) */ mes?: string; /** "toda segunda", "todo dia às 8h" */ repete?: Repeticao; /** "me lembra 30 minutos antes" */ antes?: number; /** pediu para repetir, mas falta o dia (ou são vários horários por dia) */ repeteFalta?: FaltaRepeticao }
   /** "o que tenho na agenda?", "o que tenho amanhã?" */
   | { kind: "verAgenda"; data: string | null }
   /** "desmarca a consulta" */
@@ -177,7 +177,7 @@ const RE = {
   contratoVerb: /\b(fechei|fechamos|fechou|um|novo|contratos?|vendi|no valor|valor)\b/g,
   credito: /\b(no |de |com |pelo |via )?(cartao de credito|credito|no cartao|cartao)\b/g,
   meio: /\b(no |via |pelo |de |em |com )?(pix|debito|dinheiro|especie)\b/g,
-  datas: /\b(hoje|ontem|anteontem|agora(?: pouco)?|dia \d{1,2}(?:\/\d{1,2})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?(?: passad[ao])?(?! (?:via|parcela|prestacao|vez|mao|cota)\b))\b/g,
+  datas: /\b(hoje|ontem|anteontem|agora(?: pouco)?|dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?(?: passad[ao])?(?! (?:via|parcela|prestacao|vez|mao|cota)\b))\b/g,
   moeda: /r\$|\b(reais|real|contos?|pilas?)\b/g,
   parcelas: /\b(em\s*)?\d{1,2}\s*(x|vezes)\b|\bparcelad[oa]\b/g,
   saldoNegativo: /^\s*(o\s+)?(meu\s+)?saldo(\s+(no|do|da|na)\s+(banco|conta))?\s+(e|esta|ta|ficou|de)?\s*(negativo|no vermelho)\s*(em|de)?\s*:?\s*(r\$\s*)?[\d.]+(,\d{1,2})?\s*(reais)?\s*$|^\s*(estou|to|tou|fiquei|ta|esta)\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s+(reais\s+)?(no vermelho|negativo)(\s+(na conta|no banco))?\s*$|^\s*(estou|to|tou|fiquei)\s+(no vermelho|negativo)\s+(em|de)\s+(r\$\s*)?[\d.]+(,\d{1,2})?\s*(reais)?(\s+(na conta|no banco))?\s*$/,
@@ -208,6 +208,18 @@ function clean(original: string, folded: string, remove: RegExp[], extra: [numbe
 /** "gastei 50 na sexta": o dia da semana é o último que passou (o de hoje é hoje; "sexta passada" no dia, a de 7 dias atrás). */
 const DIA_DA_SEMANA = /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?( passad[ao])?\b(?! (?:via|parcela|prestacao|vez|mao|cota)\b)/;
 const NUM_SEMANA: Record<string, number> = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
+
+/** "dia 20 de novembro", "1º de janeiro de 2027", "20 de dezembro do ano passado": o dia com o nome do mês. */
+const DIA_POR_EXTENSO = /(?:\bdia\s+)?\b(\d{1,2})[ºo°]?\s+de\s+(janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b(?:\s+de\s+(20\d\d)\b|\s+do\s+ano\s+(passado)\b)?/gi;
+/** Troca a data por extenso por "20/11": é nesse jeito que o resto da leitura entende (e o mês não vira nome do gasto). */
+function dataEmNumero(s: string, today: string): string {
+  return s.replace(DIA_POR_EXTENSO, (tudo, d: string, mes: string, ano?: string, passado?: string) => {
+    const m = MESES_NOME[fold(mes)];
+    if (Number(d) < 1 || Number(d) > 31) return tudo;
+    const y = ano ?? (passado ? String(parseISO(today).y - 1) : "");
+    return `${d}/${m}${y ? `/${y}` : ""}`;
+  }).replace(/\bdia 1[ºo°](?![a-zà-ú])/gi, "dia 1");
+}
 
 function resolveDate(folded: string, today: string): string {
   if (/\banteontem\b/.test(folded)) return addDays(today, -2);
@@ -558,7 +570,7 @@ function cadastroKind(f: string, today: string): "contaFixa" | "ganhoFixo" | nul
 
 const TIRAR_CADASTRO = [
   RE.moeda, COMECA_EM, /\bdia \d{1,2} de (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/g, RE.datas, TITULO_NA_LINHA, FIXA_FORTE, ATE_MES,
-  /\b(?:todo |todos os )?dias? \d{1,2}\b|\b(?:vence|vencimento|venc\.?)\s*(?:todo\s*)?(?:dia\s*)?\d{1,2}\b|\b\d{1,2} de cada mes\b/g,
+  /\b(?:todo |todos os )?dias? \d{1,2}(?: de (?:cada|todo) mes)?\b|\b(?:vence|vencimento|venc\.?)\s*(?:todo\s*)?(?:dia\s*)?\d{1,2}\b|\b\d{1,2} de cada mes\b/g,
   /\bparcelas?\s*\d{1,3}\s*(?:de|\/)\s*\d{1,3}\b|\b(?:faltam|faltando|restam|restando)\s*\d{1,3}(\s*(parcelas|prestacoes|meses|vezes))?\b/g,
   /\b\d{1,3}\s*(?:x|vezes|parcelas|prestacoes|meses)(\s*de)?\b|\b(?:em|parcelad[oa] em|dividid[oa] em)\s*\d{1,3}\s*(?:x|vezes|parcelas|meses)\b/g,
   /\b(fixa|fixas|fixo|fixos|tenho|tem|pago|pagamos|pagar|cai|caem|vence|vencimento|sao|todo|todos|cada)\b/g,
@@ -604,7 +616,8 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
   const pedido = fold(inteiro).match(PEDIDO_NA_FRENTE)?.[0].length ?? 0;
   const original = " ".repeat(pedido) + inteiro.slice(pedido);
   const f = fold(original);
-  const amounts = findAmounts(f);
+  // "daqui a 2 semanas dentista": o 2 é tempo, não dinheiro (virava um gasto de R$ 2,00)
+  const amounts = findAmounts(f.replace(DAQUI, (x) => x.replace(/\d/g, " ")));
   const amt = pickAmount(amounts, f);
   // o que a frase quer dizer sai dela inteira ("coloca 100 na reserva" é guardar); só o nome fica sem o pedido
   const cad = cadastroKind(fold(inteiro), today);
@@ -612,6 +625,9 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
   // cadastro: dito na linha, ou herdado da lista ("Contas fixas:" e as linhas sem verbo embaixo)
   const kindCad = cad ?? (!verbo && (inherited === "contaFixa" || inherited === "ganhoFixo") ? inherited : null);
   if (kindCad && amt) return parseCadastro(kindCad, original, f, amt, today);
+  // "mercado 50 dia 20 de novembro": o mês dito vale (antes ia para o dia 20 deste mês, com "de novembro" no nome)
+  const emNumero = dataEmNumero(inteiro, today);
+  if (emNumero !== inteiro) return parseSegment(emNumero, today, inherited);
   const kind = verbo ?? (inherited === "contaFixa" || inherited === "ganhoFixo" ? null : inherited);
   const amtSpan: [number, number][] = amt ? [[amt.start, amt.end]] : [];
   const quando = diaOuMesDito(f, today);
@@ -630,7 +646,19 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
 
   const comoGasto = (): Extract<Intent, { kind: "gasto" }> => {
     const noCartao = /\b(cartao de credito|credito|no cartao)\b/.test(f) && !/\bdebito\b/.test(f);
-    const descricao = clean(original, f, [RE.gastoVerb, /\b(?:parcelei|parcelamos|financiei)\b(?:\s+(?:uma?|o|a)\b)?/g, RE.moeda, RE.datas, RE.meio, RE.credito, RE.parcelas], amtSpan);
+    // "gastei 50 de presente em novembro", "mercado 80 mês passado": sem o dia, fica no último dia daquele mês (antes
+    // entrava como gasto de hoje, com o mês no nome). Só os meses de agora há pouco: "viagem em janeiro" pode ser a que vem
+    const dito = mesQueJaFoi(f, today, true);
+    const mesFoi = dito && dito >= addMonths(monthKeyOf(today), -3) ? dito : null;
+    // "dentista 200 daqui a 2 semanas": é um gasto que ainda vem
+    const daqui = DAQUI.test(f) && !/\b(gastei|gastamos|comprei|compramos|paguei|pagamos|custou|passei)\b/.test(f) ? lerQuando(f, today).data : null;
+    const dia = daqui ?? resolveDate(f, today);
+    const data = mesFoi && dia === today && mesFoi < monthKeyOf(today) && !/\bhoje\b/.test(f) ? `${mesFoi}-${String(daysInMonth(Number(mesFoi.slice(0, 4)), Number(mesFoi.slice(5)))).padStart(2, "0")}` : dia;
+    const descricao = clean(original, f, [RE.gastoVerb, /\b(?:parcelei|parcelamos|financiei)\b(?:\s+(?:uma?|o|a)\b)?/g, RE.moeda, RE.datas, RE.meio, RE.credito, RE.parcelas, ...(mesFoi ? [EM_MES] : []), ...(daqui ? [new RegExp(DAQUI.source, "g")] : [])], amtSpan);
+    const solto = f.match(/\bdia (\d{1,2})\b(?!\s*(?:\/|de |do ))/);
+    const n = solto ? Number(solto[1]) : 0;
+    const t = parseISO(today);
+    const aindaVem = n > t.d && n <= daysInMonth(t.y, t.m) && dia < `${monthKeyOf(today)}-01` && !/\b(gastei|gastamos|comprei|compramos|paguei|pagamos|foi|foram|custou|saiu|deu|passei|torrei)\b/.test(f) ? isoDate(t.y, t.m, n) : null;
     const px = f.match(/\b(\d{1,2})\s*(?:x|vezes)\b/);
     // como pagou, de qual banco e de qual cartão ("no débito do Nubank", "no cartão do Itaú")
     const meio = lerMeio(f);
@@ -643,7 +671,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
     const semOutro = descricao.replace(/^\s*(?:outr[oa]s?|mais\s+(?:um|uma))\s+/i, "").replace(/\s+(?:de\s+novo|outra\s+vez|novamente)\s*$/i, "").trim() || descricao;
     // "60 no posto com o cartão do Nubank": sobrava "Posto com o"
     const desc = tirarBancoDaDescricao(capitalize(semOutro), meio).replace(/\s+(?:com|n|pel|d)\s?(?:o|a)?$/i, "").trim();
-    return { kind: "gasto", valor, descricao: desc || "Gasto", data: resolveDate(f, today), noCartao: noCartao || meio.forma === "credito" || Boolean(meio.cartao), ...(parcelas > 1 ? { parcelas } : {}), ...(meio.forma ? { forma: meio.forma } : {}), ...(meio.banco ? { banco: meio.banco } : {}), ...(meio.cartao ? { cartao: meio.cartao } : {}) };
+    return { kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: noCartao || meio.forma === "credito" || Boolean(meio.cartao), ...(parcelas > 1 ? { parcelas } : {}), ...(meio.forma ? { forma: meio.forma } : {}), ...(meio.banco ? { banco: meio.banco } : {}), ...(meio.cartao ? { cartao: meio.cartao } : {}), ...(aindaVem ? { aindaVem } : {}) };
   };
 
   switch (kind) {
@@ -1168,11 +1196,25 @@ export function lerAntes(t: string): { min: number; usado: [number, number] } | 
   return { min: m[6] ? 1440 : minutosDaDuracao(m, 1), usado: [m.index, m.index + m[0].length] };
 }
 
+const QUANTOS = `\\d{1,2}|${Object.keys(NUM_FALADO).join("|")}`;
+const DAQUI = new RegExp(`\\bdaqui (?:a |uns |umas |ha )?(${QUANTOS}) (dias?|semanas?|mes(?:es)?|anos?)\\b`);
+/** No lembrete, "em duas semanas" e "dentro de um mês" também são quando (num gasto, não: "vou gastar 300 em 2 meses"). */
+const DAQUI_LEMBRETE = new RegExp(`\\b(?:daqui (?:a |uns |umas |ha )?|em |dentro de )(${QUANTOS}) (dias?|semanas?|mes(?:es)?|anos?)\\b`);
+const DIA_E_MES = new RegExp(`\\b(?:no |em |pro |para o |pra o )?(?:dia )?(\\d{1,2})[ºo°]? de (${NOME_DE_MES})(?: d[eo] (20\\d\\d|ano que vem|proximo ano))?\\b`);
+const DIA_EM_MES = new RegExp(`\\b(?:no )?dia (\\d{1,2})[ºo°]?,? em (${NOME_DE_MES})\\b`);
+const MES_E_DIA = new RegExp(`\\b(?:em|no mes de) (${NOME_DE_MES})[, ]+(?:no )?dia (\\d{1,2})\\b(?!/)`);
+/** "me lembra em fevereiro de ver a escola": o mês dito, sem o dia, no começo ou no fim do pedido. */
+const MES_NO_PEDIDO = [
+  new RegExp(`^\\s*(?:(?:n?o |pro |para o |pra o )?(?:mes que vem|proximo mes)|(?:em|no mes de) (?:${NOME_DE_MES}))\\b`),
+  new RegExp(`(?<=\\s)(?:(?:no |pro |para o |pra o )(?:mes que vem|proximo mes)|(?<!\\bd?o )(?:mes que vem|proximo mes)|(?:em|no mes de) (?:${NOME_DE_MES}))\\s*$`),
+];
+
 /**
  * Data e hora ditas do jeito de sempre ("amanhã às 10h", "dia 15 às 14h30", "sexta", "15/12"), com os trechos usados.
  * No lembrete, "em 20 minutos" é o mesmo que "daqui a 20 minutos" (num gasto, não: "gastei 50 em 2 horas").
+ * `mesSolto` (AAAA-MM): o mês dito longe do dia ("mês que vem vou gastar 80 no dia 30").
  */
-function lerQuando(t: string, today: string, lembrete = false): { data: string | null; hora: string | null; usados: [number, number][]; meiaNoite: boolean } {
+function lerQuando(t: string, today: string, lembrete = false, mesSolto: string | null = null): { data: string | null; hora: string | null; usados: [number, number][]; meiaNoite: boolean } {
   const usados: [number, number][] = [];
   const marca = (m: RegExpMatchArray | null) => {
     if (m && m.index != null) {
@@ -1201,13 +1243,31 @@ function lerQuando(t: string, today: string, lembrete = false): { data: string |
   if ((m = marca(t.match(/\b(?:para |pra )?depois de amanha\b/)))) data = somar(2);
   else if ((m = marca(t.match(/\b(?:para |pra )?amanha\b/)))) data = somar(1);
   else if ((m = marca(t.match(/\b(?:para |pra )?hoje\b/)))) data = today;
-  else if ((m = marca(t.match(/\bdaqui (?:a |uns |ha )?(\d{1,2}) dias?\b/)))) data = somar(Number(m[1]));
-  else if ((m = marca(t.match(/\b(?:no |em |pro |para o |pra o )?dia (\d{1,2})(?!\/)(?: de (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))?\b/)))) {
+  // "daqui a 3 dias", "daqui a duas semanas", "daqui a um mês" (dito em 31/1 é 28/2), "daqui a um ano"
+  else if ((m = marca(t.match(lembrete ? DAQUI_LEMBRETE : DAQUI)))) {
+    const n = NUM_FALADO[m[1]] ?? Number(m[1]);
+    if (m[2].startsWith("d") || m[2].startsWith("s")) data = somar(n * (m[2].startsWith("s") ? 7 : 1));
+    else {
+      const [y, mo] = addMonths(today.slice(0, 7), n * (m[2].startsWith("a") ? 12 : 1)).split("-").map(Number);
+      data = iso(y, mo, ad);
+    }
+  }
+  // "dia 30 do mês que vem", "mês que vem no dia 30": antes, o "mês que vem" se perdia e o dia 30 era o deste mês
+  else if ((m = marca(t.match(/\b(?:no |em |pro |para o |pra o )?dia (\d{1,2})[, ]+(?:d[oe] |no )?(?:mes que vem|proximo mes|mes seguinte)\b/) ?? t.match(/\b(?:no |pro |para o |pra o )?(?:mes que vem|proximo mes|mes seguinte)[, ]+(?:no |em )?dia (\d{1,2})\b(?!\/)/)))) {
+    const [y, mo] = addMonths(today.slice(0, 7), 1).split("-").map(Number);
+    if (Number(m[1]) >= 1 && Number(m[1]) <= 31) data = iso(y, mo, Number(m[1]));
+  }
+  // "dia 20 de março", "1º de janeiro", "10 de março do ano que vem", "em fevereiro, dia 10"
+  else if ((m = marca(t.match(DIA_E_MES) ?? t.match(DIA_EM_MES) ?? t.match(MES_E_DIA)))) {
+    const [d0, nome, ano] = /^\d/.test(m[1]) ? [m[1], m[2], m[3]] : [m[2], m[1], undefined];
+    const dia = Number(d0), mes = MESES_NOME[nome];
+    if (dia >= 1 && dia <= 31) data = iso(ano ? (/^\d/.test(ano) ? Number(ano) : ay + 1) : mes < am ? ay + 1 : ay, mes, dia);
+  } else if ((m = marca(t.match(/\b(?:no |em |pro |para o |pra o )?dia (\d{1,2})(?!\/)\b/)))) {
     const dia = Number(m[1]);
     if (dia >= 1 && dia <= 31) {
-      if (m[2]) {
-        const mes = MESES_NOME[m[2]];
-        data = iso(mes < am ? ay + 1 : ay, mes, dia);
+      if (mesSolto) {
+        const [y, mo] = mesSolto.split("-").map(Number);
+        data = iso(y, mo, dia);
       } else {
         // o próximo dia 30 que existe: dito em fevereiro, é o de março (antes virava 28/2)
         let [y, mo] = dia >= ad ? [ay, am] : am === 12 ? [ay + 1, 1] : [ay, am + 1];
@@ -1221,6 +1281,16 @@ function lerQuando(t: string, today: string, lembrete = false): { data: string |
       const ano = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : mes < am || (mes === am && dia < ad) ? ay + 1 : ay;
       data = iso(ano, mes, dia);
     }
+  }
+  // "quinta da semana que vem", "semana que vem na quinta": a da outra semana (a semana começa na segunda)
+  else if ((m = marca(t.match(/\b(?:na |no )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?,? (?:da |na )?semana que vem\b/) ?? t.match(/\b(?:na )?semana que vem,? (?:na |no )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?\b/)))) {
+    const hoje = (new Date(Date.UTC(ay, am - 1, ad)).getUTCDay() + 6) % 7;
+    data = somar(7 - hoje + ((SEMANA[m[1]] + 6) % 7));
+  }
+  // "no fim do mês", "último dia do mês que vem"
+  else if ((m = marca(t.match(/\b(?:n?o |ate o |pro |para o |pra o )?(?:fim|final|ultimo dia) do (mes que vem|proximo mes|mes)\b/)))) {
+    const [y, mo] = m[1] === "mes" ? [ay, am] : addMonths(today.slice(0, 7), 1).split("-").map(Number);
+    data = iso(y, mo, 31);
   } else if ((m = marca(t.match(/\b(?:na |no |nesta |nessa |essa |esta |este |neste |proxima |proximo |na proxima |no proximo )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira)?(?: que vem)?\b/)))) {
     const alvo = SEMANA[m[1]];
     const atual = new Date(Date.UTC(ay, am - 1, ad)).getUTCDay();
@@ -1315,7 +1385,7 @@ function lerGastoPrevisto(f: string, raw: string, today: string): Intent[] | nul
   const limites = [0, ...cortes, t.length];
   const pedacos = valores.map((v, i) => {
     const ini = limites[i], fim = limites[i + 1];
-    const q = lerQuando(t.slice(ini, fim), today);
+    const q = lerQuando(t.slice(ini, fim), today, false, mesDito);
     const usados: [number, number][] = [
       ...q.usados.map(([a, b]) => [a + ini, b + ini] as [number, number]),
       [v.start, v.end],
@@ -1417,14 +1487,13 @@ function lerContaQueVence(f: string, raw: string, today: string): Intent | null 
   const t = f.trim().replace(/[!.\s]+$/, "");
   if (/\n/.test(t) || /\b(fatura|cartao|fecha|todo|todos|toda)\b/.test(t)) return null;
   const NOME = "(?:o |a |meu |minha )?(?:conta d[aeo] |boleto d[aeo] )?([a-z][^\\d]{1,40}?)";
-  const QUANDO = `(?:que )?vence\\s+(?:no |em |agora )?(?:dia\\s+(\\d{1,2})(?:\\s+de\\s+(${NOMES_MES}))?|(amanha|hoje))`;
+  const QUANDO = `(?:que )?vence\\s+(?:no |em |agora )?((?:dia\\s+)?\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|(?:dia\\s+)?\\d{1,2}\\s+de\\s+(?:${NOMES_MES})(?:\\s+de\\s+20\\d\\d)?|dia\\s+\\d{1,2}|amanha|hoje)`;
   const a = t.match(new RegExp(`^${NOME}\\s*,?\\s+(?:de )?${VAL}\\s*,?\\s+${QUANDO}$`));
   const b = a ? null : t.match(new RegExp(`^${NOME}\\s+${QUANDO}\\s*,?\\s+(?:de |no valor de )?${VAL}$`));
   if (!a && !b) return null;
   const nome = (a ?? b)![1];
-  const [dia, mes, palavra] = a ? [a[3], a[4], a[5]] : [b![2], b![3], b![4]];
-  const valor = parseValor(a ? a[2] : b![5]);
-  const data = lerQuando(palavra ?? `dia ${dia}${mes ? ` de ${mes}` : ""}`, today).data;
+  const valor = parseValor(a ? a[2] : b![3]);
+  const data = lerQuando(a ? a[3] : b![2], today).data;
   if (!valor || !data) return null;
   return { kind: "contaAvulsa", conta: capital(doOriginal(f, raw.trim(), nome)).slice(0, 60), valor, data, duvida: true };
 }
@@ -1556,9 +1625,12 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   // "marca ..." só vale para agenda quando tem data ou hora (senão pode ser outra coisa, como "marca a luz como paga")
   if (!m && (m = t.match(/^\s*(?:tenho|vou ter|terei)\s+(?:uma?\s+)?/))) tipo = "compromisso";
   // "dentista sexta 15h", "reunião amanhã às 10": sem o verbo, quando a palavra é de agenda e vêm o dia e a hora
-  const solto = !m && /^\s*(?:minha |meu )?(?:dentista|medic[oa]|consulta|reuniao|exames?|aniversario|entrevista|vacina|terapia|psicolog[oa]|fisioterapia|cabeleireir[oa]|manicure|salao|barbeiro|oftalmo\w*|pediatra|ginecologista|dermatologista|cardiologista|ortopedista|veterinari[oa]|audiencia|vistoria|prova)\b/.test(t);
+  // "daqui a 2 semanas dentista": o quando pode vir na frente, e aí não precisa da hora
+  const daqui = DAQUI.exec(t);
+  const na = t.match(new RegExp(`^\\s*(?:${DAQUI.source}[, ]*(?:e |eu )?(?:tem |tenho |vou ter |vou (?:ao|a|no|na) )?)?(?:um |uma |minha |meu )?`))![0].length;
+  const solto = !m && /^(?:dentista|medic[oa]|consulta|reuniao|exames?|aniversario|entrevista|vacina|terapia|psicolog[oa]|fisioterapia|cabeleireir[oa]|manicure|salao|barbeiro|oftalmo\w*|pediatra|ginecologista|dermatologista|cardiologista|ortopedista|veterinari[oa]|audiencia|vistoria|prova)\b/.test(t.slice(na));
   if (solto) {
-    m = t.match(/^\s*(?:minha |meu )?/);
+    m = t.match(/^\s*/);
     tipo = "compromisso";
   }
   if (!m || !tipo) return null;
@@ -1585,13 +1657,24 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
     }
   }
   q.usados.push(...(rep?.usados ?? []));
+  // "me lembra em fevereiro de ver a escola": falta o dia, e o mês não faz parte do título
+  let mes: string | null = null;
+  if (tipo === "lembrete" && !q.data && !rep) {
+    const mm = MES_NO_PEDIDO.map((re) => resto.match(re)).find(Boolean);
+    mes = mm ? mesMaisProximo(mm[0], today) : null;
+    if (mm && mes) {
+      if (mes < monthKeyOf(today)) mes = addMonths(mes, 12);
+      q.usados.push([mm.index!, mm.index! + mm[0].length]);
+    }
+  }
   if (tipo === "compromisso" && !q.data && !q.hora && !rep?.regra) return null;
-  if (solto && !(q.data && q.hora)) return null;
+  if (solto && !(q.data && (q.hora || daqui))) return null;
   if (tipo === "compromisso" && /^\s*(tenho|vou ter|terei)\b/.test(t) && !q.data && !rep?.regra) return null;
   // lembrete com valor e "pagar" é conta a pagar (já tratado antes); compromisso não tem valor
   if (/\b(paguei|gastei|recebi|r\$)\b/.test(resto)) return null;
   const base = m[0].length;
-  const titulo = limparTitulo(semTrechos(r.slice(base), q.usados));
+  const limpo = limparTitulo(semTrechos(r.slice(base), q.usados));
+  const titulo = solto ? limparTitulo(limpo.replace(/^(?:(?:e|eu|tem|tenho|vou ter|vou (?:ao|a|no|na)|uma?|minha|meu)\s+)+/i, "")) : limpo;
   if (!titulo) return null;
   // "marca a luz como paga dia 15" é pagamento; sobrou número no título ("50 de gasolina", "2 boletos") é dinheiro, não agenda
   if (tipo === "compromisso" && /\bcomo pag[ao]s?\b/.test(t)) return null;
@@ -1613,13 +1696,13 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
   // "dia 31 à meia-noite": a virada do dia 31 para o 1º (sem dia, a próxima meia-noite, logo abaixo)
   let data = q.data && q.meiaNoite ? addDays(q.data, 1) : q.data;
   // lembrete só com a hora: hoje se ainda não passou, senão amanhã
-  if (!data && q.hora) {
+  if (!data && q.hora && !mes) {
     const agoraMin = agoraAqui().min;
     const [h, mi] = q.hora.split(":").map(Number);
     const [ay, am, ad] = today.split("-").map(Number);
     data = h * 60 + mi > agoraMin ? today : new Date(Date.UTC(ay, am - 1, ad + 1)).toISOString().slice(0, 10);
   }
-  return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora: q.hora, ...(q.hora ? comAntes : {}) };
+  return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora: q.hora, ...(!data && mes ? { mes } : {}), ...(q.hora ? comAntes : {}) };
 }
 
 /** "o que tenho na agenda?", "o que tenho amanhã?", "meus compromissos", "desmarca a consulta" */
@@ -1760,7 +1843,8 @@ function naoEgasto(f: string, today: string): boolean {
   if (/^(?:devo|preciso de|falta|faltam|sobra|sobrou|sobraram)\b/.test(t)) return true;
   // "tô com 300", "tenho 300": é quanto a pessoa tem, não um gasto
   if (/^(?:eu )?(?:so )?(?:(?:to|tou|estou|fiquei|ainda to) (?:so )?com|tenho|ainda tenho) (?:so )?(?:r\$ ?)?\d[\d.,]*(?: (?:reais|conto|contos))?[.!]*$/.test(t)) return true;
-  const mes = t.match(new RegExp(`\\b(?:${NOMES_MES})\\b`))?.[0];
+  // "ipva 900 dia 20 de janeiro" tem o dia inteiro: dá para anotar
+  const mes = t.replace(DIA_POR_EXTENSO, " ").match(new RegExp(`\\b(?:${NOMES_MES})\\b`))?.[0];
   return Boolean(mes && NUM_MES[mes] !== parseISO(today).m && !segmentKind(t) && !cadastroKind(t, today));
 }
 
@@ -1982,9 +2066,9 @@ function lerMensagem(text: string, today: string): Intent[] {
   const listaDeCadastro = segs.some((seg) => titulo(seg) !== null || cadastroKind(fold(seg), today) !== null);
   let modo: Kind | null = null;
   // "ontem: mercado 180, uber 23": o dia dito na frente vale para a lista toda (numa lista com linhas, só se ele veio sozinho)
-  const frente = fold(raw).match(/^\s*(?:(?:no|na|em)\s+)?(anteontem|ontem|dia \d{1,2}(?:\/\d{1,2})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?(?: passad[ao])?)(?=\s*(?:[:,\n-]|\s))/);
+  const frente = fold(dataEmNumero(raw, today)).match(/^\s*(?:(?:no|na|em)\s+)?(anteontem|ontem|dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?(?: passad[ao])?)(?=\s*(?:[:,\n-]|\s))/);
   const diaDaLista = frente && (!/\n/.test(raw) || !temValor(raw.split("\n")[0])) ? resolveDate(frente[1], today) : null;
-  const temData = (x: string) => new RegExp(RE.datas.source).test(x);
+  const temData = (x: string) => new RegExp(RE.datas.source).test(dataEmNumero(x, today));
   for (const seg of segs) {
     const t = titulo(seg);
     if (t) {
@@ -2017,6 +2101,8 @@ function lerMensagem(text: string, today: string): Intent[] {
       const { y, m, d } = parseISO(it.data);
       it = { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao, data: `${que}-${String(Math.min(d, daysInMonth(y + 1, m))).padStart(2, "0")}` };
     }
+    // "ipva 900 dia 20/01" dito em dezembro: ainda não aconteceu, fica previsto para o dia (antes entrava como já pago)
+    if (it?.kind === "gasto" && it.data > today && !it.noCartao && !it.parcelas) it = { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao === "Gasto" ? "Gasto previsto" : it.descricao, data: it.data };
     if (it) {
       intents.push(it);
       // o salário no meio da lista não faz as próximas linhas virarem ganho

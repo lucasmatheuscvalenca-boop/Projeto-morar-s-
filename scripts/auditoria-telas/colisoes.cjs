@@ -7,6 +7,7 @@
 //  - SAI: texto passando para fora da caixa (com fundo ou borda) em que ele está
 //  - QUEBRA: rótulo curto (até 3 palavras) quebrado em duas linhas
 //  - CORTADO: texto cortado sem reticências (escondido pela caixa)
+//  - RETICENCIAS: cortado com "…" sobrando quase nada, ou sem o fim de um valor ou data
 //  - VAZA: o fundo de trás da linha que desliza (o "Apagar" vermelho) aparecendo com a linha parada
 //  - SOZINHA: a última linha de um bloco ficou com um pedaço de 1 ou 2 letras (o "8" de "dia 8" descendo sozinho)
 //  - PALAVRA: a última linha de um texto de 3 palavras ou mais ficou com uma palavra só (o "dia ›" do convite, 19/12)
@@ -153,6 +154,16 @@ module.exports = function colisoes(seletorRaiz) {
     if ((larg > cs2.r + 1.5 || ini < cs2.l - 1.5) && cs.textOverflow !== 'ellipsis' && /[\d\p{L}]/u.test(txt) && parseFloat(cs.fontSize) > 0) {
       let pai = el; while (pai && getComputedStyle(pai).textOverflow !== 'ellipsis' && pai !== document.body) pai = pai.parentElement;
       if (!pai || pai === document.body) achados.push({ tipo: 'CORTADO', a: `${nome(el)} "${txt.slice(0, 30)}"`, detalhe: `passa ${Math.round(Math.max(larg - cs2.r, cs2.l - ini))}px`, onde: onde(...rs.map(R)) });
+    }
+    // RETICENCIAS: o texto termina em "…" e o que sobrou não diz nada ("i…" no lugar de "iPhone"), ou some o fim de um
+    // valor, porcentagem ou data (26/12, Ajustes no Android pequeno). Nome comprido com o fim em "…" continua valendo.
+    const ret = (() => { let x = el; while (x && x !== document.body && getComputedStyle(x).textOverflow !== 'ellipsis') x = x.parentElement; return x === document.body ? null : x; })();
+    if (ret && ret.clientWidth > 0 && ret.scrollWidth > ret.clientWidth + 1 && !achados.some((x) => x.tipo === 'RETICENCIAS' && x.no === ret)) {
+      const tudo = ret.textContent.trim().replace(/\s+/g, ' ');
+      if (ret.clientWidth < ret.scrollWidth * 0.6 || /(?:R\$\s?[\d.,]+|\d%|\d\/\d+)$/.test(tudo)) {
+        achados.push({ tipo: 'RETICENCIAS', a: `${nome(ret)} "${tudo.slice(0, 40)}"`, detalhe: `cabem ${ret.clientWidth} de ${ret.scrollWidth}px`, onde: onde(R(ret.getBoundingClientRect())) });
+        Object.defineProperty(achados[achados.length - 1], 'no', { value: ret, enumerable: false });
+      }
     }
     // TELA: texto passando da borda da tela. A página não rola para o lado, então o resto some (o código do boleto
     // numa linha só, 18/12). Num carrossel (caixa que rola ou corta) o texto fica dentro dela e não conta.

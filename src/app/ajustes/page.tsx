@@ -148,7 +148,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </LinhaAjuste>
               )}
               {!admin && eu && (
-              <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha conta" desc="A sua senha e o seu acesso" estado={eu.acesso ? resumoDoAcesso(eu, hojeISO) : eu.login}>
+              <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha conta" desc="A sua senha e o seu acesso" estado={eu.acesso ? resumoDoAcesso(eu, hojeISO).replace(/\/20(\d\d)\b/, "/$1") : eu.login}>
           <div className="card stack small">
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />
@@ -194,10 +194,10 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </LinhaAjuste>
               )}
               {admin && !meuCupom && (
-                <Link href="/gestao/ajustes#cupons" id="cupom" className="qd-linha aj-linha"><AjIc n="cupom" /><span className="qd-n"><b>Meu cupom de presente</b><small className="aj-desc">Dar 1 mês grátis para alguém</small></span><span className="qd-d"><span>criar</span></span></Link>
+                <Link href="/gestao/ajustes#cupons" id="cupom" className="qd-linha aj-linha"><AjIc n="cupom" /><span className="qd-n"><b>Cupom de presente</b><small className="aj-desc">Dar 1 mês grátis para alguém</small></span><span className="qd-d"><span>criar</span></span></Link>
               )}
               {meuCupom && (
-              <LinhaAjuste id="cupom" icone={<AjIc n="cupom" />} nome="Meu cupom de presente" desc="Dar 1 mês grátis para alguém" estado={limiteDoCupom(meuCupom) === Infinity ? "sem limite" : vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}>
+              <LinhaAjuste id="cupom" icone={<AjIc n="cupom" />} nome="Cupom de presente" desc="Dar 1 mês grátis para alguém" estado={limiteDoCupom(meuCupom) === Infinity ? "sem limite" : vagasDoCupom(meuCupom) > 0 ? `${vagasDoCupom(meuCupom)} para dar` : "todos usados"}>
           <div className="card stack small">
             <div><b>Dê 1 mês grátis de Meu Banqueiro</b></div>
             <div className="muted">Quem abrir o seu link vê um presente com o seu nome e ganha {CUPOM_DIAS} dias grátis. O link não leva o seu{"\u00a0"}nome.</div>
@@ -255,7 +255,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           </details>
         </div>
               </LinhaAjuste>
-              <LinhaAjuste id="comprovante" icone={<AjIc n="comprovante" />} nome="Mandar comprovante" desc="Do app do banco direto para cá, pelo Compartilhar" estado="Foto ou PDF">
+              <LinhaAjuste id="comprovante" icone={<AjIc n="comprovante" />} nome="Mandar comprovante" desc="Do app do banco direto para cá, pelo Compartilhar" estado="Foto, PDF">
         <div className="stack">
           <div className="muted small">No comprovante do banco (Pix, boleto, cartão), toque em <b>Compartilhar</b> e escolha <b>Meu Banqueiro</b>{linkComprovante ? " (no iPhone, o atalho Mandar comprovante)" : ""}. O gasto ou a conta entra sozinho, com o botão de desfazer. Também dá para encaminhar a foto para o WhatsApp do banqueiro.</div>
           <LigarTudoCartao publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={linkComprovante} codigo={doc.atalho?.token ?? null} />

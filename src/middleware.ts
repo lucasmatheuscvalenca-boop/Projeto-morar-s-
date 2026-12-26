@@ -8,7 +8,11 @@ const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/con
 const ARQUIVO = /^\/(?:lp|icons|marca|abertura)\/|\.(?:png|jpe?g|svg|webp|gif|ico|css|js|woff2?|mp4|webmanifest|txt|xml)$/;
 /** Quem manda aviso para o app (Meta, Asaas, agendamentos): vêm muitos do mesmo endereço, e cada um tem a própria senha. */
 const AVISOS = /^\/api\/(?:whatsapp|instagram|asaas|cron\/|fila\/|atalho\/|calendario\/)/;
+/** O site e os textos dele não leem o banco a cada visita: o limite é folgado. */
+const SITE = /^\/(?:conheca|privacidade|termos)?$/;
 const MAX_PEDIDOS = 120;
+/** No 4G muita gente divide o mesmo endereço: com 120 para tudo, 20 visitas ao site no mesmo minuto (6 pedidos cada) já barravam a próxima. */
+const MAX_SITE = 600;
 const MAX_AVISOS = 600;
 /** Abrir presente é chutar código: o limite é menor. */
 const MAX_PRESENTES = 40;
@@ -59,7 +63,8 @@ export async function middleware(req: NextRequest) {
     const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
     const aviso = AVISOS.test(pathname);
     const presente = pathname.startsWith("/presente/");
-    if (ip && passouDoFreio(`${aviso ? "a" : presente ? "c" : "p"}:${ip}`, aviso ? MAX_AVISOS : presente ? MAX_PRESENTES : MAX_PEDIDOS)) {
+    const site = SITE.test(pathname);
+    if (ip && passouDoFreio(`${aviso ? "a" : presente ? "c" : site ? "s" : "p"}:${ip}`, aviso ? MAX_AVISOS : presente ? MAX_PRESENTES : site ? MAX_SITE : MAX_PEDIDOS)) {
       return new NextResponse("Muitos pedidos seguidos. Espere um minuto e tente de novo.", { status: 429, headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "60" } });
     }
   }
