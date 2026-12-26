@@ -221,8 +221,8 @@ export function melhorParcelamento(preco: number, vezes: number, ctx: Contexto):
   return { melhor, todas };
 }
 
-/** As vezes que as lojas costumam oferecer. */
-const VEZES_DE_LOJA = [2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24];
+/** As vezes que o app testa: todas até 12, que é o que as lojas oferecem, e as mais comuns acima disso. */
+const VEZES_DE_LOJA = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 21, 24];
 /** Até onde o app vai sozinho: mais que isso, sem juros, quase nenhuma loja faz. */
 export const VEZES_SEM_PERGUNTAR = 12;
 /** A parcela leve: até 40% do que sobra no mês mais apertado que ela pega. */
@@ -253,13 +253,16 @@ export function vezesCertas(preco: number, ate: number, ctx: Contexto, evita: (o
 /** Por que essas vezes, e não menos nem mais: uma frase com as duas parcelas. `fim` diz o mês em que n vezes acabam. */
 export function porQueEssasVezes(o: OpcaoParcelas, todas: OpcaoParcelas[], fim: (n: number) => string): string {
   const boas = todas.filter((x) => x.folgado && !x.pesado);
-  const menos = todas.filter((x) => x.n < o.n).at(-1);
-  // a referência de quem pergunta é o 10x; sem ele, o maior que cabe
-  const mais = boas.filter((x) => x.n > o.n).sort((a, b) => Math.abs(a.n - 10) - Math.abs(b.n - 10))[0];
+  const longeDoComum = (n: number) => (n === 10 ? 0 : n === 12 ? 1 : 2 + Math.abs(n - 12));
+  // acima de 10x, a comparação que ajuda é com o 10x, que quase toda loja faz
+  const menos = (o.n > 10 ? todas.find((x) => x.n === 10) : undefined) ?? todas.filter((x) => x.n < o.n).at(-1);
+  // e a de quem pergunta também: o 10x, depois o 12x, depois o mais perto disso
+  const mais = boas.filter((x) => x.n > o.n).sort((a, b) => longeDoComum(a.n) - longeDoComum(b.n))[0];
   const pesa = menos ? `Em ${menos.n}x, ${money(menos.parcela)} ${boas.includes(menos) ? "pesariam" : "apertariam"} em ${longo(menos.pior.rotulo)}` : "";
-  if (mais) return pesa ? `${pesa}; em ${mais.n}x seriam ${money(mais.parcela)}, mas só acaba em ${fim(mais.n)}.` : `Em ${mais.n}x seriam ${money(mais.parcela)} por mês, mas só acaba em ${fim(mais.n)}.`;
   // mais vezes chegariam num mês sem folga
   const longe = todas.find((x) => x.n > o.n && !(x.folgado && !x.pesado));
+  // "em 7x seriam…", logo acima do 6x, diz pouco: se há um limite, ele explica melhor
+  if (mais && (mais.n === 10 || mais.n === 12 || !longe)) return pesa ? `${pesa}; em ${mais.n}x seriam ${money(mais.parcela)}, mas só acaba em ${fim(mais.n)}.` : `Em ${mais.n}x seriam ${money(mais.parcela)} por mês, mas só acaba em ${fim(mais.n)}.`;
   if (longe) {
     const l = `m ${longe.n}x, ${longo(longe.pior.rotulo)} já ficaria apertado${comMotivo(longe.pior)}.`;
     return pesa ? `${pesa}; e${l}` : `E${l}`;

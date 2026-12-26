@@ -82,7 +82,7 @@ describe("o melhor jeito", () => {
   test("a parcela só cabe guardando menos: diz isso, em vez de falar em vermelho", () => {
     const r = possoComprar({ ...ps5, preco: 3500 }, ctx({ meses: meses(Array(12).fill(250), 2800, 840), livreHoje: 200 }));
     assert.match(r.cartao.veredito, /^Agora aperta\. O melhor é em .+, à vista\.$/);
-    assert.ok(r.cartao.porque.some((p) => /você guardaria R\$\s350,00 a menos por mês/.test(p)), r.cartao.porque.join(" | "));
+    assert.ok(r.cartao.porque.some((p) => /você guardaria R\$\s388,89 a menos por mês até setembro/.test(p)), r.cartao.porque.join(" | "));
     assert.ok(!JSON.stringify(r.cartao).includes("vermelho"));
   });
 
@@ -90,7 +90,7 @@ describe("o melhor jeito", () => {
     const cheia = possoComprar({ ...ps5, preco: 3000 }, ctx({ guardado: 30000 }));
     assert.equal(cheia.cartao.veredito, "Compre à vista, com o guardado.");
     const curta = possoComprar({ ...ps5, preco: 3000 }, ctx({ guardado: 8000 }));
-    assert.equal(curta.cartao.veredito, "Parcele em 8x, se for sem juros.");
+    assert.equal(curta.cartao.veredito, "Parcele em 7x, se for sem juros.");
     assert.ok(curta.cartao.porque.includes("Assim você não mexe na sua reserva."));
   });
 

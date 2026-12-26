@@ -337,3 +337,64 @@ describe("ver o dinheiro nos grupos dela", () => {
     assert.match((await runText("me mostra como eu separo", { source: "app" })).reply, /Como eu separo os seus gastos/);
   });
 });
+
+describe("a segunda rodada do testador, em 26/12", () => {
+  const limpo = () => mutate((d) => { d.bills = []; d.recurring = []; d.incomes = []; d.recurringPaid = []; delete d.separa; delete d.esperando; d.regrasCategoria = []; d.categoriasProprias = []; d.months = []; d.actions = []; ops.ensureMonth(d, MES); });
+  beforeEach(async () => { await limpo(); });
+  const manda = async (t: string) => (await runText(t, { source: "app" })).reply.replace(/\u00a0/g, " ");
+  test("um gasto só: pergunta antes, e “sim” ou “não” escritos valem o botão", async () => {
+    for (const t of ["meu carro é gasolina", "carro é combustível", "trabalho é gasolina"]) assert.equal(lerSeparacao(t, sabe), null, t);
+    assert.match(await manda("transporte é uber"), /Certo: \*Uber\* já entra em \*Transporte\*/);
+    assert.match(await manda("meu carro é gasolina"), /Quer que eu ponha \*Gasolina\* no grupo \*Carro\*/);
+    // não é de onde vem o dinheiro
+    assert.equal((await readDoc()).fontes?.length ?? 0, 0);
+    assert.match(await manda("deixa como está"), /fica como está/);
+    assert.equal((await readDoc()).separa, undefined);
+    await manda("meu carro é gasolina");
+    assert.match(await manda("pode sim"), /\*Gasolina\* agora é \*Carro\*/);
+    // quem paga o reembolso segue indo para as fontes
+    await manda("Empresa Boa Vista é o reembolso de combustível");
+    assert.equal((await readDoc()).fontes?.length, 1);
+  });
+  test("moradia leva o aluguel e a luz, e “o que sobra” é o resto", async () => {
+    await mutate((d) => { for (const [conta, valor] of [["Aluguel", 900], ["Luz", 180], ["Ração", 120], ["Parcela do carro", 700]] as const) ops.addRecurring(d, { conta, tipo: "Fixo", dia: 5, valor, inicio: MES, fim: null } as never); });
+    const onde = async (n: string) => { const d = await readDoc(); return categoriaDe(d.recurring.find((r) => r.conta === n)!, d.regrasCategoria); };
+    await manda("separo em alimentação, moradia e transporte");
+    assert.deepEqual([await onde("Aluguel"), await onde("Luz")], ["Moradia", "Moradia"]);
+    assert.match(await manda("separo em casa e o que sobrar"), /\*O que sobrar\*: /);
+    assert.deepEqual([await onde("Aluguel"), await onde("Ração")], ["Casa", "O que sobrar"]);
+    // a conta de todo mês que o app não sabe o que é: pergunta pelo nome
+    const r = await runText("separo em essencial e vontade", { source: "app" });
+    assert.match(r.reply, /E \*(?:Parcela do carro|Ração)\*, entra em qual\?/);
+    const b = r.botoes!.find((x) => x.titulo === "Essencial")!.texto;
+    const r2 = await runText(b, { source: "app" });
+    assert.match(r2.reply, /agora é \*Essencial\*/);
+    if (r2.botoes) await manda(r2.botoes.find((x) => x.titulo === "Deixar à parte")!.texto);
+    assert.match([await onde("Parcela do carro"), await onde("Ração")].join(), /Essencial/);
+  });
+  test("itens sem vírgula, como no áudio, sem quebrar o nome composto", () => {
+    for (const [t, certo] of [
+      ["carro é gasolina seguro e oficina", "Carro: gasolina, seguro, oficina"], ["beleza é unha cabelo e maquiagem", "Beleza: unha, cabelo, maquiagem"],
+      ["trabalho é uber almoço e estacionamento", "Trabalho: uber, almoço, estacionamento"], ["carro é gasolina, seguro do carro e lava jato", "Carro: gasolina, seguro do carro, lava jato"],
+      ["trabalho é uber posto ipiranga e almoço", "Trabalho: uber, posto ipiranga, almoço"], ["coloca uber e ifood no grupo trabalho", "Trabalho: uber, ifood"],
+      ["gasolina, seguro e oficina são do carro", "Carro: gasolina, seguro, oficina"], ["separo em aluguel mercado e filha", "Aluguel: | Mercado: | Filha:"],
+    ]) assert.equal(grupos(t), certo, t);
+    assert.equal(grupos("separo assim casa carro roça e escola das crianças", true), "Casa: | Carro: | Roça: | Escola das crianças:");
+    assert.equal(grupos("separo em roça casa e carro", true), "Roça: | Casa: | Carro:");
+  });
+  test("o nome do grupo é o que ela deu, e desfazer diz como ficou", async () => {
+    await manda("quero um grupo pros meus estudos");
+    await manda("cria um grupo pras minhas plantas");
+    await manda("cria um grupo dos meus remédios");
+    assert.deepEqual((await readDoc()).separa!.grupos, ["Estudos", "Plantas", "Remédios"]);
+    assert.match(await manda("volta como era"), /Seus grupos: \*Estudos, Plantas\*/);
+  });
+  test("dizer quanto é a conta não paga a conta", async () => {
+    await mutate((d) => { for (const [conta, valor] of [["Aluguel", 1300], ["Luz", 180]] as const) ops.addRecurring(d, { conta, tipo: "Fixo", dia: 28, valor, inicio: MES, fim: null } as never); });
+    for (const t of ["o aluguel é 1300", "a luz é 180", "o aluguel é 1300 e a luz é 180", "a luz é 190"]) await manda(t);
+    const d = await readDoc();
+    assert.deepEqual([d.recurringPaid.filter((x) => x.pago).length, d.bills.length], [0, 0]);
+    assert.equal(d.recurring.find((r) => r.conta === "Luz")!.valoresMes?.[MES], 190);
+    assert.match(await manda("a luz foi 190"), /Paga: \*Luz\*/);
+  });
+});

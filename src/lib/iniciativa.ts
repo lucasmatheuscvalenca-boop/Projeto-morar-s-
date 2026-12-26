@@ -10,6 +10,7 @@ import type { Dataset } from "./finance";
 import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
 import { lerMeuJeito } from "./meuJeito";
 import { parseValor } from "./money";
+import { lerSeparacao, sabeParaSeparar } from "./separar";
 import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import type { Doc } from "./store";
 import { fold, semInternetes } from "./text";
@@ -175,9 +176,11 @@ export function precoDaCompra(texto: string, e: Esperando | undefined, conversa:
 const VALE_POR = { entrada: 20 * 3600_000, gasto: 2 * 3600_000 };
 
 /** O pedido que o "sim" confirma, lido como se a pessoa tivesse escrito. */
-function feito(pedido: string, hoje: string): Intent[] {
+function feito(pedido: string, hoje: string, d: Partial<Doc>): Intent[] {
   const j = lerMeuJeito(pedido);
   if (j) return [{ kind: "jeito", pedido: j }];
+  const s = lerSeparacao(pedido, sabeParaSeparar({ recurring: [], ...d }));
+  if (s?.tipo === "separar") return [{ kind: "separar", pedido: s }];
   const f = lerFontesInteiro(pedido);
   return f?.completo ? [{ kind: "fontes", fontes: f.fontes }] : parseMessage(pedido, hoje);
 }
@@ -194,7 +197,8 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   if (e.compra || e.frase) return null;
-  if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje) } : null;
+  if (e.sim && /^(?:nao|n|nao(?: precisa| quero| obrigad[oa]|,? deixa(?: assim)?)|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|agora nao|nao agora|depois)$/.test(f)) return { reply: "Certo, fica como está." };
+  if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje, d) } : null;
   if (e.separa) return null;
   if (e.faixa) {
     const x = faixaDita(f);

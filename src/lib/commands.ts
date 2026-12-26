@@ -1393,7 +1393,10 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
     case "desfazer": {
       const fora = it.apagar ? ops.apagarCorrigido(d) : null;
       if (fora) return `Desfeito: ${fora.nome} ${money(fora.valor)} saiu dos gastos.`;
+      const daSeparacao = [...d.actions].reverse().find((a) => !a.undone)?.undo?.some((u) => u.op === "setSepara");
       const s = ops.undoLast(d);
+      // várias mudanças nos grupos: voltou só a última, e diz como está e como tirar tudo
+      if (s && daSeparacao && d.separa?.grupos.length) return `Desfeito: ${s}\nSeus grupos: *${d.separa.grupos.join(", ")}*. Para voltar ao jeito do app, mande *tira a separação*.`;
       // os totais da resposta de antes ("Total no mês R$ 400") já não valem depois de desfazer: fica só o que foi desfeito
       return s ? `Desfeito: ${s.replace(/\.? (?:Total no mês|Guardado no mês|Agora) R\$[^|]*/g, "").replace(/\. (?:Restam|Ficam|Quando gastar|Quando pagar|Se era|Se já)\b[^|]*/g, "").trim()}` : "Não há nada para desfazer.";
     }
@@ -2132,7 +2135,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const r = aplicarSeparacao(d, it.pedido, monthKeyOf(today), new Date().toISOString());
       if (r.nada) return r.texto;
       if (d.esperando?.separa) delete d.esperando;
-      return { line: r.texto, quieto: "a separação dos gastos", feito: r.texto.split("\n")[0].replace(/[*:]/g, "").trim(), undo: [{ op: "setSepara", antes: r.antes }], ...(r.botoes ? { botoes: r.botoes } : {}) };
+      return { line: r.texto, quieto: "a última mudança nos seus grupos", feito: r.texto.split("\n")[0].replace(/[*:]/g, "").trim(), undo: [{ op: "setSepara", antes: r.antes }], ...(r.botoes ? { botoes: r.botoes } : {}) };
     }
     case "apelido": {
       const nome = cortar(it.nome.replace(/[*_~`]/g, "").trim(), 30).trim();
@@ -2511,6 +2514,11 @@ function gastoOuConta(intents: Intent[], cur: MonthView, text: string, today: st
     return `*${so.descricao}* de *${money(so.valor)}*: é uma conta de todo mês, ou ${aVir ? "só desta vez" : "só um pagamento que você já fez"}?\n\nPara confirmar, responda *${nome} ${v} todo dia ${diaDela}* (Todo mês) ou ${aVir ? `*vou pagar ${nome} ${v} dia ${diaDela}* (Só desta vez)` : `*paguei ${nome} ${v} dia ${diaDela}/${so.data.slice(5, 7)}* (Só paguei)`}.`;
   }
   if (!abertas.length) return intents;
+  // "o aluguel é 1300 e a luz é 180": diz quanto é, e não que pagou
+  if (/(?:^|\s)(?:é|eh|são)\s+(?:de\s+)?(?:r\$\s*)?\d/i.test(text) && !/\b(?:pag[ou][a-z]*|gastei|foi|deu)\b/.test(f)) {
+    const deConta = (it: Intent) => it.kind === "gasto" && !it.noCartao && !it.cartao && !it.parcelas && monthKeyOf(it.data) === cur.key && abertas.some((x) => fold(x.nome).trim() === fold(it.descricao).trim());
+    if (intents.every(deConta)) return intents.map((it) => (it.kind === "gasto" ? { kind: "valorDaConta", conta: it.descricao, valor: it.valor, data: it.data } : it));
+  }
   const out: Intent[] = [];
   for (const it of intents) {
     const conta = it.kind === "gasto" && !it.noCartao && !it.cartao && !it.parcelas && monthKeyOf(it.data) === cur.key ? abertas.find((x) => fold(x.nome).trim() === fold(it.descricao).trim()) : undefined;
@@ -3385,7 +3393,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const cadastro = (text.trim().includes("\n") && pre.length > 1 && pre.some((i) => i.kind === "contaFixa")) || pre.some((i) => i.kind === "contaFixa" && !/\b(?:recebo|recebe|ganho|tiro|faco|me (?:passa[mr]?|da|dao|dar|deposita[mr]?|manda[mr]?|paga[mr]?|ajuda[mr]?)|cai|caem|vem|entra|entram)\b/.test(fold(text))) || (pre.some((i) => i.kind === "ganhoFixo" && i.parcelas != null) && !doisMeses.test(fold(text)) && !/\bentre\b|\bvaria|\bde (?:r\$ ?)?\d[\d.,]*(?: mil)? a (?:r\$ ?)?\d/.test(fold(text)));
   const lidas = escrita && !cadastro ? lerFontesInteiro(text) : null;
   const fontesLidas = lidas && !(!lidas.faltou && pre.length > 0 && pre.every((i) => i.kind === "ganhoFixo") && lidas.fontes.every((x) => x.fixo && !x.nome.startsWith("Pagamento do dia"))) ? lidas : null;
-  const quemPaga = escrita && !fontesLidas ? lerQuemPagaAFonte(text) : null;
+  // "transporte é uber", "meu carro é gasolina": fala de como ela separa, e não de quem paga
+  const falaDeGrupo = escrita && !fontesLidas ? lerSeparacao(text, sabeParaSeparar(doc), true) : null;
+  const quemPaga = escrita && !fontesLidas && !(falaDeGrupo?.tipo === "separar" && falaDeGrupo.grupos.length && !/\breembols/.test(fold(text))) ? lerQuemPagaAFonte(text) : null;
   const dasFontes: Intent[] | null = fontesLidas ? [{ kind: "fontes", fontes: fontesLidas.fontes.flatMap(fixoEmDias), ...(fontesLidas.faltou ? { faltou: fontesLidas.faltou } : {}) }] : quemPaga ? [{ kind: "fontes", fontes: [{ nome: quemPaga.nome, dias: [], fixo: false, tambem: [quemPaga.tambem] }] }] : null;
   let aviso = false;
   if (opts.intents) intents = opts.intents;
@@ -3668,8 +3678,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // sem ninguém para escrever a resposta: o que o próprio app entendeu das fontes vale mais que o leitor de gastos
   // a explicação de como ela separa, que ninguém leu melhor: aceita um pouco mais do que na primeira leitura
   const separou = !intents && !opts.anexo && !dasFontes ? lerSeparacao(text, sabeParaSeparar(doc), true) : null;
-  const seSepara = separou && perguntaSeSepara(separou);
+  const seSepara = separou && perguntaSeSepara(separou, doc.regrasCategoria);
   if (seSepara) {
+    // "sim" escrito vale o botão
+    if (seSepara.botoes.length) await mutate((d) => { d.esperando = { nome: "Grupo", entrada: false, em: new Date().toISOString(), sim: seSepara.botoes[0].texto }; });
     await registrar(seSepara.texto, undefined, { botoes: seSepara.botoes });
     return { reply: seSepara.texto, changed: false, headline: "", intents: [], claude: false, botoes: seSepara.botoes };
   }
@@ -3749,7 +3761,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // "a luz foi 210" com a Luz em aberto é a mesma dúvida; com uma luz já anotada hoje, é a correção dela
     const um = intents.length === 1 && intents[0].kind === "corrigir" && intents[0].seNao?.kind === "gasto" ? intents[0].seNao : null;
     const daConta = um && !doc.bills.some((b) => (b.pago || b.noCartao) && diaDoGasto(b) === today && fold(b.conta).trim() === fold(um.descricao).trim()) ? gastoOuConta([um], cur0, text, today) : null;
-    const r = typeof daConta === "string" || daConta?.[0]?.kind === "pagar" ? daConta : gastoOuConta(intents, cur0, text, today, pediuAsContas([...doc.conversa].reverse().find((m) => m.de === "banqueiro")?.texto));
+    const r = typeof daConta === "string" || daConta?.[0]?.kind === "pagar" || daConta?.[0]?.kind === "valorDaConta" ? daConta : gastoOuConta(intents, cur0, text, today, pediuAsContas([...doc.conversa].reverse().find((m) => m.de === "banqueiro")?.texto));
     if (typeof r === "string") {
       await registrar(r);
       // "sim" para a pergunta que o app acabou de fazer
