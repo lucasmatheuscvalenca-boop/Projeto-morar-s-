@@ -44,13 +44,15 @@ const COMUNS: Comum[] = [
   { re: /^(?:(?:contas |gastos |custos |despesas )?fix[oa]s?|contas do mes|todo mes)$/, cats: ["Casa", "Contas e assinaturas"], fixas: true, ex: "aluguel, luz, internet" },
   { re: /^(?:(?:contas |gastos |custos |despesas )?variave(?:l|is)|restos?|outros|outras coisas|outros gastos|demais|restantes?|(?:o )?que (?:sobr|rest|falt|fic)(?:a|ar|ou)|sobras?|(?:meus )?gastos|despesas|compras do dia a dia|dia a dia|gastos do dia a dia|gastos pessoais)$/, resto: true },
   { re: /^(?:essencia(?:l|is)|necessidades?|necessari[oa]s?|obrigatori[oa]s?|obrigac(?:ao|oes)|precis[ao]|o que preciso)$/, cats: ["Casa", "Mercado", "Saúde", "Contas e assinaturas", "Transporte", "Educação"] },
-  { re: /^(?:vontades?|desejos?|besteiras?|superfluos?|quero|querer|bobagens?|bobagem|futeis|o que quero)$/, ex: "lazer, compras, delivery", cats: ["Lazer", "Compras", "Alimentação", "Viagem", "Cuidados pessoais"] },
+  { re: /^(?:vontades?|desejos?|besteiras?|bobeiras?|superfluos?|quero|querer|bobagens?|bobagem|futeis|o que quero)$/, ex: "lazer, compras, delivery", cats: ["Lazer", "Compras", "Alimentação", "Viagem", "Cuidados pessoais"] },
   { re: /^(?:lazer|diversao|passeios?)$/, termos: ["cinema", "bar", "show"] },
   { re: /^(?:roupas?)$/, termos: ["roupa", "roupas", "sapato", "tênis", "camisa", "calça"] },
   { re: /^(?:remedios?|farmacias?)$/, termos: ["remédio", "remédios", "farmácia", "drogaria"] },
   { re: /^assinaturas?$/, cats: ["Contas e assinaturas"] },
   { re: /^(?:trabalho|servico|empresa|loja|negocio|firma|escritorio|consultorio|salao|casamento|viagem|viagens|faculdade|estudos?|familia|pessoal|pessoais|futuro|reserva|investimentos?|dividas?|saude|transporte|mercado|igreja|esportes?|sitio|ajuda|estetica|beleza)$/ },
 ];
+/** "o resto", "todo o resto", "o que sobrar", "tudo que não couber nos outros", dito como o que entra num grupo. */
+const E_O_RESTO = /^(?:(?:e|com|tudo|tod[oa]s?) )*(?:(?:(?:os?|as?) )?(?:resto(?: todo| tudo| d[aoe]s? (?:coisas|gastos|dinheiro))?|restantes?|demais(?: coisas| gastos)?|outros(?: gastos)?|outras coisas)|(?:o )?que (?:(?:sobr|rest|falt)(?:a|ar|ou|e)|nao (?:couber|cabe|entrar?|for|estiver)\b.*))$/;
 /** Quem ou o que é da pessoa: "o carro é da minha filha" conta de quem é, e não como ela separa. */
 const COISA = /^(?:carros?|motos?|casa|apartamento|terreno|sitio|trabalho|servico|loja|empresa|firma|negocio|salao|escritorio|filh[oa]s?|crianc?as?|bebe|cachorr[oa]s?|gat[oa]s?|casamento|celular|notebook|bicicleta)$/;
 /** Juízo sobre o gasto ("mercado é essencial"), ou quem paga ("é da empresa"): sozinho, não é um grupo novo. */
@@ -319,8 +321,33 @@ function nomeDoGanho(t: string): string {
   return capitalize(t.trim());
 }
 
+/** "…, e o resto é bobeira minha", no fim da frase: o começo e o nome do grupo que fica com o resto. */
+function oRestoNoFim(texto: string): { antes: string; grupo: string } | null {
+  const o = limpa(texto).replace(/\s+/g, " ").replace(/[.!]+$/, ""), f = fold(o);
+  if (f.length !== o.length || f.length > 400 || /[?\d]/.test(f)) return null;
+  const m = f.match(/^(.*?)[\s,;.]*(?:\b(?:e|mas|ai) )?\b(?:(?:tudo|todo) )?o (?:resto(?: todo| tudo)?|restante|que (?:sobr|rest)(?:a|ar|ou)) (?:e|eh|fica|vai|entra|vira)(?: (?:como|em|n[ao]|pr[ao]|para(?: [oa])?|sendo|tudo|so|minha|meu|minhas|meus))* ([a-z]{3,}(?: d[aeo] [a-z]{3,}| [a-z]{3,})?)$/);
+  if (!m) return null;
+  const grupo = m[2].replace(/ (?:minhas?|meus?|mesmo|ne|ta|entendeu)$/, "");
+  return NAO_E_NOME.test(grupo) || JEITO_DE_PAGAR.test(grupo) ? null : { antes: o.slice(0, m[1].length).trim(), grupo: o.slice(f.lastIndexOf(m[2]), f.lastIndexOf(m[2]) + grupo.length).toLowerCase() };
+}
+/** "separo assim: casa, carro e o resto é bobeira": a divisão de antes, mais o grupo que recebe tudo que não couber nela. */
+function lerComOResto(texto: string, sabe: SabeParaSeparar, solto: boolean): PedidoSeparar | null {
+  const r = oRestoNoFim(texto);
+  if (!r) return null;
+  const doResto = { nome: nomeDoGrupo(r.grupo), itens: ["o resto"] };
+  // "o resto é bobeira", sozinho: só de quem já separa, e com um nome que é de grupo ("o resto é história" não é)
+  if (!r.antes) return sabe.separa?.grupos.length && grupoConhecido(r.grupo, sabe) ? { tipo: "separar", grupos: [doResto], ganhos: [] } : null;
+  // "separo em casa e o resto é lazer": a divisão são os dois
+  const p = lerSeparacao(r.antes, sabe, solto) ?? lerSeparacao(`${r.antes} e o resto`, sabe, solto);
+  if (p?.tipo !== "separar" || !p.grupos.length || p.duvida) return null;
+  const outros = p.grupos.filter((g) => !comumDe(g.nome)?.resto && fold(g.nome) !== fold(doResto.nome));
+  return outros.length ? { ...p, grupos: [...outros, doResto] } : null;
+}
+
 /** A explicação da pessoa, ou null (é outra coisa, ou quem lê melhor decide). */
 export function lerSeparacao(texto: string, sabe: SabeParaSeparar = {}, solto = false): PedidoSeparar | null {
+  const comResto = lerComOResto(texto ?? "", sabe, solto);
+  if (comResto) return comResto;
   let o = limpa(texto ?? "").replace(/[.!]+$/, "");
   if (!o || o.length > 400) return null;
   if (fold(o).length !== o.length) o = fold(o);
@@ -378,7 +405,7 @@ export function lerSeparacao(texto: string, sabe: SabeParaSeparar = {}, solto = 
   const m = fold(marcada), mo = marcada.length === m.length ? marcada : m;
 
   // "separo em casa, carro e filha", "divide meus gastos em casa e trabalho", "eu organizo assim: …"
-  const decl = m.match(/^(?:(?:eu|quero|queria|gosto de|gostaria de|prefiro|vou|pode|da pra|preciso|me ajuda a|a gente|la em casa|costumo)\s+)*(?:separ|divid|organiz|classific|agrup)[a-z]*\s+(?:(?:tudo|as|os|meus?|minhas?|o|a|tod[oa]s|contas|gastos|despesas|compras|dinheiro|orcamento|financas|coisas|elas|eles|isso|do mes|aqui)\s+)*?(em|por|assim|desse jeito|deste jeito|dessa forma|entre|o que)(?=[\s:])\s*:?\s*(?:(?:duas|dois|tres|quatro|cinco|seis|varias|varios)\s*(?:partes|grupos|categorias|blocos|montes|coisas)\s*:?\s*)?(.+)$/);
+  const decl = m.match(/^(?:(?:eu|quero|queria|gosto de|gostaria de|prefiro|vou|pode|da pra|preciso|me ajuda a|a gente|la em casa|costumo)\s+)*(?:separ|divid|organiz|classific|agrup)[a-z]*\s+(?:(?:tudo|as|os|meus?|minhas?|o|a|tod[oa]s|contas|gastos|despesas|compras|dinheiro|orcamento|financas|coisas|elas|eles|isso|do mes|aqui)\s+)*?(em|por|assim|desse jeito|deste jeito|dessa forma|entre|o que)(?=[\s:])\s*(?:(?:oh?|olha)\s*(?=:))?:?\s*(?:(?:duas|dois|tres|quatro|cinco|seis|varias|varios)\s*(?:partes|grupos|categorias|blocos|montes|coisas)\s*:?\s*)?(.+)$/);
   if (decl) {
     const resto = decl[2].trim(), de = m.length - decl[2].length, ro = mo.slice(de).trim();
     // "o que é meu do que é da loja"
@@ -572,6 +599,8 @@ export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string,
     regras = [...regras.filter((x) => x !== ja), r];
   };
   const grupos: { nome: string; itens: string[] }[] = [];
+  /** o grupo que ela disse que fica com o resto */
+  let comOResto = "";
   for (const g of p.grupos.slice(0, MAX_GRUPOS)) {
     let nome = grupoQueExiste(g.nome, { proprias }, p.declarou, p.criou);
     if (!nome) {
@@ -580,7 +609,9 @@ export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string,
       if (!nome || fold(nome) === "outros") continue;
       if (!E_GUARDAR.test(fold(nome))) proprias.push(nome);
     }
-    grupos.push({ nome, itens: g.itens });
+    const itens = g.itens.filter((i) => !E_O_RESTO.test(fold(i).trim()));
+    if (itens.length < g.itens.length && !E_GUARDAR.test(fold(nome))) comOResto = nome;
+    grupos.push({ nome, itens });
   }
   for (const g of grupos) {
     if (E_GUARDAR.test(fold(g.nome))) continue;
@@ -596,8 +627,12 @@ export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string,
     if (p.declarou && !g.itens.length) for (const c of comum?.cats ?? []) if (c !== g.nome && !grupos.some((x) => x.nome === c)) poe({ termo: c, categoria: g.nome, tudo: true, auto: true });
   }
   // "o resto", "variáveis": tudo que nenhum outro grupo pegou
-  const resto = p.declarou ? grupos.find((g) => !g.itens.length && comumDe(g.nome)?.resto) : undefined;
-  if (resto) for (const c of categoriasDoApp()) if (c !== "Fatura do cartão" && c !== resto.nome && !grupos.some((x) => x.nome === c) && !regras.some((r) => r.tudo && r.termo === c)) poe({ termo: c, categoria: resto.nome, tudo: true, auto: true });
+  const resto = grupos.find((g) => g.nome === comOResto) ?? (p.declarou ? grupos.find((g) => !g.itens.length && comumDe(g.nome)?.resto) : undefined);
+  // só um grupo fica com o resto: o de antes devolve o que tinha recebido por isso
+  const eraDoResto = comOResto ? regras.find((r) => r.tudo && r.auto && r.termo === "Outros" && r.categoria !== comOResto)?.categoria : undefined;
+  if (eraDoResto) regras = regras.filter((r) => !(r.tudo && r.auto && r.categoria === eraDoResto));
+  const jaSao = p.declarou ? [] : d.separa?.grupos ?? [];
+  if (resto) for (const c of categoriasDoApp()) if (c !== "Fatura do cartão" && c !== resto.nome && !grupos.some((x) => x.nome === c) && !jaSao.includes(c) && !regras.some((r) => r.tudo && r.termo === c)) poe({ termo: c, categoria: resto.nome, tudo: true, auto: true });
   // a pessoa pode ter dito "casa" e "essencial": a categoria que virou grupo não vai inteira para outro
   if (p.declarou) regras = regras.filter((r) => !(r.tudo && r.auto && grupos.some((g) => g.nome === r.termo)));
   d.regrasCategoria = regras.slice(-MAX_REGRAS);
@@ -649,7 +684,7 @@ function linhaDoGrupo(d: DadosSeparar, nome: string, itens: string[], mes: strin
   const ditos = (d.regrasCategoria ?? []).filter((r) => r.categoria === nome && !r.auto && !r.nome).map((r) => r.termo);
   for (const i of [...itens, ...ditos]) if (!l.some((x) => fold(x).includes(fold(i)))) l.push(doApp(i) ?? capitalize(i));
   const comum = comumDe(nome), ex = comum?.ex;
-  if (!l.length && comum?.resto) return `• *${nome}*: o que não couber nos outros`;
+  if (!l.length && (comum?.resto || (d.regrasCategoria ?? []).some((r) => r.tudo && r.termo === "Outros" && r.categoria === nome))) return `• *${nome}*: o que não couber nos outros`;
   return `• *${nome}*: ${l.length ? junta(l.length > 5 ? [...l.slice(0, 4), `mais ${l.length - 4}`] : l) : ex ? `${ex}, quando aparecer` : "o que você me disser que é"}`;
 }
 
@@ -727,7 +762,10 @@ export function esperaASeparacao(d: { esperando?: { separa?: true; em: string };
 /** "casa, carro e filha" → "separo em casa, carro e filha" (só quando ela responde à pergunta). */
 export function comoDivisao(texto: string): string {
   const t = texto.trim().replace(/[.!]+$/, ""), f = fold(t);
-  if (/\d|\?/.test(f) || /\b(?:separ|divid|organiz)/.test(f) || / (?:é|são|eh) /i.test(` ${t} `)) return texto;
+  if (/\d|\?/.test(f) || /\b(?:separ|divid|organiz)/.test(f)) return texto;
+  // "casa, carro e o resto é bobeira": o "é" é só do resto
+  const r = oRestoNoFim(t);
+  if (/ (?:é|são|eh) /i.test(` ${r ? r.antes : t} `) || (r && !r.antes)) return texto;
   // "casa carro filha", num áudio: só com tudo sendo grupo que existe
   if (!/,|\se\s/.test(f) && (semVirgula([f.replace(/^(?:em|por|entre)\s+/, "")], {}, false)?.length ?? 0) < 2) return texto;
   return `separo em ${t.replace(/^(?:em|por|entre)\s+/i, "")}`;

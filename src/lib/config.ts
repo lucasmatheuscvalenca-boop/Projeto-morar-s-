@@ -75,7 +75,7 @@ export interface AiState {
 
 /**
  * Teto do Claude por pessoa, por mês, quando o administrador não escolheu outro (US$). Ele lê todas as mensagens, e não só
- * as difíceis: US$ 5 são umas 200 conversas no mês. O limite geral do app (US$ 50) não muda.
+ * as difíceis: US$ 5 são de 100 a 160 conversas no mês. O limite geral do app (US$ 50) não muda.
  */
 export const TETO_PESSOA_PADRAO = 5;
 /**
@@ -89,7 +89,13 @@ const CHEGOU_AGORA = 45;
 
 /** O modelo que responde as mensagens quando o principal falha ou quando a pessoa passou do teto do mês. */
 export const MODELO_LEVE = "claude-haiku-5-5";
-const FOLGA_DO_LEVE = 1.25;
+export const FOLGA_DO_LEVE = 1.25;
+
+/**
+ * O atendimento do Instagram responde a desconhecidos: tem o teto dele por mês (US$), somando todos, que não sobe junto
+ * com o de cada pessoa.
+ */
+export const TETO_DO_INSTAGRAM = 1.25;
 
 export const tetoPorPessoa = (d: Doc): number => (typeof d.ai.tetoPessoaUsd === "number" && d.ai.tetoPessoaUsd >= 0 ? d.ai.tetoPessoaUsd : TETO_PESSOA_PADRAO);
 /** Quanto a pessoa já usou do Claude no mês (lido do documento do administrador). */
@@ -97,20 +103,34 @@ export const usoDaPessoa = (d: Doc, id: string, today = todayISO()): number => d
 /** A parte disso que foi com fotos, PDFs e extratos. */
 export const usoEmAnexos = (d: Doc, id: string, today = todayISO()): number => d.aiUsage.anexosPorPessoa?.[monthKeyOf(today)]?.[id] ?? 0;
 
+/** Quem está usando o Claude, quando não é quem administra. */
+export interface QuemUsa {
+  id: string;
+  anexo?: boolean;
+  /** o dia em que a pessoa começou no app */
+  chegouEm?: string | null;
+  /** um teto próprio, sem a folga do modelo leve (o atendimento do Instagram) */
+  teto?: number;
+}
+/** O teto do mês e quanto dele já foi. São duas contas: conversar muito não impede de mandar um extrato, e o extrato não tira as mensagens. */
+export function contaDoTeto(d: Doc, today: string, p: QuemUsa): { teto: number; usado: number } {
+  const emAnexos = usoEmAnexos(d, p.id, today);
+  if (!p.anexo) return { teto: p.teto ?? tetoPorPessoa(d), usado: usoDaPessoa(d, p.id, today) - emAnexos };
+  const chegouAgora = p.chegouEm && Date.parse(today) - Date.parse(p.chegouEm) <= CHEGOU_AGORA * 86_400_000;
+  return { teto: p.teto ?? tetoPorPessoa(d) * (chegouAgora ? FOLGA_DE_QUEM_CHEGA : FOLGA_DO_ANEXO), usado: emAnexos };
+}
+
 /**
  * "pessoa" é quem está mandando a mensagem, quando não é o administrador: ela tem um teto por mês.
  * Passou do teto, o app segue respondendo com o leitor próprio, sem avisar nada.
  */
-export function aiState(d: Doc, today = todayISO(), pessoa?: { id: string; anexo?: boolean; /** o dia em que a pessoa começou no app */ chegouEm?: string | null }): AiState {
+export function aiState(d: Doc, today = todayISO(), pessoa?: QuemUsa): AiState {
   const key = process.env.ANTHROPIC_API_KEY || decrypt(d.secrets.anthropic);
   const gasto = d.ai.periodo === "mensal" ? d.aiUsage.byMonth[monthKeyOf(today)] ?? 0 : d.aiUsage.totalUsd;
-  const teto = tetoPorPessoa(d) * (!pessoa?.anexo ? 1 : pessoa.chegouEm && Date.parse(today) - Date.parse(pessoa.chegouEm) <= CHEGOU_AGORA * 86_400_000 ? FOLGA_DE_QUEM_CHEGA : FOLGA_DO_ANEXO);
-  // duas contas separadas: conversar muito não impede de mandar um extrato, e o extrato não tira as mensagens
-  const emAnexos = pessoa ? usoEmAnexos(d, pessoa.id, today) : 0;
-  const usado = !pessoa ? 0 : pessoa.anexo ? emAnexos : usoDaPessoa(d, pessoa.id, today) - emAnexos;
+  const { teto, usado } = pessoa ? contaDoTeto(d, today, pessoa) : { teto: 0, usado: 0 };
   // passou do teto numa mensagem: quem responde é o modelo leve (dezenas de vezes mais barato), até um quarto a mais. Assim
   // ninguém volta a ser mal entendido no fim do mês, e o gasto continua com limite
-  const leve = Boolean(pessoa) && !pessoa?.anexo && teto > 0 && usado >= teto && usado < teto * FOLGA_DO_LEVE;
+  const leve = Boolean(pessoa) && !pessoa?.anexo && pessoa?.teto == null && teto > 0 && usado >= teto && usado < teto * FOLGA_DO_LEVE;
   const noTeto = Boolean(pessoa) && teto > 0 && usado >= teto && !leve;
   const motivo = !key ? "sem chave" : gasto >= d.ai.limitUsd ? "limite atingido" : noTeto ? "teto da pessoa" : null;
   return { key, ...(leve ? { leve } : {}), model: leve ? MODELO_LEVE : process.env.ANTHROPIC_MODEL || d.ai.model, limit: d.ai.limitUsd, gasto, periodo: d.ai.periodo, ligado: !motivo, motivo };

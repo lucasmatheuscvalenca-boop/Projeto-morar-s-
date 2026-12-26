@@ -4,11 +4,11 @@ import { art, minusc } from "./coordenador";
 import type { CompraPerguntada } from "./coordenadorPedido";
 import { money } from "./money";
 import type { Doc } from "./store";
-import { cortar, fold, semInternetes } from "./text";
+import { cortar, fold, semInternetes, tokens } from "./text";
 
 export type Desistencia = "nao" | "caro" | "pensando";
 
-const COMECO = String.raw`(?:(?:nao|ah|oi|opa|entao|ok|ta|bom|olha|mas|e|eu|pois|no fim|no final|na verdade|por enquanto|hoje|acho que|resolvi que|pensei melhor|mudei de ideia|deixa pra la|ainda)[ ,.]+)*?`;
+const COMECO = String.raw`(?:(?:nao|ah|oi|opa|entao|ok|blz|beleza|ta|bom|olha|mas|e|eu|pois|no fim|no final|na verdade|por enquanto|hoje|acho que|resolvi que|pensei melhor|mudei de ideia|deixa pra la|ainda)[ ,.]+)*?`;
 const FEITO = String.raw`(?:comprei|levei|peguei|parcelei|fechei)`;
 const FAZER = String.raw`(?:comprar|levar|pegar|parcelar|fechar)`;
 const NAO: RegExp[] = [
@@ -22,6 +22,8 @@ const NAO: RegExp[] = [
 ];
 /** Só valem se o assunto da conversa ainda é a compra: sozinhas, podem ser de outra coisa. */
 const CARO: RegExp[] = [new RegExp(String.raw`^${COMECO}(?:nao ${FEITO}[ ,]+)?(?:porque )?(?:achei|ta|esta|tava|estava|ficou|e|era|saiu)(?: muito| bem| meio)? car[oa](?: demais)?(?:[ ,]+(?:e )?(?:por isso |ai |entao )?(?:eu )?nao ${FEITO})?(?<resto>.*)$`)];
+/** "vou deixar pra lá", "deixa pra lá": com a compra no assunto, é dela que a pessoa desistiu. */
+const DEIXOU: RegExp[] = [new RegExp(String.raw`^${COMECO}(?:(?:vou|melhor|prefiro) )?(?:(?:deixar?|largar?)(?: (?:isso|essa|esse|ele|ela))? (?:(?:pra|para) la|de lado|quieto)|esquecer?(?: (?:isso|disso|essa|esse|ele|ela))?)(?<resto>.*)$`)];
 const PENSANDO: RegExp[] = [
   new RegExp(String.raw`^${COMECO}(?:nao ${FEITO} ainda|ainda nao ${FEITO}|ainda nao (?:decidi|sei)|nao (?:decidi|sei) ainda|nao decidi)(?<resto>.*)$`),
   new RegExp(String.raw`^${COMECO}(?:vou|quero|preciso|estou|to|tou) (?:pensar|pensando|esperar|esperando|ver|segurar|deixar)(?: (?:mais )?(?:um pouco|melhor|mais|com calma|ainda|direito))?(?<resto>.*)$`),
@@ -50,6 +52,7 @@ export function desistiuDaCompra(texto: string, nome = "", noAssunto = false): D
   });
   if (/\bainda\b/.test(f) || !casa(NAO)) {
     if (noAssunto && casa(CARO)) return "caro";
+    if (noAssunto && casa(DEIXOU)) return "nao";
     // "ainda não comprei" vale sozinho; "vou esperar" só com o assunto aberto
     if (casa(PENSANDO.slice(0, 1)) && (noAssunto || new RegExp(FEITO).test(f))) return "pensando";
     return noAssunto && casa(PENSANDO) ? "pensando" : casa(NAO) ? "nao" : null;
@@ -70,6 +73,14 @@ export function nomeDoUltimo(doc: Pick<Doc, "actions"> & Partial<Pick<Doc, "bill
 export const nomesRecentes = (doc: Partial<Pick<Doc, "bills">>) => (doc.bills ?? []).filter((b) => (b.pago || b.noCartao) && Date.now() - Date.parse(b.createdAt) < 2 * 3600_000).map((b) => b.conta).join(" ");
 /** Quantas palavras do nome a frase diz. */
 const citaONome = (texto: string, nome: string) => { const t = new Set(fold(texto).split(/[^a-z0-9]+/)); return fold(nome).split(/[^a-z0-9]+/).filter((p) => p.length > 2 && t.has(p)).length; };
+
+/** "levei a TV por 850", depois de perguntar da TV de 900: o gasto anotado é a compra de que falavam. */
+export function eACompraFalada(gasto: { descricao: string; valor: number }, u: CompraPerguntada): boolean {
+  const coisa = tokens(u.descricao ?? "")[0], dita = tokens(gasto.descricao);
+  if (!coisa) return Math.abs(gasto.valor - u.preco) < 0.01 || (u.vista != null && Math.abs(gasto.valor - u.vista) < 0.01);
+  // "capa do celular 40" não é o celular de 1.500
+  return dita.includes(coisa) && gasto.valor > u.preco * (dita[0] === coisa ? 0.4 : 0.6);
+}
 
 const emReais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
 

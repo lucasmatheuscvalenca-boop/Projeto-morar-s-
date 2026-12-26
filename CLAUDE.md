@@ -27,7 +27,7 @@ Ele já pediu várias vezes e o escopo é sempre o mesmo. Não precisa perguntar
    - mudanças da Meta, da Apple (PWA) e da Vercel que nos afetam;
    - padrões de design que valem trazer.
 4. **Comparar com a auditoria anterior**: o que mudou e o que ficou pendente. As anteriores estão publicadas como páginas ("Auditoria e próximos passos", 3/12).
-5. **Agir**: o que for erro confirmado, corrigir, testar e publicar (o Lucas autorizou de antemão publicar correções e melhorias). O que for decisão de produto ou custo vai para um painel de decisão: uma página com o que mudar e por quê.
+5. **Agir**: o que for erro confirmado, corrigir, testar e publicar (o Lucas autorizou de antemão publicar correções e melhorias; o que muda o visual ele vê antes). O que for decisão de produto ou custo vai para um painel de decisão: uma página com o que mudar e por quê.
 6. **Entregar** em português simples e visual, sem jargão.
 
 ## Quando o Lucas pedir uma "auditoria mecânica"
@@ -63,6 +63,7 @@ O slogan aprovado em 24/12 é **"Antes de gastar, uma vírgula."**. Com a logo n
 
 ## Regras fixas
 
+- **Visual, só depois do ok do Lucas** (26/12). Post, vídeo, story, site e tela do app: primeiro a imagem, com duas ou três opções e o porquê em uma linha. Ele escolhe, e aí vai para o ar. Correção de defeito que devolve a tela ao que ele já aprovou não precisa.
 - Só dados fictícios em telas, testes, vídeos e páginas. Nunca ler dados reais nem de produção.
 - Nunca colocar telefones pessoais nem e-mail no repositório ou em serviços externos. Nunca imprimir segredos.
 - Mensagem real no WhatsApp: confirmar com o Lucas antes de mandar.
@@ -84,19 +85,24 @@ Para abrir as telas sem tocar na produção:
 - Entrar como quem administra: deixar o usuário vazio, senha `teste123`. Pessoas de mentira (bruno, carla, diego, elisa, fabio, gabi, heitor, nina): senha `senha-teste-123`.
 - Parar: `kill $(cat /tmp/mb-teste/pid)`. Não rodar o build com ele no ar.
 
-## Os três agentes do projeto
+## O escritório (os agentes)
 
-Pedidos pelo Lucas em 26/12. Ficam em `.claude/agents/` e trabalham em toda mudança do app, nesta ordem:
+Pedido pelo Lucas em 26/12: **sempre** usar os agentes para implementar, trabalhando ao mesmo tempo. Quem é quem e o caminho de cada pedido: `docs/escritorio.md`. Os arquivos ficam em `.claude/agents/`.
 
-1. **Testador**: conversa com o app como clientes inventados, refaz as contas e devolve as falhas reproduzidas. Usa `scripts/teste-conversa/`.
-2. **Construtor**: cria ou melhora um agente quando falta quem cuide de alguma coisa.
-3. **Coordenador**: confere item por item o que o Lucas pediu, com prova, e diz se pode publicar.
-
-Eles rodam dentro da conversa em que o Lucas pede, sem custo novo. Mudança pequena (um texto, uma cor) não precisa dos três.
+- Cinco equipes: **Operação** (9), **Mídia** (7), **Site e App** (5), **Comercial** (3) e **Cuidado com o cliente** (3). Cada uma tem um coordenador. Acima deles, o **CEO**. Ao lado, o **Juiz** e o **Construtor**.
+- A conversa principal lê o pedido, escolhe as equipes e escreve o briefing com as palavras dele. Várias equipes ao mesmo tempo quando dá.
+- Mesmo com uma equipe só: coordenador revisa, os cinco coordenadores se reúnem (o que muda na minha área?), CEO e Juiz conferem. Só então publica. Numa troca de palavra, cada passo é uma linha.
+- Eles são imparciais: elogio e crítica com prova.
+- Rodam dentro da conversa, sem custo novo, mas gastam o plano do Lucas mais rápido. Chame quem o pedido precisa.
+- Nesta conversa um agente recém-criado pode não aparecer pelo nome: use um agente comum e mande ler o arquivo dele.
 
 ## O banqueiro que conversa (WhatsApp e app)
 
-- Quem lê é o Claude, pela chave do próprio app, dentro do teto de cada pessoa. Se ele falhar ou o teto acabar, o modelo leve responde; se os dois falharem, o app responde sozinho. A assinatura do Claude não pode atender os clientes (regra da Anthropic).
+- **Ele é o primeiro a ler, sempre** (pedido do Lucas em 26/12: "não só porque ele é programado, mas ele é real"). Toda mensagem escrita ou falada vai primeiro para o Claude, pela chave do próprio app. O app só responde sozinho a: toque em botão, resposta exata ao que ele perguntou, senha, boleto, chave Pix e anotação seca de coisa conhecida ("uber 25").
+- O Claude entende e conversa; o app confere, calcula e grava. Quando o pedido é algo que o app já faz, ele escolhe uma frase de `src/lib/comandos.ts` e o app executa. Função nova da conversa: pôr a frase nessa lista.
+- Teto de US$ 5 por pessoa por mês, dentro do limite geral de US$ 50 (documentos têm conta à parte). Se o Claude falhar ou o teto acabar, o modelo leve responde; se os dois falharem, a leitura do próprio app assume. A assinatura do Claude não pode atender os clientes (regra da Anthropic).
+- Uma mensagem de cada vez por pessoa (`naVez`, em `src/lib/fila.ts`), para duas mensagens seguidas não se atropelarem.
+- Para as pessoas, quem conversa é o Meu Banqueiro. Nunca dizer que é o Claude (isso é só do Lucas).
 - Todo número da resposta é conferido com os dados da pessoa (`src/lib/quadro.ts`). Número que não bate, a resposta não sai.
 - O que a pessoa conta sobre como recebe fica em `fontes`; o resto, em `sobre`. Ela vê com "o que você sabe de mim?" e apaga com "esquece…".
 - Ele puxa conversa no máximo uma vez por dia, das 10h às 20h, e não insiste se a pessoa não responder. "Para de me perguntar" desliga.

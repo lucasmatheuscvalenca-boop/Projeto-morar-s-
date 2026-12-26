@@ -29,7 +29,7 @@ export function rendaIrregular(d: Doc, fixo: number): boolean {
 }
 
 /** Os próximos 12 meses do plano: o livre (já sem o que guardar), o que guardar, a renda, as parcelas e a conta grande. */
-export function mesesDoPlano(d: Doc, ds: Dataset, c: Computed, hoje: string): { meses: (MesDoPlano & { guardar: number; varia: number })[]; irregular: boolean; contasDoMes: number } {
+export function mesesDoPlano(d: Doc, ds: Dataset, c: Computed, hoje: string): { meses: (MesDoPlano & { guardar: number; certo?: { renda: number; guardar: number; sobra: number } })[]; irregular: boolean; contasDoMes: number } {
   const plano = computePlano(ds, c, [], 12);
   const irregular = rendaIrregular(d, plano.fixo);
   const meses = plano.meses.map((m) => {
@@ -49,7 +49,10 @@ export function mesesDoPlano(d: Doc, ds: Dataset, c: Computed, hoje: string): { 
     const grande = [...avulsas, ...anuais].sort((a, b) => b.valor - a.valor)[0];
     const motivo = grande && grande.valor >= Math.max(200, 0.08 * renda) ? grande.nome : undefined;
     // "jan", "fev": só o mês (os 12 meses do plano nunca repetem o nome)
-    return { key: m.key, rotulo: monthShort(m.key).slice(0, 3).toLowerCase(), folga: r2(folga), renda: r2(renda), guardar: r2(guardar), varia, parcelas, ...(motivo ? { motivo } : {}) };
+    // o mesmo mês só com o ganho certo: sem a comissão, também não há a parte dela para guardar. Quem não tem ganho certo
+    // nenhum vive do que varia: aí não há o que comparar
+    const certo = m.entraFixo > 0.004 && renda - m.entraFixo > 0.004 ? { certo: { renda: m.entraFixo, guardar: m.guardarFixo, sobra: m.sobraFixo } } : {};
+    return { key: m.key, rotulo: monthShort(m.key).slice(0, 3).toLowerCase(), folga: r2(folga), renda: r2(renda), guardar: r2(guardar), ...certo, parcelas, ...(motivo ? { motivo } : {}) };
   });
   return { meses, irregular, contasDoMes: r2(Math.max(0, plano.meses[0]?.contas ?? 0)) };
 }
@@ -63,7 +66,7 @@ export function pagouJurosRecentes(ds: Dataset, atual: string): boolean {
 export function contextoDoConsultor(d: Doc, ds: Dataset, c: Computed, hoje: string, descricao: string, taxas?: { cdi: number; em: string } | null): Contexto {
   const atual = monthKeyOf(hoje);
   const { meses: comGuardar, irregular, contasDoMes } = mesesDoPlano(d, ds, c, hoje);
-  const meses: MesDoPlano[] = comGuardar.map(({ guardar: _g, varia: _v, ...m }) => m);
+  const meses: MesDoPlano[] = comGuardar.map(({ guardar: _g, certo: _c, ...m }) => m);
   const cur = c.overview.atual ?? c.months.find((m) => m.key === atual);
   const livreHoje = cur ? Math.max(0, livreDoMes(cur).livre) : 0;
   const jurosRecentes = pagouJurosRecentes(ds, atual);

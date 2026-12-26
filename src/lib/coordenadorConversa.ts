@@ -15,6 +15,7 @@ import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, pars
 import { apertoDoMes, projecaoSaldo } from "./projecao";
 import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { faturaDaCompra, listaCartoes, type Computed, type Dataset, type MonthView } from "./finance";
+import { rendaDasFontes } from "./fontes";
 import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
 import { getComputed, ops } from "./repo";
@@ -54,10 +55,10 @@ function primeiraFatura(d: Doc, hoje: string): AgendaCoord["fatura"] {
   return { cartao: k.nome, vence: isoDate(v.y, v.m, Math.min(daysInMonth(v.y, v.m), k.vencimento)) };
 }
 
-/** O dinheiro com data dos próximos 4 meses. Null quando a lista não conta quase tudo o que a pessoa ganha (sem datas, erraria). */
+/** O dinheiro com data: o conselho olha 4 meses, e a lista vai até 8. Null quando a lista não conta quase tudo o que a pessoa ganha (sem datas, erraria). */
 function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: string, rendaDoMesQueVem: number): AgendaCoord | null {
   const atual = monthKeyOf(hoje);
-  const movimentos = proximosMovimentos(d, ds, c, hoje, 4);
+  const movimentos = proximosMovimentos(d, ds, c, hoje, 8);
   const vem = addMonths(atual, 1);
   const entraNoQueVem = movimentos.filter((m) => m.valor > 0 && m.data.startsWith(vem)).reduce((a, m) => a + m.valor, 0);
   if (entraNoQueVem <= 0.004 || entraNoQueVem < rendaDoMesQueVem * 0.85) return null;
@@ -65,7 +66,7 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
   const doMes = movimentos.filter((m) => m.data.startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
   const peloMes = r2(livreDoMes(cur).livre - doMes);
   const banco = projecaoSaldo(c, cur, d, hoje)?.base ?? null;
-  return { hoje, base: banco == null ? peloMes : Math.min(banco, peloMes), movimentos, ate: monthLast(addMonths(atual, 3)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
+  return { hoje, base: banco == null ? peloMes : Math.min(banco, peloMes), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
 }
 
 export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: string, cdi: number | null = null): ContextoCoord {
@@ -80,7 +81,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     .filter((p) => p.restantes > 0);
   return {
     atual,
-    meses: meses.map((m) => ({ key: m.key, rotulo: m.rotulo, renda: m.renda, guardar: m.guardar, sobra: m.folga, parcelas: m.parcelas, ...(m.varia > 0.004 ? { varia: m.varia } : {}), ...(m.motivo ? { motivo: m.motivo } : {}) })),
+    meses: meses.map((m) => ({ key: m.key, rotulo: m.rotulo, renda: m.renda, guardar: m.guardar, sobra: m.folga, parcelas: m.parcelas, ...(m.certo ? { certo: m.certo } : {}), ...(m.motivo ? { motivo: m.motivo } : {}) })),
     livreHoje: cur ? livreDoMes(cur).livre : 0,
     guardarHoje: cur && !cur.comeco ? r2(Math.max(0, cur.guardadoPrevisto - (cur.guardado ?? 0))) : 0,
     rendaAtual: meses[0]?.renda ?? 0,
@@ -97,7 +98,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     jurosRecentes: pagouJurosRecentes(ds, atual),
     rendaIrregular: irregular,
     semContas: !ds.recurring.some((r) => !(r.fim && r.fim < atual)) && !ds.bills.some((b) => b.tipo === "Fixa"),
-    fonteQueVaria: (d.fontes ?? []).find((f) => !f.meses?.length)?.nome,
+    queVariam: (d.fontes ?? []).filter((f) => !f.meses?.length && meses.some((m) => rendaDasFontes([f], d, m.key, hoje) > 0.004)).map((f) => f.nome),
     agenda: cur ? agendaDaPessoa(d, ds, c, cur, hoje, meses[0]?.renda ?? 0) : null,
   };
 }

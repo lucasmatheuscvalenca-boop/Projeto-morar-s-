@@ -354,7 +354,7 @@ export interface Doc {
   secrets: Record<string, string>;
   whatsapp: WhatsappConfig;
   ai: AiConfig;
-  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[]; /** uso de cada pessoa, por mês (AAAA-MM -> id -> US$); guarda os 3 últimos meses */ porPessoa?: Record<string, Record<string, number>>; /** a parte disso que foi com fotos, PDFs e extratos (conta à parte no teto) */ anexosPorPessoa?: Record<string, Record<string, number>>; /** as últimas leituras de documento: só tempo e quantidades, sem dizer de quem */ leituras?: import("./revisor").RegistroLeitura[] };
+  aiUsage: { totalUsd: number; byMonth: Record<string, number>; calls: number; lastAt?: string; avisos: string[]; /** uso de cada pessoa, por mês (AAAA-MM -> id -> US$); guarda os 3 últimos meses */ porPessoa?: Record<string, Record<string, number>>; /** a parte disso que foi com fotos, PDFs e extratos (conta à parte no teto) */ anexosPorPessoa?: Record<string, Record<string, number>>; /** as últimas leituras de documento: só tempo e quantidades, sem dizer de quem */ leituras?: import("./revisor").RegistroLeitura[]; /** o que está reservado para leituras que ainda não acabaram (gasto.ts); vence sozinho */ reservas?: { id: string; quem: string; usd: number; /** até quando vale (milissegundos) */ ate: number; doc?: true }[] };
   theme?: string;
   /** Metas do Plano (ex.: morar só). */
   metas: Meta[];
@@ -422,7 +422,7 @@ export interface Doc {
   /** Transcrição de áudio (serviço externo, chave em secrets.sttKey). */
   stt: { provedor: "groq" | "openai" };
   /** Só no documento do administrador: quantos áudios foram transcritos no mês (há um teto por mês). */
-  sttUso?: { mes: string; n: number };
+  sttUso?: { mes: string; n: number; /** quantos foram de cada pessoa */ porPessoa?: Record<string, number> };
   /** Aparelhos que entram com Face ID ou digital. */
   passkeys: Passkey[];
   /** Ajuste único dos meses (o dinheiro conta no mês em que cai na conta). */
@@ -573,7 +573,7 @@ export interface Doc {
   /** "Quanto foi?": a resposta pode ser só o número */
   esperando?: import("./iniciativa").Esperando;
   /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */
-  ultimaCompra?: { em: string } & import("./coordenadorPedido").CompraPerguntada;
+  ultimaCompra?: { em: string; /** ela disse que não vai comprar: ninguém pergunta mais */ desistiu?: true } & import("./coordenadorPedido").CompraPerguntada;
   /** a compra que ela acabou de anotar pelo preço cheio: "paguei no pix", logo depois, vale o preço com o desconto */
   pixDaCompra?: { preco: number; vista: number; em: string };
   /** Como a pessoa quer ver esses meses: todos, um por um, ou só a média (sem escolha: todos). */
@@ -931,17 +931,45 @@ function redisDriver(uid: string): Driver {
 const SCRIPT_SOLTAR = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 return 0`;
 const reservas = new Map<string, { senha: string; ate: number }>();
-/** Reserva `nome` por até `ms`. Devolve a senha para soltar, ou null se outra requisição está com ele. */
-export async function reservar(nome: string, ms: number): Promise<string | null> {
-  const senha = crypto.randomBytes(8).toString("hex");
+
+/**
+ * A fila de cada pessoa, na ordem de chegada: quem chegou entra no fim, e só o primeiro pega a vez. Quem parou de
+ * perguntar (a função caiu no meio) sai da fila em 5 segundos, para não segurar os outros.
+ */
+export const SCRIPT_VEZ = `local dono = redis.call('GET', KEYS[1])
+if dono == ARGV[1] then return 1 end
+redis.call('ZADD', KEYS[2], 'NX', ARGV[2], ARGV[1])
+redis.call('ZADD', KEYS[3], ARGV[3], ARGV[1])
+for _, sumiu in ipairs(redis.call('ZRANGEBYSCORE', KEYS[3], '-inf', ARGV[3] - 5000)) do
+  redis.call('ZREM', KEYS[2], sumiu)
+  redis.call('ZREM', KEYS[3], sumiu)
+end
+redis.call('PEXPIRE', KEYS[2], ARGV[4])
+redis.call('PEXPIRE', KEYS[3], ARGV[4])
+if dono or redis.call('ZRANGE', KEYS[2], 0, 0)[1] ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[4])
+redis.call('ZREM', KEYS[2], ARGV[1])
+redis.call('ZREM', KEYS[3], ARGV[1])
+return 1`;
+const filas = new Map<string, { id: string; visto: number }[]>();
+/** Uma senha para a fila (não mexe em nada ainda). */
+export const senhaDaFila = () => crypto.randomBytes(8).toString("hex");
+/** Chegou a vez de `senha` na fila de `nome`? Quem espera pergunta de novo, com a mesma senha e a mesma hora de chegada. */
+export async function minhaVez(nome: string, senha: string, chegou: number, ms: number): Promise<boolean> {
   if (storageName() === "redis") {
-    const [ok] = await redis([["SET", `mb:vez:${nome}`, senha, "NX", "PX", ms]]);
-    return ok === "OK" ? senha : null;
+    const [ok] = await redis([["EVAL", SCRIPT_VEZ, 3, `mb:vez:${nome}`, `mb:fila:${nome}`, `mb:fila-vistos:${nome}`, senha, chegou, Date.now(), ms]]);
+    return ok === 1;
   }
-  const tem = reservas.get(nome);
-  if (tem && tem.ate > Date.now()) return null;
-  reservas.set(nome, { senha, ate: Date.now() + ms });
-  return senha;
+  const agora = Date.now(), tem = reservas.get(nome);
+  if (tem?.senha === senha) return true;
+  const fila = (filas.get(nome) ?? []).filter((x) => x.id === senha || agora - x.visto < 5000);
+  const eu = fila.find((x) => x.id === senha);
+  if (eu) eu.visto = agora; else fila.push({ id: senha, visto: agora });
+  filas.set(nome, fila);
+  if ((tem && tem.ate > agora) || fila[0].id !== senha) return false;
+  reservas.set(nome, { senha, ate: agora + ms });
+  filas.set(nome, fila.slice(1));
+  return true;
 }
 /** Solta a reserva, só se ainda é a mesma (se o tempo acabou e outra requisição pegou, não mexe na dela). */
 export async function soltar(nome: string, senha: string): Promise<void> {

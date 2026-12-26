@@ -2,10 +2,11 @@
 // decide a resposta (instaRegras.ts; o que sobra, o Claude em instaIa.ts) e manda, espera o ok ou fica quieto.
 // Nasce desligado. O que chegou fica 30 dias num documento só dele, longe dos dados das pessoas do app.
 import { INSTA_TETO, presenteDoInstagram } from "./acesso";
-import { recordUsage } from "./ai";
-import { aiState, urlDoApp } from "./config";
+import { MODELO_RESERVA } from "./ai";
+import { aiState, TETO_DO_INSTAGRAM, urlDoApp } from "./config";
 import { addDays, diaEData, todayISO } from "./dates";
 import { registrarErro } from "./erros";
+import { comReserva, estimarInstagram, SemVaga } from "./gasto";
 import * as api from "./instaApi";
 import { ErroInsta } from "./instaApi";
 import { lerInsta } from "./instaIa";
@@ -96,11 +97,11 @@ export async function pensar(texto: string, onde: OndeInsta, o: { id?: string; p
   const regra = porRegra(texto, onde, o.id, primeira);
   if (regra) return regra;
   const semIa: RespostaInsta = { tipo: "conversa", seguro: false };
-  const ia = aiState(await readDocDe(ADMIN), todayISO(), { id: INSTA });
-  if (!ia.ligado || !ia.key) return semIa;
+  const today = todayISO(), pessoa = { id: INSTA, teto: TETO_DO_INSTAGRAM };
+  const { ligado, key: apiKey } = aiState(await readDocDe(ADMIN), today, pessoa);
+  if (!ligado || !apiKey) return semIa;
   try {
-    const { leitura, costUsd } = await lerInsta(texto, onde, o.antes ?? [], { apiKey: ia.key });
-    await comUsuario(INSTA, () => recordUsage(costUsd, todayISO())).catch(() => {});
+    const { leitura } = await comReserva({ today, model: MODELO_RESERVA, pessoa, usd: estimarInstagram(MODELO_RESERVA) }, () => lerInsta(texto, onde, o.antes ?? [], { apiKey }));
     if (leitura.tipo === "conversa") {
       const frase = fraseLimpa(leitura.resposta, onde);
       if (!frase) return semIa;
@@ -115,9 +116,8 @@ export async function pensar(texto: string, onde: OndeInsta, o: { id?: string; p
     const r = porRegra(modelo[leitura.tipo], onde, o.id, primeira)!;
     return { ...r, seguro: r.seguro && leitura.certeza === "alta" };
   } catch (e) {
-    const custo = (e as { costUsd?: number } | null)?.costUsd;
-    if (custo) await comUsuario(INSTA, () => recordUsage(custo, todayISO())).catch(() => {});
-    await registrarErro("instagram: Claude", e);
+    // o teto acabou: espera o ok de quem cuida do app, como quando a chave está desligada
+    if (!(e instanceof SemVaga)) await registrarErro("instagram: Claude", e);
     return semIa;
   }
 }

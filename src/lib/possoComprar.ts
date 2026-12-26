@@ -11,7 +11,7 @@ import type { BotaoConversa, CartaoCoordenador } from "./cartaoConversa";
 import { VEZES_SEM_PERGUNTAR, melhorParcelamento, porQueEssasVezes, testarParcelas, vezesCertas, type Contexto, type OpcaoParcelas } from "./consultor";
 import {
   AVISO_PLANO, LEGENDA, art, capacidade, comMaiuscula, distribuir, emMeses, feminino, margem, mesDo, mesLongo, minusc,
-  nomeCurto, pctMes, pedidoCriarMeta, reais, type ContextoCoord, type Divida, type MesCoord, type RespostaCoord,
+  nomeCurto, pctMes, pedidoCriarMeta, reais, type AgendaCoord, type ContextoCoord, type Divida, type MesCoord, type RespostaCoord,
 } from "./coordenador";
 import type { Movimento } from "./agendaDinheiro";
 import { addDays, addMonths, daysBetween, monthDiff, monthKeyOf, monthName } from "./dates";
@@ -95,13 +95,10 @@ function paraOConsultor(ctx: ContextoCoord): Contexto {
 /** Quanto precisa sobrar no mês depois da compra: o dia a dia de costume, ou uma folga. */
 const reservaDoMes = (ctx: ContextoCoord, m: MesCoord) => Math.max(margem(m), ctx.agenda?.diaADia ?? 0);
 
-/**
- * Quanto dá para gastar de uma vez em cada dia sem faltar para nenhuma conta nos 35 dias seguintes, já tirando o dia a
- * dia. Só olha os dias em que entra dinheiro (e hoje).
- */
-export function livreEm(ctx: ContextoCoord): { data: string; livre: number; entrada: Movimento | null }[] {
-  const a = ctx.agenda;
-  if (!a) return [];
+type DiaDeComprar = { data: string; livre: number; entrada: Movimento | null };
+
+/** Quanto dá para gastar de uma vez num dia sem faltar para nenhuma conta nos 35 dias seguintes, já tirando o dia a dia. */
+function livreNoDia(ctx: ContextoCoord, a: AgendaCoord): (dia: string) => number {
   const porDia = (a.diaADia ?? margem({ renda: ctx.rendaAtual })) / 30;
   const saldoEm = new Map<string, number>();
   let saldo = a.base;
@@ -112,17 +109,24 @@ export function livreEm(ctx: ContextoCoord): { data: string; livre: number; entr
     saldoEm.set(t, saldo);
     dias.push(t);
   }
-  const livreNoDia = (d: string) => {
+  return (d) => {
     const fim = addDays(d, 35);
     return r2(Math.min(...dias.filter((t) => t >= d && t <= fim).map((t) => saldoEm.get(t)!)));
   };
+}
+
+/** Os dias em que entra dinheiro (e hoje), com quanto dá para gastar de uma vez em cada um. */
+export function livreEm(ctx: ContextoCoord): DiaDeComprar[] {
+  const a = ctx.agenda;
+  if (!a) return [];
+  const livre = livreNoDia(ctx, a);
   // a comissão que costuma cair hoje ainda não foi anotada: só conta depois que cair
   const deHoje = r2(a.movimentos.filter((m) => m.data === a.hoje && m.varia && m.valor > 0).reduce((x, m) => x + m.valor, 0));
   const entradas = a.movimentos.filter((m) => m.valor > 0 && (m.data > a.hoje || (m.varia && m.data === a.hoje)) && addDays(m.data, 35) <= a.ate);
   const datas = [...new Set(entradas.map((m) => m.data))];
   return [
-    { data: a.hoje, livre: r2(livreNoDia(a.hoje) - deHoje), entrada: null },
-    ...datas.map((data) => ({ data, livre: livreNoDia(data), entrada: entradas.filter((m) => m.data === data).sort((x, y) => y.valor - x.valor)[0] })),
+    { data: a.hoje, livre: r2(livre(a.hoje) - deHoje), entrada: null },
+    ...datas.map((data) => ({ data, livre: livre(data), entrada: entradas.filter((m) => m.data === data).sort((x, y) => y.valor - x.valor)[0] })),
   ];
 }
 
@@ -148,22 +152,99 @@ export function linhasAte(movs: Movimento[], hoje: string, ate: string): NonNull
     linhas[i] = { ...linhas[i], ate: fora.ate, nomes: [...linhas[i].nomes, ...fora.nomes], valor: r2(linhas[i].valor + fora.valor), semValor: linhas[i].semValor && fora.semValor };
   }
   return linhas.map((l) => {
-    const nomes = [...new Set(l.nomes)];
+    const nomes = [...new Set(l.nomes)], n = l.nomes.length;
     return {
       quando: quando(l.de, l.ate),
-      nome: nomes.length === 1 ? nomeCurto(nomes[0], 24) : nomes.length === 2 ? `${nomeCurto(nomes[0], 14)} e ${minusc(nomeCurto(nomes[1], 14))}` : l.entra ? `${nomes.length} entradas` : `${nomes.length} contas`,
+      nome: nomes.length === 1 ? nomeCurto(nomes[0], 24) : nomes.length === 2 ? `${nomeCurto(nomes[0], 14)} e ${minusc(nomeCurto(nomes[1], 14))}` : l.entra ? `${n} entradas` : `${n} ${n > nomes.length ? "pagamentos" : "contas"}`,
       valor: l.semValor && l.valor === 0 ? null : l.valor,
       entra: l.entra,
     };
   });
 }
 
-/** A parcela só cabe por causa do dinheiro que varia (comissão)? O primeiro mês em que faltaria, sem ele. */
-function mesQueDependeDoQueVaria(ctx: ContextoCoord, parcela: number, n: number): { nome: string; mes: string } | null {
-  if (!ctx.fonteQueVaria) return null;
-  const m = Array.from({ length: Math.min(n, 12) }, (_, k) => mesDo(ctx, k + 1)).find((x) => (x.varia ?? 0) > 0.004 && x.sobra - parcela - x.varia! < 0);
-  return m ? { nome: `${art(ctx.fonteQueVaria)} ${minusc(nomeCurto(ctx.fonteQueVaria, 26))}`, mes: mesLongo(ctx.atual, m.key) } : null;
+/** O dinheiro que varia no meio da frase: "a comissão", "a comissão e o reembolso". `curto` é para onde cabe pouco. */
+function comoChamar(nomes: string[]): { nome: string; curto: string; ela: string } {
+  const [um, dois] = nomes.map((n) => `${art(n)} ${minusc(nomeCurto(n, 26))}`);
+  const todos = "o dinheiro que varia";
+  return nomes.length === 1 ? { nome: um, curto: um, ela: feminino(nomes[0]) ? "ela" : "ele" } : { nome: nomes.length === 2 ? `${um} e ${dois}` : todos, curto: todos, ela: "isso" };
 }
+
+interface MesSemOQueVaria {
+  /**
+   * 1: a parcela cabe, com pouca sobra. 2: ela só cabe tirando do que iria para guardar. 3: nem sem guardar nada dá para
+   * as contas, a parcela e o dia a dia
+   */
+  aperto: 1 | 2 | 3;
+  /** o que sobra no mês depois da parcela, ainda com o que é para guardar separado */
+  livre: number;
+  frase: string;
+  nome: string;
+  curto: string;
+}
+
+/**
+ * Um mês só com o ganho certo, já com a parcela: o pior dos próximos. Quem não recebe a comissão também não guarda a
+ * parte dela. Null: cabe com folga mesmo assim, ou nada varia.
+ */
+function semOQueVaria(ctx: ContextoCoord, parcela: number, n: number): MesSemOQueVaria | null {
+  if (!ctx.queVariam?.length) return null;
+  const { nome, curto, ela } = comoChamar(ctx.queVariam);
+  const dd = ctx.agenda?.diaADia ?? 0;
+  let pior: MesSemOQueVaria | null = null;
+  for (let k = 1; k <= Math.min(n, 12); k++) {
+    const m = mesDo(ctx, k), c = m.certo;
+    if (!c) continue;
+    const livre = r2(c.sobra - parcela), precisa = Math.max(margem(c), dd);
+    const aperto = livre + c.guardar < dd ? 3 : livre < 0 ? 2 : livre < precisa ? 1 : 0;
+    if (!aperto || (pior && (aperto < pior.aperto || (aperto === pior.aperto && livre >= pior.livre)))) continue;
+    const mes = mesLongo(ctx.atual, m.key), guardaria = Math.floor((livre + c.guardar - precisa) / 10) * 10;
+    const frase: string = aperto === 3 ? `Conta com ${nome}: num mês sem ${ela}, ${mes} fica no vermelho.`
+      : aperto === 2 ? `Conta com ${nome}: num mês sem ${ela}, ${guardaria >= 10 ? `só daria para guardar uns ${money(guardaria)}` : "não sobraria nada para guardar"} em ${mes}.`
+      : `Num mês sem ${nome}, sobram ${money(livre)} em ${mes}${livre < dd ? ": o resto do seu dia\u00a0a\u00a0dia sai do que você guardaria" : ""}.`;
+    pior = { aperto, livre, frase, nome, curto };
+  }
+  return pior;
+}
+/** A parcela só cabe contando com o dinheiro que pode não vir. */
+const soComOQueVaria = (ctx: ContextoCoord, o: { parcela: number; n: number }): string | null => {
+  const s = semOQueVaria(ctx, o.parcela, o.n);
+  return s && s.aperto >= 2 ? s.curto : null;
+};
+/** Os meses só com o ganho certo. */
+const soOCerto = (ctx: ContextoCoord): ContextoCoord => ({ ...ctx, meses: ctx.meses.map((m) => (m.certo ? { ...m, ...m.certo } : m)) });
+
+/**
+ * A data de comprar só dá certo com um dinheiro que varia e ainda não caiu? Diz qual, quanto, e até quando esperar se ele
+ * não vier: a primeira data que dá certo só com o que é certo.
+ */
+function seNaoVier(ctx: ContextoCoord, preco: number, folga: number, dia: DiaDeComprar): { frase: string; soDaEntrada: string | null } | null {
+  const a = ctx.agenda!;
+  const livreSem = (fora: Movimento[]) => livreNoDia(ctx, { ...a, movimentos: a.movimentos.filter((m) => !fora.includes(m)) })(dia.data);
+  const contam = a.movimentos.filter((m) => m.varia && m.valor > 0 && m.data <= addDays(dia.data, 35));
+  if (!contam.length || livreSem(contam) >= preco) return null;
+  // o que faz falta sozinho; se nenhum faz, os que faltando juntos já derrubam a data
+  const sozinhos = contam.filter((m) => livreSem([m]) < preco);
+  const falta = sozinhos.length ? sozinhos : [...contam].sort((x, y) => x.valor - y.valor).reduce((fica, m) => {
+    const resto = fica.filter((x) => x !== m);
+    return resto.length && livreSem(resto) < preco ? resto : fica;
+  }, contam);
+  const certa = livreEm({ ...ctx, agenda: { ...a, movimentos: a.movimentos.filter((m) => !m.varia), ate: a.longe ?? a.ate } }).slice(1).find((t) => t.livre - preco >= folga);
+  const nomes = [...new Set(falta.map((m) => m.nome))], { nome, ela } = comoChamar(nomes), so = falta.length === 1, uma = ela === "ela" ? "uma" : "um";
+  const total = r2(falta.reduce((x, m) => x + m.valor, 0));
+  const dasDuas = nomes.length === 1 && falta.length === 2 && falta[0].valor === falta[1].valor;
+  const qual = so ? `${nome} ${falta[0].data.startsWith(ctx.atual) ? `do dia ${Number(falta[0].data.slice(8, 10))}` : `de ${diaLongo(falta[0].data)}`}, perto de ${money(total)}`
+    : dasDuas ? `${nome} de ${diaCurto(falta[0].data)} e de ${diaCurto(falta[1].data)}, perto de ${money(falta[0].valor)} cada`
+    : `${nome}, perto de ${money(total)} no total`;
+  const se = `Se ${so ? `${ela} não vier` : dasDuas ? (sozinhos.length ? `${uma} não vier` : `nenh${uma} vier`) : sozinhos.length ? "faltar uma parte" : "não vier nada disso"}, ${certa ? `espere até ${diaLongo(certa.data)}` : "à vista ainda não dá"}.`;
+  return { frase: `Conta com ${qual}. ${se}`, soDaEntrada: so && falta[0] === dia.entrada ? se : null };
+}
+
+/** Até `max` linhas do porquê, sem perder a que avisa do que a resposta depende. */
+const caber = (linhas: string[], max: number, essencial?: string): string[] => {
+  const cabem = linhas.slice(0, max);
+  return !essencial || cabem.includes(essencial) ? cabem : [...cabem.slice(0, max - 1), essencial];
+};
+type Resposta = RespostaCoord & { essencial?: string };
 
 /**
  * O número de vezes desta pessoa para um preço: o menor em que a parcela fica leve, sem contar com o dinheiro que pode
@@ -171,7 +252,10 @@ function mesQueDependeDoQueVaria(ctx: ContextoCoord, parcela: number, n: number)
  * logo. É a única conta das vezes: o "posso comprar?" e o "parcelo ou à vista?" respondem o mesmo número.
  */
 function escolherVezes(preco: number, ate: number, ctx: ContextoCoord, cc: Contexto): { certas: ReturnType<typeof vezesCertas>; melhor: OpcaoParcelas | null } {
-  const certas = vezesCertas(preco, ate, cc, (o) => mesQueDependeDoQueVaria(ctx, o.parcela, o.n) != null);
+  // de preferência, vezes que cabem só com o ganho certo; se não houver, que ao menos não deixem no vermelho um mês sem o que varia
+  const aperto = (o: OpcaoParcelas) => semOQueVaria(ctx, o.parcela, o.n)?.aperto ?? 0;
+  let certas = vezesCertas(preco, ate, cc, (o) => aperto(o) >= 2);
+  if (certas.melhor && aperto(certas.melhor) === 3) certas = vezesCertas(preco, ate, cc, (o) => aperto(o) === 3);
   const m = certas.melhor;
   if (!(m?.folgado && !m.pesado) && ctx.meses.some((x) => x.guardar > 0.004)) {
     const r = vezesCertas(preco, ate, { ...cc, meses: cc.meses.map((x, i) => ({ ...x, folga: r2(x.folga + (ctx.meses[i]?.guardar ?? 0)) })) }).melhor;
@@ -195,23 +279,23 @@ function cobreOMes(ctx: ContextoCoord): ContextoCoord {
   const meses = ctx.meses.map((m) => {
     const t = Math.min(falta, Math.max(0, m.sobra));
     falta = r2(falta - t);
-    return t > 0 ? { ...m, sobra: r2(m.sobra - t) } : m;
+    return t > 0 ? { ...m, sobra: r2(m.sobra - t), ...(m.certo ? { certo: { ...m.certo, sobra: r2(m.certo.sobra - t) } } : {}) } : m;
   });
   return { ...ctx, meses };
 }
 
-export function possoComprar(p: PedidoCompra, contexto: ContextoCoord): RespostaCoord {
+export function possoComprar(p: PedidoCompra, contexto: ContextoCoord): Resposta {
   // "tenho 1.000 guardado, posso comprar um sofá de 1.600?": a conta é do que falta
   if (p.jaTem && p.jaTem > 0 && !p.mensal) return comOQueTem(p, contexto);
   const ctx = cobreOMes(contexto);
-  const r0 = p.mensal ? possoAssumir(p, ctx) : compra(p, ctx);
+  const r0: Resposta = p.mensal ? possoAssumir(p, ctx) : compra(p, ctx);
   const extra = [
     contexto.livreHoje >= -0.004 ? null
       : contexto.livreHoje + (contexto.guardarHoje ?? 0) < -0.004 ? `Este mês já passa ${money(r2(-contexto.livreHoje - (contexto.guardarHoje ?? 0)))} do que entra: primeiro isso se acerta.`
       : `Este mês já está todo usado: faltam ${money(r2(-contexto.livreHoje))} para guardar o que o seu plano pede.`,
     contexto.semContas ? "Ainda não sei as suas contas fixas: me conte quais são, e a resposta fica certa." : null,
   ].filter((x): x is string => Boolean(x));
-  const r = extra.length ? { ...r0, cartao: { ...r0.cartao, porque: [...extra, ...r0.cartao.porque].slice(0, 3) } } : r0;
+  const r = extra.length ? { ...r0, cartao: { ...r0.cartao, porque: caber([...extra, ...r0.cartao.porque], 3, r0.essencial) } } : r0;
   if (p.mensal) return r;
   // a dívida com juros altos vem antes da compra que pode esperar
   const cara = !p.consumo && p.preco >= 300 && r.cartao.tom !== "atencao" ? dividaCara(ctx) : null;
@@ -231,6 +315,7 @@ export function possoComprar(p: PedidoCompra, contexto: ContextoCoord): Resposta
       porque: [
         `Enquanto ${art(cara.nome)} ${nome} está em aberto, ${money(r2(cara.saldo * cara.juros))} vão embora todo mês só de juros.`,
         `Se for comprar mesmo assim: ${r.cartao.veredito.charAt(0).toLowerCase()}${r.cartao.veredito.slice(1)}`,
+        ...(r.essencial ? [r.essencial] : []),
       ],
     },
     botoes: comVerTudo([{ titulo: "Sair das dívidas", texto: "como saio das dívidas?" }, ...r.botoes.slice(0, 1)]),
@@ -238,7 +323,7 @@ export function possoComprar(p: PedidoCompra, contexto: ContextoCoord): Resposta
 }
 
 /** A compra de quem já separou uma parte: o conselho vale para o que falta (e, se já tem tudo, diz o que sobra). */
-function comOQueTem(p: PedidoCompra, contexto: ContextoCoord): RespostaCoord {
+function comOQueTem(p: PedidoCompra, contexto: ContextoCoord): Resposta {
   const { jaTem: tem = 0, ...resto } = p;
   const anotar = { titulo: "Anotar a compra", texto: `gastei ${reais(p.preco)} ${p.descricao ? minusc(p.descricao) : ""}`.trim() };
   if (tem >= p.preco) {
@@ -264,12 +349,12 @@ function comOQueTem(p: PedidoCompra, contexto: ContextoCoord): RespostaCoord {
   const r = possoComprar({ ...resto, preco: falta }, { ...contexto, guardado: r2(Math.max(0, contexto.guardado - tem)) });
   return {
     ...r,
-    cartao: { ...r.cartao, porque: [`Contei os ${money(tem)} que você já tem: faltam ${money(falta)} dos ${money(p.preco)}.`, ...r.cartao.porque].slice(0, 3) },
+    cartao: { ...r.cartao, porque: caber([`Contei os ${money(tem)} que você já tem: faltam ${money(falta)} dos ${money(p.preco)}.`, ...r.cartao.porque], 3, r.essencial) },
     botoes: r.botoes.map((b) => (b.titulo === "Anotar a compra" ? anotar : b)),
   };
 }
 
-function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
+function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   const urgente = necessidade(p.descricao, p.frase);
   // "a geladeira quebrou", "o conserto da pia": não dá para ficar sem. Trocar uma geladeira que funciona pode esperar
   const jaPrecisa = urgente === "saude" || (urgente === "casa" && PRECISA_JA.test(fold(`${p.descricao} ${p.frase ?? ""}`)));
@@ -291,6 +376,7 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   const tempo = p.consumo ? [] : livreEm(ctx);
   const livreHojeMesmo = tempo[0]?.livre ?? null;
   const dia = tempo.slice(1).find((t) => t.livre - p.preco >= folga) ?? null;
+  const semEle = dia ? seNaoVier(ctx, p.preco, folga, dia) : null;
 
   // cabe no mês, mas a conta não aguenta até o dinheiro cair (o app já mostrava um valor do dia bem menor que o daqui)
   const caixa = ctx.caixa ?? null;
@@ -302,7 +388,10 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
           { rotulo: "Na conta, sem destino", valor: Math.max(0, r2(caixa.disponivel)), sub: caixa.quando },
           { rotulo: "Livre do mês", valor: livre, sub: "contando o que ainda vai cair" },
         ],
-        porque: [linhaTeto ?? (dia && a && dia.data > a.hoje ? `O melhor é esperar até ${diaLongo(dia.data)}: aí cabe sem apertar nenhuma conta.` : "Se der, espere o dinheiro cair: aí cabe sem apertar nenhuma conta.")],
+        porque: [
+          linhaTeto ?? (dia && a && dia.data > a.hoje ? `O melhor é esperar até ${diaLongo(dia.data)}: aí cabe sem apertar nenhuma conta.` : "Se der, espere o dinheiro cair: aí cabe sem apertar nenhuma conta."),
+          ...(!linhaTeto && semEle ? [semEle.frase] : []),
+        ],
         aviso: AVISO_MES,
       },
       botoes: comVerTudo([{ titulo: "Quanto dá hoje?", texto: "quanto dá para gastar hoje?" }]),
@@ -364,18 +453,20 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   // o livre de hoje pode até cobrir, só que sem folga: aí não falta separar nada
   const precisa = r2(Math.max(0, p.preco - Math.max(0, livre)));
   const ddAlem = (m: MesCoord) => Math.max(0, (dd ?? 0) - margem(m));
-  let w = 0;
-  let plano: number[] | null = null;
-  for (let k = 1; k <= 12 && !plano; k++) {
-    const caps = Array.from({ length: k }, (_, j) => Math.max(0, r2(capacidade(ctx, mesDo(ctx, j + 1)) - ddAlem(mesDo(ctx, j + 1)))));
-    const d = distribuir(precisa, caps);
-    if (d) {
-      plano = d;
-      w = k;
+  const juntar = (c: ContextoCoord): { w: number; plano: number[] | null } => {
+    for (let k = 1; k <= 12; k++) {
+      const caps = Array.from({ length: k }, (_, j) => Math.max(0, r2(capacidade(c, mesDo(c, j + 1)) - ddAlem(mesDo(c, j + 1)))));
+      const d = distribuir(precisa, caps);
+      if (d) return { w: k, plano: d };
     }
-  }
+    return { w: 0, plano: null };
+  };
+  const { w, plano } = juntar(ctx);
   const mesW = w ? addMonths(ctx.atual, w) : null;
   const nomeW = mesW ? mesLongo(ctx.atual, mesW) : "";
+  // o mês de pagar à vista também pode depender do que varia
+  const wCerto = w && ctx.queVariam?.length ? juntar(soOCerto(ctx)).w : w;
+  const varia = wCerto !== w ? comoChamar(ctx.queVariam!) : null;
   // os meses não aguentam o mesmo: a média é o que ela precisa ter na cabeça (o maior mês parecia ser todos)
   const porMes = plano && w ? r2(precisa / w) : 0;
   const desigual = Boolean(plano && plano.some((v) => Math.abs(v - porMes) > Math.max(5, porMes * 0.05)));
@@ -418,9 +509,10 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
     return { rotulo: m.rotulo, livre: comGuardar ? r2(l + m.guardar) : l, apertado: comGuardar || l < reservaDoMes(ctx, m) };
   });
   const vermelhos = mesesBarras.filter((m) => m.livre < 0).length;
-  const depende = parcelaCabe ? mesQueDependeDoQueVaria(cp, opcao.parcela, opcao.n) : null;
+  const depende = parcelaCabe ? semOQueVaria(cp, opcao.parcela, opcao.n) : null;
+  const soComEle = (depende?.aperto ?? 0) >= 2;
   const subParcela = maisCaro > 0.5 && cabemAsParcelas ? `por mês: sai ${money(maisCaro)} mais caro`
-    : parcelaCabe ? depende ? `por mês, contando com ${depende.nome}` : "por mês: cabe com folga"
+    : parcelaCabe ? depende ? `por mês, ${soComEle ? "contando" : "sem contar"} com ${depende.curto}` : "por mês: cabe com folga"
     : guardando ? "por mês, só guardando menos"
     : vermelhos > 1 ? (vermelhos === mesesBarras.length ? "todos os meses ficam no vermelho" : `${vermelhos} meses ficam no vermelho`)
     : opcao.pior.livre < 0 && vermelhos ? `${pior} fica no vermelho` : `${pior} fica apertado`;
@@ -447,10 +539,12 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
     const ent = dia.entrada;
     const guarda = ctx.meses.find((m) => m.key === monthKeyOf(dia.data))?.guardar ?? 0;
     const sobraLa = r2(dia.livre - p.preco);
+    const essencial = semEle ? semEle.soDaEntrada ?? semEle.frase : undefined;
     const porque = [
       linhaTeto,
       linhaOferta,
       ent ? `${comMaiuscula(art(ent.nome))} ${minusc(nomeCurto(ent.nome, 26))} ${jaHoje ? "costuma cair hoje" : `cai ${ent.varia ? "perto do" : "no"} dia ${Number(ent.data.slice(8, 10))}`}${ent.varia ? `: contei só ${money(ent.valor)}${/13|d[eé]cimo/i.test(ent.nome) ? "" : ", o valor dos meses fracos"}` : ""}. Com isso, as contas ficam pagas e ${oNome} cabe.` : null,
+      essencial,
       guarda > 0.004 && sobraLa < guarda ? `Nesse mês, uma parte do que você guardaria (${money(guarda)}) vai para a compra.` : null,
       linhaDia,
     ].filter((x): x is string => Boolean(x));
@@ -460,9 +554,10 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
         veredito: jaHoje && ent ? `Espere ${art(ent.nome)} ${minusc(nomeCurto(ent.nome, 26))} cair e pague à vista.` : `Espere até ${quando} e pague à vista.`,
         lados: [{ rotulo: jaHoje ? "À vista, quando cair" : `À vista em ${quando}`, valor: p.preco, sub: guarda > 0.004 ? `restam ${money(sobraLa)}, com o que é para guardar` : `ainda sobram ${money(sobraLa)}`, forte: true }, alt],
         ...(jaHoje ? {} : { agenda: { titulo: "O que entra e sai até lá", linhas: linhasAte(a.movimentos, a.hoje, dia.data) } }),
-        porque: porque.slice(0, 3),
+        porque: caber(porque, 3, essencial),
         aviso: "Conta feita com as datas do seu plano. A decisão é sua.",
       },
+      essencial,
       botoes: comVerTudo([...(jaHoje ? [] : [{ titulo: "Me lembre no dia", texto: `me lembre de comprar ${temNome(p.descricao) || !p.descricao ? oNome : p.descricao} dia ${Number(dia.data.slice(8, 10))} de ${monthName(dia.data.slice(0, 7)).toLowerCase()}` }]), consultor]),
       legenda: LEGENDA,
     };
@@ -497,6 +592,7 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   let teto = 0;
   // "e à vista?": a resposta é quando dá, mesmo que a parcela caiba
   const soVista = Boolean(p.soVista && mesW);
+  let essencial: string | undefined;
   if (soVista) {
     veredito = `À vista, dá em ${nomeW}.`;
     porque.push(precisa <= 0.004 ? "O livre de hoje já cobre, mas fica sem folga para o dia\u00a0a\u00a0dia: virando o mês, pesa menos." : `${w === 1 ? `Falta separar ${money(porMes)}` : `Separando ${desigual ? "em média " : ""}${money(porMes)} por mês`}, e você paga sem parcela.`);
@@ -505,10 +601,10 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
     porque.push(`A parcela de ${money(opcao.parcela)} cabe em todos os meses até ${ultimo}.${a?.fatura ? ` A primeira cai na fatura do ${a.fatura.cartao}, dia ${diaLongo(a.fatura.vence)}.` : ""}`);
     const fimEm = (n: number) => mesLongo(ctx.atual, addMonths(cp.atual, n));
     if (certas && !p.vezes) {
-      const linha = porQueEssasVezes(opcao, certas.todas, fimEm);
+      const linha = porQueEssasVezes(opcao, certas.todas, fimEm, soComEle ? undefined : (o) => soComOQueVaria(cp, o));
       if (linha) porque.push(linha);
     } else if (certas?.melhor?.folgado && certas.melhor.n < opcao.n && !emMais) porque.push(`Em ${certas.melhor.n}x também cabe: ${money(certas.melhor.parcela)} por mês, e acaba em ${fimEm(certas.melhor.n)}.`);
-    if (depende) porque.push(`Num mês sem ${depende.nome}, ela aperta: guarde um pouco nos meses bons.`);
+    if (depende) porque.push(essencial = soComEle ? `Num mês sem ${depende.nome}, ela aperta: guarde um pouco nos meses bons.` : depende.frase);
     if (!p.oferta) porque.push(comGuardado ? "Assim você não mexe na sua reserva." : mesW ? `Com juros não compensa: aí guarde até ${nomeW} e pague à vista.` : "Com juros não compensa: aí é melhor esperar.");
   } else if (urgente === "saude") {
     // dente, óculos, exame: não é para deixar para depois. O jeito que pesa menos, e onde segurar
@@ -534,10 +630,11 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
       porque.splice(0, porque.length, `Em 12x sem juros são ${money(maior.parcela)} por mês: ${mesLongo(ctx.atual, maior.pior.key || addMonths(ctx.atual, 1))} fica ${maior.pior.livre < 0 ? `${money(-maior.pior.livre)} no vermelho` : `com só ${money(maior.pior.livre)}`}, e é aí que você precisa segurar.`, "Compare o conserto antes: costuma sair bem menos que uma nova.");
     }
   }
+  if (varia && (soVista || (!parcelaCabe && urgente !== "saude"))) porque.push(essencial = `Conta com ${varia.nome}: sem ${varia.ela}, ${wCerto ? `só em ${mesLongo(ctx.atual, addMonths(ctx.atual, wCerto))}` : "não dá para juntar em 12 meses"}.`);
   if (linhaDia) porque.push(linhaDia);
   const parcelaJa = !soVista && (parcelaCabe || urgente === "saude");
   const lados = [
-    ...(mesW ? [{ rotulo: `À vista em ${nomeW}`, valor: p.preco, sub: precisa <= 0.004 ? "com o que já está livre" : w === 1 ? `separando ${money(porMes)}` : `guardando ${desigual ? "em média " : ""}${money(porMes)} por mês`, forte: !parcelaJa }] : []),
+    ...(mesW ? [{ rotulo: `À vista em ${nomeW}`, valor: p.preco, sub: precisa <= 0.004 ? "com o que já está livre" : w === 1 ? `separando ${money(porMes)}` : `guardando ${desigual ? "em média " : ""}${money(porMes)} por mês`, forte: !parcelaJa }].map((l) => (varia && parcelaJa ? { ...l, sub: `${l.sub}, contando com ${varia.curto}` } : l)) : []),
     { rotulo: `Em ${opcao.n}x agora`, valor: opcao.parcela, sub: subParcela, ...(parcelaJa ? { forte: true } : {}) },
   ];
   if (parcelaJa) lados.reverse();
@@ -557,16 +654,17 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
       ...agendaAte,
       meses: mesesBarras,
       mesesRotulo: `Livre nos próximos meses, em ${opcao.n}x${guardando ? ", guardando menos" : " com a compra"}`,
-      porque: porque.slice(0, "agenda" in agendaAte && !depende ? 2 : 3),
+      porque: caber(porque, "agenda" in agendaAte && !essencial ? 2 : 3, essencial),
       aviso: AVISO_PLANO,
     },
     botoes: comVerTudo(botoes),
     legenda: LEGENDA,
+    essencial,
   };
 }
 
 /** "dá para assumir uma parcela de 600 de carro?", "consigo pagar um curso de 250 por mês?": o valor é de todo mês. */
-function possoAssumir(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
+function possoAssumir(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   const n = p.vezes ?? 12;
   const olha = Math.min(12, n);
   const dd = ctx.agenda?.diaADia ?? null;
@@ -597,8 +695,8 @@ function possoAssumir(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   if (menos) porque.push(`Hoje o plano separa ${money(guardarHoje)} por mês para guardar. Com essa conta, ${guardaria >= 10 ? `daria para guardar uns ${money(guardaria)}` : "não sobraria nada para guardar"}.`);
   else if (apertados.length) porque.push(cabeAte >= 50 ? `Com folga em todos os meses, caberia até uns ${money(cabeAte)} por mês.` : `Hoje não sobra espaço para uma conta nova.${ctx.meses.some((m, k) => k > 0 && m.parcelas < ctx.meses[k - 1].parcelas - 0.5) ? " Vale esperar uma parcela acabar." : ""}`);
   if (pior?.m.motivo && apertados.length) porque.push(`${comMaiuscula(nomePior)} já tem ${pior.m.motivo}.`);
-  const sem = apertados.length && !menos ? null : mesQueDependeDoQueVaria(ctx, p.preco, olha);
-  if (sem) porque.push(`Conta com ${sem.nome}: num mês sem ela, ${sem.mes} fica no vermelho.`);
+  const essencial = apertados.length && !menos ? undefined : semOQueVaria(ctx, p.preco, olha)?.frase;
+  if (essencial) porque.push(essencial);
   // financiamento longo: o que mais pesa é o total, e ninguém soma
   if (p.vezes && p.vezes >= 13) porque.splice(Math.min(1, porque.length), 0, `No fim, ${p.vezes}x de ${money(p.preco)} são ${money(r2(p.vezes * p.preco))}${p.custa && p.vezes * p.preco > p.custa * 1.02 ? `: ${money(r2(p.vezes * p.preco - p.custa))} a mais que o preço à vista` : ""}.`);
   if (dd) porque.push(`Já contei uns ${money(Math.round(dd / 10) * 10)} por mês do seu dia a dia.`);
@@ -613,9 +711,10 @@ function possoAssumir(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
         menos ? { rotulo: "Guardar por mês", valor: Math.max(0, guardaria), sub: `em vez de ${money(guardarHoje)}`, forte: true } : { rotulo: "Com essa conta", valor: minha.livre, sub: "é o que sobra nele", forte: true },
       ],
       ...(menos ? {} : { meses: depois.map((x) => ({ rotulo: x.m.rotulo, livre: x.livre, apertado: x.livre < x.precisa })), mesesRotulo: `Livre nos próximos meses, pagando mais ${money(p.preco)}` }),
-      porque: porque.slice(0, 3),
+      porque: caber(porque, 3, essencial),
       aviso: AVISO_PLANO,
     },
+    essencial,
     botoes: comVerTudo([{ titulo: "Anotar essa conta", texto: `${p.descricao ? minusc(p.descricao) : "parcela"} ${reais(p.preco)} todo dia 10` }]),
     legenda: LEGENDA,
   };

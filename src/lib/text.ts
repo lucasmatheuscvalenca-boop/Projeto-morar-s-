@@ -128,11 +128,23 @@ export function semPalavraSozinha(t: string): string {
   return fim.length <= 14 ? `${s.slice(0, i)}\u00a0${fim}` : s;
 }
 
-/** "vc", "q", "hj", "tb": como se escreve no celular, por extenso. */
+/** O que vem depois de "cê": sem um destes, "ce" pode ser um nome, uma sigla ou um pedaço de outra coisa. */
+const DEPOIS_DE_CE = "(?:ach\\w+|pod\\w+|sab\\w+|consegu\\w+|entend\\w+|viu|v[eê]|vai|t[aá]|est[aá]|tem|tinha|quer|queria|faz|fez|faria|lembr\\w+|anot\\w+|cuid\\w+|falou|fala|disse|diz|pens\\w+|recomend\\w+|indic\\w+|conhece|precisa|me|j[aá]|ainda|n[aã]o|n|que|q)";
+/** "vc", "q", "hj", "tb", "cê", "da pra i", "p comprar": como se escreve no celular, por extenso. */
 export function semInternetes(t: string): string {
   return t
+    .replace(new RegExp(`(^\\s*[Cc]|(?<!(?:^|\\s)(?:a|à|o|da|na|do|no|com|dona|pr[ao]|para)\\s*)(?<=[\\s,.!?])c)[eê]s?(?=\\s+${DEPOIS_DE_CE}(?![\\wà-ú]))`, "g"), "você")
+    // "da pra i no cinema": o "i" só é "ir" depois de "pra" ("pra i food" é o app)
+    .replace(/(^|\s)([Pp](?:r[ao]|ara)?)((?:\s+(?:eu|a gente|nos|nós|nois|ele|ela))?)\s+[ií](?=\s*(?:$|[?,.!])|\s+(?!(?:food|phone|pad|cloud|mac)\b))/g, "$1$2$3 ir")
+    // "guardar p comprar um tênis": só antes de verbo ("camiseta p" e "R$ 5 p/ pessoa" ficam como estão)
+    .replace(/(^|\s)p(?=\s+(?:eu\s+|a gente\s+)?[a-zà-ú]*(?:ar|er|ir)(?![\wà-ú]))(?!\s+(?:celular|mulher|bar|lar|colher|qualquer)(?![\wà-ú]))/g, "$1para")
     .replace(/\b(?:qro|kero)\b/gi, "quero").replace(/\bqria\b/gi, "queria")
     .replace(/(^|\s)[qk](?=\s)/gi, "$1que").replace(/(^|\s)(?:vc|vcs|c)(?=\s)/gi, "$1você")
     .replace(/(^|\s)eh(?=\s)/gi, "$1é").replace(/(^|\s)hj(?=\s|$|[?,.])/gi, "$1hoje").replace(/(^|\s)(?:tbm|tb)(?=\s|$|[?,.])/gi, "$1também")
     .replace(/(^|\s)pq(?=\s)/gi, "$1porque").replace(/\bn(?:um|aum) sei\b/gi, "não sei").replace(/(^|\s)n(?=\s)/gi, "$1não");
+}
+/** A pergunta por extenso e sem rodeio, para o leitor de sempre: "ce acha q da pra i no cinema" é "da pra ir no cinema?". */
+export function perguntaPorExtenso(t: string): string {
+  const s = semInternetes(t).trim(), semRodeio = s.replace(/^(?:(?:oi|ei|olha|ent[aã]o|e a[ií]|banqueiro|me diz)[ ,]+)*(?:ser[aá] que )?voc[eê]s? acha(?:m)? que (?=(?:eu )?(?:d[aá] p|posso|consigo|devo|cabe|rola|vale))/i, "");
+  return semRodeio === s || /[?]\s*$/.test(s) ? semRodeio : `${semRodeio.replace(/[.!\s]+$/, "")}?`;
 }

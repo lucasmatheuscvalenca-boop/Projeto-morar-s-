@@ -27,8 +27,8 @@ export interface MesCoord {
   sobra: number;
   /** quanto já sai em parcelas no mês */
   parcelas: number;
-  /** quanto da renda deste mês é dinheiro que varia (comissão, participação), contado pelo valor dos meses fracos */
-  varia?: number;
+  /** o mesmo mês só com o ganho certo, sem o que varia (comissão, participação), quando ele conta com isso */
+  certo?: { renda: number; guardar: number; sobra: number };
   /** a conta grande que aperta o mês ("IPVA") */
   motivo?: string;
 }
@@ -89,8 +89,8 @@ export interface ContextoCoord {
   rendaIrregular: boolean;
   /** a pessoa ainda não contou nenhuma conta fixa: "cabe" pode ser engano */
   semContas?: boolean;
-  /** o nome do dinheiro que varia ("Comissão"), para avisar quando a compra depende dele */
-  fonteQueVaria?: string;
+  /** os nomes do dinheiro que varia e entra nos próximos meses ("Comissão"), para avisar quando a compra depende dele */
+  queVariam?: string[];
   /** o dinheiro com data (o que entra e o que sai, dia a dia), quando o app sabe o bastante */
   agenda?: AgendaCoord | null;
 }
@@ -101,8 +101,10 @@ export interface AgendaCoord {
   /** quanto há na conta hoje, pelas contas do app */
   base: number;
   movimentos: Movimento[];
-  /** até que dia a lista vai */
+  /** até que dia o conselho olha */
   ate: string;
+  /** até que dia a lista vai, para achar a data de quem não pode contar com o que varia */
+  longe?: string;
   /** o que a pessoa costuma gastar por mês no dia a dia (null: ainda não dá para saber) */
   diaADia: number | null;
   /** o cartão em que a 1ª parcela cairia, e quando ela vence */

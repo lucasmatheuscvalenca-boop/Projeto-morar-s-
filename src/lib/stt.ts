@@ -29,25 +29,36 @@ export async function testarChaveStt(provedor: Provedor, chave: string): Promise
 export const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 /** Teto de áudios por mês, somando todo mundo (a chave é uma só). */
 export const AUDIOS_POR_MES = 300;
+/**
+ * A parte de cada um no mês, para uma pessoa não gastar os áudios das outras: com até 5 pessoas, o total dividido igual
+ * (com 3, são 100); com mais gente, 60, uns 2 por dia. Quem fala muito gasta no máximo a parte dele.
+ */
+export const audiosPorPessoa = (pessoas: number): number => Math.max(60, Math.floor(AUDIOS_POR_MES / Math.max(1, pessoas)));
 
 /** Erro com a mensagem pronta para a pessoa. */
 export class ErroAudio extends Error {}
 
 /**
- * Transcreve com as travas do app: tamanho, teto do mês (conta o uso no documento do administrador)
- * e 20 segundos de espera.
+ * Transcreve com as travas do app: tamanho, teto do mês e a parte de cada pessoa (conta o uso no documento do
+ * administrador) e 20 segundos de espera.
  */
 export async function ouvir(audio: Buffer | Uint8Array, mime: string, provedor: Provedor, chave: string, hoje: string): Promise<string> {
   if (audio.byteLength > MAX_AUDIO_BYTES) throw new ErroAudio("O áudio ficou longo demais. Mande um mais curto (até uns 5 minutos) ou escreva.");
-  const { ADMIN, mutateDe } = await import("./store");
+  const { ADMIN, mutateDe, usuarioAtual } = await import("./store");
+  const { situacao } = await import("./acesso");
   const mes = hoje.slice(0, 7);
-  const n = await mutateDe(ADMIN, (d) => {
-    const usados = d.sttUso?.mes === mes ? d.sttUso.n : 0;
-    if (usados >= AUDIOS_POR_MES) return -1;
-    d.sttUso = { mes, n: usados + 1 };
-    return usados + 1;
+  const quem = await usuarioAtual();
+  const cheio = await mutateDe(ADMIN, (d) => {
+    const uso = d.sttUso?.mes === mes ? d.sttUso : { mes, n: 0 };
+    const dela = uso.porPessoa?.[quem] ?? 0;
+    // quem administra e quem está com o acesso valendo
+    const parte = audiosPorPessoa(1 + (d.usuarios ?? []).filter((u) => u.ativo && situacao(u, hoje) === "liberado").length);
+    if (uso.n >= AUDIOS_POR_MES) return `Este mês já foram ${AUDIOS_POR_MES} áudios, o teto do app.`;
+    if (dela >= parte) return `Este mês já foram ${dela} áudios seus, o teto de cada pessoa.`;
+    d.sttUso = { mes, n: uso.n + 1, porPessoa: { ...uso.porPessoa, [quem]: dela + 1 } };
+    return null;
   });
-  if (n < 0) throw new ErroAudio(`Este mês já foram ${AUDIOS_POR_MES} áudios, o teto do app. Até o mês virar, mande por escrito.`);
+  if (cheio) throw new ErroAudio(`${cheio} Até o mês virar, mande por escrito.`);
   return transcrever(audio, mime, provedor, chave);
 }
 

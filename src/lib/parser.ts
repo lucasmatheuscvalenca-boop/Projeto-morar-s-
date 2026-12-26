@@ -409,8 +409,15 @@ const VERBO_NOME: [RegExp, string][] = [
 /** "30 reais e 90 centavos" é um valor só (R$ 30,90), não dois gastos (o "e" separaria em dois). */
 const juntarCentavos = (t: string) => centavosFalados(t.replace(/\b(\d{1,6})\s*(?:reais|real|conto|contos)\s+e\s+(\d{1,2})\s*centavos?\b/gi, (_, r: string, c: string) => `${r},${c.padStart(2, "0")} reais`));
 
+/** O que vem depois dos centavos quando a lista continua: "e um pão 6", ", uber 20", "e 6 de pão". */
+const SEGUE_OUTRO = String.raw`(?=\s*(?:,|;|\se\s)\s*(?:(?:mais|também|tambem|um|uma|a|o|as|os|de|com|no|na)\s+)*(?:[a-zà-ú]{2,}[^,;\d]*\d|\d+(?:[.,]\d{1,2})? (?:reais )?(?:de|do|da|no|na|com) [a-zà-ú]))`;
+/** "foi 38 e 90 e um pão 6 reais", "padaria 14 e 50, uber 20": um número de dois algarismos, sem nome, logo depois de um valor são os centavos dele. */
+const CENTAVOS_NO_MEIO = new RegExp(String.raw`((?<![a-zà-ú])(?!(?:dias?|as|às|das|entre|at[eé]|em|e|parcelas?|vezes|linha|sala|apto|quarto|n[uú]mero)\s)[a-zà-ú]{2,} (?:uns |r\$ ?)?)(\d{1,4}) e (\d{2})${SEGUE_OUTRO}`, "gi");
+/** "gastei 45 e 90 no mercado e 20 no uber": com o verbo, o lugar pode vir logo depois. */
+const CENTAVOS_COM_LUGAR = new RegExp(String.raw`(\b(?:gastei|paguei|foi|deu|custou|ficou|saiu) (?:uns |r\$ ?)?)(\d{1,4}) e (\d{2})(?=\s+(?:no|na|nos|nas|em|com) [a-zà-ú ]{2,25}?${SEGUE_OUTRO.replace("(?=", "(?:")})`, "gi");
 /** "padaria 14 e 50", "gastei 45 e 90 no mercado": é como se fala R$ 14,50, não dois gastos. Só com esses dois números na frase. */
 function centavosFalados(t: string): string {
+  if (!/[?\n]/.test(t)) t = t.replace(CENTAVOS_NO_MEIO, "$1$2,$3").replace(CENTAVOS_COM_LUGAR, "$1$2,$3");
   if ((t.match(/\d+(?:[.,]\d+)*/g) ?? []).length !== 2 || /[?\n]/.test(t) || /\b(entre|dias?|quanto|quantos|quantas|parcelas?|vezes|meses|semanas?|horas?)\b/i.test(t)) return t;
   return t.replace(/(^|[^\d/.,])(\d{1,4}) e (\d{2})(?=\s*(?:$|[,;!.]|(?:reais|no|na|nos|nas|em|com|hoje|ontem|anteontem)\b))/i, (_, a: string, r: string, c: string) => `${a}${r},${c}`);
 }
@@ -431,6 +438,8 @@ const SEM_REAIS = new RegExp(
 const NO_FIM = new RegExp(`(^\\s*(?:(?:eu|ja|hoje|ontem)\\s+)*(?:gastei|paguei|comprei|dei|mandei|recebi)\\s+[a-z][a-z ]{1,40}?\\s)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*[.!]*\\s*$)`, "g");
 /** "faturei quatrocentos e vinte hoje": o verbo e só o valor. */
 const SO_O_VALOR = new RegExp(`(^\\s*(?:(?:eu|ja|hoje|ontem)\\s+)*(?:gastei|paguei|recebi|ganhei|faturei|tirei|fiz)\\s+)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=(?:\\s+(?:hoje|hj|ontem|agora))?\\s*[.!]*\\s*$)`, "g");
+/** "ele vai pagar oitocentos sexta", "vou receber trezentos amanhã": o valor falado de quem ainda vai pagar. */
+const VAI_PAGAR_FALADO = new RegExp(`(\\b(?:vai|vao|vou|vamos|me|ficou de|prometeu)\\s+(?:pagar|passar|mandar|dar|depositar|transferir|devolver|receber|gastar)\\s+(?:uns\\s+)?)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*(?:[.!,]|$)|\\s+(?:n[oa]s?|em|com|pr[oa]s?|para|pel[oa]|d[eoa]s?|por|hoje|amanha|depois|ate|dia|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana)\\b)`, "g");
 /** Na pergunta de compra o número fecha a ideia sem o "reais": "tênis de trezentos, dá?", "esse tá mil e duzentos. posso?" */
 const PRECO_NA_PERGUNTA = new RegExp(`(\\b(?:de|por|a|ta|esta|custa|sai|deu|ficou|saiu)\\s+)(${PALAVRA_NUMERO}(?:\\s+(?:e\\s+)?${PALAVRA_NUMERO})*)(?=\\s*[.,;:?!])`, "g");
 /** Quantas vezes, falado: "em dez vezes". */
@@ -473,6 +482,7 @@ export function numerosPorExtenso(t: string): string {
   if (!/\d/.test(t)) t = trocar(t, SO_O_VALOR, (m) => (conta(m[2]) >= 20 ? `${m[1]}${conta(m[2])}` : m[0]));
   // sem "reais", só depois do verbo ou abrindo a frase, e seguido de onde foi: "gastei cento e vinte no posto" (não "paguei as duas contas")
   if (!/\d/.test(t)) t = trocar(t, NO_FIM, (m) => (conta(m[2]) >= 10 ? `${m[1]}${conta(m[2])}` : m[0]));
+  t = trocar(t, VAI_PAGAR_FALADO, (m) => (conta(m[2]) >= 20 ? `${m[1]}${conta(m[2])}` : m[0]));
   t = trocar(t, SEM_REAIS, (m) => (conta(m[2]) >= 5 ? `${m[1]}${conta(m[2])}` : m[0]));
   let out = "";
   let fim = 0;
@@ -625,6 +635,12 @@ function parseCadastro(kind: "contaFixa" | "ganhoFixo", original: string, f: str
     // uma vez só (parcelas: 1): o 13º, a PLR, as férias e o que a pessoa "vai receber"
     const unico = ganhoUnico(f);
     if (unico || VOU_RECEBER.test(f)) {
+      // "vou receber 800 sexta que vem", "vou receber 300 amanhã": é a data (virava um ganho chamado "Vem", sem dia)
+      const q = !unico && (dia == null || /\d\/\d/.test(f)) ? lerQuando(f, today) : null;
+      if (q?.data) {
+        const nome = capitalize(clean(original, f, [...TIRAR_CADASTRO, /\b(vou|vamos|receber|falta|faltam|ainda|pra|para|por|o|a|os|as|de|do|da|dos|das|no|na|em)\b/g], [...span, ...q.usados]));
+        return { kind: "ganhoFixo", descricao: nome || "Ganho a receber", valor: amt.valor, dia: parseISO(q.data).d, parcelas: 1, ...(monthKeyOf(q.data) > monthKeyOf(today) ? { aPartirDe: monthKeyOf(q.data) } : {}) };
+      }
       const nome = unico ?? capitalize(clean(original, f, [...TIRAR_CADASTRO, /\b(?:mes que vem|proximo mes|no|na|em)\b/g, EM_MES, /\b(vou|vamos|receber|falta|faltam|ainda|pra|para|por|o|a|os|as|de|do|da|dos|das)\b/g], span));
       const mes = mesQueVem(f, today, false);
       return { kind: "ganhoFixo", descricao: nome || "Ganho a receber", valor: amt.valor, dia, parcelas: 1, ...(mes ? { aPartirDe: mes } : {}) };
@@ -1410,6 +1426,8 @@ function lerGastoPrevisto(f: string, raw: string, today: string): Intent[] | nul
   // pergunta ("posso gastar 200 quarta?", "quanto vou gastar?") e conta de toda semana/todo mês não são gasto previsto
   if (/\?/.test(t) || /^\s*(quanto|qual|quais|o que|posso|da pra|da para|daria|cabe|caberia|consigo|tenho como|e se)\b|\bposso (gastar|comprar|pagar)\b/.test(t)) return null;
   if (/\b(toda|todo|todas|todos)\b/.test(t)) return null;
+  // "não vou gastar 50 no mercado": não é previsto
+  if (/^\s*(?:eu )?(?:nao|nunca|nem) (?:vou|vamos|quero|preciso|pretendo|devo)\b/.test(t)) return null;
   // já aconteceu, ou é dinheiro entrando/guardado
   if (/\b(gastei|paguei|comprei|torrei|gastamos|pagamos|compramos|recebi|guardei|caiu|entrou|emprestei|devolvi|ontem|anteontem)\b|\b(receber|recebo|guardar|poupar|investir|emprestar|devolver|transferir)\b/.test(t)) return null;
   const sinais: [number, number][] = [];
@@ -1471,6 +1489,50 @@ function lerGastoPrevisto(f: string, raw: string, today: string): Intent[] | nul
   return pedacos.map((p) => ({ kind: "gastoPrevisto" as const, valor: p.valor, data: p.data, descricao: descricaoPrevista(p.texto), ...(!p.data && mesDito ? { mes: mesDito } : {}) }));
 }
 
+/** Quem fala não é o sujeito destas frases. */
+const NAO_E_OUTRA_PESSOA = /\b(?:eu|nos|a gente|gente|quem|quanto|quando|que|qual|como|onde|voce|vc|tu|isso|tudo|posso)\b/;
+const VAI = "(?:(?:disse|falou|garantiu) que (?:vai|ia)|vai|vao|ficou de|ficaram de|prometeu|prometeram|combinou de)";
+/** O que ela contou que fez e pelo que vão pagar: "fiz um serviço pro seu Jorge", "vendi a bicicleta pro João". */
+const TRABALHOU = /\b(?:fiz|terminei|entreguei|vendi|trabalhei|prestei|atendi|limpei|pintei|consertei|instalei|arrumei|montei|costurei)\b/;
+/**
+ * Quem vai pagar é outra pessoa: "o João vai me pagar 300 sexta", "fiz um serviço pro seu Jorge, ele vai pagar 800
+ * sexta". É dinheiro que ainda vai entrar, uma vez só (virava conta a pagar). "O seu Jorge vai pagar 800", sem dizer a
+ * quem: não dá para saber se é para ela, e o app pergunta.
+ */
+function lerVaiMePagar(f: string, raw: string, today: string): Intent | null {
+  const t = f.replace(/[!.\s]+$/, "");
+  if (/\n/.test(t) || /\bemprest/.test(t)) return null;
+  if (/\b(?:me deve|me devendo)\b/.test(t)) return lerEmprestimo(f, raw, today);
+  const ACAO = `${VAI} (me )?(?:pagar|passar|mandar|dar|depositar|transferir|devolver|acertar)\\b`;
+  const inicio = t.match(new RegExp(`^(\\s*(?:(?:entao|olha|ai|oi|hoje|amanha),? )*)([a-z][a-z ]{1,40}?) ${ACAO}`));
+  const ele = t.match(new RegExp(`^(.*?)[\\s,.;]+(?:(?:e|que|ai|mas|entao) )?(?:ele|ela|eles|elas) ${ACAO}`)) ?? t.match(new RegExp(`^()(?:ele|ela|eles|elas) ${ACAO}`));
+  const m = ele ?? inicio;
+  if (!m || (!ele && NAO_E_OUTRA_PESSOA.test(inicio![2]))) return null;
+  const paraMim = Boolean(ele ? ele[2] : inicio![3]) || /\b(?:pra|para) mim\b/.test(t);
+  // "a luz vai dar 200", "o carro vai passar de 900": sem o "me", só pagar e depositar falam de dinheiro de alguém
+  if (!paraMim && !/\b(?:pagar|depositar|transferir|devolver)$/.test(m[0])) return null;
+  if (/\btod[oa]s?\b|\b(?:por|cada) semana\b/.test(t) && !FIXA_FORTE.test(t)) return null;
+  const q = lerQuando(t, today);
+  const valores = findAmounts(t).filter((a) => !q.usados.some(([x, y]) => a.start < y && a.end > x));
+  if (!valores.length) return null;
+  const duvida: Intent = { kind: "desconhecido", texto: raw };
+  const antes = ele ? ele[1] : "";
+  if (valores.length > 1 || /\?/.test(t) || /\b(?:nao|nunca|sera|talvez|acho|se)\b/.test(t) || (!paraMim && !TRABALHOU.test(antes))) return duvida;
+  // o nome: quem vai pagar; "ele" é a última pessoa de quem ela falou ("pro seu Jorge")
+  const pessoa = ele ? antes.match(/^.*\b(?:pr[oa]s?|para(?: [oa]s?)?|ao|com(?: [oa])?|d[oa]) ([a-z]+(?: [a-z]+){0,2})$/)?.[1] : inicio![2];
+  const natureza = t.match(/\b(?:de|da|do) (pensao|mesada|vale|adiantamento|aluguel|comissao|bonus|gorjeta|ferias|salario|diaria)\b/)?.[1];
+  const quem = !pessoa || (natureza && /^(?:meu|minha) /.test(pessoa)) ? natureza ?? "ganho a receber" : pessoa.replace(/^(?:(?:o|a|os|as|meu|minha|meus|minhas) )+/, "");
+  const descricao = capital(doOriginal(t, raw, quem)).slice(0, 60);
+  const valor = valores[0].valor;
+  if (FIXA_FORTE.test(t)) return { kind: "ganhoFixo", descricao, valor, dia: diaDoMes(t) };
+  const p = infoParcelas(t, today);
+  const mes = q.data ? monthKeyOf(q.data) : mesQueVem(t, today, false);
+  return {
+    kind: "ganhoFixo", descricao, valor: p?.total ? Math.round((valor / p.parcelas) * 100) / 100 : valor, dia: q.data ? parseISO(q.data).d : null, parcelas: p?.parcelas ?? 1,
+    ...(mes && mes > monthKeyOf(today) ? { aPartirDe: mes } : {}),
+  };
+}
+
 /**
  * "queria um tênis de 300", "vi um tênis de 300", "o tênis custa 300", "vou precisar de 300": preço e vontade não são
  * gasto. Sem o dia, respondo se cabe no mês; com o dia, fica como previsto.
@@ -1499,7 +1561,7 @@ function lerVontade(f: string, raw: string, today: string): Intent | null {
   return { kind: "possoGastar", valor, descricao: nome === "Gasto previsto" ? null : nome };
 }
 
-const COMECO_CORRECAO = "(?:(?:nao|ops|opa|errei|na verdade|desculpa|perdao|corrigindo|digo)[,:]?\\s+)";
+const COMECO_CORRECAO = "(?:(?:nao|ops|opa|errei|(?:(?:ta|esta|foi|anotei|digitei|mandei|botei|coloquei) )?errad[oa]|na verdade|desculpa|perdao|corrigindo|digo)[,:]?\\s+)";
 /**
  * "o certo é 32", "quis dizer 32", "não, foi 32", "era 40", "não foi 23, foi 32", "o uber foi 32": corrige o que já está
  * anotado (antes virava outro gasto). Sem nome, é o último anotado.
@@ -1511,7 +1573,7 @@ function lerCorrecaoValor(f: string, raw: string, today: string): Intent | null 
     const v = parseValor(valorNovo);
     return v ? { kind: "corrigir", alvo: null, descricao: null, valor: antigo ? parseValor(antigo) : null, mes: null, dia: null, valorNovo: v, descricaoNova: null } : null;
   };
-  let m = t.match(new RegExp(`^nao (?:e|era|foi|foram|sao)\\s+${VAL}\\s*[,;]?\\s*(?:mas |e sim )?(?:(?:e|era|foi|foram|sao)\\s+)?${VAL}$`));
+  let m = t.match(new RegExp(`^(?:eu )?nao (?:e|era|foi|foram|sao|gastei|paguei|custou|deu)\\s+${VAL}\\s*[,;]?\\s*(?:mas |e sim )?(?:(?:e|era|foi|foram|sao|gastei|paguei|custou|deu)\\s+)?${VAL}$`));
   if (m) return corrige(m[2], m[1]);
   m =
     t.match(new RegExp(`^${COMECO_CORRECAO}*(?:o |a )?(?:certo|correto|valor|preco|valor certo|valor correto)\\s+(?:e|era|foi|eram|sao)\\s+${VAL}$`)) ??
@@ -1575,9 +1637,10 @@ function lerGuardarNaMeta(f: string, raw: string): Intent | null {
 function lerContaQueVence(f: string, raw: string, today: string): Intent | null {
   const t = f.trim().replace(/[!.\s]+$/, "");
   if (/\n/.test(t) || /\b(fatura|cartao|fecha|todo|todos|toda)\b/.test(t)) return null;
-  const NOME = "(?:o |a |meu |minha )?(?:conta d[aeo] |boleto d[aeo] )?([a-z][^\\d]{1,40}?)";
+  // "a conta de água veio 89, mas só vence dia 20": o "veio" e o "mas só" não são do nome
+  const NOME = "(?:o |a |meu |minha )?(?:conta d[aeo] |boleto d[aeo] )?([a-z][^\\d]{1,40}?)(?: (?:ja )?(?:veio|chegou|deu|ficou em|ficou|foi|e))?";
   const QUANDO = `(?:que )?vence\\s+(?:no |em |agora )?((?:dia\\s+)?\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|(?:dia\\s+)?\\d{1,2}\\s+de\\s+(?:${NOMES_MES})(?:\\s+de\\s+20\\d\\d)?|dia\\s+\\d{1,2}|amanha|hoje)`;
-  const a = t.match(new RegExp(`^${NOME}\\s*,?\\s+(?:de )?${VAL}\\s*,?\\s+${QUANDO}$`));
+  const a = t.match(new RegExp(`^${NOME}\\s*,?\\s+(?:de )?${VAL}\\s*,?\\s+(?:(?:mas|e|so|que) )*${QUANDO}$`));
   const b = a ? null : t.match(new RegExp(`^${NOME}\\s+${QUANDO}\\s*,?\\s+(?:de |no valor de )?${VAL}$`));
   if (!a && !b) return null;
   const nome = (a ?? b)![1];
@@ -1665,6 +1728,8 @@ function descricaoPrevista(s: string): string {
       .trim();
   }
   x = x.replace(/^(?:de|do|da|com|no|na|em|pra|para|um|uma|o|a)$/i, "").replace(/\s+(?:uns|umas|cerca|quase|mais ou menos|por volta)$/i, "").trim();
+  // "a conta de água veio 89, mas só vou pagar dia 20": o "veio mas só" não é do nome
+  x = x.replace(/\s+(?:(?:ja\s+|já\s+)?(?:veio|chegou|deu|ficou|foi)(?:\s+(?:mas|e|so|só|que|em|de))*|(?:mas|so|só|porem|porém)(?:\s+(?:so|só|que))*)$/i, "").trim();
   // "o carro quebrou de novo, vou ter que gastar uns 800": é o conserto dele
   const quebrou = x.match(/^(?:(?:meu|minha)\s+)?([a-zà-ú]+(?:\s+(?!quebr|estrag|pif|quei)[a-zà-ú]+)?)\s+(?:quebrou|estragou|pifou|queimou|enguiçou|enguicou|deu (?:problema|defeito|pau))\b.*$/i);
   if (quebrou) x = `conserto ${/\s(?:o|meu)\s+$/i.test(` ${s.slice(0, fold(s).indexOf(fold(quebrou[1])))}`) ? "do" : /\s(?:a|minha)\s+$/i.test(` ${s.slice(0, fold(s).indexOf(fold(quebrou[1])))}`) ? "da" : "de"} ${quebrou[1]}`;
@@ -1944,6 +2009,17 @@ function naoEgasto(f: string, today: string): boolean {
   return Boolean(mes && NUM_MES[mes] !== parseISO(today).m && !segmentKind(t) && !cadastroKind(t, today));
 }
 
+/**
+ * O gasto que não aconteceu: "não gastei 50 no mercado", "ia gastar 50", "gastaria 50", "talvez mercado 50". "Não lembro
+ * onde gastei 50" aconteceu: fica de fora.
+ */
+const NAO_GASTOU = /^\s*(?:(?:eu|hoje|ontem|ainda|mas|entao|e|ai|na verdade)\s+)*(?:(?:nao|nem|nunca)\s+(?:(?:eu|cheguei a|ainda|vou|quero|vamos)\s+)*(?:gast(?:ei|ar|amos|o)|compr(?:ei|ar|amos|o)|pag(?:uei|ar|amos|o))\b|(?:gastaria|pagaria|compraria|gastaria?mos|talvez|quase)\b|(?:(?:ia|iria|poderia|queria|deixei de|parei de|desisti de|evitei de|evitei)\s+)(?:gastar|pagar|comprar)\b|se (?:eu )?(?:gast|pag|compr)(?:ar|asse)\b)/;
+/** "cobra a Ana aí uns 120 da pizza", "cobrei 50 do João": é cobrança de quem deve, não um gasto. */
+const COBRANCA = /^\s*(?:(?:por favor|pfv|oi|banqueiro|pode|quero|vou|preciso|me ajuda a|agora|ai|eu|ja)[\s,]+)*(?:cobr(?:a|ar|ei|e)\s+(?:o|a|os|as|d[oae]s?|meu|minha|r\$|\d))/;
+/** "devolvi o mercado 50", "devolvi a blusa de 80": o dinheiro voltou ou não? "Devolvi 50 pro João" saiu. */
+const DEVOLVEU_COMPRA = /^\s*(?:(?:eu|hoje|ja)\s+)*devolvi\s+(?:o|a|os|as|um|uma|aquel[ea])\s+(?!.*\bme (?:deram|deu|devolveram|devolveu|pagaram|passaram)\b)(?!(?:dinheiro|grana|valor|emprestimo|troco|resto|que)\b)[a-z]/;
+const naoEMesmoGasto = (f: string) => (NAO_GASTOU.test(f) && !/^\s*(?:eu )?nao (?:so )?(?:sei|lembro)|\bnao so\b/.test(f)) || COBRANCA.test(f) || DEVOLVEU_COMPRA.test(f);
+
 /** A linha digitável colada na conversa: vira conta a pagar no vencimento, com o código para copiar. */
 function boletoColado(raw: string, today: string): Intent | null {
   const digitos = raw.replace(/\D/g, "").length;
@@ -2008,7 +2084,7 @@ function lerTroca(f: string, raw: string): Intent | null {
   const comNome = t.match(new RegExp(`^(?:o |a )?([a-z][a-z ]{2,25}?)\\s+(?:foi|era|e|eh)\\s+${V}\\s*,?\\s*(?:e\\s+)?nao\\s+(?:${E}\\s+)?${V}$`));
   if (comNome && !/\b(?:nao|meu|minha)\b/.test(comNome[1])) {
     const v = parseValor(comNome[2]), velho = parseValor(comNome[3]);
-    if (v && velho && v !== velho) return { kind: "corrigir", alvo: null, descricao: comNome[1].trim(), valor: velho, mes: null, dia: null, valorNovo: v, descricaoNova: null };
+    if (v && velho && v !== velho) return { kind: "corrigir", alvo: null, descricao: doOriginal(f.trim(), raw.trim().replace(/\s+/g, " "), comNome[1].trim()), valor: velho, mes: null, dia: null, valorNovo: v, descricaoNova: null };
   }
   if (/\d/.test(f.replace(/\b99\b/g, ""))) return null;
   const m = t.match(/^nao\s+(?:e|eh|foi|era)\s+(?:o |a |um |uma |no |na |de )?([a-z][a-z ]{2,28}?)\s*,?\s*(?:mas\s+|e\s+sim\s+)?(?:e|eh|foi|era)\s+(?:o |a |um |uma |no |na |de )?(99|[a-z][a-z ]{2,28})$/);
@@ -2096,6 +2172,9 @@ function lerMensagem(text: string, today: string): Intent[] {
   if (ag) return [ag];
   // "quarta vou gastar 200 no mercado": gasto previsto para o dia (não é gasto de hoje)
   if (hasAmount) {
+    // "ele vai me pagar 800 sexta": quem paga é outra pessoa
+    const entra = lerVaiMePagar(f, raw, today);
+    if (entra) return [entra];
     const prev = lerGastoPrevisto(f, raw, today);
     if (prev) return prev;
     const vontade = lerVontade(f, raw, today);
@@ -2191,7 +2270,10 @@ function lerMensagem(text: string, today: string): Intent[] {
     return [{ kind: "desconhecido", texto: raw }];
   }
 
-  if (naoEgasto(f, today)) return [{ kind: "desconhecido", texto: raw }];
+  // "não comprei o casaco, comprei uma bolsa de 200", "ia gastar 100, mas gastei 60 no mercado": vale o que aconteceu
+  const aconteceu = NAO_GASTOU.test(f) ? raw.match(/^.*?(?:\s*[,;]\s*(?:mas |e |só que |so que )?|\s+(?:mas|só que|so que)\s+)((?:eu |só |so )*(?:gastei|comprei|paguei)\s(?=.*\d)(?=.*(?<![a-zà-ú])(?:no|na|nos|nas|com|em|de|o|a|um|uma|num|numa)\s+[a-zà-ú]{2,}).*)$/i)?.[1] : null;
+  if (aconteceu) return lerMensagem(aconteceu, today);
+  if (naoEgasto(f, today) || naoEMesmoGasto(f)) return [{ kind: "desconhecido", texto: raw }];
 
   const intents: Intent[] = [];
   let inherited: Kind | null = null;
@@ -2223,6 +2305,8 @@ function lerMensagem(text: string, today: string): Intent[] {
     }
     const herda = modo ?? inherited ?? (listaDeCadastro ? "contaFixa" : null);
     const fs = fold(seg);
+    // "gastei 30 na padaria, não gastei 50 no mercado": só o primeiro aconteceu
+    if (naoEMesmoGasto(fs)) continue;
     // "recebo 1500 dia 5 e 1000 dia 20": a segunda parte do salário (antes virava uma conta fixa)
     const antes = intents[intents.length - 1];
     const dia2 = antes?.kind === "ganhoFixo" && !antes.parcelas && antes.dia ? diaDoMes(fs) : null;

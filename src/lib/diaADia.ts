@@ -23,6 +23,16 @@ export function livreDoMes(m: MonthView): { livre: number; inicial: number; gast
   return { livre, inicial: r2(livre + gastos), gastos };
 }
 
+/**
+ * Pagando tudo, quanto sobra no mês sem guardar nada, e quanto disso está separado para guardar. O livre já vem sem
+ * essa parte: livre negativo com sobra positiva quer dizer que as contas cabem, e só o que ia guardar não cabe inteiro.
+ */
+export interface SobraDoMes { sobra: number; separado: number; /** do separado, o que ela já guardou neste mês */ guardado: number }
+export function sobraDoMes(m: MonthView): SobraDoMes {
+  const sobra = r2(m.restantePrevisto);
+  return { sobra, separado: r2(Math.max(0, sobra - livreDoMes(m).livre)), guardado: r2(Math.max(0, m.guardado ?? 0)) };
+}
+
 /** Dias que faltam no mês, contando hoje (0 se o mês acabou). */
 export function diasAteFim(m: MonthView, hoje: string): number {
   const [y, mo] = m.key.split("-").map(Number);
@@ -144,6 +154,8 @@ export interface GrupoDiaADia {
 /** Gasto pequeno: o café, a coxinha, o Uber. */
 const PEQUENO = 100;
 const SEM = new Set(["Fatura do cartão", "Contas e assinaturas", "Casa", "Saúde", "Educação"]);
+/** Aluguel, luz, remédio, escola: ninguém manda a pessoa segurar isso. */
+export const naoDaParaSegurar = (categoria: string): boolean => SEM.has(categoria);
 
 function pequenos(m: MonthView) {
   return [...m.avulsas.filter((b) => !b.fatura), ...m.comprasCartao].filter((b) => b.valor > 0 && b.valor <= PEQUENO && !SEM.has(b.cat));

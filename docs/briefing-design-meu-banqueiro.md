@@ -1,5 +1,7 @@
 # Meu Banqueiro: briefing completo para o design
 
+> **Atenção (26/12):** este documento é antigo. As funções e o que o dono não quer continuam valendo; as cores e a letra, não. A marca de hoje é a vírgula com dois olhos, letra Geist fina e o degradê aurora (menta, verde-água e azul), sobre papel ou noite. Veja `docs/escritorio.md` para quem cuida do visual.
+
 > **Para quem vai ler (ChatGPT ou qualquer designer):** este documento descreve, do começo ao fim, o aplicativo **Meu Banqueiro** como ele é hoje: o que ele é, para quem é, como funciona, todas as telas, todos os botões, o visual atual, o histórico de decisões de design e o que o dono não quer de jeito nenhum.
 >
 > O seu trabalho é **criar o design** (imagens das telas). Depois, essas imagens vão para outra IA (Claude), que escreve o código e implementa exatamente o que foi desenhado. Por isso:

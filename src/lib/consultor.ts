@@ -250,15 +250,19 @@ export function vezesCertas(preco: number, ate: number, ctx: Contexto, evita: (o
   return { melhor: cabem.length ? cabem.reduce((a, b) => (b.pior.livre > a.pior.livre + 0.004 ? b : a)) : null, todas };
 }
 
-/** Por que essas vezes, e não menos nem mais: uma frase com as duas parcelas. `fim` diz o mês em que n vezes acabam. */
-export function porQueEssasVezes(o: OpcaoParcelas, todas: OpcaoParcelas[], fim: (n: number) => string): string {
+/**
+ * Por que essas vezes, e não menos nem mais: uma frase com as duas parcelas. `fim` diz o mês em que n vezes acabam, e
+ * `soCom`, o dinheiro que pode não vir sem o qual aquelas vezes não caberiam ("a comissão").
+ */
+export function porQueEssasVezes(o: OpcaoParcelas, todas: OpcaoParcelas[], fim: (n: number) => string, soCom: (o: OpcaoParcelas) => string | null = () => null): string {
   const boas = todas.filter((x) => x.folgado && !x.pesado);
   const longeDoComum = (n: number) => (n === 10 ? 0 : n === 12 ? 1 : 2 + Math.abs(n - 12));
   // acima de 10x, a comparação que ajuda é com o 10x, que quase toda loja faz
   const menos = (o.n > 10 ? todas.find((x) => x.n === 10) : undefined) ?? todas.filter((x) => x.n < o.n).at(-1);
   // e a de quem pergunta também: o 10x, depois o 12x, depois o mais perto disso
   const mais = boas.filter((x) => x.n > o.n).sort((a, b) => longeDoComum(a.n) - longeDoComum(b.n))[0];
-  const pesa = menos ? `Em ${menos.n}x, ${money(menos.parcela)} ${boas.includes(menos) ? "pesariam" : "apertariam"} em ${longo(menos.pior.rotulo)}` : "";
+  const falta = menos && boas.includes(menos) ? soCom(menos) : null;
+  const pesa = !menos ? "" : falta ? `Em ${menos.n}x, ${money(menos.parcela)} só caberiam com ${falta}` : `Em ${menos.n}x, ${money(menos.parcela)} ${boas.includes(menos) ? "pesariam" : "apertariam"} em ${longo(menos.pior.rotulo)}`;
   // mais vezes chegariam num mês sem folga
   const longe = todas.find((x) => x.n > o.n && !(x.folgado && !x.pesado));
   // "em 7x seriam…", logo acima do 6x, diz pouco: se há um limite, ele explica melhor
@@ -268,7 +272,7 @@ export function porQueEssasVezes(o: OpcaoParcelas, todas: OpcaoParcelas[], fim: 
     return pesa ? `${pesa}; e${l}` : `E${l}`;
   }
   // foi até o máximo: a loja pode não fazer tanto
-  if (menos && boas.includes(menos)) return `Se a loja só fizer até ${menos.n}x, também cabe: ${money(menos.parcela)} por mês.`;
+  if (menos && boas.includes(menos) && !falta) return `Se a loja só fizer até ${menos.n}x, também cabe: ${money(menos.parcela)} por mês.`;
   return pesa ? `${pesa}.` : "";
 }
 

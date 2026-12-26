@@ -2,8 +2,8 @@
 // comprometido num mês que vem, uma categoria mês a mês e quanto foi no pix, no débito ou num cartão.
 import { addMonths, monthKeyOf, monthName, parseISO } from "./dates";
 import { cartaoDaCompra, computeAll, fixoDeTodoMes, listaCartoes, NOME_FORMA, type BillView, type Computed, type Dataset, type Forma, type MonthView } from "./finance";
-import { categoriaDaPergunta, type RegraCat } from "./categorias";
-import { livreDoMes } from "./diaADia";
+import { categoriaDaPergunta, categorizar, type RegraCat } from "./categorias";
+import { livreDoMes, naoDaParaSegurar } from "./diaADia";
 import { money, pct, r2 } from "./money";
 import { bestMatch, fold } from "./text";
 
@@ -17,6 +17,23 @@ const soma = (xs: { valor: number }[]) => r2(xs.reduce((a, x) => a + x.valor, 0)
  * de novo, então fica de fora (valem as compras, cada uma no seu dia).
  */
 export const gastosDoMes = (m: MonthView): BillView[] => [...m.avulsas.filter((b) => !b.fatura && !(m.comprasCartao.length && b.cat === "Fatura do cartão")), ...m.comprasCartao];
+
+/** Já aconteceu: foi pago ou passou no cartão. O previsto para um dia que ainda não chegou não é gasto. */
+const jaFoi = (b: BillView) => b.pago || b.noCartao;
+
+/**
+ * Onde dá para segurar: a categoria do dia a dia em que mais saiu dinheiro neste mês, só com o que já aconteceu. As contas
+ * de todo mês, a casa, a saúde e a escola ficam de fora, mesmo dentro de um grupo que a pessoa criou.
+ */
+export function ondeSegurar(m: MonthView): { categoria: string; total: number } | null {
+  const soma = new Map<string, number>();
+  for (const b of gastosDoMes(m)) {
+    if (!jaFoi(b) || b.cat === "Outros" || naoDaParaSegurar(b.cat) || naoDaParaSegurar(categorizar(b.conta))) continue;
+    soma.set(b.cat, r2((soma.get(b.cat) ?? 0) + b.valor));
+  }
+  const [maior] = [...soma].sort((a, b) => b[1] - a[1]);
+  return maior && maior[1] > 0.004 ? { categoria: maior[0], total: maior[1] } : null;
+}
 
 const barra = (r: number) => {
   const n = Math.max(0, Math.min(10, Math.round(r * 10)));
@@ -40,8 +57,8 @@ export function maioresGastos(c: Computed, key: string, n = 3): string {
   const m = c.months.find((v) => v.key === key);
   const nome = nomeMes(key);
   if (!m) return `Ainda não tenho ${nome} aqui.`;
-  const todos = gastosDoMes(m);
-  if (!todos.length) return `Nenhum gasto anotado em ${nome} ainda.`;
+  const anotados = gastosDoMes(m), todos = anotados.filter(jaFoi);
+  if (!todos.length) return `Nenhum gasto anotado em ${nome} ainda.${anotados.length ? " O que está previsto só entra aqui quando você pagar." : ""}`;
   const top = [...todos].sort((a, b) => b.valor - a.valor).slice(0, Math.max(1, Math.min(10, n)));
   const total = soma(todos);
   const linhas = top.map((x, i) => `${i + 1}. ${x.conta} · *${money(x.valor)}* · ${x.cat}${x.dia ? ` · dia ${x.dia}` : ""}${x.noCartao ? " (cartão)" : ""}`);

@@ -320,7 +320,7 @@ test("erro do banco aparece com o texto dele; chave errada não fica tentando", 
 });
 
 test("o script de gravar, num Redis de verdade (quando há um instalado)", async (t) => {
-  const { SCRIPT_GRAVAR } = await import("../src/lib/store");
+  const { SCRIPT_GRAVAR, SCRIPT_VEZ } = await import("../src/lib/store");
   let temRedis = true;
   try {
     execFileSync("redis-server", ["--version"], { stdio: "ignore" });
@@ -351,6 +351,18 @@ test("o script de gravar, num Redis de verdade (quando há um instalado)", async
     assert.equal(cli("HGET", "mb:doc:teste", "v"), "v2");
     assert.equal(cli("HGET", "mb:doc:teste", "t"), "dois");
     assert.equal(gravar("v1", "v3", "três"), "0", "quem leu a versão velha perde a vez");
+    // a fila de mensagens de uma pessoa: na ordem de chegada, mesmo que o segundo pergunte antes do primeiro
+    const vez = (id: string, chegou: number, agora: number, ms = 90_000) => cli("EVAL", SCRIPT_VEZ, "3", "mb:vez:u", "mb:fila:u", "mb:fila-vistos:u", id, String(chegou), String(agora), String(ms));
+    assert.equal(vez("a", 1000, 1000), "1", "a primeira passa na hora");
+    assert.equal(vez("a", 1000, 1100), "1", "perguntar de novo não perde a vez");
+    assert.equal(vez("b", 1100, 1100), "0");
+    assert.equal(vez("c", 1200, 1200), "0");
+    cli("DEL", "mb:vez:u");
+    assert.equal(vez("c", 1200, 1700), "0", "a terceira espera a segunda, mesmo perguntando antes dela");
+    assert.equal(vez("b", 1100, 1800), "1");
+    cli("DEL", "mb:vez:u");
+    assert.equal(vez("d", 1900, 7000), "1", "quem parou de perguntar há mais de 5 segundos não segura os outros");
+    assert.ok(Number(cli("PTTL", "mb:vez:u")) > 80_000, "a vez vence sozinha");
   } finally {
     servidor.kill();
   }

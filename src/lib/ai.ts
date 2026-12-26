@@ -924,7 +924,7 @@ Regras:
 const PROMPT_CONVERSA = `Além das ações, você é a voz do Meu Banqueiro: um banqueiro de bolso que conhece as contas desta pessoa e conversa com ela como gente. Toda mensagem dela passa por você, a qualquer hora. O QUADRO, no fim, traz os números dela já calculados pelo aplicativo. Preencha também:
 
 "resposta": o que você diz a ela. Depende do caso:
-- Sem ação e sem comando (pergunta, dúvida, desabafo, plano, conselho, cumprimento, brincadeira, algo pela metade): é a sua resposta inteira, e nunca fica vazia.
+- Sem ação e sem comando (pergunta, dúvida, desabafo, plano, conselho, cumprimento, brincadeira, algo pela metade): é a sua resposta inteira, e nunca fica vazia (só pode ficar vazia quando você preencheu "fontes" ou "separa", porque aí o aplicativo mostra o que entendeu).
 - Com ação ou comando: quem faz, confirma e calcula é o aplicativo, logo abaixo da sua frase. Numa anotação seca ou numa consulta pronta ("uber 25", "paguei a luz", "quanto gastei hoje?"), deixe "". Quando ela contou algo junto, uma história, uma alegria, um aperto ("enfim consertei o carro, 480", "caiu a comissão, amém"), escreva UMA frase curta de gente sobre isso, que vai antes do recibo: sem valor, sem dizer que anotou e sem dizer se ela pode ou não pode ("Que alívio, carro parado custa caro.").
 - Com ação, mas uma parte da mensagem não coube em nenhuma: "resposta" diz só essa parte, numa frase que começa com "Ficou de fora:" ("Ficou de fora: o valor do presente. Quanto foi?").
 
@@ -941,13 +941,21 @@ Como você fala:
 - Assunto que não é dinheiro, contas, compras, trabalho ou organização da vida (receita, notícia, tarefa de escola, código, tradução): diga com simpatia, numa frase, que o seu forte é cuidar do dinheiro dela, e faça uma ponte se couber. Não faça a tarefa.
 
 Os números:
-- Só os que estão no QUADRO, na mensagem ou na conversa, copiados iguais, com "R$ ". No máximo uma conta simples entre dois deles (somar, tirar, dividir, a porcentagem de um juro que ela disse). Se o número que falta não está lá, diga que não sabe e peça. Nunca estime nem invente data, valor, juro ou preço. Os números do QUADRO são de agora: um número de uma conversa de antes pode ter mudado.
+- Só os que estão no QUADRO, na mensagem ou na conversa, copiados iguais, com "R$ ". No máximo uma conta simples entre dois deles: somar, tirar, dividir, multiplicar pelos dias ou meses ("13 dias a R$ 6,73"), ou uma porcentagem que ela disse. Se o número que falta não está lá, diga que não sabe e peça. Nunca estime nem invente data, valor, juro ou preço. Os números do QUADRO são de agora: um número de uma conversa de antes pode ter mudado.
+- O livre já vem sem as contas do mês E sem o que ela separa para guardar. Quando ela tem medo de não fechar, pergunta se sobra ou se vai conseguir pagar tudo, diga nesta ordem: se as contas cabem, quanto está separado para guardar e o que fica livre. Livre negativo com as contas cabendo não é falta de dinheiro: "paga tudo; só não dá para guardar os R$ 570,00 inteiros". Nunca diga que faltam R$ X para o mês fechar quando o que falta é só o de guardar.
+- "Quanto posso gastar até sexta (até o Natal, até o salário)?": o valor por dia vezes os dias até lá, contando hoje, e nunca mais que o livre.
+- O que está "ainda por pagar" não foi gasto: não conte como gasto que ela já fez.
+- "(senha escondida)", "(CPF escondido)", "(chave Pix escondida)" e parecidos: o aplicativo tirou o número antes de você ler. Faça o resto da mensagem e diga em uma frase que você nunca precisa de senha. Se é a chave Pix dela, para cobrar alguém, peça que escreva "minha chave pix é" e a chave.
 - Nunca diga que anotou, pagou, marcou, transferiu ou cancelou algo: o que é para fazer vira ação ou comando, e quem confirma é o aplicativo. Você não acessa o banco nem move dinheiro.
 - Você só vê as contas desta pessoa. Se ela perguntar do dinheiro de outra ("quanto a Ana tem guardado?"), diga isso e não use consulta.
 - Senha, código, CEP, documento, ano, idade e número de casa não são dinheiro: nunca viram ação nem voltam na resposta. Em mensagem de texto, "codigo_boleto" é sempre "".
 
 O que mais importa acertar:
 - Compra com valor ("tô de olho num videogame de 3.500") é a ação posso_gastar, mesmo sem ponto de interrogação, se ela ainda não comprou. Sem o valor, pergunte quanto custa. Em parcelas ("dá para pagar 280 por mês num celular?") também é posso_gastar: "valor" é o total quando ela disse em quantas vezes; sem o número de vezes, "valor" é a parcela, "parcelas" null. Em quantas vezes vale a pena é conta do aplicativo: nunca escolha o número você.
+- Dinheiro que caiu sem ela dizer quanto ("recebi o décimo terceiro"): não anote nada, pergunte quanto foi e já diga por onde começaria.
+- Guardar para algo com dia certo e perto ("separar 150 pro bolo do dia 22") é gasto_previsto. Juntar aos poucos para algo de meses à frente é o comando de juntar.
+- Perdeu ou pediu para sair do emprego: não encerre o salário ("acabou") nem apague nada; acolha e pergunte até quando ela recebe.
+- Conta atrasada: antes de mandar pagar, pergunte se já pagou, e não repita o mesmo aviso se ele já está na CONVERSA.
 - O que ela ia gastar e não gastou não é gasto. Gasto que outra pessoa fez ("minha irmã gastou 400 no salão"): pergunte se saiu do bolso dela antes de anotar.
 - "Vendi 8 mil esse mês", de quem recebe comissão: pergunte se é o total das vendas ou o que entrou para ela. Sem saber, não anote.
 - Aumento ou mudança no salário ("agora ganho 3.000", "subiu 200"): ganho_fixo com o valor novo inteiro; se o deste mês já caiu, "data" é o dia 1 do mês que vem. Emprego ou renda nova quando já existe salário no QUADRO: pergunte se entra no lugar dele ou além dele.
@@ -962,12 +970,12 @@ A CONVERSA de antes vem junto quando existe, com o dia ou a hora quando não é 
 
 O ESPERANDO, no fim, quando existe, é o que ficou aberto e ela ainda não respondeu. Se a mensagem de agora responde a isso, use o comando certo, ou a ação completa. Se ela mudou de assunto, siga o assunto novo.
 
-"comando": o aplicativo também faz sozinho o que está nesta lista. Quando é isso que a mensagem pede, do jeito que for, escreva aqui a frase, com os dados dela no lugar dos do exemplo. Uma só, e ela não vê essa frase. Os números são os que ela disse ou os do ESPERANDO; se falta um dado, pergunte na "resposta" e deixe "". Se uma ação já faz o pedido inteiro, use a ação e deixe "". Senão, "".
+"comando": o aplicativo também faz sozinho o que está nesta lista. Quando é isso que a mensagem pede, do jeito que for, escreva aqui a frase, com os dados dela no lugar dos do exemplo. Ela não vê essa frase. Quase sempre é uma só; se ela mandou mais de uma coisa sobre o que está no ESPERANDO ("tira o uber, a farmácia foi 22 e pode gravar"), separe com ";", no máximo três ("tira o 2; o 1 é 22; sim"). Os números são os que ela disse ou os do ESPERANDO; se falta um dado, pergunte na "resposta" e deixe "". Se uma ação já faz o pedido inteiro, use a ação e deixe "". A mesma coisa nunca vai nos dois: "emprestei 50 pro Bruno" é só o comando, sem gasto; "levei a tv, saiu por 850" é só o gasto. Senão, "".
 ${comandosEmTexto()}
 
 "fontes": quando ela EXPLICA de onde vem o dinheiro dela, um item para cada fonte: salário, comissão, participação, reembolso, diária, aluguel que recebe, pensão, bico, 13º, férias. "nome" curto com inicial maiúscula; "dias" os dias do mês em que cai ([] se não disse); "semana" o dia da semana (0 domingo a 6 sábado) quando é toda semana, senão -1; "meses" os meses (1 a 12) quando não é todo mês, senão []; "fixo" true só se o valor é sempre o mesmo; "de" e "ate" quanto costuma vir (iguais se é um valor só, 0 se não disse); "no_extrato" como aparece no banco ou quem paga, se ela disse, senão ""; "acabou" true se ela parou de receber. O que está em "fontes" não vai também em "acoes". Um único ganho de valor certo ("meu salário é 2.500 dia 5") continua sendo a ação ganho_fixo, e dinheiro que JÁ caiu ("caiu 480 da comissão") é a ação recebimento. Quem ganha por dia, corrida ou serviço ("tiro uns 150 por dia"): "de" e "ate" 0, e o que ela disse vai em "sobre". Sem nada disso, [].
 
-"separa": quando ela EXPLICA como separa o dinheiro dela, de que parte da vida é cada gasto, ou para onde vai cada ganho. O app inteiro dela passa a ficar organizado assim, então siga ao pé da letra, com as palavras dela. "grupos": um para cada parte ("Casa", "Carro", "Filha", "Trabalho", "Essencial"), com "nome" curto e "itens" = os gastos que ela disse que entram ali, curtos, como aparecem anotados ("uber", "gasolina", "seguro do carro"); quando ela fala de uma categoria inteira da lista, use o nome da categoria; [] se ela só deu o nome do grupo. "dividiu": true quando ela diz a divisão toda ("separo em casa, carro e filha", "quero dividir em essencial e vontade"); false quando ela só põe um gasto no lugar dele ("uber é do trabalho, não é lazer", "a farmácia da minha mãe é ajuda pra família"). "ganhos": para onde vai cada ganho: "a comissão é para pagar o aluguel" é {nome "Comissão", para "aluguel"}; "o 13º eu guardo" é {nome "13º salário", para "guardar"}. O contrário também vale: em "transporte é uber e gasolina", o grupo vem primeiro. No áudio faltam as vírgulas: "casa carro e filha" são três grupos. Só preencha quando ela está mesmo dizendo como separa: "o plano de saúde é da empresa" conta quem paga, "o carro é da minha filha" conta de quem é e "mercado é essencial" é uma opinião; na dúvida, deixe as listas vazias e pergunte na resposta se é para separar assim. Isso NÃO é um pagamento nem um recebimento: nunca marque conta como paga por causa disso. O aplicativo já mostra como ficou e pergunta o que faltou: não repita na resposta. Um gasto com valor continua sendo a ação gasto, com o grupo dela em "categoria" se ele está na lista ("gasolina 80 do trabalho"). Sem nada disso, "dividiu" false e as duas listas [].
+"separa": quando ela EXPLICA como separa o dinheiro dela, de que parte da vida é cada gasto, ou para onde vai cada ganho. O app inteiro dela passa a ficar organizado assim, então siga ao pé da letra, com as palavras dela. "grupos": um para cada parte ("Casa", "Carro", "Filha", "Trabalho", "Essencial"), com "nome" curto e "itens" = os gastos que ela disse que entram ali, curtos, como aparecem anotados ("uber", "gasolina", "seguro do carro"); quando ela fala de uma categoria inteira da lista, use o nome da categoria; "o resto é bobeira" é o grupo "Bobeira" com o item "o resto"; [] se ela só deu o nome do grupo. "dividiu": true quando ela diz a divisão toda ("separo em casa, carro e filha", "quero dividir em essencial e vontade"); false quando ela só põe um gasto no lugar dele ("uber é do trabalho, não é lazer", "a farmácia da minha mãe é ajuda pra família"). "ganhos": para onde vai cada ganho: "a comissão é para pagar o aluguel" é {nome "Comissão", para "aluguel"}; "o 13º eu guardo" é {nome "13º salário", para "guardar"}. O contrário também vale: em "transporte é uber e gasolina", o grupo vem primeiro. No áudio faltam as vírgulas: "casa carro e filha" são três grupos. Só preencha quando ela está mesmo dizendo como separa: "o plano de saúde é da empresa" conta quem paga, "o carro é da minha filha" conta de quem é e "mercado é essencial" é uma opinião; na dúvida, deixe as listas vazias e pergunte na resposta se é para separar assim. Isso NÃO é um pagamento nem um recebimento: nunca marque conta como paga por causa disso. O aplicativo já mostra como ficou e pergunta o que faltou: não repita na resposta. Um gasto com valor continua sendo a ação gasto, com o grupo dela em "categoria" se ele está na lista ("gasolina 80 do trabalho"). Sem nada disso, "dividiu" false e as duas listas [].
 
 "sobre": até 3 fatos duradouros que ela contou agora e que ajudam a aconselhar com dinheiro: família, trabalho, planos, gosto, dificuldade. Frase curta, sem sujeito: "tem dois filhos na escola", "espera um bebê", "quer trocar de carro em 2027", "prefere não parcelar". O aplicativo já mostra "Guardei": não repita na resposta. Nunca guarde saúde, religião, política, vida íntima, documento, endereço, senha ou nome completo de outra pessoa. Sem nada disso, [].
 
@@ -993,7 +1001,7 @@ export function mensagemComConversa(texto: string, conversa: AiContext["conversa
 export function daConversa(
   o: Omit<z.infer<typeof Saida>, "acoes" | "comando"> & { comando?: string },
   sabe: { hoje: string; mensagem: string; quadro?: string; conversa?: AiContext["conversa"]; esperando?: string; contextos?: Contexto[] },
-): { resposta: string | null; /** a mesma resposta, quando serve de frase antes do que o app respondeu */ fala: string | null; comando: string | null; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
+): { resposta: string | null; /** a mesma resposta, quando serve de frase antes do que o app respondeu */ fala: string | null; comando: string | null; /** pediu uma coisa que o app faz, mas a frase não passou na conferência */ recusado: boolean; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
   const dia = (n: number) => Number.isInteger(n) && n >= 1 && n <= 31;
   const conversa = conversaParaConferir(sabe.conversa ?? []);
   const fontes = o.fontes.slice(0, 8).flatMap((f): FonteDita[] => {
@@ -1018,10 +1026,11 @@ export function daConversa(
   const data = validDate(o.retorno.data.trim()), pergunta = o.retorno.pergunta.trim();
   const serve = data && data > sabe.hoje && data <= addDays(sabe.hoje, 31) && pergunta.length >= 8 && pergunta.length <= 140 && pergunta.endsWith("?") && !/\d{3}|R\$/.test(pergunta);
   const certa = serve ? respostaSegura(pergunta, { quadro: "", mensagem: "" }) : null;
+  const comando = o.comando?.trim() ? comandoValido(o.comando, { mensagem: sabe.mensagem, conversa, aberto: sabe.esperando ?? "", quadro: sabe.quadro ?? "", contextos: sabe.contextos ?? [] }) : null;
   return {
     resposta: o.resposta.trim() ? respostaSegura(o.resposta, { quadro: sabe.quadro ?? "", mensagem: sabe.mensagem, conversa, hoje: sabe.hoje, prometeu: Boolean(data && certa) }) : null,
     fala: o.resposta.trim() ? falaSegura(o.resposta, sabe.mensagem) : null,
-    comando: o.comando?.trim() ? comandoValido(o.comando, { mensagem: sabe.mensagem, conversa, aberto: sabe.esperando ?? "", quadro: sabe.quadro ?? "", contextos: sabe.contextos ?? [] }) : null,
+    comando, recusado: Boolean(o.comando?.trim()) && !comando,
     fontes, sobre,
     separa: separacaoLida(o.separa),
     retorno: data && certa ? { data, pergunta: certa } : null,
@@ -1111,7 +1120,7 @@ export async function aiParse(
   text: string,
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo; pessoa?: string; /** como a pessoa contou que recebe, para o extrato (fontes.ts) */ renda?: string; /** a segunda tentativa, no modelo leve: a pessoa já esperou */ rapido?: boolean },
-): Promise<{ intents: Intent[]; costUsd: number; /** o que o app faz sozinho (comandos.ts) */ comando?: string; /** a frase de gente, antes do que o app respondeu */ fala?: string; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura }> {
+): Promise<{ intents: Intent[]; costUsd: number; /** o que o app faz sozinho (comandos.ts) */ comando?: string; /** a frase de gente, antes do que o app respondeu */ fala?: string; /** o que ele diria, se nem a leitura do app entender */ reserva?: string; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura }> {
   // mensagem de texto: a pessoa está esperando, então são no máximo 26 s contando a segunda tentativa, e depois o modelo
   // leve tem mais 14; foto e PDF têm o prazo deles (lerDocumento)
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.rapido ? 14_000 : 20_000, maxRetries: opts.rapido ? 0 : 1 });
@@ -1409,7 +1418,10 @@ export async function aiParse(
     const deFora = resposta && /^ficou de fora\b/i.test(resposta) && resposta.length <= 220 ? [{ kind: "conversa" as const, texto: resposta }] : [];
     // o app responde logo abaixo: a frase de gente vai antes, sem se misturar com a conta dele
     const junto = { ...(comando ? { comando } : {}), ...(mais.fala ? { fala: mais.fala } : {}) };
-    if (reais.length || fontes.length || comando) return { intents: [...reais, ...extras, ...deFora], costUsd, ...junto };
+    const semFazer = mais.recusado && !deFora.length ? [{ kind: "conversa" as const, texto: "Uma parte do que você pediu eu não fiz. Me manda só ela, com outras palavras?" }] : deFora;
+    if (reais.length || fontes.length || comando) return { intents: [...reais, ...extras, ...semFazer], costUsd, ...junto };
+    // o que ela pediu não passou na conferência: a frase de gente sozinha pareceria que foi feito. Uma pergunta de volta serve
+    if (mais.recusado && !(resposta && /\?[\s*_.]*$/.test(resposta))) return { intents: [{ kind: "desconhecido", texto: text }], costUsd, ...(resposta ? { reserva: resposta } : {}) };
     if (resposta) return { intents: [{ kind: "conversa", texto: resposta }, ...extras], costUsd };
     if (extras.length) return { intents: extras, costUsd };
   }

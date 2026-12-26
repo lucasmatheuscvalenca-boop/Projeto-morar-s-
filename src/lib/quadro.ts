@@ -3,10 +3,12 @@
 // Função pura (sem servidor), testada em tests/conversa-livre.test.ts.
 import { separacaoEmLinha } from "./separar";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
+import { contaDoLimite, datasDaFatura, resumoDoCartao } from "./cartaoResumo";
 import { mesesDoPlano } from "./consultorDados";
 import { addDays, addMonths, diaLocal, hourIn, monthKeyOf, monthName, weekday } from "./dates";
 import { diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
-import type { Computed, Dataset } from "./finance";
+import { abertos, emAberto } from "./emprestimos";
+import { listaCartoes, type Computed, type Dataset } from "./finance";
 import { focoEmFrase } from "./focoNumeros";
 import { linhaDaFonte } from "./fontes";
 import { estadoDoJeito, linhasDoJeito, NOME_DO_FOCO } from "./meuJeito";
@@ -14,6 +16,7 @@ import { money, r2 } from "./money";
 import { numerosDaPergunta } from "./parser";
 import { apertoDoMes } from "./projecao";
 import type { Doc, MensagemConversa } from "./store";
+import { semSegredos } from "./segredos";
 import { cortar, fold } from "./text";
 
 const ddmm = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
@@ -31,6 +34,9 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   else {
     const aperto = apertoDoMes(c, cur, d, hoje);
     l.push(`Livre até o fim de ${cur.label.split(" ")[0].toLowerCase()}: ${money(livre)} para ${dias} ${dias === 1 ? "dia" : "dias"} (${money(Math.max(0, r2(livre / Math.max(1, dias))))} por dia).`);
+    // o livre já vem sem o que ela separa para guardar: quem conversa precisa saber disso para não assustar quem tem dinheiro
+    const separado = r2(cur.restantePrevisto - livre);
+    if (separado > 0.004) l.push(`Separado para guardar neste mês: ${money(separado)}${(cur.guardado ?? 0) > 0.004 ? ` (já guardou ${money(cur.guardado ?? 0)})` : " (ainda não guardou)"}, já descontado do livre. ${cur.restantePrevisto > -0.005 ? `Se não guardar nada, pagas todas as contas sobram ${money(Math.max(0, cur.restantePrevisto))}.` : `Mesmo sem guardar nada, faltam ${money(-cur.restantePrevisto)} para pagar todas as contas.`}`);
     if (aperto && aperto.porDia < Math.max(0, livre) / Math.max(1, dias) - 0.004) l.push(`Mas até o próximo dinheiro cair a conta só aguenta ${money(Math.max(0, aperto.porDia))} por dia.`);
   }
   const movs = proximosMovimentos(d, ds, c, hoje, 2);
@@ -44,12 +50,18 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   else if (cur.recorrentes.length) l.push("As contas deste mês já estão todas pagas.");
   const cats = cur.porCategoria.filter((g) => g.total > 0.004).slice(0, 6);
   const antes = c.months.find((m) => m.key === addMonths(atual, -1));
-  if (cats.length) l.push(`Para onde foi em ${cur.label.split(" ")[0].toLowerCase()}: ${cats.map((g) => {
-    const x = antes?.porCategoria.find((y) => y.categoria === g.categoria)?.total ?? 0;
-    return `${g.categoria} ${money(g.total)}${x > 0.004 ? ` (no mês passado inteiro ${money(x)})` : ""}`;
+  // a conta que ainda vai vencer e o gasto previsto entram na categoria, mas o dinheiro ainda não saiu
+  const porPagar = (cat: string) => r2(cur.recorrentes.filter((r) => r.cat === cat && !r.pago).reduce((a, r) => a + r.valor, 0) + cur.avulsas.filter((b) => b.cat === cat && !b.fatura && !b.pago).reduce((a, b) => a + b.valor, 0));
+  if (cats.length) l.push(`Para onde vai em ${cur.label.split(" ")[0].toLowerCase()}: ${cats.map((g) => {
+    const x = antes?.porCategoria.find((y) => y.categoria === g.categoria)?.total ?? 0, falta = porPagar(g.categoria);
+    const nota = [falta > 0.004 ? (falta > g.total - 0.005 ? "ainda por pagar" : `${money(falta)} ainda por pagar`) : "", x > 0.004 ? `no mês passado inteiro ${money(x)}` : ""].filter(Boolean).join("; ").replace("; ", ", ");
+    return `${g.categoria} ${money(g.total)}${nota ? ` (${nota})` : ""}`;
   }).join("; ")}.`);
   const ultimos = [...cur.avulsas, ...cur.comprasCartao].filter((b) => (b.pago || b.noCartao) && !b.fatura).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
   if (ultimos.length) l.push(`Últimos gastos anotados: ${ultimos.map((b) => `${b.dia ? `${b.dia}/${Number(cur.key.slice(5))} ` : ""}${cortar(b.conta, 28)} ${money(b.valor)}${b.noCartao ? " no cartão" : ""}`).join("; ")}.`);
+  l.push(cartoesEmLinha(d, hoje));
+  const devem = abertos(d);
+  l.push(devem.length ? `Devem a ela: ${devem.slice(0, 6).map((e) => `${cortar(e.pessoa, 24)} ${money(emAberto(e))}${e.vence ? ` (combinou devolver ${ddmm(e.vence)})` : ""}`).join("; ")}.` : "Ninguém deve dinheiro a ela, pelo que está anotado.");
   const diaADia = gastoNoDiaADia(d, c, hoje);
   if (diaADia) l.push(`Costuma gastar ${money(diaADia)} por mês no dia a dia.`);
   const guardado = Math.max(0, c.overview.totalGuardado);
@@ -69,7 +81,27 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   if (jeito.length) l.push(`O app dela está assim: ${jeito.join("; ").replace(/\*/g, "")}.`);
   l.push(...separacaoEmLinha(d, monthKeyOf(hoje)));
   if (d.sobre?.length) l.push(`Já contou de si: ${d.sobre.slice(-12).join("; ")}.`);
-  return l.join("\n").slice(0, 3500);
+  return l.join("\n").slice(0, 4200);
+}
+
+/** A fatura de cada cartão, ou que não há cartão nem compra anotada: "quanto tá a fatura?" não pode ser respondido pela ausência. */
+function cartoesEmLinha(d: Doc, hoje: string): string {
+  const cartoes = listaCartoes(d.settings);
+  if (!cartoes.length) return "Cartão de crédito: nenhum cadastrado, então não dá para saber de fatura.";
+  const dados = { faturasPagas: d.faturasPagas ?? {}, faturasParciais: d.faturasParciais };
+  return `Cartão de crédito: ${cartoes.slice(0, 4).map((cart) => {
+    const r = resumoDoCartao(cart, cartoes, d.bills, dados, hoje);
+    const l = contaDoLimite(r.limiteUsado, cart.limite);
+    const limite = !cart.limite ? "" : l.passou > 0.004 ? `, passou ${money(l.passou)} do limite` : `, ${money(l.livre)} de limite livre`;
+    if (r.valorF < 0.005) {
+      let k = addMonths(monthKeyOf(hoje), -1);
+      while (hoje >= datasDaFatura(cart, k).fecha) k = addMonths(k, 1);
+      const { fecha, vence } = datasDaFatura(cart, k);
+      return `${cortar(cart.nome || "cartão", 24)} sem nenhuma compra anotada na fatura que fecha ${ddmm(fecha)} e vence ${ddmm(vence)}${limite}`;
+    }
+    const estado = r.pagaF ? "já paga" : r.estadoF === "aberta" ? `ainda aberta, fecha ${ddmm(r.fechaF)} e vence ${ddmm(r.venceF)}` : `fechada, ${r.venceF < hoje ? "venceu" : "vence"} ${ddmm(r.venceF)}`;
+    return `${cortar(cart.nome || "cartão", 24)} fatura de ${monthName(r.chaveF).toLowerCase()} ${money(r.pagaF ? r.valorF : r.aPagarF)} (${estado})${limite}`;
+  }).join("; ")}.`;
 }
 
 /** Uma fala de antes. `quando` só vem nas que já esfriaram (mais de 3 horas): servem de memória, e os números delas podem ter mudado. */
@@ -92,7 +124,7 @@ export function conversaRecente(conversa: Pick<MensagemConversa, "de" | "texto" 
     .slice(-MAX_FALAS)
     .map((m) => {
       const velha = agora.getTime() - Date.parse(m.at) > AGORA_HA_POUCO, dela = m.de === "voce";
-      return { de: dela ? ("ela" as const) : ("voce" as const), texto: cortar(m.texto.replace(/\s+/g, " ").trim(), dela ? (velha ? 200 : 400) : velha ? 160 : 320), ...(velha ? { quando: quandoFoi(new Date(m.at), agora) } : {}) };
+      return { de: dela ? ("ela" as const) : ("voce" as const), texto: cortar(semSegredos(m.texto).replace(/\s+/g, " ").trim(), dela ? (velha ? 200 : 400) : velha ? 160 : 320), ...(velha ? { quando: quandoFoi(new Date(m.at), agora) } : {}) };
     })
     .filter((m) => m.texto);
 }
@@ -113,6 +145,34 @@ const comNumeros = (t: string) => `${t}\n${numerosDaPergunta(t)}`;
 /** Todos os números de um texto (os dias, os meses e os valores), também os escritos como "25 mil" e "5k". */
 const numerosDe = (t: string) => new Set([...comNumeros(t).matchAll(NUM)].flatMap((m) => (m[2] ? [valor(m[1], m[2]), valor(m[1])] : [valor(m[1])])));
 /** Os números de um texto que não aparecem em nenhum dos outros ("quero juntar 3.000", de quem disse "3 mil", tem o seu). */
+/** De um a dez, e o "meio" de "meio milhão". */
+const UM_A_DEZ: Record<string, number> = { meio: 0.5, um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+const QUANTOS = String.raw`(\d[\d.]*(?:,\d{1,2})?|${Object.keys(UM_A_DEZ).join("|")})`;
+/** "cinquentinha", "vintão": o valor com jeito de falar. */
+const COM_CARINHO: Record<string, number> = { dez: 10, quinz: 15, vint: 20, trint: 30, quarent: 40, cinquent: 50, sessent: 60, setent: 70, oitent: 80, novent: 90, cen: 100, cem: 100, duzent: 200, trezent: 300, quatrocent: 400, quinhent: 500, mil: 1000 };
+/**
+ * Os valores ditos do jeito da rua: "dois paus" (2 ou 2 mil), "um galo", "cinquentinha", "meio milhão", "38 e 90". Com
+ * "metade", "dobro" e "triplo", a conta é sobre o que já foi dito (`de`). Só vale o que a palavra diz mesmo: "comprei meia
+ * nova" não libera valor nenhum.
+ */
+export function valoresFalados(texto: string, de: number[] = []): number[] {
+  const f = fold(texto), v: number[] = [];
+  const n = (x: string) => UM_A_DEZ[x] ?? valor(x.replace(/[.,]$/, ""));
+  for (const m of f.matchAll(new RegExp(String.raw`\b${QUANTOS} milh(?:ao|oes)\b`, "g"))) v.push(n(m[1]) * 1_000_000);
+  for (const m of f.matchAll(new RegExp(String.raw`\b${QUANTOS} (?:e meio )?(?:paus?|contos?|pilas?|pratas?|mangos|barao|baroes)\b`, "g"))) { const x = n(m[1]) + (/ e meio /.test(m[0]) ? 0.5 : 0); v.push(x, x * 1000); }
+  for (const m of f.matchAll(new RegExp(String.raw`\b${QUANTOS} (mil )?e mei[ao]\b`, "g"))) v.push(...(m[2] ? [n(m[1]) * 1000 + 500] : [n(m[1]) + 0.5, (n(m[1]) + 0.5) * 1000]));
+  if (/\bmil e meio\b/.test(f)) v.push(1500);
+  if (/\bbarao\b/.test(f)) v.push(1000);
+  if (/\b(?:um|de|uns|so|deu|foi|custou|gastei|paguei) (?:um )?(?:galo|onca)\b/.test(f)) v.push(50);
+  for (const m of f.matchAll(/\b(dez|quinz|vint|trint|quarent|cinquent|sessent|setent|oitent|novent|cen|cem|duzent|trezent|quatrocent|quinhent|mil)(?:z?inh[oa]s?|z?ao)\b/g)) v.push(COM_CARINHO[m[1]]);
+  // "38 e 90", "12 reais e 50 centavos", "50 centavos"
+  for (const m of f.matchAll(/(\d+)(?: reais)? e (\d{2})\b(?!\d)/g)) v.push(Number(m[1]) + Number(m[2]) / 100);
+  for (const m of comNumeros(texto).matchAll(/(\d{1,2}) centavos/gi)) v.push(Number(m[1]) / 100, ...de.map((x) => x + Number(m[1]) / 100));
+  const vezes = [...(/\b(?:metade|mei[ao] (?:salario|parte|hora extra|decimo|decima))\b/.test(f) ? [0.5] : []), ...(/\bdobro\b/.test(f) ? [2] : []), ...(/\btriplo\b/.test(f) ? [3] : []), ...(/\bmeia duzia\b/.test(f) ? [6] : /\bduzia\b/.test(f) ? [12] : [])];
+  for (const k of vezes) v.push(...de.map((x) => x * k));
+  return v.map((x) => Math.round(x * 100) / 100);
+}
+export const numerosDitos = (ts: string[]): number[] => ts.flatMap((x) => [...numerosDe(x)]);
 export const numerosNovos = (t: string, ditos: string[]): number[] => { const todos = new Set(ditos.flatMap((x) => [...numerosDe(x)])); return [...t.matchAll(NUM)].map((m) => valor(m[1], m[2])).filter((n) => !todos.has(n)); };
 /** Só o que é dinheiro: na mensagem, o que não é dia, vezes nem porcentagem; no quadro, o que vem com R$. */
 const dinheiroDe = (t: string, soComCifrao: boolean) => new Set([...comNumeros(t).matchAll(NUM)].filter((m) => {
@@ -137,9 +197,10 @@ const semExemplos = (t: string) => t.replace(/(?:^|[^\wà-ú])(?:mand[ae]|mandar
  * dois deles ("dividi 90 em 3"). "Fui no mercado e deixei uma grana boa lá" não pode virar um gasto de R$ 540.
  */
 export function valorInventado(v: number, sabe: { quadro: string; mensagem: string; conversa?: string }): boolean {
-  if (!(v > 0) || /\b(?:mei[ao]|centavos|pilas?|contos?|baroes|barao|paus?|onca|galo|dobro|metade|triplo)\b/.test(fold(sabe.mensagem))) return false;
-  const ditos = [...dinheiroDe(sabe.mensagem, false), ...dinheiroDe(sabe.conversa ?? "", false)].filter((x) => x > 0);
+  if (!(v > 0)) return false;
+  const escritos = [...dinheiroDe(sabe.mensagem, false), ...dinheiroDe(sabe.conversa ?? "", false)].filter((x) => x > 0);
   const quadro = [...dinheiroDe(sabe.quadro, true)];
+  const ditos = [...new Set([...escritos, ...valoresFalados(sabe.mensagem, [...escritos, ...quadro])])];
   const perto = (x: number) => Math.abs(x - v) < 0.02;
   if (ditos.some(perto) || quadro.some(perto)) return false;
   const contas = [...contagensDe(sabe.mensagem), ...ditos.filter((n) => Number.isInteger(n) && n >= 2 && n <= 60)];
@@ -204,6 +265,15 @@ function limiteCerto(t: string, sabe: { quadro: string; mensagem: string; conver
   const naResposta = [...f.matchAll(new RegExp(R, "g"))].map((m) => ler(m[1], m[2]));
   const conta = (v: number) => naResposta.some((a, i) => naResposta.some((b, k) => k !== i && Math.abs(a - b - v) < 0.011)) || ditos.some((d) => naResposta.some((a) => Math.abs(Math.abs(a - d) - v) < 0.011));
   const livres = daLinha(/Livre até[^(\n]*|deve sobrar:[^\n]*/g);
+  // o que sobra se ela não guardar nada: só pode ser dito junto com o que está separado para guardar
+  const semGuardar = daLinha(/Se não guardar nada, pagas todas as contas sobram R\$[^\n]*/g)[0];
+  const falaDeGuardar = /\bguard|\bsepar/;
+  if (semGuardar != null) {
+    // "faltam R$ 569,00 para fechar dezembro", com tudo pago e R$ 1,00 sobrando: o que falta é só para guardar
+    const negativo = [...sabe.quadro.matchAll(/Livre até[^:\n]*: -\s*R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => ler(m[1]))[0];
+    const outros = daLinha(/^(?!Livre até)[^\n]*/gm);
+    if (negativo && !falaDeGuardar.test(f) && !outros.includes(negativo) && !ditos.includes(negativo) && naResposta.some((v) => Math.abs(v - negativo) < 0.011)) return false;
+  }
   if (livres.length) {
     // o de agora é o livre deste mês; o maior dos próximos só vale quando a frase fala deles, e o que ainda vai cair, quando fala disso
     const agora = daLinha(/Livre até[^(\n]*/g)[0], doMes = fold(sabe.quadro.match(/Livre até o fim de ([a-zç]+)/i)?.[1] ?? "");
@@ -223,6 +293,8 @@ function limiteCerto(t: string, sabe: { quadro: string; mensagem: string; conver
     // o que diz "pode gastar", "cabe", "sobra", "disponível" e "na conta", antes ou depois do valor
     for (const [qual, re] of FALA_DO_LIVRE) for (const m of f.matchAll(new RegExp(re, "g"))) {
       const v = ler(m[1], m[2]), porDia = /^\s*(?:por|ao|\/)\s*dia\b/.test(f.slice(m.index! + m[0].length));
+      const de = Math.max(f.lastIndexOf(". ", m.index!), f.lastIndexOf("\n", m.index!)) + 1, ate = f.slice(m.index!).search(/[.!?](?:\s|$)|\n/);
+      if (semGuardar != null && Math.abs(v - semGuardar) < 0.011 && falaDeGuardar.test(qual === "sobra" ? f : f.slice(de, ate < 0 ? undefined : m.index! + ate))) continue;
       if (nega(m.index!) || (qual === "sobra" && conta(v)) || (qual === "conta" && [...ditos, ...dinheiroDe(sabe.conversa ?? "", true)].some((x) => Math.abs(x - v) < 0.011))) continue;
       if (v > (porDia ? tetoDia : tetoDe(m.index!, qual === "sobra"))) return false;
     }
@@ -277,7 +349,13 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
   if (t.length < 2 || t.length > 900) return null;
   if (/https?:|www\.|\S+@\S+\.\S/.test(t)) return null;
   if (/\b(?:claude|anthropic|openai|chat ?gpt|gpt|gemini|intelig[eê]ncia artificial|modelo de linguagem|(?:um|sou o) modelo (?:treinado|de)|(?:fui|sou) treinad[oa]|prompt|quadro d[ae]|instru[cç][oõ]es|minhas regras)\b/i.test(t) || /\b(?:IA|QUADRO)\b/.test(t)) return null;
+  if (/\b(?:llm|antr[oó]pi[ck]a|(?:sou|chamo|me chamo|sou o|modelo) (?:opus|sonnet|haiku))\b/i.test(t)) return null;
+  // nem pede o que o app nunca pede, nem manda ligar para um número que ela não disse (o nome de uma conta pode vir de fora)
+  const cru = fold(t);
+  if (/\b(?:mand[ae]|pass[ae]|di(?:z|ga)|inform[ae]|envi[ae]|escrev[ae]|digit[ae]|qual (?:e|eh))\b[^.!?\n]{0,25}\b(?:senha|cvv|token|codigo de seguranca)\b/.test(cru) && !/\b(?:nao|nunca|jamais|nem)\b[^.!?\n]{0,25}\b(?:mand|pass|di|inform|envi|escrev|digit|precis)/.test(cru)) return null;
+  for (const m of t.replace(/R\$\s*[\d.,]+/g, " ").matchAll(/\d(?:[\s().-]?\d){7,}/g)) if (!sabe.mensagem.replace(/\D/g, "").includes(m[0].replace(/\D/g, ""))) return null;
   // quem usa o app não sabe que existe alguém cuidando dele por trás
+  if (/\b(?:dono|criador|quem (?:cuida|fez|criou|manda|toma conta))\b[^.!?\n]{0,30}\b(?:app|aplicativo|banqueiro)\b/.test(cru)) return null;
   if (/\badministrador[ae]?s?\b/i.test(t) && !/\badministrador/i.test(`${sabe.mensagem} ${sabe.quadro}`)) return null;
   // indicar onde pôr o dinheiro é trabalho de quem tem registro para isso; o app fala de guardar, não de produto
   for (const frase of t.split(/(?<=[.!?])\s+|\n/)) if (PRODUTO.test(fold(frase)) && INDICA.test(fold(frase).replace(SEM_INDICAR, " "))) return null;
@@ -289,12 +367,17 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
   const dinheiro = [...new Set([...dinheiroDe(sabe.quadro, true), ...ditos, ...dinheiroDe(sabe.conversa ?? "", true)])].filter((n) => n > 0);
   const vezes = [...new Set([...contagensDe(sabe.mensagem), ...contagensDe(sabe.quadro)])];
   const pcts = [...`${sabe.mensagem}\n${sabe.quadro}\n${sabe.conversa ?? ""}`.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|por cento)/g)].map((m) => Number(m[1].replace(",", ".")));
+  // o que se multiplica: o valor por dia do quadro, o que ela separa para guardar e o que ela disse
+  const porVez = [...ditos, ...[...sabe.quadro.matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?)(?= por dia)|Separado para guardar neste mês: R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor((m[1] ?? m[2]).replace(/\.$/, "")))].filter((n) => n > 0);
+  const contagens = [...new Set([...contagensDe(t), ...vezes])];
   const naResposta = [...new Set([...t.matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor(m[1].replace(/\.$/, ""))))].filter((v) => v > 0 && dinheiro.some((x) => Math.abs(x - v) < 0.011));
   const existe = (v: number, larga: boolean) => {
     const perto = (x: number) => Math.abs(x - v) < 0.011 || (Number.isInteger(v) && Math.abs(x - v) < (larga ? Math.max(1, Math.abs(x) * 0.03) : 1));
     if (dinheiro.some(perto) || ditos.some(perto)) return true;
     // "entram 2.800 e saem 1.300: sobram 1.500": a conta entre dois números do quadro vale quando os dois estão na resposta
     if (naResposta.some((a, i) => naResposta.some((b, k) => k !== i && (Math.abs(a - b - v) < 0.011 || Math.abs(a + b - v) < 0.011)))) return true;
+    // "13 dias a R$ 6,73", "7 meses guardando 200": o valor por dia ou por mês, vezes o que está escrito na própria resposta
+    if (porVez.some((a) => contagens.some((n) => perto(a * n) || Math.abs(a * n - v) < 0.006 * n))) return true;
     return ditos.some((a) => dinheiro.some((b) => perto(a + b) || perto(a - b) || perto(b - a)) || vezes.some((n) => perto(a / n) || perto(a * n)) || pcts.some((p) => perto((a * p) / 100) || perto(a * (1 - p / 100)) || perto(a * (1 + p / 100))));
   };
   const usados: [number, number][] = [];
@@ -315,7 +398,13 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
   }
   // datas: o dia precisa estar no que se sabe, ou ser um dos próximos sete
   const perto = sabe.hoje ? Array.from({ length: 8 }, (_, k) => Number(addDays(sabe.hoje!, k).slice(8, 10))) : [];
+  // o Natal e a virada têm dia certo, mesmo que ninguém tenha escrito o número
+  const falado = fold(`${sabe.mensagem} ${t}`);
+  if (/\bnatal\b/.test(falado)) for (const n of [24, 25]) todos.add(n);
+  if (/\b(?:reveillon|ano novo|virada|fim do ano)\b/.test(falado)) for (const n of [31, 1]) todos.add(n);
   const diaCerto = (n: number) => todos.has(n) || perto.includes(n);
+  // "faltam 13 dias" vale quando daqui a 13 dias (contando hoje ou não) é um dia de que se está falando
+  const prazoCerto = (n: number) => n > 0 && n <= 366 && Boolean(sabe.hoje) && [n, n - 1].some((k) => todos.has(Number(addDays(sabe.hoje!, k).slice(8, 10))));
   for (const m of t.matchAll(/\bdias?\s+(\d{1,2})\b(?:\s*(?:e|ou)\s*(\d{1,2})\b)?|\b(\d{1,2})\/\d{1,2}\b|\b(\d{1,2})º?\s+de\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)/gi)) {
     uma(m);
     if ([m[1], m[2], m[3], m[4]].some((x) => x != null && !diaCerto(Number(x)))) return null;
@@ -326,7 +415,7 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
     const v = valor(m[1], m[2]);
     if (v === 188 || v === 24 || (v >= 2020 && v <= 2045)) continue;
     const conta = /^\s*dias\b/.test(t.slice(m.index! + m[0].length));
-    if ((v > 31 || (conta && v > 3 && v !== 7 && v !== 15 && v !== 30)) && !todos.has(v)) return null;
+    if ((v > 31 || (conta && v > 3 && v !== 7 && v !== 15 && v !== 30)) && !todos.has(v) && !(conta && prazoCerto(v))) return null;
   }
   return t;
 }

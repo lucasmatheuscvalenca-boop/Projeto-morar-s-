@@ -195,7 +195,7 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   const e = d.esperando;
   if (!e) return null;
   const em = Date.parse(e.em);
-  if (agora.getTime() - em > (e.entrada ? VALE_POR.entrada : VALE_POR.gasto)) return null;
+  if (agora.getTime() - em > (e.entrada || e.sim ? VALE_POR.entrada : VALE_POR.gasto)) return null;
   if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   if (e.compra || e.frase) return null;

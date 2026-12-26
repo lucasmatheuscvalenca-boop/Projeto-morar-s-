@@ -93,7 +93,14 @@ O tamanho do pedido muda o tamanho do trabalho, não a ordem: numa troca de pala
 
 ## O mural
 
-É uma pasta temporária, uma por pedido, fora do repositório. Cada agente escreve só no próprio arquivo: o que fez, a prova, o que ficou faltando e para quem interessa. Os coordenadores escrevem o resumo da equipe e, na reunião, o que muda na área deles.
+É uma pasta temporária, uma por pedido, fora do repositório. Cada agente escreve só no próprio arquivo: o que fez, a prova, o que ficou faltando e para quem interessa. Os coordenadores escrevem o resumo da equipe e, na reunião, o que muda na área deles. O arquivo no mural faz parte da entrega: sem ele, o trabalho não terminou.
+
+- **"Vou mexer em…"**: quem vai alterar um arquivo do app escreve isso no mural antes. Nunca dois no mesmo arquivo.
+- **Build de prova**: só o `publicador` roda o build. Quando uma equipe precisa ver a tela funcionando, ele prepara um e avisa a porta.
+- **"Volta" do Juiz** segura a publicação, mesmo com o ok do CEO. Se os dois não concordam, o Lucas decide.
+- **Quem confere na Mídia, no Comercial e no Cuidado com o cliente** é o coordenador, porque ali ninguém tem só esse papel.
+- **Quem olha o mercado** divide assim: `cacador` o Instagram, `garimpeiro` sites e telas, `sondador` preço e cliente, `juiz` a nota final. Um usa o que o outro já achou.
+- `ouvinte`, `fidelidade` e `sondador` não veem cliente de verdade: trabalham com o que o Lucas conta e com pessoas inventadas.
 
 ## O que vale para todos
 
