@@ -123,14 +123,17 @@ export function pedidoDoCerebro(oQue: string): PedidoJeito | null {
   return null;
 }
 
-export interface EstadoDoJeito { jeito?: Jeito; modo: Avisos; tema: Tema }
-export const estadoDoJeito = (d: { jeito?: Jeito; lembretes: { modo: Avisos }; theme?: string | null }): EstadoDoJeito => ({ jeito: d.jeito, modo: d.lembretes.modo, tema: themeById(d.theme).id });
+/** Quantos avisos a pessoa tem sem ter pedido nada: 4 por dia para quem começou de 26/12 em diante; antes, de 2 em 2 horas. */
+export const avisosDeFabrica = (s: { comecoEm?: string | null } | undefined): Avisos => ((s?.comecoEm ?? "") >= "2026-12-26" ? "3x" : "2h");
+
+export interface EstadoDoJeito { jeito?: Jeito; modo: Avisos; tema: Tema; /** os avisos com que ela começou (sem dizer, os de 2 em 2 horas) */ fabrica?: Avisos }
+export const estadoDoJeito = (d: { jeito?: Jeito; lembretes: { modo: Avisos }; theme?: string | null; settings?: { comecoEm?: string | null } }): EstadoDoJeito => ({ jeito: d.jeito, modo: d.lembretes.modo, tema: themeById(d.theme).id, ...(avisosDeFabrica(d.settings) !== "2h" ? { fabrica: avisosDeFabrica(d.settings) } : {}) });
 /** Tem alguma coisa mudada por ela? (a oferta que já foi feita não conta) */
 export const temJeito = (j: Jeito | undefined): boolean => Boolean(j && (j.foco || j.primeiro || j.esconde?.length || j.curto || j.antes?.modo || j.antes?.tema));
 
 const VOLTA = "Para desfazer, mande *volta como era*.";
 const AVISOS_DITO: Record<Avisos, string> = {
-  "2h": "de 2 em 2 horas, só enquanto você não anota nada no dia", "3x": "só ao meio-dia, às 18h e às 22h, mais o resumo da manhã", off: "só quando uma conta vence ou algo sai do previsto",
+  "2h": "de 2 em 2 horas, só enquanto você não anota nada no dia", "3x": "4 por dia: o resumo da manhã, ao meio-dia, às 18h e às 22h", off: "só quando uma conta vence ou algo sai do previsto",
 };
 
 /** Aplica o pedido: o estado novo e o que dizer. `nada`: já estava assim (ou é só para ver). */
@@ -150,7 +153,7 @@ export function aplicarJeito(e: EstadoDoJeito, p: PedidoJeito, agora: string): {
       if (!temJeito(j)) return igual("O seu app já está como era: tudo à mostra, na ordem de sempre. Para tirar a última anotação, mande *desfazer*.");
       const { antes } = j, modo = antes?.modo ?? e.modo, tema = antes?.tema ?? e.tema;
       const resto: Jeito = { ...(tema !== e.tema ? { tema: { id: tema, em: agora } } : {}) };
-      return { novo: { jeito: Object.keys(resto).length ? resto : undefined, modo, tema }, texto: `Pronto, o app voltou a ser como era: tudo à mostra, na ordem de sempre${modo !== e.modo || tema !== e.tema ? `, com ${[modo !== e.modo ? "os avisos" : "", tema !== e.tema ? "a aparência" : ""].filter(Boolean).join(" e ")} de antes` : ""}.` };
+      return { novo: { ...e, jeito: Object.keys(resto).length ? resto : undefined, modo, tema }, texto: `Pronto, o app voltou a ser como era: tudo à mostra, na ordem de sempre${modo !== e.modo || tema !== e.tema ? `, com ${[modo !== e.modo ? "os avisos" : "", tema !== e.tema ? "a aparência" : ""].filter(Boolean).join(" e ")} de antes` : ""}.` };
     }
     case "foco": {
       if (!p.foco) {
@@ -187,7 +190,7 @@ export function aplicarJeito(e: EstadoDoJeito, p: PedidoJeito, agora: string): {
       if (e.modo === p.modo) return igual(p.modo === "off" ? "Os lembretes já estão desligados. Para ligar: *liga os avisos*." : `Os avisos já estão assim: ${AVISOS_DITO[p.modo]}.${p.modo === "3x" ? " Para parar de vez: *desliga os avisos*." : " Se for muito, mande *me avisa menos*."}`);
       j.antes = { ...j.antes, modo: j.antes?.modo ?? e.modo };
       return pronto(p.modo === "off" ? "Combinado, parei com os lembretes, o resumo da manhã e as perguntas. Só chamo quando uma conta vencer ou algo sair do previsto. Para ligar de novo: *liga os avisos*."
-        : p.modo === "3x" ? `Combinado, vou te avisar menos: ${AVISOS_DITO["3x"]}. As contas do dia continuam avisando.` : `Combinado: os avisos voltam a ser ${AVISOS_DITO["2h"]}.`, { modo: p.modo });
+        : p.modo === "3x" ? `Combinado, vou te avisar menos: ${AVISOS_DITO["3x"]}. As contas do dia continuam avisando.` : `Combinado: os avisos agora são ${AVISOS_DITO["2h"]}.`, { modo: p.modo });
     case "tema":
       j.antes = { ...j.antes, tema: j.antes?.tema ?? e.tema };
       j.tema = { id: p.tema, em: agora };
@@ -206,7 +209,7 @@ export function linhasDoJeito(e: EstadoDoJeito): string[] {
     j.foco ? `Foco: *${NOME_DO_FOCO[j.foco.tipo]}*` : "",
     j.primeiro ? `Primeiro na tela: *${NOME_DO_BLOCO[j.primeiro]}*` : "",
     j.esconde?.length ? `Escondido: ${j.esconde.map((x) => NOME_DO_BLOCO[x]).join(", ")}` : "",
-    e.modo !== "2h" ? `Avisos: ${AVISOS_DITO[e.modo]}` : "",
+    e.modo !== (e.fabrica ?? "2h") ? `Avisos: ${AVISOS_DITO[e.modo]}` : "",
     e.tema !== "auto" ? `Aparência: ${e.tema === "escuro" ? "escura" : "clara"}` : "",
     j.curto ? "Respostas curtas" : "",
   ].filter(Boolean);

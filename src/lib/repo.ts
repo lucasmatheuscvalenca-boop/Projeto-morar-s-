@@ -8,6 +8,7 @@ import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type 
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
 import { corrigirVr, temVrErrado } from "./vr";
+import { avisosDeFabrica } from "./meuJeito";
 import { fold } from "./text";
 
 export type { UndoOp } from "./store";
@@ -60,7 +61,11 @@ export async function getComputed(today: string = todayISO()): Promise<{ doc: Do
       ops.ensureMonth(d, key);
       if (migrar) aplicarMigracoes(d, today);
       if (temVrErrado(d)) corrigirVr(d, today);
-      if (!admin && !d.settings.comecoEm) d.settings.comecoEm = diaDoComeco(d, today);
+      if (!admin && !d.settings.comecoEm) {
+        d.settings.comecoEm = diaDoComeco(d, today);
+        // quem chega começa com 4 avisos por dia (pedido do Lucas em 26/12); quem já usava segue como estava
+        if (d.lembretes.modo === "2h" && avisosDeFabrica(d.settings) === "3x") d.lembretes = { ...d.lembretes, modo: "3x" };
+      }
       if (guardarDeFabrica(d.settings)) d.settings.metaGuardar = 0;
       return d;
     });
