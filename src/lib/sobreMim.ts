@@ -91,7 +91,10 @@ export function textoSobreMim(d: DocSobre, fixos: { descricao: string; ganho: nu
 
 /** A resposta de quando a pessoa conta como recebe: o que entendi, uma linha para cada coisa, e o que muda com isso. */
 export function respostaDasFontes(p: {
-  fixas: { nome: string; valor: number; dia: number | null }[];
+  /** `ja`: já estava assim; `dito`: ela disse um valor aproximado diferente do que está anotado */
+  fixas: { nome: string; valor: number; dia: number | null; ja?: boolean; dito?: number }[];
+  /** o pedaço que fala de outro dinheiro e não deu para entender */
+  faltou?: string;
   variam: { fonte: FonteRenda; previsao: Parameters<typeof quantoVemCadaVez>[1] }[];
   acabaram: string[];
   /** "não recebo mais X", e nada com esse nome estava guardado */
@@ -120,7 +123,14 @@ export function respostaDasFontes(p: {
     ...p.variam.map(({ fonte, previsao }) => `• *${fonte.nome}*: ${quandoCai(fonte)}, ${ditoAgora(fonte.nome) ?? quantoVemCadaVez(fonte, previsao)}${fonte.tambem?.length ? `. No banco aparece como ${fonte.tambem.join(" ou ")}` : ""}`),
   ];
   const out: string[] = [];
-  if (linhas.length) out.push(`Entendi. Você recebe assim:\n${linhas.join("\n")}`);
+  const jaEra = p.fixas.length > 0 && !p.variam.length && p.fixas.every((f) => f.ja);
+  if (linhas.length) out.push(`${jaEra ? "É assim que já está anotado:" : "Entendi. Você recebe assim:"}\n${linhas.join("\n")}`);
+  const outroValor = p.fixas.find((f) => f.dito && Math.abs(f.dito - f.valor) > 1);
+  if (outroValor) out.push(`Se mudou para ${money(outroValor.dito!)}, mande *${outroValor.nome.toLowerCase()} agora é ${outroValor.dito!.toLocaleString("pt-BR")}*.`);
+  if (p.faltou) {
+    const f = fold(p.faltou), coisa = f.match(/\b(?:faco|vendo|dou|conserto|com)\s+(?:uns |umas |um |uma )?([a-z]{4,})/)?.[1] ?? f.match(/\b(?:bicos?|extras|trocados)\b/)?.[0] ?? "bico";
+    out.push(`Faltou entender uma parte: “${p.faltou.trim()}”. Quanto costuma vir daí? Pode mandar, por exemplo, *recebo uns 400 por mês de ${coisa}*.`);
+  }
   if (p.comecaEm) out.push(`O salário deste mês já caiu, então fica como está. O jeito novo começa em *${p.comecaEm}*.`);
   if (p.naoAchei?.length) out.push(`Não achei ${p.naoAchei.map((x) => `*${x.toLowerCase()}*`).join(" nem ")} no que você me contou, então não mudei nada. Para ver o que eu tenho, mande *como eu recebo?*`);
   if (p.acabaram.length) out.push(`Combinado: não conto mais com ${p.acabaram.map((x) => `*${x.toLowerCase()}*`).join(" nem com ")}.`);

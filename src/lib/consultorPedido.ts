@@ -12,6 +12,29 @@ const valorDe = (n: string, mil?: string) => {
 };
 const VISTA = String.raw`(?:a vista|avista|no pix|via pix|pelo pix|de uma vez|no debito|no dinheiro|em dinheiro)`;
 
+/**
+ * "com juros de 3% ao mês", "2,5% a.m.", "4% de juros": a taxa do parcelado, ao mês. Sem isto, os 3% viravam desconto à
+ * vista, e o "ao mês" virava mensalidade. Recebe o texto já dobrado; devolve também onde está, para tirar da frase.
+ */
+export function jurosDaFrase(f: string): { mes: number; de: number; ate: number } | null {
+  const re = /(?:,? ?\b(?:com|a|mais|cobrando|cobram?) )?(?:(?:(?:uma |os )?(?:taxa|juros?)) (?:de |d[ao] loja de |sao de |e de )?)?(\d{1,2}(?:[.,]\d{1,2})?) ?(?:%|por cento)(?: (?:de )?juros)?(?: ?(ao mes|a\.? ?m\b\.?|por mes|mensal|mensais|ao ano|a\.? ?a\b\.?|por ano|anual|anuais)\b)?(?: (?:de )?juros)?/g;
+  for (const m of f.matchAll(re)) {
+    if (!/juros?|taxa/.test(m[0]) && !m[2]) continue;
+    if (/desconto(?: de)?\s*$/.test(f.slice(0, m.index)) || /^\s*(?:de )?desconto/.test(f.slice(m.index! + m[0].length))) continue;
+    const taxa = Number(m[1].replace(",", ".")) / 100;
+    const mes = /ano|a\.? ?a/.test(m[2] ?? "") ? Math.pow(1 + taxa, 1 / 12) - 1 : taxa;
+    if (mes > 0 && mes <= 0.3) return { mes, de: m.index!, ate: m.index! + m[0].length };
+  }
+  return null;
+}
+/** A parcela de um preço à vista com juros por mês (a conta que a loja faz). */
+export const parcelaComJuros = (preco: number, mes: number, n: number): number => Math.round(((preco * mes) / (1 - Math.pow(1 + mes, -n))) * 100) / 100;
+/** Sabendo os juros e as vezes: o preço dito é o à vista, e a parcela sai da conta. */
+function comJuros(p: Pergunta): Pergunta {
+  if (!p.jurosMes || !p.vezes || p.vezes < 2 || p.preco < 10 || p.parcela != null) return p;
+  return { ...p, parcela: parcelaComJuros(p.preco, p.jurosMes, p.vezes), vista: p.vista ?? p.preco, descontoPct: null };
+}
+
 /** A mensagem pergunta se compensa parcelar ou pagar à vista? */
 export function ehPerguntaConsultor(texto: string): boolean {
   const f = fold(texto).replace(/\s+/g, " ").trim();
@@ -40,7 +63,11 @@ export function soQuerSaberComo(texto: string, p: Pergunta): boolean {
 
 /** Os números e o nome da coisa, do jeito que a pessoa escreveu. */
 export function lerPerguntaConsultor(texto: string): Pergunta {
-  const f = fold(texto).replace(/\s+/g, " ").trim();
+  const inteira = fold(texto).replace(/\s+/g, " ").trim();
+  // os juros saem da frase antes de ler o resto (o lugar fica em branco, para as posições não mudarem)
+  const juros = jurosDaFrase(inteira);
+  const f = juros ? inteira.slice(0, juros.de) + " ".repeat(juros.ate - juros.de) + inteira.slice(juros.ate) : inteira;
+  const limpo = texto.replace(/\s+/g, " ").trim();
   const usado: [number, number][] = [];
   const marca = (m: RegExpMatchArray) => usado.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
 
@@ -101,19 +128,20 @@ export function lerPerguntaConsultor(texto: string): Pergunta {
   if (preco == null && parcela && vezes) preco = vista ?? Math.round(parcela * vezes * 100) / 100;
   if (preco == null && vista) preco = descontoPct ? Math.round((vista / (1 - descontoPct / 100)) * 100) / 100 : vista;
   // "12x de 299" e o preço igual à soma: é sem juros, sem preço à vista dito
-  return {
-    descricao: descricaoDe(texto),
+  return comJuros({
+    descricao: descricaoDe(juros && limpo.length === inteira.length ? `${limpo.slice(0, juros.de)} ${limpo.slice(juros.ate)}` : texto),
     preco: preco ?? 0,
     vezes,
     parcela,
     vista,
     descontoPct,
     ...(semDesconto ? { semDesconto: true } : {}),
-  };
+    ...(juros ? { jurosMes: juros.mes } : {}),
+  });
 }
 
 const VAZIAS = new Set(
-  "meses financiar financio assinar assino assumir assumo saber levar levo tu mim por sair indo gastar gastando gasto num numa ao vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora posso consigo cabe caberia daria gastar num numa pegar trocar sera que diz fala acha voce vc me assumir encarar querendo tou querer namorando olho afim por mes todo mensal mensais mensalidade dela dele tava ate la quando poder conseguir comprei seria sonho pensar penso da dá e é".split(" "),
+  "meses financiar financio assinar assino assumir assumo saber levar levo tu mim por sair indo gastar gastando gasto num numa ao vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora posso consigo cabe caberia daria gastar num numa pegar trocar sera que diz fala acha voce vc me assumir encarar querendo tou querer namorando olho afim por mes todo mensal mensais mensalidade dela dele tava ate la quando poder conseguir comprei seria sonho pensar penso da dá e é mais vai vão cada com mãe pai".split(" "),
 );
 
 /** O número que faz parte do nome: "iPhone 15", "Galaxy S24", "PlayStation 5". */
@@ -142,7 +170,7 @@ export function completarPergunta(p: Pergunta, falta: "preco" | "vezes" | "desco
   if (falta === "vezes") {
     const m = f.match(/^(?:em\s*)?(?:ate\s*)?(\d{1,2})\s*(?:x|vezes)?(?:\s*sem juros)?$/);
     const n = m ? Number(m[1]) : null;
-    return n && n >= 1 && n <= 24 ? { ...p, vezes: n } : null;
+    return n && n >= 1 && n <= 24 ? comJuros({ ...p, vezes: n }) : null;
   }
   if (falta === "desconto") {
     if (/^(?:nao|nao tem|nao tem nao|sem desconto|nenhum|nada|zero|0|0%|mesmo preco|mesmo valor|nao da)$/.test(f)) return { ...p, semDesconto: true, descontoPct: null };

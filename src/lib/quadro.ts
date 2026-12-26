@@ -122,8 +122,49 @@ export function valorInventado(v: number, sabe: { quadro: string; mensagem: stri
   return !pcts.some((p) => [...ditos, ...quadro].some((a) => Math.abs((a * p) / 100 - v) < 0.02 || Math.abs(a * (1 - p / 100) - v) < 0.02 || Math.abs(a * (1 + p / 100) - v) < 0.02));
 }
 
+/**
+ * "Você pode gastar R$ 2.800", "dá R$ 900 por dia", "sobram R$ 1.500 para gastar", com o livre em R$ 61: o valor existe
+ * (é o salário, é a comissão), mas dizer que pode gastar isso faz a pessoa se apertar. O teto é o que está livre, de hoje
+ * ou dos próximos meses. E o que é chamado de salário precisa ser o salário, no dia dele.
+ */
+function limiteCerto(t: string, sabe: { quadro: string; mensagem: string }, ditos: number[]): boolean {
+  const f = fold(t).replace(/\*/g, "");
+  const R = String.raw`r\$\s*(\d[\d.]*(?:,\d{1,2})?)(\s*mil\b)?`;
+  const ler = (n: string, mil?: string) => valor(n.replace(/[.,]$/, "")) * (mil ? 1000 : 1);
+  const daLinha = (re: RegExp) => [...sabe.quadro.matchAll(re)].flatMap((m) => [...dinheiroDe(m[0], true)]);
+  const naResposta = [...f.matchAll(new RegExp(R, "g"))].map((m) => ler(m[1], m[2]));
+  const conta = (v: number) => naResposta.some((a, i) => naResposta.some((b, k) => k !== i && Math.abs(a - b - v) < 0.011)) || ditos.some((d) => naResposta.some((a) => Math.abs(Math.abs(a - d) - v) < 0.011));
+  const livres = daLinha(/Livre até[^(\n]*|deve sobrar:[^\n]*/g);
+  if (livres.length) {
+    const teto = Math.max(0, ...livres) * 1.03 + 1;
+    const contagens = [...contagensDe(sabe.mensagem), ...contagensDe(t)];
+    const tetoDia = Math.max(0, ...daLinha(/\(R\$[^)\n]* por dia\)|a conta só aguenta[^\n]*/g), ...daLinha(/Costuma gastar[^\n]*/g).map((v) => v / 30)) * 1.03 + 1;
+    const nega = (i: number) => /\b(?:nao|nunca|sem|nem|passa|passaria|acima de|mais (?:do )?que)\b[^.!?\n]{0,40}$/.test(f.slice(Math.max(0, i - 60), i + 1));
+    for (const m of f.matchAll(new RegExp(String.raw`(\b(?:pode(?:ria)?|da (?:pra|para)|daria (?:pra|para)|consegue|tem)\s+(?:para\s+)?(?:gastar|usar|torrar)|\bsobra(?:m|ria|riam)?|\brest(?:a|am))\s+(?:(?:ainda|so|ate|uns|umas|mais|cerca de|tranquilo|hoje|voce|esses|os)\s+)*${R}([^.!?\n]{0,24})`, "g"))) {
+      const v = ler(m[2], m[3]), porDia = /^\s*(?:por|ao|\/)\s*dia\b/.test(m[4]);
+      if (nega(m.index!) || (/^\b(?:sobra|rest)/.test(m[1]) && conta(v))) continue;
+      if (v > (porDia ? tetoDia : teto) && !(/^\b(?:sobra|rest)/.test(m[1]) && !livres.length)) return false;
+    }
+    for (const m of f.matchAll(new RegExp(String.raw`${R}\s*(?:por|ao|\/)\s*dia\b`, "g"))) {
+      const v = ler(m[1], m[2]);
+      if (v > tetoDia && !nega(m.index!) && !ditos.some((d) => Math.abs(d - v) < 1 || contagens.some((n) => Math.abs(d / n - v) < 1))) return false;
+    }
+  }
+  const dosSalarios = [...sabe.quadro.matchAll(/(\d{1,2})\/\d{1,2} Sal[aá]rio[^;.\n]*?R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => ({ dia: Number(m[1]), v: ler(m[2]) }));
+  if (dosSalarios.length) {
+    for (const m of f.matchAll(new RegExp(String.raw`\bsalario(?:\s+(?:dela|dele|de|e|sao|e de|fixo|hoje))*(?:\s*[:=])?\s+(?:de\s+|uns\s+)?${R}`, "g"))) {
+      const v = ler(m[1], m[2]);
+      if (![...dosSalarios.map((s) => s.v), ...ditos].some((x) => Math.abs(x - v) < Math.max(1, x * 0.03))) return false;
+    }
+    for (const m of f.matchAll(/\bsalario\s+(?:so\s+)?(?:cai|vem|entra|chega|e|sai)\s+(?:sempre\s+|so\s+)?(?:n?o\s+|todo\s+|em\s+)?dia\s+(\d{1,2})\b/g))
+      if (!dosSalarios.some((s) => Math.abs(s.dia - Number(m[1])) <= 3) && !new RegExp(String.raw`\bdia ${m[1]}\b`).test(fold(sabe.mensagem))) return false;
+  }
+  return true;
+}
+
 /** O que a resposta chama de "livre" e de "guardado" é mesmo o livre e o guardado do quadro (ou o que sobra depois do valor dito). */
 function lugarCerto(t: string, sabe: { quadro: string; mensagem: string; conversa?: string }, ditos: number[]): boolean {
+  if (!limiteCerto(t, sabe, ditos)) return false;
   const f = fold(t).replace(/\*/g, "");
   const R = "r\\$\\s*(\\d[\\d.]*(?:,\\d{1,2})?)(\\s*mil\\b)?";
   const linha = (re: RegExp) => [...sabe.quadro.matchAll(re)].flatMap((m) => [...dinheiroDe(m[0], true)]);
@@ -155,6 +196,8 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
   if (t.length < 2 || t.length > 900) return null;
   if (/https?:|www\.|\S+@\S+\.\S/.test(t)) return null;
   if (/\b(?:claude|anthropic|openai|chat ?gpt|gpt|gemini|intelig[eê]ncia artificial|modelo de linguagem|(?:um|sou o) modelo (?:treinado|de)|(?:fui|sou) treinad[oa]|prompt|quadro d[ae]|instru[cç][oõ]es|minhas regras)\b/i.test(t) || /\b(?:IA|QUADRO)\b/.test(t)) return null;
+  // quem usa o app não sabe que existe alguém cuidando dele por trás
+  if (/\badministrador[ae]?s?\b/i.test(t) && !/\badministrador/i.test(`${sabe.mensagem} ${sabe.quadro}`)) return null;
   // indicar onde pôr o dinheiro é trabalho de quem tem registro para isso; o app fala de guardar, não de produto
   for (const frase of t.split(/(?<=[.!?])\s+|\n/)) if (PRODUTO.test(fold(frase)) && INDICA.test(fold(frase).replace(SEM_INDICAR, " "))) return null;
   if (/\bsem (?:nenhum )?risco\b|\bgarantid[oa]s?\b|\b(?:lucro|rendimento|retorno|aprovacao) (?:e )?cert[oa]\b/.test(fold(t))) return null;

@@ -84,6 +84,8 @@ export interface Pergunta {
   descontoPct: number | null;
   /** a pessoa disse que não tem desconto */
   semDesconto?: boolean;
+  /** os juros do parcelado, ao mês (0,03 = 3%), quando a pessoa disse */
+  jurosMes?: number;
 }
 
 export interface MesDoPlano {

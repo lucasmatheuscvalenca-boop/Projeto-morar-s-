@@ -8,7 +8,7 @@ const MES = /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|o
 /** já diz de quando é (ou é um pagamento): não precisa perguntar */
 const JA_DIZ = /\b(mes|proxim[ao]|que vem|paguei|pago|pagar|pagamento|hoje|ontem|passad[ao]|adiantei|parcela)\b/;
 /** "X valor dia N" que é cadastro, lembrete ou outra coisa que tem o caminho dela */
-const NAO_E_GASTO = /\b(todo|toda|todos|cai|vence|vencimento|fecha|vou|vai|paguei|pagar|recebi|receber|salario|lembra|lembrar|marca|marcar|fatura|parcela|parcelas|guardar|guardei|mensal|fixa|fixo|emprestei|devolve|desde|ate)\b|\d\s?x\b/;
+const NAO_E_GASTO = /\b(todo|toda|todos|cai|vence|vencimento|fecha|vou|vai|paguei|pagar|recebi|receber|salario|lembra|lembrar|marca|marcar|fatura|parcela|parcelas|guardar|guardei|mensal|fixa|fixo|emprestei|devolve|desde|ate|comissao|comissoes|reembolso|decimo|13o|bonus|premio|premiacao|participacao|plr|aposentadoria|pensao|adiantamento|rendimentos?|gorjetas?|freelas?)\b|\d\s?x\b/;
 
 const frase = (a: string, ta: string, b: string, tb: string) => `Para confirmar, responda *${a}* (${ta}) ou *${b}* (${tb}).`;
 

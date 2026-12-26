@@ -4,6 +4,7 @@
 import { numerosDaPergunta } from "./parser";
 import type { Intent } from "./parser";
 import { parseValor } from "./money";
+import { categorizar } from "./categorias";
 import { fold } from "./text";
 
 const ANOTA = new Set<Intent["kind"]>(["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo"]);
@@ -17,6 +18,41 @@ const DE_ENTRADA = /^(?:(?:n?esse|n?este) mes,? )?(?:(?:e|mais|um|uma|o|a|meu|mi
 const SO_VALOR = /^(?:(?:e |ah |oi |foi |foram |deu |mais |hoje |ontem |so |tipo |gastei |paguei |uns |umas |de |por |total )*)(?:r\$ ?)?\d[\d.,]*(?: ?(?:reais|real|conto|contos|pila|pilas|mango|mangos|mil))?(?: (?:e \d{1,2} centavos|hoje|ontem|agora|no|na|em|pix|debito|credito|cartao|dinheiro|especie|a vista|cedo|de manha|a noite))*$/;
 /** Palavras que não estão no nome de um gasto nem de uma conta: a frase conta outra coisa. */
 const NAO_E_NOME = /^(?:n?esse|n?este) mes\b|\b(?:vem|vir|que|q|eu|ele|eles|elas|voce|vc|vcs|me|mim|mas|nao|ou|se|sera|porque|pq|entre|cada|quanto|quando|quem|acho|acha|talvez|geralmente|costuma\w*|varia\w*|era|eram|foi|foram|deram|vai|vou|vao|cai|caem|caiu|entra|entram|recebe|recebo|recebemos|recebendo|ganho|ganha|tiro|tira|paga|pagou|pagam|pede|pediu|pediram|devem|deve|devo|deposita|depositam|depositar|mandam|manda|passa|passam|ajuda com|ajudam|quer|quero|qro|queria|preciso|tenho|tem|to|tou|estou|esta|ta|sou|moro|nasci|acordei|achei|faz|fez|faco|fazem|termina|comeca|vi|vendo|trabalho|rodei|esquece|agora|emprestad\w+|empresta|encaro|meta|limite|parcelando|parcelar|financiar|pensando)\b| (?:da|de|do|em|no|na|por|e|um|uma)$/;
+/** Conta uma coisa que não foi um gasto nem um ganho, mesmo com o verbo certo: "quase gastei", "voltei com 12", "faltou 50". */
+const NAO_FOI = /\b(?:quase (?:gastei|comprei|paguei|recebi)|desisti|(?:eu )?ia (?:gastar|comprar|pagar)|volt(?:ei|amos) com|descontaram|descontou|veio (?:errad\w+|faltando|a menos|menor)|falt(?:ou|aram)|(?:de|a cada) \d{1,2} em \d{1,2} dias|a cada \d{1,2} dias|toda (?:segunda|terca|quarta|quinta|sexta)|todo (?:sabado|domingo)|aumentou|subiu|encareceu|baixou|abaixou|diminuiu|mais (?:barat|car)[oa]|adiantad[oa])\b|\bcom (?:r\$ ?)?\d[\d.,]* (?:reais )?de (?:multa|juros)\b/;
+/** "recebi a conta de luz, 190", "recebi uma multa de 130": chegou uma conta para pagar, não dinheiro. */
+export const CHEGOU_UMA_CONTA = /\b(?:recebi|chegou|veio) (?:hoje |ontem )?(?:a|o|um|uma|minha|meu) (?:conta|boleto|fatura|multa|cobranca|notificacao|carta|intimacao|guia|carne)\b/;
+/** "minha internet caiu", "caiu meu cabelo": não é dinheiro. */
+export const CAIU_OUTRA_COISA = /\b(?:internet|luz|energia|forca|sinal|sistema|site|aplicativo|celular|telefone|ficha|cabelo|dente|rede|wi-?fi|chuva|ligacao|chamada|temperatura)\b/;
+
+/**
+ * O número que não é dinheiro: a hora ("a reunião é às 15"), o ano ("meu irmão é de 1998"), o quarto, a sala, a nota, o
+ * tamanho. Tem a forma de "padaria 14", e virava gasto. Null: pode ser dinheiro.
+ */
+export function numeroDeOutraCoisa(texto: string): "hora" | "outro" | null {
+  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
+  if (!/\d/.test(f) || /r\$|,\d{2}$|\b(?:reais|real|contos?|pilas?|gastei|paguei|comprei|custou|custa|custam|recebi|ganhei)\b/.test(f)) return null;
+  const hora = f.match(/\b(?:as|pelas|ate as) (\d{1,2})(?:h\d{0,2}|:\d{2}| ?(?:horas?|hs?)| (?:e meia|em ponto|da (?:manha|tarde|noite)))*$/);
+  if (hora && Number(hora[1]) <= 24) return "hora";
+  if (/\b(?:e|eh|era|desde|nasceu em|nasceu|nasci em|nasci|foi em|la de)(?: de)? (?:19\d{2}|20[0-3]\d)$/.test(f)) return "outro";
+  const N = "(?:(?:e|eh|foi|ficou|deu|numero|n|o|a|do|da) )*\\d{1,4}$";
+  if (new RegExp(`(?:^|\\b(?:n[oa]|d[oa]|o|a|meu|minha|nosso|nossa|e|eh) )(?:quarto|sala|linha|capitulo|pagina|andar|placar|prazo|portao|poltrona|assento|questao|exercicio|versiculo|nivel|fase|episodio|temporada|turma|canal|ficha|plataforma|corredor|versao|grau) ${N}`).test(f)) return "outro";
+  // "meu sapato é 38" é o número que ela calça; "o sapato foi 380" é o preço
+  if (/^(?:(?:o|a|e|eu|meu|minha|seu|sua) )*(?:sapato|tenis|calcado|pe|camisa|calca|manequim|tamanho|aro|anel|sutia|numero|idade|vez|posicao|colocacao)(?: d(?:ele|ela|o|a|e|os|as)(?: [a-z]+)?)? (?:e|eh|foi|deu|ficou) (?:de |o |a )?\d{1,2}(?:[.,]\d)?$/.test(f)) return "outro";
+  // a nota vai até 10; "a nota do mercado foi 85" é a compra
+  if (/^(?:(?:o|a|e|eu|meu|minha|seu|sua) )*(?:nota|media)(?: d(?:ele|ela|o|a|e|os|as)(?: [a-z]+)?)? (?:e|eh|foi|deu|ficou) (?:de )?(?:10|\d(?:[.,]\d{1,2})?)$/.test(f)) return "outro";
+  return null;
+}
+/** "o jogo foi 3", "a fila tá 40": alguma coisa é um número, e o app não conhece essa coisa como gasto. */
+export function podeNaoSerDinheiro(texto: string): boolean {
+  if (numeroDeOutraCoisa(texto)) return true;
+  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
+  // "o bico deu 200", "a comissão do Pedro foi 800": é dinheiro que entra
+  if (DE_ENTRADA.test(f) || E_ENTRADA.test(f)) return false;
+  const m = f.match(/^(?:o |a |os |as |meu |minha )?([a-z][a-z ]{1,30}?) (e|eh|sao|foi|foram|deu|ficou|ta|esta) (?:de |em )?\d[\d.,]*$/);
+  return Boolean(m && !/^(?:hoje|ontem|tudo|total|hj|isso|la|ai|na verdade|verdade|certo|correto|valor|preco|nao|conta|a conta)$|\b(?:certo|correto|valor|preco)$/.test(m[1]) && categorizar(m[1]) === "Outros");
+}
+
 /** O dinheiro é dela, não um gasto. */
 const E_ENTRADA = /\b(?:comissionamento|seguro.?desemprego|salario|aposentadoria|adiantamento|reembolso|participacao|bolsa familia|bico|freela\w*|frila\w*|corridas (?:de|do|da|deram)|pensao que recebo|aluguel que recebo|tirei .{0,30}\bn[oa] (?:99|uber|ifood|rappi|indrive|loggi|corrida|entregas?)|(?:pai|mae|marido|esposa|avo|tia|tio|irma|irmao|filh[oa]|namorad[oa]|ex|patrao|patroa|chefe|empresa|cliente)s? (?:me |que me |vai |vao |deposita|manda|mandam|paga|pagam|ajuda|passa))\b/;
 /** Ainda não aconteceu, ou ela não tem certeza do valor. */
@@ -32,10 +68,10 @@ export function valoresDaFrase(texto: string): number[] {
     .replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, " ")
     .replace(/\bdias? \d{1,2}(?:o|º)?(?:(?:,| e| ou| a) \d{1,2}(?![\d.,]*\d))*\b/g, " ")
     .replace(/\b(?:as|das|ate as) \d{1,2}(?:h\w*|:\d{2})?\b|\b\d{1,2}(?:h\d{0,2}|:\d{2})\b/g, " ")
-    .replace(/\bparcel\w+ em \d{1,2}\b|\bn[oa] 99\b/g, " ")
+    .replace(/\bparcel\w+ em \d{1,2}\b|\bn[oa] 99\b|\b(?:de )?\d{1,2} em \d{1,2} (?:dias|meses|semanas)\b/g, " ")
     .replace(/\b13 ?(?:o|º|°)?(?= salario| em |$)|(?<=\b(?:do|de|o|meu|no) )13 ?(?:o|º|°)?(?=\s*(?:$|[,;?!]|\.(?!\d)|dia\b|de \d|foi\b|e\b|que\b|caiu\b|veio\b|entrou\b))|\bdecimo terceiro\b/g, " ")
     .replace(/\d+(?:[.,]\d+)? ?(?:%|por cento)/g, " ")
-    .replace(/\b(?:em |de |ate )?\d{1,3} ?(?:x|vezes|parcelas|prestacoes|meses|anos|pessoas|clientes|corridas|entregas|plantoes|diarias|dias|semanas|kg|kilos?|quilos?|litros?|gb|km|polegadas|un|unidades)\b(?: de)?/g, " ");
+    .replace(/\b(?:em |de |ate )?\d{1,3} ?(?:x|vezes|parcelas|prestacoes|meses|anos|pessoas|clientes|corridas|entregas|plantoes|diarias|dias|semanas|kg|kilos?|quilos?|litros?|gb|km|polegadas|un|unidades|ingressos|episodios|minutos?|min|horas?|amig[oa]s|convidad[oa]s|gols|pontos|paginas|capitulos|filh[oa]s|criancas)\b(?: de)?/g, " ");
   const out: number[] = [];
   for (const m of f.matchAll(/(?<![a-z\d.,])(\d[\d.,]*)( ?mil\b| ?k\b)?(?: (?:reais )?e (\d{1,2}) centavos)?(?![a-z\d])/g)) {
     const v = parseValor(m[1].replace(/[.,]+$/, ""));
@@ -62,7 +98,9 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   const anota = itens.filter((i) => ANOTA.has(i.kind));
   if (!anota.length) return true;
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
-  if (INCERTO.test(f)) return false;
+  if (INCERTO.test(f) || podeNaoSerDinheiro(texto)) return false;
+  const deTodaSemana = anota.every((i) => i.kind === "contaFixa" && (i.semana != null || i.anual != null));
+  if (NAO_FOI.test(f) && !deTodaSemana) return false;
   // todo valor que ela disse tem de estar em algum lançamento: "almoço 28 janta 35" não pode virar só um deles
   const ditos = valoresDaFrase(texto), guardados = anota.map(valorDe).filter((v): v is number => v != null);
   const vezes = [...f.matchAll(/\b(\d{1,2}) ?(?:x|vezes|parcelas)\b/g)].map((m) => Number(m[1]));
@@ -85,6 +123,10 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   if (anota.every((i) => i.kind === "ganhoFixo") && comDia > anota.length) return false;
   return anota.every((i) => {
     const nome = fold(nomeDe(i)).replace(/ \(dia \d+\)$/, "").trim(), estranho = NAO_E_NOME.test(nome) || nome.split(" ").length > 6;
+    if (i.kind === "recebimento" && (CHEGOU_UMA_CONTA.test(f) || (valorDe(i) == null && CAIU_OUTRA_COISA.test(nome)))) return false;
+    if (i.kind === "ganhoFixo" && /^(?:esse|este|nesse|neste) mes\b|\bdescont/.test(nome)) return false;
+    // "paguei 3 meses de academia, 270": a conta do mês é 90, e os outros dois sumiriam
+    if (i.kind === "pagar" && /\b\d{1,2} (?:meses|mensalidades|parcelas)\b/.test(f)) return false;
     if (i.kind === "recebimento") return valorDe(i) == null ? recebi && !NAO_E_NOME.test(nome) && !/,|%|\bveio\b/.test(nome) && nome.split(" ").length <= 5 : ((recebi || (DE_ENTRADA.test(f) && !/\bagora\b|\bcostuma\b/.test(f))) && !/\b(?:mas|nao|esquece|aumentou|mudou|varia\w*|ja gastei|todo mes|cai e)\b/.test(nome));
     if (i.kind === "ganhoFixo") return !/\b(?:quinzena|semana|diaria|cliente|hora|mas|nao|umas?|uns|varia\w*|comissao de|comissoes|eu vender|total|duas vezes|assim)\b|%/.test(nome) && nome.split(" ").length <= 5;
     if (E_ENTRADA.test(f) && !gastei) return false;

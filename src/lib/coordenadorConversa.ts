@@ -215,12 +215,20 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       return "erro" in r ? soTexto(r.erro, "meta") : montar(r, "meta");
     }
     case "comprar": {
-      const consumo = ehConsumo(pedido.descricao);
+      const f = fold(texto);
+      // "posso pegar um uber de 45 agora?", "posso gastar 50 hoje?": é gasto de agora, não uma compra para planejar
+      const deAgora = pedido.preco <= 200 && !pedido.mensal && !pedido.vezes && !pedido.oferta && (/\b(?:uber|99|taxi|corrida|estacionamento|lanche|almoco|jantar|pizza|cinema|cerveja|bar|passeio)\b/.test(f) || (/\b(?:hoje|agora)\b/.test(f) && !pedido.descricao) || /\bgastar \d[\d.,]* (?:reais )?(?:hoje|agora)\b/.test(f));
+      const consumo = ehConsumo(pedido.descricao) || deAgora;
+      // "uma tv de 2.000 com juros de 3% ao mês": sem as vezes, não dá para fazer a conta do parcelado
+      if (pedido.juros && !pedido.oferta) {
+        await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: null, juros: pedido.juros }; });
+        return soTexto(`Faço a conta. Com ${pctMes(pedido.juros)} de juros ao mês, em quantas vezes seria? Pode mandar só *10x*.`, "comprar");
+      }
       const cat = pedido.descricao ? categorizarCom(pedido.descricao, doc.regrasCategoria) : null;
       const limite = cat ? doc.limites?.[cat] : undefined;
       const cur = c.overview.atual;
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
         return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
       if (!consumo || pedido.mensal) await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }; });

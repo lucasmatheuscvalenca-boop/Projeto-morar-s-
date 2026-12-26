@@ -86,7 +86,7 @@ export type Intent =
   /** O valor da fatura que a pessoa vai pagar num mês ("fatura de janeiro 1800"): não é gasto de hoje. mes null = a próxima a pagar. */
   | { kind: "faturaMes"; mes: string | null; valor: number; cartao?: string }
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
-  | { kind: "possoGastar"; valor: number; descricao: string | null }
+  | { kind: "possoGastar"; valor: number; descricao: string | null; /** "100 por semana": o valor é de cada vez, até o fim do mês */ cada?: "dia" | "semana" }
   | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
   /** apagar um lançamento que está errado ("apaga o ganho da Lumina", "tira os ingressos de dezembro") */
   | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
@@ -109,7 +109,7 @@ export type Intent =
   /** "a luz veio 210": o valor da conta neste mês (ainda a pagar); sem conta com esse nome, é um gasto */
   | { kind: "valorDaConta"; conta: string; valor: number; data: string }
   /** Como a pessoa recebe ("comissão dia 20, varia de 800 a 1.500") e o que ela contou da vida dela */
-  | { kind: "fontes"; fontes: import("./fontes").FonteDita[]; sobre?: string[] }
+  | { kind: "fontes"; fontes: import("./fontes").FonteDita[]; sobre?: string[]; /** o pedaço que o próprio app não entendeu */ faltou?: string }
   /** Conversa: a resposta já vem pronta (não anota nada) */
   | { kind: "conversa"; texto: string }
   /** "sexta eu te pergunto como foi": a pergunta que o app faz depois, por conta própria */
@@ -1971,8 +1971,8 @@ export function parseMessage(text: string, today: string): Intent[] {
   const semOi = semCumprimento(inteiro);
   const pedido = semOi.replace(/\b(d[oe]|[oO]|meu|no)\s+13(?:\s?[ºo°])?(?:\s+sal[aá]rio)?(?=\s*(?:$|[,;?!]|\.(?!\d)|dia\b|de \d|em\b|foi\b|e\b|que\b|caiu\b|veio\b|entrou\b|cai\b|vai\b|vem\b|ainda\b|inteir[oa]\b|todo\b|pra\b|para\b))/g, "$1 décimo terceiro");
   const lido = lerMensagem(pedido, today);
-  // "oi sumido": sobrou uma palavra que não é pedido; vale o oi
-  return semOi !== inteiro && inteiro.length < 25 && lido.length === 1 && lido[0].kind === "desconhecido" ? [{ kind: "ajuda" }] : lido;
+  // "oi sumido": sobrou uma palavra que não é pedido; vale o oi ("oii sou o Marcos" já é conversa)
+  return semOi !== inteiro && inteiro.length < 25 && !/\b(?:sou|chamo|nome)\b/i.test(semOi) && lido.length === 1 && lido[0].kind === "desconhecido" ? [{ kind: "ajuda" }] : lido;
 }
 
 function lerMensagem(text: string, today: string): Intent[] {
@@ -2101,6 +2101,11 @@ function lerMensagem(text: string, today: string): Intent[] {
         .replace(/\b(posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu|gastar|comprar|pagar|reais|real|r\$|um|uma|uns|umas|num|numa|no|na|em|de|do|da|com|pra|para|hoje|agora|esse mes|este mes|mes)\b/g, " ")
         .replace(/\s+/g, " ")
         .trim();
+      const cada = /\b(?:por|cada|toda) semana\b/.test(f) ? ("semana" as const) : /\b(?:por|cada|todo) dia\b/.test(f) ? ("dia" as const) : null;
+      if (cada) {
+        const so = desc.replace(/\b(?:por|cada|tod[oa]) (?:dia|semana)\b/g, " ").replace(/\s+/g, " ").trim();
+        return [{ kind: "possoGastar", valor: a.valor, descricao: so ? capitalize(so) : null, cada }];
+      }
       return [{ kind: "possoGastar", valor: a.valor, descricao: desc ? capitalize(desc) : null }];
     }
   }

@@ -6,7 +6,7 @@ import type { BotaoConversa as Botao } from "./cartaoConversa";
 import { categorizar } from "./categorias";
 import { formatDay, monthName } from "./dates";
 import { lerFontesInteiro } from "./fontes";
-import { valoresDaFrase } from "./anotacaoClara";
+import { CAIU_OUTRA_COISA, CHEGOU_UMA_CONTA, numeroDeOutraCoisa, valoresDaFrase } from "./anotacaoClara";
 import { money, parseValor } from "./money";
 import { capitalize, cortar, fold } from "./text";
 
@@ -58,6 +58,7 @@ const SOZINHOS: [RegExp, string][] = [[/almocei/, "Almoço"], [/jantei/, "Jantar
 export function conversaCurta(texto: string): boolean {
   const f = fold(texto).replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!/\d/.test(texto) && (PARAR_AVISOS.test(f) || FALAR_COM_GENTE.test(f))) return true;
+  if (/^(?:(?:oi+|ola|opa|e ai) )?(?:como|por onde) (?:eu )?(?:que )?(?:faco (?:pra|para) )?(?:eu )?comec(?:ar|o)$/.test(f)) return true;
   return soCumprimento(texto) || /^(?:(?:oi|ola|opa|e ai|mas|afinal|me diz) )?(?:quem (?:e|eh) (?:voce|vc|tu)|(?:me )?explica (?:ai )?como (?:isso |o app |tudo |voce |vc )?funciona|como (?:isso |o app |voce |vc |tudo )?funciona(?: isso)?|o que (?:voce|vc|tu) (?:e|eh|faz)|pra que (?:voce |vc |isso )?serve|nao sei (?:usar|mexer)(?: nisso| no app)?)$/.test(f);
 }
 
@@ -172,6 +173,7 @@ function semValor(f: string, texto: string): RespostaLivre | null {
     return nome ? { texto: `Quanto foi? Pode mandar só o valor.`, espera: { nome: capitalize(cortar(nome, 40)), entrada: false } } : { texto: "Quanto foi, e com o quê? Mande assim: *mercado 45*." };
   }
   const r = f.match(new RegExp(`^${quando}(?:recebi|caiu|entrou|ganhei|veio)\\s*(?:(?:um|uma|o|a|os|as|de|do|da|dos|das|meu|minha)\\s+)*([a-z][a-z ]{2,30})?[.!]*$`));
+  if (r && /\bcaiu\b/.test(f) && CAIU_OUTRA_COISA.test(f)) return { texto: "Isso não é dinheiro, então não anotei nada. Se precisar pagar por causa disso, mande o valor que eu vejo se cabe." };
   if (r) {
     const nome = nomeEm(r);
     return nome ? { texto: "Que bom! Quanto foi? Pode mandar só o valor.", espera: { nome: capitalize(cortar(nome, 40)), entrada: true } } : { texto: "Que bom! Quanto foi, e de quê? Mande assim: *recebi 500 do João*." };
@@ -183,11 +185,16 @@ const SEM_FIXO: RespostaLivre = { texto: "Entendi: cada mês vem de um jeito. En
 
 export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   const f = fold(texto).replace(/\s+/g, " ").trim();
+  if (/^(?:blz|beleza|ok blz|blz entao)[\s.!]*$/.test(f)) return { texto: "Beleza! Quando gastar, receber ou ficar na dúvida, é só mandar." };
+  const meuNome = !/\d|\?/.test(f) ? texto.trim().match(/(?:^|[\s,!.])(?:(?:eu )?sou [oa]|me chamo|meu nome [eé])\s+(\p{L}{2,20})[\s.!]*$/iu)?.[1] : null;
+  if (meuNome) return { texto: `Prazer, ${meuNome[0].toUpperCase()}${meuNome.slice(1)}! Eu cuido das suas contas com você.\n${doLivre(s)}`, botoes: s.livre ? [GASTAR, CONTAS] : undefined };
   if (soCumprimento(texto)) return { texto: `${/boa noite/.test(f) ? "Boa noite!" : /boa tarde/.test(f) ? "Boa tarde!" : /bom dia/.test(f) ? "Bom dia!" : "Oi!"} ${doLivre(s)}${s.livre ? "\nQuer anotar ou perguntar alguma coisa?" : ""}`, botoes: [GASTAR, CONTAS, MAIORES] };
   if (/\b(?:nao (?:foi|era|e) isso|nao foi o que|nada a ver|(?:voce|vc|tu) (?:nao|n) (?:me )?entend\w+|entendeu errado|entendeu tudo errado|ta errado|esta errado|isso ta errado|que resposta|nao respondeu|nao perguntei isso)\b/.test(f))
     return { texto: "Desculpa, entendi errado. Me diz de outro jeito o que você queria?\nSe anotei alguma coisa que não era, mande *desfazer*." };
-  if (/\b(?:quero (?:morrer|sumir|me matar)|me matar|tirar (?:a )?minha vida|nao quero mais viver|desistir da vida)\b/.test(f))
+  if (/\b(?:(?:quero|queria|vontade de) (?:morrer|sumir|desaparecer|me matar)|me matar|tirar (?:a )?minha vida|nao quero mais viver|desistir da vida)\b/.test(f))
     return { texto: "Sinto muito que esteja tão pesado. Dinheiro se resolve aos poucos, e você não precisa passar por isso sem ajuda. Ligue agora para o *188*, do CVV: é de graça, a qualquer hora, e tem alguém para te ouvir.\nQuando quiser, a gente olha as contas junto, com calma." };
+  if (!/\d/.test(f) && /\b(?:faleceu|falecimento|velorio|de luto|(?:pai|mae|avo|avos|vo|vovo|tia|tio|irmao|irma|filh[oa]|marido|esposa|sogr[oa]|amig[oa]|prim[oa]|cachorr[oa]|gat[oa]) (?:morreu|se foi|partiu)|perdi (?:o |a )?(?:meu|minha) (?:pai|mae|avo|vo|tia|tio|irmao|irma|filh[oa]|marido|esposa|sogr[oa]|amig[oa]))\b/.test(f))
+    return { texto: "Sinto muito pela sua perda. Não se preocupe com as contas agora: eu continuo de olho no que vence e te aviso. Quando quiser, é só chamar." };
   if (/\b(?:onde|em que|como|vale a pena|qual)\b.*\b(?:invisto|investir|investimento|aplico|aplicar|cdb|tesouro|acoes|bitcoin|cripto|poupanca rende)\b/.test(f))
     return { texto: `Eu não indico investimento. O que eu faço é mostrar quanto dá para guardar sem apertar o mês.\n${doLivre(s)}`, botoes: [{ texto: "como está minha reserva?", titulo: "Minha reserva" }, { texto: "quero guardar mais por mês", titulo: "Guardar por mês" }] };
   if (PERDEU_O_EMPREGO.test(f))
@@ -195,6 +202,24 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   if (EMPRESTARAM.test(f))
     return { texto: "Entendi: esse dinheiro entra agora, mas tem que voltar, então não anotei como ganho. Para eu te lembrar de devolver, mande o valor e o dia: *pagar 500 para o João dia 10*.\nSe cobra juros, mande assim: *devo 500 no banco a 5% ao mês*." };
   if (SONHO_DE_GANHAR.test(f)) return { texto: `Boa meta. O primeiro passo é ver quanto sobra hoje.\n${doLivre(s)}\nSe quiser juntar para chegar lá, me diga quanto e até quando: *quero juntar 3.000 até julho*.`, botoes: [MAIORES, GASTAR] };
+  // o número é a hora, o quarto, a nota: não é dinheiro
+  const outroNumero = numeroDeOutraCoisa(texto);
+  if (outroNumero === "hora") {
+    const hm = f.match(/\b(?:as|pelas|ate as) (\d{1,2})(?:(?:h|:)(\d{2})\b)?/)!, h = `${hm[1]}h${hm[2] && hm[2] !== "00" ? hm[2] : ""}`;
+    // "acordei às 7": já foi, não tem o que lembrar
+    if (/^(?:eu |hoje |ontem |ja )*[a-z]{3,}(?:ei|i|ou|eu|iu) (?:\w+ ){0,3}(?:as|pelas) \d/.test(f)) return { texto: "Isso é um horário, então não anotei gasto. Quando tiver um valor, é só mandar: *mercado 45*." };
+    const que = f.replace(/\b(?:as|pelas|ate as) \d.*$/, "").replace(/\b(?:e|eh|vai ser|comeca|sai|abre|fecha)\s*$/, "").replace(/^(?:o|a|meu|minha) /, "").trim();
+    const nome = que && !/^(?:saio|chego|volto|acordo|entro|durmo)\b/.test(que) && que.split(" ").length <= 3 ? texto.split(/\s+/).slice(f.split(" ").indexOf(que.split(" ")[0]), f.split(" ").indexOf(que.split(" ")[0]) + que.split(" ").length).join(" ").toLowerCase() : "";
+    return { texto: `Isso é um horário, então não anotei gasto. Se quiser que eu lembre, mande assim: *me lembra ${nome ? `${/^(?:a|minha) /.test(f) ? "da" : /^(?:o|meu) /.test(f) ? "do" : "de"} ${nome}` : "de sair"} hoje às ${h}*.` };
+  }
+  if (outroNumero) return { texto: "Entendi. Esse número não é dinheiro, então não anotei nada." };
+  if (CHEGOU_UMA_CONTA.test(f)) return { texto: "Chegou uma conta para pagar? Mande o nome, o valor e o dia que vence: *luz 190 dia 20*. Aí eu separo o dinheiro e te lembro." };
+  // "fui na feira com 50 e voltei com 12"
+  const foiEVoltou = f.match(/^(?:eu )?(?:fui|sai) (?:(n[oa]|ao?|pr[oa]|para [oa]) ([a-z ]{3,20}?) )?com (?:r\$ ?)?(\d[\d.,]*)(?: reais)?,? e voltei (?:so )?com (?:r\$ ?)?(\d[\d.,]*)(?: reais)?[.!]*$/);
+  if (foiEVoltou) {
+    const gastou = Math.round(((parseValor(foiEVoltou[3]) ?? 0) - (parseValor(foiEVoltou[4]) ?? 0)) * 100) / 100;
+    if (gastou > 0) return { texto: `Então você gastou *${money(gastou)}*${foiEVoltou[2] ? ` com ${foiEVoltou[2]}` : ""}. Anoto?`, botoes: [{ texto: `gastei ${String(gastou).replace(".", ",")}${foiEVoltou[2] ? ` com ${foiEVoltou[2]}` : ""}`, titulo: "Anotar" }] };
+  }
   // a conta de casa ou do cartão vem antes de qualquer compra, e já está descontada do livre
   if (/\b(?:posso|devo|da (?:pra|para)|melhor|consigo|tenho como|vale a pena)\b.*\b(?:pagar|quitar|adiantar|pago)\b/.test(f)) {
     const cartao = /\b(?:fatura|cartao)\b/.test(f);
@@ -249,7 +274,7 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   }
   if (/\b(?:robo|maquina|pessoa de verdade|e (?:uma )?pessoa|humano|ia|inteligencia artificial|chatgpt|automatico)\b/.test(f) && f.length < 90)
     return { texto: "Sou um assistente automático, não uma pessoa. Cuido das suas contas com você: anoto, aviso o que vence e digo quanto dá para gastar." };
-  if (/\b(?:quem (?:e|eh) (?:voce|vc)|o que (?:voce|vc) (?:faz|e)|como (?:isso |o app |tudo )?funciona|me explica|pra que serve|nao sei (?:usar|mexer))\b/.test(f))
+  if (/\b(?:quem (?:e|eh) (?:voce|vc)|o que (?:voce|vc) (?:faz|e)|como (?:isso |o app |tudo )?funciona(?=[\s.!?]*$)|me explica(?=[\s.!?]*$)|pra que serve|nao sei (?:usar|mexer))\b/.test(f) || /^(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite)[\s,!.]+)?(?:como|por onde) (?:eu )?(?:faco (?:pra|para) )?(?:eu )?comec\w+(?: a usar)?[\s.!?]*$/.test(f))
     return { texto: "Sou o seu banqueiro de bolso. Funciona assim:\n• *Gastou?* Mande *mercado 45*. Pode ser foto ou áudio.\n• *Recebeu?* Mande *recebi 500*.\n• *Na dúvida?* Pergunte: *posso comprar um tênis de 300?*\nO resto eu organizo: contas, cartão e quanto sobra.", botoes: [{ texto: "ver tudo que você faz", titulo: "Ver tudo" }, GASTAR] };
   // "esse mês vem 500", depois de falar da comissão: ainda não caiu
   if (/^(?:mas )?(?:n?esse|n?este|o proximo|no proximo) mes (?:(?:so|deve|vai) )?(?:vem|vir|cai|cair|entra|entrar) (?:uns |umas |so )?(?:r\$ ?)?\d/.test(f)) {
@@ -305,7 +330,7 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     return { texto: "Os avisos das contas você liga, desliga e escolhe a hora no app, em *⋯ → Ajustes*. Para eu não puxar conversa, mande *para de me perguntar*." };
   if (/\b(?:trabalho por conta|por conta propria|autonom[oa]|cada mes (?:e|vem|entra) (?:um|diferente))\b/.test(f)) return SEM_FIXO;
   if (/^(?:(?:muito )?obrigad\w+|brigad\w+|valeu|vlw|tmj|gratidao|agradecid[oa]|deus (?:te |lhe )?(?:abencoe|pague))\b.{0,30}$/.test(f)) return { texto: "Por nada! Quando gastar, receber ou ficar na dúvida, é só mandar." };
-  if (/\b(?:trist[ea]|chatead[oa]|desanimad[oa]|ansios[oa]|estressad[oa]|cansad[oa]|nervos[oa]|com medo|chorando|briguei|brigamos|discuti|vergonha|culpad[oa]|arrependid[oa])\b/.test(f))
+  if (/\b(?:trist[ea]|chatead[oa]|desanimad[oa]|ansios[oa]|estressad[oa]|cansad[oa]|nervos[oa]|com medo|chorando|nao aguento mais|cansei d\w+|odeio|briguei|brigamos|discuti|vergonha|culpad[oa]|arrependid[oa])\b/.test(f))
     return { texto: `Sinto muito. Dinheiro mexe com a gente, e você não precisa resolver tudo hoje.\n${doLivre(s)}\nQuer começar por uma coisa só? Eu mostro.`, botoes: [CONTAS, MAIORES, GASTAR] };
   if (/\b(?:mes|semana|coisa|situacao|dinheiro|tudo)\b.*\b(?:puxad[oa]|apertad[oa]|dificil|complicad[oa]|curt[oa]|feia|preta)\b/.test(f))
     return { texto: `${["Vamos olhar juntos.", doLivre(s), s.proximaConta ? `A próxima conta: ${entrada(s.proximaConta)}.` : "", s.proximaEntrada ? `O próximo dinheiro: ${entrada(s.proximaEntrada)}.` : ""].filter(Boolean).join("\n")}`, botoes: [MAIORES, CONTAS, GASTAR] };
@@ -320,6 +345,11 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   const dinheiro = deQuemE(f, texto);
   if (dinheiro) return dinheiro;
   // não deu para saber o assunto: uma pergunta curta, com o caminho para as três coisas que mais se pede
+  // "posso dar 3 mil de entrada numa moto?": falta o preço todo
+  if (/\b(?:de|dar|dou) entrada\b/.test(f) && /\d/.test(f)) return { texto: "Para dizer se cabe, preciso do preço inteiro. Mande assim: *posso comprar uma moto de 12.000 com 3.000 de entrada?*" };
+  // "quero dar entrada num ap ano que vem": um plano, com quanto e até quando
+  if (/\b(?:entrada (?:n|d)?(?:um|uma|o|a)?|comprar (?:um |uma |meu |minha )?(?:primeir[oa] )?) ?(?:casa|ap|ape|apartamento|carro|moto|terreno|lote)\b/.test(f) && !/\d/.test(f)) return { texto: `Bom plano. O primeiro passo é saber quanto dá para separar por mês.\n${doLivre(s)}\nMe diga quanto quer juntar e até quando: *quero juntar 10.000 até dezembro*. Aí eu faço a conta de cada mês.`, botoes: [MAIORES, GASTAR] };
+  if (/^(?:eu )?(?:posso|da pra|da para|consigo|devo) guardar\b/.test(f)) return { texto: `${doLivre(s)}\nSe guardar cabe aí dentro, é só mandar: *guardei ${emReais(valoresDaFrase(texto)[0] ?? 100)}*.`, botoes: [CONTAS, GASTAR] };
   const pergunta = /\?|^(?:como|quanto|quando|qual|quais|onde|por ?que|sera|posso|devo|da pra|o que)\b/.test(f);
   return {
     texto: pergunta
@@ -339,6 +369,7 @@ function deQuemE(f: string, texto: string): RespostaLivre | null {
   // "3 camisas de 60": 60 cada ou 60 tudo?
   const varias = f.match(/^(?:(?:comprei|gastei|peguei|levei|paguei|foram|eu|hoje|ontem) )*(\d{1,2}|duas|dois|tres|quatro|cinco) ([a-z]{3,}(?: [a-z]{3,})?) (?:de|a|por) (?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)(?: reais)?[.!]*$/);
   const cada = varias ? parseValor(varias[3]) : null;
+  // a pessoa disse que gastou, mas a frase conta mais de uma coisa ("paguei o aluguel atrasado com 50 de multa")
   if (varias && cada) {
     const n = Number(varias[1]) || { duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5 }[varias[1]]!;
     const i = texto.length === f.length ? f.lastIndexOf(varias[2]) : -1, nome = i >= 0 ? texto.slice(i, i + varias[2].length).toLowerCase() : varias[2];
@@ -353,6 +384,15 @@ function deQuemE(f: string, texto: string): RespostaLivre | null {
   const de = nomeado ? ` ${/^(?:mae|esposa|tia|irma|filha|namorada|patroa|sogra|amiga)$/.test(quem!) ? "da" : "do"} ${nomeado}` : "";
   if (/\b(?:pra|para) mim\b|\bme (?:ajuda|da|manda|passa|paga|deposita|dao|mandam|passam|pagam|ajudam|depositam)\b/.test(f))
     return { texto: `${money(v)}${de}: já caiu, ou é o que costuma vir todo mês?`, botoes: [{ texto: `recebi ${emReais(v)}${de}`, titulo: "Já caiu" }, { texto: `recebo ${emReais(v)}${de} todo mês`, titulo: "Vem todo mês" }] };
+  if (/\b(?:quase|desisti|ia)\b/.test(f)) return { texto: `Então não saiu nada: esses *${money(v)}* continuam com você. Se eu entendi errado, mande *gastei ${emReais(v)}* e com o quê.` };
+  // "meu pagamento é toda sexta, 450", "recebo de 15 em 15 dias, 900"
+  if (/\b(?:recebo|ganho|pagamento|me pagam?)\b/.test(f) && !/\b(?:paguei|gastei|comprei)\b/.test(f)) return { texto: `Entendi que entram ${money(v)}. Em que dia costuma cair? Mande assim: *recebo ${emReais(v)} dia 5*, ou *recebo ${emReais(v)} toda sexta*.` };
+  if (/\bsalario\b/.test(f) && /\b(?:aument|subi|reajust)\w*/.test(f)) return { texto: "Que bom! Com o aumento, quanto fica o salário, e em que dia cai? Mande assim: *meu salário é 2.500 dia 5*." };
+  if (/\bsalario\b/.test(f)) return { texto: `Quanto caiu de salário, já com os descontos? Mande assim: *recebi ${/\bdescont/.test(f) ? "2.500" : emReais(v)} de salário*.` };
+  if (/\b(?:paguei|gastei|comprei)\b/.test(f)) return { texto: `Para anotar certo, me mande uma coisa de cada vez, com o nome e o valor: *${/\bmulta\b/.test(f) ? "multa" : "mercado"} ${emReais(v)}*.` };
+  // "preciso arrancar um dente, 700": ainda não aconteceu
+  if (/\b(?:preciso|precisando|precisava|tenho que|vou ter que|quero|queria)\b/.test(f))
+    return { texto: `Ainda não saiu do bolso, certo? Posso ver se esses ${money(v)} cabem e qual o melhor jeito de pagar.`, botoes: [{ texto: `posso gastar ${emReais(v)}?`, titulo: "Ver se cabe" }, { texto: `gastei ${emReais(v)}`, titulo: "Já paguei" }] };
   return {
     texto: `Esses ${money(v)} saíram do seu bolso ou entraram para você?`,
     botoes: [{ texto: `gastei ${emReais(v)}`, titulo: "Foi um gasto" }, { texto: `recebi ${emReais(v)}${de}`, titulo: "Entrou para mim" }],
