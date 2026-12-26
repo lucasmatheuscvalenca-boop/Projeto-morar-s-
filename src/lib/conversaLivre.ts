@@ -346,7 +346,13 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   if (dinheiro) return dinheiro;
   // não deu para saber o assunto: uma pergunta curta, com o caminho para as três coisas que mais se pede
   // "posso dar 3 mil de entrada numa moto?": falta o preço todo
-  if (/\b(?:de|dar|dou) entrada\b/.test(f) && /\d/.test(f)) return { texto: "Para dizer se cabe, preciso do preço inteiro. Mande assim: *posso comprar uma moto de 12.000 com 3.000 de entrada?*" };
+  if (/\b(?:de|dar|dou) entrada\b/.test(f) && /\d/.test(f)) {
+    // "tenho 5 mil guardado, posso dar 3 mil de entrada": nenhum dos dois é o preço
+    const [maior, menor] = /\bguardad|\bjuntad|\btenho\b/.test(f) ? valoresDaFrase(texto).slice(0, 1) : valoresDaFrase(texto).sort((a, b) => b - a);
+    return menor
+      ? { texto: `Com ${money(menor)} de entrada, ficam faltando *${money(Math.round((maior - menor) * 100) / 100)}*. Você já tem a entrada separada?`, botoes: [{ texto: `tenho ${emReais(menor)} guardado, posso comprar de ${emReais(maior)}?`, titulo: "Já tenho" }, { texto: `posso comprar de ${emReais(maior)}?`, titulo: "Ainda não" }] }
+      : { texto: `E o preço inteiro, quanto é? Mande assim: *tenho ${emReais(maior ?? 3000)} guardado, posso comprar uma moto de 12.000?*` };
+  }
   // "quero dar entrada num ap ano que vem": um plano, com quanto e até quando
   if (/\b(?:entrada (?:n|d)?(?:um|uma|o|a)?|comprar (?:um |uma |meu |minha )?(?:primeir[oa] )?) ?(?:casa|ap|ape|apartamento|carro|moto|terreno|lote)\b/.test(f) && !/\d/.test(f)) return { texto: `Bom plano. O primeiro passo é saber quanto dá para separar por mês.\n${doLivre(s)}\nMe diga quanto quer juntar e até quando: *quero juntar 10.000 até dezembro*. Aí eu faço a conta de cada mês.`, botoes: [MAIORES, GASTAR] };
   if (/^(?:eu )?(?:posso|da pra|da para|consigo|devo) guardar\b/.test(f)) return { texto: `${doLivre(s)}\nSe guardar cabe aí dentro, é só mandar: *guardei ${emReais(valoresDaFrase(texto)[0] ?? 100)}*.`, botoes: [CONTAS, GASTAR] };

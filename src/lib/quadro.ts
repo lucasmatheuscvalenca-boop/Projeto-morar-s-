@@ -136,14 +136,25 @@ function limiteCerto(t: string, sabe: { quadro: string; mensagem: string }, dito
   const conta = (v: number) => naResposta.some((a, i) => naResposta.some((b, k) => k !== i && Math.abs(a - b - v) < 0.011)) || ditos.some((d) => naResposta.some((a) => Math.abs(Math.abs(a - d) - v) < 0.011));
   const livres = daLinha(/Livre até[^(\n]*|deve sobrar:[^\n]*/g);
   if (livres.length) {
-    const teto = Math.max(0, ...livres) * 1.03 + 1;
+    // o de agora é o livre deste mês; o maior dos próximos só vale quando a frase fala deles, e o que ainda vai cair, quando fala disso
+    const agora = daLinha(/Livre até[^(\n]*/g)[0], doMes = fold(sabe.quadro.match(/Livre até o fim de ([a-zç]+)/i)?.[1] ?? "");
+    const vaiEntrar = [...(sabe.quadro.match(/Vai entrar:[^\n]*/)?.[0] ?? "").matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => ler(m[1])).reduce((s, v) => s + v, 0);
+    const limite = (v: number) => v * 1.03 + 1;
+    const tetoDe = (i: number, sobra: boolean) => {
+      const de = Math.max(f.lastIndexOf(". ", i), f.lastIndexOf("\n", i), f.lastIndexOf("! ", i), f.lastIndexOf("? ", i)) + 1, ate = f.slice(i).search(/[.!?](?:\s|$)|\n/);
+      const frase = f.slice(de, ate < 0 ? undefined : i + ate);
+      const outroMes = /\b(?:mes que vem|proximos? mes(?:es)?|(?:por|ao|cada|todo) mes)\b/.test(frase) || [...frase.matchAll(/\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/g)].some((m) => m[1] !== doMes);
+      if (outroMes || agora == null) return limite(Math.max(0, ...livres));
+      if (/\b(?:ca[ií]r|cai|caindo|entrar|entra|receber|chegar|vier)\b/.test(frase)) return limite(Math.max(0, ...livres, agora + vaiEntrar));
+      return sobra && !/\b(?:est[ea]|nest[ea]|dest[ea]|ess[ea]|dess[ea]|hoje|agora|fim do) ?(?:mes)?\b/.test(frase) ? limite(Math.max(0, ...livres)) : limite(Math.max(0, agora));
+    };
     const contagens = [...contagensDe(sabe.mensagem), ...contagensDe(t)];
     const tetoDia = Math.max(0, ...daLinha(/\(R\$[^)\n]* por dia\)|a conta só aguenta[^\n]*/g), ...daLinha(/Costuma gastar[^\n]*/g).map((v) => v / 30)) * 1.03 + 1;
     const nega = (i: number) => /\b(?:nao|nunca|sem|nem|passa|passaria|acima de|mais (?:do )?que)\b[^.!?\n]{0,40}$/.test(f.slice(Math.max(0, i - 60), i + 1));
     for (const m of f.matchAll(new RegExp(String.raw`(\b(?:pode(?:ria)?|da (?:pra|para)|daria (?:pra|para)|consegue|tem)\s+(?:para\s+)?(?:gastar|usar|torrar)|\bsobra(?:m|ria|riam)?|\brest(?:a|am))\s+(?:(?:ainda|so|ate|uns|umas|mais|cerca de|tranquilo|hoje|voce|esses|os)\s+)*${R}([^.!?\n]{0,24})`, "g"))) {
       const v = ler(m[2], m[3]), porDia = /^\s*(?:por|ao|\/)\s*dia\b/.test(m[4]);
       if (nega(m.index!) || (/^\b(?:sobra|rest)/.test(m[1]) && conta(v))) continue;
-      if (v > (porDia ? tetoDia : teto) && !(/^\b(?:sobra|rest)/.test(m[1]) && !livres.length)) return false;
+      if (v > (porDia ? tetoDia : tetoDe(m.index!, /^\b(?:sobra|rest)/.test(m[1])))) return false;
     }
     for (const m of f.matchAll(new RegExp(String.raw`${R}\s*(?:por|ao|\/)\s*dia\b`, "g"))) {
       const v = ler(m[1], m[2]);
