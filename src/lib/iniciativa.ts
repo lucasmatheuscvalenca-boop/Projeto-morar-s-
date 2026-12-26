@@ -130,6 +130,8 @@ export interface Esperando {
   faixa?: true;
   /** "tiro a academia das contas?": a resposta é "sim", e isto é o que se faz */
   sim?: string;
+  /** "é o que você recebe ou o que você paga?": o que cada resposta faz */
+  ou?: { entrou: string; saiu: string };
   /** "posso comprar um ps5?" sem o preço: a resposta é quanto custa */
   compra?: true;
   /** "como você separa o seu dinheiro?": a resposta é a divisão dela (separar.ts) */
@@ -200,6 +202,8 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   if (e.sim && /^(?:nao|n|nao(?: precisa| quero| obrigad[oa]|,? deixa(?: assim)?)|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|agora nao|nao agora|depois|(?:e |era |foi )?(?:so|apenas) (?:o )?precos?|(?:ainda )?nao gastei(?: nada| ainda)?)$/.test(f)) return { reply: "Certo, fica como está." };
   if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje, d) } : null;
   if (e.separa) return null;
+  // "é o que você recebe ou o que você paga?", respondido por escrito
+  if (e.ou) return /^(?:eu |ja )*(?:paguei|gastei|saiu|foi (?:um )?gasto|foi eu que paguei)$/.test(f) ? { intents: feito(e.ou.saiu, hoje, d) } : /^(?:eu |ja )*(?:recebi|ganhei|entrou|caiu)$/.test(f) ? { intents: feito(e.ou.entrou, hoje, d) } : null;
   if (e.faixa) {
     const x = faixaDita(f);
     return x ? { intents: [{ kind: "fontes", fontes: [{ nome: e.nome, dias: [], fixo: false, de: x[0], ate: x[1] }] }] } : null;

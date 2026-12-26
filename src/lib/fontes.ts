@@ -590,6 +590,12 @@ function lerAsFontes(texto: string): Leitura | null {
  */
 export function lerQuemPagaAFonte(texto: string): { nome: string; tambem: string } | null {
   const t = (texto ?? "").trim().replace(/[.!]+$/, "");
+  // "tudo que é uber é minha renda": o uber é o que ela recebe
+  const renda = /^(?:e |mas )?(?:tudo(?: o)?|o|as coisas) que (?:e|eh|for|entra|cai|vem)(?: d[aeo])? ([a-z][a-z0-9 ]{2,28}?) (?:e|eh|sao|entra|vira|conta)(?: como| na| no)? (?:a |o )?(?:minha |meu )?(?:renda|salario|ganho|receita|faturamento)$/.exec(fold(t));
+  if (renda && t.length === fold(t).length) {
+    const i = fold(t).indexOf(renda[1]), dito = t.slice(i, i + renda[1].length);
+    return { nome: NOMES_DE_FONTE.find(([re]) => re.test(renda[1]))?.[1] ?? capitalize(dito), tambem: dito };
+  }
   // "tudo que é gasolina vai pro trabalho": é como ela separa
   if (t.length > 120 || /\n|\?/.test(t) || /^(?:e |mas )?(?:tudo|o que|as coisas que|os gastos que)\b/.test(fold(t))) return null;
   // e ao contrário: "a comissão aparece no extrato como Loja Azul"

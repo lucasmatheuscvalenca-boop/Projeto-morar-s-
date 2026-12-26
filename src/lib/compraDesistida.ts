@@ -84,7 +84,10 @@ export function respostaDeQuemDesistiu(d: Desistencia, u: (CompraPerguntada & { 
   // "não comprei a cafeteira": ela disse o nome do que está anotado, mesmo que já tenham falado de outra coisa
   // e "não comprei o tênis de corrida", com um tênis anotado antes, é da compra que ela perguntou: quem tem mais do nome, ou veio por último
   const doUlt = citaONome(texto, nomeDoUltimo(doc)), daPergunta = u?.descricao ? citaONome(texto, u.descricao) : 0;
-  const outra = daPergunta > doUlt || (daPergunta > 0 && daPergunta === doUlt && Boolean(ult && u?.em && Date.parse(u.em) > Date.parse(ult.createdAt)));
+  // "não comprei a bicicleta", com um capacete de bicicleta anotado depois: a coisa é a primeira palavra do nome
+  const daCoisa = (nome: string) => citaONome(texto, fold(nome).split(/[^a-z0-9]+/).find((p) => p.length > 2) ?? "") > 0;
+  const naPergunta = daCoisa(u?.descricao ?? ""), noUlt = daCoisa(nomeDoUltimo(doc));
+  const outra = daPergunta > doUlt || (daPergunta > 0 && daPergunta === doUlt && (naPergunta !== noUlt ? naPergunta : Boolean(ult && u?.em && Date.parse(u.em) > Date.parse(ult.createdAt))));
   const dito = doUlt > 0 && !outra;
   const eCompra = !outra && (dito || (acabou && (/\b(?:comprei|parcelei|levei|peguei)\b/.test(fold(dela?.texto ?? "")) || (!u && Boolean(nomeDoUltimo(doc))) || (nome.length > 2 && fold(`${ult.summary} ${dela?.texto ?? ""}`).includes(nome)))));
   if (eCompra && ult && d === "nao") {

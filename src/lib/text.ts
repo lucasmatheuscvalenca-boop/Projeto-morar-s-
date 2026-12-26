@@ -54,6 +54,12 @@ const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** O nome inteiro aparece no texto, como palavra ("luz" não aparece em "luzia")? */
 const temOnome = (texto: string, nome: string) => new RegExp(`(^|[^a-z0-9])${escapar(nome)}($|[^a-z0-9])`).test(texto);
 
+/** As palavras ditas que o nome não tem: de "aluguel do carro" para "Aluguel", sobra "carro". */
+export function sobraDoNome(dito: string, nome: string): string[] {
+  const n = tokens(nome);
+  return tokens(dito).filter((t) => !GENERIC.has(t) && !n.some((x) => [t, ...(SYNONYMS[t] ?? [])].some((v) => tokenMatch(v, x))));
+}
+
 /** Acha o item cujo nome mais combina com o texto. Devolve null se nada combinar. */
 export function bestMatch<T>(query: string, items: T[], name: (t: T) => string): T | null {
   const q = tokens(query);

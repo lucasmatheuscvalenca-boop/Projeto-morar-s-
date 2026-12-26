@@ -225,7 +225,7 @@ function semApontar(nome: string): string {
     // "pastel aqui na feira", "salão ali da Bia": sai só o que aponta
     .replace(/(\S)\s+(?:bem\s+|logo\s+)?(?:aqui|ali|l[aá]|a[ií])\s+(?=(?:n[ao]s?|d[aeo]s?|em)\s+(?!(?:rua|esquina|cidade|centro|lado|casa)\b)\S)/i, "$1 ")
     .replace(/(?<!\b(?:d[aeo]|n[ao]))(?:\s+(?:bem\s+|logo\s+)?(?:aqui|ali|l[aá]|a[ií]))(?:\s+(?:perto|do lado|em cima|embaixo|d[ae] (?:rua|esquina|casa|cidade)|n[ao] (?:rua|esquina|cidade|centro)|perto de casa|em casa))?$/i, "")
-    .replace(/^(?:(?:aqui|ali|l[aá]|a[ií])\s+)?(?:(?:n[ao]s?|nuns|numas|num|numa|dum|duma|em|com)\s+(?:(?:um|uma|uns|umas|o|a|os|as)\s+)?)?(?=\S)/i, "")
+    .replace(/^(?!aqui\s+tem\b)(?:(?:aqui|ali|l[aá]|a[ií])\s+)?(?:(?:n[ao]s?|nuns|numas|num|numa|dum|duma|em|com)\s+(?:(?:um|uma|uns|umas|o|a|os|as)\s+)?)?(?=\S)/i, "")
     .replace(/^(?:aqui|ali)\s+(?!tem\b)(?=\S)/i, "")
     .replace(/^(?:esse|essa|esses|essas|este|esta|aquele|aquela|aqueles|aquelas|desse|dessa|nesse|nessa|naquele|naquela)\s+(?=(?!(?:m[eê]s|ano|semana|dia|noite|tarde)\b)\S)/i, "")
     .trim();
@@ -740,7 +740,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
         return { kind: "recebimento", de: quem || "Comissão", valor: amt.valor };
       }
       const de = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, EM_MES], amtSpan);
-      return { kind: "recebimento", de, valor: amt.valor, ...quando };
+      return { kind: "recebimento", de: de.replace(/(\S)\s+(?:aqui|ali)$/i, "$1"), valor: amt.valor, ...quando };
     }
     case "pagar": {
       // antes, "paguei 50 no mercado no crédito" virava dinheiro que saiu da conta (ou um pedaço da fatura pago)
@@ -1197,7 +1197,7 @@ function lerExplicar(f: string): Intent | null {
   // "como faço pra fechar dezembro no positivo?" quer dinheiro sobrando, e não o "fecha o mês" (que zera o livre)
   if (/\bno (?:azul|positivo|verde|lucro)\b/.test(t)) return null;
   // "o que é farmácia é da minha mãe": ela conta como separa, e não pergunta o que é
-  if (/^o que (?:e|eh) .+? (?:e|eh|sao|vai|vao|fica|ficam|entra|entram|conta|contam) (?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|em|com[o]?|junto|coisa|gasto)\b/.test(t)) return null;
+  if (/^o que (?:e|eh) .+? (?:e|eh|sao|vai|vao|fica|ficam|entra|entram|conta|contam) (?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|em|com[o]?|junto|coisa|gasto|(?:a |o )?(?:minha |meu )?(?:renda|salario|ganho|receita))\b/.test(t)) return null;
   const m = t.match(/^(?:o que (?:e|eh|significa|quer dizer)|como (?:e que )?funciona|como (?:eu )?(?:faco|ligo|uso|coloco|vejo|mudo|cadastro|conecto|desligo|confiro|apago|corrijo|somo)|pra que serve|para que serve|me explica|explica)\s+(?:o |a |os |as |um |uma |esse |essa |isso de )?(.{2,60})$/);
   return m ? { kind: "explicar", tema: m[1] } : null;
 }
@@ -1519,11 +1519,17 @@ function lerCorrecaoValor(f: string, raw: string, today: string): Intent | null 
     t.match(new RegExp(`^${VAL} (?:na verdade|que e o certo)$`)) ??
     t.match(new RegExp(`^(?:muda|mude|troca|troque|corrige|corrija|altera|altere|ajusta|passa|bota|coloca)\\s+(?:o valor |isso )?(?:pra|para|por)\\s+${VAL}$`));
   if (m) return corrige(m[1]);
+  // "corrige mercado para 50", "muda o uber pra 32": o que está anotado com esse nome (virava o gasto "Corrige mercado")
+  m = t.match(new RegExp(`^(?:pode )?(?:(?:corrige|corrija|corrigir|altera|altere|alterar)(?: (?:o|a|os|as))?|(?:muda|mude|mudar) (?:o|a|os|as)) (?:(?:valor|preco) d[aeo]s? )?([a-z][a-z ]{1,40}?) (?:pra|para|por) ${VAL}$`));
+  if (m && !/\b(?:limite|teto|meta|orcamento|salario|renda|ganho|comissao|saldo|guardado|avisos?|lembretes?|dia|data|hora|horario|nome|vencimento|fechamento|parcelas?|fatura|cartao|ontem|hoje|anteontem|ultim[oa]|anterior|passad[oa]|tudo|todos|todas)\b/.test(m[1])) {
+    const novo = parseValor(m[2]);
+    return novo ? { kind: "corrigir", alvo: null, descricao: doOriginal(t, raw.trim().replace(/\s+/g, " "), m[1]), valor: null, mes: null, dia: null, valorNovo: novo, descricaoNova: null } : null;
+  }
   // com o nome: "o uber foi 32", "não, o uber era 32"
   m = t.match(new RegExp(`^(${COMECO_CORRECAO}*)(?:o |a |os |as )?([a-z][^\\d]{1,30}?)\\s+(e|foi|foram|era|eram)\\s+${VAL}( na verdade)?$`))
     // "ops, o lanche custou 26": com o "ops", o preço é o certo do que já está anotado
     ?? t.match(new RegExp(`^(${COMECO_CORRECAO}+)(?:o |a |os |as )?([a-z][^\\d]{1,30}?)\\s+(custou|custaram|deu|saiu|ficou)\\s+(?:por |em )?${VAL}( na verdade)?$`));
-  if (!m || /^(?:o que|que|quanto|qual|nao|isso|hoje|ontem|so)\b|\b(?:saldo|salario|limite|teto|meta|fatura|cartao|guardado|conta|contas|banco)\b/.test(m[2])) return null;
+  if (!m || /^(?:o que|que|quanto|qual|nao|isso|hoje|ontem|so|a partir|(?:n?o )?(?:mes|ano|semana) que vem|proxim[oa]|(?:em|no|n?o mes de) (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))\b|\b(?:saldo|salario|limite|teto|meta|fatura|cartao|guardado|conta|contas|banco)\b/.test(m[2])) return null;
   // "mercado e 45" é só o "e"; "uber é 45" é a correção
   if (m[3] === "e" && !/(^|\s)[éÉ]\s/.test(raw)) return null;
   const novo = parseValor(m[4]);

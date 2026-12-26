@@ -9,6 +9,7 @@ import { mesMaisProximo, type Intent } from "./parser";
 import { ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
 import { bestMatch, fold } from "./text";
+import { eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
 
 const nomeDoMes = (k: string) => monthName(k).toLowerCase();
 const MESES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
@@ -113,6 +114,8 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d:
 export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: number, today: string): { line: string; undo: UndoOp[]; month: string } | string | null {
   const x = bestMatch(conta, contasDe(cur).filter((y) => (y.rec && y.rec.previsaoFatura == null && y.rec.recurring.semana == null) || (y.bill && !y.pago && !y.bill.fatura && y.bill.tipo === "Fixa")), (y) => y.nome);
   if (!x) return null;
+  // "a luz do salão veio 90" não é a Luz de casa
+  if (eOutraConta(conta, x.nome)) { const v = String(valor).replace(".", ","); return perguntaQualConta(conta, { nome: x.nome, valor: x.valor }, `${x.nome.toLowerCase()} veio ${v}`, { frase: `gastei ${v} com ${nomeDito(conta)}`, titulo: "Foi outro gasto" }); }
   const quando = nomeDoMes(x.mes);
   const depois = x.pago ? "Ela já estava paga: agora conta com esse valor." : `Segue em aberto${vencimento(x, today)}: quando pagar, mande *paguei ${x.nome.toLowerCase()}*.`;
   // já paga e com outro valor: "agora conta com esse valor"

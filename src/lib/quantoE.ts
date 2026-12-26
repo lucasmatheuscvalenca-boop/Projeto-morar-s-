@@ -5,6 +5,7 @@ import { respostaDaContaDita, type RespostaDaContaDita } from "./contaContada";
 import { NOMES_DE_FONTE } from "./fontes";
 import { money, parseValor } from "./money";
 import { bestMatch, fold } from "./text";
+import { eOutraConta } from "./mesmaConta";
 
 export interface Dito { nome: string; /** como ela escreveu ("PS5") */ escrito?: string; valor: number; /** "9 reais o quilo": é o preço, com certeza */ preco?: true }
 
@@ -52,6 +53,8 @@ export interface OQueFazer {
   /** o que precisa dela, ou o que não foi anotado */
   resposta?: string;
   botoes?: RespostaDaContaDita["botoes"];
+  /** "eu recebi" ou "eu paguei", escrito em vez do botão */
+  ou?: { entrou: string; saiu: string };
   /** o que o "sim" faz, ou a frase que o dia completa */
   sim?: string;
   frase?: string;
@@ -63,7 +66,10 @@ export function oQueFazerCom(ditos: Dito[], contas: ContaDoMes[], mes: string, j
   const um = ditos.length === 1;
   for (const x of ditos) {
     const curto = x.nome.replace(/^(?:minha|meu) /, "").replace(/^conta (?:de |da |do )/, ""), v = paraReler(x.valor);
-    const tem = bestMatch(curto, contas, (c) => c.nome);
+    const parecida = bestMatch(curto, contas, (c) => c.nome);
+    // "a luz do salão é 90" não é a Luz de casa
+    const tem = parecida && !eOutraConta(curto, parecida.nome) ? parecida : null;
+    if (parecida && !tem && um) return { valores, resposta: `*${maiuscula(curto)}* é a sua conta *${parecida.nome}* (${money(parecida.valor)}) ou é outra? Ainda não anotei nada.`, botoes: [{ texto: `${parecida.nome.toLowerCase()} veio ${v}`, titulo: "É essa conta" }, { texto: `${curto} ${v} todo mês`, titulo: "É outra, todo mês" }, { texto: `gastei ${v} com ${curto}`, titulo: "Foi um gasto" }] };
     const nome = tem?.nome ?? maiuscula((x.escrito ?? x.nome).replace(/^(?:minha|meu) /i, "").replace(/^conta (?:de |da |do )/i, ""));
     if (x.preco) { notas.push(`Entendi, é o preço: não anotei nada. Quando comprar, me diga quanto gastou.`); continue; }
     if (tem && !tem.pago) { valores.push({ conta: tem.nome, valor: x.valor }); continue; }
@@ -87,7 +93,7 @@ export function oQueFazerCom(ditos: Dito[], contas: ContaDoMes[], mes: string, j
     }
     const gastei = `gastei ${v} com ${curto}`;
     // "a diária é 150": tanto pode ser o que ela cobra quanto o que ela paga
-    if (um && /^(?:diaria|corrida)s?$/.test(fold(curto))) return { valores, resposta: `*${nome}* de ${money(x.valor)}: é o que você recebe ou o que você paga? Ainda não anotei nada.`, botoes: [{ texto: `recebi ${v} de ${curto}`, titulo: "Eu recebi" }, { texto: gastei, titulo: "Eu paguei" }, { texto: "deixa como está", titulo: "É só o preço" }] };
+    if (um && /^(?:diaria|corrida)s?$/.test(fold(curto))) return { valores, resposta: `*${nome}* de ${money(x.valor)}: é o que você recebe ou o que você paga? Ainda não anotei nada.`, ou: { entrou: `recebi ${v} de ${curto}`, saiu: gastei }, botoes: [{ texto: `recebi ${v} de ${curto}`, titulo: "Eu recebi" }, { texto: gastei, titulo: "Eu paguei" }, { texto: "deixa como está", titulo: "É só o preço" }] };
     if (um) return { valores, resposta: `*${nome}*, ${money(x.valor)}: você já gastou, ou é só o preço? Ainda não anotei nada.`, sim: gastei, botoes: [{ texto: gastei, titulo: "Já gastei" }, ...(x.valor >= 100 ? [{ texto: `posso comprar ${curto} de ${v}?`, titulo: "Cabe no mês?" }] : []), { texto: "deixa como está", titulo: "É só o preço" }] };
     notas.push(`*${nome}* (${money(x.valor)}) não anotei. Se você já gastou, mande *${gastei}*.`);
   }

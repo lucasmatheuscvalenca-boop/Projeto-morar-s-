@@ -15,7 +15,8 @@ import { desistiuDaCompra } from "../src/lib/compraDesistida";
 import { numeroQueNaoEDinheiro } from "../src/lib/conversaLivre";
 import { nomeSemApontar } from "../src/lib/coordenadorPedido";
 import { valorNoMes } from "../src/lib/finance";
-import { lerFontesInteiro } from "../src/lib/fontes";
+import { lerFontesInteiro, lerQuemPagaAFonte } from "../src/lib/fontes";
+import { eOutraConta } from "../src/lib/mesmaConta";
 import { parseMessage } from "../src/lib/parser";
 import { quantoE } from "../src/lib/quantoE";
 import { lerSeparacao } from "../src/lib/separar";
@@ -166,4 +167,136 @@ describe("o nome limpo", () => {
     assert.equal(nomeSemApontar("celular, parcelo ou pago à vista"), "Celular");
     assert.equal(nomeSemApontar("bicicleta de , compensa parcelar ou dar tudo"), "Bicicleta");
   });
+});
+
+describe("conta parecida não é a mesma conta", () => {
+  beforeEach(vazio);
+  const nadaMudou = async (t: string) => {
+    const r = await runText(t, { source: "whatsapp", today: HOJE, hora: 12 });
+    assert.deepEqual([await vale(11, MES), await vale(11, JAN), await vale(12, JAN), await vale(13, JAN)], [1200, 1200, 150, 100], `${t} → ${limpo(r.reply)}`);
+    assert.deepEqual(await gastos(), [], `${t} → ${limpo(r.reply)}`);
+    assert.equal((await readDoc()).recurringPaid.length, 1, `${t} → ${limpo(r.reply)}`);
+    return { texto: limpo(r.reply), botoes: (r as any).botoes ?? [] };
+  };
+  test("o aluguel do carro não muda, não paga e não apaga o aluguel da casa", async () => {
+    for (const t of ["o aluguel do carro subiu, agora é 500", "o aluguel do carro é 500", "a partir de janeiro o aluguel do carro é 500", "mês que vem o aluguel do carro é 500", "aumentaram a luz do salão pra 300", "a luz do salão veio 90",
+      "corrige aluguel do carro para 500", "paguei o aluguel do carro 500", "paguei a internet da minha mãe 80"]) {
+      await vazio();
+      const { texto } = await nadaMudou(t);
+      assert.match(texto, /é a sua conta \*(?:Aluguel|Luz|Internet)\*.*ou é outra\?/, `${t} → ${texto}`);
+    }
+    assert.match((await nadaMudou("paguei o aluguel do carro")).texto, /é a sua conta/);
+    assert.match((await nadaMudou("apaga a conta aluguel do carro")).texto, /Não achei a conta/);
+  });
+  test("cada botão da pergunta faz o que diz", async () => {
+    const { botoes } = await nadaMudou("o aluguel do carro subiu, agora é 500");
+    assert.deepEqual(botoes.map((b: any) => b.titulo), ["É essa conta", "É outra conta", "Só comentei"]);
+    assert.match(await manda(botoes[2].texto), /não mudei nada/);
+    await manda(botoes[1].texto);
+    const d = await readDoc();
+    assert.deepEqual(d.recurring.map((r) => [r.conta, r.valor]).filter(([n]) => /aluguel/i.test(String(n))), [["Aluguel", 1200], ["Aluguel do carro", 500]]);
+    // agora ela tem as duas: cada uma muda sozinha
+    await manda("o aluguel do carro subiu, agora é 550");
+    await manda("o aluguel subiu, agora é 1300");
+    assert.deepEqual((await readDoc()).recurring.map((r) => [r.conta, r.valor]).filter(([n]) => /aluguel/i.test(String(n))), [["Aluguel", 1300], ["Aluguel do carro", 550]]);
+    await vazio();
+    await manda(botoes[0].texto);
+    assert.equal(await vale(11, MES), 500);
+  });
+  test("o que não muda de que conta se fala segue direto", async () => {
+    for (const [t, id, v] of [["o aluguel do apartamento subiu, agora é 1350", 11, 1350], ["a conta de luz agora é 210", 12, 210], ["a energia subiu, agora é 215", 12, 215], ["a internet da claro subiu, agora é 120", 13, 120], ["corrige aluguel para 1500", 11, 1500]] as const) {
+      const r = await manda(t);
+      assert.equal(await vale(id, JAN), v, `${t} → ${r}`);
+    }
+    assert.match(await manda("paguei a internet da claro"), /Paga: \*Internet\*/);
+    assert.deepEqual(await gastos(), []);
+  });
+  test("eOutraConta", () => {
+    for (const [dito, conta] of [["aluguel do carro", "Aluguel"], ["academia da minha filha", "Academia"], ["internet do celular", "Internet"]] as const) assert.equal(eOutraConta(dito, conta), true, dito);
+    for (const [dito, conta] of [["luz de casa", "Luz"], ["energia", "Luz"], ["conta de luz", "Luz"], ["aluguel", "Aluguel da loja"], ["internet da claro", "Internet"], ["condomínio", "Cond."]] as const) assert.equal(eOutraConta(dito, conta), false, dito);
+    // no pagamento, só estranha quando ela diz de quem é
+    assert.equal(eOutraConta("escola do joão", "Escola", "dono"), false);
+    assert.equal(eOutraConta("academia da minha filha", "Academia", "dono"), true);
+    // o seguro já é do carro, e a escola já é do filho
+    for (const [dito, conta] of [["seguro do carro", "Seguro"], ["escola da minha filha", "Escola"], ["prestação da moto", "Prestação"]] as const) for (const so of [undefined, "dono"] as const) assert.equal(eOutraConta(dito, conta, so), false, dito);
+  });
+});
+
+describe("a conta do mês que vem e do ano que vem", () => {
+  beforeEach(vazio);
+  test("vale só dali em diante, e nunca vira gasto de hoje", async () => {
+    for (const t of ["mês que vem o aluguel é 1400", "em janeiro o aluguel é 1400", "ano que vem o aluguel vai ser 1400", "o aluguel vai ser 1400 em janeiro", "o aluguel em janeiro vai ser 1400", "em janeiro o aluguel sobe pra 1400"]) {
+      await vazio();
+      const r = await manda(t);
+      assert.deepEqual([await vale(11, MES), await vale(11, JAN), await vale(11, FEV)], [1200, 1400, 1400], `${t} → ${r}`);
+      assert.deepEqual(await gastos(), [], t);
+    }
+  });
+  test("a conta que ela ainda não tem: pergunta se é de todo mês ou só dessa vez", async () => {
+    const r = await runText("mês que vem a escola é 900", { source: "whatsapp", today: HOJE, hora: 12 });
+    assert.match(limpo(r.reply), /É de todo mês, ou só desta vez\?/);
+    const b = (r as any).botoes;
+    await manda(b[1].texto);
+    await manda("dia 10");
+    assert.deepEqual((await readDoc()).bills.map((x) => [x.conta, x.valor, x.month, x.dia, x.pago]), [["Escola", 900, JAN, 10, false]]);
+    await vazio();
+    await manda(b[0].texto);
+    const e = (await readDoc()).recurring.find((x) => x.conta === "Escola");
+    assert.deepEqual([e?.valor, String(e?.inicio).slice(0, 7)], [900, JAN]);
+  });
+  test("um mês que já passou não vai parar no ano que vem", async () => {
+    assert.match(await manda("em novembro a luz é 200"), /agora em diante\?/);
+    assert.equal(await vale(12, JAN), 150);
+    await manda("a partir de novembro o aluguel é 1400");
+    assert.equal(await vale(11, MES), 1400);
+  });
+  test("a parcela, o empréstimo e o dólar não viram gasto", async () => {
+    for (const t of ["a parcela do carro subiu, agora é 800", "o empréstimo aumentou, agora é 300", "o dólar subiu, agora é 5,80", "a entrada do cinema subiu, agora é 40", "mês que vem é 1450"]) {
+      const r = await manda(t);
+      assert.deepEqual(await gastos(), [], `${t} → ${r}`);
+      assert.doesNotMatch(r, /Anotado/, t);
+    }
+  });
+  test("o motivo não atrapalha, e o valor pode vir antes do nome", async () => {
+    await manda("o aluguel caiu pra 1100 porque negociei");
+    assert.equal(await vale(11, MES), 1100);
+    await manda("agora pago 1420 de aluguel");
+    assert.equal(await vale(11, MES), 1420);
+    assert.equal((await readDoc()).incomes.filter((i) => !i.auto && i.month === MES).length, 1);
+    assert.match(await manda("a partir do dia 20 a internet é 130"), /já na conta deste mês, ou só na de janeiro\?/);
+  });
+  test("mudança já marcada para depois continua marcada", async () => {
+    await manda("a partir de fevereiro a internet é 130");
+    const r = await manda("a internet agora é 115");
+    assert.deepEqual([await vale(13, MES), await vale(13, JAN), await vale(13, FEV)], [115, 115, 130], r);
+    assert.match(r, /A partir de fevereiro, R\$ 130,00, como você já tinha dito/);
+    await manda("desfazer");
+    assert.deepEqual([await vale(13, MES), await vale(13, JAN), await vale(13, FEV)], [100, 100, 130]);
+  });
+  test("o salário do mês que vem é do salário, com o nome certo", async () => {
+    await manda("em janeiro meu salário é 5500");
+    const d = await readDoc();
+    assert.deepEqual(d.incomes.filter((i) => !i.auto).map((i) => [i.descricao, i.ganhoManual, i.month]), [["Salário", 5000, MES], ["Salário", 5500, JAN]]);
+  });
+});
+
+test("tudo que é uber é minha renda: é o que ela recebe; e é do trabalho: é como ela separa", () => {
+  assert.deepEqual(lerQuemPagaAFonte("tudo que é uber é minha renda"), { nome: "Corridas", tambem: "uber" });
+  assert.deepEqual(lerQuemPagaAFonte("o que é comissão é renda"), { nome: "Comissão", tambem: "comissão" });
+  assert.equal(lerQuemPagaAFonte("tudo que é gasolina vai pro trabalho"), null);
+});
+
+test("corrige mercado para 50 não vira o gasto Corrige mercado", () => {
+  assert.equal(parseMessage("corrige mercado para 50", HOJE)[0].kind, "corrigir");
+  assert.equal(parseMessage("troca de óleo por 180", HOJE)[0].kind, "gasto");
+  assert.equal((parseMessage("gastei 60 no Aqui Tem Pizza", HOJE)[0] as any).descricao, "Aqui Tem Pizza");
+  assert.equal((parseMessage("recebi 200 do Paulo aqui", HOJE)[0] as any).de, "Paulo");
+});
+
+test("não comprei a bicicleta, depois do capacete de bicicleta: é a bicicleta que ela perguntou", async () => {
+  await vazio();
+  await manda("posso comprar uma bicicleta de 700?");
+  await manda("comprei um capacete de bicicleta de 90");
+  assert.match(await manda("não comprei a bicicleta"), /R\$ 700,00/);
+  assert.deepEqual(await gastos(), ["Capacete de bicicleta 90"]);
 });

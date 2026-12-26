@@ -214,6 +214,17 @@ export const ops = {
     return [{ op: "restoreRecurring", row: prev }];
   },
 
+  /** Muda o valor deste mês até a próxima mudança já marcada, que continua valendo. */
+  mudarValorAte(d: Doc, id: number, valor: number, mesAtual: string): UndoOp[] {
+    const r = d.recurring.find((x) => x.id === id);
+    const marcada = [...(r?.valoresAntes ?? [])].sort((a, b) => a.ate.localeCompare(b.ate)).find((v) => v.ate >= mesAtual);
+    if (!r || !marcada) return [];
+    const prev = { ...r }, passado = addMonths(mesAtual, -1);
+    const semEla = r.valoresAntes!.filter((v) => v !== marcada);
+    r.valoresAntes = [...semEla, ...(monthKeyOf(r.inicio) <= passado && !semEla.some((v) => v.ate === passado) ? [{ ate: passado, valor: marcada.valor }] : []), { ate: marcada.ate, valor }];
+    return [{ op: "restoreRecurring", row: prev }];
+  },
+
   /**
    * Tira uma conta fixa. Se ela já foi paga (neste mês ou antes), ela acaba no último mês que conta — este, se
    * já foi paga nele; senão, o mês passado — e o histórico e a conferência com o banco não mudam.

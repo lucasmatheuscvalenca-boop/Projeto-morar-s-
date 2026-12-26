@@ -304,7 +304,7 @@ test("sem ninguém para ler, a frase que conta como a vida é não vira anotaç�
   await comPessoa(async ({ manda, ler }) => {
     const foto = async () => { const d = await ler(); return JSON.stringify([d.incomes, d.bills, d.recurring]); };
     const antes = await foto();
-    for (const t of ["em janeiro meu salário sobe pra 3200", "tenho dois filhos na escola, 450 cada, dia 5", "divido o aluguel com a Ana, minha parte é 650", "meu aluguel é 1300 e a internet 100", "tiro uns 150 por dia", "a comissão desse mês deve vir uns 1500"]) {
+    for (const t of ["tenho dois filhos na escola, 450 cada, dia 5", "divido o aluguel com a Ana, minha parte é 650", "meu aluguel é 1300 e a internet 100", "tiro uns 150 por dia", "a comissão desse mês deve vir uns 1500"]) {
       const r = limpo(await manda(t));
       assert.equal(await foto(), antes, `${t} → ${r}`);
       assert.doesNotMatch(r, /Anotado|cadastrad/i, t);
