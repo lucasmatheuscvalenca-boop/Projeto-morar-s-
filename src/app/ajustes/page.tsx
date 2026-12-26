@@ -31,7 +31,7 @@ import { AjIc } from "@/components/AjIc";
 import { BotaoGoogle } from "@/components/BotaoGoogle";
 import { googleLigado } from "@/lib/google";
 import { desligarGoogleAction } from "@/app/acesso-actions";
-import { CUPOM_DIAS, garantirLinksSemNome, limiteDoCupom, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
+import { acessoCurto, CUPOM_DIAS, garantirLinksSemNome, limiteDoCupom, resumoDoAcesso, vagasDoCupom, vendaDe } from "@/lib/acesso";
 import { quantosTrouxe } from "@/lib/quemTrouxe";
 import { quando } from "@/lib/appGeral";
 import { todasCategorias } from "@/lib/categorias";
@@ -148,7 +148,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
               </LinhaAjuste>
               )}
               {!admin && eu && (
-              <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha conta" desc="A sua senha e o seu acesso" estado={eu.acesso ? resumoDoAcesso(eu, hojeISO).replace(/\/20(\d\d)\b/, "/$1") : eu.login}>
+              <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha conta" desc="A sua senha e o seu acesso" estado={eu.acesso ? acessoCurto(eu, hojeISO) : eu.login}>
           <div className="card stack small">
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />

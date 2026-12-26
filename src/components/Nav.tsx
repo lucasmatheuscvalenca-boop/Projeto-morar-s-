@@ -1,4 +1,5 @@
 "use client";
+import { nomeNaBarra } from "@/lib/nomeNaBarra";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -292,7 +293,7 @@ export function Nav({ whatsapp = true, perfil = { nome: "Você", foto: null }, p
             <summary data-dica={perfil.nome} aria-label={`${perfil.nome}: perfil e sair`}>
               <Avatar perfil={perfil} />
               <span className="rot pf-nome">
-                <b>{perfil.nome}</b>
+                <b>{nomeNaBarra(perfil.nome)}</b>
                 <small>Perfil e foto</small>
               </span>
               <span className="rot pf-mais" aria-hidden="true"><IconPontos /></span>

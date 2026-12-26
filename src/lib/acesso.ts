@@ -139,6 +139,20 @@ export function resumoDoAcesso(u: Pick<Usuario, "acesso">, hoje: string): string
   return venceu ? `pagamento atrasado desde ${dia(a.ate!)}` : a.ate ? `pago até ${dia(a.ate)}` : "pagando";
 }
 
+/** O mesmo, em poucas palavras, para a linha de Ajustes no celular (a frase inteira fica dentro dela). */
+export function acessoCurto(u: Pick<Usuario, "acesso">, hoje: string): string {
+  const a = u.acesso;
+  if (!a || a.status === "cortesia") return "sem prazo";
+  if (a.status === "aguardando") return "em espera";
+  if (a.status === "pagar") return a.pagou ? "conferindo" : "falta pagar";
+  const dia = a.ate ? diaComAno(a.ate, hoje).replace(/\/20(\d\d)$/, "/$1") : "";
+  const venceu = situacao(u, hoje) === "vencido";
+  if (a.status === "teste") return venceu ? `acabou em ${dia}` : `grátis até ${dia}`;
+  if (a.status === "cancelada") return venceu ? `acabou em ${dia}` : `usa até ${dia}`;
+  if (venceu) return `venceu em ${dia}`;
+  return a.ate ? (a.ate < hoje ? "renovando" : `pago até ${dia}`) : "em dia";
+}
+
 /** A situação de quem está usando agora (o administrador e quem está sem sessão não passam por isto). */
 export async function situacaoAtual(hoje = todayISO()): Promise<Situacao> {
   const uid = await usuarioAtual();

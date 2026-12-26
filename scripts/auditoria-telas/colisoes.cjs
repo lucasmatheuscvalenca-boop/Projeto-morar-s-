@@ -157,8 +157,9 @@ module.exports = function colisoes(seletorRaiz) {
     }
     // RETICENCIAS: o texto termina em "…" e o que sobrou não diz nada ("i…" no lugar de "iPhone"), ou some o fim de um
     // valor, porcentagem ou data (26/12, Ajustes no Android pequeno). Nome comprido com o fim em "…" continua valendo.
+    // Nos quadradinhos do calendário (.agm-nomes) o corte é aceito: tocar no dia mostra o nome inteiro ao lado.
     const ret = (() => { let x = el; while (x && x !== document.body && getComputedStyle(x).textOverflow !== 'ellipsis') x = x.parentElement; return x === document.body ? null : x; })();
-    if (ret && ret.clientWidth > 0 && ret.scrollWidth > ret.clientWidth + 1 && !achados.some((x) => x.tipo === 'RETICENCIAS' && x.no === ret)) {
+    if (ret && !ret.closest('.agm-nomes') && ret.clientWidth > 0 && ret.scrollWidth > ret.clientWidth + 1 && !achados.some((x) => x.tipo === 'RETICENCIAS' && x.no === ret)) {
       const tudo = ret.textContent.trim().replace(/\s+/g, ' ');
       if (ret.clientWidth < ret.scrollWidth * 0.6 || /(?:R\$\s?[\d.,]+|\d%|\d\/\d+)$/.test(tudo)) {
         achados.push({ tipo: 'RETICENCIAS', a: `${nome(ret)} "${tudo.slice(0, 40)}"`, detalhe: `cabem ${ret.clientWidth} de ${ret.scrollWidth}px`, onde: onde(R(ret.getBoundingClientRect())) });
