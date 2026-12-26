@@ -195,3 +195,25 @@ test("cumprimento é com ele; boleto fica no app; o aviso do começo vem antes d
     assert.ok(r.indexOf("Ouvi:") === 0 && r.indexOf("Que alívio") > 0 && r.indexOf("480") > r.indexOf("Que alívio"), r);
   }));
 });
+
+// ── o que o ensaio de 22 mensagens achou ──
+test("emprestei 50 e gastei 50 no mercado: são duas coisas, mesmo na gíria", async () => {
+  for (const dito of ["emprestei cinquentinha pro bruno e gastei 50 no mercado", "emprestei 50 pro bruno e gastei cinquenta no mercado"]) await comPessoa(async ({ ler }) => comClaude([{ acoes: [acao({ valor: 50, descricao: "Mercado", categoria: "Mercado" })], comando: "emprestei 50 para o Bruno" }], async () => {
+    const r = limpo(await real(dito)); const d = await ler();
+    assert.deepEqual(valores(d), [50], dito); assert.equal(d.emprestimos.length, 1); assert.match(r, /Mercado/);
+  }));
+  await comPessoa(async ({ ler }) => comClaude([{ acoes: [acao({ valor: 50, descricao: "Bruno" })], comando: "emprestei 50 para o Bruno" }], async () => { await real("emprestei cinquentinha pro bruno"); const d = await ler(); assert.deepEqual(valores(d), []); assert.equal(d.emprestimos.length, 1); }));
+});
+test("a chave Pix no meio do pedido é guardada pelo app, e a cobrança já sai com ela", async () => comPessoa(async ({ ler }) => {
+  await real("emprestei 50 para o Bruno", { semCerebro: "comando" });
+  await comClaude([{ comando: "cobra o Bruno" }], async (ped) => {
+    const r = limpo(await real("me cobra do bruno, meu pix é 11 90000-0000"));
+    assert.equal((await ler()).pix?.tipo, "telefone"); assert.match(r, /Guardei a sua chave/); assert.match(r, /Bruno/); assert.doesNotMatch(r, /Dica: mande/);
+    assert.doesNotMatch(JSON.stringify(ped[0].messages), /90000/);
+  });
+}));
+test("a resposta que fala de senha não é mexida na conversa seguinte", async () => {
+  const { semSegredos } = await import("../src/lib/segredos");
+  const t = "Nunca preciso de senha nenhuma: vale apagar essa mensagem."; assert.equal(semSegredos(t), t); assert.equal(semSegredos(t, false), t);
+  assert.equal(semSegredos("Seu PIX é 11 90000-0000.", false), "Seu PIX é (chave Pix escondida).");
+});

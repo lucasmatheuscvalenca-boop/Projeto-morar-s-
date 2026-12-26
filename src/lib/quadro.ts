@@ -124,7 +124,7 @@ export function conversaRecente(conversa: Pick<MensagemConversa, "de" | "texto" 
     .slice(-MAX_FALAS)
     .map((m) => {
       const velha = agora.getTime() - Date.parse(m.at) > AGORA_HA_POUCO, dela = m.de === "voce";
-      return { de: dela ? ("ela" as const) : ("voce" as const), texto: cortar(semSegredos(m.texto).replace(/\s+/g, " ").trim(), dela ? (velha ? 200 : 400) : velha ? 160 : 320), ...(velha ? { quando: quandoFoi(new Date(m.at), agora) } : {}) };
+      return { de: dela ? ("ela" as const) : ("voce" as const), texto: cortar(semSegredos(m.texto, dela).replace(/\s+/g, " ").trim(), dela ? (velha ? 200 : 400) : velha ? 160 : 320), ...(velha ? { quando: quandoFoi(new Date(m.at), agora) } : {}) };
     })
     .filter((m) => m.texto);
 }

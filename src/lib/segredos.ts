@@ -28,7 +28,7 @@ const TROCAS: [RegExp, string | ((achado: string) => string)][] = [
 ];
 /** O que vem depois do nome: "a senha do banco é Abacate#77", "senha 4821", "meu rg é 12.345.678-9", "pix: 11 90000-0000". */
 const DEPOIS: [RegExp, string][] = [
-  [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}(?:(?! ?${VERBO})[ ,]+[a-zà-ú]{1,14}){0,5}?\s*(?:é|eh|=|:|-)\s*)(?!\()(\S{3,})`, "gi"), "(senha escondida)"],
+  [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}(?:(?! ?(?:${VERBO}|nenhum|n[aã]o\b|nunca))[ ,]+[a-zà-ú]{1,14}){0,5}?\s*(?:é|eh|=|:|-)\s*)(?!\()(\S{3,})`, "gi"), "(senha escondida)"],
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}(?:(?! ?${VERBO})[ ]+[a-zà-ú]{1,14}){0,4}?\s*(?:e|:|=|-)?\s*)(\d{3,8})(?![\d,]|\.\d| ?(?:reais|conto|x\b|vezes))`, "gi"), "(senha escondida)"],
   [/(?<![\wà-ú])((?:cpf|rg|cnh|cnpj|pis|passaporte|t[ií]tulo de eleitor)(?:[ ,]+[a-zà-ú]{1,10}){0,3}?\s*(?:é|eh|e|:|=)?\s*)(\d[\d.\-/ ]{4,}\d[\dxX]?)/gi, "(documento escondido)"],
   [/(?<![\wà-ú])(ag(?:ê|e)ncia\s*:?\s*)(\d{3,5}(?:-\w)?(?:\s*(?:,|e)?\s*(?:conta(?: corrente| poupan[cç]a)?|c\/c)\s*:?\s*\d[\d.-]{3,})?)/gi, "(conta escondida)"],
@@ -36,11 +36,11 @@ const DEPOIS: [RegExp, string][] = [
 ];
 const EMAIL = /[\w.+-]+@[\w-]+\.[a-z][\w.]+/gi;
 
-/** O texto sem o que não pode sair do app. Sem nada para esconder, volta igual. */
-export function semSegredos(texto: string): string {
+/** O texto sem o que não pode sair do app. Sem nada para esconder, volta igual. `dela`: foi a pessoa que escreveu (o app fala de senha, mas nunca diz uma). */
+export function semSegredos(texto: string, dela = true): string {
   if (!/\d|@|senha|token/i.test(texto)) return texto;
   let t = texto;
   for (const [re, por] of TROCAS) t = typeof por === "string" ? t.replace(re, por) : t.replace(re, (x: string) => por(x));
-  for (const [re, por] of DEPOIS) t = t.replace(re, (_m, antes: string) => `${antes}${por}`);
+  for (const [re, por] of dela ? DEPOIS : DEPOIS.slice(1)) t = t.replace(re, (_m, antes: string) => `${antes}${por}`);
   return t.replace(EMAIL, "(e-mail escondido)");
 }

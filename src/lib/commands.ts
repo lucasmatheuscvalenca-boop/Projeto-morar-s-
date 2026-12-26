@@ -49,7 +49,7 @@ import { esquecer, guardadoContado, guardadoDaPessoa, juntarSobre, semGuardadoCo
 import { proximosMovimentos } from "./agendaDinheiro";
 import { daDividaDela, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
 import { completarPergunta } from "./consultorPedido";
-import { pedidoDeChavePix } from "./cobrar";
+import { chaveNoMeio, pedidoDeChavePix } from "./cobrar";
 import { lerBoleto } from "./boleto";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira, perguntaDaMudanca } from "./continuacao";
@@ -60,7 +60,7 @@ import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemV
 import { aplicarSeparacao, comoDivisao, destinoDoGanho, esperaASeparacao, gastoComGrupo, grupoDoUltimo, lerSeparacao, naOrdemDela, perguntaSeSepara, respostaDoGrupo, sabeParaSeparar, textoDaSeparacao } from "./separar";
 import { aplicarJeito, estadoDoJeito, lerMeuJeito, linhasDoJeito, temJeito } from "./meuJeito";
 import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaComMais, respostaDoEsperado, type Esperando } from "./iniciativa";
-import { conversaParaConferir, conversaRecente, numerosDitos, quadroDaPessoa, valorInventado } from "./quadro";
+import { conversaParaConferir, conversaRecente, numerosDitos, quadroDaPessoa, valoresFalados, valorInventado } from "./quadro";
 import { semSegredos } from "./segredos";
 import type { Contexto } from "./comandos";
 import { diasAteFim, hojeDoMes, livreDoMes, sobraDoMes, FALTA_GANHO, semGanhoNoMes } from "./diaADia";
@@ -3309,8 +3309,10 @@ function semRepetir(acoes: Intent[], comando: string, text: string, d: Doc): { a
     if (!GUARDA_VALOR.test(f)) continue;
     for (const v of numerosDitos([f.replace(/\bdia \d+|\d[\d,]*%/g, " ")])) {
       const iguais = ficam.filter((i) => LANCAMENTO.has(i.kind) || i.kind === "guardar" || i.kind === "gastoPrevisto" || i.kind === "ganhoFixo").filter((i) => valorDe(i) === v);
-      // "emprestei 50 pro Bruno e gastei 50 no mercado": o valor foi dito duas vezes, são duas coisas
-      if (!iguais.length || numerosDaPergunta(text).split(/[^\d.,]+/).filter((n) => parseValor(n.replace(/[.,]$/, "")) === v).length > iguais.length) continue;
+      // "emprestei cinquentinha pro Bruno e gastei 50 no mercado": o valor foi dito duas vezes, são duas coisas
+      const vezesQue = (t: string) => t.split(/[^\d.,]+/).filter((n) => parseValor(n.replace(/[.,]$/, "")) === v).length;
+      const ditas = Math.max(vezesQue(numerosDaPergunta(text)), vezesQue(text) + valoresFalados(text).filter((n) => n === v).length);
+      if (!iguais.length || ditas > iguais.length) continue;
       const sai = iguais.find((i) => parecidos(nomeDe(i), x) || /emprest|divid|reserva|poup/.test(fold(nomeDe(i)))) ?? iguais[0];
       ficam = ficam.filter((i) => i !== sai);
     }
@@ -3362,6 +3364,9 @@ async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
     return soAPrimeira(veio.primeiro);
   }
   if (r.semCerebro) return { ...r, ...(veio.reserva ? { reserva: veio.reserva } : {}) };
+  // "me cobra do Bruno, meu pix é 11 9…": quem lê não vê a chave, e o app guarda antes de montar a cobrança
+  const chave = opts.anexo ? null : chaveNoMeio(text);
+  if (chave) veio.comando = [`minha chave pix é ${chave}`, ...(veio.comando ? [veio.comando] : [])].join("; ");
   if (!veio.comando) return comFala(r, veio.fala, opts);
   let tudo: RunResult;
   if (veio.primeiro) tudo = r.reply ? juntas(veio.primeiro, r) : veio.primeiro;

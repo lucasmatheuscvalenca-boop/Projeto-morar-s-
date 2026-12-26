@@ -224,8 +224,9 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
  * leitura do próprio app usa: quem conversa entende sem isto.
  */
 export function respostaComMais(texto: string, d: Pick<Doc, "conversa"> & Partial<Doc>, hoje: string, agora: Date): Intent[] | null {
+  if (!d.esperando || d.esperando.entrada || texto.length > 200) return null;
   const m = texto.replace(/\s+/g, " ").trim().match(/^((?:(?:ah|olha|hum|foi|deu|ficou|custou|paguei|gastei|uns),? )*(?:r\$ ?)?\d[\d.,]*(?: reais)?)\s*(?:,| e | mais )\s*(?:(?:e|mais|tamb[eé]m|teve|ainda|foi|o|a|um|uma)\s+)*([^\d,;]{3,40} (?:r\$ ?)?\d[\d.,]*(?: reais)?)[.!]*$/i);
-  if (!m || d.esperando?.entrada) return null;
+  if (!m) return null;
   const um = respostaDoEsperado(m[1], d, hoje, agora), outro = parseMessage(m[2], hoje);
   return um && "intents" in um && um.intents.length === 1 && um.intents[0].kind === "gasto" && outro.length === 1 && outro[0].kind === "gasto" && outro[0].descricao !== "Gasto" ? [...um.intents, ...outro] : null;
 }

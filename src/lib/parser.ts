@@ -417,7 +417,7 @@ const CENTAVOS_NO_MEIO = new RegExp(String.raw`((?<![a-zà-ú])(?!(?:dias?|as|à
 const CENTAVOS_COM_LUGAR = new RegExp(String.raw`(\b(?:gastei|paguei|foi|deu|custou|ficou|saiu) (?:uns |r\$ ?)?)(\d{1,4}) e (\d{2})(?=\s+(?:no|na|nos|nas|em|com) [a-zà-ú ]{2,25}?${SEGUE_OUTRO.replace("(?=", "(?:")})`, "gi");
 /** "padaria 14 e 50", "gastei 45 e 90 no mercado": é como se fala R$ 14,50, não dois gastos. Só com esses dois números na frase. */
 function centavosFalados(t: string): string {
-  if (!/[?\n]/.test(t)) t = t.replace(CENTAVOS_NO_MEIO, "$1$2,$3").replace(CENTAVOS_COM_LUGAR, "$1$2,$3");
+  if (t.length < 400 && !/[?\n]/.test(t)) t = t.replace(CENTAVOS_NO_MEIO, "$1$2,$3").replace(CENTAVOS_COM_LUGAR, "$1$2,$3");
   if ((t.match(/\d+(?:[.,]\d+)*/g) ?? []).length !== 2 || /[?\n]/.test(t) || /\b(entre|dias?|quanto|quantos|quantas|parcelas?|vezes|meses|semanas?|horas?)\b/i.test(t)) return t;
   return t.replace(/(^|[^\d/.,])(\d{1,4}) e (\d{2})(?=\s*(?:$|[,;!.]|(?:reais|no|na|nos|nas|em|com|hoje|ontem|anteontem)\b))/i, (_, a: string, r: string, c: string) => `${a}${r},${c}`);
 }
@@ -1501,7 +1501,7 @@ const TRABALHOU = /\b(?:fiz|terminei|entreguei|vendi|trabalhei|prestei|atendi|li
  */
 function lerVaiMePagar(f: string, raw: string, today: string): Intent | null {
   const t = f.replace(/[!.\s]+$/, "");
-  if (/\n/.test(t) || /\bemprest/.test(t)) return null;
+  if (t.length > 400 || /\n/.test(t) || /\bemprest/.test(t)) return null;
   if (/\b(?:me deve|me devendo)\b/.test(t)) return lerEmprestimo(f, raw, today);
   const ACAO = `${VAI} (me )?(?:pagar|passar|mandar|dar|depositar|transferir|devolver|acertar)\\b`;
   const inicio = t.match(new RegExp(`^(\\s*(?:(?:entao|olha|ai|oi|hoje|amanha),? )*)([a-z][a-z ]{1,40}?) ${ACAO}`));
@@ -2117,7 +2117,7 @@ export function parseMessage(text: string, today: string): Intent[] {
 /** "me manda o resumo e anota aí 12 reais de café": um pedido e uma anotação (virava um gasto com a frase inteira no nome). */
 const PEDIDO_E_ANOTA = /^\s*((?:me )?(?:manda|mostra|da|diz|fala|ve|quero ver)\b[^\d,;\n]*?)\s*(?:[,;]| e )\s*(?:(?:e|tambem|me|ja|depois) )*((?:anot|registr|lanc)(?:a|e|ar)\b[^\n]*\d[^\n]*)$/;
 function lerMensagem(text: string, today: string): Intent[] {
-  const dois = fold(text).length === text.length ? fold(text).match(PEDIDO_E_ANOTA) : null;
+  const dois = text.length < 400 && fold(text).length === text.length ? fold(text).match(PEDIDO_E_ANOTA) : null;
   if (dois) {
     const pedido = lerMensagem(text.slice(text.length - dois[0].length).trimStart().slice(0, dois[1].length), today), anota = lerMensagem(text.slice(text.length - dois[2].length), today);
     if (pedido.every((i) => i.kind === "consulta") && anota.every((i) => i.kind === "gasto" || i.kind === "recebimento" || i.kind === "pagar")) return [...anota, ...pedido];
@@ -2284,7 +2284,7 @@ function lerMensagem(text: string, today: string): Intent[] {
   }
 
   // "não comprei o casaco, comprei uma bolsa de 200", "ia gastar 100, mas gastei 60 no mercado": vale o que aconteceu
-  const aconteceu = NAO_GASTOU.test(f) ? raw.match(/^.*?(?:\s*[,;]\s*(?:mas |e |só que |so que )?|\s+(?:mas|só que|so que)\s+)((?:eu |só |so )*(?:gastei|comprei|paguei)\s(?=.*\d)(?=.*(?<![a-zà-ú])(?:no|na|nos|nas|com|em|de|o|a|um|uma|num|numa)\s+[a-zà-ú]{2,}).*)$/i)?.[1] : null;
+  const aconteceu = f.length < 400 && NAO_GASTOU.test(f) ? raw.match(/^.*?(?:\s*[,;]\s*(?:mas |e |só que |so que )?|\s+(?:mas|só que|so que)\s+)((?:eu |só |so )*(?:gastei|comprei|paguei)\s(?=.*\d)(?=.*(?<![a-zà-ú])(?:no|na|nos|nas|com|em|de|o|a|um|uma|num|numa)\s+[a-zà-ú]{2,}).*)$/i)?.[1] : null;
   if (aconteceu) return lerMensagem(aconteceu, today);
   if (naoEgasto(f, today) || naoEMesmoGasto(f)) return [{ kind: "desconhecido", texto: raw }];
 

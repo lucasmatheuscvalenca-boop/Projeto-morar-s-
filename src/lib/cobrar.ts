@@ -105,6 +105,11 @@ export function valorDaCobranca(texto: string): number {
   return m ? (parseValor(m[1].replace(/[.,]$/, "")) ?? 0) * (m[2] ? 1000 : 1) : 0;
 }
 
+/** "me cobra do Bruno, meu pix é 11 9…": a chave dela no meio de outra coisa. A de outra pessoa ("manda pro pix …") não vale. */
+export function chaveNoMeio(texto: string): string | null {
+  const m = texto.match(/(?<![\wà-ú])(?:minha chave(?: (?:do )?pix)?|meu pix)\s*(?:é|eh|e|:|=)\s*(?:o |a )?(?:(?:cpf|cnpj|celular|telefone|n[uú]mero|e-?mail)\s*:?\s*)?([\w.+-]+@[\w-]+\.[\w.]*\w|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\+?\(?\d[\d() .\/-]{8,}\d)/i);
+  return m && lerChavePix(m[1], "") ? m[1].trim() : null;
+}
 /** "minha chave pix é ...", "chave pix: ..." → o que vem depois (a chave crua). */
 export function pedidoDeChavePix(texto: string): string | null {
   const m = texto.trim().match(/^(?:a\s+)?(?:minha\s+)?chave(?:\s+(?:do\s+)?pix)?\s*(?:é|e|eh|:|=)\s*(.{5,80})$/i) ?? texto.trim().match(/^(?:meu\s+)?pix\s*(?:é|e|eh|:|=)\s*(.{5,80})$/i);

@@ -103,7 +103,9 @@ export function compararComPassado(c: Computed, today: string): string {
   if (menos.length) linhas.push(`Menos: ${menos.map((x) => `${x.cat} −${money(-x.d)}`).join(" · ")}`);
   const fixasA = soma(ma.recorrentes);
   const fixasP = soma(mp.recorrentes);
-  linhas.push(`${monthName(ant)} inteiro: ${money(soma(gastosDoMes(mp)))} em gastos.${Math.abs(fixasA - fixasP) >= 1 ? ` Contas fixas: ${money(fixasA)} agora, ${money(fixasP)} em ${nP}.` : ""}`);
+  const antInteiro = soma(gastosDoMes(mp));
+  // mês em que só as contas foram anotadas: "R$ 0,00 em gastos" parecia que ela não gastou nada
+  linhas.push(antInteiro < 0.01 && fixasP > 0 ? `Em ${nP} só as contas fixas estão anotadas: ${money(fixasP)}. Os gastos do dia a dia, não.` : `${monthName(ant)} inteiro: ${money(antInteiro)} em gastos.${Math.abs(fixasA - fixasP) >= 1 ? ` Contas fixas: ${money(fixasA)} agora, ${money(fixasP)} em ${nP}.` : ""}`);
   return linhas.join("\n");
 }
 
