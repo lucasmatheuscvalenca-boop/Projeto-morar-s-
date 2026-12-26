@@ -15,6 +15,7 @@ import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, pars
 import { apertoDoMes, projecaoSaldo } from "./projecao";
 import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { faturaDaCompra, listaCartoes, type Computed, type Dataset, type MonthView } from "./finance";
+import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc } from "./store";
@@ -216,6 +217,18 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     }
     case "comprar": {
       const f = fold(texto);
+      // "dá pra bancar um plano de internet de 160 no lugar do meu?": o que muda no mês é só a diferença
+      if (/\b(?:no lugar d[oea]s?|em vez d[oea]s?|trocar (?:o |a )?(?:meu|minha) (?:plano|pacote|assinatura|internet|celular por um plano|academia|seguro)|substituir) ?(?:meu|minha|que (?:eu )?(?:ja )?tenho|atual|de hoje)?\b/.test(f)) {
+        const palavras = fold(`${pedido.descricao} ${texto}`).split(/[^a-z0-9]+/).filter((p) => p.length >= 4 && !/^(?:plano|conta|lugar|posso|pagar|bancar|comprar|trocar|minha|para|cabe|reais|mais|tenho)$/.test(p));
+        const mesAtual = hoje.slice(0, 7);
+        const atual = doc.recurring.find((r) => !r.parcelas && r.semana == null && !(r.fim && r.fim < mesAtual) && fold(r.conta).split(/[^a-z0-9]+/).some((p) => palavras.includes(p)));
+        if (atual) {
+          const muda = Math.round((pedido.preco - atual.valor) * 100) / 100, troca = `${money(pedido.preco)} no lugar de *${atual.conta}* (${money(atual.valor)})`;
+          if (muda <= 0.004) return soTexto(`Cabe: ${troca} ${muda < -0.004 ? `são *${money(-muda)} a menos* por mês` : "dá na mesma"}.\nQuando trocar, mande *${atual.conta.toLowerCase()} agora é ${emReais(pedido.preco)}*.`, "comprar");
+          const r = possoComprar({ preco: muda, descricao: `${atual.conta} nova`, frase: texto, vezes: null, consumo: false, mensal: true, teto: null }, ctx);
+          return montar(r, "comprar", `Contei só a diferença: ${troca} são *${money(muda)} a mais* por mês.`);
+        }
+      }
       // "posso pegar um uber de 45 agora?", "posso gastar 50 hoje?": é gasto de agora, não uma compra para planejar
       const deAgora = pedido.preco <= 200 && !pedido.mensal && !pedido.vezes && !pedido.oferta && (/\b(?:uber|99|taxi|corrida|estacionamento|lanche|almoco|jantar|pizza|cinema|cerveja|bar|passeio)\b/.test(f) || (/\b(?:hoje|agora)\b/.test(f) && !pedido.descricao) || /\bgastar \d[\d.,]* (?:reais )?(?:hoje|agora)\b/.test(f));
       const consumo = ehConsumo(pedido.descricao) || deAgora;

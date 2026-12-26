@@ -10,7 +10,7 @@ import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
 import { parseValor } from "./money";
 import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import type { Doc } from "./store";
-import { fold } from "./text";
+import { fold, semInternetes } from "./text";
 
 export interface Retorno { id: string; data: string; pergunta: string; em: string }
 export const MAX_RETORNOS = 10;
@@ -190,9 +190,9 @@ export function faixaDita(f: string): [number, number] | null {
 
 /** "para de me perguntar" (calar) e "pode me perguntar" (voltar). */
 export function pedidoDeSilencio(texto: string): "calar" | "voltar" | null {
-  const f = fold(texto).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+  const f = fold(semInternetes(texto)).replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim().replace(/ (?:toda hora|o tempo todo|todo dia|direto|sempre)$/, "");
   if (f.length > 70) return null;
-  if (/^(?:por favor )?(?:nao (?:precisa|quero que (?:voce|vc)?) ?(?:ficar )?(?:me )?pergunt\w+(?: mais)?(?: nada)?|nao me pergunt\w+(?: mais)?(?: nada)?(?: disso)?|(?:para|pare|parar|chega) de (?:ficar )?(?:me )?pergunt\w+(?: as coisas| coisas| tudo)?|nao (?:puxa|puxe) assunto)(?: por favor)?$/.test(f)) return "calar";
+  if (/^(?:por favor )?(?:nao (?:precisa|quero que (?:voce|vc)?) ?(?:ficar )?(?:me )?pergunt\w+(?: mais)?(?: nada)?|nao me pergunt\w+(?: mais)?(?: nada)?(?: disso)?|(?:para|pare|parar|chega) de (?:ficar )?(?:me )?pergunt\w+(?: (?:as |essas |tantas? )?coisas?| tudo)?|nao (?:puxa|puxe) assunto)(?: por favor)?$/.test(f)) return "calar";
   if (/^(?:(?:por favor|cara|po|meu) )?(?:(?:ja )?(?:para|pare|parar|chega) (?:de |com )?(?:ficar )?(?:me )?(?:encher|perturb\w+|incomod\w+|enche)(?: (?:o |meu )?(?:saco|paciencia))?|(?:para|pare|parar|chega) (?:de |com )(?:mandar |fazer |essas |tant[ao]s? |as |ficar mandando )*pergunt\w+|me deixa? (?:em paz|quiet[oa]|sossegad[oa])|nao (?:me )?(?:enche|perturba|incomoda)(?: (?:o |meu )?saco)?|(?:eu )?nao quero(?: mais)?(?: que)?(?: (?:voce|vc|tu))?(?: fique| ficar)? ?(?:me )?(?:pergunt\w+|receber (?:essas |mais |suas )*pergunt\w+|puxando assunto|puxe assunto)(?: (?:essas|estas|tantas|mais|as|sobre|coisas|nada|isso|disso|perguntas|toda|hora|todo|dia))*|nao (?:me )?(?:manda|mande|faz|faca|mandar|fazer)(?: mais)?(?: essas| nenhuma| mais)* pergunt\w+(?: mais)?)(?: por favor)?$/.test(f)) return "calar";
   if (/^(?:pode|volta a|volte a) (?:voltar a )?(?:me )?pergunt\w+(?: de novo| as coisas| sim)?$/.test(f)) return "voltar";
   return null;

@@ -125,7 +125,7 @@ test("\"paguei a internet\" no dia em que ela vence é a deste mês; logo depois
 test("quem chega este mês: o dia que ainda vem é deste mês, e o que é de antes do começo não some calado", async () => {
   relogio("2026-12-28T15:00:00Z");
   const fala = await pessoa("Bia Teste");
-  assert.match(await fala("internet 99 dia 30"), /30\/12/);
+  assert.match(await fala("vou pagar internet 99 dia 30"), /30\/12/);
   assert.match(await fala("paguei internet"), /Internet/);
   assert.match(await fala("gastei 50 dia 20 de novembro"), /antes de você começar no app.*Não anotei/s);
 });

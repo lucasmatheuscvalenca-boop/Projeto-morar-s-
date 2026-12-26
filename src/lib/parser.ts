@@ -13,6 +13,7 @@ import { jeitoDeEscrever, lerDaPraGastar } from "./daPraGastar";
 import { lerPerguntaDaFatura } from "./faturaTexto";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 import { lerBoleto } from "./boleto";
+import { querEmprestimo } from "./outraHistoria";
 import { completarRepeticao, lerRepeticao, primeiroDia, type FaltaRepeticao, type Repeticao } from "./repeticao";
 
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado" | "semana" | "fatura" | "limite";
@@ -91,7 +92,7 @@ export type Intent =
   /** apagar um lançamento que está errado ("apaga o ganho da Lumina", "tira os ingressos de dezembro") */
   | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Marcos do dia 3 foi 140") */
-  | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }> }
+  | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }>; /** "não, o mercado foi 88": está corrigindo, e não contando outro */ corrigindo?: true }
   | { kind: "lancarDiferenca" }
   /** "recomeçar a conferência": as conferências antigas saem; a próxima compara com tudo o que está anotado */
   | { kind: "recomecarConferencia" }
@@ -1187,7 +1188,7 @@ function lerEmprestimo(f: string, raw: string, today: string): Intent | null {
   if (m) return { kind: "emprestimo", pessoa: nome(m[1]), valor: parseValor(m[2]) ?? 0, vence: diaVence(m[3]) };
   m = t.match(new RegExp(`^(?:o |a )?(.{2,40}?)\\s+(?:me deve|ta me devendo|esta me devendo|ficou me devendo)\\s+${VAL}${VENCE}$`));
   if (m) return { kind: "emprestimo", pessoa: nome(m[1]), valor: parseValor(m[2]) ?? 0, vence: diaVence(m[3]) };
-  m = t.match(new RegExp(`^(?:o |a )?(.{2,40}?)\\s+(?:me\\s+)?(?:devolveu|pagou o que (?:me )?devia|acertou(?: comigo)?|quitou(?: o emprestimo)?)(?:\\s+(?:os |as )?${VAL})?(?:\\s+(?:do|de) emprestimo)?$`));
+  m = t.match(new RegExp(`^(?:o |a )?([^\\d,;]{2,40}?)\\s+(?:me\\s+)?(?:devolveu|pagou o que (?:me )?devia|acertou(?: comigo)?|quitou(?: o emprestimo)?)(?:\\s+(?:os |as )?${VAL})?(?:\\s+(?:do|de) emprestimo)?$`));
   if (m) return { kind: "devolucao", pessoa: nome(m[1]), valor: m[2] ? parseValor(m[2]) ?? null : null };
   m = t.match(new RegExp(`^(?:recebi|caiu|voltou)\\s+${VAL}\\s+(?:d[oa]s?|de)\\s+(.{2,40}?)\\s+(?:do|de) emprestimo$`));
   if (m) return { kind: "devolucao", pessoa: nome(m[2]), valor: parseValor(m[1]) ?? null };
@@ -1488,7 +1489,7 @@ function lerCorrecaoValor(f: string, raw: string, today: string): Intent | null 
   const gasto = parseSegment(raw.replace(/\s+(?:na verdade)\s*$/i, ""), today, null);
   if (!novo || gasto?.kind !== "gasto") return null;
   const nome = doOriginal(t, raw.trim().replace(/\s+/g, " "), m[2]);
-  return { kind: "corrigir", alvo: "gasto", descricao: nome, valor: null, mes: null, dia: null, valorNovo: novo, descricaoNova: null, seNao: { ...gasto, descricao: capitalize(nome) } };
+  return { kind: "corrigir", alvo: "gasto", descricao: nome, valor: null, mes: null, dia: null, valorNovo: novo, descricaoNova: null, ...(m[1] ? { corrigindo: true as const } : {}), seNao: { ...gasto, descricao: capitalize(nome) } };
 }
 
 /** "esse mês a comissão foi 1.120", "o reembolso veio 340": é dinheiro que entrou, com o nome da fonte (virava gasto). */
@@ -2092,7 +2093,7 @@ function lerMensagem(text: string, today: string): Intent[] {
   if (cartao) return [cartao];
   // "posso gastar 200 num jantar?", "dá pra gastar 150?", "cabe um tênis de 300?"
   // ("consigo viver com 50 por dia?", "e se eu receber 2 mil?", "e se eu usar o 13º?" não são um gasto)
-  if (hasAmount && !NAO_E_GASTAR.test(f) && /^(posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu)\b|\bposso (gastar|comprar|pagar)\b/.test(f)) {
+  if (hasAmount && !NAO_E_GASTAR.test(f) && !querEmprestimo(raw) && /^(posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como|e se eu)\b|\bposso (gastar|comprar|pagar)\b/.test(f)) {
     const a = pickAmount(findAmounts(f), f);
     if (a) {
       const resto = raw.slice(0, a.start) + " " + raw.slice(a.end);

@@ -3,7 +3,7 @@
 // Função pura (sem servidor), testada em tests/fontes.test.ts.
 import { linhaDaFonte, NOMES_DE_FONTE, quandoCai, quantoVemCadaVez, type DadosDaRenda, type FonteDita, type FonteRenda } from "./fontes";
 import { money } from "./money";
-import { cortar, fold } from "./text";
+import { cortar, fold, semInternetes } from "./text";
 
 export const MAX_SOBRE = 20;
 
@@ -44,17 +44,20 @@ export function juntarSobre(atuais: string[] | undefined, novas: string[] | unde
   return l.slice(-MAX_SOBRE);
 }
 
-export type PedidoSobre = { tipo: "ver" } | { tipo: "esquecer"; o: string | null };
+export type PedidoSobre = { tipo: "ver" } | { tipo: "esquecer"; o: string | null; /** falou do que contou ("o que você sabe sobre…"): se não houver nada, é só dizer */ certo?: true };
 
 /** "o que você sabe de mim?", "como eu recebo?" (ver) e "esquece a comissão", "esquece tudo que sabe de mim" (esquecer). */
 export function lerSobreMim(texto: string): PedidoSobre | null {
-  const f = fold(texto).replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
+  const f = fold(semInternetes(texto)).replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim();
   if (f.length > 120) return null;
   if (/^(?:me (?:fala|diz|conta|mostra) )?(?:o que|oq|oque|q) (?:que )?(?:voce|vc|o meu banqueiro) (?:ja )?(?:sabe|lembra|guardou|anotou) (?:de|sobre) (?:mim|minha vida)$/.test(f)) return { tipo: "ver" };
   if (/^(?:quais (?:sao )?(?:as )?minhas (?:fontes de renda|fontes|rendas)|(?:minhas )?fontes de renda|minhas fontes|como (?:e que )?(?:eu )?recebo|de onde vem (?:o )?meu dinheiro|quando (?:e que )?(?:eu )?recebo|que dias? (?:eu )?recebo|quanto (?:de )?(?:dinheiro |grana )?(?:me )?(?:entra|cai|vem)(?: (?:pra|para) mim)? (?:por|no|todo|ao|cada) mes(?: (?:pra|para) mim)?)$/.test(f)) return { tipo: "ver" };
   if (/^(?:esquec[ea]|apaga|pode esquecer|esquece[r]?) (?:tudo )?(?:o )?que (?:voce|vc) (?:sabe|lembra|guardou|anotou) (?:de|sobre) mim$/.test(f)) return { tipo: "esquecer", o: null };
-  const m = f.match(/^(?:pode )?esquec(?:e|a|er) (?:que |a |o |as |os |de |da |do )?(.{3,80})$/);
-  if (m && !/^(?:isso|esse|essa|tudo|ultim[oa]|gasto|lancamento|conta)\b/.test(m[1])) return { tipo: "esquecer", o: m[1] };
+  // "apaga o que você sabe sobre a participação"
+  const oQue = f.match(/^(?:pode )?(?:esquec(?:e|a|er)|apaga(?:r)?|tira) (?:tudo )?(?:o )?que (?:voce|vc|eu te) (?:sabe|lembra|guardou|anotou|contei|falei|disse) (?:de|sobre|d[aeo]s?) (?:(?:minhas?|meus?|as?|os?) )?(.{3,60})$/);
+  if (oQue) return { tipo: "esquecer", o: oQue[1], certo: true };
+  const m = f.match(/^(?:pode )?esquec(?:e|a|er) (?:(?:esse|essa|aquele|aquela) (?:negocio|historia|coisa|papo) (?:d[aeo]s? )?|que (?:eu )?|a |o |as |os |de |da |do )?(.{3,80})$/);
+  if (m && !/^(?:isso|esse|essa|tudo|ultim[oa]|gastos?|lancamentos?|contas?)\b/.test(m[1])) return { tipo: "esquecer", o: m[1], ...(!/\d/.test(f) && /\besquec\w+ (?:que |(?:esse|essa|aquele|aquela) (?:negocio|historia|coisa|papo) )/.test(f) ? { certo: true as const } : {}) };
   return null;
 }
 

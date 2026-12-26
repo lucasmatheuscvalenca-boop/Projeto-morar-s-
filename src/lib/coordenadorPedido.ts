@@ -6,7 +6,7 @@ import { addMonths, monthKeyOf } from "./dates";
 import { jurosDaFrase, lerPerguntaConsultor, parcelaComJuros } from "./consultorPedido";
 import { parseValor } from "./money";
 import { numerosDaPergunta } from "./parser";
-import { capitalize, fold } from "./text";
+import { capitalize, fold, semInternetes } from "./text";
 
 export type PedidoCoord =
   | { tipo: "meta"; nome: string; alvo: number; prazo: string | null }
@@ -218,7 +218,7 @@ const VERBO_DE_COMPRA = /\b(?:compr(?:ar|o|asse)|gast(?:ar|o|asse)|peg(?:ar|o|as
 /** A pergunta de compra: o preço, o nome da coisa, as vezes, e se o valor é de todo mês. */
 function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   // no áudio o preço e as vezes vêm falados: "um tênis de trezentos reais", "em doze vezes"
-  let orig = origem.length > 160 ? origem : numerosDaPergunta(porExtensoDeInternet(origem));
+  let orig = origem.length > 160 ? origem : numerosDaPergunta(semInternetes(origem));
   let f = orig === origem ? dobrado : fold(orig);
   // "tenho 1.000 guardado, posso comprar um sofá de 1.600?": o que ela já tem sai da frase e entra na conta
   const tem = jaTemDito(f);
@@ -277,6 +277,9 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
     const oferta = p.vezes && p.vezes >= 2 && p.parcela ? { n: p.vezes, parcela: p.parcela } : null;
     return { tipo: "comprar", preco, descricao, vezes: null, ...(tem ? { jaTem: tem.valor } : {}), ...(oferta ? { oferta } : { juros: juros.mes }) };
   }
+  // "um celular de 1.900 em 12x de 189": parcelado dá 2.268. A conta é com a parcela que ela disse, e não com 1.900 ÷ 12
+  if (!mes && !dois && p.vezes && p.vezes >= 2 && p.parcela && p.vezes * p.parcela > preco * 1.005 && p.parcela < preco)
+    return { tipo: "comprar", preco, descricao, vezes: null, ...(tem ? { jaTem: tem.valor } : {}), oferta: { n: p.vezes, parcela: p.parcela } };
   return { tipo: "comprar", preco, descricao: dois?.descricao ?? descricao, vezes: mes ? mes.vezes : p.vezes, ...(mes ? { mensal: true as const } : {}), ...(tem && !mes ? { jaTem: tem.valor } : {}), ...(custa ? { custa } : {}) };
 }
 
@@ -297,15 +300,6 @@ export function quantasDe(f: string): { n: number; total: number; nome: string |
   const s = f.match(new RegExp(String.raw`,\s*(?:sao\s+)?${QTD}\s+(?:de|a|por)\s+(?:r\$\s*)?${NUM}(?!\s*(?:x\b|vezes))`));
   const n = s ? NUMEROS[s[1]] ?? Number(s[1]) : 0, v = s ? valorDe(s[2], s[3]) : null;
   return s && v && n >= 2 && n <= 30 && v >= 20 ? { n, total: Math.round(n * v * 100) / 100, nome: null } : null;
-}
-
-/** "qro", "o q vc acha", "sera q", "eh": como se escreve no WhatsApp. Só na leitura da pergunta. */
-function porExtensoDeInternet(t: string): string {
-  return t
-    .replace(/\b(?:qro|kero)\b/gi, "quero").replace(/\bqria\b/gi, "queria")
-    .replace(/(^|\s)[qk](?=\s)/gi, "$1que").replace(/(^|\s)(?:vc|vcs|c)(?=\s)/gi, "$1você")
-    .replace(/(^|\s)eh(?=\s)/gi, "$1é").replace(/(^|\s)hj(?=\s|$|[?,.])/gi, "$1hoje").replace(/(^|\s)(?:tbm|tb)(?=\s|$|[?,.])/gi, "$1também")
-    .replace(/(^|\s)pq(?=\s)/gi, "$1porque").replace(/\bn(?:um|aum) sei\b/gi, "não sei").replace(/(^|\s)n(?=\s)/gi, "$1não");
 }
 
 /** "tenho 1.000 guardado", "já juntei 800": onde está na frase, e quanto. Precisa ter outro valor (o preço). */

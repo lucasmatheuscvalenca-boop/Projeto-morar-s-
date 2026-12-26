@@ -1,6 +1,7 @@
 // "sofá de 2.890, dá?", "pneu novo, 180. posso?", "geladeira nova, 3.500?": a pessoa ainda não comprou, está perguntando.
 // Até 22/12 isso era anotado como gasto. O nome e o valor saem do mesmo leitor dos lançamentos.
 import { numerosDaPergunta, parseMessage } from "./parser";
+import { lerPerguntaConsultor } from "./consultorPedido";
 import { naoECompra, porMesDito } from "./coordenadorPedido";
 import { nomeDaCompra } from "./frasesDoDia";
 import { fold } from "./text";
@@ -20,6 +21,8 @@ export interface CompraNaDuvida {
   vezes: number | null;
   /** o valor é de todo mês (parcela, curso, plano) */
   mensal?: true;
+  /** o parcelado da loja, quando sai mais caro que o preço */
+  oferta?: { n: number; parcela: number };
 }
 
 /** "Esse tênis tá", "Tem um tênis", "Achei uma bolsa por": na resposta vai só "Tênis", "Bolsa". */
@@ -38,7 +41,8 @@ function soACoisa(nome: string): string {
 export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] = []): CompraNaDuvida | null {
   // no áudio o preço vem falado: "um tênis de trezentos reais. Dá pra gastar?" (até 22/12 virava gasto)
   const falado = (texto ?? "").trim();
-  const t = falado.length > 140 || /\d/.test(falado) ? falado : numerosDaPergunta(falado);
+  // "sem juros" é detalhe do parcelado, e não uma pergunta sobre juros
+  const t = (falado.length > 140 || /\d/.test(falado) ? falado : numerosDaPergunta(falado)).replace(/ sem juros\b/i, "");
   if (!t || t.length > 140 || /\n/.test(t) || !/\d/.test(t)) return null;
   const f = fold(t);
   if (f.length !== t.length || PERGUNTA_OUTRA.test(f)) return null;
@@ -59,6 +63,14 @@ export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] 
   if (mes && "valor" in i && (i.kind === "gasto" || i.kind === "contaFixa" || i.kind === "gastoPrevisto")) {
     const nome = soACoisa(i.kind === "contaFixa" ? i.conta : i.descricao).replace(/\s+(?:(?:de|por|em|a|na|sao|são)\s*)+(?:parcelas?|presta\S+|mensalidades?)?$/i, "");
     return { tipo: "comprar", preco: mes.valor ?? i.valor, descricao: /^(?:gasto|parcela|prestac\w+)$/i.test(fold(nome)) ? "" : nome, vezes: mes.vezes, mensal: true };
+  }
+  // "sofá de 1.500 em 10x de 180, cabe?": o parcelado sai mais caro que o preço, e a conta é com a parcela que ela disse
+  const p = lerPerguntaConsultor(base);
+  if (p.vezes && p.vezes >= 2 && p.preco >= 20 && (i.kind === "contaFixa" || i.kind === "gasto")) {
+    const coisa = nomeDaCompra(soACoisa(p.descricao || (i.kind === "contaFixa" ? i.conta : i.descricao)), texto).replace(/\s+(?:de|por|em|a)$/i, "");
+    if (p.parcela && p.parcela < p.preco && p.vezes * p.parcela > p.preco * 1.005) return { tipo: "comprar", preco: p.preco, descricao: coisa, vezes: null, oferta: { n: p.vezes, parcela: p.parcela } };
+    // "499 em 3x": o preço é 499, e não 3 vezes a parcela arredondada
+    if (!p.parcela && i.kind === "contaFixa" && Math.abs(i.valor * (i.parcelas ?? 0) - p.preco) < 1) return { tipo: "comprar", preco: p.preco, descricao: coisa, vezes: p.vezes };
   }
   if (i.kind === "contaFixa") return i.parcelas && i.parcelas > 1 ? { tipo: "comprar", preco: Math.round(i.valor * i.parcelas * 100) / 100, descricao: i.conta, vezes: i.parcelas } : null;
   if (i.kind !== "gasto" && i.kind !== "gastoPrevisto") return null;

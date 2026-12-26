@@ -139,7 +139,7 @@ test("'apaga o último' depois de corrigir tira o gasto; 'desfazer' volta só a 
   await fala("apaga o último");
   assert.deepEqual(await gastos(), ["Padaria 10"]);
   // pagar uma conta não é corrigir: a conta continua, volta a ficar em aberto
-  await fala("internet 99 dia 30");
+  await fala("vou pagar internet 99 dia 30");
   await fala("paguei internet");
   await fala("apaga o último");
   assert.ok((await gastos()).length >= 1);

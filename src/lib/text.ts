@@ -115,3 +115,12 @@ export function semPalavraSozinha(t: string): string {
   const fim = s.slice(i + 1);
   return fim.length <= 14 ? `${s.slice(0, i)}\u00a0${fim}` : s;
 }
+
+/** "vc", "q", "hj", "tb": como se escreve no celular, por extenso. */
+export function semInternetes(t: string): string {
+  return t
+    .replace(/\b(?:qro|kero)\b/gi, "quero").replace(/\bqria\b/gi, "queria")
+    .replace(/(^|\s)[qk](?=\s)/gi, "$1que").replace(/(^|\s)(?:vc|vcs|c)(?=\s)/gi, "$1você")
+    .replace(/(^|\s)eh(?=\s)/gi, "$1é").replace(/(^|\s)hj(?=\s|$|[?,.])/gi, "$1hoje").replace(/(^|\s)(?:tbm|tb)(?=\s|$|[?,.])/gi, "$1também")
+    .replace(/(^|\s)pq(?=\s)/gi, "$1porque").replace(/\bn(?:um|aum) sei\b/gi, "não sei").replace(/(^|\s)n(?=\s)/gi, "$1não");
+}

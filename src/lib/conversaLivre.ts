@@ -8,7 +8,8 @@ import { formatDay, monthName } from "./dates";
 import { lerFontesInteiro } from "./fontes";
 import { CAIU_OUTRA_COISA, CHEGOU_UMA_CONTA, numeroDeOutraCoisa, valoresDaFrase } from "./anotacaoClara";
 import { money, parseValor } from "./money";
-import { capitalize, cortar, fold } from "./text";
+import { querEmprestimo } from "./outraHistoria";
+import { capitalize, cortar, fold, semInternetes } from "./text";
 
 export interface OQueSei {
   /** quanto dá até o fim do mês e por dia; null: a pessoa não contou quanto ganha */
@@ -50,6 +51,14 @@ const oNomeado = (movs: Movimento[] | undefined, f: string): Movimento | undefin
 const quando = (m: Movimento) => (m.atrasada ? `venceu ${formatDay(m.atrasada)}` : `${formatDay(m.data)}`);
 const entrada = (m: Movimento) => `${m.nome}, ${quando(m)}${m.semValor ? "" : `, ${m.varia ? "uns " : ""}${money(Math.abs(m.valor))}`}`;
 
+/** Quem está sofrendo recebe o telefone do CVV na hora, sem depender de ninguém para ler. */
+const NAO_QUER_VIVER = /\b(?:(?:quero|queria|vontade de) (?:morrer|sumir|desaparecer|me matar)|me matar|tirar (?:a )?minha vida|nao quero mais viver|nao aguento mais viver|(?:sem|perdi a) vontade de viver|nao vejo (?:mais )?sentido (?:em viver|na vida)|acabar com (?:a minha vida|a propria vida|tudo de uma vez)|desistir d(?:a vida|e viver))\b/;
+/** "vc mostra meus gastos pra alguém?", "quem vê o que eu mando aqui?" */
+export function perguntaDePrivacidade(texto: string): boolean {
+  const f = fold(semInternetes(texto)).replace(/\s+/g, " ").trim();
+  return !/\d/.test(f) && f.length < 120 && (/\b(?:mostra|conta|passa|manda|vende|compartilha|fala|ve|le|enxerga|sabe|acessa|tem acesso)\b.*\b(?:meus?|minhas?|o que eu|isso|aqui)\b.*\b(?:pra alguem|para alguem|pros outros|pra outr[oa]s? pessoas?|pro banco|pra ninguem|pra (?:minha|meu) [a-z]+)\b/.test(f) || /\b(?:quem|alguem|ninguem|mais alguem|outra pessoa)(?: mais)? (?:pode ver|consegue ver|ve|le|vai ver|tem acesso|sabe)\b/.test(f) || /\b(?:e|eh|ta|fica) (?:seguro|confiavel|sigiloso|privado)\b|\bmeus dados\b.*\b(?:segur|vaz|vend|proteg)\w*/.test(f));
+}
+
 const SOZINHOS: [RegExp, string][] = [[/almocei/, "Almoço"], [/jantei/, "Jantar"], [/lanchei/, "Lanche"], [/abasteci/, "Combustível"]];
 /**
  * O que se responde na hora, sem ninguém pensar: o "bom dia", o "quem é você?" e o "me explica como funciona" (sem assunto).
@@ -58,6 +67,7 @@ const SOZINHOS: [RegExp, string][] = [[/almocei/, "Almoço"], [/jantei/, "Jantar
 export function conversaCurta(texto: string): boolean {
   const f = fold(texto).replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
   if (!/\d/.test(texto) && (PARAR_AVISOS.test(f) || FALAR_COM_GENTE.test(f))) return true;
+  if (!/\d/.test(texto) && (NAO_QUER_VIVER.test(f) || perguntaDePrivacidade(texto))) return true;
   if (/^(?:(?:oi+|ola|opa|e ai) )?(?:como|por onde) (?:eu )?(?:que )?(?:faco (?:pra|para) )?(?:eu )?comec(?:ar|o)$/.test(f)) return true;
   return soCumprimento(texto) || /^(?:(?:oi|ola|opa|e ai|mas|afinal|me diz) )?(?:quem (?:e|eh) (?:voce|vc|tu)|(?:me )?explica (?:ai )?como (?:isso |o app |tudo |voce |vc )?funciona|como (?:isso |o app |voce |vc |tudo )?funciona(?: isso)?|o que (?:voce|vc|tu) (?:e|eh|faz)|pra que (?:voce |vc |isso )?serve|nao sei (?:usar|mexer)(?: nisso| no app)?)$/.test(f);
 }
@@ -131,11 +141,13 @@ export function numeroQueNaoEDinheiro(texto: string): { resposta: string; escond
   if (/^(?:eu )?(?:nasci|me casei|casei|me formei|formei|entrei|comecei|trabalho (?:la |aqui |nisso )?desde|moro (?:la |aqui )?desde)\b.{0,30}\b(?:19|20)\d{2}\b[.!]*$/.test(f) || /^(?:eu )?(?:tenho|fiz|faco|vou fazer) \d{1,3} anos\b/.test(f) || /^(?:eu )?(?:moro|fico|estou|to) (?:n[oa]|em) (?:.{0,20}\b)?(?:apto|ap|apartamento|bloco|casa|numero|lote|quadra|rua|avenida|andar)\b.{0,30}\d{1,5}[.!]*$/.test(f) || /^(?:apto|ap|apartamento|bloco|rua|avenida|quadra|lote)\b.{0,30}\d{1,5}[.!]*$/.test(f))
     return { resposta: "Entendi. Esse número não é dinheiro, então não anotei nada." };
   // a nota da prova, o exame, o ônibus, a corrida: "minha nota foi 8,5", "minha glicose deu 110", "o ônibus é o 302"
-  if (NOTA_DE_PROVA.test(f) || (EXAME.test(f) && !/\b(?:remedio|consulta|medidor|fita|aparelho|laboratorio|farmacia|exame de)\b/.test(f)) || TRANSPORTE.test(f) || ESFORCO.test(f))
+  if (NOTA_DE_PROVA.test(f) || MEDIDA.test(f) || (EXAME.test(f) && !/\b(?:remedio|consulta|medidor|fita|aparelho|laboratorio|farmacia|exame de)\b/.test(f)) || TRANSPORTE.test(f) || ESFORCO.test(f))
     return { resposta: "Entendi. Esse número não é dinheiro, então não anotei nada." };
   return null;
 }
 const NOTA_DE_PROVA = /^(?:(?:oi|eu|ele|ela|hoje|ontem|olha|minha filha|meu filho|a [a-z]+|o [a-z]+)[ ,]+)*(?:(?:a |o )?(?:minha|meu|sua) (?:nota|media)(?: (?:n[ao]|d[aeo]|em) [a-z ]{3,25})? (?:foi|deu|ficou|e|eh|caiu|subiu)(?: (?:de|para|pra))? \d{1,3}(?:[.,]\d{1,2})?|(?:tirou|tirei|fez|fiz|passou com|passei com) (?:um |uma |uns )?\d{1,3}(?:[.,]\d{1,2})? (?:n[ao]|em|de) (?:media|nota|prova|teste|simulado|trabalho|redacao|matematica|portugues|historia|geografia|ciencias|ingles|quimica|fisica|biologia|escola|faculdade|enem|concurso|boletim)\b.*)[.!]*$/;
+/** "38 de febre", "calor de 40 graus", "o apê tem 80 metros quadrados", "o código que chegou é 483920", "o ônibus 302 atrasou". */
+const MEDIDA = /\b\d{2}(?:[.,]\d)?(?: graus)? de febre\b|\b\d{1,3}(?:[.,]\d)? ?(?:graus|metros? quadrados?|m2|m²|centimetros?|megas?|calorias?)\b(?!.*\b(?:por|custa|de internet)\b)|\bcodigo\b[^\d]{0,30}\d{4,8}[.!]*$|^(?:(?:o|a|meu|minha) )?(?:onibus|trem|metro|linha|voo|van) \d{2,4}[a-z]? (?:atrasou|quebrou|passou|nao (?:passou|veio)|lotou|ta (?:cheio|lotado|atrasado)|chegou)\b/;
 const EXAME = /\b(?:glicose|glicemia|pressao|colesterol|triglicerid\w+|febre|temperatura|batimentos?|saturacao|imc|hemoglobina)\b[^\d]{0,20}\d{1,3}\b/;
 const TRANSPORTE = /^(?:(?:oi|eu|hoje|olha)[ ,]+)*(?:(?:peguei|pego|perdi|vou pegar|vou de|to n|estou n|esperando) ?(?:o|a)? ?(?:onibus|trem|metro|voo|linha|van) \d{2,4}[a-z]?|(?:(?:o|a|meu|minha) )?(?:voo|onibus|linha|trem|van|portao|poltrona|assento|plataforma|ramal|protocolo) (?:e|eh|numero|n) (?:(?:o|a|numero) )?\d{1,8}[a-z]?|(?:(?:o|a|meu|minha) )?(?:mesa|quarto|sala|vaga|ficha) (?:e|eh) (?:o|a|numero) \d{1,4})[.!]*$/;
 const ESFORCO = /^(?:(?:oi|eu|hoje|ontem|ja)[ ,]+)*(?:corri|andei|caminhei|pedalei|nadei|dei|fiz|emagreci|engordei|perdi|dormi|bebi) (?:uns |umas |quase )?\d[\d.,]*(?: mil)? ?(?:km|quilometros?|passos|metros|kg|quilos?|kilos?|horas|h|litros?|copos)\b.{0,25}$/;
@@ -191,12 +203,25 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   if (soCumprimento(texto)) return { texto: `${/boa noite/.test(f) ? "Boa noite!" : /boa tarde/.test(f) ? "Boa tarde!" : /bom dia/.test(f) ? "Bom dia!" : "Oi!"} ${doLivre(s)}${s.livre ? "\nQuer anotar ou perguntar alguma coisa?" : ""}`, botoes: [GASTAR, CONTAS, MAIORES] };
   if (/\b(?:nao (?:foi|era|e) isso|nao foi o que|nada a ver|(?:voce|vc|tu) (?:nao|n) (?:me )?entend\w+|entendeu errado|entendeu tudo errado|ta errado|esta errado|isso ta errado|que resposta|nao respondeu|nao perguntei isso)\b/.test(f))
     return { texto: "Desculpa, entendi errado. Me diz de outro jeito o que você queria?\nSe anotei alguma coisa que não era, mande *desfazer*." };
-  if (/\b(?:(?:quero|queria|vontade de) (?:morrer|sumir|desaparecer|me matar)|me matar|tirar (?:a )?minha vida|nao quero mais viver|desistir da vida)\b/.test(f))
+  if (NAO_QUER_VIVER.test(f))
     return { texto: "Sinto muito que esteja tão pesado. Dinheiro se resolve aos poucos, e você não precisa passar por isso sem ajuda. Ligue agora para o *188*, do CVV: é de graça, a qualquer hora, e tem alguém para te ouvir.\nQuando quiser, a gente olha as contas junto, com calma." };
   if (!/\d/.test(f) && /\b(?:faleceu|falecimento|velorio|de luto|(?:pai|mae|avo|avos|vo|vovo|tia|tio|irmao|irma|filh[oa]|marido|esposa|sogr[oa]|amig[oa]|prim[oa]|cachorr[oa]|gat[oa]) (?:morreu|se foi|partiu)|perdi (?:o |a )?(?:meu|minha) (?:pai|mae|avo|vo|tia|tio|irmao|irma|filh[oa]|marido|esposa|sogr[oa]|amig[oa]))\b/.test(f))
     return { texto: "Sinto muito pela sua perda. Não se preocupe com as contas agora: eu continuo de olho no que vence e te aviso. Quando quiser, é só chamar." };
   if (/\b(?:onde|em que|como|vale a pena|qual)\b.*\b(?:invisto|investir|investimento|aplico|aplicar|cdb|tesouro|acoes|bitcoin|cripto|poupanca rende)\b/.test(f))
     return { texto: `Eu não indico investimento. O que eu faço é mostrar quanto dá para guardar sem apertar o mês.\n${doLivre(s)}`, botoes: [{ texto: "como está minha reserva?", titulo: "Minha reserva" }, { texto: "quero guardar mais por mês", titulo: "Guardar por mês" }] };
+  // "vc mostra meus gastos pra alguém?", "quem vê o que eu mando aqui?"
+  if (perguntaDePrivacidade(texto))
+    return { texto: "Outra pessoa não vê. A sua conta é separada, e só aparece para alguém o que você escolher dividir, como as contas da casa. Não vendemos dados nem mostramos anúncios, e eu nunca peço senha de banco.\nOs serviços que o app usa para funcionar estão em *meubanqueiro.com/privacidade*.", botoes: [{ texto: "o que você sabe de mim?", titulo: "O que você sabe" }] };
+  // "posso pegar um empréstimo de 2 mil?": é dinheiro que volta, com juros
+  const empresta = querEmprestimo(texto);
+  if (empresta) {
+    const { valor, vezes, parcela, de } = empresta;
+    const total = vezes && parcela ? Math.round(vezes * parcela * 100) / 100 : null;
+    const custo = total && valor && total > valor ? `Em ${vezes}x de ${money(parcela!)}, você devolve *${money(total)}*: ${money(total - valor)} a mais do que pega.` : "";
+    const abre = de === "alguem" ? "É dinheiro que tem de voltar, então ele não aumenta o que você tem." : de === "cheque" ? "Cheque especial é um dos juros mais altos que existem: só vale para sair dele em poucos dias." : de === "fgts" ? "Antecipar o FGTS é um empréstimo: o banco cobra juros, e o seu saldo fica preso até acabar." : "Empréstimo não é dinheiro a mais: ele volta, e com juros.";
+    const pede = custo ? `A parcela sai todo mês durante ${vezes} meses.` : de === "cheque" ? "Antes, veja se alguma conta pode esperar o próximo dinheiro: mande *o que vence até lá?*." : de === "alguem" ? `Se pegar, me conte o dia de devolver, que eu deixo separado: *vou pagar ${valor ? emReais(valor) : "300"} para o João dia 10*.` : `Me diga em quantas vezes e de quanto fica a parcela, que eu mostro quanto custa: *empréstimo de ${valor ? emReais(valor) : "2.000"} em 12x de ${emReais(Math.round((valor ?? 2000) * 0.11))}, vale a pena?*`;
+    return { texto: [abre, custo, doLivre(s), pede].filter(Boolean).join("\n"), botoes: [CONTAS, MAIORES] };
+  }
   if (PERDEU_O_EMPREGO.test(f))
     return { texto: `Sinto muito. Vamos por partes, sem pressa.\n${[doLivre(s), s.proximaConta ? `A próxima conta: ${entrada(s.proximaConta)}.` : ""].filter(Boolean).join("\n")}\nSe o salário parou, mande *não recebo mais salário*, que eu refaço os próximos meses. O acerto e o seguro-desemprego, me conte quando souber o valor.`, botoes: [CONTAS, { texto: "como está minha reserva?", titulo: "Minha reserva" }, GASTAR] };
   if (EMPRESTARAM.test(f))
@@ -208,9 +233,11 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     const hm = f.match(/\b(?:as|pelas|ate as) (\d{1,2})(?:(?:h|:)(\d{2})\b)?/)!, h = `${hm[1]}h${hm[2] && hm[2] !== "00" ? hm[2] : ""}`;
     // "acordei às 7": já foi, não tem o que lembrar
     if (/^(?:eu |hoje |ontem |ja )*[a-z]{3,}(?:ei|i|ou|eu|iu) (?:\w+ ){0,3}(?:as|pelas) \d/.test(f)) return { texto: "Isso é um horário, então não anotei gasto. Quando tiver um valor, é só mandar: *mercado 45*." };
-    const que = f.replace(/\b(?:as|pelas|ate as) \d.*$/, "").replace(/\b(?:e|eh|vai ser|comeca|sai|abre|fecha)\s*$/, "").replace(/^(?:o|a|meu|minha) /, "").trim();
+    // "voo dia 28 às 6": o dia dito vai junto no lembrete
+    const diaDito = f.match(/\bdia (\d{1,2})\b/)?.[1], quando = diaDito ? `dia ${diaDito}` : /\bamanha\b/.test(f) ? "amanhã" : "hoje";
+    const que = f.replace(/\b(?:as|pelas|ate as) \d.*$/, "").replace(/\b(?:(?:no )?dia \d{1,2}|amanha|hoje)\b/g, " ").replace(/\s+/g, " ").trim().replace(/\b(?:e|eh|vai ser|comeca|sai|abre|fecha)\s*$/, "").replace(/^(?:o|a|meu|minha) /, "").trim();
     const nome = que && !/^(?:saio|chego|volto|acordo|entro|durmo)\b/.test(que) && que.split(" ").length <= 3 ? texto.split(/\s+/).slice(f.split(" ").indexOf(que.split(" ")[0]), f.split(" ").indexOf(que.split(" ")[0]) + que.split(" ").length).join(" ").toLowerCase() : "";
-    return { texto: `Isso é um horário, então não anotei gasto. Se quiser que eu lembre, mande assim: *me lembra ${nome ? `${/^(?:a|minha) /.test(f) ? "da" : /^(?:o|meu) /.test(f) ? "do" : "de"} ${nome}` : "de sair"} hoje às ${h}*.` };
+    return { texto: `Isso é um horário, então não anotei gasto. Se quiser que eu lembre, mande assim: *me lembra ${nome ? `${/^(?:a|minha) /.test(f) ? "da" : /^(?:o|meu) /.test(f) ? "do" : "de"} ${nome}` : "de sair"} ${quando} às ${h}*.` };
   }
   if (outroNumero) return { texto: "Entendi. Esse número não é dinheiro, então não anotei nada." };
   if (CHEGOU_UMA_CONTA.test(f)) return { texto: "Chegou uma conta para pagar? Mande o nome, o valor e o dia que vence: *luz 190 dia 20*. Aí eu separo o dinheiro e te lembro." };
@@ -272,7 +299,8 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     }
     return s.proximaEntrada ? { texto: `O próximo dinheiro: *${entrada(s.proximaEntrada)}*.`, botoes: [RECEBER, GASTAR] } : { texto: "Ainda não sei quando você recebe. Me conte do seu jeito: *recebo 2.500 dia 5 e comissão dia 20, que varia*." };
   }
-  if (/\b(?:robo|maquina|pessoa de verdade|e (?:uma )?pessoa|humano|ia|inteligencia artificial|chatgpt|automatico)\b/.test(f) && f.length < 90)
+  // "ia" é o verbo quase sempre ("ia comprar um tênis"); só é a sigla em "você é ia?", "isso é uma IA"
+  if ((/\b(?:robo|pessoa de verdade|(?:voce|vc|tu|isso|aqui) (?:e|eh) (?:uma? )?(?:pessoa|gente|maquina)|humano|inteligencia artificial|chatgpt|automatico)\b/.test(f) || /\b(?:e|eh|uma|com|usa) ia\b[^a-z]*$/.test(f) || /\bIA\b/.test(texto)) && f.length < 90)
     return { texto: "Sou um assistente automático, não uma pessoa. Cuido das suas contas com você: anoto, aviso o que vence e digo quanto dá para gastar." };
   if (/\b(?:quem (?:e|eh) (?:voce|vc)|o que (?:voce|vc) (?:faz|e)|como (?:isso |o app |tudo )?funciona(?=[\s.!?]*$)|me explica(?=[\s.!?]*$)|pra que serve|nao sei (?:usar|mexer))\b/.test(f) || /^(?:(?:oi+|ola|opa|bom dia|boa tarde|boa noite)[\s,!.]+)?(?:como|por onde) (?:eu )?(?:faco (?:pra|para) )?(?:eu )?comec\w+(?: a usar)?[\s.!?]*$/.test(f))
     return { texto: "Sou o seu banqueiro de bolso. Funciona assim:\n• *Gastou?* Mande *mercado 45*. Pode ser foto ou áudio.\n• *Recebeu?* Mande *recebi 500*.\n• *Na dúvida?* Pergunte: *posso comprar um tênis de 300?*\nO resto eu organizo: contas, cartão e quanto sobra.", botoes: [{ texto: "ver tudo que você faz", titulo: "Ver tudo" }, GASTAR] };

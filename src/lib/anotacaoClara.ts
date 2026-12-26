@@ -127,6 +127,8 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
     if (i.kind === "ganhoFixo" && /^(?:esse|este|nesse|neste) mes\b|\bdescont/.test(nome)) return false;
     // "paguei 3 meses de academia, 270": a conta do mês é 90, e os outros dois sumiriam
     if (i.kind === "pagar" && /\b\d{1,2} (?:meses|mensalidades|parcelas)\b/.test(f)) return false;
+    // "recebi 1.150 de comissão e paguei a luz": são duas coisas, e o que entrou não pode sumir dentro da conta paga
+    if (i.kind === "pagar" && /\b(?:recebi|ganhei|entrou|caiu|veio|deu)\b| e (?:o|a|os|as) /.test(nome)) return false;
     if (i.kind === "recebimento") return valorDe(i) == null ? recebi && !NAO_E_NOME.test(nome) && !/,|%|\bveio\b/.test(nome) && nome.split(" ").length <= 5 : ((recebi || (DE_ENTRADA.test(f) && !/\bagora\b|\bcostuma\b/.test(f))) && !/\b(?:mas|nao|esquece|aumentou|mudou|varia\w*|ja gastei|todo mes|cai e)\b/.test(nome));
     if (i.kind === "ganhoFixo") return !/\b(?:quinzena|semana|diaria|cliente|hora|mas|nao|umas?|uns|varia\w*|comissao de|comissoes|eu vender|total|duas vezes|assim)\b|%/.test(nome) && nome.split(" ").length <= 5;
     if (E_ENTRADA.test(f) && !gastei) return false;
