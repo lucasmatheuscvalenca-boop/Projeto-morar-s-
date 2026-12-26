@@ -20,7 +20,8 @@ export function perguntaAntes(text: string, today: string): string | null {
 
   // "fatura 1800", "a fatura do nubank deu 1.500": é a que ainda vai pagar ou uma que já pagou?
   const fat = f.match(/^(?:a |minha |o valor da )?fatura(?: d[oae] ([a-z0-9 ]{2,24}?))?(?: (?:deu|veio|vai ser|foi|ficou|fechou em|fechou|esta em|e|de))? ?(?:r\$ ?)?(\d[\d.,]*\d|\d)(?: reais)?[.!]?$/);
-  if (fat && !MES.test(f) && !JA_DIZ.test(f)) {
+  // "a fatura do nubank é 900 e a luz é 180": são duas coisas
+  if (fat && !/ (?:e|eh) .*\d/.test(fat[1] ?? "") && !MES.test(f) && !JA_DIZ.test(f)) {
     const nome = fat[1] && !/^(cartao|cartao de credito|credito)$/.test(fat[1].trim()) ? ` do ${fat[1].trim()}` : "";
     const valor = fat[2];
     return `Essa fatura${nome} de *${valor}* é uma que você *ainda vai pagar* ou uma que *já pagou*? Pergunto para pôr no mês certo.\n\n${frase(`próxima fatura${nome} ${valor}`, "Ainda vou pagar", `paguei a fatura${nome} ${valor}`, "Já paguei")}`;

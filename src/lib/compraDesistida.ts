@@ -53,19 +53,31 @@ export function desistiuDaCompra(texto: string, nome = "", noAssunto = false): D
   return /\bcar[oa]\b/.test(f) ? "caro" : "nao";
 }
 
+/** O nome do gasto que ela anotou por último, há menos de duas horas ("Jaqueta"). Vazio: o último não foi um gasto. */
+export function nomeDoUltimo(doc: Pick<Doc, "actions"> & Partial<Pick<Doc, "bills">>): string {
+  const ult = [...doc.actions].reverse().find((a) => a.undo?.length && !a.undone);
+  if (!ult || Date.now() - Date.parse(ult.createdAt) >= 2 * 3600_000) return "";
+  const b = (doc.bills ?? []).filter((x) => Math.abs(Date.parse(x.createdAt) - Date.parse(ult.createdAt)) < 5_000);
+  return b.length === 1 && (b[0].pago || b[0].noCartao) ? b[0].conta : "";
+}
+const citaONome = (texto: string, nome: string) => { const t = new Set(fold(texto).split(/[^a-z0-9]+/)); return fold(nome).split(/[^a-z0-9]+/).some((p) => p.length > 2 && t.has(p)); };
+
 const emReais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
 
 /** A resposta curta: diz que nada foi anotado e deixa a porta aberta, sem insistir. null: não há compra de que falar. */
-export function respostaDeQuemDesistiu(d: Desistencia, u: CompraPerguntada | null, doc: Pick<Doc, "actions" | "conversa">): { texto: string; botoes?: BotaoConversa[]; /** o "sim" desfaz a anotação */ apagar?: true } | null {
+export function respostaDeQuemDesistiu(d: Desistencia, u: (CompraPerguntada & { em?: string }) | null, doc: Pick<Doc, "actions" | "conversa"> & Partial<Pick<Doc, "bills">>, texto = ""): { texto: string; botoes?: BotaoConversa[]; /** o "sim" desfaz a anotação */ apagar?: true } | null {
   // acabou de anotar uma compra: "não comprei" quer dizer que a anotação está errada. Se o que ela anotou por último foi o
   // mercado ou um dinheiro que entrou, a conversa é da compra perguntada, e nada se apaga
   const ult = [...doc.actions].reverse().find((a) => a.undo?.length && !a.undone);
   const banq = [...doc.conversa].reverse().find((m) => m.de === "banqueiro");
-  const dela = [...doc.conversa].reverse().find((m) => m.de === "voce");
-  const acabou = ult && banq && Date.now() - Date.parse(ult.createdAt) < 2 * 3600_000 && Math.abs(Date.parse(banq.at) - Date.parse(ult.createdAt)) < 30_000;
+  const dela = [...doc.conversa].reverse().find((m) => m.de === "voce" && fold(m.texto).trim() !== fold(texto).trim());
+  // e a pergunta de compra veio depois do que foi anotado: "não comprei" é dela
+  const acabou = ult && banq && !(u?.em && Date.parse(u.em) > Date.parse(ult.createdAt)) && Date.now() - Date.parse(ult.createdAt) < 2 * 3600_000 && Math.abs(Date.parse(banq.at) - Date.parse(ult.createdAt)) < 30_000;
   const nome = u?.descricao ? fold(u.descricao) : "";
-  const eCompra = acabou && (/\b(?:comprei|parcelei|levei|peguei)\b/.test(fold(dela?.texto ?? "")) || (nome.length > 2 && fold(`${ult.summary} ${dela?.texto ?? ""}`).includes(nome)));
-  if (eCompra && d === "nao") {
+  // "não comprei a cafeteira": ela disse o nome do que está anotado, mesmo que já tenham falado de outra coisa
+  const dito = nomeDoUltimo(doc) && citaONome(texto, nomeDoUltimo(doc));
+  const eCompra = dito || (acabou && (/\b(?:comprei|parcelei|levei|peguei)\b/.test(fold(dela?.texto ?? "")) || (!u && Boolean(nomeDoUltimo(doc))) || (nome.length > 2 && fold(`${ult.summary} ${dela?.texto ?? ""}`).includes(nome))));
+  if (eCompra && ult && d === "nao") {
     const oQue = cortar(ult.summary.replace(/[*_]/g, "").replace(/^(?:anotado|anotei|gasto)\s*:?\s*/i, "").replace(/\s+/g, " ").trim(), 60);
     return { texto: `Entendi. Apago o que anotei agora${oQue ? ` (*${oQue}*)` : ""}?`, botoes: [{ titulo: "Apagar", texto: "desfazer" }, { titulo: "Deixar como está", texto: "deixa pra lá" }], apagar: true };
   }

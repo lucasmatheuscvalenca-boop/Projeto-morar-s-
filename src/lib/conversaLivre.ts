@@ -166,6 +166,8 @@ export function compraSemPreco(texto: string): string | null {
 export function numeroQueNaoEDinheiro(texto: string): { resposta: string; esconder?: true } | null {
   const f = fold(texto).replace(/\s+/g, " ").trim();
   if (!/\d/.test(f) || f.length > 120 || /r\$|\breais\b|\b(?:gastei|paguei|comprei|recebi|custou|custa)\b/.test(f)) return null;
+  // "o salário mínimo é 1500", "o mínimo vai subir para 1.743": é a notícia, e não o que ela ganha
+  if (/^(?:(?:oi|olha|e|agora|ano que vem|em 20\d\d|esse ano)[ ,]+)*(?:o )?(?:novo |valor do )*(?:salario )?minimo (?:novo |agora |hoje |de 20\d\d )*(?:e|eh|esta|ta|foi|vai|sera|subiu|passou|passa|aumentou)\b[^\d]{0,25}\d/.test(f) && !/\b(?:meu|minha|recebo|ganho|eu)\b/.test(f)) return { resposta: "Entendi, é o salário mínimo do país: não mexi nos seus ganhos. Se é o que você recebe, mande o valor e o dia, por exemplo: *recebo 1500 dia 5*." };
   if (/\b(?:senha|pin|cvv|codigo de seguranca|token)\b[^\d]{0,30}\d{3,}/.test(f)) return { resposta: "Não me mande senha nem código de banco: eu nunca preciso disso, e não guardei o número. Se alguém pediu em meu nome, não passe.", esconder: true };
   if (/^(?:(?:o|a|meu|minha|nosso|aqui|esse|este|e|eh)\s+)*(?:cep|cpf|rg|cnh|cnpj|titulo(?: de eleitor)?|pis|passaporte|placa)\b[^\d]{0,30}[\d.\- ]{3,}/.test(f) || /^(?:(?:o|meu|esse|este)\s+)*(?:telefone|celular|numero|whatsapp|whats|zap)\b[^\d]{0,20}[\d.()\- ]{8,}$/.test(f)) return { resposta: "Não preciso desse número para cuidar do seu dinheiro, então não guardei nada.", esconder: true };
   if (/^(?:o |a )?(?:meu|minha) (?:numero da sorte|score|pontuacao|peso|altura|idade)\b[^\d]{0,25}\d/.test(f) || /\b(?:conta|cartao|agencia|final|telefone|celular)\b[^\d]{0,20}\b(?:termina|acaba|final|e|eh) (?:em |com |de )?\d{3,}[.!]*$/.test(f))
@@ -433,7 +435,7 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   const falta = semValor(f, texto);
   if (falta) return falta;
   // "não comprei", sem nenhuma compra na conversa
-  if (desistiuDaCompra(texto) === "nao" || /^(?:eu )?(?:acabei )?nao (?:comprei|levei|peguei|levando|comprando) (?:o|a|os|as|nenhum|nenhuma) [a-z]+(?: [a-z]+)?[\s.!]*$/.test(f)) return { texto: "Certo, não anotei nenhuma compra. Se for outra coisa, me conte com o nome e o valor." };
+  if (desistiuDaCompra(texto) === "nao" || /^(?:eu )?(?:acabei )?nao (?:comprei|levei|peguei|levando|comprando) (?:o|a|os|as|nenhum|nenhuma) [a-z]+(?: [a-z]+)?[\s.!]*$/.test(f)) return { texto: "Certo, não anotei nada agora. Se eu tinha anotado essa compra antes, mande *apaga* e o nome dela." };
   if (/^(?:nao|n|nada|deixa|deixa pra la|esquece|depois|agora nao|tanto faz)[\s.!]*$/.test(f)) return { texto: "Tudo bem. Quando precisar, é só mandar." };
   if (/^(?:sim|s|ok|okay|certo|isso|pode|pode ser|claro|quero|aham|uhum|beleza|blz|show|top|legal|entendi|perfeito|otimo|massa)[\s.!]*$/.test(f)) return { texto: "Certo! Quer anotar alguma coisa ou ver como está o mês?", botoes: [GASTAR, CONTAS] };
   const dinheiro = deQuemE(f, texto);

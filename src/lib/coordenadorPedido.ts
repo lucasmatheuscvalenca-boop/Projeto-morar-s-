@@ -274,9 +274,11 @@ const DE_COMPRAR = /\b(?:comprar|levar|compro|levo)\b|\b(?:posso|consigo|cabe|ro
 export const nomeSemApontar = (nome: string): string => {
   const n = (nome ?? "").trim()
     // "oi sapato", "ei mochila", "então presente": o cumprimento não é o nome da compra
-    .replace(/^(?:(?:oi+|ol[aá]|opa|ei|hey|e a[ií]|ent[aã]o|olha|bom dia|boa tarde|boa noite|banqueiro|cara|gente|amig[oa]|tipo|por favor|ser[aá]|quantas|quantos|quanto|qual|melhor)[\s,!.]+)+(?=\S)/i, "")
+    .replace(/^(?:(?:oi+|ol[aá]|opa|ei|hey|e a[ií]|ent[aã]o|olha|bom dia|boa tarde|boa noite|banqueiro|cara|gente|amig[oa]|tipo|por favor|ser[aá]|quantas|quantos|quanto|qual|melhor|vou|quero|queria|preciso|quantidade|parcelas?|comprar)[\s,!.]+)+(?=\S)/i, "")
     // "TV número", "celular quantas", "TV bom": sobra da pergunta de quantas vezes
     .replace(/(?:\s+(?:quantas|quantos|quanto|n[uú]mero|melhor|bom|vezes|parcelas))+$/i, "")
+    // "cadeira, à vista ou parcelado?": o jeito de pagar não é o nome
+    .replace(/[\s,]+(?:de\s+|d[aeo]\s+)?(?:[aà] vista|avista|parcelad[oa]|parcelar|no pix)(?:\s+ou(?:\s+\S+)?)?$/i, "")
     // "fogão bocas", "TV polegadas": sem o número, a medida não diz nada
     .replace(/^(\D+?)\s+(?:bocas|polegadas|litros|lugares|portas|gigas?|gb|quilos|kg|btus?|metros|pe[cç]as)$/i, "$1")
     .replace(/^(?:(?:um|uma|uns|umas|esse|essa|este|esta|aquele|aquela|desse|dessa)\s+)+(?=\S)/i, "").replace(/(?:\s+(?:aqui|ali|l[aá]|a[ií]|desse|dessa|deste|desta|esse|essa))+$/i, "");

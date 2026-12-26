@@ -248,8 +248,11 @@ export const lerFontes = (texto: string): FonteDita[] | null => lerFontesInteiro
 
 /** "…, e no banco aparece como Loja Azul": o nome que o extrato mostra, dentro da explicação. */
 const NO_BANCO = /(?:\s*[,;.]\s*|\s+)(?:e\s+)?(?:(?:no|pelo)\s+(?:meu\s+)?(?:extrato|banco)\s+)?(?:(?:ela|ele|isso|que)\s+)?(?:aparece|vem|cai|entra|chega)\s+(?:(?:no|pelo)\s+(?:meu\s+)?(?:extrato|banco)\s+)?(?:como|com o nome(?: de)?|em nome d[aeo]|no nome d[aeo])\s+["“]?([^,.;\n"”]{3,40}?)["”]?(?=\s*(?:[,.;\n]|$|\se\s))/gi;
+/** "tudo que é gasolina vai pro trabalho", "o que for uber é do trabalho": é como ela separa os gastos, e não um dinheiro que entra. */
+const SEPARA_ASSIM = /\b(?:tudo(?: o)? que|o que|as coisas que|os gastos que) (?:e|eh|for|forem|seja|sejam|sao) [^\d]{2,40}? (?:e|eh|sao|vai|vao|fica|ficam|entra|entram|conta|contam|pertence|pertencem) (?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|em|como|junto|tudo|sempre|coisa|gasto|despesa) /;
 export function lerFontesInteiro(texto: string): Leitura | null {
   // o nome do banco sai da frase antes de ler o resto, e vai para a fonte de que se falava ali
+  if (SEPARA_ASSIM.test(fold(texto ?? "").replace(/\s+/g, " ")) && !RECEBE_MESMO.test(fold(texto ?? ""))) return null;
   const nomes: { de: string | null; tambem: string }[] = [];
   const resto = (texto ?? "").replace(NO_BANCO, (tudo, nome: string, i: number) => {
     if (NOMES_DE_FONTE.some(([re]) => re.test(fold(nome)))) return tudo;
@@ -585,7 +588,8 @@ function lerAsFontes(texto: string): Leitura | null {
  */
 export function lerQuemPagaAFonte(texto: string): { nome: string; tambem: string } | null {
   const t = (texto ?? "").trim().replace(/[.!]+$/, "");
-  if (t.length > 120 || /\n|\?/.test(t)) return null;
+  // "tudo que é gasolina vai pro trabalho": é como ela separa
+  if (t.length > 120 || /\n|\?/.test(t) || /^(?:e |mas )?(?:tudo|o que|as coisas que|os gastos que)\b/.test(fold(t))) return null;
   // e ao contrário: "a comissão aparece no extrato como Loja Azul"
   const v = t.match(/^(?:(?:o|a|os|as|meu|minha|meus|minhas)\s+)*(.{3,45}?)\s+(?:aparece|vem|cai|chega|entra|sai)\s+(?:l[aá]\s+)?(?:(?:no|pelo)\s+(?:meu\s+)?(?:extrato|banco)\s+)?(?:como|com o nome(?: de)?|no nome d[aeo]|em nome d[aeo])\s+["“]?(.{3,40}?)["”]?$/i);
   if (v) {
@@ -600,6 +604,8 @@ export function lerQuemPagaAFonte(texto: string): { nome: string; tambem: string
   const nome = NOMES_DE_FONTE.find(([re]) => { const x = alvo.match(re); return x != null && (x.index ?? 9) <= 3; })?.[1];
   // "minha comissão é variável", "o salário é fixo": fala do jeito, não de quem paga
   if (!nome || NOMES_DE_FONTE.some(([re]) => re.test(fold(m[1])))) return null;
+  // "meu irmão é uber", "meu marido é motorista de app": é o trabalho dele, e não quem paga a pessoa
+  if (nome === "Corridas" && new RegExp(`\\b(?:${GENTE}|prim[oa]|sogr[oa]|cunhad[oa]|genro|nora|amig[oa]|vizinh[oa]|ele|ela)\\b`).test(fold(m[1]))) return null;
   return { nome, tambem: m[1].trim().slice(0, 40) };
 }
 

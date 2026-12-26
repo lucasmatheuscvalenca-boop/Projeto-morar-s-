@@ -41,7 +41,7 @@ const COMUNS: Comum[] = [
   { re: /^(?:comidas?|alimentacao|comer)$/, ex: "mercado, padaria, delivery", cats: ["Mercado", "Alimentação"] },
   { re: /^(?:contas?|contas da casa|contas de casa)$/, cats: ["Casa", "Contas e assinaturas"] },
   { re: /^(?:(?:contas |gastos |custos |despesas )?fix[oa]s?|contas do mes|todo mes)$/, cats: ["Casa", "Contas e assinaturas"], fixas: true, ex: "aluguel, luz, internet" },
-  { re: /^(?:(?:contas |gastos |custos |despesas )?variave(?:l|is)|restos?|outros|outras coisas|outros gastos|demais|(?:o )?que (?:sobr|rest)(?:a|ar|ou)|sobras?|(?:meus )?gastos|despesas|compras do dia a dia|dia a dia|gastos do dia a dia|gastos pessoais)$/, resto: true },
+  { re: /^(?:(?:contas |gastos |custos |despesas )?variave(?:l|is)|restos?|outros|outras coisas|outros gastos|demais|restantes?|(?:o )?que (?:sobr|rest|falt|fic)(?:a|ar|ou)|sobras?|(?:meus )?gastos|despesas|compras do dia a dia|dia a dia|gastos do dia a dia|gastos pessoais)$/, resto: true },
   { re: /^(?:essencia(?:l|is)|necessidades?|necessari[oa]s?|obrigatori[oa]s?|obrigac(?:ao|oes)|precis[ao]|o que preciso)$/, cats: ["Casa", "Mercado", "Saúde", "Contas e assinaturas", "Transporte", "Educação"] },
   { re: /^(?:vontades?|desejos?|besteiras?|superfluos?|quero|querer|bobagens?|bobagem|futeis|o que quero)$/, ex: "lazer, compras, delivery", cats: ["Lazer", "Compras", "Alimentação", "Viagem", "Cuidados pessoais"] },
   { re: /^(?:lazer|diversao|passeios?)$/, termos: ["cinema", "bar", "show"] },
@@ -56,7 +56,11 @@ const COISA = /^(?:carros?|motos?|casa|apartamento|terreno|sitio|trabalho|servic
 const JUIZO = /^(?:essencia(?:l|is)|necessari[oa]s?|obrigatori[oa]s?|necessidades?|importantes?|fundamenta(?:l|is)|empresa|firma|patrao|chefe|governo|sus|escola|criancas?)$/;
 /** Os nomes de grupo que o áudio e o dedo mais trocam. */
 const TROCADOS: Record<string, string> = { caza: "casa", filia: "filha", filio: "filho", trabaio: "trabalho", trabalio: "trabalho", carru: "carro", familha: "família", laser: "lazer", merkado: "mercado", mercadu: "mercado", crianssa: "criança", criansas: "crianças", saudi: "saúde" };
-const comumDe = (nome: string): Comum | null => COMUNS.find((c) => c.re.test(fold(nome).trim())) ?? null;
+/** "coisas do bebê", "gastos com o cachorro": vale o que o app sabe do bebê e do cachorro. */
+const comumDe = (nome: string): Comum | null => {
+  const f = fold(nome).trim(), curto = f.replace(/^(?:coisas|gastos|despesas|compras) (?:d[aeo]s? |com )(?:o |a |os |as )?(?:meus? |minhas? )?/, "");
+  return COMUNS.find((c) => c.re.test(f)) ?? (curto !== f ? COMUNS.find((c) => !c.resto && c.re.test(curto)) ?? null : null);
+};
 /** O dinheiro que é para o futuro: não é gasto, é o que ela guarda. */
 const E_GUARDAR = /^(?:futuro|guardar|guardado|poupanca|reserva|investimentos?|investir|poupar|juntar)$/;
 
@@ -97,7 +101,7 @@ function comoEscreveu(o: string, f: string, parte: string): string {
 }
 const COMECO = /^(?:(?:oi+|ola|opa|ei|olha|entao|ah|banqueiro|meu banqueiro|por favor|pf|pfv|tipo|assim|e|eu|mas|agora|na verdade|bom|bem|ja|aqui|la|sempre|normalmente|eu acho que|acho que|pra mim|para mim)[ ,:]+)+/;
 const FIM = /[ ,]+(?:a partir de agora|daqui pra frente|daqui para frente|de agora em diante|por favor|pf|pfv|ta|ta bom|ok|viu|mesmo|sempre|tambem|pra mim|para mim|no app|no meu app|no aplicativo|entendeu|certo|obrigad[oa]|valeu|sabe|ne)$/;
-const DET = /^(?:(?:tudo (?:que (?:for|e) )?(?:com |de |d[ao] )?|tod[oa]s? (?:as? |os? )?|(?:os |o |as |a )?(?:gastos?|despesas?|coisas?|contas?|compras?|parte|grupo|categoria) (?:com (?:o |a )?|de |d[aeo]s? |pr[ao] |para (?:o |a )?)|o que (?:e|eh|§) (?:d[aeo]s? |de )?|(?:meus?|minhas?|os?|as?|uns?|umas?|d[aeo]s?|n[ao]s?|em|como|com|pr[ao]s?|para|so|sempre|tudo|e|entao|ai|dai) ))+/;
+const DET = /^(?:(?:(?:tudo(?: o)?|o|os gastos|as coisas) que (?:eu |a gente )?(?:(?:for|forem|seja|sejam|e|eh|sao) (?:gasto |coisa )?(?:com |de |d[aeo]s? )?|(?:gasto|gastar|gastamos|compro|comprar|pago|pagar) (?:com (?:o |a )?|de |em |n[ao]s? )?)|tudo (?:com |de |d[ao] )?|tod[oa]s? (?:as? |os? )?|(?:os |o |as |a )?(?:gastos?|despesas?|coisas?|contas?|compras?|parte|grupo|categoria) (?:com (?:o |a )?|de |d[aeo]s? |pr[ao] |para (?:o |a )?)|o que (?:e|eh|§) (?:d[aeo]s? |de )?|(?:meus?|minhas?|os?|as?|uns?|umas?|d[aeo]s?|n[ao]s?|em|como|com|pr[ao]s?|para|so|sempre|tudo|e|entao|ai|dai) ))+/;
 
 /** "o aluguel, a luz e a internet" → ["aluguel", "luz", "internet"]. Null: tem coisa que não é nome. */
 function lista(f: string, o: string, max: number, palavras: number): string[] | null {
@@ -117,7 +121,9 @@ function lista(f: string, o: string, max: number, palavras: number): string[] | 
 /** Um nome só, mesmo com duas palavras que o app conhece: "seguro carro", "plano saúde", "posto ipiranga". */
 const NOME_SO = /^(?:seguro (?:carro|moto|vida|celular|casa|auto|saude|viagem|residencial)|(?:plano|aula|curso|taxa|parcela|prestacao|financiamento|mensalidade|imposto|conta|corrida|passagem|troca|manutencao|uniforme|material|posto|cartao) [a-z]+)$/;
 const COMPOSTOS = new Set(COMUNS.flatMap((c) => c.termos ?? []).map(fold).filter((t) => t.includes(" ")));
-const DE_UMA_PALAVRA = new Set(["seguro", ...COMUNS.flatMap((c) => c.termos ?? []).map(fold).filter((t) => !t.includes(" "))]);
+/** Gastos comuns de uma palavra só, que não têm grupo certo no app: servem para separar "ração banho e veterinário". */
+const GASTOS_SOLTOS = ["seguro", "banho", "tosa", "vacina", "vacinas", "multa", "multas", "documento", "van", "merenda", "lancheira", "ingles", "espanhol", "futebol", "bale", "judo", "karate", "danca", "musica", "violao", "reforco", "dentista", "terapia", "psicologa", "psicologo", "manicure", "cabelo", "unha", "sobrancelha", "perfume", "maquiagem", "presente", "presentes", "doacao", "dizimo", "oferta", "diarista", "jardineiro", "piscina", "roupa", "sapato", "leite", "chupeta", "areia", "coleira", "hospedagem", "hotel", "material", "tecido", "embalagem", "frete", "insumos", "tinta", "cimento", "pedreiro"];
+const DE_UMA_PALAVRA = new Set([...GASTOS_SOLTOS, ...COMUNS.flatMap((c) => c.termos ?? []).map(fold).filter((t) => !t.includes(" "))]);
 const gastoSo = (w: string) => w.length > 2 && (DE_UMA_PALAVRA.has(w) || categorizar(w) !== "Outros");
 /** "gasolina seguro e oficina" → gasolina, seguro, oficina. Só separa quando cada palavra é um gasto que o app conhece. */
 function itensSemVirgula(itens: string[], sabe: SabeParaSeparar): string[] {
@@ -162,7 +168,7 @@ function semVirgula(nomes: string[], sabe: SabeParaSeparar, solto: boolean): str
   }
   return out;
 }
-const nomeDoGrupo = (n: string) => capitalize((/^que (?:sobr|rest)/.test(fold(n).trim()) ? `o ${n.trim()}` : n).replace(/\s+/g, " ").trim().slice(0, 24).trim());
+const nomeDoGrupo = (n: string) => capitalize((/^que (?:sobr|rest|falt|fic)/.test(fold(n).trim()) ? `o ${n.trim()}` : n).replace(/\s+/g, " ").trim().slice(0, 24).trim());
 
 /** A pessoa gasta mesmo com isso? Está no dicionário do app, é uma categoria inteira ou é uma conta dela. */
 function gastoConhecido(item: string, sabe: SabeParaSeparar): boolean {
@@ -208,8 +214,8 @@ function porGrupo(f: string, o: string, sabe: SabeParaSeparar, solto: boolean): 
       if (p.length > 1 && !grupoConhecido(proximo, sabe)) { l.push(p.slice(0, -1).join(" ")); proximo = p[p.length - 1]; }
     }
     if (!l.length || l.some((i) => JEITO_DE_PAGAR.test(fold(i)) || fold(i) === fold(nome))) return null;
-    const certos = l.filter((i) => gastoConhecido(i, sabe)).length;
     l.splice(0, l.length, ...itensSemVirgula(l, sabe));
+    const certos = l.filter((i) => gastoConhecido(i, sabe)).length;
     if (certos * 2 < l.length || (l.length === 1 && pf.length === 2 && !solto && !dela)) return null;
     const ja = mapa.find((x) => fold(x.nome) === fold(nome));
     if (ja) ja.itens.push(...l);
@@ -218,6 +224,8 @@ function porGrupo(f: string, o: string, sabe: SabeParaSeparar, solto: boolean): 
   }
   return mapa;
 }
+/** "tudo que é gasolina", "o que for uber", "o que eu gasto com ifood": ela está dizendo a regra, e não comentando. */
+const TUDO_QUE = /^\s*(?:(?:e|mas) )?(?:tudo(?: o)?|o|os gastos|as coisas) que (?:eu |a gente )?(?:for|forem|seja|sejam|e|eh|sao|gasto|gastar|gastamos|compro|comprar|pago|pagar) /;
 /** "uber é trabalho, ifood é besteira": primeiro os gastos, depois o grupo. */
 function porGasto(f: string, o: string, sabe: SabeParaSeparar, solto: boolean, declarou: boolean): { mapa: { nome: string; itens: string[] }[]; duvida?: true } | null {
   // "uber não é lazer, é trabalho" e "uber é do trabalho, não é lazer": o que não é sai
@@ -245,12 +253,14 @@ function porGasto(f: string, o: string, sabe: SabeParaSeparar, solto: boolean, d
     const fim = ultimo ? pf[k].length : corte![1].length;
     const gr = lista(pf[k].slice(0, fim).replace(/[.!]+$/, "").trim(), po[k].slice(0, fim).trim(), 1, 3);
     if (!gr || JEITO_DE_PAGAR.test(fold(gr[0])) || itens.some((i) => JEITO_DE_PAGAR.test(fold(i)))) return null;
-    if (itens.some((i) => fold(i) === fold(gr[0]))) return null;
+    // "saúde é farmácia": a farmácia já é de Saúde, e o grupo é o primeiro
+    if (itens.some((i) => fold(i) === fold(gr[0]) || fold(i) === fold(grupoQueExiste(gr[0], sabe, declarou) ?? ""))) return null;
     const dela = grupoDela(gr[0], sabe);
     // "o presente é para a minha filha" conta de quem é, e não como ela separa
-    if (/^\s*(?:pr[ao]s?|para)\s/.test(pf[k]) && !negou && !dela) return null;
+    const tudoQue = TUDO_QUE.test(pf[0]);
+    if (/^\s*(?:pr[ao]s?|para)\s/.test(pf[k]) && !negou && !dela && !tudoQue) return null;
     const conhecidos = itens.every((i) => gastoConhecido(i, sabe)), certoG = grupoConhecido(gr[0], sabe);
-    const explicita = negou || /\b(?:coisas?|gastos?|contas?|despesas?|categoria|grupo) (?:de|d[ao])\b/.test(pf[k]);
+    const explicita = negou || tudoQue || /\b(?:coisas?|gastos?|contas?|despesas?|categoria|grupo) (?:de|d[ao])\b/.test(pf[k]);
     if (!(conhecidos && (certoG || negou)) && !(solto && ((conhecidos && (explicita || pf.length > 2)) || (certoG && pf.length > 2)))) return null;
     // uma frase só, sem dizer que está separando: pode ser só um comentário
     if (pf.length === 2 && !negou && !explicita && !declarou) {
@@ -343,14 +353,20 @@ export function lerSeparacao(texto: string, sabe: SabeParaSeparar = {}, solto = 
   }
 
   // para onde vai cada ganho
-  const g = destinos(f0, o, sabe, solto);
+  // ("tudo que é comissão vai pra poupança" é "a comissão vai pra poupança")
+  const enfeite = f0.match(/^(?:tudo(?: o)?|o) que (?:e|eh|for) (?:d[aeo] )?/)?.[0].length ?? 0;
+  const g = destinos(f0.slice(enfeite), o.slice(enfeite), sabe, solto);
   if (g?.length) return { tipo: "separar", grupos: [], ganhos: g };
 
   // os verbos que ligam viram um sinal, para o "é" não se confundir com o "e"
   const palavras = o.split(" ");
   const temVerbo = palavras.some((p) => LIGA.test(p.replace(/[,.;:]+$/, "")) || /^(?:conta|contam)$/i.test(p));
+  // "tudo que é gasolina vai pro trabalho", "o que é uber é do trabalho": o primeiro "é" só apresenta o gasto
+  const eVerbo = (p?: string) => LIGA.test((p ?? "").replace(/[,.;:]+$/, "")), queE = (i: number) => /^que$/i.test(palavras[i - 1] ?? "") && /^(?:tudo|o|coisas|gastos|contas)$/i.test(palavras[i - 2] ?? "");
+  const apresenta = (i: number) => queE(i) && palavras.slice(i + 1, i + 6).some((p, k) => eVerbo(p) && !/^que$/i.test(palavras[i + k] ?? ""));
   const marcada = palavras.map((p, i) => {
     const s = p.replace(/[,.;:]+$/, ""), depois = fold(palavras[i + 1] ?? "");
+    if (LIGA.test(s) && apresenta(i)) return `for${p.slice(s.length)}`;
     if (LIGA.test(s) || (/^contam?$/i.test(s) && depois === "como") || (!temVerbo && /^e$/i.test(s) && /^(?:d[aeo]|coisa|gasto|besteira)$/.test(depois))) return SINAL + p.slice(s.length);
     return p;
   }).join(" ");

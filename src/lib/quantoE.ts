@@ -1,0 +1,89 @@
+// "o aluguel é 1300", "a gasolina é 6 reais", "a luz é 180 e a água é 80": ela diz quanto é, e não que gastou. A conta do mês
+// muda de valor, a que não está anotada ganha um dia, e o preço solto vira pergunta. Nada disso é anotado como pago.
+// Funções puras, testadas em tests/quanto-e.test.ts.
+import { respostaDaContaDita, type RespostaDaContaDita } from "./contaContada";
+import { NOMES_DE_FONTE } from "./fontes";
+import { money, parseValor } from "./money";
+import { bestMatch, fold } from "./text";
+
+export interface Dito { nome: string; /** como ela escreveu ("PS5") */ escrito?: string; valor: number; /** "9 reais o quilo": é o preço, com certeza */ preco?: true }
+
+const LETRA = "[a-zà-ú]";
+const NUM = String.raw`(\d[\d.]*(?:,\d{1,2})?)(?: e (\d{2})(?!\d))?`;
+const UM = new RegExp(
+  String.raw`^(?:(?:oi|ola|olá|opa|olha|então|entao|ah|e|mas) )*(?:(?:o|a|os|as) )?((?:minha |meu )?${LETRA}[a-zà-ú0-9 .'-]{1,34}?) (?:agora |hoje |aqui |lá )?(?:é|eh|são|está|tá|ta|está a|tá a) (?:só |de |uns |umas |por |em |a )?(r\$ ?)?${NUM}(?: ?(?:reais|real|contos?|pila|paus?))?((?: (?:o|a|cada|por) (?:quilo|kg|litro|metro|d[uú]zia|unidade|pacote|caixa|saco|cada|um|uma|pessoa|hora|di[aá]ria))?)(?: (?:n?esse m[eê]s|n?este m[eê]s|agora|hoje|aqui|l[aá]|n[eé]|viu|t[aá]|por m[eê]s|todo m[eê]s|hoje em dia))*$`,
+);
+const OUTRA = new RegExp(String.raw`\s*[,;\n]\s*(?:e )?|\s+e (?=(?:(?:o|a|os|as) )?(?:minha |meu )?${LETRA}[^\d,;]{1,34}? (?:é|eh|são|está|tá) (?:de )?(?:r\$ ?)?\d)`);
+/** Não é o nome de uma coisa que se paga: renda, saldo, limite, hora, medida, e o "isso é 30" que fala do que já foi dito. */
+const FORA = /^(?:(?:minha |meu )?(?:saldo|salario|limite|teto|meta|guardado|banco|conta|contas|livre|renda|ganho|dinheiro|total|valor|preco|hora|data|dia|dias|mes|ano|idade|nota|media|senha|numero|final|codigo|placar|jogo|resultado|temperatura|peso|altura|tamanho|quantidade|juros?|taxa|certo|correto|resto|minimo|maximo|desconto|parcelas?|prestac(?:ao|oes)|vezes|troco|diferenca|entrada|dívida|divida|emprestimo)\b|(?:isso|isto|esse|essa|este|esta|ele|ela|eles|elas|eu|voce|vc|la|aqui|hoje|ontem|amanha|so|que|quem|quando|onde|como|quanto|qual|nao|nem|se|tudo|cada|ops|na verdade|no|na|em)\b)/;
+const PAGOU = /\b(?:pag(?:uei|o|ou|ar|amos|a)|gast\w+|comprei|compr\w+|foi|deu|custou|receb\w+|ganh\w+|posso|devo|quero|vou|vai|venc\w+)\b|[?%]|\bdia \d|\d ?(?:x|h|hs|km|anos?|vezes|dias|horas?|graus)\b/;
+
+/** Null: não é essa conversa (tem outra coisa na frase, ou é renda, saldo, hora). */
+export function quantoE(texto: string): Dito[] | null {
+  const orig = (texto ?? "").replace(/[^\S\n]+/g, " ").trim().replace(/[.!]+$/, "").trim(), t = orig.toLowerCase();
+  if (!t || t.length > 160 || PAGOU.test(fold(t))) return null;
+  const partes = t.split(OUTRA).filter(Boolean);
+  if (partes.length > 6) return null;
+  const out: Dito[] = [];
+  for (const p of partes) {
+    const m = p.trim().match(UM);
+    if (!m) return null;
+    const nome = m[1].trim(), f = fold(nome);
+    const valor = m[4] ? parseValor(`${m[3]},${m[4]}`) : parseValor(m[3]);
+    if (!valor || valor <= 0 || FORA.test(f) || (NOMES_DE_FONTE.some(([re]) => re.test(f)) && !/^(?:o )?(?:uber|99|combustivel|gasolina|bolsa|aluguel)$/.test(f))) return null;
+    const i = orig.length === t.length ? t.indexOf(nome) : -1, escrito = i >= 0 ? orig.slice(i, i + nome.length) : nome;
+    out.push({ nome, ...(escrito !== nome ? { escrito } : {}), valor, ...(m[5]?.trim() ? { preco: true as const } : {}) });
+  }
+  return out.length ? out : null;
+}
+
+const CONTA_DE_TODO_MES = /^(?:(?:minha|meu) )?(?:conta (?:de |da |do ))?(?:aluguel|luz|energia|agua|gas|internet|condominio|escola|creche|faculdade|academia|telefone|netflix|spotify|streaming|terapia|pilates|van escolar|seguro(?: d[oa] (?:carro|moto|casa))?|plano(?: de saude| odontologico| d[eo] dentista| d[eo] celular| de internet)?|financiamento(?: d[aeo] [a-z]+)?)$/;
+const maiuscula = (s: string) => s[0].toUpperCase() + s.slice(1);
+const paraReler = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
+
+export interface ContaDoMes { nome: string; valor: number; pago: boolean }
+export interface OQueFazer {
+  /** as contas em aberto cujo valor ela disse */
+  valores: { conta: string; valor: number }[];
+  /** o que precisa dela, ou o que não foi anotado */
+  resposta?: string;
+  botoes?: RespostaDaContaDita["botoes"];
+  /** o que o "sim" faz, ou a frase que o dia completa */
+  sim?: string;
+  frase?: string;
+}
+
+/** `contas`: as deste mês. `jaAnotou`: há um gasto com esse nome agora há pouco (aí é correção, e outro leitor cuida). */
+export function oQueFazerCom(ditos: Dito[], contas: ContaDoMes[], mes: string, jaAnotou: (nome: string) => boolean): OQueFazer | null {
+  const valores: OQueFazer["valores"] = [], notas: string[] = [];
+  const um = ditos.length === 1;
+  for (const x of ditos) {
+    const curto = x.nome.replace(/^(?:minha|meu) /, "").replace(/^conta (?:de |da |do )/, ""), v = paraReler(x.valor);
+    const tem = bestMatch(curto, contas, (c) => c.nome);
+    const nome = tem?.nome ?? maiuscula((x.escrito ?? x.nome).replace(/^(?:minha|meu) /i, "").replace(/^conta (?:de |da |do )/i, ""));
+    if (x.preco) { notas.push(`Entendi, é o preço: não anotei nada. Quando comprar, me diga quanto gastou.`); continue; }
+    if (tem && !tem.pago) { valores.push({ conta: tem.nome, valor: x.valor }); continue; }
+    if (tem) {
+      const igual = Math.abs(tem.valor - x.valor) < 0.005, certo = `a ${tem.nome.toLowerCase()} veio ${v}`;
+      if (igual) notas.push(`*${nome}* de ${mes} já está paga, com ${money(tem.valor)}.`);
+      else if (um) return { valores, resposta: `*${nome}* de ${mes} já está paga, com ${money(tem.valor)}. O valor certo é *${money(x.valor)}*?`, sim: certo, botoes: [{ texto: certo, titulo: "Sim, corrige" }, { texto: "deixa como está", titulo: "Não" }] };
+      else notas.push(`*${nome}* de ${mes} já está paga, com ${money(tem.valor)}. Se o certo é ${money(x.valor)}, mande *${certo}*.`);
+      continue;
+    }
+    if (/^(?:fatura|cartao)\b/.test(fold(curto))) {
+      if (um) return null;
+      notas.push(`*${nome}*, ${money(x.valor)}: se já pagou, mande *paguei a fatura ${v}*; se ainda vai pagar, *próxima fatura ${v}*.`);
+      continue;
+    }
+    if (jaAnotou(curto)) { if (um) return null; notas.push(`*${nome}*: se é para corrigir o que você já anotou, mande *corrige ${curto} para ${v}*.`); continue; }
+    if (CONTA_DE_TODO_MES.test(fold(curto))) {
+      if (um) { const r = respostaDaContaDita({ nome: curto, valor: x.valor, jeito: "contou" }, null); return { valores, resposta: r.responda, frase: r.frase }; }
+      notas.push(`*${nome}* (${money(x.valor)}) ainda não está nas suas contas. Em que dia vence? Mande assim: *${curto} ${v} todo dia 10*.`);
+      continue;
+    }
+    const gastei = `gastei ${v} com ${curto}`;
+    if (um) return { valores, resposta: `*${nome}*, ${money(x.valor)}: você já gastou, ou é só o preço? Ainda não anotei nada.`, sim: gastei, botoes: [{ texto: gastei, titulo: "Já gastei" }, ...(x.valor >= 100 ? [{ texto: `posso comprar ${curto} de ${v}?`, titulo: "Cabe no mês?" }] : []), { texto: "deixa como está", titulo: "É só o preço" }] };
+    notas.push(`*${nome}* (${money(x.valor)}) não anotei. Se você já gastou, mande *${gastei}*.`);
+  }
+  return { valores, ...(notas.length ? { resposta: [...new Set(notas)].join("\n") } : {}) };
+}

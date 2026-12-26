@@ -215,6 +215,19 @@ function clean(original: string, folded: string, remove: RegExp[], extra: [numbe
   return words.join(" ").replace(/^[,.:\-–—\s]+|[,.:\-–—\s]+$/g, "");
 }
 
+/** "um boné aqui", "aqui no Marcos", "numa cafeteira", "esse tênis": o que aponta não é o nome do gasto. */
+function semApontar(nome: string): string {
+  const n = nome
+    // "aluguel 900 dia 10 é da casa": o grupo não entra no nome
+    .replace(/\s+(?:é|eh|vai|fica)\s+(?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|coisa de|gasto de)\s+\S+(?:\s+\S+)?$/i, "")
+    .replace(/(?:\s+(?:bem\s+|logo\s+)?(?:aqui|ali|l[aá]|a[ií]))(?:\s+(?:perto|do lado|em cima|embaixo|d[ae] (?:rua|esquina|casa|cidade)|n[ao] (?:rua|esquina|cidade|centro)|perto de casa|em casa))?$/i, "")
+    .replace(/^(?:(?:aqui|ali|l[aá]|a[ií])\s+)?(?:(?:n[ao]s?|nuns|numas|num|numa|dum|duma|em|com)\s+(?:(?:um|uma|uns|umas|o|a|os|as)\s+)?)?(?=\S)/i, "")
+    .replace(/^(?:aqui|ali)\s+(?=\S)/i, "")
+    .replace(/^(?:esse|essa|esses|essas|este|esta|aquele|aquela|aqueles|aquelas|desse|dessa|nesse|nessa|naquele|naquela)\s+(?=(?!(?:m[eê]s|ano|semana|dia|noite|tarde)\b)\S)/i, "")
+    .trim();
+  return n || nome;
+}
+
 /** "gastei 50 na sexta": o dia da semana é o último que passou (o de hoje é hoje; "sexta passada" no dia, a de 7 dias atrás). */
 const DIA_DA_SEMANA = /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?( passad[ao])?\b(?! (?:via|parcela|prestacao|vez|mao|cota)\b)/;
 const NUM_SEMANA: Record<string, number> = { domingo: 0, segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 };
@@ -693,7 +706,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
     // "outro uber 4,98", "mais um uber 4,98", "uber 4,98 de novo": mais uma vez o mesmo gasto (o nome é "Uber")
     const semOutro = descricao.replace(/^\s*(?:outr[oa]s?|mais\s+(?:um|uma))\s+/i, "").replace(/\s+(?:de\s+novo|outra\s+vez|novamente)\s*$/i, "").trim() || descricao;
     // "60 no posto com o cartão do Nubank": sobrava "Posto com o"
-    const desc = tirarBancoDaDescricao(capitalize(semOutro), meio).replace(/\s+(?:com|n|pel|d)\s?(?:o|a)?$/i, "").trim();
+    const desc = tirarBancoDaDescricao(capitalize(semApontar(semOutro)), meio).replace(/\s+(?:com|n|pel|d)\s?(?:o|a)?$/i, "").trim();
     return { kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: noCartao || meio.forma === "credito" || Boolean(meio.cartao), ...(parcelas > 1 ? { parcelas } : {}), ...(meio.forma ? { forma: meio.forma } : {}), ...(meio.banco ? { banco: meio.banco } : {}), ...(meio.cartao ? { cartao: meio.cartao } : {}), ...(aindaVem ? { aindaVem } : {}) };
   };
 
@@ -732,7 +745,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
         if (g.noCartao && (g.descricao !== "Gasto" || !/\bcartao\b/.test(f))) return { kind: "pagar", descricao: g.descricao, valor: g.valor, data: g.data, noCartao: g };
       }
       const descricao = clean(original, f, [RE.gastoVerb, RE.moeda, RE.datas, RE.meio, /\b(adiantei|adiantamos|antecipei|antecipamos)\b/g], amtSpan);
-      return { kind: "pagar", descricao: capitalize(descricao) || "Pagamento", valor: amt.valor, data: resolveDate(f, today) };
+      return { kind: "pagar", descricao: capitalize(semApontar(descricao)) || "Pagamento", valor: amt.valor, data: resolveDate(f, today) };
     }
     default:
       return comoGasto();
