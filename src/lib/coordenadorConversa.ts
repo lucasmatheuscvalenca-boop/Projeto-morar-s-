@@ -223,7 +223,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
         return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
-      if (!consumo || pedido.mensal) await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.mensal ? { mensal: true as const } : {}) }; });
+      if (!consumo || pedido.mensal) await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }; });
       return montar(r, "comprar");
     }
   }

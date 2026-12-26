@@ -45,7 +45,7 @@ describe("o melhor jeito", () => {
       ["15/12 a 18/12", "Internet e academia", -190], ["20/12", "Comissão", 650], ["22/12", "Luz", -180], ["5/1", "Salário", 5200],
     ]);
     assert.match(r.cartao.porque[0], /^O salário cai no dia 5\. Com isso, as contas ficam pagas e o PS5 cabe\.$/);
-    assert.ok(r.cartao.porque.some((p) => /900,00 por mês para o seu dia a dia/.test(p)));
+    assert.ok(r.cartao.porque.some((p) => /900,00 por mês para o seu dia\sa\sdia/.test(p)));
     assert.equal(r.botoes[0].texto, "me lembre de comprar o PS5 dia 5 de janeiro");
     assert.match(textoDoCoordenador(r.cartao), /• 20\/12: Comissão, \+R\$\s650,00/);
   });

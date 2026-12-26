@@ -2,6 +2,7 @@
 // Até 22/12 isso era anotado como gasto. O nome e o valor saem do mesmo leitor dos lançamentos.
 import { numerosDaPergunta, parseMessage } from "./parser";
 import { naoECompra, porMesDito } from "./coordenadorPedido";
+import { nomeDaCompra } from "./frasesDoDia";
 import { fold } from "./text";
 
 /** O fim que faz a pergunta: "…, dá?", "… posso?", "… cabe esse mês?" */
@@ -63,22 +64,25 @@ export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] 
   if (i.kind !== "gasto" && i.kind !== "gastoPrevisto") return null;
   const nome = fold(i.descricao);
   if ((!rabo || noCaixa) && contas.some((c) => fold(c) === nome)) return null;
-  return { tipo: "comprar", preco: i.valor, descricao: nome === "gasto" ? "" : soACoisa(i.descricao), vezes: i.kind === "gasto" ? i.parcelas ?? null : null };
+  return { tipo: "comprar", preco: i.valor, descricao: nome === "gasto" ? "" : nomeDaCompra(soACoisa(i.descricao), texto), vezes: i.kind === "gasto" ? i.parcelas ?? null : null };
 }
 
 /** "comprei", "parcelei em 5x", logo depois do conselho: a compra perguntada, escrita por inteiro. */
-export function fechouACompra(texto: string, u: { descricao: string; preco: number; vezes: number | null; mensal?: true }): string | null {
+export function fechouACompra(texto: string, u: { descricao: string; preco: number; vezes: number | null; mensal?: true; oferta?: { n: number; parcela: number } }): string | null {
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "");
   const m = f.match(/^(?:(?:entao|ok|okay|beleza|blz|pronto|ja|eu|acabei de|oi|e|pois) )*(comprei|comprar|parcelei|fechei|levei|peguei)(?: (?:ele|ela|ja|mesmo|assim|hoje|agora|a compra|o negocio))*(?: (?:em|de) (\d{1,2}) ?(?:x|vezes|parcelas))?(?: (sem juros|a vista|no pix|no debito|em dinheiro|no cartao|no credito|parcelad[oa]))?$/);
   if (!m || u.mensal || (m[1] === "comprar" && !/acabei de/.test(f))) return null;
-  const vezes = m[2] ? Number(m[2]) : m[1] === "parcelei" || /^parcelad/.test(m[3] ?? "") ? u.vezes : null;
+  const vezes = m[2] ? Number(m[2]) : m[1] === "parcelei" || /^parcelad/.test(m[3] ?? "") ? u.vezes ?? u.oferta?.n ?? null : null;
+  // a loja cobra mais no parcelado: vale o que ela vai pagar de verdade
+  const preco = u.oferta && vezes === u.oferta.n ? Math.round(u.oferta.n * u.oferta.parcela * 100) / 100 : u.preco;
   if (!m[2] && (m[1] === "parcelei" || /^parcelad/.test(m[3] ?? "")) && !vezes) return null;
   const nome = (u.descricao || "compra").trim();
-  return `comprei ${nome.charAt(0).toLowerCase()}${nome.slice(1)} ${String(u.preco).replace(".", ",")}${vezes && vezes > 1 ? ` em ${vezes}x no cartão` : /cartao|credito/.test(m[3] ?? "") ? " no cartão" : ""}`;
+  return `comprei ${nome.charAt(0).toLowerCase()}${nome.slice(1)} ${String(preco).replace(".", ",")}${vezes && vezes > 1 ? ` em ${vezes}x no cartão` : /cartao|credito/.test(m[3] ?? "") ? " no cartão" : ""}`;
 }
 /** "foi no cartão", "no crédito em 3x", "em 3x", logo depois de anotar um gasto: é sobre ele. */
 export function emendaDoCartao(texto: string): { noCartao: boolean; parcelas: number | null } | null {
-  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "");
+  // "em 5x no cartão" é o mesmo que "no cartão em 5x"
+  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "").replace(/ sem juros$/, "").replace(/\b(foi|era|ficou) (?=\d{1,2} ?(?:x|vezes)$)/, "$1 em ").replace(/^ficou em /, "em ").replace(/\b((?:em|parcelado em|dividido em|parcelei em|dividi em) \d{1,2} ?(?:x|vezes))(?: sem juros)? ((?:no|pelo|com o) (?:meu )?(?:cartao(?: de credito)?|credito))$/, "$2 $1");
   const m = f.match(/^(?:(?:ah|e|mas|opa|na verdade|esqueci|isso|esse|essa|ele|ela)[ ,]+)*(?:(?:foi|passei|paguei|comprei|era|e)\s+)?(?:(no|pelo|com o|com|de) (?:meu )?(?:cartao(?: de credito)?|credito))?(?:\s*,?\s*(?:(?:em|parcelado em|dividido em|parcelei em|dividi em)\s+)(\d{1,2})\s*(?:x|vezes))?$/);
   if (!m || (!m[1] && !m[2])) return null;
   const n = m[2] ? Number(m[2]) : null;
@@ -103,6 +107,33 @@ export function contaEPergunta(texto: string): { conta: string; pergunta: string
   // o que ela contou vem antes ou depois, nunca no meio da pergunta
   if (CONTA.test(fold(antes)) && !depois) return { conta: antes.replace(/^(?:oi|ola|olá|opa|bom dia|boa tarde|boa noite)[\s,!.]+/i, ""), pergunta };
   if (!antes && CONTA.test(fold(depois)) && /\?/.test(t.slice(ini, fim))) return { conta: depois, pergunta };
+  return null;
+}
+
+/** O começo da pergunta que vem depois do que ela contou: "…, quanto posso gastar?", "… posso gastar mais 50?", "… dá pra pedir uma pizza?" */
+const COMECA_PERGUNTA = /(?:^|[\s,.;!?])((?:(?:e|ai|entao|agora|sera que|sera q|vc acha que|voce acha que|me diz|me fala)[ ,]+)*(?:(?:quanto|quantos)(?: (?:e que|que))?(?: (?:eu|a gente))?(?: ainda| mais)*(?: me)? (?:posso|da|dá|sobra|sobrou|resta|restou|falta|fica|ficou|tenho|temos)\b|(?:eu )?(?:ainda )?(?:posso|consigo|da pra|da para|daria pra|daria para|cabe|vale a pena|devo) (?!ser\b)|como (?:fica|ficou|ta|esta|estou|to) (?:o |meu |minha |a )?(?:mes|livre|saldo|conta|situacao)|como (?:eu )?(?:faco|pago|vou)\b))/g;
+/** O que ela conta que já aconteceu, com o valor. */
+const FATO = /\b(?:gastei|gastamos|paguei|pagamos|comprei|compramos|abasteci|almocei|jantei|recebi|recebemos|ganhei|vendi|caiu|cairam|entrou|entraram|pingou|(?:me )?(?:pagaram|deram|devolveu|devolveram|mandou|mandaram|depositou|depositaram))\b/;
+/** "já gastei 500 esse mês": conta o que já foi, não um gasto novo. */
+const RESUMO_DO_MES = /\b(?:ja|total|ao todo|no total)\b.*\b(?:gastei|gastamos|paguei|recebi|ganhei)\b|\b(?:n?esse|n?este|no|do) mes\b|\b(?:n?essa|n?esta|na) semana\b|\bate (?:agora|hoje|aqui)\b|\b(?:mes|semana|ano) passad[oa]\b/;
+
+/**
+ * "caiu a comissão, 1.420, quanto posso gastar?", "gastei 90 na farmácia, posso pedir uma pizza de 45?": primeiro o que
+ * aconteceu, depois a pergunta. Antes a frase inteira virava uma compra, e o dinheiro não era anotado. `claro` diz se o
+ * começo dá para anotar com certeza.
+ */
+export function fatoEPergunta(texto: string, claro: (t: string) => boolean): { conta: string; pergunta: string } | null {
+  const t = (texto ?? "").trim().replace(/\s+/g, " ");
+  const f = fold(t);
+  if (t.length > 300 || f.length !== t.length || !FATO.test(f) || !/\d/.test(f)) return null;
+  for (const m of f.matchAll(COMECA_PERGUNTA)) {
+    const ini = (m.index ?? 0) + m[0].indexOf(m[1]);
+    const conta = t.slice(0, ini).replace(/[\s,.;!?]+(?:e|ai|entao|mas|agora)?[\s,.;!?]*$/i, "").replace(/^(?:oi|ola|olá|opa|bom dia|boa tarde|boa noite|meu banqueiro)[\s,!.]+/i, "").trim();
+    const pergunta = t.slice(ini).replace(/^(?:(?:e|ai|aí|entao|então|agora)[\s,]+)+/i, "").trim();
+    const fc = fold(conta);
+    if (conta.length < 6 || !/\d/.test(fc) || !FATO.test(fc) || RESUMO_DO_MES.test(fc) || FATO.test(fold(pergunta)) || /[?]/.test(conta)) continue;
+    return claro(conta) ? { conta, pergunta: /[?]$/.test(pergunta) ? pergunta : `${pergunta.replace(/[.!,]+$/, "")}?` } : null;
+  }
   return null;
 }
 

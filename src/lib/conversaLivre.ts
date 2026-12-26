@@ -103,6 +103,9 @@ export function contaUmaSituacao(texto: string): boolean {
 
 /** "posso comprar um ps5?", "dá pra trocar de celular agora?": quer comprar e não disse o preço. O nome da coisa, ou null. */
 export function compraSemPreco(texto: string): string | null {
+  // "posso comprar uma geladeira? a minha queimou": o que vem depois da pergunta é o motivo
+  const corte = /^[^?]{8,}\?\s*[^\d?]+$/.test(texto) ? texto.indexOf("?") : -1;
+  if (corte > 0) texto = texto.slice(0, corte);
   const f = fold(texto).replace(/\s+/g, " ").replace(/[?!.]+$/, "").trim();
   const m = f.match(/^(?:(?:oi|entao|e|banqueiro|me diz|sera que|sera q|vc acha que|voce acha que|acha que|sabe se)[ ,]+)*(?:eu )?(?:ja )?(?:posso|da pra|da para|daria pra|daria para|consigo|devo|compensa|vale a pena|quero|queria|to querendo|estou querendo|to pensando em|estou pensando em) (?:eu )?(?:comprar|compra|trocar de|trocar (?=o |a |meu |minha )|pegar|levar) (?=[a-z])(.{2,40}?)(?: (?:agora|hoje|esse mes|este mes|ja|logo|em \d{1,2}x|em \d{1,2} vezes|parcelad[oa]|a vista))*$/);
   if (!m) return null;
@@ -126,8 +129,15 @@ export function numeroQueNaoEDinheiro(texto: string): { resposta: string; escond
     return { resposta: "Entendi. Esse número não é dinheiro, então não anotei nada." };
   if (/^(?:eu )?(?:nasci|me casei|casei|me formei|formei|entrei|comecei|trabalho (?:la |aqui |nisso )?desde|moro (?:la |aqui )?desde)\b.{0,30}\b(?:19|20)\d{2}\b[.!]*$/.test(f) || /^(?:eu )?(?:tenho|fiz|faco|vou fazer) \d{1,3} anos\b/.test(f) || /^(?:eu )?(?:moro|fico|estou|to) (?:n[oa]|em) (?:.{0,20}\b)?(?:apto|ap|apartamento|bloco|casa|numero|lote|quadra|rua|avenida|andar)\b.{0,30}\d{1,5}[.!]*$/.test(f) || /^(?:apto|ap|apartamento|bloco|rua|avenida|quadra|lote)\b.{0,30}\d{1,5}[.!]*$/.test(f))
     return { resposta: "Entendi. Esse número não é dinheiro, então não anotei nada." };
+  // a nota da prova, o exame, o ônibus, a corrida: "minha nota foi 8,5", "minha glicose deu 110", "o ônibus é o 302"
+  if (NOTA_DE_PROVA.test(f) || (EXAME.test(f) && !/\b(?:remedio|consulta|medidor|fita|aparelho|laboratorio|farmacia|exame de)\b/.test(f)) || TRANSPORTE.test(f) || ESFORCO.test(f))
+    return { resposta: "Entendi. Esse número não é dinheiro, então não anotei nada." };
   return null;
 }
+const NOTA_DE_PROVA = /^(?:(?:oi|eu|ele|ela|hoje|ontem|olha|minha filha|meu filho|a [a-z]+|o [a-z]+)[ ,]+)*(?:(?:a |o )?(?:minha|meu|sua) (?:nota|media)(?: (?:n[ao]|d[aeo]|em) [a-z ]{3,25})? (?:foi|deu|ficou|e|eh|caiu|subiu)(?: (?:de|para|pra))? \d{1,3}(?:[.,]\d{1,2})?|(?:tirou|tirei|fez|fiz|passou com|passei com) (?:um |uma |uns )?\d{1,3}(?:[.,]\d{1,2})? (?:n[ao]|em|de) (?:media|nota|prova|teste|simulado|trabalho|redacao|matematica|portugues|historia|geografia|ciencias|ingles|quimica|fisica|biologia|escola|faculdade|enem|concurso|boletim)\b.*)[.!]*$/;
+const EXAME = /\b(?:glicose|glicemia|pressao|colesterol|triglicerid\w+|febre|temperatura|batimentos?|saturacao|imc|hemoglobina)\b[^\d]{0,20}\d{1,3}\b/;
+const TRANSPORTE = /^(?:(?:oi|eu|hoje|olha)[ ,]+)*(?:(?:peguei|pego|perdi|vou pegar|vou de|to n|estou n|esperando) ?(?:o|a)? ?(?:onibus|trem|metro|voo|linha|van) \d{2,4}[a-z]?|(?:(?:o|a|meu|minha) )?(?:voo|onibus|linha|trem|van|portao|poltrona|assento|plataforma|ramal|protocolo) (?:e|eh|numero|n) (?:(?:o|a|numero) )?\d{1,8}[a-z]?|(?:(?:o|a|meu|minha) )?(?:mesa|quarto|sala|vaga|ficha) (?:e|eh) (?:o|a|numero) \d{1,4})[.!]*$/;
+const ESFORCO = /^(?:(?:oi|eu|hoje|ontem|ja)[ ,]+)*(?:corri|andei|caminhei|pedalei|nadei|dei|fiz|emagreci|engordei|perdi|dormi|bebi) (?:uns |umas |quase )?\d[\d.,]*(?: mil)? ?(?:km|quilometros?|passos|metros|kg|quilos?|kilos?|horas|h|litros?|copos)\b.{0,25}$/;
 
 /** "divide 1.250 em 3", "1.250 dividido por 3": a conta, na hora. */
 export function contaDeDividir(texto: string): string | null {

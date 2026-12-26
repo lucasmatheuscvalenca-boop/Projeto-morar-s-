@@ -564,7 +564,7 @@ export interface Doc {
   /** "Quanto foi?": a resposta pode ser só o número */
   esperando?: import("./iniciativa").Esperando;
   /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */
-  ultimaCompra?: { em: string; preco: number; descricao: string; vezes: number | null; mensal?: true };
+  ultimaCompra?: { em: string } & import("./coordenadorPedido").CompraPerguntada;
   /** Como a pessoa quer ver esses meses: todos, um por um, ou só a média (sem escolha: todos). */
   mesesAntigos?: "todos" | "media";
   /** A pergunta "todos ou só a média?" que já saiu para quem não está no começo guiado (sai uma vez). */

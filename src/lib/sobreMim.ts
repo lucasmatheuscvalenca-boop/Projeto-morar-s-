@@ -59,9 +59,10 @@ export function lerSobreMim(texto: string): PedidoSobre | null {
 }
 
 /** Tira o que combina com o pedido. Null: não havia nada disso (a mensagem é outra coisa). */
-export function esquecer(d: { fontes?: FonteRenda[]; sobre?: string[] }, o: string | null): { fontes: FonteRenda[]; sobre: string[]; saiu: string[] } | null {
+export function esquecer(d: { fontes?: FonteRenda[]; sobre?: string[]; retornos?: { pergunta: string }[] }, o: string | null): { fontes: FonteRenda[]; sobre: string[]; saiu: string[]; tudo?: boolean } | null {
   const fontes = d.fontes ?? [], sobre = d.sobre ?? [];
-  if (o == null) return fontes.length || sobre.length ? { fontes: [], sobre: [], saiu: [...fontes.map((x) => x.nome), ...sobre] } : null;
+  // "esquece tudo": também o que ele ia perguntar depois
+  if (o == null) return fontes.length || sobre.length || d.retornos?.length ? { fontes: [], sobre: [], saiu: [...fontes.map((x) => x.nome), ...sobre, ...(d.retornos?.length ? ["o que eu ia te perguntar"] : [])], tudo: true } : null;
   const alvo = NOMES_DE_FONTE.find(([re]) => re.test(o))?.[1];
   const saiF = fontes.filter((x) => (alvo ? x.nome === alvo : false) || parecida(x.nome, o));
   const saiS = saiF.length ? [] : sobre.filter((x) => parecida(x, o));
@@ -69,7 +70,7 @@ export function esquecer(d: { fontes?: FonteRenda[]; sobre?: string[] }, o: stri
   return { fontes: fontes.filter((x) => !saiF.includes(x)), sobre: sobre.filter((x) => !saiS.includes(x)), saiu: [...saiF.map((x) => x.nome), ...saiS] };
 }
 
-type DocSobre = DadosDaRenda & { fontes?: FonteRenda[]; sobre?: string[]; settings: { diaFixo?: number | null } };
+type DocSobre = DadosDaRenda & { fontes?: FonteRenda[]; sobre?: string[]; retornos?: { data: string; pergunta: string }[]; settings: { diaFixo?: number | null } };
 
 export const COMO_CONTAR = "Me conte do seu jeito, por exemplo: *recebo 2.800 dia 5, comissão dia 20 que varia de 500 a 1.200 e reembolso de combustível dia 10*.";
 
@@ -82,7 +83,8 @@ export function textoSobreMim(d: DocSobre, fixos: { descricao: string; ganho: nu
   const partes = [
     linhas.length ? `*Como você recebe*\n${linhas.join("\n")}` : `Você ainda não me contou como recebe.\n${COMO_CONTAR}`,
     d.sobre?.length ? `*O que você me contou*\n${d.sobre.map((x) => `• ${x}`).join("\n")}` : "",
-    linhas.length || d.sobre?.length ? "Mudou alguma coisa? É só me dizer. Para tirar, mande *esquece* e o nome." : "",
+    d.retornos?.length ? `*O que eu vou te perguntar*\n${[...d.retornos].sort((a, b) => a.data.localeCompare(b.data)).slice(0, 5).map((x) => `• ${Number(x.data.slice(8, 10))}/${Number(x.data.slice(5, 7))}: ${x.pergunta}`).join("\n")}` : "",
+    linhas.length || d.sobre?.length || d.retornos?.length ? "Mudou alguma coisa? É só me dizer. Para tirar, mande *esquece* e o nome." : "",
   ];
   return partes.filter(Boolean).join("\n\n");
 }
@@ -92,6 +94,10 @@ export function respostaDasFontes(p: {
   fixas: { nome: string; valor: number; dia: number | null }[];
   variam: { fonte: FonteRenda; previsao: Parameters<typeof quantoVemCadaVez>[1] }[];
   acabaram: string[];
+  /** "não recebo mais X", e nada com esse nome estava guardado */
+  naoAchei?: string[];
+  /** o salário deste mês já caiu do jeito antigo: o novo vale a partir daqui ("janeiro") */
+  comecaEm?: string;
   semValor: FonteDita[];
   sobre: string[];
   jaFixa: { nome: string; valor: number }[];
@@ -115,6 +121,8 @@ export function respostaDasFontes(p: {
   ];
   const out: string[] = [];
   if (linhas.length) out.push(`Entendi. Você recebe assim:\n${linhas.join("\n")}`);
+  if (p.comecaEm) out.push(`O salário deste mês já caiu, então fica como está. O jeito novo começa em *${p.comecaEm}*.`);
+  if (p.naoAchei?.length) out.push(`Não achei ${p.naoAchei.map((x) => `*${x.toLowerCase()}*`).join(" nem ")} no que você me contou, então não mudei nada. Para ver o que eu tenho, mande *como eu recebo?*`);
   if (p.acabaram.length) out.push(`Combinado: não conto mais com ${p.acabaram.map((x) => `*${x.toLowerCase()}*`).join(" nem com ")}.`);
   for (const x of p.parou ?? []) out.push(x.tirou > 0.004 ? `Tirei ${money(x.tirou)} de ${p.mes ?? "deste mês"} e dos próximos meses. Se foi engano, mande *desfazer*.` : `O que já caiu continua anotado; daqui para a frente ele não entra mais. Se foi engano, mande *desfazer*.`);
   if (p.variam.length && !p.semFaixa) {
@@ -123,7 +131,7 @@ export function respostaDasFontes(p: {
     const v = Math.round(cada / 10) * 10 || Math.round(cada);
     out.push(`O que muda de valor só entra no seu livre quando cair. Aí é só mandar *recebi ${v.toLocaleString("pt-BR")} de ${ex.fonte.nome.toLowerCase()}*. Até lá, uso para te aconselhar e para ler seus extratos.`);
   }
-  if (p.semFaixa) out.push(`Quanto costuma vir de *${p.semFaixa.toLowerCase()}*? Pode responder só *500 a 1.200*.`);
+  if (p.semFaixa) out.push(`Quanto costuma vir de *${p.semFaixa.toLowerCase()}*? Pode responder só *500\u00a0a\u00a01.200*.`);
   for (const f of p.semValor) out.push(`Quanto entra de *${f.nome.toLowerCase()}* por mês? Mande, por exemplo: *${f.nome.toLowerCase()} 2.800${f.dias[0] ? ` dia ${f.dias[0]}` : ""}*.`);
   for (const f of p.jaFixa) out.push(`*${f.nome}* está nos seus ganhos como ${money(f.valor)} todo mês. Se preferir contar só quando cair, mande *apaga o ganho ${f.nome.toLowerCase()}*.`);
   if (p.sobre.length) out.push(linhas.length || p.acabaram.length ? "O resto que você contou também guardei." : `Guardei: ${p.sobre.join("; ")}. Vou levar isso em conta.`);

@@ -64,7 +64,7 @@ export const NOMES_DE_FONTE: [RegExp, string][] = [
   [/\b(?:bolsa)\b/, "Bolsa"],
   [/\b(?:rendimentos?|dividendos?)\b/, "Rendimentos"],
   [/\bseguro[- ]desemprego\b/, "Seguro-desemprego"],
-  [/\brecebo (?:o |um |uns |os )?alugue(?:l|is)\b|\balugue(?:l|is) de (?:duas|tres|dois|\d) (?:casas|apartamentos|aptos|kitnets|lojas|imoveis)\b|\baluguel que (?:eu )?recebo\b|\balugue(?:l|is) (?:da|do|de) (?:casa|apartamento|ape|imovel|imoveis|loja|kitnet)\b/, "Aluguel que recebo"],
+  [/\brecebo (?:o |um |uns |os )?alugue(?:l|is)\b|\balugue(?:l|is) q(?:ue)? (?:eu )?recebo\b|\balugue(?:l|is) de (?:duas|tres|dois|\d) (?:casas|apartamentos|aptos|kitnets|lojas|imoveis)\b|\baluguel que (?:eu )?recebo\b|\balugue(?:l|is) (?:da|do|de) (?:casa|apartamento|ape|imovel|imoveis|loja|kitnet)\b/, "Aluguel que recebo"],
   [/\bfree?la\w*\b|\bfrila\w*\b|\bbicos?\b/, "Freela"],
   [/\bvendas?\b/, "Vendas"],
   [/\b(?:corridas?|motorista de app\w*|uber|99)\b/, "Corridas"],
@@ -110,6 +110,37 @@ export function ehDaFonte(nome: string, f: { nome: string; tambem?: string[] }):
   const n = fold(nome).trim();
   return mesmaFonte(nome, f.nome) || (f.tambem ?? []).some((t) => { const x = fold(t).trim(); return x.length >= 3 && (n === x || (x.length >= 4 && ` ${n} `.includes(` ${x} `)) || (n.length >= 5 && ` ${x} `.includes(` ${n} `))); });
 }
+/**
+ * O nome curto que a pessoa usa para o que já está guardado: "reembolso" é o "Reembolso de combustível", se só houver um.
+ * Devolve o nome guardado, ou null.
+ */
+export function nomeGuardado(dito: string, guardados: string[]): string | null {
+  const certo = guardados.find((x) => mesmaFonte(x, dito));
+  if (certo) return certo;
+  const ps = fold(dito).split(/[^a-z0-9]+/).filter((p) => p.length >= 4 && !/^(?:meus?|minhas?|esse|essa|agora|para|pelo|pela|valor|dinheiro)$/.test(p)).map((p) => p.slice(0, 6));
+  if (!ps.length) return null;
+  const tem = [...new Set(guardados)].filter((g) => { const gs = fold(g).split(/[^a-z0-9]+/).map((p) => p.slice(0, 6)); return ps.every((p) => gs.includes(p)); });
+  return tem.length === 1 ? tem[0] : null;
+}
+
+export interface MudancaDeRenda { nome: string; dia?: number; de?: number; ate?: number }
+/** "o reembolso agora é 500", "meu benefício mudou pro dia 10": o que mudou num dinheiro que ela já contou. */
+export function lerMudancaDeRenda(texto: string, guardados: string[]): MudancaDeRenda | null {
+  const f = fold(texto ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+  if (f.length > 90 || /\?|\n/.test(f) || !guardados.length) return null;
+  const m = f.match(/^(?:(?:o|a|os|as|meu|minha|meus|minhas|agora) )*([a-z][a-z -]{2,38}?)(?: que (?:eu )?recebo)?,? (?:(?:agora|mudou|passou|aumentou|subiu|baixou|diminuiu|caiu|foi)\b[ ,]*)+(?:(?:agora|e|eh|vai|ser|sera|vem|cai|vir|cair|a|de|pra|pro|para|o|no|todo|em|uns|umas|cerca|entre|r\$)\b[ ,]*|r\$ ?)*((?:dia )?\d.*)$/);
+  if (!m) return null;
+  const nome = nomeGuardado(m[1], guardados);
+  if (!nome) return null;
+  const dia = m[2].match(/^dia (\d{1,2})$/);
+  if (dia) return Number(dia[1]) >= 1 && Number(dia[1]) <= 31 ? { nome, dia: Number(dia[1]) } : null;
+  const v = m[2].match(new RegExp(String.raw`^${N}(?:\s*reais)?(?:\s*(?:a|ate|e)\s*${N}(?:\s*reais)?)?(?: (?:por|todo|ao) mes)?$`));
+  if (!v || /\bfoi\b/.test(f)) return null;
+  const a = valorDe(v[1], v[2] ?? (v[4] && Number(v[1].replace(",", ".")) < 100 ? v[4] : undefined)), b = v[3] ? valorDe(v[3], v[4]) : null;
+  if (a == null || a < 10) return null;
+  return { nome, de: Math.min(a, b ?? a), ate: Math.max(a, b ?? a) };
+}
+
 export const acharFonte = <T extends { nome: string; tambem?: string[] }>(fontes: T[] | undefined, nome: string): T | undefined => (fontes ?? []).find((f) => ehDaFonte(nome, f));
 
 // ───────── a frase ─────────
@@ -212,8 +243,8 @@ const POR_SERVICO = /\d[\d.,]* (?:reais |conto )?(?:por|cada|ao|a) (?:dia|corrid
 function porServico(f: string): FonteDita | null {
   const NOMES: Record<string, string> = { plantao: "Plantão", plantoes: "Plantão", diaria: "Diárias", diarias: "Diárias", faxina: "Faxinas", faxinas: "Faxinas", aula: "Aulas", aulas: "Aulas", corrida: "Corridas", corridas: "Corridas", entrega: "Entregas", entregas: "Entregas" };
   const coisa = f.match(new RegExp(String.raw`\b(${Object.keys(NOMES).join("|")})\b`));
-  if (!coisa || !/\b(?:recebo|ganho|tiro|me pagam?|pagam|sao|cobro)\b/.test(f)) return null;
-  const n = f.match(/\b(?:faco|dou|pego|trabalho|tenho|sao)\s+(?:(?:uns|umas|em media|mais ou menos|cerca de|quase)\s+)*(\d{1,2})\s*(?:[a-z]+\s+)?(?:por|no|ao|todo|cada)\s+(mes|semana)\b/);
+  if (!coisa || !/\b(?:recebo|ganho|tiro|me pagam?|pagam|sao|cobro)\b|\b(?:faco|dou|pego)\b.*\d.*\d.*\bcada\b/.test(f)) return null;
+  const n = f.match(/\b(?:faco|dou|pego|trabalho|tenho|sao)\s+(?:(?:uns|umas|em media|mais ou menos|cerca de|quase)\s+)*(\d{1,2})\s*(?:[a-z]+\s+)?(?:por|no|ao|todo|cada)\s+(mes|semana)\b/) ?? f.match(/\b(\d{1,2})\s+(?:por|na|no|ao)\s+(mes|semana)\b/);
   if (!n) return null;
   const vs = [...f.replace(n[0], " ").matchAll(new RegExp(N, "g"))].map((m) => valorDe(m[1], m[2])).filter((v): v is number => v != null && v >= 10);
   if (vs.length !== 1) return null;
@@ -224,24 +255,57 @@ function porServico(f: string): FonteDita | null {
 function porSemana(f: string): FonteDita | null {
   const m = f.match(/\b(?:por|toda|cada|na|a) (semana|quinzena)\b|\b(semanal|quinzenal)(?:mente)?\b/);
   if (!m || f.split(" ").length > 12 || !/\b(?:recebo|ganho|tiro|faturo|faco|me pagam?|cai|entra|vendo)\b/.test(f) || /\b(?:gasto|pago|guardo|quero|posso)\b|\?/.test(f)) return null;
-  if (diasDe(f).length || mesesDe(f).length || SEMANA.some(([re]) => re.test(f))) return null;
+  const cai = SEMANA.filter(([re]) => re.test(f));
+  if (diasDe(f).length || mesesDe(f).length || cai.length > 1) return null;
   const vs = valoresDe(f), quinzena = /quinzena/.test(m[0]);
+  if (cai.length && quinzena) return null;
   if (!vs.length || vs.length > 2 || (vs.length === 2 && !/\d(?: mil)? (?:a|ate|e|ou) (?:r\$ ?)?\d/.test(f))) return null;
   const nome = NOMES_DE_FONTE.find(([re, n]) => n !== "Salário" && re.test(f))?.[1] ?? (quinzena ? "Pagamento da quinzena" : "Pagamento da semana");
+  // "uns 450 por semana, toda sexta cai": o valor é de cada sexta
+  if (cai.length) return { nome, dias: [], semana: cai[0][1], de: Math.min(...vs), ate: Math.max(...vs), fixo: false };
   const vezes = quinzena ? 2 : 4;
   return { nome, dias: [], de: r2(Math.min(...vs) * vezes), ate: r2(Math.max(...vs) * vezes), fixo: false };
 }
+export interface PartesDoSalario {
+  /** uma ou duas partes (a que falta tem o dia vazio) */
+  partes: { pct: number; dia: number | null }[];
+  total: number | null;
+}
+/** "recebo 60% dia 5 e 40% dia 20", "o vale é dia 20, 40% do salário", "metade dia 5, metade dia 20". Null: fala de outra coisa. */
+export function lerPartes(texto: string): PartesDoSalario | null {
+  const f = fold(texto ?? "").replace(/\s+/g, " ").trim().replace(/ ?por cento\b/g, "%").replace(/\bmetade\b/g, "50%");
+  if (f.length > 160 || /\?/.test(f) || !/\d ?%/.test(f)) return null;
+  if (!/\b(?:recebo|ganho|salario|vale|adiantamento|me pagam?|pagam|cai|caem|empresa)\b/.test(f)) return null;
+  if (/\b(?:comiss\w+|vendas?|juros|descont\w*|aument\w*|reajust\w*|guard\w*|invest\w*|poup\w*|gast\w*|imposto|inss|recebi|caiu|quero|posso|cartao|loja)\b/.test(f)) return null;
+  // na ordem em que aparecem: P é a porcentagem, D é o dia
+  const marcas = [...f.matchAll(/\b(\d{1,2}) ?%|\bdia (\d{1,2})\b/g)].map((m) => (m[1] ? { p: Number(m[1]) } : { d: Number(m[2]) }));
+  const ordem = marcas.map((x) => ("p" in x ? "P" : "D")).join("");
+  const ps = marcas.flatMap((x) => ("p" in x ? [x.p!] : [])), ds = marcas.flatMap((x) => ("d" in x ? [x.d!] : []));
+  if (ds.some((x) => x < 1 || x > 31) || ps.some((x) => x < 5 || x > 95) || new Set(ds).size !== ds.length) return null;
+  const partes = ordem === "PDPD" || ordem === "DPDP" ? [{ pct: ps[0], dia: ds[0] }, { pct: ps[1], dia: ds[1] }]
+    : ordem === "PDD" || ordem === "DPD" ? [{ pct: ps[0], dia: ds[0] }, { pct: 100 - ps[0], dia: ds[1] }]
+    : ordem === "PD" || ordem === "DP" ? [{ pct: ps[0], dia: ds[0] }, { pct: 100 - ps[0], dia: null }] : null;
+  if (!partes || partes[0].pct + partes[1].pct !== 100) return null;
+  const resto = f.replace(/\b\d{1,2} ?%/g, " ");
+  // "adiantamento de 1.120 dia 20, 40% do salário": o valor é o da parte, não o total
+  if (new RegExp(String.raw`${N}(?:\s*reais)?,?\s+(?:no |todo |cai |vem )*dia \d`).test(f)) return null;
+  const vs = valoresDe(resto);
+  return vs.length > 1 ? null : { partes: [...partes].sort((a, b) => (a.dia ?? 99) - (b.dia ?? 99)), total: vs[0] ?? null };
+}
+/** A frase inteira, para o botão e para completar com o que faltava. */
+export const fraseDasPartes = (partes: { pct: number; dia: number | string | null }[], total: string): string =>
+  `recebo ${partes.map((x) => `${x.pct}% dia ${x.dia}`).join(" e ")}, total ${total}`;
+
 /** "2.800 em duas vezes, dia 5 e 20", "40% dia 20 e 60% dia 5, total 2.800": o salário inteiro, partido nos dois dias. */
 function emDuasPartes(f: string): FonteDita[] | null {
   if (!/\b(?:recebo|ganho|salario|me pagam?|pagam)\b/.test(f) || /\?/.test(f) || NOMES_DE_FONTE.some(([re, n]) => n !== "Salário" && re.test(f))) return null;
-  const pct = f.match(/(\d{1,2}) ?% (?:(?:cai|vem|entra|no|todo) )*dia (\d{1,2})\b.{0,20}?\b(\d{1,2}) ?% (?:(?:cai|vem|entra|no|todo) )*dia (\d{1,2})\b/);
+  const pct = lerPartes(f);
   const vs = valoresDe(f.replace(/\d{1,2} ?%/g, " "));
   if (vs.length !== 1) return null;
   const parte = (dia: number, v: number): FonteDita => ({ nome: "Salário", dias: [dia], de: r2(v), ate: r2(v), fixo: true });
   if (pct) {
-    const [p1, d1, p2, d2] = pct.slice(1).map(Number);
-    if (p1 + p2 !== 100 || d1 === d2) return null;
-    return [parte(d1, vs[0] * p1 / 100), { ...parte(d2, vs[0] * p2 / 100), nome: `Salário (dia ${d2})` }].sort((a, b) => a.dias[0] - b.dias[0]).map((x, i) => ({ ...x, nome: i ? `Salário (dia ${x.dias[0]})` : "Salário" }));
+    if (pct.total == null || pct.partes.some((x) => x.dia == null)) return null;
+    return pct.partes.map((x, i) => ({ ...parte(x.dia!, (pct.total! * x.pct) / 100), nome: i ? `Salário (dia ${x.dia})` : "Salário" }));
   }
   const dias = diasDe(f);
   if (dias.length !== 2 || !/\b(?:em (?:duas|2) (?:vezes|partes|parcelas)|em dois pagamentos|dividido em (?:dois|duas|2)|metade .*\bmetade)\b/.test(f)) return null;
@@ -256,19 +320,33 @@ export function fixoEmDias(f: FonteDita): FonteDita[] {
   const { semNome: _s, ...x } = f;
   return [...f.dias].sort((a, b) => a - b).map((dia, i) => ({ ...x, nome: i ? `${f.nome} (dia ${dia})` : f.nome, dias: [dia], fixo: true }));
 }
+/** "todo dia 20", "todo mês": sem mês nenhum de fora. */
+const TODO_MES = /\btodo (?:santo )?(?:dia \d{1,2}|mes)\b|\btodos os meses\b/;
 /** Nomes que costumam ter um valor só. */
 const FIXO_PELO_NOME = /^(?:Salário|Aposentadoria|Pensão|Pró-labore|Bolsa|VR|VA|Vale|Adiantamento|Aluguel|Seguro)/;
 const GENTE = "marido|esposa|esposo|mulher|namorad[oa]|noiv[oa]|pais|pai|mae|irmaos|irmao|irma|filh[oa]|avo|tia|tio|ex|patrao|patroa";
 /** Onde começa outra fonte depois de um "e", "mais", "além de" ou "também". */
 const ABRE_OUTRA = new RegExp(
-  String.raw`\b(?:e|mais|alem d[aoe]s?|tambem)\s+(?=(?:tambem\s+|tenho\s+|recebo\s+|faco\s+|tiro\s+|(?:a|o|as|os|um|uma|minha|meu|minhas|meus|de|do|da)\s+)*(?:decimo|13|participac|plr|ppr|reembols|ajuda de custo|combustivel|gasolina|vale|comiss|bonus|bonific|premi|horas? extra|plant|gorjeta|diaria|pro ?labore|aposentad|pensao|bolsa|rendiment|dividend|free?la|frila|bico|venda|corrida|salario|adiantamento|aluguel|seguro|fixo|vr\b|va\b|(?:${GENTE})\b|dia\s+\d+\s+(?:cai|recebo|entra|vem|as?|os?)\b|(?:r\$ ?)?(?:\d{1,3}(?:\.\d{3})+|\d{3,}|\d+(?:[.,]\d)? mil)\b)|eu\s)`,
+  String.raw`\b(?:e|mais|alem d[aoe]s?|tambem)\s+(?=(?:tambem\s+|ainda\s+|tenho\s+|recebo\s+|faco\s+|tiro\s+|(?:a|o|as|os|um|uma|minha|meu|minhas|meus|de|do|da)\s+)*(?:decimo|13|participac|plr|ppr|reembols|ajuda de custo|combustivel|gasolina|vale|comiss|bonus|bonific|premi|horas? extra|plant|gorjeta|diaria|pro ?labore|aposentad|pensao|bolsa|rendiment|dividend|free?la|frila|bico|venda|corrida|salario|adiantamento|aluguel|seguro|fixo|vr\b|va\b|(?:${GENTE})\b|dia\s+\d+\s+(?:cai|recebo|entra|vem|as?|os?)\b|(?:r\$ ?)?(?:\d{1,3}(?:\.\d{3})+|\d{3,}|\d+(?:[.,]\d)? mil)\b)|eu\s)`,
   "g",
 );
+
+/** "trabalho com vendas", "sou motorista de app", "sou da área comercial": o que a pessoa faz, e não um dinheiro que entra. */
+const PROFISSAO = /\b(?:eu )?(?:(?:trabalho|atuo|trampo)(?: ha \w+ (?:anos?|meses))? (?:com|como|n[oa]s?|num|numa|em|de|pra|pro|para)|sou(?! (?:pag[oa]|aposentad[oa]|pensionista|bolsista)\b)|estou n[oa]|to n[oa])\b[^,.;|\n\d]*?(?:\s*[,.;]\s*(?:e |mas )?|\s+(?:e|mas|onde|ganhando|recebendo)\s+(?=[a-z])|$)/g;
+/** A profissão só dá nome ao dinheiro de quem vive dela e não disse outra coisa: "sou motorista de uber e tiro de 2 a 3 mil". */
+function semProfissao(f: string): string {
+  const resto = f.replace(PROFISSAO, " ").replace(/\s+/g, " ").trim();
+  if (resto === f || !resto) return f;
+  return NOMES_DE_FONTE.some(([re]) => re.test(resto)) || !VARIA.test(resto) ? resto : f;
+}
+/** "por semana", "toda quinzena", "trimestral", sem dizer o dia nem o mês: aqui não dá para saber quando cai. */
+const DE_QUANDO_EM_QUANDO = /\b(?:por|cada|toda|na) (?:semana|quinzena)\b|\b(?:semanal|quinzenal)(?:mente)?\b/;
+const POR_PERIODO = /\b(?:bimestral|trimestral|quadrimestral|semestral|anual)(?:mente)?\b|\b(?:por|cada|todo) (?:bimestre|trimestre|semestre|ano)\b|\ba cada (?:\d|dois|duas|tres|quatro|seis) (?:meses|semanas)\b/;
 
 function lerAsFontes(texto: string): Leitura | null {
   const orig = (texto ?? "").trim();
   if (orig.length < 12 || orig.length > 900) return null;
-  const tudo = fold(orig).replace(/\s+/g, " ")
+  const tudo = semProfissao(fold(orig).replace(/\s+/g, " "))
     // "cai dia 15 e não mais dia 20", "em vez do dia 20": o dia que deixou de valer sai da conta
     // "recebo 13 em duas vezes", "o 13 cai em novembro": é o 13º, não um valor de R$ 13
     .replace(/\b13(?= (?:em (?:duas|2|uma|1) (?:vez|parte|parcela)|salario\b|(?:cai |vem |entra )?(?:em |no fim d))|$)/g, "13º salario")
@@ -287,6 +365,8 @@ function lerAsFontes(texto: string): Leitura | null {
   if (servico) return { fontes: [servico], sobrou: false, completo: true };
   const partes = emDuasPartes(tudo);
   if (partes) return { fontes: partes, sobrou: false, completo: true };
+  // "o vale é 40% dia 20", sem o total: quem recebe a mensagem pergunta (lerPartes)
+  if (lerPartes(tudo)) return null;
   const daSemana = porSemana(tudo);
   if (daSemana) return { fontes: [daSemana], sobrou: false, completo: true };
   if (POR_SERVICO.test(tudo)) return null;
@@ -316,7 +396,10 @@ function lerAsFontes(texto: string): Leitura | null {
     const dias = diasDe(p);
     const meses = mesesDe(p);
     const vs = valoresDe(p);
+    // "participação trimestral": em que meses? "ganho por semana": em que dia? Quem lê melhor pergunta
+    if (!meses.length && POR_PERIODO.test(p)) sobrou = true;
     const semana = /\b(?:toda|todas as|todo|cada|por semana|as) ?/.test(p) ? SEMANA.find(([re]) => re.test(p))?.[1] : undefined;
+    if (semana == null && !dias.length && !vs.length && DE_QUANDO_EM_QUANDO.test(p)) sobrou = true;
     const varia = VARIA.test(p);
     const quem = quemPaga(p, orig);
     // "minha esposa recebe 2.200 dia 5": é o dinheiro de outra pessoa, não o que entra para ela
@@ -361,7 +444,7 @@ function lerAsFontes(texto: string): Leitura | null {
     const ja = out.find((x) => x.nome === nome);
     const fixoPeloNome = FIXO_PELO_NOME.test(nome) || nome === quem;
     const nova: FonteDita = {
-      nome, dias, ...(semNome ? { semNome: true as const } : {}), ...(semana != null ? { semana } : {}), ...(meses.length ? { meses } : {}),
+      nome, dias, ...(semNome ? { semNome: true as const } : {}), ...(semana != null ? { semana } : {}), ...(meses.length || TODO_MES.test(p) ? { meses } : {}),
       ...(vs.length ? { de: Math.min(...vs), ate: Math.max(...vs) } : {}),
       fixo: !varia && !meses.length && (vs.length === 1 || (!vs.length && fixoPeloNome)) && semana == null && (fixoPeloNome || !out.length || /\bfix[oa]\b/.test(p)) && dias.length <= 1,
     };
@@ -445,7 +528,8 @@ export function juntarFontes(atuais: FonteRenda[] | undefined, ditas: FonteDita[
       nome: cortar(ja?.nome ?? dita.nome, 40),
       dias: dita.dias.length ? dita.dias : ja?.dias ?? [],
       ...(dita.semana ?? ja?.semana) != null ? { semana: dita.semana ?? ja?.semana } : {},
-      ...((dita.meses?.length ? dita.meses : ja?.meses) ? { meses: dita.meses?.length ? dita.meses : ja?.meses } : {}),
+      // meses vazio é "todo mês", dito agora: vale mais que os meses contados antes
+      ...((dita.meses ?? ja?.meses)?.length ? { meses: dita.meses ?? ja?.meses } : {}),
       ...((dita.de ?? ja?.de) != null ? { de: dita.de ?? ja?.de, ate: dita.de != null ? dita.ate ?? dita.de : ja?.ate } : {}),
       ...(ja?.pula?.length ? { pula: ja.pula } : {}),
       ...(dita.tambem?.length || ja?.tambem?.length ? { tambem: [...new Set([...(ja?.tambem ?? []), ...(dita.tambem ?? [])])].slice(-5) } : {}),

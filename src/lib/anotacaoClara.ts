@@ -33,7 +33,7 @@ export function valoresDaFrase(texto: string): number[] {
     .replace(/\bdias? \d{1,2}(?:o|º)?(?:(?:,| e| ou| a) \d{1,2}(?![\d.,]*\d))*\b/g, " ")
     .replace(/\b(?:as|das|ate as) \d{1,2}(?:h\w*|:\d{2})?\b|\b\d{1,2}(?:h\d{0,2}|:\d{2})\b/g, " ")
     .replace(/\bparcel\w+ em \d{1,2}\b|\bn[oa] 99\b/g, " ")
-    .replace(/\b13 ?(?:o|º|°)?(?= salario| em |$)|\bdecimo terceiro\b/g, " ")
+    .replace(/\b13 ?(?:o|º|°)?(?= salario| em |$)|(?<=\b(?:do|de|o|meu|no) )13 ?(?:o|º|°)?(?=\s*(?:$|[,;?!]|\.(?!\d)|dia\b|de \d|foi\b|e\b|que\b|caiu\b|veio\b|entrou\b))|\bdecimo terceiro\b/g, " ")
     .replace(/\d+(?:[.,]\d+)? ?(?:%|por cento)/g, " ")
     .replace(/\b(?:em |de |ate )?\d{1,3} ?(?:x|vezes|parcelas|prestacoes|meses|anos|pessoas|clientes|corridas|entregas|plantoes|diarias|dias|semanas|kg|kilos?|quilos?|litros?|gb|km|polegadas|un|unidades)\b(?: de)?/g, " ");
   const out: number[] = [];

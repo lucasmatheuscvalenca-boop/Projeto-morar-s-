@@ -122,7 +122,7 @@ dialog.folha.conversa .enviar { background: var(--accent); color: #FFFFFF; }
 .cc-cons-pq { display: grid; gap: 6px; margin-top: 10px; }
 .cc-cons-pq p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .cc-cons-pq p:first-child { color: var(--text); }
-.cc-cons-aviso { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sep); font-size: 12px; color: var(--muted); }
+.cc-cons-aviso { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sep); font-size: 12px; color: var(--muted); text-wrap: balance; }
 /* o coordenador do mês: o tom (verde, verde-água, amarelo), a ordem das dívidas e a barra da reserva */
 .cc-coord.acento { border-left-color: var(--accent); }
 .cc-coord.atencao { border-left-color: var(--warn, #E8A200); }

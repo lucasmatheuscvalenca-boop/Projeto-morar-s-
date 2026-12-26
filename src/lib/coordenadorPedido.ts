@@ -1,6 +1,7 @@
 // Lê as perguntas do coordenador do mês na conversa (app e WhatsApp), sem o Claude: meta com prazo, sair das
 // dívidas, dinheiro extra, reserva, "posso comprar?", e as dívidas que a pessoa conta ("empréstimo 4.000 a 3% ao
 // mês") ou quita. Sem nada de servidor; testado em tests/coordenador.test.ts.
+import { nomeDaCompra } from "./frasesDoDia";
 import { addMonths, monthKeyOf } from "./dates";
 import { lerPerguntaConsultor } from "./consultorPedido";
 import { parseValor } from "./money";
@@ -240,7 +241,7 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   const dois = tem || porMesDito(f) ? null : duasCompras(orig, f);
   if (!dois && naoECompra(f)) return null;
   const p = lerPerguntaConsultor(orig);
-  const descricao = quebrou ? capitalize(doOriginal(orig, quebrou[1])) : p.descricao.replace(/^(?:vi|achei|tem|vendo)\s+(?=\S)/i, "").replace(/^./, (x) => x.toUpperCase());
+  const descricao = quebrou ? capitalize(doOriginal(orig, quebrou[1])) : nomeDaCompra(p.descricao.replace(/^(?:vi|achei|tem|vendo)\s+(?=\S)/i, "").replace(/^./, (x) => x.toUpperCase()), orig);
   const mes = porMesDito(f);
   // "um presente de 150 hoje e um tênis de 300": são duas compras, e a conta é da soma
   const preco = dois?.preco ?? mes?.valor ?? p.preco;
@@ -285,18 +286,27 @@ function duasCompras(orig: string, f: string): { preco: number; descricao: strin
  * A continuação da última compra perguntada: "e em 10x?", "e se for 3.000?", "e à vista?". Sem a última, só diz se a
  * frase tem esse jeito (para não abrir os dados da pessoa à toa).
  */
+export interface CompraPerguntada { preco: number; descricao: string; vezes: number | null; mensal?: true; jaTem?: number; custa?: number; oferta?: { n: number; parcela: number } }
 export function continuaCompra(texto: string): boolean;
-export function continuaCompra(texto: string, ultima: { preco: number; descricao: string; vezes: number | null; mensal?: true }): PedidoCoord | null;
-export function continuaCompra(texto: string, ultima?: { preco: number; descricao: string; vezes: number | null; mensal?: true }): PedidoCoord | null | boolean {
+export function continuaCompra(texto: string, ultima: CompraPerguntada): PedidoCoord | null;
+export function continuaCompra(texto: string, ultima?: CompraPerguntada): PedidoCoord | null | boolean {
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[?!.]+$/, "");
   const nao = ultima ? null : false;
   if (!f || f.length > 60) return nao;
-  const base = { tipo: "comprar" as const, preco: ultima?.preco ?? 0, descricao: ultima?.descricao ?? "", vezes: ultima?.vezes ?? null };
+  const base = { tipo: "comprar" as const, preco: ultima?.preco ?? 0, descricao: ultima?.descricao ?? "", vezes: ultima?.vezes ?? null, ...(ultima?.jaTem ? { jaTem: ultima.jaTem } : {}) };
+  // "tenho 1.000 guardado", "dou 10 mil de entrada", logo depois do conselho: a mesma conta, com o que ela já tem
+  const tem = f.match(new RegExp(String.raw`^(?:(?:e|mas|e ai|ah|sendo que|so que)\s+)?(?:se\s+)?(?:(?:eu|a gente)\s+)?(?:ja\s+)?(?:(?:tenho|juntei|guardei|to com|estou com|dou|der|dando|posso dar|consigo dar|vou dar|daria|com)\s+)(?:uma\s+entrada\s+de\s+)?(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}(?:\s*reais)?(\s+(?:de|na|no|como|pra|para)\s+(?:dar\s+de\s+)?(?:entrada|poupanca|reserva|caixinha|cofrinho|isso|conta)|\s+(?:guardad|juntad|separad|sobrand)\w*(?:\s+(?:n[ao]|pra|para)\s+\w+)?)?$`));
+  if (tem && (tem[3] || /entrada/.test(f))) {
+    const valor = valorDe(tem[1], tem[2]);
+    if (!valor || valor < 20) return nao;
+    return ultima ? (valor < ultima.preco && !ultima.mensal ? { ...base, jaTem: valor } : null) : true;
+  }
   const inicio = String.raw`^(?:(?:e|mas|e ai|ta)\s+)?(?:(?:se|e se)\s+)?(?:eu\s+)?(?:(?:for|fosse|fizer|fizesse|parcelar|parcelasse|dividir|dividisse|pagar|pagasse|comprar|comprasse|pegar|achar|sair|custar)\s+)?`;
   const v = f.match(new RegExp(inicio + String.raw`em\s+(?:ate\s+)?(\d{1,2})\s*(?:x|vezes)(?:\s+sem juros)?$`));
   if (v) {
     const n = Number(v[1]);
-    return n >= 1 && n <= 24 ? (ultima ? { ...base, vezes: n > 1 ? n : null } : true) : nao;
+    // "e em 10x?": se a loja já deu a parcela em 10x, é a dela
+    return n >= 1 && n <= 24 ? (ultima ? { ...base, vezes: n > 1 ? n : null, ...(ultima.oferta?.n === n ? { oferta: ultima.oferta } : {}) } : true) : nao;
   }
   // "e parcelado?", "e se eu parcelar?": a mesma compra, em vezes
   if (/^(?:e|mas|se)\b/.test(f) && new RegExp(inicio + String.raw`(?:parcelad[oa]|parcelar|no cartao|em vezes)$`).test(f)) return ultima ? { ...base, vezes: ultima.vezes ?? 10 } : true;

@@ -35,7 +35,7 @@ export default async function Privacidade() {
         <ul>
           <li><b>Meta (WhatsApp e Instagram):</b> entrega as mensagens.</li>
           <li><b>Google:</b> confirma quem é você, só se você escolher entrar com o Google.</li>
-          <li><b>Anthropic (Claude):</b> lê o texto da mensagem, a foto ou o extrato para entender o que anotar. Para responder às suas perguntas, recebe junto o resumo do seu mês e as últimas mensagens da conversa.</li>
+          <li><b>Anthropic (Claude):</b> lê o texto da mensagem, a foto ou o extrato para entender o que anotar. Para responder às suas perguntas, recebe junto o resumo do seu mês (o que entra, as contas, os últimos gastos, as metas e as dívidas que você anotou), o que você contou sobre como recebe e sobre você, e as últimas mensagens da conversa. Para ver o que está guardado, mande <i>o que você sabe de mim?</i>; para apagar, <i>esquece tudo que você sabe de mim</i>.</li>
           <li><b>Serviço de transcrição (Groq ou OpenAI):</b> transforma o áudio em texto.</li>
           <li><b>Vercel e Upstash:</b> hospedagem e banco de dados.</li>
         </ul>

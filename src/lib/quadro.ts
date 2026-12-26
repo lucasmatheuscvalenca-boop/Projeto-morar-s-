@@ -122,6 +122,25 @@ export function valorInventado(v: number, sabe: { quadro: string; mensagem: stri
   return !pcts.some((p) => [...ditos, ...quadro].some((a) => Math.abs((a * p) / 100 - v) < 0.02 || Math.abs(a * (1 - p / 100) - v) < 0.02 || Math.abs(a * (1 + p / 100) - v) < 0.02));
 }
 
+/** O que a resposta chama de "livre" e de "guardado" é mesmo o livre e o guardado do quadro (ou o que sobra depois do valor dito). */
+function lugarCerto(t: string, sabe: { quadro: string; mensagem: string; conversa?: string }, ditos: number[]): boolean {
+  const f = fold(t).replace(/\*/g, "");
+  const R = "r\\$\\s*(\\d[\\d.]*(?:,\\d{1,2})?)(\\s*mil\\b)?";
+  const linha = (re: RegExp) => [...sabe.quadro.matchAll(re)].flatMap((m) => [...dinheiroDe(m[0], true)]);
+  const confere = (res: string[], certos: number[]) => {
+    if (!certos.length) return true;
+    const outros = [...ditos, ...dinheiroDe(sabe.conversa ?? "", true)];
+    for (const re of res) for (const m of f.matchAll(new RegExp(re, "g"))) {
+      const v = valor(m[1].replace(/\.$/, "")) * (m[2] ? 1000 : 1);
+      const perto = (x: number) => Math.abs(x - v) < 0.011 || (Number.isInteger(v) && Math.abs(x - v) < Math.max(1, Math.abs(x) * 0.03));
+      if (!certos.some((x) => perto(x) || outros.some((d) => perto(d) || perto(x - d) || perto(x + d)))) return false;
+    }
+    return true;
+  };
+  return confere([`\\blivre(?: (?:do|no|deste|desse|ate o fim do) mes| de [a-z]+)?(?: (?:e|esta|fica|hoje|agora|agora e|hoje e|esta em|ficou em|ainda e))?(?: de| em|:)? ${R}`, `${R} (?:de |do )?livres?\\b`], linha(/Livre até[^\n]*|a conta só aguenta[^\n]*|deve sobrar:[^\n]*/g))
+    && confere([`${R} (?:ja )?guardad[oa]s?\\b`, `\\bguardad[oa]s?(?: hoje| agora)?(?: e| sao)?(?: de|:)? ${R}`, `\\b(?:sua )?reserva (?:e|esta|tem)(?: de| em)? ${R}`], linha(/Guardado: R\$[^\n]*|Metas:[^\n]*|guardad[oa]s?[^\n]*/gi));
+}
+
 /**
  * A resposta escrita na hora só vale se cada valor em dinheiro dela existe no quadro, na mensagem ou na conversa (ou é a
  * conta simples entre um número da mensagem e outro), se as datas e porcentagens também existem, se não fala de quem lê por
@@ -162,6 +181,8 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
     const v = valor((m[1] ?? m[3] ?? m[5]).replace(/\.$/, "")) * (m[2] || m[4] || m[5] ? 1000 : 1);
     if (v > 0 && !existe(v, /\b(?:uns|umas|cerca de|quase|perto de|mais ou menos|por volta de|aproximadamente)\s*\*?$/i.test(t.slice(0, m.index)))) return null;
   }
+  // o valor existe, mas está no lugar certo? "seu livre é de R$ 2.800,00" não pode ser o salário; "você tem R$ 180,00 guardados" não pode ser a luz
+  if (!lugarCerto(t, sabe, ditos)) return null;
   // porcentagem: a que foi dita, ou a parte que um valor da mensagem é de outro
   for (const m of t.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|por cento)/g)) {
     uma(m);

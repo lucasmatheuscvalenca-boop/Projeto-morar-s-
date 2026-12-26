@@ -29,6 +29,10 @@ interface Tema {
 
 const TEMAS: Tema[] = [
   {
+    chaves: /^(?:como )?(?:(?:eu )?(?:faco|faz|fazer) )?(?:(?:pra|para) )?(?:eu )?pag(?:ar|o)(?: (?:isso|(?:a |o |minha |meu )?(?:fatura|cartao)(?: d[eo] (?:cartao|credito))?))?$/,
+    texto: "Você paga a *fatura* no app do seu banco, no dia do vencimento: eu não mexo no seu dinheiro. No dia, eu te aviso. Depois de pagar, mande *paguei a fatura* e eu dou baixa aqui.",
+  },
+  {
     chaves: /\b(livre|por dia|quanto posso gastar|numero verde|numero grande)\b/,
     texto: "O *livre* é o que dá para gastar no mês sem mexer no guardado: o que entra, menos as contas (fixas, parcelas, faturas e avulsas), menos a parte de guardar (se você escolheu guardar), menos os gastos do dia a dia já anotados. Dividido pelos dias que faltam, vira o *por dia*. Num mês que ainda vem, o mesmo número aparece como *previsto*.",
   },

@@ -8,7 +8,7 @@ import { addDays, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./date
 import type { Dataset } from "./finance";
 import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
 import { parseValor } from "./money";
-import { parseMessage, type Intent } from "./parser";
+import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import type { Doc } from "./store";
 import { fold } from "./text";
 
@@ -107,13 +107,39 @@ export interface Esperando {
   sim?: string;
   /** "posso comprar um ps5?" sem o preço: a resposta é quanto custa */
   compra?: true;
+  /** falta um pedaço da frase ({v}: o valor; {dia}: o dia): a resposta completa, e a frase inteira é lida de novo */
+  frase?: string;
+}
+
+/** "uns mil e duzentos", "dois mil e quinhentos em dez vezes": o valor falado sozinho, com ou sem rodeio, em algarismos. */
+export function valorFalado(texto: string): string {
+  const f = fold(texto).replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
+  if (f.length > 90) return f;
+  const m = f.match(/^((?:(?:uns|umas|custa|custou|e|eh|ta|esta|fica|sai|por|acho que|mais ou menos|cerca de|sao|o total e|total|da|deu)\s+)*)(.+?)((?:,? (?:em|ou em|de ate) \S.*)?)$/);
+  return m ? `${m[1]}${numerosDaPergunta(m[2])}${numerosDaPergunta(m[3])}` : f;
+}
+
+/** A resposta que completa a frase que ficou esperando ("são 3.000 no total", "o total é 3 mil", "dia 5"). */
+export function fraseCompletada(texto: string, e: Esperando | undefined, conversa: { at: string }[], agora: Date): string | null {
+  if (!e?.frase) return null;
+  const em = Date.parse(e.em);
+  if (agora.getTime() - em > VALE_POR.entrada || conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
+  const f = valorFalado(texto);
+  if (e.frase.includes("{dia}")) {
+    const m = f.match(/^(?:(?:o resto|os outros|sao|cai|caem|e|eh|no|todo|la pelo|perto do)[ ,]*)*(?:dia )?(\d{1,2})$/);
+    return m && Number(m[1]) >= 1 && Number(m[1]) <= 31 ? e.frase.replace("{dia}", m[1]) : null;
+  }
+  const m = f.match(/^(?:(?:o|a|total|salario|inteiro|tudo|somando|junto|da|dao|e|eh|sao|deu|uns|umas|recebo|ganho|mais ou menos|de|r\$|,)\s*)*(\d[\d.,]*)(\s?(?:mil|k)\b)?(?: reais| conto| contos)?(?: (?:no|ao|de|em) (?:total|todo|tudo|mes)| por mes| tudo| somando(?: tudo)?)*$/);
+  const v = m ? parseValor(m[1].replace(/[.,]$/, "")) : null;
+  return v && v >= 10 ? e.frase.replace("{v}", String(m![2] ? v * 1000 : v).replace(".", ",")) : null;
 }
 /** A resposta de "quanto custa o ps5?" ("3.500", "uns 3 mil", "3500 em 10x"), virada na pergunta inteira. */
 export function precoDaCompra(texto: string, e: Esperando | undefined, conversa: { at: string }[], agora: Date): string | null {
   if (!e?.compra) return null;
   const em = Date.parse(e.em);
   if (agora.getTime() - em > VALE_POR.gasto || conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
-  const f = fold(texto).replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
+  // no áudio o preço vem falado: "novecentos", "mil e duzentos"
+  const f = valorFalado(texto);
   const m = f.match(/^(?:(?:e|eh|custa|ta|esta|sai|fica|por|uns|umas|mais ou menos|acho que|cerca de|na faixa de|r\$|,)\s*)*(\d[\d.,]*(?:\s?(?:mil|k)\b)?)(?: reais| conto| contos| pila| pau)?((?: |, ?)(?:em |de |ou )?(?:ate )?\d{1,2} ?(?:x|vezes|parcelas)(?: (?:sem juros|de \d[\d.,]*))?|(?: |, ?)(?:a vista|parcelad[oa]|no pix|mais ou menos))?$/);
   return m ? `posso comprar ${e.nome.replace(/^os? /i, "um ").replace(/^as? /i, "uma ")} de ${m[1].replace(/[.,]$/, "")}${(m[2] ?? "").replace(/ mais ou menos$/, "")}?` : null;
 }
@@ -137,7 +163,7 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   if (agora.getTime() - em > (e.entrada ? VALE_POR.entrada : VALE_POR.gasto)) return null;
   if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
-  if (e.compra) return null;
+  if (e.compra || e.frase) return null;
   if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje) } : null;
   if (e.faixa) {
     const x = faixaDita(f);

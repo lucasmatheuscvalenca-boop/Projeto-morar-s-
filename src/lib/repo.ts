@@ -450,6 +450,7 @@ export const ops = {
     delete d.sobre;
     delete d.retornos;
     delete d.esperando;
+    delete d.ultimaCompra;
     delete d.mesesAntigos;
     delete d.perguntouMeses;
     // o começo guiado também recomeça: extratos, cartão, saldo e a escolha de guardar

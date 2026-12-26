@@ -88,7 +88,7 @@ export type Intent =
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
   | { kind: "possoGastar"; valor: number; descricao: string | null }
   | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
-  /** apagar um lançamento que está errado ("apaga o ganho da Dock", "tira os ingressos de dezembro") */
+  /** apagar um lançamento que está errado ("apaga o ganho da Lumina", "tira os ingressos de dezembro") */
   | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Marcos do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }> }
@@ -1158,6 +1158,8 @@ function lerExplicar(f: string): Intent | null {
   const t = f.trim().replace(/[?!.]+$/, "").trim();
   if (/^(o que (eu )?posso (pedir|fazer|mandar|perguntar|falar)|o que (voce|vc) (faz|sabe fazer|entende|sabe)|o que da (pra|para) (fazer|pedir)|lista de comandos|quais (sao )?(os )?comandos|me ajuda a usar)\b/.test(t))
     return { kind: "explicar", tema: null };
+  // "como eu pago a fatura?": quer saber como faz, não disse que pagou
+  if (/^como (?:e que )?(?:eu )?(?:pago|pagar) (?:(?:a |o |minha |meu )?(?:fatura|cartao)(?: d[eo] (?:cartao|credito))?|isso)$/.test(t)) return { kind: "explicar", tema: t.replace(/^como (?:e que )?/, "") };
   const m = t.match(/^(?:o que (?:e|eh|significa|quer dizer)|como (?:e que )?funciona|como (?:eu )?(?:faco|ligo|uso|coloco|vejo|mudo|cadastro|conecto|desligo|confiro|apago|corrijo|somo)|pra que serve|para que serve|me explica|explica)\s+(?:o |a |os |as |um |uma |esse |essa |isso de )?(.{2,60})$/);
   return m ? { kind: "explicar", tema: m[1] } : null;
 }
@@ -1609,7 +1611,10 @@ function descricaoPrevista(s: string): string {
       .replace(/\s+(?:no|na|nos|nas|em|de|do|da|pra|para|pro|com|as|às|a|e|pelas|dia|um|uma|que|mais)$/i, "")
       .trim();
   }
-  x = x.replace(/^(?:de|do|da|com|no|na|em|pra|para|um|uma|o|a)$/i, "").trim();
+  x = x.replace(/^(?:de|do|da|com|no|na|em|pra|para|um|uma|o|a)$/i, "").replace(/\s+(?:uns|umas|cerca|quase|mais ou menos|por volta)$/i, "").trim();
+  // "o carro quebrou de novo, vou ter que gastar uns 800": é o conserto dele
+  const quebrou = x.match(/^(?:(?:meu|minha)\s+)?([a-zà-ú]+(?:\s+(?!quebr|estrag|pif|quei)[a-zà-ú]+)?)\s+(?:quebrou|estragou|pifou|queimou|enguiçou|enguicou|deu (?:problema|defeito|pau))\b.*$/i);
+  if (quebrou) x = `conserto ${/\s(?:o|meu)\s+$/i.test(` ${s.slice(0, fold(s).indexOf(fold(quebrou[1])))}`) ? "do" : /\s(?:a|minha)\s+$/i.test(` ${s.slice(0, fold(s).indexOf(fold(quebrou[1])))}`) ? "da" : "de"} ${quebrou[1]}`;
   return x ? (x.charAt(0).toUpperCase() + x.slice(1)).slice(0, 60) : "Gasto previsto";
 }
 
@@ -1831,7 +1836,7 @@ function lerMudarDia(f: string, raw: string, today: string): Intent | null {
 }
 
 /**
- * "apaga o uber de 4,98", "exclui o ganho da Dock": quem resolve é o Claude; quando ele não responde, o leitor
+ * "apaga o uber de 4,98", "exclui o ganho da Lumina": quem resolve é o Claude; quando ele não responde, o leitor
  * próprio procura pelo nome, valor e dia (antes, a mensagem virava um gasto chamado "Apaga o uber").
  */
 function lerApagar(f: string): Intent | null {
@@ -1962,10 +1967,12 @@ function lerTroca(f: string, raw: string): Intent | null {
 
 export function parseMessage(text: string, today: string): Intent[] {
   const inteiro = (text ?? "").trim();
-  const pedido = semCumprimento(inteiro);
+  // "a segunda parcela do 13, 1.250": o 13 é o décimo terceiro, nunca um valor
+  const semOi = semCumprimento(inteiro);
+  const pedido = semOi.replace(/\b(d[oe]|[oO]|meu|no)\s+13(?:\s?[ºo°])?(?:\s+sal[aá]rio)?(?=\s*(?:$|[,;?!]|\.(?!\d)|dia\b|de \d|em\b|foi\b|e\b|que\b|caiu\b|veio\b|entrou\b|cai\b|vai\b|vem\b|ainda\b|inteir[oa]\b|todo\b|pra\b|para\b))/g, "$1 décimo terceiro");
   const lido = lerMensagem(pedido, today);
   // "oi sumido": sobrou uma palavra que não é pedido; vale o oi
-  return pedido !== inteiro && inteiro.length < 25 && lido.length === 1 && lido[0].kind === "desconhecido" ? [{ kind: "ajuda" }] : lido;
+  return semOi !== inteiro && inteiro.length < 25 && lido.length === 1 && lido[0].kind === "desconhecido" ? [{ kind: "ajuda" }] : lido;
 }
 
 function lerMensagem(text: string, today: string): Intent[] {

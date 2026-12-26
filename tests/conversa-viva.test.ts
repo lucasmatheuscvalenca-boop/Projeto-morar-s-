@@ -59,9 +59,9 @@ async function comPessoa<R>(fn: (f: { manda: (t: string, agora?: Date) => Promis
 const limpo = (r: any) => String(r.reply).replace(/ /g, " ");
 
 test("pergunta solta: responde com os números da pessoa, sem anotar nada, e manda o quadro junto", async () => {
-  await comPessoa(async ({ manda, ler }) => comClaude([{ resposta: "Você tem R$ 2.800,00 livres até o fim do mês. Dá para respirar." }], async (pedidos) => {
+  await comPessoa(async ({ manda, ler }) => comClaude([{ resposta: "Você tem R$ 1.960,00 livres até o fim do mês. Dá para respirar." }], async (pedidos) => {
     const r = await manda("esse mês tá puxado pra mim, viu");
-    assert.match(limpo(r), /R\$ 2\.800,00 livres/);
+    assert.match(limpo(r), /R\$ 1\.960,00 livres até o fim do mês\. Dá/);
     assert.equal(r.changed, false);
     const sistema = JSON.stringify(pedidos[0].system);
     assert.match(sistema, /QUADRO/); assert.match(sistema, /2\.800,00/);
