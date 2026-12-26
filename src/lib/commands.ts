@@ -1,7 +1,7 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
 import { contaEPergunta, fatoEPergunta, emendaDoCartao, fechouACompra, lerCompraNaDuvida, pagouACompra, semChamar } from "./compraNaDuvida";
-import { desistiuDaCompra, nomeDoUltimo, respostaDeQuemDesistiu } from "./compraDesistida";
+import { desistiuDaCompra, nomesRecentes, respostaDeQuemDesistiu } from "./compraDesistida";
 import { aiExtrato, aiNomes, aiParse, aiPergunta, aiRevisarArquivo, recordUsage, temSenha, type Anexo, type FaturaDoClaude } from "./ai";
 import { aplicarFaturas, casarFaturasPagas, receberFaturaCsv, responderCartaoDaFatura, responderFaturaPendente, type RespostaFatura } from "./faturaLida";
 import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
@@ -791,7 +791,7 @@ function apagarLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Inten
   const a = acharLancamento(d, c, cur, it);
   if (typeof a === "string") return a;
   // "apaga a conta aluguel do carro" não é o Aluguel de casa
-  if (a.tipo === "conta" && it.descricao && it.valor == null && eOutraConta(it.descricao, a.nome)) return `Não achei a conta “${nomeDito(it.descricao)}”. A mais parecida é *${a.nome}* (${money(a.valor)}): se é ela que você quer tirar, mande *apaga a conta ${a.nome.toLowerCase()}*.`;
+  if (a.tipo === "conta" && it.descricao && it.valor == null && eOutraConta(it.descricao, a.nome)) return `Não achei essa conta. A mais parecida é *${a.nome}* (${money(a.valor)}): se é ela que você quer tirar, mande *apaga a conta ${a.nome.toLowerCase()}*.`;
   // antes de apagar: depois a compra já não existe para saber em qual fatura estava
   const fat = faturaDeOutroMes(d, a);
   let undo: UndoOp[] = [];
@@ -880,8 +880,8 @@ function corrigirLancamento(d: Doc, c: Computed, cur: MonthView, it: Extract<Int
     undo = [{ op: "restoreRecurring", row: { ...row } }];
     // o valor novo vale deste mês em diante: os meses que passaram ficam com o de antes
     if (it.valorNovo != null) {
-      // já há uma mudança marcada para depois ("a partir de fevereiro é 129"): "agora é 115" vale até lá
-      const marcada = it.desde ? undefined : [...(row.valoresAntes ?? [])].sort((x, y) => x.ate.localeCompare(y.ate)).find((v) => v.ate >= desde);
+      // já há uma mudança marcada para depois ("a partir de fevereiro é 129"): "agora é 115" e "em janeiro é 120" valem até lá
+      const marcada = [...(row.valoresAntes ?? [])].sort((x, y) => x.ate.localeCompare(y.ate)).find((v) => v.ate >= desde);
       if (marcada) {
         const muda = addMonths(marcada.ate, 1), vai = valorNoMes({ valor: row.valor, valoresAntes: row.valoresAntes }, muda);
         if (Math.abs(vai - it.valorNovo) > 0.005) seguinte = ` A partir de ${monthName(muda).toLowerCase()}, ${money(vai)}, como você já tinha dito.`;
@@ -1558,8 +1558,11 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         doPassado = true;
       }
       // "paguei o aluguel do carro 500" não é o Aluguel de casa (antes marcava ele como pago)
-      if (hit && !ehFatura(hit) && eOutraConta(it.descricao, hit.nome, "dono")) {
-        const vale = hit.rec?.valor ?? hit.bill?.valor ?? 0, dito = nomeDito(it.descricao), ela = hit.nome.toLowerCase(), noMes = it.mesCerto ? ` de ${soMes(m)}` : "";
+      const valeHit = hit?.rec?.valor ?? hit?.bill?.valor ?? 0;
+      // com um valor bem diferente do cadastrado, qualquer nome a mais já é motivo para perguntar ("o aluguel da maquininha 60")
+      const longe = it.valor != null && Math.abs(valeHit - it.valor) > valeHit * 0.3;
+      if (hit && !ehFatura(hit) && eOutraConta(it.descricao, hit.nome, longe ? undefined : "dono")) {
+        const vale = valeHit, dito = nomeDito(it.descricao), ela = hit.nome.toLowerCase(), noMes = it.mesCerto ? ` de ${soMes(m)}` : "";
         if (it.valor == null) return `*${capitalize(dito)}* é a sua conta *${hit.nome}* (${money(vale)})? Se é, mande *paguei ${ela}${noMes}*. Se é outra, me diga quanto foi, por exemplo: *gastei 50 com ${dito}*.`;
         if (Math.abs(vale - it.valor) > 0.005) return perguntaQualConta(dito, { nome: hit.nome, valor: vale }, `paguei ${ela} ${emReais(it.valor)}${noMes}`, { frase: `gastei ${emReais(it.valor)} com ${dito}`, titulo: "Foi outro gasto" });
       }
@@ -3006,11 +3009,11 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const noAssunto = Boolean(perguntada) && ultimaDe("voce") <= Date.parse(perguntada!.em) + 30_000 && !(ultimaDe("banqueiro") > Date.parse(perguntada!.em) + 30_000);
     const agoraHa = perguntada ? Date.now() - Date.parse(perguntada.em) : Infinity;
     // "não comprei", "desisti", "achei caro", "ainda vou pensar": nada é anotado, e o assunto fecha
-    const desistiu = desistiuDaCompra(text, `${perguntada?.descricao ?? ""} ${nomeDoUltimo(antes)}`, noAssunto || Boolean(antes.consultaPendente && perguntada));
+    const desistiu = desistiuDaCompra(text, `${perguntada?.descricao ?? ""} ${nomesRecentes(antes)}`, noAssunto || Boolean(antes.consultaPendente && perguntada));
     if (desistiu) {
       const r = respostaDeQuemDesistiu(desistiu, perguntada, antes, text);
       // a compra fica na memória por mais um tempo: "comprei em 5x" ou "achei por 250" ainda é dela
-      if (r) return direto(r.texto, (d) => { delete d.consultaPendente; if (r.apagar) d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim: "desfazer" }; }, r.botoes ? { botoes: r.botoes } : undefined);
+      if (r) return direto(r.texto, (d) => { delete d.consultaPendente; if (r.apagar) d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim: r.apagar }; }, r.botoes ? { botoes: r.botoes } : undefined);
     }
     // "achei por 250", "250", depois do "se achar mais barato, me diga": a mesma compra, com o preço novo
     const pediuPreco = /preço novo/.test([...antes.conversa].reverse().find((m) => m.de === "banqueiro")?.texto ?? "");

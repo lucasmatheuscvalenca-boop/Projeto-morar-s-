@@ -63,16 +63,18 @@ export function nomeDoUltimo(doc: Pick<Doc, "actions"> & Partial<Pick<Doc, "bill
   if (!ult || Date.now() - Date.parse(ult.createdAt) >= 2 * 3600_000) return "";
   let b = (doc.bills ?? []).filter((x) => Math.abs(Date.parse(x.createdAt) - Date.parse(ult.createdAt)) < 5_000);
   // dois gastos no mesmo instante: vale o que está escrito na anotação
-  if (b.length > 1) b = b.filter((x) => fold(ult.summary).includes(fold(x.conta)));
+  if (b.length > 1) b = b.filter((x) => fold(ult.summary).includes(fold(x.conta))).sort((x, y) => y.conta.length - x.conta.length).slice(0, 1);
   return b.length === 1 && (b[0].pago || b[0].noCartao) ? b[0].conta : "";
 }
+/** Os gastos das últimas duas horas: "não comprei a bicicleta" pode falar de um que veio antes do último. */
+export const nomesRecentes = (doc: Partial<Pick<Doc, "bills">>) => (doc.bills ?? []).filter((b) => (b.pago || b.noCartao) && Date.now() - Date.parse(b.createdAt) < 2 * 3600_000).map((b) => b.conta).join(" ");
 /** Quantas palavras do nome a frase diz. */
 const citaONome = (texto: string, nome: string) => { const t = new Set(fold(texto).split(/[^a-z0-9]+/)); return fold(nome).split(/[^a-z0-9]+/).filter((p) => p.length > 2 && t.has(p)).length; };
 
 const emReais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
 
 /** A resposta curta: diz que nada foi anotado e deixa a porta aberta, sem insistir. null: não há compra de que falar. */
-export function respostaDeQuemDesistiu(d: Desistencia, u: (CompraPerguntada & { em?: string }) | null, doc: Pick<Doc, "actions" | "conversa"> & Partial<Pick<Doc, "bills">>, texto = ""): { texto: string; botoes?: BotaoConversa[]; /** o "sim" desfaz a anotação */ apagar?: true } | null {
+export function respostaDeQuemDesistiu(d: Desistencia, u: (CompraPerguntada & { em?: string }) | null, doc: Pick<Doc, "actions" | "conversa"> & Partial<Pick<Doc, "bills">>, texto = ""): { texto: string; botoes?: BotaoConversa[]; /** o que o "sim" manda, para tirar a anotação */ apagar?: string } | null {
   // acabou de anotar uma compra: "não comprei" quer dizer que a anotação está errada. Se o que ela anotou por último foi o
   // mercado ou um dinheiro que entrou, a conversa é da compra perguntada, e nada se apaga
   const ult = [...doc.actions].reverse().find((a) => a.undo?.length && !a.undone);
@@ -90,9 +92,15 @@ export function respostaDeQuemDesistiu(d: Desistencia, u: (CompraPerguntada & { 
   const outra = daPergunta > doUlt || (daPergunta > 0 && daPergunta === doUlt && (naPergunta !== noUlt ? naPergunta : Boolean(ult && u?.em && Date.parse(u.em) > Date.parse(ult.createdAt))));
   const dito = doUlt > 0 && !outra;
   const eCompra = !outra && (dito || (acabou && (/\b(?:comprei|parcelei|levei|peguei)\b/.test(fold(dela?.texto ?? "")) || (!u && Boolean(nomeDoUltimo(doc))) || (nome.length > 2 && fold(`${ult.summary} ${dela?.texto ?? ""}`).includes(nome)))));
+  // "não comprei a bicicleta", com a bicicleta e depois o capacete da bicicleta anotados: a que ela disse é a bicicleta
+  const dela2h = !noUlt && d === "nao" ? [...(doc.bills ?? [])].reverse().find((b) => (b.pago || b.noCartao) && Date.now() - Date.parse(b.createdAt) < 2 * 3600_000 && !(outra && u?.em && Date.parse(b.createdAt) < Date.parse(u.em)) && daCoisa(b.conta)) : undefined;
+  if (dela2h) {
+    const frase = `apaga ${dela2h.conta.toLowerCase()} de ${emReais(dela2h.valor)}`;
+    return { texto: `Entendi. Apago o que anotei (*${dela2h.conta} · ${money(dela2h.valor)}*)?`, botoes: [{ titulo: "Apagar", texto: frase }, { titulo: "Deixar como está", texto: "deixa pra lá" }], apagar: frase };
+  }
   if (eCompra && ult && d === "nao") {
     const oQue = cortar(ult.summary.replace(/[*_]/g, "").replace(/^(?:anotado|anotei|gasto)\s*:?\s*/i, "").replace(/\s+/g, " ").split(" · ").slice(0, 2).join(" · ").trim(), 60);
-    return { texto: `Entendi. Apago o que anotei agora${oQue ? ` (*${oQue}*)` : ""}?`, botoes: [{ titulo: "Apagar", texto: "desfazer" }, { titulo: "Deixar como está", texto: "deixa pra lá" }], apagar: true };
+    return { texto: `Entendi. Apago o que anotei agora${oQue ? ` (*${oQue}*)` : ""}?`, botoes: [{ titulo: "Apagar", texto: "desfazer" }, { titulo: "Deixar como está", texto: "deixa pra lá" }], apagar: "desfazer" };
   }
   if (!u) return null;
   const coisa = u.descricao && !/^\d/.test(u.descricao) ? `${art(u.descricao)} *${minusc(u.descricao)}*` : "essa compra";

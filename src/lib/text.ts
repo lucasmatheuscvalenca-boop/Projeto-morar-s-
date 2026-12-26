@@ -60,6 +60,12 @@ export function sobraDoNome(dito: string, nome: string): string[] {
   return tokens(dito).filter((t) => !GENERIC.has(t) && !n.some((x) => [t, ...(SYNONYMS[t] ?? [])].some((v) => tokenMatch(v, x))));
 }
 
+/** As palavras do nome que não foram ditas: de "escola" para "Escola do João", falta "joao". */
+export function faltaDoNome(dito: string, nome: string): string[] {
+  const ditas = tokens(dito).flatMap((t) => [t, ...(SYNONYMS[t] ?? [])]);
+  return tokens(nome).filter((x) => !GENERIC.has(x) && !ditas.some((v) => tokenMatch(v, x)));
+}
+
 /** Acha o item cujo nome mais combina com o texto. Devolve null se nada combinar. */
 export function bestMatch<T>(query: string, items: T[], name: (t: T) => string): T | null {
   const q = tokens(query);

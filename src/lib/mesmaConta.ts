@@ -1,32 +1,74 @@
 // "O aluguel do carro" não é o Aluguel, e "a academia da minha filha" não é a Academia: a busca pelo nome acha a conta
 // parecida, e aqui se vê se é a mesma antes de mexer nela. Na dúvida, o app pergunta. Funções puras, sem servidor:
 // testadas em tests/conta-mudou.test.ts.
-import { capitalize, fold, sobraDoNome } from "./text";
+import { bestMatch, capitalize, faltaDoNome, fold, sobraDoNome, tokens } from "./text";
 import { money } from "./money";
 
 /** De quem, ou do que mais, pode ser uma conta com o mesmo nome. */
 const DONOS = /^(?:carr[oa]s?|motos?|caminhao|loj(?:a|inha)|salao|empresa|firma|escritorio|trabalho|servico|comercio|restaurante|barraca|consultorio|clinica|estudio|atelie|oficina|sitio|chacara|fazenda|rancho|praia|terreno|mae|maezinha|pai|pais|filh(?:a|o|inha|inho)s?|irmaos?|irmas?|avo|vo|vovo|sogr[ao]s?|esposa|mulher|marido|namorad[ao]|noiv[ao]|ti[ao]s?|prim[ao]s?|net[ao]s?|entead[ao]|sobrinh[ao]s?|criancas?|bebe|cachorr[ao]|gat[ao]|pet|vizinh[ao]|amig[ao]|celular|garagem|vaga|deposito|galpao|sala|som|maquina|roupa|terno|vestido|quadra|campo)$/;
-/** Não mudam de que conta se fala: onde mora, quem fornece, quando e como pagou. */
-const TANTO_FAZ = new Set(("casa ape apto apartamento kitnet quitinete lar predio residencia moradia fixa fixo mensal novo nova atual todo toda tudo inteira inteiro resto restante metade parte valor preco " +
-  "prestacao mensalidade parcela boleto carne financiamento conta contas plano assinatura debito automatico pix credito cartao dinheiro banco loterica app aplicativo site " +
-  "claro vivo tim oi net sky enel light celpe neoenergia cemig copel cpfl equatorial energisa coelba cosern sabesp compesa copasa cedae sanepar caesb embasa caern smart fit bluefit fibra residencial nubank inter itau bradesco santander caixa picpay " +
+/** Não mudam de que conta se fala: quando, quanto e como pagou. */
+const ENCHE = new Set(("fixa fixo mensal novo nova atual todo toda tudo inteira inteiro resto restante metade parte valor preco nosso nossa aqui daqui la este esse deste desse neste nesse " +
+  "conta contas plano assinatura mensalidade boleto debito automatico pix credito cartao dinheiro app aplicativo site eletrica encanada premium basico basica mega megas giga gigas fibra wifi " +
   "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro mes ano semana dia dias passado passada atrasada atrasado vencida vencido ontem hoje cedo agora ja").split(" "));
+/** Onde a pessoa mora. */
+const CASA = /^(?:casa|ape|ap|apto|apartamento|kitnet|quitinete|lar|predio|residencia|residencial|moradia|imobiliaria)$/;
+/** Quem fornece ou recebe: "a luz da Enel" é a Luz. */
+const FORNECE = new Set(("claro vivo tim oi net sky nextel brisanet algar vero desktop unifique starlink " +
+  "enel light celpe neoenergia cemig copel cpfl equatorial energisa coelba cosern celesc edp elektro rge ceee " +
+  "sabesp compesa copasa cedae sanepar caesb embasa caern saneago corsan cagece saae casan comgas ultragaz liquigas supergasbras " +
+  "smart fit smartfit bluefit panobianco selfit bodytech unimed amil hapvida sulamerica notredame intermedica porto allianz tokio mapfre hdi azul youse " +
+  "estacio unip uninter anhanguera nubank inter itau bradesco santander caixa picpay banco bb loterica").split(" "));
+/** "A parcela do carro" e "o financiamento do carro" são a mesma coisa; o seguro do carro, não. */
+const PARCELA = /^(?:parcelas?|prestac(?:ao|oes)|financiamentos?|consorcio|carne|emprestimo)$/;
 
 /** O seguro já é do carro, e a escola já é do filho: dizer isso não faz dela outra conta. */
 const JA_E_DELE: [RegExp, RegExp][] = [
   [/\b(?:seguro|financiamento|prestacao|parcela|consorcio|garagem|estacionamento|rastreador|ipva|gasolina|combustivel|manutencao)\b/, /^(?:carros?|motos?|caminhao)$/],
   [/\b(?:escola|escolinha|colegio|creche|bercario|faculdade|curso|van|perua|mesada|baba|natacao|bale|ballet|judo|reforco|uniforme|pediatra|fralda|fraldas)\b/, /^(?:filh(?:a|o|inha|inho)s?|criancas?|bebe|net[ao]s?|entead[ao]|menin[ao]s?)$/],
   [/\b(?:racao|pet|veterinario|banho)\b/, /^(?:cachorr[ao]|gat[ao]|pet)s?$/],
+  [/\bsaude\b/, /^(?:unimed|amil|hapvida|sulamerica|notredame|intermedica|bradesco)$/],
+  [/\b(?:celular|telefone)\b/, /^(?:vivo|claro|tim|oi)$/],
+  [/\b(?:carro|moto|auto)\b/, /^(?:porto|allianz|tokio|mapfre|hdi|azul|youse)$/],
 ];
 
+/** "o aluguel do seu João": é o dono do imóvel, e não outro aluguel. */
+const semOdono = (s: string) => s.replace(/\s+(?:d[oe] seu|da dona|do sr\.?|da sra\.?|d[oa] propriet[aá]ri[oa])(?:\s+(\p{L}+))?/giu, (tudo, quem?: string) => (quem && (DONOS.test(fold(quem)) || CASA.test(fold(quem))) ? tudo : ""));
+
 /**
- * O que ela disse é outra conta, e não a `nome`? `so: "dono"` só estranha quando ela diz de quem ou do que é ("do carro",
- * "da minha filha"): serve para o pagamento, que ela fala de muitos jeitos.
+ * O que ela disse é outra conta, e não a `nome`? Vale o que ela disse e o nome não tem ("do carro") e também o que o nome
+ * tem de diferente: "o plano da Vivo" não é o Plano de saúde, "a parcela do carro" não é o Seguro do carro. `so: "dono"`
+ * não estranha um nome que não conhece ("a luz da Coopera"): serve para o pagamento, que ela fala de muitos jeitos.
  */
 export function eOutraConta(dito: string | null | undefined, nome: string, so?: "dono"): boolean {
-  const sobra = sobraDoNome(dito ?? "", nome).filter((p) => !/^\d+$/.test(p) && !TANTO_FAZ.has(p) && !JA_E_DELE.some(([c, dele]) => c.test(fold(nome)) && dele.test(p)));
-  return so === "dono" ? sobra.some((p) => DONOS.test(p)) : sobra.length > 0;
+  const d = semOdono(dito ?? ""), n = fold(nome);
+  if (/\boutr[oa]s?\b/.test(fold(d)) && !/\boutr[oa]s?\b/.test(n)) return true;
+  const conta = (p: string) => !/^\d/.test(p) && !ENCHE.has(p) && !PARCELA.test(p);
+  const diz = sobraDoNome(d, nome).filter((p) => conta(p) && !JA_E_DELE.some(([c, dele]) => c.test(n) && dele.test(p)));
+  const tem = faltaDoNome(d, nome).filter(conta);
+  const ditas = tokens(d), doNome = tokens(nome), qual = doNome[0];
+  const parcela = doNome.some((p) => PARCELA.test(p));
+  // "a parcela do carro", "o carro", e o nome é "Seguro do carro": a palavra que diz o que ela é não foi dita
+  if (!parcela && tem.includes(qual) && (ditas.some((p) => PARCELA.test(p)) || ditas.filter((p) => !ENCHE.has(p)).every((p) => CASA.test(p) || /^(?:carros?|motos?)$/.test(p)))) return true;
+  if (diz.length && tem.length) return !(diz.every((p) => CASA.test(p)) && tem.every((p) => CASA.test(p) || FORNECE.has(p))) && !(diz.every((p) => FORNECE.has(p)) && tem.every((p) => CASA.test(p)));
+  return so === "dono" ? diz.some((p) => DONOS.test(p)) : diz.some((p) => !CASA.test(p) && !FORNECE.has(p));
 }
+
+/**
+ * A conta de quem ela fala. `mais`: outra que também pode ser ("a escola", com a do João e a da Ana). Sem nenhuma que
+ * seja ela mesma, volta a parecida, com `outra`.
+ */
+export function contaDita<T extends { conta: string }>(dito: string, contas: T[]): { conta: T; outra: boolean; mais: T[] } | null {
+  const exata = contas.find((r) => fold(r.conta).trim() === fold(dito).trim());
+  if (exata) return { conta: exata, outra: false, mais: [] };
+  const longe = (r: T) => sobraDoNome(dito, r.conta).length + faltaDoNome(dito, r.conta).length;
+  const dela = contas.filter((r) => bestMatch(dito, [r], (x) => x.conta) && !eOutraConta(dito, r.conta)).sort((a, b) => longe(a) - longe(b));
+  if (dela.length) return { conta: dela[0], outra: false, mais: dela.slice(1).filter((r) => longe(r) === longe(dela[0])) };
+  const parecida = bestMatch(dito, contas, (r) => r.conta);
+  return parecida ? { conta: parecida, outra: true, mais: [] } : null;
+}
+
+/** O nome da conta para uma frase de botão: "Internet 500 mega" vira "internet mega", porque o 500 seria lido como valor. */
+export const paraDizer = (nome: string) => nome.toLowerCase().split(/\s+/).filter((p) => !/\d/.test(p)).join(" ").trim() || nome.toLowerCase();
 
 /** O nome como ela disse, sem o artigo e sem o "minha": "aluguel do carro". */
 export const nomeDito = (dito: string) => dito.trim().replace(/\s+/g, " ").replace(/^(?:(?:o|a|os|as|meu|minha|meus|minhas)\s+)+(?=\S)/i, "").replace(/\b(d[aeo])s? (?:meu|minha)\b/gi, "$1").replace(/^conta (?:d[aeo] )?(?=\S)/i, "").toLowerCase();

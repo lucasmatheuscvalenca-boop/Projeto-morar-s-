@@ -708,7 +708,9 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
     const porParcela = parcelas > 1 && /\b\d{1,2}\s*(?:x|vezes)\s*(?:de\s*)?(?:r\$\s*)?$/.test(f.slice(0, amt.start));
     const valor = porParcela ? Math.round(amt.valor * parcelas * 100) / 100 : amt.valor;
     // "outro uber 4,98", "mais um uber 4,98", "uber 4,98 de novo": mais uma vez o mesmo gasto (o nome é "Uber")
-    const semOutro = descricao.replace(/^\s*(?:outr[oa]s?|mais\s+(?:um|uma))\s+/i, "").replace(/\s+(?:de\s+novo|outra\s+vez|novamente)\s*$/i, "").trim() || descricao;
+    // "uma tv de 1900 à vista": sobrava "Tv de à vista"
+    const semVista = descricao.replace(/(\S)\s+(?:(?:de|por|em|tudo)\s+)*(?:à|a)\s+vista\s*$/i, "$1");
+    const semOutro = semVista.replace(/^\s*(?:outr[oa]s?|mais\s+(?:um|uma))\s+/i, "").replace(/\s+(?:de\s+novo|outra\s+vez|novamente)\s*$/i, "").trim() || semVista;
     // "60 no posto com o cartão do Nubank": sobrava "Posto com o"
     const desc = tirarBancoDaDescricao(capitalize(semApontar(semOutro)), meio).replace(/\s+(?:com|n|pel|d)\s?(?:o|a|e)?$/i, "").trim();
     return { kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: noCartao || meio.forma === "credito" || Boolean(meio.cartao), ...(parcelas > 1 ? { parcelas } : {}), ...(meio.forma ? { forma: meio.forma } : {}), ...(meio.banco ? { banco: meio.banco } : {}), ...(meio.cartao ? { cartao: meio.cartao } : {}), ...(aindaVem ? { aindaVem } : {}) };
@@ -2017,8 +2019,11 @@ function lerTroca(f: string, raw: string): Intent | null {
   return { kind: "corrigir", alvo: null, descricao: m[1].trim(), valor: null, mes: null, dia: null, valorNovo: null, descricaoNova: capitalize(nova.trim()) };
 }
 
+/** "comprei uma tv em 12x de 200, à vista era 1900": o segundo é o preço que ela não pagou, e não outro gasto. */
+const PRECO_QUE_ERA = /^([^\n]*\b(?:comprei|paguei|gastei|levei|peguei)\b[^\n]*\d[^\n]*?)\s*[,;.]\s+(?:e |mas |que )?(?:(?:(?:à|a) vista|parcelad[oa]|no (?:pix|cart[aã]o|cr[eé]dito|d[eé]bito|boleto)|em dinheiro|em (?:at[eé] )?\d{1,2} ?(?:x|vezes))\s+)?(?:era|sairia|ficava|ficaria|custava|custaria|sa[ií]a|seria)\s+(?:por |a )?(?:r\$ ?)?\d[\d.,]*(?: mil| reais)?(?:\s+(?:(?:à|a) vista|parcelad[oa]|no (?:pix|cart[aã]o|cr[eé]dito|d[eé]bito|boleto)|em dinheiro|em (?:at[eé] )?\d{1,2} ?(?:x|vezes)))?[.!]*$/i;
+
 export function parseMessage(text: string, today: string): Intent[] {
-  const inteiro = (text ?? "").trim();
+  const inteiro = (text ?? "").trim().replace(PRECO_QUE_ERA, "$1");
   // "a segunda parcela do 13, 1.250": o 13 é o décimo terceiro, nunca um valor
   const semOi = semCumprimento(inteiro);
   const pedido = semOi.replace(/\b(d[oe]|[oO]|meu|no)\s+13(?:\s?[ºo°])?(?:\s+sal[aá]rio)?(?=\s*(?:$|[,;?!]|\.(?!\d)|dia\b|de \d|em\b|foi\b|e\b|que\b|caiu\b|veio\b|entrou\b|cai\b|vai\b|vem\b|ainda\b|inteir[oa]\b|todo\b|pra\b|para\b))/g, "$1 décimo terceiro");

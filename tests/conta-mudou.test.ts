@@ -186,7 +186,7 @@ describe("conta parecida não é a mesma conta", () => {
       assert.match(texto, /é a sua conta \*(?:Aluguel|Luz|Internet)\*.*ou é outra\?/, `${t} → ${texto}`);
     }
     assert.match((await nadaMudou("paguei o aluguel do carro")).texto, /é a sua conta/);
-    assert.match((await nadaMudou("apaga a conta aluguel do carro")).texto, /Não achei a conta/);
+    assert.match((await nadaMudou("apaga a conta aluguel do carro")).texto, /Não achei essa conta/);
   });
   test("cada botão da pergunta faz o que diz", async () => {
     const { botoes } = await nadaMudou("o aluguel do carro subiu, agora é 500");
@@ -293,10 +293,60 @@ test("corrige mercado para 50 não vira o gasto Corrige mercado", () => {
   assert.equal((parseMessage("recebi 200 do Paulo aqui", HOJE)[0] as any).de, "Paulo");
 });
 
+test("o preço que ela não pagou não é outro gasto", () => {
+  for (const [t, v] of [["comprei uma tv em 12x de 200, à vista era 1900", 2400], ["comprei uma tv de 1900 à vista, era 2400 em 12x", 1900], ["comprei uma tv por 1900, parcelado era 2400", 1900], ["comprei um tênis por 200, era 300", 200]] as const)
+    assert.deepEqual(parseMessage(t, HOJE).map((i: any) => [i.kind, i.valor]), [["gasto", v]], t);
+  assert.equal(parseMessage("comprei uma tv 1900, o frete foi 50", HOJE).length, 2);
+  for (const t of ["comprei uma tv de 1900 à vista", "comprei uma tv por 1900 a vista", "comprei uma tv à vista por 1900"]) assert.equal((parseMessage(t, HOJE)[0] as any).descricao, "Tv", t);
+});
+
 test("não comprei a bicicleta, depois do capacete de bicicleta: é a bicicleta que ela perguntou", async () => {
   await vazio();
   await manda("posso comprar uma bicicleta de 700?");
   await manda("comprei um capacete de bicicleta de 90");
   assert.match(await manda("não comprei a bicicleta"), /R\$ 700,00/);
   assert.deepEqual(await gastos(), ["Capacete de bicicleta 90"]);
+});
+
+test("não comprei a bicicleta, com a bicicleta e o capacete anotados: apaga a bicicleta", async () => {
+  await vazio();
+  await manda("comprei uma bicicleta 800");
+  await manda("capacete da bicicleta 90");
+  assert.match(await manda("não comprei a bicicleta"), /Apago o que anotei \(\*Bicicleta · R\$ 800,00\*\)/);
+  await manda("sim");
+  assert.deepEqual(await gastos(), ["Capacete da bicicleta 90"]);
+  // o último anotado continua saindo pelo nome dele
+  await manda("comprei uma bicicleta 800");
+  assert.match(await manda("não comprei a bicicleta"), /Bicicleta/);
+  await manda("sim");
+  assert.deepEqual(await gastos(), ["Capacete da bicicleta 90"]);
+});
+
+test("conta parecida não é a mesma: o que ela disse a mais e o que o nome tem de diferente", () => {
+  const outra = [["a parcela do carro", "Seguro do carro"], ["o financiamento do carro", "Aluguel do carro"], ["a prestação da moto", "Seguro da moto"], ["o plano da vivo", "Plano de saúde"], ["o empréstimo do nubank", "Empréstimo do Itaú"], ["o seguro da casa", "Seguro do carro"], ["o financiamento da casa", "Financiamento do carro"], ["o aluguel da casa", "Aluguel da loja"], ["o aluguel da maquininha", "Aluguel"], ["o aluguel da outra casa", "Aluguel"], ["o aluguel do seu carro", "Aluguel"], ["a internet da claro", "Internet Vivo"], ["o carro", "Seguro do carro"]];
+  for (const [a, b] of outra) assert.equal(eOutraConta(a, b), true, `${a} | ${b}`);
+  const mesma = [["o aluguel deste mês", "Aluguel"], ["nosso aluguel", "Aluguel"], ["o aluguel do ap", "Aluguel"], ["o aluguel do seu joão", "Aluguel"], ["a internet daqui de casa", "Internet"], ["a energia elétrica", "Luz"], ["a luz da celesc", "Luz"], ["a internet da brisanet", "Internet 500 mega"], ["o plano da unimed", "Plano de saúde"], ["o seguro da porto", "Seguro do carro"], ["a parcela do carro", "Financiamento do carro"], ["a parcela do seguro", "Seguro do carro"], ["a luz da casa", "Luz Enel"], ["a escola", "Escola do João"], ["condomínio", "Cond"]];
+  for (const [a, b] of mesma) assert.equal(eOutraConta(a, b), false, `${a} | ${b}`);
+});
+
+test("dinheiro que entra, dívida, limite e cotação não viram conta a pagar", async () => {
+  await vazio();
+  await manda("salário 2800 dia 5");
+  await manda("aluguel 1300 dia 10");
+  const antes = await gastos();
+  for (const t of ["em janeiro a comissão é 1500", "a comissão subiu, agora é 1500", "o décimo terceiro subiu, agora é 1000", "minha dívida subiu, agora é 3000", "o limite do cartão subiu, agora é 5000", "o euro foi pra 6,40"]) {
+    assert.doesNotMatch(await manda(t), /É de todo mês, ou só desta vez/, t);
+    assert.deepEqual(await gastos(), antes, t);
+  }
+});
+
+test("duas contas com o mesmo começo: pergunta qual delas; a mudança marcada para depois continua valendo", async () => {
+  await vazio();
+  await manda("escola do joão 600 todo dia 7");
+  await manda("escola da ana 500 todo dia 7");
+  assert.match(await manda("a escola subiu, agora é 700"), /Qual delas: \*Escola do joão\*.*\*Escola da ana\*/);
+  assert.match(await manda("escola da ana agora é 700"), /Escola da ana\*: R\$ 500,00 → \*R\$ 700,00/);
+  await manda("internet 100 todo dia 15");
+  await manda("a partir de fevereiro a internet é 130");
+  assert.match(await manda("em janeiro a internet é 120"), /A partir de fevereiro, R\$ 130,00, como você já tinha dito/);
 });

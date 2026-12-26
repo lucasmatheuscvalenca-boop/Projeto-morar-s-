@@ -5,13 +5,19 @@ import { abertos } from "./emprestimos";
 import { money, parseValor } from "./money";
 import type { Doc } from "./store";
 import { addMonths, monthDiff, monthName } from "./dates";
-import { eOutraConta, nomeDito } from "./mesmaConta";
+import { contaDita, nomeDito, paraDizer } from "./mesmaConta";
 import { quantoE } from "./quantoE";
 import { bestMatch, capitalize, fold } from "./text";
 
 const RECENTE = 2 * 3600_000;
 /** O que ela recebe, e não o que paga: quem lê é o ganho. */
 const GANHO = /^(?:meu |minha )?(?:salario|pagamento|renda|vale|vr|va|aposentadoria|pensao|bolsa|adiantamento)\b/;
+/** O salário de quem mora com ela não é o dela. */
+const DE_OUTRA_PESSOA = /^(?:meu |minha )?(?:salario|pagamento|renda|vale|aposentadoria|pensao|bolsa|adiantamento) d(?:a|o|as|os|ele|ela)?\b(?! (?:mes|semana|trabalho|empresa|firma|inss|governo|prefeitura|estado|hospital|escola|loja|clinica|escritorio)\b)/;
+/** Pode ser dinheiro que entra: sem uma conta com esse nome, quem pergunta "entra ou sai?" é o leitor de sempre. */
+const PODE_ENTRAR = /\b(?:comiss(?:ao|oes)|ferias|bonus|gratificac(?:ao|oes)|plr|participac(?:ao|oes)|decimo|horas? extras?|adicional|freelas?|freelance|bicos?|diarias?|clientes?|mesada|reembolso|restituicao|rendimentos?|dividendos?|premio|auxilio|beneficio|bolsa|pro labore|prolabore|gorjetas?|vendas?|corridas?|repasse|que (?:eu )?(?:recebo|ganho))\b/;
+/** "o aluguel que recebo": entra, mesmo com um Aluguel nas contas. */
+const RECEBE = /\bque (?:eu )?(?:recebo|ganho)\b/;
 const diaDe = (agora: Date) => agora.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 const emReais = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
 
@@ -77,8 +83,12 @@ const DE_OUTRO_MES: [RegExp, number, number, number, boolean][] = [
   [new RegExp(`^${DELA}${NOME} (?:em |no |n?o )?${QUAL_MES}[, ]+${SERA} ${QUANTO}$`), 2, 1, 3, false],
   [new RegExp(`^${DELA}${NOME} ${SERA} ${QUANTO},? (?:(?:em|no|n?o) )?${QUAL_MES}$`), 3, 1, 2, false],
 ];
-const NAO_E_CONTA = /^(?:(?:minha |meu )?(?:fatura|cartao|limite|teto|meta|livre|minimo|salario minimo|total|conta|contas)|(?:isso|isto|ele|ela|eles|elas|tudo|eu|nos|a gente|dia|hora|preco|valor|partir|comecar|depois|antes|mais|menos|agora|ja|so|ate|com|sem|que|quem|se|quando|quanto|qual|nao|nem|em|no|na|de|do|da|para|pra|por|e|eh|hoje|ontem|amanha)\b.*)$/;
+const NAO_E_CONTA = /^(?:(?:fatura d[oe] cartao|limite|dividas?)\b.*|(?:minha |meu )?(?:fatura|cartao|limite|teto|meta|livre|minimo|salario minimo|total|conta|contas)|(?:isso|isto|ele|ela|eles|elas|tudo|eu|nos|a gente|dia|hora|preco|valor|partir|comecar|depois|antes|mais|menos|agora|ja|so|ate|com|sem|que|quem|se|quando|quanto|qual|nao|nem|em|no|na|de|do|da|para|pra|por|e|eh|hoje|ontem|amanha)\b.*)$/;
 const COTACAO = /^(?:dolar|euro|bitcoin|ouro|selic|cdi|inflacao|ipca)$/;
+const E_COTACAO: PerguntaDaMudanca = { texto: "Entendi, é a cotação: não anotei nada. Se quer saber se uma compra cabe, me diga o que é e quanto custa.", botoes: [] };
+const DISSE_COTACAO = /^(?:o |a )?(?:dolar|euro|bitcoin)(?: hoje| agora)? (?:foi (?:pra|para|a)|ta|esta|tava|bateu|chegou (?:a|em)|fechou (?:a|em)|subiu (?:pra|para)|caiu (?:pra|para)|custa|vale|e|eh)(?: em| a)? (?:r\$ ?)?\d[\d.,]*(?: reais)?$/;
+/** "minha dívida subiu, agora é 3000": é o total que ela deve, e não uma conta nem um gasto. */
+const DIVIDA = new RegExp(String.raw`^(?:(?:a|as|o|minhas?|a minha|as minhas) )?dividas?\b[^\d]*? (?:r\$ ?)?\d[\d.,]*(?: reais)?$`);
 const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 export interface PerguntaDaMudanca { texto: string; botoes: { texto: string; titulo: string }[] }
@@ -96,9 +106,21 @@ export function perguntaDaMudanca(texto: string, d: Pick<Doc, "recurring">, hoje
 function mudouAConta(tudo: string, dobrado: string, contas: Doc["recurring"], hoje: string): string | PerguntaDaMudanca | null {
   // "…porque negociei": o motivo não muda a conta
   const f = dobrado.replace(/,? (?:porque|pq|pois|por causa d[aeo]) .*$/, ""), t = tudo.slice(0, f.length);
+  if (DISSE_COTACAO.test(f)) return E_COTACAO;
+  if (DIVIDA.test(f) && !/\b(?:pag\w+|quit\w+|parcel\w+|recebi)\b/.test(f)) return { texto: "Entendi. Para eu acompanhar essa dívida, me conte de quem é, quanto falta e os juros, por exemplo: *devo 3.000 no cartão a 12% ao mês*. Ainda não anotei nada.", botoes: [] };
   const vivas = contas.filter((r) => !r.fim);
   const fixas = vivas.filter((r) => r.parcelas == null);
-  const daConta = (nome: string) => fixas.find((r) => fold(r.conta) === nome) ?? bestMatch(nome, fixas, (r) => r.conta);
+  const daConta = (nome: string) => contaDita(nome, fixas);
+  /** a conta parcelada ("a parcela do carro"): o valor de cada parcela se muda na tela dela */
+  const parcelada = (nome: string, v: string): PerguntaDaMudanca | null => {
+    const p = contaDita(nome, vivas.filter((r) => r.parcelas != null));
+    return p && !p.outra ? { texto: `*${p.conta.conta}* está com ${money(p.conta.valor)} por mês, em parcelas. Para mudar o valor de cada uma para *${reais(v)}*, abra ⋯ → Contas fixas e toque nela. Ainda não mudei nada.`, botoes: [] } : null;
+  };
+  /** "a escola", com a do João e a da Ana */
+  const qualDelas = (xs: Doc["recurring"], v: string, quando = ""): PerguntaDaMudanca => ({
+    texto: `Qual delas: ${xs.slice(0, 3).map((r) => `*${r.conta}* (${money(r.valor)})`).join(" ou ")}? Ainda não mudei nada.`,
+    botoes: xs.slice(0, 3).map((r) => ({ texto: `${paraDizer(r.conta)} agora é ${v}${quando}`, titulo: r.conta.length > 20 ? `${r.conta.slice(0, 19).trim()}…` : r.conta })),
+  });
   // o nome do cadastro, se quem lê a frase inteira sabe ler esse nome
   const chamar = (r: { conta: string }, dito: string) => (/^[a-z][a-z ]{1,40}$/.test(fold(r.conta)) ? r.conta : dito);
   /** o nome como ela escreveu, com os acentos */
@@ -108,7 +130,7 @@ function mudouAConta(tudo: string, dobrado: string, contas: Doc["recurring"], ho
   /** o "aluguel do carro" é o Aluguel? `quando`: " a partir de janeiro" */
   const qual = (nome: string, conta: Doc["recurring"][number], v: string, quando = ""): PerguntaDaMudanca => ({
     texto: `*${capitalize(escrito(nome))}* é a sua conta *${conta.conta}* (${money(conta.valor)}) ou é outra? Ainda não mudei nada.`,
-    botoes: [{ texto: `${conta.conta.toLowerCase()} agora é ${v}${quando}`, titulo: "É essa conta" }, { texto: `${escrito(nome)} ${v} todo mês${quando}`, titulo: "É outra conta" }, DEIXA],
+    botoes: [{ texto: `${paraDizer(conta.conta)} agora é ${v}${quando}`, titulo: "É essa conta" }, { texto: `${escrito(nome)} ${v} todo mês${quando}`, titulo: "É outra conta" }, DEIXA],
   });
   /** a conta que ainda não está aqui */
   const nova = (nome: string, v: string, quando = "", mes = ""): PerguntaDaMudanca => ({
@@ -120,8 +142,10 @@ function mudouAConta(tudo: string, dobrado: string, contas: Doc["recurring"], ho
     const m = f.match(re);
     if (!m) continue;
     const nome = m[iNome], v = m[iValor], dito = m[iMes];
-    if (NAO_E_CONTA.test(nome) || COTACAO.test(nome)) return null;
     const ano = dito.match(/20\d\d/)?.[0], n = MESES.indexOf(dito.replace(/ de 20\d\d$/, ""));
+    // "em janeiro a fatura do cartão é 850": é a fatura daquele mês
+    if (n >= 0 && !ano && !daliEmDiante && /^fatura(?: d[oe] cartao)?$/.test(nome)) return `fatura de ${dito} ${v}`;
+    if (NAO_E_CONTA.test(nome) || COTACAO.test(nome) || RECEBE.test(nome) || DE_OUTRA_PESSOA.test(nome)) return null;
     let chave = /ano/.test(dito) ? `${Number(esteMes.slice(0, 4)) + 1}-01` : n < 0 ? addMonths(esteMes, 1) : `${ano ?? esteMes.slice(0, 4)}-${String(n + 1).padStart(2, "0")}`;
     if (!ano && chave < esteMes) chave = addMonths(chave, 12);
     const falta = monthDiff(esteMes, chave), nomeMes = monthName(chave).toLowerCase();
@@ -129,44 +153,53 @@ function mudouAConta(tudo: string, dobrado: string, contas: Doc["recurring"], ho
     const jaPassou = !ano && !/ano/.test(dito) && falta > 6;
     if (jaPassou && !daliEmDiante) {
       const c = daConta(nome);
-      return c && !eOutraConta(nome, c.conta) ? { texto: `*${c.conta}*, ${reais(v)}: é o valor de agora em diante? Ainda não mudei nada.`, botoes: [{ texto: `${c.conta.toLowerCase()} agora é ${v}`, titulo: "Sim, daqui pra frente" }, DEIXA] } : null;
+      return c && !c.outra ? { texto: `*${c.conta.conta}*, ${reais(v)}: é o valor de agora em diante? Ainda não mudei nada.`, botoes: [{ texto: `${paraDizer(c.conta.conta)} agora é ${v}`, titulo: "Sim, daqui em diante" }, DEIXA] } : null;
     }
     if (falta < 0) return null;
     const quando = falta === 0 || jaPassou ? "" : ` a partir de ${nomeMes}${/ano/.test(dito) || ano ? ` de ${chave.slice(0, 4)}` : ""}`;
     if (GANHO.test(nome)) return `meu ${comAcento(nome)} agora é ${v}${quando}`;
-    const conta = daConta(nome);
+    const achada = daConta(nome), conta = achada?.conta;
+    if (achada?.mais.length) return qualDelas([achada.conta, ...achada.mais], v, quando);
     // "em dezembro a luz é 200", dito em dezembro: é o valor deste mês
-    if (conta && !eOutraConta(nome, conta.conta)) return falta === 0 && !daliEmDiante ? `${chamar(conta, nome)} é ${v}` : `${chamar(conta, nome)} agora é ${v}${quando}`;
+    if (conta && !achada!.outra) return falta === 0 && !daliEmDiante ? `${chamar(conta, nome)} é ${v}` : `${chamar(conta, nome)} agora é ${v}${quando}`;
+    const emParcelas = parcelada(nome, v);
+    if (emParcelas) return emParcelas;
+    if (PODE_ENTRAR.test(nome)) return null;
     if (conta) return qual(nome, conta, v, quando);
     return falta === 0 ? null : nova(nome, v, quando, quando ? nomeMes : "");
   }
   const doDia = f.match(DO_DIA);
-  if (doDia && !NAO_E_CONTA.test(doDia[1]) && !GANHO.test(doDia[1])) {
-    const c = daConta(doDia[1]), v = doDia[2], prox = monthName(addMonths(esteMes, 1)).toLowerCase();
-    if (!c) return nova(doDia[1], v);
-    if (eOutraConta(doDia[1], c.conta)) return qual(doDia[1], c, v);
-    return { texto: `*${c.conta}* muda para *${reais(v)}* já na conta deste mês, ou só na de ${prox}?`, botoes: [{ texto: `${c.conta.toLowerCase()} agora é ${v}`, titulo: "Já neste mês" }, { texto: `${c.conta.toLowerCase()} agora é ${v} a partir de ${prox}`, titulo: `Só em ${prox}` }, { texto: "deixa como está", titulo: "Deixa como está" }] };
+  if (doDia && !NAO_E_CONTA.test(doDia[1]) && !GANHO.test(doDia[1]) && !RECEBE.test(doDia[1])) {
+    const achada = daConta(doDia[1]), v = doDia[2], prox = monthName(addMonths(esteMes, 1)).toLowerCase();
+    if (achada?.mais.length) return qualDelas([achada.conta, ...achada.mais], v);
+    if (!achada || achada.outra) return parcelada(doDia[1], v) ?? (PODE_ENTRAR.test(doDia[1]) ? null : achada ? qual(doDia[1], achada.conta, v) : nova(doDia[1], v));
+    const c = achada.conta;
+    return { texto: `*${c.conta}* muda para *${reais(v)}* já na conta deste mês, ou só na de ${prox}?`, botoes: [{ texto: `${paraDizer(c.conta)} agora é ${v}`, titulo: "Já neste mês" }, { texto: `${paraDizer(c.conta)} agora é ${v} a partir de ${prox}`, titulo: `Só em ${prox}` }, { texto: "deixa como está", titulo: "Deixa como está" }] };
   }
   const pago = f.match(PAGO_AGORA), teve = f.match(TEVE_AUMENTO);
   const ditas: [string, string][] = [];
   if (pago) ditas.push([pago[2], pago[1]]);
   if (teve) {
     // "aumento no aluguel, 100" é a diferença, e não o valor novo
-    const c = daConta(teve[1]), v = parseValor(teve[2]) ?? 0;
+    const c = daConta(teve[1])?.conta, v = parseValor(teve[2]) ?? 0;
     if (c && v > c.valor * 0.7) ditas.push([teve[1], teve[2]]);
   }
   for (const re of DE_AGORA) { const m = f.match(re); if (m && !NAO_E_CONTA.test(m[1])) { ditas.push([m[1], m[2]]); break; } }
   if (ditas.length) {
     const [nome, v] = ditas[0];
-    if (NAO_E_CONTA.test(nome)) return null;
+    if (NAO_E_CONTA.test(nome) || RECEBE.test(nome)) return null;
+    // "o salário da minha esposa subiu, agora é 2000": o dela não muda
+    if (DE_OUTRA_PESSOA.test(nome)) return `${comAcento(nome)} ${v} todo mês`;
     if (/^saldo\b/.test(nome)) return `meu saldo é ${v}`;
     if (GANHO.test(nome)) return `meu ${comAcento(nome)} agora é ${v}`;
-    if (COTACAO.test(nome)) return { texto: "Entendi, é a cotação: não anotei nada. Se quer saber se uma compra cabe, me diga o que é e quanto custa.", botoes: [] };
+    if (COTACAO.test(nome)) return E_COTACAO;
     const conta = daConta(nome);
-    if (conta) return eOutraConta(nome, conta.conta) ? qual(nome, conta, v) : `${chamar(conta, nome)} agora é ${v}`;
-    // a conta parcelada ("a parcela do carro"): o valor de cada parcela
-    const parcelada = bestMatch(nome, vivas.filter((r) => r.parcelas != null), (r) => r.conta);
-    if (parcelada) return { texto: `*${parcelada.conta}* está com ${money(parcelada.valor)} por mês, em parcelas. Para mudar o valor de cada uma para *${reais(v)}*, abra ⋯ → Contas fixas e toque nela. Ainda não mudei nada.`, botoes: [] };
+    if (conta?.mais.length) return qualDelas([conta.conta, ...conta.mais], v);
+    if (conta && !conta.outra) return `${chamar(conta.conta, nome)} agora é ${v}`;
+    const emParcelas = parcelada(nome, v);
+    if (emParcelas) return emParcelas;
+    if (PODE_ENTRAR.test(nome)) return `${comAcento(nome)} agora é ${v}`;
+    if (conta) return qual(nome, conta.conta, v);
     // não é uma conta dela: diz quanto é, e quem lê isso pergunta em vez de anotar um gasto
     const i = f.indexOf(nome), solta = `${t.slice(i, i + nome.length)} é ${v}`;
     return quantoE(solta) ? solta : nova(nome, v);
@@ -176,11 +209,16 @@ function mudouAConta(tudo: string, dobrado: string, contas: Doc["recurring"], ho
   const delta = agora ? null : f.match(new RegExp(String.raw`^(?:o |a )?(?:meu |minha )?([a-z][a-z ]{1,30}?) (?:ja )?(aumentou|subiu|encareceu|baixou|abaixou|diminuiu|caiu|barateou)(?: em| mais)? ${N}(?:(%| por cento)| reais)?$`));
   const m = agora ?? delta;
   if (!m) return null;
-  const conta = daConta(m[1]);
-  if (!conta) return null;
-  if (eOutraConta(m[1], conta.conta)) return agora ? qual(m[1], conta, agora[2]) : {
+  const achada = daConta(m[1]), conta = achada?.conta;
+  if (!achada || !conta || (achada.outra && (PODE_ENTRAR.test(m[1]) || RECEBE.test(m[1])))) return null;
+  if (achada.outra && parcelada(m[1], agora?.[2] ?? "0")) return agora ? parcelada(m[1], agora[2]) : null;
+  if (achada.mais.length) return agora ? qualDelas([conta, ...achada.mais], agora[2]) : {
+    texto: `Qual delas: ${[conta, ...achada.mais].slice(0, 3).map((r) => `*${r.conta}* (${money(r.valor)})`).join(" ou ")}? Ainda não mudei nada.`,
+    botoes: [conta, ...achada.mais].slice(0, 3).map((r) => ({ texto: f.replace(m[1], fold(paraDizer(r.conta))), titulo: r.conta.length > 20 ? `${r.conta.slice(0, 19).trim()}…` : r.conta })),
+  };
+  if (achada.outra) return agora ? qual(m[1], conta, agora[2]) : {
     texto: `*${capitalize(escrito(m[1]))}* é a sua conta *${conta.conta}* (${money(conta.valor)}) ou é outra? Ainda não mudei nada.`,
-    botoes: [{ texto: f.replace(m[1], fold(conta.conta)), titulo: "É essa conta" }, { texto: "deixa como está", titulo: "É outra" }],
+    botoes: [{ texto: f.replace(m[1], fold(paraDizer(conta.conta))), titulo: "É essa conta" }, { texto: "deixa como está", titulo: "É outra" }],
   };
   if (agora) return `${conta.conta} agora é ${agora[2]}`;
   const v = parseValor(delta![3]) ?? 0, sobe = /^(?:aumentou|subiu|encareceu)$/.test(delta![2]);

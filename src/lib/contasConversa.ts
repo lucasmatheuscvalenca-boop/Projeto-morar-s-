@@ -3,7 +3,7 @@
 // duas contas numa frase ("paguei a luz e a internet") e o último lançamento, para "o certo é 32".
 import { addMonths, isoDate, daysInMonth, monthKeyOf, monthName, parseISO, addDays } from "./dates";
 import { antesTexto } from "./compromissos";
-import { chaveFaturaPaga, contaNoMes, type Computed, type MonthView } from "./finance";
+import { chaveFaturaPaga, contaNoMes, valorNoMes, type Computed, type MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { mesMaisProximo, type Intent } from "./parser";
 import { ops } from "./repo";
@@ -125,7 +125,7 @@ export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: 
   if (!rec) return null;
   const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...rec, ...(rec.valoresMes ? { valoresMes: { ...rec.valoresMes } } : {}) } }];
   rec.valoresMes = { ...rec.valoresMes, [x.mes]: valor };
-  return { line: `*${x.nome}* de ${quando}: *${money(valor)}* (o cadastrado é ${money(rec.valor)} e nos outros meses não muda). ${depois}`, undo, month: x.mes };
+  return { line: `*${x.nome}* de ${quando}: *${money(valor)}* (o cadastrado é ${money(valorNoMes({ valor: rec.valor, valoresAntes: rec.valoresAntes }, x.mes))} e nos outros meses não muda). ${depois}`, undo, month: x.mes };
 }
 
 /** "paguei a luz e a internet": uma de cada vez, quando pelo menos duas partes são contas daqui (senão, é um nome só: "Água e esgoto"). */
