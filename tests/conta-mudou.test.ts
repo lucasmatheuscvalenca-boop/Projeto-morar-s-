@@ -393,3 +393,17 @@ test("com o seguro e o financiamento do carro, a parcela paga é a do financiame
   await manda("financiamento do carro 700 dia 8 todo mês");
   assert.match(await manda("paguei a parcela do carro 700"), /Paga: \*Financiamento do carro\*/);
 });
+
+test("multa, IPTU e taxa não mudam a conta principal, e o salário da secretaria é o dela", async () => {
+  const outra = [["a multa do aluguel", "Aluguel"], ["o iptu da casa", "Financiamento da casa"], ["o iptu do apartamento", "Parcela do apartamento"], ["a multa do carro", "Financiamento do carro"], ["a taxa da escola", "Escola do João"], ["o consórcio da moto", "Consórcio da casa"], ["o plano da amil", "Plano de saúde Unimed"], ["o empréstimo da casa", "Empréstimo do Itaú"]];
+  for (const [a, b] of outra) assert.equal(eOutraConta(a, b), true, `${a} | ${b}`);
+  const mesma = [["o iptu da casa", "IPTU"], ["o iptu", "IPTU da casa"], ["a taxa do condomínio", "Condomínio"], ["a luz com multa e juros", "Luz"], ["a parcela do apartamento", "Financiamento da casa"], ["a luz da casa", "Luz Enel"]];
+  for (const [a, b] of mesma) assert.equal(eOutraConta(a, b), false, `${a} | ${b}`);
+  await vazio();
+  for (const t of ["a multa do aluguel é 130", "em janeiro a multa do aluguel é 130", "o iptu da casa subiu, agora é 210", "a multa da luz veio 12", "paguei a multa do aluguel 130"]) await manda(t);
+  assert.deepEqual([await vale(11, MES), await vale(11, JAN), await vale(12, MES), await vale(13, JAN)], [1200, 1200, 150, 100]);
+  await manda("meu salário da secretaria subiu, agora é 5200");
+  assert.equal((await readDoc()).incomes.find((i) => i.id === 1)!.ganhoManual, 5200);
+  await manda("escola do joão 600 dia 10 todo mês");
+  assert.match(await manda("paguei a escola do meu filho"), /Paga: \*Escola do joão\*/);
+});

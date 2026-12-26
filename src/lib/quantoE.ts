@@ -5,7 +5,7 @@ import { respostaDaContaDita, type RespostaDaContaDita } from "./contaContada";
 import { NOMES_DE_FONTE } from "./fontes";
 import { money, parseValor } from "./money";
 import { bestMatch, fold } from "./text";
-import { eOutraConta } from "./mesmaConta";
+import { cobrancaAParte, eOutraConta } from "./mesmaConta";
 
 export interface Dito { nome: string; /** como ela escreveu ("PS5") */ escrito?: string; valor: number; /** "9 reais o quilo": é o preço, com certeza */ preco?: true }
 
@@ -66,7 +66,7 @@ export function oQueFazerCom(ditos: Dito[], contas: ContaDoMes[], mes: string, j
   const um = ditos.length === 1;
   for (const x of ditos) {
     const curto = x.nome.replace(/^(?:minha|meu) /, "").replace(/^conta (?:de |da |do )/, ""), v = paraReler(x.valor);
-    const parecida = bestMatch(curto, contas, (c) => c.nome);
+    const parecida = bestMatch(curto, contas.filter((c) => !cobrancaAParte(curto, c.nome)), (c) => c.nome);
     // "a luz do salão é 90" não é a Luz de casa
     const tem = parecida && !eOutraConta(curto, parecida.nome) ? parecida : null;
     if (parecida && !tem && um) return { valores, resposta: `*${maiuscula(curto)}* é a sua conta *${parecida.nome}* (${money(parecida.valor)}) ou é outra? Ainda não anotei nada.`, botoes: [{ texto: `${parecida.nome.toLowerCase()} veio ${v}`, titulo: "É essa conta" }, { texto: `${curto} ${v} todo mês`, titulo: "É outra, todo mês" }, { texto: `gastei ${v} com ${curto}`, titulo: "Foi um gasto" }] };

@@ -157,6 +157,8 @@ function mudouAConta(tudo: string, dobrado: string, d: Pick<Doc, "recurring"> & 
     if (!GANHO.test(fold(c.conta.conta))) return `${chamar(c.conta, quem)} agora é ${v}${quando}`;
     return { texto: `*${c.conta.conta}* está com ${money(c.conta.valor)} por mês. Para mudar para *${reais(v)}*, abra ⋯ → Contas fixas e toque nela. Ainda não mudei nada.`, botoes: [] };
   };
+  /** "meu salário da secretaria" é o dela, que trabalha lá; "o salário da empregada" é o que ela paga */
+  const quemRecebe = (nome: string) => (/\b(?:meu|minha) (?:salario|pagamento|diaria)\b/.test(f) ? undefined : nome.match(EMPREGADO)?.[1]);
   const esteMes = hoje.slice(0, 7);
   for (const [re, iMes, iNome, iValor, daliEmDiante] of DE_OUTRO_MES) {
     const m = f.match(re);
@@ -178,7 +180,7 @@ function mudouAConta(tudo: string, dobrado: string, d: Pick<Doc, "recurring"> & 
     if (falta < 0) return null;
     const quando = falta === 0 || jaPassou ? "" : ` a partir de ${nomeMes}${/ano/.test(dito) || ano ? ` de ${chave.slice(0, 4)}` : ""}`;
     if (DE_OUTRA_PESSOA.test(nome)) return `${comAcento(nome)} ${v} todo mês${quando}`;
-    const paga = nome.match(EMPREGADO)?.[1];
+    const paga = quemRecebe(nome);
     if (paga) return daEmpregada(nome, paga, v, quando, quando ? nomeMes : "");
     if (GANHO.test(nome)) return `meu ${comAcento(nome)} agora é ${v}${quando}`;
     const achada = daConta(nome), conta = achada?.conta;
@@ -202,13 +204,13 @@ function mudouAConta(tudo: string, dobrado: string, d: Pick<Doc, "recurring"> & 
   }
   // "o salário da minha esposa agora é 2000", "muda o salário dela para 2000", "o salário da empregada aumentou 100"
   const deQuem = f.match(SALARIO_DE);
-  if (deQuem && (DE_OUTRA_PESSOA.test(deQuem[1]) || EMPREGADO.test(deQuem[1]))) {
-    const nome = deQuem[1], v = deQuem[2], paga = nome.match(EMPREGADO)?.[1];
+  if (deQuem && (DE_OUTRA_PESSOA.test(deQuem[1]) || quemRecebe(deQuem[1]))) {
+    const nome = deQuem[1], v = deQuem[2], paga = quemRecebe(nome);
     if (paga) return daEmpregada(nome, paga, v);
     return `${comAcento(nome)} ${v} todo mês`;
   }
   const subiuDe = f.match(SALARIO_DE_SUBIU);
-  if (subiuDe && (DE_OUTRA_PESSOA.test(subiuDe[1]) || EMPREGADO.test(subiuDe[1])))
+  if (subiuDe && (DE_OUTRA_PESSOA.test(subiuDe[1]) || quemRecebe(subiuDe[1])))
     return { texto: `Esse não é o seu salário, então não mexi nele. Quanto ficou o ${escrito(subiuDe[1])}? Mande o valor novo inteiro, por exemplo: *${escrito(subiuDe[1])} agora é 2.000*.`, botoes: [] };
   const pago = f.match(PAGO_AGORA), teve = f.match(TEVE_AUMENTO);
   const ditas: [string, string][] = [];
@@ -224,7 +226,7 @@ function mudouAConta(tudo: string, dobrado: string, d: Pick<Doc, "recurring"> & 
     if (NAO_E_CONTA.test(nome) || RECEBE.test(nome)) return null;
     // "o salário da minha esposa subiu, agora é 2000": o dela não muda
     if (DE_OUTRA_PESSOA.test(nome)) return `${comAcento(nome)} ${v} todo mês`;
-    const paga = nome.match(EMPREGADO)?.[1];
+    const paga = quemRecebe(nome);
     if (paga) return daEmpregada(nome, paga, v);
     if (/^saldo\b/.test(nome)) return `meu saldo é ${v}`;
     if (GANHO.test(nome)) return `meu ${comAcento(nome)} agora é ${v}`;

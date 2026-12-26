@@ -49,7 +49,7 @@ import { proximosMovimentos } from "./agendaDinheiro";
 import { daDividaDela, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira, perguntaDaMudanca } from "./continuacao";
-import { contaDita, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
+import { cobrancaAParte, contaDita, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
 import { contaContada, respostaDaContaDita } from "./contaContada";
 import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
@@ -1546,6 +1546,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       let hit = pedida?.outra
         ? bestMatch(pedida.outra, abertasDe(m).filter((x) => !ehFatura(x)), (x) => x.nome)
         : bestMatch(it.descricao, abertasDe(m).filter((x) => !pedida?.cartoes || ehFatura(x)), (x) => x.nome);
+      // "paguei a multa do aluguel 130": é um gasto, e o Aluguel continua em aberto
+      if (hit && !ehFatura(hit) && cobrancaAParte(it.descricao, hit.nome)) hit = null;
       // "paguei a parcela do carro", com o Seguro e o Financiamento do carro: é o financiamento
       if (hit && it.descricao && !ehFatura(hit) && eOutraConta(it.descricao, hit.nome)) {
         const certa = contaDita(it.descricao, abertasDe(m).filter((x) => !ehFatura(x)).map((x) => ({ conta: x.nome, x })));
@@ -1568,7 +1570,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const longe = it.valor != null && Math.abs(valeHit - it.valor) > valeHit * 0.3;
       if (hit && !ehFatura(hit) && eOutraConta(it.descricao, hit.nome, longe ? undefined : "dono")) {
         const vale = valeHit, dito = nomeDito(it.descricao), ela = hit.nome.toLowerCase(), noMes = it.mesCerto ? ` de ${soMes(m)}` : "";
-        if (it.valor == null) return `*${capitalize(dito)}* é a sua conta *${hit.nome}* (${money(vale)})? Se é, mande *paguei ${ela}${noMes}*. Se é outra, me diga quanto foi, por exemplo: *gastei 50 com ${dito}*.`;
+        if (it.valor == null) return `*${capitalize(dito)}* é a sua conta *${hit.nome}* (${money(vale)}) ou é outra? Se é outra, me diga quanto foi, por exemplo: *gastei 50 com ${dito}*.\n\nPara confirmar, responda *paguei ${ela}${noMes}* (É essa conta) ou *deixa como está* (É outra).`;
         if (Math.abs(vale - it.valor) > 0.005) return perguntaQualConta(dito, { nome: hit.nome, valor: vale }, `paguei ${ela} ${emReais(it.valor)}${noMes}`, { frase: `gastei ${emReais(it.valor)} com ${dito}`, titulo: "Foi outro gasto" });
       }
       const deQuando = doPassado ? ` de ${m.label.toLowerCase()} (estava vencida)` : it.mesCerto ? ` de ${m.label.toLowerCase()}` : "";

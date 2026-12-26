@@ -10,7 +10,11 @@ const DONOS = /^(?:carr[oa]s?|motos?|caminhao|loj(?:a|inha)|salao|empresa|firma|
 const ENCHE = new Set(("fixa fixo mensal novo nova atual todo toda tudo inteira inteiro resto restante metade parte valor preco nosso nossa aqui daqui la este esse deste desse neste nesse " +
   "conta contas plano assinatura mensalidade boleto debito automatico pix credito cartao dinheiro app aplicativo site eletrica encanada premium basico basica mega megas giga gigas fibra wifi " +
   "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro mes ano semana dia dias passado passada atrasada atrasado vencida vencido ontem hoje cedo agora ja " +
-  "multa juros desconto atraso acrescimo taxa iptu caro cara carissimo carissima absurdo absurda alta alto verao inverno calor provedor familiar").split(" "));
+  "caro cara carissimo carissima absurdo absurda alta alto verao inverno calor provedor familiar").split(" "));
+/** Cobranças à parte: "a multa do aluguel" e "o IPTU da casa" não são o Aluguel nem o Financiamento. */
+const COBRANCA = /^(?:multas?|juros|taxas?|iptu|ipva|dpvat|licenciamento|matricula|rematricula|acrescimo|desconto|reforma|conserto|mudanca|caucao|entrada|calcao)$/;
+/** "a luz com multa": é a Luz, com um valor a mais. */
+const COM_ALGO = /\s+(?:com|sem)\s+(?:a |o |as |os )?(?:multa|juros|taxa|iptu|desconto|atraso|acr[eé]scimo)s?(?:\s+e\s+(?:a |o |as |os )?(?:multa|juros|taxa|iptu|atraso)s?)*(?=\s|$)/giu;
 /** Onde a pessoa mora. */
 const CASA = /^(?:casa|ape|ap|apto|apartamento|kitnet|quitinete|lar|predio|residencia|residencial|moradia|imobiliaria)$/;
 /** Quem fornece ou recebe: "a luz da Enel" é a Luz. */
@@ -35,10 +39,16 @@ const JA_E_DELE: [RegExp, RegExp][] = [
 /** Cada um destes é uma dívida diferente; "parcela" e "prestação" servem para qualquer um. */
 const DIVIDAS = /^(?:financiamentos?|consorcio|emprestimo)$/;
 /** O nome da conta já diz de quem ela é ("Escola do João", "Seguro do carro"): dizer outro dono é falar de outra. */
-const donoNoNome = (nome: string, dito: string) => [...fold(nome).matchAll(/\bd[ao]s? (?:(?:minh|me)[a-z]+ )?([a-z]{2,})/g)].some(([, x]) => !ENCHE.has(x) && !CASA.test(x) && !FORNECE.has(x) && !tokens(dito).includes(x));
+const donosNoNome = (nome: string, dito: string) => [...fold(nome).matchAll(/\bd[ao]s? (?:(?:minh|me)[a-z]+ )?([a-z]{2,})/g)].map(([, x]) => x).filter((x) => !ENCHE.has(x) && !FORNECE.has(x) && !tokens(dito).includes(x));
 
 /** "o aluguel do seu João": é o dono do imóvel, e não outro aluguel. */
 const semOdono = (s: string) => s.replace(/\s+(?:d[oe] seu|da dona|do sr\.?|da sra\.?|d[oa] propriet[aá]ri[oa])(?:\s+(\p{L}+))?/giu, (tudo, quem?: string) => (quem && (DONOS.test(fold(quem)) || CASA.test(fold(quem))) ? tudo : ""));
+
+/** "a multa do aluguel", "o iptu da casa": é uma cobrança à parte. Nem parece com a conta, então não há o que perguntar. */
+export function cobrancaAParte(dito: string | null | undefined, nome: string): boolean {
+  const ditas = tokens((dito ?? "").replace(COM_ALGO, "")), doNome = tokens(nome);
+  return ditas.some((p) => COBRANCA.test(p)) && !doNome.some((p) => COBRANCA.test(p)) && !(ditas.includes("taxa") && doNome[0] === "condominio");
+}
 
 /**
  * O que ela disse é outra conta, e não a `nome`? Vale o que ela disse e o nome não tem ("do carro") e também o que o nome
@@ -46,19 +56,22 @@ const semOdono = (s: string) => s.replace(/\s+(?:d[oe] seu|da dona|do sr\.?|da s
  * não estranha um nome que não conhece ("a luz da Coopera"): serve para o pagamento, que ela fala de muitos jeitos.
  */
 export function eOutraConta(dito: string | null | undefined, nome: string, so?: "dono"): boolean {
-  const d = semOdono(dito ?? ""), n = fold(nome);
+  const d = semOdono(dito ?? "").replace(COM_ALGO, ""), n = fold(nome);
   if (/\boutr[oa]s?\b/.test(fold(d)) && !/\boutr[oa]s?\b/.test(n)) return true;
   const conta = (p: string) => !/^\d/.test(p) && !ENCHE.has(p) && !PARCELA.test(p);
-  const outroDono = donoNoNome(nome, d);
-  const diz = sobraDoNome(d, nome).filter((p) => conta(p) && ((outroDono && !FORNECE.has(p)) || !JA_E_DELE.some(([c, dele]) => c.test(n) && dele.test(p))));
-  const tem = faltaDoNome(d, nome).filter(conta);
   const ditas = tokens(d), doNome = tokens(nome), qual = doNome[0];
+  if (cobrancaAParte(d, nome)) return true;
+  const tem = faltaDoNome(d, nome).filter(conta);
+  // "a escola do meu filho" e o nome é "Escola do João": o João pode ser o filho. Para mudar o valor, pergunta; para dar baixa, não
+  const donos = donosNoNome(nome, d).filter((x) => so !== "dono" || DONOS.test(x) || CASA.test(x));
+  const estranho = (p: string) => (FORNECE.has(p) ? tem.some((x) => FORNECE.has(x)) : donos.length > 0 && !(so === "dono" && p === "pet"));
+  const diz = sobraDoNome(d, nome).filter((p) => conta(p) && !(p === "taxa" && qual === "condominio") && (estranho(p) || !JA_E_DELE.some(([c, dele]) => c.test(n) && dele.test(p))));
   const parcela = doNome.some((p) => PARCELA.test(p));
   const dividas = (xs: string[]) => xs.filter((p) => DIVIDAS.test(p)).map((p) => p.replace(/s$/, ""));
   if (dividas(ditas).length && dividas(doNome).length && !dividas(ditas).some((p) => dividas(doNome).includes(p))) return true;
   // "a parcela do carro", "o carro", e o nome é "Seguro do carro": a palavra que diz o que ela é não foi dita
   if (!parcela && tem.includes(qual) && (ditas.some((p) => PARCELA.test(p)) || ditas.filter((p) => !ENCHE.has(p)).every((p) => CASA.test(p) || /^(?:carros?|motos?)$/.test(p)))) return true;
-  if (diz.length && tem.length) return !(diz.every((p) => CASA.test(p)) && tem.every((p) => CASA.test(p) || FORNECE.has(p))) && !(diz.every((p) => FORNECE.has(p)) && tem.every((p) => CASA.test(p)));
+  if (diz.length && tem.length) return !(!(dividas(doNome).length && tem.some((p) => FORNECE.has(p))) && diz.every((p) => CASA.test(p)) && tem.every((p) => CASA.test(p) || FORNECE.has(p))) && !(diz.every((p) => FORNECE.has(p)) && tem.every((p) => CASA.test(p)));
   return so === "dono" ? diz.some((p) => DONOS.test(p)) : diz.some((p) => !CASA.test(p) && !FORNECE.has(p));
 }
 
@@ -72,7 +85,7 @@ export function contaDita<T extends { conta: string }>(dito: string, contas: T[]
   const longe = (r: T) => sobraDoNome(dito, r.conta).length + faltaDoNome(dito, r.conta).length;
   const dela = contas.filter((r) => bestMatch(dito, [r], (x) => x.conta) && !eOutraConta(dito, r.conta)).sort((a, b) => longe(a) - longe(b));
   if (dela.length) return { conta: dela[0], outra: false, mais: dela.slice(1).filter((r) => longe(r) === longe(dela[0])) };
-  const parecida = bestMatch(dito, contas, (r) => r.conta);
+  const parecida = bestMatch(dito, contas.filter((r) => !cobrancaAParte(dito, r.conta)), (r) => r.conta);
   return parecida ? { conta: parecida, outra: true, mais: [] } : null;
 }
 
