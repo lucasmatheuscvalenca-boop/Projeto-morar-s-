@@ -105,6 +105,17 @@ export interface Esperando {
   faixa?: true;
   /** "tiro a academia das contas?": a resposta é "sim", e isto é o que se faz */
   sim?: string;
+  /** "posso comprar um ps5?" sem o preço: a resposta é quanto custa */
+  compra?: true;
+}
+/** A resposta de "quanto custa o ps5?" ("3.500", "uns 3 mil", "3500 em 10x"), virada na pergunta inteira. */
+export function precoDaCompra(texto: string, e: Esperando | undefined, conversa: { at: string }[], agora: Date): string | null {
+  if (!e?.compra) return null;
+  const em = Date.parse(e.em);
+  if (agora.getTime() - em > VALE_POR.gasto || conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
+  const f = fold(texto).replace(/\s+/g, " ").replace(/[.!?]+$/, "").trim();
+  const m = f.match(/^(?:(?:e|eh|custa|ta|esta|sai|fica|por|uns|umas|mais ou menos|acho que|cerca de|na faixa de|r\$|,)\s*)*(\d[\d.,]*(?:\s?(?:mil|k)\b)?)(?: reais| conto| contos| pila| pau)?((?: |, ?)(?:em |de |ou )?(?:ate )?\d{1,2} ?(?:x|vezes|parcelas)(?: (?:sem juros|de \d[\d.,]*))?|(?: |, ?)(?:a vista|parcelad[oa]|no pix|mais ou menos))?$/);
+  return m ? `posso comprar ${e.nome.replace(/^os? /i, "um ").replace(/^as? /i, "uma ")} de ${m[1].replace(/[.,]$/, "")}${(m[2] ?? "").replace(/ mais ou menos$/, "")}?` : null;
 }
 /** Quanto tempo a resposta curta ainda é daquela pergunta. */
 const VALE_POR = { entrada: 20 * 3600_000, gasto: 2 * 3600_000 };
@@ -126,6 +137,7 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   if (agora.getTime() - em > (e.entrada ? VALE_POR.entrada : VALE_POR.gasto)) return null;
   if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
+  if (e.compra) return null;
   if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje) } : null;
   if (e.faixa) {
     const x = faixaDita(f);

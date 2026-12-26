@@ -10,6 +10,7 @@ import { FALTA_GANHO } from "./diaADia";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, nextId, readDoc, readDocDe, trimTail, usuarioAtual } from "./store";
 import { fold } from "./text";
+import type { RespostaCoordenador } from "./coordenadorConversa";
 
 const DUAS_HORAS = 2 * 3_600_000;
 const valorTexto = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
@@ -19,6 +20,8 @@ export interface RespostaConsultor {
   cartoes: CartoesConversa;
   /** o cartão em imagem para o WhatsApp (sem ele, vai só o texto e os botões) */
   cartao?: CartaoConsultor;
+  /** quem respondeu foi o "posso comprar?" (o mesmo conselho, com as datas da pessoa) */
+  coord?: RespostaCoordenador;
 }
 
 /** Os botões do próximo passo: o texto que cada um manda já é uma frase que o leitor entende. */
@@ -124,6 +127,17 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
     return { reply: q.botoes.length ? `${q.texto}\nResponda ${q.botoes.map((b) => `*${b}*`).join(", ")} ou outro valor.` : q.texto, cartoes: botoes.length ? { botoes } : {} };
   }
   const k = r.conselho;
+  // parcelado mais caro que à vista, e o dinheiro ainda não está na mão: é a mesma conta do "posso comprar?" (a data em que
+  // o dinheiro cai). Antes, a mesma compra tinha uma resposta em cada jeito de perguntar
+  const oferta = pergunta.vezes && pergunta.vezes >= 2 ? { n: pergunta.vezes, parcela: pergunta.parcela ?? r2(pergunta.preco / pergunta.vezes) } : null;
+  if (oferta && k.vista && !ctx.jurosRecentes && !ctx.consumo && oferta.n * oferta.parcela > k.vista + 0.5 && ctx.disponivel - k.vista < ctx.reservaMinima) {
+    const { responderCoordenador } = await import("./coordenadorConversa");
+    const coord = await responderCoordenador(texto, hoje, { tipo: "comprar", preco: k.vista, descricao: pergunta.descricao, vezes: null, oferta });
+    if (coord) {
+      if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
+      return { reply: coord.reply, cartoes: coord.cartoes, coord };
+    }
+  }
   const reply = `${k.linhas.join("\n")}\n_${k.aviso}_`;
   if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
   const cartao = cartaoDe(k, pergunta, reply);

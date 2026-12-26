@@ -174,3 +174,16 @@ describe("o que a pessoa escreve", () => {
     assert.equal(p("quero um ps5 de 3500 em 10x ou 3200 no pix?"), false);
   });
 });
+
+test("o que ela já guardou, os dois preços da loja e o que não dá para esperar entram na conta", () => {
+  const le = (t: string) => { const p = lerPedidoCoordenador(t, T); assert.ok(p && p.tipo === "comprar", t); return p; };
+  assert.equal(le("tenho 1000 guardado, posso comprar um sofá de 1600?").jaTem, 1000);
+  assert.equal(le("posso financiar um carro de 35 mil em 48x de 1100?").custa, 35000);
+  assert.equal(le("eh pra eu comprar ou nao uma tv de 1800").preco, 1800);
+  for (const t of ["e se eu receber 2 mil de comissão?", "posso apostar 100 no tigrinho?", "e se eu usar o 13?"]) assert.equal(lerPedidoCoordenador(t, T), null, t);
+  const apertado = ctx({ livreHoje: 0, meses: meses(Array(12).fill(-200), 2000), rendaAtual: 2000, custoMes: 2200 });
+  const texto = (o: Partial<Parameters<typeof possoComprar>[0]>, c = apertado) => textoDoCoordenador(possoComprar({ preco: 80, descricao: "Remédio", vezes: null, consumo: false, ...o }, c).cartao!).replace(/\u00a0/g, " ");
+  assert.match(texto({}), /saúde vem primeiro/);
+  assert.match(texto({ preco: 1800, descricao: "Geladeira", vezes: 10 }), /menor parcela/);
+  assert.doesNotMatch(texto({ preco: 1800, descricao: "Videogame", vezes: 10 }), /menor parcela/);
+});

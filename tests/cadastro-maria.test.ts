@@ -230,8 +230,8 @@ test("Conversa apaga e corrige o que já está anotado (ganho, gasto e conta fix
       ops.addIncome(d, g("2026-11", "Dock", 95.1));
       ops.addIncome(d, g("2026-11", "Ingressos (Lucas)", 250));
       ops.addIncome(d, g("2026-12", "Ingressos (Lucas) (2/3)", 368));
-      ops.addBill(d, { month: "2026-11", conta: "Pix para o Cesar", valor: 508, dia: 3, pago: true });
-      ops.addBill(d, { month: "2026-11", conta: "Pix para o Cesar", valor: 164, dia: 15, pago: true });
+      ops.addBill(d, { month: "2026-11", conta: "Pix para o Marcos", valor: 508, dia: 3, pago: true });
+      ops.addBill(d, { month: "2026-11", conta: "Pix para o Marcos", valor: 164, dia: 15, pago: true });
       academia = ops.addRecurring(d, { conta: "Academia", valor: 99, dia: 10, inicio: "2026-11-01", parcelas: null, tipo: "Fixa", categoria: null }).id;
       ops.setRecurringPaid(d, academia, "2026-11", true);
       return d;
@@ -244,12 +244,12 @@ test("Conversa apaga e corrige o que já está anotado (ganho, gasto e conta fix
     res = await executarParaTeste({ kind: "apagar", alvo: "ganho", descricao: "ingressos", valor: null, mes: "2026-12", dia: null }, T);
     assert.ok(!(await readDoc()).incomes.some((i) => i.month === "2026-12" && i.descricao.startsWith("Ingressos")));
     assert.ok((await readDoc()).incomes.some((i) => i.month === "2026-11" && i.descricao.startsWith("Ingressos")), "o de novembro fica");
-    // dois Pix para o Cesar: pergunta qual
-    res = await executarParaTeste({ kind: "corrigir", alvo: "gasto", descricao: "pix do Cesar", ...base, valorNovo: 140, descricaoNova: null }, T);
+    // dois Pix para o Marcos: pergunta qual
+    res = await executarParaTeste({ kind: "corrigir", alvo: "gasto", descricao: "pix do Marcos", ...base, valorNovo: 140, descricaoNova: null }, T);
     assert.match(String(res), /Achei mais de um/);
-    res = await executarParaTeste({ kind: "corrigir", alvo: "gasto", descricao: "pix do Cesar", valor: null, mes: null, dia: 3, valorNovo: 140, descricaoNova: null }, T);
+    res = await executarParaTeste({ kind: "corrigir", alvo: "gasto", descricao: "pix do Marcos", valor: null, mes: null, dia: 3, valorNovo: 140, descricaoNova: null }, T);
     assert.match(JSON.stringify(res), /R\$ 508,00 → \*R\$ 140,00\*/);
-    assert.deepEqual((await readDoc()).bills.filter((b) => b.conta === "Pix para o Cesar").map((b) => b.valor).sort((a, b) => a - b), [140, 164]);
+    assert.deepEqual((await readDoc()).bills.filter((b) => b.conta === "Pix para o Marcos").map((b) => b.valor).sort((a, b) => a - b), [140, 164]);
     // renomear um ganho pelo valor
     await executarParaTeste({ kind: "corrigir", alvo: "ganho", descricao: "ingressos", valor: 250, mes: null, dia: null, valorNovo: null, descricaoNova: "Óculos (Lucas)" }, T);
     assert.ok((await readDoc()).incomes.some((i) => i.descricao === "Óculos (Lucas)" && i.ganhoManual === 250));

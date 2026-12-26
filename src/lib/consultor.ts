@@ -366,8 +366,11 @@ export function aconselhar(p: Pergunta, ctx: Contexto): Resposta {
     : null;
 
   const parcelar = (o: OpcaoParcelas, comEmpate: boolean, motivoEmpate?: string): Conselho => {
-    const porque = porQueN(o, todas, muitas);
-    const contaLinha = desconto > 0.0005
+    const rende = disponivelDepois(vista) >= 0;
+    const porque = rende ? porQueN(o, todas, muitas) : "";
+    const contaLinha = !rende
+      ? "Sem desconto à vista, dividir sem juros custa o mesmo e não aperta o mês."
+      : desconto > 0.0005
       ? comEmpate
         ? `Na conta dá empate (${money(Math.abs(ganhoSemPontos ?? 0))} de diferença)${motivoEmpate ? `: ${motivoEmpate}` : "."}`
         : `No Pix sai ${money(vista)}; as ${o.n} parcelas, com o dinheiro rendendo, valem ${money(o.valorHoje)} hoje.`
@@ -389,7 +392,7 @@ export function aconselhar(p: Pergunta, ctx: Contexto): Resposta {
         `*Parcele em ${o.n}x de ${money(o.parcela)}.* ${contaLinha}`,
         [folgaLinha, porque].filter(Boolean).join(" "),
         ...(linhaPontos ? [linhaPontos] : []),
-        "Só vale se o dinheiro ficar guardado rendendo e a fatura for paga inteira.",
+        rende ? "Só vale se o dinheiro ficar guardado rendendo e a fatura for paga inteira." : "Só vale se for sem juros e a fatura for paga inteira todo mês.",
       ],
     };
   };

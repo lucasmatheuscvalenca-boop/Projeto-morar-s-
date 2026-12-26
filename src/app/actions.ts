@@ -1019,7 +1019,7 @@ export async function conversaAction() {
     /** começo guiado: em que passo está (null quando não vale ou já terminou) */
     guia: await guiaDoComeco(d),
     /** os meses que o primeiro pedido cita: "dezembro (até hoje), novembro e outubro" */
-    mesesExtrato: mesesPorExtenso(mesesDoComeco(todayISO()), todayISO()),
+    mesesExtrato: mesesPorExtenso(mesesDoComeco(todayISO()), todayISO()).replace(/\*/g, ""),
   };
 }
 

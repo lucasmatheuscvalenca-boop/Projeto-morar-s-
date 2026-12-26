@@ -130,7 +130,7 @@ const AMBIGUO = /^(?:Pensão|Vale|Corridas|Bolsa|Rendimentos|Aluguel)/;
 /** O pedaço só tem valor, dia e palavras de ligação ("toda sexta uns 600"): nenhum nome de outra coisa. */
 const soDiaEValor = (p: string) => !p.replace(/\b(?:e|a|o|de|do|da|no|na|em|uns|umas|cerca|mais|ou|menos|entre|ate|r|reais|mil|k|dias?|todo|toda|todos|todas|cada|por|mes|meses|semana|quinzena|mensal|fixo|cai|caem|vem|entra|varia|variam|as|vezes|media|domingo|segunda|terca|quarta|quinta|sexta|sabado|feira|util|outros|outro)\b/g, " ").match(/[a-z]{2,}/);
 /** "a comissão passou para o dia 25": o dia mudou. */
-const MUDOU_DE_DIA = /\b(?:passou|mudou|foi) (?:pro|para o|pra o|pra|a cair (?:no|todo)|a ser (?:no|todo)) dia \d/;
+const MUDOU_DE_DIA = /\b(?:passou|mudou|foi) (?:pro|para o|pra o|pra|a cair (?:no|todo)|a ser (?:no|todo)) dia \d|\bagora (?:e|cai|vem|entra|sera|vai ser|vai cair|passa a cair) (?:(?:no|todo|so) )?dia \d/;
 /** Já caiu, vai cair uma vez, é gasto ou é pergunta: não é a pessoa contando como recebe. */
 const NAO_E = /\?|\b(?:tenho (?:que|de)|preciso|devolver|devolvo|emprest\w*|parcelas?|prestac\w*|faturas?|boletos?|mensalidades?|debito automatico|poupanca|guardad[oa]|(?:para|pra) guardar|juros|consulta|dentista|descont\w+|cobr(?:a|am|ou|aram)|quero|queria|gostaria|amanha|hoje|ontem|emprestad[oa]|recebi|caiu|cairam|entrou|entraram|ganhei|gast(?:ei|o|amos|ar)|(?<!sou )pago|paguei|pagamos|comprei|vou receber|quando|quanto|devo|vou pagar|(?<!me )pagar|desfaz|apaga)\b/;
 const HABITO = /\b(?:to|tou|estou|venho) recebendo\b|\b(?:ganho|recebo) (?:so |apenas |uns |umas |mais ou menos |em media |cerca de )*(?:r\$ ?)?\d|\b(?:todo|toda|todos|todas|cada|por) (?:o |os |as )?(?:mes|meses|dias?|semanas?|ano|anos|quinzena|domingo|segunda|terca|quarta|quinta|sexta|sabado)s?\b|\bdias? \d{1,2}\b|\bpor (?:mes|semana|ano|dia|quinzena)\b|\bmensa(?:l|is|lmente)\b|\b(?:uma|duas|tres|2|3|4) vezes (?:por|no|ao) ano\b|\bquinzenal\b|\bsemanal\b/;
@@ -208,6 +208,54 @@ export interface Leitura {
 }
 /** Quem recebe por dia, corrida ou serviço: o valor é de cada um, não do mês. */
 const POR_SERVICO = /\d[\d.,]* (?:reais |conto )?(?:por|cada|ao|a) (?:dia|corrida|hora|entrega|cliente|viagem|diaria|faxina|servico|aula|plantao|peca|unidade|visita)\b/;
+/** "recebo por plantão, 220 cada, faço uns 6 por mês": o do mês é o de cada um vezes quantos ela faz. */
+function porServico(f: string): FonteDita | null {
+  const NOMES: Record<string, string> = { plantao: "Plantão", plantoes: "Plantão", diaria: "Diárias", diarias: "Diárias", faxina: "Faxinas", faxinas: "Faxinas", aula: "Aulas", aulas: "Aulas", corrida: "Corridas", corridas: "Corridas", entrega: "Entregas", entregas: "Entregas" };
+  const coisa = f.match(new RegExp(String.raw`\b(${Object.keys(NOMES).join("|")})\b`));
+  if (!coisa || !/\b(?:recebo|ganho|tiro|me pagam?|pagam|sao|cobro)\b/.test(f)) return null;
+  const n = f.match(/\b(?:faco|dou|pego|trabalho|tenho|sao)\s+(?:(?:uns|umas|em media|mais ou menos|cerca de|quase)\s+)*(\d{1,2})\s*(?:[a-z]+\s+)?(?:por|no|ao|todo|cada)\s+(mes|semana)\b/);
+  if (!n) return null;
+  const vs = [...f.replace(n[0], " ").matchAll(new RegExp(N, "g"))].map((m) => valorDe(m[1], m[2])).filter((v): v is number => v != null && v >= 10);
+  if (vs.length !== 1) return null;
+  const mes = r2(vs[0] * Number(n[1]) * (n[2] === "semana" ? 4 : 1));
+  return { nome: NOMES[coisa[1]], dias: diasDe(f), de: mes, ate: mes, fixo: false };
+}
+/** "recebo 350 por semana", "tiro uns 700 por quinzena", sem o dia: o do mês é 4 vezes a semana ou 2 vezes a quinzena. */
+function porSemana(f: string): FonteDita | null {
+  const m = f.match(/\b(?:por|toda|cada|na|a) (semana|quinzena)\b|\b(semanal|quinzenal)(?:mente)?\b/);
+  if (!m || f.split(" ").length > 12 || !/\b(?:recebo|ganho|tiro|faturo|faco|me pagam?|cai|entra|vendo)\b/.test(f) || /\b(?:gasto|pago|guardo|quero|posso)\b|\?/.test(f)) return null;
+  if (diasDe(f).length || mesesDe(f).length || SEMANA.some(([re]) => re.test(f))) return null;
+  const vs = valoresDe(f), quinzena = /quinzena/.test(m[0]);
+  if (!vs.length || vs.length > 2 || (vs.length === 2 && !/\d(?: mil)? (?:a|ate|e|ou) (?:r\$ ?)?\d/.test(f))) return null;
+  const nome = NOMES_DE_FONTE.find(([re, n]) => n !== "Salário" && re.test(f))?.[1] ?? (quinzena ? "Pagamento da quinzena" : "Pagamento da semana");
+  const vezes = quinzena ? 2 : 4;
+  return { nome, dias: [], de: r2(Math.min(...vs) * vezes), ate: r2(Math.max(...vs) * vezes), fixo: false };
+}
+/** "2.800 em duas vezes, dia 5 e 20", "40% dia 20 e 60% dia 5, total 2.800": o salário inteiro, partido nos dois dias. */
+function emDuasPartes(f: string): FonteDita[] | null {
+  if (!/\b(?:recebo|ganho|salario|me pagam?|pagam)\b/.test(f) || /\?/.test(f) || NOMES_DE_FONTE.some(([re, n]) => n !== "Salário" && re.test(f))) return null;
+  const pct = f.match(/(\d{1,2}) ?% (?:(?:cai|vem|entra|no|todo) )*dia (\d{1,2})\b.{0,20}?\b(\d{1,2}) ?% (?:(?:cai|vem|entra|no|todo) )*dia (\d{1,2})\b/);
+  const vs = valoresDe(f.replace(/\d{1,2} ?%/g, " "));
+  if (vs.length !== 1) return null;
+  const parte = (dia: number, v: number): FonteDita => ({ nome: "Salário", dias: [dia], de: r2(v), ate: r2(v), fixo: true });
+  if (pct) {
+    const [p1, d1, p2, d2] = pct.slice(1).map(Number);
+    if (p1 + p2 !== 100 || d1 === d2) return null;
+    return [parte(d1, vs[0] * p1 / 100), { ...parte(d2, vs[0] * p2 / 100), nome: `Salário (dia ${d2})` }].sort((a, b) => a.dias[0] - b.dias[0]).map((x, i) => ({ ...x, nome: i ? `Salário (dia ${x.dias[0]})` : "Salário" }));
+  }
+  const dias = diasDe(f);
+  if (dias.length !== 2 || !/\b(?:em (?:duas|2) (?:vezes|partes|parcelas)|em dois pagamentos|dividido em (?:dois|duas|2)|metade .*\bmetade)\b/.test(f)) return null;
+  return [{ nome: "Salário", dias, de: r2(vs[0] / 2), ate: r2(vs[0] / 2), fixo: false }];
+}
+/**
+ * "recebo 1.200 dia 5 e 1.200 dia 20": é um salário certo, pago em dois dias. Vira um ganho de todo mês para cada dia, e
+ * entra nas contas do mês (como dinheiro que varia, só contava quando caísse).
+ */
+export function fixoEmDias(f: FonteDita): FonteDita[] {
+  if (f.fixo || f.acabou || f.dias.length < 2 || f.dias.length > 4 || f.semana != null || f.meses?.length || f.de == null || f.de !== f.ate || !FIXO_PELO_NOME.test(f.nome)) return [f];
+  const { semNome: _s, ...x } = f;
+  return [...f.dias].sort((a, b) => a - b).map((dia, i) => ({ ...x, nome: i ? `${f.nome} (dia ${dia})` : f.nome, dias: [dia], fixo: true }));
+}
 /** Nomes que costumam ter um valor só. */
 const FIXO_PELO_NOME = /^(?:Salário|Aposentadoria|Pensão|Pró-labore|Bolsa|VR|VA|Vale|Adiantamento|Aluguel|Seguro)/;
 const GENTE = "marido|esposa|esposo|mulher|namorad[oa]|noiv[oa]|pais|pai|mae|irmaos|irmao|irma|filh[oa]|avo|tia|tio|ex|patrao|patroa";
@@ -222,6 +270,10 @@ function lerAsFontes(texto: string): Leitura | null {
   if (orig.length < 12 || orig.length > 900) return null;
   const tudo = fold(orig).replace(/\s+/g, " ")
     // "cai dia 15 e não mais dia 20", "em vez do dia 20": o dia que deixou de valer sai da conta
+    // "recebo 13 em duas vezes", "o 13 cai em novembro": é o 13º, não um valor de R$ 13
+    .replace(/\b13(?= (?:em (?:duas|2|uma|1) (?:vez|parte|parcela)|salario\b|(?:cai |vem |entra )?(?:em |no fim d))|$)/g, "13º salario")
+    // "a comissão mudou, agora é dia 25": uma coisa só
+    .replace(/\bmudou,? (?:e )?(?=agora )/g, "")
     .replace(/(?:\s*,)?\s*(?:e\s+)?(?:nao (?:e )?mais|em vez d[eo]|no lugar d[eo]|antes era)\s+(?:(?:no|o|todo)\s+)?dia \d{1,2}\b/g, " ");
   const acaba = tudo.match(/^(?:eu )?(?:nao|parei de) (?:recebo|recebe|ganho|receber|ganhar|tenho) mais (?:a |o |as |os |de )?([a-z0-9º° ]{3,40}?)[.!]?$/);
   if (acaba) {
@@ -231,6 +283,12 @@ function lerAsFontes(texto: string): Leitura | null {
   if (NAO_E.test(tudo)) return null;
   // "a comissão deste mês deve vir uns 1.500": é só desta vez, não o jeito de receber
   if (/\b(?:d|n)?(?:esse|este) mes\b|\bmes que vem\b|\bproximo mes\b/.test(tudo) && !/\btod[oa]s?\b/.test(tudo)) return null;
+  const servico = porServico(tudo);
+  if (servico) return { fontes: [servico], sobrou: false, completo: true };
+  const partes = emDuasPartes(tudo);
+  if (partes) return { fontes: partes, sobrou: false, completo: true };
+  const daSemana = porSemana(tudo);
+  if (daSemana) return { fontes: [daSemana], sobrou: false, completo: true };
   if (POR_SERVICO.test(tudo)) return null;
   const comNome = NOMES_DE_FONTE.some(([re]) => re.test(tudo));
   if (!JEITO_DE_RECEBER.test(tudo) && !((VARIA.test(tudo) || MUDOU_DE_DIA.test(tudo)) && comNome)) return null;
@@ -376,7 +434,11 @@ export function juntarFontes(atuais: FonteRenda[] | undefined, ditas: FonteDita[
       lista = lista.filter((x) => x !== ja);
       continue;
     }
-    if (f.fixo) continue;
+    if (f.fixo) {
+      // passou a ter dia e valor certos: agora é um ganho de todo mês, e não conta duas vezes
+      if (ja && f.de != null) lista = lista.filter((x) => x !== ja);
+      continue;
+    }
     const { fixo: _f, acabou: _a, semNome: _s, ...dita } = f;
     const nova: FonteRenda = {
       id: ja?.id ?? `f${Date.parse(agora).toString(36)}${lista.length}`,

@@ -12,7 +12,7 @@ export type PedidoCoord =
   | { tipo: "dividas" }
   | { tipo: "extra"; valor: number | null; origem: string }
   | { tipo: "reserva" }
-  | { tipo: "comprar"; preco: number; descricao: string; vezes: number | null; mensal?: true }
+  | { tipo: "comprar"; preco: number; descricao: string; vezes: number | null; mensal?: true; /** "tenho 1.000 guardado": o que ela já separou */ jaTem?: number; /** o preço à vista da coisa, quando o valor é da parcela ("carro de 35 mil em 48x de 1.100") */ custa?: number; /** a loja deu os dois preços: este é o parcelado, mais caro */ oferta?: { n: number; parcela: number } }
   | { tipo: "anotarDivida"; nome: string; saldo: number; juros: number; parcela: number | null }
   | { tipo: "quitarDivida"; nome: string | null };
 
@@ -36,6 +36,8 @@ const OUTRO_ASSUNTO = [
   /\bo que (?:que )?(?:eu |da pra |posso )?(?:compr|faco|fazer)\w*|\bchefe\b|\bpatr(?:ao|oa)\b|\baumento\b|\balcool\b|\betanol\b|\bsenha\b|\bde entrada\b|\besper(?:o|ar|asse)\b/,
   /\bvale a pena\b(?! (?:eu )?(?:comprar|pegar|levar|trocar|parcelar))/,
   /\b(?:divida|dividas|devendo|devo|agiota)\b/,
+  // "e se eu receber 2 mil?", "posso apostar 100?", "e se eu usar o 13º?"
+  /\be se (?:eu )?(?:receb\w*|ganhar|entrar|cair|vier)\b|\b(?:apost\w*|tigrinho|cassino|roleta|raspadinha|jogo do bicho)\b|\busar o 13\b/,
   new RegExp(String.raw`\b(?:pagar|pago|quitar|adiantar)\s+(?:(?:a|o|as|os|minha|meu|minhas|meus|essa|esse|toda|todas|todo|logo|ja|a vista)\s+){1,2}(?:[a-z]+\s+){0,1}?${CONTA_DE_PAGAR}\b`),
 ];
 /** Dois preços na mesma pergunta ("a de 900 ou a de 1.200?"): é uma escolha, não uma compra. */
@@ -61,7 +63,7 @@ export function porMesDito(f: string): { valor: number | null; vezes: number | n
   if (deParcela) return { valor: valorDe(deParcela[1], deParcela[2]), vezes };
   // "60x de 900": financiamento. "10x de 300" é a compra de loja, com o preço certo pela soma
   const longo = f.match(new RegExp(String.raw`\b(\d{2,3})\s*(?:x|vezes|parcelas|prestac\w+)\s*de\s*(?:r\$\s*)?${NUM}`));
-  if (longo && Number(longo[1]) > 24) return { valor: valorDe(longo[2], longo[3]), vezes: Number(longo[1]) };
+  if (longo && (Number(longo[1]) > 24 || (Number(longo[1]) >= 13 && /\b(?:financi\w+|carro|moto|casa|apartamento|ape|terreno)\b/.test(f)))) return { valor: valorDe(longo[2], longo[3]), vezes: Number(longo[1]) };
   if (/\b(?:por mes|ao mes|todo mes|cada mes|todos os meses|mensa(?:l|is|lmente)|\/mes)\b/.test(f) || /\b(?:mensalidade|aluguel|assinatura)\s+(?:de|d[ao]|por|a|que|com)\b/.test(f)) return { valor: null, vezes };
   return null;
 }
@@ -213,25 +215,70 @@ const VERBO_DE_COMPRA = /\b(?:compr(?:ar|o|asse)|gast(?:ar|o|asse)|peg(?:ar|o|as
 /** A pergunta de compra: o preço, o nome da coisa, as vezes, e se o valor é de todo mês. */
 function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   // no áudio o preço e as vezes vêm falados: "um tênis de trezentos reais", "em doze vezes"
-  const orig = origem.length > 160 ? origem : numerosDaPergunta(origem);
-  const f = orig === origem ? dobrado : fold(orig);
+  let orig = origem.length > 160 ? origem : numerosDaPergunta(porExtensoDeInternet(origem));
+  let f = orig === origem ? dobrado : fold(orig);
+  // "tenho 1.000 guardado, posso comprar um sofá de 1.600?": o que ela já tem sai da frase e entra na conta
+  const tem = jaTemDito(f);
+  if (tem && f.length === orig.length) {
+    orig = `${orig.slice(0, tem.de)} ${orig.slice(tem.ate)}`.replace(/\s+/g, " ").replace(/^[\s,.;e]+(?=\s|[a-zà-ú])/i, "").trim();
+    f = fold(orig);
+  }
   if (!/\d/.test(f) || /^quanto\b/.test(f)) return null;
   // "queria saber se dá pra eu comprar…", "será que cabe…", "vc acha que dá pra…"
   const semRodeio = f.replace(/^(?:oi|ola|opa|e ai|ei|bom dia|boa tarde|boa noite|me ajuda|ajuda)[\s,!.]+/, "")
     .replace(/^(?:sera que|me diz se|me fala se|(?:eu )?(?:queria|quero|gostaria de|preciso) saber se|(?:voce|vc|tu) acha que|acha que)\s+/, "");
   const pergunta = /^(?:eu\s+)?(?:quando (?:e que )?(?:eu |a gente )?(?:posso|consigo|da pra|da para|vai dar pra|vai dar para|vou poder|vou conseguir)|posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como)\b|\bposso (?:gastar|comprar|pagar|pegar|trocar)\b/.test(semRodeio)
-    || (/^e se (?:eu|a gente)\b/.test(semRodeio) && VERBO_DE_COMPRA.test(semRodeio));
+    || (/^e se (?:eu|a gente)\b/.test(semRodeio) && VERBO_DE_COMPRA.test(semRodeio))
+    // "é pra eu comprar ou não uma tv de 1.800", "vale a pena comprar…", "devo comprar…", "compro ou não…"
+    || /^(?:(?:eu )?(?:devo|deveria)|vale a pena|e (?:pra|para) (?:eu )?|e (?:bom|hora de)|compro)\b/.test(semRodeio) && /\bcompr(?:ar|o)\b/.test(semRodeio)
+    // "vi um tênis de 380 na promo, será que rola?", "…, o que você acha?"
+    || /^(?:vi|achei|tem|to vendo|estou vendo|to de olho|quero|queria|to querendo)\b.*\b(?:sera que (?:rola|da|cabe|posso|compro|vale)|o que (?:voce )?acha|(?:voce )?acha que (?:da|rola|cabe|vale)|vale a pena|rola|compro)\b[\s?!.]*$/.test(semRodeio);
   const vontade = /^(?:eu\s+)?(?:quero|queria|to querendo|estou querendo|tou querendo|to pensando em|tou pensando em|estou pensando em|pensando em|penso em|to afim de|to a fim de|estou a fim de|tava querendo|estava querendo|to namorando|to de olho em|estou de olho em|sonho em)\s+(?:comprar|pegar|trocar|adquirir|financiar|assinar|(?:um|uma|uns|umas|num|numa|aquele|aquela|o|a)\s+[a-z])/.test(semRodeio) && !NAO_E_VONTADE.test(semRodeio) && !TEM_DIA.test(semRodeio);
   // "minha tv quebrou, preciso de outra, uns 1.500"
   const quebrou = f.match(/\b(?:minha|meu|a|o)\s+([a-z]+(?: de [a-z]+)?)\s+(?:quebrou|pifou|queimou|estragou|parou|morreu|deu pau)\b.*\b(?:preciso|precisando|tenho que comprar|vou ter que comprar)\b.*\b(?:outr[oa]|nov[oa]|um|uma)\b/);
   if (!pergunta && !vontade && !quebrou) return null;
-  if (naoECompra(f)) return null;
+  const dois = tem || porMesDito(f) ? null : duasCompras(orig, f);
+  if (!dois && naoECompra(f)) return null;
   const p = lerPerguntaConsultor(orig);
-  const descricao = quebrou ? capitalize(doOriginal(orig, quebrou[1])) : p.descricao;
+  const descricao = quebrou ? capitalize(doOriginal(orig, quebrou[1])) : p.descricao.replace(/^(?:vi|achei|tem|vendo)\s+(?=\S)/i, "").replace(/^./, (x) => x.toUpperCase());
   const mes = porMesDito(f);
-  const preco = mes?.valor ?? p.preco;
+  // "um presente de 150 hoje e um tênis de 300": são duas compras, e a conta é da soma
+  const preco = dois?.preco ?? mes?.valor ?? p.preco;
   if (preco < 20) return null;
-  return { tipo: "comprar", preco, descricao, vezes: mes ? mes.vezes : p.vezes, ...(mes ? { mensal: true as const } : {}) };
+  // "carro de 35 mil financiado em 48x de 1.100": o preço à vista fica para dizer quanto se paga a mais
+  const custa = mes?.valor && mes.vezes && p.preco > mes.valor * 3 && Math.abs(p.preco - mes.valor * mes.vezes) > 1 ? p.preco : null;
+  return { tipo: "comprar", preco, descricao: dois?.descricao ?? descricao, vezes: mes ? mes.vezes : p.vezes, ...(mes ? { mensal: true as const } : {}), ...(tem && !mes ? { jaTem: tem.valor } : {}), ...(custa ? { custa } : {}) };
+}
+
+/** "qro", "o q vc acha", "sera q", "eh": como se escreve no WhatsApp. Só na leitura da pergunta. */
+function porExtensoDeInternet(t: string): string {
+  return t
+    .replace(/\b(?:qro|kero)\b/gi, "quero").replace(/\bqria\b/gi, "queria")
+    .replace(/(^|\s)[qk](?=\s)/gi, "$1que").replace(/(^|\s)(?:vc|vcs|c)(?=\s)/gi, "$1você")
+    .replace(/(^|\s)eh(?=\s)/gi, "$1é").replace(/(^|\s)hj(?=\s|$|[?,.])/gi, "$1hoje").replace(/(^|\s)(?:tbm|tb)(?=\s|$|[?,.])/gi, "$1também")
+    .replace(/(^|\s)pq(?=\s)/gi, "$1porque").replace(/\bn(?:um|aum) sei\b/gi, "não sei").replace(/(^|\s)n(?=\s)/gi, "$1não");
+}
+
+/** "tenho 1.000 guardado", "já juntei 800": onde está na frase, e quanto. Precisa ter outro valor (o preço). */
+function jaTemDito(f: string): { valor: number; de: number; ate: number } | null {
+  const m = f.match(new RegExp(String.raw`(?:^|[\s,.;])((?:e |mas |sendo que |so que )?(?:eu )?(?:ja )?(?:tenho|juntei|guardei|separei|to com|estou com)\s+(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}(?:\s*reais)?(?:\s+(?:guardad[oa]s?|juntad[oa]s?|separad[oa]s?|sobrando|(?:n[ao]|de) (?:poupanca|reserva|caixinha|cofrinho|conta|mao)|pra isso|para isso))?)(?=$|[\s,.;?!])`));
+  if (!m || m.index == null) return null;
+  const valor = valorDe(m[2], m[3]);
+  const de = m.index + m[0].indexOf(m[1]), ate = de + m[1].length;
+  // sem outro valor na frase, o que ela tem é o único número: não há preço
+  if (!valor || valor < 20 || !/\d{2}/.test(f.slice(0, de) + f.slice(ate)) || /^\s*(?:x\b|vezes|anos?|filh)/.test(f.slice(ate))) return null;
+  return { valor, de, ate };
+}
+
+/** Duas coisas com preço, ligadas por "e": "um presente de 150 (hoje) e um tênis de 300". */
+function duasCompras(orig: string, f: string): { preco: number; descricao: string } | null {
+  if (f.length !== orig.length || /\bou\b|\d\s*(?:x|vezes)\b/.test(f)) return null;
+  const COISA = String.raw`(?:um|uma|o|a)\s+([a-z][a-z ]{1,24}?)\s+(?:de|por|a)\s+(?:r\$\s*)?${NUM}(?:\s*reais)?`;
+  const m = f.match(new RegExp(String.raw`\b${COISA}(?:\s+(?:hoje|agora|amanha))?\s*(?:,\s*)?e\s+(?:mais\s+)?${COISA}(?=\s*(?:$|[?!.,]|hoje|agora|esse mes|este mes))`));
+  if (!m) return null;
+  const a = valorDe(m[2], m[3]), b = valorDe(m[5], m[6]);
+  if (!a || !b || a < 10 || b < 10) return null;
+  return { preco: Math.round((a + b) * 100) / 100, descricao: capitalize(`${doOriginal(orig, m[1])} e ${doOriginal(orig, m[4])}`) };
 }
 
 /**

@@ -64,6 +64,8 @@ export interface ContextoCoord {
   meses: MesCoord[];
   /** o livre do mês de hoje */
   livreHoje: number;
+  /** quanto o plano ainda quer guardar neste mês (já descontado do livre): o livre negativo pode ser só isso */
+  guardarHoje?: number;
   rendaAtual: number;
   /** dias até o fim do mês, contando hoje */
   diasAteFim: number;

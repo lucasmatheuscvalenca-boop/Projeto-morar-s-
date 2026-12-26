@@ -228,7 +228,10 @@ export function respostaDoComeco(text: string, d: Doc, hoje: string): RespostaDo
     return SIM.test(f) || NAO.test(f) ? { reply: "Qual dos dois? Mande *todos os meses* ou *só a média*." } : null;
   if (passo.chave === "extratos") {
     // "sim", "vou mandar", "depois": espera o arquivo (e não vale como resposta para outra pergunta)
-    if (SIM.test(f) || VOU_MANDAR.test(f)) return { reply: "Combinado. É só mandar aqui quando estiver com ele, que eu continuo de onde paramos. Para seguir sem ele, mande *sem extrato*." };
+    // só depois da pergunta do extrato: "sim" para outra resposta (uma compra, uma conta) não é sobre ele
+    const ultima = [...(d.conversa ?? [])].reverse().find((m) => m.de === "banqueiro")?.texto;
+    const falavaDele = !ultima || /extrato/i.test(ultima);
+    if ((SIM.test(f) && falavaDele) || VOU_MANDAR.test(f)) return { reply: "Combinado. É só mandar aqui quando estiver com ele, que eu continuo de onde paramos. Para seguir sem ele, mande *sem extrato*." };
     if (!SEM_EXTRATO.test(f) && !NAO.test(f)) return null;
     return { ...(d.mesesDoExtrato?.length === 1 ? { reler: true } : {}), reply: d.mesesDoExtrato?.length ? "Combinado, sigo com o que já li." : "Combinado, começamos sem o extrato. Se quiser, mande depois: eu leio quando chegar.", grava: (x) => { x.semMaisExtratos = true; } };
   }

@@ -104,6 +104,25 @@ const SEM_INDICAR = /\b(?:nao|nunca|evite|evita|sem|antes de|em vez de)\s+(?:(?:
 const semExemplos = (t: string) => t.replace(/(?:^|[^\wà-ú])(?:mand[ae]|mandar|escrev[ae]|diga|digite|exemplo:?|s[oó]|como|ou)\s+[*“"][^*”"]+[*”"]/gi, " ");
 
 /**
+ * O valor de uma anotação que ninguém disse: não está na mensagem, nem na conversa, nem no que o app sabe, nem é a conta de
+ * dois deles ("dividi 90 em 3"). "Fui no mercado e deixei uma grana boa lá" não pode virar um gasto de R$ 540.
+ */
+export function valorInventado(v: number, sabe: { quadro: string; mensagem: string; conversa?: string }): boolean {
+  if (!(v > 0) || /\b(?:mei[ao]|centavos|pilas?|contos?|baroes|barao|paus?|onca|galo|dobro|metade|triplo)\b/.test(fold(sabe.mensagem))) return false;
+  const ditos = [...dinheiroDe(sabe.mensagem, false), ...dinheiroDe(sabe.conversa ?? "", false)].filter((x) => x > 0);
+  const quadro = [...dinheiroDe(sabe.quadro, true)];
+  const perto = (x: number) => Math.abs(x - v) < 0.02;
+  if (ditos.some(perto) || quadro.some(perto)) return false;
+  const contas = [...contagensDe(sabe.mensagem), ...ditos.filter((n) => Number.isInteger(n) && n >= 2 && n <= 60)];
+  if (ditos.some((a) => contas.some((n) => Math.abs(a / n - v) < 0.02 * 1 || Math.abs(a * n - v) < 0.02))) return false;
+  if (ditos.some((a) => ditos.some((b) => perto(a + b) || perto(a - b)) || quadro.some((b) => perto(a + b) || perto(a - b) || perto(b - a)))) return false;
+  // a soma de tudo o que ela disse
+  if (ditos.length > 2 && perto(ditos.reduce((x, y) => x + y, 0))) return false;
+  const pcts = [...sabe.mensagem.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|por cento)/g)].map((m) => Number(m[1].replace(",", ".")));
+  return !pcts.some((p) => [...ditos, ...quadro].some((a) => Math.abs((a * p) / 100 - v) < 0.02 || Math.abs(a * (1 - p / 100) - v) < 0.02 || Math.abs(a * (1 + p / 100) - v) < 0.02));
+}
+
+/**
  * A resposta escrita na hora só vale se cada valor em dinheiro dela existe no quadro, na mensagem ou na conversa (ou é a
  * conta simples entre um número da mensagem e outro), se as datas e porcentagens também existem, se não fala de quem lê por
  * trás, não diz que fez o que não fez e não indica produto financeiro. Null: não vale (o app responde do jeito dele).
@@ -127,9 +146,12 @@ export function respostaSegura(resposta: string, sabe: { quadro: string; mensage
   const dinheiro = [...new Set([...dinheiroDe(sabe.quadro, true), ...ditos, ...dinheiroDe(sabe.conversa ?? "", true)])].filter((n) => n > 0);
   const vezes = [...new Set([...contagensDe(sabe.mensagem), ...contagensDe(sabe.quadro)])];
   const pcts = [...`${sabe.mensagem}\n${sabe.quadro}\n${sabe.conversa ?? ""}`.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|por cento)/g)].map((m) => Number(m[1].replace(",", ".")));
+  const naResposta = [...new Set([...t.matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor(m[1].replace(/\.$/, ""))))].filter((v) => v > 0 && dinheiro.some((x) => Math.abs(x - v) < 0.011));
   const existe = (v: number, larga: boolean) => {
     const perto = (x: number) => Math.abs(x - v) < 0.011 || (Number.isInteger(v) && Math.abs(x - v) < (larga ? Math.max(1, Math.abs(x) * 0.03) : 1));
     if (dinheiro.some(perto) || ditos.some(perto)) return true;
+    // "entram 2.800 e saem 1.300: sobram 1.500": a conta entre dois números do quadro vale quando os dois estão na resposta
+    if (naResposta.some((a, i) => naResposta.some((b, k) => k !== i && (Math.abs(a - b - v) < 0.011 || Math.abs(a + b - v) < 0.011)))) return true;
     return ditos.some((a) => dinheiro.some((b) => perto(a + b) || perto(a - b) || perto(b - a)) || vezes.some((n) => perto(a / n) || perto(a * n)) || pcts.some((p) => perto((a * p) / 100) || perto(a * (1 - p / 100)) || perto(a * (1 + p / 100))));
   };
   const usados: [number, number][] = [];

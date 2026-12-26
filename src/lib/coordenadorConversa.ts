@@ -80,6 +80,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     atual,
     meses: meses.map((m) => ({ key: m.key, rotulo: m.rotulo, renda: m.renda, guardar: m.guardar, sobra: m.folga, parcelas: m.parcelas, ...(m.varia > 0.004 ? { varia: m.varia } : {}), ...(m.motivo ? { motivo: m.motivo } : {}) })),
     livreHoje: cur ? livreDoMes(cur).livre : 0,
+    guardarHoje: cur && !cur.comeco ? r2(Math.max(0, cur.guardadoPrevisto - (cur.guardado ?? 0))) : 0,
     rendaAtual: meses[0]?.renda ?? 0,
     diasAteFim: cur ? diasAteFim(cur, hoje) : 30,
     caixa: cur ? caixaDeHoje(c, cur, d, hoje) : null,
@@ -219,7 +220,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const limite = cat ? doc.limites?.[cat] : undefined;
       const cur = c.overview.atual;
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto }, ctx);
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
         return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
       if (!consumo || pedido.mensal) await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.mensal ? { mensal: true as const } : {}) }; });

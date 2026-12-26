@@ -1,6 +1,6 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
-import { lerCompraNaDuvida, semChamar } from "./compraNaDuvida";
+import { contaEPergunta, emendaDoCartao, fechouACompra, lerCompraNaDuvida, semChamar } from "./compraNaDuvida";
 import { aiExtrato, aiNomes, aiParse, aiPergunta, aiRevisarArquivo, recordUsage, temSenha, type Anexo, type FaturaDoClaude } from "./ai";
 import { aplicarFaturas, casarFaturasPagas, receberFaturaCsv, responderCartaoDaFatura, responderFaturaPendente, type RespostaFatura } from "./faturaLida";
 import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
@@ -38,13 +38,14 @@ import { conferirSaldo } from "./saldo";
 import { exemploDeReceber, perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
-import { acharFonte, ehDaFonte, mesmaFonte, fontesNoExtrato, fontesParaLeitura, juntarFontes, lerFontesInteiro, lerNaoVem, lerQuemPagaAFonte, linhasDasFontes, NOMES_DE_FONTE, nomePelaFonte, preverFonte, proximaQueda, quedasDoMes, type QuedaPrevista } from "./fontes";
+import { acharFonte, ehDaFonte, fixoEmDias, mesmaFonte, fontesNoExtrato, fontesParaLeitura, juntarFontes, lerFontesInteiro, lerNaoVem, lerQuemPagaAFonte, linhasDasFontes, NOMES_DE_FONTE, nomePelaFonte, preverFonte, proximaQueda, quedasDoMes, type QuedaPrevista } from "./fontes";
 import { esquecer, juntarSobre, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
 import { continuaCompra, porMesDito } from "./coordenadorPedido";
-import { contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei } from "./conversaLivre";
-import { juntarRetorno, pedidoDeSilencio, respostaDoEsperado } from "./iniciativa";
-import { conversaRecente, quadroDaPessoa } from "./quadro";
+import { lerComCerteza, nomeEstranho } from "./anotacaoClara";
+import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei } from "./conversaLivre";
+import { juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaDoEsperado } from "./iniciativa";
+import { conversaRecente, quadroDaPessoa, valorInventado } from "./quadro";
 import { diasAteFim, hojeDoMes, livreDoMes, FALTA_GANHO, semGanhoNoMes } from "./diaADia";
 import { anotarFalhaClaude, claudeVoltou } from "./saude";
 import { bancoDoTexto, nomeBanco } from "./bancos";
@@ -1701,13 +1702,14 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return `Não achei “${it.de}” nos ganhos de ${cur.label.toLowerCase()}.\n\n${receberTexto(cur, d, today)}`;
     }
     case "fontes": {
+      const ditasAgora = it.fontes.flatMap(fixoEmDias);
       const antes = [...(d.fontes ?? [])];
       const sobreAntes = [...(d.sobre ?? [])];
       const undo: UndoOp[] = [];
       let month: string | undefined;
       const fixas: { nome: string; valor: number; dia: number | null }[] = [];
       // o que é sempre o mesmo valor entra nos ganhos de todo mês, como sempre; sem o valor, pergunta
-      for (const f of it.fontes.filter((x) => x.fixo && !x.acabou && x.de != null)) {
+      for (const f of ditasAgora.filter((x) => x.fixo && !x.acabou && x.de != null)) {
         // "recebo 300 todo dia 10", de quem já tem um salário de 2.800: é outro dinheiro, não o salário novo
         const nome = (f.semNome && nomeDoOutroGanho(cur.incomes, f.nome, f.de!, f.dias[0] ?? null)) || f.nome;
         const r = execute({ kind: "ganhoFixo", descricao: nome, valor: f.de!, dia: f.dias[0] ?? null }, d, c, cur, source, today, clt);
@@ -1717,14 +1719,14 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         fixas.push({ nome, valor: f.de!, dia: f.dias[0] ?? null });
       }
       // "Loja Azul é a comissão", sem dizer quando: o dia é o que os extratos mostram
-      const doExtrato = it.fontes.some((x) => x.tambem?.length) ? fontesNoExtrato(d.historico, [], [], today) : [];
-      const comDia = it.fontes.map((x) => {
+      const doExtrato = ditasAgora.some((x) => x.tambem?.length) ? fontesNoExtrato(d.historico, [], [], today) : [];
+      const comDia = ditasAgora.map((x) => {
         const v = x.dias.length || x.semana != null || acharFonte(antes, x.nome)?.dias.length ? undefined : doExtrato.find((e) => ehDaFonte(e.nome, x));
         return v ? { ...x, dias: [v.dia] } : x;
       });
       // "recebo salário dia 5" sem o valor: se ele já está nos ganhos, vale o que está (com o dia dito agora); se não, pergunta
-      const semValor: typeof it.fontes = [];
-      for (const f of it.fontes.filter((x) => x.fixo && !x.acabou && x.de == null)) {
+      const semValor: typeof ditasAgora = [];
+      for (const f of ditasAgora.filter((x) => x.fixo && !x.acabou && x.de == null)) {
         const inc = cur.incomes.find((i) => !i.auto && i.tipo === "Fixo" && i.ganho > 0.004 && ehDaFonte(i.descricao, f));
         if (!inc) { semValor.push(f); continue; }
         const dia = f.dias[0] ?? inc.dia ?? null;
@@ -1733,7 +1735,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       }
       // "não recebo mais salário": o ganho de todo mês para de se repetir (o que já caiu fica onde está)
       const parou: { nome: string; tirou: number }[] = [];
-      for (const f of it.fontes.filter((x) => x.acabou)) {
+      for (const f of ditasAgora.filter((x) => x.acabou)) {
         const i = d.incomes.filter((x) => fixoDeTodoMes(x) && ehDaFonte(x.descricao, f)).sort((a, b) => b.month.localeCompare(a.month))[0];
         if (!i) continue;
         const r = ops.fixoAcabou(d, i, today);
@@ -1745,7 +1747,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       d.fontes = juntarFontes(antes, comDia, new Date().toISOString());
       const sobre = (it.sobre ?? []).map(limparSobre).filter((x) => x.length >= 6).slice(0, 5);
       if (sobre.length) d.sobre = juntarSobre(sobreAntes, sobre);
-      const ditas = it.fontes.filter((x) => !x.fixo && !x.acabou);
+      const ditas = ditasAgora.filter((x) => !x.fixo && !x.acabou);
       const variam = ditas.map((x) => acharFonte(d.fontes, x.nome)).filter((x) => x != null).map((fonte) => ({ fonte, previsao: preverFonte(fonte, d, today) }));
       undo.push({ op: "setFontes", value: antes, sobre: sobreAntes });
       // a que varia e ninguém sabe quanto vem: pergunta, e a resposta pode ser só "entre 500 e 1.200"
@@ -1753,13 +1755,13 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (semFaixa) d.esperando = { nome: semFaixa, entrada: true, em: new Date().toISOString(), faixa: true };
       return {
         line: respostaDasFontes({
-          fixas, variam, sobre, parou, semFaixa, mes: soMes(cur),
-          acabaram: it.fontes.filter((x) => x.acabou).map((x) => x.nome),
+          fixas, variam, sobre, parou, semFaixa, mes: soMes(cur), ditas,
+          acabaram: ditasAgora.filter((x) => x.acabou).map((x) => x.nome),
           semValor,
           jaFixa: variam.flatMap(({ fonte }) => cur.incomes.filter((i) => !i.auto && i.tipo === "Fixo" && i.ganho > 0.004 && acharFonte([fonte], i.descricao)).slice(0, 1).map((i) => ({ nome: i.descricao, valor: i.ganho }))),
         }),
         undo,
-        feito: it.fontes.length ? `como você recebe (${it.fontes.map((x) => x.nome.toLowerCase()).join(", ")})` : "o que você me contou",
+        feito: ditasAgora.length ? `como você recebe (${ditasAgora.map((x) => x.nome.toLowerCase()).join(", ")})` : "o que você me contou",
         ...(month ? { month } : {}),
       };
     }
@@ -1979,6 +1981,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (it.repeteFalta === "mes") return `Em que dia do mês? Por exemplo: *${pedido} todo dia 10${it.hora ? ` às ${horaBonita(it.hora)}` : ""}*.`;
       if (it.repeteFalta === "ano") return `Em que dia do ano? Por exemplo: *${pedido} todo ano dia 5/3*.`;
       if (!it.data && it.mes) return `Em que dia de ${monthName(it.mes).toLowerCase()}? Por exemplo: *${pedido} dia 10/${it.mes.slice(5)}${it.hora ? ` às ${horaBonita(it.hora)}` : ""}*.`;
+      if (!it.data && /\b(?:vencer|vence|vencimento)\b/.test(fold(it.titulo))) return "Das contas eu já aviso antes de vencer e no dia, sem você pedir. A hora e quantas vezes você escolhe no app, em *⋯ → Ajustes*.";
+      if (!it.data && /\b(?:por|cada|toda) semana$/.test(fold(it.titulo))) return `Em que dia da semana? Por exemplo: *${pedido.replace(/ (?:por|cada|toda) semana$/i, "")} toda segunda às 10h*.`;
       if (!it.data) return `Para quando? Por exemplo: *${pedido} ${it.tipo === "lembrete" ? "amanhã às 10h" : "dia 15 às 14h"}*.`;
       if (it.data < today) return `Esse dia já passou (${it.data.slice(8, 10)}/${it.data.slice(5, 7)}). Para quando é?`;
       const antes = [...(d.compromissos ?? [])].map((x) => ({ ...x }));
@@ -2341,7 +2345,8 @@ export function mensagemSimples(text: string, pre: Intent[]): boolean {
   if (i.kind === "consulta") return t.length <= 30;
   if (PEDE_CLAUDE.test(t)) return false;
   if (i.kind === "gasto" && NAO_E_GASTO_SIMPLES.test(t)) return false;
-  if (i.kind === "gasto") return !i.noCartao && !i.parcelas && GASTO_SIMPLES.test(t);
+  // "o seu zé pagou os 45": tem a forma de "padaria 14", mas conta outra coisa
+  if (i.kind === "gasto") return !i.noCartao && !i.parcelas && GASTO_SIMPLES.test(t) && !nomeEstranho(i.descricao);
   if (i.kind === "pagar") return i.valor == null && /^paguei (a |o )?[a-z ]{2,25}$/.test(t);
   return false;
 }
@@ -2425,6 +2430,16 @@ export async function executarParaTeste(it: Intent, today: string): Promise<unkn
     r = execute(it, d, c, cur, "app", today);
   });
   return r;
+}
+
+/** A anotação com um valor que ninguém disse vira a pergunta "Quanto foi?" (o nome da coisa fica guardado para a resposta). */
+function semInventar(itens: Intent[], mensagem: string, sabe: { quadro: string; conversa: string }): Intent[] {
+  const inventou = (i: Intent) => (i.kind === "gasto" || i.kind === "gastoPrevisto" || i.kind === "recebimento" || i.kind === "guardar") && i.valor != null && valorInventado(i.valor, { ...sabe, mensagem });
+  const i = itens.find(inventou);
+  if (!i) return itens;
+  const nome = ("descricao" in i && i.descricao ? i.descricao : "de" in i && i.de ? i.de : "").replace(/[^\p{L} ]+/gu, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
+  console.warn("claude: anotação com valor que não foi dito; perguntei o valor");
+  return [...itens.filter((x) => !inventou(x)), { kind: "desconhecido", texto: `${i.kind === "recebimento" ? "recebi" : "comprei"} ${nome}`.trim() }];
 }
 
 const SEM_CARTAO = /^(eu )?(nao tenho|nao uso|sem|nunca uso|nao tenho nenhum) cart(ao|oes)( de credito)?[.!]*$/;
@@ -2578,12 +2593,42 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     }
     // "ver tudo que você faz" escrito no app (o botão abre a lista do "O que posso pedir")
     if (pedeTudo(text)) return direto(explicar(null));
+    // "3.500", logo depois de "quanto custa o ps5?": é o preço da compra que ela perguntou
+    const comPreco = precoDaCompra(text, antes.esperando, antes.conversa, opts.agora ?? new Date());
+    if (comPreco) {
+      await mutate((d) => { delete d.esperando; });
+      return runTextJunto(comPreco, { ...opts, rotulo: opts.rotulo ?? text });
+    }
+    // "comprei", "parcelei em 5x", logo depois do conselho: é a compra de que se falava
+    const falada = antes.ultimaCompra && Date.now() - Date.parse(antes.ultimaCompra.em) < 2 * 3600_000 ? fechouACompra(text, antes.ultimaCompra) : null;
+    if (falada) {
+      await mutate((d) => { delete d.ultimaCompra; delete d.esperando; });
+      return runTextJunto(falada, { ...opts, rotulo: opts.rotulo ?? text });
+    }
+    // "foi no cartão", "em 3x", logo depois de anotar o gasto: refaz a anotação dele
+    const emenda = emendaDoCartao(text);
+    const ultima = emenda ? [...antes.actions].reverse().find((a) => !a.undone && a.undo?.length) : null;
+    const criou = ultima && Date.now() - Date.parse(ultima.createdAt) < 30 * 60_000 ? ultima.undo!.filter((u) => u.op === "deleteBill") : [];
+    const gasto = criou.length === 1 ? antes.bills.find((b) => b.id === (criou[0] as { id: number }).id) : null;
+    if (emenda && gasto && !gasto.noCartao && gasto.tipo === "Variável" && !/^fatura/i.test(gasto.conta) && gasto.month === monthKeyOf(today)) {
+      await mutate((d) => ops.undoLast(d));
+      const data = `${gasto.month}-${String(gasto.dia ?? Number(today.slice(8, 10))).padStart(2, "0")}`;
+      return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "gasto", valor: gasto.valor, descricao: gasto.conta, data, noCartao: emenda.noCartao, ...(emenda.parcelas ? { parcelas: emenda.parcelas } : {}) }] });
+    }
+    // "recebo 1.800 dia 5 e pago 700 de aluguel, posso comprar um celular de 1.000?": anota o que ela contou e responde
+    const dois = contaEPergunta(text);
+    if (dois) {
+      const a = await runTextJunto(dois.conta, { ...opts, rotulo: undefined });
+      const b = await runTextJunto(dois.pergunta, { ...opts, rotulo: undefined });
+      return { ...b, reply: `${a.reply}\n\n${b.reply}`, changed: a.changed || b.changed, claude: a.claude || b.claude, intents: [...a.intents, ...b.intents], ...(b.coordenador ? { coordenador: { ...b.coordenador, legenda: cortar(a.reply, 900) } } : {}) };
+    }
     // "à vista ou parcelado?": a conta com o plano da pessoa (e as respostas do que faltava)
     const { responderConsultor, guardarNaConversa } = await import("./consultorConversa");
     const cons = await responderConsultor(text, today);
     if (cons) {
       await guardarNaConversa(opts.rotulo ?? text, cons, opts.source);
       await marcarUso(["consultor"]);
+      if (cons.coord) return { reply: cons.reply, changed: false, headline: "", intents: [], claude: false, ...(cons.coord.cartao ? { coordenador: { cartao: cons.coord.cartao, legenda: cons.coord.legenda } } : {}), ...(cons.cartoes.botoes?.length ? { botoes: cons.cartoes.botoes } : {}) };
       return { reply: cons.reply, changed: false, headline: "", intents: [], claude: false, consultor: { ...(cons.cartao ? { cartao: cons.cartao } : {}), botoes: cons.cartoes.botoes ?? [] } };
     }
     // o coordenador do mês: meta com prazo, sair das dívidas, dinheiro extra, reserva e "posso comprar?"
@@ -2911,15 +2956,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // como a pessoa recebe, contado do jeito dela: se a frase inteira foi entendida aqui, não precisa de mais ninguém
   // (a lista de cadastro, "salário 3500 dia 5 / aluguel 1200 dia 10", e o 13º que cai uma vez só seguem no leitor de sempre)
-  const cadastro = (text.trim().includes("\n") && pre.length > 1 && pre.some((i) => i.kind === "contaFixa")) || pre.some((i) => i.kind === "contaFixa" && !/\b(?:recebo|recebe|ganho|tiro|faco|me (?:passam?|da|dao|depositam?|mandam?|pagam?|ajudam?)|cai|caem|vem|entra|entram)\b/.test(fold(text))) || (pre.some((i) => i.kind === "ganhoFixo" && i.parcelas != null) && !/\bentre\b|\bvaria|\bde (?:r\$ ?)?\d[\d.,]*(?: mil)? a (?:r\$ ?)?\d/.test(fold(text)));
+  const cadastro = (text.trim().includes("\n") && pre.length > 1 && pre.some((i) => i.kind === "contaFixa")) || pre.some((i) => i.kind === "contaFixa" && !/\b(?:recebo|recebe|ganho|tiro|faco|me (?:passa[mr]?|da|dao|dar|deposita[mr]?|manda[mr]?|paga[mr]?|ajuda[mr]?)|cai|caem|vem|entra|entram)\b/.test(fold(text))) || (pre.some((i) => i.kind === "ganhoFixo" && i.parcelas != null) && !/\bentre\b|\bvaria|\bde (?:r\$ ?)?\d[\d.,]*(?: mil)? a (?:r\$ ?)?\d/.test(fold(text)));
   const lidas = escrita && !cadastro ? lerFontesInteiro(text) : null;
   const fontesLidas = lidas && !(pre.length > 0 && pre.every((i) => i.kind === "ganhoFixo") && lidas.fontes.every((x) => x.fixo && !x.nome.startsWith("Pagamento do dia"))) ? lidas : null;
   const quemPaga = escrita && !fontesLidas ? lerQuemPagaAFonte(text) : null;
-  const dasFontes: Intent[] | null = fontesLidas ? [{ kind: "fontes", fontes: fontesLidas.fontes }] : quemPaga ? [{ kind: "fontes", fontes: [{ nome: quemPaga.nome, dias: [], fixo: false, tambem: [quemPaga.tambem] }] }] : null;
+  const dasFontes: Intent[] | null = fontesLidas ? [{ kind: "fontes", fontes: fontesLidas.fontes.flatMap(fixoEmDias) }] : quemPaga ? [{ kind: "fontes", fontes: [{ nome: quemPaga.nome, dias: [], fixo: false, tambem: [quemPaga.tambem] }] }] : null;
   let aviso = false;
   if (opts.intents) intents = opts.intents;
   else if (esperado && "intents" in esperado) intents = esperado.intents;
   else if (dasFontes && !fontesLidas?.sobrou) intents = dasFontes;
+  // "posso comprar um ps5?": falta o preço, e a pergunta curta é sempre a mesma
+  else if (escrita && compraSemPreco(text)) intents = [{ kind: "desconhecido", texto: text }];
   // "mês que vem vou receber menos", "não vou receber comissão": é um aviso, não a pergunta "quanto vou receber?"
   else if (MUDOU_O_GANHO.test(fold(text)) && pre.every((i) => i.kind === "consulta")) aviso = true;
   else if (pre.length === 1 && ((pre[0].kind === "consulta" && (pre[0].tipo === "semana" || pre[0].de != null || pre[0].mes != null)) || pre[0].kind === "fecharMes" || (pre[0].kind === "compromisso" && (pre[0].data != null || !/\d/.test(pre[0].titulo))) || (pre[0].kind === "guardar" && pre[0].valor < 0) || pre[0].kind === "verAgenda" || pre[0].kind === "desmarcar" || pre[0].kind === "emprestimo" || pre[0].kind === "devolucao" || pre[0].kind === "quemDeve" || pre[0].kind === "categoriaNova" || pre[0].kind === "regraCategoria" || pre[0].kind === "pergunta" || pre[0].kind === "livre" || pre[0].kind === "explicar" || (pre[0].kind === "contaAvulsa" && !pre[0].duvida) || SEMPRE_LOCAL.has(pre[0].kind) || (pre[0].kind === "corrigir" && pre[0].descricaoNova != null && !pre[0].alvo) || (pre[0].kind === "corrigir" && pre[0].valorNovo != null && (Boolean(pre[0].seNao) || (!pre[0].alvo && !pre[0].descricao))) || pre[0].kind === "faturaMes" || pre[0].kind === "resumoHora" || pre[0].kind === "apelido" || (pre[0].kind === "contaFixa" && (pre[0].semana != null || pre[0].anual != null)) || pre[0].kind === "nada" || pre[0].kind === "desfazer" || pre[0].kind === "mudarDia" || pre[0].kind === "saldo" || pre[0].kind === "lancarDiferenca" || pre[0].kind === "recomecarConferencia" || (pre[0].kind === "cartao" && soCartao(text)))) intents = pre;
@@ -3102,6 +3149,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         { apiKey: ai.key as string, model, anexo: opts.anexo, ...(vez ? { rapido: true } : {}), ...(opts.anexo ? { pessoa: await nomeDeQuemUsa().catch(() => undefined), ...(rendaDita ? { renda: rendaDita } : {}) } : {}) },
       );
       intents = estornoComoEntrada(r.intents, pre);
+      if (!opts.anexo && text.length < 1500) intents = semInventar(intents, text, { quadro: quadroDaPessoa(doc, ds0, c0, today), conversa: conversaRecente(doc.conversa, opts.agora ?? new Date()).map((m) => m.texto).join("\n") });
       viaClaude = true;
       await recordUsage(r.costUsd, today, Boolean(opts.anexo), r.registro);
       await claudeRespondeu();
@@ -3198,6 +3246,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       : proprio.length === quantos && proprio.every((i) => i.kind === "ganhoFixo") ? proprio : [{ kind: "desconhecido", texto: text }];
     // e uma pergunta não vira anotação
     if (aviso || (!dasFontes && !esperado && (ehPergunta(text) || contaUmaSituacao(text)) && intents.some((i) => ["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo", "contrato", "emprestimo"].includes(i.kind)))) intents = [{ kind: "desconhecido", texto: text }];
+    // só anota o que está claro: "meu pai deposita 400 pra mim" não é um gasto, "almoço 28 janta 35" são dois
+    if (!dasFontes && !esperado && !opts.anexo && !opts.aproximacao && !text.trim().includes("\n")) intents = lerComCerteza(text, intents, (t) => parseMessage(t, today))
+      // "minha renda é assim: 3 mil do salário dia 5 e 800 de aluguel que recebo dia 12": tudo lido, com nome, valor e dia
+      ?? (lidas?.completo && !lidas.sobrou ? [{ kind: "fontes" as const, fontes: lidas.fontes.flatMap(fixoEmDias) }] : [{ kind: "desconhecido" as const, texto: text }]);
   }
   // uma pergunta nunca vira lançamento ("quanto paguei de juros do 13º?" não é uma conta paga)
   if (!opts.intents && !opts.anexo && intents && !/\b(?:salari|ordenado|fixo|agora|aument|passei|passou|mudou|novo|promo[cv])/.test(fold(text)))

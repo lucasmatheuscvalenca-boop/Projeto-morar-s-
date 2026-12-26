@@ -100,10 +100,18 @@ export function respostaDasFontes(p: {
   /** a fonte que varia e ninguém sabe quanto vem */
   semFaixa?: string | null;
   mes?: string;
+  /** o que ela acabou de dizer: a confirmação repete o valor dela, não a média do que já caiu */
+  ditas?: Pick<FonteDita, "nome" | "de" | "ate" | "semana" | "dias">[];
 }): string {
+  const ditoAgora = (nome: string): string | null => {
+    const x = p.ditas?.find((y) => y.nome === nome && y.de != null);
+    if (!x) return null;
+    const vezes = x.semana != null ? " por semana" : x.dias.length > 1 ? " cada vez" : "";
+    return `${x.ate != null && x.ate !== x.de ? `de ${money(x.de!)} a ${money(x.ate)}` : `uns ${money(x.de!)}`}${vezes}`;
+  };
   const linhas = [
     ...p.fixas.map((f) => `• *${f.nome}*: ${f.dia ? `dia ${f.dia}, ` : ""}${money(f.valor)}, todo mês`),
-    ...p.variam.map(({ fonte, previsao }) => `• *${fonte.nome}*: ${quandoCai(fonte)}, ${quantoVemCadaVez(fonte, previsao)}${fonte.tambem?.length ? `. No banco aparece como ${fonte.tambem.join(" ou ")}` : ""}`),
+    ...p.variam.map(({ fonte, previsao }) => `• *${fonte.nome}*: ${quandoCai(fonte)}, ${ditoAgora(fonte.nome) ?? quantoVemCadaVez(fonte, previsao)}${fonte.tambem?.length ? `. No banco aparece como ${fonte.tambem.join(" ou ")}` : ""}`),
   ];
   const out: string[] = [];
   if (linhas.length) out.push(`Entendi. Você recebe assim:\n${linhas.join("\n")}`);

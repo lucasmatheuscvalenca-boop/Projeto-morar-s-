@@ -262,6 +262,8 @@ export function lerPerguntaLivre(f: string, today: string): PlanoPergunta | null
   if (!t || t.length > 160) return null;
   const cortar = lerCortar(t);
   if (cortar) return cortar;
+  // "gastei mais que mês passado?": os dois meses lado a lado é outra resposta (ver lerPergunta)
+  if (/^(?:eu |ja )*(?:gastei|to gastando|estou gastando) (?:mais|menos) (?:do )?(?:que|q) (?:o |no )?mes passado$/.test(t)) return null;
   if (!ABRE.test(t) && !new RegExp(`\\b(?:quanto|quantas vezes) (?:eu |ja |que |foi que |a gente )*(?:${GASTEI}|${RECEBI}|${GUARDEI})\\b`).test(t)) return null;
   const temGanho = new RegExp(`\\b(${RECEBI})\\b`).test(t);
   const temGasto = new RegExp(`\\b(${GASTEI})\\b`).test(t);
@@ -381,7 +383,9 @@ function lerCortar(t: string): PlanoPergunta | null {
   r = r
     .replace(/\b\d{1,3} ?%/g, " ")
     .replace(/\b(pela metade|a metade|metade|um terco|1\/3|em)\b/g, " ")
-    .replace(/\bquanto\b.*$/, " ")
+    // "…, dava quanto?", "… sobraria muito?": é a pergunta, não o nome
+    .replace(/\s(?:quanto|(?:dava|daria|sobrava|sobraria|economizava|economizaria|juntava|juntaria|guardava|guardaria|ficava|ficaria|ia sobrar|ia dar)\b).*$/, " ")
+    .replace(/^quanto\b.*$/, " ")
     .replace(/\b(por mes|no mes|todo mes|quanto (?:eu )?(?:economizo|economizaria|sobra|guardo|junto).*)$/g, " ")
     .replace(/\b(de|do|da|com|no|na|o|a|os|as|pedir|usar|comprar|gastar|comer|tomar|andar|ir|pagar|meu|minha|gasto|gastos)\b/g, " ")
     .replace(/\s+/g, " ")
