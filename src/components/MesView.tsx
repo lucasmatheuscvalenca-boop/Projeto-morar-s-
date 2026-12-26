@@ -52,8 +52,9 @@ import { SeuFoco } from "./SeuFoco";
 import { Valor } from "./Valor";
 import { numerosDoFoco } from "@/lib/focoNumeros";
 import type { Bloco } from "@/lib/meuJeito";
+import { naOrdemDela } from "@/lib/separar";
 import { Grande } from "./Grande";
-import { categorizarCom, catsDe } from "@/lib/categorias";
+import { categoriaDe, catsDe } from "@/lib/categorias";
 import { Somar } from "./Somar";
 import { SaldoDias } from "./SaldoDias";
 import { apertoDoMes, projecaoSaldo } from "@/lib/projecao";
@@ -338,6 +339,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   };
   for (const b of m.comprasCartao) poe(b.cat, { chave: `c${b.id}`, nome: b.conta, valor: b.valor, sub: `${faturaDeOutroMes(b) ?? "no cartão"}${b.dia ? ` · dia ${b.dia}` : ""}${b.parcelas && b.parcelas > 1 ? ` · em ${b.parcelas}x` : ""}`, b });
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);
+  // os grupos que a pessoa explicou vêm primeiro, na ordem dela (separar.ts)
+  const paraOnde = naOrdemDela(m.porCategoria, doc.separa);
 
   // ── Cartões: de cada um, a fatura em destaque (no mês de hoje, a próxima a pagar), a seguinte e o limite usado ──
   const cats = catsDe(doc);
@@ -774,7 +777,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
             )}
             {doAno.length > 0 && (
               <div className="sug ano">
-                <MarcaIcon nome={doAno[0].r.conta} cat={doAno[0].r.categoria ?? categorizarCom(doAno[0].r.conta, cats.regras)} size={34} />
+                <MarcaIcon nome={doAno[0].r.conta} cat={categoriaDe(doAno[0].r, cats.regras)} size={34} />
                 <div className="grow">
                   <b>{doAno[0].r.conta} chega em {doAno[0].r.dia ? `${doAno[0].data.slice(8, 10)}/${doAno[0].data.slice(5, 7)}` : monthName(doAno[0].mes).toLowerCase()}: <V v={doAno[0].r.valor} /></b>
                   <span className="sub">
@@ -964,8 +967,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           <div className="pcol pcol-b">
         {/* Para onde vai */}
         {m.porCategoria.length > 0 && !some("categorias") && (
-          <Secao className={`${ordem("categorias", "o-4")}${longo(totalCats)}`} fixaNoPc icone={IC.vai} id="mes:categorias" titulo="Para onde vai" sub={juntarE(m.porCategoria.slice(0, 3).map((g) => g.categoria))} valor={<V v={totalCats} />}>
-            {m.porCategoria.map((g) => {
+          <Secao className={`${ordem("categorias", "o-4")}${longo(totalCats)}`} fixaNoPc icone={IC.vai} id="mes:categorias" titulo="Para onde vai" sub={juntarE(paraOnde.slice(0, 3).map((g) => g.categoria))} valor={<V v={totalCats} />}>
+            {paraOnde.map((g) => {
               const lim = doc.limites[g.categoria];
               const r = lim ? g.total / lim : null;
               const itens = porCat.get(g.categoria) ?? [];

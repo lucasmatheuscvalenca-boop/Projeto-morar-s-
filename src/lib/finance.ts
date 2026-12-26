@@ -7,7 +7,7 @@ import {
   addMonths, daysInMonth, isoDate, monthDiff, monthFirst, monthKeyOf, monthLabel, monthLast, monthName,
   monthShort, nationalHolidays, networkDays, parseISO,
 } from "./dates";
-import { categorizar, categorizarCom, type RegraCat } from "./categorias";
+import { categoriaDe, categorizar, type RegraCat } from "./categorias";
 import { r2 } from "./money";
 import { fold } from "./text";
 
@@ -596,7 +596,7 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
       ...(vezes != null ? { vezes } : {}),
       pago,
       status: billStatus(pago, r.dia, key, today),
-      cat: r.categoria || categorizarCom(r.conta, regras),
+      cat: categoriaDe(r, regras),
     });
   }
   return semFaturaDupla(ds, key, today, out);
@@ -631,7 +631,7 @@ function contasAnotadasComoGasto(bills: Bill[], key: string, regras?: RegraCat[]
   const parecido = (a: number, z: number) => a > 0 && z > 0 && Math.abs(a - z) <= 0.25 * Math.max(a, z);
   const out = new Set<number>();
   for (const [n, xs] of agora) {
-    for (const b of xs) if ((b.categoria || categorizarCom(b.conta, regras)) === "Fatura do cartão") out.add(b.id);
+    for (const b of xs) if (categoriaDe(b, regras) === "Fatura do cartão") out.add(b.id);
     if (xs.length !== 1) continue;
     // o primeiro mês não tem o anterior: vale o seguinte
     if (vizinhos.some((v) => v.get(n)?.length === 1 && parecido(xs[0].valor, v.get(n)![0].valor))) out.add(xs[0].id);
@@ -785,7 +785,7 @@ export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig, regras?: Regra
       const valor = i === n - 1 ? r2(b.valor - base * (n - 1)) : base;
       const k = addMonths(primeira, i);
       const xs = out.get(k) ?? [];
-      xs.push({ conta: b.conta, valor, parcela: n > 1 || p1 > 1 ? `${i + p1}/${n + p1 - 1}` : null, data, cat: b.categoria || categorizarCom(b.conta, regras), billId: b.id });
+      xs.push({ conta: b.conta, valor, parcela: n > 1 || p1 > 1 ? `${i + p1}/${n + p1 - 1}` : null, data, cat: categoriaDe(b, regras), billId: b.id });
       out.set(k, xs);
     }
   }
@@ -838,7 +838,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const billsMonth = ds.bills
       .filter((b) => b.month === key && (b.forma !== "vr" || vrNoMes))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id)
-      .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: b.categoria || categorizarCom(b.conta, ds.regras) }));
+      .map((b) => ({ ...b, status: billStatus(b.pago, b.dia, key, today), cat: categoriaDe(b, ds.regras) }));
     // sem cartão cadastrado (o jeito da planilha), a compra no cartão conta quando a fatura é paga ("paguei 650 da fatura")
     const avulsas: BillView[] = billsMonth.filter((b) => !b.noCartao);
     const contasDoMes = contasAnotadasComoGasto(ds.bills, key, ds.regras);

@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { InstalarApp } from "@/components/InstalarApp";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarJeitoAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, salvarAtalhoComprovanteAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
+import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveLembretesAction, saveSettingsAction, setThemeAction, tirarSeparacaoAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, salvarAtalhoComprovanteAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
 import { PixForm } from "@/components/PixForm";
 import { chaveEscondida } from "@/lib/cobrar";
 import { temCasa } from "@/lib/casa";
@@ -10,7 +10,7 @@ import { AtivarFaceId } from "@/components/FaceId";
 import { PushManager } from "@/components/PushManager";
 import { LigarTudoCartao } from "@/components/LigarTudo";
 import { AJUDA, AJUDA_CLT, AJUDA_SEM_FIXO, AJUDA_VENDAS, AJUDA_VENDAS_MUDA } from "@/lib/commands";
-import { formatDate, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
+import { formatDate, monthKeyOf, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
 import { perfilDe } from "@/lib/perfil";
@@ -28,7 +28,10 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AncorasQueMudaram, LinhaAjuste } from "./LinhaAjuste";
 import { AjIc } from "@/components/AjIc";
-import { BLOCOS, FOCOS, NOME_DO_BLOCO, NOME_DO_FOCO, temJeito } from "@/lib/meuJeito";
+import { temJeito } from "@/lib/meuJeito";
+import { oQueTemNoGrupo } from "@/lib/separar";
+import { capitalize } from "@/lib/text";
+import { AbrirConversa } from "@/components/Gestos";
 import { BotaoGoogle } from "@/components/BotaoGoogle";
 import { googleLigado } from "@/lib/google";
 import { desligarGoogleAction } from "@/app/acesso-actions";
@@ -140,39 +143,41 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
           ))}
         </div>
               </LinhaAjuste>
-              <LinhaAjuste id="jeito" icone={<AjIc n="jeito" />} nome="Do seu jeito" desc="O seu foco e o que aparece na tela do mês" estado={doc.jeito?.foco ? NOME_DO_FOCO[doc.jeito.foco.tipo] : temJeito(doc.jeito) ? "mudado" : "como sempre"}>
-        <form action={salvarJeitoAction} className="stack" key={JSON.stringify(doc.jeito ?? {})}>
-          <label className="field">
-            <span>O que você mais quer agora</span>
-            <select className="input" name="foco" defaultValue={doc.jeito?.foco?.tipo ?? ""}>
-              <option value="">Sem foco</option>
-              {FOCOS.map((x) => <option key={x} value={x}>{NOME_DO_FOCO[x].charAt(0).toUpperCase() + NOME_DO_FOCO[x].slice(1)}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>O que aparece primeiro no mês</span>
-            <select className="input" name="primeiro" defaultValue={doc.jeito?.primeiro ?? ""}>
-              <option value="">A ordem de sempre</option>
-              {BLOCOS.map((x) => <option key={x} value={x}>{NOME_DO_BLOCO[x]}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>Respostas na conversa</span>
-            <select className="input" name="respostas" defaultValue={doc.jeito?.curto ? "curtas" : ""}>
-              <option value="">Completas</option>
-              <option value="curtas">Curtas</option>
-            </select>
-          </label>
-          <fieldset className="jeito-mostra">
-            <legend>O que mostrar na tela do mês</legend>
-            {BLOCOS.filter((x) => x !== "contas").map((x) => <label className="check" key={x}><input type="checkbox" name="mostra" value={x} defaultChecked={!doc.jeito?.esconde?.includes(x)} /> {NOME_DO_BLOCO[x]}</label>)}
-          </fieldset>
-          <div className="btns">
-            <button className="btn primary">Salvar</button>
-            {temJeito(doc.jeito) && <button className="btn" name="voltar" value="1">Voltar como era</button>}
+              <LinhaAjuste id="jeito" icone={<AjIc n="jeito" />} nome="Como você separa" desc="Conte do seu jeito e o app se arruma" estado={doc.separa?.grupos.length ? `${doc.separa.grupos.length} ${doc.separa.grupos.length === 1 ? "grupo" : "grupos"}` : "explicar"}>
+        {doc.separa?.grupos.length ? (
+          <div className="list sep-l">
+            {doc.separa.grupos.map((g) => {
+              const nomes = oQueTemNoGrupo(doc, g, monthKeyOf(todayISO()));
+              return (
+                <form action={tirarSeparacaoAction} className="item" key={g}>
+                  <input type="hidden" name="grupo" value={g} />
+                  <CatIcon cat={g} size={30} />
+                  <div className="grow"><b>{g}</b><div className="small muted">{nomes.length ? `${nomes.slice(0, 5).join(", ")}${nomes.length > 5 ? ` e mais ${nomes.length - 5}` : ""}` : "nada anotado ainda"}</div></div>
+                  <button className="btn small" aria-label={`Tirar o grupo ${g}`}>Tirar</button>
+                </form>
+              );
+            })}
           </div>
-        </form>
-        <div className="small muted">Dá para pedir tudo isso conversando, no WhatsApp ou aqui: “meu foco é juntar dinheiro”, “quero ver os ganhos primeiro”.</div>
+        ) : (
+          <div>Cada pessoa separa o dinheiro de um jeito. Conte o seu, com as suas palavras, e os gastos, as contas e os ganhos ficam separados assim.</div>
+        )}
+        {doc.separa?.ganhos?.length ? (
+          <>
+            <div className="sec-rot">Para onde vai cada ganho</div>
+            <div className="list sep-l">{doc.separa.ganhos.map((x) => <div className="item" key={x.nome}><div className="grow"><b>{x.nome}</b></div><span className="muted">{capitalize(x.para)}</span></div>)}</div>
+          </>
+        ) : null}
+        <div className="sec-rot">{doc.separa ? "Para mudar, é só falar" : "Toque num exemplo e troque pelo seu"}</div>
+        <div className="sep-ex">
+          {["Separo em casa, carro e filha", "Uber é do trabalho, não é lazer", "A comissão é para o aluguel"].map((x) => <AbrirConversa key={x} className="btn small" texto={x}>{x}</AbrirConversa>)}
+        </div>
+        <div className="small muted">Também vale por áudio e pelo WhatsApp.</div>
+        {(doc.separa || temJeito(doc.jeito)) && (
+          <form action={tirarSeparacaoAction}>
+            {temJeito(doc.jeito) && <div className="small muted">O que você pediu na conversa para mudar na tela também volta.</div>}
+            <button className="btn">Voltar ao jeito do app</button>
+          </form>
+        )}
               </LinhaAjuste>
               {admin && (
               <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha senha" desc="A senha de entrar no app" estado={senhaCurta ? "é curta, troque" : "protegida"}>

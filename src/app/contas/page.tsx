@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { deleteRecurringAction, responderAssinaturaAction, saveRecurringAction } from "@/app/actions";
 import { painelDeAssinaturas, type AssinaturaDoPainel } from "@/lib/assinaturas";
 import { Chip, M } from "@/components/ui";
@@ -11,7 +12,7 @@ import { Grande } from "@/components/Grande";
 import { BarrasEmpilhadas, Rosca } from "@/components/Graficos";
 import { AbrirConversa } from "@/components/Gestos";
 import { CategoriaSelect } from "@/components/forms";
-import { categorizarCom, catsDe, type CatsDaPessoa } from "@/lib/categorias";
+import { categoriaDe, categorizarCom, catsDe, type CatsDaPessoa } from "@/lib/categorias";
 import { contasDoAno, linhasDasContas, pesoNoGanho, projecaoContas, textoDoPeso, type ContaDoAno, type LinhaConta } from "@/lib/contasFixas";
 import "../contas-fixas.css";
 
@@ -67,7 +68,7 @@ function Linha({ x, cats, mesHoje, banco }: { x: LinhaConta<Recurring>; cats: Ca
   return (
     <details className={`cf-l ${estado}`}>
       <summary>
-        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} banco={banco} size={34} /></span>
+        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={categoriaDe(r, cats.regras)} banco={banco} size={34} /></span>
         <span className="cf-nome">
           <b>{r.conta}</b>
           <small>{partes.map((x) => x.replace(/ /g, "\u00a0")).join(" · ")}</small>
@@ -123,7 +124,7 @@ function LinhaAnual({ x, cats, mesHoje, banco, paga }: { x: ContaDoAno<Recurring
   return (
     <details className="cf-l ativa">
       <summary>
-        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={r.categoria ?? categorizarCom(r.conta, cats.regras)} banco={banco} size={34} /></span>
+        <span className="cf-ic"><MarcaIcon nome={r.conta} cat={categoriaDe(r, cats.regras)} banco={banco} size={34} /></span>
         <span className="cf-nome">
           <b>{r.conta}</b>
           <small>{partes.map((p) => p.replace(/ /g, "\u00a0")).join(" · ")}</small>
@@ -195,6 +196,10 @@ export default async function Contas() {
   const parcelas = vivas.filter((x) => x.grupo === "parcela");
   const acabaram = linhas.filter((x) => x.estado === "acabou");
   const soma = (ls: typeof linhas) => ls.reduce((a, x) => a + x.noMes, 0);
+  // quem explicou como separa vê as contas nos grupos dela; o que não é de nenhum fica no fim
+  const doGrupo = (x: (typeof linhas)[number]) => doc.separa?.grupos.find((g) => g === categoriaDe(x.r, cats.regras)) ?? null;
+  const nosGrupos = [...(doc.separa?.grupos ?? []), null].map((g) => ({ nome: g ?? "O resto", l: [...todoMes, ...parcelas].filter((x) => doGrupo(x) === g) })).filter((g) => g.l.length);
+  const temGrupos = nosGrupos.some((g) => g.nome !== "O resto");
   const porMes = soma(vivas);
   const nTodo = todoMes.filter((x) => x.estado === "ativa").length;
   const nParc = parcelas.filter((x) => x.estado === "ativa").length;
@@ -218,7 +223,7 @@ export default async function Contas() {
   const somaTodo = soma(todoMes), somaParc = soma(parcelas);
   // a barra do topo: o ganho inteiro (ou as contas, se passam dele)
   const base = Math.max(ganho, porMes, 1);
-  const menos = 20 + (peso != null ? 89 + 46 : 62) + 45 * (Number(todoMes.length > 0) + Number(parcelas.length > 0) + Number(anuais.length > 0) + Number(assinaturas.lista.length > 0)) + (anuais.length ? 40 : 0) + (assinaturas.lista.length ? 40 : 0) + 86 + 58 + (acabaram.length ? 49 : 0);
+  const menos = 20 + (peso != null ? 89 + 46 : 62) + 45 * ((temGrupos ? nosGrupos.length : Number(todoMes.length > 0) + Number(parcelas.length > 0)) + Number(anuais.length > 0) + Number(assinaturas.lista.length > 0)) + (anuais.length ? 40 : 0) + (assinaturas.lista.length ? 40 : 0) + 86 + 58 + (acabaram.length ? 49 : 0);
   // as frases embaixo do gráfico: o que acaba (e quanto sobra depois) e o que começa, na ordem dos meses
   const eventos = [
     ...proj.comecos.map((x) => ({ ...x, tipo: "comeco" as const, n: 0 })),
@@ -329,13 +334,19 @@ export default async function Contas() {
                   </>
                 )}
               </header>
-              {todoMes.length > 0 && (
+              {temGrupos && nosGrupos.map((g) => (
+                <Fragment key={g.nome}>
+                  <h2 className="cf-h"><span>{g.nome}</span>{soma(g.l) > 0.004 ? <span className="num"><M v={soma(g.l)} /></span> : null}</h2>
+                  <div className="cf-rows">{g.l.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>
+                </Fragment>
+              ))}
+              {!temGrupos && todoMes.length > 0 && (
                 <>
                   <h2 className="cf-h"><span>Todo mês</span>{somaTodo > 0.004 ? <span className="num"><M v={somaTodo} /></span> : null}</h2>
                   <div className="cf-rows">{todoMes.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>
                 </>
               )}
-              {parcelas.length > 0 && (
+              {!temGrupos && parcelas.length > 0 && (
                 <>
                   <h2 className="cf-h"><span>Parcelas que acabam</span>{somaParc > 0.004 ? <span className="num"><M v={somaParc} /></span> : null}</h2>
                   <div className="cf-rows">{parcelas.map((x) => <Linha key={x.r.id} x={x} cats={cats} mesHoje={mesHoje} banco={bancoCartao} />)}</div>

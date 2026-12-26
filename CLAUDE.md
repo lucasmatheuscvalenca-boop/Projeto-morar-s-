@@ -100,7 +100,8 @@ Eles rodam dentro da conversa em que o Lucas pede, sem custo novo. Mudança pequ
 - Todo número da resposta é conferido com os dados da pessoa (`src/lib/quadro.ts`). Número que não bate, a resposta não sai.
 - O que a pessoa conta sobre como recebe fica em `fontes`; o resto, em `sobre`. Ela vê com "o que você sabe de mim?" e apaga com "esquece…".
 - Ele puxa conversa no máximo uma vez por dia, das 10h às 20h, e não insiste se a pessoa não responder. "Para de me perguntar" desliga.
-- Ele também ajeita o app de cada um pela conversa: o foco no topo do mês ("meu foco é sair das dívidas"), o que aparece primeiro, o que esconder, os avisos, a aparência e respostas mais curtas (`src/lib/meuJeito.ts`). As contas nunca somem da tela. Tudo tem volta ("volta como era") e fica também em Ajustes → Do seu jeito. O foco é oferecido uma vez só, para quem já usa o app há alguns dias.
+- **Personalizar é a pessoa explicar como separa o dinheiro dela** (correção do Lucas em 26/12): "separo em casa, carro e filha", "uber é do trabalho, não é lazer", "a comissão é para o aluguel". O app cria os grupos, leva para eles o que já estava anotado e as contas do mês, e mostra assim em Para onde vai, em Contas fixas e em Ajustes → Como você separa (`src/lib/separar.ts`). Na dúvida de onde entra alguma coisa, pergunta. O que ela diz vale mais que o que o app supôs, e tudo tem volta. Quem já usa há alguns dias recebe a pergunta "Como você separa o seu?" uma vez só.
+- Mudar a tela (o que aparece primeiro, esconder, avisos, aparência, foco, respostas curtas) também funciona, mas só quando a pessoa pede na conversa (`src/lib/meuJeito.ts`): não é oferecido nem tem tela.
 - "Posso comprar?": o número de parcelas é calculado para cada pessoa e cada preço (de 2 a 12), nunca um número fixo.
 - Assunto que não é dinheiro: responde curto e volta. A Meta proíbe assistente geral no WhatsApp, então nunca anunciar o app como "IA que responde tudo".
 

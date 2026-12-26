@@ -1,6 +1,7 @@
 // Com a chave da API do Claude, o app entende mensagens mais livres.
 // Sem chave, com o limite de gasto atingido ou se der erro, usa o leitor próprio (parser.ts).
 
+import { separacaoLida, type PedidoSeparar } from "./separar";
 import type { ParcelaRetrato } from "./retrato";
 import { lerLinha, montarExtrato, type ExtratoMontado, type PedacoLido } from "./extratoLinhas";
 import { mesesDoArquivo } from "./extrato";
@@ -76,10 +77,17 @@ const FonteSaida = z.object({
   no_extrato: z.string(),
   acabou: z.boolean(),
 });
+/** Como ela separa o dinheiro, explicado por ela (separar.ts). Sem campo null, pelo mesmo limite. */
+const SeparaSaida = z.object({
+  dividiu: z.boolean(),
+  grupos: z.array(z.object({ nome: z.string(), itens: z.array(z.string()) })),
+  ganhos: z.array(z.object({ nome: z.string(), para: z.string() })),
+});
 /** A mensagem de texto: o que anotar e, quando ela é conversa, a resposta escrita na hora com os números que o app já calculou. */
 const Saida = z.object({
   acoes: z.array(Acao),
   fontes: z.array(FonteSaida),
+  separa: SeparaSaida,
   sobre: z.array(z.string()),
   retorno: z.object({ data: z.string(), pergunta: z.string() }),
   resposta: z.string(),
@@ -935,6 +943,8 @@ A CONVERSA de antes vem junto quando existe. O que está nela JÁ foi atendido: 
 
 "fontes": quando ela EXPLICA de onde vem o dinheiro dela, um item para cada fonte: salário, comissão, participação, reembolso, diária, aluguel que recebe, pensão, bico, 13º, férias. "nome" curto com inicial maiúscula; "dias" os dias do mês em que cai ([] se não disse); "semana" o dia da semana (0 domingo a 6 sábado) quando é toda semana, senão -1; "meses" os meses (1 a 12) quando não é todo mês, senão []; "fixo" true só se o valor é sempre o mesmo; "de" e "ate" quanto costuma vir (iguais se é um valor só, 0 se não disse); "no_extrato" como aparece no banco ou quem paga, se ela disse, senão ""; "acabou" true se ela parou de receber. O que está em "fontes" não vai também em "acoes". Um único ganho de valor certo ("meu salário é 2.500 dia 5") continua sendo a ação ganho_fixo, e dinheiro que JÁ caiu ("caiu 480 da comissão") é a ação recebimento. Quem ganha por dia, corrida ou serviço ("tiro uns 150 por dia"): "de" e "ate" 0, e o que ela disse vai em "sobre". Sem nada disso, [].
 
+"separa": quando ela EXPLICA como separa o dinheiro dela, de que parte da vida é cada gasto, ou para onde vai cada ganho. O app inteiro dela passa a ficar organizado assim, então siga ao pé da letra, com as palavras dela. "grupos": um para cada parte ("Casa", "Carro", "Filha", "Trabalho", "Essencial"), com "nome" curto e "itens" = os gastos que ela disse que entram ali, curtos, como aparecem anotados ("uber", "gasolina", "seguro do carro"); quando ela fala de uma categoria inteira da lista, use o nome da categoria; [] se ela só deu o nome do grupo. "dividiu": true quando ela diz a divisão toda ("separo em casa, carro e filha", "quero dividir em essencial e vontade"); false quando ela só põe um gasto no lugar dele ("uber é do trabalho, não é lazer", "a farmácia da minha mãe é ajuda pra família"). "ganhos": para onde vai cada ganho: "a comissão é para pagar o aluguel" é {nome "Comissão", para "aluguel"}; "o 13º eu guardo" é {nome "13º salário", para "guardar"}. Isso NÃO é um pagamento nem um recebimento: nunca marque conta como paga por causa disso. O aplicativo já mostra como ficou e pergunta o que faltou: não repita na resposta. Um gasto com valor continua sendo a ação gasto, com o grupo dela em "categoria" se ele está na lista ("gasolina 80 do trabalho"). Sem nada disso, "dividiu" false e as duas listas [].
+
 "sobre": até 3 fatos duradouros que ela contou agora e que ajudam a aconselhar com dinheiro: família, trabalho, planos, gosto, dificuldade. Frase curta, sem sujeito: "tem dois filhos na escola", "espera um bebê", "quer trocar de carro em 2027", "prefere não parcelar". O aplicativo já mostra "Guardei": não repita na resposta. Nunca guarde saúde, religião, política, vida íntima, documento, endereço, senha ou nome completo de outra pessoa. Sem nada disso, [].
 
 "retorno": quando ela conta algo que vai se resolver num dia próximo e valeria perguntar depois ("sexta vou negociar o cartão", "semana que vem sai a resposta do emprego", "vou pensar até segunda"): "data" é o dia de perguntar (AAAA-MM-DD, de amanhã a 30 dias) e "pergunta" é a pergunta pronta, curta, sem valores ("E aí, conseguiu negociar o cartão?"). "Quando cair a comissão, me lembra do dentista": use a data em que ela costuma cair, que está no QUADRO. O aplicativo já avisa que vai perguntar: não repita na resposta. Gasto previsto, conta, compromisso e lembrete com data já têm aviso próprio: não repita aqui. Senão, os dois "".
@@ -956,7 +966,7 @@ export function mensagemComConversa(texto: string, conversa: AiContext["conversa
 }
 
 /** O que veio além das ações: a resposta da hora, como a pessoa recebe, o que lembrar e quando perguntar de novo. */
-export function daConversa(o: Omit<z.infer<typeof Saida>, "acoes">, sabe: { hoje: string; mensagem: string; quadro?: string; conversa?: AiContext["conversa"] }): { resposta: string | null; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null } {
+export function daConversa(o: Omit<z.infer<typeof Saida>, "acoes">, sabe: { hoje: string; mensagem: string; quadro?: string; conversa?: AiContext["conversa"] }): { resposta: string | null; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
   const dia = (n: number) => Number.isInteger(n) && n >= 1 && n <= 31;
   const conversa = (sabe.conversa ?? []).map((m) => m.texto).join("\n");
   const fontes = o.fontes.slice(0, 8).flatMap((f): FonteDita[] => {
@@ -984,6 +994,7 @@ export function daConversa(o: Omit<z.infer<typeof Saida>, "acoes">, sabe: { hoje
   return {
     resposta: o.resposta.trim() ? respostaSegura(o.resposta, { quadro: sabe.quadro ?? "", mensagem: sabe.mensagem, conversa, hoje: sabe.hoje, prometeu: Boolean(data && certa) }) : null,
     fontes, sobre,
+    separa: separacaoLida(o.separa),
     retorno: data && certa ? { data, pergunta: certa } : null,
   };
 }
@@ -1355,10 +1366,11 @@ export async function aiParse(
     }
   }
   if (mais) {
-    const { resposta, fontes, sobre, retorno } = mais;
+    const { resposta, fontes, sobre, retorno, separa } = mais;
     // "não sei" e "ajuda" dão lugar à resposta escrita na hora; com uma ação de verdade, vale só ela (o número da
     // resposta seria o de antes de anotar)
-    const reais = intents.filter((i) => i.kind !== "desconhecido" && i.kind !== "ajuda");
+    const reais = intents.filter((i) => i.kind !== "desconhecido" && i.kind !== "ajuda" && !(separa && (i.kind === "categoriaNova" || i.kind === "regraCategoria")));
+    if (separa) reais.push({ kind: "separar", pedido: separa });
     const extras: Intent[] = [
       ...(fontes.length || sobre.length ? [{ kind: "fontes" as const, fontes, ...(sobre.length ? { sobre } : {}) }] : []),
       ...(retorno ? [{ kind: "retorno" as const, ...retorno }] : []),

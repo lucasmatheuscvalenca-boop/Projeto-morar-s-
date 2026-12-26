@@ -35,7 +35,8 @@ import {
 import { encrypt } from "@/lib/secrets";
 import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, definirSenhaDoAdmin, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN, SENHA_MIN_ADMIN, senhaDoAdminConfere } from "@/lib/usuarios";
-import { aplicarJeito, BLOCOS, estadoDoJeito, FOCOS, type PedidoJeito } from "@/lib/meuJeito";
+import { aplicarJeito, estadoDoJeito, temJeito } from "@/lib/meuJeito";
+import { aplicarSeparacao } from "@/lib/separar";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 import { rodarResumoZap } from "@/lib/resumoZap";
@@ -655,25 +656,25 @@ export async function salvarComoRecebeAction(_: { erro?: string } | undefined, f
 }
 
 /** Ajustes, "Do seu jeito": o mesmo que se pede na conversa (meuJeito.ts), em três escolhas e os quadros à mostra. */
-export async function salvarJeitoAction(f: FormData) {
-  const foco = str(f, "foco"), primeiro = str(f, "primeiro"), mostra = new Set(f.getAll("mostra").map(String));
+/** Tira um grupo de como a pessoa separa o dinheiro; sem dizer qual, tudo volta ao jeito do app. */
+export async function tirarSeparacaoAction(f: FormData) {
+  const grupo = str(f, "grupo") || null;
   await mutate((d) => {
-    let e = estadoDoJeito(d);
     const agora = new Date().toISOString();
-    const faz = (p: PedidoJeito) => { e = aplicarJeito(e, p, agora).novo; };
-    if (f.has("voltar")) faz({ tipo: "voltar" });
-    else {
-      faz({ tipo: "foco", foco: FOCOS.find((x) => x === foco) ?? null });
-      for (const b of BLOCOS) if (b !== "contas") faz({ tipo: mostra.has(b) ? "mostrar" : "esconder", bloco: b });
-      const b = BLOCOS.find((x) => x === primeiro);
-      if (b) faz({ tipo: "primeiro", bloco: b });
-      else if (e.jeito?.primeiro) { const { primeiro: _p, ...resto } = e.jeito; e = { ...e, jeito: resto }; }
-      faz({ tipo: "respostas", curto: str(f, "respostas") === "curtas" });
+    const undo: UndoOp[] = [];
+    if (d.separa) {
+      const r = aplicarSeparacao(d, { tipo: "tirar", grupo }, monthKeyOf(todayISO()), agora);
+      if (!r.nada) undo.push({ op: "setSepara", antes: r.antes });
     }
-    if (e.jeito) d.jeito = e.jeito;
-    else delete d.jeito;
-    d.lembretes.modo = e.modo;
-    d.theme = e.tema;
+    if (!grupo && temJeito(d.jeito)) {
+      const antes = estadoDoJeito(d), e = aplicarJeito(antes, { tipo: "voltar" }, agora).novo;
+      undo.push({ op: "setJeito", value: antes.jeito ?? null, modo: antes.modo, theme: antes.tema });
+      if (e.jeito) d.jeito = e.jeito;
+      else delete d.jeito;
+      d.lembretes.modo = e.modo;
+      d.theme = e.tema;
+    }
+    if (undo.length) ops.log(d, "app", grupo ? `Tirou o grupo ${grupo}` : "Voltou a separar do jeito do app", undo);
   });
   done();
 }
@@ -1428,6 +1429,7 @@ export async function apagarCategoriaAction(f: FormData) {
     if (!proprias.includes(nome)) return;
     d.categoriasProprias = proprias.filter((c) => c !== nome);
     d.regrasCategoria = (d.regrasCategoria ?? []).filter((r) => r.categoria !== nome);
+    if (d.separa) d.separa.grupos = d.separa.grupos.filter((g) => g !== nome);
     for (const b of d.bills) if (b.categoria === nome) b.categoria = null;
     for (const r of d.recurring) if (r.categoria === nome) delete r.categoria;
     delete d.limites[nome];

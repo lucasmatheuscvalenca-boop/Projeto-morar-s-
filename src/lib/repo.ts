@@ -1,3 +1,4 @@
+import { voltarSeparacao } from "./separar";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
@@ -448,12 +449,16 @@ export const ops = {
     delete d.historico;
     delete d.fontes;
     delete d.sobre;
+    // como ela separa era sobre a vida de antes; as categorias e regras que ela criou à mão ficam
+    if (d.separa) { d.regrasCategoria = (d.regrasCategoria ?? []).filter((r) => !r.auto && !r.nome); delete d.separa; }
     // o foco era sobre os números de antes; a aparência é do aparelho e fica
     if (d.jeito?.tema) d.jeito = { tema: d.jeito.tema };
     else delete d.jeito;
+    delete d.perguntouSepara;
     delete d.retornos;
     delete d.esperando;
     delete d.ultimaCompra;
+    delete d.pixDaCompra;
     delete d.mesesAntigos;
     delete d.perguntouMeses;
     // o começo guiado também recomeça: extratos, cartão, saldo e a escolha de guardar
@@ -556,8 +561,15 @@ export const ops = {
         if (op.guardadoBase === null) delete d.settings.guardadoBase;
         else if (op.guardadoBase !== undefined) d.settings.guardadoBase = op.guardadoBase;
         return;
+      case "setDividas":
+        d.dividas = op.value;
+        d.dividasPagas = op.pagas;
+        return;
       case "setRetornos":
         d.retornos = op.value;
+        return;
+      case "setSepara":
+        voltarSeparacao(d, op.antes);
         return;
       case "setJeito": {
         // cada aparelho aplica a aparência uma vez: desfazer também é um pedido novo

@@ -112,7 +112,7 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   if (!pergunta && ehPerguntaConsultor(texto)) pergunta = lerPerguntaConsultor(texto);
   // "parcelo ou à vista?", logo depois de "posso comprar um sapato de 300?": é o mesmo sapato, e o preço já foi dito
   if (pergunta && !(pergunta.preco > 0) && u && !u.mensal && Date.now() - Date.parse(u.em) < DUAS_HORAS && (!pergunta.descricao || fold(pergunta.descricao) === fold(u.descricao)))
-    pergunta = { ...pergunta, preco: u.preco, descricao: u.descricao, vezes: pergunta.vezes ?? u.vezes };
+    pergunta = { ...pergunta, preco: u.preco, descricao: u.descricao, vezes: pergunta.vezes ?? u.vezes ?? u.ate ?? null };
   // só o preço: quem responde é o "posso comprar?", que já diz o melhor jeito
   if (pergunta && soQuerSaberComo(texto, pergunta)) pergunta = null;
   if (!pergunta) {

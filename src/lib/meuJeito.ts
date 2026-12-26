@@ -20,8 +20,6 @@ export interface Jeito {
   curto?: true;
   /** a aparência pedida na conversa: cada aparelho aplica uma vez */
   tema?: { id: Tema; em: string };
-  /** quando o banqueiro ofereceu deixar o app do jeito dela (uma vez só) */
-  ofereceu?: string;
   /** como estavam os avisos e a aparência antes de mudar pela conversa: é para onde o "volta como era" leva */
   antes?: { modo?: Avisos; tema?: Tema };
 }
@@ -68,15 +66,10 @@ const focoDe = (dito: string): Foco | null => {
 };
 
 /** O pedido de mudar o app, em frases claras. Null: é outra coisa (ou quem lê melhor decide). */
-export function lerMeuJeito(texto: string, esperaFoco = false): PedidoJeito | null {
+export function lerMeuJeito(texto: string): PedidoJeito | null {
   const f = fold(semInternetes(texto ?? "")).replace(/[*_"“”]+/g, "").replace(/[?!.]+$/g, "").replace(/\s+/g, " ").trim()
     .replace(/^(?:(?:oi+|ola|opa|ei|banqueiro|meu banqueiro|por favor|pf|pfv)[ ,]+)+/, "").replace(/[ ,]+(?:por favor|pf|pfv|obrigad[oa]|valeu)$/, "");
   if (!f || f.length > 110 || /\d{2,}/.test(f)) return null;
-  // resposta de "o que você mais quer agora?"
-  if (esperaFoco) {
-    const r = focoDe(f.replace(/^(?:acho que |eu |queria |quero |preciso |e |eh )+/, ""));
-    if (r) return { tipo: "foco", foco: r };
-  }
   const foco = f.match(/^(?:(?:agora |hoje )?(?:o )?meu (?:maior )?(?:foco|objetivo|alvo)(?: (?:agora|hoje|este ano|esse ano|principal|do ano|do mes|e|eh))*|(?:quero|vou|preciso) (?:me )?foc(?:ar|o) (?:em|n[ao]s?)|(?:foca|foque|focar|foco) (?:em|n[ao]s?)|(?:a )?minha prioridade(?: (?:agora|hoje|e|eh))*)[ :]+(.{3,60})$/);
   if (foco) {
     if (/^(?:nenhum|nada|sem foco)$/.test(foco[1])) return { tipo: "foco", foco: null };
@@ -93,6 +86,8 @@ export function lerMeuJeito(texto: string, esperaFoco = false): PedidoJeito | nu
   // esconder e mostrar
   const some = f.match(/^(?:esconde|esconda|esconder|oculta|oculte|ocultar|(?:nao quero(?: mais)? ver)|tira da tela|tira do app|some com|quero esconder|da pra esconder) (.{2,45}?)(?: (?:do app|da tela(?: do mes)?|no app|do inicio|do mes))?$/)
     ?? f.match(/^(?:tira|tire|tirar|remove|remova) (.{2,45}?) (?:do app|da tela(?: do mes)?|do inicio)$/);
+  // "não quero mais ver esse gasto", "tira o salário do app": é um lançamento, e não um pedaço da tela
+  if (some && /^(?:(?:ess[ea]|aquel[ea]|est[ea]) |(?:[oa]s? |meus? |minhas? )*(?:gasto|salario|renda|conta|categoria|entrada|recebimento|ganho|boleto)$)/.test(some[1])) return null;
   if (some) { const b = blocoDe(some[1]); return b ? { tipo: "esconder", bloco: b } : null; }
   const volta = f.match(/^(?:mostra|mostre|volta a mostrar|mostrar|quero ver|traz de volta|volta com|pode mostrar) (.{2,45}?) (?:de novo|de volta|outra vez|novamente)(?: (?:no app|na tela))?$/) ?? f.match(/^(?:volta a mostrar|traz de volta|volta com) (.{2,45}?)(?: (?:no app|na tela))?$/);
   if (volta) { if (/^(?:tudo|todos|todas)$/.test(volta[1])) return { tipo: "mostrar", bloco: null }; const b = blocoDe(volta[1]); return b ? { tipo: "mostrar", bloco: b } : null; }
@@ -152,9 +147,9 @@ export function aplicarJeito(e: EstadoDoJeito, p: PedidoJeito, agora: string): {
       if (p.sobre === "valores") return igual("Para esconder os valores, toque no olhinho no topo do app. Toque de novo e eles voltam.");
       return igual(textoDoJeito(e));
     case "voltar": {
-      if (!temJeito(j)) return igual("O seu app já está como era: tudo à mostra, na ordem de sempre.");
-      const { ofereceu, antes } = j, modo = antes?.modo ?? e.modo, tema = antes?.tema ?? e.tema;
-      const resto: Jeito = { ...(ofereceu ? { ofereceu } : {}), ...(tema !== e.tema ? { tema: { id: tema, em: agora } } : {}) };
+      if (!temJeito(j)) return igual("O seu app já está como era: tudo à mostra, na ordem de sempre. Para tirar a última anotação, mande *desfazer*.");
+      const { antes } = j, modo = antes?.modo ?? e.modo, tema = antes?.tema ?? e.tema;
+      const resto: Jeito = { ...(tema !== e.tema ? { tema: { id: tema, em: agora } } : {}) };
       return { novo: { jeito: Object.keys(resto).length ? resto : undefined, modo, tema }, texto: `Pronto, o app voltou a ser como era: tudo à mostra, na ordem de sempre${modo !== e.modo || tema !== e.tema ? `, com ${[modo !== e.modo ? "os avisos" : "", tema !== e.tema ? "a aparência" : ""].filter(Boolean).join(" e ")} de antes` : ""}.` };
     }
     case "foco": {
@@ -227,16 +222,6 @@ export function textoDoJeito(e: EstadoDoJeito): string {
 • *me avisa menos*
 • *deixa o app escuro*
 • *responde mais curto*${l.length ? "\n• *volta como era*" : ""}`;
-}
-
-// ───────── a oferta: uma vez só ─────────
-
-/** O que oferecer a quem ainda não escolheu um foco: o que ela já faz no app diz qual. */
-export function ofertaDeFoco(d: { dividas?: unknown[]; metas?: { nome: string; atual: number; alvo: number }[] }): { texto: string; sim?: string; botoes: { titulo: string; texto: string }[] } {
-  if (d.dividas?.length) return { texto: "Vi que você está cuidando das suas dívidas. Quer que eu deixe isso no topo do seu app, com o quanto falta?", sim: "meu foco é sair das dívidas", botoes: [{ titulo: "Quero", texto: "meu foco é sair das dívidas" }, { titulo: "Agora não", texto: "deixa pra lá" }] };
-  const meta = (d.metas ?? []).find((m) => m.alvo > m.atual + 0.004);
-  if (meta) return { texto: `Você tem a meta *${meta.nome.replace(/[*_]/g, "")}*. Quer que eu deixe ela no topo do seu app, com o quanto já juntou?`, sim: "meu foco é juntar dinheiro", botoes: [{ titulo: "Quero", texto: "meu foco é juntar dinheiro" }, { titulo: "Agora não", texto: "deixa pra lá" }] };
-  return { texto: "Me diz uma coisa: o que você mais quer agora com o seu dinheiro? Eu arrumo o app para isso ficar no topo.", botoes: [{ titulo: "Sair das dívidas", texto: "meu foco é sair das dívidas" }, { titulo: "Juntar dinheiro", texto: "meu foco é juntar dinheiro" }, { titulo: "Gastar menos", texto: "meu foco é gastar menos" }] };
 }
 
 // ───────── o foco em números ─────────

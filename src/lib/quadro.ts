@@ -1,6 +1,7 @@
 // O quadro da pessoa: o que o app sabe do dinheiro dela agora, em poucas linhas de texto, para a conversa responder a
 // qualquer pergunta com os números certos. Os números já vêm calculados: quem conversa só escolhe quais dizer.
 // Função pura (sem servidor), testada em tests/conversa-livre.test.ts.
+import { separacaoEmLinha } from "./separar";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
 import { mesesDoPlano } from "./consultorDados";
 import { addDays, addMonths, monthKeyOf, monthName, weekday } from "./dates";
@@ -66,6 +67,7 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   if (d.jeito?.curto) l.push("Ela pediu respostas curtas: no máximo duas linhas.");
   const jeito = linhasDoJeito(estadoDoJeito({ ...d, jeito: d.jeito ? { ...d.jeito, foco: undefined, curto: undefined } : undefined }));
   if (jeito.length) l.push(`O app dela está assim: ${jeito.join("; ").replace(/\*/g, "")}.`);
+  l.push(...separacaoEmLinha(d, monthKeyOf(hoje)));
   if (d.sobre?.length) l.push(`Já contou de si: ${d.sobre.slice(-12).join("; ")}.`);
   return l.join("\n").slice(0, 3500);
 }

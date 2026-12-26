@@ -41,7 +41,9 @@ export type UndoOp =
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
   | { op: "setMetaGuardar"; value: number; desde?: string }
   | { op: "setFontes"; value: import("./fontes").FonteRenda[]; sobre?: string[]; guardadoBase?: number | null }
+  | { op: "setDividas"; value: import("./coordenador").Divida[]; pagas: import("./coordenador").DividaPaga[] }
   | { op: "setRetornos"; value: import("./iniciativa").Retorno[] }
+  | { op: "setSepara"; antes: import("./separar").AntesDeSeparar }
   | { op: "setJeito"; value: import("./meuJeito").Jeito | null; modo: import("./meuJeito").Avisos; theme: string };
 
 export interface ActionLog {
@@ -372,6 +374,10 @@ export interface Doc {
   categoriasProprias?: string[];
   /** Regras: o gasto que tiver o termo no nome vai sempre para a categoria ("padaria" → Mercado). */
   regrasCategoria?: RegraCat[];
+  /** como a pessoa explicou que separa o dinheiro dela: os grupos, na ordem dela, e para onde vai cada ganho (separar.ts) */
+  separa?: import("./separar").Separa;
+  /** quando o banqueiro perguntou como ela separa o dinheiro (uma vez só) */
+  perguntouSepara?: string;
   /** Quantas vezes você atualizou por dia (para os lembretes). */
   atividade: { dias: Record<string, number>; ultima?: string; /** dia em que mandou "nada hoje" */ nadaEm?: string };
   lembretes: {
@@ -568,6 +574,8 @@ export interface Doc {
   esperando?: import("./iniciativa").Esperando;
   /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */
   ultimaCompra?: { em: string } & import("./coordenadorPedido").CompraPerguntada;
+  /** a compra que ela acabou de anotar pelo preço cheio: "paguei no pix", logo depois, vale o preço com o desconto */
+  pixDaCompra?: { preco: number; vista: number; em: string };
   /** Como a pessoa quer ver esses meses: todos, um por um, ou só a média (sem escolha: todos). */
   mesesAntigos?: "todos" | "media";
   /** A pergunta "todos ou só a média?" que já saiu para quem não está no começo guiado (sai uma vez). */

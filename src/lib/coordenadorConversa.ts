@@ -17,10 +17,10 @@ import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { faturaDaCompra, listaCartoes, type Computed, type Dataset, type MonthView } from "./finance";
 import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
-import { getComputed } from "./repo";
-import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc } from "./store";
+import { getComputed, ops } from "./repo";
+import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { guardadoDaPessoa } from "./sobreMim";
-import { fold } from "./text";
+import { fold, plain } from "./text";
 
 export interface RespostaCoordenador {
   reply: string;
@@ -161,7 +161,7 @@ async function continuaAUltima(texto: string): Promise<PedidoCoord | null> {
 }
 
 /** Responde a uma pergunta do coordenador (ou guarda a dívida contada). null: a mensagem é outra coisa. */
-export async function responderCoordenador(texto: string, hoje: string, pedidoPronto?: PedidoCoord | null): Promise<RespostaCoordenador | null> {
+export async function responderCoordenador(texto: string, hoje: string, pedidoPronto?: PedidoCoord | null, origem = "app"): Promise<RespostaCoordenador | null> {
   // a continuação vem antes: sem isto, "e se for uns 2 mil?" virava uma compra chamada "se for uns". Sem a última compra
   // perguntada, quem lê a conversa inteira é que sabe do que se fala
   const pedido = pedidoPronto ?? (continuaCompra(texto) ? await continuaAUltima(texto) : lerPedidoCoordenador(texto, hoje));
@@ -196,8 +196,28 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     });
   }
 
+  // "paguei 500 da dívida do cartão", "agora devo só 2.000": o saldo da dívida anda, e o pagamento sai do mês
+  if (pedido.tipo === "abaterDivida" || pedido.tipo === "saldoDivida") {
+    const feito = await mutate((d) => {
+      const lista = d.dividas ?? [];
+      const alvo = pedido.nome ? acharDivida(lista, pedido.nome) : lista.length === 1 ? lista[0] : null;
+      if (!alvo) return null;
+      const undo: UndoOp[] = [{ op: "setDividas", value: lista, pagas: d.dividasPagas ?? [] }];
+      const novo = pedido.tipo === "abaterDivida" ? r2(Math.max(0, alvo.saldo - pedido.valor)) : pedido.saldo;
+      if (novo <= 0.004) tirarDivida(d, alvo.id, true);
+      else guardarDivida(d, alvo, { nome: alvo.nome, saldo: novo, juros: alvo.juros, parcela: alvo.parcela });
+      if (pedido.tipo === "abaterDivida") undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: `Dívida: ${alvo.nome}`, valor: pedido.valor, dia: parseISO(hoje).d, pago: true, origem }));
+      const pago = pedido.tipo === "abaterDivida" ? `Anotei *${money(pedido.valor)}* para *${alvo.nome}*. ` : "";
+      const texto = novo <= 0.004 ? `${pago}Quitada! Uma dívida a menos.` : pedido.tipo === "abaterDivida" ? `${pago}Faltam *${money(novo)}*.` : `Atualizei: *${alvo.nome}*, ${novo < alvo.saldo ? "agora faltam" : "faltam"} *${money(novo)}*.`;
+      ops.log(d, origem, plain(texto), undo);
+      return texto;
+    });
+    if (!feito) return null;
+    nota = feito;
+  }
+
   const { doc, ds, c } = await getComputed(hoje);
-  const precisaTaxa = pedido.tipo === "dividas" || pedido.tipo === "anotarDivida" || pedido.tipo === "quitarDivida" || pedido.tipo === "extra" || pedido.tipo === "comprar";
+  const precisaTaxa = pedido.tipo === "dividas" || pedido.tipo === "anotarDivida" || pedido.tipo === "quitarDivida" || pedido.tipo === "abaterDivida" || pedido.tipo === "saldoDivida" || pedido.tipo === "extra" || pedido.tipo === "comprar";
   const cdi = precisaTaxa ? ((await usuarioAtual()) === ADMIN ? doc : await readDocDe(ADMIN)).taxas?.cdi ?? null : null;
   const ctx = contextoDoCoordenador(doc, ds, c, hoje, cdi);
 
@@ -208,6 +228,8 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     case "anotarDivida":
     case "quitarDivida":
     case "dividas":
+    case "abaterDivida":
+    case "saldoDivida":
       return montar(ordemDasDividas(ctx, nota), "dividas", nota);
     case "extra":
       return montar(ondeUsarExtra({ valor: pedido.valor!, origem: pedido.origem }, ctx), "extra");
@@ -222,7 +244,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     case "comprar": {
       const f = fold(texto);
       // "em até 12x": é o máximo da loja, e não o número que ela escolheu
-      if (pedido.vezes && !pedido.oferta && !pedido.mensal && /\bate\s+(?:em\s+)?\d{1,2}\s*(?:x|vezes)/.test(f)) { pedido.ate = pedido.vezes; pedido.vezes = null; }
+      if (pedido.vezes && !pedido.oferta && !pedido.mensal && /\bate\s+(?:em\s+)?\d{1,2}\s*(?:x|vezes)/.test(f)) { pedido.ate = pedido.vezes; pedido.vezes = null; pedido.parcelado = true; }
       // "e agora dá pra máquina?" com a frase inteira no lugar do nome: quem lê a conversa toda responde melhor
       if (/\b(?:vai|vao|vou) (?:me )?(?:dar|emprestar|pagar|receber|ganhar|passar|mandar)\b/.test(fold(pedido.descricao))) return null;
       // "dá pra bancar um plano de internet de 160 no lugar do meu?": o que muda no mês é só a diferença
@@ -259,7 +281,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) }, ctx);
       // "comprei", "não comprei", "parcelo ou à vista?" depois da resposta são desta compra (mesmo quando faltou dado para a conta)
       const guardar = !consumo || pedido.mensal ? () => mutate((d) => {
-        d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.cheio ?? pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.cheio ? { vista: pedido.preco } : {}), ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) };
+        d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.cheio ?? pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.cheio ? { vista: pedido.preco } : {}), ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) };
       }) : async () => null;
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom") {
         await guardar();

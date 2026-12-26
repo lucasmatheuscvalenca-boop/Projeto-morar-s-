@@ -237,7 +237,7 @@ test("o Claude também anota o gasto previsto (e manda o dia da semana de hoje)"
     ];
     return new Response(JSON.stringify({
       id: "msg_teste", type: "message", role: "assistant", model: "claude-haiku-4-5",
-      content: [{ type: "text", text: JSON.stringify({ acoes, fontes: [], sobre: [], retorno: { data: "", pergunta: "" }, resposta: "" }) }],
+      content: [{ type: "text", text: JSON.stringify({ acoes, fontes: [], separa: { dividiu: false, grupos: [], ganhos: [] }, sobre: [], retorno: { data: "", pergunta: "" }, resposta: "" }) }],
       stop_reason: "end_turn", stop_sequence: null,
       usage: { input_tokens: 10, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
     }), { status: 200, headers: { "content-type": "application/json" } });

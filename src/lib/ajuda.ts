@@ -18,7 +18,7 @@ export const PEDIDOS: GrupoPedidos[] = [
   { grupo: "Cartão", itens: ["meu cartão fecha dia 5 e vence dia 12", "meu cartão do Itaú fecha dia 25 e vence dia 3", "a fatura do cartão tá 650"] },
   { grupo: "Categorias", itens: ["cria a categoria Pet", "ração é sempre Pet", "padaria é sempre Alimentação"] },
   { grupo: "Corrigir", itens: ["desfazer", "apaga o gasto de 30 do mercado", "o uber de ontem foi 25, não 32", "apaga a conta fixa da academia"] },
-  { grupo: "Do seu jeito", itens: ["manda o resumo às 6h30", "para de mandar o resumo", "me chama de Rê", "saldo 1.090", "fecha o mês", "fiquei uns dias sem anotar"] },
+  { grupo: "Do seu jeito", itens: ["separo em casa, carro e filha", "uber é do trabalho, não é lazer", "a comissão é para o aluguel", "manda o resumo às 6h30", "para de mandar o resumo", "me chama de Rê", "saldo 1.090", "fecha o mês", "fiquei uns dias sem anotar"] },
   { grupo: "Como funciona", itens: ["o que é o livre?", "como funciona o guardar?", "como funciona o cartão?", "o que é dinheiro de passagem?", "como ligo o calendário?", "como confiro com o banco?"] },
 ];
 
@@ -102,7 +102,7 @@ const RESUMO_PEDIDOS = `Dá para pedir quase tudo do seu jeito. Alguns exemplos:
 *Perguntas* · quanto gastei com Uber desde outubro? · quantas vezes pedi iFood esse mês? · compara com o mês passado · quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
 *Agenda* · marca consulta dia 15 às 14h · me lembra de ligar pro João amanhã às 10h
 *Categorias* · cria a categoria Pet · ração é sempre Pet
-*Do seu jeito* · quero ver os ganhos primeiro · meu foco é juntar dinheiro · me avisa menos
+*Do seu jeito* · separo em casa, carro e filha · uber é do trabalho, não é lazer · a comissão é para o aluguel
 *Como funciona* · o que é o livre? · como funciona o cartão?
 
 No app, toque em *O que posso pedir* embaixo da conversa para ver a lista toda e buscar.`;
@@ -114,7 +114,7 @@ Para sentir como é, mande um destes:
 • *quanto posso gastar?*
 • *posso comprar um tênis de 300?*
 
-O app também fica do seu jeito: peça *quero ver os ganhos primeiro* ou *meu foco é juntar dinheiro*.
+E me conte como você separa o seu dinheiro, que eu arrumo o app assim: *separo em casa, carro e filha*.
 Para ver tudo, mande *o que posso pedir?*`;
 
 /** "o que posso pedir?", "o que é o livre?", "como ligo o calendário?" */

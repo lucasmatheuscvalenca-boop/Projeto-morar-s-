@@ -51,6 +51,12 @@ export function isCategoria(s: string): s is Categoria {
 export interface RegraCat {
   termo: string;
   categoria: string;
+  /** o app supôs, ao criar o grupo dela ("Carro" traz gasolina, oficina e IPVA): perde para o que ela disser */
+  auto?: true;
+  /** o termo é uma categoria inteira: "lazer é besteira" */
+  tudo?: true;
+  /** o próprio nome do grupo, dito no gasto: "gasolina 80 do trabalho" */
+  nome?: true;
 }
 
 const palavras = (t: string) => ` ${fold(t ?? "").replace(/[^a-z0-9]+/g, " ").trim()} `;
@@ -73,12 +79,20 @@ export function categoriaValida(c: string | null | undefined, proprias: readonly
   return todasCategorias(proprias).find((x) => fold(x) === f) ?? null;
 }
 
-/** A regra que vale para um nome (o termo mais comprido vence: "uber eats" antes de "uber"). */
+/**
+ * A regra que vale para um nome: o grupo dito no próprio gasto ("almoço do trabalho"), o que ela explicou e, por fim, o
+ * que o app supôs. Entre iguais, o termo mais comprido vence ("uber eats" antes de "uber").
+ */
 export function regraDe(texto: string, regras: readonly RegraCat[] | null | undefined): RegraCat | null {
   if (!regras?.length) return null;
   const f = palavras(texto);
-  const ordem = [...regras].sort((a, b) => b.termo.length - a.termo.length);
-  return ordem.find((r) => palavras(r.termo).trim() && f.includes(palavras(r.termo))) ?? null;
+  const peso = (r: RegraCat) => (r.nome ? 2 : r.auto ? 0 : 1);
+  const ordem = regras.filter((r) => !r.tudo).sort((a, b) => peso(b) - peso(a) || b.termo.length - a.termo.length);
+  return ordem.find((r) => {
+    const t = palavras(r.termo).trim();
+    if (!t) return false;
+    return r.nome ? f.trim() === t || new RegExp(` (?:d[aeo]s?|n[ao]s?|pr[ao]|para|com|em) (?:[ao]s? |meus? |minhas? )?${t} `).test(f) : f.includes(` ${t} `);
+  }) ?? null;
 }
 
 /** As categorias e as regras de uma pessoa (para os formulários). */
@@ -93,7 +107,15 @@ export const catsDe = (d: { categoriasProprias?: string[]; regrasCategoria?: Reg
 
 /** A categoria automática: primeiro as regras da pessoa, depois as do app. */
 export function categorizarCom(texto: string, regras?: readonly RegraCat[] | null): string {
-  return regraDe(texto, regras)?.categoria ?? categorizar(texto);
+  return regraDe(texto, regras)?.categoria ?? grupoDaCategoria(categorizar(texto), regras);
+}
+/** A categoria que ela mandou inteira para um grupo dela ("lazer é besteira"); senão, ela mesma. */
+export function grupoDaCategoria(cat: string, regras?: readonly RegraCat[] | null): string {
+  return regras?.find((r) => r.tudo && r.termo === cat)?.categoria ?? cat;
+}
+/** A categoria de um gasto ou conta: a que está gravada nele, ou a do nome, já no jeito dela separar. */
+export function categoriaDe(b: { conta: string; categoria?: string | null }, regras?: readonly RegraCat[] | null): string {
+  return b.categoria ? grupoDaCategoria(b.categoria, regras) : categorizarCom(b.conta, regras);
 }
 
 /** Cor (token do CSS) e ícone de cada categoria, iguais no app inteiro. */

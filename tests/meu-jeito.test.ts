@@ -14,8 +14,7 @@ import { docFromBackup, docToBackup } from "../src/lib/backup";
 import { runText } from "../src/lib/commands";
 import { todayISO } from "../src/lib/dates";
 import { numerosDoFoco } from "../src/lib/focoNumeros";
-import { escolherIniciativa, esperaOFoco } from "../src/lib/iniciativa";
-import { aplicarJeito, fraseDoFoco, lerMeuJeito, linhaDoFoco, ofertaDeFoco, pedidoDoCerebro, type EstadoDoJeito, type NumerosDoFoco } from "../src/lib/meuJeito";
+import { aplicarJeito, fraseDoFoco, lerMeuJeito, linhaDoFoco, pedidoDoCerebro, type EstadoDoJeito, type NumerosDoFoco } from "../src/lib/meuJeito";
 import { money } from "../src/lib/money";
 import { ensureMonth, getComputed, ops } from "../src/lib/repo";
 import { mutate, readDoc } from "../src/lib/store";
@@ -50,11 +49,6 @@ describe("entender o pedido", () => {
     for (const t of ["guardei 90", "juntar dinheiro", "quero economizar", "quanto eu gastei esse mês", "quais as contas", "gastei 30 no mercado", "me avisa dia 10 do aluguel", "meu foco é o trabalho",
       "quero ver meus gastos", "tira o mercado", "paguei a conta de luz", "comprei um tema escuro", "quero juntar 500 por mês", "mostra a fatura", "apaga os ganhos", "não recebi o salário"])
       assert.equal(lerMeuJeito(t), null, t);
-  });
-  test("a resposta solta só vale depois da pergunta do foco", () => {
-    assert.equal(lerMeuJeito("sair das dívidas"), null);
-    assert.deepEqual(lerMeuJeito("quero sair das dívidas", true), { tipo: "foco", foco: "dividas" });
-    assert.deepEqual(lerMeuJeito("gastar menos", true), { tipo: "foco", foco: "gastar" });
   });
   test("o que vem de quem lê a mensagem usa as mesmas palavras; o que não existe não vira nada", () => {
     assert.deepEqual(pedidoDoCerebro("foco dividas"), { tipo: "foco", foco: "dividas" });
@@ -149,13 +143,20 @@ describe("na conversa, de ponta a ponta", () => {
     d = await readDoc();
     assert.deepEqual([d.jeito?.foco, d.jeito?.primeiro, d.lembretes.modo], [undefined, undefined, "2h"]);
   });
-  test("“volta como era” logo depois de um gasto desfaz o gasto", async () => {
+  test("“volta como era” volta o app, e nunca apaga o gasto de quem mudou o app", async () => {
     await manda("meu foco é gastar menos");
     await manda("mercado 30");
-    assert.match(await manda("volta como era"), /Desfeito: Anotado: R\$ 30,00/);
-    const d = await readDoc();
-    assert.equal(d.bills.length, 0);
-    assert.equal(d.jeito?.foco?.tipo, "gastar");
+    assert.match(await manda("volta como era"), /voltou a ser como era/);
+    let d = await readDoc();
+    assert.equal(d.bills.length, 1);
+    assert.equal(d.jeito?.foco, undefined);
+    assert.match(await manda("volta como era"), /já está como era/);
+    d = await readDoc();
+    assert.equal(d.bills.length, 1);
+    // sem nada mudado no app, logo depois de anotar, é o desfazer do gasto
+    await manda("padaria 12");
+    assert.match(await manda("volta como era"), /Desfeito/);
+    assert.equal((await readDoc()).bills.length, 1);
   });
   test("os números do foco saem dos dados da pessoa", async () => {
     const d = await readDoc(), { c } = await getComputed();
@@ -173,52 +174,5 @@ describe("na conversa, de ponta a ponta", () => {
     await mutate((x) => { ops.recomecar(x, HOJE); });
     const z = (await readDoc()).jeito;
     assert.deepEqual([z?.foco, z?.primeiro, z?.tema?.id], [undefined, undefined, "escuro"]);
-  });
-  test("a pergunta do foco: “sim”, a resposta solta e “agora não”", async () => {
-    const pergunta = (sim?: string) => mutate((d) => { d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), foco: true, ...(sim ? { sim } : {}) }; });
-    await pergunta("meu foco é sair das dívidas");
-    assert.match(await manda("sim"), /seu foco agora é \*sair das dívidas\*/);
-    await mutate((d) => { delete d.jeito; });
-    await pergunta();
-    assert.match(await manda("juntar dinheiro"), /seu foco agora é \*juntar dinheiro\*/);
-    await mutate((d) => { delete d.jeito; });
-    await pergunta();
-    assert.match(await manda("agora não"), /fica como está/);
-    assert.equal((await readDoc()).esperando, undefined);
-    assert.equal((await readDoc()).jeito, undefined);
-  });
-});
-
-describe("a pergunta única", () => {
-  const DIA = "2026-12-16"; // quarta
-  const as = (h: number) => new Date(`${DIA}T${String(h + 3).padStart(2, "0")}:05:00Z`);
-  const base = (extra: any = {}): any => ({
-    comecoFeito: "2026-10-01T12:00:00Z", settings: { comecoEm: "2026-10-01T12:00:00Z" }, incomes: [{ id: 1, month: "2026-12", descricao: "Salário", ganho: 2000, dia: 5, status: "Recebido", tipo: "Fixo" }], recurring: [], bills: [], sent: [], cartoes: [], metas: [],
-    conversa: [{ de: "voce", texto: "mercado 45", at: "2026-12-16T12:00:00Z", via: "app" }], lembretes: { modo: "2h" },
-    atividade: { dias: Object.fromEntries(["10", "11", "12", "13", "14"].map((x) => [`2026-12-${x}`, 2])) }, ...extra,
-  });
-  const escolhe = (d: any, h: number) => escolherIniciativa(d, { incomes: d.incomes }, DIA, h, as(h));
-  test("no fim da tarde, para quem já usa o app, uma vez na vida", () => {
-    assert.equal(escolhe(base(), 17)?.chave, "oferta:foco");
-    assert.equal(escolhe(base(), 16), null, "antes das 17h, não");
-    assert.equal(escolhe(base({ jeito: { ofereceu: "2026-11-01T20:00:00Z" } }), 17), null, "já perguntou uma vez");
-    assert.equal(escolhe(base({ jeito: { foco: { tipo: "juntar", em: "x" } } }), 17), null, "já tem foco");
-    assert.equal(escolhe(base({ atividade: { dias: { "2026-12-14": 3 } } }), 17), null, "ainda está chegando");
-    assert.equal(escolhe(base({ semIniciativa: true }), 17), null, "pediu silêncio");
-  });
-  test("a pergunta parte do que a pessoa já faz no app, e os botões cabem no WhatsApp", () => {
-    const o = [ofertaDeFoco({ dividas: [{}] }), ofertaDeFoco({ metas: [{ nome: "Viagem", atual: 100, alvo: 2000 }] }), ofertaDeFoco({})];
-    assert.match(o[0].texto, /cuidando das suas dívidas/);
-    assert.match(o[1].texto, /\*Viagem\*/);
-    assert.match(o[2].texto, /o que você mais quer agora/);
-    for (const x of o) { assert.ok(x.botoes.length <= 3); for (const b of x.botoes) { assert.ok(b.titulo.length <= 20); assert.ok(b.texto === "deixa pra lá" || lerMeuJeito(b.texto)?.tipo === "foco"); } }
-  });
-  test("a resposta solta vale até ela falar de outra coisa, e no mesmo dia", () => {
-    const em = "2026-12-16T20:00:00Z", agora = new Date("2026-12-16T21:00:00Z");
-    const d = (conversa: any[], e: any = { nome: "", entrada: false, em, foco: true }): any => ({ conversa, esperando: e });
-    assert.equal(esperaOFoco(d([]), agora), true);
-    assert.equal(esperaOFoco(d([{ de: "voce", texto: "oi", at: "2026-12-16T20:30:00Z" }]), agora), false);
-    assert.equal(esperaOFoco(d([]), new Date("2026-12-18T21:00:00Z")), false);
-    assert.equal(esperaOFoco(d([], { nome: "Mercado", entrada: false, em }), agora), false);
   });
 });

@@ -21,7 +21,7 @@ const acao = (o: Record<string, unknown>) => ({
   tipo: "gasto", valor: null, descricao: null, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null,
   categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "", ...o,
 });
-const nada = { acoes: [] as unknown[], fontes: [] as unknown[], sobre: [] as string[], retorno: { data: "", pergunta: "" }, resposta: "" };
+const nada = { acoes: [] as unknown[], fontes: [] as unknown[], sobre: [] as string[], separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "" };
 type Saida = Partial<typeof nada> | { status: number };
 /** o Claude de mentira: responde o que o teste mandar, um pedido de cada vez, e guarda o que recebeu */
 async function comClaude<R>(saidas: Saida[], fn: (pedidos: any[]) => Promise<R>): Promise<R> {

@@ -43,6 +43,7 @@ export type Intent =
   | { kind: "apelido"; nome: string }
   /** O app do jeito dela: "meu foco é juntar dinheiro", "quero ver os ganhos primeiro", "me avisa menos" */
   | { kind: "jeito"; pedido: import("./meuJeito").PedidoJeito }
+  | { kind: "separar"; pedido: import("./separar").PedidoSeparar }
   /** "cria a categoria Pet" */
   | { kind: "categoriaNova"; nome: string }
   /** "padaria é sempre Mercado": o gasto com o termo no nome vai sempre para a categoria */

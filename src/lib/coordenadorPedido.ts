@@ -15,7 +15,11 @@ export type PedidoCoord =
   | { tipo: "reserva" }
   | { tipo: "comprar"; preco: number; descricao: string; vezes: number | null; /** "e parcelado?", sem dizer em quantas */ parcelado?: true; /** "e à vista?" */ soVista?: true; /** já respondeu se tem desconto à vista: não pergunta de novo */ doDesconto?: true; /** "em até 12x": o máximo da loja, e não o número dela */ ate?: number; /** o preço sem o desconto do Pix */ cheio?: number; mensal?: true; /** "tenho 1.000 guardado": o que ela já separou */ jaTem?: number; /** o preço à vista da coisa, quando o valor é da parcela ("carro de 35 mil em 48x de 1.100") */ custa?: number; /** a loja deu os dois preços: este é o parcelado, mais caro */ oferta?: { n: number; parcela: number }; /** disse os juros e não disse as vezes: falta perguntar em quantas */ juros?: number }
   | { tipo: "anotarDivida"; nome: string; saldo: number; juros: number; parcela: number | null }
-  | { tipo: "quitarDivida"; nome: string | null };
+  | { tipo: "quitarDivida"; nome: string | null }
+  /** "paguei 500 da dívida do cartão": o saldo desce, e os 500 saíram do bolso */
+  | { tipo: "abaterDivida"; nome: string | null; valor: number }
+  /** "agora devo só 2.000 no cartão" */
+  | { tipo: "saldoDivida"; nome: string | null; saldo: number };
 
 const NUM = String.raw`(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(\s*(?:mil|k)\b)?`;
 const valorDe = (n: string, mil?: string) => {
@@ -131,6 +135,18 @@ const ORIGENS: [RegExp, string][] = [
 
 const QUESTAO_EXTRA = /\?|\b(?:o que (?:eu )?(?:faco|fazer)|quito|quitar|guardo|guardar|onde (?:eu )?(?:uso|usar|ponho|por|coloco|colocar|aplico)|melhor (?:quitar|guardar|pagar|usar)|vale (?:a pena )?(?:quitar|guardar|pagar)|devo (?:quitar|guardar|pagar|usar)|como (?:uso|usar|aproveito|aproveitar))\b/;
 
+/**
+ * "paguei 500 do empréstimo", "devo só 1.200 no empréstimo", de quem já contou a dívida *Empréstimo*: é ela que desce, e não um
+ * gasto solto. A do cartão fica de fora: "paguei 500 do cartão" costuma ser a fatura. Null: não fala de nenhuma dívida dela.
+ */
+export function daDividaDela(texto: string, nomes: readonly string[]): string | null {
+  const m = texto.trim().match(new RegExp(String.raw`^((?:(?:eu|hoje|j[aá]|agora|consegui|s[oó]|ainda)\s+)*(?:paguei|abati|amortizei|devo|t[oô] devendo|estou devendo|faltam?)\s+(?:(?:s[oó]|agora|ainda|mais)\s+)*(?:r\$\s*)?${NUM}(?:\s*reais)?)\s+(d[aoe]s?|n[ao]s?|para o|para a|pro|pra|ao?)\s+(?:meu\s+|minha\s+)?(.{3,40}?)(?:\s+hoje)?[.!]?$`, "i"));
+  if (!m) return null;
+  const dito = fold(m[5]).trim();
+  const nome = /\b(?:cartao|fatura|divida)/.test(dito) ? undefined : nomes.find((n) => fold(n) === dito || fold(n).split(" ").includes(dito) || dito.includes(fold(n)));
+  return nome ? `${m[1]} da dívida do ${nome}` : null;
+}
+
 /** A mensagem é uma pergunta do coordenador (ou uma dívida contada)? O pedido, ou null. */
 export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord | null {
   const orig = texto.replace(/\s+/g, " ").trim();
@@ -142,6 +158,9 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
   const q = f.match(/^(?:ja\s+)?(?:quitei|paguei toda|paguei tudo d[ao]|terminei de pagar|acabei de pagar|apaga|apague|apagar|tira|tire|tirar|remove|remover)\s+(?:a\s+|minha\s+)?divida(?:\s+(?:d[aoe]s?|no|na|com o|com a)\s+(.{2,40}?))?[.!]?$/);
   if (q) return { tipo: "quitarDivida", nome: q[1] ? nomeBonito(q[1]) : null };
 
+  // "paguei 500 da dívida do cartão", "abati 300 da dívida"
+  const ab = f.match(new RegExp(String.raw`^(?:(?:eu|hoje|ja|consegui)\s+)*(?:paguei|pagar|abati|abater|amortizei|dei)\s+(?:r\$\s*)?${NUM}(?:\s*reais)?\s+(?:d[ao]s?|n[ao]s?|para\s+a|pra)\s+(?:minhas?\s+)?dividas?(?:\s+(?:d[aoe]s?|no|na|com\s+[oa])\s+(.{2,40}?))?(?:\s+hoje)?[.!]?$`));
+  if (ab) { const v = valorDe(ab[1], ab[2]); if (v && v >= 1) return { tipo: "abaterDivida", nome: ab[3] ? nomeBonito(ab[3]) : null, valor: v }; }
   // "empréstimo 4.000 a 3% ao mês", "fatura parcelada de 1.800 com juros de 9% ao mês, parcela 300", "devo 2 mil no cheque especial a 8% ao mês"
   const juros = String.raw`(?:(?:a|com|com juros de|juros de|de juros de|a juros de|com taxa de|taxa de|juros)\s+)?(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)\s*(ao mes|a\.?\s?m\.?|por mes|mensais|mensal|ao ano|a\.?\s?a\.?|por ano|anual)`;
   const parcela = String.raw`(?:\s*(?:,|;|e)?\s*(?:parcela|parcelas|prestacao|prestacoes|pago|pagando)\s*(?:de\s*)?(?:r\$\s*)?${NUM}(?:\s*(?:por mes|ao mes|mensal|mensais))?)?`;
@@ -159,6 +178,16 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
       const mensal = anual ? Math.pow(1 + taxa, 1 / 12) - 1 : taxa;
       return { tipo: "anotarDivida", nome: nomeBonito(nome).slice(0, 40), saldo: v, juros: Math.round(mensal * 100000) / 100000, parcela: pv && pv > 0 ? pv : null };
     }
+  }
+
+  // "agora devo só 2.000 no cartão", "a dívida do cartão caiu para 2.000", "faltam 1.200 da dívida"
+  const sd = f.match(new RegExp(String.raw`^(?:(?:agora|ja|eu|hoje|entao|so|ainda)\s+)*(?:devo|(?:estou|to|tou)\s+devendo|faltam?)\s+(?:(?:so|agora|ainda|mais|uns)\s+)*(?:r\$\s*)?${NUM}(?:\s*reais)?\s+(?:d[aoe]s?|n[ao]s?|para|pra|ao?)\s+(.{2,40}?)[.!]?$`))
+    ?? null;
+  const sd2 = sd ? null : f.match(new RegExp(String.raw`^(?:(?:agora|a|minha)\s+)*divida\s+(?:d[aoe]s?|no|na|com\s+[oa])\s+([a-z][a-z ]{1,38}?)\s+(?:agora\s+)?(?:(?:caiu|baixou|desceu|foi|esta|ta|e|ficou)\s+)+(?:agora\s+)?(?:para|pra|em|de|por)?\s*(?:r\$\s*)?${NUM}(?:\s*reais)?[.!]?$`));
+  if ((sd || sd2) && !/%|por cento/.test(f)) {
+    const v = sd ? valorDe(sd[1], sd[2]) : valorDe(sd2![2], sd2![3]);
+    const nome = (sd ? sd[3] : sd2![1]).replace(/^(?:a |minha )?dividas?(?: (?:d[aoe]s?|no|na|com [oa]) )?/, "").trim();
+    if (v && v >= 1) return { tipo: "saldoDivida", nome: nome ? nomeBonito(nome) : null, saldo: v };
   }
 
   // "como saio das dívidas?", "minhas dívidas", "qual dívida pago primeiro?"
@@ -238,7 +267,31 @@ export const nomeSemApontar = (nome: string): string => {
 const falaDaLoja = (t: string): string => t
   .replace(/^(?:(?:oi+|ol[aá]|opa|e a[ií]|ei|bom dia|boa tarde|boa noite|tudo bem|tudo bom|tudo certo|beleza|(?:meu )?banqueiro|como (?:voc[eê]|vc) (?:est[aá]|t[aá]))[\s,!.?]+)+(?=\S)/i, "")
   .replace(/\s*[,.;]?\s+(?:(?:e|que|mas)\s+)?(?:(?:el[ea]s?|isso|o pre[cç]o(?: del[ea])?|o valor(?: del[ea])?)\s+)?(?:custa|custam|(?:t[aá]|est[aá])\s+(?:custando|saindo|por)|sai|saem|saindo|[eé])\s+(?:por\s+)?(?:uns\s+|umas\s+)?(?=(?:r\$\s*)?\d)/i, " de ");
+/** "no pix tem 10% de desconto", "com 5% à vista", "à vista sai por 1.800", "em até 12x": o que a loja oferece, dito junto da pergunta. */
+const PCT_NO_PIX = /[\s,;.?]*(?<![a-zà-ú])(?:(?:e|mas|que|sendo que|só que|so que)\s+)?(?:(?:no pix|[aà] vista|avista)\s+)?(?:(?:ela|ele|a loja|eles|me)\s+)?(?:(?:tem|com|d[aá]|d[aã]o|deram|deu|faz|fazem|ganha|ganho|sai com|fica com|consigo|consegui)\s+)?(?:um\s+)?(?:desconto\s+de\s+)?(\d{1,2})\s*(?:%|por cento)(?:\s+de\s+desconto)?(?:\s+(?:no pix|[aà] vista|avista|pagando [aà] vista|se (?:eu )?pagar (?:no pix|[aà] vista)))?/i;
+const VALOR_NO_PIX = /[\s,;.?]*(?<![a-zà-ú])(?:(?:e|mas|ou|que|sendo que)\s+)?(?:no pix|[aà] vista|avista)\s+(?:(?:ela|ele)\s+)?(?:sai|fica|custa|[eé]|t[aá]|est[aá]|cai)\s+(?:por|pra|para|a)?\s*(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)(\s*(?:mil|k)\b)?(?:\s*reais)?/i;
+const ATE_VEZES = /[\s,;.]*\b(?:(?:e|ou|mas)\s+)?(?:(?:d[aá] (?:pra|para) )?(?:parcelar|dividir|parcela|parcelam|divide|dividem|fazem|faz)\s+)?(?:em\s+)?at[eé]\s+(\d{1,2})\s*(?:x\b|vezes|parcelas)(?:\s+sem juros)?/i;
 function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
+  const vezesDaLoja = origem.length <= 200 && !/\b(?:juros de|com juros)\b/.test(dobrado) ? origem.match(ATE_VEZES) : null;
+  const semVezes = vezesDaLoja ? origem.replace(vezesDaLoja[0], " ") : origem;
+  const pct = origem.length <= 200 && /\b(?:desconto|pix|a vista|avista)\b/.test(dobrado) ? semVezes.match(PCT_NO_PIX) : null;
+  const noPix = !pct && origem.length <= 200 ? semVezes.match(VALOR_NO_PIX) : null;
+  const oferta = pct ?? noPix;
+  // "…em 10x ou com 5% à vista?", com as vezes certas, é a conta de comparar os dois (consultorPedido.ts)
+  if ((oferta || vezesDaLoja) && !/\d\s*(?:x\b|vezes|parcelas)/i.test(semVezes)) {
+    const resto = (oferta ? semVezes.replace(oferta[0], " ") : semVezes).replace(/\s+/g, " ").replace(/\s+([?!.,])/g, "$1").trim();
+    // "geladeira custa 3.600, com 10% à vista ou em até 12x": está na loja, com a oferta na mão
+    const naLoja = /^(?:(?:um|uma|o|a|esse|essa)\s+)?([a-zà-ú][a-zà-ú0-9 ]{1,28}?)\s+(?:custa|est[aá] por|t[aá] por|sai por|por|de|[eé])\s+((?:r\$\s*)?\d[\d.,]*(?:\s*mil)?)[\s,.?!]*$/i.exec(resto);
+    const r = lerCompra(resto, fold(resto)) ?? (naLoja && !/^(?:comprei|paguei|gastei|parcelei|peguei|recebi|ganhei)\b/.test(fold(naLoja[1])) ? lerCompra(`posso comprar um ${naLoja[1]} de ${naLoja[2]}?`, fold(`posso comprar um ${naLoja[1]} de ${naLoja[2]}?`)) : null);
+    if (r?.tipo === "comprar") {
+      const ate = Number(vezesDaLoja?.[1]);
+      const base = ate >= 2 && ate <= 24 && !r.vezes ? { ...r, ate } : r;
+      const vista = pct ? Math.round(r.preco * (100 - Number(pct[1]))) / 100 : noPix ? valorDe(noPix[1], noPix[2]) : null;
+      if (!vista || r.mensal || r.oferta || r.juros || vista >= r.preco || vista < r.preco * 0.4) return base;
+      return { ...base, preco: vista, cheio: r.preco, doDesconto: true };
+    }
+    if (oferta) return null;
+  }
   if (origem.length <= 200 && DE_COMPRAR.test(dobrado)) {
     const dita = falaDaLoja(origem.length > 160 ? origem : numerosDaPergunta(origem));
     if (dita !== origem) { origem = dita; dobrado = fold(dita); }
@@ -265,6 +318,13 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   // "queria saber se dá pra eu comprar…", "será que cabe…", "vc acha que dá pra…"
   const semRodeio = f.replace(/^(?:oi|ola|opa|e ai|ei|bom dia|boa tarde|boa noite|me ajuda|ajuda)[\s,!.]+/, "")
     .replace(/^(?:sera que|me diz se|me fala se|(?:eu )?(?:queria|quero|gostaria de|preciso) saber se|(?:voce|vc|tu) acha que|acha que)\s+/, "");
+  // "qual o melhor jeito de comprar um celular de 1.500?", "como é melhor pagar uma tv de 2.000?"
+  const melhorJeito = /\b(?:melhor|mais em conta|mais vantajos[oa]) (?:jeito|forma|maneira|modo|opcao)\b.*\b(?:compr|pag|parcel|lev)(?:ar|o)\b|^(?:como|qual)\b.*\b(?:e melhor|compensa|vale mais)\b.*\b(?:compr|pag|parcel|lev)(?:ar|o)\b|^como (?:(?:e que )?(?:eu )?(?:devo|faco (?:pra|para)|posso|consigo) )?(?:compr|parcel)(?:ar|o)\b/.test(semRodeio) && !/\b(?:ja|paguei|comprei|parcelei)\b/.test(semRodeio);
+  if (melhorJeito) {
+    if (new RegExp(String.raw`\b${CONTA_DE_PAGAR}\b`).test(f)) return null;
+    const direta = `posso comprar ${orig.replace(/[?!.]+$/, "").replace(/^.*?(?<![a-zà-ú])(?:compr|pag|parcel|lev)(?:ar|o)\s+/i, "")}?`;
+    return lerCompra(direta, fold(direta));
+  }
   const pergunta = /^(?:eu\s+)?(?:quando (?:e que )?(?:eu |a gente )?(?:posso|consigo|da pra|da para|vai dar pra|vai dar para|vou poder|vou conseguir)|posso|da pra|da para|daria pra|daria para|cabe|caberia|consigo|tenho como)\b|\bposso (?:gastar|comprar|pagar|pegar|trocar)\b/.test(semRodeio)
     || (/^e se (?:eu|a gente)\b/.test(semRodeio) && VERBO_DE_COMPRA.test(semRodeio))
     // "é pra eu comprar ou não uma tv de 1.800", "vale a pena comprar…", "devo comprar…", "compro ou não…"
@@ -274,7 +334,7 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
     || /^(?:vi|achei|tem|to vendo|estou vendo|to de olho|quero|queria|to querendo)\b.*\b(?:sera que (?:rola|da|cabe|posso|compro|vale)|o que (?:voce )?acha|(?:voce )?acha que (?:da|rola|cabe|vale)|vale a pena|rola|compro)\b[\s?!.]*$/.test(semRodeio);
   // "celular de 2.000 em quantas vezes?", "em quantas vezes é melhor parcelar uma tv de 2.000?"
   const quantasVezes = /\b(?:em )?quantas (?:vezes|parcelas)\b|\b(?:numero|quantidade) (?:\w+ )?de (?:vezes|parcelas)\b/.test(semRodeio) && !/\b(?:ja|paguei|faltam|falta|foi|comprei|parcelei)\b/.test(semRodeio);
-  const vontade = /^(?:eu\s+)?(?:quero|queria|to querendo|estou querendo|tou querendo|to pensando em|tou pensando em|estou pensando em|pensando em|penso em|to afim de|to a fim de|estou a fim de|tava querendo|estava querendo|to namorando|to de olho em|estou de olho em|sonho em)\s+(?:comprar|pegar|trocar|adquirir|financiar|assinar|(?:um|uma|uns|umas|num|numa|aquele|aquela|o|a)\s+[a-z])/.test(semRodeio) && !NAO_E_VONTADE.test(semRodeio) && !TEM_DIA.test(semRodeio);
+  const vontade = /^(?:eu\s+)?(?:quero|queria|to querendo|estou querendo|tou querendo|to pensando em|tou pensando em|estou pensando em|pensando em|penso em|to afim de|to a fim de|estou a fim de|tava querendo|estava querendo|to namorando|to de olho em|estou de olho em|sonho em)\s+(?:comprar|parcelar|pegar|trocar|adquirir|financiar|assinar|(?:um|uma|uns|umas|num|numa|aquele|aquela|o|a)\s+[a-z])/.test(semRodeio) && !NAO_E_VONTADE.test(semRodeio) && !TEM_DIA.test(semRodeio);
   // "minha tv quebrou, preciso de outra, uns 1.500"
   const quebrou = f.match(/\b(?:minha|meu|a|o)\s+([a-z]+(?: de [a-z]+)?)\s+(?:quebrou|pifou|queimou|estragou|parou|morreu|deu pau)\b.*\b(?:preciso|precisando|tenho que comprar|vou ter que comprar)\b.*\b(?:outr[oa]|nov[oa]|um|uma)\b/);
   if (!pergunta && !vontade && !quebrou && !quantasVezes) return null;
@@ -315,7 +375,7 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   // "um celular de 1.900 em 12x de 189": parcelado dá 2.268. A conta é com a parcela que ela disse, e não com 1.900 ÷ 12
   if (!mes && !dois && p.vezes && p.vezes >= 2 && p.parcela && p.vezes * p.parcela > preco * 1.005 && p.parcela < preco)
     return { tipo: "comprar", preco, descricao, vezes: null, ...(tem ? { jaTem: tem.valor } : {}), oferta: { n: p.vezes, parcela: p.parcela } };
-  return { tipo: "comprar", preco, descricao: dois?.descricao ?? descricao, vezes: mes ? mes.vezes : p.vezes, ...(quantasVezes && !mes && !p.vezes ? { parcelado: true as const } : {}), ...(mes ? { mensal: true as const } : {}), ...(tem && !mes ? { jaTem: tem.valor } : {}), ...(custa ? { custa } : {}) };
+  return { tipo: "comprar", preco, descricao: dois?.descricao ?? descricao, vezes: mes ? mes.vezes : p.vezes, ...((quantasVezes || (/\bparcel(?:ad[oa]s?|ar|ando|o)\b/.test(f) && !/\ba ?vista\b/.test(f))) && !mes && !p.vezes ? { parcelado: true as const } : {}), ...(mes ? { mensal: true as const } : {}), ...(tem && !mes ? { jaTem: tem.valor } : {}), ...(custa ? { custa } : {}) };
 }
 
 const NUMEROS: Record<string, number> = { duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
@@ -363,7 +423,7 @@ function duasCompras(orig: string, f: string): { preco: number; descricao: strin
  * A continuação da última compra perguntada: "e em 10x?", "e se for 3.000?", "e à vista?". Sem a última, só diz se a
  * frase tem esse jeito (para não abrir os dados da pessoa à toa).
  */
-export interface CompraPerguntada { preco: number; descricao: string; vezes: number | null; mensal?: true; jaTem?: number; custa?: number; oferta?: { n: number; parcela: number }; juros?: number; /** com o desconto do Pix que ela contou */ vista?: number }
+export interface CompraPerguntada { preco: number; descricao: string; vezes: number | null; mensal?: true; jaTem?: number; custa?: number; /** "em até 12x": o máximo da loja */ ate?: number; oferta?: { n: number; parcela: number }; juros?: number; /** com o desconto do Pix que ela contou */ vista?: number }
 /** "achei por 250 em outra loja", "deixaram por 280"; e só "250", quando o app acabou de pedir o preço novo. */
 export function precoNovoDaCompra(texto: string, u: CompraPerguntada, soNumero: boolean): number | null {
   const f = fold(semInternetes(texto)).replace(/\s+/g, " ").trim().replace(/[?!.]+$/, "");
@@ -380,7 +440,7 @@ export function continuaCompra(texto: string, ultima?: CompraPerguntada): Pedido
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[?!.]+$/, "");
   const nao = ultima ? null : false;
   if (!f || f.length > 60) return nao;
-  const base = { tipo: "comprar" as const, preco: ultima?.preco ?? 0, descricao: ultima?.descricao ?? "", vezes: ultima?.vezes ?? null, ...(ultima?.jaTem ? { jaTem: ultima.jaTem } : {}) };
+  const base = { tipo: "comprar" as const, preco: ultima?.preco ?? 0, descricao: ultima?.descricao ?? "", vezes: ultima?.vezes ?? null, ...(ultima?.jaTem ? { jaTem: ultima.jaTem } : {}), ...(ultima?.ate ? { ate: ultima.ate } : {}) };
   // "tenho 1.000 guardado", "dou 10 mil de entrada", logo depois do conselho: a mesma conta, com o que ela já tem
   const tem = f.match(new RegExp(String.raw`^(?:(?:e|mas|e ai|ah|sendo que|so que)\s+)?(?:se\s+)?(?:(?:eu|a gente)\s+)?(?:ja\s+)?(?:(?:tenho|juntei|guardei|to com|estou com|dou|der|dando|posso dar|consigo dar|vou dar|daria|com)\s+)(?:uma\s+entrada\s+de\s+)?(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}(?:\s*reais)?(\s+(?:de|na|no|como|pra|para)\s+(?:dar\s+de\s+)?(?:entrada|poupanca|reserva|caixinha|cofrinho|isso|conta)|\s+(?:guardad|juntad|separad|sobrand)\w*(?:\s+(?:n[ao]|pra|para)\s+\w+)?)?$`));
   if (tem && (tem[3] || /entrada/.test(f))) {
