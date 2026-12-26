@@ -166,6 +166,10 @@ describe("os textos, com o que a pessoa tem", () => {
     const divida = { id: "a", nome: "Cartão Nubank", saldo: 1500, juros: 0.12, em: "2026-12-01" };
     assert.match(porque({}, ctx({ dividas: [divida] })), /Se for comprar mesmo assim: espere até 5 de janeiro e pague à vista\.\nConta com a comissão do dia 20/);
   });
+  test("cabe no mês e não na conta: a data de esperar também diz com o que conta", () => {
+    const caixa = { disponivel: 200, porDia: 10, dias: 24, quando: "até o dinheiro cair, dia 5 do mês que vem" };
+    assert.match(porque({}, ctx({ livreHoje: 1300, caixa })), /O melhor é esperar até 5 de janeiro: aí cabe sem apertar nenhuma conta\.\nConta com a comissão do dia 20, perto de R\$ 900,00\. Se ela não vier, espere até 5 de fevereiro\./);
+  });
   test("nenhuma faz falta sozinha, mas juntas sim; e o nome masculino", () => {
     const dois = [mov("2026-12-20", "Bônus", 500, true), mov("2027-01-20", "Bônus", 500, true), ...MOVS.slice(1)].sort((a, b) => a.data.localeCompare(b.data));
     // comprando em 5/1: sem o de dezembro, 805 (19/1); sem o de janeiro, 1.145 (4/2); sem os dois, 645. A compra é de 800

@@ -152,6 +152,11 @@ export function visualDe(cat: string | null | undefined): { cor: string; icone: 
 
 const MARCAS = /^(?:o |a )?(ifood|rappi|ze delivery|uber|uber eats|99|99 ?pop|99 ?food|indrive|netflix|spotify|disney|hbo|max|globoplay|prime video|deezer|icloud|shopee|amazon|shein|magalu|mercado livre|aliexpress|temu|mc ?donalds|bk|burger king|subway|habibs|outback|bobs|giraffas|atacadao|assai|carrefour|airbnb)$/;
 
+/** O nome tem o que ela perguntou? Palavra de até 3 letras tem de estar inteira: "gás" não é gasolina. */
+export const temNoNome = (nome: string, f: string): boolean => (f.length <= 3 ? palavras(nome).includes(` ${f} `) : fold(nome).includes(f));
+/** Contas que têm nome próprio: sem nenhuma anotada, "quanto gastei de gás?" não é o total da casa (respondia com o aluguel). */
+const CONTA_COM_NOME = /^(?:(?:a |o )?conta d[aeo] )?(?:gas|luz|energia|agua|internet|aluguel|condominio|iptu|ipva|telefone|celular|academia|escola|faculdade|creche|dentista)$/;
+
 /**
  * De que a pessoa fala em "quanto gastei com X": a categoria com esse nome; senão, os gastos com X no nome
  * (null: "mercado livre", "casamento", "uber" não viram Mercado, Casa e Transporte); senão, a categoria que
@@ -167,9 +172,9 @@ export function categoriaDaPergunta(
   const todas = todasCategorias(d?.categoriasProprias ?? []);
   const exata = todas.find((c) => fold(c) === f);
   if (exata) return exata;
-  if (nomesDosGastos.some((n) => fold(n).includes(f))) return null;
+  if (nomesDosGastos.some((n) => temNoNome(n, f))) return null;
   // "quanto gastei com ifood?" sem nenhum iFood anotado: não é a categoria inteira (respondia com a padaria)
-  if (MARCAS.test(f)) return null;
+  if (MARCAS.test(f) || CONTA_COM_NOME.test(f)) return null;
   const comeco = f.length >= 4 ? todas.find((c) => fold(c).startsWith(f)) : undefined;
   if (comeco) return comeco;
   const auto = categorizarCom(filtro, d?.regrasCategoria);

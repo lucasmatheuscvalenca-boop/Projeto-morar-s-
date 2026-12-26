@@ -33,7 +33,7 @@ import { diasSemAtualizar } from "./lembretes";
 import { comDiaDeUso, comUsos, dicaDaVez, pedidoSobreDicas, usosDaMensagem } from "./dicas";
 import { botoesDaResposta, explicacaoPedida, explicaEmTexto, pedeTudo, type Explica } from "./descobrir";
 import { arquivoDoVideo, legendaDaVez, listaEmTexto, pedidoDeVideo, videoDaVez, videoDe, VIDEOS_NO_AR } from "./videos";
-import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias } from "./categorias";
+import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regraDe, temNoNome, todasCategorias } from "./categorias";
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 import { avisarRitmo, type RitmoCartao } from "./ritmo";
@@ -295,6 +295,9 @@ const barra = (r: number) => {
 /** "quanto gastei esse mês?" e "quanto gastei com mercado?" */
 function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?: string, d?: Pick<Doc, "categoriasProprias" | "regrasCategoria" | "separa">): string {
   const mes = m.label.split(" ")[0].toLowerCase();
+  // o que ainda está em aberto não foi gasto: a resposta diz as duas coisas (com nada pago, saía "Você gastou R$ 1.715")
+  const abertas = [...m.recorrentes.filter((r) => !r.pago).map((r) => ({ nome: r.recurring.conta, cat: r.cat, valor: r.valor })), ...m.avulsas.filter((b) => !b.fatura && !b.pago && !b.noCartao).map((b) => ({ nome: b.conta, cat: b.cat, valor: b.valor }))];
+  const emAberto = (xs: typeof abertas) => r2(xs.reduce((a, x) => a + x.valor, 0));
   const lim = (cat: string, total: number) => {
     const l = limites[cat];
     return l && l > 0 ? ` de ${money(l)} (${pct(total / l)})` : "";
@@ -310,19 +313,24 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
       const sobra = l && l > 0 ? (g.total <= l ? `\nAinda cabem ${money(l - g.total)} no limite.` : `\nPassou ${money(g.total - l)} do limite.`) : "";
       const soUm = g.itens.length === 1 && fold(g.itens[0].nome) === fold(cat);
       const lista = soUm ? "" : `\n\n${itens.join("\n")}${g.itens.length > 8 ? `\n… e mais ${g.itens.length - 8}` : ""}`;
-      return `*${cat} · ${mes}*: ${money(g.total)}${lim(cat, g.total)}${l ? `\n${barra(g.total / l)}` : ""}${lista}${sobra}`;
+      const falta = emAberto(abertas.filter((x) => x.cat === cat));
+      return `*${cat} · ${mes}*: ${money(g.total)}${lim(cat, g.total)}${l ? `\n${barra(g.total / l)}` : ""}${falta > 0.004 ? `\nDisso, ${money(falta)} ainda ${falta < 2 ? "está" : "estão"} em aberto.` : ""}${lista}${sobra}`;
     }
     // Não é categoria: procura pelo nome do gasto ("quanto gastei com uber")
-    const achados = m.porCategoria.flatMap((g) => g.itens).filter((i) => fold(i.nome).includes(f));
+    const achados = m.porCategoria.flatMap((g) => g.itens).filter((i) => temNoNome(i.nome, f));
     if (achados.length) {
       const total = r2(achados.reduce((a, i) => a + i.valor, 0));
-      return `*“${filtro}” · ${mes}*: ${money(total)} em ${achados.length} ${achados.length === 1 ? "lançamento" : "lançamentos"}.`;
+      const falta = emAberto(abertas.filter((x) => temNoNome(x.nome, f)));
+      return `*“${filtro}” · ${mes}*: ${money(total)} em ${achados.length} ${achados.length === 1 ? "lançamento" : "lançamentos"}.${falta > 0.004 ? (falta >= total - 0.004 ? " Ainda está em aberto." : ` Disso, ${money(falta)} ainda ${falta < 2 ? "está" : "estão"} em aberto.`) : ""}`;
     }
     return `Não achei gastos com “${filtro}” em ${mes}.`;
   }
   const grupos = m.porCategoria.filter((g) => g.total > 0.004).sort((a, b) => b.total - a.total);
   if (!grupos.length) return `Nenhum gasto em ${mes} ainda.`;
   const total = r2(grupos.reduce((a, g) => a + g.total, 0));
+  const falta = emAberto(abertas);
+  const abre = `Você gastou *${money(r2(total - falta))}* em ${mes}.${m.totalCartao ? ` (inclui ${money(m.totalCartao)} no cartão, que entra na fatura)` : ""}${falta > 0.004 ? ` Com as contas em aberto (${money(falta)}), o mês fica em *${money(total)}*.` : ""}`;
+  const titulo = `Gastos de ${mes} por categoria${falta > 0.004 ? ", com as contas em aberto" : ""}`;
   // quem explicou como separa vê os grupos dela primeiro, e o resto depois
   const dela = d?.separa?.grupos ?? [];
   const emOrdem = naOrdemDela(grupos, d?.separa);
@@ -330,10 +338,10 @@ function categoriasTexto(m: MonthView, limites: Record<string, number>, filtro?:
   if (meus.length) {
     const l = (x: typeof grupos) => x.map((g) => `${g.categoria}: ${money(g.total)}${lim(g.categoria, g.total)}`).join("\n");
     const resto = emOrdem.filter((g) => !dela.includes(g.categoria));
-    return `Você gastou *${money(total)}* em ${mes}.${m.totalCartao ? ` (inclui ${money(m.totalCartao)} no cartão, que entra na fatura)` : ""}\n\n*Do jeito que você separa*\n${l(meus)}${resto.length ? `\n\n*O resto: ${money(r2(resto.reduce((a, g) => a + g.total, 0)))}*\n${l(resto)}` : ""}\n\nPara ver um: "quanto gastei com ${fold(meus[0].categoria)}?"`;
+    return `${abre}\n\n*Do jeito que você separa*\n${l(meus)}${resto.length ? `\n\n*O resto: ${money(r2(resto.reduce((a, g) => a + g.total, 0)))}*\n${l(resto)}` : ""}\n\nPara ver um: "quanto gastei com ${fold(meus[0].categoria)}?"`;
   }
   const linhas = grupos.map((g) => `${g.categoria}: ${money(g.total)}${lim(g.categoria, g.total)}`);
-  return `Você gastou *${money(total)}* em ${mes}.${m.totalCartao ? ` (inclui ${money(m.totalCartao)} no cartão, que entra na fatura)` : ""}\n\n*Gastos de ${mes} por categoria*\n${linhas.join("\n")}\n\nPara ver uma: "quanto gastei com mercado?"`;
+  return `${abre}\n\n*${titulo}*\n${linhas.join("\n")}\n\nPara ver uma: "quanto gastei com mercado?"`;
 }
 
 /** "Quanto gastei ontem / sábado / semana passada (com uber)?": os gastos de um período, do maior para o menor. */

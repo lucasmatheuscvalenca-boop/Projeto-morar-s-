@@ -758,7 +758,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
         return { kind: "recebimento", de: quem || "Comissão", valor: amt.valor };
       }
       const de = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, EM_MES], amtSpan);
-      return { kind: "recebimento", de: de.replace(/(\S)\s+(?:aqui|ali)$/i, "$1"), valor: amt.valor, ...quando };
+      return { kind: "recebimento", de: de.replace(/(\S)\s+(?:aqui|ali|e\s+(?:veio|foi|deu|caiu))$/i, "$1"), valor: amt.valor, ...quando };
     }
     case "pagar": {
       // antes, "paguei 50 no mercado no crédito" virava dinheiro que saiu da conta (ou um pedaço da fatura pago)
@@ -1573,7 +1573,7 @@ function lerCorrecaoValor(f: string, raw: string, today: string): Intent | null 
     const v = parseValor(valorNovo);
     return v ? { kind: "corrigir", alvo: null, descricao: null, valor: antigo ? parseValor(antigo) : null, mes: null, dia: null, valorNovo: v, descricaoNova: null } : null;
   };
-  let m = t.match(new RegExp(`^(?:eu )?nao (?:e|era|foi|foram|sao|gastei|paguei|custou|deu)\\s+${VAL}\\s*[,;]?\\s*(?:mas |e sim )?(?:(?:e|era|foi|foram|sao|gastei|paguei|custou|deu)\\s+)?${VAL}$`));
+  let m = t.match(new RegExp(`^(?:eu )?nao (?:e|era|foi|foram|sao|gastei|paguei|custou|deu)\\s+${VAL}(?:\\s*[,;]\\s*|\\s+)(?:mas |e sim )?(?:(?:e|era|foi|foram|sao|gastei|paguei|custou|deu)\\s+)?${VAL}$`));
   if (m) return corrige(m[2], m[1]);
   m =
     t.match(new RegExp(`^${COMECO_CORRECAO}*(?:o |a )?(?:certo|correto|valor|preco|valor certo|valor correto)\\s+(?:e|era|foi|eram|sao)\\s+${VAL}$`)) ??
@@ -1588,6 +1588,12 @@ function lerCorrecaoValor(f: string, raw: string, today: string): Intent | null 
   if (m && !/\b(?:limite|teto|meta|orcamento|salario|renda|ganho|comissao|saldo|guardado|avisos?|lembretes?|dia|data|hora|horario|nome|vencimento|fechamento|parcelas?|fatura|cartao|ontem|hoje|anteontem|ultim[oa]|anterior|passad[oa]|tudo|todos|todas)\b/.test(m[1])) {
     const novo = parseValor(m[2]);
     return novo ? { kind: "corrigir", alvo: null, descricao: doOriginal(t, raw.trim().replace(/\s+/g, " "), m[1]), valor: null, mes: null, dia: null, valorNovo: novo, descricaoNova: null } : null;
+  }
+  // "errado, uber 35", "ops, uber 35": o de hoje com esse nome; sem nenhum, é um gasto (virava "Errado uber")
+  m = t.match(new RegExp(`^${COMECO_CORRECAO}+(?:o |a |os |as )?([a-z]{2,}(?: (?!e |ou )[a-z]{2,}){0,2}) ${VAL}$`));
+  if (m && !/\b(?:gast|compr|pag|receb|ganh|guard|devolv|empres|quer|tenho|tem|vou|vai|era|foi|deu|custou|veio|saldo|limite|meta|salario|renda|comissao|de|em|por|so|mais|menos|uns|umas|dia|cada|cobr|anot)\w*\b/.test(m[1])) {
+    const nome = capitalize(doOriginal(t, raw.trim().replace(/\s+/g, " "), m[1])), g = parseSegment(`${nome} ${m[2]}`, today, null), novo = parseValor(m[2]);
+    if (novo && g?.kind === "gasto") return { kind: "corrigir", alvo: "gasto", descricao: nome, valor: null, mes: null, dia: null, valorNovo: novo, descricaoNova: null, corrigindo: true, seNao: { ...g, descricao: nome } };
   }
   // com o nome: "o uber foi 32", "não, o uber era 32"
   m = t.match(new RegExp(`^(${COMECO_CORRECAO}*)(?:o |a |os |as )?([a-z][^\\d]{1,30}?)\\s+(e|foi|foram|era|eram)\\s+${VAL}( na verdade)?$`))
@@ -2075,7 +2081,7 @@ function lerTroca(f: string, raw: string): Intent | null {
   const V = String.raw`(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*(?:reais|real|conto|contos))?`;
   const E = "(?:e|eh|foi|era|foram|eram|sao)";
   const direto = t.match(new RegExp(`^(?:${E}\\s+)?${V}\\s*,?\\s*(?:e\\s+)?nao\\s+(?:${E}\\s+)?${V}$`));
-  const inverso = t.match(new RegExp(`^nao\\s+${E}\\s+${V}\\s*,?\\s*(?:mas\\s+|e\\s+sim\\s+)?(?:${E}\\s+)?${V}$`));
+  const inverso = t.match(new RegExp(`^nao\\s+${E}\\s+${V}(?:\\s*,\\s*|\\s+)(?:mas\\s+|e\\s+sim\\s+)?(?:${E}\\s+)?${V}$`));
   const [novo, antigo] = direto ? [direto[1], direto[2]] : inverso ? [inverso[2], inverso[1]] : [null, null];
   if (novo && antigo) {
     const v = parseValor(novo), velho = parseValor(antigo);

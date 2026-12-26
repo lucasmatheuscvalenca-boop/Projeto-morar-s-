@@ -637,7 +637,7 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   if (linhaDia) porque.push(linhaDia);
   const parcelaJa = !soVista && (parcelaCabe || urgente === "saude");
   const lados = [
-    ...(mesW ? [{ rotulo: `À vista em ${nomeW}`, valor: p.preco, sub: precisa <= 0.004 ? "com o que já está livre" : w === 1 ? `separando ${money(porMes)}` : `guardando ${desigual ? "em média " : ""}${money(porMes)} por mês`, forte: !parcelaJa }].map((l) => (varia && parcelaJa ? { ...l, sub: `${l.sub}, contando com ${varia.curto}` } : l)) : []),
+    ...(mesW ? [{ rotulo: `À vista em ${nomeW}`, valor: p.preco, sub: precisa <= 0.004 ? "com o que já está livre" : `${w === 1 ? `separando ${money(porMes)}` : `guardando ${desigual ? "em média " : ""}${money(porMes)} por mês`}${varia && parcelaJa ? `, contando com ${varia.curto}` : ""}`, forte: !parcelaJa }] : []),
     { rotulo: `Em ${opcao.n}x agora`, valor: opcao.parcela, sub: subParcela, ...(parcelaJa ? { forte: true } : {}) },
   ];
   if (parcelaJa) lados.reverse();
