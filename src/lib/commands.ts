@@ -49,7 +49,7 @@ import { proximosMovimentos } from "./agendaDinheiro";
 import { daDividaDela, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira, perguntaDaMudanca } from "./continuacao";
-import { eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
+import { contaDita, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
 import { contaContada, respostaDaContaDita } from "./contaContada";
 import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
@@ -1546,6 +1546,11 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       let hit = pedida?.outra
         ? bestMatch(pedida.outra, abertasDe(m).filter((x) => !ehFatura(x)), (x) => x.nome)
         : bestMatch(it.descricao, abertasDe(m).filter((x) => !pedida?.cartoes || ehFatura(x)), (x) => x.nome);
+      // "paguei a parcela do carro", com o Seguro e o Financiamento do carro: é o financiamento
+      if (hit && it.descricao && !ehFatura(hit) && eOutraConta(it.descricao, hit.nome)) {
+        const certa = contaDita(it.descricao, abertasDe(m).filter((x) => !ehFatura(x)).map((x) => ({ conta: x.nome, x })));
+        if (certa && !certa.outra) hit = certa.conta.x;
+      }
       const passado = it.mesCerto ? undefined : pedeFatura && (pedida.mes || pedida.cartoes || m.avulsas.some((b) => b.fatura)) ? undefined : c.months.find((v) => v.key === addMonths(m.key, -1));
       const vencida = passado && it.descricao ? bestMatch(pedida?.outra ?? it.descricao, abertasDe(passado).filter((x) => !x.bill?.fatura), (x) => x.nome) : null;
       let doPassado = false;
@@ -4249,10 +4254,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       // do extrato: a lista numerada para conferir ("sim" ou "tira o 3"), com o que o arquivo de antes trouxe e ninguém
       // conferiu ainda. Numerados de cima para baixo: primeiro o que entra, depois o que sai
       const todos = [...daListaDeAntes, ...doExtrato];
-      const itens = [...todos.filter((x) => x.grupo === "ganho"), ...todos.filter((x) => x.grupo === "conta")].map((x, i) => ({ ...x, n: i + 1 }));
+      let itens = [...todos.filter((x) => x.grupo === "ganho"), ...todos.filter((x) => x.grupo === "conta")].map((x, i) => ({ ...x, n: i + 1 }));
       d.revisaoExtrato = { em: new Date().toISOString(), itens };
+      // dois arquivos lidos no mesmo instante: o outro pode ter trazido o mês que mostra que isto não se repete, e a
+      // revisão dele passou antes de esta conta entrar. Confere de novo com tudo que já foi lido
+      if (!opts.releitura && d.extrato) {
+        reverPorConferir(d, recorrentes(d.extrato, today), today);
+        itens = (d.revisaoExtrato as Doc["revisaoExtrato"])?.itens ?? [];
+        itens.forEach((x, i) => { x.n = i + 1; });
+      }
       // no começo guiado, a lista é a pergunta que vem depois (uma vez só, com tudo que os arquivos trouxeram)
-      if (!guiado) lines.splice(Math.max(0, posCadastro), 0, resumoRevisao(itens));
+      if (!guiado && itens.length) lines.splice(Math.max(0, posCadastro), 0, resumoRevisao(itens));
     } else if (cadastro.length) {
       const resumo = resumoCadastro(cadastro);
       feitos.set(resumo, `cadastro de ${cadastro.slice(0, 6).map((x) => `${x.nome} (${money(x.mensal)})`).join(", ")}${cadastro.length > 6 ? ` e mais ${cadastro.length - 6}` : ""}`);

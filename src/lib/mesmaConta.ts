@@ -9,12 +9,13 @@ const DONOS = /^(?:carr[oa]s?|motos?|caminhao|loj(?:a|inha)|salao|empresa|firma|
 /** Não mudam de que conta se fala: quando, quanto e como pagou. */
 const ENCHE = new Set(("fixa fixo mensal novo nova atual todo toda tudo inteira inteiro resto restante metade parte valor preco nosso nossa aqui daqui la este esse deste desse neste nesse " +
   "conta contas plano assinatura mensalidade boleto debito automatico pix credito cartao dinheiro app aplicativo site eletrica encanada premium basico basica mega megas giga gigas fibra wifi " +
-  "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro mes ano semana dia dias passado passada atrasada atrasado vencida vencido ontem hoje cedo agora ja").split(" "));
+  "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro mes ano semana dia dias passado passada atrasada atrasado vencida vencido ontem hoje cedo agora ja " +
+  "multa juros desconto atraso acrescimo taxa iptu caro cara carissimo carissima absurdo absurda alta alto verao inverno calor provedor familiar").split(" "));
 /** Onde a pessoa mora. */
 const CASA = /^(?:casa|ape|ap|apto|apartamento|kitnet|quitinete|lar|predio|residencia|residencial|moradia|imobiliaria)$/;
 /** Quem fornece ou recebe: "a luz da Enel" é a Luz. */
-const FORNECE = new Set(("claro vivo tim oi net sky nextel brisanet algar vero desktop unifique starlink " +
-  "enel light celpe neoenergia cemig copel cpfl equatorial energisa coelba cosern celesc edp elektro rge ceee " +
+const FORNECE = new Set(("claro vivo tim oi net sky nextel brisanet algar vero desktop unifique starlink ligga " +
+  "enel light celpe neoenergia cemig copel cpfl equatorial energisa coelba cosern celesc edp elektro rge ceee paulista piratininga coopera " +
   "sabesp compesa copasa cedae sanepar caesb embasa caern saneago corsan cagece saae casan comgas ultragaz liquigas supergasbras " +
   "smart fit smartfit bluefit panobianco selfit bodytech unimed amil hapvida sulamerica notredame intermedica porto allianz tokio mapfre hdi azul youse " +
   "estacio unip uninter anhanguera nubank inter itau bradesco santander caixa picpay banco bb loterica").split(" "));
@@ -31,6 +32,11 @@ const JA_E_DELE: [RegExp, RegExp][] = [
   [/\b(?:carro|moto|auto)\b/, /^(?:porto|allianz|tokio|mapfre|hdi|azul|youse)$/],
 ];
 
+/** Cada um destes é uma dívida diferente; "parcela" e "prestação" servem para qualquer um. */
+const DIVIDAS = /^(?:financiamentos?|consorcio|emprestimo)$/;
+/** O nome da conta já diz de quem ela é ("Escola do João", "Seguro do carro"): dizer outro dono é falar de outra. */
+const donoNoNome = (nome: string, dito: string) => [...fold(nome).matchAll(/\bd[ao]s? (?:(?:minh|me)[a-z]+ )?([a-z]{2,})/g)].some(([, x]) => !ENCHE.has(x) && !CASA.test(x) && !FORNECE.has(x) && !tokens(dito).includes(x));
+
 /** "o aluguel do seu João": é o dono do imóvel, e não outro aluguel. */
 const semOdono = (s: string) => s.replace(/\s+(?:d[oe] seu|da dona|do sr\.?|da sra\.?|d[oa] propriet[aá]ri[oa])(?:\s+(\p{L}+))?/giu, (tudo, quem?: string) => (quem && (DONOS.test(fold(quem)) || CASA.test(fold(quem))) ? tudo : ""));
 
@@ -43,10 +49,13 @@ export function eOutraConta(dito: string | null | undefined, nome: string, so?: 
   const d = semOdono(dito ?? ""), n = fold(nome);
   if (/\boutr[oa]s?\b/.test(fold(d)) && !/\boutr[oa]s?\b/.test(n)) return true;
   const conta = (p: string) => !/^\d/.test(p) && !ENCHE.has(p) && !PARCELA.test(p);
-  const diz = sobraDoNome(d, nome).filter((p) => conta(p) && !JA_E_DELE.some(([c, dele]) => c.test(n) && dele.test(p)));
+  const outroDono = donoNoNome(nome, d);
+  const diz = sobraDoNome(d, nome).filter((p) => conta(p) && ((outroDono && !FORNECE.has(p)) || !JA_E_DELE.some(([c, dele]) => c.test(n) && dele.test(p))));
   const tem = faltaDoNome(d, nome).filter(conta);
   const ditas = tokens(d), doNome = tokens(nome), qual = doNome[0];
   const parcela = doNome.some((p) => PARCELA.test(p));
+  const dividas = (xs: string[]) => xs.filter((p) => DIVIDAS.test(p)).map((p) => p.replace(/s$/, ""));
+  if (dividas(ditas).length && dividas(doNome).length && !dividas(ditas).some((p) => dividas(doNome).includes(p))) return true;
   // "a parcela do carro", "o carro", e o nome é "Seguro do carro": a palavra que diz o que ela é não foi dita
   if (!parcela && tem.includes(qual) && (ditas.some((p) => PARCELA.test(p)) || ditas.filter((p) => !ENCHE.has(p)).every((p) => CASA.test(p) || /^(?:carros?|motos?)$/.test(p)))) return true;
   if (diz.length && tem.length) return !(diz.every((p) => CASA.test(p)) && tem.every((p) => CASA.test(p) || FORNECE.has(p))) && !(diz.every((p) => FORNECE.has(p)) && tem.every((p) => CASA.test(p)));

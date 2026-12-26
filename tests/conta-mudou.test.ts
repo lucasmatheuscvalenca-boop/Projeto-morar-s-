@@ -350,3 +350,46 @@ test("duas contas com o mesmo começo: pergunta qual delas; a mudança marcada p
   await manda("a partir de fevereiro a internet é 130");
   assert.match(await manda("em janeiro a internet é 120"), /A partir de fevereiro, R\$ 130,00, como você já tinha dito/);
 });
+
+test("o salário de quem é? o dela muda; o da esposa entra à parte; o da empregada é conta a pagar", async () => {
+  const ganhos = async () => (await readDoc()).incomes.filter((i) => i.month === MES && i.tipo === "Fixo" && !i.auto).map((i) => `${i.descricao} ${i.ganhoManual}`).sort();
+  await vazio();
+  await manda("salário 2800 dia 5");
+  await manda("meu salário da padaria subiu, agora é 3000");
+  assert.deepEqual(await ganhos(), ["Salário 3000"]);
+  for (const t of ["o salário da minha esposa subiu, agora é 2000", "o salário da minha esposa agora é 2200", "muda o salário da minha esposa para 2400"]) await manda(t);
+  assert.deepEqual(await ganhos(), ["Salário 3000", "Salário da esposa 2400"]);
+  assert.match(await manda("o salário da minha esposa aumentou 200"), /não é o seu salário/);
+  assert.match(await manda("o salário da empregada subiu, agora é 1600"), /Empregada\*, R\$ 1\.600,00: não achei nas suas contas/);
+  await manda("empregada 1500 dia 5 todo mês");
+  assert.match(await manda("o salário da empregada subiu, agora é 1600"), /Empregada\*: R\$ 1\.500,00 → \*R\$ 1\.600,00/);
+  assert.deepEqual(await ganhos(), ["Salário 3000", "Salário da esposa 2400"]);
+});
+
+test("a bolsa, a pensão e a consultoria que entram mudam no ganho, e nunca viram conta a pagar", async () => {
+  await vazio();
+  await manda("recebo pensão das crianças 700 todo dia 10");
+  await manda("recebo consultoria 900 todo dia 10");
+  await manda("a pensão das crianças subiu, agora é 800");
+  await manda("a consultoria subiu, agora é 1000");
+  const d = await readDoc();
+  assert.deepEqual(d.incomes.filter((i) => i.month === MES && !i.auto && i.descricao !== "Salário").map((i) => i.ganhoManual).sort(), [1000, 800]);
+  const contas = d.recurring.length;
+  await manda("minha bolsa do estágio subiu, agora é 900");
+  assert.match(await manda("em janeiro a rescisão é 900"), /entra para você ou sai\?/);
+  assert.equal((await readDoc()).recurring.length, contas);
+});
+
+test("outro dono no nome é outra conta; multa, juros e quem fornece não são", () => {
+  const outra = [["o seguro da moto", "Seguro do carro"], ["o financiamento da moto", "Financiamento do carro"], ["a escola da minha filha", "Escola do João"], ["a faculdade do meu filho", "Faculdade da Ana"], ["a ração do gato", "Ração do cachorro"], ["o financiamento da casa", "Consórcio da casa"]];
+  for (const [a, b] of outra) assert.equal(eOutraConta(a, b), true, `${a} | ${b}`);
+  const mesma = [["o seguro do carro", "Seguro Porto"], ["a escola da minha filha", "Escola"], ["a escola", "Escola do João"], ["a parcela da casa", "Consórcio da casa"], ["a luz com multa", "Luz"], ["o aluguel com atraso", "Aluguel"], ["o aluguel com iptu", "Aluguel"], ["a luz da cpfl paulista", "Luz"], ["a internet do provedor", "Internet"]];
+  for (const [a, b] of mesma) assert.equal(eOutraConta(a, b), false, `${a} | ${b}`);
+});
+
+test("com o seguro e o financiamento do carro, a parcela paga é a do financiamento", async () => {
+  await vazio();
+  await manda("seguro do carro 180 dia 12 todo mês");
+  await manda("financiamento do carro 700 dia 8 todo mês");
+  assert.match(await manda("paguei a parcela do carro 700"), /Paga: \*Financiamento do carro\*/);
+});
