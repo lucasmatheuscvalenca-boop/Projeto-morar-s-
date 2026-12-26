@@ -115,7 +115,7 @@ test("4. desistiu da compra, ou já anotou: ninguém fica esperando a resposta",
   await comPessoa(async ({ diz }) => {
     await diz("posso comprar um tenis de 280?");
     await diz("não comprei");
-    assert.match(await diz("e se eu parcelar?"), /R\$ 280,00/);
+    assert.match(await diz("e se eu parcelar?"), /depois do tenis/);
   });
   // quem responde é o cérebro, só com uma frase: fecha do mesmo jeito
   await comPessoa(async ({ diz, ler }) => {

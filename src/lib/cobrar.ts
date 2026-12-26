@@ -49,12 +49,12 @@ function chamar(nome: string): string {
 }
 
 /** A mensagem de cobrança, do jeito que a pessoa mandaria. */
-export function textoDaCobranca(o: { para: string; valor: number; motivo: "casa" | "emprestimo"; codigo: string | null }): string {
+export function textoDaCobranca(o: { para: string; valor: number; motivo: "casa" | "emprestimo"; codigo: string | null; de?: string | null }): string {
   const oi = chamar(o.para) ? `Oi, ${chamar(o.para)}!` : "Oi!";
   const corpo =
     o.motivo === "casa"
       ? `Das contas da casa ficou ${money(o.valor)} para você me passar.`
-      : `Passando para lembrar dos ${money(o.valor)} que te emprestei.`;
+      : `Passando para lembrar dos ${money(o.valor)} ${o.de || "que te emprestei"}.`;
   if (!o.codigo) return `${oi} ${corpo} Quando der, me manda por Pix. Valeu!`;
   return `${oi} ${corpo} Segue o Pix copia e cola, já com o valor:\n\n${o.codigo}\n\nValeu!`;
 }
@@ -80,7 +80,7 @@ export function pedidoDeCobranca(texto: string): string | null {
   const m = t.match(/^(?:me ajuda a )?(?:cobra|cobrar|cobre|manda(?:r)? (?:a |uma )?cobranca|faz(?:er)? (?:a |uma )?cobranca|monta(?:r)? (?:a |uma )?cobranca)\s+(?:(?:pro|pra|para|ao|a|o|do|da|de)\s+)?(?:o |a )?(.{2,40})$/);
   if (!m) return null;
   // "cobra 50 do Bruno", "cobra o Bruno de 50": o valor sai do nome (quem lê é `valorDaCobranca`)
-  const quem = m[1].replace(DIA, "").replace(/\s+(?:no|pelo) (?:whats|whatsapp|zap|pix)$/, "").replace(VALOR_ANTES, "").replace(VALOR_DEPOIS, "").trim();
+  const quem = m[1].replace(DIA, "").replace(/\s+(?:no|pelo) (?:whats|whatsapp|zap|pix)$/, "").replace(VALOR_ANTES, "").replace(VALOR_DEPOIS, "").replace(DEPOIS_DO_NOME, "").trim();
   if (!quem || /\d/.test(quem)) return null;
   return quem;
 }
@@ -88,7 +88,16 @@ export function pedidoDeCobranca(texto: string): string | null {
 const DIA = /\s+(?:n?o |ate (?:o )?)?dia \d{1,2}(?:\/\d{1,2})?(?: de [a-z]+)?\b/;
 const VALOR = String.raw`(?:r\$ ?)?\d[\d.,]*(?: mil)?(?: reais| conto| contos| pila| pilas)?`;
 const VALOR_ANTES = new RegExp(`^(?:os |uns |as |umas )?${VALOR} (?:do|da|de|ao|pro|pra) (?:o |a )?`);
-const VALOR_DEPOIS = new RegExp(` (?:de |em |os |uns |as |umas )?${VALOR}(?: que .*)?$`);
+const VALOR_DEPOIS = new RegExp(` (?:ai |la )?(?:de |em |os |uns |as |umas )?${VALOR}(?:,? (?:que|ele|ela|d[aeo]s?|pel[ao]s?|por|ai)\\b[^\\d]*)?$`);
+/** "cobra o Rafael q ele tá me enrolando", "cobra o João que me deve": o nome acaba ali. */
+const DEPOIS_DO_NOME = /,?\s+(?:q|que|pq|porque|ele|ela|mas|ai|la|por favor|pfv|pf|logo|hoje|amanha|agora|urgente)\b.*$/;
+/** "cobra a Ana aí uns 120 da pizza": do que é a cobrança. null: ela não disse. */
+export function motivoDaCobranca(texto: string): string | null {
+  const t = texto.replace(/[?!.]+$/, "").replace(/\s+/g, " ").trim(), f = fold(t);
+  const m = f.match(new RegExp(`^.*[a-z] (?:ai |la )?(?:de |em |os |uns |as |umas )?${VALOR} (d[ao]s? [a-z ]{2,30})$`));
+  // "cobra uns 120 da Ana": ali é o nome
+  return m && f.length === t.length && !VALOR_ANTES.test(f.replace(/^(?:me ajuda a )?cobr\w* /, "")) ? t.slice(t.length - m[1].length) : null;
+}
 /** "cobra 50 do Bruno": quanto cobrar, quando o valor veio no pedido. */
 export function valorDaCobranca(texto: string): number {
   const t = fold(texto).replace(DIA, "");

@@ -11,7 +11,7 @@ import { formatDay, monthName } from "./dates";
 import { lerFontesInteiro } from "./fontes";
 import { CAIU_OUTRA_COISA, CHEGOU_UMA_CONTA, numeroDeOutraCoisa, valoresDaFrase } from "./anotacaoClara";
 import { money, parseValor, r2 } from "./money";
-import { CONTA_DITA } from "./parser";
+import { CONTA_DITA, semCumprimento } from "./parser";
 import { querEmprestimo } from "./outraHistoria";
 import { capitalize, cortar, fold, semInternetes } from "./text";
 
@@ -33,6 +33,8 @@ export interface OQueSei {
   /** quanto a pessoa tem guardado */
   guardado?: number;
   exemploDeReceber: string;
+  /** a última coisa dita foi "Anotado… Errou? Mande desfazer": o "não" que vem agora é dela */
+  acabouDeAnotar?: boolean;
 }
 export interface RespostaLivre { texto: string; botoes?: Botao[]; /** a resposta pode ser só o valor: "45" */ espera?: { nome: string; entrada: boolean; sim?: string; compra?: true; frase?: string } }
 
@@ -114,7 +116,8 @@ export function conversaCurta(texto: string): boolean {
  * gasto de 2.200 e "tenho uma dívida de 3 mil, o que eu faço?", outro. Só o leitor próprio usa isto.
  */
 export function ehPergunta(texto: string): boolean {
-  const f = fold(texto).replace(/\s+/g, " ").trim();
+  // "e aí, td bem? recebi hoje a comissão": o "?" é do cumprimento
+  const f = fold(semCumprimento(texto)).replace(/\s+/g, " ").trim();
   // "gastei 30 no mercado?": já aconteceu, é só o jeito de escrever
   if (/^(?:(?:oi|eu|ja|hoje|ontem)[ ,]+)*(?:gastei|paguei|comprei|recebi|ganhei|caiu|guardei)\b/.test(f) && !/\b(?:o que (?:eu )?(?:faco|devo)|o que (?:voce|vc) acha|vale a pena|sera que)\b/.test(f)) return false;
   return /\?/.test(f) || /^(?:sera que|vale a pena|compensa|como|quanto|quando|qual|quais|onde|por ?que|o que|devo|da pra|vou conseguir|consigo)\b/.test(f) || /\b(?:o que (?:eu )?(?:faco|devo fazer)|o que (?:voce|vc) acha|vale a pena|sera que)\b/.test(f);
@@ -134,6 +137,8 @@ const POR_CONTA = /\b(?:sou|trabalho (?:de|como)) (?:freela\w*|autonom[oa]|motor
 const ATRASOU = /\b(?:atrasou|atrasaram|vai atrasar|(?:ainda )?nao (?:caiu|veio|entrou)(?: ainda)?|ainda nao (?:recebi|pagaram|depositaram))\b/;
 /** "e tem o 13º": o 13 é o nome, não o valor. */
 const soO13 = (f: string) => /\b(?:13(?: ?(?:o|º|°))?(?: salario)?|decimo terceiro)(?![\d.,])/.test(f) && !/\b13 (?:reais|conto|n[oa]|de|em|d[oa]|com)\b/.test(f) && !/\d/.test(f.replace(/\b13(?: ?(?:o|º|°))?\b/g, " ").replace(/\bdias? \d{1,2}\b/g, " "));
+/** "pedi demissão hoje": não é uma compra (perguntava "Quanto foi?", e os 800 do acerto viravam um gasto "Demissão"). */
+const PEDIU_PARA_SAIR = /\b(?:pedi (?:a |minha )?demissao|pedi (?:as |minhas |as minhas )?contas\b(?! d[aeo]\b)|larguei (?:o |meu )?(?:emprego|trabalho|servico)|sai do (?:meu )?emprego)\b/;
 const PERDEU_O_EMPREGO = /\b(?:fui demitid[oa]|me demitiram|me mandaram embora|fui mandad[oa] embora|perdi (?:o |meu )?(?:emprego|trabalho)|(?:to|tou|estou|fiquei|fico) (?:sem (?:emprego|trabalho)|desempregad[oa])|desempregad[oa])\b/;
 
 /**
@@ -243,6 +248,8 @@ function semValor(f: string, texto: string): RespostaLivre | null {
   const quando = "(?:(?:hoje|ontem|agora|acabei de|eu|ja|oi|entao)[ ,]+)*";
   // o nome sai do texto como a pessoa escreveu (com os acentos): fold não muda o tamanho
   const nomeEm = (m: RegExpMatchArray | null) => (m?.[1] && t.length === f.length ? t.slice(f.lastIndexOf(m[1]), f.lastIndexOf(m[1]) + m[1].length) : m?.[1] ?? "").replace(/\s+(?:hoje|ontem|agora|ali|l[aá]|aqui)\b.*$/i, "").replace(/[.!]+$/, "").trim();
+  // "pedi aumento", "peguei chuva", "tomei banho": não se compra
+  if (new RegExp(`^${quando}(?:pedi|tomei|peguei) (?:(?:um|uma|uns|umas|o|a|os|as|meu|minha|minhas) )*(?:aumento|ferias|desculpas?|perdao|divorcio|separacao|ajuda|folga|carona|banho|chuva|sol|gripe|covid|resfriado|licenca|atestado|transferencia|prioridade|tempo|susto|coragem|vergonha|juizo)\\b`).test(f)) return { texto: "Entendi, não anotei nada. Se isso mexer com o seu dinheiro, me diga o valor e com o quê." };
   const g = f.match(new RegExp(`^${quando}(?:gastei|comprei|paguei|almocei|jantei|lanchei|abasteci|tomei|peguei|pedi|fui)\\s*(?:(?:um|uma|uns|umas|o|a|os|as|no|na|nos|nas|ao|com|de|do|da)\\s+)*([a-z][a-z ]{2,30})?[.!]*$`));
   if (g) {
     const nome0 = nomeEm(g);
@@ -318,8 +325,9 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     if (!valor && de === "banco") return { texto: [abre, doLivre(s), "De quanto seria? Pode mandar só o valor."].join("\n"), espera: { nome: "Empréstimo", entrada: false, frase: "posso pegar um empréstimo de {v}?" } };
     return { texto: [abre, custo, doLivre(s), pede].filter(Boolean).join("\n"), botoes: [CONTAS, MAIORES] };
   }
-  if (PERDEU_O_EMPREGO.test(f))
-    return comAConta(s, ["Sinto muito. Vamos por partes, sem pressa.", comoEsta(s), "Se o salário parou, mande *não recebo mais salário*, que eu refaço os próximos meses. O acerto e o seguro-desemprego, me conte quando souber o valor."], [CONTAS, { texto: "como está minha reserva?", titulo: "Minha reserva" }, GASTAR]);
+  const pediuParaSair = PEDIU_PARA_SAIR.test(f);
+  if (PERDEU_O_EMPREGO.test(f) || pediuParaSair)
+    return comAConta(s, [`${pediuParaSair ? "Entendi" : "Sinto muito"}. Vamos por partes, sem pressa.`, comoEsta(s), "Se o salário parou, mande *não recebo mais salário*, que eu refaço os próximos meses. O acerto e o seguro-desemprego, me conte quando souber o valor."], [CONTAS, { texto: "como está minha reserva?", titulo: "Minha reserva" }, GASTAR]);
   // "paguei os 300 que peguei emprestado com meu irmão": já devolveu
   if (EMPRESTARAM.test(f) && /^(?:(?:oi|ja|eu|hoje|ontem)[ ,]+)*(?:paguei|devolvi|quitei)\b/.test(f)) {
     const v = valoresDaFrase(texto)[0];
@@ -483,6 +491,8 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   if (falta) return falta;
   // "não comprei", sem nenhuma compra na conversa
   if (desistiuDaCompra(texto) === "nao" || /^(?:eu )?(?:acabei )?nao (?:comprei|levei|peguei|levando|comprando) (?:o|a|os|as|nenhum|nenhuma) [a-z]+(?: [a-z]+)?[\s.!]*$/.test(f)) return { texto: "Certo, não anotei nada agora. Se eu tinha anotado essa compra antes, mande *apaga* e o nome dela." };
+  // "padaria 14" e "não": errou, ou é só um "não"? Desfazer sem perguntar apagaria um gasto certo
+  if (s.acabouDeAnotar && /^(?:nao|n|nao nao|errado|errou|nada disso|esquece)[\s.!]*$/.test(f)) return { texto: "Desfaço o que acabei de anotar?", botoes: [{ texto: "desfazer", titulo: "Desfazer" }, { texto: "deixa como está", titulo: "Deixar como está" }], espera: { nome: "", entrada: false, sim: "desfazer" } };
   if (/^(?:nao|n|nada|deixa|deixa pra la|esquece|depois|agora nao|tanto faz)[\s.!]*$/.test(f)) return { texto: "Tudo bem. Quando precisar, é só mandar." };
   if (/^(?:sim|s|ok|okay|certo|isso|pode|pode ser|claro|quero|aham|uhum|beleza|blz|show|top|legal|entendi|perfeito|otimo|massa)[\s.!]*$/.test(f)) return { texto: "Certo! Quer anotar alguma coisa ou ver como está o mês?", botoes: [GASTAR, CONTAS] };
   const dinheiro = deQuemE(f, texto);
@@ -529,14 +539,44 @@ function deQuemE(f: string, texto: string): RespostaLivre | null {
   }
   const vs = valoresDaFrase(texto).filter((v) => v >= 1 && v <= 1_000_000);
   if (!vs.length) return null;
+  const t = texto.replace(/\s+/g, " ").trim(), dito = (x: string) => { const i = t.length === f.length ? f.indexOf(x) : -1; return i >= 0 ? t.slice(i, i + x.length) : x; };
+  // "cobra o Bruno 50 e a Ana 30": uma cobrança para cada
+  const VALOR = "(?:de |uns |r\\$ ?)*(\\d[\\d.]*(?:,\\d{1,2})?)(?: reais)?";
+  const duas = f.match(new RegExp(`^cobra(?:r)? (?:o |a )?([a-z]{2,20}) ${VALOR},? e (?:o |a )?([a-z]{2,20}) ${VALOR}[.!]*$`));
+  if (duas) return { texto: "São duas cobranças, e eu escrevo uma de cada vez. Qual primeiro?", botoes: [[duas[1], duas[2]], [duas[3], duas[4]]].map(([nome, v]) => ({ texto: `cobra ${v} do ${capitalize(dito(nome))}`, titulo: cortar(`${capitalize(dito(nome))}, R$ ${v}`, 20) })) };
   if (vs.length > 1) return { texto: `Para não anotar errado, me mande um de cada vez, com o nome: *mercado ${emReais(vs[0])}* se foi um gasto, *recebi ${emReais(vs[0])}* se entrou para você.` };
   const v = vs[0];
-  const quem = f.match(/\b(?:meu|minha|o|a) (pai|mae|marido|esposa|avo|tia|tio|irmao|irma|filho|filha|namorado|namorada|patrao|patroa|chefe|sogro|sogra|amigo|amiga)\b/)?.[1];
-  const nomeado = quem ? texto.split(/[^\p{L}]+/u).find((p) => fold(p) === quem)?.toLowerCase() ?? quem : null;
-  const de = nomeado ? ` ${/^(?:mae|esposa|tia|irma|filha|namorada|patroa|sogra|amiga)$/.test(quem!) ? "da" : "do"} ${nomeado}` : "";
-  if (/\b(?:pra|para) mim\b|\bme (?:ajuda|da|manda|passa|paga|deposita|dao|mandam|passam|pagam|ajudam|depositam)\b/.test(f))
-    return { texto: `${money(v)}${de}: já caiu, ou é o que costuma vir todo mês?`, botoes: [{ texto: `recebi ${emReais(v)}${de}`, titulo: "Já caiu" }, { texto: `recebo ${emReais(v)}${de} todo mês`, titulo: "Vem todo mês" }] };
-  if (/\b(?:quase|desisti|ia)\b/.test(f)) return { texto: `Então não saiu nada: esses *${money(v)}* continuam com você. Se eu entendi errado, mande *gastei ${emReais(v)}* e com o quê.` };
+  // "cobrei 50 do João": é cobrança, e não um gasto
+  if (/^(?:(?:eu|ja|hoje|quero|vou|preciso)[ ,]+)*cobr(?:a|ar|ei|e)\b/.test(f)) return { texto: `Isso é uma cobrança, então não anotei como gasto. Para eu escrever a mensagem, mande *cobra ${emReais(v)} do* e o nome. Se já te pagaram, mande *recebi ${emReais(v)} do* e o nome.` };
+  const quem = f.match(/\b(?:meu|minha|o|a) (pai|mae|marido|esposa|avo|tia|tio|irmao|irma|filho|filha|namorado|namorada|patrao|patroa|chefe|sogro|sogra|amigo|amiga|ex|ex[- ](?:marido|mulher|esposa)|cunhad[oa]|prim[oa]|vo|sobrinh[oa]|net[oa]|noiv[oa]|mulher|vizinh[oa]|colega|cliente|inquilin[oa])\b/)?.[1];
+  // "o João me paga 400", "minha ex me paga 400 de pensão": sem dizer de quem nem de quê, o botão trocaria o salário
+  const natureza = f.match(/\b(?:de|da) (pensao|mesada|aluguel|ajuda|vale|comissao|diaria|adiantamento|bonus|gorjeta)\b/)?.[1];
+  const sujeito = quem || natureza ? null : f.match(/(?:^|[,.;] )(?:(o|a|os|as|meu|minha|seu|dona) )?([a-z]{2,20}(?: [a-z]{2,20})?) (?:sempre |tambem )?me (?:ajuda|da|manda|passa|paga|deposita|dao|mandam|passam|pagam|ajudam|depositam)\b/);
+  const nomeado = quem ? dito(quem).toLowerCase() : sujeito && !/\b(?:que|quem|ele|ela|eles|elas|nao|hoje|todo|toda|mes|eu|voce|vc|ja|so|e|ai|quando|banqueiro|gente)\b/.test(sujeito[2]) ? capitalize(dito(sujeito[2])) : null;
+  const de = natureza ? ` de ${dito(natureza)}` : nomeado ? ` ${/^(?:mae|esposa|tia|irma|filha|namorada|patroa|sogra|amiga|cunhada|prima|sobrinha|neta|noiva|mulher|vizinha|inquilina|ex[- ](?:mulher|esposa))$/.test(quem ?? "") || /^(?:a|as|minha|dona)$/.test(sujeito?.[1] ?? "") || new RegExp(`\\b(?:minha|a) ${quem}\\b`).test(f) ? "da" : "do"} ${nomeado}` : "";
+  // "me manda o resumo e…": é um pedido para o app, e não alguém mandando dinheiro
+  const pedido = /^(?:(?:oi|ola|banqueiro|por favor|ai|e)[ ,]+)*me (?:manda|da|passa|ajuda|mostra|diz|fala)\b(?! (?:uns |r\$ ?)?\d)/.test(f);
+  const naoVai = /\bnao (?:vai|vao) (?:me )?(?:pagar|passar|mandar|dar|depositar|devolver)\b/.test(f);
+  if (naoVai) return { texto: `Entendi: não conto com esses ${money(v)}. Se ficou para outro dia, mande *vou receber ${emReais(v)} dia 20*.` };
+  // "o seu Jorge vai pagar 800 sexta", sem dizer a quem: pode ser para ela, ou uma conta dela
+  const vaiPagar = f.match(/^(?:.*?[ ,.;])?(?:vai|vao|ficou de|ficaram de|prometeu|prometeram|combinou de) (?:pagar|depositar|transferir|devolver) (.*\d.*)$/);
+  if (vaiPagar && !/\b(?:eu|a gente|nos|vou|vamos)\b/.test(f)) {
+    const pessoa = f.match(/^(?:(?:o|a|os|as|meu|minha) )?((?:seu |dona )?[a-z]{2,20}(?: [a-z]{2,20})?) (?:vai|vao|ficou de|ficaram de|prometeu|prometeram|combinou de) /)?.[1] ?? null;
+    const dela = pessoa && !/^(?:ele|ela|eles|elas|entao|que|e|ai)\b/.test(pessoa) ? ` do ${dito(pessoa)}` : "";
+    const quando = f.match(/\b(?:hoje|amanha|depois de amanha|(?:proxim[ao] )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:-feira| feira)?(?: que vem)?|dia \d{1,2}(?:\/\d{1,2})?|semana que vem|mes que vem)\b/)?.[0];
+    return {
+      texto: `Esses ${money(v)} vão entrar para você, ou é você que paga?`,
+      botoes: [{ texto: `vou receber ${emReais(v)}${dela}${quando ? ` ${dito(quando)}` : ""}`, titulo: "Vão entrar para mim" }, { texto: `vou pagar ${dito(vaiPagar[1])}`, titulo: "Eu que pago" }, { texto: "deixa pra lá", titulo: "Nenhum dos dois" }],
+    };
+  }
+  if (!pedido && /\b(?:pra|para) mim\b|\bme (?:ajuda|da|manda|passa|paga|deposita|dao|mandam|passam|pagam|ajudam|depositam)\b/.test(f))
+    return { texto: `${money(v)}${de}: já caiu, ou é o que costuma vir todo mês?`, botoes: [{ texto: `recebi ${emReais(v)}${de}`, titulo: "Já caiu" }, { texto: `recebo ${emReais(v)}${de || " de renda extra"} todo mês`, titulo: "Vem todo mês" }] };
+  // "devolvi o mercado 50", "devolvi a blusa de 80": voltou para ela, ou ela é que pagou?
+  const devolvi = f.match(/^(?:(?:eu|hoje|ja) )*devolvi (?:o|a|os|as|um|uma) ([a-z][a-z ]{1,25}?)(?: de| por)? (?:r\$ ?)?\d[\d.,]*(?: reais)?[.!]*$/)?.[1];
+  if (devolvi) return { texto: `Os ${money(v)} voltaram para você?`, botoes: [{ texto: `estorno ${emReais(v)} de ${dito(devolvi).toLowerCase()}`, titulo: "Voltaram para mim" }, { texto: `gastei ${emReais(v)} com ${dito(devolvi).toLowerCase()}`, titulo: "Não, foi um gasto" }] };
+  // "não gastei 50 no mercado": se já estava anotado, o caminho é apagar
+  if (/^(?:(?:eu|hoje|ontem|ainda|mas|e|ai|na verdade) )*(?:nao|nem|nunca) (?:(?:eu|cheguei a|ainda|vou|vamos|quero) )*(?:gast|compr|pag)\w*\b/.test(f)) return { texto: `Certo, não anotei nada. Se esses ${money(v)} já estavam anotados, mande *apaga o gasto de ${emReais(v)}*.` };
+  if (/\b(?:quase|desisti|ia|deixei de|parei de|evitei)\b/.test(f)) return { texto: `Então não saiu nada: esses *${money(v)}* continuam com você. Se eu entendi errado, mande *gastei ${emReais(v)}* e com o quê.` };
   // "o pagamento da minha cliente veio menor, 180": já entrou
   if (/\bpagamento\b/.test(f) && /\b(?:veio|caiu|entrou|chegou|foi|saiu)\b/.test(f) && !/\bcartao\b/.test(f)) return { texto: `Então entraram ${money(v)} para você?`, botoes: [{ texto: `recebi ${emReais(v)}`, titulo: "Entrou para mim" }, { texto: `gastei ${emReais(v)}`, titulo: "Foi um gasto" }] };
   // "meu pagamento é toda sexta, 450", "recebo de 15 em 15 dias, 900"
@@ -545,7 +585,7 @@ function deQuemE(f: string, texto: string): RespostaLivre | null {
   if (/\bsalario\b/.test(f)) return { texto: `Quanto caiu de salário, já com os descontos? Mande assim: *recebi ${/\bdescont/.test(f) ? "2.500" : emReais(v)} de salário*.` };
   if (/\b(?:paguei|gastei|comprei)\b/.test(f)) return { texto: `Para anotar certo, me mande uma coisa de cada vez, com o nome e o valor: *${/\bmulta\b/.test(f) ? "multa" : "mercado"} ${emReais(v)}*.` };
   // "preciso arrancar um dente, 700": ainda não aconteceu
-  if (/\b(?:preciso|precisando|precisava|tenho que|vou ter que|quero|queria)\b/.test(f))
+  if (/\b(?:preciso|precisando|precisava|tenho que|vou ter que|quero|queria|talvez|gastaria|pagaria|compraria|se (?:eu )?(?:gast|pag|compr)(?:ar|asse))\b/.test(f))
     return { texto: `Ainda não saiu do bolso, certo? Posso ver se esses ${money(v)} cabem e qual o melhor jeito de pagar.`, botoes: [{ texto: `posso gastar ${emReais(v)}?`, titulo: "Ver se cabe" }, { texto: `gastei ${emReais(v)}`, titulo: "Já paguei" }] };
   return {
     texto: `Esses ${money(v)} saíram do seu bolso ou entraram para você?`,

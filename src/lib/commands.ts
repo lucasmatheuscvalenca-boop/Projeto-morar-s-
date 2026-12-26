@@ -59,7 +59,7 @@ import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPerg
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
 import { aplicarSeparacao, comoDivisao, destinoDoGanho, esperaASeparacao, gastoComGrupo, grupoDoUltimo, lerSeparacao, naOrdemDela, perguntaSeSepara, respostaDoGrupo, sabeParaSeparar, textoDaSeparacao } from "./separar";
 import { aplicarJeito, estadoDoJeito, lerMeuJeito, linhasDoJeito, temJeito } from "./meuJeito";
-import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaDoEsperado, type Esperando } from "./iniciativa";
+import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaComMais, respostaDoEsperado, type Esperando } from "./iniciativa";
 import { conversaParaConferir, conversaRecente, numerosDitos, quadroDaPessoa, valorInventado } from "./quadro";
 import { semSegredos } from "./segredos";
 import type { Contexto } from "./comandos";
@@ -1168,6 +1168,7 @@ function oQueSei(d: Doc, c: Computed, cur: MonthView, today: string, clt: boolea
     temDividas: Boolean(d.dividas?.length),
     guardado: guardadoDaPessoa(d, r2(c.overview.totalGuardado)),
     exemploDeReceber: exemploDeReceber(d.settings, clt),
+    acabouDeAnotar: [...d.conversa].reverse().filter((x) => x.de === "banqueiro").slice(0, 1).some((x) => (x.texto.includes(ERROU) || Boolean(x.recibos?.length)) && Date.now() - Date.parse(x.at) < 2 * 3600_000),
   };
 }
 
@@ -1899,7 +1900,10 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       }
       // "joão me pagou", sem valor: devolveu tudo o que faltava (antes procurava o João nos ganhos)
       if (emp) return execute({ kind: "devolucao", pessoa: emp.pessoa, valor: null }, d, c, cur, source, today, clt);
-      return `Não achei “${it.de}” nos ganhos de ${cur.label.toLowerCase()}.\n\n${receberTexto(cur, d, today)}`;
+      // "minha comissão caiu", "recebi do Pedro": o número que vier depois é o valor dela (virava um gasto)
+      const nomeDela = (it.de ?? "").replace(/^(?:a |o )?(?:minha|meu) /i, "").replace(/\s+e\s+(?:veio|foi|deu|caiu)$/i, "");
+      if (nomeDela) d.esperando = { nome: capitalize(nomeDela).slice(0, 40), entrada: true, em: new Date().toISOString() };
+      return `Não achei “${nomeDela}” nos ganhos de ${cur.label.toLowerCase()}.\n\n${receberTexto(cur, d, today)}${nomeDela ? "\n\nSe é dinheiro novo, quanto foi? Pode mandar só o valor." : ""}`;
     }
     case "fontes": {
       const antes = [...(d.fontes ?? [])];
@@ -4145,8 +4149,14 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   if (separou && separou.tipo !== "ver") intents = [{ kind: "separar", pedido: separou }];
   if (!intents) {
-    const contas = opts.anexo ? null : contasQuePago(text) ?? ganhosQueVieram(text);
-    const proprio = contas ?? (SO_UM_VALOR_APROXIMADO.test(fold(text)) && !opts.anexo ? [{ kind: "desconhecido" as const, texto: text }] : parseMessage(text, today));
+    // "ah foi 32 e teve padaria 8", depois do "Quanto foi?": o valor que faltava e mais um gasto
+    const comMais = opts.anexo ? null : respostaComMais(text, doc, today, opts.agora ?? new Date());
+    if (comMais) await mutate((d) => { delete d.esperando; });
+    const contas = opts.anexo ? null : comMais ?? contasQuePago(text) ?? ganhosQueVieram(text);
+    // "800", depois de uma pergunta de sim ou não: não responde a pergunta, e não dá para saber se saiu ou entrou
+    const e = doc.esperando;
+    const soNumero = Boolean(e?.sim) && /^\s*(?:r\$ ?)?\d[\d.,]*(?: reais)?[\s.!]*$/i.test(text) && !doc.conversa.some((x) => Date.parse(x.at) > Date.parse(e!.em) + 15_000);
+    const proprio = contas ?? ((soNumero || SO_UM_VALOR_APROXIMADO.test(fold(text))) && !opts.anexo ? [{ kind: "desconhecido" as const, texto: text }] : parseMessage(text, today));
     // um pedaço da explicação não encaixou: só grava se o leitor de sempre achou um ganho para cada valor; senão, pergunta
     const quantos = new Set(fold(text).replace(/\bdias? \d{1,2}\b/g, " ").match(/\d[\d.,]*/g) ?? []).size;
     intents = !fontesLidas || fontesLidas.completo ? dasFontes ?? proprio

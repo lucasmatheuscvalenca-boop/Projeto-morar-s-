@@ -2108,7 +2108,14 @@ export function parseMessage(text: string, today: string): Intent[] {
   return semOi !== inteiro && inteiro.length < 25 && !/\b(?:sou|chamo|nome)\b/i.test(semOi) && lido.length === 1 && lido[0].kind === "desconhecido" ? [{ kind: "ajuda" }] : lido;
 }
 
+/** "me manda o resumo e anota aí 12 reais de café": um pedido e uma anotação (virava um gasto com a frase inteira no nome). */
+const PEDIDO_E_ANOTA = /^\s*((?:me )?(?:manda|mostra|da|diz|fala|ve|quero ver)\b[^\d,;\n]*?)\s*(?:[,;]| e )\s*(?:(?:e|tambem|me|ja|depois) )*((?:anot|registr|lanc)(?:a|e|ar)\b[^\n]*\d[^\n]*)$/;
 function lerMensagem(text: string, today: string): Intent[] {
+  const dois = fold(text).length === text.length ? fold(text).match(PEDIDO_E_ANOTA) : null;
+  if (dois) {
+    const pedido = lerMensagem(text.slice(text.length - dois[0].length).trimStart().slice(0, dois[1].length), today), anota = lerMensagem(text.slice(text.length - dois[2].length), today);
+    if (pedido.every((i) => i.kind === "consulta") && anota.every((i) => i.kind === "gasto" || i.kind === "recebimento" || i.kind === "pagar")) return [...anota, ...pedido];
+  }
   const boleto = boletoColado(text, today);
   if (boleto) return [boleto];
   const anual = contaAnual(text, today);

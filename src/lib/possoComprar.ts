@@ -200,7 +200,8 @@ function semOQueVaria(ctx: ContextoCoord, parcela: number, n: number): MesSemOQu
     const mes = mesLongo(ctx.atual, m.key), guardaria = Math.floor((livre + c.guardar - precisa) / 10) * 10;
     const frase: string = aperto === 3 ? `Conta com ${nome}: num mês sem ${ela}, ${mes} fica no vermelho.`
       : aperto === 2 ? `Conta com ${nome}: num mês sem ${ela}, ${guardaria >= 10 ? `só daria para guardar uns ${money(guardaria)}` : "não sobraria nada para guardar"} em ${mes}.`
-      : `Num mês sem ${nome}, sobram ${money(livre)} em ${mes}${livre < dd ? ": o resto do seu dia\u00a0a\u00a0dia sai do que você guardaria" : ""}.`;
+      : livre < dd ? `Sem ${nome}, sobram ${money(livre)} em ${mes}: o resto do seu dia\u00a0a\u00a0dia sai do que você guardaria.`
+      : `Sem ${nome}, ${mes} ainda fecha: sobram ${money(livre)}.`;
     pior = { aperto, livre, frase, nome, curto };
   }
   return pior;
@@ -215,7 +216,8 @@ const soOCerto = (ctx: ContextoCoord): ContextoCoord => ({ ...ctx, meses: ctx.me
 
 /**
  * A data de comprar só dá certo com um dinheiro que varia e ainda não caiu? Diz qual, quanto, e até quando esperar se ele
- * não vier: a primeira data que dá certo só com o que é certo.
+ * não vier: a primeira data que dá certo só com o que é certo. `soDaEntrada`: quando ele é o próprio dinheiro da data, que
+ * a explicação já apresentou.
  */
 function seNaoVier(ctx: ContextoCoord, preco: number, folga: number, dia: DiaDeComprar): { frase: string; soDaEntrada: string | null } | null {
   const a = ctx.agenda!;
@@ -235,8 +237,9 @@ function seNaoVier(ctx: ContextoCoord, preco: number, folga: number, dia: DiaDeC
   const qual = so ? `${nome} ${falta[0].data.startsWith(ctx.atual) ? `do dia ${Number(falta[0].data.slice(8, 10))}` : `de ${diaLongo(falta[0].data)}`}, perto de ${money(total)}`
     : dasDuas ? `${nome} de ${diaCurto(falta[0].data)} e de ${diaCurto(falta[1].data)}, perto de ${money(falta[0].valor)} cada`
     : `${nome}, perto de ${money(total)} no total`;
-  const se = `Se ${so ? `${ela} não vier` : dasDuas ? (sozinhos.length ? `${uma} não vier` : `nenh${uma} vier`) : sozinhos.length ? "faltar uma parte" : "não vier nada disso"}, ${certa ? `espere até ${diaLongo(certa.data)}` : "à vista ainda não dá"}.`;
-  return { frase: `Conta com ${qual}. ${se}`, soDaEntrada: so && falta[0] === dia.entrada ? se : null };
+  const ate = certa ? `espere até ${diaLongo(certa.data)}` : "à vista ainda não dá";
+  const se = `Se ${so ? `${ela} não vier` : dasDuas ? (sozinhos.length ? `${uma} não vier` : `nenh${uma} vier`) : sozinhos.length ? "faltar uma parte" : "não vier nada disso"}, ${ate}.`;
+  return { frase: `Conta com ${qual}. ${se}`, soDaEntrada: so && falta[0] === dia.entrada ? `Se ${nome} não vier, ${ate}.` : null };
 }
 
 /** Até `max` linhas do porquê, sem perder a que avisa do que a resposta depende. */

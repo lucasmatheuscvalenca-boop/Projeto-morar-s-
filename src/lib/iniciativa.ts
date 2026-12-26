@@ -209,10 +209,25 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
     return x ? { intents: [{ kind: "fontes", fontes: [{ nome: e.nome, dias: [], fixo: false, de: x[0], ate: x[1] }] }] } : null;
   }
   if (e.entrada && !e.fixo && /^(?:(?:ainda )?nao(?: caiu| recebi| veio| entrou)?(?: ainda)?|ainda nao(?: caiu)?|nada ainda|nao caiu nada|atrasou|vai atrasar|so amanha|amanha)$/.test(f)) return { reply: `Tudo bem. Quando cair, é só me dizer quanto foi.` };
-  const m = f.match(/^(?:(?:sim|ja|foi|foram|eram|era|caiu|cairam|veio|vieram|entrou|deu|ficou|custou|paguei|gastei|recebi|uns|umas|mais ou menos|por|em|r\$|,)\s*)*(\d[\d.,]*(?:\s?mil|\s?k)?)(?: reais| conto| contos| pila| pau)?(?: hoje| agora)?$/);
+  // "60 no cartão", "38 em 2x": o valor e como pagou; o nome é o que ela já tinha dito (sumia, e ficava "Gasto")
+  const comMeio = !e.entrada && !e.fixo ? f.match(/^(?:(?:ah|olha|foi|foram|deu|ficou|custou|paguei|gastei|uns|r\$|,)\s*)*(\d[\d.,]*(?: reais)? (?:(?:n[oa]|em|com|de|pel[oa]) )?(?:cartao|credito|debito|pix|dinheiro|vr|va|vale(?: refeicao| alimentacao)?|\d{1,2} ?(?:x|vezes))(?: (?:n[oa]|d[oae]|em) [a-z0-9 ]{1,20})?)$/)?.[1] : null;
+  const lido = comMeio ? parseMessage(`${e.nome} ${comMeio}`, hoje) : [];
+  if (lido.length === 1 && lido[0].kind === "gasto") return { intents: [{ ...lido[0], descricao: e.nome }] };
+  const m = f.match(/^(?:(?:ah|olha|hum|sim|ja|foi|foram|eram|era|caiu|cairam|veio|vieram|entrou|deu|ficou|custou|paguei|gastei|recebi|uns|umas|mais ou menos|por|em|r\$|,)\s*)*(\d[\d.,]*(?:\s?mil|\s?k)?)(?: reais| conto| contos| pila| pau)?(?: hoje| agora)?$/);
   const v = m ? parseValor(m[1].replace(/[.,]$/, "")) : null;
   if (!v || v <= 0) return null;
   return { intents: [e.fixo ? { kind: "ganhoFixo", descricao: e.nome, valor: v, dia: e.fixo.dia } : e.entrada ? { kind: "recebimento", de: e.nome, valor: v } : { kind: "gasto", valor: v, descricao: e.nome, data: hoje, noCartao: false }] };
+}
+
+/**
+ * "ah foi 32 e teve padaria 8", depois de "gastei no açougue" e "Quanto foi?": o valor da pergunta e mais um gasto. Só a
+ * leitura do próprio app usa: quem conversa entende sem isto.
+ */
+export function respostaComMais(texto: string, d: Pick<Doc, "conversa"> & Partial<Doc>, hoje: string, agora: Date): Intent[] | null {
+  const m = texto.replace(/\s+/g, " ").trim().match(/^((?:(?:ah|olha|hum|foi|deu|ficou|custou|paguei|gastei|uns),? )*(?:r\$ ?)?\d[\d.,]*(?: reais)?)\s*(?:,| e | mais )\s*(?:(?:e|mais|tamb[eé]m|teve|ainda|foi|o|a|um|uma)\s+)*([^\d,;]{3,40} (?:r\$ ?)?\d[\d.,]*(?: reais)?)[.!]*$/i);
+  if (!m || d.esperando?.entrada) return null;
+  const um = respostaDoEsperado(m[1], d, hoje, agora), outro = parseMessage(m[2], hoje);
+  return um && "intents" in um && um.intents.length === 1 && um.intents[0].kind === "gasto" && outro.length === 1 && outro[0].kind === "gasto" && outro[0].descricao !== "Gasto" ? [...um.intents, ...outro] : null;
 }
 
 /** "geralmente entre 500 e 1200", "uns 800", "de 1 a 3 mil": de quanto a quanto. Null: fala de outra coisa. */

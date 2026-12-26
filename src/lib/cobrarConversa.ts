@@ -3,7 +3,7 @@
 // WhatsApp vem numa mensagem à parte, pronta para encaminhar.
 import { mostrarPixNaCasa, verCasa } from "./casa";
 import type { CartaoCobranca } from "./cartaoConversa";
-import { chaveEscondida, codigoParaReceber, lerChavePix, linkWhatsApp, pedidoDeChavePix, pedidoDeCobranca, valorDaCobranca, textoDaCobranca } from "./cobrar";
+import { chaveEscondida, codigoParaReceber, lerChavePix, linkWhatsApp, pedidoDeChavePix, motivoDaCobranca, pedidoDeCobranca, valorDaCobranca, textoDaCobranca } from "./cobrar";
 import { monthKeyOf } from "./dates";
 import { acharEmprestimo, emAberto } from "./emprestimos";
 import { money } from "./money";
@@ -51,18 +51,20 @@ export async function responderCobranca(texto: string, hoje: string): Promise<Re
   // sem anotar nada. Se ele já está em quem deve, vale o que está anotado, a não ser que ela peça outro valor
   const valor = valorDaCobranca(texto);
   if (e) return montar(e.pessoa, valor > 0 && !/\bme deve/.test(fold(texto)) ? valor : emAberto(e), "emprestimo", pix, semChave);
-  if (valor > 0) {
+  const nomeDito = () => {
     const i = fold(texto).length === texto.length ? fold(texto).lastIndexOf(quem, fold(texto).includes("me deve") ? fold(texto).indexOf("me deve") : undefined) : -1;
-    const nome = (i >= 0 ? texto.slice(i, i + quem.length) : quem).replace(/(^|\s)\p{Ll}/gu, (l) => l.toUpperCase());
-    return montar(nome, valor, "emprestimo", pix, semChave);
-  }
+    return (i >= 0 ? texto.slice(i, i + quem.length) : quem).replace(/(^|\s)\p{Ll}/gu, (l) => l.toUpperCase());
+  };
+  if (valor > 0) return montar(nomeDito(), valor, "emprestimo", pix, semChave, motivoDaCobranca(texto));
   if (casa && ehCasa) return { reply: casa.deve ? `Nas contas da casa quem tem a receber é ${nomeOutro || "a outra pessoa"}: você deve ${money(casa.deve.valor)}.` : "As contas da casa estão acertadas: ninguém deve nada." };
-  return { reply: `Não achei *${quem}* em quem te deve. Para anotar, mande *emprestei 100 pro ${quem}*.` };
+  // "cobra o João" e depois "50": é o valor da cobrança (virava um gasto de 50)
+  await mutate((x) => { x.esperando = { nome: quem, entrada: false, em: new Date().toISOString(), frase: `cobra {v} do ${nomeDito()}` }; });
+  return { reply: `Não achei *${quem}* em quem te deve. Para anotar, mande *emprestei 100 pro ${quem}*. Se é só para escrever a cobrança, me diga o valor.` };
 }
 
-function montar(para: string, valor: number, motivo: "casa" | "emprestimo", pix: ReturnType<typeof lerChavePix>, semChave: string): RespostaCobranca {
+function montar(para: string, valor: number, motivo: "casa" | "emprestimo", pix: ReturnType<typeof lerChavePix>, semChave: string, de: string | null = null): RespostaCobranca {
   const codigo = pix ? codigoParaReceber(pix, valor, motivo === "casa" ? "Contas da casa" : null) : null;
-  const texto = textoDaCobranca({ para, valor, motivo, codigo });
+  const texto = textoDaCobranca({ para, valor, motivo, codigo, de });
   const quem = para || "a outra pessoa";
   return {
     reply: `Cobrança pronta: ${money(valor)}${motivo === "casa" ? " das contas da casa" : ""} para ${quem}.${semChave}`,
