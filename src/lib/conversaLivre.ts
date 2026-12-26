@@ -365,7 +365,7 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   };
 }
 
-const emReais = (v: number) => (Number.isInteger(v) ? v.toLocaleString("pt-BR") : v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+export const emReais = (v: number) => (Number.isInteger(v) ? v.toLocaleString("pt-BR") : v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 /**
  * Tem um valor na frase, mas não dá para ter certeza se saiu ou entrou ("meu pai deposita 400 pra mim", "deixei 80 lá"): uma
  * pergunta curta com aquele valor, e a resposta é um toque. Mais de um valor: pede um de cada vez.

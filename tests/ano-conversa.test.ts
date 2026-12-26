@@ -15,7 +15,7 @@ for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "K
   "WHATSAPP_TOKEN", "WHATSAPP_APP_SECRET", "WHATSAPP_PHONE_NUMBER_ID", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY", "NEXT_PUBLIC_VAPID_PUBLIC_KEY"]) delete process.env[k];
 process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
 process.env.WHATSAPP_VIDEO_BOAS_VINDAS = "nenhum";
-process.env.ESPERA_DOS_ARQUIVOS = "500";
+process.env.ESPERA_DOS_ARQUIVOS = "1500";
 mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-23T18:00:00Z") });
 
 const { azul, verde } = anoInventado(7);

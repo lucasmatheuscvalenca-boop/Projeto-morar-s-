@@ -159,6 +159,24 @@ export function lerMudancaDeRenda(texto: string, guardados: string[]): MudancaDe
   return { nome, de: Math.min(a, b ?? a), ate: Math.max(a, b ?? a) };
 }
 
+/**
+ * "a comissão caiu, 1.150", "o reembolso já entrou: 380", "a comissão caiu hoje": o dinheiro chegou. "Caiu para 900" e
+ * "caiu 20%" são outra coisa (diminuiu) e ficam com lerMudancaDeRenda. Sem o valor, `valor` vem nulo.
+ */
+export function lerChegouNaConta(texto: string, guardados: string[]): { nome: string; valor: number | null; ontem?: true; dia?: number; diminuiu?: true } | null {
+  const f = fold(texto ?? "").replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+  if (f.length > 90 || /[?\n%]/.test(f) || !guardados.length) return null;
+  const QUANDO = String.raw`(?: (?:ja|hoje|ontem|agora|aqui|finalmente|enfim|certinho|tudo|na (?:minha )?conta|(?:n?esse|n?este) mes|(?:no )?dia \d{1,2}))*`;
+  const m = f.match(new RegExp(String.raw`^(?:(?:o|a|os|as|meu|minha|meus|minhas|oi|olha|opa|ja),? )*([a-z][a-z -]{2,38}?)(?: (?:ja|finalmente|enfim))?,? (caiu|cairam|entrou|entraram|veio|vieram|chegou|chegaram|pingou)${QUANDO}(?:[,:.;]? ?(?:e )?(?:foi|foram|deu|deram|veio|uns|umas|de|so)?)? ?(?:(?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)( ?mil| ?k)?(?: reais)?${QUANDO})?$`));
+  if (!m || /\b(?:nao|ainda|nem|nunca|quase|se|quando|acho|talvez|quanto|que)\b/.test(m[1])) return null;
+  const nome = nomeGuardado(m[1], guardados), valor = m[3] ? valorDe(m[3], m[4]) : null;
+  if (!nome || (m[3] && (!valor || valor < 1))) return null;
+  // "a comissão caiu 200", sem vírgula nem "hoje": tanto pode ter chegado quanto diminuído
+  const duvida = valor != null && new RegExp(String.raw`caiu (?:uns |umas |so )?(?:r\$ ?)?\d[\d.,]*(?: ?mil| ?k)?(?: reais)?$`).test(f);
+  const dia = Number(f.match(/\bdia (\d{1,2})\b/)?.[1] ?? 0);
+  return { nome, valor, ...(dia ? { dia } : {}), ...(/\bontem\b/.test(f) ? { ontem: true as const } : {}), ...(duvida ? { diminuiu: true as const } : {}) };
+}
+
 export const acharFonte = <T extends { nome: string; tambem?: string[] }>(fontes: T[] | undefined, nome: string): T | undefined => (fontes ?? []).find((f) => ehDaFonte(nome, f));
 
 // ───────── a frase ─────────

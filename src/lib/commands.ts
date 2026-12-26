@@ -38,13 +38,14 @@ import { conferirSaldo } from "./saldo";
 import { exemploDeReceber, perfilDe } from "./perfil";
 import { nomeBeneficio, nomeCurto } from "./beneficio";
 import { PEDE_VR_SEPARADO, separarVr } from "./vr";
-import { acharFonte, ehDaFonte, fixoEmDias, fraseDasPartes, lerMudancaDeRenda, lerPartes, nomeGuardado, mesmaFonte, fontesNoExtrato, fontesParaLeitura, juntarFontes, lerFontesInteiro, lerNaoVem, lerQuemPagaAFonte, linhasDasFontes, NOMES_DE_FONTE, nomePelaFonte, preverFonte, proximaQueda, quedasDoMes, type FonteDita, type PartesDoSalario, type QuedaPrevista } from "./fontes";
+import { numerosFalados } from "./falado";
+import { acharFonte, ehDaFonte, fixoEmDias, fraseDasPartes, lerChegouNaConta, lerMudancaDeRenda, lerPartes, nomeGuardado, mesmaFonte, fontesNoExtrato, fontesParaLeitura, juntarFontes, lerFontesInteiro, lerNaoVem, lerQuemPagaAFonte, linhasDasFontes, NOMES_DE_FONTE, nomePelaFonte, preverFonte, proximaQueda, quedasDoMes, type FonteDita, type PartesDoSalario, type QuedaPrevista } from "./fontes";
 import { esquecer, juntarSobre, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
 import { continuaCompra, porMesDito } from "./coordenadorPedido";
-import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro } from "./anotacaoClara";
+import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira } from "./continuacao";
-import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei } from "./conversaLivre";
+import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
 import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaDoEsperado, type Esperando } from "./iniciativa";
 import { conversaRecente, quadroDaPessoa, valorInventado } from "./quadro";
@@ -2517,7 +2518,7 @@ export function runText(text: string, opts: RunOpts = { source: "app" }): Promis
   // uma mensagem pede o mesmo documento várias vezes: as leituras repetidas valem uma só
   // "meu banqueiro, padaria 14": o chamado sai antes de ler (na conversa fica como a pessoa escreveu)
   const digitada = !opts.anexo && !opts.extratoArquivo && !opts.intents && !opts.aproximacao;
-  const pedido = digitada ? semChamar(text) : text;
+  const pedido = digitada ? numerosFalados(semChamar(text)) : text;
   return juntarLeituras(() => runTextJunto(semEnchimento(pedido), pedido === text ? opts : { ...opts, rotulo: opts.rotulo ?? text }));
 }
 
@@ -2697,6 +2698,21 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     if (partes) return salarioEmPartes(partes, antes, today, direto);
     // "o reembolso agora é 500", "meu benefício mudou pro dia 10": muda o que ela já contou
     const doMes = antes.incomes.filter((i) => i.month === monthKeyOf(today) && fixoDeTodoMes(i));
+    // "a comissão caiu, 1.150": chegou na conta. É recebimento, não um jeito novo de receber
+    const chegou = lerChegouNaConta(text, [...(antes.fontes ?? []).map((x) => x.nome), ...doMes.map((i) => i.descricao)]);
+    if (chegou && (chegou.dia ?? 0) <= Number(today.slice(8))) {
+      const dela = acharFonte(antes.fontes, chegou.nome), fixo = dela ? null : doMes.find((i) => i.descricao === chegou.nome);
+      const costuma = fixo ? fixo.ganhoManual ?? fixo.valorSistema ?? 0 : dela?.de ?? (dela ? preverFonte(dela, antes, today)?.menor : 0) ?? 0;
+      const recebi = chegou.valor == null ? "" : `recebi ${emReais(chegou.valor)} de ${chegou.nome.toLowerCase()}`;
+      const data = chegou.dia ? `${today.slice(0, 8)}${String(chegou.dia).padStart(2, "0")}` : chegou.ontem ? addDays(today, -1) : null;
+      const pouco = chegou.valor != null && costuma > 0 && chegou.valor < costuma * 0.5;
+      if (chegou.valor == null && dela) return direto("Que bom! Quanto foi? Pode mandar só o valor.", (d) => { d.esperando = { nome: dela.nome, entrada: true, em: new Date().toISOString() }; });
+      if (chegou.valor != null && chegou.diminuiu && pouco && dela) {
+        const botoes = [{ texto: recebi, titulo: "Caiu na conta" }, { texto: `${chegou.nome.toLowerCase()} diminuiu ${emReais(chegou.valor)}`, titulo: "Diminuiu" }];
+        return { ...(await direto(`${money(chegou.valor)} de *${chegou.nome.toLowerCase()}*: foi o que caiu na conta, ou diminuiu isso?`, undefined, { botoes })), botoes };
+      }
+      if (chegou.valor != null && !(chegou.diminuiu && pouco)) return runTextJunto(text, { ...opts, intents: [{ kind: "recebimento", valor: chegou.valor, de: chegou.nome, data }] as Intent[], rotulo: opts.rotulo ?? text });
+    }
     const mudou = lerMudancaDeRenda(text, [...(antes.fontes ?? []).map((x) => x.nome), ...doMes.map((i) => i.descricao)]);
     if (mudou) {
       const dela = acharFonte(antes.fontes, mudou.nome);
@@ -3433,7 +3449,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     intents = !fontesLidas || fontesLidas.completo ? dasFontes ?? proprio
       : proprio.length === quantos && proprio.every((i) => i.kind === "ganhoFixo") ? proprio : [{ kind: "desconhecido", texto: text }];
     // "meu sapato é 38" e "vendi 12 mil, minha comissão é 5%": o número não é o que entrou nem o que saiu
-    if (!dasFontes && !esperado && !opts.anexo && intents.length && (((text.match(/\bdia \d/gi) ?? []).length > 1 && intents.length === 1 && intents[0].kind === "gasto") || (podeNaoSerDinheiro(text) && intents.every((i) => ["corrigir", "gasto", "contaFixa", "pagar"].includes(i.kind))) || (/%|\bpor cento\b/.test(text) && intents.some((i) => i.kind === "contrato" || i.kind === "recebimento")) || (intents.every((i) => i.kind === "ajuda" || i.kind === "consulta") && /\b(?:nao aguento|cansei|odeio)\b/.test(fold(text))))) intents = [{ kind: "desconhecido", texto: text }];
+    if (!dasFontes && !esperado && !opts.anexo && intents.length && (((text.match(/\bdia \d/gi) ?? []).length > 1 && intents.length === 1 && intents[0].kind === "gasto") || (intents.length === 1 && intents[0].kind === "pagar" && intents[0].valor == null && valoresDaFrase(text).length > 0) || (podeNaoSerDinheiro(text) && intents.every((i) => ["corrigir", "gasto", "contaFixa", "pagar"].includes(i.kind))) || (/%|\bpor cento\b/.test(text) && intents.some((i) => i.kind === "contrato" || i.kind === "recebimento")) || (intents.every((i) => i.kind === "ajuda" || i.kind === "consulta") && /\b(?:nao aguento|cansei|odeio)\b/.test(fold(text))))) intents = [{ kind: "desconhecido", texto: text }];
     // e uma pergunta não vira anotação
     if (aviso || (!dasFontes && !esperado && (ehPergunta(text) || contaUmaSituacao(text)) && intents.some((i) => ["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo", "contrato", "emprestimo", "guardar"].includes(i.kind)))) intents = [{ kind: "desconhecido", texto: text }];
     // só anota o que está claro: "meu pai deposita 400 pra mim" não é um gasto, "almoço 28 janta 35" são dois
