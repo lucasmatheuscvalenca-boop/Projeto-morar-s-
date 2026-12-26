@@ -131,7 +131,9 @@ export function fraseCompletada(texto: string, e: Esperando | undefined, convers
   }
   const m = f.match(/^(?:(?:o|a|total|salario|inteiro|tudo|somando|junto|da|dao|e|eh|sao|deu|uns|umas|recebo|ganho|mais ou menos|de|r\$|,)\s*)*(\d[\d.,]*)(\s?(?:mil|k)\b)?(?: reais| conto| contos)?(?: (?:no|ao|de|em) (?:total|todo|tudo|mes)| por mes| tudo| somando(?: tudo)?)*$/);
   const v = m ? parseValor(m[1].replace(/[.,]$/, "")) : null;
-  return v && v >= 10 ? e.frase.replace("{v}", String(m![2] ? v * 1000 : v).replace(".", ",")) : null;
+  // "2 mil": só depois de multiplicar dá para saber se é pouco
+  const total = v ? (m![2] ? v * 1000 : v) : 0;
+  return total >= 10 ? e.frase.replace("{v}", String(total).replace(".", ",")) : null;
 }
 /** A resposta de "quanto custa o ps5?" ("3.500", "uns 3 mil", "3500 em 10x"), virada na pergunta inteira. */
 export function precoDaCompra(texto: string, e: Esperando | undefined, conversa: { at: string }[], agora: Date): string | null {

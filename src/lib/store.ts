@@ -40,7 +40,7 @@ export type UndoOp =
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
   | { op: "setMetaGuardar"; value: number; desde?: string }
-  | { op: "setFontes"; value: import("./fontes").FonteRenda[]; sobre?: string[] }
+  | { op: "setFontes"; value: import("./fontes").FonteRenda[]; sobre?: string[]; guardadoBase?: number | null }
   | { op: "setRetornos"; value: import("./iniciativa").Retorno[] };
 
 export interface ActionLog {

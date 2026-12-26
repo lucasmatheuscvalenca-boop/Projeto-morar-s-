@@ -10,7 +10,7 @@ import {
 } from "./coordenador";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
 import { possoComprar } from "./possoComprar";
-import { continuaCompra, lerPedidoCoordenador, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
+import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, parseISO } from "./dates";
 import { apertoDoMes, projecaoSaldo } from "./projecao";
 import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
@@ -19,7 +19,7 @@ import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc } from "./store";
-import { guardadoContado } from "./sobreMim";
+import { guardadoDaPessoa } from "./sobreMim";
 import { fold } from "./text";
 
 export interface RespostaCoordenador {
@@ -86,8 +86,8 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     rendaAtual: meses[0]?.renda ?? 0,
     diasAteFim: cur ? diasAteFim(cur, hoje) : 30,
     caixa: cur ? caixaDeHoje(c, cur, d, hoje) : null,
-    guardado: r2(Math.max(0, c.overview.totalGuardado, guardadoContado(d))),
-    ...(guardadoContado(d) > c.overview.totalGuardado + 0.004 ? { guardadoContado: true as const } : {}),
+    guardado: guardadoDaPessoa(d, r2(c.overview.totalGuardado)),
+    ...(guardadoDaPessoa(d, r2(c.overview.totalGuardado)) > c.overview.totalGuardado + 0.004 ? { guardadoDeOnde: c.overview.totalGuardado > 0.004 ? "com o que você me contou" : "você me contou" } : {}),
     custoMes: r2(Math.max(0, c.overview.mediaContas)),
     mesesReserva: d.settings.mesesReserva || 6,
     metas: d.metas.map((m) => ({ nome: m.nome, alvo: m.alvo, atual: m.atual, prazo: m.prazo })),
@@ -248,6 +248,8 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const limite = cat ? doc.limites?.[cat] : undefined;
       const cur = c.overview.atual;
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
+      // "dá pra comprar um fogão de 700 com a reserva?": o que ela já guardou entra na conta
+      if (!pedido.jaTem && !pedido.mensal && ctx.guardado > 0.004 && COM_A_RESERVA.test(texto)) pedido.jaTem = ctx.guardado;
       const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
         return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");

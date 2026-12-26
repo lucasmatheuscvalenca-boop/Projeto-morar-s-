@@ -94,6 +94,8 @@ export function numerosFalados(texto: string): string {
         : true;
       if (serve) { out += texto.slice(fim, ini) + r.texto; fim = ate; }
       k += r.palavras;
+      // "às duas e cinquenta": o que vem depois da hora são os minutos, e não um valor
+      if (!serve && r.valor <= 24 && /\b(?:as|das|ate as)$/.test(naFrase)) while (k < partes.length && (partes[k].w === "e" || DEZENAS[partes[k].w] || DEZ[partes[k].w] || UNI[partes[k].w])) k++;
     }
   }
   out += texto.slice(fim);

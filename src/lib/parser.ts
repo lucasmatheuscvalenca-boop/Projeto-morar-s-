@@ -455,6 +455,8 @@ export function numerosPorExtenso(t: string): string {
   let out = "";
   let fim = 0;
   for (const m of fold(t).matchAll(EXTENSO)) {
+    // "3 mil reais": o número já veio em algarismo, e o "mil" é dele
+    if (/\d ?$/.test(t.slice(0, m.index)) && /^mil\b/.test(m[0])) continue;
     const c = m[2] ? conta(m[2]) : 0;
     out += `${t.slice(fim, m.index)}${conta(m[1])}${c > 0 && c < 100 ? `,${String(c).padStart(2, "0")}` : ""} reais`;
     fim = m.index + m[0].length;
@@ -1167,6 +1169,8 @@ function lerExplicar(f: string): Intent | null {
     return { kind: "explicar", tema: null };
   // "como eu pago a fatura?": quer saber como faz, não disse que pagou
   if (/^como (?:e que )?(?:eu )?(?:pago|pagar) (?:(?:a |o |minha |meu )?(?:fatura|cartao)(?: d[eo] (?:cartao|credito))?|isso)$/.test(t)) return { kind: "explicar", tema: t.replace(/^como (?:e que )?/, "") };
+  // "como faço pra fechar dezembro no positivo?" quer dinheiro sobrando, e não o "fecha o mês" (que zera o livre)
+  if (/\bno (?:azul|positivo|verde|lucro)\b/.test(t)) return null;
   const m = t.match(/^(?:o que (?:e|eh|significa|quer dizer)|como (?:e que )?funciona|como (?:eu )?(?:faco|ligo|uso|coloco|vejo|mudo|cadastro|conecto|desligo|confiro|apago|corrijo|somo)|pra que serve|para que serve|me explica|explica)\s+(?:o |a |os |as |um |uma |esse |essa |isso de )?(.{2,60})$/);
   return m ? { kind: "explicar", tema: m[1] } : null;
 }
@@ -1445,6 +1449,8 @@ function lerGastoPrevisto(f: string, raw: string, today: string): Intent[] | nul
 function lerVontade(f: string, raw: string, today: string): Intent | null {
   const t = f.trim().replace(/[!.?\s]+$/, "");
   if (/\n/.test(t) || /\b(gastei|paguei|comprei|torrei|recebi|guardei|ontem|anteontem|todo|toda)\b/.test(t)) return null;
+  // "meu celular custa 1.200": o que já é dela não é vontade de comprar
+  if (/^(?:o |a |os |as )?(?:meus?|minhas?) /.test(t)) return null;
   const COISA = "(.{2,40}?)";
   const m =
     t.match(new RegExp(`^(?:eu )?(?:queria|gostaria de|to querendo|tou querendo|estou querendo|to pensando em|estou pensando em|pensei em)\\s+(?:muito )?(?:comprar |ter |pegar )?${COISA}\\s+(?:de|por|que custa|que e|a)\\s+${VAL}(.*)$`)) ??
@@ -1487,7 +1493,9 @@ function lerCorrecaoValor(f: string, raw: string, today: string): Intent | null 
     t.match(new RegExp(`^(?:muda|mude|troca|troque|corrige|corrija|altera|altere|ajusta|passa|bota|coloca)\\s+(?:o valor |isso )?(?:pra|para|por)\\s+${VAL}$`));
   if (m) return corrige(m[1]);
   // com o nome: "o uber foi 32", "não, o uber era 32"
-  m = t.match(new RegExp(`^(${COMECO_CORRECAO}*)(?:o |a |os |as )?([a-z][^\\d]{1,30}?)\\s+(e|foi|foram|era|eram)\\s+${VAL}( na verdade)?$`));
+  m = t.match(new RegExp(`^(${COMECO_CORRECAO}*)(?:o |a |os |as )?([a-z][^\\d]{1,30}?)\\s+(e|foi|foram|era|eram)\\s+${VAL}( na verdade)?$`))
+    // "ops, o lanche custou 26": com o "ops", o preço é o certo do que já está anotado
+    ?? t.match(new RegExp(`^(${COMECO_CORRECAO}+)(?:o |a |os |as )?([a-z][^\\d]{1,30}?)\\s+(custou|custaram|deu|saiu|ficou)\\s+(?:por |em )?${VAL}( na verdade)?$`));
   if (!m || /^(?:o que|que|quanto|qual|nao|isso|hoje|ontem|so)\b|\b(?:saldo|salario|limite|teto|meta|fatura|cartao|guardado|conta|contas|banco)\b/.test(m[2])) return null;
   // "mercado e 45" é só o "e"; "uber é 45" é a correção
   if (m[3] === "e" && !/(^|\s)[éÉ]\s/.test(raw)) return null;

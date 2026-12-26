@@ -121,3 +121,15 @@ test("o que o app sabe fica guardado e sai quando a pessoa pede", async () => {
   const { d } = await conversa(["esquece que eu trabalho com vendas"], (x) => { x.sobre = ["trabalha com vendas"]; });
   assert.deepEqual(d.sobre ?? [], []);
 });
+
+test("o guardado contado soma o que ela guarda depois, desconta o que tira e não conta duas vezes", async () => {
+  const { r } = await conversa(["tenho 800 guardado", "guardei 200", "quanto tenho de reserva?", "tirei 300 da reserva", "quanto tenho de reserva?", "desfazer", "quanto tenho de reserva?"]);
+  assert.match(r[2], /Guardado: \*R\$ 1\.000,00/);
+  assert.match(r[3], /R\$ 300,00.*Restam R\$ 700,00/);
+  assert.match(r[4], /Guardado: \*R\$ 700,00/);
+  assert.match(r[6], /Guardado: \*R\$ 1\.000,00/);
+  const { r: b } = await conversa(["tenho 800 guardado", "guardei 800", "quanto tenho de reserva?"]);
+  assert.match(b[2], /Guardado: \*R\$ 800,00/);
+  const { r: c } = await conversa(["tenho 800 guardado", "tirei 300 da reserva", "quanto tenho de reserva?"]);
+  assert.match(c[2], /Guardado: \*R\$ 500,00/);
+});

@@ -470,6 +470,8 @@ function lerAsFontes(texto: string): Leitura | null {
   let mistura = false;
   let perdida = false;
   const faltou: string[] = [];
+  /** as que vieram por semana ou por quinzena: o que ficou anotado é o do mês */
+  const porVez = new Set<string>();
   for (const p of marca.split("|").map((x) => x.trim()).filter(Boolean)) {
     // "mas em dezembro cai dia 18", "em julho não tem": exceção, que não cabe no cadastro
     if (/\bnao (?:tem|cai|vem|recebo|entra)\b/.test(p) || (/^(?:so )?em /.test(p) && mesesDe(p).length && diasDe(p).length && out.some((x) => x.dias.length))) { sobrou = true; continue; }
@@ -545,10 +547,13 @@ function lerAsFontes(texto: string): Leitura | null {
     if (!JEITO_DE_RECEBER.test(p) && !out.length && !varia && !dias.length && !meses.length && !vs.length && !VARIA.test(tudo)) continue;
     const ja = out.find((x) => x.nome === nome);
     const fixoPeloNome = FIXO_PELO_NOME.test(nome) || nome === quem;
+    // "tiro uns 600 por semana, e tenho pensão": o do mês é 4 vezes a semana (ou 2 vezes a quinzena)
+    const vezes = vs.length && !dias.length && semana == null && !meses.length && !/\bcada\b(?! (?:semana|quinzena))/.test(p) && !QUANTAS.test(p) ? (/\b(?:por|toda|cada|na|a) semana\b/.test(p) ? 4 : /\b(?:por|toda|cada|na|a) quinzena\b/.test(p) ? 2 : 1) : 1;
+    if (vezes > 1) { vs.forEach((v, i) => { vs[i] = r2(v * vezes); }); porVez.add(nome); }
     const nova: FonteDita = {
       nome, dias, ...(semNome ? { semNome: true as const } : {}), ...(semana != null ? { semana } : {}), ...(meses.length || TODO_MES.test(p) ? { meses } : {}),
       ...(vs.length ? { de: Math.min(...vs), ate: Math.max(...vs) } : {}),
-      fixo: !varia && !meses.length && (vs.length === 1 || (!vs.length && fixoPeloNome)) && semana == null && (fixoPeloNome || !out.length || /\bfix[oa]\b/.test(p)) && dias.length <= 1,
+      fixo: vezes === 1 && !varia && !meses.length && (vs.length === 1 || (!vs.length && fixoPeloNome)) && semana == null && (fixoPeloNome || !out.length || /\bfix[oa]\b/.test(p)) && dias.length <= 1,
     };
     if (ja) {
       // o mesmo nome com outro dia ou outro valor: são dois dinheiros, e aqui só cabe um
@@ -569,7 +574,7 @@ function lerAsFontes(texto: string): Leitura | null {
   if (!HABITO.test(tudo) && !VARIA.test(tudo) && !boas.some((f) => f.meses?.length)) return null;
   // a prova: todo valor e todo dia da frase estão em alguma fonte
   const valores = marca.split("|").flatMap((p) => valoresDe(p.trim())), dias = marca.split("|").flatMap((p) => diasDe(p));
-  const completo = !mistura && valores.every((v) => boas.some((f) => f.de === v || f.ate === v)) && dias.every((x) => boas.some((f) => f.dias.includes(x)));
+  const completo = !mistura && valores.every((v) => boas.some((f) => (porVez.has(f.nome) ? [1, 2, 4] : [1]).some((n) => f.de === r2(v * n) || f.ate === r2(v * n)))) && dias.every((x) => boas.some((f) => f.dias.includes(x)));
   const pedaco = faltou[0], i = pedaco ? fold(orig).indexOf(pedaco) : -1;
   return { fontes: boas.slice(0, 8), sobrou: sobrou || !completo, completo, ...(pedaco ? { faltou: i >= 0 && fold(orig).length === orig.length ? orig.slice(i, i + pedaco.length) : pedaco } : {}) };
 }

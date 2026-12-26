@@ -91,7 +91,7 @@ export function ehPergunta(texto: string): boolean {
 
 /** Pegou emprestado: entrou, mas tem de voltar. Não é gasto nem ganho. */
 /** "tá difícil fechar o mês", "não consegui fechar o mês", "quero fechar no azul": quer saber como está, e não encerrar o mês. */
-const FECHAR_NO_AZUL = /\bfechar (?:o |esse |este |mais um )?mes\b|\bfechar no (?:azul|positivo|verde)\b|\bterminar o mes\b/;
+const FECHAR_NO_AZUL = /\bfechar (?:o |esse |este |mais um )?mes\b|\b(?:fechar|terminar|ficar|sair|ir)\b.{0,20}\bno (?:azul|positivo|verde|lucro)\b|\bterminar o mes\b/;
 /** "queria viajar mas não tenho dinheiro", "queria pagar a luz e não deu". */
 const QUERIA_E_NAO_DA = /^(?:(?:oi|poxa|ai|eu)[ ,]+)*(?:queria|quero|gostaria|tava querendo)\b.{3,60}\b(?:mas|e|so que|porem)\b.{0,20}\b(?:nao (?:tenho|posso|deu|da|consigo|tinha|sobrou|sobra|consegui)|(?:to|tou|estou) sem|falta)\b/;
 /** "além do salário e das comissões eu tenho várias outras fontes de recebimento": contou que tem, e ainda não contou quais. */
@@ -113,8 +113,26 @@ const PERDEU_O_EMPREGO = /\b(?:fui demitid[oa]|me demitiram|me mandaram embora|f
 const BANCO_OU_CARTAO = /^(?:banco|cartao|nubank|itau|bradesco|santander|caixa|inter|loja|financeira|cheque|emprestimo|minha|meu|ele|ela|uma?|sua|seu)$/;
 /** "tenho aluguel de 1200 dia 10", "tenho que devolver 500 pro João dia 10": ainda não saiu do bolso. */
 const TENHO_DE_TODO_MES = /^(?:eu )?(?:(?:tenho|preciso) (?:que |de )?(?!gast)[a-z]|devo )[^?]*\bdia \d{1,2}\b/;
+/** Sem o cérebro, estas viravam o contrário do que a pessoa disse: aqui se pergunta. */
+const DA_RESERVA = /\b(?:gastei|paguei|comprei|usei)\b.*\b(?:(?:da|na|a) (?:minha )?(?:reserva|poupanca|caixinha)|do guardado|(?:que )?(?:tava|estava|tinha|eu tinha) guardad[oa])\b/;
+const VOLTOU_PRO_CARTAO = /\bvolt(?:ou|aram)\b.*\b(?:pro|para o|no) cartao\b/;
+const TROCOU_UMA_PELA_OUTRA = /^(?:eu )?troquei (?:o |a )?([a-z]{3,20}) (?:pel[oa]|por|para o|para a|pro|pra) ([a-z]{3,20})\b/;
+const VAI_GUARDAR = /^(?:eu )?(?:quero|queria|vou|pretendo|preciso|vou tentar|quero tentar) guardar\b/;
+const SO_PERGUNTANDO = [DA_RESERVA, VOLTOU_PRO_CARTAO, TROCOU_UMA_PELA_OUTRA, VAI_GUARDAR];
+/** Sem o cérebro: tirou da reserva, voltou para o cartão, trocou uma conta pela outra, vai guardar. O que fazer, em uma frase. */
+function soPerguntando(f: string, texto: string): RespostaLivre | null {
+  const um = valoresDaFrase(texto).filter((v) => v >= 1);
+  if (um.length !== 1) return null;
+  const v = emReais(um[0]), troca = f.match(TROCOU_UMA_PELA_OUTRA);
+  if (DA_RESERVA.test(f)) return { texto: `Esses ${money(um[0])} saíram do que você tinha guardado? Então são duas mensagens: *tirei ${v} da reserva* e depois *gastei ${v}* com o nome do gasto. Assim o livre do mês não muda.`, botoes: [{ texto: `tirei ${v} da reserva`, titulo: "Tirar da reserva" }] };
+  if (VOLTOU_PRO_CARTAO.test(f)) return { texto: `Que bom que voltou. Para sair da fatura, apague a compra: mande *apaga* e o nome dela. Se foi só uma parte, mande *estorno ${v}* e o nome.` };
+  if (troca) return { texto: `Para trocar uma pela outra, mande as duas: *cancela ${troca[1]}* e *${troca[2]} ${v} todo mês*.`, botoes: [{ texto: `cancela ${troca[1]}`, titulo: `Cancelar ${troca[1]}`.slice(0, 20) }, { texto: `${troca[2]} ${v} todo mês`, titulo: `Anotar ${troca[2]}`.slice(0, 20) }] };
+  if (VAI_GUARDAR.test(f)) return { texto: `Boa! Quando separar os ${money(um[0])}, me avise com *guardei ${v}*. Até lá, não mexo no seu livre.`, botoes: [{ texto: `guardei ${v}`, titulo: "Já guardei" }] };
+  return null;
+}
 export function contaUmaSituacao(texto: string): boolean {
   const f = fold(texto).replace(/\s+/g, " ").trim();
+  if (/\d/.test(f) && SO_PERGUNTANDO.some((re) => re.test(f))) return true;
   if (EMPRESTARAM.test(f) || SONHO_DE_GANHAR.test(f) || POR_CONTA.test(f) || ATRASOU.test(f) || PERDEU_O_EMPREGO.test(f) || soO13(f)) return true;
   if (!/\d/.test(f) || /^(?:(?:oi|eu|ja|hoje|ontem|agora)[ ,]+)*(?:gastei|paguei|comprei|recebi|ganhei|caiu|guardei|mandei|dei|fiz|deu)\b/.test(f)) return false;
     // "meu salário é 2800" e "minha internet é 99 dia 20" o leitor próprio sabe
@@ -369,6 +387,8 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     const nome = dito[0].toUpperCase() + dito.slice(1), dia = f.match(/\bdia (\d{1,2})\b/)?.[1];
     return { texto: `Entendi: você deve ${money(parseValor(devo[1]) ?? 0)} para ${nome}. Para eu separar esse dinheiro e te lembrar, mande ${dia ? "assim" : "com o dia"}: *vou pagar ${devo[1]} para ${nome} dia ${dia ?? 10}*.` };
   }
+  const certo = soPerguntando(f, texto);
+  if (certo) return certo;
   if (contaUmaSituacao(texto)) return { texto: "Quero guardar isso certo. É uma conta de todo mês ou um dinheiro que entra?\nMande um de cada vez, com o nome, o valor e o dia: *aluguel 650 dia 10* ou *recebo 600 dia 5*." };
   // quem quer falar com gente, cancelar ou saber do plano: o caminho é o Suporte, dentro do app
   if (FALAR_COM_GENTE.test(f))
@@ -444,7 +464,7 @@ export const emReais = (v: number) => (Number.isInteger(v) ? v.toLocaleString("p
 function deQuemE(f: string, texto: string): RespostaLivre | null {
   if (/\?/.test(f)) return null;
   // "saí do hospital 2", "cheguei no trabalho 8"
-  const hora = f.match(/^(?:(?:eu|ja|hoje|ontem|so) )*(?:sai|cheguei|voltei|entrei|acordei|levantei|dormi) [a-z ]{0,30}?(\d{1,2})[.!]*$/)?.[1];
+  const hora = / (?:pedi|comi|comprei|gastei|paguei|peguei|tomei|almocei|jantei|por|custou|deu|foi|de(?= \d)) /.test(f) ? null : f.match(/^(?:(?:eu|ja|hoje|ontem|so) )*(?:sai|cheguei|voltei|entrei|acordei|levantei|dormi) [a-z ]{0,30}?(\d{1,2})[.!]*$/)?.[1];
   if (hora) return { texto: `Esse ${hora} é a hora ou um valor? Se foi gasto, mande com o nome: *lanche ${hora}*.` };
   // "3 camisas de 60": 60 cada ou 60 tudo?
   const varias = f.match(/^(?:(?:comprei|gastei|peguei|levei|paguei|foram|eu|hoje|ontem) )*(\d{1,2}|duas|dois|tres|quatro|cinco) ([a-z]{3,}(?: [a-z]{3,})?) (?:de|a|por) (?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)(?: reais)?[.!]*$/);

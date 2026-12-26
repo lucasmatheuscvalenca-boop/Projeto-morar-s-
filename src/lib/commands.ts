@@ -42,11 +42,12 @@ import { numerosFalados } from "./falado";
 import { querEmprestimo } from "./outraHistoria";
 import { lerOutraHistoria, salarioDeNovo } from "./outraHistoriaConversa";
 import { acharFonte, ehDaFonte, fixoEmDias, fraseDasPartes, lerChegouNaConta, lerMudancaDeRenda, lerPartes, nomeGuardado, mesmaFonte, fontesNoExtrato, fontesParaLeitura, juntarFontes, lerFontesInteiro, lerNaoVem, lerQuemPagaAFonte, linhasDasFontes, NOMES_DE_FONTE, nomePelaFonte, preverFonte, proximaQueda, quedasDoMes, type FonteDita, type PartesDoSalario, type QuedaPrevista } from "./fontes";
-import { esquecer, guardadoContado, juntarSobre, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
+import { esquecer, guardadoContado, guardadoDaPessoa, juntarSobre, semGuardadoContado, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
 import { continuaCompra, porMesDito } from "./coordenadorPedido";
 import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from "./anotacaoClara";
 import { fraseInteira } from "./continuacao";
+import { contaContada, respostaDaContaDita } from "./contaContada";
 import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
 import { fraseCompletada, juntarRetorno, pedidoDeSilencio, precoDaCompra, respostaDoEsperado, type Esperando } from "./iniciativa";
@@ -368,6 +369,15 @@ export function hojeTexto(m: MonthView, today: string, aperto: Aperto | null = n
 function tirarDoGuardado(d: Doc, cur: MonthView, valor: number, destino: string | undefined): Step | string {
   const plano = destino ? bestMatch(destino, d.metas, (m) => m.nome) : null;
   const tem = r2(cur.guardadoAcumulado);
+  // o que ela contou que já tinha ("tenho 800 guardado") não passou pelos meses: sai de lá, sem mexer no livre
+  const fora = plano ? 0 : r2(guardadoDaPessoa(d, tem) - tem);
+  if (tem < 0.005 && fora > 0.004) {
+    const saiu = Math.min(valor, fora), fica = r2(fora - saiu);
+    const undo: UndoOp[] = [{ op: "setFontes", value: d.fontes ?? [], sobre: d.sobre ?? [], guardadoBase: d.settings.guardadoBase ?? null }];
+    d.sobre = [...semGuardadoContado(d.sobre), ...(fica > 0.004 ? [`tem ${money(fica)} guardados`] : [])];
+    d.settings.guardadoBase = tem;
+    return { line: `Tirei do que você tinha guardado: *${money(saiu)}*. ${fica > 0.004 ? `Restam ${money(fica)}` : "Não resta mais nada"}.${valor - saiu > 0.004 ? ` Aqui só havia ${money(fora)}.` : ""}\nSe esse dinheiro entrou na sua conta, mande *recebi ${String(saiu).replace(".", ",")} da poupança*. Se você já gastou, anote o gasto também.`, undo, month: cur.key };
+  }
   if (tem < 0.005) return `Não tenho nada guardado anotado aqui, então não tirei nada. Se esses ${money(valor)} entraram na sua conta, mande *recebi ${String(valor).replace(".", ",")} da poupança*.`;
   const tirou = Math.min(valor, tem);
   const undo = ops.setGuardado(d, cur.key, r2((cur.guardado ?? 0) - tirou));
@@ -375,9 +385,16 @@ function tirarDoGuardado(d: Doc, cur: MonthView, valor: number, destino: string 
     undo.push({ op: "setMetaAtual", id: plano.id, value: plano.atual });
     plano.atual = Math.max(0, r2(plano.atual - tirou));
   }
-  const resto = r2(valor - tirou);
-  const aMais = resto > 0.004 ? `\nAqui só havia ${money(tem)} guardados. Se os outros ${money(resto)} entraram na sua conta, mande *recebi ${String(resto).replace(".", ",")} da poupança*.` : "";
-  return { line: `Tirei do guardado: *${money(tirou)}*. Restam ${money(r2(tem - tirou))} guardados${plano ? ` (${money(plano.atual)} no plano ${plano.nome})` : ""}.${aMais}\nSe você gastou esse dinheiro, anote o gasto também.`, undo, month: cur.key };
+  // o que passa dos meses sai do que ela contou que já tinha
+  const deFora = r2(Math.min(valor - tirou, fora));
+  if (deFora > 0.004) {
+    undo.push({ op: "setFontes", value: d.fontes ?? [], sobre: d.sobre ?? [], guardadoBase: d.settings.guardadoBase ?? null });
+    const fica = r2(guardadoContado(d) - deFora);
+    d.sobre = [...semGuardadoContado(d.sobre), ...(fica > 0.004 ? [`tem ${money(fica)} guardados`] : [])];
+  }
+  const resto = r2(valor - tirou - deFora);
+  const aMais = resto > 0.004 ? `\nAqui só havia ${money(r2(tem + fora))} guardados. Se os outros ${money(resto)} entraram na sua conta, mande *recebi ${String(resto).replace(".", ",")} da poupança*.` : "";
+  return { line: `Tirei do guardado: *${money(r2(tirou + deFora))}*. Restam ${money(r2(tem + fora - tirou - deFora))} guardados${plano ? ` (${money(plano.atual)} no plano ${plano.nome})` : ""}.${aMais}\nSe você gastou esse dinheiro, anote o gasto também.`, undo, month: cur.key };
 }
 
 function caminhoTexto(c: Computed, m: MonthView, meta: number): string {
@@ -400,7 +417,10 @@ function guardadoTexto(d: Doc, c: Computed, m: MonthView): string {
       : m.metaGuardar === 0
       ? `*Guardado em ${mes}*: ${money(g)}. ${meta > 0 ? caminhoTexto(c, m, meta) : "Você não separa um valor todo mês. Se quiser: *quero guardar 10% por mês*."}`
       : `*Guardado em ${mes}*: ${money(g)} de ${money(m.guardadoPrevisto)} (${pct(m.guardadoPrevisto ? g / m.guardadoPrevisto : 0)})`,
-    `Guardado até agora, somando os meses: ${money(c.overview.totalGuardado)}`,
+    // o que ela contou que já tinha ("tenho 950 guardado") também é dela
+    guardadoContado(d) > 0.004
+      ? `Guardado até agora, com o que você me contou: ${money(guardadoDaPessoa(d, r2(c.overview.totalGuardado)))}`
+      : `Guardado até agora, somando os meses: ${money(c.overview.totalGuardado)}`,
   ];
   if (c.overview.metaReserva > 0) linhas.push(`Reserva de emergência: ${pct(c.overview.reservaPct ?? 0)} de ${money(c.overview.metaReserva)}`);
   const p = computePlano(datasetOf(d), c, d.metas);
@@ -1032,7 +1052,7 @@ function oQueSei(d: Doc, c: Computed, cur: MonthView, today: string, clt: boolea
     contas: movs.filter((m) => m.valor < 0),
     maior: maior && maior.total > 0.004 ? { categoria: maior.categoria, total: maior.total } : null,
     temDividas: Boolean(d.dividas?.length),
-    guardado: r2(Math.max(0, c.overview.totalGuardado, guardadoContado(d))),
+    guardado: guardadoDaPessoa(d, r2(c.overview.totalGuardado)),
     exemploDeReceber: exemploDeReceber(d.settings, clt),
   };
 }
@@ -1844,6 +1864,11 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (it.valor < 0) return tirarDoGuardado(d, cur, -it.valor, it.destino);
       const novo = r2((cur.guardado ?? 0) + it.valor);
       const undo = ops.setGuardado(d, cur.key, novo);
+      // "tenho 800 guardado" e depois "guardei 800" (o botão): é o mesmo dinheiro, não soma duas vezes
+      if (Math.abs(guardadoContado(d) - it.valor) < 0.005 && Math.abs(c.overview.totalGuardado - (d.settings.guardadoBase ?? 0)) < 0.005) {
+        undo.push({ op: "setFontes", value: d.fontes ?? [], sobre: d.sobre ?? [], guardadoBase: d.settings.guardadoBase ?? null });
+        d.sobre = semGuardadoContado(d.sobre);
+      }
       const plano = it.destino ? bestMatch(it.destino, d.metas, (m) => m.nome) : null;
       if (plano) {
         undo.push({ op: "setMetaAtual", id: plano.id, value: plano.atual });
@@ -2306,7 +2331,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       // "vendi um bolo por 80": para quem não tem comissão de contrato é dinheiro que entrou (antes não anotava nada)
       if (it.venda && (clt || d.settings.recebe === "variavel"))
         return execute({ kind: "recebimento", de: it.cliente === "Venda" ? "Venda" : `Venda: ${it.cliente}`, valor: it.valor, data: today }, d, c, cur, source, today, clt);
-      if (clt) return `Na sua conta não tem comissão de contrato: entram o salário, o VR e os extras. Se entrou algum dinheiro, escreva com o valor e de onde veio, por exemplo *recebi 300 de um freela*.\nRecebe comissão? Mude em *Ajustes → Regras do controle → Como você recebe* e coloque a sua porcentagem.`;
+      if (clt) return `Não anotei ainda: na sua conta não tem comissão de contrato. Esses ${money(it.valor)} você pagou ou recebeu?\nSe foi compra, mande *gastei ${emReais(it.valor)}* e com o quê. Se é conta de todo mês, mande o nome assim: *consórcio ${emReais(it.valor)} todo mês*. Se entrou para você, *recebi ${emReais(it.valor)}* e de onde veio.\nRecebe comissão? Mude em *Ajustes → Regras do controle → Como você recebe* e coloque a sua porcentagem.`;
       // a comissão das vendas de um mês cai no mês seguinte
       const mesRecebe = addMonths(cur.key, 1);
       ops.ensureMonth(d, mesRecebe);
@@ -2701,14 +2726,26 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     // "gastei um dinheirão hoje": gastou, e falta dizer quanto
     if (gastoSemValor(text) && /\b(?:mes|semana|ano)\b/.test(fold(text))) return runTextJunto(/\bsemana\b/.test(fold(text)) ? "quanto gastei essa semana?" : "quanto gastei esse mês?", { ...opts, rotulo: opts.rotulo ?? text });
     if (gastoSemValor(text)) return direto("Acontece. Quanto foi, mais ou menos, e com o quê? Pode mandar tudo numa mensagem só: *mercado 120, uber 35*.");
+    // "minha internet custa 120", "troquei de academia, agora é 110": a conta dela, e não uma compra nem um gasto de hoje
+    const daConta = contaContada(text);
+    if (daConta) {
+      const { c } = await getComputed(today);
+      const achada = bestMatch(daConta.nome, (c.overview.atual?.recorrentes ?? []).filter((r) => r.recurring.semana == null), (r) => r.recurring.conta);
+      const r = respostaDaContaDita(daConta, achada ? { nome: achada.recurring.conta, valor: achada.recurring.valor } : null);
+      if (r.leia) return runTextJunto(r.leia, { ...opts, rotulo: opts.rotulo ?? text });
+      const falta = r.sim ? { sim: r.sim } : r.frase ? { frase: r.frase } : null;
+      return { ...(await direto(r.responda!, falta ? (d) => { d.esperando = { nome: daConta.nome, entrada: false, em: new Date().toISOString(), ...falta }; } : undefined, r.botoes ? { botoes: r.botoes } : undefined)), ...(r.botoes ? { botoes: r.botoes } : {}) };
+    }
     // "tenho 900 guardado na poupança": ela já tinha, não sai do livre deste mês. Logo depois de um conselho, entra na conta da compra
     const jaTinha = guardadoDito(text);
     if (jaTinha && !(antes.ultimaCompra && Date.now() - Date.parse(antes.ultimaCompra.em) < 2 * 3600_000 && continuaCompra(text, antes.ultimaCompra))) {
       const fato = `tem ${money(jaTinha.valor)} guardados${jaTinha.onde ? ` (${jaTinha.onde})` : ""}`;
       const agora = `guardei ${String(jaTinha.valor).replace(".", ",")}`;
+      const noApp = r2((await getComputed(today)).c.overview.totalGuardado);
       return { ...(await direto(`Entendi: você já tem *${money(jaTinha.valor)}* guardados. Vou lembrar disso, e não mexi no livre do mês, porque não saiu dele.\nSe você guardou agora, com o dinheiro deste mês, mande *${agora}*.`, (d) => {
-        const undo: UndoOp[] = [{ op: "setFontes", value: d.fontes ?? [], sobre: d.sobre ?? [] }];
-        d.sobre = juntarSobre((d.sobre ?? []).filter((x) => !/^tem R\$.*guardad/i.test(x)), [fato]);
+        const undo: UndoOp[] = [{ op: "setFontes", value: d.fontes ?? [], sobre: d.sobre ?? [], guardadoBase: d.settings.guardadoBase ?? null }];
+        d.sobre = juntarSobre(semGuardadoContado(d.sobre), [fato]);
+        d.settings.guardadoBase = noApp;
         ops.log(d, opts.source, `Contou: ${fato}`, undo);
       }, { botoes: [{ texto: agora, titulo: "Guardei agora" }] })), botoes: [{ texto: agora, titulo: "Guardei agora" }] };
     }

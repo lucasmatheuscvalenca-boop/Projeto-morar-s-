@@ -550,6 +550,8 @@ export const ops = {
       case "setFontes":
         d.fontes = op.value;
         if (op.sobre) d.sobre = op.sobre;
+        if (op.guardadoBase === null) delete d.settings.guardadoBase;
+        else if (op.guardadoBase !== undefined) d.settings.guardadoBase = op.guardadoBase;
         return;
       case "setRetornos":
         d.retornos = op.value;

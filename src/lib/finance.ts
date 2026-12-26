@@ -161,6 +161,8 @@ export interface Settings {
   diaSaldoAnterior: number; // depois do dia 15 o que ficou a receber passa para o mês seguinte
   /** Dia em que o fixo cai na conta (o fixo de um mês cai no mês seguinte). */
   diaFixo?: number;
+  /** quanto o app já tinha guardado quando a pessoa contou o que tem ("tenho 800 guardado"): o que vier depois soma */
+  guardadoBase?: number;
   /** Dia em que as comissões caem na conta (as vendas de um mês caem no mês seguinte). */
   diaComissao?: number;
   /** Outros cartões além do principal, cada um com a sua fatura. */

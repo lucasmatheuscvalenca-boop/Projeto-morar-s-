@@ -80,6 +80,15 @@ export function guardadoContado(d: { sobre?: string[] }): number {
   const m = (d.sobre ?? []).map((x) => /^tem R\$\s*([\d.]+(?:,\d{1,2})?) guardad/i.exec(x.replace(/\u00a0/g, " "))).find(Boolean);
   return m ? Number(m[1].replace(/\./g, "").replace(",", ".")) || 0 : 0;
 }
+/** O que a pessoa tem guardado ao todo: o que ela contou, mais (ou menos) o que o app viu mudar depois disso. */
+export function guardadoDaPessoa(d: { sobre?: string[]; settings: { guardadoBase?: number } }, noApp: number): number {
+  const contado = guardadoContado(d);
+  if (!contado) return Math.max(0, noApp);
+  return Math.max(0, noApp, Math.round((contado + noApp - (d.settings.guardadoBase ?? noApp)) * 100) / 100);
+}
+const EH_GUARDADO = /^tem R\$.*guardad/i;
+/** Troca (ou tira, com zero) o que a pessoa contou que tem guardado. */
+export const semGuardadoContado = (sobre: string[] | undefined): string[] => (sobre ?? []).filter((x) => !EH_GUARDADO.test(x));
 type DocSobre = DadosDaRenda & { fontes?: FonteRenda[]; sobre?: string[]; retornos?: { data: string; pergunta: string }[]; settings: { diaFixo?: number | null } };
 
 export const COMO_CONTAR = "Me conte do seu jeito, por exemplo: *recebo 2.800 dia 5, comissão dia 20 que varia de 500 a 1.200 e reembolso de combustível dia 10*.";

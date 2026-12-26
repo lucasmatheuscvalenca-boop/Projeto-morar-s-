@@ -217,11 +217,13 @@ const TEM_DIA = /\b(?:vou|preciso|tenho que|tenho de|amanha|hoje|ontem|segunda|t
 const VERBO_DE_COMPRA = /\b(?:compr(?:ar|o|asse)|gast(?:ar|o|asse)|peg(?:ar|o|asse)|lev(?:ar|o|asse)|troc(?:ar|o|asse)|financi(?:ar|o|asse)|parcel(?:ar|o|asse)|assin(?:ar|o|asse)|assum(?:ir|o|isse)|adquirir)\b/;
 
 /** A pergunta de compra: o preço, o nome da coisa, as vezes, e se o valor é de todo mês. */
+/** "com a reserva", "com o que guardei": de onde sai o dinheiro da compra (não é o nome dela). */
+export const COM_A_RESERVA = /\s+(?:com|usando|tirando d)\s*(?:a |o |minha |meu )*(?:reserva|poupan[cç]a|caixinha|cofrinho|dinheiro guardado|guardado|que (?:eu )?(?:tenho guardado|guardei|juntei))\b/i;
 function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   // no áudio o preço e as vezes vêm falados: "um tênis de trezentos reais", "em doze vezes"
   let orig = origem.length > 160 ? origem : numerosDaPergunta(semInternetes(origem));
   // "uma bicicleta de 500 em vez da academia": o que fica de fora não é o nome da compra
-  orig = orig.replace(/\s+(?:em vez|no lugar|ao inv[eé]s) d[aeo]s?\s+[^?.!]*/i, "");
+  orig = orig.replace(/\s+(?:em vez|no lugar|ao inv[eé]s) d[aeo]s?\s+[^?.!]*/i, "").replace(COM_A_RESERVA, "");
   let f = orig === origem ? dobrado : fold(orig);
   // "posso pegar 200 da reserva?": é dinheiro guardado, e não uma compra
   if (/\b(?:pegar|usar|tirar|sacar|mexer)\b[^?]*\b(?:(?:da|na|minha) (?:reserva|poupanca|caixinha)|(?:do|no|meu) (?:guardado|cofrinho))\b/.test(f) && !/\bcompr/.test(f)) return null;
