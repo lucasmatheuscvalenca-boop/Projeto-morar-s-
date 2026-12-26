@@ -50,7 +50,7 @@ Atualizado em: 26/12/2026
 - [x] 23/12: a barra "mensagens do banqueiro este mês" está certa: a Meta dá 1.000 respostas grátis por mês no número.
 - [ ] Ver com o Lucas: fatura de cartão vencida e não paga não entra na conta do limite usado do cartão (a tela mostra um limite livre maior do que o do banco).
 
-- [ ] **Conversa, o que ainda pode melhorar (26/12):** quando o Claude não responde, estes casos caem numa pergunta ou num nome estranho, sem anotar errado: "cancelei a netflix e recebi 45 de volta" (a Netflix continua nas contas), "em dezembro não tem" numa fonte de renda, "a comissão caiu muito" sem valor, compra parcelada mais cara que à vista sem dizer quanto a mais, "e à vista?" depois de falar em parcelas. Rever com as frases reais que o Lucas mandar.
+- [ ] **Conversa, o que ainda pode melhorar (26/12):** quando o Claude não responde, estes casos caem numa pergunta ou num nome estranho, sem anotar errado: "cancelei a netflix e recebi 45 de volta" (a Netflix continua nas contas), "em dezembro não tem" numa fonte de renda, "a comissão caiu muito" sem valor, compra parcelada mais cara que à vista sem dizer quanto a mais, "e à vista?" depois de falar em parcelas. Rever com as frases reais que o Lucas mandar. Da quinta rodada de testes: "a padaria foi 21" com duas padarias no mesmo dia anota uma terceira; "e o aluguel da garagem, 180 dia 12" depois de contar as rendas vira gasto; "recebi 45 de volta da farmácia" conta só a parte que não vai para guardar; "recebi hospital 1" anota R$ 1,00.
 - [ ] Conferir no WhatsApp de verdade o "digitando…" e a primeira conversa em que o banqueiro puxa assunto (no ambiente de teste nada sai para a Meta).
 
 ## Feito há pouco
