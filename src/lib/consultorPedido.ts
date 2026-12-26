@@ -141,7 +141,7 @@ export function lerPerguntaConsultor(texto: string): Pergunta {
 }
 
 const VAZIAS = new Set(
-  "meses financiar financio assinar assino contratar contrato pego usando reserva poupanca assumir assumo saber levar levo tu mim por sair indo gastar gastando gasto num numa ao vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora posso consigo cabe caberia daria gastar num numa pegar trocar sera que diz fala acha voce vc me assumir encarar querendo tou querer namorando olho afim por mes todo mensal mensais mensalidade dela dele tava ate la aqui ali aquele aquela aqueles aquelas esses essas estes estas desse dessa desses dessas deste desta destes destas nesse nessa vendo olhando vi achei encontrei ele ela isto quando poder conseguir comprei seria sonho pensar penso da dá e é mais vai vão cada com mãe pai".split(" "),
+  "oi ola opa ei entao quantas quantos numero ideal meses financiar financio assinar assino contratar contrato pego usando reserva poupanca assumir assumo saber levar levo tu mim por sair indo gastar gastando gasto num numa ao vale a pena parcelar parcelado parcelada parcelo parcelas parcela pagar pago pagando vista avista ou no na pix em x vezes sem com juros de do da desconto compensa melhor devo comprar compro comprando eu um uma o e r$ reais real mil k por cento tem nao cartao credito debito qual que fazer faco fica sai custa custando essa esse este esta isso minha meu pra para prestacoes prestacao se ate uns umas dinheiro uma vez valeria compensaria ser seria loja deu dao preco valor oferta proposta to estou pensando quero queria tava estava ai mesmo igual hoje agora posso consigo cabe caberia daria gastar num numa pegar trocar sera que diz fala acha voce vc me assumir encarar querendo tou querer namorando olho afim por mes todo mensal mensais mensalidade dela dele tava ate la aqui ali aquele aquela aqueles aquelas esses essas estes estas desse dessa desses dessas deste desta destes destas nesse nessa vendo olhando vi achei encontrei ele ela isto quando poder conseguir comprei seria sonho pensar penso da dá e é mais vai vão cada com mãe pai".split(" "),
 );
 
 /** O número que faz parte do nome: "iPhone 15", "Galaxy S24", "PlayStation 5". */
@@ -163,27 +163,44 @@ function descricaoDe(texto: string): string {
   return boas.length ? capitalize(boas.slice(0, 2).map(jeito).join(" ").replace(/§/g, " ")) : "";
 }
 
+const PALAVRAS = ["zero", "um", "dois", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove", "vinte"];
+/** "cinco por cento", "doze vezes", "vinte e quatro": o número falado, em algarismos (até 24, e as dezenas). */
+const emDigitos = (f: string): string => f
+  .replace(/\bvinte e (um|dois|duas|tres|quatro)\b/g, (_m, u: string) => String(20 + (u === "duas" ? 2 : PALAVRAS.indexOf(u))))
+  .replace(/\b(?:trinta|quarenta|cinquenta)\b/g, (d) => ({ trinta: "30", quarenta: "40", cinquenta: "50" })[d]!)
+  .replace(/\b(?:duas|catorze|[a-z]{3,9})\b/g, (p) => (p === "duas" ? "2" : p === "catorze" ? "14" : PALAVRAS.indexOf(p) >= 2 ? String(PALAVRAS.indexOf(p)) : p));
+
+/** "tem", "tem sim", sem dizer de quanto: falta o número. */
+export const temSemDizerQuanto = (texto: string): boolean => /^(?:sim|tem|tem sim|sim tem|da|da sim|fazem|fazem sim|acho que (?:sim|tem)|deve ter)$/.test(fold(texto).replace(/[,.!]+/g, " ").replace(/\s+/g, " ").trim());
+
 /** A resposta curta ao que faltava: devolve a pergunta completa, ou null se a mensagem é outra coisa. */
 export function completarPergunta(p: Pergunta, falta: "preco" | "vezes" | "desconto", texto: string): Pergunta | null {
-  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
-  if (f.length > 40) return null;
+  const f = emDigitos(fold(texto).replace(/\s+/g, " ").trim().replace(/[.!]+$/, ""));
+  if (f.length > 60) return null;
   if (falta === "vezes") {
-    const m = f.match(/^(?:em\s*)?(?:ate\s*)?(\d{1,2})\s*(?:x|vezes)?(?:\s*sem juros)?$/);
+    const m = f.match(/^(?:(?:em|ate|faz|fazem|eles|ela|ele|a loja|la|da|dao|parcela|parcelam|divide|dividem|so|no maximo|maximo|acho que|uns|umas|sao|e|eh)[ ,]+)*(\d{1,2}) ?(?:x|vezes|parcelas)?(?:,? (?:sem juros|no cartao|no maximo|no credito|eu acho|acho))*$/);
     const n = m ? Number(m[1]) : null;
-    return n && n >= 1 && n <= 24 ? comJuros({ ...p, vezes: n }) : null;
+    if (n) return n >= 1 && n <= 24 ? comJuros({ ...p, vezes: n }) : null;
+    if (/^(?:so (?:tem |faz |fazem )?(?:a vista|no pix)|(?:eles |a loja )?nao (?:parcela|parcelam|divide|dividem)(?: nao)?)$/.test(f)) return { ...p, vezes: 1 };
+    // não sabe até quantas a loja faz: a conta vai até 12, que é o que quase toda loja faz
+    return /^(?:nao sei|sei nao|sei la|nao perguntei|nao (?:me )?(?:disse|disseram|falou|falaram)|tanto faz|qualquer uma?|o melhor|voce (?:decide|escolhe)|vc (?:decide|escolhe))(?: (?:ainda|nao|isso))?$/.test(f) ? { ...p, vezes: 12 } : null;
   }
   if (falta === "desconto") {
-    if (/^(?:nao|nao tem|nao tem nao|sem desconto|nenhum|nada|zero|0|0%|mesmo preco|mesmo valor|nao da)$/.test(f)) return { ...p, semDesconto: true, descontoPct: null };
-    const pct = f.match(/^(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)?(?:\s*(?:de desconto|no pix|a vista))?$/);
+    if (/^(?:(?:acho que|infelizmente|la|eles|a loja|ai|ah|e|eh)[ ,]+)*(?:n|nada|nenhum|0 ?%?|zero|(?:sem|nao|tem nao|da nao|sei nao|nao perguntei)(?:[ ,]+(?:tem|da|dao|deram|fazem|faz|ha|vi|sei|perguntei|disseram|desconto|nenhum|nada|nao|a vista|no pix|se|ainda|la|por la|de desconto))*|(?:o )?(?:mesmo|igual)(?: (?:preco|valor|e))?(?: (?:nos dois|nos 2|a vista|no pix|dos dois jeitos|igual))?)$/.test(f)) return { ...p, semDesconto: true, descontoPct: null };
+    const COM = String.raw`^(?:(?:tem|sim|da|dao|deu|deram|com|uns|umas|e|eh|de|faz|fazem|acho que|ate|la|eles|a loja|ganha|ganho|sai|fica|por|a vista|no pix|custa|ta|cai|vai|pra|para|r\$)[ ,]+)*`;
+    const pct = f.match(new RegExp(COM + String.raw`(\d{1,2}(?:[.,]\d{1,2})?)\s*(%|por cento|porcento)?(?:\s*(?:de desconto|desconto|off|no pix|a vista|no dinheiro|em dinheiro|pagando|se for|se eu pagar|de abatimento))*$`));
     if (pct) {
       const v = Number(pct[1].replace(",", "."));
-      if (v > 0 && v <= 50 && (/%|cento/.test(f) || v <= 30)) return { ...p, descontoPct: v };
+      if (v > 0 && v <= 50 && (pct[2] || v <= 30)) return { ...p, descontoPct: v };
     }
-    const m = f.match(new RegExp(String.raw`^(?:r\$\s*)?${NUM}\s*(?:reais)?(?:\s*${VISTA})?$`));
+    const tira = f.match(new RegExp(COM + String.raw`(?:r\$\s*)?${NUM}\s*(?:reais)?\s*(?:de desconto|de abatimento|a menos)(?:\s*${VISTA})?$`));
+    const menos = tira ? valorDe(tira[1], tira[2]) : null;
+    if (menos && menos < p.preco * 0.6) return { ...p, vista: Math.round((p.preco - menos) * 100) / 100 };
+    const m = f.match(new RegExp(COM + String.raw`(?:r\$\s*)?${NUM}\s*(?:reais)?(?:\s*${VISTA})?$`));
     const v = m ? valorDe(m[1], m[2]) : null;
-    return v && v > 50 && v <= p.preco ? { ...p, vista: v } : null;
+    return v && v >= p.preco * 0.4 && v <= p.preco ? { ...p, vista: v } : null;
   }
-  const m = f.match(new RegExp(String.raw`^(?:custa\s*|e\s*)?(?:r\$\s*)?${NUM}\s*(?:reais)?$`));
+  const m = f.match(new RegExp(String.raw`^(?:custa\s*|e\s*|eh\s*|ta\s*|uns\s*|por\s*)*(?:r\$\s*)?${NUM}\s*(?:reais)?$`));
   const v = m ? valorDe(m[1], m[2]) : null;
   return v && v >= 10 ? { ...p, preco: v } : null;
 }

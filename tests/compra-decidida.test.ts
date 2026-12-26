@@ -117,15 +117,37 @@ describe("a conversa inteira", () => {
     const nao = await diz("Nao comprei");
     assert.match(nao.reply.replace(/\s/g, " "), /^Tudo bem, não anotei nada\. São \*R\$ 7[48][01],00\* que continuam com você\.$/);
     assert.deepEqual(await gastos(), []);
-    assert.equal((await readDoc()).ultimaCompra, undefined);
+    // o assunto fica à mão: se ela mudar de ideia ("comprei por 240"), o banqueiro sabe do que é
+    assert.equal((await readDoc()).ultimaCompra?.descricao, "Sapato");
     // comprou e voltou atrás: oferece apagar, e só apaga com o ok
     await diz("posso comprar um sapato de 780?");
     await diz("comprei");
     assert.deepEqual(await gastos(), [780]);
     const volta = await diz("não comprei");
-    assert.match(volta.reply, /Quer que eu apague a última anotação\?/);
+    assert.match(volta.reply.replace(/\s/g, " "), /Apago o que anotei agora \(\*R\$ 780,00 · Sapato/);
     assert.deepEqual(await gastos(), [780]);
-    await diz("desfazer");
+    await diz("sim");
     assert.deepEqual(await gastos(), []);
+  });
+  test("“não comprei” depois de outro gasto não oferece apagar o que não tem nada a ver", async () => {
+    const { mutate, readDoc } = await import("../src/lib/store");
+    const { runText } = await import("../src/lib/commands");
+    const diz = async (t: string) => (await runText(t, { source: "whatsapp", today: "2026-12-14", hora: 12 })).reply.replace(/\s/g, " ");
+    await mutate((d: any) => { d.bills = []; d.actions = []; delete d.ultimaCompra; delete d.esperando; });
+    await diz("posso comprar um sapato de 780?");
+    await diz("gastei 30 no mercado");
+    assert.doesNotMatch(await diz("não comprei"), /Apago/);
+    assert.deepEqual((await readDoc()).bills.filter((b) => !b.pago || b.valor === 30).map((b) => b.valor), [30]);
+    // mudou de ideia: agora comprou, por menos
+    assert.match(await diz("comprei por 240"), /R\$ 240,00/);
+  });
+  test("desconto dito por extenso é desconto, não um gasto de 100", async () => {
+    const { mutate, readDoc } = await import("../src/lib/store");
+    const { runText } = await import("../src/lib/commands");
+    const diz = async (t: string) => (await runText(t, { source: "whatsapp", today: "2026-12-14", hora: 12 })).reply.replace(/\s/g, " ");
+    await mutate((d: any) => { d.bills = []; d.actions = []; delete d.ultimaCompra; delete d.esperando; });
+    await diz("posso comprar um sapato de 780?");
+    assert.match(await diz("tem 10 por cento à vista"), /R\$ 702,00/);
+    assert.deepEqual((await readDoc()).bills.map((b) => b.valor), []);
   });
 });

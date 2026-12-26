@@ -8,7 +8,7 @@
 // Nunca indica loja, banco nem produto: mostra a conta, e a decisão é da pessoa. Função pura, testada em
 // tests/posso-comprar.test.ts.
 import type { BotaoConversa, CartaoCoordenador } from "./cartaoConversa";
-import { VEZES_SEM_PERGUNTAR, melhorParcelamento, porQueEssasVezes, testarParcelas, vezesCertas, type Contexto } from "./consultor";
+import { VEZES_SEM_PERGUNTAR, melhorParcelamento, porQueEssasVezes, testarParcelas, vezesCertas, type Contexto, type OpcaoParcelas } from "./consultor";
 import {
   AVISO_PLANO, LEGENDA, art, capacidade, comMaiuscula, distribuir, emMeses, feminino, margem, mesDo, mesLongo, minusc,
   nomeCurto, pctMes, pedidoCriarMeta, reais, type ContextoCoord, type Divida, type MesCoord, type RespostaCoord,
@@ -40,6 +40,10 @@ export interface PedidoCompra {
   custa?: number;
   /** a loja deu os dois preços: `preco` é o à vista, e isto é o parcelado, que sai mais caro */
   oferta?: { n: number; parcela: number };
+  /** "em até 12x": o máximo da loja. Quem escolhe o número é o app */
+  ate?: number;
+  /** o preço sem o desconto do Pix, quando `preco` é o com desconto: é ele que se divide, em qualquer número */
+  cheio?: number;
   /** o teto da categoria, se a pessoa tem um */
   teto?: { categoria: string; limite: number; ja: number } | null;
 }
@@ -160,6 +164,23 @@ function mesQueDependeDoQueVaria(ctx: ContextoCoord, parcela: number, n: number)
   const m = Array.from({ length: Math.min(n, 12) }, (_, k) => mesDo(ctx, k + 1)).find((x) => (x.varia ?? 0) > 0.004 && x.sobra - parcela - x.varia! < 0);
   return m ? { nome: `${art(ctx.fonteQueVaria)} ${minusc(nomeCurto(ctx.fonteQueVaria, 26))}`, mes: mesLongo(ctx.atual, m.key) } : null;
 }
+
+/**
+ * O número de vezes desta pessoa para um preço: o menor em que a parcela fica leve, sem contar com o dinheiro que pode
+ * não vir. Se só cabe tirando do que iria para guardar, vale a mesma escolha contando com ele: assim ela volta a guardar
+ * logo. É a única conta das vezes: o "posso comprar?" e o "parcelo ou à vista?" respondem o mesmo número.
+ */
+function escolherVezes(preco: number, ate: number, ctx: ContextoCoord, cc: Contexto): { certas: ReturnType<typeof vezesCertas>; melhor: OpcaoParcelas | null } {
+  const certas = vezesCertas(preco, ate, cc, (o) => mesQueDependeDoQueVaria(ctx, o.parcela, o.n) != null);
+  const m = certas.melhor;
+  if (!(m?.folgado && !m.pesado) && ctx.meses.some((x) => x.guardar > 0.004)) {
+    const r = vezesCertas(preco, ate, { ...cc, meses: cc.meses.map((x, i) => ({ ...x, folga: r2(x.folga + (ctx.meses[i]?.guardar ?? 0)) })) }).melhor;
+    if (r?.folgado && !r.pesado) return { certas, melhor: testarParcelas(preco, r.n, cc) };
+  }
+  return { certas, melhor: m };
+}
+/** Até quantas vezes olhar: o que a loja faz (sem dizer, 12), sem parcela de menos de uns 30 reais. */
+const limiteDeVezes = (preco: number, ate?: number) => Math.min(24, Math.max(2, Math.min(ate ?? VEZES_SEM_PERGUNTAR, Math.floor(preco / 30))));
 
 const dividaCara = (ctx: ContextoCoord): Divida | null => [...ctx.dividas].filter((d) => d.juros >= JUROS_CAROS && d.saldo > 50).sort((a, b) => b.juros - a.juros)[0] ?? null;
 
@@ -356,18 +377,24 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   const porMes = plano && w ? r2(precisa / w) : 0;
   const desigual = Boolean(plano && plano.some((v) => Math.abs(v - porMes) > Math.max(5, porMes * 0.05)));
 
-  // sem a pessoa dizer: até 12 vezes, sem parcela de menos de uns 30 reais
-  const vezes = Math.min(24, Math.max(2, p.oferta?.n ?? p.vezes ?? Math.min(VEZES_SEM_PERGUNTAR, Math.floor(p.preco / 30))));
+  // a compra de hoje pode cair só na fatura do outro mês (a deste já fechou): as parcelas começam lá
+  const adiante = a?.fatura?.vence ? Math.max(0, monthDiff(ctx.atual, monthKeyOf(a.fatura.vence)) - 1) : 0;
+  const cp: ContextoCoord = adiante ? { ...ctx, atual: addMonths(ctx.atual, adiante), meses: ctx.meses.slice(adiante) } : ctx;
+  const cc = paraOConsultor(cp);
+  // com desconto no Pix, o que se divide é o preço cheio: o número sai da mesma conta de sempre
+  if (p.cheio && !p.oferta && p.cheio > p.preco + 0.5) {
+    const n = escolherVezes(p.cheio, limiteDeVezes(p.cheio, p.ate), cp, cc).melhor?.n;
+    const { cheio, ...resto } = p;
+    return compra({ ...resto, ...(n ? { oferta: { n, parcela: cheio / n } } : {}) }, ctx);
+  }
+  // sem a pessoa dizer: o que a loja faz, ou até 12 vezes
+  const vezes = p.oferta?.n ?? p.vezes ? Math.min(24, Math.max(2, p.oferta?.n ?? p.vezes!)) : limiteDeVezes(p.preco, p.ate);
   const maisCaro = p.oferta ? r2(p.oferta.n * p.oferta.parcela - p.preco) : 0;
-  const cc = paraOConsultor(ctx);
   // a pessoa disse em quantas vezes: a conta é com as vezes dela, se couber
   const dela = p.oferta ? testarParcelas(r2(p.oferta.n * p.oferta.parcela), vezes, cc, p.oferta.parcela) : p.vezes && p.vezes >= 2 ? testarParcelas(p.preco, vezes, cc) : null;
-  // o melhor número de vezes para ela: o menor em que a parcela fica leve, sem contar com o dinheiro que pode não vir
-  const certas = p.oferta ? null : vezesCertas(p.preco, vezes, cc, (o) => mesQueDependeDoQueVaria(ctx, o.parcela, o.n) != null);
-  // só cabe tirando do que iria para guardar: vale a mesma escolha, contando com esse dinheiro. Assim ela volta a guardar logo
-  const daReserva = certas && !p.vezes && !(certas.melhor?.folgado && !certas.melhor.pesado) && ctx.meses.some((m) => m.guardar > 0.004)
-    ? vezesCertas(p.preco, vezes, { ...cc, meses: cc.meses.map((m, i) => ({ ...m, folga: r2(m.folga + (ctx.meses[i]?.guardar ?? 0)) })) }).melhor : null;
-  const nasDela = dela?.folgado && !dela.pesado ? dela : p.oferta ? null : p.vezes ? melhorParcelamento(p.preco, vezes, cc).melhor : daReserva?.folgado && !daReserva.pesado ? testarParcelas(p.preco, daReserva.n, cc) : certas!.melhor;
+  const doApp = p.oferta ? null : escolherVezes(p.preco, vezes, cp, cc);
+  const certas = doApp?.certas ?? null;
+  const nasDela = dela?.folgado && !dela.pesado ? dela : p.oferta ? null : p.vezes ? melhorParcelamento(p.preco, vezes, cc).melhor : doApp!.melhor;
   // "e em 5x?", quando 10x caberia: diz que nas vezes dela aperta, e em quantas cabe
   const mais = p.vezes && p.vezes >= 2 && p.vezes < 12 && !(nasDela?.folgado && !nasDela.pesado) ? vezesCertas(p.preco, 12, cc).melhor : null;
   const emMais = mais?.folgado && !mais.pesado && mais.n > vezes ? mais : null;
@@ -379,15 +406,15 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   const parcelaCabe = cabemAsParcelas && (maisCaro <= 0.5 || Boolean(urgente) || !w || w > 3);
   const pior = opcao.pior.key ? mesLongo(ctx.atual, opcao.pior.key) : "";
   // no plano, uma parte do que entra já é para guardar: a parcela pode sair dela
-  const guardando = !parcelaCabe && Array.from({ length: Math.min(opcao.n, 12) }, (_, k) => mesDo(ctx, k + 1)).every((m) => m.sobra + m.guardar - opcao.parcela >= reservaDoMes(ctx, m));
+  const guardando = !parcelaCabe && Array.from({ length: Math.min(opcao.n, 12) }, (_, k) => mesDo(cp, k + 1)).every((m) => m.sobra + m.guardar - opcao.parcela >= reservaDoMes(ctx, m));
   // guardando menos, o mês não fica no vermelho: a barra mostra o que sobra com o que iria para a reserva
   const mesesBarras = Array.from({ length: Math.min(opcao.n, 12) }, (_, k) => {
-    const m = mesDo(ctx, k + 1);
+    const m = mesDo(cp, k + 1);
     const l = r2(m.sobra - opcao.parcela), comGuardar = guardando && l < reservaDoMes(ctx, m);
     return { rotulo: m.rotulo, livre: comGuardar ? r2(l + m.guardar) : l, apertado: comGuardar || l < reservaDoMes(ctx, m) };
   });
   const vermelhos = mesesBarras.filter((m) => m.livre < 0).length;
-  const depende = parcelaCabe ? mesQueDependeDoQueVaria(ctx, opcao.parcela, opcao.n) : null;
+  const depende = parcelaCabe ? mesQueDependeDoQueVaria(cp, opcao.parcela, opcao.n) : null;
   const subParcela = maisCaro > 0.5 && cabemAsParcelas ? `por mês: sai ${money(maisCaro)} mais caro`
     : parcelaCabe ? depende ? `por mês, contando com ${depende.nome}` : "por mês: cabe com folga"
     : guardando ? "por mês, só guardando menos"
@@ -461,7 +488,7 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   const porque: string[] = [];
   if (linhaTeto) porque.push(linhaTeto);
   if (linhaOferta) porque.push(linhaOferta);
-  const ultimo = mesLongo(ctx.atual, addMonths(ctx.atual, opcao.n));
+  const ultimo = mesLongo(ctx.atual, addMonths(cp.atual, opcao.n));
   let veredito: string;
   let teto = 0;
   // "e à vista?": a resposta é quando dá, mesmo que a parcela caiba
@@ -472,7 +499,7 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): RespostaCoord {
   } else if (parcelaCabe) {
     veredito = emMais && p.vezes ? `Em ${p.vezes}x aperta. Em ${opcao.n}x cabe, se for sem juros.` : p.oferta ? `Vá de ${opcao.n}x de ${money(opcao.parcela)}: cabe.` : `Parcele em ${opcao.n}x, se for sem juros.`;
     porque.push(`A parcela de ${money(opcao.parcela)} cabe em todos os meses até ${ultimo}.${a?.fatura ? ` A primeira cai na fatura do ${a.fatura.cartao}, dia ${diaLongo(a.fatura.vence)}.` : ""}`);
-    const fimEm = (n: number) => mesLongo(ctx.atual, addMonths(ctx.atual, n));
+    const fimEm = (n: number) => mesLongo(ctx.atual, addMonths(cp.atual, n));
     if (certas && !p.vezes) {
       const linha = porQueEssasVezes(opcao, certas.todas, fimEm);
       if (linha) porque.push(linha);

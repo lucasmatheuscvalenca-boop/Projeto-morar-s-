@@ -7,6 +7,7 @@ const traco = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLi
 const DESENHOS: Record<string, ReactNode> = {
   perfil: (<><circle cx="12" cy="9" r="3.6" /><path d="M5 20c1.3-3.1 3.9-4.7 7-4.7s5.7 1.6 7 4.7" /></>),
   aparencia: (<><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>),
+  jeito: (<><path d="M4 6.5h16M4 12h10M4 17.5h6" /><path d="M17.5 14v6M14.5 17h6" /></>),
   pessoas: (<><circle cx="9" cy="9" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><circle cx="17" cy="10" r="2.5" /><path d="M16.5 14.6a4.5 4.5 0 0 1 4 4.4" /></>),
   conta: (<><circle cx="7.5" cy="12" r="4.3" /><path d="M11.8 12H21M17.5 12v3.8M21 12v3.2" /></>),
   cupom: (<><rect x="4" y="9" width="16" height="11" rx="1.5" /><path d="M3 9h18M12 9v11M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9zM12 9c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9z" /></>),

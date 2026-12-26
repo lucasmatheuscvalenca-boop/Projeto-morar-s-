@@ -81,6 +81,8 @@ export function numerosFalados(texto: string): string {
       const naFrase = f.slice(0, partes[k].i).trimEnd();
       // "2 mil", "3 mil e quinhentos": o número já veio em algarismo
       if (/\d$/.test(naFrase)) break;
+      // "10 por cento" é porcentagem, e não 100 (mas "por cento e vinte" é preço)
+      if (partes[k].w === "cento" && /\bpor$/.test(naFrase) && partes[k + 1]?.w !== "e") { k++; continue; }
       const diaAqui = /\bdias?(?: (?:\d{1,2}|[a-z]+) e)?$/.test(naFrase) || (k > 0 && dia);
       const r = lerCorrida(partes.slice(k).map((x) => x.w), !diaAqui && !/\b(?:entre|as|das|ate as|dias?|uns|umas)$/.test(naFrase), PRECO_ANTES.test(naFrase) && !/^\s+(?:da|de) (?:manha|tarde|noite|madrugada)\b/.test(f.slice(partes[partes.length - 1].i + partes[partes.length - 1].w.length)));
       if (!r) { k++; continue; }

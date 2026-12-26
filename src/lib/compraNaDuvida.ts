@@ -81,7 +81,17 @@ export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] 
 
 /** "comprei", "parcelei em 5x", logo depois do conselho: a compra perguntada, escrita por inteiro. */
 export function fechouACompra(texto: string, u: { descricao: string; preco: number; vezes: number | null; mensal?: true; oferta?: { n: number; parcela: number }; vista?: number }): string | null {
-  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "");
+  let f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "");
+  // "comprei o sapato": o nome é o da compra perguntada
+  const coisa = fold(u.descricao ?? "").trim();
+  if (coisa.length > 1) f = f.replace(new RegExp(String.raw`\b(comprei|parcelei|levei|peguei|fechei) (?:(?:o|a|os|as|esse|essa|aquele|aquela|meu|minha) )?${coisa.replace(/[^a-z0-9 ]/g, ".")}(?= |$)`), "$1");
+  // "comprei por 320", "levei por 320 no pix": o preço que ela conseguiu
+  const por = f.match(/^(?:(?:entao|ok|pronto|ja|eu|acabei|e) )*(comprei|levei|peguei|fechei) por (?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)(?: reais)?((?: em \d{1,2} ?(?:x|vezes))?(?: (?:no|a|em) (?:pix|vista|debito|dinheiro|cartao|credito))?)$/);
+  const pago = por ? Number(por[2].replace(/\./g, "").replace(",", ".")) : 0;
+  if (por && !u.mensal && pago >= 5 && pago <= Math.max(u.preco, u.vista ?? 0) * 1.6) {
+    const nome = (u.descricao || "compra").trim();
+    return `comprei ${nome.charAt(0).toLowerCase()}${nome.slice(1)} ${String(pago).replace(".", ",")}${por[3]}`;
+  }
   const m = f.match(/^(?:(?:entao|ok|okay|beleza|blz|pronto|ja|eu|acabei de|oi|e|pois) )*(comprei|comprar|parcelei|fechei|levei|peguei)(?: (?:ele|ela|ja|mesmo|assim|hoje|agora|a compra|o negocio))*(?: (?:em|de) (\d{1,2}) ?(?:x|vezes|parcelas))?(?: (sem juros|a vista|no pix|no debito|em dinheiro|no cartao|no credito|parcelad[oa]))?$/);
   if (!m || u.mensal || (m[1] === "comprar" && !/acabei de/.test(f))) return null;
   const vezes = m[2] ? Number(m[2]) : m[1] === "parcelei" || /^parcelad/.test(m[3] ?? "") ? u.vezes ?? u.oferta?.n ?? null : null;

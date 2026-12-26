@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { InstalarApp } from "@/components/InstalarApp";
 import Link from "next/link";
 import { Copiar } from "@/components/Copiar";
-import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, salvarAtalhoComprovanteAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
+import { recomecarAction, addHolidayAction, deleteHolidayAction, removerPasskeyAction, saveLembretesAction, saveSettingsAction, setThemeAction, salvarJeitoAction, salvarApelidoAction, gerarAtalhoAction, desligarAtalhoAction, salvarAtalhoComprovanteAction, gerarCalendarioAction, desligarCalendarioAction, addCategoriaAction, apagarCategoriaAction, addRegraAction, apagarRegraAction, apagarPixAction } from "@/app/actions";
 import { PixForm } from "@/components/PixForm";
 import { chaveEscondida } from "@/lib/cobrar";
 import { temCasa } from "@/lib/casa";
@@ -28,6 +28,7 @@ import { versaoDaFoto } from "@/lib/foto";
 import { SairBotao } from "@/components/Sair";
 import { AncorasQueMudaram, LinhaAjuste } from "./LinhaAjuste";
 import { AjIc } from "@/components/AjIc";
+import { BLOCOS, FOCOS, NOME_DO_BLOCO, NOME_DO_FOCO, temJeito } from "@/lib/meuJeito";
 import { BotaoGoogle } from "@/components/BotaoGoogle";
 import { googleLigado } from "@/lib/google";
 import { desligarGoogleAction } from "@/app/acesso-actions";
@@ -102,7 +103,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
   // quantas linhas cada grupo tem: no computador a altura de cada quadro acompanha
   const pessoa = !admin && Boolean(eu);
   const senhaCurta = admin && (await senhaDoAdminCurta());
-  const linhas = { voce: 3 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin ? 2 : meuCupom ? 1 : 0), avisos: 4, dinheiro: 5 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
+  const linhas = { voce: 4 + (pessoa ? 1 : 0) + (pessoa && googleLigado() ? 1 : 0) + (admin ? 2 : meuCupom ? 1 : 0), avisos: 4, dinheiro: 5 + (clt ? 0 : 1), dados: pessoa ? 2 : 1 };
   const emCasa = await temCasa();
   const linkCal = doc.calendario ? `${base}/api/calendario/${doc.calendario.token}.ics` : null;
 
@@ -138,6 +139,40 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             </form>
           ))}
         </div>
+              </LinhaAjuste>
+              <LinhaAjuste id="jeito" icone={<AjIc n="jeito" />} nome="Do seu jeito" desc="O seu foco e o que aparece na tela do mês" estado={doc.jeito?.foco ? NOME_DO_FOCO[doc.jeito.foco.tipo] : temJeito(doc.jeito) ? "mudado" : "como sempre"}>
+        <form action={salvarJeitoAction} className="stack" key={JSON.stringify(doc.jeito ?? {})}>
+          <label className="field">
+            <span>O que você mais quer agora</span>
+            <select className="input" name="foco" defaultValue={doc.jeito?.foco?.tipo ?? ""}>
+              <option value="">Sem foco</option>
+              {FOCOS.map((x) => <option key={x} value={x}>{NOME_DO_FOCO[x].charAt(0).toUpperCase() + NOME_DO_FOCO[x].slice(1)}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>O que aparece primeiro no mês</span>
+            <select className="input" name="primeiro" defaultValue={doc.jeito?.primeiro ?? ""}>
+              <option value="">A ordem de sempre</option>
+              {BLOCOS.map((x) => <option key={x} value={x}>{NOME_DO_BLOCO[x]}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>Respostas na conversa</span>
+            <select className="input" name="respostas" defaultValue={doc.jeito?.curto ? "curtas" : ""}>
+              <option value="">Completas</option>
+              <option value="curtas">Curtas</option>
+            </select>
+          </label>
+          <fieldset className="jeito-mostra">
+            <legend>O que mostrar na tela do mês</legend>
+            {BLOCOS.filter((x) => x !== "contas").map((x) => <label className="check" key={x}><input type="checkbox" name="mostra" value={x} defaultChecked={!doc.jeito?.esconde?.includes(x)} /> {NOME_DO_BLOCO[x]}</label>)}
+          </fieldset>
+          <div className="btns">
+            <button className="btn primary">Salvar</button>
+            {temJeito(doc.jeito) && <button className="btn" name="voltar" value="1">Voltar como era</button>}
+          </div>
+        </form>
+        <div className="small muted">Dá para pedir tudo isso conversando, no WhatsApp ou aqui: “meu foco é juntar dinheiro”, “quero ver os ganhos primeiro”.</div>
               </LinhaAjuste>
               {admin && (
               <LinhaAjuste id="conta" icone={<AjIc n="conta" />} nome="Minha senha" desc="A senha de entrar no app" estado={senhaCurta ? "é curta, troque" : "protegida"}>

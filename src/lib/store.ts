@@ -41,7 +41,8 @@ export type UndoOp =
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
   | { op: "setMetaGuardar"; value: number; desde?: string }
   | { op: "setFontes"; value: import("./fontes").FonteRenda[]; sobre?: string[]; guardadoBase?: number | null }
-  | { op: "setRetornos"; value: import("./iniciativa").Retorno[] };
+  | { op: "setRetornos"; value: import("./iniciativa").Retorno[] }
+  | { op: "setJeito"; value: import("./meuJeito").Jeito | null; modo: import("./meuJeito").Avisos; theme: string };
 
 export interface ActionLog {
   id: number;
@@ -561,6 +562,8 @@ export interface Doc {
   retornos?: import("./iniciativa").Retorno[];
   /** a pessoa pediu para não puxar assunto */
   semIniciativa?: true;
+  /** o app do jeito desta pessoa, pedido na conversa: foco, o que vem primeiro, o que esconder (meuJeito.ts) */
+  jeito?: import("./meuJeito").Jeito;
   /** "Quanto foi?": a resposta pode ser só o número */
   esperando?: import("./iniciativa").Esperando;
   /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */

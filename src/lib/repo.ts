@@ -448,6 +448,9 @@ export const ops = {
     delete d.historico;
     delete d.fontes;
     delete d.sobre;
+    // o foco era sobre os números de antes; a aparência é do aparelho e fica
+    if (d.jeito?.tema) d.jeito = { tema: d.jeito.tema };
+    else delete d.jeito;
     delete d.retornos;
     delete d.esperando;
     delete d.ultimaCompra;
@@ -556,6 +559,16 @@ export const ops = {
       case "setRetornos":
         d.retornos = op.value;
         return;
+      case "setJeito": {
+        // cada aparelho aplica a aparência uma vez: desfazer também é um pedido novo
+        const tema = d.theme !== op.theme ? { tema: { id: op.theme as "auto" | "claro" | "escuro", em: new Date().toISOString() } } : {};
+        const j = { ...(op.value ?? {}), ...tema };
+        if (Object.keys(j).length) d.jeito = j;
+        else delete d.jeito;
+        d.lembretes = { ...d.lembretes, modo: op.modo };
+        d.theme = op.theme;
+        return;
+      }
       case "setSaldos": {
         d.saldos = op.value;
         // a pergunta do começo era sobre a conferência que saiu

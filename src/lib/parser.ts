@@ -41,6 +41,8 @@ export type Intent =
   | { kind: "metaGuardar"; pct?: number; valor?: number }
   /** Como o banqueiro chama a pessoa */
   | { kind: "apelido"; nome: string }
+  /** O app do jeito dela: "meu foco é juntar dinheiro", "quero ver os ganhos primeiro", "me avisa menos" */
+  | { kind: "jeito"; pedido: import("./meuJeito").PedidoJeito }
   /** "cria a categoria Pet" */
   | { kind: "categoriaNova"; nome: string }
   /** "padaria é sempre Mercado": o gasto com o termo no nome vai sempre para a categoria */

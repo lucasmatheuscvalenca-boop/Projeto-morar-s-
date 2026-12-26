@@ -1,12 +1,14 @@
-// A iniciativa do banqueiro: a pergunta que ele faz por conta própria, na hora certa. São duas:
+// A iniciativa do banqueiro: a pergunta que ele faz por conta própria, na hora certa. São três:
 //  1. o retorno combinado: a pessoa contou que "sexta vou negociar o cartão" e, na sexta, ele pergunta como foi;
-//  2. o dinheiro que costuma cair hoje (comissão, reembolso): pergunta se caiu e quanto.
+//  2. o dinheiro que costuma cair hoje (comissão, reembolso): pergunta se caiu e quanto;
+//  3. o foco: uma vez só, para quem já usa o app, o que ela mais quer agora (meuJeito.ts).
 // Uma por dia, no máximo, de dia, e nunca por cima de uma conversa. A pessoa pode calar ("para de me perguntar").
 // Função pura (sem servidor), testada em tests/iniciativa.test.ts. Quem manda é rodarIniciativa.ts.
 import { comecoAtivo } from "./comeco";
 import { addDays, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./dates";
 import type { Dataset } from "./finance";
 import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
+import { lerMeuJeito, ofertaDeFoco } from "./meuJeito";
 import { parseValor } from "./money";
 import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import type { Doc } from "./store";
@@ -16,6 +18,8 @@ export interface Retorno { id: string; data: string; pergunta: string; em: strin
 export const MAX_RETORNOS = 10;
 /** Das 10h às 20h: de manhã cedo e à noite, silêncio. */
 export const PRIMEIRA_HORA = 10, ULTIMA_HORA = 20;
+/** A oferta do foco: no fim da tarde, para não tomar o lugar da pergunta do dinheiro do dia. */
+const HORA_DA_OFERTA = 17, DIAS_DE_USO = 5;
 /** O dinheiro do dia: só depois do almoço, quando já deu tempo de cair. */
 const HORA_DO_DINHEIRO = 13;
 const MINUTOS_DE_SOSSEGO = 30;
@@ -28,6 +32,8 @@ export interface Iniciativa {
   retorno?: string;
   /** a resposta pode ser só o valor: "480" vira o recebimento desta fonte */
   espera?: { nome: string; entrada: true };
+  /** a oferta do foco (uma vez só): os botões e o que o "sim" faz */
+  foco?: { sim?: string; botoes: { titulo: string; texto: string }[] };
 }
 
 /** Guarda o retorno: um por dia, os mais próximos primeiro. O do mesmo dia dá lugar ao novo. */
@@ -75,7 +81,21 @@ export function escolherIniciativa(d: DocIniciativa, ds: Pick<Dataset, "incomes"
   const r = (d.retornos ?? []).filter((x) => x.data <= hoje && x.data >= addDays(hoje, -2)).sort((a, b) => a.data.localeCompare(b.data))[0];
   if (r && semResposta(d) < 2) return { chave: `retorno:${r.id}`, titulo: "Como foi?", texto: r.pergunta, retorno: r.id };
   // no fim de semana e no feriado o banco não paga: a pergunta fica para o dia útil seguinte
-  if (hora < HORA_DO_DINHEIRO || semResposta(d) || naoUtil(hoje)) return null;
+  if (hora < HORA_DO_DINHEIRO || semResposta(d)) return null;
+  return doDinheiro(d, ds, hoje) ?? daOferta(d, hora);
+}
+
+/** O foco: quem já usa o app há alguns dias e nunca disse o que mais quer agora. Uma vez na vida. */
+function daOferta(d: DocIniciativa, hora: number): Iniciativa | null {
+  if (hora < HORA_DA_OFERTA || d.jeito?.foco || d.jeito?.ofereceu) return null;
+  if (!d.incomes.length || Object.values(d.atividade?.dias ?? {}).filter((n) => n > 0).length < DIAS_DE_USO) return null;
+  const o = ofertaDeFoco(d);
+  return { chave: "oferta:foco", titulo: "O seu foco agora", texto: o.texto, foco: { ...(o.sim ? { sim: o.sim } : {}), botoes: o.botoes } };
+}
+
+/** O dinheiro que costuma cair hoje. */
+function doDinheiro(d: DocIniciativa, ds: Pick<Dataset, "incomes">, hoje: string): Iniciativa | null {
+  if (naoUtil(hoje)) return null;
   const dias = diasDeHoje(hoje), desde = dias[dias.length - 1];
   const caiHoje = [...new Set([monthKeyOf(desde), monthKeyOf(hoje)])]
     .flatMap((mes) => quedasDoMes(d.fontes, { incomes: ds.incomes as Doc["incomes"], historico: d.historico }, mes, desde))
@@ -107,6 +127,8 @@ export interface Esperando {
   sim?: string;
   /** "posso comprar um ps5?" sem o preço: a resposta é quanto custa */
   compra?: true;
+  /** "o que você mais quer agora?": a resposta é o foco dela (meuJeito.ts) */
+  foco?: true;
   /** falta um pedaço da frase ({v}: o valor; {dia}: o dia): a resposta completa, e a frase inteira é lida de novo */
   frase?: string;
 }
@@ -148,8 +170,16 @@ export function precoDaCompra(texto: string, e: Esperando | undefined, conversa:
 /** Quanto tempo a resposta curta ainda é daquela pergunta. */
 const VALE_POR = { entrada: 20 * 3600_000, gasto: 2 * 3600_000 };
 
+/** A última coisa dita foi a pergunta do foco? Aí "sair das dívidas", solto, é a resposta. */
+export function esperaOFoco(d: Pick<Doc, "conversa"> & Partial<Doc>, agora: Date): boolean {
+  const e = d.esperando;
+  return Boolean(e?.foco && agora.getTime() - Date.parse(e.em) <= VALE_POR.entrada && !d.conversa.some((m) => Date.parse(m.at) > Date.parse(e.em) + 15_000));
+}
+
 /** O pedido que o "sim" confirma, lido como se a pessoa tivesse escrito. */
 function feito(pedido: string, hoje: string): Intent[] {
+  const j = lerMeuJeito(pedido);
+  if (j) return [{ kind: "jeito", pedido: j }];
   const f = lerFontesInteiro(pedido);
   return f?.completo ? [{ kind: "fontes", fontes: f.fontes }] : parseMessage(pedido, hoje);
 }
@@ -167,6 +197,7 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   if (e.compra || e.frase) return null;
   if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje) } : null;
+  if (e.foco) return null;
   if (e.faixa) {
     const x = faixaDita(f);
     return x ? { intents: [{ kind: "fontes", fontes: [{ nome: e.nome, dias: [], fixo: false, de: x[0], ate: x[1] }] }] } : null;

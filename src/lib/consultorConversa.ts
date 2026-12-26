@@ -1,8 +1,8 @@
 // "À vista ou parcelado?" na conversa (app e WhatsApp): pergunta o que falta, faz a conta com o plano da pessoa e
 // responde com o cartão (no app) e a imagem (no WhatsApp), mais os botões do próximo passo.
-import { aconselhar, perguntaQueFalta, vezesCertas, type Conselho, type Pergunta } from "./consultor";
+import { aconselhar, perguntaQueFalta, type Conselho, type Pergunta } from "./consultor";
 import { contextoDoConsultor } from "./consultorDados";
-import { completarPergunta, ehPerguntaConsultor, lerPerguntaConsultor, soQuerSaberComo } from "./consultorPedido";
+import { completarPergunta, ehPerguntaConsultor, lerPerguntaConsultor, soQuerSaberComo, temSemDizerQuanto } from "./consultorPedido";
 import type { BotaoConversa, CartaoConsultor, CartoesConversa } from "./cartaoConversa";
 import { addMonths, monthKeyOf, monthName } from "./dates";
 import { money, parseValor, r2 } from "./money";
@@ -10,6 +10,7 @@ import { FALTA_GANHO } from "./diaADia";
 import { getComputed } from "./repo";
 import { ADMIN, mutate, nextId, readDoc, readDocDe, trimTail, usuarioAtual } from "./store";
 import { fold } from "./text";
+import { nomeSemApontar } from "./coordenadorPedido";
 import type { RespostaCoordenador } from "./coordenadorConversa";
 
 const DUAS_HORAS = 2 * 3_600_000;
@@ -101,9 +102,15 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   let pergunta: Pergunta | null = null;
   const pend = doc.consultaPendente;
   if (pend && Date.now() - Date.parse(pend.em) < DUAS_HORAS) pergunta = completarPergunta(pend.pergunta, pend.falta, texto);
+  // "tem sim": falta de quanto é
+  if (!pergunta && pend?.falta === "desconto" && Date.now() - Date.parse(pend.em) < DUAS_HORAS && temSemDizerQuanto(texto))
+    return { reply: "Boa. De quanto é o desconto? Pode mandar só *5%*, ou o preço no Pix.", cartoes: { botoes: [{ titulo: "5%", texto: "5%" }, { titulo: "10%", texto: "10%" }] } };
+  const u = doc.ultimaCompra;
+  // "tem 5% à vista", logo depois do conselho: é o desconto da compra de que se falava
+  if (!pergunta && !pend && u && !u.mensal && !u.oferta && Date.now() - Date.parse(u.em) < DUAS_HORAS && /%|\bpor ?cento\b|\bdesconto\b/.test(fold(texto)))
+    pergunta = completarPergunta({ preco: u.preco, descricao: u.descricao, vezes: u.vezes ?? 12, parcela: null, vista: null, descontoPct: null }, "desconto", texto);
   if (!pergunta && ehPerguntaConsultor(texto)) pergunta = lerPerguntaConsultor(texto);
   // "parcelo ou à vista?", logo depois de "posso comprar um sapato de 300?": é o mesmo sapato, e o preço já foi dito
-  const u = doc.ultimaCompra;
   if (pergunta && !(pergunta.preco > 0) && u && !u.mensal && Date.now() - Date.parse(u.em) < DUAS_HORAS && (!pergunta.descricao || fold(pergunta.descricao) === fold(u.descricao)))
     pergunta = { ...pergunta, preco: u.preco, descricao: u.descricao, vezes: pergunta.vezes ?? u.vezes };
   // só o preço: quem responde é o "posso comprar?", que já diz o melhor jeito
@@ -112,6 +119,7 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
     if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
     return null;
   }
+  pergunta.descricao = nomeSemApontar(pergunta.descricao);
   const { ds, c } = await getComputed(hoje);
   const admin = (await usuarioAtual()) === ADMIN;
   const taxas = (admin ? doc : await readDocDe(ADMIN)).taxas ?? null;
@@ -132,25 +140,19 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
     return { reply: q.botoes.length ? `${q.texto}\nResponda ${q.botoes.map((b) => `*${b}*`).join(", ")} ou outro valor.` : q.texto, cartoes: botoes.length ? { botoes } : {} };
   }
   const k = r.conselho;
-  // parcelado mais caro que à vista, e o dinheiro ainda não está na mão: é a mesma conta do "posso comprar?" (a data em que
-  // o dinheiro cai). Antes, a mesma compra tinha uma resposta em cada jeito de perguntar
-  // "até 12x, com 5% no Pix": o preço parcelado é o mesmo em qualquer número, e vale o melhor para ela. Se a loja deu a
-  // parcela, é o número da loja
-  const certa = pergunta.vezes && !pergunta.parcela ? vezesCertas(pergunta.preco, pergunta.vezes, ctx).melhor : null;
-  const nVezes = certa?.folgado && !certa.pesado ? certa.n : pergunta.vezes;
-  const oferta = nVezes && nVezes >= 2 ? { n: nVezes, parcela: pergunta.parcela ?? r2(pergunta.preco / nVezes) } : null;
-  if (oferta && k.vista && !ctx.jurosRecentes && !ctx.consumo && oferta.n * oferta.parcela > k.vista + 0.5 && ctx.disponivel - k.vista < ctx.reservaMinima) {
+  // sem o dinheiro na mão (ou em valor pequeno), comparar rendimento não ajuda: a resposta é a mesma do "posso comprar?",
+  // com as datas dela e o mesmo número de vezes. Antes, a mesma compra tinha um conselho em cada jeito de perguntar
+  const vista = k.vista ?? pergunta.preco;
+  const naMao = vista >= 300 && ctx.disponivel - vista >= Math.max(0, ctx.reservaMinima);
+  if ((!naMao || k.decisao === "esperar") && !ctx.jurosRecentes && !ctx.consumo) {
     const { responderCoordenador } = await import("./coordenadorConversa");
-    const coord = await responderCoordenador(texto, hoje, { tipo: "comprar", preco: k.vista, descricao: pergunta.descricao, vezes: null, oferta, doDesconto: true });
-    if (coord) {
-      if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
-      return { reply: coord.reply, cartoes: coord.cartoes, coord };
-    }
-  }
-  // "melhor esperar" é do "posso comprar?": ele sabe o dia em que dá e conta com o que iria para guardar
-  if (k.decisao === "esperar" && !ctx.jurosRecentes && !ctx.consumo) {
-    const { responderCoordenador } = await import("./coordenadorConversa");
-    const coord = await responderCoordenador(texto, hoje, { tipo: "comprar", preco: k.vista ?? pergunta.preco, descricao: pergunta.descricao, vezes: pergunta.vezes, ...(oferta && oferta.n * oferta.parcela > (k.vista ?? pergunta.preco) + 0.5 ? { vezes: null, oferta } : {}), doDesconto: true });
+    const n = pergunta.vezes && pergunta.vezes >= 2 ? pergunta.vezes : null;
+    // a loja deu a parcela e ela sai mais cara: é o número da loja. Senão, "até 12x" é o máximo, e o app escolhe
+    const oferta = n && pergunta.parcela && n * pergunta.parcela > vista + 0.5 ? { n, parcela: pergunta.parcela } : null;
+    const coord = await responderCoordenador(texto, hoje, {
+      tipo: "comprar", preco: vista, descricao: pergunta.descricao, vezes: null, doDesconto: true,
+      ...(oferta ? { oferta } : { ...(n ? { ate: n } : {}), ...(pergunta.preco > vista + 0.5 ? { cheio: pergunta.preco } : {}) }),
+    });
     if (coord) {
       if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
       return { reply: coord.reply, cartoes: coord.cartoes, coord };

@@ -100,6 +100,8 @@ Eles rodam dentro da conversa em que o Lucas pede, sem custo novo. Mudança pequ
 - Todo número da resposta é conferido com os dados da pessoa (`src/lib/quadro.ts`). Número que não bate, a resposta não sai.
 - O que a pessoa conta sobre como recebe fica em `fontes`; o resto, em `sobre`. Ela vê com "o que você sabe de mim?" e apaga com "esquece…".
 - Ele puxa conversa no máximo uma vez por dia, das 10h às 20h, e não insiste se a pessoa não responder. "Para de me perguntar" desliga.
+- Ele também ajeita o app de cada um pela conversa: o foco no topo do mês ("meu foco é sair das dívidas"), o que aparece primeiro, o que esconder, os avisos, a aparência e respostas mais curtas (`src/lib/meuJeito.ts`). As contas nunca somem da tela. Tudo tem volta ("volta como era") e fica também em Ajustes → Do seu jeito. O foco é oferecido uma vez só, para quem já usa o app há alguns dias.
+- "Posso comprar?": o número de parcelas é calculado para cada pessoa e cada preço (de 2 a 12), nunca um número fixo.
 - Assunto que não é dinheiro: responde curto e volta. A Meta proíbe assistente geral no WhatsApp, então nunca anunciar o app como "IA que responde tudo".
 
 ## Agentes automáticos (tarefas agendadas)

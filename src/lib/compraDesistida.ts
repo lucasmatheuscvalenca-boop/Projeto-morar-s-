@@ -4,21 +4,22 @@ import { art, minusc } from "./coordenador";
 import type { CompraPerguntada } from "./coordenadorPedido";
 import { money } from "./money";
 import type { Doc } from "./store";
-import { fold } from "./text";
+import { cortar, fold, semInternetes } from "./text";
 
 export type Desistencia = "nao" | "caro" | "pensando";
 
 const COMECO = String.raw`(?:(?:nao|ah|oi|opa|entao|ok|ta|bom|olha|mas|e|eu|pois|no fim|no final|na verdade|por enquanto|hoje|acho que|resolvi que|pensei melhor|mudei de ideia|deixa pra la|ainda)[ ,.]+)*?`;
-const FEITO = String.raw`(?:comprei|levei|peguei|parcelei|paguei|fechei)`;
+const FEITO = String.raw`(?:comprei|levei|peguei|parcelei|fechei)`;
 const FAZER = String.raw`(?:comprar|levar|pegar|parcelar|fechar)`;
 const NAO: RegExp[] = [
   new RegExp(String.raw`^${COMECO}nao (?:o |a |os |as )?${FEITO}(?<resto>.*)$`),
   new RegExp(String.raw`^${COMECO}nao (?:vou|quis|quero|pude|consegui|deu pra|deu para|da pra|da para|preciso)(?: mais)? ${FAZER}(?<resto>.*)$`),
   new RegExp(String.raw`^${COMECO}(?:acabei|resolvi|decidi|preferi)(?: por)? nao (?:comprando|levando|pegando|${FAZER})(?<resto>.*)$`),
+  new RegExp(String.raw`^${COMECO}(?:fui embora|sai(?: da loja)?|voltei(?: pra casa| para casa)?|vim embora) sem (?:comprar|levar|pegar)(?<resto>.*)$`),
   new RegExp(String.raw`^${COMECO}(?:acabei )?(?:desisti|desistindo)(?: d[aeo])?(?: (?:compra|ideia|comprar|levar))?(?<resto>.*)$`),
 ];
 /** Só valem se o assunto da conversa ainda é a compra: sozinhas, podem ser de outra coisa. */
-const CARO: RegExp[] = [new RegExp(String.raw`^${COMECO}(?:nao ${FEITO}[ ,]+)?(?:porque )?(?:achei|ta|esta|tava|estava|ficou|e|era|saiu)(?: muito| bem| meio)? car[oa](?: demais)?(?<resto>.*)$`)];
+const CARO: RegExp[] = [new RegExp(String.raw`^${COMECO}(?:nao ${FEITO}[ ,]+)?(?:porque )?(?:achei|ta|esta|tava|estava|ficou|e|era|saiu)(?: muito| bem| meio)? car[oa](?: demais)?(?:[ ,]+(?:e )?(?:por isso |ai |entao )?(?:eu )?nao ${FEITO})?(?<resto>.*)$`)];
 const PENSANDO: RegExp[] = [
   new RegExp(String.raw`^${COMECO}(?:nao ${FEITO} ainda|ainda nao ${FEITO}|ainda nao (?:decidi|sei)|nao (?:decidi|sei) ainda|nao decidi)(?<resto>.*)$`),
   new RegExp(String.raw`^${COMECO}(?:vou|quero|preciso|estou|to|tou) (?:pensar|pensando|esperar|esperando|ver|segurar|deixar)(?: (?:mais )?(?:um pouco|melhor|mais|com calma|ainda|direito))?(?<resto>.*)$`),
@@ -33,8 +34,11 @@ const SOBRA = /^(?:mais|ainda|nao|nada|hoje|agora|por|enquanto|entao|ele|ela|ele
  * sapato"); outra coisa na frase ("não comprei o arroz") é outro assunto. `noAssunto`: a última conversa foi o conselho.
  */
 export function desistiuDaCompra(texto: string, nome = "", noAssunto = false): Desistencia | null {
-  const f = fold(texto ?? "").replace(/\s+/g, " ").trim().replace(/[\s.!?]+$/, "");
+  // "n comprei", "acho q vou esperar": o jeito de escrever no WhatsApp
+  let f = fold(semInternetes(texto ?? "")).replace(/\s+/g, " ").trim().replace(/[\s.!?]+$/, "").replace(/^num (?=comprei|levei|peguei)/, "nao ");
   if (!f || f.length > 90 || /\d/.test(f)) return null;
+  // "não comprei, não tinha meu número": o motivo não muda a resposta (a não ser que ela conte outra compra)
+  if (/^nao comprei ?[,.;]/.test(f) && !/\b(?:comprei|gastei|paguei|levei|peguei)\b/.test(f.slice(11)) && !/\bcar[oa]\b/.test(f)) f = "nao comprei";
   const doNome = new Set(fold(nome).split(/[^a-z0-9]+/).filter(Boolean));
   const casa = (res: RegExp[]) => res.some((re) => {
     const m = f.match(re);
@@ -52,12 +56,19 @@ export function desistiuDaCompra(texto: string, nome = "", noAssunto = false): D
 const emReais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ","));
 
 /** A resposta curta: diz que nada foi anotado e deixa a porta aberta, sem insistir. null: não há compra de que falar. */
-export function respostaDeQuemDesistiu(d: Desistencia, u: CompraPerguntada | null, doc: Pick<Doc, "actions" | "conversa">): { texto: string; botoes?: BotaoConversa[] } | null {
-  // acabou de anotar: "não comprei" quer dizer que a anotação está errada
+export function respostaDeQuemDesistiu(d: Desistencia, u: CompraPerguntada | null, doc: Pick<Doc, "actions" | "conversa">): { texto: string; botoes?: BotaoConversa[]; /** o "sim" desfaz a anotação */ apagar?: true } | null {
+  // acabou de anotar uma compra: "não comprei" quer dizer que a anotação está errada. Se o que ela anotou por último foi o
+  // mercado ou um dinheiro que entrou, a conversa é da compra perguntada, e nada se apaga
   const ult = [...doc.actions].reverse().find((a) => a.undo?.length && !a.undone);
   const banq = [...doc.conversa].reverse().find((m) => m.de === "banqueiro");
+  const dela = [...doc.conversa].reverse().find((m) => m.de === "voce");
   const acabou = ult && banq && Date.now() - Date.parse(ult.createdAt) < 2 * 3600_000 && Math.abs(Date.parse(banq.at) - Date.parse(ult.createdAt)) < 30_000;
-  if (acabou && d === "nao") return { texto: "Entendi. Quer que eu apague a última anotação?", botoes: [{ titulo: "Apagar", texto: "desfazer" }, { titulo: "Deixar como está", texto: "deixa pra lá" }] };
+  const nome = u?.descricao ? fold(u.descricao) : "";
+  const eCompra = acabou && (/\b(?:comprei|parcelei|levei|peguei)\b/.test(fold(dela?.texto ?? "")) || (nome.length > 2 && fold(`${ult.summary} ${dela?.texto ?? ""}`).includes(nome)));
+  if (eCompra && d === "nao") {
+    const oQue = cortar(ult.summary.replace(/[*_]/g, "").replace(/^(?:anotado|anotei|gasto)\s*:?\s*/i, "").replace(/\s+/g, " ").trim(), 60);
+    return { texto: `Entendi. Apago o que anotei agora${oQue ? ` (*${oQue}*)` : ""}?`, botoes: [{ titulo: "Apagar", texto: "desfazer" }, { titulo: "Deixar como está", texto: "deixa pra lá" }], apagar: true };
+  }
   if (!u) return null;
   const coisa = u.descricao && !/^\d/.test(u.descricao) ? `${art(u.descricao)} *${minusc(u.descricao)}*` : "essa compra";
   const juntar: BotaoConversa[] = u.mensal ? [] : [{ titulo: "Juntar para comprar", texto: `quero juntar ${emReais(u.preco)}${u.descricao ? ` para ${art(u.descricao)} ${minusc(u.descricao)}` : ""}` }];

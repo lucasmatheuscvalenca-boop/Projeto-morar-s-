@@ -25,6 +25,7 @@ import {
 import { completarRepeticao, lerRepeticao, primeiroDia } from "./repeticao";
 import { cortar, fold } from "./text";
 import type { FonteDita } from "./fontes";
+import { pedidoDoCerebro } from "./meuJeito";
 import { respostaSegura } from "./quadro";
 import { limparSobre } from "./sobreMim";
 
@@ -32,7 +33,7 @@ const Acao = z.object({
   tipo: z.enum([
     "gasto", "pagar_conta", "recebimento", "guardar", "contrato", "conta_fixa", "ganho_fixo",
     "resumo", "contas", "a_receber", "gastos", "gastos_por_categoria", "gastos_hoje", "resumo_semana", "guardado", "posso_gastar",
-    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "gasto_previsto", "resumo_horario", "apelido",
+    "nada_hoje", "saldo_banco", "desfazer", "ajuda", "desconhecido", "cartao", "apagar", "corrigir", "repasse", "fechar_mes", "conta_avulsa", "gasto_previsto", "resumo_horario", "apelido", "ajustar_app",
     "categoria_nova", "regra_categoria", "maiores_gastos", "comparar_mes", "comprometido", "categoria_meses", "por_forma", "explicar",
     "compromisso", "lembrete", "ver_agenda", "desmarcar",
   ]),
@@ -875,6 +876,7 @@ Tipos de ação:
 - conta_avulsa: uma conta que vai vencer e ainda não foi paga, e que NÃO se repete todo mês (IPVA, IPTU, um boleto, uma vistoria): "me lembra de pagar o IPVA dia 20, 1.340". "descricao" é a conta, "valor" quanto (null se não disse) e "data" o dia do vencimento (AAAA-MM-DD; se o dia já passou neste mês, é o do mês que vem).
 - resumo_horario: ele quer o resumo da manhã em outra hora, ou parar, ou voltar ("manda o resumo às 6h30", "para de mandar o resumo"). "descricao" é a hora no formato HH:MM, ou "pausar", ou "voltar".
 - apelido: ele diz como quer ser chamado ("me chama de Rê"). "descricao" é o nome.
+- ajustar_app: ele quer o app do jeito dele, ou conta o que mais quer agora com o dinheiro ("quero focar em sair das dívidas", "coloca o que eu vou receber lá em cima", "não quero ver o guardado", "tá me avisando demais", "deixa a tela escura", "fala menos"). Em "descricao" vai UMA destas frases, exatamente assim: "foco dividas", "foco juntar", "foco gastar" (gastar menos), "foco contas" (contas em dia), "foco nenhum"; "primeiro X", "esconder X" ou "mostrar X", com X = contas, saldo, categorias (para onde vai o dinheiro), hoje, devendo (quem deve a ele), ganhos ou guardado; "avisos menos", "avisos nenhum" ou "avisos normal"; "tema escuro", "tema claro" ou "tema auto"; "respostas curtas" ou "respostas normais"; "ver" (como está o app dele); "voltar" (tudo como era). Um foco só quando ele diz que é o que mais quer agora: uma vontade solta ("queria juntar um dinheiro") é conversa, e você pode oferecer. O que não está nesta lista o app não muda: diga com naturalidade que isso ainda não dá, sem prometer.
 - categoria_nova: ele quer criar uma categoria de gasto dele ("cria a categoria Pet"). "descricao" é o nome.
 - regra_categoria: ele quer que um tipo de gasto vá SEMPRE para uma categoria ("ração é sempre Pet", "joga tudo de padaria em Alimentação daqui pra frente"). "descricao" é o termo do nome do gasto ("ração") e "categoria" a categoria (da lista).
 - maiores_gastos: ele pergunta quais foram os maiores gastos ("onde mais gastei?", "top 5 gastos de novembro"). "valor" é quantos (null = 3); "data" é o dia 1 do mês perguntado (null = este mês).
@@ -1278,6 +1280,11 @@ export async function aiParse(
       case "apelido":
         if (desc) intents.push({ kind: "apelido", nome: cortar(desc, 30) });
         break;
+      case "ajustar_app": {
+        const p = pedidoDoCerebro(desc);
+        if (p) intents.push({ kind: "jeito", pedido: p });
+        break;
+      }
       case "fechar_mes":
         intents.push({ kind: "fecharMes", mes: validDate(a.data) ? a.data!.slice(0, 7) : null });
         break;

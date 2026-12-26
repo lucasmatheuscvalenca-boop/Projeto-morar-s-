@@ -19,6 +19,7 @@ import { Comemora } from "@/components/Comemora";
 import { Movimento } from "@/components/Movimento";
 import { AvisoSemInternet } from "@/components/SemInternet";
 import { AtualizaSozinho } from "@/components/AtualizaSozinho";
+import { TemaPedido } from "@/components/TemaPedido";
 import { AbasProntas } from "@/components/AbasProntas";
 import { CascaCerta } from "@/components/CascaCerta";
 import { NaTela } from "@/components/NaTela";
@@ -26,7 +27,7 @@ import { precisaCasca } from "@/lib/casca";
 import { temCasa } from "@/lib/casa";
 import { situacaoAtual } from "@/lib/acesso";
 import { OCULTAR_COOKIE } from "@/lib/ocultar";
-import { COR_CLARO, COR_ESCURO, sempreEscura, THEME_COOKIE, themeById } from "@/lib/themes";
+import { COR_CLARO, COR_ESCURO, sempreEscura, THEME_COOKIE, THEME_PEDIDO_COOKIE, themeById } from "@/lib/themes";
 import "@fontsource/geist-sans/300.css";
 import "@fontsource/geist-sans/400.css";
 import "@fontsource/geist-sans/500.css";
@@ -79,7 +80,9 @@ export async function generateViewport(): Promise<Viewport> {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const jar = await cookies();
-  const t = themeById(jar.get(THEME_COOKIE)?.value);
+  let t = themeById(jar.get(THEME_COOKIE)?.value);
+  // a aparência pedida na conversa, que este aparelho ainda não aplicou
+  let temaPedido: { id: string; em: string } | null = null;
   const oculto = jar.get(OCULTAR_COOKIE)?.value === "1";
   // no computador: menu lateral recolhido e conversa fechada (o que a pessoa escolheu neste aparelho)
   const lateralFechada = jar.get("mb_lateral")?.value === "fechada";
@@ -113,6 +116,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     const doc = await readDoc().catch(() => null);
     const eu = uid === ADMIN ? null : (await listarUsuarios().catch(() => [])).find((u) => u.id === uid);
     const nome = doc?.apelido || eu?.nome || "Você";
+    const pedido = doc?.jeito?.tema;
+    if (pedido && jar.get(THEME_PEDIDO_COOKIE)?.value !== pedido.em) { temaPedido = pedido; t = themeById(pedido.id); }
     semTela = Boolean(eu && !eu.naTelaEm);
     if (casca) {
       const central = uid === ADMIN ? doc : await readDocDe(ADMIN).catch(() => null);
@@ -143,6 +148,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {casca && <Movimento />}
         <AvisoSemInternet />
         {logado && <AtualizaSozinho />}
+        {temaPedido && <TemaPedido id={t.id} em={temaPedido.em} cookie={THEME_COOKIE} marca={THEME_PEDIDO_COOKIE} noAr={!sempreEscura(caminho)} />}
         {logado && liberado && casca && <AbasProntas />}
         <CascaCerta caminho={caminho} casca={casca} pode={logado && liberado} />
         {logado && liberado && semTela && <NaTela />}

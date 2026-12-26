@@ -320,7 +320,7 @@ test("sem ninguém para ler, a frase que conta como a vida é não vira anotaç�
 test("falar com gente, avisos, cancelar, risada e assunto de fora: resposta certa, sem exemplo sem sentido", async () => {
   await comPessoa(async ({ manda }) => {
     assert.match(limpo(await manda("quero falar com uma pessoa")), /Suporte/);
-    assert.match(limpo(await manda("não quero mais receber avisos")), /Ajustes/);
+    assert.match(limpo(await manda("não quero mais receber avisos")), /parei com os lembretes[\s\S]*liga os avisos/);
     assert.match(limpo(await manda("quero cancelar")), /Minha conta/);
     assert.match(limpo(await manda("quero comprar um ps5 mas não sei o preço")), /Quanto custa\?/);
     assert.match(limpo(await manda("me conta uma piada")), /só do seu dinheiro/);

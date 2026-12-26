@@ -11,6 +11,7 @@ import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO }
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 import { semGuardar, type Computed, type Dataset, type MonthView } from "./finance";
 import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
+import { focoEmFrase } from "./focoNumeros";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
 import { pushAll, type PushPayload } from "./push";
@@ -397,6 +398,9 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   // quem chega (não quem cuida do app): no lugar do "vamos começar" de 2 em 2 horas, o aviso do passo que falta nos
   // dias 1, 2, 4 e 7 (rodarCobrancaDoComeco)
   if (l.tipo === "comecar" && !admin) return { ...base, motivo: "conta nova: quem cobra é o aviso do começo (dias 1, 2, 4 e 7)" };
+  // o foco que ela escolheu, com o número de agora, fecha o resumo da manhã
+  const foco = l.tipo === "abertura" && doc.jeito?.foco ? focoEmFrase(doc, c, hoje) : null;
+  if (foco) l.payload = { ...l.payload, body: `${l.payload.body} Seu foco: ${foco}.` };
   if (l.tipo === "abertura" && doc.apelido) l.payload = { ...l.payload, title: `${doc.apelido}, ${l.payload.title.charAt(0).toLowerCase()}${l.payload.title.slice(1)}` };
   // fechamento com o dia dentro do valor: o elogio entra na notificação e, com a janela aberta, vai no WhatsApp
   if (l.tipo === "fechamento" && janela === FECHAMENTO && !contaNova(doc)) {

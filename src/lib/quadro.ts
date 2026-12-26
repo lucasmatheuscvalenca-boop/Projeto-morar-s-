@@ -6,7 +6,9 @@ import { mesesDoPlano } from "./consultorDados";
 import { addDays, addMonths, monthKeyOf, monthName, weekday } from "./dates";
 import { diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
 import type { Computed, Dataset } from "./finance";
+import { focoEmFrase } from "./focoNumeros";
 import { linhaDaFonte } from "./fontes";
+import { estadoDoJeito, linhasDoJeito, NOME_DO_FOCO } from "./meuJeito";
 import { money, r2 } from "./money";
 import { numerosDaPergunta } from "./parser";
 import { apertoDoMes } from "./projecao";
@@ -59,6 +61,11 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
     if (vem.length) l.push(`Depois das contas${vem.some((m) => m.guardar > 0) ? " e do que separa para guardar" : ""}, deve sobrar: ${vem.map((m) => `${monthName(m.key).toLowerCase()} ${money(m.folga)}`).join("; ")}.`);
   }
   if (d.fontes?.length) l.push(`Recebe também, com valor que varia: ${d.fontes.map((f) => linhaDaFonte(f, d, hoje).replace(/\*/g, "")).join("; ")}.`);
+  const foco = d.jeito?.foco ? focoEmFrase(d, c, hoje) : null;
+  if (d.jeito?.foco) l.push(`O FOCO DELA AGORA: ${NOME_DO_FOCO[d.jeito.foco.tipo]}${foco ? ` (${foco})` : ""}. Pese isso nos conselhos.`);
+  if (d.jeito?.curto) l.push("Ela pediu respostas curtas: no máximo duas linhas.");
+  const jeito = linhasDoJeito(estadoDoJeito({ ...d, jeito: d.jeito ? { ...d.jeito, foco: undefined, curto: undefined } : undefined }));
+  if (jeito.length) l.push(`O app dela está assim: ${jeito.join("; ").replace(/\*/g, "")}.`);
   if (d.sobre?.length) l.push(`Já contou de si: ${d.sobre.slice(-12).join("; ")}.`);
   return l.join("\n").slice(0, 3500);
 }

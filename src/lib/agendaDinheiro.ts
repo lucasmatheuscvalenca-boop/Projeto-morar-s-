@@ -68,6 +68,12 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
   return out.sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor);
 }
 
+/** O dia a dia de um mês: o que foi gasto fora das contas fixas, da fatura e das parcelas. */
+export function diaADiaDoMes(m: MonthView, previsaoDaFatura: boolean): number {
+  const soltos = m.avulsas.filter((b) => !b.fatura && b.tipo !== "Fixa" && b.valor > 0 && (b.pago || !b.previsto)).reduce((a, b) => a + b.valor, 0);
+  return soltos + (previsaoDaFatura ? 0 : m.comprasCartao.filter((b) => b.valor > 0 && !b.parcelas).reduce((a, b) => a + b.valor, 0));
+}
+
 /**
  * Quanto a pessoa costuma gastar por mês no dia a dia (comida, transporte, lazer), pela média dos últimos meses fechados.
  * Os gastos do cartão contam só quando não há uma previsão da fatura nas contas fixas (senão contariam duas vezes).
@@ -79,11 +85,7 @@ export function gastoNoDiaADia(d: Pick<Doc, "settings" | "recurring">, c: Comput
   const fechados = c.months.filter((m) => m.key < atual && monthDiff(m.key, atual) <= 3 && (!comeco || comeco.slice(0, 7) < m.key || (comeco.slice(0, 7) === m.key && Number(comeco.slice(8, 10)) <= 5)));
   if (!fechados.length) return null;
   const previsaoDaFatura = c.overview.atual?.recorrentes.some((r) => r.previsaoFatura != null) ?? false;
-  const tot = fechados.map((m) => {
-    const soltos = m.avulsas.filter((b) => !b.fatura && b.tipo !== "Fixa" && b.valor > 0).reduce((a, b) => a + b.valor, 0);
-    const cartao = previsaoDaFatura ? 0 : m.comprasCartao.filter((b) => b.valor > 0 && !b.parcelas).reduce((a, b) => a + b.valor, 0);
-    return soltos + cartao;
-  });
+  const tot = fechados.map((m) => diaADiaDoMes(m, previsaoDaFatura));
   // um mês só com poucos gastos anotados não diz como a pessoa vive
   const media = r2(tot.reduce((a, b) => a + b, 0) / tot.length);
   return media >= 50 ? media : null;

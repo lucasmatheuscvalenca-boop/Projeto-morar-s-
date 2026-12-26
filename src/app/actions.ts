@@ -35,6 +35,7 @@ import {
 import { encrypt } from "@/lib/secrets";
 import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, definirSenhaDoAdmin, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN, SENHA_MIN_ADMIN, senhaDoAdminConfere } from "@/lib/usuarios";
+import { aplicarJeito, BLOCOS, estadoDoJeito, FOCOS, type PedidoJeito } from "@/lib/meuJeito";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
 import { rodarResumoZap } from "@/lib/resumoZap";
@@ -653,11 +654,37 @@ export async function salvarComoRecebeAction(_: { erro?: string } | undefined, f
   redirect("/bem-vindo");
 }
 
+/** Ajustes, "Do seu jeito": o mesmo que se pede na conversa (meuJeito.ts), em três escolhas e os quadros à mostra. */
+export async function salvarJeitoAction(f: FormData) {
+  const foco = str(f, "foco"), primeiro = str(f, "primeiro"), mostra = new Set(f.getAll("mostra").map(String));
+  await mutate((d) => {
+    let e = estadoDoJeito(d);
+    const agora = new Date().toISOString();
+    const faz = (p: PedidoJeito) => { e = aplicarJeito(e, p, agora).novo; };
+    if (f.has("voltar")) faz({ tipo: "voltar" });
+    else {
+      faz({ tipo: "foco", foco: FOCOS.find((x) => x === foco) ?? null });
+      for (const b of BLOCOS) if (b !== "contas") faz({ tipo: mostra.has(b) ? "mostrar" : "esconder", bloco: b });
+      const b = BLOCOS.find((x) => x === primeiro);
+      if (b) faz({ tipo: "primeiro", bloco: b });
+      else if (e.jeito?.primeiro) { const { primeiro: _p, ...resto } = e.jeito; e = { ...e, jeito: resto }; }
+      faz({ tipo: "respostas", curto: str(f, "respostas") === "curtas" });
+    }
+    if (e.jeito) d.jeito = e.jeito;
+    else delete d.jeito;
+    d.lembretes.modo = e.modo;
+    d.theme = e.tema;
+  });
+  done();
+}
+
 export async function setThemeAction(f: FormData) {
   const t = str(f, "tema");
   if (!THEMES.some((x) => x.id === t)) return;
   await mutate((d) => {
     d.theme = t;
+    // a escolha feita aqui vale mais do que a pedida antes na conversa
+    if (d.jeito) { const { tema: _t, ...resto } = d.jeito; d.jeito = resto; if (resto.antes) d.jeito.antes = { ...resto.antes, tema: undefined }; }
   });
   (await cookies()).set(THEME_COOKIE, t, { httpOnly: false, sameSite: "lax", maxAge: 60 * 60 * 24 * 800, path: "/" });
   done();
@@ -933,6 +960,8 @@ export async function saveLembretesAction(f: FormData) {
   const apelido = cortar(str(f, "apelido").replace(/[*_~`<>]/g, "").trim(), 30).trim();
   await mutate((d) => {
     d.lembretes.modo = modo;
+    // o que ela escolhe aqui passa a ser o "como era" dos avisos
+    if (d.jeito?.antes) d.jeito.antes = { ...d.jeito.antes, modo: undefined };
     // avisos só pelo celular; pelo WhatsApp vai só o fechamento da semana (sexta, 22h30), com a janela de 24 horas aberta (grátis)
     d.lembretes.whatsapp = false;
     if (ab === "off") d.lembretes.semResumo = true;

@@ -48,7 +48,10 @@ import { contasDoBadge } from "@/lib/badge";
 import { lembretesParados } from "@/lib/saude";
 import { Secao } from "./Secao";
 import { Chip } from "./ui";
+import { SeuFoco } from "./SeuFoco";
 import { Valor } from "./Valor";
+import { numerosDoFoco } from "@/lib/focoNumeros";
+import type { Bloco } from "@/lib/meuJeito";
 import { Grande } from "./Grande";
 import { categorizarCom, catsDe } from "@/lib/categorias";
 import { Somar } from "./Somar";
@@ -360,6 +363,12 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
 
   // ── Guardado e metas ──
   const casal = await verMetaCasal(hoje);
+  const temGuardado = !semReserva || s.metaGuardar > 0 || Math.abs(m.guardadoAcumulado) > 0.004 || Boolean(casal);
+  // ── o app do jeito de cada pessoa, pedido na conversa: o foco no topo, o que vem primeiro e o que ela não quer ver ──
+  const jeito = doc.jeito, foco = jeito?.foco?.tipo;
+  const some = (b: Bloco) => jeito?.esconde?.includes(b) ?? false;
+  const ordem = (b: Bloco, deSempre: string) => (jeito?.primeiro === b ? "o-0" : deSempre);
+  const focoNumeros = ehAtual && foco ? numerosDoFoco(doc, c, hoje) : null;
   // primeiro mês começado no fim: conta o que foi guardado; os 30% começam no mês seguinte
   const proxMeta = c.months.find((v) => v.key === next)?.guardadoPrevisto ?? 0;
   const metaGuardado =
@@ -648,6 +657,9 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
 
       {ehAtual && comeco}
 
+      {/* o que a pessoa disse na conversa que mais quer agora */}
+      {ehAtual && foco && focoNumeros && <SeuFoco foco={foco} numeros={focoNumeros} />}
+
       {/* os cartões: na frente, o que vence primeiro, com a próxima fatura escrita nele */}
       {cartao && (
         <div className="mes-a-cart" role="group" aria-label={infoCartoes.length > 1 ? "Cartões" : "Cartão"}>
@@ -887,7 +899,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         <div className="pcol pcol-a">
         {/* Contas */}
         <Secao
-          className={`o-2 contas-cel ${linhas.length > naPrevia.size ? "so-previa" : ""}${longo(abertas.length ? somaL(abertas) : somaL(linhas))}`}
+          className={`${ordem("contas", "o-2")} contas-cel ${linhas.length > naPrevia.size ? "so-previa" : ""}${longo(abertas.length ? somaL(abertas) : somaL(linhas))}`}
           fixaNoPc
           icone={IC.contas}
           id="mes:contas"
@@ -912,9 +924,9 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         </Secao>
 
         {/* Saldo na conta dia a dia (só no mês de hoje) */}
-        {projecao && !vermelho && (
+        {projecao && !vermelho && !some("saldo") && (
           <Secao
-            className="o-3"
+            className={ordem("saldo", "o-3")}
             icone={IC.saldo}
             id="mes:saldo"
             titulo="Saldo até o fim do mês"
@@ -948,11 +960,11 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         )}
 
         </div>
-        {(ehAtual || m.porCategoria.length > 0) && (
+        {((ehAtual && !some("hoje")) || (m.porCategoria.length > 0 && !some("categorias"))) && (
           <div className="pcol pcol-b">
         {/* Para onde vai */}
-        {m.porCategoria.length > 0 && (
-          <Secao className={`o-4${longo(totalCats)}`} fixaNoPc icone={IC.vai} id="mes:categorias" titulo="Para onde vai" sub={juntarE(m.porCategoria.slice(0, 3).map((g) => g.categoria))} valor={<V v={totalCats} />}>
+        {m.porCategoria.length > 0 && !some("categorias") && (
+          <Secao className={`${ordem("categorias", "o-4")}${longo(totalCats)}`} fixaNoPc icone={IC.vai} id="mes:categorias" titulo="Para onde vai" sub={juntarE(m.porCategoria.slice(0, 3).map((g) => g.categoria))} valor={<V v={totalCats} />}>
             {m.porCategoria.map((g) => {
               const lim = doc.limites[g.categoria];
               const r = lim ? g.total / lim : null;
@@ -999,8 +1011,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         )}
 
         {/* Hoje */}
-        {ehAtual && (
-          <div className="sec hoje3 com-ic o-1">
+        {ehAtual && !some("hoje") && (
+          <div className={`sec hoje3 com-ic ${ordem("hoje", "o-1")}`}>
             <AbrirConversa className="h3-toque">
               <span className="sec-ic-d" aria-hidden="true">{IC.hoje}</span>
               <span className="sec-t"><b>Hoje</b><small>{gastosHoje.length ? juntarE(gastosHoje.map((b) => b.conta.toLowerCase()).slice(0, 4)) : nadaHoje ? "dia sem gastos" : "nada anotado ainda"}</small></span>
@@ -1015,11 +1027,11 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
 
           </div>
         )}
-        <div className="pcol pcol-c">
+        {(!some("ganhos") || (temGuardado && !some("guardado")) || (ehAtual && devendo.length > 0 && !some("devendo"))) && <div className="pcol pcol-c">
         {/* Quem me deve (no mês de hoje, quando tem alguém devendo) */}
-        {ehAtual && devendo.length > 0 && (
+        {ehAtual && devendo.length > 0 && !some("devendo") && (
           <Secao
-            className="o-6"
+            className={ordem("devendo", "o-6")}
             icone={IC.deve}
             id="mes:devendo"
             titulo="Quem me deve"
@@ -1060,8 +1072,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         )}
 
         {/* Ganhos */}
-        <Secao
-          className={`o-3${longo(m.ganhos)}`}
+        {!some("ganhos") && <Secao
+          className={`${ordem("ganhos", "o-3")}${longo(m.ganhos)}`}
           fixaNoPc
           icone={IC.ganhos}
           id="mes:ganhos"
@@ -1130,11 +1142,11 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           <Folha titulo="Novo ganho" className="sl add" gatilho={<span>+ Adicionar ganho</span>}>
             <IncomeEdit month={m.key} clt={clt} />
           </Folha>
-        </Secao>
+        </Secao>}
 
         {/* Guardado: só para quem guarda (ou quer guardar) */}
-        {(!semReserva || s.metaGuardar > 0 || Math.abs(m.guardadoAcumulado) > 0.004 || casal) && <Secao
-          className="o-6"
+        {temGuardado && !some("guardado") && <Secao
+          className={ordem("guardado", "o-6")}
           fixaNoPc
           icone={<Anel pct={m.guardadoPrevisto > 0.004 ? guardado / m.guardadoPrevisto : guardado > 0.004 ? 1 : 0} size={32} grossura={5} cor="var(--accent)" />}
           id="mes:guardado"
@@ -1180,7 +1192,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
             </Folha>
           )}
         </Secao>}
-        </div>
+        </div>}
       </div>
 
     </SwipeMes>

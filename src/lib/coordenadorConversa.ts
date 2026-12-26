@@ -221,6 +221,10 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     }
     case "comprar": {
       const f = fold(texto);
+      // "em até 12x": é o máximo da loja, e não o número que ela escolheu
+      if (pedido.vezes && !pedido.oferta && !pedido.mensal && /\bate\s+(?:em\s+)?\d{1,2}\s*(?:x|vezes)/.test(f)) { pedido.ate = pedido.vezes; pedido.vezes = null; }
+      // "e agora dá pra máquina?" com a frase inteira no lugar do nome: quem lê a conversa toda responde melhor
+      if (/\b(?:vai|vao|vou) (?:me )?(?:dar|emprestar|pagar|receber|ganhar|passar|mandar)\b/.test(fold(pedido.descricao))) return null;
       // "dá pra bancar um plano de internet de 160 no lugar do meu?": o que muda no mês é só a diferença
       // ("uma bicicleta de 500 em vez da academia" e "um roteador no lugar do meu" são compras: a coisa tem de ser um plano também)
       const porOutra = f.match(/\btrocar (?:o |a )?(?:meu |minha )?([a-z][a-z ]{2,25}?) por (?:um|uma|outr[oa])\b/)?.[1];
@@ -252,10 +256,16 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
       // "dá pra comprar um fogão de 700 com a reserva?": o que ela já guardou entra na conta
       if (!pedido.jaTem && !pedido.mensal && ctx.guardado > 0.004 && COM_A_RESERVA.test(texto)) pedido.jaTem = ctx.guardado;
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
-      if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) }, ctx);
+      // "comprei", "não comprei", "parcelo ou à vista?" depois da resposta são desta compra (mesmo quando faltou dado para a conta)
+      const guardar = !consumo || pedido.mensal ? () => mutate((d) => {
+        d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.cheio ?? pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.cheio ? { vista: pedido.preco } : {}), ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) };
+      }) : async () => null;
+      if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom") {
+        await guardar();
         return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
-      if (!consumo || pedido.mensal) await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }; });
+      }
+      await guardar();
       // o desconto já foi respondido: o botão dele dá lugar ao "não comprei"
       if (pedido.doDesconto) r.botoes = r.botoes.map((b) => (/^Tem desconto/.test(b.titulo) ? { titulo: "Não comprei", texto: "não comprei" } : b));
       return montar(r, "comprar");

@@ -1,3 +1,4 @@
+import { BLOCOS, FOCOS, type Bloco, type Foco, type Jeito } from "./meuJeito";
 import { z } from "zod";
 import { DEFAULT_SETTINGS, type Bill, type Income, type MonthRow, type Recurring, type RecurringPaid, type Settings } from "./finance";
 import type { Meta } from "./plano";
@@ -29,7 +30,15 @@ export interface Backup {
   /** como a pessoa contou que recebe e o que mais contou sobre a vida dela */
   fontes?: Doc["fontes"];
   sobre?: Doc["sobre"];
+  /** o app do jeito dela: o foco, o que vem primeiro, o que esconder (avisos e aparência são de cada aparelho e não vão) */
+  jeito?: Pick<Jeito, "foco" | "primeiro" | "esconde" | "curto">;
 }
+
+const doJeito = (j: Jeito | undefined): Backup["jeito"] => {
+  if (!j) return undefined;
+  const r = { ...(j.foco ? { foco: j.foco } : {}), ...(j.primeiro ? { primeiro: j.primeiro } : {}), ...(j.esconde?.length ? { esconde: j.esconde } : {}), ...(j.curto ? { curto: true as const } : {}) };
+  return Object.keys(r).length ? r : undefined;
+};
 
 export function docToBackup(d: Doc): Backup {
   return {
@@ -49,6 +58,7 @@ export function docToBackup(d: Doc): Backup {
     ...(d.mesesAntigos ? { mesesAntigos: d.mesesAntigos } : {}),
     ...(d.fontes?.length ? { fontes: d.fontes } : {}),
     ...(d.sobre?.length ? { sobre: d.sobre } : {}),
+    ...(doJeito(d.jeito) ? { jeito: doJeito(d.jeito) } : {}),
   };
 }
 
@@ -79,6 +89,7 @@ const SchemaBackup = z.looseObject({
   mesesAntigos: z.enum(["todos", "media"]).optional(),
   fontes: lista(z.looseObject({ id: z.string(), nome: z.string(), dias: z.array(int), em: z.string() })),
   sobre: lista(z.string()),
+  jeito: z.object({ foco: z.object({ tipo: z.enum(FOCOS as [Foco, ...Foco[]]), em: z.string() }).optional(), primeiro: z.enum(BLOCOS as [Bloco, ...Bloco[]]).optional(), esconde: z.array(z.enum(BLOCOS as [Bloco, ...Bloco[]])).optional(), curto: z.literal(true).optional() }).optional(),
 });
 
 /** Confere o arquivo antes de importar; o erro diz onde está o problema. */
@@ -109,6 +120,7 @@ export function docFromBackup(entrada: Backup, base: Doc): Doc {
   if (b.mesesAntigos) base.mesesAntigos = b.mesesAntigos;
   if (b.fontes) base.fontes = b.fontes;
   if (b.sobre) base.sobre = b.sobre;
+  if (b.jeito) base.jeito = { ...(base.jeito?.tema ? { tema: base.jeito.tema } : {}), ...(base.jeito?.ofereceu ? { ofereceu: base.jeito.ofereceu } : {}), ...doJeito(b.jeito) };
   // o que estava pela metade na conversa era sobre os dados de antes
   base.revisaoExtrato = undefined;
   base.cartaoPendente = undefined;

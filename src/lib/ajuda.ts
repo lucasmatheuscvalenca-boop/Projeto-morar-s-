@@ -102,14 +102,27 @@ const RESUMO_PEDIDOS = `Dá para pedir quase tudo do seu jeito. Alguns exemplos:
 *Perguntas* · quanto gastei com Uber desde outubro? · quantas vezes pedi iFood esse mês? · compara com o mês passado · quanto já tenho comprometido no mês que vem? · quanto gastei no pix?
 *Agenda* · marca consulta dia 15 às 14h · me lembra de ligar pro João amanhã às 10h
 *Categorias* · cria a categoria Pet · ração é sempre Pet
+*Do seu jeito* · quero ver os ganhos primeiro · meu foco é juntar dinheiro · me avisa menos
 *Como funciona* · o que é o livre? · como funciona o cartão?
 
 No app, toque em *O que posso pedir* embaixo da conversa para ver a lista toda e buscar.`;
+
+const O_QUE_EU_SOU = `Você me conta o que gasta e o que recebe, do seu jeito: texto, áudio ou foto. Eu anoto, lembro das contas e digo quanto ainda dá para gastar.
+
+Para sentir como é, mande um destes:
+• *mercado 45*
+• *quanto posso gastar?*
+• *posso comprar um tênis de 300?*
+
+O app também fica do seu jeito: peça *quero ver os ganhos primeiro* ou *meu foco é juntar dinheiro*.
+Para ver tudo, mande *o que posso pedir?*`;
 
 /** "o que posso pedir?", "o que é o livre?", "como ligo o calendário?" */
 export function explicar(tema: string | null): string {
   const f = fold(tema ?? "").trim();
   if (!f || /^(pedir|fazer|perguntar|mandar|comandos?)$/.test(f)) return RESUMO_PEDIDOS;
+  // "como funciona esse negócio aqui?", "como funciona o app?": o que ele é, em três linhas, e o que mandar primeiro
+  if (/^(?:(?:ess[ea]|est[ea]|o|a|aqui|n[eo]sse|meu) )*(?:isso|isto|aqui|negocio|coisa|treco|app|aplicativo|banqueiro|whatsapp|zap|robo|bot|programa|voce|vc|tudo)(?: (?:aqui|isso|tudo|banqueiro))*$/.test(f)) return O_QUE_EU_SOU;
   const achado = TEMAS.find((t) => t.chaves.test(f));
   if (achado) return achado.texto;
   return `Ainda não sei explicar isso direito. ${RESUMO_PEDIDOS}`;
