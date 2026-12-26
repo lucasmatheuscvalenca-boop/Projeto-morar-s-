@@ -80,16 +80,22 @@ export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] 
 }
 
 /** "comprei", "parcelei em 5x", logo depois do conselho: a compra perguntada, escrita por inteiro. */
-export function fechouACompra(texto: string, u: { descricao: string; preco: number; vezes: number | null; mensal?: true; oferta?: { n: number; parcela: number } }): string | null {
+export function fechouACompra(texto: string, u: { descricao: string; preco: number; vezes: number | null; mensal?: true; oferta?: { n: number; parcela: number }; vista?: number }): string | null {
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "");
   const m = f.match(/^(?:(?:entao|ok|okay|beleza|blz|pronto|ja|eu|acabei de|oi|e|pois) )*(comprei|comprar|parcelei|fechei|levei|peguei)(?: (?:ele|ela|ja|mesmo|assim|hoje|agora|a compra|o negocio))*(?: (?:em|de) (\d{1,2}) ?(?:x|vezes|parcelas))?(?: (sem juros|a vista|no pix|no debito|em dinheiro|no cartao|no credito|parcelad[oa]))?$/);
   if (!m || u.mensal || (m[1] === "comprar" && !/acabei de/.test(f))) return null;
   const vezes = m[2] ? Number(m[2]) : m[1] === "parcelei" || /^parcelad/.test(m[3] ?? "") ? u.vezes ?? u.oferta?.n ?? null : null;
   // a loja cobra mais no parcelado: vale o que ela vai pagar de verdade
-  const preco = u.oferta && vezes === u.oferta.n ? Math.round(u.oferta.n * u.oferta.parcela * 100) / 100 : u.preco;
+  const preco = u.oferta && vezes === u.oferta.n ? Math.round(u.oferta.n * u.oferta.parcela * 100) / 100 : u.vista && !vezes && /a vista|pix|debito|dinheiro/.test(m[3] ?? "") ? u.vista : u.preco;
   if (!m[2] && (m[1] === "parcelei" || /^parcelad/.test(m[3] ?? "")) && !vezes) return null;
   const nome = (u.descricao || "compra").trim();
   return `comprei ${nome.charAt(0).toLowerCase()}${nome.slice(1)} ${String(preco).replace(".", ",")}${vezes && vezes > 1 ? ` em ${vezes}x no cartão` : /cartao|credito/.test(m[3] ?? "") ? " no cartão" : ""}`;
+}
+/** "paguei no pix", "foi à vista", logo depois do conselho: é a mesma compra. Só com o assunto ainda aberto. */
+export function pagouACompra(texto: string): string | null {
+  const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "");
+  const m = f.match(/^(?:(?:entao|ok|pronto|ja|eu|acabei|e|pois) )*(?:paguei|pagando|foi|fui)(?: (?:ele|ela|tudo|ja|mesmo))?(?: de)? (a vista|no pix|no debito|em dinheiro|no cartao|no credito|parcelad[oa]|em \d{1,2} ?(?:x|vezes))$/);
+  return m ? (/^(?:parcelad|em \d)/.test(m[1]) ? `parcelei${/^em/.test(m[1]) ? ` ${m[1]}` : ""}` : `comprei ${m[1]}`) : null;
 }
 /** "foi no cartão", "no crédito em 3x", "em 3x", logo depois de anotar um gasto: é sobre ele. */
 export function emendaDoCartao(texto: string): { noCartao: boolean; parcelas: number | null } | null {

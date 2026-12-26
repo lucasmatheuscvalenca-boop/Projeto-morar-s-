@@ -1,6 +1,7 @@
 // Quando a mensagem não é um pedido que o app conhece e ninguém escreveu uma resposta na hora: o app responde pelo
 // assunto, com os números da pessoa, ou faz uma pergunta curta. Nunca uma recomendação solta nem uma lista enorme.
 // Função pura (sem servidor), testada em tests/conversa-livre.test.ts.
+import { desistiuDaCompra } from "./compraDesistida";
 import type { Movimento } from "./agendaDinheiro";
 import type { BotaoConversa as Botao } from "./cartaoConversa";
 import { categorizar } from "./categorias";
@@ -431,6 +432,8 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     return { texto: "Disso eu não cuido, só do seu dinheiro. Posso dizer quanto dá para gastar hoje, o que vence ou se uma compra cabe.", botoes: [GASTAR, CONTAS] };
   const falta = semValor(f, texto);
   if (falta) return falta;
+  // "não comprei", sem nenhuma compra na conversa
+  if (desistiuDaCompra(texto) === "nao" || /^(?:eu )?(?:acabei )?nao (?:comprei|levei|peguei|levando|comprando) (?:o|a|os|as|nenhum|nenhuma) [a-z]+(?: [a-z]+)?[\s.!]*$/.test(f)) return { texto: "Certo, não anotei nenhuma compra. Se for outra coisa, me conte com o nome e o valor." };
   if (/^(?:nao|n|nada|deixa|deixa pra la|esquece|depois|agora nao|tanto faz)[\s.!]*$/.test(f)) return { texto: "Tudo bem. Quando precisar, é só mandar." };
   if (/^(?:sim|s|ok|okay|certo|isso|pode|pode ser|claro|quero|aham|uhum|beleza|blz|show|top|legal|entendi|perfeito|otimo|massa)[\s.!]*$/.test(f)) return { texto: "Certo! Quer anotar alguma coisa ou ver como está o mês?", botoes: [GASTAR, CONTAS] };
   const dinheiro = deQuemE(f, texto);

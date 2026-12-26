@@ -208,7 +208,7 @@ export function CartaoDoConsultor({ k }: { k: CartaoConsultor }) {
         </div>
       )}
       <div className="cc-cons-pq">
-        {k.porque.map((t, i) => <p key={i}>{t}</p>)}
+        {k.porque.map((t, i) => <p key={i}>{semPalavraSozinha(t)}</p>)}
       </div>
       <small className="cc-cons-aviso">{k.aviso}</small>
     </div>

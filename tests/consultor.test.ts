@@ -34,12 +34,11 @@ test("sem desconto: parcela no número de vezes que cabe com folga e explica o m
   assert.ok("conselho" in r);
   const c = r.conselho;
   assert.equal(c.decisao, "parcelar");
-  // 8x ou mais chega em agosto (só R$ 300 livres por causa do seguro): 7x é o maior que cabe com folga
-  assert.equal(c.escolha!.n, 7);
-  assert.match(c.linhas.join("\n"), /Parcele em 7x de R\$\s428,57/);
-  assert.match(c.linhas.join("\n"), /Em 8x ou mais, a parcela chegaria em agosto.*seguro do carro/);
-  assert.match(c.linhas.join("\n"), /em 3x a parcela pesaria demais/);
-  assert.ok(c.diferenca! > 90 && c.diferenca! < 110, String(c.diferenca));
+  // 6x é o menor número em que a parcela fica leve; 8x chegaria em agosto (só R$ 300 livres por causa do seguro)
+  assert.equal(c.escolha!.n, 6);
+  assert.match(c.linhas.join("\n"), /Parcele em 6x de R\$\s500,00/);
+  assert.match(c.linhas.join("\n"), /Em 5x, R\$\s600,00 pesariam em fevereiro; em 8x, agosto já ficaria apertado \(seguro do carro\)/);
+  assert.ok(c.diferenca! > 80 && c.diferenca! < 95, String(c.diferenca));
 });
 
 test("com muitas compras parceladas abertas, prefere menos vezes", () => {

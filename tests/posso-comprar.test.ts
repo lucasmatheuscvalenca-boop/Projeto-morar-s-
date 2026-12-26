@@ -71,9 +71,11 @@ describe("o melhor jeito", () => {
 
   test("longe demais para esperar e a parcela cabe com folga: parcela sem juros, e quando não compensa", () => {
     const r = possoComprar({ ...ps5, preco: 9000, descricao: "Notebook" }, ctx({ meses: meses(Array(12).fill(2200)), agenda: { ...agenda(), fatura: { cartao: "Nubank", vence: "2027-01-03" } } }));
-    assert.equal(r.cartao.veredito, "Parcele em 10x, se for sem juros.");
+    // em 10x a parcela levaria mais de 40% do que sobra: 12x fica leve, e a loja que só faz 10x também serve
+    assert.equal(r.cartao.veredito, "Parcele em 12x, se for sem juros.");
     assert.match(r.cartao.porque[0], /A primeira cai na fatura do Nubank, dia 3 de janeiro/);
-    assert.match(r.cartao.porque[1], /^Com juros não compensa/);
+    assert.match(r.cartao.porque[1], /^Se a loja só fizer até 10x, também cabe: R\$\s900,00 por mês\.$/);
+    assert.ok(r.cartao.porque.length === 2 || /^Com juros não compensa/.test(r.cartao.porque[2]));
     assert.equal(r.cartao.lados![0].forte, true);
   });
 
@@ -88,7 +90,7 @@ describe("o melhor jeito", () => {
     const cheia = possoComprar({ ...ps5, preco: 3000 }, ctx({ guardado: 30000 }));
     assert.equal(cheia.cartao.veredito, "Compre à vista, com o guardado.");
     const curta = possoComprar({ ...ps5, preco: 3000 }, ctx({ guardado: 8000 }));
-    assert.equal(curta.cartao.veredito, "Parcele em 10x, se for sem juros.");
+    assert.equal(curta.cartao.veredito, "Parcele em 8x, se for sem juros.");
     assert.ok(curta.cartao.porque.includes("Assim você não mexe na sua reserva."));
   });
 
@@ -162,7 +164,9 @@ describe("o que a pessoa escreve", () => {
     assert.deepEqual(continuaCompra("e em 10x?", u), { tipo: "comprar", preco: 3500, descricao: "PS5", vezes: 10 });
     assert.deepEqual(continuaCompra("e se for 3.000?", u), { tipo: "comprar", preco: 3000, descricao: "PS5", vezes: null });
     assert.deepEqual(continuaCompra("e se eu parcelar em 6 vezes", u), { tipo: "comprar", preco: 3500, descricao: "PS5", vezes: 6 });
-    assert.deepEqual(continuaCompra("e à vista?", { ...u, vezes: 10 }), { tipo: "comprar", preco: 3500, descricao: "PS5", vezes: null });
+    assert.deepEqual(continuaCompra("e à vista?", { ...u, vezes: 10 }), { tipo: "comprar", preco: 3500, descricao: "PS5", vezes: null, soVista: true });
+    // sem dizer em quantas, o app escolhe o número: não é mais sempre 10x
+    assert.deepEqual(continuaCompra("e parcelado?", u), { tipo: "comprar", preco: 3500, descricao: "PS5", vezes: null, parcelado: true });
     for (const t of ["padaria 14", "gastei 30 no mercado", "3000", "e o aluguel?", "e a luz 180"]) assert.equal(continuaCompra(t), false, t);
   });
 

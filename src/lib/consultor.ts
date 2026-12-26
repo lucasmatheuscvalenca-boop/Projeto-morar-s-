@@ -221,6 +221,54 @@ export function melhorParcelamento(preco: number, vezes: number, ctx: Contexto):
   return { melhor, todas };
 }
 
+/** As vezes que as lojas costumam oferecer. */
+const VEZES_DE_LOJA = [2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 21, 24];
+/** Até onde o app vai sozinho: mais que isso, sem juros, quase nenhuma loja faz. */
+export const VEZES_SEM_PERGUNTAR = 12;
+/** A parcela leve: até 40% do que sobra no mês mais apertado que ela pega. */
+const PARCELA_LEVE = 0.4;
+/** Quanto a parcela leva do que sobra no mês mais apertado (0,4 = 40%). */
+const pesoNoMes = (o: OpcaoParcelas) => { const sobra = o.pior.livre + o.parcela; return sobra > 0 ? o.parcela / sobra : Infinity; };
+
+/**
+ * O melhor número de vezes para esta pessoa: o menor em que a parcela fica leve em todos os meses (acaba antes e não
+ * prende a renda à toa). Se nenhum fica leve, o que pesa menos entre os que cabem com folga: aí pode passar de 10. Com
+ * `evita`, deixa por último as vezes que só cabem contando com um dinheiro que pode não vir.
+ */
+export function vezesCertas(preco: number, ate: number, ctx: Contexto, evita: (o: OpcaoParcelas) => boolean = () => false): { melhor: OpcaoParcelas | null; todas: OpcaoParcelas[] } {
+  const max = Math.min(24, Math.max(2, ate));
+  const ns = VEZES_DE_LOJA.filter((n) => n <= max);
+  if (!ns.includes(max)) ns.push(max);
+  const todas = ns.map((n) => testarParcelas(preco, n, ctx));
+  const boas = todas.filter((o) => o.folgado && !o.pesado);
+  if (boas.length) {
+    // todas dependem do dinheiro que varia: menos vezes são menos meses contando com ele
+    const certas = boas.filter((o) => !evita(o)), quais = certas.length ? certas : boas;
+    return { melhor: quais.find((o) => pesoNoMes(o) <= PARCELA_LEVE) ?? quais.at(-1)!, todas };
+  }
+  const cabem = todas.filter((o) => o.cabe);
+  return { melhor: cabem.length ? cabem.reduce((a, b) => (b.pior.livre > a.pior.livre + 0.004 ? b : a)) : null, todas };
+}
+
+/** Por que essas vezes, e não menos nem mais: uma frase com as duas parcelas. `fim` diz o mês em que n vezes acabam. */
+export function porQueEssasVezes(o: OpcaoParcelas, todas: OpcaoParcelas[], fim: (n: number) => string): string {
+  const boas = todas.filter((x) => x.folgado && !x.pesado);
+  const menos = todas.filter((x) => x.n < o.n).at(-1);
+  // a referência de quem pergunta é o 10x; sem ele, o maior que cabe
+  const mais = boas.filter((x) => x.n > o.n).sort((a, b) => Math.abs(a.n - 10) - Math.abs(b.n - 10))[0];
+  const pesa = menos ? `Em ${menos.n}x, ${money(menos.parcela)} ${boas.includes(menos) ? "pesariam" : "apertariam"} em ${longo(menos.pior.rotulo)}` : "";
+  if (mais) return pesa ? `${pesa}; em ${mais.n}x seriam ${money(mais.parcela)}, mas só acaba em ${fim(mais.n)}.` : `Em ${mais.n}x seriam ${money(mais.parcela)} por mês, mas só acaba em ${fim(mais.n)}.`;
+  // mais vezes chegariam num mês sem folga
+  const longe = todas.find((x) => x.n > o.n && !(x.folgado && !x.pesado));
+  if (longe) {
+    const l = `m ${longe.n}x, ${longo(longe.pior.rotulo)} já ficaria apertado${comMotivo(longe.pior)}.`;
+    return pesa ? `${pesa}; e${l}` : `E${l}`;
+  }
+  // foi até o máximo: a loja pode não fazer tanto
+  if (menos && boas.includes(menos)) return `Se a loja só fizer até ${menos.n}x, também cabe: ${money(menos.parcela)} por mês.`;
+  return pesa ? `${pesa}.` : "";
+}
+
 /** Por que n vezes, e não mais nem menos: uma frase com o mês que limita. */
 function porQueN(o: OpcaoParcelas, todas: OpcaoParcelas[], muitas: boolean): string {
   const acima = todas.filter((x) => x.n > o.n);
@@ -351,13 +399,21 @@ export function aconselhar(p: Pergunta, ctx: Contexto): Resposta {
   }
 
   const muitas = ctx.comprasParceladas + 1 >= MAX_COMPRAS_PARCELADAS;
-  const { melhor, todas } = melhorParcelamento(precoCheio, vezes, ctx);
-  const temDinheiro = disponivelDepois(vista) >= ctx.reservaMinima;
+  const { melhor: rendeMais, todas } = melhorParcelamento(precoCheio, vezes, ctx);
+  // esticar só para o dinheiro render mais precisa valer: por pouco, melhor acabar antes. Sem o dinheiro na mão, nada rende
+  const certa = totalParcelas ? null : vezesCertas(precoCheio, vezes, ctx);
   const pts = ctx.viaja ? r2(precoCheio * retornoPontos()) : 0;
+  const aMais = certa?.melhor && rendeMais ? r2(certa.melhor.valorHoje - rendeMais.valorHoje) : 0;
+  const empateLimite = Math.max(30, 0.01 * vista);
+  // ganha do Pix, empata ou perde: o número menor só entra se não mudar a resposta
+  const lado = (o: OpcaoParcelas) => { const g = r2(vista - o.valorHoje + pts); return g >= empateLimite ? 1 : g > -empateLimite ? 0 : -1; };
+  const curta = certa?.melhor && rendeMais && certa.melhor.n < rendeMais.n && certa.melhor.folgado && !certa.melhor.pesado
+    && (disponivelDepois(vista) < 0 || (aMais < Math.max(50, 0.02 * precoCheio) && (desconto <= 0.0005 || lado(certa.melhor) === lado(rendeMais)))) ? certa.melhor : null;
+  const melhor = curta ?? rendeMais;
+  const temDinheiro = disponivelDepois(vista) >= ctx.reservaMinima;
   // o ganho de parcelar (com o dinheiro rendendo) contra pagar o preço à vista hoje; com milhas, elas somam do lado do cartão
   const ganhoSemPontos = melhor ? r2(vista - melhor.valorHoje) : null;
   const ganho = ganhoSemPontos == null ? null : r2(ganhoSemPontos + pts);
-  const empateLimite = Math.max(30, 0.01 * vista);
   const empate = ganho != null && Math.abs(ganho) < empateLimite;
   const semFolga = melhor != null && !melhor.folgado;
 
@@ -367,9 +423,18 @@ export function aconselhar(p: Pergunta, ctx: Contexto): Resposta {
     ? `No cartão você ainda junta umas ${Math.round((precoCheio / PONTOS.dolar) * PONTOS.porDolar * (1 + PONTOS.bonus) / 100) * 100} milhas (uns ${money(pts)} se usar antes de vencer): com elas, o cartão sai uns ${money(ganho!)} melhor. Se não for viajar este ano, vá de Pix.`
     : null;
 
+  // "3x também cabe, mas aí o Pix ganha": por que o app não disse o número menor
+  const esticou = (o: OpcaoParcelas): string => {
+    const c = certa?.melhor;
+    if (!c || curta || c.n >= o.n || !c.folgado || muitas) return "";
+    const pixGanha = r2(c.valorHoje - vista);
+    return pixGanha > 0.5 ? `Em ${c.n}x também cabe, mas aí o Pix sai ${money(pixGanha)} melhor.` : `Em ${c.n}x também cabe e acaba antes, se preferir.`;
+  };
+
   const parcelar = (o: OpcaoParcelas, comEmpate: boolean, motivoEmpate?: string): Conselho => {
     const rende = disponivelDepois(vista) >= 0;
-    const porque = rende ? porQueN(o, todas, muitas) : "";
+    const fim = (n: number) => longo(ctx.meses[Math.min(n, ctx.meses.length) - 1]?.rotulo ?? "");
+    const porque = curta && certa ? (o.n >= vezes ? "" : porQueEssasVezes(o, certa.todas, fim)) : rende ? esticou(o) || porQueN(o, todas, muitas) : "";
     const contaLinha = !rende
       ? "Sem desconto à vista, dividir sem juros custa o mesmo e não aperta o mês."
       : desconto > 0.0005
@@ -470,6 +535,6 @@ export function aconselhar(p: Pergunta, ctx: Contexto): Resposta {
 export function perguntaQueFalta(falta: "preco" | "vezes" | "desconto", descricao: string): { texto: string; botoes: string[] } {
   const oQue = descricao ? ` (${descricao})` : "";
   if (falta === "preco") return { texto: `Faço a conta. Quanto custa${oQue}?`, botoes: [] };
-  if (falta === "vezes") return { texto: `Faço a conta${oQue}. Em até quantas vezes sem juros?`, botoes: ["6x", "10x", "12x"] };
+  if (falta === "vezes") return { texto: `Faço a conta${oQue}. Em até quantas vezes a loja faz sem juros?`, botoes: ["6x", "10x", "12x"] };
   return { texto: `Faço a conta${oQue}. Só preciso saber uma coisa: tem desconto para pagar à vista?`, botoes: ["Não tem", "5%", "10%"] };
 }

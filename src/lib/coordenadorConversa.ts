@@ -10,7 +10,7 @@ import {
 } from "./coordenador";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
 import { possoComprar } from "./possoComprar";
-import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
+import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, parseISO } from "./dates";
 import { apertoDoMes, projecaoSaldo } from "./projecao";
 import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
@@ -166,6 +166,8 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
   // perguntada, quem lê a conversa inteira é que sabe do que se fala
   const pedido = pedidoPronto ?? (continuaCompra(texto) ? await continuaAUltima(texto) : lerPedidoCoordenador(texto, hoje));
   if (!pedido) return null;
+  // "sapato aqui", "esse sapato": o nome da compra é só "Sapato" (o que vem de quem leu a frase também)
+  if (pedido.tipo === "comprar") pedido.descricao = nomeSemApontar(pedido.descricao);
 
   // as perguntas que ainda não têm tudo para a conta
   if (pedido.tipo === "meta" && !pedido.prazo) {
@@ -250,10 +252,12 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
       // "dá pra comprar um fogão de 700 com a reserva?": o que ela já guardou entra na conta
       if (!pedido.jaTem && !pedido.mensal && ctx.guardado > 0.004 && COM_A_RESERVA.test(texto)) pedido.jaTem = ctx.guardado;
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }, ctx);
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom")
         return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
       if (!consumo || pedido.mensal) await mutate((d) => { d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) }; });
+      // o desconto já foi respondido: o botão dele dá lugar ao "não comprei"
+      if (pedido.doDesconto) r.botoes = r.botoes.map((b) => (/^Tem desconto/.test(b.titulo) ? { titulo: "Não comprei", texto: "não comprei" } : b));
       return montar(r, "comprar");
     }
   }

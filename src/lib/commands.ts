@@ -1,6 +1,7 @@
 // Executa o que a mensagem pediu (do WhatsApp ou do campo rápido do app) e monta a resposta.
 
-import { contaEPergunta, fatoEPergunta, emendaDoCartao, fechouACompra, lerCompraNaDuvida, semChamar } from "./compraNaDuvida";
+import { contaEPergunta, fatoEPergunta, emendaDoCartao, fechouACompra, lerCompraNaDuvida, pagouACompra, semChamar } from "./compraNaDuvida";
+import { desistiuDaCompra, respostaDeQuemDesistiu } from "./compraDesistida";
 import { aiExtrato, aiNomes, aiParse, aiPergunta, aiRevisarArquivo, recordUsage, temSenha, type Anexo, type FaturaDoClaude } from "./ai";
 import { aplicarFaturas, casarFaturasPagas, receberFaturaCsv, responderCartaoDaFatura, responderFaturaPendente, type RespostaFatura } from "./faturaLida";
 import { guardarRetrato, legendaRetrato, parcelasDosGrupos, retratoDe, retratoTexto, type ParcelaRetrato, type RetratoDados } from "./retrato";
@@ -2845,8 +2846,17 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       await mutate((d) => { delete d.esperando; });
       return runTextJunto(comPreco, { ...opts, rotulo: opts.rotulo ?? text });
     }
+    // a compra perguntada ainda é o assunto? (nada mais foi escrito depois do conselho)
+    const perguntada = antes.ultimaCompra && Date.now() - Date.parse(antes.ultimaCompra.em) < 72 * 3600_000 ? antes.ultimaCompra : null;
+    const noAssunto = Boolean(perguntada) && Date.parse([...antes.conversa].reverse().find((m) => m.de === "voce")?.at ?? "") <= Date.parse(perguntada!.em) + 30_000;
+    // "não comprei", "desisti", "achei caro", "ainda vou pensar": nada é anotado, e o assunto fecha
+    const desistiu = desistiuDaCompra(text, perguntada?.descricao, noAssunto || Boolean(antes.consultaPendente && perguntada));
+    if (desistiu) {
+      const r = respostaDeQuemDesistiu(desistiu, perguntada, antes);
+      if (r) return direto(r.texto, (d) => { if (desistiu !== "pensando") delete d.ultimaCompra; delete d.consultaPendente; }, r.botoes ? { botoes: r.botoes } : undefined);
+    }
     // "comprei", "parcelei em 5x", logo depois do conselho: é a compra de que se falava
-    const falada = antes.ultimaCompra && Date.now() - Date.parse(antes.ultimaCompra.em) < 2 * 3600_000 ? fechouACompra(text, antes.ultimaCompra) : null;
+    const falada = perguntada && (noAssunto || Date.now() - Date.parse(perguntada.em) < 2 * 3600_000) ? fechouACompra((noAssunto && pagouACompra(text)) || text, perguntada) : null;
     if (falada) {
       await mutate((d) => { delete d.ultimaCompra; delete d.esperando; });
       return runTextJunto(falada, { ...opts, rotulo: opts.rotulo ?? text });

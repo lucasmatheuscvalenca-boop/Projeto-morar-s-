@@ -1,6 +1,6 @@
 // "À vista ou parcelado?" na conversa (app e WhatsApp): pergunta o que falta, faz a conta com o plano da pessoa e
 // responde com o cartão (no app) e a imagem (no WhatsApp), mais os botões do próximo passo.
-import { aconselhar, perguntaQueFalta, type Conselho, type Pergunta } from "./consultor";
+import { aconselhar, perguntaQueFalta, vezesCertas, type Conselho, type Pergunta } from "./consultor";
 import { contextoDoConsultor } from "./consultorDados";
 import { completarPergunta, ehPerguntaConsultor, lerPerguntaConsultor, soQuerSaberComo } from "./consultorPedido";
 import type { BotaoConversa, CartaoConsultor, CartoesConversa } from "./cartaoConversa";
@@ -31,8 +31,9 @@ function botoesDoConselho(k: Conselho, p: Pergunta): BotaoConversa[] {
   const pix = { titulo: k.vista != null && k.vista < p.preco - 0.004 ? "Paguei no Pix" : "Paguei à vista", texto: `gastei ${valorTexto(vista)} ${coisa} no pix` };
   const total = k.escolha ? (k.juros != null ? r2(k.escolha.parcela * k.escolha.n) : p.preco) : p.preco;
   const parc = k.escolha ? { titulo: `Parcelei em ${k.escolha.n}x`, texto: `comprei ${coisa} ${valorTexto(total)} em ${k.escolha.n}x no cartão` } : null;
-  if (k.decisao === "parcelar") return [parc!, pix];
-  if (k.decisao === "vista") return parc ? [pix, parc] : [pix];
+  const nao = { titulo: "Não comprei", texto: "não comprei" };
+  if (k.decisao === "parcelar") return [parc!, pix, nao];
+  if (k.decisao === "vista") return parc ? [pix, parc, nao] : [pix, nao];
   if (k.decisao === "esperar" && k.guardar) return [{ titulo: "Criar a meta", texto: `criar meta: ${p.descricao || "Compra"}, R$ ${valorTexto(vista)} até ${k.guardar.rotulo}` }];
   if (k.decisao === "quite_antes" || k.decisao === "nao_parcelar") return [pix];
   return [];
@@ -101,6 +102,10 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   const pend = doc.consultaPendente;
   if (pend && Date.now() - Date.parse(pend.em) < DUAS_HORAS) pergunta = completarPergunta(pend.pergunta, pend.falta, texto);
   if (!pergunta && ehPerguntaConsultor(texto)) pergunta = lerPerguntaConsultor(texto);
+  // "parcelo ou à vista?", logo depois de "posso comprar um sapato de 300?": é o mesmo sapato, e o preço já foi dito
+  const u = doc.ultimaCompra;
+  if (pergunta && !(pergunta.preco > 0) && u && !u.mensal && Date.now() - Date.parse(u.em) < DUAS_HORAS && (!pergunta.descricao || fold(pergunta.descricao) === fold(u.descricao)))
+    pergunta = { ...pergunta, preco: u.preco, descricao: u.descricao, vezes: pergunta.vezes ?? u.vezes };
   // só o preço: quem responde é o "posso comprar?", que já diz o melhor jeito
   if (pergunta && soQuerSaberComo(texto, pergunta)) pergunta = null;
   if (!pergunta) {
@@ -129,17 +134,32 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   const k = r.conselho;
   // parcelado mais caro que à vista, e o dinheiro ainda não está na mão: é a mesma conta do "posso comprar?" (a data em que
   // o dinheiro cai). Antes, a mesma compra tinha uma resposta em cada jeito de perguntar
-  const oferta = pergunta.vezes && pergunta.vezes >= 2 ? { n: pergunta.vezes, parcela: pergunta.parcela ?? r2(pergunta.preco / pergunta.vezes) } : null;
+  // "até 12x, com 5% no Pix": o preço parcelado é o mesmo em qualquer número, e vale o melhor para ela. Se a loja deu a
+  // parcela, é o número da loja
+  const certa = pergunta.vezes && !pergunta.parcela ? vezesCertas(pergunta.preco, pergunta.vezes, ctx).melhor : null;
+  const nVezes = certa?.folgado && !certa.pesado ? certa.n : pergunta.vezes;
+  const oferta = nVezes && nVezes >= 2 ? { n: nVezes, parcela: pergunta.parcela ?? r2(pergunta.preco / nVezes) } : null;
   if (oferta && k.vista && !ctx.jurosRecentes && !ctx.consumo && oferta.n * oferta.parcela > k.vista + 0.5 && ctx.disponivel - k.vista < ctx.reservaMinima) {
     const { responderCoordenador } = await import("./coordenadorConversa");
-    const coord = await responderCoordenador(texto, hoje, { tipo: "comprar", preco: k.vista, descricao: pergunta.descricao, vezes: null, oferta });
+    const coord = await responderCoordenador(texto, hoje, { tipo: "comprar", preco: k.vista, descricao: pergunta.descricao, vezes: null, oferta, doDesconto: true });
+    if (coord) {
+      if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
+      return { reply: coord.reply, cartoes: coord.cartoes, coord };
+    }
+  }
+  // "melhor esperar" é do "posso comprar?": ele sabe o dia em que dá e conta com o que iria para guardar
+  if (k.decisao === "esperar" && !ctx.jurosRecentes && !ctx.consumo) {
+    const { responderCoordenador } = await import("./coordenadorConversa");
+    const coord = await responderCoordenador(texto, hoje, { tipo: "comprar", preco: k.vista ?? pergunta.preco, descricao: pergunta.descricao, vezes: pergunta.vezes, ...(oferta && oferta.n * oferta.parcela > (k.vista ?? pergunta.preco) + 0.5 ? { vezes: null, oferta } : {}), doDesconto: true });
     if (coord) {
       if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
       return { reply: coord.reply, cartoes: coord.cartoes, coord };
     }
   }
   const reply = `${k.linhas.join("\n")}\n_${k.aviso}_`;
-  if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
+  // "não comprei", "comprei no pix", "e em 6x?" depois do conselho são desta compra
+  const perguntada = { em: new Date().toISOString(), preco: pergunta.preco, descricao: pergunta.descricao, vezes: null, ...(k.vista && k.vista < pergunta.preco - 0.004 ? { vista: k.vista } : {}) };
+  await mutate((d) => { delete d.consultaPendente; if (perguntada.preco > 0) d.ultimaCompra = perguntada; }).catch(() => null);
   const cartao = cartaoDe(k, pergunta, reply);
   const botoes = botoesDoConselho(k, pergunta);
   return { reply, cartao, cartoes: { consultor: cartao, ...(botoes.length ? { botoes } : {}) } };

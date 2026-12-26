@@ -705,7 +705,7 @@ function CartaoConsultor({ k }: { k: CartaoConsultor }) {
         ) : null}
         <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
           {k.porque.map((t, i) => (
-            <span key={i} style={{ fontSize: 22, lineHeight: "32px", color: i === 0 ? C.texto : C.apagado, marginTop: i ? 6 : 0 }}>{t}</span>
+            <span key={i} style={{ fontSize: 22, lineHeight: "32px", color: i === 0 ? C.texto : C.apagado, marginTop: i ? 6 : 0 }}>{semPalavraSozinha(t)}</span>
           ))}
         </div>
       </div>
