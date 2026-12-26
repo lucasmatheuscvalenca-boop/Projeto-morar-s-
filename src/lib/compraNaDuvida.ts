@@ -82,7 +82,7 @@ export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] 
 /** "comprei", "parcelei em 5x", logo depois do conselho: a compra perguntada, escrita por inteiro. */
 export function fechouACompra(texto: string, u: { descricao: string; preco: number; vezes: number | null; mensal?: true; oferta?: { n: number; parcela: number }; vista?: number }): string | null {
   let f = fold(texto).replace(/\s+/g, " ").trim().replace(/[\s.!]+$/, "");
-  // "comprei o sapato": o nome é o da compra perguntada
+  // "comprei o casaco": o nome é o da compra perguntada
   const coisa = fold(u.descricao ?? "").trim();
   if (coisa.length > 1) f = f.replace(new RegExp(String.raw`\b(comprei|parcelei|levei|peguei|fechei) (?:(?:o|a|os|as|esse|essa|aquele|aquela|meu|minha) )?${coisa.replace(/[^a-z0-9 ]/g, ".")}(?= |$)`), "$1");
   // "comprei por 320", "levei por 320 no pix": o preço que ela conseguiu

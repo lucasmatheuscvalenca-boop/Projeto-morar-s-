@@ -65,9 +65,9 @@ describe("em quantas vezes parcelar", () => {
 describe("o que a pessoa escreve", () => {
   test("a frase falada na loja vira a pergunta da compra, com o nome limpo", () => {
     for (const [t, preco, nome] of [
-      ["eu to vendo um sapato aqui de 780 reais, será que eu posso comprar?", 780, "Sapato"],
-      ["tô vendo um sapato aqui de 780, posso comprar?", 780, "Sapato"],
-      ["posso comprar um sapato aqui de 780?", 780, "Sapato"],
+      ["eu to vendo um casaco aqui de 780 reais, será que eu posso comprar?", 780, "Casaco"],
+      ["tô vendo um casaco aqui de 780, posso comprar?", 780, "Casaco"],
+      ["posso comprar um casaco aqui de 780?", 780, "Casaco"],
       ["achei uma bolsa de 300, posso?", 300, "Bolsa"],
       ["to olhando um celular de 1500 reais, será que dá pra eu comprar?", 1500, "Celular"],
       ["estou aqui na loja vendo uma jaqueta de 450 reais, sera que eu consigo comprar", 450, "Jaqueta"],
@@ -80,15 +80,15 @@ describe("o que a pessoa escreve", () => {
     }
     // quem vende não está comprando
     for (const t of ["to vendo minha bicicleta por 500, vale a pena?", "estou vendo um celular por 500 pra comprar outro, posso?"]) assert.equal(lerPedidoCoordenador(t, T), null, t);
-    assert.deepEqual(["sapato aqui", "esse tênis", "Bolsa ali", "Casa", "Uma TV"].map(nomeSemApontar), ["Sapato", "Tênis", "Bolsa", "Casa", "TV"]);
+    assert.deepEqual(["casaco aqui", "esse tênis", "Bolsa ali", "Casa", "Uma TV"].map(nomeSemApontar), ["Casaco", "Tênis", "Bolsa", "Casa", "TV"]);
   });
   test("não comprou, achou caro, ainda pensa; e o que é outra coisa", () => {
-    for (const t of ["Nao comprei", "não comprei", "não comprei não", "acabei não comprando", "desisti", "desisti da compra", "não vou comprar mais", "resolvi não comprar", "não levei", "não comprei o sapato", "eu não comprei nada", "não quero mais comprar"]) assert.equal(desistiuDaCompra(t, "Sapato"), "nao", t);
-    for (const t of ["achei caro", "tá muito caro", "não comprei, achei caro"]) assert.equal(desistiuDaCompra(t, "Sapato", true), "caro", t);
-    for (const t of ["ainda não comprei", "ainda não decidi", "vou pensar", "vou esperar um pouco", "to na dúvida", "não comprei ainda"]) assert.equal(desistiuDaCompra(t, "Sapato", true), "pensando", t);
-    for (const t of ["não comprei o arroz", "não comprei o sapato, comprei uma bolsa de 200", "não paguei a luz", "desisti do emprego", "vou esperar o salário", "não recebi", "comprei"]) assert.equal(desistiuDaCompra(t, "Sapato", true), null, t);
+    for (const t of ["Nao comprei", "não comprei", "não comprei não", "acabei não comprando", "desisti", "desisti da compra", "não vou comprar mais", "resolvi não comprar", "não levei", "não comprei o casaco", "eu não comprei nada", "não quero mais comprar"]) assert.equal(desistiuDaCompra(t, "Casaco"), "nao", t);
+    for (const t of ["achei caro", "tá muito caro", "não comprei, achei caro"]) assert.equal(desistiuDaCompra(t, "Casaco", true), "caro", t);
+    for (const t of ["ainda não comprei", "ainda não decidi", "vou pensar", "vou esperar um pouco", "to na dúvida", "não comprei ainda"]) assert.equal(desistiuDaCompra(t, "Casaco", true), "pensando", t);
+    for (const t of ["não comprei o arroz", "não comprei o casaco, comprei uma bolsa de 200", "não paguei a luz", "desisti do emprego", "vou esperar o salário", "não recebi", "comprei"]) assert.equal(desistiuDaCompra(t, "Casaco", true), null, t);
     // sem a compra em assunto, "achei caro" e "vou pensar" são de outra conversa
-    for (const t of ["achei caro", "vou pensar", "mudei de ideia"]) assert.equal(desistiuDaCompra(t, "Sapato"), null, t);
+    for (const t of ["achei caro", "vou pensar", "mudei de ideia"]) assert.equal(desistiuDaCompra(t, "Casaco"), null, t);
   });
   test("pagou: o jeito que ela conta", () => {
     assert.deepEqual(["paguei no pix", "foi à vista", "paguei em 3x", "paguei a luz", "paguei 50 no pix"].map(pagouACompra), ["comprei no pix", "comprei a vista", "parcelei em 3x", null, null]);
@@ -106,25 +106,25 @@ describe("a conversa inteira", () => {
       d.incomes = [{ id: 1, month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 2800, status: "Recebido", valorRecebido: null, obs: null, auto: false, ordem: 1, dia: 5 }];
       d.nextId = 50;
     });
-    const gastos = async () => (await readDoc()).bills.filter((b) => /sapato/i.test(b.conta)).map((b) => b.valor);
+    const gastos = async () => (await readDoc()).bills.filter((b) => /casaco/i.test(b.conta)).map((b) => b.valor);
     const diz = async (t: string) => runText(t, { source: "whatsapp", today: "2026-12-14", hora: 12 });
-    await diz("posso comprar um sapato aqui de 780?");
-    assert.equal((await readDoc()).ultimaCompra?.descricao, "Sapato");
+    await diz("posso comprar um casaco aqui de 780?");
+    assert.equal((await readDoc()).ultimaCompra?.descricao, "Casaco");
     const pergunta = await diz("Parcelo ou à vista?");
-    assert.match(pergunta.reply, /Faço a conta \(Sapato\)\. Em até quantas vezes a loja faz sem juros\?/);
+    assert.match(pergunta.reply, /Faço a conta \(Casaco\)\. Em até quantas vezes a loja faz sem juros\?/);
     await diz("12x");
     await diz("5%");
     const nao = await diz("Nao comprei");
     assert.match(nao.reply.replace(/\s/g, " "), /^Tudo bem, não anotei nada\. São \*R\$ 7[48][01],00\* que continuam com você\.$/);
     assert.deepEqual(await gastos(), []);
     // o assunto fica à mão: se ela mudar de ideia ("comprei por 240"), o banqueiro sabe do que é
-    assert.equal((await readDoc()).ultimaCompra?.descricao, "Sapato");
+    assert.equal((await readDoc()).ultimaCompra?.descricao, "Casaco");
     // comprou e voltou atrás: oferece apagar, e só apaga com o ok
-    await diz("posso comprar um sapato de 780?");
+    await diz("posso comprar um casaco de 780?");
     await diz("comprei");
     assert.deepEqual(await gastos(), [780]);
     const volta = await diz("não comprei");
-    assert.match(volta.reply.replace(/\s/g, " "), /Apago o que anotei agora \(\*R\$ 780,00 · Sapato/);
+    assert.match(volta.reply.replace(/\s/g, " "), /Apago o que anotei agora \(\*R\$ 780,00 · Casaco/);
     assert.deepEqual(await gastos(), [780]);
     await diz("sim");
     assert.deepEqual(await gastos(), []);
@@ -134,7 +134,7 @@ describe("a conversa inteira", () => {
     const { runText } = await import("../src/lib/commands");
     const diz = async (t: string) => (await runText(t, { source: "whatsapp", today: "2026-12-14", hora: 12 })).reply.replace(/\s/g, " ");
     await mutate((d: any) => { d.bills = []; d.actions = []; delete d.ultimaCompra; delete d.esperando; });
-    await diz("posso comprar um sapato de 780?");
+    await diz("posso comprar um casaco de 780?");
     await diz("gastei 30 no mercado");
     assert.doesNotMatch(await diz("não comprei"), /Apago/);
     assert.deepEqual((await readDoc()).bills.filter((b) => !b.pago || b.valor === 30).map((b) => b.valor), [30]);
@@ -146,7 +146,7 @@ describe("a conversa inteira", () => {
     const { runText } = await import("../src/lib/commands");
     const diz = async (t: string) => (await runText(t, { source: "whatsapp", today: "2026-12-14", hora: 12 })).reply.replace(/\s/g, " ");
     await mutate((d: any) => { d.bills = []; d.actions = []; delete d.ultimaCompra; delete d.esperando; });
-    await diz("posso comprar um sapato de 780?");
+    await diz("posso comprar um casaco de 780?");
     assert.match(await diz("tem 10 por cento à vista"), /R\$ 702,00/);
     assert.deepEqual((await readDoc()).bills.map((b) => b.valor), []);
   });

@@ -166,7 +166,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
   // perguntada, quem lê a conversa inteira é que sabe do que se fala
   const pedido = pedidoPronto ?? (continuaCompra(texto) ? await continuaAUltima(texto) : lerPedidoCoordenador(texto, hoje));
   if (!pedido) return null;
-  // "sapato aqui", "esse sapato": o nome da compra é só "Sapato" (o que vem de quem leu a frase também)
+  // "casaco aqui", "esse casaco": o nome da compra é só "Casaco" (o que vem de quem leu a frase também)
   if (pedido.tipo === "comprar") pedido.descricao = nomeSemApontar(pedido.descricao);
 
   // as perguntas que ainda não têm tudo para a conta

@@ -32,8 +32,8 @@ const PENSANDO: RegExp[] = [
 const SOBRA = /^(?:mais|ainda|nao|nada|hoje|agora|por|enquanto|entao|ele|ela|eles|elas|isso|esse|essa|este|esta|aquele|aquela|o|a|os|as|de|do|da|compra|ideia|loja|la|melhor|porque|pq|achei|ta|tava|estava|muito|caro|cara|pensei|vou|pensar|esperar|um|pouco|obrigad[oa]|valeu|viu|ta|bom)$/;
 
 /**
- * O que a pessoa decidiu sobre a compra que perguntou. `nome`: a coisa ("sapato"), que pode vir na frase ("não comprei o
- * sapato"); outra coisa na frase ("não comprei o arroz") é outro assunto. `noAssunto`: a última conversa foi o conselho.
+ * O que a pessoa decidiu sobre a compra que perguntou. `nome`: a coisa ("casaco"), que pode vir na frase ("não comprei o
+ * casaco"); outra coisa na frase ("não comprei o arroz") é outro assunto. `noAssunto`: a última conversa foi o conselho.
  */
 export function desistiuDaCompra(texto: string, nome = "", noAssunto = false): Desistencia | null {
   // "n comprei", "acho q vou esperar": o jeito de escrever no WhatsApp

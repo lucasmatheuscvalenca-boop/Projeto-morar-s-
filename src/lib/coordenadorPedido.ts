@@ -267,13 +267,13 @@ const VERBO_DE_COMPRA = /\b(?:compr(?:ar|o|asse)|gast(?:ar|o|asse)|peg(?:ar|o|as
 /** A pergunta de compra: o preço, o nome da coisa, as vezes, e se o valor é de todo mês. */
 /** "com a reserva", "com o que guardei": de onde sai o dinheiro da compra (não é o nome dela). */
 export const COM_A_RESERVA = /\s+(?:com|usando|tirando d)\s*(?:a |o |minha |meu )*(?:reserva|poupan[cç]a|caixinha|cofrinho|dinheiro guardado|guardado|que (?:eu )?(?:tenho guardado|guardei|juntei))\b/i;
-/** "tô vendo um sapato aqui de 780, posso comprar?": está olhando na loja. "Tô vendo minha bicicleta por 500" é de quem vende. */
+/** "tô vendo um casaco aqui de 780, posso comprar?": está olhando na loja. "Tô vendo minha bicicleta por 500" é de quem vende. */
 const OLHANDO = /^((?:oi|ol[aá]|opa|ent[aã]o|olha|ei)[\s,!.]+)?(?:eu\s+)?(?:t[oô]|tou|estou|tava|estava)\s+(?:aqui\s+)?(?:(?:na|no|numa|num)\s+[a-zà-ú]+\s+)?(?:aqui\s+)?(?:e\s+)?(?:vendo|olhando)\s+(?=(?:um|uma|uns|umas|o|a|os|as|esse|essa|este|esta|aquele|aquela|aqui)\s)/i;
 const DE_COMPRAR = /\b(?:comprar|levar|compro|levo)\b|\b(?:posso|consigo|cabe|rola)[\s?!.]*$/;
-/** O nome sem o que aponta: "um sapato aqui" e "esse sapato" são "Sapato". */
+/** O nome sem o que aponta: "um casaco aqui" e "esse casaco" são "Casaco". */
 export const nomeSemApontar = (nome: string): string => {
   const n = (nome ?? "").trim()
-    // "oi sapato", "ei mochila", "então presente": o cumprimento não é o nome da compra
+    // "oi casaco", "ei mochila", "então presente": o cumprimento não é o nome da compra
     .replace(/^(?:(?:oi+|ol[aá]|opa|ei|hey|e a[ií]|ent[aã]o|olha|bom dia|boa tarde|boa noite|banqueiro|cara|gente|amig[oa]|tipo|por favor|ser[aá]|quantas|quantos|quanto|qual|melhor|vou|quero|queria|preciso|quantidade|parcelas?|parcelamento|comprar)[\s,!.]+)+(?=\S)/i, "")
     // "TV número", "celular quantas", "TV bom": sobra da pergunta de quantas vezes
     .replace(/(?:\s+(?:quantas|quantos|quanto|n[uú]mero|melhor|bom|vezes|parcelas))+$/i, "")
@@ -286,7 +286,7 @@ export const nomeSemApontar = (nome: string): string => {
     .replace(/^(?:(?:um|uma|uns|umas|esse|essa|este|esta|aquele|aquela|desse|dessa)\s+)+(?=\S)/i, "").replace(/(?:\s+(?:aqui|ali|l[aá]|a[ií]|desse|dessa|deste|desta|esse|essa))+$/i, "");
   return capitalize(n);
 };
-/** "oi, tudo bem? … um sapato aqui, ele custa 350. Posso comprar?": o jeito de falar no áudio, virado numa frase só. */
+/** "oi, tudo bem? … um casaco aqui, ele custa 350. Posso comprar?": o jeito de falar no áudio, virado numa frase só. */
 const falaDaLoja = (t: string): string => t
   .replace(/^(?:(?:oi+|ol[aá]|opa|e a[ií]|ei|bom dia|boa tarde|boa noite|tudo bem|tudo bom|tudo certo|beleza|(?:meu )?banqueiro|como (?:voc[eê]|vc) (?:est[aá]|t[aá]))[\s,!.?]+)+(?=\S)/i, "")
   .replace(/\s*[,.;]?\s+(?:(?:e|que|mas)\s+)?(?:(?:el[ea]s?|isso|o pre[cç]o(?: del[ea])?|o valor(?: del[ea])?)\s+)?(?:custa|custam|(?:t[aá]|est[aá])\s+(?:custando|saindo|por)|sai|saem|saindo|[eé])\s+(?:por\s+)?(?:uns\s+|umas\s+)?(?=(?:r\$\s*)?\d)/i, " de ");
