@@ -152,8 +152,13 @@ export function visualDe(cat: string | null | undefined): { cor: string; icone: 
 
 const MARCAS = /^(?:o |a )?(ifood|rappi|ze delivery|uber|uber eats|99|99 ?pop|99 ?food|indrive|netflix|spotify|disney|hbo|max|globoplay|prime video|deezer|icloud|shopee|amazon|shein|magalu|mercado livre|aliexpress|temu|mc ?donalds|bk|burger king|subway|habibs|outback|bobs|giraffas|atacadao|assai|carrefour|airbnb)$/;
 
+/** "delivery", "entregas": só o que veio de entrega (contava a Alimentação inteira, com a padaria junto). */
+const PERGUNTA_ENTREGA = /^(?:o |os |a |as )?(?:meus? |minhas? )?(?:deliver(?:y|ys|ies)|(?:tele ?)?entregas?)$/;
+const E_ENTREGA = /\b(?:i ?food|ifod|ifud|aifood|rappi|ze delivery|99 ?food|uber ?eats|deliver(?:y|ys|ies)|(?:tele ?)?entregas?)\b/;
+export const falaDeEntrega = (filtro: string): boolean => PERGUNTA_ENTREGA.test(fold(filtro).trim());
+
 /** O nome tem o que ela perguntou? Palavra de até 3 letras tem de estar inteira: "gás" não é gasolina. */
-export const temNoNome = (nome: string, f: string): boolean => (f.length <= 3 ? palavras(nome).includes(` ${f} `) : fold(nome).includes(f));
+export const temNoNome = (nome: string, f: string): boolean => (falaDeEntrega(f) ? E_ENTREGA.test(fold(nome)) : f.length <= 3 ? palavras(nome).includes(` ${f} `) : fold(nome).includes(f));
 /** Contas que têm nome próprio: sem nenhuma anotada, "quanto gastei de gás?" não é o total da casa (respondia com o aluguel). */
 const CONTA_COM_NOME = /^(?:(?:a |o )?conta d[aeo] )?(?:gas|luz|energia|agua|internet|aluguel|condominio|iptu|ipva|telefone|celular|academia|escola|faculdade|creche|dentista)$/;
 
@@ -172,7 +177,7 @@ export function categoriaDaPergunta(
   const todas = todasCategorias(d?.categoriasProprias ?? []);
   const exata = todas.find((c) => fold(c) === f);
   if (exata) return exata;
-  if (nomesDosGastos.some((n) => temNoNome(n, f))) return null;
+  if (falaDeEntrega(f) || nomesDosGastos.some((n) => temNoNome(n, f))) return null;
   // "quanto gastei com ifood?" sem nenhum iFood anotado: não é a categoria inteira (respondia com a padaria)
   if (MARCAS.test(f) || CONTA_COM_NOME.test(f)) return null;
   const comeco = f.length >= 4 ? todas.find((c) => fold(c).startsWith(f)) : undefined;

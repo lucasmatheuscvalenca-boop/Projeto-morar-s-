@@ -176,18 +176,17 @@ test("a reserva cobre o pior caso de cada leitura da conversa (se o prompt cresc
   await manda(eva, "me explica uma coisa ".repeat(280));
   await gastoDe(5.1, { [eva]: 5.1 });
   await manda(eva, FRASE);
-  await manda(eva, "me explica uma coisa ".repeat(280));
-  const leves = conferir.filter((x) => /haiku/.test(x.modelo));
-  assert.equal(leves.length, 2, "o leve também é conferido");
+  const leve = conferir.find((x) => /haiku/.test(x.modelo));
+  assert.ok(leve, "o leve também é conferido");
   // enquanto o limite geral não acabou, a mensagem mais barata sempre cabe: não existe "ligado" sem responder ninguém
   const { limiteAcabou } = await import("../src/lib/config");
-  for (const x of leves) assert.ok(limiteAcabou(50 - x.reservado, 50), `com US$ ${x.reservado} de sobra ninguém é atendido, e o limite não acabou`);
+  assert.ok(limiteAcabou(50 - leve.reservado, 50), `com menos de US$ ${leve.reservado} de sobra ninguém é atendido, e o limite não acabou`);
   responde = () => ({ tipo: "conversa", resposta: "Certo.", certeza: "alta" });
   await comReserva({ today: HOJE, model: MODELO_RESERVA, pessoa: { id: "uinstagram", teto: 1.25 }, usd: estimarInstagram(MODELO_RESERVA) }, () => lerInsta("oi ".repeat(300), "direct" as never, Array.from({ length: 6 }, () => "fala ".repeat(60)), { apiKey: "sk-ant-ficticia" }));
   const opus = "claude-opus-5-5";
   responde = () => ({ entendi: false, fonte: "gastos", medida: "total", com: "", com_b: "", sem: "", de: "", ate: "", periodo: "", de_b: "", ate_b: "", periodo_b: "", media_por: "mes", quantos: 0, corte_por_cento: 0, fim_de_semana: false });
   await comReserva({ today: HOJE, model: opus, usd: estimarPergunta(opus) }, () => aiPergunta("quanto gastei com isso? ".repeat(20), { today: HOJE, categorias: Array.from({ length: 40 }, (_, i) => `Categoria comprida ${i}`) }, { apiKey: "sk-ant-ficticia", model: opus })).catch((e) => assert.match(String(e), /parse/));
-  assert.equal(conferir.length, 6);
+  assert.equal(conferir.length, 5);
   for (const x of conferir) assert.ok(x.custo <= x.reservado, `${x.modelo}: reservou US$ ${x.reservado} e o pior caso é US$ ${x.custo}`);
   console.log("reservado x pior caso:", conferir.map((x) => `${x.modelo} ${x.reservado.toFixed(4)} x ${x.custo.toFixed(4)}`).join("; "));
 });

@@ -2,6 +2,7 @@
 // Quem lê a mensagem escolhe uma destas frases, com os dados que a pessoa deu, e o app faz na hora. A mesma lista
 // escreve as instruções e confere o que voltou: só passa o que está aqui, com números que ela disse.
 import { numerosDitos, numerosNovos, valoresFalados } from "./quadro";
+import { FRASE_CANCELAR, FRASE_DEVOLVER, pediuMesmo } from "./cancelarApp";
 import { fold } from "./text";
 
 /** O que precisa estar em aberto na conversa para a frase valer. */
@@ -60,6 +61,7 @@ const COMANDOS: Comando[] = [
   { frase: "cobra o Bruno", quando: "ela quer a mensagem pronta para cobrar alguém (com o valor, se ela disse: \"cobra 50 do Bruno\"); para ver quem deve a ela, \"quem me deve?\"", re: new RegExp(`^(?:cobra (?!.*\\bdia \\d)(?:[ao] )?${NOME}|cobra ${N} d[aeo] ${NOME}|quem me deve)$`), exemplos: ["cobra o Bruno", "cobra 50 do Bruno", "quem me deve?"] },
   // ── perguntas sobre o que já passou ──
   { frase: "quanto gastei com mercado desde outubro?", quando: "pergunta sobre o que já foi gasto, recebido ou guardado num período, ou que pede contagem, média, última vez, dia da semana ou quanto economiza cortando algo, quando nenhuma ação da lista responde. Escreva a pergunta dela arrumada, sem perder nenhuma condição: \"quantas vezes pedi iFood esse mês?\", \"quando foi a última vez que paguei a academia?\", \"quanto recebi de comissão em novembro?\", \"em que dia da semana eu gasto mais?\", \"quanto economizo se cortar o iFood?\"", re: /^(?:quanto (?:eu )?(?:gastei|recebi|ganhei|guardei|paguei|gasto|economizo|sobra)|quantas vezes|quando foi a (?:ultima|primeira) vez|qual foi (?:a ultima vez|o dia|o mes)|em que (?:dia|mes|lugar)|em media,? quanto|onde (?:eu )?mais gastei) .{3,110}$/, exemplos: ["quanto gastei com mercado desde outubro?", "quanto gastei com mercado entre 1/11 e 15/11?", "quantas vezes pedi iFood esse mês?", "quando foi a última vez que paguei a academia?", "quanto recebi de comissão em novembro?", "em que dia da semana eu gasto mais?", "quanto economizo se cortar o iFood?"], pergunta: true },
+  { frase: "eu mereço um mimo?", quando: "ela pergunta se merece um mimo, um agrado ou um presente para ela, sem dizer o preço (\"trabalhei, mereço?\"); com o preço, é a pergunta da compra", re: /^eu mereco um mimo$/, exemplos: ["eu mereço um mimo?"], pergunta: true },
   { frase: "meu retrato", quando: "ela quer ver a média do que gasta, pelos extratos que mandou", re: /^meu retrato$/, exemplos: ["meu retrato"] },
   { frase: "minha semana sem valores", quando: "ela quer a semana num card sem números, para mostrar a alguém", re: /^minha semana sem valores$/, exemplos: ["minha semana sem valores"] },
   { frase: "fiquei uns dias sem anotar", quando: "ela voltou depois de um tempo sem anotar e quer retomar", re: /^fiquei uns dias sem anotar$/, exemplos: ["fiquei uns dias sem anotar"] },
@@ -75,6 +77,8 @@ const COMANDOS: Comando[] = [
   { frase: "para de me perguntar", quando: "ela não quer que você puxe assunto; para voltar, \"pode me perguntar\"", re: /^(?:para de me perguntar|pode me perguntar)$/, exemplos: ["para de me perguntar", "pode me perguntar"] },
   { frase: "sem dicas", quando: "ela não quer as dicas do aplicativo; para voltar, \"quero dicas\"", re: /^(?:sem dicas|quero dicas)$/, exemplos: ["sem dicas", "quero dicas"] },
   { frase: "ver tudo que você faz", quando: "ela pergunta o que você sabe fazer", re: /^ver tudo que voce faz$/, exemplos: ["ver tudo que você faz"] },
+  // ── a assinatura deste aplicativo ──
+  { frase: FRASE_CANCELAR, quando: `ela quer cancelar ou parar de pagar ESTE aplicativo, o Meu Banqueiro (Netflix, academia e outras contas dela não são isto); para ter de volta o que pagou por ele, "${FRASE_DEVOLVER}" (dinheiro de compra ou de outra pessoa não é isto). O aplicativo manda o pedido e explica: não diga que já cancelou nem que já devolveu`, re: new RegExp(`^(?:${FRASE_CANCELAR}|${FRASE_DEVOLVER})$`), exemplos: [FRASE_CANCELAR, FRASE_DEVOLVER], dito: pediuMesmo },
   // ── o que está esperando resposta (o ESPERANDO, no fim) ──
   { frase: "sim", quando: "ela concordou com o que está esperando o ok dela", re: /^sim$/, exemplos: [], so: ["lista", "revisao", "sim"], dito: concorda },
   { frase: "cancela", quando: "ela não quer o que está esperando o ok dela", re: /^cancela$/, exemplos: [], so: ["lista", "revisao", "sim"], dito: /\b(?:nao|n|nem|deix\w+|cancel\w+|esquec\w+|para|larga|descart\w+|joga|depois|outra hora|errad\w+|apag\w+|tira|some|pra la)\b/ },

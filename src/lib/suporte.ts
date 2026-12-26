@@ -2,7 +2,12 @@
 // Tudo fica no documento do administrador; cada pessoa só enxerga os pedidos dela.
 import { randomBytes } from "node:crypto";
 import { estornar } from "./asaas";
-import { addDays, diaLocal, todayISO } from "./dates";
+import { avisarSuporte } from "./avisarDono";
+import { FRASE_DEVOLVER, type PedidoDoApp } from "./cancelarApp";
+import { urlDoApp } from "./config";
+import { addDays, diaComAno, diaLocal, todayISO } from "./dates";
+import { money } from "./money";
+import { semSegredos } from "./segredos";
 import { ADMIN, mutateDe, readDocDe, type Doc, type Pedido } from "./store";
 import { situacao } from "./acesso";
 
@@ -68,6 +73,43 @@ export async function abrirPedido(uid: string, motivo: Motivo, texto: string): P
     if (todos.length > MAX_PEDIDOS) d.suporte = [...todos.filter((p) => p.estado !== "fechado"), ...todos.filter((p) => p.estado === "fechado")].slice(0, MAX_PEDIDOS).sort((a, b) => (a.criadoEm < b.criadoEm ? -1 : 1));
     return { id, novo: true };
   });
+}
+
+/**
+ * "Quero cancelar minha assinatura" ou "quero meu dinheiro de volta", dito na conversa: o mesmo pedido da tela de
+ * Suporte, com o mesmo aviso para quem cuida do app. Nada é cancelado nem devolvido sozinho. Devolve o que ela ouve.
+ */
+export async function pedirPelaConversa(uid: string, tipo: PedidoDoApp["tipo"], escreveu: string, hoje = todayISO()): Promise<string> {
+  const admin = await readDocDe(ADMIN);
+  const a = uid === ADMIN ? undefined : admin.usuarios?.find((u) => u.id === uid)?.acesso;
+  const suporte = uid === ADMIN ? "" : "\nPara parar de usar ou apagar os seus dados, escreva no app em *⋯ → Suporte*.";
+  if (!a || a.status === "cortesia")
+    return `Você não paga nada pelo Meu Banqueiro: não há ${tipo === "cancelar" ? "assinatura para cancelar" : "pagamento para devolver"}.${suporte}\nSe era outra coisa, me diga o nome: *apaga a conta academia*, por exemplo.`;
+  const pg = ultimoPagamento(admin, uid), pagoEm = pg?.pagoEm ?? a.pagoEm;
+  const dia = (iso: string) => diaComAno(iso, hoje);
+  if (tipo === "devolver" && !pagoEm)
+    return "Não achei nenhum pagamento seu pelo Meu Banqueiro, então não há o que devolver.\nSe você pagou e não apareceu, escreva no app em *⋯ → Suporte*. Se o dinheiro é de uma compra, peça na loja e, quando ele voltar, mande *recebi 50 de estorno*.";
+  const r = await abrirPedido(uid, tipo === "devolver" ? "devolver" : "outro", `${tipo === "devolver" ? "Quero meu dinheiro de volta" : "Quero cancelar a assinatura"}. Escrevi na conversa: ${semSegredos(escreveu)}`);
+  if (r.erro || !r.id) return `${r.erro ?? "Não consegui mandar o seu pedido agora."} Você também pode escrever no app, em *⋯ → Suporte*.`;
+  await avisarSuporte("Pedido de suporte", tipo === "devolver" ? ROTULO_MOTIVO.devolver : "Quer cancelar a assinatura", r.id);
+  const usaAte = a.ate && a.ate >= hoje ? `Você continua usando até *${dia(a.ate)}*, o fim do período ${a.status === "teste" ? "grátis" : "pago"}.` : "";
+  const naHora = a.assinatura ? `O seu plano renova sozinho. Para parar a renovação na hora, toque em *Cancelar a renovação automática* em ${urlDoApp()}/assinar` : "";
+  const resposta = "A resposta chega no app, em *⋯ → Suporte*, em até 1 dia útil.";
+  if (tipo === "cancelar")
+    return [
+      "Recebi o seu pedido para cancelar a assinatura. Não tem multa.",
+      [usaAte, a.status === "teste" ? "Nada é cobrado." : a.assinatura ? "" : "O seu plano não renova sozinho."].filter(Boolean).join(" "),
+      pagoEm && dentroDoPrazo(pagoEm, hoje) ? `Você está nos ${DIAS_PARA_DESISTIR} primeiros dias: se quiser o dinheiro de volta, mande *${FRASE_DEVOLVER}* até ${dia(addDays(pagoEm, DIAS_PARA_DESISTIR))}.` : "",
+      naHora, resposta,
+    ].filter(Boolean).join("\n");
+  const qual = `${pg ? `os *${money(pg.valor)}* pagos` : "o que você pagou"} em ${dia(pagoEm!)}`;
+  return [
+    `Recebi o seu pedido para ter de volta ${qual}.`,
+    dentroDoPrazo(pagoEm!, hoje)
+      ? `Você está nos ${DIAS_PARA_DESISTIR} primeiros dias: o dinheiro volta, sem multa, pela mesma forma de pagamento. O app fica aberto até a devolução ser feita.`
+      : `Os ${DIAS_PARA_DESISTIR} dias em que o dinheiro volta acabaram em ${dia(addDays(pagoEm!, DIAS_PARA_DESISTIR))}, então quem cuida do app vai olhar o seu caso. ${usaAte.replace("Você continua", "Para só cancelar, não tem multa: você continua")}`.trim(),
+    naHora, resposta,
+  ].filter(Boolean).join("\n");
 }
 
 /** A pessoa escreve mais num pedido dela. */

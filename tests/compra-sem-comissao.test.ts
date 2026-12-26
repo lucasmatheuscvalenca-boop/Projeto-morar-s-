@@ -72,25 +72,31 @@ describe("o mês sem a comissão", () => {
   test("o número de vezes é o que cabe só com o ganho certo, e a explicação fala dele", async () => {
     await diz("não vou receber a comissão este mês");
     const r = await diz("posso comprar uma tv de 1800?");
-    // livre só com o salário: 245. Em 7x, 257,14 passam; em 8x, 225 cabem e sobram 20. Antes: 6x de 300
-    assert.match(r, /Parcele em 8x/);
-    assert.match(r, /Em 8x agora: \*R\$ 225,00\* \(por mês, sem contar com a comissão\)/);
-    assert.match(r, /Em 7x, R\$ 257,14 só caberiam com a comissão/);
-    assert.match(r, /Sem a comissão, janeiro ainda fecha: sobram R\$ 20,00\./);
+    // sobram 875 por mês com ela: 300 são até 40% disso (350), 360 passam. Só com o salário, 1.085 - 300 = 785: paga a folga
+    // de 280 e ainda dá para guardar 505. (Até 26/12 eram 8x: a parcela não podia encostar nos 840 de guardar)
+    assert.match(r, /Parcele em 6x/);
+    assert.match(r, /Em 6x agora: \*R\$ 300,00\* \(por mês, sem contar com a comissão\)/);
+    assert.match(r, /Em 5x, R\$ 360,00 pesariam em janeiro/);
+    assert.match(r, /Sem a comissão, ainda cabe: dá para guardar uns R\$ 500,00 em janeiro\./);
+    // era falso: sem a comissão, 257,14 também cabem
+    assert.doesNotMatch(r, /só caberiam/);
   });
   test("o dia a dia entra na conta do mês sem a comissão", async () => {
     await cliente((d) => { d.fontes = [COMISSAO, REEMBOLSO]; comDiaADia(d); });
-    // 245 - 225 = 20, e o dia a dia é 518: 498 saem dos 840 de guardar, e o mês fecha (840 + 20 - 518 = 342)
+    // 1.085 - 360 - 518 do dia a dia = 207 para guardar num mês sem nada que varia
     const r = await diz("posso comprar uma tv de 1800?");
-    assert.match(r, /Parcele em 8x/);
-    assert.match(r, /Sem a comissão e o reembolso de combustível, sobram R\$ 20,00 em janeiro: o resto do seu dia a dia sai do que você guardaria\./);
+    assert.match(r, /Parcele em 5x/);
+    assert.match(r, /Sem a comissão e o reembolso de combustível, ainda cabe: dá para guardar uns R\$ 200,00 em janeiro\./);
+    // 245 - 225 = 20, e o dia a dia é 518: 498 saem dos 840 de guardar, e o mês fecha (840 + 20 - 518 = 342)
+    assert.match(await diz("posso comprar uma tv de 1800 em 8x?"), /sobram R\$ 20,00 em janeiro: o resto do seu dia a dia sai do que você guardaria\./);
     // 2.800 - 1.715 - 518 - 300 = 267
     assert.match(await diz("consigo assumir uma parcela de 300 por mês?"), /só daria para guardar uns R\$ 260,00 em janeiro/);
   });
   test("sem nada para guardar, o dia a dia que não cabe é vermelho de verdade, e o número de vezes foge dele", async () => {
     await cliente((d) => { d.settings.metaGuardar = 0; d.fontes = [{ ...COMISSAO, dias: [28] }]; comDiaADia(d); });
-    // só com o salário sobram 1.085. Em 3x, 1.085 - 600 = 485, menos que os 518 do dia a dia; em 4x, 1.085 - 450 = 635
-    assert.match(await diz("posso comprar uma tv de 1800?"), /Em 4x agora: \*R\$ 450,00\*/);
+    // só com o salário sobram 1.085. Em 3x, 1.085 - 600 = 485, menos que os 518 do dia a dia; em 4x sobrariam 117, menos que a
+    // folga de 140 (5% de 2.800); em 5x, 1.085 - 360 - 518 = 207
+    assert.match(await diz("posso comprar uma tv de 1800?"), /Em 5x agora: \*R\$ 360,00\*/);
     // 1.085 - 600 - 518 = -33
     assert.match(await diz("consigo assumir uma parcela de 600 por mês?"), /num mês sem ela, janeiro fica no vermelho/);
   });
@@ -112,19 +118,20 @@ describe("a data que conta com o que varia", () => {
     // folga do app sem dia a dia conhecido: 370 por mês (10% de 3.700). Comprando em 5/1, o ponto mais baixo é 19/1:
     // 1.960 - 1.715 + 900 + 2.800 - 1.490 - 38 x 12,33 = 1.986,33, e restam 186,33. Sem a de 20/12, faltam 713,67; sem a de
     // 20/1, em 4/2 ficam 1.564, e faltam 236.
-    // Só com o salário: 5/2 dá 1.403,67 (4/3), e 5/3 dá 2.106,33 (4/4), que paga 1.800 e deixa 306,33
+    // Só com o salário, 5/2 dá 1.403,67 (4/3); com uma das duas, 2.303,67, que paga 1.800 e deixa 503,67. (Até 26/12 dizia 5 de
+    // março: tirava as duas, e todas as que viriam depois)
     const r = await diz("posso comprar uma tv de 1800?");
     assert.match(r, /Espere até 5 de janeiro e pague à vista/);
     assert.match(r, /restam R\$ 186,33/);
-    assert.match(r, /O salário cai no dia 5\. Com isso, as contas ficam pagas e a TV cabe\.\nConta com a comissão de 20\/12 e de 20\/1, perto de R\$ 900,00 cada\. Se uma não vier, espere até 5 de março\./);
+    assert.match(r, /O salário cai no dia 5\. Com isso, as contas ficam pagas e a TV cabe\.\nConta com a comissão de 20\/12 e de 20\/1, perto de R\$ 900,00 cada\. Se uma não vier, espere até 5 de fevereiro\./);
   });
   test("a data é o próprio dia da comissão", async () => {
     // o dia a dia dos três meses fechados é 240 (536, 184 e 0): 8 por dia
     await cliente((d) => { d.fontes = [COMISSAO, REEMBOLSO]; comDiaADia(d); d.incomes.forEach((i: D) => { if (i.month === "2027-02") i.status = "Pendente"; }); }, "2027-02");
     const r = await diz("posso comprar uma tv de 1800?", "2027-02-27");
     assert.match(r, /Espere até 20 de março/);
-    assert.match(r, /A comissão cai perto do dia 20: contei só R\$ 900,00, o valor dos meses fracos\. Com isso, as contas ficam pagas e a TV cabe\.\nSe a comissão não vier, espere até 5 de maio\./);
-    // só com o salário, 245 + 1.085 por mês - 8 por dia: 5/4 dá 1.887 (4/5), que paga e deixa só 87; 5/5 dá 2.724 (4/6)
+    assert.match(r, /A comissão cai perto do dia 20: contei só R\$ 900,00, o valor dos meses fracos\. Com isso, as contas ficam pagas e a TV cabe\.\nSe a comissão não vier, espere até 5 de abril\./);
+    // sem a de 20/3, só com o salário 5/4 dá 1.887 (4/5); com os reembolsos de 10/3 e 10/4 e a comissão de 20/4, 3.387
     // 5 contas de fevereiro (1.715) e 3 de março (aluguel, internet e academia: 1.490)
     assert.match(r, /hoje a 18\/3: 8 pagamentos, −R\$ 3\.205,00/);
   });

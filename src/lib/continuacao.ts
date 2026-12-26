@@ -38,7 +38,7 @@ export function fraseInteira(texto: string, d: Pick<Doc, "bills" | "recurring" |
   const correcao = t.match(/^(?:ali[aá]s|na verdade|ops|opa|ah|eita|pera(?:[ií])?|corrigindo|quer dizer)[,:]?\s+((?:foi|era)\s+(?:ontem|hoje|anteontem|(?:no\s+)?dia\s+\d{1,2}|n[oa]\s+(?:d[eé]bito|cr[eé]dito|cart[aã]o|pix|dinheiro|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo)))$/i);
   if (correcao) return correcao[1];
   // "tenho 3 mil guardado posso comprar um celular de 2 mil?": falta a vírgula
-  const semVirgula = f.match(/^(?:eu )?(?:ja )?tenho (?:uns )?(?:r\$ ?)?\d[\d.,]*(?: mil)?(?: reais)? (?:guardad[oa]s?|juntad[oa]s?|n[oa] (?:poupanca|reserva|caixinha)|de reserva)(?= (?:posso|da (?:pra|para)|consigo|vale a pena|compensa)\b)/);
+  const semVirgula = f.match(/^(?:eu )?(?:ja )?tenho (?:uns )?(?:r\$ ?)?\d[\d.,]*(?: mil)?(?: reais)? (?:guardad[oa]s?|juntad[oa]s?|n[oa] (?:meu |minha )?(?:poupanca|reserva|caixinha|cofrinho|porquinho|cofre)|de reserva)(?= (?:posso|da (?:pra|para)|consigo|vale a pena|compensa)\b)/);
   if (semVirgula) return `${t.slice(0, semVirgula[0].length)},${t.slice(semVirgula[0].length)}`;
   // "outro de 18", "mais um de 12", logo depois do uber de 25
   const outro = f.match(/^(?:e )?(?:(?:mais )?(?:um |uma )?outr[oa]|mais (?:um|uma))(?: igual)?(?:,| de| por| foi)? (?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)(?: reais)?$/);

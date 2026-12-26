@@ -6,7 +6,7 @@ import { escolherIniciativa } from "./iniciativa";
 import { pushAll } from "./push";
 import { datasetOf } from "./repo";
 import { comEnviado, mutate, readDoc, trimTail } from "./store";
-import { janelaDaAbertura, janelaDaHora } from "./lembretes";
+import { janelaDaAbertura, janelaDaHora, temVez } from "./lembretes";
 import { avisoNoZap } from "./zapAvisos";
 
 export async function rodarIniciativa(opts: { hoje?: string; hora?: number; agora?: Date; simular?: boolean } = {}): Promise<{ texto: string; zap: boolean; aparelhos: number } | null> {
@@ -14,13 +14,15 @@ export async function rodarIniciativa(opts: { hoje?: string; hora?: number; agor
   const hoje = opts.hoje ?? todayISO(agora);
   const hora = opts.hora ?? hourIn(agora);
   const doc = await readDoc();
+  // nos 4 por dia, a pergunta só sai na vez do meio-dia ou das 18h (no lugar do lembrete, nunca a mais)
+  if (!temVez(doc, hoje, janelaDaHora(hora))) return null;
   const antes = escolherIniciativa(doc, datasetOf(doc), hoje, hora, agora);
   if (!antes) return null;
   if (opts.simular) return { texto: antes.texto, zap: false, aparelhos: 0 };
   // decide e marca de uma vez só: duas rodadas ao mesmo tempo (a da Vercel e a reserva) não perguntam duas vezes
   const at = agora.toISOString();
   const i = await mutate((d) => {
-    const x = escolherIniciativa(d, datasetOf(d), hoje, hora, agora);
+    const x = temVez(d, hoje, janelaDaHora(hora)) ? escolherIniciativa(d, datasetOf(d), hoje, hora, agora) : null;
     if (!x) return null;
     // a pergunta toma o lugar do lembrete comum desta janela (nunca o do resumo da manhã): um aviso só de cada vez
     const janela = janelaDaHora(hora);

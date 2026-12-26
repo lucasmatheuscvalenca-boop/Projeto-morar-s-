@@ -84,7 +84,7 @@ test("Lembretes: conta nova recebe 'vamos começar' a cada janela, e quem não t
   if (admin.tipo === "dia") assert.match(admin.payload.body, /WhatsApp ou aqui no app/);
 });
 
-test("Abertura do dia (8h): quanto dá para gastar hoje; sem os gastos de ontem, cobra em vez de dar o número", async () => {
+test("Abertura do dia (8h): quanto dá para gastar hoje; sem os gastos de ontem, dá o número pelo que está anotado e convida", async () => {
   const { emptyDoc } = await import("../src/lib/store");
   const { ops, datasetOf } = await import("../src/lib/repo");
   const d = emptyDoc();
@@ -103,12 +103,12 @@ test("Abertura do dia (8h): quanto dá para gastar hoje; sem os gastos de ontem,
   assert.match(a.payload.body, /até 31\/12/);
   assert.match(a.payload.body, /Para pagar hoje: Aluguel/);
 
-  // ontem sem anotar: não dá o número, cobra
+  // ontem sem anotar: o app sabe o número, então diz (pedido de 26/12: antes, cobrava sem dizer)
   const sumiu = escolherLembrete(c, { atividade: { dias: { "2026-12-08": 1 }, ultima: null }, sent: [] } as any, hoje, 8, { canal: "app", clt: true });
   assert.equal(sumiu.tipo, "abertura");
-  assert.match(sumiu.payload.title, /senti sua falta ontem/);
-  assert.match(sumiu.payload.body, /Não consigo te dizer quanto você tem para gastar hoje/);
-  assert.doesNotMatch(sumiu.payload.body, /pode gastar até/);
+  assert.equal(sumiu.payload.title, "Abertura do dia");
+  assert.match(sumiu.payload.body, new RegExp(`^Hoje você pode gastar até ${money(livre / 22).replace(/[.$]/g, "\\$&")}, pelo que está anotado\\.`));
+  assert.match(sumiu.payload.body, /Se lembrar de algum gasto de ontem, mande na conversa do app\.$/);
 
   // sem salário cadastrado: pede o salário
   const vazio = emptyDoc();

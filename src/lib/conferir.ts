@@ -29,8 +29,8 @@ export function perguntaAntes(text: string, today: string): string | null {
 
   // "mercado 180 dia 20", mandado antes do dia 20: foi no mês passado ou ainda vai ser?
   const dia = t.match(/^(.{2,40}?) (?:r\$ ?)?(\d[\d.,]*\d|\d)(?: reais)? (?:no )?dia (\d{1,2})[.!]?$/i);
-  // "minha internet é 99 dia 20": está contando a conta, e não um gasto
-  if (dia && !NAO_E_GASTO.test(f) && !MES.test(f) && !/^(?:o |a )?(?:meu|minha) .*\b(?:e|eh|custa|fica|sai)$/.test(fold(dia[1]))) {
+  // "minha internet é 99 dia 20", "a luz vem 200 dia 20": está contando a conta, e não um gasto
+  if (dia && !NAO_E_GASTO.test(f) && !MES.test(f) && !/^(?:o |a )?(?:meu|minha) .*\b(?:e|eh|custa|fica|sai)$|\b(?:vem|vira)$/.test(fold(dia[1]))) {
     const n = Number(dia[3]);
     const hoje = Number(today.slice(8, 10));
     if (n >= 1 && n <= 31 && n > hoje) {

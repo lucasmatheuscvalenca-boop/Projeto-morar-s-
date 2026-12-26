@@ -7,7 +7,7 @@ import { pushAll, type PushPayload } from "./push";
 import { getComputed } from "./repo";
 import { waConfig } from "./config";
 import { ADMIN, mutate, readDoc, usuarioAtual, comEnviado } from "./store";
-import { contaNova } from "./lembretes";
+import { contaNova, janelaDaAbertura } from "./lembretes";
 import { perfilDe } from "./perfil";
 import { nomeCurto } from "./beneficio";
 import { registrarErro } from "./erros";
@@ -16,12 +16,13 @@ import { abertos, emAberto } from "./emprestimos";
 import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
 import { avisosDoAno } from "./contasFixas";
 import { ehAssinatura } from "./assinaturas";
+import { BOTOES_DA_CONTA, chaveDaVencida, contasDaManha, escolherRecados, numaFrase, quatroPorDia, recado, type Recado } from "./quatroAvisos";
 
 /** Marca antes de mandar: a rotina rodando duas vezes ao mesmo tempo não manda o mesmo aviso duas vezes. Devolve se é a vez dela. */
-const pegarVez = (key: string) =>
+const pegarVez = (keys: string[]) =>
   mutate((d) => {
-    if (d.sent.includes(key)) return false;
-    d.sent = comEnviado(d.sent, key);
+    if (keys.some((k) => d.sent.includes(k))) return false;
+    d.sent = comEnviado(d.sent, ...keys);
     return true;
   });
 
@@ -36,7 +37,16 @@ interface Pending {
   payload: PushPayload;
   /** Texto para o WhatsApp, quando o da notificação fala de botões. */
   zap?: string;
+  /** Aviso de várias contas juntas: a marca de cada uma. */
+  keys?: string[];
+  /** De conta com dia: quem recebe 4 avisos por dia já lê isto no resumo da manhã. */
+  conta?: true;
+  /** A pessoa pediu ("Amanhã"): sai sempre, à parte. */
+  pedida?: true;
+  /** O mesmo aviso numa frase, sem falar de botões (dentro de um dos 4 por dia). */
+  curto?: string;
 }
+const chavesDe = (p: Pending) => p.keys ?? [p.key];
 
 export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   // Garante o mês que vem também, para as parcelas aparecerem cedo
@@ -62,21 +72,25 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const abertas = [...doPassado, ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))];
   const doc = await readDoc();
   const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
-  const hoje = abertas.filter((a) => a.data === today && !adiada(a.ref));
-  const amanha = abertas.filter((a) => a.data === addDays(today, 1) && !doc.sent.includes(`lembconta:${today}:${a.ref}`));
-  const em3 = abertas.filter((a) => a.data === addDays(today, 3));
-  const vencidas = abertas.filter((a) => a.data != null && a.data < today && !adiada(a.ref));
+  const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));
+  // nos 4 por dia, a que ela pediu para lembrar hoje tem só o aviso dela
+  const quatro = quatroPorDia(doc);
+  const comDia = quatro ? abertas.filter((a) => !lembrarDeNovo.includes(a)) : abertas;
+  const hoje = comDia.filter((a) => a.data === today && !adiada(a.ref));
+  const amanha = comDia.filter((a) => a.data === addDays(today, 1) && !doc.sent.includes(`lembconta:${today}:${a.ref}`));
+  const em3 = comDia.filter((a) => a.data === addDays(today, 3));
+  const vencidas = comDia.filter((a) => a.data != null && a.data < today && !adiada(a.ref));
   // o lembrete das 6h já falou desta conta hoje: o aviso das 8h não repete
   const jaLembrada = (a: { ref: string }) => doc.sent.includes(`lembconta:${today}:${a.ref}`);
-  const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));
-  const botoes = [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }];
+  const botoes = BOTOES_DA_CONTA;
 
   if (hoje.length > 3)
-    out.push({ key: `vence-hoje:${today}`, payload: { title: "Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" } });
+    out.push({ key: `vence-hoje:${today}`, conta: true, payload: { title: "Vence hoje", body: hoje.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" } });
   else
     for (const a of hoje.filter((x) => !jaLembrada(x)))
       out.push({
         key: `vence-hoje:${today}:${a.id}`,
+        conta: true,
         payload: a.previsto
           ? { title: `Previsto para hoje: ${a.nome}`, body: `${money(a.valor)}, já separado do livre. Quando gastar, toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
           : a.codigo && a.ref.startsWith("bill:")
@@ -85,10 +99,11 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         zap: money(a.valor),
       });
   for (const a of lembrarDeNovo)
-    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
+    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, ...(quatro ? { keys: [`lembrar-de-novo:${today}:${a.id}`, `lembconta:${today}:${a.ref}`] } : {}), pedida: true, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
   if (amanha.length)
     out.push({
       key: `vence-amanha:${today}`,
+      conta: true,
       payload: amanha.length === 1
         ? amanha[0].previsto
           ? { title: `Previsto para amanhã: ${amanha[0].nome}`, body: `${money(amanha[0].valor)}, já separado do livre.`, url: "/agenda", tag: "contas" }
@@ -99,16 +114,31 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   if (em3.length)
     out.push({
       key: `vence-em-3:${today}`,
+      conta: true,
       payload: { title: em3.length === 1 ? (em3[0].previsto ? `Daqui a 3 dias: ${em3[0].nome}` : `${em3[0].nome} vence em 3 dias`) : "Daqui a 3 dias", body: em3.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas-3" },
     });
-  for (const a of vencidas.filter((x) => !jaLembrada(x)))
+  // as que ainda não foram avisadas: uma sai sozinha, com os botões; duas ou mais, num aviso só, com a lista
+  const chaveDe = (a: (typeof vencidas)[number]) => chaveDaVencida(a, m.key, doPassado);
+  const novas = vencidas.filter((a) => !jaLembrada(a) && !doc.sent.includes(chaveDe(a)));
+  const dia = (a: { data: string | null }) => `${a.data!.slice(8, 10)}/${a.data!.slice(5, 7)}`;
+  const juntas = novas.filter((a) => !a.previsto);
+  if (juntas.length > 1)
     out.push({
-      // a do mês passado usa a chave daquele mês: o aviso que já saiu lá não se repete
-      key: doPassado.includes(a) ? `vencida:${addMonths(m.key, -1)}:${a.id.split(":")[0]}` : `vencida:${m.key}:${a.id}`,
-      payload: a.previsto
-        ? { title: `Previsto para ${a.data!.slice(8, 10)}/${a.data!.slice(5, 7)}: ${a.nome}`, body: `${money(a.valor)} ainda separados. Gastou? Toque em "Paguei". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
-        : { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) ${a.data ? `venceu dia ${a.data.slice(8, 10)}/${a.data.slice(5, 7)}` : "ainda não foi paga"}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
+      key: chaveDe(juntas[0]),
+      keys: juntas.map(chaveDe),
+      conta: true,
+      payload: { title: `${juntas.length} contas vencidas`, body: `${juntas.map((a) => `${a.nome} ${money(a.valor)} (dia ${dia(a)})`).join(" · ")}. Já pagou alguma? Mande "paguei ${juntas[0].nome.toLowerCase()}".`, url: "/agenda", tag: "contas-vencidas" },
     });
+  for (const a of juntas.length > 1 ? novas.filter((x) => x.previsto) : novas)
+    out.push(
+      a.previsto
+        ? {
+            key: chaveDe(a),
+            payload: { title: `Previsto para ${dia(a)}: ${a.nome}`, body: `${money(a.valor)} ainda separados. Gastou? Toque em "Paguei". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
+            curto: `${a.nome}, previsto para ${dia(a)}: ${money(a.valor)} ainda separados. Gastou? Mande "paguei ${a.nome.toLowerCase()}". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`,
+          }
+        : { key: chaveDe(a), conta: true, payload: { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) venceu dia ${dia(a)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } },
+    );
 
   // Quem me deve: no dia combinado (e uma vez quando passa uma semana sem voltar)
   for (const e of abertos(doc)) {
@@ -140,6 +170,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
     out.push({
       key: `fim-mes-contas:${m.key}`,
       payload: { title: "Faltam 3 dias para o mês acabar", body: `${semDia.length} ${semDia.length === 1 ? "conta" : "contas"} em aberto: ${money(semDia.reduce((s, a) => s + a.valor, 0))}`, url, tag: "contas" },
+      curto: `Faltam 3 dias para o mês acabar, com ${semDia.length} ${semDia.length === 1 ? "conta" : "contas"} sem dia marcado em aberto (${money(semDia.reduce((s, a) => s + a.valor, 0))}).`,
     });
 
   // Dia 1: como foi o mês que fechou
@@ -193,6 +224,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         url,
         tag: "mes",
       },
+      curto: `${m.label} começou, com ${money(m.contas)} de contas.${clt ? (m.ganhos > 0.004 ? ` Devem entrar ${money(m.ganhos)}.` : "") : ` Preciso ganhar ${money(m.precisoGanhar)} (${m.diasUteis} dias úteis).`}`,
     });
 
   // Saldo do mês anterior passou para este mês (dia 16)
@@ -235,6 +267,29 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   return out;
 }
 
+const comoRecado = (p: Pending, today: string): Recado => recado(p.key, p.curto ?? numaFrase(p.payload.title, p.payload.body), p.payload.ref ? [`lembconta:${today}:${p.payload.ref}`] : undefined);
+
+/** O que não é conta com dia nem foi pedido, para entrar no texto de um dos 4 avisos do dia (lembretes.ts). */
+export async function recadosDoDia(today: string): Promise<Recado[]> {
+  const sent = new Set((await readDoc()).sent);
+  return (await buildDailyAlerts(today)).filter((p) => !p.conta && !p.pedida && !sent.has(p.key)).map((p) => comoRecado(p, today));
+}
+
+/** Quem pausou o resumo da manhã e está nos 4 por dia: as contas e os recados das 8h numa notificação só. */
+async function numSoAviso(pend: Pending[], today: string): Promise<Pending[]> {
+  const { c, ds, doc } = await getComputed(today);
+  const chave = `contas-do-dia:${today}`;
+  if (!pend.length || doc.sent.includes(chave)) return [];
+  const contas = contasDaManha(c, c.overview.atual!, ds, doc.sent, today, true);
+  if (pend.length === 1) return [{ ...pend[0], keys: [...new Set([chave, ...chavesDe(pend[0]), ...contas.chaves])] }];
+  const mais = escolherRecados(pend.filter((p) => !p.conta).map((p) => comoRecado(p, today)), contas.texto, "abertura");
+  return [{
+    key: chave,
+    keys: [chave, ...contas.chaves, ...mais.chaves],
+    payload: { title: contas.titulo ?? (contas.texto ? "Suas contas" : "Avisos de hoje"), body: [contas.texto, mais.texto].filter(Boolean).join(" "), url: "/agenda", tag: "contas", ...contas.uma },
+  }];
+}
+
 export async function runDaily(today: string): Promise<{ enviados: string[]; aparelhos: number; whatsapp: boolean }> {
   // os que já saíram ficam de fora antes do corte: com 8 contas vencidas, elas ocupavam os 8 lugares todo dia e nenhum
   // outro aviso saía mais
@@ -242,16 +297,19 @@ export async function runDaily(today: string): Promise<{ enviados: string[]; apa
   // sem aparelho com notificação não há o que mandar nem marcar
   if (!doc.push?.length) return { enviados: [], aparelhos: 0, whatsapp: false };
   const enviadosAntes = new Set(doc.sent);
-  const pend = (await buildDailyAlerts(today)).filter((p) => !enviadosAntes.has(p.key));
+  const todos = (await buildDailyAlerts(today)).filter((p) => !chavesDe(p).some((k) => enviadosAntes.has(k)));
+  // 4 por dia: aqui sai só o que ela pediu ("Amanhã"); o resto vai no resumo da manhã (ou, se ela pausou o resumo, num
+  // aviso só, neste horário)
+  const pend = !quatroPorDia(doc) ? todos : [...todos.filter((p) => p.pedida), ...(janelaDaAbertura(doc.lembretes) == null ? await numSoAviso(todos.filter((p) => !p.pedida), today) : [])];
   const enviados: string[] = [];
   let aparelhos = 0;
   for (const p of pend.slice(0, 8)) {
-    if (!(await pegarVez(p.key))) continue;
+    if (!(await pegarVez(chavesDe(p)))) continue;
     const n = await pushAll(p.payload).catch(() => 0);
     if (n > 0) {
       enviados.push(p.payload.title);
       aparelhos = Math.max(aparelhos, n);
-    } else await soltarVez([p.key]);
+    } else await soltarVez(chavesDe(p));
   }
   // O WhatsApp só responde ao que a pessoa manda (mensagem que o app manda sozinho a Meta cobra):
   // avisos e lembretes chegam só pelas notificações do celular, que não têm custo.

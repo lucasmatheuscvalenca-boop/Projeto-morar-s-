@@ -11,9 +11,9 @@ import {
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
 import { possoComprar } from "./possoComprar";
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
-import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, parseISO } from "./dates";
+import { addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, parseISO } from "./dates";
 import { apertoDoMes, projecaoSaldo } from "./projecao";
-import { FALTA_GANHO, diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
+import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { faturaDaCompra, listaCartoes, type Computed, type Dataset, type MonthView } from "./finance";
 import { rendaDasFontes } from "./fontes";
 import { emReais } from "./conversaLivre";
@@ -56,7 +56,7 @@ function primeiraFatura(d: Doc, hoje: string): AgendaCoord["fatura"] {
 }
 
 /** O dinheiro com data: o conselho olha 4 meses, e a lista vai até 8. Null quando a lista não conta quase tudo o que a pessoa ganha (sem datas, erraria). */
-function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: string, rendaDoMesQueVem: number): AgendaCoord | null {
+function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: string, rendaDoMesQueVem: number, guardarHoje: number): AgendaCoord | null {
   const atual = monthKeyOf(hoje);
   const movimentos = proximosMovimentos(d, ds, c, hoje, 8);
   const vem = addMonths(atual, 1);
@@ -66,7 +66,8 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
   const doMes = movimentos.filter((m) => m.data.startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
   const peloMes = r2(livreDoMes(cur).livre - doMes);
   const banco = projecaoSaldo(c, cur, d, hoje)?.base ?? null;
-  return { hoje, base: banco == null ? peloMes : Math.min(banco, peloMes), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
+  const na = (v: number) => (banco == null ? v : Math.min(banco, v)), base = na(peloMes);
+  return { hoje, base, semGuardar: r2(na(peloMes + guardarHoje) - base), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
 }
 
 export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: string, cdi: number | null = null): ContextoCoord {
@@ -79,13 +80,16 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     .filter((r) => r.parcelas != null && r.inicio && !(r.fim && r.fim < atual) && !ehDivida(r.conta))
     .map((r) => ({ nome: r.conta, parcela: r.valor, restantes: (r.parcelas as number) - (monthDiff(r.inicio.slice(0, 7), atual) + 1) }))
     .filter((p) => p.restantes > 0);
+  const h = cur ? hojeDoMes(cur, hoje, undefined, apertoDoMes(c, cur, d, hoje)) : null;
+  const guardarHoje = cur && !cur.comeco ? r2(Math.max(0, cur.guardadoPrevisto - (cur.guardado ?? 0))) : 0;
   return {
     atual,
     meses: meses.map((m) => ({ key: m.key, rotulo: m.rotulo, renda: m.renda, guardar: m.guardar, sobra: m.folga, parcelas: m.parcelas, ...(m.certo ? { certo: m.certo } : {}), ...(m.motivo ? { motivo: m.motivo } : {}) })),
     livreHoje: cur ? livreDoMes(cur).livre : 0,
-    guardarHoje: cur && !cur.comeco ? r2(Math.max(0, cur.guardadoPrevisto - (cur.guardado ?? 0))) : 0,
+    guardarHoje,
     rendaAtual: meses[0]?.renda ?? 0,
     diasAteFim: cur ? diasAteFim(cur, hoje) : 30,
+    hoje: h ? { limite: h.limite, resta: r2(h.limite - h.gasto) } : null,
     caixa: cur ? caixaDeHoje(c, cur, d, hoje) : null,
     guardado: guardadoDaPessoa(d, r2(c.overview.totalGuardado)),
     ...(guardadoDaPessoa(d, r2(c.overview.totalGuardado)) > c.overview.totalGuardado + 0.004 ? { guardadoDeOnde: c.overview.totalGuardado > 0.004 ? "com o que você me contou" : "você me contou" } : {}),
@@ -99,7 +103,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     rendaIrregular: irregular,
     semContas: !ds.recurring.some((r) => !(r.fim && r.fim < atual)) && !ds.bills.some((b) => b.tipo === "Fixa"),
     queVariam: (d.fontes ?? []).filter((f) => !f.meses?.length && meses.some((m) => rendaDasFontes([f], d, m.key, hoje) > 0.004)).map((f) => f.nome),
-    agenda: cur ? agendaDaPessoa(d, ds, c, cur, hoje, meses[0]?.renda ?? 0) : null,
+    agenda: cur ? agendaDaPessoa(d, ds, c, cur, hoje, meses[0]?.renda ?? 0, guardarHoje) : null,
   };
 }
 
@@ -153,6 +157,21 @@ const soTexto = (reply: string, uso: string, botoes: { titulo: string; texto: st
   legenda: reply,
   uso,
 });
+
+/**
+ * A data que o app deu para esta compra e que ainda vale (até um mês depois dela). O app não leva a sobra de um mês para
+ * o outro: sem lembrar o que combinou, no dia ele só via o dinheiro do mês novo e mandava esperar de novo.
+ */
+const mesmaCompra = (e: { descricao: string; preco: number }, p: { descricao: string; preco: number }) => fold(e.descricao) === fold(p.descricao) && p.preco <= e.preco + 0.004;
+function combinada(d: Doc, pedido: { descricao: string; preco: number }, hoje: string) {
+  return (d.esperas ?? []).find((e) => mesmaCompra(e, pedido) && e.ate <= hoje && daysBetween(e.ate, hoje) <= 31) ?? null;
+}
+/** Guarda a data dada. A primeira vale: perguntar de novo antes do dia não empurra o que já foi combinado. */
+function combinar(d: Doc, pedido: { descricao: string; preco: number }, espere: { ate: string; antes: number }, hoje: string): void {
+  const valem = (d.esperas ?? []).filter((e) => daysBetween(e.ate, hoje) <= 31);
+  const ja = valem.find((e) => mesmaCompra(e, pedido) && e.ate > hoje && e.ate <= espere.ate);
+  d.esperas = ja ? valem : [...valem.filter((e) => fold(e.descricao) !== fold(pedido.descricao)), { descricao: pedido.descricao, preco: pedido.preco, ...espere }].slice(-8);
+}
 
 /** "e em 10x?", "e se for 3.000?": continua a última compra perguntada (até 2 horas depois). */
 async function continuaAUltima(texto: string): Promise<PedidoCoord | null> {
@@ -279,10 +298,14 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const teto = cat && limite && cur ? { categoria: cat, limite, ja: cur.porCategoria.find((g) => g.categoria === cat)?.total ?? 0 } : null;
       // "dá pra comprar um fogão de 700 com a reserva?": o que ela já guardou entra na conta
       if (!pedido.jaTem && !pedido.mensal && ctx.guardado > 0.004 && COM_A_RESERVA.test(texto)) pedido.jaTem = ctx.guardado;
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) }, ctx);
+      // a meta com o nome da compra ("guardei 300 para a tv"): o que já está nela é para isto
+      if (!pedido.jaTem && !pedido.mensal && pedido.descricao) { const ja = doc.metas.find((m) => fold(m.nome) === fold(pedido.descricao))?.atual ?? 0; if (ja > 0.004) pedido.jaTem = ja; }
+      const esperou = pedido.mensal || consumo ? null : combinada(doc, pedido, hoje);
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, ...(esperou ? { combinada: { antes: esperou.antes, guardou: r2(Math.max(0, cur?.guardado ?? 0)) } } : {}), vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) }, ctx);
       // "comprei", "não comprei", "parcelo ou à vista?" depois da resposta são desta compra (mesmo quando faltou dado para a conta)
       const guardar = !consumo || pedido.mensal ? () => mutate((d) => {
         d.ultimaCompra = { em: new Date().toISOString(), preco: pedido.cheio ?? pedido.preco, descricao: pedido.descricao, vezes: pedido.vezes, ...(pedido.cheio ? { vista: pedido.preco } : {}), ...(pedido.mensal ? { mensal: true as const } : {}), ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}) };
+        if (r.espere) combinar(d, pedido, r.espere, hoje);
       }) : async () => null;
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom") {
         await guardar();

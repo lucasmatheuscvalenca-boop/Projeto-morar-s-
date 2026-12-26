@@ -190,7 +190,7 @@ export function aplicarJeito(e: EstadoDoJeito, p: PedidoJeito, agora: string): {
       if (e.modo === p.modo) return igual(p.modo === "off" ? "Os lembretes já estão desligados. Para ligar: *liga os avisos*." : `Os avisos já estão assim: ${AVISOS_DITO[p.modo]}.${p.modo === "3x" ? " Para parar de vez: *desliga os avisos*." : " Se for muito, mande *me avisa menos*."}`);
       j.antes = { ...j.antes, modo: j.antes?.modo ?? e.modo };
       return pronto(p.modo === "off" ? "Combinado, parei com os lembretes, o resumo da manhã e as perguntas. Só chamo quando uma conta vencer ou algo sair do previsto. Para ligar de novo: *liga os avisos*."
-        : p.modo === "3x" ? `Combinado, vou te avisar menos: ${AVISOS_DITO["3x"]}. As contas do dia continuam avisando.` : `Combinado: os avisos agora são ${AVISOS_DITO["2h"]}.`, { modo: p.modo });
+        : p.modo === "3x" ? `Combinado, vou te avisar menos: ${AVISOS_DITO["3x"]}. As contas do dia vêm no resumo da manhã.` : `Combinado: os avisos agora são ${AVISOS_DITO["2h"]}.`, { modo: p.modo });
     case "tema":
       j.antes = { ...j.antes, tema: j.antes?.tema ?? e.tema };
       j.tema = { id: p.tema, em: agora };

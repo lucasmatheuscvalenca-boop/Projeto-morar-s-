@@ -149,6 +149,13 @@ export function pushSemana(s: SemanaDados) {
   return { title: `Sua semana · ${periodoSemana(s)}`, body, url: s.n ? "/semana" : "/resumo", tag: "semana" };
 }
 
+/** A semana numa frase, para quem recebe 4 avisos por dia (entra no fechamento da sexta). Null sem nenhum gasto. */
+export function linhaSemana(s: SemanaDados): string | null {
+  if (!s.n) return null;
+  const comp = comparacaoSemana(s);
+  return `Na semana, de ${periodoSemana(s)}: ${money(s.total)} em ${s.n} ${s.n === 1 ? "gasto" : "gastos"}${comp ? ` (${comp.texto})` : ""}.${s.cats[0] ? ` Mais em ${s.cats[0].cat}.` : ""}`;
+}
+
 // ───────── a semana para compartilhar: as mesmas contas, sem nenhum valor em reais ─────────
 
 /** O fim da semana que se mostra para compartilhar: a que fechou na sexta (até segunda); depois, os últimos 7 dias. */

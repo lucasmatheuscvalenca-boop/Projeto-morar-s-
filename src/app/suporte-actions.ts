@@ -7,17 +7,7 @@ import { pushAll } from "@/lib/push";
 import { ADMIN, BLOQUEADO, comUsuario, exigirAdmin, mutate, usuarioAtual } from "@/lib/store";
 import { abrirPedido, devolverPedido, escreverNoPedido, fecharPedido, responderPedido, ROTULO_MOTIVO, type Motivo } from "@/lib/suporte";
 import { todayISO } from "@/lib/dates";
-import { avisoNoZap } from "@/lib/zapAvisos";
-import { avisoPng } from "@/lib/cartaoZap";
-
-/** Avisa quem cuida do app: notificação nos aparelhos e, só quando não custa nada (conversa aberta nas últimas 24 horas), também no WhatsApp. */
-async function avisarEquipe(titulo: string, corpo: string, id: string) {
-  await comUsuario(ADMIN, async () => {
-    await pushAll({ title: titulo, body: corpo, url: `/gestao/suporte/${id}`, tag: `suporte-${id}` });
-    const texto = `*${titulo}*\n${corpo}\nAbra a Gestão no app para responder.`;
-    await avisoNoZap(titulo, [], { naConversa: false, imagem: () => avisoPng({ tag: "SUPORTE", titulo, corpo: `${corpo} Abra a Gestão no app para responder.` }), semImagem: texto });
-  }).catch((e) => registrarErro("suporte: avisar", e));
-}
+import { avisarSuporte } from "@/lib/avisarDono";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const done = () => revalidatePath("/", "layout");
@@ -35,7 +25,7 @@ export async function abrirPedidoAction(_: Estado, f: FormData): Promise<Estado>
   const motivo = str(f, "motivo") as Motivo;
   const r = await abrirPedido(uid, motivo, str(f, "texto"));
   if (r.erro || !r.id) return { erro: r.erro ?? "Não consegui enviar. Tente de novo." };
-  await avisarEquipe("Pedido de suporte", ROTULO_MOTIVO[motivo] ?? "Mensagem nova no suporte.", r.id);
+  await avisarSuporte("Pedido de suporte", ROTULO_MOTIVO[motivo] ?? "Mensagem nova no suporte.", r.id);
   done();
   return { msg: "Recebemos. A resposta chega aqui e você recebe um aviso." };
 }
@@ -45,7 +35,7 @@ export async function escreverPedidoAction(_: Estado, f: FormData): Promise<Esta
   const id = str(f, "id");
   const r = await escreverNoPedido(uid, id, str(f, "texto"));
   if (r.erro) return { erro: r.erro };
-  await avisarEquipe("Mensagem nova no suporte", "Alguém respondeu a um pedido aberto.", id);
+  await avisarSuporte("Mensagem nova no suporte", "Alguém respondeu a um pedido aberto.", id);
   done();
   return {};
 }

@@ -65,7 +65,7 @@ describe("compra na dúvida", () => {
         const d = await ler();
         assert.equal(d.bills.length, 0, `${t}: ${limpo(r)}`);
         assert.equal(d.recurring.length, 2, `${t}: não cadastra conta`);
-        assert.match(r, /cabe|dá à vista|aperta|em \d+x/i, `${t}: ${limpo(r)}`);
+        assert.match(r, /cabe|dá à vista|aperta|em \d+x|^\*Dá[.,]|^\*Hoje passa:/i, `${t}: ${limpo(r)}`);
       }, undefined, 0);
     }
   });

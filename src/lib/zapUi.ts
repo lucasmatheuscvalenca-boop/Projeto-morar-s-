@@ -98,7 +98,7 @@ export const saudacao = (nome: string) => (nome ? `Oi, ${nome}!` : "Oi!");
 
 /** O primeiro oi: curto, com o vídeo em cima quando houver. */
 export function textoBoasVindas(nome: string): string {
-  return `${saudacao(nome)} Eu anoto seus gastos, contas e ganhos e te digo quanto ainda dá para gastar no mês.\n\nMe manda do seu jeito: *uber 23*, um áudio ou a foto do comprovante.`;
+  return `${saudacao(nome)} Eu anoto seus gastos, contas e ganhos e te digo quanto ainda dá para gastar no mês.\n\nMe manda do seu jeito: *uber 23*, um áudio ou a foto do comprovante.\nE me pergunta antes de gastar: *posso comprar um tênis de 300?*`;
 }
 
 /** Embaixo do vídeo de apresentação. */

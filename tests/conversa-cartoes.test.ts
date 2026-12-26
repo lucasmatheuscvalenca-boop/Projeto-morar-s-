@@ -145,12 +145,12 @@ test("gastos anotados: um cartão só, o livre uma vez, o aviso do dia em cartã
     assert.equal(paga.resto, "");
   });
   await comPessoa("Bia Zap", "fim", async () => {
-    // pelo WhatsApp: o mesmo texto de antes (o cartão é só do app)
+    // pelo WhatsApp: o mesmo texto de antes (o cartão é só do app); depois do aviso do dia, a linha diz como ficou
     const x = await runText("mercado 82,30\nfarmácia 18\npadaria 12,40", { source: "whatsapp", today: T, hora: 12 });
     assert.equal(x.whatsapp, "✅ *3 gastos anotados*\n> *Mercado* · R$ 82,30\n> Mercado · 12/12\n>\n> *Farmácia* · R$ 18,00\n> Saúde · 12/12\n>\n> *Padaria* · R$ 12,40\n> Alimentação · 12/12\n\nLivre no mês: *R$ 1.477,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nErrou? Mande *desfazer*." + DICA);
     const u = await runText("uber 18", { source: "whatsapp", today: T, hora: 12 });
-    assert.equal(u.reply, "Anotado: *R$ 18,00* · Uber (Transporte)\n\nLivre no mês: *R$ 1.459,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nErrou? Mande *desfazer*.");
-    assert.equal(u.whatsapp, "✅ *Gasto anotado*\n> *Uber* · R$ 18,00\n> Transporte · 12/12\n\nLivre no mês: *R$ 1.459,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nErrou? Mande *desfazer*.");
+    assert.equal(u.reply, "Anotado: *R$ 18,00* · Uber (Transporte)\n\nLivre no mês: *R$ 1.459,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nHoje passou R$ 51,20; amanhã dá R$ 76,81 por dia.\n\nErrou? Mande *desfazer*.");
+    assert.equal(u.whatsapp, "✅ *Gasto anotado*\n> *Uber* · R$ 18,00\n> Transporte · 12/12\n\nLivre no mês: *R$ 1.459,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nHoje passou R$ 51,20; amanhã dá R$ 76,81 por dia.\n\nErrou? Mande *desfazer*.");
     const d = await runText("desfazer", { source: "whatsapp", today: T, hora: 12 });
     assert.equal(d.reply, "Desfeito: Anotado: R$ 18,00 · Uber (Transporte)\n\nLivre no mês: *R$ 1.477,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00");
     // a resposta do "desfazer" não tem cartão: no app, o livre fica numa linha curta

@@ -4,12 +4,13 @@
 // Os outros avisos (contas, lembretes, agenda, limites) ficam só nas notificações do celular.
 import { semanaPng } from "./cartaoZap";
 import { economiaDoMes, linhaDoAchado } from "./economia";
-import { addMonths, hourIn, TIMEZONE, todayISO, weekday } from "./dates";
+import { addDays, addMonths, hourIn, TIMEZONE, todayISO, weekday } from "./dates";
 import { contaNova } from "./lembretes";
 import { pushAll } from "./push";
+import { quatroPorDia } from "./quatroAvisos";
 import { getComputed } from "./repo";
 import { apertoDeHoje } from "./projecao";
-import { dadosSemana, legendaSemana, pushSemana, textoSemana, type SemanaDados } from "./semana";
+import { dadosSemana, legendaSemana, linhaSemana, pushSemana, textoSemana, type SemanaDados } from "./semana";
 import { mutate, readDoc, comEnviado } from "./store";
 import { avisoNoZap, janelaAberta } from "./zapAvisos";
 import { BOTAO_SEM_VALORES } from "./zapUi";
@@ -48,6 +49,23 @@ export async function previaFechamento(hoje: string = todayISO()): Promise<{ leg
   return s ? { legenda: legendaSemana(s), texto: textoSemana(s) } : null;
 }
 
+/**
+ * Para quem recebe 4 avisos por dia: a semana numa frase, no fechamento da sexta. Com o WhatsApp aberto ela vai lá, em
+ * cartão; se não foi por nenhum dos dois, entra num dos quatro do sábado.
+ */
+export async function linhaDaSemana(hoje: string, fechamento: boolean): Promise<{ chave: string; texto: string } | null> {
+  const dia = weekday(hoje);
+  const sexta = dia === HORA_FECHAMENTO.dia ? hoje : dia === HORA_FECHAMENTO.dia + 1 ? addDays(hoje, -1) : null;
+  if (!sexta) return null;
+  const doc = await readDoc();
+  const chave = `semanazap:${sexta}`;
+  if (doc.sent.includes(chave) || contaNova(doc) || !doc.months.some((m) => m.key === sexta.slice(0, 7))) return null;
+  if (sexta === hoje && (!fechamento || (Boolean(doc.whatsapp?.waId) && janelaAberta(doc)))) return null;
+  const s = await semanaDeHoje(sexta);
+  const texto = s && linhaSemana(s);
+  return texto ? { chave, texto } : null;
+}
+
 export interface ResultadoResumo {
   enviado: boolean;
   /** por onde foi: o cartão no WhatsApp ou a notificação do celular */
@@ -75,6 +93,9 @@ export async function rodarResumoZap(opts: { hoje?: string; hora?: number; minut
   if (!s) return { enviado: false, motivo: "sem o mês" };
   const texto = textoSemana(s);
   if (opts.simular) return { enviado: false, motivo: `simulação (nada enviado; iria ${zap ? "no WhatsApp" : "na notificação"})`, texto };
+  // nos 4 por dia, sem o WhatsApp aberto, a semana vai dentro do fechamento do dia (linhaDaSemana), não num quinto aviso
+  const quatro = quatroPorDia(doc);
+  if (!opts.forcar && quatro && !zap) return { enviado: false, motivo: "4 avisos por dia: vai no fechamento do dia" };
   // marca antes de mandar: duas rodadas ao mesmo tempo (a das 22h35 e a reserva das 23h05) não mandam duas vezes
   if (!opts.forcar) {
     const daVez = await mutate((d) => {
@@ -86,7 +107,7 @@ export async function rodarResumoZap(opts: { hoje?: string; hora?: number; minut
   }
   let via: ResultadoResumo["via"];
   if (zap && (await avisoNoZap(legendaSemana(s), s.n ? [BOTAO_SEM_VALORES] : [], { imagem: () => semanaPng(s), semImagem: texto }))) via = "whatsapp";
-  else if (!opts.forcar && (await pushAll(pushSemana(s)).catch(() => 0)) > 0) via = "notificacao";
+  else if (!opts.forcar && !quatro && (await pushAll(pushSemana(s)).catch(() => 0)) > 0) via = "notificacao";
   // não foi por nenhum dos dois: solta a marca, para a rodada seguinte tentar de novo
   if (!via && !opts.forcar)
     await mutate((d) => {

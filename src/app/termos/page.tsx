@@ -8,7 +8,7 @@ export const metadata = { title: "Termos de uso · Meu Banqueiro", robots: { ind
 export const dynamic = "force-dynamic";
 
 export default async function Termos() {
-  const { preco, diasGratis, contato } = await vitrine();
+  const { preco, renova, diasGratis, contato } = await vitrine();
   return (
     <div className="site">
       <main className="s-texto">
@@ -29,7 +29,7 @@ export default async function Termos() {
         <h2>Período grátis e mensalidade</h2>
         <ul>
           {diasGratis > 0 && <li>Quem entra ganha {diasGratis} dias grátis, contados a partir da liberação do acesso.</li>}
-          <li>{diasGratis > 0 ? "Depois, a" : "A"} mensalidade é de R$&nbsp;{precoTexto(preco)}. Nada é cobrado sozinho: você só paga se quiser continuar.</li>
+          <li>{diasGratis > 0 ? "Depois, a" : "A"} mensalidade é de R$&nbsp;{precoTexto(preco)}. {renova ? "O plano anual e o pagamento de um mês só não renovam sozinhos: você só paga de novo se quiser continuar. O mensal só renova sozinho para quem escolhe assim, e pode ser cancelado quando quiser." : "Nada é cobrado sozinho: você só paga se quiser continuar."}</li>
           <li>Quem entra com um cupom de presente ou um convite ganha o período grátis que vem com ele.</li>
           <li>Se o preço mudar, avisamos antes. O período já pago não muda.</li>
         </ul>

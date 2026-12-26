@@ -150,7 +150,7 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
 const OUTRO_PEDACO = /(?<!\b(?:ja|hoje|ontem|depois|eu|e|mas|ai|oi))(?:\s*[,;.]\s*|\s+)(?:(?:e|mas|ai|depois)\s+)?(?=(?:(?:ja|hoje|ontem|depois)\s+)?(?:gastei|paguei|comprei|recebi|ganhei|caiu|entrou|almocei|jantei|abasteci|peguei)\s)/g;
 
 /** O pedaço sem número que também conta uma compra ("comprei pão"), o que não aconteceu ou uma pergunta: não é só história. */
-const SO_HISTORIA_NAO = /\b(?:gastei|paguei|comprei|recebi|ganhei|caiu|entrou|almocei|jantei|lanchei|comi|pedi|abasteci|peguei|nao|se|ia|vou|vai|quase|talvez|acho)\b|\?/;
+const NAO_E_SO_HISTORIA = /\b(?:gastei|paguei|comprei|recebi|ganhei|caiu|entrou|almocei|jantei|lanchei|comi|pedi|abasteci|peguei|nao|se|ia|vou|vai|quase|talvez|acho)\b|\?/;
 
 /** O que dá para anotar com certeza, lendo a frase de outros jeitos quando o primeiro mistura as coisas. Null: pergunte. */
 export function lerComCerteza(texto: string, itens: Intent[], ler: (t: string) => Intent[]): Intent[] | null {
@@ -182,7 +182,7 @@ export function lerComCerteza(texto: string, itens: Intent[], ler: (t: string) =
   const lidos = pedacos.map((p) => ({ p, x: ler(p) }));
   // "arrumei a bagunça da casa, paguei 100 pra faxineira": um pedaço é só a história, e o outro é o gasto inteiro
   const comValor = lidos.filter(({ p }) => /\d/.test(p)), so = comValor.length === 1 && comValor[0].x.length === 1 ? comValor[0].x[0] : null;
-  if (so && (so.kind === "gasto" || so.kind === "pagar") && so.valor && !/^(?:gasto|el[ea]s?|isso|tudo)$/.test(fold(so.descricao)) && anotacaoClara(comValor[0].p, [so]) && lidos.every(({ p }) => p === comValor[0].p || !SO_HISTORIA_NAO.test(fold(p)))) return [so];
+  if (so && (so.kind === "gasto" || so.kind === "pagar") && so.valor && !/^(?:gasto|el[ea]s?|isso|tudo)$/.test(fold(so.descricao)) && anotacaoClara(comValor[0].p, [so]) && lidos.every(({ p }) => p === comValor[0].p || !NAO_E_SO_HISTORIA.test(fold(p)))) return [so];
   return lidos.every(({ p, x }) => x.length > 0 && x.every((i) => ANOTA.has(i.kind)) && anotacaoClara(p, x)) ? lidos.flatMap((l) => l.x) : null;
 }
 function cortarEm(t: string, cortes: [number, number][]): string[] {

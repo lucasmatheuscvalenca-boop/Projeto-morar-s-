@@ -31,6 +31,8 @@ export interface MesCoord {
   certo?: { renda: number; guardar: number; sobra: number };
   /** a conta grande que aperta o mês ("IPVA") */
   motivo?: string;
+  /** só no mês de hoje: o dia a dia dos dias que faltam (nos outros vale o do mês inteiro) */
+  diaADia?: number;
 }
 
 /** Uma dívida com juros que a pessoa contou ("empréstimo 4.000 a 3% ao mês"). */
@@ -69,6 +71,8 @@ export interface ContextoCoord {
   rendaAtual: number;
   /** dias até o fim do mês, contando hoje */
   diasAteFim: number;
+  /** o limite de hoje e o que ainda resta dele (abaixo de zero: já passou), os mesmos números do cartão de hoje */
+  hoje?: { limite: number; resta: number } | null;
   /** até o próximo dinheiro cair, quando a conta aperta mais que o livre do mês: o que está nela sem destino, e quando cai */
   caixa?: { disponivel: number; porDia: number; dias: number; quando: string } | null;
   /** tudo o que está guardado */
@@ -98,8 +102,10 @@ export interface ContextoCoord {
 /** O dinheiro com data, para dizer o dia certo de comprar. */
 export interface AgendaCoord {
   hoje: string;
-  /** quanto há na conta hoje, pelas contas do app */
+  /** quanto há na conta hoje, pelas contas do app, já sem o que ela ainda quer guardar neste mês */
   base: number;
+  /** quanto a mais ela tem para usar hoje se não guardar neste mês (nos meses que vêm, a lista já conta assim) */
+  semGuardar?: number;
   movimentos: Movimento[];
   /** até que dia o conselho olha */
   ate: string;
@@ -117,6 +123,8 @@ export interface RespostaCoord {
   botoes: BotaoConversa[];
   /** a frase que vai com o card no WhatsApp */
   legenda: string;
+  /** "espere até 5 de janeiro": o dia, e quanto do preço conta com o que sobrar antes do mês dele (o app não leva sobra de um mês para o outro) */
+  espere?: { ate: string; antes: number };
 }
 
 export const AVISO_PLANO = "Conta feita com o seu plano dos próximos meses. A decisão é sua.";
@@ -206,8 +214,8 @@ function outrasMetas(ctx: ContextoCoord, key: string, fora?: string): number {
 }
 
 /** O que dá para separar num mês sem apertar: o que já se guarda mais o livre, menos uma folga e as outras metas. */
-export function capacidade(ctx: ContextoCoord, m: MesCoord, fora?: string): number {
-  return Math.max(0, r2(m.guardar + m.sobra - margem(m) - outrasMetas(ctx, m.key, fora)));
+export function capacidade(ctx: ContextoCoord, m: MesCoord, fora?: string, folga = margem(m)): number {
+  return Math.max(0, r2(m.guardar + m.sobra - folga - outrasMetas(ctx, m.key, fora)));
 }
 
 /**

@@ -576,6 +576,8 @@ export interface Doc {
   esperando?: import("./iniciativa").Esperando;
   /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */
   ultimaCompra?: { em: string; /** ela disse que não vai comprar: ninguém pergunta mais */ desistiu?: true } & import("./coordenadorPedido").CompraPerguntada;
+  /** "espere até 5 de janeiro": as datas que o app deu, para no dia cumprir o que combinou (coordenadorConversa.ts) */
+  esperas?: { descricao: string; preco: number; ate: string; /** quanto do preço contava com o que sobrasse antes do mês da data */ antes: number }[];
   /** a compra que ela acabou de anotar pelo preço cheio: "paguei no pix", logo depois, vale o preço com o desconto */
   pixDaCompra?: { preco: number; vista: number; em: string };
   /** Como a pessoa quer ver esses meses: todos, um por um, ou só a média (sem escolha: todos). */

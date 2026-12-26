@@ -1,0 +1,194 @@
+// A leitura do próprio app, terceira volta (26/12): o que gravava dinheiro errado sem o Claude (o salário trocado, a conta
+// que ainda vai vir, o amigo que ainda vai devolver, o porquinho), o delivery e o "mereço?". Pessoas e valores inventados.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+process.env.DATA_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "reserva-dinheiro-")), "dados.json");
+process.env.APP_PASSWORD = "senha-do-admin";
+process.env.AUTH_SECRET = "teste";
+for (const k of ["ANTHROPIC_API_KEY", "BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "KV_REST_API_TOKEN", "DADOS_INICIAIS"]) delete process.env[k];
+console.warn = () => {};
+console.error = () => {};
+
+const HOJE = "2026-12-12", MES = "2026-12";
+const semRede = (async () => new Response("{}", { status: 400, headers: { "content-type": "application/json", "x-should-retry": "false" } })) as typeof fetch;
+globalThis.fetch = semRede;
+const conta = (id: number, nome: string, valor: number, dia: number) => ({ id, conta: nome, valor, inicio: "2026-12-01", parcelas: null, tipo: "Fixa", dia, ordem: id });
+const gasto = (id: number, nome: string, valor: number, dia: number) => ({ id, month: MES, conta: nome, valor, forma: null, pago: true, isFatura: false, obs: null, ordem: id, dia, createdAt: `2026-12-${String(dia).padStart(2, "0")}T12:00:00Z` });
+const limpo = (r: any) => String(r.reply).replace(/\u00a0/g, " ").replace(/\*/g, "");
+type F = { id: string; manda: (t: string, hoje?: string) => Promise<any>; diz: (t: string, hoje?: string) => Promise<string>; ler: () => Promise<any> };
+let n = 0;
+/** Salário de R$ 2.800 (dia 5, recebido), aluguel de R$ 1.300 (dia 10, em aberto), luz de R$ 180 (dia 20), mercado de 160 e uber de 24. */
+async function comPessoa<R>(fn: (f: F) => Promise<R>, extra?: (d: any) => void): Promise<R> {
+  const { criarUsuario } = await import("../src/lib/usuarios");
+  const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
+  const { runText } = await import("../src/lib/commands");
+  const r = await criarUsuario(`Pessoa ${++n}`, `reservadin${n}`, `senha-dinheiro-${n}-123`);
+  assert.ok(r.usuario, r.erro);
+  return comUsuario(r.usuario!.id, async () => {
+    await mutate((d: any) => {
+      d.comecoFeito = "2026-10-01T12:00:00Z"; d.settings.comecoEm = "2026-10-01T12:00:00Z"; d.settings.metaGuardar = 0.3;
+      d.months = ["2026-10", "2026-11", MES].map((key) => ({ key, guardado: null }));
+      d.incomes = [{ id: 1, month: MES, descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 2800, status: "Recebido", valorRecebido: null, obs: null, auto: false, ordem: 1, dia: 5 }];
+      d.recurring = [conta(10, "Aluguel", 1300, 10), conta(11, "Luz", 180, 20)];
+      d.bills = [gasto(20, "Mercado", 160, 4), gasto(21, "Uber", 24, 6)];
+      d.seq = { ...d.seq, bill: 100, income: 100, recurring: 100, action: 100 };
+      extra?.(d);
+    });
+    const manda = (t: string, hoje = HOJE) => runText(t, { source: "whatsapp", today: hoje, hora: 12 });
+    return fn({ id: r.usuario!.id, manda, diz: async (t, hoje) => limpo(await manda(t, hoje)), ler: readDoc });
+  });
+}
+const novos = (d: any) => d.bills.filter((b: any) => b.id > 100).map((b: any) => [b.conta, b.valor]);
+
+const salarios = (d: any) => d.incomes.filter((i: any) => !i.auto).map((i: any) => [i.descricao, i.ganhoManual]);
+const luz = (d: any) => d.recurring.find((r: any) => r.id === 11);
+
+test("1. dinheiro de todo mês sem dizer de quem: o salário não muda, e o nome que vem depois cria o ganho", async () => {
+  for (const frase of ["me paga 400 todo mês", "me pagam 400 todo mês", "recebo 400 todo mês", "ganho 400 por mês", "recebo 2.900 dia 5"])
+    await comPessoa(async ({ diz, ler }) => {
+      const r = await diz(frase);
+      assert.deepEqual(salarios(await ler()), [["Salário", 2800]], `${frase}: ${r}`);
+      assert.match(r, /^Seu salário aqui é R\$ 2\.800,00, e não mexi nele\. De quem, ou do quê, são esses R\$ (?:400|2\.900),00/, frase);
+    });
+  for (const [quem, nome] of [["a Ana", "Ana"], ["é da minha mãe", "Mãe"], ["pensão", "Pensão"]])
+    await comPessoa(async ({ diz, ler }) => {
+      await diz("me paga 400 todo mês");
+      await diz(quem);
+      assert.deepEqual(salarios(await ler()), [["Salário", 2800], [nome, 400]], quem);
+    });
+  // o que não é um nome não cria ganho
+  for (const outra of ["não sei", "quanto posso gastar?", "tô cansada", "resumo"])
+    await comPessoa(async ({ diz, ler }) => { await diz("me paga 400 todo mês"); await diz(outra); assert.deepEqual(salarios(await ler()), [["Salário", 2800]], outra); });
+  // junto com outra coisa, também não
+  await comPessoa(async ({ diz, ler }) => { await diz("recebo 400 todo mês e gastei 20 no uber"); assert.deepEqual((await ler()).incomes.find((i: any) => i.id === 1).ganhoManual, 2800); });
+});
+test("1. falando do salário, ele muda; e quem ainda não tem salário anota como sempre", async () => {
+  for (const frase of ["meu salário é 3.000", "agora recebo 3.000 dia 5", "meu salário mudou para 3000"])
+    await comPessoa(async ({ diz, ler }) => { await diz(frase); assert.deepEqual(salarios(await ler()), [["Salário", 3000]], frase); });
+  await comPessoa(async ({ diz, manda, ler }) => {
+    const r = await manda("recebo 3.000 todo mês");
+    assert.equal(r.botoes[0].titulo, "O salário mudou");
+    await diz(r.botoes[0].texto);
+    assert.deepEqual(salarios(await ler()), [["Salário", 3000]]);
+  });
+  await comPessoa(async ({ diz, ler }) => { await diz("recebo 3.000 dia 5"); assert.deepEqual(salarios(await ler()), [["Salário", 3000]]); }, (d) => { d.incomes = []; });
+});
+
+test("2. a conta que ainda vai vir nunca é um gasto de hoje: muda o valor da conta fixa", async () => {
+  for (const frase of ["a luz vai dar 200 sexta", "a luz vai dar 200", "a luz vai vir 200", "a luz deve vir 200", "a luz vem 200 dia 20", "luz deve dar 200"])
+    await comPessoa(async ({ diz, ler }) => {
+      const r = await diz(frase), d = await ler();
+      assert.deepEqual(novos(d), [], `${frase}: ${r}`);
+      assert.equal(luz(d).valoresMes?.[MES], 200, `${frase}: ${r}`);
+      assert.equal(d.recurringPaid.length, 0, frase);
+    });
+  // a deste mês já está paga: é a do mês que vem, e o que foi pago não muda
+  await comPessoa(async ({ diz, ler }) => {
+    await diz("paguei a luz");
+    const r = await diz("a luz vai vir 200");
+    assert.match(r, /Luz de janeiro: R\$ 200,00/);
+    assert.deepEqual(luz(await ler()).valoresMes, { "2027-01": 200 });
+  });
+  for (const frase of ["a luz de janeiro vai vir 200", "a luz deve vir 200 mês que vem"]) await comPessoa(async ({ diz, ler }) => { await diz(frase); assert.deepEqual(luz(await ler()).valoresMes, { "2027-01": 200 }); });
+});
+test("2. sem conta fixa com o nome: com o dia, fica previsto; sem o dia, pergunta; e o que ninguém sabe se paga ou recebe, também", async () => {
+  await comPessoa(async ({ diz, ler }) => {
+    await diz("a água vai dar 90 dia 18");
+    assert.deepEqual((await ler()).bills.filter((b: any) => b.id > 100).map((b: any) => [b.conta, b.valor, b.dia, b.pago]), [["Água", 90, 18, false]]);
+  });
+  await comPessoa(async ({ diz, ler }) => { assert.match(await diz("a água vai vir 90"), /^Para quando é Água \(R\$ 90,00\)\?/); assert.deepEqual(novos(await ler()), []); });
+  await comPessoa(async ({ manda, diz, ler }) => {
+    const r = await manda("o conserto vai dar 200 dia 18");
+    assert.match(limpo(r), /^Esses R\$ 200,00 você vai pagar ou vai receber\?/);
+    assert.deepEqual(novos(await ler()), []);
+    await diz(r.botoes[0].texto);
+    assert.deepEqual((await ler()).bills.at(-1).pago, false);
+  });
+  // o que já veio continua como era
+  await comPessoa(async ({ diz, ler }) => { await diz("a luz veio 210"); assert.equal(luz(await ler()).valoresMes?.[MES], 210); });
+});
+
+const emprestou = (d: any) => { d.emprestimos = [{ id: 1, pessoa: "João", valor: 100, data: "2026-12-01", devolvido: 0 }]; };
+test("3. \"o João vai me devolver 100\": nada entra; com o empréstimo anotado, diz quanto ele deve", async () => {
+  for (const frase of ["o João vai me devolver 100", "o joão vai me devolver 100 sexta", "o João ficou de me devolver 100", "o João vai me pagar 100 sexta", "vou receber 100 do João"])
+    await comPessoa(async ({ manda, diz, ler }) => {
+      const r = await manda(frase);
+      assert.match(limpo(r), /^João te deve R\$ 100,00\. Ainda não caiu, então não mudei nada\./, frase);
+      const d = await ler();
+      assert.deepEqual([d.incomes.length, d.emprestimos[0].devolvido], [1, 0], frase);
+      assert.equal(r.botoes[0].titulo, "Já devolveu");
+      await diz(r.botoes[0].texto);
+      const f = await ler();
+      assert.deepEqual([f.incomes.length, f.emprestimos[0].devolvido], [1, 100], `${frase}: a baixa, sem virar ganho`);
+    }, emprestou);
+  // mais do que ele deve, por um serviço: é outro dinheiro
+  await comPessoa(async ({ diz, ler }) => { await diz("fiz um serviço pro João, ele vai me pagar 300 sexta"); assert.equal((await ler()).incomes.at(-1).ganhoManual, 300); }, emprestou);
+});
+test("3. sem empréstimo anotado, pergunta o que é", async () => {
+  await comPessoa(async ({ manda, diz, ler }) => {
+    const r = await manda("a Ana vai me devolver 100 dia 18");
+    assert.match(limpo(r), /^Não tenho empréstimo de Ana anotado, então não mudei nada\. Você emprestou esses R\$ 100,00\?/);
+    assert.deepEqual([(await ler()).incomes.length, (await ler()).emprestimos ?? []], [1, []]);
+    await diz("sim");
+    const d = await ler();
+    assert.deepEqual([d.incomes.length, d.emprestimos.map((e: any) => [e.pessoa, e.valor, e.vence])], [1, [["Ana", 100, "2026-12-18"]]]);
+  });
+  await comPessoa(async ({ manda, diz, ler }) => {
+    const r = await manda("a Ana vai me devolver 100 dia 18");
+    await diz(r.botoes[1].texto);
+    assert.deepEqual((await ler()).incomes.slice(1).map((i: any) => [i.descricao, i.ganhoManual, i.status]), [["Ana", 100, "Pendente"]]);
+  });
+});
+
+test("4. \"sim uber 20\": o \"sim\" não é do nome", async () => {
+  for (const frase of ["sim uber 20", "sim, uber 20", "Sim! uber 20", "ok uber 20"]) await comPessoa(async ({ diz, ler }) => { await diz(frase); assert.deepEqual(novos(await ler()), [["Uber", 20]], frase); });
+});
+
+const pedidos = (d: any) => { d.bills = [gasto(20, "iFood", 40, 2), gasto(21, "Rappi", 25, 3), gasto(22, "Zé Delivery", 50, 5), { ...gasto(23, "Ifood", 35, 12), noCartao: true }, gasto(24, "Padaria", 12, 4), gasto(25, "Pizza", 45, 6), gasto(26, "Uber", 24, 6), gasto(27, "Taxa de entrega", 8, 9)]; };
+test("5. delivery é só o que veio de entrega, e não a Alimentação inteira", async () => {
+  for (const frase of ["pedi muito delivery?", "quanto gastei com delivery?", "quantos deliveries esse mês?", "gasto muito com delivery?", "tô pedindo muito delivery?", "quanto pedi de delivery?"])
+    await comPessoa(async ({ diz, ler }) => {
+      assert.equal(await diz(frase), "5 pedidos este mês, contando hoje: R$ 158,00.", frase);
+      assert.deepEqual(novos(await ler()), [], frase);
+    }, pedidos);
+  await comPessoa(async ({ diz }) => assert.match(await diz("quantas vezes pedi delivery?"), /^5 vezes .*R\$ 158,00/), pedidos);
+  await comPessoa(async ({ diz }) => assert.match(await diz("quanto gastei com delivery de 01/12 a 04/12?"), /R\$ 65,00 em 2 lançamentos/), pedidos);
+  await comPessoa(async ({ diz }) => assert.equal(await diz("quanto gastei com delivery em novembro?"), "1 pedido em novembro: R$ 30,00."), (d) => { d.bills = [{ ...gasto(20, "iFood", 30, 8), month: "2026-11" }]; });
+  // sem nenhum: diz que não achou, e quanto foi em Alimentação
+  await comPessoa(async ({ diz }) => assert.equal(await diz("pedi muito delivery?"), "Não achei entrega anotada este mês. Em Alimentação foram R$ 57,00."), (d) => { d.bills = [gasto(24, "Padaria", 12, 4), gasto(25, "Pizza", 45, 6)]; });
+  await comPessoa(async ({ diz }) => assert.equal(await diz("pedi muito delivery?"), "Não achei entrega anotada este mês, nem nada em Alimentação."));
+  // a categoria inteira continua onde estava
+  await comPessoa(async ({ diz }) => assert.match(await diz("quanto gastei com alimentação?"), /^Alimentação · dezembro: R\$ 2(?:07|15),00/), pedidos);
+});
+
+test("6. \"mereço?\": até quanto hoje, e a verdade com carinho quando não dá", async () => {
+  for (const frase of ["trabalhei, mereço?", "eu mereço um mimo?", "mereço?", "trabalhei muito hoje, eu mereço um presente?", "será que eu mereço um docinho?"])
+    await comPessoa(async ({ diz, ler }) => { assert.equal(await diz(frase), "Merece, até R$ 12,33 hoje.", frase); assert.deepEqual(novos(await ler()), []); });
+  // já saiu mais do que o de hoje
+  await comPessoa(async ({ diz }) => assert.match(await diz("mereço?"), /^Merece, sim\. Só que o de hoje já foi: saíram R\$ 50,00, e dava R\$ [\d,]+\. Amanhã tem mais\.$/), (d) => { d.bills.push(gasto(22, "Bar", 50, 12)); });
+  // sobra, mas é o que está separado para guardar
+  await comPessoa(async ({ diz }) => assert.match(await diz("mereço?"), /^Merece, sim\. Só que o livre deste mês acabou, e o que sobra está separado para guardar\. Hoje, um mimo que não custa nada\?$/), (d) => { d.bills.push(gasto(22, "Presente", 400, 11)); });
+  // no vermelho
+  await comPessoa(async ({ diz }) => assert.match(await diz("mereço?"), /^Merece, sim\. Só que este mês está no vermelho: faltam R\$ 64,00 para pagar tudo\. Hoje, um mimo que não custa nada\?$/), (d) => { d.bills.push(gasto(22, "Celular", 1200, 11)); });
+  await comPessoa(async ({ diz }) => assert.match(await diz("mereço?"), /^Merece\. Para eu dizer quanto ainda dá para gastar, mande quanto você ganha\./), (d) => { d.incomes = []; });
+  // com o preço, a conta é a da compra; e o "não mereço" não é pergunta
+  await comPessoa(async ({ diz }) => assert.doesNotMatch(await diz("não mereço isso"), /^Merece/));
+});
+
+test("7. porquinho, cofrinho, cofre, poupança e caixinha são o guardado", async () => {
+  const guardou = (d: any) => { d.months[2].guardado = 200; };
+  const ver = async (ler: any) => { const d = await ler(); return [d.months.find((m: any) => m.key === MES).guardado, novos(d)]; };
+  for (const onde of ["do porquinho", "do meu porquinho", "do cofrinho", "do cofre", "da poupança", "da caixinha", "do guardado"])
+    await comPessoa(async ({ diz, ler }) => { assert.match(await diz(`tirei 60 ${onde}`), /^Tirei do guardado: R\$ 60,00\. Restam R\$ 140,00/, onde); assert.deepEqual(await ver(ler), [140, []], onde); }, guardou);
+  for (const frase of ["guardei 50 no porquinho", "coloquei 50 no porquinho", "pus 50 no meu porquinho", "botei 50 no cofrinho", "guardei 50 no cofre", "coloquei 50 no cofre", "depositei 50 na poupança", "guardei 50 na caixinha", "50 no porquinho"])
+    await comPessoa(async ({ diz, ler }) => { await diz(frase); assert.deepEqual(await ver(ler), [250, []], frase); }, guardou);
+  for (const [frase, valor] of [["comprei um porquinho por 30", 30], ["comprei um cofre de 200", 200], ["dei 20 de caixinha pro porteiro", 20]] as [string, number][])
+    await comPessoa(async ({ diz, ler }) => { await diz(frase); const [g, n] = await ver(ler); assert.deepEqual([g, n.map((x: any) => x[1])], [200, [valor]], frase); }, guardou);
+  // "gastei 50 do porquinho" pergunta antes, como já fazia com a poupança
+  for (const onde of ["do porquinho", "do cofre", "da poupança"]) await comPessoa(async ({ diz, ler }) => { assert.match(await diz(`gastei 50 ${onde}`), /^Esses R\$ 50,00 saíram do que você tinha guardado\?/, onde); assert.deepEqual(await ver(ler), [200, []], onde); }, guardou);
+  await comPessoa(async ({ diz, ler }) => { assert.match(await diz("quanto tem no porquinho?"), /R\$ 200,00/); assert.deepEqual(await ver(ler), [200, []]); }, guardou);
+});

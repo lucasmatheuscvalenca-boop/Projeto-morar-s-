@@ -74,7 +74,7 @@ test("sem nenhum ganho anotado, nenhuma resposta mostra dinheiro negativo nem 's
   const agora = await fala("quanto posso gastar?");
   assert.match(agora.whatsapp ?? agora.reply, /Livre no mês/);
   assert.doesNotMatch(agora.whatsapp ?? agora.reply, /quanto você ganha/);
-  assert.match((await fala("posso gastar 100?")).reply, /^\*?Cabe/);
+  assert.match((await fala("posso gastar 100?")).reply, /^\*Dá\. Ainda sobram R\$\s[\d,]+ para hoje\./);
 });
 
 test("mês novo sem ganho anotado: nada de 'Mês no vermelho' nem 'Livre no mês: -R$' nos avisos", async () => {

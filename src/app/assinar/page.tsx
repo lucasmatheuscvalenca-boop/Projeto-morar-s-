@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
 import { COR_ESCURO } from "@/lib/themes";
-import { diasRestantes, precoAnualDe, situacao, vendaDe } from "@/lib/acesso";
+import { descontoAnualDe, diasRestantes, precoAnualDe, situacao, vendaDe } from "@/lib/acesso";
 import { diaComAno, todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
@@ -44,8 +44,7 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   const voltou = (await searchParams).volta === "pago";
   const pagouAgora = eu.acesso.status === "ativa" && eu.acesso.pagoEm === hoje && liberado;
   const anual = precoAnualDe(venda);
-  const cheio = venda.preco * 12;
-  const desconto = Math.floor((1 - anual / cheio) * 100);
+  const desconto = descontoAnualDe(venda);
   const dias = diasRestantes(eu, hoje);
   const nome = eu.nome.split(" ")[0];
   const novo = eu.acesso.status === "pagar";

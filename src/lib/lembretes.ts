@@ -19,8 +19,9 @@ import { getComputed } from "./repo";
 import { ADMIN, mutate, readDoc, usuarioAtual, type Doc, type ModoLembrete, comEnviado } from "./store";
 import { usaWhatsapp } from "./usuarios";
 import { elogioDoDia } from "./ritmo";
-import { cobrancaDoDia, type Chegada } from "./comeco";
+import { cobrancaDoDia, DIAS_DE_COBRAR, diaDaChegada, type Chegada } from "./comeco";
 import { DIAS_PARA_VOLTAR } from "./voltar";
+import { contasDaManha, escolherRecados, numaFrase, quatroPorDia, recado } from "./quatroAvisos";
 
 export const JANELAS = [6, 8, 10, 12, 14, 16, 18, 20, 22];
 const POUCAS = [12, 18, 22];
@@ -49,6 +50,19 @@ export function janelaDaHora(hora: number): number | null {
   return null;
 }
 
+/**
+ * Nos 4 por dia, a pergunta do dia, o passo do começo e o ano que acabou não somam um quinto aviso: ocupam a vez do
+ * meio-dia ou das 18h que ainda está livre. Nos outros modos, qualquer hora serve.
+ */
+export function temVez(doc: Pick<Doc, "lembretes" | "sent" | "recurring" | "incomes">, hoje: string, janela: number | null): boolean {
+  if (!quatroPorDia(doc)) return true;
+  if ((janela !== 12 && janela !== 18) || doc.sent.includes(`lembrete:${hoje}:${janela}`)) return false;
+  const abertura = janelaDaAbertura(doc.lembretes);
+  // o resumo da manhã não chegou (aparelho fora do ar): a vez é das contas que ele diria
+  const naoChegou = abertura != null && abertura < janela && !doc.sent.includes(`lembrete:${hoje}:${abertura}`) && !contaNova(doc);
+  return janela !== abertura && !naoChegou;
+}
+
 /** Dias seguidos sem atualizar antes de hoje (só conta depois do primeiro dia registrado). */
 export function diasSemAtualizar(dias: Record<string, number>, hoje: string): number {
   const chaves = Object.keys(dias).sort();
@@ -65,6 +79,10 @@ export function diasSemAtualizar(dias: Record<string, number>, hoje: string): nu
 export interface Lembrete {
   tipo: "comecar" | "abertura" | "fechamento" | "guardar" | "conta" | "receber" | "dia" | "mais";
   payload: PushPayload;
+  /** nos 4 por dia: as marcas das contas ditas neste aviso */
+  chaves?: string[];
+  /** o convite do fim do texto: o que mais houver para dizer entra antes dele */
+  convite?: string;
 }
 
 const MES = (label: string) => label.split(" ")[0].toLowerCase();
@@ -81,6 +99,8 @@ export interface OpcoesLembrete {
   semFixo?: boolean;
   /** os dados, para montar as contas do começo do mês que vem (aluguel do dia 1 lembrado no dia 31) */
   ds?: Dataset;
+  /** 4 avisos por dia: as contas do dia vêm todas na abertura (quatroAvisos.ts) */
+  quatro?: boolean;
 }
 
 /**
@@ -155,38 +175,44 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         ? ` Ainda em aberto: ${listaContas(passou)}. Já pagou? Mande "paguei ${passou[0].nome.toLowerCase()}".`
         : "";
       const hojePrevisto = abertas.filter((a) => a.data === hoje && a.previsto);
-      const vence = (hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "") + (hojePrevisto.length ? ` Previsto para hoje (já separado): ${listaContas(hojePrevisto)}.` : "") + emAberto;
-      if (sem >= 1)
-        return {
-          tipo: "abertura",
-          payload: {
-            title: sem === 1 ? "Abertura do dia: senti sua falta ontem" : `Abertura do dia: ${sem} dias sem você`,
-            body: sem >= DIAS_PARA_VOLTAR
-              ? `Vamos achar para onde foi o dinheiro desses dias: mande o extrato, ou só os 3 maiores gastos que lembrar, ${ondeAnotar}. Eu digo o que ainda falta explicar.${vence}`
-              : `Não consigo te dizer quanto você tem para gastar hoje: ${sem === 1 ? "ontem ficou" : `faz ${sem} dias que ficou`} sem anotar os gastos. Anote o que lembrar ${ondeAnotar} e eu refaço a conta.${vence}`,
-            url: "/",
-            tag: "lembrete",
-          },
-        };
-      if (semGanho) return { tipo: "abertura", payload: { title: "Abertura do dia", body: faltaGanho + vence, url: "/", tag: "lembrete" } };
+      const daManha = opcoes.quatro ? contasDaManha(c, m, opcoes.ds, doc.sent, hoje) : null;
+      const vence = daManha
+        ? daManha.texto && ` ${daManha.texto}`
+        : (hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "") + (hojePrevisto.length ? ` Previsto para hoje (já separado): ${listaContas(hojePrevisto)}.` : "") + emAberto;
+      const abre = (title: string, body: string, convite?: string): Lembrete => ({
+        tipo: "abertura",
+        payload: { title: daManha?.titulo ? `Abertura do dia: ${daManha.titulo}` : title, body, url: "/", tag: "lembrete", ...daManha?.uma },
+        ...(daManha ? { chaves: daManha.chaves } : {}),
+        ...(convite ? { convite } : {}),
+      });
+      if (sem >= DIAS_PARA_VOLTAR) {
+        const volta = `Vamos achar para onde foi o dinheiro desses dias: mande o extrato, ou só os 3 maiores gastos que lembrar, ${ondeAnotar}. Eu digo o que ainda falta explicar.`;
+        // nos 4 por dia não há outro aviso da conta: ela vem antes
+        return abre(`Abertura do dia: ${sem} dias sem você`, daManha ? `${vence} ${volta}`.trim() : volta + vence);
+      }
+      if (sem >= 1 && semGanho)
+        return abre(sem === 1 ? "Abertura do dia: senti sua falta ontem" : `Abertura do dia: ${sem} dias sem você`, `Não consigo te dizer quanto você tem para gastar hoje: ${sem === 1 ? "ontem ficou" : `faz ${sem} dias que ficou`} sem anotar os gastos. Anote o que lembrar ${ondeAnotar} e eu refaço a conta.${vence}`);
+      if (semGanho) return abre("Abertura do dia", faltaGanho + vence);
+      // um ou dois dias sem anotar: o número existe, então ela recebe o número, e só depois o convite para lembrar
+      const anotado = sem >= 1 ? ", pelo que está anotado" : "";
+      const convite = sem >= 1 ? ` Se lembrar de algum gasto de ${sem === 1 ? "ontem" : "ontem ou de anteontem"}, mande ${ondeAnotar}.` : "";
       // a mesma conta do cartão Hoje do app: o que já foi anotado hoje não diminui o valor do dia
       // (até o próximo dinheiro cair, o valor do dia vem do que está na conta)
       const h = hojeDoMes(m, hoje, TIMEZONE, apertoDe(m));
       const ateCair = h.entra ? ` Até o dinheiro cair (dia ${h.entra}), conte só com o que está na conta.` : "";
       const jaSaiu = h.gasto > 0.004 ? ` Já saiu ${money(h.gasto)}.` : "";
       const receber = m.aReceber > 0.004 ? ` (contando ${money(m.aReceber)} que ainda vai receber)` : "";
-      return {
-        tipo: "abertura",
-        payload: {
-          title: "Abertura do dia",
-          body:
-            livre > 0.004
-              ? `Hoje você pode gastar até ${money(h.limite)}.${jaSaiu}${ateCair} No mês ficam livres ${money(livre)} até ${ate}, já separando as contas${semGuardar(m) ? "" : " e o guardado"}${receber}.${vence}`
-              : `Hoje o ideal é não gastar: as contas${semGuardar(m) ? "" : " e o guardado"} já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`,
-          url: "/",
-          tag: "lembrete",
-        },
-      };
+      const contas = `as contas${semGuardar(m) ? "" : " e o guardado"}`;
+      return abre(
+        "Abertura do dia",
+        (livre > 0.004
+          ? daManha
+            // a notificação mostra o começo do texto: o número, as contas e só depois o mês
+            ? `Hoje você pode gastar até ${money(h.limite)}${anotado}.${jaSaiu}${vence}${ateCair} No mês ficam livres ${money(livre)} até ${ate}${vence ? "" : `, já separando ${contas}`}${receber}.`
+            : `Hoje você pode gastar até ${money(h.limite)}${anotado}.${jaSaiu}${ateCair} No mês ficam livres ${money(livre)} até ${ate}, já separando ${contas}${receber}.${vence}`
+          : `Hoje o ideal é não gastar${anotado}: ${contas} já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`) + convite,
+        convite,
+      );
     }
 
     // Fechamento: sem nada anotado hoje, cobra; com anotação, fecha os números
@@ -261,7 +287,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   if (m && usados("conta") < 2) {
     // a pessoa tocou em "Amanhã" no aviso desta conta: hoje ela não aparece mais
     const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > hoje);
-    const urgente = contaDaVez(abertas.filter((a) => !adiada(a.ref)), hoje, usados("conta"));
+    // nos 4 por dia, a que já foi dita hoje não volta (a que entrou depois das 8h, sim)
+    const jaDita = (ref: string) => Boolean(opcoes.quatro) && doc.sent.includes(`lembconta:${hoje}:${ref}`);
+    const urgente = contaDaVez(abertas.filter((a) => !adiada(a.ref) && !jaDita(a.ref)), hoje, usados("conta"));
     if (urgente) {
       const quando = urgente.previsto
         ? urgente.data < hoje ? `estava previsto para ${urgente.data.slice(8, 10)}/${urgente.data.slice(5, 7)}` : urgente.data === hoje ? "está previsto para hoje" : "está previsto para amanhã"
@@ -318,6 +346,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
           title: "Estou sentindo sua falta",
           body: sem >= DIAS_PARA_VOLTAR
             ? `${sem + 1}º dia sem anotar. Escreva "voltei" ${ondeAnotar}: eu te ajudo a achar para onde foi o dinheiro desses dias.`
+            // de manhã ela recebeu o número pelo que está anotado: ao meio-dia o app não pode dizer que não sabe
+            : gaste ? `${sem + 1}º dia sem anotar. Mande o que lembrar ${ondeAnotar} e eu acerto quanto ainda dá para gastar.`
             : `${sem + 1}º dia sem anotar. Sem os seus gastos eu não consigo te dizer quanto ainda dá para gastar. Mande o que lembrar ${ondeAnotar}.`,
           url: "/",
           tag: "lembrete",
@@ -363,7 +393,7 @@ export interface ResultadoLembrete {
 }
 
 /** Roda a cada hora (GitHub Actions / cron). Manda no máximo um lembrete por janela de 2 horas. */
-export async function rodarLembretes(opts: { hoje?: string; hora?: number; simular?: boolean } = {}): Promise<ResultadoLembrete> {
+export async function rodarLembretes(opts: { hoje?: string; hora?: number; simular?: boolean; /** o aviso de que o acesso está acabando, se houver (nos 4 por dia ele vai aqui dentro) */ acesso?: { chave: string; titulo: string; corpo: string } | null } = {}): Promise<ResultadoLembrete> {
   const hoje = opts.hoje ?? todayISO();
   const hora = opts.hora ?? hourIn();
   const doc = await readDoc();
@@ -394,7 +424,7 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const admin = uid === ADMIN;
   // a janela do resumo da manhã (que pode não ser a das 8h) conta como abertura
   const logica = janela === abertura ? ABERTURA : janela === ABERTURA ? ABERTURA + 1 : janela;
-  const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", semFixo: doc.settings.recebe === "variavel", ds });
+  const l = escolherLembrete(c, doc, hoje, logica, { canal: (await usaWhatsapp(uid)) ? "whatsapp" : "app", novo: contaNova(doc), clt: perfilDe(doc.settings, admin) === "clt", semFixo: doc.settings.recebe === "variavel", ds, quatro: quatroPorDia(doc) });
   // quem chega (não quem cuida do app): no lugar do "vamos começar" de 2 em 2 horas, o aviso do passo que falta nos
   // dias 1, 2, 4 e 7 (rodarCobrancaDoComeco)
   if (l.tipo === "comecar" && !admin) return { ...base, motivo: "conta nova: quem cobra é o aviso do começo (dias 1, 2, 4 e 7)" };
@@ -406,6 +436,15 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   if (l.tipo === "fechamento" && janela === FECHAMENTO && !contaNova(doc)) {
     const elogio = await elogioDoDia(hoje, n > 0 || doc.atividade.nadaEm === hoje, !opts.simular).catch(() => null);
     if (elogio) l.payload = { ...l.payload, body: `${l.payload.body} ${elogio}` };
+  }
+  // nos 4 por dia, o que mais houver para dizer entra aqui (não existe quinto aviso); o que não couber espera o próximo
+  if (quatroPorDia(doc) && l.tipo !== "comecar") {
+    const outros = await recadosDeAgora(hoje, l.tipo, opts.acesso);
+    const mais = escolherRecados(outros, l.payload.body, l.tipo);
+    // antes do convite e do foco, que são os menos urgentes
+    const onde = l.convite ? l.payload.body.lastIndexOf(l.convite) : l.payload.body.length;
+    if (mais.texto) l.payload = { ...l.payload, body: `${l.payload.body.slice(0, onde)} ${mais.texto}${l.payload.body.slice(onde)}` };
+    l.chaves = [...(l.chaves ?? []), ...mais.chaves];
   }
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   // sem aparelho com notificação não há o que mandar: sai antes de gravar
@@ -420,21 +459,37 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
   const aparelhos = await pushAll(l.payload);
   await mutate((d) => {
     // sem nenhum aparelho, a janela fica livre de novo (como antes); com aparelho, registra o tipo
-    d.sent = aparelhos > 0 ? comEnviado(d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`, ...(l.tipo === "conta" && l.payload.ref ? [`lembconta:${hoje}:${l.payload.ref}`] : [])) : d.sent.filter((k) => k !== chave);
+    d.sent = aparelhos > 0 ? comEnviado(d.sent, `lembtipo:${hoje}:${l.tipo}:${janela}`, ...(l.tipo === "conta" && l.payload.ref ? [`lembconta:${hoje}:${l.payload.ref}`] : []), ...(l.chaves ?? []).filter((k) => !d.sent.includes(k))) : d.sent.filter((k) => k !== chave);
   });
   return { ...base, enviado: l.payload.title, aparelhos, motivo: aparelhos ? "enviado" : "nenhum aparelho com notificação ligada" };
+}
+
+/** Tudo o que sairia por fora dos 4: os avisos do dia, o limite de categoria, o acesso acabando e, na sexta, a semana. */
+async function recadosDeAgora(hoje: string, tipo: Lembrete["tipo"], acesso?: { chave: string; titulo: string; corpo: string } | null) {
+  const [{ recadosDoDia }, { limitesParaAvisar }, { linhaDaSemana }] = await Promise.all([import("./notify"), import("./limites"), import("./resumoZap")]);
+  const doc = await readDoc();
+  const semana = await linhaDaSemana(hoje, tipo === "fechamento");
+  return [
+    ...(acesso && !doc.sent.includes(acesso.chave) ? [recado(acesso.chave, numaFrase(`${acesso.titulo}.`, acesso.corpo))] : []),
+    ...(await recadosDoDia(hoje)),
+    ...limitesParaAvisar(doc, hoje.slice(0, 7), hoje).map((a) => recado(a.key, a.texto)),
+    ...(semana ? [recado(semana.chave, semana.texto)] : []),
+  ];
 }
 
 /**
  * O aviso do começo de quem chega: nos dias 1, 2, 4 e 7 depois da conta criada (às 10h ou às 18h), o passo que falta,
  * na notificação do próprio app (sem custo). Um por dia, no máximo; depois do 7º dia, para. Ocupa a janela: o lembrete
- * comum da mesma janela não vai junto. Devolve o título mandado (ou o motivo de não mandar).
+ * comum da mesma janela não vai junto. Nos 4 por dia, ele toma a vez do meio-dia ou das 18h. Devolve o título mandado
+ * (ou o motivo de não mandar).
  */
 export async function rodarCobrancaDoComeco(eu: Chegada, opts: { hoje?: string; hora?: number; simular?: boolean } = {}): Promise<{ enviado: string | null; motivo: string }> {
   const hoje = opts.hoje ?? todayISO();
   const janela = janelaDaHora(opts.hora ?? hourIn());
   const doc = await readDoc();
-  const c = cobrancaDoDia(doc, eu, hoje, janela);
+  const marcada = DIAS_DE_COBRAR[diaDaChegada(eu.criadoEm, hoje)];
+  const naVezDosQuatro = quatroPorDia(doc) && marcada != null && janela != null && janela >= marcada && temVez(doc, hoje, janela);
+  const c = cobrancaDoDia(doc, eu, hoje, quatroPorDia(doc) ? (naVezDosQuatro ? marcada : null) : janela);
   if (!c) return { enviado: null, motivo: "hoje não é dia de aviso do começo (ou já está tudo feito)" };
   const chave = `comeco:${c.dia}`;
   if (doc.sent.includes(chave)) return { enviado: null, motivo: "o aviso de hoje já foi" };

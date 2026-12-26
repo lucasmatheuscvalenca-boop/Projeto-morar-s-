@@ -163,13 +163,13 @@ test("o que vai para a Meta: cartão em imagem, botões, lista e boas-vindas só
         ops.ensureMonth(d, "2026-12");
         ops.addIncome(d, { month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 3000, status: "Recebido", valorRecebido: 3000, obs: null } as never);
       });
-      // um gasto: imagem, e a legenda não repete o cartão (só o "Errou? Mande desfazer")
+      // um gasto: imagem, e a legenda não repete o cartão (só quanto ainda dá hoje e o "Errou? Mande desfazer")
       await mandarResposta(cfg, "5500000000000", await runText("uber 23", { source: "whatsapp", today: T }));
       assert.equal(enviados[0].upload, "image/png");
       assert.ok(enviados[0].bytes > 5000);
       assert.equal(enviados[1].type, "image");
       assert.equal(enviados[1].image.id, "MID");
-      assert.equal(enviados[1].image.caption, "Errou? Mande *desfazer*.");
+      assert.equal(enviados[1].image.caption.replace(/\u00a0/g, " "), "Hoje ainda dá R$ 49,41.\n\nErrou? Mande *desfazer*.");
       assert.doesNotMatch(enviados[1].image.caption, /Livre no mês/, "o livre está na faixa do cartão");
       enviados.length = 0;
       // lista grande: botões Aprovar e Cancelar

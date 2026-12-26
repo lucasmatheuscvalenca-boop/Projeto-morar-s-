@@ -15,7 +15,7 @@ const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "tenho 900 guardado na poupança": é o que ela já tinha, não um dinheiro guardado agora. */
 export function guardadoDito(texto: string): { valor: number; onde: string } | null {
-  const m = limpa(texto).match(new RegExp(String.raw`^(?:(?:oi|eu|olha|ah|e|hoje|mas)[ ,]+)*(?:eu )?(?:ja )?(?:tenho|to com|estou com|tem) (?:uns |umas |mais ou menos )?${N},? (?:ja )?(?:(?:guardad|juntad|aplicad|investid|separad)[oa]s?(?: (?:na|no|em|numa|num) (?:minha |meu |uma |um )?([a-z][a-z ]{2,24}))?|(?:na|no|em|de) (?:minha |meu |uma |um )?(poupanca|reserva|caixinha|cofrinho|cdb|tesouro|investimento|investimentos|cofre)(?: [a-z]{2,15}){0,2})$`));
+  const m = limpa(texto).match(new RegExp(String.raw`^(?:(?:oi|eu|olha|ah|e|hoje|mas)[ ,]+)*(?:eu )?(?:ja )?(?:tenho|to com|estou com|tem) (?:uns |umas |mais ou menos )?${N},? (?:ja )?(?:(?:guardad|juntad|aplicad|investid|separad)[oa]s?(?: (?:na|no|em|numa|num) (?:minha |meu |uma |um )?([a-z][a-z ]{2,24}))?|(?:na|no|em|de) (?:minha |meu |uma |um )?(poupanca|reserva|caixinha|cofrinho|porquinho|cdb|tesouro|investimento|investimentos|cofre)(?: [a-z]{2,15}){0,2})$`));
   const v = m ? valor(m[1], m[2]) : null;
   return m && v && v >= 10 ? { valor: v, onde: (m[3] ?? m[4] ?? "").trim() } : null;
 }

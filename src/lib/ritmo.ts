@@ -2,11 +2,12 @@
 // que passa) e o elogio no fechamento do dia quando ficou dentro. Vão na notificação e, com a janela de 24 horas
 // aberta, no WhatsApp. A conta é a mesma do "por dia" do painel: até o próximo dinheiro cair, só o que está na conta.
 import { addDays, daysInMonth, monthKeyOf, parseISO } from "./dates";
-import { hojeDoMes, livreDoMes } from "./diaADia";
+import { hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { computeAll, type MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { apertoDoMes, type Aperto } from "./projecao";
 import { pushAll } from "./push";
+import { quatroPorDia } from "./quatroAvisos";
 import { datasetOf } from "./repo";
 import { mutate, readDoc, comEnviado } from "./store";
 import { avisoNoZap } from "./zapAvisos";
@@ -151,6 +152,22 @@ export function ritmoDoDia(m: MonthView, hoje: string, aperto: Aperto | null, an
   return { tipo: "dentro", titulo: "Você está no ritmo certo", texto: `${abre} ${curto}`, curto, cartao };
 }
 
+/**
+ * A linha que fecha a resposta de um gasto de hoje: "Hoje ainda dá R$ 44,10." É a mesma conta do "quanto dá hoje?"
+ * (hojeDoMes) e, quando passou, o mesmo "a partir de amanhã" do aviso de ritmo. Vazia sem ganho anotado, com o mês no
+ * vermelho ou sem folga para hoje: nada de novo a dizer ali.
+ */
+export function linhaDoDia(m: MonthView, hoje: string, aperto: Aperto | null): string {
+  if (m.key !== monthKeyOf(hoje) || semGanhoNoMes(m, hoje) || livreDoMes(m).livre < -0.004) return "";
+  const h = hojeDoMes(m, hoje, undefined, aperto);
+  if (h.limite <= 0.004) return "";
+  const sobra = r2(h.limite - h.gasto);
+  if (sobra > 0.004) return `Hoje ainda dá ${money(sobra)}.`;
+  if (sobra >= -0.004) return "Com isso, acabou o valor de hoje.";
+  const amanha = ritmoDoDia(m, hoje, aperto)?.numeros?.porDia;
+  return `Hoje passou ${money(-sobra)}${amanha ? `; amanhã dá ${money(amanha)} por dia` : ""}.`;
+}
+
 async function ritmoDeAgora(hoje: string, anotouHoje = true): Promise<Ritmo | null> {
   const d = await readDoc();
   const c = computeAll(datasetOf(d), hoje);
@@ -174,7 +191,8 @@ export async function avisarRitmo(hoje: string, origem: string): Promise<Ritmo |
     return true;
   });
   if (!daVez) return null;
-  await pushAll({ title: r.titulo, body: r.texto, url: "/", tag: "ritmo" }).catch(() => 0);
+  // nos 4 por dia não há notificação à parte: a resposta da anotação já diz, e o fechamento das 22h também
+  if (!quatroPorDia(await readDoc())) await pushAll({ title: r.titulo, body: r.texto, url: "/", tag: "ritmo" }).catch(() => 0);
   // quem anotou pelo WhatsApp recebe o card junto da resposta (logo depois do card do gasto)
   if (origem !== "whatsapp") await avisoNoZap(r.titulo, [], { naConversa: false, imagem: () => ritmoPng(r.cartao), semImagem: `⚠️ *${r.titulo}*\n${r.texto}` });
   return r;

@@ -321,7 +321,7 @@ test("falar com gente, avisos, cancelar, risada e assunto de fora: resposta cert
   await comPessoa(async ({ manda }) => {
     assert.match(limpo(await manda("quero falar com uma pessoa")), /Suporte/);
     assert.match(limpo(await manda("não quero mais receber avisos")), /parei com os lembretes[\s\S]*liga os avisos/);
-    assert.match(limpo(await manda("quero cancelar")), /Minha conta/);
+    assert.match(limpo(await manda("quero cancelar")), /^Você cancela o Meu Banqueiro por aqui mesmo, sem multa[\s\S]*apaga a conta academia/);
     assert.match(limpo(await manda("quero comprar um ps5 mas não sei o preço")), /Quanto custa\?/);
     assert.match(limpo(await manda("me conta uma piada")), /só do seu dinheiro/);
     for (const t of ["kkkk", "não entendi", "quero cancelar"]) assert.doesNotMatch(limpo(await manda(t)), new RegExp(`${t} 45`));

@@ -22,12 +22,16 @@ const COMO_ESTOU = new RegExp(`^${ANTES}como (?:e )?(?:que )?(?:eu |a gente |nos
 /** "posso pedir um ifood?", "dá pra jantar fora?": quer comprar, mas não disse o preço. */
 const QUER = new RegExp(`^${ANTES}(?:da|daria|posso|podemos|consigo|tem como|tenho como|rola|devo)\\s+(?:pra |para )?(?:eu |a gente |nos )?(comprar|pedir|sair|jantar|almocar|lanchar|viajar|ir)\\b(.*)$`);
 const QUERO_POSSO = new RegExp(`^${ANTES}(?:(?:(?:quero|queria|gostei|trabalhei)(?: (?:isso|muito|tanto|esse|essa))?\\s+)+(?:posso|mereco|eu mereco)|eu mereco)$`);
+/** "trabalhei, mereço?", "eu mereço um mimo?": quer ouvir até quanto, com carinho. */
+const MERECO = new RegExp(`^${ANTES}(?:(?:quero|queria|gostei|trabalhei|ralei|me esforcei|dei duro|cansei)(?: (?!posso)[a-z]+){0,5}\\s+)?(?:(?:sera que|entao|hoje)\\s+)*(?:(?:eu|a gente)\\s+)?(?:mereco|merece)(?:\\s+(?:um|uma|uns|umas|algum|alguma|o meu|meu|minha))?(?:\\s+(?:mimos?|miminho|presentes?|presentinhos?|agrados?|agradinhos?|docinhos?|doces?|premio|recompensa|descanso|folga|coisa boa|coisinha|sorvete|chocolate|cafe|cafezinho|lanche|lanchinho|cerveja|cervejinha|jantar|jantinha))?${DEPOIS}$`);
 const NAO_E_COMPRA = /\b(ajuda|relatorio|extrato|pix|senha|desconto|app|aplicativo|aqui|voce|vc|contas?|suporte|lembrete|agenda|reembolso|dinheiro de volta|emprestimo|emprestado|demissao|do vermelho|das? dividas?|do grupo)\b/;
 
 export interface PediuGastar {
   tipo: "hoje" | "resumo";
   /** quer comprar alguma coisa e não disse o preço */
   semPreco?: true;
+  /** "mereço um mimo?": até quanto dá hoje */
+  mereco?: true;
 }
 
 /** `f`: a mensagem sem acento e em minúsculas. Só vale sem número na frase (com valor, é "posso gastar 200?"). */
@@ -42,6 +46,7 @@ export function lerDaPraGastar(f: string): PediuGastar | null {
   if (SOBRA_DO_MES.test(t)) return { tipo: "resumo" };
   if (DA_QUANTO.test(t)) return { tipo: /\bmes\b/.test(t) ? "resumo" : "hoje" };
   // "quero, posso?", "trabalhei, mereço?": o jeito da marca de perguntar, sem dizer o quê
+  if (MERECO.test(t)) return { tipo: "hoje", mereco: true };
   if (QUERO_POSSO.test(t)) return { tipo: "hoje", semPreco: true };
   const q = t.match(QUER);
   // "posso comprar?" sozinho já tem a explicação de como perguntar; "dá pra ir?" sem dizer aonde não é compra
@@ -55,6 +60,8 @@ export function lerDaPraGastar(f: string): PediuGastar | null {
  */
 export function jeitoDeEscrever(t: string): string {
   return t
+    // "sim, uber 20": o "sim" é da conversa, e não do nome
+    .replace(/^\s*(?:sim|aham|uhum|ok)[\s,.!]+(?!card\b)(?=\p{L}[^\n]*\d)/iu, "")
     .replace(/(^|[^\p{L}\p{N}])(?:qnt|qnto|qto|qts|qnts)(?![\p{L}\p{N}])/giu, "$1quanto")
     .replace(/(^|[^\p{L}\p{N}])hj(?![\p{L}\p{N}])/giu, "$1hoje")
     .replace(/(^|[^\p{L}\p{N}])(?:amnh|amn)(?![\p{L}\p{N}])/giu, "$1amanhã")

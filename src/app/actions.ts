@@ -24,7 +24,7 @@ import { cortar, fold } from "@/lib/text";
 import { guardarDivida, tirarDivida } from "@/lib/coordenadorConversa";
 import { escolheGuardar, FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
 import { categoriaValida } from "@/lib/categorias";
-import { avisarLimites } from "@/lib/limites";
+import { avisarLimitesDaTela } from "@/lib/limites";
 import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, esperaDoErro, JANELA_GERAL, JANELA_LOGIN, limparFalhas, MAX_ERROS, MAX_ERROS_CONTA, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, sessaoValida, voltaSegura } from "@/lib/login";
 import { MSG_SENHA_FRACA, senhaFraca } from "@/lib/senhaFraca";
 import { money, parseSaldoCampo, parseValorCampo } from "@/lib/money";
@@ -353,7 +353,7 @@ export async function addBillAction(f: FormData) {
       // com mais de um cartão: o escolhido (o principal fica sem id)
       ...(f.get("noCartao") === "on" && str(f, "cartaoId") && str(f, "cartaoId") !== "principal" && (d.settings.cartoes ?? []).some((c) => c.id === str(f, "cartaoId")) ? { cartaoId: str(f, "cartaoId") } : {}) }),
   );
-  await avisarLimites(month).catch(() => []);
+  await avisarLimitesDaTela(month).catch(() => {});
   done();
   if (str(f, "volta")) redirect(str(f, "volta"));
 }
@@ -368,7 +368,7 @@ export async function saveBillAction(f: FormData) {
     mudarCompra(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f, d.categoriasProprias), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}), ...formaDoForm(f) }).undo,
   );
   const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
-  if (mes) await avisarLimites(mes).catch(() => []);
+  if (mes) await avisarLimitesDaTela(mes).catch(() => {});
   done();
 }
 
@@ -946,7 +946,7 @@ export async function saveLimiteAction(f: FormData) {
     else delete d.limites[c];
   });
   if (!ok) return;
-  await avisarLimites(monthKeyOf(todayISO())).catch(() => []);
+  await avisarLimitesDaTela(monthKeyOf(todayISO())).catch(() => {});
   done();
 }
 

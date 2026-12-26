@@ -6,6 +6,7 @@ import { art, comMaiuscula, minusc } from "./coordenador";
 import type { SobraDoMes } from "./diaADia";
 import type { Movimento } from "./agendaDinheiro";
 import type { BotaoConversa as Botao } from "./cartaoConversa";
+import { FRASE_CANCELAR, FRASE_DEVOLVER, perguntaComoCancelar } from "./cancelarApp";
 import { categorizar } from "./categorias";
 import { formatDay, monthName } from "./dates";
 import { lerFontesInteiro } from "./fontes";
@@ -101,7 +102,7 @@ const SOZINHOS: [RegExp, string][] = [[/almocei/, "Almoço"], [/jantei/, "Jantar
  * Antes vinha a lista inteira de comandos.
  */
 /** "posso pegar 200 da reserva?", "dá pra usar a poupança?" (com "comprar" na frase, a conta é a da compra). */
-const MEXER_NA_RESERVA = /^(?!.*\bcompr)(?=.*(?:\?|\b(?:posso|da pra|da para|devo|vale a pena|preciso|quero|queria)\b)).*\b(?:pegar|usar|tirar|mexer|sacar|gastar)\b.{0,30}\b(?:reserva|poupanca|caixinha|cofrinho|guardado|que guardei)\b/;
+const MEXER_NA_RESERVA = /^(?!.*\bcompr)(?=.*(?:\?|\b(?:posso|da pra|da para|devo|vale a pena|preciso|quero|queria)\b)).*\b(?:pegar|usar|tirar|mexer|sacar|gastar)\b.{0,30}\b(?:reserva|poupanca|caixinha|cofrinho|porquinho|cofre|guardado|que guardei)\b/;
 export function conversaCurta(texto: string): boolean {
   if (texto.length < 90 && MEXER_NA_RESERVA.test(fold(texto).replace(/\s+/g, " "))) return true;
   const f = fold(texto).replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -150,7 +151,7 @@ const BANCO_OU_CARTAO = /^(?:banco|cartao|nubank|itau|bradesco|santander|caixa|i
 /** "tenho aluguel de 1200 dia 10", "tenho que devolver 500 pro João dia 10": ainda não saiu do bolso. */
 const TENHO_DE_TODO_MES = /^(?:eu )?(?:(?:tenho|preciso) (?:que |de )?(?!gast)[a-z]|devo )[^?]*\bdia \d{1,2}\b/;
 /** Sem o cérebro, estas viravam o contrário do que a pessoa disse: aqui se pergunta. */
-const DA_RESERVA = /\b(?:gastei|paguei|comprei|usei)\b.*\b(?:(?:da|na|a) (?:minha )?(?:reserva|poupanca|caixinha)|do guardado|(?:que )?(?:tava|estava|tinha|eu tinha) guardad[oa])\b/;
+const DA_RESERVA = /\b(?:gastei|paguei|comprei|usei)\b.*\b(?:(?:da|na|a) (?:minha )?(?:reserva|poupanca|caixinha)|do (?:meu )?(?:guardado|cofrinho|porquinho|cofre)|(?:que )?(?:tava|estava|tinha|eu tinha) guardad[oa])\b/;
 const VOLTOU_PRO_CARTAO = /\bvolt(?:ou|aram)\b.*\b(?:pro|para o|no) cartao\b/;
 const TROCOU_UMA_PELA_OUTRA = /^(?:eu )?troquei (?:o |a )?([a-z]{3,20}) (?:pel[oa]|por|para o|para a|pro|pra) ([a-z]{3,20})\b/;
 const VAI_GUARDAR = /^(?:eu )?(?:quero|queria|vou|pretendo|preciso|vou tentar|quero tentar) guardar\b/;
@@ -458,8 +459,8 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   // quem quer falar com gente, cancelar ou saber do plano: o caminho é o Suporte, dentro do app
   if (FALAR_COM_GENTE.test(f))
     return { texto: "Aqui quem responde é o assistente. Para falar com uma pessoa, abra o app e toque em *⋯ → Suporte*: você escreve e a resposta chega ali mesmo." };
-  if (/^(?:(?:eu )?(?:quero|queria|como (?:eu )?(?:faco para|faco pra)?|da pra) ?)?(?:cancelar|encerrar|sair d[oe])(?: (?:o |a |minha |meu )?(?:plano|assinatura|conta|app|meu banqueiro|banqueiro|servico|tudo))*[\s.!?]*$/.test(f))
-    return { texto: "Para cancelar a assinatura, abra o app em *⋯ → Ajustes → Minha conta* e toque em *Renovar*: ali dá para cancelar a renovação. Se precisar de ajuda, escreva em *⋯ → Suporte*.\nSe era só tirar uma conta fixa, mande o nome: *apaga a conta academia*." };
+  if (perguntaComoCancelar(texto) || /^(?:(?:eu )?(?:quero|queria|como (?:eu )?(?:faco para|faco pra)?|da pra) ?)?(?:cancelar|encerrar|sair d[oe])(?: (?:o |a |minha |meu )?(?:plano|assinatura|conta|app|meu banqueiro|banqueiro|servico|tudo))*[\s.!?]*$/.test(f))
+    return { texto: "Você cancela o Meu Banqueiro por aqui mesmo, sem multa: usa até o fim do período pago e, nos 7 primeiros dias, pode ter o dinheiro de volta. É só tocar embaixo.\nSe era só tirar uma conta fixa, mande o nome: *apaga a conta academia*. Se era o que você acabou de anotar, mande *desfazer*.", botoes: [{ texto: FRASE_CANCELAR, titulo: "Cancelar assinatura" }, { texto: FRASE_DEVOLVER, titulo: "Dinheiro de volta" }] };
   if (/\b(?:quanto custa|qual (?:o )?(?:preco|valor)|quanto (?:e|eh))\b.*\b(?:meu banqueiro|assinatura|plano|app|servico)\b/.test(f))
     return { texto: "O seu plano e o seu acesso ficam no app, em *⋯ → Ajustes → Minha conta*. Os preços estão em meubanqueiro.com." };
   if (/\bsenha\b/.test(f)) return { texto: "Senha de banco eu nunca peço nem guardo, e você não deve mandar para ninguém. A senha do app você troca em *⋯ → Ajustes*." };
@@ -548,8 +549,8 @@ function deQuemE(f: string, texto: string): RespostaLivre | null {
   const t = texto.replace(/\s+/g, " ").trim(), dito = (x: string) => { const i = t.length === f.length ? f.indexOf(x) : -1; return i >= 0 ? t.slice(i, i + x.length) : x; };
   // "cobra o Bruno 50 e a Ana 30": uma cobrança para cada
   const VALOR = "(?:de |uns |r\\$ ?)*(\\d[\\d.]*(?:,\\d{1,2})?)(?: reais)?";
-  const duas = f.match(new RegExp(`^cobra(?:r)? (?:o |a )?([a-z]{2,20}) ${VALOR},? e (?:o |a )?([a-z]{2,20}) ${VALOR}[.!]*$`));
-  if (duas) return { texto: "São duas cobranças, e eu escrevo uma de cada vez. Qual primeiro?", botoes: [[duas[1], duas[2]], [duas[3], duas[4]]].map(([nome, v]) => ({ texto: `cobra ${v} do ${capitalize(dito(nome))}`, titulo: cortar(`${capitalize(dito(nome))}, R$ ${v}`, 20) })) };
+  const duas = f.match(new RegExp(`^cobra(?:r)? (o |a )?([a-z]{2,20}) ${VALOR},? e (o |a )?([a-z]{2,20}) ${VALOR}[.!]*$`));
+  if (duas) return { texto: "São duas cobranças, e eu escrevo uma de cada vez. Qual primeiro?", botoes: [duas.slice(1, 4), duas.slice(4, 7)].map(([o, nome, v]) => ({ texto: `cobra ${v} ${o ? `d${o.trim()}` : "de"} ${capitalize(dito(nome))}`, titulo: cortar(`${capitalize(dito(nome))}, R$ ${v}`, 20) })) };
   if (vs.length > 1) return { texto: `Para não anotar errado, me mande um de cada vez, com o nome: *mercado ${emReais(vs[0])}* se foi um gasto, *recebi ${emReais(vs[0])}* se entrou para você.` };
   const v = vs[0];
   // "cobrei 50 do João": é cobrança, e não um gasto

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ehOAgendamento } from "@/lib/agendamento";
 import { todayISO } from "@/lib/dates";
-import { situacao } from "@/lib/acesso";
+import { avisoDeVencimento, situacao } from "@/lib/acesso";
 import { rodarCobrancaDoComeco, rodarLembretes, type ResultadoLembrete } from "@/lib/lembretes";
 import { ADMIN, comUsuario, emLotes, juntarLeituras, listarUsuarios } from "@/lib/store";
 import { registrarRodada } from "@/lib/saude";
@@ -94,7 +94,7 @@ async function handle(req: NextRequest) {
     // a pergunta por conta própria (o retorno combinado, o dinheiro que costuma cair hoje): uma por dia, no lugar do lembrete comum
     await comUsuario(uid, () => juntarLeituras(() => rodarIniciativa({ hoje, hora: horaOk, simular }))).catch((e) => void registrarErro("iniciativa: rodar", e));
     // os lembretes e avisos vão só no celular
-    const r = await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular }))).catch((e) => {
+    const r = await comUsuario(uid, () => juntarLeituras(() => rodarLembretes({ hoje, hora: horaOk, simular, acesso: eu ? avisoDeVencimento(eu, hojeDasPessoas) : null }))).catch((e) => {
       void registrarErro("lembretes: rodar", e);
       const erro: ResultadoLembrete = { hoje: hoje ?? "", hora: Number.isFinite(hora) ? (hora as number) : -1, janela: null, janelasHoje: [], atualizacoes: 0, enviado: null, aparelhos: 0, motivo: "erro (anotado nos erros do app)" };
       return erro;

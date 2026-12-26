@@ -266,7 +266,7 @@ const VERBO_DE_COMPRA = /\b(?:compr(?:ar|o|asse)|gast(?:ar|o|asse)|peg(?:ar|o|as
 
 /** A pergunta de compra: o preço, o nome da coisa, as vezes, e se o valor é de todo mês. */
 /** "com a reserva", "com o que guardei": de onde sai o dinheiro da compra (não é o nome dela). */
-export const COM_A_RESERVA = /\s+(?:com|usando|tirando d)\s*(?:a |o |minha |meu )*(?:reserva|poupan[cç]a|caixinha|cofrinho|dinheiro guardado|guardado|que (?:eu )?(?:tenho guardado|guardei|juntei))\b/i;
+export const COM_A_RESERVA = /\s+(?:com|usando|tirando d)\s*(?:a |o |minha |meu )*(?:reserva|poupan[cç]a|caixinha|cofrinho|porquinho|cofre|dinheiro guardado|guardado|que (?:eu )?(?:tenho guardado|guardei|juntei))\b/i;
 /** "tô vendo um casaco aqui de 780, posso comprar?": está olhando na loja. "Tô vendo minha bicicleta por 500" é de quem vende. */
 const OLHANDO = /^((?:oi|ol[aá]|opa|ent[aã]o|olha|ei)[\s,!.]+)?(?:eu\s+)?(?:t[oô]|tou|estou|tava|estava)\s+(?:aqui\s+)?(?:(?:na|no|numa|num)\s+[a-zà-ú]+\s+)?(?:aqui\s+)?(?:e\s+)?(?:vendo|olhando)\s+(?=(?:um|uma|uns|umas|o|a|os|as|esse|essa|este|esta|aquele|aquela|aqui)\s)/i;
 const DE_COMPRAR = /\b(?:comprar|levar|compro|levo)\b|\b(?:posso|consigo|cabe|rola)[\s?!.]*$/;
@@ -329,7 +329,7 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   orig = orig.replace(/\s+(?:em vez|no lugar|ao inv[eé]s) d[aeo]s?\s+[^?.!]*/i, "").replace(COM_A_RESERVA, "");
   let f = orig === origem ? dobrado : fold(orig);
   // "posso pegar 200 da reserva?": é dinheiro guardado, e não uma compra
-  if (/\b(?:pegar|usar|tirar|sacar|mexer)\b[^?]*\b(?:(?:da|na|minha) (?:reserva|poupanca|caixinha)|(?:do|no|meu) (?:guardado|cofrinho))\b/.test(f) && !/\bcompr/.test(f)) return null;
+  if (/\b(?:pegar|usar|tirar|sacar|mexer)\b[^?]*\b(?:(?:da|na|minha) (?:reserva|poupanca|caixinha)|(?:do|no|meu) (?:meu )?(?:guardado|cofrinho|porquinho|cofre))\b/.test(f) && !/\bcompr/.test(f)) return null;
   // "tenho 1.000 guardado, posso comprar um sofá de 1.600?": o que ela já tem sai da frase e entra na conta
   const tem = jaTemDito(f);
   if (tem && f.length === orig.length) {
@@ -378,7 +378,7 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   const dois = tem || varias || porMesDito(semJuros) ? null : duasCompras(orig, f);
   if (!dois && naoECompra(semJuros)) return null;
   const p = lerPerguntaConsultor(orig);
-  const descricao = quebrou ? capitalize(doOriginal(orig, quebrou[1])) : nomeDaCompra(p.descricao.replace(/^(?:vi|achei|tem|vendo|gostei)\s+(?=\S)/i, "").replace(/^./, (x) => x.toUpperCase()), orig);
+  const descricao = quebrou ? capitalize(doOriginal(orig, quebrou[1])) : nomeDaCompra(p.descricao.replace(/^(?:vi|achei|tem|vendo|gostei|ir(?: aos?| [àa]s?)?)\s+(?=\S)/i, "").replace(/^./, (x) => x.toUpperCase()), orig);
   const mes = porMesDito(semJuros);
   // "2 cadeiras de 150": são 300
   if (varias && !mes) {
@@ -424,7 +424,7 @@ export function quantasDe(f: string): { n: number; total: number; nome: string |
 
 /** "tenho 1.000 guardado", "já juntei 800": onde está na frase, e quanto. Precisa ter outro valor (o preço). */
 function jaTemDito(f: string): { valor: number; de: number; ate: number } | null {
-  const m = f.match(new RegExp(String.raw`(?:^|[\s,.;])((?:e |mas |sendo que |so que )?(?:eu )?(?:ja )?(?:tenho|juntei|guardei|separei|to com|estou com)\s+(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}(?:\s*reais)?(?:\s+(?:guardad[oa]s?|juntad[oa]s?|separad[oa]s?|sobrando|(?:n[ao]|de) (?:poupanca|reserva|caixinha|cofrinho|conta|mao)|pra isso|para isso))?)(?=$|[\s,.;?!])`));
+  const m = f.match(new RegExp(String.raw`(?:^|[\s,.;])((?:e |mas |sendo que |so que )?(?:eu )?(?:ja )?(?:tenho|juntei|guardei|separei|to com|estou com)\s+(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}(?:\s*reais)?(?:\s+(?:guardad[oa]s?|juntad[oa]s?|separad[oa]s?|sobrando|(?:n[ao]|de) (?:poupanca|reserva|caixinha|cofrinho|porquinho|cofre|conta|mao)|pra isso|para isso))?)(?=$|[\s,.;?!])`));
   if (!m || m.index == null) return null;
   const valor = valorDe(m[2], m[3]);
   const de = m.index + m[0].indexOf(m[1]), ate = de + m[1].length;
@@ -467,7 +467,7 @@ export function continuaCompra(texto: string, ultima?: CompraPerguntada): Pedido
   if (!f || f.length > 60) return nao;
   const base = { tipo: "comprar" as const, preco: ultima?.preco ?? 0, descricao: ultima?.descricao ?? "", vezes: ultima?.vezes ?? null, ...(ultima?.jaTem ? { jaTem: ultima.jaTem } : {}), ...(ultima?.ate ? { ate: ultima.ate } : {}) };
   // "tenho 1.000 guardado", "dou 10 mil de entrada", logo depois do conselho: a mesma conta, com o que ela já tem
-  const tem = f.match(new RegExp(String.raw`^(?:(?:e|mas|e ai|ah|sendo que|so que)\s+)?(?:se\s+)?(?:(?:eu|a gente)\s+)?(?:ja\s+)?(?:(?:tenho|juntei|guardei|to com|estou com|dou|der|dando|posso dar|consigo dar|vou dar|daria|com)\s+)(?:uma\s+entrada\s+de\s+)?(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}(?:\s*reais)?(\s+(?:de|na|no|como|pra|para)\s+(?:dar\s+de\s+)?(?:entrada|poupanca|reserva|caixinha|cofrinho|isso|conta)|\s+(?:guardad|juntad|separad|sobrand)\w*(?:\s+(?:n[ao]|pra|para)\s+\w+)?)?$`));
+  const tem = f.match(new RegExp(String.raw`^(?:(?:e|mas|e ai|ah|sendo que|so que)\s+)?(?:se\s+)?(?:(?:eu|a gente)\s+)?(?:ja\s+)?(?:(?:tenho|juntei|guardei|to com|estou com|dou|der|dando|posso dar|consigo dar|vou dar|daria|com)\s+)(?:uma\s+entrada\s+de\s+)?(?:uns\s+|umas\s+)?(?:r\$\s*)?${NUM}(?:\s*reais)?(\s+(?:de|na|no|como|pra|para)\s+(?:dar\s+de\s+)?(?:entrada|poupanca|reserva|caixinha|cofrinho|porquinho|cofre|isso|conta)|\s+(?:guardad|juntad|separad|sobrand)\w*(?:\s+(?:n[ao]|pra|para)\s+\w+)?)?$`));
   if (tem && (tem[3] || /entrada/.test(f))) {
     const valor = valorDe(tem[1], tem[2]);
     if (!valor || valor < 20) return nao;

@@ -2,7 +2,7 @@
 // comprometido num mês que vem, uma categoria mês a mês e quanto foi no pix, no débito ou num cartão.
 import { addMonths, monthKeyOf, monthName, parseISO } from "./dates";
 import { cartaoDaCompra, computeAll, fixoDeTodoMes, listaCartoes, NOME_FORMA, type BillView, type Computed, type Dataset, type Forma, type MonthView } from "./finance";
-import { categoriaDaPergunta, categorizar, type RegraCat } from "./categorias";
+import { categoriaDaPergunta, categorizar, temNoNome, type RegraCat } from "./categorias";
 import { livreDoMes, naoDaParaSegurar } from "./diaADia";
 import { money, pct, r2 } from "./money";
 import { bestMatch, fold } from "./text";
@@ -21,6 +21,9 @@ export const gastosDoMes = (m: MonthView): BillView[] => [...m.avulsas.filter((b
 /** Já aconteceu: foi pago ou passou no cartão. O previsto para um dia que ainda não chegou não é gasto. */
 const jaFoi = (b: BillView) => b.pago || b.noCartao;
 
+/** Quanto a compra pesa no mês dela: a parcelada no cartão, só uma parcela (1.200 em 12x são R$ 100,00, e não 1.200). */
+export const pesaNoMes = (b: BillView) => (b.noCartao && (b.parcelas ?? 1) > 1 ? r2(b.valor / b.parcelas!) : b.valor);
+
 /**
  * Onde dá para segurar: a categoria do dia a dia em que mais saiu dinheiro neste mês, só com o que já aconteceu. As contas
  * de todo mês, a casa, a saúde e a escola ficam de fora, mesmo dentro de um grupo que a pessoa criou.
@@ -29,7 +32,7 @@ export function ondeSegurar(m: MonthView): { categoria: string; total: number } 
   const soma = new Map<string, number>();
   for (const b of gastosDoMes(m)) {
     if (!jaFoi(b) || b.cat === "Outros" || naoDaParaSegurar(b.cat) || naoDaParaSegurar(categorizar(b.conta))) continue;
-    soma.set(b.cat, r2((soma.get(b.cat) ?? 0) + b.valor));
+    soma.set(b.cat, r2((soma.get(b.cat) ?? 0) + pesaNoMes(b)));
   }
   const [maior] = [...soma].sort((a, b) => b[1] - a[1]);
   return maior && maior[1] > 0.004 ? { categoria: maior[0], total: maior[1] } : null;
@@ -146,7 +149,7 @@ export function categoriaMesAMes(c: Computed, filtro: string, n: number, today: 
   const valorDo = (m: MonthView) =>
     cat
       ? (m.porCategoria.find((g) => g.categoria === cat)?.total ?? 0)
-      : soma(m.porCategoria.flatMap((g) => g.itens).filter((i) => fold(i.nome).includes(f)));
+      : soma(m.porCategoria.flatMap((g) => g.itens).filter((i) => temNoNome(i.nome, f)));
   const vals = meses.map((m) => ({ k: m.key, v: r2(valorDo(m)) }));
   const max = Math.max(...vals.map((x) => x.v), 0.01);
   const rotulo = cat ?? `“${filtro}”`;

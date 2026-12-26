@@ -72,7 +72,7 @@ const PERGUNTAS = [
 ] as const;
 
 export default async function Conheca() {
-  const { preco, anual, diasGratis } = await vitrine();
+  const { preco, anual, desconto, renova, diasGratis } = await vitrine();
   const gratis = diasGratis > 0 ? `${diasGratis} dias grátis` : "Comece hoje";
   const temGratis = diasGratis > 0;
   const chamar = temGratis ? "Começar grátis" : "Criar minha conta";
@@ -345,7 +345,7 @@ export default async function Conheca() {
                   <p>{temGratis ? "Sem cartão para começar." : "7 dias para testar. Não gostou, devolvemos o dinheiro."}</p>
                 </div>
               ) : (
-                <Oferta mensal={precoTexto(preco)} anual={precoTexto(anual).replace(/,00$/, "")} porMes={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={Math.round((1 - anual / (preco * 12)) * 100)} chamar={chamar} />
+                <Oferta mensal={precoTexto(preco)} anual={precoTexto(anual).replace(/,00$/, "")} porMes={precoTexto(Math.floor((anual / 12) * 100) / 100)} desconto={desconto} chamar={chamar} />
               )}
             </div>
           </div>
@@ -358,7 +358,7 @@ export default async function Conheca() {
               <details><summary>Preciso dar a senha do meu banco?</summary><p>Não. O Meu Banqueiro não se liga à sua conta do banco. Ele sabe só o que você conta para ele, ou o extrato que você mesmo decide mandar.</p></details>
               <details><summary>Ele mexe no meu dinheiro?</summary><p>Não. Ele não faz Pix, não paga conta e não guarda dinheiro. Ele deixa pronto o código do boleto e o Pix para cobrar alguém, e quem paga é você, no seu banco. Também não indica investimento nem vende crédito: no “à vista ou parcelado?”, ele só faz a conta com os seus próximos meses.</p></details>
               <details><summary>Por que não liga no meu banco sozinho (Open Finance)?</summary><p>De propósito. A promessa de atualizar tudo sozinho costuma trazer lançamento duplicado, atrasado ou errado, e você acaba corrigindo o que pagou para não fazer. Aqui você anota em segundos, por mensagem, áudio, foto, boleto ou pelo Compartilhar do app do banco, e os números ficam certos. Os outros se preocupam em ter o valor automático da sua conta. O seu banqueiro se preocupa em você ter mais na sua conta.</p></details>
-              {temGratis ? (<details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>) : (<><details><summary>Como funciona o pagamento?</summary><p>Você cria a conta e, na hora de pagar, escolhe entre mensal e anual (o anual sai mais barato), por Pix ou cartão. Depois do primeiro pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia. Nada é renovado sozinho: perto do fim, o app avisa e você decide se continua. Quem recebe um cupom de presente ganha um mês grátis.</p></details>
+              {temGratis ? (<details><summary>O que acontece quando os dias grátis acabam?</summary><p>Nada é cobrado sozinho, porque não pedimos cartão no cadastro. Se quiser continuar, você paga a mensalidade. Se não quiser, o acesso fecha e você pode pedir para apagar tudo.</p></details>) : (<><details><summary>Como funciona o pagamento?</summary><p>Você cria a conta e, na hora de pagar, escolhe entre mensal e anual (o anual sai mais barato), por Pix ou cartão. Depois do primeiro pagamento, conferimos e liberamos o seu acesso, normalmente no mesmo dia. {renova ? "O anual não renova sozinho: perto do fim, o app avisa e você decide se continua. No mensal, você escolhe: ele renova sozinho, e você cancela quando quiser, ou você paga um mês só." : "Nada é renovado sozinho: perto do fim, o app avisa e você decide se continua."} Quem recebe um cupom de presente ganha um mês grátis.</p></details>
               <details><summary>E se eu esquecer a senha?</summary><p>Você pede pelo próprio WhatsApp. O banqueiro confirma que é você e manda um link para criar a senha nova.</p></details></>)}
               <details><summary>É seguro?</summary><p>Sim. A conexão é protegida e o acesso é por senha, Face ID ou digital. E como ele não se liga ao seu banco, não existe como tirar dinheiro da sua conta por aqui.</p></details>
               <details><summary>Posso usar com outra pessoa?</summary><p>Cada pessoa cria a sua própria conta, com entrada e dados separados. Um não vê o que o outro anota.</p></details>

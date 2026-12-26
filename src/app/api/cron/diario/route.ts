@@ -5,7 +5,9 @@ import { jaVoltou } from "@/lib/voltou";
 import { pushAll } from "@/lib/push";
 import { apagarUsuario } from "@/lib/usuarios";
 import { todayISO } from "@/lib/dates";
+import { contaNova } from "@/lib/lembretes";
 import { previewDaily, runDaily } from "@/lib/notify";
+import { quatroPorDia } from "@/lib/quatroAvisos";
 import { ADMIN, backupDoc, comUsuario, listarUsuarios, mutateDe, readDocDe, comEnviado, emLotes, juntarLeituras } from "@/lib/store";
 import { registrarErro } from "@/lib/erros";
 import { atualizarTaxas } from "@/lib/taxas";
@@ -44,6 +46,9 @@ export async function GET(req: NextRequest) {
     const aviso = avisoDeVencimento(u, hojeDasPessoas);
     if (!aviso) continue;
     try {
+      // quem recebe 4 avisos por dia lê isto dentro do primeiro deles (lembretes.ts), não numa notificação à parte
+      const dela = await readDocDe(u.id);
+      if (quatroPorDia(dela) && !contaNova(dela)) continue;
       const novo = await mutateDe(u.id, (d) => {
         if (d.sent.includes(aviso.chave)) return false;
         d.sent = comEnviado(d.sent, aviso.chave);

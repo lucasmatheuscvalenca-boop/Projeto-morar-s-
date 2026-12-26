@@ -157,3 +157,55 @@ test('15. virada do ano: a pergunta de 31/12 respondida em 01/01 fica em dezembr
   await diz("sim", "2027-01-01");
   assert.equal((await ler()).bills.at(-1).month, MES);
 }, (d) => { d.months.push({ key: "2027-01", guardado: null }); }));
+
+// ───────── do contador, e os cuidados com o que já funcionava ─────────
+
+test("16. quem já guardou R$ 1.000 e pergunta de guardar 200: o livre continua com os 1.000 fora", () => comPessoa(async ({ diz }) => {
+  const r = await diz("quanto sobra se eu guardar 200 por mês?");
+  assert.match(r, /^Neste mês você já guardou mais que isso: R\$ 1\.000,00\. Pagando tudo, ficam R\$ 136,00 para gastar\./);
+  assert.doesNotMatch(r, /planejado/, "os 1.000 são o que ela guardou, e não o planejado");
+  assert.match(await diz("consigo guardar 1000 por mês?"), /^Isso você já guardou neste mês: R\$ 1\.000,00\. Pagando tudo, ficam R\$ 136,00 para gastar\./);
+  assert.match(await diz("consigo guardar 1100 por mês?"), /^Neste mês cabe: pagando tudo, sobram R\$ 1\.136,00\. Guardando R\$ 1\.100,00, ficariam R\$ 36,00 para gastar\.\nNeste mês você já guardou R\$ 1\.000,00\./);
+}, (d) => { d.months[2].guardado = 1000; }));
+
+test("17. várias contas vencidas: pergunta da mais antiga e, no mesmo dia, da maior", async () => {
+  const internet = conta(12, "Internet", 90, 11), agua = conta(13, "Água", 60, 10);
+  await comPessoa(async ({ diz }) => assert.match(await diz("vou fechar no azul?"), /O aluguel ainda aparece em aberto, venceu dia 10\. Já pagou\?$/), (d) => { d.recurring = [internet, agua, ...d.recurring]; });
+  await comPessoa(async ({ diz }) => assert.match(await diz("vou fechar no azul?"), /A água ainda aparece em aberto, venceu dia 10\. Já pagou\?$/), (d) => { d.recurring = [internet, agua, conta(14, "Curso", 700, 11)]; });
+});
+
+test("18. \"Já pagou?\": o número parecido com o da conta é dela; o que não parece, o app pergunta", async () => {
+  await comPessoa(async ({ diz, ler }) => {
+    await diz("vou fechar no azul?");
+    assert.match(await diz("1.350"), /^Paga: Aluguel · R\$ 1\.350,00/);
+    assert.deepEqual(novos(await ler()), []);
+  });
+  await comPessoa(async ({ diz, ler }) => {
+    await diz("vou fechar no azul?");
+    assert.match(await diz("25"), /saíram do seu bolso ou entraram/);
+    const d = await ler();
+    assert.deepEqual([novos(d), d.recurringPaid], [[], []]);
+  });
+  // depois da baixa, o valor é daquela conta; "25" continua sendo um gasto
+  await comPessoa(async ({ diz, ler }) => {
+    await diz("paguei o aluguel");
+    assert.match(await diz("1350"), /Aluguel de dezembro: R\$ 1\.350,00.*Ela já estava paga: agora conta com esse valor/);
+    assert.deepEqual(novos(await ler()), []);
+    await diz("mercado 40");
+    await diz("25");
+    assert.deepEqual(novos(await ler()), [["Mercado", 40], ["Gasto", 25]]);
+  });
+});
+
+test("19. no começo guiado, o \"não\" logo depois da pergunta do cartão continua sendo do cartão", () => comPessoa(async ({ diz, manda, ler }) => {
+  assert.match((await manda("uber 20", "2026-12-27")).pergunta.texto, /Passo \d+ de \d+.*cartão/s);
+  await diz("não", "2026-12-27");
+  assert.equal((await ler()).semCartao, true);
+}, chegouOntem));
+
+test("20. \"o cliente foi 600 e não 500\": pergunta se entrou ou saiu, e cada resposta vai para o lugar certo", async () => {
+  const pergunta = async (f: F) => assert.match(await f.diz("o cliente foi 600 e não 500"), /^Não achei Cliente de R\$ 500,00 anotado\. Os R\$ 600,00: é o que você recebeu ou o que você pagou\? Ainda não anotei nada\.$/);
+  await comPessoa(async (f) => { await pergunta(f); await f.diz("eu recebi"); const d = await f.ler(); assert.deepEqual([novos(d), d.incomes.at(-1).ganhoManual], [[], 600]); });
+  await comPessoa(async (f) => { await pergunta(f); await f.diz("eu paguei"); assert.deepEqual(novos(await f.ler()), [["Cliente", 600]]); });
+  await comPessoa(async (f) => { await pergunta(f); assert.match(await f.diz("sim"), /^Ainda não anotei nada\. Se você recebeu, mande recebi 600 de cliente em 12\/12\. Se pagou, mande gastei 600 com cliente em 12\/12\.$/); });
+});

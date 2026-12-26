@@ -28,6 +28,10 @@ export function precoAnualDe(v: Pick<Venda, "preco" | "precoAnual">): number {
   const cheio = v.preco * 12 * (1 - DESCONTO_ANUAL);
   return cheio >= 20 ? Math.floor(cheio / 10) * 10 - 1 : Math.round(cheio * 100) / 100;
 }
+/** O desconto do anual em relação a 12 mensalidades, para baixo (30,6 é 30): o site e a tela de pagar mostram o mesmo. */
+export function descontoAnualDe(v: Pick<Venda, "preco" | "precoAnual">): number {
+  return v.preco > 0 ? Math.max(0, Math.floor((1 - precoAnualDe(v) / (v.preco * 12)) * 100 + 1e-9)) : 0;
+}
 /** O presente do cupom: um mês grátis. */
 export const CUPOM_DIAS = 30;
 /** Cada pessoa pode dar o presente a este tanto de gente. */

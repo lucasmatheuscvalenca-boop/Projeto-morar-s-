@@ -5,9 +5,10 @@
 import { retroPng } from "./cartaoZap";
 import { hourIn, monthName, todayISO } from "./dates";
 import { computeResumo, type Computed, type MonthView, type Settings } from "./finance";
-import { contaNova } from "./lembretes";
+import { contaNova, janelaDaHora, temVez } from "./lembretes";
 import { money } from "./money";
 import { pushAll } from "./push";
+import { quatroPorDia } from "./quatroAvisos";
 import { getComputed } from "./repo";
 import { mutate, readDoc, comEnviado } from "./store";
 import { avisoNoZap, janelaAberta } from "./zapAvisos";
@@ -89,7 +90,9 @@ export async function rodarRetro(opts: { hoje?: string; hora?: number; simular?:
   if (doc.sent.includes(kZap) && doc.sent.includes(kPush)) return "já mandado";
   if (contaNova(doc)) return "conta nova";
   // nada a mandar agora (já foi na notificação e a janela do WhatsApp está fechada): não refaz a conta do ano a cada rodada
-  const daPush = !doc.sent.includes(kPush) && Boolean(doc.push?.length);
+  // (nos 4 por dia, a notificação espera a vez do meio-dia ou das 18h e fica no lugar do lembrete)
+  const janela = janelaDaHora(opts.hora ?? hourIn());
+  const daPush = !doc.sent.includes(kPush) && Boolean(doc.push?.length) && temVez(doc, hoje, janela);
   const doZap = !doc.sent.includes(kZap) && Boolean(doc.whatsapp?.waId) && janelaAberta(doc);
   if (!opts.simular && !daPush && !doZap) return "não foi agora";
   const r = await retroDeHoje(ano, hoje);
@@ -107,9 +110,11 @@ export async function rodarRetro(opts: { hoje?: string; hora?: number; simular?:
       d.sent = d.sent.filter((x) => x !== k);
     });
   const foi: string[] = [];
-  if (!doc.sent.includes(kPush) && (await pegar(kPush))) {
-    if ((await pushAll({ title: `Seu ${ano} no Meu Banqueiro`, body: `${tituloRetro(r)}. Toque para ver o seu ano.`, url: "/retro", tag: "retro" }).catch(() => 0)) > 0) foi.push("notificação");
-    else await soltar(kPush);
+  if (daPush && (await pegar(kPush))) {
+    if ((await pushAll({ title: `Seu ${ano} no Meu Banqueiro`, body: `${tituloRetro(r)}. Toque para ver o seu ano.`, url: "/retro", tag: "retro" }).catch(() => 0)) > 0) {
+      foi.push("notificação");
+      if (quatroPorDia(doc)) await pegar(`lembrete:${hoje}:${janela}`);
+    } else await soltar(kPush);
   }
   if (!doc.sent.includes(kZap) && Boolean(doc.whatsapp?.waId) && janelaAberta(doc) && (await pegar(kZap))) {
     if (await avisoNoZap(`Seu ${ano}`, [], { imagem: () => retroPng(r), semImagem: textoRetro(r) })) foi.push("WhatsApp");

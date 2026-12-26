@@ -14,6 +14,7 @@ import { linhaDaFonte } from "./fontes";
 import { estadoDoJeito, linhasDoJeito, NOME_DO_FOCO } from "./meuJeito";
 import { money, r2 } from "./money";
 import { numerosDaPergunta } from "./parser";
+import { pesaNoMes } from "./perguntas";
 import { apertoDoMes } from "./projecao";
 import type { Doc, MensagemConversa } from "./store";
 import { semSegredos } from "./segredos";
@@ -52,9 +53,11 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const antes = c.months.find((m) => m.key === addMonths(atual, -1));
   // a conta que ainda vai vencer e o gasto previsto entram na categoria, mas o dinheiro ainda não saiu
   const porPagar = (cat: string) => r2(cur.recorrentes.filter((r) => r.cat === cat && !r.pago).reduce((a, r) => a + r.valor, 0) + cur.avulsas.filter((b) => b.cat === cat && !b.fatura && !b.pago).reduce((a, b) => a + b.valor, 0));
+  // a compra parcelada está pelo preço inteiro: no mês, só pesa a parcela
+  const parcelado = (cat: string) => cur.comprasCartao.filter((b) => b.cat === cat).reduce((a, b) => { const x = pesaNoMes(b); return x < b.valor - 0.004 ? { inteiro: a.inteiro + b.valor, mes: a.mes + x } : a; }, { inteiro: 0, mes: 0 });
   if (cats.length) l.push(`Para onde vai em ${cur.label.split(" ")[0].toLowerCase()}: ${cats.map((g) => {
-    const x = antes?.porCategoria.find((y) => y.categoria === g.categoria)?.total ?? 0, falta = porPagar(g.categoria);
-    const nota = [falta > 0.004 ? (falta > g.total - 0.005 ? "ainda por pagar" : `${money(falta)} ainda por pagar`) : "", x > 0.004 ? `no mês passado inteiro ${money(x)}` : ""].filter(Boolean).join("; ").replace("; ", ", ");
+    const x = antes?.porCategoria.find((y) => y.categoria === g.categoria)?.total ?? 0, falta = porPagar(g.categoria), px = parcelado(g.categoria);
+    const nota = [px.inteiro > 0.004 ? `${money(r2(px.inteiro))} são compras parceladas, que só pesam ${money(r2(px.mes))} por mês` : "", falta > 0.004 ? (falta > g.total - 0.005 ? "ainda por pagar" : `${money(falta)} ainda por pagar`) : "", x > 0.004 ? `no mês passado inteiro ${money(x)}` : ""].filter(Boolean).join(", ");
     return `${g.categoria} ${money(g.total)}${nota ? ` (${nota})` : ""}`;
   }).join("; ")}.`);
   const ultimos = [...cur.avulsas, ...cur.comprasCartao].filter((b) => (b.pago || b.noCartao) && !b.fatura).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);

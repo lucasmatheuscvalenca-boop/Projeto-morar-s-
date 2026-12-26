@@ -479,6 +479,7 @@ export const ops = {
     delete d.retornos;
     delete d.esperando;
     delete d.ultimaCompra;
+    delete d.esperas;
     delete d.pixDaCompra;
     delete d.mesesAntigos;
     delete d.perguntouMeses;
@@ -631,9 +632,10 @@ export const ops = {
     for (const k of chaves.slice(0, Math.max(0, chaves.length - 60))) delete d.atividade.dias[k];
   },
 
-  undoLast(d: Doc): string | null {
+  /** `junto`: só desfaz se o próximo ainda é daquela mensagem (o registro sem nada para desfazer não conta). */
+  undoLast(d: Doc, junto?: string): string | null {
     const a = [...d.actions].reverse().find((x) => !x.undone && x.undo);
-    if (!a) return null;
+    if (!a || (junto && a.junto !== junto)) return null;
     for (const op of [...(a.undo ?? [])].reverse()) ops.applyUndo(d, op);
     a.undone = true;
     return a.summary;

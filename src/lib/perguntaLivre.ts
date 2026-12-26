@@ -1,7 +1,7 @@
 // A resposta da pergunta livre. O pedido de conta vem do leitor do app (perguntaLer.ts) ou, quando a pergunta é mais
 // solta ("quanto gastei no Natal?"), do Claude (ai.ts), que só traduz a pergunta. Todo número daqui é somado do que
 // está anotado: nada é estimado nem inventado, e a resposta sempre diz de quando a quando contou.
-import { categoriaDaPergunta, temNoNome, type RegraCat } from "./categorias";
+import { categoriaDaPergunta, falaDeEntrega, temNoNome, type RegraCat } from "./categorias";
 import { addDays, addMonths, daysInMonth, isoDate, monthFirst, monthKeyOf, monthLast, monthName, parseISO, weekday } from "./dates";
 import { listaCartoes, type Computed, type Settings } from "./finance";
 import { money, pct, r2 } from "./money";
@@ -115,7 +115,7 @@ function achar(itens: Item[], filtro: string | undefined, d: Pessoa, ganhos: boo
     const cat = ganhos ? null : categoriaDaPergunta(q, itens.map((i) => i.nome), d);
     if (cat) return { itens: itens.filter((i) => i.cat === cat), com: `com ${cat}`, nome: cat };
     const tenta = (x: string) => {
-      const certos = itens.filter((i) => (x.length <= 3 ? temNoNome(i.nome, x) : comeca(i.nome, x)));
+      const certos = itens.filter((i) => (x.length <= 3 || falaDeEntrega(x) ? temNoNome(i.nome, x) : comeca(i.nome, x)));
       return certos.length ? certos : itens.filter((i) => x.length >= 5 && fold(i.nome).includes(x));
     };
     let xs = tenta(q);

@@ -148,12 +148,21 @@ export function valorFalado(texto: string): string {
   return m ? `${m[1]}${numerosDaPergunta(m[2])}${numerosDaPergunta(m[3])}` : f;
 }
 
+const NATUREZA_DO_GANHO = /^(?:pensao|aluguel|mesada|comissao|bico|freela|aposentadoria|beneficio|bolsa|vale|renda extra|ajuda|diarias?|aulas?|faxina|salario)$/;
 /** A resposta que completa a frase que ficou esperando ("são 3.000 no total", "o total é 3 mil", "dia 5"). */
 export function fraseCompletada(texto: string, e: Esperando | undefined, conversa: { at: string }[], agora: Date): string | null {
   if (!e?.frase) return null;
   const em = Date.parse(e.em);
   if (agora.getTime() - em > VALE_POR.entrada || conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = valorFalado(texto);
+  if (e.frase.includes("{nome}")) {
+    // "a Ana", "é da minha mãe", "pensão": só o que tem cara de nome, e não outra conversa ("tô cansada", "não sei")
+    const t = texto.replace(/\s+/g, " ").replace(/[.!\s]+$/, "").trim(), m = t.match(/^(?:(?:[eé]|foi|vem|quem paga [eé]|s[aã]o)\s+)?((?:d[eao]s?|[oa]s?|(?:d[ao] )?(?:meu|minha))\s+)?([\p{L}]{2,20}(?: (?!(?:e|que|n[aã]o)\b)[\p{L}]{2,20}){0,2})$/iu);
+    if (!m || (!m[1] && !/^\p{Lu}\p{Ll}/u.test(m[2]) && !NATUREZA_DO_GANHO.test(fold(m[2]))) || /^(?:nao|sim|sei|nada|ninguem|tudo|oi|ok|depois|mesmo|mes|dia|resumo|ajuda|menu|desfazer|cancela|quanto|qual|como|quando|obrigad[oa]|valeu|beleza|certo)\b/.test(fold(m[2])) || parseMessage(t, diaLocal(agora.toISOString())).some((i) => i.kind !== "desconhecido")) return null;
+    if (/^salario$/.test(fold(m[2]))) return e.frase.replace(/^recebo (\S+) \{nome\} todo (?:m[eê]s|(dia \d+))$/, (_x, v, dia) => `meu salário é ${v}${dia ? ` ${dia}` : ""}`);
+    const de = fold(m[1] ?? "").trim();
+    return e.frase.replace("{nome}", `${/meu|minha/.test(de) ? `de ${de.split(" ").pop()}` : /a$/.test(de) ? "da" : /o$/.test(de) ? "do" : "de"} ${m[2]}`);
+  }
   if (e.frase.includes("{dia}")) {
     const m = f.match(/^(?:(?:o resto|os outros|sao|cai|caem|e|eh|no|todo|la pelo|perto do)[ ,]*)*(?:dia )?(\d{1,2})$/);
     return m && Number(m[1]) >= 1 && Number(m[1]) <= 31 ? e.frase.replace("{dia}", m[1]) : null;
@@ -199,7 +208,7 @@ function contaPaga(f: string, e: Esperando, d: Partial<Doc>): { pedido: string }
   if (!m || (!m[1] && !m[2] && !m[3])) return null;
   const v = m[3] ? parseValor(m[3]) : null, nome = e.sim.slice(7);
   const costuma = [...(d.recurring ?? []), ...(d.bills ?? []).filter((b) => !b.pago)].find((r) => fold(r.conta) === fold(nome))?.valor;
-  if (m[3] && (!v || (!m[1] && !m[2] && !(costuma && v >= costuma / 2 && v <= costuma * 2)))) return null;
+  if (m[3] && (!v || (!m[1] && !m[2] && !(costuma && Math.abs(v - costuma) <= costuma * 0.2)))) return null;
   return { pedido: [e.sim, m[3] ?? "", m[4].trim()].filter(Boolean).join(" ") };
 }
 
@@ -217,11 +226,12 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   if (e.compra || e.frase) return null;
   const conta = contaPaga(f, e, d);
   if (conta) return "reply" in conta ? conta : { intents: feito(conta.pedido, hoje, d) };
-  if (e.sim && /^(?:nao|n|nao(?: precisa| quero| obrigad[oa]|,? deixa(?: assim)?)|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|agora nao|nao agora|depois|(?:e |era |foi )?(?:so|apenas) (?:o )?precos?|(?:ainda )?nao gastei(?: nada| ainda)?)$/.test(f)) return { reply: "Certo, fica como está." };
+  if ((e.sim || e.ou) && /^(?:nao|n|nao(?: precisa| quero| obrigad[oa]|,? deixa(?: assim)?)|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|agora nao|nao agora|depois|(?:e |era |foi )?(?:so|apenas) (?:o )?precos?|(?:ainda )?nao gastei(?: nada| ainda)?)$/.test(f)) return { reply: "Certo, fica como está." };
   if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje, d) } : null;
   if (e.separa) return null;
   // "é o que você recebe ou o que você paga?", respondido por escrito
-  if (e.ou) return /^(?:eu |ja )*(?:paguei|gastei|saiu|foi (?:um )?gasto|foi eu que paguei)$/.test(f) ? { intents: feito(e.ou.saiu, hoje, d) } : /^(?:eu |ja )*(?:recebi|ganhei|entrou|caiu)$/.test(f) ? { intents: feito(e.ou.entrou, hoje, d) } : null;
+  if (e.ou && /^(?:sim|s|ss|isso|isso mesmo|pode|ok|aham|uhum)$/.test(f)) return { reply: `Ainda não anotei nada. Se você recebeu, mande *${e.ou.entrou}*. Se pagou, mande *${e.ou.saiu}*.` };
+  if (e.ou) return /^(?:(?:foi |e )?o que )?(?:eu |ja )*(?:paguei|gastei|saiu|foi (?:um )?gasto|foi eu que paguei)$/.test(f) ? { intents: feito(e.ou.saiu, hoje, d) } : /^(?:(?:foi |e )?o que )?(?:eu |ja )*(?:recebi|ganhei|entrou|caiu)$/.test(f) ? { intents: feito(e.ou.entrou, hoje, d) } : null;
   if (e.faixa) {
     const x = faixaDita(f);
     return x ? { intents: [{ kind: "fontes", fontes: [{ nome: e.nome, dias: [], fixo: false, de: x[0], ate: x[1] }] }] } : null;
