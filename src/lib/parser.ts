@@ -28,7 +28,7 @@ export type DesteAno = "paga" | "parte" | "aberta" | "duvida" | "fora";
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** já era a categoria do gasto que está sendo refeito: fica, mesmo que o nome diga outra */ mesmoGrupo?: true; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string; /** ela disse que foi hoje */ diaDito?: true; /** a compra prevista de que o app perguntou, pelo número dela */ daCompra?: number }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** "paguei o tênis no pix": não foi no cartão */ forma?: "pix" | "debito" | "dinheiro"; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** "já paguei só 40": uma parte, e o resto continua em aberto */ parte?: true; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }>; /** ela disse que foi hoje */ diaDito?: true; /** a compra prevista de que o app perguntou, pelo número dela, e nunca pelo nome */ daCompra?: number }
-  | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true; /** "recebi 50 de volta do Bruno": dinheiro que voltou, e não uma parte do que ele ainda vai pagar */ novo?: true }
+  | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true; /** "recebi 50 de volta do Bruno": dinheiro que voltou, e não uma parte do que ele ainda vai pagar */ novo?: true; /** a resposta de "De onde veio?": é este ganho, e nenhum outro (caiuQual.ts) */ alvo?: import("./caiuQual").Alvo }
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true; /** tirou, e o gasto veio na mesma mensagem */ comGasto?: true }
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
@@ -910,7 +910,7 @@ const EM_MES = new RegExp(`\\b(?:em|no mes de) (?:${NOME_DE_MES})(?: (?:de|do) (
 const semParte = (f: string) => f.replace(/\(dia \d{1,2}\)/g, " ");
 const comODia = (de: string, f: string) => { const m = f.match(/\((dia \d{1,2})\)/); return m ? de.replace(/\s*\(\s*\)/, ` (${m[1]})`) : de; };
 /** O dia (AAAA-MM-DD) ou só o mês (AAAA-MM) que a pessoa disse de um dinheiro que já entrou ou já foi guardado. Vazio: hoje. */
-function diaOuMesDito(f: string, today: string): { data?: string } {
+export function diaOuMesDito(f: string, today: string): { data?: string } {
   const dia = diaSemAno(f, today);
   if (dia !== today) return dia < today ? { data: dia } : {};
   const mes = mesQueJaFoi(f, today, true);

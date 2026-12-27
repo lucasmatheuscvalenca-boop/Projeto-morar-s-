@@ -10,7 +10,7 @@ import { addDays, addMonths, diaLocal, monthKeyOf, nationalHolidays, weekday } f
 import { nomeCurto } from "./beneficio";
 import { categorizar } from "./categorias";
 import { comArtigo, comMaiuscula, minusc } from "./coordenador";
-import { respostaDoQueCaiu, type Caiu } from "./caiuQual";
+import { oQueNega, pedidoDaResposta, respostaDoQueCaiu, type Caiu } from "./caiuQual";
 import { emReais } from "./conversaLivre";
 import { diaDoGasto } from "./diaDoGasto";
 import { aindaVem, valorNoMes, type Bill, type Dataset } from "./finance";
@@ -225,8 +225,10 @@ export function fraseCompletada(texto: string, e: Esperando | undefined, convers
     if (e.frase.startsWith("recebi ") && /^(?:(?:e|eh|foi|veio) )?(?:de )?outr[oa]s?(?: (?:dinheiro|coisa|ganho|lugar))?$/.test(f)) return e.frase.replace("{nome}", "de outro dinheiro");
     // "a Ana", "é da minha mãe", "pensão": só o que tem cara de nome, e não outra conversa ("tô cansada", "não sei")
     // "não, veio da Ana": o "não" já respondeu, e o nome vem depois
-    const t = texto.replace(/\s+/g, " ").replace(/[.!\s]+$/, "").trim().replace(e.caiu ? /^(?:n[aã]o,? )?(?:veio )?(?=d[aeo]s? )/i : /^$/, ""), m = t.match(/^(?:(?:[eé]|foi|vem|quem paga [eé]|s[aã]o)\s+)?((?:d[eao]s?|[oa]s?|(?:d[ao] )?(?:meu|minha))\s+)?([\p{L}]{2,20}(?: (?!(?:e|que|n[aã]o)\b)[\p{L}]{2,20}){0,2})$/iu);
-    if (!m || (!m[1] && !/^\p{Lu}\p{Ll}/u.test(m[2]) && !NATUREZA_DO_GANHO.test(fold(m[2]))) || /^(?:nao|sim|sei|nada|ninguem|tudo|dois|duas|ambos|ambas|mesm[oa]|oi|ok|depois|mesmo|mes|dia|resumo|ajuda|menu|desfazer|cancela|quanto|qual|como|quando|obrigad[oa]|valeu|beleza|certo|esquec\w*|deix\w*|tanto|ta|era|foi|engano|err\w*|calma|pera|perai|espera|credo|nossa|mudou|mudei|muda|aument\w*|ja|te|falei|brincadeira|apaga|tira|isso|salario (?:mudou|novo|aument\w*))\b/.test(fold(m[2])) || parseMessage(t, diaLocal(agora.toISOString())).some((i) => i.kind !== "desconhecido")) return null;
+    const t = (e.caiu ? oQueNega(texto)?.afirma ?? texto : texto).replace(/\s+/g, " ").replace(/[.!\s]+$/, "").trim().replace(e.caiu ? /^veio (?=d[aeo]s? )/i : /^$/, ""), m = t.match(/^(?:(?:[eé]|foi|vem|quem paga [eé]|s[aã]o)\s+)?((?:d[eao]s?|[oa]s?|(?:d[ao] )?(?:meu|minha))\s+)?([\p{L}]{2,20}(?: (?!(?:e|que|n[aã]o)\b)[\p{L}]{2,20}){0,2})$/iu);
+    if (!m || (!m[1] && !/^\p{Lu}\p{Ll}/u.test(m[2]) && !NATUREZA_DO_GANHO.test(fold(m[2]))) || /^(?:nao|sim|sei|nada|ninguem|tudo|dois|duas|ambos|ambas|mesm[oa]|oi|ok|depois|mesmo|mes|dia|resumo|ajuda|menu|desfazer|cancela|quanto|qual|como|quando|obrigad[oa]|valeu|beleza|certo|esquec\w*|deix\w*|tanto|ta|era|foi|engano|err\w*|calma|pera|perai|espera|credo|nossa|mudou|mudei|muda|aument\w*|ja|te|falei|brincadeira|apaga|tira|isso|[nd]?es[st][ea]s?|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|salario (?:mudou|novo|aument\w*))\b/.test(fold(m[2])) || parseMessage(t, diaLocal(agora.toISOString())).some((i) => i.kind !== "desconhecido")) return null;
+    // "o patrão adiantou", "o salário velho": fala do salário, e não é nome de quem mandou
+    if (e.caiu && /\b(?:adiant|antecip|pag(?:ou|aram)|mand(?:ou|aram)|deposit|caiu|entrou|atrasad|sempre|proprio)|^(?:salario|pagamento)\b(?! d[aeo]s? )/.test(fold(m[2]))) return null;
     if (/^salario$/.test(fold(m[2])) && e.frase.startsWith("recebo")) return e.frase.replace(/^recebo (\S+) \{nome\} todo (?:m[eê]s|(dia \d+))$/, (_x, v, dia) => `meu salário é ${v}${dia ? ` ${dia}` : ""}`);
     const de = fold(m[1] ?? "").trim();
     return e.frase.replace("{nome}", `${/meu|minha/.test(de) ? `de ${de.split(" ").pop()}` : /a$/.test(de) ? "da" : /o$/.test(de) ? "do" : "de"} ${m[2]}`);
@@ -448,7 +450,7 @@ function comOResto(texto: string, hoje: string, responde: (t: string) => Respost
 }
 
 /** O que fazer com a resposta: os pedidos, ou uma frase (que pode deixar outra pergunta no ar). */
-export type RespostaEsperada = { intents: Intent[] } | { reply: string; espera?: Omit<Esperando, "em">; botoes?: { titulo: string; texto: string }[] };
+export type RespostaEsperada = { intents: Intent[]; /** a pergunta não foi respondida, e continua no ar */ continua?: true } | { reply: string; espera?: Omit<Esperando, "em">; botoes?: { titulo: string; texto: string }[] };
 
 /**
  * "Quanto foi?" respondido só com o número ("45", "foi 45,90", "caiu 480"), se a pergunta foi a última coisa dita.
@@ -461,9 +463,16 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   // "Recebi 2.800": o salário de janeiro, o mesmo de antes ou outro dinheiro? "da Ana" completa a frase (fraseCompletada)
   if (e.caiu) {
-    const responde = (t: string): RespostaEsperada | null => { const r = respostaDoQueCaiu(t, { ...e, caiu: e.caiu! }); return r && "texto" in r ? { intents: parseMessage(r.texto, hoje) } : r; };
+    const responde = (t: string): RespostaEsperada | null => { const r = respostaDoQueCaiu(t, { ...e, caiu: e.caiu! }); return r && "texto" in r ? { intents: [pedidoDaResposta(e.caiu!, r.texto, hoje) ?? parseMessage(r.texto, hoje)].flat() } : r; };
     const so = responde(texto), junto = so ? null : comOResto(texto, hoje, responde);
-    return so ?? (junto ? { intents: junto.flat() } : null);
+    if (so) return so;
+    // "não, recebi 2800 da Ana": é o mesmo dinheiro, agora com o nome, e soma uma vez só
+    const mesmo = (l: Intent[], de = /^/) => l.some((i) => i.kind === "recebimento" && i.valor === e.caiu!.valor && de.test(i.de));
+    if (junto) return { intents: mesmo(junto[0], /^outr[oa]s?\b/i) && mesmo(junto[1]) ? junto[1] : junto.flat() };
+    // "não é de janeiro, gastei 40 no mercado": o gasto entra, e a pergunta continua
+    const afirma = oQueNega(texto)?.afirma, mais = afirma ? parseMessage(afirma, hoje) : [];
+    if (!mais.length || !mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor)) return null;
+    return { intents: mais, ...(mesmo(mais) ? {} : { continua: true as const }) };
   }
   if (e.compra || e.frase || e.divida) return null;
   if (e.nao && /^(?:nao|n)(?: e(?: [oa] mesm[oa](?: conta)?)?)?$|^(?:nao,? )?(?:(?:e|foi) )?outr[oa](?: (?:conta|gasto|coisa))?$/.test(f)) return { intents: feito(e.nao, hoje, d) };
