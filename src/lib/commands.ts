@@ -17,7 +17,7 @@ import { aindaVem, entraSemDono, escolheGuardar, fixoDeTodoMes, viveDeSalario, c
 import { money, pct, r2, parseValor } from "./money";
 import { BANCOS_RE, doMesPedido, naoEFechar, numerosDaPergunta, parseMessage, semCumprimento, type Intent } from "./parser";
 import { oQueFazerCom, quantoE } from "./quantoE";
-import { anualDoMesQueVem, contaDoAno, maisUmaParte } from "./contaDoAno";
+import { anualDoMesQueVem, comContaDoAno, contaDoAno, maisUmaParte } from "./contaDoAno";
 import { ganhosDitos } from "./qualGanho";
 import { acharConta, avisosQueCabem, contasDoPeriodo, mesDito, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
@@ -4882,6 +4882,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         opts.veio.comando = !menos.tirar.length ? undefined : menos.tirar.length < pend!.intents.length ? lido.replace(/sim$/i, `sim, menos ${menos.tirar.map((n) => `o ${n}`).join(" e ")}`) : "cancela";
         if (!menos.tirar.length) { intents = [{ kind: "conversa", texto: "Ainda não gravei nada. O que eu tiro da lista? Pode mandar o número, por exemplo: *tira o 2*." }]; opts.veio.fala = undefined; }
       }
+      if (!opts.anexo) intents = comContaDoAno(intents, pre);
+      if (opts.veio && pre.some((i) => i.kind === "contaFixa" && i.anual)) opts.veio.fala = undefined;
       viaClaude = true;
       await claudeRespondeu();
       faturasLidas = r.faturas ?? [];

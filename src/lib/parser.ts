@@ -24,6 +24,7 @@ export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 
 export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaMeses" | "porForma" | "saldoDias" | "relatorio";
 
+export type DesteAno = "paga" | "parte" | "aberta" | "duvida" | "fora";
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** já era a categoria do gasto que está sendo refeito: fica, mesmo que o nome diga outra */ mesmoGrupo?: true; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string; /** ela disse que foi hoje */ diaDito?: true; /** a compra prevista de que o app perguntou, pelo número dela */ daCompra?: number }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** "paguei o tênis no pix": não foi no cartão */ forma?: "pix" | "debito" | "dinheiro"; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** "já paguei só 40": uma parte, e o resto continua em aberto */ parte?: true; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }>; /** ela disse que foi hoje */ diaDito?: true; /** a compra prevista de que o app perguntou, pelo número dela, e nunca pelo nome */ daCompra?: number }
@@ -32,7 +33,7 @@ export type Intent =
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
-  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** o grupo da compra que virou parcelas */ categoria?: string; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string; /** e a deste ano: já paga, paga em parte, ainda a pagar, ou à parte do que já está anotado (contaDoAno.ts) */ desteAno?: "paga" | "parte" | "aberta" | "fora"; /** quanto ela disse que já pagou da deste ano */ pago?: number }
+  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** o grupo da compra que virou parcelas */ categoria?: string; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string; /** e a deste ano: já paga, paga em parte, ainda a pagar, na dúvida, ou à parte do que já está anotado (contaDoAno.ts) */ desteAno?: DesteAno; /** quanto ela disse que já pagou da deste ano */ pago?: number }
   /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
   | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string; /** boleto: a linha digitável */ codigo?: string; /** boleto sem vencimento no código: caiu em hoje */ semVencimento?: boolean; /** "seguro 230 vence dia 28": pode ser de todo mês; com o Claude ligado, quem decide é ele */ duvida?: true }
   /** "quarta vou gastar 200 no mercado": gasto que ainda vai acontecer, num dia que ainda não chegou (data null: não disse quando) */
@@ -2246,130 +2247,103 @@ function boletoColado(raw: string, today: string): Intent | null {
 
 const MESES_DO_ANO = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
+type ContaFixa = Extract<Intent, { kind: "contaFixa" }>;
 const TODO_ANO = /\b(?:todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano)\b/;
-const DE_TAL_MES = `(?:de|do)(?: mes de)? (?:${MESES_DO_ANO.join("|")})`;
-const ESTE_ANO = "(?:[ao] )?[nd]?es[st]e ano";
-const PAGOU = "(?:paguei|quitei|adiantei|dei(?= (?:r\\$ ?)?\\d)|(?:esta|ta|foi|foram|ficou|estao) (?:pag[ao]s?|quitad[ao]s?)|ja pag[ao]s?)";
-/** Daqui para a frente ela fala do pagamento, e não da conta: "…, e a deste ano eu ainda não paguei", "…, já paguei 600". */
-const DO_PAGAMENTO = new RegExp(`(?:[\\s,.;:]|\\b(?:e|mas|so|que|porem|eu|ja|ainda|nao|nem|tambem|hoje|ontem|agora|por enquanto|(?:n?o )?ano passado|${ESTE_ANO}|[ao] ${DE_TAL_MES}|[ao])\\b)*\\b(?:fora (?:o que )?(?:eu )?(?:ja )?paguei|${PAGOU}|ano passado (?:foi|era|deu|veio)|falta(?:m|ndo)?|(?:vou|quero|preciso|tenho que|devo) pagar|(?:esta|ta|ficou) (?:em aberto|abert[ao]|pendente|atrasad[ao]|vencid[ao]))\\b`);
-/** O que ainda é do pagamento quando ele vem antes do resto: "já paguei a deste ano do IPVA…", "paguei uma parte de…". */
-const RESTO_DO_PAGAMENTO = new RegExp(`^(?: (?:so|ja|ainda|tudo|hoje|ontem|metade|uma parte(?: de)?|${ESTE_ANO}|[ao] ${DE_TAL_MES})\\b)*`);
-/** Como, quando e quanto pagou: em "paguei 45 no mercado", o mercado não é nada disto. */
-const JEITO_DE_PAGAR = new RegExp(`^(?:${BANCOS_RE}|${MESES_DO_ANO.join("|")}|pix|cartao|credito|debito|boleto|dinheiro|especie|app|aplicativo|banco|site|internet|loterica|detran|prefeitura|despachante|meu|minha|entrada|sinal|partes?|parcelas?|prestac(?:ao|oes)|cotas?|metade|primeir[ao]s?|segund[ao]|terceir[ao]|ultim[ao]|unica|vista|n?es[st][ea]|des[st][ea]|del[ea]|el[ea]|tudo|total|conta|guia|imposto|resto|mes|semana|ano|dia|desconto|um|uma|duas|dois|tres|quatro|mais)$`);
-
-/** O que ela diz da conta deste ano: ainda a pagar, paga, paga em parte, e quanto. Null: fala de outra coisa. */
-function lerDesteAno(cauda: string, total: number, nome: string, mes: string, ano: number): { desteAno?: "paga" | "parte" | "aberta" | "fora"; pago?: number } | null {
-  if (/\bfora\b/.test(cauda)) return { desteAno: "fora" };
-  // "ano passado paguei 1.100", "só paguei a de dezembro": não diz nada da deste ano
-  const outroAno = (p: string) => /\bano passado\b/.test(p) || Number(p.match(/\b(?:de|em) (20\d\d)\b/)?.[1] ?? ano) < ano || p.match(new RegExp(`\\b[ao] ${DE_TAL_MES}\\b`))?.[0].endsWith(` ${mes}`) === false;
-  const c = cauda.split(new RegExp(`[,;](?!\\d)|\\.(?!\\d)| e (?=${ESTE_ANO})`)).filter((p) => /\w/.test(p) && !outroAno(p)).join(" , ").replace(/\s+/g, " ");
-  if (!c) return {};
-  const cent = (x: number) => Math.round(x * 100) / 100, metade = /\bmetade\b/.test(c) ? { pago: cent(total / 2) } : {};
-  // o que ela não pagou, vai pagar ou diz que falta não é o que ela já pagou
-  const pago = c.replace(new RegExp(`\\b(?:(?:nao|nem)(?: (?:eu|ainda|tambem))*(?: ${PAGOU})?|(?:vou|quero|preciso|tenho que|devo) pagar|falta(?:m|ndo)?)\\b(?:(?! (?:so|ja|paguei)\\b)[^,])*`, "g"), " , ");
-  const v = c.match(/\bfalta(?:m|ndo)?(?: (?:pagar|so|ainda|uns|os outros))* ((?:r\$ ?)?\d[\d.,]*(?!\d)(?: mil\b)?)(?! ?(?:x|vez|parcela|cota|mes|dia|semana|ano))/)?.[1], falta = v ? parseValor(v.replace(/[.,]$/, "")) ?? 0 : 0;
-  const daFalta = falta > 12 && falta < total ? { desteAno: "parte" as const, pago: cent(total - falta) } : null;
-  const faltaParte = /\b(?:nao|nem)\b[^,]*\b(?:tudo|tod[ao]|inteir[ao])\b|\b(?:nao|nem|falta(?:m|ndo)?|vou pagar)\b[^,]*(?:\bresto\b|\brestante\b|\b[ao]s? (?:segund|terceir|ultim|outr)[ao]s?\b)|\bfalta(?:m|ndo)?\b[^,]*\b(?:parte|metade|parcelas?|cotas?)\b/.test(c);
-  if (!new RegExp(`\\b${PAGOU}\\b|\\bso (?:uns )?(?:r\\$ ?)?\\d`).test(pago)) return daFalta ?? (faltaParte ? { desteAno: "parte", ...metade } : { desteAno: "aberta" });
-  const valores = findAmounts(pago).filter((a) => a.marked || Math.abs(a.valor - ano) > 1), soValor = valores.filter((a) => a.marked || a.decimals || a.valor > 12).filter((a, i) => !i || a.valor !== total);
-  // "paguei 45 no mercado", "já paguei o licenciamento": outra coisa. "Já paguei 600 pro rapaz" continua sendo desta conta
-  const coisa = pago.match(/\b(?:paguei|quitei) (?:(?:r\$ ?)?\d[\d.,]*(?: reais)? )?(?:[nd]?[ao]s?|com|em|de|uma?) ([a-z]{3,})/)?.[1];
-  if (coisa && !JEITO_DE_PAGAR.test(coisa) && !nome.split(" ").includes(coisa) && !(soValor.length && /\bja paguei\b/.test(pago))) return null;
-  // "já paguei 1/3", "2 de 3", "a primeira parcela"; "já paguei em 05/01" é a data
-  const fracao = pago.match(/(?<!\b(?:em|dia) )\b(\d{1,2}) ?(?:\/|de|das) ?(\d{1,2})\b(?![.,]?\d)/);
-  const emParte = faltaParte || falta > 0 || valores.length > soValor.length || Boolean(fracao && Number(fracao[1]) < Number(fracao[2])) || /\b(?:so|quase|adiantei|partes?|metade|(?:parcela|prestacao|cota)s?(?! unica)|entrada|sinal)\b/.test(pago);
-  // valor falado que não deu para ler: na dúvida, é parte, e a resposta pede o valor
-  const semLer = /\b(?:cem|cento|[a-z]+centos|mil|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa)\b/.test(pago);
-  const inteira = /\b(?:tudo|tod[ao]|inteir[ao]|quitei|quitad[ao]|desconto|a vista|unica)\b|\bpor (?:r\$ ?)?\d/.test(pago);
-  if (!soValor.length) return emParte || semLer ? daFalta ?? { desteAno: "parte", ...metade } : { desteAno: "paga" };
-  // "2 parcelas de 300", "300 e mais 300"
-  const vezes = pago.slice(0, soValor[0].start).match(/\b(\d{1,2}|duas|dois|tres|quatro) ?(?:x|vezes|(?:primeiras )?(?:parcelas|cotas|partes))? (?:ja )?de $/)?.[1];
-  let soma = soValor[0].valor * (vezes ? Number(vezes) || { duas: 2, dois: 2, tres: 3, quatro: 4 }[vezes] || 1 : 1);
-  for (let i = 1; !vezes && i < soValor.length && /^[^,]*(?:\be\b|\bmais\b|\+)[^,]*$/.test(pago.slice(soValor[i - 1].end, soValor[i].start)); i++) soma += soValor[i].valor;
-  return { ...(emParte ? { desteAno: "parte" as const } : inteira ? { desteAno: "paga" as const } : {}), pago: cent(soma) };
-}
+const MES_DITO = new RegExp(`\\b(${MESES_DO_ANO.join("|")})\\b`);
+/** Fala do pagamento, de qualquer jeito: não é o nome da conta. (Em "todo ano em janeiro pago 1.200 de IPVA", o "pago" é o valor dela.) */
+const PAGTO = "\\b(?:pag(?!(?:o|a|ar|amento)\\b)\\w+|quit\\w+|adiant\\w+|(?:esta|ta|foi|foram|ficou|ja|nao|nunca|nem) pag[ao]s?|falta\\w*|(?:vou|quero|preciso|tenho que|devo) pagar|em aberto|atrasad[ao]|vencid[ao]|dei|devo|ano passado)\\b";
+const COMO_PAGOU = new RegExp(`^(?:pix|cartao|credito|debito|boleto|banco|loterica|${BANCOS_RE})$`);
 
 /**
- * A conta de todo ano e o que veio junto na mensagem. O que está em outra linha, ou depois de "e gastei…", e não é o pagamento
- * dela ("mercado 45", outra conta de todo ano) é lido à parte: não some nem vira pagamento desta.
+ * Como está a deste ano, no pedaço da frase que fala do pagamento. Só vale o que está aqui, do começo ao fim do pedaço: "já paguei",
+ * "paguei a deste ano dia 10/01", "já paguei 600 e faltam 600", "ainda não paguei, vou pagar dia 20". Com qualquer outra palavra
+ * ("não sei se", "nunca", "com 36 de desconto", "a do ano passado") é dúvida: não marca nada, e a resposta pergunta (contaDoAno.ts).
  */
+function lerDesteAno(pedaco: string, conta: string, total: number | undefined, key: string, today: string): { desteAno?: DesteAno; pago?: number; total?: number; dia?: number } {
+  // em janeiro, a "de 2027" é a deste mês; e "paguei em dezembro" a de janeiro é o mês de antes
+  const hoje = monthKeyOf(today), vez = addMonths(key, -12) === hoje ? hoje : key, perto = [addMonths(vez, -1), vez, hoje].map((k) => Number(k.slice(5, 7)));
+  const p = ` ${numerosPorExtenso(pedaco.replace(/[,;.!:]+(?!\d)/g, " ").replace(/\s+/g, " ").replace(/(?<!\bnao )\b(?:eu|ja|ainda|tambem|sim|so|e|mas|que)\b ?/g, "").trim())}`;
+  const V = (nome: string) => `(?:r\\$ ?)?(?<${nome}>\\d[\\d.,]*\\d(?: mil)?)(?: reais)?`, DIA = "(?:no )?dia (?<dia>\\d{1,2})", NOME = `(?:${conta}|${conta.split(" ")[0]})`;
+  const DELA = `(?: (?:(?:[ao] )?(?:[dn]?es[st]e ano|${NOME})|[ao] d[eo] (?:mes de )?${MESES_DO_ANO[Number(key.slice(5, 7)) - 1]}(?: de ${vez.slice(0, 4)})?|[ao] de ${vez.slice(0, 4)}))?`;
+  const PG = " (?:paguei|quitei|adiantei|(?:(?:esta|ta|foi|ficou) )?(?:pag|quitad)[ao])", VOU = `(?: (?:(?:vou|quero|preciso|tenho|devo) )?pagar(?: o resto| tudo)?${DELA}(?: (?:hoje|amanha|${DIA}))?)?`;
+  const QUANDO = `(?: (?:hoje|ontem|anteontem|em (?:${perto.map((n) => MESES_DO_ANO[n - 1]).join("|")})|(?:em|(?:no )?dia) \\d{1,2}/0?(?:${perto.join("|")})|(?:no )?dia \\d{1,2}|(?:no |com |em )?(?:pix|boleto|debito|dinheiro)|a vista))*`;
+  const le = (re: string) => p.match(new RegExp(`^${re}$`))?.groups, num = (x?: string) => (x ? parseValor(x) ?? 0 : 0);
+  if (/^ fora o paguei$/.test(p)) return { desteAno: "fora" };
+  const nao = le(`${DELA}(?: (?:nao|nem)${PG}(?: nada)?${DELA}| falta| (?:(?:esta|ta) )?em aberto)?${VOU}${QUANDO}`);
+  const dia = (x?: string) => (x ? { dia: Number(x) } : {});
+  if (nao) return { desteAno: "aberta", ...dia(nao.dia) };
+  const m = le(`(?: ${V("antes")})?${DELA}${PG}(?: tudo)?${DELA}(?<parte> (?:uma parte|a primeira parcela))?(?: (?:de|(?<por>por)))?(?: (?<vezes>\\d{1,2}) ?(?:x|vezes|parcelas) de)?(?: ${V("v")})?(?: mais ${V("mais")})?(?: d[eoa] ${NOME})?(?: de ${V("de")})?${QUANDO}(?: faltam?(?: pagar)? ${V("falta")})?${VOU}`) ?? le(` faltam?(?: pagar)? ${V("falta")}`);
+  if (!m) return { desteAno: "duvida" };
+  const falta = num(m.falta), soma = num(m.v ?? m.antes) * (Number(m.vezes) || 1) + num(m.mais), todo = total ?? (num(m.de) || soma + falta), pago = soma || (falta ? todo - falta : 0);
+  // as contas dela não fecham ("faltam 500", de 1.200, com 600 pagos), ou o número pode ser de dias: é dúvida
+  if ((m.de && num(m.de) !== todo) || (falta && (Math.abs(pago + falta - todo) > 0.005 || falta < 13)) || (soma && soma < 13)) return { desteAno: "duvida", total: todo };
+  if (!pago) return { desteAno: m.parte || falta ? "parte" : "paga" };
+  return { ...(m.por ? { desteAno: "paga" } : (m.parte || m.vezes || m.mais || falta) && pago < todo ? { desteAno: "parte" } : {}), pago: Math.round(pago * 100) / 100, total: todo, ...dia(m.dia) };
+}
+
+/** A mensagem com uma conta de todo ano, linha por linha: o que ela diz do pagamento vale para a conta da mesma linha. O resto é lido à parte. */
 function contaAnual(texto: string, today: string): Intent[] | null {
   if (!TODO_ANO.test(fold(texto))) return null;
-  // os pedaços, com o que separa um do outro no meio
-  const ps = texto.split(/(\s*\n\s*|(?:\s*[,;]|\s+e)\s+(?=(?:(?:eu|j[aá]|tamb[eé]m)\s+)*(?:paguei|gastei|comprei)\s))/i);
-  for (let i = 0; ps.length > 1 && i < ps.length; i += 2) {
-    const c = umaContaAnual(ps[i], today)?.[0];
-    if (c?.kind !== "contaFixa" || !c.anual) continue;
-    const ano = Number((addMonths(c.anual, -12) === monthKeyOf(today) ? today : c.anual).slice(0, 4)), mes = MESES_DO_ANO[Number(c.anual.slice(5)) - 1];
-    const dela = (p: string) => { const f = fold(numerosPorExtenso(p)).trim(); return !TODO_ANO.test(f) && f.search(DO_PAGAMENTO) === 0 && lerDesteAno(f, c.valor, fold(c.conta), mes, ano) !== null; };
-    let conta = ps[i];
-    const antes: string[] = [], depois: string[] = [];
-    for (let j = i - 2; j >= 0; j -= 2) if (dela(ps[j])) conta = ps[j] + ps[j + 1] + conta; else antes.unshift(ps[j]);
-    for (let j = i + 2; j < ps.length; j += 2) if (dela(ps[j])) conta += ps[j - 1] + ps[j]; else depois.push(ps[j]);
-    const ler = (xs: string[]) => (xs.some((x) => x.trim()) ? lerMensagem(xs.join("\n"), today) : []);
-    return [...ler(antes), ...(umaContaAnual(conta, today) ?? []), ...ler(depois)];
-  }
-  return umaContaAnual(texto, today);
+  const linhas = texto.split("\n").filter((l) => l.trim()), lidas = linhas.map((l) => umaContaAnual(l, today)), out: Intent[] = [];
+  if (!lidas.some(Boolean)) return umaContaAnual(texto, today);
+  let soltas: string[] = [];
+  const solta = () => { if (soltas.length) out.push(...lerMensagem(soltas.join("\n"), today)); soltas = []; };
+  linhas.forEach((l, i) => {
+    // "já paguei 600" sozinho na linha de baixo é da conta logo acima
+    const acima = !lidas[i] && lidas[i - 1]?.length === 1 ? lidas[i - 1]![0] as ContaFixa : null, junto = acima && !acima.desteAno && acima.pago == null ? umaContaAnual(`${linhas[i - 1]}, ${l}`, today) as ContaFixa[] : null;
+    if (junto?.length === 1 && junto[0].conta === acima!.conta && (junto[0].desteAno !== "duvida" || /^(?:acho|nao (?:sei|lembro)|nunca|sera)\b/.test(fold(l.trim()))) && (junto[0].desteAno || junto[0].pago)) out.splice(-1, 1, junto[0]);
+    else if (lidas[i]) { solta(); out.push(...lidas[i]!); } else soltas.push(l);
+  });
+  solta();
+  return out;
 }
 
 /** "IPVA todo ano em janeiro, 1.340", "seguro do carro 2.400 por ano, vence em agosto dia 10": conta de todo ano. */
 function umaContaAnual(texto: string, today: string): Intent[] | null {
-  const raw = numerosPorExtenso(texto).replace(/\s+/g, " ").trim(), inteira = fold(raw);
-  if (!TODO_ANO.test(inteira)) return null;
-  // o que ela diz do pagamento não faz parte do nome da conta. Quase sempre é o fim da frase; quando vem antes, sai só ele
-  const m = inteira.match(DO_PAGAMENTO);
-  let f = inteira, cauda = "", corte = m?.index ?? 0, pagouTudo = false;
-  if (m && TODO_ANO.test(inteira.slice(0, corte)) && (findAmounts(inteira.slice(0, corte)).length || /\bpaguei\b.*\d.*\bfaltam?\b.*\d/.test(m[0] + inteira.slice(corte + m[0].length)))) {
-    const ditos = findAmounts(inteira.slice(0, corte)), ultimo = ditos.at(-1);
-    // "…, 600 já paguei": o valor veio antes do verbo
-    if (ditos.length > 1 && ultimo!.end === corte) corte = ultimo!.start;
-    f = inteira.slice(0, corte);
-    cauda = inteira.slice(corte);
-    // "…, já paguei 600 e faltam 600", sem dizer o total
-    if (!ditos.length) f += ` ${[...cauda.matchAll(/\b(?:paguei|faltam?)\D*(\d[\d.,]*)/g)].reduce((a, x) => a + (parseValor(x[1].replace(/[.,]$/, "")) ?? 0), 0)}`.replace(".", ",");
-  } else if (m && !/\b(?:quero|preciso|tenho que|devo) pagar$/.test(m[0])) {
-    const depois = inteira.slice(corte + m[0].length), resto = depois.match(RESTO_DO_PAGAMENTO)![0], valor = findAmounts(depois).find((a) => !depois.slice(resto.length, a.start).trim());
-    // "já paguei 600 do IPVA de 1.200": o 600 é do pagamento. "Já paguei 1.200 do IPVA": é o valor da conta
-    const fim = valor && findAmounts(depois.slice(valor.end)).length ? valor.end : resto.length;
-    pagouTudo = Boolean(valor && fim !== valor.end);
-    cauda = m[0] + depois.slice(0, fim);
-    f = `${inteira.slice(0, corte)} ${depois.slice(fim)}`.trim();
+  const raw = numerosPorExtenso(texto).replace(/\s+/g, " ").trim(), tudo = fold(raw), anoDito = tudo.match(TODO_ANO);
+  if (!anoDito) return null;
+  const fimDe = (t: string, re: RegExp) => { const x = t.match(re); return x ? x.index! + x[0].length : 0; }, fimDoAno = fimDe(tudo, TODO_ANO);
+  // "…, já paguei 600 e gastei 45 no mercado", "…, mas paguei 90 da luz": outro gasto, lido à parte
+  const outro = [...tudo.matchAll(/(?:[,;.]|\b(?:e|mas))\s+(?:(?:eu|hoje|ontem|ainda|tambem|ja|depois|e|mas)\s+)*(?=(gastei|comprei|paguei \S+(?: reais)? (?:n[oa]|d[eoa]|com) (\S+)))/g)]
+    .find((m) => m.index! >= fimDoAno && (!m[2] || (!COMO_PAGOU.test(m[2]) && categorizar(m[2]) !== "Outros" && !tudo.slice(0, m.index).includes(m[2]))));
+  const inteira = outro ? tudo.slice(0, outro.index).trim() : tudo, resto = outro && raw.length === tudo.length ? raw.slice(outro.index! + outro[0].length) : "";
+  // o pedaço que fala do pagamento, e o que é da conta: o nome, o valor, o mês e o dia
+  let f = inteira, pedaco = "";
+  const k = inteira.slice(fimDoAno).search(new RegExp(PAGTO));
+  if (k >= 0) {
+    const antes = inteira.slice(0, fimDoAno + k), daConta = Math.max(fimDoAno, fimDe(antes, MES_DITO), fimDe(antes, /\bdia \d{1,2}\b/), findAmounts(antes)[0]?.end ?? 0);
+    const corte = daConta + Math.max(0, antes.slice(daConta).search(/[,;.]|\b(?:e|mas)\b/));
+    [f, pedaco] = [inteira.slice(0, corte), inteira.slice(corte)];
+  } else {
+    // "ainda não paguei o IPVA, 1.200 todo ano em janeiro", "já paguei 600 do IPVA de 1.200, é todo ano em janeiro"
+    const ps = inteira.split(/(?<=[,;]) /), i = ps.findIndex((x) => new RegExp(PAGTO).test(x) && !/\b(?:quero|preciso|tenho que|devo)\b/.test(x));
+    if (i >= 0) {
+      const antes = ps[i].match(new RegExp(`^.*?${PAGTO}(?: (?:r\\$ ?)?\\d[\\d.,]*\\d)?(?= (?:[oa]|d[eoa]|n[oa]) (?!d?[ei]s[st]e ))`))?.[0];
+      // "paguei 200 do spotify anual em março", dito em janeiro: é o de março passado
+      pedaco = antes ? antes + (ps[i].match(new RegExp(` em ${MES_DITO.source}`))?.[0] ?? "") : ps[i];
+      f = [...ps.slice(0, i), antes ? ps[i].slice(antes.length) : i ? "" : ps[i].slice(0, ps[i].search(new RegExp(PAGTO))), ...ps.slice(i + 1)].join(" ").trim();
+    }
   }
-  if (!TODO_ANO.test(f)) return null;
   if (/\b(ganho|salario|recebo|bonus|plr|13o|decimo)\b/.test(f)) return null;
-  const MES = new RegExp(`\\b(${MESES_DO_ANO.join("|")})\\b`), nm = f.match(MES) ?? inteira.match(MES);
-  if (!nm) return null;
-  const a = pickAmount(findAmounts(f), f);
-  if (!a) return null;
-  const n = MESES_DO_ANO.indexOf(nm[1]) + 1;
-  const atual = monthKeyOf(today);
-  let key = `${atual.slice(0, 4)}-${String(n).padStart(2, "0")}`;
-  // "…, vou pagar dia 10", "o resto dia 20"
-  const vence = cauda.match(new RegExp(`\\b(?:pagar|resto|vence|faltam?|ate)\\b[^,]*?\\bdia (\\d{1,2})\\b(?! ?/| d[eo] (?!${nm[1]}))`));
-  const dm = f.match(/\bdia (\d{1,2})\b/) ?? (vence && !(key === atual && Number(vence[1]) < parseISO(today).d) ? vence : null);
-  const dia = dm && Number(dm[1]) >= 1 && Number(dm[1]) <= 31 ? Number(dm[1]) : null;
+  const nm = f.match(MES_DITO) ?? inteira.match(MES_DITO), a = pickAmount(findAmounts(f), f);
+  if (!nm || (!a && !pedaco)) return null;
+  const atual = monthKeyOf(today), diaDe = (x: number | undefined) => (x && x <= 31 ? x : null);
+  let key = `${atual.slice(0, 4)}-${String(MESES_DO_ANO.indexOf(nm[1]) + 1).padStart(2, "0")}`, dia = diaDe(Number(f.match(/\bdia (\d{1,2})\b/)?.[1]));
   if (key < atual || (key === atual && dia != null && dia < parseISO(today).d)) key = addMonths(key, 12);
-  const nome = f
-    .slice(0, a.start).concat(" ", f.slice(a.end))
-    .replace(/\b(todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano|vence|vencimento|dia \d{1,2}|r\$|reais|paga|pago|pagar|tenho|conta|minha|meu|cadastra|anota|todo|sempre)\b/g, " ")
-    .replace(new RegExp(`\\b(${MESES_DO_ANO.join("|")})\\b`, "g"), " ")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
   // os conectores ficam no meio ("seguro do carro") e saem das pontas
-  const ps = nome.split(" ").filter(Boolean);
-  while (ps.length && EDGE_WORDS.test(ps[0])) ps.shift();
-  while (ps.length && EDGE_WORDS.test(ps[ps.length - 1])) ps.pop();
-  // "paguei 1.200 de IPVA" numa linha e "IPVA 1.200 todo ano…" na outra: é o mesmo nome duas vezes
-  if (ps.length % 2 === 0 && ps.slice(0, ps.length / 2).join(" ") === ps.slice(ps.length / 2).join(" ")) ps.splice(ps.length / 2);
-  const limpo = ps.join(" ");
+  const nome = (a ? `${f.slice(0, a.start)} ${f.slice(a.end)}` : f)
+    .replace(/\b(todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano|vence|vencimento|dia \d{1,2}|r\$|reais|paga|pago|pagar|tenho|conta|minha|meu|cadastra|anota|todo|sempre)\b/g, " ")
+    .replace(new RegExp(`(?:\\bem )?${MES_DITO.source}`, "g"), " ").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  while (nome.length && EDGE_WORDS.test(nome[0])) nome.shift();
+  while (nome.length && EDGE_WORDS.test(nome[nome.length - 1])) nome.pop();
+  const limpo = nome.join(" ");
   if (!limpo) return null;
-  // em janeiro, a "de 2027" é a deste mês; em 30/12, a "de 2026" já passou
-  const ano = Number((addMonths(key, -12) === atual ? atual : key).slice(0, 4));
-  const diz = cauda ? lerDesteAno(numerosPorExtenso(cauda.replace(/^[\s,.;:]+(?:(?:e|mas) )?/, "")), a.valor, limpo, nm[1], ano) : {};
-  const conta: Intent = { kind: "contaFixa", conta: capital(doOriginal(inteira, raw, limpo)).slice(0, 60), valor: a.valor, dia, parcelas: null, anual: key, ...diz, ...(pagouTudo && diz?.desteAno === "paga" ? { pago: a.valor } : {}) };
-  // "…, paguei 45 no mercado": a conta e o outro gasto
-  return diz ? [conta] : [conta, ...lerMensagem(raw.slice(corte).replace(/^[\s,.;]*(?:(?:e|mas) )?/i, ""), today)];
+  const { total, dia: vence, ...diz } = pedaco ? lerDesteAno(pedaco, limpo, a?.valor, key, today) : {} as ReturnType<typeof lerDesteAno>;
+  const valor = a?.valor ?? total ?? pickAmount(findAmounts(pedaco), pedaco)?.valor;
+  if (!valor) return null;
+  // "vou pagar dia 10", dito antes do dia 10
+  if (vence && !(key === atual && vence < parseISO(today).d)) dia ??= diaDe(vence);
+  return [{ kind: "contaFixa", conta: capital(doOriginal(inteira, raw, limpo)).slice(0, 60), valor, dia, parcelas: null, anual: key, ...diz }, ...(resto ? lerMensagem(resto, today) : [])];
 }
 
 /**

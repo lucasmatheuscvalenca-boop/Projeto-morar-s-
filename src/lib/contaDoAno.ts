@@ -42,11 +42,13 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
   const hoje = monthKeyOf(today), nome = it.conta.slice(0, 60), mesDela = mesDe(it.anual);
   const ja = d.recurring.find((r) => r.anual && fold(r.conta).trim() === fold(nome).trim());
   // "já paguei 600", de 1.200, é uma parte; "já paguei 1.164" pode ser a conta com desconto ou só uma parte
-  let diz = it.pago == null || it.desteAno ? it.desteAno : it.pago > it.valor - 0.005 ? "paga" : it.pago < it.valor * 0.7 ? "parte" : "duvida";
+  // na dúvida se ela pagou, vale só o que já está anotado ou marcado
+  const duvida = it.desteAno === "duvida";
+  let diz = duvida ? undefined : it.pago == null || it.desteAno ? it.desteAno : it.pago > it.valor - 0.005 ? "paga" : it.pago < it.valor * 0.7 ? "parte" : "quase";
   // a vez de agora, mesmo com o dia dela já passado ("todo ano em janeiro dia 5", dito em 10/01). Em fevereiro, "já paguei
   // 600" ou "ainda não paguei a deste ano" fala da de janeiro, que acabou de vencer, e não da do ano que vem
   const passou = addMonths(it.anual, -12);
-  const venceu = passou < hoje && monthDiff(passou, hoje) < monthDiff(hoje, it.anual) && (diz === "parte" || diz === "duvida" || (diz === "paga" && it.pago != null && monthDiff(passou, hoje) === 1) || (diz === "aberta" && passou.slice(0, 4) === hoje.slice(0, 4)));
+  const venceu = passou < hoje && monthDiff(passou, hoje) < monthDiff(hoje, it.anual) && (diz === "parte" || diz === "quase" || (diz === "paga" && it.pago != null && monthDiff(passou, hoje) === 1) || ((diz === "aberta" || duvida) && passou.slice(0, 4) === hoje.slice(0, 4)));
   // o mês do ano mudou: é a mesma conta, corrigida. O que ela pagou nela no último ano vai junto, como gasto do dia em que pagou
   const outroMes = Boolean(ja && ja.inicio.slice(5, 7) !== it.anual.slice(5, 7));
   const pagouNela = ja && outroMes && diz !== "aberta" ? d.recurringPaid.filter((p) => p.recurringId === ja.id && p.pago && monthDiff(p.month, hoje) < 12) : [];
@@ -58,7 +60,7 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
     return { id: 0, month, conta: nome, tipo: "Fixa", dia: dia.slice(0, 7) === month ? parseISO(dia).d : null, valor: valorNoMes(ja!, p.month), pago: true, noCartao: false, origem, createdAt: em };
   });
   const marcada = Boolean(ja && d.recurringPaid.some((p) => p.recurringId === ja.id && p.month === vez && p.pago));
-  const paga = Boolean(ja && !outroMes && diz !== "aberta" && (marcada || (ja.inicio.slice(0, 7) > vez && it.pago == null && diz !== "fora" && diz !== "parte")));
+  const paga = Boolean(ja && !outroMes && diz !== "aberta" && (marcada || (ja.inicio.slice(0, 7) > vez && it.pago == null && !duvida && diz !== "fora" && diz !== "parte")));
   const procura = !paga && diz !== "fora" && (monthDiff(hoje, vez) <= 1 || it.pago != null || outroMes);
   const anotado = procura ? jaAnotado(d, it, vez, hoje, outroMes ? 3 : it.pago != null || venceu ? 2 : 0) : null;
   const iguais = it.pago == null ? anotado?.pagos.filter((b) => igual(b.valor, it.valor)) ?? [] : [];
@@ -86,7 +88,7 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
     return pergunta(`Você já tem *${money(soma)}* de ${nome} anotado ${como}. É a mesma conta?`, mesmo, outro,
       [{ titulo: "É o mesmo", texto: mesmo }, ...(soma < it.valor && !parcelas ? [{ titulo: "Foi uma parte", texto: `${dita}, já paguei uma parte` }] : []), { titulo: "É outro gasto", texto: outro }]);
   }
-  if (diz === "duvida" && !parcelas && !paga) {
+  if (diz === "quase" && !parcelas && !paga) {
     const inteira = `${dita}, já paguei a de ${mesDela} por ${paraReler(it.pago!)}`, parte = `${dita}, já paguei uma parte de ${paraReler(it.pago!)}`;
     return pergunta(`Os *${money(it.pago!)}* foram a conta inteira de ${mesDela}?`, inteira, parte, [{ titulo: "Foi a inteira", texto: inteira }, { titulo: "Foi uma parte", texto: parte }]);
   }
@@ -99,7 +101,7 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
   const fica = quitou && soma > 0 && !vira;
   // a de janeiro, dita em fevereiro: a conta de todo ano só começa no ano que vem, e o que falta deste entra nas contas de agora
   const solta = venceu && !quitou && !paga && !(ja && !outroMes && contaNoMes(ja, vez));
-  const comeca = fica ? addMonths(vez, 12) : solta ? it.anual : quitou || diz === "parte" || diz === "aberta" ? vez : it.anual;
+  const comeca = fica ? addMonths(vez, 12) : solta ? it.anual : quitou || diz === "parte" || diz === "aberta" || duvida ? vez : it.anual;
   // o que ela ia pagar neste mês, com o mesmo valor (ou com o que faltava), também é esta conta
   const eOque = (b: Bill) => (quitou ? igual(b.valor, r2(it.valor - soma)) : igual(b.valor, falta) || igual(b.valor, it.valor) || (solta && fold(b.conta) === fold(nome)));
   const previsto = paga ? undefined : anotado?.aPagar.find((b) => !b.noCartao && eOque(b));
@@ -158,7 +160,9 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
   }
   const meses = Math.max(1, monthDiff(hoje, it.anual)), ate = r2(it.valor / meses);
   const guardar = meses < 12 ? `Até ${mesDela} são ${meses} ${meses === 1 ? "mês" : "meses"}: separando *${money(ate)}* por mês, ela chega sem apertar. Depois, ${money(porMes)} por mês dá conta do ano seguinte.` : `Separando *${money(porMes)}* por mês, ela chega sem apertar.`;
-  const aberta = diz === "aberta" || diz === "parte" ? `${desta} está em aberto${solta ? `, nas contas de ${mesDe(hoje)}` : ""}${diz === "parte" ? `, inteira. Se já pagou uma parte, me diga quanto: *${dita}, já paguei ${paraReler(Math.round(it.valor / 2))}*` : ""}. ` : "";
+  // disse que pagou, mas não deu para saber quanto ou qual: fica em aberto, e pergunta
+  const pergunte = duvida || diz === "parte" || (diz === "paga" && monthDiff(hoje, vez) < monthDiff(passou, hoje));
+  const aberta = diz === "aberta" || pergunte ? `${desta} está em aberto${solta ? `, nas contas de ${mesDe(hoje)}` : ""}.${pergunte ? ` Se já pagou, me diga quanto: *${dita}, já paguei ${paraReler(Math.round(it.valor / 2))}*.` : ""} ` : "";
   return { line: `${texto}${juntei}\n${aberta}Entra só em ${mesDela}, em Contas fixas → Uma vez por ano, e eu aviso 60 dias antes. ${guardar}`, undo, month: aberta ? onde : it.anual, feito: texto };
 }
 
@@ -177,4 +181,15 @@ export function maisUmaParte(d: Doc, dito: string, valor: number, hoje: string):
   const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...x, valoresMes: { ...x.valoresMes } } }];
   x.valoresMes = { ...x.valoresMes, [prox]: resta };
   return { undo, line: `\nMais uma parte da conta *${x.conta}* de ${mesDe(prox)}: faltam *${money(resta)}*.` };
+}
+
+/**
+ * O cérebro não tem como dizer "todo ano": a conta virava de todo mês, e "não sei se já paguei" saía paga. O que é da conta do ano
+ * (ela e o pagamento) fica como o app leu, pela mesma conferência de sempre; o resto da mensagem é dele.
+ */
+export function comContaDoAno(dele: Intent[], doApp: Intent[]): Intent[] {
+  const anuais = doApp.filter((i): i is ContaAnual => i.kind === "contaFixa" && Boolean(i.anual));
+  const nome = (i: Intent) => (i.kind === "contaFixa" || i.kind === "contaAvulsa" ? i.conta : i.kind === "pagar" || i.kind === "gasto" || i.kind === "gastoPrevisto" ? i.descricao : "");
+  const dela = (i: Intent) => Boolean(nome(i)) && anuais.some((a) => mesma(a.conta, nome(i)) || (i.kind === "contaFixa" && !i.anual && i.parcelas == null && igual(i.valor, a.valor) && !doApp.some((x) => nome(x) && mesma(nome(x), i.conta))));
+  return anuais.length ? [...doApp.filter(dela), ...dele.filter((i) => !dela(i))] : dele;
 }
