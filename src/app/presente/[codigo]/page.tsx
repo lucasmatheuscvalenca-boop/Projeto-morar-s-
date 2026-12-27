@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Simbolo } from "@/components/Marca";
-import { acharCupom, cupomPassou, cupomVale, garantirLinksSemNome, vendaDe } from "@/lib/acesso";
-import { diaEData, todayISO } from "@/lib/dates";
+import { acharCupom, cupomPassou, cupomVale, ehDaBio, garantirDaBio, garantirLinksSemNome, vendaDe } from "@/lib/acesso";
+import { addMonths, diaEData, monthKeyOf, monthName, todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual, type Doc } from "@/lib/store";
 import { ContarAbertura } from "./ContarAbertura";
 import "../../site.css";
@@ -15,12 +15,29 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
   if ((await usuarioAtual()) !== BLOQUEADO) redirect("/");
   const { codigo } = await params;
   const docLido = await readDocDe(ADMIN).catch(() => ({} as Partial<Doc>));
-  const docAdmin = docLido.venda ? await garantirLinksSemNome(docLido).catch(() => docLido) : docLido;
+  const docTrocado = docLido.venda ? await garantirLinksSemNome(docLido).catch(() => docLido) : docLido;
+  // o link fixo da bio do Instagram nasce na primeira vez que alguém abre
+  const docAdmin = ehDaBio(codigo) ? await garantirDaBio(docTrocado).catch(() => docTrocado) : docTrocado;
   const venda = vendaDe(docAdmin);
   const cupom = cupomVale(venda, codigo, docAdmin.usuarios ?? []);
   // o do Instagram espera 7 dias: passou, a pessoa pede outro por lá mesmo
   const antigo = cupom ? undefined : acharCupom(venda.cupons, codigo);
   const venceu = Boolean(antigo && antigo.usos.length === 0 && cupomPassou(antigo, todayISO()));
+  // o link da bio enche todo mês e abre de novo no dia 1º
+  const daBio = cupom ? undefined : acharCupom(venda.cupons, codigo)?.bio;
+  const hoje = todayISO();
+  if (!cupom && daBio)
+    return (
+      <main className="site s-presente">
+        <div className="s-presente-dentro">
+          <p className="de">Presente do Instagram</p>
+          <h1>{daBio.pausado ? <>Esse presente está em{"\u00a0"}pausa</> : <>Os presentes deste mês{"\u00a0"}acabaram</>}</h1>
+          <p className="oque">{daBio.pausado ? <>Enquanto isso, veja como o Meu Banqueiro{"\u00a0"}funciona.</> : <>Dia 1º de {monthName(addMonths(monthKeyOf(hoje), 1)).toLowerCase()} tem mais. Enquanto isso, veja como o Meu Banqueiro{"\u00a0"}funciona.</>}</p>
+          <Link href="/conheca" className="s-btn branco">Ver como funciona</Link>
+          <Link href="/login" className="saber">Já tenho conta</Link>
+        </div>
+      </main>
+    );
   // link que acabou (usos, prazo) ou veio errado: explica em vez de cair no site sem aviso
   if (!cupom)
     return (
@@ -38,7 +55,7 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
     <main className="site s-presente">
       <div className="s-confete" aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map((i) => <i key={i} />)}</div>
       <div className="s-presente-dentro">
-        <p className="de">{cupom.insta ? "Um presente do" : "Um presente de"}</p>
+        <p className="de">{cupom.insta || cupom.bio ? "Um presente do" : "Um presente de"}</p>
         <h1>{cupom.nome}</h1>
         <div className="s-mimo">
           <Simbolo tamanho={60} />
@@ -54,7 +71,7 @@ export default async function Presente({ params }: { params: Promise<{ codigo: s
             </>
           )}
         </div>
-        <p className="oque">Seu dinheiro do mês, organizado pelo seu{"\u00a0"}WhatsApp.{cupom.insta && <> Abra até {diaEData(cupom.insta.ate).replace(" ", "\u00a0")}, sem{"\u00a0"}cartão.</>}</p>
+        <p className="oque">Seu dinheiro do mês, organizado pelo seu{"\u00a0"}WhatsApp.{cupom.insta && <> Abra até {diaEData(cupom.insta.ate).replace(" ", "\u00a0")}, sem{"\u00a0"}cartão.</>}{cupom.bio && <> Sem{"\u00a0"}cartão.</>}</p>
         <Link href={`/comecar?cupom=${cupom.codigo}`} className="s-btn branco">Abrir meu presente</Link>
         <Link href="/conheca" className="saber">Ver como funciona</Link>
         <ContarAbertura codigo={cupom.codigo} />

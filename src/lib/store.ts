@@ -196,6 +196,8 @@ export interface Cupom {
   semLimite?: true;
   /** Presente do Instagram (`de` é "instagram"): um por perfil, vale para uma pessoa só e até o dia `ate`. `quem` é o número do perfil na Meta. */
   insta?: { quem: string; arroba?: string; ate: string };
+  /** O link fixo da bio do Instagram (`de` é "instagram"): 30 dias para cada pessoa, com teto por mês. */
+  bio?: { pausado?: true };
 }
 
 /** Só no documento do administrador: como as pessoas novas entram e quanto custa. */

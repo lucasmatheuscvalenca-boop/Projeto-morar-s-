@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { Folha } from "@/components/Folha";
 import { TopBar } from "@/components/TopBar";
-import { deQuemVeio, DO_INSTAGRAM, garantirLinksSemNome, presentesDoMes, usoDoCupom, vendaDe } from "@/lib/acesso";
+import { dadosNoInstagram, deQuemVeio, DO_INSTAGRAM, garantirLinksSemNome, usoDoCupom, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ESTADO_DE_UMA, fraseDoCaminho, fraseSemCupom, quemTrouxeQuem, rotuloDoEstado, type Caminho, type Estado, type QuemTrouxe } from "@/lib/quemTrouxe";
 import { ADMIN, readDocDe, usuarioAtual } from "@/lib/store";
@@ -44,7 +44,7 @@ export default async function QuemTrouxePagina() {
     await Promise.all(trazidas.map(async (u) => [u.id, (await readDocDe(u.id).catch(() => null))?.atividade?.ultima] as const)),
   );
   const p = quemTrouxeQuem(usuarios, cupons, ultimas, hoje);
-  const noMes = presentesDoMes(cupons, hoje).length;
+  const noMes = dadosNoInstagram(cupons, hoje);
   const sub = (q: QuemTrouxe) => {
     if (q.id === DO_INSTAGRAM) return `${noMes} ${noMes === 1 ? "presente dado" : "presentes dados"} neste mês`;
     const partes = [
