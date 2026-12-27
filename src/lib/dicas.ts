@@ -93,7 +93,7 @@ const DICAS: Dica[] = [
   },
   {
     id: "cobrar",
-    quando: (m) => m.intents.some((i) => i.kind === "emprestimo"),
+    quando: (m) => m.intents.some((i) => i.kind === "emprestimo" && i.valor > 0),
     texto: (m) => {
       const e = m.intents.find((i): i is Extract<Intent, { kind: "emprestimo" }> => i.kind === "emprestimo")!;
       return `quando quiser cobrar, mande *cobra ${e.pessoa}* e eu preparo a mensagem com o Pix no valor certo.`;

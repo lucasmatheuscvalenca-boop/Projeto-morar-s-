@@ -11,7 +11,7 @@ import { registrarErro } from "./erros";
 import { money } from "./money";
 import { pushAll } from "./push";
 import { semSegredos } from "./segredos";
-import { ADMIN, comUsuario, mutate, mutateDe, readDocDe, type Acesso, type Doc, type Pedido } from "./store";
+import { ADMIN, comUsuario, mutate, mutateDe, readDocDe, type Acesso, type Doc, type Pedido, type Usuario } from "./store";
 import { situacao } from "./acesso";
 
 export type Motivo = Pedido["motivo"];
@@ -85,6 +85,8 @@ export async function abrirPedido(uid: string, motivo: Motivo, texto: string, as
 }
 
 const RESPOSTA = `A resposta chega no app em até 1 dia útil: ${NO_SUPORTE}.`;
+/** Quem está com o acesso parado não abre o menu do app: a resposta vai com o endereço. */
+const respostaPara = (u: Pick<Usuario, "acesso"> | undefined, hoje: string) => (u && situacao(u, hoje) !== "liberado" ? `A resposta chega em até 1 dia útil, em ${urlDoApp()}/suporte` : RESPOSTA);
 
 /** "Você continua usando até…", ou o dia em que o período acabou (na tolerância). */
 function ateQuando(a: Acesso, hoje: string): string {
@@ -114,7 +116,7 @@ function comDevolucao(linhas: string[], pagoEm: string | undefined, hoje: string
  */
 export async function pedirPelaConversa(uid: string, tipo: PedidoDoApp["tipo"], escreveu: string, hoje = todayISO()): Promise<RespostaDoPedido> {
   const admin = await readDocDe(ADMIN);
-  const a = uid === ADMIN ? undefined : admin.usuarios?.find((u) => u.id === uid)?.acesso;
+  const eu = uid === ADMIN ? undefined : admin.usuarios?.find((u) => u.id === uid), a = eu?.acesso, resposta = respostaPara(eu, hoje);
   const pedir = async (motivo: Motivo, texto: string, titulo: string) => {
     const r = await abrirPedido(uid, motivo, `${texto} Escrevi na conversa: ${semSegredos(escreveu)}`);
     if (r.erro || !r.id) return { texto: `${r.erro ?? "Não consegui mandar o seu pedido agora."} Você também pode escrever no app: ${NO_SUPORTE}.` };
@@ -125,7 +127,7 @@ export async function pedirPelaConversa(uid: string, tipo: PedidoDoApp["tipo"], 
     if (uid === ADMIN) return { texto: "A sua conta é a que cuida do app, então ela não sai por aqui." };
     const naoFoi = await pedir("outro", "Quero apagar a minha conta e os meus dados.", "Quer apagar a conta e os dados");
     return naoFoi ?? {
-      texto: `Recebi o seu pedido para apagar a sua conta do Meu Banqueiro, com tudo o que está anotado nela. Quem apaga é uma pessoa.\n${RESPOSTA}\n${a?.assinatura ? "Se é só para parar de pagar, toque embaixo: a conta e os dados ficam." : "Se era uma conta do mês, me diga o nome: *apaga a conta academia*, por exemplo."}`,
+      texto: `Recebi o seu pedido para apagar a sua conta do Meu Banqueiro, com tudo o que está anotado nela. Quem apaga é uma pessoa.\n${resposta}\n${a?.assinatura ? "Se é só para parar de pagar, toque embaixo: a conta e os dados ficam." : "Se era uma conta do mês, me diga o nome: *apaga a conta academia*, por exemplo."}`,
       ...(a?.assinatura ? { botoes: [COMO_CANCELAR.botoes[0]] } : {}),
     };
   }
@@ -147,7 +149,7 @@ export async function pedirPelaConversa(uid: string, tipo: PedidoDoApp["tipo"], 
     dentroDoPrazo(pagoEm, hoje)
       ? `Quem paga pela internet pode desistir em até ${DIAS_PARA_DESISTIR} dias, e o seu prazo vai até ${prazo}: o dinheiro volta, sem multa, pela mesma forma de pagamento. O app fica aberto até a devolução ser feita.`
       : `Os ${DIAS_PARA_DESISTIR} dias em que o dinheiro volta acabaram em ${prazo}, então quem cuida do app vai olhar o seu caso. ${a.ate && a.ate >= hoje ? ateQuando(a, hoje).replace("Você continua", "Para só cancelar, não tem multa: você continua") : ""}`.trim(),
-    a.assinatura ? "A sua assinatura ainda renova sozinha. Para cancelar agora, toque embaixo." : "", RESPOSTA,
+    a.assinatura ? "A sua assinatura ainda renova sozinha. Para cancelar agora, toque embaixo." : "", resposta,
   ].filter(Boolean).join("\n"), ...(a.assinatura ? { botoes: [COMO_CANCELAR.botoes[0]] } : {}) };
 }
 

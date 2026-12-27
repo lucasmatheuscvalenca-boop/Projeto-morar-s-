@@ -611,7 +611,7 @@ describe("sem o cérebro, os jeitos de pedir", () => {
 
 test("“a loja vai me devolver 50” nunca abre pedido de devolução do Meu Banqueiro, nem quando o cérebro escolhe a frase", async () => {
   const { FRASE_DEVOLVER, pediuMesmo } = await import("../src/lib/cancelarApp");
-  const deOutro = ["a loja vai me devolver 50", "a loja ficou de devolver meu dinheiro", "vou devolver 50 pro João", "me devolveram 50", "vão me reembolsar a viagem", "caiu o estorno da loja"];
+  const deOutro = ["a loja vai me devolver 50", "a loja ficou de devolver meu dinheiro", "vou devolver 50 pro João", "me devolveram 50", "vão me reembolsar a viagem", "caiu o estorno da loja", "quero meu dinheiro de volta que eu emprestei"];
   for (const ligado of [true, false]) {
     if (ligado) process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
     try {

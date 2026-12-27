@@ -1,6 +1,6 @@
 // Os avisos do Asaas: quando um pagamento cai, quem cuida do app recebe um aviso. O primeiro pagamento espera a conferência; a renovação soma sozinha.
 import { NextResponse, type NextRequest } from "next/server";
-import { anotarAssinatura, assinaturaEncerrada, devolucaoDaAssinatura, avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento, donoDaAssinatura, pagamentoDaAssinatura } from "@/lib/asaas";
+import { anotarAssinatura, anotarRecusa, assinaturaEncerrada, devolucaoDaAssinatura, avisoEhDoAsaas, cobrancaConhecida, confirmarPagamento, desfazerPagamento, donoDaAssinatura, pagamentoDaAssinatura } from "@/lib/asaas";
 import { anotarContestacao } from "@/lib/suporte";
 import { registrarErro } from "@/lib/erros";
 import { avisarDono } from "@/lib/avisarDono";
@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
           await comUsuario(dono.uid, () => pushAll({ title: "O Pix deste mês está em aberto", body: "Pague o Pix do seu plano pelo app para não ficar sem anotar.", url: "/assinar", tag: "assinatura" })).catch(() => {});
         }
       } else if (dono?.nome) {
+        await anotarRecusa(sub, curto(corpo?.payment?.id));
         await avisar("Cartão não passou na renovação", `A cobrança do mensal de ${dono.nome.split(" ")[0]} não passou no cartão. O Asaas tenta de novo; se não passar, o acesso fecha depois da tolerância.`, "assinatura");
         await comUsuario(dono.uid, () => pushAll({ title: "O cartão não passou na renovação", body: "Não conseguimos cobrar o seu plano no cartão. Confira o cartão ou renove pelo app para não ficar sem anotar.", url: "/assinar", tag: "assinatura" })).catch(() => {});
       }

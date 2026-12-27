@@ -191,7 +191,8 @@ export function avisosQueCabem(data: string, hora: string | null | undefined, ho
 export function contasDoPeriodo(contas: (ContaNaAgenda & { data: string })[], de: string, ate: string, today: string): string {
   const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
   const rot = de === ate ? (de === today ? "hoje" : de === addDays(today, 1) ? "amanhã" : `dia ${dm(de)}`) : `de ${dm(de)} a ${dm(ate)}`;
-  const itens = contas.filter((x) => x.data >= de && x.data <= ate), depois = de === ate ? undefined : contas.find((x) => x.data > ate);
+  // o gasto previsto no cartão não vence: está dentro da fatura, e contaria duas vezes no total
+  const vencem = contas.filter((x) => !x.noCartao), itens = vencem.filter((x) => x.data >= de && x.data <= ate), depois = de === ate ? undefined : vencem.find((x) => x.data > ate);
   if (!itens.length) return `Nenhuma conta em aberto vence ${rot}.${depois ? ` Depois disso: ${linhaDaConta(depois, today)}.` : ""}`;
   const total = r2(itens.reduce((a, x) => a + x.valor, 0));
   const linhas = itens.map((x) => `${de !== ate ? `${dm(x.data)} · ` : ""}${x.nome}: ${money(x.valor)}`);

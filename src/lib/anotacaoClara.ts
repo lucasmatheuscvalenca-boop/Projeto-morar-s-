@@ -108,7 +108,8 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   // "gastei 22 na padaria e minha irmã gastou 30": o dela não é daqui
   if (/\b(?:minha|meu|a|o) [a-z]{2,15} (?:tambem )?(?:gastou|pagou|comprou|torrou)\b/.test(f)) return false;
   // todo valor que ela disse tem de estar em algum lançamento: "almoço 28 janta 35" não pode virar só um deles
-  const ditos = valoresDaFrase(texto), guardados = anota.map(valorDe).filter((v): v is number => v != null);
+  // (o empréstimo com o nome de quem deve também guarda o valor dele: "recebi 50 da Ana e emprestei 30 pro Bruno")
+  const ditos = valoresDaFrase(texto), guardados = [...anota, ...itens.filter((i) => i.kind === "emprestimo" && i.pessoa && i.valor > 0)].map(valorDe).filter((v): v is number => v != null);
   const vezes = [...f.matchAll(/\b(\d{1,2}) ?(?:x|vezes|parcelas)\b/g)].map((m) => Number(m[1]));
   const igual = (a: number, b: number) => Math.abs(a - b) < 0.006;
   // "87 e 50" na farmácia é 87,50

@@ -124,8 +124,8 @@ test("7. \"recebi 2800\", com o salário de 2.800 a receber: é ele, e não mais
   const pend = (d: any) => { d.incomes[0].status = "Pendente"; d.incomes[0].dia = 20; };
   for (const [t, s] of [["recebi 2800", null], ["caiu 2.800 hoje", null], ["entrou 2800 na conta", null], ["recebi 2800", { acoes: [acao({ tipo: "recebimento", valor: 2800 })] }]] as [string, Saida | null][])
     await comPessoa(async ({ ler }) => { await comClaude([s ?? { status: 500 }], () => real(t, { today: "2026-12-20" })); assert.deepEqual(ganhos(await ler()), ["Salário 2800 Recebido"], t); }, pend);
-  // com o nome de quem pagou, é outro dinheiro
-  await comPessoa(async ({ ler }) => { await comClaude([{ status: 500 }], () => real("recebi 2800 da Ana", { today: "2026-12-20" })); assert.equal(ganhos(await ler()).length, 2); }, pend);
+  // outro valor, ou com nome: é outro dinheiro
+  for (const t of ["recebi 300", "recebi 2800 da Ana"]) await comPessoa(async ({ ler }) => { await comClaude([{ status: 500 }], () => real(t, { today: "2026-12-20" })); assert.equal(ganhos(await ler()).length, 2, t); }, pend);
   // e diz, em uma linha, que foi o salário e como desfazer; o "desfazer" volta tudo
   await comPessoa(async ({ ler }) => {
     const r = limpo(await comClaude([{ status: 500 }], () => real("recebi 2800", { today: "2026-12-20" })));
@@ -135,16 +135,16 @@ test("7. \"recebi 2800\", com o salário de 2.800 a receber: é ele, e não mais
   }, pend);
 });
 
-test("8. sem dizer de quem, perto do dia do salário: outro valor, dia longe ou duas fontes iguais viram pergunta, e nada é somado calado", async () => {
+test("8. sem dizer de quem, perto do dia do salário: valor parecido, dia longe ou duas fontes iguais viram pergunta; 50 não se confunde com 2.800", async () => {
   const salario = (dia: number, status = "Pendente") => (d: any) => { d.incomes[0].status = status; d.incomes[0].dia = dia; };
   const aluguel = (d: any) => { salario(20)(d); d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Aluguel da casa", ordem: 2, dia: 22 }); };
   const dia20 = { today: "2026-12-20" };
   // [o que ela tem, o que manda, o que responde depois, como fica]
   for (const [ini, t, depois, certo] of [
-    [salario(20), "recebi 300", "do salário", ["Salário 2800 Parcial"]],
-    [salario(20), "recebi 300", "salário", ["Salário 2800 Parcial"]],
-    [salario(20), "recebi 300", "é outro dinheiro", ["Recebimento 300 Recebido", "Salário 2800 Pendente"]],
-    [salario(20), "recebi 300", "da Ana", ["Ana 300 Recebido", "Salário 2800 Pendente"]],
+    [salario(20), "recebi 2500", "do salário", ["Salário 2800 Parcial"]],
+    [salario(20), "recebi 1400", "salário", ["Salário 2800 Parcial"]],
+    [salario(20), "recebi 4200", "é outro dinheiro", ["Recebimento 4200 Recebido", "Salário 2800 Pendente"]],
+    [salario(20), "recebi 2500", "da Ana", ["Ana 2500 Recebido", "Salário 2800 Pendente"]],
     [salario(5), "recebi 2800", "o salário", ["Salário 2800 Recebido"]],
     [aluguel, "recebi 2800", "aluguel", ["Aluguel da casa 2800 Recebido", "Salário 2800 Pendente"]],
   ] as [(d: any) => void, string, string, string[]][]) for (const s of [{ status: 500 }, { acoes: [acao({ tipo: "recebimento", valor: Number(t.replace(/\D/g, "")) })], resposta: "Que bom!" }] as Saida[]) await comPessoa(async ({ ler }) => {
@@ -157,16 +157,64 @@ test("8. sem dizer de quem, perto do dia do salário: outro valor, dia longe ou 
   }, ini);
   // os botões da pergunta fazem o mesmo
   await comPessoa(async ({ ler }) => {
-    const r = await comClaude([{ status: 500 }], () => real("recebi 300", dia20));
+    const r = await comClaude([{ status: 500 }], () => real("recebi 2500", dia20));
     assert.deepEqual(r.botoes!.map((b: any) => b.titulo), ["Salário", "Outro dinheiro"]);
     await comClaude([{ status: 500 }], () => real(r.botoes![1].texto, dia20));
-    assert.deepEqual(ganhos(await ler()), ["Recebimento 300 Recebido", "Salário 2800 Pendente"]);
+    assert.deepEqual(ganhos(await ler()), ["Recebimento 2500 Recebido", "Salário 2800 Pendente"]);
   }, salario(20));
-  // longe do dia do salário, ou com ele já recebido, "recebi 300" entra na hora, como sempre
-  for (const ini of [salario(5), salario(20, "Recebido")]) await comPessoa(async ({ ler }) => { await comClaude([{ status: 500 }], () => real("recebi 300", dia20)); assert.equal(ganhos(await ler()).length, 2); }, ini);
+  // menos da metade ou mais de uma vez e meia do salário, longe do dia dele, ou com ele já recebido: entra na hora, com o desfazer
+  for (const [ini, t] of [[salario(20), "recebi 50"], [salario(20), "recebi 1399"], [salario(20), "recebi 4201"], [salario(5), "recebi 2500"], [salario(20, "Recebido"), "recebi 2500"]] as [(d: any) => void, string][])
+    for (const s of [{ status: 500 }, { acoes: [acao({ tipo: "recebimento", valor: Number(t.replace(/\D/g, "")) })] }] as Saida[]) await comPessoa(async ({ ler }) => {
+      const r = limpo(await comClaude([s], () => real(t, dia20)));
+      assert.match(r, /Novo ganho[\s\S]*desfazer/, t);
+      assert.equal(ganhos(await ler()).length, 2, t);
+    }, ini);
   // na virada, o salário do dia 30 que caiu no dia 2 é o de dezembro
   await comPessoa(async ({ ler }) => {
     await comClaude([{ status: 500 }], () => real("recebi 2800", { today: "2027-01-02" }));
     assert.deepEqual((await ler()).incomes.filter((i: any) => !i.auto).map((i: any) => `${i.month} ${i.descricao} ${i.status}`).sort(), ["2026-12 Salário Recebido", "2027-01 Salário Pendente"]);
   }, (d) => { salario(30)(d); d.months.push({ key: "2027-01", guardado: null }); d.incomes.push({ ...d.incomes[0], id: 2, month: "2027-01" }); });
+});
+
+test("9. a segunda senha também não sai do app, nem vira gasto; e o valor que vem perto dela continua valor", async () => {
+  const { semSegredos, semSenha } = await import("../src/lib/segredos");
+  for (const t of ["mercado 50 senha antiga 4821 nova 5932", "mercado 50, senha antiga 4821, a nova é 5932", "mercado 50, troquei a senha 4821 por 5932", "mercado 50, a senha era 4821, agora é 5932", "mercado 50 senha do app 4821 e do banco 5932", "mercado 50, mudei a senha para 5932 de 4821", "mercado 50, mudei de 4821 para 5932 a senha do banco", "mercado 50, troquei 4821 por 5932 na senha", "mercado 50, senha 4821 e 5932", "mercado 50 senha antiga pato4821 nova gato5932"]) {
+    assert.doesNotMatch(semSegredos(t), /4821|5932/, t);
+    assert.match(semSegredos(t), /mercado 50/, t);
+    assert.doesNotMatch(semSenha(t), /4821|5932/, t);
+    // com o cérebro: o pedido que sai não leva nenhuma das duas; sem ele: só o mercado entra
+    for (const s of [{ acoes: [g(50, "Mercado")] }, { status: 500 }] as Saida[]) await comPessoa(async ({ ler }) => {
+      await comClaude([s], async (pedidos) => { await real(t); assert.doesNotMatch(JSON.stringify(pedidos), /4821|5932/, t); });
+      assert.deepEqual(gastos(await ler()), ["Mercado 50"], t);
+    });
+  }
+  for (const [t, fica] of [["senha antiga 4821, nova geladeira 900", "900"], ["senha 4821 e 1200 de luz", "1200"], ["senha 4821 e do mercado 1500", "1500"], ["senha 4821 e 150 no mercado", "150"], ["mudei a senha de 4821 para 5932 e 1200 de aluguel", "1200"], ["mudei a senha para 5932 de 4821 e gastei 300", "300"], ["mudei a conta de 300 para 400 e a senha do app", "300 para 400"], ["comprei tv nova 1500 e a senha é 4821", "1500"]]) { assert.match(semSegredos(t), new RegExp(fica), t); assert.match(semSenha(t), new RegExp(fica), t); }
+});
+
+test("10. \"recebi 50 da Ana e emprestei pro Bruno\": o ganho entra, e o valor do empréstimo é perguntado", async () => {
+  const rec = acao({ tipo: "recebimento", valor: 50, descricao: "Ana" });
+  for (const s of [{ status: 500 }, { acoes: [rec], comando: "emprestei 50 para o Bruno" }] as Saida[]) await comPessoa(async ({ ler }) => {
+    const r = limpo(await comClaude([s], () => real("recebi 50 da Ana e emprestei pro Bruno")));
+    assert.match(r, /Quanto você emprestou para \*Bruno\*/);
+    let d = await ler();
+    assert.deepEqual(ganhos(d), ["Ana 50 Recebido", "Salário 2800 Recebido"], r);
+    assert.deepEqual(d.emprestimos ?? [], []);
+    await comClaude([{ status: 500 }], () => real("30"));
+    d = await ler();
+    assert.deepEqual([d.emprestimos.map((e: any) => [e.pessoa, e.valor]), ganhos(d).length, gastos(d)], [[["Bruno", 30]], 2, []]);
+  });
+  // com o valor dito, é ele; e o que é uma coisa só entra uma vez
+  await uma("recebi 50 da Ana e emprestei os 50 pro Bruno", { acoes: [rec], comando: "emprestei 50 para o Bruno" }, (d) => { assert.equal(ganhos(d).length, 2); assert.equal(d.emprestimos[0].valor, 50); });
+  // os dois valores e os dois nomes foram ditos: sem o cérebro, os dois entram também
+  for (const t of ["recebi 50 da Ana e emprestei 30 pro Bruno", "emprestei 30 pro Bruno e recebi 50 da Ana", "recebi 50 da Ana, emprestei pro Bruno 30", "recebi 50 da Ana e emprestei uns 30 pro Bruno"]) await uma(t, null, (d, r) => {
+    assert.deepEqual([ganhos(d), d.emprestimos?.map((e: any) => [e.pessoa, e.valor]), gastos(d)], [["Ana 50 Recebido", "Salário 2800 Recebido"], [["Bruno", 30]], []], `${t}: ${r}`);
+  });
+  await uma("recebi 50 da Ana, emprestei 30 pro Bruno e gastei 20 no uber", null, (d) => assert.deepEqual([ganhos(d).length, d.emprestimos?.length, gastos(d)], [2, 1, ["Uber 20"]]));
+  await uma("emprestei 50 pro Bruno e gastei 20 no uber", null, (d) => { assert.deepEqual(d.emprestimos.map((e: any) => [e.pessoa, e.valor]), [["Bruno", 50]]); assert.deepEqual(gastos(d), ["Uber 20"]); });
+  await uma("recebi 50 do Bruno, que me devia", { acoes: [acao({ tipo: "recebimento", valor: 50, descricao: "Bruno" })], comando: "o Bruno me devolveu 50" }, (d) => { assert.equal(ganhos(d).length, 1); assert.equal(d.emprestimos[0].devolvido, 50); }, deve);
+  await uma("o Bruno me devolveu 50, já foi embora no mercado", { acoes: [g(50, "Mercado")], comando: "o Bruno me devolveu 50" }, (d) => { assert.deepEqual(gastos(d), ["Mercado 50"]); assert.equal(d.emprestimos[0].devolvido, 50); }, deve);
+});
+
+test("11. o \"recebi\" que é parte do pedido não vira ganho", async () => {
+  for (const t of ["transfere 100 pra quem recebi 100 ontem", "faz um pix de 100 pra pessoa de quem eu recebi 100"]) await uma(t, null, (d, r) => { assert.deepEqual(ganhos(d), ["Salário 2800 Recebido"], t); assert.match(r, /não faço/); });
 });

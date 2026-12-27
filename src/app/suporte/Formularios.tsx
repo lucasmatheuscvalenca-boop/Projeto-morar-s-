@@ -22,8 +22,8 @@ const PRAZO = "A resposta chega aqui e por aviso no celular, em até 1 dia útil
  * Suporte: o assunto de um lado (cobrança, com o último pagamento à vista, e uso do app) e, do outro,
  * o campo de escrever ou a conversa do pedido. No celular é uma pilha: o campo abre logo abaixo do grupo escolhido.
  */
-export function SuporteTela({ motivos, pagamento, abertos, fechados, passeio }: { motivos: Assunto[]; pagamento: Pagamento; abertos: PedidoTela[]; fechados: PedidoTela[]; /** só quem já usa o app tem o passo a passo */ passeio: boolean }) {
-  const [sel, setSel] = useState<Sel>(null);
+export function SuporteTela({ motivos, pagamento, abertos, fechados, passeio, apagar }: { /** veio do "apagar seus dados": o campo já abre escrito, falta enviar */ apagar?: boolean; motivos: Assunto[]; pagamento: Pagamento; abertos: PedidoTela[]; fechados: PedidoTela[]; /** só quem já usa o app tem o passo a passo */ passeio: boolean }) {
+  const [sel, setSel] = useState<Sel>(apagar ? { t: "motivo", id: "outro" } : null);
   const [verEncerrados, setVerEncerrados] = useState(false);
   const cobranca = motivos.filter((m) => DINHEIRO.includes(m.id));
   const uso = motivos.filter((m) => !DINHEIRO.includes(m.id));
@@ -124,7 +124,7 @@ export function SuporteTela({ motivos, pagamento, abertos, fechados, passeio }: 
         {motivoAtual && (
           <section className={`qd-grupo sp-painel ${dinheiro ? "sp-o3" : "sp-o5"}`}>
             <h2 className="qd-tit">Escrever</h2>
-            <Novo key={motivoAtual.id} motivo={motivoAtual} pagamento={dinheiro ? pagamento : null} exemplo={dinheiro ? "Ex.: fui cobrado duas vezes este mês" : "Escreva aqui"} aoEnviar={() => setSel({ t: "enviado", motivo: motivoAtual.id })} />
+            <Novo key={motivoAtual.id} motivo={motivoAtual} pagamento={dinheiro ? pagamento : null} exemplo={dinheiro ? "Ex.: fui cobrado duas vezes este mês" : "Escreva aqui"} escrito={apagar && motivoAtual.id === "outro" ? "Quero apagar a minha conta e os meus dados." : undefined} aoEnviar={() => setSel({ t: "enviado", motivo: motivoAtual.id })} />
           </section>
         )}
         {sel?.t === "enviado" && !enviado && (
@@ -166,7 +166,7 @@ function Conversa({ p }: { p: PedidoTela }) {
 }
 
 /** O assunto já está escolhido: é só contar o que houve. */
-function Novo({ motivo, pagamento, exemplo, aoEnviar }: { motivo: Assunto; pagamento: Pagamento; exemplo: string; aoEnviar: () => void }) {
+function Novo({ motivo, pagamento, exemplo, escrito, aoEnviar }: { escrito?: string; motivo: Assunto; pagamento: Pagamento; exemplo: string; aoEnviar: () => void }) {
   const [state, action, pending] = useActionState(abrirPedidoAction, undefined);
   const campo = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { campo.current?.focus(); }, []);
@@ -186,7 +186,7 @@ function Novo({ motivo, pagamento, exemplo, aoEnviar }: { motivo: Assunto; pagam
       )}
       <label className="field sp-cresce">
         <span>Conte o que aconteceu</span>
-        <textarea ref={campo} className="input" name="texto" rows={4} maxLength={1000} required placeholder={exemplo} />
+        <textarea ref={campo} className="input" name="texto" rows={4} maxLength={1000} required placeholder={exemplo} defaultValue={escrito} />
       </label>
       {state?.erro && <div className="notice">{state.erro}</div>}
       <div className="sp-pe">

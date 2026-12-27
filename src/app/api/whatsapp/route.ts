@@ -7,12 +7,13 @@ import { ArquivoGrande, baixarMidia, extractMessages, extractStatuses, markRead,
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { avisarDono } from "@/lib/avisarDono";
-import { avisarAnotado, avisarPrazoSeFaltar, mandarPergunta, mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
+import { avisarAnotado, avisarPrazoSeFaltar, mandarComBotoes, mandarPergunta, mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
 import { registrarErro } from "@/lib/erros";
 import { ligarZapPorCodigo, situacao } from "@/lib/acesso";
+import { lerPedidoDoApp } from "@/lib/cancelarApp";
 import { naVez } from "@/lib/fila";
 
 export const runtime = "nodejs";
@@ -287,7 +288,19 @@ async function postWa(req: NextRequest) {
     const avisar = new Map<string, string>();
     for (const x of parados) {
       const u = fechados.find((f) => sameNumber(f.whatsapp!, x.m.from));
-      if (u) avisar.set(u.id, x.m.from);
+      // sair, ter o dinheiro de volta e apagar os dados valem também com o acesso parado (Termos e Privacidade)
+      const pede = u && x.m.text ? lerPedidoDoApp(x.m.text) : null;
+      if (u && pede)
+        after(async () => {
+          try {
+            const { pedirPelaConversa } = await import("@/lib/suporte");
+            if (pede.tipo === "cancelar" && u.acesso?.assinatura) await sendText(cfg, x.m.from, `Para cancelar a sua assinatura, abra ${urlDoApp()}/assinar e toque em *Cancelar a renovação automática*. Não tem multa.`);
+            else await mandarComBotoes(cfg, x.m.from, await pedirPelaConversa(u.id, pede.tipo, x.m.text!, hoje));
+          } catch (e) {
+            await registrarErro("whatsapp: pedido de quem está com o acesso parado", e);
+          }
+        });
+      else if (u) avisar.set(u.id, x.m.from);
     }
     if (avisar.size)
       after(async () => {

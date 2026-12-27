@@ -183,7 +183,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
       <div className="faixa">
         <TopBar titulo="Agenda" voltar="/" />
         <section className="ag-resumo" aria-label={`Resumo de ${nomeMes}`}>
-          <div><small>A pagar</small><b className="num"><Valor texto={money(soma(doMes))} /></b></div>
+          <div><small>A pagar</small><b className="num"><Valor texto={money(soma(doMes.filter((i) => !i.noCartao)))} /></b></div>
           <div><small>A receber</small><b className="num"><Valor texto={money(soma(receber))} /></b></div>
           <div><small>Marcados</small><b>{agenda.length} no mês</b></div>
         </section>

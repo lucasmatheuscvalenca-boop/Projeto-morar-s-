@@ -67,6 +67,10 @@ const TROCAS: [RegExp, string | ((achado: string, texto: string) => string)][] =
 ];
 /** Entre uma senha e a segunda: "antiga 4821 nova 5932", "4821 e a nova é 5932", "4821 por 5932", "4821, agora é 5932", "e do banco 5932". */
 const A_OUTRA = String.raw`\(senha escondida\)(?:[,;.]?\s*(?:e |mas |agora |depois )*(?:(?:a|o|pra|para|por) )*(?:nova|novo|antiga|outra|atual|velha|anterior|agora)(?: senha)?,?\s*(?:(?:é|eh|:|=|virou|ficou)\s*)?|\s+(?:para|pra|por|ou)(?: a)?\s+|,?\s+e (?:a )?d[aeo] (?:meu |minha )?(?:banco|cart[aã]o|app|celular|e-?mail|wi-?fi|gov(?:\.br)?|nubank|ita[uú]|inter|caixa|bradesco|santander|picpay)\s*(?:(?:é|eh|:|=)\s*)?)`;
+/** As palavras de quem conta que trocou de senha: entre duas delas, um número solto é a outra senha, e não um valor. */
+const DA_TROCA = String.raw`(?:d[aeo]|para|pra|pro|por|pel[ao]|ou|e|a|o|as|no lugar d[aeo]|em vez d[aeo]|nov[ao]|antig[ao]|velh[ao]|atual|outr[ao]|anterior|primeira|segunda|agora|antes|depois|hoje|ontem|era|é|eh|foi|virou|ficou|passou|mudou|mudei|troquei|trocada|usava|que|eu|minha|meu|senhas?|banco|cart[aã]o|app|celular|e-?mail|wi-?fi|gov(?:\.br)?|nubank|ita[uú]|inter|caixa|bradesco|santander|picpay)(?![\wà-ú])`;
+/** Depois do número vem o que ele pagou ("1200 de luz", "50 no mercado", "30 reais"): é valor. */
+const PAGOU_ALGO = String.raw`(?! *(?:reais|real|contos?|pilas?|mil|x|vezes)(?![\wà-ú])| +(?:d[aeo]s?|n[ao]s?|pr[aoe]s?|para|com|em|foi|é|eh) +(?!\d|${DA_TROCA}))`;
 /** O que vem depois do nome: "a senha do banco é Abacate#77", "senha 4821", "meu rg é 12.345.678-9", "pix: 11 90000-0000". */
 const DA_SENHA: [RegExp, string][] = [
   // "4 8 2 1", "4, 8, 2, 1" e "quatro oito dois um": a senha dita número por número. De dois em dois ("48 21"), só depois do "é"
@@ -82,6 +86,9 @@ const DA_SENHA: [RegExp, string][] = [
   [/(?<![\wà-ú])((?:login|usu[aá]rio|user)\s[^\n]{1,40}?\ssenha\s+)(?!\()([^\s,;]{4,})/gi, "(senha escondida)"],
   [new RegExp(String.raw`(?<![\wà-ú])(c[oó]digo d[aeo] [a-zà-ú]{2,14}\s*(?::|=)\s*)(\d{4,8})${FIM}${NAO_E_VALOR}`, "gi"), "(código escondido)"],
   // "senha antiga 4821 nova 5932": a segunda também é senha
+  // na dúvida, some: "mudei a senha para 5932 de 4821", "senha 4821 trocada por 5932", "mudei de 4821 para 5932 a senha do banco"
+  [new RegExp(String.raw`()(?=\d{3})(?<=\(senha escondida\)(?: +(?:${DA_TROCA}|\d{3,8}))* +)\d{3,8}${FIM}${PAGOU_ALGO}`, "gi"), "(senha escondida)"],
+  [new RegExp(String.raw`()(?=\d{3})(?<=(?<![\wà-ú])(?:troquei|mudei|alterei|atualizei)(?: +(?:${DA_TROCA}|\d{3,8}))* +)\d{3,8}${FIM}(?=(?: +(?:${DA_TROCA}|n[ao]|\d{3,8}))* +${SENHA}(?![\wà-ú]))`, "gi"), "(senha escondida)"],
   [new RegExp(String.raw`(${A_OUTRA})(\d{4,8}${FIM}${NAO_E_VALOR}|(?=[^\s,;]*\d)(?=[^\s,;]*[a-zà-ú@#$%&*!])(?!r\$|\d+(?:h\d*|x|k|kg|km|gb|mil|reais)(?![\wà-ú]))[^\s,;()]{5,})`, "gi"), "(senha escondida)"],
 ];
 const DEPOIS: [RegExp, string][] = [
@@ -118,8 +125,10 @@ export function semSenha(texto: string): string {
   const t = trocar(texto.replace(SENHA_ATRAS, "(senha escondida)"), [...DA_SENHA, DEPOIS[0], CODIGO_SOLTO]);
   if (t === texto) return texto;
   const limpo = t
-    .replace(new RegExp(String.raw`${A_OUTRA}(?=\(senha escondida\))`, "gi"), "")
-    .replace(new RegExp(String.raw`[,.;]?\s*(?:e\s+)?(?:(?:a|o|as|minha|meu|nossa)\s+){0,2}(?:${SENHA}|c[oó]digo|cpf|rg|cnh|cnpj|pis|passaporte)(?![\wà-ú])[^,;\n(]*\((?:senha|código|documento) escondid[ao]\)`, "gi"), "")
+    .replace(new RegExp(String.raw`(?:${A_OUTRA}|\(senha escondida\)(?: +${DA_TROCA})* +)(?=\(senha escondida\))`, "gi"), "")
+    // "mudei de 4821 para 5932 a senha do banco e gastei 30": sai a troca, ficam os 30
+    .replace(new RegExp(String.raw`(?<![\wà-ú])(?:(?:eu|j[aá]) +)*(?:troquei|mudei|alterei|atualizei)(?: +${DA_TROCA})* +\(senha escondida\)(?: +(?:${DA_TROCA}|n[ao]))* +${SENHA}(?: +${DA_TROCA})*`, "gi"), "")
+    .replace(new RegExp(String.raw`[,.;]?\s*(?:e\s+)?(?:(?:(?:eu|j[aá])\s+)*(?:troquei|mudei|alterei)\s+)?(?:(?:a|o|as|minha|meu|nossa)\s+){0,2}(?:${SENHA}|c[oó]digo|cpf|rg|cnh|cnpj|pis|passaporte)(?![\wà-ú])[^,;\n(]*\((?:senha|código|documento) escondid[ao]\)`, "gi"), "")
     .replace(new RegExp(String.raw`\(senha escondida\)(?:,\s*(?:a |o )?(?:minha |meu )?${SENHA}(?![\wà-ú]))?[^,;\n]*`, "gi"), "")
     .replace(/^(?:[\s,;]+|e\s+)+|[\s,;]+$/gi, "").replace(/\s{2,}/g, " ");
   return limpo || t;

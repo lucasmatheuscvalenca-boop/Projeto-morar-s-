@@ -16,6 +16,7 @@ export interface PedidoDoApp {
 /** As frases que o app executa, quando quem lê a mensagem as escolhe (comandos.ts). */
 export const FRASE_CANCELAR = "quero cancelar minha assinatura";
 export const FRASE_DEVOLVER = "quero o dinheiro da assinatura de volta";
+export const FRASE_APAGAR = "excluir minha conta";
 /** O menu do app, em palavras ("⋯" não se lê em voz alta nem se acha pelo nome). */
 export const NO_SUPORTE = "toque nos três pontinhos, no alto da tela, e em *Suporte*";
 
@@ -91,11 +92,11 @@ function lerParte(f: string): PedidoDoApp | null {
 /** A frase que o app executa, quando ela pediu com todas as letras ("cancela minha assinatura"). */
 export function fraseDoPedido(texto: string): string | null {
   const p = lerPedidoDoApp(texto);
-  return p?.claro && p.tipo !== "apagar" ? (p.tipo === "devolver" ? FRASE_DEVOLVER : FRASE_CANCELAR) : null;
+  return p?.claro ? { devolver: FRASE_DEVOLVER, cancelar: FRASE_CANCELAR, apagar: FRASE_APAGAR }[p.tipo] : null;
 }
 
 /** A mensagem em pedaços: "mercado 42 e cancela minha assinatura" são dois. */
-const PEDACOS = /\s*\n\s*|[.,;:!?]+(?=\s|$)|\s(?:porque|pq|pois|mas)\s|\se\s(?=(?:quero|queria|cancela|receber|ter|n[aã]o)\b)/i;
+const PEDACOS = /\s*\n\s*|[.,;:!?]+(?=\s|$)|\s(?:porque|pq|pois|mas)\s|\se\s(?=(?:quero|queria|cancela|receber|ter|n[aã]o|exclu[ia]|apag(?:a|ue)|delet[ae])\b)/i;
 /**
  * Ao contrário também: "cancela minha assinatura e mercado 42" (o que vem antes do "e" já é o pedido inteiro). E sem nada
  * no meio: "mercado 42 cancela minha assinatura", "não gostei quero cancelar".
@@ -147,7 +148,7 @@ export function respostaSemPedido(texto: string): { texto: string; botoes?: { te
   if (limpa(texto) === limpa(NAO_CANCELA)) return { texto: "Tudo bem, não mudei nada." };
   // "paguei 150 no tênis, quero meu dinheiro de volta": é de uma compra, e não vira um gasto chamado "Tênis quero meu"
   if (!lerPedidoDoApp(texto) && pedacos(texto).some((p) => lerParte(limpa(p))?.tipo === "devolver")) return { texto: "Se o dinheiro é de uma compra, peça na loja e, quando ele voltar, mande *recebi 50 de estorno*, com o seu valor.\nSe é o que você pagou pelo Meu Banqueiro, toque embaixo.", botoes: [COMO_CANCELAR.botoes[1]] };
-  return COMO_APAGA.test(limpa(texto.replace(/[?!.]+\s*$/, ""))) ? { texto: "Quem apaga a conta é uma pessoa, com tudo o que está anotado nela. Para pedir, mande *excluir minha conta*.\nSe é só para parar de pagar, toque embaixo: a conta e os dados ficam.", botoes: [COMO_CANCELAR.botoes[0]] } : null;
+  return COMO_APAGA.test(limpa(texto.replace(/[?!.]+\s*$/, ""))) ? { texto: `Quem apaga a conta é uma pessoa, com tudo o que está anotado nela. Para pedir, mande *${FRASE_APAGAR}*.\nSe é só para parar de pagar, toque embaixo: a conta e os dados ficam.`, botoes: [COMO_CANCELAR.botoes[0]] } : null;
 }
 export const COMO_CANCELAR = {
   texto: "Você cancela o Meu Banqueiro por aqui mesmo, sem multa: usa até o fim do período pago e, em até 7 dias depois de pagar, pode ter o dinheiro de volta. É só tocar embaixo.\nSe era só tirar uma conta fixa, mande o nome: *apaga a conta academia*. Se era o que você acabou de anotar, mande *desfazer*.",
@@ -162,7 +163,7 @@ const DITO_JUNTO = /^(?:plano|conta|acesso|cadastro|cobranca|pagamento|tudo|isso
  * devolveram", "caiu o estorno". Só quem fala com o app ("vocês vão me devolver?") está pedindo o dinheiro dele.
  */
 const DEVOLVER = "(?:devolver|reembolsar|estornar)";
-const DE_OUTRO = new RegExp(`\\b(?:vou|tenho (?:que|de)|preciso|devo|quero|queria|falta|fui|fiquei de) ${DEVOLVER}\\b|(?<!\\b(?:voces?|vcs?|app|aplicativo|banqueiro)(?: nao)? )\\b(?:vai|vao|ia|iam|ficou de|ficaram de|prometeu|combinou de|tem que|deve) (?:me |nos )?(?:${DEVOLVER}|(?:dar|mandar|pagar) .*\\bde volta)\\b`);
+const DE_OUTRO = new RegExp(`\\bemprest|\\b(?:vou|tenho (?:que|de)|preciso|devo|quero|queria|falta|fui|fiquei de) ${DEVOLVER}\\b|(?<!\\b(?:voces?|vcs?|app|aplicativo|banqueiro)(?: nao)? )\\b(?:vai|vao|ia|iam|ficou de|ficaram de|prometeu|combinou de|tem que|deve) (?:me |nos )?(?:${DEVOLVER}|(?:dar|mandar|pagar) .*\\bde volta)\\b`);
 const JA_VOLTOU = /\b(?:devolv(?:eu|eram|id[oa]s?)|reembols(?:ou|aram|ad[oa]s?)|estorn(?:ou|aram|ad[oa]s?)|recebi|caiu|entrou|chegou|veio|vou receber|vai (?:cair|entrar|chegar|vir))\b/;
 const PEDE_DE_VOLTA = /\b(?:quero|queria|preciso|gostaria|posso|podem?)\b.*\b(?:de volta|reembolso|estorno|devolucao|devolver)\b|\bdevolv(?:e|am) (?:o )?meu\b/;
 const MANTER = /\bnao (?:(?:quero|vou|queria|pretendo|e (?:pra|para)|era (?:pra|para)|precisa) )(?:mais )?(?:cancelar|desligar|encerrar|sair|parar)\b/;
@@ -219,4 +220,18 @@ export function disseQueCancelou(resposta: string, mensagem: string): boolean {
   const r = fold(resposta).replace(/\s+/g, " ");
   return /\b(?:cancel(?:ei|amos|ad[oa])|encerr(?:ei|amos|ad[oa])|nao (?:vai|sera) (?:mais )?(?:ser )?cobrad[oa])\b/.test(r) && /\b(?:assinatura|renovacao|plano|banqueiro|app|aplicativo|cobrancas?|cobrad[oa])\b/.test(r)
     && !/\b(?:cancelei|cancelou|cancelamos|encerrei|encerrou)\b/.test(fold(mensagem)) && pediuMesmo(mensagem, FRASE_CANCELAR);
+}
+
+/** Uma pergunta que o app sabe responder, para quando a resposta dele tem de tomar o lugar da de quem leu. */
+export const PERGUNTA_APAGAR = "como excluo minha conta?";
+const DELA = "(?:(?:a |o |os )?(?:sua conta|seu cadastro|(?:todos )?(?:os )?seus dados)(?! d[aeo]s? (?!(?:meu )?(?:banqueiro|app|aplicativo)\\b)))";
+const FEITO = new RegExp(`${DELA}(?: (?:aqui|no|do|e|ja|tambem|meu|banqueiro|app|aplicativo|todos|os|seus|dados))* (?:foi|foram|esta|estao|sera|serao|vai ser|vao ser) (?:\\w+ )?(?:exclui|apaga|deleta|removi|encerra)d[oa]s?\\b|\\b(?:exclui|apaguei|deletei|removi|encerrei|vou (?:excluir|apagar|deletar|remover))(?: \\w+)? ${DELA}`);
+
+/**
+ * O que quem lê respondeu dá a conta dela por apagada ("sua conta foi excluída"), e quem apaga é uma pessoa. A conta de luz
+ * que ela tirou e a conta que o banco encerrou não são isto.
+ */
+export function disseQueApagou(resposta: string, mensagem: string): boolean {
+  const m = fold(mensagem);
+  return FEITO.test(fold(resposta).replace(/[*_"“”]/g, "").replace(/\s+/g, " ")) && /\b(?:exclu|apag|delet|remov|encerr|sumi|sumam)/.test(m) && !/\bbanco\b/.test(m);
 }

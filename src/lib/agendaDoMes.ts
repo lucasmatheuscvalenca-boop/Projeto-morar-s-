@@ -15,6 +15,8 @@ export interface ContaNaAgenda {
   sub?: string;
   /** gasto previsto: "previsto para quarta", não "vence quarta" */
   previsto?: boolean;
+  /** o previsto que vai ser no cartão: já está no valor da fatura, então aparece no dia, mas não soma no que há para pagar */
+  noCartao?: true;
   form: { tipo: "rec"; id: number } | { tipo: "bill"; id: number } | { tipo: "fatura"; cartao: string };
 }
 
@@ -24,7 +26,7 @@ export function dataNoMes(key: string, dia: number | null | undefined): string |
   return dia == null ? null : isoDate(y, m, Math.min(dia, daysInMonth(y, m)));
 }
 
-/** O que falta pagar no mês: as contas que voltam (a semanal, uma vez por dia em que cai), as avulsas, as faturas e o previsto. */
+/** O que falta pagar no mês: as contas que voltam (a semanal, uma vez por dia em que cai), as avulsas, as faturas e o previsto (o do cartão vem marcado). */
 export function contasNaAgenda(m: MonthView): ContaNaAgenda[] {
   const key = m.key, itens: ContaNaAgenda[] = [];
   for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana != null))
@@ -39,6 +41,9 @@ export function contasNaAgenda(m: MonthView): ContaNaAgenda[] {
       ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
       form: b.fatura ? { tipo: "fatura", cartao: b.cartaoId ?? "principal" } : { tipo: "bill", id: b.id },
     });
+  // "sexta vou comprar um tênis de 200 no cartão": aparece no dia da compra; quem se paga é a fatura (finance.ts: previstosNoCartao)
+  for (const b of m.previstosNoCartao ?? [])
+    itens.push({ chave: `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.valor, data: dataNoMes(key, b.dia), mes: key, sub: "no cartão", previsto: true, noCartao: true, form: { tipo: "bill", id: b.id } });
   return itens;
 }
 

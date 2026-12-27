@@ -1280,7 +1280,7 @@ function lerEmprestimo(f: string, raw: string, today: string): Intent | null {
     return `${ano}-${String(mes).padStart(2, "0")}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
   };
   const VENCE = "(?:\\s*[,;]?\\s*(?:e\\s+)?(?:ela|ele)?\\s*(?:vai\\s+|ficou de\\s+|fica de\\s+)?(?:me\\s+)?(?:devolve|devolver|paga|pagar|acerta|acertar)(?:\\s+(?:ate|no|ate o))?\\s+dia\\s+(\\d{1,2}))?";
-  let m = t.match(new RegExp(`^(?:eu\\s+)?emprestei\\s+(?:os |esses )?${VAL}\\s+(?:pr[oa]s?|para|pro|ao|a|pra)\\s+(?:o |a )?(.{2,40}?)${VENCE}$`));
+  let m = t.match(new RegExp(`^(?:eu\\s+)?emprestei\\s+(?:os |esses |uns )?${VAL}\\s+(?:pr[oa]s?|para|pro|ao|a|pra)\\s+(?:o |a )?(.{2,40}?)${VENCE}$`));
   if (m) return { kind: "emprestimo", pessoa: nome(m[2]), valor: parseValor(m[1]) ?? 0, vence: diaVence(m[3]) };
   m = t.match(new RegExp(`^(?:eu\\s+)?emprestei\\s+(?:pr[oa]s?|para|pro|ao|pra)\\s+(?:o |a )?(.{2,40}?)\\s+${VAL}${VENCE}$`));
   if (m) return { kind: "emprestimo", pessoa: nome(m[1]), valor: parseValor(m[2]) ?? 0, vence: diaVence(m[3]) };

@@ -193,7 +193,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <div className="muted">Você entra com o usuário <b>{eu.login}</b>. Seus dados são só seus.</div>
             <MinhaSenhaForm />
             {eu.acesso && <div className="muted">Seu acesso: <b>{resumoDoAcesso(eu, hojeISO)}</b>.</div>}
-            {eu.acesso && (eu.acesso.status === "teste" || eu.acesso.status === "ativa") && temPagamento && <Link href="/assinar" className="btn" style={{ justifySelf: "start" }}>{eu.acesso.status === "teste" ? "Continuar depois do grátis" : "Renovar"}</Link>}
+            {eu.acesso && (eu.acesso.status === "teste" || eu.acesso.status === "ativa") && temPagamento && <Link href="/assinar" className="btn" style={{ justifySelf: "start" }}>{eu.acesso.status === "teste" ? "Continuar depois do grátis" : eu.acesso.assinatura ? "Ver ou cancelar a assinatura" : "Renovar"}</Link>}
           </div>
   
               </LinhaAjuste>

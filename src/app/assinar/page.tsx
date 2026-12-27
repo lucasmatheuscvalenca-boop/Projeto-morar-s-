@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
 import { COR_ESCURO } from "@/lib/themes";
-import { descontoAnualDe, diasRestantes, precoAnualDe, situacao, vendaDe } from "@/lib/acesso";
-import { diaComAno, todayISO } from "@/lib/dates";
+import { descontoAnualDe, diasRestantes, precoAnualDe, situacao, TOLERANCIA_DIAS, vendaDe } from "@/lib/acesso";
+import { addDays, diaComAno, todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { precoTexto } from "@/lib/vitrine";
 import { EsperaLiberacao } from "@/components/EsperaLiberacao";
@@ -46,6 +46,9 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
   const anual = precoAnualDe(venda);
   const desconto = descontoAnualDe(venda);
   const dias = diasRestantes(eu, hoje);
+  // o Asaas avisou que o cartão não passou (ou é o último dia, e nada veio): aqui não pode dizer que está tudo certo
+  const cartaoEmDia = liberado && !eu.acesso.assinatura?.recusou && dias !== -TOLERANCIA_DIAS;
+  const abertoAte = liberado && eu.acesso.ate ? addDays(eu.acesso.ate, TOLERANCIA_DIAS) : null;
   const nome = eu.nome.split(" ")[0];
   const novo = eu.acesso.status === "pagar";
   // o primeiro pagamento chegou: falta a conferência de quem cuida do app
@@ -106,8 +109,8 @@ export default async function Assinar({ searchParams }: { searchParams: Promise<
           </>
         ) : eu.acesso.assinatura ? (
           <>
-            <h1>{liberado ? `${nome}, seu plano renova sozinho.` : eu.acesso.status === "ativa" ? `${nome}, a renovação não passou no cartão.` : `${nome}, sua renovação no cartão está ligada.`}</h1>
-            <p>{liberado ? `Todo mês, R$\u00A0${precoTexto(mensalDele)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
+            <h1>{cartaoEmDia ? `${nome}, seu plano renova sozinho.` : eu.acesso.status === "ativa" ? `${nome}, a renovação não passou no cartão.` : `${nome}, sua renovação no cartão está ligada.`}</h1>
+            <p>{cartaoEmDia ? `Todo mês, R$\u00A0${precoTexto(mensalDele)} no cartão que você cadastrou. Você não precisa fazer nada: o acesso segue aberto.` : abertoAte ? `Não conseguimos cobrar o seu plano no cartão. O seu acesso fica aberto ${abertoAte === hoje ? "só até hoje" : `até ${diaComAno(abertoAte, hoje)}`}. Confira o limite e a validade do cartão. Para pagar de outro jeito, cancele a renovação abaixo e escolha de novo.` : eu.acesso.status === "ativa" ? "Não conseguimos cobrar o seu plano no cartão. Para voltar com outro jeito de pagar, cancele a renovação abaixo e escolha de novo." : "Para escolher outro jeito de pagar, cancele a renovação abaixo e escolha de novo."}</p>
             {cartaoVoltou}
             <CancelarRenovacao />
           </>

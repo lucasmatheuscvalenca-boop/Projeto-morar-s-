@@ -308,6 +308,8 @@ export async function pagamentoDaAssinatura(p: { id: string; subscription: strin
     const c = d.venda?.cobrancas?.find((x) => x.id === pagina);
     if (!c || c.pagamentos?.includes(p.id)) return null;
     c.pagamentos = [...(c.pagamentos ?? []), p.id].slice(-40);
+    const dela = d.usuarios?.find((x) => x.id === c.uid)?.acesso?.assinatura;
+    if (dela?.id === p.subscription) delete dela.recusou;
     // esta cobrança já foi devolvida (o aviso da devolução chegou antes): não soma
     if (c.devolvidos?.includes(p.id)) return null;
     if (!c.pagoEm) {
@@ -350,6 +352,14 @@ export async function donoDaAssinatura(sub: string): Promise<{ uid: string; nome
   const u = d.usuarios?.find((x) => x.id === c.uid);
   // `vale`: é a renovação que a pessoa tem hoje (não uma página de Pix aberta e abandonada, nem uma já cancelada)
   return { uid: c.uid, nome: u?.nome ?? "", pagina: c.id, pix: Boolean(c.pix), vale: Boolean(u?.ativo && u.acesso?.assinatura?.id === sub) };
+}
+
+/** A cobrança do mês não passou: a tela do plano para de dizer que está tudo certo. O aviso que chega depois de ela passar não conta. */
+export async function anotarRecusa(sub: string, cobranca: string | null, hoje = todayISO()): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    const a = d.usuarios?.find((x) => x.acesso?.assinatura?.id === sub)?.acesso?.assinatura;
+    if (a && !d.venda?.cobrancas?.some((c) => c.assinatura === sub && cobranca && c.pagamentos?.includes(cobranca))) a.recusou = hoje;
+  });
 }
 
 /**

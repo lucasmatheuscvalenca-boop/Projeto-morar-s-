@@ -212,7 +212,7 @@ export function minutosDosAvisos(xs: Compromisso[], hoje: string, agoraMin: numb
 /** Quantos dias à frente a agenda mostra na conversa. */
 export const DIAS_DA_AGENDA = 14;
 /** Uma conta na lista da conversa: "sex, 08/01 · Matrícula, R$ 800,00 (a pagar)". */
-export const linhaDaConta = (x: ContaNaAgenda & { data: string }, hoje: string) => `${quandoTexto({ data: x.data, hora: null }, hoje)} · ${x.nome}, ${money(x.valor)} (${x.previsto ? "gasto previsto" : "a pagar"})`;
+export const linhaDaConta = (x: ContaNaAgenda & { data: string }, hoje: string) => `${quandoTexto({ data: x.data, hora: null }, hoje)} · ${x.nome}, ${money(x.valor)} (${x.previsto ? `gasto previsto${x.noCartao ? ", no cartão" : ""}` : "a pagar"})`;
 /** "o que tenho na agenda?": os compromissos, os lembretes e as contas a pagar (as mesmas da tela, agendaDoMes.ts), em ordem. */
 export function agendaTexto(d: ComCompromissos, hoje: string, dia: string | null, contas: (ContaNaAgenda & { data: string })[] = []): string {
   const linha = (c: Compromisso) => ({ data: c.data, texto: `${dia ? quandoTexto(c, hoje) : quandoOuRepete(c, hoje)} · ${c.titulo}${c.tipo === "lembrete" ? " (lembrete)" : ""}` });

@@ -33,7 +33,7 @@ export default async function Inicio() {
   const zap = chegando && u ? await ligacaoDoZap(u) : null;
   // os dias de acesso estão acabando: aparece no Início também (nem todo mundo liga as notificações)
   const acaba = u ? avisoDeVencimento(u, hoje) : null;
-  const prazo = acaba ? { titulo: acaba.titulo.replace(/(\d+) dias$/, "$1\u00a0dias"), sub: u!.acesso!.status === "teste" ? "escolha o plano para seguir\u00a0anotando" : "renove para seguir\u00a0anotando" } : null;
+  const prazo = acaba ? { titulo: acaba.titulo.replace(/(\d+) dias$/, "$1\u00a0dias"), sub: acaba.sub.replace(/ (\S+)$/, "\u00a0$1") } : null;
   return (
     <main className="wrap largo">
       {!chegando && <InstalarAviso />}

@@ -137,6 +137,9 @@ function botoesZap(b: BotaoConversa[] | undefined): Botao[] {
   return (b ?? []).slice(0, 3).map((x) => ({ id: `cmd:${x.texto}`.slice(0, 256), titulo: (x.curto ?? x.titulo).slice(0, 20) }));
 }
 
+/** Um texto do app com os botões dele, fora da conversa (para quem está com o acesso parado). */
+export const mandarComBotoes = (cfg: WaEffective, to: string, r: { texto: string; botoes?: BotaoConversa[] }): Promise<void> => mandarTexto(cfg, to, r.texto, botoesZap(r.botoes));
+
 /**
  * O cartão em imagem com os botões embaixo, numa mensagem só (uma mensagem a menos). Sem botões, ou se a mensagem
  * com botões não for, vai a imagem com a legenda de sempre.

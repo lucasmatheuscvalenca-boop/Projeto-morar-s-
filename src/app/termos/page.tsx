@@ -14,7 +14,7 @@ export default async function Termos() {
       <main className="s-texto">
         <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
         <h1>Termos de uso</h1>
-        <p>Versão de 15 de dezembro de 2026.</p>
+        <p>Versão de 27 de dezembro de 2026.</p>
 
         <h2>O que é o Meu Banqueiro</h2>
         <p>É um caderno de finanças pessoais: você anota o que ganha e gasta, pelo WhatsApp ou pelo app, e ele organiza e faz as contas. O Meu Banqueiro <b>não é banco nem instituição financeira</b>: não guarda dinheiro, não faz pagamentos, não se liga à sua conta bancária e não recomenda investimentos.</p>
@@ -36,8 +36,8 @@ export default async function Termos() {
 
         <h2>Cancelar e desistir</h2>
         <ul>
-          <li>Você cancela quando quiser, sem multa, por mensagem no WhatsApp do Meu Banqueiro. O acesso segue até o fim do período pago.</li>
-          <li>Pela lei do consumidor, quem paga pela internet pode desistir em até 7 dias e receber o valor de volta. É só pedir pelo mesmo WhatsApp.</li>
+          <li>Você cancela quando quiser, sem multa, pelo app (Ajustes, em Minha conta) ou por mensagem no WhatsApp do Meu Banqueiro. O acesso segue até o fim do período pago.</li>
+          <li>Pela lei do consumidor, quem paga pela internet pode desistir em até 7 dias e receber o valor de volta. É só pedir no Suporte do app ou pelo mesmo WhatsApp.</li>
           <li>Ao cancelar, você pode pedir para apagar todos os seus dados.</li>
         </ul>
 

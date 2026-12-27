@@ -110,7 +110,7 @@ export function diasRestantes(u: Pick<Usuario, "acesso">, hoje: string): number 
  * O aviso de que o acesso está acabando (notificação no celular, sem custo): 3 dias antes, no último dia e,
  * para quem paga, no último dia da tolerância. Cada um sai uma vez só (a chave guarda a data do vencimento).
  */
-export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { chave: string; titulo: string; corpo: string } | null {
+export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { chave: string; titulo: string; corpo: string; /** a linha de baixo do cartão do Início */ sub: string } | null {
   const a = u.acesso;
   if (!a?.ate || (a.status !== "teste" && a.status !== "ativa") || situacao(u, hoje) !== "liberado") return null;
   const dias = diasRestantes(u, hoje);
@@ -118,13 +118,14 @@ export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { c
   // renova sozinho no cartão: só avisa se a cobrança não veio (último dia da tolerância)
   if (a.assinatura && dias !== -TOLERANCIA_DIAS) return null;
   // ela mesma cancelou: não ouve "renove", só até que dia vale, e uma vez
-  if (a.cancelou && !a.assinatura && a.status === "ativa") return dias >= 0 && dias <= 3 ? { chave: `acesso:${a.ate}:3`, titulo: `O seu plano acaba ${dias === 0 ? "hoje" : dias === 1 ? "amanhã" : `em ${dias} dias`}`, corpo: `Você cancelou a assinatura, e nada mais é cobrado. O seu acesso vai até ${diaComAno(a.ate, hoje)}.` } : null;
+  if (a.cancelou && !a.assinatura && a.status === "ativa") return dias >= 0 && dias <= 3 ? { chave: `acesso:${a.ate}:3`, titulo: `O seu plano acaba ${dias === 0 ? "hoje" : dias === 1 ? "amanhã" : `em ${dias} dias`}`, corpo: `Você cancelou a assinatura, e nada mais é cobrado. O seu acesso vai até ${diaComAno(a.ate, hoje)}.`, sub: `assinatura cancelada: o acesso vai até ${diaComAno(a.ate, hoje)}` } : null;
   const oque = a.status === "teste" ? "Seus dias grátis" : "O seu plano";
+  const sub = a.status === "teste" ? "escolha o plano para seguir anotando" : a.assinatura ? (a.assinatura.pix ? "o Pix deste mês não foi pago" : "a cobrança deste mês não passou") : "renove para seguir anotando";
   // de 3 a 1 dia antes é o mesmo aviso (uma vez só): se a rotina de um dia falhar, ele sai no seguinte
   const chave = `acesso:${a.ate}:${dias > 0 ? 3 : dias}`;
-  if (dias >= 1 && dias <= 3) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} ${dias === 1 ? "amanhã" : `em ${dias} dias`}`, corpo: a.status === "teste" ? "Para continuar anotando, escolha o plano: mensal ou anual com desconto." : "Renove para continuar anotando sem parar. Nada é cobrado sozinho." };
-  if (dias === 0) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} hoje`, corpo: a.status === "teste" ? "A partir de amanhã o app e o WhatsApp param de anotar. Escolha o plano para continuar." : "Renove hoje para não ficar sem anotar." };
-  if (a.status === "ativa" && dias === -TOLERANCIA_DIAS) return { chave, titulo: "Último dia antes de o acesso fechar", corpo: "O plano venceu e o app fecha amanhã. Seus dados ficam guardados; é só renovar." };
+  if (dias >= 1 && dias <= 3) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} ${dias === 1 ? "amanhã" : `em ${dias} dias`}`, corpo: a.status === "teste" ? "Para continuar anotando, escolha o plano: mensal ou anual com desconto." : "Renove para continuar anotando sem parar. Nada é cobrado sozinho.", sub };
+  if (dias === 0) return { chave, titulo: `${oque} ${a.status === "teste" ? "acabam" : "acaba"} hoje`, corpo: a.status === "teste" ? "A partir de amanhã o app e o WhatsApp param de anotar. Escolha o plano para continuar." : "Renove hoje para não ficar sem anotar.", sub };
+  if (a.status === "ativa" && dias === -TOLERANCIA_DIAS) return { chave, titulo: "Último dia antes de o acesso fechar", corpo: `${a.assinatura ? sub[0].toUpperCase() + sub.slice(1) : "O plano venceu"} e o app fecha amanhã. Seus dados ficam guardados; ${a.assinatura ? `toque para pagar${a.assinatura.pix ? "" : " de outro jeito"}` : "é só renovar"}.`, sub };
   return null;
 }
 

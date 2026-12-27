@@ -131,7 +131,7 @@ export interface Acesso {
   /** Ela cancelou a renovação: o aviso de fim de plano só diz até que dia vale. Some no pagamento seguinte. */
   cancelou?: true;
   /** O mensal renova sozinho no cartão: a assinatura da pessoa no Asaas. */
-  assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number; /** Paga por Pix (o banco debita sozinho se a pessoa ativou o Pix Automático). */ pix?: true };
+  assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number; /** Paga por Pix (o banco debita sozinho se a pessoa ativou o Pix Automático). */ pix?: true; /** O dia em que o Asaas avisou que a cobrança do mês não passou. Some quando ela passa. */ recusou?: string };
 }
 
 export interface Cobranca {

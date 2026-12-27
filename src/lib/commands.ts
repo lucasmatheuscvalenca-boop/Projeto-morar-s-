@@ -37,7 +37,7 @@ import { categoriaDaPergunta, categoriaValida, categorizar, categorizarCom, regr
 import { computePlano } from "./plano";
 import { avisarLimites } from "./limites";
 import { avisarRitmo, linhaDoDia, ritmoDoDia, type RitmoCartao } from "./ritmo";
-import { disseQueCancelou, FRASE_CANCELAR, fraseDoPedido, juntoDoPedido, lerPedidoDoApp, respostaSemPedido } from "./cancelarApp";
+import { disseQueApagou, disseQueCancelou, FRASE_APAGAR, FRASE_CANCELAR, fraseDoPedido, juntoDoPedido, lerPedidoDoApp, PERGUNTA_APAGAR, respostaSemPedido } from "./cancelarApp";
 import type { RespostaDoPedido } from "./suporte";
 import { conferirSaldo } from "./saldo";
 import { exemploDeReceber, perfilDe } from "./perfil";
@@ -286,8 +286,9 @@ const SEM_DE_QUEM = /^(?:(?:(?:a|o|na|no|minha|meu|um) )*(?:conta|pix|dinheiro|r
 /** "Salário" e "Salário (dia 20)" são o mesmo ganho, em duas datas. */
 const semODia = (nome: string) => fold(nome).replace(/ \(dia \d+\)$/, "").trim();
 /**
- * O dinheiro que caiu sem nome, com um ganho fixo ainda a receber. Mesmo valor, perto do dia dele: é ele. Valor diferente perto do
- * dia, dia longe ou duas fontes com o mesmo valor: pergunta qual é (somar calado contava o salário duas vezes). Null: não tem a ver.
+ * O dinheiro que caiu sem nome, com um ganho fixo ainda a receber. Mesmo valor, perto do dia dele: é ele. Mesmo valor longe do dia,
+ * duas fontes iguais, ou um valor parecido (de metade a uma vez e meia) perto do dia: pergunta qual é, porque somar calado contava
+ * o salário duas vezes. Null: não tem a ver ("recebi 50", com o salário de 2.800 por cair), e entra como ganho novo.
  */
 function ganhoEsperado(d: Doc, c: Computed, cur: MonthView, valor: number, em: string): { eh: IncomeView } | { qual: IncomeView[] } | null {
   const abertos = [addMonths(cur.key, -1), cur.key].flatMap((k) => (c.months.find((m) => m.key === k)?.incomes ?? []).filter((i) => !i.auto && i.falta > 0.004).map((i) => {
@@ -301,10 +302,10 @@ function ganhoEsperado(d: Doc, c: Computed, cur: MonthView, valor: number, em: s
     const ele = iguais.find((x) => x.perto && x.fixo);
     return ele && umDeCada(iguais).length === 1 ? { eh: ele.i } : { qual: umDeCada(iguais) };
   }
-  const perto = abertos.filter((x) => x.perto && x.fixo);
+  const perto = abertos.filter((x) => x.perto && x.fixo && valor >= x.i.falta * 0.5 && valor <= x.i.falta * 1.5);
   return perto.length ? { qual: umDeCada(perto) } : null;
 }
-/** "recebi 300", perto do dia do salário de 2.800: de onde veio? Nada é anotado até ela dizer. */
+/** "recebi 2500", perto do dia do salário de 2.800: de onde veio? Nada é anotado até ela dizer. */
 function deOndeVeio(d: Doc, qual: IncomeView[], valor: number, em: string, today: string): Step {
   const v = emReais(valor), dia = em === today ? "" : ` dia ${em.slice(8, 10)}/${em.slice(5, 7)}`;
   const nome = (i: IncomeView) => i.descricao.replace(/ \(dia \d+\)$/, "");
@@ -3786,12 +3787,19 @@ async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
   const chave = opts.anexo ? null : chaveNoMeio(text);
   if (chave) veio.comando = [`minha chave pix é ${chave}`, ...(veio.comando ? [veio.comando] : [])].join("; ");
   // pediu para sair do app: o pedido não some porque quem lê só anotou os 42, nem vale como feito porque ele disse que fez
-  if (!veio.comando && !opts.anexo && !veio.primeiro) {
-    if (!r.changed && disseQueCancelou(r.reply, text)) {
+  if (veio.fala && disseQueApagou(veio.fala, text)) veio.fala = undefined;
+  if (!opts.anexo && !veio.primeiro) {
+    const pede = fraseDoPedido(text), so = !r.changed && (disseQueCancelou(r.reply, text) ? FRASE_CANCELAR : disseQueApagou(r.reply, text) ? PERGUNTA_APAGAR : null);
+    // "excluir minha conta" abre o pedido sempre, também quando ele escolheu outra frase para a conta dela
+    if (pede === FRASE_APAGAR) {
+      const outra = veio.comando && !/\b(?:conta|cadastro|dados|assinatura|exclu\w*|apag\w*)\b/.test(fold(veio.comando)) ? `${veio.comando}; ` : "";
+      veio.comando = `${outra}${FRASE_APAGAR}`;
+    } else if (!veio.comando) veio.comando = so || (r.changed && pede) || undefined;
+    // a resposta do app toma o lugar da dele
+    if (!r.changed && r.reply && (pede === FRASE_APAGAR || (so && veio.comando === so))) {
       await mutate((d) => { d.conversa = d.conversa.filter((m) => m.at < comecou || m.de !== "banqueiro"); }).catch(() => {});
-      veio.comando = FRASE_CANCELAR;
       r = { ...r, reply: "" };
-    } else if (r.changed) veio.comando = fraseDoPedido(text) ?? undefined;
+    }
   }
   if (!veio.comando) return comFala(r, veio.fala, opts);
   let tudo: RunResult;
@@ -4651,7 +4659,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // "meu sapato é 38" e "vendi 12 mil, minha comissão é 5%": o número não é o que entrou nem o que saiu
     if (!dasFontes && !esperado && !opts.anexo && intents.length && (((claro.match(/\bdia \d/gi) ?? []).length > 1 && intents.length === 1 && intents[0].kind === "gasto") || (intents.length === 1 && intents[0].kind === "pagar" && intents[0].valor == null && valoresDaFrase(claro).length > 0) || (podeNaoSerDinheiro(claro) && intents.every((i) => ["corrigir", "gasto", "contaFixa", "pagar"].includes(i.kind))) || (/%|\bpor cento\b/.test(claro) && intents.some((i) => i.kind === "contrato" || i.kind === "recebimento")) || (intents.every((i) => i.kind === "ajuda" || i.kind === "consulta") && /\b(?:nao aguento|cansei|odeio)\b/.test(fold(claro))))) intents = [{ kind: "desconhecido", texto: text }];
     // "emprestei 50 pro Bruno. quanto posso gastar hoje?": duas frases, cada uma lida inteira (parser.ts)
-    const emprestou = !opts.anexo && !aviso && !dasFontes && proprio.length > 1 && proprio[0].kind === "emprestimo" ? proprio.filter((i, n) => !n || SO_PERGUNTA.has(i.kind) || (i.kind === "gasto" && categorizarCom(i.descricao, doc.regrasCategoria) !== "Outros")) : null;
+    const emprestou = !opts.anexo && !aviso && !dasFontes && proprio.length > 1 && proprio[0].kind === "emprestimo" ? proprio.filter((i, n) => !n || SO_PERGUNTA.has(i.kind) || (i.kind === "gasto" && categorizarCom(i.descricao, doc.regrasCategoria) !== "Outros") || (i.kind === "recebimento" && i.valor != null && !nomeEstranho(i.de))) : null;
     if (emprestou) {
       intents = emprestou;
       if (emprestou.length < proprio.length && (/\?/.test(claro) || (claro.match(/\d+/g) ?? []).length > 1)) notaDaLista = [notaDaLista, "O resto da mensagem eu não entendi. Me manda separado?"].filter(Boolean).join("\n\n");
@@ -5131,8 +5139,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // a primeira anotação depois de dias parado
     const parado = gastosAgora.length > 0 && gastosAgora.every((g) => g.data === today) && !(d.atividade.dias[today] > 0) ? diasSemAtualizar(d.atividade.dias, today) : 0;
     // a mesma lista mandada de novo (ou o mesmo gasto tocado duas vezes) não anota em dobro
+    // (o que estava só previsto ainda não aconteceu: a compra dá baixa nele)
     const jaAnotado = (it: Extract<Intent, { kind: "gasto" }>, recente = false) =>
-      d.bills.some((b) => b.month === monthKeyOf(it.data) && b.dia === parseISO(it.data).d && Math.abs(b.valor - it.valor) < 0.006 && b.noCartao === it.noCartao &&
+      d.bills.some((b) => !(b.previsto && !b.pago) && b.month === monthKeyOf(it.data) && b.dia === parseISO(it.data).d && Math.abs(b.valor - it.valor) < 0.006 && b.noCartao === it.noCartao &&
         (!recente || (fold(b.conta).trim() === fold(it.descricao).trim() && Date.now() - Date.parse(b.createdAt) < 3 * 60_000)));
     const gastosDaLista = lista.filter((i): i is Extract<Intent, { kind: "gasto" }> => i.kind === "gasto");
     // "outro uber 4,98", "mais um", "de novo": a pessoa avisou que é mais um igual (duas corridas do mesmo valor)
