@@ -18,7 +18,7 @@ const DE_ENTRADA = /^(?:(?:n?esse|n?este) mes,? )?(?:(?:e|mais|um|uma|o|a|meu|mi
 /** Só o valor, com o jeito de pagar: "57,80", "foi 250 no débito", "mais 12". */
 const SO_VALOR = /^(?:(?:e |ah |oi |foi |foram |deu |mais |hoje |ontem |so |tipo |gastei |paguei |uns |umas |de |por |total )*)(?:r\$ ?)?\d[\d.,]*(?: ?(?:reais|real|conto|contos|pila|pilas|mango|mangos|mil))?(?: (?:e \d{1,2} centavos|hoje|ontem|agora|no|na|em|pix|debito|credito|cartao|dinheiro|especie|a vista|cedo|de manha|a noite))*$/;
 /** Palavras que não estão no nome de um gasto nem de uma conta: a frase conta outra coisa. */
-const NAO_E_NOME = /^(?:n?esse|n?este) mes\b|\b(?:vem|vir|que|q|eu|ele|eles|elas|voce|vc|vcs|me|mim|mas|nao|ou|se|sera|porque|pq|entre|cada|quanto|quando|quem|acho|acha|talvez|geralmente|costuma\w*|varia\w*|era|eram|foi|foram|deram|vai|vou|vao|cai|caem|caiu|entra|entram|recebe|recebo|recebemos|recebendo|ganho|ganha|tiro|tira|paga|pagou|pagam|pede|pediu|pediram|devem|deve|devo|deposita|depositam|depositar|mandam|manda|passa|passam|ajuda com|ajudam|quer|quero|qro|queria|preciso|tenho|tem|to|tou|estou|esta|ta|sou|moro|nasci|acordei|achei|faz|fez|faco|fazem|termina|comeca|vi|vendo|trabalho|rodei|esquece|agora|emprestad\w+|empresta|encaro|meta|limite|parcelando|parcelar|financiar|pensando)\b| (?:da|de|do|em|no|na|por|e|um|uma)$/;
+const NAO_E_NOME = /^(?:n?esse|n?este) mes\b|\b(?:vem|vir|que|q|eu|ele|eles|elas|voce|vc|vcs|me|mim|mas|nao|ou|se|sera|porque|pq|entre|cada|quanto|quando|quem|acho|acha|talvez|geralmente|costuma\w*|varia\w*|era|eram|foi|foram|deram|vai|vou|vao|cai|caem|caiu|entra|entram|recebe|recebo|recebemos|recebendo|ganho|ganha|tiro|tira|paga|pagou|pagam|pede|pediu|pediram|devem|deve|devo|deposita|depositam|depositar|mandam|manda|passa|passam|ajuda com|ajudam|quer|quero|qro|queria|gostaria|preciso|tenho|tem|to|tou|estou|esta|ta|sou|moro|nasci|acordei|achei|faz|fez|faco|fazem|termina|comeca|vi|vendo|trabalho|rodei|esquece|agora|emprestad\w+|empresta|encaro|meta|limite|parcelando|parcelar|financiar|pensando)\b| (?:da|de|do|em|no|na|por|e|um|uma)$/;
 /** Conta uma coisa que não foi um gasto nem um ganho, mesmo com o verbo certo: "quase gastei", "voltei com 12", "faltou 50". */
 const NAO_FOI = /\b(?:quase (?:gastei|comprei|paguei|recebi)|desisti|(?:eu )?ia (?:gastar|comprar|pagar)|volt(?:ei|amos) com|descontaram|descontou|veio (?:errad\w+|faltando|a menos|menor)|falt(?:ou|aram)|(?:de|a cada) \d{1,2} em \d{1,2} dias|a cada \d{1,2} dias|toda (?:segunda|terca|quarta|quinta|sexta)|todo (?:sabado|domingo)|aumentou|subiu|encareceu|baixou|abaixou|diminuiu|mais (?:barat|car)[oa]|adiantad[oa])\b|\bcom (?:r\$ ?)?\d[\d.,]* (?:reais )?de (?:multa|juros)\b/;
 /** "recebi a conta de luz, 190", "recebi uma multa de 130": chegou uma conta para pagar, não dinheiro. */
@@ -98,6 +98,11 @@ export function listaSemVirgula(texto: string): string[] | null {
   return partes.map((m) => t.slice(m.index! + m[0].indexOf(m[1]), m.index! + m[0].indexOf(m[1]) + m[1].length));
 }
 
+/** "minha irmã recebeu 2000", "o João gastou 40": não é dela. */
+export const FOI_OUTRO = /\b(?:minha|meu|a|o) [a-z]{2,15} (?:tambem )?(?:gastou|pagou|comprou|torrou|recebeu|ganhou)\b/;
+/** Faz tempo: não é do mês. */
+const FAZ_TEMPO = /\b(?:ano passado|anos? atras|(?:ha|faz) (?:\d+|uns|muitos|varios) anos|antigamente|naquel[ea] (?:epoca|tempo)|na epoca|quando (?:eu )?(?:era|tinha|morava|trabalhava|estudava)|retrasado)\b/;
+
 /** Está claro o bastante para anotar sem ninguém conferir? */
 export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   const anota = itens.filter((i) => ANOTA.has(i.kind));
@@ -111,7 +116,7 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   const deTodaSemana = anota.every((i) => i.kind === "contaFixa" && (i.semana != null || i.anual != null));
   if (NAO_FOI.test(f) && !deTodaSemana) return false;
   // "gastei 22 na padaria e minha irmã gastou 30": o dela não é daqui
-  if (/\b(?:minha|meu|a|o) [a-z]{2,15} (?:tambem )?(?:gastou|pagou|comprou|torrou)\b/.test(f)) return false;
+  if (FOI_OUTRO.test(f)) return false;
   // todo valor que ela disse tem de estar em algum lançamento: "almoço 28 janta 35" não pode virar só um deles
   // (o empréstimo com o nome de quem deve também guarda o valor dele: "recebi 50 da Ana e emprestei 30 pro Bruno")
   const ditos = valoresDaFrase(texto), guardados = [...anota, ...itens.filter((i) => i.kind === "emprestimo" && i.pessoa && i.valor > 0)].map(valorDe).filter((v): v is number => v != null);
@@ -152,6 +157,47 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   });
 }
 
+/** Mais jeitos de contar que o dinheiro já andou, dela ou da conta: "custou 120", "saiu 90", "emprestei 50", "guardei 100". */
+const JA_FOI = /\b(?:custou|custaram|saiu|sairam|ficou|ficaram|deu|deram|foi|foram|acabei de (?:gastar|pagar|comprar|receber|guardar)|emprestei|devolvi|guardei|juntei|poupei|economizei|investi|separei|reservei|gastamos|pagamos)\b/;
+/** O pedaço é um plano, uma dúvida, uma vontade, um orçamento, ou diz que não aconteceu. */
+const PLANO = /^(?:e )?(?:se|caso|quando|quanto|quantos|quantas|qual|sera|imagina)\b|\b(?:quase|ia|iria|queria|quero|gostaria|pretendo|poderia|posso|devo|teria|tivesse|talvez|sera que|se (?:eu|a gente)|orcamento|cotacao|febre|temperatura|pressao|placar|nota|prova)\b|\b(?:pens|sonh)\w+ (?:em|que)\b/;
+const NEGOU = new RegExp(String.raw`\b(?:nao|n|nem|jamais|nunca)\s+(?:(?:eu|ainda|nem|mais|me|consegui) )*(?:${EU_GASTEI.source.slice(5, -3)}|${EU_RECEBI.source.slice(5, -3)}|${JA_FOI.source.slice(5, -3)})\b`);
+/** "meu pai deu 500 pro meu irmão": o dinheiro é dos outros. */
+const DOS_OUTROS = /^(?:(?:hoje|ontem|e|ai) )*(?:o |a )?(?:(?:meu|minha) )?(?:pai|mae|irma|irmao|marido|esposa|esposo|mulher|namorad[oa]|noiv[oa]|ex|prim[oa]|ti[oa]|avo|amig[oa]|chefe|vizinh[oa]|sogr[oa]|cunhad[oa]|filh[oa]|colega)\b(?!.*\b(?:me|mim|gente|comigo)\b)|\b(?:deu|deram) (?:r\$ ?)?\d\S* (?:reais )?(?:pra|pro|para) (?!mim\b|a gente\b|nos\b)/;
+/** A resposta de quem leu termina perguntando do que ela contou ("foi no crédito?"). "Valeu a pena?" é só conversa. */
+export const perguntaDoDinheiro = (resposta: string): boolean => /\b(?:anot|marc|registr|conta|gast|pag|compr|receb|ganh|guard|cart|pix|debito|credito|dinheiro|valor|parcel|vezes|hoje|ontem|dia|mes|dev|emprest|qual|quais|quant|quem|quando|onde|de que)\w*\b|r\$|\d/.test(fold(resposta).match(/[^.!?\n]*\?[\s*_.]*$/)?.[0] ?? "");
+/** O número que conta coisas, e não reais: "mandei 3 currículos". */
+const QUANTAS = /\b\d{1,3} (?!(?:reais|contos|pilas|mangos|paus|pratas|centavos|(?:n|d|a|pr)?[ao]s|mais|menos|depois|antes|mes)\b)[a-z]{2,}s\b/g;
+/** "jantar com a Ana 90", "62 de uber pro aeroporto": a coisa conhecida e o valor, e mais nada no meio. */
+const COISA_E_VALOR = /^(?:(?:um|uma|o|a) )?([a-z]{3,})(?: (?:com|de|da|do|pro|pra|no|na|em|e) [a-z ]+?)?(?: de)? (?:r\$ ?)?\d[\d.,]*(?: reais)?(?: hoje| ontem)?[.! ]*$|^(?:r\$ ?)?\d[\d.,]*(?: reais)? (?:com|de|no|na|em) (?:um |uma )?([a-z]{3,})(?: (?!.*\b(?:por (?:dia|mes|semana)|tod[oa]s?|amanha)\b)[a-z ]+)?[.! ]*$/;
+
+/**
+ * Ela contou uma coisa que aconteceu, com o valor: "gastei 40 com o João no bar", "caiu 350 de um freela", "fiz as unhas, 45". Quem leu
+ * só comentar não basta: isto se anota, ou se pergunta. Pergunta, plano, "não gastei", o que faz tempo e o dinheiro dos outros não são.
+ * Com uma pergunta no ar (`respondendo`), "800 no mercado" pode ser a resposta: só conta o que tem o verbo.
+ */
+export function contouComValor(texto: string, lidos: Intent[], hoje: string, ler: (t: string) => Intent[], respondendo = false): boolean {
+  const t = numerosDaPergunta(texto).replace(/\s+/g, " ").trim(), f = fold(t), semCoisas = (x: string) => x.replace(QUANTAS, " ").replace(/\b\d a \d\b/g, " "), ano = Number(hoje.slice(0, 4));
+  if (!valoresDaFrase(semCoisas(f)).length || numeroDeOutraCoisa(t) || FAZ_TEMPO.test(f) || [...f.matchAll(/\bem (20\d\d|19\d\d)\b/g)].some((m) => Number(m[1]) < ano)) return false;
+  // cada pedaço por si: "gastei 200 no mercado, tá caro, né?" conta o gasto, e a pergunta é outra coisa
+  const pedacos = f.replace(/\bnunca (?=[a-z]+ (?:tanto|tao)\b)/g, "").split(/(?<=[.!?;:])\s+|\n|(?<!\d),|,(?=\s)|\s(?:mas|so que|porque|pq)\s/).map((x) => x.trim()).filter(Boolean);
+  // ("paguei 3 contas hoje, 400 no total": o valor vem logo depois)
+  const conta = (x: string) => (EU_GASTEI.test(x) || EU_RECEBI.test(x) || JA_FOI.test(x)) && !PLANO.test(x) && !NEGOU.test(x) && !DOS_OUTROS.test(x), valor = (x = "") => !/\?$/.test(x) && valoresDaFrase(semCoisas(x)).length > 0;
+  if (pedacos.some((x, i) => conta(x) && (valor(x) || (/^(?:(?:foi|deu|uns|umas|total|r\$) )*(?:r\$ ?)?\d/.test(pedacos[i + 1] ?? "") && valor(pedacos[i + 1]))))) return true;
+  // sem o verbo junto do valor ("fiz as unhas, 45", "não gastei nada, só 20 de pão"): só o que o app lê com certeza, e que tem cara de gasto.
+  // Numa frase só ("mercado uns 50", "cancela o uber 25"), não dá para saber se aconteceu: vale quem leu. "Outro uber 25" é a frase que o app ensina
+  const seca = f.match(COISA_E_VALOR), coisa = seca?.[1] ?? seca?.[2];
+  if (respondendo || (pedacos.length < 2 && !(coisa && categorizar(coisa) !== "Outros") && !/^(?:(?:e|mais) )?(?:outr[oa]|mais uma?) /.test(f)) || /\?/.test(f) || pedacos.some((x) => PLANO.test(x) || DOS_OUTROS.test(x))) return false;
+  const certo = (x: string, xs: Intent[]) => { const c = lerComCerteza(x, xs, ler); return Boolean(c?.length && c.every((i) => i.kind === "recebimento" || (i.kind === "gasto" && (categorizar(i.descricao) !== "Outros" || (x === t && /r\$|\b(?:reais|contos?|pilas?)\b|,\d{2}\b/.test(f)))))); };
+  return certo(t, lidos) || pedacos.some((x) => valor(x) && !NEGOU.test(x) && certo(x.replace(/^(?:so|foi) /, ""), ler(x.replace(/^(?:so|foi) /, ""))));
+}
+
+/** "fui no mercado e gastei 200, tá caro né?": o que ela contou, sem a pergunta. Null: não há as duas coisas. */
+export function semAPergunta(texto: string): string | null {
+  const t = texto.replace(/(?:^|(?<=[.!?;\n])\s*|[,;]\s+)(?:[^,;.!?\n]|[.,](?=\d))*\?+/g, "").replace(/\s+/g, " ").trim();
+  return t && t !== texto.trim() && valoresDaFrase(t).length ? t : null;
+}
+
 /** O começo de cada pedaço que conta outra coisa que aconteceu: "…, mas já gastei 900", "… e paguei a luz". */
 const OUTRO_PEDACO = /(?<!\b(?:ja|hoje|ontem|depois|eu|e|mas|ai|oi))(?:\s*[,;.]\s*|\s+)(?:(?:e|mas|ai|depois)\s+)?(?=(?:(?:ja|hoje|ontem|depois)\s+)?(?:gastei|paguei|comprei|recebi|ganhei|caiu|entrou|almocei|jantei|abasteci|peguei)\s)/g;
 
@@ -161,6 +207,8 @@ const NAO_E_SO_HISTORIA = /\b(?:gastei|paguei|comprei|recebi|ganhei|caiu|entrou|
 /** O que dá para anotar com certeza, lendo a frase de outros jeitos quando o primeiro mistura as coisas. Null: pergunte. */
 export function lerComCerteza(texto: string, itens: Intent[], ler: (t: string) => Intent[]): Intent[] | null {
   if (!itens.some((i) => ANOTA.has(i.kind))) return itens;
+  // "ano passado gastei 40 mil no carro": é história, e não um gasto deste mês
+  if (FAZ_TEMPO.test(fold(texto))) return null;
   // "1.500 em 5x de 300": a parcela não é outro valor
   texto = totalEParcela(numerosDaPergunta(texto)).compras.length ? totalEParcela(numerosDaPergunta(texto)).texto : texto;
   const f = fold(texto).replace(/\s+/g, " ").trim();
