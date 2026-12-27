@@ -168,7 +168,7 @@ describe("parou num passo (Precisa de você)", () => {
 });
 
 describe("o 'Na tela' de quem já tinha o app antes de 19/12", () => {
-  // como a Maria Clara: conta de 29/11, sem prazo, WhatsApp ligado, anotando; o app só passou a anotar o "Na tela" em 19/12
+  // como uma conta antiga, de 29/11, sem prazo, WhatsApp ligado, anotando; o app só passou a anotar o "Na tela" em 19/12
   const antiga = pessoa({ criadoEm: "2026-11-29T15:00:00.000Z", whatsapp: "5511900000001" });
   const usando = ativ({ "2026-12-18": 3, "2026-12-19": 2 });
   test("sem marca e sem aviso no iPhone: nem feito nem faltando, não vai para Precisa de você", () => {

@@ -28,9 +28,9 @@ test("a mensagem de cobrança: com o Pix e sem", () => {
   const t = textoDaCobranca({ para: "João Silva", valor: 150, motivo: "emprestimo", codigo: cod });
   assert.match(t, /^Oi, João! Passando para lembrar dos R\$ 150,00 que te emprestei\./);
   assert.ok(t.includes(cod));
-  const casa = textoDaCobranca({ para: "Maria Clara", valor: 120, motivo: "casa", codigo: null });
-  assert.equal(casa, "Oi, Maria Clara! Das contas da casa ficou R$ 120,00 para você me passar. Quando der, me manda por Pix. Valeu!");
-  assert.ok(linkWhatsApp(casa).startsWith("https://wa.me/?text=Oi%2C%20Maria"));
+  const casa = textoDaCobranca({ para: "Ana Paula", valor: 120, motivo: "casa", codigo: null });
+  assert.equal(casa, "Oi, Ana Paula! Das contas da casa ficou R$ 120,00 para você me passar. Quando der, me manda por Pix. Valeu!");
+  assert.ok(linkWhatsApp(casa).startsWith("https://wa.me/?text=Oi%2C%20Ana"));
 });
 
 test("QR code em SVG", async () => {

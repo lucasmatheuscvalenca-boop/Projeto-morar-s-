@@ -293,7 +293,7 @@ test("14. o nome de quem deve e o da conta saem limpos", async () => {
   const { pedidoDeCobranca } = await import("../src/lib/cobrar");
   assert.equal(pedidoDeCobranca("cobra o rafael q ele ta me enrolando"), "rafael");
   assert.equal(pedidoDeCobranca("cobra o joao que me deve"), "joao");
-  assert.equal(pedidoDeCobranca("cobra a Maria Clara por favor"), "maria clara");
+  assert.equal(pedidoDeCobranca("cobra a Ana Paula por favor"), "ana paula");
   assert.equal((await ler("a conta de agua veio 78 mas so vou pagar dia 20"))[0].descricao, "Conta de agua");
   const [i] = await ler("a luz veio 210 mas só vence dia 20");
   assert.deepEqual([i.kind, i.conta, i.data], ["contaAvulsa", "Luz", "2026-12-20"]);
