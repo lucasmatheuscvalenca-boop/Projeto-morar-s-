@@ -1,5 +1,6 @@
 // O começo na conversa (WhatsApp e app): uma pergunta de cada vez, com botões, do primeiro extrato ao mês montado.
 // A resposta de cada pergunta também é lida aqui; o que ela muda no mês passa pelo caminho de sempre (commands.ts).
+import { donosDasEntradas } from "./caiuQual";
 import { nomeBanco, saldoPorBanco, bancoConhecido } from "./bancos";
 import { livreConversa, semGanhoNoMes, type BotaoConversa } from "./cartaoConversa";
 import { comecoAtivo, faltaContar, mesesDoComeco, mesesPorExtenso, mesesQueFaltam, naJanelaDoComeco, passosDoComeco, PRAZO_DA_PERGUNTA, proximoPasso, seJaGastou } from "./comeco";
@@ -299,6 +300,8 @@ export function lancarEntradasDoMes(d: Doc, hoje: string, source: "app" | "whats
   delete d.entradasLidas;
   const mes = monthKeyOf(hoje);
   const fixas = entradasDosGanhos(d.extrato, hoje, mes, Boolean(d.semMaisExtratos) && d.mesesDoExtrato?.length === 1);
+  // (e o que caiu do salário que ela contou, quando o banco só mostra o nome da empresa)
+  for (const [o, i] of donosDasEntradas(d.extrato?.grupos ?? [], d.incomes, d.settings.diaFixo ?? null)) if (i.tipo === "Fixo" && !fixas.some((x) => x.data === o.data && Math.abs(x.valor - o.valor) < 0.006)) fixas.push({ data: o.data, valor: o.valor });
   const anotadas = d.incomes.filter((i) => i.month === mes && !i.auto && i.tipo !== "Fixo").map((i) => i.valorRecebido ?? i.ganhoManual ?? i.valorSistema ?? 0);
   const tirar = (xs: { valor: number; data?: string }[], x: { valor: number; data: string }) => {
     const i = xs.findIndex((y) => Math.abs(y.valor - x.valor) < 0.006 && (!y.data || y.data === x.data));

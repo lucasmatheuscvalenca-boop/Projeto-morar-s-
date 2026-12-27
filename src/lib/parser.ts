@@ -25,7 +25,7 @@ export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaM
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }> }
-  | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true }
+  | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true; novo?: true; /** "recebi mais 200", "outra faxina", "de novo": não é o mesmo dito duas vezes */ mais?: true; /** a resposta de "De onde veio?": é este ganho, e nenhum outro (caiuQual.ts) */ alvo?: import("./caiuQual").Alvo }
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true }
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
@@ -678,8 +678,8 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
       return descricao ? { kind: "pagar", descricao, valor: null, data: resolveDate(f, today) } : null;
     }
     if (kind === "recebimento") {
-      const de = clean(original, f, [RE.receberVerb, RE.datas, RE.meio, EM_MES]);
-      return de ? { kind: "recebimento", de, valor: null, ...quando } : null;
+      const de = comODia(clean(original, f, [RE.receberVerb, RE.datas, RE.meio, EM_MES]), f);
+      return de ? { kind: "recebimento", de, valor: null, ...diaOuMesDito(semParte(f), today) } : null;
     }
     return null;
   }
@@ -741,8 +741,8 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
         const quem = clean(original, f, [RE.moeda, RE.datas, RE.meio, /\b(a|minha|uma|comiss(ao|oes)|de|do|da|dos|das|foi|deu|ficou|em)\b/g], amtSpan);
         return { kind: "recebimento", de: quem || "Comissão", valor: amt.valor };
       }
-      const de = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, EM_MES], amtSpan);
-      return { kind: "recebimento", de: de.replace(/(\S)\s+(?:aqui|ali)$/i, "$1"), valor: amt.valor, ...quando };
+      const de = comODia(clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, EM_MES], amtSpan), f);
+      return { kind: "recebimento", de: de.replace(/(\S)\s+(?:aqui|ali)$/i, "$1"), valor: amt.valor, ...diaOuMesDito(semParte(f), today) };
     }
     case "pagar": {
       // antes, "paguei 50 no mercado no crédito" virava dinheiro que saiu da conta (ou um pedaço da fatura pago)
@@ -767,8 +767,11 @@ const PARA_ONDE_FOI = new RegExp(`^(?:me (?:diz|fala|mostra|conta) )?(?:(?:pra|p
 /** "recebi 500 em dezembro", "guardei 200 no mês passado": é quando, não de quem nem para onde. */
 const EM_MES = new RegExp(`\\b(?:em|no mes de) (?:${NOME_DE_MES})(?: (?:de|do) (?:20\\d\\d|ano passado))?\\b|\\b(?:no )?mes passado\\b`, "g");
 
+/** "Salário (dia 20)" é o nome de uma das duas partes, e não o dia em que caiu. */
+const semParte = (f: string) => f.replace(/\(dia \d{1,2}\)/g, " ");
+const comODia = (de: string, f: string) => { const m = f.match(/\((dia \d{1,2})\)/); return m ? de.replace(/\s*\(\s*\)/, ` (${m[1]})`) : de; };
 /** O dia (AAAA-MM-DD) ou só o mês (AAAA-MM) que a pessoa disse de um dinheiro que já entrou ou já foi guardado. Vazio: hoje. */
-function diaOuMesDito(f: string, today: string): { data?: string } {
+export function diaOuMesDito(f: string, today: string): { data?: string } {
   const dia = resolveDate(f, today);
   if (dia !== today) return dia < today ? { data: dia } : {};
   const mes = mesQueJaFoi(f, today, true);
@@ -859,7 +862,7 @@ const NAO_E_NOME = new Set(["de", "do", "da", "credito", "fecha", "fechamento", 
   "janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro", "mes", "proximo", "proxima", "seguinte", "vem", "vai", "ser", "para", "pra",
   // "no cartão ontem", "no cartão mês passado": é quando, não o nome dele
   "ontem", "anteontem", "passado", "passada", "semana", "ano", "nesse", "neste", "nessa", "nesta", "desse", "deste", "ultimo", "ultima", "ultimos", "ultimas", "desde", "ate", "quanto", "quando", "domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "amanha", "ja", "foi", "de", "por", "nos", "nas", "aos", "as", "os", "o", "a"]);
-const BANCOS_RE = "nubank|nu|itau|inter|bradesco|caixa|santander|c6|picpay|mercado pago|banco do brasil|bb|neon|next|sicoob|sicredi|btg|xp|will bank|pagbank";
+export const BANCOS_RE = "nubank|nu|itau|inter|bradesco|caixa|santander|c6|picpay|mercado pago|banco do brasil|bb|neon|next|sicoob|sicredi|btg|xp|will bank|pagbank";
 
 /** O nome do cartão: "meu cartão do Itaú", "cartão Nubank", "no crédito do Inter". */
 function nomeDoCartao(f: string): string | undefined {

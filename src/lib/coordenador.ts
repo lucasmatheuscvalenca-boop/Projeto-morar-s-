@@ -182,6 +182,15 @@ export const minusc = (nome: string) => {
   return [primeira.charAt(0).toLowerCase() + primeira.slice(1), ...resto].join(" ");
 };
 
+/** "as contas da casa", "os remédios", "a creche", "o gás": o nome com o artigo, também no plural. Marca vai sem: "Netflix". */
+export function comArtigo(nome: string): string {
+  if (marcaDe(nome)) return nome;
+  const um = nome.trim().split(/\s+/)[0] ?? "";
+  // "Tênis", "Gás" e "Carlos" terminam em s, e são um só
+  if (!/(?:[aeo]|[aeo]i|õe|ãe)s$/i.test(um) || /^(?:gas|mes|ingles|frances|portugues|tres|atlas|lucas|carlos|marcos|douglas|jonas|elias|matias|tomas|thomas|messias|isaias|josias|pilates)$/.test(fold(um))) return `${art(nome)} ${minusc(nome)}`;
+  return `${art(um.replace(/ões$/i, "ão").replace(/ais$/i, "al").replace(/s$/i, ""))}s ${minusc(nome)}`;
+}
+
 /** O k-ésimo mês à frente (1 = o que vem). Além do que o plano enxerga, repete o último (sem a conta grande). */
 export function mesDo(ctx: ContextoCoord, k: number): MesCoord {
   const key = addMonths(ctx.atual, k);

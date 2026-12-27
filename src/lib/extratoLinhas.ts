@@ -2,6 +2,7 @@
 // foto e texto colado) numa linha curta por lançamento, e do arquivo do banco (OFX, CSV, planilha), com os valores
 // exatos. Daqui saem as três coisas que o app usa: o que se repete todo mês, os lançamentos do mês de hoje e a história
 // dos meses passados.
+import { ganhoDeUmaVez, TREZE } from "./beneficio";
 import { CATEGORIAS, categorizar } from "./categorias";
 import { addDays, addMonths, daysInMonth, monthKeyOf } from "./dates";
 import { mesesDoExtrato, VOLTOU, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
@@ -196,7 +197,7 @@ const DA_NATUREZA: Record<string, TipoDaLinha> = { conta: "conta", assinatura: "
 /** Junta os valores do arquivo com o que cada nome é (do Claude ou, sem ele, das palavras do próprio extrato). */
 export function pedacoDoArquivo(e: ExtratoDeArquivo, nomes: Map<string, NomeLido>, categoriaDe?: (nome: string) => string | undefined): PedacoLido {
   const lancs = e.linhas.map((l): LancLido => {
-    const n = nomes.get(chaveDaLinha(l)) ?? nomeLocal(l.descricao, l.entrada);
+    const umaVez = l.entrada ? ganhoDeUmaVez(l.descricao) : null, n = umaVez === TREZE ? { nome: TREZE, natureza: "outro_ganho" } as NomeLido : (!umaVez && nomes.get(chaveDaLinha(l))) || nomeLocal(l.descricao, l.entrada);
     const devolveu = l.entrada && VOLTOU.test(fold(l.descricao));
     const tipo = tipoCerto(devolveu && !["propria", "investimento"].includes(DA_NATUREZA[n.natureza] ?? "") ? "estorno" : DA_NATUREZA[n.natureza] ?? (l.entrada ? "ganho" : "compra"), l.entrada);
     const categoria = categoriaDaLinha(tipo, n.categoria ?? categoriaDe?.(n.nome), n.nome);

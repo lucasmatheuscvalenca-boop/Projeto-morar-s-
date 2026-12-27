@@ -153,7 +153,7 @@ export function salarioDeNovo(intents: Intent[], ganhos: { descricao: string; au
   const s = ganhos.filter((i) => !i.auto && i.tipo === "Fixo" && ehSalario(i.descricao));
   if (!s.length || s.some((i) => i.falta > 0.004 || i.ganho < 0.005)) return null;
   const i = s[0], v = escrito(um.valor);
-  if (Math.abs(i.ganho - um.valor) < 0.006) return null;
+  if (s.some((x) => Math.abs(x.ganho - um.valor!) < 0.006)) return null;
   return {
     texto: `*${i.descricao}* deste mês já está como recebido, com ${money(i.ganho)}. Veio *${money(um.valor)}* no lugar disso, ou esse é outro dinheiro?`,
     botoes: [{ texto: `${i.descricao.toLowerCase()} veio diferente, ${v}`, titulo: "No lugar" }, { texto: `recebi ${v} de Outro pagamento`, titulo: "É outro dinheiro" }],
