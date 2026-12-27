@@ -70,16 +70,18 @@ function totaisComEmprestimos(doc: Pick<Doc, "emprestimos">, c: Computed, comeco
   return t;
 }
 
+const diaDa = (em: string) => new Date(em).toLocaleDateString("sv-SE", { timeZone: TIMEZONE });
+/** Anotado depois da conferência, mas de um dia antes dela. */
+export const antesDaConferencia = (b: Parameters<typeof diaDoGasto>[0], em: string): boolean => b.createdAt > em && diaDoGasto(b) < diaDa(em);
 /**
  * Gasto anotado depois da conferência, mas de um dia anterior a ela ("uber 300 ontem", ou o extrato colado depois),
  * já estava no saldo que o banco mostrou: não sai de novo.
  */
 function jaNoSaldoDoBanco(c: Computed, em: string): number {
-  const diaDaConferencia = new Date(em).toLocaleDateString("sv-SE", { timeZone: TIMEZONE });
   let total = 0;
   for (const m of c.months) {
     if (m.status === "futuro") continue;
-    for (const b of m.avulsas) if (b.pago && !b.fatura && !AJUSTE_LIVRE.test(b.conta) && b.createdAt > em && diaDoGasto(b) < diaDaConferencia) total += b.valor;
+    for (const b of m.avulsas) if (b.pago && !b.fatura && !AJUSTE_LIVRE.test(b.conta) && antesDaConferencia(b, em)) total += b.valor;
   }
   return r2(total);
 }

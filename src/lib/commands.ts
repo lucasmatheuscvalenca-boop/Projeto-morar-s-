@@ -18,6 +18,7 @@ import { adiantado, alvo as alvoDe, caiuAntes, caiuNoExtrato, chegouMais, daVira
 import { BANCOS_RE, diaOuMesDito, naoEFechar, parseMessage, semCumprimento, type Intent } from "./parser";
 import { oQueFazerCom, quantoE } from "./quantoE";
 import { acharConta, avisosQueCabem, contasDoPeriodo, mesDito, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
+import { anualDoMesQueVem, comContaDoAno, contaDoAno, maisUmaParte } from "./contaDoAno";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, listarUsuarios, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, capitalize, cortar, fold, plain } from "./text";
@@ -1465,7 +1466,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const e = d.esperando;
       if (!it.apagar && e?.semAnotar && !d.conversa.some((m) => Date.parse(m.at) > Date.parse(e.em) + 15_000)) {
         delete d.esperando;
-        return "Eu ainda não tinha anotado esse dinheiro, então não mudei nada. Para desfazer o que veio antes, mande *desfazer* de novo.";
+        return `Eu ainda não tinha ${e.nao ? "cadastrado essa conta" : "anotado esse dinheiro"}, então não mudei nada. Para desfazer o que veio antes, mande *desfazer* de novo.`;
       }
       const fora = it.apagar ? ops.apagarCorrigido(d) : null;
       if (fora) return `Desfeito: ${fora.nome} ${money(fora.valor)} saiu dos gastos.`;
@@ -1758,12 +1759,16 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         const n = daConta.recurring.conta, v = String(it.valor).replace(".", ",");
         return `*${n}* de ${monthName(m.key).toLowerCase()} já está paga, com ${money(daConta.valor)}. Se o certo é *${money(it.valor)}*, mande *${n.toLowerCase()} veio ${v}*. Se foi outro pagamento, mande *gastei ${v} com ${n.toLowerCase()}*.`;
       }
+      // "paguei 1.200 de IPVA" em 30/12, com o IPVA de todo ano em janeiro: é o de janeiro, pago antes (contava nos dois meses)
+      const adiantou = it.valor != null && !it.mesCerto && month === monthKeyOf(today) ? anualDoMesQueVem(d, it.descricao, it.valor, month) : null;
+      if (adiantou) return execute({ ...it, descricao: adiantou }, d, c, cur, source, today, clt);
+      const maisUma = it.valor != null && !it.mesCerto && month === monthKeyOf(today) ? maisUmaParte(d, it.descricao, it.valor, month) : null;
       if (it.valor != null) {
-        const undo = ops.addBill(d, { month, conta: it.descricao || "Pagamento", dia: parseISO(it.data).d, valor: it.valor, pago: true, origem: source });
+        const undo = [...(maisUma?.undo ?? []), ...ops.addBill(d, { month, conta: it.descricao || "Pagamento", dia: parseISO(it.data).d, valor: it.valor, pago: true, origem: source })];
         const cat = categorizarCom(it.descricao || "Pagamento", d.regrasCategoria);
         const recibo: Recibo = { tipo: "gasto", conta: it.descricao || "Pagamento", valor: it.valor, cat, data: it.data };
         // pago sem conta cadastrada: se é de um grupo que ela explicou, diz qual, como no "gastei"
-        return { line: `Anotado: *${money(it.valor)}* · ${it.descricao || "Pagamento"}${d.separa?.grupos.includes(cat) ? ` (${cat})` : ""}`, undo, month, recibo };
+        return { line: `Anotado: *${money(it.valor)}* · ${it.descricao || "Pagamento"}${d.separa?.grupos.includes(cat) ? ` (${cat})` : ""}${maisUma?.line ?? ""}`, undo, month, recibo };
       }
       // "adiantei a fatura do Nubank" sem nenhuma compra nela: antes procurava uma conta com a frase inteira no nome
       if (pedeFatura && !pedida.mes && cartoes.length) return `Não achei fatura em aberto para pagar.\n\n${faturaTexto(datasetOf(d), today, { texto: it.descricao })}`;
@@ -2329,26 +2334,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return `Combinado, ${nome}.`;
     }
     case "contaFixa": {
-      if (it.anual) {
-        // conta de todo ano: cai só no mês dela; guardar 1/12 por mês evita o susto
-        const nome = it.conta.slice(0, 60);
-        const mesma = d.recurring.find((r) => r.anual && fold(r.conta).trim() === fold(nome).trim());
-        let undo: UndoOp[];
-        if (mesma) {
-          undo = [{ op: "restoreRecurring", row: { ...mesma } }];
-          // mesmo mês do ano: o valor novo vale daqui em diante e os anos que passaram ficam como eram
-          if (mesma.inicio.slice(5, 7) === it.anual.slice(5, 7)) {
-            ops.mudarValorFixa(d, mesma.id, it.valor, cur.key);
-            mesma.dia = it.dia ?? mesma.dia;
-          } else Object.assign(mesma, { valor: it.valor, dia: it.dia ?? mesma.dia, inicio: `${it.anual}-01` });
-        } else undo = ops.addRecurring(d, { conta: nome, valor: it.valor, inicio: `${it.anual}-01`, parcelas: null, tipo: "Fixa", dia: it.dia, categoria: null, anual: true }).undo;
-        const porMes = r2(it.valor / 12);
-        const meses = Math.max(1, monthDiff(cur.key, it.anual));
-        const ate = r2(it.valor / meses);
-        const texto = `${nome} · ${money(it.valor)} todo ano em ${monthName(it.anual).toLowerCase()}${it.dia ? `, dia ${it.dia}` : ""}${mesma ? " · atualizada" : ""}`;
-        const guardar = meses < 12 ? `Até ${monthName(it.anual).toLowerCase()} são ${meses} ${meses === 1 ? "mês" : "meses"}: separando *${money(ate)}* por mês, ela chega sem apertar. Depois, ${money(porMes)} por mês dá conta do ano seguinte.` : `Separando *${money(porMes)}* por mês, ela chega sem apertar.`;
-        return { line: `${texto}\nEntra só em ${monthName(it.anual).toLowerCase()}, em Contas fixas → Uma vez por ano, e eu aviso 60 dias antes. ${guardar}`, undo, month: it.anual };
-      }
+      // conta de todo ano: cai só no mês dela, e a deste ano pode já estar paga (contaDoAno.ts)
+      if (it.anual) return contaDoAno(d, { ...it, anual: it.anual }, today, source);
       if (it.semana != null) {
         const nome = it.conta.slice(0, 60);
         const mesma = d.recurring.find((r) => fold(r.conta).trim() === fold(nome).trim() && ativaNoMes(r, cur.key));
@@ -3128,7 +3115,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const completa = fraseCompletada(text, antes.esperando, antes.conversa, opts.agora ?? new Date());
     if (completa) {
       await mutate((d) => { delete d.esperando; });
-      return runTextJunto(completa, { ...opts, rotulo: opts.rotulo ?? text });
+      // "já paguei", da conta do ano: a frase é do próprio app, e não precisa do cérebro
+      const daConta = completa === antes.esperando?.sim ? { intents: parseMessage(completa, today) } : {};
+      return runTextJunto(completa, { ...opts, ...daConta, rotulo: opts.rotulo ?? text });
     }
     // "recebo 60% dia 5 e 40% dia 20", "o vale é 40% dia 20": a parte só vira dinheiro com o salário inteiro
     const partes = lerFontesInteiro(text) ? null : lerPartes(text);
@@ -3655,6 +3644,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   let aviso = false;
   if (opts.intents) intents = opts.intents;
   else if (opts.soCerebro) intents = null;
+  // duas contas de todo ano que não deu para separar: pede uma de cada vez (o cérebro cadastraria como de todo mês)
+  else if (pre.some((i) => i.kind === "conversa")) intents = pre;
   else if (esperado && "intents" in esperado) intents = esperado.intents;
   else if (dasFontes && !fontesLidas?.sobrou) intents = dasFontes;
   // "posso comprar um ps5?": falta o preço, e a pergunta curta é sempre a mesma
@@ -3844,6 +3835,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       );
       intents = estornoComoEntrada(r.intents, pre);
       if (!opts.anexo && text.length < 1500) intents = semInventar(intents, text, { quadro: quadroDaPessoa(doc, ds0, c0, today), conversa: conversaRecente(doc.conversa, opts.agora ?? new Date()).map((m) => m.texto).join("\n") });
+      if (!opts.anexo) intents = comContaDoAno(intents, pre);
       viaClaude = true;
       await recordUsage(r.costUsd, today, Boolean(opts.anexo), r.registro);
       await claudeRespondeu();
@@ -3957,7 +3949,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // e uma pergunta não vira anotação
     if (aviso || (!dasFontes && !esperado && (ehPergunta(text) || contaUmaSituacao(text)) && intents.some((i) => ["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo", "contrato", "emprestimo", "guardar"].includes(i.kind)))) intents = [{ kind: "desconhecido", texto: text }];
     // só anota o que está claro: "meu pai deposita 400 pra mim" não é um gasto, "almoço 28 janta 35" são dois
-    if (!dasFontes && !esperado && !contas && !opts.anexo && !opts.aproximacao && !text.trim().includes("\n")) intents = lerComCerteza(text, intents, (t) => parseMessage(t, today))
+    // (a conta de todo ano com outro gasto na frase já vem separada: cortar de novo soltaria o "já paguei 600" dela)
+    const anualEMais = intents.length > 1 && intents.some((i) => i.kind === "contaFixa" && i.anual);
+    if (!dasFontes && !esperado && !contas && !opts.anexo && !opts.aproximacao && !anualEMais && !text.trim().includes("\n")) intents = lerComCerteza(text, intents, (t) => parseMessage(t, today))
       // "minha renda é assim: 3 mil do salário dia 5 e 800 de aluguel que recebo dia 12": tudo lido, com nome, valor e dia
       ?? (lidas?.completo && !lidas.sobrou ? [{ kind: "fontes" as const, fontes: lidas.fontes.flatMap(fixoEmDias) }] : [{ kind: "desconhecido" as const, texto: text }]);
   }
@@ -4491,6 +4485,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (qual) d.perguntaCartao = { ids: semQualCartao, em: new Date().toISOString() };
     if (undo.length) ops.log(d, opts.source, mudou ? (lines.length ? lines.map((l) => feitos.get(l) ?? plain(l)).join(" | ") : `Extrato: ${doExtrato.map((x) => x.nome).join(", ")}`) : quietos.join(" e "), undo);
     if (undo.length && d.esperando?.semAnotar) delete d.esperando.semAnotar;
+    // duas contas do ano na mesma mensagem: "já paguei" depois não diz qual delas
+    if (d.esperando?.frase?.endsWith(", já paguei {v}") && lista.filter((i) => i.kind === "contaFixa" && i.anual).length > 1) delete d.esperando;
     // o Desfazer do cartão da conversa desfaz este registro (se ele ainda for o último)
     const acao = mudou ? d.actions[d.actions.length - 1]?.id : undefined;
     const dsf = datasetOf(d);
