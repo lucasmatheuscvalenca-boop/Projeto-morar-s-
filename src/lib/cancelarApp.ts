@@ -31,7 +31,7 @@ const CANCELA = new RegExp(`^${QUERO}?(?:cancel(?:a|ar|e|em)|cancelamento|encerr
 /** "Desliga a renovação" (a palavra é a que a tela do plano usa) e "para de me cobrar". */
 const DESLIGA = new RegExp(`^${QUERO}?(?:deslig(?:a|ar|ue)|par(?:a|ar|e)|tir(?:a|ar|e)) (?:com )?(?:a |essa |minha )*renovacao(?: automatica)?$|^${QUERO}?(?:que )?(?:voces? )?par(?:a|ar|e|em) de (?:me cobrar(?: (?:todo|por) mes)?|cobrar (?:todo|por) mes)$|^nao me cobr(?:a|e|em) mais$`);
 /** "Excluir minha conta", "apaga meus dados". "Apaga minha conta de luz" é uma conta do mês. */
-const O_QUE_E_DELA = "(?:minha conta|meu (?:cadastro|perfil|usuario)|(?:todos )?(?:os )?meus dados)(?: (?:de vez|daqui|aqui|agora|por favor|d[oe] (?:app|aplicativo|(?:meu )?banqueiro)))*";
+const O_QUE_E_DELA = "(?:minha conta|meu (?:cadastro|perfil|usuario)|(?:todos )?(?:os )?meus dados)(?: e (?:(?:a )?minha conta|(?:todos )?(?:os )?meus dados|tudo))?(?: (?:de vez|daqui|aqui|agora|por favor|d[oe] (?:app|aplicativo|(?:meu )?banqueiro)))*";
 const APAGA = new RegExp(`^${QUERO}?(?:exclu(?:i|ir|a|am)|apag(?:a|ar|ue|uem)|delet(?:a|ar|e|em)|remov(?:e|er|a|am)) (?:a |o )?${O_QUE_E_DELA}$`);
 const COMO_APAGA = new RegExp(`^(?:como|onde|posso|consigo|da (?:pra|para)|tem como|e possivel)\\b(?: \\w+){0,3}? (?:exclu\\w+|apag\\w+|delet\\w+|remov\\w+) (?:a |o )?${O_QUE_E_DELA}$`);
 const SAI = new RegExp(`^${QUERO}(?:desistir|sair|parar)(?: de (?:usar|pagar|assinar))?(?: (.*))?$`);
@@ -222,16 +222,43 @@ export function disseQueCancelou(resposta: string, mensagem: string): boolean {
     && !/\b(?:cancelei|cancelou|cancelamos|encerrei|encerrou)\b/.test(fold(mensagem)) && pediuMesmo(mensagem, FRASE_CANCELAR);
 }
 
-/** Uma pergunta que o app sabe responder, para quando a resposta dele tem de tomar o lugar da de quem leu. */
-export const PERGUNTA_APAGAR = "como excluo minha conta?";
-const DELA = "(?:(?:a |o |os )?(?:sua conta|seu cadastro|(?:todos )?(?:os )?seus dados)(?! d[aeo]s? (?!(?:meu )?(?:banqueiro|app|aplicativo)\\b)))";
-const FEITO = new RegExp(`${DELA}(?: (?:aqui|no|do|e|ja|tambem|meu|banqueiro|app|aplicativo|todos|os|seus|dados))* (?:foi|foram|esta|estao|sera|serao|vai ser|vao ser) (?:\\w+ )?(?:exclui|apaga|deleta|removi|encerra)d[oa]s?\\b|\\b(?:exclui|apaguei|deletei|removi|encerrei|vou (?:excluir|apagar|deletar|remover))(?: \\w+)? ${DELA}`);
+/** A frase que faz o app perguntar se é para apagar a conta (ai.ts, quando quem lê disse que apagou e ela não pediu com todas as letras). */
+export const FRASE_SE_APAGA = "apago a minha conta?";
+/** "Apaga tudo" pode ser só o que ela acabou de anotar: o pedido só abre no sim a esta pergunta (suporte.ts). */
+export const PERGUNTA_SE_APAGA = "Você quer apagar a sua conta e todos os seus dados?";
+/** Os botões dela dizem tudo, como os do cancelamento: um toque antigo nunca vira outra coisa. */
+export const SIM_APAGA = "sim, quero apagar a minha conta e todos os meus dados";
+export const NAO_APAGA = "não, mantém a minha conta e os meus dados";
+
+const APAGAR = "(?:apag(?:a|ar|ue|uem)|exclu(?:i|ir|a|am)|delet(?:a|ar|e|em))";
+const O_RESTO = "(?: (?:a|os|e|minha|meus|conta|dados|todos|tudo|mesmo|agora|por favor|pf|pfv|obrigad[oa]))*$";
+const SIM_AO_APAGAR = new RegExp(`^(?:(?:sim|s|ss|claro|isso|confirmo|com certeza)(?: (?:sim|quero|pode|isso|claro|mesmo))*|quero(?: sim)?|pode(?: sim)?)(?: ${APAGAR})?${O_RESTO}`);
+const NAO_AO_APAGAR = new RegExp(`^(?:(?:claro que|melhor|acho que|agora) )?(?:nao|n|deixa|mudei de ideia)(?: (?:nao|quero|precisa|mantem|deixa|assim|pra la|para la|como (?:esta|ta)|${APAGAR}))*${O_RESTO}`);
+
+/** A pergunta de apagar a conta, se foi a última coisa que o app disse na conversa. */
+export function perguntaDeApagar<M extends { de: string; texto: string; at: string }>(conversa: M[]): M | null {
+  const ult = conversa[conversa.length - 1];
+  return ult?.de === "banqueiro" && ult.texto.includes(PERGUNTA_SE_APAGA) ? ult : null;
+}
+
+/** O que ela respondeu a "Você quer apagar a sua conta?", no botão ou escrito logo depois. "Não, só o de hoje" não é resposta: segue a conversa. */
+export function respostaAoApagar(texto: string, conversa: { de: string; texto: string; at: string }[]): "sim" | "nao" | null {
+  const f = fold(texto).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(), e = (x: string) => texto.trim().toLowerCase() === x;
+  if (e(SIM_APAGA)) return "sim";
+  if (e(NAO_APAGA)) return "nao";
+  return !perguntaDeApagar(conversa) ? null : SIM_AO_APAGAR.test(f) ? "sim" : NAO_AO_APAGAR.test(f) ? "nao" : null;
+}
+
+const DELA = "(?:(?:(?:a |o |os )?(?:sua conta|seu cadastro|(?:todos )?(?:os )?seus dados)(?! d[aeo]s? (?!(?:meu )?(?:banqueiro|app|aplicativo)\\b)))|tudo (?:o )?que (?:(?:(?!sab)[a-z]+ ){1,4}(?:de|sobre) voce|(?:e|era) seu)\\b)";
+const FEITO = new RegExp(`${DELA}(?: (?:aqui|no|do|e|ja|tambem|meu|banqueiro|app|aplicativo|todos|os|seus|dados))* (?:foi|foram|esta|estao|sera|serao|vai ser|vao ser) (?:\\w+ )?(?:exclui|apaga|deleta|removi|encerra)d[oa]s?\\b|(?<!\\b(?:nao|nem) )\\b(?:exclui|apaguei|deletei|removi|encerrei|vou (?:excluir|apagar|deletar|remover))(?: \\w+)? ${DELA}`);
+/** "Apaguei tudo": é a conta só quando ela falou de si, e não do que anotou. */
+const FEITO_TUDO = /(?<!\b(?:nao|nem) )\b(?:exclui|apaguei|deletei|removi|sumi com) tudo\b|\btudo (?:foi )?(?:exclui|apaga|deleta|removi)do\b/, DE_SI = /\bde mim\b|\bminha conta\b(?! d[aeo])|\bmeus dados\b|\bmeu cadastro\b|\bque (?:e|for|seja) meu\b/;
 
 /**
  * O que quem lê respondeu dá a conta dela por apagada ("sua conta foi excluída"), e quem apaga é uma pessoa. A conta de luz
- * que ela tirou e a conta que o banco encerrou não são isto.
+ * que ela tirou, a conta que o banco encerrou e o que o app lembra dela ("esquece tudo que você sabe de mim") não são isto.
  */
 export function disseQueApagou(resposta: string, mensagem: string): boolean {
-  const m = fold(mensagem);
-  return FEITO.test(fold(resposta).replace(/[*_"“”]/g, "").replace(/\s+/g, " ")) && /\b(?:exclu|apag|delet|remov|encerr|sumi|sumam)/.test(m) && !/\bbanco\b/.test(m);
+  const m = fold(mensagem).replace(/\s+/g, " "), r = fold(resposta).replace(/[*_"“”]/g, "").replace(/\s+/g, " ");
+  return (FEITO.test(r) || (FEITO_TUDO.test(r) && DE_SI.test(m) && !/\bsabe\b/.test(m))) && /\b(?:exclu|apag|delet|remov|encerr|sumi|sumam)/.test(m) && !/\bbanco\b/.test(m);
 }

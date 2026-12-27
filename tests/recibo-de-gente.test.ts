@@ -97,6 +97,98 @@ describe("mesmo aperto, mesma resposta", () => {
       }
     }
   });
+  /** Outubro e novembro gastos até o fim, e as contas do mês pagas: na conta fica só o livre. */
+  const semSobra = (meses: string[], mais = (_d: D) => {}) => (d: D) => {
+    for (const month of meses) d.bills.push(gasto(d.bills.length + 800, `${month}-10`, 2285));
+    CONTAS.forEach((_, i) => d.recurringPaid.push({ recurringId: 101 + i, month: "2026-12", pago: true }));
+    mais(d);
+  };
+  test("no último dia do mês, o de hoje é o que dá até o dinheiro cair, e não o livre inteiro", async () => {
+    const pergunta = async (t: string, o: D) => { await cliente(o); return manda(t, { today: "2026-12-31" }); };
+    // 1.085 livres até 5/1: 217 por dia. Gastar tudo hoje deixa zero para os 4 dias seguintes
+    const curto = { muda: semSobra(["2026-10", "2026-11"]) };
+    assert.match((await pergunta("quanto dá para gastar hoje?", curto)).reply, /Para hoje dá \*R\$ 217,00\*/);
+    for (const x of ["tênis", "jantar"]) assert.equal(primeira(await pergunta(`posso comprar um ${x} de 1085?`, curto)), "*Cabe, se você guardar menos.*", x);
+    // sem guardar, e com o aluguel no dia 1: 985 sem destino na conta, 197 por dia
+    const aluguel = { meta: 0, muda: semSobra(["2026-10", "2026-11"], (d) => { d.recurring[0].dia = 1; }) };
+    assert.equal(primeira(await pergunta("posso comprar um tênis de 985?", aluguel)), "*Cabe, mas o mês fica curto.*");
+    assert.equal(primeira(await pergunta("posso comprar um jantar de 985?", aluguel)), "*Hoje passa: ainda dá R$ 197,00.*");
+    // com sobra de antes na conta, hoje dá os 1.085: gastar todos fecha o mês, e o tênis não ouve só "pode comprar"
+    assert.equal(primeira(await pergunta("posso comprar um tênis de 1085?", { muda: semSobra([]) })), "*Cabe, mas o mês fica curto.*");
+  });
+  test("na virada, no fim de janeiro e na véspera do salário, o jantar responde pelo mesmo número de \"quanto dá hoje\"", async () => {
+    const { ops } = await import("../src/lib/repo");
+    const mesNovo = (dia: number, status: string, pagas: boolean) => (d: D) => {
+      ops.ensureMonth(d, "2027-01");
+      d.incomes = d.incomes.filter((i: D) => i.month !== "2027-01");
+      ops.addIncome(d, { month: "2027-01", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 4000, status, valorRecebido: null, obs: null, dia } as never);
+      if (pagas) CONTAS.forEach((_, i) => d.recurringPaid.push({ recurringId: 101 + i, month: "2027-01", pago: true }));
+      d.bills.push(gasto(890, "2026-12-10", 2285));
+    };
+    const casos: [string, (d: D) => void][] = [
+      ["2026-12-30", semSobra(["2026-10", "2026-11"])], ["2026-12-31", semSobra(["2026-10", "2026-11"])],
+      ["2027-01-01", semSobra(["2026-10", "2026-11"], mesNovo(5, "Pendente", false))], ["2027-01-01", semSobra([], mesNovo(5, "Pendente", false))],
+      ["2027-01-04", semSobra(["2026-10", "2026-11"], mesNovo(5, "Pendente", false))], ["2027-01-04", semSobra([], mesNovo(5, "Pendente", false))],
+      ["2027-01-31", semSobra(["2026-10", "2026-11"], mesNovo(5, "Recebido", true))],
+    ];
+    const deu = new Set<string>();
+    for (const [today, muda] of casos) for (const meta of [0.3, 0]) {
+      await cliente({ meta, muda });
+      const hoje = (await manda("quanto dá para gastar hoje?", { today })).reply;
+      const v = Number(hoje.match(/Para hoje dá \*R\$ ([\d.]+,\d\d)\*/)?.[1].replace(/\./g, "").replace(",", ".") ?? 0);
+      if (!v) {
+        // a conta já tem destino até o salário cair: nem o jantar de 30
+        assert.match(hoje, /Hoje o ideal é não gastar/, today);
+        assert.equal(primeira(await manda("posso gastar 30 num jantar?", { today })), "*Cabe no mês, mas não na conta agora.*", today);
+        continue;
+      }
+      deu.add(today);
+      const dentro = Math.floor(v) - 1, fora = Math.ceil(v) + 1;
+      assert.match(primeira(await manda(`posso gastar ${dentro} num jantar?`, { today })), /^\*Dá[.,]/, `${today}, ${dentro} de ${v}`);
+      const passa = primeira(await manda(`posso gastar ${fora} num jantar?`, { today }));
+      assert.doesNotMatch(passa, /^\*(?:Dá|Cabe no|Cabe:)/, `${today}, ${fora} de ${v}: ${passa}`);
+      // tudo o que é livre, de uma vez: nunca "pode comprar à vista hoje"
+      const livre = meta ? 1085 : 2285;
+      assert.doesNotMatch(primeira(await manda(`posso comprar um tênis de ${livre}?`, { today })), /pode comprar à vista/, today);
+    }
+    assert.equal(deu.size, 5, "todo dia da lista teve um caso com dinheiro");
+  });
+  test("com o livre negativo, nada cabe: a data, igual para o tênis e o jantar, e a linha do que ela separou", async () => {
+    // 1.085 - 1.300 = -215, e ainda há 985 dos 1.200 que ela guardaria
+    const estourou = { muda: (d: D) => { d.bills.push(gasto(850, "2026-12-08", 1300)); } };
+    for (const preco of [30, 120, 500]) for (const x of ["tênis", "jantar", "presente"]) {
+      await cliente(estourou);
+      const r = await manda(`posso comprar um ${x} de ${preco}?`);
+      assert.equal(primeira(r), "*Espere até 5 de janeiro e pague à vista.*", `${x} de ${preco}`);
+      assert.match(r.reply, /Hoje, só caberia tirando do que você separou para guardar\./, `${x} de ${preco}`);
+    }
+    await cliente(estourou);
+    // parcelado também espera; o que passa de tudo o que ela separou não ganha a linha
+    assert.match(primeira(await manda("posso comprar uma tv de 4000 em 10x?")), /^\*Espere até 5 de janeiro e parcele em 10x\.\*$/);
+    assert.doesNotMatch((await manda("posso comprar um tênis de 1100?")).reply, /separou para guardar/);
+  });
+  test("\"guardar menos\" só quando muda: nunca R$ 1.200,00 em vez de R$ 1.200,00", async () => {
+    // livre 1.085 no dia 30. Um jantar de 900 deixa 185 para os dias que faltam, sem tocar no que ela vai guardar
+    for (const preco of [700, 850, 900, 985]) for (const x of ["tênis", "jantar"]) {
+      await cliente({ muda: semSobra([]) });
+      const r = await manda(`posso comprar um ${x} de ${preco}?`, { today: "2026-12-30" });
+      assert.doesNotMatch(r.reply, /R\$ 1\.200,00\*? \((?:em vez de|e não) R\$ 1\.200,00|R\$ 1\.200,00 neste mês, e não R\$ 1\.200,00/, `${x} de ${preco}`);
+    }
+  });
+  test("um palpite de dinheiro não piora a resposta", async () => {
+    // salário por cair hoje, dia 20. Sem palpite: "em janeiro". Com 700 que ela acha que vêm, saía "espere até 20 de fevereiro"
+    const comPalpite = (valor: number, dia: number, status: string) => cliente({ salario: 2800, status, muda: (d) => {
+      d.incomes.forEach((i: D) => { i.dia = dia; });
+      if (valor) d.fontes = [{ id: "f", nome: "Comissão", dias: [], de: valor, ate: valor, em: "2026-12-14T00:00:00Z", so: true, previsto: { mes: "2026-12", valor, dia: 22 } }];
+    } });
+    for (const valor of [0, 300, 700, 1100]) {
+      await comPalpite(valor, 20, "Pendente");
+      assert.equal(primeira(await manda("posso comprar um celular de 500?", { today: "2026-12-20" })), "*Agora aperta. O melhor é em janeiro, à vista.*", `palpite de ${valor}`);
+      // o salário já caiu: hoje dá, guardando menos, com e sem o palpite
+      await comPalpite(valor, 5, "Recebido");
+      assert.equal(primeira(await manda("posso comprar um celular de 500?", { today: "2026-12-20" })), "*Cabe, se você guardar menos.*", `palpite de ${valor}`);
+    }
+  });
   test("o jantar que cabe no mês e passa do dia diz as duas coisas", async () => {
     await cliente({ salario: 2800 });
     assert.equal(primeira(await manda("posso comprar um tênis de 150?")), "*Cabe no livre do mês.*");
@@ -161,6 +253,10 @@ describe("Errou? Mande desfazer", () => {
     assert.match((await manda("uber 5")).reply, ERROU, "a 9ª");
     assert.match((await manda("padaria 6")).reply, ERROU, "a 10ª");
     assert.doesNotMatch((await manda("farmácia 7")).reply, ERROU, "a 11ª");
+  });
+  test("quem já usava o app e começa agora no WhatsApp também ouve: só conta o que veio de lá", async () => {
+    await cliente({ jaUsa: 30, muda: (d) => d.actions.forEach((x: D) => { x.source = "app"; }) });
+    assert.match((await manda("uber 5")).reply, ERROU);
   });
   test("na dúvida, em mais de uma coisa e quando apagou, vai sempre", async () => {
     await cliente();
@@ -338,10 +434,13 @@ describe("o gasto previsto no cartão", () => {
 });
 
 describe("o dia que já passou vira pergunta de gente", () => {
+  const pagas = (d: D): string[] => d.recurring.filter((c: D) => d.recurringPaid.some((p: D) => p.recurringId === c.id && p.month === "2026-12" && p.pago)).map((c: D) => c.conta);
+  /** Cadastra, ouve a pergunta e responde. */
+  const responde = async (cadastro: string, t: string) => { await cliente(); await manda(cadastro); const r = await manda(t); return { r, d: await doc() }; };
   test("o dinheiro da Ana: a pergunta, o botão e o nome com maiúscula", async () => {
     await cliente();
     const r = await manda("ganho fixo ana 400 dia 10");
-    assert.match(r.reply, /O dinheiro da Ana já caiu\? Era para vir no dia 10\./);
+    assert.match(r.reply, /O dinheiro de Ana já caiu\? Era para vir no dia 10\./);
     assert.doesNotMatch(r.reply, /já passou|mande: \*recebi/);
     assert.deepEqual(r.botoes, [{ titulo: "Já caiu", texto: "recebi ana" }]);
   });
@@ -373,6 +472,85 @@ describe("o dia que já passou vira pergunta de gente", () => {
     const r = await manda("natação 80 dia 8 e judô 90 dia 6 todo mês");
     assert.match(r.reply, /Você já pagou a natação \(dia 8\) e o judô \(dia 6\)\? Se foi só uma, mande o nome: \*paguei natação\*\./);
     assert.match((await manda("paguei as duas")).reply, /^Paga: \*Natação\* · R\$ 80,00\n+Paga: \*Judô\* · R\$ 90,00/);
+  });
+  test("o botão \"Já paguei todas\" paga todas: com quatro contas, com \"e\" no nome e com o seguro (que ouvia a privacidade)", async () => {
+    for (const contas of [["Água", "Luz", "Gás", "Escola da Ana"], ["Água e esgoto", "Luz", "Luz do sítio"], ["Aluguel", "Netflix", "Seguro do carro"]]) for (const como of ["botão", "já", "depois de outra mensagem"]) {
+      await cliente({ muda: (d) => { d.recurring = []; } });
+      const r = await manda(contas.map((n, i) => `${n.toLowerCase()} ${80 + i * 10} dia ${5 + i} todo mês`).join("\n"));
+      const b = r.botoes.find((x: D) => x.titulo === "Já paguei todas");
+      if (como === "depois de outra mensagem") await manda("uber 12");
+      const depois = await manda(como === "já" ? "já" : b.texto, { botao: como !== "já" });
+      const d = await doc();
+      assert.deepEqual(pagas(d).map((n: string) => n.toLowerCase()), contas.map((n) => n.toLowerCase()), `${como}: ${depois.reply}`);
+      assert.equal((depois.reply.match(/^Paga: /gm) ?? []).length, contas.length, depois.reply);
+    }
+  });
+  test("\"paguei netflix e seguro do carro\" escrito não é pergunta de privacidade, e a pergunta continua respondida", async () => {
+    await cliente();
+    assert.doesNotMatch((await manda("paguei netflix e seguro do carro")).reply, /Outra pessoa não vê/);
+    assert.match((await manda("isso é seguro?")).reply, /Outra pessoa não vê/);
+  });
+  test("uma parte: baixa no mesmo item, com quanto falta, e nada novo por cima", async () => {
+    for (const t of ["caiu metade", "metade", "200", "caiu só 200", "já caiu 200"]) {
+      const { d, r } = await responde("ganho fixo ana 400 dia 10", t);
+      assert.match(r.reply, /^Recebido de \*Ana\*: R\$ 200,00, \*parcial\* \(faltam R\$ 200,00\)/, t);
+      assert.deepEqual(d.incomes.filter((i: D) => i.month === "2026-12").map((i: D) => [i.descricao, i.status]), [["Salário", "Recebido"], ["Ana", "Parcial"]], t);
+    }
+    const { livreDoMes } = await import("../src/lib/diaADia"), { getComputed } = await import("../src/lib/repo");
+    const livre = async () => livreDoMes((await getComputed(HOJE)).c.overview.atual!).livre;
+    for (const t of ["já paguei só 40", "paguei metade", "40", "paguei 40"]) {
+      await cliente();
+      await manda("natação 80 dia 8 todo mês");
+      const antes = await livre(), r = await manda(t);
+      assert.match(r.reply, /^Pago: \*R\$ 40,00\* de \*Natação\*\. Faltam \*R\$ 40,00\* \(de R\$ 80,00\)\./, t);
+      assert.equal(await livre(), antes, "o livre já contava a natação inteira");
+      assert.equal(pagas(await doc()).includes("Natação"), false, "o resto continua em aberto");
+      assert.match((await manda("paguei natação")).reply, /^Paga: \*Natação\* · R\$ 40,00/);
+      assert.equal(await livre(), antes);
+    }
+    // e o desfazer volta a conta inteira
+    await responde("natação 80 dia 8 todo mês", "paguei metade");
+    await manda("desfazer");
+    const d = await doc(), n = d.recurring.find((x: D) => x.conta === "Natação");
+    assert.deepEqual([n.valoresMes, d.bills.length], [undefined, 0]);
+  });
+  test("sem dizer quanto ou de qual, pergunta; a resposta seguinte entra no item certo", async () => {
+    const um = await responde("natação 80 dia 8 todo mês", "paguei só uma parte");
+    assert.equal(um.r.reply, "Quanto você já pagou? Pode mandar só o valor.");
+    assert.match((await manda("30")).reply, /^Pago: \*R\$ 30,00\* de \*Natação\*\. Faltam \*R\$ 50,00\*/);
+    const dois = await responde("natação 80 dia 8 e judô 90 dia 6 todo mês", "paguei só 40");
+    assert.equal(dois.r.reply, "De qual: Natação ou Judô? Mande o nome e o valor, por exemplo: *natação 40*.");
+    assert.equal(dois.d.bills.length, 0);
+    assert.match((await manda("judô 40")).reply, /^Pago: \*R\$ 40,00\* de \*Judô\*\. Faltam \*R\$ 50,00\*/);
+  });
+  test("\"já caiu na conta\", \"só a ana\", \"só a natação\" e \"já, e gastei 20 no mercado\"", async () => {
+    const ganhos = (d: D) => d.incomes.filter((i: D) => i.month === "2026-12" && i.descricao !== "Salário").map((i: D) => [i.descricao, i.status]);
+    for (const t of ["já caiu na conta", "tá na conta", "caiu na conta ontem", "caiu dia 30"]) assert.deepEqual(ganhos((await responde("ganho fixo ana 400 dia 10", t)).d), [["Ana", "Recebido"]], t);
+    const DOIS = "ganho fixo ana 400 dia 10\nganho fixo luca 300 dia 8";
+    for (const t of ["só a ana", "a ana já", "ana", "só o da ana"]) assert.deepEqual(ganhos((await responde(DOIS, t)).d), [["Ana", "Recebido"], ["Luca", "Pendente"]], t);
+    for (const t of ["os dois", "tudo"]) assert.deepEqual(ganhos((await responde(DOIS, t)).d), [["Ana", "Recebido"], ["Luca", "Recebido"]], t);
+    // "Algum destes já caiu?" e só "já": não dá para saber qual
+    const qual = await responde(DOIS, "já");
+    assert.equal(qual.r.reply, "Qual: Ana ou Luca? Se foi tudo, mande *tudo*.");
+    assert.deepEqual(ganhos(qual.d), [["Ana", "Pendente"], ["Luca", "Pendente"]]);
+    await manda("luca");
+    assert.deepEqual(ganhos(await doc()), [["Ana", "Pendente"], ["Luca", "Recebido"]]);
+    for (const t of ["só a natação", "natação", "a natação já"]) assert.deepEqual(pagas((await responde("natação 80 dia 8 e judô 90 dia 6 todo mês", t)).d), ["Natação"], t);
+    for (const [cad, foi] of [["ganho fixo ana 400 dia 10", (d: D) => ganhos(d)[0][1] === "Recebido"], ["natação 80 dia 8 todo mês", (d: D) => pagas(d).includes("Natação")]] as const) {
+      const { d, r } = await responde(cad, "já, e gastei 20 no mercado");
+      assert.ok(foi(d), r.reply);
+      assert.deepEqual(d.bills.map((b: D) => [b.conta, b.valor]), [["Mercado", 20]], r.reply);
+    }
+  });
+  test("o artigo certo: as contas da casa, os remédios, a creche; e o nome de uma pessoa vai com \"de\"", async () => {
+    const pergunta = async (t: string) => { await cliente(); return (await manda(t)).reply; };
+    assert.match(await pergunta("contas da casa 80 dia 5 todo mês"), /Você já pagou as contas da casa\?/);
+    assert.match(await pergunta("remédios 80 dia 5 todo mês"), /Você já pagou os remédios\?/);
+    assert.match(await pergunta("creche 80 dia 5 todo mês"), /Você já pagou a creche\?/);
+    assert.match(await pergunta("gás 80 dia 5 todo mês"), /Você já pagou o gás\?/);
+    for (const n of ["Luca", "Joshua", "Bruno"]) assert.match(await pergunta(`ganho fixo ${n.toLowerCase()} 400 dia 10`), new RegExp(`O dinheiro de ${n} já caiu\\?`));
+    const { deQuem } = await import("../src/lib/coordenador");
+    assert.deepEqual(["Pai", "Mãe", "Comissão", "Aluguel", "Freela", "Vendas"].map(deQuem), ["do Pai", "da Mãe", "da Comissão", "do Aluguel", "do Freela", "das Vendas"]);
   });
   test("o dia que ainda vem não pergunta nada", async () => {
     await cliente();

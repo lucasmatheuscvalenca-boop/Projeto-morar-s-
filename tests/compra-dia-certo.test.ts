@@ -82,14 +82,23 @@ describe("o gasto do dia responde pelo que resta hoje", () => {
     // (1.722 - 100 - 40) / 19
     assert.match(r, /ficam em R\$ 83,26\./);
   });
-  test("passa do livre: cabe se guardar menos, a mesma resposta do tênis; sem ter de onde tirar, não cabe", async () => {
+  test("passa do livre: cabe se guardar menos; com o livre já negativo, nada cabe: espera o dinheiro cair, no jantar e no tênis", async () => {
     // 1.680 livres e 1.260 para guardar: 1.700 leva 20 do que ela guardaria
     await doSite(42);
     assert.equal(primeira(await diz("posso gastar 1700 num jantar?")), "*Cabe, se você guardar menos.*");
     // o livre já foi (1.722 - 1.942 = -220), e ainda há 1.040 dos 1.260
     await doSite(42, 1900);
-    assert.equal(primeira(await diz("dá pra jantar fora por 120?")), "*Cabe, se você guardar menos.*");
-    assert.equal(primeira(await diz("posso gastar 1100 num jantar?")), "*Não cabe no livre do mês.*");
+    for (const t of ["dá pra jantar fora por 120?", "posso comprar um tênis de 120?"]) {
+      const r = await diz(t);
+      assert.equal(primeira(r), "*Espere até 5 de janeiro e pague à vista.*", t);
+      assert.match(r, /Hoje, só caberia tirando do que você separou para guardar\./, t);
+    }
+    // 1.100 já não sai nem do que ela separou: a mesma data, sem a linha
+    for (const t of ["posso gastar 1100 num jantar?", "posso comprar um tênis de 1100?"]) {
+      const r = await diz(t);
+      assert.equal(primeira(r), "*Espere até 5 de janeiro e pague à vista.*", t);
+      assert.doesNotMatch(r, /separou para guardar/, t);
+    }
     await doSite(42, 0, "2026-12-12", 0);
     assert.match(await diz("dá pra jantar fora por 120?"), /^Ainda não consigo dizer se .* mande quanto você ganha/);
   });

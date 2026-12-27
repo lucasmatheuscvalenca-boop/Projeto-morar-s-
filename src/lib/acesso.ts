@@ -206,6 +206,8 @@ export function somarPeriodo(u: Usuario, meses: number, hoje: string): void {
   // 12 meses valem um ano inteiro; o que passar disso (pagou o anual e mais um mês antes da conferência) soma 30 dias por mês
   const dias = Math.floor(meses / 12) * 365 + 30 * (meses >= 12 ? meses % 12 : Math.max(1, meses));
   u.acesso = { status: "ativa", ate: addDays(base, dias), desde: u.acesso?.desde ?? new Date().toISOString(), origem: u.acesso?.origem ?? "site", pagoEm: hoje, ...(u.acesso?.assinatura ? { assinatura: u.acesso.assinatura } : {}) };
+  // pagou de outro jeito: a recusa do cartão ficou para trás
+  delete u.acesso.assinatura?.recusou;
 }
 
 /** Anota um pagamento feito por fora (quem cuida do app tocou no botão). */

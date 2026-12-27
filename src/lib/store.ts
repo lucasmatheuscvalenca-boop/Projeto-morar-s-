@@ -131,7 +131,7 @@ export interface Acesso {
   /** Ela cancelou a renovação: o aviso de fim de plano só diz até que dia vale. Some no pagamento seguinte. */
   cancelou?: true;
   /** O mensal renova sozinho no cartão: a assinatura da pessoa no Asaas. */
-  assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number; /** Paga por Pix (o banco debita sozinho se a pessoa ativou o Pix Automático). */ pix?: true; /** O dia em que o Asaas avisou que a cobrança do mês não passou. Some quando ela passa. */ recusou?: string };
+  assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number; /** Paga por Pix (o banco debita sozinho se a pessoa ativou o Pix Automático). */ pix?: true; /** O dia em que o Asaas avisou que a cobrança do mês não passou. Some quando ela passa, ou quando a pessoa paga de outro jeito. */ recusou?: string; /** Qual cobrança foi: o mesmo aviso, repetido ou atrasado, não conta de novo. */ recusada?: string };
 }
 
 export interface Cobranca {
@@ -1245,13 +1245,34 @@ export async function exigirAdmin(): Promise<void> {
   if (!(await souAdmin())) throw new Error("Só o administrador pode fazer isto.");
 }
 
+/** O que apagar usa do @vercel/blob (trocável nos testes). */
+export interface ApagaDoBlob extends Pick<ApiDeLeitura, "BlobNotFoundError"> { del(path: string, opts: { abortSignal: AbortSignal }): Promise<void> }
+
 /** Apaga os dados de uma pessoa (não o administrador). */
-export async function apagarDadosDe(uid: string): Promise<void> {
+export async function apagarDadosDe(uid: string, api?: ApagaDoBlob): Promise<void> {
   if (uid === ADMIN) throw new Error("não apaga o administrador");
   const d = driver(uid);
   await d.apagar?.();
   ultimaGravacao.delete(uid);
   gravou(uid, null);
+  if (d.name === "redis" && temBlob()) await apagarDoBlob(uid, api);
+}
+
+/**
+ * O arquivo desta pessoa no armazenamento antigo, que a mudança para o Redis deixou lá: só o caminho dela, e o que não
+ * existe não é erro. Se o armazenamento falhar, a conta já saiu do banco: fica anotado para apagar à mão.
+ */
+async function apagarDoBlob(uid: string, api?: ApagaDoBlob): Promise<void> {
+  const desistir = new AbortController(), relogio = setTimeout(() => desistir.abort(), 8000);
+  try {
+    const blob = api ?? ((await import("@vercel/blob")) as unknown as ApagaDoBlob);
+    await blob.del(blobPath(uid), { abortSignal: desistir.signal }).catch((e) => { if (!(e instanceof blob.BlobNotFoundError)) throw e; });
+  } catch (e) {
+    // sem o texto do erro: ele pode trazer o caminho, que é o código da pessoa
+    await (await import("./erros")).registrarErro("dados: apagar do armazenamento antigo", new Error(`uma conta foi apagada, mas o arquivo antigo dela continua no Blob (${e instanceof Error ? e.name : "erro"}); apague em controle/usuarios o arquivo que não é de nenhuma conta`));
+  } finally {
+    clearTimeout(relogio);
+  }
 }
 
 async function seedIfEmpty(text: string | null): Promise<Doc | null> {

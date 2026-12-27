@@ -6,6 +6,7 @@
 // Função pura (sem servidor), testada em tests/iniciativa.test.ts. Quem manda é rodarIniciativa.ts.
 import { comecoAtivo } from "./comeco";
 import { addDays, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./dates";
+import { nomeCurto } from "./beneficio";
 import { comMaiuscula } from "./coordenador";
 import { valorNoMes, type Dataset } from "./finance";
 import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
@@ -206,7 +207,7 @@ function feito(pedido: string, hoje: string, d: Partial<Doc>): Intent[] {
 interface RespostaDoDia { sim: boolean; tudo: boolean; caiu: boolean; paguei: boolean; nomes: number[]; so: boolean; metade: boolean; parte: boolean; valor: number | null; data?: string }
 /** A resposta ao "já caiu?" e ao "já pagou?", pedaço por pedaço. O que sobra sem nome diz que a mensagem é outra coisa: null. */
 function lerRespostaDoDia(f: string, nomes: string[], hoje: string): RespostaDoDia | null {
-  let s = ` ${f.replace(/[,;]/g, " ")} `.replace(/\s+/g, " ").replace(/ /g, "  ");
+  let s = ` ${f.replace(/,(?!\d)|(?<!\d),|;/g, " ")} `.replace(/\s+/g, " ").replace(/ /g, "  ");
   const tira = (re: string): RegExpMatchArray | null => {
     const m = s.match(new RegExp(` (?:${re.replace(/ /g, " +")}) `));
     if (m) s = s.replace(new RegExp(` (?:${re.replace(/ /g, " +")}) `, "g"), " ");
@@ -227,7 +228,7 @@ function lerRespostaDoDia(f: string, nomes: string[], hoje: string): RespostaDoD
   r.paguei = Boolean(tira("paguei|pagamos|quitei|pag[ao]s?|quitad[ao]s?"));
   // o número escrito por extenso só depois: "as duas" é quantas, e não quanto
   s = ` ${fold(numerosDaPergunta(s.replace(/\s+/g, " ").trim()))} `.replace(/ /g, "  ");
-  const v = tira("(?:uns |umas |r\\$ ?)?(\\d[\\d.]*(?:,\\d{1,2})?)(?: (?:reais|real|conto|contos))?");
+  const v = tira("(?:uns |umas |r\\$(?: )?)?(\\d[\\d.]*(?:,\\d{1,2})?)(?: (?:reais|real|conto|contos))?");
   r.valor = v ? parseValor(v[1]) : null;
   const foi = tira("foi|foram|deu|veio|vieram|ta|tao|esta|estao");
   r.sim = Boolean(tira("sim|s|ss|ja|isso|aham|uhum|claro")) || Boolean(foi);
@@ -287,6 +288,26 @@ function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: strin
       .map((i) => (i.kind === "recebimento" ? { ...i, valor: valor ?? i.valor, ...(r.data ? { data: r.data } : {}) } : i.kind === "pagar" ? { ...i, valor: valor ?? i.valor, ...(r.data ? { data: r.data } : {}), ...(parte ? { parte: true as const } : {}) } : i))),
   };
 }
+/**
+ * "paguei água, luz e escola da ana", o texto do botão "Já paguei todas" (e a mesma lista escrita): se a frase é só nomes de
+ * contas dela, cada um dá baixa na sua, sem outra leitura. Quem lia por pedaços se perdia com quatro contas e com "água e esgoto".
+ */
+export function contasPagasEmLista(texto: string, d: Pick<Doc, "recurring" | "bills">, hoje: string): Intent[] | null {
+  let resto = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim().match(/^(?:(?:ja|eu) )*paguei (\D+)$/)?.[1] ?? "";
+  if (!resto) return null;
+  const mes = monthKeyOf(hoje), contas = [...d.recurring.filter((r) => !(r.fim && r.fim < mes)), ...d.bills.filter((b) => !b.pago)].map((x) => x.conta);
+  const nomes = [...new Set(contas.flatMap((n) => [fold(n).trim(), fold(nomeCurto(n)).trim()]))].filter(Boolean).sort((a, b) => b.length - a.length);
+  const achou: string[] = [];
+  while (resto) {
+    resto = resto.replace(/^(?:o|a|os|as) /, "");
+    const n = nomes.find((x) => resto.startsWith(x) && /^(?:$|,| e )/.test(resto.slice(x.length)));
+    if (!n) return null;
+    achou.push(n);
+    resto = resto.slice(n.length).replace(/^(?:, ?(?:e )?| e )/, "");
+  }
+  return achou.length > 1 || / e /.test(achou[0]) ? achou.map((descricao) => ({ kind: "pagar", descricao, valor: null, data: hoje })) : null;
+}
+
 /** O que fazer com a resposta: os pedidos, ou uma frase (que pode deixar outra pergunta no ar). */
 export type RespostaEsperada = { intents: Intent[] } | { reply: string; espera?: Omit<Esperando, "em">; botoes?: { titulo: string; texto: string }[] };
 
@@ -324,7 +345,9 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   const comMeio = !e.entrada && !e.fixo ? f.match(/^(?:(?:ah|olha|foi|foram|deu|ficou|custou|paguei|gastei|uns|r\$|,)\s*)*(\d[\d.,]*(?: reais)? (?:(?:n[oa]|em|com|de|pel[oa]) )?(?:cartao|credito|debito|pix|dinheiro|vr|va|vale(?: refeicao| alimentacao)?|\d{1,2} ?(?:x|vezes))(?: (?:n[oa]|d[oae]|em) [a-z0-9 ]{1,20})?)$/)?.[1] : null;
   const lido = comMeio ? parseMessage(`${e.nome} ${comMeio}`, hoje) : [];
   if (lido.length === 1 && lido[0].kind === "gasto") return { intents: [{ ...lido[0], descricao: e.nome }] };
-  const m = f.match(/^(?:(?:ah|olha|hum|sim|ja|foi|foram|eram|era|caiu|cairam|veio|vieram|entrou|deu|ficou|custou|paguei|gastei|recebi|uns|umas|mais ou menos|por|em|r\$|,)\s*)*(\d[\d.,]*(?:\s?mil|\s?k)?)(?: reais| conto| contos| pila| pau)?(?: hoje| agora)?$/);
+  // "sim" ou "caiu", sem dizer quanto: pergunta só o valor, e o número que vier depois é dele
+  if (e.entrada && !e.fixo && /^(?:(?:opa|sim|ja),? )*(?:sim|s|ss|ja|caiu|entrou|veio|recebi)$/.test(f)) return { reply: `Que bom! Quanto caiu de *${e.nome}*? Pode mandar só o valor.`, espera: { nome: e.nome, entrada: true } };
+  const m = f.match(/^(?:(?:ah|olha|hum|sim|ja|so|foi|foram|eram|era|caiu|cairam|veio|vieram|entrou|deu|ficou|custou|paguei|gastei|recebi|uns|umas|mais ou menos|por|em|r\$|,)\s*)*(\d[\d.,]*(?:\s?mil|\s?k)?)(?: reais| conto| contos| pila| pau)?(?: hoje| agora)?$/);
   const v = m ? parseValor(m[1].replace(/[.,]$/, "")) : null;
   if (!v || v <= 0) return null;
   return { intents: [e.fixo ? { kind: "ganhoFixo", descricao: e.nome, valor: v, dia: e.fixo.dia } : e.entrada ? { kind: "recebimento", de: e.nome, valor: v } : { kind: "gasto", valor: v, descricao: e.nome, data: hoje, noCartao: false }] };

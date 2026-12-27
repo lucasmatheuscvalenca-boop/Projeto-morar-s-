@@ -354,11 +354,21 @@ export async function donoDaAssinatura(sub: string): Promise<{ uid: string; nome
   return { uid: c.uid, nome: u?.nome ?? "", pagina: c.id, pix: Boolean(c.pix), vale: Boolean(u?.ativo && u.acesso?.assinatura?.id === sub) };
 }
 
-/** A cobrança do mês não passou: a tela do plano para de dizer que está tudo certo. O aviso que chega depois de ela passar não conta. */
-export async function anotarRecusa(sub: string, cobranca: string | null, hoje = todayISO()): Promise<void> {
-  await mutateDe(ADMIN, (d) => {
-    const a = d.usuarios?.find((x) => x.acesso?.assinatura?.id === sub)?.acesso?.assinatura;
-    if (a && !d.venda?.cobrancas?.some((c) => c.assinatura === sub && cobranca && c.pagamentos?.includes(cobranca))) a.recusou = hoje;
+/**
+ * A cobrança do mês não passou: a tela do plano para de dizer que está tudo certo. Devolve se é novidade: o aviso repetido, o
+ * que chega depois de ela passar e o de um mês que já está pago (de outro jeito, ou uma cobrança antiga) não mudam nada, e
+ * ninguém é avisado.
+ */
+export async function anotarRecusa(sub: string, cobranca: string | null, vencDito: string | null, hoje = todayISO()): Promise<boolean> {
+  const venc = vencDito && /^\d{4}-\d{2}-\d{2}$/.test(vencDito) ? vencDito : hoje;
+  return mutateDe(ADMIN, (d) => {
+    const acesso = d.usuarios?.find((x) => x.acesso?.assinatura?.id === sub)?.acesso, a = acesso?.assinatura;
+    if (!a || (cobranca ? a.recusada === cobranca || d.venda?.cobrancas?.some((c) => c.assinatura === sub && c.pagamentos?.includes(cobranca)) : a.recusou === hoje)) return false;
+    // o acesso já vai até perto do vencimento seguinte (sem contar os dias que ela tinha antes de assinar)
+    if (acesso.status === "ativa" && acesso.ate && addDays(acesso.ate, -(a.folga ?? 0)) >= addDays(venc, 25)) return false;
+    a.recusou = hoje;
+    if (cobranca) a.recusada = cobranca;
+    return true;
   });
 }
 

@@ -51,6 +51,8 @@ export async function POST(req: NextRequest) {
       const achado = await donoDaAssinatura(sub);
       // página de Pix aberta e abandonada (a pessoa pagou de outro jeito, ou desistiu) também "vence" no Asaas: não é atraso de ninguém
       const dono = achado?.vale ? achado : null;
+      // repetido, atrasado ou de um mês que já está pago: ninguém é avisado de novo. O Pix só conta quando vence
+      if (dono?.nome && !(dono.pix && ev !== "PAYMENT_OVERDUE") && !(await anotarRecusa(sub, curto(corpo?.payment?.id), curto(corpo?.payment?.dueDate)))) return NextResponse.json({ ok: true });
       if (dono?.nome && dono.pix) {
         // no Pix a cobrança do mês venceu sem pagamento: a pessoa não ativou o Pix Automático (ou o débito não passou)
         if (ev === "PAYMENT_OVERDUE") {
@@ -58,7 +60,6 @@ export async function POST(req: NextRequest) {
           await comUsuario(dono.uid, () => pushAll({ title: "O Pix deste mês está em aberto", body: "Pague o Pix do seu plano pelo app para não ficar sem anotar.", url: "/assinar", tag: "assinatura" })).catch(() => {});
         }
       } else if (dono?.nome) {
-        await anotarRecusa(sub, curto(corpo?.payment?.id));
         await avisar("Cartão não passou na renovação", `A cobrança do mensal de ${dono.nome.split(" ")[0]} não passou no cartão. O Asaas tenta de novo; se não passar, o acesso fecha depois da tolerância.`, "assinatura");
         await comUsuario(dono.uid, () => pushAll({ title: "O cartão não passou na renovação", body: "Não conseguimos cobrar o seu plano no cartão. Confira o cartão ou renove pelo app para não ficar sem anotar.", url: "/assinar", tag: "assinatura" })).catch(() => {});
       }

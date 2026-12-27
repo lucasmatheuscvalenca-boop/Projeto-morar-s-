@@ -111,7 +111,7 @@ async function pararCobranca(id: string): Promise<boolean> {
   if (!u?.acesso?.assinatura) return true;
   const r = await cancelarRenovacao(id).catch(() => ({ erro: "sem resposta" }));
   if ("ok" in r) return true;
-  await registrarErro("asaas: presente sem cancelar a assinatura", new Error(`não deu para cancelar a renovação no cartão de ${u.nome.split(" ")[0]}; o presente não foi dado. Tente de novo ou cancele a assinatura no Asaas`));
+  await registrarErro("asaas: presente sem cancelar a assinatura", new Error("não deu para cancelar a renovação no cartão de uma pessoa; o presente não foi dado. Tente de novo ou cancele a assinatura no Asaas"));
   await comUsuario(ADMIN, () => pushAll({ title: "Não deu para dar o presente", body: `${u.nome.split(" ")[0]} renova no cartão e o Asaas não respondeu ao cancelamento. Nada mudou; tente de novo em instantes.`, url: "/gestao", tag: "assinatura" })).catch(() => {});
   return false;
 }

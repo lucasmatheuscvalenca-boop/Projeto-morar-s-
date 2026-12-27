@@ -395,10 +395,10 @@ test("13. \"minha comissão vai dar 500 dia 20\": Comissão, a receber no dia 20
     ["minha comissão vai dar 500", "Comissão", 500, null], ["o freela vai dar 300 sexta", "Freela", 300, 18],
   ] as [string, string, number, number | null][])
     await comPessoa(async ({ diz, ler }) => { const r = await diz(frase), d = await ler(); assert.deepEqual([ganhos(d), d.incomes[0].ganhoManual, novos(d)], [[[nome, valor, dia, "Pendente", "Outro"]], 2800, []], `${frase}: ${r}`); });
-  // a comissão deste mês já está a receber: muda o valor dela, sem uma segunda
+  // a comissão deste mês já está a receber: muda o valor dela, sem uma segunda, e a de janeiro continua a de sempre
   await comPessoa(async ({ diz, ler }) => {
     assert.match(await diz("minha comissão vai dar 500 dia 20"), /^Comissão de dezembro: R\$ 500,00, dia 20 \(era R\$ 900,00\)\./);
-    assert.deepEqual(ganhos(await ler()), [["Comissão", 500, 20, "Pendente", "Fixo"]]);
+    assert.deepEqual(ganhos(await ler()).filter((g: any) => g[4] !== "Saldo anterior"), [["Comissão", 500, 20, "Pendente", "Fixo"], ["Salário", 2800, 5, "Pendente", "Fixo"], ["Comissão", 900, 18, "Pendente", "Fixo"]]);
   }, (d) => { d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Comissão", ganhoManual: 900, dia: 18, status: "Pendente" }); });
   // o Claude lendo como dinheiro que caiu, como ganho de todo mês, como salário ou como gasto
   for (const a of [acao({ tipo: "recebimento", valor: 500, descricao: "Comissão" }), ganhoFixo("Comissão", 500, { dia: 20 }), ganhoFixo("Salário", 500, { dia: 20 }), acao({ valor: 500, descricao: "Comissão" }), ganhoFixo("Comissão", 500, { dia: 20, parcelas: 1 })])

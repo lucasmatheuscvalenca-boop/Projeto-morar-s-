@@ -421,9 +421,13 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   const livreHojeMesmo = tempo[0]?.livre ?? null;
   const dia = tempo.slice(1).find((t) => t.livre - p.preco >= folga) ?? null;
   const semEle = dia ? seNaoVier(certoDesteMes(dia) ? semGuardar! : ctx, p.preco, folga, dia) : null;
+  // pagando hoje, quanto ela ainda guardaria neste mês, sem faltar para o dia a dia até o dinheiro cair
+  const ddResto = ((dd ?? margem({ renda: ctx.rendaAtual })) / 30) * Math.min(30, Math.max(dias, ctx.caixa?.dias ?? 0));
+  const guardaria = Math.min(pendente, Math.max(0, Math.floor((livre + pendente - p.preco - ddResto) / 10) * 10));
   const deHoje = semGuardar ? { ...semGuardar, agenda: { ...semGuardar.agenda, movimentos: semGuardar.agenda.movimentos.filter((m) => !m.varia || m.data > semGuardar.agenda.hoje) } } : null;
   const soCerto = deHoje ? { ...deHoje.agenda, movimentos: deHoje.agenda.movimentos.filter((m) => !m.varia) } : null;
-  const podeHoje = soCerto && (a?.semGuardar ?? 0) > 0.004 && p.preco <= (ctx.caixa ? ctx.caixa.disponivel + a!.semGuardar! : Infinity) ? livreNoDia(ctx, soCerto)(soCerto.hoje) - p.preco >= (dd == null ? 0 : folga) : false;
+  // (se guardar não muda, a compra sai só do livre, e não é "guardando menos": dizia "R$ 1.200,00 em vez de R$ 1.200,00")
+  const podeHoje = soCerto && (a?.semGuardar ?? 0) > 0.004 && !(pendente > 0.004 && guardaria >= pendente - 0.004) && p.preco <= (ctx.caixa ? ctx.caixa.disponivel + a!.semGuardar! : Infinity) ? livreNoDia(ctx, soCerto)(soCerto.hoje) - p.preco >= (dd == null ? 0 : folga) : false;
 
   // cabe no mês, mas a conta não aguenta até o dinheiro cair (o app já mostrava um valor do dia bem menor que o daqui)
   const caixa = ctx.caixa ?? null;
@@ -455,12 +459,7 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   // (o mesmo número do "quanto dá hoje", em qualquer dia: no dia 31, o livre inteiro ainda tem de durar até o dinheiro cair)
   const restaHoje = ctx.hoje ? r2(ctx.hoje.resta) : 0;
   const cabeHoje = depois >= 0 && p.preco <= restaHoje + 0.004;
-  // pagando hoje, quanto ela ainda guardaria neste mês, sem faltar para o dia a dia até o dinheiro cair
-  const ddResto = ((dd ?? margem({ renda: ctx.rendaAtual })) / 30) * Math.min(30, Math.max(dias, caixa?.dias ?? 0));
-  const guardaria = Math.min(pendente, Math.max(0, Math.floor((livre + pendente - p.preco - ddResto) / 10) * 10));
-  // guardar não muda ("R$ 1.200,00 em vez de R$ 1.200,00"): a compra sai toda do livre, então cabe no mês
-  const guardaIgual = pendente > 0.004 && guardaria >= pendente - 0.004;
-  const cabeNoMes = depois >= 0 && (cabeHoje || guardaIgual || depois >= (jaPrecisa ? 0 : Math.min(margem({ renda: ctx.rendaAtual }), livre * 0.25)));
+  const cabeNoMes = depois >= 0 && (cabeHoje || depois >= (jaPrecisa ? 0 : Math.min(margem({ renda: ctx.rendaAtual }), livre * 0.25)));
   // cabe, mas o que sobra é bem menos do que a pessoa costuma gastar por dia: se o dinheiro cai logo, vale esperar
   const apertaODia = !cabeHoje && dd != null && porDia < (dd / 30) * 0.6;
   // a compra de hoje pode cair só na fatura do outro mês (a deste já fechou), ou ainda na deste: as parcelas começam lá
@@ -477,8 +476,9 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   const mesPaga = deHoje ? livreNoDia(ctx, deHoje.agenda)(deHoje.agenda.hoje) : 0;
   const chegou = p.combinada && deHoje && mesPaga + p.combinada.guardou + p.combinada.antes >= p.preco - 0.004 ? p.combinada : null;
   const guardaLa = !dia ? 0 : certoDesteMes(dia) ? pendente : ctx.meses.find((m) => m.key === monthKeyOf(dia.data))?.guardar ?? 0;
-  // esperar só compensa se tirar menos do que ela guardaria
-  const esperarNaoPoupa = !dia || guardaLa - (dia.livre - p.preco) >= Math.max(0.01, pendente - guardaria);
+  // esperar só compensa se tirar menos do que ela guardaria (o que ela só acha que vem chega igual, comprando hoje ou depois)
+  const palpite = dia ? r2(a!.movimentos.filter((m) => m.previsto && m.data > a!.hoje && m.data <= dia.data).reduce((x, m) => x + m.valor, 0)) : 0;
+  const esperarNaoPoupa = !dia || guardaLa - (dia.livre - palpite - p.preco) >= Math.max(0.01, pendente - guardaria);
   const pagarHoje = (emVezes: NonNullable<CartaoCoordenador["lados"]>[number] | null = null): Resposta => {
     const deAntes = chegou ? r2(Math.max(0, p.preco - Math.max(0, mesPaga))) : 0;
     const doGuardar = r2(p.preco - Math.max(0, livre));
@@ -664,7 +664,10 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   const agendaAte = a && ateOnde ? { agenda: { titulo: `O que entra e sai até ${diaLongo(ateOnde)}`, linhas: linhasAte(a.movimentos, a.hoje, ateOnde) } } : {};
   const hojeOuEmVezes = () => pagarHoje(querParcelar ? { rotulo: `Em ${opcao.n}x agora`, valor: opcao.parcela, sub: subParcela } : null);
   if (chegou) return hojeOuEmVezes();
-  if (!naoEspera && dia && a && espera != null && (negativo || (espera <= limiteEspera && !reservaCheia))) {
+  // a data só existe por causa do dinheiro que pode não vir, e guardando um pouco por mês ela compra antes: vale o mês. (Com um
+  // "acho que vem uns 700" aparecia uma data em fevereiro no lugar de "em janeiro": um palpite não piora a resposta)
+  const pelaIncerteza = Boolean(!p.consumo && dia && a && mesW && monthKeyOf(dia.data) > mesW && !livreEm({ ...ctx, agenda: { ...a, movimentos: a.movimentos.filter((m) => !m.varia) } }).slice(1).some((t) => t.livre + (certoDesteMes(t) ? a.semGuardar ?? 0 : 0) - p.preco >= folga));
+  if (!naoEspera && !pelaIncerteza && dia && a && espera != null && (negativo || (espera <= limiteEspera && !reservaCheia))) {
     if (podeHoje && esperarNaoPoupa && !negativo) return hojeOuEmVezes();
     const jaHoje = dia.data === a.hoje;
     const quando = jaHoje ? "quando cair" : diaLongo(dia.data);

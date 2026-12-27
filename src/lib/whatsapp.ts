@@ -1,6 +1,6 @@
 // WhatsApp Cloud API (Meta).
 import crypto from "node:crypto";
-import { PERGUNTA_CANCELA } from "./cancelarApp";
+import { PERGUNTA_CANCELA, PERGUNTA_SE_APAGA } from "./cancelarApp";
 import type { WaEffective } from "./config";
 import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
@@ -221,11 +221,11 @@ export const LIMITE_AVISOS_MES = 900;
  */
 async function contarEnvio(to: string, corpo: Record<string, unknown>): Promise<void> {
   const mes = monthKeyOf(todayISO());
-  const perguntou = PERGUNTA_CANCELA.test(JSON.stringify(corpo));
+  const texto = JSON.stringify(corpo), perguntou = PERGUNTA_CANCELA.test(texto) || texto.includes(PERGUNTA_SE_APAGA);
   const n = await mutateDe(ADMIN, (d) => {
     d.zapMes = d.zapMes?.mes === mes ? { mes, n: d.zapMes.n + 1 } : { mes, n: 1 };
-    // na mesma gravação: o app falou com quem renova sozinho, e o "sim" que vier agora é desta mensagem (suporte.ts)
-    const u = d.usuarios?.find((x) => x.acesso?.assinatura && x.whatsapp && sameNumber(x.whatsapp, to));
+    // na mesma gravação: o app falou com ela, e o "sim" que vier agora é desta mensagem (suporte.ts)
+    const u = d.usuarios?.find((x) => x.whatsapp && sameNumber(x.whatsapp, to));
     if (u && perguntou) delete u.disseEm;
     else if (u) u.disseEm = new Date().toISOString();
     return d.zapMes.n;

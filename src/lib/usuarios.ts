@@ -142,6 +142,9 @@ export async function apagarUsuario(id: string): Promise<void> {
     for (const c of d.venda?.cupons ?? []) c.usos = c.usos.filter((x) => x.id !== id);
     // a conversa do suporte também é dado da pessoa
     if (d.suporte) d.suporte = d.suporte.filter((x) => x.uid !== id);
+    // e o primeiro nome, que os erros do Asaas anotavam
+    const nome = u.nome.trim().split(/\s+/)[0];
+    for (const e of d.saude?.erros ?? []) if (nome && e.onde.startsWith("asaas")) e.msg = e.msg.split(" ").map((p) => (p.replace(/[.,;:]+$/, "") === nome ? `uma pessoa${p.slice(nome.length)}` : p)).join(" ");
   });
   await apagarDadosDe(id);
 }

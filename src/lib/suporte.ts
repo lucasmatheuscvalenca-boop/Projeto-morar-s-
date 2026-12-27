@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { cancelarRenovacao, estornar } from "./asaas";
 import { avisarSuporte } from "./avisarDono";
-import { COMO_CANCELAR, FRASE_DEVOLVER, NAO_CANCELA, NO_SUPORTE, PERGUNTA_CANCELA, respostaAoCancelar, SIM_CANCELA, VALE_O_SIM, type PedidoDoApp } from "./cancelarApp";
+import { COMO_CANCELAR, FRASE_DEVOLVER, lerPedidoDoApp, NAO_APAGA, NAO_CANCELA, NO_SUPORTE, PERGUNTA_CANCELA, PERGUNTA_SE_APAGA, perguntaDeApagar, respostaAoApagar, respostaAoCancelar, SIM_APAGA, SIM_CANCELA, VALE_O_SIM, type PedidoDoApp } from "./cancelarApp";
 import type { BotaoConversa } from "./cartaoConversa";
 import { urlDoApp } from "./config";
 import { addDays, diaComAno, diaLocal, todayISO } from "./dates";
@@ -50,6 +50,14 @@ function ultimoPagamento(d: Doc, uid: string): Pedido["pagamento"] {
 /** O último pagamento da pessoa (para mostrar na tela do suporte). */
 export async function pagamentoDe(uid: string): Promise<Pedido["pagamento"]> {
   return ultimoPagamento(await readDocDe(ADMIN), uid);
+}
+
+const QUER_APAGAR = "Quer apagar a conta e os dados";
+/** O que o aviso diz a quem cuida do app: "Outro assunto" não conta que é um pedido para apagar a conta. Sem motivo, ela escreveu num pedido aberto. */
+export function assuntoDoPedido(texto: string, motivo?: Motivo): string {
+  const rotulo = motivo ? ROTULO_MOTIVO[motivo] : "Alguém respondeu a um pedido aberto.";
+  if (!texto.split(/[.!?\n]+/).some((p) => lerPedidoDoApp(p)?.tipo === "apagar")) return rotulo;
+  return motivo && motivo !== "outro" ? `${rotulo}. ${QUER_APAGAR}` : QUER_APAGAR;
 }
 
 const limpo = (t: string) => t.replace(/\s+\n/g, "\n").trim().slice(0, MAX_TEXTO);
@@ -99,6 +107,10 @@ export interface RespostaDoPedido { texto: string; botoes?: BotaoConversa[]; per
 const BOTOES_DO_CANCELAR: BotaoConversa[] = [{ texto: SIM_CANCELA, titulo: "Sim, cancelar" }, { texto: NAO_CANCELA, titulo: "Manter como está" }];
 const perguntar = (texto: string, assinatura: string): RespostaDoPedido => ({ texto, botoes: BOTOES_DO_CANCELAR, pergunta: assinatura });
 
+const NAO_SAI: RespostaDoPedido = { texto: "A sua conta é a que cuida do app, então ela não sai por aqui." };
+/** "Você quer apagar a sua conta?": quem leu disse que apagou, e ela não tinha pedido com todas as letras. */
+export const perguntarSeApaga = (uid: string): RespostaDoPedido => (uid === ADMIN ? NAO_SAI : { texto: PERGUNTA_SE_APAGA, botoes: [{ texto: SIM_APAGA, titulo: "Sim" }, { texto: NAO_APAGA, titulo: "Não" }] });
+
 /**
  * As linhas da resposta e, nos 7 dias, o botão do dinheiro de volta. Os Termos prometem: "quem paga pela internet pode
  * desistir em até 7 dias". Eles não separam a primeira compra da renovação, então conta do último pagamento, que é a
@@ -124,8 +136,8 @@ export async function pedirPelaConversa(uid: string, tipo: PedidoDoApp["tipo"], 
     return null;
   };
   if (tipo === "apagar") {
-    if (uid === ADMIN) return { texto: "A sua conta é a que cuida do app, então ela não sai por aqui." };
-    const naoFoi = await pedir("outro", "Quero apagar a minha conta e os meus dados.", "Quer apagar a conta e os dados");
+    if (uid === ADMIN) return NAO_SAI;
+    const naoFoi = await pedir("outro", "Quero apagar a minha conta e os meus dados.", QUER_APAGAR);
     return naoFoi ?? {
       texto: `Recebi o seu pedido para apagar a sua conta do Meu Banqueiro, com tudo o que está anotado nela. Quem apaga é uma pessoa.\n${resposta}\n${a?.assinatura ? "Se é só para parar de pagar, toque embaixo: a conta e os dados ficam." : "Se era uma conta do mês, me diga o nome: *apaga a conta academia*, por exemplo."}`,
       ...(a?.assinatura ? { botoes: [COMO_CANCELAR.botoes[0]] } : {}),
@@ -164,6 +176,19 @@ export async function pararRenovacao(uid: string): Promise<{ ok: true } | { erro
 
 const VALE_O_BOTAO = 24 * 3600_000;
 const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * A resposta dela a "Você quer apagar a sua conta?" (`respostaAoApagar` já disse que é uma). Como no cancelamento, o "sim"
+ * escrito vale por 15 minutos e se o app não falou de outra coisa depois; fora disso, pergunta de novo.
+ */
+export async function confirmarApagar(uid: string, texto: string, doc: Pick<Doc, "conversa">, quando: Date, hoje = todayISO()): Promise<RespostaDoPedido> {
+  if (respostaAoApagar(texto, doc.conversa) !== "sim") return { texto: "Tudo bem, não apaguei nada: a sua conta e os seus dados continuam.\nSe era só o que você acabou de anotar, mande *desfazer*." };
+  const p = perguntaDeApagar(doc.conversa), disseEm = (await readDocDe(ADMIN)).usuarios?.find((x) => x.id === uid)?.disseEm ?? "";
+  if (!igual(texto, SIM_APAGA) && !(p && quando.getTime() - Date.parse(p.at) <= VALE_O_SIM && !(disseEm > p.at))) return perguntarSeApaga(uid);
+  // quem cuida do app lê o que ela pediu, e não só o "sim"
+  const antes = p ? doc.conversa.filter((m) => m.de === "voce").at(-1)?.texto : undefined;
+  return pedirPelaConversa(uid, "apagar", antes ? `${antes.slice(0, 600)} (o app perguntou se era para apagar a conta, e respondi que sim)` : texto, hoje);
+}
 
 /**
  * A resposta dela a "Cancelo a sua assinatura?". Só quem chama com o que ela mesma escreveu ou tocou pode usar isto (nunca

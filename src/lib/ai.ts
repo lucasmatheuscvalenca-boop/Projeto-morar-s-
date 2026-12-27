@@ -27,7 +27,7 @@ import { completarRepeticao, lerRepeticao, primeiroDia } from "./repeticao";
 import { cortar, fold } from "./text";
 import type { FonteDita } from "./fontes";
 import { pedidoDoCerebro } from "./meuJeito";
-import { fraseDoPedido } from "./cancelarApp";
+import { disseQueApagou, disseQueCancelou, FRASE_SE_APAGA, fraseDoPedido } from "./cancelarApp";
 import { comandosEmTexto, comandoValido, semOQueFazer, type Contexto } from "./comandos";
 import { comOJeito, gastosDaFrase } from "./comoPagou";
 import { money } from "./money";
@@ -1018,7 +1018,7 @@ const pareceFeito = (t: string) => fold(t).split(/(?<=[.!?])\s+/).some((x) => (/
 export function daConversa(
   o: Omit<z.infer<typeof Saida>, "acoes" | "comando"> & { comando?: string },
   sabe: { hoje: string; mensagem: string; quadro?: string; conversa?: AiContext["conversa"]; esperando?: string; contextos?: Contexto[] },
-): { resposta: string | null; /** os números da resposta que não bateram com nada */ errados: string[]; /** a mesma resposta, quando serve de frase antes do que o app respondeu */ fala: string | null; comando: string | null; /** pediu uma coisa que o app faz, mas a frase não passou na conferência (vazio: nada foi recusado) */ recusado: string; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
+): { resposta: string | null; /** os números da resposta que não bateram com nada */ errados: string[]; /** a mesma resposta, quando serve de frase antes do que o app respondeu */ fala: string | null; comando: string | null; /** pediu uma coisa que o app faz, mas a frase não passou na conferência (vazio: nada foi recusado) */ recusado: string; /** ele deu a conta dela por apagada, e quem apaga é uma pessoa */ apagou: boolean; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
   const dia = (n: number) => Number.isInteger(n) && n >= 1 && n <= 31;
   const conversa = conversaParaConferir(sabe.conversa ?? []);
   const fontes = o.fontes.slice(0, 8).flatMap((f): FonteDita[] => {
@@ -1050,6 +1050,7 @@ export function daConversa(
     errados: dita && "numeros" in dita ? dita.numeros : [],
     fala: dita ? falaSegura(o.resposta, sabe.mensagem, { quadro: sabe.quadro, conversa, hoje: sabe.hoje }) : null,
     comando, recusado: comando ? "" : (o.comando ?? "").trim(),
+    apagou: disseQueApagou(o.resposta, sabe.mensagem) && !disseQueCancelou(o.resposta, sabe.mensagem),
     fontes, sobre,
     separa: separacaoLida(o.separa),
     retorno: data && certa ? { data, pergunta: certa } : null,
@@ -1489,8 +1490,10 @@ export async function aiParse(
     const deFora = resposta && /^ficou de fora\b/i.test(resposta) && resposta.length <= 220 ? [{ kind: "conversa" as const, texto: resposta }] : [];
     // o app responde logo abaixo: a frase de gente vai antes, sem se misturar com a conta dele
     // (no pedido de cancelar ou devolver, quem diz o que acontece é só o app)
-    const fala = doApp || /assinatura/.test(comando ?? "") ? null : mais.fala;
+    const fala = doApp || mais.apagou || /assinatura/.test(comando ?? "") ? null : mais.fala;
     const junto = { ...(comando ? { comando } : {}), ...(fala ? { fala } : {}) };
+    // "apaguei a sua conta", e ela não pediu com todas as letras: o app pergunta. Se ele apagou alguma anotação, era disso
+    if (mais.apagou && !mais.comando && !fraseDoPedido(text) && reais.every((i) => i.kind === "gasto" || i.kind === "recebimento" || i.kind === "pagar")) return { intents: [...reais, ...extras], costUsd, comando: FRASE_SE_APAGA };
     if (naoFaco && !fala && !resposta && reais.some(MEXEU)) extras.push({ kind: "conversa", texto: naoFaco.texto });
     // "comprei uma tv no pix": como ela pagou é do gasto de que ela fala, e a frase recusada não deixou nada por fazer.
     // "comprei a geladeira no pix e gastei 40 no mercado": o pix não é do mercado, e a geladeira ficou por fazer

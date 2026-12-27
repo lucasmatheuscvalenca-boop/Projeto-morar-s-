@@ -847,9 +847,9 @@ export function quantoVemCadaVez(f: Pick<FonteRenda, "semana" | "dias">, p: Prev
   return `${quantoVem({ menor: r2(p.menor / n), maior: r2(p.maior / n), provavel: r2(p.provavel / n) })} ${f.semana != null ? "por semana" : "cada vez"}`;
 }
 export const linhaDaFonte = (f: FonteRenda, d: DadosDaRenda, hoje: string): string =>
-  f.so && f.previsto ? `*${f.nome}*: deve entrar ${quandoDeve(f.previsto)}, uns ${money(f.previsto.valor)}` : `*${f.nome}*: ${quandoCai(f)}, ${quantoVemCadaVez(f, preverFonte(f, d, hoje))}`;
+  f.so && f.previsto ? `*${f.nome}*: ${f.previsto.dia && isoDate(Number(f.previsto.mes.slice(0, 4)), Number(f.previsto.mes.slice(5, 7)), f.previsto.dia) < hoje ? "devia entrar" : "deve entrar"} ${quandoDeve(f.previsto)}, uns ${money(f.previsto.valor)}` : `*${f.nome}*: ${quandoCai(f)}, ${quantoVemCadaVez(f, preverFonte(f, d, hoje))}`;
 /** "dia 22 de dezembro", "em dezembro". */
-export const quandoDeve = (p: { mes: string; dia?: number | null }): string => `${p.dia ? `dia ${p.dia} de` : "em"} ${monthName(p.mes).toLowerCase()}`;
+export const quandoDeve = (p: { mes: string; dia?: number | null }): string => `${p.dia ? `dia ${Math.min(p.dia, daysInMonth(Number(p.mes.slice(0, 4)), Number(p.mes.slice(5, 7))))} de` : "em"} ${monthName(p.mes).toLowerCase()}`;
 
 /** Para quem lê os documentos: as fontes numa linha cada, sem marcação. */
 export function fontesParaLeitura(fontes: FonteRenda[] | undefined, sobre: string[] | undefined): string {

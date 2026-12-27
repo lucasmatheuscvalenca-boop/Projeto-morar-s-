@@ -306,6 +306,59 @@ test("cópias de segurança e apagar uma pessoa", async () => {
   assert.equal((await readDocDe(ADMIN)).months[0].guardado, 300);
 });
 
+test("apagar uma pessoa apaga também o arquivo dela no armazenamento antigo, e só o dela; se ele falhar, a conta sai do mesmo jeito", async () => {
+  await limpar();
+  semMudanca();
+  const { apagarDadosDe, mutateDe, readDocDe, ADMIN } = await import("../src/lib/store");
+  // o código da Rita começa igual ao da Maria: nada por prefixo
+  const maria = "u1234567890abcdef", rita = `${maria}9`, arquivo = (u: string) => `controle/usuarios/${u}.json`;
+  const pedidos: unknown[] = [];
+  const blob = (falha?: Error) => ({
+    BlobNotFoundError: NaoAchou,
+    arquivos: { "controle/dados.json": "{}", [arquivo(maria)]: "{}", [arquivo(rita)]: "{}" } as Record<string, string>,
+    async del(p: string, o: { abortSignal: AbortSignal }) {
+      pedidos.push(p);
+      assert.ok(o.abortSignal, "não fica esperando para sempre");
+      if (falha) throw falha;
+      if (!(p in this.arquivos)) throw new NaoAchou();
+      delete this.arquivos[p];
+    },
+  });
+  const cria = async () => { for (const u of [maria, rita]) await mutateDe(u, (d) => { if (!d.months.length) d.months.push({ key: "2026-12", guardado: 80 }); }); };
+  const erros = async () => (await readDocDe(ADMIN)).saude?.erros ?? [];
+  await cria();
+  // sem a chave do Blob, ninguém o procura
+  const semChave = blob();
+  await apagarDadosDe(maria, semChave);
+  assert.deepEqual(pedidos, []);
+  process.env.BLOB_STORE_ID = "store_teste";
+  try {
+    await cria();
+    const b = blob();
+    await apagarDadosDe(maria, b);
+    assert.deepEqual(pedidos, [arquivo(maria)], "um pedido só, pelo caminho exato");
+    assert.deepEqual(Object.keys(b.arquivos), ["controle/dados.json", arquivo(rita)]);
+    assert.equal(falso.dados.has(`mb:doc:${maria}`), false);
+    assert.equal((await readDocDe(rita)).months[0].guardado, 80);
+    // quem chegou depois da mudança não tem arquivo lá: não é erro
+    await apagarDadosDe(maria, b);
+    assert.deepEqual(await erros(), []);
+    // o armazenamento fora do ar: a conta sai do banco, e a falha fica anotada sem dizer de quem é
+    await cria();
+    await apagarDadosDe(maria, blob(new TypeError(`falhou em ${arquivo(maria)}`)));
+    assert.equal(falso.dados.has(`mb:doc:${maria}`), false);
+    const [e, ...mais] = await erros();
+    assert.equal(mais.length, 0);
+    assert.match(`${e.onde} ${e.msg}`, /apagar do armazenamento antigo .*continua no Blob \(TypeError\)/);
+    assert.ok(!JSON.stringify(e).includes(maria));
+    await assert.rejects(apagarDadosDe(ADMIN, b), /não apaga/);
+    await assert.rejects(apagarDadosDe("../dados", b), /pessoa inválida/);
+    assert.ok("controle/dados.json" in b.arquivos);
+  } finally {
+    delete process.env.BLOB_STORE_ID;
+  }
+});
+
 test("erro do banco aparece com o texto dele; chave errada não fica tentando", async () => {
   await limpar();
   const { redis } = await import("../src/lib/redis");

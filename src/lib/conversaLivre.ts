@@ -119,6 +119,8 @@ const NAO_QUER_VIVER = /\b(?:(?:quero|queria|vontade de) (?:morrer|sumir|desapar
 /** "vc mostra meus gastos pra alguém?", "quem vê o que eu mando aqui?" */
 export function perguntaDePrivacidade(texto: string): boolean {
   const f = fold(semInternetes(texto)).replace(/\s+/g, " ").trim();
+  // "paguei netflix e seguro do carro" é conta paga, e não "é seguro?"
+  if (/^(?:(?:ja|eu|hoje|ontem) )*(?:paguei|quitei|gastei|comprei|recebi|anota)\b/.test(f)) return false;
   return !/\d/.test(f) && f.length < 120 && (/\b(?:mostra|conta|passa|manda|vende|compartilha|fala|ve|le|enxerga|sabe|acessa|tem acesso)\b.*\b(?:meus?|minhas?|o que eu|isso|aqui)\b.*\b(?:pra alguem|para alguem|pros outros|pra outr[oa]s? pessoas?|pro banco|pra ninguem|pra (?:minha|meu) [a-z]+)\b/.test(f) || /\b(?:quem|alguem|ninguem|mais alguem|outra pessoa)(?: mais)? (?:pode ver|consegue ver|ve|le|vai ver|tem acesso|sabe)\b/.test(f) || /\b(?:e|eh|ta|fica) (?:seguro|confiavel|sigiloso|privado)\b|\bmeus dados\b.*\b(?:segur|vaz|vend|proteg)\w*/.test(f));
 }
 

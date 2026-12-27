@@ -232,15 +232,15 @@ test("6. passou o mês e não caiu: some sozinho; contar o costume depois não p
 
 test("7. o que já está contado no mês não cresce com um palpite, e pode diminuir", async () => {
   const salario = (d: any) => { d.incomes[0].status = "Pendente"; d.incomes[0].dia = 28; };
-  for (const [frase, fica, diz1] of [["acho que esse mês meu salário vem uns 3.500", 2800, /^Já conto com \*R\$ 2\.800,00\* \(Salário\) em dezembro\./], ["acho que esse mês meu salário vem uns 2.500", 2500, /R\$ 2\.500,00.*era R\$ 2\.800,00/]] as const)
+  for (const [frase, fica, diz1] of [["acho que esse mês meu salário vem uns 3.500", [["2026-12", 2800]], /^Já conto com \*R\$ 2\.800,00\* \(Salário\) em dezembro\./], ["acho que esse mês meu salário vem uns 2.500", [["2026-12", 2500], ["2027-01", 2800]], /R\$ 2\.500,00.*era R\$ 2\.800,00/]] as const)
     for (const comQuemLe of [false, true]) await comPessoa(async ({ diz, ler }) => {
       const r = await comClaude([comQuemLe ? { acoes: [acao({ tipo: "ganho_fixo", descricao: "Salário", valor: frase.includes("3.500") ? 3500 : 2500, parcelas: 1 })] } : { status: 500 }], () => diz(frase)), d = await ler();
-      assert.deepEqual([d.incomes.map((i: any) => i.ganhoManual), devem(d)], [[fica], []], `${frase} ${comQuemLe}: ${r}`);
+      assert.deepEqual([d.incomes.filter((i: any) => !i.auto).map((i: any) => [i.month, i.ganhoManual]), devem(d)], [fica, []], `${frase} ${comQuemLe}: ${r}`);
       assert.match(r, diz1);
     }, salario);
-  // o de janeiro já está na conta de todo mês
+  // o de janeiro já está na conta de todo mês: não cresce (e pode diminuir: palpite-no-lugar.test.ts, 2)
   await comPessoa(async ({ diz, ler }) => {
-    assert.match(await semClaude(() => diz("acho que janeiro o salário vem uns 2.500")), /^Já conto com \*R\$ 2\.800,00\* \(Salário\) em janeiro\./);
+    assert.match(await semClaude(() => diz("acho que janeiro o salário vem uns 3.500")), /^Já conto com \*R\$ 2\.800,00\* \(Salário\) em janeiro\./);
     assert.deepEqual([extras(await ler()), (await ler()).fontes], [[], undefined]);
   });
 });

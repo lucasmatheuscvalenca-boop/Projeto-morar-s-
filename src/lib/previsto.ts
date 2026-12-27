@@ -3,6 +3,7 @@
 // para gastar hoje até cair. O que ela afirma com data ("vou receber 300 do João dia 18") continua sendo um ganho a receber.
 // Funções puras (sem servidor), testadas em tests/previsao-em-duvida.test.ts.
 import { valoresDaFrase } from "./anotacaoClara";
+import { art } from "./coordenador";
 import { addDays, addMonths, monthKeyOf, monthName, parseISO } from "./dates";
 import type { Income } from "./finance";
 import { acharFonte, aindaVale, ehDaFonte, nomeGuardado, NOMES_DE_FONTE, quandoDeve, quedasDoMes, type DadosDaRenda, type FonteRenda } from "./fontes";
@@ -10,7 +11,7 @@ import { money, parseValor } from "./money";
 import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import { capitalize, fold } from "./text";
 
-export interface Previsto { nome: string; valor: number; dia: number | null; /** AAAA-MM */ mes: string }
+export interface Previsto { nome: string; valor: number; dia: number | null; /** AAAA-MM */ mes: string; /** "entre 500 e 800": o `valor` é o menor, e este o maior */ ate?: number }
 export interface SabeDaRenda { fontes?: FonteRenda[]; incomes: Pick<Income, "month" | "descricao" | "auto" | "status" | "ganhoManual" | "valorSistema" | "tipo">[]; /** as contas dela, pelo nome */ contas: string[]; /** quem deve a ela: já é o empréstimo */ devem: string[] }
 
 /** O nome de quando ela não disse de onde vem: é o mesmo que "recebi 500" recebe. */
@@ -31,6 +32,15 @@ const ENTRA = /\b(?:cai|caia|caiam|cair|(?<!vou )entrar?|entram|entrem?|pinga|pi
 const VEM = /\b(?:vem|vir|venha|venham|da|dar|de|ser|sera|chega|chegar|chegue)\b/;
 const SAI = /(?<!\bme )\bpag(?:ar|o|amos)\b|\b(?:gast\w+|compr\w+|custa\w*|contas?|faturas?|boletos?|cartao|parcelas?|mensalidades?|multas?|juros|tarifas?|impostos?|ipva|iptu|taxas?|luz|agua|internet|condominio|aluguel|emprest\w+|devolv\w+|guardar|limite|desconto|orcamento)\b/;
 const HABITO = /\b(?:tod[oa]s?|sempre|costuma\w*|cada|por (?:mes|semana|dia)|mensal|variad?\w*|recebo|ganho|normalmente|geralmente|em media|a partir)\b/;
+/** "uma parte do salário", "300 de adiantamento", "uns 500 do salário": o resto ainda vem. */
+const PARTE = /\b(?:parte|pedaco|metade|adiant\w+|antecip\w+|vale|quinzena|primeira)\b/;
+const SO_ISSO = /\b(?:so|somente|apenas)\b/;
+/** "uns 200 a menos", "pelo menos 2.000": o número não é o que vem. */
+const NAO_E_O_TOTAL = /\d(?: ?mil| ?k)?(?: reais)? (?:(?:a|de) )?(?:menos|mais|desconto)\b|\b(?:pelo menos|no minimo|mais (?:de|que)|acima de|a partir de)\b/;
+/** "acho que meu salário vai para 3.000", "vai cair para 2.000": é o valor de todo mês que pode mudar, e não um dinheiro que vem. */
+const MUDA = String.raw`(?:aument\w+|sobe|sub(?:ir|a|iu)|reajust\w+|baix\w+|diminu\w+|cair|caia|reduz\w+)`;
+const MUDA_DE_VALOR = new RegExp(String.raw`\b(?:vai|vao|va|ir|pode|deve|iria|passa(?:r|ra)?|${MUDA})(?: [a-z]+){0,4} (?:para|pra)(?: (?:uns|r\$))* ?\d`);
+const OUTRO_VERBO = /\b(?:vou|vai|vao|vem|vir|venha\w*|cai\w*|entr\w+|cheg\w+|deve\w*|receb\w+|ganh\w+|pag\w+|gast\w+|compr\w+|guard\w+|tenho|preciso|quero)\b/;
 /** O que não faz parte do nome de quem paga. */
 const SOBRA = /\b(?:oi|ola|olha|entao|bom dia|boa tarde|boa noite|banqueiro|eu|que|q|o|a|os|as|um|uma|uns|umas|d[aeo]s?|n[ao]s?|em|e|ou|pr[ao]|para|por|pelo|pela|mim|me|meu|minha|meus|minhas|vai|vao|vou|vamos|dev\w+|ainda|mais|menos|so|la|ai|ja|tambem|mesmo|hoje|dinheiro|grana|ganho|valor|reais|conto|contos|r|mas|la|tipo|volta|torno|cerca|quase|ali|aqui|com|certeza|(?:n?esse|n?este|desse|deste) mes|mes|semana(?: que vem)?|proxim[ao]|fim|final)\b/g;
 
@@ -69,6 +79,9 @@ export function emDuvida(texto: string, valor: number): boolean {
   const { antes, depois, tudo } = x;
   if (JA_CAIU.test(antes) || JA_CAIU.test(depois.split(",")[0])) return false;
   if (DUVIDA.test(antes) || DUVIDA.test(depois)) return true;
+  // "acho que vou receber 500 do João e 800 da Ana": sem outro verbo no meio, a dúvida é dos dois
+  const { valores } = comValores(texto), k = valores.findIndex((y) => Math.abs(y.v - valor) < 0.005);
+  if (k > 0 && valores[k].antes.length < 60 && !/[.;!]\s/.test(valores[k].antes) && !OUTRO_VERBO.test(valores[k].antes) && !JA_CAIU.test(valores[k].antes) && DUVIDA.test(doValor(texto, valores[k - 1].v)!.antes) && emDuvida(texto, valores[k - 1].v)) return true;
   if ((APROXIMA.test(antes) || APROXIMA_DEPOIS.test(depois)) && (VAI_VIR.test(tudo) || DEVE.test(tudo) || SE_DER.test(tudo))) return true;
   // "deve vir 1.100", sem dizer o dia. Com o dia, ela está contando com ele
   return DEVE.test(tudo) && !new RegExp(`\\b${DIA}\\b`).test(tudo);
@@ -101,13 +114,27 @@ function nomeNa(f: string, texto: string, sabe: SabeDaRenda): string | null {
   return nomeGuardado(resto, guardados) ?? capitalize(limpo);
 }
 
+/** "entre 500 e 800", "de 500 a 800", "500 ou 600": vale o menor, para o app não contar com mais do que vem. */
+function menorDaFaixa(texto: string): { texto: string; ate: number } | null {
+  const m = texto.match(/(?<![\d.,/])(?<!\bdias? )(?:(entre)\s+|de\s+)?(?:(?:uns|umas|r\$)\s*)*(\d[\d.,]*)(\s?(?:mil|k)\b)?(?:\s+(e|a|at[eé]|ou)\s+|\s?-\s?)(?:(?:uns|umas|r\$)\s*)*(\d[\d.,]*\d|\d)(\s?(?:mil|k)\b)?(?!\d|\s?(?:x|vezes|horas?)\b)/i);
+  // "500 e 800", sem o "entre", são dois
+  if (!m || (/^e$/i.test(m[4] ?? "") && !m[1])) return null;
+  const v = (n: string, mil?: string) => (parseValor(n.replace(/[.,]+$/, "")) ?? 0) * (mil ? 1000 : 1);
+  // "de 1 a 2 mil": o "mil" do fim vale para os dois
+  const mil = m[3] ?? (m[6] && v(m[2]) < 100 ? m[6] : undefined), de = v(m[2], mil), ate = v(m[5], m[6]);
+  return de >= 1 && ate > de && ate <= de * 10 ? { texto: texto.replace(m[0], ` uns ${m[2]}${mil ?? ""}`), ate } : null;
+}
 /** "acho que esse mês a comissão vem uns 1.100", lido sem ninguém para ajudar. Null: pode ser outra coisa, e o app pergunta. */
 export function lerPrevisto(texto: string, sabe: SabeDaRenda, hoje: string): Previsto | null {
+  const faixa = texto.length > 140 ? null : menorDaFaixa(numerosDaPergunta(texto)), um = faixa ? lerUm(faixa.texto, sabe, hoje) : null;
+  return um ? { ...um, ate: faixa!.ate } : lerUm(texto, sabe, hoje);
+}
+function lerUm(texto: string, sabe: SabeDaRenda, hoje: string): Previsto | null {
   if (texto.length > 140 || /[?\n%]/.test(texto)) return null;
   const { f: inteira, valores } = comValores(texto), f = inteira.replace(/\bna (?:minha )?conta\b/g, " ");
   if (valores.length !== 1 || valores[0].v < 1 || !emDuvida(texto, valores[0].v)) return null;
   const semDuvida = f.replace(SE_DER, " ").replace(DUVIDA, (x) => (ENTRA.test(x) || VEM.test(x) ? x : " "));
-  if (JA_CAIU.test(semDuvida) || SAI.test(semDuvida) || HABITO.test(f) || /\bnao\b/.test(semDuvida)) return null;
+  if (MUDA_DE_VALOR.test(f) || JA_CAIU.test(semDuvida) || SAI.test(semDuvida) || HABITO.test(f) || /\bnao\b/.test(semDuvida)) return null;
   if ([...sabe.contas, ...sabe.devem].some((c) => ` ${f} `.includes(` ${fold(c).trim()} `))) return null;
   const certo = ENTRA.test(f), nome = nomeNa(f, texto, sabe);
   if (nome == null || (!certo && !VEM.test(f))) return null;
@@ -120,35 +147,105 @@ export function lerPrevisto(texto: string, sabe: SabeDaRenda, hoje: string): Pre
 }
 
 const valorDele = (i: SabeDaRenda["incomes"][number]) => i.ganhoManual ?? i.valorSistema ?? 0;
-/** O que ela só acha que vem: guarda como "deve entrar". O que já está contado no mês não cresce com um palpite, e pode diminuir. */
-function oIntent(p: Previsto, sabe: SabeDaRenda, hoje: string): Intent {
-  const dela = (i: SabeDaRenda["incomes"][number]) => !i.auto && ehDaFonte(i.descricao, { nome: p.nome });
+const escrito = (v: number) => String(v).replace(".", ",");
+const naoMexi = (i: SabeDaRenda["incomes"][number]) => `Aqui você recebe *${money(valorDele(i))}* (${i.descricao}), e não mexi nisso.`;
+/**
+ * O que ela só acha que vem: guarda como "deve entrar". O que já está contado (o salário) não cresce com um palpite nem vira
+ * uma parte dele ("uns 500 do salário"). Se ela acha que vem menos, é o daquele mês que diminui, e só ele.
+ */
+function oIntent(p: Previsto, sabe: SabeDaRenda, hoje: string, texto: string): Intent {
+  const dela = (i: SabeDaRenda["incomes"][number]) => !i.auto && ehDaFonte(i.descricao, { nome: p.nome }), atual = monthKeyOf(hoje);
   const aberta = sabe.incomes.find((i) => i.month === p.mes && i.status === "Pendente" && dela(i));
-  if (aberta && p.valor < valorDele(aberta) - 0.005) return { kind: "ganhoFixo", descricao: aberta.descricao, valor: p.valor, dia: p.dia, parcelas: 1, vem: true, ...(p.mes > monthKeyOf(hoje) ? { aPartirDe: p.mes } : {}) };
   const meses = [...new Set(sabe.incomes.filter((i) => !i.auto && i.month <= p.mes).map((i) => i.month))].sort(), ultimo = meses[meses.length - 1];
   const fixo = aberta ?? sabe.incomes.find((i) => i.month === ultimo && i.tipo === "Fixo" && dela(i));
-  // o salário deste mês já caiu: o que ainda vem é outro dinheiro
-  if (fixo && !aberta && fixo.month === p.mes && p.mes === monthKeyOf(hoje)) return { kind: "fontes", fontes: [], previsto: { ...p, nome: SEM_NOME } };
-  if (fixo) return { kind: "conversa", texto: `Já conto com *${money(valorDele(fixo))}* (${fixo.descricao}) em ${monthName(p.mes).toLowerCase()}. Quando cair, me diga quanto veio que eu acerto.` };
-  return { kind: "fontes", fontes: [], previsto: p };
+  if (!fixo) return { kind: "fontes", fontes: [], previsto: p };
+  const f = fold(texto).replace(/\bmais ou menos\b/g, " "), era = valorDele(fixo), n = fold(fixo.descricao).trim(), menor = p.valor < era - 0.005;
+  const jaConto = `Já conto com *${money(era)}* (${fixo.descricao}) em ${monthName(p.mes).toLowerCase()}`;
+  // o salário deste mês já caiu: o que ainda vem é outro dinheiro, ou ela fala do de todo mês
+  if (!aberta && fixo.month === p.mes && p.mes === atual && fixo.status === "Recebido")
+    return p.valor < era * 0.6 || /\b(?:mais|ainda|outr[oa]|extra)\b/.test(f) ? { kind: "fontes", fontes: [], previsto: { ...p, nome: SEM_NOME } } : { kind: "conversa", texto: `${naoMexi(fixo)} Quando cair, me diga quanto veio.` };
+  const parte = menor && (PARTE.test(f.replace(n, " ")) || new RegExp(`\\d(?: ?mil| ?k)?(?: reais)? d[oa]s? (?:meus? |minhas? )?${n.split(" ")[0].replace(/[^a-z0-9]/g, ".")}\\b`).test(f));
+  if (parte) return { kind: "conversa", texto: `${jaConto}. Quando essa parte cair, me diga quanto veio que eu acerto.` };
+  const mexe = menor && fixo.status !== "Parcial" && !NAO_E_O_TOTAL.test(f);
+  if (mexe && (p.valor >= era * 0.6 || SO_ISSO.test(f))) return { kind: "ganhoFixo", descricao: fixo.descricao, valor: p.valor, dia: p.dia, parcelas: 1, vem: true, ...(p.mes > atual ? { aPartirDe: p.mes } : {}) };
+  if (mexe) return { kind: "conversa", texto: `${jaConto}, e não mudei. Se for só uma parte, me avise quando cair. Se vai vir só isso, mande: *acho que ${art(fixo.descricao)} ${fixo.descricao.toLowerCase()} vem só ${escrito(p.valor)}*.` };
+  return { kind: "conversa", texto: `${jaConto}. Quando cair, me diga quanto veio que eu acerto.` };
+}
+/** "acho que meu salário vai para 3.000", "acho que meu salário é 3.000": o de todo mês não muda com um palpite. Null: não é isso. */
+function mudancaEmDuvida(intents: Intent[], texto: string, sabe: SabeDaRenda): Intent[] | null {
+  const { f, valores } = comValores(texto), i = intents[0], v = valores[0]?.v;
+  if (intents.length !== 1 || valores.length !== 1 || !emDuvida(texto, v)) return null;
+  const lido = i.kind === "ganhoFixo" && i.parcelas !== 1, para = MUDA_DE_VALOR.test(f), tipo = NOMES_DE_FONTE.find(([re]) => re.test(f))?.[1];
+  if (!lido && !para && !new RegExp(`\\b${MUDA}\\b`).test(f)) return null;
+  const dela = sabe.incomes.filter((x) => x.tipo === "Fixo" && !x.auto && (` ${f} `.includes(` ${fold(x.descricao).trim()} `) || (tipo && ehDaFonte(x.descricao, { nome: tipo })))).sort((a, b) => b.month.localeCompare(a.month))[0];
+  if (!dela || Math.abs(valorDele(dela) - v) < 0.005) return null;
+  // "vai aumentar uns 200": o 200 não é o salário novo
+  const novo = !para && new RegExp(`\\b${MUDA}\\b`).test(f) ? " Quando for certo, me diga o valor novo." : ` Quando for certo, me diga: *${art(dela.descricao) === "a" ? "minha" : "meu"} ${dela.descricao.toLowerCase()} agora é ${escrito(v)}*.`;
+  return [{ kind: "conversa", texto: `${naoMexi(dela)}${novo}` }];
+}
+
+const NUMERO = String.raw`(\d[\d.,]*(?: ?mil| ?k)?)(?: reais)?`;
+const NO_DIA = String.raw`(?:(?:no |em |para o |pro |cai |caindo )?dia (\d{1,2}))`;
+/** O que ela diz antes do valor quando só está acertando o que acabou de dizer. */
+const ACERTA = String.raw`(?:(?:nao|sim|isso|na verdade|ops|opa|errei|quer dizer|digo|melhor|alias|perai|entao|e|eh|sao|era|eram|sera?|vai ser|vao ser|vai vir|vem|cai|vai cair|acho que|talvez|uns|umas|mais ou menos|so|(?:corrig|mud|troc|ajust|arrum|atualiz)\w+|para|pra|por|r\$)[ ,:]*)*`;
+const SO_ACERTA = new RegExp(`^${ACERTA}(?:${NUMERO}(?:,? ${NO_DIA})?|${NO_DIA})$`);
+const FECHOU = new RegExp(String.raw`^(?:(?:sim|ja|agora|opa|boa|oba|entao|e|eh|ta|esta|foi|ficou)[ ,]+)*(fech(?:ou|ado|ada|ei|amos)|confirm(?:ou|ado|ada|aram|ei)|cert[oa]|garantid[oa]|vai (?:cair|vir|entrar) mesmo)\b[ ,:!.]*(?:(?:e|eh|sao|em|por|o|a|os|as|de|vem|vai|cai|cair|vir|vao|ser|mesmo|r\$)[ ,]+)*(?:${NUMERO})?(?:,? ?${NO_DIA})?$`);
+/**
+ * O que vem depois de "Entendi: devem entrar uns…" e só acerta aquilo: "na verdade 900" continua palpite; "fechou, são 1.100
+ * dia 20" é ela dizendo que é certo, e entra a receber. Mais tarde, só se ela disser de qual fala ("corrige a comissão para
+ * 900") ou o valor que já tinha dito. Null: fala de outra coisa.
+ */
+export function depoisDoPalpite(texto: string, d: DadosDaRenda & { fontes?: FonteRenda[]; conversa: { de: string; texto: string; at: string }[] }, hoje: string, agora = new Date()): Intent[] | null {
+  if (texto.length > 80 || /[?\n]/.test(texto)) return null;
+  const vem = (d.fontes ?? []).filter((x) => x.previsto && x.previsto.mes >= monthKeyOf(hoje) && quedasDoMes([x], d, x.previsto.mes, `${x.previsto.mes}-01`).some((q) => q.previsto));
+  if (!vem.length) return null;
+  const f = fold(numerosDaPergunta(texto)).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim(), ult = d.conversa[d.conversa.length - 1];
+  const doNome = (x: FonteRenda) => new RegExp(`\\b(?:(?:d?[ao]|n[ao]|minha|meu) )*${fold(x.nome).trim().replace(/[^a-z0-9 ]/g, ".")}\\b,?`);
+  const agoraMesmo = ult?.de === "banqueiro" && agora.getTime() - Date.parse(ult.at) < 2 * 3600_000 ? vem.filter((x) => ult.texto.includes(`devem entrar uns *${money(x.previsto!.valor)}*${x.nome === SEM_NOME ? " " : ` (${x.nome})`}`)) : [];
+  const ditos = vem.filter((x) => x.nome !== SEM_NOME && doNome(x).test(f)), falados = ditos.length ? ditos : agoraMesmo.length ? agoraMesmo : vem;
+  if (falados.length !== 1) return null;
+  const { nome, previsto } = falados[0], p = previsto!, s = f.replace(doNome(falados[0]), " ").replace(/\s+/g, " ").replace(/ ,/g, ",").trim();
+  const ler = (x?: string) => (x ? (parseValor(x.replace(/ ?(?:mil|k)$/, "").replace(/[.,]+$/, "")) ?? 0) * (/(?:mil|k)$/.test(x) ? 1000 : 1) : null);
+  const certo = s.match(FECHOU), acerta = certo ? null : s.match(SO_ACERTA);
+  if (!certo && !acerta) return null;
+  let dito = ler((certo ? certo[2] : acerta![1]) || undefined), dia = Number((certo ? certo[3] : acerta![2] ?? acerta![3]) ?? 0) || null;
+  // "na verdade 22", de um palpite de R$ 1.100: é o dia
+  if (!dia && dito != null && dito <= 31 && Number.isInteger(dito) && p.valor >= 100) [dito, dia] = [null, dito];
+  if ((dito != null && dito < 1) || (dia ?? 1) > 31) return null;
+  const valor = dito ?? p.valor, desteMes = p.mes === monthKeyOf(hoje);
+  if (certo) {
+    // "fechou" e "certo", soltos, são só um "ok"
+    if (dito == null && !dia && !/^(?:confirm(?:ou|aram)|garantid|vai )/.test(certo[1])) return null;
+    // mais tarde e sem o nome, pode ser outro combinado: só com o valor que ela já tinha dito
+    if (!ditos.length && !agoraMesmo.length && !(dito != null && Math.abs(dito - p.valor) <= p.valor * 0.25)) return null;
+    // o dia do palpite já passou: não é ele que vale
+    const cai = dia ?? (p.dia && !(desteMes && p.dia < parseISO(hoje).d) ? p.dia : null);
+    return [{ kind: "ganhoFixo", descricao: nome, valor, dia: cai, parcelas: 1, vem: true, ...(desteMes ? {} : { aPartirDe: p.mes }) }];
+  }
+  if (!agoraMesmo.length && !(ditos.length && /\b(?:na verdade|ops|errei|(?:corrig|mud|troc|ajust|arrum|atualiz)\w+)\b/.test(s))) return null;
+  return [{ kind: "fontes", fontes: [], previsto: { nome, valor, dia: dia ?? p.dia ?? null, mes: dia && desteMes ? noMes(dia, null, hoje) : p.mes } }];
 }
 /**
  * O que foi lido, com o dinheiro dito em dúvida fora do livre: vale para quem conversa e para a leitura do próprio app. Null:
  * nada na frase é um palpite de dinheiro que vem.
  */
 export function soPrevisto(intents: Intent[], texto: string, sabe: SabeDaRenda, hoje: string): Intent[] | null {
-  const lido = lerPrevisto(texto, sabe, hoje);
-  if (intents.length === 1 && intents[0].kind === "desconhecido") return lido ? [oIntent(lido, sabe, hoje)] : null;
+  const lido = lerPrevisto(texto, sabe, hoje), muda = lido ? null : mudancaEmDuvida(intents, texto, sabe);
+  if (muda) return muda;
+  const dentro = (v: unknown) => lido != null && typeof v === "number" && v > lido.valor - 0.005 && v < (lido.ate ?? lido.valor) + 0.005;
+  if (intents.length === 1 && intents[0].kind === "desconhecido") return lido ? [oIntent(lido, sabe, hoje, texto)] : null;
+  // "entre 500 e 800 de comissão", lido como um ganho de 500 e uma conta de 800
+  if (lido?.ate && intents.length > 1 && intents.every((i) => "valor" in i && dentro(i.valor))) return [oIntent(lido, sabe, hoje, texto)];
   let mudou = false;
   const certos = intents.flatMap((i): Intent[] => {
-    const eLido = (v: number | null | undefined) => lido != null && v != null && Math.abs(v - lido.valor) < 0.005;
+    const eLido = (v: number | null | undefined) => dentro(v);
     // "esse mês vem uns 1.100", lido como conta que vem ou como gasto
-    if (((i.kind === "valorDaConta" && i.vem != null) || i.kind === "gasto" || i.kind === "gastoPrevisto") && intents.length === 1 && eLido(i.valor)) { mudou = true; return [oIntent(lido!, sabe, hoje)]; }
+    if (((i.kind === "valorDaConta" && i.vem != null) || i.kind === "gasto" || i.kind === "gastoPrevisto") && intents.length === 1 && eLido(i.valor)) { mudou = true; return [oIntent(lido!, sabe, hoje, texto)]; }
     if (i.kind === "fontes" && !i.previsto && i.fontes.length === 1 && !i.fontes[0].acabou && eLido(i.fontes[0].de) && eLido(i.fontes[0].ate ?? i.fontes[0].de)) {
       mudou = true;
-      return [oIntent(lido!, sabe, hoje), ...(i.sobre?.length ? [{ ...i, fontes: [] }] : [])];
+      return [oIntent(lido!, sabe, hoje, texto), ...(i.sobre?.length ? [{ ...i, fontes: [] }] : [])];
     }
-    if ((i.kind !== "ganhoFixo" && i.kind !== "recebimento") || i.valor == null || !emDuvida(texto, i.valor)) return [i];
+    if ((i.kind !== "ganhoFixo" && i.kind !== "recebimento") || i.valor == null || !(eLido(i.valor) || emDuvida(texto, i.valor))) return [i];
     // todo mês, ou em várias parcelas: só com a certeza de que ela fala de uma vez só
     if (i.kind === "ganhoFixo" && i.parcelas !== 1 && !eLido(i.valor)) return [i];
     const nome = (i.kind === "ganhoFixo" ? i.descricao : i.de).trim(), f = fold(texto);
@@ -157,12 +254,12 @@ export function soPrevisto(intents: Intent[], texto: string, sabe: SabeDaRenda, 
     if (deve && i.kind === "ganhoFixo") return [i];
     mudou = true;
     if (deve) return [{ kind: "devolucao", pessoa: deve, valor: i.valor, vai: "" }];
-    const q = quando(doValor(texto, i.valor)!.tudo, hoje);
+    const q = quando(doValor(texto, i.valor)?.tudo ?? comValores(texto).f, hoje);
     // sem o nome na leitura, vem "Salário": só vale se foi ela quem disse
     const semNome = !nome || /^(?:recebimento|ganho(?: a receber)?|dinheiro)$/i.test(nome) || (/^salario$/.test(fold(nome)) && !/\b(?:salario|ordenado|holerite|pagamento|pro.?labore)\b/.test(f)) || /^acho\b/i.test(nome);
     const dia = (i.kind === "ganhoFixo" ? i.dia : null) ?? q.dia ?? (eLido(i.valor) ? lido!.dia : null);
     const dele = semNome ? (eLido(i.valor) ? lido!.nome : SEM_NOME) : acharFonte(sabe.fontes, nome)?.nome ?? nome;
-    return [oIntent({ nome: dele, valor: i.valor, dia, mes: noMes(dia, (i.kind === "ganhoFixo" ? i.aPartirDe : null) ?? q.mes, hoje) }, sabe, hoje)];
+    return [oIntent({ nome: dele, valor: eLido(i.valor) ? lido!.valor : i.valor, dia, mes: noMes(dia, (i.kind === "ganhoFixo" ? i.aPartirDe : null) ?? q.mes, hoje) }, sabe, hoje, texto)];
   });
   return mudou ? certos : null;
 }

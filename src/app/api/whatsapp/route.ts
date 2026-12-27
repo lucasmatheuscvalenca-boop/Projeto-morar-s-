@@ -293,6 +293,8 @@ async function postWa(req: NextRequest) {
       if (u && pede)
         after(async () => {
           try {
+            // a Meta pode reenviar o mesmo aviso: o pedido e a resposta saem uma vez só
+            if (!(await mutateDe(u.id, (d) => { if (d.waSeen.includes(x.m.id)) return false; d.waSeen = trimTail([...d.waSeen, x.m.id], 300); return true; }))) return;
             const { pedirPelaConversa } = await import("@/lib/suporte");
             if (pede.tipo === "cancelar" && u.acesso?.assinatura) await sendText(cfg, x.m.from, `Para cancelar a sua assinatura, abra ${urlDoApp()}/assinar e toque em *Cancelar a renovação automática*. Não tem multa.`);
             else await mandarComBotoes(cfg, x.m.from, await pedirPelaConversa(u.id, pede.tipo, x.m.text!, hoje));

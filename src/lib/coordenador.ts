@@ -11,6 +11,7 @@ import { rendimentoMes } from "./consultor";
 import type { Movimento } from "./agendaDinheiro";
 import { addMonths, monthDiff, monthName } from "./dates";
 import { botaoDe, comVerTudo } from "./descobrir";
+import { NOMES_DE_FONTE } from "./fontes";
 import { money, r2 } from "./money";
 import { marcaDe } from "./marcas";
 import { fold } from "./text";
@@ -172,7 +173,7 @@ export function pctMes(i: number): string {
 /** "a fatura parcelada", "o empréstimo": o artigo pelo jeito da primeira palavra. */
 export function feminino(nome: string): boolean {
   const original = nome.trim().split(/\s+/)[0] ?? "";
-  if (/^(?:tv|cnh|plr|luz|internet|net|moto|foto|smart|air|bike|van|scooter|rede|chave|estante|parede|mae|fonte|nota|pos)$/.test(fold(original))) return true;
+  if (/^(?:tv|cnh|plr|luz|internet|net|moto|foto|smart|air|bike|van|scooter|rede|chave|estante|parede|mae|fonte|nota|pos|creche|classe|saude|kombi|manicure|pedicure|diarista)$/.test(fold(original))) return true;
   // sigla é masculina: o IPVA, o IPTU, o FGTS
   if (/^[A-Z]{2,6}$/.test(original)) return false;
   const p = fold(nome).trim().split(/\s+/)[0] ?? "";
@@ -191,6 +192,23 @@ export const minusc = (nome: string) => {
   if (!primeira || /^[A-Z0-9]{2,6}$/.test(primeira) || marcaDe(primeira)) return nome;
   return [primeira.charAt(0).toLowerCase() + primeira.slice(1), ...resto].join(" ");
 };
+
+/** "as contas da casa", "os remédios", "a creche", "o gás": o nome com o artigo, também no plural. Marca vai sem: "Netflix". */
+export function comArtigo(nome: string): string {
+  if (marcaDe(nome)) return nome;
+  const um = nome.trim().split(/\s+/)[0] ?? "";
+  // "Tênis", "Gás" e "Carlos" terminam em s, e são um só
+  if (!/(?:[aeo]|[aeo]i|õe|ãe)s$/i.test(um) || /^(?:gas|mes|ingles|frances|portugues|tres|atlas|lucas|carlos|marcos|douglas|jonas|elias|matias|tomas|thomas|messias|isaias|josias|pilates)$/.test(fold(um))) return `${art(nome)} ${minusc(nome)}`;
+  return `${art(um.replace(/ões$/i, "ão").replace(/ais$/i, "al").replace(/s$/i, ""))}s ${minusc(nome)}`;
+}
+/** "o dinheiro da comissão", "do aluguel", "da mãe": de quem ou de quê. O nome de uma pessoa vai com "de", sem adivinhar se é homem ou mulher. */
+export function deQuem(nome: string): string {
+  const um = nome.trim().split(/\s+/)[0] ?? "", f = fold(um);
+  const parente = /^(?:pai|mae|padrasto|madrasta|vovo|vova|ti[oa]|irmao?|filh[oa]|sogr[oa]|prim[oa]|namorad[oa]|marido|esposa|chefe|patrao|patroa|cliente)s?$/.test(f);
+  const coisa = /^(?:trabalho|trampo|emprego|estagio|servico|beneficio|auxilio|mesada|renda|aulas?|faxinas?|entregas?|costura|consultoria|loja|empresa|escola|igreja|salao|ajuda)$|^alugue(?:l|is)$|(?:cao|sao|dade|gem|coes)$/.test(f) || /^[A-Z]{2,6}$/.test(um) || NOMES_DE_FONTE.some(([re]) => re.test(fold(nome)));
+  if ((!parente && !coisa) || marcaDe(nome)) return `de ${nome}`;
+  return f.startsWith("freela") ? `do ${nome}` : `d${comArtigo(nome).split(" ")[0]} ${nome}`;
+}
 
 /** O k-ésimo mês à frente (1 = o que vem). Além do que o plano enxerga, repete o último (sem a conta grande). */
 export function mesDo(ctx: ContextoCoord, k: number): MesCoord {
