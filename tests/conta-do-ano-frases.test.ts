@@ -176,6 +176,32 @@ test("o ano não é o valor: \"já paguei 2027\" pergunta, e \"em 2026 foi 1.100
   assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: "falta 2027" }, 4054, 2027], g);
 });
 
+test("o ano como único número da conta: \"IPVA 2027 todo ano, já paguei\" só marca se ela disser esse mesmo valor", async () => {
+  const T = "todo ano em janeiro";
+  for (const [hoje, livre, qual] of [["2026-12-30", 0, "A de janeiro"], ["2027-01-02", 1, "A deste ano"], ["2027-01-10", 1, "A deste ano"]] as const) {
+    for (const [frase, valor] of [
+      [`IPVA 2027 ${T}, já paguei`, 2027], [`IPVA 2026 ${T}, já paguei`, 2026], [`já paguei o IPVA 2027, é ${T}`, 2027], [`já paguei o IPVA de 2027, ${T}`, 2027], [`já paguei o IPVA de 2026, ${T}`, 2026],
+      [`IPVA 2027 ${T}, já paguei a de 2027`, 2027], [`IPVA 2027 ${T}, já paguei 1.200`, 2027],
+    ] as const) {
+      const r = await manda(frase, hoje);
+      assert.deepEqual([r.contas, r.livre, r.saldo, r.d.recurringPaid.length, r.d.bills.length], [{ IPVA: "aberta" }, livre * valor, 0, 0, 0], `${hoje} ${frase}\n${r.reply}`);
+      assert.match(r.reply, new RegExp(`${qual} está em aberto\\. Se já pagou, me diga quanto: \\*IPVA 2\\.0${valor % 100} todo ano`), `${hoje} ${frase}`);
+    }
+    // disse o mesmo valor: pagou
+    const r = await manda(`IPVA 2027 ${T}, já paguei 2027`, hoje);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: "paga 2027" }, livre * 2027, 2027], `${hoje}\n${r.reply}`);
+  }
+  // escrito como dinheiro, é o valor; sem falar do pagamento, ou dizendo que não pagou, não pergunta
+  for (const [frase, conta, saldo] of [
+    [`IPVA 2.027 ${T}, já paguei`, "paga 2027", 2027], [`IPVA R$ 2027 ${T}, já paguei`, "paga 2027", 2027], [`IPVA 2027,00 ${T}, já paguei`, "paga 2027", 2027], [`já paguei o IPVA de 2.027, ${T}`, "paga 2027", 2027],
+    [`IPVA 2027 ${T}`, "aberta", 0], [`IPVA 2027 ${T}, ainda não paguei`, "aberta", 0],
+  ] as const) {
+    const r = await manda(frase);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: conta }, 2027, saldo], `${frase}\n${r.reply}`);
+    assert.doesNotMatch(r.reply, /Se já pagou/, frase);
+  }
+});
+
 /** Mais de uma coisa na mensagem: cada conta com o que foi dito dela, e o que sai do livre e do saldo. */
 const JUNTAS: [string, Record<string, string>, number, number][] = [
   [`${B}\nIPTU 900 todo ano em janeiro, já paguei a deste ano`, { IPVA: "aberta", IPTU: "paga 900" }, 2100, 900],

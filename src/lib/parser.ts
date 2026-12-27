@@ -2365,7 +2365,10 @@ function umaContaAnual(texto: string, today: string): Intent[] | null {
   limpo ||= nomeDaAnual(a ? `${f.slice(0, a.start)} ${f.slice(a.end)}` : f);
   if (!limpo) return null;
   const { total, dia: vence, ...depois } = pedaco ? lerDesteAno(pedaco, limpo, a?.valor, key, today) : {} as ReturnType<typeof lerDesteAno>;
-  const diz = !antes ? depois : { desteAno: !pedaco || depois.desteAno === antes ? antes : "duvida" as const };
+  const lido: typeof depois = !antes ? depois : { desteAno: !pedaco || depois.desteAno === antes ? antes : "duvida" };
+  // "IPVA 2027 todo ano em janeiro, já paguei": o 2027 pode ser o ano, e não R$ 2.027. Só marca se ela disser esse mesmo valor
+  const soAno = a && /^ *20[23]\d *$/.test(f.slice(a.start, a.end)) && Math.abs(a.valor - Number(today.slice(0, 4))) <= 1;
+  const diz: typeof depois = soAno && (antes || pedaco) && lido.desteAno !== "aberta" && lido.pago !== a.valor ? { desteAno: "duvida" } : lido;
   const valor = a?.valor ?? total ?? pickAmount(semAno(pedaco), pedaco)?.valor;
   if (!valor) return null;
   // "vou pagar dia 10", dito antes do dia 10
