@@ -18,7 +18,7 @@ AMB=(env -u KV_REST_API_URL -u KV_REST_API_TOKEN -u BLOB_READ_WRITE_TOKEN -u BLO
   WHATSAPP_TOKEN=token-falso WHATSAPP_PHONE_NUMBER_ID=000111 WHATSAPP_ALLOWED_NUMBER=5511988880000
   ANTHROPIC_API_KEY=sk-ant-falsa-de-teste)
 # pessoas de mentira para as telas de gestão (senha de todas: senha-teste-123)
-"${AMB[@]}" npx tsx "$AQUI/pessoas.ts" > "$MB_TESTE_DIR/pessoas.log" 2>&1
+"${AMB[@]}" npx tsx --tsconfig tsconfig.test.json "$AQUI/pessoas.ts" > "$MB_TESTE_DIR/pessoas.log" 2>&1
 nohup "${AMB[@]}" node node_modules/next/dist/bin/next start -p "$PORTA" > "$MB_TESTE_DIR/server.log" 2>&1 &
 echo $! > "$MB_TESTE_DIR/pid"
 for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:$PORTA/login && break; sleep 1; done

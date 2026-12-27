@@ -87,7 +87,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
               ? <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `gasto previsto · era para ${quando(i.data, hoje)}` : "gasto previsto"}</span>
               : <span className={i.data < hoje ? "neg" : ""}>{i.data < hoje ? `venceu ${quando(i.data, hoje)}` : `vence ${quando(i.data, hoje)}`}</span>
           ) : "para pagar, sem dia"}
-          {i.sub ? ` · ${i.sub}` : ""}
+          {i.sub ? `\u00a0· ${i.sub}` : ""}
         </span>
       </span>
       <span className="r ag-v">− <Valor texto={money(i.valor)} /></span>
