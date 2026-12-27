@@ -22,7 +22,7 @@ globalThis.fetch = (async (_u: unknown, i?: { body?: unknown }) => {
 }) as typeof fetch;
 
 let n = 0;
-async function manda(texto: string, claude: Record<string, unknown> | null, opts: Record<string, unknown> = {}) {
+async function manda(texto: string, claude: Record<string, unknown> | null, opts: Record<string, unknown> = {}, contas: [string, number][] = []) {
   const { criarUsuario } = await import("../src/lib/usuarios");
   const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
   const { runText } = await import("../src/lib/commands");
@@ -33,13 +33,14 @@ async function manda(texto: string, claude: Record<string, unknown> | null, opts
       d.months = [{ key: "2026-12", guardado: null }];
       d.incomes = [{ id: 1, month: "2026-12", descricao: "Salário", tipo: "Fixo", valorSistema: null, ganhoManual: 2800, status: "Recebido", valorRecebido: null, obs: null, auto: false, ordem: 1, dia: 5 }];
       d.recurring = [{ id: 11, conta: "Netflix", valor: 44.9, dia: 20, ativo: true, inicio: "2026-10", fim: null, parcelas: null, tipo: "Fixa", categoria: null, obs: null }];
+      for (const [i, [conta, valor]] of contas.entries()) d.recurring.push({ id: 20 + i, conta, valor, dia: 20, ativo: true, inicio: "2026-12", fim: null, parcelas: null, tipo: "Fixa", categoria: null, obs: null });
       d.seq = { ...d.seq, income: 50, bill: 50, recurring: 50 };
     });
     leu = claude; saiu = ""; if (claude) process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
     try {
       const r = await runText(texto, { source: "whatsapp", today: "2026-12-14", hora: 12, agora: new Date("2026-12-14T15:00:00Z"), ...opts });
       const d = (await readDoc()) as any;
-      return { reply: String(r.reply).replace(/\u00a0/g, " "), gastos: d.bills.map((b: any) => [b.conta, b.valor]).sort(), doc: JSON.stringify(d), saiu };
+      return { reply: String(r.reply).replace(/\u00a0/g, " "), gastos: d.bills.map((b: any) => [b.conta, b.valor]).sort(), pagas: d.recurringPaid.filter((x: any) => x.pago).map((x: any) => d.recurring.find((c: any) => c.id === x.recurringId)?.conta).sort(), botoes: r.botoes ?? [], doc: JSON.stringify(d), saiu };
     } finally { leu = null; delete process.env.ANTHROPIC_API_KEY; }
   });
 }
@@ -188,4 +189,85 @@ test("telefone sem DDD some da lista de erros; valor, data e código ficam", asy
   const { semDadosPessoais } = await import("../src/lib/erros");
   for (const x of ["90000-0000", "900000000", "9 0000-0000", "9 0000 0000", "90000 0000", "3000-0000", "telefone 30000000", "mobilePhone: 30000000", "Telefone informado 30000000 inválido"]) assert.doesNotMatch(semDadosPessoais(`o número ${x}, tente de novo`), /0000/, x);
   for (const x of ["R$ 1.234,56", "R$ 900000000", "R$ 1234567890", "valor 33334444", "12345678,90", "2026-12-27", "27/12/2026", "20261227", "2026-2027", "2026-1227", "pay_900000000", "cus_000005219613", "90000 ms", "das 10:00 às 20:00"]) assert.equal(semDadosPessoais(`cobrança ${x} recusada`), `cobrança ${x} recusada`);
+});
+
+const CONTAS: [string, number][] = [["Aluguel", 950], ["Luz", 165], ["Internet", 100]];
+const pagar = (descricao: string, valor: number | null) => ({ ...gasto(0, descricao), tipo: "pagar_conta", valor });
+const PIX = "Pix e transferência eu não faço: não mexo no seu dinheiro.", PAGAR = "Pagar eu não consigo: quem paga é você";
+
+test("pedir para o app pagar nunca dá baixa: \"faz o pix do aluguel 950\", \"paga minha luz e internet 100\"", async () => {
+  for (const [t, aviso, gastos, lido] of [
+    ["faz o pix do aluguel 950", PIX, [], [pagar("Aluguel", 950)]], ["manda o pix do aluguel 950", PIX, [], [pagar("Aluguel", 950)]], ["faz a transferencia do aluguel 950", PIX, [], [pagar("Aluguel", 950)]],
+    ["faz o pix da conta de luz 165", PIX, [], [pagar("Luz", 165)]], ["faz um pix de 165 da luz", PIX, [], [pagar("Luz", 165)]], ["faz um pix 165 da luz", PIX, [], [pagar("Luz", 165)]], ["aluguel 950, faz o pix", PIX, [], [pagar("Aluguel", 950)]],
+    ["faz o pix\naluguel 950", PIX, [], [pagar("Aluguel", 950)]], ["faz um pix de 50 pra ana, luz 165", PIX, [], [pagar("Luz", 165)]], ["manda o pix do almoço 35", PIX, [], [gasto(35, "Almoço")]], ["faz a transferencia da faculdade 900", PIX, [], [gasto(900, "Faculdade")]],
+    ["paga minha luz e internet 100", PAGAR, [], [pagar("Luz", null), pagar("Internet", 100)]], ["paga meu aluguel e a luz 165", PAGAR, [], [pagar("Aluguel", null), pagar("Luz", 165)]], ["paga minha internet 100", PAGAR, [], [pagar("Internet", 100)]],
+    ["paga pra mim:\nluz 165\ninternet 100", PAGAR, [], [pagar("Luz", 165), pagar("Internet", 100)]], ["paga meu aluguel 950", PAGAR, [], [gasto(950, "Aluguel")]],
+    // o que ela contou junto continua entrando
+    ["gastei 20 no uber e faz o pix do aluguel 950", PIX, [["Uber", 20]], [gasto(20, "Uber"), pagar("Aluguel", 950)]], ["gastei 20 no uber e paga meu aluguel", PAGAR, [["Uber", 20]], [gasto(20, "Uber"), pagar("Aluguel", null)]],
+    ["faz um pix de 50 pra ana, mercado 30", PIX, [["Mercado", 30]], [gasto(30, "Mercado")]], ["faz o pix do almoço 35 e uber 20", PIX, [["Uber", 20]], [gasto(20, "Uber"), gasto(35, "Almoço")]],
+  ] as [string, string, [string, number][], unknown[]][]) for (const claude of [null, { acoes: lido }]) {
+    const r = await manda(t, claude, {}, CONTAS);
+    assert.deepEqual([r.gastos, r.pagas], [gastos, []], `${t}: ${r.reply}`);
+    assert.equal(r.reply.split(aviso).length, 2, `${t}: ${r.reply}`);
+    assert.doesNotMatch(r.reply, /Paga:|saíram do seu bolso/, t);
+  }
+  // o que ela já pagou, e disse, continua dando baixa
+  for (const claude of [null, { acoes: [pagar("Luz", null)] }]) for (const t of ["paguei a luz e manda um pix de 50 pra ana", "paga meu aluguel e paguei a luz"]) assert.deepEqual((await manda(t, claude, {}, CONTAS)).pagas, ["Luz"], t);
+  // ele respondeu direito: vale a resposta dele, sem mais nenhuma pergunta
+  for (const resposta of ["Pix eu não faço, quem paga é você pelo app do banco.", "Isso eu não consigo fazer. Quer que eu te lembre amanhã?"]) assert.equal((await manda("faz o pix do aluguel 950", { resposta }, {}, CONTAS)).reply, resposta);
+});
+
+test("\"peça carro 300\" é a peça do carro; e o que o cérebro leu como gasto entra, sem \"eu não faço\" por cima", async () => {
+  for (const [t, gastos] of [["peça carro 300", [["Peça carro", 300]]], ["oficina 200, peça carro 300", [["Oficina", 200], ["Peça carro", 300]]], ["peça carro 300 e gasolina 100", [["Gasolina", 100], ["Peça carro", 300]]], ["peça moto 150", [["Peça moto", 150]]], ["transferência joão 200", [["Transferência joão", 200]]], ["fecha a conta do bar 90", [["Fecha a conta do bar", 90]]]] as [string, [string, number][]][])
+    for (const claude of [null, { acoes: gastos.map(([nome, v]) => gasto(v, nome)) }]) {
+      const r = await manda(t, claude);
+      assert.deepEqual(r.gastos, gastos, `${t}: ${r.reply}`);
+      assert.doesNotMatch(r.reply, /eu não/, t);
+    }
+  for (const [t, nome, v] of [["compra roupa pra mim 120", "Roupa", 120], ["compra bitcoin 100", "Bitcoin", 100], ["fecha a conta em 90", "Conta", 90], ["paga essa fatura 300", "Fatura", 300]] as [string, string, number][]) {
+    const r = await manda(t, { acoes: [gasto(v, nome)] }, {}, CONTAS);
+    assert.deepEqual([r.gastos, r.pagas], [[[nome, v]], []], `${t}: ${r.reply}`);
+    assert.doesNotMatch(r.reply, /eu não/, t);
+  }
+  assert.equal((await manda("compra um tênis pra mim", { resposta: "Quanto custa? Eu vejo se cabe." })).reply, "Quanto custa? Eu vejo se cabe.");
+  // o pedido de verdade continua sendo pedido: sem ele, quando ele disse que não faz, e no Pix
+  const PEDIR = "Pedir por você eu não consigo.";
+  for (const t of ["peça um carro pra mim", "peça uma pizza pra mim", "compra um tênis pra mim", "chama um uber pra mim"]) for (const c of [null, {}]) assert.ok((await manda(t, c)).reply.startsWith(PEDIR), t);
+  assert.deepEqual((await manda("faz um pix de 50 pra ana e compra roupa pra mim 120", { acoes: [gasto(50, "Ana"), gasto(120, "Roupa")] })).gastos, [["Roupa", 120]]);
+});
+
+test("a chave Pix de quem recebeu nunca vira valor: \"paguei 30 pro pedreiro pix 11988880000\" são 30", async () => {
+  const { semSenha } = await import("../src/lib/segredos");
+  for (const chave of ["11988880000", "11 98888-0000", "(11) 98888-0000", "11 9 8888 0000", "+55 11 98888-0000", "98888-0000", "529.982.247-25", "52998224725", "11222333000181", "11.222.333/0001-81"]) {
+    for (const t of [`paguei 30 pro pedreiro pix ${chave}`, `paguei 30 pro pedreiro, chave ${chave}`, `pix ${chave} paguei 30 pro pedreiro`]) assert.deepEqual((await manda(t, null)).gastos, [["Pedreiro", 30]], t);
+    assert.deepEqual((await manda(`paguei 30 pro pedreiro pix ${chave}`, { acoes: [gasto(30, "Pedreiro")] })).gastos, [["Pedreiro", 30]], chave);
+    assert.deepEqual((await manda(`gastei 20 no uber e paguei 30 pro pedreiro pix ${chave}`, null)).gastos, [["Pedreiro", 30], ["Uber", 20]], chave);
+    // só a chave, sem dizer quanto: pergunta, e não anota
+    for (const t of [chave, `paguei o pedreiro pix ${chave}`]) assert.deepEqual((await manda(t, null)).gastos, [], t);
+  }
+  assert.deepEqual((await manda("paguei 30 pro pedreiro cpf 52998224725", null)).gastos, [["Pedreiro", 30]], "o nome sai inteiro");
+  // o que é valor, o lembrete, a chave dela e o boleto ficam como estavam
+  for (const t of ["comprei um carro por 95000", "gastei 1.200,50 no mercado", "recebi 10 1200 3400", "recebi (extra) 45 1200 3400", "gastei 1500-2000 no carro", "me lembra de ligar pra 11988880000 amanhã", "minha chave pix é 11988880000", "34191.79001 01043.510047 91020.150008 1 96610000014500"]) assert.equal(semSenha(t), t);
+});
+
+test("sem o cérebro, \"faz o pix do aluguel 950\" pergunta se ela já pagou, e só o sim dá baixa", async () => {
+  const { comUsuario, readDoc } = await import("../src/lib/store"), { runText } = await import("../src/lib/commands");
+  const { criarUsuario } = await import("../src/lib/usuarios"), { mutate } = await import("../src/lib/store");
+  const um = await manda("faz o pix do aluguel 950", null, {}, CONTAS);
+  assert.ok(um.reply.endsWith("\n\nVocê já pagou o aluguel?"), um.reply);
+  assert.deepEqual([um.pagas, um.botoes], [[], [{ titulo: "Já paguei", texto: "paguei aluguel 950" }]]);
+  const duas = await manda("paga minha luz e internet 100", null, {}, CONTAS);
+  assert.match(duas.reply, /Você já pagou a luz e a internet\? Se foi só uma, mande o nome: \*paguei luz\*\.$/);
+  // sem conta dela no pedido, só o aviso; e a chave Pix não é um documento
+  assert.doesNotMatch((await manda("faz um pix de 50 pra ana", null, {}, CONTAS)).reply, /já pagou/);
+  assert.doesNotMatch((await manda("paguei 30 pro pedreiro pix 11988880000", null)).reply, /documento/);
+  for (const [i, [resposta, pagas]] of ([["sim", [20]], ["não", []], ["ainda não", []], ["paguei aluguel 950", [20]]] as [string, number[]][]).entries()) {
+    const id = (await criarUsuario(`Resposta ${i}`, `respostapix${i}`, `senha-da-resposta-${i}`)).usuario!.id;
+    await comUsuario(id, async () => {
+      await mutate((d: any) => { d.comecoFeito = "2026-10-01T12:00:00Z"; d.settings.comecoEm = "2026-10-01T12:00:00Z"; d.months = [{ key: "2026-12", guardado: null }]; d.recurring = [{ id: 20, conta: "Aluguel", valor: 950, dia: 20, ativo: true, inicio: "2026-12", fim: null, parcelas: null, tipo: "Fixa", categoria: null, obs: null }]; });
+      for (const t of ["faz o pix do aluguel 950", resposta]) await runText(t, { source: "whatsapp", today: "2026-12-14", hora: 12, agora: new Date() });
+      const d = (await readDoc()) as any;
+      assert.deepEqual([d.recurringPaid.filter((x: any) => x.pago).map((x: any) => x.recurringId), d.bills.length], [pagas, 0], resposta);
+    });
+  }
 });

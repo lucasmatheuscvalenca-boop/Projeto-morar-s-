@@ -1475,11 +1475,17 @@ export async function aiParse(
     // resposta seria o de antes de anotar)
     // "faz um pix de 50 pro João": o app não faz, então nada saiu nem foi guardado
     // ("…, e gastei 20 no uber": o uber entra)
-    const naoFaco = opts.anexo ? null : pedidoNaMensagem(text), alem = naoFaco ? numerosDitos([naoFaco.resto]) : [], pediu = naoFaco ? numerosDitos([naoFaco.pediu]) : [];
     const tem = (l: number[], v: number) => l.some((x) => Math.abs(x - v) < 0.005), palavras = (t: string) => fold(t).split(/[^a-z0-9]+/).filter((p) => p.length > 2);
+    // "compra roupa pra mim 120", "paga essa fatura 300": quem lê entendeu um gasto, ou perguntou, e vale a leitura dele. O
+    // Pix e a conta dela em aberto não: pedir para pagar nunca dá baixa
+    const deConta = (nome: string) => ctx.contasEmAberto.some((c) => palavras(c).some((p) => palavras(nome).includes(p)));
+    const leuGasto = (pedaco: string) => intents.some((i) => i.kind === "gasto" && tem(numerosDitos([pedaco]), i.valor) && !deConta(i.descricao)) || Boolean(!intents.some(MEXEU) && mais.resposta && /\?/.test(mais.resposta) && !jaAvisou(mais.resposta) && !pareceFeito(mais.resposta));
+    const naoFaco = opts.anexo ? null : pedidoNaMensagem(text, { contas: ctx.contasEmAberto, leuGasto }), alem = naoFaco ? numerosDitos([naoFaco.resto]) : [], pediu = naoFaco ? numerosDitos([naoFaco.pediu]) : [];
     const doPedido = (i: Intent) => {
       if (!MEXEU(i) || !naoFaco) return false;
       if (!naoFaco.resto) return true;
+      // "gastei 20 no uber e paga meu aluguel": a conta do pedido, sem o valor
+      if (i.kind === "pagar" && palavras(i.descricao).some((p) => palavras(naoFaco.pediu).includes(p) && !palavras(naoFaco.resto).includes(p))) return true;
       if (!("valor" in i) || i.valor == null || !tem(pediu, i.valor)) return false;
       // o mesmo valor nos dois ("50 no uber e manda um pix de 50 pra ana"): vale o nome
       const nome = palavras(String(("descricao" in i && i.descricao) || ("de" in i && i.de) || "")), dito = palavras(naoFaco.resto);

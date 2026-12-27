@@ -161,6 +161,8 @@ export interface Esperando {
   faixa?: true;
   /** "tiro a academia das contas?": a resposta é "sim", e isto é o que se faz */
   sim?: string;
+  /** "é a mesma conta?": o "não" também faz alguma coisa (cadastra como outra) */
+  nao?: string;
   /** "é o que você recebe ou o que você paga?": o que cada resposta faz */
   ou?: { entrou: string; saiu: string };
   /** "posso comprar um ps5?" sem o preço: a resposta é quanto custa */
@@ -464,6 +466,7 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
     return so ?? (junto ? { intents: junto.flat() } : null);
   }
   if (e.compra || e.frase || e.divida) return null;
+  if (e.nao && /^(?:nao|n)(?: e(?: [oa] mesm[oa](?: conta)?)?)?$|^(?:nao,? )?(?:(?:e|foi) )?outr[oa](?: (?:conta|gasto|coisa))?$/.test(f)) return { intents: feito(e.nao, hoje, d) };
   if (e.comprou || e.era || e.qualDia) {
     const so = respostaDaCompra(texto, e, d, hoje);
     if (so) return so;

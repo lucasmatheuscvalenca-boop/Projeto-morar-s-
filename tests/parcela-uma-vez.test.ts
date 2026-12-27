@@ -308,3 +308,50 @@ test("12. o saldo é um só: na resposta, no \"quanto falta\", no plano e nos da
     await diz("desfazer"); assert.deepEqual((await ler()).recurring, era); assert.equal((await ler()).dividas[0].saldo, 4000);
   }, (d) => { d.recurring.push(conta("Empréstimo", 400, 90, { inicio: "2027-01-01", parcelas: 13 })); d.dividas = [divida({ conta: 90 })]; });
 });
+
+/** o empréstimo de 1.000 com a parcela de 250 nas contas, ainda em aberto, e o aluguel: livre 1.600 */
+const comParcela = (saldo = 1000, juros = 0) => (d: any) => { d.recurring.push(conta("Aluguel", 950), conta("Empréstimo", 250, 91)); d.dividas = [divida({ saldo, juros, parcela: 250, conta: 91 })]; };
+
+test("\"paguei 200 a mais no empréstimo\" não é a parcela: a dívida desce, os 200 saem do livre, e a parcela segue em aberto", async () => {
+  for (const t of ["paguei 200 a mais no empréstimo", "paguei 200 a mais do empréstimo", "paguei 200 no empréstimo a mais", "hoje paguei 200 reais a mais no meu empréstimo", "paguei 200 extra no empréstimo", "paguei 200 a mais da dívida do empréstimo"]) await pessoa(async ({ diz, ler, livre }) => {
+    const antes = await livre();
+    assert.match(await diz(t), /^Anotei \*R\$ 200,00\* para \*Empréstimo\*\. Faltam \*R\$ 800,00\*/, t);
+    const d = await ler();
+    assert.deepEqual([await livre(), d.dividas[0].saldo, pagas(d), d.recurring[1].valoresMes ?? {}], [antes - 200, 800, [], {}], t);
+    // a parcela, depois, é a de sempre
+    await diz("paguei a parcela do empréstimo");
+    assert.deepEqual([await livre(), (await ler()).dividas[0].saldo, pagas(await ler())], [antes - 200, 550, ["91 2026-12"]], t);
+  }, comParcela());
+  // mais que a parcela, com juros: é tudo da dívida
+  await pessoa(async ({ diz, ler, livre }) => {
+    const antes = await livre();
+    await diz("paguei 650 a mais no empréstimo");
+    assert.deepEqual([await livre(), (await ler()).dividas[0].saldo, pagas(await ler())], [antes - 650, 3350, []]);
+  }, comParcela(4000, 0.02));
+  // sem o "a mais", continua sendo a parcela
+  await pessoa(async ({ diz, ler, livre }) => {
+    const antes = await livre();
+    await diz("paguei 250 do empréstimo");
+    assert.deepEqual([await livre(), (await ler()).dividas[0].saldo, pagas(await ler())], [antes, 750, ["91 2026-12"]]);
+  }, comParcela());
+});
+
+test("\"200 a mais no empréstimo\", com o cérebro lendo como conta paga ou como gasto: a parcela segue em aberto do mesmo jeito", async () => {
+  const acao = (tipo: string, valor: number | null, descricao: string) => ({ tipo, valor, descricao, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null, categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "" });
+  const FRASE = "paguei 200 a mais no empréstimo", mercado = acao("gasto", 30, "Mercado");
+  for (const saida of [{ acoes: [acao("pagar_conta", 200, "Empréstimo")] }, { acoes: [acao("gasto", 200, "Empréstimo")] }, { acoes: [acao("gasto", 200, "Empréstimo a mais")] }, { acoes: [acao("pagar_conta", null, "Empréstimo")] }, { comando: "paguei a parcela do empréstimo" }, { comando: "paguei 200 da dívida do empréstimo" }, { resposta: "Boa! São além da parcela?" }] as Saida[])
+    await pessoa(async ({ diz, ler, livre }) => {
+      const antes = await livre(), r = await diz(FRASE, saida), d = await ler();
+      assert.deepEqual([await livre(), d.dividas[0].saldo, pagas(d), d.recurring[1].valoresMes ?? {}], [antes - 200, 800, [], {}], `${JSON.stringify(saida).slice(0, 80)}: ${r}`);
+      await diz("desfazer");
+      assert.deepEqual([await livre(), (await ler()).dividas[0].saldo], [antes, 1000], "o desfazer volta");
+    }, comParcela());
+  // o que veio junto entra, e a parcela que ela disse que pagou também
+  await pessoa(async ({ diz, ler }) => {
+    await diz(`${FRASE} e gastei 30 no mercado`, { acoes: [acao("pagar_conta", 200, "Empréstimo"), mercado] });
+    const d = await ler();
+    assert.deepEqual([d.dividas[0].saldo, pagas(d), soDespesas(d).sort()], [800, [], [["Dívida: Empréstimo", 200], ["Mercado", 30]]]);
+  }, comParcela());
+  // sem o "a mais", vale a leitura dele
+  await pessoa(async ({ diz, ler }) => { await diz("paguei 250 do empréstimo", { acoes: [acao("pagar_conta", 250, "Empréstimo")] }); assert.deepEqual([(await ler()).dividas[0].saldo, pagas(await ler())], [750, ["91 2026-12"]]); }, comParcela());
+});

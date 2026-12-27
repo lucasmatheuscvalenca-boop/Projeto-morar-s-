@@ -21,6 +21,10 @@ const PEDE = String.raw`^(?:(?:oi|ola|ei|opa|por favor|pfv|pf|banqueiro|meu banq
 const re = (depois: string) => new RegExp(PEDE + depois);
 const MOEDA = String.raw`(?:(?:de |uns |umas )?(?:r\$ ?)?\d[\d.,]*(?: mil| reais| conto| pila)?(?: reais)? )?`;
 
+/** O que se paga todo mês. Pedir para o app pagar "luz e internet 100" não paga nenhuma das duas. */
+const CONTAS = "(?:contas?|faturas?|boletos?|aluguel|cartao|luz|energia|agua|gas|internet|wi-?fi|condominio|escola|creche|faculdade|curso|academia|telefone|celular|plano|prestacao|parcelas?|financiamento|emprestimo|mensalidade|seguro|consorcio|iptu|ipva|netflix|spotify|vivo|claro|tim)";
+const DO_MES = new RegExp(String.raw`^(?:(?:a|o|as|os|minha|meu) )?${CONTAS}\b`);
+
 export const NAO_FAZ: NaoFaz[] = [
   {
     pede: "fazer Pix ou transferência", perto: "lembrar no dia e na hora",
@@ -30,7 +34,7 @@ export const NAO_FAZ: NaoFaz[] = [
   },
   {
     pede: "pagar conta ou boleto", perto: "avisar antes de vencer",
-    re: re(String.raw`(?:(?:paga|pague|pagar|quita|quite) (?:a|o|as|os|meu|minha|meus|minhas|esse|essa|este|esta) [^\d]*?(?:boletos?\b|${PRA_MIM.slice(3, -1)}\b)|(?:paga|pague|pagar) (?:(?:o |esse |este |meu )boleto|(?:minha|meu|minhas|meus|essa|esse) (?:contas?|faturas?|aluguel|cartao|luz|agua|internet)))`),
+    re: re(String.raw`(?:(?:paga|pague|pagar|quita|quite) (?:a|o|as|os|meu|minha|meus|minhas|esse|essa|este|esta) [^\d]*?(?:boletos?\b|${PRA_MIM.slice(3, -1)}\b)|(?:paga|pague|pagar) (?:(?:o |esse |este |meu )boleto|(?:minha|meu|minhas|meus|essa|esse) ${CONTAS}\b|${PRA_MIM.slice(4, -1)}\b))`),
     texto: "Pagar eu não consigo: quem paga é você, pelo app do seu banco. O que eu faço é avisar antes de vencer. Se a conta ainda não está aqui, mande assim: *luz 190 dia 20*.",
     exemplo: "luz 190 dia 20",
   },
@@ -42,7 +46,7 @@ export const NAO_FAZ: NaoFaz[] = [
   },
   {
     pede: "abrir conta, pedir cartão ou aumentar limite", perto: "acompanhar a fatura",
-    re: re(String.raw`(?:(?:abr[ae]|abrir|fech[ae]|fechar|encerr[ae]|encerrar) (?:uma |minha |a )?conta(?: (?:pra|para|por) mim)?(?: (?:n[oa]|em|d[oa]) .*| corrente.*| digital.*| (?:pra|para) mim.*)?[?.! ]*$|(?:pede|peca|pedir|solicita) (?:um |outro )?cartao\b|(?:aument[ae]|aumentar|sob[ea]|subir|libera|liberar) (?:o |meu |o meu )?limite\b(?! (?:d[aeo]s?|pr[ao]|com|n[ao]) (?!(?:meu |minha )?(?:cartao|credito|banco|cheque|nubank|itau|bradesco|santander|inter|caixa|conta)\b))|(?:des)?(?:bloquei[ae]|bloquear) (?:o |meu |o meu )?cartao\b)`),
+    re: re(String.raw`(?:(?:abr[ae]|abrir|fech[ae]|fechar|encerr[ae]|encerrar) (?:uma |minha |a )?conta(?!.*\d)(?: (?:pra|para|por) mim)?(?: (?:n[oa]|em|d[oa]) .*| corrente.*| digital.*| (?:pra|para) mim.*)?[?.! ]*$|(?:pede|peca|pedir|solicita) (?:um |outro )?cartao\b|(?:aument[ae]|aumentar|sob[ea]|subir|libera|liberar) (?:o |meu |o meu )?limite\b(?! (?:d[aeo]s?|pr[ao]|com|n[ao]) (?!(?:meu |minha )?(?:cartao|credito|banco|cheque|nubank|itau|bradesco|santander|inter|caixa|conta)\b))|(?:des)?(?:bloquei[ae]|bloquear) (?:o |meu |o meu )?cartao\b)`),
     texto: "Isso é com o banco: eu não abro conta nem mexo no seu cartão. O que eu faço é acompanhar a fatura, para ela não te pegar de surpresa. Mande assim: *fatura de 650, fecha dia 5 e vence dia 12*.",
     exemplo: "fatura de 650, fecha dia 5 e vence dia 12",
   },
@@ -84,6 +88,8 @@ export function pedeOQueNaoFaz(texto: string): NaoFaz | null {
   if (!f || f.length > 140 || /\n/.test(texto.trim())) return null;
   // "pedir pizza sexta 60", "pagar a luz dia 20": é ela falando dela mesma
   if (/^[a-z]+(?:ar|er|ir) /.test(f)) return null;
+  // "peça carro 300", "compra roupa 120": é o nome do que ela comprou, com o valor. "Peça um carro" é pedido
+  if (/^(?:pecas?|compras?) (?!uma? |[ao]s? |.* (?:pra|para|por) mim\b)[a-z ]+ (?:r\$ ?)?\d/.test(f)) return null;
   // "como pago meu boleto?", "me lembra de fazer um pix", "fiz", "já paguei": é outra conversa
   if (/\b(?:lembr\w+|avis\w+|posso|devo|como|onde|quando|quanto|fiz|paguei|mandei|transferi)\b/.test(f)) return null;
   return NAO_FAZ.find((x) => x.re.test(f)) ?? null;
@@ -92,38 +98,65 @@ export function pedeOQueNaoFaz(texto: string): NaoFaz | null {
 /** O que ela conta que já aconteceu, com o valor: "gastei 20 no uber", "paguei 30 na padaria", "anota 20 no uber". */
 const CONTOU = String.raw`(?:(?:e|mas|ja|hoje|ontem|ai|eu|tambem)[ ,]+)*(?:gastei|comprei|recebi|ganhei|guardei|emprestei|paguei|almocei|jantei|abasteci|caiu|entrou|acabei de (?:gastar|pagar|comprar|receber)|(?:me )?(?:anot[ae]r?|registr[ae]|lanca|(?:coloca|bota)(?! n[ao]s? )))\b.*\d`;
 /** Em "transfere 100 pra quem recebi 100 ontem", o "recebi" é parte do pedido. */
-const DEPOIS = new RegExp(String.raw`(?:[,.;!?](?!\d)\s*|(?<!\b(?:quem|que|qual|onde|quando|como|quanto)(?: (?:eu|ja|hoje|ontem|tambem|me))*)\s)(?=${CONTOU})`);
+const DEPOIS = new RegExp(String.raw`(?:[,.;!?](?!\d)\s*|(?<!\b(?:quem|que|qual|onde|quando|como|quanto)(?: (?:eu|ja|hoje|ontem|tambem|me))*)\s)(?=${CONTOU}|(?:(?:e|ja|eu|hoje|ontem) )*(?:paguei|quitei) (?:[ao]s?|minhas?|meus?) [a-z])`);
 /** "… e me diz quanto posso gastar", "…, quais contas faltam?": a pergunta tem a resposta dela. "Como faço?" é sobre o pedido. */
 const PERGUNTOU = /(?:[,.;!?](?!\d)\s*|\s)(?:(?:e|mas|ai|depois) )*(?<=[,.;!?]\s*|\s(?:e|mas|ai|depois) )(?=(?:(?:me )?(?:diz|diga|fala|fale|mostra|mostre|conta|conte|ve|veja|responde) )?(?:quanto|quanta|quantos|quantas|quais|qual) )/;
 /** "…, mercado 42": a coisa conhecida com o valor, sem o verbo. "Manda um pix pra ana, inter 50" segue sendo o pedido. */
 const SECA = /(?:[,;]\s*|\s)(?:e )?(?=([a-z][a-z ]{2,24}) (?:r\$ ?)?\d+(?:[.,]\d{1,2})?(?: reais)?(?:$|,|;| e ))/g;
 /** E "… e 20 no uber", com o valor na frente. "E 20 pro João" é outro Pix. */
-const SECA_DEPOIS = /(?:[,;]\s*|\s)(?:e )?(?:foi |foram )?(?=(?:r\$ ?)?\d+(?:[.,]\d{1,2})?(?: reais)? (?:n[ao]|em|de|d[ao]|com) ([a-z][a-z ]{2,24}?)(?:$|[,;.!?]| e ))/g;
+const SECA_DEPOIS = /(?:[,;]\s*(?:e )?|\se )(?:foi |foram )?(?=(?:r\$ ?)?\d+(?:[.,]\d{1,2})?(?: reais)? (?:n[ao]|em|de|d[ao]|com) ([a-z][a-z ]{2,24}?)(?:$|[,;.!?]| e ))/g;
+/** Em "faz o pix do aluguel 950", "manda o pix da conta de luz 165", a coisa é do pedido: a frase ainda não tinha acabado. */
+const LIGA = /(?:^|\s)(?:d[aeo]s?|n[ao]s?|pr[ao]s?|para|com|em|contas?|meus?|minhas?|uma?|[ao]s?|e)$/;
+/** O pedido sem dizer de quê: "faz o pix", "paga pra mim:". O que vem colado nele é o que ela quer que pague. */
+const SEM_DIZER = /(?:pix|ted|doc|transferencias?|boletos?|contas?|(?:pra|para|por) mim)(?: (?:por favor|pfv|pf|ai|agora|hoje|logo|(?:pra|para) mim))*[\s:.!?]*$/;
 /** Onde uma coisa nova pode começar: depois da pontuação, do "e", ou, no áudio, do lugar do gasto ("20 no uber manda um pix"). */
 const COMECO = /[,.;!?](?!\d)\s*|\s(?:e|ai|mas|entao|depois)\s|(?<=\d (?:reais )?(?:n[ao]|em|de|com|pr[ao]|d[ao]) [a-z]+) (?=(?:faz|manda|passa|envia|transfere) )/g;
 
 export interface PedidoNoMeio { /** o que o app responde, uma vez cada */ texto: string; /** só o pedido */ pediu: string; /** o que ela contou além dele, que o app anota */ resto: string }
+/** `contas`: as dela, pelo nome. `leuGasto`: quem lê a conversa entendeu esse pedaço como um gasto ("compra roupa pra mim 120"). */
+interface Sabe { contas?: readonly string[]; leuGasto?: (pedaco: string) => boolean }
 
 /**
  * O pedido do que o app não faz, no começo, no meio ou no fim da mensagem: "gastei 20 no uber e manda um pix de 50 pra ana"
- * tem um gasto de 20 e um pedido. Null: não pediu nada disso.
+ * tem um gasto de 20 e um pedido. Null: não pediu nada disso. O Pix é sempre pedido; o resto pode ser um gasto (`leuGasto`).
  */
-export function pedidoNaMensagem(texto: string): PedidoNoMeio | null {
+export function pedidoNaMensagem(texto: string, sabe: Sabe = {}): PedidoNoMeio | null {
   const t = (texto ?? "").trim(), f = fold(t);
+  const daConta = (nome: string) => DO_MES.test(nome) || (sabe.contas ?? []).some((c) => { const n = fold(c).trim(); return n === nome || n.split(" ").includes(nome) || nome.split(" ").includes(n); });
+  /** "aluguel 950", numa linha ou depois da vírgula, sem dizer que já pagou */
+  const contaSeca = (x: string) => { const m = fold(x).match(/^([a-z][a-z ]{2,24}) (?:r\$ ?)?\d[\d.,]*(?: reais)?[.!]?$/); return Boolean(m && daConta(m[1]) && !new RegExp(`^${CONTOU}`).test(fold(x))); };
   if (f.length !== t.length || t.length > 1500) { const p = pedeOQueNaoFaz(t); return p && { texto: p.texto, pediu: t, resto: "" }; }
   for (const c of [0, ...[...f.matchAll(COMECO)].map((m) => m.index! + m[0].length), ...[...f.matchAll(/\n\s*/g)].map((m) => m.index! + m[0].length)].sort((a, b) => a - b)) {
     const antes = f.slice(0, c), linha = f.slice(c).split("\n")[0];
     // "me lembra amanhã: faz um pix pra ana", "anota aí, manda um pix pra ana": não está pedindo para fazer
     if (/\b(?:lembr|avis|marc|agend)\w*/.test(antes) || (/\banot\w*/.test(antes) && !/\d/.test(antes))) return null;
-    const conta = linha.match(DEPOIS), pergunta = linha.match(PERGUNTOU), seca = [...linha.matchAll(SECA), ...linha.matchAll(SECA_DEPOIS)].find((m) => nomeConhecido(m[1]) && pedeOQueNaoFaz(linha.slice(0, m.index!)));
-    const fim = Math.min(...[conta, pergunta, seca].map((m) => m?.index ?? linha.length)), p = pedeOQueNaoFaz(linha.slice(0, fim));
-    if (!p) continue;
+    const conta = linha.match(DEPOIS), pergunta = linha.match(PERGUNTOU), seca = [...linha.matchAll(SECA), ...linha.matchAll(SECA_DEPOIS)].find((m) => {
+      const dele = linha.slice(0, m.index!), pede = nomeConhecido(m[1]) && !LIGA.test(dele) ? pedeOQueNaoFaz(dele) : null;
+      return pede && !(NAO_FAZ.indexOf(pede) < 2 && daConta(m[1])) && !(/^\s/.test(m[0]) && !/ e $/.test(m[0]) && SEM_DIZER.test(dele));
+    });
+    // "faz um pix pra ana e compra roupa pra mim 120": o segundo pedido é lido sozinho
+    const outroPedido = pedeOQueNaoFaz(linha) && [...linha.matchAll(COMECO)].find((m) => m.index! > 0 && pedeOQueNaoFaz(linha.slice(m.index! + m[0].length)) && pedeOQueNaoFaz(linha.slice(0, m.index!)));
+    const fim = Math.min(...[conta, pergunta, seca, outroPedido].map((m) => (m && m.index) ?? linha.length)), p = pedeOQueNaoFaz(linha.slice(0, fim));
+    if (!p || (p !== NAO_FAZ[0] && sabe.leuGasto?.(linha.slice(0, fim)))) continue;
     const sobra = (x: string) => x.replace(/^(?:[\s,.;!?]+|(?:e|mas) )+|(?:[\s,.;]+|\s(?:e|mas|ai|entao|depois))+$/gi, "");
-    const resto = [sobra(t.slice(0, c)), sobra(t.slice(c + fim)).replace(/^((?:me )?anot[ae]r? .*?)[?\s]+$/i, "$1")].filter(Boolean).join("\n"), outro = resto ? pedidoNaMensagem(resto) : null;
-    return { texto: [...new Set([p.texto, ...(outro ? outro.texto.split("\n\n") : [])])].join("\n\n"), pediu: `${t.slice(c, c + fim)} ${outro?.pediu ?? ""}`.trim(), resto: outro ? outro.resto : resto };
+    let [cedo, tarde] = [sobra(t.slice(0, c)), sobra(t.slice(c + fim)).replace(/^((?:me )?anot[ae]r? .*?)[?\s]+$/i, "$1")], pediu = t.slice(c, c + fim);
+    // "aluguel 950, faz o pix", "paga pra mim:\nluz 165\ninternet 100": a conta é o que ela pediu para pagar
+    if (NAO_FAZ.indexOf(p) < 2 && SEM_DIZER.test(linha.slice(0, fim))) {
+      const antesDele = cedo.split(/[\n,;]\s*/), depoisDele = tarde.split(/[\n,;]\s*/);
+      while (cedo && contaSeca(antesDele[antesDele.length - 1] ?? "")) { pediu = `${antesDele.pop()} ${pediu}`; cedo = antesDele.join("\n"); }
+      while (tarde && contaSeca(depoisDele[0] ?? "")) { pediu = `${pediu} ${depoisDele.shift()}`; tarde = depoisDele.join("\n"); }
+    }
+    const resto = [cedo, tarde].filter(Boolean).join("\n"), outro = resto ? pedidoNaMensagem(resto, sabe) : null;
+    return { texto: [...new Set([p.texto, ...(outro ? outro.texto.split("\n\n") : [])])].join("\n\n"), pediu: `${pediu} ${outro?.pediu ?? ""}`.trim(), resto: outro ? outro.resto : resto };
   }
   return null;
 }
+
+/** As contas dela que o pedido cita: em "faz o pix do aluguel 950", o aluguel. */
+export const contasNoPedido = (pediu: string, contas: readonly string[]): string[] => {
+  const dito = fold(pediu).split(/[^a-z0-9]+/);
+  return contas.filter((c) => { const p = fold(c).split(/[^a-z0-9]+/).filter((x) => x.length > 2); return p.length > 0 && p.every((x) => dito.includes(x)); });
+};
 
 /** "Faz um pix de 50 pra ana e me diz quanto posso gastar": os 50 são do Pix, e não uma compra que ela quer fazer. */
 export const pedePix = (texto: string): boolean => Boolean(pedidoNaMensagem(texto)?.texto.includes(NAO_FAZ[0].texto));

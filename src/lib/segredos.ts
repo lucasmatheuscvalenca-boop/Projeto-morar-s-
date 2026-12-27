@@ -179,12 +179,21 @@ const SO_CONTOU = new RegExp(String.raw`(^|[,.;!\n]\s*)${CONTOU}(?:\s*[,.;!\n]\s
 /** "Minha senha tem 6 números": o 6 também não é valor. */
 const TEM_TANTOS = new RegExp(String.raw`(?<![\wà-ú])(?:(?:as?|minhas?|meus?) +){0,2}${SENHA}[^\d,.;\n(]{0,25}\d{1,2} (?:d[ií]gitos|n[uú]meros|letras|caracteres)`, "gi");
 
+/** O telefone, o CPF ou o CNPJ de quem recebeu. Dez números seguidos ou mais também: ninguém gasta bilhões. */
+const DE_GENTE = String.raw`(?<![\d.,+]|r\$ ?)(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-?\d{2}|\d{3}\.\d{3}\.\d{3}-?\d{2}|\d{9}-\d{2}|\+?\d{10,14}|(?:\+?55[ .-]?)?\(?[1-9][1-9]\)?[ .-]?(?:9[ .-]?)?\d{4}-\d{4}|(?:\+?55 ?)?(?:\([1-9][1-9]\) ?(?:9 ?)?|[1-9][1-9] 9 ?)\d{4} ?\d{4}|9\d{4}-?\d{4})(?!\d|[.,]\d)`;
+/** E o que anuncia o número: "chave 11 9…", "telefone dele 11 9…". O "pix" fica: diz como ela pagou. */
+const CHAVE_DE_QUEM = new RegExp(String.raw`(?:[,;]?\s*(?<![\wà-ú])(?:(?:n?[ao]|pel[ao]|é) )?(?:chave(?: (?:do )?pix)?|telefone|tel|cel(?:ular)?|fone|whats\w*|zap|n[uú]mero|cnpj|cpf)(?: (?:del[ae]|d[aeo] [a-zà-ú]{2,14}))?\s*(?:é|eh|:|=)?\s*)?${DE_GENTE}`, "gi");
+/** "Paguei 30 pro pedreiro pix 11988880000" são 30. No lembrete ("liga pra 11 9…"), na chave dela e no boleto, o número fica. */
+const semChaveDeQuem = (t: string): string =>
+  /(?<![\wà-ú])(?:lembr|avis|agend|marc|lig(?:a|ue|ar)(?![\wà-ú])|minha chave|meu pix)|\d(?:[ .-]{0,2}\d){43,}|000201/i.test(t) ? t : t.replace(CHAVE_DE_QUEM, " ").replace(/ {2,}/g, " ").replace(/\s+(?=[,;.!?\n]|$)/g, "").trim() || "(chave Pix escondida)";
+
 /**
  * Sem quem entenda a conversa, a leitura do app procura valores: "paguei 50 no mercado, a senha do cartão é 4821" não são
- * R$ 4.821. Sai só o pedaço da senha; boleto, chave e documento têm quem cuide deles.
+ * R$ 4.821. Sai só o pedaço da senha, e a chave Pix de quem recebeu; o boleto e o documento têm quem cuide deles.
  */
-export function semSenha(texto: string): string {
-  if (!TEM.test(texto)) return texto;
+export function semSenha(dito: string): string {
+  if (!TEM.test(dito)) return dito;
+  const texto = semChaveDeQuem(dito);
   // "esqueci a senha, mercado 250": o nome do gasto é só o mercado
   const t = daFila(trocar(daFila(texto.replace(SENHA_ATRAS, "(senha escondida)"), true), [...DA_SENHA, DEPOIS[0], CODIGO_SOLTO]), true)
     .replace(SO_CONTOU, "$1").replace(CONTOU_NO_FIM, "$1").replace(TEM_TANTOS, "(senha escondida)");
@@ -193,7 +202,7 @@ export function semSenha(texto: string): string {
     .replace(new RegExp(String.raw`(?:${A_OUTRA}|\(senha escondida\)(?: +${DA_TROCA})* +)(?=\(senha escondida\))`, "gi"), "")
     // "mudei de 4821 para 5932 a senha do banco e gastei 30": sai a troca, ficam os 30
     .replace(new RegExp(String.raw`(?<![\wà-ú])(?:(?:eu|j[aá]) +)*(?:troquei|mudei|alterei|atualizei)(?: +${DA_TROCA})* +\(senha escondida\)(?: +(?:${DA_TROCA}|n[ao]))* +${SENHA}(?: +${DA_TROCA})*`, "gi"), "")
-    .replace(new RegExp(String.raw`[,.;]?\s*(?:e\s+)?(?:(?:(?:eu|j[aá])\s+)*(?:troquei|mudei|alterei)\s+)?(?:(?:as?|os?|minhas?|meus?|nossas?)\s+){0,2}(?:${SENHA}|c[oó]digo|cpf|rg|cnh|cnpj|pis|passaporte)(?![\wà-ú])[^,;\n(]*\((?:senha|código|documento) escondid[ao]\)`, "gi"), "")
+    .replace(new RegExp(String.raw`[,.;]?\s*(?<![\wà-ú])(?:e\s+)?(?:(?:(?:eu|j[aá])\s+)*(?:troquei|mudei|alterei)\s+)?(?:(?:as?|os?|minhas?|meus?|nossas?)\s+){0,2}(?:${SENHA}|c[oó]digo|cpf|rg|cnh|cnpj|pis|passaporte)(?![\wà-ú])[^,;\n(]*\((?:senha|código|documento) escondid[ao]\)`, "gi"), "")
     .replace(new RegExp(String.raw`\(senha escondida\)(?:,\s*(?:a |o )?(?:minha |meu )?${SENHA}(?![\wà-ú]))?(?:(?! e (?:eu )?${VERBO})[^,;\n])*`, "gi"), "")
     .replace(/^(?:[\s,;]+|e\s+)+|(?:\s+e)?[\s,;]*$/gi, "").replace(/\s{2,}/g, " ");
   return limpo || t;

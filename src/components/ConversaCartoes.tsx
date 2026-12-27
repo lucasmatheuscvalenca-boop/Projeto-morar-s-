@@ -12,7 +12,7 @@ import { detalheNoApp, totalDosRecibos, type BotaoConversa, type CartaoCobranca,
 import { Copiar } from "./Copiar";
 import { ROTULO_RECIBO, tituloRecibos } from "@/lib/reciboTexto";
 import type { Recibo } from "@/lib/store";
-import { semPalavraSozinha } from "@/lib/text";
+import { prendeReal, semPalavraSozinha } from "@/lib/text";
 
 const V = ({ v }: { v: number }) => <Valor texto={money(v)} />;
 
@@ -81,7 +81,7 @@ export function CartaoAnotados({
             <div className="cc-rec-m">
               {misto && <small className="rc-tipo">{ROTULO_RECIBO[tipo]}</small>}
               <b>{r.conta}</b>
-              <span>{detalheNoApp(r, hoje, ontem)}</span>
+              <span>{prendeReal(detalheNoApp(r, hoje, ontem))}</span>
             </div>
             <b className="cc-rec-v num"><Valor texto={`${tipo === "recebido" ? "+" : ""}${money(r.valor)}`} /></b>
           </div>
