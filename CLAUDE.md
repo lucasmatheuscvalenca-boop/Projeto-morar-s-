@@ -89,7 +89,7 @@ Para abrir as telas sem tocar na produção:
 
 Pedido pelo Lucas em 26/12: **sempre** usar os agentes para implementar. Quem é quem e o caminho de cada pedido: `docs/escritorio.md`. Os arquivos ficam em `.claude/agents/`.
 
-- Cinco equipes: **Operação** (9), **Mídia** (7), **Site e App** (5), **Comercial** (3) e **Cuidado com o cliente** (3). Cada uma tem um coordenador. Acima deles, o **CEO**. Ao lado, o **Juiz** e o **Construtor**.
+- Cinco equipes: **Operação** (9), **Mídia** (7), **Site e App** (5), **Comercial** (3) e **Cuidado com o cliente** (3). Cada uma tem um coordenador. Mais **Desenvolvimento e Otimização** (3: `criador`, `otimizador`, `olheiro`), que pensa em ideias, vota e fala direto com o Lucas. Acima deles, o **CEO**. Ao lado, o **Juiz** e o **Construtor**.
 - **Toda mensagem dele vai para a equipe certa** (26/12). A conversa principal lê, escolhe pela tabela "Quem recebe cada mensagem" de `docs/escritorio.md`, escreve o briefing com as palavras dele e diz na resposta com qual equipe ficou.
 - **Trabalho em escala, por prioridade** (27/12, no lugar de "todos ao mesmo tempo"): primeiro erro, depois o resto da Operação, depois as outras equipes; a Mídia por último, salvo peça com data marcada. Dois agentes por vez, no máximo três, e um só programador nos mesmos arquivos. Uma revisão só, no fim. Detalhes em "A escala", em `docs/escritorio.md`.
 - Mesmo com uma equipe só: coordenador revisa, os cinco coordenadores se reúnem (o que muda na minha área?), CEO e Juiz conferem. Só então publica. Numa troca de palavra, cada passo é uma linha.

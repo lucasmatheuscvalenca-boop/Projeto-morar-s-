@@ -79,6 +79,24 @@ Depois que a pessoa entra.
 | `ouvinte` | acha | dúvidas e reclamações: o que trava a pessoa e a resposta pronta |
 | `fidelidade` | leva | quem parou de usar e a hora de renovar |
 
+### Desenvolvimento e Otimização: 3 pessoas. Fala direto com o Lucas
+
+Pedido pelo Lucas em 27/12: pensar o que ele ainda não pensou. Algo novo para o app ou melhoria no que já existe. Não constrói e não caça erro.
+
+| Agente | Papel | Cuida de |
+|---|---|---|
+| `criador` | acha | o que ainda não existe e facilitaria a vida da pessoa |
+| `otimizador` | acha | o que já existe e pode ficar mais simples, rápido ou barato |
+| `olheiro` | acha | o que o mercado e a tecnologia já permitem trazer |
+
+1. **Sozinhos.** Os três olham tudo (app, site, WhatsApp e mercado), cada um por si, sem ver a ideia do outro.
+2. **Juntos.** Cada ideia vai para a mesa: quem trouxe defende, os outros completam ou tentam derrubar.
+3. **Voto.** Três a zero: ideia forte. Dois a um: vai com o motivo de quem foi contra. O resto fica guardado com o motivo, para não voltar repetido.
+4. **Lucas.** Recebe no máximo três, com imagem, o que muda para a pessoa, custo por mês e tempo. Pode não haver nenhuma: aí se diz isso.
+5. **Aprovou:** vai para a equipe responsável. **Não aprovou:** entra na lista e não volta.
+
+**Quando trabalham:** quando o Lucas chama, quando a conversa principal acha que vale, ou no 6º dia sem o Lucas falar com eles. Não passam na frente de erro aberto. A lista de ideias fica numa página particular dele, nunca no repositório, que é público.
+
 ## Quem recebe cada mensagem
 
 Pedido pelo Lucas em 26/12: toda mensagem dele vai para a equipe certa. A conversa principal não faz sozinha o que tem dono: ela lê, escolhe, escreve o briefing e, na resposta, diz com quem ficou.
@@ -90,6 +108,7 @@ Pedido pelo Lucas em 26/12: toda mensagem dele vai para a equipe certa. A conver
 | o visual do site ou de uma tela, texto de botão | Site e App |
 | preço, cupom, link de presente, cadastro, pagamento | Comercial |
 | pessoa nova, dúvida, reclamação, quem parou de usar | Cuidado com o cliente |
+| ideia nova, "o que dá para melhorar", novidade do mercado para o app | Desenvolvimento e Otimização |
 | agente novo ou agente que falhou | Construtor |
 
 - Mensagem que toca em duas áreas vai para as duas, na ordem da escala.
