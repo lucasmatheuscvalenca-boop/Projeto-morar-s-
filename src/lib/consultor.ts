@@ -86,6 +86,8 @@ export interface Pergunta {
   semDesconto?: boolean;
   /** os juros do parcelado, ao mês (0,03 = 3%), quando a pessoa disse */
   jurosMes?: number;
+  /** até que dia vale o desconto (AAAA-MM-DD), quando a pessoa disse */
+  prazo?: string;
 }
 
 export interface MesDoPlano {

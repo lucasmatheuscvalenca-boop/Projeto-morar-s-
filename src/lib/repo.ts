@@ -1,4 +1,5 @@
 import { contaNovaNoFixo, destinoDoGanho, voltarSeparacao } from "./separar";
+import { nomeDoDono } from "./dinheiroComDono";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
@@ -127,6 +128,10 @@ export interface NewBill {
 
 const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x) => x.id === id);
 
+const somaDe = (porMes: Record<string, number> | undefined) => Object.values(porMes ?? {}).reduce((a, v) => a + v, 0);
+/** O que resta numa meta do dinheiro que já veio com ela de dono: o que caiu, menos o que ela liberou e gastou com aquilo. */
+const restaNaMeta = (d: Doc, meta: number) => r2(d.incomes.reduce((a, x) => a + (x.dono?.separa && x.dono.meta === meta ? (x.dono.guardado ?? 0) - somaDe(x.dono.liberou) : 0), 0) - d.bills.reduce((a, b) => a + (b.doDono?.meta === meta ? b.doDono.valor : 0), 0));
+
 export const ops = {
   /** Cria o mês (e os que faltam até ele) usando o último mês como modelo. */
   ensureMonth(d: Doc, key: string): void {
@@ -146,8 +151,8 @@ export const ops = {
         // só o que se repete: o ganho que veio de outro mês ("Cai em janeiro") não se copia
         for (const i of d.incomes.filter((x) => x.month === modelo && fixoDeTodoMes(x))) {
           // o que ficou separado foi o daquele mês; o deste nasce com o mesmo dono, se ela ainda diz que é para lá
-          const { dono, ...resto } = i, segue = dono?.separa && !dono.so && destinoDoGanho(d.separa, i.descricao) === dono.para;
-          d.incomes.push({ ...resto, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null, ...(segue ? { dono: { para: dono.para, separa: true as const } } : {}) });
+          const { dono, ...resto } = i, segue = dono?.separa && !dono.so && nomeDoDono(destinoDoGanho(d.separa, i.descricao) ?? "") === dono.para;
+          d.incomes.push({ ...resto, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null, ...(segue ? { dono: { para: dono.para, separa: true as const, ...(dono.guardado != null ? { guardado: 0 } : {}), ...(dono.meta != null ? { meta: dono.meta } : {}) } } : {}) });
         }
       }
     }
@@ -201,7 +206,8 @@ export const ops = {
     const i = byId(d.bills, id);
     if (i < 0) return [];
     const [prev] = d.bills.splice(i, 1);
-    return [{ op: "restoreBill", row: prev }];
+    // o que tinha saído de uma meta dela volta para a meta
+    return [{ op: "restoreBill", row: prev }, ...(prev.doDono?.meta != null ? ops.somarNaMeta(d, prev.doDono.meta, prev.doDono.valor) : [])];
   },
 
   /**
@@ -287,7 +293,7 @@ export const ops = {
   setFaturaInformada(d: Doc, chave: string, valor: FaturaInformada | null): UndoOp[] {
     d.faturasInformadas ??= {};
     const prev = d.faturasInformadas[chave] ?? null;
-    if (valor) d.faturasInformadas[chave] = { valor: Math.round(valor.valor * 100) / 100, em: valor.em };
+    if (valor) d.faturasInformadas[chave] = { valor: Math.round(valor.valor * 100) / 100, em: valor.em, ...(valor.dia ? { dia: valor.dia } : {}) };
     else delete d.faturasInformadas[chave];
     return [{ op: "setFaturaInformada", chave, valor: prev }];
   },
@@ -445,8 +451,20 @@ export const ops = {
   deleteIncome(d: Doc, id: number): UndoOp[] {
     const i = byId(d.incomes, id);
     if (i < 0) return [];
+    const { dono, id: _id } = d.incomes[i];
+    // o que tinha ido deste ganho para uma meta sai dela (menos o que ela já gastou ou liberou)
+    const daMeta = dono?.separa && dono.meta != null ? r2(Math.min((dono.guardado ?? 0) - somaDe(dono.liberou), restaNaMeta(d, dono.meta))) : 0;
     const [prev] = d.incomes.splice(i, 1);
-    return [{ op: "restoreIncome", row: prev }];
+    return [{ op: "restoreIncome", row: prev }, ...(daMeta > 0.004 ? ops.somarNaMeta(d, dono!.meta!, -daMeta) : [])];
+  },
+
+  /** Põe (ou tira) dinheiro numa meta dela. */
+  somarNaMeta(d: Doc, id: number, valor: number): UndoOp[] {
+    const m = d.metas.find((x) => x.id === id);
+    if (!m) return [];
+    const undo: UndoOp[] = [{ op: "setMetaAtual", id, value: m.atual }];
+    m.atual = Math.max(0, r2(m.atual + valor));
+    return undo;
   },
 
   setGuardado(d: Doc, month: string, value: number | null): UndoOp[] {

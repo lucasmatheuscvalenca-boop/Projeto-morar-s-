@@ -5,7 +5,6 @@
 // Função pura (sem servidor), testada em tests/separar.test.ts.
 import { VIRA_RENDA } from "./fontes";
 import { categoriaDe, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias, type RegraCat } from "./categorias";
-import { feminino } from "./coordenador";
 import { capitalize, fold } from "./text";
 
 export interface Destino { nome: string; para: string }
@@ -553,7 +552,7 @@ export function foraDosGrupos(d: DadosSeparar, mes: string): string[] {
 }
 
 /** Muda `d` (grupos, regras e o que já estava anotado) e devolve a resposta e o caminho de volta. */
-export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string, agora: string): Separou {
+export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string, agora: string, /** o que o app faz quando cada ganho cair (donoConversa.ts) */ quandoCair?: (ganhos: { nome: string; para: string }[]) => string): Separou {
   const antes: AntesDeSeparar = { separa: d.separa ? structuredClone(d.separa) : null, regras: [...(d.regrasCategoria ?? [])], proprias: [...(d.categoriasProprias ?? [])], bills: [], recs: [] };
   const base = (): Separa => ({ ...(d.separa ?? { grupos: [] }), em: agora, esperando: undefined });
   const fecha = (texto: string, botoes?: Separou["botoes"], nada?: true): Separou => {
@@ -678,7 +677,7 @@ export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string,
     for (const g of grupos) linhas.push(linhaDoGrupo(d, g.nome, g.itens, mes));
   }
   if (p.ganhos.length) {
-    linhas.push(`${linhas.length ? "\n" : "Guardei. "}*Para onde vai cada ganho*`, ...p.ganhos.map((x) => `• ${x.nome} → ${x.para}`), `Quando você me contar que ${p.ganhos.length > 1 ? "um deles" : feminino(p.ganhos[0].nome) ? "ela" : "ele"} caiu, eu te lembro.`);
+    linhas.push(`${linhas.length ? "\n" : "Guardei. "}*Para onde vai cada ganho*`, ...p.ganhos.map((x) => `• ${x.nome} → ${x.para}`), ...(quandoCair ? [quandoCair(p.ganhos)] : []));
   }
   const muda = grupos.length && mudou ? `Já arrumei ${mudou === 1 ? "1 lançamento que estava anotado" : `${mudou} lançamentos que estavam anotados`}.` : "";
   if (muda) linhas.push(umSo ? muda : `\n${muda}`);

@@ -60,15 +60,18 @@ const comissao = { separa: { dividiu: false, grupos: [], ganhos: [{ nome: "Comis
 
 test("1. \"a comissão é para o aluguel\": o app só lembra quando ela contar que caiu, porque não vê o banco", async () => {
   for (const [frase, saida, certo] of [
+    // o aluguel está nas contas do mês, que já saem do livre: é só lembrar. O que não é conta, o app separa
     ["a comissão é para o aluguel", null, "Quando você me contar que ela caiu, eu te lembro."],
     ["a comissão é para o aluguel", comissao, "Quando você me contar que ela caiu, eu te lembro."],
-    ["o freela é para a viagem", null, "Quando você me contar que ele caiu, eu te lembro."],
-    ["a comissão é para o aluguel e o freela é para a viagem", { separa: { dividiu: false, grupos: [], ganhos: [{ nome: "Comissão", para: "aluguel" }, { nome: "Freela", para: "viagem" }] } }, "Quando você me contar que um deles caiu, eu te lembro."],
+    ["o freela é para a viagem", null, "Quando você me contar que ele caiu, eu separo."],
+    ["a comissão é para a reserva", null, "Quando você me contar que ela caiu, eu separo."],
+    ["a pensão é para a filha", null, "Quando você me contar que ela caiu, eu separo."],
+    ["a comissão é para o aluguel e o freela é para a viagem", { separa: { dividiu: false, grupos: [], ganhos: [{ nome: "Comissão", para: "aluguel" }, { nome: "Freela", para: "viagem" }] } }, "Quando você me contar que um deles caiu, eu separo (viagem) ou te lembro (aluguel)."],
   ] as [string, Saida | null, string][]) await pessoa(async ({ diz }) => {
     const r = await diz(frase, saida);
     assert.ok(r.includes(certo), `${frase}: ${r}`);
     assert.doesNotMatch(r, /Quando cair, eu te lembro/);
-  });
+  }, (d) => { d.recurring.push(conta("Aluguel", 1500)); });
 });
 
 test("2. \"esquece a comissão\" tira o destino dela, e o desfazer devolve", async () => {
@@ -151,8 +154,9 @@ test("5. a parcela que não está nas contas: pergunta, e o Não desconta uma ve
     assert.doesNotMatch(await diz(DIVIDA, saida), /já está nas suas contas/);
     assert.equal(await livre(), antes - 400);
     // pagar a parcela dá baixa nela, em vez de sair outra vez
+    // (dos 400, R$ 120,00 são os juros do mês)
     await diz("paguei 400 da dívida do empréstimo");
-    assert.equal(await livre(), antes - 400); assert.equal((await ler()).dividas[0].saldo, 3600);
+    assert.equal(await livre(), antes - 400); assert.equal((await ler()).dividas[0].saldo, 3720);
     await diz("desfazer");
     assert.equal(await livre(), antes - 400); assert.equal((await ler()).dividas[0].saldo, 4000);
     // só uma parte: o resto da parcela continua a pagar
@@ -312,9 +316,107 @@ test("10. esperar para pagar à vista: o desconto do IPVA tem prazo, e o app per
   }, pouco);
   // a frase já disse até quando; ela não sabe; e o cérebro, com a resposta dita de outro jeito
   await pessoa(async ({ diz }) => assert.match(await diz("IPVA de 1.500: à vista com 3% até 20 de janeiro ou em 3x?"), /^O desconto acaba em 20 de janeiro/), pouco);
-  await pessoa(async ({ diz }) => { await diz(IPVA); assert.match(await diz("não sei"), /^Tudo bem\. Quando souber, mande só o dia/); assert.match(await diz("até 10/02"), /^Dá tempo/); }, pouco);
+  await pessoa(async ({ diz }) => { await diz(IPVA); assert.match(await diz("não sei"), /^Tudo bem\. Quando souber, mande \*o desconto vale até 10\/02\*/); assert.match(await diz("até 10/02"), /^Dá tempo/); }, pouco);
   await pessoa(async ({ diz }) => { await diz(IPVA); assert.match(await diz("no boleto fala que é lá pro dez de fevereiro", { comando: "o desconto vale até 10/02" }), /^Dá tempo/); }, pouco);
   // a loja que dá 3% no Pix não tem data marcada, e quem já pode pagar hoje não espera: ninguém pergunta
   await pessoa(async ({ diz }) => { const r = await diz(IPVA.replace("IPVA", "TV")); assert.match(r, /Espere até 5 de fevereiro e pague à vista/); assert.doesNotMatch(r, /Até que dia/); assert.doesNotMatch(await diz("dia 20"), /desconto/); }, pouco);
   await pessoa(async ({ diz }) => assert.doesNotMatch(await diz(IPVA), /Até que dia/));
+});
+
+/** quem está com pouco agora: o dinheiro para pagar à vista só dá em 5 de fevereiro */
+const pouco = (d: any) => { d.bills.push({ id: 40, month: "2026-12", conta: "Conserto do carro", tipo: "Variável", dia: 2, valor: 900, pago: true, noCartao: false, origem: "app", createdAt: "2026-12-02T12:00:00Z" }); d.recurring.push(conta("Aluguel", 1500)); };
+const IPVA = "IPVA de 1.500: à vista com 3% ou em 3x?";
+
+test("11. o prazo que já passou acabou, dito na resposta ou na pergunta", async () => {
+  for (const [fala, dia] of [["10/12", "10 de dezembro"], ["até 10 de dezembro", "10 de dezembro"], ["13/12", "13 de dezembro"], ["até 20 de novembro", "20 de novembro"]]) await pessoa(async ({ diz, ler }) => {
+    await diz(IPVA);
+    const r = await diz(fala);
+    assert.ok(r.startsWith(`O desconto acabou em ${dia}. Sem ele, são R$ 1.500,00.`), `${fala}: ${r}`); assert.doesNotMatch(r, /1\.455|Dá tempo/);
+    assert.ok(!(await ler()).esperas?.some((e: any) => e.preco === 1455));
+  }, pouco);
+  // na pergunta: de quem precisa esperar e de quem já tem o dinheiro
+  const PASSOU = "IPVA de 1.500: à vista com 3% até 10 de dezembro ou em 3x?";
+  for (const ini of [pouco, undefined]) await pessoa(async ({ diz, ler }) => {
+    const r = await diz(PASSOU);
+    assert.ok(r.startsWith("O desconto acabou em 10 de dezembro. Sem ele, são R$ 1.500,00."), r); assert.doesNotMatch(r, /1\.455|Até que dia/);
+    assert.equal((await ler()).ultimaCompra.descricao, "IPVA");
+  }, ini);
+});
+
+test("12. o prazo dito na pergunta não é perguntado de novo, nem entra no nome", async () => {
+  for (const [fala, nome, resposta] of [
+    ["IPVA de 1.500: à vista com 3% até o fim do mês ou em 3x?", "IPVA", /^O desconto acaba em 31 de dezembro, e à vista só dá em 5 de fevereiro/],
+    ["IPVA de 1.500: à vista com 3% até o fim de fevereiro ou em 3x?", "IPVA", /^\*Espere até 5 de fevereiro e pague à vista\.\*/],
+    ["IPVA de 1.500: à vista com 3% até dia 20 ou em 3x?", "IPVA", /^O desconto acaba em 20 de dezembro/],
+    ["sofá de 1.500: à vista com 10% só hoje ou em 3x?", "Sofá", /^O desconto acaba hoje/],
+    ["sofá de 1.500: à vista com 10% só até amanhã ou em 3x?", "Sofá", /^O desconto acaba em 15 de dezembro/],
+  ] as [string, string, RegExp][]) await pessoa(async ({ diz, ler }) => {
+    const r = await diz(fala);
+    assert.match(r, resposta, fala); assert.doesNotMatch(r, /Até que dia/); assert.equal((await ler()).ultimaCompra.descricao, nome, fala);
+  }, pouco);
+  // o app pergunta de quanto é o desconto, e o prazo que ela já disse continua valendo
+  await pessoa(async ({ diz }) => { assert.match(await diz("IPVA de 1.500: à vista até o fim do mês ou em 3x?"), /desconto/); const r = await diz("3%"); assert.match(r, /^O desconto acaba em 31 de dezembro/); }, pouco);
+  // "em até 3x" não é prazo
+  await pessoa(async ({ diz }) => assert.match(await diz("IPVA de 1.500: à vista com 3% ou em até 3x?"), /Até que dia ele vale\?$/), pouco);
+});
+
+test("13. um assunto novo no meio encerra a pergunta do prazo, e \"dia 10\" cria o lembrete que ela pediu", async () => {
+  await pessoa(async ({ diz, ler }) => {
+    await diz(IPVA); assert.match(await diz("me lembra de pagar o condomínio"), /^Para quando\?/);
+    assert.doesNotMatch(await diz("dia 10"), /desconto/);
+    const d = await ler();
+    assert.deepEqual(d.compromissos.map((c: any) => [c.titulo.toLowerCase(), c.data]), [["pagar o condomínio", "2027-01-10"]]); assert.equal(d.esperas.length, 1, "a espera do IPVA continua");
+  }, pouco);
+  // o mesmo com o cérebro lendo a mensagem do meio, e com uma anotação qualquer
+  for (const [meio, saida] of [["to pensando no dentista", { resposta: "Para que dia é o dentista?" }], ["uber 10", null]] as [string, Saida | null][]) await pessoa(async ({ diz, ler }) => {
+    await diz(IPVA); await diz(meio, saida);
+    assert.doesNotMatch(await diz("dia 20", saida && { resposta: "Certo, dia 20." }), /desconto/, meio); assert.equal((await ler()).esperas.length, 1);
+    // falando do desconto, é dele
+    assert.match(await diz("o desconto vale até 10/02"), /^Dá tempo/);
+  }, pouco);
+  // o lembrete também aceita o dia de outro jeito, e um assunto no meio encerra a pergunta dele
+  for (const [fala, data] of [["amanhã", "2026-12-15"], ["20/01", "2027-01-20"], ["dia 18 às 9h", "2026-12-18"]]) await pessoa(async ({ diz, ler }) => { await diz("me lembra de pagar o condomínio"); await diz(fala); assert.equal((await ler()).compromissos?.[0]?.data, data, fala); });
+  await pessoa(async ({ diz, ler, muda }) => { await diz("me lembra de pagar o condomínio"); await umMinuto(muda); await diz("uber 10"); await umMinuto(muda); await diz("dia 10"); assert.equal((await ler()).compromissos?.length ?? 0, 0); });
+});
+/** as mensagens de antes ficam um minuto mais velhas */
+const umMinuto = (muda: Fala["muda"]) => muda((d) => { const antes = (s: string) => new Date(Date.parse(s) - 60_000).toISOString(); for (const m of d.conversa) m.at = antes(m.at); if (d.esperando) d.esperando.em = antes(d.esperando.em); if (d.ultimaCompra) d.ultimaCompra.em = antes(d.ultimaCompra.em); });
+
+test("14. \"e se eu pagar 300 a mais no empréstimo?\" é da dívida, e não de pegar um empréstimo", async () => {
+  await pessoa(async ({ diz }) => {
+    for (const t of ["e se eu pagar 300 a mais no empréstimo?", "e se eu pagar 300 a mais por mês no empréstimo?", "posso pagar 300 a mais no empréstimo?"]) assert.match(await diz(t), /^Com R\$ 300,00 a mais por mês no empréstimo, acaba em/, t);
+    assert.match(await diz("posso pegar um empréstimo de 2 mil?"), /Empréstimo não é dinheiro a mais/);
+    assert.doesNotMatch(await diz("devo 4000 no empréstimo, parcela 400"), /Empréstimo não é dinheiro a mais/);
+  }, (d) => { d.recurring.push(conta("Empréstimo", 400)); d.dividas = [{ id: "div-1", nome: "Empréstimo", saldo: 4000, juros: 0.03, parcela: 400, em: "2026-12-01T12:00:00Z", comeco: 4000 }]; });
+});
+
+test("15. \"esquece que eu gastei 25 no uber\" e \"esquece o uber de 25\": é o gasto, com o cérebro e sem ele, e só sai com o sim", async () => {
+  const comUber = async (diz: Fala["diz"]) => { await diz("uber 25"); await diz("uber é do trabalho"); };
+  for (const saida of [null, { comando: "esquece o uber" }] as (Saida | null)[]) for (const fala of ["esquece que eu gastei 25 no uber", "esquece o uber de 25", "esquece os 25 do uber", "esquece o gasto de 25 no uber"]) await pessoa(async ({ diz, ler, ultima }) => {
+    await comUber(diz);
+    const r = await diz(fala, saida);
+    assert.match(r, /^Quer que eu apague o gasto \*Uber\*, R\$ 25,00, de hoje\?/, fala); assert.deepEqual(botoes(ultima()), ["Apagar", "Deixar"]);
+    let d = await ler();
+    assert.equal(d.bills.length, 1, fala); assert.ok(d.regrasCategoria.some((x: any) => x.termo === "uber"), "a regra fica");
+    await diz(fala.includes("os 25") ? "sim" : ultima().botoes[0].texto);
+    d = await ler();
+    assert.equal(d.bills.length, 0, fala); assert.ok(d.regrasCategoria.some((x: any) => x.termo === "uber"));
+    await diz("desfazer"); assert.equal((await ler()).bills.length, 1);
+  });
+  // deixar, e o sim que chega depois de outro assunto, não apagam nada
+  await pessoa(async ({ diz, ler, ultima, muda }) => {
+    await comUber(diz); await diz("esquece o uber de 25"); await diz(ultima().botoes[1].texto); assert.equal((await ler()).bills.length, 1);
+    await diz("esquece o uber de 25"); await umMinuto(muda); await diz("padaria 14"); await umMinuto(muda); await diz("sim"); assert.equal((await ler()).bills.length, 2);
+  });
+  // o cérebro escolheu esquecer a regra, e não há gasto nenhum: a regra fica
+  await pessoa(async ({ diz, ler }) => { await diz("uber é do trabalho"); assert.equal(await diz("esquece o uber de 25", { comando: "esquece o uber" }), "Não achei um gasto de R$ 25,00 com uber. Não mudei nada."); assert.ok((await ler()).regrasCategoria.some((x: any) => x.termo === "uber")); });
+  // a conta do mês não é apagada: volta a ficar em aberto
+  await pessoa(async ({ diz, ler }) => { await diz("paguei o aluguel"); assert.match(await diz("esquece que eu paguei 1.500 de aluguel"), /^\*Aluguel\* é uma conta do mês, e está paga\. Quer que eu marque como não paga\?/); await diz("sim"); assert.ok(!(await ler()).recurringPaid.some((p: any) => p.pago)); assert.equal((await ler()).recurring.length, 1); }, (d) => { d.recurring.push(conta("Aluguel", 1500)); });
+  // não há esse gasto: não anota mais um, e, se há uma regra com o nome, pergunta dela
+  await pessoa(async ({ diz, ler, ultima }) => {
+    assert.match(await diz("esquece que eu gastei 25 no uber"), /^Não achei um gasto de R\$ 25,00 com uber\. Não mudei nada\./); assert.equal((await ler()).bills.length, 0);
+    await diz("a comissão é para o aluguel", comissao);
+    assert.match(await diz("esquece a comissão de 900"), /^Não achei um gasto de R\$ 900,00 com comissão\. Você quis dizer \*Comissão → aluguel\*\?/);
+    assert.equal((await ler()).separa.ganhos.length, 1);
+    await diz(ultima().botoes[0].texto); assert.equal((await ler()).separa?.ganhos?.length ?? 0, 0);
+  });
 });

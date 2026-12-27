@@ -226,6 +226,8 @@ export const escolheGuardar = (s: Pick<Settings, "comecoEm">) => Boolean(s.comec
 export const faltaEscolherGuardar = (s: Pick<Settings, "comecoEm" | "guardarEscolha" | "metaGuardar">): boolean =>
   escolheGuardar(s) && !s.guardarEscolha && !(s.metaGuardar > 0 && s.metaGuardar !== META_DE_FABRICA);
 /** Não separa nada e não guardou nada: o mês não mostra a parte de guardar. */
+/** Tudo o que ela guardou no mês: o que conta nos 30% e o que já veio com esse dono ("a comissão é para a reserva"). */
+export const guardadoNoMes = (m: Pick<MonthView, "guardado" | "guardouPorFora">): number => r2((m.guardado ?? 0) + (m.guardouPorFora ?? 0));
 export const semGuardar = (m: Pick<MonthView, "metaGuardar" | "guardado">): boolean => m.metaGuardar === 0 && !(m.guardado && m.guardado > 0.004);
 /** Os 30% de fábrica que a pessoa ainda não escolheu: saem até ela responder. */
 export const guardarDeFabrica = (s: Pick<Settings, "comecoEm" | "guardarEscolha" | "metaGuardar">): boolean => faltaEscolherGuardar(s) && s.metaGuardar === META_DE_FABRICA;
@@ -370,6 +372,8 @@ export interface MonthView {
    *  na conta com dono, somando os meses. Só existe para quem tem algo separado */
   comDono?: number;
   comDonoNaConta?: number;
+  /** o que foi neste mês para a reserva e para as metas por fora da meta de guardar, menos o que ela tirou de lá */
+  guardouPorFora?: number;
   ganhoPorDiaUtil: number | null; // B36
   metaBatida: boolean;
   precisoPorDiaUtil: number | null; // D36 (null = "Meta batida")
@@ -669,7 +673,7 @@ function agruparCategorias(xs: { cat: string; nome: string; valor: number; carta
 }
 
 /** Data da compra no cartão (o dia do lançamento, ou o dia 1 do mês). */
-function dataDaCompra(b: Pick<Bill, "month" | "dia">): string {
+export function dataDaCompra(b: Pick<Bill, "month" | "dia">): string {
   const { y, m } = parseISO(b.month);
   return isoDate(y, m, Math.min(Math.max(1, b.dia ?? 1), daysInMonth(y, m)));
 }
@@ -752,7 +756,7 @@ export function faturaDaCompra(
 }
 
 /** Fatura cujo total a pessoa informou ("fatura de dezembro 1500"): o valor dito e quando (ISO). Pela chave de chaveFaturaPaga. */
-export type FaturaInformada = { valor: number; em: string };
+export type FaturaInformada = { valor: number; em: string; /** o dia em que ela disse (AAAA-MM-DD) */ dia?: string };
 
 /** As compras de uma fatura. A que ela já pagou não leva o que ia comprar e não confirmou: o banco cobrou sem ele. */
 export const itensDaFatura = (itens: FaturaItem[] | undefined, paga: boolean): FaturaItem[] => (paga ? (itens ?? []).filter((i) => !i.aindaVem) : itens ?? []);
@@ -920,8 +924,10 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const restante = r2(recebido - pago);
     const precisoGanhar = contas / (1 - meta);
     const metaBatida = ganhos >= precisoGanhar;
-    const guardadoAcumulado = r2((prevSeq?.guardadoAcumulado ?? 0) + guardadoN);
-    const mesesComGuardado = (prevSeq?.mesesComGuardado ?? 0) + (guardadoN > 0 ? 1 : 0);
+    // a reserva e as metas também recebem o dinheiro que já veio com esse dono, por fora da meta de guardar do mês
+    const guardadoTodo = r2(guardadoN + (comDono?.guardou ?? 0));
+    const guardadoAcumulado = r2((prevSeq?.guardadoAcumulado ?? 0) + guardadoTodo);
+    const mesesComGuardado = (prevSeq?.mesesComGuardado ?? 0) + (guardadoTodo > 0 ? 1 : 0);
     const mediaGuardada = mesesComGuardado === 0 ? null : guardadoAcumulado / mesesComGuardado;
     const contratos = incomes
       .filter((i) => i.tipo === "Comissão" && i.valorSistema != null)
@@ -958,7 +964,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       gasteComoQuiser: r2(restante - guardadoN - (comDono?.liquidoCaiu ?? 0)),
       guardadoAcumulado,
       restantePrevisto: r2(ganhos - contas - (comDono?.liquido ?? 0)),
-      ...(comDono ? { comDono: comDono.liquido, comDonoNaConta: comDono.naConta } : {}),
+      ...(comDono ? { comDono: comDono.liquido, comDonoNaConta: comDono.naConta, guardouPorFora: comDono.guardou } : {}),
       ganhoPorDiaUtil: diasUteis === 0 ? null : ganhos / diasUteis,
       metaBatida,
       precisoPorDiaUtil: metaBatida ? null : (precisoGanhar - ganhos) / Math.max(1, diasUteisRestantes),
@@ -969,7 +975,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
         ? {
             ganhos: comparar(prevCal.ganhos, ganhos),
             contas: comparar(prevCal.contas, contas),
-            guardado: comparar(prevCal.guardado ?? 0, guardadoN),
+            guardado: comparar(guardadoNoMes(prevCal), guardadoTodo),
           }
         : null,
       mesesComGuardado,
@@ -1047,7 +1053,7 @@ export interface Resumo {
 /** Aba "Resumo": totais e médias (as médias só contam meses finalizados). */
 export function computeResumo(views: MonthView[], s: Settings): Resumo {
   const linhas: ResumoLinha[] = views.map((v) => {
-    const g = v.guardado ?? 0;
+    const g = guardadoNoMes(v);
     return {
       key: v.key,
       short: v.short,
@@ -1058,7 +1064,7 @@ export function computeResumo(views: MonthView[], s: Settings): Resumo {
       pct: v.ganhos === 0 ? null : g / v.ganhos,
       // o primeiro mês, começado no fim, não conta para "bateu os 30%"
       // sem meta de guardar (a pessoa não quis), não tem o que bater
-      bateu: v.status !== "finalizado" || v.comeco || (s.metaGuardar === 0 && v.guardadoPrevisto < 0.005) ? null : g >= v.guardadoPrevisto,
+      bateu: v.status !== "finalizado" || v.comeco || (s.metaGuardar === 0 && v.guardadoPrevisto < 0.005) ? null : (v.guardado ?? 0) >= v.guardadoPrevisto,
       status: v.status,
       acumulado: v.guardadoAcumulado,
       saldoRepassado: v.saldoRepassado,

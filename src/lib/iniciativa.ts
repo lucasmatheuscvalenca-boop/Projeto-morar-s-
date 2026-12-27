@@ -6,10 +6,11 @@
 // Uma por dia, no máximo, de dia, e nunca por cima de uma conversa. A pessoa pode calar ("para de me perguntar").
 // Função pura (sem servidor), testada em tests/iniciativa.test.ts. Quem manda é rodarIniciativa.ts.
 import { comecoAtivo } from "./comeco";
-import { addDays, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./dates";
+import { addDays, addMonths, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./dates";
 import { nomeCurto } from "./beneficio";
 import { categorizar } from "./categorias";
 import { comArtigo, comMaiuscula, minusc } from "./coordenador";
+import { emReais } from "./conversaLivre";
 import { diaDoGasto } from "./diaDoGasto";
 import { aindaVem, valorNoMes, type Bill, type Dataset } from "./finance";
 import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
@@ -171,6 +172,10 @@ export interface Esperando {
   parte?: true;
   /** "O tênis de R$ 200,00 foi comprado?": o previsto no cartão de que o app perguntou */
   comprou?: number;
+  /** "Esses R$ 35,00 são do tênis ou de outro gasto?": o valor que ela mandou sozinho */
+  quanto?: number;
+  /** "Foi dia 25 ou hoje?": o pedido dela, que só falta o dia (a fatura muda) */
+  qualDia?: Intent;
   /** "Era o tênis que você ia comprar sexta?": o gasto anotado agora e o previsto */
   era?: { novo: number; previsto: number };
   /** "essa parcela já está nas suas contas do mês?": a dívida de que se fala (dividaNoMes.ts) */
@@ -201,11 +206,19 @@ export function valorFalado(texto: string): string {
 
 const NATUREZA_DO_GANHO = /^(?:pensao|aluguel|mesada|comissao|bico|freela|aposentadoria|beneficio|bolsa|vale|renda extra|ajuda|diarias?|aulas?|faxina|salario)$/;
 /** A resposta que completa a frase que ficou esperando ("são 3.000 no total", "o total é 3 mil", "dia 5"). */
-export function fraseCompletada(texto: string, e: Esperando | undefined, conversa: { at: string }[], agora: Date): string | null {
+export function fraseCompletada(texto: string, e: Esperando | undefined, conversa: { at: string }[], agora: Date, hoje = diaLocal(agora.toISOString())): string | null {
   if (!e?.frase) return null;
   const em = Date.parse(e.em);
   if (agora.getTime() - em > VALE_POR.entrada || conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = valorFalado(texto);
+  // "me lembra de pagar o condomínio" → "Para quando?" → "dia 10", "amanhã às 9h", "sexta"
+  if (e.frase.includes("{quando}")) {
+    const m = f.replace(/[.!]+$/, "").match(/^(?:(?:pode ser|e|eh|no|na|pra|para|la pelo|so)[ ,]+)*(?:(?:o )?(?:dia )?(\d{1,2})|(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|hoje|amanha|depois de amanha|(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?))((?:,? (?:de (?:manha|tarde|noite)|(?:as|a) \d{1,2}(?:[:h]\d{0,2})?(?: horas?)?))?)$/), dia = Number(m?.[1] ?? 1);
+    if (!m || dia < 1 || dia > 31) return null;
+    // só o número é o próximo dia com ele
+    const mes = monthKeyOf(hoje), quando = m[1] ? `${m[1]}/${Number((dia >= Number(hoje.slice(8, 10)) ? mes : addMonths(mes, 1)).slice(5))}` : m[2];
+    return (m[3] ? e.frase.replace(/\{quando\}.*$/, "{quando}") : e.frase).replace("{quando}", quando + m[3]);
+  }
   if (e.frase.includes("{nome}")) {
     // "de onde veio: Salário ou outro dinheiro?": "o primeiro", "2"
     const qual = e.opcoes ? f.match(/^(?:(?:e|eh|foi) )?(?:[oa] )?(?:(1|um|primeir[oa])|(2|segund[oa])|(3|terceir[oa]))$/) : null;
@@ -241,6 +254,11 @@ export function precoDaCompra(texto: string, e: Esperando | undefined, conversa:
 }
 /** Quanto tempo a resposta curta ainda é daquela pergunta. */
 const VALE_POR = { entrada: 20 * 3600_000, gasto: 2 * 3600_000 };
+/** A pergunta ainda está no ar: faz pouco tempo, e nada foi dito depois dela. */
+function valeAinda(e: Esperando, conversa: { at: string }[], agora: Date): boolean {
+  const em = Date.parse(e.em);
+  return agora.getTime() - em <= (e.entrada || e.sim || e.um || e.comprou || e.qualDia ? VALE_POR.entrada : VALE_POR.gasto) && !conversa.some((m) => Date.parse(m.at) > em + 15_000);
+}
 
 /** O pedido que o "sim" confirma, lido como se a pessoa tivesse escrito. */
 function feito(pedido: string, hoje: string, d: Partial<Doc>): Intent[] {
@@ -344,8 +362,17 @@ function respostaDaCompra(texto: string, e: Esperando, d: Partial<Doc>, hoje: st
     if (/^(?:nao|n|(?:nao,? )?(?:e|era|foi|sao|foram) (?:outr[oa]s?(?: \w+)?|dois gastos|duas compras)|nao era(?: (?:ele|ela|esse|essa))?|outr[oa])$/.test(f)) return { reply: "Certo, são dois gastos. O previsto continua." };
     return null;
   }
-  const b = e.comprou ? (d.bills ?? []).find((x) => x.id === e.comprou && aindaVem(x)) : null;
+  const id = e.comprou ?? (e.qualDia?.kind === "gasto" || e.qualDia?.kind === "pagar" ? e.qualDia.daCompra : undefined);
+  const b = id ? (d.bills ?? []).find((x) => x.id === id && aindaVem(x)) : null;
   if (!b || f.length > 60) return null;
+  const quando = e.qualDia ? diaQueFoi(f, diaDoGasto(b), hoje) : null;
+  if (quando) return { intents: [{ ...e.qualDia, data: quando, diaDito: true } as Intent] };
+  const baixa = (valor: number | null) => ({ kind: "pagar" as const, descricao: b.conta, valor, data: hoje, daCompra: b.id });
+  if (e.quanto) {
+    const nome = fold(b.conta).trim();
+    if (/^(?:nao,? )?(?:(?:e|era|foi|sao|foram) )?(?:de |d[ao]s? )?outr[oa]s?(?: gastos?| coisas?| compras?)?$/.test(f)) return { reply: `Certo, ${comArtigo(b.conta)} continua reservado. Com o que foram os ${money(e.quanto)}? Mande o nome e o valor, por exemplo: *padaria ${emReais(e.quanto)}*.` };
+    if (/^(?:(?:e|era|foi|sao|foram|sim|isso),? )*(?:(?:o preco )?d(?:ele|ela|eles|elas))$/.test(f) || f.replace(/^(?:(?:e|era|foi|sao|foram|sim|isso),? )*(?:o preco )?d(?:o|a|os|as|e) /, "") === nome) return { intents: [baixa(e.quanto)] };
+  }
   if (/^(?:nao,? )?(?:ainda nao\b.{0,20}|nao(?: \w+)? ainda|(?:eu )?(?:ainda )?vou (?:comprar|gastar|la)\b.{0,30}|(?:so )?(?:amanha|depois|mais tarde|semana que vem|mes que vem))$/.test(f)) return { reply: "Certo, continua reservado. Quando comprar, é só me contar." };
   // (o botão "Não" manda o apagar: aqui ele vai com o valor e o dia, para não confundir com outro gasto do mesmo nome)
   if (f === fold(`apaga o gasto ${b.conta}`) || /^(?:nao|n)(?:,? (?:comprei|gastei|comprou|foi|fui|rolou|deu|quis|aconteceu|vou mais|mais|precisou|precisei))*(?: (?:ele|ela|nada|nao|comprar|gastar|comprad[oa]))*$|^(?:desisti|deixei pra la|deixa pra la)(?: d\w+(?: \w+)?)?$/.test(f)) {
@@ -354,7 +381,45 @@ function respostaDaCompra(texto: string, e: Esperando, d: Partial<Doc>, hoje: st
   }
   const r = lerRespostaDoDia(f.replace(/\b(?:comprei|comprou|gastei|custou|saiu|ficou|comprad[oa]s?)\b/g, "paguei").replace(/\b(?:por|so)(?= (?:r\$ ?)?\d)/g, ""), [b.conta], hoje), forma = f.match(/\b(?:no|em|por|pelo) (pix|dinheiro|debito)\b/)?.[1] as "pix" | "dinheiro" | "debito" | undefined;
   if (!r || r.metade || r.parte || r.so) return null;
-  return { intents: [{ kind: "pagar", descricao: b.conta, valor: r.valor, data: r.data ?? hoje, ...(forma ? { forma } : {}) }] };
+  // só o número, longe do valor dela: pode ser o preço ou outra coisa que saiu
+  const soNumero = r.valor != null && !(r.sim || r.paguei || r.caiu || r.tudo || r.nomes.length);
+  if ((soNumero && !(r.valor! >= b.valor * 0.7 && r.valor! <= b.valor * 1.2)) || (e.quanto && r.sim && r.valor == null)) {
+    const quanto = r.valor ?? e.quanto!, com = comArtigo(b.conta), dela = `${/^[oa]s? /.test(com) ? "d" : "de "}${com}`;
+    return { reply: `Esses ${money(quanto)} são ${dela} ou de outro gasto?`, espera: { nome: b.conta, entrada: false, comprou: b.id, quanto }, botoes: [{ titulo: comMaiuscula(dela).slice(0, 20), texto: dela }, { titulo: "Outro gasto", texto: "outro gasto" }] };
+  }
+  return { intents: [{ ...baixa(r.valor), data: r.data ?? hoje, ...(forma ? { forma } : {}), ...(HOJE_DITO.test(f) ? { diaDito: true as const } : {}) }] };
+}
+const HOJE_DITO = /\b(?:hoje|hj|agora|agorinha|acabei de)\b/;
+/** "dia 25", "25", "foi hoje", "ontem": o dia que ela tinha dito, ou o mais perto para trás. */
+function diaQueFoi(f: string, previsto: string, hoje: string): string | null {
+  const m = f.match(/^(?:(?:foi|comprei|gastei|paguei|no|na|em|sim|isso),? )*(?:(hoje|hj|agora)|(ontem)|(anteontem)|(?:dia )?(\d{1,2})(?:\/\d{1,2})?)(?: (?:mesmo|cedo|de manha|de tarde|a tarde|de noite|a noite))?$/);
+  if (!m) return null;
+  if (m[1]) return hoje;
+  if (m[2] || m[3]) return addDays(hoje, m[2] ? -1 : -2);
+  if (Number(previsto.slice(8)) === Number(m[4])) return previsto;
+  for (let k = 0; k <= 45; k++) if (Number(addDays(hoje, -k).slice(8)) === Number(m[4])) return addDays(hoje, -k);
+  return null;
+}
+/**
+ * O "Sim" e o "Não" da pergunta da compra, tocados depois de outra conversa ou no dia seguinte: valem para a compra que foi
+ * perguntada, e não para a primeira com aquele nome. Null: não é um desses botões.
+ */
+export function botaoDaCompra(texto: string, d: Pick<Doc, "conversa" | "bills" | "sent">, hoje: string): Intent[] | null {
+  const f = fold(texto).trim();
+  if (!d.conversa.slice(-12).some((m) => m.de === "banqueiro" && m.cartoes?.botoes?.some((x) => fold(x.texto).trim() === f))) return null;
+  const perguntadas = d.sent.map((k) => Number(k.match(/^comprou:(\d+):/)?.[1] ?? 0)).filter(Boolean).reverse();
+  const id = perguntadas.find((n) => d.bills.some((b) => b.id === n && aindaVem(b) && [`paguei ${b.conta}`, `apaga o gasto ${b.conta}`].some((x) => fold(x).trim() === f)));
+  const r = id ? respostaDaCompra(texto, { nome: "", entrada: false, em: "", comprou: id }, d, hoje) : null;
+  return r && "intents" in r ? r.intents : null;
+}
+/** O que quem lê entendeu como "paguei" ou "gastei", com o que a frase dela diz a mais: qual é a compra perguntada, e se foi hoje. */
+export function comACompra(intents: Intent[], texto: string, d: Pick<Doc, "bills" | "esperando" | "conversa">, hoje: string, agora: Date): Intent[] {
+  const e = d.esperando, b = e?.comprou && valeAinda(e, d.conversa, agora) ? d.bills.find((x) => x.id === e.comprou && aindaVem(x)) : null;
+  const foiHoje = HOJE_DITO.test(fold(texto).replace(/\b(?:quanto|posso|da (?:pra|para)|sobr\w+)\b[^.!?]*/g, " "));
+  if (!b && !foiHoje) return intents;
+  return intents.map((i) => (i.kind !== "pagar" && i.kind !== "gasto" ? i : {
+    ...i, ...(foiHoje && i.data === hoje ? { diaDito: true as const } : {}), ...(b && i.kind === "pagar" && i.daCompra == null && fold(i.descricao).trim() === fold(b.conta).trim() ? { daCompra: b.id } : {}),
+  }));
 }
 /**
  * "paguei água, luz e escola da ana", o texto do botão "Já paguei todas" (e a mesma lista escrita): se a frase é só nomes de
@@ -376,6 +441,13 @@ export function contasPagasEmLista(texto: string, d: Pick<Doc, "recurring" | "bi
   return achou.length > 1 || / e /.test(achou[0]) ? achou.map((descricao) => ({ kind: "pagar", descricao, valor: null, data: hoje })) : null;
 }
 
+/** "já, e gastei 20 no mercado": o que a resposta faz, e o que veio junto. Null: não é uma resposta com mais alguma coisa. */
+function comOResto(texto: string, hoje: string, responde: (t: string) => RespostaEsperada | null): [Intent[], Intent[]] | null {
+  const m = texto.match(/^\s*([^,;.\n]{1,40}?)(?:\s*[,;.\n]\s*(?:(?:e|mas)\s+)?|\s+e\s+)(\S.{3,})$/i);
+  const ja = m ? responde(m[1]) : null, mais = ja && "intents" in ja ? parseMessage(m![2], hoje) : [];
+  return ja && "intents" in ja && mais.length && mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor) ? [ja.intents, mais] : null;
+}
+
 /** O que fazer com a resposta: os pedidos, ou uma frase (que pode deixar outra pergunta no ar). */
 export type RespostaEsperada = { intents: Intent[] } | { reply: string; espera?: Omit<Esperando, "em">; botoes?: { titulo: string; texto: string }[] };
 
@@ -386,18 +458,22 @@ export type RespostaEsperada = { intents: Intent[] } | { reply: string; espera?:
 export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Partial<Doc>, hoje: string, agora: Date): RespostaEsperada | null {
   const e = d.esperando;
   if (!e) return null;
-  const em = Date.parse(e.em);
-  if (agora.getTime() - em > (e.entrada || e.sim || e.um || e.comprou ? VALE_POR.entrada : VALE_POR.gasto)) return null;
-  if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
+  if (!valeAinda(e, d.conversa, agora)) return null;
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   if (e.compra || (e.frase && !e.sim) || e.divida) return null;
-  if (e.comprou || e.era) return respostaDaCompra(texto, e, d, hoje);
+  if (e.comprou || e.era || e.qualDia) {
+    const so = respostaDaCompra(texto, e, d, hoje);
+    if (so) return so;
+    // "sim, e gastei 20 no mercado": os dois. "sim, gastei 230 no tênis" é a mesma compra, com o valor certo
+    const [ela, resto] = comOResto(texto, hoje, (t) => respostaDaCompra(t, e, d, hoje)) ?? [], nome = (i: Intent) => fold(i.kind === "gasto" || i.kind === "pagar" ? i.descricao : "").trim();
+    const mesma = ela && resto!.find((i) => ela[0].kind === "pagar" && nome(i) === nome(ela[0]));
+    return ela ? { intents: [...ela.map((i) => (mesma && i.kind === "pagar" ? { ...i, valor: (mesma as { valor: number }).valor, ...(mesma.kind === "gasto" && (mesma.forma === "pix" || mesma.forma === "debito" || mesma.forma === "dinheiro") ? { forma: mesma.forma } : {}) } : i)), ...resto!.filter((i) => i !== mesma)] } : null;
+  }
   const doDia = respostaDoDia(texto, e, d, hoje);
   if (doDia) return doDia;
   // "já, e gastei 20 no mercado": a resposta e o que veio junto (o mercado entrava, e o "já" se perdia)
-  const junto = texto.match(/^\s*([^,;.\n]{1,40}?)(?:\s*[,;.\n]\s*(?:(?:e|mas)\s+)?|\s+e\s+)(\S.{3,})$/i);
-  const ja = junto ? respostaDoDia(junto[1], e, d, hoje) : null, mais = ja && "intents" in ja ? parseMessage(junto![2], hoje) : [];
-  if (ja && "intents" in ja && mais.length && mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor)) return { intents: [...ja.intents, ...mais] };
+  const junto = comOResto(texto, hoje, (t) => respostaDoDia(t, e, d, hoje));
+  if (junto) return { intents: junto.flat() };
   if (e.um && !e.sim) return null;
   // "Esse é o salário de janeiro, que caiu antes?": "é", "é o de janeiro", "do trabalho"; "não" é outro dinheiro
   if (e.nao && /^(?:nao|n)(?:,? (?:(?:nao )?(?:e|eh|foi|era)(?: (?:ele|esse|o salario|(?:de )?outr[oa](?: dinheiro| coisa| lugar)?))?|outr[oa](?: dinheiro| coisa)?))?$/.test(f)) return { intents: feito(e.nao, hoje, d) };

@@ -11,6 +11,8 @@ import { getComputed } from "./repo";
 import { ADMIN, mutate, nextId, readDoc, readDocDe, trimTail, usuarioAtual } from "./store";
 import { fold } from "./text";
 import { nomeSemApontar } from "./coordenadorPedido";
+import { diaLongo } from "./possoComprar";
+import { prazoNaFrase, semPrazo } from "./prazoDoDesconto";
 import type { RespostaCoordenador } from "./coordenadorConversa";
 
 const DUAS_HORAS = 2 * 3_600_000;
@@ -79,7 +81,7 @@ function lerMeta(texto: string, hoje: string): { nome: string; alvo: number; pra
  * Responde à pergunta do consultor, ou à resposta do que faltava. null: a mensagem é outra coisa (segue o caminho
  * normal; a pergunta que esperava resposta é esquecida).
  */
-export async function responderConsultor(texto: string, hoje: string): Promise<RespostaConsultor | null> {
+export async function responderConsultor(texto: string, hoje: string, /** a mensagem dela, se `texto` é a frase que quem leu escolheu */ mensagem = texto): Promise<RespostaConsultor | null> {
   const doc = await readDoc();
   const meta = lerMeta(texto, hoje);
   if (meta) {
@@ -109,7 +111,7 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
   // "tem 5% à vista", logo depois do conselho: é o desconto da compra de que se falava
   if (!pergunta && !pend && u && !u.mensal && !u.oferta && Date.now() - Date.parse(u.em) < DUAS_HORAS && /%|\bpor ?cento\b|\bdesconto\b/.test(fold(texto)))
     pergunta = completarPergunta({ preco: u.preco, descricao: u.descricao, vezes: u.vezes ?? 12, parcela: null, vista: null, descontoPct: null }, "desconto", texto);
-  if (!pergunta && ehPerguntaConsultor(texto)) pergunta = lerPerguntaConsultor(texto);
+  if (!pergunta && ehPerguntaConsultor(texto)) pergunta = lerPerguntaConsultor(semPrazo(texto));
   // "parcelo ou à vista?", logo depois de "posso comprar um casaco de 300?": é o mesmo casaco, e o preço já foi dito
   if (pergunta && !(pergunta.preco > 0) && u && !u.mensal && Date.now() - Date.parse(u.em) < DUAS_HORAS && (!pergunta.descricao || fold(pergunta.descricao) === fold(u.descricao)))
     pergunta = { ...pergunta, preco: u.preco, descricao: u.descricao, vezes: pergunta.vezes ?? u.vezes ?? u.ate ?? null };
@@ -120,6 +122,10 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
     return null;
   }
   pergunta.descricao = nomeSemApontar(pergunta.descricao);
+  // "à vista com 3% até 10 de dezembro", dito no dia 14: o desconto já acabou, e a conta é sem ele
+  const prazo = prazoNaFrase(mensagem, hoje) ?? pergunta.prazo ?? null, acabou = prazo != null && prazo < hoje && (pergunta.vista != null || pergunta.descontoPct != null) ? `O desconto acabou em ${diaLongo(prazo)}. Sem ele, são ${money(pergunta.preco)}.` : "";
+  if (acabou) pergunta = { ...pergunta, vista: null, descontoPct: null, semDesconto: true };
+  else if (prazo) pergunta.prazo = prazo;
   const { ds, c } = await getComputed(hoje);
   const admin = (await usuarioAtual()) === ADMIN;
   const taxas = (admin ? doc : await readDocDe(ADMIN)).taxas ?? null;
@@ -151,14 +157,16 @@ export async function responderConsultor(texto: string, hoje: string): Promise<R
     const oferta = n && pergunta.parcela && n * pergunta.parcela > vista + 0.5 ? { n, parcela: pergunta.parcela } : null;
     const coord = await responderCoordenador(texto, hoje, {
       tipo: "comprar", preco: vista, descricao: pergunta.descricao, vezes: null, doDesconto: true,
+      ...(prazo && !acabou ? { prazo } : {}),
       ...(oferta ? { oferta } : { ...(n ? { ate: n } : {}), ...(pergunta.preco > vista + 0.5 ? { cheio: pergunta.preco } : {}) }),
     });
     if (coord) {
       if (pend) await mutate((d) => void delete d.consultaPendente).catch(() => null);
+      if (acabou) return { reply: `${acabou}\n\n${coord.reply}`, cartoes: coord.cartoes, coord: { ...coord, legenda: acabou } };
       return { reply: coord.reply, cartoes: coord.cartoes, coord };
     }
   }
-  const reply = `${k.linhas.join("\n")}\n_${k.aviso}_`;
+  const reply = `${acabou ? `${acabou}\n\n` : ""}${k.linhas.join("\n")}\n_${k.aviso}_`;
   // "não comprei", "comprei no pix", "e em 6x?" depois do conselho são desta compra
   const perguntada = { em: new Date().toISOString(), preco: pergunta.preco, descricao: pergunta.descricao, vezes: null, ...(k.vista && k.vista < pergunta.preco - 0.004 ? { vista: k.vista } : {}) };
   await mutate((d) => { delete d.consultaPendente; if (perguntada.preco > 0) d.ultimaCompra = perguntada; }).catch(() => null);

@@ -1,7 +1,7 @@
 // Conferir com o saldo do banco: compara o que você informa com o que o app espera
 // desde a última conferência (o que entrou − o que saiu − o que foi guardado). A diferença acumula até ser
 // explicada: anotar depois o gasto que faltava zera a diferença na conferência seguinte.
-import { AJUSTE_LIVRE, type Computed, type Income } from "./finance";
+import { AJUSTE_LIVRE, guardadoNoMes, type Computed, type Income } from "./finance";
 import { r2 } from "./money";
 import { addMonths, monthName, TIMEZONE } from "./dates";
 import { diaDoGasto } from "./diaDoGasto";
@@ -44,7 +44,7 @@ export function totaisDoApp(c: Computed, versao: number = VERSAO_TOTAIS): { rece
   return {
     recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m) - ajusteRecebido(m), 0)),
     pago: r2(ms.reduce((a, m) => a + m.pago - ajustePago(m), 0)),
-    guardado: r2(ms.reduce((a, m) => a + (m.guardado ?? 0), 0)),
+    guardado: r2(ms.reduce((a, m) => a + guardadoNoMes(m), 0)),
   };
 }
 

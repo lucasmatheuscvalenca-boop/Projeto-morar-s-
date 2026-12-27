@@ -24,7 +24,7 @@ const PEGAR_DE_ALGUEM = new RegExp(String.raw`\b(?:pegar|pego|pedir|peco) (?:uns
  */
 export function querEmprestimo(texto: string): { valor: number | null; de: "banco" | "cheque" | "fgts" | "alguem"; vezes?: number; parcela?: number } | null {
   const f = limpo(texto);
-  if (f.length > 200 || /\b(?:emprestei|emprestar (?:pra|para|pro|ao)|empresto|(?:me )?(?:pediu|pediram|devolveu|deve)|devo (?:uns |mais de |quase )?(?:r\$ ?)?\d|devendo|ja (?:tenho|peguei)|paguei|quitei|parcela do|pagar o|quitar|(?:adiantar|antecipar) (?:\d{1,2} |a |as |o |os |uma |duas |tres |umas |algumas )?(?:parcelas?|prestac\w+))\b|\b(?:da|na|minha) (?:reserva|poupanca|caixinha)\b|\b(?:do|no|meu) (?:guardado|cofrinho)\b/.test(f)) return null;
+  if (f.length > 200 || /\b(?:emprestei|emprestar (?:pra|para|pro|ao)|empresto|(?:me )?(?:pediu|pediram|devolveu|deve)|devo (?:uns |mais de |quase )?(?:r\$ ?)?\d+|devendo|ja (?:tenho|peguei)|paguei|quitei|parcela do|pag(?:ar|asse|ando) .{1,20} a mais|pagar o|quitar|(?:adiantar|antecipar) (?:\d{1,2} |a |as |o |os |uma |duas |tres |umas |algumas )?(?:parcelas?|prestac\w+))\b|\b(?:da|na|minha) (?:reserva|poupanca|caixinha)\b|\b(?:do|no|meu) (?:guardado|cofrinho)\b/.test(f)) return null;
   const alguem = f.match(PEGAR_DE_ALGUEM), banco = EMPRESTIMO.test(f) || /\bemprestad[oa]s?\b/.test(f);
   if (!alguem && !banco) return null;
   const pergunta = /\?/.test(texto) || /\b(?:posso|consigo|da pra|da para|vale a pena|compensa|devo|deveria|sera que|e bom|e boa|cabe|quero|queria|to pensando|estou pensando|pensei em|penso em|preciso|vou)\b/.test(f);

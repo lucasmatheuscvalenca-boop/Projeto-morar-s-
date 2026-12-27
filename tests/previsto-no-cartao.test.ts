@@ -146,7 +146,7 @@ describe("o previsto no cartão", () => {
     await manda("gastei 90 no mercado", "2026-12-19");
     assert.deepEqual((await doc()).bills.map((b: D) => [b.valor, b.noCartao]), [[200, true], [90, false]]);
   });
-  test("contado no dia seguinte, sem dizer o dia: vale o previsto, e ele não pula de fatura", async () => {
+  test("contado no dia seguinte, sem dizer o dia: não pula de fatura sozinho (o app pergunta, revisor7c.test.ts)", async () => {
     await conta();
     await manda("dia 25 vou gastar 200 no cartão com o tênis");
     await manda("paguei tênis", "2026-12-26");

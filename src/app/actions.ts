@@ -33,9 +33,10 @@ import {
   saveSettings, undoLast,
 } from "@/lib/repo";
 import { encrypt } from "@/lib/secrets";
-import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type UndoOp } from "@/lib/store";
+import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, listarUsuarios, mutate, mutateDe, nextId, readDoc, readDocDe, souAdmin, usuarioAtual, versaoDoAdmin, type Doc, type UndoOp } from "@/lib/store";
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, definirSenhaDoAdmin, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN, SENHA_MIN_ADMIN, senhaDoAdminConfere } from "@/lib/usuarios";
 import { aplicarJeito, estadoDoJeito, temJeito } from "@/lib/meuJeito";
+import { mesmaRegra, refazSeparado } from "@/lib/donoConversa";
 import { aplicarSeparacao } from "@/lib/separar";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
@@ -341,6 +342,9 @@ export async function enviarFilaAction(item: { id: string; texto: string }) {
 
 // ───────── gastos e contas avulsas ─────────
 
+/** O que entra pela tela segue a mesma regra da conversa: a comissão que é para a viagem sai do livre, e o hotel sai dela. */
+const comARegra = (d: Doc, undo: UndoOp[]): UndoOp[] => { mesmaRegra(d, todayISO(), undo); return undo; };
+
 export async function addBillAction(f: FormData) {
   const valor = parseValorCampo(f.get("valor"));
   const conta = str(f, "conta");
@@ -348,10 +352,10 @@ export async function addBillAction(f: FormData) {
   const data = str(f, "data");
   const month = isMonthKey(str(f, "month")) ? str(f, "month") : /^\d{4}-\d{2}-\d{2}$/.test(data) ? monthKeyOf(data) : monthKeyOf(todayISO());
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data) ? parseISO(data).d : int(f, "dia");
-  await act("app", `Lançado: ${conta}`, (d) =>
+  await act("app", `Lançado: ${conta}`, (d) => comARegra(d,
     ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f, d.categoriasProprias), parcelas: int(f, "parcelas"),
       // com mais de um cartão: o escolhido (o principal fica sem id)
-      ...(f.get("noCartao") === "on" && str(f, "cartaoId") && str(f, "cartaoId") !== "principal" && (d.settings.cartoes ?? []).some((c) => c.id === str(f, "cartaoId")) ? { cartaoId: str(f, "cartaoId") } : {}) }),
+      ...(f.get("noCartao") === "on" && str(f, "cartaoId") && str(f, "cartaoId") !== "principal" && (d.settings.cartoes ?? []).some((c) => c.id === str(f, "cartaoId")) ? { cartaoId: str(f, "cartaoId") } : {}) })),
   );
   await avisarLimitesDaTela(month).catch(() => {});
   done();
@@ -364,9 +368,11 @@ export async function saveBillAction(f: FormData) {
   if (!id || valor == null) return;
   const { mudarCompra } = await import("@/lib/compraNaFatura");
   // compra dentro de uma fatura que a pessoa informou: o total dela fica (a diferença vai para "Outras compras no cartão")
-  await act("app", `Conta editada: ${str(f, "conta")}`, (d) =>
-    mudarCompra(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f, d.categoriasProprias), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}), ...formaDoForm(f) }).undo,
-  );
+  await act("app", `Conta editada: ${str(f, "conta")}`, (d) => {
+    const { undo } = mudarCompra(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f, d.categoriasProprias), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}), ...formaDoForm(f) });
+    refazSeparado(d, todayISO(), id, undo);
+    return undo;
+  });
   const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
   if (mes) await avisarLimitesDaTela(mes).catch(() => {});
   done();
@@ -375,7 +381,8 @@ export async function saveBillAction(f: FormData) {
 export async function toggleBillAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  await act("app", str(f, "pago") === "1" ? "Conta marcada como paga" : "Conta desmarcada", (d) => ops.updateBill(d, id, { pago: str(f, "pago") === "1" }));
+  const { marcarPaga } = await import("@/lib/compraNaFatura");
+  await act("app", str(f, "pago") === "1" ? "Conta marcada como paga" : "Conta desmarcada", (d) => marcarPaga(d, id, str(f, "pago") === "1"));
   done();
 }
 
@@ -512,12 +519,12 @@ export async function saveIncomeAction(f: FormData) {
       // o fixo que muda aqui muda também nos próximos meses que já estavam montados
       if (copia && depois) undo.push(...ops.fixoAdiante(d, copia, depois));
       if (isMonthKey(caiEm)) undo.push(...ops.moverGanho(d, id, caiEm));
-      return undo;
+      return comARegra(d, undo);
     });
   } else if (isMonthKey(month)) {
     await act("app", `Ganho: ${fields.descricao}`, (d) => {
       const undo = ops.addIncome(d, { month, ...fields });
-      return [...undo, ...ops.fixoAdiante(d, null, d.incomes[d.incomes.length - 1])];
+      return comARegra(d, [...undo, ...ops.fixoAdiante(d, null, d.incomes[d.incomes.length - 1])]);
     });
   }
   done();
@@ -580,7 +587,7 @@ export async function receiveIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
   // (negativo: a Agenda mostrou um mês que ainda não abriu)
-  await act("app", "Ganho recebido", (d) => (id < 0 ? ops.receberAdiante(d, str(f, "mes"), str(f, "nome"), todayISO()) : ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null })));
+  await act("app", "Ganho recebido", (d) => comARegra(d, id < 0 ? ops.receberAdiante(d, str(f, "mes"), str(f, "nome"), todayISO()) : ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null })));
   done();
 }
 

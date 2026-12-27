@@ -2,6 +2,7 @@
 // A conta vem pela referência do aviso: "rec:<id>:<mês>" (conta fixa), "bill:<id>" (avulsa) ou "fatura:<mês>[:<cartão>]".
 import { addDays, todayISO } from "./dates";
 import { aindaVem } from "./finance";
+import { marcarPaga } from "./compraNaFatura";
 import { act, ops } from "./repo";
 import { mutate, readDoc, comEnviado } from "./store";
 
@@ -25,7 +26,7 @@ export async function pagarPorRef(ref: string, source: string): Promise<Pagou> {
     if (!x) return { ok: false, erro: "conta não encontrada", status: 404 };
     nome = x.conta;
     valor = x.valor;
-    await act(source, `Paga pelo aviso: ${x.conta}`, (d) => ops.updateBill(d, x.id, { pago: true }));
+    await act(source, `Paga pelo aviso: ${x.conta}`, (d) => marcarPaga(d, x.id, true));
   } else if (tipo === "fatura") {
     nome = "Fatura do cartão";
     // (a fatura de um mês ainda não montado faz o mês existir, para o pagamento entrar no saldo no dia certo)

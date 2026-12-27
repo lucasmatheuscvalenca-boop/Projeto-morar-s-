@@ -53,11 +53,16 @@ export function lerRespostaDaParcela(texto: string, d: Pick<Doc, "dividas" | "es
   }
   return respostaEscrita(f, d, agora);
 }
+/** A pergunta foi a última coisa que o app disse? Um assunto novo no meio encerra a pergunta: o "sim" de depois já não é dela. */
+export const perguntouAgora = (d: Pick<Doc, "conversa">, pergunta: RegExp): RegExpMatchArray | null => d.conversa.filter((m) => m.de === "banqueiro").at(-1)?.texto.match(pergunta) ?? null;
+/** As três perguntas da parcela, do jeito que saem na conversa. */
+const PERGUNTAS = { tem: /já está nas suas contas do mês\?/, qual: /Qual destas é a parcela\?/, adianta: /já está paga\. Essa é a de / };
+export const parcelaPerguntadaAgora = (d: Pick<Doc, "conversa" | "esperando">): boolean => perguntouAgora(d, PERGUNTAS[d.esperando?.adianta ? "adianta" : d.esperando?.qual ? "qual" : "tem"]) != null;
 /** A resposta escrita, se a pergunta foi a última coisa dita. */
 function respostaEscrita(f: string, d: Pick<Doc, "dividas" | "esperando" | "conversa" | "recurring">, agora: Date): RespostaDaParcela | null {
   const dividas = d.dividas ?? [];
   const e = d.esperando, em = Date.parse(e?.em ?? ""), divida = e?.divida ? dividas.find((x) => x.id === e.divida) : null;
-  if (!divida || agora.getTime() - em > 20 * 3600_000 || d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
+  if (!divida || agora.getTime() - em > 20 * 3600_000 || !parcelaPerguntadaAgora(d)) return null;
   if (e!.adianta) {
     const mes = monthName(e!.adianta.mes).split(" ")[0], soMes = f.match(new RegExp(`^(?:(?:sim|isso|e|eh|essa|ja|foi)[ ,]+)*(?:a )?(?:(?:parcela )?(?:de|do mes de) )?(${MESES})$`))?.[1];
     if (dizSim(f) || (soMes && soMes === fold(mes))) return { divida, adianta: e!.adianta };
@@ -83,9 +88,11 @@ export function porNasContas(d: Doc, x: Divida, dia: number | null, hoje: string
   // o nome de um cartão seria lido como a fatura dele, e outra conta com o mesmo nome ficaria no lugar desta
   const semCartao = ehContaDaFatura(x.nome, listaCartoes(d.settings)) ? x.nome.replace(/(?:fatura|cart[aã]o)(?: de cr[eé]dito)?(?: d[aoe]s?)?/gi, " ").replace(/\s+/g, " ").trim() || "dívida" : x.nome;
   const outra = semCartao !== x.nome || d.recurring.some((r) => !acabou(r, mes) && fold(r.conta) === fold(x.nome));
+  // a lista é nova: a de antes está guardada no Desfazer
+  const era: UndoOp = { op: "setDividas", value: d.dividas!, pagas: d.dividasPagas ?? [] };
   const { id, undo } = ops.addRecurring(d, { conta: outra ? `Parcela: ${semCartao}` : x.nome, valor: parcela, inicio: `${jaFoi ? addMonths(mes, 1) : mes}-01`, parcelas: vezes, tipo: vezes ? "Parcela" : "Fixa", dia, categoria: null });
-  alvo.conta = id;
-  return undo;
+  d.dividas = d.dividas!.map((y) => (y.id === alvo.id ? { ...y, conta: id } : y));
+  return [era, ...undo];
 }
 
 /**

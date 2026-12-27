@@ -2,8 +2,8 @@
 // O valor informado é o da fatura do banco: se uma compra dentro dela estava errada (repetida, valor trocado, nem
 // existiu), a fatura de verdade continua a mesma. Antes, apagar a compra baixava a fatura e mudava o livre daquele
 // mês, mesmo com o valor dito pela pessoa. Agora a diferença passa para "Outras compras no cartão" e o livre fica.
-import { addDays, addMonths, monthKeyOf, parseISO } from "./dates";
-import { aindaVem, cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, faturasInformadas, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
+import { addDays, addMonths, diaLocal, monthKeyOf, parseISO } from "./dates";
+import { aindaVem, cartaoDaCompra, chaveFaturaPaga, dataDaCompra, faturasDoCartao, faturasInformadas, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
 import { r2 } from "./money";
 import { ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
@@ -23,12 +23,41 @@ function diaNaFatura(mes: string, cart: CartaoCfg): string | null {
 }
 
 /**
+ * O que ela ia comprar no cartão virou compra. Se o dia dela já tinha passado quando a pessoa informou o total da fatura, ela
+ * está dentro do total: sai de "Outras compras". Se é daquele dia em diante, o banco ainda não sabia dela, e ela soma.
+ */
+function virouCompra(d: Doc, b: Bill): UndoOp[] {
+  const cartoes = listaCartoes(d.settings), undo: UndoOp[] = [];
+  for (const f of faturasInformadas(b, d.bills, cartoes, d.faturasInformadas)) {
+    if (dataDaCompra(b) >= (d.faturasInformadas?.[f.chave]?.dia ?? diaLocal(f.em))) {
+      b.createdAt = new Date().toISOString(); // (o desfazer volta a compra inteira)
+      return undo;
+    }
+    const cart = cartoes.find((c) => c.id === cartaoDaCompra(b, cartoes));
+    if (!f.outras || !cart) continue;
+    const resto = r2(f.outras.valor - (faturasDoCartao([b], cart).get(f.mes) ?? []).reduce((s, i) => s + i.valor, 0));
+    undo.push(...(resto > 0.004 ? ops.updateBill(d, f.outras.id, { valor: resto }) : ops.deleteBill(d, f.outras.id)));
+  }
+  return undo;
+}
+
+/** O "Paguei" da tela e do aviso: a compra prevista no cartão passa pela regra da fatura informada; o resto só muda o pago. */
+export function marcarPaga(d: Doc, id: number, pago: boolean): UndoOp[] {
+  const b = pago ? d.bills.find((x) => x.id === id) : undefined;
+  return b && aindaVem(b) ? mudarCompra(d, id, { pago }).undo : ops.updateBill(d, id, { pago });
+}
+
+/**
  * Apaga (`patch` nulo) ou muda a compra. Nas faturas que a pessoa informou, "Outras compras no cartão" fica com o que
  * falta para o total informado (o informado menos as compras anotadas até ali) e a fatura continua a do banco.
  * Devolve o desfazer (que volta tudo junto) e as faturas que ficaram.
  */
 export function mudarCompra(d: Doc, id: number, patch: Partial<Omit<Bill, "id" | "createdAt">> | null): { undo: UndoOp[]; mantidas: FaturaMantida[] } {
   const antes = d.bills.find((x) => x.id === id);
+  if (antes && patch && aindaVem(antes)) {
+    const undo = ops.updateBill(d, id, patch), b = d.bills.find((x) => x.id === id)!;
+    return { undo: [...undo, ...(aindaVem(b) ? [] : virouCompra(d, b))], mantidas: [] };
+  }
   const cartoes = listaCartoes(d.settings);
   const informadas = antes ? faturasInformadas(antes, d.bills, cartoes, d.faturasInformadas) : [];
   const copia = antes ? { ...antes } : null;

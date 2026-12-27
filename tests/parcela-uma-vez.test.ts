@@ -232,3 +232,56 @@ test("9. pagar a mais e pagar uma parte continuam valendo, e o que não é parce
   // quem não tem dívida ouve o de sempre
   await pessoa(async ({ diz }) => assert.match(await diz("paguei a parcela"), /Quanto foi\?/));
 });
+
+test("10. mudou de ideia: Não e depois Sim tira a conta que o Não criou, e Sim e depois Não solta a que o Sim ligou", async () => {
+  const SIM = "a parcela do empréstimo já está nas contas", NAO = "a parcela do empréstimo não está nas contas";
+  await pessoa(async ({ diz, ler, livre }) => {
+    const antes = await livre();
+    await diz(CONTO); await diz(NAO); assert.equal(await livre(), antes - 400);
+    assert.match(await diz(SIM), /^Certo: a parcela é a conta \*Banco Boa Vista\*, R\$ 400,00\. Tirei a que eu tinha posto/);
+    assert.equal(await livre(), antes); assert.deepEqual((await ler()).recurring.map((r: any) => r.conta), ["Banco Boa Vista"]);
+    await diz(NAO);
+    assert.equal(await livre(), antes - 400); assert.deepEqual((await ler()).recurring.map((r: any) => r.conta), ["Banco Boa Vista", "Empréstimo"]);
+    await diz("desfazer"); assert.equal(await livre(), antes); assert.equal((await ler()).dividas[0].conta, 90);
+    await diz("desfazer"); assert.equal(await livre(), antes - 400); assert.equal((await ler()).recurring.length, 2);
+  }, (d) => d.recurring.push(conta("Banco Boa Vista", 400)));
+  // com a parcela já paga na conta que o Não criou: a paga passa a ser a dela
+  await pessoa(async ({ diz, ler, livre }) => {
+    const antes = await livre();
+    await diz(CONTO); await diz(NAO); await diz("paguei o empréstimo"); await diz(SIM);
+    assert.equal(await livre(), antes); assert.deepEqual(pagas(await ler()), ["90 2026-12"]); assert.equal((await ler()).dividas[0].saldo, DEPOIS);
+  }, (d) => d.recurring.push(conta("Banco Boa Vista", 400)));
+  // sem conta parecida, e com mais de uma: a criada sai já no Sim, antes de ela dizer qual é
+  await pessoa(async ({ diz, ler, livre }) => { const antes = await livre(); await diz(CONTO); await diz(NAO); assert.match(await diz(SIM), /Só não achei/); assert.equal(await livre(), antes); assert.equal((await ler()).recurring.length, 0); });
+  await pessoa(async ({ diz, livre }) => { const antes = await livre(); await diz(CONTO); await diz(NAO); assert.match(await diz(SIM), /Qual destas é a parcela\?/); assert.equal(await livre(), antes); }, (d) => d.recurring.push(conta("Banco Boa Vista", 400), conta("Curso", 400, 91)));
+});
+
+test("11. um assunto novo no meio encerra cada pergunta da parcela: a resposta curta já não é dela", async () => {
+  const parecidas = (d: any) => d.recurring.push(conta("Banco Boa Vista", 400), conta("Curso", 400, 91));
+  const ligada = (d: any) => { d.recurring.push(conta("Banco Boa Vista", 400)); d.dividas = [divida({ conta: 90, suaConta: true })]; };
+  const duas = (d: any) => { ligada(d); d.recurring.push(conta("Financeira", 700, 91)); d.dividas.push(divida({ id: "d2", nome: "Carro", saldo: 10000, juros: 0.02, parcela: 700, conta: 91 })); };
+  for (const [pergunta, antes, resposta, ini] of [
+    ["já está nas contas?", [CONTO], "não", undefined],
+    ["já está nas contas?", [CONTO], "sim", (d: any) => d.recurring.push(conta("Banco Boa Vista", 400))],
+    ["qual destas?", [CONTO, "sim"], "1", parecidas],
+    ["qual destas?", [CONTO, "sim"], "o boa vista", parecidas],
+    ["é a de janeiro?", ["paguei o empréstimo", "paguei o empréstimo"], "sim", ligada],
+    ["qual parcela você pagou?", ["paguei a parcela"], "o carro", duas],
+  ] as [string, string[], string, ((d: any) => void) | undefined][]) for (const meio of ["uber 10", "quanto posso gastar?"]) await pessoa(async ({ diz, ler }) => {
+    for (const t of antes) await diz(t);
+    await diz(meio);
+    const foto = async () => { const d = await ler(); return JSON.stringify([d.recurring, d.dividas, pagas(d)]); }, era = await foto();
+    await diz(resposta);
+    assert.equal(await foto(), era, `${pergunta} ${resposta}, depois de "${meio}"`);
+  }, ini);
+  // a mesma frase de novo: pergunta de novo, e o valor solto não é da parcela
+  await pessoa(async ({ diz, ler }) => { await diz("paguei a parcela"); assert.match(await diz("paguei a parcela"), /^Qual parcela você pagou\?/); await diz("gasolina do carro 50"); assert.deepEqual([pagas(await ler()), (await ler()).dividas[1].saldo], [[], 10000]); }, duas);
+  // e logo em seguida, vale
+  await pessoa(async ({ diz, ler }) => { await diz("paguei a parcela"); await diz("o carro"); assert.deepEqual(pagas(await ler()), ["91 2026-12"]); }, duas);
+  // "Quanto foi?": o valor, depois de outro assunto, não baixa a dívida
+  await pessoa(async ({ diz, ler, muda }) => {
+    const umMinuto = () => muda((d) => { const antes = (s: string) => new Date(Date.parse(s) - 60_000).toISOString(); for (const m of d.conversa) m.at = antes(m.at); if (d.esperando) d.esperando.em = antes(d.esperando.em); });
+    assert.match(await diz("paguei o empréstimo"), /^Quanto foi\?/); await umMinuto(); await diz("quanto posso gastar?"); await umMinuto(); await diz("250"); assert.equal((await ler()).dividas[0].saldo, 4000);
+    await diz("paguei o empréstimo"); await diz("250"); assert.equal((await ler()).dividas[0].saldo, 3750);
+  }, (d) => { d.dividas = [divida({ parcela: undefined })]; });
+});

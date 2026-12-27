@@ -1,6 +1,7 @@
 // Alertas diários (rodam pelo cron da Vercel às 8h de Recife).
 import { livreDoMes, semGanhoNoMes } from "./diaADia";
 import { addDays, addMonths, daysInMonth, monthKeyOf, monthName, parseISO } from "./dates";
+import { guardadoNoMes } from "./finance";
 import { entrouNoMes } from "./retro";
 import { money, pct } from "./money";
 import { pushAll, type PushPayload } from "./push";
@@ -193,7 +194,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       key: `mes-fechou:${ant.key}`,
       payload: {
         title: `Como foi ${ant.label.split(" ")[0].toLowerCase()}`,
-        body: `${entrouNoMes(ant) > 0.004 ? `Entrou ${money(entrouNoMes(ant))}` : `Ganhos de ${money(ant.ganhos)}`}, gastou ${money(gastos)} fora as fixas${ant.guardado ? ` e guardou ${money(ant.guardado)}` : ""}.${top ? ` Onde mais foi: ${top.categoria} (${money(top.total)}).` : ""}`,
+        body: `${entrouNoMes(ant) > 0.004 ? `Entrou ${money(entrouNoMes(ant))}` : `Ganhos de ${money(ant.ganhos)}`}, gastou ${money(gastos)} fora as fixas${guardadoNoMes(ant) ? ` e guardou ${money(guardadoNoMes(ant))}` : ""}.${top ? ` Onde mais foi: ${top.categoria} (${money(top.total)}).` : ""}`,
         url: `/mes/${ant.key}`,
         tag: "resumo-mes",
       },

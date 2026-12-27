@@ -43,7 +43,7 @@ export default async function Privacidade() {
         <p>Alguns desses serviços ficam fora do Brasil.</p>
 
         <h2>Por quanto tempo</h2>
-        <p>Enquanto a sua conta existir. Se você cancelar e pedir, apagamos tudo. Quando a conta é apagada, fica só o registro dos pagamentos (plano, valor e datas), sem o seu nome. O Asaas guarda os dados do pagamento pelas regras dele. As cópias de segurança de cada dia ficam guardadas por até 120 dias. Quando a conta é apagada, as que ainda existirem somem sozinhas nesse mesmo prazo.</p>
+        <p>Enquanto a sua conta existir. Se você cancelar e pedir, apagamos os seus dados e tudo que você anotou. Quando a conta é apagada, fica só o registro dos pagamentos (plano, valor e datas), sem o seu nome. O Asaas guarda os dados do pagamento pelas regras dele. As cópias de segurança de cada dia ficam guardadas por até 120 dias. Quando a conta é apagada, as que ainda existirem somem sozinhas nesse mesmo prazo.</p>
 
         <h2 id="exclusao">Seus direitos e a exclusão dos dados</h2>
         <p>Você pode pedir para ver, corrigir, levar ou apagar os seus dados a qualquer momento, por mensagem no WhatsApp do Meu Banqueiro ou pelo app (em Suporte; a sua cópia você baixa em Ajustes). Respondemos em até 15 dias. No app, você também pode apagar lançamentos e começar do zero sozinho.</p>

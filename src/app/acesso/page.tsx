@@ -55,7 +55,7 @@ export default async function Acesso() {
             ) : falar ? (
               <a href={falar} className="s-btn cheio" style={{ marginTop: 24, width: "100%" }} rel="noopener noreferrer">Quero continuar</a>
             ) : null}
-            <p style={{ fontSize: 14 }}>Não quer continuar? Peça para apagar seus dados no <a href="/suporte?assunto=apagar" style={{ textDecoration: "underline" }}>Suporte</a> e apagamos tudo.</p>
+            <p style={{ fontSize: 14 }}>Não quer continuar? Peça para apagar seus dados no <a href="/suporte?assunto=apagar" style={{ textDecoration: "underline" }}>Suporte</a>.</p>
           </>
         )}
         <a href="/sair" className="s-sair">Sair</a>

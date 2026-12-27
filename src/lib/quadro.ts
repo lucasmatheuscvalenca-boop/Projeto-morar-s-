@@ -8,13 +8,13 @@ import { contaDoLimite, datasDaFatura, resumoDoCartao } from "./cartaoResumo";
 import { mesesDoPlano } from "./consultorDados";
 import { addDays, addMonths, diaLocal, hourIn, monthKeyOf, monthName, weekday } from "./dates";
 import { diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
-import { separados } from "./dinheiroComDono";
+import { guardadosPorFora, separados } from "./dinheiroComDono";
 import { abertos, emAberto } from "./emprestimos";
 import { listaCartoes, type Computed, type Dataset } from "./finance";
 import { focoEmFrase } from "./focoNumeros";
 import { linhaDaFonte } from "./fontes";
 import { estadoDoJeito, linhasDoJeito, NOME_DO_FOCO } from "./meuJeito";
-import { money, r2 } from "./money";
+import { money, pct, r2 } from "./money";
 import { prometeOQueNaoFaz } from "./naoFaz";
 import { numerosDaPergunta } from "./parser";
 import { pesaNoMes } from "./perguntas";
@@ -42,8 +42,9 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
     const separado = r2(cur.restantePrevisto - livre);
     if (separado > 0.004) l.push(`Separado para guardar neste mês: ${money(separado)}${(cur.guardado ?? 0) > 0.004 ? ` (já guardou ${money(cur.guardado ?? 0)})` : " (ainda não guardou)"}, já descontado do livre. ${cur.restantePrevisto > -0.005 ? `Se não guardar nada, pagas todas as contas sobram ${money(Math.max(0, cur.restantePrevisto))}.` : `Mesmo sem guardar nada, faltam ${money(-cur.restantePrevisto)} para pagar todas as contas.`}`);
     if (aperto && aperto.porDia < Math.max(0, livre) / Math.max(1, dias) - 0.004) l.push(`Mas até o próximo dinheiro cair a conta só aguenta ${money(Math.max(0, aperto.porDia))} por dia.`);
-    const comDono = separados(c);
+    const comDono = separados(c), porFora = guardadosPorFora(c);
     if (comDono.length) l.push(`Separado por ela, já fora do livre: ${comDono.map((x) => `${cortar(x.para, 30)} ${money(x.valor)}`).join("; ")}. Se ela quer de volta no livre, "comando": *libera o da ${cortar(comDono[0].para, 30)}* (só uma parte: *libera* e o valor *do da ${cortar(comDono[0].para, 30)}*).`);
+    if (porFora.length) l.push(`Guardado com dinheiro que ela já disse que era para isso, fora do livre${cur.metaGuardar > 0 ? ` e dos ${pct(cur.metaGuardar)} do mês` : ""}: ${porFora.map((x) => `${x.meta != null ? cortar(d.metas.find((y) => y.id === x.meta)?.nome ?? x.para, 30) : "reserva"} ${money(x.valor)}`).join("; ")}.${cur.metaGuardar > 0 ? ` Se ela quer que conte nos ${pct(cur.metaGuardar)}, "comando": *conta nos ${pct(cur.metaGuardar)}*.` : ""}`);
     const vem = amanhaNoQuadro(d, ds, c, hoje);
     if (vem) l.push(vem);
   }

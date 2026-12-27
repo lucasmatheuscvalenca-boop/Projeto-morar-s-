@@ -115,28 +115,102 @@ test("3. o grupo que tem conta no mês: a conta vem primeiro, e o resto fica sep
   }, (d) => { vai({ Comissão: "filha" })(d); d.recurring.push(conta(12, "Escola da filha", 300, 18)); });
 });
 
-test("4. a reserva e a meta dela contam como guardado, uma vez só, e os 30% não são cobrados de novo", async () => {
-  for (const para of ["guardar", "reserva de emergência", "poupança"]) await pessoa(async ({ diz, livre, ler, calc }) => {
-    const r = await diz("recebi 500 de comissão");
-    assert.equal((await ler()).months.find((m: any) => m.key === MES).guardado, 500, para);
-    assert.match(r, /Contei como guardado, como você me disse\. Guardado: R\$ 500,00\./, para);
-    assert.match(r, /já estava fora do livre, na sua meta de guardar: por isso o livre sobe/, para);
-    // 30% de 3.300 são 990 no mês inteiro, com os 500 dentro: nunca 990 mais 500
-    assert.equal((await calc()).overview.atual.guardadoPrevisto, 990);
-    assert.equal(await livre(), 830);
-    assert.match(await diz("guardei 500"), /já estão no guardado: contei quando a comissão caiu, e não somei de novo/, para);
-    assert.equal((await ler()).months.find((m: any) => m.key === MES).guardado, 500, para);
-    await diz("guardei 500");
-    assert.equal((await ler()).months.find((m: any) => m.key === MES).guardado, 1000, para);
+const guardadoDoMes = (d: any) => d.months.find((m: any) => m.key === MES).guardado;
+test("4. reserva, poupança e guardar: sai inteiro do livre e dos 30%, soma no guardado, e a conta fecha", async () => {
+  for (const [para, onde] of [["guardar", "reserva"], ["reserva de emergência", "reserva"], ["poupança", "poupança"]]) for (const comCerebro of [false, true]) await pessoa(async ({ diz, livre, porHoje, calc }) => {
+    const dia = await porHoje();
+    const r = await diz("recebi 500 de comissão", comCerebro ? caiu(500) : null);
+    assert.ok(r.includes(`Guardei na ${onde}, como você me disse. O livre não muda. Se é para valer nos seus 30% deste mês, mande conta nos 30%.`), `${para}: ${r}`);
+    const c = await calc(), m = c.overview.atual;
+    assert.deepEqual([await livre(), await porHoje(), m.guardadoPrevisto, m.guardado ?? 0, c.overview.totalGuardado], [480, dia, 840, 0, 500], para);
+    // 3.300 = 1.480 de contas + 840 dos 30% do salário + 500 na reserva + 480 livre
+    assert.equal(m.ganhos, m.contas + m.guardadoPrevisto + m.guardouPorFora + 480, para);
+    assert.match(await diz("resumo"), /Guardado por fora dos 30%: R\$ 500,00/);
+    const g = await diz("quanto já guardei?");
+    assert.match(g, /R\$ 0,00 de R\$ 840,00 \(0%\)\nGuardado por fora dos 30%: R\$ 500,00/);
+    assert.match(g, /somando os meses: R\$ 500,00/);
+    assert.doesNotMatch(await diz("dá pra gastar?"), /Separado:/);
   }, vai({ Comissão: para }));
-  await pessoa(async ({ diz, ler }) => {
+});
+test("4. o \"guardei 500\" que ela manda depois é o mesmo dinheiro, uma vez só; também quando caiu em duas vezes", async () => {
+  await pessoa(async ({ diz, livre, ler }) => {
     await diz("recebi 500 de comissão");
-    const d = await ler();
-    assert.equal(d.metas[0].atual, 700);
+    assert.match(await diz("guardei 500"), /já estão no guardado: contei quando a comissão caiu, e não somei de novo/);
+    assert.equal(guardadoDoMes(await ler()), null);
+    assert.equal(await livre(), 480);
+    await diz("guardei 500");
+    assert.equal(guardadoDoMes(await ler()), 500);
+  }, vai({ Comissão: "reserva" }));
+  await pessoa(async ({ diz, ler }) => {
+    await diz("recebi 200 de comissão");
+    await diz("recebi 300 de comissão");
+    assert.match(await diz("guardei 500"), /já estão no guardado/);
+    assert.equal(guardadoDoMes(await ler()), null);
+  }, vai({ Comissão: "reserva" }));
+});
+test("4. \"conta nos 30%\": passa a valer para a meta do mês, e o desfazer volta", async () => {
+  for (const comCerebro of [false, true]) await pessoa(async ({ diz, livre, ler, calc }) => {
+    assert.match(await diz("conta nos 30%"), /Não tenho nada guardado por fora dos 30% neste mês/);
+    await diz("recebi 500 de comissão");
+    const r = await diz(comCerebro ? "esses da comissão podem valer pra minha meta" : "conta nos 30%", comCerebro ? { comando: "conta nos 30%" } : null);
+    assert.match(r, /R\$ 500,00 agora contam nos seus 30% deste mês\. Guardado: R\$ 500,00 de R\$ 990,00\. O livre sobe, porque essa parte já estava fora dele\./);
+    const c = await calc();
+    assert.deepEqual([await livre(), guardadoDoMes(await ler()), c.overview.totalGuardado, c.overview.atual.guardouPorFora ?? 0], [830, 500, 500, 0]);
+    assert.match(await diz("guardei 500"), /já estão no guardado/);
+    await diz("desfazer"); // só a conversa de "já estão no guardado" não tem o que desfazer: volta o pedido
+    assert.deepEqual([await livre(), guardadoDoMes(await ler())], [480, null]);
+  }, vai({ Comissão: "reserva" }));
+});
+test("4. \"tirei 100 da reserva\" e \"libera o da reserva\" devolvem ao livre", async () => {
+  await pessoa(async ({ diz, livre, calc }) => {
+    await diz("guardei 50");
+    await diz("recebi 500 de comissão");
+    assert.match(await diz("tirei 100 da reserva"), /Tirei do guardado: R\$ 100,00\. Restam R\$ 450,00 guardados/);
+    assert.equal(await livre(), 580);
+    assert.match(await diz("libera o da reserva"), /R\$ 400,00 saíram da reserva e voltaram para o livre/);
+    assert.deepEqual([await livre(), (await calc()).overview.totalGuardado], [980, 50]);
     await diz("desfazer");
-    assert.equal((await ler()).metas[0].atual, 200);
-    assert.equal((await ler()).incomes.length, 1);
-  }, (d) => { vai({ Comissão: "viagem" })(d); d.metas = [{ id: 1, nome: "Viagem", alvo: 3000, atual: 200 }]; });
+    assert.equal(await livre(), 580);
+    // passa do que foi por fora: o resto sai do guardado de sempre
+    assert.match(await diz("tirei 430 da reserva"), /Tirei do guardado: R\$ 430,00\. Restam R\$ 20,00 guardados/);
+    await diz("desfazer");
+    assert.deepEqual([await livre(), (await calc()).overview.totalGuardado], [580, 450]);
+  }, vai({ Comissão: "reserva" }));
+});
+test("4. a meta dela: soma na meta, o gasto com aquilo sai de lá, e desfazer ou apagar devolve", async () => {
+  await pessoa(async ({ diz, livre, ler, calc }) => {
+    const atual = async () => (await ler()).metas[0].atual;
+    assert.match(await diz("recebi 500 de comissão"), /Guardei na meta Viagem, como você me disse: agora R\$ 700,00 de R\$ 3\.000,00\. O livre não muda\./);
+    assert.deepEqual([await livre(), await atual(), (await calc()).overview.atual.guardadoPrevisto], [480, 700, 840]);
+    assert.match(await diz("gastei 300 na viagem"), /R\$ 300,00 saíram da meta Viagem: agora R\$ 400,00 de R\$ 3\.000,00\. O livre não muda\./);
+    assert.deepEqual([await livre(), await atual()], [480, 400]);
+    await diz("corrige a viagem para 250");
+    assert.deepEqual([await livre(), await atual()], [480, 450]);
+    await diz("apaga a viagem");
+    assert.deepEqual([await livre(), await atual()], [480, 700]);
+    await diz("corrige a comissão para 400");
+    assert.deepEqual([await livre(), await atual()], [480, 600]);
+    await diz("desfazer");
+    assert.deepEqual([await livre(), await atual()], [480, 700]);
+    await diz("apaga a comissão");
+    assert.deepEqual([await livre(), await atual(), (await ler()).incomes.length], [480, 200, 1]);
+    await diz("desfazer");
+    assert.match(await diz("libera 100 do da viagem"), /R\$ 100,00 saíram da meta Viagem e voltaram para o livre/);
+    assert.deepEqual([await livre(), await atual()], [580, 600]);
+  }, (d) => { vai({ Comissão: "viagem" })(d); d.metas = [{ id: 1, nome: "Viagem", alvo: 3000, atual: 200, prazo: "2027-12" }]; });
+});
+test("4. o que vai cair já nasce para a reserva; a conferência com o banco e o mês seguinte sabem que saiu da conta", async () => {
+  await pessoa(async ({ diz, livre, calc, ler }) => {
+    const { saldoPeloAnotado } = await import("../src/lib/saldo");
+    const antes = saldoPeloAnotado(await ler(), await calc());
+    assert.match(await diz("vou receber 500 de comissão dia 20"), /Quando cair, eu guardo na reserva, como você me disse: não conta no livre\./);
+    assert.equal((await calc()).overview.totalGuardado, 0);
+    assert.equal(await livre(), 480);
+    await diz("recebi 500 de comissão");
+    assert.deepEqual([await livre(), (await calc()).overview.totalGuardado], [480, 500]);
+    assert.equal(saldoPeloAnotado(await ler(), await calc()), antes);
+    assert.equal((await calc("2027-01-10")).overview.totalGuardado, 500);
+  }, vai({ Comissão: "reserva" }));
 });
 
 test("5. o separado não paga os 30% de guardar: o previsto de guardar é o mesmo", async () => {
@@ -337,13 +411,28 @@ test("14. a compra no cartão sai do separado no mês em que a fatura vence", as
   }, (d) => { vai({ Comissão: "viagem" })(d); d.settings.cartao = { nome: "Nubank", fechamento: 10, vencimento: 17 }; });
 });
 
-test("15. vale-refeição, \"para mim\" e dois destinos juntos seguem como eram: não dá para separar", async () => {
+test("15. dois destinos juntos: nas contas do mês, é o caso do aluguel; senão, um valor só com o nome dos dois", async () => {
   await pessoa(async ({ diz, livre }) => {
-    assert.match(await diz("recebi 500 de comissão"), /Você me disse que esse vai para: mercado e gasolina\./);
+    assert.match(await diz("recebi 500 de comissão"), /Separei para mercado e gasolina, como você me disse: não entra no livre\. .*mande libera o do mercado e gasolina\./);
+    assert.equal(await livre(), 480);
+    assert.match(await diz("gastei 80 no mercado"), /Saiu do separado do mercado e gasolina: restam R\$ 420,00\. O livre não muda\./);
+    assert.match(await diz("gastei 100 de gasolina"), /restam R\$ 320,00/);
+    assert.doesNotMatch(await diz("gastei 30 na farmácia"), /separado/);
+    assert.equal(await livre(), 450);
+    assert.match(await diz("dá pra gastar?"), /Separado: mercado e gasolina R\$ 320,00/);
+    assert.match(await diz("libera o do mercado e gasolina"), /R\$ 320,00 voltaram para o livre/);
+  }, vai({ Comissão: "mercado e gasolina" }));
+  await pessoa(async ({ diz, livre }) => {
+    assert.match(await diz("recebi 500 de comissão"), /Foi para aluguel e luz\. Faltam R\$ 980,00 deles\. Eles já tinham saído do livre, por isso o livre sobe\./);
     assert.equal(await livre(), 830);
+    assert.doesNotMatch(await diz("dá pra gastar?"), /Separado:/);
+  }, vai({ Comissão: "o aluguel e a luz" }));
+});
+test("15. \"para mim\" é o próprio livre: segue como era", async () => {
+  await pessoa(async ({ diz, livre }) => {
     assert.match(await diz("recebi 100 do freela"), /Você me disse que esse vai para: mim\./);
-    assert.equal(await livre(), 900);
-  }, vai({ Comissão: "mercado e gasolina", Freela: "mim" }));
+    assert.equal(await livre(), 550);
+  }, vai({ Freela: "mim" }));
 });
 
 test("16. o cérebro vê o separado no quadro, e a frase \"libera o da viagem\" só vai para quem tem", async () => {
@@ -355,5 +444,111 @@ test("16. o cérebro vê o separado no quadro, e a frase \"libera o da viagem\" 
     await diz("recebi 500 de comissão");
     assert.match(await q(), /Separado por ela, já fora do livre: viagem R\$ 500,00\..*libera o da viagem/);
     assert.match(await diz("aquele dinheiro da viagem, quero usar no mês mesmo", { comando: "libera o da viagem" }), /R\$ 500,00 voltaram para o livre/);
+  }, vai({ Comissão: "viagem" }));
+});
+
+test("17. a compra maior que o separado usa o que está separado e pede só o resto do livre", async () => {
+  for (const comCerebro of [false, true]) await pessoa(async ({ diz, livre, ultima }) => {
+    await diz("recebi 500 de comissão");
+    const r = await diz("posso gastar 700 na viagem?", comCerebro ? acao({ tipo: "posso_gastar", descricao: "Viagem", valor: 700 }) : null);
+    assert.match(r, /Contei os R\$ 500,00 que você separou \(viagem\): faltam R\$ 200,00 dos R\$ 700,00\./);
+    // o veredito é o mesmo de uma compra de 200
+    const veredito = (t: string) => t.split("\n")[0];
+    assert.equal(veredito(r), veredito(await diz("posso gastar 200 num tênis?")));
+    // sem dizer com o quê, o separado não entra na conta
+    const semNome = await diz("posso gastar 700?", comCerebro ? acao({ tipo: "posso_gastar", descricao: "", valor: 700 }) : null);
+    assert.doesNotMatch(semNome, /separou|Contei os/);
+    assert.doesNotMatch(await diz("posso gastar 400?"), /separou/);
+    assert.equal(await livre(), 480);
+    assert.ok(ultima());
+  }, vai({ Comissão: "viagem" }));
+});
+
+const EXTRATO = ["02/12 SUPERMERCADO BOM -60,00", "08/12 COMISSAO +500,00", "09/12 HOTEL BEIRA MAR -300,00", "10/12 PADARIA CENTRAL -12,00"].join("\n");
+test("18. pelo extrato, a mesma comissão dá o mesmo livre da conversa, e o aviso diz o que foi separado", async () => {
+  const receber = (d: any) => { vai({ Comissão: "viagem" })(d); d.settings.recebe = "variavel"; };
+  let naConversa = 0;
+  await pessoa(async ({ diz, livre }) => {
+    for (const t of ["recebi 500 de comissão", "gastei 60 no supermercado", "gastei 300 no hotel", "gastei 12 na padaria"]) await diz(t);
+    naConversa = await livre();
+    assert.equal(naConversa, 408);
+  }, receber);
+  await pessoa(async ({ diz, livre, ler }) => {
+    const r = await diz(EXTRATO);
+    assert.equal(await livre(), naConversa, r);
+    assert.match(r, /Do que você já me disse para onde vai:\n• Comissao: separei R\$ 500,00 para a viagem, fora do livre\./i);
+    assert.match(r, /• Hotel Beira Mar \(R\$ 300,00\): saiu do separado da viagem: restam R\$ 200,00\. O livre não muda\./i);
+    assert.match(await diz("dá pra gastar?"), /Separado: viagem R\$ 200,00/);
+    // o mesmo extrato outra vez não separa de novo
+    await diz(EXTRATO);
+    assert.equal(await livre(), naConversa);
+    assert.equal((await ler()).incomes.filter((i: any) => i.dono).length, 1);
+  }, receber);
+});
+
+test("19. pela tela, a mesma comissão dá o mesmo livre da conversa; a que já estava anotada não muda", async () => {
+  const { todayISO, monthKeyOf, monthFirst } = await import("../src/lib/dates");
+  const hoje = todayISO(), mes = monthKeyOf(hoje);
+  const a = await import("../src/app/actions");
+  const toca = async (f: (x: FormData) => Promise<unknown>, campos: Record<string, string>) => {
+    const x = new FormData();
+    for (const [k, v] of Object.entries(campos)) x.set(k, v);
+    // fora do Next não há tela para atualizar: a gravação já foi feita
+    await f(x).catch((e) => { if (!/revalidatePath|static generation|incrementalCache/i.test(String(e))) throw e; });
+  };
+  const deHoje = (d: any) => {
+    vai({ Comissão: "viagem", Freela: "reserva" })(d);
+    d.months = [{ key: mes, guardado: null }];
+    d.incomes[0].month = mes;
+    for (const r of d.recurring) r.inicio = monthFirst(mes);
+  };
+  const ganho = { month: mes, descricao: "Comissão", tipo: "Outro", ganhoManual: "500", status: "Recebido" };
+  await pessoa(async ({ livre, ler, calc, diz }) => {
+    const l = await livre(hoje);
+    await toca(a.saveIncomeAction, ganho);
+    assert.equal(await livre(hoje), l);
+    await toca(a.addBillAction, { month: mes, conta: "Hotel", valor: "300", pago: "on", data: hoje });
+    assert.equal(await livre(hoje), l);
+    const { separados } = await import("../src/lib/dinheiroComDono");
+    assert.deepEqual(separados(await calc(hoje)), [{ para: "viagem", valor: 200 }]);
+    // o gasto diz de onde saiu, para a tela mostrar
+    assert.deepEqual((await calc(hoje)).overview.atual.avulsas.find((b: any) => b.conta === "Hotel").doDono, { para: "viagem", valor: 300 });
+    // corrigir o gasto pela tela refaz a conta
+    const hotel = (await ler()).bills.find((b: any) => b.conta === "Hotel");
+    await toca(a.saveBillAction, { id: String(hotel.id), conta: "Hotel", valor: "450", pago: "on", dia: String(hotel.dia) });
+    assert.equal(await livre(hoje), l);
+    // a pendente entra fora do livre, e o botão "recebi" guarda na reserva
+    await toca(a.saveIncomeAction, { ...ganho, descricao: "Freela", ganhoManual: "200", status: "Pendente" });
+    assert.equal(await livre(hoje), l);
+    await toca(a.receiveIncomeAction, { id: String((await ler()).incomes.find((i: any) => i.descricao === "Freela").id) });
+    assert.deepEqual([await livre(hoje), (await calc(hoje)).overview.totalGuardado], [l, 200]);
+    await diz("desfazer", null, hoje);
+    assert.deepEqual([await livre(hoje), (await calc(hoje)).overview.totalGuardado], [l, 0]);
+  }, deHoje);
+  // anotada antes da mudança: corrigir o texto ou o valor dela não a tira do livre
+  await pessoa(async ({ livre, ler }) => {
+    const l = await livre(hoje);
+    await toca(a.saveIncomeAction, { ...ganho, id: "2", ganhoManual: "600" });
+    assert.equal(await livre(hoje), l + 70);
+    assert.equal((await ler()).incomes.find((i: any) => i.id === 2).dono, undefined);
+  }, (d) => { deHoje(d); d.incomes.push({ id: 2, month: mes, descricao: "Comissão", tipo: "Outro", valorSistema: null, ganhoManual: 500, status: "Recebido", valorRecebido: null, obs: null, auto: false, ordem: 2, dia: null }); });
+});
+
+test("20. a cópia de segurança leva a reserva e a meta, e o extrato de um ano não separa os meses que passaram", async () => {
+  await pessoa(async ({ diz, livre, ler, muda, calc }) => {
+    await diz("recebi 500 de comissão");
+    await diz("tirei 100 da reserva");
+    const { docToBackup, docFromBackup, validarBackup } = await import("../src/lib/backup");
+    const antes = await ler(), l = await livre();
+    const volta = docFromBackup(validarBackup(JSON.parse(JSON.stringify(docToBackup(antes)))), antes);
+    await muda((d) => { d.incomes = []; Object.assign(d, volta); });
+    assert.deepEqual([await livre(), l, (await calc()).overview.totalGuardado], [580, 580, 400]);
+  }, vai({ Comissão: "reserva" }));
+  await pessoa(async ({ muda, ler }) => {
+    const { mesmaRegra } = await import("../src/lib/donoConversa");
+    const { ops } = await import("../src/lib/repo");
+    const nov = { descricao: "Comissão", tipo: "Outro", valorSistema: null, ganhoManual: 500, status: "Recebido", valorRecebido: null, obs: null };
+    await muda((d) => { assert.equal(mesmaRegra(d, HOJE, ops.addIncome(d, { month: "2026-11", ...nov } as never)), ""); });
+    assert.equal((await ler()).incomes.at(-1).dono, undefined);
   }, vai({ Comissão: "viagem" }));
 });

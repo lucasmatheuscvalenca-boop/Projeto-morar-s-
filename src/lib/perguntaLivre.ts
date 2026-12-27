@@ -3,7 +3,7 @@
 // está anotado: nada é estimado nem inventado, e a resposta sempre diz de quando a quando contou.
 import { categoriaDaPergunta, falaDeEntrega, temNoNome, type RegraCat } from "./categorias";
 import { addDays, addMonths, daysInMonth, isoDate, monthFirst, monthKeyOf, monthLast, monthName, parseISO, weekday } from "./dates";
-import { listaCartoes, type Computed, type Settings } from "./finance";
+import { guardadoNoMes, listaCartoes, type Computed, type Settings } from "./finance";
 import { money, pct, r2 } from "./money";
 import type { Periodo, PlanoPergunta } from "./perguntaLer";
 import { capitalize, fold } from "./text";
@@ -393,7 +393,7 @@ function guardadoNoPeriodo(plano: PlanoPergunta, c: Computed, today: string): st
   const atual = monthKeyOf(today);
   const p = plano.periodo ?? { de: monthFirst(atual), ate: today, rotulo: "neste mês" };
   const ms = c.months.filter((m) => m.key >= monthKeyOf(p.de) && m.key <= monthKeyOf(p.ate) && m.key <= atual);
-  const vals = ms.map((m) => ({ k: m.key, v: m.guardado ?? 0 }));
+  const vals = ms.map((m) => ({ k: m.key, v: guardadoNoMes(m) }));
   const total = r2(vals.reduce((s, x) => s + x.v, 0));
   const rotulo = p.de.startsWith("2000") ? "desde o começo" : p.rotulo;
   if (Math.abs(total) <= 0.004) return `Nada guardado ${rotulo} ainda. Quando guardar, me avise: *guardei 200*.`;
