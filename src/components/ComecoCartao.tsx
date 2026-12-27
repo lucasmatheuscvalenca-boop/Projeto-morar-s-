@@ -1,10 +1,11 @@
 "use client";
 
-// "Seu começo": um cartão só, no topo do Início, com as bolinhas de quem chega (o app na tela, o WhatsApp e os
-// dos dados). Mostra o passo de agora e um botão que leva direto a ele. Some quando tudo fica feito.
+// "Seu começo" numa linha só (opção 2, escolhida pelo Lucas em 26/12): o anel com o ícone do passo de agora, quanto já foi
+// feito, o nome do passo e o botão que leva direto a ele. Assim a primeira conta do "Pede atenção" aparece já na primeira
+// tela. Tocou no texto, abre ali mesmo: os passos todos, a explicação e o "Fazer depois". Some quando tudo fica feito.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { pularComecoAction } from "@/app/actions";
 import { naTelaAction } from "@/app/acesso-actions";
 import type { LigacaoDoZap } from "@/lib/acesso";
@@ -38,14 +39,14 @@ const NOTA: Record<ChaveDaChegada, string> = {
   saldo: "Eu confiro se fecha com o que anotei.",
   guardar: "Você escolhe: 30%, outro valor ou nada.",
 };
-const BOTAO: Record<ChaveDaChegada, string> = {
-  tela: "Ver como",
-  whatsapp: "Ligar agora",
-  extratos: "Mandar agora",
-  repetidos: "Conferir agora",
-  cartao: "Contar agora",
-  saldo: "Mandar os saldos",
-  guardar: "Escolher agora",
+/** O botão da linha: uma palavra na tela e o nome inteiro para o leitor de tela (o de pôr na tela muda com o aparelho). */
+const BOTAO: Record<Exclude<ChaveDaChegada, "tela">, [curto: string, inteiro: string]> = {
+  whatsapp: ["Ligar", "Ligar o WhatsApp"],
+  extratos: ["Mandar", "Mandar os extratos"],
+  repetidos: ["Conferir", "Conferir o que se repete"],
+  cartao: ["Contar", "Contar do cartão"],
+  saldo: ["Mandar", "Mandar quanto tem em cada banco"],
+  guardar: ["Escolher", "Escolher se quer guardar todo mês"],
 };
 
 const s = { viewBox: "0 0 24 24", "aria-hidden": true as const };
@@ -60,6 +61,20 @@ const ICONE: Record<ChaveDaChegada | "ok", ReactNode> = {
   guardar: <svg {...s}><path d="M4 9h16v11H4z" /><path d="M4 9l2-4h12l2 4M10 13h4" /></svg>,
 };
 
+/** Quanto já foi feito, num anel em volta do ícone do passo de agora. */
+function Anel({ feitos, total, children }: { feitos: number; total: number; children: ReactNode }) {
+  return (
+    <span className="chg-anel" aria-hidden="true">
+      <svg className="chg-arco" viewBox="0 0 36 36">
+        <circle cx="18" cy="18" r="16" />
+        {/* sem nada feito, a ponta redonda deixaria um pingo */}
+        {feitos > 0 && <circle className="f" cx="18" cy="18" r="16" pathLength={total} strokeDasharray={`${feitos} ${total}`} transform="rotate(-90 18 18)" />}
+      </svg>
+      {children}
+    </span>
+  );
+}
+
 /** Os passos do aparelho deixados para depois neste aparelho (o resto do cartão segue). */
 const GUARDA = "mb:comeco-depois";
 
@@ -69,6 +84,10 @@ export function ComecoCartao({ passos, zap = null }: { passos: BolinhaDoComeco[]
   const [standalone, setStandalone] = useState(false);
   const [depois, setDepois] = useState<string[]>([]);
   const [aberto, setAberto] = useState(false);
+  /** onde o navegador não instala sozinho, o "Ver como" abre a linha com o passo a passo do aparelho */
+  const [verComo, setVerComo] = useState(false);
+  const linha = useRef<HTMLButtonElement>(null);
+  const det = useId();
 
   useEffect(() => {
     const st = window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -101,10 +120,22 @@ export function ComecoCartao({ passos, zap = null }: { passos: BolinhaDoComeco[]
   const direto = atual.chave === "whatsapp" && zap?.numero ? zap : null;
   const doAparelho = atual.chave === "tela" || atual.chave === "whatsapp";
 
+  const comPassos = aberto && verComo && atual.chave === "tela";
+  const alternar = () => {
+    setAberto(!aberto);
+    setVerComo(false);
+  };
+  const mostrarComo = () => {
+    setAberto(!comPassos);
+    setVerComo(!comPassos);
+  };
   const deixar = () => {
     const novo = [...depois.filter((c) => c !== atual.chave), atual.chave];
     setDepois(novo);
     setAberto(false);
+    setVerComo(false);
+    // o "Fazer depois" some com a linha fechada: quem usa teclado ou leitor de tela continua daqui
+    linha.current?.focus({ preventScroll: true });
     try {
       localStorage.setItem(GUARDA, JSON.stringify(novo));
     } catch {
@@ -112,44 +143,48 @@ export function ComecoCartao({ passos, zap = null }: { passos: BolinhaDoComeco[]
     }
   };
 
+  // a seta anda junto com a última palavra do nome: nenhuma das duas fica sozinha na linha
+  const nome = AGORA[atual.chave], corte = nome.lastIndexOf(" ") + 1;
+  const nota = <p className="chg-nota">{direto ? <>O código já vai escrito: é só enviar, pelo número <span className="num">{direto.numero}</span>.</> : NOTA[atual.chave]}</p>;
+
   return (
-    <section className="chg" aria-label={`Seu começo: ${feitos} de ${lista.length}`}>
-      <div className="chg-t">
-        <b>Seu começo</b>
-        <span>{feitos} de {lista.length}</span>
-      </div>
-      <ol className="chg-dots">
-        {lista.map((p) => (
-          <li key={p.chave} className={p.ok ? "f" : p === atual ? "a" : undefined} aria-label={`${NOME[p.chave]}: ${p.ok ? "feito" : p === atual ? "agora" : "falta"}`} title={NOME[p.chave]}>
-            <i>{p.ok ? ICONE.ok : ICONE[p.chave]}</i>
-          </li>
-        ))}
-      </ol>
-      <p className="chg-agora">Agora: <b>{AGORA[atual.chave]}</b></p>
-      <div className="chg-acao">
-        {atual.chave === "tela" ? (
-          aberto ? <InstalarApp semTitulo /> : <BotaoInstalar className="chg-btn" seNao={() => setAberto(true)} />
-        ) : direto ? (
-          <>
-            <p className="chg-codigo"><span>Seu código</span><b>{direto.codigo}</b></p>
-            <a className="chg-btn" href={direto.link} rel="noopener noreferrer" target={computador ? "_blank" : undefined}>Abrir o WhatsApp</a>
-          </>
-        ) : atual.chave === "whatsapp" ? (
-          // <a> comum: as boas-vindas abrem sem a barra do app
-          <a className="chg-btn" href="/bem-vindo?passo=3">{BOTAO.whatsapp}</a>
-        ) : atual.chave === "cartao" ? (
-          // o passo do cartão tem tela própria: "Tem cartão de crédito?", com o banco e as datas (e mais de um)
-          <Link className="chg-btn" href="/cartoes/novo?comeco=1">{BOTAO.cartao}</Link>
-        ) : (
-          <AbrirConversa className="chg-btn" texto={atual.modelo || undefined}>{BOTAO[atual.chave]}</AbrirConversa>
-        )}
-        {!aberto && <p className="chg-nota">{direto ? <>O código já vai escrito: é só enviar, pelo número <span className="num">{direto.numero}</span>.</> : NOTA[atual.chave]}</p>}
+    <section className="chg" aria-label="Seu começo">
+      <button ref={linha} type="button" className="chg-abre" aria-expanded={aberto} aria-controls={det} onClick={alternar}>
+        <Anel feitos={feitos} total={lista.length}>{ICONE[atual.chave]}</Anel>
+        <span className="chg-t">
+          <b>Seu começo</b> <span className="chg-n">{feitos} de {lista.length}</span>
+          <small>{nome.slice(0, corte)}<span className="chg-fim">{nome.slice(corte)}<svg className="chg-seta" {...s}><path d="M5 9l7 7 7-7" /></svg></span></small>
+        </span>
+      </button>
+      {atual.chave === "tela" ? (
+        <BotaoInstalar curto className="chg-btn" seNao={mostrarComo} aberto={comPassos} controla={det} />
+      ) : direto ? (
+        <a className="chg-btn" href={direto.link} rel="noopener noreferrer" target={computador ? "_blank" : undefined} aria-label={BOTAO.whatsapp[1]}>{BOTAO.whatsapp[0]}</a>
+      ) : atual.chave === "whatsapp" ? (
+        // <a> comum: as boas-vindas abrem sem a barra do app
+        <a className="chg-btn" href="/bem-vindo?passo=3" aria-label={BOTAO.whatsapp[1]}>{BOTAO.whatsapp[0]}</a>
+      ) : atual.chave === "cartao" ? (
+        // o passo do cartão tem tela própria: "Tem cartão de crédito?", com o banco e as datas (e mais de um)
+        <Link className="chg-btn" href="/cartoes/novo?comeco=1" aria-label={BOTAO.cartao[1]}>{BOTAO.cartao[0]}</Link>
+      ) : (
+        <AbrirConversa className="chg-btn" texto={atual.modelo || undefined} rotulo={BOTAO[atual.chave][1]}>{BOTAO[atual.chave][0]}</AbrirConversa>
+      )}
+      <div className="chg-det" id={det} hidden={!aberto}>
+        <ol className="chg-dots">
+          {lista.map((p) => (
+            <li key={p.chave} className={p.ok ? "f" : p === atual ? "a" : undefined} aria-label={`${NOME[p.chave]}: ${p.ok ? "feito" : p === atual ? "agora" : "falta"}`} title={NOME[p.chave]}>
+              <i>{p.ok ? ICONE.ok : ICONE[p.chave]}</i>
+            </li>
+          ))}
+        </ol>
+        {direto && <p className="chg-codigo"><span>Seu código</span><b>{direto.codigo}</b></p>}
+        {direto && nota}
+        {comPassos && <InstalarApp semTitulo semBotao />}
         <div className="chg-pe">
+          {!direto && !comPassos && nota}
+          {direto && <a className="chg-link" href="/bem-vindo?passo=3">Trocar o número</a>}
           {doAparelho ? (
-            <>
-              {direto && <a className="chg-link" href="/bem-vindo?passo=3">Trocar o número</a>}
-              <button type="button" className="chg-link" onClick={deixar}>Fazer depois</button>
-            </>
+            <button type="button" className="chg-link" onClick={deixar}>Fazer depois</button>
           ) : (
             <form action={pularComecoAction}><button className="chg-link">Já sei usar</button></form>
           )}

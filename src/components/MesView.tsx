@@ -582,6 +582,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
     </>
   );
   const parados = admin ? lembretesParados(doc) : 0;
+  const ligarAvisos = ehAtual ? <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={await linkDoAtalhoComprovante()} /> : null;
 
   const colunasFaixa: [string, number, ReactNode][] =
     quando === "passado"
@@ -705,7 +706,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
               </div>
             )}
             {/* primeiro, o que é de configurar: ligar os avisos neste aparelho e o ajuste dos meses */}
-            <LigarTudoLinha publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null} linkAtalho={await linkDoAtalhoComprovante()} />
+            {!comeco && ligarAvisos}
             {admin && precisaAjuste(doc) && (
               <div className="at-l at-cfg">
                 <span className="at-ic at-ic-cfg">{IC.ajuste}</span>
@@ -720,6 +721,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
                 <IconChevR />
               </IrParaSecao>
             )}
+            {/* com o "Seu começo" na tela, já há um convite de configurar em cima: a conta que venceu vem antes deste */}
+            {comeco && ligarAvisos}
             {vermelho && projecao && (
               <Folha
                 titulo="Saldo até o fim do mês"

@@ -259,35 +259,58 @@ body { font-family: var(--font); letter-spacing: -0.005em; }
   .meta-topo, .painel-secoes .contas-cel[open] { padding-left: 20px; padding-right: 20px; }
 }
 
-/* "Seu começo": as seis bolinhas de quem chega, no topo do Início */
-.chg { margin: 0 0 12px; padding: 16px; border-radius: var(--radius); background: var(--surface); border: var(--borda); display: grid; gap: 12px; }
-.chg-t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.chg-t b { font-size: 17px; }
-.chg-t span { font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* "Seu começo" numa linha só, no topo do Início: o anel, o nome do passo e o botão dele. O texto (com o anel) é o botão
+   que abre os passos ali mesmo; a seta aponta para baixo porque não leva a outra tela */
+.chg { margin: 0 0 12px; padding: 10px 14px 10px 16px; border-radius: var(--radius); background: var(--surface); border: var(--borda); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.chg-abre { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 46px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.chg-anel { position: relative; width: 36px; height: 36px; display: grid; place-items: center; color: var(--accent-ink); }
+:is(.chg-abre, .chg-dots) svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chg-anel > svg { width: 17px; height: 17px; }
+.chg-anel > .chg-arco { position: absolute; inset: 0; width: 36px; height: 36px; stroke: var(--fill); stroke-width: 3; }
+.chg-arco .f { stroke: var(--accent); }
+.chg-t { min-width: 0; line-height: 1.25; }
+.chg-t b { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.chg-n { font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chg-t small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.35; color: var(--muted); text-wrap: balance; }
+.chg-fim { white-space: nowrap; }
+.chg .chg-seta { width: 15px; height: 15px; margin-left: 4px; vertical-align: -3px; color: var(--accent-ink); stroke-width: 2.4; }
+.chg-abre[aria-expanded="true"] .chg-seta { transform: rotate(180deg); }
+.chg-btn { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; font: inherit; font-size: 15px; font-weight: 600; background: #0E837C; color: #fff; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.chg-btn:active { transform: scale(0.98); }
+.chg-det { grid-column: 1 / -1; display: grid; gap: 12px; padding: 6px 0 2px; }
 .chg-dots { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; justify-items: center; }
 .chg-dots li { width: 100%; max-width: 36px; }
 .chg-dots i { width: 100%; aspect-ratio: 1; border-radius: 99px; display: grid; place-items: center; background: var(--fill); color: var(--muted); }
-.chg-dots svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chg-dots svg { width: 18px; height: 18px; }
 .chg-dots li.f i { background: var(--good); color: #fff; }
 .chg-dots li.a i { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 2.5px var(--accent); }
-.chg-agora { margin: 0; font-size: 15px; color: var(--muted); }
-.chg-agora b { color: var(--text); }
-.chg-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 999px; border: 0; font: inherit; font-size: 16px; font-weight: 600; background: #0E837C; color: #fff; cursor: pointer; text-decoration: none; width: 100%; }
-.chg-codigo { margin: 0; display: grid; justify-items: center; gap: 2px; padding: 10px 12px; border-radius: 16px; background: var(--fill); }
-.chg-codigo span { font-size: 13px; color: var(--muted); }
-.chg-codigo b { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: 0.16em; margin-right: -0.16em; font-variant-numeric: tabular-nums; color: var(--text); user-select: all; }
+.chg-codigo { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--fill); font-size: 14px; color: var(--muted); }
+.chg-codigo b { font-size: 20px; font-weight: 600; letter-spacing: 0.12em; margin-right: -0.12em; font-variant-numeric: tabular-nums; color: var(--text); user-select: all; }
+.chg-nota { margin: 0; font-size: 14px; line-height: 1.35; color: var(--muted); text-wrap: balance; }
 .chg-nota .num { white-space: nowrap; }
-.chg-btn:active { transform: scale(0.98); }
-.chg-nota { margin: -4px 0 0; font-size: 14px; color: var(--muted); text-align: center; text-wrap: balance; }
-.chg-pe { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: -6px; }
+.chg-pe { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .chg-pe form { display: contents; }
-.chg-link { min-height: 44px; padding: 0 6px; background: none; border: 0; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; display: inline-flex; align-items: center; }
+.chg-link { flex: none; min-height: 44px; margin: 0 -6px; padding: 0 6px; background: none; border: 0; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; }
+.chg-pe > .chg-link:only-child { margin-left: auto; }
 .chg .inst { margin-top: 0; }
-.chg-acao { display: grid; gap: 12px; }
-/* tela larga: bolinhas à esquerda, o que fazer à direita (sem sobrar meia tela vazia) */
-@media (min-width: 900px) {
-  .chg { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); grid-template-rows: auto auto 1fr; column-gap: 40px; padding: 20px 24px; }
-  .chg-t, .chg-dots, .chg-agora { grid-column: 1; }
-  .chg-acao { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
-  .chg-dots { justify-items: start; }
+/* Android pequeno: um pouco menos de folga, para "Seu começo 3 de 6" caber numa linha ao lado do botão */
+@media (max-width: 380px) {
+  .chg { padding-left: 12px; padding-right: 12px; column-gap: 10px; }
+  .chg-abre { gap: 10px; }
+  .chg-btn { padding: 0 15px; }
+}
+/* mais estreito que 360 (tela de 320, dobrável fechado): sem o anel ("3 de 6" já diz o mesmo), para "Seu começo 3 de 6" ficar numa linha */
+@media (max-width: 359px) {
+  .chg-abre { grid-template-columns: minmax(0, 1fr); }
+  .chg-anel { display: none; }
+}
+/* tela larga: as bolinhas juntas à esquerda, e não espalhadas de ponta a ponta; o botão no prumo do "Paguei" de baixo */
+@media (min-width: 700px) {
+  .chg { padding-right: 20px; }
+  .chg-dots { grid-auto-columns: 36px; gap: 12px; justify-content: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chg .chg-seta { transition: transform 0.18s; }
+  .chg-det { animation: chg-abre 0.18s ease-out; }
+  @keyframes chg-abre { from { opacity: 0; } }
 }

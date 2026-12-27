@@ -62,7 +62,7 @@ function useLigarTudo(publicKey: string | null, linkAtalho: string | null) {
   return { push, ios, atalho, precisaAtalho, precisaAvisos, ligarTudo, ocupado, aviso };
 }
 
-/** No Mês, primeira linha do "Pede atenção", enquanto falta ligar alguma coisa neste aparelho. */
+/** No Mês, primeira linha do "Pede atenção" (depois das contas, para quem ainda tem o "Seu começo"), enquanto falta ligar alguma coisa neste aparelho. */
 export function LigarTudoLinha({ publicKey, linkAtalho }: { publicKey: string | null; linkAtalho: string | null }) {
   const t = useLigarTudo(publicKey, linkAtalho);
   const [escondido, setEscondido] = useState(false);

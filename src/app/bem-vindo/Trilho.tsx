@@ -13,7 +13,11 @@ import { TrocarNumero } from "./TrocarNumero";
 
 const NOME_DO_APARELHO: Record<Aparelho, string> = { iphone: "do iPhone", ipad: "do iPad", android: "do celular", computador: "do celular" };
 
-export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela: boolean; ligado: boolean; zap: LigacaoDoZap | null; publicKey: string | null; qr: string | null }) {
+/** O que os avisos trazem, no passo de ligar: quem chega começa com 4 por dia, o primeiro na hora do resumo da manhã dela; os outros, o texto geral. */
+export const oQueChega = (manha: string | null): string =>
+  `${manha ? `São até 4 por dia, às ${manha}, 12h, 18h e\u00a022h: quanto dá para gastar, as contas que vencem e como fechou o\u00a0dia.` : "As contas que vencem e o resumo da semana chegam neste aparelho."} Nada\u00a0de\u00a0propaganda.`;
+
+export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela: boolean; ligado: boolean; zap: LigacaoDoZap | null; publicKey: string | null; qr: string | null; /** com os 4 avisos por dia (todo mundo que chega desde 26/12), a hora do primeiro ("8h"); null: outro modo, ou o resumo da manhã pausado */ manha: string | null }) {
   const push = usePush(p.publicKey);
   const [inicio, setInicio] = useState(Math.min(Math.max(p.inicio, 1), 4));
   const [standalone, setStandalone] = useState(false);
@@ -111,7 +115,7 @@ export function Trilho(p: { nome: string; gratis: string; inicio: number; naTela
       <section className="tr-passo" aria-label="Passo 2 de 3">
         {barra(2)}
         <h1>{standalone ? "Pronto, está na tela. Agora os avisos" : "Ligue os avisos"}</h1>
-        <p className="tr-txt">As contas que vencem e o resumo da semana chegam neste aparelho. Nada de propaganda.</p>
+        <p className="tr-txt">{oQueChega(p.manha)}</p>
         {st === "desligado" ? (
           <button type="button" className="s-btn cheio tr-acao" onClick={() => void push.ligar()} disabled={push.busy}>{push.busy ? "Ligando…" : "Ligar os avisos"}</button>
         ) : st === "instalar-ios" ? (

@@ -13,6 +13,7 @@ import { AJUDA, AJUDA_CLT, AJUDA_SEM_FIXO, AJUDA_VENDAS, AJUDA_VENDAS_MUDA } fro
 import { formatDate, monthKeyOf, nationalHolidays, parseISO, todayISO } from "@/lib/dates";
 import { pct } from "@/lib/money";
 import { pushConfigured } from "@/lib/push";
+import { avisosEmAjustes, estadoDoJeito } from "@/lib/meuJeito";
 import { perfilDe } from "@/lib/perfil";
 import { getComputed } from "@/lib/repo";
 import { readDocDe, ADMIN, listarUsuarios, usuarioAtual } from "@/lib/store";
@@ -281,7 +282,7 @@ export default async function Ajustes({ searchParams }: { searchParams: Promise<
             <button className="btn small" style={{ justifySelf: "start" }}>Salvar</button>
           </form>
           <div className="small muted">
-            Todo dia chegam a abertura ({doc.lembretes.semResumo ? "pausada" : abertura.replace(":00", "h").replace(/^0/, "").replace(":", "h")}: quanto dá para gastar hoje) e o fechamento (22h: quanto gastou e quanto sobra). Entre elas, quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h e 18h; com 2 ou “nada hoje”, só a abertura e o fechamento. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e {clt ? "o salário que ainda não caiu" : "comissões a receber"}.
+            {avisosEmAjustes(estadoDoJeito(doc), clt ? "o salário que ainda não caiu" : "comissões a receber")}
           </div>
           <div className="small">
             Hoje: <b>{dia.atualizacoes} {dia.atualizacoes === 1 ? "atualização" : "atualizações"}</b>

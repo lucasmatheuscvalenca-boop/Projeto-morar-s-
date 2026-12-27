@@ -6,6 +6,8 @@
 
 /* ── os títulos dos dois grupos ── */
 .grupo-tit { margin: 20px 4px 8px; font-size: 14px; font-weight: 600; color: var(--muted); letter-spacing: 0; line-height: 1.3; }
+/* logo abaixo da linha do "Seu começo", o título chega um pouco mais perto */
+.chg + .mes-a-at > .grupo-tit { margin-top: 14px; }
 
 /* ── Pede atenção: um cartão, uma linha para cada coisa ── */
 .atencao-d { background: var(--surface); border: var(--borda); border-radius: var(--radius); overflow: hidden; }
@@ -74,8 +76,9 @@
 .at-cfg-btn::after { content: ""; position: absolute; inset: -4px -2px; }
 .at-cfg-btn:disabled { opacity: 0.6; }
 .at-x { width: 40px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
-/* a faixa já separa: sem linha fina logo depois dela */
-.atencao-d > .at-cfg + :not(.at-cfg):not(dialog)::before, .atencao-d > .at-cfg + .at-l:not(.at-cfg)::before { display: none; }
+/* a faixa já separa: sem linha fina logo depois dela (nem logo antes, quando ela vem depois das contas) */
+.atencao-d > .at-cfg + :not(.at-cfg):not(dialog)::before, .atencao-d > .at-cfg + .at-l:not(.at-cfg)::before,
+.atencao-d > :not(.at-cfg):not(dialog) + .at-cfg::before { display: none; }
 
 /* ── a bolinha de cada parte do mês ── */
 .sec-ic-d { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: var(--text); }

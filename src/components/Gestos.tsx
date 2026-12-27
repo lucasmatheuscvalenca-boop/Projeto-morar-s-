@@ -116,9 +116,9 @@ export function SwipeRow({ children, acao }: { children: ReactNode; acao: ReactN
 }
 
 /** Abre a conversa com o banqueiro (na folha do celular ou na coluna da direita). */
-export function AbrirConversa({ children, className, texto }: { children: ReactNode; className?: string; /** já deixa escrito na caixa de mensagem */ texto?: string }) {
+export function AbrirConversa({ children, className, texto, rotulo }: { children: ReactNode; className?: string; /** já deixa escrito na caixa de mensagem */ texto?: string; /** o nome inteiro para o leitor de tela, quando o botão é curto */ rotulo?: string }) {
   return (
-    <button type="button" className={className} onClick={() => window.dispatchEvent(new CustomEvent("mb:conversa", { detail: texto ? { texto } : undefined }))}>
+    <button type="button" className={className} aria-label={rotulo} onClick={() => window.dispatchEvent(new CustomEvent("mb:conversa", { detail: texto ? { texto } : undefined }))}>
       {children}
     </button>
   );

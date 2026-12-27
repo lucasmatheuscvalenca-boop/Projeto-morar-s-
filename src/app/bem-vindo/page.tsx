@@ -8,7 +8,9 @@ import { diasRestantes, ligacaoDoZap, situacao } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
 import { urlDoApp } from "@/lib/config";
+import { avisosDeFabrica, estadoDoJeito, horaDaManha } from "@/lib/meuJeito";
 import { pushConfigured } from "@/lib/push";
+import { diaDoComeco } from "@/lib/repo";
 import { ComoRecebe } from "./ComoRecebe";
 import { Trilho } from "./Trilho";
 import "../site.css";
@@ -39,6 +41,10 @@ export default async function BemVindo({ searchParams }: { searchParams: Promise
         </main>
       </div>
     );
+  // quantos avisos por dia ela vai receber: quem ainda não abriu o app começa com 4 assim que abrir (lib/repo.ts)
+  const dela = await readDocDe(eu.id);
+  const quatro = dela.lembretes.modo === "3x" || (!dela.settings.comecoEm && dela.lembretes.modo === "2h" && avisosDeFabrica({ comecoEm: diaDoComeco(dela, hoje) }) === "3x");
+  const manha = quatro ? horaDaManha(estadoDoJeito(dela).resumo) : null;
   const ligado = Boolean(eu.whatsapp);
   const zap = await ligacaoDoZap(eu);
   const dias = diasRestantes(eu, hoje);
@@ -61,6 +67,7 @@ export default async function BemVindo({ searchParams }: { searchParams: Promise
           zap={zap}
           publicKey={pushConfigured() ? process.env.VAPID_PUBLIC_KEY ?? null : null}
           qr={qr}
+          manha={manha}
         />
       </main>
     </div>

@@ -151,12 +151,25 @@ const AVISOS_DITO: Record<Avisos, string> = {
   "2h": "de 2 em 2 horas, só enquanto você não anota nada no dia", "3x": "4 por dia: o resumo da manhã, ao meio-dia, às 18h e às 22h", off: "só quando uma conta vence ou algo sai do previsto",
 };
 
+/** A hora do resumo da manhã ("8h", "7h30"), ou null se está pausado. Pediu às 5h: a primeira rodada do dia é a das 6h. */
+export function horaDaManha(resumo: EstadoDoJeito["resumo"]): string | null {
+  const r = !resumo ? { h: 8, m: 0 } : resumo !== "pausado" && resumo.h < 6 ? { h: 6, m: 0 } : resumo;
+  return r === "pausado" ? null : `${r.h}h${r.m ? String(r.m).padStart(2, "0") : ""}`;
+}
+
+/** O mesmo, na tela de Ajustes: quantos avisos chegam e a que horas, conforme o que está escolhido. `falta`: o que ela espera receber. */
+export function avisosEmAjustes(e: Pick<EstadoDoJeito, "modo" | "resumo">, falta: string): string {
+  const manha = horaDaManha(e.resumo);
+  if (e.modo === "off") return "Os lembretes do dia estão desligados. O app só avisa quando uma conta vence, quando algo sai do previsto e na sexta à noite, com a semana. O que você pedir para lembrar também chega.";
+  if (e.modo === "3x")
+    return `Chegam até 4 avisos por dia: ${manha ?? "8h"} (${manha ? "quanto dá para gastar hoje e as contas" : "só se tiver conta ou novidade"}), 12h e 18h (um lembrete para anotar ou uma pergunta) e 22h (quanto gastou e quanto sobra). Com 2 atualizações no dia ou “nada hoje”, o app para de lembrar de anotar; no dia seguinte recomeça. O guardado no fim do mês, as contas vencendo e ${falta} entram nesses mesmos avisos. Os lembretes que você pedir chegam à parte.`;
+  return `Todo dia chegam a abertura (${manha ?? "pausada"}: quanto dá para gastar hoje) e o fechamento (22h: quanto gastou e quanto sobra). Entre elas, quanto mais você atualiza, menos o app cobra: com 1 atualização no dia ficam só 12h e 18h; com 2 ou “nada hoje”, só a abertura e o fechamento. No dia seguinte recomeça. Também cobra o guardado no fim do mês, contas vencendo e ${falta}.`;
+}
+
 /** "Como funcionam os avisos?": quantos e a que horas, para esta pessoa, e como mudar. */
 export function textoDosAvisos(e: EstadoDoJeito): string {
   const falta = e.semAparelho ? "Falta ligar a notificação em *Ajustes → Notificações*: sem isso, os avisos não aparecem no celular. " : "";
-  // pediu às 5h: a primeira rodada do dia é a das 6h
-  const r = !e.resumo ? { h: 8, m: 0 } : e.resumo !== "pausado" && e.resumo.h < 6 ? { h: 6, m: 0 } : e.resumo;
-  const manha = r === "pausado" ? null : `${r.h}h${r.m ? String(r.m).padStart(2, "0") : ""}`;
+  const manha = horaDaManha(e.resumo);
   if (e.modo === "off")
     return `${falta}Os lembretes do dia a dia estão *desligados*.
 Só aviso quando uma conta vence (às 8h), quando algo sai do previsto e na sexta à noite, com a semana. O que você me pedir para lembrar também chega.

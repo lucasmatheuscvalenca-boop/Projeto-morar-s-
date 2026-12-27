@@ -184,8 +184,8 @@ function useSeta(o: Onde | null, ua: string) {
   return { abrir, el };
 }
 
-/** Os passos (ou o botão) para o aparelho de quem está vendo. */
-export function InstalarApp({ semTitulo = false }: { semTitulo?: boolean }) {
+/** Os passos (ou o botão) para o aparelho de quem está vendo. `semBotao`: o botão já está à mostra do lado de fora. */
+export function InstalarApp({ semTitulo = false, semBotao = false }: { semTitulo?: boolean; semBotao?: boolean }) {
   const { pronto, instalado, r, pode, instalar, o, ua, apple } = useInstalar();
   const seta = useSeta(o, ua);
   if (!pronto || !r) return <div className="inst" aria-hidden style={{ minHeight: 120 }} />;
@@ -200,9 +200,11 @@ export function InstalarApp({ semTitulo = false }: { semTitulo?: boolean }) {
       {!semTitulo && <div className="inst-onde">{r.titulo}</div>}
       {pode && r.botao ? (
         <>
-          <button type="button" className="inst-btn" onClick={instalar}>
-            <Des d="instalar" /> Instalar o app
-          </button>
+          {!semBotao && (
+            <button type="button" className="inst-btn" onClick={instalar}>
+              <Des d="instalar" /> Instalar o app
+            </button>
+          )}
           <p className="inst-nota">Um toque e o Meu Banqueiro ganha um ícone, igual aos outros aplicativos.</p>
         </>
       ) : apple ? (
@@ -230,27 +232,28 @@ export function InstalarApp({ semTitulo = false }: { semTitulo?: boolean }) {
 /**
  * O botão principal: instala de verdade onde o navegador deixa (Android, computador), mostra a seta no iPhone, iPad e
  * Mac, e nos outros abre os passos (seNao). Antes de saber o aparelho, mostra "Ver como" (o mesmo do servidor).
+ * `curto`: numa linha só ("Instalar", sem o desenho); o leitor de tela continua ouvindo o nome inteiro.
  */
-export function BotaoInstalar({ className = "inst-btn", seNao }: { className?: string; seNao: () => void }) {
+export function BotaoInstalar({ className = "inst-btn", seNao, curto = false, aberto, controla }: { className?: string; seNao: () => void; curto?: boolean; /** os passos estão abertos (e em qual id) */ aberto?: boolean; controla?: string }) {
   const { pronto, r, pode, instalar, o, ua, apple } = useInstalar();
   const seta = useSeta(o, ua);
   if (pronto && pode && r?.botao)
     return (
-      <button type="button" className={className} onClick={instalar}>
-        <Des d="instalar" /> Instalar o app
+      <button type="button" className={className} onClick={instalar} aria-label={curto ? "Instalar o app" : undefined}>
+        {curto ? "Instalar" : <><Des d="instalar" /> Instalar o app</>}
       </button>
     );
   if (pronto && apple)
     return (
       <>
-        <button type="button" className={className} onClick={seta.abrir}>
-          <Des d="instalar" /> {apple.botao}
+        <button type="button" className={className} onClick={seta.abrir} aria-label={curto ? apple.botao : undefined}>
+          {curto ? apple.botao.replace(/ o app$/, "") : <><Des d="instalar" /> {apple.botao}</>}
         </button>
         {seta.el}
       </>
     );
   return (
-    <button type="button" className={className} onClick={seNao}>
+    <button type="button" className={className} onClick={seNao} aria-label={curto ? "Ver como pôr o app na tela" : undefined} aria-expanded={aberto} aria-controls={controla}>
       Ver como
     </button>
   );
