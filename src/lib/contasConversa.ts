@@ -26,6 +26,37 @@ export function mesDito(nome: string, today: string): { key: string; nome: strin
   return resto && key ? { key, nome: resto } : null;
 }
 
+const MES_NA_FRASE = new RegExp(`(?:\\bd[eo] )?\\b(?:mes passado|mes que vem|proximo mes|(?:${MESES})(?: (?:de |do )?(?:20\\d\\d|ano passado))?)\\b`, "g");
+/** entre a conta e o mês dela: "paguei 180 da luz no pix de janeiro" */
+const LIGA = new Set("a o as os e de do da dos das no na conta contas boleto parcela mensalidade valor pix debito dinheiro credito reais real rs r minha meu tambem ja".split(" "));
+/** o mês é de outra coisa: "a luz com o salário de janeiro", "a luz dia 5 de janeiro", "a luz e recebi o de janeiro" */
+const DE_OUTRA_COISA = /\b(?:com|dia|em|hoje|ontem|mas|quando|que|salario|comissao|ganhei|caiu|entrou|veio|sobrou|gastei|comprei|guardei|receb\w+|venc\w+)\b|[.;:!?()\n]/;
+/**
+ * "Paguei a luz de janeiro": quem leu devolve só "Luz", e o mês dito se perdia (a conta deste mês ficava paga no lugar). Só vale
+ * o mês que está colado no nome da conta, ou no fim da lista de contas ("a luz e a internet de janeiro").
+ */
+export function comOMesDito(intents: Intent[], texto: string, today: string): Intent[] {
+  const f = fold(texto), meses = [...f.matchAll(MES_NA_FRASE)], contas = intents.filter((i): i is Extract<Intent, { kind: "pagar" }> => i.kind === "pagar");
+  if (!meses.length || !contas.length) return intents;
+  const nomes = (s: string) => fold(s).split(/[^a-z0-9]+/).filter((p) => p.length > 2 && !LIGA.has(p));
+  const todos = new Set(contas.flatMap((i) => nomes(i.descricao)));
+  return intents.map((i) => {
+    if (i.kind !== "pagar" || i.mesCerto || i.daCompra != null || !i.descricao || new RegExp(MES_NA_FRASE).test(fold(i.descricao))) return i;
+    const meu = nomes(i.descricao);
+    for (const m of meses) {
+      const antes = f.slice(0, m.index);
+      // "paguei a net de janeiro", e a conta se chama Internet: com uma só, vale o que vem depois do "paguei"
+      const fim = Math.max(-1, ...meu.map((p) => { const k = antes.lastIndexOf(p); return k < 0 ? -1 : k + p.length; }), ...(contas.length === 1 ? [...antes.matchAll(/\b(?:pag\w+|quitei|adiantei)\b/g)].map((x) => x.index + x[0].length) : []));
+      const meio = fim < 0 ? "" : antes.slice(fim);
+      if (fim < 0 || DE_OUTRA_COISA.test(meio) || /(?<!r\$ ?)\b\d{1,2} $/.test(antes)) continue;
+      const sobra = meio.split(/[^a-z0-9]+/).filter((p) => p && !LIGA.has(p) && !/^\d+$/.test(p) && !todos.has(p));
+      const mes = sobra.length > (contas.length === 1 && !/,|\be\b/.test(meio) ? 2 : 0) ? null : mesMaisProximo(m[0], today);
+      if (mes) return { ...i, mesDito: mes };
+    }
+    return i;
+  });
+}
+
 export interface ContaAchada {
   nome: string;
   /** o que falta pagar (na aberta) ou o que foi pago */

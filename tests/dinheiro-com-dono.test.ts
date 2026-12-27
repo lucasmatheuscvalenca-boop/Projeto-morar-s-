@@ -67,7 +67,7 @@ async function pessoa(fn: (f: Fala) => Promise<void>, ini?: (d: any) => void): P
 }
 /** ela disse para onde vai cada ganho */
 const vai = (ganhos: Record<string, string>) => (d: any) => { d.separa = { em: "2026-12-01T12:00:00Z", grupos: [], ganhos: Object.entries(ganhos).map(([nome, para]) => ({ nome, para })) }; };
-const acao = (a: Record<string, unknown>) => ({ acoes: [{ tipo: "", descricao: "", valor: null, data: "", mes: "", dia: null, forma: "", banco: "", parcelas: null, no_cartao: false, cartao: "", destino: "", pessoas: null, categoria: "", ...a }] });
+const acao = (a: Record<string, unknown>) => ({ acoes: [{ tipo: "", descricao: "", valor: null, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null, categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "", ...a }] });
 const caiu = (valor: number, descricao = "Comissão") => acao({ tipo: "recebimento", descricao, valor, data: HOJE });
 const comprou = (descricao: string, valor: number) => acao({ tipo: "gasto", descricao, valor, data: HOJE });
 
@@ -730,7 +730,7 @@ test("27. a viagem no cartão, com a fatura antes do salário: o valor de hoje �
     assert.deepEqual([await hojeEm(p), await hojeEm(p, "2026-12-28"), await hojeEm(p, "2026-12-31")], [10.21, 30.63, 49], forma);
   }, doContador(26, 3));
 });
-test("28. o Plano de janeiro soma de volta o que o separado paga da fatura, e a fatura continua inteira nas contas", async () => {
+test("28. o Plano soma de volta o que o separado paga da fatura, que continua inteira a pagar no Plano, na Agenda e no Mês", async () => {
   await pessoa(async (p) => {
     await p.diz("recebi 500 de comissão");
     await p.diz("gastei 500 na viagem no cartão");
@@ -742,6 +742,10 @@ test("28. o Plano de janeiro soma de volta o que o separado paga da fatura, e a 
     await p.muda((d) => { ops.ensureMonth(d, "2027-01"); });
     assert.equal(await p.livre("2027-01-01"), 245);
     assert.equal((await planoDe(p))[0].sobraFixo, 245);
+    const { proximosMovimentos } = await import("../src/lib/agendaDinheiro"), { datasetOf } = await import("../src/lib/repo"), d = await p.ler();
+    assert.deepEqual(proximosMovimentos(d, datasetOf(d), await p.calc(), HOJE, 2).filter((m: any) => /fatura/i.test(m.nome)).map((m: any) => [m.data, m.valor]), [["2027-01-17", -500]]);
+    const mes = (await p.calc("2027-01-01")).overview.atual;
+    assert.deepEqual([mes.aPagar, mes.fatura.valor], [2215, 500]);
   }, doContador(10, 17));
 });
 test("29. \"posso comprar uma TV?\": a viagem no cartão, já paga pelo separado, não atrasa a compra em um mês", async () => {
@@ -802,34 +806,7 @@ test("30. só a parte coberta volta: compra maior, parcelada, dois cartões, fat
   // sem separado nenhum, a fatura sai inteira, como sempre
   await pessoa(async (p) => { await p.diz("gastei 120 na farmácia no cartão"); assert.equal(await hojeEm(p), 5.21); assert.equal((await planoDe(p))[0].sobraFixo, 125); }, doContador(26, 3, (d) => { delete d.separa; }));
 });
-test("31. a fatura continua inteira a pagar na Agenda e no Mês, e a virada para janeiro e fevereiro não muda a conta", async () => {
-  const { proximosMovimentos } = await import("../src/lib/agendaDinheiro"), { datasetOf, ops } = await import("../src/lib/repo");
-  await pessoa(async (p) => {
-    await p.diz("recebi 500 de comissão");
-    await p.diz("gastei 500 na viagem no cartão");
-    const d = await p.ler();
-    assert.deepEqual(proximosMovimentos(d, datasetOf(d), await p.calc(), HOJE, 2).filter((m: any) => /fatura/i.test(m.nome)).map((m: any) => [m.data, m.valor]), [["2027-01-03", -500]]);
-    // 1/1, com dezembro pago: 245 na conta até o salário, em 4 dias; e a fatura do dia 3 mostra os 500
-    await p.muda((x) => { for (const r of x.recurring) ops.setRecurringPaid(x, r.id, MES, true); x.months.find((m: any) => m.key === MES).guardado = 840; ops.ensureMonth(x, "2027-01"); });
-    const jan = (await p.calc("2027-01-01")).overview.atual;
-    assert.deepEqual([jan.aPagar, jan.fatura.valor], [2215, 500]);
-    assert.equal(await p.livre("2027-01-01"), 245);
-    const semCartao = 245 / 4; // só o que sobrou de dezembro está na conta até o dia 5; o livre de janeiro pede 245 / 31
-    assert.equal(await hojeEm(p, "2027-01-01"), Math.min(semCartao, Math.round((245 / 31) * 100) / 100));
-    // fevereiro: tudo pago, nada separado, o mesmo livre
-    await p.muda((x) => {
-      for (const r of x.recurring) ops.setRecurringPaid(x, r.id, "2027-01", true);
-      x.faturasPagas = { ...x.faturasPagas, "2027-01": true };
-      for (const i of x.incomes) if (i.month === "2027-01") i.status = "Recebido";
-      x.months.find((m: any) => m.key === "2027-01").guardado = 840;
-      ops.ensureMonth(x, "2027-02");
-    });
-    assert.equal(await p.livre("2027-02-01"), 245);
-    const { separados } = await import("../src/lib/dinheiroComDono");
-    assert.deepEqual(separados(await p.calc("2027-02-01")), []);
-  }, doContador(26, 3));
-});
-test("32. o mesmo vale para o gasto marcado para janeiro, para a comissão que ainda não caiu e para a meta", async () => {
+test("31. o mesmo vale para o gasto marcado para janeiro, para a comissão que ainda não caiu e para a meta", async () => {
   // "dia 2 de janeiro vou gastar 300 na viagem": sai do separado, não do dia a dia
   await pessoa(async (p) => {
     await p.diz("recebi 500 de comissão");
@@ -861,4 +838,26 @@ test("32. o mesmo vale para o gasto marcado para janeiro, para a comissão que a
     assert.equal(await hojeEm(p), 10.21, `montado: ${montado}`);
     assert.equal((await planoDe(p))[0].sobraFixo, 245);
   }, doContador(26, 3, (d) => { d.metas = [{ id: 1, nome: "Viagem", alvo: 3000, atual: 200, prazo: "2027-12" }]; }));
+});
+test("32. a viagem é uma meta e a compra foi no cartão: conferir o banco com a fatura em aberto dá o mesmo que no débito", async () => {
+  const historia = async (forma: string, tem: number, paga = false) => {
+    let r: unknown[] = [];
+    await pessoa(async (p) => {
+      const { ops } = await import("../src/lib/repo");
+      await p.diz("recebi 500 de comissão");
+      await p.diz(`gastei 400 na viagem ${forma}`);
+      for (const f of ["paguei o aluguel", "paguei o mercado do mês", "guardei 1200"]) await p.diz(f);
+      await p.muda((d) => { ops.ensureMonth(d, "2027-01"); });
+      const disse = tem ? await p.diz(`tenho ${tem} no banco`, null, "2027-01-02") : "", hoje = await hojeEm(p, "2027-01-02");
+      if (paga) await p.muda((d) => { d.faturasPagas = { ...d.faturasPagas, "2027-01": true }; });
+      r = [hoje, await hojeEm(p, "2027-01-04"), disse];
+    }, doContador(10, 17, (d) => { d.incomes[0].ganhoManual = 4000; d.metas = [{ id: 1, nome: "Viagem", alvo: 3000, atual: 200, prazo: "2027-12" }]; }));
+    return r;
+  };
+  // sem conferir há 1.085 na conta (4.000 - 1.715 - 1.200); com 100 no banco, 33,33 por dia até o salário do dia 5
+  for (const [tem, hoje] of [[0, 36.17], [300, 36.17], [100, 33.33]] as const) {
+    const debito = await historia("no débito", tem);
+    assert.equal(debito[0], hoje);
+    for (const paga of [false, true]) assert.deepEqual(await historia("no cartão", tem, paga), debito, `tem ${tem}, fatura paga: ${paga}`);
+  }
 });

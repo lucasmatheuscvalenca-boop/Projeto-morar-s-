@@ -105,7 +105,9 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
   // "Pix João +500,00", "-80,00": o sinal do banco já diz se entrou ou saiu
   if (/[-+−]/.test(texto) && itens.every((i) => i.kind === "gasto" || i.kind === "recebimento") && soComSinal(texto)) return true;
-  if (INCERTO.test(f) || podeNaoSerDinheiro(texto)) return false;
+  // "paguei a luz do mês que vem": já pagou, e o mês é o da conta
+  const semOMes = itens.every((i) => i.kind === "pagar") ? f.replace(/ d[eo] (?:mes que vem|proximo mes)\b/, "") : f;
+  if (INCERTO.test(semOMes) || podeNaoSerDinheiro(texto)) return false;
   const deTodaSemana = anota.every((i) => i.kind === "contaFixa" && (i.semana != null || i.anual != null));
   if (NAO_FOI.test(f) && !deTodaSemana) return false;
   // "gastei 22 na padaria e minha irmã gastou 30": o dela não é daqui

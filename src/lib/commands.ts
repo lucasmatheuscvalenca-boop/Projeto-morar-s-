@@ -15,11 +15,11 @@ import { escolhaDosMeses, faltaEscolherMeses, linhaDosMeses, respostaDosMeses } 
 import { addDays, addMonths, daysBetween, daysInMonth, isoDate, formatDay, hourIn, monthDiff, monthFirst, monthKeyOf, monthName, monthShort, parseISO, todayISO, weekday, diaLocal } from "./dates";
 import { aindaVem, entraSemDono, escolheGuardar, fixoDeTodoMes, viveDeSalario, cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, computeAll, datasDoCartaoEstranhas, ehNomeDeFatura, faturaDaCompra, faturaDoMesPorCartao, faturasDaPrevisao, faturasDoCartao, DEVOLVIDO, diasFechaVence, ehContaDaFatura, contaNoMes, DIAS_SEMANA, listaCartoes, mesDaFatura, NOME_FORMA, textoDaFatura, valorNoMes, vezesNoMes, type Bill, type CartaoCfg, type Computed, type IncomeView, type MonthView, type Recurring } from "./finance";
 import { money, pct, r2, parseValor } from "./money";
-import { BANCOS_RE, diaOuMesDito, doMesPedido, naoEFechar, numerosDaPergunta, parseMessage, semCumprimento, type Intent } from "./parser";
+import { BANCOS_RE, diaOuMesDito, doMesPedido, naoEFechar, numerosDaPergunta, mesMaisProximo, parseMessage, semCumprimento, type Intent } from "./parser";
 import { oQueFazerCom, quantoE } from "./quantoE";
 import { anualDoMesQueVem, comContaDoAno, contaDoAno, maisUmaParte } from "./contaDoAno";
 import { ganhosDitos } from "./qualGanho";
-import { acharConta, avisosQueCabem, contasDoPeriodo, mesDito, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
+import { acharConta, avisosQueCabem, comOMesDito, contasDoPeriodo, mesDito, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, listarUsuarios, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, capitalize, cortar, fold, perguntaPorExtenso, plain } from "./text";
@@ -1912,19 +1912,28 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       // "fatura do Inter" é a do cartão Inter; "fatura da Claro" (e a de um cartão que não está aqui) é outra conta
       const pedida = falaDeFatura ? faturaPedida(it.descricao ?? "", cartoes) : null;
       const pedeFatura = pedida != null && !pedida.outra;
-      // "paguei a fatura de novembro": a do mês que a pessoa disse
-      if (pedeFatura && pedida.mes) m = c.months.find((v) => v.key === mesMaisPerto(pedida.mes!, month)) ?? m;
+      // o mês que ainda não existe é só calculado: ele entra no app se alguma coisa for paga nele (como na Agenda)
+      const comOMes = (key: string): Computed => {
+        if (c.months.some((v) => v.key === key) || !mesNoApp(d, key)) return c;
+        const copia = structuredClone(d);
+        ops.ensureMonth(copia, key);
+        return computeAll(datasetOf(copia), today);
+      };
+      // "paguei a fatura de novembro", "a do mês que vem": a do mês que a pessoa disse
+      const mesDaFatura = !pedeFatura ? null : it.mesDito ?? (pedida.mes ? mesMaisPerto(pedida.mes, month) : /\bmes (?:que vem|passado)\b|\bproximo mes\b/.test(fold(it.descricao)) ? mesMaisProximo(fold(it.descricao), today) : null);
+      if (mesDaFatura) {
+        c = comOMes(mesDaFatura);
+        m = c.months.find((v) => v.key === mesDaFatura) ?? m;
+      }
       // "paguei o aluguel de janeiro" (dito em 30/12): a conta daquele mês, não a de agora
-      const dito = it.mesCerto || falaDeFatura || abertasDe(m).some((x) => fold(x.nome).trim() === fold(it.descricao).trim()) ? null : mesDito(it.descricao, today);
-      if (dito && dito.key !== month) {
-        if (mesNoApp(d, dito.key) && !c.months.some((v) => v.key === dito.key)) {
-          ops.ensureMonth(d, dito.key);
-          c = computeAll(datasetOf(d), today);
-        }
-        const mv = c.months.find((v) => v.key === dito.key);
+      // (e também quando é a deste mês, com a do mês passado em aberto; "com o salário de janeiro" é do salário)
+      const noNome = it.mesCerto || it.mesDito || falaDeFatura || abertasDe(m).some((x) => fold(x.nome).trim() === fold(it.descricao).trim()) ? null : mesDito(it.descricao, today);
+      const dito = it.mesDito && !it.mesCerto && !falaDeFatura ? { key: it.mesDito, nome: it.descricao } : noNome && !/\bcom\b/.test(fold(noNome.nome)) ? noNome : null;
+      if (dito) {
+        const cd = comOMes(dito.key), mv = cd.months.find((v) => v.key === dito.key);
         const conta = acharConta(mv, dito.nome);
-        if (mv && conta && !conta.pago) return execute({ ...it, descricao: dito.nome, mesCerto: dito.key }, d, c, cur, source, today, clt);
-        if (mv && conta && it.valor == null) return `*${conta.nome}* de ${mv.label.toLowerCase()} já estava paga.`;
+        if (mv && conta?.pago && it.valor == null) return `*${conta.nome}* de ${mv.label.toLowerCase()} já estava paga.`;
+        if (mv && conta && (conta.rec || !conta.pago)) return execute({ ...it, descricao: dito.nome, mesCerto: dito.key, mesDito: undefined }, d, cd, cur, source, today, clt);
       }
       const ehFatura = (x: Cand) => Boolean(x.bill?.fatura) || x.rec?.previsaoFatura != null;
       let hit = pedida?.outra
@@ -1937,7 +1946,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         const certa = contaDita(it.descricao, abertasDe(m).filter((x) => !ehFatura(x)).map((x) => ({ conta: x.nome, x })));
         if (certa && !certa.outra) hit = certa.conta.x;
       }
-      const passado = it.mesCerto ? undefined : pedeFatura && (pedida.mes || pedida.cartoes || m.avulsas.some((b) => b.fatura)) ? undefined : c.months.find((v) => v.key === addMonths(m.key, -1));
+      const passado = it.mesCerto ? undefined : pedeFatura && (mesDaFatura || pedida.cartoes || m.avulsas.some((b) => b.fatura)) ? undefined : c.months.find((v) => v.key === addMonths(m.key, -1));
       const vencida = passado && it.descricao ? bestMatch(pedida?.outra ?? it.descricao, abertasDe(passado).filter((x) => !x.bill?.fatura), (x) => x.nome) : null;
       let doPassado = false;
       // a deste mês que vence por agora (ou já venceu) é a que a pessoa acabou de pagar: o próprio aviso pede "paguei
@@ -1977,7 +1986,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       // o cartão dito não tem fatura neste mês, mas já tem compras na do mês que vem: é adiantamento dela (antes virava uma
       // conta nova, e a fatura continuava inteira para pagar em janeiro: o mesmo dinheiro contava duas vezes)
       let seguinte: MonthView | undefined;
-      if (!faturas.length && pedeFatura && !pedida.mes && !hit) {
+      if (!faturas.length && pedeFatura && !mesDaFatura && !hit) {
         const chaveSeg = addMonths(m.key, 1);
         if (!c.months.some((v) => v.key === chaveSeg) && mesNoApp(d, chaveSeg)) {
           // só para olhar: o mês novo só fica no app se o adiantamento entrar nele
@@ -2006,7 +2015,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         const abertasF = faturas.filter((b) => !b.pago && (!daPrevisao || daPrevisao.has(chaveFaturaPaga(m.key, b.cartaoId ?? "principal"))));
         // a deste mês já foi paga: um valor menor que a próxima é adiantamento dela ("adiantei 34 da fatura"); a próxima
         // inteira, só depois que ela fecha (antes disso, "paguei a fatura de 650" é a deste mês mandada de novo)
-        const prox = !abertasF.length && !pedida?.mes ? c.months.find((v) => v.key === addMonths(m.key, 1)) : undefined;
+        const prox = !abertasF.length && !mesDaFatura ? c.months.find((v) => v.key === addMonths(m.key, 1)) : undefined;
         const fechou = (key: string, cartaoId: string) => {
           const cart = cartoes.find((x) => x.id === cartaoId);
           if (!cart) return false;
@@ -2033,7 +2042,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         if (!f) {
           const nomes = lista.map((b) => `*${b.conta}* (${falta(b) < b.valor - 0.005 ? "faltam " : ""}${money(falta(b))})`);
           const exemplo = fold(lista[0].conta).replace(/^fatura( do cartao)? /, "");
-          return `Há ${lista.length} faturas em aberto em ${m.label.toLowerCase()}: ${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}. Qual você pagou? Mande com o nome do cartão, por exemplo: *paguei ${it.valor != null ? `${String(it.valor).replace(".", ",")} da` : "a"} fatura do ${exemplo}*.`;
+          return `Há ${lista.length} faturas em aberto em ${m.label.toLowerCase()}: ${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}. Qual você pagou? Mande com o nome do cartão, por exemplo: *paguei ${it.valor != null ? `${String(it.valor).replace(".", ",")} da` : "a"} fatura do ${exemplo}${mesDaFatura ? ` de ${soMes(m)}` : ""}*.`;
         }
         hit = { nome: f.conta, bill: f };
       }
@@ -2060,7 +2069,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
           ? `\nNo app, ${jaPago ? `faltavam ${money(falta)} da fatura` : `a fatura é ${money(r2(falta + jaPago))}`} (as compras anotadas no cartão). Se faltou alguma, anote, por exemplo: *farmácia 40 no cartão*.`
           : "";
         const recibo: Recibo = { tipo: "paga", conta: f.conta, valor: falta, cat: "Fatura do cartão", data: it.data };
-        return { line: `Paga: *${f.conta}*${daProxima ? ` de ${m.label.toLowerCase()}` : ""} · ${money(falta)}${jaPago ? ` (o resto; ${money(jaPago)} já tinham sido pagos)` : ""}${dif}${semEles}`, ...(semEles ? { feito: `Paga: ${f.conta} · ${money(falta)}` } : {}), undo, month: m.key, recibo };
+        return { line: `Paga: *${f.conta}*${daProxima || (mesDaFatura && m.key !== monthKeyOf(today)) ? ` de ${m.label.toLowerCase()}` : ""} · ${money(falta)}${jaPago ? ` (o resto; ${money(jaPago)} já tinham sido pagos)` : ""}${dif}${semEles}`, ...(semEles ? { feito: `Paga: ${f.conta} · ${money(falta)}` } : {}), undo, month: m.key, recibo };
       }
       // "já paguei só 40" da natação de 80: a parte fica paga, com o nome dela, e a conta continua em aberto com o resto
       const resta = it.parte && it.valor != null ? r2(valeHit - it.valor) : 0;
@@ -2137,7 +2146,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         return { line: `Anotado: *${money(it.valor)}* · ${it.descricao || "Pagamento"}${d.separa?.grupos.includes(cat) ? ` (${cat})` : ""}${novo != null ? tirarDoSeparado(d, c, novo, cat, undo) : ""}${maisUma?.line ?? ""}`, undo, month, recibo };
       }
       // "adiantei a fatura do Nubank" sem nenhuma compra nela: antes procurava uma conta com a frase inteira no nome
-      if (pedeFatura && !pedida.mes && cartoes.length) return `Não achei fatura em aberto para pagar.\n\n${faturaTexto(datasetOf(d), today, { texto: it.descricao })}`;
+      if (pedeFatura && !mesDaFatura && cartoes.length) return `Não achei fatura em aberto para pagar.\n\n${faturaTexto(datasetOf(d), today, { texto: it.descricao })}`;
       // "paguei o mecânico": não é uma conta daqui, é um gasto que ficou sem o valor. Pergunta, e o número sozinho basta
       const gasto = String(it.descricao ?? "").trim();
       if (gasto.length >= 3 && gasto.length <= 30 && gasto.split(/\s+/).length <= 4 && !/\d/.test(gasto) && !falaDeFatura && !/\b(?:conta|contas|tudo|todas|resto|boleto|boletos|divida|dividas)\b/.test(fold(gasto))) {
@@ -5152,7 +5161,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (n > Number(today.slice(8, 10)) && n <= 31) intents = [{ kind: "ganhoFixo", descricao: intents[0].de, valor: intents[0].valor, dia: n, parcelas: 1 }];
   }
   // "na verdade 2.600", "vem 2.600", lido como um ganho de uma vez só com o nome do salário que ainda não caiu: é ele, e não outro
-  if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado) intents = oMesmoGanho(intents, text, doc, today, opts.agora);
+  if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado) intents = comOMesDito(oMesmoGanho(intents, text, doc, today, opts.agora), text, today);
   // "o salário só vai cair dia 8": o dia vale mesmo que ninguém tenha guardado (saía só uma frase, e o dia sumia)
   const diaDito = opts.intents || opts.anexo || gruposExtrato || esperado || intents.some((i) => i.kind !== "desconhecido" && i.kind !== "conversa" && !(i.kind === "ganhoFixo" && !i.vem)) ? null : diaNovoDoGanho(text, doc.incomes, today);
   if (diaDito) {

@@ -5,6 +5,7 @@ import { AJUSTE_LIVRE, guardadoNoMes, type Computed, type Income } from "./finan
 import { r2 } from "./money";
 import { addMonths, monthName, TIMEZONE } from "./dates";
 import { diaDoGasto } from "./diaDoGasto";
+import { aindaGuardado } from "./dinheiroComDono";
 import { fold } from "./text";
 import type { ConferenciaSaldo, Doc } from "./store";
 
@@ -44,7 +45,8 @@ export function totaisDoApp(c: Computed, versao: number = VERSAO_TOTAIS): { rece
   return {
     recebido: r2(ms.reduce((a, m) => a + m.recebido - sobra(m) - ajusteRecebido(m), 0)),
     pago: r2(ms.reduce((a, m) => a + m.pago - ajustePago(m), 0)),
-    guardado: r2(ms.reduce((a, m) => a + guardadoNoMes(m), 0)),
+    // a compra no cartão com dinheiro da meta já saiu do guardado do mês; do banco, só quando a fatura for paga
+    guardado: r2(ms.reduce((a, m) => a + guardadoNoMes(m) + (m.avulsas ?? []).reduce((s, b) => s + aindaGuardado(b), 0), 0)),
   };
 }
 
