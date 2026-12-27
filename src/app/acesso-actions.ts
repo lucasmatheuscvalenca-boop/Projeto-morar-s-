@@ -6,7 +6,7 @@ import { avisarDono } from "@/lib/avisarDono";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { acharCupom, anotarPagamento, DO_INSTAGRAM, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomSemLimite, darCortesia, nomeDoPresente, liberarComTeste, trocarZapPedido, vendaDe } from "@/lib/acesso";
+import { acharCupom, anotarPagamento, DO_INSTAGRAM, liberarPagamentoConferido, apagarConvite, apagarCupom, criarConvite, criarCupom, cupomSemLimite, darCortesia, nomeDoPresente, liberarComTeste, pausarDaBio, trocarZapPedido, vendaDe } from "@/lib/acesso";
 import { abrirPagamento, abrirPixAutomatico, assinantesVivos, cancelarRenovacao, guardarChaveAsaas, ligarRenovacao } from "@/lib/asaas";
 import { COOKIE, makeSession } from "@/lib/auth";
 import { registrarErro } from "@/lib/erros";
@@ -214,6 +214,13 @@ export async function criarCupomAction(_: { erro?: string; msg?: string } | unde
   if (r.erro) return { erro: r.erro };
   done();
   return { msg: semCusto ? "Presente criado. Ele já está na lista." : "Cupom criado. Ele já está na lista." };
+}
+
+/** Pausa o link da bio do Instagram, ou volta a dar o presente. */
+export async function pausarDaBioAction(f: FormData) {
+  await exigirAdmin();
+  await pausarDaBio(str(f, "pausar") === "1");
+  done();
 }
 
 export async function apagarCupomAction(f: FormData) {

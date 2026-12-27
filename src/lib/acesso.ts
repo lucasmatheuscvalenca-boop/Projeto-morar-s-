@@ -35,11 +35,12 @@ export const CUPOM_MAX_USOS = 3;
 /** O cupom de quem cuida do app vale para mais gente (com teto, para um link que vazou não abrir a porta para todo mundo). */
 export const CUPOM_MAX_USOS_ADMIN = 30;
 /** O limite de sempre (o presente sem custo e o do Instagram são sempre de uma pessoa só). */
-export const limiteNormal = (c: Pick<Cupom, "de" | "semCusto" | "insta">) => (c.semCusto || c.insta ? 1 : c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
+export const limiteNormal = (c: Pick<Cupom, "de" | "semCusto" | "insta" | "bio">) => (c.bio ? BIO_POR_MES : c.semCusto || c.insta ? 1 : c.de === ADMIN ? CUPOM_MAX_USOS_ADMIN : CUPOM_MAX_USOS);
 /** Quantas pessoas este cupom aceita agora: `Infinity` quando quem cuida do app deixou sem limite. */
-export const limiteDoCupom = (c: Pick<Cupom, "de" | "semCusto" | "insta" | "semLimite">) => (c.semLimite && !c.semCusto && !c.insta ? Infinity : limiteNormal(c));
+export const limiteDoCupom = (c: Pick<Cupom, "de" | "semCusto" | "insta" | "semLimite" | "bio">) => (c.semLimite && !c.semCusto && !c.insta && !c.bio ? Infinity : limiteNormal(c));
 /** "2 de 3 usados", "14 usados · sem limite". Voltou ao limite com mais gente do que cabe: "14 usados · encerrado". */
-export function usoDoCupom(c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta" | "semLimite">): string {
+export function usoDoCupom(c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta" | "semLimite" | "bio">, hoje = todayISO()): string {
+  if (c.bio) return c.bio.pausado ? "em pausa" : `${usosDoMes(c, hoje)} de ${BIO_POR_MES} neste mês`;
   const n = c.usos.length;
   const usados = `${n} ${n === 1 ? "usado" : "usados"}`;
   const max = limiteDoCupom(c);
@@ -53,10 +54,16 @@ export const NOME_DO_APP = "Meu Banqueiro";
 export const INSTA_DIAS = 7;
 /** Quantos presentes do Instagram saem por mês, quando quem cuida do app não escolheu outro número. */
 export const INSTA_TETO = 50;
+/** O link fixo da bio do Instagram: meubanqueiro.com/insta abre /presente/instagram. */
+export const CODIGO_DA_BIO = "instagram";
+/** Quantas pessoas entram por mês pelo link da bio (ele é público: sem teto, um dia de muita gente gastaria o mês inteiro do Claude). */
+export const BIO_POR_MES = 20;
+/** Quem entrou por este cupom neste mês. */
+const usosDoMes = (c: Pick<Cupom, "usos">, hoje: string) => c.usos.filter((u) => diaLocal(u.em).slice(0, 7) === hoje.slice(0, 7)).length;
 /** Presentes sem custo ainda não usados, no máximo (cada um abre uma conta que nunca paga). */
 export const MAX_SEM_CUSTO_ABERTOS = 10;
 /** Quantos presentes ainda dá para dar com este cupom. */
-export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta" | "semLimite">) => Math.max(0, limiteDoCupom(c) - c.usos.length);
+export const vagasDoCupom = (c: Pick<Cupom, "de" | "usos" | "semCusto" | "insta" | "semLimite" | "bio">, hoje = todayISO()) => (c.bio?.pausado ? 0 : Math.max(0, limiteDoCupom(c) - (c.bio ? usosDoMes(c, hoje) : c.usos.length)));
 
 export type Situacao = "liberado" | "aguardando" | "vencido";
 
@@ -351,7 +358,7 @@ export function soltarCupomDoPar(d: DocDosCupons): boolean {
 export async function cupomSemLimite(codigo: string, sem: boolean): Promise<void> {
   await mutateDe(ADMIN, (d) => {
     const c = acharCupom(d.venda?.cupons, codigo);
-    if (!c || c.semCusto || c.insta) return;
+    if (!c || c.semCusto || c.insta || c.bio) return;
     if (sem) c.semLimite = true;
     else delete c.semLimite;
   });
@@ -372,7 +379,7 @@ export async function garantirLinksSemNome<T extends DocDosCupons>(doc: T): Prom
 export const ABERTURAS_POR_DIA = 60;
 /** O link sem limite vai para grupos: conta mais gente antes de parar. */
 export const ABERTURAS_SEM_LIMITE = 300;
-const tetoDeAberturas = (c: Pick<Cupom, "semLimite">) => (c.semLimite ? ABERTURAS_SEM_LIMITE : ABERTURAS_POR_DIA);
+const tetoDeAberturas = (c: Pick<Cupom, "semLimite" | "bio">) => (c.semLimite || c.bio ? ABERTURAS_SEM_LIMITE : ABERTURAS_POR_DIA);
 
 /** Conta uma abertura do link (sem saber quem abriu). */
 export async function contarAbertura(codigo: string, agora = new Date().toISOString(), hoje = todayISO()): Promise<void> {
@@ -399,7 +406,7 @@ export async function contarAbertura(codigo: string, agora = new Date().toISOStr
  * (o de quem cuida do app, por engano), vale o nome do cadastro da dona do cupom, inclusive nos links já enviados.
  */
 export function nomeDoPresente(c: Cupom, pessoas: { id: string; nome: string }[] | undefined): string {
-  if (c.de === ADMIN || c.insta) return c.nome;
+  if (c.de === ADMIN || c.insta || c.bio) return c.nome;
   const dona = (pessoas ?? []).find((u) => u.id === c.de);
   const partes = (dona?.nome ?? "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   if (!partes.length) return c.nome;
@@ -426,7 +433,7 @@ const mesNoLugar = (cupons: Cupom[] | undefined, c: Cupom | undefined): Cupom | 
 export function cupomVale(v: Venda, codigo: string | undefined | null, pessoas?: { id: string; nome: string }[], hoje = todayISO()): Cupom | null {
   const pedido = acharCupom(v.cupons, codigo);
   const achado = mesNoLugar(v.cupons, pedido) ?? pedido;
-  if (!achado || vagasDoCupom(achado) <= 0 || cupomPassou(achado, hoje)) return null;
+  if (!achado || vagasDoCupom(achado, hoje) <= 0 || cupomPassou(achado, hoje)) return null;
   return pessoas ? { ...achado, nome: nomeDoPresente(achado, pessoas) } : achado;
 }
 
@@ -454,6 +461,34 @@ export async function criarCupom(de: string, nome: string, extra: { semCusto?: b
 
 /** Os presentes do Instagram criados neste mês (é o que conta para o teto). */
 export const presentesDoMes = (cupons: Cupom[] | undefined, hoje: string) => (cupons ?? []).filter((c) => c.insta && diaLocal(c.criadoEm).slice(0, 7) === hoje.slice(0, 7));
+
+/** Quantos presentes do Instagram saíram neste mês, pelo direct e pelo link da bio. */
+export const dadosNoInstagram = (cupons: Cupom[] | undefined, hoje: string) => presentesDoMes(cupons, hoje).length + (cupons ?? []).filter((c) => c.bio).reduce((s, c) => s + usosDoMes(c, hoje), 0);
+
+/** O que veio no link ou foi digitado é o link da bio? */
+export const ehDaBio = (codigo: string | undefined | null) => [CODIGO_DA_BIO, "insta"].includes(codigoDoCupom(codigo ?? ""));
+
+/** O cupom da bio nasce sozinho na primeira vez que alguém abre o link. Devolve se criou. */
+export function criarDaBio(d: DocDosCupons): boolean {
+  const v = vendaDe(d);
+  if (v.cupons?.some((c) => c.bio)) return false;
+  d.venda = { ...v, cupons: [...(v.cupons ?? []), { codigo: CODIGO_DA_BIO, antigos: ["insta"], neutro: true, de: DO_INSTAGRAM, nome: NOME_DO_APP, criadoEm: new Date().toISOString(), usos: [], bio: {} }] };
+  return true;
+}
+
+/** O documento com o cupom da bio dentro (grava uma vez só). */
+export async function garantirDaBio<T extends DocDosCupons>(doc: T): Promise<T> {
+  if (doc.venda?.cupons?.some((c) => c.bio)) return doc;
+  return { ...doc, venda: await mutateDe(ADMIN, (d) => (criarDaBio(d), d.venda)) };
+}
+
+/** Quem cuida do app pausa o link da bio, ou volta a dar o presente. */
+export async function pausarDaBio(pausar: boolean): Promise<void> {
+  await mutateDe(ADMIN, (d) => {
+    const c = d.venda?.cupons?.find((x) => x.bio);
+    if (c) c.bio = pausar ? { pausado: true } : {};
+  });
+}
 
 export type PresenteInsta = { codigo: string; ate: string; novo: boolean } | { nao: "usado" | "teto" };
 

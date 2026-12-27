@@ -4,12 +4,12 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { apagarConviteAction, apagarCupomAction, criarConviteAction, cupomSemLimiteAction } from "@/app/acesso-actions";
+import { apagarConviteAction, apagarCupomAction, criarConviteAction, cupomSemLimiteAction, pausarDaBioAction } from "@/app/acesso-actions";
 import { AsaasForm, CupomForm, PixAutoForm, PresenteSemCustoForm, RenovacaoForm, VendaForm } from "@/app/ajustes/forms";
 import { Copiar } from "@/components/Copiar";
 import { Folha } from "@/components/Folha";
 import { TopBar } from "@/components/TopBar";
-import { CUPOM_DIAS, deQuemVeio, garantirLinksSemNome, limiteNormal, nomeDoPresente, precoAnualDe, presentesDoMes, usoDoCupom, vendaDe } from "@/lib/acesso";
+import { BIO_POR_MES, CUPOM_DIAS, deQuemVeio, garantirLinksSemNome, limiteNormal, nomeDoPresente, precoAnualDe, presentesDoMes, usoDoCupom, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, readDocDe, usuarioAtual, type Cupom } from "@/lib/store";
 import "../../quadros.css";
@@ -107,6 +107,19 @@ export default async function GestaoAjustes() {
             <h2 className="qd-tit">Cupons de presente · {doMes.length}</h2>
             <div className="qd-cartao gs-lista">
               {doMes.map((c) => {
+                if (c.bio) return linha(c.codigo, "Link da bio do Instagram", "@", "Link da bio do Instagram", usoDoCupom(c), <>
+                  <p className="cp-link">{host}/insta</p>
+                  <div className="cp-botoes">
+                    <Copiar texto={`${origem}/insta`} rotulo="Copiar o link" />
+                    <a className="btn small" href={`/presente/${c.codigo}`} target="_blank" rel="noreferrer">Ver como fica</a>
+                  </div>
+                  <form action={pausarDaBioAction} className="cp-limite">
+                    <input type="hidden" name="pausar" value={c.bio.pausado ? "" : "1"} />
+                    <p className="cp-texto">{c.bio.pausado ? <><b>Em pausa.</b> Quem abrir não ganha o{"\u00a0"}mês.</> : <>Quem abrir ganha {dias} dias grátis. Vale para {BIO_POR_MES} pessoas por{"\u00a0"}mês.</>}</p>
+                    <button className="btn small">{c.bio.pausado ? "Voltar a dar" : "Pausar o link"}</button>
+                  </form>
+                  {quemEntrou(c)}
+                </>);
                 const nome = nomeDoPresente(c, pessoas);
                 return linha(c.codigo, `Cupom de ${nome}`, inicial(nome), nome, usoDoCupom(c), <>
                   <p className="cp-link">{host}/presente/{c.codigo}</p>

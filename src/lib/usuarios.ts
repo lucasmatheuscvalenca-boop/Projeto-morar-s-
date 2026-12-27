@@ -191,7 +191,7 @@ export async function usaWhatsapp(uid: string): Promise<boolean> {
  */
 export async function cadastrar(dados: { nome: string; whatsapp: string; senha: string; convite?: string | null; cupom?: string | null; google?: string | null }, hoje?: string): Promise<{ erro?: string; /** o erro é do cupom */ cupom?: true; usuario?: Usuario }> {
   const { sameNumber, normalizeBR } = await import("./whatsapp");
-  const { acharCupom, conviteVale, cupomPassou, cupomVale, CUPOM_DIAS, MAX_NA_FILA, MAX_SEM_PAGAR, soltarCupomDoPar, vendaDe } = await import("./acesso");
+  const { acharCupom, conviteVale, criarDaBio, cupomPassou, cupomVale, CUPOM_DIAS, ehDaBio, MAX_NA_FILA, MAX_SEM_PAGAR, soltarCupomDoPar, vendaDe } = await import("./acesso");
   const { addDays, todayISO } = await import("./dates");
   const dia = hoje ?? todayISO();
   const nome = dados.nome.replace(/\s+/g, " ").trim();
@@ -208,11 +208,13 @@ export async function cadastrar(dados: { nome: string; whatsapp: string; senha: 
   return mutateDe(ADMIN, (d) => {
     d.usuarios ??= [];
     soltarCupomDoPar(d);
+    if (ehDaBio(dados.cupom)) criarDaBio(d);
     const v = vendaDe(d);
     const comConvite = conviteVale(v, dados.convite, dia);
     const cupom = comConvite ? null : cupomVale(v, dados.cupom, undefined, dia);
     // cupom digitado que não vale: avisa, para a pessoa não perder o presente sem saber
     const digitado = !comConvite && dados.cupom?.trim() && !cupom ? acharCupom(v.cupons, dados.cupom) : undefined;
+    if (digitado?.bio) return { erro: `${digitado.bio.pausado ? "Esse presente está em pausa." : "Os presentes deste mês já acabaram. No dia 1º tem mais."} Para continuar agora sem ele, apague o cupom.`, cupom: true as const };
     if (digitado && digitado.usos.length === 0 && cupomPassou(digitado, dia)) return { erro: "O prazo desse presente acabou. Chame a gente no direct do Instagram que mandamos outro, ou apague o cupom para continuar sem ele.", cupom: true as const };
     if (!comConvite && dados.cupom?.trim() && !cupom) return { erro: "Esse cupom não existe ou já foi todo usado. Confira o código ou apague o cupom para continuar sem ele.", cupom: true as const };
     if (v.modo === "fechado" && !comConvite && !cupom) return { erro: "No momento a entrada é só por convite." };
