@@ -91,8 +91,8 @@ Pedido pelo Lucas em 26/12: **sempre** usar os agentes para implementar. Quem é
 
 - Cinco equipes: **Operação** (9), **Mídia** (7), **Site e App** (5), **Comercial** (3) e **Cuidado com o cliente** (3). Cada uma tem um coordenador. Mais **Desenvolvimento e Otimização** (3: `criador`, `otimizador`, `olheiro`), que pensa em ideias, vota e fala direto com o Lucas. Acima deles, o **CEO**. Ao lado, o **Juiz** e o **Construtor**.
 - **Toda mensagem dele vai para a equipe certa** (26/12). A conversa principal lê, escolhe pela tabela "Quem recebe cada mensagem" de `docs/escritorio.md`, escreve o briefing com as palavras dele e diz na resposta com qual equipe ficou.
-- **Trabalho em escala, por prioridade** (27/12, no lugar de "todos ao mesmo tempo"): primeiro erro, depois o resto da Operação, depois as outras equipes; a Mídia por último, salvo peça com data marcada. Dois agentes por vez, no máximo três, e um só programador nos mesmos arquivos. Uma revisão só, no fim. Detalhes em "A escala", em `docs/escritorio.md`.
-- Mesmo com uma equipe só: coordenador revisa, os cinco coordenadores se reúnem (o que muda na minha área?), CEO e Juiz conferem. Só então publica. Numa troca de palavra, cada passo é uma linha.
+- **Trabalho em escala, por prioridade** (27/12, no lugar de "todos ao mesmo tempo"): primeiro erro, depois o resto da Operação, depois as outras equipes; a Mídia por último, salvo peça com data marcada. Dois agentes por vez, no máximo três, e um só programador nos mesmos arquivos. Detalhes em "A escala", em `docs/escritorio.md`.
+- **Três caminhos, conforme o risco, e publicação em pedaços** (aprovado em 27/12, no lugar de "tudo passa por todos"). Rápido (texto, cor, defeito simples): faz, testes, no ar. Normal (tela ou função nova): faz, outro confere, testes, no ar. Completo (dinheiro, WhatsApp, senha, dado de pessoa, cobrança): provas antes, faz, revisor, especialistas, CEO e Juiz, no ar. Só erro sério segura a publicação; erro achado vira teste. Detalhes em "Como um pedido anda", em `docs/escritorio.md`.
 - Eles são imparciais: elogio e crítica com prova.
 - Rodam dentro da conversa, sem custo novo, mas gastam o limite do plano do Lucas.
 - Nesta conversa um agente recém-criado pode não aparecer pelo nome: use um agente comum e mande ler o arquivo dele.
@@ -101,7 +101,7 @@ Pedido pelo Lucas em 26/12: **sempre** usar os agentes para implementar. Quem é
 
 - **Ele é o primeiro a ler, sempre** (pedido do Lucas em 26/12: "não só porque ele é programado, mas ele é real"). Toda mensagem escrita ou falada vai primeiro para o Claude, pela chave do próprio app. O app só responde sozinho a: toque em botão, resposta exata ao que ele perguntou, senha, boleto, chave Pix e anotação seca de coisa conhecida ("uber 25").
 - O Claude entende e conversa; o app confere, calcula e grava. Quando o pedido é algo que o app já faz, ele escolhe uma frase de `src/lib/comandos.ts` e o app executa. Função nova da conversa: pôr a frase nessa lista.
-- Teto de US$ 5 por pessoa por mês, dentro do limite geral de US$ 50 (documentos têm conta à parte). Se o Claude falhar ou o teto acabar, o modelo leve responde; se os dois falharem, a leitura do próprio app assume. A assinatura do Claude não pode atender os clientes (regra da Anthropic).
+- Teto de US$ 5 por pessoa por mês, dentro do limite geral de US$ 100 (27/12; documentos têm conta à parte). Se o Claude falhar ou o teto acabar, o modelo leve responde; se os dois falharem, a leitura do próprio app assume. A assinatura do Claude não pode atender os clientes (regra da Anthropic).
 - Uma mensagem de cada vez por pessoa (`naVez`, em `src/lib/fila.ts`), para duas mensagens seguidas não se atropelarem.
 - Para as pessoas, quem conversa é o Meu Banqueiro. Nunca dizer que é o Claude (isso é só do Lucas).
 - Todo número da resposta é conferido com os dados da pessoa (`src/lib/quadro.ts`). Número que não bate, a resposta não sai.

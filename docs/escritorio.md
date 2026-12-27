@@ -117,15 +117,27 @@ Pedido pelo Lucas em 26/12: toda mensagem dele vai para a equipe certa. A conver
 
 ## Como um pedido anda
 
-1. **Entrada.** A conversa principal lê o pedido, escolhe as equipes e escreve o briefing com as palavras do Lucas. Uma equipe só ou todas, conforme o pedido.
-2. **Mão na massa, em escala.** Entra quem tem a maior prioridade; os outros ficam na fila (veja "A escala").
-3. **Coordenador.** Revisa o que a equipe dele fez, como especialista, manda refazer o que não está bom e escreve um resumo de uma tela no mural.
-4. **Reunião dos coordenadores.** Os cinco leem o resumo uns dos outros e cada um responde: isto muda alguma coisa na minha área? O que preciso atualizar? Acontece sempre, mesmo quando só uma equipe trabalhou.
-5. **CEO e Juiz, juntos.** Nova triagem, nova tentativa de derrubar e a conferência item por item. O que não passa volta para a equipe.
-6. **Lucas.** O que é visual chega para ele em imagem, com o porquê em uma linha e opções para escolher. Só depois do ok vai para o ar.
-7. **Publicação.** O `publicador` (app e site) ou o `analista` (redes) põe no ar e confere.
+Aprovado pelo Lucas em 27/12: três caminhos, conforme o risco, e publicação em pedaços. Antes tudo passava pelo caminho mais longo, num pacote só.
 
-O tamanho do pedido muda o tamanho do trabalho, não a ordem: numa troca de palavra, a reunião e o CEO levam uma linha cada um.
+| Caminho | Para quê | Passos | Meta de tempo |
+|---|---|---|---|
+| **Rápido** | texto, cor, botão, defeito simples | faz, testes automáticos, no ar | 20 min |
+| **Normal** | tela nova, função nova, página do site | faz, outro confere, testes automáticos, no ar | 1 hora |
+| **Completo** | o que mexe com dinheiro, WhatsApp, senha, dado de pessoa ou cobrança | provas antes, faz, `revisor`, especialistas (`testador`, `contador`, `cerebro`, `guarda`), CEO e Juiz, no ar | 2 horas por pedaço |
+
+- **Quem escolhe** é a conversa principal, na entrada, e diz ao Lucas qual foi. Mexeu com dinheiro, WhatsApp, senha, dado de pessoa ou cobrança, é sempre o completo. Na dúvida, o de cima.
+- **Visual, nos três:** o Lucas vê a imagem, com opções, antes de ir para o ar.
+- **Coordenador** entra quando o trabalho mexe com mais de uma equipe. Aí os cinco respondem: isto muda alguma coisa na minha área?
+- **Testes automáticos** são os três comandos do `CLAUDE.md` e uma olhada nas telas que mudaram. Quem põe no ar e confere é o `publicador` (app e site) ou o `analista` (redes).
+
+**Quatro regras:**
+
+1. **Pedaço pequeno vai sozinho para o ar.** Nada de juntar vinte mudanças e segurar todas por causa de uma.
+2. **A prova vem antes.** No completo, os casos difíceis são escritos antes de construir, e o `programador` recebe a lista.
+3. **Só erro sério segura a publicação:** conta errada, dado de outra pessoa, tela quebrada, promessa falsa. Detalhe entra no pedaço seguinte.
+4. **Erro achado vira teste para sempre.** O teste falha antes da correção e passa depois.
+
+Em 10/1/2027, comparar com o jeito antigo: quanto tempo cada pedaço levou e que erros escaparam. O resultado vai para o Lucas.
 
 ## A escala
 
@@ -142,7 +154,7 @@ Pedido pelo Lucas em 27/12, para o limite do plano render: turnos por prioridade
 
 - **Dois ao mesmo tempo, no máximo três.** Programador, um só por vez nos mesmos arquivos: dois juntos se atrapalham e refazem trabalho. O segundo lugar é de quem mexe em outra coisa.
 - **Terminar antes de começar.** Parar no meio e voltar custa caro, porque o agente relê tudo.
-- **Uma revisão só, no fim**, com o código de todos junto. A reunião dos coordenadores, o CEO e o Juiz também são uma vez por publicação.
+- **Uma revisão por pedaço**, com ele pronto. CEO e Juiz, só no caminho completo, uma vez por publicação.
 - **Assunto novo, agente novo**, com briefing curto. Agente com conversa muito longa não recebe outro assunto.
 - **Computador trabalha sozinho.** Vídeo gerando e teste longo não precisam de um agente esperando.
 - **Tarefa mecânica** (medir tela, tirar foto, rodar teste) vai para um modelo mais leve.
