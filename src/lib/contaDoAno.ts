@@ -22,7 +22,7 @@ const igual = (a: number, b: number) => Math.abs(a - b) < 0.005;
 const soUmaDoCartao = (a: string, b: string) => /\bd[eo] cartao\b/.test(fold(a)) !== /\bd[eo] cartao\b/.test(fold(b)) && [sobraDoNome(a, b), faltaDoNome(a, b)].every((ps) => ps.some((p) => !/^\d/.test(p) && !new RegExp(`^(?:${BANCOS_RE})$`).test(p)));
 /** "Matrícula" e "Matrícula da escola" são a mesma; "Seguro da casa" e "Seguro do carro", ou a multa do IPVA, não. */
 const mesma = (dito: string, nome: string) => fold(dito).trim() === fold(nome).trim() || Boolean(bestMatch(dito, [nome], (x) => x) && !(eOutraConta(dito, nome) && eOutraConta(nome, dito)) && !cobrancaAParte(dito, nome) && !cobrancaAParte(nome, dito) && !soUmaDoCartao(dito, nome));
-const paraReler = (v: number) => String(v).replace(".", ",");
+const paraReler = (v: number) => (/^20[23]\d$/.test(String(v)) ? `2.${String(v).slice(1)}` : String(v).replace(".", ","));
 
 /**
  * O que já está anotado e pode ser a conta deste ano: gastos do mês dela e do mês de antes (paga em 30/12, a de janeiro). Quando

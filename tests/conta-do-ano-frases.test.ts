@@ -78,19 +78,102 @@ test("dita em 10/01: paga só com a frase conhecida; não pagou, em aberto; na d
   assert.match(r.reply, /Os \*R\$ 1\.164,00\* foram a conta inteira de janeiro\?/);
 });
 
-test("o pagamento vem antes, ou o valor vem depois: a mesma regra", async () => {
-  for (const [frase, conta, livre, saldo] of [
-    ["já paguei o IPVA de 1.200, é todo ano em janeiro", "paga 1200", 1200, 1200], ["paguei 1.200 de IPVA, é todo ano em janeiro", "paga 1200", 1200, 1200], ["IPVA todo ano em janeiro, já paguei 1.200", "paga 1200", 1200, 1200],
-    ["já paguei 600 do IPVA de 1.200, é todo ano em janeiro", "falta 600", 1200, 600], ["ainda não paguei o IPVA, 1.200 todo ano em janeiro", "aberta", 1200, 0], ["já paguei 600 do IPVA de 1.200 todo ano em janeiro", "falta 600", 1200, 600], ["vou pagar o IPVA de 1.200 todo ano em janeiro", "aberta", 1200, 0],
-    ["não sei se já paguei o IPVA, 1.200 todo ano em janeiro", "aberta", 1200, 0], ["IPVA todo ano em janeiro, não sei se já paguei 1.200", "aberta", 1200, 0], ["todo ano em janeiro pago 1.200 de IPVA", "aberta", 1200, 0], ["tenho que pagar o IPVA de 1.200 todo ano em janeiro", "aberta", 1200, 0],
-  ] as const) {
+test("o pagamento dito antes do nome não marca nada: cadastra em aberto, com o nome limpo, e pergunta", async () => {
+  const T = "todo ano em janeiro";
+  // só esta forma, assim, com mais nada
+  for (const frase of [`já paguei o IPVA de 1.200, ${T}`, `já paguei o IPVA 1.200, ${T}`, `paguei o IPVA de 1.200, é ${T}`]) {
     const r = await manda(frase);
-    assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: conta }, livre, saldo], `${frase}\n${r.reply}`);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: "paga 1200" }, 1200, 1200], `${frase}\n${r.reply}`);
   }
+  const casos: [string, string, number][] = [
+    // uma parte
+    [`já paguei a primeira parcela do IPVA de 1.200, ${T}`, "IPVA", 1200], [`já paguei a primeira parcela de 400 do IPVA de 1.200, ${T}`, "IPVA", 1200], [`já paguei a segunda parcela do IPVA de 1.200, ${T}`, "IPVA", 1200],
+    [`já paguei a metade do IPVA de 1.200, ${T}`, "IPVA", 1200], [`já paguei metade do IPVA de 1.200, ${T}`, "IPVA", 1200], [`já paguei 1/3 do IPVA de 1.200, ${T}`, "IPVA", 1200], [`já paguei 600 do IPVA de 1.200, é ${T}`, "IPVA", 1200],
+    [`já paguei a entrada do seguro de 2.400, ${T}`, "Seguro", 2400], [`já paguei a entrada do seguro do carro de 2.400, ${T}`, "Seguro do carro", 2400], [`já paguei a primeira parcela do IPVA de 1.200 ${T}, falta o resto`, "IPVA", 1200],
+    // de outro ano, ou de outra conta
+    [`já paguei o IPVA do ano passado, 1.200 ${T}`, "IPVA", 1200], [`já paguei o IPVA de 2026, 1.200 ${T}`, "IPVA", 1200], [`já paguei a luz, o IPVA é 1.200 ${T}`, "IPVA", 1200], [`já paguei a luz de 90 e o IPVA é 1.200 ${T}`, "IPVA", 1200],
+    [`já paguei o IPTU, falta o IPVA, 1.200 ${T}`, "IPVA", 1200], [`já paguei a luz, IPVA 1.200 ${T}, já paguei`, "IPVA", 1200],
+    // pergunta, dúvida, ou com uma palavra a mais
+    [`já paguei o IPVA de 1.200, ${T}?`, "IPVA", 1200], [`não sei se já paguei o IPVA, 1.200 ${T}`, "IPVA", 1200], [`nunca paguei o IPVA de 1.200, ${T}`, "IPVA", 1200],
+    [`já paguei o IPVA de 1.200, ${T}, só a primeira parcela`, "IPVA", 1200], [`já paguei com 36 de desconto o IPVA de 1.200, ${T}`, "IPVA", 1200], [`já paguei o seguro do carro de 2.400, ${T}`, "Seguro do carro", 2400],
+    // o nome antes, ou no fim
+    [`o IPVA eu já paguei, 1.200 ${T}`, "IPVA", 1200], [`paguei 1.200 de IPVA, é ${T}`, "IPVA", 1200], [`${T} já paguei o IPVA de 1.200`, "IPVA", 1200],
+  ];
+  for (const [frase, nome, valor] of casos) {
+    const r = await manda(frase);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [{ [nome]: "aberta" }, valor, 0], `${frase}\n${r.reply}`);
+    assert.match(r.reply, /A deste ano está em aberto\. Se já pagou, me diga quanto/, frase);
+  }
+  // disse que não pagou, ou só que tem a conta: em aberto, sem perguntar
+  for (const frase of [`ainda não paguei o IPVA, 1.200 ${T}`, `falta pagar o IPVA de 1.200, ${T}`, `vou pagar o IPVA de 1.200 ${T}`, `tenho que pagar o IPVA de 1.200 ${T}`, `${T} pago 1.200 de IPVA`]) {
+    const r = await manda(frase);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: "aberta" }, 1200, 0], `${frase}\n${r.reply}`);
+    assert.doesNotMatch(r.reply, /Se já pagou/, frase);
+  }
+  // outra pessoa pagou: a pergunta de sempre, e nada marcado
+  const pai = await manda(`meu pai pagou o IPVA de 1.200, ${T}`);
+  assert.deepEqual([pai.contas, pai.livre, pai.saldo], [{}, 0, 0]);
+  assert.match(pai.reply, /saíram do seu bolso ou foi seu pai quem pagou\?/);
   // o de março passado não paga o de março que vem
   const r = await manda("paguei 200 do spotify anual em março");
   assert.deepEqual([r.contas, r.saldo], [{ Spotify: "só em 2027-03" }, 0]);
   assert.match(r.reply, /Se já pagou, me diga quanto/);
+  // o valor depois do nome, do jeito de sempre
+  const v = await manda("IPVA todo ano em janeiro, já paguei 1.200"), x = await manda("IPVA todo ano em janeiro, não sei se já paguei 1.200");
+  assert.deepEqual([v.contas, v.livre, v.saldo, x.contas, x.livre, x.saldo], [{ IPVA: "paga 1200" }, 1200, 1200, { IPVA: "aberta" }, 1200, 0]);
+});
+
+test("\"paguei\" com o mês ou o dia que ainda não chegou é o de outro ano: não marca o que vem", async () => {
+  const J = "todo ano em janeiro", F = "todo ano em fevereiro", ESTE = "A deste ano", JAN = "A de janeiro";
+  for (const [hoje, frase, livre, qual] of [
+    ["2026-12-30", `IPVA ${J}, paguei 1.200 em janeiro`, 0, JAN], ["2026-12-30", `IPVA 1.200 ${J}, paguei 1.200 dia 10/01`, 0, JAN], ["2026-12-30", `IPVA 1.200 ${J}, já paguei 600 em janeiro`, 0, JAN], ["2026-12-30", `IPVA 1.200 ${J}, paguei dia 31`, 0, JAN],
+    ["2026-11-28", `IPVA ${J}, paguei 1.200 em janeiro`, 0, JAN], ["2026-11-28", `IPVA ${J}, paguei 1.200 em dezembro`, 0, JAN],
+    ["2027-01-02", `IPVA 1.200 ${J}, paguei dia 10/01`, 1200, ESTE], ["2027-01-02", `IPVA 1.200 ${J}, paguei 600 dia 10`, 1200, ESTE], ["2027-01-10", `IPVA 1.200 ${J}, paguei dia 11/01`, 1200, ESTE],
+    ["2027-01-02", `IPTU ${F}, paguei 900 em fevereiro`, 0, ESTE], ["2027-01-10", `IPTU ${F}, paguei 900 em fevereiro`, 0, ESTE], ["2027-01-10", `IPTU 900 ${F}, já paguei 300 dia 05/02`, 0, ESTE],
+  ] as const) {
+    const r = await manda(frase, hoje);
+    assert.deepEqual([r.d.recurring.length, r.d.recurringPaid.length, r.d.bills.length, r.livre, r.saldo], [1, 0, 0, livre, 0], `${hoje} ${frase}\n${r.reply}`);
+    assert.match(r.reply, new RegExp(`${qual} está em aberto\\. Se já pagou, me diga quanto`), `${hoje} ${frase}`);
+  }
+  // o que já chegou continua valendo: hoje, um dia deste mês e o mês de antes
+  for (const [hoje, frase] of [["2027-01-02", `IPVA 1.200 ${J}, paguei dia 02/01`], ["2027-01-02", `IPVA 1.200 ${J}, paguei dia 28/12`], ["2027-01-10", `IPVA 1.200 ${J}, paguei em janeiro`], ["2027-01-10", `IPVA ${J}, paguei 1.200 em dezembro`]] as const) {
+    const r = await manda(frase, hoje);
+    assert.deepEqual([r.contas, r.livre], [{ IPVA: "paga 1200" }, 1200], `${hoje} ${frase}\n${r.reply}`);
+  }
+});
+
+test("o ano não é o valor: \"já paguei 2027\" pergunta, e \"em 2026 foi 1.100\" não muda o valor nem o nome da conta", async () => {
+  const T = "todo ano em janeiro";
+  for (const [frase, conta, livre, saldo] of [
+    // no lugar do valor pago, o ano passado, este ou o que vem: dúvida
+    [`IPVA 1200 ${T}, já paguei 2027`, "aberta", 1200, 0], [`IPVA 1200 ${T}, paguei 2026`, "aberta", 1200, 0], [`IPVA 1200 ${T}, já paguei 2028`, "aberta", 1200, 0], [`IPVA 1200 ${T}, já paguei 2027 no pix`, "aberta", 1200, 0],
+    [`IPVA 1200 ${T}, 2027 já paguei`, "aberta", 1200, 0], [`IPVA 3000 ${T}, já paguei 2027`, "aberta", 3000, 0], [`IPVA 1200 ${T}, já paguei o de 2026`, "aberta", 1200, 0],
+    // "o de 2027" é a deste ano, e ela pagou: pelo valor da conta
+    [`IPVA 1200 ${T}, já paguei o de 2027`, "paga 1200", 1200, 1200],
+    // escrito como dinheiro, ou igual ao valor da conta, é o valor
+    [`IPVA 2027 ${T}, já paguei 2027`, "paga 2027", 2027, 2027], [`IPVA 3000 ${T}, já paguei R$ 2027`, "falta 973", 3000, 2027], [`IPVA 3000 ${T}, já paguei 2.027`, "falta 973", 3000, 2027], [`IPVA 3000 ${T}, já paguei 2027,00`, "falta 973", 3000, 2027],
+    // quanto foi no ano passado: a conta fica com o valor dito antes
+    [`IPVA 1.200 ${T}, em 2026 foi 1.100`, "aberta", 1200, 0], [`IPVA 1.200 ${T}, em 2026 foi 1.300`, "aberta", 1200, 0], [`IPVA 1.200 ${T}, a de 2026 foi 1.300`, "aberta", 1200, 0], [`IPVA 1.200 ${T}, foi 1.300 em 2026`, "aberta", 1200, 0],
+  ] as const) {
+    const r = await manda(frase);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: conta }, livre, saldo], `${frase}\n${r.reply}`);
+    if (conta === "aberta") assert.match(r.reply, /A deste ano está em aberto\. Se já pagou, me diga quanto/, frase);
+  }
+  // em 30/12, quando mais se escreve assim
+  for (const fim of ["já paguei 2027", "já paguei o de 2027", "paguei 2026", "em 2026 foi 1.300"]) {
+    const r = await manda(`IPVA 1200 ${T}, ${fim}`, "2026-12-30");
+    assert.deepEqual([r.contas, r.livre, r.saldo, r.d.bills.length], [{ IPVA: "aberta" }, 0, 0, 0], `${fim}\n${r.reply}`);
+    assert.match(r.reply, /A de janeiro está em aberto\. Se já pagou, me diga quanto/, fim);
+  }
+  // o valor de verdade que parece um ano: a frase que o próprio app sugere tem de ser entendida por ele
+  const q = await manda(`IPVA 2.400 ${T}, já paguei 2.027`), botoes = JSON.stringify(q.d.esperando);
+  assert.match(q.reply, /Os \*R\$ 2\.027,00\* foram a conta inteira de janeiro\?/);
+  for (const [k, conta, livre] of [["sim", "paga 2027", 2027], ["nao", "falta 373", 2400]] as const) {
+    const r = await manda((q.d.esperando as unknown as Record<string, string>)[k]);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: conta }, livre, 2027], `${botoes}\n${r.reply}`);
+  }
+  const g = (await manda(`IPVA 4.054 ${T}, já paguei metade`)).reply.match(/me diga quanto: \*([^*]+)\*/)![1], r = await manda(g);
+  assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: "falta 2027" }, 4054, 2027], g);
 });
 
 /** Mais de uma coisa na mensagem: cada conta com o que foi dito dela, e o que sai do livre e do saldo. */

@@ -187,7 +187,6 @@ test("\"já paguei 600\": é uma parte, falta o resto, e o que já estava anotad
     "IPVA 1.200 todo ano em janeiro, já paguei 600 e falta 600",
     "IPVA 1.200 todo ano em janeiro, faltam 600",
     "IPVA 1.200 todo ano em janeiro, já paguei seiscentos",
-    "já paguei 600 do IPVA de 1.200, é todo ano em janeiro",
     "IPVA todo ano em janeiro, já paguei 600 e faltam 600",
   ];
   for (const antes of [false, true]) for (const frase of frases) await pessoa("2027-01-10", async (h) => {
