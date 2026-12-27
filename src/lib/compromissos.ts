@@ -3,7 +3,9 @@
 // (6h se for de manhã, 9h se for de tarde ou de noite) e 1 hora antes (ou o tempo que a pessoa pedir); o lembrete avisa
 // na hora pedida (ou às 8h do dia, sem hora). Quem acorda o app no minuto certo é a fila (naHora.ts); a rodada de hora em
 // hora fica de reserva.
+import type { ContaNaAgenda } from "./agendaDoMes";
 import { addDays, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
+import { money } from "./money";
 import { ocorrencias, repeticaoTexto, type Repeticao } from "./repeticao";
 import { bestMatch } from "./text";
 
@@ -207,12 +209,24 @@ export function minutosDosAvisos(xs: Compromisso[], hoje: string, agoraMin: numb
   return [...out].sort((a, b) => a - b);
 }
 
-/** "o que tenho na agenda?" */
-export function agendaTexto(d: ComCompromissos, hoje: string, dia: string | null): string {
-  const xs = dia ? proximosCompromissos(d, hoje, 400, true).filter((c) => c.data === dia) : proximosCompromissos(d, hoje, 14);
-  if (!xs.length) return dia ? `Nada na sua agenda para ${quandoTexto({ data: dia }, hoje)}.` : "Nada na sua agenda nos próximos 14 dias. Para marcar: *marca consulta dia 15 às 14h*.";
-  const titulo = dia ? `*Sua agenda · ${quandoTexto({ data: dia }, hoje)}*` : "*Sua agenda · próximos 14 dias*";
-  return `${titulo}\n${xs.map((c) => `${dia ? quandoTexto(c, hoje) : quandoOuRepete(c, hoje)} · ${c.titulo}${c.tipo === "lembrete" ? " (lembrete)" : ""}`).join("\n")}`;
+/** Quantos dias à frente a agenda mostra na conversa. */
+export const DIAS_DA_AGENDA = 14;
+/** Uma conta na lista da conversa: "sex, 08/01 · Matrícula, R$ 800,00 (a pagar)". */
+export const linhaDaConta = (x: ContaNaAgenda & { data: string }, hoje: string) => `${quandoTexto({ data: x.data, hora: null }, hoje)} · ${x.nome}, ${money(x.valor)} (${x.previsto ? "gasto previsto" : "a pagar"})`;
+/** "o que tenho na agenda?": os compromissos, os lembretes e as contas a pagar (as mesmas da tela, agendaDoMes.ts), em ordem. */
+export function agendaTexto(d: ComCompromissos, hoje: string, dia: string | null, contas: (ContaNaAgenda & { data: string })[] = []): string {
+  const linha = (c: Compromisso) => ({ data: c.data, texto: `${dia ? quandoTexto(c, hoje) : quandoOuRepete(c, hoje)} · ${c.titulo}${c.tipo === "lembrete" ? " (lembrete)" : ""}` });
+  const juntar = (comps: Compromisso[], cs: typeof contas) => [...comps.map(linha), ...cs.map((x) => ({ data: x.data, texto: linhaDaConta(x, hoje) }))].sort((a, b) => a.data.localeCompare(b.data));
+  const ate = addDays(hoje, DIAS_DA_AGENDA);
+  const xs = dia ? juntar(proximosCompromissos(d, hoje, 400, true).filter((c) => c.data === dia), contas.filter((x) => x.data === dia)) : juntar(proximosCompromissos(d, hoje, DIAS_DA_AGENDA), contas.filter((x) => x.data <= ate));
+  if (!xs.length && dia) return `Nada na sua agenda para ${quandoTexto({ data: dia }, hoje)}.`;
+  if (!xs.length) {
+    const depois = juntar(proximosCompromissos(d, hoje, 400), contas);
+    if (depois.length) return `Nada na sua agenda nos próximos ${DIAS_DA_AGENDA} dias. Depois disso:\n${depois.filter((x) => x.data === depois[0].data).map((x) => x.texto).join("\n")}`;
+    return `Nada na sua agenda nos próximos ${DIAS_DA_AGENDA} dias. Para marcar: *marca consulta dia 15 às 14h*.`;
+  }
+  const titulo = dia ? `*Sua agenda · ${quandoTexto({ data: dia }, hoje)}*` : `*Sua agenda · próximos ${DIAS_DA_AGENDA} dias*`;
+  return `${titulo}\n${xs.map((x) => x.texto).join("\n")}`;
 }
 
 /** Dia da semana (0 = domingo) e data: o próximo a partir de hoje (o mesmo dia da semana conta como a semana que vem). */

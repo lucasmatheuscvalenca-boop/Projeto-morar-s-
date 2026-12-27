@@ -9,7 +9,11 @@ export const proximoADesfazer = (d: Doc) => [...d.actions].reverse().find((x) =>
 /** Desfaz o registro `acao` se ele ainda for o último; senão não mexe em nada (null). */
 export function desfazerDoCartao(d: Doc, acao: number): string | null {
   const a = proximoADesfazer(d);
-  return a && a.id === acao ? ops.undoLast(d) : null;
+  if (!a || a.id !== acao) return null;
+  let s = ops.undoLast(d);
+  // a mensagem com dois pedidos tem um cartão só: o Desfazer volta os dois, como o "desfaz" escrito
+  if (s && a.junto) for (let mais = ops.undoLast(d, a.junto); mais; mais = ops.undoLast(d, a.junto)) s = `${s} | ${mais}`;
+  return s;
 }
 
 /** Para a conversa do app: qual cartão mostra o Desfazer agora e quais já foram desfeitos. */

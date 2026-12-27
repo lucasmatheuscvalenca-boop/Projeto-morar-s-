@@ -29,8 +29,14 @@ export interface FonteRenda {
   tambem?: string[];
   /** os meses (AAAA-MM) em que a pessoa avisou que não vem */
   pula?: string[];
+  /** o que ela acha que vem num mês só ("acho que vem uns 1.100"), com o dia, se disse. `ja`: quantas vezes já tinha caído nele */
+  previsto?: { mes: string; valor: number; dia?: number; ja?: number };
+  /** ela só falou deste dinheiro para aquele mês: não é costume, e some quando o mês passa */
+  so?: true;
   em: string;
 }
+/** O que ela achava que vinha num mês que já passou não vale mais. */
+export const aindaVale = (f: FonteRenda, hoje: string): boolean => !f.so || (f.previsto?.mes ?? "") >= monthKeyOf(hoje);
 /** O que saiu da frase, antes de guardar. `fixo`: o valor não muda (vira ganho de todo mês, como sempre foi). */
 export interface FonteDita extends Omit<FonteRenda, "id" | "em"> {
   /** a pessoa não disse o que é ("recebo 300 dia 10"): "Salário" é só o palpite */
@@ -252,7 +258,10 @@ const NO_BANCO = /(?:\s*[,;.]\s*|\s+)(?:e\s+)?(?:(?:no|pelo)\s+(?:meu\s+)?(?:ext
 const SEPARA_ASSIM = /\b(?:tudo(?: o)? que|o que|as coisas que|os gastos que) (?:e|eh|for|forem|seja|sejam|sao) [^\d]{2,40}? (?:e|eh|sao|vai|vao|fica|ficam|entra|entram|conta|contam|pertence|pertencem) (?:d[aeo]s?|pr[ao]s?|para|n[ao]s?|em|como|junto|tudo|sempre|coisa|gasto|despesa) /;
 /** "tudo que é uber entra como renda": aí é dinheiro que entra mesmo. */
 export const VIRA_RENDA = /\b(?:e|eh|sao|entra|entram|vira|viram|conta|contam) (?:como |na |no )?(?:a |o )?(?:minha |meu )?(?:renda|salario|ganhos?|receita|faturamento|lucro)\b/;
+/** "tô sem dinheiro até o salário cair": é aperto, e não o jeito de receber. */
+const SEM_ATE = /\b(?:sem (?:dinheiro|grana|um (?:real|tostao|puto)|nada)|apertad[oa]|lis[oa]|dur[oa]|quebrad[oa]|zerad[oa]|no (?:aperto|sufoco|vermelho))\b.{0,20}\bate\b/;
 export function lerFontesInteiro(texto: string): Leitura | null {
+  if (SEM_ATE.test(fold(texto ?? ""))) return null;
   // o nome do banco sai da frase antes de ler o resto, e vai para a fonte de que se falava ali
   if (SEPARA_ASSIM.test(fold(texto ?? "").replace(/\s+/g, " ")) && !RECEBE_MESMO.test(fold(texto ?? "")) && !VIRA_RENDA.test(fold(texto ?? ""))) return null;
   const nomes: { de: string | null; tambem: string }[] = [];
@@ -660,6 +669,7 @@ export function juntarFontes(atuais: FonteRenda[] | undefined, ditas: FonteDita[
       ...((dita.meses ?? ja?.meses)?.length ? { meses: dita.meses ?? ja?.meses } : {}),
       ...((dita.de ?? ja?.de) != null ? { de: dita.de ?? ja?.de, ate: dita.de != null ? dita.ate ?? dita.de : ja?.ate } : {}),
       ...(ja?.pula?.length ? { pula: ja.pula } : {}),
+      ...(ja?.previsto ? { previsto: ja.previsto } : {}),
       ...(dita.tambem?.length || ja?.tambem?.length ? { tambem: [...new Set([...(ja?.tambem ?? []), ...(dita.tambem ?? [])])].slice(-5) } : {}),
       em: agora,
     };
@@ -759,6 +769,8 @@ export interface QuedaPrevista {
   valor: number | null;
   /** sem dia certo: a data é o fim do mês */
   semDia?: true;
+  /** ela disse que acha que vem, neste mês: não é a conta do que costuma cair */
+  previsto?: true;
 }
 
 /** Quando cada fonte deve cair num mês (AAAA-MM). Só o que ainda não caiu e não passou, no mês de hoje. */
@@ -768,11 +780,19 @@ export function quedasDoMes(fontes: FonteRenda[] | undefined, d: DadosDaRenda, m
   const agora = mes === monthKeyOf(hoje);
   const out: QuedaPrevista[] = [];
   for (const f of fontes ?? []) {
-    if (f.meses?.length && !f.meses.includes(m)) continue;
+    const p0 = f.previsto?.mes === mes ? f.previsto : null;
+    if (!p0 && (f.so || (f.meses?.length && !f.meses.includes(m)))) continue;
     // "não vou receber a comissão este mês": neste, não conta
     if (f.pula?.includes(mes) || jaEhFixo(f, d, mes)) continue;
     // já está no mês com o próprio nome (recebido, ou a receber com valor): não conta de novo
     const noMes = d.incomes.filter((i) => i.month === mes && !i.auto && ehDaFonte(i.descricao, f));
+    // "acho que esse mês vem uns 1.100": uma vez, com o valor dela, até cair
+    if (p0 && noMes.length <= (p0.ja ?? 0) && !noMes.some((i) => i.status === "Pendente")) {
+      const dia = p0.dia ?? f.dias.find((x) => !agora || x >= parseISO(hoje).d), data = isoDate(y, m, Math.min(ultimo, dia ?? ultimo));
+      if (!agora || data >= hoje) out.push({ data, fonte: f, valor: p0.valor, previsto: true, ...(dia ? {} : { semDia: true as const }) });
+      continue;
+    }
+    if (f.so) continue;
     const datas = f.semana != null
       ? Array.from({ length: ultimo }, (_, k) => isoDate(y, m, k + 1)).filter((dt) => weekday(dt) === f.semana)
       : f.dias.length ? f.dias.map((x) => isoDate(y, m, Math.min(ultimo, x))) : [isoDate(y, m, ultimo)];
@@ -826,7 +846,10 @@ export function quantoVemCadaVez(f: Pick<FonteRenda, "semana" | "dias">, p: Prev
   if (n === 1 || !p) return quantoVem(p);
   return `${quantoVem({ menor: r2(p.menor / n), maior: r2(p.maior / n), provavel: r2(p.provavel / n) })} ${f.semana != null ? "por semana" : "cada vez"}`;
 }
-export const linhaDaFonte = (f: FonteRenda, d: DadosDaRenda, hoje: string): string => `*${f.nome}*: ${quandoCai(f)}, ${quantoVemCadaVez(f, preverFonte(f, d, hoje))}`;
+export const linhaDaFonte = (f: FonteRenda, d: DadosDaRenda, hoje: string): string =>
+  f.so && f.previsto ? `*${f.nome}*: deve entrar ${quandoDeve(f.previsto)}, uns ${money(f.previsto.valor)}` : `*${f.nome}*: ${quandoCai(f)}, ${quantoVemCadaVez(f, preverFonte(f, d, hoje))}`;
+/** "dia 22 de dezembro", "em dezembro". */
+export const quandoDeve = (p: { mes: string; dia?: number | null }): string => `${p.dia ? `dia ${p.dia} de` : "em"} ${monthName(p.mes).toLowerCase()}`;
 
 /** Para quem lê os documentos: as fontes numa linha cada, sem marcação. */
 export function fontesParaLeitura(fontes: FonteRenda[] | undefined, sobre: string[] | undefined): string {

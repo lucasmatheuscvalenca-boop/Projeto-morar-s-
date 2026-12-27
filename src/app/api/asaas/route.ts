@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if ((ev === "SUBSCRIPTION_DELETED" || ev === "SUBSCRIPTION_INACTIVATED") && curto(corpo?.subscription?.id)) {
-      const nome = await assinaturaEncerrada(curto(corpo!.subscription!.id)!);
+      const nome = await assinaturaEncerrada(curto(corpo!.subscription!.id)!, ev === "SUBSCRIPTION_DELETED" ? "cancelada" : "parada");
       if (nome) await avisar("Renovação automática encerrada", `A renovação automática de ${nome.split(" ")[0]} foi encerrada. O acesso segue até o fim do que já foi pago.`, "assinatura");
       return NextResponse.json({ ok: true });
     }

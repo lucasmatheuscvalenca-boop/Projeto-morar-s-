@@ -1,6 +1,7 @@
 // Notificações no celular (Web Push). Funciona no Android (Samsung/Chrome) e no iPhone
 // com o app adicionado à Tela de Início (iOS 16.4+).
 import * as webpush from "web-push";
+import { VALE_O_SIM } from "./cancelarApp";
 import { ADMIN, listarUsuarios, mutate, mutateDe, readDoc, readDocDe, usuarioAtual } from "./store";
 
 export function pushConfigured(): boolean {
@@ -95,6 +96,11 @@ export async function pushAll(p: PushPayload): Promise<number> {
   const subs = doc.push;
   // de quem é o aviso: o botão "Paguei" só vale na conta dessa pessoa
   const dono = await usuarioAtual().catch(() => null);
+  // o "Cancelo a sua assinatura?" espera resposta: o "sim" depois deste aviso pode ser dele ("Já pagou?")
+  if (subs.length && doc.cancelaRenovacao && Date.now() - Date.parse(doc.cancelaRenovacao.em) < VALE_O_SIM) await mutateDe(ADMIN, (d) => {
+    const u = d.usuarios?.find((x) => x.id === dono);
+    if (u) u.disseEm = new Date().toISOString();
+  }).catch((e) => console.error("[push] não anotei a hora:", e?.message));
   let badge = p.badge;
   if (badge == null) {
     try {

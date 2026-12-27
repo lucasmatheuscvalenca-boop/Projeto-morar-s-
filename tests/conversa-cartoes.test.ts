@@ -101,14 +101,14 @@ test("quanto posso gastar: o cartão tem os mesmos números do texto, e o texto 
   });
 });
 
-test("gastos anotados: um cartão só, o livre uma vez, o aviso do dia em cartão; o texto do WhatsApp não muda", async () => {
+test("gastos anotados: um cartão só, o livre uma vez, o aviso do dia em cartão; no WhatsApp, o recibo curto", async () => {
   const { runText } = await import("../src/lib/commands");
   const { partesDaResposta, totalDosRecibos } = await import("../src/lib/cartaoConversa");
   await comPessoa("Bia Cai", "cair", async () => {
     const x = await runText("mercado 82,30\nfarmácia 18\npadaria 12,40", { source: "app", today: T, hora: 12 });
     const aviso = "Atenção: Hoje já saíram R$ 112,70: R$ 19,37 acima do valor do dia (R$ 93,33). Se continuar nesse ritmo, você fica sem ter o que gastar a partir do dia 14/12, 1 dia antes de o próximo dinheiro cair (dia 15). Segurando, ainda dá R$ 83,65 por dia a partir de amanhã.";
-    // o texto de sempre (a dica do fim vem ou não, conforme a vez)
-    assert.equal(x.reply.replace(DICA, ""), `Anotado: *R$ 82,30* · Mercado (Mercado)\n\nAnotado: *R$ 18,00* · Farmácia (Saúde)\n\nAnotado: *R$ 12,40* · Padaria (Alimentação)\n\n${aviso}\n\nLivre no mês: *R$ 2.107,30*\nA pagar R$ 260,00 · A receber R$ 3.000,00`);
+    // o texto traz o aviso do dia, e o livre fica no cartão (a dica do fim vem ou não, conforme a vez)
+    assert.equal(x.reply.replace(DICA, ""), `Anotado: *R$ 82,30* · Mercado (Mercado)\n\nAnotado: *R$ 18,00* · Farmácia (Saúde)\n\nAnotado: *R$ 12,40* · Padaria (Alimentação)\n\n${aviso}`);
     const m = await ultima();
     assert.equal(m.texto.replace(DICA, ""), x.reply.replace(DICA, ""), "o texto guardado é o de sempre");
     assert.ok(m.texto.endsWith(DICA));
@@ -145,14 +145,14 @@ test("gastos anotados: um cartão só, o livre uma vez, o aviso do dia em cartã
     assert.equal(paga.resto, "");
   });
   await comPessoa("Bia Zap", "fim", async () => {
-    // pelo WhatsApp: o mesmo texto de antes (o cartão é só do app); depois do aviso do dia, a linha diz como ficou
+    // pelo WhatsApp: o que anotou e uma linha de como ficou (na vez em que o aviso do dia sai à parte, o livre do mês)
     const x = await runText("mercado 82,30\nfarmácia 18\npadaria 12,40", { source: "whatsapp", today: T, hora: 12 });
-    assert.equal(x.whatsapp, "✅ *3 gastos anotados*\n> *Mercado* · R$ 82,30\n> Mercado · 12/12\n>\n> *Farmácia* · R$ 18,00\n> Saúde · 12/12\n>\n> *Padaria* · R$ 12,40\n> Alimentação · 12/12\n\nLivre no mês: *R$ 1.477,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nErrou? Mande *desfazer*." + DICA);
+    assert.equal(x.whatsapp, "✅ *3 gastos anotados*\n> *Mercado* · R$ 82,30\n> Mercado · 12/12\n>\n> *Farmácia* · R$ 18,00\n> Saúde · 12/12\n>\n> *Padaria* · R$ 12,40\n> Alimentação · 12/12\n\nLivre no mês: *R$ 1.477,30*\n\nErrou? Mande *desfazer*." + DICA);
     const u = await runText("uber 18", { source: "whatsapp", today: T, hora: 12 });
-    assert.equal(u.reply, "Anotado: *R$ 18,00* · Uber (Transporte)\n\nLivre no mês: *R$ 1.459,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nHoje passou R$ 51,20; amanhã dá R$ 76,81 por dia.\n\nErrou? Mande *desfazer*.");
-    assert.equal(u.whatsapp, "✅ *Gasto anotado*\n> *Uber* · R$ 18,00\n> Transporte · 12/12\n\nLivre no mês: *R$ 1.459,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00\n\nHoje passou R$ 51,20; amanhã dá R$ 76,81 por dia.\n\nErrou? Mande *desfazer*.");
+    assert.equal(u.reply, "Anotado: *R$ 18,00* · Uber (Transporte)\n\nHoje passou R$ 51,20; amanhã dá R$ 76,81 por dia.\n\nErrou? Mande *desfazer*.");
+    assert.equal(u.whatsapp, "✅ *Gasto anotado*\n> *Uber* · R$ 18,00\n> Transporte · 12/12\n\nHoje passou R$ 51,20; amanhã dá R$ 76,81 por dia.\n\nErrou? Mande *desfazer*.");
     const d = await runText("desfazer", { source: "whatsapp", today: T, hora: 12 });
-    assert.equal(d.reply, "Desfeito: Anotado: R$ 18,00 · Uber (Transporte)\n\nLivre no mês: *R$ 1.477,30*\nA pagar R$ 260,00 · A receber R$ 1.500,00");
+    assert.equal(d.reply, "Desfeito: Anotado: R$ 18,00 · Uber (Transporte)\n\nLivre no mês: *R$ 1.477,30*");
     // a resposta do "desfazer" não tem cartão: no app, o livre fica numa linha curta
     const p = partesDaResposta(await ultima());
     assert.equal(p.recibos, undefined);

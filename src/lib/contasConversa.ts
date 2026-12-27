@@ -2,7 +2,8 @@
 // ("já paguei a luz?", "quando vence a internet?"), o "não paguei", a conta que veio com outro valor ("a luz veio 210"),
 // duas contas numa frase ("paguei a luz e a internet") e o último lançamento, para "o certo é 32".
 import { addMonths, isoDate, daysInMonth, monthKeyOf, monthName, parseISO, addDays } from "./dates";
-import { antesTexto } from "./compromissos";
+import type { ContaNaAgenda } from "./agendaDoMes";
+import { antesTexto, linhaDaConta } from "./compromissos";
 import { chaveFaturaPaga, contaNoMes, valorNoMes, type Computed, type MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { mesMaisProximo, type Intent } from "./parser";
@@ -186,19 +187,12 @@ export function avisosQueCabem(data: string, hora: string | null | undefined, ho
   return data >= addDays(hoje, 3) ? `Te lembro 2 dias antes, na véspera e ${noDia}.` : `Te lembro na véspera e ${noDia}.`;
 }
 
-/** As contas em aberto que vencem entre dois dias ("o que vence amanhã?", "o que vence essa semana?"). */
-export function contasDoPeriodo(c: Computed, de: string, ate: string, today: string): string {
+/** As contas em aberto que vencem entre dois dias ("o que vence amanhã?", "o que vence nos próximos dias?"). `contas`: as da Agenda (agendaDoMes.ts). */
+export function contasDoPeriodo(contas: (ContaNaAgenda & { data: string })[], de: string, ate: string, today: string): string {
   const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
   const rot = de === ate ? (de === today ? "hoje" : de === addDays(today, 1) ? "amanhã" : `dia ${dm(de)}`) : `de ${dm(de)} a ${dm(ate)}`;
-  const itens = c.months
-    .filter((m) => m.key >= monthKeyOf(de) && m.key <= monthKeyOf(ate))
-    .flatMap((m) => contasDe(m).filter((x) => !x.pago && x.dia).map((x) => {
-      const { y, m: mo } = parseISO(`${m.key}-01`);
-      return { ...x, data: isoDate(y, mo, Math.min(x.dia!, daysInMonth(y, mo))) };
-    }))
-    .filter((x) => x.data >= de && x.data <= ate)
-    .sort((a, b) => a.data.localeCompare(b.data));
-  if (!itens.length) return `Nenhuma conta em aberto vence ${rot}.`;
+  const itens = contas.filter((x) => x.data >= de && x.data <= ate), depois = de === ate ? undefined : contas.find((x) => x.data > ate);
+  if (!itens.length) return `Nenhuma conta em aberto vence ${rot}.${depois ? ` Depois disso: ${linhaDaConta(depois, today)}.` : ""}`;
   const total = r2(itens.reduce((a, x) => a + x.valor, 0));
   const linhas = itens.map((x) => `${de !== ate ? `${dm(x.data)} · ` : ""}${x.nome}: ${money(x.valor)}`);
   return `*Vence ${rot}*\n${linhas.join("\n")}${itens.length > 1 ? `\nTotal *${money(total)}*` : ""}\n\nQuando pagar, mande "paguei" e o nome da conta.`;

@@ -260,6 +260,21 @@ test("o saldo mudou, vários bancos, conta parada e dinheiro que entrou uma vez 
   });
 });
 
+// Os arquivos chegam juntos, e quem termina de ler primeiro muda de uma vez para outra. Aqui, o extrato só com saldo pega a
+// lista do mês que os outros dois já tinham deixado pronta (no lote grande acontecia às vezes; assim, sempre).
+test("o extrato que só tem saldo diz isso, mesmo quando é ele que monta a lista do mês", async () => {
+  const lido = (mes: string) => (extrato(mes).grupos as any[]);
+  await pessoa(async (h) => {
+    const r = tudo(await h.mandar("DEZ_INTER"));
+    assert.match(r, /Li o extrato do \*Inter\*: não tem movimento, só o saldo de \*R\$\s120,00\*/);
+    assert.doesNotMatch(r, /extrato de {2}do/);
+    assert.ok((await h.doc()).recurring.length >= 2, "a lista do mês foi montada");
+  }, HOJE, (d) => {
+    d.extrato = { atualizadoEm: "2026-12-23T17:59:00Z", grupos: ["2026-10", "2026-11", "2026-12"].flatMap(lido).reduce((l: any[], g: any) => { const x = l.find((y) => y.nome === g.nome); if (x) x.ocorrencias.push(...g.ocorrencias); else l.push({ ...g, ocorrencias: [...g.ocorrencias] }); return l; }, []) } as any;
+    d.mesesDoExtrato = ["2026-10", "2026-11", "2026-12"];
+  });
+});
+
 test("falta mês: pede só o que falta; só tem um: monta com ele; não tem nenhum: pergunta por escrito", async () => {
   await pessoa(async (h) => {
     const sem = await h.mandar("OUT", "NOV");

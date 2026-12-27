@@ -1,7 +1,7 @@
 // O que a pessoa contou sobre como vive e como recebe: guardar, mostrar ("o que você sabe de mim?") e esquecer
 // ("esquece a comissão"). São frases curtas, dela, que ajudam a ler o extrato e a aconselhar. Só ela vê.
 // Função pura (sem servidor), testada em tests/fontes.test.ts.
-import { linhaDaFonte, NOMES_DE_FONTE, quandoCai, quantoVemCadaVez, type DadosDaRenda, type FonteDita, type FonteRenda } from "./fontes";
+import { aindaVale, linhaDaFonte, NOMES_DE_FONTE, quandoCai, quantoVemCadaVez, type DadosDaRenda, type FonteDita, type FonteRenda } from "./fontes";
 import { money } from "./money";
 import { cortar, fold, semInternetes } from "./text";
 
@@ -97,7 +97,7 @@ export const COMO_CONTAR = "Me conte do seu jeito, por exemplo: *recebo 2.800 di
 export function textoSobreMim(d: DocSobre, fixos: { descricao: string; ganho: number; dia: number | null }[], hoje: string): string {
   const linhas = [
     ...fixos.map((i) => `• *${i.descricao}*: ${i.dia ? `dia ${i.dia}, ` : ""}${money(i.ganho)}`),
-    ...(d.fontes ?? []).map((f) => `• ${linhaDaFonte(f, d, hoje)}`),
+    ...(d.fontes ?? []).filter((f) => aindaVale(f, hoje)).map((f) => `• ${linhaDaFonte(f, d, hoje)}`),
   ];
   const partes = [
     linhas.length ? `*Como você recebe*\n${linhas.join("\n")}` : `Você ainda não me contou como recebe.\n${COMO_CONTAR}`,

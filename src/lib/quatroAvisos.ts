@@ -30,9 +30,12 @@ export interface ContasDaManha {
 }
 
 const MAX_NA_LISTA = 4;
-/** "Luz (R$ 180,00), Internet (R$ 100,00, dia 15) e mais 2" (com uma a mais que o limite, cabe o nome dela) */
-function lista(l: ContaAberta[], detalhe: (a: ContaAberta) => string = () => ""): string {
-  const quantas = l.length <= MAX_NA_LISTA + 1 ? l.length : MAX_NA_LISTA;
+/**
+ * "Luz (R$ 180,00), Internet (R$ 100,00, dia 15) e mais 2" (com uma a mais que o limite, cabe o nome dela).
+ * `todas`: a que vence hoje é sempre dita pelo nome (não há outro aviso dela no dia).
+ */
+function lista(l: ContaAberta[], detalhe: (a: ContaAberta) => string = () => "", todas = false): string {
+  const quantas = todas || l.length <= MAX_NA_LISTA + 1 ? l.length : MAX_NA_LISTA;
   const xs = l.slice(0, quantas).map((a) => `${a.nome} (${money(a.valor)}${detalhe(a)})`);
   return juntar(l.length > quantas ? [...xs, `mais ${l.length - quantas}`] : xs);
 }
@@ -61,8 +64,8 @@ export function contasDaManha(c: Computed, m: MonthView, ds: Dataset | null | un
   const boleto = umaSo?.codigo && umaSo.ref.startsWith("bill:") ? `/boleto/${umaSo.ref.slice(5)}` : undefined;
   const devidas = [...pagar, ...vencidas];
   const partes = [
-    pagar.length ? `Para pagar hoje: ${lista(pagar)}.` : "",
-    previstas.length ? `Previsto para hoje (já separado): ${lista(previstas)}.` : "",
+    pagar.length ? `Para pagar hoje: ${lista(pagar, undefined, true)}.` : "",
+    previstas.length ? `Previsto para hoje (já separado): ${lista(previstas, undefined, true)}.` : "",
     vencidas.length ? `Ainda em aberto: ${lista(vencidas, dia)}.` : "",
     umaSo
       ? `${boleto ? "Toque para copiar o código do boleto. " : ""}${umaSo.previsto ? "Gastou?" : "Já pagou?"} Toque em "Paguei" ou mande "paguei ${umaSo.nome.toLowerCase()}".`

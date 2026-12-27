@@ -91,21 +91,21 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         key: `vence-hoje:${today}:${a.id}`,
         conta: true,
         payload: a.previsto
-          ? { title: `Previsto para hoje: ${a.nome}`, body: `${money(a.valor)}, já separado do livre. Quando gastar, toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
+          ? { title: `Previsto para hoje: ${a.nome}`, body: `${money(a.valor)}, ${a.noCartao ? "no cartão" : "já separado do livre"}. Quando gastar, toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
           : a.codigo && a.ref.startsWith("bill:")
             ? { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Toque para copiar o código do boleto.`, url: `/boleto/${a.ref.slice(5)}`, tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }
             : { title: `${a.nome} vence hoje`, body: `${money(a.valor)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
         zap: money(a.valor),
       });
   for (const a of lembrarDeNovo)
-    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, keys: [`lembrar-de-novo:${today}:${a.id}`, `lembconta:${today}:${a.ref}`], pedida: true, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
+    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, keys: [`lembrar-de-novo:${today}:${a.id}`, `lembconta:${today}:${a.ref}`], pedida: true, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}${a.data === today && !a.previsto ? ", vence hoje" : ""}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
   if (amanha.length)
     out.push({
       key: `vence-amanha:${today}`,
       conta: true,
       payload: amanha.length === 1
         ? amanha[0].previsto
-          ? { title: `Previsto para amanhã: ${amanha[0].nome}`, body: `${money(amanha[0].valor)}, já separado do livre.`, url: "/agenda", tag: "contas" }
+          ? { title: `Previsto para amanhã: ${amanha[0].nome}`, body: `${money(amanha[0].valor)}, ${amanha[0].noCartao ? "no cartão" : "já separado do livre"}.`, url: "/agenda", tag: "contas" }
           : { title: `${amanha[0].nome} vence amanhã`, body: `${money(amanha[0].valor)}. ${amanha[0].codigo ? "Toque para copiar o código do boleto." : `Se já pagou, toque em "Paguei".`}`, url: amanha[0].codigo && amanha[0].ref.startsWith("bill:") ? `/boleto/${amanha[0].ref.slice(5)}` : "/agenda", tag: "contas", acoes: botoes, ref: amanha[0].ref }
         : { title: "Vence amanhã", body: amanha.map((a) => `${a.nome} ${money(a.valor)}`).join(" · "), url: "/agenda", tag: "contas" },
       zap: amanha.length === 1 ? money(amanha[0].valor) : undefined,
@@ -133,8 +133,8 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       a.previsto
         ? {
             key: chaveDe(a),
-            payload: { title: `Previsto para ${dia(a)}: ${a.nome}`, body: `${money(a.valor)} ainda separados. Gastou? Toque em "Paguei". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
-            curto: `${a.nome}, previsto para ${dia(a)}: ${money(a.valor)} ainda separados. Gastou? Mande "paguei ${a.nome.toLowerCase()}". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`,
+            payload: { title: `Previsto para ${dia(a)}: ${a.nome}`, body: a.noCartao ? `${money(a.valor)} no cartão. Gastou? Toque em "Paguei". Se não vai mais gastar, mande "apaga o gasto ${a.nome.toLowerCase()}", e ele sai da fatura.` : `${money(a.valor)} ainda separados. Gastou? Toque em "Paguei". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref },
+            curto: a.noCartao ? `${a.nome}, previsto para ${dia(a)}: ${money(a.valor)} no cartão. Gastou? Mande "paguei ${a.nome.toLowerCase()}". Se não vai mais gastar, mande "apaga o gasto ${a.nome.toLowerCase()}".` : `${a.nome}, previsto para ${dia(a)}: ${money(a.valor)} ainda separados. Gastou? Mande "paguei ${a.nome.toLowerCase()}". Se não vai mais gastar, apague no app e o dinheiro volta para o livre.`,
           }
         : { key: chaveDe(a), conta: true, payload: { title: "Conta vencida", body: `${a.nome} (${money(a.valor)}) venceu dia ${dia(a)}. Já pagou? Toque em "Paguei".`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref } },
     );

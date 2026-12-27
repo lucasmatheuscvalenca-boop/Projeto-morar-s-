@@ -54,7 +54,7 @@ export async function GET(req: NextRequest) {
         d.sent = comEnviado(d.sent, aviso.chave);
         return true;
       });
-      const foi = novo ? await comUsuario(u.id, async () => pushAll({ title: aviso.titulo, body: `${await jaVoltou(hojeDasPessoas, preco)}${aviso.corpo}`, url: "/assinar", tag: "acesso" })) : 1;
+      const foi = novo ? await comUsuario(u.id, async () => pushAll({ title: aviso.titulo, body: `${u.acesso?.cancelou ? "" : await jaVoltou(hojeDasPessoas, preco)}${aviso.corpo}`, url: "/assinar", tag: "acesso" })) : 1;
       // não chegou em nenhum aparelho: solta a marca, para tentar no dia seguinte
       if (!foi) await mutateDe(u.id, (d) => { d.sent = d.sent.filter((k) => k !== aviso.chave); });
     } catch (e) {

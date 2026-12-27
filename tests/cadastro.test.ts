@@ -50,8 +50,7 @@ test("conta nova: colar a lista no chat cadastra tudo, e um desfazer tira tudo",
     assert.match(r.reply, /\*3 contas cadastradas\* · R\$ 1\.650,00 por mês/);
     assert.match(r.reply, /Celular · 10x de R\$ 300,00 · dia 20 · até set\/27/);
     assert.match(r.reply, /Salário · R\$ 3\.500,00 · cai dia 5/);
-    assert.match(r.reply, /O dia de aluguel já passou/, "avisa o que já venceu este mês");
-    assert.match(r.reply, /recebi o salário/);
+    assert.match(r.reply, /O seu salário já caiu\? Era para vir no dia 5\.\nVocê já pagou o aluguel\? Venceu no dia 5\./, "pergunta do que já venceu este mês");
     assert.equal(r.changed, true);
 
     const { c, doc } = await getComputed("2026-12-08");

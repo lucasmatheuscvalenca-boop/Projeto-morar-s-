@@ -332,6 +332,8 @@ export interface MonthView {
   recorrentes: RecurringItemView[];
   avulsas: BillView[]; // contas avulsas e gastos (fora do cartão)
   comprasCartao: BillView[];
+  /** "sexta vou gastar 200 no cartão": já está na fatura em que vai cair, e só vira compra quando acontece */
+  previstosNoCartao?: BillView[];
   totalCartao: number;
 
   ganhos: number; // B8
@@ -842,7 +844,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
     // sem cartão cadastrado (o jeito da planilha), a compra no cartão conta quando a fatura é paga ("paguei 650 da fatura")
     const avulsas: BillView[] = billsMonth.filter((b) => !b.noCartao);
     const contasDoMes = contasAnotadasComoGasto(ds.bills, key, ds.regras);
-    const comprasCartao = billsMonth.filter((b) => b.noCartao);
+    const aindaVem = (b: Bill) => Boolean(b.noCartao && b.previsto && !b.pago);
+    const comprasCartao = billsMonth.filter((b) => b.noCartao && !aindaVem(b)), previstosNoCartao = billsMonth.filter(aindaVem);
 
     // Fatura de cada cartão que vence neste mês: entra como uma conta a pagar
     let fatura: FaturaView | null = null;
@@ -911,6 +914,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       recorrentes,
       avulsas,
       comprasCartao,
+      ...(previstosNoCartao.length ? { previstosNoCartao } : {}),
       totalCartao: sum(comprasCartao.map((b) => b.valor)),
       ganhos,
       precisoGanhar,

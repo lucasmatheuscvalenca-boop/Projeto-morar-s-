@@ -70,7 +70,7 @@ test("o dia do site: mercado 42, uber 18 no áudio e a foto de 19,80 dizem quant
     const texto = await manda("gastei 42 no mercado");
     assert.deepEqual(linhas(texto.reply), ["Hoje ainda dá R$ 44,10."]);
     assert.deepEqual(linhas(texto.whatsapp), ["Hoje ainda dá R$ 44,10."]);
-    assert.match(limpo(texto.reply), /Livre no mês: \*R\$ 1\.680,00\*\nA pagar[^\n]*\n\nHoje ainda dá R\$ 44,10\.\n\nErrou\?/, "o que já existia continua, e a linha vem no fim");
+    assert.match(limpo(texto.reply), /^Anotado: [^\n]+\n\nHoje ainda dá R\$ 44,10\.\n\nErrou\?/, "o que anotou e o que ainda dá hoje, sem o resto do mês");
     // a mesma conta do "quanto dá hoje?"
     assert.equal((await manda("quanto dá para gastar hoje?")).gastar.cartao.porDia, 44.1);
     const audio = await manda("uber dezoito reais", { rotulo: "Áudio: “uber dezoito reais”", prefixo: "Ouvi: “uber dezoito reais”" });
@@ -94,7 +94,7 @@ test("o cartão em imagem do WhatsApp não muda: a linha vai na legenda", async 
   const { partesDoCartao } = await import("../src/lib/reciboTexto");
   await comPessoa(async ({ manda }) => {
     const r = await manda("gastei 42 no mercado");
-    const p = partesDoCartao(r.recibos, r.reply);
+    const p = partesDoCartao(r.recibos, r.reply, r.faixa);
     assert.deepEqual([p.faixa?.rotulo, limpo(p.faixa?.valor), limpo(p.resto), p.errou], ["Livre no mês", "R$ 1.680,00", "Hoje ainda dá R$ 44,10.", "Errou? Mande *desfazer*."]);
   });
 });
@@ -122,6 +122,7 @@ test("sem ganho anotado, mês no vermelho, gasto de ontem ou conta paga: nada no
 
 // ───────── 2. cancelar e ter o dinheiro de volta, pela conversa ─────────
 
+const NAO_RENOVA = /^O seu plano não renova sozinho, então não há o que cancelar: nada mais é cobrado\.\nVocê continua usando até \*20\/12\*, o fim do período pago\.$/;
 const pedidos = async (uid: string) => (await import("../src/lib/suporte")).pedidosDe(uid);
 
 test("quem pede para cancelar ou quer o dinheiro de volta é entendido; conta, compra e desfazer não se confundem", async () => {
@@ -133,16 +134,15 @@ test("quem pede para cancelar ou quer o dinheiro de volta é entendido; conta, c
     "quero reembolso da farmácia", "quero meu dinheiro de volta da loja", "quero meu dinheiro de volta, o tênis veio com defeito", "recebi 50 de reembolso", "o bruno me devolveu 50", "vou devolver o dinheiro", "mercado 42"]) assert.equal(tipo(t), null, t);
 });
 
-test("cancelar pela conversa: o pedido chega no Suporte e ela ouve o que acontece; nada é cancelado sozinho", async () => {
+test("cancelar pela conversa: o app pergunta, e nada é cancelado sem o sim dela (o resto em cancelar-por-mensagem.test.ts)", async () => {
   const { ADMIN, readDocDe } = await import("../src/lib/store");
   await comPessoa(async ({ manda, ler, uid }) => {
     const r = await manda("cancela minha assinatura");
-    assert.equal(limpo(r.reply), "Recebi o seu pedido para cancelar a assinatura. Não tem multa.\nVocê continua usando até *09/01/2027*, o fim do período pago.\nVocê está nos 7 primeiros dias: se quiser o dinheiro de volta, mande *quero o dinheiro da assinatura de volta* até 17/12.\nO seu plano renova sozinho. Para parar a renovação na hora, toque em *Cancelar a renovação automática* em https://meubanqueiro.com/assinar\nA resposta chega no app, em *⋯ → Suporte*, em até 1 dia útil.");
-    const [p] = await pedidos(uid);
-    assert.deepEqual([p.motivo, p.estado, p.msgs[0].de], ["outro", "aberto", "pessoa"]);
-    assert.match(p.msgs[0].texto, /cancelar a assinatura.*cancela minha assinatura/);
+    assert.equal(limpo(r.reply), "Cancelo a sua assinatura do Meu Banqueiro? Não tem multa, e nada mais é cobrado.\nVocê continua usando até *09/01/2027*, o fim do período pago.");
+    assert.deepEqual(r.botoes.map((b: any) => b.titulo), ["Sim, cancelar", "Manter como está"]);
+    assert.equal((await pedidos(uid)).length, 0);
     const eu = (await readDocDe(ADMIN)).usuarios!.find((u) => u.id === uid)!;
-    assert.deepEqual([eu.acesso!.status, eu.acesso!.assinatura?.id], ["ativa", "sub_1"], "quem cancela é ela ou quem cuida do app");
+    assert.deepEqual([eu.acesso!.status, eu.acesso!.assinatura?.id], ["ativa", "sub_1"], "só o sim dela cancela");
     // a conversa guarda o que foi dito, e nada virou lançamento
     assert.deepEqual((await ler()).conversa.map((m: any) => m.de), ["voce", "banqueiro"]);
     assert.equal((await ler()).bills.length, 1);
@@ -152,7 +152,7 @@ test("cancelar pela conversa: o pedido chega no Suporte e ela ouve o que acontec
 test("dinheiro de volta pela conversa: nos 7 dias volta; depois, o pedido vai e o prazo é dito", async () => {
   await comPessoa(async ({ manda, uid }) => {
     const r = limpo((await manda("quero meu dinheiro de volta")).reply);
-    assert.match(r, /^Recebi o seu pedido para ter de volta os \*R\$ 29,90\* pagos em 10\/12\.\nVocê está nos 7 primeiros dias: o dinheiro volta, sem multa/);
+    assert.match(r, /^Recebi o seu pedido para ter de volta os \*R\$ 29,90\* pagos em 10\/12\.\nQuem paga pela internet pode desistir em até 7 dias, e o seu prazo vai até 17\/12: o dinheiro volta, sem multa/);
     assert.doesNotMatch(r, /renova|administrador/i);
     const [p] = await pedidos(uid);
     assert.deepEqual([p.motivo, p.pagamento?.valor, p.devolvido], ["devolver", 29.9, undefined], "devolver, só quem cuida do app");
@@ -179,9 +179,9 @@ test("quem cuida do app é avisado do pedido, pelo caminho do Suporte", async ()
     await comUsuario(ADMIN, () => mutate((d) => { d.whatsapp.waId = "5581900000001"; d.whatsapp.ultimaEntrada = new Date().toISOString(); }));
     await comPessoa(async ({ manda }) => {
       globalThis.fetch = (async (_u: unknown, init: { body: string }) => { enviados.push(limpo(JSON.parse(init.body).text?.body)); return new Response(JSON.stringify({ messages: [{ id: "x" }] }), { status: 200 }); }) as unknown as typeof fetch;
-      await manda("cancela minha assinatura");
+      await manda("quero o dinheiro da assinatura de volta");
     }, undefined, { status: "ativa", ate: "2026-12-20", pagoEm: "2026-11-20" }, { pagoEm: "2026-11-20" });
-    assert.deepEqual(enviados, ["*Pedido de suporte*\nQuer cancelar a assinatura\nAbra a Gestão no app para responder."]);
+    assert.deepEqual(enviados, ["*Pedido de suporte*\nQuer o dinheiro de volta\nAbra a Gestão no app para responder."]);
   } finally {
     globalThis.fetch = semRede;
     delete process.env.WHATSAPP_TOKEN;
@@ -193,17 +193,17 @@ test("com quem lê ligado: ele escolhe o pedido, e com todas as letras o pedido 
   const plano = [undefined, { status: "ativa", ate: "2026-12-20", pagoEm: "2026-11-20" }, { pagoEm: "2026-11-20" }] as const;
   await comPessoa(async ({ manda, uid }) => {
     const r = await comClaude({ ...nada, comando: "quero cancelar minha assinatura", resposta: "Pena! Já cancelei para você." }, () => manda("cansei desse troço, não quero mais pagar isso aqui não"));
-    assert.match(limpo(r.reply), /^Recebi o seu pedido para cancelar a assinatura/, "sem a frase que diz que já cancelou");
-    assert.match((await pedidos(uid))[0].msgs[0].texto, /cansei desse troço/);
+    assert.match(limpo(r.reply), NAO_RENOVA, "sem a frase que diz que já cancelou");
+    assert.equal((await pedidos(uid)).length, 0);
   }, ...plano);
   await comPessoa(async ({ manda, uid }) => {
     const r = await comClaude({ ...nada, resposta: "Que pena. Você pode ver isso no app." }, () => manda("quero cancelar minha assinatura"));
-    assert.match(limpo(r.reply), /^Recebi o seu pedido para cancelar a assinatura/);
-    assert.equal((await pedidos(uid)).length, 1);
+    assert.match(limpo(r.reply), NAO_RENOVA);
+    assert.equal((await pedidos(uid)).length, 0);
     // a frase que a resposta manda escrever também não depende de quem lê
     const volta = await comClaude({ ...nada, resposta: "Entendi." }, () => manda("quero o dinheiro da assinatura de volta"));
     assert.match(limpo(volta.reply), /^Recebi o seu pedido para ter de volta/);
-    assert.deepEqual((await pedidos(uid)).map((p) => p.motivo).sort(), ["devolver", "outro"]);
+    assert.deepEqual((await pedidos(uid)).map((p) => p.motivo), ["devolver"]);
   }, ...plano);
   // a Netflix dela nunca vira o pedido de sair do app
   await comPessoa(async ({ manda, uid }) => {
@@ -220,8 +220,8 @@ test("\"quero cancelar\" logo depois de anotar, e \"como eu cancelo?\": pergunta
     assert.deepEqual(r.botoes.map((b: any) => b.texto), ["quero cancelar minha assinatura", "quero o dinheiro da assinatura de volta"]);
     assert.equal((await pedidos(uid)).length, 0);
     assert.match(limpo((await manda("como eu cancelo?")).reply), /Você cancela o Meu Banqueiro por aqui mesmo/);
-    assert.match(limpo((await manda(r.botoes[0].texto, { botao: true })).reply), /^Recebi o seu pedido/);
-    assert.equal((await pedidos(uid)).length, 1);
+    assert.match(limpo((await manda(r.botoes[0].texto, { botao: true })).reply), NAO_RENOVA);
+    assert.equal((await pedidos(uid)).length, 0);
   }, undefined, { status: "ativa", ate: "2026-12-20", pagoEm: "2026-11-20" }, { pagoEm: "2026-11-20" });
 });
 

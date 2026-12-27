@@ -1,4 +1,3 @@
-import { datasNoMes, DIAS_SEMANA } from "@/lib/finance";
 import { addCompromissoAction, apagarCompromissoAction, concluirCompromissoAction, receiveIncomeAction, toggleBillAction, toggleFaturaAction, toggleRecurringAction } from "@/app/actions";
 import { horaBonita, proximosCompromissos, quandoTexto } from "@/lib/compromissos";
 import { repeticaoTexto } from "@/lib/repeticao";
@@ -11,22 +10,10 @@ import { Valor } from "@/components/Valor";
 import { addDays, addMonths, daysInMonth, isMonthKey, isoDate, monthKeyOf, monthLabel, parseISO, todayISO } from "@/lib/dates";
 import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
+import { contasNaAgenda, dataNoMes, type ContaNaAgenda } from "@/lib/agendaDoMes";
 import { DIAS_DO_MES_PASSADO } from "@/lib/contasAbertas";
 
 export const dynamic = "force-dynamic";
-
-type Item = {
-  chave: string;
-  nome: string;
-  cat: string;
-  valor: number;
-  data: string | null;
-  mes: string;
-  sub?: string;
-  /** gasto previsto: "previsto para quarta", não "vence quarta" */
-  previsto?: boolean;
-  form: { tipo: "rec"; id: number } | { tipo: "bill"; id: number } | { tipo: "fatura"; cartao: string };
-};
 
 // o dia e o mês não se separam na quebra da linha (saía "ter, 8 de / dez."); só a vírgula do dia da semana quebra, senão
 // no celular de 320 a data não cabe e a palavra se parte
@@ -45,46 +32,27 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const mes = isMonthKey(pedido) && pedido >= mesAtual && pedido <= addMonths(mesAtual, 11) ? pedido : mesAtual;
   const { c, doc } = await getComputed(hoje);
   const agenda = proximosCompromissos(doc, hoje, 400, true).filter((x) => x.data.startsWith(mes));
-  const itens: Item[] = [];
+  const itens: ContaNaAgenda[] = [];
   // do mês passado, na primeira semana, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o
   // gasto previsto que não aconteceu não é conta vencida
   const mesPassado = addMonths(mesAtual, -1);
   const meses = mes === mesAtual && parseISO(hoje).d <= DIAS_DO_MES_PASSADO ? [mesPassado, mes] : [mes];
-  const dataEm = (key: string, dia: number | null | undefined) => {
-    const { y, m: mo } = parseISO(key);
-    return dia == null ? null : isoDate(y, mo, Math.min(dia, daysInMonth(y, mo)));
-  };
   for (const key of meses) {
     const m = c.months.find((v) => v.key === key);
     if (!m) continue;
-    const poe = (i: Item) => {
-      if (key !== mesPassado || (i.data != null && i.data < hoje && !i.previsto)) itens.push(i);
-    };
-    const dataDe = (dia: number | null) => dataEm(key, dia);
-    for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana != null))
-      for (const data of datasNoMes(r.recurring.semana as number, key, r.recurring.inicio))
-        poe({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor: r.recurring.valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
-    for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana == null))
-      poe({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: dataDe(r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
-    for (const b of m.avulsas.filter((x) => !x.pago))
-      poe({
-        chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: dataDe(b.dia), mes: key,
-        sub: b.fatura && m.fatura ? `${m.fatura.itens.length} compras${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""}` : undefined,
-        ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
-        form: b.fatura ? { tipo: "fatura", cartao: b.cartaoId ?? "principal" } : { tipo: "bill", id: b.id },
-      });
+    itens.push(...contasNaAgenda(m).filter((i) => key !== mesPassado || (i.data != null && i.data < hoje && !i.previsto)));
   }
   // o que falta receber no mês: o fixo cai no dia dele (ou no dia do fixo em Ajustes); o resto fica sem dia certo
   const receber = (c.months.find((v) => v.key === mes)?.incomes ?? [])
     .filter((i) => !i.auto && i.falta > 0)
-    .map((i) => ({ id: i.id, nome: i.descricao, valor: i.falta, data: dataEm(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
+    .map((i) => ({ id: i.id, nome: i.descricao, valor: i.falta, data: dataNoMes(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
 
   const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + i.valor, 0);
   // também as deste mês: no celular elas ficavam só como um ponto num dia que já passou
   const vencidas = (mes === mesAtual ? itens : []).filter((i) => i.data && i.data < hoje && !i.previsto).sort((a, b) => (a.data ?? "").localeCompare(b.data ?? ""));
   const doMes = itens.filter((i) => i.mes === mes);
 
-  const linhaItem = (i: Item) => (
+  const linhaItem = (i: ContaNaAgenda) => (
     <div className="a-tr cc agenda-tr ag-l sai" key={i.chave}>
       {i.form.tipo === "rec" ? (
         <form action={toggleRecurringAction}>

@@ -6,13 +6,14 @@ import { art, comMaiuscula, minusc } from "./coordenador";
 import type { SobraDoMes } from "./diaADia";
 import type { Movimento } from "./agendaDinheiro";
 import type { BotaoConversa as Botao } from "./cartaoConversa";
-import { FRASE_CANCELAR, FRASE_DEVOLVER, perguntaComoCancelar } from "./cancelarApp";
+import { COMO_CANCELAR, NO_SUPORTE, perguntaComoCancelar } from "./cancelarApp";
 import { categorizar } from "./categorias";
-import { formatDay, monthName } from "./dates";
+import { addDays, formatDay, monthName, weekday } from "./dates";
 import { lerFontesInteiro } from "./fontes";
 import { CAIU_OUTRA_COISA, CHEGOU_UMA_CONTA, numeroDeOutraCoisa, valoresDaFrase } from "./anotacaoClara";
 import { money, parseValor, r2 } from "./money";
 import { CONTA_DITA, semCumprimento } from "./parser";
+import { pedeOQueNaoFaz } from "./naoFaz";
 import { querEmprestimo } from "./outraHistoria";
 import { capitalize, cortar, fold, semInternetes } from "./text";
 
@@ -34,6 +35,8 @@ export interface OQueSei {
   /** quanto a pessoa tem guardado */
   guardado?: number;
   exemploDeReceber: string;
+  /** o dia de hoje: "sem grana até sexta" precisa saber que dia é a sexta */
+  hoje?: string;
   /** a última coisa dita foi "Anotado… Errou? Mande desfazer": o "não" que vem agora é dela */
   acabouDeAnotar?: boolean;
 }
@@ -85,6 +88,29 @@ function contaDaVez(s: OQueSei): { linha: string; botoes: Botao[]; espera?: Resp
 function comAConta(s: OQueSei, partes: string[], botoes: Botao[]): RespostaLivre {
   const c = contaDaVez(s);
   return { texto: [...partes, c.linha].filter(Boolean).join("\n"), botoes: [...c.botoes, ...botoes].slice(0, 3), ...(c.espera ? { espera: c.espera } : {}) };
+}
+/** "sem grana até sexta", "até dia 20", "até o salário cair": o dia de que ela fala. */
+function ateQuando(f: string, s: OQueSei): { dia: string; dito: string } | null {
+  if (!s.hoje) return null;
+  const m = f.match(/\bate (?:(?:a|o) )?(?:proxim[oa] )?(?:(domingo|segunda|terca|quarta|quinta|sexta|sabado)|dia (\d{1,2})|(amanha)|((?:(?:o|a|meu|minha|cair|chegar|entrar|receber|proximo) )*(?:salario|pagamento)|(?:eu )?receber))\b/);
+  if (!m) return null;
+  for (let k = 1; k <= 31; k++) {
+    const dia = addDays(s.hoje, k), semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][weekday(dia)];
+    if (m[1] ? fold(semana) === m[1] : m[2] ? Number(dia.slice(8, 10)) === Number(m[2]) : m[3] ? true : dia === s.entradas?.find((x) => !x.varia)?.data)
+      return { dia, dito: m[1] ? `${semana} (${formatDay(dia)})` : m[3] ? `amanhã (${formatDay(dia)})` : formatDay(dia) };
+  }
+  return null;
+}
+/** O que vence até lá, o que pode esperar e quanto dá por dia: quem está sem dinheiro agora não quer ouvir quanto tem livre no mês. */
+function ateLa(s: OQueSei, { dia, dito }: { dia: string; dito: string }): string[] {
+  const contas = (s.contas ?? []).filter((m) => !m.atrasada), vence = contas.filter((m) => m.data <= dia), depois = contas.filter((m) => m.data > dia && m.data <= addDays(dia, 15)).slice(0, 3);
+  const total = r2(-vence.reduce((a, m) => a + m.valor, 0));
+  return [
+    vence.length ? `Até ${dito} ${vence.length === 1 ? "só vence" : "vencem"}: ${vence.slice(0, 5).map(entrada).join("; ")}.${vence.length > 1 ? ` Ao todo, *${money(total)}*.` : ""}` : `Até ${dito} não vence nenhuma conta.`,
+    depois.length ? `${depois.length === 1 ? "Pode esperar" : "Podem esperar"}: ${depois.map(entrada).join("; ")}.` : "",
+    !s.livre ? "" : s.livre.total > 0.004 ? `Fora isso, segure em *${money(s.livre.porDia)}* por dia.` : "Fora isso, agora só o essencial.",
+    s.proximaEntrada && s.proximaEntrada.data > dia ? `O próximo dinheiro: ${entrada(s.proximaEntrada)}.` : "",
+  ];
 }
 const paraSegurar = (s: OQueSei) => (s.maior ? `Fora as contas, o que mais pesou no mês foi ${s.maior.categoria}, ${money(s.maior.total)}: é por aí que dá para segurar.` : "");
 
@@ -322,6 +348,8 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   }
   if (/\b(?:adiantar|antecipar)\b.{0,20}\b(?:parcelas?|prestac\w+)\b/.test(f))
     return { texto: `Adiantar parcela costuma valer: quem emprestou é obrigado a tirar os juros dos meses que faltam. Peça o valor com desconto antes de pagar.\n${doLivre(s)}\nCom o valor na mão, pergunte *posso gastar 500?* que eu vejo se cabe.`, botoes: [CONTAS, GASTAR] };
+  const naoFaco = pedeOQueNaoFaz(texto);
+  if (naoFaco) return { texto: naoFaco.texto };
   const empresta = querEmprestimo(texto);
   if (empresta) {
     const { valor, vezes, parcela, de } = empresta;
@@ -375,6 +403,11 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
       ? { texto: "Já tenho suas dívidas aqui. Quer ver a ordem para sair delas e o mês em que acaba?", botoes: [{ texto: "como saio das dívidas?", titulo: "Meu plano" }, GASTAR] }
       : { texto: "Vamos resolver isso. Me conte de cada dívida quanto falta e quanto cobra de juros. Por exemplo: *devo 3.000 no cartão a 12% ao mês*.\nCom isso eu monto a ordem para pagar e digo quando acaba." };
   if (/\b(?:sem (?:dinheiro|grana|um real|nada)|apertad[oa]|aperto|ferrad[oa]|quebrad[oa]|lascad[oa]|desesperad[oa]|preocupad[oa]|no vermelho|nao vai dar|nao ta dando|nao sobra|liso|lisa|duro|dura|sufoco|to mal de|bagunc\w+|enrolad[oa]|descontrol\w+)\b/.test(f)) {
+    const ate = ateQuando(f, s);
+    if (ate) {
+      const partes = ["Calma, vamos por partes.", ...ateLa(s, ate)], botoes = [CONTAS, MAIORES];
+      return s.proximaConta?.atrasada ? comAConta(s, partes, botoes) : { texto: partes.filter(Boolean).join("\n"), botoes };
+    }
     const partes = ["Calma, vamos por partes.", s.livre ? comoEsta(s) : "", s.proximaEntrada ? `O próximo dinheiro: ${entrada(s.proximaEntrada)}.` : "", paraSegurar(s), s.livre ? "" : doLivre(s)];
     // a conta que ainda vai vencer já está em "Contas que faltam"; a vencida, pergunta antes
     return s.proximaConta?.atrasada ? comAConta(s, partes, [MAIORES, CONTAS]) : { texto: partes.filter(Boolean).join("\n"), botoes: [MAIORES, CONTAS, GASTAR] };
@@ -414,7 +447,7 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     if (doMes.length) {
       const certos = doMes.filter((m) => !m.semValor), total = certos.reduce((x, m) => x + m.valor, 0);
       const mes = monthName(doMes[0].data.slice(0, 7)).toLowerCase().split(" ")[0];
-      return { texto: `Em ${mes} ${total > 0 ? `devem entrar *${money(total)}*` : "ainda não sei quanto entra"}:\n${doMes.slice(0, 8).map((m) => `• ${entrada(m)}`).join("\n")}${doMes.some((m) => m.varia) ? "\nO que muda de valor eu conto pelos meses mais fracos." : ""}`, botoes: [GASTAR, CONTAS] };
+      return { texto: `Em ${mes} ${total > 0 ? `devem entrar *${money(total)}*` : "ainda não sei quanto entra"}:\n${doMes.slice(0, 8).map((m) => `• ${entrada(m)}`).join("\n")}${doMes.some((m) => m.varia && !m.previsto) ? "\nO que muda de valor eu conto pelos meses mais fracos." : ""}`, botoes: [GASTAR, CONTAS] };
     }
     const dela = oNomeado(s.fontes, f) ?? oNomeado(s.entradas, f);
     if (dela) return { texto: `*${entrada(dela)}*.`, botoes: [RECEBER, GASTAR] };
@@ -458,9 +491,9 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
   if (contaUmaSituacao(texto)) return { texto: "Quero guardar isso certo. É uma conta de todo mês ou um dinheiro que entra?\nMande um de cada vez, com o nome, o valor e o dia: *aluguel 650 dia 10* ou *recebo 600 dia 5*." };
   // quem quer falar com gente, cancelar ou saber do plano: o caminho é o Suporte, dentro do app
   if (FALAR_COM_GENTE.test(f))
-    return { texto: "Aqui quem responde é o assistente. Para falar com uma pessoa, abra o app e toque em *⋯ → Suporte*: você escreve e a resposta chega ali mesmo." };
+    return { texto: `Aqui quem responde é o assistente. Para falar com uma pessoa, abra o app, ${NO_SUPORTE}: você escreve e a resposta chega ali mesmo.` };
   if (perguntaComoCancelar(texto) || /^(?:(?:eu )?(?:quero|queria|como (?:eu )?(?:faco para|faco pra)?|da pra) ?)?(?:cancelar|encerrar|sair d[oe])(?: (?:o |a |minha |meu )?(?:plano|assinatura|conta|app|meu banqueiro|banqueiro|servico|tudo))*[\s.!?]*$/.test(f))
-    return { texto: "Você cancela o Meu Banqueiro por aqui mesmo, sem multa: usa até o fim do período pago e, nos 7 primeiros dias, pode ter o dinheiro de volta. É só tocar embaixo.\nSe era só tirar uma conta fixa, mande o nome: *apaga a conta academia*. Se era o que você acabou de anotar, mande *desfazer*.", botoes: [{ texto: FRASE_CANCELAR, titulo: "Cancelar assinatura" }, { texto: FRASE_DEVOLVER, titulo: "Dinheiro de volta" }] };
+    return COMO_CANCELAR;
   if (/\b(?:quanto custa|qual (?:o )?(?:preco|valor)|quanto (?:e|eh))\b.*\b(?:meu banqueiro|assinatura|plano|app|servico)\b/.test(f))
     return { texto: "O seu plano e o seu acesso ficam no app, em *⋯ → Ajustes → Minha conta*. Os preços estão em meubanqueiro.com." };
   if (/\bsenha\b/.test(f)) return { texto: "Senha de banco eu nunca peço nem guardo, e você não deve mandar para ninguém. A senha do app você troca em *⋯ → Ajustes*." };

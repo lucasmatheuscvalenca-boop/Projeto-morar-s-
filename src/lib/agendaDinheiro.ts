@@ -17,6 +17,8 @@ export interface Movimento {
   varia?: true;
   /** cai, mas ninguém sabe quanto */
   semValor?: true;
+  /** ela disse que acha que vem (fontes.ts, `previsto`) */
+  previsto?: true;
   /** conta que já venceu e ainda não foi paga: o dia em que venceu (em `data` ela conta como hoje) */
   atrasada?: string;
 }
@@ -55,7 +57,7 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
       const dia = i.dia ?? (i.tipo === "Fixo" ? d.settings.diaFixo : null);
       poe(em(dia), i.descricao, montado ? i.falta : i.ganho);
     }
-    for (const q of quedasDoMes(d.fontes, d, key, hoje)) poe(q.data, q.fonte.nome, q.valor ?? 0, { varia: true, ...(q.valor == null ? { semValor: true as const } : {}) });
+    for (const q of quedasDoMes(d.fontes, d, key, hoje)) poe(q.data, q.fonte.nome, q.valor ?? 0, { varia: true, ...(q.valor == null ? { semValor: true as const } : {}), ...(q.previsto ? { previsto: true as const } : {}) });
     for (const rv of mv?.recorrentes ?? []) {
       if (rv.pago) continue;
       if (rv.recurring.semana != null) {

@@ -75,9 +75,10 @@ test("fim de semana: a soma do sábado e do domingo que vêm; no sábado, o que 
 
 test("um dia só: \"e no sábado?\", com a data, e a véspera é o \"amanhã\"", async () => {
   await comPessoa("2026-12", site, async (diz) => {
-    for (const t of ["e no sábado?", "e sábado?", "quanto dá pra gastar no sábado?", "e na sábado"]) assert.equal(await diz("2026-12-15", t), "No sábado (19/12) dá *R$ 107,63*, gastando até lá só o de cada dia.", t);
+    for (const t of ["e no sábado?", "e sábado?", "quanto dá pra gastar no sábado?", "e nesse sábado?"]) assert.equal(await diz("2026-12-15", t), "No sábado (19/12) dá *R$ 107,63*, gastando até lá só o de cada dia.", t);
     assert.match(await diz("2026-12-10", "quanto posso gastar no domingo?"), /^No domingo \(13\/12\) dá \*R\$ [\d,]+\*, gastando até lá só o de cada dia\.\nNesse dia vence a internet, R\$ 100,00, que já está separada\.$/);
     assert.match(await diz("2026-12-18", "e sábado?"), /^Amanhã dá \*/);
+    for (const t of ["e na sexta?", "quanto dá pra gastar na sexta?", "e na próxima sexta?"]) assert.match(await diz("2026-12-15", t), /^Na sexta \(18\/12\) dá \*R\$ 107,63\*, gastando até lá só o de cada dia\.$/, t);
     assert.match(await diz("2026-12-12", "e no sábado?"), /^No sábado \(19\/12\) dá /);
     assert.match(await diz("2026-12-29", "e sexta?"), /^Na sexta \(01\/01\) dá \*R\$ 55,55\*, já no mês de janeiro, pelo que está previsto\.$/);
   });

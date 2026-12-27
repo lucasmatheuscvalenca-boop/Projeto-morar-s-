@@ -1,5 +1,6 @@
 // WhatsApp Cloud API (Meta).
 import crypto from "node:crypto";
+import { PERGUNTA_CANCELA } from "./cancelarApp";
 import type { WaEffective } from "./config";
 import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
@@ -183,7 +184,7 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
         await new Promise((r) => setTimeout(r, 1000));
         return mandar(numero);
       });
-      await contarEnvio();
+      await contarEnvio(to, corpo);
       console.log(i > 0 ? `[whatsapp] ${oque} enviado no formato alternativo (tentativa ${i + 1})` : `[whatsapp] ${oque} enviado`);
       return true;
     } catch (e) {
@@ -218,10 +219,15 @@ export const LIMITE_AVISOS_MES = 900;
  * Conta as mensagens que o app mandou no mês (no documento do administrador: o número do Banqueiro é um só).
  * Ao chegar em 900 e em 1.000, avisa o administrador no celular.
  */
-async function contarEnvio(): Promise<void> {
+async function contarEnvio(to: string, corpo: Record<string, unknown>): Promise<void> {
   const mes = monthKeyOf(todayISO());
+  const perguntou = PERGUNTA_CANCELA.test(JSON.stringify(corpo));
   const n = await mutateDe(ADMIN, (d) => {
     d.zapMes = d.zapMes?.mes === mes ? { mes, n: d.zapMes.n + 1 } : { mes, n: 1 };
+    // na mesma gravação: o app falou com quem renova sozinho, e o "sim" que vier agora é desta mensagem (suporte.ts)
+    const u = d.usuarios?.find((x) => x.acesso?.assinatura && x.whatsapp && sameNumber(x.whatsapp, to));
+    if (u && perguntou) delete u.disseEm;
+    else if (u) u.disseEm = new Date().toISOString();
     return d.zapMes.n;
   }).catch((e) => (console.error("[whatsapp] não contei o envio:", e instanceof Error ? e.message : e), 0));
   const aviso =

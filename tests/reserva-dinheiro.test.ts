@@ -259,10 +259,11 @@ test("8. Claude: falando do salário, ou respondendo quanto ele é, troca como h
     await comClaude([{ resposta: "Boa! E de quanto ficou o salário?" }, { acoes: [ganhoFixo("Salário", 3200)] }], async () => { await manda("olha, me deram um cargo melhor hoje"); await manda("3.200"); });
     assert.deepEqual(salarios(await ler()), [["Salário", 3200]]);
   });
-  // o mesmo salário em dois dias
+  // o mesmo salário em dois dias: o deste mês já caiu inteiro, e a divisão começa em janeiro
   await comPessoa(async ({ manda, ler }) => {
     await comClaude([{ acoes: [ganhoFixo("Salário", 1500, { dia: 5 }), ganhoFixo("Salário (dia 20)", 1300, { dia: 20 })] }], () => manda("meu salário é 1500 dia 5 e 1300 dia 20"));
-    assert.deepEqual(salarios(await ler()), [["Salário", 1500], ["Salário (dia 20)", 1300]]);
+    assert.deepEqual(salarios(await ler()), [["Salário", 2800], ["Salário", 1500], ["Salário (dia 20)", 1300]]);
+    assert.deepEqual([await rendaDe(HOJE, MES), await rendaDe(HOJE, "2027-01")], [2800, 2800]);
   });
 });
 test("8. Claude: outro ganho já anotado também só muda quando ela fala dele", async () => {
@@ -316,4 +317,101 @@ test("10. os três pequenos: \"vão me devolver\", \"quebrei o porquinho\" e \"m
     await comPessoa(async ({ diz, ler }) => { assert.match(await diz(frase), /^Tirei do guardado: R\$ 80,00\. Restam R\$ 120,00/, frase); assert.deepEqual(novos(await ler()), [], frase); }, (d) => { d.months[2].guardado = 200; });
   for (const frase of ["mereço 100 reais de presente", "eu mereço um presente de 100", "mereço um aumento de 500"])
     await comPessoa(async ({ diz, ler }) => { const r = await diz(frase); assert.doesNotMatch(r, /Anotado/, `${frase}: ${r}`); assert.deepEqual([novos(await ler()), (await ler()).incomes.length], [[], 1], frase); });
+});
+
+const DUAS = "recebo 1500 dia 5 e 1300 dia 20";
+/** Cada ganho fixo: [mês, nome, valor, dia] */
+const porMes = (d: any) => d.incomes.filter((i: any) => i.tipo === "Fixo").map((i: any) => [i.month, i.descricao, i.ganhoManual, i.dia]);
+const rendaDe = async (hoje: string, mes: string) => {
+  const { getComputed } = await import("../src/lib/repo");
+  const { mesCalculado } = await import("../src/lib/perguntas");
+  const { c, ds } = await getComputed(hoje) as any;
+  return mesCalculado(c, ds, mes, hoje)!.incomes.reduce((a: number, i: any) => a + (i.auto ? 0 : i.ganho), 0);
+};
+test("11. o salário de 2.800 dito em duas datas é o mesmo dinheiro: não soma, com e sem o Claude", async () => {
+  const lidas: (Partial<typeof vazio> | null)[] = [
+    null,
+    { acoes: [ganhoFixo("Salário", 1500, { dia: 5 }), ganhoFixo("Salário (dia 20)", 1300, { dia: 20 })] },
+    { acoes: [ganhoFixo("Salário", 1500, { dia: 5 }), ganhoFixo("Salário", 1300, { dia: 20 })] },
+    { acoes: [ganhoFixo("Pagamento do dia 5", 1500, { dia: 5 }), ganhoFixo("Pagamento do dia 20", 1300, { dia: 20 })] },
+    { fontes: [fonte("Primeira parte", 1500, [5]), fonte("Segunda parte", 1300, [20])] },
+    { acoes: [ganhoFixo("Salário", 1500, { dia: 5 }), ganhoFixo("Salário (dia 20)", 1300, { dia: 20 })], fontes: [fonte("Pagamento do dia 5", 1500, [5]), fonte("Pagamento do dia 20", 1300, [20])] },
+  ];
+  for (const [k, saida] of lidas.entries()) {
+    const manda = (f: F) => (saida ? comClaude([saida], () => f.manda(DUAS)) : f.manda(DUAS));
+    // o deste mês já caiu inteiro: fica como está, e a divisão começa em janeiro
+    await comPessoa(async (f) => {
+      const r = await manda(f), d = await f.ler();
+      assert.deepEqual(porMes(d), [[MES, "Salário", 2800, 5], ["2027-01", "Salário", 1500, 5], ["2027-01", "Salário (dia 20)", 1300, 20]], `${k}: ${limpo(r)}`);
+      assert.deepEqual([await rendaDe(HOJE, MES), await rendaDe(HOJE, "2027-01")], [2800, 2800], `${k}`);
+      // dito de novo, nada muda
+      await manda(f);
+      assert.deepEqual([await rendaDe(HOJE, MES), await rendaDe(HOJE, "2027-01")], [2800, 2800], `${k}, de novo`);
+    });
+    // ainda não caiu: divide já
+    await comPessoa(async (f) => { await manda(f); assert.deepEqual(porMes(await f.ler()), [[MES, "Salário", 1500, 5], [MES, "Salário (dia 20)", 1300, 20]], `${k}, a receber`); }, (d) => { d.incomes[0].status = "Pendente"; });
+    // quem não tem ganho nenhum: entra uma vez
+    await comPessoa(async (f) => { await manda(f); assert.deepEqual([(await f.ler()).incomes.filter((i: any) => i.tipo === "Fixo").length, await rendaDe(HOJE, MES)], [2, 2800], `${k}, sem ganho`); }, (d) => { d.incomes = []; });
+  }
+});
+test("11. centavos de diferença ainda é o mesmo; se a soma não bate, pergunta; se uma das datas já está anotada, só a outra é nova", async () => {
+  await comPessoa(async ({ diz, ler }) => { await diz(DUAS); assert.deepEqual(porMes(await ler()).slice(-2).map((x: any) => x[2]), [1500, 1300]); assert.equal(await rendaDe(HOJE, MES), 2800.4); }, (d) => { d.incomes[0].ganhoManual = 2800.4; });
+  for (const saida of [null, { acoes: [ganhoFixo("Pagamento do dia 5", 500, { dia: 5 }), ganhoFixo("Pagamento do dia 20", 300, { dia: 20 })] }])
+    await comPessoa(async ({ manda, diz, ler }) => {
+      const frase = "recebo 500 dia 5 e 300 dia 20", r = await (saida ? comClaude([saida], () => manda(frase)) : manda(frase));
+      assert.match(limpo(r), /^Seu salário aqui é R\$ 2\.800,00, e não mexi nele\. De quem, ou do quê, são esses R\$ 800,00 todo mês\?/);
+      assert.deepEqual(salarios(await ler()), [["Salário", 2800]]);
+      await diz(r.botoes[0].texto);
+      assert.deepEqual(porMes(await ler()), [[MES, "Salário", 2800, 5], ["2027-01", "Salário", 500, 5], ["2027-01", "Salário (dia 20)", 300, 20]], "o que já caiu fica");
+    });
+  await comPessoa(async ({ diz, ler }) => { await diz(DUAS); assert.deepEqual(porMes(await ler()), [[MES, "Salário", 1500, 5], [MES, "Pagamento do dia 20", 1300, 20]]); }, (d) => { d.incomes[0].ganhoManual = 1500; });
+  // o ganho principal tem outro nome
+  await comPessoa(async ({ diz, ler }) => { await diz(DUAS); assert.deepEqual(porMes(await ler()).slice(1), [["2027-01", "Loja Azul", 1500, 5], ["2027-01", "Loja Azul (dia 20)", 1300, 20]]); }, (d) => { d.incomes[0].descricao = "Loja Azul"; });
+});
+
+test("12. \"tirei 50 da poupança pra pagar o uber\": sai do guardado e o gasto entra, uma vez cada, sem virar ganho", async () => {
+  const guardou = (d: any) => { d.months[2].guardado = 200; };
+  const ver = async (ler: any) => { const d = await ler(); return [d.months.find((m: any) => m.key === MES).guardado, novos(d), d.incomes.length]; };
+  for (const [frase, nome] of [["tirei 50 da poupança pra pagar o uber", "Uber"], ["peguei 50 do porquinho para pagar o uber", "Uber"], ["tirei 50 da reserva pra comprar remédio", "Remédio"], ["tirei 50 da poupança e paguei o uber", "Uber"], ["tirei 50 da poupança pro uber", "Uber"]])
+    await comPessoa(async ({ diz, ler }) => {
+      const r = await diz(frase);
+      assert.deepEqual(await ver(ler), [150, [[nome, 50]], 1], `${frase}: ${r}`);
+      assert.doesNotMatch(r, /anote o gasto também/, frase);
+    }, guardou);
+  // a conta do mês: a baixa é dela, e não um gasto a mais
+  await comPessoa(async ({ diz, ler }) => { await diz("tirei 180 da poupança pra pagar a luz"); const d = await ler(); assert.deepEqual([await ver(ler), d.recurringPaid.length], [[20, [], 1], 1]); }, guardou);
+  // sem saber o que é, só o guardado muda
+  await comPessoa(async ({ diz, ler }) => { assert.match(await diz("tirei 50 da poupança para o João"), /anote o gasto também/); assert.deepEqual(await ver(ler), [150, [], 1]); }, guardou);
+  // com o Claude: certo, e os três jeitos de errar
+  const uber = acao({ valor: 50, descricao: "Uber" }), tirou = acao({ tipo: "guardar", valor: -50 });
+  for (const acoes of [[tirou, uber], [uber], [uber, acao({ tipo: "recebimento", valor: 50, descricao: "Poupança" })], [tirou, acao({ tipo: "pagar_conta", valor: 50, descricao: "Uber" })], [acao({ tipo: "guardar", valor: 50 }), uber]])
+    await comPessoa(async ({ manda, ler }) => { await comClaude([{ acoes }], () => manda("tirei 50 da poupança pra pagar o uber")); assert.deepEqual(await ver(ler), [150, [["Uber", 50]], 1], JSON.stringify(acoes.map((a: any) => a.tipo))); }, guardou);
+});
+
+test("13. \"minha comissão vai dar 500 dia 20\": Comissão, a receber no dia 20, sem contar como recebido", async () => {
+  const ganhos = (d: any) => d.incomes.slice(1).map((i: any) => [i.descricao, i.ganhoManual, i.dia ?? null, i.status, i.tipo]);
+  for (const [frase, nome, valor, dia] of [
+    ["minha comissão vai dar 500 dia 20", "Comissão", 500, 20], ["a comissão deve vir 500 dia 20", "Comissão", 500, 20], ["minha comissao vai cair 500 dia 20", "Comissão", 500, 20],
+    ["minha comissão vai dar 500", "Comissão", 500, null], ["o freela vai dar 300 sexta", "Freela", 300, 18],
+  ] as [string, string, number, number | null][])
+    await comPessoa(async ({ diz, ler }) => { const r = await diz(frase), d = await ler(); assert.deepEqual([ganhos(d), d.incomes[0].ganhoManual, novos(d)], [[[nome, valor, dia, "Pendente", "Outro"]], 2800, []], `${frase}: ${r}`); });
+  // a comissão deste mês já está a receber: muda o valor dela, sem uma segunda
+  await comPessoa(async ({ diz, ler }) => {
+    assert.match(await diz("minha comissão vai dar 500 dia 20"), /^Comissão de dezembro: R\$ 500,00, dia 20 \(era R\$ 900,00\)\./);
+    assert.deepEqual(ganhos(await ler()), [["Comissão", 500, 20, "Pendente", "Fixo"]]);
+  }, (d) => { d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Comissão", ganhoManual: 900, dia: 18, status: "Pendente" }); });
+  // o Claude lendo como dinheiro que caiu, como ganho de todo mês, como salário ou como gasto
+  for (const a of [acao({ tipo: "recebimento", valor: 500, descricao: "Comissão" }), ganhoFixo("Comissão", 500, { dia: 20 }), ganhoFixo("Salário", 500, { dia: 20 }), acao({ valor: 500, descricao: "Comissão" }), ganhoFixo("Comissão", 500, { dia: 20, parcelas: 1 })])
+    await comPessoa(async ({ manda, ler }) => { await comClaude([{ acoes: [a] }], () => manda("minha comissão vai dar 500 dia 20")); const d = await ler(); assert.deepEqual([ganhos(d), d.incomes[0].ganhoManual, novos(d)], [[["Comissão", 500, 20, "Pendente", "Outro"]], 2800, []], `${a.tipo} ${a.descricao}`); });
+  // a conta que vem continua conta
+  await comPessoa(async ({ diz, ler }) => { await diz("a luz vai dar 200 dia 20"); assert.deepEqual([ganhos(await ler()), luz(await ler()).valoresMes?.[MES]], [[], 200]); });
+});
+
+test("14. Claude: \"paguei 50 dia 10\": o 50 é o valor que ela disse, e não 50 dias (perguntava \"Quanto foi?\")", async () => {
+  await comPessoa(async ({ manda, ler }) => {
+    await comClaude([{ acoes: [acao({ valor: 50, descricao: "Uber", data: "2026-12-10" })] }], () => manda("paguei 50 dia 10 no uber, tava chovendo demais"));
+    assert.deepEqual((await ler()).bills.filter((b: any) => b.id > 100).map((b: any) => [b.conta, b.valor, b.dia]), [["Uber", 50, 10]]);
+  });
+  // "50 dias" continua sem ser dinheiro: valor que ninguém disse não entra
+  await comPessoa(async ({ manda, ler }) => { await comClaude([{ acoes: [acao({ valor: 50, descricao: "Curso" })] }], () => manda("fiz um curso que durou 50 dias, adorei demais")); assert.deepEqual(novos(await ler()), []); });
 });

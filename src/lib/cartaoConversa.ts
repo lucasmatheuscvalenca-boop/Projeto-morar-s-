@@ -57,6 +57,8 @@ export interface RitmoConversa {
 
 export interface BotaoConversa {
   titulo: string;
+  /** no WhatsApp só cabem 20 letras: o nome menor de lá */
+  curto?: string;
   texto: string;
 }
 
@@ -164,11 +166,16 @@ export function livreConversa(m: MonthView, hoje = todayISO()): { rotulo: string
 // a regra mora em diaADia.ts (o resumo e o fechamento da semana também usam)
 export { semGanhoNoMes } from "./diaADia";
 
-/** O rodapé das respostas que mudam o mês (o texto é o mesmo de sempre; os números vão para o cartão). */
-export function rodapeConversa(m: MonthView, hoje = todayISO()): RodapeConversa {
-  const l = livreConversa(m, hoje);
-  if (semGanhoNoMes(m, hoje)) return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\n${FALTA_GANHO}` };
-  return { ...l, aPagar: m.aPagar, aReceber: m.aReceber, texto: `${l.rotulo}: *${money(l.valor)}*\nA pagar ${money(m.aPagar)} · A receber ${money(m.aReceber)}` };
+/**
+ * O rodapé das respostas que mudam o mês: os números vão para o cartão, e o texto leva só o que importa para aquela
+ * anotação. `semLivre`: a linha do dia ("Hoje ainda dá…") já entrou no lugar do livre; `contas`: mexeu no que falta pagar
+ * ou receber. O texto pode ficar vazio: o cartão mostra o livre do mesmo jeito.
+ */
+export function rodapeConversa(m: MonthView, hoje = todayISO(), { semLivre = false, contas = true } = {}): RodapeConversa {
+  const l = livreConversa(m, hoje), numeros = { ...l, aPagar: m.aPagar, aReceber: m.aReceber };
+  if (semGanhoNoMes(m, hoje)) return { ...numeros, texto: `${l.rotulo}: *${money(l.valor)}*\n${FALTA_GANHO}` };
+  const falta = contas ? [m.aPagar > 0.004 ? `A pagar ${money(m.aPagar)}` : "", m.aReceber > 0.004 ? `A receber ${money(m.aReceber)}` : ""].filter(Boolean).join(" · ") : "";
+  return { ...numeros, texto: [semLivre ? "" : `${l.rotulo}: *${money(l.valor)}*`, falta].filter(Boolean).join("\n") };
 }
 
 /** O cartão do "quanto posso gastar": os mesmos números do resumo em texto (que vai junto, para o WhatsApp). */

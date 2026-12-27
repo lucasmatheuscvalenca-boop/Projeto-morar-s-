@@ -15,6 +15,8 @@ export interface ContaAberta {
   data: string | null;
   /** gasto previsto ("quarta vou gastar 200 no mercado"): o aviso fala "previsto para hoje", não "vence" */
   previsto?: boolean;
+  /** o previsto vai ser no cartão: está na fatura, e não separado do livre deste mês */
+  noCartao?: true;
   /** boleto: a linha digitável (o aviso leva para a página de copiar o código) */
   codigo?: string;
 }
@@ -35,6 +37,7 @@ export function contasAbertasDoMes(m: MonthView, outroMes = false): ContaAberta[
       ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
       ...(b.codigo ? { codigo: b.codigo } : {}),
     })),
+    ...(m.previstosNoCartao ?? []).map((b) => ({ id: `b${b.id}${suf}`, ref: `bill:${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia ?? null, data: data(b.dia), previsto: true, noCartao: true as const })),
   ];
 }
 

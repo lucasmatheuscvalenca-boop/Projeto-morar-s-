@@ -14,6 +14,7 @@ import { chaveDoIp, checarBloqueio, contarTentativa, opcoesDaSessao } from "@/li
 import { parseValorCampo } from "@/lib/money";
 import { pushAll } from "@/lib/push";
 import { ADMIN, BLOQUEADO, comUsuario, exigirAdmin, mutateDe, readDocDe, usuarioAtual } from "@/lib/store";
+import { pararRenovacao } from "@/lib/suporte";
 import { cadastrar } from "@/lib/usuarios";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -93,9 +94,8 @@ export async function pagarAction(_: { erro?: string } | undefined, f: FormData)
 export async function cancelarRenovacaoAction(_: { erro?: string; msg?: string } | undefined): Promise<{ erro?: string; msg?: string }> {
   const uid = await usuarioAtual();
   if (uid === ADMIN || uid === BLOQUEADO) return { erro: "Entre de novo." };
-  const r = await cancelarRenovacao(uid);
+  const r = await pararRenovacao(uid);
   if ("erro" in r) return { erro: r.erro };
-  await comUsuario(ADMIN, () => pushAll({ title: "Renovação cancelada", body: `${r.nome.split(" ")[0]} cancelou a renovação automática. O acesso segue até o fim do que já foi pago.`, url: "/gestao", tag: "assinatura" })).catch(() => {});
   revalidatePath("/assinar");
   return { msg: "Renovação cancelada. Você não será mais cobrado e o seu acesso segue até o fim do período pago." };
 }

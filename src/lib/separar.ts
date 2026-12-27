@@ -18,7 +18,7 @@ export interface Separa {
   /** as categorias de que já perguntei ("entra em qual?") e as que ela quer à parte */
   perguntou?: string[];
   /** a pergunta que está no ar: a resposta pode ser só "casa" */
-  esperando?: { cat: string; em: string };
+  esperando?: { cat: string; em: string; /** só esta dúvida: ela separou duas coisas, e não o dinheiro todo */ soEsta?: true };
   em: string;
 }
 export type PedidoSeparar =
@@ -424,6 +424,15 @@ export function lerSeparacao(texto: string, sabe: SabeParaSeparar = {}, solto = 
     return { tipo: "separar", declarou: true, ganhos: [], grupos: semRepetir(nomes) };
   }
 
+  // "separa mercado de restaurante", "quero o mercado separado do restaurante": dois grupos, ao lado dos que ela já tem
+  const dois = m.match(/^(?:(?:quero|queria|pode|da pra|preciso|me ajuda a)\s+)*separ(?:a|e|ar)\s+(?:(?:o|a|os|as)\s+)?([a-z][a-z ]{1,20}?)\s+d[aeo]s?\s+([a-z][a-z ]{1,20})$/) ?? m.match(/^(?:quero|queria|deixa|prefiro)\s+(?:(?:o|a|os|as)\s+)?([a-z][a-z ]{1,20}?)\s+separad[oa]s?\s+d[aeo]s?\s+([a-z][a-z ]{1,20})$/);
+  if (dois) {
+    const nomes = [dois[1], dois[2]], cats = nomes.map((n) => categorizar(n));
+    // "separa a luz da casa": a luz é da casa, e não outra coisa
+    const outraCoisa = nomes.every((n, i) => (gastoSo(n) || grupoDela(n, sabe)) && fold(cats[1 - i]) !== n);
+    if (outraCoisa && !nomes.some((n) => JEITO_DE_PAGAR.test(n))) return { tipo: "separar", ganhos: [], grupos: semRepetir(nomes.map((n) => comoEscreveu(mo, m, n))) };
+  }
+
   // "cria um grupo chamado carro com gasolina, seguro e oficina"
   const cria = m.match(/^(?:(?:pode|quero|queria|da pra|preciso)\s+)*(?:cria|crie|criar|faz|faca|fazer|abre|abra|abrir|monta|monte|montar|bota|coloca|poe|quero|adiciona|preciso de|que voce crie)\s+(?:(?:um|uma|outro|outra|novo|nova|mais)\s+)*(grupo|categoria|separacao|divisao|parte|secao)\s+(?:(?:chamad[oa]|com o nome|so|de|d[ao]s?|para|pr[ao]s?|os?|as?|meus?|minhas?|noss[oa]s?)\s+)*([a-z][a-z ]{1,24}?)(?:\s*[,:]?\s*(?:com|onde entram?|que tenha|e (?:nele|nela|dentro) (?:bota|poe|coloca|entra|vai)|pra|para|:)\s+(.+))?$/);
   if (cria && (cria[3] || cria[1] !== "categoria")) {
@@ -551,21 +560,22 @@ export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string,
     return { antes, texto, ...(botoes?.length ? { botoes } : {}), ...(nada ? { nada } : {}) };
   };
   /** a próxima dúvida: uma por vez, e no máximo três ao todo */
-  const pergunta = (): { texto: string; botoes: { titulo: string; texto: string }[] } | null => {
+  const pergunta = (/** a categoria de que saiu um grupo que ela acabou de criar ("restaurante" sai de Alimentação) */ cabe?: { cat: string; grupo: string }): { texto: string; botoes: { titulo: string; texto: string }[] } | null => {
     const s = d.separa;
-    if (!s || s.grupos.length < 2 || (s.perguntou?.length ?? 0) >= 3) return null;
-    const cat = foraDosGrupos(d, mes)[0];
+    if (!s || (!cabe && (s.grupos.length < 2 || (s.perguntou?.length ?? 0) >= 3))) return null;
+    const cat = cabe?.cat ?? foraDosGrupos(d, mes)[0];
     if (!cat) return null;
-    s.perguntou = [...(s.perguntou ?? []), cat];
-    s.esperando = { cat, em: agora };
-    const curtos = s.grupos.filter((g) => g.length <= 20 && !E_GUARDAR.test(fold(g)));
-    return { texto: `E *${cat}*, entra em qual?`, botoes: [...curtos.slice(0, 2).map((g) => ({ titulo: g, texto: `coloca ${cat.toLowerCase()} em ${g.toLowerCase()}` })), { titulo: "Deixar à parte", texto: `deixa ${cat.toLowerCase()} à parte` }] };
+    s.perguntou = [...new Set([...(s.perguntou ?? []), cat])];
+    s.esperando = { cat, em: agora, ...(cabe && p.tipo === "separar" && !p.declarou ? { soEsta: true as const } : {}) };
+    const curtos = [...new Set([...(cabe ? [cabe.grupo] : []), ...s.grupos])].filter((g) => g.length <= 20 && !E_GUARDAR.test(fold(g)));
+    const tem = cabe ? nomesDoGrupo(d, cat, mes) : [];
+    return { texto: `E *${cat}*${tem.length ? ` (${junta(tem.length > 4 ? [...tem.slice(0, 3), `mais ${tem.length - 3}`] : tem)})` : ""}, entra em qual?`, botoes: [...curtos.slice(0, 2).map((g) => ({ titulo: g, texto: `coloca ${cat.toLowerCase()} em ${g.toLowerCase()}` })), { titulo: "Deixar à parte", texto: `deixa ${cat.toLowerCase()} à parte` }] };
   };
 
   if (p.tipo === "ver") return fecha(textoDaSeparacao(d, mes), undefined, true);
   if (p.tipo === "aParte") {
     d.separa = { ...base(), perguntou: [...new Set([...(d.separa?.perguntou ?? []), p.cat])] };
-    const q = pergunta();
+    const q = antes.separa?.esperando?.soEsta ? null : pergunta();
     return fecha(`Certo, *${p.cat}* fica à parte.${q ? `\n${q.texto}` : ""}`, q?.botoes);
   }
   if (p.tipo === "tirar") {
@@ -671,8 +681,11 @@ export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string,
   }
   const muda = grupos.length && mudou ? `Já arrumei ${mudou === 1 ? "1 lançamento que estava anotado" : `${mudou} lançamentos que estavam anotados`}.` : "";
   if (muda) linhas.push(umSo ? muda : `\n${muda}`);
-  const respondeu = antes.separa?.esperando && p.grupos.some((g) => g.itens.some((i) => fold(i) === fold(antes.separa!.esperando!.cat)));
-  const q = p.declarou || respondeu ? pergunta() : null;
+  const respondeu = antes.separa?.esperando && !antes.separa.esperando.soEsta && p.grupos.some((g) => g.itens.some((i) => fold(i) === fold(antes.separa!.esperando!.cat)));
+  // "separa mercado de restaurante": o grupo nasce vazio, e o que já está anotado e pode ser dele (o café, o jantar) é perguntado
+  const cabe = grupos.filter((g) => !g.itens.length && !doApp(g.nome)).map((g) => ({ cat: categorizar(g.nome) as string, grupo: g.nome }))
+    .find((x) => x.cat !== "Outros" && x.cat !== "Fatura do cartão" && d.separa?.grupos.includes(x.grupo) && !d.separa.grupos.includes(x.cat) && nomesDoGrupo(d, x.cat, mes).length > 0);
+  const q = cabe || p.declarou || respondeu ? pergunta(cabe) : null;
   if (q) linhas.push(umSo ? q.texto : `${muda ? "" : "\n"}${q.texto}`);
   if (!linhas.length) return fecha("Não consegui separar assim. Me diga o grupo e o que entra nele, por exemplo: *gasolina e oficina são do carro*.", undefined, true);
   return fecha(linhas.join("\n"), q?.botoes);

@@ -95,6 +95,8 @@ export interface Usuario {
   whatsapp?: string;
   /** O acesso de quem se cadastrou pelo site (mês grátis, pagamento). Sem isto, a pessoa foi criada à mão e entra sem prazo. */
   acesso?: Acesso;
+  /** A última vez que o app falou com quem renova sozinho fora da conversa do app (WhatsApp ou aviso no aparelho): o "sim" depois disso não é do cancelamento. */
+  disseEm?: string;
   /** O número que a pessoa digitou no cadastro: só vira `whatsapp` depois que ela manda o código por esse número. */
   zapPedido?: string;
   /** Código para ligar o WhatsApp (vale por pouco tempo; a pessoa vê na tela e manda pelo WhatsApp). */
@@ -126,6 +128,8 @@ export interface Acesso {
   pagou?: { em: string; meses: number };
   /** O dia em que quem cuida do app liberou (para lembrar de avisar a pessoa). */
   liberadoEm?: string;
+  /** Ela cancelou a renovação: o aviso de fim de plano só diz até que dia vale. Some no pagamento seguinte. */
+  cancelou?: true;
   /** O mensal renova sozinho no cartão: a assinatura da pessoa no Asaas. */
   assinatura?: { id: string; desde: string; /** Dias que a pessoa já tinha (grátis ou pagos) quando assinou: somam em cada renovação, para não se perderem. */ folga?: number; /** Paga por Pix (o banco debita sozinho se a pessoa ativou o Pix Automático). */ pix?: true };
 }
@@ -167,6 +171,8 @@ export interface Pedido {
   /** O último pagamento da pessoa na hora do pedido. */
   pagamento?: { id: string; plano: "mensal" | "anual"; valor: number; pagoEm: string };
   devolvido?: { em: string; valor: number };
+  /** Um cancelamento que não deu para confirmar: quando esta assinatura acabar, o pedido se fecha sozinho. */
+  assinatura?: string;
   msgs: { de: "pessoa" | "equipe" | "sistema"; texto: string; at: string }[];
   /** Tem resposta que a pessoa ainda não abriu. */
   novoParaPessoa?: boolean;
@@ -576,6 +582,8 @@ export interface Doc {
   jeito?: import("./meuJeito").Jeito;
   /** "Quanto foi?": a resposta pode ser só o número */
   esperando?: import("./iniciativa").Esperando;
+  /** o app perguntou "Cancelo a sua assinatura?": quando, e de qual assinatura. Só o "sim" a essa pergunta cancela (suporte.ts) */
+  cancelaRenovacao?: { em: string; assinatura: string };
   /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */
   ultimaCompra?: { em: string; /** ela disse que não vai comprar: ninguém pergunta mais */ desistiu?: true } & import("./coordenadorPedido").CompraPerguntada;
   /** "espere até 5 de janeiro": as datas que o app deu, para no dia cumprir o que combinou (coordenadorConversa.ts) */

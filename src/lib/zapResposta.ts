@@ -80,9 +80,9 @@ export async function mandarVideoSeFaltar(cfg: WaEffective, to: string): Promise
 }
 
 /** A notificação do que foi anotado pelo WhatsApp. Nos 4 avisos por dia não vai: o recibo já chegou lá, na mesma hora. */
-export async function avisarAnotado(r: Pick<RunResult, "headline" | "reply">): Promise<void> {
+export async function avisarAnotado(r: Pick<RunResult, "headline" | "reply" | "faixa">): Promise<void> {
   if (quatroPorDia(await readDoc())) return;
-  const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
+  const livre = r.faixa?.rotulo === "Livre no mês" ? r.faixa.valor : r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
   await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });
 }
 
@@ -103,7 +103,7 @@ export async function avisarPrazoSeFaltar(cfg: WaEffective, to: string): Promise
     return true;
   });
   if (!daVez) return false;
-  const foi = await sendText(cfg, to, `*${aviso.titulo}.* ${aviso.corpo}\n${urlDoApp()}/assinar`);
+  const foi = await sendText(cfg, to, `*${aviso.titulo}.* ${aviso.corpo}${u?.acesso?.cancelou ? "" : `\n${urlDoApp()}/assinar`}`);
   if (!foi) await mutate((d) => { d.sent = d.sent.filter((k) => k !== aviso.chave); });
   return foi;
 }
@@ -134,7 +134,7 @@ export async function mandarTexto(cfg: WaEffective, to: string, texto: string, e
 
 /** Os botões da resposta no formato do WhatsApp (até 3; o toque manda o texto do botão). */
 function botoesZap(b: BotaoConversa[] | undefined): Botao[] {
-  return (b ?? []).slice(0, 3).map((x) => ({ id: `cmd:${x.texto}`.slice(0, 256), titulo: x.titulo.slice(0, 20) }));
+  return (b ?? []).slice(0, 3).map((x) => ({ id: `cmd:${x.texto}`.slice(0, 256), titulo: (x.curto ?? x.titulo).slice(0, 20) }));
 }
 
 /**
@@ -288,7 +288,7 @@ async function mandarAResposta(cfg: WaEffective, to: string, r: RunResult): Prom
     try {
       // a dica vai na faixa colorida do cartão: sai do texto
       const resposta = r.dica ? r.reply.replace(`\n\n${r.dica.linha}`, "") : r.reply;
-      const { faixa, linha, resto, errou } = partesDoCartao(r.recibos, resposta);
+      const { faixa, linha, resto, errou } = partesDoCartao(r.recibos, resposta, r.faixa);
       const png = await cartaoPng(r.recibos, faixa, r.dica);
       // a legenda não repete o cartão: só o que ele não mostra e o "Errou? Mande desfazer"
       // (o texto cabe 1024 letras; a pergunta de confirmação leva os botões dela numa mensagem depois)

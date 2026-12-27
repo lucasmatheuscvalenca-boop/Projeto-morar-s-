@@ -398,19 +398,31 @@ describe("“como funcionam os avisos?”", () => {
     assert.ok(!r.changed, `${f}: só responde, não muda nada`);
     return r.reply;
   };
+  // quantos, a que horas e como mudar, em até 3 linhas curtas
   const casos: [string, (d: any) => void, RegExp[], RegExp | null][] = [
-    ["4 por dia", () => {}, [/até \*4 avisos por dia\*/, /\*8h\*/, /\*12h e 18h\*/, /\*22h\*/, /\*me avisa mais\*, \*desliga os avisos\*/], /2 em 2 horas|não está ligada/],
+    ["4 por dia", () => {}, [/até \*4 avisos por dia\*/, /\*8h\*.*\*12h\*.*\*18h\*.*\*22h\*/, /Para mudar: \*me avisa mais\*, \*desliga os avisos\*/], /2 em 2 horas|Falta ligar/],
     ["4 por dia, com o resumo às 6h30", (d) => { d.lembretes.abertura = { h: 6, m: 30 }; }, [/\*6h30\*: quanto dá para gastar/], /\*8h\*/],
-    ["4 por dia, com o resumo pausado", (d) => { d.lembretes.semResumo = true; }, [/\*8h\*: as contas que vencem.*pausado/], /quanto dá para gastar/],
-    ["de 2 em 2 horas", (d) => { d.lembretes.modo = "2h"; }, [/\*de 2 em 2 horas, das 6h às 22h\*/, /\*me avisa menos\*.*\*desliga os avisos\*/], /Você recebe até/],
-    ["desligados", (d) => { d.lembretes.modo = "off"; }, [/\*desligados\*/, /quando uma conta vence \(às 8h\)/, /\*me avisa menos\*.*\*liga os avisos\*/], /Você recebe até/],
-    ["sem aparelho", (d) => { d.push = []; }, [/não está ligada em nenhum aparelho/], null],
+    ["4 por dia, com o resumo pausado", (d) => { d.lembretes.semResumo = true; }, [/\*8h\*: só se tiver conta/, /\*volta o resumo\*/], /quanto dá para gastar/],
+    ["de 2 em 2 horas", (d) => { d.lembretes.modo = "2h"; }, [/\*de 2 em 2 horas\*, das 6h às 22h/, /8h, 12h, 18h e 22h/, /Para mudar: \*me avisa menos\*.*\*desliga os avisos\*/], /até \*4 avisos/],
+    ["de 2 em 2 horas, com o resumo pausado", (d) => { d.lembretes.modo = "2h"; d.lembretes.semResumo = true; }, [/ficam 12h, 18h e 22h/, /só 22h/], /ficam 8h/],
+    ["desligados", (d) => { d.lembretes.modo = "off"; }, [/\*desligados\*/, /conta vence \(às 8h\)/, /Para ligar: .*\*liga os avisos\*/], /até \*4 avisos/],
+    ["sem aparelho", (d) => { d.push = []; }, [/^Falta ligar a notificação.*\*Ajustes → Notificações\*/, /até \*4 avisos por dia\*/], null],
+    ["desligados e sem aparelho", (d) => { d.push = []; d.lembretes.modo = "off"; }, [/^Falta ligar a notificação/, /\*desligados\*/], null],
   ];
-  for (const [nome, prep, tem, naoTem] of casos) test(`${nome}: diz quantos, a que horas e como mudar`, async () => {
+  for (const [nome, prep, tem, naoTem] of casos) test(`${nome}: diz quantos, a que horas e como mudar, em até 3 linhas`, async () => {
     await pessoa((d) => { d.comecoFeito = "2026-12-26"; d.incomes = [salario]; d.recurring = SEIS; prep(d); }, async () => {
       const primeira = await diz(PERGUNTAS[0]);
+      const linhas = primeira.split("\n");
+      assert.ok(linhas.length <= 3 && primeira.length <= 420, `${linhas.length} linhas, ${primeira.length} letras\n${primeira}`);
+      assert.doesNotMatch(primeira, /push|modo|janela|configura|administrador/i);
       for (const re of tem) assert.match(primeira, re);
       if (naoTem) assert.doesNotMatch(primeira, naoTem);
+      // toda frase que ele ensina a mandar, o app entende
+      const { lerMeuJeito } = await import("../src/lib/meuJeito");
+      const { parseMessage } = await import("../src/lib/parser");
+      const frases = [...linhas.at(-1)!.matchAll(/\*([^*]+)\*/g)].map((m) => m[1]);
+      assert.ok(frases.length >= 2);
+      for (const f of frases) assert.ok(lerMeuJeito(f)?.tipo === "avisos" || parseMessage(f, "2026-12-27")[0].kind === "resumoHora", f);
       for (const f of PERGUNTAS.slice(1)) assert.equal(await diz(f), primeira, f);
     });
   });

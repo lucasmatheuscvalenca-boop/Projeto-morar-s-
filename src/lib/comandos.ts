@@ -80,7 +80,7 @@ const COMANDOS: Comando[] = [
   { frase: "como funcionam os avisos?", quando: "ela pergunta quantos avisos (notificações) recebe, a que horas, ou como mudar", re: /^como funcionam os avisos$/, exemplos: ["como funcionam os avisos?"] },
   { frase: "ver tudo que você faz", quando: "ela pergunta o que você sabe fazer", re: /^ver tudo que voce faz$/, exemplos: ["ver tudo que você faz"] },
   // ── a assinatura deste aplicativo ──
-  { frase: FRASE_CANCELAR, quando: `ela quer cancelar ou parar de pagar ESTE aplicativo, o Meu Banqueiro (Netflix, academia e outras contas dela não são isto); para ter de volta o que pagou por ele, "${FRASE_DEVOLVER}" (dinheiro de compra ou de outra pessoa não é isto). O aplicativo manda o pedido e explica: não diga que já cancelou nem que já devolveu`, re: new RegExp(`^(?:${FRASE_CANCELAR}|${FRASE_DEVOLVER})$`), exemplos: [FRASE_CANCELAR, FRASE_DEVOLVER], dito: pediuMesmo },
+  { frase: FRASE_CANCELAR, quando: `ela quer cancelar ou parar de pagar ESTE aplicativo, o Meu Banqueiro (Netflix, academia e outras contas dela não são isto); para ter de volta o que pagou por ele, "${FRASE_DEVOLVER}" (dinheiro de compra ou de outra pessoa não é isto). O aplicativo pergunta antes e só cancela com o sim dela a essa pergunta: não diga que já cancelou nem que já devolveu`, re: new RegExp(`^(?:${FRASE_CANCELAR}|${FRASE_DEVOLVER})$`), exemplos: [FRASE_CANCELAR, FRASE_DEVOLVER], dito: pediuMesmo },
   // ── o que está esperando resposta (o ESPERANDO, no fim) ──
   { frase: "sim", quando: "ela concordou com o que está esperando o ok dela", re: /^sim$/, exemplos: [], so: ["lista", "revisao", "sim"], dito: concorda },
   { frase: "cancela", quando: "ela não quer o que está esperando o ok dela", re: /^cancela$/, exemplos: [], so: ["lista", "revisao", "sim"], dito: /\b(?:nao|n|nem|deix\w+|cancel\w+|esquec\w+|para|larga|descart\w+|joga|depois|outra hora|errad\w+|apag\w+|tira|some|pra la)\b/ },
@@ -113,6 +113,15 @@ export function comandoValido(dito: string, sabe: OQueSeSabe): string | null {
   const certas = frases.map((x) => umaValida(x, sabe));
   if (certas.some((x) => x == null)) return null;
   return (certas as string[]).map((frase) => ({ frase, n: ordem(fold(frase)) })).sort((a, b) => a.n - b.n).map((x) => x.frase).join("; ");
+}
+
+/**
+ * A frase está na lista, mas o que ela resolve não está em aberto: "não comprei" sem nenhuma compra na conversa, "tira o 2"
+ * sem lista. Não ficou pedido por fazer: não havia o que fazer.
+ */
+export function semOQueFazer(dito: string, contextos: readonly Contexto[]): boolean {
+  const frases = fold(dito ?? "").replace(/[*_~`"“”]/g, "").split(/\s*;\s*/).map((x) => x.replace(/[?!.\s]+$/, "").trim()).filter(Boolean);
+  return frases.length > 0 && frases.every((f) => { const c = COMANDOS.find((x) => x.re.test(f)); return Boolean(c?.so && !c.so.some((x) => contextos.includes(x))); });
 }
 
 function umaValida(frase: string, sabe: OQueSeSabe): string | null {

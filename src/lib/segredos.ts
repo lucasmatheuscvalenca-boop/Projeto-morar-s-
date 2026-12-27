@@ -65,6 +65,8 @@ const TROCAS: [RegExp, string | ((achado: string, texto: string) => string)][] =
   [SENHA_ATRAS, "(senha escondida)"],
   [new RegExp(String.raw`${TELEFONE}(?=,?\s*(?:que )?(?:é|eh|=)\s*(?:a |o )?(?:minha |meu |nossa )?(?:chave|pix)(?![\wà-ú]))`, "gi"), "(chave Pix escondida)"],
 ];
+/** Entre uma senha e a segunda: "antiga 4821 nova 5932", "4821 e a nova é 5932", "4821 por 5932", "4821, agora é 5932", "e do banco 5932". */
+const A_OUTRA = String.raw`\(senha escondida\)(?:[,;.]?\s*(?:e |mas |agora |depois )*(?:(?:a|o|pra|para|por) )*(?:nova|novo|antiga|outra|atual|velha|anterior|agora)(?: senha)?,?\s*(?:(?:é|eh|:|=|virou|ficou)\s*)?|\s+(?:para|pra|por|ou)(?: a)?\s+|,?\s+e (?:a )?d[aeo] (?:meu |minha )?(?:banco|cart[aã]o|app|celular|e-?mail|wi-?fi|gov(?:\.br)?|nubank|ita[uú]|inter|caixa|bradesco|santander|picpay)\s*(?:(?:é|eh|:|=)\s*)?)`;
 /** O que vem depois do nome: "a senha do banco é Abacate#77", "senha 4821", "meu rg é 12.345.678-9", "pix: 11 90000-0000". */
 const DA_SENHA: [RegExp, string][] = [
   // "4 8 2 1", "4, 8, 2, 1" e "quatro oito dois um": a senha dita número por número. De dois em dois ("48 21"), só depois do "é"
@@ -79,6 +81,8 @@ const DA_SENHA: [RegExp, string][] = [
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}(?:,?${NO_MEIO}){0,4}?[ ]+)(?!\(|r\$|\d+(?:h\d*|x|k|kg|km|gb|mil|reais)(?![\wà-ú]))((?=[^\s,;]*\d)(?=[^\s,;]*[a-zà-ú@#$%&*!])[^\s,;]{5,})`, "gi"), "(senha escondida)"],
   [/(?<![\wà-ú])((?:login|usu[aá]rio|user)\s[^\n]{1,40}?\ssenha\s+)(?!\()([^\s,;]{4,})/gi, "(senha escondida)"],
   [new RegExp(String.raw`(?<![\wà-ú])(c[oó]digo d[aeo] [a-zà-ú]{2,14}\s*(?::|=)\s*)(\d{4,8})${FIM}${NAO_E_VALOR}`, "gi"), "(código escondido)"],
+  // "senha antiga 4821 nova 5932": a segunda também é senha
+  [new RegExp(String.raw`(${A_OUTRA})(\d{4,8}${FIM}${NAO_E_VALOR}|(?=[^\s,;]*\d)(?=[^\s,;]*[a-zà-ú@#$%&*!])(?!r\$|\d+(?:h\d*|x|k|kg|km|gb|mil|reais)(?![\wà-ú]))[^\s,;()]{5,})`, "gi"), "(senha escondida)"],
 ];
 const DEPOIS: [RegExp, string][] = [
   [/(?<![\wà-ú])((?:cpf|rg|cnh|cnpj|pis|passaporte|t[ií]tulo de eleitor)(?:[ ,]+[a-zà-ú]{1,10}){0,3}?\s*(?:é|eh|e|:|=)?\s*)(?!\d{1,3}\.\d{3}(?:,\d{2})?(?![\d.\-/]))(\d[\d.\-/ ]{4,}\d[\dxX]?)/gi, "(documento escondido)"],
@@ -114,6 +118,7 @@ export function semSenha(texto: string): string {
   const t = trocar(texto.replace(SENHA_ATRAS, "(senha escondida)"), [...DA_SENHA, DEPOIS[0], CODIGO_SOLTO]);
   if (t === texto) return texto;
   const limpo = t
+    .replace(new RegExp(String.raw`${A_OUTRA}(?=\(senha escondida\))`, "gi"), "")
     .replace(new RegExp(String.raw`[,.;]?\s*(?:e\s+)?(?:(?:a|o|as|minha|meu|nossa)\s+){0,2}(?:${SENHA}|c[oó]digo|cpf|rg|cnh|cnpj|pis|passaporte)(?![\wà-ú])[^,;\n(]*\((?:senha|código|documento) escondid[ao]\)`, "gi"), "")
     .replace(new RegExp(String.raw`\(senha escondida\)(?:,\s*(?:a |o )?(?:minha |meu )?${SENHA}(?![\wà-ú]))?[^,;\n]*`, "gi"), "")
     .replace(/^(?:[\s,;]+|e\s+)+|[\s,;]+$/gi, "").replace(/\s{2,}/g, " ");

@@ -34,7 +34,7 @@ const FIM_DE_SEMANA = /\b(?:(?:fim|final|fins|finais) de semana|fds|sabado e (?:
 const DIA = /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:[ -]feira)?\b/;
 const DIAS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
 /** O que pode vir em volta de "amanhã" sem mudar a pergunta. Qualquer outra palavra ("eu recebo", "vence") é outro assunto. */
-const EM_VOLTA = /^(?:e|ai|ei|oi|entao|mas|banqueiro|meu|me|diz|fala|sera|que|quanto|quanta|como|qual|quantos?|e|eh|o|a|os|no|n?esse|n?este|do|de|da|dar|daria|pra|pro|para|por|dia|dias|valor|limite|dinheiro|grana|livre|gastar|posso|pode|podemos|consigo|poder|vou|vai|ter|tenho|terei|sobra|sobrar|fica|ficar|ta|eu|gente|ainda|vem|proximo|todo)$/;
+const EM_VOLTA = /^(?:e|ai|ei|oi|entao|mas|banqueiro|meu|me|diz|fala|sera|que|quanto|quanta|como|qual|quantos?|e|eh|o|a|os|no|na|n?ess[ea]|n?est[ea]|do|de|da|dar|daria|pra|pro|para|por|dia|dias|valor|limite|dinheiro|grana|livre|gastar|posso|pode|podemos|consigo|poder|vou|vai|ter|tenho|terei|sobra|sobrar|fica|ficar|ta|eu|gente|ainda|vem|proxim[oa]|todo)$/;
 
 function lerVem(t: string, f: string): Vem | null {
   if (SEM_GASTAR.test(t) && /\b(?:hoje|amanha)\b/.test(t)) return "semGastar";
@@ -67,7 +67,7 @@ export function lerDaPraGastar(f: string): PediuGastar | null {
   const t = f.replace(/[?!.,;:…]+/g, " ").replace(/\s+/g, " ").trim();
   if (!t || t.length > 90) return null;
   const vem = lerVem(t, f);
-  if (vem) return { tipo: "hoje", vem };
+  if (vem != null) return { tipo: "hoje", vem };
   if (GASTAR.test(t)) return { tipo: /\bmes\b/.test(t) ? "resumo" : "hoje" };
   if (LIMITE_DO_DIA.test(t)) return { tipo: "hoje" };
   if (APERTO.test(t) || COMO_ESTOU.test(t)) return { tipo: "resumo" };

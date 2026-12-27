@@ -153,24 +153,21 @@ const AVISOS_DITO: Record<Avisos, string> = {
 
 /** "Como funcionam os avisos?": quantos e a que horas, para esta pessoa, e como mudar. */
 export function textoDosAvisos(e: EstadoDoJeito): string {
-  const desligado = e.semAparelho ? "\n\nA notificação ainda não está ligada em nenhum aparelho, então eles não estão chegando. Ligue em *Ajustes → Notificações*." : "";
+  const falta = e.semAparelho ? "Falta ligar a notificação em *Ajustes → Notificações*: sem isso, os avisos não aparecem no celular. " : "";
   // pediu às 5h: a primeira rodada do dia é a das 6h
   const r = !e.resumo ? { h: 8, m: 0 } : e.resumo !== "pausado" && e.resumo.h < 6 ? { h: 6, m: 0 } : e.resumo;
   const manha = r === "pausado" ? null : `${r.h}h${r.m ? String(r.m).padStart(2, "0") : ""}`;
-  const pedidos = "O que você pede (*me lembra de ligar pro João às 15h*) chega à parte, na hora marcada.";
-  if (e.modo === "off") return `Os lembretes estão *desligados*. Só aviso quando uma conta vence (às 8h), quando algo sai do previsto e na sexta à noite, com o fechamento da semana. ${pedidos}\nPara ligar: *me avisa menos* (até 4 por dia) ou *liga os avisos* (de 2 em 2 horas).${desligado}`;
+  if (e.modo === "off")
+    return `${falta}Os lembretes do dia a dia estão *desligados*.
+Só aviso quando uma conta vence (às 8h), quando algo sai do previsto e na sexta à noite, com a semana. O que você me pedir para lembrar também chega.
+Para ligar: *liga os avisos* (de 2 em 2 horas). Se for muito, *me avisa menos* (4 por dia).`;
   if (e.modo === "3x")
-    return `Você recebe até *4 avisos por dia*:
-• *${manha ?? "8h"}*: ${manha ? "quanto dá para gastar hoje e as contas que vencem" : "as contas que vencem, quando tem alguma (o resumo da manhã está pausado)"}
-• *12h e 18h*: um lembrete para anotar, se você anotou pouco no dia, ou uma pergunta minha
-• *22h*: como fechou o dia (na sexta, a semana também)
-${pedidos}
-Para mudar: *me avisa mais*, *desliga os avisos* ou *manda o resumo às 7h30*.${desligado}`;
-  return `Eu aviso *de 2 em 2 horas, das 6h às 22h*, só enquanto você não anota nada no dia.
-• Anotou uma vez: ficam ${manha ? `${manha}, ` : ""}12h, 18h e 22h
-• Anotou duas, ou mandou *nada hoje*: ${manha ? `ficam ${manha} (quanto dá para gastar) e 22h (como fechou o dia)` : "fica só 22h (como fechou o dia)"}
-As contas que vencem avisam às 8h, e na sexta à noite vai o fechamento da semana. ${pedidos}
-Para mudar: *me avisa menos* (até 4 por dia) ou *desliga os avisos*.${desligado}`;
+    return `${falta}Você recebe até *4 avisos por dia*, fora os lembretes que você pedir.
+*${manha ?? "8h"}*: ${manha ? "quanto dá para gastar e as contas" : "só se tiver conta ou novidade"}. *12h* e *18h*: um lembrete para anotar ou uma pergunta. *22h*: como fechou o dia.
+Para mudar: *me avisa mais*, *desliga os avisos* ou *${manha ? "manda o resumo às 7h30" : "volta o resumo"}*.`;
+  return `${falta}Se você não anota nada no dia, eu aviso *de 2 em 2 horas*, das 6h às 22h. As contas que vencem avisam às 8h.
+Anotou uma vez: ficam ${manha ? `${manha}, ` : ""}12h, 18h e 22h. Anotou duas: só ${manha ? `${manha} e ` : ""}22h.
+Para mudar: *me avisa menos* (4 por dia) ou *desliga os avisos*.`;
 }
 
 /** Aplica o pedido: o estado novo e o que dizer. `nada`: já estava assim (ou é só para ver). */

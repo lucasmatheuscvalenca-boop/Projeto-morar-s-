@@ -117,6 +117,8 @@ export function avisoDeVencimento(u: Pick<Usuario, "acesso">, hoje: string): { c
   if (dias == null) return null;
   // renova sozinho no cartão: só avisa se a cobrança não veio (último dia da tolerância)
   if (a.assinatura && dias !== -TOLERANCIA_DIAS) return null;
+  // ela mesma cancelou: não ouve "renove", só até que dia vale, e uma vez
+  if (a.cancelou && !a.assinatura && a.status === "ativa") return dias >= 0 && dias <= 3 ? { chave: `acesso:${a.ate}:3`, titulo: `O seu plano acaba ${dias === 0 ? "hoje" : dias === 1 ? "amanhã" : `em ${dias} dias`}`, corpo: `Você cancelou a assinatura, e nada mais é cobrado. O seu acesso vai até ${diaComAno(a.ate, hoje)}.` } : null;
   const oque = a.status === "teste" ? "Seus dias grátis" : "O seu plano";
   // de 3 a 1 dia antes é o mesmo aviso (uma vez só): se a rotina de um dia falhar, ele sai no seguinte
   const chave = `acesso:${a.ate}:${dias > 0 ? 3 : dias}`;

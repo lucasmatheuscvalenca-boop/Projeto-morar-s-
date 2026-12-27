@@ -37,6 +37,28 @@ function soACoisa(nome: string): string {
   return so.length < 2 ? nome : so[0].toUpperCase() + so.slice(1);
 }
 
+/**
+ * "pd compra um tenis de 300", "da p compra", "rola comprar", "mae pd compra", "n consigo compra": é o "posso comprar?" escrito no
+ * celular. Sem isto, a leitura do app anotava um gasto de R$ 300 chamado "Pd um tenis". Devolve a frase por extenso, ou
+ * null se já está assim (ou não é isso).
+ */
+const PODE_COMPRAR = /(^|[,.;!?\n]\s*|\s(?:e|mas)\s+)((?:(?:oi+|ola|opa|ei|olha|entao|e ai|bom dia|boa tarde|boa noite|banqueiro|mano|cara|ai|hj|hoje)[ ,!.]+)*(?:(?:sera|(?:vc|voce|ce) acha|me diz|diz) (?:que|q|se) )?(?:(?!(?:qu|onde|como)[a-z]* )[a-z]{2,12},? )?(?:eu |a gente |nao |n )*(?:pd[os]?|pode(?:mos|ria)?|podia|posso|poso|da (?:p|pr[ao]|para)|daria (?:p|pr[ao]|para)|consigo|consegue|rola)(?: (?:eu|a gente|mim))? (compr|lev|gast)ar?)(?=\s+[a-z\d])/g;
+export function podeComprar(texto: string): string | null {
+  const f = fold(texto ?? "");
+  if (f.length !== (texto ?? "").length || f.length > 200) return null;
+  let sai = "", ate = 0;
+  for (const m of f.matchAll(PODE_COMPRAR)) {
+    if (m[3] !== "compr" && !/\d/.test(f)) continue;
+    // "uber 25 e pd compra…": com a vírgula, o app anota o uber e responde a pergunta
+    sai += `${texto.slice(ate, m.index)}${/[a-z]/.test(m[1]) ? ", " : m[1]}posso ${m[3]}ar`;
+    ate = m.index + m[1].length + m[2].length;
+  }
+  if (!ate) return null;
+  const inteira = `${sai}${texto.slice(ate)}`.trim().replace(/[\s.!]*$/, "");
+  const nova = /\?$/.test(inteira) ? inteira : `${inteira}?`;
+  return fold(nova).replace(/\?$/, "") === f.trim().replace(/[\s.!?]*$/, "") ? null : nova;
+}
+
 /** `contas`: os nomes das contas do mês. "aluguel 1300?" fala da conta, não de uma compra. */
 export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] = []): CompraNaDuvida | null {
   // no áudio o preço vem falado: "um tênis de trezentos reais. Dá pra gastar?" (até 22/12 virava gasto)

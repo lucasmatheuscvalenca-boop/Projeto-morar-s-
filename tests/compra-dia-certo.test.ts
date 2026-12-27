@@ -82,11 +82,14 @@ describe("o gasto do dia responde pelo que resta hoje", () => {
     // (1.722 - 100 - 40) / 19
     assert.match(r, /ficam em R\$ 83,26\./);
   });
-  test("não cabe no mês, no vermelho e sem ganho anotado: como já era", async () => {
+  test("passa do livre: cabe se guardar menos, a mesma resposta do tênis; sem ter de onde tirar, não cabe", async () => {
+    // 1.680 livres e 1.260 para guardar: 1.700 leva 20 do que ela guardaria
     await doSite(42);
-    assert.equal(primeira(await diz("posso gastar 1700 num jantar?")), "*Não cabe no livre do mês.*");
+    assert.equal(primeira(await diz("posso gastar 1700 num jantar?")), "*Cabe, se você guardar menos.*");
+    // o livre já foi (1.722 - 1.942 = -220), e ainda há 1.040 dos 1.260
     await doSite(42, 1900);
-    assert.equal(primeira(await diz("dá pra jantar fora por 120?")), "*Não cabe no livre do mês.*");
+    assert.equal(primeira(await diz("dá pra jantar fora por 120?")), "*Cabe, se você guardar menos.*");
+    assert.equal(primeira(await diz("posso gastar 1100 num jantar?")), "*Não cabe no livre do mês.*");
     await doSite(42, 0, "2026-12-12", 0);
     assert.match(await diz("dá pra jantar fora por 120?"), /^Ainda não consigo dizer se .* mande quanto você ganha/);
   });
@@ -94,7 +97,7 @@ describe("o gasto do dia responde pelo que resta hoje", () => {
     // 1.722 - 1.500 - 42 = 180
     await doSite(42, 1500, "2026-12-31");
     assert.equal(primeira(await diz("dá pra jantar fora por 120?", "2026-12-31")), "*Dá. Ainda sobram R$ 60,00 para hoje.*");
-    assert.equal(primeira(await diz("dá pra jantar fora por 200?", "2026-12-31")), "*Não cabe no livre do mês.*");
+    assert.equal(primeira(await diz("dá pra jantar fora por 200?", "2026-12-31")), "*Cabe, se você guardar menos.*");
     await doSite(42, 1500, "2026-12-30");
     const r = await diz("dá pra jantar fora por 120?", "2026-12-30");
     // (1.722 - 1.500) / 2 = 111, menos 42

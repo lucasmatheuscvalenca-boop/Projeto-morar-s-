@@ -399,8 +399,8 @@ export async function comPergunta(r: RunResult, o: { source: "app" | "whatsapp";
     }
     const botoes = q.botoes?.length ? { botoes: q.botoes } : {};
     const ult = d.conversa[d.conversa.length - 1];
-    // resposta curta: a pergunta vai na mesma mensagem; a do arquivo (longa) e a que vira imagem ficam na delas
-    const junta = !o.arquivo && !r.botoes?.length && !r.recibos?.length && !r.resumo && !r.gastar && !r.semana && !r.semValores && !r.retrato && !r.explica && !r.consultor && !r.coordenador && !r.cobranca && !r.video && !r.videoLista &&
+    // resposta curta: a pergunta vai na mesma mensagem; a do arquivo (longa), a de dois pedidos e a que vira imagem ficam na delas
+    const junta = !o.arquivo && !r.partes && !r.botoes?.length && !r.recibos?.length && !r.resumo && !r.gastar && !r.semana && !r.semValores && !r.retrato && !r.explica && !r.consultor && !r.coordenador && !r.cobranca && !r.video && !r.videoLista &&
       ult?.de === "banqueiro" && ult.texto === r.reply.slice(0, 3000) && r.reply.length + q.texto.length < 950;
     if (junta) {
       ult.texto = [r.reply, q.texto].filter(Boolean).join("\n\n");

@@ -352,13 +352,22 @@ export async function donoDaAssinatura(sub: string): Promise<{ uid: string; nome
   return { uid: c.uid, nome: u?.nome ?? "", pagina: c.id, pix: Boolean(c.pix), vale: Boolean(u?.ativo && u.acesso?.assinatura?.id === sub) };
 }
 
-/** A assinatura acabou no Asaas (cancelada lá ou aqui): o acesso segue até o fim do período pago e não renova mais. */
-export async function assinaturaEncerrada(sub: string): Promise<string | null> {
+/**
+ * A assinatura acabou no Asaas (cancelada lá ou aqui): o acesso segue até o fim do período pago e não renova mais.
+ * `porFora`: quem contou foi o aviso do Asaas (cancelada por lá, ou parada porque a cobrança não passou).
+ */
+export async function assinaturaEncerrada(sub: string, porFora?: "cancelada" | "parada"): Promise<string | null> {
   return mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.acesso?.assinatura?.id === sub);
     if (!u?.acesso) return null;
     const { assinatura: _, ...resto } = u.acesso;
-    u.acesso = resto;
+    u.acesso = { ...resto, ...(porFora === "parada" ? {} : { cancelou: true as const }) };
+    // o "não consegui confirmar o cancelamento" que esperava uma pessoa: resolvido (quem não ouviu na hora vê no Suporte)
+    for (const p of d.suporte ?? []) if (p.assinatura === sub && p.estado !== "fechado") {
+      p.msgs.push({ de: "sistema", texto: "A sua assinatura foi cancelada, e nada mais é cobrado.", at: new Date().toISOString() });
+      p.estado = "fechado";
+      if (porFora) p.novoParaPessoa = true;
+    }
     return u.nome;
   });
 }

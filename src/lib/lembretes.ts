@@ -302,7 +302,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "conta",
         payload: {
           title: `${urgente.nome} ${quando}`,
-          body: `${money(urgente.valor)}${urgente.previsto ? ", já separado do livre. Gastou?" : ". Já pagou?"} Toque em "Paguei" aqui ou mande "paguei ${urgente.nome.toLowerCase()}".`,
+          body: `${money(urgente.valor)}${urgente.previsto ? `, ${urgente.noCartao ? "no cartão" : "já separado do livre"}. Gastou?` : ". Já pagou?"} Toque em "Paguei" aqui ou mande "paguei ${urgente.nome.toLowerCase()}".`,
           url: "/agenda",
           tag: "lembrete",
           acoes: [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }],
@@ -449,6 +449,9 @@ export async function rodarLembretes(opts: { hoje?: string; hora?: number; simul
     const onde = l.convite ? l.payload.body.lastIndexOf(l.convite) : l.payload.body.length;
     if (mais.texto) l.payload = { ...l.payload, body: `${l.payload.body.slice(0, onde)} ${mais.texto}${l.payload.body.slice(onde)}` };
     l.chaves = [...(l.chaves ?? []), ...mais.chaves];
+    // o acesso acabando: o toque abre os planos, como na notificação de quem não está nos 4 (o boleto de hoje, se o texto
+    // manda tocar para copiar, continua na frente)
+    if (opts.acesso && mais.chaves.includes(opts.acesso.chave) && !l.payload.url?.startsWith("/boleto/")) l.payload = { ...l.payload, url: "/assinar" };
   }
   if (opts.simular) return { ...base, enviado: `${l.payload.title} — ${l.payload.body}`, motivo: "simulação (nada enviado)" };
   // sem aparelho com notificação não há o que mandar: sai antes de gravar

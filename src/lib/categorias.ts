@@ -29,7 +29,7 @@ const REGRAS: [Categoria, RegExp][] = [
   ["Mercado", /\b(leite|ovos|arroz|feijao|frango|queijo|frutas?|verduras?|legumes?|macarrao|papel higienico|detergente|produtos? de limpeza|mercado|mercados|mercadu|mercdo|mecado|supermecado|mercadinho|mercearia|supermercado|feira|hortifruti|sacolao|acougue|atacadao|assai|carrefour|atacarejo|compras do mes)\b/],
   ["Compras", /\b(roupas?|tenis|sapatos?|camisas?|calca|loja|shopping|presentes?|eletronicos?|computador|notebook|fone|perfume|maquiagem)\b/],
   ["Transporte", /\b(uber|99|99 ?pop|taxi|corrida|onibus|metro|brt|vem|gasolina|gazolina|gasosa|combustivel|etanol|alcool|posto|abasteci|abastecer|flanelinha|borracharia|borracheiro|bilhete unico|(?:conserto|revisao|troca de oleo|pneus?) d[oa] (?:carro|moto)|estacionamento|pedagio|oficina|mecanico|ipva|seguro do carro|moto|lavagem|lava ?jato)\b/],
-  ["Cuidados pessoais", /\b(cabelo|cabeleireir[oa]|barbearia|barbeiro|barba|salao|manicure|unhas?|estetica|depilacao|sobrancelha|skin ?care|cosmeticos?)\b/],
+  ["Cuidados pessoais", /\b(corte de cabelo|cabelo|cabeleireir[oa]|barbearia|barbeiro|barba|salao|manicure|unhas?|estetica|depilacao|sobrancelha|skin ?care|cosmeticos?)\b/],
   ["Viagem", /\b(passage(?:m|ns)|hotel|hospedagem|airbnb|viagem|aeroporto|pousada)\b/],
   ["Casa", /\b(aluguel|imobiliaria|condominio|luz|energia|celpe|agua|compesa|gas|iptu|casa|moveis|movel|reforma|faxina|diarista|lavanderia|geladeira|fogao|microondas|maquina de lavar|eletrodomesticos?|colchao|cama|sofa)\b/],
   ["Contas e assinaturas", /\b(telefone|celular|internet|netflix|spotify|assinatura|streaming|icloud|google one|prime video|disney|hbo|max|youtube premium|deezer|plano)\b/],
@@ -42,6 +42,10 @@ export function categorizar(texto: string): Categoria {
   for (const [cat, re] of REGRAS) if (re.test(f)) return cat;
   return "Outros";
 }
+
+/** O nome inteiro é uma palavra (ou expressão) destas regras: "uber" e "agua de coco", mas não "pd um tenis". */
+const INTEIRAS = REGRAS.map(([, re]) => new RegExp(`^${re.source}$`));
+export const nomeConhecido = (nome: string): boolean => INTEIRAS.some((re) => re.test(fold(nome).trim())) || MARCAS.test(fold(nome).trim());
 
 export function isCategoria(s: string): s is Categoria {
   return (CATEGORIAS as readonly string[]).includes(s);

@@ -99,22 +99,22 @@ export async function rodarRetro(opts: { hoje?: string; hora?: number; simular?:
   if (!r) return "menos de 2 meses anotados";
   if (opts.simular) return "simulação (nada enviado)";
   // marca antes de mandar (duas rodadas ao mesmo tempo não mandam duas vezes) e solta a marca se não foi
-  const pegar = (k: string) =>
+  // (nos 4 por dia, a vez do lembrete é tomada junto: a outra rodada não pode mandar o do meio-dia enquanto esta manda o ano)
+  const vez = quatroPorDia(doc) ? [`lembrete:${hoje}:${janela}`] : [];
+  const pegar = (k: string, ...junto: string[]) =>
     mutate((d) => {
-      if (d.sent.includes(k)) return false;
-      d.sent = comEnviado(d.sent, k);
+      if ([k, ...junto].some((x) => d.sent.includes(x))) return false;
+      d.sent = comEnviado(d.sent, k, ...junto);
       return true;
     });
-  const soltar = (k: string) =>
+  const soltar = (...ks: string[]) =>
     mutate((d) => {
-      d.sent = d.sent.filter((x) => x !== k);
+      d.sent = d.sent.filter((x) => !ks.includes(x));
     });
   const foi: string[] = [];
-  if (daPush && (await pegar(kPush))) {
-    if ((await pushAll({ title: `Seu ${ano} no Meu Banqueiro`, body: `${tituloRetro(r)}. Toque para ver o seu ano.`, url: "/retro", tag: "retro" }).catch(() => 0)) > 0) {
-      foi.push("notificação");
-      if (quatroPorDia(doc)) await pegar(`lembrete:${hoje}:${janela}`);
-    } else await soltar(kPush);
+  if (daPush && (await pegar(kPush, ...vez))) {
+    if ((await pushAll({ title: `Seu ${ano} no Meu Banqueiro`, body: `${tituloRetro(r)}. Toque para ver o seu ano.`, url: "/retro", tag: "retro" }).catch(() => 0)) > 0) foi.push("notificação");
+    else await soltar(kPush, ...vez);
   }
   if (!doc.sent.includes(kZap) && Boolean(doc.whatsapp?.waId) && janelaAberta(doc) && (await pegar(kZap))) {
     if (await avisoNoZap(`Seu ${ano}`, [], { imagem: () => retroPng(r), semImagem: textoRetro(r) })) foi.push("WhatsApp");
