@@ -32,7 +32,7 @@ export type PedidoJeito =
   | { tipo: "avisos"; modo: Avisos }
   | { tipo: "tema"; tema: Tema }
   | { tipo: "respostas"; curto: boolean }
-  | { tipo: "ver"; /** pediu algo que o app não muda por aqui */ sobre?: "cor" | "valores" }
+  | { tipo: "ver"; /** pediu algo que o app não muda por aqui */ sobre?: "cor" | "valores" | "avisos" }
   | { tipo: "voltar" };
 
 export const NOME_DO_BLOCO: Record<Bloco, string> = {
@@ -65,6 +65,18 @@ const focoDe = (dito: string): Foco | null => {
   return null;
 };
 
+const AVISO = String.raw`(?:(?:avisos?|notificac(?:ao|oes))(?: do (?:app|banqueiro|meu banqueiro))?)`;
+const TODO_DIA = String.raw`(?: (?:por dia|no dia|ao dia|todo dia|todos os dias))?`;
+/** Só a pergunta inteira: "que horas você me avisa do dentista?" é da agenda, e "me avisa menos" é pedido. */
+const PERGUNTA_DOS_AVISOS = new RegExp(`^(?:e )?(?:${[
+  String.raw`(?:como (?:e que )?(?:funcionam?|sao|ficam?|vao ser)|(?:me )?explica(?: como funcionam?)?) (?:(?:o|a|os|as|esses?|essas?|seus?|suas?|meus?|minhas?) )*(?:${AVISO}|lembretes?(?: do (?:app|dia))?)`,
+  String.raw`quant[ao]s ${AVISO}${TODO_DIA} (?:(?:que )?(?:eu|voce|vc|o app|o banqueiro) )?(?:vou |vai |pode )?(?:me )?(?:receb\w+|mand\w+|cheg\w+|sao|tem)(?: (?:pra|para) mim)?`,
+  // "quantas vezes eu recebo?" é do dinheiro: aqui, só com "avisa" ou "notifica"
+  String.raw`quantas vezes${TODO_DIA} (?:que )?(?:(?:voce|vc|o app|o banqueiro) )?(?:vai )?me (?:avisa|avisar|notifica|notificar)`,
+  String.raw`quant[ao]s ${AVISO}`,
+  String.raw`(?:(?:a|em|de) )?(?:que horas?|qual (?:e )?(?:a hora|o horario)|(?:em )?quais (?:sao )?(?:as |os )?(?:horas|horarios)|em que horarios?|quando)(?: que)? (?:(?:(?:voce|vc|o app|o banqueiro) )?(?:vai )?me (?:avisa|avisar|notifica|notificar|manda (?:os |as )?${AVISO})(?: d[ao]s contas)?|(?:eu )?(?:recebo|vou receber) (?:os |as )?${AVISO}|(?:chegam?|vem|saem) (?:os |as )?${AVISO}|(?:os |as )?${AVISO} (?:chegam?|vem|saem)|d[aeo]s? ${AVISO})`,
+].join("|")})${TODO_DIA}$`);
+
 /** O pedido de mudar o app, em frases claras. Null: é outra coisa (ou quem lê melhor decide). */
 export function lerMeuJeito(texto: string): PedidoJeito | null {
   const f = fold(semInternetes(texto ?? "")).replace(/[*_"“”]+/g, "").replace(/[?!.]+$/g, "").replace(/\s+/g, " ").trim()
@@ -91,6 +103,8 @@ export function lerMeuJeito(texto: string): PedidoJeito | null {
   if (some) { const b = blocoDe(some[1]); return b ? { tipo: "esconder", bloco: b } : null; }
   const volta = f.match(/^(?:mostra|mostre|volta a mostrar|mostrar|quero ver|traz de volta|volta com|pode mostrar) (.{2,45}?) (?:de novo|de volta|outra vez|novamente)(?: (?:no app|na tela))?$/) ?? f.match(/^(?:volta a mostrar|traz de volta|volta com) (.{2,45}?)(?: (?:no app|na tela))?$/);
   if (volta) { if (/^(?:tudo|todos|todas)$/.test(volta[1])) return { tipo: "mostrar", bloco: null }; const b = blocoDe(volta[1]); return b ? { tipo: "mostrar", bloco: b } : null; }
+  // a pergunta sobre os avisos: "como funcionam os avisos?", "quantos avisos eu recebo?", "que horas você me avisa?"
+  if (PERGUNTA_DOS_AVISOS.test(f)) return { tipo: "ver", sobre: "avisos" };
   // quantos avisos
   if (/^(?:(?:para|pare|parar|chega) de (?:ficar )?(?:me )?(?:avisar|notificar|mandar (?:tant[ao]s? )?(?:avisos?|notificac\w+|lembretes?))(?: (?:mais|nada|tudo))?|(?:desliga|desligue|desligar|tira|tire|tirar|nao quero(?: mais)?(?: receber)?) (?:os |as |todos os |todas as |mais )?(?:avisos|notificacoes|lembretes)(?: do app| do dia)?|nao (?:me )?(?:avisa|avise|notifica|notifique|manda aviso)(?: mais)?(?: nada)?)$/.test(f)) return { tipo: "avisos", modo: "off" };
   if (/^(?:(?:me )?(?:avisa|avise|notifica|lembra|lembre|manda|mande|cobra|cobre)(?: me)? (?:bem )?menos(?: (?:avisos?|notificac\w+|lembretes?|vezes))?(?: por dia)?|(?:quero |queria |pode mandar |manda )?(?:menos|poucos|poucas) (?:avisos|notificacoes|lembretes)(?: por dia)?|(?:diminui|diminua|diminuir|reduz|reduza) (?:os |as )?(?:avisos|notificacoes|lembretes)|(?:ta|esta|e|sao|voce manda|tem|recebo) (?:muito|muitos|muitas|demais|tanto|tantos) (?:aviso|avisos|notificacao|notificacoes|lembrete|lembretes)|(?:(?:voce|vc) )?(?:me )?(?:avisa|manda|lembra) (?:demais|muito|toda hora)|(?:(?:voce|vc) )?(?:ta|esta) (?:me )?(?:mandando|avisando|lembrando)(?: me)? (?:muito|muitos|muitas|demais|toda hora|tanto|tantos|tantas)(?: (?:avisos?|notificac\w+|lembretes?|mensagens|coisas?))?|(?:so )?(?:me )?(?:avisa|avise) so (?:de manha(?:,? (?:e )?a? ?tarde)? (?:e )?(?:a|de) noite|3 vezes(?: por dia| ao dia)?|tres vezes(?: por dia| ao dia)?))$/.test(f)) return { tipo: "avisos", modo: "3x" };
@@ -126,8 +140,9 @@ export function pedidoDoCerebro(oQue: string): PedidoJeito | null {
 /** Quantos avisos a pessoa tem sem ter pedido nada: 4 por dia para quem começou de 26/12 em diante; antes, de 2 em 2 horas. */
 export const avisosDeFabrica = (s: { comecoEm?: string | null } | undefined): Avisos => ((s?.comecoEm ?? "") >= "2026-12-26" ? "3x" : "2h");
 
-export interface EstadoDoJeito { jeito?: Jeito; modo: Avisos; tema: Tema; /** os avisos com que ela começou (sem dizer, os de 2 em 2 horas) */ fabrica?: Avisos }
-export const estadoDoJeito = (d: { jeito?: Jeito; lembretes: { modo: Avisos }; theme?: string | null; settings?: { comecoEm?: string | null } }): EstadoDoJeito => ({ jeito: d.jeito, modo: d.lembretes.modo, tema: themeById(d.theme).id, ...(avisosDeFabrica(d.settings) !== "2h" ? { fabrica: avisosDeFabrica(d.settings) } : {}) });
+export interface EstadoDoJeito { jeito?: Jeito; modo: Avisos; tema: Tema; /** os avisos com que ela começou (sem dizer, os de 2 em 2 horas) */ fabrica?: Avisos; /** o resumo da manhã em outra hora, ou pausado (sem dizer, às 8h) */ resumo?: { h: number; m: number } | "pausado"; /** nenhum aparelho com a notificação ligada */ semAparelho?: true }
+export const estadoDoJeito = (d: { jeito?: Jeito; lembretes: { modo: Avisos; abertura?: { h: number; m: number } | null; semResumo?: boolean }; push?: unknown[]; theme?: string | null; settings?: { comecoEm?: string | null } }): EstadoDoJeito => ({ jeito: d.jeito, modo: d.lembretes.modo, tema: themeById(d.theme).id, ...(avisosDeFabrica(d.settings) !== "2h" ? { fabrica: avisosDeFabrica(d.settings) } : {}),
+  ...(d.lembretes.semResumo ? { resumo: "pausado" as const } : d.lembretes.abertura ? { resumo: { ...d.lembretes.abertura } } : {}), ...(d.push && !d.push.length ? { semAparelho: true as const } : {}) });
 /** Tem alguma coisa mudada por ela? (a oferta que já foi feita não conta) */
 export const temJeito = (j: Jeito | undefined): boolean => Boolean(j && (j.foco || j.primeiro || j.esconde?.length || j.curto || j.antes?.modo || j.antes?.tema));
 
@@ -135,6 +150,28 @@ const VOLTA = "Para desfazer, mande *volta como era*.";
 const AVISOS_DITO: Record<Avisos, string> = {
   "2h": "de 2 em 2 horas, só enquanto você não anota nada no dia", "3x": "4 por dia: o resumo da manhã, ao meio-dia, às 18h e às 22h", off: "só quando uma conta vence ou algo sai do previsto",
 };
+
+/** "Como funcionam os avisos?": quantos e a que horas, para esta pessoa, e como mudar. */
+export function textoDosAvisos(e: EstadoDoJeito): string {
+  const desligado = e.semAparelho ? "\n\nA notificação ainda não está ligada em nenhum aparelho, então eles não estão chegando. Ligue em *Ajustes → Notificações*." : "";
+  // pediu às 5h: a primeira rodada do dia é a das 6h
+  const r = !e.resumo ? { h: 8, m: 0 } : e.resumo !== "pausado" && e.resumo.h < 6 ? { h: 6, m: 0 } : e.resumo;
+  const manha = r === "pausado" ? null : `${r.h}h${r.m ? String(r.m).padStart(2, "0") : ""}`;
+  const pedidos = "O que você pede (*me lembra de ligar pro João às 15h*) chega à parte, na hora marcada.";
+  if (e.modo === "off") return `Os lembretes estão *desligados*. Só aviso quando uma conta vence (às 8h), quando algo sai do previsto e na sexta à noite, com o fechamento da semana. ${pedidos}\nPara ligar: *me avisa menos* (até 4 por dia) ou *liga os avisos* (de 2 em 2 horas).${desligado}`;
+  if (e.modo === "3x")
+    return `Você recebe até *4 avisos por dia*:
+• *${manha ?? "8h"}*: ${manha ? "quanto dá para gastar hoje e as contas que vencem" : "as contas que vencem, quando tem alguma (o resumo da manhã está pausado)"}
+• *12h e 18h*: um lembrete para anotar, se você anotou pouco no dia, ou uma pergunta minha
+• *22h*: como fechou o dia (na sexta, a semana também)
+${pedidos}
+Para mudar: *me avisa mais*, *desliga os avisos* ou *manda o resumo às 7h30*.${desligado}`;
+  return `Eu aviso *de 2 em 2 horas, das 6h às 22h*, só enquanto você não anota nada no dia.
+• Anotou uma vez: ficam ${manha ? `${manha}, ` : ""}12h, 18h e 22h
+• Anotou duas, ou mandou *nada hoje*: ${manha ? `ficam ${manha} (quanto dá para gastar) e 22h (como fechou o dia)` : "fica só 22h (como fechou o dia)"}
+As contas que vencem avisam às 8h, e na sexta à noite vai o fechamento da semana. ${pedidos}
+Para mudar: *me avisa menos* (até 4 por dia) ou *desliga os avisos*.${desligado}`;
+}
 
 /** Aplica o pedido: o estado novo e o que dizer. `nada`: já estava assim (ou é só para ver). */
 export function aplicarJeito(e: EstadoDoJeito, p: PedidoJeito, agora: string): { novo: EstadoDoJeito; texto: string; nada?: true } {
@@ -147,6 +184,7 @@ export function aplicarJeito(e: EstadoDoJeito, p: PedidoJeito, agora: string): {
   switch (p.tipo) {
     case "ver":
       if (p.sobre === "cor") return igual("A cor do app é a mesma para todo mundo. O que dá para trocar é o fundo: *deixa o app escuro* ou *deixa o app claro*.");
+      if (p.sobre === "avisos") return igual(textoDosAvisos(e));
       if (p.sobre === "valores") return igual("Para esconder os valores, toque no olhinho no topo do app. Toque de novo e eles voltam.");
       return igual(textoDoJeito(e));
     case "voltar": {

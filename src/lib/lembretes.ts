@@ -159,6 +159,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   const listaContas = (l: { nome: string; valor: number; data?: string }[]) =>
     l.slice(0, 2).map((a) => `${a.nome}${a.data && l.filter((x) => x.nome === a.nome).length > 1 ? ` de ${a.data.slice(8, 10)}/${a.data.slice(5, 7)}` : ""} (${money(a.valor)})`).join(", ") + (l.length > 2 ? ` e mais ${l.length - 2}` : "");
 
+  // tocou em "Amanhã" ontem: hoje a conta tem um aviso só, o que ela pediu (sai às 8h, em notify.ts)
+  const pedidaHoje = (ref: string) => doc.sent.includes(`adiado:${ref}:${hoje}`);
+
   // Abertura e fechamento do dia
   if (m && (janela === ABERTURA || janela === FECHAMENTO)) {
     const ate = `${String(ultimoDia).padStart(2, "0")}/${String(mo).padStart(2, "0")}`;
@@ -168,13 +171,13 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     const faltaGanho = `Ainda não consigo te dizer quanto você tem para gastar: falta ${opcoes.semFixo ? "o que você recebeu" : opcoes.clt ? "o salário" : "o ganho"} deste mês. Mande ${opcoes.semFixo ? '"recebi 300 de um serviço" quando entrar dinheiro,' : '"salário 3500, cai dia 5"'} ${ondeAnotar}.`;
 
     if (janela === ABERTURA) {
-      const hojeVence = abertas.filter((a) => a.data === hoje && !a.previsto);
+      const hojeVence = abertas.filter((a) => a.data === hoje && !a.previsto && !pedidaHoje(a.ref));
       // a que já passou do dia não é "para pagar hoje": quem acabou de chegar costuma já ter pago
-      const passou = abertas.filter((a) => a.data < hoje && !a.previsto);
+      const passou = abertas.filter((a) => a.data < hoje && !a.previsto && !pedidaHoje(a.ref));
       const emAberto = passou.length
         ? ` Ainda em aberto: ${listaContas(passou)}. Já pagou? Mande "paguei ${passou[0].nome.toLowerCase()}".`
         : "";
-      const hojePrevisto = abertas.filter((a) => a.data === hoje && a.previsto);
+      const hojePrevisto = abertas.filter((a) => a.data === hoje && a.previsto && !pedidaHoje(a.ref));
       const daManha = opcoes.quatro ? contasDaManha(c, m, opcoes.ds, doc.sent, hoje) : null;
       const vence = daManha
         ? daManha.texto && ` ${daManha.texto}`
@@ -287,8 +290,9 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   if (m && usados("conta") < 2) {
     // a pessoa tocou em "Amanhã" no aviso desta conta: hoje ela não aparece mais
     const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > hoje);
-    // nos 4 por dia, a que já foi dita hoje não volta (a que entrou depois das 8h, sim)
-    const jaDita = (ref: string) => Boolean(opcoes.quatro) && doc.sent.includes(`lembconta:${hoje}:${ref}`);
+    // nos 4 por dia, a que já foi dita hoje não volta (a que entrou depois das 8h, sim); a que ela pediu para lembrar
+    // hoje também não, em nenhum modo (nem sai antes das 8h, que é a hora dela)
+    const jaDita = (ref: string) => (doc.sent.includes(`lembconta:${hoje}:${ref}`) && (Boolean(opcoes.quatro) || pedidaHoje(ref))) || (janela < ABERTURA && pedidaHoje(ref));
     const urgente = contaDaVez(abertas.filter((a) => !adiada(a.ref) && !jaDita(a.ref)), hoje, usados("conta"));
     if (urgente) {
       const quando = urgente.previsto

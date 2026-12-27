@@ -73,9 +73,8 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const doc = await readDoc();
   const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
   const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));
-  // nos 4 por dia, a que ela pediu para lembrar hoje tem só o aviso dela
-  const quatro = quatroPorDia(doc);
-  const comDia = quatro ? abertas.filter((a) => !lembrarDeNovo.includes(a)) : abertas;
+  // a que ela pediu para lembrar hoje tem só o aviso dela (antes saíam dois: "Lembrete" e "Conta vencida")
+  const comDia = abertas.filter((a) => !lembrarDeNovo.includes(a));
   const hoje = comDia.filter((a) => a.data === today && !adiada(a.ref));
   const amanha = comDia.filter((a) => a.data === addDays(today, 1) && !doc.sent.includes(`lembconta:${today}:${a.ref}`));
   const em3 = comDia.filter((a) => a.data === addDays(today, 3));
@@ -99,7 +98,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
         zap: money(a.valor),
       });
   for (const a of lembrarDeNovo)
-    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, ...(quatro ? { keys: [`lembrar-de-novo:${today}:${a.id}`, `lembconta:${today}:${a.ref}`] } : {}), pedida: true, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
+    out.push({ key: `lembrar-de-novo:${today}:${a.id}`, keys: [`lembrar-de-novo:${today}:${a.id}`, `lembconta:${today}:${a.ref}`], pedida: true, payload: { title: `Lembrete: ${a.nome}`, body: `${money(a.valor)}. Você pediu para eu lembrar hoje.`, url: "/agenda", tag: `conta-${a.id}`, acoes: botoes, ref: a.ref }, zap: money(a.valor) });
   if (amanha.length)
     out.push({
       key: `vence-amanha:${today}`,

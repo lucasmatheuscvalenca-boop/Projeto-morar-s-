@@ -3,6 +3,7 @@
 // Função pura (sem servidor), testada em tests/conversa-livre.test.ts.
 import { separacaoEmLinha } from "./separar";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
+import { amanhaNoQuadro } from "./amanha";
 import { contaDoLimite, datasDaFatura, resumoDoCartao } from "./cartaoResumo";
 import { mesesDoPlano } from "./consultorDados";
 import { addDays, addMonths, diaLocal, hourIn, monthKeyOf, monthName, weekday } from "./dates";
@@ -39,6 +40,8 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
     const separado = r2(cur.restantePrevisto - livre);
     if (separado > 0.004) l.push(`Separado para guardar neste mês: ${money(separado)}${(cur.guardado ?? 0) > 0.004 ? ` (já guardou ${money(cur.guardado ?? 0)})` : " (ainda não guardou)"}, já descontado do livre. ${cur.restantePrevisto > -0.005 ? `Se não guardar nada, pagas todas as contas sobram ${money(Math.max(0, cur.restantePrevisto))}.` : `Mesmo sem guardar nada, faltam ${money(-cur.restantePrevisto)} para pagar todas as contas.`}`);
     if (aperto && aperto.porDia < Math.max(0, livre) / Math.max(1, dias) - 0.004) l.push(`Mas até o próximo dinheiro cair a conta só aguenta ${money(Math.max(0, aperto.porDia))} por dia.`);
+    const vem = amanhaNoQuadro(d, ds, c, hoje);
+    if (vem) l.push(vem);
   }
   const movs = proximosMovimentos(d, ds, c, hoje, 2);
   const entra = movs.filter((m) => m.valor > 0 || m.semValor).slice(0, 6);

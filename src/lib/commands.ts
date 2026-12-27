@@ -72,7 +72,9 @@ import { comecoAtivo } from "./comeco";
 import { comPergunta, entraPorMes, guardarSaldoLido, perguntaDoComeco, respostaDoComeco } from "./comecoConversa";
 import { fecharMes, mesParaFechar } from "./fechar";
 import { mudarCompra, type FaturaMantida } from "./compraNaFatura";
+import { aindaVai, ganhoProtegido } from "./enganos";
 import { entregasTexto, merecoTexto } from "./perguntasCurtas";
+import { amanhaTexto } from "./amanha";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, ondeSegurar, porForma } from "./perguntas";
 import { nomeComDuvida, nuncaLancamento, perguntaDoPassado } from "./perguntaLer";
 import { PERGUNTAS_POR_MES, responderPergunta } from "./perguntaLivre";
@@ -542,7 +544,7 @@ function resumoRevisao(itens: { n: number; grupo: "conta" | "ganho"; texto: stri
   ].filter(Boolean).join("\n\n");
 }
 
-const CONFIRMA = /^(sim|s|sim,? (?:pode|grava|pode gravar|isso)|grava|gravar|grave|pode gravar|pode sim|confirma|confirmar|confirmado|manda|manda ver|ta bom|esta bom|isso mesmo|isso ai|show|joia|fechado|isso|ok|certo|ta certo|esta certo|tudo certo|ta tudo certo|esta tudo certo|pode|pode ser|confirmo|perfeito|correto|beleza|blz|tudo fixo|e tudo fixo|sao fixos|todos)[\s!.]*$/;
+const CONFIRMA = /^(sim|s|sim,? (?:pode|grava|pode gravar|isso)|(?:pode )?(?:grav|salv|registr)(?:a|ar|e)(?: (?:a[ih]|tudo|isso|tudo isso|tudo ai))?|(?:anota|lanca|bota|manda) (?:ai|tudo|isso)|pode gravar|pode sim|confirma|confirmar|confirmado|manda|manda ver|ta bom|esta bom|isso mesmo|isso ai|show|joia|fechado|isso|ok|certo|ta certo|esta certo|tudo certo|ta tudo certo|esta tudo certo|pode|pode ser|confirmo|perfeito|correto|beleza|blz|tudo fixo|e tudo fixo|sao fixos|todos)[\s!.]*$/;
 /** O botão "Cancelar" da lista (ou escrito): não grava nada. "cancela" sozinho é o desfazer. */
 const CANCELA_LISTA = /^(cancela|cancelar|cancele|nao|n|nao,? (?:cancela|deixa|obrigad[oa])|deixa|deixa pra la|deixa para la|deixa quieto|para|nenhum|cancelar lista|cancela a lista|nao grava|nao grave|nao precisa gravar|esquece a lista|esquece)[\s!.]*$/;
 /** "o 2 é 45,90", "2 = 45", "corrige o 2 para 45": acerta o valor de uma linha da lista que espera o sim. */
@@ -569,7 +571,8 @@ function tiraDaLista(texto: string, itens: Intent[]): { tirar: number[]; linha?:
   const m = /^(.*?)(?:,| e) (?:o |a )?(\d{1,2}|[a-z][a-z ]{1,30}?) (eh|foi|era|deu|custou|e|=|:) (?:r\$ ?)?(\d[\d.,]*)(?: reais| contos?)?$/.exec(f);
   const v = m && TIRA.test(m[1]) ? parseValor(m[4]) : null;
   let so = f, linha: number | undefined, valor: number | undefined;
-  if (m && v && v > 0 && (m[3] !== "e" || v > itens.length || /[.,]/.test(m[4]))) {
+  // com o "e" sem acento, "tira o 1, 2 e 7" são três linhas (mesmo que a 7 não exista), e não o 2 valendo R$ 7
+  if (m && v && v > 0 && (m[3] !== "e" || v > Math.max(20, itens.length + 10) || /[.,]/.test(m[4]))) {
     const quais = /^\d/.test(m[2]) ? [Number(m[2])].filter((n) => n >= 1 && n <= itens.length) : linhasComNome(itens, m[2]);
     if (quais.length !== 1) return { tirar: [], sobra: true };
     so = m[1]; linha = quais[0]; valor = v;
@@ -588,6 +591,18 @@ function tiraDaLista(texto: string, itens: Intent[]): { tirar: number[]; linha?:
   } else resto = resto.replace(/\b\d{1,2}\b/g, (x) => (numeros.includes(Number(x)) ? " " : x));
   const tirar = [...new Set([...numeros, ...nomes])].filter((n) => n !== linha).sort((a, b) => a - b);
   return { tirar, ...(linha ? { linha, valor } : {}), sobra: /[a-z0-9]/.test(resto) };
+}
+
+/**
+ * "sim, menos o uber", "pode gravar tudo, só o uber não": as linhas que não entram. Null: ela não tirou nenhuma. Lista
+ * vazia: tirou alguma coisa, e não dá para saber qual.
+ */
+function simMenos(f: string, itens: Intent[]): { antes: string; tirar: number[] } | null {
+  const m = /(?<!\b(?:mais ou|pelo|ao|nada a) )\b(?:menos|tirando|exceto|mas (?:sem|tira|nao (?:grav\w+|salv\w+|coloc\w+|bot\w+|inclu\w+)))\s+(.+)$/.exec(f) ?? /\b(?:so|mas)\s+(.+?)\s+nao[\s.!]*$/.exec(f);
+  if (!m) return null;
+  const quais = m[1].replace(/\b(?:(?:pode )?(?:grav|salv)(?:a|ar|e)(?: (?:o resto|tudo|ai))?|o resto(?: pode)?|obrigad[oa]|valeu|vlw)\b/g, " ");
+  const t = tiraDaLista(`tira ${quais}`, itens);
+  return { antes: f.slice(0, m.index).replace(/[\s,.;!]+$/, ""), tirar: t && !t.sobra && !t.linha ? t.tirar : [] };
 }
 
 /** Um gasto do extrato no formato do Mês (pago, com o dia e a categoria que o Claude deu, se for diferente da do nome). */
@@ -750,7 +765,7 @@ function vaiPara(d: Doc, m: MonthView, ganho: string): string {
 /** "Ligar pro João" → "ligar pro João" (sigla fica: "IPVA"). */
 const minuscula = (s: string) => (/^.[A-ZÀ-Ý]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
-const MUDA = new Set(["jeito", "separar", "fontes", "retorno", "desconhecido", "remarcar", "contaStatus", "valorDaConta", "faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "metaGuardar", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
+const MUDA = new Set(["deQuemGanho", "jeito", "separar", "fontes", "retorno", "desconhecido", "remarcar", "contaStatus", "valorDaConta", "faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "metaGuardar", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -1296,6 +1311,7 @@ function execute(it: Intent, d: Doc, c: Computed, cur: MonthView, source: string
       }
       if (it.tipo === "categorias" && it.de && it.ate) return periodoTexto(c, it.de, it.ate, today, it.filtro, d);
       if (it.tipo === "categorias") return entregasTexto(cur, it.filtro, today, d.categoriasProprias) ?? categoriasTexto(cur, d.limites ?? {}, it.filtro, d);
+      if (it.tipo === "hoje" && it.vem) return amanhaTexto(it.vem, d, datasetOf(d), c, today);
       if (it.tipo === "hoje" && it.mereco) return merecoTexto(cur, today, apertoDoMes(c, cur, d, today));
       if (it.tipo === "hoje") return hojeTexto(cur, today, apertoDoMes(c, cur, d, today)) + (it.semPreco ? "\n\nQuanto custa? Mande com o preço e eu digo se cabe: *posso gastar 60?*" : "");
       if (it.tipo === "guardado") return guardadoTexto(d, c, cur);
@@ -2430,6 +2446,15 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const passou = Boolean(dados.dia && base === monthKeyOf(today) && dados.dia < parseISO(today).d);
       return { line: texto, undo, month: base, cadastro: { grupo: "conta", texto, mensal: it.valor, nome: dados.conta, passou } };
     }
+    case "deQuemGanho": {
+      const v = emReais(it.valor), salario = /^salario\b/.test(fold(it.nome));
+      d.esperando = { nome: "Ganho", entrada: true, em: new Date().toISOString(), frase: `recebo ${v} {nome} todo ${it.dia ? `dia ${it.dia}` : "mês"}` };
+      return {
+        line: `${salario ? "Seu salário" : `*${it.nome}*`} aqui é *${money(it.era)}*, e não mexi ${salario ? "nele" : "nisso"}. De quem, ou do quê, são esses *${money(it.valor)}* todo mês? Se foi ${salario ? "o salário" : "esse"} que mudou, toque embaixo.`,
+        undo: [],
+        botoes: [{ titulo: salario ? "O salário mudou" : "Foi esse que mudou", texto: salario ? `meu salário é ${it.dias ?? `${v}${it.dia ? ` dia ${it.dia}` : ""}`}` : `recebo ${v} de ${it.nome.toLowerCase()} todo ${it.dia ? `dia ${it.dia}` : "mês"}` }],
+      };
+    }
     case "ganhoFixo": {
       // "vou receber 100 do João", que deve 100: é o empréstimo, e contava de novo como ganho
       const deve = it.parcelas === 1 ? abertos(d).find((e) => fold(e.pessoa) === fold(it.descricao).trim() && it.valor <= emAberto(e) + 0.005) : undefined;
@@ -3114,7 +3139,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const doCartao = fold(text).trim().match(/^(?:o |meu |o meu )?cartao (?:d[oae] ([a-z0-9]{2,16}) )?(?:e|eh|ta em|esta em) (?:de )?(?:r\$ ?)?(\d[\d.]*(?:,\d{1,2})?)(?: reais)?[.!]*$/);
     if (doCartao && /\s(?:é|eh|t[aá] em|est[aá] em)\s/i.test(text)) return runTextJunto(`a fatura${doCartao[1] ? ` do ${doCartao[1]}` : ""} é ${doCartao[2]}`, { ...opts, rotulo: opts.rotulo ?? text });
     const solto = numeroQueNaoEDinheiro(text);
-    if (solto) return direto(solto.resposta, undefined, undefined, solto.esconder ? text.replace(/\d/g, "•") : undefined);
+    if (solto && !(solto.esconder && gastosComSenha(text, antes, today))) return direto(solto.resposta, undefined, undefined, solto.esconder ? text.replace(/\d/g, "•") : undefined);
     const dividido = contaDeDividir(text);
     if (dividido) return direto(dividido);
     // "apaga isso", logo depois de anotar: desfaz
@@ -3401,12 +3426,12 @@ const GUARDA_VALOR = /^(?:emprestei|devo|tenho .* guardad|quero (?:juntar|guarda
  * luz" e "botei gasolina" não são guardar: esses verbos só valem falando do dinheiro da meta.
  */
 const JA_FEZ = (() => {
-  const verbo = "(?:paguei|fiz|mandei|joguei)", ja = "(?:ja|hoje|ontem|agora) (?:\\w+ )?", dela = "(?:d[ae] [a-z]+|d?ess[ea]s?|d?est[ea]s?|do mes|primeir[oa])";
+  const verbo = "(?:paguei|fiz|mandei|joguei)", ja = "(?:ja|hoje|ontem|agora) (?:\\w+ )?", dela = "(?:de (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)|d?ess[ea]s?|d?est[ea]s?|do mes|primeir[oa])";
   return new RegExp([
     "\\b(?:guardei|separei|depositei|transferi|apliquei)\\b",
     "\\b(?:botei|coloquei|pus)\\b(?! (?:(?:r\\$ ?)?\\d[\\d.,]* )?(?:reais )?(?:(?:de|em|no|na) )?(?:gasolina|etanol|alcool|combustivel|diesel|credito|gas|tanque|carro|moto|comida)\\b)",
     `\\b[oa] ${dela}\\b[^,;.]{0,20}\\b${ja}${verbo}\\b`,
-    `\\b${ja}${verbo}(?= *(?:$|[,;.!]))`,
+    `(?:^|[,;.]|\\be) *(?:eu )?${ja}${verbo}(?= *(?:$|[,;.!]))`,
     `\\b${verbo} (?:isso|ess[ea]s?|[oa] ${dela}|(?:(?:r\\$ ?)?\\d[\\d.,]* )?(?:reais )?(?:pr[ao]|para [ao]|n[ao]) (?:minha |meu )?(?:poupanca|reserva|caixinha|cofrinho|porquinho|cofre|investimento))\\b`,
   ].join("|"));
 })();
@@ -3610,6 +3635,17 @@ function daListaPendente(text: string, f: string, d: Doc): boolean {
 const NAO_E_SECA = /^(?:cancel|menos|desfa|desist|tira|apag|exclu|remov|err|nao|nem|sim|e |eh |ta |esta |so |mais|outr[oa]|igual|quase|devia|deveria|era|foi|ia |iria|vou|vai|queria|quero|quer|falt|ja |ainda|com |sem |devol|estorn|volt|reemb|som|corrig|muda|troca|depois|amanha|se |que |qual|quanto|cade|cobra|empresta|emprest|gastaria|pagaria|compraria|pensei|acho|talvez|meu |minha |ele |ela |me )/;
 
 /**
+ * "mercado 50 senha 4821": sem a senha, ainda sobram gastos para anotar. Só com coisa conhecida em todos: em "senha
+ * antiga 4821 nova 5932", o que sobra é outra senha, e a mensagem não sai do app.
+ */
+function gastosComSenha(text: string, d: Doc, today: string): boolean {
+  const sobrou = semSenha(text);
+  if (sobrou === text || !/\d/.test(sobrou)) return false;
+  const lidos = parseMessage(sobrou, today);
+  return lidos.length > 0 && lidos.every((i) => i.kind === "emprestimo" || i.kind === "devolucao" || i.kind === "guardar" || (i.kind === "gasto" || i.kind === "pagar") && (categorizarCom(i.descricao, d.regrasCategoria) !== "Outros" || Boolean(bestMatch(i.descricao, d.recurring, (r) => r.conta)) || d.bills.some((b) => fold(b.conta).trim() === fold(i.descricao).trim())));
+}
+
+/**
  * O que o app resolve sem ninguém ler: o toque num botão, a resposta exata ao que ele perguntou, o que não pode sair
  * daqui (senha, chave Pix, boleto) e a anotação seca de uma coisa conhecida ("uber 25"), que sai na hora.
  */
@@ -3621,7 +3657,7 @@ function ficaAqui(text: string, d: Doc, opts: RunOpts, today: string): boolean {
   if (!seco) return true;
   if (d.conversa.slice(-8).some((m) => m.cartoes?.botoes?.some((b) => fold(b.texto).trim().replace(/[\s.!?]+$/, "") === seco))) return true;
   if (/^(?:desfaz(?:er)?|resumo|meu resumo|ajuda|menu|ver tudo(?: que (?:voce|vc) faz)?|cancelar lista)$/.test(seco)) return true;
-  if (numeroQueNaoEDinheiro(text)?.esconder || pedidoDeChavePix(text) || lerBoleto(text, today)) return true;
+  if ((numeroQueNaoEDinheiro(text)?.esconder && !gastosComSenha(text, d, today)) || pedidoDeChavePix(text) || lerBoleto(text, today)) return true;
   if (explicacaoPedida(text) || lerMeuJeito(text) || (VIDEOS_NO_AR && pedidoDeVideo(text))) return true;
   const pre = seco.length <= 60 ? parseMessage(text, today) : [];
   if (seco.length <= 60) {
@@ -3755,14 +3791,6 @@ function nomeDoOutroGanho(incomes: MonthView["incomes"], nome: string, valor: nu
   return `Pagamento do dia ${dia}`;
 }
 
-/** Ela falou do salário, ou disse que mudou: só assim o que já está anotado troca de valor. */
-const FALOU_DO_SALARIO = /\b(?:salari|ordenado|fixo|agora|aument|passei|passou|mudou|novo|promo[cv]|renda|holerite|contracheque|na verdade|errad|corrig)/;
-/** "recebo 400 todo mês", de quem já tem um salário de 2.800 e não falou dele: não é o salário (que virava 400). */
-function naoEOSalario(incomes: MonthView["incomes"], nome: string, valor: number, dia: number | null): number | null {
-  const ja = fold(nome).trim() === "salario" ? incomes.find((i) => fixoDeTodoMes(i) && fold(i.descricao).trim() === "salario") : undefined;
-  return ja && ja.ganho > 0.004 && Math.abs(ja.ganho - valor) > 0.5 && !nomeDoOutroGanho(incomes, nome, valor, dia) ? ja.ganho : null;
-}
-
 /** Há quem leia a mensagem (a chave está ligada e o teto não acabou)? */
 export async function temCerebro(d: Doc, today: string): Promise<boolean> {
   const id = await usuarioAtual(), admin = id === ADMIN;
@@ -3865,13 +3893,16 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const f = fold(text).replace(/\s+/g, " ").trim();
     const valendo = Date.now() - Date.parse(pend.em) < 86400000;
     const sai = valendo ? tiraDaLista(text, pend.intents) : null, tirar = sai?.tirar ?? [];
-    if (valendo && CONFIRMA.test(f)) {
+    // "sim, menos o uber", sem ninguém para ler: entra o resto
+    const menos = valendo ? simMenos(f, pend.intents) : null;
+    const entram = menos?.tirar.length && CONFIRMA.test(menos.antes) ? pend.intents.filter((_, i) => !menos.tirar.includes(i + 1)) : pend.intents;
+    if (valendo && entram.length && (CONFIRMA.test(f) || entram.length < pend.intents.length)) {
       await mutate((d) => {
         d.listaPendente = undefined;
       });
       const desde = new Date().toISOString();
       try {
-        return await responder(text, { ...opts, intents: pend.intents, rotulo: opts.rotulo ?? text });
+        return await responder(text, { ...opts, intents: entram, rotulo: opts.rotulo ?? text });
       } catch (e) {
         // o banco piscou antes de gravar: a lista volta a esperar, e o "sim" pode ser mandado de novo
         await mutate((d) => {
@@ -4003,7 +4034,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const escrita = !opts.anexo && !opts.intents && !extratoColado && !opts.aproximacao;
   // "uns 400", solto: não é gasto anotado, é resposta ou conversa. Quem tem o assunto na cabeça lê; sem ninguém, pergunta
-  const pre = opts.anexo || extratoColado || SO_UM_VALOR_APROXIMADO.test(fold(text)) ? [] : parseMessage(text, today);
+  // ("emprestei 50 pro Bruno, senha 4821": a senha não é o sobrenome dele)
+  const pre = opts.anexo || extratoColado || SO_UM_VALOR_APROXIMADO.test(fold(text)) ? [] : parseMessage(semSenha(text), today);
   // "Quanto foi?" respondido só com o número, e o "caiu?" da iniciativa
   const esperado = escrita && !opts.soCerebro ? respostaDoEsperado(text, doc, today, opts.agora ?? new Date()) : null;
   if (esperado && "reply" in esperado) {
@@ -4238,6 +4270,15 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       if (!opts.anexo && text.length < 1500) intents = semInventar(intents, text, { quadro, conversa: conversaParaConferir(falas) });
       const comAviso = (fala?: string) => [fala, corte?.aviso].filter(Boolean).join("\n\n") || undefined;
       if (opts.veio) { opts.veio.comando = r.comando; opts.veio.fala = comAviso(r.fala); opts.veio.reserva = r.reserva && comAviso(r.reserva); }
+      // "a luz vai dar 200 sexta", "o João vai me devolver 100": ainda não aconteceu, mesmo que tenha vindo como gasto ou ganho
+      const ainda = opts.anexo ? null : aindaVai(intents, text, pre, r.comando, today, cur0.recorrentes.map((x) => x.recurring.conta));
+      if (ainda) { intents = ainda.intents; if (opts.veio) { opts.veio.comando = ainda.comando; opts.veio.fala = undefined; } }
+      // "sim, menos o uber", lido só como "sim": o uber não entra. Sem saber qual é, nada é gravado e a lista continua
+      const lido = opts.veio?.comando ?? "", menos = pend?.intents.length && /(?:^|; )sim$/i.test(lido) && !/(?:^|; )tira o \d/i.test(lido) ? simMenos(fold(text).replace(/\s+/g, " ").trim(), pend.intents) : null;
+      if (menos && opts.veio) {
+        opts.veio.comando = !menos.tirar.length ? undefined : menos.tirar.length < pend!.intents.length ? lido.replace(/sim$/i, `sim, menos ${menos.tirar.map((n) => `o ${n}`).join(" e ")}`) : "cancela";
+        if (!menos.tirar.length) { intents = [{ kind: "desconhecido", texto: paraLer }]; opts.veio.reserva = "Ainda não gravei nada. O que eu tiro da lista? Pode mandar o número, por exemplo: *tira o 2*."; }
+      }
       viaClaude = true;
       await claudeRespondeu();
       faturasLidas = r.faturas ?? [];
@@ -4372,10 +4413,16 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       : proprio.length === quantos && proprio.every((i) => i.kind === "ganhoFixo") ? proprio : [{ kind: "desconhecido", texto: text }];
     // "meu sapato é 38" e "vendi 12 mil, minha comissão é 5%": o número não é o que entrou nem o que saiu
     if (!dasFontes && !esperado && !opts.anexo && intents.length && (((claro.match(/\bdia \d/gi) ?? []).length > 1 && intents.length === 1 && intents[0].kind === "gasto") || (intents.length === 1 && intents[0].kind === "pagar" && intents[0].valor == null && valoresDaFrase(claro).length > 0) || (podeNaoSerDinheiro(claro) && intents.every((i) => ["corrigir", "gasto", "contaFixa", "pagar"].includes(i.kind))) || (/%|\bpor cento\b/.test(claro) && intents.some((i) => i.kind === "contrato" || i.kind === "recebimento")) || (intents.every((i) => i.kind === "ajuda" || i.kind === "consulta") && /\b(?:nao aguento|cansei|odeio)\b/.test(fold(claro))))) intents = [{ kind: "desconhecido", texto: text }];
+    // "emprestei 50 pro Bruno. quanto posso gastar hoje?": duas frases, cada uma lida inteira (parser.ts)
+    const emprestou = !opts.anexo && !aviso && !dasFontes && proprio.length > 1 && proprio[0].kind === "emprestimo" ? proprio.filter((i, n) => !n || SO_PERGUNTA.has(i.kind) || (i.kind === "gasto" && categorizarCom(i.descricao, doc.regrasCategoria) !== "Outros")) : null;
+    if (emprestou) {
+      intents = emprestou;
+      if (emprestou.length < proprio.length && (/\?/.test(claro) || (claro.match(/\d+/g) ?? []).length > 1)) notaDaLista = [notaDaLista, "O resto da mensagem eu não entendi. Me manda separado?"].filter(Boolean).join("\n\n");
+    }
     // e uma pergunta não vira anotação
-    if (aviso || (!dasFontes && !esperado && (ehPergunta(claro) || contaUmaSituacao(claro)) && intents.some((i) => ["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo", "contrato", "emprestimo", "guardar"].includes(i.kind)))) intents = [{ kind: "desconhecido", texto: text }];
+    if (aviso || (!dasFontes && !esperado && !emprestou && (ehPergunta(claro) || contaUmaSituacao(claro)) && intents.some((i) => ["gasto", "contaFixa", "recebimento", "pagar", "ganhoFixo", "contrato", "emprestimo", "guardar"].includes(i.kind)))) intents = [{ kind: "desconhecido", texto: text }];
     // só anota o que está claro: "meu pai deposita 400 pra mim" não é um gasto, "almoço 28 janta 35" são dois
-    if (!dasFontes && !esperado && !contas && !opts.anexo && !opts.aproximacao && !claro.trim().includes("\n")) intents = lerComCerteza(claro, intents, (t) => parseMessage(t, today))
+    if (!dasFontes && !esperado && !contas && !emprestou && !opts.anexo && !opts.aproximacao && !claro.trim().includes("\n")) intents = lerComCerteza(claro, intents, (t) => parseMessage(t, today))
       // "minha renda é assim: 3 mil do salário dia 5 e 800 de aluguel que recebo dia 12": tudo lido, com nome, valor e dia
       ?? (lidas?.completo && !lidas.sobrou ? [{ kind: "fontes" as const, fontes: lidas.fontes.flatMap(fixoEmDias) }] : [{ kind: "desconhecido" as const, texto: text }]);
     // "ce acha q da pra i no cinema": ninguém leu a gíria, e por extenso dá. Só para pergunta: por aqui nada é anotado
@@ -4390,21 +4437,11 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const n = Number(fold(text).match(/\bdia (\d{1,2})\b(?!\s*\/)/)?.[1] ?? 0);
     if (n > Number(today.slice(8, 10)) && n <= 31) intents = [{ kind: "ganhoFixo", descricao: intents[0].de, valor: intents[0].valor, dia: n, parcelas: 1 }];
   }
-  // "me paga 400 todo mês", sem dizer quem: o salário anotado não muda. Sozinho, pergunta de quem é; junto com outra coisa,
-  // fica à parte
-  if (!opts.intents && !opts.anexo && !esperado && !FALOU_DO_SALARIO.test(fold(text))) {
-    const i = intents.length === 1 ? intents[0] : null, f = i?.kind === "fontes" && i.fontes.length === 1 && i.fontes[0].semNome && i.fontes[0].fixo && !i.fontes[0].acabou ? i.fontes[0] : null;
-    const g = i?.kind === "ganhoFixo" && !i.parcelas ? { nome: i.descricao, valor: i.valor, dia: i.dia ?? null } : f?.de != null ? { nome: f.nome, valor: f.de, dia: f.dias[0] ?? null } : null;
-    const era = g && naoEOSalario(cur0.incomes, g.nome, g.valor, g.dia);
-    if (g && era != null) {
-      const v = emReais(g.valor), reply = `Seu salário aqui é *${money(era)}*, e não mexi nele. De quem, ou do quê, são esses *${money(g.valor)}* todo mês? Se foi o salário que mudou, toque embaixo.`;
-      const botoes = [{ titulo: "O salário mudou", texto: `meu salário é ${v}${g.dia ? ` dia ${g.dia}` : ""}` }];
-      await mutate((d) => { d.esperando = { nome: "Ganho", entrada: true, em: new Date().toISOString(), frase: `recebo ${v} {nome} todo ${g.dia ? `dia ${g.dia}` : "mês"}` }; });
-      await registrar(reply, undefined, { botoes });
-      return { reply, changed: false, headline: "", intents: [], claude: viaClaude, botoes };
-    }
-    if (!i) intents = intents.map((x) => (x.kind === "ganhoFixo" && !x.parcelas && naoEOSalario(cur0.incomes, x.descricao, x.valor, x.dia ?? null) != null ? { ...x, descricao: "Outro ganho" } : x));
-    intents = intents.map((x) => (x.kind === "fontes" ? { ...x, fontes: x.fontes.map((y) => (y.semNome && y.fixo && y.de != null && naoEOSalario(cur0.incomes, y.nome, y.de, y.dias[0] ?? null) != null ? { ...y, nome: "Outro ganho" } : y)) } : x));
+  // "me paga 400 todo mês", sem dizer quem: o salário anotado não muda, seja quem for que leu. Pergunta de quem é
+  const protegido = opts.intents || opts.anexo || gruposExtrato || esperado ? null : ganhoProtegido(intents, text, cur0.incomes, { conversa: doc.conversa.slice(-1), perguntou: Boolean(doc.esperando?.frase?.includes("{nome}")) }, pre, (n, v, dia) => nomeDoOutroGanho(cur0.incomes, n, v, dia));
+  if (protegido) {
+    intents = protegido;
+    if (opts.veio) opts.veio.fala = undefined; // a frase de quem leu falava da troca que não vai acontecer
   }
   // uma pergunta nunca vira lançamento ("quanto paguei de juros do 13º?" não é uma conta paga)
   if (!opts.intents && !opts.anexo && intents && !/\b(?:salari|ordenado|fixo|agora|aument|passei|passou|mudou|novo|promo[cv])/.test(fold(text)))
@@ -4416,7 +4453,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   const semAsSenhas = opts.intents || opts.anexo || gruposExtrato ? text : semSenha(text);
   if (!opts.intents && !opts.anexo && !gruposExtrato && nuncaLancamento(fold(semAsSenhas)) && lancou(intents)) intents = [{ kind: "desconhecido", texto: text }];
-  else if (!viaClaude && semAsSenhas !== text && lancou(intents)) notaDaLista = [notaDaLista, "Senha e código eu nunca preciso saber, e não guardei."].filter(Boolean).join("\n\n");
+  else if (semAsSenhas !== text && semSegredos(text) !== text && lancou(intents)) notaDaLista = [notaDaLista, /\b(?:senhas?|pin|cvv|cvc|token|codigo)\b/.test(fold(text)) ? "Senha e código eu nunca preciso saber, e não guardei." : "O número do documento eu não preciso saber, e não guardei."].filter(Boolean).join("\n\n");
 
   // o dia do gasto sem data: de madrugada (até as 5h) ainda é a noite de ontem; de manhã, pode ser o de ontem
   // anotado agora (a pessoa corrige com "foi ontem"). O pagamento por aproximação chega na hora em que o cartão
@@ -4985,7 +5022,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const gastar = soResumo && out.fm ? cartaoGastar(out.fm, out.metaGuardar, today, out.aperto) : null;
   if (gastar && reply.includes(gastar.texto)) cartoes.gastar = gastar;
   // "quanto dá para gastar hoje?": o que ainda dá hoje (no WhatsApp, no mesmo cartão)
-  const soHoje = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "hoje" && !lista[0].de && !lista[0].mes && !lista[0].mereco;
+  const soHoje = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "hoje" && !lista[0].de && !lista[0].mes && !lista[0].mereco && !lista[0].vem;
   // as perguntas sempre levam os 3 botões: uma coisa que a pessoa ainda não usou, o próximo passo e "Ver tudo"
   const pedeGastar = soResumo && PEDE_GASTAR.test(fold(text));
   const botoes = (soResumo || soHoje) && out.fm ? botoesDaResposta(pedeGastar || soHoje ? "gastar" : "resumo", doc.dicas?.usadas ?? []) : out.qual?.botoes ?? out.botoesLivres;

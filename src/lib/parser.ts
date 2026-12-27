@@ -9,7 +9,7 @@ import { nomeBanco, saldoPorBanco } from "./bancos";
 import type { Forma } from "./finance";
 import { pedeAjuda } from "./pedeAjuda";
 import { capitalize, fold } from "./text";
-import { jeitoDeEscrever, lerDaPraGastar } from "./daPraGastar";
+import { jeitoDeEscrever, lerDaPraGastar, type Vem } from "./daPraGastar";
 import { lerPerguntaDaFatura } from "./faturaTexto";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 import { lerBoleto } from "./boleto";
@@ -84,6 +84,8 @@ export type Intent =
       semPreco?: true;
       /** "trabalhei, mereço?": até quanto dá hoje */
       mereco?: true;
+      /** "e amanhã?", "e no fim de semana?" */
+      vem?: Vem;
       /** "quanto vai vir de fatura mês que vem?" */
       proxima?: true;
     }
@@ -99,6 +101,8 @@ export type Intent =
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Marcos do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }>; /** "não, o mercado foi 88": está corrigindo, e não contando outro */ corrigindo?: true; /** a conta fixa muda só a partir deste mês (AAAA-MM) */ desde?: string }
   | { kind: "lancarDiferenca" }
+  /** "me paga 400 todo mês", de quem tem um salário anotado: pergunta de quem é, sem mexer nele (enganos.ts). dias: quando vem em duas vezes */
+  | { kind: "deQuemGanho"; nome: string; era: number; valor: number; dia: number | null; dias?: string }
   /** "recomeçar a conferência": as conferências antigas saem; a próxima compara com tudo o que está anotado */
   | { kind: "recomecarConferencia" }
   /** Fechar o mês: o livre que sobrou foi gasto sem anotar ("gastei tudo de novembro", "fiquei zerado"). mes = AAAA-MM (null: o que acabou) */
@@ -1517,6 +1521,8 @@ function lerVaiMePagar(f: string, raw: string, today: string): Intent | null {
   const inicio = t.match(new RegExp(`^(\\s*(?:(?:entao|olha|ai|oi|hoje|amanha),? )*)([a-z][a-z ]{1,40}?) ${ACAO}`));
   const ele = t.match(new RegExp(`^(.*?)[\\s,.;]+(?:(?:e|que|ai|mas|entao) )?(?:ele|ela|eles|elas) ${ACAO}`)) ?? t.match(new RegExp(`^()(?:ele|ela|eles|elas) ${ACAO}`));
   const m = ele ?? inicio;
+  // "vão me devolver 100", sem dizer quem: ainda não caiu
+  if (!m && new RegExp(`^(?:(?:eles|elas|ainda|alguem) )*${VAI} me devolver ${VAL}(?: |$)`).test(t)) return { kind: "devolucao", pessoa: "", valor: parseValor(t.match(new RegExp(VAL))![1]), vai: lerQuando(t, today).data ?? "" };
   if (!m || (!ele && NAO_E_OUTRA_PESSOA.test(inicio![2]))) return null;
   const paraMim = Boolean(ele ? ele[2] : inicio![3]) || /\b(?:pra|para) mim\b/.test(t);
   // "a luz vai dar 200", "o carro vai passar de 900": sem o "me", só pagar e depositar falam de dinheiro de alguém
@@ -2010,7 +2016,9 @@ const ONDE_GUARDA = "(?:guardado|que (?:eu )?(?:guardei|tinha guardado|estava gu
 /** "tirei 50 do guardado", "saquei 200 da poupança", "resgatei 300 do CDB": sai do guardado (valor negativo) e volta para a conta. */
 function lerTirouDoGuardado(f: string): Intent | null {
   const m = f.trim().match(new RegExp(`^(?:eu )?(?:tirei|retirei|saquei|resgatei|peguei|usei|tira|tire|tirar|retira|resgata|resgatar)\\s+${VAL}\\s+(?:reais\\s+)?(?:d[oae]|n[oa])\\s+(?:meu |minha |dinheiro )?${ONDE_GUARDA}(?:\\s+(?:hoje|agora|ontem))?\\s*[.!]*$`));
-  const v = m ? parseValor(m[1]) : null;
+  // "quebrei o porquinho, tinha 80"
+  const quebrou = m ? null : f.trim().match(new RegExp(`^(?:eu |hoje )*(?:quebrei|abri|esvaziei|raspei) (?:o |a )?(?:meu |minha )?(?:porquinho|cofrinho|cofre|caixinha),? (?:e )?(?:la )?(?:so )?(?:tinham?|tava com|estava com|deu|dava|deram|saiu|sairam|com) (?:la )?(?:dentro )?${VAL}(?: (?:la )?dentro)?[\\s.!]*$`));
+  const v = m ?? quebrou ? parseValor((m ?? quebrou)![1]) : null;
   return v && v > 0 ? { kind: "guardar", valor: -v } : null;
 }
 
@@ -2219,6 +2227,10 @@ function lerMensagem(text: string, today: string): Intent[] {
   }
   // quem me deve: "emprestei 200 pra Ana", "a Ana me devolveu 100", "quem me deve?"
   const emp = lerEmprestimo(f, raw, today);
+  // "emprestei 50 pro Bruno. quanto posso gastar hoje?": o nome acaba no ponto, e o resto é outra frase
+  const ate = emp?.kind === "emprestimo" && !emp.vence ? /^(?:eu )?emprestei [^.;!?\n]*?[a-z]{3,}(?:\s*[.;!\n]|,?(?: e)?(?= (?:quanto|qual|quais|posso|como|sera|da (?:pra|para))\b))\s*(?=\S)/.exec(f)?.[0].length : undefined;
+  const so = ate ? lerEmprestimo(f.slice(0, ate).replace(/[\s,]+(?:e\s*)?$/, ""), raw.slice(0, ate).replace(/[\s,]+(?:e\s*)?$/i, ""), today) : null;
+  if (so) return [so, ...parseMessage(raw.slice(ate), today)];
   if (emp) return [emp];
   // categorias da pessoa: "cria a categoria Pet", "padaria é sempre Mercado"
   const catNova = lerCategoriaNova(f, raw);
@@ -2235,6 +2247,13 @@ function lerMensagem(text: string, today: string): Intent[] {
   if (!hasAmount) {
     const fm = lerFecharMes(f, today);
     if (fm) return [fm];
+  }
+  // "mereço 100 reais de presente": ainda não gastou, quer saber se cabe. "Mereço um aumento de 500" não é compra
+  if (hasAmount && /^(?:(?:eu|hoje|entao|acho que|bem que|sim|tambem) )*mereco\b/.test(f.trim())) {
+    const vs = findAmounts(f.trim()).map((a) => a.valor);
+    if (vs.length !== 1 || /\b(?:aumento|ganhar|receber|salario|comprei|gastei|paguei)\b/.test(f)) return [{ kind: "desconhecido", texto: raw }];
+    const oque = f.trim().replace(/^.*?\bmereco\s*/, "").replace(new RegExp(VAL), " ").replace(/^\s*(?:uns?|umas?|de)\b/, " ").replace(/\b(?:de|por|em)\s*(?=[?!.\s]*$)/, " ").replace(/^\s*(?:de|em|n[oa]|um|uma)\b/, " ").replace(/[?!.]+/g, " ").replace(/\s+/g, " ").trim();
+    return [{ kind: "possoGastar", valor: vs[0], descricao: oque ? doOriginal(f, raw, oque) : null }];
   }
   // "os 368 do Lucas são para o meu pai": dinheiro de passagem
   const rep = lerRepasse(f, raw);

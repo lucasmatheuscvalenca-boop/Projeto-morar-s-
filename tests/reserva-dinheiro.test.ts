@@ -192,3 +192,128 @@ test("7. porquinho, cofrinho, cofre, poupança e caixinha são o guardado", asyn
   for (const onde of ["do porquinho", "do cofre", "da poupança"]) await comPessoa(async ({ diz, ler }) => { assert.match(await diz(`gastei 50 ${onde}`), /^Esses R\$ 50,00 saíram do que você tinha guardado\?/, onde); assert.deepEqual(await ver(ler), [200, []], onde); }, guardou);
   await comPessoa(async ({ diz, ler }) => { assert.match(await diz("quanto tem no porquinho?"), /R\$ 200,00/); assert.deepEqual(await ver(ler), [200, []]); }, guardou);
 });
+
+// ───────── com o Claude ligado (a resposta dele é de mentira) ─────────
+const acao = (o: Record<string, unknown>) => ({
+  tipo: "gasto", valor: null, descricao: null, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null,
+  categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "", ...o,
+});
+const fonte = (nome: string, de: number, dias: number[] = []) => ({ nome, dias, semana: -1, meses: [], fixo: true, de, ate: de, no_extrato: "", acabou: false });
+const vazio = { acoes: [] as unknown[], fontes: [] as unknown[], sobre: [] as string[], comando: "", separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "" };
+let lidas = 0;
+/** Cada mensagem recebe a resposta da vez. */
+async function comClaude<R>(saidas: Partial<typeof vazio>[], fn: () => Promise<R>): Promise<R> {
+  process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
+  let k = 0;
+  globalThis.fetch = (async () => {
+    lidas++;
+    return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "m", content: [{ type: "text", text: JSON.stringify({ ...vazio, ...saidas[Math.min(k++, saidas.length - 1)] }) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  try { return await fn(); } finally { globalThis.fetch = semRede; delete process.env.ANTHROPIC_API_KEY; }
+}
+const ganhoFixo = (descricao: string, valor: number, mais = {}) => acao({ tipo: "ganho_fixo", descricao, valor, ...mais });
+const PERGUNTA = /^Seu salário aqui é R\$ 2\.800,00, e não mexi nele\. De quem, ou do quê, são esses R\$ [\d.]+,00 todo mês\?/;
+
+test("8. Claude: \"me paga 400 todo mês\" lido como salário não troca o salário, e pergunta", async () => {
+  const erros: [string, Partial<typeof vazio>][] = [
+    ["ação", { acoes: [ganhoFixo("Salário", 400)], resposta: "Atualizei teu salário!" }],
+    ["fontes", { fontes: [fonte("Salário", 400)] }],
+    ["corrigir", { acoes: [acao({ tipo: "corrigir", alvo: "ganho", descricao: "Salário", valor_novo: 400 })] }],
+    ["a partir do mês que vem", { acoes: [ganhoFixo("Salário", 400, { data: "2027-01-01" })] }],
+  ];
+  for (const [jeito, saida] of erros) for (const frase of ["me paga 400 todo mês", "tem uma pessoa que me passa 400 por mês, sempre"])
+    await comPessoa(async ({ manda, ler }) => {
+      const antes = lidas;
+      const r = await comClaude([saida], () => manda(frase));
+      assert.ok(lidas > antes, "passou pelo Claude");
+      assert.match(limpo(r), PERGUNTA, `${jeito}: ${frase}`);
+      assert.equal(r.botoes[0].titulo, "O salário mudou");
+      const d = await ler();
+      assert.deepEqual([salarios(d), d.fontes ?? []], [[["Salário", 2800]], []], jeito);
+    });
+  // junto com um gasto: o gasto entra, e a pergunta vem depois
+  await comPessoa(async ({ manda, ler }) => {
+    const r = await comClaude([{ acoes: [ganhoFixo("Salário", 400), acao({ valor: 20, descricao: "Uber" })] }], () => manda("me pagam 400 todo mês e hoje foram 20 no uber"));
+    const d = await ler();
+    assert.deepEqual([salarios(d), novos(d)], [[["Salário", 2800]], [["Uber", 20]]]);
+    assert.match(limpo(r), /De quem, ou do quê, são esses R\$ 400,00 todo mês\?/);
+  });
+});
+test("8. Claude: quem ela diz que paga vira um ganho à parte, mesmo que ele tenha escrito Salário", async () => {
+  for (const nome of ["Ana", "Salário"])
+    await comPessoa(async ({ manda, ler }) => {
+      await comClaude([{ acoes: [ganhoFixo(nome, 400)] }], () => manda("a Ana me paga 400 todo mês"));
+      assert.deepEqual(salarios(await ler()), [["Salário", 2800], ["Ana", 400]], nome);
+    });
+  // e a resposta curta à pergunta também
+  await comPessoa(async ({ manda, ler }) => {
+    await comClaude([{ acoes: [ganhoFixo("Salário", 400)] }, { acoes: [ganhoFixo("Ana", 400)] }], async () => { await manda("me paga 400 todo mês"); await manda("a Ana"); });
+    assert.deepEqual(salarios(await ler()), [["Salário", 2800], ["Ana", 400]]);
+  });
+});
+test("8. Claude: falando do salário, ou respondendo quanto ele é, troca como hoje", async () => {
+  for (const frase of ["agora ganho 3.200", "meu salário é 3.200", "tive um aumento, tô ganhando 3.200", "passei a ganhar 3.200", "meu ordenado é 3.200", "caiu de 2.800 pra 3.200"])
+    for (const saida of [{ acoes: [ganhoFixo("Salário", 3200)] }, { fontes: [fonte("Salário", 3200)] }])
+      await comPessoa(async ({ manda, ler }) => { await comClaude([saida], () => manda(frase)); assert.deepEqual(salarios(await ler()), [["Salário", 3200]], frase); });
+  await comPessoa(async ({ manda, ler }) => {
+    await comClaude([{ resposta: "Boa! E de quanto ficou o salário?" }, { acoes: [ganhoFixo("Salário", 3200)] }], async () => { await manda("olha, me deram um cargo melhor hoje"); await manda("3.200"); });
+    assert.deepEqual(salarios(await ler()), [["Salário", 3200]]);
+  });
+  // o mesmo salário em dois dias
+  await comPessoa(async ({ manda, ler }) => {
+    await comClaude([{ acoes: [ganhoFixo("Salário", 1500, { dia: 5 }), ganhoFixo("Salário (dia 20)", 1300, { dia: 20 })] }], () => manda("meu salário é 1500 dia 5 e 1300 dia 20"));
+    assert.deepEqual(salarios(await ler()), [["Salário", 1500], ["Salário (dia 20)", 1300]]);
+  });
+});
+test("8. Claude: outro ganho já anotado também só muda quando ela fala dele", async () => {
+  const pensao = (d: any) => { d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Pensão", ganhoManual: 600, dia: 10, status: "Pendente" }); };
+  await comPessoa(async ({ manda, ler }) => {
+    const r = await comClaude([{ acoes: [ganhoFixo("Pensão", 400)] }], () => manda("me paga 400 todo mês"));
+    assert.match(limpo(r), /^Pensão aqui é R\$ 600,00, e não mexi nisso\. De quem, ou do quê, são esses R\$ 400,00 todo mês\?/);
+    assert.deepEqual(salarios(await ler()), [["Salário", 2800], ["Pensão", 600]]);
+    await comClaude([{ acoes: [ganhoFixo("Pensão", 400)] }], () => manda(r.botoes[0].texto));
+    assert.deepEqual(salarios(await ler()), [["Salário", 2800], ["Pensão", 400]]);
+  }, pensao);
+});
+test("1. sem o Claude, a dúvida sai da lista em vez de somar um ganho a mais", async () => {
+  await comPessoa(async ({ diz, ler }) => { assert.match(await diz("ganho 3 mil por mês mais comissão que varia"), /De quem, ou do quê, são esses R\$ 3\.000,00/); assert.deepEqual(salarios(await ler()), [["Salário", 2800]]); });
+});
+
+test("9. Claude: a conta que ainda vai vir, lida como gasto ou conta paga, não é gasto de hoje", async () => {
+  for (const errada of [acao({ valor: 200, descricao: "Luz" }), acao({ valor: 200, descricao: "Conta de luz", data: "2026-12-18" }), acao({ tipo: "pagar_conta", valor: 200, descricao: "Luz" })])
+    for (const frase of ["a luz vai dar 200 sexta", "nossa, a luz desse mês deve vir uns duzentos reais, socorro"])
+      await comPessoa(async ({ manda, ler }) => {
+        const r = await comClaude([{ acoes: [errada], resposta: "Anotei a luz." }], () => manda(frase)), d = await ler();
+        assert.deepEqual([novos(d), luz(d).valoresMes?.[MES], d.recurringPaid.length], [[], 200, 0], `${frase}: ${limpo(r)}`);
+        assert.doesNotMatch(limpo(r), /Anotei a luz/);
+      });
+  // o que ela já pagou continua gasto
+  await comPessoa(async ({ manda, ler }) => { await comClaude([{ acoes: [acao({ valor: 30, descricao: "Feira" })] }], () => manda("gastei 30 na feira, e acho que a luz vai dar 200")); assert.deepEqual(novos(await ler()), [["Feira", 30]]); });
+});
+test("9. Claude: \"o João vai me devolver 100\", lido como dinheiro que caiu, não entra nem dá baixa", async () => {
+  const erradas: Partial<typeof vazio>[] = [
+    { acoes: [acao({ tipo: "recebimento", valor: 100, descricao: "João" })], resposta: "Que bom que ele pagou!" }, { acoes: [ganhoFixo("João", 100)] }, { acoes: [acao({ valor: 100, descricao: "João" })] },
+    { comando: "o João me devolveu 100" }, { comando: "o João me deve 100" },
+  ];
+  for (const saida of erradas) for (const frase of ["o João vai me devolver 100", "ufa, o joão falou que vai me devolver 100 semana que vem"])
+    await comPessoa(async ({ manda, ler }) => {
+      const r = await comClaude([saida], () => manda(frase)), d = await ler();
+      assert.match(limpo(r), /^João te deve R\$ 100,00\. Ainda não caiu, então não mudei nada\./, `${JSON.stringify(saida).slice(0, 60)} ${frase}`);
+      assert.deepEqual([d.incomes.length, novos(d), d.emprestimos.map((e: any) => [e.valor, e.devolvido])], [1, [], [[100, 0]]], frase);
+    }, emprestou);
+  // o que já voltou dá baixa
+  await comPessoa(async ({ manda, ler }) => { await comClaude([{ comando: "o João me devolveu 100" }], () => manda("o João me devolveu 100 agora")); assert.equal((await ler()).emprestimos[0].devolvido, 100); }, emprestou);
+});
+
+test("10. os três pequenos: \"vão me devolver\", \"quebrei o porquinho\" e \"mereço 100 reais de presente\"", async () => {
+  await comPessoa(async ({ manda, ler }) => {
+    const r = await manda("vão me devolver 100");
+    assert.match(limpo(r), /^Quem vai te devolver os R\$ 100,00\?/);
+    assert.equal((r.botoes ?? []).length, 0);
+    assert.deepEqual([(await ler()).incomes.length, novos(await ler())], [1, []]);
+  });
+  for (const frase of ["quebrei o porquinho, tinha 80", "quebrei meu cofrinho e tinha 80", "abri o cofre, tinha 80 dentro"])
+    await comPessoa(async ({ diz, ler }) => { assert.match(await diz(frase), /^Tirei do guardado: R\$ 80,00\. Restam R\$ 120,00/, frase); assert.deepEqual(novos(await ler()), [], frase); }, (d) => { d.months[2].guardado = 200; });
+  for (const frase of ["mereço 100 reais de presente", "eu mereço um presente de 100", "mereço um aumento de 500"])
+    await comPessoa(async ({ diz, ler }) => { const r = await diz(frase); assert.doesNotMatch(r, /Anotado/, `${frase}: ${r}`); assert.deepEqual([novos(await ler()), (await ler()).incomes.length], [[], 1], frase); });
+});

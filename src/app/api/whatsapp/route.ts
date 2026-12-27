@@ -2,13 +2,12 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { avisarQueEstouLendo, demoraParaLer, lerArquivoDoZap, seiLer } from "@/lib/arquivoConversa";
 import { runText, type RunResult } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
-import { pushAll } from "@/lib/push";
 import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual, comEnviado } from "@/lib/store";
 import { ArquivoGrande, baixarMidia, extractMessages, extractStatuses, markRead, digitando, numeroDoApp, sameNumber, seFaltaPagamento, seViramRoboGeral, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
 import { avisarDono } from "@/lib/avisarDono";
-import { avisarPrazoSeFaltar, mandarPergunta, mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
+import { avisarAnotado, avisarPrazoSeFaltar, mandarPergunta, mandarResposta, mandarVideoSeFaltar, responderConversa } from "@/lib/zapResposta";
 import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
@@ -65,8 +64,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
   const responder = async (r: RunResult) => {
     await mandarResposta(cfg, to, r);
     if (!r.changed) return;
-    const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
-    await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" })
+    await avisarAnotado(r)
       // já foi anotado e respondido: a notificação que falha não pode virar "não consegui anotar"
       .catch((e) => registrarErro("whatsapp: notificação do que foi anotado", e));
   };

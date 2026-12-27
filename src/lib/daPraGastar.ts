@@ -26,12 +26,39 @@ const QUERO_POSSO = new RegExp(`^${ANTES}(?:(?:(?:quero|queria|gostei|trabalhei)
 const MERECO = new RegExp(`^${ANTES}(?:(?:quero|queria|gostei|trabalhei|ralei|me esforcei|dei duro|cansei)(?: (?!posso)[a-z]+){0,5}\\s+)?(?:(?:sera que|entao|hoje)\\s+)*(?:(?:eu|a gente)\\s+)?(?:mereco|merece)(?:\\s+(?:um|uma|uns|umas|algum|alguma|o meu|meu|minha))?(?:\\s+(?:mimos?|miminho|presentes?|presentinhos?|agrados?|agradinhos?|docinhos?|doces?|premio|recompensa|descanso|folga|coisa boa|coisinha|sorvete|chocolate|cafe|cafezinho|lanche|lanchinho|cerveja|cervejinha|jantar|jantinha))?${DEPOIS}$`);
 const NAO_E_COMPRA = /\b(ajuda|relatorio|extrato|pix|senha|desconto|app|aplicativo|aqui|voce|vc|contas?|suporte|lembrete|agenda|reembolso|dinheiro de volta|emprestimo|emprestado|demissao|do vermelho|das? dividas?|do grupo)\b/;
 
+/** Pergunta do que vem: amanhã, amanhã sem gastar mais nada hoje, o fim de semana que vem, o outro ("que vem", dito no sábado) e um dia da semana (0 é domingo). */
+export type Vem = "amanha" | "semGastar" | "fimDeSemana" | "outroFimDeSemana" | 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+const SEM_GASTAR = /^(?:(?:e|mas|entao|ai) )*(?:se|caso) (?:(?:eu|a gente|nos) )?(?:(?:hoje )?nao (?:gastar|gastarmos|comprar|sair) (?:mais )?(?:nada|um real|nenhum real)|(?:parar|paro) de gastar)(?: (?:hoje|por hoje|agora))*(?: (?:(?:e )?(?:quanto|como) (?:(?:eu|que|vai|vou) )*(?:da|dar|fica|ficar|sobra|ter|tenho|posso)(?: (?:gastar|pra|para|o de))*(?: amanha)?|amanha (?:da|fica|vai dar)(?: (?:quanto|como))?|(?:quanto|como) (?:e|fica) amanha))?$/;
+const FIM_DE_SEMANA = /\b(?:(?:fim|final|fins|finais) de semana|fds|sabado e (?:n?o )?domingo)\b/;
+const DIA = /\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:[ -]feira)?\b/;
+const DIAS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+/** O que pode vir em volta de "amanhã" sem mudar a pergunta. Qualquer outra palavra ("eu recebo", "vence") é outro assunto. */
+const EM_VOLTA = /^(?:e|ai|ei|oi|entao|mas|banqueiro|meu|me|diz|fala|sera|que|quanto|quanta|como|qual|quantos?|e|eh|o|a|os|no|n?esse|n?este|do|de|da|dar|daria|pra|pro|para|por|dia|dias|valor|limite|dinheiro|grana|livre|gastar|posso|pode|podemos|consigo|poder|vou|vai|ter|tenho|terei|sobra|sobrar|fica|ficar|ta|eu|gente|ainda|vem|proximo|todo)$/;
+
+function lerVem(t: string, f: string): Vem | null {
+  if (SEM_GASTAR.test(t) && /\b(?:hoje|amanha)\b/.test(t)) return "semGastar";
+  const fds = FIM_DE_SEMANA.test(t), dia = fds ? undefined : t.match(DIA)?.[1];
+  if ([fds, dia != null, /\bamanha\b/.test(t)].filter(Boolean).length !== 1) return null;
+  const resto = t.replace(fds ? FIM_DE_SEMANA : dia ? DIA : /\bamanha\b/, " ").split(" ").filter(Boolean);
+  if (resto.some((p) => !EM_VOLTA.test(p))) return null;
+  const r = resto.join(" ");
+  // "e amanhã?" sozinho só é pergunta com o "e" ou com a interrogação; "amanhã" pode ser a resposta de outra coisa
+  const pergunta = /\bquanto\b|\bcomo (?:que )?(?:eu )?(?:fica|ficar|ta|vai)\b|\b(?:valor|limite)\b|\b(?:posso|consigo|podemos|da|vou poder)\b.*\bgastar\b/.test(r);
+  if (!pergunta && !(/^(?:e|ai|entao|mas)\b/.test(t) || /\?\s*$/.test(f))) return null;
+  if (!pergunta && /\b(?:gastar|posso|consigo|tenho|vou|vai|ter|poder)\b/.test(r)) return null;
+  if (dia) return DIAS.indexOf(dia) as Vem;
+  return !fds ? "amanha" : /\b(?:que vem|proximo)\b/.test(t) ? "outroFimDeSemana" : "fimDeSemana";
+}
+
 export interface PediuGastar {
   tipo: "hoje" | "resumo";
   /** quer comprar alguma coisa e não disse o preço */
   semPreco?: true;
   /** "mereço um mimo?": até quanto dá hoje */
   mereco?: true;
+  /** "e amanhã?", "e no fim de semana?" (amanha.ts) */
+  vem?: Vem;
 }
 
 /** `f`: a mensagem sem acento e em minúsculas. Só vale sem número na frase (com valor, é "posso gastar 200?"). */
@@ -39,6 +66,8 @@ export function lerDaPraGastar(f: string): PediuGastar | null {
   if (/\d|\n/.test(f)) return null;
   const t = f.replace(/[?!.,;:…]+/g, " ").replace(/\s+/g, " ").trim();
   if (!t || t.length > 90) return null;
+  const vem = lerVem(t, f);
+  if (vem) return { tipo: "hoje", vem };
   if (GASTAR.test(t)) return { tipo: /\bmes\b/.test(t) ? "resumo" : "hoje" };
   if (LIMITE_DO_DIA.test(t)) return { tipo: "hoje" };
   if (APERTO.test(t) || COMO_ESTOU.test(t)) return { tipo: "resumo" };

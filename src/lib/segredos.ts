@@ -102,13 +102,16 @@ export function semSegredos(texto: string, dela = true): string {
   return trocar(t, DEPOIS).replace(EMAIL, "(e-mail escondido)");
 }
 
+/** "código 4821 do uber eats, gastei 50": não é segredo, e também não é valor. */
+const CODIGO_SOLTO: [RegExp, string] = [new RegExp(String.raw`(?<![\wà-ú])(c[oó]digo (?:de n[uú]mero |n[uú]mero )?)(\d{3,8})${FIM}${NAO_E_VALOR}`, "gi"), "(código escondido)"];
+
 /**
  * Sem quem entenda a conversa, a leitura do app procura valores: "paguei 50 no mercado, a senha do cartão é 4821" não são
  * R$ 4.821. Sai só o pedaço da senha; boleto, chave e documento têm quem cuide deles.
  */
 export function semSenha(texto: string): string {
   if (!TEM.test(texto)) return texto;
-  const t = trocar(texto.replace(SENHA_ATRAS, "(senha escondida)"), [...DA_SENHA, DEPOIS[0]]);
+  const t = trocar(texto.replace(SENHA_ATRAS, "(senha escondida)"), [...DA_SENHA, DEPOIS[0], CODIGO_SOLTO]);
   if (t === texto) return texto;
   const limpo = t
     .replace(new RegExp(String.raw`[,.;]?\s*(?:e\s+)?(?:(?:a|o|as|minha|meu|nossa)\s+){0,2}(?:${SENHA}|c[oó]digo|cpf|rg|cnh|cnpj|pis|passaporte)(?![\wà-ú])[^,;\n(]*\((?:senha|código|documento) escondid[ao]\)`, "gi"), "")

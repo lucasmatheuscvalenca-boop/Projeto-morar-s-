@@ -43,17 +43,21 @@ const barra = (r: number) => {
   return "▓".repeat(n) + "░".repeat(10 - n);
 };
 
-/** O mês que a pessoa quer (mesmo um que ainda não foi aberto no app): calcula sem gravar nada. */
-export function mesCalculado(c: Computed, ds: Dataset, key: string, today: string): MonthView | null {
-  const ja = c.months.find((m) => m.key === key);
-  if (ja) return ja;
+/** Os dados com aquele mês aberto, sem gravar nada (como estão, se ele já existe). */
+export function comOMes(ds: Dataset, key: string): Dataset {
+  if (ds.months.some((m) => m.key === key)) return ds;
   const months = [...ds.months, { key, guardado: null }].sort((a, b) => a.key.localeCompare(b.key));
   // como o app faz quando o mês chega: os ganhos fixos do último mês montado vêm junto
   const modelo = ds.months.map((m) => m.key).filter((k) => k < key).sort().pop();
   const copias = modelo
     ? ds.incomes.filter((i) => i.month === modelo && fixoDeTodoMes(i)).map((i, n) => ({ ...i, id: -(n + 1), month: key, status: "Pendente" as const, valorRecebido: null, obs: null }))
     : [];
-  return computeAll({ ...ds, months, incomes: [...ds.incomes, ...copias] }, today).months.find((m) => m.key === key) ?? null;
+  return { ...ds, months, incomes: [...ds.incomes, ...copias] };
+}
+
+/** O mês que a pessoa quer (mesmo um que ainda não foi aberto no app): calcula sem gravar nada. */
+export function mesCalculado(c: Computed, ds: Dataset, key: string, today: string): MonthView | null {
+  return c.months.find((m) => m.key === key) ?? computeAll(comOMes(ds, key), today).months.find((m) => m.key === key) ?? null;
 }
 
 export function maioresGastos(c: Computed, key: string, n = 3): string {

@@ -241,6 +241,31 @@ describe("4 por dia", () => {
   });
 });
 
+test("pelas rotinas de verdade: o acesso acabando não é notificação à parte de quem recebe 4; de quem já usava, é", async () => {
+  const { GET: diario } = await import("../src/app/api/cron/diario/route");
+  const { GET: lembretes } = await import("../src/app/api/cron/lembretes/route");
+  const { NextRequest } = await import("next/server");
+  const { ADMIN, mutateDe } = await import("../src/lib/store");
+  const { todayISO } = await import("../src/lib/dates");
+  const hoje = todayISO(), ate = addDays(hoje, 2);
+  process.env.CRON_SECRET = "segredo-do-teste";
+  const ids: string[] = [];
+  const prep = (d: any) => { d.months = [...new Set([...d.months.map((m: any) => m.key), hoje.slice(0, 7)])].map((key) => ({ key, guardado: null })); d.incomes = [{ ...salario, month: hoje.slice(0, 7) }]; };
+  for (const antiga of [false, true]) await pessoa(prep, async (eu) => { ids.push(eu.id); }, antiga);
+  await mutateDe(ADMIN, (d: any) => { for (const u of d.usuarios) if (ids.includes(u.id)) u.acesso = { status: "teste", desde: hoje, ate }; });
+  const pede = (url: string) => new NextRequest(`http://local${url}`, { headers: { authorization: "Bearer segredo-do-teste" } });
+  chegou = [];
+  await diario(pede("/api/cron/diario"));
+  const doAcesso = (id: string) => (chegou as any[]).filter((a) => a.dono === id && /dias grátis/.test(a.title + a.body)).map((a) => a.title);
+  assert.deepEqual(ids.map(doAcesso), [[], ["Seus dias grátis acabam em 2 dias"]]);
+  await lembretes(pede(`/api/cron/lembretes?hoje=${hoje}&hora=8`));
+  await lembretes(pede(`/api/cron/lembretes?hoje=${hoje}&hora=22`));
+  delete process.env.CRON_SECRET;
+  assert.equal(doAcesso(ids[0]).length, 1);
+  assert.match(doAcesso(ids[0])[0], /^Abertura do dia/);
+  assert.equal(doAcesso(ids[1]).length, 1);
+});
+
 describe("os outros modos", () => {
   test("duas ou mais vencidas viram um aviso só, com a lista; o resto do dia continua igual", async () => {
     await pessoa((d) => { d.incomes = [{ ...salario }]; d.recurring = SEIS; }, async () => {
@@ -311,4 +336,96 @@ test("os textos: a ajuda diz que são 4 e como mudar; as boas-vindas do WhatsApp
   const t = textoBoasVindas("Bia");
   assert.match(t, /me pergunta antes de gastar/);
   assert.equal(t.split("\n").length, 4, "uma linha a mais, não mais que isso");
+});
+
+test("anotou pelo WhatsApp: quem recebe 4 já viu o recibo lá e não ganha notificação do mesmo gasto; nos outros modos, continua", async () => {
+  // o que a rota deixa para depois da resposta roda aqui, na hora
+  const servidor = pedir("next/server");
+  const depois: (() => Promise<unknown>)[] = [], afterDeAntes = servidor.after, redeDeAntes = globalThis.fetch;
+  servidor.after = (f: () => Promise<unknown>) => { depois.push(f); };
+  Object.assign(process.env, { WHATSAPP_TOKEN: "token-de-teste", WHATSAPP_PHONE_NUMBER_ID: "123", WHATSAPP_ALLOWED_NUMBER: "5581900000009" });
+  const respostas: string[] = [];
+  globalThis.fetch = (async (_u: unknown, i: { body?: unknown }) => {
+    if (typeof i?.body === "string") respostas.push(i.body);
+    return new Response(JSON.stringify({ id: "midia-1", messages: [{ id: "x" }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const { POST } = await import("../src/app/api/whatsapp/route");
+    const { NextRequest } = await import("next/server");
+    const { ADMIN, mutateDe, readDocDe } = await import("../src/lib/store");
+    const casos: [string, string, string[]][] = [["3x", "5581900000001", []], ["2h", "5581900000002", ["whatsapp"]], ["off", "5581900000003", ["whatsapp"]]];
+    for (const [modo, numero, esperado] of casos) {
+      let id = "";
+      await pessoa((d) => { d.comecoFeito = "2026-12-26"; d.incomes = [salario]; d.recurring = SEIS; d.lembretes.modo = modo; }, async (eu) => { id = eu.id; });
+      await mutateDe(ADMIN, (d: any) => { d.usuarios.find((u: any) => u.id === id).whatsapp = numero; });
+      chegou = [];
+      respostas.length = 0;
+      const corpo = { entry: [{ changes: [{ value: { messages: [{ from: numero, id: `wamid.${modo}`, type: "text", timestamp: String(Math.floor(Date.now() / 1000)), text: { body: "uber 25" } }] } }] }] };
+      await POST(new NextRequest("http://local/api/whatsapp", { method: "POST", body: JSON.stringify(corpo) }));
+      for (const f of depois.splice(0)) await f();
+      assert.equal((await readDocDe(id)).bills.length, 1, `${modo}: anotou`);
+      assert.ok(respostas.some((r) => r.includes(numero)), `${modo}: o recibo foi pelo WhatsApp`);
+      assert.deepEqual((chegou as any[]).map((a) => a.tag), esperado, modo);
+    }
+  } finally {
+    servidor.after = afterDeAntes;
+    globalThis.fetch = redeDeAntes;
+    for (const k of ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_ALLOWED_NUMBER"]) delete process.env[k];
+  }
+});
+
+describe("“Amanhã” em quem já usava: um aviso só da conta no dia seguinte", () => {
+  for (const modo of ["2h", "off"]) test(modo, async () => {
+    // três contas em aberto: a Luz, que vence no dia em que ela toca; outra vencida; e uma que vence no dia seguinte
+    await pessoa((d) => { d.incomes = [salario]; d.recurring = [conta(12, "Luz", 180, 28), conta(10, "Aluguel", 1200, 10), conta(17, "Plano", 50, 29)]; d.lembretes.modo = modo; }, async (eu) => {
+      const { adiarPorRef } = await import("../src/lib/contaPorRef");
+      await dia(eu, "2026-12-28", { 9: () => adiarPorRef("rec:12:2026-12", "2026-12-28") });
+      const l = await dia(eu, "2026-12-29");
+      const daLuz = l.filter((a) => /Luz/.test(a.title + a.body));
+      assert.deepEqual(daLuz.map((a) => [a.hora, a.title, a.ref, a.acoes?.length]), [[8, "Lembrete: Luz", "rec:12:2026-12", 2]], mostra(l));
+      assert.ok(l.some((a) => /Plano/.test(a.title)), `as outras contas continuam avisando\n${mostra(l)}`);
+      // sem pagar, no outro dia a conta não some: volta como vencida
+      assert.ok((await dia(eu, "2026-12-30")).some((a) => /Luz/.test(a.title + a.body)));
+    }, true);
+  });
+});
+
+describe("“como funcionam os avisos?”", () => {
+  const PERGUNTAS = ["Como funcionam os avisos?", "como funciona o aviso", "quantos avisos eu recebo?", "quantos avisos você manda por dia?", "que horas você me avisa?", "a que horas chegam os avisos?", "como funcionam as notificações?", "quantas vezes você me avisa por dia?"];
+  const diz = async (f: string) => {
+    const { runText } = await import("../src/lib/commands");
+    const r = await runText(f, { source: "app", today: "2026-12-27" });
+    assert.ok(!r.changed, `${f}: só responde, não muda nada`);
+    return r.reply;
+  };
+  const casos: [string, (d: any) => void, RegExp[], RegExp | null][] = [
+    ["4 por dia", () => {}, [/até \*4 avisos por dia\*/, /\*8h\*/, /\*12h e 18h\*/, /\*22h\*/, /\*me avisa mais\*, \*desliga os avisos\*/], /2 em 2 horas|não está ligada/],
+    ["4 por dia, com o resumo às 6h30", (d) => { d.lembretes.abertura = { h: 6, m: 30 }; }, [/\*6h30\*: quanto dá para gastar/], /\*8h\*/],
+    ["4 por dia, com o resumo pausado", (d) => { d.lembretes.semResumo = true; }, [/\*8h\*: as contas que vencem.*pausado/], /quanto dá para gastar/],
+    ["de 2 em 2 horas", (d) => { d.lembretes.modo = "2h"; }, [/\*de 2 em 2 horas, das 6h às 22h\*/, /\*me avisa menos\*.*\*desliga os avisos\*/], /Você recebe até/],
+    ["desligados", (d) => { d.lembretes.modo = "off"; }, [/\*desligados\*/, /quando uma conta vence \(às 8h\)/, /\*me avisa menos\*.*\*liga os avisos\*/], /Você recebe até/],
+    ["sem aparelho", (d) => { d.push = []; }, [/não está ligada em nenhum aparelho/], null],
+  ];
+  for (const [nome, prep, tem, naoTem] of casos) test(`${nome}: diz quantos, a que horas e como mudar`, async () => {
+    await pessoa((d) => { d.comecoFeito = "2026-12-26"; d.incomes = [salario]; d.recurring = SEIS; prep(d); }, async () => {
+      const primeira = await diz(PERGUNTAS[0]);
+      for (const re of tem) assert.match(primeira, re);
+      if (naoTem) assert.doesNotMatch(primeira, naoTem);
+      for (const f of PERGUNTAS.slice(1)) assert.equal(await diz(f), primeira, f);
+    });
+  });
+
+  test("o que ele diz bate com o que chega: 4 por dia nas horas ditas", async () => {
+    const { janelasDoDia } = await import("../src/lib/lembretes");
+    assert.deepEqual([janelasDoDia("3x", 0, false), janelasDoDia("2h", 0, false).length, janelasDoDia("2h", 1, false), janelasDoDia("2h", 2, false), janelasDoDia("2h", 0, true)], [[8, 12, 18, 22], 9, [8, 12, 18, 22], [8, 22], [8, 22]]);
+  });
+
+  test("não toma o lugar de outra pergunta nem de um pedido; e as frases que ele ensina funcionam", async () => {
+    const { lerMeuJeito } = await import("../src/lib/meuJeito");
+    const { parseMessage } = await import("../src/lib/parser");
+    for (const f of ["quantas vezes eu recebo?", "quantas vezes recebi esse mês?", "que horas você me avisa do dentista?", "me avisa que horas é a reunião amanhã", "quando eu recebo?", "como funciona o cartão?", "me lembra de ligar pro João às 15h", "quanto recebo?"])
+      assert.equal(lerMeuJeito(f), null, f);
+    assert.deepEqual(["me avisa mais", "liga os avisos", "me avisa menos", "desliga os avisos"].map((f) => (lerMeuJeito(f) as any)?.modo), ["2h", "2h", "3x", "off"]);
+    assert.equal(parseMessage("manda o resumo às 7h30", "2026-12-27")[0].kind, "resumoHora");
+  });
 });

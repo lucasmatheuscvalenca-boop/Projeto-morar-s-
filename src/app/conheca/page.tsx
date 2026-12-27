@@ -64,11 +64,11 @@ function Etiquetas({ itens }: { itens: [keyof typeof TRACOS, string][] }) {
 }
 const Seguro = ({ children }: { children: React.ReactNode }) => <p className="s-seguro"><Ic n="cadeado" />{children}</p>;
 
-/** O jeito de perguntar (a frase da marca: "Meu banqueiro, dá pra gastar?"). As contas batem com o exemplo da abertura. */
+/** O jeito de perguntar (a frase da marca: "Meu banqueiro, dá pra gastar?"). As respostas são as do app, na conta do exemplo da abertura (conferidas em tests/promessas-do-site.test.ts). */
 const PERGUNTAS = [
   ["dá pra pedir uma pizza de 40 hoje?", "Dá.", "Ainda sobram R$\u00A04,10 para hoje."],
-  ["dá pra jantar fora por 120?", "Hoje não.", "Ainda cabem R$\u00A044,10."],
-  ["dá pra comprar um tênis de 539,40?", "Em 6x, dá.", "São R$\u00A089,90 por mês, a partir de janeiro."],
+  ["dá pra jantar fora por 120?", "Hoje passa:", "ainda dá R$\u00A044,10."],
+  ["dá pra comprar um tênis de 539,40?", "Cabe:", "pode comprar à vista hoje."],
 ] as const;
 
 export default async function Conheca() {
@@ -274,7 +274,7 @@ export default async function Conheca() {
                 <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra">
-                <div className="s-bolha eu" data-passo>TV de 3.000 em até 10x sem juros. Parcelo?</div>
+                <div className="s-bolha eu" data-passo>TV de 3.000 em até 10x sem juros, sem desconto. Parcelo?</div>
                 <div className="s-bolha ele" data-passo="900" data-digita="Fazendo a conta…|Olhando os próximos meses…"><span className="certo">Parcele em 7x</span><br />De <b>R$ 428,57</b>. Em 8x ou mais, a parcela chega em agosto, junto do seguro do carro. Em 3x, pesaria em janeiro, com o IPVA.</div>
                 <div className="s-quadro" data-passo="1000">
                   <div className="s-item" data-passo="450"><span className="s-dnum ag">3x</span><div>R$ 1.000,00 por&nbsp;mês<small>janeiro fica apertado</small></div><span className="s-etq av">aperta</span></div>

@@ -9,6 +9,8 @@ import { legendaExplica } from "./descobrir";
 import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
+import { pushAll } from "./push";
+import { quatroPorDia } from "./quatroAvisos";
 import { textoSemValores } from "./semana";
 import { sendButtons, sendImage, sendList, sendText, uploadMedia, type Botao, type Cabecalho } from "./whatsapp";
 import { BOTAO_SEM_VALORES, BOTOES_OI, comBotoes, dividirParaBotoes, menuAjuda, RODAPE_VIDEO, saudacao, textoBoasVindas, textoOi, textoVideoAtrasado, tipoDeConversa, VIDEO_DESDE } from "./zapUi";
@@ -75,6 +77,13 @@ export async function mandarVideoSeFaltar(cfg: WaEffective, to: string): Promise
       delete d.zapVideo;
       d.zapVideoFalhas = (d.zapVideoFalhas ?? 0) + 1;
     });
+}
+
+/** A notificação do que foi anotado pelo WhatsApp. Nos 4 avisos por dia não vai: o recibo já chegou lá, na mesma hora. */
+export async function avisarAnotado(r: Pick<RunResult, "headline" | "reply">): Promise<void> {
+  if (quatroPorDia(await readDoc())) return;
+  const livre = r.reply.match(/Livre no mês: \*([^*]+)\*/)?.[1];
+  await pushAll({ title: r.headline || "Anotado pelo WhatsApp", body: livre ? `Livre no mês: ${livre}` : "Seu controle foi atualizado.", url: "/", tag: "whatsapp" });
 }
 
 /**

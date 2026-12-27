@@ -559,7 +559,7 @@ function deQuemE(f: string, texto: string): RespostaLivre | null {
   // "o João me paga 400", "minha ex me paga 400 de pensão": sem dizer de quem nem de quê, o botão trocaria o salário
   const natureza = f.match(/\b(?:de|da) (pensao|mesada|aluguel|ajuda|vale|comissao|diaria|adiantamento|bonus|gorjeta)\b/)?.[1];
   const sujeito = quem || natureza ? null : f.match(/(?:^|[,.;] )(?:(o|a|os|as|meu|minha|seu|dona) )?([a-z]{2,20}(?: [a-z]{2,20})?) (?:sempre |tambem )?me (?:ajuda|da|manda|passa|paga|deposita|dao|mandam|passam|pagam|ajudam|depositam)\b/);
-  const nomeado = quem ? dito(quem).toLowerCase() : sujeito && !/\b(?:que|quem|ele|ela|eles|elas|nao|hoje|todo|toda|mes|eu|voce|vc|ja|so|e|ai|quando|banqueiro|gente)\b/.test(sujeito[2]) ? capitalize(dito(sujeito[2])) : null;
+  const nomeado = quem ? dito(quem).toLowerCase() : sujeito && !/\b(?:que|quem|ele|ela|eles|elas|nao|hoje|agora|todo|toda|mes|eu|voce|vc|ja|so|e|ai|quando|banqueiro|gente)\b/.test(sujeito[2]) ? capitalize(dito(sujeito[2])) : null;
   const de = natureza ? ` de ${dito(natureza)}` : nomeado ? ` ${/^(?:mae|esposa|tia|irma|filha|namorada|patroa|sogra|amiga|cunhada|prima|sobrinha|neta|noiva|mulher|vizinha|inquilina|ex[- ](?:mulher|esposa))$/.test(quem ?? "") || /^(?:a|as|minha|dona)$/.test(sujeito?.[1] ?? "") || new RegExp(`\\b(?:minha|a) ${quem}\\b`).test(f) ? "da" : "do"} ${nomeado}` : "";
   // "me manda o resumo e…": é um pedido para o app, e não alguém mandando dinheiro
   const pedido = /^(?:(?:oi|ola|banqueiro|por favor|ai|e)[ ,]+)*me (?:manda|da|passa|ajuda|mostra|diz|fala)\b(?! (?:uns |r\$ ?)?\d)/.test(f);
