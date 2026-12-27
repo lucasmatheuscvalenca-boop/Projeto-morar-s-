@@ -1173,7 +1173,7 @@ const MEXEU = (i: Intent) => i.kind === "gasto" || i.kind === "pagar" || i.kind 
 export async function aiParse(
   text: string,
   ctx: AiContext,
-  opts: { apiKey: string; model: string; anexo?: Anexo; pessoa?: string; /** como a pessoa contou que recebe, para o extrato (fontes.ts) */ renda?: string; /** a segunda tentativa, no modelo leve: a pessoa já esperou */ rapido?: boolean; /** quanto está reservado no teto para esta mensagem (US$): a correção de um número só acontece se couber */ reservado?: number; /** "o salário só vai cair dia 8", sem o valor: o ganho já cadastrado, no dia novo (previsto.ts) */ diaNovo?: (nome: string, dia: number) => Intent | null },
+  opts: { apiKey: string; model: string; anexo?: Anexo; pessoa?: string; /** como a pessoa contou que recebe, para o extrato (fontes.ts) */ renda?: string; /** a segunda tentativa, no modelo leve: a pessoa já esperou */ rapido?: boolean; /** quanto está reservado no teto para esta mensagem (US$): a correção de um número só acontece se couber */ reservado?: number; /** "o salário só vai cair dia 8", sem o valor: o ganho já cadastrado, no dia novo (previsto.ts) */ diaNovo?: (nome: string, dia: number, mes?: string) => Intent | null },
 ): Promise<{ intents: Intent[]; costUsd: number; /** o que o app faz sozinho (comandos.ts) */ comando?: string; /** a frase de gente, antes do que o app respondeu */ fala?: string; /** o que ele diria, se nem a leitura do app entender */ reserva?: string; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura }> {
   // mensagem de texto: a pessoa está esperando, então são no máximo 26 s contando a segunda tentativa, e depois o modelo
   // leve tem mais 14; foto e PDF têm o prazo deles (lerDocumento)
@@ -1307,7 +1307,7 @@ export async function aiParse(
       case "ganho_fixo": {
         const dia = a.dia != null && a.dia >= 1 && a.dia <= 31 ? Math.round(a.dia) : null;
         if (!valor) {
-          const novo = opts.diaNovo?.(desc || "Salário", dia ?? (validDate(a.data) ? Number(a.data!.slice(8, 10)) : 0));
+          const novo = opts.diaNovo?.(desc || "Salário", dia ?? (validDate(a.data) ? Number(a.data!.slice(8, 10)) : 0), validDate(a.data) && a.data!.slice(0, 7) > monthKeyOf(ctx.today) ? a.data!.slice(0, 7) : undefined);
           if (novo) intents.push(novo);
           break;
         }

@@ -8,7 +8,7 @@ import { addDays, addMonths, monthKeyOf, monthName, parseISO } from "./dates";
 import type { Income } from "./finance";
 import { acharFonte, aindaVale, ehDaFonte, nomeGuardado, NOMES_DE_FONTE, quandoDeve, quedasDoMes, SEM_NOME, type DadosDaRenda, type FonteRenda } from "./fontes";
 import { money, parseValor } from "./money";
-import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
+import { mesMaisProximo, numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import { capitalize, fold } from "./text";
 
 export interface Previsto { nome: string; valor: number; dia: number | null; /** AAAA-MM */ mes: string; /** "entre 500 e 800": o `valor` é o menor, e este o maior */ ate?: number; /** "na verdade 900": o palpite que ela está acertando (o id da fonte) */ troca?: string }
@@ -261,27 +261,39 @@ type GanhoFixo = Extract<Intent, { kind: "ganhoFixo" }>;
 /** "Agora cai dia 8", "todo dia 8": o dia de todo mês mudou, e não só o deste. */
 export const DE_TODO_MES = /\b(?:agora|todo|toda|sempre|passou|mudou|a partir)\b/;
 /**
- * O ganho de todo mês que ainda não caiu, só naquele mês, no dia novo e com o valor que já está cadastrado. Null: não há um com
- * esse nome, há mais de um, o dia já é esse, ou já passou com ele ainda em aberto neste mês.
+ * O ganho de todo mês que ainda não caiu, só naquele mês, no dia novo e com o valor que já está cadastrado. `dito`: o mês que ela
+ * disse ("dia 8 de fevereiro"). Null: não há um com esse nome, há mais de um, o dia já é esse, ou já passou com ele ainda em aberto.
  */
-export function comDiaNovo(nome: string, dia: number, incomes: SabeDaRenda["incomes"], hoje: string): GanhoFixo | null {
+export function comDiaNovo(nome: string, dia: number, incomes: SabeDaRenda["incomes"], hoje: string, dito?: string | null): GanhoFixo | null {
   const atual = monthKeyOf(hoje), fixos = incomes.filter((i) => !i.auto && i.tipo === "Fixo"), dele = (x: { descricao: string }) => ehDaFonte(x.descricao, { nome });
   const nomes = [...new Set(fixos.filter((i) => i.month >= addMonths(atual, -1) && dele(i)).map((i) => i.descricao))];
   if (nomes.length !== 1 || dia < 1 || dia > 31) return null;
-  const doMes = (mes: string) => fixos.find((i) => i.month === mes && i.descricao === nomes[0]), agora = doMes(atual), passou = dia < parseISO(hoje).d;
-  if (agora?.status === "Pendente" && passou) return null;
-  const mes = agora?.status === "Pendente" ? atual : addMonths(atual, 1), la = doMes(mes);
-  if (la && la.status !== "Pendente") return null;
+  const doMes = (mes: string) => fixos.find((i) => i.month === mes && i.descricao === nomes[0]), agora = doMes(atual);
+  const mes = dito ?? (agora?.status === "Pendente" ? atual : addMonths(atual, 1)), la = doMes(mes);
+  if (mes < atual || mes > addMonths(atual, 2) || (mes === atual && dia < parseISO(hoje).d) || (la && la.status !== "Pendente")) return null;
   const de = la ?? agora ?? doMes(addMonths(atual, -1)), valor = de?.ganhoManual ?? de?.valorSistema ?? 0;
   return valor > 0 && de?.dia !== dia ? { kind: "ganhoFixo", descricao: nomes[0], valor, dia, parcelas: 1, vem: true, ...(mes > atual ? { aPartirDe: mes } : {}) } : null;
 }
+const DO_MES = String.raw`(?:d[eo] )?${MES_DITO}`;
+/** O mês desse dia: "dia 8 de fevereiro", "dia 8 do mês que vem". Dito antes dele ("em fevereiro, dia 8"), só um mês que ainda vem. */
+export function mesDoDia(texto: string, dia: number, hoje: string): string | null {
+  const f = fold(texto).replace(/\s+/g, " "), colado = f.match(new RegExp(String.raw`\bdia ${dia} (${DO_MES})\b`))?.[1], solto = mesMaisProximo(f.split(new RegExp(String.raw`\bdia ${dia}\b`))[0], hoje);
+  return colado ? mesMaisProximo(colado, hoje) : solto && solto > monthKeyOf(hoje) ? solto : null;
+}
+/** O que sobra do pedaço em que ela disse o dia, sem o que é do próprio ganho: sobrou "aluguel" ou "me lembra", o dia é de outra coisa. */
+const DO_GANHO = new RegExp(String.raw`\bdia \d{1,2}\b|\b(?:${DO_MES}|[nd]?es[st]e mes|do mes|vou receber|recebo|(?:me |vai |vao )+pagar|pagam?|deposita(?:r|m)?|cair|cai|vem|vir|entrar?|sair?|vai|vao|deve|so|somente|apenas|la|mesmo|agora|nao|caiu|veio|entrou|atras\w+|adi(?:ou|aram|ado|ada|ar)|foi|parece|infelizmente|o|a|meu|minha|me|pra|para|pro|no|em|ate|salario|ordenado|pagamento|empresa|firma|chefe|patrao|patroa|rh|ele|ela|eles|disse(?:ram)?|falou|falaram|avisou|avisaram)\b|[^a-z]`, "g");
 /** "o salário só vai cair dia 8", "meu pagamento atrasou, só dia 8": ela diz só o dia. Null: a frase é outra coisa. */
 export function diaNovoDoGanho(texto: string, incomes: SabeDaRenda["incomes"], hoje: string): GanhoFixo | null {
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.! ]+$/, "").trim(), dias = [...f.matchAll(/\bdia (\d{1,2})\b(?! ?[/,.]\d)/g)];
   if (f.length > 120 || /[?\n]/.test(texto) || dias.length !== 1 || /\d/.test(f.replace(dias[0][0], " ")) || DE_TODO_MES.test(f) || PARTE.test(f) || E_OUTRO.test(f)) return null;
   if (!(/\b(?:so|somente|apenas)\b/.test(f) && /\b(?:cai|cair|vem|vir|entra|entrar|sai|sair|pagam?|pagar|depositam?|depositar|recebo|receber)\b/.test(f)) && !/\b(?:atras\w+|adia(?:ram|do|da|r)|adiou|nao (?:caiu|veio|entrou))\b/.test(f)) return null;
-  const nome = [...new Set(incomes.filter((i) => !i.auto && i.tipo === "Fixo").map((i) => i.descricao))].find((n) => new RegExp(`\\b${fold(n).replace(/[^a-z0-9 ]/g, ".")}\\b`).test(f)) ?? (/\b(?:salario|ordenado|vou receber|recebo)\b|(?<!fazer )(?:\b(?:o|meu) )\bpagamento\b(?! d[aeo]s?\b)/.test(f) ? "Salário" : null);
-  return nome ? comDiaNovo(nome, Number(dias[0][1]), incomes, hoje) : null;
+  const nomeEm = (t: string) => [...new Set(incomes.filter((i) => !i.auto && i.tipo === "Fixo").map((i) => i.descricao))].find((n) => new RegExp(`\\b${fold(n).replace(/[^a-z0-9 ]/g, ".")}\\b`).test(t)) ?? (/\b(?:salario|ordenado|vou receber|recebo)\b|(?<!fazer )(?:\b(?:o|meu) )\bpagamento\b(?! d[aeo]s?\b)/.test(t) ? "Salário" : null);
+  // "só vou pagar o aluguel dia 18 porque o salário atrasou": o dia é do pedaço em que ela disse, e nele só pode haver o ganho
+  const sobra = (t: string, nome: string | null) => (nome ? t.replace(fold(nome), " ") : t).replace(DO_GANHO, " ").trim();
+  const partes = f.replace(/\bmes que vem\b/g, "proximo mes").split(/[,;.]|\b(?:e|mas|porque|pq|pois|entao|por isso|ai|dai|que|q|porem)\b/).map((x) => x.trim()).filter(Boolean), aqui = partes.findIndex((x) => x.includes(dias[0][0]));
+  const antes = partes.slice(0, aqui).reverse(), perto = (xs: string[]) => { const i = xs.findIndex((x) => nomeEm(x) || sobra(x, null)); return i < 0 ? null : nomeEm(xs[i]); };
+  const nome = nomeEm(partes[aqui] ?? "") ?? perto(antes) ?? (antes.length ? null : perto(partes.slice(aqui + 1)));
+  return nome && !sobra(partes[aqui], nome) ? comDiaNovo(nome, Number(dias[0][1]), incomes, hoje, mesDoDia(f, Number(dias[0][1]), hoje)) : null;
 }
 /**
  * O que foi lido, com o dinheiro dito em dúvida fora do livre: vale para quem conversa e para a leitura do próprio app. Null:

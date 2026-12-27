@@ -225,3 +225,87 @@ test("pizza no sábado: a conta é a do dia dela, e não a de hoje", async () =>
     assert.match(await diz("e se eu pedir uma pizza de 1.300 no sábado?", leu("posso_gastar", "Pizza", 1300)), /^Não cabe no livre de janeiro\.[^]*Passaria: R\$ 70,00/, "1.300 - 1.230");
   });
 });
+
+// ── 8. quem lê só conversa, e nada muda: a resposta não promete o que não foi feito ──
+/** Janeiro, dia 12: salário na conta; a luz de 180 paga ou não. Livre de 1.230 (2.800 - 1.300 - 180 - 90). */
+const janeiro = (luz: boolean, guardado: number | null = null) => (d: any) => { salarioPorCair(d); d.incomes[0].status = "Recebido"; if (luz) d.recurringPaid = [{ recurringId: 11, month: "2027-01", pago: true }]; d.months.find((m: any) => m.key === "2027-01").guardado = guardado; };
+const guardadoDe = async (ler: () => Promise<any>) => (await ler()).months.find((m: any) => m.key === "2027-01").guardado ?? 0;
+test("\"não paguei a luz\", com o cérebro só conversando: a luz volta para em aberto, e \"já paguei a luz\" paga", async () => {
+  for (const [t, resposta] of [["não paguei a luz", "Entendi! A luz fica em aberto, vence dia 15."], ["não paguei a luz", "Ainda não mexi em nada. Me diz com outras palavras?"], ["a luz eu ainda não paguei", "Tudo bem, fica em aberto."], ["ops, não paguei a luz não", "Entendi, em aberto."], ["não paguei a luz nem a academia", "Certo, as duas ficam em aberto."]])
+    await pessoa("2027-01-12", janeiro(true), async ({ diz, pagas }) => {
+      assert.deepEqual(await pagas(), ["Luz"]);
+      const r = await diz(t, { resposta });
+      assert.deepEqual(await pagas(), [], `${t}: ${r}`); assert.match(r, /^Voltei Luz de janeiro para em aberto: R\$ 180,00/, `${t}: ${r}`);
+      await diz("desfazer"); assert.deepEqual(await pagas(), ["Luz"], t);
+    });
+  // com o que mais ele guardou da mesma mensagem, também
+  await pessoa("2027-01-12", janeiro(true), async ({ diz, pagas, ler }) => { await diz("não paguei a luz", { resposta: "Certo, fica em aberto. Eu te pergunto dia 15.", retorno: { data: "2027-01-15", pergunta: "Já pagou a luz?" } }); assert.deepEqual(await pagas(), []); assert.match(JSON.stringify(await ler()), /Já pagou a luz\?/); });
+  for (const t of ["já paguei a luz", "a luz eu já paguei", "a luz já tá paga"]) await pessoa("2027-01-12", janeiro(false), async ({ diz, pagas }) => { const r = await diz(t, { resposta: "Boa! Menos uma." }); assert.deepEqual(await pagas(), ["Luz"], `${t}: ${r}`); assert.match(r, /^Paga: Luz · R\$ 180,00/, r); });
+  // o que já está como ela disse não muda, e a conversa é a do cérebro; a conta que não é daqui também
+  for (const [luz, t, resposta] of [[false, "não paguei a luz", "Tudo bem, ela vence dia 15."], [true, "já paguei a luz", "Boa! Menos uma."], [false, "já paguei a luz do vizinho", "Que gentileza a sua. Quanto foi?"], [false, "não paguei a van da escola", "Quanto é a van?"], [false, "acho que já paguei a luz", "Quer que eu marque como paga?"]] as const)
+    await pessoa("2027-01-12", janeiro(luz), async ({ diz, pagas }) => { assert.equal(await diz(t, { resposta }), resposta, t); assert.deepEqual(await pagas(), luz ? ["Luz"] : [], t); });
+  // duas com o mesmo nome: a pergunta dele vale mais que o palpite do app
+  await pessoa("2027-01-12", (d) => { janeiro(false)(d); d.recurring[1].conta = "Luz de casa"; d.recurring[2].conta = "Luz da loja"; }, async ({ diz, pagas }) => { assert.equal(await diz("já paguei a luz", { resposta: "Qual delas, a de casa ou a da loja?" }), "Qual delas, a de casa ou a da loja?"); assert.deepEqual(await pagas(), []); });
+});
+test("\"não guardei os 100\" tira os 100 do guardado, com e sem o cérebro, e \"guardei 100\" guarda", async () => {
+  for (const s of [null, { resposta: "Sem problema, os 100 voltam para o livre." }, { resposta: "Entendi, tirei os 100 do guardado." }]) for (const t of ["não guardei os 100", "os 100 eu não guardei", "ops, não guardei 100"])
+    await pessoa("2027-01-12", janeiro(false), async ({ diz, livre, ler }) => {
+      await diz("guardei 200"); await diz("guardei 100");
+      assert.equal(await livre(), 930, "1.230 - 300");
+      assert.match(await diz(t, s), /^Tirei do guardado: R\$ 100,00\. Restam R\$ 200,00 guardados\.\n/, t);
+      assert.equal(await guardadoDe(ler), 200, t); assert.equal(await livre(), 1030, t);
+      await diz("desfazer"); assert.equal(await guardadoDe(ler), 300, t);
+    });
+  // não há 100 anotados, ou ela ainda vai guardar: nada sai, e ninguém diz que saiu
+  for (const [tem, t, resposta] of [[300, "não guardei os 100", "Entendi, tirei os 100 do guardado."], [null, "não guardei os 100", "Beleza, tirei os 100."], [100, "ainda não guardei os 100", "Sem pressa."]] as const)
+    await pessoa("2027-01-12", janeiro(false, tem), async ({ diz, ler }) => { assert.doesNotMatch(await diz(t, { resposta }), /tirei/i, t); assert.equal(await guardadoDe(ler), tem ?? 0, t); });
+  await pessoa("2027-01-12", janeiro(false), async ({ diz, livre }) => { assert.match(await diz("guardei 100", { resposta: "Boa! 100 guardados." }), /^Guardado: R\$ 100,00/); assert.equal(await livre(), 1130); });
+  await pessoa("2027-01-12", janeiro(false), async ({ diz, livre }) => { assert.match(await diz("recebi 200 do João", { resposta: "Que bom, os 200 entraram!" }), /^Novo ganho: R\$ 200,00 · João/); assert.equal(await livre(), 1430); });
+  await pessoa("2027-01-12", janeiro(false), async ({ diz, livre }) => { assert.equal(await diz("recebi 200 do João", { resposta: "Foi o que ele te devia?" }), "Foi o que ele te devia?"); assert.equal(await livre(), 1230); });
+});
+
+// ── 9. "paguei a luz, mas não a academia" ──
+test("\"paguei a luz, mas não a academia\", com vírgula e sem o cérebro, paga só a luz", async () => {
+  for (const t of ["paguei a luz, mas não a academia", "paguei a luz mas não a academia", "paguei a luz, só que não a academia", "paguei a luz, porém a academia não", "não paguei a academia, mas paguei a luz"])
+    await pessoa("2027-01-05", salarioPorCair, async ({ diz, pagas }) => { const r = await diz(t); assert.deepEqual(await pagas(), ["Luz"], `${t}: ${r}`); });
+  await pessoa("2027-01-05", salarioPorCair, async ({ diz, pagas }) => { await diz("paguei a luz, e a academia"); assert.deepEqual(await pagas(), ["Academia", "Luz"]); });
+});
+
+// ── 10. o dia é do salário, e no mês que ela disse ──
+test("salário atrasado: o dia de outra coisa na mesma frase não vira o dia dele", async () => {
+  for (const t of ["só vou pagar o aluguel dia 18 porque o salário atrasou", "o salário atrasou, a comissão cai dia 20", "o salário atrasou, me lembra dia 8", "o salário atrasou, vou no banco dia 8", "o salário atrasou e o aluguel vence dia 10", "o salário atrasou, só vou pagar dia 18"])
+    for (const s of [null, { resposta: "Entendi. Segura até ele cair." }]) await pessoa("2027-01-05", salarioPorCair, async ({ diz, ler }) => {
+      const r = await diz(t, s), d = await ler();
+      assert.doesNotMatch(r, /Salário de janeiro: R\$/, t); if (s) assert.equal(r, s.resposta, t);
+      assert.deepEqual(d.incomes.filter((i: any) => i.descricao === "Salário").map((i: any) => i.dia), [5], t);
+    });
+  // e o dia que é dele continua valendo, dito de outros jeitos
+  for (const t of ["o salário não caiu, minha chefe disse que só dia 8", "o salário atrasou, vão pagar só dia 8", "só vai cair dia 8 o salário", "o salário foi adiado para o dia 8", "a empresa só vai depositar o salário dia 8"])
+    await pessoa("2027-01-05", salarioPorCair, async ({ diz, ler }) => { assert.match(await diz(t), /Salário de janeiro: R\$ 2\.800,00, dia 8\./, t); assert.equal((await ler()).incomes[0].dia, 8, t); });
+});
+test("\"só vai cair dia 8 de fevereiro\" é fevereiro, com e sem o cérebro", async () => {
+  for (const t of ["o salário só vai cair dia 8 de fevereiro", "o salário só vai cair dia 8 do mês que vem", "em fevereiro o salário só vai cair dia 8"])
+    for (const s of [null, leu("ganho_fixo", "Salário", null, { data: "2027-02-08" }), leu("ganho_fixo", "Salário", null, { dia: 8 }), { resposta: "Certo, dia 8 de fevereiro." }]) await pessoa("2027-01-05", salarioPorCair, async ({ diz, ler }) => {
+      assert.match(await diz(t, s), /Salário de fevereiro: R\$ 2\.800,00, dia 8\./, t);
+      const de = async (mes: string) => (await ler()).incomes.filter((i: any) => i.month === mes && i.descricao === "Salário").map((i: any) => i.dia);
+      assert.deepEqual([await de("2027-01"), await de("2027-02")], [[5], [8]], t);
+    });
+  // o mês que só o cérebro entendeu também vale
+  await pessoa("2027-01-05", salarioPorCair, async ({ diz, ler }) => { await diz("minha chefe disse q o pagamento foi pro outro mes, dia 8", leu("ganho_fixo", "Salário", null, { data: "2027-02-08" })); const s = (await ler()).incomes.filter((i: any) => i.descricao === "Salário").map((i: any) => [i.month, i.dia]).slice(0, 2); assert.deepEqual(s, [["2027-01", 5], ["2027-02", 8]]); });
+  // o que a frase diz de fevereiro depois do dia não é o mês dele
+  await pessoa("2027-01-05", salarioPorCair, async ({ diz, ler }) => { await diz("o salário só vai cair dia 8, em fevereiro volta ao normal"); assert.equal((await ler()).incomes[0].dia, 8); });
+});
+
+// ── 11. quem vive só de comissão ──
+test("compra: quem vive só de comissão e já disse para onde ela vai espera o dia dela, e não ouve \"mande quanto você ganha\"", async () => {
+  const soComissao = (para: string, dias = [20]) => (d: any) => { d.recurring = [conta(10, "Aluguel", 1300, 25), conta(11, "Luz", 180, 25)]; d.fontes = [{ id: "f1", nome: "Comissão", dias, de: 3000, ate: 3000 }]; d.separa = { em: "2026-12-01T12:00:00Z", grupos: [], ganhos: [{ nome: "Comissão", para }] }; };
+  for (const [para, vai] of [["mercado", "é para o mercado"], ["viagem", "é para a viagem"], ["reserva", "é para guardar"]])
+    for (const s of [null, leu("posso_gastar", "Air fryer", 600)]) await pessoa("2027-01-12", soComissao(para), async ({ diz }) => {
+      const r = await diz("posso comprar uma air fryer de 600?", s);
+      assert.equal(r, `Ainda não consigo dizer se air fryer (R$ 600,00) cabe. A comissão do dia 20 ${vai}: espere ela cair para ver o que sobra.`);
+    });
+  await pessoa("2027-01-12", soComissao("mercado", []), async ({ diz }) => assert.match(await diz("posso comprar uma air fryer de 600?"), /A comissão é para o mercado: espere ela cair para ver o que sobra\.$/));
+  for (const t of ["posso comer uma pizza de 80 hoje?", "quero juntar 5000 até julho"]) await pessoa("2027-01-12", soComissao("viagem"), async ({ diz }) => { const r = await diz(t); assert.match(r, /espere ela cair/, `${t}: ${r}`); assert.doesNotMatch(r, /mande quanto você ganha/, t); });
+  // quem não contou nada continua ouvindo o que falta
+  await pessoa("2027-01-12", (d) => { d.recurring = [conta(10, "Aluguel", 1300, 25)]; }, async ({ diz }) => assert.match(await diz("posso comprar uma air fryer de 600?"), /mande quanto você ganha/));
+});

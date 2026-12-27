@@ -11,7 +11,7 @@ import {
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
 import { comoFicaADivida, extraDaConversa, lerPagandoMais, lerPagouParcela, lerRespostaDaParcela, pagandoNoMes, pagarParcela, parcelaNasContas, parcelaSemResposta, perguntaDaParcela, perguntouAgora, porNasContas } from "./dividaNoMes";
 import { acabou, baixarParcela, contaDaParcela, contaDesmarcada, contaPaga, contasParecidas, mesmoNome, mesmoValor, parcelaPagaNo } from "./parcelaPaga";
-import { diaLongo, possoComprar } from "./possoComprar";
+import { diaLongo, doDono, possoComprar } from "./possoComprar";
 import { descontoTemPrazo, falaDoDesconto, lerPrazo, PERGUNTA_DO_PRAZO, prazoNaFrase } from "./prazoDoDesconto";
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
@@ -518,6 +518,8 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
 
   // ninguém contou ao app quanto entra: "não cabe em 12 meses" seria mentira; pede o que falta
   const semRenda = ctx.rendaAtual <= 0.004 && ctx.meses.every((m) => m.renda <= 0.004);
+  // ela contou, e já disse para onde vai: pedir de novo quanto ela ganha não ajuda
+  const falta = doDono(ctx, true) ?? FALTA_GANHO;
 
   switch (pedido.tipo) {
     case "anotarDivida":
@@ -533,7 +535,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     case "meta": {
       const ja = doc.metas.find((m) => fold(m.nome) === fold(pedido.nome));
       const r = planoDaMeta({ nome: pedido.nome, alvo: pedido.alvo, prazo: pedido.prazo!, jaTem: ja?.atual ?? 0 }, ctx);
-      if (semRenda && !("erro" in r) && r.cartao.tom === "atencao") return soTexto(`Ainda não consigo dizer se dá para juntar ${money(pedido.alvo)} até lá. ${FALTA_GANHO}`, "meta");
+      if (semRenda && !("erro" in r) && r.cartao.tom === "atencao") return soTexto(`Ainda não consigo dizer se dá para juntar ${money(pedido.alvo)} até lá. ${falta}`, "meta");
       return "erro" in r ? soTexto(r.erro, "meta") : montar(r, "meta");
     }
     case "comprar": {
@@ -592,7 +594,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       }) : async () => null;
       if ((semRenda || (consumo && cur && semGanhoNoMes(cur, hoje))) && r.cartao.tom !== "bom") {
         await guardar();
-        return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${FALTA_GANHO}`, "comprar");
+        return soTexto(`Ainda não consigo dizer se ${pedido.descricao ? `${pedido.descricao.toLowerCase()} (${money(pedido.preco)})` : money(pedido.preco)} cabe. ${falta}`, "comprar");
       }
       await guardar();
       // o desconto já foi respondido: o botão dele dá lugar ao "não comprei"

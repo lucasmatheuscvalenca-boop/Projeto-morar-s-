@@ -484,7 +484,7 @@ export function conferirResposta(resposta: string, sabe: Sabe): { texto: string 
   for (const frase of t.split(/(?<=[.!?])\s+|\n/)) if (PRODUTO.test(fold(frase)) && INDICA.test(fold(frase).replace(SEM_INDICAR, " "))) return NAO;
   if (/\bsem (?:nenhum )?risco\b|\bgarantid[oa]s?\b|\b(?:lucro|rendimento|retorno|aprovacao) (?:e )?cert[oa]\b/.test(fold(t))) return NAO;
   // o que não foi feito: ele não mexe no banco, e o que é para anotar passa pelas ações
-  if (/\b(?:transferi|paguei|fiz o pix|agendei|cancelei|anotei|marquei|registrei|cadastrei|guardei|salvei|lancei|apaguei|removi|deletei|corrigi|atualizei|mudei|adicionei|criei|coloquei|enviei|avisei|(?:esta|ta|ficou) (?:anotad|marcad|registrad|agendad|cadastrad|salv|apagad|removid|excluid)[oa]|(?:apagad|removid|excluid|deletad)[oa]s? d[aeo]s? (?:seu|sua)s?)\b|(?:^|[.!?]\s+)(?:(?:pronto|prontinho|feito|certo|ok)[,.!]*\s+)?tirei [ao]s? /.test(fold(semExemplos(t)))) return NAO;
+  if (/\b(?:transferi|paguei|fiz o pix|agendei|cancelei|anotei|marquei|registrei|cadastrei|guardei|salvei|lancei|apaguei|removi|deletei|corrigi|atualizei|mudei|adicionei|criei|coloquei|enviei|avisei|(?:esta|ta|ficou) (?:anotad|marcad|registrad|agendad|cadastrad|salv|apagad|removid|excluid)[oa]|(?:apagad|removid|excluid|deletad)[oa]s? d[aeo]s? (?:seu|sua)s?)\b|(?:^|[.!?]\s+)(?:(?:pronto|prontinho|feito|certo|ok|entendi|entendido|beleza|tudo bem|sem problemas?|combinado|claro)[,.!]*\s+)?tirei [ao]s? /.test(fold(semExemplos(t)))) return NAO;
   // com o acento: "esse valor já exclui as contas" não é nada feito
   if (/(?<![\wà-ú])excluí(?![\wà-ú])/i.test(semExemplos(t)) || prometeOQueNaoFaz(t)) return NAO;
   const inteiro = sabe.quadro, itens = itensDoQuadro(inteiro);

@@ -319,12 +319,13 @@ function cobreOMes(ctx: ContextoCoord): ContextoCoord {
   return { ...ctx, meses };
 }
 
-/** "A comissão do dia 30 é para a viagem: não contei com ela." Só a próxima, para não encher a resposta. */
-function doDono(ctx: ContextoCoord): string | null {
+/** "A comissão do dia 30 é para a viagem: não contei com ela." Só a próxima, para não encher a resposta. `soEla`: é tudo o que entra. */
+export function doDono(ctx: ContextoCoord, soEla?: true): string | null {
   const x = ctx.comDono?.[0];
   if (!x) return null;
   const { nome, ela } = comoChamar([x.nome]), dia = x.semDia ? "" : x.data.startsWith(ctx.atual) ? ` do dia ${Number(x.data.slice(8, 10))}` : ` de ${diaLongo(x.data)}`;
   const vai = x.guarda ? "é para guardar" : `é para ${/,| e /.test(x.para) ? x.para : `${art(x.para)} ${minusc(x.para)}`}`;
+  if (soEla) return `${comMaiuscula(nome)}${dia} ${vai}: espere ${ela} cair para ver o que sobra.`;
   return x.conta ? `${comMaiuscula(nome)}${dia} ${vai}: contei só os ${money(x.conta)} que pagam conta.` : `${comMaiuscula(nome)}${dia} ${vai}: não contei com ${ela}.`;
 }
 

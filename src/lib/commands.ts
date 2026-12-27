@@ -19,7 +19,7 @@ import { BANCOS_RE, diaOuMesDito, doMesPedido, naoEFechar, numerosDaPergunta, me
 import { oQueFazerCom, quantoE } from "./quantoE";
 import { anualDoMesQueVem, comContaDoAno, contaDoAno, maisUmaParte } from "./contaDoAno";
 import { ganhosDitos } from "./qualGanho";
-import { acharConta, avisosQueCabem, comOMesDito, contasDoPeriodo, mesDito, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
+import { acharConta, avisosQueCabem, comOMesDito, contasDoPeriodo, mesDito, mudaAConta, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
 import { datasetOf, getComputed, mesDoComeco, ops } from "./repo";
 import { ADMIN, juntarLeituras, listarUsuarios, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, capitalize, cortar, fold, perguntaPorExtenso, plain } from "./text";
@@ -68,7 +68,7 @@ import { contaContada, respostaDaContaDita } from "./contaContada";
 import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { adiantado, alvo as alvoDe, caiuAntes, caiuNoExtrato, chegouMais, daVirada, deQualMes, DO_TRABALHO, donosDasEntradas, entradaAParte, falaDeMes, oQueCaiu, parteDoValor, pedidoDaResposta, respostaDoQueCaiu, semODia, semOsGanhosDela, soUmMes, temONome, type Caindo, type Caiu, type PerguntaDoQueCaiu } from "./caiuQual";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
-import { cabeNoSeparado, contarNaMeta, devolverAoLivre, guardadoEmLinha, jaGuardou, lerLiberar, liberar, mesmaRegra, nomeDoTipo, paraOndeFoi, pedeContarNaMeta, refazSeparado, separadoEmLinha, tirarDoSeparado, vaiSerSeparado, quandoCair } from "./donoConversa";
+import { cabeNoSeparado, contarNaMeta, devolverAoLivre, guardadoEmLinha, guardouOuNao, jaGuardou, lerLiberar, liberar, mesmaRegra, nomeDoTipo, paraOndeFoi, pedeContarNaMeta, refazSeparado, separadoEmLinha, tirarDoSeparado, vaiSerSeparado, quandoCair } from "./donoConversa";
 import { guardadosPorFora } from "./dinheiroComDono";
 import { aplicarSeparacao, comoDivisao, esperaASeparacao, gastoComGrupo, grupoDoUltimo, lerSeparacao, naOrdemDela, perguntaSeSepara, respostaDoGrupo, sabeParaSeparar, textoDaSeparacao } from "./separar";
 import { aplicarJeito, estadoDoJeito, lerMeuJeito, linhasDoJeito, semALinha, temJeito } from "./meuJeito";
@@ -89,7 +89,7 @@ import { pedeApagarHoje, perguntarDeHoje, respostaDeHoje } from "./apagarDia";
 import { aindaVai, ganhoProtegido, tirouParaPagar } from "./enganos";
 import { conferirParcelas } from "./parcelaETotal";
 import { lerNaoVemMais, respostaDoNaoVem } from "./naoVem";
-import { comDiaNovo, DE_TODO_MES, depoisDoPalpite, diaNovoDoGanho, guardarPrevisto, oMesmoGanho, previstoQueCaiu, soPrevisto } from "./previsto";
+import { comDiaNovo, DE_TODO_MES, depoisDoPalpite, diaNovoDoGanho, guardarPrevisto, mesDoDia, oMesmoGanho, previstoQueCaiu, soPrevisto } from "./previsto";
 import { entregasTexto, merecoTexto } from "./perguntasCurtas";
 import { amanhaTexto } from "./amanha";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, ondeSegurar, porForma } from "./perguntas";
@@ -4971,7 +4971,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       const usd = opts.anexo ? estimarDocumento({ anexo: opts.anexo }) : estimarMensagem(model, paraLer, contexto);
       const r = await comReserva(
         { today, model, pessoa: quemUsa, documento: Boolean(opts.anexo), usd },
-        () => aiParse(paraLer, contexto, { ...comoLer, reservado: usd, ...(opts.anexo ? {} : { diaNovo: (nome: string, dia: number) => (DE_TODO_MES.test(fold(text)) ? null : comDiaNovo(nome, dia, doc.incomes, today)) }) }),
+        () => aiParse(paraLer, contexto, { ...comoLer, reservado: usd, ...(opts.anexo ? {} : { diaNovo: (nome: string, dia: number, mes?: string) => (DE_TODO_MES.test(fold(text)) ? null : comDiaNovo(nome, dia, doc.incomes, today, mes ?? mesDoDia(text, dia, today))) }) }),
       );
       intents = estornoComoEntrada(r.intents, pre);
       // "1.500 em 5x de 300" lido como 5 vezes de 1.500: vale a frase dela
@@ -5193,6 +5193,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   if (diaDito) {
     intents = [diaDito];
     if (opts.veio) opts.veio.fala = undefined;
+  }
+  // "não paguei a luz", "já paguei a luz", "não guardei os 100", e quem leu só conversou ("fica em aberto", "boa, menos uma!"): a
+  // resposta prometia, e nada mudava. Vale o que o app leu
+  const SO_FALA = ["conversa", "desconhecido"], junto = ["fontes", "retorno"];
+  if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado && !opts.veio?.comando && intents.some((i) => SO_FALA.includes(i.kind)) && intents.every((i) => SO_FALA.includes(i.kind) || junto.includes(i.kind))) {
+    const recebeu = pre.length === 1 && pre[0].kind === "recebimento" && pre[0].valor != null && /^(?:(?:eu|ja|hoje) )*recebi (?:r\$ ?)?[\d.,]+(?: reais)? d[aeo] [a-z]+[.! ]*$/.test(fold(text).trim()) && !intents.some((i) => i.kind === "conversa" && /\?[\s*_.]*$/.test(i.texto));
+    const feito = recebeu || mudaAConta(text, pre, c0, cur0, today) ? pre : guardouOuNao(text, doc, cur0.key);
+    if (feito) {
+      intents = [...feito, ...intents.filter((i) => junto.includes(i.kind))];
+      if (opts.veio) opts.veio.fala = undefined;
+    }
   }
   // "acho que esse mês vem uns 1.100": ela não tem certeza, e o livre não conta com esse dinheiro antes de cair (previsto.ts)
   const acerto = opts.intents || opts.anexo || gruposExtrato || esperado ? null : depoisDoPalpite(text, doc, today, opts.agora) ?? lerNaoVemMais(text, doc, today, opts.agora);

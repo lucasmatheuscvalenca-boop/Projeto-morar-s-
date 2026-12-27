@@ -1,6 +1,7 @@
 // O dinheiro com dono, na conversa: o que dizer (e marcar) quando cai o ganho que ela já disse para onde vai, quando ela gasta
 // com aquilo e quando pede de volta. A conta que já está no mês não é descontada duas vezes: aí é só explicar. O cálculo fica
 // em dinheiroComDono.ts. Testado em tests/dinheiro-com-dono.test.ts.
+import { valoresDaFrase } from "./anotacaoClara";
 import { nomeBeneficio } from "./beneficio";
 import { categorizarCom } from "./categorias";
 import { feminino } from "./coordenador";
@@ -10,6 +11,7 @@ import { destinoDe, GUARDAR, type Destino } from "./destinoDoDono";
 import { computeAll, type Bill, type Computed, type Income, type IncomeView, type MonthView } from "./finance";
 import { money, parseValor, pct, r2 } from "./money";
 import { datasetOf, ops } from "./repo";
+import type { Intent } from "./parser";
 import { destinoDoGanho } from "./separar";
 import type { Doc, UndoOp } from "./store";
 import { bestMatch, fold } from "./text";
@@ -228,6 +230,22 @@ export function jaGuardou(d: Doc, mes: string, valor: number): string | null {
   if (!sao.length) return null;
   for (const x of sao) x.dono = { ...x.dono!, avisou: true };
   return `Esses *${money(valor)}* já estão no guardado: contei quando ${sao.length > 1 ? "o dinheiro" : comArtigo(sao[0].descricao).replace(/\*/g, "")} caiu, e não somei de novo. Se você guardou mais ${money(valor)}, mande *guardei mais ${String(valor).replace(".", ",")}*.`;
+}
+
+/** A frase inteira é "não guardei os 100", ou "guardei 100", e mais nada. */
+const SO_GUARDEI = /^(?:(?:ops|opa|epa|eita|putz|na verdade|eu|ja|hoje|nao|acabei|guardei|guardando|os|aqueles|esses|reais|r\$|esse|este|nesse|neste|mes)\s+)+$/;
+/**
+ * Quem leu só conversou ("tirei os 100", "boa, 100 guardados!"), e nada mudou: o que ela disse do guardado. O "não guardei" só tira o
+ * que está anotado neste mês com esse valor. Null: a frase é outra coisa, ou não há o que mudar.
+ */
+export function guardouOuNao(texto: string, d: Doc, mes: string): Intent[] | null {
+  const f = fold(texto).replace(/[.!,]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim(), [valor, ...mais] = valoresDaFrase(f), tem = d.months.find((m) => m.key === mes)?.guardado ?? 0;
+  if (!valor || mais.length || !SO_GUARDEI.test(`${f.replace(/\d[\d.,]*/, "").replace(/\s+/g, " ").trim()} `)) return null;
+  if (!/\bnao\b/.test(f)) return /\bguardei\b/.test(f) ? [{ kind: "guardar", valor }] : null;
+  const nota = d.actions.find((a) => !a.undone && a.undo?.some((u) => u.op === "setGuardado" && u.month === mes) && a.summary.replace(/\*/g, "").split("\n")[0].match(/^Guardado(?: no plano .+?)?: (R\$\s[\d.,]*\d)/)?.[1] === money(valor));
+  if (tem < valor - 0.005 || (!nota && Math.abs(tem - valor) > 0.005)) return null;
+  const plano = nota?.summary.replace(/\*/g, "").match(/^Guardado no plano (.+?): /)?.[1];
+  return [{ kind: "guardar", valor: -valor, comGasto: true, ...(plano ? { destino: plano } : {}) }];
 }
 
 /** Quanto deste ganho já caiu. */

@@ -9,7 +9,7 @@ import { money, r2 } from "./money";
 import { mesMaisProximo, type Intent } from "./parser";
 import { ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
-import { bestMatch, fold } from "./text";
+import { bestMatch, fold, sobraDoNome } from "./text";
 import { cobrancaAParte, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
 
 const nomeDoMes = (k: string) => monthName(k).toLowerCase();
@@ -158,6 +158,26 @@ export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: 
   const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...rec, ...(rec.valoresMes ? { valoresMes: { ...rec.valoresMes } } : {}) } }];
   rec.valoresMes = { ...rec.valoresMes, [x.mes]: valor };
   return { line: `*${x.nome}* de ${quando}: *${money(valor)}* (o cadastrado é ${money(valorNoMes({ valor: rec.valor, valoresAntes: rec.valoresAntes }, x.mes))} e nos outros meses não muda). ${depois}`, undo, month: x.mes };
+}
+
+/**
+ * Quem leu só conversou ("a luz fica em aberto", "boa, menos uma!"): o que ela disse que pagou, ou que não pagou, ainda muda alguma
+ * conta? Só com as contas ditas pelo nome, todas daqui, e sem dúvida de qual é.
+ */
+export function mudaAConta(texto: string, lidos: Intent[], c: Computed, cur: MonthView, today: string): boolean {
+  // "acho que já paguei a luz": ela não tem certeza, e a pergunta de quem leu vale mais
+  if (/\b(?:acho|talvez|sera|parece|nao (?:sei|lembro))\b/.test(fold(texto))) return false;
+  // "paga a internet" é um pedido, que o app não faz: só o que já aconteceu
+  if (lidos.some((i) => i.kind === "pagar") && !/\b(?:paguei|pagamos|quitei|(?:ta|tao|esta|estao|foi|foram) pag[oa]s?)\b/.test(fold(texto))) return false;
+  const achadas = separarPagamentos(lidos, c, cur, today).map((i) => {
+    const dito = i.kind === "pagar" ? i.descricao : i.kind === "contaStatus" && i.tipo === "naoPaguei" ? i.conta : "";
+    const mes = mesDito(dito, today), nome = (mes?.nome ?? dito).replace(/(?<=\s)(?:já|ja|ainda|tá|ta|está|esta|foi)(?=\s|$)/gi, " ").trim(), m = mes ? c.months.find((v) => v.key === mes.key) : cur;
+    const x = nome && m ? acharConta(m, nome) : null;
+    if (!x || !m || sobraDoNome(nome, x.nome).length) return null;
+    const outras = contasDe(m).filter((y) => fold(y.nome) !== fold(x.nome) && !sobraDoNome(nome, y.nome).length);
+    return outras.length && fold(x.nome).trim() !== fold(nome) ? null : { muda: x.pago !== (i.kind === "pagar") };
+  });
+  return achadas.length > 0 && achadas.every(Boolean) && achadas.some((x) => x!.muda);
 }
 
 /** "paguei a luz e a internet": uma de cada vez, quando pelo menos duas partes são contas daqui (senão, é um nome só: "Água e esgoto"). */
