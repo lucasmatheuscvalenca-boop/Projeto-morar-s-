@@ -702,8 +702,7 @@
   color-scheme: dark;
 }
 .site.noite .s-abre::before { background: radial-gradient(90% 52% at 100% 10%, rgba(27, 108, 184, 0.56), transparent 72%), radial-gradient(90% 48% at 0% 10%, rgba(16, 128, 127, 0.64), transparent 72%); }
-/* termina na cor em que começa: o degradê anda e se repete, e sem isso a emenda cortava uma letra em duas cores */
-.site.noite .s-abre h1 em { background-image: linear-gradient(100deg, #A6F5E4 2%, #3CCFB8 45%, #5BA6EE 76%, #A6F5E4 98%); -webkit-background-clip: text; background-clip: text; }
+.site.noite .s-abre h1 em { background-image: linear-gradient(100deg, #A6F5E4, #3CCFB8 45%, #5BA6EE); -webkit-background-clip: text; background-clip: text; }
 .site.noite .s-topo { border-bottom-color: rgba(255, 255, 255, 0.08); }
 .site.noite .s-perguntas .s-bolha.eu { background: #103A3A; color: #F2F2F4; }
 .site.noite .s-perguntas .s-bolha.ele { background: #1E1F23; }

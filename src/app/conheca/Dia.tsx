@@ -10,13 +10,12 @@ type Momento = { hora: string; titulo: string; sub: string; falas: Fala[] };
 
 const Certo = ({ children }: { children: ReactNode }) => <span className="certo">✓ {children}</span>;
 
-// a mesma conta do resto do site: 1.722 livres em 20 dias, menos o que sai no dia (conferida em tests/site-conta.test.ts)
-export const MOMENTOS: Momento[] = [
+const MOMENTOS: Momento[] = [
   {
     hora: "07:40", titulo: "Começar o dia sabendo", sub: "O número do dia, antes do primeiro gasto.",
     falas: [
       { de: "eu", corpo: "quanto dá pra gastar hoje?" },
-      { de: "ele", corpo: <>Bom dia! Hoje dá <b>R$ 86,10</b>.<br />Até o fim do mês são <b>R$ 1.722</b> livres.</> },
+      { de: "ele", corpo: <>Bom dia! Hoje dá <b>R$ 84</b>.<br />Até o fim do mês são <b>R$ 1.680</b> livres.</> },
       { de: "ele", corpo: <>As contas do mês já estão separadas, e os <b>R$ 1.260</b> de guardar{"\u00a0"}também.</> },
     ],
   },
@@ -24,28 +23,28 @@ export const MOMENTOS: Momento[] = [
     hora: "12:30", titulo: "Anotar escrevendo", sub: "Uma frase curta já basta.",
     falas: [
       { de: "eu", corpo: "gastei 42 no mercado" },
-      { de: "ele", corpo: <><Certo>Anotado</Certo><br />Mercado · <b>R$ 42,00</b><br />Hoje ainda dá <b>R$ 44,10</b></> },
+      { de: "ele", corpo: <><Certo>Anotado</Certo><br />Mercado · <b>R$ 42,00</b><br />Hoje ainda dá <b>R$ 42</b></> },
     ],
   },
   {
     hora: "14:10", titulo: "Anotar falando", sub: "Um áudio no meio da correria.",
     falas: [
       { de: "eu", tipo: "audio", corpo: <><span className="tri" /><span className="s-onda">{Array.from({ length: 18 }, (_, i) => <i key={i} />)}</span>0:04</> },
-      { de: "ele", fazendo: ["Ouvindo o áudio…", "Anotando…"], corpo: <>Ouvi: “uber, dezoito reais”<br /><Certo>Anotado</Certo><br />Uber · <b>R$ 18,00</b><br />Hoje ainda dá <b>R$ 26,10</b></> },
+      { de: "ele", fazendo: ["Ouvindo o áudio…", "Anotando…"], corpo: <>Ouvi: “uber, dezoito reais”<br /><Certo>Anotado</Certo><br />Uber · <b>R$ 18,00</b><br />Hoje ainda dá <b>R$ 24</b></> },
     ],
   },
   {
     hora: "18:20", titulo: "Mandar a foto", sub: "O comprovante vira lançamento.",
     falas: [
       { de: "eu", tipo: "foto", corpo: <div className="s-nota">FARMÁCIA BOA<u />1x dipirona 9,90<br />1x soro 9,90<u /><b><span>TOTAL</span><span>19,80</span></b></div> },
-      { de: "ele", fazendo: ["Lendo a foto…", "Anotando…"], corpo: <><Certo>Anotado</Certo><br />Farmácia · <b>R$ 19,80</b><br />Hoje ainda dá <b>R$ 6,30</b></> },
+      { de: "ele", fazendo: ["Lendo a foto…", "Anotando…"], corpo: <><Certo>Anotado</Certo><br />Farmácia · <b>R$ 19,80</b><br />Hoje ainda dá <b>R$ 4,20</b></> },
     ],
   },
   {
     hora: "21:00", titulo: "Fechar o dia", sub: "O que sobrou já entra na conta de amanhã.",
     falas: [
       { de: "eu", corpo: "e amanhã?" },
-      { de: "ele", corpo: <>Amanhã dá <b>R$ 86,43</b>.<br />O que sobrou hoje foi dividido pelos dias que faltam.</> },
+      { de: "ele", corpo: <>Amanhã dá <b>R$ 84,22</b>.<br />O que sobrou hoje foi dividido pelos dias que faltam.</> },
       { de: "ele", corpo: <>Lembrete: a internet vence amanhã, <b>R$ 99,90</b>.</> },
     ],
   },

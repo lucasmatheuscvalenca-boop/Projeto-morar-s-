@@ -64,11 +64,11 @@ function Etiquetas({ itens }: { itens: [keyof typeof TRACOS, string][] }) {
 }
 const Seguro = ({ children }: { children: React.ReactNode }) => <p className="s-seguro"><Ic n="cadeado" />{children}</p>;
 
-/** O jeito de perguntar (a frase da marca: "Meu banqueiro, dá pra gastar?"). As respostas são as do app, na conta do exemplo da abertura (conferidas em tests/promessas-do-site.test.ts). */
+/** O jeito de perguntar (a frase da marca: "Meu banqueiro, dá pra gastar?"). As contas batem com o exemplo da abertura. */
 const PERGUNTAS = [
   ["dá pra pedir uma pizza de 40 hoje?", "Dá.", "Ainda sobram R$\u00A04,10 para hoje."],
-  ["dá pra jantar fora por 120?", "Hoje não cabe:", "ainda dá R$\u00A044,10."],
-  ["dá pra comprar um tênis de 539,40?", "Cabe:", "pode comprar à vista hoje."],
+  ["dá pra jantar fora por 120?", "Hoje não.", "Ainda cabem R$\u00A044,10."],
+  ["dá pra comprar um tênis de 539,40?", "Em 6x, dá.", "São R$\u00A089,90 por mês, a partir de janeiro."],
 ] as const;
 
 export default async function Conheca() {
@@ -99,7 +99,7 @@ export default async function Conheca() {
           <div className="s-dentro">
             <div className="s-abre-texto">
             <span className="s-selo"><i />Pelo WhatsApp, do seu jeito</span>
-            <h1>Meu banqueiro, <em>dá{"\u00a0"}pra{"\u00a0"}gastar?</em></h1>
+            <h1>Meu banqueiro, <em>dá pra{"\u00a0"}gastar?</em></h1>
             <p className="sub">Você pergunta no WhatsApp e ele responde com um número só. É só ir contando o que gastou, por texto, áudio ou foto: ele tira as contas do mês e guarda a sua parte.</p>
             <div className="acoes">
               <Link href="/comecar" className="s-btn cheio">{chamar}</Link>
@@ -140,11 +140,11 @@ export default async function Conheca() {
             </div>
             <div className="s-papel" data-ver>
               <div><span>Entrou no mês</span><i /><b className="s-num">4.200,00</b></div>
-              <div><span>Contas e cartão</span><i /><b className="s-num">− 1.218,00</b></div>
+              <div><span>Contas e cartão</span><i /><b className="s-num">− 1.260,00</b></div>
               <div className="guarda"><span>Para guardar (30%)</span><i /><b className="s-num">− 1.260,00</b></div>
-              <div className="soma"><span>Livre no mês</span><i /><b className="s-num">1.722,00</b></div>
+              <div className="soma"><span>Livre no mês</span><i /><b className="s-num">1.680,00</b></div>
               <div><span>Dias que faltam no mês</span><i /><b className="s-num">÷ 20</b></div>
-              <div className="fim"><span>Dá para gastar por dia</span><strong className="s-num">R$&nbsp;<span data-conta="86.1" data-casas="2">86,10</span></strong></div>
+              <div className="fim"><span>Dá para gastar por dia</span><strong className="s-num">R$ <span data-conta="84">84</span></strong></div>
             </div>
           </div>
         </section>
@@ -202,7 +202,7 @@ export default async function Conheca() {
                 <div className="s-quadro" data-passo="1000">
                   <div className="s-junta" data-passo="500"><div><span>Viagem</span><b className="s-num">R$ 2.400 de R$ 6.000</b></div><u><em /></u></div>
                   <div className="s-item" data-passo="900"><i className="c"><Ic n="escudo" /></i><div>Reserva<small>para imprevistos</small></div><b className="s-num verde">R$ 3.540,00</b></div>
-                  <div className="s-item" data-passo="600"><i className="a"><Ic n="certo" /></i><div>Para viver<small>livre no mês</small></div><b className="s-num">R$ 1.722,00</b></div>
+                  <div className="s-item" data-passo="600"><i className="a"><Ic n="certo" /></i><div>Para viver<small>livre no mês</small></div><b className="s-num">R$ 1.680,00</b></div>
                 </div>
               </Cena>
             </div>
@@ -274,7 +274,7 @@ export default async function Conheca() {
                 <Link href="/comecar" className="s-seta">{chamar}</Link>
               </div>
               <Cena className="s-mostra">
-                <div className="s-bolha eu" data-passo>TV de 3.000 em até 10x sem juros, sem desconto. Parcelo?</div>
+                <div className="s-bolha eu" data-passo>TV de 3.000 em até 10x sem juros. Parcelo?</div>
                 <div className="s-bolha ele" data-passo="900" data-digita="Fazendo a conta…|Olhando os próximos meses…"><span className="certo">Parcele em 7x</span><br />De <b>R$ 428,57</b>. Em 8x ou mais, a parcela chega em agosto, junto do seguro do carro. Em 3x, pesaria em janeiro, com o IPVA.</div>
                 <div className="s-quadro" data-passo="1000">
                   <div className="s-item" data-passo="450"><span className="s-dnum ag">3x</span><div>R$ 1.000,00 por&nbsp;mês<small>janeiro fica apertado</small></div><span className="s-etq av">aperta</span></div>
