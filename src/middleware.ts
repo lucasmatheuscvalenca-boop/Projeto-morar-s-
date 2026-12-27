@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { checkSession, COOKIE } from "@/lib/auth";
 import { passouDoFreio } from "@/lib/freio";
 
-const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/conheca$/, /^\/comecar$/, /^\/presente\/[^/]{1,60}$/, /^\/insta$/, /^\/api\/presente\/aberto$/, /^\/lp\//, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp$/, /^\/api\/instagram$/, /^\/api\/asaas$/, /^\/api\/google\/(ir|volta)$/, /^\/api\/cron\//, /^\/api\/fila\/agenda$/, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/, /^\/abertura\/[\w.-]{1,40}$/];
+const PUBLIC = [/^\/login/, /^\/sair$/, /^\/privacidade$/, /^\/termos$/, /^\/conheca$/, /^\/comecar$/, /^\/presente\/[^/]{1,60}$/, /^\/insta$/, /^\/api\/presente\/aberto$/, /^\/lp\//, /^\/api\/saude$/, /^\/api\/webauthn\/entrada\//, /^\/api\/whatsapp$/, /^\/api\/instagram$/, /^\/api\/asaas$/, /^\/api\/google\/(ir|volta)$/, /^\/api\/cron\//, /^\/api\/fila\/agenda$/, /^\/api\/atalho\//, /^\/api\/calendario\//, /^\/manifest\.webmanifest$/, /^\/(?:robots\.txt|sitemap\.xml)$/, /^\/sw\.js$/, /^\/icons\//, /^\/marca\//, /^\/video\//, /^\/favicon/, /^\/apple-touch-icon/, /^\/abertura\/[\w.-]{1,40}$/];
 
 /** Desenhos, fontes e outros arquivos soltos: não passam pelo banco, então não contam no limite. */
 const ARQUIVO = /^\/(?:lp|icons|marca|abertura)\/|\.(?:png|jpe?g|svg|webp|gif|ico|css|js|woff2?|mp4|webmanifest|txt|xml)$/;

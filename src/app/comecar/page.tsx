@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
-import { COR_ESCURO } from "@/lib/themes";
+import { COR_NOITE } from "@/lib/themes";
 import { conviteVale, CUPOM_DIAS, cupomVale, deQuemE, garantirLinksSemNome, precoAnualDe, vendaDe } from "@/lib/acesso";
 import { cookies, headers } from "next/headers";
 import { todayISO } from "@/lib/dates";
@@ -14,7 +14,7 @@ import { Passos } from "./Passos";
 import "../site.css";
 
 export const metadata = { title: "Criar conta · Meu Banqueiro" };
-export const viewport = { themeColor: COR_ESCURO };
+export const viewport = { themeColor: COR_NOITE };
 export const dynamic = "force-dynamic";
 
 export default async function Comecar({ searchParams }: { searchParams: Promise<{ convite?: string; cupom?: string }> }) {
@@ -38,7 +38,7 @@ export default async function Comecar({ searchParams }: { searchParams: Promise<
     <div className="site noite s-passo-pagina">
       <TelaEscura />
       <aside className="s-lado">
-        <Link href="/conheca" aria-label="Voltar para o site"><Logo altura={30} /></Link>
+        <Link href="/conheca" aria-label="Voltar para o site" className="s-logo"><Logo altura={30} /></Link>
         <h1>{cupom ? `Presente ${deQuemE(cupom.nome)}.` : comConvite ? "Você foi convidado." : "Antes\u00a0de\u00a0gastar, uma\u00a0vírgula."}</h1>
         <p>{cupom?.semCusto ? "Sua conta é presente: você não paga nada. É só criar e começar." : cupom ? "Um mês grátis já está aplicado. É só criar a conta e começar." : dias > 0 ? `${dias} dias grátis para testar com calma.` : "Crie sua conta em um minuto."}</p>
         <ul>

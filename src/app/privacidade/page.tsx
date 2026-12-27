@@ -4,7 +4,7 @@ import { Logo } from "@/components/Marca";
 import { vitrine } from "@/lib/vitrine";
 import "../site.css";
 
-export const metadata = { title: "Privacidade · Meu Banqueiro", robots: { index: true, follow: true } };
+export const metadata = { title: "Privacidade · Meu Banqueiro" };
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export default async function Privacidade() {
   return (
     <div className="site">
       <main className="s-texto">
-        <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
+        <Link href="/conheca" aria-label="Meu Banqueiro" className="s-logo"><Logo altura={28} /></Link>
         <h1>Política de privacidade</h1>
         <p>Versão de 27 de dezembro de 2026.</p>
 

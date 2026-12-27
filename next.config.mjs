@@ -49,6 +49,9 @@ const nextConfig = {
           { key: "Permissions-Policy", value: "microphone=(self), camera=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), midi=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=()" },
         ],
       },
+      // só a página de entrada do site aparece no Google (pedido do Lucas em 27/12). Vem depois da regra geral porque vale a
+      // última: todo o resto continua escondido, inclusive o que for criado depois.
+      { source: "/conheca", headers: [{ key: "X-Robots-Tag", value: "index, follow" }] },
     ];
   },
 };

@@ -9,6 +9,7 @@ import { ContarAbertura } from "./ContarAbertura";
 import "../../site.css";
 
 export const metadata = { title: "Um presente para você · Meu Banqueiro", robots: { index: false } };
+export const viewport = { themeColor: "#6FE2CD" };
 export const dynamic = "force-dynamic";
 
 export default async function Presente({ params }: { params: Promise<{ codigo: string }> }) {

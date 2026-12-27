@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
-import { COR_ESCURO } from "@/lib/themes";
+import { COR_NOITE } from "@/lib/themes";
 import { linkDaTroca } from "@/lib/trocaSenha";
 import { NovaSenha } from "./NovaSenha";
 import "../../site.css";
 
 export const metadata = { title: "Senha nova · Meu Banqueiro", robots: { index: false }, referrer: "no-referrer" as const };
-export const viewport = { themeColor: COR_ESCURO };
+export const viewport = { themeColor: COR_NOITE };
 export const dynamic = "force-dynamic";
 
 export default async function Pagina({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
@@ -19,7 +19,7 @@ export default async function Pagina({ searchParams }: { searchParams: Promise<{
     <div className="site noite s-meio">
       <TelaEscura />
       <main className="s-cartao">
-        <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
+        <Link href="/conheca" aria-label="Meu Banqueiro" className="s-logo"><Logo altura={28} /></Link>
         {dono ? (
           <>
             <h1>{dono.nome}, crie a sua senha nova.</h1>

@@ -44,7 +44,7 @@ export function LoginForm({ volta, faceId, pessoas = false, google = false, goog
       ) : (
         <button type="button" className="btn block" onClick={() => setUsarSenha(true)}>Usar senha</button>
       )}
-      <div className="muted small" style={{ textAlign: "center" }}>Ainda não tem conta? <a href="/comecar" style={{ textDecoration: "underline" }}>Criar agora</a></div>
+      <div className="muted small" style={{ textAlign: "center" }}>Ainda não tem conta? <a href="/comecar" className="toque">Criar agora</a></div>
     </div>
   );
 }

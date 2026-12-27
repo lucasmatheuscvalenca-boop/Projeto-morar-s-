@@ -20,8 +20,10 @@ export const THEME_PEDIDO_COOKIE = "cf_tema_em";
 /** Cor da barra do navegador e da barra de status em cada modo. */
 export const COR_CLARO = "#F4F4F6";
 export const COR_ESCURO = "#0B0C0E";
+/** A noite da marca: a barra do navegador na entrada, no cadastro e até as boas-vindas. */
+export const COR_NOITE = "#04211E";
 
-/** O site, a entrada e o cadastro (até as boas-vindas) são sempre escuros, na cor do app. */
+/** O site, a entrada e o cadastro (até as boas-vindas) não seguem o claro e o escuro do aparelho. */
 export const sempreEscura = (caminho: string) => /^\/(login|comecar|assinar|acesso|bem-vindo|conheca)(\/|$)/.test(caminho);
 
 // Nomes antigos (visuais da planilha) continuam valendo.

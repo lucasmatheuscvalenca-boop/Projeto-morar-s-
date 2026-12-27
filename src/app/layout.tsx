@@ -51,7 +51,7 @@ import "./separado.css";
 /** Ler um extrato em PDF pelo Claude pode levar quase um minuto. */
 export const maxDuration = 300;
 
-const IMAGEM_DO_LINK = { url: "/marca/compartilhar.jpg?v=1", width: 1200, height: 630, alt: "Meu banqueiro, dá pra gastar?" };
+const IMAGEM_DO_LINK = { url: "/marca/compartilhar-2.jpg", width: 1200, height: 630, alt: "Antes de gastar, me pergunta. O banqueiro de terno, com uma vírgula no lugar da cabeça, aponta para você." };
 
 export const metadata: Metadata = {
   title: "Meu Banqueiro",

@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
-import { COR_ESCURO } from "@/lib/themes";
+import { COR_NOITE } from "@/lib/themes";
 import { ADMIN, readDocDe } from "@/lib/store";
 import { vitrine } from "@/lib/vitrine";
 import "../../site.css";
 
 export const metadata = { title: "Esqueci minha senha · Meu Banqueiro", robots: { index: false } };
-export const viewport = { themeColor: COR_ESCURO };
+export const viewport = { themeColor: COR_NOITE };
 export const dynamic = "force-dynamic";
 
 export default async function Esqueci() {
@@ -19,7 +19,7 @@ export default async function Esqueci() {
     <div className="site noite s-meio">
       <TelaEscura />
       <main className="s-cartao">
-        <Link href="/conheca" aria-label="Meu Banqueiro"><Logo altura={28} /></Link>
+        <Link href="/conheca" aria-label="Meu Banqueiro" className="s-logo"><Logo altura={28} /></Link>
         <h1>Esqueceu a senha?</h1>
         <p>A troca é feita pelo seu WhatsApp, do mesmo número da sua conta. Leva um minuto.</p>
         <ol className="s-roteiro">

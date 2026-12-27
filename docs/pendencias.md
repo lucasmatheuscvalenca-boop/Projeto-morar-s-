@@ -69,10 +69,14 @@ Atualizado em: 27/12/2026
   - Extrato: estorno entra como ganho; desfazer um extrato só desmarca as contas; extrato colado depois do dia 10 não marca o mês anterior.
   - Se o Claude passa de 20 segundos, são duas chamadas e só uma entra na conta do gasto.
 - [ ] **Custo por mensagem (27/12):** estimado em US$ 0,016 a US$ 0,07. Dez pessoas com quatro mensagens por dia dão uns US$ 42 por mês. Medir com o uso de verdade em janeiro e procurar o que baixa o custo (primeiro tema do `otimizador`).
+- [ ] **Google (27/12):** pedir ao Google para ler o site (Search Console) apressa a primeira aparição; precisa da conta do Lucas. Sem isso ele acha sozinho, em dias ou semanas.
+- [ ] **Começo de quem chega (27/12):** depois de instalar pelo botão, o passo volta para "Ver como" até a pessoa abrir pelo ícone; quem deixou os dois passos do aparelho para depois fica preso em "pôr o app na tela".
 - [ ] **Dinheiro separado em Conta por conta (27/12):** falta uma linha dizendo quanto veio do que estava separado. Muda o visual: mostrar opções ao Lucas antes.
 
 ## Feito há pouco
 
+- [x] 27/12: **site novo no ar, e aparecendo no Google** (opção 1, escolhida pelo Lucas: o banqueiro de vírgula responde "pizza de 40?"). Só a página de entrada (`/conheca`) pode aparecer na busca; o app, a entrada, o cadastro, os presentes, os Termos e a Privacidade continuam escondidos, e um teste percorre todas as telas para garantir (`tests/google-so-a-entrada.test.ts`). Existem agora `robots.txt` e `sitemap.xml`. A imagem do link no WhatsApp é a A ("Antes de gastar, me pergunta."), em `public/marca/compartilhar-2.jpg`; a antiga fica no lugar, para os links já enviados. Falta ver num iPhone de verdade e dentro do navegador do Instagram.
+- [x] 27/12: **começo de quem chega em uma linha só** (opção 2, escolhida pelo Lucas): o cartão "Seu começo" abre a lista quando a pessoa toca.
 - [x] 27/12: **WhatsApp novo no ar.** O banqueiro lê todas as mensagens primeiro. **Dinheiro que já tem dono:** "a comissão é para a viagem" tira o valor do livre quando ele cai, mostra a linha "Separado" no Mês (desenho 2, escolhido pelo Lucas) e devolve com "libera o da viagem". Se já existe uma meta com esse nome, o dinheiro vai para a meta. Conta apagada não volta sozinha, "apaga o dia" funciona, Pix e transferência o app diz que não faz, senha e chave Pix são escondidas também no meio da frase. A Agenda mostra as contas do mês que vem. Textos do site, dos Termos e da Privacidade acertados com o que o app faz.
 - [x] 27/12: **conta do ano contada duas vezes** (IPVA, IPTU, seguro): quem pagava antes de cadastrar, ou dizia "já paguei", via o valor somado de novo. Agora conta uma vez só, e duas contas na mesma mensagem não somem.
 - [x] 27/12: **salário contado duas vezes** quando caía antes do dia 1: agora o app entende que é o do mês seguinte, ou pergunta. Quem tem dois empregos continua com os dois.

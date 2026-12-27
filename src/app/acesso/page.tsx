@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
-import { COR_ESCURO } from "@/lib/themes";
+import { COR_NOITE } from "@/lib/themes";
 import { situacao, vendaDe } from "@/lib/acesso";
 import { todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
@@ -11,7 +11,7 @@ import { precoTexto } from "@/lib/vitrine";
 import "../site.css";
 
 export const metadata = { title: "Seu acesso · Meu Banqueiro" };
-export const viewport = { themeColor: COR_ESCURO };
+export const viewport = { themeColor: COR_NOITE };
 export const dynamic = "force-dynamic";
 
 export default async function Acesso() {

@@ -5,10 +5,11 @@ import { googleLigado, navegadorEmbutido } from "@/lib/google";
 import { Carinha } from "@/components/Carinha";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
-import { COR_ESCURO } from "@/lib/themes";
+import { COR_NOITE } from "@/lib/themes";
+import "../site.css";
 
 export const metadata = { title: "Entrar · Meu Banqueiro" };
-export const viewport = { themeColor: COR_ESCURO };
+export const viewport = { themeColor: COR_NOITE };
 export const dynamic = "force-dynamic";
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ volta?: string; google?: string }> }) {
@@ -19,7 +20,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     .catch(() => false);
   const temPessoas = await readDocDe(ADMIN).then((d) => (d.usuarios ?? []).some((u) => u.ativo)).catch(() => false);
   return (
-    <main className="login">
+    <main className="login aurora">
       <TelaEscura />
       {/* celular: o nome (sem a vírgula do fim, porque ela está grande ao lado) e o formulário logo abaixo */}
       <div className="login-faixa cel-so">

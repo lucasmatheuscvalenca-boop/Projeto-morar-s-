@@ -255,3 +255,56 @@ test("o desconto do anual é o mesmo no site e na tela de pagar, arredondado par
   assert.match(await textoDe("conheca", {}), /Anual 30% de desconto/);
   assert.match(fs.readFileSync(path.join(import.meta.dirname, "../src/app/assinar/page.tsx"), "utf8"), /const desconto = descontoAnualDe\(venda\);/);
 });
+
+// ───────── 5. as conversas desenhadas no site são as que o app responde ─────────
+
+const semTag = (h: string) => limpo(h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ")).replace(/\s+/g, " ").replace(/ ([:.])/g, "$1").trim();
+async function htmlDoSite(): Promise<string> {
+  const m = (await import("../src/app/conheca/page")) as unknown as { default: any };
+  return renderToStaticMarkup(await (m.default.default ?? m.default)());
+}
+
+test("a abertura: a página pergunta da pizza, e o app responde com as mesmas palavras, com 42 já gastos dos 86,10", async () => {
+  const html = await htmlDoSite();
+  const pergunta = semTag(html.match(/<p class="pergunta">(.*?)<\/p>/)![1]), resposta = semTag(html.match(/<p class="resposta"><span>(.*?)<small>/)![1]);
+  assert.deepEqual([pergunta, resposta], ["pizza de 40?", "Dá. Ainda sobram R$ 4,10 para hoje."]);
+  for (const source of ["whatsapp", "app"]) await comPessoa(async ({ manda }) => {
+    await manda("mercado 42", { source });
+    assert.equal(limpo((await manda(pergunta, { source })).reply).split("\n")[0].replace(/\*/g, ""), resposta, source);
+  });
+});
+
+test("o número que desce: a foto do mercado, o áudio da pizza e o amanhã dão os números da página", async () => {
+  const dia = (await htmlDoSite()).split('id="como"')[1].split("</section>")[0];
+  const [, mercado, pizza] = [...dia.matchAll(/<strong[^>]*>([\d,]+)<\/strong>/g)].map((m) => m[1]);
+  const falado = semTag(dia.match(/“([^”]+)”/)![1]);
+  await comPessoa(async ({ manda }) => {
+    const foto = await comClaude({ acoes: [acao({ valor: 42, descricao: "Mercado", data: HOJE, categoria: "Mercado" })], extrato: [], fatura: [] }, () => manda("", { anexo: { base64: Buffer.from("foto").toString("base64"), mime: "image/jpeg" }, rotulo: "Foto do comprovante" }));
+    assert.deepEqual(linhas(foto.reply), [`Hoje ainda dá R$ ${mercado}.`]);
+    const audio = await manda(falado, { rotulo: `Áudio: “${falado}”`, prefixo: `Ouvi: “${falado}”` });
+    assert.deepEqual(linhas(audio.reply), [`Hoje ainda dá R$ ${pizza}.`]);
+    const amanha = semTag(dia.match(/o que sobrou e dá (.*?)<\/b>/)![1]);
+    assert.ok(limpo((await manda("e amanhã?")).reply).replace(/\*/g, "").startsWith(`Amanhã dá ${amanha}`), amanha);
+  });
+});
+
+test("a TV do site: em 7x, porque em 6x pesa em janeiro (IPVA) e em 8x chega em agosto (seguro do carro)", async () => {
+  const html = await htmlDoSite(), t = semTag(html);
+  const pergunta = semTag(html.match(/<p class="fala">(TV de [^<]*)</)![1]);
+  await comPessoa(async ({ manda }) => {
+    for (const x of ["salário 4200 todo dia 5", "contas da casa 1218 todo dia 5", "paguei contas da casa", "ipva 600 dia 15/01/2027", "seguro do carro 1200 dia 10/08/2027", "mercado 300"]) await manda(x);
+    assert.match(limpo((await manda(pergunta)).reply), /^\*Parcele em 7x[\s\S]*R\$ 428,57[\s\S]*Em 6x, R\$ 500,00 pesariam em janeiro; em 8x, agosto já ficaria apertado \(Seguro do carro\)/);
+    assert.match(t, /Parcele em 7x\. 6x de R\$ 500,00 pesa em janeiro, com o IPVA aperta 7x de R\$ 428,57 cabe em todos os meses melhor 8x de R\$ 375,00 chega no seguro do carro aperta/);
+  }, (d) => { d.bills = []; });
+});
+
+test("a agenda do site: a frase escrita na página marca o lembrete", async () => {
+  const frase = semTag((await htmlDoSite()).match(/“(Me lembra de [^”]+)”/)![1]);
+  await comPessoa(async ({ manda }) => assert.match(limpo((await manda(frase)).reply), /^Combinado: te lembro de \*Renovar a CNH\* dom, 20\/12/));
+});
+
+test("o que o site não diz: quem conversa por trás, que só a gente faz, nem a senha do banco nos outros", async () => {
+  const t = semTag(await htmlDoSite());
+  assert.doesNotMatch(t, /\bIA\b|intelig[êe]ncia artificial|Claude|só a gente|só n[óo]s|os outros (?:pedem|apps)/i);
+  assert.match(t, /Não ligo no seu banco, de propósito\. Você conta o gasto e já vê quanto sobra hoje\. Esqueceu\? Manda o extrato\./);
+});

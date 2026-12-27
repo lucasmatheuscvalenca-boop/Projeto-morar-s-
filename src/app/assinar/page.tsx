@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/Marca";
 import { TelaEscura } from "@/components/TelaEscura";
-import { COR_ESCURO } from "@/lib/themes";
+import { COR_NOITE } from "@/lib/themes";
 import { descontoAnualDe, diasRestantes, precoAnualDe, situacao, TOLERANCIA_DIAS, vendaDe } from "@/lib/acesso";
 import { addDays, diaComAno, todayISO } from "@/lib/dates";
 import { ADMIN, BLOQUEADO, readDocDe, usuarioAtual } from "@/lib/store";
@@ -17,7 +17,7 @@ import { CancelarRenovacao, Planos } from "./Planos";
 import "../site.css";
 
 export const metadata = { title: "Continuar · Meu Banqueiro" };
-export const viewport = { themeColor: COR_ESCURO };
+export const viewport = { themeColor: COR_NOITE };
 export const dynamic = "force-dynamic";
 
 export default async function Assinar({ searchParams }: { searchParams: Promise<{ volta?: string }> }) {
