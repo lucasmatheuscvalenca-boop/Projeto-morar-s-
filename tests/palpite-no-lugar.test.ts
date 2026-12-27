@@ -212,3 +212,55 @@ test("8. \"Já caiu?\" respondido com \"só veio 500\" ou \"caiu\": entra como g
     assert.deepEqual([extras(d), d.bills.length], [[["Comissão", 500, "Recebido"]], 0], falas.join(" + "));
   });
 });
+
+test("9. dois palpites sem nome, em dias diferentes, são dois; no mesmo dia, ou corrigindo, o novo troca o antigo", async () => {
+  const sem = (v: number, dia: number) => ["Recebimento", dia, v];
+  for (const s of dosDois(ganhoFixo(300, "Salário", { dia: 18, parcelas: 1 }))) for (const [segunda, ficam] of [
+    ["acho que vêm uns 300 na sexta", [sem(500, 15), sem(300, 18)]], ["na verdade uns 300", [sem(300, 15)]], ["acho que caem uns 300 amanhã", [sem(300, 15)]], ["na verdade uns 300 na sexta", [sem(300, 18)]],
+  ] as [string, unknown[]][]) await comPessoa(async ({ diz, ler }) => {
+    await semClaude(() => diz("acho que caem 500 amanhã"));
+    const r = await comClaude(s, () => diz(segunda)), d = await ler();
+    assert.deepEqual([devem(d), extras(d), d.bills.length, livre(d)], [ficam, [], 0, LIVRE0], `${segunda}: ${r}`);
+  });
+  // um cai, ou fica certo, e o outro continua esperando
+  for (const [t, dia, ex] of [["recebi 500", "2026-12-15", ["Recebimento", 500, "Recebido"]], ["fechou, são 500 amanhã", HOJE, ["Recebimento", 500, "Pendente"]]] as [string, string, unknown[]][]) await comPessoa(async ({ diz, ler }) => {
+    await semClaude(async () => { await diz("acho que caem 500 amanhã"); await diz("acho que vêm uns 300 na sexta"); await diz(t, { today: dia }); });
+    assert.deepEqual([extras(await ler()), devem(await ler())], [[ex], [sem(300, 18)]], t);
+    // e o que ficou certo não muda quando o outro também fica
+    if (dia === HOJE) { await semClaude(() => diz("fechou, são 300 na sexta")); assert.deepEqual([extras(await ler()), devem(await ler())], [[ex, ["Recebimento", 300, "Pendente"]], []]); }
+  });
+});
+
+test("10. \"a comissão não vem mais\" e \"apaga a comissão\": só o palpite sai, com Desfazer; a de todo mês pergunta; o que caiu fica", async () => {
+  const APAGAR = acao({ tipo: "apagar", descricao: "Comissão" });
+  for (const t of ["a comissão não vem mais", "apaga a comissão", "não vem mais"]) for (const s of dosDois({ acoes: [APAGAR] })) await comPessoa(async ({ diz, ler }) => {
+    await semClaude(() => diz(PALPITE));
+    assert.equal(await comClaude(s, () => diz(t)), "Tirei *Comissão*: uns *R$ 1.100,00* dia 20 de dezembro. O livre não muda, porque esse dinheiro ainda não contava.\nSe foi engano, mande *desfazer*.", t);
+    assert.deepEqual([devem(await ler()), livre(await ler()), (await ler()).conversa.at(-1).cartoes?.botoes?.map((b: any) => b.titulo)], [[], LIVRE0, ["Desfazer"]], t);
+    await semClaude(() => diz("desfazer"));
+    assert.deepEqual(devem(await ler()), [["Comissão", 20, 1100]], t);
+  });
+  const fixa = (status: string) => (d: any) => { d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Comissão", ganhoManual: 900, dia: 18, status }); };
+  const comissoes = (d: any) => d.incomes.filter((i: any) => i.descricao === "Comissão").map((i: any) => [i.month, i.ganhoManual, i.status]);
+  for (const t of ["a comissão não vem mais", "apaga a comissão"]) {
+    // a de todo mês: pergunta antes, e cada resposta faz o que diz
+    for (const s of dosDois({ acoes: [APAGAR] })) for (const [resposta, fica] of [["só em dezembro", [["2027-01", 900, "Pendente"]]], ["não vou receber a comissão esse mês", [["2027-01", 900, "Pendente"]]], ["parou de vez", []], ["não recebo mais comissão", []]] as [string, unknown[]][]) await comPessoa(async ({ diz, ler }) => {
+      assert.equal(await comClaude(s, () => diz(t)), "*Comissão* está nos seus ganhos de todo mês: R$ 900,00. Não vem só em dezembro, ou parou de vez?", t);
+      assert.deepEqual(comissoes(await ler()), [["2026-12", 900, "Pendente"]], t);
+      await semClaude(() => diz(resposta));
+      assert.deepEqual([comissoes(await ler()), livre(await ler())], [fica, LIVRE0], resposta);
+    }, fixa("Pendente"));
+    // já caiu: não sai, e a pergunta é só do que vem depois
+    await comPessoa(async ({ diz, ler }) => {
+      assert.match(await semClaude(() => diz(t)), /^Os \*R\$ 900,00\* que já caíram em dezembro ficam como estão\..*\n\*Comissão\* está nos seus ganhos de todo mês: R\$ 900,00\. Paro de contar com ela daqui para a frente\?$/);
+      await semClaude(() => diz("sim"));
+      assert.deepEqual(comissoes(await ler()), [["2026-12", 900, "Recebido"]], t);
+    }, fixa("Recebido"));
+  }
+  // a que costuma cair e muda de valor também pergunta
+  await comPessoa(async ({ diz, ler }) => {
+    assert.match(await semClaude(() => diz("a comissão não vem mais")), /^\*Comissão\* costuma cair todo mês\. Não vem só em dezembro, ou parou de vez\?$/);
+    await semClaude(() => diz("só esse mês"));
+    assert.deepEqual((await ler()).fontes.map((f: any) => [f.nome, f.pula]), [["Comissão", ["2026-12"]]]);
+  }, (d) => { d.fontes = [{ id: "f1", nome: "Comissão", dias: [20], de: 500, ate: 1200, em: "2026-11-01T12:00:00Z" }]; });
+});

@@ -773,12 +773,24 @@ export interface QuedaPrevista {
   previsto?: true;
 }
 
+/** O nome de quando ela não disse de onde vem: é o mesmo que "recebi 500" recebe. Pode haver mais de um, em dias diferentes. */
+export const SEM_NOME = "Recebimento";
+/** Dos palpites sem nome do mês, os que ainda faltam cair: cada dinheiro que entrou sem nome é o de valor mais parecido. */
+function semNomeQueFaltam(fontes: FonteRenda[], d: DadosDaRenda, mes: string): FonteRenda[] {
+  const faltam = fontes.filter((f) => f.so && f.nome === SEM_NOME && f.previsto?.mes === mes);
+  if (faltam.length) d.incomes.filter((i) => i.month === mes && !i.auto && ehDaFonte(i.descricao, { nome: SEM_NOME })).forEach((i, k) => {
+    const longe = (f: FonteRenda) => Math.abs(f.previsto!.valor - (i.valorRecebido ?? i.ganhoManual ?? 0));
+    const dele = faltam.filter((f) => (f.previsto!.ja ?? 0) <= k).sort((a, b) => longe(a) - longe(b) || (a.previsto!.dia ?? 32) - (b.previsto!.dia ?? 32))[0];
+    if (dele) faltam.splice(faltam.indexOf(dele), 1);
+  });
+  return faltam;
+}
 /** Quando cada fonte deve cair num mês (AAAA-MM). Só o que ainda não caiu e não passou, no mês de hoje. */
 export function quedasDoMes(fontes: FonteRenda[] | undefined, d: DadosDaRenda, mes: string, hoje: string): QuedaPrevista[] {
   const { y, m } = parseISO(`${mes}-01`);
   const ultimo = daysInMonth(y, m);
   const agora = mes === monthKeyOf(hoje);
-  const out: QuedaPrevista[] = [];
+  const out: QuedaPrevista[] = [], semNome = semNomeQueFaltam(fontes ?? [], d, mes);
   for (const f of fontes ?? []) {
     const p0 = f.previsto?.mes === mes ? f.previsto : null;
     if (!p0 && (f.so || (f.meses?.length && !f.meses.includes(m)))) continue;
@@ -787,7 +799,7 @@ export function quedasDoMes(fontes: FonteRenda[] | undefined, d: DadosDaRenda, m
     // já está no mês com o próprio nome (recebido, ou a receber com valor): não conta de novo
     const noMes = d.incomes.filter((i) => i.month === mes && !i.auto && ehDaFonte(i.descricao, f));
     // "acho que esse mês vem uns 1.100": uma vez, com o valor dela, até cair
-    if (p0 && noMes.length <= (p0.ja ?? 0) && !noMes.some((i) => i.status === "Pendente")) {
+    if (p0 && (f.so && f.nome === SEM_NOME ? semNome.includes(f) : noMes.length <= (p0.ja ?? 0) && !noMes.some((i) => i.status === "Pendente"))) {
       const dia = p0.dia ?? f.dias.find((x) => !agora || x >= parseISO(hoje).d), data = isoDate(y, m, Math.min(ultimo, dia ?? ultimo));
       if (!agora || data >= hoje) out.push({ data, fonte: f, valor: p0.valor, previsto: true, ...(dia ? {} : { semDia: true as const }) });
       continue;

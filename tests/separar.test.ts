@@ -153,8 +153,8 @@ describe("na conversa", () => {
     assert.match(await manda("a comissão é para pagar o aluguel"), /Comissão → aluguel/);
     assert.equal((await readDoc()).recurringPaid.filter((p) => p.pago).length, 0);
     const r = await manda("recebi 900 de comissão");
-    assert.match(r, /vai para: \*aluguel\*/);
-    assert.match(r, /\*Aluguel\* \(R\$ 1\.200,00\) ainda está em aberto/);
+    // desde 27/12 ela diz quanto falta da conta, e por que o livre sobe (tests/dinheiro-com-dono.test.ts)
+    assert.match(r, /Foi para o \*aluguel\*\. Faltam \*R\$ 300,00\* dele\. Ele já tinha saído do livre, por isso o livre sobe\./);
   });
   test("explica, responde a pergunta, anota no grupo, corrige e desfaz", async () => {
     await manda("mercado 100");

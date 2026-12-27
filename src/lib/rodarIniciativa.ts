@@ -33,11 +33,11 @@ export async function rodarIniciativa(opts: { hoje?: string; hora?: number; agor
       d.perguntouSepara = at;
       d.esperando = { nome: "", entrada: false, em: at, separa: true };
     }
-    d.conversa = trimTail([...d.conversa, { de: "banqueiro" as const, texto: x.texto, at, via: "app" as const, ...(x.separa ? { cartoes: { botoes: x.separa.botoes } } : {}) }], 120);
+    d.conversa = trimTail([...d.conversa, { de: "banqueiro" as const, texto: x.texto, at, via: "app" as const, ...(x.separa || x.botoes ? { cartoes: { botoes: x.separa?.botoes ?? x.botoes! } } : {}) }], 120);
     return x;
   });
   if (!i) return null;
   const aparelhos = await pushAll({ title: i.titulo, body: i.texto.replace(/\*/g, ""), url: "/", tag: "iniciativa" }).catch((e) => { void registrarErro("iniciativa: aviso no celular", e); return 0; });
-  const zap = await avisoNoZap(i.texto, (i.separa?.botoes ?? []).map((b) => ({ id: `cmd:${b.texto}`, titulo: b.titulo })), { naConversa: false });
+  const zap = await avisoNoZap(i.texto, (i.separa?.botoes ?? i.botoes ?? []).map((b) => ({ id: `cmd:${b.texto}`, titulo: b.titulo })), { naConversa: false });
   return { texto: i.texto, zap, aparelhos };
 }

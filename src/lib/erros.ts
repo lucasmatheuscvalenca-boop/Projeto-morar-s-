@@ -1,13 +1,20 @@
 // Os últimos erros do app ficam guardados no documento do administrador (Gestão → O app → Saúde),
 // porque o plano gratuito da Vercel apaga os registros em 1 hora. Só o lugar e a mensagem do erro, sem valores.
+import { semSegredos } from "./segredos";
 import { ADMIN, mutateDe } from "./store";
 
 const MAX = 50;
 
+/** CNPJ, CPF ou telefone com DDD, com ou sem pontos. Na conversa, um número solto pode ser valor; num erro, não. Os códigos do Asaas (pay_123…) ficam. */
+const DOCUMENTO = /(?<![\w,.-])(?:\d{2}\.?\d{3}\.?\d{3}[/ ]?\d{4}[- ]?\d{2}|\d{3}[. ]?\d{3}[. ]?\d{3}[- ]?\d{2}|\+?(?:55[ .-]?)?\(?\d{2}\)?[ .-]?(?:9[ .-]?)?\d{4}[ .-]?\d{4})(?![\w-]|[.,]\d)/g;
+/** O Asaas repete no erro o que a pessoa digitou para pagar: CPF, CNPJ, telefone, e-mail e chave Pix saem daqui. */
+export const semDadosPessoais = (t: string): string => semSegredos(t, false).replace(DOCUMENTO, "(número escondido)");
+
 /** Anota um erro (sem nunca falhar por causa disso). */
 export async function registrarErro(onde: string, e: unknown): Promise<void> {
-  console.error(`[${onde}]`, e);
-  const msg = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 300);
+  const cru = e instanceof Error ? (e.stack ?? e.message) : String(e), limpo = semDadosPessoais(cru);
+  console.error(`[${onde}]`, limpo === cru ? e : limpo);
+  const msg = semDadosPessoais((e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ")).slice(0, 300);
   // pedido de quem não está dentro (ou não pode): não é defeito do app e não merece uma gravação por pedido
   if (/^(Entre de novo\.|Sessão encerrada\. Entre de novo\.|Só o administrador pode fazer isto\.|Seu acesso não está liberado\.)$/.test(msg)) return;
   // tela aberta desde antes de uma atualização: o app recarrega sozinho, não é defeito

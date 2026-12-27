@@ -15,6 +15,7 @@ import { money, parseValor, r2 } from "./money";
 import { CONTA_DITA, semCumprimento } from "./parser";
 import { pedeOQueNaoFaz } from "./naoFaz";
 import { querEmprestimo } from "./outraHistoria";
+import { semSegredos } from "./segredos";
 import { capitalize, cortar, fold, semInternetes } from "./text";
 
 export interface OQueSei {
@@ -232,7 +233,8 @@ export function numeroQueNaoEDinheiro(texto: string): { resposta: string; escond
   if (!/\d/.test(f) || f.length > 120 || /r\$|\breais\b|\b(?:gastei|paguei|comprei|recebi|custou|custa)\b/.test(f)) return null;
   // "o salário mínimo é 1500", "o mínimo vai subir para 1.743": é a notícia, e não o que ela ganha
   if (/^(?:(?:oi|olha|e|agora|ano que vem|em 20\d\d|esse ano)[ ,]+)*(?:o )?(?:novo |valor do )*(?:salario )?minimo (?:novo |agora |hoje |de 20\d\d )*(?:e|eh|esta|ta|foi|vai|sera|subiu|passou|passa|aumentou)\b[^\d]{0,25}\d/.test(f) && !/\b(?:meu|minha|recebo|ganho|eu)\b/.test(f)) return { resposta: "Entendi, é o salário mínimo do país: não mexi nos seus ganhos. Se é o que você recebe, mande o valor e o dia, por exemplo: *recebo 1500 dia 5*." };
-  if (/\b(?:senha|pin|cvv|codigo de seguranca|token)\b[^\d]{0,30}\d{3,}/.test(f)) return { resposta: "Não me mande senha nem código de banco: eu nunca preciso disso, e não guardei o número. Se alguém pediu em meu nome, não passe.", esconder: true };
+  // "esqueci a senha, mercado 250": depois da vírgula já é outra coisa, e o 250 é o mercado
+  if (/\b(?:senhas?|pins?|cvv|codigos? de seguranca|tokens?)\b(?:[^\d,.;!?]|\.(?! )){0,30}(?:[,.;] ?)?["'(]?\d{3,}/.test(f) || /\(senha escondida\)/.test(semSegredos(texto))) return { resposta: "Não me mande senha nem código de banco: eu nunca preciso disso, e não guardei o número. Se alguém pediu em meu nome, não passe.", esconder: true };
   if (/^(?:(?:o|a|meu|minha|nosso|aqui|esse|este|e|eh)\s+)*(?:cep|cpf|rg|cnh|cnpj|titulo(?: de eleitor)?|pis|passaporte|placa)\b[^\d]{0,30}[\d.\- ]{3,}/.test(f) || /^(?:(?:o|meu|esse|este)\s+)*(?:telefone|celular|numero|whatsapp|whats|zap)\b[^\d]{0,20}[\d.()\- ]{8,}$/.test(f)) return { resposta: "Não preciso desse número para cuidar do seu dinheiro, então não guardei nada.", esconder: true };
   if (/^(?:o |a )?(?:meu|minha) (?:numero da sorte|score|pontuacao|peso|altura|idade)\b[^\d]{0,25}\d/.test(f) || (/\b(?:(?:conta|cartao|agencia|final)\b[^\d]{0,20}\b(?:termina|acaba|final|e|eh)|(?:telefone|celular)\b[^\d]{0,20}\b(?:termina|acaba|final)) (?:em |com |de )?\d{3,}[.!]*$/.test(f) && !/\bcontas? d[aeo] (?:luz|energia|agua|gas|internet|telefone|celular|condominio|aluguel|academia|escola|faculdade|casa|mercado|bar|restaurante)\b/.test(f)))
     return { resposta: "Entendi. Esse número não é dinheiro, então não anotei nada." };

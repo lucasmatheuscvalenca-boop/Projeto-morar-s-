@@ -17,7 +17,7 @@ export type PedidoCoord =
   | { tipo: "anotarDivida"; nome: string; saldo: number; juros: number; parcela: number | null }
   | { tipo: "quitarDivida"; nome: string | null }
   /** "paguei 500 da dívida do cartão": o saldo desce, e os 500 saíram do bolso */
-  | { tipo: "abaterDivida"; nome: string | null; valor: number }
+  | { tipo: "abaterDivida"; nome: string | null; valor: number; /** "400 a mais": não é a parcela */ aMais?: true }
   /** "agora devo só 2.000 no cartão" */
   | { tipo: "saldoDivida"; nome: string | null; saldo: number };
 
@@ -178,8 +178,8 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
   if (q) return { tipo: "quitarDivida", nome: q[1] ? nomeBonito(q[1]) : null };
 
   // "paguei 500 da dívida do cartão", "abati 300 da dívida"
-  const ab = f.match(new RegExp(String.raw`^(?:(?:eu|hoje|ja|consegui)\s+)*(?:paguei|pagar|abati|abater|amortizei|dei)\s+(?:r\$\s*)?${NUM}(?:\s*reais)?\s+(?:d[ao]s?|n[ao]s?|para\s+a|pra)\s+(?:minhas?\s+)?dividas?(?:\s+(?:d[aoe]s?|no|na|com\s+[oa])\s+(.{2,40}?))?(?:\s+hoje)?[.!]?$`));
-  if (ab) { const v = valorDe(ab[1], ab[2]); if (v && v >= 1) return { tipo: "abaterDivida", nome: ab[3] ? nomeBonito(ab[3]) : null, valor: v }; }
+  const ab = f.match(new RegExp(String.raw`^(?:(?:eu|hoje|ja|consegui)\s+)*(?:paguei|pagar|abati|abater|amortizei|dei)\s+(?:r\$\s*)?${NUM}(?:\s*reais)?\s+(?:a mais\s+)?(?:d[ao]s?|n[ao]s?|para\s+a|pra)\s+(?:minhas?\s+)?dividas?(?:\s+(?:d[aoe]s?|no|na|com\s+[oa])\s+(.{2,40}?))?(?:\s+hoje)?[.!]?$`));
+  if (ab) { const v = valorDe(ab[1], ab[2]); if (v && v >= 1) return { tipo: "abaterDivida", nome: ab[3] ? nomeBonito(ab[3]) : null, valor: v, ...(/ a mais d/.test(f) ? { aMais: true as const } : {}) }; }
   // "empréstimo 4.000 a 3% ao mês", "fatura parcelada de 1.800 com juros de 9% ao mês, parcela 300", "devo 2 mil no cheque especial a 8% ao mês"
   const juros = String.raw`(?:(?:a|com|com juros de|juros de|de juros de|a juros de|com taxa de|taxa de|juros)\s+)?(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)\s*(ao mes|a\.?\s?m\.?|por mes|mensais|mensal|ao ano|a\.?\s?a\.?|por ano|anual)`;
   const parcela = String.raw`(?:\s*(?:,|;|e)?\s*(?:parcela|parcelas|prestacao|prestacoes|pago|pagando)\s*(?:de\s*)?(?:r\$\s*)?${NUM}(?:\s*(?:por mes|ao mes|mensal|mensais))?)?`;

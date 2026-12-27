@@ -1,6 +1,6 @@
 // Quem está nos 4 avisos por dia (8h, 12h, 18h e 22h) recebe 4, e não 4 mais um por conta: as contas entram no resumo da
 // manhã, e o que mais o app tem a dizer entra no texto de um dos quatro ou espera o dia seguinte. Função pura.
-import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado, type ContaAberta } from "./contasAbertas";
+import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasDoMesPassado, type ContaAberta } from "./contasAbertas";
 import { addDays, addMonths, monthKeyOf } from "./dates";
 import type { Computed, Dataset, MonthView } from "./finance";
 import { money } from "./money";
@@ -58,20 +58,21 @@ export function contasDaManha(c: Computed, m: MonthView, ds: Dataset | null | un
   const vencidas = soNovas ? passou.filter(nova) : passou;
   const contas = [...deHoje, ...vencidas];
   const umaSo = contas.length === 1 ? contas[0] : null;
-  const pagar = deHoje.filter((a) => !a.previsto), previstas = deHoje.filter((a) => a.previsto);
+  const pagar = deHoje.filter((a) => !a.previsto), previstas = deHoje.filter((a) => a.previsto && !a.noCartao), doCartao = deHoje.filter((a) => a.previsto && a.noCartao);
   const dia = (a: ContaAberta) => `, dia ${a.data!.slice(0, 7) === monthKeyOf(hoje) ? Number(a.data!.slice(8, 10)) : ddmm(a.data!)}`;
   const seraPrevista = (a: ContaAberta) => (a.previsto ? ", previsto" : "");
   const boleto = umaSo?.codigo && umaSo.ref.startsWith("bill:") ? `/boleto/${umaSo.ref.slice(5)}` : undefined;
   const devidas = [...pagar, ...vencidas];
   const partes = [
-    pagar.length ? `Para pagar hoje: ${lista(pagar, undefined, true)}.` : "",
+    pagar.length ? `Para pagar hoje: ${lista(pagar, undefined, true)}.${foraDaFatura(pagar)}` : "",
     previstas.length ? `Previsto para hoje (já separado): ${lista(previstas, undefined, true)}.` : "",
-    vencidas.length ? `Ainda em aberto: ${lista(vencidas, dia)}.` : "",
+    doCartao.length ? `Previsto para hoje, no cartão: ${lista(doCartao, undefined, true)}.` : "",
+    vencidas.length ? `Ainda em aberto: ${lista(vencidas, dia)}.${foraDaFatura(vencidas)}` : "",
     umaSo
       ? `${boleto ? "Toque para copiar o código do boleto. " : ""}${umaSo.previsto ? "Gastou?" : "Já pagou?"} Toque em "Paguei" ou mande "paguei ${umaSo.nome.toLowerCase()}".`
       : devidas.length ? `Já pagou alguma? Mande "paguei ${devidas[0].nome.toLowerCase()}".` : "",
-    amanha.length ? `Amanhã: ${lista(amanha, seraPrevista)}.` : "",
-    em3.length ? `Daqui a 3 dias: ${lista(em3, seraPrevista)}.` : "",
+    amanha.length ? `Amanhã: ${lista(amanha, seraPrevista)}.${foraDaFatura(amanha)}` : "",
+    em3.length ? `Daqui a 3 dias: ${lista(em3, seraPrevista)}.${foraDaFatura(em3)}` : "",
   ].filter(Boolean);
   const chegaram = vencidas.filter(nova);
   const titulo = pagar.length

@@ -1,7 +1,7 @@
 // "e amanhã?", "e no fim de semana?", "e se eu não gastar mais nada hoje?": quanto vai dar nos próximos dias. Não é uma
 // conta nova: é a mesma de "quanto dá hoje?" (hojeDoMes), feita com a data de amanhã e o mês que o app vai ter lá.
 // Função pura, testada em tests/amanha.test.ts.
-import { contasAbertasDoMes, contasDoProximoMes, type ContaAberta } from "./contasAbertas";
+import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, type ContaAberta } from "./contasAbertas";
 import { art, minusc } from "./coordenador";
 import type { Vem } from "./daPraGastar";
 import { addDays, formatDay, monthKeyOf, monthName, parseISO, weekday } from "./dates";
@@ -69,9 +69,10 @@ function contas(c: Computed, ds: Dataset, hoje: string, dias: string[], quando: 
   const linha = (l: ContaAberta[], um: string, varios: string) => {
     if (!l.length) return "";
     const nome = (a: ContaAberta) => `${art(a.nome)} ${minusc(a.nome)}`;
-    if (l.length === 1) return `${quando} ${um} ${nome(l[0])}, ${money(l[0].valor)}${cobre ? `, que já está separad${art(l[0].nome)}` : ""}.`;
+    // o que vai ser no cartão não saiu do livre: está na fatura
+    if (l.length === 1) return `${quando} ${um} ${nome(l[0])}, ${money(l[0].valor)}${l[0].noCartao ? ", no cartão" : cobre ? `, que já está separad${art(l[0].nome)}` : ""}.${foraDaFatura(l)}`;
     const xs = [...l.slice(0, 3).map((a) => `${nome(a)} (${money(a.valor)})`), ...(l.length > 3 ? [`mais ${l.length - 3}`] : [])];
-    return `${quando} ${varios} ${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}: ${money(r2(l.reduce((s, a) => s + a.valor, 0)))}${cobre ? ", já separados" : ""}.`;
+    return `${quando} ${varios} ${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}: ${money(r2(l.reduce((s, a) => s + a.valor, 0)))}${cobre && !l.some((a) => a.noCartao) ? ", já separados" : ""}.${foraDaFatura(l)}`;
   };
   return [linha(todas.filter((a) => !a.previsto), "vence", "vencem"), linha(todas.filter((a) => a.previsto), "tem previsto", "tem previstos")].filter(Boolean).join("\n");
 }

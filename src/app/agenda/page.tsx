@@ -11,6 +11,7 @@ import { addDays, addMonths, daysInMonth, isMonthKey, isoDate, monthKeyOf, month
 import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { contasNaAgenda, dataNoMes, type ContaNaAgenda } from "@/lib/agendaDoMes";
+import { mesCalculado } from "@/lib/perguntas";
 import { DIAS_DO_MES_PASSADO } from "@/lib/contasAbertas";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,9 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const pedido = (await searchParams).mes ?? "";
   // do mês de agora até 11 meses à frente
   const mes = isMonthKey(pedido) && pedido >= mesAtual && pedido <= addMonths(mesAtual, 11) ? pedido : mesAtual;
-  const { c, doc } = await getComputed(hoje);
+  const { c, ds, doc } = await getComputed(hoje);
+  // o mês que vem, antes de abrir, é só calculado: as contas de janeiro já aparecem em dezembro, como na conversa
+  const doApp = (key: string) => (key < mesAtual ? c.months.find((v) => v.key === key) : mesCalculado(c, ds, key, hoje));
   const agenda = proximosCompromissos(doc, hoje, 400, true).filter((x) => x.data.startsWith(mes));
   const itens: ContaNaAgenda[] = [];
   // do mês passado, na primeira semana, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o
@@ -38,12 +41,12 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const mesPassado = addMonths(mesAtual, -1);
   const meses = mes === mesAtual && parseISO(hoje).d <= DIAS_DO_MES_PASSADO ? [mesPassado, mes] : [mes];
   for (const key of meses) {
-    const m = c.months.find((v) => v.key === key);
+    const m = doApp(key);
     if (!m) continue;
     itens.push(...contasNaAgenda(m).filter((i) => key !== mesPassado || (i.data != null && i.data < hoje && !i.previsto)));
   }
   // o que falta receber no mês: o fixo cai no dia dele (ou no dia do fixo em Ajustes); o resto fica sem dia certo
-  const receber = (c.months.find((v) => v.key === mes)?.incomes ?? [])
+  const receber = (doApp(mes)?.incomes ?? [])
     .filter((i) => !i.auto && i.falta > 0)
     .map((i) => ({ id: i.id, nome: i.descricao, valor: i.falta, data: dataNoMes(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
 
@@ -94,6 +97,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     <div className="a-tr cc agenda-tr ag-l entra" key={`g${r.id}`}>
       <form action={receiveIncomeAction}>
         <input type="hidden" name="id" value={r.id} />
+        {/* o mês ainda não abriu: o ganho é achado pelo nome quando ela marcar */}
+        {r.id < 0 && <><input type="hidden" name="mes" value={mes} /><input type="hidden" name="nome" value={r.nome} /></>}
         <Tick on={false} label={`Marcar ${r.nome} como recebido`} reacao="ganho" />
       </form>
       <span className="ag-ic entra" aria-hidden="true">+</span>

@@ -39,6 +39,8 @@ function parecida(a: string, b: string): boolean {
   return comuns / Math.min(x.size, y.size) >= 0.75;
 }
 
+/** O nome de uma linha e o que ela pediu para esquecer falam da mesma coisa. */
+export const mesmoAssunto = parecida;
 /** Junta as frases novas: a que fala da mesma coisa troca a antiga. */
 export function juntarSobre(atuais: string[] | undefined, novas: string[] | undefined): string[] {
   let l = [...(atuais ?? [])];
@@ -46,7 +48,18 @@ export function juntarSobre(atuais: string[] | undefined, novas: string[] | unde
   return l.slice(-MAX_SOBRE);
 }
 
-export type PedidoSobre = { tipo: "ver" } | { tipo: "esquecer"; o: string | null; /** falou do que contou ("o que você sabe sobre…"): se não houver nada, é só dizer */ certo?: true };
+/** Cada parte da resposta de "o que você sabe de mim?" em que um nome pode aparecer. */
+export type LugarSobre = "recebe" | "contou" | "perguntar" | "destino" | "grupo" | "jeito";
+export type PedidoSobre = { tipo: "ver" } | { tipo: "esquecer"; o: string | null; /** falou do que contou ("o que você sabe sobre…"): se não houver nada, é só dizer */ certo?: true; /** o botão de "qual dos dois?": só deste lugar, ou de todos */ so?: LugarSobre | "tudo" };
+/** O nome curto de cada lugar (o botão) e a frase que tira só dali. */
+export const LUGARES: Record<LugarSobre, { titulo: string; frase: (nome: string) => string }> = {
+  recebe: { titulo: "Como você recebe", frase: (n) => `esquece como eu recebo: ${n}` },
+  contou: { titulo: "O que você contou", frase: (n) => `esquece o que eu contei: ${n}` },
+  perguntar: { titulo: "O que vou perguntar", frase: (n) => `esquece a pergunta: ${n}` },
+  destino: { titulo: "Para onde vai", frase: (n) => `esquece para onde vai: ${n}` },
+  grupo: { titulo: "O grupo", frase: (n) => `esquece o grupo: ${n}` },
+  jeito: { titulo: "O app do seu jeito", frase: (n) => `esquece no app: ${n}` },
+};
 
 /** "o que você sabe de mim?", "como eu recebo?" (ver) e "esquece a comissão", "esquece tudo que sabe de mim" (esquecer). */
 export function lerSobreMim(texto: string): PedidoSobre | null {
@@ -55,12 +68,30 @@ export function lerSobreMim(texto: string): PedidoSobre | null {
   if (/^(?:me (?:fala|diz|conta|mostra) )?(?:o que|oq|oque|q) (?:que )?(?:voce|vc|o meu banqueiro) (?:ja )?(?:sabe|lembra|guardou|anotou) (?:de|sobre) (?:mim|minha vida)$/.test(f)) return { tipo: "ver" };
   if (/^(?:quais (?:sao )?(?:as )?minhas (?:fontes de renda|fontes|rendas)|(?:minhas )?fontes de renda|minhas fontes|como (?:e que )?(?:eu )?recebo|de onde vem (?:o )?meu dinheiro|quando (?:e que )?(?:eu )?recebo|que dias? (?:eu )?recebo|quanto (?:de )?(?:dinheiro |grana )?(?:me )?(?:entra|cai|vem)(?: (?:pra|para) mim)? (?:por|no|todo|ao|cada) mes(?: (?:pra|para) mim)?)$/.test(f)) return { tipo: "ver" };
   if (/^(?:esquec[ea]|apaga|pode esquecer|esquece[r]?) (?:tudo )?(?:o )?que (?:voce|vc) (?:sabe|lembra|guardou|anotou) (?:de|sobre) mim$/.test(f)) return { tipo: "esquecer", o: null };
+  // o botão de "aparece em mais de um lugar", e "esquece para onde vai a comissão", "esquece tudo da comissão"
+  const deUm = f.match(/^esquec(?:e|a|er) (como eu recebo|o que eu contei|a pergunta|para onde vai|o grupo|no app|tudo)(?:: | (?:d?[aeo]s? )?)(.{2,60})$/);
+  const so = deUm && ({ "como eu recebo": "recebe", "o que eu contei": "contou", "a pergunta": "perguntar", "para onde vai": "destino", "o grupo": "grupo", "no app": "jeito", tudo: "tudo" } as const)[deUm[1]];
+  if (so && !(so === "tudo" && /^(?:isso|hoje|ontem|que|gastos?|lancamentos?)\b/.test(deUm![2]))) return { tipo: "esquecer", o: deUm![2], so };
   // "apaga o que você sabe sobre a participação"
   const oQue = f.match(/^(?:pode )?(?:esquec(?:e|a|er)|apaga(?:r)?|tira) (?:tudo )?(?:o )?que (?:voce|vc|eu te) (?:sabe|lembra|guardou|anotou|contei|falei|disse) (?:de|sobre|d[aeo]s?) (?:(?:minhas?|meus?|as?|os?) )?(.{3,60})$/);
   if (oQue) return { tipo: "esquecer", o: oQue[1], certo: true };
   const m = f.match(/^(?:pode )?esquec(?:e|a|er) (?:(?:esse|essa|aquele|aquela) (?:negocio|historia|coisa|papo) (?:d[aeo]s? )?|que (?:eu )?|a |o |as |os |de |da |do )?(.{3,80})$/);
   if (m && !/^(?:isso|esse|essa|tudo|ultim[oa]|gastos?|lancamentos?|contas?)\b/.test(m[1])) return { tipo: "esquecer", o: m[1], ...(!/\d/.test(f) && /\besquec\w+ (?:que |(?:esse|essa|aquele|aquela) (?:negocio|historia|coisa|papo) )/.test(f) ? { certo: true as const } : {}) };
   return null;
+}
+
+/** As linhas de "o que você sabe de mim?" que falam do que ela pediu para esquecer, cada uma com o lugar dela. */
+export function ondeAparece(d: DocSobre & { separa?: { grupos: string[]; ganhos?: { nome: string; para: string }[] } }, o: string, doApp: string[], hoje: string): { lugar: LugarSobre; nome: string; linha: string }[] {
+  const alvo = NOMES_DE_FONTE.find(([re]) => re.test(fold(o)))?.[1], dito = (nome: string) => (alvo ? fold(nome) === fold(alvo) : false) || parecida(nome, o);
+  return [
+    ...(d.fontes ?? []).filter((x) => dito(x.nome)).map((x) => ({ lugar: "recebe" as const, nome: x.nome, linha: linhaDaFonte(x, d, hoje) })),
+    ...(d.sobre ?? []).filter((x) => parecida(x, o)).map((x) => ({ lugar: "contou" as const, nome: x, linha: x })),
+    ...(d.retornos ?? []).filter((x) => parecida(x.pergunta, o)).map((x) => ({ lugar: "perguntar" as const, nome: x.pergunta, linha: x.pergunta })),
+    // "esquece a comissão" e "esquece a comissão para o aluguel"; só "o aluguel" é a conta, e não o destino
+    ...(d.separa?.ganhos ?? []).filter((x) => dito(x.nome)).map((x) => ({ lugar: "destino" as const, nome: `${x.nome} → ${x.para}`, linha: `${x.nome} → ${x.para}` })),
+    ...(d.separa?.grupos ?? []).filter((x) => parecida(x, o)).map((x) => ({ lugar: "grupo" as const, nome: x, linha: `o grupo ${x}` })),
+    ...doApp.filter((x) => parecida(x, o)).map((x) => ({ lugar: "jeito" as const, nome: x, linha: x.replace(/\*/g, "") })),
+  ];
 }
 
 /** Tira o que combina com o pedido. Null: não havia nada disso (a mensagem é outra coisa). */

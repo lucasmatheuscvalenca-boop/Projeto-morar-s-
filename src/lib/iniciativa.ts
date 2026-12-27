@@ -1,17 +1,20 @@
-// A iniciativa do banqueiro: a pergunta que ele faz por conta própria, na hora certa. São três:
+// A iniciativa do banqueiro: a pergunta que ele faz por conta própria, na hora certa. São quatro:
 //  1. o retorno combinado: a pessoa contou que "sexta vou negociar o cartão" e, na sexta, ele pergunta como foi;
 //  2. o dinheiro que costuma cair hoje (comissão, reembolso): pergunta se caiu e quanto;
-//  3. como ela separa o dinheiro: uma vez só, para quem já usa o app há alguns dias (separar.ts).
+//  3. como ela separa o dinheiro: uma vez só, para quem já usa o app há alguns dias (separar.ts);
+//  4. a compra que ela ia fazer no cartão, no dia seguinte ao combinado: foi comprada?
 // Uma por dia, no máximo, de dia, e nunca por cima de uma conversa. A pessoa pode calar ("para de me perguntar").
 // Função pura (sem servidor), testada em tests/iniciativa.test.ts. Quem manda é rodarIniciativa.ts.
 import { comecoAtivo } from "./comeco";
 import { addDays, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./dates";
 import { nomeCurto } from "./beneficio";
-import { comMaiuscula } from "./coordenador";
-import { valorNoMes, type Dataset } from "./finance";
+import { categorizar } from "./categorias";
+import { comArtigo, comMaiuscula, minusc } from "./coordenador";
+import { diaDoGasto } from "./diaDoGasto";
+import { aindaVem, valorNoMes, type Bill, type Dataset } from "./finance";
 import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
 import { lerMeuJeito } from "./meuJeito";
-import { parseValor } from "./money";
+import { money, parseValor } from "./money";
 import { lerSeparacao, sabeParaSeparar } from "./separar";
 import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import type { Doc } from "./store";
@@ -33,8 +36,10 @@ export interface Iniciativa {
   titulo: string;
   texto: string;
   retorno?: string;
-  /** a resposta pode ser só o valor: "480" vira o recebimento desta fonte */
-  espera?: { nome: string; entrada: true };
+  /** a resposta pode ser só o valor ("480" vira o recebimento desta fonte), ou o "sim" e o "não" da compra (`comprou`) */
+  espera?: Omit<Esperando, "em">;
+  /** respostas prontas para tocar */
+  botoes?: { titulo: string; texto: string }[];
   /** "como você separa o seu dinheiro?" (uma vez só), com os botões */
   separa?: { botoes: { titulo: string; texto: string }[] };
 }
@@ -83,9 +88,31 @@ export function escolherIniciativa(d: DocIniciativa, ds: Pick<Dataset, "incomes"
   // o combinado vem primeiro; se o dia passou sem dar (avisos desligados, sem agendamento), ainda vale por 2 dias
   const r = (d.retornos ?? []).filter((x) => x.data <= hoje && x.data >= addDays(hoje, -2)).sort((a, b) => a.data.localeCompare(b.data))[0];
   if (r && semResposta(d) < 2) return { chave: `retorno:${r.id}`, titulo: "Como foi?", texto: r.pergunta, retorno: r.id };
+  const compra = semResposta(d) < 2 ? daCompra(d, hoje) : null;
+  if (compra) return compra;
   // no fim de semana e no feriado o banco não paga: a pergunta fica para o dia útil seguinte
   if (hora < HORA_DO_DINHEIRO || semResposta(d)) return null;
   return doDinheiro(d, ds, hoje) ?? daSeparacao(d, hora);
+}
+
+/** "O tênis de R$ 200,00 foi comprado?"; do que não é coisa de comprar, "Você gastou os R$ 200,00 de mercado?". */
+export function perguntaDaCompra(b: Pick<Bill, "conta" | "valor" | "month" | "dia" | "createdAt">): string {
+  const v = money(b.valor), dia = diaDoGasto(b);
+  if (/^gasto(?: previsto)?$/.test(fold(b.conta).trim())) return `Você gastou os ${v} previstos para ${dia.slice(8, 10)}/${dia.slice(5, 7)} no cartão?`;
+  if (["Mercado", "Alimentação", "Transporte", "Lazer", "Viagem"].includes(categorizar(b.conta))) return `Você gastou os ${v} de ${minusc(b.conta)} no cartão?`;
+  const nome = comArtigo(b.conta), varios = /^[oa]s /.test(nome), a = /^a/.test(nome);
+  return `${comMaiuscula(nome)} de ${v} ${varios ? "foram" : "foi"} comprad${a ? "a" : "o"}${varios ? "s" : ""}?`;
+}
+/** Ela ia comprar no cartão e o dia passou: pergunta uma vez por compra. Sem resposta, continua reservado na fatura. */
+function daCompra(d: DocIniciativa, hoje: string): Iniciativa | null {
+  const chave = (b: Bill) => `comprou:${b.id}:${diaDoGasto(b)}`;
+  const b = (d.bills ?? []).filter((x) => aindaVem(x) && diaDoGasto(x) < hoje && !d.sent.includes(chave(x))).sort((x, y) => diaDoGasto(x).localeCompare(diaDoGasto(y)))[0];
+  if (!b) return null;
+  const nome = b.conta.toLowerCase();
+  return {
+    chave: chave(b), titulo: `${b.conta}: comprou?`, texto: perguntaDaCompra(b), espera: { nome: b.conta, entrada: false, comprou: b.id },
+    botoes: [{ titulo: "Sim", texto: `paguei ${nome}` }, { titulo: "Não", texto: `apaga o gasto ${nome}` }],
+  };
 }
 
 /** Cada um separa o dinheiro de um jeito, e quem sabe explicar é a pessoa: pergunta uma vez na vida. */
@@ -142,6 +169,24 @@ export interface Esperando {
   um?: string[];
   /** "quanto você já pagou?": a resposta é uma parte, e o resto continua em aberto */
   parte?: true;
+  /** "O tênis de R$ 200,00 foi comprado?": o previsto no cartão de que o app perguntou */
+  comprou?: number;
+  /** "Era o tênis que você ia comprar sexta?": o gasto anotado agora e o previsto */
+  era?: { novo: number; previsto: number };
+  /** "essa parcela já está nas suas contas do mês?": a dívida de que se fala (dividaNoMes.ts) */
+  divida?: string;
+  /** ela tinha perguntado "e se eu pagar 300 a mais?": a resposta vem depois do Sim ou do Não */
+  extra?: number;
+  /** "Essa é a de janeiro?": o mês que o sim paga, e quanto */
+  adianta?: { mes: string; valor: number };
+  /** "Qual destas é a parcela?": as contas mostradas, na ordem */
+  qual?: number[];
+  /** o que o "não" faz, quando ele também diz alguma coisa ("Esse é o salário de janeiro?" "Não": é outro dinheiro) */
+  nao?: string;
+  /** o que cada botão da pergunta manda, em ordem: "o primeiro", "2" */
+  opcoes?: string[];
+  /** o dinheiro da pergunta ainda não foi anotado: "desfazer" só desiste dela */
+  semAnotar?: true;
   /** falta um pedaço da frase ({v}: o valor; {dia}: o dia): a resposta completa, e a frase inteira é lida de novo */
   frase?: string;
 }
@@ -162,11 +207,14 @@ export function fraseCompletada(texto: string, e: Esperando | undefined, convers
   if (agora.getTime() - em > VALE_POR.entrada || conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = valorFalado(texto);
   if (e.frase.includes("{nome}")) {
-    // "de onde veio: Salário ou outro dinheiro?"
+    // "de onde veio: Salário ou outro dinheiro?": "o primeiro", "2"
+    const qual = e.opcoes ? f.match(/^(?:(?:e|eh|foi) )?(?:[oa] )?(?:(1|um|primeir[oa])|(2|segund[oa])|(3|terceir[oa]))$/) : null;
+    if (qual) return e.opcoes![qual[1] ? 0 : qual[2] ? 1 : 2] ?? null;
     if (e.frase.startsWith("recebi ") && /^(?:(?:e|eh|foi|veio) )?(?:de )?outr[oa]s?(?: (?:dinheiro|coisa|ganho|lugar))?$/.test(f)) return e.frase.replace("{nome}", "de outro dinheiro");
     // "a Ana", "é da minha mãe", "pensão": só o que tem cara de nome, e não outra conversa ("tô cansada", "não sei")
-    const t = texto.replace(/\s+/g, " ").replace(/[.!\s]+$/, "").trim(), m = t.match(/^(?:(?:[eé]|foi|vem|quem paga [eé]|s[aã]o)\s+)?((?:d[eao]s?|[oa]s?|(?:d[ao] )?(?:meu|minha))\s+)?([\p{L}]{2,20}(?: (?!(?:e|que|n[aã]o)\b)[\p{L}]{2,20}){0,2})$/iu);
-    if (!m || (!m[1] && !/^\p{Lu}\p{Ll}/u.test(m[2]) && !NATUREZA_DO_GANHO.test(fold(m[2]))) || /^(?:nao|sim|sei|nada|ninguem|tudo|oi|ok|depois|mesmo|mes|dia|resumo|ajuda|menu|desfazer|cancela|quanto|qual|como|quando|obrigad[oa]|valeu|beleza|certo|esquec\w*|deix\w*|tanto|ta|era|foi|engano|err\w*|calma|pera|perai|espera|credo|nossa|mudou|mudei|muda|aument\w*|ja|te|falei|brincadeira|apaga|tira|isso|salario (?:mudou|novo|aument\w*))\b/.test(fold(m[2])) || parseMessage(t, diaLocal(agora.toISOString())).some((i) => i.kind !== "desconhecido")) return null;
+    // "não, veio da Ana": o "não" já respondeu, e o nome vem depois
+    const t = texto.replace(/\s+/g, " ").replace(/[.!\s]+$/, "").trim().replace(e.semAnotar ? /^(?:n[aã]o,? )?(?:veio )?(?=d[aeo]s? )/i : /^$/, ""), m = t.match(/^(?:(?:[eé]|foi|vem|quem paga [eé]|s[aã]o)\s+)?((?:d[eao]s?|[oa]s?|(?:d[ao] )?(?:meu|minha))\s+)?([\p{L}]{2,20}(?: (?!(?:e|que|n[aã]o)\b)[\p{L}]{2,20}){0,2})$/iu);
+    if (!m || (!m[1] && !/^\p{Lu}\p{Ll}/u.test(m[2]) && !NATUREZA_DO_GANHO.test(fold(m[2]))) || /^(?:nao|sim|sei|nada|ninguem|tudo|dois|duas|ambos|ambas|mesm[oa]|oi|ok|depois|mesmo|mes|dia|resumo|ajuda|menu|desfazer|cancela|quanto|qual|como|quando|obrigad[oa]|valeu|beleza|certo|esquec\w*|deix\w*|tanto|ta|era|foi|engano|err\w*|calma|pera|perai|espera|credo|nossa|mudou|mudei|muda|aument\w*|ja|te|falei|brincadeira|apaga|tira|isso|salario (?:mudou|novo|aument\w*))\b/.test(fold(m[2])) || parseMessage(t, diaLocal(agora.toISOString())).some((i) => i.kind !== "desconhecido")) return null;
     if (/^salario$/.test(fold(m[2])) && e.frase.startsWith("recebo")) return e.frase.replace(/^recebo (\S+) \{nome\} todo (?:m[eê]s|(dia \d+))$/, (_x, v, dia) => `meu salário é ${v}${dia ? ` ${dia}` : ""}`);
     const de = fold(m[1] ?? "").trim();
     return e.frase.replace("{nome}", `${/meu|minha/.test(de) ? `de ${de.split(" ").pop()}` : /a$/.test(de) ? "da" : /o$/.test(de) ? "do" : "de"} ${m[2]}`);
@@ -254,7 +302,7 @@ function quantoFaltava(nome: string, entrada: boolean, d: Partial<Doc>, hoje: st
  * para saber de qual é, ou quanto foi, pergunta. Null: a pergunta era outra, ou a mensagem é.
  */
 function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: string): RespostaEsperada | null {
-  const pedidos = e.um ?? (e.sim && /^(?:paguei|recebi) \D+$/.test(e.sim) ? [e.sim] : []);
+  const pedidos = e.um ?? (e.sim && !e.semAnotar && /^(?:paguei|recebi) \D+$/.test(e.sim) ? [e.sim] : []);
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   // "O salário já caiu?", da iniciativa: aqui, só o "metade" (o resto é com quem pergunta "quanto foi?")
   const doValor = !pedidos.length && e.entrada && e.nome && !e.fixo && !e.faixa && /\b(?:metade|parte)\b/.test(f);
@@ -272,7 +320,7 @@ function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: strin
   const nomes = (l: typeof itens, ou: string) => { const n = l.map((x) => comMaiuscula(x.nome.replace(/^o /, ""))); return n.length > 1 ? `${n.slice(0, -1).join(", ")} ${ou} ${n.at(-1)}` : n[0]; };
   const espera = (l: typeof itens, parte = false): Omit<Esperando, "em"> => ({ nome: "", entrada: false, um: l.map((x) => x.pedido), ...(parte ? { parte: true as const } : {}) });
   const pedacos = r.metade || r.parte || r.valor != null;
-  if (cabem.length > 1 && pedacos) return { reply: `De qual: ${nomes(cabem, "ou")}? Mande o nome e o valor, por exemplo: *${cabem[0].nome.replace(/^o /, "")} ${r.valor ? String(r.valor).replace(".", ",") : 50}*.`, espera: espera(cabem) };
+  if (cabem.length > 1 && pedacos) return { reply: `De qual: ${nomes(cabem, "ou")}? Mande o nome e o valor, por exemplo: *${cabem[0].nome.replace(/^o /, "")} ${r.valor ? String(r.valor).replace(".", ",") : 50}*.`, espera: espera(cabem, true) };
   // "Algum destes já caiu?" e um "já" sozinho: não dá para saber qual ("Você já pagou a natação e o judô?" e "já" são os dois)
   if (cabem.length > 1 && !r.nomes.length && !r.tudo && cabem.some((x) => x.entrada))
     return { reply: `Qual: ${nomes(cabem, "ou")}? Se foi tudo, mande *tudo*.`, espera: espera(cabem), botoes: cabem.slice(0, 3).map((x) => ({ titulo: `${x.entrada ? "Caiu" : "Paguei"}: ${comMaiuscula(x.nome.replace(/^o /, ""))}`.slice(0, 20), texto: x.pedido })) };
@@ -280,13 +328,33 @@ function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: strin
   if ((r.parte || (r.metade && !total) || (e.parte && r.valor == null && !r.metade && !r.tudo)) && r.valor == null) return { reply: `Quanto ${cabem[0].entrada ? "já caiu" : "você já pagou"}? Pode mandar só o valor.`, espera: espera(cabem, true) };
   const valor = r.metade ? Math.round(total! * 50) / 100 : r.valor;
   if (valor != null && !(valor > 0)) return null;
-  // só o número: é a resposta quando é parecido com o que falta, ou menos (uma parte)
-  if (valor != null && !r.metade && !e.parte && !(r.sim || r.caiu || r.paguei || r.so || r.nomes.length) && !(total && valor <= total * 1.2)) return null;
+  // só o número: é a resposta quando é parecido com o que falta. "25" depois de "Já pagou o aluguel?" não paga nada sozinho
+  if (valor != null && !r.metade && !e.parte && !(r.sim || r.caiu || r.paguei || r.so || r.nomes.length) && !(total && valor >= total * 0.7 && valor <= total * 1.2)) return null;
   const parte = valor != null && !cabem[0].entrada && total != null && valor < total - 0.005 && (r.metade || r.so || e.parte || valor < total * 0.7);
   return {
     intents: cabem.flatMap((x): Intent[] => (e.um || doValor ? [x.entrada ? { kind: "recebimento", de: x.nome, valor: null } : { kind: "pagar", descricao: x.nome, valor: null, data: hoje }] as Intent[] : feito(x.pedido, hoje, d))
       .map((i) => (i.kind === "recebimento" ? { ...i, valor: valor ?? i.valor, ...(r.data ? { data: r.data } : {}) } : i.kind === "pagar" ? { ...i, valor: valor ?? i.valor, ...(r.data ? { data: r.data } : {}), ...(parte ? { parte: true as const } : {}) } : i))),
   };
+}
+/** "O tênis de R$ 200,00 foi comprado?": "sim", "comprei por 230", "foi no pix"; "não" tira ele da fatura; "ainda não" deixa reservado. */
+function respostaDaCompra(texto: string, e: Esperando, d: Partial<Doc>, hoje: string): RespostaEsperada | null {
+  const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
+  if (e.era && f.length < 60) {
+    if (/^(?:sim|s|ss|isso|isso mesmo|(?:sim,? )?(?:era|e|foi) ?(?:ele|ela|esse|essa|esse mesmo|essa mesma|o previsto|o mesmo|a mesma|sim)?)$/.test(f)) return { intents: [{ kind: "eraPrevisto", ...e.era }] };
+    if (/^(?:nao|n|(?:nao,? )?(?:e|era|foi|sao|foram) (?:outr[oa]s?(?: \w+)?|dois gastos|duas compras)|nao era(?: (?:ele|ela|esse|essa))?|outr[oa])$/.test(f)) return { reply: "Certo, são dois gastos. O previsto continua." };
+    return null;
+  }
+  const b = e.comprou ? (d.bills ?? []).find((x) => x.id === e.comprou && aindaVem(x)) : null;
+  if (!b || f.length > 60) return null;
+  if (/^(?:nao,? )?(?:ainda nao\b.{0,20}|nao(?: \w+)? ainda|(?:eu )?(?:ainda )?vou (?:comprar|gastar|la)\b.{0,30}|(?:so )?(?:amanha|depois|mais tarde|semana que vem|mes que vem))$/.test(f)) return { reply: "Certo, continua reservado. Quando comprar, é só me contar." };
+  // (o botão "Não" manda o apagar: aqui ele vai com o valor e o dia, para não confundir com outro gasto do mesmo nome)
+  if (f === fold(`apaga o gasto ${b.conta}`) || /^(?:nao|n)(?:,? (?:comprei|gastei|comprou|foi|fui|rolou|deu|quis|aconteceu|vou mais|mais|precisou|precisei))*(?: (?:ele|ela|nada|nao|comprar|gastar|comprad[oa]))*$|^(?:desisti|deixei pra la|deixa pra la)(?: d\w+(?: \w+)?)?$/.test(f)) {
+    const apagar = parseMessage(`apaga o gasto ${b.conta.toLowerCase()}`, hoje);
+    return { intents: apagar.map((i) => (i.kind === "apagar" ? { ...i, valor: b.valor, mes: b.month, dia: b.dia } : i)) };
+  }
+  const r = lerRespostaDoDia(f.replace(/\b(?:comprei|comprou|gastei|custou|saiu|ficou|comprad[oa]s?)\b/g, "paguei").replace(/\b(?:por|so)(?= (?:r\$ ?)?\d)/g, ""), [b.conta], hoje), forma = f.match(/\b(?:no|em|por|pelo) (pix|dinheiro|debito)\b/)?.[1] as "pix" | "dinheiro" | "debito" | undefined;
+  if (!r || r.metade || r.parte || r.so) return null;
+  return { intents: [{ kind: "pagar", descricao: b.conta, valor: r.valor, data: r.data ?? hoje, ...(forma ? { forma } : {}) }] };
 }
 /**
  * "paguei água, luz e escola da ana", o texto do botão "Já paguei todas" (e a mesma lista escrita): se a frase é só nomes de
@@ -319,10 +387,11 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   const e = d.esperando;
   if (!e) return null;
   const em = Date.parse(e.em);
-  if (agora.getTime() - em > (e.entrada || e.sim || e.um ? VALE_POR.entrada : VALE_POR.gasto)) return null;
+  if (agora.getTime() - em > (e.entrada || e.sim || e.um || e.comprou ? VALE_POR.entrada : VALE_POR.gasto)) return null;
   if (d.conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
-  if (e.compra || e.frase) return null;
+  if (e.compra || (e.frase && !e.sim) || e.divida) return null;
+  if (e.comprou || e.era) return respostaDaCompra(texto, e, d, hoje);
   const doDia = respostaDoDia(texto, e, d, hoje);
   if (doDia) return doDia;
   // "já, e gastei 20 no mercado": a resposta e o que veio junto (o mercado entrava, e o "já" se perdia)
@@ -330,6 +399,12 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   const ja = junto ? respostaDoDia(junto[1], e, d, hoje) : null, mais = ja && "intents" in ja ? parseMessage(junto![2], hoje) : [];
   if (ja && "intents" in ja && mais.length && mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor)) return { intents: [...ja.intents, ...mais] };
   if (e.um && !e.sim) return null;
+  // "Esse é o salário de janeiro, que caiu antes?": "é", "é o de janeiro", "do trabalho"; "não" é outro dinheiro
+  if (e.nao && /^(?:nao|n)(?:,? (?:(?:nao )?(?:e|eh|foi|era)(?: (?:ele|esse|o salario|(?:de )?outr[oa](?: dinheiro| coisa| lugar)?))?|outr[oa](?: dinheiro| coisa)?))?$/.test(f)) return { intents: feito(e.nao, hoje, d) };
+  if (e.semAnotar && e.sim && !e.nao && /^(?:(?:nao|n),? )?(?:(?:e|eh|foi|era) )?(?:o mesmo(?: dinheiro| salario)?|(?:so )?repetid[oa]|esse mesmo|o de antes)$/.test(f)) return { reply: "Certo, fica como está." };
+  const dele = e.semAnotar && e.sim && (e.nao || !e.frase) ? fold(e.sim).match(/^recebi (?:[\d.,]+ de )?(.+) de [a-z]+(?: dia .*)?$/)?.[1] : null;
+  if (dele && f.replace(/^(?:sim,? )?(?:(?:e|eh|foi|era) )?(?:(?:o|a|do|da|de|meu|minha) )*/, "") === dele) return { intents: feito(e.sim!, hoje, d) };
+  if (e.semAnotar && e.sim && (e.nao || !e.frase) && /^(?:(?:sim|isso),? )?(?:(?:e|eh|foi|era)(?: sim| isso| ele| esse)?(?: mesmo)?|(?:(?:e|eh|foi|veio) )?(?:o |do |da |de )?(?:meu |minha )?(?:salario|pagamento|trabalho|empresa|servico|emprego|firma)?(?: ?(?:do|de) (?:mes que vem|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))?(?: mesmo| sim| adiantado|,? que caiu antes|,? caiu antes)?|adiantad[oa]|caiu (?:antes|adiantad[oa]))$/.test(f)) return { intents: feito(e.sim, hoje, d) };
   if ((e.sim || e.ou) && /^(?:nao|n|nao(?: precisa| quero| obrigad[oa]|,? deixa(?: assim)?)|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|como (?:esta|ta)|agora nao|nao agora|depois|(?:e |era |foi )?(?:so|apenas) (?:o )?precos?|(?:ainda )?nao gastei(?: nada| ainda)?)$/.test(f)) return { reply: "Certo, fica como está." };
   if (e.sim) return /^(?:sim|s|ss|isso|isso mesmo|pode|pode sim|pode ser|quero|quero sim|claro|tira|pode tirar|ok|aham|uhum|por favor|sim por favor|manda|faz isso)$/.test(f) ? { intents: feito(e.sim, hoje, d) } : null;
   if (e.separa) return null;

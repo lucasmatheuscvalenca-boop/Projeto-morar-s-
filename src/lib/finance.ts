@@ -8,6 +8,7 @@ import {
   monthShort, nationalHolidays, networkDays, parseISO,
 } from "./dates";
 import { categoriaDe, categorizar, type RegraCat } from "./categorias";
+import { comDonoPorMes, type ComDono, type DoDono } from "./dinheiroComDono";
 import { r2 } from "./money";
 import { fold } from "./text";
 
@@ -51,6 +52,8 @@ export interface Income {
   /** O livre que sobrou no mês anterior e passou para este ("Sobra de novembro"): o dinheiro já estava na conta,
    *  então não mexe na conferência do saldo. */
   jaNaConta?: boolean;
+  /** "A comissão é para a viagem": para onde ela disse que este dinheiro vai (dinheiroComDono.ts). */
+  dono?: ComDono;
 }
 
 /** Ganho fixo que se repete todo mês (o que os meses novos copiam). */
@@ -130,8 +133,13 @@ export interface Bill {
   /** Gasto previsto ("quarta vou gastar 200 no mercado") ou conta avulsa: já estava separado do livre, então
    *  quando é pago não entra no gasto do dia (não come o valor de hoje). */
   previsto?: boolean;
+  /** O previsto que vai ser no cartão ("sexta vou gastar 200 no cartão"): até acontecer, ainda não é compra. O gasto marcado
+   *  "Compra no cartão" pela tela, sem esta marca, já é. */
+  vaiNoCartao?: boolean;
   /** O valor que estava previsto, quando saiu diferente (a diferença é gasto do dia: a mais tira, a menos devolve). */
   previstoValor?: number;
+  /** Saiu do que ela tinha separado para isto ("gastei 300 na viagem"): o livre não cai de novo (dinheiroComDono.ts). */
+  doDono?: DoDono;
   /** O valor que a pessoa disse da fatura de um mês (AAAA-MM): no cartão, é a parte da fatura que não foi anotada
    *  compra a compra (a data é só para cair na fatura certa, não é gasto daquele dia); sem cartão, é a conta da fatura. */
   ajusteFatura?: string;
@@ -278,6 +286,8 @@ export interface BillView extends Bill {
   fatura?: boolean;
   /** Na fatura ainda em aberto: a parte que já foi paga ("paguei 300 da fatura"). Falta valor − pagoParcial. */
   pagoParcial?: number;
+  /** Na fatura ainda em aberto: a parte do valor que ela ia comprar e não confirmou. Não é do banco, e não entra no que ela paga. */
+  porVir?: number;
 }
 
 export interface FaturaItem {
@@ -288,6 +298,8 @@ export interface FaturaItem {
   data: string;
   cat: string;
   billId: number;
+  /** ainda vai ser comprado: está na fatura, reservado, mas o banco não sabe dele */
+  aindaVem?: true;
 }
 
 export interface FaturaView {
@@ -354,6 +366,10 @@ export interface MonthView {
   gasteComoQuiser: number; // D30
   guardadoAcumulado: number; // B33
   restantePrevisto: number; // D33
+  /** o dinheiro que ela já disse para onde vai: o que sai do livre deste mês (já fora de `restantePrevisto`) e o que está
+   *  na conta com dono, somando os meses. Só existe para quem tem algo separado */
+  comDono?: number;
+  comDonoNaConta?: number;
   ganhoPorDiaUtil: number | null; // B36
   metaBatida: boolean;
   precisoPorDiaUtil: number | null; // D36 (null = "Meta batida")
@@ -738,6 +754,12 @@ export function faturaDaCompra(
 /** Fatura cujo total a pessoa informou ("fatura de dezembro 1500"): o valor dito e quando (ISO). Pela chave de chaveFaturaPaga. */
 export type FaturaInformada = { valor: number; em: string };
 
+/** As compras de uma fatura. A que ela já pagou não leva o que ia comprar e não confirmou: o banco cobrou sem ele. */
+export const itensDaFatura = (itens: FaturaItem[] | undefined, paga: boolean): FaturaItem[] => (paga ? (itens ?? []).filter((i) => !i.aindaVem) : itens ?? []);
+
+/** Vai ser no cartão, e ainda não aconteceu: está na fatura em que vai cair, mas não é compra, e o banco ainda não sabe dela. */
+export const aindaVem = (b: Pick<Bill, "noCartao" | "previsto" | "pago" | "vaiNoCartao">): boolean => Boolean(b.vaiNoCartao && b.noCartao && b.previsto && !b.pago);
+
 /**
  * As faturas desta compra cujo total a pessoa informou depois de anotá-la ("fatura de dezembro 1500"): o total é o
  * do banco, e a parte que não foi anotada compra a compra está em "Outras compras no cartão". Nelas, apagar ou mudar
@@ -747,12 +769,12 @@ export type FaturaInformada = { valor: number; em: string };
  * informado bate com as compras, e por isso valem só enquanto ela existe.
  */
 export function faturasInformadas(
-  b: Pick<Bill, "id" | "noCartao" | "month" | "dia" | "parcelas" | "cartaoId" | "createdAt" | "ajusteFatura" | "faturaDoBanco">,
+  b: Pick<Bill, "id" | "noCartao" | "month" | "dia" | "parcelas" | "cartaoId" | "createdAt" | "ajusteFatura" | "faturaDoBanco" | "previsto" | "pago" | "vaiNoCartao">,
   bills: Bill[],
   cartoes: CartaoCfg[],
   marcas?: Record<string, FaturaInformada>,
 ): { mes: string; chave: string; em: string; outras: Bill | null }[] {
-  if (b.ajusteFatura) return [];
+  if (b.ajusteFatura || aindaVem(b)) return [];
   const f = faturaDaCompra(b, cartoes);
   const cart = cartaoDaCompra(b, cartoes);
   if (!f || !cart) return [];
@@ -787,7 +809,7 @@ export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig, regras?: Regra
       const valor = i === n - 1 ? r2(b.valor - base * (n - 1)) : base;
       const k = addMonths(primeira, i);
       const xs = out.get(k) ?? [];
-      xs.push({ conta: b.conta, valor, parcela: n > 1 || p1 > 1 ? `${i + p1}/${n + p1 - 1}` : null, data, cat: categoriaDe(b, regras), billId: b.id });
+      xs.push({ conta: b.conta, valor, parcela: n > 1 || p1 > 1 ? `${i + p1}/${n + p1 - 1}` : null, data, cat: categoriaDe(b, regras), billId: b.id, ...(aindaVem(b) ? { aindaVem: true as const } : {}) });
       out.set(k, xs);
     }
   }
@@ -805,6 +827,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
   const salarioFixo = viveDeSalario(s);
   // as compras de cada cartão viram as faturas daquele cartão
   const porCartao = cartoes.map((cart) => ({ cart, mapa: faturasDoCartao(ds.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart, ds.regras) }));
+
+  const porDono = comDonoPorMes(ds);
 
   for (const m of months) {
     const key = m.key;
@@ -825,7 +849,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       .map((i) => {
         let ganho: number;
         // quem vive de salário fixo: o salário não marcado como recebido não entra de novo no mês seguinte (só o que não é fixo passa)
-        if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => p.auto || p.tipo !== "Fixo").reduce((t, p) => t + p.falta, 0)) : prevCal.aReceber;
+        if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => (p.auto || p.tipo !== "Fixo") && !p.dono?.separa).reduce((t, p) => t + p.falta, 0)) : r2(prevCal.aReceber - prevCal.incomes.reduce((t, p) => t + (p.dono?.separa ? p.falta : 0), 0));
         else if (i.ganhoManual != null) ganho = i.ganhoManual;
         else if (i.tipo === "Comissão" && i.valorSistema != null) ganho = r2(i.valorSistema * s.taxaComissao);
         else ganho = 0;
@@ -844,14 +868,13 @@ export function computeAll(ds: Dataset, today: string): Computed {
     // sem cartão cadastrado (o jeito da planilha), a compra no cartão conta quando a fatura é paga ("paguei 650 da fatura")
     const avulsas: BillView[] = billsMonth.filter((b) => !b.noCartao);
     const contasDoMes = contasAnotadasComoGasto(ds.bills, key, ds.regras);
-    const aindaVem = (b: Bill) => Boolean(b.noCartao && b.previsto && !b.pago);
     const comprasCartao = billsMonth.filter((b) => b.noCartao && !aindaVem(b)), previstosNoCartao = billsMonth.filter(aindaVem);
 
     // Fatura de cada cartão que vence neste mês: entra como uma conta a pagar
     let fatura: FaturaView | null = null;
     const faturasExtras: MonthView["faturasExtras"] = [];
     porCartao.forEach(({ cart, mapa }, idx) => {
-      const itens = mapa.get(key) ?? [];
+      const itens = itensDaFatura(mapa.get(key), Boolean(ds.faturasPagas?.[chaveFaturaPaga(key, cart.id)]));
       const vence = isoDate(y, mo, Math.min(cart.vencimento, daysInMonth(y, mo)));
       const mesFecha = cart.vencimento > cart.fechamento ? key : addMonths(key, -1);
       const pf = parseISO(mesFecha);
@@ -872,6 +895,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
           conta: cartoes.length > 1 || cart.nome !== "Cartão" ? `Fatura ${cart.nome}` : "Fatura do cartão", tipo: "Fixa", dia: cart.vencimento, valor: fv.valor,
           pago: pagoF, noCartao: false, origem: "cartao", createdAt: "", categoria: "Fatura do cartão", cartaoId: cart.id,
           status: billStatus(pagoF, cart.vencimento, key, today), cat: "Fatura do cartão", fatura: true,
+          ...(!pagoF && itens.some((i) => i.aindaVem) ? { porVir: sum(itens.filter((i) => i.aindaVem).map((i) => i.valor)) } : {}),
           ...(parcial > 0.004 ? { pagoParcial: parcial } : {}),
         });
       }
@@ -887,7 +911,9 @@ export function computeAll(ds: Dataset, today: string): Computed {
     // o ajuste do livre também não: ele tem que mudar o livre exatamente no valor do ajuste
     const devolvido = sum(incomes.filter((i) => !i.auto && (DEVOLVIDO.test(i.descricao) || AJUSTE_LIVRE.test(i.descricao))).map((i) => i.ganho));
     const meta = metaDoMes(s, key);
-    const guardadoPrevisto = r2(Math.max(0, ganhos - devolvido) * meta);
+    // o dinheiro com dono sai do livre inteiro: também não paga os 30% (senão sairiam 500 da viagem e mais 150 de guardar)
+    const comDono = porDono?.(key, incomes, avulsas, porCartao.flatMap(({ mapa }) => mapa.get(key) ?? []));
+    const guardadoPrevisto = r2(Math.max(0, ganhos - devolvido - (comDono?.entrou ?? 0)) * meta);
     const comeco = Boolean(s.comecoEm && s.comecoEm.slice(0, 7) === key && Number(s.comecoEm.slice(8, 10)) > DIA_COMECO_TARDE);
     const recebido = sum(incomes.map((i) => i.recebido));
     const aReceber = r2(ganhos - recebido);
@@ -929,9 +955,10 @@ export function computeAll(ds: Dataset, today: string): Computed {
       recebido,
       aReceber,
       restante,
-      gasteComoQuiser: r2(restante - guardadoN),
+      gasteComoQuiser: r2(restante - guardadoN - (comDono?.liquidoCaiu ?? 0)),
       guardadoAcumulado,
-      restantePrevisto: r2(ganhos - contas),
+      restantePrevisto: r2(ganhos - contas - (comDono?.liquido ?? 0)),
+      ...(comDono ? { comDono: comDono.liquido, comDonoNaConta: comDono.naConta } : {}),
       ganhoPorDiaUtil: diasUteis === 0 ? null : ganhos / diasUteis,
       metaBatida,
       precisoPorDiaUtil: metaBatida ? null : (precisoGanhar - ganhos) / Math.max(1, diasUteisRestantes),

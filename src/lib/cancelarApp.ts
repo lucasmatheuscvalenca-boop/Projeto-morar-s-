@@ -197,6 +197,8 @@ export const NAO_CANCELA = "não, mantém a minha assinatura";
 export const PERGUNTA_CANCELA = /cancelo a sua assinatura do Meu Banqueiro\?/i;
 /** O "sim" escrito vale por 15 minutos; depois disso, o app pergunta de novo. */
 export const VALE_O_SIM = 15 * 60_000;
+/** "Você anotou 4 coisas hoje: … Apago todas?" (apagarDia.ts): o "sim" escrito também só vale se o app não falou de outra coisa. */
+export const PERGUNTA_DE_HOJE = /Você anotou (?:uma coisa|\d+ coisas) hoje: /;
 
 const DIZ_SIM = /^(?:(?:sim|s|ss|claro|isso|confirmo|confirmado|com certeza)(?: (?:sim|pode|quero|claro|isso|mesmo|confirmo))*(?: cancel(?:a|ar|e|em)(?: sim)?(?: (?:a |minha |a minha )?(?:renovacao|assinatura)(?: automatica)?)?)?|pode(?: sim)?(?: cancelar)?|quero(?: sim)?)(?: (?:agora|por favor|pf|pfv|obrigad[oa]))*$/;
 const DIZ_NAO = /^(?:(?:claro que|melhor|acho melhor|acho que|agora|ainda|por enquanto) )?(?:nao|n)(?: (?:cancela|cancelar|cancele|precisa|agora|obrigad[oa]|por favor|quero cancelar|mantem|mantenha|deixa)(?: (?:nao|a (?:minha )?(?:renovacao|assinatura)|como (?:esta|ta)))?)*$|^(?:mantem|mantenha|manter|deixa|quero (?:manter|continuar)|continua|mudei de ideia)(?: (?:como (?:esta|ta)|assim|quieto|pra la|para la|a (?:minha )?(?:renovacao|assinatura)|ligad[oa]))*$/;

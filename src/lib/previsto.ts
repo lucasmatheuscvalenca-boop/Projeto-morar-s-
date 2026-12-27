@@ -6,16 +6,14 @@ import { valoresDaFrase } from "./anotacaoClara";
 import { art } from "./coordenador";
 import { addDays, addMonths, monthKeyOf, monthName, parseISO } from "./dates";
 import type { Income } from "./finance";
-import { acharFonte, aindaVale, ehDaFonte, nomeGuardado, NOMES_DE_FONTE, quandoDeve, quedasDoMes, type DadosDaRenda, type FonteRenda } from "./fontes";
+import { acharFonte, aindaVale, ehDaFonte, nomeGuardado, NOMES_DE_FONTE, quandoDeve, quedasDoMes, SEM_NOME, type DadosDaRenda, type FonteRenda } from "./fontes";
 import { money, parseValor } from "./money";
 import { numerosDaPergunta, parseMessage, type Intent } from "./parser";
 import { capitalize, fold } from "./text";
 
-export interface Previsto { nome: string; valor: number; dia: number | null; /** AAAA-MM */ mes: string; /** "entre 500 e 800": o `valor` é o menor, e este o maior */ ate?: number }
-export interface SabeDaRenda { fontes?: FonteRenda[]; incomes: Pick<Income, "month" | "descricao" | "auto" | "status" | "ganhoManual" | "valorSistema" | "tipo">[]; /** as contas dela, pelo nome */ contas: string[]; /** quem deve a ela: já é o empréstimo */ devem: string[] }
+export interface Previsto { nome: string; valor: number; dia: number | null; /** AAAA-MM */ mes: string; /** "entre 500 e 800": o `valor` é o menor, e este o maior */ ate?: number; /** "na verdade 900": o palpite que ela está acertando (o id da fonte) */ troca?: string }
+export interface SabeDaRenda { fontes?: FonteRenda[]; incomes: Pick<Income, "month" | "descricao" | "auto" | "status" | "ganhoManual" | "valorSistema" | "tipo" | "dia">[]; /** as contas dela, pelo nome */ contas: string[]; /** quem deve a ela: já é o empréstimo */ devem: string[] }
 
-/** O nome de quando ela não disse de onde vem: é o mesmo que "recebi 500" recebe. */
-const SEM_NOME = "Recebimento";
 const DIA = String.raw`(?:dia d\d{1,2}(?: de [a-z]+)?|(?:n?[ao] |n?essa |proxim[ao] )?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?(?: que vem)?|amanha|hoje)`;
 const MES_DITO = String.raw`(?:(?:n?[ao] )?(?:mes que vem|proximo mes)|(?:(?:em|de|pra|para) )?(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))`;
 /** Ela não tem certeza de que vem. "Pode anotar" é pedido, e não dúvida. */
@@ -28,7 +26,7 @@ const VAI_VIR = /\b(?:vai|vao|vou|vamos|(?:n?esse|n?este|desse|deste) mes|mes qu
 const DEVE = /\bdeve(?:m|ria|riam)?\b/;
 const JA_CAIU = /\b(?:caiu|cairam|entrou|entraram|recebi|recebemos|ganhei|veio|vieram|chegou|chegaram|pag(?:ou|aram)|deposit(?:ou|aram)|pingou|mand(?:ou|aram)|pass(?:ou|aram)|transferi(?:u|ram)|devolve(?:u|ram)|rende(?:u|ram)|deu|deram|foi|foram|fiz|fizemos|vend(?:i|emos)|tirei|faturei|lucrei|juntei|peguei|saquei|levei)\b/;
 /** O dinheiro entra, sem dúvida, e o que pode ser também uma conta ("a luz vem uns 200"). */
-const ENTRA = /\b(?:cai|caia|caiam|cair|(?<!vou )entrar?|entram|entrem?|pinga|pingar|pingue|me (?:pag\w+|pass\w+|deposit\w+|mand\w+|dar?|dao|de)|(?:receb(?:er|a)|ganhar|ganhe|tirar|faturar)(?: (?:da|do|de|uns|umas|mais ou menos|mais|so|cerca|em torno|por volta|pelo menos|quase|r\$)| d[aeo] [a-z]+)* ?\d)/;
+const ENTRA = /\b(?:cai|caem|caia|caiam|cair|(?<!vou )entrar?|entram|entrem?|pinga|pingar|pingue|me (?:pag\w+|pass\w+|deposit\w+|mand\w+|dar?|dao|de)|(?:receb(?:er|a)|ganhar|ganhe|tirar|faturar)(?: (?:da|do|de|uns|umas|mais ou menos|mais|so|cerca|em torno|por volta|pelo menos|quase|r\$)| d[aeo] [a-z]+)* ?\d)/;
 const VEM = /\b(?:vem|vir|venha|venham|da|dar|de|ser|sera|chega|chegar|chegue)\b/;
 const SAI = /(?<!\bme )\bpag(?:ar|o|amos)\b|\b(?:gast\w+|compr\w+|custa\w*|contas?|faturas?|boletos?|cartao|parcelas?|mensalidades?|multas?|juros|tarifas?|impostos?|ipva|iptu|taxas?|luz|agua|internet|condominio|aluguel|emprest\w+|devolv\w+|guardar|limite|desconto|orcamento)\b/;
 const HABITO = /\b(?:tod[oa]s?|sempre|costuma\w*|cada|por (?:mes|semana|dia)|mensal|variad?\w*|recebo|ganho|normalmente|geralmente|em media|a partir)\b/;
@@ -40,7 +38,7 @@ const NAO_E_O_TOTAL = /\d(?: ?mil| ?k)?(?: reais)? (?:(?:a|de) )?(?:menos|mais|d
 /** "acho que meu salário vai para 3.000", "vai cair para 2.000": é o valor de todo mês que pode mudar, e não um dinheiro que vem. */
 const MUDA = String.raw`(?:aument\w+|sobe|sub(?:ir|a|iu)|reajust\w+|baix\w+|diminu\w+|cair|caia|reduz\w+)`;
 const MUDA_DE_VALOR = new RegExp(String.raw`\b(?:vai|vao|va|ir|pode|deve|iria|passa(?:r|ra)?|${MUDA})(?: [a-z]+){0,4} (?:para|pra)(?: (?:uns|r\$))* ?\d`);
-const OUTRO_VERBO = /\b(?:vou|vai|vao|vem|vir|venha\w*|cai\w*|entr\w+|cheg\w+|deve\w*|receb\w+|ganh\w+|pag\w+|gast\w+|compr\w+|guard\w+|tenho|preciso|quero)\b/;
+const OUTRO_VERBO = /\b(?:vou|vai|vao|vem|vir|venha\w*|cai\w*|caem|entr\w+|cheg\w+|deve\w*|receb\w+|ganh\w+|pag\w+|gast\w+|compr\w+|guard\w+|tenho|preciso|quero)\b/;
 /** O que não faz parte do nome de quem paga. */
 const SOBRA = /\b(?:oi|ola|olha|entao|bom dia|boa tarde|boa noite|banqueiro|eu|que|q|o|a|os|as|um|uma|uns|umas|d[aeo]s?|n[ao]s?|em|e|ou|pr[ao]|para|por|pelo|pela|mim|me|meu|minha|meus|minhas|vai|vao|vou|vamos|dev\w+|ainda|mais|menos|so|la|ai|ja|tambem|mesmo|hoje|dinheiro|grana|ganho|valor|reais|conto|contos|r|mas|la|tipo|volta|torno|cerca|quase|ali|aqui|com|certeza|(?:n?esse|n?este|desse|deste) mes|mes|semana(?: que vem)?|proxim[ao]|fim|final)\b/g;
 
@@ -104,7 +102,7 @@ function nomeNa(f: string, texto: string, sabe: SabeDaRenda): string | null {
   const tipo = NOMES_DE_FONTE.find(([re]) => re.test(f))?.[1];
   if (tipo) return acharFonte(sabe.fontes, tipo)?.nome ?? nomeGuardado(tipo, guardados) ?? tipo;
   const resto = f.replace(SE_DER, " ").replace(DUVIDA, " ").replace(new RegExp(`\\b(?:${DIA}|${MES_DITO})\\b`, "g"), " ").replace(/\d[\d.,]*(?: ?mil| ?k)?/g, " ")
-    .replace(/\b(?:cai\w*|entr(?:a|ar|am|e|em)|ping\w+|(?:pag|pass|deposit|mand)\w+|receb\w+|ganh\w+|tirar|faturar|vem|vir|venham?|sera?|cheg\w+|acho|talvez|tomara|espero|certo|da|dar)\b/g, " ").replace(SOBRA, " ").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/\b(?:cai\w*|caem|entr(?:a|ar|am|e|em)|ping\w+|(?:pag|pass|deposit|mand)\w+|receb\w+|ganh\w+|tirar|faturar|vem|vir|venham?|sera?|cheg\w+|acho|talvez|tomara|espero|certo|da|dar)\b/g, " ").replace(SOBRA, " ").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
   if (!resto) return "";
   const ps = resto.split(" ");
   if (ps.length > 3) return null;
@@ -154,7 +152,8 @@ const naoMexi = (i: SabeDaRenda["incomes"][number]) => `Aqui você recebe *${mon
  * uma parte dele ("uns 500 do salário"). Se ela acha que vem menos, é o daquele mês que diminui, e só ele.
  */
 function oIntent(p: Previsto, sabe: SabeDaRenda, hoje: string, texto: string): Intent {
-  const dela = (i: SabeDaRenda["incomes"][number]) => !i.auto && ehDaFonte(i.descricao, { nome: p.nome }), atual = monthKeyOf(hoje);
+  // sem nome, só é o mesmo dinheiro no mesmo dia: o que é certo para amanhã não muda com o que talvez venha na sexta
+  const dela = (i: SabeDaRenda["incomes"][number]) => !i.auto && ehDaFonte(i.descricao, { nome: p.nome }) && (p.nome !== SEM_NOME || (i.dia ?? null) === p.dia), atual = monthKeyOf(hoje);
   const aberta = sabe.incomes.find((i) => i.month === p.mes && i.status === "Pendente" && dela(i));
   const meses = [...new Set(sabe.incomes.filter((i) => !i.auto && i.month <= p.mes).map((i) => i.month))].sort(), ultimo = meses[meses.length - 1];
   const fixo = aberta ?? sabe.incomes.find((i) => i.month === ultimo && i.tipo === "Fixo" && dela(i));
@@ -187,43 +186,56 @@ function mudancaEmDuvida(intents: Intent[], texto: string, sabe: SabeDaRenda): I
 const NUMERO = String.raw`(\d[\d.,]*(?: ?mil| ?k)?)(?: reais)?`;
 const NO_DIA = String.raw`(?:(?:no |em |para o |pro |cai |caindo )?dia (\d{1,2}))`;
 /** O que ela diz antes do valor quando só está acertando o que acabou de dizer. */
-const ACERTA = String.raw`(?:(?:nao|sim|isso|na verdade|ops|opa|errei|quer dizer|digo|melhor|alias|perai|entao|e|eh|sao|era|eram|sera?|vai ser|vao ser|vai vir|vem|cai|vai cair|acho que|talvez|uns|umas|mais ou menos|so|(?:corrig|mud|troc|ajust|arrum|atualiz)\w+|para|pra|por|r\$)[ ,:]*)*`;
+const ACERTA = String.raw`(?:(?:nao|sim|isso|na verdade|ops|opa|errei|quer dizer|digo|melhor|alias|perai|entao|e|eh|sao|era|eram|sera?|vai ser|vao ser|vai vir|vem|caem?|cai|vai cair|acho que|talvez|uns|umas|mais ou menos|so|(?:corrig|mud|troc|ajust|arrum|atualiz)\w+|para|pra|por|r\$)[ ,:]*)*`;
 const SO_ACERTA = new RegExp(`^${ACERTA}(?:${NUMERO}(?:,? ${NO_DIA})?|${NO_DIA})$`);
+/** Ela está corrigindo, e não contando de outro dinheiro. */
+const CORRIGE = /^(?:nao|sim|isso)\b|\b(?:na verdade|ops|errei|quer dizer|digo|alias|perai|(?:corrig|mud|troc|ajust|arrum|atualiz)\w+)\b/;
 const FECHOU = new RegExp(String.raw`^(?:(?:sim|ja|agora|opa|boa|oba|entao|e|eh|ta|esta|foi|ficou)[ ,]+)*(fech(?:ou|ado|ada|ei|amos)|confirm(?:ou|ado|ada|aram|ei)|cert[oa]|garantid[oa]|vai (?:cair|vir|entrar) mesmo)\b[ ,:!.]*(?:(?:e|eh|sao|em|por|o|a|os|as|de|vem|vai|cai|cair|vir|vao|ser|mesmo|r\$)[ ,]+)*(?:${NUMERO})?(?:,? ?${NO_DIA})?$`);
+type ComPalpite = DadosDaRenda & { fontes?: FonteRenda[]; conversa: { de: string; texto: string; at: string }[] };
+/** Os palpites que ainda não caíram e, entre eles, os de que o app acabou de falar ("Entendi: devem entrar uns…"). */
+export function palpites(d: ComPalpite, hoje: string, agora = new Date()): { todos: FonteRenda[]; agoraMesmo: FonteRenda[] } {
+  const todos = (d.fontes ?? []).filter((x) => x.previsto && x.previsto.mes >= monthKeyOf(hoje) && quedasDoMes(d.fontes, d, x.previsto.mes, `${x.previsto.mes}-01`).some((q) => q.previsto && q.fonte === x)), ult = d.conversa[d.conversa.length - 1];
+  if (ult?.de !== "banqueiro" || agora.getTime() - Date.parse(ult.at) >= 2 * 3600_000) return { todos, agoraMesmo: [] };
+  return { todos, agoraMesmo: todos.filter((x) => ult.texto.includes(`devem entrar ${x.so ? comoDeve(x, x.previsto!) : `uns *${money(x.previsto!.valor)}* (${x.nome})`}`)) };
+}
 /**
  * O que vem depois de "Entendi: devem entrar uns…" e só acerta aquilo: "na verdade 900" continua palpite; "fechou, são 1.100
  * dia 20" é ela dizendo que é certo, e entra a receber. Mais tarde, só se ela disser de qual fala ("corrige a comissão para
- * 900") ou o valor que já tinha dito. Null: fala de outra coisa.
+ * 900") ou o valor que já tinha dito. "Acho que vêm uns 300 na sexta" é outro dinheiro. Null: fala de outra coisa.
  */
-export function depoisDoPalpite(texto: string, d: DadosDaRenda & { fontes?: FonteRenda[]; conversa: { de: string; texto: string; at: string }[] }, hoje: string, agora = new Date()): Intent[] | null {
+export function depoisDoPalpite(texto: string, d: ComPalpite, hoje: string, agora = new Date()): Intent[] | null {
   if (texto.length > 80 || /[?\n]/.test(texto)) return null;
-  const vem = (d.fontes ?? []).filter((x) => x.previsto && x.previsto.mes >= monthKeyOf(hoje) && quedasDoMes([x], d, x.previsto.mes, `${x.previsto.mes}-01`).some((q) => q.previsto));
-  if (!vem.length) return null;
-  const f = fold(numerosDaPergunta(texto)).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim(), ult = d.conversa[d.conversa.length - 1];
+  const { todos, agoraMesmo } = palpites(d, hoje, agora);
+  if (!todos.length) return null;
+  // "sexta", "amanhã": o dia do mês, como em "dia 18"
+  const f = fold(numerosDaPergunta(texto)).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim().replace(new RegExp(`\\b(?:n?[ao] )?${DIA.replace("(?:dia d\\d{1,2}(?: de [a-z]+)?|", "(?:")}(?= |,|$)`), (x) => { const q = quando(x.trim(), hoje); return q.dia ? `dia ${q.dia}` : x; });
   const doNome = (x: FonteRenda) => new RegExp(`\\b(?:(?:d?[ao]|n[ao]|minha|meu) )*${fold(x.nome).trim().replace(/[^a-z0-9 ]/g, ".")}\\b,?`);
-  const agoraMesmo = ult?.de === "banqueiro" && agora.getTime() - Date.parse(ult.at) < 2 * 3600_000 ? vem.filter((x) => ult.texto.includes(`devem entrar uns *${money(x.previsto!.valor)}*${x.nome === SEM_NOME ? " " : ` (${x.nome})`}`)) : [];
-  const ditos = vem.filter((x) => x.nome !== SEM_NOME && doNome(x).test(f)), falados = ditos.length ? ditos : agoraMesmo.length ? agoraMesmo : vem;
-  if (falados.length !== 1) return null;
-  const { nome, previsto } = falados[0], p = previsto!, s = f.replace(doNome(falados[0]), " ").replace(/\s+/g, " ").replace(/ ,/g, ",").trim();
+  const ditos = todos.filter((x) => x.nome !== SEM_NOME && doNome(x).test(f));
+  const lido = (x?: FonteRenda) => { const s = (x ? f.replace(doNome(x), " ") : f).replace(/\s+/g, " ").replace(/ ,/g, ",").trim(), certo = s.match(FECHOU); return { s, certo, acerta: certo ? null : s.match(SO_ACERTA) }; };
   const ler = (x?: string) => (x ? (parseValor(x.replace(/ ?(?:mil|k)$/, "").replace(/[.,]+$/, "")) ?? 0) * (/(?:mil|k)$/.test(x) ? 1000 : 1) : null);
-  const certo = s.match(FECHOU), acerta = certo ? null : s.match(SO_ACERTA);
+  const { s, certo, acerta } = lido(ditos[0]);
   if (!certo && !acerta) return null;
   let dito = ler((certo ? certo[2] : acerta![1]) || undefined), dia = Number((certo ? certo[3] : acerta![2] ?? acerta![3]) ?? 0) || null;
+  const perto = (x: FonteRenda) => dito != null && Math.abs(dito - x.previsto!.valor) <= x.previsto!.valor * 0.25;
+  const falados = ditos.length ? ditos : agoraMesmo.length ? agoraMesmo : certo ? todos.filter(perto) : [];
+  if (falados.length !== 1) return null;
+  const { nome, previsto, id } = falados[0], p = previsto!, desteMes = p.mes === monthKeyOf(hoje);
   // "na verdade 22", de um palpite de R$ 1.100: é o dia
   if (!dia && dito != null && dito <= 31 && Number.isInteger(dito) && p.valor >= 100) [dito, dia] = [null, dito];
   if ((dito != null && dito < 1) || (dia ?? 1) > 31) return null;
-  const valor = dito ?? p.valor, desteMes = p.mes === monthKeyOf(hoje);
+  const valor = dito ?? p.valor;
   if (certo) {
     // "fechou" e "certo", soltos, são só um "ok"
     if (dito == null && !dia && !/^(?:confirm(?:ou|aram)|garantid|vai )/.test(certo[1])) return null;
-    // mais tarde e sem o nome, pode ser outro combinado: só com o valor que ela já tinha dito
-    if (!ditos.length && !agoraMesmo.length && !(dito != null && Math.abs(dito - p.valor) <= p.valor * 0.25)) return null;
     // o dia do palpite já passou: não é ele que vale
     const cai = dia ?? (p.dia && !(desteMes && p.dia < parseISO(hoje).d) ? p.dia : null);
-    return [{ kind: "ganhoFixo", descricao: nome, valor, dia: cai, parcelas: 1, vem: true, ...(desteMes ? {} : { aPartirDe: p.mes }) }];
+    return [{ kind: "ganhoFixo", descricao: nome, valor, dia: cai, parcelas: 1, ...(nome === SEM_NOME ? {} : { vem: true as const }), ...(desteMes ? {} : { aPartirDe: p.mes }) }];
   }
-  if (!agoraMesmo.length && !(ditos.length && /\b(?:na verdade|ops|errei|(?:corrig|mud|troc|ajust|arrum|atualiz)\w+)\b/.test(s))) return null;
-  return [{ kind: "fontes", fontes: [], previsto: { nome, valor, dia: dia ?? p.dia ?? null, mes: dia && desteMes ? noMes(dia, null, hoje) : p.mes } }];
+  if (!agoraMesmo.length && !(ditos.length && CORRIGE.test(s))) return null;
+  const mes = dia && desteMes ? noMes(dia, null, hoje) : p.mes;
+  // "acho que vêm uns 300 na sexta", com 500 para amanhã: são dois. Só troca no mesmo dia, com o nome, ou se ela corrige
+  const outro = !ditos.length && !CORRIGE.test(s) && dito != null && dia != null && (dia !== p.dia || mes !== p.mes) && /\b(?:acho|talvez|vem|vai vir|caem?|cai|vai cair)\b/.test(s);
+  return [{ kind: "fontes", fontes: [], previsto: outro ? { nome: SEM_NOME, valor, dia, mes } : { nome, valor, dia: dia ?? p.dia ?? null, mes, troca: id } }];
 }
 /**
  * O que foi lido, com o dinheiro dito em dúvida fora do livre: vale para quem conversa e para a leitura do próprio app. Null:
@@ -264,9 +276,13 @@ export function soPrevisto(intents: Intent[], texto: string, sabe: SabeDaRenda, 
   return mudou ? certos : null;
 }
 
+/** Dois palpites sem nome falam do mesmo dinheiro? No mesmo dia, sim. Em dias diferentes, são dois. */
+const mesmaVez = (a: { mes: string; valor: number; dia?: number | null }, b: { mes: string; valor: number; dia?: number | null }) => a.mes === b.mes && ((a.dia ?? null) === (b.dia ?? null) || ((!a.dia || !b.dia) && Math.abs(a.valor - b.valor) < 0.005));
+/** "uns *R$ 1.100,00* (Comissão) dia 20 de dezembro". */
+export const comoDeve = (f: { nome: string }, p: { mes: string; valor: number; dia?: number | null }) => `uns *${money(p.valor)}*${f.nome === SEM_NOME ? "" : ` (${f.nome})`} ${quandoDeve(p)}`;
 /** Guarda o que deve entrar e diz, em uma linha, que ainda não conta. */
 export function guardarPrevisto(d: DadosDaRenda & { fontes?: FonteRenda[] }, p: Previsto, agora: string, hoje: string): { line: string; fontes: FonteRenda[] } {
-  const valem = (d.fontes ?? []).filter((f) => aindaVale(f, hoje)), ja = acharFonte(valem, p.nome);
+  const valem = (d.fontes ?? []).filter((f) => aindaVale(f, hoje)), ja = p.troca ? valem.find((f) => f.id === p.troca) : p.nome === SEM_NOME ? valem.find((f) => f.nome === SEM_NOME && f.previsto && mesmaVez(f.previsto, p)) : acharFonte(valem, p.nome);
   const caiu = d.incomes.filter((i) => i.month === p.mes && !i.auto && ehDaFonte(i.descricao, ja ?? { nome: p.nome })).length;
   const previsto = { mes: p.mes, valor: p.valor, ...(p.dia ? { dia: p.dia } : {}), ...(caiu ? { ja: caiu } : {}) };
   const { pula, ...velha } = ja ?? { id: `p${Date.parse(agora).toString(36)}${valem.length}`, nome: capitalize(p.nome).slice(0, 40), dias: [] as number[], so: true as const, em: agora };
@@ -275,7 +291,7 @@ export function guardarPrevisto(d: DadosDaRenda & { fontes?: FonteRenda[] }, p: 
   const nova: FonteRenda = { ...velha, ...(fica.length ? { pula: fica } : {}), previsto };
   const q = quedasDoMes([nova], d, p.mes, hoje)[0], dia = p.dia ?? (q && !q.semDia ? Number(q.data.slice(8, 10)) : null);
   return {
-    line: `Entendi: devem entrar uns *${money(p.valor)}*${p.nome === SEM_NOME ? "" : ` (${nova.nome})`} ${quandoDeve({ mes: p.mes, dia })}. Só conto com esse dinheiro quando ele cair.`,
+    line: `Entendi: devem entrar ${comoDeve(nova, { mes: p.mes, valor: p.valor, dia })}. Só conto com esse dinheiro quando ele cair.`,
     fontes: ja ? valem.map((f) => (f === ja ? nova : f)) : [...valem, nova],
   };
 }

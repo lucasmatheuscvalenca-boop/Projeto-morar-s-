@@ -2,7 +2,7 @@
 // fora de um fechamento), comparados com os 7 dias antes, onde mais saiu, o livre do mês e as contas dos próximos
 // dias. Daqui saem o cartão em imagem do WhatsApp (cartaoZap), a legenda dele, o texto (quando a imagem falha) e a
 // notificação do celular (quando a janela do WhatsApp está fechada).
-import { contasAbertasDoMes, contasDoProximoMes } from "./contasAbertas";
+import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, type ContaAberta } from "./contasAbertas";
 import { addDays, addMonths, monthKeyOf, weekday } from "./dates";
 import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
@@ -31,7 +31,7 @@ export interface SemanaDados {
   /** com aperto: o dia em que o próximo dinheiro cai (até lá, o valor do dia vem do que está na conta) */
   entra: number | null;
   /** as contas em aberto de hoje até 3 dias depois */
-  contas: { nome: string; valor: number; data: string }[];
+  contas: ({ nome: string; valor: number; data: string } & Pick<ContaAberta, "aConfirmar" | "soAConfirmar">)[];
   /** na primeira sexta do mês: a economia achada no mês que passou (uma linha, sem mensagem nova) */
   economia?: string | null;
 }
@@ -81,7 +81,7 @@ export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null, apert
   const contas = [...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, dia, ate)]
     .filter((a): a is typeof a & { data: string } => a.data != null && a.data >= dia && a.data <= ate)
     .sort((a, b) => a.data.localeCompare(b.data))
-    .map((a) => ({ nome: a.nome, valor: a.valor, data: a.data }));
+    .map((a) => ({ nome: a.nome, valor: a.valor, data: a.data, ...(a.aConfirmar ? { aConfirmar: a.aConfirmar, soAConfirmar: a.soAConfirmar } : {}) }));
   return {
     ini,
     fim: dia,
@@ -112,7 +112,8 @@ const quando = (data: string, hoje: string) => (data === hoje ? "hoje" : data ==
 /** "*Próximos dias*: Luz amanhã R$ 180,00 · Internet seg 07/12 R$ 99,90" (vazio sem contas). */
 export function contasSemana(s: SemanaDados): string {
   if (!s.contas.length) return "";
-  return `*Próximos dias*: ${s.contas.map((a) => `${a.nome} ${quando(a.data, s.fim)} ${money(a.valor)}`).join(" · ")}`;
+  const fora = foraDaFatura(s.contas);
+  return `*Próximos dias*: ${s.contas.map((a) => `${a.nome} ${quando(a.data, s.fim)} ${money(a.valor)}`).join(" · ")}${fora && `.${fora}`}`;
 }
 
 const livreLinha = (s: SemanaDados) => s.faltaGanho ? `Contas e gastos do mês: ${money(s.livre)}\n${FALTA_GANHO}` : `Livre no mês: ${money(s.livre)}${s.porDia ? ` · ${money(s.porDia)} por dia ${s.entra ? `até o dinheiro cair (dia ${s.entra})` : "até o fim"}` : ""}`;

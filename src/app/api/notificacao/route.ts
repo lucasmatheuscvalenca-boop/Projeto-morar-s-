@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { adiarPorRef, pagarPorRef } from "@/lib/contaPorRef";
+import { adiarPorRef, pagarPorRef, tirarPorRef } from "@/lib/contaPorRef";
 import { money } from "@/lib/money";
 import { BLOQUEADO, usuarioAtual } from "@/lib/store";
 
@@ -17,6 +17,12 @@ export async function POST(req: NextRequest) {
   if (acao === "amanha") {
     await adiarPorRef(ref);
     return NextResponse.json({ titulo: "Certo", texto: "Eu lembro de novo amanhã." });
+  }
+  if (acao === "nao") {
+    const t = await tirarPorRef(ref, "app");
+    if (!t.ok) return NextResponse.json({ erro: t.erro }, { status: t.status });
+    revalidatePath("/", "layout");
+    return NextResponse.json({ titulo: "Certo", texto: `Tirei ${t.nome}${t.valor != null ? ` · ${money(t.valor)}` : ""} da fatura.` });
   }
   if (acao !== "paguei") return NextResponse.json({ erro: "ação desconhecida" }, { status: 400 });
   const r = await pagarPorRef(ref, "app");

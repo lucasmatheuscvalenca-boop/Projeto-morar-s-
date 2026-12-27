@@ -8,6 +8,7 @@ import { contaDoLimite, datasDaFatura, resumoDoCartao } from "./cartaoResumo";
 import { mesesDoPlano } from "./consultorDados";
 import { addDays, addMonths, diaLocal, hourIn, monthKeyOf, monthName, weekday } from "./dates";
 import { diasAteFim, livreDoMes, semGanhoNoMes } from "./diaADia";
+import { separados } from "./dinheiroComDono";
 import { abertos, emAberto } from "./emprestimos";
 import { listaCartoes, type Computed, type Dataset } from "./finance";
 import { focoEmFrase } from "./focoNumeros";
@@ -41,6 +42,8 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
     const separado = r2(cur.restantePrevisto - livre);
     if (separado > 0.004) l.push(`Separado para guardar neste mês: ${money(separado)}${(cur.guardado ?? 0) > 0.004 ? ` (já guardou ${money(cur.guardado ?? 0)})` : " (ainda não guardou)"}, já descontado do livre. ${cur.restantePrevisto > -0.005 ? `Se não guardar nada, pagas todas as contas sobram ${money(Math.max(0, cur.restantePrevisto))}.` : `Mesmo sem guardar nada, faltam ${money(-cur.restantePrevisto)} para pagar todas as contas.`}`);
     if (aperto && aperto.porDia < Math.max(0, livre) / Math.max(1, dias) - 0.004) l.push(`Mas até o próximo dinheiro cair a conta só aguenta ${money(Math.max(0, aperto.porDia))} por dia.`);
+    const comDono = separados(c);
+    if (comDono.length) l.push(`Separado por ela, já fora do livre: ${comDono.map((x) => `${cortar(x.para, 30)} ${money(x.valor)}`).join("; ")}. Se ela quer de volta no livre, "comando": *libera o da ${cortar(comDono[0].para, 30)}* (só uma parte: *libera* e o valor *do da ${cortar(comDono[0].para, 30)}*).`);
     const vem = amanhaNoQuadro(d, ds, c, hoje);
     if (vem) l.push(vem);
   }
@@ -48,7 +51,7 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const entra = movs.filter((m) => m.valor > 0 || m.semValor).slice(0, 6);
   const todasSaidas = movs.filter((m) => m.valor < 0);
   const sai = todasSaidas.slice(0, 10), resto = todasSaidas.slice(10);
-  if (entra.length) l.push(`Vai entrar: ${entra.map((m) => `${ddmm(m.data)} ${cortar(m.nome, 30)} ${m.semValor ? "(não se sabe quanto)" : `${money(m.valor)}${m.previsto ? " (deve entrar: foi o que a pessoa disse, sem certeza, e ainda não está no livre)" : m.varia ? " (valor que varia: esta é a previsão pelos meses fracos, e ainda não está no livre)" : m.data.startsWith(atual) ? " (já contado no livre)" : ""}`}`).join("; ")}.`);
+  if (entra.length) l.push(`Vai entrar: ${entra.map((m) => `${ddmm(m.data)} ${cortar(m.nome, 30)} ${m.semValor ? "(não se sabe quanto)" : `${money(m.valor)}${m.previsto ? " (deve entrar: foi o que a pessoa disse, sem certeza, e ainda não está no livre)" : m.comDono ? " (ela já disse para onde vai: não está no livre)" : m.varia ? " (valor que varia: esta é a previsão pelos meses fracos, e ainda não está no livre)" : m.data.startsWith(atual) ? " (já contado no livre)" : ""}`}`).join("; ")}.`);
   if (sai.length) l.push(`Vai sair: ${sai.map((m) => `${m.atrasada ? `atrasada desde ${ddmm(m.atrasada)}:` : ddmm(m.data)} ${cortar(m.nome, 30)} ${money(-m.valor)}`).join("; ")}${resto.length ? `; e mais ${resto.length} ${resto.length === 1 ? "conta" : "contas"}, somando ${money(r2(-resto.reduce((a, m) => a + m.valor, 0)))}` : ""}. Tudo isso já está descontado do livre.`);
   const doMes = todasSaidas.filter((m) => m.data.startsWith(atual));
   if (doMes.length) l.push(`Ainda falta pagar neste mês: ${money(r2(-doMes.reduce((a, m) => a + m.valor, 0)))} (${doMes.length} ${doMes.length === 1 ? "conta" : "contas"}).`);
@@ -74,7 +77,7 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const guardado = Math.max(0, c.overview.totalGuardado);
   l.push(guardado > 0.004 ? `Guardado: ${money(guardado)}.` : "Guardado: nada anotado.");
   if (d.metas.length) l.push(`Metas: ${d.metas.slice(0, 5).map((m) => `${cortar(m.nome, 30)} ${money(m.atual)} de ${money(m.alvo)}${m.prazo ? ` até ${m.prazo.slice(5, 7)}/${m.prazo.slice(0, 4)}` : ""}`).join("; ")}.`);
-  if (d.dividas?.length) l.push(`Dívidas: ${d.dividas.slice(0, 6).map((x) => `${cortar(x.nome, 30)} ${money(x.saldo)}, juros de ${String(r2(x.juros * 100)).replace(".", ",")}% ao mês${x.parcela ? `, parcela ${money(x.parcela)}` : ""}`).join("; ")}.`);
+  if (d.dividas?.length) l.push(`Dívidas: ${d.dividas.slice(0, 6).map((x) => `${cortar(x.nome, 30)} ${money(x.saldo)}, juros de ${String(r2(x.juros * 100)).replace(".", ",")}% ao mês${x.parcela ? `, parcela ${money(x.parcela)}` : ""}`).join("; ")}. Se ela pergunta quanto sobra por dia pagando, "comando": *quanto sobra por dia pagando a dívida?*; se imagina pagar mais por mês, *e se eu pagar 300 a mais na dívida?*; se pagou a parcela, com ou sem o valor, *paguei a parcela do empréstimo*, com o nome da dívida, sem anotar gasto.`);
   if (!sem) {
     const { meses } = mesesDoPlano(d, ds, c, hoje);
     const vem = meses.filter((m) => m.key > atual).slice(0, 3);

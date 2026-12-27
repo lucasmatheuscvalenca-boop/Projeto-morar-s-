@@ -10,7 +10,7 @@ import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO }
 /** Os minutos da hora agora, no fuso do app. */
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 import { semGuardar, type Computed, type Dataset, type MonthView } from "./finance";
-import { contasAbertasDoMes, contasDoProximoMes, vencidasDoMesPassado } from "./contasAbertas";
+import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasDoMesPassado } from "./contasAbertas";
 import { focoEmFrase } from "./focoNumeros";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
@@ -175,13 +175,13 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       // a que já passou do dia não é "para pagar hoje": quem acabou de chegar costuma já ter pago
       const passou = abertas.filter((a) => a.data < hoje && !a.previsto && !pedidaHoje(a.ref));
       const emAberto = passou.length
-        ? ` Ainda em aberto: ${listaContas(passou)}. Já pagou? Mande "paguei ${passou[0].nome.toLowerCase()}".`
+        ? ` Ainda em aberto: ${listaContas(passou)}.${foraDaFatura(passou)} Já pagou? Mande "paguei ${passou[0].nome.toLowerCase()}".`
         : "";
       const hojePrevisto = abertas.filter((a) => a.data === hoje && a.previsto && !pedidaHoje(a.ref));
       const daManha = opcoes.quatro ? contasDaManha(c, m, opcoes.ds, doc.sent, hoje) : null;
       const vence = daManha
         ? daManha.texto && ` ${daManha.texto}`
-        : (hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.` : "") + (hojePrevisto.length ? ` Previsto para hoje (já separado): ${listaContas(hojePrevisto)}.` : "") + emAberto;
+        : (hojeVence.length ? ` Para pagar hoje: ${listaContas(hojeVence)}.${foraDaFatura(hojeVence)}` : "") + (hojePrevisto.length ? ` Previsto para hoje (já separado): ${listaContas(hojePrevisto)}.` : "") + emAberto;
       const abre = (title: string, body: string, convite?: string): Lembrete => ({
         tipo: "abertura",
         payload: { title: daManha?.titulo ? `Abertura do dia: ${daManha.titulo}` : title, body, url: "/", tag: "lembrete", ...daManha?.uma },
@@ -251,7 +251,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       tipo: "fechamento",
       payload: {
         title: "Fechamento do dia",
-        body: `Hoje: ${gastoHoje > 0.004 ? `${money(gastoHoje)} em gastos${doDia}` : "nenhum gasto"}.${cartaoDepois} ${sobra}${venceAmanha.length ? ` Amanhã vence: ${listaContas(venceAmanha)}.` : ""}`,
+        body: `Hoje: ${gastoHoje > 0.004 ? `${money(gastoHoje)} em gastos${doDia}` : "nenhum gasto"}.${cartaoDepois} ${sobra}${venceAmanha.length ? ` Amanhã vence: ${listaContas(venceAmanha)}.${foraDaFatura(venceAmanha)}` : ""}`,
         url: "/",
         tag: "lembrete",
       },
@@ -293,7 +293,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
     // nos 4 por dia, a que já foi dita hoje não volta (a que entrou depois das 8h, sim); a que ela pediu para lembrar
     // hoje também não, em nenhum modo (nem sai antes das 8h, que é a hora dela)
     const jaDita = (ref: string) => (doc.sent.includes(`lembconta:${hoje}:${ref}`) && (Boolean(opcoes.quatro) || pedidaHoje(ref))) || (janela < ABERTURA && pedidaHoje(ref));
-    const urgente = contaDaVez(abertas.filter((a) => !adiada(a.ref) && !jaDita(a.ref)), hoje, usados("conta"));
+    // (o que ela ia comprar no cartão e o dia passou é uma pergunta só, da conversa: iniciativa.ts)
+    const urgente = contaDaVez(abertas.filter((a) => !adiada(a.ref) && !jaDita(a.ref) && !(a.noCartao && a.data < hoje)), hoje, usados("conta"));
     if (urgente) {
       const quando = urgente.previsto
         ? urgente.data < hoje ? `estava previsto para ${urgente.data.slice(8, 10)}/${urgente.data.slice(5, 7)}` : urgente.data === hoje ? "está previsto para hoje" : "está previsto para amanhã"
@@ -302,7 +303,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         tipo: "conta",
         payload: {
           title: `${urgente.nome} ${quando}`,
-          body: `${money(urgente.valor)}${urgente.previsto ? `, ${urgente.noCartao ? "no cartão" : "já separado do livre"}. Gastou?` : ". Já pagou?"} Toque em "Paguei" aqui ou mande "paguei ${urgente.nome.toLowerCase()}".`,
+          body: `${money(urgente.valor)}${urgente.previsto ? `, ${urgente.noCartao ? "no cartão" : "já separado do livre"}. Gastou?` : `.${foraDaFatura([urgente])} Já pagou?`} Toque em "Paguei" aqui ou mande "paguei ${urgente.nome.toLowerCase()}".`,
           url: "/agenda",
           tag: "lembrete",
           acoes: [{ acao: "paguei", titulo: "Paguei" }, { acao: "amanha", titulo: "Amanhã" }],

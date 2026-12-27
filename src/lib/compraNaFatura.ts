@@ -3,7 +3,7 @@
 // existiu), a fatura de verdade continua a mesma. Antes, apagar a compra baixava a fatura e mudava o livre daquele
 // mês, mesmo com o valor dito pela pessoa. Agora a diferença passa para "Outras compras no cartão" e o livre fica.
 import { addDays, addMonths, monthKeyOf, parseISO } from "./dates";
-import { cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, faturasInformadas, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
+import { aindaVem, cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, faturasInformadas, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
 import { r2 } from "./money";
 import { ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
@@ -39,7 +39,7 @@ export function mudarCompra(d: Doc, id: number, patch: Partial<Omit<Bill, "id" |
   const soma = (bs: Bill[], mes: string) => (faturasDoCartao(bs, cart).get(mes) ?? []).reduce((s, i) => s + i.valor, 0);
   const doCartao = (b: Bill | null | undefined): b is Bill => Boolean(b && b.noCartao && cartaoDaCompra(b, cartoes) === cartId);
   /** As compras da fatura anotadas até o momento em que ela foi informada (sem a linha "Outras compras"). */
-  const anotadoAte = (mes: string, em: string) => soma(d.bills.filter((b) => doCartao(b) && !b.ajusteFatura && (b.createdAt ?? "") <= em), mes);
+  const anotadoAte = (mes: string, em: string) => soma(d.bills.filter((b) => doCartao(b) && !aindaVem(b) && !b.ajusteFatura && (b.createdAt ?? "") <= em), mes);
   const undo: UndoOp[] = [];
   // fatura informada antes de 20/12 (só com a linha): o total informado é a linha mais o que estava anotado; vira marca
   for (const f of informadas) {

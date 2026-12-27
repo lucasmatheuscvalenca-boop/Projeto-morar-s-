@@ -1,6 +1,6 @@
 // O livre do mês (o número que diminui a cada gasto) e o "dia a dia": os gastos pequenos que mais pesam no mês.
 import { daysInMonth, monthKeyOf, parseISO } from "./dates";
-import type { Computed, MonthView } from "./finance";
+import type { BillView, Computed, MonthView } from "./finance";
 import { r2 } from "./money";
 import { gastosDoDia } from "./diaDoGasto";
 import type { Aperto } from "./projecao";
@@ -13,13 +13,17 @@ export function semGanhoNoMes(m: Pick<MonthView, "key" | "ganhos">, hoje: string
 /** O pedido do ganho, no lugar de um "livre" negativo que assusta quem acabou de chegar (ou o mês que acabou de virar). */
 export const FALTA_GANHO = "Para eu dizer quanto ainda dá para gastar, mande quanto você ganha. Por exemplo: *recebo 3000 dia 5* ou *recebi 300 hoje*.";
 
+/** Do gasto, a parte que saiu do livre: sem o que ela já tinha separado para isto. */
+const doLivre = (b: Pick<BillView, "valor" | "doDono">): number => b.valor - (b.doDono?.valor ?? 0);
+
 /** Livre no mês: o que entra menos as contas e o guardado. Começa cheio e cai a cada gasto. */
 export function livreDoMes(m: MonthView): { livre: number; inicial: number; gastos: number } {
   // no primeiro mês começado no fim, o dinheiro já tinha ido: reserva só o que foi guardado de fato
   const reserva = m.comeco ? m.guardado ?? 0 : Math.max(m.guardado ?? 0, m.guardadoPrevisto);
   const livre = r2(m.restantePrevisto - reserva);
   // os gastos do dia a dia (não as contas fixas nem a fatura): somando de volta, é o livre do começo do mês
-  const gastos = r2(m.avulsas.filter((b) => !b.fatura).reduce((s, b) => s + b.valor, 0));
+  // (o que saiu do que ela tinha separado, "gastei 300 na viagem", nunca esteve neste livre)
+  const gastos = r2(m.avulsas.filter((b) => !b.fatura).reduce((s, b) => s + doLivre(b), 0));
   return { livre, inicial: r2(livre + gastos), gastos };
 }
 
@@ -73,20 +77,22 @@ export function hojeDoMes(m: MonthView, hoje: string, timeZone?: string, aperto?
   const { livre } = livreDoMes(m);
   const dias = diasAteFim(m, hoje);
   // o gasto previsto (e a conta avulsa) já tinha saído do livre quando foi anotado: pagar no dia não come o valor de hoje
-  const previstos = itens.filter((b) => b.previsto);
-  const contam = itens.filter((b) => !b.previsto);
+  // (no cartão, só o que cai na fatura deste mês: o que vai para a do mês que vem nunca saiu deste livre, e é compra como as outras)
+  const faturas = [m.fatura, ...m.faturasExtras].flatMap((f) => f?.itens ?? []), daqui = new Set(faturas.map((i) => i.billId));
+  const jaTinhaSaido = (b: BillView) => Boolean(b.previsto && (!b.noCartao || daqui.has(b.id)));
+  const previstos = itens.filter(jaTinhaSaido);
+  const contam = itens.filter((b) => !jaTinhaSaido(b));
   const doCartao = new Set(contam.filter((b) => b.noCartao).map((b) => b.id));
   // a parte das compras de hoje que está nas faturas que vencem neste mês (a 1ª parcela, quando cai aqui)
-  const naFatura = [m.fatura, ...m.faturasExtras]
-    .flatMap((f) => f?.itens ?? [])
+  const naFatura = faturas
     .filter((i) => i.billId != null && doCartao.has(i.billId))
     .reduce((a, i) => a + i.valor, 0);
   const noCartao = contam.filter((b) => b.noCartao).reduce((a, b) => a + b.valor, 0);
   const fora = contam.filter((b) => !b.noCartao).reduce((a, b) => a + b.valor, 0);
   // previsto que saiu diferente: o que passou é gasto de hoje; o que sobrou volta ao livre sem mexer no limite do dia
-  const difs = previstos.filter((b) => !b.noCartao).map((b) => b.valor - (b.previstoValor ?? b.valor));
-  const acima = difs.reduce((a, x) => a + Math.max(0, x), 0);
-  const abaixo = difs.reduce((a, x) => a + Math.min(0, x), 0);
+  const difs = previstos.map((b) => ({ dif: (b.valor - (b.previstoValor ?? b.valor)) / (b.noCartao ? Math.max(1, b.parcelas ?? 1) : 1), daConta: !b.noCartao }));
+  const acima = difs.reduce((a, x) => a + Math.max(0, x.dif), 0), acimaDaConta = difs.reduce((a, x) => a + (x.daConta ? Math.max(0, x.dif) : 0), 0);
+  const abaixo = difs.reduce((a, x) => a + Math.min(0, x.dif), 0);
   const gasto = r2(fora + naFatura + acima);
   let limite = dias > 0 ? r2(Math.max(0, (livre + gasto + abaixo) / dias)) : 0;
   let porDia = dias > 0 ? r2(Math.max(0, livre / dias)) : 0;
@@ -94,7 +100,7 @@ export function hojeDoMes(m: MonthView, hoje: string, timeZone?: string, aperto?
   // até o dinheiro cair, só o que está na conta: o limite de hoje é o disponível de antes dos gastos de hoje (os que
   // saíram da conta) dividido pelos dias até lá; a compra no cartão não sai da conta hoje
   if (aperto && dias > 0) {
-    const limiteCaixa = r2(Math.max(0, (aperto.disponivel + fora + acima) / aperto.dias));
+    const limiteCaixa = r2(Math.max(0, (aperto.disponivel + fora + acimaDaConta) / aperto.dias));
     if (aperto.porDia < porDia) {
       porDia = aperto.porDia;
       entra = aperto.entra;
@@ -125,7 +131,7 @@ export function serieLivre(m: MonthView, hoje: string): { dias: number; serie: {
   for (const b of m.avulsas) {
     if (b.fatura) continue;
     const d = Math.min(Math.max(1, b.dia ?? 1), Math.max(1, ate));
-    porDia.set(d, (porDia.get(d) ?? 0) + b.valor);
+    porDia.set(d, (porDia.get(d) ?? 0) + doLivre(b));
   }
   const serie: { dia: number; livre: number }[] = [];
   let livre = inicial;

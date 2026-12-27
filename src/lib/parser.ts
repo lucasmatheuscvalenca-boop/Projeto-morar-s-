@@ -15,6 +15,7 @@ import { lerPerguntaDaFatura } from "./faturaTexto";
 import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 import { lerBoleto } from "./boleto";
 import { querEmprestimo } from "./outraHistoria";
+import { conferirParcelas, nomeDaEntrada, parcelaNaDuvida, totalEParcela } from "./parcelaETotal";
 import { completarRepeticao, lerRepeticao, primeiroDia, type FaltaRepeticao, type Repeticao } from "./repeticao";
 
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado" | "semana" | "fatura" | "limite";
@@ -24,18 +25,18 @@ export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaMeses" | "porForma" | "saldoDias" | "relatorio";
 
 export type Intent =
-  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** já era a categoria do gasto que está sendo refeito: fica, mesmo que o nome diga outra */ mesmoGrupo?: true; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string }
-  | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** "já paguei só 40": uma parte, e o resto continua em aberto */ parte?: true; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }> }
+  | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** já era a categoria do gasto que está sendo refeito: fica, mesmo que o nome diga outra */ mesmoGrupo?: true; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string }
+  | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** "paguei o tênis no pix": não foi no cartão */ forma?: "pix" | "debito" | "dinheiro"; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** "já paguei só 40": uma parte, e o resto continua em aberto */ parte?: true; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }> }
   | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true; /** "recebi 50 de volta do Bruno": dinheiro que voltou, e não uma parte do que ele ainda vai pagar */ novo?: true }
-  | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true; /** tirou, e o gasto veio na mesma mensagem */ comGasto?: true }
+  | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true; /** tirou, e o gasto veio na mesma mensagem */ comGasto?: true; /** é o ganho que ela disse que vai para o guardado, e acabou de cair */ doGanho?: true }
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
-  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** o grupo da compra que virou parcelas */ categoria?: string; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string }
+  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** o grupo da compra que virou parcelas */ categoria?: string; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string }
   /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
   | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string; /** boleto: a linha digitável */ codigo?: string; /** boleto sem vencimento no código: caiu em hoje */ semVencimento?: boolean; /** "seguro 230 vence dia 28": pode ser de todo mês; com o Claude ligado, quem decide é ele */ duvida?: true }
   /** "quarta vou gastar 200 no mercado": gasto que ainda vai acontecer, num dia que ainda não chegou (data null: não disse quando) */
-  | { kind: "gastoPrevisto"; descricao: string; valor: number; data: string | null; /** vai ser no cartão de crédito: entra na fatura, e não no mês do dia */ noCartao?: true; /** "mês que vem": o mês dito, sem o dia (AAAA-MM) */ mes?: string }
+  | { kind: "gastoPrevisto"; descricao: string; valor: number; data: string | null; /** vai ser no cartão de crédito: entra na fatura, e não no mês do dia */ noCartao?: true; /** no cartão, em quantas vezes */ parcelas?: number; /** quanto as parcelas passam do preço */ juros?: number; /** de qual cartão (o nome que ela disse) */ cartao?: string; /** "mês que vem": o mês dito, sem o dia (AAAA-MM) */ mes?: string }
   /** Resumo da manhã: outra hora, pausar ou voltar */
   | { kind: "resumoHora"; h: number | null; m: number; pausar: boolean }
   /** "quero guardar 400 por mês", "quero guardar 20%": muda a meta de guardar (não é conta fixa nem dinheiro já guardado) */
@@ -98,11 +99,14 @@ export type Intent =
   | { kind: "possoGastar"; valor: number; descricao: string | null; /** "100 por semana": o valor é de cada vez, até o fim do mês */ cada?: "dia" | "semana" }
   | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
   /** apagar um lançamento que está errado ("apaga o ganho da Lumina", "tira os ingressos de dezembro") */
+  /** "Era o tênis que você ia comprar sexta?" e "era": o gasto anotado agora (`novo`) toma o lugar do previsto */
+  | { kind: "eraPrevisto"; novo: number; previsto: number }
   | { kind: "apagar"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; /** AAAA-MM */ mes: string | null; dia: number | null }
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Marcos do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }>; /** "não, o mercado foi 88": está corrigindo, e não contando outro */ corrigindo?: true; /** a conta fixa muda só a partir deste mês (AAAA-MM) */ desde?: string }
   | { kind: "lancarDiferenca" }
   /** "me paga 400 todo mês", de quem tem um salário anotado: pergunta de quem é, sem mexer nele (enganos.ts). dias: quando vem em duas vezes */
+  | { kind: "liberar"; /** "libera o da viagem": de onde (donoConversa.ts) */ de: string; valor: number | null }
   | { kind: "deQuemGanho"; nome: string; era: number; valor: number; dia: number | null; dias?: string }
   /** "recomeçar a conferência": as conferências antigas saem; a próxima compara com tudo o que está anotado */
   | { kind: "recomecarConferencia" }
@@ -120,7 +124,7 @@ export type Intent =
   /** "a luz veio 210": o valor da conta neste mês (ainda a pagar); sem conta com esse nome, é um gasto */
   | { kind: "valorDaConta"; conta: string; valor: number; data: string; /** "a luz vai dar 200 sexta": ainda vem, e nunca é um gasto de hoje. O dia, o mês (AAAA-MM) ou "" */ vem?: string }
   /** Como a pessoa recebe ("comissão dia 20, varia de 800 a 1.500") e o que ela contou da vida dela */
-  | { kind: "fontes"; fontes: import("./fontes").FonteDita[]; sobre?: string[]; /** o pedaço que o próprio app não entendeu */ faltou?: string; /** o que ela só acha que vem: guarda sem contar no livre (previsto.ts) */ previsto?: import("./previsto").Previsto }
+  | { kind: "fontes"; fontes: import("./fontes").FonteDita[]; sobre?: string[]; /** o pedaço que o próprio app não entendeu */ faltou?: string; /** o que ela só acha que vem: guarda sem contar no livre (previsto.ts) */ previsto?: import("./previsto").Previsto; /** "a comissão não vem mais": o que sai, ou a pergunta (naoVem.ts) */ tirar?: import("./naoVem").Tirar }
   /** Conversa: a resposta já vem pronta (não anota nada) */
   | { kind: "conversa"; texto: string }
   /** "sexta eu te pergunto como foi": a pergunta que o app faz depois, por conta própria */
@@ -731,7 +735,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
   if (!amt) {
     if (kind === "pagar") {
       const descricao = clean(original, f, [RE.gastoVerb, RE.datas, RE.meio]);
-      return descricao ? { kind: "pagar", descricao, valor: null, data: resolveDate(f, today) } : null;
+      return descricao ? { kind: "pagar", descricao, valor: null, data: resolveDate(f, today), ...foraDoCartao(f) } : null;
     }
     if (kind === "recebimento") {
       const de = clean(original, f, [RE.receberVerb, RE.datas, RE.meio, EM_MES]);
@@ -808,7 +812,7 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
         if (g.noCartao && (g.descricao !== "Gasto" || !/\bcartao\b/.test(f))) return { kind: "pagar", descricao: g.descricao, valor: g.valor, data: g.data, noCartao: g };
       }
       const descricao = clean(original, f, [RE.gastoVerb, RE.moeda, RE.datas, RE.meio, /\b(adiantei|adiantamos|antecipei|antecipamos)\b/g], amtSpan);
-      return { kind: "pagar", descricao: capitalize(semApontar(descricao)) || "Pagamento", valor: amt.valor, data: resolveDate(f, today) };
+      return { kind: "pagar", descricao: capitalize(semApontar(descricao)) || "Pagamento", valor: amt.valor, data: resolveDate(f, today), ...foraDoCartao(f) };
     }
     default:
       return comoGasto();
@@ -917,7 +921,7 @@ const NAO_E_NOME = new Set(["de", "do", "da", "credito", "fecha", "fechamento", 
   "janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro", "mes", "proximo", "proxima", "seguinte", "vem", "vai", "ser", "para", "pra",
   // "no cartão ontem", "no cartão mês passado": é quando, não o nome dele
   "ontem", "anteontem", "passado", "passada", "semana", "ano", "nesse", "neste", "nessa", "nesta", "desse", "deste", "ultimo", "ultima", "ultimos", "ultimas", "desde", "ate", "quanto", "quando", "domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "amanha", "ja", "foi", "de", "por", "nos", "nas", "aos", "as", "os", "o", "a"]);
-const BANCOS_RE = "nubank|nu|itau|inter|bradesco|caixa|santander|c6|picpay|mercado pago|banco do brasil|bb|neon|next|sicoob|sicredi|btg|xp|will bank|pagbank";
+export const BANCOS_RE = "nubank|nu|itau|inter|bradesco|caixa|santander|c6|picpay|mercado pago|banco do brasil|bb|neon|next|sicoob|sicredi|btg|xp|will bank|pagbank";
 
 /** O nome do cartão: "meu cartão do Itaú", "cartão Nubank", "no crédito do Inter". */
 function nomeDoCartao(f: string): string | undefined {
@@ -944,6 +948,12 @@ export function lerMeio(f: string): { forma?: Forma; banco?: string; cartao?: st
   const lugar = /\b(?:cartao|credito)(?: de credito)?\s+(?:no|na|nos|nas|num|numa|em|com|pra|para|pro)\s/.test(f) && !new RegExp(`\\b(?:cartao|credito)(?: de credito)?\\s+(?:no|na|em|com|pra|para|pro)\\s+(?:${BANCOS_RE})\\b`).test(f);
   const cartao = !lugar && (forma === "credito" || /\bcartao\b/.test(f)) ? nomeDoCartao(f) : undefined;
   return { ...(forma ? { forma } : {}), ...(b && !cartao ? { banco: nomeBanco(b[1]) } : {}), ...(cartao ? { cartao } : {}) };
+}
+
+/** "Paguei o tênis no pix": o que estava previsto no cartão não foi nele. */
+function foraDoCartao(f: string): { forma?: "pix" | "debito" | "dinheiro" } {
+  const { forma } = lerMeio(f);
+  return forma === "pix" || forma === "debito" || forma === "dinheiro" ? { forma } : {};
 }
 
 /** Tira "do Itaú", "no Nubank" do fim da descrição (já viraram banco ou cartão). */
@@ -1781,9 +1791,20 @@ function lerMudouDeValor(f: string, raw: string, today: string): Intent | null {
 }
 
 /** "Vou gastar 200 no cartão com o tênis": o cartão é como vai pagar, e não com o quê. */
-function comoVaiPagar(s: string): { descricao: string; noCartao?: true } {
-  const sem = s.replace(/(^|\s)(?:n[oa]|pel[oa]|com o|em) (?:(?:meu )?cart[aã]o(?: de cr[eé]dito)?|cr[eé]dito)(?=[\s,.!;]|$)(?! de d[eé]bito)/i, "$1 ");
-  return { descricao: descricaoPrevista(sem), ...(sem !== s ? { noCartao: true as const } : {}) };
+function comoVaiPagar(s: string): { descricao: string; noCartao?: true; parcelas?: number; cartao?: string } {
+  let cartao: string | undefined, parcelas = 0;
+  // ("com o cartão de natal da Ana" é o presente, e não o crédito)
+  const sem = s.replace(new RegExp(`(^|\\s)(?:n[oa]|pel[oa]|com o|em) (?:(?:meu )?cart[aã]o(?: de cr[eé]dito)?|cr[eé]dito)(?:(?: d[oae])? (${BANCOS_RE}|itaú|inter))?(?=[\\s,.!;]|$)(?! de )`, "i"), (_x, antes: string, nome?: string) => {
+    if (nome) cartao = nomeBanco(fold(nome));
+    return `${antes} `;
+  });
+  if (sem === s) return { descricao: descricaoPrevista(s) };
+  const semVezes = sem.replace(/(^|\s)(?:em |de )?(\d{1,2}) ?(?:x|vezes|parcelas)(?: sem juros)?(?=[\s,.!;]|$)/i, (tudo, antes: string, n: string) => {
+    if (Number(n) < 2 || Number(n) > 48) return tudo;
+    parcelas = Number(n);
+    return `${antes} `;
+  });
+  return { descricao: descricaoPrevista(semVezes), noCartao: true, ...(parcelas ? { parcelas } : {}), ...(cartao ? { cartao } : {}) };
 }
 
 function descricaoPrevista(s: string): string {
@@ -2202,7 +2223,9 @@ export function parseMessage(text: string, today: string): Intent[] {
   // "a segunda parcela do 13, 1.250": o 13 é o décimo terceiro, nunca um valor
   const semOi = semCumprimento(inteiro);
   const pedido = semOi.replace(/\b(d[oe]|[oO]|meu|no)\s+13(?:\s?[ºo°])?(?:\s+sal[aá]rio)?(?=\s*(?:$|[,;?!]|\.(?!\d)|dia\b|de \d|em\b|foi\b|e\b|que\b|caiu\b|veio\b|entrou\b|cai\b|vai\b|vem\b|ainda\b|inteir[oa]\b|todo\b|pra\b|para\b))/g, "$1 décimo terceiro");
-  const lido = lerMensagem(pedido, today);
+  // "sofá de 1.500 em 5x de 300": o total e a parcela são uma compra só (parcelaETotal.ts)
+  const dito = numerosPorExtenso(pedido), comTudo = lerMensagem(pedido, today);
+  const lido: Intent[] = parcelaNaDuvida(comTudo, dito) ? [{ kind: "desconhecido", texto: text }] : nomeDaEntrada(conferirParcelas(comTudo, dito));
   // "oi sumido": sobrou uma palavra que não é pedido; vale o oi ("oii sou o Marcos" já é conversa)
   return semOi !== inteiro && inteiro.length < 25 && !/\b(?:sou|chamo|nome)\b/i.test(semOi) && lido.length === 1 && lido[0].kind === "desconhecido" ? [{ kind: "ajuda" }] : lido;
 }
@@ -2220,7 +2243,7 @@ function lerMensagem(text: string, today: string): Intent[] {
   const anual = contaAnual(text, today);
   if (anual) return [anual];
   // "meu salário agora é 1.500": o "agora" não muda nada
-  const raw = juntarCentavos(numerosPorExtenso(jeitoDeEscrever((text ?? "").trim().replace(/(\b(?:sal[aá]rio|renda|aposentadoria|pens[aã]o))\s+(?:agora|novo|atual)\s+(é|eh|e)(?=\s+(?:de\s+)?(?:R\$\s*)?\d)/i, "$1 $2"))));
+  const raw = totalEParcela(juntarCentavos(numerosPorExtenso(jeitoDeEscrever((text ?? "").trim().replace(/(\b(?:sal[aá]rio|renda|aposentadoria|pens[aã]o))\s+(?:agora|novo|atual)\s+(é|eh|e)(?=\s+(?:de\s+)?(?:R\$\s*)?\d)/i, "$1 $2"))))).texto;
   if (!raw) return [{ kind: "ajuda" }];
   const f0 = fold(raw);
   // "quanto gastei na última semana?" é o mesmo que "nos últimos 7 dias"

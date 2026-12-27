@@ -97,7 +97,7 @@ export async function pushAll(p: PushPayload): Promise<number> {
   // de quem é o aviso: o botão "Paguei" só vale na conta dessa pessoa
   const dono = await usuarioAtual().catch(() => null);
   // o "Cancelo a sua assinatura?" e o "Você quer apagar a sua conta?" esperam resposta: o "sim" depois deste aviso pode ser dele ("Já pagou?")
-  const perguntou = [doc.cancelaRenovacao?.em, perguntaDeApagar(doc.conversa)?.at].some((em) => em && Date.now() - Date.parse(em) < VALE_O_SIM);
+  const perguntou = [doc.cancelaRenovacao?.em, doc.apagaHoje?.em, perguntaDeApagar(doc.conversa)?.at].some((em) => em && Date.now() - Date.parse(em) < VALE_O_SIM);
   if (subs.length && perguntou) await mutateDe(ADMIN, (d) => {
     const u = d.usuarios?.find((x) => x.id === dono);
     if (u) u.disseEm = new Date().toISOString();

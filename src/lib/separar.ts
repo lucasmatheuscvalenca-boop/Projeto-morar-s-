@@ -5,6 +5,7 @@
 // Função pura (sem servidor), testada em tests/separar.test.ts.
 import { VIRA_RENDA } from "./fontes";
 import { categoriaDe, categoriaValida, categorizar, categorizarCom, regraDe, todasCategorias, type RegraCat } from "./categorias";
+import { feminino } from "./coordenador";
 import { capitalize, fold } from "./text";
 
 export interface Destino { nome: string; para: string }
@@ -677,7 +678,7 @@ export function aplicarSeparacao(d: DadosSeparar, p: PedidoSeparar, mes: string,
     for (const g of grupos) linhas.push(linhaDoGrupo(d, g.nome, g.itens, mes));
   }
   if (p.ganhos.length) {
-    linhas.push(`${linhas.length ? "\n" : "Guardei. "}*Para onde vai cada ganho*`, ...p.ganhos.map((x) => `• ${x.nome} → ${x.para}`), "Quando cair, eu te lembro.");
+    linhas.push(`${linhas.length ? "\n" : "Guardei. "}*Para onde vai cada ganho*`, ...p.ganhos.map((x) => `• ${x.nome} → ${x.para}`), `Quando você me contar que ${p.ganhos.length > 1 ? "um deles" : feminino(p.ganhos[0].nome) ? "ela" : "ele"} caiu, eu te lembro.`);
   }
   const muda = grupos.length && mudou ? `Já arrumei ${mudou === 1 ? "1 lançamento que estava anotado" : `${mudou} lançamentos que estavam anotados`}.` : "";
   if (muda) linhas.push(umSo ? muda : `\n${muda}`);

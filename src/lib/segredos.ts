@@ -29,7 +29,7 @@ const VERBO = String.raw`(?:gast|pagu|compr|receb|caiu|deu|foi|custa|custou|deix
 /** As palavras entre "senha" e o número: "do gov.br", "do meu e-mail", "que eu mandei ontem". */
 const PALAVRA = String.raw`[a-zà-ú]{1,14}(?:[.-][a-zà-ú]{1,6}){0,2}`;
 const NO_MEIO = String.raw`(?: +que (?:(?:eu|voc[eê]|el[ea]|o|a|me|te|se|nos) ){0,2}${PALAVRA}|(?! +${VERBO}) +${PALAVRA})`;
-const SENHA = String.raw`(?:senhas?|pin|cvv|cvc|token|c[oó]digo (?:de seguran[cç]a|de acesso|de verifica[cç][aã]o|que (?:chegou|veio|recebi)|do (?:banco|cart[aã]o|sms|app)))`;
+const SENHA = String.raw`(?:senhas?|pins?|cvvs?|cvcs?|tokens?|c[oó]digo (?:de seguran[cç]a|de acesso|de verifica[cç][aã]o|que (?:chegou|veio|recebi)|do (?:banco|cart[aã]o|sms|app)))`;
 /** Acabou o número: não vem outro algarismo, nem os centavos. A vírgula de "4821, gastei 50" é da frase. */
 const FIM = String.raw`(?!\d|[.,]\d)`;
 const NAO_E_VALOR = String.raw`(?! ?(?:reais|contos?|x\b|vezes))`;
@@ -48,7 +48,7 @@ const FIM_SENHA = String.raw`(?![\wà-ú]|[.,]\d)${NAO_E_VALOR}`;
 const SOLTO = String.raw`(?<=(?:^|[\n.;:!?,]|(?<![\wà-ú])(?:anota|anote|guarda|guarde|lembra|salva)(?: a[ií])?)\s*)`;
 const DE_QUE_SENHA = String.raw`(?: d[aeo]s? (?:meu |minha )?${PALAVRA}(?: (?:de )?(?:cr[eé]dito|d[eé]bito|nubank|ita[uú]|inter|bradesco|santander|caixa|picpay))?)?\s*(?=$|[,.;!?\n])`;
 /** "4821 é a senha do cartão", e sem o acento só quando a frase acaba aí ("mercado 350 e a senha do cartão é 4821"). */
-const SENHA_ATRAS = new RegExp(String.raw`(?<![\d,.])\d{3,8}(?=,?\s*(?:é|eh|=)\s*(?:a |o |as )?(?:minha |meu |nossa )?${SENHA}(?![\wà-ú]))|${SOLTO}\d{3,8}(?=(?:,| e)\s*(?:a |o |as )?(?:minha |meu |nossa )?${SENHA}${DE_QUE_SENHA})`, "gi");
+const SENHA_ATRAS = new RegExp(String.raw`(?<![\d,.])\d{3,8}(?=(?:(?:,| e| ou) *\d{3,8})*,?\s*(?:é|eh|=|s[aã]o)\s*(?:a |o |as |os )?(?:minhas? |meus? |nossas? )?${SENHA}(?![\wà-ú]))|${SOLTO}\d{3,8}(?=(?:,| e)\s*(?:a |o |as )?(?:minha |meu |nossa )?${SENHA}${DE_QUE_SENHA})`, "gi");
 const TROCAS: [RegExp, string | ((achado: string, texto: string) => string)][] = [
   // Pix copia e cola e a chave aleatória
   [/\b000201[\w.+*@/:%$ -]{30,}/g, "(código Pix escondido)"],
@@ -71,8 +71,16 @@ const A_OUTRA = String.raw`\(senha escondida\)(?:[,;.]?\s*(?:e |mas |agora |depo
 const DA_TROCA = String.raw`(?:d[aeo]|para|pra|pro|por|pel[ao]|ou|e|a|o|as|no lugar d[aeo]|em vez d[aeo]|nov[ao]|antig[ao]|velh[ao]|atual|outr[ao]|anterior|primeira|segunda|agora|antes|depois|hoje|ontem|era|é|eh|foi|virou|ficou|passou|mudou|mudei|troquei|trocada|usava|que|eu|minha|meu|senhas?|banco|cart[aã]o|app|celular|e-?mail|wi-?fi|gov(?:\.br)?|nubank|ita[uú]|inter|caixa|bradesco|santander|picpay)(?![\wà-ú])`;
 /** Depois do número vem o que ele pagou ("1200 de luz", "50 no mercado", "30 reais"): é valor. */
 const PAGOU_ALGO = String.raw`(?! *(?:reais|real|contos?|pilas?|mil|x|vezes)(?![\wà-ú])| +(?:d[aeo]s?|n[ao]s?|pr[aoe]s?|para|com|em|foi|é|eh) +(?!\d|${DA_TROCA}))`;
+/** De onde é a senha: "do cartão 5932", "4821 (banco)". Sem o "do", só o que não é um gasto ("celular 120" é a conta do celular). */
+const LUGAR = String.raw`(?:banco|cart[aã]o|app|cofre|port[aã]o|alarme|cadeado|e-?mail|wi-?fi|gov(?:\.br)?)(?![\wà-ú])`, LUGAR_DO = String.raw`(?:${LUGAR}|(?:celular|porta|site|computador|nubank|ita[uú]|inter|caixa|bradesco|santander|picpay|whats\w*|insta\w*)(?![\wà-ú]))`;
+/** Um número sem nada que diga o que ele pagou: acabou ali, vem outro da fila, ou vem o lugar da senha. */
+const SOZINHO = String.raw`(?![\d])(?![.,]\d)(?=\s*(?:$|[\n,;/|.!?)-]|\((?=[a-zà-ú])|(?:e|ou) |d[aeo]s? (?:meu |minha )?${LUGAR_DO}))`;
 /** O que vem depois do nome: "a senha do banco é Abacate#77", "senha 4821", "meu rg é 12.345.678-9", "pix: 11 90000-0000". */
 const DA_SENHA: [RegExp, string][] = [
+  // "senha 1: 4821, senha 2: 5932", "senha 48-21", "pin 48 21" e "troquei a senha, 4821" (sozinho: em "…, 250 no mercado" são os 250)
+  [new RegExp(String.raw`(?<![\wà-ú])(${SENHA} \d\s*[:=]\s*)(\d{3,8})${FIM}`, "gi"), "(senha escondida)"],
+  [new RegExp(String.raw`(?<![\wà-ú])(${SENHA} +)(\d{3}-\d{3}(?![\d-])|\d{2}( |-)\d{2}(?:\3\d{2}){0,2}${SOZINHO})${NAO_E_VALOR}`, "gi"), "(senha escondida)"],
+  [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}(?: d[aeo]s? (?:meu |minha )?${PALAVRA}){0,2}\s*[,;.]\s*(?:(?:era|foi|é|eh|agora|ficou|virou) +){0,2})(\d{3,8})${SOZINHO}${NAO_E_VALOR}`, "gi"), "(senha escondida)"],
   // "4 8 2 1", "4, 8, 2, 1" e "quatro oito dois um": a senha dita número por número. De dois em dois ("48 21"), só depois do "é"
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}${NO_MEIO}{0,4}?\s*(?:é|eh|:|=)?\s*)(${UM_NUMERO}( |, |-)${UM_NUMERO}(?:\3${UM_NUMERO}){1,6})${FIM_SENHA}`, "gi"), "(senha escondida)"],
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}${NO_MEIO}{0,4}?\s*(?:é|eh|:|=)\s*)(\d{2}( |-)\d{2}(?:\3\d{2}){0,2}|(\d{4}) \4)${FIM_SENHA}`, "gi"), "(senha escondida)"],
@@ -80,7 +88,7 @@ const DA_SENHA: [RegExp, string][] = [
   [new RegExp(String.raw`(?<![\wà-ú])(c[oó]digo(?: d[aeo] [a-zà-ú]{2,14})?\s*(?:é|eh|:|=)\s*)((?:g-)?\d{4,8}|\d{3}[- ]\d{3})${FIM}${NAO_E_VALOR}`, "gi"), "(código escondido)"],
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}${TAMANHO}(?:(?! +(?:nenhum|n[aã]o\b|nunca))(?:${NO_MEIO}|, *(?:(?:a|o|aquela) )?(?:d[aeo]s?|que) ${PALAVRA})){0,5}?${TAMANHO},?\s*(?:é|eh|=|:|-)\s*)(?!\()([^\s,;”]{3,})`, "gi"), "(senha escondida)"],
   // "troquei a senha e 120 de luz" são os 120 da luz
-  [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}${NO_MEIO}{0,4}?\s*(?:e|:|=|-)?\s*)((?<! e )\d{3,8}|\d{3,8}(?!\d| de ))${FIM}${NAO_E_VALOR}`, "gi"), "(senha escondida)"],
+  [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}${NO_MEIO}{0,4}?\s*(?:e|:|=|-)?\s*)(?<![a-zà-ú])((?<! e )\d{3,8}|\d{3,8}(?!\d| de ))${FIM}${NAO_E_VALOR}`, "gi"), "(senha escondida)"],
   // sem o "é", só o que mistura letra e número parece senha: "login ana senha abacate77", "troquei a senha pra abacate77"
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}(?:,?${NO_MEIO}){0,4}?[ ]+)(?!\(|r\$|\d+(?:h\d*|x|k|kg|km|gb|mil|reais)(?![\wà-ú]))((?=[^\s,;]*\d)(?=[^\s,;]*[a-zà-ú@#$%&*!])[^\s,;]{5,})`, "gi"), "(senha escondida)"],
   [/(?<![\wà-ú])((?:login|usu[aá]rio|user)\s[^\n]{1,40}?\ssenha\s+)(?!\()([^\s,;]{4,})/gi, "(senha escondida)"],
@@ -102,6 +110,48 @@ const DEPOIS: [RegExp, string][] = [
 const EMAIL = /[\w.+-]+@[\w-]+\.[a-z][\w.]+/gi;
 const TEM = /\d|@|senha|token/i;
 
+const ENTRE = String.raw`\s*(?:[,;/|\n-]|(?:e|ou)(?= ))\s*(?:(?:e|ou) +)?`;
+const DONO = String.raw`(?:\s*\([a-zà-ú .]{2,20}\)|\s+d[aeo]s? (?:meu |minha )?${LUGAR_DO})?`;
+/** O começo de uma fila: "senhas:", "as senhas são", "códigos do banco". Em "esqueci as senhas, mercado 250", a vírgula já é outra coisa. */
+const CABECA = new RegExp(String.raw`(?<![\wà-ú])(?:senhas|pins|tokens|c[oó]digos)(?![\wà-ú])(?! de barras)(?: d[aeo]s? (?:meus? |minhas? )?${LUGAR_DO})?(?:\s*(?:s[aã]o|:|=))*\s*`, "gi");
+const DITA = String.raw`(?:é|eh|:|=)?\s*`;
+/** "netflix 4821", numa fila de senhas: qualquer nome, menos o de quem conta um gasto ("gastei 50"). */
+const COM_NOME = String.raw`(?!${VERBO}|(?:e|com|eu|mas|para|pra|por|que|r\$) )[a-zà-ú][\wà-ú.&-]*\s*${DITA}(?!r\$)(?=[^\s,;]*\d)[^\s,;()]{3,}${NAO_E_VALOR}`;
+/**
+ * "senhas: 4821, 5932 e 7788", "senha do banco 4821, do cartão 5932": uma senha puxa as outras da fila. Para no primeiro
+ * número que diz o que pagou ("senhas 4821, 150 no mercado"). `tira`: some a fila inteira, e fica só uma no lugar dela.
+ */
+function daFila(texto: string, tira = false): string {
+  const UMA = "(senha escondida)", min = tira ? 1 : 3;
+  const solta = String.raw`\d{${min},8}${SOZINHO}${NAO_E_VALOR}`, lugar = String.raw`(?:(?:a |o )?d[aeo]s? (?:meu |minha )?${LUGAR_DO}|(?:a |o )?${LUGAR})\s*${DITA}\d{3,8}${SOZINHO}${NAO_E_VALOR}`;
+  let fora = "", resto = texto;
+  const anda = (nome: boolean) => {
+    const outra = new RegExp(String.raw`^${DONO}${ENTRE}(${solta}|${lugar}${nome ? `|${COM_NOME}` : ""})`, "i");
+    for (let m = outra.exec(resto); m; m = outra.exec(resto)) {
+      if (!tira) fora += m[0].replace(/\S+$/, UMA);
+      resto = resto.slice(m[0].length);
+    }
+    if (tira) resto = resto.replace(new RegExp(`^${DONO}`, "i"), "");
+  };
+  // as filas com "senhas", e depois o que veio logo atrás de uma já escondida
+  for (let m = new RegExp(CABECA).exec(resto); m; m = new RegExp(CABECA).exec(resto)) {
+    fora += resto.slice(0, m.index + m[0].length);
+    resto = resto.slice(m.index + m[0].length);
+    const nua = new RegExp(`^${solta}`, "i").exec(resto), comNome = nua ? null : new RegExp(`^${COM_NOME}`, "i").exec(resto), p = nua ?? comNome;
+    if (!p) continue;
+    fora = `${tira ? fora.replace(/\s+$/, " ") : fora}${tira ? UMA : p[0].replace(/\S+$/, UMA)}`;
+    resto = resto.slice(p[0].length);
+    anda(!nua);
+  }
+  resto = fora + resto; fora = "";
+  for (let m = /\((?:senha|código) escondid[ao]\)/.exec(resto); m; m = /\((?:senha|código) escondid[ao]\)/.exec(resto)) {
+    fora += resto.slice(0, m.index + m[0].length);
+    resto = resto.slice(m.index + m[0].length);
+    anda(false);
+  }
+  return fora + resto;
+}
+
 const trocar = (t: string, lista: [RegExp, string][]) => lista.reduce((x, [re, por]) => x.replace(re, (_m, antes: string) => `${antes}${por}`), t);
 
 /** O texto sem o que não pode sair do app. Sem nada para esconder, volta igual. `dela`: foi a pessoa que escreveu (o app fala de senha, mas nunca diz uma). */
@@ -109,12 +159,18 @@ export function semSegredos(texto: string, dela = true): string {
   if (!TEM.test(texto)) return texto;
   let t = texto;
   for (const [re, por] of TROCAS) t = typeof por === "string" ? t.replace(re, por) : t.replace(re, (x: string) => por(x, texto));
-  if (dela) t = trocar(t, DA_SENHA);
+  if (dela) t = daFila(trocar(daFila(t), DA_SENHA));
   return trocar(t, DEPOIS).replace(EMAIL, "(e-mail escondido)");
 }
 
 /** "código 4821 do uber eats, gastei 50": não é segredo, e também não é valor. */
 const CODIGO_SOLTO: [RegExp, string] = [new RegExp(String.raw`(?<![\wà-ú])(c[oó]digo (?:de n[uú]mero |n[uú]mero )?)(\d{3,8})${FIM}${NAO_E_VALOR}`, "gi"), "(código escondido)"];
+
+/** "Esqueci a senha do banco, ", "troquei a senha e ": o que ela contou da senha, antes ou depois do gasto. */
+const CONTOU = String.raw`(?:(?:eu|j[aá]|hoje|ontem) +)*(?:esqueci|perdi|errei|bloqueei|troquei|mudei|n[aã]o (?:lembro|sei|acho)|confundi) +(?:d?[ao]s? )?(?:minhas? |meus? )?${SENHA}(?: d[aeo]s? (?:meu |minha )?${PALAVRA}){0,2}`;
+const SO_CONTOU = new RegExp(String.raw`(^|[,.;!\n]\s*)${CONTOU}(?:\s*[,.;!\n]\s*(?:e )?|\s+e\s+(?=(?:eu )?${VERBO}))(?=[^\n]*\d)`, "gi"), CONTOU_NO_FIM = new RegExp(String.raw`(\d[^\n]*?)(?:[,.;!\n]\s*(?:e )?|\s+e\s+)${CONTOU}[\s.!]*$`, "i");
+/** "Minha senha tem 6 números": o 6 também não é valor. */
+const TEM_TANTOS = new RegExp(String.raw`(?<![\wà-ú])(?:(?:as?|minhas?|meus?) +){0,2}${SENHA}[^\d,.;\n(]{0,25}\d{1,2} (?:d[ií]gitos|n[uú]meros|letras|caracteres)`, "gi");
 
 /**
  * Sem quem entenda a conversa, a leitura do app procura valores: "paguei 50 no mercado, a senha do cartão é 4821" não são
@@ -122,8 +178,10 @@ const CODIGO_SOLTO: [RegExp, string] = [new RegExp(String.raw`(?<![\wà-ú])(c[o
  */
 export function semSenha(texto: string): string {
   if (!TEM.test(texto)) return texto;
-  const t = trocar(texto.replace(SENHA_ATRAS, "(senha escondida)"), [...DA_SENHA, DEPOIS[0], CODIGO_SOLTO]);
-  if (t === texto) return texto;
+  // "esqueci a senha, mercado 250": o nome do gasto é só o mercado
+  const t = daFila(trocar(daFila(texto.replace(SENHA_ATRAS, "(senha escondida)"), true), [...DA_SENHA, DEPOIS[0], CODIGO_SOLTO]), true)
+    .replace(SO_CONTOU, "$1").replace(CONTOU_NO_FIM, "$1").replace(TEM_TANTOS, "(senha escondida)");
+  if (t === texto || !/escondid/.test(t)) return t;
   const limpo = t
     .replace(new RegExp(String.raw`(?:${A_OUTRA}|\(senha escondida\)(?: +${DA_TROCA})* +)(?=\(senha escondida\))`, "gi"), "")
     // "mudei de 4821 para 5932 a senha do banco e gastei 30": sai a troca, ficam os 30

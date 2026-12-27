@@ -5,16 +5,20 @@ import { CDI_PADRAO } from "./consultor";
 import { ehConsumo, mesesDoPlano, pagouJurosRecentes } from "./consultorDados";
 import type { CartaoCoordenador, CartoesConversa } from "./cartaoConversa";
 import {
-  ondeUsarExtra, ordemDasDividas, planoDaMeta, situacaoReserva, textoDoCoordenador, pctMes,
+  cabeAMais, frasesDoPlano, linhaDoDia, ondeUsarExtra, ordemDasDividas, planoDaMeta, planoDeSaida, situacaoReserva, textoDoCoordenador, feminino, mesLongo, pctMes,
   type AgendaCoord, type ContextoCoord, type Divida, type RespostaCoord,
 } from "./coordenador";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
-import { possoComprar } from "./possoComprar";
+import { comoFicaADivida, extraDaConversa, lerPagandoMais, lerPagouParcela, lerRespostaDaParcela, pagandoNoMes, pagarParcela, parcelaNasContas, parcelaSemResposta, perguntaDaParcela, porNasContas } from "./dividaNoMes";
+import { acabou, baixarParcela, contaDaParcela, contaPaga, contasParecidas, mesmoNome, mesmoValor, parcelaPagaNo } from "./parcelaPaga";
+import { diaLongo, possoComprar } from "./possoComprar";
+import { descontoTemPrazo, lerPrazo, prazoNaFrase } from "./prazoDoDesconto";
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
-import { addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, parseISO } from "./dates";
+import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
 import { apertoDoMes, projecaoSaldo } from "./projecao";
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
-import { faturaDaCompra, listaCartoes, type Computed, type Dataset, type MonthView } from "./finance";
+import { cabeNoSeparado } from "./donoConversa";
+import { contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, valorNoMes, type Computed, type Dataset, type MonthView } from "./finance";
 import { rendaDasFontes } from "./fontes";
 import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
@@ -58,7 +62,7 @@ function primeiraFatura(d: Doc, hoje: string): AgendaCoord["fatura"] {
 /** O dinheiro com data: o conselho olha 4 meses, e a lista vai até 8. Null quando a lista não conta quase tudo o que a pessoa ganha (sem datas, erraria). */
 function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: string, rendaDoMesQueVem: number, guardarHoje: number): AgendaCoord | null {
   const atual = monthKeyOf(hoje);
-  const movimentos = proximosMovimentos(d, ds, c, hoje, 8);
+  const movimentos = proximosMovimentos(d, ds, c, hoje, 8).filter((m) => !m.comDono);
   const vem = addMonths(atual, 1);
   const entraNoQueVem = movimentos.filter((m) => m.valor > 0 && m.data.startsWith(vem)).reduce((a, m) => a + m.valor, 0);
   if (entraNoQueVem <= 0.004 || entraNoQueVem < rendaDoMesQueVem * 0.85) return null;
@@ -77,7 +81,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
   const dividas = d.dividas ?? [];
   const ehDivida = (nome: string) => EMPRESTIMO.test(fold(nome)) || dividas.some((x) => fold(nome).includes(fold(x.nome)) || fold(x.nome).includes(fold(nome)));
   const parceladas = ds.recurring
-    .filter((r) => r.parcelas != null && r.inicio && !(r.fim && r.fim < atual) && !ehDivida(r.conta))
+    .filter((r) => r.parcelas != null && r.inicio && !(r.fim && r.fim < atual) && !ehDivida(r.conta) && !dividas.some((x) => x.conta === r.id))
     .map((r) => ({ nome: r.conta, parcela: r.valor, restantes: (r.parcelas as number) - (monthDiff(r.inicio.slice(0, 7), atual) + 1) }))
     .filter((p) => p.restantes > 0);
   const h = cur ? hojeDoMes(cur, hoje, undefined, apertoDoMes(c, cur, d, hoje)) : null;
@@ -96,7 +100,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     custoMes: r2(Math.max(0, c.overview.mediaContas)),
     mesesReserva: d.settings.mesesReserva || 6,
     metas: d.metas.map((m) => ({ nome: m.nome, alvo: m.alvo, atual: m.atual, prazo: m.prazo })),
-    dividas: dividas.map((x) => ({ ...x, nasContas: ds.recurring.some((r) => !(r.fim && r.fim < atual) && (fold(r.conta).includes(fold(x.nome)) || fold(x.nome).includes(fold(r.conta)))) })),
+    dividas: dividas.map((x) => ({ ...x, nasContas: parcelaNasContas(ds, x, atual) })),
     parceladas,
     cdiAno: cdi ?? CDI_PADRAO,
     jurosRecentes: pagouJurosRecentes(ds, atual),
@@ -107,8 +111,8 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
   };
 }
 
-/** Anota a dívida ou atualiza a que já existe (com `ja`), guardando quanto era no começo. */
-export function guardarDivida(d: Pick<Doc, "dividas" | "dividasPagas">, ja: Divida | null, x: { nome: string; saldo: number; juros: number; parcela?: number }): Divida {
+/** Anota a dívida ou atualiza a que já existe (com `ja`), guardando quanto era no começo. `contou`: o saldo é o que ela disse agora. */
+export function guardarDivida(d: Doc, ja: Divida | null, x: { nome: string; saldo: number; juros: number; parcela?: number }, hoje = todayISO(), contou = true): Divida {
   const lista = d.dividas ?? [];
   // a primeira dívida de uma lista vazia abre um plano novo: as que acabaram antes não contam nele
   if (!lista.length) d.dividasPagas = [];
@@ -120,17 +124,214 @@ export function guardarDivida(d: Pick<Doc, "dividas" | "dividasPagas">, ja: Divi
     ...(x.parcela ? { parcela: x.parcela } : {}),
     em: new Date().toISOString(),
     comeco: Math.max(ja?.comeco ?? ja?.saldo ?? 0, x.saldo),
+    ...(ja?.nasContas ? { nasContas: true } : {}),
+    ...(ja?.conta ? { conta: ja.conta } : {}),
+    ...(ja?.suaConta ? { suaConta: true as const } : {}),
+    ...(ja?.pagas ? { pagas: ja.pagas } : {}),
+    mes: contou || !ja ? monthKeyOf(hoje) : ja.mes ?? ja.em.slice(0, 7),
   };
+  // a parcela mudou: a conta que o app criou para ela muda junto
+  if (ja?.conta && !ja.suaConta && x.parcela && x.parcela !== ja.parcela) ops.mudarValorFixa(d, ja.conta, x.parcela, monthKeyOf(hoje));
   d.dividas = ja ? lista.map((y) => (y.id === ja.id ? nova : y)) : [...lista, nova].slice(-12);
   return nova;
 }
 
 /** Tira a dívida da lista. Quitada: guarda o quanto era, para o andamento do plano (a apagada por engano, não). */
-export function tirarDivida(d: Pick<Doc, "dividas" | "dividasPagas">, id: string, quitada: boolean): void {
+export function tirarDivida(d: Doc, id: string, quitada: boolean, hoje = todayISO()): UndoOp[] {
   const alvo = d.dividas?.find((x) => x.id === id);
-  if (!alvo) return;
+  if (!alvo) return [];
   d.dividas = d.dividas!.filter((x) => x.id !== id);
+  // a parcela acaba junto com a dívida (a que já foi paga continua no mês dela). A conta que já era dela só sai se a dívida
+  // foi quitada, e com os meses que passaram: apagar a dívida por engano não a leva
+  const mes = monthKeyOf(hoje), r = contaDaParcela(d, alvo, mes), dela = r != null && (alvo.suaConta || alvo.conta !== r.id);
+  const paga = r && d.recurringPaid.filter((p) => p.recurringId === r.id && p.pago && p.month >= mes).map((p) => p.month).sort().at(-1);
+  const undo = r && (quitada || !dela) ? ops.encerrarFixa(d, r.id, mes, paga ?? (dela ? addMonths(mes, -1) : undefined)) : [];
   if (quitada) d.dividasPagas = [...(d.dividasPagas ?? []), { nome: alvo.nome, comeco: Math.max(alvo.comeco ?? alvo.saldo, alvo.saldo), em: new Date().toISOString() }].slice(-12);
+  return undo;
+}
+
+/** O plano das dívidas com o quanto sobra por dia. Se o app não sabe se a parcela já está nas contas, pergunta antes: o dia depende disso. */
+async function planoDasDividas(ctx: ContextoCoord, doc: Doc, hoje: string, nota?: string, id?: string): Promise<RespostaCoordenador> {
+  const falta = parcelaSemResposta(ctx.dividas, id);
+  const extra = planoDeSaida(ctx)?.extra ?? 0;
+  if (falta) {
+    // sem a resposta, o plano só sugere o que cabe neste mês mesmo com a parcela
+    const com = structuredClone(doc);
+    for (const x of ctx.dividas) if (x.nasContas === false) porNasContas(com, x, null, hoje);
+    const p = pagandoNoMes(com, hoje, extra);
+    ctx.pagando = p && { ...p, semDia: true };
+  } else ctx.pagando = pagandoNoMes(doc, hoje, extra);
+  const r = montar(ordemDasDividas(ctx, nota), "dividas", nota);
+  return falta ? perguntando(r, falta, ctx.dividas.length) : r;
+}
+/** A resposta com a pergunta da parcela no fim, e o Sim e o Não no lugar dos botões. */
+async function perguntando(r: RespostaCoordenador, falta: Divida, quantas: number, extra?: number | null): Promise<RespostaCoordenador> {
+  const q = perguntaDaParcela(falta, quantas);
+  await mutate((d) => { d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), divida: falta.id, ...(extra ? { extra } : {}) }; });
+  return { ...r, reply: `${r.reply}\n\n${q.texto}`, legenda: r.cartao && r.legenda.startsWith("Mudou alguma") ? q.texto : `${r.legenda}\n\n${q.texto}`, cartoes: { ...r.cartoes, botoes: q.botoes } };
+}
+
+type ComMudanca = RespostaCoordenador & { mudou: boolean };
+const VER_PLANO = { titulo: "Ver o plano", texto: "como saio das dívidas?" };
+const DESFAZER = { titulo: "Desfazer", texto: "desfazer" };
+const mesCurto = (k: string) => monthName(k).split(" ")[0].toLowerCase();
+const daDivida = (x: Pick<Divida, "nome">) => `${feminino(x.nome) ? "da" : "do"} ${x.nome.toLowerCase()}`;
+const cortarTitulo = (t: string) => (t.length > 20 ? `${t.slice(0, 19).trim()}…` : t);
+
+/** O que ela disse da parcela: o Sim e o Não de "já está nas contas?", qual conta é, ou que pagou. */
+export async function respostaDaParcela(texto: string, hoje: string, agora: Date, origem = "app"): Promise<ComMudanca | null> {
+  const antes = await readDoc(), lida = lerRespostaDaParcela(texto, antes, agora);
+  if (!lida) { const p = lerPagouParcela(texto, antes.dividas ?? [], hoje); return p ? pagouParcela(p, hoje, origem) : null; }
+  const { divida } = lida, parcela = money(divida.parcela ?? 0), extra = antes.esperando?.divida === divida.id ? antes.esperando.extra : null;
+  if ("adianta" in lida) return pagouParcela({ divida, ...lida.adianta }, hoje, origem);
+  if ("mesma" in lida) {
+    await mutate((d) => { if (d.esperando?.divida) delete d.esperando; });
+    return { ...soTexto(`Certo, é a mesma: não mudei nada. A parcela ${daDivida(divida)} conta uma vez só.`, "dividas"), mudou: false };
+  }
+  const feito = await mutate((d): { nota: string; conta?: true } | { qual: { nome: string; valor: number }[] } | null => {
+    if (d.esperando?.divida) delete d.esperando;
+    const x = d.dividas?.find((y) => y.id === divida.id);
+    if (!x) return null;
+    if ("conta" in lida || lida.tem) return ligarParcela(d, x, "conta" in lida ? lida.conta : undefined, hoje, origem, extra);
+    delete x.nasContas;
+    const undo = porNasContas(d, x, lida.dia, hoje);
+    if (!undo.length) return { nota: "Ela já está nas suas contas do mês, então não pus de novo." };
+    ops.log(d, origem, `${x.nome}: parcela de ${parcela} nas contas do mês`, undo);
+    return { nota: `Pronto: *${d.recurring.find((r) => r.id === x.conta)?.conta ?? x.nome}*, ${parcela}${lida.dia ? `, dia ${lida.dia}` : ""}, entrou nas contas do mês até a dívida acabar.` };
+  });
+  if (!feito) return null;
+  if ("qual" in feito) {
+    const nome = daDivida(divida), q = `Qual destas é a parcela?\n${feito.qual.map((r, i) => `${i + 1}. ${r.nome}, ${money(r.valor)}`).join("\n")}`;
+    const dela = feito.qual.slice(0, feito.qual.length > 2 ? 3 : 2).map((r) => ({ titulo: cortarTitulo(r.nome), texto: `a parcela ${nome} é a conta ${r.nome.toLowerCase()}` }));
+    return { ...soTexto(`${q}\nSe não for ${feito.qual.length > 1 ? "nenhuma delas" : "ela"}, mande *nenhuma*.`, "dividas", dela.length < 3 ? [...dela, { titulo: "Nenhuma delas", texto: `a parcela ${nome} não é nenhuma delas` }] : dela), mudou: false };
+  }
+  const { nota } = feito, mudou = nota.startsWith("Pronto") || Boolean(feito.conta), { doc, ds, c } = await getComputed(hoje), ctx = contextoDoCoordenador(doc, ds, c, hoje);
+  const m = c.overview.atual, livre = !nota.startsWith("Pronto") || !m ? "" : semGanhoNoMes(m, hoje) ? `\n${FALTA_GANHO}` : `\nLivre no mês: *${money(livreDoMes(m).livre)}*`;
+  const botoes = feito.conta ? [DESFAZER, VER_PLANO] : [VER_PLANO];
+  const falta = parcelaSemResposta(ctx.dividas);
+  if (falta) return { ...(await perguntando(soTexto(nota + livre, "dividas"), falta, ctx.dividas.length, extra)), mudou };
+  const perguntado = extra ? await pagandoMais({ extra }, hoje) : null;
+  if (perguntado) return { ...soTexto(`${nota + livre}\n\n${perguntado.reply}`, "dividas", botoes), mudou };
+  ctx.pagando = pagandoNoMes(doc, hoje, planoDeSaida(ctx)?.extra ?? 0);
+  return { ...soTexto([nota + livre, ordemDasDividas(ctx).cartao.porque.join("\n")].filter(Boolean).join("\n\n"), "dividas", botoes), mudou };
+}
+
+/**
+ * "Já está nas contas": acha qual conta é, para pagar a conta e pagar a dívida serem o mesmo pagamento. Uma só com o mesmo
+ * valor é ela; mais de uma parecida, o app pergunta. `qual`: a que ela disse (null: nenhuma das mostradas).
+ */
+function ligarParcela(d: Doc, x: Divida, qual: number | null | undefined, hoje: string, origem: string, extra?: number | null): { nota: string; conta?: true } | { qual: { nome: string; valor: number }[] } {
+  const mes = monthKeyOf(hoje), ja = contaDaParcela(d, x, mes), { iguais, parecidas } = contasParecidas(d, x, mes);
+  const r = ja ?? (qual != null ? d.recurring.find((y) => y.id === qual) : qual === undefined && iguais.length === 1 ? iguais[0] : null) ?? null;
+  if (!r && qual === undefined && parecidas.length) {
+    const lista = (iguais.length ? iguais : parecidas).slice(0, 6);
+    d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), divida: x.id, qual: lista.map((y) => y.id), ...(extra ? { extra } : {}) };
+    return { qual: lista.map((y) => ({ nome: y.conta, valor: valorNoMes(y, mes) })) };
+  }
+  const undo: UndoOp[] = [{ op: "setDividas", value: d.dividas ?? [], pagas: d.dividasPagas ?? [] }];
+  // ela pagou antes de responder: o gasto que entrou é a mesma parcela, que já sai das contas
+  const jaPagou = x.pagas?.[mes] != null, dobro = jaPagou ? d.bills.find((b) => b.month === mes && b.pago && b.conta === `Dívida: ${x.nome}` && mesmoValor(b.valor, x.parcela ?? 0)) : null;
+  if (dobro) undo.push(...ops.deleteBill(d, dobro.id));
+  d.dividas = d.dividas!.map((y) => (y.id === x.id ? { ...x, ...(r ? { conta: r.id, ...(x.conta === r.id ? {} : { suaConta: true as const }) } : { nasContas: true }) } : y));
+  if (r) {
+    const paga = d.recurringPaid.find((p) => p.recurringId === r.id && p.month === mes && p.pago);
+    if (jaPagou && !paga) undo.push(...ops.setRecurringPaid(d, r.id, mes, true));
+    // marcada depois de ela contar o saldo, e antes de o app saber que era a parcela
+    else if (paga?.paidAt && paga.paidAt > x.em) contaPaga(d, r.id, mes);
+  }
+  ops.log(d, origem, r ? `Parcela ${daDivida(x)}: conta ${r.conta}` : `Parcela ${daDivida(x)}: já está nas contas`, undo);
+  if (r && !ja) return { nota: `Certo: a parcela é a conta *${r.conta}*, ${money(valorNoMes(r, mes))}. Não desconto de novo.${jaPagou ? ` A de ${mesCurto(mes)} já ficou paga.` : ""}`, conta: true };
+  // pode estar na fatura do cartão, ou anotada só neste mês: aí ela já está contada mesmo
+  const cartoes = listaCartoes(d.settings), porAi = r != null || d.bills.some((b) => b.month === mes && mesmoValor(b.valor, x.parcela ?? 0)) || d.recurring.some((y) => ehContaDaFatura(y.conta, cartoes) && contaNoMes(y, mes));
+  if (porAi && qual !== null) return { nota: "Certo, ela já está contada. Não desconto de novo." };
+  return { nota: `Certo, não desconto de novo. Só não achei ${qual === null ? "a conta dela" : `uma conta de uns ${money(x.parcela ?? 0)}`} no seu mês. Se ela não estiver lá, mande *a parcela ${daDivida(x)} não está nas contas*.` };
+}
+
+/** A parcela deste mês é a de outra vez? O valor dito é o da parcela (ou ela não disse valor). */
+function valorDaParcela(d: Doc, x: Divida, mes: string): number | null {
+  const r = contaDaParcela(d, x, mes);
+  return r && contaNoMes(r, mes) ? valorNoMes(r, mes) : x.parcela ?? r?.valor ?? null;
+}
+
+/** "paguei o empréstimo", "paguei a parcela": a conta do mês e a dívida andam juntas, uma vez só. Já paga neste mês: pergunta se é a do mês que vem. */
+async function pagouParcela(pedido: { divida: Divida | null; mes: string | null; valor: number | null }, hoje: string, origem: string): Promise<ComMudanca | null> {
+  const doc = await readDoc(), mesHoje = monthKeyOf(hoje), todas = doc.dividas ?? [];
+  const dito = pedido.mes ? ` de ${mesCurto(pedido.mes)}` : "";
+  let x = pedido.divida;
+  if (!x) {
+    const alvo = pedido.mes ?? mesHoje, bate = (v: number | null) => pedido.valor == null || (v != null && mesmoValor(pedido.valor, v));
+    const com = todas.filter((y) => valorDaParcela(doc, y, alvo) != null), faltam = com.filter((y) => !parcelaPagaNo(doc, y, alvo) && bate(valorDaParcela(doc, y, alvo)));
+    if (!com.length) return null;
+    // "a parcela" também pode ser a de uma compra parcelada que está nas contas
+    const daDividas = new Set(com.map((y) => contaDaParcela(doc, y, alvo)?.id)), outras = doc.recurring.filter((r) => r.parcelas != null && contaNoMes(r, alvo) && r.semana == null && !daDividas.has(r.id) && bate(valorNoMes(r, alvo)) && !doc.recurringPaid.some((p) => p.recurringId === r.id && p.month === alvo && p.pago));
+    const opcoes = [...(faltam.length || outras.length ? faltam : com).map((y) => ({ nome: y.nome, valor: valorDaParcela(doc, y, alvo)!, texto: `paguei a parcela ${daDivida(y)}${dito}` })), ...outras.map((r) => ({ nome: r.conta, valor: valorNoMes(r, alvo), texto: `paguei ${r.conta.toLowerCase()}${dito}` }))];
+    if (opcoes.length > 1) return { ...soTexto(`Qual parcela você pagou?\n${opcoes.slice(0, 6).map((o) => `• ${o.nome}, ${money(o.valor)}`).join("\n")}`, "dividas", opcoes.slice(0, 3).map((o) => ({ titulo: cortarTitulo(o.nome), texto: o.texto }))), mudou: false };
+    x = faltam[0] ?? (outras.length ? null : com[0]);
+    if (!x) return null;
+  }
+  const r = contaDaParcela(doc, x, mesHoje) ?? contaDaParcela(doc, x, addMonths(mesHoje, 1)), alvo = x;
+  // outra conta com o mesmo nome da dívida ("Empréstimo" de 150): quem responde é a leitura das contas
+  if (doc.recurring.some((y) => y.id !== r?.id && !acabou(y, mesHoje) && fold(y.conta).trim() === fold(alvo.nome).trim())) return null;
+  // antes de a conta começar, a daquele mês já tinha sido anotada
+  const paga = (k: string) => parcelaPagaNo(doc, alvo, k) || Boolean(r && k < monthKeyOf(r.inicio));
+  let mes = pedido.mes ?? mesHoje;
+  // a do mês passado ficou em aberto e a deste ainda não vence: é ela (a mesma regra das outras contas)
+  const ant = addMonths(mesHoje, -1), vence = r?.dia != null && isoDate(parseISO(hoje).y, parseISO(hoje).m, Math.min(r.dia, daysInMonth(parseISO(hoje).y, parseISO(hoje).m))) <= addDays(hoje, 3);
+  if (!pedido.mes && r && contaNoMes(r, ant) && ant >= (alvo.mes ?? alvo.em.slice(0, 7)) && !paga(ant) && (paga(mesHoje) || !vence)) mes = ant;
+  const parcela = valorDaParcela(doc, alvo, mes);
+  if (parcela == null && pedido.valor == null) {
+    await mutate((d) => { d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), frase: `paguei {v} da dívida ${daDivida(alvo)}` }; });
+    return { ...soTexto(`Quanto foi? Pode mandar só o valor, que eu tiro da dívida ${daDivida(alvo).replace(alvo.nome.toLowerCase(), `*${alvo.nome}*`)}.`, "dividas"), mudou: false };
+  }
+  if (parcela == null || (pedido.valor != null && !mesmoValor(pedido.valor, parcela))) {
+    const outro = await responderCoordenador("", hoje, { tipo: "abaterDivida", nome: alvo.nome, valor: pedido.valor! }, origem);
+    return outro && { ...outro, mudou: true };
+  }
+  const valor = pedido.valor ?? parcela;
+  if (paga(mes)) {
+    if (pedido.mes) return { ...soTexto(`A parcela ${daDivida(alvo)} de ${mesCurto(mes)} já está paga: não mudei nada.`, "dividas"), mudou: false };
+    let prox = addMonths(mes, 1);
+    for (let i = 0; i < 24 && paga(prox); i++) prox = addMonths(prox, 1);
+    const aMais = { titulo: "Paguei a mais", texto: `paguei ${emReais(valor)} a mais da dívida ${daDivida(alvo)}` };
+    if (r && !contaNoMes(r, prox)) return { ...soTexto(`A parcela de ${mesCurto(addMonths(prox, -1))} já está paga, e era a última nas suas contas. Não mudei nada.`, "dividas", [aMais]), mudou: false };
+    await mutate((d) => { d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), divida: alvo.id, adianta: { mes: prox, valor } }; });
+    return { ...soTexto(`A parcela de ${mesCurto(addMonths(prox, -1))} já está paga. Essa é a de ${mesCurto(prox)}?`, "dividas", [{ titulo: "Sim", texto: `paguei a parcela ${daDivida(alvo)} de ${mesCurto(prox)}` }, { titulo: "É a mesma", texto: `a parcela ${daDivida(alvo)} é a mesma` }, aMais]), mudou: false };
+  }
+  const linha = await mutate((d) => {
+    if (d.esperando?.divida) delete d.esperando;
+    const y = d.dividas?.find((z) => z.id === alvo.id), era = d.dividas;
+    if (!y) return null;
+    const undo: UndoOp[] = [{ op: "setDividas", value: era!, pagas: d.dividasPagas ?? [] }], baixa = pagarParcela(d, y, valor, hoje, origem, mes);
+    if (baixa) undo.push(...baixa);
+    else {
+      if (!y.nasContas) undo.push(...ops.addBill(d, { month: mesHoje, conta: `Dívida: ${y.nome}`, valor, dia: parseISO(hoje).d, pago: true, origem }));
+      baixarParcela(d, y, mes, valor);
+    }
+    const nome = r && !mesmoNome(r.conta, y.nome) ? ` (a conta *${r.conta}*)` : "", texto = `Paga: a parcela de ${mesCurto(mes)} ${feminino(y.nome) ? "da" : "do"} *${y.nome}*${nome}, *${money(valor)}*.\n${comoFicaADivida(era, d, true)}`;
+    ops.log(d, origem, `Parcela de ${mesCurto(mes)} ${daDivida(y)}: ${money(valor)}`, undo);
+    return texto;
+  });
+  if (!linha) return null;
+  const { doc: agora, ds, c } = await getComputed(hoje), m = c.overview.atual, ctx = contextoDoCoordenador(agora, ds, c, hoje);
+  const resposta = soTexto([linha, m && !semGanhoNoMes(m, hoje) ? `Livre no mês: *${money(livreDoMes(m).livre)}*` : "", "Errou? Mande *desfazer*."].filter(Boolean).join("\n"), "dividas", [VER_PLANO]);
+  const falta = parcelaSemResposta(ctx.dividas, alvo.id);
+  return { ...(falta?.id === alvo.id ? await perguntando(resposta, falta, ctx.dividas.length) : resposta), mudou: true };
+}
+
+/** "quanto sobra por dia pagando isso?" e "e se eu pagar 300 a mais?" */
+async function pagandoMais(pedido: { extra: number | null }, hoje: string): Promise<RespostaCoordenador | null> {
+  const { doc, ds, c } = await getComputed(hoje), ctx = contextoDoCoordenador(doc, ds, c, hoje);
+  const falta = parcelaSemResposta(ctx.dividas);
+  if (falta) return perguntando(soTexto("Para a conta sair certa, me diga uma coisa.", "dividas"), falta, ctx.dividas.length, pedido.extra);
+  const plano = planoDeSaida(ctx, pedido.extra ?? extraDaConversa(doc.conversa) ?? undefined);
+  if (!plano) return null;
+  ctx.pagando = pagandoNoMes(doc, hoje, plano.extra);
+  if (!ctx.pagando) return soTexto(FALTA_GANHO, "dividas");
+  const d = plano.ordem[0], nome = `${feminino(d.nome) ? "na" : "no"} ${d.nome.toLowerCase()}`, com = plano.extra > 0.004 ? `Com ${money(plano.extra)}${d.parcela ? " a mais" : ""} por mês ${nome}` : "";
+  const acaba = com && plano.fim ? `${com}, acaba em ${mesLongo(ctx.atual, plano.fim)}${plano.semPlano.fim && plano.semPlano.fim > plano.fim ? `, e não em ${mesLongo(ctx.atual, plano.semPlano.fim)}` : ""}.${plano.semPlano.fim && plano.semPlano.juros - plano.juros >= 1 ? ` Você deixa de pagar uns ${money(r2(plano.semPlano.juros - plano.juros))} de juros.` : ""}` : com ? `${com}, os juros ainda comem o pagamento: a dívida não acaba.` : frasesDoPlano(ctx, plano)[0];
+  // o extra é dela: se não cabe nos meses que vêm, diz até onde vai, e não promete a data
+  const cabe = cabeAMais(ctx), longe = plano.extra > cabe + 0.004 ? `${money(plano.extra)} a mais por mês não ${plano.extra < 2 ? "cabe" : "cabem"}${cabe > 0 ? `: nos próximos meses, sem apertar, vai até uns ${money(cabe)}` : " nos próximos meses sem apertar"}.` : null;
+  return soTexto([longe ?? acaba, linhaDoDia(ctx, plano.extra)].filter(Boolean).join("\n"), "dividas", [{ titulo: "Ver o plano", texto: "como saio das dívidas?" }]);
 }
 
 /** A dívida da lista com esse nome (igual, ou um contém o outro). */
@@ -173,6 +374,29 @@ function combinar(d: Doc, pedido: { descricao: string; preco: number }, espere: 
   d.esperas = ja ? valem : [...valem.filter((e) => fold(e.descricao) !== fold(pedido.descricao)), { descricao: pedido.descricao, preco: pedido.preco, ...espere }].slice(-8);
 }
 
+/** O desconto acaba antes de o dinheiro dar: a mesma conta, agora com o preço cheio. */
+async function semODesconto(prazo: string | null, espere: string, hoje: string): Promise<RespostaCoordenador | null> {
+  const u = (await readDoc()).ultimaCompra;
+  if (!u) return null;
+  const preco = u.oferta ? r2(u.oferta.n * u.oferta.parcela) : u.preco, n = u.oferta?.n ?? u.ate ?? u.vezes;
+  await mutate((d) => { d.esperas = (d.esperas ?? []).filter((e) => fold(e.descricao) !== fold(u.descricao)); delete d.ultimaCompra?.prazoPara; });
+  const r = await responderCoordenador("", hoje, { tipo: "comprar", preco, descricao: u.descricao, vezes: n ?? null, doDesconto: true });
+  if (!r) return null;
+  const nota = `${prazo ? `O desconto acaba ${prazo === hoje ? "hoje" : `em ${diaLongo(prazo)}`}, e à vista só dá em ${diaLongo(espere)}: não conte com ele. ` : ""}Sem o desconto, são ${money(preco)}.`;
+  return { ...r, reply: `${nota}\n\n${r.reply}`, legenda: nota };
+}
+/** A resposta a "até que dia ele vale?", logo depois de o app mandar esperar para pagar à vista. */
+export async function respostaDoPrazo(texto: string, hoje: string, agora: Date): Promise<RespostaCoordenador | null> {
+  const u = (await readDoc()).ultimaCompra;
+  if (!u?.prazoPara || u.desistiu || agora.getTime() - Date.parse(u.em) > 20 * 3_600_000) return null;
+  const prazo = lerPrazo(texto, hoje), espere = u.prazoPara;
+  if (!prazo) return null;
+  if (prazo === "nao sei") return soTexto(`Tudo bem. Quando souber, mande só o dia, como *até 10/02*. Se acabar antes de ${diaLongo(espere)}, a conta muda.`, "comprar");
+  if (prazo === "acabou" || prazo < espere) return semODesconto(prazo === "acabou" ? null : prazo, espere, hoje);
+  await mutate((d) => { delete d.ultimaCompra?.prazoPara; });
+  return soTexto(`Dá tempo: o desconto vale até ${diaLongo(prazo)}, e em ${diaLongo(espere)} você já consegue pagar os ${money(u.vista ?? u.preco)} à vista.`, "comprar");
+}
+
 /** "e em 10x?", "e se for 3.000?": continua a última compra perguntada (até 2 horas depois). */
 async function continuaAUltima(texto: string): Promise<PedidoCoord | null> {
   if (!continuaCompra(texto)) return null;
@@ -184,6 +408,8 @@ async function continuaAUltima(texto: string): Promise<PedidoCoord | null> {
 export async function responderCoordenador(texto: string, hoje: string, pedidoPronto?: PedidoCoord | null, origem = "app"): Promise<RespostaCoordenador | null> {
   // a continuação vem antes: sem isto, "e se for uns 2 mil?" virava uma compra chamada "se for uns". Sem a última compra
   // perguntada, quem lê a conversa inteira é que sabe do que se fala
+  const mais = pedidoPronto ? null : lerPagandoMais(texto, (await readDoc()).dividas ?? []);
+  if (mais) return pagandoMais(mais, hoje);
   const pedido = pedidoPronto ?? (continuaCompra(texto) ? await continuaAUltima(texto) : lerPedidoCoordenador(texto, hoje));
   if (!pedido) return null;
   // "casaco aqui", "esse casaco": o nome da compra é só "Casaco" (o que vem de quem leu a frase também)
@@ -198,19 +424,21 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
   }
 
   // a dívida contada ou quitada: muda a lista e responde com a ordem nova
-  let nota: string | undefined;
+  let nota: string | undefined, contada: string | undefined;
   if (pedido.tipo === "anotarDivida" || pedido.tipo === "quitarDivida") {
     await mutate((d) => {
       const lista = [...(d.dividas ?? [])];
       if (pedido.tipo === "anotarDivida") {
         const ja = acharDivida(lista, pedido.nome);
-        const nova = guardarDivida(d, ja, { nome: pedido.nome, saldo: pedido.saldo, juros: pedido.juros, parcela: pedido.parcela ?? ja?.parcela });
+        const nova = guardarDivida(d, ja, { nome: pedido.nome, saldo: pedido.saldo, juros: pedido.juros, parcela: pedido.parcela ?? ja?.parcela }, hoje);
+        contada = nova.id;
         nota = `${ja ? "Atualizei" : "Anotei"}: *${nova.nome}*, falta ${money(nova.saldo)} a ${pctMes(nova.juros)} ao mês${nova.parcela ? `, parcela de ${money(nova.parcela)}` : ""}.`;
       } else {
         const alvo = pedido.nome ? acharDivida(lista, pedido.nome) : lista.length === 1 ? lista[0] : null;
         if (alvo) {
-          tirarDivida(d, alvo.id, true);
-          nota = `Tirei *${alvo.nome}* da lista. Uma dívida a menos!`;
+          const era = { value: lista, pagas: d.dividasPagas ?? [] }, conta = tirarDivida(d, alvo.id, true, hoje);
+          nota = `Tirei *${alvo.nome}* da lista. Uma dívida a menos!${conta.length ? ` A parcela de ${money(alvo.parcela ?? 0)} saiu das contas do mês.` : ""}`;
+          if (conta.length) ops.log(d, origem, `Quitou: ${alvo.nome}`, [{ op: "setDividas", ...era }, ...conta]);
         } else nota = lista.length ? "Não achei essa dívida na lista. As que eu tenho estão abaixo: mande *quitei a dívida do* e o nome dela." : "Não tenho nenhuma dívida anotada.";
       }
     });
@@ -218,15 +446,28 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
 
   // "paguei 500 da dívida do cartão", "agora devo só 2.000": o saldo da dívida anda, e o pagamento sai do mês
   if (pedido.tipo === "abaterDivida" || pedido.tipo === "saldoDivida") {
+    // o valor é o da parcela: é ela, e o mesmo pagamento não sai duas vezes
+    if (pedido.tipo === "abaterDivida" && !pedido.aMais) {
+      const d = await readDoc(), l = d.dividas ?? [], alvo = pedido.nome ? acharDivida(l, pedido.nome) : l.length === 1 ? l[0] : null, parcela = alvo && valorDaParcela(d, alvo, monthKeyOf(hoje));
+      const r = alvo && parcela && mesmoValor(pedido.valor, parcela) ? await pagouParcela({ divida: alvo, mes: null, valor: pedido.valor }, hoje, origem) : null;
+      if (r) return r;
+    }
     const feito = await mutate((d) => {
       const lista = d.dividas ?? [];
       const alvo = pedido.nome ? acharDivida(lista, pedido.nome) : lista.length === 1 ? lista[0] : null;
       if (!alvo) return null;
       const undo: UndoOp[] = [{ op: "setDividas", value: lista, pagas: d.dividasPagas ?? [] }];
-      const novo = pedido.tipo === "abaterDivida" ? r2(Math.max(0, alvo.saldo - pedido.valor)) : pedido.saldo;
-      if (novo <= 0.004) tirarDivida(d, alvo.id, true);
-      else guardarDivida(d, alvo, { nome: alvo.nome, saldo: novo, juros: alvo.juros, parcela: alvo.parcela });
-      if (pedido.tipo === "abaterDivida") undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: `Dívida: ${alvo.nome}`, valor: pedido.valor, dia: parseISO(hoje).d, pago: true, origem }));
+      // a parcela deste mês já está nas contas: o pagamento dá baixa nela
+      const baixa = pedido.tipo === "abaterDivida" && !pedido.aMais ? pagarParcela(d, alvo, pedido.valor, hoje, origem) : null;
+      if (baixa) undo.push(...baixa);
+      // a conta ficou paga inteira: a dívida já andou com ela
+      const andou = d.dividas !== lista;
+      const novo = andou ? d.dividas?.find((x) => x.id === alvo.id)?.saldo ?? 0 : pedido.tipo === "abaterDivida" ? r2(Math.max(0, alvo.saldo - pedido.valor)) : pedido.saldo;
+      if (!andou && novo <= 0.004) undo.push(...tirarDivida(d, alvo.id, true, hoje));
+      else if (!andou) guardarDivida(d, alvo, { nome: alvo.nome, saldo: novo, juros: alvo.juros, parcela: alvo.parcela }, hoje, pedido.tipo === "saldoDivida");
+      // a parcela que ela disse que já está nas contas, sem o app achar qual é: só o que passa dela é gasto novo
+      const contada = pedido.tipo === "abaterDivida" && !pedido.aMais && alvo.nasContas && !parcelaPagaNo(d, alvo, monthKeyOf(hoje)) ? Math.min(pedido.valor, alvo.parcela ?? 0) : 0;
+      if (pedido.tipo === "abaterDivida" && !baixa && pedido.valor - contada > 0.004) undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: `Dívida: ${alvo.nome}`, valor: r2(pedido.valor - contada), dia: parseISO(hoje).d, pago: true, origem }));
       const pago = pedido.tipo === "abaterDivida" ? `Anotei *${money(pedido.valor)}* para *${alvo.nome}*. ` : "";
       const texto = novo <= 0.004 ? `${pago}Quitada! Uma dívida a menos.` : pedido.tipo === "abaterDivida" ? `${pago}Faltam *${money(novo)}*.` : `Atualizei: *${alvo.nome}*, ${novo < alvo.saldo ? "agora faltam" : "faltam"} *${money(novo)}*.`;
       ops.log(d, origem, plain(texto), undo);
@@ -250,7 +491,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     case "dividas":
     case "abaterDivida":
     case "saldoDivida":
-      return montar(ordemDasDividas(ctx, nota), "dividas", nota);
+      return planoDasDividas(ctx, doc, hoje, nota, contada);
     case "extra":
       return montar(ondeUsarExtra({ valor: pedido.valor!, origem: pedido.origem }, ctx), "extra");
     case "reserva":
@@ -262,6 +503,9 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       return "erro" in r ? soTexto(r.erro, "meta") : montar(r, "meta");
     }
     case "comprar": {
+      // "posso gastar 300 na viagem?", com 500 separados para ela: a conta do livre não é a dessa compra
+      const separou = pedido.mensal ? null : cabeNoSeparado(c, pedido.descricao, categorizarCom(pedido.descricao, doc.regrasCategoria), pedido.preco);
+      if (separou) return soTexto(`${separou}\n\nSe comprar, é só mandar: *gastei ${emReais(pedido.preco)} com ${pedido.descricao.toLowerCase()}*.`, "comprar");
       const f = fold(texto);
       // "em até 12x": é o máximo da loja, e não o número que ela escolheu
       if (pedido.vezes && !pedido.oferta && !pedido.mensal && /\bate\s+(?:em\s+)?\d{1,2}\s*(?:x|vezes)/.test(f)) { pedido.ate = pedido.vezes; pedido.vezes = null; pedido.parcelado = true; }
@@ -314,6 +558,19 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       await guardar();
       // o desconto já foi respondido: o botão dele dá lugar ao "não comprei"
       if (pedido.doDesconto) r.botoes = r.botoes.map((b) => (/^Tem desconto/.test(b.titulo) ? { titulo: "Não comprei", texto: "não comprei" } : b));
+      // esperar só vale se o desconto ainda existir no dia: com a data na frase, a conta sai certa; sem ela, o app pergunta
+      const semDesconto = pedido.cheio ?? (pedido.oferta ? r2(pedido.oferta.n * pedido.oferta.parcela) : 0);
+      if (r.espere && semDesconto > pedido.preco + 0.5 && descontoTemPrazo(pedido.descricao, texto)) {
+        const prazo = prazoNaFrase(texto, hoje);
+        if (prazo && prazo < r.espere.ate) return semODesconto(prazo, r.espere.ate, hoje);
+        if (!prazo) {
+          const espereAte = r.espere.ate, nome = pedido.descricao, q = `O desconto ${nome ? `${feminino(nome) ? "da" : "do"} ${/^[A-Z]{2,}$/.test(nome) ? nome : nome.toLowerCase()} ` : ""}tem prazo. Até que dia ele vale?`;
+          await mutate((d) => { if (d.ultimaCompra) d.ultimaCompra.prazoPara = espereAte; });
+          r.cartao.veredito = r.cartao.veredito.replace(/ e pague à vista\.$/, ", se o desconto valer até lá.");
+          const m = montar(r, "comprar");
+          return { ...m, reply: `${m.reply}\n\n${q}`, legenda: q };
+        }
+      }
       return montar(r, "comprar");
     }
   }

@@ -3,6 +3,7 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { marcaDaSenhaDaVercel, passwordOk } from "./auth";
+import { semDadosPessoais } from "./erros";
 import { MSG_SENHA_FRACA, senhaFraca } from "./senhaFraca";
 import { ADMIN, apagarDadosDe, listarUsuarios, mutateDe, readDocDe, type Usuario } from "./store";
 
@@ -142,9 +143,11 @@ export async function apagarUsuario(id: string): Promise<void> {
     for (const c of d.venda?.cupons ?? []) c.usos = c.usos.filter((x) => x.id !== id);
     // a conversa do suporte também é dado da pessoa
     if (d.suporte) d.suporte = d.suporte.filter((x) => x.uid !== id);
-    // e o primeiro nome, que os erros do Asaas anotavam
+    // dos pagamentos ficam o plano, o valor e as datas: a página do Pix mostra quem pagou
+    for (const c of d.venda?.cobrancas ?? []) if (c.uid === id) delete c.fatura;
+    // e o primeiro nome, que os erros do Asaas anotavam (e o CPF, nos de antes de ele ser escondido)
     const nome = u.nome.trim().split(/\s+/)[0];
-    for (const e of d.saude?.erros ?? []) if (nome && e.onde.startsWith("asaas")) e.msg = e.msg.split(" ").map((p) => (p.replace(/[.,;:]+$/, "") === nome ? `uma pessoa${p.slice(nome.length)}` : p)).join(" ");
+    for (const e of d.saude?.erros ?? []) if (nome && e.onde.startsWith("asaas")) e.msg = semDadosPessoais(e.msg).split(" ").map((p) => (p.replace(/[.,;:]+$/, "") === nome ? `uma pessoa${p.slice(nome.length)}` : p)).join(" ");
   });
   await apagarDadosDe(id);
 }

@@ -31,7 +31,7 @@ import { disseQueApagou, disseQueCancelou, FRASE_SE_APAGA, fraseDoPedido } from 
 import { comandosEmTexto, comandoValido, semOQueFazer, type Contexto } from "./comandos";
 import { comOJeito, gastosDaFrase } from "./comoPagou";
 import { money } from "./money";
-import { naoFazEmTexto, pedeOQueNaoFaz, restoDoPedido } from "./naoFaz";
+import { jaAvisou, naoFazEmTexto, pedidoNaMensagem, semOAviso } from "./naoFaz";
 import { conferirResposta, conversaParaConferir, falaSegura, numerosDitos, respostaSegura, semAFraseErrada, valoresQuePode, type Fala } from "./quadro";
 import { limparSobre } from "./sobreMim";
 
@@ -1278,7 +1278,7 @@ export async function aiParse(
         if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}), ...(a.forma ? { forma: a.forma } : {}), ...(a.banco?.trim() ? { banco: nomeBanco(a.banco) } : {}), ...(a.cartao?.trim() ? { cartao: nomeBanco(a.cartao) } : {}) });
         break;
       case "pagar_conta":
-        intents.push({ kind: "pagar", descricao: desc, valor, data });
+        intents.push({ kind: "pagar", descricao: desc, valor, data, ...(a.forma === "pix" || a.forma === "debito" || a.forma === "dinheiro" ? { forma: a.forma } : {}) });
         break;
       case "recebimento":
         intents.push({ kind: "recebimento", de: desc, valor, ...(data !== ctx.today && data < ctx.today ? { data } : {}) });
@@ -1372,7 +1372,7 @@ export async function aiParse(
         const dataOk = validDate(a.data);
         // dia que já passou: o gasto já aconteceu
         if (dataOk && dataOk < ctx.today) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data: dataOk, noCartao: a.no_cartao, ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}) });
-        else intents.push({ kind: "gastoPrevisto", valor, descricao: (desc || "Gasto previsto").slice(0, 60), data: dataOk, ...(a.no_cartao ? { noCartao: true as const } : {}) });
+        else intents.push({ kind: "gastoPrevisto", valor, descricao: (desc || "Gasto previsto").slice(0, 60), data: dataOk, ...(a.no_cartao ? { noCartao: true as const, ...(a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.cartao?.trim() ? { cartao: nomeBanco(a.cartao) } : {}) } : {}) });
         break;
       }
       case "conta_avulsa": {
@@ -1470,13 +1470,23 @@ export async function aiParse(
     }
   }
   if (mais) {
-    const { resposta, fontes, sobre, retorno, separa } = mais;
+    const { fontes, sobre, retorno, separa } = mais;
     // "não sei" e "ajuda" dão lugar à resposta escrita na hora; com uma ação de verdade, vale só ela (o número da
     // resposta seria o de antes de anotar)
     // "faz um pix de 50 pro João": o app não faz, então nada saiu nem foi guardado
     // ("…, e gastei 20 no uber": o uber entra)
-    const naoFaco = pedeOQueNaoFaz(text), alem = naoFaco ? numerosDitos([restoDoPedido(text)]) : [];
-    const doPedido = (i: Intent) => MEXEU(i) && !("valor" in i && i.valor != null && alem.some((v) => Math.abs(v - i.valor!) < 0.005));
+    const naoFaco = opts.anexo ? null : pedidoNaMensagem(text), alem = naoFaco ? numerosDitos([naoFaco.resto]) : [], pediu = naoFaco ? numerosDitos([naoFaco.pediu]) : [];
+    const tem = (l: number[], v: number) => l.some((x) => Math.abs(x - v) < 0.005), palavras = (t: string) => fold(t).split(/[^a-z0-9]+/).filter((p) => p.length > 2);
+    const doPedido = (i: Intent) => {
+      if (!MEXEU(i) || !naoFaco) return false;
+      if (!naoFaco.resto) return true;
+      if (!("valor" in i) || i.valor == null || !tem(pediu, i.valor)) return false;
+      // o mesmo valor nos dois ("50 no uber e manda um pix de 50 pra ana"): vale o nome
+      const nome = palavras(String(("descricao" in i && i.descricao) || ("de" in i && i.de) || "")), dito = palavras(naoFaco.resto);
+      return !tem(alem, i.valor) || (nome.length > 0 && !nome.some((p) => dito.includes(p)) && nome.some((p) => palavras(naoFaco.pediu).includes(p)));
+    };
+    // quem avisa que o app não faz o Pix é o app, uma vez só: ele pode esquecer
+    const resposta = naoFaco?.resto && mais.resposta ? semOAviso(mais.resposta) || null : mais.resposta;
     const reais = intents.filter((i) => i.kind !== "desconhecido" && i.kind !== "ajuda" && !(separa && (i.kind === "categoriaNova" || i.kind === "regraCategoria")) && !(naoFaco && doPedido(i)));
     if (separa) reais.push({ kind: "separar", pedido: separa });
     // "cancela minha assinatura", com todas as letras: o pedido é feito mesmo que quem leu só tenha conversado
@@ -1489,12 +1499,13 @@ export async function aiParse(
     // o pedaço que não coube em ação nenhuma é dito, em vez de sumir
     const deFora = resposta && /^ficou de fora\b/i.test(resposta) && resposta.length <= 220 ? [{ kind: "conversa" as const, texto: resposta }] : [];
     // o app responde logo abaixo: a frase de gente vai antes, sem se misturar com a conta dele
-    // (no pedido de cancelar ou devolver, quem diz o que acontece é só o app)
-    const fala = doApp || mais.apagou || /assinatura/.test(comando ?? "") ? null : mais.fala;
+    // (no pedido de cancelar, de devolver ou de apagar o dia, quem diz o que acontece é só o app)
+    const fala = doApp || mais.apagou || /assinatura|apaga os gastos de hoje/.test(comando ?? "") ? null : naoFaco?.resto && mais.fala ? semOAviso(mais.fala) || null : mais.fala;
     const junto = { ...(comando ? { comando } : {}), ...(fala ? { fala } : {}) };
     // "apaguei a sua conta", e ela não pediu com todas as letras: o app pergunta. Se ele apagou alguma anotação, era disso
     if (mais.apagou && !mais.comando && !fraseDoPedido(text) && reais.every((i) => i.kind === "gasto" || i.kind === "recebimento" || i.kind === "pagar")) return { intents: [...reais, ...extras], costUsd, comando: FRASE_SE_APAGA };
-    if (naoFaco && !fala && !resposta && reais.some(MEXEU)) extras.push({ kind: "conversa", texto: naoFaco.texto });
+    // só pediu, e ele respondeu direito: vale a resposta dele. Com o lembrete já marcado, só a primeira frase
+    if (naoFaco && (naoFaco.resto || ((reais.length || comando) && !jaAvisou(fala ?? resposta ?? "")))) extras.push({ kind: "conversa", texto: !naoFaco.resto && reais.length ? naoFaco.texto.split(/(?<=[.]) /)[0] : naoFaco.texto });
     // "comprei uma tv no pix": como ela pagou é do gasto de que ela fala, e a frase recusada não deixou nada por fazer.
     // "comprei a geladeira no pix e gastei 40 no mercado": o pix não é do mercado, e a geladeira ficou por fazer
     const pagou = mais.recusado && /^(?:comprei|foi)(?:(?: no)? (?:pix|debito|cartao|credito|dinheiro)| em \d{1,2} ?x)?$/.test(fold(mais.recusado)) ? mais.recusado : null;
@@ -1510,11 +1521,14 @@ export async function aiParse(
     if (resposta && !fala && !comando && !deFora.length && !fontes.length && !porFazer && reais.length && reais.every(MOSTRA_O_MES) && /R\$/.test(resposta)) return { intents: [{ kind: "conversa", texto: resposta }, ...extras], costUsd };
     if (reais.length || fontes.length || comando) return { intents: [...reais, ...extras, ...semFazer], costUsd, ...junto };
     // o que ela pediu não passou na conferência: a frase de gente sozinha pareceria que foi feito. Uma pergunta de volta serve
-    if (mais.recusado) {
+    if (mais.recusado && !naoFaco) {
       const segura = resposta && !pareceFeito(resposta) ? resposta : null;
       if (!segura || !/\?[\s*_.]*$/.test(segura)) return { intents: [{ kind: "desconhecido", texto: text }], costUsd, reserva: nadaAberto || (segura && NADA_A_FAZER.test(fold(mais.recusado))) ? semMexer(mais.recusado, segura) : "Ainda não mexi em nada. Me diz com outras palavras o que você quer que eu faça?" };
     }
-    if (resposta || naoFaco) return { intents: [{ kind: "conversa", texto: resposta ?? naoFaco!.texto }, ...extras], costUsd };
+    if (naoFaco && !naoFaco.resto) return { intents: [{ kind: "conversa", texto: resposta && jaAvisou(resposta) ? resposta : naoFaco.texto }, ...extras], costUsd };
+    if (resposta) return { intents: [{ kind: "conversa", texto: resposta }, ...extras], costUsd };
+    // ele só trouxe o pedido, e o resto da mensagem ficou por fazer: não some calado
+    if (naoFaco?.resto && (porFazer || /\d/.test(naoFaco.resto))) return { intents: [...(porFazer ? [] : [{ kind: "desconhecido" as const, texto: naoFaco.resto }]), ...extras, ...semFazer], costUsd };
     if (extras.length) return { intents: extras, costUsd };
   }
   return { intents: intents.length ? intents : [{ kind: "desconhecido", texto: text }], costUsd };

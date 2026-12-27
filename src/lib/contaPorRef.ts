@@ -1,6 +1,7 @@
 // Os botões dos avisos de conta ("Paguei" e "Amanhã"), iguais na notificação do celular e no WhatsApp.
 // A conta vem pela referência do aviso: "rec:<id>:<mês>" (conta fixa), "bill:<id>" (avulsa) ou "fatura:<mês>[:<cartão>]".
 import { addDays, todayISO } from "./dates";
+import { aindaVem } from "./finance";
 import { act, ops } from "./repo";
 import { mutate, readDoc, comEnviado } from "./store";
 
@@ -34,6 +35,16 @@ export async function pagarPorRef(ref: string, source: string): Promise<Pagou> {
   } else return { ok: false, erro: "conta desconhecida", status: 400 };
   await mutate((d) => ops.atividade(d));
   return { ok: true, nome, valor };
+}
+
+/** "Não", no aviso "O tênis foi comprado?": ele sai da fatura (com desfazer, como o apagar da conversa). */
+export async function tirarPorRef(ref: string, source: string): Promise<Pagou> {
+  const [tipo, a] = ref.split(":");
+  const b = tipo === "bill" ? (await readDoc()).bills.find((x) => x.id === Number(a)) : undefined;
+  if (!b || !aindaVem(b)) return { ok: false, erro: "conta não encontrada", status: 404 };
+  await act(source, `Não comprou: ${b.conta}`, (d) => ops.deleteBill(d, b.id));
+  await mutate((d) => ops.atividade(d));
+  return { ok: true, nome: b.conta, valor: b.valor };
 }
 
 /** "Amanhã": o aviso desta conta volta amanhã. */

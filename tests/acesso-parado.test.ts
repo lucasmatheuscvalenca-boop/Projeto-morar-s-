@@ -221,8 +221,8 @@ test("“apaga tudo que anotei hoje” é das anotações: não vira pedido nem 
     const r = await manda(frase, x);
     assert.equal((await eu.pedidos()).length, 0, JSON.stringify(x));
     assert.ok(!r.reply.includes(PERGUNTA), `${JSON.stringify(x)}: ${r.reply}`);
-    // o app mostra o que tem hoje e pergunta qual apagar, como sempre
-    if (x?.comando) { assert.match(r.reply, /O gasto de hoje:\n• Mercado: R\$ 42,00\nQual eu apago\?/); assert.doesNotMatch(r.reply, /seus dados/); }
+    // o app diz o que tem hoje e pergunta antes de apagar
+    if (x?.comando) { assert.equal(r.reply, "Você anotou uma coisa hoje: mercado. Apago?"); assert.doesNotMatch(r.reply, /seus dados/); }
     await manda("sim", null);
     assert.equal((await eu.pedidos()).length, 0, JSON.stringify(x));
   });

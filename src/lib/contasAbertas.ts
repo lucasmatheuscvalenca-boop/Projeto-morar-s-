@@ -2,6 +2,7 @@
 // pedida já passa da virada (o aluguel do dia 1 é avisado nos dias 29, 30 e 31, não só no dia 1).
 import { addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { computeAll, type Computed, type Dataset, type MonthView } from "./finance";
+import { money } from "./money";
 
 export interface ContaAberta {
   /** único entre os meses (vira parte da chave do aviso) */
@@ -19,6 +20,30 @@ export interface ContaAberta {
   noCartao?: true;
   /** boleto: a linha digitável (o aviso leva para a página de copiar o código) */
   codigo?: string;
+  /** na fatura, o que ela ia comprar no cartão e ainda não confirmou: o banco pode não cobrar, e fica fora do valor */
+  aConfirmar?: { nome: string; valor: number }[];
+  /** a fatura só tem isso: aí o valor é o total */
+  soAConfirmar?: true;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const juntar = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
+
+/** O valor da fatura no aviso é o que ela já comprou. O que ela ia comprar e não confirmou vai à parte, com o nome. */
+function daFatura(m: MonthView, b: MonthView["avulsas"][number], falta: number): Pick<ContaAberta, "valor" | "aConfirmar" | "soAConfirmar"> {
+  if (!b.fatura || !b.porVir) return { valor: falta };
+  const f = m.faturasExtras.find((x) => x.cartaoId === b.cartaoId) ?? m.fatura, resto = r2(falta - b.porVir);
+  const aConfirmar = (f?.itens ?? []).filter((i) => i.aindaVem).map((i) => ({ nome: i.conta, valor: i.valor }));
+  return resto > 0.004 ? { valor: resto, aConfirmar } : { valor: falta, aConfirmar, soAConfirmar: true };
+}
+
+/** " Fora da fatura: Tênis (R$ 200,00), que você ainda não confirmou.", logo depois do valor dela. Sem nada assim, vazio. */
+export function foraDaFatura(contas: Pick<ContaAberta, "aConfirmar" | "soAConfirmar">[]): string {
+  const frase = (so: boolean) => {
+    const xs = contas.filter((a) => a.aConfirmar?.length && Boolean(a.soAConfirmar) === so).flatMap((a) => a.aConfirmar!).map((x) => `${x.nome} (${money(x.valor)})`);
+    return xs.length ? ` ${so ? "Na fatura só falta" : "Fora da fatura"}: ${juntar(xs)}, que você ainda não confirmou.` : "";
+  };
+  return frase(false) + frase(true);
 }
 
 export function contasAbertasDoMes(m: MonthView, outroMes = false): ContaAberta[] {
@@ -33,7 +58,7 @@ export function contasAbertasDoMes(m: MonthView, outroMes = false): ContaAberta[
     ...m.avulsas.filter((b) => !b.pago).map((b) => ({
       id: `b${b.id}${suf}`,
       ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}`,
-      nome: b.conta, valor: b.pagoParcial ? Math.round((b.valor - b.pagoParcial) * 100) / 100 : b.valor, dia: b.dia ?? null, data: data(b.dia),
+      nome: b.conta, ...daFatura(m, b, b.pagoParcial ? r2(b.valor - b.pagoParcial) : b.valor), dia: b.dia ?? null, data: data(b.dia),
       ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
       ...(b.codigo ? { codigo: b.codigo } : {}),
     })),

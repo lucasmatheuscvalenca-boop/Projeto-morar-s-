@@ -584,8 +584,10 @@ export interface Doc {
   esperando?: import("./iniciativa").Esperando;
   /** o app perguntou "Cancelo a sua assinatura?": quando, e de qual assinatura. Só o "sim" a essa pergunta cancela (suporte.ts) */
   cancelaRenovacao?: { em: string; assinatura: string };
+  /** o app perguntou "Apago todas?" do que foi anotado hoje: quando, e quais. Só o "sim" a essa pergunta apaga (apagarDia.ts) */
+  apagaHoje?: { em: string; dia: string; oque: "tudo" | "gastos"; gastos: number[]; ganhos: number[] };
   /** a última compra perguntada: "e em 10x?", "e se for 3.000?" continuam dela */
-  ultimaCompra?: { em: string; /** ela disse que não vai comprar: ninguém pergunta mais */ desistiu?: true } & import("./coordenadorPedido").CompraPerguntada;
+  ultimaCompra?: { em: string; /** ela disse que não vai comprar: ninguém pergunta mais */ desistiu?: true; /** o app mandou esperar até este dia e perguntou até quando vale o desconto (prazoDoDesconto.ts) */ prazoPara?: string } & import("./coordenadorPedido").CompraPerguntada;
   /** "espere até 5 de janeiro": as datas que o app deu, para no dia cumprir o que combinou (coordenadorConversa.ts) */
   esperas?: { descricao: string; preco: number; ate: string; /** quanto do preço contava com o que sobrasse antes do mês da data */ antes: number }[];
   /** a compra que ela acabou de anotar pelo preço cheio: "paguei no pix", logo depois, vale o preço com o desconto */

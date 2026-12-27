@@ -51,7 +51,9 @@ export function faturaTexto(d: Dados, hoje: string, pedido: { limite?: boolean; 
       ? l.passou > 0.004 ? `Limite: passou *${money(l.passou)}* dos ${money(cart.limite)}.` : `Limite: *${money(l.livre)}* livres de ${money(cart.limite)}.`
       : pedido.limite ? `Ainda não sei o limite${nome(cart.nome)}. Para contar com ele, toque no cartão na tela do Mês e em Editar.` : "";
     if (pedido.limite) return limite.replace(/^Limite/, `*Limite${nome(cart.nome)}*`);
-    const n = (r.fats.get(r.chaveF) ?? []).length;
+    // o que ela ainda vai comprar já está no valor, mas não é compra
+    const nela = r.fats.get(r.chaveF) ?? [], falta = nela.filter((i) => i.aindaVem);
+    const n = nela.length - falta.length, previsto = falta.length ? `, contando ${money(falta.reduce((s, i) => s + i.valor, 0))} que você ainda vai gastar` : "";
     const cab = `*Fatura${nome(cart.nome)}* · ${monthName(r.chaveF).toLowerCase()}`;
     if (r.valorF < 0.005) {
       if (quer.mes || pedido.proxima) return `${cab}\nNenhuma compra anotada nela. Vence dia ${formatDay(r.venceF)}.`;
@@ -62,7 +64,7 @@ export function faturaTexto(d: Dados, hoje: string, pedido: { limite?: boolean; 
       return [`*Fatura${nome(cart.nome)}* · ${monthName(k).toLowerCase()}`, `Nenhuma compra anotada nela. Fecha dia ${formatDay(fecha)} e vence dia ${formatDay(vence)}.`, limite].filter(Boolean).join("\n");
     }
     total = r2(total + r.aPagarF);
-    const quanto = r.pagaF ? `Paga: ${money(r.valorF)}.` : r.jaPagoF > 0.004 ? `Faltam *${money(r.aPagarF)}* (de ${money(r.valorF)}; ${money(r.jaPagoF)} já pagos).` : `*${money(r.valorF)}* em ${n} ${n === 1 ? "compra" : "compras"}.`;
+    const quanto = r.pagaF ? `Paga: ${money(r.valorF)}.` : r.jaPagoF > 0.004 ? `Faltam *${money(r.aPagarF)}* (de ${money(r.valorF)}; ${money(r.jaPagoF)} já pagos).` : n ? `*${money(r.valorF)}* em ${n} ${n === 1 ? "compra" : "compras"}${previsto}.` : `*${money(r.valorF)}*${previsto}.`;
     const datas = r.pagaF ? "" : r.estadoF === "aberta" ? `Ainda aberta: fecha dia ${formatDay(r.fechaF)} e vence dia ${formatDay(r.venceF)}.` : r.venceF < hoje ? `Venceu dia ${formatDay(r.venceF)} e está em aberto. Se já pagou, mande *paguei a fatura${cart.nome ? ` do ${cart.nome}` : ""}*.` : `Já fechou. Vence ${r.venceF === hoje ? "hoje" : `dia ${formatDay(r.venceF)}`}.`;
     return [cab, quanto, datas, limite].filter(Boolean).join("\n");
   });

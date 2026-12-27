@@ -6,7 +6,7 @@ import { FRASE_CANCELAR, FRASE_DEVOLVER, pediuMesmo } from "./cancelarApp";
 import { fold } from "./text";
 
 /** O que precisa estar em aberto na conversa para a frase valer. */
-export type Contexto = "lista" | "duvidas" | "revisao" | "sim" | "compra" | "ultimo";
+export type Contexto = "lista" | "duvidas" | "revisao" | "sim" | "compra" | "ultimo" | "parcela";
 
 interface Comando {
   /** a frase, como vai nas instruções */
@@ -19,6 +19,8 @@ interface Comando {
   dito?: RegExp | ((mensagem: string, frase: string) => boolean);
   /** só vale com isto em aberto */
   so?: Contexto[];
+  /** quem tem isto lê a frase no quadro ou no que está esperando: fica fora das instruções, que todo mundo paga */
+  noQuadro?: true;
   /** só pergunta, não grava nada: o número pode vir de qualquer lugar do quadro */
   pergunta?: true;
 }
@@ -50,6 +52,12 @@ const COMANDOS: Comando[] = [
   { frase: "como está minha reserva?", quando: "ela pergunta da reserva de emergência", re: /^como esta (?:a )?minha reserva$/, exemplos: ["como está minha reserva?"] },
   { frase: "devo 3.000 no cartão a 12% ao mês", quando: "ela conta uma dívida com o saldo e o juro (com a parcela, \"empréstimo 4.000 a 3% ao mês, parcela 400\"); se faltar um dos dois, pergunte na resposta", re: new RegExp(`^(?:devo ${N} (?:n[ao]|para [ao]|d[ao]) ${NOME}|${NOME} (?:de )?${N}) a \\d{1,2}(?:,\\d{1,2})?% ao mes(?:, parcela ${N})?$`), exemplos: ["devo 3.000 no cartão a 12% ao mês", "empréstimo 4.000 a 3% ao mês, parcela 400"] },
   { frase: "como saio das dívidas?", quando: "ela pede um plano para as dívidas; para ver as que contou, \"minhas dívidas\"", re: /^(?:como saio das dividas|minhas dividas)$/, exemplos: ["como saio das dívidas?", "minhas dívidas"] },
+  { frase: "quanto sobra por dia pagando a dívida?", quando: "", noQuadro: true, re: /^quanto sobra por dia pagando a divida$/, exemplos: ["quanto sobra por dia pagando a dívida?"] },
+  { frase: "e se eu pagar 300 a mais na dívida?", quando: "", noQuadro: true, re: new RegExp(`^e se eu pagar ${N} a mais na divida$`), exemplos: ["e se eu pagar 300 a mais na dívida?"], pergunta: true },
+  { frase: "a parcela do empréstimo já está nas contas", quando: "", noQuadro: true, re: new RegExp(`^a parcela d[aeo] ${NOME}? (?:ja|nao) esta nas contas(?:, dia \\d{1,2})?$`), exemplos: [], so: ["parcela"] },
+  { frase: "a parcela do empréstimo é a conta aluguel", quando: "", noQuadro: true, re: new RegExp(`^a parcela d[aeo] ${NOME}? e a conta .{2,40}$`), exemplos: [], so: ["parcela"] },
+  { frase: "paguei a parcela do empréstimo", quando: "", noQuadro: true, re: new RegExp(`^paguei a parcela d[aeo] ${NOME}$`), exemplos: [] },
+  { frase: "o desconto vale até 20/01", quando: "", noQuadro: true, re: /^o desconto vale ate \d{1,2}\/\d{1,2}$/, exemplos: [], so: ["compra"] },
   { frase: "quitei a dívida do empréstimo", quando: "ela terminou de pagar uma dívida que tinha contado", re: new RegExp(`^quitei a divida d[aeo] ${NOME}$`), exemplos: ["quitei a dívida do empréstimo"], dito: /\b(?:quit\w+|pagu?\w*|acab\w+|termin\w+|livr\w+|zer(?:ei|ou|ada|amos)|fim)\b/ },
   { frase: "recebi um extra de 800, o que faço?", quando: "ela recebeu um dinheiro a mais e quer saber o que fazer com ele", re: new RegExp(`^recebi um extra de ${N},? o que (?:eu )?faco$`), exemplos: ["recebi um extra de 800, o que faço?"] },
   // ── como ela recebe ──
@@ -74,6 +82,7 @@ const COMANDOS: Comando[] = [
   { frase: "o que você sabe de mim?", quando: "ela pergunta o que você guardou sobre ela", re: /^o que voce sabe de mim$/, exemplos: ["o que você sabe de mim?"] },
   { frase: "quem vê o que eu falo?", quando: "ela pergunta se é seguro, quem vê ou se você conta para alguém o que ela fala", re: /^quem ve o que eu falo$/, exemplos: ["quem vê o que eu falo?"] },
   { frase: "esquece a comissão", quando: "ela pede para esquecer algo que contou sobre ela ou sobre como recebe (\"esquece tudo que você sabe de mim\" para tudo)", re: new RegExp(`^esquece (?:tudo que voce sabe de mim|(?:que )?(?:[ao]s? )?${NOME})$`), exemplos: ["esquece a comissão", "esquece tudo que você sabe de mim"], dito: ESQUECE },
+  { frase: "libera o da viagem", quando: "", noQuadro: true, re: new RegExp(`^libera (?:${N} )?(?:do|o) d[aeo]s? ${NOME}$`), exemplos: ["libera o da viagem", "libera 100 do da viagem"] },
   { frase: "como eu separo o meu dinheiro?", quando: "ela quer ver os grupos que criou; para desfazer os grupos, \"volta a separar do jeito do app\"", re: /^(?:como eu separo o meu dinheiro|volta a separar do jeito do app)$/, exemplos: ["como eu separo o meu dinheiro?", "volta a separar do jeito do app"], dito: (m, f) => !f.startsWith("volta") || /\b(?:separ\w+|grup\w+|volt\w+|desf\w+|jeito|normal|antes|padrao|apag\w+|tira\w*|junt\w+)\b/.test(m) },
   { frase: "para de me perguntar", quando: "ela não quer que você puxe assunto; para voltar, \"pode me perguntar\"", re: /^(?:para de me perguntar|pode me perguntar)$/, exemplos: ["para de me perguntar", "pode me perguntar"] },
   { frase: "sem dicas", quando: "ela não quer as dicas do aplicativo; para voltar, \"quero dicas\"", re: /^(?:sem dicas|quero dicas)$/, exemplos: ["sem dicas", "quero dicas"] },
@@ -91,7 +100,7 @@ const COMANDOS: Comando[] = [
 
 /** O pedaço das instruções com as frases. */
 export function comandosEmTexto(): string {
-  return COMANDOS.map((c) => `- *${c.frase}*: ${c.quando}.`).join("\n");
+  return COMANDOS.filter((c) => !c.noQuadro).map((c) => `- *${c.frase}*: ${c.quando}.`).join("\n");
 }
 
 /** Para o teste: cada exemplo, com o que precisa estar em aberto. */

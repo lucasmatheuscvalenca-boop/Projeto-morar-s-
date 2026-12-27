@@ -9,7 +9,7 @@ import type { BotaoConversa } from "./cartaoConversa";
 import { NOME_REDE, REDES, bancoPorChave, chaveDoBanco, nomeParaCartao, visualDoCartao, type Rede } from "./cartoesVisual";
 import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
 import { acharParcelada, aplicarFatura, compraParcelada, ddmmFatura, importarFaturaArquivo, inicioDaFatura, linhasDaFaturaCsv, montarFatura, nomeDaCompra, OUTRAS_COMPRAS, type CompraFatura, type LinhaFatura, type ResultadoFatura } from "./faturaArquivo";
-import { cartaoDaCompra, chaveFaturaPaga, diasFechaVence, ehContaDaFatura, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type CartaoCfg, type CartaoConfig } from "./finance";
+import { aindaVem, cartaoDaCompra, chaveFaturaPaga, diasFechaVence, ehContaDaFatura, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type CartaoCfg, type CartaoConfig } from "./finance";
 import { money, r2 } from "./money";
 import { mesDoComeco, ops } from "./repo";
 import { mutate, readDoc, trimTail, type Doc, type UndoOp } from "./store";
@@ -189,7 +189,7 @@ export function casarFaturasPagas(d: Doc, hoje: string): { undo: UndoOp[]; pagas
   const undo: UndoOp[] = [];
   const pagas: { nome: string; mes: string; valor: number }[] = [];
   for (const c of cartoes) {
-    const faturas = faturasDoCartao(d.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === c.id), c);
+    const faturas = faturasDoCartao(d.bills.filter((b) => b.noCartao && !aindaVem(b) && cartaoDaCompra(b, cartoes) === c.id), c);
     for (const [mes, itens] of faturas) {
       const chave = chaveFaturaPaga(mes, c.id);
       if (mes < comeco || mes > addMonths(monthKeyOf(hoje), 1) || d.faturasPagas?.[chave] || !veioDoBanco(d, cartoes, c.id, mes)) continue;

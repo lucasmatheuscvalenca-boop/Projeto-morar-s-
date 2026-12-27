@@ -491,14 +491,14 @@ describe("o dia que já passou vira pergunta de gente", () => {
     assert.match((await manda("isso é seguro?")).reply, /Outra pessoa não vê/);
   });
   test("uma parte: baixa no mesmo item, com quanto falta, e nada novo por cima", async () => {
-    for (const t of ["caiu metade", "metade", "200", "caiu só 200", "já caiu 200"]) {
+    for (const t of ["caiu metade", "metade", "sim, 200", "caiu só 200", "já caiu 200"]) {
       const { d, r } = await responde("ganho fixo ana 400 dia 10", t);
       assert.match(r.reply, /^Recebido de \*Ana\*: R\$ 200,00, \*parcial\* \(faltam R\$ 200,00\)/, t);
       assert.deepEqual(d.incomes.filter((i: D) => i.month === "2026-12").map((i: D) => [i.descricao, i.status]), [["Salário", "Recebido"], ["Ana", "Parcial"]], t);
     }
     const { livreDoMes } = await import("../src/lib/diaADia"), { getComputed } = await import("../src/lib/repo");
     const livre = async () => livreDoMes((await getComputed(HOJE)).c.overview.atual!).livre;
-    for (const t of ["já paguei só 40", "paguei metade", "40", "paguei 40"]) {
+    for (const t of ["já paguei só 40", "paguei metade", "sim, 40", "paguei 40"]) {
       await cliente();
       await manda("natação 80 dia 8 todo mês");
       const antes = await livre(), r = await manda(t);
@@ -513,6 +513,14 @@ describe("o dia que já passou vira pergunta de gente", () => {
     await manda("desfazer");
     const d = await doc(), n = d.recurring.find((x: D) => x.conta === "Natação");
     assert.deepEqual([n.valoresMes, d.bills.length], [undefined, 0]);
+  });
+  test("um número solto longe do valor não paga nada sozinho: o app pergunta; o parecido é a resposta", async () => {
+    for (const [cadastro, t] of [["natação 80 dia 8 todo mês", "40"], ["natação 80 dia 8 todo mês", "25"], ["ganho fixo ana 400 dia 10", "200"]]) {
+      const { d, r } = await responde(cadastro, t);
+      assert.match(r.reply, /saíram do seu bolso ou entraram para você\?/, t);
+      assert.deepEqual([d.bills.length, pagas(d).includes("Natação"), d.incomes.filter((i: D) => i.month === "2026-12" && i.status !== "Pendente").length], [0, false, 1], t);
+    }
+    assert.deepEqual(pagas((await responde("natação 80 dia 8 todo mês", "85")).d), ["Natação"]);
   });
   test("sem dizer quanto ou de qual, pergunta; a resposta seguinte entra no item certo", async () => {
     const um = await responde("natação 80 dia 8 todo mês", "paguei só uma parte");

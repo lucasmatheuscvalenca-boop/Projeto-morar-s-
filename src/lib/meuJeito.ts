@@ -249,6 +249,17 @@ export function linhasDoJeito(e: EstadoDoJeito): string[] {
     j.curto ? "Respostas curtas" : "",
   ].filter(Boolean);
 }
+/** O app sem uma das linhas acima ("esquece as respostas curtas"). */
+export function semALinha(e: EstadoDoJeito, linha: string, agora: string): EstadoDoJeito {
+  const tira = (p: PedidoJeito) => aplicarJeito(e, p, agora).novo;
+  if (linha.startsWith("Foco:")) return tira({ tipo: "foco", foco: null });
+  if (linha.startsWith("Escondido:")) return tira({ tipo: "mostrar", bloco: null });
+  if (linha.startsWith("Avisos:")) return tira({ tipo: "avisos", modo: e.fabrica ?? "2h" });
+  if (linha.startsWith("Aparência:")) return tira({ tipo: "tema", tema: "auto" });
+  if (linha.startsWith("Respostas")) return tira({ tipo: "respostas", curto: false });
+  const { primeiro: _p, ...resto } = e.jeito ?? {};
+  return { ...e, jeito: Object.keys(resto).length ? resto : undefined };
+}
 export function textoDoJeito(e: EstadoDoJeito): string {
   const l = linhasDoJeito(e);
   return `${l.length ? `*O seu app está assim*\n${l.map((x) => `• ${x}`).join("\n")}` : "O seu app está do jeito de fábrica."}

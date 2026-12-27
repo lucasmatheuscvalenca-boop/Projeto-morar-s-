@@ -1,6 +1,6 @@
 // As contas do cartão na tela, em palavras simples: quanto falta pagar da fatura e como está o limite.
 import { addMonths, isoDate, monthKeyOf, parseISO } from "./dates";
-import { cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, type Bill, type CartaoCfg, type FaturaItem } from "./finance";
+import { cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, itensDaFatura, type Bill, type CartaoCfg, type FaturaItem } from "./finance";
 import { r2 } from "./money";
 
 /** O que falta pagar da fatura: as compras menos o que já foi pago dela ("paguei 150 da fatura"). */
@@ -62,6 +62,7 @@ export function resumoDoCartao(
 ): ResumoCartao {
   const fats = faturasDoCartao(bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === cart.id), cart);
   const paga = (k: string) => d.faturasPagas[chaveFaturaPaga(k, cart.id)] ?? false;
+  for (const [k, itens] of fats) if (paga(k)) fats.set(k, itensDaFatura(itens, true));
   const soma = (k: string) => (fats.get(k) ?? []).reduce((a, i) => a + i.valor, 0);
   const parcial = (k: string) => d.faturasParciais?.[chaveFaturaPaga(k, cart.id)] ?? 0;
   const atual = monthKeyOf(hoje);

@@ -49,8 +49,16 @@ export interface Divida {
   em: string;
   /** quanto era quando a pessoa contou pela primeira vez (para mostrar o quanto já andou) */
   comeco?: number;
-  /** a parcela já está nas contas fixas do mês? (false: ela ainda precisa sair do que sobra) */
+  /** a parcela já está nas contas fixas do mês? (guardado só quando ela disse que sim; false: ainda precisa sair do que sobra) */
   nasContas?: boolean;
+  /** a conta fixa que é a parcela: acaba junto com a dívida */
+  conta?: number;
+  /** essa conta já existia, e o app só a ligou à dívida: apagar a dívida não a apaga */
+  suaConta?: true;
+  /** o mês em que ela contou o saldo: as parcelas de antes já estavam nele */
+  mes?: string;
+  /** quanto cada parcela paga tirou do saldo, por mês: a do mesmo mês não conta duas vezes, e desmarcar devolve (parcelaPaga.ts) */
+  pagas?: Record<string, number>;
 }
 
 /** Uma dívida que acabou: fica o quanto era, para o andamento do plano. */
@@ -58,6 +66,26 @@ export interface DividaPaga {
   nome: string;
   comeco: number;
   em: string;
+  /** acabou na última parcela: como era antes dela, para desmarcar devolver */
+  era?: { divida: Divida; mes: string; conta?: number; fim?: string | null };
+}
+
+/** Pagando a dívida neste mês: quanto sobra por dia, pela mesma conta do "dá pra gastar hoje?" (dividaNoMes.ts). */
+export interface PagandoNoMes {
+  /** quanto a mais cabe já neste mês (0: nada) */
+  extra: number;
+  /** por dia, com a parcela e esse extra */
+  porDia: number;
+  /** por dia, só com a parcela: o número do "dá pra gastar hoje?" */
+  so: number;
+  /** até quando vale: "até o salário (dia 5)", "até o fim do mês" */
+  ate: string;
+  /** o livre do mês, só com a parcela */
+  livre: number;
+  /** o extra sai do próximo dinheiro, e até lá o dia é o mesmo: "depois do salário (dia 15)" */
+  depois?: string;
+  /** ela ainda não disse se a parcela está nas contas: serve para não sugerir o que não cabe, mas o dia não é dito */
+  semDia?: true;
 }
 
 export interface ContextoCoord {
@@ -98,6 +126,8 @@ export interface ContextoCoord {
   queVariam?: string[];
   /** o dinheiro com data (o que entra e o que sai, dia a dia), quando o app sabe o bastante */
   agenda?: AgendaCoord | null;
+  /** no plano das dívidas: quanto sobra por dia pagando ele */
+  pagando?: PagandoNoMes | null;
 }
 
 /** O dinheiro com data, para dizer o dia certo de comprar. */
@@ -177,7 +207,7 @@ export function feminino(nome: string): boolean {
   // sigla é masculina: o IPVA, o IPTU, o FGTS
   if (/^[A-Z]{2,6}$/.test(original)) return false;
   const p = fold(nome).trim().split(/\s+/)[0] ?? "";
-  return /(a|cao|sao|dade|gem)$/.test(p) && !/(ema|oma)$|^(dia|mapa|pijama|sofa|cha|guarda|para|panorama|delta)/.test(p);
+  return /(a|cao|sao|dade|gem)$/.test(p) && !/(ema|oma)$|^(dia|freela|frila|mapa|pijama|sofa|cha|guarda|para|panorama|delta)/.test(p);
 }
 export const art = (nome: string) => (feminino(nome) ? "a" : "o");
 const pelo = (nome: string) => (feminino(nome) ? "pela" : "pelo");
@@ -449,14 +479,14 @@ function simular(dividas: Divida[], extra: number, passa: boolean): { acaba: (nu
 }
 
 /** O plano para sair das dívidas: a ordem, quanto pôr a mais e o mês em que cada uma acaba. null: nenhuma anotada. */
-export function planoDeSaida(ctx: ContextoCoord): PlanoSaida | null {
+export function planoDeSaida(ctx: ContextoCoord, /** "e se eu pagar 300 a mais?": o extra dela, no lugar do sugerido */ pedido?: number): PlanoSaida | null {
   const dividas = [...ctx.dividas].filter((d) => d.saldo > 0.004).sort((a, b) => b.juros - a.juros || b.saldo - a.saldo);
   if (!dividas.length) return null;
   // metade do que dá para separar no mês mais apertado dos próximos três; a parcela que ainda não está nas contas
   // sai daí primeiro
   const caps = [1, 2, 3].map((k) => capacidade(ctx, mesDo(ctx, k)));
   const foraDasContas = soma(dividas.map((d) => (d.nasContas === false ? (d.parcela ?? 0) : 0)));
-  const extra = piso50((Math.min(...caps) - foraDasContas) / 2);
+  const extra = pedido ?? piso50((Math.min(...caps) - foraDasContas) / 2);
   const com = simular(dividas, extra, true);
   const sem = simular(dividas, 0, false);
   const mes = (k: number | null) => (k == null ? null : addMonths(ctx.atual, k));
@@ -479,14 +509,32 @@ export function andamentoDasDividas(dividas: Divida[], pagas: DividaPaga[] = [])
   return parte > 0.004 ? { parte, quitadas: pagas.length } : null;
 }
 
-/** As duas ou três frases do plano: onde pôr o dinheiro, o que muda e o que vem depois. */
+/** O que cabe a mais por mês, sem apertar, no mês mais justo dos próximos três. */
+export const cabeAMais = (ctx: ContextoCoord): number => piso50(Math.min(...[1, 2, 3].map((k) => capacidade(ctx, mesDo(ctx, k)))) - soma(ctx.dividas.map((d) => (d.nasContas === false ? (d.parcela ?? 0) : 0))));
+/** O extra do plano ainda não cabe neste mês: ele começa no mês que vem. */
+const soNoMesQueVem = (ctx: ContextoCoord, extra: number) => Boolean(ctx.pagando && extra > 0.004 && ctx.pagando.extra < extra - 0.004);
+/** "Pagando assim, sobram uns R$ 57,00 por dia até o salário (dia 5). Só com a parcela, são R$ 173,00." */
+export function linhaDoDia(ctx: ContextoCoord, extra: number): string | null {
+  const q = ctx.pagando, parcelas = ctx.dividas.filter((d) => (d.parcela ?? 0) > 0.004 && d.saldo > 0.004).length;
+  if (!q || q.semDia || (extra <= 0.004 && !parcelas)) return null;
+  const daParcela = parcelas > 1 ? "as parcelas" : "a parcela", hoje = `sobram uns ${money(q.so)} por dia ${q.ate}`;
+  const so = parcelas ? `Só com ${daParcela}, são ${money(q.so)}.` : `Sem isso, são ${money(q.so)}.`;
+  if (q.livre <= 0.004) return `Este mês não dá para adiantar: ele está sem folga (livre ${money(q.livre)}).`;
+  if (extra <= 0.004) return q.so > 0.004 ? `Pagando ${daParcela}, ${hoje}.` : null;
+  if (q.extra <= 0.004) return `Este mês não dá para adiantar${q.so > 0.004 ? `: ${parcelas ? `só com ${daParcela}, ` : ""}${hoje}` : ""}.`;
+  const cabem = q.extra < extra - 0.004 ? `Este mês cabem ${money(q.extra)} a mais` : "";
+  if (q.depois) return `${cabem ? `${cabem}. Deixe para` : "Deixe o extra deste mês para"} ${q.depois}. Até lá, ${q.so > 0.004 ? `sobram uns ${money(q.so)} por dia` : "o que está na conta já tem destino"}.`;
+  return `${cabem ? `${cabem}: ` : "Pagando assim, "}sobram uns ${money(q.porDia)} por dia ${q.ate}. ${so}`;
+}
+
+/** As frases do plano: onde pôr o dinheiro, o que muda, quanto sobra por dia e o que vem depois. */
 export function frasesDoPlano(ctx: ContextoCoord, p: PlanoSaida): string[] {
   const d = p.ordem[0];
   const nome = `${no(d.nome)} ${minusc(d.nome)}`;
   const ele = feminino(d.nome) ? "ela" : "ele";
   const out: string[] = [];
   if (p.extra >= 50) {
-    out.push(`Ponha ${money(p.extra)}${d.parcela ? " a mais" : ""} por mês ${nome}${p.ordem.length > 1 ? ", que tem os juros mais altos" : ""}.`);
+    out.push(`${soNoMesQueVem(ctx, p.extra) ? `A partir de ${mesLongo(ctx.atual, addMonths(ctx.atual, 1))}, ponha` : "Ponha"} ${money(p.extra)}${d.parcela ? " a mais" : ""} por mês ${nome}${p.ordem.length > 1 ? ", que tem os juros mais altos" : ""}.`);
     const menos = p.semPlano.juros - p.juros;
     const jurosHoje = r2(d.saldo * d.juros);
     if (p.extra + (d.parcela ?? 0) <= jurosHoje) out.push(`Os juros ${feminino(d.nome) ? "dela" : "dele"} hoje são ${money(jurosHoje)} por mês, mais do que esse valor. Um dinheiro extra agora adianta muito a data.`);
@@ -497,8 +545,10 @@ export function frasesDoPlano(ctx: ContextoCoord, p: PlanoSaida): string[] {
     out.push("Hoje não sobra para adiantar: siga as parcelas em dia.");
     out.push(`Quando entrar um dinheiro extra, ele vai primeiro para ${feminino(d.nome) ? "a" : "o"} ${minusc(d.nome)} e adianta a data.`);
   }
+  const dia = linhaDoDia(ctx, p.extra);
+  if (dia) out.push(dia);
   if (p.ordem.length > 1) out.push(`Quando ${ele} acabar, o que você pagava ${feminino(d.nome) ? "nela" : "nele"} vai para a próxima da lista.`);
-  return out.slice(0, 3);
+  return out.slice(0, dia ? 4 : 3);
 }
 
 /** "como saio das dívidas?": a ordem, dos juros mais altos para os mais baixos, e quando cada uma acaba. */
@@ -549,6 +599,8 @@ export function ordemDasDividas(ctx: ContextoCoord, nota?: string): RespostaCoor
   if (primeira.juros <= rend) {
     veredito = "Seus juros estão baixos.";
     porque.push("Os juros ficam abaixo do que o dinheiro guardado rende: siga as parcelas em dia e mantenha a reserva.");
+    const dia = linhaDoDia(ctx, 0);
+    if (dia) porque.push(dia);
   } else if (plano.fim) {
     // o plano fecha: a data em que a última acaba é a resposta
     veredito = `Sem dívidas em ${mesLongo(ctx.atual, plano.fim)}.`;
@@ -581,10 +633,12 @@ export function ordemDasDividas(ctx: ContextoCoord, nota?: string): RespostaCoor
     } else {
       porque.push(`Hoje não sobra para pagar mais, e só de juros ${ele} cresce ${money(r2(primeira.saldo * primeira.juros))} por mês. Vale negociar uma parcela que caiba no seu mês.`);
     }
+    const dia = linhaDoDia(ctx, extra);
+    if (dia) porque.push(dia);
     if (dividas.length > 1) porque.push(`Quando ${ele} acabar, o que você pagava ${feminino(primeira.nome) ? "nela" : "nele"} vai para a próxima da lista.`);
   }
   return {
-    cartao: { tipo: "dividas", tag, tom: primeira.juros <= rend ? "bom" : plano.fim ? "acento" : "atencao", veredito, lista, porque: porque.slice(0, 3), aviso: "A ordem é dos juros mais altos para os mais baixos. Conta com os seus números; a decisão é sua." },
+    cartao: { tipo: "dividas", tag, tom: primeira.juros <= rend ? "bom" : plano.fim ? "acento" : "atencao", veredito, lista, porque: porque.slice(0, ctx.pagando && !ctx.pagando.semDia ? 4 : 3), aviso: "A ordem é dos juros mais altos para os mais baixos. Conta com os seus números; a decisão é sua." },
     botoes: comVerTudo([anotar, ...(botaoDe("reserva") ? [botaoDe("reserva")!] : [])]),
     legenda: nota ?? "Mudou alguma dívida? Me conte.",
   };

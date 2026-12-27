@@ -579,7 +579,8 @@ export async function moverGanhoAction(f: FormData) {
 export async function receiveIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  await act("app", "Ganho recebido", (d) => ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null }));
+  // (negativo: a Agenda mostrou um mês que ainda não abriu)
+  await act("app", "Ganho recebido", (d) => (id < 0 ? ops.receberAdiante(d, str(f, "mes"), str(f, "nome"), todayISO()) : ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null })));
   done();
 }
 

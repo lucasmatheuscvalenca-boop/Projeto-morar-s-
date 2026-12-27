@@ -1,6 +1,6 @@
 // WhatsApp Cloud API (Meta).
 import crypto from "node:crypto";
-import { PERGUNTA_CANCELA, PERGUNTA_SE_APAGA } from "./cancelarApp";
+import { PERGUNTA_CANCELA, PERGUNTA_DE_HOJE, PERGUNTA_SE_APAGA } from "./cancelarApp";
 import type { WaEffective } from "./config";
 import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
@@ -221,7 +221,7 @@ export const LIMITE_AVISOS_MES = 900;
  */
 async function contarEnvio(to: string, corpo: Record<string, unknown>): Promise<void> {
   const mes = monthKeyOf(todayISO());
-  const texto = JSON.stringify(corpo), perguntou = PERGUNTA_CANCELA.test(texto) || texto.includes(PERGUNTA_SE_APAGA);
+  const texto = JSON.stringify(corpo), perguntou = PERGUNTA_CANCELA.test(texto) || PERGUNTA_DE_HOJE.test(texto) || texto.includes(PERGUNTA_SE_APAGA);
   const n = await mutateDe(ADMIN, (d) => {
     d.zapMes = d.zapMes?.mes === mes ? { mes, n: d.zapMes.n + 1 } : { mes, n: 1 };
     // na mesma gravação: o app falou com ela, e o "sim" que vier agora é desta mensagem (suporte.ts)

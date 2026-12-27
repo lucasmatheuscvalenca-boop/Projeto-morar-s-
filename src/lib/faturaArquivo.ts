@@ -6,7 +6,7 @@
 // entra de novo. Antes, o arquivo da fatura passava pelo leitor do extrato da conta, e cada compra do cartão virava
 // gasto da conta (contando em dobro com a fatura).
 import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
-import { cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, contaNoMes, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
+import { aindaVem, cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, contaNoMes, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
 import { money, r2 } from "./money";
 import { ops, type NewBill } from "./repo";
 import { mutate, trimTail, type Doc, type UndoOp } from "./store";
@@ -380,7 +380,8 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
     }
     const par = pares.get(c);
     if (par) {
-      if (par.vizinha) undo.push(...ops.updateBill(d, par.b.id, { faturaDoBanco: mes }));
+      // (o que ela ia comprar e veio no arquivo foi comprado)
+      if (par.vizinha || aindaVem(par.b)) undo.push(...ops.updateBill(d, par.b.id, { ...(par.vizinha ? { faturaDoBanco: mes } : {}), ...(aindaVem(par.b) ? { pago: true } : {}) }));
       jaEstavam.push(c);
       continue;
     }
@@ -403,9 +404,9 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
     }));
     lancadas.push(c);
   }
-  const soNoApp = anotadas.filter((a) => !a.usada && !a.vizinha).map((a) => ({ conta: a.b.conta, valor: a.b.valor, data: a.data }));
+  const soNoApp = anotadas.filter((a) => !a.usada && !a.vizinha && !aindaVem(a.b)).map((a) => ({ conta: a.b.conta, valor: a.b.valor, data: a.data }));
   ops.ensureMonth(d, mes);
-  const somaDaFatura = () => r2((faturasDoCartao(d.bills.filter(doCartao), cart).get(mes) ?? []).reduce((s, i) => s + i.valor, 0));
+  const somaDaFatura = () => r2((faturasDoCartao(d.bills.filter((b) => doCartao(b) && !aindaVem(b)), cart).get(mes) ?? []).reduce((s, i) => s + i.valor, 0));
   // o que o total impresso tem e as linhas não (uma página que faltou, o que ficou da fatura anterior): uma linha só
   const somaLida = r2(lida.compras.reduce((s, c) => s + c.valor, 0));
   const outras = conhecida?.total ? r2(conhecida.total + conhecida.adiantado - somaLida) : 0;

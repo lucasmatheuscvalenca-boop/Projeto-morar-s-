@@ -1,4 +1,4 @@
-import { contaNovaNoFixo, voltarSeparacao } from "./separar";
+import { contaNovaNoFixo, destinoDoGanho, voltarSeparacao } from "./separar";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
@@ -9,6 +9,7 @@ import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
 import { corrigirVr, temVrErrado } from "./vr";
 import { avisosDeFabrica } from "./meuJeito";
+import { contaDesmarcada, contaPaga } from "./parcelaPaga";
 import { fold } from "./text";
 
 export type { UndoOp } from "./store";
@@ -116,6 +117,8 @@ export interface NewBill {
   repasse?: boolean;
   /** gasto previsto / conta avulsa: já separado do livre */
   previsto?: boolean;
+  /** o previsto vai ser no cartão (finance.ts: Bill.vaiNoCartao) */
+  vaiNoCartao?: boolean;
   /** o valor que a pessoa disse da fatura deste mês (AAAA-MM) */
   ajusteFatura?: string;
   /** veio do arquivo da fatura do banco: a fatura (AAAA-MM) em que o banco pôs a compra */
@@ -142,7 +145,9 @@ export const ops = {
       if (modelo) {
         // só o que se repete: o ganho que veio de outro mês ("Cai em janeiro") não se copia
         for (const i of d.incomes.filter((x) => x.month === modelo && fixoDeTodoMes(x))) {
-          d.incomes.push({ ...i, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null });
+          // o que ficou separado foi o daquele mês; o deste nasce com o mesmo dono, se ela ainda diz que é para lá
+          const { dono, ...resto } = i, segue = dono?.separa && !dono.so && destinoDoGanho(d.separa, i.descricao) === dono.para;
+          d.incomes.push({ ...resto, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null, ...(segue ? { dono: { para: dono.para, separa: true as const } } : {}) });
         }
       }
     }
@@ -171,6 +176,7 @@ export const ops = {
       ...(b.cartaoId ? { cartaoId: b.cartaoId } : {}),
       ...(b.repasse ? { repasse: true } : {}),
       ...(b.previsto ? { previsto: true } : {}),
+      ...(b.vaiNoCartao && b.noCartao ? { vaiNoCartao: true } : {}),
       ...(b.ajusteFatura ? { ajusteFatura: b.ajusteFatura } : {}),
       ...(b.noCartao && b.faturaDoBanco ? { faturaDoBanco: b.faturaDoBanco } : {}),
       ...(b.noCartao && b.parcelaDe && b.parcelaDe > 1 ? { parcelaDe: b.parcelaDe } : {}),
@@ -302,6 +308,9 @@ export const ops = {
     const row = { recurringId, month, pago, paidAt: pago ? new Date().toISOString() : null };
     if (i >= 0) d.recurringPaid[i] = row;
     else d.recurringPaid.push(row);
+    // a parcela de uma dívida: pagar a conta é pagar a dívida, e desmarcar devolve
+    if (pago && !prev) contaPaga(d, recurringId, month);
+    else if (!pago && prev) contaDesmarcada(d, recurringId, month);
     return [{ op: "setRecurringPaid", recurringId, month, pago: prev }];
   },
 
@@ -414,6 +423,15 @@ export const ops = {
       } else undo.push(...ops.updateIncome(d, x.id, { acabou: true }));
     }
     return { undo, tirou };
+  },
+
+  /** O ganho marcado como recebido na Agenda de um mês que ainda não abriu: abre o mês, e o ganho é o daquele nome. */
+  receberAdiante(d: Doc, mes: string, nome: string, hoje: string): UndoOp[] {
+    const agora = monthKeyOf(hoje);
+    if (!isMonthKey(mes) || mes <= agora || mes > addMonths(agora, 11)) return [];
+    ops.ensureMonth(d, mes);
+    const i = d.incomes.find((x) => x.month === mes && !x.auto && x.descricao === nome && x.status !== "Recebido");
+    return i ? ops.updateIncome(d, i.id, { status: "Recebido", valorRecebido: null }) : [];
   },
 
   updateIncome(d: Doc, id: number, patch: Partial<Omit<Income, "id">>): UndoOp[] {

@@ -124,8 +124,8 @@ test("duas coisas na mesma frase: nenhuma some", async () => {
 test("esquecer o que não existe, apagar os gastos do dia e privacidade", async () => {
   const { r } = await conversa(["apaga o que vc sabe sobre a participação", "apaga os gastos de hoje", "gastei 30 no uber", "apaga os gastos de hoje", "vc mostra meus gasto pra alguem?"]);
   assert.match(r[0], /Não tenho nada guardado/);
-  assert.match(r[1], /Não tem gasto anotado hoje/);
-  assert.match(r[3], /Uber: R\$ 30,00[\s\S]*apaga uber 30/);
+  assert.equal(r[1], "Hoje não tem nada anotado.");
+  assert.equal(r[3], "Você anotou uma coisa hoje: uber. Apago?");
   assert.match(r[4], /Outra pessoa não vê/);
   assert.doesNotMatch(r[4], /Claude|Anthropic|administrador/i);
 });

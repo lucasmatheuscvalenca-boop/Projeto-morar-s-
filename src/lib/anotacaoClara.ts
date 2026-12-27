@@ -3,6 +3,7 @@
 // Antes "meu pai deposita 400 pra mim" e "tô devendo 1.800" viravam gasto. Função pura, testada em tests/anotacao-clara.test.ts.
 import { numerosDaPergunta } from "./parser";
 import type { Intent } from "./parser";
+import { totalEParcela } from "./parcelaETotal";
 import { parseValor } from "./money";
 import { categorizar } from "./categorias";
 import { fold } from "./text";
@@ -156,6 +157,8 @@ const NAO_E_SO_HISTORIA = /\b(?:gastei|paguei|comprei|recebi|ganhei|caiu|entrou|
 /** O que dá para anotar com certeza, lendo a frase de outros jeitos quando o primeiro mistura as coisas. Null: pergunte. */
 export function lerComCerteza(texto: string, itens: Intent[], ler: (t: string) => Intent[]): Intent[] | null {
   if (!itens.some((i) => ANOTA.has(i.kind))) return itens;
+  // "1.500 em 5x de 300": a parcela não é outro valor
+  texto = totalEParcela(numerosDaPergunta(texto)).compras.length ? totalEParcela(numerosDaPergunta(texto)).texto : texto;
   const f = fold(texto).replace(/\s+/g, " ").trim();
   // "ganho 1.500 de salário dia 5 e 400 de vale dia 20": quem abre dizendo que recebe está contando o que entra
   if (/^(?:eu )?(?:recebo|ganho|minha renda)\b/.test(f) && !/\b(?:pago|gasto|devo|conta|contas)\b/.test(f) && itens.length > 1 && itens.every((i) => i.kind === "ganhoFixo" || (i.kind === "contaFixa" && !i.parcelas)))
