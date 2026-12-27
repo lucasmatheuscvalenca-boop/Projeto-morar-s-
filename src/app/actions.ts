@@ -19,7 +19,7 @@ import { COOKIE, makeSession } from "@/lib/auth";
 import { runText } from "@/lib/commands";
 import { MODELOS, newVerifyToken, waConfig } from "@/lib/config";
 import type { Repeticao } from "@/lib/repeticao";
-import { addMonths, isMonthKey, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
+import { addMonths, isMonthKey, mesNoAlcance, monthKeyOf, monthName, parseISO, todayISO } from "@/lib/dates";
 import { cortar, fold } from "@/lib/text";
 import { guardarDivida, tirarDivida } from "@/lib/coordenadorConversa";
 import { escolheGuardar, FORMAS, STATUS_GANHO, TIPOS_GANHO, type Forma, type StatusGanho, type TipoGanho } from "@/lib/finance";
@@ -27,7 +27,7 @@ import { categoriaValida } from "@/lib/categorias";
 import { avisarLimitesDaTela } from "@/lib/limites";
 import { CHAVE_GERAL_ADMIN, chaveDoIp, checarBloqueio, contarTentativa, esperaDoErro, JANELA_GERAL, JANELA_LOGIN, limparFalhas, MAX_ERROS, MAX_ERROS_CONTA, MAX_GERAL, MSG_BLOQUEADO, opcoesDaSessao, sessaoValida, voltaSegura } from "@/lib/login";
 import { MSG_SENHA_FRACA, senhaFraca } from "@/lib/senhaFraca";
-import { money, parseSaldoCampo, parseValorCampo } from "@/lib/money";
+import { money, parseSaldoCampo, parseValorCampo, passaDoLimite } from "@/lib/money";
 import {
   act, addHoliday, deleteHoliday, deleteRecurring, ensureMonth, importBackup, loadSettings, mesDoComeco, ops, saveRecurring,
   saveSettings, undoLast,
@@ -351,6 +351,8 @@ export async function addBillAction(f: FormData) {
   if (!valor || !conta) return;
   const data = str(f, "data");
   const month = isMonthKey(str(f, "month")) ? str(f, "month") : /^\d{4}-\d{2}-\d{2}$/.test(data) ? monthKeyOf(data) : monthKeyOf(todayISO());
+  // o ano digitado errado ("0026", "9999"): o campo avisa, e nenhum mês é aberto (repo.ts)
+  if (![month, ...(data ? [data.slice(0, 7)] : [])].every((m) => mesNoAlcance(m))) return;
   const dia = /^\d{4}-\d{2}-\d{2}$/.test(data) ? parseISO(data).d : int(f, "dia");
   await act("app", `Lançado: ${conta}`, (d) => comARegra(d,
     ops.addBill(d, { month, conta, valor, dia, tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", origem: "app", categoria: cat(f, d.categoriasProprias), parcelas: int(f, "parcelas"),
@@ -498,6 +500,7 @@ function incomeFields(f: FormData) {
 }
 
 export async function saveIncomeAction(f: FormData) {
+  if (passaDoLimite(f, "ganhoManual", "valorSistema", "valorRecebido")) return;
   const id = int(f, "id");
   const month = str(f, "month");
   const fields = incomeFields(f);
@@ -541,6 +544,7 @@ export async function voltarAContarAction(f: FormData) {
 
 /** Meta do casal: cada um muda só os próprios números; o alvo e o prazo, qualquer um dos dois. */
 export async function salvarCasalAction(f: FormData) {
+  if (passaDoLimite(f, "inicial", "ritmo")) return;
   const eu = await usuarioAtual();
   if (eu === BLOQUEADO) return;
   await mutateDe(ADMIN, (d) => {
@@ -605,7 +609,7 @@ export async function deleteIncomeAction(f: FormData) {
 
 export async function saveGuardadoAction(f: FormData) {
   const month = str(f, "month");
-  if (!isMonthKey(month)) return;
+  if (!isMonthKey(month) || passaDoLimite(f, "guardado")) return;
   const v = parseValorCampo(f.get("guardado"));
   await act("app", "Guardado atualizado", (d) => ops.setGuardado(d, month, v));
   done();
@@ -849,6 +853,7 @@ export async function disconnectWhatsappAction() {
 // ───────── plano: metas ─────────
 
 export async function saveMetaAction(f: FormData) {
+  if (passaDoLimite(f, "alvo", "atual")) return;
   const nome = str(f, "nome");
   const alvo = parseValorCampo(f.get("alvo"));
   // "em quantos meses" (planos) ou "até quando" (mês)
@@ -876,6 +881,7 @@ export async function deleteMetaAction(f: FormData) {
 // ───────── sair do vermelho: as dívidas da aba Plano ─────────
 
 export async function salvarDividaAction(f: FormData) {
+  if (passaDoLimite(f, "juros", "parcela")) return;
   const id = str(f, "id");
   const nome = str(f, "nome").replace(/\s+/g, " ").slice(0, 40).trim();
   const saldo = parseValorCampo(f.get("saldo"));
@@ -944,6 +950,7 @@ export async function mesAntigoTipoAction(f: FormData) {
 // ───────── categorias: limite por mês ─────────
 
 export async function saveLimiteAction(f: FormData) {
+  if (passaDoLimite(f, "limite")) return;
   const v = parseValorCampo(f.get("limite"));
   let ok = false;
   await mutate((d) => {

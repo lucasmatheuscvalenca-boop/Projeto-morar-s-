@@ -3,7 +3,7 @@
 // "guardei 1000", "fechei contrato de 15 mil com Dr. Fulano", "resumo", "desfazer".
 
 import { lerPerguntaLivre, type PlanoPergunta } from "./perguntaLer";
-import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO, weekday } from "./dates";
+import { acharDiaImpossivel, addDays, addMonths, daysInMonth, diaExiste, diaImpossivel, isoDate, monthDiff, monthKeyOf, parseISO, weekday } from "./dates";
 import { parseValor } from "./money";
 import { nomeBanco, saldoPorBanco } from "./bancos";
 import type { Forma } from "./finance";
@@ -287,6 +287,13 @@ function resolveDate(folded: string, today: string): string {
       return iso;
     }
   }
+  // "31/02", "31/12/9999": vai do jeito que ela disse, e quem anota pergunta o dia (absurdo.ts)
+  const errado = acharDiaImpossivel(folded, today);
+  if (errado) {
+    // (com outro dia na frase, vale ele; "dia 14" dito no dia 14 é o mesmo amanhã, e o que só caiu em hoje não é)
+    const bom = resolveDate(errado.sem, today), amanha = addDays(today, 1);
+    return /\bhoje\b/.test(folded) ? today : bom !== today || resolveDate(errado.sem, amanha) !== amanha ? bom : errado.dia;
+  }
   const dd = folded.match(/\bdia (\d{1,2})\b/);
   if (dd) {
     const d = Number(dd[1]);
@@ -303,13 +310,13 @@ function resolveDate(folded: string, today: string): string {
 /** O dia sem o ano, escrito pouco antes dele: "13/12" em 12/12 é amanhã, e não o do ano passado. Até uns 65 dias à frente é o que vem. */
 function diaSemAno(f: string, today: string): string {
   const dia = resolveDate(f, today);
-  if (dia >= addDays(today, -300) || !/\b\d{1,2}\/\d{1,2}\b(?!\/)/.test(f)) return dia;
+  if (dia >= addDays(today, -300) || !diaExiste(dia) || !/\b\d{1,2}\/\d{1,2}\b(?!\/)/.test(f)) return dia;
   const { y, m, d } = parseISO(dia);
   return isoDate(y + 1, m, Math.min(d, daysInMonth(y + 1, m)));
 }
 /** "uber 20 31/12" escrito em 22/12, "ipva 900 dia 20/01" dito em dezembro: o gasto que ainda não aconteceu fica previsto para o dia. */
 function seAindaVem(it: Intent, f: string, today: string): Intent {
-  if (it.kind !== "gasto") return it;
+  if (it.kind !== "gasto" || !diaExiste(it.data)) return it;
   const data = it.data < today ? diaSemAno(f, today) : it.data;
   if (it.data < addDays(today, -300) && data > today) return { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao, data };
   return it.data > today && !it.noCartao && !it.parcelas ? { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao === "Gasto" ? "Gasto previsto" : it.descricao, data: it.data } : it;
@@ -700,7 +707,7 @@ function parseCadastro(kind: "contaFixa" | "ganhoFixo", original: string, f: str
       const q = !unico && (dia == null || /\d\/\d/.test(f)) ? lerQuando(f, today) : null;
       if (q?.data) {
         const nome = capitalize(clean(original, f, [...TIRAR_CADASTRO, /\b(vou|vamos|receber|falta|faltam|ainda|pra|para|por|o|a|os|as|de|do|da|dos|das|no|na|em)\b/g], [...span, ...q.usados]));
-        return { kind: "ganhoFixo", descricao: nome || "Ganho a receber", valor: amt.valor, dia: parseISO(q.data).d, parcelas: 1, ...(monthKeyOf(q.data) > monthKeyOf(today) ? { aPartirDe: monthKeyOf(q.data) } : {}) };
+        return { kind: "ganhoFixo", descricao: nome || "Ganho a receber", valor: amt.valor, dia: parseISO(q.data).d, parcelas: 1, ...(!diaExiste(q.data) ? { aPartirDe: q.data } : monthKeyOf(q.data) > monthKeyOf(today) ? { aPartirDe: monthKeyOf(q.data) } : {}) };
       }
       const nome = unico ?? capitalize(clean(original, f, [...TIRAR_CADASTRO, /\b(?:mes que vem|proximo mes|no|na|em)\b/g, EM_MES, /\b(vou|vamos|receber|falta|faltam|ainda|pra|para|por|o|a|os|as|de|do|da|dos|das)\b/g], span));
       const mes = mesQueVem(f, today, false);
@@ -920,7 +927,7 @@ const comODia = (de: string, f: string) => { const m = f.match(/\((dia \d{1,2})\
 /** O dia (AAAA-MM-DD) ou só o mês (AAAA-MM) que a pessoa disse de um dinheiro que já entrou ou já foi guardado. Vazio: hoje. */
 export function diaOuMesDito(f: string, today: string): { data?: string } {
   const dia = diaSemAno(f, today);
-  if (dia !== today) return dia < today ? { data: dia } : {};
+  if (dia !== today) return dia < today || !diaExiste(dia) ? { data: dia } : {};
   const mes = mesQueJaFoi(f, today, true);
   return mes && mes !== monthKeyOf(today) ? { data: mes } : {};
 }
@@ -1480,7 +1487,7 @@ function lerQuando(t: string, today: string, lembrete = false, mesSolto: string 
   else if ((m = marca(t.match(DIA_E_MES) ?? t.match(DIA_EM_MES) ?? t.match(MES_E_DIA)))) {
     const [d0, nome, ano] = /^\d/.test(m[1]) ? [m[1], m[2], m[3]] : [m[2], m[1], undefined];
     const dia = Number(d0), mes = MESES_NOME[nome];
-    if (dia >= 1 && dia <= 31) data = iso(ano ? (/^\d/.test(ano) ? Number(ano) : ay + 1) : mes < am ? ay + 1 : ay, mes, dia);
+    if (dia >= 1 && dia <= 31) data = diaImpossivel(m[0], today, true) ?? iso(ano ? (/^\d/.test(ano) ? Number(ano) : ay + 1) : mes < am ? ay + 1 : ay, mes, dia);
   } else if ((m = marca(t.match(/\b(?:no |em |pro |para o |pra o )?dia (\d{1,2})(?!\/)\b/)))) {
     const dia = Number(m[1]);
     if (dia >= 1 && dia <= 31) {
@@ -1498,7 +1505,8 @@ function lerQuando(t: string, today: string, lembrete = false, mesSolto: string 
     const dia = Number(m[1]), mes = Number(m[2]);
     if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12) {
       const ano = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : mes < am || (mes === am && dia < ad) ? ay + 1 : ay;
-      data = iso(ano, mes, dia);
+      // "dia 31/02" virava 28/02 calado: vai do jeito que ela disse, e quem anota pergunta o dia (absurdo.ts)
+      data = diaImpossivel(m[0], today, true) ?? iso(ano, mes, dia);
     }
   }
   // "quinta da semana que vem", "semana que vem na quinta": a da outra semana (a semana começa na segunda)
@@ -1523,6 +1531,9 @@ function lerQuando(t: string, today: string, lembrete = false, mesSolto: string 
     const sabado = (6 - new Date(Date.UTC(ay, am - 1, ad)).getUTCDay() + 7) % 7;
     data = somar(sabado + (/proximo|que vem/.test(m[0]) && sabado === 0 ? 7 : 0));
   }
+  // "apto 31/2 sexta": o dia bom que também está na frase é o que vale (`t` já está sem o que foi lido)
+  const bom = data && !diaExiste(data) ? lerQuando(t, today, lembrete, mesSolto) : null;
+  if (bom?.data) return bom;
   let hora: string | null = null;
   const hh = (h: number, mi: number) => (h >= 0 && h <= 23 && mi >= 0 && mi < 60 ? `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}` : null);
   // "à meia-noite": 0h do fim do dia dito ("hoje à meia-noite" e "dia 31 à meia-noite" são a virada para o dia seguinte)
@@ -1676,10 +1687,11 @@ function lerVaiMePagar(f: string, raw: string, today: string): Intent | null {
   if (devolve) return { kind: "devolucao", pessoa: pessoa ? descricao : "", valor, vai: q.data ?? "" };
   if (FIXA_FORTE.test(t)) return { kind: "ganhoFixo", descricao, valor, dia: diaDoMes(t) };
   const p = infoParcelas(t, today);
-  const mes = q.data ? monthKeyOf(q.data) : mesQueVem(t, today, false);
+  // (o dia que não existe vai inteiro, para o app perguntar)
+  const mes = q.data ? (diaExiste(q.data) ? monthKeyOf(q.data) : q.data) : mesQueVem(t, today, false);
   return {
     kind: "ganhoFixo", descricao, valor: p?.total ? Math.round((valor / p.parcelas) * 100) / 100 : valor, dia: q.data ? parseISO(q.data).d : null, parcelas: p?.parcelas ?? 1,
-    ...(mes && mes > monthKeyOf(today) ? { aPartirDe: mes } : {}),
+    ...(mes && (mes.length > 7 || mes > monthKeyOf(today)) ? { aPartirDe: mes } : {}),
   };
 }
 
@@ -2064,7 +2076,8 @@ function lerCompromisso(f: string, raw: string, today: string): Intent | null {
     // "a cada 15 dias" sem dizer quando começa: a primeira é daqui a 15 dias. No resto, hoje conta se ainda não passou da hora
     const { min } = agoraAqui();
     const [h, mi] = (hora ?? "08:00").split(":").map(Number);
-    const desde = q.data ?? (regra.a === "dia" && regra.n > 1 ? addDays(today, regra.n) : today);
+    // "aniversário dia 12/08/2010, todo ano": o que se repete conta do próximo (perguntava "esse dia já passou, para quando é?" sem fim)
+    const desde = (q.data && (q.data >= today || !diaExiste(q.data)) ? q.data : null) ?? (regra.a === "dia" && regra.n > 1 ? addDays(today, regra.n) : today);
     const data = primeiroDia(regra, desde === today && h * 60 + mi <= min ? addDays(today, 1) : desde);
     return { kind: "compromisso", tipo, titulo: titulo.slice(0, 80), data, hora, repete: regra, ...(hora ? comAntes : {}) };
   }

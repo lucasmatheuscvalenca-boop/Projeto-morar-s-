@@ -5,6 +5,7 @@
 //  4. a compra que ela ia fazer no cartão, no dia seguinte ao combinado: foi comprada?
 // Uma por dia, no máximo, de dia, e nunca por cima de uma conversa. A pessoa pode calar ("para de me perguntar").
 // Função pura (sem servidor), testada em tests/iniciativa.test.ts. Quem manda é rodarIniciativa.ts.
+import { respostaDoQueFaltou, type Refaz } from "./absurdo";
 import { comecoAtivo } from "./comeco";
 import { addDays, addMonths, diaLocal, monthKeyOf, nationalHolidays, weekday } from "./dates";
 import { nomeCurto } from "./beneficio";
@@ -179,6 +180,8 @@ export interface Esperando {
   quanto?: number;
   /** "Foi dia 25 ou hoje?": o pedido dela, que só falta o dia (a fatura muda) */
   qualDia?: Intent;
+  /** "Não entendi o dia. Foi quando?", "Não entendi o valor. Quanto foi?": os pedidos dela, que só esperam isso (absurdo.ts) */
+  refaz?: Refaz;
   /** "Era o tênis que você ia comprar sexta?": o gasto anotado agora e o previsto */
   era?: { novo: number; previsto: number };
   /** "essa parcela já está nas suas contas do mês?": a dívida de que se fala (dividaNoMes.ts) */
@@ -264,7 +267,7 @@ const VALE_POR = { entrada: 20 * 3600_000, gasto: 2 * 3600_000 };
 /** A pergunta ainda está no ar: faz pouco tempo, e nada foi dito depois dela. */
 function valeAinda(e: Esperando, conversa: { at: string }[], agora: Date): boolean {
   const em = Date.parse(e.em);
-  return agora.getTime() - em <= (e.entrada || e.sim || e.um || e.comprou || e.qualDia || e.caiu ? VALE_POR.entrada : VALE_POR.gasto) && !conversa.some((m) => Date.parse(m.at) > em + 15_000);
+  return agora.getTime() - em <= (e.entrada || e.sim || e.um || e.comprou || e.qualDia || e.refaz || e.caiu ? VALE_POR.entrada : VALE_POR.gasto) && !conversa.some((m) => Date.parse(m.at) > em + 15_000);
 }
 
 /** O pedido que o "sim" confirma, lido como se a pessoa tivesse escrito. */
@@ -481,6 +484,11 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
     return { intents: mais, ...(mesmo(mais) ? {} : { continua: true as const }) };
   }
   if (e.compra || e.frase || e.divida) return null;
+  if (e.refaz) {
+    if (/^(?:nao|n|nao sei|nao lembro|nada|deixa(?: pra la| para la| assim| quieto)?|esquece(?: isso)?|cancela)(?:,? nao anota)?$/.test(f)) return { reply: "Tudo bem, não anotei." };
+    const intents = respostaDoQueFaltou(texto, e.refaz, hoje);
+    return intents && { intents };
+  }
   if (e.nao && /^(?:nao|n)(?: e(?: [oa] mesm[oa](?: conta)?)?)?$|^(?:nao,? )?(?:(?:e|foi) )?outr[oa](?: (?:conta|gasto|coisa))?$/.test(f)) return { intents: feito(e.nao, hoje, d) };
   if (e.comprou || e.era || e.qualDia) {
     const so = respostaDaCompra(texto, e, d, hoje);

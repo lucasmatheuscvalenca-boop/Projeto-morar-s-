@@ -5,7 +5,7 @@
 import { BANCOS_CARTAO, REDES, bancoPorChave, nomeParaCartao } from "./cartoesVisual";
 import { monthKeyOf } from "./dates";
 import { cartaoDaCompra, chaveFaturaPaga, faturasDoCartao, listaCartoes, type CartaoConfig } from "./finance";
-import { parseValorCampo } from "./money";
+import { parseValor, parseValorCampo, valorCabe } from "./money";
 import { nextId, type Doc } from "./store";
 
 export interface CamposCartao {
@@ -35,6 +35,7 @@ export function camposDoCartao(campo: (k: string) => string | null): CamposCarta
   const vencimento = parseInt(txt("vencimento"), 10);
   const dia = (n: number) => Number.isInteger(n) && n >= 1 && n <= 31;
   if (!desligar && !(dia(fechamento) && dia(vencimento))) return { erro: "Coloque os dias de fechar e de vencer, de 1 a 31." };
+  if (!valorCabe(parseValor(txt("limite")) ?? 0)) return { erro: "Confira o limite do cartão: o número ficou grande demais." };
   const limite = parseValorCampo(campo("limite"));
   const chave = txt("banco");
   const banco = BANCOS_CARTAO.some((b) => b.chave === chave) ? chave : undefined;

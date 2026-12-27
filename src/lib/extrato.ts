@@ -3,7 +3,7 @@
 // Os gastos do dia a dia de meses passados não viram lançamento.
 import { ganhoDeUmaVez, nomeBeneficio, TREZE } from "./beneficio";
 import { monthDiff, monthKeyOf, monthName, monthShort, parseISO } from "./dates";
-import { parseValor, r2 } from "./money";
+import { parseValor, r2, valorCabe } from "./money";
 import type { Intent } from "./parser";
 import type { ExtratoLido } from "./store";
 import { capitalize, fold } from "./text";
@@ -186,12 +186,13 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
     const d = linha.match(DATA);
     if (!d) continue;
     let data: string;
-    if (d[4]) data = `${d[4]}-${d[5]}-${d[6]}`;
+    if (d[4]) data = `${d[4].replace(/^00/, "20")}-${d[5]}-${d[6]}`;
     else {
       const dia = Number(d[1]);
       const mes = Number(d[2]);
       if (dia < 1 || dia > 31 || mes < 1 || mes > 12) continue;
-      let ano = d[3] ? Number(d[3].length === 2 ? `20${d[3]}` : d[3]) : anoHoje;
+      let ano = d[3] ? Number(d[3]) : anoHoje;
+      if (ano < 100) ano += 2000;
       if (!d[3] && mes > mesHoje) ano -= 1;
       data = `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
     }
@@ -233,7 +234,7 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
     g.ocorrencias.push({ data, valor });
     grupos.set(k, g);
     const legivel = /[a-zà-ú]/.test(desc) ? desc : desc.toLowerCase();
-    if (!["fatura_cartao", "investimento", "transferencia_propria"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(legivel.slice(0, 60)), valor, entrada });
+    if (valorCabe(valor) && !["fatura_cartao", "investimento", "transferencia_propria"].includes(natureza)) lancamentos.push({ data, descricao: capitalize(legivel.slice(0, 60)), valor, entrada });
   }
   return { grupos: [...grupos.values()], lancamentos, saldo };
 }

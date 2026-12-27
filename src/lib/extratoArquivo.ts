@@ -20,6 +20,8 @@ export interface LinhaDoArquivo {
 }
 export interface ExtratoDeArquivo {
   linhas: LinhaDoArquivo[];
+  /** os valores das linhas que não entraram: a data não existe ou ainda não chegou */
+  fora?: number[];
   banco: string | null;
   inicial: { valor: number; data: string } | null;
   final: { valor: number; data: string; fraco?: true } | null;
@@ -57,12 +59,13 @@ export function dataDaColuna(s: string, hoje: string): string | null {
   const t = s.trim();
   let m = t.match(/^(\d{4})[-/](\d{2})[-/](\d{2})(?!\d)/);
   let a: number, me: number, d: number;
-  if (m) [a, me, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (m) [a, me, d] = [Number(m[1].replace(/^00/, "20")), Number(m[2]), Number(m[3])];
   else {
     m = t.match(/^(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{4}|\d{2}))?(?!\d)/);
     if (!m) return null;
     d = Number(m[1]); me = Number(m[2]);
-    a = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : Number(hoje.slice(0, 4));
+    a = m[3] ? Number(m[3]) : Number(hoje.slice(0, 4));
+    if (a < 100) a += 2000;
     if (!m[3] && `${a}-${String(me).padStart(2, "0")}-${String(d).padStart(2, "0")}` > hoje) a -= 1;
   }
   const dt = new Date(Date.UTC(a, me - 1, d));
@@ -153,7 +156,7 @@ function lerLinhas(ls: string[][], c: Colunas, hoje: string): Omit<ExtratoDeArqu
   const linhas: (LinhaDoArquivo & { saldo: number | null })[] = [];
   let inicial: ExtratoDeArquivo["inicial"] = null;
   /** linhas que só dizem o saldo do dia */
-  const doDia = new Map<string, number>();
+  const doDia = new Map<string, number>(), fora: number[] = [];
   for (const l of ls) {
     const data = dataDaColuna(l[c.data] ?? "", hoje);
     const desc = [...new Set(c.desc.map((i) => (l[i] ?? "").replace(/\s+/g, " ").trim()).filter(Boolean))].join(" - ");
@@ -178,10 +181,11 @@ function lerLinhas(ls: string[][], c: Colunas, hoje: string): Omit<ExtratoDeArqu
       else if (data) doDia.set(data, x);
       continue;
     }
-    if (!data || data > addDays(hoje, 1) || !v || !desc) continue;
+    if (!v || !desc) continue;
+    if (!data || data > addDays(hoje, 1)) { if (/\d[-/.]\d/.test(l[c.data] ?? "")) fora.push(Math.abs(v)); continue; }
     linhas.push({ data, descricao: desc.slice(0, 200), valor: Math.abs(v), entrada: v > 0, saldo });
   }
-  if (!linhas.length) return { linhas: [], inicial, final: null, meio: [] };
+  if (!linhas.length) return { linhas: [], fora, inicial, final: null, meio: [] };
   // o saldo depois de cada lançamento: o arquivo pode vir do mais novo para o mais velho. Vale a ordem em que a conta fecha.
   const cent = (x: number) => Math.round(x * 100);
   const doArquivo = (() => {
@@ -208,7 +212,7 @@ function lerLinhas(ls: string[][], c: Colunas, hoje: string): Omit<ExtratoDeArqu
   })();
   linhas.sort((a, b) => a.data.localeCompare(b.data));
   const limpas = linhas.map(({ saldo: _s, ...l }) => l);
-  if (!doArquivo || doArquivo.fecha < 0.8) return { linhas: limpas, inicial, final: null, meio: [] };
+  if (!doArquivo || doArquivo.fecha < 0.8) return { linhas: limpas, fora, inicial, final: null, meio: [] };
   const { eod } = doArquivo;
   const dias = [...eod.keys()].sort();
   const primeiro = limpas[0].data;
@@ -222,7 +226,7 @@ function lerLinhas(ls: string[][], c: Colunas, hoje: string): Omit<ExtratoDeArqu
     const ult = limpas.filter((l) => l.data.startsWith(m)).pop();
     if (d !== ultimo && (!ult || d >= ult.data)) meio.push({ d, v: eod.get(d)! });
   }
-  return { linhas: limpas, inicial, final: ultimo >= ultimaLinha ? { valor: eod.get(ultimo)!, data: ultimo } : null, meio };
+  return { linhas: limpas, fora, inicial, final: ultimo >= ultimaLinha ? { valor: eod.get(ultimo)!, data: ultimo } : null, meio };
 }
 
 // ───────── OFX ─────────

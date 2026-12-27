@@ -5,7 +5,7 @@
 // sai: agora a fatura é a soma das compras do banco. O que já estava anotado (mesmo valor, até 3 dias de diferença) não
 // entra de novo. Antes, o arquivo da fatura passava pelo leitor do extrato da conta, e cada compra do cartão virava
 // gasto da conta (contando em dobro com a fatura).
-import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO, todayISO } from "./dates";
+import { addDays, addMonths, dataDoBanco, daysInMonth, isoDate, mesNoAlcance, monthDiff, monthKeyOf, monthName, parseISO, todayISO } from "./dates";
 import { avisoDaRegra, regraDaFatura } from "./donoConversa";
 import { aindaVem, cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, contaNoMes, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
 import { money, r2 } from "./money";
@@ -80,10 +80,9 @@ export function valorDaFatura(s: string): number | null {
 
 function dataDaLinha(s: string): string | null {
   const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (br) return isoDate(Number(br[3]), Number(br[2]), Number(br[1]));
-  return null;
+  if (iso) return iso[0];
+  const br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d)/);
+  return br && `${br[3].padStart(4, "0")}-${br[2].padStart(2, "0")}-${br[1].padStart(2, "0")}`;
 }
 
 const PAGAMENTO = /\b(pagamento (recebido|efetuado|da fatura|de fatura)|pagto fatura|pagamento)\b/;
@@ -124,11 +123,10 @@ export function nomeDaCompra(s: string): string {
   return (t || s).slice(0, 60);
 }
 
-/** As linhas do CSV da fatura. Nulo quando não é fatura. */
-export function linhasDaFaturaCsv(csv: string): LinhaFatura[] | null {
+/** As linhas do CSV da fatura, com a data do jeito que veio. Nulo quando não é fatura. */
+function linhasCruas(csv: string): LinhaFatura[] | null {
   const cab = cabecalho(csv);
-  if (!cab) return null;
-  return csv.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1).filter((l) => l.trim()).flatMap((l): LinhaFatura[] => {
+  return cab && csv.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1).filter((l) => l.trim()).flatMap((l): LinhaFatura[] => {
     const cs = colunas(l, cab.sep);
     const data = dataDaLinha(cs[cab.data] ?? "");
     const valor = valorDaFatura(cs[cab.valor] ?? "");
@@ -136,6 +134,37 @@ export function linhasDaFaturaCsv(csv: string): LinhaFatura[] | null {
     if (!data || valor == null || Math.abs(valor) < 0.005 || !descricao) return [];
     return [{ tipo: valor > 0 ? "compra" : PAGAMENTO.test(fold(descricao)) ? "pagamento" : "credito", data, descricao, valor: Math.abs(valor) }];
   });
+}
+
+type ComData = { tipo: string; data?: string; descricao: string; parcelas?: number };
+/**
+ * Quais datas servem nesta fatura (null: é absurda, porque não existe ou chega tarde demais). Com alguma compra até daqui a 31 dias,
+ * serve até um mês depois dela (ou de hoje). Sem nenhuma, é a fatura de um dos próximos meses, e serve até daqui a 12 meses. A parcela
+ * não conta para isso: vem com o dia da compra, de meses atrás.
+ */
+export function datasDaFatura(linhas: ComData[], hoje: string): (x?: string) => string | null {
+  const existe = (x?: string) => (x ? dataDoBanco(x, hoje) : null);
+  const compras = linhas.filter((l) => l.tipo !== "pagamento" && !l.parcelas && !/\bparcela \d/i.test(l.descricao)).flatMap((l) => existe(l.data) ?? []);
+  const perto = compras.filter((x) => x <= addDays(hoje, 31)).sort().at(-1), ate = perto && addDays(perto > hoje ? perto : hoje, 31);
+  return (x) => { const t = existe(x); return t && (!ate || t <= ate) ? t : null; };
+}
+/** Nenhuma compra tem uma data que serve: elas entram na fatura de agora, e a pessoa fica sabendo. */
+export function datasErradas(linhas: ComData[], hoje: string): boolean {
+  const compras = linhas.filter((l) => l.tipo !== "pagamento" && l.data);
+  return compras.length > 0 && !compras.some((l) => dataDoBanco(l.data!, hoje));
+}
+export const AVISO_DATAS = "As datas desse arquivo vieram erradas. Confira se as compras são mesmo da fatura de agora.";
+export const csvComDatasErradas = (csv: string): boolean => datasErradas(linhasCruas(csv) ?? [], todayISO());
+
+/** As linhas do CSV da fatura. Só a data absurda é mexida (também a de mais de 5 anos antes da última compra). Nulo quando não é fatura. */
+export function linhasDaFaturaCsv(csv: string): LinhaFatura[] | null {
+  const hoje = todayISO(), linhas = linhasCruas(csv);
+  if (!linhas) return null;
+  const serve = datasDaFatura(linhas, hoje), datas = linhas.flatMap((l) => (l.tipo !== "pagamento" && serve(l.data)) || []).sort(), ultima = datas.at(-1) ?? hoje;
+  const certa = (x: string) => { const t = serve(x); return t && t >= String(parseISO(ultima).y - 5) ? t : null; };
+  // a compra com a data absurda fica, no começo da fatura. O pagamento fica sem data: é da fatura anterior, e não adianta esta
+  const comeco = datas.find((x) => x >= addDays(ultima, -31)) ?? hoje;
+  return linhas.map((l) => ({ ...l, data: certa(l.data) ?? (l.tipo === "pagamento" ? "" : comeco) }));
 }
 
 /** Lê o CSV da fatura: compras (com os estornos abatidos) e pagamentos. Nulo quando não é fatura. */
@@ -540,14 +569,18 @@ export function respostaDaFatura(r: ResultadoFatura): string {
  */
 export async function importarFaturaArquivo(csv: string, opts: { source: "app" | "whatsapp"; rotulo: string }): Promise<string> {
   const lida = lerFaturaCsv(csv);
+  // (as compras vêm em ordem)
+  const ultimo = monthKeyOf(lida?.compras.at(-1)?.data ?? todayISO());
   return mutate((d) => {
     let reply: string;
     if (!lida || !lida.compras.length) reply = "Não achei compras nesse arquivo da fatura. Ele precisa ter as colunas de data, descrição e valor (o CSV que o app do banco manda).";
     else if (!listaCartoes(d.settings).length)
       reply = "Para montar a fatura compra a compra, preciso do seu cartão aqui. Mande, com as datas do app do banco: *meu cartão fecha dia 25 e vence dia 1*. Depois mande a fatura de novo.";
+    // a fatura toda de um ano em que o app não abre mês: a mesma resposta da fatura em PDF
+    else if (!mesNoAlcance(ultimo)) reply = `Li a fatura de *${nomeMes(ultimo)}* (${money(lida.compras.reduce((s, c) => s + c.valor, 0))}). Ela é de antes de você começar aqui, então não pus as compras no seu mês.`;
     else {
       const res = aplicarFatura(d, lida, opts.source);
-      reply = res ? respostaDaFatura(res.r) : "Não consegui ler as compras desse arquivo. Mande de novo, por favor.";
+      reply = res ? respostaDaFatura(res.r) + (csvComDatasErradas(csv) ? `\n\n${AVISO_DATAS}` : "") : "Não consegui ler as compras desse arquivo. Mande de novo, por favor.";
     }
     const agora = new Date().toISOString();
     d.conversa = trimTail([...d.conversa, { de: "voce", texto: opts.rotulo.slice(0, 2000), at: agora, via: opts.source }, { de: "banqueiro", texto: reply, at: agora, via: opts.source }], 120);

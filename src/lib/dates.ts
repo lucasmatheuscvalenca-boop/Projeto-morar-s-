@@ -43,8 +43,47 @@ export function isMonthKey(s: string): boolean {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
 }
 
+/** Até onde o app abre mês: 10 anos para trás e 10 para a frente. Fora disso, o ano foi digitado ou lido errado. */
+export function mesNoAlcance(key: string, hoje: string = todayISO(), anos = 10): boolean {
+  return isMonthKey(key) && Math.abs(monthDiff(monthKeyOf(hoje), key)) <= anos * 12;
+}
+/** O dia (AAAA-MM-DD) ou o mês (AAAA-MM) existe no calendário, de 1900 a 2100: "31/02" e "31/12/9999" não existem. */
+export function diaExiste(iso: string): boolean {
+  const [y, m, d = 1] = iso.split("-").map(Number);
+  return /^\d{4}-\d{2}(-\d{2})?$/.test(iso) && y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
+}
+
 export function daysInMonth(y: number, m: number): number {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/** O dia que vem depois destas palavras é de outra coisa, e não o do lançamento: "a luz que venceu dia 31/11", "parcela 30/02". */
+const DE_OUTRA_COISA = /\b(?:venc|nasc|anivers|contrat|combin|ate|desde|parcela|nota|boleto)\w*(?: (?:de|do|da|em|no|foi|era|e))*[ :]*$/;
+/**
+ * O dia escrito com o mês que não existe ("31/02", "30 de fevereiro", "31/12/9999"), do jeito que veio (AAAA-MM-DD). Null: a frase
+ * não tem nenhum. "dia 45" sozinho não conta: em "bom dia 45 mercado" é o valor. `f`: a frase sem acento, em minúsculas. `queVem`: o
+ * que ainda vem ou se repete, em que o 29/02 sem o ano sempre existe.
+ */
+export const diaImpossivel = (f: string, hoje: string, queVem = false): string | null => acharDiaImpossivel(f, hoje, queVem)?.dia ?? null;
+/** O mesmo, e a frase sem ele (no lugar, espaços): "apto 31/2 amanhã" tem um dia bom, que é o que vale. */
+export function acharDiaImpossivel(f: string, hoje: string, queVem = false): { dia: string; sem: string } | null {
+  const este = parseISO(hoje).y, nomes = MESES.map((m) => m.toLowerCase().replace("ç", "c"));
+  for (const x of f.matchAll(/\b(dia )?(\d{1,2})(?:\/(\d{1,2})(?:\/(\d{2,6}))?|[ºo°]? de ([a-z]+)\b)(?![\d/])/g)) {
+    const d = Number(x[2]), m = x[5] ? nomes.indexOf(x[5]) + 1 : Number(x[3]), ano = x[4];
+    if ((x[5] && !m) || DE_OUTRA_COISA.test(f.slice(0, x.index))) continue;
+    // sem o ano, "3/24" é uma parcela (também em "bom dia 5/18 tv 100"), e "50 de março" pode ser o valor
+    if (!ano && (m < 1 || m > 12 || (!x[1] && (d < 1 || d > 31)))) continue;
+    const iso = (y: number) => `${String(y).padStart(4, "0")}-${pad(m)}-${pad(d)}`;
+    const y = ano ? Number(ano.length === 2 ? `20${ano}` : ano) : este;
+    if (!diaExiste(iso(!ano && queVem ? 2028 : y))) return { dia: iso(y), sem: f.slice(0, x.index) + " ".repeat(x[0].length) + f.slice(x.index + x[0].length) };
+  }
+  return null;
+}
+/** A data de um arquivo do banco. "0026" é o ano escrito com dois números, e o 30/02 dos juros é o último dia do mês. Null: não
+ *  serve, porque não existe ou está a mais de `anos` para trás ou de um para a frente. */
+export function dataDoBanco(dateISO: string, hoje: string, anos = 30): string | null {
+  const t = dateISO.replace(/^00(?=\d\d-)/, "20"), [y, m, d] = t.split("-").map(Number), k = t.slice(0, 7);
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) && mesNoAlcance(k, hoje, k > hoje ? 1 : anos) && d >= 1 && d <= 31 ? isoDate(y, m, Math.min(d, daysInMonth(y, m))) : null;
 }
 
 export function monthFirst(key: string): string {

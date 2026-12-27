@@ -4,11 +4,11 @@
 // dos meses passados.
 import { ganhoDeUmaVez, TREZE } from "./beneficio";
 import { CATEGORIAS, categorizar } from "./categorias";
-import { addDays, addMonths, daysInMonth, monthKeyOf } from "./dates";
+import { addDays, addMonths, dataDoBanco, daysInMonth, monthKeyOf } from "./dates";
 import { mesesDoExtrato, VOLTOU, type GrupoExtrato, type LancamentoExtrato } from "./extrato";
 import { chaveDaLinha, nomeLocal, valorDaColuna, type ExtratoDeArquivo, type NomeLido } from "./extratoArquivo";
 import type { LidoDoArquivo, TipoHist } from "./historico";
-import { r2 } from "./money";
+import { r2, valorCabe } from "./money";
 import type { ParcelaRetrato } from "./retrato";
 import { fold } from "./text";
 
@@ -124,6 +124,8 @@ export interface ExtratoMontado {
   lidos: LidoDoArquivo[];
   /** os meses que o arquivo cobre (uma linha solta do mês vizinho não conta) */
   meses: string[];
+  /** os valores das linhas que não entraram: a data não existe ou ainda não chegou, ou o valor não pode ser */
+  fora?: number[];
 }
 
 const NATUREZA: Partial<Record<TipoDaLinha, string>> = { conta: "conta", assinatura: "assinatura", parcela: "parcela", fatura: "fatura_cartao", propria: "transferencia_propria", investimento: "investimento", salario: "salario", beneficio: "beneficio", ganho: "outro_ganho", pix: "outro" };
@@ -133,8 +135,11 @@ const TIPO_HIST: Record<TipoDaLinha, TipoHist> = { compra: "compra", conta: "con
 /** O estorno sempre diz que é estorno (é assim que o app o separa de um ganho). */
 const nomeDoLanc = (l: LancLido) => (l.tipo === "estorno" && !VOLTOU.test(fold(l.nome)) ? `Estorno ${l.nome}` : l.nome).slice(0, 60);
 
-export function montarExtrato(trechos: PedacoLido[], hoje: string): ExtratoMontado {
-  const todos = trechos.flatMap((t) => t.lancs).filter((l) => l.data <= addDays(hoje, 1));
+export function montarExtrato(lidos: PedacoLido[], hoje: string): ExtratoMontado {
+  // o extrato de qualquer ano entra (vai para o histórico, e não abre mês); a linha com a data ou o valor impossível sai, e é contada
+  const fora: number[] = [], certa = (x: string | null) => (x ? dataDoBanco(x, hoje) : null);
+  const trechos = lidos.map((t) => ({ ...t, de: certa(t.de), ate: certa(t.ate), lancs: t.lancs.flatMap((l) => { const data = certa(l.data); if (data && data <= addDays(hoje, 1) && valorCabe(l.valor)) return [{ ...l, data }]; fora.push(l.valor); return []; }) }));
+  const todos = trechos.flatMap((t) => t.lancs);
   const mesHoje = monthKeyOf(hoje);
   const grupos = new Map<string, GrupoExtrato>();
   const resumo = new Map<string, ParcelaRetrato>();
@@ -187,6 +192,7 @@ export function montarExtrato(trechos: PedacoLido[], hoje: string): ExtratoMonta
       ate: t.ate,
     })),
     meses: [...n].filter(([m, q]) => q >= 3 || (q > 0 && q === maior) || inteiro(m)).map(([m]) => m).sort(),
+    fora,
   };
 }
 

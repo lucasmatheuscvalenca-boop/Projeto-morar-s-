@@ -7,9 +7,9 @@ import { salvarCartaoNoDoc } from "./cadastroCartao";
 import { comecoAtivo } from "./comeco";
 import type { BotaoConversa } from "./cartaoConversa";
 import { NOME_REDE, REDES, bancoPorChave, chaveDoBanco, nomeParaCartao, visualDoCartao, type Rede } from "./cartoesVisual";
-import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
+import { addDays, addMonths, dataDoBanco, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
 import { avisoDaRegra } from "./donoConversa";
-import { acharParcelada, aplicarFatura, compraParcelada, ddmmFatura, importarFaturaArquivo, inicioDaFatura, linhasDaFaturaCsv, montarFatura, nomeDaCompra, OUTRAS_COMPRAS, type CompraFatura, type LinhaFatura, type ResultadoFatura } from "./faturaArquivo";
+import { acharParcelada, aplicarFatura, AVISO_DATAS, csvComDatasErradas, datasDaFatura, datasErradas, compraParcelada, ddmmFatura, importarFaturaArquivo, inicioDaFatura, linhasDaFaturaCsv, montarFatura, nomeDaCompra, OUTRAS_COMPRAS, type CompraFatura, type LinhaFatura, type ResultadoFatura } from "./faturaArquivo";
 import { aindaVem, cartaoDaCompra, chaveFaturaPaga, diasFechaVence, ehContaDaFatura, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type CartaoCfg, type CartaoConfig } from "./finance";
 import { money, r2 } from "./money";
 import { mesDoComeco, ops } from "./repo";
@@ -390,7 +390,15 @@ export function aplicarFaturas(d: Doc, faturas: FaturaDoClaude[], opts: { source
   let headline = "";
   let perguntar = null as { id: string; criou: boolean } | null;
   const outros: string[] = [];
-  for (const f of [...faturas].sort((a, b) => (a.vencimento ?? "9").localeCompare(b.vencimento ?? "9"))) {
+  // a data absurda é como a que faltou: a do vencimento o app pergunta, e a compra fica no começo da fatura
+  const erradas = new Set<FaturaDoClaude>();
+  const certas = faturas.map((f): FaturaDoClaude => {
+    const certa = (x?: string) => (x && dataDoBanco(x, hoje)) || undefined, serve = datasDaFatura(f.linhas, hoje);
+    const n = { ...f, vencimento: certa(f.vencimento), fechamento: certa(f.fechamento), linhas: f.linhas.map((l) => ({ ...l, data: serve(l.data) ?? "" })) };
+    if (datasErradas(f.linhas, hoje)) erradas.add(n);
+    return n;
+  });
+  for (const f of certas.sort((a, b) => (a.vencimento ?? "9").localeCompare(b.vencimento ?? "9"))) {
     const x = aplicarUma(d, f, source, hoje);
     if (!x) {
       if (!f.vencimento && !cartaoDestaFatura(d, f)) semData.push(f);
@@ -405,6 +413,7 @@ export function aplicarFaturas(d: Doc, faturas: FaturaDoClaude[], opts: { source
     }
     if (x.tipo === "posta") {
       partes.push(textoDaPosta(x, d, hoje).join("\n"));
+      if (!f.vencimento && erradas.has(f)) partes.push(AVISO_DATAS);
       headline = `Fatura de ${nomeMes(x.r.mes)}: ${money(x.r.total)}`;
       if (!guiado && !x.paga && x.r.vence < hoje && x.r.adiantado < 0.005) botoes.push({ titulo: "Já paguei a fatura", texto: fraseJaPaguei(d, x.r.cartao, x.r.mes) });
     } else {
@@ -456,6 +465,7 @@ export async function receberFaturaCsv(csv: string, opts: { source: "app" | "wha
   if (!compras.length || cartaoDestaFatura(await readDoc(), f)) return { reply: await importarFaturaArquivo(csv, opts), changed: true, headline: "Fatura do cartão" };
   return mutate((d) => {
     const r = aplicarFaturas(d, [f], opts);
+    if (csvComDatasErradas(csv)) r.reply += `\n\n${AVISO_DATAS}`;
     const at = new Date().toISOString();
     d.conversa = trimTail([...d.conversa, { de: "voce", texto: opts.rotulo.slice(0, 2000), at, via: opts.source }, { de: "banqueiro", texto: r.reply.slice(0, 3000), at, via: opts.source, ...(r.botoes ? { cartoes: { botoes: r.botoes } } : {}) }], 120);
     return r;

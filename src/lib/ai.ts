@@ -12,7 +12,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { lerBoleto } from "./boleto";
 import { custoUsd, limiteAcabou } from "./config";
-import { addDays, addMonths, formatDay, monthFirst, monthKeyOf, weekday } from "./dates";
+import { addDays, addMonths, diaExiste, formatDay, monthFirst, monthKeyOf, weekday } from "./dates";
 import { lerAntes, type Intent } from "./parser";
 import { FONTES, MEDIDAS, type Periodo, type PlanoPergunta } from "./perguntaLer";
 import { nomeBeneficio } from "./beneficio";
@@ -1281,13 +1281,13 @@ export async function aiParse(
         intents.push({ kind: "pagar", descricao: desc, valor, data, ...(a.forma === "pix" || a.forma === "debito" || a.forma === "dinheiro" ? { forma: a.forma } : {}) });
         break;
       case "recebimento":
-        intents.push({ kind: "recebimento", de: desc, valor, ...(data !== ctx.today && data < ctx.today ? { data } : {}) });
+        intents.push({ kind: "recebimento", de: desc, valor, ...(data < ctx.today || !diaExiste(data) ? { data } : {}) });
         break;
       case "guardar":
         if (a.valor != null && Number.isFinite(a.valor) && a.valor !== 0) {
           // negativo: tirou do guardado
           const v = Math.round(a.valor * 100) / 100;
-          intents.push({ kind: "guardar", valor: v, ...(desc ? { destino: desc } : {}), ...(data < ctx.today ? { data } : {}) });
+          intents.push({ kind: "guardar", valor: v, ...(desc ? { destino: desc } : {}), ...(data < ctx.today || !diaExiste(data) ? { data } : {}) });
         }
         break;
       case "contrato":

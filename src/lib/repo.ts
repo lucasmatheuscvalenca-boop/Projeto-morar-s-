@@ -1,7 +1,7 @@
 import { contaNovaNoFixo, destinoDoGanho, voltarSeparacao } from "./separar";
 import { nomeDoDono } from "./dinheiroComDono";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
-import { addMonths, isMonthKey, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
+import { addMonths, isMonthKey, mesNoAlcance, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { conferirSaldo } from "./saldo";
 import { valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
@@ -132,11 +132,21 @@ const somaDe = (porMes: Record<string, number> | undefined) => Object.values(por
 /** O que resta numa meta do dinheiro que já veio com ela de dono: o que caiu, menos o que ela liberou e gastou com aquilo. */
 const restaNaMeta = (d: Doc, meta: number) => r2(d.incomes.reduce((a, x) => a + (x.dono?.separa && x.dono.meta === meta ? (x.dono.guardado ?? 0) - somaDe(x.dono.liberou) : 0), 0) - d.bills.reduce((a, b) => a + (b.doDono?.meta === meta ? b.doDono.valor : 0), 0));
 
+/** Um mês que o app não abre: quem pediu veio com a data errada, e nada é gravado. */
+export class MesForaDoAlcance extends Error {
+  constructor(readonly mes: string) { super(`O mês ${mes} está fora do que o app anota.`); }
+}
+
 export const ops = {
-  /** Cria o mês (e os que faltam até ele) usando o último mês como modelo. */
+  /**
+   * Cria o mês (e os que faltam até ele) usando o último mês como modelo. Todo mês novo nasce aqui, e por isso a trava é
+   * aqui: "31/12/9999" criava 95 mil meses. O mês que já existe (um backup antigo) não passa por ela.
+   */
   ensureMonth(d: Doc, key: string): void {
-    if (!isMonthKey(key) || d.months.some((m) => m.key === key)) return;
-    const anteriores = d.months.filter((m) => m.key < key).map((m) => m.key).sort();
+    if (d.months.some((m) => m.key === key)) return;
+    if (!mesNoAlcance(key)) throw new MesForaDoAlcance(key);
+    // (um mês perdido lá atrás, de antes da trava, não puxa todos os do meio)
+    const anteriores = d.months.filter((m) => m.key < key && mesNoAlcance(m.key)).map((m) => m.key).sort();
     const start = anteriores.length ? addMonths(anteriores[anteriores.length - 1], 1) : key;
     for (let k = start; k <= key; k = addMonths(k, 1)) {
       if (d.months.some((m) => m.key === k)) continue;
@@ -268,7 +278,7 @@ export const ops = {
    * existir, para o pagamento entrar no saldo da conta no dia em que saiu (e não só quando o mês chegar).
    */
   mesDoPagamento(d: Doc, month: string): void {
-    if (isMonthKey(month) && !d.months.some((m) => m.key === month) && d.months.some((m) => m.key < month)) ops.ensureMonth(d, month);
+    if (mesNoAlcance(month) && !d.months.some((m) => m.key === month) && d.months.some((m) => m.key < month)) ops.ensureMonth(d, month);
   },
 
   /** Fatura de um cartão paga (ou não) num mês: a chave é a de chaveFaturaPaga. */
@@ -334,7 +344,7 @@ export const ops = {
    */
   moverGanho(d: Doc, id: number, para: string): UndoOp[] {
     const i = d.incomes.find((x) => x.id === id);
-    if (!i || i.auto || !isMonthKey(para) || i.month === para) return [];
+    if (!i || i.auto || !mesNoAlcance(para) || i.month === para) return [];
     ops.ensureMonth(d, para);
     const ordem = d.incomes.filter((x) => x.month === para).reduce((m, x) => Math.max(m, x.ordem), 0) + 1;
     const recebido = i.status === "Parcial" ? i.valorRecebido ?? 0 : 0;
@@ -661,6 +671,8 @@ export const ops = {
     ops.atividade(d);
     d.actions.push({ id: nextId(d, "action"), source, summary: summary.slice(0, 500), undo: undo.length ? undo : null, undone: false, createdAt: new Date().toISOString() });
     d.actions = trimTail(d.actions, 300);
+    // "Foi quando?" ainda sem resposta, e outra coisa anotada (pode ser a mesma, já com o dia): a pergunta acaba, para nada entrar duas vezes
+    if (d.esperando?.refaz) delete d.esperando;
   },
 
   /** Conta uma atualização no dia (lançou, pagou, recebeu, guardou ou mandou "nada hoje"). */

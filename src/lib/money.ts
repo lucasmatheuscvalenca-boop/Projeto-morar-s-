@@ -44,12 +44,20 @@ export function parseValor(input: string | null | undefined): number | null {
   return Number.isFinite(n) && n >= 0 ? r2(n) : null;
 }
 
-/** Para inputs de formulário: aceita vazio como null. */
+/** O maior valor que o app anota. Acima disso (ou o que não é número), foi engano de digitação ou de leitura. */
+export const VALOR_MAX = 100_000_000;
+export const valorCabe = (v: number): boolean => Number.isFinite(v) && Math.abs(v) <= VALOR_MAX;
+
+/** Um destes campos passa do que o app anota: a tela não grava nada, e fica o que havia (sem isto, o campo era lido como vazio). */
+export const passaDoLimite = (f: FormData, ...campos: string[]): boolean => campos.some((k) => !valorCabe(parseValor(String(f.get(k) ?? "")) ?? 0));
+
+/** Para inputs de formulário: aceita vazio como null. O valor que não cabe também não entra. */
 export function parseValorCampo(v: FormDataEntryValue | null): number | null {
   if (v == null) return null;
   const s = String(v).trim();
   if (!s) return null;
-  return parseValor(s);
+  const n = parseValor(s);
+  return n != null && valorCabe(n) ? n : null;
 }
 
 /** Saldo de banco: aceita o sinal de menos ("-250", "−1.090,50", "R$ -80"). */
@@ -58,6 +66,6 @@ export function parseSaldoCampo(v: FormDataEntryValue | null): number | null {
   const s = String(v).trim();
   if (!s) return null;
   const neg = /^(r\$\s*)?[-−–]|^[-−–]\s*r\$/i.test(s);
-  const n = parseValor(s.replace(/[-−–]/g, "").trim());
+  const n = parseValorCampo(s.replace(/[-−–]/g, ""));
   return n == null ? null : neg ? -n : n;
 }
