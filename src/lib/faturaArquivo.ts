@@ -5,7 +5,8 @@
 // sai: agora a fatura é a soma das compras do banco. O que já estava anotado (mesmo valor, até 3 dias de diferença) não
 // entra de novo. Antes, o arquivo da fatura passava pelo leitor do extrato da conta, e cada compra do cartão virava
 // gasto da conta (contando em dobro com a fatura).
-import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
+import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO, todayISO } from "./dates";
+import { avisoDaRegra, regraDaFatura } from "./donoConversa";
 import { aindaVem, cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, contaNoMes, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
 import { money, r2 } from "./money";
 import { ops, type NewBill } from "./repo";
@@ -204,6 +205,8 @@ export interface ResultadoFatura {
   estornosSoltos: FaturaLida["estornosSoltos"];
   /** a parte do total impresso que as linhas lidas não explicam */
   outras: number;
+  /** as compras que saíram do que ela tinha separado ("a comissão é para a viagem"), uma por linha, ou "" */
+  separado: string;
   /** o total que a pessoa tinha dito e saiu */
   informadoAntes: number | null;
   /** adiantado desta fatura (pagamentos depois do vencimento da anterior) */
@@ -267,7 +270,7 @@ export function acharParcelada(d: Pick<Doc, "bills">, cartoes: CartaoCfg[], cart
  * Põe a fatura lida no app, no cartão (o único, ou o do banco do arquivo). Devolve o resumo e o desfazer.
  * Nulo quando não há cartão cadastrado ou o arquivo não tem compras.
  */
-export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = "Nubank", conhecida?: FaturaConhecida): { r: ResultadoFatura; undo: UndoOp[] } | null {
+export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = "Nubank", conhecida?: FaturaConhecida, hoje = todayISO()): { r: ResultadoFatura; undo: UndoOp[] } | null {
   const cartoes = listaCartoes(d.settings);
   if (!cartoes.length || (!lida.compras.length && !conhecida?.total)) return null;
   const cart = (conhecida && cartoes.find((c) => c.id === conhecida.cartaoId)) ?? (cartoes.length === 1 ? cartoes[0] : bestMatch(banco, cartoes, (c) => c.nome) ?? cartoes[0]);
@@ -308,6 +311,9 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   const lancadas: CompraFatura[] = [];
   const jaEstavam: CompraFatura[] = [];
   const trocadas: ResultadoFatura["trocadas"] = [];
+  // as compras que entram agora, e o separado de que a anotada no lugar delas já era (a parcela do meio é de compra antiga)
+  const postas: { id: number; de?: string }[] = [];
+  const pos = (antes?: Bill) => postas.push({ id: d.bills[d.bills.length - 1].id, ...(antes?.doDono ? { de: antes.doDono.para } : {}) });
   // primeiro as iguais (mesmo valor), em todas as compras; depois as parecidas, para a parecida não tomar o par de uma igual
   const pares = new Map<CompraFatura, (typeof anotadas)[number]>();
   // a mesma fatura já tinha sido lida como se fosse o extrato da conta (até 23/12 o PDF da fatura não tinha caminho
@@ -371,6 +377,7 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
         undo.push(...ops.deleteBill(d, sozinha.b.id));
       }
       undo.push(...ops.addBill(d, { ...compraParcelada(c, c.parcela!, mes, cart, banco), ...(sozinha?.b.categoria ? { categoria: sozinha.b.categoria } : {}) }));
+      if (c.parcela === 1 || sozinha?.b.doDono) pos(sozinha?.b);
       (sozinha ? jaEstavam : lancadas).push(c);
       continue;
     }
@@ -402,6 +409,7 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
       forma: "credito", origem: "fatura", banco, faturaDoBanco: mes, ...(cart.id !== "principal" ? { cartaoId: cart.id } : {}),
       ...(parecida?.b.categoria ? { categoria: parecida.b.categoria } : {}),
     }));
+    pos(parecida?.b);
     lancadas.push(c);
   }
   const soNoApp = anotadas.filter((a) => !a.usada && !a.vizinha && !aindaVem(a.b)).map((a) => ({ conta: a.b.conta, valor: a.b.valor, data: a.data }));
@@ -417,6 +425,7 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
       forma: "credito", categoria: "Fatura do cartão", origem: "fatura", banco, faturaDoBanco: mes, ajusteFatura: mes, ...(cart.id !== "principal" ? { cartaoId: cart.id } : {}),
     }));
   }
+  const separado = regraDaFatura(d, hoje, undo, postas);
   const total = somaDaFatura();
   // a conta fixa que prevê a fatura deste cartão ("Fatura Nubank 900") passa a ser a do banco naquele mês: a fatura de
   // verdade chegou, então a previsão não soma mais nada além dela
@@ -452,7 +461,7 @@ export function aplicarFatura(d: Doc, lida: FaturaLida, source: string, banco = 
   if (undo.length) ops.log(d, source, `Fatura de ${mes} do arquivo do banco: ${lancadas.length} ${lancadas.length === 1 ? "compra" : "compras"}`, undo);
   return {
     r: {
-      cartao: cart, mes, vence: venceEm(mes), total, lancadas, jaEstavam, soNoApp, trocadas,
+      cartao: cart, mes, vence: venceEm(mes), total, lancadas, jaEstavam, soNoApp, trocadas, separado,
       estornos: r2([...lida.compras, ...lida.devolvidas].reduce((s, c) => s + (c.estorno ?? 0), 0)), estornosSoltos: lida.estornosSoltos,
       outras: outras > 1 ? outras : 0,
       informadoAntes, adiantado: d.faturasPagas?.[chave] ? 0 : Math.max(adiantado, d.faturasParciais?.[chave] ?? 0), pagoAnterior, foraDoFechamento,
@@ -515,6 +524,7 @@ export function respostaDaFatura(r: ResultadoFatura): string {
     const mais = r.trocadas.length > 4 ? ` e mais ${r.trocadas.length - 4}` : "";
     linhas.push(`${r.trocadas.length === 1 ? "Uma compra que você anotou com outro valor ficou" : "Compras que você anotou com outro valor ficaram"} com o valor do banco: ${quais}${mais}.`);
   }
+  if (r.separado) linhas.push(avisoDaRegra(r.separado));
   if (r.soNoApp.length) {
     const quais = r.soNoApp.slice(0, 4).map((x) => `*${x.conta}* (${money(x.valor)}, ${ddmmFatura(x.data)})`).join(", ");
     const mais = r.soNoApp.length > 4 ? ` e mais ${r.soNoApp.length - 4}` : "";

@@ -131,14 +131,43 @@ async function pararRenovacao(id: string, como: "apagada" | "desativada"): Promi
   await (await import("./erros")).registrarErro(`asaas: cancelar assinatura de conta ${como}`, new Error(`a conta foi ${como}, mas a renovação automática não foi cancelada; cancele a assinatura no Asaas`));
 }
 
-/** Apaga a pessoa e os dados dela, para sempre. */
+/**
+ * Apaga a pessoa e os dados dela, para sempre. Primeiro os dados, e só depois ela sai da lista: se o banco cair no meio, ela
+ * continua lá, parada, e apagar de novo termina. Ao contrário, os dados ficariam guardados sem ninguém para apagar.
+ */
 export async function apagarUsuario(id: string): Promise<void> {
+  try {
+    await apagarTudoDe(id);
+  } catch (e) {
+    // sem o nome, o telefone nem o código de ninguém: a lista da Gestão mostra quem ficou
+    await (await import("./erros")).registrarErro("conta: apagar", new Error("uma conta não terminou de ser apagada, porque o banco falhou no meio; ela está desativada na Gestão: apague de novo para terminar"));
+    throw e;
+  }
+}
+
+async function apagarTudoDe(id: string): Promise<void> {
   const u = ((await readDocDe(ADMIN)).usuarios ?? []).find((x) => x.id === id);
   if (!u) return;
   // renova sozinho: para de cobrar antes de a conta sumir (se o Asaas não responder, fica anotado para cancelar à mão)
   await pararRenovacao(id, "apagada");
+  // ninguém entra nem anota enquanto os dados saem
+  await mutateDe(ADMIN, (d) => {
+    const x = d.usuarios?.find((y) => y.id === id);
+    if (x?.ativo) { x.ativo = false; x.versao += 1; }
+  });
+  await apagarDadosDe(id);
   await mutateDe(ADMIN, (d) => {
     d.usuarios = (d.usuarios ?? []).filter((x) => x.id !== id);
+    if (d.venda?.cupons) {
+      // o presente que ela dava leva o nome dela, e o link abria para qualquer um; no que ela ganhou, sai para quem era
+      for (const c of d.venda.cupons) if (c.para && c.usos.some((x) => x.id === id)) delete c.para;
+      d.venda.cupons = d.venda.cupons.filter((c) => c.de !== id);
+    }
+    // o convite por onde ela entrou dizia para quem era
+    for (const c of d.venda?.convites ?? []) if (c.usadoPor === id) delete c.nota;
+    // na meta do casal e na casa, sai o que era dela: o nome, os valores e a chave Pix. O da outra pessoa fica como está
+    for (const p of d.metaCasal?.pessoas ?? []) if (p.uid === id) Object.assign(p, { nome: null, inicial: null, ritmo: null });
+    if (d.casa?.pix) delete d.casa.pix[id];
     // a vaga do cupom volta para quem deu
     for (const c of d.venda?.cupons ?? []) c.usos = c.usos.filter((x) => x.id !== id);
     // a conversa do suporte também é dado da pessoa
@@ -149,7 +178,6 @@ export async function apagarUsuario(id: string): Promise<void> {
     const nome = u.nome.trim().split(/\s+/)[0];
     for (const e of d.saude?.erros ?? []) if (nome && e.onde.startsWith("asaas")) e.msg = semDadosPessoais(e.msg).split(" ").map((p) => (p.replace(/[.,;:]+$/, "") === nome ? `uma pessoa${p.slice(nome.length)}` : p)).join(" ");
   });
-  await apagarDadosDe(id);
 }
 
 export async function marcarPasskey(id: string, tem: boolean): Promise<void> {

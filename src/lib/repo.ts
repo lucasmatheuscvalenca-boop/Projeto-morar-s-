@@ -431,12 +431,16 @@ export const ops = {
     return { undo, tirou };
   },
 
-  /** O ganho marcado como recebido na Agenda de um mês que ainda não abriu: abre o mês, e o ganho é o daquele nome. */
-  receberAdiante(d: Doc, mes: string, nome: string, hoje: string): UndoOp[] {
+  /**
+   * O ganho marcado como recebido na Agenda de um mês que ainda não abriu: abre o mês, e o ganho é o daquele nome. Com dois do
+   * mesmo nome (o salário do dia 5 e o do dia 20), é o do dia e do valor tocados.
+   */
+  receberAdiante(d: Doc, mes: string, nome: string, hoje: string, dia?: number | null, valor?: number | null): UndoOp[] {
     const agora = monthKeyOf(hoje);
     if (!isMonthKey(mes) || mes <= agora || mes > addMonths(agora, 11)) return [];
     ops.ensureMonth(d, mes);
-    const i = d.incomes.find((x) => x.month === mes && !x.auto && x.descricao === nome && x.status !== "Recebido");
+    const l = d.incomes.filter((x) => x.month === mes && !x.auto && x.descricao === nome && x.status !== "Recebido" && (dia === undefined || (x.dia ?? null) === dia));
+    const i = l.find((x) => Math.abs((x.ganhoManual ?? x.valorSistema ?? 0) - (valor ?? 0)) < 0.005) ?? l[0];
     return i ? ops.updateIncome(d, i.id, { status: "Recebido", valorRecebido: null }) : [];
   },
 

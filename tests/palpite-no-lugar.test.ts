@@ -264,3 +264,34 @@ test("10. \"a comissão não vem mais\" e \"apaga a comissão\": só o palpite s
     assert.deepEqual((await ler()).fontes.map((f: any) => [f.nome, f.pula]), [["Comissão", ["2026-12"]]]);
   }, (d) => { d.fontes = [{ id: "f1", nome: "Comissão", dias: [20], de: 500, ate: 1200, em: "2026-11-01T12:00:00Z" }]; });
 });
+
+test("11. comissão que já caiu e palpite de outra: \"apaga a comissão\" pergunta qual das duas, e cada resposta tira só a dela", async () => {
+  const QUAL = "Qual *comissão*: a que já caiu, *R$ 500,00*, ou a que deve entrar, uns *R$ 1.100,00* dia 20 de dezembro?";
+  const avulsa = (d: any) => { d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Comissão", tipo: "Outro", ganhoManual: 500, dia: 10, status: "Recebido" }); };
+  const TEM = ["Comissão", 500, "Recebido"], VEM = ["Comissão", 20, 1100];
+  for (const s of dosDois({ acoes: [acao({ tipo: "apagar", descricao: "Comissão" })] })) for (const [t, ganhos, palpite] of [["apaga o ganho comissão", [], [VEM]], ["a que já caiu", [], [VEM]], ["a de 500", [], [VEM]], ["apaga o palpite da comissão", [TEM], []], ["a que deve entrar", [TEM], []], ["a segunda", [TEM], []], ["a do dia 20", [TEM], []]] as [string, unknown[], unknown[]][]) await comPessoa(async ({ diz, ler }) => {
+    await semClaude(() => diz(PALPITE));
+    assert.equal(await comClaude(s, () => diz("apaga a comissão")), QUAL);
+    assert.deepEqual([extras(await ler()), devem(await ler()), (await ler()).conversa.at(-1).cartoes.botoes.map((b: any) => [b.titulo, b.texto])], [[TEM], [VEM], [["A que já caiu", "apaga o ganho comissão"], ["A que deve entrar", "apaga o palpite da comissão"]]]);
+    const r = await semClaude(() => diz(t));
+    assert.deepEqual([extras(await ler()), devem(await ler())], [ganhos, palpite], `${t}: ${r}`);
+  }, avulsa);
+  // "não vem mais" só pode ser a que ainda vem
+  await comPessoa(async ({ diz, ler }) => { await semClaude(async () => { await diz(PALPITE); await diz("a comissão não vem mais"); }); assert.deepEqual([extras(await ler()), devem(await ler())], [[TEM], []]); }, avulsa);
+});
+
+test("12. dois palpites sem nome e \"não vem mais\": pergunta qual, e sai só o dito", async () => {
+  const D15 = ["Recebimento", 15, 500], D18 = ["Recebimento", 18, 300], dois = async (diz: F["diz"]) => { await semClaude(async () => { await diz("acho que caem 500 amanhã"); await diz("acho que vêm uns 300 na sexta"); }); };
+  for (const s of dosDois({ resposta: "Que pena." })) for (const [t, ficam] of [["o primeiro", [D18]], ["o de 300", [D15]], ["os 300", [D15]], ["dia 15", [D18]], ["os 500 do dia 15 não vêm mais", [D18]]] as [string, unknown[]][]) await comPessoa(async ({ diz, ler }) => {
+    await dois(diz);
+    assert.equal(await comClaude(s, () => diz("não vem mais")), "Qual deles não vem mais: *R$ 500,00* dia 15 de dezembro ou *R$ 300,00* dia 18 de dezembro?");
+    assert.deepEqual([devem(await ler()), (await ler()).conversa.at(-1).cartoes.botoes.map((b: any) => [b.titulo.replace(/\u00a0/g, " "), b.texto])], [[D15, D18], [["R$ 500,00, dia 15", "os 500 do dia 15 não vêm mais"], ["R$ 300,00, dia 18", "os 300 do dia 18 não vêm mais"]]]);
+    const r = await semClaude(() => diz(t));
+    assert.deepEqual([devem(await ler()), livre(await ler())], [ficam, LIVRE0], `${t}: ${r}`);
+    await semClaude(() => diz("desfazer"));
+    assert.equal(devem(await ler()).length, 2, t);
+  });
+  // já dizendo qual, não pergunta; e "apaga os 500" com um gasto de 500 não é o palpite
+  for (const [t, ficam] of [["o dinheiro do dia 18 não vem mais", [D15]], ["apaga os 500", [D18]], ["os 300 não vêm mais", [D15]]] as [string, unknown[]][]) await comPessoa(async ({ diz, ler }) => { await dois(diz); const r = await semClaude(() => diz(t)); assert.deepEqual(devem(await ler()), ficam, `${t}: ${r}`); });
+  await comPessoa(async ({ diz, ler }) => { await dois(diz); await semClaude(async () => { await diz("celular 500"); await diz("apaga os 500"); }); assert.deepEqual(devem(await ler()), [D15, D18]); });
+});

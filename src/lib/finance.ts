@@ -225,9 +225,9 @@ export const escolheGuardar = (s: Pick<Settings, "comecoEm">) => Boolean(s.comec
 /** Falta perguntar se a pessoa quer guardar todo mês. */
 export const faltaEscolherGuardar = (s: Pick<Settings, "comecoEm" | "guardarEscolha" | "metaGuardar">): boolean =>
   escolheGuardar(s) && !s.guardarEscolha && !(s.metaGuardar > 0 && s.metaGuardar !== META_DE_FABRICA);
-/** Não separa nada e não guardou nada: o mês não mostra a parte de guardar. */
 /** Tudo o que ela guardou no mês: o que conta nos 30% e o que já veio com esse dono ("a comissão é para a reserva"). */
 export const guardadoNoMes = (m: Pick<MonthView, "guardado" | "guardouPorFora">): number => r2((m.guardado ?? 0) + (m.guardouPorFora ?? 0));
+/** Não separa nada e não guardou nada: o mês não mostra a parte de guardar. */
 export const semGuardar = (m: Pick<MonthView, "metaGuardar" | "guardado">): boolean => m.metaGuardar === 0 && !(m.guardado && m.guardado > 0.004);
 /** Os 30% de fábrica que a pessoa ainda não escolheu: saem até ela responder. */
 export const guardarDeFabrica = (s: Pick<Settings, "comecoEm" | "guardarEscolha" | "metaGuardar">): boolean => faltaEscolherGuardar(s) && s.metaGuardar === META_DE_FABRICA;
@@ -372,6 +372,9 @@ export interface MonthView {
    *  na conta com dono, somando os meses. Só existe para quem tem algo separado */
   comDono?: number;
   comDonoNaConta?: number;
+  /** dos ganhos deste mês, o que veio com dono: o previsto e o que já caiu (ver `entraSemDono`) */
+  donoEntrou?: number;
+  donoCaiu?: number;
   /** o que foi neste mês para a reserva e para as metas por fora da meta de guardar, menos o que ela tirou de lá */
   guardouPorFora?: number;
   ganhoPorDiaUtil: number | null; // B36
@@ -922,7 +925,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const recebido = sum(incomes.map((i) => i.recebido));
     const aReceber = r2(ganhos - recebido);
     const restante = r2(recebido - pago);
-    const precisoGanhar = contas / (1 - meta);
+    // o que ela separou não paga as contas nem os 30%, e o que ela gastou do separado não precisa ser ganho de novo
+    const precisoGanhar = comDono ? Math.max(0, contas - r2(comDono.entrou - comDono.liquido)) / (1 - meta) + comDono.entrou : contas / (1 - meta);
     const metaBatida = ganhos >= precisoGanhar;
     // a reserva e as metas também recebem o dinheiro que já veio com esse dono, por fora da meta de guardar do mês
     const guardadoTodo = r2(guardadoN + (comDono?.guardou ?? 0));
@@ -964,7 +968,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       gasteComoQuiser: r2(restante - guardadoN - (comDono?.liquidoCaiu ?? 0)),
       guardadoAcumulado,
       restantePrevisto: r2(ganhos - contas - (comDono?.liquido ?? 0)),
-      ...(comDono ? { comDono: comDono.liquido, comDonoNaConta: comDono.naConta, guardouPorFora: comDono.guardou } : {}),
+      ...(comDono ? { comDono: comDono.liquido, comDonoNaConta: comDono.naConta, donoEntrou: comDono.entrou, donoCaiu: comDono.caiu, guardouPorFora: comDono.guardou } : {}),
       ganhoPorDiaUtil: diasUteis === 0 ? null : ganhos / diasUteis,
       metaBatida,
       precisoPorDiaUtil: metaBatida ? null : (precisoGanhar - ganhos) / Math.max(1, diasUteisRestantes),
@@ -1049,6 +1053,9 @@ export interface Resumo {
   /** Meses fechados que contam para "guardou os 30%" (o primeiro mês começado no fim não conta). */
   comMeta: number;
 }
+
+/** O que entra no mês sem o que já veio com dono ("a comissão é para a viagem"): é por este valor que se divide. */
+export const entraSemDono = (m: Pick<MonthView, "ganhos" | "donoEntrou">): number => r2(m.ganhos - (m.donoEntrou ?? 0));
 
 /** Aba "Resumo": totais e médias (as médias só contam meses finalizados). */
 export function computeResumo(views: MonthView[], s: Settings): Resumo {

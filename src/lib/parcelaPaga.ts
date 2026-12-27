@@ -32,20 +32,25 @@ export function contasParecidas(d: Pick<Doc, "recurring" | "dividas" | "settings
 /**
  * Pagou a parcela de `mes`: o saldo anda uma vez só por mês. A parcela paga primeiro os juros do mês e só o resto sai da dívida,
  * como no plano (sem isso, uma dívida de 13 parcelas "acabava" na décima). Na última, a dívida e a conta dela acabam juntas.
+ * Devolve como a conta estava, se ela acabou: quem baixa sem passar por setRecurringPaid precisa disso no Desfazer.
  */
-export function baixarParcela(d: Doc, x: Divida, mes: string, valor: number): void {
-  if (x.pagas?.[mes] != null) return;
-  const r = contaDaParcela(d, x, mes), novo = r2(x.saldo * (1 + x.juros) - valor);
+export function baixarParcela(d: Doc, x: Divida, mes: string, valor: number): UndoOp[] {
+  if (x.pagas?.[mes] != null) return [];
+  // pagou tudo o que faltava: acabou, e não sobram os juros deste mês
+  const r = contaDaParcela(d, x, mes), novo = valor >= x.saldo - 0.004 ? 0 : r2(x.saldo * (1 + x.juros) - valor);
   // o banco disse quantas são: paga a última, o que sobrar é só arredondamento
   const ultimaDoBanco = r?.parcelas != null && monthDiff(r.inicio.slice(0, 7), mes) + 1 >= r.parcelas && novo < valor;
   if (novo > 0.004 && !ultimaDoBanco) {
     const nova: Divida = { ...x, saldo: novo, comeco: Math.max(x.comeco ?? x.saldo, novo), pagas: { ...x.pagas, [mes]: r2(x.saldo - novo) }, ...(r && x.conta !== r.id ? { conta: r.id, suaConta: true as const } : {}) };
     d.dividas = d.dividas!.map((y) => (y.id === x.id ? nova : y));
-    return;
+    return [];
   }
   d.dividas = d.dividas!.filter((y) => y.id !== x.id);
   d.dividasPagas = [...(d.dividasPagas ?? []), { nome: x.nome, comeco: Math.max(x.comeco ?? x.saldo, x.saldo), em: new Date().toISOString(), era: { divida: x, mes, ...(r ? { conta: r.id, fim: r.fim ?? null } : {}) } }].slice(-12);
-  if (r) r.fim = d.recurringPaid.filter((p) => p.recurringId === r.id && p.pago && p.month > mes).map((p) => p.month).sort().at(-1) ?? mes;
+  if (!r) return [];
+  const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }];
+  r.fim = d.recurringPaid.filter((p) => p.recurringId === r.id && p.pago && p.month > mes).map((p) => p.month).sort().at(-1) ?? mes;
+  return undo;
 }
 
 /** A conta foi marcada como paga: se ela é a parcela de uma dívida, a dívida anda. O mês de antes de ela contar o saldo já estava nele. */

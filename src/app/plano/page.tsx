@@ -8,6 +8,7 @@ import { Grande } from "@/components/Grande";
 import { IconCasa, IconChevR } from "@/components/icons";
 import { PlanoForm } from "@/components/PlanoForm";
 import { SairDoVermelho } from "@/components/SairDoVermelho";
+import { CartaoSeparado } from "@/components/Separado";
 import { Simulador } from "@/components/Simulador";
 import { TopBar } from "@/components/TopBar";
 import { Valor } from "@/components/Valor";
@@ -16,6 +17,7 @@ import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
 import { contaVazia } from "@/lib/comeco";
 import { contextoDoCoordenador } from "@/lib/coordenadorConversa";
 import { monthDiff, monthKeyOf as mesDe, monthShort, todayISO as hojeISO } from "@/lib/dates";
+import { separados } from "@/lib/dinheiroComDono";
 import { formatoDaTabela, larguraDaColuna } from "@/lib/larguraNum";
 import { money, numBR, pct } from "@/lib/money";
 import { ehCLT } from "@/lib/perfil";
@@ -211,6 +213,8 @@ export default async function PlanoPage() {
           <div className="pn-col">
             {/* só para quem tem dívida anotada: quando acaba e por onde começar */}
             {!!doc.dividas?.length && <SairDoVermelho ctx={contextoDoCoordenador(doc, ds, c, hojeISO())} pagas={doc.dividasPagas} agora={Date.parse(hojeISO())} />}
+            {/* o que já tem dono e está fora do livre: "a comissão é para a viagem" */}
+            <CartaoSeparado xs={separados(c)} />
             {/* as metas: cada uma com o anel, o que falta, quanto guardar por mês e até quando */}
             <section className="pn-card pn-metas" aria-label="Minhas metas">
               <h2>Quanto falta para as minhas metas{porMesPlanos > 0.004 && <span>guardar <V v={porMesPlanos} /> por mês</span>}</h2>

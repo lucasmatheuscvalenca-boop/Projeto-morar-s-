@@ -163,12 +163,13 @@ function doSeparado(xs: Separado[], conta: string, cat: string): Separado | null
 /**
  * O gasto acabou de entrar em `d`: se ela tinha dinheiro separado para isso, sai de lá primeiro. "" quando não é o caso.
  * `undo`: ganha o que muda na meta. Da reserva não sai sozinho: para isso ela diz "tirei 100 da reserva".
+ * `de`: o separado de que ele já era, quando não é para achar pelo nome.
  */
-export function tirarDoSeparado(d: Doc, c: Computed, id: number, cat: string, undo: UndoOp[]): string {
+export function tirarDoSeparado(d: Doc, c: Computed, id: number, cat: string, undo: UndoOp[], de?: string): string {
   const b = d.bills.find((x) => x.id === id);
   // no cartão sem fatura no app, o gasto só pesa quando ela paga a fatura
   if (!b || b.doDono || (b.noCartao && !d.settings.cartao && !d.settings.cartoes?.length)) return "";
-  const x = doSeparado([...separados(c, b.month), ...guardadosPorFora(c).filter((y) => y.meta != null)], b.conta, cat);
+  const x = doSeparado([...separados(c, b.month), ...guardadosPorFora(c).filter((y) => y.meta != null)], de ?? b.conta, cat);
   if (!x) return "";
   const v = r2(Math.min(b.valor, x.valor)), resta = r2(x.valor - v), passou = r2(b.valor - v);
   // o que veio do separado não come o valor de hoje; o gasto que já era previsto continua como estava
@@ -326,6 +327,18 @@ export function mesmaRegra(d: Doc, hoje: string, undo: UndoOp[], gastos: number[
   }
   return linhas.join("\n");
 }
+/**
+ * As compras que a fatura do cartão acabou de pôr seguem a mesma regra. `de`: a compra entrou no lugar de uma que ela tinha
+ * anotado e que já era do separado; continua dele, com o valor do banco. Devolve as linhas do aviso, ou "".
+ */
+export function regraDaFatura(d: Doc, hoje: string, undo: UndoOp[], compras: { id: number; de?: string }[]): string {
+  for (const x of compras) if (x.de) tirarDoSeparado(d, computeAll(datasetOf(d), hoje), x.id, "", undo, x.de);
+  const meta: UndoOp[] = [], linhas = mesmaRegra(d, hoje, meta, compras.map((x) => x.id));
+  undo.push(...meta);
+  return linhas;
+}
+/** O aviso com o que foi separado, ou "". */
+export const avisoDaRegra = (linhas: string): string => (linhas ? `Do que você já me disse para onde vai:\n${linhas.split("\n").map((l) => `• ${l}`).join("\n")}` : "");
 /** O ganho que foi para a reserva ou para a meta diminuiu: tira de lá a diferença. */
 function menosGuardado(d: Doc, i: Income, menos: number): UndoOp[] {
   const tira = r2(Math.min(menos, i.dono?.guardado ?? 0));

@@ -324,7 +324,7 @@ async function pagouParcela(pedido: { divida: Divida | null; mes: string | null;
     if (baixa) undo.push(...baixa);
     else {
       if (!y.nasContas) undo.push(...ops.addBill(d, { month: mesHoje, conta: `Dívida: ${y.nome}`, valor, dia: parseISO(hoje).d, pago: true, origem }));
-      baixarParcela(d, y, mes, valor);
+      undo.push(...baixarParcela(d, y, mes, valor));
     }
     const nome = r && !mesmoNome(r.conta, y.nome) ? ` (a conta *${r.conta}*)` : "", texto = `Paga: a parcela de ${mesCurto(mes)} ${feminino(y.nome) ? "da" : "do"} *${y.nome}*${nome}, *${money(valor)}*.\n${comoFicaADivida(era, d, true)}`;
     ops.log(d, origem, `Parcela de ${mesCurto(mes)} ${daDivida(y)}: ${money(valor)}`, undo);
@@ -481,7 +481,10 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       // a parcela deste mês já está nas contas: o pagamento dá baixa nela
       const baixa = pedido.tipo === "abaterDivida" && !pedido.aMais ? pagarParcela(d, alvo, pedido.valor, hoje, origem) : null;
       if (baixa) undo.push(...baixa);
-      // a conta ficou paga inteira: a dívida já andou com ela
+      // a parcela inteira, ou mais que ela, sem conta no mês: os juros saem primeiro, a mesma conta de quando ela está lá
+      const mes = monthKeyOf(hoje);
+      if (!baixa && pedido.tipo === "abaterDivida" && !pedido.aMais && (alvo.parcela ?? 0) > 0.004 && pedido.valor >= alvo.parcela! * 0.95 && !parcelaPagaNo(d, alvo, mes)) undo.push(...baixarParcela(d, alvo, mes, pedido.valor));
+      // a parcela ficou paga inteira: a dívida já andou com ela
       const andou = d.dividas !== lista;
       const novo = andou ? d.dividas?.find((x) => x.id === alvo.id)?.saldo ?? 0 : pedido.tipo === "abaterDivida" ? r2(Math.max(0, alvo.saldo - pedido.valor)) : pedido.saldo;
       if (!andou && novo <= 0.004) undo.push(...tirarDivida(d, alvo.id, true, hoje));
@@ -490,7 +493,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const contada = pedido.tipo === "abaterDivida" && !pedido.aMais && alvo.nasContas && !parcelaPagaNo(d, alvo, monthKeyOf(hoje)) ? Math.min(pedido.valor, alvo.parcela ?? 0) : 0;
       if (pedido.tipo === "abaterDivida" && !baixa && pedido.valor - contada > 0.004) undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: `Dívida: ${alvo.nome}`, valor: r2(pedido.valor - contada), dia: parseISO(hoje).d, pago: true, origem }));
       const pago = pedido.tipo === "abaterDivida" ? `Anotei *${money(pedido.valor)}* para *${alvo.nome}*. ` : "";
-      const texto = novo <= 0.004 ? `${pago}Quitada! Uma dívida a menos.` : pedido.tipo === "abaterDivida" ? `${pago}Faltam *${money(novo)}*.` : `Atualizei: *${alvo.nome}*, ${novo < alvo.saldo ? "agora faltam" : "faltam"} *${money(novo)}*.`;
+      const texto = novo <= 0.004 ? `${pago}Quitada! Uma dívida a menos.` : pedido.tipo === "abaterDivida" ? pago + (andou ? comoFicaADivida(lista, d, true) : `Faltam *${money(novo)}*.`) : `Atualizei: *${alvo.nome}*, ${novo < alvo.saldo ? "agora faltam" : "faltam"} *${money(novo)}*.`;
       ops.log(d, origem, plain(texto), undo);
       return texto;
     });

@@ -105,7 +105,7 @@ test("o sim só vale para a pergunta: outro dia, outra conversa, tarde demais e 
   await p.diz("mercado 42", "apaga tudo de hoje");
   // o botão de ontem não apaga o de hoje nem o de ontem
   const velho = await p.diz({ t: "padaria 9", today: AMANHA }, { t: SIM, today: AMANHA });
-  assert.equal(velho.reply, "Você anotou uma coisa hoje: padaria. Apago?");
+  assert.equal(velho.reply, "Você anotou uma coisa hoje: padaria. Apago?\nFica de fora: mercado (de ontem). Para tirar, mande *apaga mercado 42*.");
   assert.deepEqual(await p.novos(), ["Mercado", "Padaria"]);
   // depois de outra conversa, "sim" não é a resposta
   await p.diz("apaga tudo de hoje", "uber 18", "sim");
@@ -114,8 +114,57 @@ test("o sim só vale para a pergunta: outro dia, outra conversa, tarde demais e 
   assert.match((await p.diz("apaga tudo de hoje", "farmácia 30", SIM)).reply, /apaguei as 2 coisas de hoje: mercado e uber/);
   assert.deepEqual((await p.novos()).sort(), ["Farmácia", "Padaria"]);
   // vinte minutos depois, pergunta de novo
-  assert.match((await p.diz("apaga tudo de hoje", { t: "sim", depois: 20 })).reply, /Apago\?$/);
+  assert.equal((await p.diz("apaga tudo de hoje", { t: "sim", depois: 20 })).reply, "Você anotou uma coisa hoje: farmácia. Apago?\nFica de fora: padaria (dia 13). Para tirar, mande *apaga padaria 9*.");
   assert.deepEqual((await p.novos()).sort(), ["Farmácia", "Padaria"]);
+});
+
+test("o que ela fez hoje e não sai junto: a resposta diz o que é, e cada frase que ela ensina tira aquilo", async () => {
+  const conta = async (p: Awaited<ReturnType<typeof pessoa>>, inicio = "2026-12") => p.dentro(async () => { await (await import("../src/lib/store")).mutate((d: any) => { d.recurring.push({ id: 12, conta: "Netflix", valor: 44.9, dia: 20, ativo: true, inicio, fim: null, parcelas: null, categoria: "Lazer", obs: null }); }); });
+  const NADA = "Você não anotou nenhum gasto nem ganho de hoje. Só tem ";
+  for (const [fez, disse, frase, tirou] of [
+    ["ontem gastei 30 na padaria", "padaria (de ontem). Para tirar, mande *apaga padaria 30*.", "apaga padaria 30", /^Apaguei o gasto \*Padaria\* \(R\$ 30,00/],
+    ["paguei a netflix", "netflix (conta paga). Para tirar, mande *não paguei netflix*.", "não paguei netflix", /^Voltei \*Netflix\* de dezembro para \*em aberto\*/],
+    ["guardei 1250,50", "R$ 1.250,50 que você guardou. Para tirar, mande *tira 1250,50 do guardado*.", "tira 1250,50 do guardado", /^Tirei do guardado: \*R\$ 1\.250,50\*/],
+    ["recebi 200 de bico dia 5", "bico (dia 5). Para tirar, mande *apaga bico 200*.", "apaga bico 200", /^Apaguei o ganho \*bico\*/i],
+  ] as [string, string, string, RegExp][]) {
+    const p = await pessoa();
+    await conta(p);
+    await p.diz(fez);
+    const r = await p.diz("apaga tudo que anotei hoje");
+    assert.equal(r.reply, NADA + disse, fez);
+    assert.ok(!r.botoes?.length, "não há o que confirmar");
+    assert.match((await p.diz(frase)).reply, tirou, frase);
+    assert.equal((await p.diz("apaga tudo que anotei hoje")).reply, "Hoje não tem nada anotado.", `depois de ${frase}`);
+  }
+  // a de novembro, que estava em aberto: a frase diz o mês
+  const velha = await pessoa();
+  await conta(velha, "2026-11");
+  await velha.diz("paguei a netflix");
+  assert.equal((await velha.diz("apaga tudo que anotei hoje")).reply, `${NADA}netflix (conta paga). Para tirar, mande *não paguei netflix de novembro*.`);
+  assert.match((await velha.diz("não paguei netflix de novembro")).reply, /^Voltei \*Netflix\* de novembro para \*em aberto\*/);
+  // com o que apagar: a pergunta continua valendo, e o sim só tira o de hoje
+  const p = await pessoa();
+  await conta(p);
+  await p.diz("uber 18", "ontem gastei 30 na padaria", "paguei a netflix", "guardei 50");
+  assert.equal((await p.diz("apaga tudo que anotei hoje")).reply, "Você anotou uma coisa hoje: uber. Apago?\nFica de fora: padaria (de ontem), netflix (conta paga) e R$ 50,00 que você guardou. Para tirar, mande *apaga padaria 30*, *não paguei netflix* ou *tira 50 do guardado*.");
+  assert.match((await p.diz("sim")).reply, /^Pronto, apaguei uber\./);
+  const d = await p.doc();
+  assert.deepEqual(d.bills.map((b: any) => b.conta).sort(), ["Cinema", "Condomínio", "Conserto", "Padaria"]);
+  assert.equal(d.months.find((m: any) => m.key === "2026-12").guardado, 50);
+  assert.ok(d.recurringPaid.some((x: any) => x.recurringId === 12 && x.pago));
+});
+
+test("o que veio do extrato fica de fora dos dois lados, o gasto e o ganho", async () => {
+  const p = await pessoa(), EXTRATO = "Extrato Nubank\n10/12/2026 Compra no débito Posto Azul -77,00\n11/12/2026 Compra no débito Pão da Vila -18,50\n12/12/2026 Compra no débito Farmácia Nova -33,20\n12/12/2026 Pix recebido Caio 150,00\n12/12/2026 Compra no débito Mercado Bom -61,00\n12/12/2026 Pix enviado Lia -25,00";
+  await p.diz("uber 18", EXTRATO);
+  const antes = await p.novos();
+  assert.ok(antes.length >= 6, String(antes));
+  const r = await p.diz("apaga tudo que anotei hoje");
+  assert.match(r.reply, /^Você anotou uma coisa hoje: uber\. Apago\?\nFica de fora: o que veio do extrato\. Para tirar, mande assim: \*(apaga [^*]+)\*\.$/);
+  await p.diz("sim");
+  assert.deepEqual((await p.novos()).sort(), antes.filter((x) => x !== "Uber").sort());
+  assert.match((await p.diz("apaga os gastos de hoje")).reply, /^Você não anotou nenhum gasto de hoje\. Só tem o que veio do extrato\. /);
+  assert.match((await p.diz(r.reply.match(/\*(apaga [^*]+)\*/)![1])).reply, /^Apaguei o gasto/);
 });
 
 test("um aviso no meio do caminho: o \"sim\" depois dele é do aviso, e o app pergunta de novo", async () => {

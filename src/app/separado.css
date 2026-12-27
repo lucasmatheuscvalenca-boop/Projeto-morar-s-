@@ -1,0 +1,39 @@
+/* ═══════════ O dinheiro com dono ("a comissão é para a viagem"), opção 2 escolhida em 27/12 ═══════════
+   As linhas usam as peças do "Pede atenção" (.atencao-d, .at-l, .paguei); aqui fica só o que muda. */
+
+/* a lista dentro da linha do Mês: sem caixa própria, alinhada com as outras listas */
+.sp-sec .sp-lista { border: 0; border-radius: 0; background: none; }
+.sp-sec .sp-l { padding-left: 0; padding-right: 0; }
+.sp-sec .sp-lista > .at-l:not(:first-child)::before { left: 44px; }
+/* o nome em duas linhas parecidas; só a palavra maior que a linha inteira é que parte */
+.sp-l .at-t b, .sp-sec > summary .sec-t small { overflow-wrap: anywhere; text-wrap: balance; }
+.sp-l .paguei { white-space: nowrap; }
+/* a conta do livre: o sinal e o valor ficam juntos, e quem quebra é o nome */
+.folha-info .sp-v { flex: none; white-space: nowrap; }
+.folha-info div:has(> .sp-v) > .muted { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
+
+@media (min-width: 1101px) {
+  /* os quatro números do topo: cada coluna do tamanho do número dela */
+  .painel-cab > .cv-cols:has(> .cv-col:nth-child(4)) { grid-template-columns: repeat(4, auto); justify-content: space-between; }
+  .painel-cab > .cv-cols:has(> .cv-col:nth-child(4)) > .cv-col { padding-left: 16px; padding-right: 6px; }
+  .painel-cab > .cv-cols:has(> .cv-col:nth-child(4)) > .cv-col > b { font-size: 21px; }
+  /* a palavra que não cabe ao lado do "Liberar" na coluna estreita: ele desce, como no celular */
+  .sp-sec .sp-l.at-longo { grid-template-columns: 32px minmax(0, 1fr); row-gap: 8px; }
+  .sp-sec .at-longo > .at-ic { grid-row: span 2; align-self: start; margin-top: 2px; }
+  .sp-sec .at-longo > .at-dir { grid-column: 2; justify-content: start; }
+  /* "viagem ›": o toque vale para a coluna inteira */
+  .sp-toque { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; position: relative; white-space: nowrap; }
+  .sp-toque > svg { width: 13px; height: 13px; margin-left: 1px; color: var(--muted); opacity: .7; }
+  .sp-toque::after { content: ""; position: absolute; inset: -44px -10px -10px; }
+  /* a folha abre de dentro da coluna, onde todo texto é cinza: nela, as cores são as de sempre */
+  .cv-col dialog span:not(.cat-ic, .muted) { color: inherit; }
+  .cv-col dialog .cat-ic { color: #fff; }
+}
+/* coluna apertada: os quatro números em duas linhas de dois */
+@container painel (min-width: 921px) and (max-width: 1090px) {
+  .cab-verde.painel-cab > .cv-cols:has(> .cv-col:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; row-gap: 14px; }
+}
+/* tela estreita (iPad deitado): os números ficam embaixo do saldo, e o primeiro alinha com ele */
+@container painel (max-width: 920px) {
+  .painel-cab > .cv-cols:has(> .cv-col:nth-child(4)) > .cv-col:first-child { padding-left: 0; }
+}

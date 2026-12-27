@@ -251,7 +251,9 @@ export function respostaAoApagar(texto: string, conversa: { de: string; texto: s
   return !perguntaDeApagar(conversa) ? null : SIM_AO_APAGAR.test(f) ? "sim" : NAO_AO_APAGAR.test(f) ? "nao" : null;
 }
 
-const DELA = "(?:(?:(?:a |o |os )?(?:sua conta|seu cadastro|(?:todos )?(?:os )?seus dados)(?! d[aeo]s? (?!(?:meu )?(?:banqueiro|app|aplicativo)\\b)))|tudo (?:o )?que (?:(?:(?!sab)[a-z]+ ){1,4}(?:de|sobre) voce|(?:e|era) seu)\\b)";
+/** "A sua conta" é a dela no app quando a frase acaba aí ou segue. Se vem o nome de uma coisa ("a sua conta fixa Netflix"), é uma conta do mês. */
+const SEGUE = "(?:e|aqui|n[ao] (?:meu )?(?:banqueiro|app|aplicativo)|d[aeo]s?|ja|agora|hoje|foi|esta|sera|vai|tambem|inteira|toda|de vez|por completo|com (?:sucesso|tod[oa]s?|tudo)|como|conforme|(?:para|pra) sempre|[a-z]+mente)\\b";
+const DELA = "(?:(?:(?:a |o |os )?(?:sua conta(?! (?!" + SEGUE + ")[a-z])|seu cadastro|(?:todos )?(?:os )?seus dados)(?! d[aeo]s? (?!(?:meu )?(?:banqueiro|app|aplicativo)\\b)))|tudo (?:o )?que (?:(?:(?!sab)[a-z]+ ){1,4}(?:de|sobre) voce|(?:e|era) seu)\\b)";
 const FEITO = new RegExp(`${DELA}(?: (?:aqui|no|do|e|ja|tambem|meu|banqueiro|app|aplicativo|todos|os|seus|dados))* (?:foi|foram|esta|estao|sera|serao|vai ser|vao ser) (?:\\w+ )?(?:exclui|apaga|deleta|removi|encerra)d[oa]s?\\b|(?<!\\b(?:nao|nem) )\\b(?:exclui|apaguei|deletei|removi|encerrei|vou (?:excluir|apagar|deletar|remover))(?: \\w+)? ${DELA}`);
 /** "Apaguei tudo": é a conta só quando ela falou de si, e não do que anotou. */
 const FEITO_TUDO = /(?<!\b(?:nao|nem) )\b(?:exclui|apaguei|deletei|removi|sumi com) tudo\b|\btudo (?:foi )?(?:exclui|apaga|deleta|removi)do\b/, DE_SI = /\bde mim\b|\bminha conta\b(?! d[aeo])|\bmeus dados\b|\bmeu cadastro\b|\bque (?:e|for|seja) meu\b/;

@@ -1,7 +1,7 @@
 // Quando não há ninguém para pensar (o Claude falhou ou o teto acabou), o app só anota o que está claro: um gasto que a
 // pessoa contou que fez, um dinheiro que ela disse que recebeu, ou o curto "padaria 14". O resto vira uma pergunta curta.
 // Antes "meu pai deposita 400 pra mim" e "tô devendo 1.800" viravam gasto. Função pura, testada em tests/anotacao-clara.test.ts.
-import { numerosDaPergunta } from "./parser";
+import { numerosDaPergunta, soComSinal } from "./parser";
 import type { Intent } from "./parser";
 import { totalEParcela } from "./parcelaETotal";
 import { parseValor } from "./money";
@@ -103,6 +103,8 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   const anota = itens.filter((i) => ANOTA.has(i.kind));
   if (!anota.length) return true;
   const f = fold(texto).replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+  // "Pix João +500,00", "-80,00": o sinal do banco já diz se entrou ou saiu
+  if (/[-+−]/.test(texto) && itens.every((i) => i.kind === "gasto" || i.kind === "recebimento") && soComSinal(texto)) return true;
   if (INCERTO.test(f) || podeNaoSerDinheiro(texto)) return false;
   const deTodaSemana = anota.every((i) => i.kind === "contaFixa" && (i.semana != null || i.anual != null));
   if (NAO_FOI.test(f) && !deTodaSemana) return false;

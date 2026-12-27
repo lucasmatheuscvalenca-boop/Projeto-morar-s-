@@ -63,7 +63,7 @@ const livre = async (hoje = HOJE) => {
 const novos = (d: any) => d.bills.filter((b: any) => b.id > 100).map((b: any) => [b.conta, b.valor]);
 const zeraGasto = async (geral = 0) => {
   const { ADMIN, mutateDe } = await import("../src/lib/store");
-  await mutateDe(ADMIN, (d: any) => { d.ai = { model: "claude-opus-5-5", limitUsd: 50, periodo: "mensal", tetoPessoaUsd: 5 }; d.aiUsage = { totalUsd: geral, byMonth: { [MES]: geral }, calls: 0, avisos: [] }; });
+  await mutateDe(ADMIN, (d: any) => { d.ai = { model: "claude-opus-5-5", limitUsd: 100, periodo: "mensal", tetoPessoaUsd: 5 }; d.aiUsage = { totalUsd: geral, byMonth: { [MES]: geral }, calls: 0, avisos: [] }; });
 };
 
 for (const resposta of ["já paguei 1300", "sim, 1350", "sim paguei 1350"])

@@ -4,6 +4,7 @@ import { nomeBanco, saldoPorBanco, bancoConhecido } from "./bancos";
 import { livreConversa, semGanhoNoMes, type BotaoConversa } from "./cartaoConversa";
 import { comecoAtivo, faltaContar, mesesDoComeco, mesesPorExtenso, mesesQueFaltam, naJanelaDoComeco, passosDoComeco, PRAZO_DA_PERGUNTA, proximoPasso, seJaGastou } from "./comeco";
 import type { RunResult } from "./commands";
+import { avisoDaRegra, mesmaRegra } from "./donoConversa";
 import { cartoesSemFatura, perguntaDoCartao } from "./faturaLida";
 import { computeAll, type Computed, type MonthView } from "./finance";
 import { listaCartoes } from "./finance";
@@ -160,7 +161,8 @@ function doSaldo(d: Doc, hoje: string): Parte {
 
 /** O que entra por mês, para a conta do "guardar": os ganhos fixos; sem eles, o que entrou neste mês. */
 export function entraPorMes(cur: MonthView | undefined): number {
-  const xs = (cur?.incomes ?? []).filter((i) => !i.auto);
+  // o que já tem dono ("a comissão é para a viagem") não paga a parte de guardar
+  const xs = (cur?.incomes ?? []).filter((i) => !i.auto && !i.dono?.separa);
   const fixos = r2(xs.filter((i) => i.tipo === "Fixo").reduce((s, i) => s + i.ganho, 0));
   return fixos > 0 ? fixos : r2(xs.filter((i) => !/^sobra de /i.test(i.descricao)).reduce((s, i) => s + i.ganho, 0));
 }
@@ -321,10 +323,12 @@ export function lancarEntradasDoMes(d: Doc, hoje: string, source: "app" | "whats
   const novas = lidas.filter((x) => x.data.startsWith(mes) && deFora(x) && !tirar(fixas, x) && !tirar(jaTem, x)).map((x) => { const nome = grupo(x)?.nome ?? x.descricao; return { ...x, descricao: nomePelaFonte(nome, d.fontes) ?? nomePelaFonte(x.descricao, d.fontes) ?? nome }; });
   if (!novas.length) return "";
   const undo = novas.flatMap((x) => ops.addIncome(d, { month: mes, descricao: x.descricao, tipo: "Outro", valorSistema: null, ganhoManual: x.valor, status: "Recebido", valorRecebido: null, obs: "Do extrato", dia: Number(x.data.slice(8, 10)) }));
+  // "a comissão é para a viagem": separa, e o gasto com aquilo que veio no mesmo extrato sai de lá
+  const separado = mesmaRegra(d, hoje, undo, d.bills.filter((b) => b.month === mes && b.origem === "extrato").map((b) => b.id));
   ops.log(d, source, `Extrato: também entrou em ${mesMin(mes)}: ${novas.map((x) => `${x.descricao} ${money(x.valor)}`).join(", ")}`.slice(0, 400), undo);
   const mostra = novas.slice(0, 5).map((x) => `• ${x.descricao}: ${money(x.valor)} (${ddmm(x.data)})`);
   const resto = novas.slice(5);
-  return [`Também entrou em ${mesMin(mes)}, e já conta no seu mês:`, ...mostra, ...(resto.length ? [`• e mais ${resto.length}: ${money(r2(resto.reduce((s, x) => s + x.valor, 0)))}`] : [])].join("\n");
+  return [`Também entrou em ${mesMin(mes)}, e já conta no seu mês:`, ...mostra, ...(resto.length ? [`• e mais ${resto.length}: ${money(r2(resto.reduce((s, x) => s + x.valor, 0)))}`] : []), ...(separado ? [avisoDaRegra(separado)] : [])].join("\n");
 }
 
 // ───────── mandar a pergunta ─────────

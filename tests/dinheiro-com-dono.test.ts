@@ -1,9 +1,10 @@
 // O dinheiro que ela já disse para onde vai não aparece como livre (27/12): "a comissão é para a viagem", e a comissão cai.
 // A conta que já está no mês não é descontada duas vezes; o resto fica separado até ela gastar com aquilo ou liberar. Pelos
 // dois caminhos: com o cérebro (imitado) e só com o app. Pessoas e valores inventados.
-import { after, test } from "node:test";
+import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import Module from "node:module";
 import os from "node:os";
 import path from "node:path";
 
@@ -13,6 +14,8 @@ process.env.APP_PASSWORD = "senha-do-admin";
 process.env.AUTH_SECRET = "teste";
 process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
 for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "KV_REST_API_TOKEN", "DADOS_INICIAIS"]) delete process.env[k];
+// as telas importam o próprio CSS: fora do Next, ele não importa aqui
+(Module as unknown as { _extensions: Record<string, unknown> })._extensions[".css"] = () => {};
 console.warn = () => {};
 console.error = () => {};
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -188,15 +191,19 @@ test("4. a meta dela: soma na meta, o gasto com aquilo sai de lá, e desfazer ou
     assert.deepEqual([await livre(), await atual()], [480, 450]);
     await diz("apaga a viagem");
     assert.deepEqual([await livre(), await atual()], [480, 700]);
-    await diz("corrige a comissão para 400");
-    assert.deepEqual([await livre(), await atual()], [480, 600]);
-    await diz("desfazer");
-    assert.deepEqual([await livre(), await atual()], [480, 700]);
     await diz("apaga a comissão");
     assert.deepEqual([await livre(), await atual(), (await ler()).incomes.length], [480, 200, 1]);
     await diz("desfazer");
     assert.match(await diz("libera 100 do da viagem"), /R\$ 100,00 saíram da meta Viagem e voltaram para o livre/);
     assert.deepEqual([await livre(), await atual()], [580, 600]);
+    await diz("desfazer");
+    // o valor corrigido também muda lá, e volta
+    await diz("apaga a comissão");
+    await diz("recebi 500 de comissão");
+    assert.match(await diz("era 400"), /Corrigi o ganho/);
+    assert.deepEqual([await livre(), await atual()], [480, 600]);
+    await diz("desfazer");
+    assert.deepEqual([await livre(), await atual()], [480, 700]);
   }, (d) => { vai({ Comissão: "viagem" })(d); d.metas = [{ id: 1, nome: "Viagem", alvo: 3000, atual: 200, prazo: "2027-12" }]; });
 });
 test("4. o que vai cair já nasce para a reserva; a conferência com o banco e o mês seguinte sabem que saiu da conta", async () => {
@@ -464,14 +471,14 @@ test("17. a compra maior que o separado usa o que está separado e pede só o re
   }, vai({ Comissão: "viagem" }));
 });
 
-const EXTRATO = ["02/12 SUPERMERCADO BOM -60,00", "08/12 COMISSAO +500,00", "09/12 HOTEL BEIRA MAR -300,00", "10/12 PADARIA CENTRAL -12,00"].join("\n");
+const EXTRATO = ["Extrato da conta Banco Teste, de 1 a 10 de dezembro", "02/12/2026 Supermercado Bom -60,00", "08/12/2026 Comissao +500,00", "09/12/2026 Hotel Beira Mar -300,00", "10/12/2026 Padaria Central -12,00", "10/12/2026 Farmacia Central -10,00", "11/12/2026 Cafe da Esquina -6,00"].join("\n");
 test("18. pelo extrato, a mesma comissão dá o mesmo livre da conversa, e o aviso diz o que foi separado", async () => {
   const receber = (d: any) => { vai({ Comissão: "viagem" })(d); d.settings.recebe = "variavel"; };
   let naConversa = 0;
   await pessoa(async ({ diz, livre }) => {
-    for (const t of ["recebi 500 de comissão", "gastei 60 no supermercado", "gastei 300 no hotel", "gastei 12 na padaria"]) await diz(t);
+    for (const t of ["recebi 500 de comissão", "gastei 60 no supermercado", "gastei 300 no hotel", "gastei 12 na padaria", "gastei 10 na farmácia", "gastei 6 no café"]) await diz(t);
     naConversa = await livre();
-    assert.equal(naConversa, 408);
+    assert.equal(naConversa, 392);
   }, receber);
   await pessoa(async ({ diz, livre, ler }) => {
     const r = await diz(EXTRATO);
@@ -551,4 +558,148 @@ test("20. a cópia de segurança leva a reserva e a meta, e o extrato de um ano 
     await muda((d) => { assert.equal(mesmaRegra(d, HOJE, ops.addIncome(d, { month: "2026-11", ...nov } as never)), ""); });
     assert.equal((await ler()).incomes.at(-1).dono, undefined);
   }, vai({ Comissão: "viagem" }));
+});
+
+const DONOS: [string, any][] = [["viagem", { para: "viagem", separa: true }], ["reserva", { para: "reserva", separa: true, guardado: 0 }]];
+const comissao = (status: string, dono: any, valor = 500, month = MES) => ({ id: 9, month, descricao: "Comissão", tipo: "Outro", valorSistema: null, ganhoManual: valor, status, valorRecebido: null, obs: null, auto: false, ordem: 9, dia: status === "Recebido" ? 11 : 18, dono });
+/** o "Hoje dá para gastar" da tela: com o aperto, até o próximo dinheiro cair */
+const hojeDaTela = async (calc: (h?: string) => Promise<any>, doc: any) => {
+  const { apertoDoMes } = await import("../src/lib/projecao"), { hojeDoMes } = await import("../src/lib/diaADia");
+  const c = await calc(), m = c.overview.atual, a = apertoDoMes(c, m, doc, HOJE);
+  return { hoje: hojeDoMes(m, HOJE, undefined, a).limite, disponivel: a?.disponivel ?? null, dias: a?.dias ?? null };
+};
+test("21. o dinheiro com dono não muda o \"Hoje dá para gastar\": nem a receber, nem quando cai", async () => {
+  const metade = (d: any) => { d.incomes[0].ganhoManual = 1400; d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Vale", dia: 20, status: "Pendente" }); };
+  // com o que sobrou de novembro na conta, não aperta: o livre pelos 20 dias que faltam
+  const folga = (d: any) => { d.incomes.push({ ...d.incomes[0], id: 2, month: "2026-11" }); };
+  for (const jeito of [() => {}, folga, metade]) {
+    let sem: any;
+    await pessoa(async ({ calc, ler }) => { sem = await hojeDaTela(calc, await ler()); }, jeito);
+    // tudo recebido e o próximo salário só em 5/1: os 480 duram 24 dias
+    if (jeito === folga) assert.deepEqual(sem, { hoje: 24, disponivel: null, dias: null });
+    else if (jeito !== metade) assert.deepEqual(sem, { hoje: 20, disponivel: 480, dias: 24 });
+    for (const [nome, dono] of DONOS) for (const status of ["Pendente", "Recebido"])
+      await pessoa(async ({ calc, ler }) => assert.deepEqual(await hojeDaTela(calc, await ler()), sem, `${nome} ${status}`), (d) => { jeito(d); d.incomes.push(comissao(status, { ...dono })); });
+  }
+});
+
+test("22. as outras contas que dividem pelo que entra também deixam o dinheiro com dono de fora", async () => {
+  // quanto falta ganhar: o que ela separou não paga as contas
+  const contas1480 = 1480 / 0.7;
+  await pessoa(async ({ calc, diz }) => {
+    const m = (await calc()).overview.atual;
+    assert.equal(Math.round(m.precisoGanhar * 100), Math.round((contas1480 + 500) * 100));
+    assert.equal(m.metaBatida, true);
+    await diz("gastei 300 na viagem");
+    assert.equal(Math.round((await calc()).overview.atual.precisoGanhar * 100), Math.round((contas1480 + 500) * 100));
+  }, (d) => { vai({ Comissão: "viagem" })(d); d.incomes.push(comissao("Recebido", { ...DONOS[0][1] })); });
+  await pessoa(async ({ calc }) => {
+    const m = (await calc()).overview.atual;
+    // 1.900 + 500 da viagem não pagam 1.480 e os 30%: faltam 214,29, mesmo com 2.400 entrando
+    assert.equal(m.metaBatida, false);
+    assert.equal(Math.round((m.precisoGanhar - m.ganhos) * 100), 21429);
+  }, (d) => { d.incomes[0].ganhoManual = 1900; d.incomes.push(comissao("Recebido", { ...DONOS[0][1] })); });
+  // a média do Plano (os meses que fecharam) é o que dá para contar nos próximos
+  await pessoa(async ({ calc, ler }) => {
+    const { computePlano } = await import("../src/lib/plano"), { datasetOf } = await import("../src/lib/repo");
+    const p = computePlano(datasetOf(await ler()), await calc());
+    assert.equal(p.meses[0].entraMedia, 3000);
+  }, (d) => { d.incomes.push({ ...d.incomes[0], id: 2, month: "2026-10", tipo: "Outro", ganhoManual: 3000 }, { ...d.incomes[0], id: 3, month: "2026-11", tipo: "Outro", ganhoManual: 3000 }, comissao("Recebido", { ...DONOS[0][1] }, 1000, "2026-11")); });
+  // "quero guardar 280 por mês" é 10% dos 2.800, não 9% dos 3.300
+  await pessoa(async ({ diz, calc }) => {
+    assert.match(await diz("quero guardar 280 por mês"), /10%/);
+    assert.equal((await calc()).overview.atual.guardadoPrevisto, 280);
+  }, (d) => { d.incomes.push(comissao("Recebido", { ...DONOS[0][1] })); });
+  // o que já tem destino: 1.480 de contas e 500 da viagem, de 3.300
+  await pessoa(async ({ diz }) => assert.match(await diz("quanto já está comprometido em dezembro?"), /\(60% do que entra já tem destino\)/), (d) => { d.incomes.push(comissao("Recebido", { ...DONOS[0][1] })); });
+});
+
+test("23. a folha do \"Hoje\" só diz que o livre conta com dinheiro que não entrou quando ele conta mesmo", async () => {
+  const { MesView } = await import("../src/components/MesView");
+  // o texto da tela inteira, também o das folhas que abrem no toque
+  const textos = (x: any): string => (x == null || typeof x === "boolean" ? "" : typeof x === "string" || typeof x === "number" ? String(x) : Array.isArray(x) ? x.map(textos).join("") : x.props ? Object.values(x.props).map(textos).join("") : "");
+  const casos: [string, boolean, (d: any) => void][] = [
+    ["tudo recebido", false, () => {}],
+    ["só falta o que já tem dono", false, (d) => { d.incomes.push(comissao("Pendente", { ...DONOS[0][1] })); }],
+    ["falta metade do salário", true, (d) => { d.incomes[0].ganhoManual = 2000; d.incomes.push({ ...d.incomes[0], id: 2, descricao: "Vale", ganhoManual: 800, dia: 20, status: "Pendente" }); }],
+  ];
+  mock.timers.enable({ apis: ["Date"], now: new Date(`${HOJE}T15:00:00Z`) });
+  try {
+    for (const [nome, diz, ini] of casos) await pessoa(async () => {
+      const tela = textos(await MesView({ mes: MES }));
+      assert.match(tela, /Até o dinheiro cair/, nome);
+      assert.equal(/conta com dinheiro que ainda não entrou/.test(tela), diz, nome);
+    }, ini);
+  } finally { mock.timers.reset(); }
+});
+
+/** o cartão fecha dia 15 e vence dia 22: a compra de 10/12 pesa no livre de dezembro */
+const comCartao = (para: string) => (d: any) => { vai({ Comissão: para })(d); d.settings.cartao = { nome: "Nubank", fechamento: 15, vencimento: 22, limite: null, desde: "2026-10-01" }; };
+const naFatura = (hotel: string) => ["date,title,amount", `2026-12-10,Hotel Beira Mar,"${hotel}"`, '2026-12-11,Padaria Central,"12,00"'].join("\n");
+test("24. a compra que chega pela fatura do cartão (arquivo ou PDF) sai do separado como na conversa", async () => {
+  const { importarFaturaArquivo } = await import("../src/lib/faturaArquivo"), { aplicarFaturas } = await import("../src/lib/faturaLida"), { ops } = await import("../src/lib/repo");
+  const lida = { banco: "Nubank", cartao: "", final: "", bandeira: "", vencimento: "2026-12-22", fechamento: "2026-12-15", total: 312, limite: null, linhas: [["Hotel Beira Mar", 300, "2026-12-10"], ["Padaria Central", 12, "2026-12-11"]].map(([descricao, valor, data]) => ({ tipo: "compra", data, descricao, valor, parcela: null, parcelas: null })) };
+  const chega: [string, (muda: any) => Promise<string>][] = [
+    ["arquivo", async () => importarFaturaArquivo(naFatura("300,00"), { source: "app", rotulo: "Fatura" })],
+    ["PDF", async (muda) => { let r = ""; await muda((d: any) => { r = aplicarFaturas(d, [lida as never], { source: "app", hoje: HOJE }).reply; }); return r; }],
+  ];
+  mock.timers.enable({ apis: ["Date"], now: new Date(`${HOJE}T15:00:00Z`) });
+  try {
+    let naConversa = 0;
+    await pessoa(async ({ diz, livre }) => {
+      for (const t of ["recebi 500 de comissão", "gastei 300 no hotel no cartão", "gastei 12 na padaria no cartão"]) await diz(t);
+      naConversa = await livre();
+      assert.equal(naConversa, 468);
+    }, comCartao("viagem"));
+    for (const [nome, manda] of chega) {
+      await pessoa(async ({ diz, livre, muda }) => {
+        await diz("recebi 500 de comissão");
+        mock.timers.tick(5);
+        const r = (await manda(muda)).replace(/\u00a0/g, " ").replace(/\*/g, "");
+        assert.equal(await livre(), naConversa, `${nome}: ${r}`);
+        assert.match(r, /Do que você já me disse para onde vai:\n• Hotel Beira Mar \(R\$ 300,00\): saiu do separado da viagem: restam R\$ 200,00\. O livre não muda\./, nome);
+        // a mesma fatura outra vez não tira de novo, e o desfazer devolve
+        mock.timers.tick(5);
+        assert.doesNotMatch(await manda(muda), /Do que você já me disse/);
+        assert.equal(await livre(), naConversa);
+        await muda((d: any) => { while (d.bills.length) ops.undoLast(d); });
+        assert.match(await diz("dá pra gastar?"), /Separado: viagem R\$ 500,00/);
+      }, comCartao("viagem"));
+    }
+    // sem nada separado, a resposta da fatura é a de sempre
+    await pessoa(async ({ muda }) => assert.doesNotMatch(await chega[1][1](muda), /Do que você já me disse/), comCartao("viagem"));
+  } finally { mock.timers.reset(); }
+});
+test("25. a compra que ela já tinha tirado do separado continua dele quando a fatura traz o valor certo", async () => {
+  const { importarFaturaArquivo } = await import("../src/lib/faturaArquivo");
+  mock.timers.enable({ apis: ["Date"], now: new Date(`${HOJE}T15:00:00Z`) });
+  try {
+    for (const meta of [false, true]) await pessoa(async ({ diz, livre, ler }) => {
+      await diz("recebi 500 de comissão");
+      await diz("gastei 300 no hotel no cartão");
+      assert.equal(await livre(), 480);
+      mock.timers.tick(5);
+      const r = await importarFaturaArquivo(naFatura("310,00"), { source: "app", rotulo: "Fatura" });
+      assert.match(r, /com o valor do banco/);
+      assert.equal(await livre(), 468, r);
+      const d = await ler();
+      assert.deepEqual(d.bills.map((b: any) => [b.conta, b.valor, b.doDono?.valor ?? 0]), [["Hotel Beira Mar", 310, 310], ["Padaria Central", 12, 0]]);
+      if (meta) assert.equal(d.metas[0].atual, 390); // 200 + 500 - 310
+    }, (d) => { comCartao("viagem")(d); if (meta) d.metas = [{ id: 1, nome: "Viagem", alvo: 3000, atual: 200, prazo: "2027-12" }]; });
+  } finally { mock.timers.reset(); }
+});
+test("26. o ganho que entra pelo extrato no começo do app segue a mesma regra, com o gasto do mesmo extrato", async () => {
+  const { lancarEntradasDoMes } = await import("../src/lib/comecoConversa"), { ops } = await import("../src/lib/repo");
+  const entra = async ({ muda }: Pick<Fala, "muda">) => { let r = ""; await muda((d) => { r = lancarEntradasDoMes(d, HOJE, "app"); }); return r.replace(/\u00a0/g, " ").replace(/\*/g, ""); };
+  const lidas = (d: any) => { d.entradasLidas = [{ data: "2026-12-08", descricao: "Comissão", valor: 500 }]; };
+  await pessoa(async ({ muda, livre, diz }) => {
+    await muda((d) => { ops.addBill(d, { month: MES, conta: "Hotel Beira Mar", valor: 300, dia: 9, pago: true, origem: "extrato" } as never); });
+    const r = await entra({ muda });
+    assert.equal(await livre(), 480, r);
+    assert.match(r, /• Comissão: R\$ 500,00 \(08\/12\)\nDo que você já me disse para onde vai:\n• Comissão: separei R\$ 500,00 para a viagem, fora do livre\.\n• Hotel Beira Mar \(R\$ 300,00\): saiu do separado da viagem: restam R\$ 200,00\. O livre não muda\./);
+    await diz("desfazer");
+    assert.equal(await livre(), 180);
+  }, (d) => { vai({ Comissão: "viagem" })(d); lidas(d); });
+  // quem não disse para onde vai: como sempre foi
+  await pessoa(async ({ muda, livre }) => { assert.doesNotMatch(await entra({ muda }), /Do que você já me disse/); assert.equal(await livre(), 830); }, lidas);
 });

@@ -67,7 +67,9 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
   const s = ds.settings;
   const atual = monthKeyOf(c.today);
   const resumo = computeResumo(c.months, s);
-  const media = resumo.mediaGanhos;
+  // a média do que entra para as contas: sem o que veio com dono nos meses que fecharam
+  const fechados = c.months.filter((m) => m.status === "finalizado");
+  const media = resumo.mediaGanhos == null ? null : resumo.mediaGanhos - fechados.reduce((a, m) => a + (m.donoEntrou ?? 0), 0) / fechados.length;
 
   // o ganho que já tem dono ("a comissão é para a viagem") não é dinheiro para as contas nem para sobrar
   const doMes = (i: IncomeView) => !i.dono?.separa;

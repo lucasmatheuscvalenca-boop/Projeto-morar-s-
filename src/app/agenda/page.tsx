@@ -48,7 +48,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   // o que falta receber no mês: o fixo cai no dia dele (ou no dia do fixo em Ajustes); o resto fica sem dia certo
   const receber = (doApp(mes)?.incomes ?? [])
     .filter((i) => !i.auto && i.falta > 0)
-    .map((i) => ({ id: i.id, nome: i.descricao, valor: i.falta, data: dataNoMes(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
+    .map((i) => ({ id: i.id, nome: i.descricao, dia: i.dia, valor: i.falta, data: dataNoMes(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
 
   const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + i.valor, 0);
   // também as deste mês: no celular elas ficavam só como um ponto num dia que já passou
@@ -97,8 +97,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     <div className="a-tr cc agenda-tr ag-l entra" key={`g${r.id}`}>
       <form action={receiveIncomeAction}>
         <input type="hidden" name="id" value={r.id} />
-        {/* o mês ainda não abriu: o ganho é achado pelo nome quando ela marcar */}
-        {r.id < 0 && <><input type="hidden" name="mes" value={mes} /><input type="hidden" name="nome" value={r.nome} /></>}
+        {/* o mês ainda não abriu: o ganho é achado pelo nome, pelo dia e pelo valor quando ela marcar */}
+        {r.id < 0 && <><input type="hidden" name="mes" value={mes} /><input type="hidden" name="nome" value={r.nome} /><input type="hidden" name="dia" value={r.dia ?? ""} /><input type="hidden" name="valor" value={r.valor} /></>}
         <Tick on={false} label={`Marcar ${r.nome} como recebido`} reacao="ganho" />
       </form>
       <span className="ag-ic entra" aria-hidden="true">+</span>

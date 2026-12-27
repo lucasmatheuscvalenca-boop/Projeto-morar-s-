@@ -73,7 +73,7 @@ const manda = async (id: string, texto: string) => {
 async function gastoDe(geral: number, porPessoa: Record<string, number> = {}): Promise<void> {
   const { ADMIN, mutateDe } = await import("../src/lib/store");
   await mutateDe(ADMIN, (d) => {
-    d.ai = { model: "claude-opus-5-5", limitUsd: 50, periodo: "mensal", tetoPessoaUsd: 5 };
+    d.ai = { model: "claude-opus-5-5", limitUsd: 100, periodo: "mensal", tetoPessoaUsd: 5 };
     d.aiUsage = { totalUsd: geral, byMonth: { [MES]: geral }, calls: 0, avisos: [], porPessoa: { [MES]: porPessoa } };
     delete d.sttUso;
   });
@@ -109,36 +109,36 @@ test("60 pedidos juntos de quem ainda não gastou, todos no pior caso: o princip
   assert.equal(u.reservas, undefined, "no fim, nada fica reservado");
 });
 
-test("o limite geral de US$ 50 vale para todos, também para quem administra, que não tem teto próprio", async () => {
+test("o limite geral de US$ 100 vale para todos, também para quem administra, que não tem teto próprio", async () => {
   zerar();
   const { ADMIN, mutateDe } = await import("../src/lib/store");
   const caio = await pessoa();
   await mutateDe(ADMIN, (d) => { d.comecoFeito = "2026-10-01T12:00:00Z"; d.months = [{ key: MES, guardado: null }]; });
   await gastoDe(12);
   assert.equal((await manda(ADMIN, FRASE)).claude, true, "gastou 12 e segue: ele não tem teto de 5");
-  await gastoDe(49.7);
+  await gastoDe(99.7);
   zerar();
   const rs = await juntos(40, (i) => manda(i % 2 ? ADMIN : caio, FRASE));
   assert.ok(rs.every((r) => r.reply.trim().length > 0));
   const u = await gastoAtual();
-  console.log(`40 juntos a partir de US$ 49,70 no geral: foi a US$ ${u.byMonth[MES].toFixed(4)}`);
-  assert.ok(u.byMonth[MES] <= 50, `o geral foi a US$ ${u.byMonth[MES]}`);
-  assert.ok(u.byMonth[MES] > 49.7);
+  console.log(`40 juntos a partir de US$ 99,70 no geral: foi a US$ ${u.byMonth[MES].toFixed(4)}`);
+  assert.ok(u.byMonth[MES] <= 100, `o geral foi a US$ ${u.byMonth[MES]}`);
+  assert.ok(u.byMonth[MES] > 99.7);
   // no limite, quem administra é atendido pela leitura do app
-  await gastoDe(50);
+  await gastoDe(100);
   pedidos.length = 0;
   const r = await manda(ADMIN, "gastei 37 reais na padaria do bairro ontem de tarde");
   assert.equal(pedidos.length, 0);
   assert.match(r.reply, /37/);
 });
 
-test("a sobra do limite geral não paga mais nem uma mensagem: acabou, avisa uma vez, e o gasto não passa de US$ 50", async () => {
+test("a sobra do limite geral não paga mais nem uma mensagem: acabou, avisa uma vez, e o gasto não passa de US$ 100", async () => {
   zerar();
   const { ADMIN, readDocDe } = await import("../src/lib/store");
   const { avisoDoLimite } = await import("../src/lib/ai");
   const { aiState } = await import("../src/lib/config");
   const ivo = await pessoa();
-  await gastoDe(49.96);
+  await gastoDe(99.96);
   let parou = false;
   for (let i = 0; i < 60 && !parou; i++) {
     const antes = pedidos.length;
@@ -148,13 +148,13 @@ test("a sobra do limite geral não paga mais nem uma mensagem: acabou, avisa uma
   assert.ok(parou);
   const d = await readDocDe(ADMIN);
   console.log(`o limite geral acabou em US$ ${d.aiUsage.byMonth[MES]}, depois de ${pedidos.length} mensagens no modelo leve`);
-  assert.ok(pedidos.length > 3 && d.aiUsage.byMonth[MES] <= 50);
+  assert.ok(pedidos.length > 3 && d.aiUsage.byMonth[MES] <= 100);
   const ai = aiState(d, HOJE);
   assert.deepEqual([ai.ligado, ai.motivo], [false, "limite atingido"]);
   assert.equal(d.aiUsage.avisos.filter((a) => a.endsWith(":100")).length, 1, `avisos: ${d.aiUsage.avisos}`);
   assert.equal(avisoDoLimite(d, HOJE), null, "o aviso sai uma vez só");
   // o Lucas aumentou o limite: volta na hora
-  d.ai.limitUsd = 60;
+  d.ai.limitUsd = 110;
   assert.equal(aiState(d, HOJE).ligado, true);
 });
 
@@ -180,7 +180,7 @@ test("a reserva cobre o pior caso de cada leitura da conversa (se o prompt cresc
   assert.ok(leve, "o leve também é conferido");
   // enquanto o limite geral não acabou, a mensagem mais barata sempre cabe: não existe "ligado" sem responder ninguém
   const { limiteAcabou } = await import("../src/lib/config");
-  assert.ok(limiteAcabou(50 - leve.reservado, 50), `com menos de US$ ${leve.reservado} de sobra ninguém é atendido, e o limite não acabou`);
+  assert.ok(limiteAcabou(100 - leve.reservado, 100), `com menos de US$ ${leve.reservado} de sobra ninguém é atendido, e o limite não acabou`);
   responde = () => ({ tipo: "conversa", resposta: "Certo.", certeza: "alta" });
   await comReserva({ today: HOJE, model: MODELO_RESERVA, pessoa: { id: "uinstagram", teto: 1.25 }, usd: estimarInstagram(MODELO_RESERVA) }, () => lerInsta("oi ".repeat(300), "direct" as never, Array.from({ length: 6 }, () => "fala ".repeat(60)), { apiKey: "sk-ant-ficticia" }));
   const opus = "claude-opus-5-5";
@@ -291,12 +291,12 @@ test("as doze faturas do ano juntas são lidas; com arquivos demais, o teto dos 
   assert.ok(demais > 0 && await custou(leo) <= 4.26, `40 juntas: US$ ${await custou(leo)} (o último pode passar do teto, e mais nenhum)`);
   // o limite geral não passa nem quando cada arquivo custa mais que o comum, também com os de quem administra
   saida = () => 16_000;
-  await gastoDe(48);
+  await gastoDe(98);
   const { ADMIN } = await import("../src/lib/store");
   await Promise.all([varios(ADMIN, 10, 5), varios(leo, 10, 5)]);
   const geral = (await gastoAtual()).byMonth[MES];
-  console.log(`20 arquivos caros a partir de US$ 48,00 no geral: foi a US$ ${geral.toFixed(2)}`);
-  assert.ok(geral > 48 && geral <= 50, `o geral foi a US$ ${geral}`);
+  console.log(`20 arquivos caros a partir de US$ 98,00 no geral: foi a US$ ${geral.toFixed(2)}`);
+  assert.ok(geral > 98 && geral <= 100, `o geral foi a US$ ${geral}`);
   // o arquivo comprimido esconde as páginas (todas, ou menos a primeira): não pode parecer pequeno
   const comum = estimarDocumento({ anexo: pdf(5) });
   assert.ok(comum > 0.2 && comum < 0.3, `cinco páginas: US$ ${comum}`);

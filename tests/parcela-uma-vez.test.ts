@@ -285,3 +285,26 @@ test("11. um assunto novo no meio encerra cada pergunta da parcela: a resposta c
     await diz("paguei o empréstimo"); await diz("250"); assert.equal((await ler()).dividas[0].saldo, 3750);
   }, (d) => { d.dividas = [divida({ parcela: undefined })]; });
 });
+
+test("12. o saldo é um só: na resposta, no \"quanto falta\", no plano e nos dados, com a conta no mês ou sem ela", async () => {
+  const comConta = (d: any) => { d.recurring.push(conta("Banco Boa Vista", 400)); d.dividas = [divida({ conta: 90, suaConta: true })]; };
+  const semConta = (d: any) => { d.dividas = [divida()]; }, disseSim = (d: any) => { d.dividas = [divida({ nasContas: true })]; };
+  // 4.000 a 3%: os juros do mês são 120. O que ela paga além da parcela, ou avisa que é a mais, sai inteiro da dívida
+  for (const [fala, saldo, certo] of [
+    ["paguei o empréstimo", 3720, "3.720,00"], ["paguei 400 da dívida do empréstimo", 3720, "3.720,00"], ["paguei 500 da dívida do empréstimo", 3620, "3.620,00"],
+    ["paguei 150 da dívida do empréstimo", 3850, "3.850,00"], ["paguei 500 a mais da dívida do empréstimo", 3500, "3.500,00"],
+  ] as [string, number, string][]) for (const ini of [comConta, semConta, disseSim]) await pessoa(async ({ diz, ler }) => {
+    const quem = `${fala}, ${ini.name}`;
+    assert.ok((await diz(fala)).includes(`Faltam *R$ ${certo}*`), quem); assert.equal((await ler()).dividas[0].saldo, saldo, quem);
+    assert.ok((await diz("quanto falta do empréstimo?")).startsWith(`Faltam *R$ ${certo}`), quem);
+    assert.ok((await diz("como saio das dívidas?")).includes(`Empréstimo: R$ ${certo}`), quem);
+  }, ini);
+  // pagou tudo o que o app dizia que faltava: acabou, e não sobram os juros do mês
+  for (const ini of [comConta, semConta, disseSim]) await pessoa(async ({ diz, ler }) => { assert.match(await diz("paguei 4000 da dívida do empréstimo"), /Quitada!/, ini.name); assert.equal((await ler()).dividas.length, 0, ini.name); }, ini);
+  // a conta da parcela só começa no mês que vem: quitar a encerra, e o desfazer devolve as duas
+  await pessoa(async ({ diz, ler }) => {
+    const era = (await ler()).recurring;
+    await diz("paguei 4000 da dívida do empréstimo"); assert.equal((await ler()).dividas.length, 0);
+    await diz("desfazer"); assert.deepEqual((await ler()).recurring, era); assert.equal((await ler()).dividas[0].saldo, 4000);
+  }, (d) => { d.recurring.push(conta("Empréstimo", 400, 90, { inicio: "2027-01-01", parcelas: 13 })); d.dividas = [divida({ conta: 90 })]; });
+});

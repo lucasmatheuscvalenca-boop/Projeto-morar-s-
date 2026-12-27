@@ -42,7 +42,7 @@ import { BotaoAjuda, BotaoMenu } from "./TopoBotoes";
 import { Anel, AnelPartes } from "./Anel";
 import { IrParaSecao, VerTodas } from "./MesCelular";
 import { CORES_CASAL, verMetaCasal } from "@/lib/casal";
-import { hojeDoMes, livreDoMes } from "@/lib/diaADia";
+import { hojeDoMes, livreDoMes, livreEsperaDinheiro } from "@/lib/diaADia";
 import { BadgeApp } from "./SemInternet";
 import { contasDoBadge } from "@/lib/badge";
 import { lembretesParados } from "@/lib/saude";
@@ -59,6 +59,9 @@ import { Somar } from "./Somar";
 import { SaldoDias } from "./SaldoDias";
 import { apertoDoMes, projecaoSaldo } from "@/lib/projecao";
 import { abertos, emAberto } from "@/lib/emprestimos";
+import { restaDoGanho, separados } from "@/lib/dinheiroComDono";
+import { doSeparadoHoje, separadoNoMes, separadosNoFim } from "@/lib/separadoTela";
+import { juntos, LinhasDoSeparado, nomesNaLista, nomesNoTopo, preso, SeparadoNaConta, SeparadoNoTopo, totalSeparado } from "./Separado";
 
 const MES = (label: string) => label.split(" ")[0];
 const minusc = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -73,6 +76,7 @@ const IC = {
   saldo: <svg {...tr}><path d="M3.5 9.5 12 4.5l8.5 5" /><path d="M6 10.5v7M10 10.5v7M14 10.5v7M18 10.5v7M3.5 20h17" /></svg>,
   cartao: <svg {...tr}><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 14.5h3" /></svg>,
   vai: <svg {...tr}><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5V12l7.4 4.2" /></svg>,
+  separado: <svg {...tr}><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11l8.6 8.6a1.5 1.5 0 0 1 0 2.1l-4.9 4.9a1.5 1.5 0 0 1-2.1 0L4 11z" /><circle cx="8.3" cy="8.3" r="1.1" /></svg>,
   deve: <svg {...tr}><circle cx="12" cy="8.5" r="3.5" /><path d="M5.5 20c.7-3.5 3.3-5.5 6.5-5.5s5.8 2 6.5 5.5" /></svg>,
   ganhos: <svg {...tr}><path d="M12 4.5v15M6 13.5l6 6 6-6" /></svg>,
   queda: <svg {...tr}><path d="M3 7l6 6 4-4 8 8" /><path d="M15 17h6v-6" /></svg>,
@@ -237,6 +241,11 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   // VR que entrou nos ganhos sem a pessoa dizer o valor: pede para confirmar
   const vr = ehAtual && doc.confirmarVR ? vrAtual(doc, hoje) : null;
   const { livre, inicial } = livreDoMes(m);
+  // o dinheiro que já tem dono: quanto cada um tirou do livre deste mês, e o que está separado agora (no mês que passou, o que
+  // havia no fim dele; no mês que vem, só o que já está previsto)
+  const donos = separadoNoMes(c, ds.bills, m);
+  const doMesSeparado = donos.flatMap((l) => (l.guardado || l.valor < 0.005 ? [] : [{ para: l.para ?? "", valor: l.valor }]));
+  const separadosAqui = ehAtual ? separados(c) : quando === "passado" ? separadosNoFim(c, m.key) : doMesSeparado.filter((x) => x.para);
 
   // Hoje: o gasto de hoje e quanto dá para gastar por dia até o fim do mês. O limite de hoje é fixo no dia
   // (o livre de manhã dividido pelos dias que faltam); o "por dia até o fim" é o livre de agora dividido pelos
@@ -256,6 +265,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   const gastosHoje = hojeM.itens;
   const gastoHoje = hojeM.gasto;
   const dias = hojeM.dias;
+  // o que ela gastou hoje do que tinha separado sai de lá: não é gasto do livre nem "previsto"
+  const doSeparado = doSeparadoHoje(m, gastosHoje), soPrevisto = Math.round((hojeM.previsto - doSeparado.valor) * 100) / 100;
   const orcHoje = hojeM.limite;
   const porDiaAgora = hojeM.porDia;
   const pctLivre = inicial > 0 ? Math.max(0, Math.min(1, livre / inicial)) : 0;
@@ -331,7 +342,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   const porCat = new Map<string, ItemCat[]>();
   const poe = (cat: string, it: ItemCat) => porCat.set(cat, [...(porCat.get(cat) ?? []), it]);
   for (const r of m.recorrentes) poe(r.cat, { chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? "previsão do cartão" : "conta fixa" });
-  for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: `${b.previsto && !b.pago && b.tipo === "Variável" ? "previsto" : ""}${b.previsto && !b.pago && b.tipo === "Variável" && b.dia ? " · " : ""}${b.dia ? `dia\u00a0${b.dia}` : ""}`, b });
+  for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: [b.doDono && (b.doDono.meta != null ? "da meta" : "do separado"), b.previsto && !b.pago && b.tipo === "Variável" && "previsto", b.dia && `dia\u00a0${b.dia}`].filter(Boolean).join(" · "), b });
   // compra paga na fatura de outro mês (comprou depois de fechar): diz qual, porque é lá que ela pesa no livre
   const faturaDeOutroMes = (b: BillView) => {
     const f = faturaDaCompra(b, cartoes);
@@ -539,15 +550,16 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         <>
           <p>
             Até o dinheiro cair{aperto.proximoMes ? `, no dia ${aperto.entra} do mês que vem` : aperto.semData ? "" : `, no dia ${aperto.entra}`}, só dá para gastar o que já está na conta.
-            {" "}O valor de hoje é o que havia nela hoje cedo, já tirando as contas que vencem antes, dividido {aperto.dias === 1 ? "por 1 dia" : `pelos ${aperto.dias} dias`} até lá.
+            {" "}O valor de hoje é o que havia nela hoje cedo, já tirando as contas que vencem antes{separadosAqui.length ? " e o que está separado" : ""}, dividido {aperto.dias === 1 ? "por 1 dia" : `pelos ${aperto.dias} dias`} até lá.
           </p>
-          <p className="muted">O Livre no mês (<V v={livre} />) conta com dinheiro que ainda não entrou. Até ele cair, só dá para gastar o que já está na conta.</p>
+          {livreEsperaDinheiro(m) && <p className="muted">O Livre no mês (<V v={livre} />) conta com dinheiro que ainda não entrou. Até ele cair, só dá para gastar o que já está na conta.</p>}
           <p className="muted">Se você paga adiantado uma conta que só vence {aperto.proximoMes || aperto.semData ? "depois de o dinheiro cair" : `no dia ${aperto.entra} ou depois`}, este valor diminui: o dinheiro sai da conta agora e sobra menos até lá. Quando o dinheiro cair, o valor sobe de novo.</p>
         </>
       ) : (
         <p>O valor de hoje é o Livre no mês de hoje cedo dividido {dias === 1 ? "por 1 dia, o de hoje" : `pelos ${dias} dias que faltam em ${nomeMin}, contando hoje`}. Ele fica parado até amanhã: o que você gasta hoje sai dele.</p>
       )}
-      {hojeM.previsto > 0.004 && <p className="muted">O gasto que já estava previsto para hoje (<V v={hojeM.previsto} />) não entra aqui: ele saiu do livre quando foi anotado.</p>}
+      {doSeparado.valor > 0.004 && <p className="muted">O que saiu {doSeparado.meta ? "da meta" : "do separado"} hoje (<V v={doSeparado.valor} />) não entra{"\u00a0"}aqui.</p>}
+      {soPrevisto > 0.004 && <p className="muted">O gasto que já estava previsto para hoje (<V v={soPrevisto} />) não entra aqui: ele saiu do livre quando foi anotado.</p>}
       <p className="muted">Amanhã a conta é feita de novo, com o que sobrar.</p>
     </>
   );
@@ -555,11 +567,12 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   // tocou no "Livre no mês": a conta dele
   const explicaLivre = (
     <>
-      <p>É o que sobra para gastar em {nomeMin}, depois das contas{semReserva ? "" : " e do que é para guardar"}.</p>
+      <p>É o que sobra para gastar em {nomeMin}, depois das contas{doMesSeparado.length ? (semReserva ? <> e do que está{"\u00a0"}separado</> : <>, do que é para guardar e do que está{"\u00a0"}separado</>) : semReserva ? "" : " e do que é para guardar"}.</p>
       <div className="folha-info num">
         <div><span className="muted">Entra no mês</span><V v={m.ganhos} /></div>
         <div><span className="muted">Contas e gastos</span><span>− <V v={m.contas} /></span></div>
         {!semReserva && <div><span className="muted">{m.comeco ? "Guardado" : "Para guardar"}</span><span>− <V v={reserva} /></span></div>}
+        <SeparadoNaConta linhas={donos} porFora={m.metaGuardar > 0 ? `Guardado por fora dos ${pct(m.metaGuardar)}` : "Guardado"} />
         <div><b>Livre no mês</b><b><V v={livre} /></b></div>
       </div>
       <p className="muted">
@@ -576,6 +589,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           ["Entrou", m.ganhos, m.aReceber > 0.004 ? <>a receber <V v={m.aReceber} /></> : "tudo recebido"],
           ["Gastou", m.contas, m.aPagar > 0.004 ? <>a pagar <V v={m.aPagar} /></> : "contas e gastos"],
           ...(semReserva ? [] : [["Guardou", guardado, m.ganhos > 0.004 ? `${pct(guardado / m.ganhos)} do que entrou` : ""] as [string, number, ReactNode]]),
+          ...(doMesSeparado.length ? [["Separou", totalSeparado(doMesSeparado), nomesNoTopo(doMesSeparado)] as [string, number, ReactNode]] : []),
         ]
       : [
           ["Entra", m.ganhos, m.aReceber > 0.004 ? <>a receber <V v={m.aReceber} /></> : quando === "futuro" ? "previsto" : "tudo recebido"],
@@ -585,6 +599,10 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
             : [(m.comeco || m.metaGuardar === 0
                 ? ["Guardado", guardado, m.comeco ? "primeiro mês no app" : "neste mês"]
                 : [`Guardar ${pct(m.metaGuardar)}`, m.guardadoPrevisto, quando === "futuro" ? "do que entra" : <>guardado <V v={guardado} />{m.guardadoPrevisto > 0.004 ? ` · ${pct(guardado / m.guardadoPrevisto)}` : ""}</>]) as [string, number, ReactNode]]),
+          // sem ele, a conta do topo não fechava. Quando o total de agora junta outros meses, diz de qual é este número
+          ...(doMesSeparado.length
+            ? [["Separado", totalSeparado(doMesSeparado), !ehAtual ? "previsto" : !separadosAqui.length ? "quando cair" : Math.abs(totalSeparado(separadosAqui) - totalSeparado(doMesSeparado)) > 0.004 ? "neste mês" : <SeparadoNoTopo key="s" xs={separadosAqui} />] as [string, number, ReactNode]]
+            : []),
         ];
 
   return (
@@ -641,7 +659,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           <>
             <div className="cv-rot">Sobrou em {nomeMin}</div>
             <div className={`cv-num num ${m.gasteComoQuiser < 0 ? "neg" : ""}`}><Grande v={m.gasteComoQuiser} /></div>
-            <div className="cv-sub num so-cel"><span>Entrou <V v={m.ganhos} /></span> · <span>gastou <V v={m.contas} /></span>{!semReserva && <> · <span>guardou <V v={guardado} /></span></>}</div>
+            <div className="cv-sub num so-cel"><span>Entrou <V v={m.ganhos} /></span> · <span>gastou <V v={m.contas} /></span>{!semReserva && <> · <span>guardou <V v={guardado} /></span></>}{doMesSeparado.length > 0 && <> · <span>separou <V v={totalSeparado(doMesSeparado)} /></span></>}</div>
           </>
         ) : (
           <>
@@ -1022,7 +1040,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
               <span className="sec-v num"><V v={gastoHoje} /> <small>{orcHoje > 0.004 ? <>de <V v={orcHoje} /></> : vazia || semGanho ? "anote um ganho" : "sem folga hoje"}</small></span>
               <span className="h2-barra"><i style={{ width: `${(semGanho ? 0 : pctHoje * 100).toFixed(1)}%` }} className={pctHoje >= 1 && !semGanho ? "passou" : ""} /></span>
             </AbrirConversa>
-            {hojeM.previsto > 0.004 && <p className="h3-nota">+ <V v={hojeM.previsto} /> que já estava previsto (não conta no de hoje)</p>}
+            {doSeparado.valor > 0.004 && <p className="h3-nota">+ <V v={doSeparado.valor} /> {doSeparado.meta ? "da meta" : "do separado"}{juntos(doSeparado.de).length <= 34 ? `: ${juntos(doSeparado.de)}` : ""}</p>}
+            {soPrevisto > 0.004 && <p className="h3-nota">+ <V v={soPrevisto} /> que já estava previsto (não conta no de hoje)</p>}
             {hojeM.noCartaoDepois > 0.004 && <p className="h3-nota">+ <V v={hojeM.noCartaoDepois} /> no cartão, na fatura do mês que vem</p>}
             {!nadaHoje && gastosHoje.length === 0 && <form action={nadaHojeAction} className="h3-nada"><button className="mc-acao">Nada hoje</button></form>}
           </div>
@@ -1030,7 +1049,14 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
 
           </div>
         )}
-        {(!some("ganhos") || (temGuardado && !some("guardado")) || (ehAtual && devendo.length > 0 && !some("devendo"))) && <div className="pcol pcol-c">
+        {(separadosAqui.length > 0 || !some("ganhos") || (temGuardado && !some("guardado")) || (ehAtual && devendo.length > 0 && !some("devendo"))) && <div className="pcol pcol-c">
+        {/* Separado: o dinheiro que já tem dono, entre Hoje e Contas. O "Liberar" é só do mês de hoje */}
+        {separadosAqui.length > 0 && (
+          <Secao className={`o-1 sp-sec${longo(totalSeparado(separadosAqui))}`} fixaNoPc icone={IC.separado} id="mes:separado" titulo="Separado" sub={nomesNaLista(separadosAqui)} valor={<V v={totalSeparado(separadosAqui)} />}>
+            <LinhasDoSeparado xs={separadosAqui} libera={ehAtual} />
+            {ehAtual && <p className="sl-explica">{separadosAqui.length === 1 ? "Já tem dono" : "Já têm dono"}, fora do livre. Liberar devolve ao livre deste{"\u00a0"}mês.</p>}
+          </Secao>
+        )}
         {/* Quem me deve (no mês de hoje, quando tem alguém devendo) */}
         {ehAtual && devendo.length > 0 && !some("devendo") && (
           <Secao
@@ -1100,6 +1126,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
               i.auto ? "veio do mês anterior"
               : i.status === "Parcial" ? <>recebeu <V v={i.recebido} /></>
               : !recebido && (i.tipo === "Fixo" || i.tipo === "Comissão") ? `cai dia ${i.tipo === "Fixo" ? i.dia ?? s.diaFixo ?? 1 : s.diaComissao ?? 15}`
+              : i.dono?.separa && restaDoGanho(i) > 0.004 ? `${i.dono.guardado != null || i.dono.meta != null ? "guardado" : "separado"}: ${preso(i.dono.para)}`
               : i.valorSistema != null ? <>contrato <V v={i.valorSistema} /></>
               : null;
             return (

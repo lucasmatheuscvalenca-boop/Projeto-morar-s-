@@ -7,7 +7,7 @@
 // Até o próximo dinheiro cair, o "por dia" é o que está na conta (menos as contas que vencem antes) dividido pelos
 // dias até lá, quando isso é menos que o livre do mês por dia: o livre conta com o ganho que ainda não caiu.
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
-import { computeAll, datasNoMes, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
+import { computeAll, datasNoMes, entraSemDono, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
 import { saldoDeHoje, saldoPeloAnotado } from "./saldo";
@@ -69,7 +69,9 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
     // de guardar. Só quando algo já foi marcado como recebido (neste mês ou antes: no dia 1, o que sobrou do mês
     // passado ainda é o que há até o primeiro dinheiro cair); sem nada recebido não há de onde partir.
     if (!estimar || !c.months.some((v) => v.key <= m.key && (!comeco || v.key >= comeco) && v.recebido >= 0.005)) return null;
-    const parte = m.comeco || m.ganhos < 0.005 ? 0 : Math.max(0, (m.guardadoPrevisto / m.ganhos) * m.recebido - (m.guardado ?? 0));
+    // (o dinheiro com dono não paga os 30%: fica fora do que entra e do que já caiu)
+    const entra = entraSemDono(m);
+    const parte = m.comeco || entra < 0.005 ? 0 : Math.max(0, (m.guardadoPrevisto / entra) * (m.recebido - (m.donoCaiu ?? 0)) - (m.guardado ?? 0));
     base = r2(saldoPeloAnotado(doc, c, comeco) - parte);
   }
   if (base == null) return null;

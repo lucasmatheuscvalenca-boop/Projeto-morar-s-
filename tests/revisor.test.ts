@@ -250,32 +250,40 @@ test("o registro das leituras guarda só tempo e quantidades, e as 40 últimas",
   assert.deepEqual(resumoDasLeituras(xs), { n: 40, meio: 25, maior: 44, revisadas: 40, corrigidas: 40, fechou: 40, comProva: 40 });
 });
 
-test("o limite geral do Claude sobe para US$ 50 e passa a ser por mês, uma vez só cada, e nunca abaixa um maior", async () => {
+test("o limite geral do Claude sobe para US$ 100 e passa a ser por mês, uma vez só cada, e nunca abaixa um maior", async () => {
   const { acertarLimite, faltaAcertarLimite } = await import("../src/lib/config");
   const doc = (limitUsd: number) => ({ ai: { model: "m", limitUsd, periodo: "total" as const }, migracoes: undefined as string[] | undefined });
   const a = doc(20);
   acertarLimite(a);
-  assert.deepEqual([a.ai.limitUsd, a.ai.periodo, faltaAcertarLimite(a)], [50, "mensal", false]);
+  assert.deepEqual([a.ai.limitUsd, a.ai.periodo, faltaAcertarLimite(a)], [100, "mensal", false]);
   Object.assign(a.ai, { limitUsd: 30, periodo: "total" }); // mudou depois na Gestão: fica como a pessoa deixou
   acertarLimite(a);
   assert.deepEqual([a.ai.limitUsd, a.ai.periodo], [30, "total"]);
-  const b = doc(80);
-  acertarLimite(b);
-  assert.equal(b.ai.limitUsd, 80);
+  // um maior fica, e 0 (sem limite escolhido) também
+  for (const [antes, depois] of [[150, 150], [80, 100], [0, 0]]) {
+    const b = doc(antes);
+    acertarLimite(b);
+    assert.equal(b.ai.limitUsd, depois);
+  }
   // ele passou a ler todas as mensagens: o teto por pessoa sobe junto; 0 (sem teto) e um maior ficam
   for (const [antes, depois] of [[1, 5], [0, 0], [8, 8]]) {
     const p = { ...doc(50), ai: { ...doc(50).ai, tetoPessoaUsd: antes } };
     acertarLimite(p);
     assert.equal(p.ai.tetoPessoaUsd, depois);
   }
-  // quem já tinha recebido os US$ 50 (o app de verdade): só falta virar por mês
+  // quem já tinha recebido os US$ 50 (o app de verdade): falta o resto
   const c = { ...doc(50), migracoes: ["2026-12-limite-claude-50"] };
   assert.equal(faltaAcertarLimite(c), true);
   acertarLimite(c);
-  assert.deepEqual([c.ai.limitUsd, c.ai.periodo, c.migracoes.length], [50, "mensal", 3]);
+  assert.deepEqual([c.ai.limitUsd, c.ai.periodo, c.migracoes.length], [100, "mensal", 4]);
+  // e quem já tinha recebido tudo menos os US$ 100 (aprovados em 27/12): só o limite muda
+  const e = { ...doc(50), migracoes: c.migracoes.filter((m) => !m.endsWith("-100")) };
+  assert.equal(faltaAcertarLimite(e), true);
+  acertarLimite(e);
+  assert.deepEqual([e.ai.limitUsd, e.ai.periodo, faltaAcertarLimite(e)], [100, "total", false]);
 });
 
-test("limite por mês: chegou nos US$ 50, para; virou o mês, recomeça do zero sozinho, e os avisos também", async () => {
+test("limite por mês: chegou nos US$ 100, para; virou o mês, recomeça do zero sozinho, e os avisos também", async () => {
   const { ADMIN, mutateDe, readDocDe } = await import("../src/lib/store");
   const { acertarLimite, aiState } = await import("../src/lib/config");
   const { avisoDoLimite, recordUsage } = await import("../src/lib/ai");
@@ -284,16 +292,16 @@ test("limite por mês: chegou nos US$ 50, para; virou o mês, recomeça do zero 
     await mutateDe(ADMIN, (d) => { acertarLimite(d); d.aiUsage = { ...d.aiUsage, totalUsd: 30, byMonth: { "2026-11": 30 }, avisos: [] }; });
     const como = async (dia: string) => { const e = aiState(await readDocDe(ADMIN), dia); return [e.gasto, e.limit, e.ligado, e.motivo]; };
     // o que foi gasto em novembro não conta em dezembro
-    assert.deepEqual(await como("2026-12-01"), [0, 50, true, null]);
-    await recordUsage(41, "2026-12-20");
-    assert.deepEqual(await como("2026-12-20"), [41, 50, true, null]);
-    await recordUsage(9, "2026-12-31");
-    assert.deepEqual(await como("2026-12-31"), [50, 50, false, "limite atingido"]);
-    assert.deepEqual((await readDocDe(ADMIN)).aiUsage.avisos, ["limite:2026-12:50:80", "limite:2026-12:50:100"]);
+    assert.deepEqual(await como("2026-12-01"), [0, 100, true, null]);
+    await recordUsage(81, "2026-12-20");
+    assert.deepEqual(await como("2026-12-20"), [81, 100, true, null]);
+    await recordUsage(19, "2026-12-31");
+    assert.deepEqual(await como("2026-12-31"), [100, 100, false, "limite atingido"]);
+    assert.deepEqual((await readDocDe(ADMIN)).aiUsage.avisos, ["limite:2026-12:100:80", "limite:2026-12:100:100"]);
     // 1º de janeiro: o ano virou e o limite recomeçou
-    assert.deepEqual(await como("2027-01-01"), [0, 50, true, null]);
+    assert.deepEqual(await como("2027-01-01"), [0, 100, true, null]);
     const d = await readDocDe(ADMIN);
-    d.aiUsage.byMonth["2027-01"] = 50;
+    d.aiUsage.byMonth["2027-01"] = 100;
     assert.match(avisoDoLimite(d, "2027-01-15")!.body, /Voltam sozinhos em 01\/02, ou antes, se o limite subir/);
     // o que o dono lê quando acaba: a data em que volta
     const { comUsuario } = await import("../src/lib/store");

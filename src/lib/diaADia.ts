@@ -37,6 +37,9 @@ export function sobraDoMes(m: MonthView): SobraDoMes {
   return { sobra, separado: r2(Math.max(0, sobra - livreDoMes(m).livre)), guardado: r2(Math.max(0, m.guardado ?? 0)) };
 }
 
+/** O livre conta com dinheiro que ainda não caiu? (o que falta cair e já tem dono não está nele) */
+export const livreEsperaDinheiro = (m: Pick<MonthView, "aReceber" | "donoEntrou" | "donoCaiu">): boolean => m.aReceber - ((m.donoEntrou ?? 0) - (m.donoCaiu ?? 0)) > 0.004;
+
 /** Dias que faltam no mês, contando hoje (0 se o mês acabou). */
 export function diasAteFim(m: MonthView, hoje: string): number {
   const [y, mo] = m.key.split("-").map(Number);

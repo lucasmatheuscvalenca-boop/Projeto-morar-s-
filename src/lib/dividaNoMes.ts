@@ -4,7 +4,7 @@
 import { feminino, margem, quitar, type Divida, type PagandoNoMes } from "./coordenador";
 import { addMonths, monthKeyOf, monthName } from "./dates";
 import { hojeDoMes, livreDoMes } from "./diaADia";
-import { computeAll, contaNoMes, ehContaDaFatura, listaCartoes, valorNoMes, type MonthView } from "./finance";
+import { computeAll, contaNoMes, ehContaDaFatura, entraSemDono, listaCartoes, valorNoMes, type MonthView } from "./finance";
 import { money, r2 } from "./money";
 import { apertoDoMes } from "./projecao";
 import { datasetOf, ops } from "./repo";
@@ -180,7 +180,7 @@ export function pagandoNoMes(d: Doc, hoje: string, extra: number): PagandoNoMes 
   };
   const so = conta(0);
   if (!so || so.m.ganhos <= 0.004) return null;
-  const folga = margem({ renda: so.m.ganhos }) / 30;
+  const folga = margem({ renda: entraSemDono(so.m) }) / 30;
   const cabe = Math.max(0, Math.min(so.livre - folga * so.h.dias, so.aperto?.proximoMes ? so.aperto.disponivel - folga * so.aperto.dias : Infinity));
   const usa = cabe >= extra - 0.004 ? extra : Math.floor(cabe / 50) * 50;
   const com = usa > 0.004 ? conta(usa) ?? so : so;

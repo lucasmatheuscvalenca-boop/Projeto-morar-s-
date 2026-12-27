@@ -8,6 +8,7 @@ import { comecoAtivo } from "./comeco";
 import type { BotaoConversa } from "./cartaoConversa";
 import { NOME_REDE, REDES, bancoPorChave, chaveDoBanco, nomeParaCartao, visualDoCartao, type Rede } from "./cartoesVisual";
 import { addDays, addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
+import { avisoDaRegra } from "./donoConversa";
 import { acharParcelada, aplicarFatura, compraParcelada, ddmmFatura, importarFaturaArquivo, inicioDaFatura, linhasDaFaturaCsv, montarFatura, nomeDaCompra, OUTRAS_COMPRAS, type CompraFatura, type LinhaFatura, type ResultadoFatura } from "./faturaArquivo";
 import { aindaVem, cartaoDaCompra, chaveFaturaPaga, diasFechaVence, ehContaDaFatura, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type CartaoCfg, type CartaoConfig } from "./finance";
 import { money, r2 } from "./money";
@@ -315,7 +316,7 @@ function aplicarUma(d: Doc, f0: FaturaDoClaude, source: string, hoje: string): F
       tiradas.push(b.conta);
     }
   }
-  const res = aplicarFatura(d, lida, source, f.banco ?? cart.nome, { mes, cartaoId, ...(total ? { total } : {}), adiantado, undo });
+  const res = aplicarFatura(d, lida, source, f.banco ?? cart.nome, { mes, cartaoId, ...(total ? { total } : {}), adiantado, undo }, hoje);
   if (!res) return null;
   const casou = casarFaturasPagas(d, hoje);
   if (casou.undo.length) ops.log(d, source, `Paga: ${casou.pagas.map((p) => `fatura de ${nomeMes(p.mes)}`).join(", ")}`, casou.undo);
@@ -367,6 +368,7 @@ function textoDaPosta(x: Extract<Feita, { tipo: "posta" }>, d: Doc, hoje: string
   if (x.futuras > 0.004) linhas.push(`As parcelas que ainda vêm também já contam: ${money(x.futuras)} em ${nomeMes(addMonths(r.mes, 1))}.`);
   if (x.tiradas.length) linhas.push(`Tirei as parcelas de ${x.tiradas.slice(0, 4).map((t) => `*${t}*`).join(", ")}: não estão mais na fatura.`);
   if (r.trocadas.length) linhas.push(`Com o valor do banco no lugar do que você anotou: ${r.trocadas.slice(0, 4).map((t) => `*${t.conta}* (era ${money(t.de)}, no banco ${money(t.para)})`).join(", ")}${r.trocadas.length > 4 ? ` e mais ${r.trocadas.length - 4}` : ""}.`);
+  if (r.separado) linhas.push(avisoDaRegra(r.separado));
   if (r.soNoApp.length && !x.soTotal) linhas.push(`No app, mas não na fatura: ${r.soNoApp.slice(0, 4).map((t) => `*${t.conta}* (${money(t.valor)}, ${ddmmFatura(t.data)})`).join(", ")}${r.soNoApp.length > 4 ? ` e mais ${r.soNoApp.length - 4}` : ""}. Se foi no débito ou no Pix, mude a forma; se não existiu, apague.`);
   if (x.datas) linhas.push(`Acertei as datas do cartão pela fatura: fecha dia ${r.cartao.fechamento} e vence dia ${r.cartao.vencimento}.`);
   if (x.paga) linhas.push("Achei o pagamento dela: já está como paga.");

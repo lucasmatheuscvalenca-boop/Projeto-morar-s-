@@ -52,6 +52,8 @@ export interface MesComDono {
   liquidoCaiu: number;
   /** o que foi separado neste mês: fica fora da conta dos 30% */
   entrou: number;
+  /** do que foi separado neste mês, o que já caiu */
+  caiu: number;
   /** o que está na conta e já tem dono, somando os meses (o guardado não está na conta) */
   naConta: number;
   /** o que entrou neste mês na reserva e nas metas por fora dos 30%, menos o que ela tirou de lá */
@@ -96,7 +98,7 @@ export function comDonoPorMes(ds: { incomes: Income[]; bills: Bill[] }): ((mes: 
       if (x) x.falta = r2(x.falta - tira(x.dono, Math.min(it.valor, x.falta)));
     }
     for (const i of donos) if (i.dono!.liberou?.[mes]) tira(i.dono!, i.dono!.liberou[mes]);
-    return { liquido: r2(entrou - saiu), liquidoCaiu: r2(caiu - saiu), entrou: r2(entrou), naConta: r2([...potes].reduce((a, [k, p]) => a + (noGuardado(k) ? 0 : p.caiu), 0)), guardou: r2(guardou) };
+    return { liquido: r2(entrou - saiu), liquidoCaiu: r2(caiu - saiu), entrou: r2(entrou), caiu: r2(caiu), naConta: r2([...potes].reduce((a, [k, p]) => a + (noGuardado(k) ? 0 : p.caiu), 0)), guardou: r2(guardou) };
   };
 }
 

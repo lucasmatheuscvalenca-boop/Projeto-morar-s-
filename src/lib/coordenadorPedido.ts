@@ -5,6 +5,7 @@ import { nomeDaCompra } from "./frasesDoDia";
 import { addMonths, monthKeyOf } from "./dates";
 import { jurosDaFrase, lerPerguntaConsultor, parcelaComJuros } from "./consultorPedido";
 import { money, parseValor } from "./money";
+import { pedePix } from "./naoFaz";
 import { numerosDaPergunta } from "./parser";
 import { capitalize, fold, semInternetes } from "./text";
 
@@ -170,7 +171,7 @@ export function quantoFalta(texto: string, dividas: readonly { nome: string; sal
 export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord | null {
   const orig = texto.replace(/\s+/g, " ").trim();
   const f = fold(orig);
-  if (!f || f.length > 220) return null;
+  if (!f || f.length > 220 || pedePix(texto)) return null;
   const nomeBonito = (pedaco: string) => capitalize(doOriginal(orig, pedaco.trim()).trim());
 
   // "quitei a dívida do empréstimo", "apaga a dívida do cheque especial"

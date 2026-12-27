@@ -6,9 +6,11 @@ import { ADMIN, mutateDe } from "./store";
 const MAX = 50;
 
 /** CNPJ, CPF ou telefone com DDD, com ou sem pontos. Na conversa, um número solto pode ser valor; num erro, não. Os códigos do Asaas (pay_123…) ficam. */
-const DOCUMENTO = /(?<![\w,.-])(?:\d{2}\.?\d{3}\.?\d{3}[/ ]?\d{4}[- ]?\d{2}|\d{3}[. ]?\d{3}[. ]?\d{3}[- ]?\d{2}|\+?(?:55[ .-]?)?\(?\d{2}\)?[ .-]?(?:9[ .-]?)?\d{4}[ .-]?\d{4})(?![\w-]|[.,]\d)/g;
+const DOCUMENTO = /(?<!r\$ ?)(?<![\w,.-])(?:\d{2}\.?\d{3}\.?\d{3}[/ ]?\d{4}[- ]?\d{2}|\d{3}[. ]?\d{3}[. ]?\d{3}[- ]?\d{2}|\+?(?:55[ .-]?)?\(?\d{2}\)?[ .-]?(?:9[ .-]?)?\d{4}[ .-]?\d{4})(?![\w-]|[.,]\d)/gi;
+/** O telefone sem o DDD: o celular tem nove números e começa com 9; o fixo, só com o traço ou com a palavra na frente. "2026-2027" e "2026-1227" são datas. */
+const SEM_DDD = /(?<!r\$ ?)(?<![\w,.-])(?:9[ .-]?\d{4}[ -]?\d{4}|(?!(?:19|20)\d\d-(?:(?:19|20)\d\d|(?:0[1-9]|1[0-2])\d\d))[2-5]\d{3}-\d{4}|(?<=(?:fone|celular|phone|whats\w*|(?<![a-z])tel\.?)\W{0,4}(?:(?:número|informado|é)\W{1,3})?)\d{4}[ -]?\d{4})(?![\w-]|[.,]\d)/gi;
 /** O Asaas repete no erro o que a pessoa digitou para pagar: CPF, CNPJ, telefone, e-mail e chave Pix saem daqui. */
-export const semDadosPessoais = (t: string): string => semSegredos(t, false).replace(DOCUMENTO, "(número escondido)");
+export const semDadosPessoais = (t: string): string => semSegredos(t, false).replace(DOCUMENTO, "(número escondido)").replace(SEM_DDD, "(número escondido)");
 
 /** Anota um erro (sem nunca falhar por causa disso). */
 export async function registrarErro(onde: string, e: unknown): Promise<void> {

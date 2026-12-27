@@ -4,6 +4,7 @@ import { numerosDaPergunta, parseMessage } from "./parser";
 import { lerPerguntaConsultor } from "./consultorPedido";
 import { naoECompra, porMesDito } from "./coordenadorPedido";
 import { nomeDaCompra } from "./frasesDoDia";
+import { pedePix } from "./naoFaz";
 import { fold } from "./text";
 
 /** O fim que faz a pergunta: "…, dá?", "… posso?", "… cabe esse mês?" */
@@ -67,7 +68,7 @@ export function lerCompraNaDuvida(texto: string, hoje: string, contas: string[] 
   const t = (falado.length > 140 || /\d/.test(falado) ? falado : numerosDaPergunta(falado)).replace(/ sem juros\b/i, "");
   if (!t || t.length > 140 || /\n/.test(t) || !/\d/.test(t)) return null;
   const f = fold(t);
-  if (f.length !== t.length || PERGUNTA_OUTRA.test(f)) return null;
+  if (f.length !== t.length || PERGUNTA_OUTRA.test(f) || pedePix(t)) return null;
   const rabo = f.match(RABO);
   const noCaixa = !!rabo && TOTAL_SAIU.test(f);
   if (JA_FOI.test(noCaixa ? f.replace(TOTAL_SAIU, " ") : f)) return null;

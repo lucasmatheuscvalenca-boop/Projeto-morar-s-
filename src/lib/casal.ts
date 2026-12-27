@@ -145,7 +145,7 @@ export function calcularCasal(meta: MetaCasal, dados: Record<string, DadosPessoa
     meta: { ...meta, pessoas: meta.pessoas.map((p) => ({ uid: p.uid, nome: p.nome })) },
     aneis: todas.map((t) => ({
       uid: t.p.uid,
-      nome: t.p.nome || nomes[t.p.uid] || "Pessoa",
+      nome: t.p.nome || nomes[t.p.uid] || "A outra pessoa",
       eu: t.p.uid === eu,
       pct: meta.alvo > 0 ? pct1(Math.min(1, t.parte.total / meta.alvo)) : 0,
     })),

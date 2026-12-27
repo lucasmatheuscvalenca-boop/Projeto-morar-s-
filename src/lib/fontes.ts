@@ -262,6 +262,8 @@ export const VIRA_RENDA = /\b(?:e|eh|sao|entra|entram|vira|viram|conta|contam) (
 const SEM_ATE = /\b(?:sem (?:dinheiro|grana|um (?:real|tostao|puto)|nada)|apertad[oa]|lis[oa]|dur[oa]|quebrad[oa]|zerad[oa]|no (?:aperto|sufoco|vermelho))\b.{0,20}\bate\b/;
 export function lerFontesInteiro(texto: string): Leitura | null {
   if (SEM_ATE.test(fold(texto ?? ""))) return null;
+  // "muda a comissão para 400": é para acertar o ganho anotado, e não um jeito novo de receber (parser.ts)
+  if (/^\s*(?:pode )?(?:muda|mude|mudar|corrige|corrija|corrigir|altera|altere|alterar)\s[^\d\n]{3,60}(?:de (?:r\$ ?)?[\d.,]+ )?(?:pra|para|por) (?:r\$ ?)?\d[\d.,]*(?: reais)?[.! ]*$/.test(fold(texto ?? ""))) return null;
   // o nome do banco sai da frase antes de ler o resto, e vai para a fonte de que se falava ali
   if (SEPARA_ASSIM.test(fold(texto ?? "").replace(/\s+/g, " ")) && !RECEBE_MESMO.test(fold(texto ?? "")) && !VIRA_RENDA.test(fold(texto ?? ""))) return null;
   const nomes: { de: string | null; tambem: string }[] = [];

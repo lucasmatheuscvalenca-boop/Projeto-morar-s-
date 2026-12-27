@@ -587,7 +587,7 @@ export async function receiveIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
   // (negativo: a Agenda mostrou um mês que ainda não abriu)
-  await act("app", "Ganho recebido", (d) => comARegra(d, id < 0 ? ops.receberAdiante(d, str(f, "mes"), str(f, "nome"), todayISO()) : ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null })));
+  await act("app", "Ganho recebido", (d) => comARegra(d, id < 0 ? ops.receberAdiante(d, str(f, "mes"), str(f, "nome"), todayISO(), int(f, "dia"), Number(str(f, "valor"))) : ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null })));
   done();
 }
 

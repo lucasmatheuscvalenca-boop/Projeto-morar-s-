@@ -32,7 +32,7 @@ export type Intent =
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
-  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** o grupo da compra que virou parcelas */ categoria?: string; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string }
+  | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** o grupo da compra que virou parcelas */ categoria?: string; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string; /** e a deste ano: já paga, paga em parte, ou à parte do que já está anotado (contaDoAno.ts) */ desteAno?: "paga" | "parte" | "fora" }
   /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
   | { kind: "contaAvulsa"; conta: string; valor: number | null; data: string; /** boleto: a linha digitável */ codigo?: string; /** boleto sem vencimento no código: caiu em hoje */ semVencimento?: boolean; /** "seguro 230 vence dia 28": pode ser de todo mês; com o Claude ligado, quem decide é ele */ duvida?: true }
   /** "quarta vou gastar 200 no mercado": gasto que ainda vai acontecer, num dia que ainda não chegou (data null: não disse quando) */
@@ -227,7 +227,7 @@ function clean(original: string, folded: string, remove: RegExp[], extra: [numbe
   while (words.length && EDGE_WORDS.test(fold(words[0]).replace(/[.,:]/g, ""))) words.shift();
   // "pneu novo, 180." sobrava "Pneu novo e": o ponto solto no fim também sai
   while (words.length && (/^[.,:]+$/.test(words[words.length - 1]) || EDGE_WORDS.test(fold(words[words.length - 1]).replace(/[.,:]/g, "")))) words.pop();
-  return words.join(" ").replace(/^[,.:\-–—\s]+|[,.:\-–—\s]+$/g, "");
+  return words.join(" ").replace(/^[,.:+\-–—\s]+|[,.:\-–—\s]+$/g, "");
 }
 
 /** "um boné aqui", "aqui no Marcos", "numa cafeteira", "esse tênis": o que aponta não é o nome do gasto. */
@@ -297,6 +297,21 @@ function resolveDate(folded: string, today: string): string {
     }
   }
   return today;
+}
+
+/** O dia sem o ano, escrito pouco antes dele: "13/12" em 12/12 é amanhã, e não o do ano passado. Até uns 65 dias à frente é o que vem. */
+function diaSemAno(f: string, today: string): string {
+  const dia = resolveDate(f, today);
+  if (dia >= addDays(today, -300) || !/\b\d{1,2}\/\d{1,2}\b(?!\/)/.test(f)) return dia;
+  const { y, m, d } = parseISO(dia);
+  return isoDate(y + 1, m, Math.min(d, daysInMonth(y + 1, m)));
+}
+/** "uber 20 31/12" escrito em 22/12, "ipva 900 dia 20/01" dito em dezembro: o gasto que ainda não aconteceu fica previsto para o dia. */
+function seAindaVem(it: Intent, f: string, today: string): Intent {
+  if (it.kind !== "gasto") return it;
+  const data = it.data < today ? diaSemAno(f, today) : it.data;
+  if (it.data < addDays(today, -300) && data > today) return { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao, data };
+  return it.data > today && !it.noCartao && !it.parcelas ? { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao === "Gasto" ? "Gasto previsto" : it.descricao, data: it.data } : it;
 }
 
 /** "quanto gastei com mercado" → "mercado"; "quanto gastei esse mês" → "". */
@@ -739,8 +754,8 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
       return descricao ? { kind: "pagar", descricao, valor: null, data: resolveDate(f, today), ...foraDoCartao(f) } : null;
     }
     if (kind === "recebimento") {
-      const de = clean(original, f, [RE.receberVerb, RE.datas, RE.meio, EM_MES]);
-      return de ? { kind: "recebimento", de, valor: null, ...quando } : null;
+      const de = comODia(clean(original, f, [RE.receberVerb, RE.datas, RE.meio, EM_MES]), f);
+      return de ? { kind: "recebimento", de, valor: null, ...diaOuMesDito(semParte(f), today) } : null;
     }
     return null;
   }
@@ -802,9 +817,9 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
         const quem = clean(original, f, [RE.moeda, RE.datas, RE.meio, /\b(a|minha|uma|comiss(ao|oes)|de|do|da|dos|das|foi|deu|ficou|em)\b/g], amtSpan);
         return { kind: "recebimento", de: quem || "Comissão", valor: amt.valor };
       }
-      const de = clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, EM_MES], amtSpan);
+      const de = comODia(clean(original, f, [RE.receberVerb, RE.moeda, RE.datas, RE.meio, EM_MES], amtSpan), f);
       const deVolta = /\bde volta d[aeo]s? /.test(f) && /^volta (?:d[aeo]s? )?\S/i.test(de);
-      return { kind: "recebimento", de: (deVolta ? de.replace(/^volta (?:d[aeo]s? )?/i, "") : de).replace(/(\S)\s+(?:aqui|ali|e\s+(?:veio|foi|deu|caiu))$/i, "$1"), valor: amt.valor, ...quando, ...(deVolta ? { novo: true as const } : {}) };
+      return { kind: "recebimento", de: (deVolta ? de.replace(/^volta (?:d[aeo]s? )?/i, "") : de).replace(/(\S)\s+(?:aqui|ali|e\s+(?:veio|foi|deu|caiu))$/i, "$1"), valor: amt.valor, ...diaOuMesDito(semParte(f), today), ...(deVolta ? { novo: true as const } : {}) };
     }
     case "pagar": {
       // antes, "paguei 50 no mercado no crédito" virava dinheiro que saiu da conta (ou um pedaço da fatura pago)
@@ -822,6 +837,67 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
 
 const temValor = (s: string) => findAmounts(fold(s)).length > 0;
 
+/** O sinal que o banco põe no extrato: "Pix João +500,00", "-80,00 Mercado", "R$ -80,00". Solto no meio ("Luz - 90"), é só um traço. */
+const COM_SINAL = /(?<=^|\s)(?:(\+\s?|[-−])(r\$\s?)?|(r\$\s?)([-+−]))(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{1,6}(?:,\d{2})?)(?=\s|[.,;]?\s*$)/i;
+const DE_BANCO = /^(?:(?:pix|ted|doc|transf(?:erencia)?|credito em conta|deposito|recebid[oa]|enviad[oa])\b[\s:-]*(?:(?:de|do|da)\s+)?)+(?=\S)/;
+interface LinhaComSinal { entrou: boolean; valor: number; /** com centavos ou R$: não é "mais 20 de pão" */ certo: boolean; /** a linha sem o sinal, para o leitor de sempre */ linha: string; nome: string }
+function linhaComSinal(texto: string): LinhaComSinal | null {
+  // "- R$ 80,00" sozinho na linha é o sinal; "Luz - R$ 90,00", o traço
+  const seg = texto.replace(/^\s*[-−]\s+(?=(?:r\$\s?)?\d[\d.,]*\s*$)/i, "-");
+  const m = seg.match(COM_SINAL), f = fold(seg);
+  if (!m || m.index == null || f.length !== seg.length) return null;
+  const sinal = (m[1] ?? m[4]).trim(), certo = Boolean(m[2] || m[3] || /,\d{2}$/.test(m[5])), valor = parseValor(m[5]);
+  // "+500 João" vale; "uber 20 + 5" é uma soma
+  if (!valor || (!certo && /\s$/.test(m[1] ?? ""))) return null;
+  // dito com verbo ("recebi +500"), pedido ou pergunta: não é linha de extrato. "Disney + 43,90" é o nome do serviço
+  if (/\?|\b(?:gastei|paguei|comprei|recebi|ganhei|guardei|emprestei|devolvi|posso|quero|vou|corrig\w+|mud[ae]|tenho|falta\w*|sobr\w+|limite|meta|teto|saldo|tod[oa]|mensal|por mes)\b/.test(f)) return null;
+  const antes = f.slice(0, m.index), depois = seg.slice(m.index + m[0].length);
+  if (/\b(?:disney|paramount|discovery|star|apple tv|tv)\s*$/.test(antes)) return null;
+  // outro valor antes do sinal é soma ("80,00 +20,00"); depois dele, a coluna do saldo
+  const semSaldo = certo ? depois.replace(/(?:r\$\s?)?[-+−]?\d[\d.]*,\d{2}\s*$/i, "") : depois;
+  if (findAmounts(antes).some((a) => a.valor !== 99) || temValor(semSaldo)) return null;
+  const resto = `${seg.slice(0, m.index)} ${semSaldo}`, fr = fold(resto);
+  const nome = clean(resto, fr, [RE.moeda, RE.datas, RE.meio, EM_MES]);
+  return { entrou: sinal === "+", valor, certo, linha: `${resto.trim()} ${m[5]}`.trim(), nome: nome.slice(fold(nome).match(DE_BANCO)?.[0].length ?? 0) };
+}
+/** O mais entrou e o menos saiu, com qualquer palavra na linha (antes, "+500,00" virava um gasto). */
+function lerComSinal(x: LinhaComSinal, today: string, semNome = "", diaDaLista: string | null = null): Intent {
+  const nome = x.nome || semNome, f = fold(x.linha), temDia = new RegExp(RE.datas.source).test(f), data = temDia || !diaDaLista ? diaSemAno(f, today) : diaDaLista;
+  const lido = parseSegment(x.linha, today, x.entrou ? "recebimento" : "gasto");
+  if (!x.entrou) {
+    const saiu: Intent = lido && (lido.kind === "gasto" || lido.kind === "pagar" || lido.kind === "guardar") && (x.nome || !semNome) ? { ...lido, data } : { kind: "gasto", valor: x.valor, descricao: capitalize(nome) || "Gasto", data, noCartao: false };
+    return seAindaVem(saiu, f, today);
+  }
+  // o dinheiro dela que só mudou de lugar não é ganho
+  if (/\b(?:resgate|aplicacao|investimento|poupanca|cdb|caixinha|cofrinho|tesouro|mesma titularidade|mesmo titular|entre contas|minhas? contas?)\b/.test(f)) return { kind: "desconhecido", texto: `${nome} +${x.valor}` };
+  // o que o banco já mostra para um dia que não chegou é para receber
+  if (data > today) return { kind: "ganhoFixo", descricao: capitalize(nome) || "Ganho a receber", valor: x.valor, dia: parseISO(data).d, parcelas: 1, ...(monthKeyOf(data) !== monthKeyOf(today) ? { aPartirDe: monthKeyOf(data) } : {}) };
+  return ehEstorno(f) && lido?.kind === "recebimento" ? lido : { kind: "recebimento", de: capitalize(nome), valor: x.valor, ...(temDia || !diaDaLista ? diaOuMesDito(f, today) : data < today ? { data } : {}) };
+}
+/** A lista em que todo valor tem sinal. Null: não é o caso, e quem lê é o leitor de sempre. A linha do saldo não é lançamento. */
+function lerExtratoCurto(raw: string, today: string): Intent[] | null {
+  const out: Intent[] = [], lidas: LinhaComSinal[] = [], dia = diaDaFrente(raw, today);
+  let solto = "";
+  for (const seg of segments(raw)) {
+    if (/^\W*(?:\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s+)?saldo\b/.test(fold(seg))) continue;
+    // "Contas fixas:" em cima: é cadastro, e não extrato ("Entradas" e "Despesas", sozinhas, o banco também escreve)
+    if (!temValor(seg) && (TITULO_GANHOS.test(fold(seg)) || TITULO_CONTAS.test(fold(seg))) && !/^\W*(?:entradas?|recebimentos?|receitas?|despesas?|gastos?)\W*$/.test(fold(seg))) return null;
+    // o nome numa linha e o valor na de baixo, como sai do app do banco
+    if (!temValor(seg)) { solto = /:\s*$|\bextrato\b/i.test(seg) ? "" : clean(seg, fold(seg), [RE.datas, RE.meio]); continue; }
+    const x = linhaComSinal(seg);
+    if (!x) return null;
+    lidas.push(x);
+    out.push(lerComSinal(x, today, solto.slice(fold(solto).match(DE_BANCO)?.[0].length ?? 0), dia));
+    solto = "";
+  }
+  if (!lidas.length || lidas.every((x) => !x.certo && !x.entrou)) return null; // "Salário -3500": pode ser só um traço
+  // "+20 pão", sozinho: mais um gasto ou dinheiro que entrou? Pergunta
+  if (lidas.length === 1 && !lidas[0].certo && categorizar(lidas[0].nome) !== "Outros") return [{ kind: "desconhecido", texto: raw }];
+  return out;
+}
+/** Todo valor da mensagem veio com o sinal do banco: já está dito se entrou ou saiu. */
+export const soComSinal = (texto: string): boolean => segments(texto).every((s) => !temValor(s) || linhaComSinal(s) != null);
+
 const NOME_DE_MES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
 /** "para onde foi meu dinheiro (em novembro)?", "quanto gastei em cada grupo?" */
 const QUANDO_FOI = `(?: (?:(?:n?esse|n?este|no|do|desse|deste) mes(?: passado)?|(?:em|de|no mes de) (?:${NOME_DE_MES})|ate (?:agora|hoje)|hoje em dia))?`;
@@ -829,9 +905,12 @@ const PARA_ONDE_FOI = new RegExp(`^(?:me (?:diz|fala|mostra|conta) )?(?:(?:pra|p
 /** "recebi 500 em dezembro", "guardei 200 no mês passado": é quando, não de quem nem para onde. */
 const EM_MES = new RegExp(`\\b(?:em|no mes de) (?:${NOME_DE_MES})(?: (?:de|do) (?:20\\d\\d|ano passado))?\\b|\\b(?:no )?mes passado\\b`, "g");
 
+/** "Salário (dia 20)" é o nome de uma das duas partes, e não o dia em que caiu. */
+const semParte = (f: string) => f.replace(/\(dia \d{1,2}\)/g, " ");
+const comODia = (de: string, f: string) => { const m = f.match(/\((dia \d{1,2})\)/); return m ? de.replace(/\s*\(\s*\)/, ` (${m[1]})`) : de; };
 /** O dia (AAAA-MM-DD) ou só o mês (AAAA-MM) que a pessoa disse de um dinheiro que já entrou ou já foi guardado. Vazio: hoje. */
 function diaOuMesDito(f: string, today: string): { data?: string } {
-  const dia = resolveDate(f, today);
+  const dia = diaSemAno(f, today);
   if (dia !== today) return dia < today ? { data: dia } : {};
   const mes = mesQueJaFoi(f, today, true);
   return mes && mes !== monthKeyOf(today) ? { data: mes } : {};
@@ -1645,11 +1724,21 @@ function lerCorrecaoValor(f: string, raw: string, today: string): Intent | null 
     t.match(new RegExp(`^${VAL} (?:na verdade|que e o certo)$`)) ??
     t.match(new RegExp(`^(?:muda|mude|troca|troque|corrige|corrija|altera|altere|ajusta|passa|bota|coloca)\\s+(?:o valor |isso )?(?:pra|para|por)\\s+${VAL}$`));
   if (m) return corrige(m[1]);
-  // "corrige mercado para 50", "muda o uber pra 32": o que está anotado com esse nome (virava o gasto "Corrige mercado")
-  m = t.match(new RegExp(`^(?:pode )?(?:(?:corrige|corrija|corrigir|altera|altere|alterar)(?: (?:o|a|os|as))?|(?:muda|mude|mudar) (?:o|a|os|as)) (?:(?:valor|preco) d[aeo]s? )?([a-z][a-z ]{1,40}?) (?:pra|para|por) ${VAL}$`));
+  // "corrige comissão para 400", "muda meu salário de janeiro para 2.900": é o ganho (virava o gasto "Corrige comissão"). O
+  // salário "dela" ou "da minha esposa" não é o de quem escreve
+  m = t.match(new RegExp(`^(?:pode )?(?:corrige|corrija|corrigir|altera|altere|alterar|muda|mude|mudar) (?:(?:o|a|os|as|meu|minha) )*(?:(?:valor|ganho) d[aeo]s? )?((?:salario|ordenado|renda|ganhos?|comiss(?:ao|oes))\\b(?!.* (?:e|data|nome|meta|limite|avisos?|lembretes?|del[ea]s?|meu|minha) )[a-z. ]{0,30}?)(?: \\(?(?:do )?dia (\\d{1,2})\\)?)?(?: de ${VAL})? (?:pra|para|por) ${VAL}$`));
+  if (m) {
+    const [, dito, dia, era, vai] = m, novo = parseValor(vai);
+    // "muda o salário para 10": o valor ou o dia? Quem não sabe pergunta
+    if (!novo || (novo <= 31 && /para \d{1,2}$|pra \d{1,2}$/.test(t))) return { kind: "desconhecido", texto: raw };
+    const quando = dito.match(new RegExp(` (?:d[eo] |em |no )?(?:mes passado|mes que vem|(?:${NOME_DE_MES}))$`)), mes = quando && mesMaisProximo(quando[0], today);
+    return { kind: "corrigir", alvo: "ganho", descricao: doOriginal(t, raw.trim().replace(/\s+/g, " "), mes ? dito.slice(0, quando!.index) : dito), valor: era ? parseValor(era) : null, mes: mes ?? null, dia: dia ? Number(dia) : null, valorNovo: novo, descricaoNova: null };
+  }
+  // "corrige mercado para 50", "muda o uber pra 32", "corrige mercado de 40 para 50": o que está anotado com esse nome (virava o gasto "Corrige mercado")
+  m = t.match(new RegExp(`^(?:pode )?(?:(?:corrige|corrija|corrigir|altera|altere|alterar)(?: (?:o|a|os|as))?|(?:muda|mude|mudar) (?:o|a|os|as)) (?:(?:valor|preco) d[aeo]s? )?([a-z][a-z. ]{1,40}?)(?: de ${VAL})? (?:pra|para|por) ${VAL}$`));
   if (m && !/\b(?:limite|teto|meta|orcamento|salario|renda|ganho|comissao|saldo|guardado|avisos?|lembretes?|dia|data|hora|horario|nome|vencimento|fechamento|parcelas?|fatura|cartao|ontem|hoje|anteontem|ultim[oa]|anterior|passad[oa]|tudo|todos|todas)\b/.test(m[1])) {
-    const novo = parseValor(m[2]);
-    return novo ? { kind: "corrigir", alvo: null, descricao: doOriginal(t, raw.trim().replace(/\s+/g, " "), m[1]), valor: null, mes: null, dia: null, valorNovo: novo, descricaoNova: null } : null;
+    const novo = parseValor(m[3]);
+    return novo ? { kind: "corrigir", alvo: null, descricao: doOriginal(t, raw.trim().replace(/\s+/g, " "), m[1]), valor: m[2] ? parseValor(m[2]) : null, mes: null, dia: null, valorNovo: novo, descricaoNova: null } : null;
   }
   // "errado, uber 35", "ops, uber 35": o de hoje com esse nome; sem nenhum, é um gasto (virava "Errado uber")
   m = t.match(new RegExp(`^${COMECO_CORRECAO}+(?:o |a |os |as )?([a-z]{2,}(?: (?!e |ou )[a-z]{2,}){0,2}) ${VAL}$`));
@@ -2120,6 +2209,8 @@ function naoEgasto(f: string, today: string): boolean {
   if (/\n/.test(t)) return false;
   // com artigo ("troca o valor"): "troca de óleo 180" e "ajuste da calça 30" são gastos
   if (/^(?:pode |vc pode |voce pode )?(?:muda|mude|mudar|troca|troque|trocar|altera|altere|alterar|corrige|corrija|corrigir|ajusta|ajustar)\s+(?:o|a|os|as|meu|minha|esse|essa|isso)\b/.test(t)) return true;
+  // "corrige comissão de 300", sem o valor novo: nunca é um gasto chamado "Corrige comissão"
+  if (/^(?:pode )?(?:corrige|corrija|corrigir|altera|altere|alterar)\b/.test(t)) return true;
   if (/^(?:(?:o |a |meu |minha )?(?:limite|teto|orcamento|meta))\b/.test(t)) return true;
   if (/^(?:nao (?:e|era|foi|sao|eram|foram)|na verdade|errei|(?:o )?valor (?:certo|correto|errado))\b/.test(t)) return true;
   if (/^(?:devo|preciso de|falta|faltam|sobra|sobrou|sobraram)\b/.test(t)) return true;
@@ -2155,9 +2246,16 @@ function boletoColado(raw: string, today: string): Intent | null {
 
 const MESES_DO_ANO = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
+/** "…, já paguei a deste ano", "e já paguei uma parte", "fora o que já paguei" */
+const DESTE_ANO = (() => {
+  const qual = `(?: (?:so )?(?:uma parte|metade)\\b| (?:a |o )?(?:deste|desse|este|esse) ano\\b| (?:a|o) (?:de|do)(?: mes de)? (?:${MESES_DO_ANO.join("|")})\\b)`;
+  return new RegExp(`[\\s,.;]*(?:\\b(?:e|mas|so que) )?(?:\\bfora (?:o que )?(?:eu )?ja paguei\\b|\\b(?:eu )?ja (?:paguei|quitei|esta paga|ta paga|foi paga)\\b${qual}?|\\b(?:eu )?paguei${qual})`);
+})();
 /** "IPVA todo ano em janeiro, 1.340", "seguro do carro 2.400 por ano, vence em agosto dia 10": conta de todo ano. */
 function contaAnual(raw: string, today: string): Intent | null {
-  const f = fold(raw).replace(/\s+/g, " ").trim();
+  const inteira = fold(raw).replace(/\s+/g, " ").trim(), jaPagou = inteira.match(DESTE_ANO)?.[0] ?? "";
+  // "…, já paguei a deste ano": não faz parte do nome da conta
+  const f = inteira.replace(jaPagou, " ").trim();
   if (!/\b(todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano)\b/.test(f)) return null;
   if (/\b(ganho|salario|recebo|bonus|plr|13o|decimo)\b/.test(f)) return null;
   const nm = f.match(new RegExp(`\\b(${MESES_DO_ANO.join("|")})\\b`));
@@ -2183,7 +2281,8 @@ function contaAnual(raw: string, today: string): Intent | null {
   while (ps.length && EDGE_WORDS.test(ps[ps.length - 1])) ps.pop();
   const limpo = ps.join(" ");
   if (!limpo) return null;
-  return { kind: "contaFixa", conta: capital(doOriginal(f, raw.replace(/\s+/g, " ").trim(), limpo)).slice(0, 60), valor: a.valor, dia, parcelas: null, anual: key };
+  const desteAno = !jaPagou ? null : /\bfora\b/.test(jaPagou) ? "fora" as const : /\b(?:parte|metade)\b/.test(jaPagou) ? "parte" as const : "paga" as const;
+  return { kind: "contaFixa", conta: capital(doOriginal(inteira, raw.replace(/\s+/g, " ").trim(), limpo)).slice(0, 60), valor: a.valor, dia, parcelas: null, anual: key, ...(desteAno ? { desteAno } : {}) };
 }
 
 /**
@@ -2231,6 +2330,12 @@ export function parseMessage(text: string, today: string): Intent[] {
   return semOi !== inteiro && inteiro.length < 25 && !/\b(?:sou|chamo|nome)\b/i.test(semOi) && lido.length === 1 && lido[0].kind === "desconhecido" ? [{ kind: "ajuda" }] : lido;
 }
 
+/** "ontem: mercado 180, uber 23": o dia dito na frente vale para a lista toda (numa lista com linhas, só se ele veio sozinho). */
+function diaDaFrente(raw: string, today: string): string | null {
+  const frente = fold(dataEmNumero(raw, today)).match(/^\s*(?:(?:no|na|em)\s+)?(anteontem|ontem|dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?(?: passad[ao])?)(?=\s*(?:[:,\n-]|\s))/);
+  return frente && (!/\n/.test(raw) || !temValor(raw.split("\n")[0])) ? diaSemAno(frente[1], today) : null;
+}
+
 /** "me manda o resumo e anota aí 12 reais de café": um pedido e uma anotação (virava um gasto com a frase inteira no nome). */
 const PEDIDO_E_ANOTA = /^\s*((?:me )?(?:manda|mostra|da|diz|fala|ve|quero ver)\b[^\d,;\n]*?)\s*(?:[,;]| e )\s*(?:(?:e|tambem|me|ja|depois) )*((?:anot|registr|lanc)(?:a|e|ar)\b[^\n]*\d[^\n]*)$/;
 function lerMensagem(text: string, today: string): Intent[] {
@@ -2246,6 +2351,9 @@ function lerMensagem(text: string, today: string): Intent[] {
   // "meu salário agora é 1.500": o "agora" não muda nada
   const raw = totalEParcela(juntarCentavos(numerosPorExtenso(jeitoDeEscrever((text ?? "").trim().replace(/(\b(?:sal[aá]rio|renda|aposentadoria|pens[aã]o))\s+(?:agora|novo|atual)\s+(é|eh|e)(?=\s+(?:de\s+)?(?:R\$\s*)?\d)/i, "$1 $2"))))).texto;
   if (!raw) return [{ kind: "ajuda" }];
+  if (/^(?:o |meu )?saldo\b[^\d\n+]*\+\s?(?:r\$\s?)?\d[\d.,]*$/i.test(raw)) return lerMensagem(raw.replace("+", ""), today);
+  const doBanco = /[-+−]/.test(raw) ? lerExtratoCurto(raw, today) : null;
+  if (doBanco) return doBanco;
   const f0 = fold(raw);
   // "quanto gastei na última semana?" é o mesmo que "nos últimos 7 dias"
   const f = /^\s*(?:quanto|quais|qual|onde|com o que|o que)\b/.test(f0) ? f0.replace(/\b(?:[nd]a |a )?ultima semana\b/g, "nos ultimos 7 dias") : f0;
@@ -2435,11 +2543,10 @@ function lerMensagem(text: string, today: string): Intent[] {
   // as linhas sem verbo viram contas fixas.
   const listaDeCadastro = segs.some((seg) => titulo(seg) !== null || cadastroKind(fold(seg), today) !== null);
   let modo: Kind | null = null;
-  // "ontem: mercado 180, uber 23": o dia dito na frente vale para a lista toda (numa lista com linhas, só se ele veio sozinho)
-  const frente = fold(dataEmNumero(raw, today)).match(/^\s*(?:(?:no|na|em)\s+)?(anteontem|ontem|dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|(?:domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?(?: passad[ao])?)(?=\s*(?:[:,\n-]|\s))/);
-  const diaDaLista = frente && (!/\n/.test(raw) || !temValor(raw.split("\n")[0])) ? resolveDate(frente[1], today) : null;
+  const diaDaLista = diaDaFrente(raw, today);
   const temData = (x: string) => new RegExp(RE.datas.source).test(dataEmNumero(x, today));
-  for (const seg of segs) {
+  for (const linha of segs) {
+    let seg = linha;
     const t = titulo(seg);
     if (t) {
       modo = t;
@@ -2455,6 +2562,13 @@ function lerMensagem(text: string, today: string): Intent[] {
     const emprestou = segs.length > 1 && /^\s*(?:eu )?emprestei\b/.test(fold(seg)) ? lerEmprestimo(fold(seg), seg, today) : null;
     if (emprestou?.kind === "emprestimo") {
       intents.push(emprestou);
+      continue;
+    }
+    // "aluguel 1200" e, embaixo, "João +500,00": a linha com o sinal do banco já diz se entrou ou saiu
+    const sinal = linhaComSinal(linha);
+    if (sinal && modo === (sinal.entrou ? "ganhoFixo" : "contaFixa")) seg = sinal.linha;
+    else if (sinal?.certo) {
+      intents.push(lerComSinal(sinal, today, "", diaDaLista));
       continue;
     }
     const herda: Kind | null = modo ?? inherited ?? (listaDeCadastro ? "contaFixa" : null);
@@ -2473,16 +2587,9 @@ function lerMensagem(text: string, today: string): Intent[] {
     let it: Intent | null = tambemVem ? parseSegment(`vou receber ${seg}`, today, null) : parseSegment(seg, today, herda);
     if (it && diaDaLista && diaDaLista !== today && !temData(fs)) {
       if (it.kind === "gasto" || it.kind === "pagar") it = { ...it, data: diaDaLista };
-      else if ((it.kind === "recebimento" || it.kind === "guardar") && !it.data) it = { ...it, data: diaDaLista };
+      else if ((it.kind === "recebimento" || it.kind === "guardar") && !it.data && diaDaLista < today) it = { ...it, data: diaDaLista };
     }
-    // "uber 20 31/12" escrito em 22/12: é o dia que vem, não o do ano passado
-    if (it?.kind === "gasto" && it.data < addDays(today, -300) && /\b\d{1,2}\/\d{1,2}\b(?!\/)/.test(fs)) {
-      const que = addMonths(it.data.slice(0, 7), 12);
-      const { y, m, d } = parseISO(it.data);
-      it = { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao, data: `${que}-${String(Math.min(d, daysInMonth(y + 1, m))).padStart(2, "0")}` };
-    }
-    // "ipva 900 dia 20/01" dito em dezembro: ainda não aconteceu, fica previsto para o dia (antes entrava como já pago)
-    if (it?.kind === "gasto" && it.data > today && !it.noCartao && !it.parcelas) it = { kind: "gastoPrevisto", valor: it.valor, descricao: it.descricao === "Gasto" ? "Gasto previsto" : it.descricao, data: it.data };
+    if (it) it = seAindaVem(it, fs, today);
     if (it) {
       intents.push(it);
       // o salário no meio da lista não faz as próximas linhas virarem ganho

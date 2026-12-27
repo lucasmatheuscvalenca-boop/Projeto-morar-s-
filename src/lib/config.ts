@@ -82,7 +82,7 @@ export interface AiState {
 
 /**
  * Teto do Claude por pessoa, por mês, quando o administrador não escolheu outro (US$). Ele lê todas as mensagens, e não só
- * as difíceis: US$ 5 são de 100 a 160 conversas no mês. O limite geral do app (US$ 50) não muda.
+ * as difíceis: US$ 5 são de 100 a 160 conversas no mês. O limite geral do app (US$ 100) é outro, e vale para todos juntos.
  */
 export const TETO_PESSOA_PADRAO = 5;
 /**
@@ -144,13 +144,15 @@ export function aiState(d: Doc, today = todayISO(), pessoa?: QuemUsa): AiState {
 }
 
 const LIMITE_DE_50 = "2026-12-limite-claude-50";
+const LIMITE_DE_100 = "2026-12-limite-claude-100";
 const LIMITE_POR_MES = "2026-12-limite-claude-por-mes";
 const TETO_DE_5 = "2026-12-teto-pessoa-5";
-export const faltaAcertarLimite = (d: Pick<Doc, "migracoes">): boolean => [LIMITE_DE_50, LIMITE_POR_MES, TETO_DE_5].some((m) => !d.migracoes?.includes(m));
-/** Uma vez só cada: o limite geral do Claude sobe para US$ 50 (nunca abaixa um maior) e passa a recomeçar todo mês. O Lucas aprovou os dois em 24/12. */
+export const faltaAcertarLimite = (d: Pick<Doc, "migracoes">): boolean => [LIMITE_DE_50, LIMITE_DE_100, LIMITE_POR_MES, TETO_DE_5].some((m) => !d.migracoes?.includes(m));
+/** Uma vez só cada: o limite geral do Claude sobe para US$ 50 e passa a recomeçar todo mês (o Lucas aprovou em 24/12), e depois para US$ 100 (27/12). Nunca abaixa um maior. */
 export function acertarLimite(d: Pick<Doc, "ai" | "migracoes">): void {
   const uma = (nome: string, fn: () => void) => { if (!d.migracoes?.includes(nome)) { (d.migracoes ??= []).push(nome); fn(); } };
   uma(LIMITE_DE_50, () => { if (d.ai.limitUsd > 0 && d.ai.limitUsd < 50) d.ai.limitUsd = 50; });
+  uma(LIMITE_DE_100, () => { if (d.ai.limitUsd > 0 && d.ai.limitUsd < 100) d.ai.limitUsd = 100; });
   uma(LIMITE_POR_MES, () => { d.ai.periodo = "mensal"; });
   // o Claude passou a ler todas as mensagens (pedido do Lucas em 26/12): o teto de cada pessoa sobe de US$ 1 para US$ 5
   uma(TETO_DE_5, () => { if (d.ai.tetoPessoaUsd && d.ai.tetoPessoaUsd < 5) d.ai.tetoPessoaUsd = 5; });
