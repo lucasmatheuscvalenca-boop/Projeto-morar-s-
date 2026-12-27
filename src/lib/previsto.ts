@@ -257,6 +257,32 @@ export function oMesmoGanho(intents: Intent[], texto: string, d: Pick<ComPalpite
     return i.parcelas === 1 && abertos.length ? { ...i, vem: true } : i;
   });
 }
+type GanhoFixo = Extract<Intent, { kind: "ganhoFixo" }>;
+/** "Agora cai dia 8", "todo dia 8": o dia de todo mês mudou, e não só o deste. */
+export const DE_TODO_MES = /\b(?:agora|todo|toda|sempre|passou|mudou|a partir)\b/;
+/**
+ * O ganho de todo mês que ainda não caiu, só naquele mês, no dia novo e com o valor que já está cadastrado. Null: não há um com
+ * esse nome, há mais de um, o dia já é esse, ou já passou com ele ainda em aberto neste mês.
+ */
+export function comDiaNovo(nome: string, dia: number, incomes: SabeDaRenda["incomes"], hoje: string): GanhoFixo | null {
+  const atual = monthKeyOf(hoje), fixos = incomes.filter((i) => !i.auto && i.tipo === "Fixo"), dele = (x: { descricao: string }) => ehDaFonte(x.descricao, { nome });
+  const nomes = [...new Set(fixos.filter((i) => i.month >= addMonths(atual, -1) && dele(i)).map((i) => i.descricao))];
+  if (nomes.length !== 1 || dia < 1 || dia > 31) return null;
+  const doMes = (mes: string) => fixos.find((i) => i.month === mes && i.descricao === nomes[0]), agora = doMes(atual), passou = dia < parseISO(hoje).d;
+  if (agora?.status === "Pendente" && passou) return null;
+  const mes = agora?.status === "Pendente" ? atual : addMonths(atual, 1), la = doMes(mes);
+  if (la && la.status !== "Pendente") return null;
+  const de = la ?? agora ?? doMes(addMonths(atual, -1)), valor = de?.ganhoManual ?? de?.valorSistema ?? 0;
+  return valor > 0 && de?.dia !== dia ? { kind: "ganhoFixo", descricao: nomes[0], valor, dia, parcelas: 1, vem: true, ...(mes > atual ? { aPartirDe: mes } : {}) } : null;
+}
+/** "o salário só vai cair dia 8", "meu pagamento atrasou, só dia 8": ela diz só o dia. Null: a frase é outra coisa. */
+export function diaNovoDoGanho(texto: string, incomes: SabeDaRenda["incomes"], hoje: string): GanhoFixo | null {
+  const f = fold(texto).replace(/\s+/g, " ").replace(/[.! ]+$/, "").trim(), dias = [...f.matchAll(/\bdia (\d{1,2})\b(?! ?[/,.]\d)/g)];
+  if (f.length > 120 || /[?\n]/.test(texto) || dias.length !== 1 || /\d/.test(f.replace(dias[0][0], " ")) || DE_TODO_MES.test(f) || PARTE.test(f) || E_OUTRO.test(f)) return null;
+  if (!(/\b(?:so|somente|apenas)\b/.test(f) && /\b(?:cai|cair|vem|vir|entra|entrar|sai|sair|pagam?|pagar|depositam?|depositar|recebo|receber)\b/.test(f)) && !/\b(?:atras\w+|adia(?:ram|do|da|r)|adiou|nao (?:caiu|veio|entrou))\b/.test(f)) return null;
+  const nome = [...new Set(incomes.filter((i) => !i.auto && i.tipo === "Fixo").map((i) => i.descricao))].find((n) => new RegExp(`\\b${fold(n).replace(/[^a-z0-9 ]/g, ".")}\\b`).test(f)) ?? (/\b(?:salario|ordenado|vou receber|recebo)\b|(?<!fazer )(?:\b(?:o|meu) )\bpagamento\b(?! d[aeo]s?\b)/.test(f) ? "Salário" : null);
+  return nome ? comDiaNovo(nome, Number(dias[0][1]), incomes, hoje) : null;
+}
 /**
  * O que foi lido, com o dinheiro dito em dúvida fora do livre: vale para quem conversa e para a leitura do próprio app. Null:
  * nada na frase é um palpite de dinheiro que vem.

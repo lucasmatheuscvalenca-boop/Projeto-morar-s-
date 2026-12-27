@@ -69,7 +69,7 @@ describe("o gasto do dia responde pelo que resta hoje", () => {
     await doSite(42);
     for (const t of ["dá pra jantar fora por 120?", "posso gastar 120 hoje?", "posso comprar uma camiseta de 120?"]) {
       const r = await diz(t);
-      assert.equal(primeira(r), "*Hoje passa: ainda dá R$ 44,10.*", t);
+      assert.equal(primeira(r), "*Hoje não cabe: ainda dá R$ 44,10.*", t);
       // 1.680 - 120 = 1.560, nos 19 dias de amanhã até o fim
       assert.match(r, /Livre do mês: \*R\$ 1\.560,00\*/, t);
       assert.match(r, /Se for, os próximos dias ficam em R\$ 82,11\./, t);
@@ -78,7 +78,7 @@ describe("o gasto do dia responde pelo que resta hoje", () => {
   test("o de hoje já foi", async () => {
     await doSite(100);
     const r = await diz("dá pra pedir uma pizza de 40 hoje?");
-    assert.equal(primeira(r), "*Hoje passa: o valor de hoje já foi.*");
+    assert.equal(primeira(r), "*Hoje não cabe: o valor de hoje já foi.*");
     // (1.722 - 100 - 40) / 19
     assert.match(r, /ficam em R\$ 83,26\./);
   });
@@ -110,7 +110,7 @@ describe("o gasto do dia responde pelo que resta hoje", () => {
     await doSite(42, 1500, "2026-12-30");
     const r = await diz("dá pra jantar fora por 120?", "2026-12-30");
     // (1.722 - 1.500) / 2 = 111, menos 42
-    assert.equal(primeira(r), "*Hoje passa: ainda dá R$ 69,00.*");
+    assert.equal(primeira(r), "*Hoje não cabe: ainda dá R$ 69,00.*");
     assert.match(r, /Se for, amanhã fica em R\$ 60,00\./);
   });
   test("compra maior segue no caminho das parcelas, com o número que cabe", async () => {

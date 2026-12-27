@@ -124,6 +124,8 @@ export interface ContextoCoord {
   semContas?: boolean;
   /** os nomes do dinheiro que varia e entra nos próximos meses ("Comissão"), para avisar quando a compra depende dele */
   queVariam?: string[];
+  /** o que ainda vai cair e já tem dono ("a comissão é para a viagem"): fica fora da conta, e a resposta diz. `conta`: a parte que paga conta do mês */
+  comDono?: { nome: string; data: string; semDia?: true; para: string; guarda?: true; conta?: number }[];
   /** o dinheiro com data (o que entra e o que sai, dia a dia), quando o app sabe o bastante */
   agenda?: AgendaCoord | null;
   /** no plano das dívidas: quanto sobra por dia pagando ele */

@@ -2,7 +2,7 @@
 // Só monta o que vai ser mandado; quem manda é a rota do WhatsApp. Sem nada de servidor: dá para testar direto.
 import type { Botao } from "./whatsapp";
 import { listaDoQueFaco } from "./descobrir";
-import { pedeAjuda } from "./pedeAjuda";
+import { pedeAjuda, perguntaQuemE } from "./pedeAjuda";
 import { fold } from "./text";
 
 /** No cartão da semana: pede a versão para compartilhar, só com porcentagens. */
@@ -81,10 +81,11 @@ export function menuAjuda() {
 
 const SAUDACAO = /^(oi+|ola|opa|e ?ai|bom dia|boa tarde|boa noite|start|hey|hello|eai)([\s,!.]+(tudo bem|tudo bom|banqueiro|meu banqueiro))?[\s!.,?]*$/;
 
-/** O que fazer com uma mensagem sem lançamento: um oi, o pedido de ajuda, ou nada disso (null). */
-export function tipoDeConversa(text: string): "oi" | "ajuda" | null {
+/** O que fazer com uma mensagem sem lançamento: um oi, "quem é você?", o pedido de ajuda, ou nada disso (null). */
+export function tipoDeConversa(text: string): "oi" | "quem" | "ajuda" | null {
   const f = fold(text).replace(/\s+/g, " ").trim();
   if (SAUDACAO.test(f)) return "oi";
+  if (perguntaQuemE(f)) return "quem";
   if (pedeAjuda(f)) return "ajuda";
   return null;
 }

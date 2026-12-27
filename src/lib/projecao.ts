@@ -7,6 +7,7 @@
 // Até o próximo dinheiro cair, o "por dia" é o que está na conta (menos as contas que vencem antes) dividido pelos
 // dias até lá, quando isso é menos que o livre do mês por dia: o livre conta com o ganho que ainda não caiu.
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
+import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
 import { computeAll, datasNoMes, entraSemDono, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
@@ -18,7 +19,7 @@ export interface DiaSaldo {
   dia: number;
   saldo: number;
   /** o que entra e o que sai neste dia (sem os gastos do dia a dia) */
-  eventos: { nome: string; valor: number; /** entra, mas já tem dono ("a comissão é para a viagem") */ comDono?: true }[];
+  eventos: { nome: string; valor: number; /** entra, mas já tem dono ("a comissão é para a viagem") */ comDono?: true; /** sai, e esta parte quem paga é o separado */ doSeparado?: number }[];
 }
 
 /** Até o próximo dinheiro cair, só com o que está na conta: quando dá menos por dia que o livre do mês. */
@@ -79,9 +80,9 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   const ultimo = daysInMonth(y, mo);
   const dia = (n: number | null | undefined) => Math.min(ultimo, Math.max(hojeDia, n ?? ultimo));
   const eventos = new Map<number, DiaSaldo["eventos"]>();
-  const poe = (d: number, nome: string, valor: number, comDono = false) => {
+  const poe = (d: number, nome: string, valor: number, comDono = false, doSeparado = 0) => {
     if (Math.abs(valor) < 0.005) return;
-    eventos.set(d, [...(eventos.get(d) ?? []), { nome, valor: r2(valor), ...(comDono ? { comDono: true as const } : {}) }]);
+    eventos.set(d, [...(eventos.get(d) ?? []), { nome, valor: r2(valor), ...(comDono ? { comDono: true as const } : {}), ...(doSeparado ? { doSeparado } : {}) }]);
   };
   // ganhos que ainda vão cair (atrasados contam como hoje; sem dia, no último dia do mês: o livre conta com eles)
   const semData = new Set<number>();
@@ -99,10 +100,10 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
     } else poe(dia(rv.recurring.dia), rv.recurring.conta, -rv.valor);
   }
   // a fatura paga em parte: a parte paga já saiu da conta, sai só o resto
-  for (const b of m.avulsas) if (!b.pago) poe(dia(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)));
+  for (const b of m.avulsas) if (!b.pago) poe(dia(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), false, pagaOSeparado(b));
   // só os ganhos com dia marcado tiram o "sem data" do último dia
   const comData = new Set(m.incomes.filter((i) => i.falta > 0.005 && i.dia != null).map((i) => dia(i.dia)));
-  return { base, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), proximo: () => proximoDinheiro(c, m, doc.settings) };
+  return { base, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), separado: separadoNaConta(c, m), proximo: () => proximoDinheiro(c, m, doc.settings) };
 }
 
 /**
@@ -138,14 +139,15 @@ function proximoDinheiro(c: Computed, m: MonthView, settings: DocSaldo["settings
       for (const dt of datasNoMes(rv.recurring.semana, key, rv.recurring.inicio)) if (parseISO(dt).d < entra) antes += rv.valor / Math.max(1, vezes);
     } else if (rv.recurring.dia != null && Math.min(ultimo, rv.recurring.dia) < entra) antes += rv.valor;
   }
-  if (montado) for (const b of origem.avulsas) if (!b.pago && b.dia != null && Math.min(ultimo, b.dia) < entra) antes += b.valor - (b.pagoParcial ?? 0);
+  if (montado) for (const b of origem.avulsas) if (!b.pago && b.dia != null && Math.min(ultimo, b.dia) < entra) antes += b.valor - (b.pagoParcial ?? 0) - pagaOSeparado(b);
   return { entra, antes: r2(antes) };
 }
 
 function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<typeof montar>>): Aperto | null {
   const { hojeDia, ultimo } = b;
   // o que ela separou ("a comissão é para a viagem") está na conta, mas não é para o dia a dia; o que vem com dono também não
-  const base = b.base - (m.comDonoNaConta ?? 0), eventos = new Map([...b.eventos].map(([k, es]) => [k, es.filter((e) => !e.comDono)] as const));
+  // (e a compra que é dele, na fatura, quem paga é ele)
+  const base = b.base - b.separado, eventos = new Map([...b.eventos].map(([k, es]) => [k, es.filter((e) => !e.comDono).map((e) => ({ ...e, valor: r2(e.valor + (e.doSeparado ?? 0)) }))] as const));
   // o próximo dia em que entra dinheiro (o atrasado conta como hoje: aí não aperta)
   let entra: number | null = null;
   for (let d = hojeDia; d <= ultimo && entra == null; d++) if ((eventos.get(d) ?? []).some((e) => e.valor > 0)) entra = d;

@@ -1,6 +1,7 @@
 // Aba "Plano": o que vem pela frente. Função pura, testada em tests/plano.test.ts.
 import { addMonths, monthDiff, monthKeyOf, monthShort } from "./dates";
-import { computeResumo, faturasDoMes, fixoDeTodoMes, recurringForMonth, type Computed, type Dataset, type IncomeView } from "./finance";
+import { cobertoNoMes } from "./dinheiroComDono";
+import { comOsMeses, computeResumo, faturasDoMes, fixoDeTodoMes, recurringForMonth, type Computed, type Dataset, type IncomeView } from "./finance";
 import { r2 } from "./money";
 
 export interface Meta {
@@ -21,6 +22,8 @@ export interface PlanoMes {
   entraFixo: number;
   /** Com a média de ganhos dos meses fechados (nunca menos que o já lançado). */
   entraMedia: number | null;
+  /** das contas, a parte que o dinheiro separado paga ("a comissão é para a viagem", e a viagem foi no cartão): não sai do que entra */
+  doSeparado?: number;
   sobraFixo: number;
   sobraMedia: number | null;
   guardarFixo: number;
@@ -77,6 +80,8 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
   const comFixo = [...c.months].reverse().find((m) => m.key <= atual && m.incomes.some(fixoDeTodoMes));
   const fixo = r2(comFixo ? comFixo.incomes.filter((i) => fixoDeTodoMes(i) && doMes(i)).reduce((a, i) => a + i.ganho, 0) : 0);
 
+  // a compra que saiu do separado está na fatura, mas já saiu do livre quando ela separou
+  const comDono = ds.bills.some((b) => b.doDono && (b.noCartao || b.month > atual)) ? comOsMeses(ds, c, Array.from({ length: n }, (_, k) => addMonths(atual, k + 1))) : null;
   const meses: PlanoMes[] = [];
   for (let k = 1; k <= n; k++) {
     const key = addMonths(atual, k);
@@ -87,6 +92,7 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
     // mesmo num mês que ainda não foi montado (compra parcelada no cartão)
     const fatura = faturasDoMes(ds, key);
     const contas = r2(recorrentes + avulsas + fatura);
+    const doSeparado = cobertoNoMes(comDono?.months.find((m) => m.key === key));
     const lancado = view ? r2(view.incomes.filter((i) => !i.auto && doMes(i)).reduce((a, i) => a + i.ganho, 0)) : 0;
     // mês que ainda não existe: herda os ganhos fixos do último mês montado (como o app faz quando ele chega), VR incluído
     const modelo = view ? null : [...c.months].reverse().find((m) => m.key < key);
@@ -104,8 +110,9 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
       entraMedia,
       guardarFixo,
       guardarMedia,
-      sobraFixo: r2(entraFixo - contas - guardarFixo),
-      sobraMedia: entraMedia == null || guardarMedia == null ? null : r2(entraMedia - contas - guardarMedia),
+      ...(doSeparado ? { doSeparado } : {}),
+      sobraFixo: r2(entraFixo - contas + doSeparado - guardarFixo),
+      sobraMedia: entraMedia == null || guardarMedia == null ? null : r2(entraMedia - contas + doSeparado - guardarMedia),
     });
   }
   const fim = meses.length ? meses[meses.length - 1].key : atual;

@@ -148,10 +148,12 @@ test("'apaga o último' depois de corrigir tira o gasto; 'desfazer' volta só a 
 test("o pedido de ajuda de quem chega, do jeito que se escreve", async () => {
   const { tipoDeConversa } = await import("../src/lib/zapUi");
   const { parseMessage } = await import("../src/lib/parser");
-  for (const t of ["oq vc faz?", "o que você faz", "como faço pra usar?", "como eu uso isso?", "como usa", "como começo?", "me ajuda", "preciso de ajuda", "o que eu mando?", "o que posso pedir?", "o que devo escrever aqui?", "oi, como funciona?", "não entendi como funciona", "não sei usar", "pra que serve?", "quem é você?", "como anoto um gasto?"]) {
+  for (const t of ["oq vc faz?", "o que você faz", "como faço pra usar?", "como eu uso isso?", "como usa", "como começo?", "me ajuda", "preciso de ajuda", "o que eu mando?", "o que posso pedir?", "o que devo escrever aqui?", "oi, como funciona?", "não entendi como funciona", "não sei usar", "pra que serve?", "como anoto um gasto?"]) {
     assert.equal(tipoDeConversa(t), "ajuda", t);
     assert.equal(parseMessage(t, "2026-12-23")[0].kind, /pedir/.test(t) ? "explicar" : "ajuda", t);
   }
+  // no WhatsApp, quem pergunta quem fala ouve quem é, e não um menu (27/12); no app continua a ajuda
+  assert.equal(tipoDeConversa("quem é você?"), "quem"); assert.equal(parseMessage("quem é você?", "2026-12-23")[0].kind, "ajuda");
   for (const t of ["como funciona o cartão?", "ajuda gastos", "uber 32", "o que é o livre?", "como foi dezembro", "como anoto parcela?", "comecei a academia 90", "ajudei minha mãe com 50", "o que eu gastei hoje?"])
     assert.equal(tipoDeConversa(t), null, t);
 });

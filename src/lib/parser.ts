@@ -748,6 +748,12 @@ function parseSegment(texto: string, today: string, inherited: Kind | null): Int
   const kind = verbo ?? (inherited === "contaFixa" || inherited === "ganhoFixo" ? null : inherited);
   const amtSpan: [number, number][] = amt ? [[amt.start, amt.end]] : [];
   const quando = diaOuMesDito(f, today);
+  // "a luz de 180 eu não paguei", "os 100 eu ainda não guardei": o que ela diz que não fez não é anotado como feito
+  if (verbo && soNegado(f)) {
+    const conta = verbo === "pagar" ? clean(original, f, [RE.moeda, RE.datas, RE.meio, SOBRAS_DO_NAO], amtSpan) : "";
+    // "mercado 50 e a luz não paguei": são duas coisas, e o app pede uma de cada vez
+    return conta && !/[,;]|\be\b/i.test(conta) ? { kind: "contaStatus", conta, tipo: "naoPaguei" } : null;
+  }
 
   if (!amt) {
     if (kind === "pagar") {
@@ -1816,6 +1822,30 @@ function lerContaQueVence(f: string, raw: string, today: string): Intent | null 
   return { kind: "contaAvulsa", conta: capital(doOriginal(f, raw.trim(), nome)).slice(0, 60), valor, data, duvida: true };
 }
 
+/** O que ela diz que fez, e o "não" colado nele: "a luz eu ainda não paguei", "o tênis eu não comprei", "paguei não". */
+const FEITOS = "(?:paguei|quitei|gastei|comprei|recebi|ganhei|guardei)";
+const NEGADO = new RegExp(String.raw`\b(?:nao|n|nem|nunca)\s+(?:(?:eu|ainda|nem|consegui)\s+)*${FEITOS}\b|\b${FEITOS}\s+nao\b`, "g"), FEITO = new RegExp(String.raw`\b${FEITOS}\b`, "g");
+/** Todo verbo da frase está negado: nada aconteceu, e nada é anotado como feito. */
+const soNegado = (f: string): boolean => { const n = f.match(NEGADO)?.length ?? 0; return n > 0 && n >= (f.match(FEITO)?.length ?? 0); };
+const SOBRAS_DO_NAO = /\b(?:eu|ja|ainda|nao|n|nem|nunca|menos|exceto|consegui|pagar|paguei|quitei|viu|ta|ne|tambem|tb|hoje|ontem)\b/g;
+/**
+ * "a luz eu ainda não paguei", "paguei a academia mas a luz não": cada conta com o que ela disse dela. O "não" segue até o próximo
+ * verbo sem ele, e a conta dita antes do verbo é da parte que vem. Null: nenhum "não" no pagamento.
+ */
+function pagouOuNao(raw: string, today: string): Intent[] | null {
+  const f = fold(raw).trim();
+  if (f.length > 160 || /\n/.test(raw) || !/\bpaguei\b/.test(f) || !/\b(?:nao|n|nem|nunca|menos|exceto)\b/.test(f)) return null;
+  const partes = raw.trim().replace(/[?!.\s]+$/, "").split(/\s*[,;.]\s*|\s+(?:mas|só que|so que|porém|porem|e)\s+|\s+(?=(?:nem|menos|exceto)\s+(?:o|a|os|as|meu|minha)\s)/i).map((x) => {
+    const c = fold(x), verbo = /\bpaguei\b/.test(c);
+    return { c, nome: clean(x, c, [SOBRAS_DO_NAO]), nao: verbo ? soNegado(c) : /^(?:nem|nao|menos|exceto)\s|\bnao$/.test(c) ? true : null };
+  });
+  if (!partes.some((x) => x.nao)) return null;
+  partes.forEach((x, i) => { x.nao ??= (partes[i - 1] ?? partes.slice(i).find((y) => y.nao != null))?.nao ?? null; });
+  const contas = partes.filter((x) => x.nome);
+  if (!contas.length || contas.some((x) => /\b(?:tudo|nada|todas|todos|contas|mais|quanto|que|porque|se|para|pra|caro)\b/.test(fold(x.nome)))) return [{ kind: "desconhecido", texto: raw }];
+  return contas.map((x) => (x.nao ? { kind: "contaStatus", conta: x.nome, tipo: /\?\s*$/.test(raw) ? "pergunta" : "naoPaguei" } : { kind: "pagar", descricao: x.nome, valor: null, data: resolveDate(x.c, today) }));
+}
+
 /** "já paguei a luz?", "a internet tá paga?", "quando vence a luz?", "não paguei a luz", "paguei metade da luz": nada disso é pagamento. */
 function lerContaStatus(f: string, raw: string): Intent | null {
   const cru = f.trim();
@@ -1829,7 +1859,8 @@ function lerContaStatus(f: string, raw: string): Intent | null {
   let m =
     t.match(new RegExp(`^(?:eu )?(?:ainda )?(?:nao|n) (?:consegui pagar|paguei)(?: ainda)? ${ART}(.{2,40}?)${FIM}$`)) ??
     t.match(new RegExp(`^(?:eu )?(?:me )?(?:esqueci|deixei|falta|faltou)(?: de)? pagar ${ART}(.{2,40}?)${FIM}$`)) ??
-    t.match(new RegExp(`^${ART}(.{2,40}?) (?:ainda )?nao (?:esta|ta|foi) pag[ao]${FIM}$`));
+    t.match(new RegExp(`^${ART}(.{2,40}?) (?:ainda )?nao (?:esta|ta|foi) pag[ao]${FIM}$`)) ??
+    t.match(new RegExp(`^${ART}(.{2,40}?),? (?:eu )?(?:ainda )?(?:nao|n) consegui pagar(?: ainda| viu| nao)*$`));
   if (m && !pergunta) return lido(m[1], "naoPaguei");
   m = t.match(new RegExp(`^(?:eu )?(?:ja )?paguei (?:so |apenas )?(?:a |uma |um )?(?:metade|parte|pedaco) d[aeo]s? ${ART}(.{2,40}?)${FIM}$`));
   if (m) return lido(m[1], "parte");
@@ -2307,7 +2338,7 @@ function contaAnual(texto: string, today: string): Intent[] | null {
 
 /** O nome da conta no pedaço da frase. Os conectores ficam no meio ("seguro do carro") e saem das pontas. */
 function nomeDaAnual(t: string): string {
-  const nome = t.replace(/\b(todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano|vence|vencimento|dia \d{1,2}|r\$|reais|paga|pago|pagar|quero|preciso|devo|tenho|conta|minha|meu|cadastra|anota|todo|sempre)\b/g, " ")
+  const nome = t.replace(/\b(todo ano|todos os anos|uma vez por ano|1 vez por ano|anual|anualmente|por ano|ao ano|cada ano|vence|vencimento|dia \d{1,2}|r\$|reais|paga|pago|pagar|quero|preciso|devo|tenho|conta|minha|meu|cadastra|anota|todo|sempre|eu|tem|deu|veio|custou|custa|uns|umas)\b/g, " ")
     .replace(new RegExp(`(?:\\bem )?${MES_DITO.source}`, "g"), " ").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
   while (nome.length && EDGE_WORDS.test(nome[0])) nome.shift();
   while (nome.length && EDGE_WORDS.test(nome[nome.length - 1])) nome.pop();
@@ -2373,7 +2404,7 @@ function umaContaAnual(texto: string, today: string): Intent[] | null {
   if (!valor) return null;
   // "vou pagar dia 10", dito antes do dia 10
   if (vence && !(key === atual && vence < parseISO(today).d)) dia ??= diaDe(vence);
-  return [{ kind: "contaFixa", conta: capital(doOriginal(inteira, raw, limpo)).slice(0, 60), valor, dia, parcelas: null, anual: key, ...diz }, ...(resto ? lerMensagem(resto, today) : [])];
+  return [{ kind: "contaFixa", conta: capital(doOriginal(inteira, raw, limpo)).replace(/\b(?:ipva|iptu|dpvat)\b/gi, (x) => x.toUpperCase()).slice(0, 60), valor, dia, parcelas: null, anual: key, ...diz }, ...(resto ? lerMensagem(resto, today) : [])];
 }
 
 /**
@@ -2480,6 +2511,9 @@ function lerMensagem(text: string, today: string): Intent[] {
   const mudarDia = lerMudarDia(f, raw, today);
   if (mudarDia) return [mudarDia];
   const status = hasAmount ? null : lerContaStatus(f, raw);
+  // "não paguei a luz, paguei a academia": a academia foi paga, e não some dentro do nome da luz
+  const pagou = hasAmount || (status && !(status.kind === "contaStatus" && /[,;]|\b(?:paguei|nem)\b/i.test(status.conta))) ? null : pagouOuNao(raw, today);
+  if (pagou) return pagou;
   if (status) return [status];
   // resumo da manhã em outra hora, pausar ou voltar; e o apelido
   const ajuste = lerAjustesConversa(f, raw);

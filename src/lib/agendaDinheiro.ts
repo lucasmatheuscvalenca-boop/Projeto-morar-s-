@@ -3,6 +3,8 @@
 // O que varia (comissão, participação, reembolso) entra pelo valor cauteloso e marcado: nunca como dinheiro certo.
 // Função pura (sem servidor), testada em tests/fontes.test.ts.
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
+import { foraDoDiaADia, type DadosDoDono } from "./destinoDoDono";
+import { chaveDoDono } from "./dinheiroComDono";
 import { computeAll, datasNoMes, fixoDeTodoMes, type Computed, type Dataset, type MonthView } from "./finance";
 import { quedasDoMes, type FonteRenda } from "./fontes";
 import { r2 } from "./money";
@@ -21,11 +23,16 @@ export interface Movimento {
   previsto?: true;
   /** entra, mas ela já disse para onde vai ("a comissão é para a viagem"): não é dinheiro para o dia a dia */
   comDono?: true;
+  /** com dono: para onde vai, e se é para guardar */
+  para?: string;
+  guarda?: true;
+  /** com dono, e ela não disse o dia: a `data` é só o fim do mês */
+  semDia?: true;
   /** conta que já venceu e ainda não foi paga: o dia em que venceu (em `data` ela conta como hoje) */
   atrasada?: string;
 }
 
-type DadosDaAgenda = Pick<Doc, "settings" | "incomes" | "historico"> & { fontes?: FonteRenda[] };
+type DadosDaAgenda = Pick<Doc, "settings" | "incomes" | "historico"> & { fontes?: FonteRenda[] } & Partial<DadosDoDono>;
 
 /** Tudo que entra e sai com data, de hoje até o fim do último mês pedido, em ordem. */
 export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, hoje: string, quantos = 3): Movimento[] {
@@ -57,9 +64,18 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
     for (const i of modelo?.incomes ?? []) {
       if (i.auto || (!montado && !fixoDeTodoMes(i))) continue;
       const dia = i.dia ?? (i.tipo === "Fixo" ? d.settings.diaFixo : null);
-      poe(em(dia), i.descricao, montado ? i.falta : i.ganho, i.dono?.separa ? { comDono: true } : {});
+      poe(em(dia), i.descricao, montado ? i.falta : i.ganho, i.dono?.separa ? { comDono: true, para: i.dono.para, ...(dia ? {} : { semDia: true as const }), ...(i.dono.guardado != null ? { guarda: true as const } : {}) } : {});
     }
-    for (const q of quedasDoMes(d.fontes, d, key, hoje)) poe(q.data, q.fonte.nome, q.valor ?? 0, { varia: true, ...(q.valor == null ? { semValor: true as const } : {}), ...(q.previsto ? { previsto: true as const } : {}) });
+    // "a comissão é para a viagem" vale também para a que ainda vai cair. O que paga uma conta do mês continua contando
+    const pagas = new Map<string, number>(), daConta = (k: string, v: number) => pagas.set(k, r2((pagas.get(k) ?? 0) + v));
+    for (const i of mv?.incomes ?? []) if (i.dono?.contas) daConta(chaveDoDono(i.dono.para), i.dono.contas);
+    for (const q of quedasDoMes(d.fontes, d, key, hoje)) {
+      const extra: Partial<Movimento> = { varia: true, ...(q.valor == null ? { semValor: true as const } : {}), ...(q.previsto ? { previsto: true as const } : {}) };
+      const v = q.valor ?? 0, dono = foraDoDiaADia(d, mv, q.fonte.nome, v, (para) => pagas.get(chaveDoDono(para)) ?? 0);
+      if (!dono) { poe(q.data, q.fonte.nome, v, extra); continue; }
+      if (dono.fora < v) { poe(q.data, q.fonte.nome, v - dono.fora, extra); daConta(chaveDoDono(dono.para), r2(v - dono.fora)); }
+      poe(q.data, q.fonte.nome, dono.fora, { ...extra, comDono: true, para: dono.para, ...(q.semDia ? { semDia: true as const } : {}), ...(dono.guarda ? { guarda: true as const } : {}) });
+    }
     for (const rv of mv?.recorrentes ?? []) {
       if (rv.pago) continue;
       if (rv.recurring.semana != null) {

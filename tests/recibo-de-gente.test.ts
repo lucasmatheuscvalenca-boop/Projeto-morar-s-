@@ -112,7 +112,7 @@ describe("mesmo aperto, mesma resposta", () => {
     // sem guardar, e com o aluguel no dia 1: 985 sem destino na conta, 197 por dia
     const aluguel = { meta: 0, muda: semSobra(["2026-10", "2026-11"], (d) => { d.recurring[0].dia = 1; }) };
     assert.equal(primeira(await pergunta("posso comprar um tênis de 985?", aluguel)), "*Cabe, mas o mês fica curto.*");
-    assert.equal(primeira(await pergunta("posso comprar um jantar de 985?", aluguel)), "*Hoje passa: ainda dá R$ 197,00.*");
+    assert.equal(primeira(await pergunta("posso comprar um jantar de 985?", aluguel)), "*Hoje não cabe: ainda dá R$ 197,00.*");
     // com sobra de antes na conta, hoje dá os 1.085: gastar todos fecha o mês, e o tênis não ouve só "pode comprar"
     assert.equal(primeira(await pergunta("posso comprar um tênis de 1085?", { muda: semSobra([]) })), "*Cabe, mas o mês fica curto.*");
   });
@@ -193,7 +193,7 @@ describe("mesmo aperto, mesma resposta", () => {
     await cliente({ salario: 2800 });
     assert.equal(primeira(await manda("posso comprar um tênis de 150?")), "*Cabe no livre do mês.*");
     const r = await manda("posso gastar 150 num jantar?");
-    assert.equal(primeira(r), "*Hoje passa: ainda dá R$ 12,25.*");
+    assert.equal(primeira(r), "*Hoje não cabe: ainda dá R$ 12,25.*");
     // (245 - 150) / 19
     assert.match(r.reply, /No mês cabe\. Se for, os próximos dias ficam em R\$ 5,00\./);
   });

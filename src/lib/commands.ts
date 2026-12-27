@@ -54,6 +54,7 @@ import { acharFonte, ehDaFonte, fixoEmDias, fraseDasPartes, lerChegouNaConta, le
 import { lerEsqueceGasto } from "./esqueceGasto";
 import { esquecer, guardadoContado, guardadoDaPessoa, juntarSobre, LUGARES, mesmoAssunto, ondeAparece, semGuardadoContado, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
+import { foraDoDiaADia } from "./destinoDoDono";
 import { comoFicaADivida, parcelaPerguntadaAgora } from "./dividaNoMes";
 import { contaDaDivida, dividaSemConta, parcelaPagaNo, partePaga } from "./parcelaPaga";
 import { daDividaDela, pagouDaDivida, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
@@ -88,7 +89,7 @@ import { pedeApagarHoje, perguntarDeHoje, respostaDeHoje } from "./apagarDia";
 import { aindaVai, ganhoProtegido, tirouParaPagar } from "./enganos";
 import { conferirParcelas } from "./parcelaETotal";
 import { lerNaoVemMais, respostaDoNaoVem } from "./naoVem";
-import { depoisDoPalpite, guardarPrevisto, oMesmoGanho, previstoQueCaiu, soPrevisto } from "./previsto";
+import { comDiaNovo, DE_TODO_MES, depoisDoPalpite, diaNovoDoGanho, guardarPrevisto, oMesmoGanho, previstoQueCaiu, soPrevisto } from "./previsto";
 import { entregasTexto, merecoTexto } from "./perguntasCurtas";
 import { amanhaTexto } from "./amanha";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, ondeSegurar, porForma } from "./perguntas";
@@ -289,7 +290,11 @@ function receberTexto(m: MonthView, d?: Doc, hoje = todayISO()): string {
   const pend = m.incomes.filter((i) => i.falta > 0.004);
   // o que costuma cair neste mês com valor que muda: aparece à parte, fora do total (só conta quando cair)
   const quedas = d ? quedasDoMes(d.fontes, d, m.key, hoje) : [];
-  const lista = (titulo: string, costuma: QuedaPrevista[]) => costuma.length ? `*${titulo}*\n${costuma.map((q) => `${q.fonte.nome}: ${q.semDia ? "" : `dia ${parseISO(q.data).d}, `}${q.valor == null ? "valor que muda" : `uns ${money(q.valor)}`}`).join("\n")}\nEntra no livre quando cair.` : "";
+  const entraNoLivre = (qs: QuedaPrevista[]) => {
+    const fora = [...new Set(qs.filter((q) => d && (foraDoDiaADia(d, m, q.fonte.nome, q.valor ?? 0)?.fora ?? -1) >= (q.valor ?? 0)).map((q) => q.fonte.nome))];
+    return !fora.length ? "Entra no livre quando cair." : qs.every((q) => fora.includes(q.fonte.nome)) ? "Não entra no livre: você já me disse para onde vai." : `Entra no livre quando cair, menos ${fora.join(" e ")}, que você já me disse para onde vai.`;
+  };
+  const lista = (titulo: string, costuma: QuedaPrevista[]) => costuma.length ? `*${titulo}*\n${costuma.map((q) => `${q.fonte.nome}: ${q.semDia ? "" : `dia ${parseISO(q.data).d}, `}${q.valor == null ? "valor que muda" : `uns ${money(q.valor)}`}`).join("\n")}\n${entraNoLivre(costuma)}` : "";
   // passou do dia e ninguém disse que caiu: continua aqui até o mês acabar, como em "quando recebo?"
   const atrasou = d && m.key === monthKeyOf(hoje) ? quedasDoMes(d.fontes, d, m.key, `${m.key}-01`).filter((q) => q.previsto && !q.semDia && q.data < hoje) : [];
   const deCostume = [lista("Costuma cair também", quedas.filter((q) => !q.previsto)), lista("Devia ter entrado", atrasou), lista("Deve entrar", quedas.filter((q) => q.previsto))].filter(Boolean).join("\n\n");
@@ -1407,6 +1412,7 @@ function oQueSei(d: Doc, c: Computed, cur: MonthView, today: string, clt: boolea
   return {
     hoje: today,
     fontes,
+    jaCairam: cur.incomes.filter((i) => !i.auto && i.recebido > 0.004 && i.falta < 0.005).map((i) => i.descricao),
     livre: semGanhoNoMes(cur, today) ? null : { total: Math.max(0, livre), porDia: r2(Math.max(0, livre) / dias), dias, mes: soMes(cur) },
     conta: sobraDoMes(cur),
     proximaEntrada: movs.find((m) => m.valor > 0 || m.semValor) ?? null,
@@ -3395,9 +3401,10 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const lido = antes.esperando?.um || antes.esperando?.comprou || antes.esperando?.era || antes.esperando?.caiu || antes.esperando?.qualDia || /^(?:paguei|recebi) /.test(antes.esperando?.sim ?? "") ? respostaDoEsperado(text, parada ? { ...antes, conversa: [], esperando: { ...e!, em: parada } } : antes, today, opts.agora ?? new Date()) : null;
     const doDia = parada && lido && "espera" in lido && lido.espera ? null : lido;
     const daLista = parada && antes.listaPendente ? `\n\nA lista de antes (${antes.listaPendente.intents.length} lançamentos) continua esperando: responda *sim* para gravar ou *cancela* para deixar para lá.` : "";
-    const pedidos = contasPagasEmLista(text, antes, today) ?? (doDia ? ("intents" in doDia ? doDia.intents : null) : botaoDaCompra(text, antes, today));
+    const contas = contasPagasEmLista(text, antes, today), pedidos = contas ?? (doDia ? ("intents" in doDia ? doDia.intents : null) : botaoDaCompra(text, antes, today));
     if (pedidos) {
-      if (!(doDia && "intents" in doDia && doDia.continua)) await mutate((d) => { delete d.esperando; });
+      // "paguei a luz e a academia", com "É o salário de janeiro?" no ar: a pergunta continua, e volta no fim (lembrarDoQueCaiu)
+      if (!(doDia && "intents" in doDia && doDia.continua) && !(contas && antes.esperando?.caiu)) await mutate((d) => { delete d.esperando; });
       const r = await runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: pedidos });
       return daLista ? mexerNaResposta(r, (t) => t + daLista) : r;
     }
@@ -4929,7 +4936,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       const usd = opts.anexo ? estimarDocumento({ anexo: opts.anexo }) : estimarMensagem(model, paraLer, contexto);
       const r = await comReserva(
         { today, model, pessoa: quemUsa, documento: Boolean(opts.anexo), usd },
-        () => aiParse(paraLer, contexto, { ...comoLer, reservado: usd }),
+        () => aiParse(paraLer, contexto, { ...comoLer, reservado: usd, ...(opts.anexo ? {} : { diaNovo: (nome: string, dia: number) => (DE_TODO_MES.test(fold(text)) ? null : comDiaNovo(nome, dia, doc.incomes, today)) }) }),
       );
       intents = estornoComoEntrada(r.intents, pre);
       // "1.500 em 5x de 300" lido como 5 vezes de 1.500: vale a frase dela
@@ -5146,6 +5153,12 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // "na verdade 2.600", "vem 2.600", lido como um ganho de uma vez só com o nome do salário que ainda não caiu: é ele, e não outro
   if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado) intents = oMesmoGanho(intents, text, doc, today, opts.agora);
+  // "o salário só vai cair dia 8": o dia vale mesmo que ninguém tenha guardado (saía só uma frase, e o dia sumia)
+  const diaDito = opts.intents || opts.anexo || gruposExtrato || esperado || intents.some((i) => i.kind !== "desconhecido" && i.kind !== "conversa" && !(i.kind === "ganhoFixo" && !i.vem)) ? null : diaNovoDoGanho(text, doc.incomes, today);
+  if (diaDito) {
+    intents = [diaDito];
+    if (opts.veio) opts.veio.fala = undefined;
+  }
   // "acho que esse mês vem uns 1.100": ela não tem certeza, e o livre não conta com esse dinheiro antes de cair (previsto.ts)
   const acerto = opts.intents || opts.anexo || gruposExtrato || esperado ? null : depoisDoPalpite(text, doc, today, opts.agora) ?? lerNaoVemMais(text, doc, today, opts.agora);
   const talvez = opts.intents || opts.anexo || gruposExtrato || esperado ? null : acerto ?? soPrevisto(intents, text, { fontes: doc.fontes, incomes: doc.incomes, contas: cur0.recorrentes.map((x) => x.recurring.conta), devem: abertos(doc).map((e) => e.pessoa) }, today);

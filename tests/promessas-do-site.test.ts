@@ -268,7 +268,7 @@ test("\"dá pra gastar?\": a página pergunta, e o app responde com as mesmas pa
   const pares = [...(await htmlDoSite()).matchAll(/<p class="s-bolha eu">(.*?)<\/p><p class="s-bolha ele">(.*?)<\/p>/g)].map((x) => [semTag(x[1]), semTag(x[2])]);
   assert.deepEqual(pares, [
     ["dá pra pedir uma pizza de 40 hoje?", "Dá. Ainda sobram R$ 4,10 para hoje."],
-    ["dá pra jantar fora por 120?", "Hoje passa: ainda dá R$ 44,10."],
+    ["dá pra jantar fora por 120?", "Hoje não cabe: ainda dá R$ 44,10."],
     ["dá pra comprar um tênis de 539,40?", "Cabe: pode comprar à vista hoje."],
   ]);
   for (const source of ["whatsapp", "app"]) await comPessoa(async ({ manda }) => {

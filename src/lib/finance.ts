@@ -8,7 +8,7 @@ import {
   monthShort, nationalHolidays, networkDays, parseISO,
 } from "./dates";
 import { categoriaDe, categorizar, type RegraCat } from "./categorias";
-import { comDonoPorMes, type ComDono, type DoDono } from "./dinheiroComDono";
+import { comDonoPorMes, somaCoberto, type Coberto, type ComDono, type DoDono } from "./dinheiroComDono";
 import { r2 } from "./money";
 import { fold } from "./text";
 
@@ -290,6 +290,8 @@ export interface BillView extends Bill {
   pagoParcial?: number;
   /** Na fatura ainda em aberto: a parte do valor que ela ia comprar e não confirmou. Não é do banco, e não entra no que ela paga. */
   porVir?: number;
+  /** quanto desta conta (ou das compras desta fatura) sai do dinheiro que ela tinha separado (dinheiroComDono.ts) */
+  coberto?: Coberto;
 }
 
 export interface FaturaItem {
@@ -302,6 +304,7 @@ export interface FaturaItem {
   billId: number;
   /** ainda vai ser comprado: está na fatura, reservado, mas o banco não sabe dele */
   aindaVem?: true;
+  coberto?: Coberto;
 }
 
 export interface FaturaView {
@@ -823,6 +826,12 @@ export function faturasDoCartao(bills: Bill[], cfg: CartaoConfig, regras?: Regra
   return out;
 }
 
+/** Os meses com os pedidos que ainda não existem, calculados como vão ficar (contas fixas, parcelas e faturas). */
+export function comOsMeses(ds: Dataset, c: Computed, keys: string[]): Computed {
+  const faltam = keys.filter((k) => !c.months.some((m) => m.key === k));
+  return faltam.length ? computeAll({ ...ds, months: [...ds.months, ...faltam.map((key) => ({ key, guardado: null }))] }, c.today) : c;
+}
+
 export function computeAll(ds: Dataset, today: string): Computed {
   const s = ds.settings;
   const holidays = holidaySet(ds, today);
@@ -919,7 +928,12 @@ export function computeAll(ds: Dataset, today: string): Computed {
     const devolvido = sum(incomes.filter((i) => !i.auto && (DEVOLVIDO.test(i.descricao) || AJUSTE_LIVRE.test(i.descricao))).map((i) => i.ganho));
     const meta = metaDoMes(s, key);
     // o dinheiro com dono sai do livre inteiro: também não paga os 30% (senão sairiam 500 da viagem e mais 150 de guardar)
-    const comDono = porDono?.(key, incomes, avulsas, porCartao.flatMap(({ mapa }) => mapa.get(key) ?? []));
+    const noCartao = porDono ? porCartao.flatMap(({ cart, mapa }) => (mapa.get(key) ?? []).map((i) => ({ ...i, cartao: cart.id }))) : [];
+    const comDono = porDono?.(key, incomes, avulsas, noCartao);
+    if (comDono) for (const b of avulsas) if (b.fatura) {
+      const coberto = somaCoberto(noCartao.filter((i) => i.cartao === b.cartaoId).map((i) => i.coberto));
+      if (coberto.total > 0.004) b.coberto = coberto;
+    }
     const guardadoPrevisto = r2(Math.max(0, ganhos - devolvido - (comDono?.entrou ?? 0)) * meta);
     const comeco = Boolean(s.comecoEm && s.comecoEm.slice(0, 7) === key && Number(s.comecoEm.slice(8, 10)) > DIA_COMECO_TARDE);
     const recebido = sum(incomes.map((i) => i.recebido));

@@ -60,7 +60,7 @@ test("a abertura e as perguntas usam o que sobra depois do mercado de 42", async
   const t = texto(await pagina());
   assert.ok(t.includes("gastei 42 no mercado"));
   assert.equal(depoisDe(t, "Hoje ainda dá"), Math.floor(sobra));
-  assert.equal(depoisDe(t, "jantar fora por 120? Hoje passa: ainda dá"), sobra);
+  assert.equal(depoisDe(t, "jantar fora por 120? Hoje não cabe: ainda dá"), sobra);
   assert.equal(depoisDe(t, "uma pizza de 40 hoje? Dá. Ainda sobram"), r2(sobra - 40));
   assert.ok(t.includes("um tênis de 539,40? Cabe: pode comprar à vista hoje."));
 });

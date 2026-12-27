@@ -187,7 +187,13 @@ export function maisUmaParte(d: Doc, dito: string, valor: number, hoje: string):
  * O cérebro não tem como dizer "todo ano": a conta virava de todo mês, e "não sei se já paguei" saía paga. O que é da conta do ano
  * (ela e o pagamento) fica como o app leu, pela mesma conferência de sempre; o resto da mensagem é dele.
  */
-export function comContaDoAno(dele: Intent[], doApp: Intent[]): Intent[] {
+export function comContaDoAno(dele: Intent[], lido: Intent[]): Intent[] {
+  // o nome que ele deu vale quando só tira a sobra da frase ("O ipva que chegou" é o IPVA). "Seguro" não tira o "do carro"
+  const doApp = lido.map((a) => {
+    if (a.kind !== "contaFixa" || !a.anual) return a;
+    const f = fold(a.conta), limpo = dele.find((i) => i.kind === "contaFixa" && igual(i.valor, a.valor) && fold(i.conta).split(" ").every((p) => ` ${f} `.includes(` ${p} `)));
+    return limpo?.kind === "contaFixa" && limpo.conta.length < a.conta.length && !f.startsWith(`${fold(limpo.conta)} d`) ? { ...a, conta: limpo.conta } : a;
+  });
   const anuais = doApp.filter((i): i is ContaAnual => i.kind === "contaFixa" && Boolean(i.anual));
   const nome = (i: Intent) => (i.kind === "contaFixa" || i.kind === "contaAvulsa" ? i.conta : i.kind === "pagar" || i.kind === "gasto" || i.kind === "gastoPrevisto" ? i.descricao : "");
   const dela = (i: Intent) => Boolean(nome(i)) && anuais.some((a) => mesma(a.conta, nome(i)) || (i.kind === "contaFixa" && !i.anual && i.parcelas == null && igual(i.valor, a.valor) && !doApp.some((x) => nome(x) && mesma(nome(x), i.conta))));

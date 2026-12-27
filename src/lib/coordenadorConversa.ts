@@ -18,7 +18,8 @@ import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthDiff, month
 import { apertoDoMes, projecaoSaldo } from "./projecao";
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { cabeNoSeparado, separadoPara } from "./donoConversa";
-import { contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, valorNoMes, type Computed, type Dataset, type MonthView } from "./finance";
+import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
+import { comOsMeses, contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, valorNoMes, type Computed, type Dataset, type MonthView } from "./finance";
 import { rendaDasFontes } from "./fontes";
 import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
@@ -64,12 +65,17 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
   const atual = monthKeyOf(hoje);
   const movimentos = proximosMovimentos(d, ds, c, hoje, 8).filter((m) => !m.comDono);
   const vem = addMonths(atual, 1);
+  // a fatura sai inteira, mas a compra que é do separado quem paga é ele, e não o que entra
+  if (ds.bills.some((b) => b.doDono)) for (const x of comOsMeses(ds, c, Array.from({ length: 8 }, (_, k) => addMonths(atual, k))).months) for (const b of x.avulsas) {
+    const cobre = pagaOSeparado(b), sai = r2((b.pagoParcial ?? 0) - b.valor), m = cobre ? movimentos.find((y) => y.nome === b.conta && y.valor === sai && y.data.startsWith(x.key)) : undefined;
+    if (m && !(m.valor = r2(m.valor + cobre))) movimentos.splice(movimentos.indexOf(m), 1);
+  }
   const entraNoQueVem = movimentos.filter((m) => m.valor > 0 && m.data.startsWith(vem)).reduce((a, m) => a + m.valor, 0);
   if (entraNoQueVem <= 0.004 || entraNoQueVem < rendaDoMesQueVem * 0.85) return null;
   // o que há na conta: o livre do mês sem o que ainda vai entrar e com o que ainda vai sair (e nunca mais que o banco mostrou)
   const doMes = movimentos.filter((m) => m.data.startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
   const peloMes = r2(livreDoMes(cur).livre - doMes);
-  const banco = projecaoSaldo(c, cur, d, hoje)?.base ?? null;
+  const saldo = projecaoSaldo(c, cur, d, hoje)?.base ?? null, banco = saldo == null ? null : r2(saldo - separadoNaConta(c, cur));
   const na = (v: number) => (banco == null ? v : Math.min(banco, v)), base = na(peloMes);
   return { hoje, base, semGuardar: r2(na(peloMes + guardarHoje) - base), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
 }
@@ -85,6 +91,9 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     .map((r) => ({ nome: r.conta, parcela: r.valor, restantes: (r.parcelas as number) - (monthDiff(r.inicio.slice(0, 7), atual) + 1) }))
     .filter((p) => p.restantes > 0);
   const h = cur ? hojeDoMes(cur, hoje, undefined, apertoDoMes(c, cur, d, hoje)) : null;
+  // o que ainda vai cair e já tem dono: some da conta, e a resposta diz. A parte que paga conta do mês continua contando
+  const vem = proximosMovimentos(d, ds, c, hoje, 3).filter((m) => m.valor > 0 || m.semValor), comDono = vem.filter((m) => m.comDono);
+  const soDoDono = (nome: string) => comDono.some((m) => m.nome === nome) && !vem.some((m) => m.nome === nome && !m.comDono);
   const guardarHoje = cur && !cur.comeco ? r2(Math.max(0, cur.guardadoPrevisto - (cur.guardado ?? 0))) : 0;
   return {
     atual,
@@ -106,7 +115,8 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     jurosRecentes: pagouJurosRecentes(ds, atual),
     rendaIrregular: irregular,
     semContas: !ds.recurring.some((r) => !(r.fim && r.fim < atual)) && !ds.bills.some((b) => b.tipo === "Fixa"),
-    queVariam: (d.fontes ?? []).filter((f) => !f.meses?.length && meses.some((m) => rendaDasFontes([f], d, m.key, hoje) > 0.004)).map((f) => f.nome),
+    queVariam: (d.fontes ?? []).filter((f) => !f.meses?.length && meses.some((m) => rendaDasFontes([f], d, m.key, hoje) > 0.004) && !soDoDono(f.nome)).map((f) => f.nome),
+    ...(comDono.length ? { comDono: comDono.map((x) => { const conta = vem.find((m) => m.nome === x.nome && m.data === x.data && !m.comDono)?.valor; return { nome: x.nome, data: x.data, para: x.para ?? "", ...(x.semDia ? { semDia: true as const } : {}), ...(x.guarda ? { guarda: true as const } : {}), ...(conta ? { conta } : {}) }; }) } : {}),
     agenda: cur ? agendaDaPessoa(d, ds, c, cur, hoje, meses[0]?.renda ?? 0, guardarHoje) : null,
   };
 }

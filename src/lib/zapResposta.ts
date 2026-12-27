@@ -9,6 +9,7 @@ import { legendaExplica } from "./descobrir";
 import { legendaRetrato, retratoTexto } from "./retrato";
 import { partesDoCartao } from "./reciboTexto";
 import { registrarErro } from "./erros";
+import { QUEM_SOU } from "./pedeAjuda";
 import { pushAll } from "./push";
 import { quatroPorDia } from "./quatroAvisos";
 import { textoSemValores } from "./semana";
@@ -325,6 +326,10 @@ async function nomeDaPessoa(apelido: string | undefined): Promise<string> {
 export async function responderConversa(cfg: WaEffective, to: string, text: string): Promise<boolean> {
   const tipo = tipoDeConversa(text);
   if (!tipo) return false;
+  if (tipo === "quem") {
+    if (!(await sendButtons(cfg, to, QUEM_SOU, BOTOES_OI.slice(0, 1)))) await sendText(cfg, to, QUEM_SOU);
+    return true;
+  }
   if (tipo === "ajuda") {
     const m = menuAjuda();
     if (!(await sendList(cfg, to, m.texto, m.botao, m.secoes))) await sendText(cfg, to, `${m.texto} Mande *ajuda gastos*, *ajuda contas*, *ajuda perguntas*…`);

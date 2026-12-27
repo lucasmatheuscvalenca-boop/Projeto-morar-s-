@@ -14,7 +14,7 @@ import {
   nomeCurto, pctMes, pedidoCriarMeta, reais, type AgendaCoord, type ContextoCoord, type Divida, type MesCoord, type RespostaCoord,
 } from "./coordenador";
 import type { Movimento } from "./agendaDinheiro";
-import { addDays, addMonths, daysBetween, monthDiff, monthKeyOf, monthLast, monthName, monthShort } from "./dates";
+import { addDays, addMonths, daysBetween, daysInMonth, monthDiff, monthKeyOf, monthLast, monthName, monthShort, weekday } from "./dates";
 import { botaoDe, comVerTudo } from "./descobrir";
 import { money, r2 } from "./money";
 import { fold } from "./text";
@@ -319,6 +319,45 @@ function cobreOMes(ctx: ContextoCoord): ContextoCoord {
   return { ...ctx, meses };
 }
 
+/** "A comissão do dia 30 é para a viagem: não contei com ela." Só a próxima, para não encher a resposta. */
+function doDono(ctx: ContextoCoord): string | null {
+  const x = ctx.comDono?.[0];
+  if (!x) return null;
+  const { nome, ela } = comoChamar([x.nome]), dia = x.semDia ? "" : x.data.startsWith(ctx.atual) ? ` do dia ${Number(x.data.slice(8, 10))}` : ` de ${diaLongo(x.data)}`;
+  const vai = x.guarda ? "é para guardar" : `é para ${/,| e /.test(x.para) ? x.para : `${art(x.para)} ${minusc(x.para)}`}`;
+  return x.conta ? `${comMaiuscula(nome)}${dia} ${vai}: contei só os ${money(x.conta)} que pagam conta.` : `${comMaiuscula(nome)}${dia} ${vai}: não contei com ${ela}.`;
+}
+
+/** "Uma pizza de 80 no sábado?", "amanhã", "dia 5": o dia que ela disse, quando não é hoje. */
+function outroDia(frase: string, hoje: string): string | null {
+  const f = fold(frase), n = Number(f.match(/\bdia (\d{1,2})\b/)?.[1] ?? 0), d = Number(hoje.slice(8, 10));
+  if (/\b(?:hoje|agora|receb\w+|cai|cair|salario)\b/.test(f)) return null;
+  if (/\bamanha\b/.test(f)) return addDays(hoje, /\bdepois de amanha\b/.test(f) ? 2 : 1);
+  const s = f.match(/\b(?:n[oa]|n?ess[ea]|n?est[ea]|proxim[oa]|pr[oa]) (domingo|segunda|terca|quarta|quinta|sexta|sabado|fim de semana|fds)\b(?! (?:parcela|vez|via))/)?.[1];
+  if (s) {
+    const falta = (["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"].indexOf(s.startsWith("f") ? "sabado" : s) - weekday(hoje) + 7) % 7;
+    return falta ? addDays(hoje, falta) : null;
+  }
+  return n >= 1 && n <= 31 && n !== d ? `${n > d ? hoje.slice(0, 7) : addMonths(hoje.slice(0, 7), 1)}-${String(n).padStart(2, "0")}` : null;
+}
+/** O gasto do dia a dia num dia de outro mês: a conta é a do mês dele, e não a de hoje. */
+function noOutroMes(p: PedidoCompra, ctx: ContextoCoord, dia: string, tag: string): Resposta {
+  const mes = monthKeyOf(dia), m = mesDo(ctx, monthDiff(ctx.atual, mes)), nome = mesLongo(ctx.atual, mes), depois = r2(m.sobra - p.preco), dias = daysInMonth(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)));
+  return {
+    cartao: {
+      tipo: "comprar", tag, tom: depois >= 0 ? "bom" : "atencao", veredito: depois >= 0 ? `Dá, no livre de ${nome}.` : `Não cabe no livre de ${nome}.`,
+      lados: [
+        { rotulo: `Livre de ${nome}`, valor: Math.max(0, m.sobra), sub: `${money(Math.max(0, m.sobra) / dias)} por dia` },
+        depois >= 0 ? { rotulo: "Depois desse gasto", valor: depois, sub: `${money(depois / dias)} por dia`, forte: true } : { rotulo: "Passaria", valor: r2(-depois), sub: `do livre de ${nome}` },
+      ],
+      porque: [`Dia ${Number(dia.slice(8, 10))} já é ${nome}: a conta é com o que ${nome} deve ter, e não com o valor de hoje.`],
+      aviso: "A decisão é sua.",
+    },
+    botoes: comVerTudo([{ titulo: "Quanto dá hoje?", texto: "quanto dá para gastar hoje?" }]),
+    legenda: LEGENDA,
+  };
+}
+
 export function possoComprar(p: PedidoCompra, contexto: ContextoCoord): Resposta {
   // "tenho 1.000 guardado, posso comprar um sofá de 1.600?": a conta é do que falta
   if (p.jaTem && p.jaTem > 0 && !p.mensal) return comOQueTem(p, contexto);
@@ -328,6 +367,8 @@ export function possoComprar(p: PedidoCompra, contexto: ContextoCoord): Resposta
     contexto.livreHoje >= -0.004 ? null
       : contexto.livreHoje + (contexto.guardarHoje ?? 0) < -0.004 ? `Este mês já passa ${money(r2(-contexto.livreHoje - (contexto.guardarHoje ?? 0)))} do que entra: primeiro isso se acerta.`
       : `Este mês já está todo usado: faltam ${money(r2(-contexto.livreHoje))} para guardar o que o seu plano pede.`,
+    // o jantar de quem tem livre não pergunta pela comissão; o tênis, e o jantar de quem espera ela cair, sim
+    !p.consumo || contexto.livreHoje < -0.004 ? doDono(contexto) : null,
     contexto.semContas ? "Ainda não sei as suas contas fixas: me conte quais são, e a resposta fica certa." : null,
   ].filter((x): x is string => Boolean(x));
   const r = extra.length ? { ...r0, cartao: { ...r0.cartao, porque: caber([...extra, ...r0.cartao.porque], 3, r0.essencial) } } : r0;
@@ -468,7 +509,10 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
   const cc = paraOConsultor(cp);
   // o gasto do dia (comida, bar, corrida, passeio, coisa pequena) responde pelo que resta hoje, o número que a pessoa vê o dia
   // todo. Só olhar o mês dizia "cabe" para um jantar de 120 com R$ 44,10 para hoje
-  const doDia = !p.vezes && !p.parcelado && !p.oferta && !p.combinada && !jaPrecisa && (p.consumo || (p.preco <= folga && !apertaODia));
+  const miudo = !p.vezes && !p.parcelado && !p.oferta && !p.combinada && !jaPrecisa && (p.consumo || (p.preco <= folga && !apertaODia));
+  // "no sábado": o valor de hoje não é o daquele dia. Num outro mês, nem o livre é
+  const outro = miudo && p.frase ? outroDia(p.frase, addDays(monthLast(ctx.atual), 1 - ctx.diasAteFim)) : null, doDia = miudo && !outro;
+  if (outro && monthKeyOf(outro) > ctx.atual && ctx.meses.length) return noOutroMes(p, ctx, outro, tag);
   const maisCaro = p.oferta ? r2(p.oferta.n * p.oferta.parcela - p.preco) : 0;
   // a loja deu os dois preços: quanto custa parcelar, com todas as letras
   const linhaOferta = p.oferta && maisCaro > 0.5 ? `${p.oferta.n}x de ${money(p.oferta.parcela)} dá ${money(r2(p.oferta.n * p.oferta.parcela))}: à vista você economiza ${money(maisCaro)}.` : null;
@@ -520,7 +564,7 @@ function compra(p: PedidoCompra, ctx: ContextoCoord): Resposta {
     return {
       cartao: {
         tipo: "comprar", tag, tom: linhaTeto || !cabeHoje ? "atencao" : "bom",
-        veredito: cabeHoje ? fica > 0.004 ? `Dá. Ainda sobram ${money(fica)} para hoje.` : "Dá, e fecha o valor de hoje." : resta > 0.004 ? `Hoje passa: ainda dá ${money(resta)}.` : "Hoje passa: o valor de hoje já foi.",
+        veredito: cabeHoje ? fica > 0.004 ? `Dá. Ainda sobram ${money(fica)} para hoje.` : "Dá, e fecha o valor de hoje." : resta > 0.004 ? `Hoje não cabe: ainda dá ${money(resta)}.` : "Hoje não cabe: o valor de hoje já foi.",
         lados: [
           { rotulo: "Ainda dá hoje", valor: Math.max(0, resta), sub: `de ${money(Math.max(ctx.hoje.limite, resta))} para o dia` },
           { rotulo: "Livre do mês", valor: depois, sub: "depois desse gasto", forte: true },

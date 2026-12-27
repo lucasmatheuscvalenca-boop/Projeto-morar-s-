@@ -30,6 +30,8 @@ export interface OQueSei {
   contas?: Movimento[];
   /** a próxima vez que cai cada dinheiro que varia, mesmo longe ("e a participação, quando vem?") */
   fontes?: Movimento[];
+  /** os ganhos deste mês que o app já tem como recebidos: o livre conta com eles */
+  jaCairam?: string[];
   /** onde dá para segurar: a categoria do dia a dia em que mais gastou no mês (nunca o aluguel nem a luz) */
   maior: { categoria: string; total: number } | null;
   temDividas: boolean;
@@ -84,6 +86,17 @@ function contaDaVez(s: OQueSei): { linha: string; botoes: Botao[]; espera?: Resp
   if (!p?.atrasada) return { linha: p ? `A próxima conta: ${entrada(p)}.` : "", botoes: [] };
   const paguei = `paguei ${p.nome.toLowerCase()}`, dia = p.atrasada.slice(0, 7) === p.data.slice(0, 7) ? `dia ${Number(p.atrasada.slice(8, 10))}` : formatDay(p.atrasada);
   return { linha: `${comMaiuscula(art(p.nome))} ${minusc(p.nome)} ainda aparece em aberto, venceu ${dia}. Já pagou?`, botoes: [{ texto: paguei, titulo: "Já paguei" }], espera: { nome: p.nome, entrada: false, sim: paguei } };
+}
+/** O ganho de valor certo, que o livre do mês dele já conta. O que varia e o que já tem dono ficam fora. */
+const valorCerto = (m: Movimento) => !m.varia && !m.semValor && !m.comDono;
+/** "O salário não caiu": o livre conta com ele, então dizer "ainda não conto" era mentira. O que ela precisa saber é o que segurar. */
+function fixoAtrasado(s: OQueSei, dela: Movimento, f: string): string {
+  const nome = `${art(dela.nome)} ${minusc(dela.nome)}`, hoje = s.hoje!, mes = monthName(hoje.slice(0, 7)).split(" ")[0].toLowerCase(), doMes = monthName(dela.data.slice(0, 7)).split(" ")[0].toLowerCase();
+  if (dela.data.slice(0, 7) !== hoje.slice(0, 7)) return s.jaCairam?.some((x) => oNomeado([{ ...dela, nome: x }], f))
+    ? `Entendi. Aqui ${nome} de ${mes} está como recebido, e o livre conta com ele. Se ainda não caiu, mude para *Pendente* em Ganhos, na tela do mês.`
+    : `Entendi. O livre de ${mes} não conta com ${nome} de ${doMes}.\n${doLivre(s)}`;
+  const c = s.proximaConta, dia = (x: string) => `dia ${Number(x.slice(8, 10))}${x.slice(0, 7) === hoje.slice(0, 7) ? "" : ` de ${monthName(x.slice(0, 7)).split(" ")[0].toLowerCase()}`}`;
+  return `Entendi. O livre de ${mes} já conta com ${nome}, então segura até ${art(dela.nome) === "a" ? "ela" : "ele"} cair.${c ? ` A primeira conta é ${art(c.nome)} ${minusc(c.nome)}, ${c.atrasada ? `que venceu ${dia(c.atrasada)}` : dia(c.data)}.` : ""}`;
 }
 /** Monta a resposta com a pergunta da conta vencida no fim, que é onde ela responde, e no máximo três botões. */
 function comAConta(s: OQueSei, partes: string[], botoes: Botao[]): RespostaLivre {
@@ -164,7 +177,7 @@ const EMPRESTARAM = /\b(?:peguei|pegar|pedi|tomei|fiz|arrumei|consegui)\b.{0,30}
 const SONHO_DE_GANHAR = /^(?:eu )?(?:quero|queria|gostaria de|preciso|pretendo|sonho em|meu sonho e|vou) (?:ganhar|receber|tirar|faturar|passar a ganhar) .*\b(?:por|ao|no|todo) mes\b/;
 const POR_CONTA = /\b(?:sou|trabalho (?:de|como)) (?:freela\w*|autonom[oa]|motorista|diarista|manicure|entregador\w*|vendedor\w*)\b|\bum mes\b.*\bout?ro\b|\bnao tenho (?:salario|renda) fix[oa]\b/;
 /** "minha comissão atrasou", "o salário ainda não caiu". */
-const ATRASOU = /\b(?:atrasou|atrasaram|vai atrasar|(?:ainda )?nao (?:caiu|veio|entrou)(?: ainda)?|ainda nao (?:recebi|pagaram|depositaram))\b/;
+const ATRASOU = /\b(?:atrasou|atrasaram|vai atrasar|(?:ainda )?nao (?:caiu|veio|entrou)(?: ainda)?|(?:ainda nao|nao) (?:me )?(?:pagaram|depositaram)|ainda nao recebi)\b|(?:\b(?:salario|pagamento|ordenado|comissao|adiantamento)\b.*|^(?:eu )?)\bnao recebi(?: ainda| viu)*[.! ]*$/;
 /** "e tem o 13º": o 13 é o nome, não o valor. */
 const soO13 = (f: string) => /\b(?:13(?: ?(?:o|º|°))?(?: salario)?|decimo terceiro)(?![\d.,])/.test(f) && !/\b13 (?:reais|conto|n[oa]|de|em|d[oa]|com)\b/.test(f) && !/\d/.test(f.replace(/\b13(?: ?(?:o|º|°))?\b/g, " ").replace(/\bdias? \d{1,2}\b/g, " "));
 /** "pedi demissão hoje": não é uma compra (perguntava "Quanto foi?", e os 800 do acerto viravam um gasto "Demissão"). */
@@ -438,7 +451,10 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     if (conta) return { texto: `*${entrada(conta)}*.`, botoes: [CONTAS, GASTAR] };
   }
   if (ATRASOU.test(f)) {
-    const dela = oNomeado(s.entradas, f) ?? oNomeado(s.fontes, f);
+    // "ainda não me pagaram", sem o nome: com um ganho fixo só por cair neste mês, é dele que ela fala
+    const fixos = (s.entradas ?? []).filter((m) => valorCerto(m) && m.data.slice(0, 7) === s.hoje?.slice(0, 7));
+    const dela = oNomeado(s.entradas, f) ?? oNomeado(s.fontes, f) ?? (fixos.length === 1 && (/\b(?:pagaram|depositaram|ordenado|empresa|patrao|patroa|chefe|firma)\b|\bpagamento\b(?! d[aeo]s?\b)/.test(f) || /^(?:eu )?(?:ainda )?nao recebi(?: ainda| viu| nada)*[.! ]*$/.test(f)) ? fixos[0] : undefined);
+    if (dela && valorCerto(dela) && s.hoje) return { texto: fixoAtrasado(s, dela, f), botoes: [CONTAS, GASTAR] };
     return dela
       ? { texto: `Tudo bem, ainda não conto com *${dela.nome.toLowerCase()}*. Quando cair, mande *recebi ${dela.semValor ? "500" : Math.round(Math.abs(dela.valor)).toLocaleString("pt-BR")} de ${dela.nome.toLowerCase()}*.\n${doLivre(s)}`, botoes: [CONTAS, GASTAR] }
       : { texto: `Entendi. Quando cair, é só me dizer quanto foi.\n${doLivre(s)}`, botoes: [CONTAS, GASTAR] };

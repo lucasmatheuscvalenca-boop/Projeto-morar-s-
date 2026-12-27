@@ -2,7 +2,7 @@
 // 30% de guardar em cima, até ela gastar com aquilo ou liberar. A marca fica no próprio ganho e no próprio gasto, e o que
 // resta é sempre calculado deles: apagou ou corrigiu um dos dois, o separado acompanha.
 // Funções puras (sem servidor), testadas em tests/dinheiro-com-dono.test.ts.
-import type { Bill, BillView, Computed, FaturaItem, Income, IncomeView } from "./finance";
+import type { Bill, BillView, Computed, FaturaItem, Income, IncomeView, MonthView } from "./finance";
 import { r2 } from "./money";
 import { fold } from "./text";
 
@@ -45,6 +45,11 @@ const poteDe = (x: { para: string; guardado?: number; meta?: number }): string =
 const noGuardado = (pote: string): boolean => pote === "guardado" || pote.startsWith("meta ");
 const noGasto = (b: Pick<Bill, "valor" | "doDono">): number => (b.doDono ? Math.min(b.valor, b.doDono.valor) : 0);
 
+/** Quanto de uma conta do mês (ou da fatura em que as compras caíram) o separado paga: tudo, só o que já caiu, e disto o que está guardado (reserva e metas). */
+export interface Coberto { total: number; caiu: number; guardado: number }
+const NADA: Coberto = { total: 0, caiu: 0, guardado: 0 };
+export const somaCoberto = (xs: (Coberto | undefined)[]): Coberto => xs.reduce<Coberto>((a, x) => (x ? { total: r2(a.total + x.total), caiu: r2(a.caiu + x.caiu), guardado: r2(a.guardado + x.guardado) } : a), NADA);
+
 export interface MesComDono {
   /** o que sai do livre deste mês: o que foi separado menos o que voltou (negativo quando ela gasta o que separou antes) */
   liquido: number;
@@ -78,28 +83,49 @@ export function comDonoPorMes(ds: { incomes: Income[]; bills: Bill[] }): ((mes: 
       caiu += r;
       if (noGuardado(k)) guardou += r;
     }
-    const tira = (dono: Parameters<typeof poteDe>[0], valor: number): number => {
+    const tira = (dono: Parameters<typeof poteDe>[0], valor: number): Coberto => {
       const k = poteDe(dono), p = potes.get(k), x = p ? r2(Math.min(valor, p.previsto)) : 0;
-      if (!p || x < 0.005) return 0;
+      if (!p || x < 0.005) return NADA;
+      const g = noGuardado(k), c = { total: x, caiu: Math.min(x, p.caiu), guardado: g ? Math.min(x, p.caiu) : 0 };
       p.previsto = r2(p.previsto - x);
       p.caiu = r2(Math.max(0, p.caiu - x));
       saiu += x;
-      if (noGuardado(k)) guardou -= x;
-      return x;
+      if (g) guardou -= x;
+      return c;
     };
     for (const b of gastos) if (b.doDono) {
       // corrigiu o valor, ou o separado encolheu: o que veio dele, que não come o valor de hoje, muda junto
-      const era = b.doDono.valor, veio = tira(b.doDono, noGasto(b));
+      const era = b.doDono.valor, veio = (b.coberto = tira(b.doDono, noGasto(b))).total;
       if (b.previstoValor === era) b.previstoValor = veio;
       b.doDono = { ...b.doDono, valor: veio };
     }
     for (const it of noCartao) {
       const x = cobre.get(it.billId);
-      if (x) x.falta = r2(x.falta - tira(x.dono, Math.min(it.valor, x.falta)));
+      if (x) x.falta = r2(x.falta - (it.coberto = tira(x.dono, Math.min(it.valor, x.falta))).total);
     }
     for (const i of donos) if (i.dono!.liberou?.[mes]) tira(i.dono!, i.dono!.liberou[mes]);
     return { liquido: r2(entrou - saiu), liquidoCaiu: r2(caiu - saiu), entrou: r2(entrou), caiu: r2(caiu), naConta: r2([...potes].reduce((a, [k, p]) => a + (noGuardado(k) ? 0 : p.caiu), 0)), guardou: r2(guardou) };
   };
+}
+
+/**
+ * De uma conta ou fatura em aberto, quanto o separado ainda paga. É daqui que saem o "hoje dá", o Plano e o "posso comprar":
+ * a fatura continua inteira a pagar, mas esta parte já saiu do livre quando o dinheiro foi separado, e não sai duas vezes.
+ * O que ela adiantou da fatura saiu primeiro do separado.
+ */
+export const pagaOSeparado = (b: Pick<BillView, "pago" | "pagoParcial" | "coberto">): number => (b.coberto && !b.pago ? r2(Math.max(0, b.coberto.caiu - (b.pagoParcial ?? 0))) : 0);
+/** De todas as contas do mês, pagas ou não, quanto é do separado: a soma do Plano. */
+export const cobertoNoMes = (m: Pick<MonthView, "avulsas"> | undefined): number => somaCoberto(m?.avulsas.map((b) => b.coberto) ?? []).total;
+/** Do que está na conta do banco em `m`, quanto não é para o dia a dia: tem dono, e a compra que é dele ainda não foi paga. */
+export function separadoNaConta(c: Pick<Computed, "months">, m: MonthView): number {
+  let v = m.comDonoNaConta ?? 0;
+  for (const x of c.months) if (x.key >= m.key) for (const b of x.avulsas) if (b.coberto) {
+    // `comDonoNaConta` já não tem o que as contas deste mês levam, mesmo em aberto, e ainda tem o que as dos próximos levam.
+    // O da reserva e das metas volta para a conta no mês da compra, também antes de ela ser paga
+    const { caiu, guardado } = b.coberto, falta = pagaOSeparado(b);
+    v += x.key === m.key ? falta : guardado + falta - caiu;
+  }
+  return r2(Math.max(0, v));
 }
 
 export interface Separado { para: string; valor: number; /** é dinheiro da reserva (sem `meta`) ou de uma meta dela */ guardado?: true; meta?: number }

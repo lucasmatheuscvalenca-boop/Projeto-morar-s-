@@ -67,7 +67,7 @@ const Seguro = ({ children }: { children: React.ReactNode }) => <p className="s-
 /** O jeito de perguntar (a frase da marca: "Meu banqueiro, dá pra gastar?"). As respostas são as do app, na conta do exemplo da abertura (conferidas em tests/promessas-do-site.test.ts). */
 const PERGUNTAS = [
   ["dá pra pedir uma pizza de 40 hoje?", "Dá.", "Ainda sobram R$\u00A04,10 para hoje."],
-  ["dá pra jantar fora por 120?", "Hoje passa:", "ainda dá R$\u00A044,10."],
+  ["dá pra jantar fora por 120?", "Hoje não cabe:", "ainda dá R$\u00A044,10."],
   ["dá pra comprar um tênis de 539,40?", "Cabe:", "pode comprar à vista hoje."],
 ] as const;
 
