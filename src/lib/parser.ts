@@ -847,6 +847,8 @@ function linhaComSinal(texto: string): LinhaComSinal | null {
   const seg = texto.replace(/^\s*[-−]\s+(?=(?:r\$\s?)?\d[\d.,]*\s*$)/i, "-");
   const m = seg.match(COM_SINAL), f = fold(seg);
   if (!m || m.index == null || f.length !== seg.length) return null;
+  // "João +500,00 Mercado -80,00": são dois na mesma linha, e um deles sumia. Pergunta. O saldo do banco vem sem sinal
+  if (COM_SINAL.test(seg.slice(m.index + m[0].length))) return null;
   const sinal = (m[1] ?? m[4]).trim(), certo = Boolean(m[2] || m[3] || /,\d{2}$/.test(m[5])), valor = parseValor(m[5]);
   // "+500 João" vale; "uber 20 + 5" é uma soma
   if (!valor || (!certo && /\s$/.test(m[1] ?? ""))) return null;

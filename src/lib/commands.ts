@@ -55,8 +55,8 @@ import { lerEsqueceGasto } from "./esqueceGasto";
 import { esquecer, guardadoContado, guardadoDaPessoa, juntarSobre, LUGARES, mesmoAssunto, ondeAparece, semGuardadoContado, lerSobreMim, limparSobre, respostaDasFontes, textoSobreMim } from "./sobreMim";
 import { proximosMovimentos } from "./agendaDinheiro";
 import { comoFicaADivida, parcelaPerguntadaAgora } from "./dividaNoMes";
-import { contaDaDivida, partePaga } from "./parcelaPaga";
-import { aMaisDaDivida, daDividaDela, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
+import { contaDaDivida, dividaSemConta, parcelaPagaNo, partePaga } from "./parcelaPaga";
+import { daDividaDela, pagouDaDivida, continuaCompra, quantoFalta, porMesDito, precoNovoDaCompra } from "./coordenadorPedido";
 import { completarPergunta } from "./consultorPedido";
 import { chaveNoMeio, pedidoDeChavePix } from "./cobrar";
 import { lerBoleto } from "./boleto";
@@ -88,7 +88,7 @@ import { pedeApagarHoje, perguntarDeHoje, respostaDeHoje } from "./apagarDia";
 import { aindaVai, ganhoProtegido, tirouParaPagar } from "./enganos";
 import { conferirParcelas } from "./parcelaETotal";
 import { lerNaoVemMais, respostaDoNaoVem } from "./naoVem";
-import { depoisDoPalpite, guardarPrevisto, previstoQueCaiu, soPrevisto } from "./previsto";
+import { depoisDoPalpite, guardarPrevisto, oMesmoGanho, previstoQueCaiu, soPrevisto } from "./previsto";
 import { entregasTexto, merecoTexto } from "./perguntasCurtas";
 import { amanhaTexto } from "./amanha";
 import { categoriaMesAMes, comprometido, compararComPassado, maioresGastos, mesCalculado, ondeSegurar, porForma } from "./perguntas";
@@ -3616,6 +3616,16 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       // "esquece tudo que você sabe de mim", de quem só explicou como separa
       if (sobreMim.o == null && antes.separa) return runTextJunto(text, { ...opts, intents: [{ kind: "separar", pedido: { tipo: "tirar", grupo: null } }], rotulo: opts.rotulo ?? text });
     }
+    if (sobreMim?.tipo === "esquecer" && sobreMim.o && !sobreMim.so) {
+      // "esquece a comissão", a de uma vez só: não está em "o que você sabe de mim?", e só sai com o sim dela
+      const { doc, c } = await getComputed(today), cur = c.overview.atual ?? c.months[c.months.length - 1];
+      const g = cur ? acharLancamento(doc, c, cur, { kind: "apagar", alvo: "ganho", descricao: sobreMim.o, valor: null, mes: null, dia: null }) : "";
+      if (typeof g === "string" ? g.startsWith("Achei mais de um") : mesmoAssunto(g.nome, sobreMim.o)) {
+        if (typeof g === "string") return direto(g);
+        const sim = `apaga o ganho ${g.nome.toLowerCase()} de ${emReais(g.valor)}`, botoes = [{ titulo: "Apagar", texto: sim }, { titulo: "Deixar", texto: "deixa como está" }];
+        return { ...(await direto(`Quer que eu apague ${QUE.ganho} *${g.nome}* de ${monthName(cur.key).toLowerCase()}, ${money(g.valor)}?`, (d) => { d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim }; }, { botoes })), botoes };
+      }
+    }
     if (sobreMim?.tipo === "esquecer" && (sobreMim.certo || sobreMim.o == null)) return direto("Não tenho nada guardado sobre isso. Para ver o que eu sei, mande *o que você sabe de mim?*.");
     // "apaga tudo que anotei hoje": o app diz o que é e pergunta uma vez só (quem leu pode ter trocado o "tudo" dela pela frase da lista)
     const daqui = pedeApagarHoje(text);
@@ -3781,7 +3791,19 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const jaTemEssa = rendaNova && ((antes.fontes ?? []).some((x) => ehDaFonte(rendaNova.nome, x) || fold(x.nome).startsWith(fold(rendaNova.nome).slice(0, 6))) || antes.incomes.some((i) => fold(i.descricao).startsWith(fold(rendaNova.nome).slice(0, 6))));
     if (rendaNova && !jaTemEssa) return direto(`Entendi: *${rendaNova.nome.toLowerCase()}* no dia ${rendaNova.dia}. Quanto cai? Pode mandar só o valor.`, (d) => { d.esperando = { nome: rendaNova.nome, entrada: true, em: new Date().toISOString(), fixo: { dia: rendaNova.dia } }; });
     // "posso pegar um empréstimo de 2 mil?": é dinheiro que volta, e não uma compra. Quem lê melhor responde
-    const divida = antes.dividas?.length ? daDividaDela(text, antes.dividas.map((x) => x.nome)) : null;
+    // "paguei 200 a mais no empréstimo e gastei 20 no uber", sem ninguém para ler: cada parte é lida sozinha, e nenhuma some
+    const nomesDasDividas = (antes.dividas ?? []).map((x) => x.nome), pagou = nomesDasDividas.length ? pagouDaDivida(text, nomesDasDividas, today) : null;
+    if (pagou?.resto && pagou.resto.split("\n").length < LISTA_GRANDE) {
+      const comecou = new Date().toISOString(), semCerebro = opts.semCerebro ?? "falhou", x = antes.dividas!.find((y) => fold(y.nome) === fold(pagou.nome));
+      const abater = (o: Partial<RunOpts>) => runTextJunto(pagou.frase, { ...opts, rotulo: pagou.parte, semCerebro, ...o }), anotar = (o: Partial<RunOpts>) => runTextJunto(pagou.resto, { ...opts, rotulo: undefined, semCerebro, ...o });
+      // o livre do fim conta com as duas. Só com a parcela já paga ela vem depois: aí pode ser uma pergunta, e o "sim" é da última
+      const [uma, outra] = x && !pagou.aMais && parcelaPagaNo(antes, x, monthKeyOf(today)) ? [anotar, abater] : [abater, anotar];
+      const primeira = await uma({ semPergunta: true }), segunda = await outra({ prefixo: undefined });
+      // o "desfaz" volta a mensagem inteira, e não só a última parte
+      await mutate((d) => { const feitas = d.actions.filter((a) => a.createdAt >= comecou && !a.undone); if (feitas.length > 1) for (const a of feitas) a.junto = comecou; }).catch(() => {});
+      return juntas(primeira, segunda);
+    }
+    const divida = nomesDasDividas.length ? daDividaDela(text, nomesDasDividas) : null;
     if (divida && divida !== text) return runTextJunto(divida, { ...opts, rotulo: opts.rotulo ?? text });
     const falta = quantoFalta(text, antes.dividas ?? []);
     if (falta) return direto(falta, undefined, { botoes: [{ titulo: "Minhas dívidas", texto: "minhas dívidas" }] });
@@ -4922,13 +4944,37 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       if (ainda) { intents = ainda.intents; if (opts.veio) { opts.veio.comando = ainda.comando; opts.veio.fala = undefined; } }
       // "paguei 200 a mais no empréstimo", lido como "pagar a conta": a parcela do mês mudava de valor ou sumia. O que é a mais
       // desce só da dívida, e a parcela fica como está
-      const extra = !opts.anexo && opts.veio && doc.dividas?.length ? aMaisDaDivida(text, doc.dividas.map((x) => x.nome), today) : null;
+      const pagou = !opts.anexo && opts.veio && doc.dividas?.length ? pagouDaDivida(text, doc.dividas.map((x) => x.nome), today) : null, extra = pagou?.aMais ? pagou : null;
+      const igual = (a: number, b: number) => Math.abs(a - b) < 0.005, daMesma = (i: Intent, frase: string) => { const ps = fold(frase).split(" "); return "descricao" in i && fold(i.descricao ?? "").split(" ").some((x) => x.length > 3 && ps.includes(x)); };
       if (extra && opts.veio) {
-        const iguais = intents.filter((i) => (i.kind === "gasto" || i.kind === "pagar") && i.valor != null && Math.abs(i.valor - extra.valor) < 0.005), palavras = fold(extra.frase).split(" ");
-        const ela = iguais.find((i) => "descricao" in i && fold(i.descricao ?? "").split(" ").some((x) => x.length > 3 && palavras.includes(x))) ?? iguais[0], temParcela = /\bparcela\b/.test(fold(text));
-        intents = intents.filter((i) => i !== ela && i.kind !== "conversa" && i.kind !== "desconhecido" && (temParcela || i.kind !== "pagar" || i.valor != null));
+        const iguais = intents.filter((i) => (i.kind === "gasto" || i.kind === "pagar") && i.valor != null && igual(i.valor, extra.valor));
+        const ela = iguais.find((i) => daMesma(i, extra.frase)) ?? iguais[0], temParcela = /\bparcela\b/.test(fold(text));
+        intents = intents.filter((i) => i !== ela && i.kind !== "conversa" && i.kind !== "desconhecido" && (temParcela || i.kind !== "pagar" || i.valor != null || !daMesma(i, extra.frase)));
         opts.veio.comando = [...(opts.veio.comando ?? "").split("; ").filter((x) => x && (temParcela || !/^(?:paguei|quitei)\b.*\b(?:parcela|divida)\b/.test(fold(x)))), extra.frase].join("; ");
         opts.veio.fala = undefined;
+      }
+      // "paguei 500 do empréstimo dia 20", lido como conta ou gasto, sem a parcela nas contas do mês: é a dívida que desce, e não um
+      // gasto solto
+      const dela = (i: Intent) => ((i.kind === "gasto" && !i.noCartao && !i.parcelas) || i.kind === "pagar") && i.valor != null
+        ? dividaSemConta(doc, i.descricao ?? "", cur0.key) ?? (pagou && igual(pagou.valor, i.valor) && daMesma(i, pagou.frase) ? dividaSemConta(doc, pagou.nome, cur0.key) : null) : null;
+      const abates = !opts.anexo && opts.veio && doc.dividas?.length && intents.length < LISTA_GRANDE ? intents.flatMap((i) => { const nome = dela(i); return nome && "valor" in i ? [{ i, valor: i.valor as number, nome }] : []; }) : [];
+      if (abates.length && opts.veio) {
+        const ditas = (opts.veio.comando ?? "").split("; ").filter(Boolean), jaDita = (v: number) => ditas.some((x) => /\bdivida\b/.test(fold(x)) && valoresDaFrase(x).some((y) => igual(y, v)));
+        intents = intents.filter((i) => !abates.some((x) => x.i === i) && i.kind !== "conversa" && i.kind !== "desconhecido");
+        opts.veio.comando = [...ditas, ...abates.filter((x) => !jaDita(x.valor)).map((x) => `paguei ${emReais(x.valor)} da dívida do ${x.nome}`)].join("; ");
+        opts.veio.fala = undefined;
+      }
+      // "esquece a comissão", lido como "apagar": quem trata é o app, que pergunta antes. Lido assim, saía até a que já caiu
+      const pede = opts.anexo ? null : lerSobreMim(text), nomesDosGanhos = [...doc.incomes.filter((x) => !x.auto).map((x) => x.descricao), ...(doc.fontes ?? []).map((x) => x.nome)];
+      const ganhoFora = (i: Intent) => i.kind === "apagar" && (i.mes == null || i.mes === cur0.key) && (i.alvo == null || i.alvo === "ganho") && nomesDosGanhos.some((x) => mesmoAssunto(x, i.descricao || (pede?.tipo === "esquecer" && pede.o) || ""));
+      if (!opts.anexo && opts.veio && intents.some(ganhoFora)) {
+        const sobram = intents.filter((i) => !ganhoFora(i) && i.kind !== "conversa" && i.kind !== "desconhecido");
+        const esquece = (sobram.length ? text.split(/[,;]\s+|\n+|\s+e\s+/) : [text]).find((x) => { const s = lerSobreMim(x); return s?.tipo === "esquecer" && s.o; });
+        if (esquece) {
+          intents = sobram;
+          opts.veio.comando = [...(opts.veio.comando ?? "").split("; ").filter((x) => x && !/^(?:esquec|apag)/i.test(x)), esquece.trim()].join("; ");
+          opts.veio.fala = undefined;
+        }
       }
       // "sim, menos o uber", lido só como "sim": o uber não entra. Sem saber qual é, nada é gravado e a lista continua
       const lido = opts.veio?.comando ?? "", menos = pend?.intents.length && /(?:^|; )sim$/i.test(lido) && !/(?:^|; )(?:tira )?o \d{1,2}(?: (?:é|e|eh|foi|são|sao) |$|;)/i.test(lido) ? simMenos(fold(text).replace(/\s+/g, " ").trim(), pend.intents) : null;
@@ -5098,6 +5144,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const n = Number(fold(text).match(/\bdia (\d{1,2})\b(?!\s*\/)/)?.[1] ?? 0);
     if (n > Number(today.slice(8, 10)) && n <= 31) intents = [{ kind: "ganhoFixo", descricao: intents[0].de, valor: intents[0].valor, dia: n, parcelas: 1 }];
   }
+  // "na verdade 2.600", "vem 2.600", lido como um ganho de uma vez só com o nome do salário que ainda não caiu: é ele, e não outro
+  if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado) intents = oMesmoGanho(intents, text, doc, today, opts.agora);
   // "acho que esse mês vem uns 1.100": ela não tem certeza, e o livre não conta com esse dinheiro antes de cair (previsto.ts)
   const acerto = opts.intents || opts.anexo || gruposExtrato || esperado ? null : depoisDoPalpite(text, doc, today, opts.agora) ?? lerNaoVemMais(text, doc, today, opts.agora);
   const talvez = opts.intents || opts.anexo || gruposExtrato || esperado ? null : acerto ?? soPrevisto(intents, text, { fontes: doc.fontes, incomes: doc.incomes, contas: cur0.recorrentes.map((x) => x.recurring.conta), devem: abertos(doc).map((e) => e.pessoa) }, today);

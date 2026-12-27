@@ -237,6 +237,26 @@ export function depoisDoPalpite(texto: string, d: ComPalpite, hoje: string, agor
   const outro = !ditos.length && !CORRIGE.test(s) && dito != null && dia != null && (dia !== p.dia || mes !== p.mes) && /\b(?:acho|talvez|vem|vai vir|caem?|cai|vai cair)\b/.test(s);
   return [{ kind: "fontes", fontes: [], previsto: outro ? { nome: SEM_NOME, valor, dia, mes } : { nome, valor, dia: dia ?? p.dia ?? null, mes, troca: id } }];
 }
+/** "mais 600 de salário", "um segundo salário": é dinheiro a mais, e não o mesmo. */
+const E_OUTRO = /\b(?:a mais|mais (?:(?:uns|umas|r\$) ?)*\d+|mais uma?|outr[oa]s?|segund[oa]|extra|alem|tambem)\b/;
+/**
+ * "na verdade 2.600", "vem 2.600", "são 2.600 o salário", lido como um ganho novo com o nome do que ela recebe todo mês e que ainda
+ * não caiu: acerta o que está em aberto, em vez de somar um segundo. Logo depois de "*Salário* de dezembro: *R$ 2.500,00*", é só
+ * daquele mês, mesmo que tenha sido lido como o de todo mês.
+ */
+export function oMesmoGanho(intents: Intent[], texto: string, d: Pick<ComPalpite, "conversa"> & Pick<SabeDaRenda, "incomes">, hoje: string, agora = new Date()): Intent[] {
+  const f = fold(numerosDaPergunta(texto)).replace(/\bmais ou menos\b/g, " ").replace(/\bo (?:certo|correto|valor)(?= (?:e|eh)\b)/g, " ").replace(/\s+/g, " ").replace(/[.!]+$/, "").trim(), nome = (x: string) => fold(x).trim();
+  if (E_OUTRO.test(f) || PARTE.test(f)) return intents;
+  const ult = d.conversa[d.conversa.length - 1], dito = ult?.de === "banqueiro" && agora.getTime() - Date.parse(ult.at) < 2 * 3600_000 ? ult.texto.match(/\*([^*]+)\* de ([a-zç]+): \*R\$/) : null;
+  const atual = monthKeyOf(hoje), mesDele = dito && Array.from({ length: 12 }, (_, k) => addMonths(atual, k)).find((k) => monthName(k).toLowerCase() === dito[2]);
+  return intents.map((i): Intent => {
+    if (i.kind !== "ganhoFixo" || i.vem || (i.parcelas ?? 1) !== 1 || intents.filter((x) => x.kind === "ganhoFixo" && nome(x.descricao) === nome(i.descricao)).length > 1) return i;
+    const abertos = d.incomes.filter((x) => !x.auto && x.tipo === "Fixo" && x.status === "Pendente" && nome(x.descricao) === nome(i.descricao));
+    const s = f.replace(new RegExp(`\\b(?:(?:o|a|do|da|meu|minha) )*${nome(i.descricao).replace(/[^a-z0-9 ]/g, ".")}\\b`), " ").replace(/\s+/g, " ").trim();
+    if (mesDele && !i.aPartirDe && nome(dito![1]) === nome(i.descricao) && abertos.some((x) => x.month === mesDele) && (SO_ACERTA.test(s) || FECHOU.test(s))) return { ...i, parcelas: 1, vem: true, ...(mesDele > atual ? { aPartirDe: mesDele } : {}) };
+    return i.parcelas === 1 && abertos.length ? { ...i, vem: true } : i;
+  });
+}
 /**
  * O que foi lido, com o dinheiro dito em dúvida fora do livre: vale para quem conversa e para a leitura do próprio app. Null:
  * nada na frase é um palpite de dinheiro que vem.

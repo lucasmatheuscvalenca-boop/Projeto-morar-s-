@@ -137,28 +137,39 @@ const ORIGENS: [RegExp, string][] = [
 const QUESTAO_EXTRA = /\?|\b(?:o que (?:eu )?(?:faco|fazer)|quito|quitar|guardo|guardar|onde (?:eu )?(?:uso|usar|ponho|por|coloco|colocar|aplico)|melhor (?:quitar|guardar|pagar|usar)|vale (?:a pena )?(?:quitar|guardar|pagar)|devo (?:quitar|guardar|pagar|usar)|como (?:uso|usar|aproveito|aproveitar))\b/;
 
 const A_MAIS = String.raw`(?:a mais|extras?|por fora)`;
+const NA_DATA = new RegExp(String.raw`,?\s+(?:n?o |em )?(?:dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?| de (?:${MES_RE}))?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)$`);
+const DATA_ANTES = /^(?:ontem|anteontem|(?:no )?dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|(?:n[ao] )?(?:segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo)(?:-feira)?),?\s+(?=(?:eu\s+)?(?:paguei|abati|amortizei)\s)/i;
 /**
  * "paguei 500 do empréstimo", "devo só 1.200 no empréstimo", de quem já contou a dívida *Empréstimo*: é ela que desce, e não um
  * gasto solto. A do cartão fica de fora: "paguei 500 do cartão" costuma ser a fatura. "200 a mais no empréstimo" segue "a mais":
  * não é a parcela. Null: não fala de nenhuma dívida dela.
  */
 export function daDividaDela(texto: string, nomes: readonly string[]): string | null {
-  const m = texto.trim().match(new RegExp(String.raw`^((?:(?:eu|hoje|j[aá]|agora|consegui|s[oó]|ainda)\s+)*(?:paguei|abati|amortizei|devo|t[oô] devendo|estou devendo|faltam?)\s+(?:(?:s[oó]|agora|ainda|mais)\s+)*(?:r\$\s*)?${NUM}(?:\s*reais)?)(\s+${A_MAIS})?\s+(?:d[aoe]s?|n[ao]s?|para o|para a|pro|pra|ao?)\s+(?:meu\s+|minha\s+)?(.{3,40}?)(\s+${A_MAIS})?(?:\s+hoje)?[.!]?$`, "i"));
+  const m = texto.trim().replace(DATA_ANTES, "").match(new RegExp(String.raw`^((?:(?:eu|hoje|j[aá]|agora|consegui|s[oó]|ainda)\s+)*(?:paguei|abati|amortizei|devo|t[oô] devendo|estou devendo|faltam?)\s+(?:(?:s[oó]|agora|ainda|mais)\s+)*(?:r\$\s*)?${NUM}(?:\s*reais)?)(\s+${A_MAIS})?\s+(?:d[aoe]s?|n[ao]s?|para o|para a|pro|pra|ao?)\s+(?:meu\s+|minha\s+)?(.{3,40}?)(\s+${A_MAIS})?(?:\s+hoje)?[.!]?$`, "i"));
   if (!m) return null;
-  const dito = fold(m[5]).trim();
-  const nome = /\b(?:cartao|fatura|divida)/.test(dito) ? undefined : nomes.find((n) => fold(n) === dito || fold(n).split(" ").includes(dito) || dito.includes(fold(n)));
+  // "… do empréstimo dia 20/12": a data não é do nome. "Empréstimo 2", o nome inteiro, continua sendo dele
+  const cru = fold(m[5]).trim(), exata = nomes.find((n) => fold(n).trim() === cru), dito = exata ? cru : cru.replace(NA_DATA, "");
+  const nome = /\b(?:cartao|fatura|divida)/.test(dito) ? undefined : exata ?? nomes.find((n) => fold(n) === dito || fold(n).split(" ").includes(dito) || dito.includes(fold(n)));
   // "… do empréstimo e gastei 30 no mercado" é mais que a dívida
-  if (!nome || (/\d/.test(dito) && fold(nome) !== dito)) return null;
+  if (!nome || (/\d/.test(dito) && fold(nome).trim() !== dito)) return null;
   return `${m[1]}${m[4] || m[6] ? " a mais" : ""} da dívida do ${nome}`;
 }
 
-/** "paguei 200 a mais no empréstimo e gastei 30 no mercado": o pedaço da dívida, na frase que o app lê, e quanto foi. */
-export function aMaisDaDivida(texto: string, nomes: readonly string[], hoje: string): { frase: string; valor: number } | null {
-  for (const x of texto.split(/[,;]\s+|\n+|\s+e\s+(?=(?:(?:eu|hoje|j[aá])\s+)*(?:gastei|paguei|comprei|recebi|guardei|abati|amortizei)\s)/i)) {
-    const frase = daDividaDela(x, nomes) ?? x.trim(), p = lerPedidoCoordenador(frase, hoje);
-    if (p?.tipo === "abaterDivida" && p.aMais) return { frase, valor: p.valor };
-  }
-  return null;
+/** Onde uma parte da mensagem acaba e outra começa. */
+const PARTE = /[,;]\s+|\n+|\s+e\s+(?=(?:(?:eu|hoje|j[aá])\s+)*(?:gastei|paguei|comprei|recebi|guardei|abati|amortizei)\s|(?:r\$\s*)?\d[\d.,]*\s+(?:n[ao]|em|com)\s)/i;
+export interface PagouDaDivida { /** com as palavras dela */ parte: string; /** do jeito que o app lê */ frase: string; nome: string; valor: number; aMais: boolean; /** o que mais ela contou, uma coisa por linha */ resto: string }
+/**
+ * O pagamento da dívida dentro da mensagem: em "paguei 200 a mais no empréstimo e gastei 30 no mercado" são duas partes, e o
+ * mercado é lido sozinho. "A mais" vem na frente: não é a parcela. Null: não pagou nenhuma dívida dela.
+ */
+export function pagouDaDivida(texto: string, nomes: readonly string[], hoje: string): PagouDaDivida | null {
+  const partes = texto.split(PARTE).map((x) => x.trim()).filter(Boolean);
+  const pagou = partes.flatMap((parte, k): PagouDaDivida[] => {
+    const frase = daDividaDela(parte, nomes) ?? parte, p = lerPedidoCoordenador(frase, hoje), nome = p?.tipo === "abaterDivida" && (p.nome ?? (nomes.length === 1 ? nomes[0] : null));
+    if (!nome || p?.tipo !== "abaterDivida") return [];
+    return [{ parte, frase, nome, valor: p.valor, aMais: Boolean(p.aMais), resto: partes.filter((x, n) => n !== k && /\d|\b(?:paguei|quitei)\b/i.test(x)).join("\n") }];
+  });
+  return pagou.find((x) => x.aMais) ?? pagou[0] ?? null;
 }
 
 /** "quanto falta do empréstimo?", "quanto ainda devo?", de quem já contou a dívida: o que falta dela. Null: é outra coisa. */

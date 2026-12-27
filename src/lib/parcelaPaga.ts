@@ -79,7 +79,13 @@ export function contaDesmarcada(d: Doc, id: number, mes: string): void {
 export function contaDaDivida(d: Pick<Doc, "recurring" | "dividas">, dito: string, mes: string): string | null {
   const n = fold(dito).replace(/^(?:(?:a )?(?:parcela|prestacao) d[aeo]s? )/, "").trim(), x = n && d.dividas?.find((y) => fold(y.nome).trim() === n);
   const r = x ? contaDaParcela(d, x, mes) : null;
-  return r && fold(r.conta).trim() !== n && !d.recurring.some((y) => fold(y.conta).trim() === n && !acabou(y, mes)) ? r.conta : null;
+  // "Parcela do Empréstimo" já é o nome da conta: sem isto, a busca chamava a si mesma sem parar
+  return r && ![n, fold(dito).trim()].includes(fold(r.conta).trim()) && !d.recurring.some((y) => fold(y.conta).trim() === n && !acabou(y, mes)) ? r.conta : null;
+}
+/** Um pagamento de "Empréstimo" sem a parcela em aberto nas contas do mês: o nome da dívida, que é quem desce. Null: a conta está em aberto, ou não é dívida dela. */
+export function dividaSemConta(d: Pick<Doc, "recurring" | "recurringPaid" | "dividas">, dito: string, mes: string): string | null {
+  const n = fold(dito).replace(/^(?:(?:a )?(?:parcela|prestacao|pagamento|divida) d[aeo]s? )+/, "").trim(), x = n && !/\b(?:cartao|fatura)\b/.test(n) && d.dividas?.find((y) => fold(y.nome).trim() === n);
+  return x && (parcelaPagaNo(d, x, mes) || (!contaDaParcela(d, x, mes) && !d.recurring.some((y) => fold(y.conta).trim() === n && !acabou(y, mes)))) ? x.nome : null;
 }
 /** Pagou só uma parte da conta que é a parcela: a parte já sai da dívida, e o resto quando ela terminar de pagar. */
 export function partePaga(d: Doc, id: number, mes: string, valor: number): UndoOp[] {

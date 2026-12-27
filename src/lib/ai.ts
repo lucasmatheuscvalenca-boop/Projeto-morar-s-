@@ -1531,7 +1531,7 @@ export async function aiParse(
       const segura = resposta && !pareceFeito(resposta) ? resposta : null;
       if (!segura || !/\?[\s*_.]*$/.test(segura)) return { intents: [{ kind: "desconhecido", texto: text }], costUsd, reserva: nadaAberto || (segura && NADA_A_FAZER.test(fold(mais.recusado))) ? semMexer(mais.recusado, segura) : "Ainda não mexi em nada. Me diz com outras palavras o que você quer que eu faça?" };
     }
-    if (naoFaco && !naoFaco.resto) return { intents: [{ kind: "conversa", texto: resposta && jaAvisou(resposta) ? resposta : naoFaco.texto }, ...extras], costUsd };
+    if (naoFaco && !naoFaco.resto) return { intents: [{ kind: "conversa", texto: resposta && jaAvisou(resposta) && (!naoFaco.anotar || fold(resposta).includes(naoFaco.anotar)) ? resposta : naoFaco.texto }, ...extras], costUsd };
     if (resposta) return { intents: [{ kind: "conversa", texto: resposta }, ...extras], costUsd };
     // ele só trouxe o pedido, e o resto da mensagem ficou por fazer: não some calado
     if (naoFaco?.resto && (porFazer || /\d/.test(naoFaco.resto))) return { intents: [...(porFazer ? [] : [{ kind: "desconhecido" as const, texto: naoFaco.resto }]), ...extras, ...semFazer], costUsd };

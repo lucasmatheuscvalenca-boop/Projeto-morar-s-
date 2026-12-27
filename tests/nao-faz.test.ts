@@ -99,7 +99,8 @@ test("sem ninguém para ler: responde isso e não anota nada", async () => {
     const antes = dinheiro(await ler());
     for (const [i, l] of PEDIDOS.entries()) for (const t of l) {
       const r = await diz(t);
-      assert.equal(limpo(r.reply), NAO_FAZ[i].texto, t);
+      // para a poupança, a resposta diz como anotar o que ela já passou (tests/um-lancamento-so.test.ts)
+      assert.equal(limpo(r.reply), /poupança/.test(t) ? "Transferência eu não faço. Se você já passou os R$ 200,00 para a poupança, mande *guardei 200*." : NAO_FAZ[i].texto, t);
       assert.equal(r.changed, false, t);
     }
     assert.equal(dinheiro(await ler()), antes);
