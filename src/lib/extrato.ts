@@ -1,7 +1,7 @@
 // Extratos do banco na conversa (PDF, print ou texto colado): o app guarda o que leu e, com 2 ou mais meses,
 // cadastra o que se repete todo mês: contas fixas (saídas) e ganhos fixos (entradas, como salário e VR).
 // Os gastos do dia a dia de meses passados não viram lançamento.
-import { nomeBeneficio } from "./beneficio";
+import { ganhoDeUmaVez, nomeBeneficio, TREZE } from "./beneficio";
 import { monthDiff, monthKeyOf, monthName, monthShort, parseISO } from "./dates";
 import { parseValor, r2 } from "./money";
 import type { Intent } from "./parser";
@@ -43,6 +43,8 @@ const ocorrenciaIgual = (a: { data: string; valor: number }, b: { data: string; 
 export function mesclarExtrato(atual: ExtratoLido | undefined, novos: GrupoExtrato[], agora: string): ExtratoLido {
   const grupos = (atual?.grupos ?? []).map((g) => ({ ...g, ocorrencias: [...g.ocorrencias] }));
   for (const n of novos) {
+    // (o extrato colado antes guardou o "13 SALARIO" junto do salário: sai de lá)
+    if (n.tipo === "entrada" && ganhoDeUmaVez(n.nome)) for (const x of grupos) if (x.natureza === "salario" && !ganhoDeUmaVez(x.nome)) x.ocorrencias = x.ocorrencias.filter((o) => !n.ocorrencias.some((y) => ocorrenciaIgual(o, y)));
     const chave = fold(n.nome).trim();
     const g = grupos.find((x) => fold(x.nome).trim() === chave && x.tipo === n.tipo);
     if (!g) {
@@ -93,8 +95,8 @@ const mediana = (xs: number[]) => {
 };
 
 /** O nome com que o ganho do extrato é cadastrado ("Salário", quando só há um; "VR"). */
-const nomeDoGanho = (g: GrupoExtrato, salarios: number) => nomeBeneficio(g.nome) ?? (g.natureza === "salario" && salarios === 1 ? "Salário" : capitalize(g.nome));
-const quantosSalarios = (e: ExtratoLido) => e.grupos.filter((g) => g.tipo === "entrada" && g.natureza === "salario").length;
+const nomeDoGanho = (g: GrupoExtrato, salarios: number) => nomeBeneficio(g.nome) ?? (g.natureza === "salario" && salarios === 1 && !ganhoDeUmaVez(g.nome) ? "Salário" : capitalize(g.nome));
+const quantosSalarios = (e: ExtratoLido) => e.grupos.filter((g) => g.tipo === "entrada" && g.natureza === "salario" && !ganhoDeUmaVez(g.nome)).length;
 /** Com um mês só ("só tenho esse extrato"), vale o que o nome já diz que é de todo mês. A pessoa confere a lista. */
 const DE_TODO_MES = new Set(["salario", "beneficio", "conta", "assinatura", "parcela"]);
 
@@ -118,6 +120,8 @@ export function recorrentes(e: ExtratoLido, hoje: string, umMes = false): Intent
     if (IGNORAR.has(g.natureza)) continue;
     const oc = g.ocorrencias.filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.data) && o.valor > 0 && (lidos.length <= 6 || o.data.slice(0, 7) >= deAgora[0])).sort((a, b) => a.data.localeCompare(b.data));
     const meses = [...new Set(oc.map((o) => o.data.slice(0, 7)))];
+    // o 13º em novembro e em dezembro não é um ganho de todo mês
+    if (g.tipo === "entrada" && meses.length < 3 && ganhoDeUmaVez(g.nome)) continue;
     if (meses.length < 2 && !(umMes && meses.length === 1 && (DE_TODO_MES.has(g.natureza) || g.parcelasTotal))) continue;
     // várias vezes no mês (Uber, mercado): é gasto do dia a dia, não conta fixa
     if (oc.length > meses.length * 2) continue;
@@ -206,9 +210,11 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
     const entrada = v[1] === "+" || (v[3] ?? "").toLowerCase() === "c" || (/\b(recebid[oa]|credito|salario|deposito|estorno)\b/.test(f) && v[1] !== "-");
     let desc = linha.replace(DATA, " ").replace(VALOR, " ").replace(/\s+/g, " ").trim();
     desc = desc.replace(/^[-–:|]+|[-–:|]+$/g, "").trim();
-    const chave = fold(desc).replace(PREFIXOS, "").replace(/\d+/g, "").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+    // ("13 SALARIO", sem o número, virava o salário)
+    const umaVez = entrada && !VOLTOU.test(f) && ganhoDeUmaVez(desc) === TREZE ? TREZE : null;
+    const chave = umaVez ? fold(umaVez) : fold(desc).replace(PREFIXOS, "").replace(/\d+/g, "").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
     if (!chave) continue;
-    const natureza = nomeBeneficio(chave)
+    const natureza = umaVez ? "outro_ganho" : nomeBeneficio(chave)
       ? "beneficio"
       : /\b(salario|folha|pagamento de salario|proventos)\b/.test(chave) && entrada
         ? "salario"
@@ -223,7 +229,7 @@ export function lerExtratoCompleto(texto: string, hoje: string): { grupos: Grupo
               ? "outro_ganho"
               : "outro";
     const k = `${entrada ? "e" : "s"}:${chave}`;
-    const g = grupos.get(k) ?? { nome: capitalize(chave), tipo: entrada ? ("entrada" as const) : ("saida" as const), natureza, ocorrencias: [] };
+    const g = grupos.get(k) ?? { nome: umaVez ?? capitalize(chave), tipo: entrada ? ("entrada" as const) : ("saida" as const), natureza, ocorrencias: [] };
     g.ocorrencias.push({ data, valor });
     grupos.set(k, g);
     const legivel = /[a-zà-ú]/.test(desc) ? desc : desc.toLowerCase();

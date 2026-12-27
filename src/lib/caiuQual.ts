@@ -2,7 +2,7 @@
 // outro? Somar calado contava o salário duas vezes. Quando dá para saber, o app marca; na dúvida pergunta, e nada é anotado até
 // ela dizer. Aqui ficam a escolha, as perguntas e a leitura das respostas (quem grava é commands.ts, em "recebimento").
 // Funções puras (sem servidor), testadas em tests/uma-vez-so.test.ts.
-import { nomeBeneficio } from "./beneficio";
+import { ganhoDeUmaVez, nomeBeneficio, TREZE } from "./beneficio";
 import { emReais } from "./conversaLivre";
 import { comArtigo } from "./coordenador";
 import { addMonths, daysInMonth, isoDate, monthKeyOf, monthName, parseISO } from "./dates";
@@ -210,7 +210,10 @@ function qualMes(i: IncomeView, k: Caindo, valor: number | null): PerguntaDoQueC
 export const deQualMes = (i: IncomeView, k: Caindo, valor: number | null): PerguntaDoQueCaiu | null => (doMesPassado(i, k) && (valor == null || parecido(valor, i.falta)) ? qualMes(i, k, valor) : null);
 /** O mesmo valor, de um ganho fixo que já está recebido: é o mesmo dinheiro, dito de novo, ou chegou mais? */
 export function chegouMais(i: IncomeView, k: Caindo, valor: number): PerguntaDoQueCaiu {
-  const mes = mesDe(i.month), proxima = irmaos(i, k.cur.incomes).find((x) => x.id !== i.id && x.falta > 0.004 && perto(x, k));
+  const mes = mesDe(i.month), vem = irmaos(i, doMes(k, addMonths(i.month, 1))).find((x) => x.falta > 0.004 && perto(x, k)) ?? adiantado(k, valor, i.descricao);
+  // "caiu o salário de dezembro", dito em 5/1: o de dezembro já está marcado, e o que chegou é o de janeiro
+  if (vem && quase(valor, vem.falta)) return caiuAntes(vem, k, valor);
+  const proxima = irmaos(i, k.cur.incomes).find((x) => x.id !== i.id && x.falta > 0.004 && perto(x, k));
   // no dia da outra parte, o que chegou a mais é ela
   const sim: Opcao = proxima?.dia ? { titulo: "Chegaram mais", texto: `recebi ${emReais(valor)} de ${naFrase(proxima, ` (dia ${proxima.dia})`)}${noDia(k.em, k.today)}`, alvo: alvo(proxima) } : { ...outroDinheiro(k, valor), titulo: "Chegaram mais" };
   return perguntar(k, valor, `${i.falta > 0.004 ? `*${i.descricao}*: já anotei ${money(i.recebido)} em ${mes}, e faltam ${money(i.falta)}` : `*${i.descricao}* de ${money(i.ganho)} já está como recebid${a(i)} em ${mes}`}. Chegaram mais *${money(valor)}*, além desse?`,
@@ -230,6 +233,11 @@ function ateODia(o: Entrada, i: Income, diaFixo: number | null, meses: 0 | 1): n
 type Grupo = ExtratoLido["grupos"][number];
 /** A linha do banco já diz de quem é: "SALARIO" é o salário, "MARIA ALUGUEL" é o "Aluguel". */
 export const temONome = (g: Grupo, i: Income) => (g.natureza === "salario" && PAGAMENTO.test(semODia(i.descricao))) || bestMatch(g.nome, [i], (x) => x.descricao) != null;
+/** O 13º é sempre à parte. As férias, o abono e a PLR também, menos na linha de salário com o valor dele: "SALARIO COM ABONO", "SALARIO FERIAS TURISMO LTDA". */
+export function entradaAParte(g: Grupo, incomes: Income[]): string | null {
+  const nome = ganhoDeUmaVez(g.nome), ultima = [...g.ocorrencias].sort((x, y) => x.data.localeCompare(y.data)).pop();
+  return nome && nome !== TREZE && g.natureza === "salario" && ultima && incomes.some((i) => i.tipo === "Fixo" && !i.auto && PAGAMENTO.test(semODia(i.descricao)) && quase(ultima.valor, ganha(i))) ? null : nome;
+}
 /**
  * De que ganho é cada entrada do extrato. O banco quase sempre mostra só o nome da empresa: valem o valor (até 3% de diferença,
  * "2.800" pode ser 2.812,40) e o dia (até 4). Cada entrada serve a um ganho só, em um mês só: primeiro os que já estão como
@@ -237,7 +245,7 @@ export const temONome = (g: Grupo, i: Income) => (g.natureza === "salario" && PA
  * parecido. Sem dono, a entrada segue pelo nome, como sempre. `todoMes`: nos meses de antes do app, valem os ganhos de agora.
  */
 export function donosDasEntradas(grupos: Grupo[], incomes: Income[], diaFixo: number | null, todoMes = false): Map<Entrada, Income> {
-  const entradas = grupos.filter((g) => g.tipo === "entrada" && !["transferencia_propria", "investimento"].includes(g.natureza) && !nomeBeneficio(g.nome)).flatMap((g) => g.ocorrencias.filter((o) => o.valor > 0).map((o) => ({ g, o })));
+  const entradas = grupos.filter((g) => g.tipo === "entrada" && !["transferencia_propria", "investimento"].includes(g.natureza) && !nomeBeneficio(g.nome) && ganhoDeUmaVez(g.nome) !== TREZE).flatMap((g) => g.ocorrencias.filter((o) => o.valor > 0).map((o) => ({ g, o })));
   const dela = incomes.filter((i) => !i.auto && !nomeBeneficio(i.descricao) && ganha(i) > 0), fixos = dela.filter((i) => i.tipo === "Fixo");
   if (todoMes) for (const mes of new Set(entradas.map(({ o }) => o.data.slice(0, 7)))) {
     if (fixos.some((i) => i.month === mes)) continue;
