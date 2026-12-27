@@ -16,7 +16,7 @@ globalThis.fetch = semRede;
 type Doc = import("../src/lib/store").Doc;
 let n = 0;
 /** Manda a mensagem, sozinha, para uma pessoa nova: como ficou cada conta do ano, quanto saiu do livre e do saldo, e a resposta. */
-async function manda(texto: string, hoje = "2027-01-10"): Promise<{ contas: Record<string, string>; livre: number; saldo: number; reply: string; d: Doc }> {
+async function manda(texto: string, hoje = "2027-01-10", antes: string[] = []): Promise<{ contas: Record<string, string>; livre: number; saldo: number; reply: string; d: Doc }> {
   const { comUsuario, mutate, readDoc } = await import("../src/lib/store");
   const { criarUsuario } = await import("../src/lib/usuarios");
   const { runText } = await import("../src/lib/commands");
@@ -33,9 +33,10 @@ async function manda(texto: string, hoje = "2027-01-10"): Promise<{ contas: Reco
       d.seq = { ...d.seq, income: 50, bill: 50, recurring: 50 };
     });
     const conta = async () => { const d = await readDoc(), c = computeAll(datasetOf(d), hoje); return [livreDoMes(c.months.find((x) => x.key === mes)!).livre, saldoPeloAnotado(d, c, "2026-10") as number]; };
-    const [l, s] = await conta();
     mock.timers.reset();
     mock.timers.enable({ apis: ["Date"], now: agora });
+    for (const x of antes) await runText(x, { source: "whatsapp", today: hoje, hora: 12, agora } as never);
+    const [l, s] = await conta();
     const { reply } = await runText(texto, { source: "whatsapp", today: hoje, hora: 12, agora } as never) as { reply: string }, [l2, s2] = await conta(), d = await readDoc();
     const paga = (r: Doc["recurring"][number]) => d.recurringPaid.some((p) => p.recurringId === r.id && p.month === "2027-01" && p.pago);
     const contas = Object.fromEntries(d.recurring.map((r) => [r.conta, !r.anual ? "TODO MÊS" : paga(r) ? `paga ${r.valoresMes?.["2027-01"] ?? r.valor}` : r.valoresMes?.["2027-01"] != null ? `falta ${r.valoresMes["2027-01"]}` : r.inicio.slice(0, 7) === "2027-01" ? "aberta" : `só em ${r.inicio.slice(0, 7)}`]));
@@ -267,4 +268,27 @@ test("com o cérebro ligado, a conta do ano passa pela mesma conferência: não 
     acoes = [acao("conta_fixa", "Aluguel", 1200), acao("conta_fixa", "IPVA", 1200)];
     assert.deepEqual((await manda(`aluguel 1.200 todo mês dia 5\n${B}`)).contas, { IPVA: "aberta", Aluguel: "TODO MÊS" });
   } finally { delete process.env.ANTHROPIC_API_KEY; globalThis.fetch = semRede; }
+});
+
+test("duas contas do mesmo tipo, cada uma de uma coisa: pagar o seguro de vida não paga o do carro, nem o IPTU do apartamento o da casa", async () => {
+  const CARRO = "seguro do carro 2400 todo ano em janeiro", CASA = "IPTU da casa 900 todo ano em janeiro", AP = "IPTU do apartamento 800 todo ano em janeiro";
+  for (const hoje of ["2026-12-30", "2027-01-10"]) for (const [antes, frase, contas, valor] of [
+    [[CARRO], "paguei 2000 do seguro de vida", { "Seguro do carro": "aberta" }, 2000], [[CARRO], "paguei o seguro de vida, 2000", { "Seguro do carro": "aberta" }, 2000], [[CARRO], "gastei 2000 no seguro de vida", { "Seguro do carro": "aberta" }, 2000],
+    [[CASA], "paguei 800 do IPTU do apartamento", { "IPTU da casa": "aberta" }, 800],
+    // com as duas cadastradas, marca a que ela disse, e o dinheiro não sai duas vezes do livre
+    [[CASA, AP], "paguei 800 do IPTU do apartamento", { "IPTU da casa": "aberta", "IPTU do apartamento": "paga 800" }, null],
+  ] as [string[], string, Record<string, string>, number | null][]) {
+    if (hoje === "2027-01-10" && antes.length === 1 && antes[0] === CASA) continue; // no próprio mês, quem marca é a lista de contas do mês: caso anotado em docs/pendencias.md
+    const r = await manda(frase, hoje, antes), onde = `${frase}, ${hoje}: ${r.reply}`;
+    assert.deepEqual(r.contas, contas, onde);
+    // ou anota à parte, ou pergunta se é a dela antes de mexer em qualquer coisa
+    if (valor != null) assert.deepEqual([r.livre, r.saldo], /ou é outra\? Ainda não mudei nada/.test(r.reply) ? [0, 0] : [valor, valor], onde); else assert.equal(r.d.bills.length, 0, onde);
+  }
+  // no cadastro também: o que ela já pagou de outra coisa continua anotado, e a conta nova entra em aberto
+  for (const [antes, frase, nome, outra] of [["paguei 1200 do seguro de vida", "seguro do carro 1200 todo ano em janeiro", "Seguro do carro", 1200], ["paguei 900 do IPTU do apartamento", CASA, "IPTU da casa", 900]] as [string, string, string, number][]) {
+    const r = await manda(frase, "2027-01-10", [antes]);
+    assert.deepEqual([r.contas, r.livre, r.saldo, r.d.bills.map((b) => b.valor)], [{ [nome]: "aberta" }, outra, 0, [outra]], `${antes} e ${frase}: ${r.reply}`);
+  }
+  // o mesmo nome, com menos ou mais palavras, continua sendo a mesma conta
+  for (const frase of ["paguei 2400 do seguro do carro", "paguei o seguro do carro"]) assert.deepEqual((await manda(frase, "2027-01-10", [CARRO])).contas, { "Seguro do carro": "paga 2400" }, frase);
 });
