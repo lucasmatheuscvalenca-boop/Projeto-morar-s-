@@ -90,7 +90,7 @@ Para abrir as telas sem tocar na produção:
 Pedido pelo Lucas em 26/12: **sempre** usar os agentes para implementar, trabalhando ao mesmo tempo. Quem é quem e o caminho de cada pedido: `docs/escritorio.md`. Os arquivos ficam em `.claude/agents/`.
 
 - Cinco equipes: **Operação** (9), **Mídia** (7), **Site e App** (5), **Comercial** (3) e **Cuidado com o cliente** (3). Cada uma tem um coordenador. Acima deles, o **CEO**. Ao lado, o **Juiz** e o **Construtor**.
-- A conversa principal lê o pedido, escolhe as equipes e escreve o briefing com as palavras dele. Várias equipes ao mesmo tempo quando dá.
+- **Toda mensagem dele vai para a equipe certa** (26/12). A conversa principal lê, escolhe pela tabela "Quem recebe cada mensagem" de `docs/escritorio.md`, escreve o briefing com as palavras dele e diz na resposta com qual equipe ficou. Várias equipes ao mesmo tempo quando dá.
 - Mesmo com uma equipe só: coordenador revisa, os cinco coordenadores se reúnem (o que muda na minha área?), CEO e Juiz conferem. Só então publica. Numa troca de palavra, cada passo é uma linha.
 - Eles são imparciais: elogio e crítica com prova.
 - Rodam dentro da conversa, sem custo novo, mas gastam o plano do Lucas mais rápido. Chame quem o pedido precisa.

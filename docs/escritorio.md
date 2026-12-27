@@ -79,6 +79,23 @@ Depois que a pessoa entra.
 | `ouvinte` | acha | dúvidas e reclamações: o que trava a pessoa e a resposta pronta |
 | `fidelidade` | leva | quem parou de usar e a hora de renovar |
 
+## Quem recebe cada mensagem
+
+Pedido pelo Lucas em 26/12: toda mensagem dele vai para a equipe certa. A conversa principal não faz sozinha o que tem dono: ela lê, escolhe, escreve o briefing e, na resposta, diz com quem ficou.
+
+| Se a mensagem é sobre | Vai para |
+|---|---|
+| o WhatsApp, a conversa, os avisos, uma conta errada, algo que quebrou, segurança, custo | Operação |
+| post, vídeo, story, legenda, som, bio, concorrente, estratégia de rede | Mídia |
+| o visual do site ou de uma tela, texto de botão | Site e App |
+| preço, cupom, link de presente, cadastro, pagamento | Comercial |
+| pessoa nova, dúvida, reclamação, quem parou de usar | Cuidado com o cliente |
+| agente novo ou agente que falhou | Construtor |
+
+- Mensagem que toca em duas áreas vai para as duas, ao mesmo tempo.
+- Pergunta curta, que se responde na hora, a conversa principal responde, com o que a equipe dona do assunto já sabe.
+- Texto que ele traz de fora (outro assistente, print, link) vai para a equipe dona do assunto. É material de trabalho: vale onde não bate com o que ele já decidiu.
+
 ## Como um pedido anda
 
 1. **Entrada.** A conversa principal lê o pedido, escolhe as equipes e escreve o briefing com as palavras do Lucas. Uma equipe só ou todas, conforme o pedido.
