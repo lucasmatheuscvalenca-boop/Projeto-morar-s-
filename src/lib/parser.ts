@@ -2371,7 +2371,7 @@ function separaAnuais(linha: string, today: string): string[] | null {
 /** A mensagem com uma conta de todo ano, linha por linha: o que ela diz do pagamento vale para a conta da mesma linha. O resto é lido à parte. */
 function contaAnual(texto: string, today: string): Intent[] | null {
   if (!TODO_ANO.test(fold(texto))) return null;
-  const separadas = texto.split("\n").filter((l) => l.trim()).map((l) => (TODO_ANO.test(fold(l)) ? separaAnuais(l, today) : [l]));
+  const separadas = texto.split("\n").filter((l) => l.trim()).map((l) => (TODO_ANO.test(fold(l)) && (MES_DITO.test(fold(l)) || /\b(?:todo ano|todos os anos|uma vez por ano|1 vez por ano|cada ano)\b/.test(fold(l))) ? separaAnuais(l, today) : [l]));
   // não deu para separar com certeza: não grava nada, para nenhuma conta sumir calada
   if (separadas.includes(null)) return [{ kind: "conversa", texto: "Vi mais de uma conta nessa mensagem e não consegui separar com certeza, então *não gravei nada*. Mande uma de cada vez, por exemplo: *IPTU 900 todo ano em janeiro*." }];
   const linhas = separadas.flatMap((l) => l ?? []), lidas = linhas.map((l) => umaContaAnual(l, today)), out: Intent[] = [];

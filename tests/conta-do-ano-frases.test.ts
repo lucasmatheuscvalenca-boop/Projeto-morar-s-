@@ -372,3 +372,16 @@ test("duas contas do mesmo tipo, cada uma de uma coisa: pagar o seguro de vida n
   // o mesmo nome, com menos ou mais palavras, continua sendo a mesma conta
   for (const frase of ["paguei 2400 do seguro do carro", "paguei o seguro do carro"]) assert.deepEqual((await manda(frase, "2027-01-10", [CARRO])).contas, { "Seguro do carro": "paga 2400" }, frase);
 });
+
+test("compra do dia com a palavra anual, ao lado de outro gasto, continua anotada: não é conta de todo ano a separar", async () => {
+  // o que foi gasto em cada mensagem, somado à mão
+  for (const [frase, gastos] of [
+    ["comprei o plano anual da academia por 900 e um tênis de 300", [900, 300]], ["gastei 900 no plano anual da academia e 45 no mercado", [900, 45]], ["mercado 45, uber 25, assinatura anual do canva 290", [45, 25, 290]],
+    ["paguei a luz 90 e o seguro anual do celular 200", [90, 200]], ["assinei o plano anual do Duolingo 290 e gastei 45 no mercado", [290, 45]], ["assinatura anual do canva 290, mercado 45", [290, 45]],
+    ["mercado 45\nassinatura anual do canva 290, uber 25", [45, 290, 25]], ["gastei 290 na assinatura anual do canva", [290]], ["paguei 400 na revisão anual do carro e 60 de gasolina", [400, 60]], ["fiz o check-up anual, 350, e farmácia 80", [350, 80]],
+  ] as [string, number[]][]) {
+    const r = await manda(frase);
+    assert.deepEqual([r.contas, r.d.bills.map((b) => b.valor).sort((a, b) => a - b), r.livre], [{}, [...gastos].sort((a, b) => a - b), gastos.reduce((s, v) => s + v, 0)], `${frase}\n${r.reply}`);
+  }
+  assert.doesNotMatch((await manda("pago 45 de netflix e 20 de spotify, quanto dá por ano?")).reply, /mais de uma conta/);
+});
