@@ -2,6 +2,7 @@
 // gasto, é o mesmo dinheiro: ela nasce paga, em vez de contar duas vezes no mês. Testado em tests/conta-do-ano-paga.test.ts.
 import type { BotaoConversa } from "./cartaoConversa";
 import { proximaVezNoAno } from "./contasFixas";
+import { art, minusc } from "./coordenador";
 import { addMonths, diaLocal, formatDay, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
 import { diaDoGasto } from "./diaDoGasto";
 import { aindaVem, contaNoMes, valorNoMes, type Bill, type Recurring } from "./finance";
@@ -79,7 +80,7 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
   const como = parcelas ? `em ${parcelas.parcelas}x` : `em ${quando}${pagos.every((b) => b.noCartao) ? ", no cartão" : ""}`;
   const pergunta = (line: string, sim: string, nao: string, botoes: BotaoConversa[]): PassoDoAno => {
     d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim, nao, semAnotar: true };
-    return { line: `${line} Ainda não cadastrei a de todo ano.`, undo: [], month: hoje, botoes };
+    return { line: `${line}${ja ? "" : " Ainda não cadastrei a de todo ano."}`, undo: [], month: hoje, botoes };
   };
 
   const longe = outroMes && pagos.some((b) => b.month !== vez && b.month !== addMonths(vez, -1));
@@ -159,10 +160,15 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
     return { line: `${texto}${juntei}\nVocê já pagou ${money(pago)}${anotei}: faltam *${money(falta)}* neste ano, nas contas de ${mesDe(onde)}.`, undo, month: onde, feito: texto };
   }
   const meses = Math.max(1, monthDiff(hoje, it.anual)), ate = r2(it.valor / meses);
-  const guardar = meses < 12 ? `Até ${mesDela} são ${meses} ${meses === 1 ? "mês" : "meses"}: separando *${money(ate)}* por mês, ela chega sem apertar. Depois, ${money(porMes)} por mês dá conta do ano seguinte.` : `Separando *${money(porMes)}* por mês, ela chega sem apertar.`;
+  const guardar = it.anual === hoje ? `Ela entra nas contas deste mês. Para a do ano que vem, separe *${money(porMes)}* por mês.` : meses < 12 ? `Até ${mesDela} são ${meses} ${meses === 1 ? "mês" : "meses"}: separando *${money(ate)}* por mês, ela chega sem apertar. Depois, ${money(porMes)} por mês dá conta do ano seguinte.` : `Separando *${money(porMes)}* por mês, ela chega sem apertar.`;
   // disse que pagou, mas não deu para saber quanto ou qual: fica em aberto, e pergunta
   const pergunte = duvida || diz === "parte" || (diz === "paga" && monthDiff(hoje, vez) < monthDiff(passou, hoje));
-  const aberta = diz === "aberta" || pergunte ? `${desta} está em aberto${solta ? `, nas contas de ${mesDe(hoje)}` : ""}.${pergunte ? ` Se já pagou, me diga quanto: *${dita}, já paguei ${paraReler(Math.round(it.valor / 2))}*.` : ""} ` : "";
+  const perto = pergunte && (solta || monthDiff(hoje, vez) <= 1), meia = `${dita}, já paguei ${paraReler(Math.round(it.valor / 2))}`, tudo = `paguei ${art(nome)} ${minusc(nome)} ${paraReler(it.valor)}`;
+  const aberta = diz === "aberta" || pergunte ? `${desta} está em aberto${solta ? `, nas contas de ${mesDe(hoje)}` : ""}.${perto ? ` Se já pagou tudo, mande *${tudo}*. Se foi uma parte, mande *${meia}*.` : pergunte ? ` Se já pagou, me diga quanto: *${meia}*.` : ""} ` : "";
+  // "já paguei", "1200": a resposta curta, logo em seguida, é desta conta (fraseCompletada, em iniciativa.ts)
+  if (perto) d.esperando = { nome, entrada: false, em: new Date().toISOString(), sim: `já ${tudo}`, frase: `${dita}, já paguei {v}` };
+  // em fevereiro, "já paguei" é a de janeiro
+  if (diz === "paga" && !pergunte) return { line: `${texto}\n${passou.slice(0, 4) === hoje.slice(0, 4) ? "A deste ano" : `A de ${mesDela}`} já está paga. A próxima é em ${mesDela} de ${it.anual.slice(0, 4)}.`, undo, month: it.anual, feito: texto };
   return { line: `${texto}${juntei}\n${aberta}Entra só em ${mesDela}, em Contas fixas → Uma vez por ano, e eu aviso 60 dias antes. ${guardar}`, undo, month: aberta ? onde : it.anual, feito: texto };
 }
 

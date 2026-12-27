@@ -3782,7 +3782,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const completa = fraseCompletada(text, antes.esperando, antes.conversa, opts.agora ?? new Date(), today);
     if (completa) {
       await mutate((d) => { delete d.esperando; });
-      return runTextJunto(completa, { ...opts, rotulo: opts.rotulo ?? text });
+      // "já paguei", da conta do ano: a frase é do próprio app, e não precisa do cérebro
+      const daConta = completa === antes.esperando?.sim ? { intents: parseMessage(completa, today) } : {};
+      return runTextJunto(completa, { ...opts, ...daConta, rotulo: opts.rotulo ?? text });
     }
     // "recebo 60% dia 5 e 40% dia 20", "o vale é 40% dia 20": a parte só vira dinheiro com o salário inteiro
     const partes = lerFontesInteiro(text) ? null : lerPartes(text);
@@ -4370,6 +4372,8 @@ function ficaAqui(text: string, d: Doc, opts: RunOpts, today: string): boolean {
     if (vale(d.ultimaCompra, 2) && d.conversa[d.conversa.length - 1]?.de === "banqueiro" && Date.parse(d.conversa[d.conversa.length - 1].at) <= Date.parse(d.ultimaCompra!.em) + 30_000 && continuaCompra(text, d.ultimaCompra!)) return true;
   }
   if (perguntaAntes(text, today)) return true;
+  // duas contas de todo ano que não deu para separar: pede uma de cada vez, sem o cérebro, que cadastraria como de todo mês
+  if (parseMessage(text, today).some((i) => i.kind === "conversa")) return true;
   // a anotação seca do que o app conhece sai na hora; com uma pergunta no ar, ela pode ser a resposta, e quem lê é o cérebro
   if (perguntaNoAr(d, agora) || !mensagemSimples(text, pre)) return false;
   // com uma lista esperando o ok, um gasto novo pode ser mais um dela
@@ -4767,6 +4771,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   let aviso = false;
   if (opts.intents) intents = opts.intents;
   else if (opts.soCerebro) intents = null;
+  // duas contas de todo ano que não deu para separar: pede uma de cada vez (o cérebro cadastraria como de todo mês)
+  else if (pre.some((i) => i.kind === "conversa")) intents = pre;
   else if (esperado && "intents" in esperado) intents = esperado.intents;
   else if (dasFontes && !fontesLidas?.sobrou) intents = dasFontes;
   // "posso comprar um ps5?": falta o preço, e a pergunta curta é sempre a mesma
@@ -5774,6 +5780,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (undo.length) ops.log(d, opts.source, mudou ? (lines.length ? (feitas.length ? feitas : lines).map((l) => feitos.get(l) ?? plain(l)).join(" | ") : `Extrato: ${doExtrato.map((x) => x.nome).join(", ")}`) : quietos.join(" e "), undo);
     // a mesma mensagem anotou outra coisa: o "desfazer" é dela
     if (undo.length && d.esperando?.semAnotar) delete d.esperando.semAnotar;
+    // duas contas do ano na mesma mensagem: "já paguei" depois não diz qual delas
+    if (d.esperando?.frase?.endsWith(", já paguei {v}") && lista.filter((i) => i.kind === "contaFixa" && i.anual).length > 1) delete d.esperando;
     // o Desfazer do cartão da conversa desfaz este registro (se ele ainda for o último)
     const acao = mudou ? d.actions[d.actions.length - 1]?.id : undefined;
     const dsf = datasetOf(d);

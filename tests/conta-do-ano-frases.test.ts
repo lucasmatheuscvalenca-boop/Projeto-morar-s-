@@ -43,7 +43,7 @@ async function manda(texto: string, hoje = "2027-01-10", antes: string[] = []): 
     return { contas, livre: Math.round((l - l2) * 100) / 100, saldo: Math.round((s - s2) * 100) / 100, reply: reply.replace(/\u00a0/g, " "), d };
   });
 }
-const B = "IPVA 1.200 todo ano em janeiro", ABERTA = /A deste ano está em aberto\. Entra só/, PERGUNTA = /A deste ano está em aberto\. Se já pagou, me diga quanto: \*IPVA 1200 todo ano em janeiro, já paguei 600\*\./;
+const B = "IPVA 1.200 todo ano em janeiro", ABERTA = /A deste ano está em aberto\. Entra só/, PERGUNTA = /A deste ano está em aberto\. Se já pagou tudo, mande \*paguei o IPVA 1200\*\. Se foi uma parte, mande \*IPVA 1200 todo ano em janeiro, já paguei 600\*\./;
 
 test("dita em 10/01: paga só com a frase conhecida; não pagou, em aberto; na dúvida, em aberto e pergunta", async () => {
   // o fim da frase, como fica a deste ano, quanto sai do livre e quanto sai do saldo
@@ -103,7 +103,7 @@ test("o pagamento dito antes do nome não marca nada: cadastra em aberto, com o 
   for (const [frase, nome, valor] of casos) {
     const r = await manda(frase);
     assert.deepEqual([r.contas, r.livre, r.saldo], [{ [nome]: "aberta" }, valor, 0], `${frase}\n${r.reply}`);
-    assert.match(r.reply, /A deste ano está em aberto\. Se já pagou, me diga quanto/, frase);
+    assert.match(r.reply, /A deste ano está em aberto\. Se já pagou tudo, mande/, frase);
   }
   // disse que não pagou, ou só que tem a conta: em aberto, sem perguntar
   for (const frase of [`ainda não paguei o IPVA, 1.200 ${T}`, `falta pagar o IPVA de 1.200, ${T}`, `vou pagar o IPVA de 1.200 ${T}`, `tenho que pagar o IPVA de 1.200 ${T}`, `${T} pago 1.200 de IPVA`]) {
@@ -118,7 +118,8 @@ test("o pagamento dito antes do nome não marca nada: cadastra em aberto, com o 
   // o de março passado não paga o de março que vem
   const r = await manda("paguei 200 do spotify anual em março");
   assert.deepEqual([r.contas, r.saldo], [{ Spotify: "só em 2027-03" }, 0]);
-  assert.match(r.reply, /Se já pagou, me diga quanto/);
+  // faltando mais de um mês, "paguei o Spotify 200" seria outro gasto: não sugere essa frase
+  assert.match(r.reply, /Se já pagou, me diga quanto: \*Spotify 200 todo ano em março, já paguei 100\*/);
   // o valor depois do nome, do jeito de sempre
   const v = await manda("IPVA todo ano em janeiro, já paguei 1.200"), x = await manda("IPVA todo ano em janeiro, não sei se já paguei 1.200");
   assert.deepEqual([v.contas, v.livre, v.saldo, x.contas, x.livre, x.saldo], [{ IPVA: "paga 1200" }, 1200, 1200, { IPVA: "aberta" }, 1200, 0]);
@@ -134,7 +135,7 @@ test("\"paguei\" com o mês ou o dia que ainda não chegou é o de outro ano: n�
   ] as const) {
     const r = await manda(frase, hoje);
     assert.deepEqual([r.d.recurring.length, r.d.recurringPaid.length, r.d.bills.length, r.livre, r.saldo], [1, 0, 0, livre, 0], `${hoje} ${frase}\n${r.reply}`);
-    assert.match(r.reply, new RegExp(`${qual} está em aberto\\. Se já pagou, me diga quanto`), `${hoje} ${frase}`);
+    assert.match(r.reply, new RegExp(`${qual} está em aberto\\. Se já pagou${hoje === "2026-11-28" ? ", me diga quanto" : " tudo, mande"}`), `${hoje} ${frase}`);
   }
   // o que já chegou continua valendo: hoje, um dia deste mês e o mês de antes
   for (const [hoje, frase] of [["2027-01-02", `IPVA 1.200 ${J}, paguei dia 02/01`], ["2027-01-02", `IPVA 1.200 ${J}, paguei dia 28/12`], ["2027-01-10", `IPVA 1.200 ${J}, paguei em janeiro`], ["2027-01-10", `IPVA ${J}, paguei 1.200 em dezembro`]] as const) {
@@ -158,13 +159,13 @@ test("o ano não é o valor: \"já paguei 2027\" pergunta, e \"em 2026 foi 1.100
   ] as const) {
     const r = await manda(frase);
     assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: conta }, livre, saldo], `${frase}\n${r.reply}`);
-    if (conta === "aberta") assert.match(r.reply, /A deste ano está em aberto\. Se já pagou, me diga quanto/, frase);
+    if (conta === "aberta") assert.match(r.reply, /A deste ano está em aberto\. Se já pagou tudo, mande/, frase);
   }
   // em 30/12, quando mais se escreve assim
   for (const fim of ["já paguei 2027", "já paguei o de 2027", "paguei 2026", "em 2026 foi 1.300"]) {
     const r = await manda(`IPVA 1200 ${T}, ${fim}`, "2026-12-30");
     assert.deepEqual([r.contas, r.livre, r.saldo, r.d.bills.length], [{ IPVA: "aberta" }, 0, 0, 0], `${fim}\n${r.reply}`);
-    assert.match(r.reply, /A de janeiro está em aberto\. Se já pagou, me diga quanto/, fim);
+    assert.match(r.reply, /A de janeiro está em aberto\. Se já pagou tudo, mande/, fim);
   }
   // o valor de verdade que parece um ano: a frase que o próprio app sugere tem de ser entendida por ele
   const q = await manda(`IPVA 2.400 ${T}, já paguei 2.027`), botoes = JSON.stringify(q.d.esperando);
@@ -173,7 +174,7 @@ test("o ano não é o valor: \"já paguei 2027\" pergunta, e \"em 2026 foi 1.100
     const r = await manda((q.d.esperando as unknown as Record<string, string>)[k]);
     assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: conta }, livre, 2027], `${botoes}\n${r.reply}`);
   }
-  const g = (await manda(`IPVA 4.054 ${T}, já paguei metade`)).reply.match(/me diga quanto: \*([^*]+)\*/)![1], r = await manda(g);
+  const g = (await manda(`IPVA 4.054 ${T}, já paguei metade`)).reply.match(/uma parte, mande \*([^*]+)\*/)![1], r = await manda(g);
   assert.deepEqual([r.contas, r.livre, r.saldo], [{ IPVA: "falta 2027" }, 4054, 2027], g);
 });
 
@@ -186,7 +187,7 @@ test("o ano como único número da conta: \"IPVA 2027 todo ano, já paguei\" só
     ] as const) {
       const r = await manda(frase, hoje);
       assert.deepEqual([r.contas, r.livre, r.saldo, r.d.recurringPaid.length, r.d.bills.length], [{ IPVA: "aberta" }, livre * valor, 0, 0, 0], `${hoje} ${frase}\n${r.reply}`);
-      assert.match(r.reply, new RegExp(`${qual} está em aberto\\. Se já pagou, me diga quanto: \\*IPVA 2\\.0${valor % 100} todo ano`), `${hoje} ${frase}`);
+      assert.match(r.reply, new RegExp(`${qual} está em aberto\\. Se já pagou tudo, mande \\*paguei o IPVA 2\\.0${valor % 100}\\*\\. Se foi uma parte, mande \\*IPVA 2\\.0${valor % 100} todo ano`), `${hoje} ${frase}`);
     }
     // disse o mesmo valor: pagou
     const r = await manda(`IPVA 2027 ${T}, já paguei 2027`, hoje);
@@ -231,12 +232,85 @@ test("em 30/12 e em 05/02, na dúvida a de janeiro também fica em aberto e perg
   for (const fim of [", nunca paguei", ", não sei se já paguei", ", já paguei com 36 de desconto", ", já paguei metade"]) {
     const dez = await manda(B + fim, "2026-12-30"), fev = await manda(B + fim, "2027-02-05");
     assert.deepEqual([dez.contas, dez.livre, dez.saldo], [{ IPVA: "aberta" }, 0, 0], fim);
-    assert.match(dez.reply, /A de janeiro está em aberto\. Se já pagou, me diga quanto/, fim);
+    assert.match(dez.reply, /A de janeiro está em aberto\. Se já pagou tudo, mande/, fim);
     assert.deepEqual([fev.contas, fev.livre, fev.saldo], [{ IPVA: "só em 2028-01" }, 1200, 0], fim);
-    assert.match(fev.reply, /A deste ano está em aberto, nas contas de fevereiro\. Se já pagou, me diga quanto/, fim);
+    assert.match(fev.reply, /A deste ano está em aberto, nas contas de fevereiro\. Se já pagou tudo, mande/, fim);
   }
   // dita em 30/12 sem o valor, com nada anotado: também pergunta, em vez de não dizer nada
-  assert.match((await manda(`${B}, já paguei a de janeiro`, "2026-12-30")).reply, /A de janeiro está em aberto\. Se já pagou, me diga quanto/);
+  assert.match((await manda(`${B}, já paguei a de janeiro`, "2026-12-30")).reply, /A de janeiro está em aberto\. Se já pagou tudo, mande/);
+});
+
+const J = "todo ano em janeiro", SEGURO = "Seguro do carro";
+// quanto sai do livre: as duas contas, paga ou não; do saldo, só o que já foi pago
+const NA_LINHA: [string, Record<string, string>, number, number][] = [
+  [`IPTU 900 ${J}, seguro do carro 2400 ${J}, já paguei o seguro`, { IPTU: "aberta", [SEGURO]: "paga 2400" }, 3300, 2400],
+  [`IPTU 900 ${J}, seguro do carro 2400 ${J}, já paguei`, { IPTU: "aberta", [SEGURO]: "paga 2400" }, 3300, 2400],
+  [`IPTU 900 ${J} e seguro do carro 2400 ${J}, já paguei o seguro`, { IPTU: "aberta", [SEGURO]: "paga 2400" }, 3300, 2400],
+  [`IPTU 900 ${J}, já paguei, e seguro do carro 2400 ${J}`, { IPTU: "paga 900", [SEGURO]: "aberta" }, 3300, 900],
+  [`IPTU 900 ${J}, já paguei. Seguro do carro 2400 ${J}, ainda não paguei`, { IPTU: "paga 900", [SEGURO]: "aberta" }, 3300, 900],
+  [`${J} tenho IPTU de 900 e seguro do carro de 2400, já paguei o seguro`, { IPTU: "aberta", [SEGURO]: "paga 2400" }, 3300, 2400],
+  [`IPTU 900 e seguro do carro 2400, ${J}, já paguei os dois`, { IPTU: "paga 900", [SEGURO]: "paga 2400" }, 3300, 3300],
+  [`IPTU 900 ${J}, seguro do carro 2400 ${J}`, { IPTU: "aberta", [SEGURO]: "aberta" }, 3300, 0],
+  [`IPTU 900 ${J}, já paguei. IPVA 1200 ${J}`, { IPTU: "paga 900", IPVA: "aberta" }, 2100, 900],
+  // o pagamento de uma parte, outro mês e outro gasto na mesma linha
+  [`IPTU 900 ${J}, seguro do carro 2400 ${J}, já paguei 600 do seguro`, { IPTU: "aberta", [SEGURO]: "falta 1800" }, 3300, 600],
+  [`IPTU 900 ${J} e seguro do carro 2400 todo ano em março, já paguei o IPTU`, { IPTU: "paga 900", [SEGURO]: "só em 2027-03" }, 900, 900],
+  [`IPTU 900 ${J}, seguro do carro 2400 ${J}, já paguei o seguro e gastei 45 no mercado`, { IPTU: "aberta", [SEGURO]: "paga 2400" }, 3345, 2445],
+];
+// não dá para saber de qual é o mês ou o pagamento: não grava nenhuma, e pede uma de cada vez
+const UMA_POR_VEZ = [`IPTU 900 e seguro do carro 2400, ${J}, já paguei`, `IPTU 900 e seguro do carro 2400 ${J}`, `IPTU 900 ${J} seguro do carro 2400 ${J}`, `aluguel 1300, internet 100 e IPVA 1200 ${J}`, `IPVA 1200 ${J} e IPTU 900 em fevereiro`, `seguro do carro 2400 ${J}, seguro de vida 600 ${J}, já paguei o seguro`, `IPVA 1200 ${J}, já paguei, luz 90 dia 15`, `IPTU 900 ${J} e 2400 do seguro do carro ${J}`, "matrícula 800 e material 300 todo ano em fevereiro"];
+test("duas contas de todo ano na mesma linha: entram as duas, cada uma com o seu pagamento; sem certeza, não grava e pede uma de cada vez", async () => {
+  for (const [frase, contas, livre, saldo] of NA_LINHA) {
+    const r = await manda(frase);
+    assert.deepEqual([r.contas, r.livre, r.saldo], [contas, livre, saldo], `${frase}\n${r.reply}`);
+  }
+  for (const frase of UMA_POR_VEZ) {
+    const r = await manda(frase);
+    assert.deepEqual([r.contas, r.livre, r.saldo, r.d.bills.length, r.d.actions.length], [{}, 0, 0, 0, 0], `${frase}\n${r.reply}`);
+    assert.match(r.reply, /mais de uma conta .* \*não gravei nada\*\. Mande uma de cada vez/, frase);
+    // o exemplo que ele dá funciona
+    assert.deepEqual((await manda(r.reply.match(/por exemplo: \*([^*]+)\*/)![1])).contas, { IPTU: "aberta" }, frase);
+  }
+  // uma conta só continua como era, mesmo com "e" ou número no nome
+  for (const [frase, contas] of [["água e luz 200 por ano em março", { "Água e luz": "só em 2027-03" }], ["seguro do Peugeot 208 2.400 todo ano em março", { "Seguro do Peugeot 208": "só em 2027-03" }]] as const) assert.deepEqual((await manda(frase)).contas, contas, frase);
+});
+
+/** Depois da pergunta "Se já pagou tudo, mande…": a frase que o app sugeriu e as respostas curtas. */
+const CURTAS: [string, string, number][] = [["paguei o IPVA 1200", "tudo", 1200], ["já paguei o IPVA", "tudo", 1200], ["já paguei", "tudo", 1200], ["paguei tudo", "tudo", 1200], ["já paguei 1200", "tudo", 1200], ["já paguei 1.200,00", "tudo", 1200], ["1200", "tudo", 1200], ["já paguei 600", "parte", 600], ["600", "parte", 600]];
+async function confereCurtas() {
+  for (const [resposta, quanto, saldo] of CURTAS) for (const hoje of ["2026-12-30", "2027-01-10", "2027-02-05"]) {
+    const r = await manda(resposta, hoje, [`${B}, não sei se já paguei`]), onde = `${hoje} ${resposta}: ${r.reply}`, pago = r.d.bills.filter((b) => b.pago).reduce((a, b) => a + b.valor, 0) + r.d.recurringPaid.reduce((a, p) => a + (p.pago ? r.d.recurring[0].valoresMes?.[p.month] ?? 1200 : 0), 0);
+    assert.equal(r.d.recurring.length, 1, onde);
+    assert.deepEqual([r.saldo, pago], [saldo, saldo], onde);
+    // a de janeiro, dita em fevereiro, está nas contas de fevereiro
+    if (hoje !== "2027-02-05") assert.deepEqual(r.contas, { IPVA: quanto === "tudo" ? "paga 1200" : "falta 600" }, onde);
+    else assert.deepEqual([r.contas, r.d.bills.filter((b) => !b.pago).reduce((a, b) => a + b.valor, 0)], [{ IPVA: "só em 2028-01" }, 1200 - saldo], onde);
+    // em janeiro e em fevereiro ela já estava no livre: pagar não tira de novo
+    if (hoje !== "2026-12-30") assert.equal(r.livre, 0, onde);
+  }
+}
+test("\"Se já pagou tudo, mande…\": a frase sugerida e a resposta curta marcam essa conta, e não viram outro gasto", async () => {
+  await confereCurtas();
+  // com o artigo e o nome da conta dela
+  for (const [conta, frase, fica] of [["matrícula 800", "paguei a matrícula 800", { "Matrícula": "paga 800" }], ["seguro do carro 2400", "paguei o seguro do carro 2400", { [SEGURO]: "paga 2400" }]] as const) {
+    const q = await manda(`${conta} ${J}, não sei se já paguei`), f = q.reply.match(/pagou tudo, mande \*([^*]+)\*/)![1];
+    assert.equal(f, frase);
+    assert.deepEqual((await manda(f, "2027-01-10", [`${conta} ${J}, não sei se já paguei`])).contas, fica, frase);
+  }
+  // outra coisa no meio não é a resposta; e com duas perguntas na mesma mensagem não dá para saber de qual é
+  assert.deepEqual((await manda("mercado 45", "2027-01-10", [`${B}, não sei se já paguei`])).contas, { IPVA: "aberta" });
+  for (const mais of ["", `, IPVA 1200 ${J}, acho que já paguei`]) {
+    const r = await manda("já paguei", "2027-01-10", [`IPTU 900 ${J}, acho que já paguei, seguro do carro 2400 ${J}, acho que já paguei${mais}`]);
+    assert.deepEqual([new Set(Object.values(r.contas)), r.saldo], [new Set(["aberta"]), 0], r.reply);
+  }
+});
+
+test("no mês dela, separa para a do ano que vem; e em 10/02 \"já paguei\" diz quando é a próxima", async () => {
+  assert.match((await manda(B)).reply, /Ela entra nas contas deste mês\. Para a do ano que vem, separe \*R\$ 100,00\* por mês\./);
+  const fev = await manda(`${B}, já paguei`, "2027-02-10");
+  assert.match(fev.reply, /A deste ano já está paga\. A próxima é em janeiro de 2028\./);
+  assert.deepEqual([fev.contas, fev.livre, fev.saldo], [{ IPVA: "só em 2028-01" }, 0, 0]);
+  assert.match((await manda("IPVA 1200 todo ano em dezembro, já paguei")).reply, /A de dezembro já está paga\. A próxima é em dezembro de 2027\./);
 });
 
 test("com o cérebro ligado, a conta do ano passa pela mesma conferência: não vira de todo mês nem sai paga na dúvida", async () => {
@@ -249,15 +323,21 @@ test("com o cérebro ligado, a conta do ano passa pela mesma conferência: não 
     return new Response(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "m", content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }), { status: 200, headers: { "content-type": "application/json" } });
   }) as never;
   try {
-    for (const [frase, contas, livre, saldo] of JUNTAS) {
+    for (const [frase, contas, livre, saldo] of [...JUNTAS, ...NA_LINHA]) {
       // ele só sabe dizer "conta de todo mês" e, no pior caso, dá tudo como pago
-      acoes = [["IPVA", 1200], ["IPTU", 900]].filter(([x]) => frase.includes(String(x))).flatMap(([x, v]) => [acao("conta_fixa", String(x), Number(v)), acao("pagar_conta", String(x), Number(v))]);
+      acoes = [["IPVA", 1200], ["IPTU", 900], ["seguro do carro", 2400]].filter(([x]) => new RegExp(String(x), "i").test(frase)).flatMap(([x, v]) => [acao("conta_fixa", String(x), Number(v)), acao("pagar_conta", String(x), Number(v))]);
       if (/mercado/.test(frase)) acoes.push(acao("gasto", "Mercado", 45));
       if (/luz/.test(frase)) acoes.push(acao("gasto", "Luz", 90));
       const r = await manda(frase);
       assert.deepEqual([r.contas, r.livre, r.saldo], [contas, livre, saldo], `${frase}\n${r.reply}`);
     }
     assert.ok(leu > 0, "o cérebro leu");
+    // sem certeza, o cérebro nem é chamado: ele cadastraria as duas como de todo mês
+    leu = 0; acoes = [acao("conta_fixa", "IPTU", 900), acao("conta_fixa", "Seguro do carro", 2400)];
+    for (const frase of UMA_POR_VEZ) assert.deepEqual((await manda(frase)).contas, {}, frase);
+    assert.equal(leu, 0);
+    // a resposta curta: mesmo que ele fosse ler como outro gasto, ou como conta de todo mês
+    for (const tipo of ["gasto", "conta_fixa"]) { acoes = [acao(tipo, "IPVA", 1200)]; await confereCurtas(); }
     // ele leu a conta em aberto como gasto que ainda vai acontecer, ou como boleto a pagar: não conta duas vezes
     for (const dele of [{ ...acao("gasto", "IPVA", 1200), data: "2027-01-31" }, { ...acao("gasto_previsto", "IPVA", 1200), data: "2027-01-31" }, { ...acao("gasto", "Pagamento do IPVA", 1200), data: "2027-01-31" }, { ...acao("conta_avulsa", "IPVA", 1200), data: "2027-01-31", vencimento: "2027-01-31" }]) {
       acoes = [dele, acao("gasto", "Mercado", 45)];

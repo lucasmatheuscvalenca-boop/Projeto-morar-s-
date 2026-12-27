@@ -2319,10 +2319,62 @@ function lerDesteAno(pedaco: string, conta: string, total: number | undefined, k
   return { ...(m.por ? { desteAno: "paga" } : (m.parte || m.vezes || m.mais || falta) && pago < todo ? { desteAno: "parte" } : {}), pago: Math.round(pago * 100) / 100, total: todo, ...dia(m.dia) };
 }
 
+/** Os valores da frase, sem o ano: "o IPVA de 2026 de 1.200". */
+const semAno = (t: string) => findAmounts(t).filter((x, _, l) => l.length < 2 || !/^ *20[23]\d *$/.test(t.slice(x.start, x.end)));
+
+/**
+ * Duas contas de todo ano na mesma linha: "IPTU 900 todo ano em janeiro, seguro do carro 2400 todo ano em janeiro, já paguei o seguro", "todo
+ * ano em janeiro tenho IPTU de 900 e seguro de 2400". Devolve uma frase por conta, com o que foi dito dela, ou null quando não dá para
+ * separar com certeza. Com uma conta só, a linha volta como veio.
+ */
+function separaAnuais(linha: string, today: string): string[] | null {
+  const mes = MES_DITO.source.replace("marco", "mar[cç]o"), quando = new RegExp(`(?:(?:em|no mes de) ${mes}(?: dia \\d{1,2})?,? )?${TODO_ANO.source}(?:,? (?:(?:em|no mes de|de) )?${mes})?(?: dia \\d{1,2})?`, "iu");
+  const contas: { nome: string; frase: string; propria: boolean; valor?: number; falas: string[] }[] = [];
+  let deTodas = "", certo = true, dupla = false, geral = false, gastou = false;
+  const vezes = fold(linha).match(new RegExp(TODO_ANO.source, "g"))!.length;
+  const falas: [string, number][] = [], gastos: string[] = [];
+  for (const x of numerosPorExtenso(linha).replace(/\s+/g, " ").trim().split(/\s*[,;](?!\d)\s*|\.\s+|\s+(?:e|mas)\s+(?=\p{L})/iu)) {
+    const p = x.replace(/^(?:e|mas) /i, ""), f = fold(p), a = pickAmount(semAno(f), f), ano = TODO_ANO.test(f), nome = nomeDaAnual((a ? `${f.slice(0, a.start)} ${f.slice(a.end)}` : f).replace(/\b(?:eu|aqui|tem)\b/g, " ")), ultima = contas.at(-1);
+    // "IPVA 1200 todo ano em janeiro, protocolo 123456": só é outra conta com o nome de uma que o app conhece ("luz 90") ou com mês
+    const detalhe = vezes < 2 && Boolean(ultima?.propria) && categorizar(nome) === "Outros" && !MES_DITO.test(f);
+    if (new RegExp(PAGTO).test(f.replace(/\b(?:quero|preciso|tenho que|devo) pagar\b/g, ""))) falas.push([p, contas.length - 1]);
+    else if (/^(?:(?:eu|hoje|ontem|ainda|tambem|ja|depois) )*(?:gastei|comprei)\b/.test(f)) { gastos.push(p); gastou ||= !ultima; }
+    else if (nome && !detalhe && (a || ano) && !/^(?:r\$ ?)?(?:[\d.,]+ (?:reais )?)?(?:em|com|no|na|pel[oa]|por|via|d[ao]s?|parcel\w+) /.test(f)) {
+      if (ano && f.match(new RegExp(TODO_ANO.source, "g"))!.length > 1 && semAno(f).length > 1) dupla = true;
+      // "todo ano em janeiro tenho IPTU de 900 e…": vale para as que vêm depois
+      const antes = ano && !contas.length && f.search(TODO_ANO) < f.indexOf(nome.split(" ")[0]);
+      if (antes) deTodas = p.match(quando)?.[0] ?? "";
+      contas.push({ nome, frase: antes ? p.replace(quando, " ").replace(/^\s*(?:(?:eu|aqui|tenho|tem|pago)\s+)+/i, "") : p, propria: ano && !antes, valor: a?.valor, falas: [] });
+    } else if (nome && !detalhe) certo = false;
+    else if (ano && (!ultima || (!ultima.propria && contas.length > 1 && !contas.some((c) => c.propria)))) deTodas = p.match(quando)?.[0] ?? "";
+    else if (ultima) Object.assign(ultima, { frase: `${ultima.frase}, ${p}`, propria: ultima.propria || ano, valor: ultima.valor ?? a?.valor });
+  }
+  if (dupla) return null;
+  if (contas.length < 2 && !(contas.length && gastou)) return certo || vezes < 2 ? [linha] : null;
+  for (const [p, de] of falas) {
+    const f = ` ${fold(p)} `, todas = f.match(/ (?:(os dois|as duas|ambos|ambas)|todos|todas|tudo)(?= )/), dita = (n: string) => f.replace(/[.?!]/g, " ").includes(` ${n} `);
+    const pelo = contas.filter((c) => dita(c.nome)), alvo = pelo.length ? pelo : contas.filter((c) => dita(c.nome.split(" ")[0]));
+    if (todas && !alvo.length && (!todas[1] || contas.length === 2)) for (const c of contas) c.falas.push(p.replace(/ (?:os dois|as duas|ambos|ambas|todos|todas)\b/i, ""));
+    else if (alvo.length === 1) alvo[0].falas.push(p);
+    else if (alvo.length || todas) certo = false;
+    // "…, já paguei", sem dizer qual, é a que veio logo antes; se o "todo ano" é das duas, só dá para saber que nenhuma foi paga
+    else if (deTodas) { geral = true; for (const c of contas) c.falas.push(p); } else if (contas[de]) contas[de].falas.push(p);
+    else certo = false;
+  }
+  const frases = contas.map((c) => [`${c.frase}${c.propria ? "" : ` ${MES_DITO.test(fold(c.frase)) ? "todo ano" : deTodas}`}`, ...c.falas].join(", "));
+  return certo && contas.every((c, i) => {
+    const [r, ...mais] = (c.propria || deTodas ? umaContaAnual(frases[i], today) : null) ?? [];
+    return r?.kind === "contaFixa" && r.anual && fold(r.conta) === c.nome.slice(0, 60) && r.valor === c.valor && !mais.length && !(geral && (r.pago != null || r.desteAno === "paga" || r.desteAno === "parte"));
+  }) ? [...frases, ...gastos] : null;
+}
+
 /** A mensagem com uma conta de todo ano, linha por linha: o que ela diz do pagamento vale para a conta da mesma linha. O resto é lido à parte. */
 function contaAnual(texto: string, today: string): Intent[] | null {
   if (!TODO_ANO.test(fold(texto))) return null;
-  const linhas = texto.split("\n").filter((l) => l.trim()), lidas = linhas.map((l) => umaContaAnual(l, today)), out: Intent[] = [];
+  const separadas = texto.split("\n").filter((l) => l.trim()).map((l) => (TODO_ANO.test(fold(l)) ? separaAnuais(l, today) : [l]));
+  // não deu para separar com certeza: não grava nada, para nenhuma conta sumir calada
+  if (separadas.includes(null)) return [{ kind: "conversa", texto: "Vi mais de uma conta nessa mensagem e não consegui separar com certeza, então *não gravei nada*. Mande uma de cada vez, por exemplo: *IPTU 900 todo ano em janeiro*." }];
+  const linhas = separadas.flatMap((l) => l ?? []), lidas = linhas.map((l) => umaContaAnual(l, today)), out: Intent[] = [];
   if (!lidas.some(Boolean)) return umaContaAnual(texto, today);
   let soltas: string[] = [];
   const solta = () => { if (soltas.length) out.push(...lerMensagem(soltas.join("\n"), today)); soltas = []; };
@@ -2385,7 +2437,6 @@ function umaContaAnual(texto: string, today: string): Intent[] | null {
     antes = new RegExp(`^(?:eu )?(?:ja )?paguei [oa] ${limpo.replace(/ .*/, "")}(?: de)? (?:r\\$ ?)?\\d[\\d.,]*\\d(?: reais)?[,;]?(?: e)? ${TODO_ANO.source} em ${MES_DITO.source}[.!]*$`).test(inteira) ? "paga" : /^(?:(?:nao|nem) paguei|falta(?: pagar)?|vou pagar)$/.test(dito) ? "aberta" : "duvida";
   }
   if (/\b(ganho|salario|recebo|bonus|plr|13o|decimo)\b/.test(f)) return null;
-  const semAno = (t: string) => findAmounts(t).filter((x, _, l) => l.length < 2 || !/^ *20[23]\d *$/.test(t.slice(x.start, x.end)));
   // com o pagamento antes, o valor é o que vem depois do nome; o mês e o dia, os que vêm depois do "todo ano". "O IPVA de 2026" é o ano, e não o valor
   const valores = semAno(f), a = pickAmount(valores.filter((x) => x.start >= onde), f) ?? pickAmount(valores, f);
   const fim = antes ? f.slice(fimDe(f, TODO_ANO)) : f, nm = fim.match(MES_DITO) ?? inteira.match(MES_DITO);

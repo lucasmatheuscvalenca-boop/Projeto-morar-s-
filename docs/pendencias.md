@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 26/12/2026
+Atualizado em: 27/12/2026
 
 ## Com o Lucas
 
@@ -57,8 +57,19 @@ Atualizado em: 26/12/2026
 - [ ] **Conversa, quando o Claude não responde (26/12):** em 100 mensagens novas, 60 certas, 21 com a pergunta do que faltava e 19 erradas (antes das correções do mesmo dia). O que ainda cai numa pergunta: "to devendo alguma coisa?", "o aluguel aumentou" sem o valor, "empréstimo para quitar o cartão", assuntos de fora. Medir de novo com mensagens novas.
 - [ ] Conferir no WhatsApp de verdade o "digitando…" e a primeira conversa em que o banqueiro puxa assunto (no ambiente de teste nada sai para a Meta).
 
+- [ ] **Próximo pedaço da conversa (27/12), o que os revisores deixaram anotado.** Nada disso anota valor errado sem a pessoa ver:
+  - Salário: botão "É o de dezembro" na pergunta "Esse é o salário de janeiro, que caiu antes?"; "recebi 2148,37" num salário de 2.150 pergunta todo mês; "não é salário, vendi minha moto" abre a conversa do valor de costume; no extrato, o segundo salário do mês fica de fora sem aviso.
+  - Contas do ano: "paguei ipva 400" (uma parcela) marca a conta inteira; com o IPVA da moto e o do carro, ou o IPTU da casa e o do apartamento, no mês em que vencem o app pode marcar o outro; com a conta a mais de um mês, "já paguei 1200" vira outro gasto; "já paguei o IPTU e o seguro" pede uma de cada vez.
+  - Datas: "atrasou o salário e só vão me pagar dia 8", com o Claude fora do ar, muda o dia de todo mês; "paguei a luz 90 13/12" volta um ano.
+  - Frases com o Claude fora do ar: "paguei todas as contas menos a luz"; "paguei a luz e a internet de janeiro" pergunta uma de cada vez; "transfere o uber de 20 pra ontem"; "quitei o empréstimo" paga só a parcela.
+  - Extrato: estorno entra como ganho; desfazer um extrato só desmarca as contas; extrato colado depois do dia 10 não marca o mês anterior.
+  - Se o Claude passa de 20 segundos, são duas chamadas e só uma entra na conta do gasto.
+- [ ] **Custo por mensagem (27/12):** estimado em US$ 0,016 a US$ 0,07. Dez pessoas com quatro mensagens por dia dão uns US$ 42 por mês. Medir com o uso de verdade em janeiro e procurar o que baixa o custo (primeiro tema do `otimizador`).
+- [ ] **Dinheiro separado em Conta por conta (27/12):** falta uma linha dizendo quanto veio do que estava separado. Muda o visual: mostrar opções ao Lucas antes.
+
 ## Feito há pouco
 
+- [x] 27/12: **salário contado duas vezes** quando caía antes do dia 1: agora o app entende que é o do mês seguinte, ou pergunta. Quem tem dois empregos continua com os dois.
 - [x] 26/12: **o banqueiro lê todas as mensagens** (pedido do Lucas: "não só porque ele é programado, mas ele é real"). Toda mensagem escrita ou falada vai primeiro para o Claude; o app confere, calcula e grava. Sozinho, o app só responde a toque em botão, resposta exata ao que ele perguntou, boleto, chave Pix e anotação seca ("uber 25"). A mesma coisa nunca entra duas vezes, três mensagens seguidas são lidas na ordem, e senha, CPF, cartão e chave Pix são escondidos antes de sair do app (`src/lib/segredos.ts`). **Custo:** o limite geral continua US$ 50 por mês, agora sem brecha para passar dele, e cada pessoa tem US$ 5, que dão de 100 a 160 conversas no mês. Se acabar, o modelo leve responde.
 - [x] 26/12: **o escritório do Meu Banqueiro** (pedido do Lucas): cinco equipes com coordenador, um CEO, o Juiz e o Construtor. Quem é quem e o caminho de cada pedido: `docs/escritorio.md`. O que muda o visual passa pelo Lucas antes, com opções.
 - [x] 26/12: **cada pessoa explica como separa o dinheiro, e o app se arruma assim** (pedido do Lucas): os grupos dela com o que já estava anotado e as contas do mês, para onde vai cada ganho, "uber 25 do trabalho" direto no grupo, "isso é do trabalho" para corrigir o último, e a pergunta única "Como você separa o seu?". Aparece em Para onde vai, Contas fixas e Ajustes. Mudar a tela pela conversa (foco, ordem, esconder, avisos, aparência) continua, só para quem pedir.

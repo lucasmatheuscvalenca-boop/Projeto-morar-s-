@@ -237,10 +237,16 @@ export function fraseCompletada(texto: string, e: Esperando | undefined, convers
     const m = f.match(/^(?:(?:o resto|os outros|sao|cai|caem|e|eh|no|todo|la pelo|perto do)[ ,]*)*(?:dia )?(\d{1,2})$/);
     return m && Number(m[1]) >= 1 && Number(m[1]) <= 31 ? e.frase.replace("{dia}", m[1]) : null;
   }
-  const m = f.match(/^(?:(?:o|a|total|salario|inteiro|tudo|somando|junto|da|dao|e|eh|sao|deu|uns|umas|recebo|ganho|mais ou menos|de|r\$|,)\s*)*(\d[\d.,]*)(\s?(?:mil|k)\b)?(?: reais| conto| contos)?(?: (?:no|ao|de|em) (?:total|todo|tudo|mes)| por mes| tudo| somando(?: tudo)?)*$/);
+  // "Se já pagou tudo, mande…" (contaDoAno.ts): "já paguei", "paguei tudo", "já paguei 1.200"
+  const pagou = e.frase.endsWith(", já paguei {v}") ? f.match(/^(?:(?:sim|eu|ja|ela)[ ,]+)*(?:paguei|quitei|(?:(?:foi|esta|ta) )?paga)(?: (?:tudo|inteira|ela|a conta))*( .*\d.*)?$/) : undefined;
+  // ou a frase que ele sugeriu, com o valor ou sem: "paguei o IPVA 1200"
+  const dela = fold(e.sim ?? "").replace(/^ja /, "");
+  if (pagou !== undefined && ((pagou && !pagou[1]) || [dela, dela.replace(/ [\d.,]+$/, "")].includes(f.replace(/^(?:eu )?(?:ja )?/, "")))) return e.sim!;
+  const m = (pagou?.[1].trim() ?? f).match(/^(?:(?:o|a|total|salario|inteiro|tudo|somando|junto|da|dao|e|eh|sao|deu|uns|umas|recebo|ganho|mais ou menos|de|r\$|,)\s*)*(\d[\d.,]*)(\s?(?:mil|k)\b)?(?: reais| conto| contos)?(?: (?:no|ao|de|em) (?:total|todo|tudo|mes)| por mes| tudo| somando(?: tudo)?)*$/);
   const v = m ? parseValor(m[1].replace(/[.,]$/, "")) : null;
   // "2 mil": só depois de multiplicar dá para saber se é pouco
   const total = v ? (m![2] ? v * 1000 : v) : 0;
+  if (pagou !== undefined && total === parseValor(e.sim!.split(" ").at(-1)!)) return e.sim!;
   return total >= 10 ? e.frase.replace("{v}", String(total).replace(".", ",")) : null;
 }
 /** A resposta de "quanto custa o ps5?" ("3.500", "uns 3 mil", "3500 em 10x"), virada na pergunta inteira. */
