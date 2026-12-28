@@ -6,7 +6,7 @@ import { situacao } from "./acesso";
 import { rodarAvisosAgenda } from "./avisosAgenda";
 import { minutoDoDia, minutosDosAvisos } from "./compromissos";
 import { todayISO } from "./dates";
-import { ADMIN, BLOQUEADO, comUsuario, juntarLeituras, listarUsuarios, readDoc, usuarioAtual } from "./store";
+import { ADMIN, BLOQUEADO, comUsuario, juntarLeituras, listarUsuarios, noModoTeste, readDoc, usuarioAtual } from "./store";
 
 export const FILA_AGENDA = "agenda";
 /** Até quanto tempo à frente cada rodada já deixa marcado (a rodada é de hora em hora; assim uma que falhe não faz falta). */
@@ -28,7 +28,8 @@ const naVercel = () => Boolean(process.env.VERCEL && process.env.VERCEL_ENV === 
 /** Deixa marcado na fila o que precisa sair nas próximas horas, da pessoa de agora. Nunca atrapalha quem chamou. */
 export async function marcarNaHora(opts: { enviar?: Enviar; agora?: Date } = {}): Promise<number> {
   const enviar = opts.enviar ?? (naVercel() ? pelaVercel : null);
-  if (!enviar) return 0;
+  // o lembrete do modo teste do WhatsApp não chega em ninguém
+  if (!enviar || noModoTeste()) return 0;
   try {
     const uid = await usuarioAtual();
     if (uid === BLOQUEADO) return 0;

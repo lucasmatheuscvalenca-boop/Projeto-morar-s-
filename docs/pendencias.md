@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 27/12/2026
+Atualizado em: 28/12/2026
 
 ## Com o Lucas
 
@@ -74,6 +74,7 @@ Atualizado em: 27/12/2026
   - Frases com o Claude fora do ar: "paguei todas as contas menos a luz"; "paguei a luz e a internet de janeiro" pergunta uma de cada vez; "transfere o uber de 20 pra ontem"; "quitei o empréstimo" paga só a parcela.
   - Extrato: estorno entra como ganho; desfazer um extrato só desmarca as contas; extrato colado depois do dia 10 não marca o mês anterior.
   - Se o Claude passa de 20 segundos, são duas chamadas e só uma entra na conta do gasto.
+- [ ] **Modo teste, o que ficou de fora (28/12):** se a Vercel atender "modo teste" e a mensagem seguinte em máquinas diferentes, a segunda pode entrar na conta de verdade (sai o aviso "Atenção", e *desfazer* resolve); o lembrete pedido no teste responde "te lembro", mas não chega; um "uber 20 saindo do teste" nunca é anotado; a conta de mentira só é trocada ao recomeçar, nunca apagada.
 - [ ] **Custo por mensagem (27/12):** estimado em US$ 0,016 a US$ 0,07. Dez pessoas com quatro mensagens por dia dão uns US$ 42 por mês. Medir com o uso de verdade em janeiro e procurar o que baixa o custo (primeiro tema do `otimizador`).
 - [ ] **Google (27/12):** pedir ao Google para ler o site (Search Console) apressa a primeira aparição; precisa da conta do Lucas. Sem isso ele acha sozinho, em dias ou semanas.
 - [ ] **Começo de quem chega (27/12):** depois de instalar pelo botão, o passo volta para "Ver como" até a pessoa abrir pelo ícone; quem deixou os dois passos do aparelho para depois fica preso em "pôr o app na tela".
@@ -81,6 +82,7 @@ Atualizado em: 27/12/2026
 
 ## Feito há pouco
 
+- [x] 28/12: **modo teste no WhatsApp de quem cuida do app** (pedido do Lucas, com medo de mexer nas contas dele). "Modo teste" abre uma conta de mentira, com um mês já andando ou vazia; toda resposta começa com "Teste · não entra na sua conta"; "sair do teste" volta. Só funciona no número dele. O gasto com o Claude conta de verdade no limite do mês. Código em `src/lib/modoTeste.ts`.
 - [x] 27/12: **dia e valor que não existem.** "Mercado 50 dia 31/11", "dia 45" ou "ano 9999" não travam mais o app nem entram no dia errado: ele pergunta "Foi quando?" (com os botões Hoje e Ontem), "Para quando?" ou "Quanto foi?", e a resposta só com o dia fica no mês que a pessoa disse. Na segunda resposta que não serve, desiste e mostra como mandar de novo. Extrato e fatura deixam de fora a linha com data ou valor impossível e avisam quantas foram e quanto somam. Testes em `tests/data-absurda.test.ts`.
 - [x] 27/12: **site novo no ar, e aparecendo no Google** (opção 1, escolhida pelo Lucas: o banqueiro de vírgula responde "pizza de 40?"). Só a página de entrada (`/conheca`) pode aparecer na busca; o app, a entrada, o cadastro, os presentes, os Termos e a Privacidade continuam escondidos, e um teste percorre todas as telas para garantir (`tests/google-so-a-entrada.test.ts`). Existem agora `robots.txt` e `sitemap.xml`. A imagem do link no WhatsApp é a A ("Antes de gastar, me pergunta."), em `public/marca/compartilhar-2.jpg`; a antiga fica no lugar, para os links já enviados. Falta ver num iPhone de verdade e dentro do navegador do Instagram.
 - [x] 27/12: **começo de quem chega em uma linha só** (opção 2, escolhida pelo Lucas): o cartão "Seu começo" abre a lista quando a pessoa toca.

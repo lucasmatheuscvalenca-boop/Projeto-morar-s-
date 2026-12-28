@@ -11,7 +11,7 @@ import { registrarErro } from "./erros";
 import { money } from "./money";
 import { pushAll } from "./push";
 import { semSegredos } from "./segredos";
-import { ADMIN, comUsuario, mutate, mutateDe, readDocDe, type Acesso, type Doc, type Pedido, type Usuario } from "./store";
+import { ADMIN, comUsuario, mutate, mutateDe, readDocDe, TESTE, type Acesso, type Doc, type Pedido, type Usuario } from "./store";
 import { situacao } from "./acesso";
 
 export type Motivo = Pedido["motivo"];
@@ -108,8 +108,10 @@ const BOTOES_DO_CANCELAR: BotaoConversa[] = [{ texto: SIM_CANCELA, titulo: "Sim,
 const perguntar = (texto: string, assinatura: string): RespostaDoPedido => ({ texto, botoes: BOTOES_DO_CANCELAR, pergunta: assinatura });
 
 const NAO_SAI: RespostaDoPedido = { texto: "A sua conta é a que cuida do app, então ela não sai por aqui." };
+/** No modo teste do WhatsApp, a conta de mentira não tem assinatura nem Suporte. */
+const NAO_NO_TESTE: RespostaDoPedido = { texto: "Assinatura, devolução e apagar a conta não funcionam no teste. Na sua conta de verdade, nada mudou." };
 /** "Você quer apagar a sua conta?": quem leu disse que apagou, e ela não tinha pedido com todas as letras. */
-export const perguntarSeApaga = (uid: string): RespostaDoPedido => (uid === ADMIN ? NAO_SAI : { texto: PERGUNTA_SE_APAGA, botoes: [{ texto: SIM_APAGA, titulo: "Sim" }, { texto: NAO_APAGA, titulo: "Não" }] });
+export const perguntarSeApaga = (uid: string): RespostaDoPedido => (uid === ADMIN ? NAO_SAI : uid === TESTE ? NAO_NO_TESTE : { texto: PERGUNTA_SE_APAGA, botoes: [{ texto: SIM_APAGA, titulo: "Sim" }, { texto: NAO_APAGA, titulo: "Não" }] });
 
 /**
  * As linhas da resposta e, nos 7 dias, o botão do dinheiro de volta. Os Termos prometem: "quem paga pela internet pode
@@ -127,6 +129,7 @@ function comDevolucao(linhas: string[], pagoEm: string | undefined, hoje: string
  * no Suporte, com o aviso para quem cuida do app: nada é devolvido nem apagado sozinho.
  */
 export async function pedirPelaConversa(uid: string, tipo: PedidoDoApp["tipo"], escreveu: string, hoje = todayISO()): Promise<RespostaDoPedido> {
+  if (uid === TESTE) return NAO_NO_TESTE;
   const admin = await readDocDe(ADMIN);
   const eu = uid === ADMIN ? undefined : admin.usuarios?.find((u) => u.id === uid), a = eu?.acesso, resposta = respostaPara(eu, hoje);
   const pedir = async (motivo: Motivo, texto: string, titulo: string) => {

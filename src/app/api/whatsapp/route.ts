@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { avisarQueEstouLendo, demoraParaLer, lerArquivoDoZap, seiLer } from "@/lib/arquivoConversa";
 import { runText, type RunResult } from "@/lib/commands";
 import { urlDoApp, waConfig, type WaEffective } from "@/lib/config";
-import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, comUsuario, listarUsuarios, usuarioAtual, comEnviado } from "@/lib/store";
+import { mutate, mutateDe, readDoc, readDocDe, trimTail, ADMIN, TESTE, comUsuario, listarUsuarios, usuarioAtual, comEnviado, type Doc } from "@/lib/store";
 import { ArquivoGrande, baixarMidia, extractMessages, extractStatuses, markRead, digitando, numeroDoApp, sameNumber, seFaltaPagamento, seViramRoboGeral, sendButtons, sendText, verifySignature, type IncomingMessage } from "@/lib/whatsapp";
 import { confirmarTroca, negarTroca, pedeSenha, pedirTroca, respostaDaTroca, trocaEsperando, TROCA_LINK_MIN } from "@/lib/trocaSenha";
 import { avisoSemAcesso, MAX_AVISOS_SEM_ACESSO, quemMandou, responderPara, type Remetente } from "@/lib/donoZap";
@@ -15,6 +15,7 @@ import { registrarErro } from "@/lib/erros";
 import { ligarZapPorCodigo, situacao } from "@/lib/acesso";
 import { lerPedidoDoApp } from "@/lib/cancelarApp";
 import { naVez } from "@/lib/fila";
+import { comLimite, decidir, ESCUTA_MS, falaDoTeste, pegarVez, prepararTeste, type Comeco, type Passo, type Vez } from "@/lib/modoTeste";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,34 +32,95 @@ async function getWa(req: NextRequest) {
   return new NextResponse("forbidden", { status: 403 });
 }
 
-async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: string | undefined) {
+// A Meta pode reenviar o mesmo webhook: cada mensagem é processada uma vez só (false: esta já veio)
+function marcar(d: Doc, msg: IncomingMessage): boolean {
+  if (d.waSeen.includes(msg.id)) return false;
+  d.waSeen = trimTail([...d.waSeen, msg.id], 300);
+  if (msg.from && d.whatsapp.waId !== msg.from) d.whatsapp.waId = msg.from;
+  if (msg.from && msg.userId && d.whatsapp.userId !== msg.userId) d.whatsapp.userId = msg.userId;
+  // a janela de 24 horas conta de quando a pessoa mandou (a Meta pode entregar atrasado)
+  const mandou = msg.enviadaEm ? Math.min(Date.now(), msg.enviadaEm.getTime()) : Date.now();
+  // e uma atrasada não faz a janela voltar no tempo
+  d.whatsapp.ultimaEntrada = new Date(Math.max(mandou, Date.parse(d.whatsapp.ultimaEntrada ?? "") || 0)).toISOString();
+  return true;
+}
+
+/**
+ * Marca a mensagem como vista e diz o que fazer com ela (nada, se já veio). Quem cuida do app tem o modo teste: de que
+ * conta é a mensagem dele sai na mesma gravação (modoTeste.ts). Se o banco falhar, ela não é lida em conta nenhuma.
+ */
+async function receber(cfg: WaEffective, msg: IncomingMessage, to: string): Promise<Passo[]> {
   // um "👍" numa mensagem do banqueiro e os avisos do próprio WhatsApp (trocou de número) não pedem resposta
-  if (msg.type === "reaction" || msg.type === "system") return;
-  // Responde para o número exato que mandou: no Brasil a Meta às vezes usa o número sem o 9,
-  // e mandar para o número com o 9 pode não chegar. Sem o número (só o ID), vai para o número cadastrado da própria pessoa.
-  const to = responderPara(msg, numeroDaPessoa);
-  // A Meta pode reenviar o mesmo webhook: cada mensagem é processada uma vez só
-  const marcar = () => mutate((d) => {
-    if (d.waSeen.includes(msg.id)) return false;
-    d.waSeen = trimTail([...d.waSeen, msg.id], 300);
-    if (msg.from && d.whatsapp.waId !== msg.from) d.whatsapp.waId = msg.from;
-    if (msg.from && msg.userId && d.whatsapp.userId !== msg.userId) d.whatsapp.userId = msg.userId;
-    // a janela de 24 horas conta de quando a pessoa mandou (a Meta pode entregar atrasado)
-    const mandou = msg.enviadaEm ? Math.min(Date.now(), msg.enviadaEm.getTime()) : Date.now();
-    // e uma atrasada não faz a janela voltar no tempo
-    d.whatsapp.ultimaEntrada = new Date(Math.max(mandou, Date.parse(d.whatsapp.ultimaEntrada ?? "") || 0)).toISOString();
-    return true;
-  });
-  let nova: boolean;
+  if (msg.type === "reaction" || msg.type === "system") return [];
   try {
-    nova = await marcar();
+    if ((await usuarioAtual()) !== ADMIN) return (await mutate((d) => marcar(d, msg))) ? [{ ler: msg }] : [];
+    // o áudio dele é ouvido antes: "modo teste" falado também decide de que conta é, e a próxima mensagem espera por isto
+    if (msg.type === "audio" && msg.media) {
+      const { waSeen, whatsapp: { teste } } = await readDoc();
+      if (waSeen.includes(msg.id)) return [];
+      // ouvir leva uns segundos: sem o "digitando…" já aqui, parecia que o áudio não tinha chegado
+      const visto = digitando(cfg, msg.id);
+      let limite: NodeJS.Timeout | undefined;
+      const cansou = new Promise<null>((ok) => { limite = setTimeout(ok, ESCUTA_MS, null); });
+      // o erro de ouvir é respondido na hora de ler (é a mesma escuta)
+      msg.text = (await comUsuario(teste && teste.saiu == null ? TESTE : ADMIN, () => Promise.race([escutar(cfg, msg), cansou])).catch(() => null)) ?? "";
+      clearTimeout(limite);
+      (await visto)();
+    }
+    return await mutate((d) => {
+      const anterior = d.whatsapp.ultimaEntrada;
+      return marcar(d, msg) ? comLimite(d, decidir(d, msg, anterior)) : [];
+    });
   } catch (e) {
     // o banco falhou antes de tudo: sem isto a mensagem sumia sem resposta nenhuma
     await registrarErro("whatsapp: receber a mensagem", e);
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Mande de novo em instantes.").catch(() => false);
-    return;
+    return [];
   }
-  if (!nova) return;
+}
+
+const ouvidos = new WeakMap<IncomingMessage, Promise<string | null>>();
+/** O que o áudio diz (null: falta a chave da transcrição). Cada um é ouvido uma vez só. */
+function escutar(cfg: WaEffective, msg: IncomingMessage): Promise<string | null> {
+  const ja = ouvidos.get(msg);
+  if (ja) return ja;
+  const vem = (async () => {
+    // a chave de transcrição é do administrador (vale para todos)
+    const doc = await readDocDe(ADMIN), chave = decrypt(doc.secrets.sttKey);
+    if (!chave) return null;
+    const m = await baixarMidia(cfg, msg.media!.id);
+    return ouvir(m.data, m.mime || msg.media!.mime, doc.stt.provedor, chave, todayISO());
+  })();
+  ouvidos.set(msg, vem);
+  return vem;
+}
+
+/** Lê a mensagem na conta em que ela cai, ou só responde (o que é do próprio modo teste). */
+async function seguir(cfg: WaEffective, to: string, msg: IncomingMessage, passos: Passo[]): Promise<void> {
+  // a conta de verdade de quem mandou, também quando o passo saiu de um áudio do teste ("sair do teste")
+  const eu = await usuarioAtual(), dono = eu === TESTE ? ADMIN : eu;
+  for (const p of passos) {
+    try {
+      await comUsuario(p.teste ? TESTE : dono, async () => {
+        if ("ler" in p) return ler(cfg, to, p.ler, p.teste);
+        await markRead(cfg, msg.id);
+        await mandarComBotoes(cfg, to, { texto: p.dizer, botoes: p.botoes });
+      });
+    } catch (e) {
+      // uma que falha não leva junto as outras que esperavam
+      await registrarErro("whatsapp: processar mensagem", e);
+    }
+  }
+}
+
+async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: string | undefined, decididos?: Passo[]) {
+  // Responde para o número exato que mandou: no Brasil a Meta às vezes usa o número sem o 9,
+  // e mandar para o número com o 9 pode não chegar. Sem o número (só o ID), vai para o número cadastrado da própria pessoa.
+  const to = responderPara(msg, numeroDaPessoa);
+  await seguir(cfg, to, msg, decididos ?? (await receber(cfg, msg, to)));
+}
+
+async function ler(cfg: WaEffective, to: string, msg: IncomingMessage, teste?: Comeco) {
   // "digitando…" até a resposta sair (e os dois risquinhos azuis)
   const parar = await digitando(cfg, msg.id);
   // cada resposta com a notificação do que foi anotado
@@ -78,6 +140,7 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
   };
   try {
+    if (teste) await prepararTeste(teste, msg.enviadaEm);
     if ((msg.type === "image" || msg.type === "document") && msg.media) {
       // Foto, PDF, planilha ou CSV: comprovante, extrato do banco ou fatura do cartão
       if (!seiLer(msg.media)) {
@@ -96,27 +159,30 @@ async function handle(cfg: WaEffective, msg: IncomingMessage, numeroDaPessoa: st
       return;
     } else if (msg.type === "audio" && msg.media) {
       // Áudio: vira texto no serviço de transcrição e segue como mensagem normal
-      // a chave de transcrição é do administrador (vale para todos)
-      const doc = await readDocDe(ADMIN);
-      const chave = decrypt(doc.secrets.sttKey);
-      if (!chave) {
+      let texto: string | null;
+      try {
+        texto = msg.text || await escutar(cfg, msg);
+      } catch (e) {
+        if (!(e instanceof ErroAudio)) throw e;
+        await sendText(cfg, to, e.message);
+        return;
+      }
+      if (texto == null) {
         // só quem cuida da configuração recebe o caminho dos Ajustes
         await sendText(cfg, to, (await usuarioAtual()) === ADMIN
           ? "Para eu entender áudio, coloque a chave de transcrição em Gestão → O app → Áudio. Enquanto isso, mande por texto: *gastei 50 no mercado*."
           : "Ainda não consigo ouvir áudio por aqui. Mande por texto, por exemplo: *gastei 50 no mercado*.");
         return;
       }
-      const m = await baixarMidia(cfg, msg.media.id);
-      let texto = "";
-      try {
-        texto = await ouvir(m.data, m.mime || msg.media.mime, doc.stt.provedor, chave, todayISO());
-      } catch (e) {
-        if (!(e instanceof ErroAudio)) throw e;
-        await sendText(cfg, to, e.message);
-        return;
-      }
       if (!texto) {
         await sendText(cfg, to, "Não consegui entender o áudio. Tente de novo, mais perto do microfone.");
+        return;
+      }
+      // demorou demais para ouvir e a decisão saiu sem o texto: "modo teste" e "sair do teste" ainda valem, e não são
+      // anotados em conta nenhuma. Se outra mensagem já passou na frente, ele fica sabendo
+      if (!msg.text && falaDoTeste(texto) && (teste || (await usuarioAtual()) === ADMIN)) {
+        const falada: IncomingMessage = { ...msg, text: texto };
+        await seguir(cfg, to, msg, await mutateDe(ADMIN, (d) => decidir(d, falada, d.waSeen.at(-1) === msg.id ? undefined : d.whatsapp.ultimaEntrada)));
         return;
       }
       await naVez(async () => responder(await runText(texto, { source: "whatsapp", agora: msg.enviadaEm, rotulo: `Áudio: “${texto}”`, prefixo: `Ouvi: “${texto}”` })));
@@ -173,8 +239,7 @@ async function atenderSenha(cfg: WaEffective, m: IncomingMessage) {
   await sendText(cfg, para, `Confirmado. Abra este link para criar a senha nova:\n\n${urlDoApp()}/login/nova-senha?t=${token}\n\nEle vale por ${TROCA_LINK_MIN} minutos e só funciona uma vez. Não encaminhe para ninguém.`);
 }
 
-async function postWa(req: NextRequest) {
-  const raw = await req.text();
+async function postWa(req: NextRequest, raw: string, vez: Vez) {
   const doc = await readDoc();
   const cfg = waConfig(doc);
   if (cfg.appSecret) {
@@ -362,19 +427,47 @@ async function postWa(req: NextRequest) {
   }
 
   // Responde 200 na hora (a Meta reenvia se demorar) e processa logo depois, nos dados de quem mandou
+  const dele = msgs.filter((x) => x.uid === ADMIN);
+  if (dele.length) vez.fica = true;
   if (msgs.length)
     after(async () => {
-      // uma mensagem com erro (no banco, por exemplo) não derruba as outras do mesmo lote
-      const atender = (x: (typeof msgs)[number]) => comUsuario(x.uid!, () => handle(cfg, x.m, remetentes.find((r) => r.id === x.uid)?.numero || undefined)).catch((e) => registrarErro("whatsapp: processar mensagem", e));
-      // os arquivos (cada extrato leva minutos) são lidos ao mesmo tempo; o resto, na ordem em que chegou
-      const arquivos = msgs.filter((x) => x.m.type === "document").map(atender);
-      for (const x of msgs) if (x.m.type !== "document") await atender(x);
-      await Promise.all(arquivos);
+      const numeroDe = (x: (typeof msgs)[number]) => remetentes.find((r) => r.id === x.uid)?.numero || undefined;
+      const atenderTodas = async (xs: typeof msgs, decididos?: Map<IncomingMessage, Passo[]>) => {
+        // uma mensagem com erro (no banco, por exemplo) não derruba as outras do mesmo lote
+        const atender = (x: (typeof msgs)[number]) => comUsuario(x.uid!, () => handle(cfg, x.m, numeroDe(x), decididos?.get(x.m))).catch((e) => registrarErro("whatsapp: processar mensagem", e));
+        // os arquivos (cada extrato leva minutos) são lidos ao mesmo tempo; o resto, na ordem em que chegou
+        const arquivos = xs.filter((x) => x.m.type === "document").map(atender);
+        for (const x of xs) if (x.m.type !== "document") await atender(x);
+        await Promise.all(arquivos);
+      };
+      // quem cuida do app tem o modo teste: a conta de cada mensagem dele é decidida na ordem em que vieram, antes de ler qualquer uma
+      const asDele = async () => {
+        const decididos = new Map<IncomingMessage, Passo[]>();
+        await vez.antes;
+        try {
+          for (const x of dele) decididos.set(x.m, await comUsuario(ADMIN, () => receber(cfg, x.m, responderPara(x.m, numeroDe(x)))));
+        } finally {
+          vez.solta();
+        }
+        await atenderTodas(dele, decididos);
+      };
+      // as outras pessoas não esperam por ele
+      await Promise.all([atenderTodas(msgs.filter((x) => x.uid !== ADMIN)), dele.length ? asDele() : null]);
     });
   return NextResponse.json({ ok: true });
 }
 
 // A configuração do WhatsApp é do administrador; cada mensagem é processada nos dados de quem mandou.
 export const GET = (req: NextRequest) => comUsuario(ADMIN, () => getWa(req));
-export const POST = (req: NextRequest) => comUsuario(ADMIN, () => postWa(req));
+export const POST = (req: NextRequest) => comUsuario(ADMIN, async () => {
+  const raw = await req.text();
+  // a vez só depois do pedido inteiro: um estranho mandando devagar não segura as mensagens de ninguém (e, sem a
+  // assinatura da Meta, ele devolve a vez logo em seguida)
+  const vez = pegarVez();
+  try {
+    return await postWa(req, raw, vez);
+  } finally {
+    if (!vez.fica) vez.solta();
+  }
+});
 

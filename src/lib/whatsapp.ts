@@ -4,8 +4,9 @@ import { PERGUNTA_CANCELA, PERGUNTA_DE_HOJE, PERGUNTA_SE_APAGA } from "./cancela
 import type { WaEffective } from "./config";
 import { monthKeyOf, todayISO } from "./dates";
 import { registrarErro } from "./erros";
+import { MARCA, MARCA_NO_TITULO } from "./modoTeste";
 import { pushAll } from "./push";
-import { ADMIN, comEnviado, comUsuario, mutateDe } from "./store";
+import { ADMIN, comEnviado, comUsuario, mutateDe, noModoTeste } from "./store";
 import { prendeReal } from "./text";
 
 const GRAPH = "https://graph.facebook.com";
@@ -52,11 +53,16 @@ export interface IncomingMessage {
   text: string;
   /** Foi um toque num botão ou numa lista: o texto já é o pedido exato. */
   botao?: true;
+  /** O botão (ou a lista) saiu numa mensagem do modo teste: nunca vale na conta de verdade (modoTeste.ts). */
+  deTeste?: true;
   /** Foto, documento ou áudio: o id para baixar na Meta. */
   media?: { id: string; mime: string; /** o nome do arquivo (documento) */ nome?: string };
   /** Quando a pessoa mandou (a Meta pode entregar atrasado). */
   enviadaEm?: Date;
 }
+
+/** O começo do id dos botões que saem no modo teste. */
+const DE_TESTE = "t:";
 
 export function extractMessages(payload: any): IncomingMessage[] {
   const out: IncomingMessage[] = [];
@@ -68,13 +74,15 @@ export function extractMessages(payload: any): IncomingMessage[] {
       const idDoContato = (m: any): unknown => (m.from ? contatos.find((c) => c?.wa_id === m.from) : contatos.length === 1 ? contatos[0] : undefined)?.user_id;
       for (const m of change?.value?.messages ?? []) {
         const bsuid = m.from_user_id ?? m.user_id ?? idDoContato(m);
-        let text = "";
+        let text = "", deTeste = false;
         if (m.type === "text") text = m.text?.body ?? "";
         else if (m.type === "button") text = m.button?.text ?? "";
         else if (m.type === "interactive") {
           // botões e listas do app mandam um id "cmd:…" com a mensagem que o toque representa ("cmd:sim" → "sim")
           const r = m.interactive?.button_reply ?? m.interactive?.list_reply;
-          const id = String(r?.id ?? "");
+          const veio = String(r?.id ?? "");
+          deTeste = veio.startsWith(`${DE_TESTE}cmd:`);
+          const id = deTeste ? veio.slice(DE_TESTE.length) : veio;
           text = id.startsWith("cmd:") ? id.slice(4) : String(r?.title ?? "");
         }
         else if (m.type === "image" || m.type === "document" || m.type === "video") text = m[m.type]?.caption ?? "";
@@ -83,7 +91,7 @@ export function extractMessages(payload: any): IncomingMessage[] {
         // a hora em que foi mandada (segundos); só vale se for plausível (até 7 dias atrás, que é até quando a Meta tenta entregar, e não no futuro)
         const ts = Number(m.timestamp) * 1000;
         const enviadaEm = Number.isFinite(ts) && ts > Date.now() - 7 * 86400000 && ts <= Date.now() + 60_000 ? new Date(ts) : undefined;
-        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: bsuid ? String(bsuid) : undefined, type: String(m.type), text, ...(m.type === "button" || m.type === "interactive" ? { botao: true as const } : {}), ...(media ? { media } : {}), ...(enviadaEm ? { enviadaEm } : {}) });
+        out.push({ id: String(m.id), from: m.from ? String(m.from) : "", userId: bsuid ? String(bsuid) : undefined, type: String(m.type), text, ...(m.type === "button" || m.type === "interactive" ? { botao: true as const } : {}), ...(deTeste ? { deTeste: true as const } : {}), ...(media ? { media } : {}), ...(enviadaEm ? { enviadaEm } : {}) });
       }
     }
   }
@@ -199,8 +207,20 @@ async function enviar(cfg: WaEffective, to: string, corpo: Record<string, unknow
   return false;
 }
 
+// No modo teste, tudo que sai começa dizendo que é teste, e é aqui que isso entra (todo envio passa por uma destas quatro):
+// no texto e na legenda, a primeira linha; nos botões e na lista, o título da mensagem.
+const comMarca = (t: string): string => (noModoTeste() ? `${MARCA}\n\n${t}`.trimEnd() : t);
+const idDoBotao = (id: string): string => (noModoTeste() ? `${DE_TESTE}${id}` : id);
+/** O texto embaixo de uma imagem ou de um vídeo. Se a marca não couber junto, vai antes, sozinha: cortar levaria a pergunta do fim. */
+async function legendaMarcada(cfg: WaEffective, to: string, t: string): Promise<string> {
+  const junto = comMarca(t);
+  if (junto === t || junto.length <= 1024) return junto;
+  await sendText(cfg, to, "");
+  return t;
+}
+
 export async function sendText(cfg: WaEffective, to: string, text: string): Promise<boolean> {
-  return enviar(cfg, to, { type: "text", text: { preview_url: false, body: cabeNoZap(prendeReal(text)) } }, "texto");
+  return enviar(cfg, to, { type: "text", text: { preview_url: false, body: cabeNoZap(prendeReal(comMarca(text))) } }, "texto");
 }
 
 /** O WhatsApp aceita até 4.096 letras: a resposta mais longa para no fim de uma linha e diz onde está o resto. */
@@ -282,16 +302,17 @@ export type Cabecalho = { tipo: "video" | "image"; link: string } | { tipo: "ima
 
 /** Mensagem com até 3 botões embaixo (e, se quiser, um vídeo ou imagem em cima). */
 export async function sendButtons(cfg: WaEffective, to: string, texto: string, botoes: Botao[], extra: { cabecalho?: Cabecalho; rodape?: string } = {}): Promise<boolean> {
-  const h = extra.cabecalho;
+  const h: Cabecalho | undefined = extra.cabecalho ?? (noModoTeste() ? { tipo: "text", texto: MARCA_NO_TITULO } : undefined);
+  const corpo = prendeReal(texto);
   const header = !h ? undefined : h.tipo === "text" ? { type: "text", text: h.texto.slice(0, 60) } : { type: h.tipo, [h.tipo]: "id" in h ? { id: h.id } : { link: h.link } };
   return enviar(cfg, to, {
     type: "interactive",
     interactive: {
       type: "button",
       ...(header ? { header } : {}),
-      body: { text: prendeReal(texto).slice(0, 1024) },
+      body: { text: (extra.cabecalho ? await legendaMarcada(cfg, to, corpo) : corpo).slice(0, 1024) },
       ...(extra.rodape ? { footer: { text: extra.rodape.slice(0, 60) } } : {}),
-      action: { buttons: botoes.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.titulo.slice(0, 20) } })) },
+      action: { buttons: botoes.slice(0, 3).map((b) => ({ type: "reply", reply: { id: idDoBotao(b.id).slice(0, 256), title: b.titulo.slice(0, 20) } })) },
     },
   }, "botões");
 }
@@ -310,13 +331,14 @@ export async function sendList(cfg: WaEffective, to: string, texto: string, bota
     type: "interactive",
     interactive: {
       type: "list",
+      ...(noModoTeste() ? { header: { type: "text", text: MARCA_NO_TITULO } } : {}),
       body: { text: prendeReal(texto).slice(0, 1024) },
       ...(rodape ? { footer: { text: rodape.slice(0, 60) } } : {}),
       action: {
         button: botao.slice(0, 20),
         sections: secoes.map((s) => ({
           title: s.titulo.slice(0, 24),
-          rows: s.linhas.map((l) => ({ id: l.id.slice(0, 200), title: l.titulo.slice(0, 24), ...(l.descricao ? { description: l.descricao.slice(0, 72) } : {}) })),
+          rows: s.linhas.map((l) => ({ id: idDoBotao(l.id).slice(0, 200), title: l.titulo.slice(0, 24), ...(l.descricao ? { description: l.descricao.slice(0, 72) } : {}) })),
         })),
       },
     },
@@ -337,7 +359,8 @@ export async function uploadMedia(cfg: WaEffective, data: Buffer, mime: string, 
 
 /** Manda uma imagem já subida, com a legenda embaixo. */
 export async function sendImage(cfg: WaEffective, to: string, mediaId: string, legenda: string): Promise<boolean> {
-  return enviar(cfg, to, { type: "image", image: { id: mediaId, ...(legenda ? { caption: prendeReal(legenda).slice(0, 1024) } : {}) } }, "imagem");
+  const texto = await legendaMarcada(cfg, to, prendeReal(legenda));
+  return enviar(cfg, to, { type: "image", image: { id: mediaId, ...(texto ? { caption: texto.slice(0, 1024) } : {}) } }, "imagem");
 }
 
 /**

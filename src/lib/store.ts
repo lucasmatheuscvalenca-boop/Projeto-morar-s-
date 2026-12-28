@@ -260,6 +260,8 @@ export interface WhatsappConfig {
   ultimaEntrada?: string;
   /** Modelo de mensagem aprovado pela Meta para o app puxar conversa fora das 24 horas. */
   modelo?: { nome: string; status: string; checadoEm?: string };
+  /** Só de quem cuida do app: o modo teste, aberto ou o último que fechou (modoTeste.ts). */
+  teste?: import("./modoTeste").TesteDoZap;
 }
 
 export interface AiConfig {
@@ -510,6 +512,8 @@ export interface Doc {
   semCartao?: boolean;
   /** As dicas que a pessoa já recebeu na conversa (uma por dia, cada uma uma vez). */
   dicas?: { vistas: string[]; dia?: string; desligadas?: boolean; /** o que a pessoa já usa (sem dica disso; o botão dá lugar a outra coisa) */ usadas?: string[]; /** dias em que anotou algo (depois de 10, sem dicas) */ diasDeUso?: string[] };
+  /** Só na conta de mentira do modo teste: de qual começo ela é (modoTeste.ts). */
+  testeN?: number;
   /** Os vídeos curtos por assunto que a pessoa já recebeu (um por dia, cada um uma vez). */
   videos?: { vistos: string[]; dia?: string };
   /** Começo guiado: dia em que terminou os passos dos dados. */
@@ -766,6 +770,8 @@ interface Driver {
 }
 
 export { ADMIN };
+/** A conta de mentira do modo teste do WhatsApp (modoTeste.ts). Não é uma pessoa: não está em `usuarios`, então nenhum aviso, cópia ou conta da Gestão passa por ela. */
+export const TESTE = "utestedozap";
 const UID_OK = /^u[a-z0-9]{8,30}$/;
 /** O administrador fica no arquivo de sempre; cada outra pessoa num arquivo só dela. */
 function blobPath(uid: string): string {
@@ -1178,6 +1184,8 @@ const contexto = new AsyncLocalStorage<string>();
 export function comUsuario<T>(uid: string, fn: () => Promise<T>): Promise<T> {
   return contexto.run(uid, fn);
 }
+/** A mensagem de agora é do modo teste do WhatsApp? */
+export const noModoTeste = (): boolean => contexto.getStore() === TESTE;
 /** Sessão de alguém que foi desativado ou trocou a senha: não lê nem grava nada. */
 export const BLOQUEADO = "bloqueado";
 /** O erro de quem tenta gravar sem estar liberado. */

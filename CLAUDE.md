@@ -110,6 +110,7 @@ Pedido pelo Lucas em 26/12: **sempre** usar os agentes para implementar. Quem é
 - **Personalizar é a pessoa explicar como separa o dinheiro dela** (correção do Lucas em 26/12): "separo em casa, carro e filha", "uber é do trabalho, não é lazer", "a comissão é para o aluguel". O app cria os grupos, leva para eles o que já estava anotado e as contas do mês, e mostra assim em Para onde vai, em Contas fixas e em Ajustes → Como você separa (`src/lib/separar.ts`). Na dúvida de onde entra alguma coisa, pergunta. O que ela diz vale mais que o que o app supôs, e tudo tem volta. Quem já usa há alguns dias recebe a pergunta "Como você separa o seu?" uma vez só.
 - Mudar a tela (o que aparece primeiro, esconder, avisos, aparência, foco, respostas curtas) também funciona, mas só quando a pessoa pede na conversa (`src/lib/meuJeito.ts`): não é oferecido nem tem tela.
 - "Posso comprar?": o número de parcelas é calculado para cada pessoa e cada preço (de 2 a 12), nunca um número fixo.
+- **Modo teste** (28/12): do número de quem administra, "modo teste" abre uma conta de mentira (`src/lib/modoTeste.ts`) e "sair do teste" volta. Nada do teste entra na conta de verdade, e o custo do Claude conta no limite do mês.
 - Assunto que não é dinheiro: responde curto e volta. A Meta proíbe assistente geral no WhatsApp, então nunca anunciar o app como "IA que responde tudo".
 
 ## Agentes automáticos (tarefas agendadas)
