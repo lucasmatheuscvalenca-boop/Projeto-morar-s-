@@ -108,6 +108,8 @@ export interface ContextoCoord {
   guardado: number;
   /** de onde veio o guardado, quando a pessoa contou o que já tinha antes do app */
   guardadoDeOnde?: string;
+  /** as contas do mês passado que não foram pagas, e que o dinheiro dele não cobriu */
+  deAntes?: number;
   /** quanto custa um mês (a média das contas) */
   custoMes: number;
   /** a meta de reserva da pessoa, em meses de contas */

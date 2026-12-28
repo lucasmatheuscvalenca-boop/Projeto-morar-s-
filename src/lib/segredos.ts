@@ -79,8 +79,21 @@ const PAGOU_ALGO = String.raw`(?! *(?:reais|real|contos?|pilas?|mil|x|vezes)(?![
 const LUGAR = String.raw`(?:banco|cart[aã]o|app|cofre|port[aã]o|alarme|cadeado|e-?mail|wi-?fi|gov(?:\.br)?)(?![\wà-ú])`, LUGAR_DO = String.raw`(?:${LUGAR}|(?:celular|porta|site|computador|nubank|ita[uú]|inter|caixa|bradesco|santander|picpay|whats\w*|insta\w*)(?![\wà-ú]))`;
 /** Um número sem nada que diga o que ele pagou: acabou ali (no áudio, a frase vem entre aspas), vem outro da fila, ou vem o lugar da senha. */
 const SOZINHO = String.raw`(?![\d])(?![.,]\d)(?=\s*(?:$|[\n,;/|.!?)”"'’-]|\((?=[a-zà-ú])|(?:e|ou) |d[aeo]s? (?:meu |minha )?${LUGAR_DO}))`;
+/** O código que chega por SMS: "483920", "483 920", "G-483920", "4 8 3 9 2 0". Com quatro ou cinco números, só se não for o que ela pagou. O boleto, em grupos de cinco, não é. */
+const DO_SMS = String.raw`(?:(?:(?:g-)?\d{6,8}|\d{3}[ -]\d{3}|\d(?:[ -]\d){3,7})${FIM}${NAO_E_VALOR}|(?:g-)?\d{4,5}${FIM}${PAGOU_ALGO})(?![ .-]\d{4})`;
+/** De quem é o código: "do banco", "Itaú", "do Google". O do portão, o do jogo e o do boleto não são. */
+const DE_QUEM = String.raw`(?: (?:d[aeo]s? )?(?:meu |minha )?(?:banco|cart[aã]o|app|conta|sms|celular|e-?mail|google|gmail|apple|gov(?:\.br)?|nubank|ita[uú]|inter|bradesco|santander|caixa|picpay|c6|mercado pago|whats\w*|insta\w*|face\w*)(?![\wà-ú]))?`;
+const CHEGOU_AQUI = String.raw`(?: (?:aqui|agora|hoje|novo|(?:n[ao]|por|pel[ao]) (?:meu )?(?:celular|sms|e-?mail|whats\w*|mensagem)))*`;
+/** "O conserto do código deu 4800", "comprei um código": ali o número é o preço. */
+const NAO_E_PRECO = String.raw`(?<!(?<![\wà-ú])(?:(?:conserto|reparo|troca|compra|instala[cç][aã]o) d[aeo]s?|(?:paguei|comprei|gastei|vendi)(?: [a-zà-ú]+)?) )(?<![\wà-ú])`;
 /** O que vem depois do nome: "a senha do banco é Abacate#77", "senha 4821", "meu rg é 12.345.678-9", "pix: 11 90000-0000". */
 const DA_SENHA: [RegExp, string][] = [
+  // "chegou aqui o código 483920", "o código do nubank que chegou no celular foi 483 920", "o código deu 483920"
+  [new RegExp(String.raw`${NAO_E_PRECO}(c[oó]d(?:igo|\.)?(?![\wà-ú])${DE_QUEM}${CHEGOU_AQUI}(?: que (?:me )?(?:chegou|veio|recebi|mandaram|apareceu)${CHEGOU_AQUI})?\s*(?:(?:é|eh|:|=|foi|era|deu|apareceu|(?:chegou|veio)[:,]?)\s*)?)${DO_SMS}`, "gi"), "(código escondido)"],
+  // "o token do banco deu 5521"
+  [new RegExp(String.raw`${NAO_E_PRECO}(tokens?${DE_QUEM}\s+(?:deu|d[aá]|mostrou|gerou|apareceu|veio)\s+)${DO_SMS}`, "gi"), "(senha escondida)"],
+  // "483920 é o código", "G-483920 é seu código do Google"
+  [new RegExp(String.raw`(?<![\d,.])()(?:(?:g-)?\d{4,8}|\d{3}[ -]\d{3})(?=\s*(?:é|eh)\s*(?:o |a )?(?:meu |seu |nosso )?c[oó]digo(?![\wà-ú])(?! d[aeo]s? (?:produto|barras|boleto|cupom)))`, "gi"), "(código escondido)"],
   // "senha 1: 4821, senha 2: 5932", "senha 48-21", "pin 48 21" e "troquei a senha, 4821" (sozinho: em "…, 250 no mercado" são os 250)
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA} \d\s*[:=]\s*)(\d{3,8})${FIM}`, "gi"), "(senha escondida)"],
   [new RegExp(String.raw`(?<![\wà-ú])(${SENHA}(?: (?:d[aeo]s? (?:meu |minha )?)?${LUGAR_DO})? +)(\d{3}-\d{3}(?![\d-])|\d{2}( |-)\d{2}(?:\3\d{2}){0,2}${SOZINHO})${NAO_E_VALOR}`, "gi"), "(senha escondida)"],

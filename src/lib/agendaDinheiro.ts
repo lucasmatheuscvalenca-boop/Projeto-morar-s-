@@ -3,8 +3,8 @@
 // O que varia (comissão, participação, reembolso) entra pelo valor cauteloso e marcado: nunca como dinheiro certo.
 // Função pura (sem servidor), testada em tests/fontes.test.ts.
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
-import { foraDoDiaADia, type DadosDoDono } from "./destinoDoDono";
-import { chaveDoDono } from "./dinheiroComDono";
+import { donoDeTodoMes, foraDoDiaADia, type DadosDoDono } from "./destinoDoDono";
+import { chaveDoDono, faltaComDono } from "./dinheiroComDono";
 import { computeAll, datasNoMes, fixoDeTodoMes, type Computed, type Dataset, type MonthView } from "./finance";
 import { quedasDoMes, type FonteRenda } from "./fontes";
 import { r2 } from "./money";
@@ -64,7 +64,9 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
     for (const i of modelo?.incomes ?? []) {
       if (i.auto || (!montado && !fixoDeTodoMes(i))) continue;
       const dia = i.dia ?? (i.tipo === "Fixo" ? d.settings.diaFixo : null);
-      poe(em(dia), i.descricao, montado ? i.falta : i.ganho, i.dono?.separa ? { comDono: true, para: i.dono.para, ...(dia ? {} : { semDia: true as const }), ...(i.dono.guardado != null ? { guarda: true as const } : {}) } : {});
+      const cai = montado ? i.falta : i.ganho, dele = montado ? faltaComDono(i) : donoDeTodoMes(d.separa, i) ? i.ganho : 0;
+      poe(em(dia), i.descricao, cai - dele);
+      if (i.dono) poe(em(dia), i.descricao, dele, { comDono: true, para: i.dono.para, ...(dia ? {} : { semDia: true as const }), ...(i.dono.guardado != null ? { guarda: true as const } : {}) });
     }
     // "a comissão é para a viagem" vale também para a que ainda vai cair. O que paga uma conta do mês continua contando
     const pagas = new Map<string, number>(), daConta = (k: string, v: number) => pagas.set(k, r2((pagas.get(k) ?? 0) + v));

@@ -3,7 +3,7 @@ import { deleteRecurringAction, responderAssinaturaAction, saveRecurringAction }
 import { painelDeAssinaturas, type AssinaturaDoPainel } from "@/lib/assinaturas";
 import { Chip, M } from "@/components/ui";
 import { monthKeyOf, monthName, monthShort, todayISO } from "@/lib/dates";
-import { DIAS_SEMANA, listaCartoes, vezesNoMes, type Recurring } from "@/lib/finance";
+import { comoEra, DIAS_SEMANA, listaCartoes, vezesNoMes, type Recurring } from "@/lib/finance";
 import { getComputed } from "@/lib/repo";
 import { bancoDoCartao } from "@/lib/cartaoBanco";
 import { TopBar } from "@/components/TopBar";
@@ -52,7 +52,8 @@ function Linha({ x, cats, mesHoje, banco }: { x: LinhaConta<Recurring>; cats: Ca
   const { r, k, estado, fim } = x;
   const parcela = r.parcelas != null;
   const feitas = parcela ? Math.min(Math.max(k, 0), r.parcelas!) : 0;
-  const vezes = r.semana != null ? vezesNoMes(r.semana, mesHoje, r.inicio) : null;
+  // (o mês já pago conta como ela era: a que passou de 300 por mês para 100 por semana)
+  const era = comoEra(r, mesHoje), vezes = era.semana != null ? vezesNoMes(era.semana, mesHoje, era.inicio) : null;
   const partes: string[] = [];
   if (estado === "acabou") partes.push(fim ? `acabou em ${curto(fim)}` : "acabou");
   else if (estado === "futura") {
@@ -82,7 +83,7 @@ function Linha({ x, cats, mesHoje, banco }: { x: LinhaConta<Recurring>; cats: Ca
         <span className="cf-v">
           <M v={estado === "ativa" ? x.noMes : r.valor} />
           {estado === "futura" && <Chip>Começa depois</Chip>}
-          {estado === "ativa" && vezes != null && vezes !== 1 && <small><M v={r.valor} /> cada</small>}
+          {estado === "ativa" && vezes != null && vezes !== 1 && <small><M v={era.valor} /> cada</small>}
         </span>
       </summary>
       <Form r={r} cats={cats} />

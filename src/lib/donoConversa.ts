@@ -2,12 +2,13 @@
 // com aquilo e quando pede de volta. A conta que já está no mês não é descontada duas vezes: aí é só explicar. O cálculo fica
 // em dinheiroComDono.ts. Testado em tests/dinheiro-com-dono.test.ts.
 import { valoresDaFrase } from "./anotacaoClara";
-import { nomeBeneficio } from "./beneficio";
+import { ganhoDeUmaVez, nomeBeneficio } from "./beneficio";
 import { categorizarCom } from "./categorias";
 import { feminino } from "./coordenador";
 import { monthKeyOf } from "./dates";
 import { chaveDoDono, ganhosDe, guardadosPorFora, nomeDoDono, partesDoDono, restaDoGanho, separados, type ComDono, type Separado } from "./dinheiroComDono";
-import { destinoDe, GUARDAR, type Destino } from "./destinoDoDono";
+import { destinoDaRegra, destinoDe, GUARDAR, metaDoDestino, type Destino } from "./destinoDoDono";
+import { naoTiraDoSalario } from "./ganhoComDestino";
 import { computeAll, type Bill, type Computed, type Income, type IncomeView, type MonthView } from "./finance";
 import { money, parseValor, pct, r2 } from "./money";
 import { datasetOf, ops } from "./repo";
@@ -27,9 +28,9 @@ const doDono = (n: string): string => (varios(n) ? doDono(partesDoDono(n)[0]) : 
 const maiuscula = (s: string) => s.replace(/^(\*?)(.)/, (_, x: string, y: string) => x + y.toUpperCase());
 /** "na reserva", "no cofrinho", "na meta Viagem" */
 function ondeGuarda(d: Doc, para: string, meta?: number): string {
-  const nome = meta != null ? d.metas.find((x) => x.id === meta)?.nome : undefined, dita = fold(para).match(/^(?:poupanca|cofrinho|caixinha|porquinho|investimentos?)\b/)?.[0];
+  const nome = meta != null ? d.metas.find((x) => x.id === meta)?.nome : undefined, dita = fold(para).match(/^(?:(?:[ao]s?|meus?|minhas?) )*(poupanca|cofrinho|caixinha|porquinho|investimentos?)\b/);
   if (nome) return `na meta *${nome}*`;
-  const n = dita ? para.slice(0, dita.length) : "reserva";
+  const n = dita ? para.slice(dita[0].length - dita[1].length, dita[0].length) : "reserva";
   return `n${femininoDe(n) ? "a" : "o"}${plural(n) ? "s" : ""} *${n}*`;
 }
 
@@ -40,24 +41,35 @@ export interface ParaOndeFoi {
   /** o que saiu do livre, para o aviso do extrato */
   saiu?: { valor: number; onde: string };
 }
+/** O ganho principal: o salário, ou o maior fixo do mês. O 13º e as férias, não. */
+const eOPrincipal = (d: Doc, i: Income): boolean => !i.auto && !ganhoDeUmaVez(i.descricao) && (/^(?:salario|ordenado)\b|^pagamento(?: do dia \d+)?$/.test(fold(i.descricao))
+  || (i.tipo === "Fixo" && !d.incomes.some((y) => y.month === i.month && !y.auto && y.tipo === "Fixo" && (y.ganhoManual ?? 0) > (i.ganhoManual ?? 0) + 0.004)));
 /**
  * O ganho já está em `d`: marca nele para onde foi e devolve a linha da resposta. `m`: o mês do ganho, como estava antes dele.
  * `jaTinha`: quanto dele já tinha caído. `saldo`: caiu na linha "Saldo do mês anterior", que junta outros ganhos.
+ * `para`: o destino que ela disse junto, só deste dinheiro. `quer`: disse que quer guardar.
  */
-export function paraOndeFoi(d: Doc, c: Computed, m: MonthView, x: { id: number; nome: string; valor: number; jaTinha?: number; saldo?: boolean }): ParaOndeFoi | null {
-  const i = d.incomes.find((y) => y.id === x.id), dito = destinoDoGanho(d.separa, x.nome), para = dito && nomeDoDono(dito);
+export function paraOndeFoi(d: Doc, c: Computed, m: MonthView, x: { id: number; nome: string; valor: number; jaTinha?: number; saldo?: boolean; para?: string; quer?: true }): ParaOndeFoi | null {
+  const i = d.incomes.find((y) => y.id === x.id), regra = destinoDoGanho(d.separa, x.nome);
   if (!i) return null;
-  const era = i.dono;
-  if (!para) { if (era?.separa && !era.liberou && !x.saldo) delete i.dono; return null; }
-  // o vale-refeição já tem o lugar dele
-  const destino: Destino = nomeBeneficio(x.nome) ? { tipo: "nada" } : destinoDe(para, m, d), so = (texto: string): ParaOndeFoi => ({ texto, undo: [] });
+  // muita gente recebe na própria poupança: por uma palavra dessas, o salário não sai inteiro do livre
+  const disse = x.para && !x.quer && naoTiraDoSalario(x.para) && eOPrincipal(d, i) ? undefined : x.para, dito = disse ?? regra, para = dito && nomeDoDono(dito);
+  let era = i.dono;
+  const jaTinha = r2(x.jaTinha ?? 0);
+  // o resto do ganho caiu sem destino: a parte que já estava separada continua, e só ela
+  if (!para) { if (era?.separa && !x.saldo) { if (jaTinha > 0.004) i.dono = { ...era, so: era.so ?? jaTinha }; else delete i.dono; } return null; }
+  // a parte deste ganho que já entrou no guardado continua lá, e o resto vai para o mesmo lugar
+  const mesmo = era?.separa && (era.guardado ?? 0) > 0.004 && chaveDoDono(era.para) === chaveDoDono(para) ? era : undefined;
+  // (o vale-refeição já tem o lugar dele)
+  const destino: Destino = nomeBeneficio(x.nome) ? { tipo: "nada" } : mesmo ? { tipo: "guardar", ...(mesmo.meta != null ? { meta: mesmo.meta } : {}) } : destinoDaRegra(x.nome, para, m, d), so = (texto: string): ParaOndeFoi => ({ texto, undo: [] });
   if (destino.tipo === "nada") return so(`Você me disse que esse vai para: *${para}*.`);
   // o que outros ganhos deste mês já mandaram para as mesmas contas
   const k = chaveDoDono(para), ja = r2(d.incomes.filter((y) => y.month === i.month && y.dono && chaveDoDono(y.dono.para) === k).reduce((a, y) => a + (y.dono!.contas ?? 0), 0));
   const contas = destino.tipo === "guardar" ? undefined : destino.contas, falta = contas && !contas.paga ? r2(Math.max(0, contas.falta - ja)) : 0, vai = r2(Math.min(x.valor, falta)), sobra = r2(x.valor - vai);
   if (destino.tipo === "contas") {
     const n = destino.contas.nome, o = comArtigo(n), verbo = plural(n) ? "estão" : "está", s = plural(n) ? "s" : "";
-    if (!x.saldo) i.dono = { para, contas: r2((era?.contas ?? 0) + vai) };
+    // (a parte dele que já estava separada para outra coisa continua)
+    if (!x.saldo) i.dono = era?.separa && jaTinha > 0.004 ? { ...era, so: era.so ?? jaTinha } : { para, contas: r2((era?.contas ?? 0) + vai) };
     if (destino.contas.paga) return so(`${maiuscula(o)} deste mês já ${verbo} pag${femininoDe(n) ? "a" : "o"}${s}, então este dinheiro fica no livre.`);
     if (vai < 0.005) return so(`O que você já recebeu cobre ${o} deste mês, então este dinheiro fica no livre.`);
     const porque = `${maiuscula(dela(n).slice(1))} já tinha${plural(n) ? "m" : ""} saído do livre, por isso o livre sobe.`;
@@ -65,20 +77,28 @@ export function paraOndeFoi(d: Doc, c: Computed, m: MonthView, x: { id: number; 
     return so(resta > 0.004 ? `Foi para ${o}. Faltam *${money(resta)}* ${dela(n)}. ${porque}` : `Foi para ${o}, e não falta mais nada ${dela(n)}.${sobra > 0.004 ? ` ${money(sobra)} ${sobra < 1.995 ? "fica" : "ficam"} no livre.` : ""} ${porque}`);
   }
   if (x.saldo && era && chaveDoDono(era.para) !== k) return so(`Você me disse que esse vai para: *${para}*.`);
-  const jaTinha = r2(x.jaTinha ?? 0);
+  // o mesmo ganho em partes, cada uma para um lugar ("400 é pra viagem", e depois "600 é pra reforma"): um separado só, com os dois
+  // nomes. O que já foi para a reserva ou para uma meta não se junta: fica como está, e a parte de agora fica no livre
+  const outro = era?.separa && !x.saldo && chaveDoDono(era.para) !== k && (disse != null || era.so != null) ? era : undefined, junta = outro && outro.guardado == null && destino.tipo !== "guardar" && (jaTinha > 0.004 || i.status !== "Recebido");
+  if (outro && !junta) {
+    if (jaTinha > 0.004) { i.dono = { ...outro, so: outro.so ?? jaTinha }; return so(`Uma parte deste ganho já foi para ${comArtigo(outro.para)}, e cada ganho só vai para um lugar. Estes *${money(x.valor)}* ficaram no livre.`); }
+    era = undefined;
+  }
+  // "caiu 400 de comissão, é pra viagem", de uma prevista de 1.000: só os 400 são da viagem. Com a regra dela, é o ganho inteiro
+  const soEste = !x.saldo && (era?.separa ? era.so != null : disse != null && i.status !== "Recebido" && (!regra || chaveDoDono(regra) !== k));
   i.dono = {
-    para: era?.separa && chaveDoDono(era.para) === k ? era.para : para, separa: true,
+    para: junta ? [...new Set([outro.para, para].flatMap(partesDoDono))].reduce((a, y) => nomeDoDono(`${a} e ${y}`)) : era?.separa && chaveDoDono(era.para) === k ? era.para : para, separa: true,
     ...(r2((era?.contas ?? 0) + vai) > 0.004 ? { contas: r2((era?.contas ?? 0) + vai) } : {}),
     // o que caiu antes de ela dizer para onde vai já estava no livre, e continua
-    ...(era?.separa ? (era.antes ? { antes: era.antes } : {}) : jaTinha > 0.004 && !x.saldo ? { antes: jaTinha } : {}),
-    ...(x.saldo ? { so: r2((era?.so ?? 0) + x.valor) } : {}),
+    ...(era?.separa ? (era.antes ? { antes: era.antes } : {}) : jaTinha - (era?.contas ?? 0) > 0.004 && !x.saldo ? { antes: r2(jaTinha - (era?.contas ?? 0)) } : {}),
+    ...(x.saldo || soEste ? { so: r2((era?.so ?? (x.saldo ? 0 : jaTinha)) + x.valor) } : {}),
     ...(destino.tipo === "guardar" ? { guardado: r2((era?.guardado ?? 0) + x.valor), ...(destino.meta != null ? { meta: destino.meta } : {}) } : {}),
     ...(era?.liberou ? { liberou: era.liberou } : {}),
   };
   if (destino.tipo === "guardar") {
     const undo = destino.meta != null ? ops.somarNaMeta(d, destino.meta, x.valor) : [], meta = d.metas.find((y) => y.id === destino.meta), onde = ondeGuarda(d, para, destino.meta);
     const nosTrinta = m.metaGuardar > 0 && !m.comeco ? ` Se é para valer nos seus ${pct(m.metaGuardar)} deste mês, mande *conta nos ${pct(m.metaGuardar)}*.` : "";
-    return { texto: `Guardei ${onde}, como você me disse${meta ? `: agora ${money(meta.atual)} de ${money(meta.alvo)}` : ""}. O livre não muda.${nosTrinta}`, undo, saiu: { valor: x.valor, onde } };
+    return { texto: `Guardei ${onde}, como você me disse${meta ? `: agora ${money(meta.atual)} de ${money(meta.alvo)}` : ""}. ${m.incomes.some((y) => y.id === x.id && y.falta > 0.004 && !y.dono?.separa) ? "Não entra no livre" : "O livre não muda"}.${nosTrinta}`, undo, saiu: { valor: x.valor, onde } };
   }
   if (sobra < 0.005) return so(`Foi para ${comArtigo(para)}: ${money(vai)} das contas deste mês, que já tinham saído do livre.`);
   const antes = separados(c).find((s) => chaveDoDono(s.para) === k)?.valor ?? 0;
@@ -88,7 +108,7 @@ export function paraOndeFoi(d: Doc, c: Computed, m: MonthView, x: { id: number; 
 
 /** O ganho que ainda vai cair, anotado depois de ela dizer para onde ele vai: já nasce fora do livre. */
 export function vaiSerSeparado(d: Doc, m: MonthView, ids: number[], nome: string): string {
-  const dito = nomeBeneficio(nome) ? null : destinoDoGanho(d.separa, nome), para = dito && nomeDoDono(dito), destino = para ? destinoDe(para, m, d) : null;
+  const dito = nomeBeneficio(nome) ? null : destinoDoGanho(d.separa, nome), para = dito && nomeDoDono(dito), destino = para ? destinoDaRegra(nome, para, m, d) : null;
   if (!para || !destino || !(destino.tipo === "guardar" || (destino.tipo === "separa" && !destino.contas))) return "";
   const novos = d.incomes.filter((i) => ids.includes(i.id) && !i.dono), guarda: Partial<ComDono> = destino.tipo === "guardar" ? { guardado: 0, ...(destino.meta != null ? { meta: destino.meta } : {}) } : {};
   for (const i of novos) i.dono = { para, separa: true, ...guarda };
@@ -193,8 +213,8 @@ export function devolverAoLivre(d: Doc, c: Computed, mes: string, x: Separado, v
 }
 /** "libera o da viagem": devolve ao livre deste mês o que estava separado, ou o que foi para a reserva por fora dos 30%. */
 export function liberar(d: Doc, c: Computed, mes: string, pedido: { de: string; valor: number | null }): { texto: string; undo: UndoOp[] } {
-  const xs = separados(c), fora = guardadosPorFora(c), k = chaveDoDono(pedido.de), reserva = GUARDAR.test(fold(pedido.de)), meta = bestMatch(pedido.de, d.metas, (y) => y.nome);
-  const x = xs.find((s) => chaveDoDono(s.para) === k) ?? (reserva ? fora.find((s) => s.meta == null) : meta ? fora.find((s) => s.meta === meta.id) : undefined) ?? bestMatch(pedido.de, xs, (s) => s.para);
+  const xs = separados(c), fora = guardadosPorFora(c), k = chaveDoDono(pedido.de), reserva = GUARDAR.test(fold(pedido.de)), meta = reserva ? metaDoDestino(pedido.de, d.metas) : bestMatch(pedido.de, d.metas, (y) => y.nome);
+  const x = xs.find((s) => chaveDoDono(s.para) === k) ?? (reserva ? fora.find((s) => s.meta == null) : undefined) ?? (meta ? fora.find((s) => s.meta === meta.id) : undefined) ?? bestMatch(pedido.de, xs, (s) => s.para);
   // a reserva de antes, ou a que conta nos 30%, já tem o jeito dela de sair
   if (!x && reserva) return { texto: `O ${doDono(pedido.de)} *${pedido.de}* fica no guardado. Para usar, mande *tirei* e o valor.`, undo: [] };
   if (!x) return { texto: `Não tenho nada separado para ${comArtigo(pedido.de)}.${xs.length ? `\n${separadoEmLinha(c)}` : ""}`, undo: [] };

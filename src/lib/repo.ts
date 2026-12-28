@@ -1,10 +1,10 @@
-import { contaNovaNoFixo, destinoDoGanho, voltarSeparacao } from "./separar";
-import { nomeDoDono } from "./dinheiroComDono";
+import { contaNovaNoFixo, voltarSeparacao } from "./separar";
+import { donoDeTodoMes } from "./destinoDoDono";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, isMonthKey, mesNoAlcance, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { conferirSaldo } from "./saldo";
-import { valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
+import { comoEra, valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
@@ -42,6 +42,7 @@ export function datasetOf(d: Doc): Dataset {
     faturasParciais: d.faturasParciais ?? {},
     faturasInformadas: d.faturasInformadas ?? {},
     regras: d.regrasCategoria ?? [],
+    ...(d.separa ? { separa: d.separa } : {}),
   };
 }
 
@@ -161,7 +162,7 @@ export const ops = {
         // só o que se repete: o ganho que veio de outro mês ("Cai em janeiro") não se copia
         for (const i of d.incomes.filter((x) => x.month === modelo && fixoDeTodoMes(x))) {
           // o que ficou separado foi o daquele mês; o deste nasce com o mesmo dono, se ela ainda diz que é para lá
-          const { dono, ...resto } = i, segue = dono?.separa && !dono.so && nomeDoDono(destinoDoGanho(d.separa, i.descricao) ?? "") === dono.para;
+          const { dono, ...resto } = i, segue = dono && donoDeTodoMes(d.separa, i);
           d.incomes.push({ ...resto, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null, ...(segue ? { dono: { para: dono.para, separa: true as const, ...(dono.guardado != null ? { guardado: 0 } : {}), ...(dono.meta != null ? { meta: dono.meta } : {}) } } : {}) });
         }
       }
@@ -241,6 +242,21 @@ export const ops = {
     return [{ op: "restoreRecurring", row: prev }];
   },
 
+  /** A conta passa a cair de outro jeito a partir de `mes` (toda semana, todo mês): até o mês anterior, fica como era. */
+  mudarJeito(d: Doc, id: number, mes: string, novo: Pick<Recurring, "valor" | "dia" | "semana">): void {
+    const r = d.recurring.find((x) => x.id === id), ate = addMonths(mes, -1);
+    if (!r) return;
+    const { valor, inicio, parcelas, tipo, dia, semana, anual, valoresAntes } = comoEra(r, ate);
+    // (o jeito que ia até este mês ou depois sai: ela mudou de novo antes de pagar)
+    r.jeitosAntes = [...(r.jeitosAntes ?? []).filter((x) => x.ate < ate), ...(monthKeyOf(inicio) <= ate ? [{ ate, valor, inicio, parcelas, tipo, dia, semana, anual, valoresAntes }] : [])];
+    if (!r.jeitosAntes.length) delete r.jeitosAntes;
+    // o valor marcado para um mês da frente era do jeito de antes
+    if (r.valoresMes) r.valoresMes = Object.fromEntries(Object.entries(r.valoresMes).filter(([k]) => k < mes));
+    delete r.valoresAntes;
+    delete r.anual;
+    Object.assign(r, { parcelas: null, tipo: "Fixa" }, novo);
+  },
+
   /** Muda o valor deste mês até a próxima mudança já marcada, que continua valendo. */
   mudarValorAte(d: Doc, id: number, valor: number, mesAtual: string): UndoOp[] {
     const r = d.recurring.find((x) => x.id === id);
@@ -250,6 +266,12 @@ export const ops = {
     const semEla = r.valoresAntes!.filter((v) => v !== marcada);
     r.valoresAntes = [...semEla, ...(monthKeyOf(r.inicio) <= passado && !semEla.some((v) => v.ate === passado) ? [{ ate: passado, valor: marcada.valor }] : []), { ate: marcada.ate, valor }];
     return [{ op: "restoreRecurring", row: prev }];
+  },
+
+  /** O primeiro mês, de `mes` em diante, que ela ainda não pagou desta conta. */
+  mesSemPagar(d: Doc, id: number, mes: string): string {
+    while (d.recurringPaid.some((p) => p.recurringId === id && p.month === mes && p.pago)) mes = addMonths(mes, 1);
+    return mes;
   },
 
   /**
@@ -262,8 +284,8 @@ export const ops = {
     if (i < 0) return [];
     const r = d.recurring[i];
     const pagos = d.recurringPaid.filter((p) => p.recurringId === id && p.pago && p.month <= mesAtual);
-    // ultimoMes: o último mês em que ela ainda vale (outra coisa passa a cobrir os meses seguintes)
-    const ate = ultimoMes ?? (pagos.some((p) => p.month === mesAtual) ? mesAtual : addMonths(mesAtual, -1));
+    // ultimoMes: o último mês em que ela ainda vale (outra coisa passa a cobrir os meses seguintes). O que ela adiantou também foi pago
+    const ate = ultimoMes ?? addMonths(ops.mesSemPagar(d, id, mesAtual), -1);
     const fim = (ultimoMes || pagos.length) && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
     const sai = d.recurringPaid.filter((p) => p.recurringId === id && (!fim || p.month > fim));
     const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true }))];

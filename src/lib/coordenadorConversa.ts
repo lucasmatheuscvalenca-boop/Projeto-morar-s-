@@ -11,7 +11,7 @@ import {
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
 import { comoFicaADivida, extraDaConversa, lerPagandoMais, lerPagouParcela, lerRespostaDaParcela, pagandoNoMes, pagarParcela, parcelaNasContas, parcelaSemResposta, perguntaDaParcela, perguntouAgora, porNasContas } from "./dividaNoMes";
 import { acabou, baixarParcela, contaDaParcela, contaDesmarcada, contaPaga, contasParecidas, mesmoNome, mesmoValor, parcelaPagaNo } from "./parcelaPaga";
-import { diaLongo, doDono, possoComprar } from "./possoComprar";
+import { diaLongo, doDono, naoPodeEsperar, possoComprar } from "./possoComprar";
 import { descontoTemPrazo, falaDoDesconto, lerPrazo, PERGUNTA_DO_PRAZO, prazoNaFrase } from "./prazoDoDesconto";
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
@@ -80,6 +80,16 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
   return { hoje, base, semGuardar: r2(na(peloMes + guardarHoje) - base), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
 }
 
+/**
+ * O que ficou sem pagar num mês que já passou. Se o dinheiro daquele mês cobria, ele ainda está na conta (ou ela pagou e não marcou).
+ * Sem o que entrou nele, ou com mais guardado do que entrou, o app não sabe: não tira nada.
+ */
+function faltouPagar(m: MonthView | undefined): number {
+  if (!m || m.comeco || m.recebido <= Math.max(0, m.guardado ?? 0)) return 0;
+  const aberto = [...m.recorrentes, ...m.avulsas].filter((x) => !x.pago).reduce((t, x) => t + x.valor, 0);
+  return r2(Math.min(aberto, Math.max(0, (m.guardado ?? 0) - m.restantePrevisto)));
+}
+
 export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: string, cdi: number | null = null): ContextoCoord {
   const atual = monthKeyOf(hoje);
   const { meses, irregular } = mesesDoPlano(d, ds, c, hoje);
@@ -106,6 +116,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     caixa: cur ? caixaDeHoje(c, cur, d, hoje) : null,
     guardado: guardadoDaPessoa(d, r2(c.overview.totalGuardado)),
     ...(guardadoDaPessoa(d, r2(c.overview.totalGuardado)) > c.overview.totalGuardado + 0.004 ? { guardadoDeOnde: c.overview.totalGuardado > 0.004 ? "com o que você me contou" : "você me contou" } : {}),
+    deAntes: faltouPagar(c.months.find((m) => m.key === addMonths(atual, -1))),
     custoMes: r2(Math.max(0, c.overview.mediaContas)),
     mesesReserva: d.settings.mesesReserva || 6,
     metas: d.metas.map((m) => ({ nome: m.nome, alvo: m.alvo, atual: m.atual, prazo: m.prazo })),
@@ -585,7 +596,9 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const separado = pote && (!pedido.jaTem || Math.abs(pedido.jaTem - pote.valor) < 0.005) ? pote : null;
       if (separado) pedido.jaTem = separado.valor;
       const esperou = pedido.mensal || consumo ? null : combinada(doc, pedido, hoje);
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: texto, ...(esperou ? { combinada: { antes: esperou.antes, guardou: r2(Math.max(0, cur?.guardado ?? 0)) } } : {}), vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) }, separado ? { ...ctx, guardado: r2(ctx.guardado + separado.valor) } : ctx);
+      // "minha geladeira quebrou", e só depois "posso comprar uma de 3.500?": o motivo está na mensagem de antes, sobre a mesma coisa
+      const motivo = doc.conversa.filter((m) => m.de === "voce" && Date.now() - Date.parse(m.at) < 30 * 60_000).slice(-3).find((m) => pedido.descricao && fold(m.texto).includes(fold(pedido.descricao)) && naoPodeEsperar(m.texto, pedido.descricao));
+      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: motivo ? `${motivo.texto} ${texto}` : texto, ...(esperou ? { combinada: { antes: esperou.antes, guardou: r2(Math.max(0, cur?.guardado ?? 0)) } } : {}), vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) }, separado ? { ...ctx, guardado: r2(ctx.guardado + separado.valor) } : ctx);
       if (separado) r.cartao.porque = r.cartao.porque.map((x) => x.replace("que você já tem:", `que você separou (${separado.para}):`));
       // "comprei", "não comprei", "parcelo ou à vista?" depois da resposta são desta compra (mesmo quando faltou dado para a conta)
       const guardar = !consumo || pedido.mensal ? () => mutate((d) => {

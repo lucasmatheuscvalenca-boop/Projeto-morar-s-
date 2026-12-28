@@ -8,8 +8,9 @@ import {
   monthShort, nationalHolidays, networkDays, parseISO,
 } from "./dates";
 import { categoriaDe, categorizar, type RegraCat } from "./categorias";
-import { comDonoPorMes, somaCoberto, type Coberto, type ComDono, type DoDono } from "./dinheiroComDono";
+import { comDonoPorMes, faltaComDono, somaCoberto, type Coberto, type ComDono, type DoDono } from "./dinheiroComDono";
 import { r2 } from "./money";
+import type { Separa } from "./separar";
 import { fold } from "./text";
 
 /** O nome que o app dá ao dinheiro de gasto que voltou ("Estorno (Uber)", "Reembolso", "Cashback"). */
@@ -82,11 +83,23 @@ export interface Recurring {
   valoresMes?: Record<string, number>;
   /** Conta de todo ano (IPVA, seguro, anuidade): cai só no mês do começo, um ano depois do outro. */
   anual?: boolean;
+  /** Como ela era até o mês `ate` (inclusive), quando deixou de ser de toda semana, de todo mês ou de todo ano. */
+  jeitosAntes?: ({ ate: string } & JeitoDaConta)[];
+}
+/** O que diz em que meses a conta cai, e quanto leva em cada um. */
+type JeitoDaConta = Pick<Recurring, "valor" | "inicio" | "parcelas" | "tipo" | "dia" | "semana" | "anual" | "valoresAntes">;
+
+/** A conta como ela era naquele mês: a faxina de 300 por mês, já paga, não vira 300 por semana quando ela muda o jeito de pagar. */
+export function comoEra<T extends Partial<Recurring>>(r: T, key: string): T {
+  const era = r.jeitosAntes?.filter((x) => key <= x.ate).reduce<({ ate: string } & JeitoDaConta) | null>((a, x) => (a && a.ate <= x.ate ? a : x), null);
+  if (!era) return r;
+  const { ate: _ate, ...jeito } = era;
+  return { ...r, semana: undefined, anual: undefined, valoresAntes: undefined, ...jeito };
 }
 
 /** O valor de uma conta fixa num mês (o de antes, nos meses que já passaram quando ela mudou; o só daquele mês, se tem). */
-export function valorNoMes(r: Pick<Recurring, "valor" | "valoresAntes" | "valoresMes">, key: string): number {
-  const doMes = r.valoresMes?.[key];
+export function valorNoMes(agora: Pick<Recurring, "valor" | "valoresAntes" | "valoresMes" | "jeitosAntes">, key: string): number {
+  const r = comoEra(agora, key), doMes = r.valoresMes?.[key];
   if (doMes != null && Number.isFinite(doMes)) return doMes;
   let melhor: { ate: string; valor: number } | null = null;
   for (const v of r.valoresAntes ?? []) if (key <= v.ate && (!melhor || v.ate < melhor.ate)) melhor = v;
@@ -94,7 +107,8 @@ export function valorNoMes(r: Pick<Recurring, "valor" | "valoresAntes" | "valore
 }
 
 /** A conta fixa vale neste mês? (depois do começo, dentro das parcelas e antes do fim) */
-export function contaNoMes(r: Pick<Recurring, "inicio" | "parcelas" | "fim"> & { anual?: boolean }, key: string): boolean {
+export function contaNoMes(agora: Pick<Recurring, "inicio" | "parcelas" | "fim" | "anual" | "jeitosAntes">, key: string): boolean {
+  const r = comoEra(agora, key);
   if (!r.inicio) return false;
   const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
   return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim) && (!r.anual || (k - 1) % 12 === 0);
@@ -259,6 +273,8 @@ export interface Dataset {
   faturasInformadas?: Record<string, FaturaInformada>;
   /** As regras de categoria da pessoa ("padaria" → Mercado). */
   regras?: RegraCat[];
+  /** Para onde ela disse que vai cada ganho: o Plano usa nos meses que ainda não chegaram. */
+  separa?: Separa;
 }
 
 export interface IncomeView extends Income {
@@ -605,7 +621,8 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
   const regras = ds.regras;
   const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
   const out: RecurringItemView[] = [];
-  for (const r of [...ds.recurring].sort(byOrder)) {
+  for (const agora of [...ds.recurring].sort(byOrder)) {
+    const r = comoEra(agora, key);
     if (!r.conta || !r.inicio) continue;
     const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
     if (k < 1) continue;
@@ -865,7 +882,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
       .map((i) => {
         let ganho: number;
         // quem vive de salário fixo: o salário não marcado como recebido não entra de novo no mês seguinte (só o que não é fixo passa)
-        if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => (p.auto || p.tipo !== "Fixo") && !p.dono?.separa).reduce((t, p) => t + p.falta, 0)) : r2(prevCal.aReceber - prevCal.incomes.reduce((t, p) => t + (p.dono?.separa ? p.falta : 0), 0));
+        if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => p.auto || p.tipo !== "Fixo").reduce((t, p) => t + p.falta - faltaComDono(p), 0)) : r2(prevCal.aReceber - prevCal.incomes.reduce((t, p) => t + faltaComDono(p), 0));
         else if (i.ganhoManual != null) ganho = i.ganhoManual;
         else if (i.tipo === "Comissão" && i.valorSistema != null) ganho = r2(i.valorSistema * s.taxaComissao);
         else ganho = 0;

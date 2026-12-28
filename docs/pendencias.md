@@ -21,7 +21,7 @@ Atualizado em: 27/12/2026
 - [ ] Testar o Pix que renova sozinho (já ligado): assinar o mensal com o próprio CPF, ver se o banco oferece o Pix Automático, e cancelar.
 - [ ] Ligar a cópia fora da Vercel: criar uma senha comprida (12 letras ou mais), guardar num lugar seguro e cadastrar na Vercel como variável COPIA_SENHA (Settings → Environment Variables, Production). Só funciona com o repositório privado.
 - [x] Plano da Vercel: a conta já é do plano pago (Pro), conferido em 26/12. Pode cobrar de clientes.
-- [ ] **Vercel cobrando US$ 60 por mês em vez de US$ 20 (26/12):** desde 5/12 a parte fixa triplicou, com uma pessoa só na conta. Pode ser lugar extra pago. Conferir em vercel.com → Settings → Billing.
+- [ ] **Vercel cobrando US$ 60 por mês em vez de US$ 20 (visto em 27/12):** a linha "Pro" cobra US$ 1,935 por dia de 6/12 a 6/1, o preço de três lugares, com uma pessoa só na conta. Antes de 6/1: vercel.com → Settings → Billing, e deixar um lugar.
 - [ ] Vercel: os agendamentos de hoje mudam sozinhos para o tipo novo ("Schedules") depois de 30/6/2027. Conferir antes dessa data.
 - [ ] Trocar a chave de testes do Asaas (a que foi colada no chat).
 - [ ] Fazer um pagamento de verdade e uma devolução no Asaas, para conferir o caminho inteiro (antes de os primeiros 30 dias grátis acabarem).
@@ -57,11 +57,16 @@ Atualizado em: 27/12/2026
 - [ ] Conferir no WhatsApp de verdade o "digitando…" e a primeira conversa em que o banqueiro puxa assunto (no ambiente de teste nada sai para a Meta).
 
 - [ ] **Próximo pedaço da conversa (27/12), o que os revisores deixaram anotado.** A pessoa vê o resultado na hora e pode corrigir:
-  - Primeiro da fila: "caiu 700 de comissão, é pra viagem", tudo na mesma mensagem, não separa (correção pronta e testada); apagar uma conta já paga no mês e cadastrar de novo com "voltei com a internet, 95 todo dia 20" diz que cadastrou, mas o mês seguinte fica sem ela.
+  - Feito em 28/12: "caiu 700 de comissão, é pra viagem" na mesma mensagem; conta apagada que volta; compra que não pode esperar; boleto, nota e recibo não viram gasto; código de SMS não sai do app.
   - Quando o app não tem certeza se foi gasto ou comentário, perguntar em vez de ficar só na conversa (a primeira versão anotava comentário como gasto e saiu).
-  - "gastei 50 no mercado, mas o João me devolveu 20" anota os 20 como gasto; "guardei 100" repetido com um comentário soma 200; "gera um boleto de 80 pra cliente" vira gasto.
+  - "gastei 50 no mercado, mas o João me devolveu 20" anota os 20 como gasto; "guardei 100" repetido com um comentário soma 200.
   - Dívida contada no dia 30 sem dizer o dia cria a parcela de dezembro; comissão "pro aluguel" que cai depois do aluguel pago vai para o livre; "só veio 1350, descontaram imposto" deixa 150 a receber.
-  - Código que chega por SMS ("chegou aqui o código 483920") ainda não é escondido antes de sair do app.
+  - Código de SMS sem a palavra "código" ("chegou aqui 739204 do banco") ainda sai do app.
+  - Compra: "janeiro fica com só R$ X" deveria dizer que é para o mês todo e quanto a pessoa costuma gastar; TV de 3.500 com 5.000 guardados ouve "não dá para juntar esse valor", e o certo é dizer que a reserva cairia para 1.500; geladeira de 2.400 com 3.000 guardados manda 12x sem dizer que o guardado cobre; "10x de 180" num sofá de 1.500 não mostra que dá 1.800.
+  - Boleto e nota: a recusa deveria usar o valor que a pessoa disse; "faz a nota de 1200 e me lembra dia 10 de cobrar" marca o lembrete e não diz que a nota ele não faz; "gera pra mim um boleto", "manda boleto de 80 pra cliente" e "boleto de 80 pra cliente pagar dia 20" ainda viram gasto; "nota fiscal, custa 200" não anota o custo.
+  - Poupança: quem diz "conta poupança" ouve "guardei na reserva" (valor certo, palavra errada); "tirei 200 da conta poupança" com o Claude fora do ar vira gasto; "conta do investimento" como regra ainda vai para as contas.
+  - Destino do ganho: dois destinos na mesma mensagem ("é pra viagem e paguei 30 de uber") se perdem sem aviso; "é pro material escolar das crianças" pode não separar; "libera o da viagem" com "viagem e reforma" libera os dois.
+  - Contas a pagar: "boleto de 80 pra pagar", sem dia, vira gasto de hoje; "paguei o boleto de 90" com dois abertos paga o de 80; mudar de mensal para semanal pela tela Contas fixas refaz os meses passados (pela conversa, não).
   - Salário: botão "É o de dezembro" na pergunta "Esse é o salário de janeiro, que caiu antes?"; "recebi 2148,37" num salário de 2.150 pergunta todo mês; "não é salário, vendi minha moto" abre a conversa do valor de costume; no extrato, o segundo salário do mês fica de fora sem aviso.
   - Contas do ano: "paguei ipva 400" (uma parcela) marca a conta inteira; com o IPVA da moto e o do carro, ou o IPTU da casa e o do apartamento, no mês em que vencem o app pode marcar o outro; com a conta a mais de um mês, "já paguei 1200" vira outro gasto; "já paguei o IPTU e o seguro" pede uma de cada vez.
   - Datas que não existem, o que sobrou: "condomínio bloco 30/2 400" (endereço) pergunta o dia; dois gastos iguais na mesma mensagem, um com dia errado, recebem o mesmo dia; "dia 28 às 9h" respondido para dois lembretes perde a hora; "TV 1200 em 3x dia 31/02" vira dia 31; "IPVA 900 vence 30/02" vira 28/02; o extrato não diz quais linhas ficaram de fora; a frase "Então não anotei" pode ficar mais leve.

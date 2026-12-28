@@ -351,7 +351,9 @@ function lerCompra(origem: string, dobrado: string): PedidoCoord | null {
   // no áudio o preço e as vezes vêm falados: "um tênis de trezentos reais", "em doze vezes"
   let orig = origem.length > 160 ? origem : numerosDaPergunta(semInternetes(origem));
   // "uma bicicleta de 500 em vez da academia": o que fica de fora não é o nome da compra
-  orig = orig.replace(/\s+(?:em vez|no lugar|ao inv[eé]s) d[aeo]s?\s+[^?.!]*/i, "").replace(COM_A_RESERVA, "");
+  orig = orig.replace(/\s+(?:em vez|no lugar|ao inv[eé]s) d[aeo]s?\s+[^?.!]*/i, "").replace(COM_A_RESERVA, "")
+    // "não dá para esperar" é a pressa, que `naoPodeEsperar` lê na frase inteira
+    .replace(/(^|[\s,.;:!?])\s*(?:e |mas |pois |porque )?n[aã]o (?:d[aá]|posso|consigo|tem como)(?: (?:mais|pra|para))* esperar(?: mais)?[\s,.;:!]*/i, (_, antes: string) => (/[?,]/.test(antes) ? `${antes} ` : antes ? ", " : "")).replace(/[\s,]+$/, "");
   let f = orig === origem ? dobrado : fold(orig);
   // "posso pegar 200 da reserva?": é dinheiro guardado, e não uma compra
   if (/\b(?:pegar|usar|tirar|sacar|mexer)\b[^?]*\b(?:(?:da|na|minha) (?:reserva|poupanca|caixinha)|(?:do|no|meu) (?:meu )?(?:guardado|cofrinho|porquinho|cofre))\b/.test(f) && !/\bcompr/.test(f)) return null;

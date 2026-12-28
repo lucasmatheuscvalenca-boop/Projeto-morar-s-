@@ -1,16 +1,16 @@
 // Tela "Contas fixas": o que sai todo mês, as parcelas que acabam e como ficam os próximos 12 meses.
 // Só organiza o que já está cadastrado (não muda nenhuma conta do mês).
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
-import { contaNoMes, valorNoMes, vezesNoMes, type Recurring, type RecurringPaid } from "./finance";
+import { comoEra, contaNoMes, valorNoMes, vezesNoMes, type Recurring, type RecurringPaid } from "./finance";
 import { r2 } from "./money";
 
-type R = Pick<Recurring, "id" | "conta" | "valor" | "inicio" | "parcelas" | "dia" | "semana" | "fim" | "valoresAntes" | "valoresMes" | "anual">;
+type R = Pick<Recurring, "id" | "conta" | "valor" | "inicio" | "parcelas" | "dia" | "semana" | "fim" | "valoresAntes" | "valoresMes" | "anual" | "jeitosAntes">;
 
 /** Quanto a conta leva num mês (0 se não vale naquele mês). A de toda semana soma as vezes em que cai. */
 export function valorDaContaNoMes(r: R, key: string): number {
   if (!r.conta || !contaNoMes(r, key)) return 0;
-  const v = valorNoMes(r, key);
-  return r.semana != null ? r2(v * vezesNoMes(r.semana, key, r.inicio)) : v;
+  const v = valorNoMes(r, key), { semana, inicio } = comoEra(r, key);
+  return semana != null ? r2(v * vezesNoMes(semana, key, inicio)) : v;
 }
 
 /** O último mês em que a conta vale (parcelas e/ou o mês em que foi tirada); null = não tem fim. */

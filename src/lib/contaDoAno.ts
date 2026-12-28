@@ -113,6 +113,8 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
   if (ja) {
     conta = ja;
     undo.push({ op: "restoreRecurring", row: { ...ja, ...(ja.valoresMes ? { valoresMes: { ...ja.valoresMes } } : {}) } });
+    // apagada antes, e agora cadastrada de novo: volta a valer
+    delete ja.fim;
     // mesmo mês do ano: o valor novo vale daqui em diante, e os anos que passaram (e o já pago) ficam como eram
     if (!outroMes) {
       ops.mudarValorFixa(d, ja.id, it.valor, paga || quitou ? addMonths(vez, 1) : hoje);

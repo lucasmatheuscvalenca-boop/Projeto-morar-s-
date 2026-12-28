@@ -7,7 +7,7 @@
 // Até o próximo dinheiro cair, o "por dia" é o que está na conta (menos as contas que vencem antes) dividido pelos
 // dias até lá, quando isso é menos que o livre do mês por dia: o livre conta com o ganho que ainda não caiu.
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
-import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
+import { faltaComDono, pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
 import { computeAll, datasNoMes, entraSemDono, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
@@ -88,8 +88,10 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   const semData = new Set<number>();
   for (const i of m.incomes)
     if (i.falta > 0.005) {
-      poe(i.dia != null ? dia(i.dia) : ultimo, i.dia != null ? i.descricao : `${i.descricao} (sem data)`, i.falta, Boolean(i.dono?.separa));
-      if (i.dia == null && !i.dono?.separa) semData.add(ultimo);
+      const dele = faltaComDono(i), livre = r2(i.falta - dele), quando = i.dia != null ? dia(i.dia) : ultimo, nome = i.dia != null ? i.descricao : `${i.descricao} (sem data)`;
+      poe(quando, nome, livre);
+      poe(quando, nome, dele, true);
+      if (i.dia == null && livre > 0.004) semData.add(ultimo);
     }
   // contas que ainda não foram pagas: as fixas, as de toda semana, as avulsas e as faturas
   for (const rv of m.recorrentes) {

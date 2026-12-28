@@ -26,6 +26,7 @@ const PEDIDOS: string[][] = [
   ["liga pro banco pra mim", "negocia minha dívida com o banco", "manda mensagem pro João"],
   ["declara meu imposto de renda"],
   ["chama um uber pra mim", "pede uma pizza pra mim", "compra um tênis pra mim"],
+  ["gera um boleto de 80 pra cliente", "emite uma nota de 200", "você gera boleto?", "preciso emitir uma nota fiscal de 200"],
 ];
 /** Parecidos, que são anotação, pergunta ou outra função: não podem cair aqui. */
 const OUTRA_COISA = ["fiz um pix de 50 pro João", "paguei meu boleto", "paga 50 da luz", "pagar a luz dia 20", "pagar 500 para o João dia 10", "me lembra de fazer um pix pro João", "posso investir 500?", "guardei 500", "cancela minha assinatura", "manda o resumo às 7h", "pix de 50 pro João", "cobra o João", "manda a cobrança pro João", "como pago meu boleto?", "emprestei 50 pro João", "a Ana me empresta 200 todo mês", "comprei um tênis pra mim", "comprar um tênis de 300", "pedir pizza sexta 60", "pago o aluguel dia 5", "minha mãe paga a luz por mim", "tira 50 da poupança", "abri uma conta no banco", "fecha o mês"];
@@ -85,11 +86,13 @@ test("a resposta diz que não faz, não promete nada e oferece uma coisa só", (
 test("o que ele oferece existe: cada exemplo, mandado de volta, é feito pelo app", async () => {
   const espera: Record<string, RegExp> = {
     "me lembra do pix do João amanhã às 10h": /te lembro/i, "luz 190 dia 20": /luz/i, "quero juntar 3.000 até julho": /por mês/i, "fatura de 650, fecha dia 5 e vence dia 12": /fatura/i,
-    "quanto posso gastar?": /por dia|livre/i, "cobrar o João 50": /João/, "resumo de novembro": /novembro/i, "posso gastar 60?": /cabe|pode|dá/i,
+    "quanto posso gastar?": /por dia|livre/i, "cobrar o João 50": /João/, "cobrar o João 50 do serviço": /João/, "resumo de novembro": /novembro/i, "posso gastar 60?": /cabe|pode|dá/i,
   };
   for (const { exemplo } of NAO_FAZ) if (exemplo) await comPessoa(async (diz) => {
-    const r = limpo((await diz(exemplo)).reply);
+    const saiu = await diz(exemplo), r = limpo(saiu.reply);
     assert.match(r, espera[exemplo] ?? /^$/, `${exemplo}: ${r}`);
+    // quem pediu um boleto cobra um serviço: a mensagem para encaminhar não pode falar em empréstimo
+    if (/do serviço/.test(exemplo)) assert.match(saiu.cobranca?.texto ?? "", /Passando para lembrar dos R\$ 50,00 do serviço\./);
     assert.doesNotMatch(r, /Não peguei|não entendi|Essa eu não/i, `${exemplo}: ${r}`);
   });
 });

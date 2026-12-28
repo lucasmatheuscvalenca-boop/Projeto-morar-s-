@@ -1,5 +1,6 @@
 // Aba "Plano": o que vem pela frente. Função pura, testada em tests/plano.test.ts.
 import { addMonths, monthDiff, monthKeyOf, monthShort } from "./dates";
+import { donoDeTodoMes } from "./destinoDoDono";
 import { cobertoNoMes } from "./dinheiroComDono";
 import { comOsMeses, computeResumo, faturasDoMes, fixoDeTodoMes, recurringForMonth, type Computed, type Dataset, type IncomeView } from "./finance";
 import { r2 } from "./money";
@@ -75,10 +76,10 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
   const media = resumo.mediaGanhos == null ? null : resumo.mediaGanhos - fechados.reduce((a, m) => a + (m.donoEntrou ?? 0), 0) / fechados.length;
 
   // o ganho que já tem dono ("a comissão é para a viagem") não é dinheiro para as contas nem para sobrar
-  const doMes = (i: IncomeView) => !i.dono?.separa;
+  const doMes = (i: IncomeView) => !i.dono?.separa, repete = (i: IncomeView) => fixoDeTodoMes(i) && !donoDeTodoMes(ds.separa, i);
   // Renda fixa: os ganhos "Fixo" do mês atual (ou do último mês que tenha)
   const comFixo = [...c.months].reverse().find((m) => m.key <= atual && m.incomes.some(fixoDeTodoMes));
-  const fixo = r2(comFixo ? comFixo.incomes.filter((i) => fixoDeTodoMes(i) && doMes(i)).reduce((a, i) => a + i.ganho, 0) : 0);
+  const fixo = r2(comFixo ? comFixo.incomes.filter(repete).reduce((a, i) => a + i.ganho, 0) : 0);
 
   // a compra que saiu do separado está na fatura, mas já saiu do livre quando ela separou
   const comDono = ds.bills.some((b) => b.doDono && (b.noCartao || b.month > atual)) ? comOsMeses(ds, c, Array.from({ length: n }, (_, k) => addMonths(atual, k + 1))) : null;
@@ -96,7 +97,7 @@ export function computePlano(ds: Dataset, c: Computed, metas: Meta[] = [], n = 6
     const lancado = view ? r2(view.incomes.filter((i) => !i.auto && doMes(i)).reduce((a, i) => a + i.ganho, 0)) : 0;
     // mês que ainda não existe: herda os ganhos fixos do último mês montado (como o app faz quando ele chega), VR incluído
     const modelo = view ? null : [...c.months].reverse().find((m) => m.key < key);
-    const fixoDoMes = modelo ? r2(modelo.incomes.filter((i) => fixoDeTodoMes(i) && doMes(i)).reduce((a, i) => a + i.ganho, 0)) : fixo;
+    const fixoDoMes = modelo ? r2(modelo.incomes.filter(repete).reduce((a, i) => a + i.ganho, 0)) : fixo;
     // mês já montado: vale o que está nele (antes o Plano mostrava o fixo de hoje e o Mês, o valor menor de janeiro)
     const entraFixo = view ? (comFixo?.key === atual && !view.incomes.some((i) => !i.auto) ? fixo : lancado) : fixoDoMes;
     const entraMedia = media == null ? null : r2(Math.max(entraFixo, media));

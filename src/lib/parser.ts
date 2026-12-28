@@ -16,6 +16,7 @@ import { BENEFICIO_NA_LINHA, nomeBeneficio } from "./beneficio";
 import { lerBoleto } from "./boleto";
 import { querEmprestimo } from "./outraHistoria";
 import { conferirParcelas, nomeDaEntrada, parcelaNaDuvida, totalEParcela } from "./parcelaETotal";
+import { lerGanhoComDestino } from "./ganhoComDestino";
 import { completarRepeticao, lerRepeticao, primeiroDia, type FaltaRepeticao, type Repeticao } from "./repeticao";
 
 export type Consulta = "resumo" | "contas" | "receber" | "gastos" | "categorias" | "hoje" | "guardado" | "semana" | "fatura" | "limite";
@@ -28,7 +29,7 @@ export type DesteAno = "paga" | "parte" | "aberta" | "duvida" | "fora";
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** já era a categoria do gasto que está sendo refeito: fica, mesmo que o nome diga outra */ mesmoGrupo?: true; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string; /** ela disse que foi hoje */ diaDito?: true; /** a compra prevista de que o app perguntou, pelo número dela */ daCompra?: number }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** "paguei o tênis no pix": não foi no cartão */ forma?: "pix" | "debito" | "dinheiro"; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** o mês que está na frase, e não no nome: quem leu devolveu só "Aluguel" (contasConversa.ts) */ mesDito?: string; /** "já paguei só 40": uma parte, e o resto continua em aberto */ parte?: true; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }>; /** ela disse que foi hoje */ diaDito?: true; /** a compra prevista de que o app perguntou, pelo número dela, e nunca pelo nome */ daCompra?: number }
-  | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true; /** "recebi 50 de volta do Bruno": dinheiro que voltou, e não uma parte do que ele ainda vai pagar */ novo?: true; /** "recebi mais 200", "outra faxina", "de novo": não é o mesmo dito duas vezes */ mais?: true; /** a resposta de "De onde veio?": é este ganho, e nenhum outro (caiuQual.ts) */ alvo?: import("./caiuQual").Alvo }
+  | { kind: "recebimento"; de: string; valor: number | null; /** o dia em que caiu, quando não foi hoje ("recebi 500 ontem"): vai para o mês dele */ data?: string; /** o mês já foi escolhido */ mesCerto?: true; /** "recebi 50 de volta do Bruno": dinheiro que voltou, e não uma parte do que ele ainda vai pagar */ novo?: true; /** "recebi mais 200", "outra faxina", "de novo": não é o mesmo dito duas vezes */ mais?: true; /** a resposta de "De onde veio?": é este ganho, e nenhum outro (caiuQual.ts) */ alvo?: import("./caiuQual").Alvo; /** "é pra viagem", na mesma mensagem: só este dinheiro, sem virar regra (ganhoComDestino.ts) */ para?: string; /** disse que quer guardar ou separar: não é só onde caiu */ quer?: true; /** "é da reforma": pode ser de onde veio */ origem?: true; /** o mesmo ganho com o destino que ela disse, que só vale se já existir para ela (meta, separado, regra) */ talvez?: Extract<Intent, { kind: "recebimento" }> }
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true; /** tirou, e o gasto veio na mesma mensagem */ comGasto?: true }
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
@@ -2524,7 +2525,7 @@ function diaDaFrente(raw: string, today: string): string | null {
 
 /** "me manda o resumo e anota aí 12 reais de café": um pedido e uma anotação (virava um gasto com a frase inteira no nome). */
 const PEDIDO_E_ANOTA = /^\s*((?:me )?(?:manda|mostra|da|diz|fala|ve|quero ver)\b[^\d,;\n]*?)\s*(?:[,;]| e )\s*(?:(?:e|tambem|me|ja|depois) )*((?:anot|registr|lanc)(?:a|e|ar)\b[^\n]*\d[^\n]*)$/;
-function lerMensagem(text: string, today: string): Intent[] {
+function lerMensagem(text: string, today: string, semDestino = false): Intent[] {
   const dois = text.length < 400 && fold(text).length === text.length ? fold(text).match(PEDIDO_E_ANOTA) : null;
   if (dois) {
     const pedido = lerMensagem(text.slice(text.length - dois[0].length).trimStart().slice(0, dois[1].length), today), anota = lerMensagem(text.slice(text.length - dois[2].length), today);
@@ -2534,6 +2535,15 @@ function lerMensagem(text: string, today: string): Intent[] {
   if (boleto) return [boleto];
   const anual = contaAnual(text, today);
   if (anual) return anual;
+  // "recebi 700 de comissão ontem, é pra viagem": o ganho é lido sem o destino, com o dia dele
+  const comDestino = semDestino ? null : lerGanhoComDestino(text);
+  if (comDestino) {
+    const { de, para, valor, ganho, certo, origem, quer } = comDestino, um = (l: Intent[]) => (l.length === 1 && l[0].kind === "recebimento" && l[0].valor === valor ? l[0] : null);
+    const com = { ...(um(lerMensagem(ganho, today, true)) ?? { kind: "recebimento" as const, de, valor }), para, ...(origem ? { origem } : {}), ...(quer ? { quer } : {}) };
+    if (certo) return [com];
+    const lido = lerMensagem(text, today, true), g = um(lido);
+    return g ? [{ ...g, talvez: com }] : lido;
+  }
   // "meu salário agora é 1.500": o "agora" não muda nada
   const raw = totalEParcela(juntarCentavos(numerosPorExtenso(jeitoDeEscrever((text ?? "").trim().replace(/(\b(?:sal[aá]rio|renda|aposentadoria|pens[aã]o))\s+(?:agora|novo|atual)\s+(é|eh|e)(?=\s+(?:de\s+)?(?:R\$\s*)?\d)/i, "$1 $2"))))).texto;
   if (!raw) return [{ kind: "ajuda" }];

@@ -15,7 +15,7 @@ export interface ComDono {
   contas?: number;
   /** o que já tinha caído deste ganho antes de ela dizer para onde vai: continua no livre */
   antes?: number;
-  /** o "Saldo do mês anterior" junta vários ganhos: só este valor é deste dono */
+  /** o "Saldo do mês anterior" junta vários ganhos, e a comissão prevista pode cair em partes: só este valor é deste dono */
   so?: number;
   /**
    * O dono é a reserva ou uma meta dela: com `separa`, soma no guardado por fora dos 30%, e isto é o que o app já guardou
@@ -40,6 +40,8 @@ export const partesDoDono = (para: string): string[] => para.split(/\s*,\s*(?:e\
 export const nomeDoDono = (para: string): string => { const p = partesDoDono(para); return p.length > 1 ? `${p.slice(0, -1).join(", ")} e ${p[p.length - 1]}` : para; };
 /** Do valor do ganho (o previsto ou o que caiu), a parte que fica separada. */
 const parteDe = (dono: ComDono | undefined, valor: number): number => (dono?.separa ? r2(Math.max(0, Math.min(valor, dono.so ?? Infinity) - (dono.antes ?? 0) - (dono.contas ?? 0))) : 0);
+/** Do que ainda falta cair deste ganho, a parte que já tem dono: dos 1.000 previstos, só os 400 eram da viagem. */
+export const faltaComDono = (i: Pick<IncomeView, "dono" | "ganho" | "recebido">): number => r2(Math.max(0, parteDe(i.dono, i.ganho) - parteDe(i.dono, i.recebido)));
 /** Onde o dinheiro está: num separado pelo nome, numa meta, ou na reserva (que é uma só). */
 const poteDe = (x: { para: string; guardado?: number; meta?: number }): string => (x.meta != null ? `meta ${x.meta}` : x.guardado != null ? "guardado" : chaveDoDono(x.para));
 const noGuardado = (pote: string): boolean => pote === "guardado" || pote.startsWith("meta ");

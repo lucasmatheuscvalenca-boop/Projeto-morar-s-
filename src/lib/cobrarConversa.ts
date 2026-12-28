@@ -50,7 +50,7 @@ export async function responderCobranca(texto: string, hoje: string): Promise<Re
   // "faz um texto pra eu cobrar o João que me deve 200", "cobra 50 do Bruno": o valor veio junto; a mensagem sai pronta,
   // sem anotar nada. Se ele já está em quem deve, vale o que está anotado, a não ser que ela peça outro valor
   const valor = valorDaCobranca(texto);
-  if (e) return montar(e.pessoa, valor > 0 && !/\bme deve/.test(fold(texto)) ? valor : emAberto(e), "emprestimo", pix, semChave);
+  if (e) return montar(e.pessoa, valor > 0 && !/\bme deve/.test(fold(texto)) ? valor : emAberto(e), "emprestimo", pix, semChave, motivoDaCobranca(texto));
   const nomeDito = () => {
     const i = fold(texto).length === texto.length ? fold(texto).lastIndexOf(quem, fold(texto).includes("me deve") ? fold(texto).indexOf("me deve") : undefined) : -1;
     return (i >= 0 ? texto.slice(i, i + quem.length) : quem).replace(/(^|\s)\p{Ll}/gu, (l) => l.toUpperCase());

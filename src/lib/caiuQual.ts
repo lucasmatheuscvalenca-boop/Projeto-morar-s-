@@ -39,6 +39,10 @@ export interface Caiu {
   avisou?: true;
   /** ela colou uma lista, e o "sim" agora é da lista: esta pergunta, feita nesta hora, volta depois */
   depois?: string;
+  /** para onde ela disse que este dinheiro vai */
+  para?: string;
+  /** e que quer guardar: não é só onde caiu */
+  quer?: true;
 }
 /** O salário de um mês (`quando`: -1 o passado, 0 este, 1 o que vem) e a frase que marca ele; null: já está marcado. */
 export interface MesDele { nome: string; mes: string; quando: number; texto: string | null; alvo?: Alvo; /** o primeiro que ainda ia cair */ antes?: true }
@@ -349,6 +353,8 @@ export function oQueNega(texto: string): { nega: string[]; afirma: string } | nu
   }
   return nega.length ? { nega, afirma: afirma.join(", ") } : null;
 }
+/** "Outro dinheiro", "a comissão": o destino que ela disse junto do valor vale para o ganho que ela escolher. */
+export const comODestino = (q: Caiu, xs: Intent[]): Intent[] => (q.para ? xs.map((i) => (i.kind === "recebimento" && !i.para && i.valor === q.valor ? { ...i, para: q.para, ...(q.quer ? { quer: true as const } : {}) } : i)) : xs);
 /** O que a resposta pede: o ganho daquela opção, no mês dele, com o valor que caiu no dia em que caiu. Null: a opção não é de um ganho. */
 export function pedidoDaResposta(q: Caiu, texto: string, hoje: string): Extract<Intent, { kind: "recebimento" }> | null {
   const doMes = q.meses?.find((x) => x.texto === texto && x.alvo), dele = (doMes ?? q.opcoes.find((x) => x.texto === texto))?.alvo;

@@ -11,7 +11,7 @@ import { addDays, addMonths, diaLocal, monthKeyOf, nationalHolidays, weekday } f
 import { nomeCurto } from "./beneficio";
 import { categorizar } from "./categorias";
 import { comArtigo, comMaiuscula, minusc } from "./coordenador";
-import { oQueNega, pedidoDaResposta, respostaDoQueCaiu, type Caiu } from "./caiuQual";
+import { comODestino, oQueNega, pedidoDaResposta, respostaDoQueCaiu, type Caiu } from "./caiuQual";
 import { emReais } from "./conversaLivre";
 import { diaDoGasto } from "./diaDoGasto";
 import { aindaVem, valorNoMes, type Bill, type Dataset } from "./finance";
@@ -472,12 +472,12 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   // "Recebi 2.800": o salário de janeiro, o mesmo de antes ou outro dinheiro? "da Ana" completa a frase (fraseCompletada)
   if (e.caiu) {
-    const responde = (t: string): RespostaEsperada | null => { const r = respostaDoQueCaiu(t, { ...e, caiu: e.caiu! }); return r && "texto" in r ? { intents: [pedidoDaResposta(e.caiu!, r.texto, hoje) ?? parseMessage(r.texto, hoje)].flat() } : r; };
+    const responde = (t: string): RespostaEsperada | null => { const r = respostaDoQueCaiu(t, { ...e, caiu: e.caiu! }); return r && "texto" in r ? { intents: comODestino(e.caiu!, [pedidoDaResposta(e.caiu!, r.texto, hoje) ?? parseMessage(r.texto, hoje)].flat()) } : r; };
     const so = responde(texto), junto = so ? null : comOResto(texto, hoje, responde);
     if (so) return so;
     // "não, recebi 2800 da Ana": é o mesmo dinheiro, agora com o nome, e soma uma vez só
     const mesmo = (l: Intent[], de = /^/) => l.some((i) => i.kind === "recebimento" && i.valor === e.caiu!.valor && de.test(i.de));
-    if (junto) return { intents: mesmo(junto[0], /^outr[oa]s?\b/i) && mesmo(junto[1]) ? junto[1] : junto.flat() };
+    if (junto) return { intents: comODestino(e.caiu, mesmo(junto[0], /^outr[oa]s?\b/i) && mesmo(junto[1]) ? junto[1] : junto.flat()) };
     // "não é de janeiro, gastei 40 no mercado": o gasto entra, e a pergunta continua
     const afirma = oQueNega(texto)?.afirma, mais = afirma ? parseMessage(afirma, hoje) : [];
     if (!mais.length || !mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor)) return null;

@@ -738,12 +738,13 @@ export function separacaoEmLinha(d: DadosSeparar, mes: string): string[] {
     ...(s.ganhos?.length ? [`Para onde vai cada ganho dela: ${s.ganhos.map((x) => `${x.nome} → ${x.para}`).join("; ")}.`] : []),
   ];
 }
-/** Para onde a pessoa disse que vai este ganho. */
-export function destinoDoGanho(s: Separa | undefined, nome: string): string | null {
+/** A regra que ela deu para este ganho. */
+export function regraDoGanho(s: Separa | undefined, nome: string): { nome: string; para: string } | null {
   const f = fold(nomeDoGanho(nome));
-  const x = s?.ganhos?.find((g) => { const n = fold(g.nome); return f === n || f.includes(n) || (n.length > 3 && n.includes(f) && f.length > 3); });
-  return x?.para ?? null;
+  return s?.ganhos?.find((g) => { const n = fold(g.nome); return f === n || f.includes(n) || (n.length > 3 && n.includes(f) && f.length > 3); }) ?? null;
 }
+/** Para onde a pessoa disse que vai este ganho. */
+export const destinoDoGanho = (s: Separa | undefined, nome: string): string | null => regraDoGanho(s, nome)?.para ?? null;
 /** Os grupos dela na frente, na ordem que ela disse; o resto como estava. */
 export function naOrdemDela<T extends { categoria: string }>(l: readonly T[], s: Separa | undefined): T[] {
   if (!s?.grupos.length) return [...l];
