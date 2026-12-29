@@ -5,6 +5,8 @@ import { addMonths, isoDate, daysInMonth, monthKeyOf, monthName, parseISO, addDa
 import type { ContaNaAgenda } from "./agendaDoMes";
 import { antesTexto, linhaDaConta } from "./compromissos";
 import { chaveFaturaPaga, contaNoMes, valorNoMes, type Computed, type MonthView } from "./finance";
+import { naoFoiPaga } from "./jaNoSaldo";
+import { perguntadas } from "./saldo";
 import { money, r2 } from "./money";
 import { mesMaisProximo, type Intent } from "./parser";
 import { ops } from "./repo";
@@ -87,6 +89,8 @@ export function acharConta(m: MonthView | undefined, nome: string): ContaAchada 
   }
   const todas = contasDe(m);
   return (
+    // o nome inteiro vale mais que um pedaço: "Seguro do carro" não é a conta fixa Carro
+    todas.find((x) => !x.pago && fold(x.nome).trim() === f.trim()) ??
     bestMatch(nome, todas.filter((x) => x.rec || x.bill?.fatura), (x) => x.nome) ??
     bestMatch(nome, todas.filter((x) => x.bill && !x.pago), (x) => x.nome) ??
     bestMatch(nome, [...todas].reverse().filter((x) => x.bill && x.pago), (x) => x.nome)
@@ -104,7 +108,7 @@ function vencimento(x: ContaAchada, today: string): string {
 const semConta = (nome: string, m: MonthView, contas: (m: MonthView) => string) => `Não achei “${nome}” nas suas contas de ${nomeDoMes(m.key)}.\n\n${contas(m)}`;
 
 /** "já paguei a luz?", "quando vence a internet?", "não paguei a luz", "paguei metade da luz". */
-export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d: Doc, c: Computed, cur: MonthView, today: string, contasTexto: (m: MonthView) => string): { line: string; undo: UndoOp[]; month: string } | string {
+export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d: Doc, c: Computed, cur: MonthView, today: string, contasTexto: (m: MonthView) => string): { line: string; undo: UndoOp[]; month: string; quieto?: string } | string {
   const dito = mesDito(it.conta, today);
   const nome = dito?.nome ?? it.conta;
   const m = (dito && c.months.find((v) => v.key === dito.key)) || cur;
@@ -131,7 +135,11 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d:
   }
   // não paguei
   const volte = `Quando pagar, mande *paguei ${x.nome.toLowerCase()}*.`;
-  if (!x.pago) return `Certo: *${x.nome}* de ${nomeDoMes(x.mes)} segue em aberto, ${money(x.valor)}${vencimento(x, today)}. ${volte}`;
+  const ref = x.rec ? `rec:${x.rec.recurring.id}:${x.mes}` : x.bill!.fatura ? `fatura:${chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal")}` : `bill:${x.bill!.id}`, perguntou = perguntadas(d, c).some((a) => a.ref === ref), acaba = naoFoiPaga(d, ref);
+  if (!x.pago) {
+    const line = `Certo: *${x.nome}* de ${nomeDoMes(x.mes)} segue em aberto, ${money(x.valor)}${vencimento(x, today)}. ${volte}`;
+    return perguntou ? { line: `${line}\n\nEntão os ${money(-d.saldos.at(-1)!.diferenca!)} que faltaram no saldo são outra coisa: mande o que faltou, ou *lançar diferença*.`, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : line;
+  }
   if (x.bill && !x.bill.fatura && !x.bill.previsto && x.bill.tipo === "Variável")
     return `*${x.nome}* está anotado como gasto (${money(x.valor)}${x.dia ? `, dia ${x.dia}` : ""}). Se ele não aconteceu, mande *apaga ${x.nome.toLowerCase()}*.`;
   const undo = x.rec
@@ -139,6 +147,7 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d:
     : x.bill!.fatura
       ? ops.setFaturaPaga(d, chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal"), false)
       : ops.updateBill(d, x.bill!.id, { pago: false });
+  undo.push(...acaba);
   return { line: `Voltei *${x.nome}* de ${nomeDoMes(x.mes)} para *em aberto*: ${money(x.valor)}${vencimento(x, today)}. ${volte}`, undo, month: x.mes };
 }
 

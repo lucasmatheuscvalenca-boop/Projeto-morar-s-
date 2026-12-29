@@ -662,6 +662,12 @@ export interface ConferenciaSaldo {
   bancos?: { nome: string; valor: number }[];
   /** a conta dos totais (VERSAO_TOTAIS em saldo.ts); sem número, a antiga (só os meses já começados) */
   v?: number;
+  /** contas marcadas como pagas depois desta conferência (jaNoSaldo.ts): quanto ela já não tinha ou, com menos, quanto saiu dela na dúvida */
+  jaSem?: Record<string, number>;
+  /** contas vencidas em aberto que somam o que faltou neste saldo (a referência e o valor): a resposta perguntou se ela já pagou. Não muda número nenhum; só vale na hora de marcar */
+  pergunta?: Record<string, number>;
+  /** o que veio a mais neste saldo e pareceu ser uma conta tirada antes: ela pode contar depois que era outro dinheiro. `lancado`: a conta que o gasto lançado repete */
+  aMais?: { valor: number; /** o último ganho que já estava anotado */ ate: number; lancado?: string };
 }
 
 /** O recibo de um gasto anotado pela conversa (aparece como um cartão na resposta). */

@@ -3,6 +3,7 @@
 import { addDays, todayISO } from "./dates";
 import { aindaVem } from "./finance";
 import { marcarPaga } from "./compraNaFatura";
+import { marcarComOSaldo } from "./jaNoSaldo";
 import { act, ops } from "./repo";
 import { mutate, readDoc, comEnviado } from "./store";
 
@@ -20,18 +21,18 @@ export async function pagarPorRef(ref: string, source: string): Promise<Pagou> {
     if (!b) return { ok: false, erro: "faltou o mês", status: 400 };
     nome = r.conta;
     valor = r.valor;
-    await act(source, `Paga pelo aviso: ${r.conta}`, (d) => ops.setRecurringPaid(d, r.id, b, true));
+    await act(source, `Paga pelo aviso: ${r.conta}`, (d) => marcarComOSaldo(d, todayISO(), ref, null, () => ops.setRecurringPaid(d, r.id, b, true)).undo);
   } else if (tipo === "bill") {
     const x = doc.bills.find((y) => y.id === Number(a));
     if (!x) return { ok: false, erro: "conta não encontrada", status: 404 };
     nome = x.conta;
     valor = x.valor;
-    await act(source, `Paga pelo aviso: ${x.conta}`, (d) => marcarPaga(d, x.id, true));
+    await act(source, `Paga pelo aviso: ${x.conta}`, (d) => marcarComOSaldo(d, todayISO(), ref, null, () => marcarPaga(d, x.id, true)).undo);
   } else if (tipo === "fatura") {
     nome = "Fatura do cartão";
     // (a fatura de um mês ainda não montado faz o mês existir, para o pagamento entrar no saldo no dia certo)
     await mutate((d) => {
-      ops.setFaturaPaga(d, b ? `${a}:${b}` : a, true);
+      marcarComOSaldo(d, todayISO(), ref, null, () => ops.setFaturaPaga(d, b ? `${a}:${b}` : a, true));
     });
   } else return { ok: false, erro: "conta desconhecida", status: 400 };
   await mutate((d) => ops.atividade(d));

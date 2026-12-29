@@ -28,6 +28,7 @@ import { CatIcon, MarcaIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
 import { addDays, addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, monthName, parseISO, TIMEZONE } from "@/lib/dates";
+import { vencidasDoMesPassado } from "@/lib/contasAbertas";
 import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
 import { mesesDoHistorico, mesPassado } from "@/lib/historico";
@@ -110,6 +111,8 @@ type LinhaConta = {
   cartao?: string;
   /** o banco de onde veio (o do cartão, na fatura; o do extrato, no débito automático): o símbolo é o dele */
   banco?: string | null;
+  /** a do mês passado que ficou em aberto, no "Pede atenção": o mês dela (AAAA-MM), que é o que o "Paguei" marca */
+  mes?: string;
 };
 
 /**
@@ -332,7 +335,16 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   const abertas = linhas.filter((l) => !l.pago);
   const vencidas = abertas.filter((l) => l.data && l.data < hoje).length;
   // ── Pede atenção: as contas vencidas e as que vencem hoje, com o "Paguei" ao lado ──
-  const urgentes = ehAtual ? abertas.filter((l) => l.data != null && l.data <= hoje) : [];
+  // (na primeira semana, primeiro as do mês passado que ficaram em aberto: na lista de Contas, que é deste mês, elas não estão)
+  const mAntes = c.months.find((v) => v.key === addMonths(m.key, -1));
+  const doPassado: LinhaConta[] = !ehAtual || !mAntes ? [] : vencidasDoMesPassado(c, hoje).flatMap((a): LinhaConta[] => {
+    const [tipo, id] = a.ref.split(":"), nome = `${a.nome} de ${monthName(mAntes.key).toLowerCase()}`, igual = { chave: a.id, nome, valor: a.valor, data: a.data, pago: false, mes: mAntes.key };
+    const r = tipo === "rec" ? mAntes.recorrentes.find((x) => x.recurring.id === Number(id)) : undefined;
+    if (r) return [{ ...igual, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, tipo: "rec" as const, id: r.recurring.id, cat: r.cat }];
+    const b = mAntes.avulsas.find((x) => a.id === `b${x.id}:${mAntes.key}`), cartao = b?.fatura ? b.cartaoId ?? "principal" : undefined;
+    return b ? [{ ...igual, tipo: cartao ? "fatura" as const : "bill" as const, id: b.id, b, cartao, cat: b.cat, banco: cartao ? bancoDosCartoes.find((x) => x.id === cartao)?.banco ?? null : b.banco ?? null }] : [];
+  });
+  const urgentes = ehAtual ? [...doPassado, ...abertas.filter((l) => l.data != null && l.data <= hoje)] : [];
   // no celular a lista começa pelas três próximas (ou, com tudo pago, pelas três primeiras)
   const naPrevia = new Set((abertas.length ? abertas : linhas).slice(0, 3).map((l) => l.chave));
   const somaL = (ls: LinhaConta[]) => ls.reduce((a, l) => a + l.valor, 0);
@@ -504,7 +516,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   // Uma conta em "Pede atenção": a marca, o nome, quando venceu, o valor e o "Paguei" (marca como paga, como o círculo)
   const linhaAtencao = (l: LinhaConta) => {
     const venceu = l.data! < hoje;
-    const qd = <span className={venceu ? "neg" : "vence-hoje"}>{venceu ? `venceu dia\u00a0${Number(l.data!.slice(8, 10))}` : "vence hoje"}</span>;
+    const qd = <span className={venceu ? "neg" : "vence-hoje"}>{l.mes ? `venceu ${ddmm(l.data!)}` : venceu ? `venceu dia\u00a0${Number(l.data!.slice(8, 10))}` : "vence hoje"}</span>;
     const rotulo = l.tipo === "fatura" ? `Marcar a ${minusc(l.nome)} como paga` : `Marcar ${l.nome} como paga`;
     return (
       <div className={`at-l${valorLongo(l.valor) ? " at-longo" : ""}`} key={`at-${l.chave}`}>
@@ -513,9 +525,9 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
         <span className="at-dir">
           <b className="at-v num"><V v={l.valor} /></b>
           {l.tipo === "rec" ? (
-            <form action={toggleRecurringAction}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="month" value={m.key} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
+            <form action={toggleRecurringAction}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="month" value={l.mes ?? m.key} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
           ) : l.tipo === "fatura" ? (
-            <form action={toggleFaturaAction}><input type="hidden" name="month" value={m.key} /><input type="hidden" name="cartao" value={l.cartao} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
+            <form action={toggleFaturaAction}><input type="hidden" name="month" value={l.mes ?? m.key} /><input type="hidden" name="cartao" value={l.cartao} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
           ) : (
             <form action={toggleBillAction}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="pago" value="1" /><Paguei label={rotulo} /></form>
           )}
@@ -715,7 +727,12 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
               </div>
             )}
             {urgentes.slice(0, 3).map(linhaAtencao)}
-            {urgentes.length > 3 && (
+            {doPassado.length > 3 ? (
+              <Link href="/agenda" className="at-l at-mais">
+                <span className="at-t"><b>Mais {urgentes.length - 3} {urgentes.length - 3 === 1 ? "conta" : "contas"} para pagar</b><small>estão na Agenda</small></span>
+                <IconChevR />
+              </Link>
+            ) : urgentes.length > 3 && (
               <IrParaSecao alvo="mes:contas" className="at-l at-mais">
                 <span className="at-t"><b>Mais {urgentes.length - 3} {urgentes.length - 3 === 1 ? "conta" : "contas"} para pagar</b><small>estão em Contas, logo abaixo</small></span>
                 <IconChevR />

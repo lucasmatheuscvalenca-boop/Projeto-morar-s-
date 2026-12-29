@@ -2,6 +2,7 @@
 // pedida já passa da virada (o aluguel do dia 1 é avisado nos dias 29, 30 e 31, não só no dia 1).
 import { addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import { computeAll, type Computed, type Dataset, type MonthView } from "./finance";
+import { aindaGuardado } from "./dinheiroComDono";
 import { money } from "./money";
 
 export interface ContaAberta {
@@ -86,12 +87,19 @@ export const DIAS_DO_MES_PASSADO = 7;
  * As contas do mês passado que venceram e continuam sem pagar (a luz do dia 28 que ficou para trás): seguem no
  * ícone, na Agenda e nos avisos na primeira semana do mês novo. Antes, no dia 1 elas sumiam de tudo. Depois da
  * primeira semana saem (a conta de um mês atrás que ninguém marcou quase sempre já foi paga e só faria barulho).
- * O gasto previsto que não aconteceu não entra (não é conta vencida).
+ * O gasto previsto que não aconteceu não entra (não é conta vencida). Da mais antiga para a mais nova.
  */
 export function vencidasDoMesPassado(c: Computed, hoje: string): ContaAberta[] {
   if (parseISO(hoje).d > DIAS_DO_MES_PASSADO) return [];
   const key = addMonths(monthKeyOf(hoje), -1);
   const m = c.months.find((v) => v.key === key);
   if (!m) return [];
-  return contasAbertasDoMes(m, true).filter((a) => a.data != null && a.data < hoje && !a.previsto);
+  return porData(contasAbertasDoMes(m, true).filter((a) => a.data != null && a.data < hoje && !a.previsto));
 }
+
+/** O que ainda sai da conta do banco: o que a meta da conta paga está guardado, e só sai de lá quando ela paga. Da mais antiga para a mais nova. */
+export function saiDaConta(m: MonthView): ContaAberta[] {
+  const daMeta = new Map(m.avulsas.map((b) => [`b${b.id}:${m.key}`, aindaGuardado(b)]));
+  return porData(contasAbertasDoMes(m, true).filter((a) => !a.previsto).map((a) => ({ ...a, valor: r2(a.valor - (daMeta.get(a.id) ?? 0)) })).filter((a) => a.valor > 0.004));
+}
+const porData = (contas: ContaAberta[]) => contas.sort((a, b) => (a.data ?? "9").localeCompare(b.data ?? "9"));

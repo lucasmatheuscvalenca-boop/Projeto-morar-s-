@@ -174,7 +174,9 @@ function faltaAntesDeCair(ctx: ContextoCoord, preco: number): { porque: string |
   const naoCaiu = certas.find((m) => m.data === a.hoje), vem = certas.filter((m) => m.data > a.hoje && m.data <= addDays(a.hoje, 35)), maior = vem.length ? vem.reduce((x, m) => (m.valor > x.valor ? m : x)) : undefined;
   // (em 1/1, o que sobrou de dezembro ainda está na conta: o mês novo não sabe, e o que há "até o dinheiro cair" sabe)
   const antes = a.movimentos.filter((m) => m.valor < 0 && vem.length && m.data < vem[0].data).reduce((x, m) => x + m.valor, 0), pelaCaixa = ctx.caixa && vem.length ? ctx.caixa.disponivel - antes : -Infinity;
-  let mao = r2(ctx.guardado + Math.max(a.base + (a.semGuardar ?? 0), pelaCaixa) - (ctx.deAntes ?? 0) - preco);
+  // a conta que ficou do mês passado sai uma vez só: o que o saldo do banco (ou o "até o dinheiro cair") já tirou não sai de novo
+  const deAntes = ctx.deAntes ?? 0, peloMes = a.base + (a.semGuardar ?? 0) - Math.max(0, deAntes - (a.tirou ?? 0)), naCaixa = pelaCaixa - Math.max(0, deAntes - (ctx.naCaixa ?? 0));
+  let mao = r2(ctx.guardado + Math.max(peloMes, naCaixa) - preco);
   const nemACompra = falta(mao);
   const conta = a.movimentos.filter((m) => m.data < (maior?.data ?? addDays(a.hoje, 36)) && (m.valor < 0 || vem.includes(m))).find((m) => { mao = r2(mao + m.valor); return m.valor < 0 && falta(mao); });
   if (!conta && !nemACompra) return null;

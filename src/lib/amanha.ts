@@ -2,7 +2,7 @@
 // conta nova: é a mesma de "quanto dá hoje?" (hojeDoMes), feita com a data de amanhã e o mês que o app vai ter lá.
 // Função pura, testada em tests/amanha.test.ts.
 import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, type ContaAberta } from "./contasAbertas";
-import { art, minusc } from "./coordenador";
+import { art, fraseCurtaDasAntigas, minusc } from "./coordenador";
 import type { Vem } from "./daPraGastar";
 import { addDays, formatDay, monthKeyOf, monthName, parseISO, weekday } from "./dates";
 import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes, sobraDoMes } from "./diaADia";
@@ -124,20 +124,26 @@ function umDia(d: Pessoa, ds: Dataset, hoje: string, data: string): string {
   return `${quando} dá *${money(x.valor)}*, ${novo ? `já no mês de ${mesDe(data)}, pelo que está previsto` : "gastando até lá só o de cada dia"}.`;
 }
 
+/** A conta do mês passado que o valor desse dia já desconta: sem ela, um zero não se explica. */
+function antigas(d: Pessoa, ds: Dataset, data: string): string {
+  const a = conta(d, computeAll(comOMes(ds, monthKeyOf(data)), data), data).aperto?.antigas;
+  return a ? fraseCurtaDasAntigas(a) : "";
+}
+
 /** A resposta de "e amanhã?", "e no sábado?", "e no fim de semana?" e "e se eu não gastar mais nada hoje?". */
 export function amanhaTexto(vem: Vem, d: Pessoa, ds: Dataset, c: Computed, hoje: string): string {
   if (typeof vem === "number") {
     const data = addDays(hoje, (vem - weekday(hoje) + 7) % 7 || 7);
     if (data === addDays(hoje, 1)) return amanhaTexto("amanha", d, ds, c, hoje);
     const texto = umDia(d, ds, hoje, data);
-    return texto.endsWith(FALTA_GANHO) ? texto : [texto, contas(c, ds, hoje, [data], "Nesse dia")].filter(Boolean).join("\n");
+    return texto.endsWith(FALTA_GANHO) ? texto : [texto, antigas(d, ds, data), contas(c, ds, hoje, [data], "Nesse dia")].filter(Boolean).join("\n");
   }
   const fds = vem === "fimDeSemana" || vem === "outroFimDeSemana";
   const texto = fds ? fimDeSemana(d, ds, c, hoje, vem === "outroFimDeSemana") : amanha(d, c, hoje, andar(d, ds, hoje)[0], vem === "semGastar");
   if (texto.endsWith(FALTA_GANHO)) return texto;
   const [sab, dom] = diasDoFimDeSemana(hoje, vem === "outroFimDeSemana");
   const dias = !fds ? [addDays(hoje, 1)] : sab === hoje ? [dom] : [sab, dom];
-  return [texto, contas(c, ds, hoje, dias, dias.length === 1 ? "Amanhã" : "Nesses dias")].filter(Boolean).join("\n");
+  return [texto, antigas(d, ds, dias[0]), contas(c, ds, hoje, dias, dias.length === 1 ? "Amanhã" : "Nesses dias")].filter(Boolean).join("\n");
 }
 
 /** Os dois números, para o quadro de quem conversa: sem eles, a conferência derruba uma resposta certa. */

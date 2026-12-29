@@ -156,18 +156,19 @@ test("conferência com o banco: o gasto que faltava, anotado depois, fecha a con
     await runText("saldo 1000", { source: "whatsapp", today: hoje });
     await runText("lançar diferença", { source: "whatsapp", today: hoje });
     assert.match((await runText("saldo 1000", { source: "whatsapp", today: hoje })).reply, /Bateu/);
-    const r2 = await runText("saldo 700", { source: "whatsapp", today: hoje });
-    assert.match(r2.reply, /Diferença: \*-R\$ 300,00\*/, r2.reply);
+    // (270, e não 300: a fatura de 300 que venceu dia 10 está em aberto, e a falta desse tamanho é lida como ela)
+    const r2 = await runText("saldo 730", { source: "whatsapp", today: hoje });
+    assert.match(r2.reply, /Diferença: \*-R\$ 270,00\*/, r2.reply);
     // ainda sem explicar: a diferença continua aparecendo
-    const r3 = await runText("saldo 700", { source: "whatsapp", today: hoje });
-    assert.match(r3.reply, /Diferença: \*-R\$ 300,00\*/, r3.reply);
-    // anota o que faltou (de ontem): bate, e a previsão parte dos 700 do banco
-    await runText("gastei 300 de uber ontem", { source: "whatsapp", today: hoje });
+    const r3 = await runText("saldo 730", { source: "whatsapp", today: hoje });
+    assert.match(r3.reply, /Diferença: \*-R\$ 270,00\*/, r3.reply);
+    // anota o que faltou (de ontem): bate, e a previsão parte dos 730 do banco
+    await runText("gastei 270 de uber ontem", { source: "whatsapp", today: hoje });
     const d = await readDoc();
     const c = computeAll(datasetOf(d), hoje);
     const p = projecaoSaldo(c, c.months.find((m) => m.key === hoje.slice(0, 7))!, d, hoje);
-    assert.equal(p?.base, 700);
-    const r4 = await runText("saldo 700", { source: "whatsapp", today: hoje });
+    assert.equal(p?.base, 730);
+    const r4 = await runText("saldo 730", { source: "whatsapp", today: hoje });
     assert.match(r4.reply, /Bateu/, r4.reply);
   });
 });

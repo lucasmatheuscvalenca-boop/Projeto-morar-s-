@@ -400,6 +400,8 @@ function respostaDaCompra(texto: string, e: Esperando, d: Partial<Doc>, hoje: st
   return { intents: [{ ...baixa(r.valor), data: r.data ?? hoje, ...(forma ? { forma } : {}), ...(HOJE_DITO.test(f) ? { diaDito: true as const } : {}) }] };
 }
 const HOJE_DITO = /\b(?:hoje|hj|agora|agorinha|acabei de)\b/;
+/** Ela disse que foi hoje? (o "hoje" de "quanto posso gastar hoje?" é de outra coisa) */
+export const disseHoje = (texto: string): boolean => HOJE_DITO.test(fold(texto).replace(/\b(?:quanto|posso|da (?:pra|para)|sobr\w+)\b[^.!?]*/g, " "));
 /** "dia 25", "25", "foi hoje", "ontem": o dia que ela tinha dito, ou o mais perto para trás. */
 function diaQueFoi(f: string, previsto: string, hoje: string): string | null {
   const m = f.match(/^(?:(?:foi|comprei|gastei|paguei|no|na|em|sim|isso),? )*(?:(hoje|hj|agora)|(ontem)|(anteontem)|(?:dia )?(\d{1,2})(?:\/\d{1,2})?)(?: (?:mesmo|cedo|de manha|de tarde|a tarde|de noite|a noite))?$/);
@@ -425,7 +427,7 @@ export function botaoDaCompra(texto: string, d: Pick<Doc, "conversa" | "bills" |
 /** O que quem lê entendeu como "paguei" ou "gastei", com o que a frase dela diz a mais: qual é a compra perguntada, e se foi hoje. */
 export function comACompra(intents: Intent[], texto: string, d: Pick<Doc, "bills" | "esperando" | "conversa">, hoje: string, agora: Date): Intent[] {
   const e = d.esperando, b = e?.comprou && valeAinda(e, d.conversa, agora) ? d.bills.find((x) => x.id === e.comprou && aindaVem(x)) : null;
-  const foiHoje = HOJE_DITO.test(fold(texto).replace(/\b(?:quanto|posso|da (?:pra|para)|sobr\w+)\b[^.!?]*/g, " "));
+  const foiHoje = disseHoje(texto);
   if (!b && !foiHoje) return intents;
   return intents.map((i) => (i.kind !== "pagar" && i.kind !== "gasto" ? i : {
     ...i, ...(foiHoje && i.data === hoje ? { diaDito: true as const } : {}), ...(b && i.kind === "pagar" && i.daCompra == null && fold(i.descricao).trim() === fold(b.conta).trim() ? { daCompra: b.id } : {}),

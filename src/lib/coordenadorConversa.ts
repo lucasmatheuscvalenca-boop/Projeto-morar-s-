@@ -5,7 +5,7 @@ import { CDI_PADRAO } from "./consultor";
 import { ehConsumo, mesesDoPlano, pagouJurosRecentes } from "./consultorDados";
 import type { CartaoCoordenador, CartoesConversa } from "./cartaoConversa";
 import {
-  cabeAMais, frasesDoPlano, linhaDoDia, ondeUsarExtra, ordemDasDividas, planoDaMeta, planoDeSaida, situacaoReserva, textoDoCoordenador, feminino, mesLongo, pctMes,
+  cabeAMais, fraseDasAntigas, fraseDasTiradas, frasesDoPlano, linhaDoDia, ondeUsarExtra, ordemDasDividas, planoDaMeta, planoDeSaida, situacaoReserva, textoDoCoordenador, feminino, mesLongo, pctMes,
   type AgendaCoord, type ContextoCoord, type Divida, type RespostaCoord,
 } from "./coordenador";
 import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
@@ -16,6 +16,8 @@ import { descontoTemPrazo, falaDoDesconto, lerPrazo, PERGUNTA_DO_PRAZO, prazoNaF
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
 import { apertoDoMes, projecaoSaldo } from "./projecao";
+import { tirarDoMesPassado, tiradasDoSaldo } from "./saldo";
+import { saiDaConta, type ContaAberta } from "./contasAbertas";
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { cabeNoSeparado, separadoPara } from "./donoConversa";
 import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
@@ -42,8 +44,7 @@ const EMPRESTIMO = /\b(emprestimo|financiamento|consignado|credito pessoal|acord
 
 /** O que o coordenador sabe da pessoa: os próximos 12 meses do plano, o guardado, as metas, as dívidas e as parcelas. */
 /** O mesmo aperto do cartão de hoje: só quando a conta dá menos por dia que o livre do mês. */
-function caixaDeHoje(c: Computed, cur: MonthView, d: Doc, hoje: string): ContextoCoord["caixa"] {
-  const a = apertoDoMes(c, cur, d, hoje);
+function caixaDeHoje(a: ReturnType<typeof apertoDoMes>, cur: MonthView, hoje: string): ContextoCoord["caixa"] {
   if (!a || a.porDia >= Math.max(0, livreDoMes(cur).livre) / Math.max(1, diasAteFim(cur, hoje)) - 0.004) return null;
   return { disponivel: a.disponivel, porDia: a.porDia, dias: a.dias, quando: a.semData ? "até o próximo dinheiro cair" : `até o dinheiro cair, dia ${a.entra}${a.proximoMes ? " do mês que vem" : ""}` };
 }
@@ -75,10 +76,13 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
   // o que há na conta: o livre do mês sem o que ainda vai entrar e com o que ainda vai sair (e nunca mais que o banco mostrou)
   const doMes = movimentos.filter((m) => m.data.startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
   const peloMes = r2(livreDoMes(cur).livre - doMes);
-  const saldo = projecaoSaldo(c, cur, d, hoje)?.base ?? null, banco = saldo == null ? null : r2(saldo - separadoNaConta(c, cur));
-  const na = (v: number) => (banco == null ? v : Math.min(banco, v)), base = na(peloMes);
-  return { hoje, base, semGuardar: r2(na(peloMes + guardarHoje) - base), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
+  // (menos a conta do mês passado que ainda vai sair dele: o livre deste mês não sabe dela)
+  const saldo = projecaoSaldo(c, cur, d, hoje)?.base ?? null, banco = saldo == null ? null : r2(saldo - separadoNaConta(c, cur)), antigas = soma(tirarDoMesPassado(c, hoje));
+  const na = (v: number, sai = antigas) => (banco == null ? v : Math.min(r2(banco - sai), v)), base = na(peloMes), tudo = peloMes + guardarHoje, tirou = r2(na(tudo, 0) - na(tudo));
+  return { hoje, base, semGuardar: r2(na(tudo) - base), ...(tirou > 0.004 ? { tirou } : {}), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
 }
+
+const soma = (xs: ContaAberta[]) => r2(xs.reduce((t, x) => t + x.valor, 0));
 
 /**
  * O que ficou sem pagar num mês que já passou. Se o dinheiro daquele mês cobria, ele ainda está na conta (ou ela pagou e não marcou).
@@ -86,8 +90,7 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
  */
 function faltouPagar(m: MonthView | undefined): number {
   if (!m || m.comeco || m.recebido <= Math.max(0, m.guardado ?? 0)) return 0;
-  const aberto = [...m.recorrentes, ...m.avulsas].filter((x) => !x.pago).reduce((t, x) => t + x.valor, 0);
-  return r2(Math.min(aberto, Math.max(0, (m.guardado ?? 0) - m.restantePrevisto)));
+  return r2(Math.min(soma(saiDaConta(m)), Math.max(0, (m.guardado ?? 0) - m.restantePrevisto)));
 }
 
 export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: string, cdi: number | null = null): ContextoCoord {
@@ -100,7 +103,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     .filter((r) => r.parcelas != null && r.inicio && !(r.fim && r.fim < atual) && !ehDivida(r.conta) && !dividas.some((x) => x.conta === r.id))
     .map((r) => ({ nome: r.conta, parcela: r.valor, restantes: (r.parcelas as number) - (monthDiff(r.inicio.slice(0, 7), atual) + 1) }))
     .filter((p) => p.restantes > 0);
-  const h = cur ? hojeDoMes(cur, hoje, undefined, apertoDoMes(c, cur, d, hoje)) : null;
+  const aperto = cur ? apertoDoMes(c, cur, d, hoje) : null, caixa = cur ? caixaDeHoje(aperto, cur, hoje) : null, h = cur ? hojeDoMes(cur, hoje, undefined, aperto) : null;
   // o que ainda vai cair e já tem dono: some da conta, e a resposta diz. A parte que paga conta do mês continua contando
   const vem = proximosMovimentos(d, ds, c, hoje, 3).filter((m) => m.valor > 0 || m.semValor), comDono = vem.filter((m) => m.comDono);
   const soDoDono = (nome: string) => comDono.some((m) => m.nome === nome) && !vem.some((m) => m.nome === nome && !m.comDono);
@@ -113,7 +116,8 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     rendaAtual: meses[0]?.renda ?? 0,
     diasAteFim: cur ? diasAteFim(cur, hoje) : 30,
     hoje: h ? { limite: h.limite, resta: r2(h.limite - h.gasto) } : null,
-    caixa: cur ? caixaDeHoje(c, cur, d, hoje) : null,
+    caixa,
+    ...(caixa && aperto?.antigas ? { naCaixa: r2(aperto.antigas.contas.reduce((t, x) => t + x.valor, 0)) } : {}),
     guardado: guardadoDaPessoa(d, r2(c.overview.totalGuardado)),
     ...(guardadoDaPessoa(d, r2(c.overview.totalGuardado)) > c.overview.totalGuardado + 0.004 ? { guardadoDeOnde: c.overview.totalGuardado > 0.004 ? "com o que você me contou" : "você me contou" } : {}),
     deAntes: faltouPagar(c.months.find((m) => m.key === addMonths(atual, -1))),
@@ -446,6 +450,16 @@ async function continuaAUltima(texto: string): Promise<PedidoCoord | null> {
   return u && Date.now() - Date.parse(u.em) < 2 * 3_600_000 ? continuaCompra(texto, u) : null;
 }
 
+/** A conta que ficou do mês passado mudou a resposta (sem ela, a mesma conta daria outra)? Então a resposta diz, e pergunta se já foi paga. */
+function contouComAsAntigas(c: Computed, hoje: string, r: RespostaCoord, deAntes: number | undefined, semElas: (c: Computed) => RespostaCoord): string {
+  const mes = addMonths(monthKeyOf(hoje), -1), m = c.months.find((x) => x.key === mes), contas = m ? saiDaConta(m) : [];
+  if (!m || !contas.length) return "";
+  const pagas = { ...m, recorrentes: m.recorrentes.filter((x) => x.pago), avulsas: m.avulsas.filter((x) => x.pago) };
+  if (JSON.stringify(semElas({ ...c, months: c.months.map((x) => (x === m ? pagas : x)) }).cartao) === JSON.stringify(r.cartao)) return "";
+  // da reserva sai só o que o dinheiro daquele mês não cobriu
+  return fraseDasAntigas({ mes, contas }, deAntes && /Reserva depois|a reserva fica/.test(JSON.stringify([r.cartao.lados, r.cartao.porque])) ? deAntes : undefined);
+}
+
 /** Responde a uma pergunta do coordenador (ou guarda a dívida contada). null: a mensagem é outra coisa. */
 export async function responderCoordenador(texto: string, hoje: string, pedidoPronto?: PedidoCoord | null, origem = "app"): Promise<RespostaCoordenador | null> {
   // a continuação vem antes: sem isto, "e se for uns 2 mil?" virava uma compra chamada "se for uns". Sem a última compra
@@ -598,7 +612,10 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const esperou = pedido.mensal || consumo ? null : combinada(doc, pedido, hoje);
       // "minha geladeira quebrou", e só depois "posso comprar uma de 3.500?": o motivo está na mensagem de antes, sobre a mesma coisa
       const motivo = doc.conversa.filter((m) => m.de === "voce" && Date.now() - Date.parse(m.at) < 30 * 60_000).slice(-3).find((m) => pedido.descricao && fold(m.texto).includes(fold(pedido.descricao)) && naoPodeEsperar(m.texto, pedido.descricao));
-      const r = possoComprar({ preco: pedido.preco, descricao: pedido.descricao, frase: motivo ? `${motivo.texto} ${texto}` : texto, ...(esperou ? { combinada: { antes: esperou.antes, guardou: r2(Math.max(0, cur?.guardado ?? 0)) } } : {}), vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) }, separado ? { ...ctx, guardado: r2(ctx.guardado + separado.valor) } : ctx);
+      const compra: Parameters<typeof possoComprar>[0] = { preco: pedido.preco, descricao: pedido.descricao, frase: motivo ? `${motivo.texto} ${texto}` : texto, ...(esperou ? { combinada: { antes: esperou.antes, guardou: r2(Math.max(0, cur?.guardado ?? 0)) } } : {}), vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) };
+      const conta = (x: ContextoCoord) => possoComprar(compra, separado ? { ...x, guardado: r2(x.guardado + separado.valor) } : x);
+      const r = conta(ctx), tiradas = ctx.caixa && r.cartao.tom !== "bom" ? tiradasDoSaldo(c, doc.saldos, hoje) : null;
+      const contou = [contouComAsAntigas(c, hoje, r, ctx.deAntes, (semElas) => conta(contextoDoCoordenador(doc, ds, semElas, hoje, cdi))), tiradas ? fraseDasTiradas(tiradas) : ""].filter(Boolean).join("\n\n");
       if (separado) r.cartao.porque = r.cartao.porque.map((x) => x.replace("que você já tem:", `que você separou (${separado.para}):`));
       // "comprei", "não comprei", "parcelo ou à vista?" depois da resposta são desta compra (mesmo quando faltou dado para a conta)
       const guardar = !consumo || pedido.mensal ? () => mutate((d) => {
@@ -621,11 +638,12 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
           const espereAte = r.espere.ate, nome = pedido.descricao, q = `O desconto ${nome ? `${feminino(nome) ? "da" : "do"} ${/^[A-Z]{2,}$/.test(nome) ? nome : nome.toLowerCase()} ` : ""}tem prazo. Até que dia ele vale?`;
           await mutate((d) => { if (d.ultimaCompra) d.ultimaCompra.prazoPara = espereAte; });
           r.cartao.veredito = r.cartao.veredito.replace(/ e pague à vista\.$/, ", se o desconto valer até lá.");
-          const m = montar(r, "comprar");
-          return { ...m, reply: `${m.reply}\n\n${q}`, legenda: q };
+          const m = montar(r, "comprar"), fim = contou ? `${contou}\n\n${q}` : q;
+          return { ...m, reply: `${m.reply}\n\n${fim}`, legenda: fim };
         }
       }
-      return montar(r, "comprar");
+      const m = montar(r, "comprar");
+      return contou ? { ...m, reply: `${m.reply}\n\n${contou}`, legenda: contou } : m;
     }
   }
 }

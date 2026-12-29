@@ -1,0 +1,44 @@
+// Pagou pelo banco, mandou o saldo e só depois marcou a conta aqui: aquele saldo já estava sem esse dinheiro, e marcar tirava de novo.
+// A conversa, os botões "Paguei" e o aviso passam todos por aqui. Na dúvida sai do saldo, uma vez: dinheiro que não existe é o pior erro.
+import { saiDaConta } from "./contasAbertas";
+import { diaLocal, monthKeyOf, monthLast } from "./dates";
+import { computeAll } from "./finance";
+import { r2 } from "./money";
+import { datasetOf } from "./repo";
+import { faltouNele, lancouNoMes, perguntadas, saldoDeHoje } from "./saldo";
+import type { ConferenciaSaldo, Doc, UndoOp } from "./store";
+
+/**
+ * Marca a conta (`marca`) e anota no último saldo (`jaSem`) se ele já estava sem esse dinheiro: o app perguntou dela (`perguntadas`, em
+ * saldo.ts), ou o `dia` em que pagou é de antes dele, e faltou esse dinheiro nele. Nos outros casos sai do saldo. Na dúvida (ela já tinha
+ * vencido no dia dele), fica negativo: a resposta conta, e o próximo saldo acerta. Só vale enquanto a conta está paga.
+ */
+export function marcarComOSaldo(d: Doc, hoje: string, ref: string, dia: string | null, marca: () => UndoOp[], /** quem disse o dia foi ela, e não o extrato: o do vencimento não vale como o do pagamento, "hoje" é depois do saldo, e o de antes só vale se faltou esse dinheiro */ dito = false): { undo: UndoOp[]; tirei?: boolean } {
+  const conf = d.saldos.at(-1), c = conf ? computeAll(datasetOf(d), hoje) : null;
+  const m = c?.months.find((v) => v.key <= monthKeyOf(hoje) && saiDaConta(v).some((x) => x.ref === ref)), conta = m && saiDaConta(m).find((x) => x.ref === ref);
+  if (!conf || !c || !m || !conta) return { undo: marca() };
+  const { [ref]: _, ...jaSem } = conf.jaSem ?? {}, conferiu = diaLocal(conf.em), agora = dito && dia === hoje;
+  const semDia = !agora && (!dia || dia === conferiu || (dito && dia === conta.data)), foiAntes = !semDia && dia! < conferiu;
+  const podia = m.key === monthKeyOf(hoje) ? (conta.data ?? monthLast(m.key)) <= conferiu : conferiu >= `${m.key}-01`;
+  // (a diferença daquele saldo já virou um gasto do tamanho dela: pode ser o mesmo dinheiro, e o dia não tira a dúvida)
+  const antes = semDia ? perguntadas(d, c).some((a) => a.ref === ref) : podia && foiAntes && (!dito || faltouNele(c, conf, conta.valor)) && !lancouNoMes(c, conta.valor);
+  conf.jaSem = jaSem;
+  const era = saldoDeHoje(d, c)!, undo = marca(), saiu = r2(era - saldoDeHoje(d, computeAll(datasetOf(d), hoje))!);
+  if (saiu > 0.004 && (antes || (podia && (semDia || dia! <= conferiu)))) jaSem[ref] = antes ? saiu : -saiu;
+  if (!Object.keys(jaSem).length) delete conf.jaSem;
+  return { undo, tirei: jaSem[ref] < 0 };
+}
+
+/** "Já pagou?" "Não": a pergunta daquele saldo acaba. */
+export function naoFoiPaga(d: Doc, ref: string): UndoOp[] {
+  const antes = d.saldos, { pergunta, ...ult } = antes.at(-1) ?? ({} as ConferenciaSaldo);
+  if (pergunta?.[ref] == null) return [];
+  d.saldos = [...antes.slice(0, -1), ult];
+  return [{ op: "setSaldos", value: antes }];
+}
+/** A diferença com o banco virou lançamento: a conferência passa a contar com ele. "Desfazer" devolve os dois juntos. */
+export function diferencaLancada(d: Doc, dif: number): UndoOp {
+  const antes = d.saldos, ult = antes.at(-1)!, valor = Math.abs(dif);
+  d.saldos = [...antes.slice(0, -1), { ...ult, lancada: true, ...(dif < 0 ? { pago: r2(ult.pago + valor) } : { recebido: r2(ult.recebido + valor) }) }];
+  return { op: "setSaldos", value: antes };
+}

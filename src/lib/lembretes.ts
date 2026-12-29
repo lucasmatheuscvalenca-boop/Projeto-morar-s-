@@ -11,6 +11,7 @@ import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO }
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 import { semGuardar, type Computed, type Dataset, type MonthView } from "./finance";
 import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasDoMesPassado } from "./contasAbertas";
+import { fraseCurtaDasAntigas } from "./coordenador";
 import { focoEmFrase } from "./focoNumeros";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
@@ -244,7 +245,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         : livre > 0.004
           // os dias de amanhã até a véspera de o dinheiro cair (com os do mês que vem, quando ele só cai lá)
           ? aperto && aperto.dias > 1 && Math.max(0, aperto.disponivel) / (aperto.dias - 1) < livre / (ultimoDia - d)
-            ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.dias - 1))}: até o dinheiro cair (dia ${aperto.entra}), só o que está na conta. No mês ficam livres ${money(livre)} até ${ate}.`
+            ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.dias - 1))}: até o dinheiro cair (dia ${aperto.entra}), só o que está na conta.${aperto.antigas ? ` ${fraseCurtaDasAntigas(aperto.antigas)}` : ""} No mês ficam livres ${money(livre)} até ${ate}.`
             : `Amanhã você pode gastar até ${money(livre / (ultimoDia - d))}: ficam livres ${money(livre)} até ${ate}.`
           : `As contas${semGuardar(m) ? "" : " e o guardado"} ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
     return {

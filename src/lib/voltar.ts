@@ -4,7 +4,7 @@
 import { addDays, formatDay } from "./dates";
 import type { Computed } from "./finance";
 import { money } from "./money";
-import { conferirSaldo } from "./saldo";
+import { conferirSaldo, perguntadas } from "./saldo";
 import type { Doc } from "./store";
 import { fold } from "./text";
 
@@ -72,6 +72,8 @@ export function faltaExplicar(d: Pick<Doc, "saldos" | "emprestimos">, c: Compute
   const agora = diferencaAberta(d, c, comeco);
   if (antes == null || agora == null || antes >= 0 || Math.abs(agora - antes) < 0.01) return null;
   if (Math.abs(agora) < 1) return "Fechou com o banco: agora está tudo explicado.";
+  // o que falta é a conta de que a resposta do saldo perguntou: não manda lançar
+  if (agora < 0 && perguntadas(d, c).length) return null;
   if (agora < 0) return `Ainda faltam *${money(-agora)}* para explicar a diferença com o banco. Lembrou de mais algum? Se não, mande *lançar diferença*.`;
   return `Com esse, o anotado passou *${money(agora)}* do que saiu do banco: veja se algum gasto entrou duas vezes.`;
 }

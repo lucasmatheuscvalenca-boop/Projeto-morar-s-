@@ -384,7 +384,8 @@ export async function toggleBillAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
   const { marcarPaga } = await import("@/lib/compraNaFatura");
-  await act("app", str(f, "pago") === "1" ? "Conta marcada como paga" : "Conta desmarcada", (d) => marcarPaga(d, id, str(f, "pago") === "1"));
+  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo");
+  await act("app", pago ? "Conta marcada como paga" : "Conta desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `bill:${id}`, null, () => marcarPaga(d, id, true)).undo : marcarPaga(d, id, false)));
   done();
 }
 
@@ -403,7 +404,8 @@ export async function toggleRecurringAction(f: FormData) {
   const month = str(f, "month");
   if (!id || !isMonthKey(month)) return;
   // a previsão da fatura marcada como paga vira a fatura de verdade paga (veja ops.pagarFixa)
-  await act("app", str(f, "pago") === "1" ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => ops.pagarFixa(d, id, month, str(f, "pago") === "1"));
+  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo");
+  await act("app", pago ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `rec:${id}:${month}`, null, () => ops.pagarFixa(d, id, month, true)).undo : ops.pagarFixa(d, id, month, false)));
   done();
 }
 
@@ -1157,9 +1159,9 @@ export async function toggleFaturaAction(f: FormData) {
   if (!isMonthKey(month)) return;
   const pago = str(f, "pago") === "1";
   const { chaveFaturaPaga } = await import("@/lib/finance");
-  const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal");
+  const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal"), { marcarComOSaldo } = await import("@/lib/jaNoSaldo");
   await mutate((d) => {
-    if (pago) d.faturasPagas[chave] = true;
+    if (pago) marcarComOSaldo(d, todayISO(), `fatura:${chave}`, null, () => { d.faturasPagas[chave] = true; return []; });
     else delete d.faturasPagas[chave];
     ops.atividade(d);
   });
@@ -1176,13 +1178,13 @@ export async function conferirSaldoAction(
   if (lido == null) return { erro: "Digite o saldo que aparece no app do banco." };
   // "Está negativo" marcado: o saldo vai com sinal de menos (no teclado do celular nem sempre tem o "-")
   const saldo = f.get("negativo") ? -Math.abs(lido) : lido;
-  const { conferirSaldo } = await import("@/lib/saldo");
+  const { conferirSaldo, guardarSaldo } = await import("@/lib/saldo");
   const { getComputed, mesDoComeco } = await import("@/lib/repo");
   const { doc, c } = await getComputed();
   // o mesmo cálculo da conversa (com o mês em que a pessoa começou)
   const { resultado, registro } = conferirSaldo(doc, c, saldo, mesDoComeco(doc));
   await mutate((d) => {
-    d.saldos = [...d.saldos, registro].slice(-24);
+    guardarSaldo(d, c, todayISO(), registro);
     ops.atividade(d);
   });
   done();
@@ -1199,24 +1201,19 @@ export async function lancarDiferencaAction(
   const hoje = todayISO();
   const month = monthKeyOf(hoje);
   // a diferença é a da última conferência, e vai uma vez só (aqui ou pela conversa)
-  const ultima = (await readDoc()).saldos.at(-1);
+  const { doc, c } = await (await import("@/lib/repo")).getComputed(), ultima = doc.saldos.at(-1);
   if (!ultima || ultima.lancada || ultima.diferenca == null || Math.abs(ultima.diferenca - pedida) >= 0.01) return { feito: "Essa diferença já foi lançada." };
+  const { GASTO_LANCADO, jaExplicada } = await import("@/lib/saldo"), { diferencaLancada } = await import("@/lib/jaNoSaldo"), ja = jaExplicada(c, ultima);
+  if (ja) return { feito: ja.replace(/\*/g, "") };
   const dif = ultima.diferenca;
   const valor = Math.round(Math.abs(dif) * 100) / 100;
   await act("app", dif < 0 ? "Diferença do saldo lançada como gasto" : "Diferença do saldo lançada como ganho", (d) => {
     const ult0 = d.saldos[d.saldos.length - 1];
     if (!ult0 || ult0.lancada) return [];
     const undo = dif < 0
-      ? ops.addBill(d, { month, conta: "Gasto não anotado (conferência do saldo)", valor, dia: parseISO(hoje).d, pago: true, origem: "app", categoria: "Outros" })
+      ? ops.addBill(d, { month, conta: GASTO_LANCADO, valor, dia: parseISO(hoje).d, pago: true, origem: "app", categoria: "Outros" })
       : ops.addIncome(d, { month, descricao: "Entrada não anotada (conferência do saldo)", tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null });
-    // a conferência passa a contar com o lançamento
-    const ult = d.saldos[d.saldos.length - 1];
-    if (ult) {
-      ult.lancada = true;
-      if (dif < 0) ult.pago = Math.round((ult.pago + valor) * 100) / 100;
-      else ult.recebido = Math.round((ult.recebido + valor) * 100) / 100;
-    }
-    return undo;
+    return [diferencaLancada(d, dif), ...undo];
   });
   done();
   return { feito: dif < 0 ? "Lancei como gasto em Outros." : "Lancei como ganho." };

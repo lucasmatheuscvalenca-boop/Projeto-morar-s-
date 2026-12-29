@@ -18,7 +18,8 @@ import { money, pct, r2 } from "./money";
 import { prometeOQueNaoFaz } from "./naoFaz";
 import { numerosDaPergunta } from "./parser";
 import { pesaNoMes } from "./perguntas";
-import { apertoDoMes } from "./projecao";
+import { vencidasDoMesPassado } from "./contasAbertas";
+import { apertoDoMes, type Aperto } from "./projecao";
 import type { Doc, MensagemConversa } from "./store";
 import { semSegredos } from "./segredos";
 import { cortar, fold } from "./text";
@@ -34,9 +35,12 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const dias = diasAteFim(cur, hoje);
   const sem = semGanhoNoMes(cur, hoje);
   const { livre } = livreDoMes(cur);
+  let tirada = false, tiradas: Aperto["tiradas"];
   if (sem) l.push("Ela ainda não contou quanto ganha: não dá para dizer quanto pode gastar.");
   else {
     const aperto = apertoDoMes(c, cur, d, hoje);
+    tirada = Boolean(aperto?.antigas);
+    tiradas = aperto?.tiradas;
     l.push(`Livre até o fim de ${cur.label.split(" ")[0].toLowerCase()}: ${money(livre)} para ${dias} ${dias === 1 ? "dia" : "dias"} (${money(Math.max(0, r2(livre / Math.max(1, dias))))} por dia).`);
     // o livre já vem sem o que ela separa para guardar: quem conversa precisa saber disso para não assustar quem tem dinheiro
     const separado = r2(cur.restantePrevisto - livre);
@@ -57,6 +61,10 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const doMes = todasSaidas.filter((m) => m.data.startsWith(atual));
   if (doMes.length) l.push(`Ainda falta pagar neste mês: ${money(r2(-doMes.reduce((a, m) => a + m.valor, 0)))} (${doMes.length} ${doMes.length === 1 ? "conta" : "contas"}).`);
   else if (cur.recorrentes.length) l.push("As contas deste mês já estão todas pagas.");
+  // a do mês passado que ficou em aberto vai à parte: não sai do livre deste mês, e pode ser que ela só não tenha marcado
+  const antigas = vencidasDoMesPassado(c, hoje), mesPassado = monthName(addMonths(atual, -1)).toLowerCase();
+  if (antigas.length) l.push(`De ${mesPassado}, ainda em aberto aqui: ${antigas.slice(0, 6).map((a) => `${cortar(a.nome, 30)} ${money(a.valor)}, venceu ${ddmm(a.data!)}`).join("; ")}${antigas.length > 6 ? `; e mais ${antigas.length - 6}` : ""}. Fora do livre e das contas deste mês${tirada ? ", mas já tirada do que a conta aguenta por dia" : ""}. Ela pode ter pagado e esquecido de marcar: pergunte. Se já pagou, "comando": *paguei ${cortar(antigas[0].nome, 30).toLowerCase()} de ${mesPassado}*.`);
+  if (tiradas) l.push(`De ${mesPassado}, marcadas como pagas depois do saldo que ela mandou em ${ddmm(tiradas.em)}, e tiradas dele: ${tiradas.nomes.slice(0, 6).map((x) => cortar(x, 30)).join("; ")}. Se aquele saldo já estava sem esse dinheiro, peça o saldo de agora.`);
   const cats = cur.porCategoria.filter((g) => g.total > 0.004).slice(0, 6);
   const antes = c.months.find((m) => m.key === addMonths(atual, -1));
   // a conta que ainda vai vencer e o gasto previsto entram na categoria, mas o dinheiro ainda não saiu

@@ -14,6 +14,7 @@ import { botaoDe, comVerTudo } from "./descobrir";
 import { NOMES_DE_FONTE } from "./fontes";
 import { money, r2 } from "./money";
 import { marcaDe } from "./marcas";
+import type { ContasTiradas } from "./saldo";
 import { fold } from "./text";
 
 /** Um dos próximos meses do plano (o livre já sem o que guardar). */
@@ -110,6 +111,8 @@ export interface ContextoCoord {
   guardadoDeOnde?: string;
   /** as contas do mês passado que não foram pagas, e que o dinheiro dele não cobriu */
   deAntes?: number;
+  /** as contas do mês passado que já saíram de `caixa.disponivel` */
+  naCaixa?: number;
   /** quanto custa um mês (a média das contas) */
   custoMes: number;
   /** a meta de reserva da pessoa, em meses de contas */
@@ -141,6 +144,8 @@ export interface AgendaCoord {
   base: number;
   /** quanto a mais ela tem para usar hoje se não guardar neste mês (nos meses que vêm, a lista já conta assim) */
   semGuardar?: number;
+  /** quanto disso as contas do mês passado em aberto já tiraram (só quando quem manda é o saldo do banco) */
+  tirou?: number;
   movimentos: Movimento[];
   /** até que dia o conselho olha */
   ate: string;
@@ -211,7 +216,7 @@ export function feminino(nome: string): boolean {
   // sigla é masculina: o IPVA, o IPTU, o FGTS
   if (/^[A-Z]{2,6}$/.test(original)) return false;
   const p = fold(nome).trim().split(/\s+/)[0] ?? "";
-  return /(a|cao|sao|dade|gem)$/.test(p) && !/(ema|oma)$|^(dia|freela|frila|mapa|pijama|sofa|cha|guarda|para|panorama|delta)/.test(p);
+  return /(a|cao|sao|dade|gem)$/.test(p) && !/(ema|oma)$|^(dia|freela|frila|mapa|pijama|sofa|cha|guarda|para|panorama|delta|dentista|eletricista|motorista)/.test(p);
 }
 export const art = (nome: string) => (feminino(nome) ? "a" : "o");
 const pelo = (nome: string) => (feminino(nome) ? "pela" : "pelo");
@@ -234,6 +239,48 @@ export function comArtigo(nome: string): string {
   // "Tênis", "Gás" e "Carlos" terminam em s, e são um só
   if (!/(?:[aeo]|[aeo]i|õe|ãe)s$/i.test(um) || /^(?:gas|mes|ingles|frances|portugues|tres|atlas|lucas|carlos|marcos|douglas|jonas|elias|matias|tomas|thomas|messias|isaias|josias|pilates)$/.test(fold(um))) return `${art(nome)} ${minusc(nome)}`;
   return `${art(um.replace(/ões$/i, "ão").replace(/ais$/i, "al").replace(/s$/i, ""))}s ${minusc(nome)}`;
+}
+/** O nome da conta na frase: "o aluguel", "a fatura Nubank". */
+export const oNomeDela = (nome: string): string => (/^fatura /i.test(nome) ? `a ${minusc(nome)}` : comArtigo(nome));
+/**
+ * "Tirei também o aluguel de dezembro (R$ 1.300,00), que aqui ainda está em aberto. Se já pagou, me diz.": vai com o número que
+ * contou com ela. Quem pagou quase sempre só esqueceu de marcar: o app pergunta, e não acusa.
+ */
+export function fraseDasAntigas({ mes, contas }: { mes: string; contas: { nome: string; valor: number }[] }, /** só esta parte saiu: o resto, o dinheiro daquele mês cobre */ parte = Infinity): string {
+  const deMes = `de ${monthName(mes).toLowerCase()}`, soma = r2(contas.reduce((a, x) => a + x.valor, 0)), uma = contas.length === 1;
+  if (parte < soma - 0.004) return `Tirei também ${money(parte)} para ${uma ? `${oNomeDela(contas[0].nome)} ${deMes}` : `as ${contas.length} contas ${deMes}`}, que aqui ainda ${uma ? "está" : "estão"} em aberto. Se já pagou, me diz.`;
+  if (uma) return `Tirei também ${oNomeDela(contas[0].nome)} ${deMes} (${money(soma)}), que aqui ainda está em aberto. Se já pagou, me diz.`;
+  const nomes = contas.map((x) => `${oNomeDela(x.nome)} (${money(x.valor)})`);
+  return `Tirei também ${contas.length > 3 ? `${contas.length} contas ${deMes} (${money(soma)})` : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}, ${deMes}`}, que aqui ainda estão em aberto. Se já pagou, me diz.`;
+}
+/** A mesma, curta, para "e amanhã?" e o aviso da noite: "Já contando o aluguel de dezembro, que ainda está em aberto." */
+export function fraseCurtaDasAntigas({ mes, contas }: { mes: string; contas: { nome: string }[] }): string {
+  const deMes = `de ${monthName(mes).toLowerCase()}`, os = contas.map((x) => oNomeDela(x.nome));
+  return `Já contando ${os.length === 1 ? `${os[0]} ${deMes}, que ainda está` : `${os.length > 3 ? `${os.length} contas` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)},`} ${deMes}, que ainda estão`} em aberto.`;
+}
+/** Marcou como paga a do mês passado, e não dá para saber se o saldo que ela mandou já estava sem esse dinheiro: diz de onde saiu, e a saída. */
+export function fraseDasTiradas({ mes, nomes, saldo, em }: ContasTiradas): string {
+  const deMes = `de ${monthName(mes).toLowerCase()}`, os = nomes.map(oNomeDela);
+  const quais = os.length > 3 ? `${os.length} contas ${deMes}` : os.length > 1 ? `${os.slice(0, -1).join(", ")} e ${os.at(-1)}, ${deMes},` : `${os[0]} ${deMes}`;
+  return `Tirei ${quais} do saldo de ${money(saldo)}, que você me mandou em ${diaMes(em)}. Se ele já estava sem esse dinheiro, me manda o saldo de agora.`;
+}
+const diaMes = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
+/** "do aluguel e da luz" */
+export function eDe(nomes: string[]): string {
+  const das = nomes.map((n) => { const o = oNomeDela(n); return o === n ? `de ${n}` : `d${o}`; });
+  return das.length > 1 ? `${das.slice(0, -1).join(", ")} e ${das.at(-1)}` : das[0];
+}
+/** O que faltou no saldo é bem o valor de contas vencidas em aberto: fala delas, em vez de sugerir lançar a diferença. */
+export function fraseDaPergunta(contas: { nome: string; data: string | null }[], hoje: string): string {
+  const deMes = (a: { data: string | null }) => (a.data!.slice(0, 7) === hoje.slice(0, 7) ? "" : ` de ${monthName(a.data!.slice(0, 7)).toLowerCase()}`), iguais = contas.length > 1 && contas.every((a) => deMes(a) === deMes(contas[0]));
+  return `É o valor ${contas.length > 3 ? `de ${contas.length} contas` : iguais ? `${eDe(contas.map((a) => a.nome))}${deMes(contas[0]) && `,${deMes(contas[0])}`}` : eDe(contas.map((a) => a.nome + deMes(a)))}, que aqui ainda ${contas.length > 1 ? "estão" : "está"} em aberto. Já pagou? Manda *já paguei*.`;
+}
+/** A conta que ela marcou e o "Gasto não anotado" que ela lançou antes, do mesmo valor. */
+export const fraseRepetida = (nome: string, valor: number): string =>
+  `O *Gasto não anotado* de ${money(valor)} e ${oNomeDela(nome)} parecem o mesmo dinheiro, contado duas vezes: se for, mande *apagar gasto não anotado*. Se foi outro dinheiro que entrou, me diz quanto.`;
+/** Mandou o saldo de novo, e ele já estava sem o dinheiro das contas que o app tinha tirado na dúvida. */
+export function fraseDoAcerto(nomes: string[]): string {
+  return `Acertado. O dinheiro ${eDe(nomes)} já tinha saído antes. Se foi outro dinheiro que entrou, me diz quanto.`;
 }
 /** "o dinheiro da comissão", "do aluguel", "da mãe": de quem ou de quê. O nome de uma pessoa vai com "de", sem adivinhar se é homem ou mulher. */
 export function deQuem(nome: string): string {

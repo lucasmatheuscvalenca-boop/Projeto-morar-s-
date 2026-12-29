@@ -6,12 +6,12 @@
 //
 // Até o próximo dinheiro cair, o "por dia" é o que está na conta (menos as contas que vencem antes) dividido pelos
 // dias até lá, quando isso é menos que o livre do mês por dia: o livre conta com o ganho que ainda não caiu.
-import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
+import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
 import { faltaComDono, pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
 import { computeAll, datasNoMes, entraSemDono, fixoDeTodoMes, type Computed, type MonthView } from "./finance";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
-import { saldoDeHoje, saldoPeloAnotado } from "./saldo";
+import { saldoDeHoje, saldoPeloAnotado, tirarDoMesPassado, tiradasDoSaldo, type ContasTiradas } from "./saldo";
 import type { Doc } from "./store";
 
 export interface DiaSaldo {
@@ -38,7 +38,14 @@ export interface Aperto {
   proximoMes?: boolean;
   /** o ganho que falta não tem dia marcado: `entra` é o último dia do mês por falta de data, não um dia de verdade */
   semData?: boolean;
+  /** as contas do mês passado que ainda estão em aberto, já tiradas de `disponivel` */
+  antigas?: ContasAntigas;
+  /** as do mês passado já marcadas como pagas, que saíram do último saldo sem o app saber se ele já estava sem elas */
+  tiradas?: ContasTiradas;
 }
+
+/** As contas em aberto do mês passado que entraram numa conta de agora, e o mês delas (AAAA-MM). */
+export interface ContasAntigas { mes: string; contas: { nome: string; valor: number }[] }
 
 export interface Projecao {
   base: number;
@@ -53,6 +60,9 @@ export interface Projecao {
   negativoEm: DiaSaldo | null;
   /** quando foi a última conferência com o banco */
   conferidoEm: string;
+  /** as contas do mês passado que ainda estão em aberto, contadas como a pagar hoje */
+  antigas?: ContasAntigas;
+  tiradas?: ContasTiradas;
 }
 
 type DocSaldo = Pick<Doc, "saldos" | "settings" | "emprestimos">;
@@ -103,9 +113,13 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   }
   // a fatura paga em parte: a parte paga já saiu da conta, sai só o resto
   for (const b of m.avulsas) if (!b.pago) poe(dia(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), false, pagaOSeparado(b));
+  // a do mês passado que venceu e ficou sem pagar também sai daqui, hoje, como a atrasada deste mês: o livre do mês novo não
+  // muda (ela é do outro), mas o que está na conta não é para o dia a dia
+  const mesPassado = addMonths(m.key, -1), antigas = tirarDoMesPassado(c, hoje), tiradas = tiradasDoSaldo(c, doc.saldos, hoje);
+  for (const a of antigas) poe(hojeDia, `${a.nome} de ${monthName(mesPassado).toLowerCase()}`, -a.valor);
   // só os ganhos com dia marcado tiram o "sem data" do último dia
   const comData = new Set(m.incomes.filter((i) => i.falta > 0.005 && i.dia != null).map((i) => dia(i.dia)));
-  return { base, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), separado: separadoNaConta(c, m), proximo: () => proximoDinheiro(c, m, doc.settings) };
+  return { base, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), separado: separadoNaConta(c, m), ...(tiradas ? { tiradas } : {}), ...(antigas.length ? { antigas: { mes: mesPassado, contas: antigas.map(({ nome, valor }) => ({ nome, valor })) } } : {}), proximo: () => proximoDinheiro(c, m, doc.settings) };
 }
 
 /**
@@ -146,7 +160,7 @@ function proximoDinheiro(c: Computed, m: MonthView, settings: DocSaldo["settings
 }
 
 function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<typeof montar>>): Aperto | null {
-  const { hojeDia, ultimo } = b;
+  const { hojeDia, ultimo } = b, comAntigas = { ...(b.antigas ? { antigas: b.antigas } : {}), ...(b.tiradas ? { tiradas: b.tiradas } : {}) };
   // o que ela separou ("a comissão é para a viagem") está na conta, mas não é para o dia a dia; o que vem com dono também não
   // (e a compra que é dele, na fatura, quem paga é ele)
   const base = b.base - b.separado, eventos = new Map([...b.eventos].map(([k, es]) => [k, es.filter((e) => !e.comDono).map((e) => ({ ...e, valor: r2(e.valor + (e.doSeparado ?? 0)) }))] as const));
@@ -164,7 +178,7 @@ function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<ty
     const dias = ultimo - hojeDia + 1 + (proximo.entra - 1);
     const porDia = Math.max(0, disponivel) / dias;
     if (porDia >= porDiaMes - 0.005) return null;
-    return { porDia: r2(porDia), disponivel: r2(disponivel), ate: ultimo, entra: proximo.entra, dias, proximoMes: true };
+    return { porDia: r2(porDia), disponivel: r2(disponivel), ate: ultimo, entra: proximo.entra, dias, proximoMes: true, ...comAntigas };
   }
   if (entra == null || entra <= hojeDia) return null;
   let disponivel = base;
@@ -172,7 +186,7 @@ function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<ty
   const dias = entra - hojeDia;
   const porDia = Math.max(0, disponivel) / dias;
   if (porDia >= porDiaMes - 0.005) return null;
-  return { porDia: r2(porDia), disponivel: r2(disponivel), ate: entra - 1, entra, dias, ...(entra === ultimo && b.semData ? { semData: true } : {}) };
+  return { porDia: r2(porDia), disponivel: r2(disponivel), ate: entra - 1, entra, dias, ...(entra === ultimo && b.semData ? { semData: true } : {}), ...comAntigas };
 }
 
 /**
@@ -212,7 +226,7 @@ export function projecaoSaldo(c: Computed, m: MonthView, doc: DocSaldo, hoje: st
     dias.push({ data: isoDate(y, mo, d), dia: d, saldo: r2(saldo), eventos: ev });
   }
   const menor = dias.reduce((a, x) => (x.saldo < a.saldo ? x : a), dias[0]);
-  return { base, porDia: r2(aperto ? aperto.porDia : livre / (restantes + 1)), aperto, dias, menor, fim: dias[dias.length - 1], negativoEm: dias.find((x) => x.saldo < 0) ?? null, conferidoEm: doc.saldos[doc.saldos.length - 1].em };
+  return { base, porDia: r2(aperto ? aperto.porDia : livre / (restantes + 1)), aperto, dias, menor, fim: dias[dias.length - 1], negativoEm: dias.find((x) => x.saldo < 0) ?? null, conferidoEm: doc.saldos[doc.saldos.length - 1].em, ...(b.tiradas ? { tiradas: b.tiradas } : {}), ...(b.antigas ? { antigas: b.antigas } : {}) };
 }
 
 /** "gastando só o livre (R$ 80,00 por dia)" ou, com aperto, "gastando só o de cada dia (R$ 33,00 até o dia 14)". */
