@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 28/12/2026
+Atualizado em: 29/12/2026
 
 ## Com o Lucas
 
@@ -44,6 +44,14 @@ Atualizado em: 28/12/2026
 
 ## Com o Claude
 
+- [ ] **Virada do mês, detalhes que ficaram (29/12).** A conta do mês passado que ficou em aberto já é contada na primeira semana do mês novo. Falta decidir ou arrumar:
+  - as contas sem dia marcado e as semanais do mês passado ainda não entram;
+  - no dia 8 ela sai da conta do dia, mesmo sem ter sido paga (continua na Agenda);
+  - "apaga o dentista de dezembro" responde que não achou em janeiro, e "apaga o aluguel" em 1/1 olha só o mês novo;
+  - "quanto está minha fatura?" e o resumo da semana não falam da antiga;
+  - pagar só uma parte marca a conta inteira;
+  - na tela, o botão "Lançar" da conferência do saldo não fala da conta que pode explicar a diferença (muda o visual: mostrar ao Lucas antes);
+  - o botão "Paguei" da fatura, na tela, não tem desfazer.
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
 - [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
 - [ ] Conferir num iPhone de verdade a seta do "Instalar o app" (iOS 26 com a barra compacta, "Embaixo" e "No alto") e no iPad do Lucas. O site não consegue saber onde fica a barra do Safari; o "Não achou aí? Mostrar outro lugar" cobre os outros jeitos e o app lembra o escolhido.
