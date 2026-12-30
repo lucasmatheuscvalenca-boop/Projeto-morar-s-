@@ -13,7 +13,6 @@ import { getComputed } from "@/lib/repo";
 import { contasNaAgenda, dataNoMes, type ContaNaAgenda } from "@/lib/agendaDoMes";
 import { mesCalculado } from "@/lib/perguntas";
 import { mesesDeAntes, nomeComMes } from "@/lib/contasAbertas";
-import { doMesDele, ganhosDeAntes } from "@/lib/ganhosDeAntes";
 
 export const dynamic = "force-dynamic";
 
@@ -48,10 +47,6 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const receber = (doApp(mes)?.incomes ?? [])
     .filter((i) => !i.auto && i.falta > 0)
     .map((i) => ({ id: i.id, nome: i.descricao, dia: i.dia, valor: i.falta, data: dataNoMes(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
-
-  // o que era para ter caído num mês que passou: com o mês escrito, e fora do "A receber" de cima (ninguém sabe se já veio)
-  const queNaoCaiu = (mes === mesAtual ? ganhosDeAntes(c, hoje) : [])
-    .map((i) => ({ id: i.id, nome: `${i.descricao}${doMesDele(i)}`, dia: i.dia, valor: i.falta, data: dataNoMes(i.month, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
 
   const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + i.valor, 0);
   // também as deste mês: no celular elas ficavam só como um ponto num dia que já passou
@@ -182,7 +177,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   }
   const comDia = Object.keys(marcas).sort();
   const inicial = mes === mesAtual ? hoje : (comDia[0] ?? `${mes}-01`);
-  const semDia = [...doMes.filter((i) => !i.data).map(linhaItem), ...queNaoCaiu.map(linhaReceber), ...receber.filter((r) => !r.data).map(linhaReceber)];
+  const semDia = [...doMes.filter((i) => !i.data).map(linhaItem), ...receber.filter((r) => !r.data).map(linhaReceber)];
   const aSeguir = comDia.filter((d) => d > hoje);
   const nomeMes = monthLabel(mes).split(" ")[0].toLowerCase();
 

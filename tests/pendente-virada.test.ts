@@ -78,10 +78,12 @@ describe("à vista até ela dizer, com o mês escrito", () => {
       assert.ok((await f.foto()).icone >= 1, dia);
     }, depoisDaVirada);
   });
-  it("o recebimento: na conversa, na Agenda e no que quem conversa lê; e nunca como dinheiro que já existe", async () => {
+  it("o recebimento: na conversa, no mês dele e no que quem conversa lê; e nunca como dinheiro que já existe", async () => {
     await emCada(base(), async (f, dia) => {
       const r = await f.diz(RECEBER); assert.match(r, /De dezembro[\s\S]*Comissão[\s\S]*R\$ 800,00/, `${dia}: ${r}`);
-      const ag = limpo(await f.agenda()); assert.match(ag, /Comissão de dezembro era para .*22.*R\$ 800,00/, `${dia}: ${ag.slice(0, 700)}`);
+      // (fica no Mês de dezembro; na Agenda de janeiro, a linha dele espera o Lucas escolher onde entra, e o valor não conta)
+      assert.match(limpo(await f.mes("2026-12")), /Comissão R\$ 800,00 Marcar como recebido/, dia);
+      const ag = limpo(await f.agenda()); assert.doesNotMatch(ag, /Comissão/, `${dia}: ${ag.slice(0, 700)}`); assert.doesNotMatch(ag, /A receber R\$ 3\.800,00/, dia);
       assert.match(await f.quadro(), /De dezembro, ainda não caiu aqui: Comissão R\$ 800,00, era para 22\/12/, dia);
     }, depoisDaVirada);
   });
@@ -141,13 +143,13 @@ describe("ela responde", () => {
       assert.match(await f.diz(RECEBER), /De dezembro[\s\S]*Comissão/, dia);
     });
   });
-  it("e pelo toque da Agenda, com o mesmo resultado", async () => {
+  it("e pelo toque no Mês de dezembro, com o mesmo resultado", async () => {
     const acoes = await import("../src/app/actions");
     for (const dia of depoisDaVirada) await pessoa(base(), "2026-12-28", async (f) => {
-      await ate(f, dia); const soma = await f.soma(), campos = toque(await f.agenda(), /Comissão de dezembro como recebido/i);
+      await ate(f, dia); const soma = await f.soma(), campos = toque(await f.mes("2026-12"), /Comissão como recebido/i);
       assert.ok(campos, dia); await acoes.receiveIncomeAction(campos!);
       assert.equal(await f.livre("2026-12"), 100, dia); assert.deepEqual(await f.soma(), soma, dia);
-      assert.doesNotMatch(limpo(await f.agenda()), /Comissão de dezembro/, dia);
+      assert.equal(toque(await f.mes("2026-12"), /Marcar Comissão como recebido/i), null, dia);
     });
   });
   it("\"a comissão de dezembro caiu dia 30/12\": ela disse quando, e fica em dezembro", async () => {
