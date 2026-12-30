@@ -4,7 +4,7 @@
 // dezembro sem resposta, e a comissão (800, dia 22).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { base, ganho, mandou, pessoa, type Doc, type Pessoa } from "./pendente-base";
+import { base, conta, ganho, mandou, pessoa, type Doc, type Pessoa } from "./pendente-base";
 
 const uma = async (hoje: string, hora: number) => (await import("../src/lib/rodarIniciativa")).rodarIniciativa({ hoje, hora, agora: new Date() });
 /** só contas; contas e a comissão; só recebimentos (a aula de 300 e a comissão) */
@@ -94,6 +94,21 @@ describe("\"Qual muda para dia 10?\": a resposta muda a data, e nunca dá baixa"
     await naVirada("contas", async (diz, f) => { await diz("vou pagar dia 10"); assert.match(await diz("já paguei"), /^Qual: Luz de dezembro ou Internet de dezembro\?/); assert.deepEqual(ficou(await f.ler()), NADA.contas); }, ["whatsapp"], [null]);
     await naVirada("contas", async (diz, f) => { await diz("vou pagar dia 10"); assert.match(await diz("a luz, já paguei a internet"), QUAL); assert.deepEqual(ficou(await f.ler()), NADA.contas); }, ["whatsapp"], [null]);
   });
+  it("o que ela negou não muda: \"a comissão não, só a luz\" lia o \"não\" como \"no\", e mudava as duas (o revisor, 30/12)", async () => {
+    for (const [tipo, abre, falas] of [
+      ["misto", "dia 10", ["a comissão não, só a luz", "a comissão não", "a luz não, só a internet"]],
+      ["contas", "vou pagar dia 10", ["a luz não, só a internet", "a luz sim, a internet não", "a internet, a luz não", "a luz não", "todas não"]],
+      ["recebe", "só recebo dia 10", ["a comissão não, só a aula", "a aula não"]],
+    ] as [keyof typeof TIPOS, string, string[]][]) for (const fala of falas) await naVirada(tipo, async (diz, f) => {
+      await diz(abre); const r = await diz(fala); assert.deepEqual(ficou(await f.ler()), NADA[tipo], `${fala}: ${r}`); assert.doesNotMatch(r, /fica para|Passei para|^Paga|^Recebido/m, r);
+    }, ["whatsapp"]);
+    // e o nome que ela diz depois resolve
+    await naVirada("misto", async (diz, f) => { await diz("dia 10"); await diz("a comissão não, só a luz"); await diz("a luz"); assert.deepEqual(ficou(await f.ler()), { ...NADA.misto, dias: { luz: DEZ } }); }, ["whatsapp"], [null]);
+  });
+  it("\"tudo pago\" é que já aconteceu: não muda a data de nada", async () => {
+    for (const fala of ["tudo pago", "já tá tudo pago", "as duas pagas"]) await naVirada("contas", async (diz, f) => { await diz("vou pagar dia 10"); await diz(fala); assert.deepEqual(ficou(await f.ler()).dias, {}, fala); }, ["whatsapp"], [null]);
+    await naVirada("misto", async (diz, f) => { await diz("dia 10"); await diz("tudo pago"); const x = ficou(await f.ler()); assert.deepEqual([x.dias, x.caiu, x.em], [{}, [], NADA.misto.em]); }, ["whatsapp"], [null]);
+  });
   it("outro dia pergunta de novo, com o dia novo; outro assunto segue o caminho dele", async () => {
     await naVirada("contas", async (diz, f) => { await diz("vou pagar dia 10"); assert.match(await diz("dia 12"), /^Qual muda para dia 12 de janeiro:/); await diz("a luz"); assert.deepEqual(ficou(await f.ler()).dias, { luz: "2027-01-12" }); }, ["app"], [null]);
     await naVirada("contas", async (diz, f) => { await diz("vou pagar dia 10"); assert.match(await diz("mercado 45"), /^Anotado: R\$ 45,00/); assert.deepEqual(ficou(await f.ler()), NADA.contas); });
@@ -174,5 +189,23 @@ describe("\"já paguei todas e a comissão caiu\": cada coisa com o que ela diss
       await naVirada("misto", async (diz, f) => { assert.equal(await diz(fala), "Qual: Luz de dezembro, Internet de dezembro ou Comissão de dezembro? Se foi tudo, mande tudo.", fala); assert.deepEqual(ficou(await f.ler()), NADA.misto); }, ["whatsapp"], [null]);
       await naVirada("misto", async (diz, f) => { assert.equal(await diz(fala), "Combinado.", fala); assert.deepEqual(ficou(await f.ler()), NADA.misto); }, ["whatsapp"], [COM]);
     }
+  });
+});
+
+describe("conta e recebimento com o mesmo nome, na virada", () => {
+  // "Aluguel" que ela paga (1.200) e "Aluguel" que ela recebe (800): "o aluguel caiu", a frase que a mensagem ensina, marcava a conta
+  const dois = (nome: string) => base({ tudo: true, mexe: (d) => { d.recurring.push(conta(21, "Aluguel", 1200, 15)); d.incomes.push(ganho(10, "2026-12", nome, 800, 20, "Pendente")); } });
+  const caso = async (nome: string, falas: string[], pagou: boolean, caiu: boolean) => { for (const fala of falas) await pessoa(dois(nome), "2026-12-28", async (f) => {
+    await f.dia("2027-01-01", 13); const m = await uma("2027-01-01", 13); assert.match(m?.texto ?? "", /A pagar: \*aluguel\*[^]*A receber: \*aluguel/); await f.dia("2027-01-01", 15);
+    const r = await f.diz(fala, null, "whatsapp"), d = await f.ler();
+    assert.deepEqual([d.recurringPaid.some((p) => p.recurringId === 21 && p.month === "2026-12" && p.pago), d.incomes.find((i) => i.id === 10)!.status === "Recebido"], [pagou, caiu], `${nome}, ${fala}: ${r}`);
+  }); };
+  it("o que caiu é o que ela recebe", async () => { await caso("Aluguel", ["o aluguel caiu", "recebi o aluguel"], false, true); await caso("Aluguel do João", ["o aluguel caiu", "recebi o aluguel do joão"], false, true); });
+  it("e o que ela pagou é a conta", async () => { await caso("Aluguel", ["já paguei o aluguel", "paguei o aluguel de dezembro"], true, false); await caso("Aluguel do João", ["já paguei o aluguel"], true, false); });
+});
+
+describe("uma já foi, e a outra ainda vem, na mesma frase", () => {
+  it("\"paguei a luz, a internet só dia 10\" não dá baixa nas duas", async () => {
+    await naVirada("contas", async (diz, f) => { const r = await diz("paguei a luz, a internet só dia 10"); assert.notDeepEqual(ficou(await f.ler()).pagas, ["internet", "luz"], r); assert.ok(!ficou(await f.ler()).pagas.includes("internet"), r); }, ["whatsapp"], [null]);
   });
 });

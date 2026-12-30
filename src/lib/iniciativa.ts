@@ -524,7 +524,8 @@ function qualMuda(f: string, itens: ItemDaPergunta[], para: DiaNovo, d: Partial<
     const cabem = ditas.length ? itens.flatMap((y, i) => (ditas.every((p) => fold(y.nome).split(" ").includes(p)) ? [i] : [])) : [];
     if (cabem.length === 1) { sao = cabem; resto = quando ?? ""; } else if (cabem.length) return perguntaQualMuda(itens, para);
   }
-  const novo = /^(?:(?:pra|para|pro|o|a|no|na|em|de) ?)*$/.test(resto) ? para : lerDiaNovo(resto, hoje);
+  if (/^(?:ja )?(?:(?:ta|esta|foi) )?(?:tudo|todas|todos|as duas|os dois) pag[ao]s?(?: ja)?$/.test(f)) return "já foi";
+  const novo = /^(?:(?:pra|para|pro|o|a|no|na|em|de)\b ?)*$/.test(resto) ? para : lerDiaNovo(resto, hoje);
   if (!novo || (novo.dia != null && dataDe(novo) <= hoje)) {
     if (JA_FOI.test(f)) return "já foi";
     // "a luz não, só a internet": é desta pergunta, e o app não sabe ler
@@ -575,6 +576,10 @@ function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: strin
     ] };
   }
   if (!r) return null;
+  // conta e recebimento com o mesmo nome: "o aluguel caiu" é o que ela recebe
+  if (r.paguei !== r.caiu) r.nomes = r.nomes.map((i) => { if (itens[i].entrada === r.caiu) return i; const n = ` ${fold(chamados[i]).trim()} `, j = itens.findIndex((x, k) => x.entrada === r.caiu && ` ${fold(chamados[k]).trim()} `.includes(n)); return j < 0 ? i : j; });
+  // "paguei a luz, a internet só dia 10": uma já foi, e a outra ainda vem
+  if (r.vem && r.nomes.length > 1 && (r.paguei || r.caiu || r.sim) && (r.so || !r.data || maisPerto(dataDe(r.vem), r.data, hoje))) return { ...qual(itens), duvida: true };
   // "paguei", quando a pergunta é o que caiu, é de outra coisa; e "caiu", quando é o que ela pagou, também
   const cabem = r.nomes.length ? r.nomes.map((i) => itens[i]) : r.caiu && !r.paguei ? caem : r.paguei && !r.caiu ? pagos : itens;
   if (!cabem.length) return null;
