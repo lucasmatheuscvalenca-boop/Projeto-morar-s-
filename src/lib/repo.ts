@@ -37,7 +37,7 @@ function marcaDoGanho(antes: Income | null, depois: Pick<Income, "month" | "stat
 
 export function datasetOf(d: Doc): Dataset {
   // meses de antes de a pessoa começar no app não contam (o dinheiro daquele mês não está aqui)
-  const desde = mesDoComeco(d);
+  const desde = mesDoComeco(d), saldo = d.saldos?.at(-1)?.em;
   const conta = (k: string) => !desde || k >= desde;
   return {
     months: d.months.filter((m) => conta(m.key)).map((m) => ({ key: m.key, guardado: m.guardado ?? null })),
@@ -56,6 +56,7 @@ export function datasetOf(d: Doc): Dataset {
     regras: d.regrasCategoria ?? [],
     ...(d.separa ? { separa: d.separa } : {}),
     ...(d.aindaDevo ? { aindaDevo: d.aindaDevo } : {}),
+    ...(saldo ? { saldoEm: diaLocal(saldo) } : {}),
   };
 }
 

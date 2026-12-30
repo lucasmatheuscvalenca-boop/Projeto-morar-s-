@@ -167,22 +167,22 @@ describe("ela responde", () => {
 });
 
 describe("quem não marcou nenhuma conta naquele mês", () => {
-  it("vê na lista e na Agenda, mas não sai do por dia até ela responder", async () => {
-    // 3.000 − 2.800 = 200 na conta. Em 4 dias, 50; com a internet respondida, 25
+  it("vê na lista e na Agenda; com o saldo dito, do dia 8 em diante não sai do por dia até ela responder", async () => {
+    // o saldo é 200; com o salário, 3.200, menos os 300 de janeiro: 2.900 em 28 dias = 103,57. Com a internet respondida, 2.800 = 100
     await pessoa(base({ nunca: true, mercado: 2800 }), "2026-12-31", async (f) => {
-      await f.dia("2027-01-01");
+      await f.diz("saldo 200"); await f.dia("2027-01-05"); await f.diz("recebi o salário"); await f.dia("2027-01-08");
       const r = await f.diz(LISTA); assert.match(r, /De dezembro, em aberto[\s\S]*Luz[\s\S]*Internet/, r);
       assert.match(limpo(await f.agenda()), /Luz de dezembro[\s\S]*Internet de dezembro/); assert.match(await f.quadro(), /De dezembro, ainda em aberto aqui: Luz/);
-      assert.equal((await f.foto()).porDia, 50); assert.doesNotMatch(await f.diz(HOJE), /Tirei também/);
-      await f.diz("ainda não paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 25);
+      assert.equal((await f.foto()).porDia, 103.57); assert.doesNotMatch(await f.diz(HOJE), /Tirei também/); assert.doesNotMatch(await f.quadro(), /mas já tirada do que a conta aguenta/);
+      await f.diz("ainda não paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 100); assert.match(await f.quadro(), /mas já tirada do que a conta aguenta/);
       assert.match(await f.diz(HOJE), /Tirei também a internet de dezembro \(R\$ 100,00\)/);
-      await f.diz("desfazer"); assert.equal((await f.foto()).porDia, 50);
-      // pagou a internet, já em janeiro: respondeu só por ela, e a luz segue sem sair (200 − 100, em 4 dias)
-      await f.diz("paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 25);
+      await f.diz("desfazer"); assert.equal((await f.foto()).porDia, 103.57);
+      // pagou a internet, já em janeiro: respondeu só por ela, e a luz segue sem sair
+      await f.diz("paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 100);
     });
   });
-  it("e em março também", async () => {
-    await pessoa(base({ nunca: true, mercado: 2800 }), "2026-12-28", async (f) => { await ate(f, "2027-03-01"); assert.match(await f.diz(LISTA), /De dezembro, em aberto/); assert.equal((await f.foto()).porDia, 87.1); /* 400 em 4 = 100: vale o livre */ });
+  it("e em março também; sem saldo dito, as duas seguem saindo do anotado", async () => {
+    await pessoa(base({ nunca: true, mercado: 2800 }), "2026-12-28", async (f) => { await ate(f, "2027-03-01"); assert.match(await f.diz(LISTA), /De dezembro, em aberto/); assert.equal((await f.foto()).porDia, 25); /* 400 − 300 de dezembro = 100, em 4 */ });
   });
 });
 

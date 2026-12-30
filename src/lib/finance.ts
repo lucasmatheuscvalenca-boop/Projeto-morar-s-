@@ -288,6 +288,8 @@ export interface Dataset {
   separa?: Separa;
   /** As contas que ela disse que ainda não pagou, e o dia em que vai pagar (contasAbertas.ts). */
   aindaDevo?: Record<string, string>;
+  /** O dia do último saldo que ela mandou (AAAA-MM-DD): a conta que venceu até ele já pode ter saído dele (contasAbertas.ts). */
+  saldoEm?: string;
 }
 
 export interface IncomeView extends Income {

@@ -42,7 +42,11 @@ describe("a conta: \"vou pagar dia 10\"", () => {
     });
   });
   it("quem não marca conta nenhuma respondeu: agora ela sai do que dá por dia", async () => {
-    await em("2027-01-01", async (f) => { assert.equal((await f.foto()).porDia, 50); await responde(f, "paguei internet de dezembro", "vou pagar dia 10"); assert.equal((await f.foto()).porDia, 25); }, base({ nunca: true, mercado: 2800 }));
+    // com o saldo dito, em 8/1 ela só está na lista: 3.200 − 300 de janeiro = 2.900 em 28 dias. Com a internet de dezembro, 2.800
+    await em("2026-12-31", async (f) => {
+      await f.diz("saldo 200"); await f.dia("2027-01-05"); await f.diz("recebi o salário"); await f.dia("2027-01-08"); assert.equal((await f.foto()).porDia, 103.57);
+      await responde(f, "paguei internet de dezembro", "vou pagar dia 10"); assert.equal((await f.foto()).porDia, 100);
+    }, base({ nunca: true, mercado: 2800 }));
   });
   it("\"vou pagar hoje\" e o dia que ela já tem não mudam nada", async () => {
     await em("2026-12-28", async (f) => { const antes = JSON.stringify((await f.ler()).recurring); for (const t of ["vou pagar hoje", "ainda não"]) { const r = await responde(f, "paguei internet", t); assert.match(r, /fica como está/, r); } const d = await f.ler(); assert.equal(JSON.stringify(d.recurring), antes); assert.equal(d.aindaDevo, undefined); });

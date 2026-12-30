@@ -369,12 +369,16 @@ export async function saveBillAction(f: FormData) {
   const id = int(f, "id");
   const valor = parseValorCampo(f.get("valor"));
   if (!id || valor == null) return;
-  const { mudarCompra } = await import("@/lib/compraNaFatura");
+  const { mudarCompra } = await import("@/lib/compraNaFatura"), { desmarcar } = await import("@/lib/contasConversa");
   // compra dentro de uma fatura que a pessoa informou: o total dela fica (a diferença vai para "Outras compras no cartão")
-  await act("app", `Conta editada: ${str(f, "conta")}`, (d) => {
+  const mudar = (d: Doc) => {
     const { undo } = mudarCompra(d, id, { conta: str(f, "conta") || "Conta", valor, dia: int(f, "dia"), tipo: str(f, "tipo") === "Fixa" ? "Fixa" : "Variável", pago: f.get("pago") === "on", noCartao: f.get("noCartao") === "on", categoria: cat(f, d.categoriasProprias), parcelas: f.get("noCartao") === "on" && (int(f, "parcelas") ?? 1) > 1 ? Math.min(48, int(f, "parcelas") as number) : null, ...(f.get("repasse") === "on" ? { repasse: true } : {}), ...formaDoForm(f) });
     refazSeparado(d, todayISO(), id, undo);
     return undo;
+  };
+  await act("app", `Conta editada: ${str(f, "conta")}`, (d) => {
+    const era = d.bills.find((b) => b.id === id);
+    return era?.pago && !era.noCartao && f.get("pago") !== "on" ? desmarcar(d, `bill:${id}`, era.month, todayISO(), () => mudar(d)) : mudar(d);
   });
   const mes = (await readDoc()).bills.find((b) => b.id === id)?.month;
   if (mes) await avisarLimitesDaTela(mes).catch(() => {});
@@ -385,8 +389,8 @@ export async function toggleBillAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
   const { marcarPaga } = await import("@/lib/compraNaFatura");
-  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo");
-  await act("app", pago ? "Conta marcada como paga" : "Conta desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `bill:${id}`, null, () => marcarPaga(d, id, true)).undo : marcarPaga(d, id, false)));
+  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
+  await act("app", pago ? "Conta marcada como paga" : "Conta desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `bill:${id}`, null, () => marcarPaga(d, id, true)).undo : desmarcar(d, `bill:${id}`, d.bills.find((b) => b.id === id)?.month ?? "", todayISO(), () => marcarPaga(d, id, false))));
   done();
 }
 
@@ -406,8 +410,8 @@ export async function toggleRecurringAction(f: FormData) {
   const month = str(f, "month");
   if (!id || !isMonthKey(month)) return;
   // a previsão da fatura marcada como paga vira a fatura de verdade paga (veja ops.pagarFixa)
-  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo");
-  await act("app", pago ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `rec:${id}:${month}`, null, () => ops.pagarFixa(d, id, month, true)).undo : ops.pagarFixa(d, id, month, false)));
+  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
+  await act("app", pago ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `rec:${id}:${month}`, null, () => ops.pagarFixa(d, id, month, true)).undo : desmarcar(d, `rec:${id}:${month}`, month, todayISO(), () => ops.pagarFixa(d, id, month, false))));
   done();
 }
 
@@ -1169,11 +1173,11 @@ export async function toggleFaturaAction(f: FormData) {
   if (!isMonthKey(month)) return;
   const pago = str(f, "pago") === "1";
   const { chaveFaturaPaga } = await import("@/lib/finance");
-  const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal"), { marcarComOSaldo } = await import("@/lib/jaNoSaldo");
+  const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal"), { marcarComOSaldo } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
   await mutate((d) => {
     const ja = Boolean(d.faturasPagas[chave] || d.faturasParciais?.[chave]);
     if (pago) marcarComOSaldo(d, todayISO(), `fatura:${chave}`, null, () => { d.faturasPagas[chave] = true; return []; });
-    else delete d.faturasPagas[chave];
+    else desmarcar(d, `fatura:${chave}`, month, todayISO(), () => { delete d.faturasPagas[chave]; return []; });
     ops.faturaDepois(d, chave, ja);
     ops.atividade(d);
   });

@@ -716,8 +716,8 @@ describe("9. o app não supõe, pergunta: a pergunta fica no saldo, e só vale n
     for (const fala of ["já paguei", "já paguei o aluguel e a luz de dezembro"]) await pessoa(gente("k3"), "2026-12-31", async (f) => {
       assert.match(await f.diz("saldo 2.225,20"), /^Bateu/); await f.dia(UM); assert.match(await f.diz("saldo 1.125,20"), /É o valor do aluguel de dezembro, que/); await f.dia(TRES);
       assert.ok((await f.diz("saldo 937,80")).endsWith("É o valor da luz e do aluguel, de dezembro, que aqui ainda estão em aberto. Já pagou? Manda já paguei."));
-      // ela não marcou conta nenhuma em dezembro: nada disso sai do por dia até ela responder (Lucas, 30/12). 4.500 − 1.287,40 − 900 = 2.312,60 em 29 dias
-      assert.equal((await f.foto()).porDia, 79.74); await f.diz(fala); assert.equal((await f.foto()).previsao!.base, 937.8); assert.match(await f.quadro(), /Dentista/); assert.match(await f.diz("saldo 937,80"), /^Bateu/);
+      // na primeira semana as três ainda saem do por dia: os 937,80 não cobrem os 1.547,40. Respondendo de duas, sobra o livre: 4.500 − 1.287,40 − 900 = 2.312,60 em 29 dias
+      assert.equal((await f.foto()).porDia, 0); await f.diz(fala); assert.equal((await f.foto()).porDia, 79.74); assert.equal((await f.foto()).previsao!.base, 937.8); assert.match(await f.quadro(), /Dentista/); assert.match(await f.diz("saldo 937,80"), /^Bateu/);
     });
   });
   it("\"Tirei o aluguel do saldo\" aparece quando ela marca, e depois só na primeira semana", async () => {

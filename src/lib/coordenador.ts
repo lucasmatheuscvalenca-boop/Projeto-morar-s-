@@ -253,6 +253,12 @@ export function fraseDasAntigas({ mes, contas }: { /** vazio: são de meses dife
   const nomes = contas.map((x) => `${oNomeDela(x.nome)} (${money(x.valor)})`);
   return `Tirei também ${contas.length > 3 ? `${contas.length} contas ${deMes} (${money(soma)})` : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}${mes && `, ${deMes}`}`}, que aqui ainda estão em aberto. Se já pagou, me diz.`;
 }
+/** O contrário: a que está na lista e não saiu do valor (contasAbertas.ts, `ficamNaLista`). Diz, e pergunta. */
+export function fraseDasQueFicam({ mes, contas }: { mes: string; contas: { nome: string; valor: number }[] }): string {
+  const deMes = mes ? ` de ${monthName(mes).toLowerCase()}` : "", os = contas.map((x) => `${oNomeDela(x.nome)} (${money(x.valor)})`), uma = contas.length === 1;
+  const quais = uma ? `${oNomeDela(contas[0].nome)}${deMes} (${money(contas[0].valor)})` : contas.length > 3 ? `${contas.length} contas${deMes || " de meses passados"} (${money(r2(contas.reduce((a, x) => a + x.valor, 0)))})` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}${deMes && `,${deMes}`}`;
+  return `Não tirei ${quais}, que ${uma ? "continua" : "continuam"} na lista. Já pagou? Mande${uma ? "" : ", por exemplo:"} *paguei ${oNomeDela(contas[0].nome)}${deMes}*.`;
+}
 /** A mesma, curta, para "e amanhã?" e o aviso da noite: "Já contando o aluguel de dezembro, que ainda está em aberto." */
 export function fraseCurtaDasAntigas({ mes, contas }: { mes: string; contas: { nome: string }[] }): string {
   const deMes = mes ? `de ${monthName(mes).toLowerCase()}` : "de meses passados", os = contas.map((x) => oNomeDela(x.nome));

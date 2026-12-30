@@ -94,20 +94,30 @@ export const mesesDeAntes = (c: Computed, hoje: string): MonthView[] => c.months
  */
 export const vencidasDeAntes = (c: Computed, hoje: string): ContaAberta[] => porData(mesesDeAntes(c, hoje).flatMap((m) => contasAbertasDoMes(m, true)).filter((a) => !a.previsto));
 
-/** Ela marcou alguma conta deste mês, dentro dele (a resposta de depois da virada fala só daquela conta)? Quem não marca nenhuma quase sempre já pagou: a conta fica à vista, e só sai do que dá por dia quando ela responder. */
-const marcaContas = (m: MonthView): boolean => m.recorrentes.some((r) => r.pago && !r.pagoDepois) || m.avulsas.some((b) => !b.pagoDepois && (b.fatura ? b.pago || Boolean(b.pagoParcial) : b.pago && b.tipo === "Fixa"));
+/** Guardado com o que ela disse que ainda deve (`aindaDevo`): ela marcava as contas daquele mês, e desmarcou. Continua sendo de quem marca. */
+export const refDeQuemMarca = (mes: string): string => `marca:${mes}`;
+/** Ela marcou alguma conta deste mês, dentro dele (a resposta de depois da virada fala só daquela conta)? Quem não marca nenhuma quase sempre já pagou. */
+export const marcaContas = (c: Computed, m: MonthView): boolean => refDeQuemMarca(m.key) in (c.ds?.aindaDevo ?? {}) || m.recorrentes.some((r) => r.pago && !r.pagoDepois) || m.avulsas.some((b) => !b.pagoDepois && (b.fatura ? b.pago || Boolean(b.pagoParcial) : b.pago && b.tipo === "Fixa"));
 
-/** As dos meses que passaram que saem do que está na conta: as de quem marca as contas, e as que ela disse que ainda não pagou. */
-export function tirarDeAntes(c: Computed, hoje: string): ContaAberta[] {
-  const deve = c.ds?.aindaDevo ?? {};
-  return porData(mesesDeAntes(c, hoje).flatMap((m) => saiDaConta(m).filter((a) => marcaContas(m) || a.ref in deve)));
-}
 /**
- * As do ícone e dos avisos: as mesmas, e as do mês passado na primeira semana, de todo mundo. De quem não marca conta nenhuma, as
+ * A que fica só na lista, sem sair do que está na conta: a de quem não marca nenhuma, não respondeu desta e já mandou o saldo do vencimento em
+ * diante (o que ela pagou já não está nele). Na primeira semana ainda sai, na dúvida. Sem esse saldo, sai sempre: o anotado ainda tem o dinheiro.
+ */
+function soNaLista(c: Computed, hoje: string, m: MonthView, a: ContaAberta): boolean {
+  const { y, m: mo } = parseISO(`${m.key}-01`), saldo = c.ds?.saldoEm;
+  if (marcaContas(c, m) || a.ref in (c.ds?.aindaDevo ?? {}) || !saldo || saldo < (a.data ?? isoDate(y, mo, daysInMonth(y, mo)))) return false;
+  return parseISO(hoje).d > 7 || m.key !== addMonths(monthKeyOf(hoje), -1);
+}
+/** As dos meses que passaram que saem do que está na conta. */
+export const tirarDeAntes = (c: Computed, hoje: string): ContaAberta[] => porData(mesesDeAntes(c, hoje).flatMap((m) => saiDaConta(m).filter((a) => !soNaLista(c, hoje, m, a))));
+/** As outras: a resposta diz que não tirou, e pergunta. */
+export const ficamNaLista = (c: Computed, hoje: string): ContaAberta[] => porData(mesesDeAntes(c, hoje).flatMap((m) => saiDaConta(m).filter((a) => soNaLista(c, hoje, m, a))));
+/**
+ * As do ícone e dos avisos: as de quem marca, as que ela disse que deve, e as do mês passado na primeira semana, de todo mundo. De quem não marca conta nenhuma, as
  * outras ficam nas listas e não fazem barulho todo dia.
  */
 export function vencidasParaAvisar(c: Computed, hoje: string): ContaAberta[] {
-  const deve = c.ds?.aindaDevo ?? {}, marca = new Set(mesesDeAntes(c, hoje).filter(marcaContas).map((m) => m.key)), passado = parseISO(hoje).d <= 7 ? addMonths(monthKeyOf(hoje), -1) : "";
+  const deve = c.ds?.aindaDevo ?? {}, marca = new Set(mesesDeAntes(c, hoje).filter((m) => marcaContas(c, m)).map((m) => m.key)), passado = parseISO(hoje).d <= 7 ? addMonths(monthKeyOf(hoje), -1) : "";
   return vencidasDeAntes(c, hoje).filter((a) => marca.has(a.mes) || a.ref in deve || a.mes === passado);
 }
 /** "Paguei a luz", em aberto em mais de um mês que passou: a mais antiga. Só dos meses destas: quem não marca nada pagou a de agora, e não a de três meses atrás. */

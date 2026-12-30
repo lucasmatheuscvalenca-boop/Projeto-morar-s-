@@ -5,7 +5,7 @@ import { CDI_PADRAO } from "./consultor";
 import { ehConsumo, mesesDoPlano, pagouJurosRecentes } from "./consultorDados";
 import type { CartaoCoordenador, CartoesConversa } from "./cartaoConversa";
 import {
-  cabeAMais, fraseDasAntigas, fraseDasTiradas, frasesDoPlano, linhaDoDia, ondeUsarExtra, ordemDasDividas, planoDaMeta, planoDeSaida, situacaoReserva, textoDoCoordenador, feminino, mesLongo, pctMes,
+  cabeAMais, fraseDasAntigas, fraseDasQueFicam, fraseDasTiradas, frasesDoPlano, linhaDoDia, ondeUsarExtra, ordemDasDividas, planoDaMeta, planoDeSaida, situacaoReserva, textoDoCoordenador, feminino, mesLongo, pctMes,
   type AgendaCoord, type ContextoCoord, type Divida, type RespostaCoord,
 } from "./coordenador";
 import { gastoNoDiaADia, proximosMovimentos, type Movimento } from "./agendaDinheiro";
@@ -17,7 +17,7 @@ import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, pr
 import { addDays, addMonths, daysBetween, daysInMonth, diaLocal, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
 import { apertoDoMes, oQuePassouDoDia, projecaoSaldo } from "./projecao";
 import { tiradasDoSaldo } from "./saldo";
-import { juntasPorMes, mesesDeAntes, tirarDeAntes, type ContaAberta } from "./contasAbertas";
+import { ficamNaLista, juntasPorMes, mesesDeAntes, tirarDeAntes, type ContaAberta } from "./contasAbertas";
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { cabeNoSeparado, separadoPara } from "./donoConversa";
 import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
@@ -626,8 +626,8 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       const motivo = doc.conversa.filter((m) => m.de === "voce" && Date.now() - Date.parse(m.at) < 30 * 60_000).slice(-3).find((m) => pedido.descricao && fold(m.texto).includes(fold(pedido.descricao)) && naoPodeEsperar(m.texto, pedido.descricao));
       const compra: Parameters<typeof possoComprar>[0] = { preco: pedido.preco, descricao: pedido.descricao, frase: motivo ? `${motivo.texto} ${texto}` : texto, ...(esperou ? { combinada: { antes: esperou.antes, guardou: r2(Math.max(0, cur?.guardado ?? 0)) } } : {}), vezes: pedido.vezes, ...(pedido.parcelado ? { parcelado: true } : {}), ...(pedido.soVista ? { soVista: true } : {}), consumo: consumo && !pedido.mensal, mensal: pedido.mensal, teto, ...(pedido.jaTem ? { jaTem: pedido.jaTem } : {}), ...(pedido.custa ? { custa: pedido.custa } : {}), ...(pedido.oferta ? { oferta: pedido.oferta } : {}), ...(pedido.ate ? { ate: pedido.ate } : {}), ...(pedido.cheio ? { cheio: pedido.cheio } : {}) };
       const conta = (x: ContextoCoord) => possoComprar(compra, separado ? { ...x, guardado: r2(x.guardado + separado.valor) } : x);
-      const r = conta(ctx), tiradas = ctx.caixa && r.cartao.tom !== "bom" ? tiradasDoSaldo(c, doc.saldos, hoje) : null;
-      const contou = [contouComAsAntigas(c, hoje, r, ctx.deAntes, (semElas) => conta(contextoDoCoordenador(doc, ds, semElas, hoje, cdi))), tiradas ? fraseDasTiradas(tiradas) : ""].filter(Boolean).join("\n\n");
+      const r = conta(ctx), tiradas = ctx.caixa && r.cartao.tom !== "bom" ? tiradasDoSaldo(c, doc.saldos, hoje) : null, ficam = ficamNaLista(c, hoje);
+      const contou = [contouComAsAntigas(c, hoje, r, ctx.deAntes, (semElas) => conta(contextoDoCoordenador(doc, ds, semElas, hoje, cdi))), tiradas ? fraseDasTiradas(tiradas) : "", ficam.length ? fraseDasQueFicam(juntasPorMes(ficam)) : ""].filter(Boolean).join("\n\n");
       if (separado) r.cartao.porque = r.cartao.porque.map((x) => x.replace("que você já tem:", `que você separou (${separado.para}):`));
       // "comprei", "não comprei", "parcelo ou à vista?" depois da resposta são desta compra (mesmo quando faltou dado para a conta)
       const guardar = !consumo || pedido.mensal ? () => mutate((d) => {

@@ -1,6 +1,7 @@
 // A conta de uma vez por ano (IPVA, IPTU, seguro, matrícula) dita na conversa. Quando a deste ano já foi paga e anotada como
 // gasto, é o mesmo dinheiro: ela nasce paga, em vez de contar duas vezes no mês. Testado em tests/conta-do-ano-paga.test.ts.
 import type { BotaoConversa } from "./cartaoConversa";
+import { desmarcar } from "./contasConversa";
 import { proximaVezNoAno } from "./contasFixas";
 import { art, minusc } from "./coordenador";
 import { addMonths, diaLocal, formatDay, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
@@ -121,7 +122,7 @@ export function contaDoAno(d: Doc, it: ContaAnual, today: string, origem = "app"
       ja.dia = dia;
       if (fica ? ja.inicio.slice(0, 7) === vez : !paga && ja.inicio.slice(0, 7) > comeca) ja.inicio = `${comeca}-01`;
       // estava como paga, e ela disse que não pagou
-      if (diz === "aberta" && marcada) undo.push(...ops.setRecurringPaid(d, ja.id, vez, false));
+      if (diz === "aberta" && marcada) undo.push(...desmarcar(d, `rec:${ja.id}:${vez}`, vez, today, () => ops.setRecurringPaid(d, ja.id, vez, false)));
       // o que contava como parte dela já não é
       if ((diz === "aberta" && marcada) || (diz === "fora" && !paga)) delete ja.valoresMes?.[vez];
     } else {

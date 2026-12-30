@@ -36,11 +36,12 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const dias = diasAteFim(cur, hoje);
   const sem = semGanhoNoMes(cur, hoje);
   const { livre } = livreDoMes(cur);
-  let tiradas: Aperto["tiradas"];
+  let tiradas: Aperto["tiradas"], tirou = false;
   if (sem) l.push("Ela ainda não contou quanto ganha: não dá para dizer quanto pode gastar.");
   else {
     const aperto = apertoDoMes(c, cur, d, hoje);
     tiradas = aperto?.tiradas;
+    tirou = Boolean(aperto?.antigas);
     l.push(`Livre até o fim de ${cur.label.split(" ")[0].toLowerCase()}: ${money(livre)} para ${dias} ${dias === 1 ? "dia" : "dias"} (${money(Math.max(0, r2(livre / Math.max(1, dias))))} por dia).`);
     // o livre já vem sem o que ela separa para guardar: quem conversa precisa saber disso para não assustar quem tem dinheiro
     const separado = r2(cur.restantePrevisto - livre);
@@ -72,7 +73,7 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   if (muitoAntes.length) l.push(`De meses antes desses, ainda em aberto aqui: ${muitoAntes.length} ${muitoAntes.length === 1 ? "conta" : "contas"}, somando ${money(r2(muitoAntes.reduce((t, a) => t + a.valor, 0)))}. Para ver quais, "comando": *o que falta pagar?*.`);
   for (const mes of meses.slice(-3)) {
     const dele = antigas.filter((a) => a.mes === mes), nome = monthName(mes).toLowerCase();
-    l.push(`De ${nome}, ainda em aberto aqui: ${dele.slice(0, 6).map((a) => `${cortar(a.nome, 30)} ${money(a.valor)}${a.data ? `, ${a.data < hoje ? "venceu" : "ela disse que paga em"} ${ddmm(a.data)}` : ""}`).join("; ")}${dele.length > 6 ? `; e mais ${dele.length - 6}` : ""}. Fora do livre e das contas deste mês${dele.some((a) => saem.has(a.ref)) ? ", mas já tirada do que a conta aguenta por dia" : ""}. Ela pode ter pagado e esquecido de marcar: pergunte. Se já pagou, "comando": *paguei ${cortar(dele[0].nome, 30).toLowerCase()} de ${nome}*.`);
+    l.push(`De ${nome}, ainda em aberto aqui: ${dele.slice(0, 6).map((a) => `${cortar(a.nome, 30)} ${money(a.valor)}${a.data ? `, ${a.data < hoje ? "venceu" : "ela disse que paga em"} ${ddmm(a.data)}` : ""}`).join("; ")}${dele.length > 6 ? `; e mais ${dele.length - 6}` : ""}. Fora do livre e das contas deste mês${tirou && dele.some((a) => saem.has(a.ref)) ? ", mas já tirada do que a conta aguenta por dia" : ""}. Ela pode ter pagado e esquecido de marcar: pergunte. Se já pagou, "comando": *paguei ${cortar(dele[0].nome, 30).toLowerCase()} de ${nome}*.`);
   }
   const semCairDeAntes = ganhosDeAntes(c, hoje);
   for (const mes of [...new Set(semCairDeAntes.map((i) => i.month))].slice(-3)) {

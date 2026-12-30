@@ -117,6 +117,14 @@ describe("o dia novo encerra o \"não caiu\", e desfazer devolve", () => {
     }, TRES);
     await em("2027-01-05", async (f) => { await f.diz("o salário ainda não caiu"); assert.equal((await f.foto()).porDia, 0); await f.diz("vou receber o salário dia 9"); await f.dia("2027-01-09"); assert.equal((await f.foto()).porDia, 117.39); }); // 2.700 ÷ 23
   });
+  it("o salário que já caiu em parte: o dia novo não vai parar no de fevereiro (revisor, 30/12)", async () => {
+    const leu = { resposta: "Combinado." }, casos = [["vou receber o salário dia 20", null], ["vou receber o salário dia 20", leu], ["o salário vai cair dia 20", null], ["o salário vai cair dia 20", leu], ["recebo o salário dia 20", leu], ["o salário cai dia 20", leu]] as const;
+    for (const parte of ["recebi 1000 do salário", "caiu 1500 do salário"]) for (const [fala, saida] of casos) await em("2027-01-06", async (f) => {
+      await f.diz(parte); const ver = async () => [(await f.foto()).porDia, (await f.ler()).incomes.filter((i) => i.month >= "2027-01" && !i.auto).map((i) => [i.descricao, i.month, i.dia, i.status, i.valorRecebido, i.adiou])], era = await ver();
+      assert.equal(era[0], parte.includes("1000") ? 26.67 : 43.33); // 100 de dezembro + 1.000 (ou 1.500) − 300 de janeiro, em 30 dias (até 5/2)
+      await f.diz(fala, saida); assert.deepEqual(await ver(), era, `${parte}, ${fala}, ${saida ? "com" : "sem"} quem lê`);
+    }, marca);
+  });
   it("e só quando diz o dia de um deles: pergunta, dois juntos, de outra pessoa, de outra coisa, dia que passou, não mudam nada", async () => {
     for (const fala of ["vou receber o salário dia 9?", "quando vou receber o salário?", "vou receber o salário do meu marido dia 9", "quando eu receber o salário dia 9 pago a luz", "vou receber o salário e a comissão dia 9", "vou receber dia 9", "recebo dia 9", "quero receber o salário dia 9", "vou receber o salário dia 3", "vou receber o salário todo dia 9", "se eu receber o salário dia 9 dá?", "o aluguel vai sair dia 9", "o João vem dia 9", "vou receber o João dia 9"]) for (const leu of [null, { resposta: "Certo!" }]) await em("2027-01-05", async (f) => {
       const ver = async () => (await f.ler()).incomes.filter((i) => i.month >= "2027-01" && !i.auto).map((i) => [i.descricao, i.month, i.dia]); const era = await ver(); await f.diz("o salário ainda não caiu"); await f.diz(fala, leu); assert.deepEqual(await ver(), era, fala); assert.ok((await f.ler()).aindaDevo, fala);
@@ -139,7 +147,7 @@ describe("desfazer devolve quando a conta foi marcada", () => {
   it("a luz de dezembro, desmarcada por engano em 2/1", async () => {
     await pessoa(soLuz, "2026-12-30", async (f) => {
       await f.dia("2027-01-02"); const antes = (await f.foto()).porDia, paga = (await f.ler()).recurringPaid; assert.equal(antes, 33.33); // (200 na conta − 100 da internet de dezembro) ÷ 3 dias até o salário
-      await f.diz("não paguei a luz de dezembro"); assert.notEqual((await f.foto()).porDia, antes);
+      await f.diz("não paguei a luz de dezembro"); assert.deepEqual([(await f.foto()).saldo, (await f.foto()).porDia], [400, antes]); // volta para a conta, e sai de novo como em aberto: (400 − 300) ÷ 3
       await f.diz("desfazer"); assert.equal((await f.foto()).porDia, antes); assert.deepEqual((await f.ler()).recurringPaid, paga);
     });
   });

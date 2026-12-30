@@ -53,11 +53,12 @@ describe("a mensagem da troca do mês", () => {
     await em("2026-12-28", async (f) => { await f.diz("vou pagar a internet só dia 10"); const saiu = await noDia(f, "2027-01-01"); assert.match(saiu[0].texto, /^Dezembro acabou e você não me disse se recebeu \*a comissão\* \(R\$ 800,00\)\. Por isso passou para janeiro.*\nJá caiu\? Mande \*a comissão caiu\*\. Se mudou o dia: \*a comissão só cai dia 10\*\.$/); });
     await em("2026-12-28", async (f) => { await f.muda((d) => { d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), um: ["recebi comissão"] }; }); await f.diz("só recebo dia 20 de janeiro"); assert.doesNotMatch((await noDia(f, "2027-01-01"))[0]?.texto ?? "", /comissão/i); });
   });
-  it("quem não marca nenhuma recebe a lista, e o que dá por dia só muda depois da resposta", async () => {
+  it("quem não marca nenhuma recebe a lista: as duas já saíram do que dá por dia, e responder não tira de novo", async () => {
     await em("2027-01-01", async (f) => {
       const saiu = await noDia(f, "2027-01-01"); assert.match(saiu[0].texto, /se pagou \*a luz\* \(R\$ 200,00\) e \*a internet\* \(R\$ 100,00\) nem se recebeu \*a comissão\* \(R\$ 800,00\)\. Por isso passaram para janeiro.*\nJá aconteceu\? Mande \*já paguei todas\*, \*paguei a luz\* ou \*a comissão caiu\*/);
-      assert.equal((await f.foto()).porDia, 50); await f.diz("a internet não paguei"); assert.equal((await f.foto()).porDia, 25); // 200 na conta: 50 por dia até o salário; com a internet, 100
-    }, base({ nunca: true, mercado: 2800 }));
+      assert.equal((await f.foto()).porDia, 50); // 500 na conta, menos 300 = 200, em 4 dias até o salário
+      await f.diz("a internet não paguei"); assert.equal((await f.foto()).porDia, 50); await f.diz("paguei a luz de dezembro"); assert.equal((await f.foto()).porDia, 50);
+    }, base({ nunca: true, mercado: 2500 }));
   });
   it("muita coisa: as primeiras pelo nome, e o resto contado e somado certo", async () => {
     await em("2027-01-01", async (f) => {

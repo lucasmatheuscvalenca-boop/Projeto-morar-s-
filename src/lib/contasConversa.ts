@@ -3,14 +3,14 @@
 // duas contas numa frase ("paguei a luz e a internet") e o último lançamento, para "o certo é 32".
 import { addMonths, isoDate, daysInMonth, monthKeyOf, monthName, parseISO, addDays } from "./dates";
 import type { ContaNaAgenda } from "./agendaDoMes";
-import { mesesDeAntes, mesesQueContam } from "./contasAbertas";
+import { marcaContas, mesesDeAntes, mesesQueContam, refDeQuemMarca } from "./contasAbertas";
 import { antesTexto, linhaDaConta } from "./compromissos";
-import { chaveFaturaPaga, contaNoMes, passaAdiante, valorNoMes, type Computed, type MonthView } from "./finance";
+import { chaveFaturaPaga, computeAll, contaNoMes, passaAdiante, valorNoMes, type Computed, type MonthView } from "./finance";
 import { naoFoiPaga } from "./jaNoSaldo";
 import { perguntadas } from "./saldo";
 import { money, r2 } from "./money";
 import { lerDiaNovo, mesMaisProximo, type Intent } from "./parser";
-import { ops } from "./repo";
+import { datasetOf, ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
 import { bestMatch, fold, sobraDoNome } from "./text";
 import { cobrancaAParte, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
@@ -147,16 +147,16 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus"; tipo:
   if (!x.pago) {
     const line = `Certo: *${x.nome}* de ${nomeDoMes(x.mes)} segue em aberto, ${money(x.valor)}${vencimento(x, today)}. ${volte}`;
     // de um mês que passou, dito por ela: sai do que dá por dia, mesmo de quem não marca conta (contasAbertas.ts)
-    if (passaAdiante(x.mes, today) && !(ref in (d.aindaDevo ?? {}))) acaba.push(aindaDeve(d, ref, ""));
+    acaba.push(...disseQueDeve(d, ref, x.mes, today));
     return acaba.length && !perguntou ? { line, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : perguntou ? { line: `${line}\n\nEntão os ${money(-d.saldos.at(-1)!.diferenca!)} que faltaram no saldo são outra coisa: mande o que faltou, ou *lançar diferença*.`, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : line;
   }
   if (x.bill && !x.bill.fatura && !x.bill.previsto && x.bill.tipo === "Variável")
     return `*${x.nome}* está anotado como gasto (${money(x.valor)}${x.dia ? `, dia ${x.dia}` : ""}). Se ele não aconteceu, mande *apaga ${x.nome.toLowerCase()}*.`;
-  const undo = x.rec
+  const undo = desmarcar(d, ref, x.mes, today, () => x.rec
     ? ops.setRecurringPaid(d, x.rec.recurring.id, x.mes, false)
     : x.bill!.fatura
       ? ops.setFaturaPaga(d, chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal"), false)
-      : ops.updateBill(d, x.bill!.id, { pago: false });
+      : ops.updateBill(d, x.bill!.id, { pago: false }));
   undo.push(...acaba);
   return { line: `Voltei *${x.nome}* de ${nomeDoMes(x.mes)} para *em aberto*: ${money(x.valor)}${vencimento(x, today)}. ${volte}`, undo, month: x.mes };
 }
@@ -167,6 +167,16 @@ export function aindaDeve(d: Doc, ref: string, quando: string | null): UndoOp {
   const era = d.aindaDevo, { [ref]: _antes, ...outras } = era ?? {}, novas = { ...outras, ...(quando == null ? {} : { [ref]: quando }) };
   if (Object.keys(novas).length) d.aindaDevo = Object.fromEntries(Object.entries(novas).slice(-60)); else delete d.aindaDevo;
   return { op: "setAindaDevo", value: era };
+}
+/** "Não paguei" a de um mês que passou: fica guardado, sem mudar o dia que ela já tenha dito. */
+export const disseQueDeve = (d: Doc, ref: string, mes: string, today: string): UndoOp[] => (passaAdiante(mes, today) && !(ref in (d.aindaDevo ?? {})) ? [aindaDeve(d, ref, "")] : []);
+/** Desmarca uma conta. A de um mês que passou é ela dizendo que não pagou; e, sem nenhuma outra marcada, ela não vira quem nunca marca. */
+export function desmarcar(d: Doc, ref: string, mes: string, today: string, faz: () => UndoOp[]): UndoOp[] {
+  if (!passaAdiante(mes, today)) return faz();
+  const c = computeAll(datasetOf(d), today), marcava = c.months.some((m) => m.key === mes && marcaContas(c, m)), undo = faz(), era = d.aindaDevo;
+  disseQueDeve(d, ref, mes, today);
+  if (marcava) aindaDeve(d, refDeQuemMarca(mes), "");
+  return [...undo, { op: "setAindaDevo", value: era }];
 }
 
 /** A conta em aberto com esse nome: a do mês dito. Sem ele, a deste mês, se já passou do dia; senão, a do último mês que ficou em aberto. O gasto previsto não é conta. */

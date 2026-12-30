@@ -73,24 +73,26 @@ describe("quem marca o salário e não marcou o de janeiro segue sem ele", () =>
 });
 
 describe("as contas, do mesmo jeito", () => {
-  // luz de 200 e internet de 100 de dezembro sem marcar; 3.000 − 2.800 = 200 na conta, até 4/1
+  // luz de 200 e internet de 100 de dezembro sem marcar; 3.000 − 2.800 = 200 na conta. Com o saldo dito em 31/12 e o salário no dia 5, quem não
+  // marca nenhuma tem em 8/1: 3.200 − 300 de janeiro = 2.900 em 28 dias = 103,57, e as de dezembro ficam só na lista
+  const ate8 = async (f: Pessoa, saldo: number) => { await f.dia("2026-12-31"); await f.diz(`saldo ${saldo}`); await f.dia("2027-01-05"); await f.diz("recebi o salário"); await f.dia("2027-01-08"); return (await f.foto()).porDia; };
   const sem = (mexe: (d: Doc) => void = () => {}) => base({ nunca: true, mercado: 2800, semComissao: true, mexe });
   it("pagar em janeiro a internet de dezembro responde só por ela: a luz não sai do por dia", async () => {
-    await pessoa(sem(), "2026-12-31", async (f) => { await f.dia("2027-01-01"); assert.equal((await f.foto()).porDia, 50); await f.diz("paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 25); }); // (200 − 100) ÷ 4
+    await pessoa(sem(), "2026-12-31", async (f) => { assert.equal(await ate8(f, 200), 103.57); await f.diz("paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 100); }); // 2.800 ÷ 28
   });
   it("pagar a internet em dezembro é de quem marca: a luz sai", async () => {
-    await pessoa(sem(), "2026-12-28", async (f) => { await f.diz("paguei a internet"); await f.dia("2027-01-01"); assert.equal((await f.foto()).porDia, 0); }); // 200 − 100 − 200
+    await pessoa(sem(), "2026-12-28", async (f) => { await f.diz("paguei a internet"); assert.equal(await ate8(f, 100), 92.86); }); // 3.100 − 300 − 200 = 2.600 ÷ 28
   });
   it("um gasto anotado em dezembro não é uma conta marcada", async () => {
-    await pessoa(sem(), "2026-12-28", async (f) => { await f.diz("gastei 40 na farmácia"); await f.dia("2027-01-01"); assert.equal((await f.foto()).porDia, 40); }); // 160 ÷ 4
+    await pessoa(sem(), "2026-12-28", async (f) => { await f.diz("gastei 40 na farmácia"); assert.equal(await ate8(f, 160), 102.14); }); // 3.160 − 300 = 2.860 ÷ 28
   });
   it("a fatura de dezembro, paga em janeiro, também responde só por ela; paga em parte em dezembro, é de quem marca", async () => {
     const { ops } = await import("../src/lib/repo");
     const cartao = sem((d) => { d.settings.cartao = { fechamento: 3, vencimento: 15 } as never; d.bills.push({ ...d.bills[0], id: 50, month: "2026-11", conta: "Tênis", valor: 60, dia: 20, noCartao: true }); });
     for (const [marca, quando] of [[(d: Doc) => ops.setFaturaPaga(d, "2026-12", true), "2027-01-01"], [(d: Doc) => ops.setFaturaParcial(d, "2026-12", 30), "2026-12-28"]] as const) await pessoa(cartao, "2026-12-28", async (f) => {
-      if (quando > "2027") await f.dia(quando);
+      if (quando > "2027") { await f.dia("2026-12-31"); await f.diz("saldo 200"); await f.dia(quando); }
       const { getComputed } = await import("../src/lib/repo"), { tirarDeAntes } = await import("../src/lib/contasAbertas");
-      await f.muda((d) => { marca(d); }); await f.dia("2027-01-01"); const { c, doc } = await getComputed("2027-01-01"), nomes = tirarDeAntes(c, "2027-01-01").map((x) => x.nome);
+      await f.muda((d) => { marca(d); }); if (quando < "2027") { await f.dia("2026-12-31"); await f.diz("saldo 200"); } await f.dia("2027-01-08"); const { c, doc } = await getComputed("2027-01-08"), nomes = tirarDeAntes(c, "2027-01-08").map((x) => x.nome);
       assert.ok(c.months.some((m) => m.avulsas.some((b) => b.fatura && b.month === "2026-12")), JSON.stringify(doc.settings.cartao)); assert.equal(nomes.includes("Luz"), quando < "2027", nomes.join());
     });
   });
