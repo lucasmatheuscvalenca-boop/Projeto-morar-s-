@@ -177,8 +177,8 @@ describe("quem não marcou nenhuma conta naquele mês", () => {
       await f.diz("ainda não paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 25);
       assert.match(await f.diz(HOJE), /Tirei também a internet de dezembro \(R\$ 100,00\)/);
       await f.diz("desfazer"); assert.equal((await f.foto()).porDia, 50);
-      // pagou a internet: ela marca conta, e a luz que ficou passa a sair (200 − 100 − 200)
-      await f.diz("paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 0);
+      // pagou a internet, já em janeiro: respondeu só por ela, e a luz segue sem sair (200 − 100, em 4 dias)
+      await f.diz("paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 25);
     });
   });
   it("e em março também", async () => {

@@ -67,7 +67,7 @@ import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from 
 import { fraseInteira, perguntaDaMudanca } from "./continuacao";
 import { cobrancaAParte, contaDita, eOutraConta, nomeDito, perguntaQualConta, semOQueVemJunto } from "./mesmaConta";
 import { contaContada, respostaDaContaDita } from "./contaContada";
-import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
+import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, NAO_CAIU_AINDA, quaisNaoCairam, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { citados, deixaUmDeFora, fraseDeAdiar, lerAdiamento, quaisSao, qualDasDuas, semOMes, type Adiamento } from "./adiado";
 import { adiantado, alvo as alvoDe, aMelhor, caiuAntes, caiuNoExtrato, comODestino, chegouMais, daVirada, deQualMes, DO_TRABALHO, donosDasEntradas, entradaAParte, falaDeMes, oQueCaiu, parteDoValor, pedidoDaResposta, respostaDoQueCaiu, semODia, semOsGanhosDela, soUmMes, temONome, type Caindo, type Caiu, type PerguntaDoQueCaiu } from "./caiuQual";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
@@ -102,7 +102,7 @@ import { PERGUNTAS_POR_MES, responderPergunta } from "./perguntaLivre";
 import { explicar } from "./ajuda";
 import { abertos, acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
 import { mesesQueContam, nomeComMes, vencidasDeAntes, vencidasParaAvisar, type ContaAberta } from "./contasAbertas";
-import { entraAgora, ganhosDeAntes, marcaGanhos } from "./ganhosDeAntes";
+import { entraAgora, ganhosDeAntes, marcaGanho } from "./ganhosDeAntes";
 import { aindaNaoCaiu, diaDoGanho, receberAgora } from "./receberDeAntes";
 import { apertoDeHoje, apertoDoMes, diaDeCair, oQuePassouDoDia, paraAFrase, projecaoSaldo, textoProjecao, type Aperto } from "./projecao";
 import { acharCompromisso, adicionarCompromisso, agendaTexto, avisoDoLembrete, horaBonita, minutoDoDia, proximosCompromissos, quandoOuRepete, quandoTexto } from "./compromissos";
@@ -481,13 +481,13 @@ export function hojeTexto(m: MonthView, today: string, aperto: Aperto | null = n
     const itens = h.itens.map((b) => `${b.conta}: ${money(b.valor)}${rotulo(b)}`);
     return `*Hoje*\n${itens.join("\n")}\nSaiu *${money(h.gasto)}*.\n\nContas e gastos do mês: ${money(m.contas)}\n${FALTA_GANHO}`;
   }
-  const { livre } = livreDoMes(m), cai = h.entra != null ? diaDeCair(aperto) : null;
+  const { livre } = livreDoMes(m), cai = h.entra != null ? diaDeCair(aperto, today) : null;
   const porDia = livre < -0.004 ? "sem folga até o fim do mês" : `${money(h.porDia)} por dia ${cai ? `até o dinheiro cair (dia ${cai})` : "até o fim"}`;
   const semFolga = h.limite <= 0.004;
   // o mês tem livre, mas o que está na conta já tem destino até o dinheiro cair: quem está sem folga é a conta, não o
   // mês (antes saía "o mês está sem folga (livre R$ 2.000,00)", que se contradiz)
   const entra = h.entra ?? aperto?.entra ?? null;
-  const soAConta = semFolga && livre > 0.004 && entra != null, aoDia = diaDeCair(aperto) ? ` (dia ${diaDeCair(aperto)})` : "";
+  const soAConta = semFolga && livre > 0.004 && entra != null, aoDia = diaDeCair(aperto, today) ? ` (dia ${diaDeCair(aperto, today)})` : "";
   if (!h.itens.length)
     return soAConta
       ? `Nada lançado hoje ainda. Hoje o ideal é não gastar: o que está na conta já tem destino até o dinheiro cair${aoDia}. O mês tem ${money(livre)} livres, contando com ele.\nSe não gastou nada, mande "nada hoje".`
@@ -2362,7 +2362,11 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return `Não achei a conta “${it.descricao}” em aberto.\n\n${contasTexto(m)}`;
     }
     case "adiarGanhos": return adiarGanhos(it, d, c, cur, today);
-    case "naoCaiu": return { line: it.diz, undo: aindaNaoCaiu(d, c, it.nomes, today), quieto: "a sua resposta sobre o que não caiu" };
+    case "naoCaiu": {
+      // dito sem o app perguntar, e ninguém respondeu ainda: as frases de sempre sobre o que atrasou
+      const r = it.texto ? respostaLivre(it.texto, oQueSei(d, c, cur, today, clt), true) : null;
+      return { line: r?.texto ?? it.diz, undo: aindaNaoCaiu(d, c, it.nomes, today, it.ids), quieto: "a sua resposta sobre o que não caiu", ...(r?.botoes ? { botoes: r.botoes } : {}) };
+    }
     case "recebimento": {
       // o destino que ela disse, e que não é uma coisa para a qual se junta dinheiro: só vale se já existe para ela
       if (it.talvez) return execute(jaTemEsse(d, it.talvez.para!) ? it.talvez : { ...it, talvez: undefined }, d, c, cur, source, today, clt);
@@ -2459,7 +2463,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       };
       const peloNome = (v: MonthView) => comONome(v.incomes.filter((i) => i.falta > 0.004));
       // o mês mais antigo em que este dinheiro ainda não caiu; sem nenhum, o mês passado
-      const prev = ehEle || it.mesCerto ? mesPassado : c.months.find((v) => { const dele = marcaGanhos(v) ? deAntes.filter((i) => i.month === v.key) : []; return dele.length > 0 && comONome(dele); }) ?? mesPassado;
+      const prev = ehEle || it.mesCerto ? mesPassado : c.months.find((v) => { const dele = deAntes.filter((i) => i.month === v.key && marcaGanho(v, i.tipo === "Fixo")); return dele.length > 0 && comONome(dele); }) ?? mesPassado;
       // o salário em duas datas: a parte certa, em cada mês, pelo valor e pela data
       const aParte = (i: IncomeView | null, v: MonthView) => (i && it.de ? parteDoValor(i, { ...caindo, cur: v }, it.valor, it.de) : null);
       const antiga = prev && !ehEle ? aParte(peloNome(prev), prev) : null;
@@ -5520,6 +5524,19 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       if (opts.veio) opts.veio.fala = undefined;
     }
   }
+  // "o salário ainda não caiu", "caiu nada", sem o app ter perguntado: guarda na hora, como a resposta à pergunta, e o dinheiro sai do que
+  // dá por dia (projecao.ts). Quem leu já respondeu? A resposta é a dela; senão, a do app
+  const lidos: Intent[] = intents, doDinheiro = ["consulta", "possoGastar", "pergunta", "gasto", "pagar", "contaStatus", "guardar", "recebimento"];
+  const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : quaisNaoCairam(text, cur0.incomes.filter((i) => !i.auto && i.falta > 0.004), today);
+  const deNada = (i: Intent) => i.kind === "recebimento" && i.valor == null && /^nada\b/.test(fold(i.de ?? ""));
+  const naoCairam = dela.filter((i) => ![...lidos.flatMap((x) => (x.kind === "recebimento" && !deNada(x) ? [x.de ?? i.descricao] : [])), ...(opts.veio?.comando ? [opts.veio.comando] : [])].some((x) => bestMatch(x, [i], (y) => y.descricao)));
+  if (naoCairam.length) {
+    // (quanto dá para gastar, na resposta de quem leu, ainda era com esse dinheiro: aí quem responde é o app)
+    const comEle = (t?: string) => /R\$\s?\d[^!?\n]*\bpor dia\b|(?:gastar|dá )[^.!?\n]*R\$/i.test(t ?? "");
+    if (opts.veio && comEle(opts.veio.fala)) opts.veio.fala = undefined;
+    const resto = lidos.filter((i) => i.kind !== "desconhecido" && !deNada(i) && !(i.kind === "conversa" && comEle(i.texto))), sozinha = !resto.length && !opts.veio?.comando;
+    intents = [{ kind: "naoCaiu", nomes: naoCairam.map((i) => i.descricao), ids: naoCairam.map((i) => i.id), diz: resto.some((i) => i.kind === "conversa") || opts.veio?.fala ? "" : NAO_CAIU_AINDA, ...(sozinha ? { texto: text } : {}) }, ...resto];
+  }
   // "acho que esse mês vem uns 1.100": ela não tem certeza, e o livre não conta com esse dinheiro antes de cair (previsto.ts)
   const acerto = opts.intents || opts.anexo || gruposExtrato || esperado ? null : depoisDoPalpite(text, doc, today, opts.agora) ?? lerNaoVemMais(text, doc, today, opts.agora);
   const talvez = opts.intents || opts.anexo || gruposExtrato || esperado ? null : acerto ?? soPrevisto(intents, text, { fontes: doc.fontes, incomes: doc.incomes, contas: cur0.recorrentes.map((x) => x.recurring.conta), devem: abertos(doc).map((e) => e.pessoa) }, today);
@@ -6079,7 +6096,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
           if (posCadastro < 0) posCadastro = lines.length;
           cadastro.push(r.cadastro);
           if (gruposExtrato) doExtrato.push({ grupo: r.cadastro.grupo, nome: r.cadastro.nome, texto: r.cadastro.texto, undo: r.undo });
-        } else lines.push(r.line);
+        } else if (r.line) lines.push(r.line);
         if (r.recibo) recibos.push(r.recibo);
         if (r.botoes) botoesLivres = r.botoes;
         if (r.qualCartao != null) semQualCartao.push(r.qualCartao);

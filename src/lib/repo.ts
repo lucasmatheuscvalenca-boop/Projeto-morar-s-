@@ -2,7 +2,7 @@ import { faltaComDono } from "./dinheiroComDono";
 import { contaNovaNoFixo, voltarSeparacao } from "./separar";
 import { donoDeTodoMes } from "./destinoDoDono";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
-import { addMonths, isMonthKey, mesNoAlcance, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
+import { addMonths, diaLocal, isMonthKey, mesNoAlcance, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { conferirSaldo } from "./saldo";
 import { comoEra, valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
@@ -25,6 +25,15 @@ export function mesDoComeco(d: Pick<Doc, "settings">): string | null {
   return c && /^\d{4}-\d{2}/.test(c) ? c.slice(0, 7) : null;
 }
 
+/** O mês já tinha acabado naquele dia? O que ela marca depois disso responde à pergunta da virada, e não diz que ela costuma marcar. */
+const jaAcabou = (mes: string, em = todayISO()): boolean => mes < monthKeyOf(em);
+/** O `marcou` do ganho que passou de `antes` (null: anotado agora) para `depois`. Mudar o valor do que já caiu não é marcar. */
+function marcaDoGanho(antes: Income | null, depois: Pick<Income, "month" | "status" | "marcou">): boolean | undefined {
+  if (depois.status === "Pendente" || (antes?.status === "Recebido" && antes.marcou == null)) return undefined;
+  if (antes && antes.status !== "Pendente" && antes.marcou != null) return antes.marcou;
+  return jaAcabou((antes ?? depois).month) ? false : antes ? true : undefined;
+}
+
 export function datasetOf(d: Doc): Dataset {
   // meses de antes de a pessoa começar no app não contam (o dinheiro daquele mês não está aqui)
   const desde = mesDoComeco(d);
@@ -34,12 +43,13 @@ export function datasetOf(d: Doc): Dataset {
     // dinheiro de passagem (entrou e saiu para outra pessoa) não conta em nada: nem ganho, nem 30%, nem gasto
     incomes: d.incomes.filter((i) => conta(i.month) && !i.repasse),
     recurring: d.recurring,
-    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago })),
+    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.pago && p.paidAt && jaAcabou(p.month, diaLocal(p.paidAt)) ? { depois: true as const } : {}) })),
     // compra no cartão de antes do começo entra (só) na fatura que vence depois dele
     bills: d.bills.filter((b) => (conta(b.month) || b.noCartao) && !b.repasse),
     holidays: d.holidays,
     settings: d.settings,
     faturasPagas: d.faturasPagas,
+    ...(d.faturasDepois ? { faturasDepois: d.faturasDepois } : {}),
     faturasParciais: d.faturasParciais ?? {},
     faturasInformadas: d.faturasInformadas ?? {},
     regras: d.regrasCategoria ?? [],
@@ -164,7 +174,7 @@ export const ops = {
         // só o que se repete: o ganho que veio de outro mês ("Cai em janeiro") não se copia
         for (const i of d.incomes.filter((x) => x.month === modelo && fixoDeTodoMes(x))) {
           // o que ficou separado foi o daquele mês; o deste nasce com o mesmo dono, se ela ainda diz que é para lá
-          const { dono, ...resto } = i, segue = dono && donoDeTodoMes(d.separa, i);
+          const { dono, marcou: _marcou, ...resto } = i, segue = dono && donoDeTodoMes(d.separa, i);
           d.incomes.push({ ...resto, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null, ...(segue ? { dono: { para: dono.para, separa: true as const, ...(dono.guardado != null ? { guardado: 0 } : {}), ...(dono.meta != null ? { meta: dono.meta } : {}) } } : {}) });
         }
       }
@@ -187,6 +197,7 @@ export const ops = {
     d.bills.push({
       id, month: b.month, conta: b.conta, tipo: b.tipo ?? "Variável", dia: b.dia ?? null, valor: b.valor,
       pago: b.pago ?? false, noCartao: b.noCartao ?? false, origem: b.origem ?? "app", createdAt: new Date().toISOString(),
+      ...(b.pago && b.tipo === "Fixa" && jaAcabou(b.month) ? { pagoDepois: true as const } : {}),
       ...(b.categoria ? { categoria: b.categoria } : {}),
       ...(b.noCartao && b.parcelas && b.parcelas > 1 ? { parcelas: Math.min(48, Math.round(b.parcelas)) } : {}),
       ...(b.banco ? { banco: b.banco } : {}),
@@ -209,6 +220,8 @@ export const ops = {
     const prev = { ...d.bills[i] };
     if (patch.month && patch.month !== prev.month) ops.ensureMonth(d, patch.month);
     d.bills[i] = { ...prev, ...patch };
+    if (!d.bills[i].pago) delete d.bills[i].pagoDepois;
+    else if (!prev.pago && jaAcabou(prev.month)) d.bills[i].pagoDepois = true;
     // a compra do arquivo da fatura que mudou de dia, de cartão ou saiu do cartão: a fatura volta a ser a das datas do app
     const mudou = (k: "month" | "dia" | "cartaoId" | "noCartao" | "parcelas") => k in patch && (patch[k] ?? null) !== (prev[k] ?? null);
     if (prev.faturaDoBanco && !("faturaDoBanco" in patch) && (["month", "dia", "cartaoId", "noCartao", "parcelas"] as const).some(mudou)) delete d.bills[i].faturaDoBanco;
@@ -305,6 +318,12 @@ export const ops = {
     if (mesNoAlcance(month) && !d.months.some((m) => m.key === month) && d.months.some((m) => m.key < month)) ops.ensureMonth(d, month);
   },
 
+  /** Guarda se ela só marcou esta fatura (inteira ou em parte) depois do mês. `ja`: antes disto ela já estava marcada, e vale a primeira vez. */
+  faturaDepois(d: Doc, chave: string, ja: boolean): void {
+    const { [chave]: era, ...outras } = d.faturasDepois ?? {}, marcada = Boolean(d.faturasPagas?.[chave] || d.faturasParciais?.[chave]);
+    const novas = marcada && (ja ? era : jaAcabou(chave.slice(0, 7))) ? { ...outras, [chave]: true as const } : outras;
+    if (Object.keys(novas).length) d.faturasDepois = novas; else delete d.faturasDepois;
+  },
   /** Fatura de um cartão paga (ou não) num mês: a chave é a de chaveFaturaPaga. */
   setFaturaPaga(d: Doc, chave: string, pago: boolean): UndoOp[] {
     d.faturasPagas ??= {};
@@ -312,6 +331,7 @@ export const ops = {
     if (pago) ops.mesDoPagamento(d, chave.slice(0, 7));
     if (pago) d.faturasPagas[chave] = true;
     else delete d.faturasPagas[chave];
+    ops.faturaDepois(d, chave, prev || Boolean(d.faturasParciais?.[chave]));
     return [{ op: "setFaturaPaga", chave, pago: prev }];
   },
   /** O quanto já foi pago de uma fatura que ainda não foi paga toda (0 apaga). */
@@ -321,6 +341,7 @@ export const ops = {
     if (valor > 0.004) ops.mesDoPagamento(d, chave.slice(0, 7));
     if (valor > 0.004) d.faturasParciais[chave] = Math.round(valor * 100) / 100;
     else delete d.faturasParciais[chave];
+    ops.faturaDepois(d, chave, prev > 0 || Boolean(d.faturasPagas?.[chave]));
     return [{ op: "setFaturaParcial", chave, valor: prev }];
   },
   /** O total que a pessoa informou de uma fatura (nulo apaga a marca). */
@@ -358,7 +379,8 @@ export const ops = {
     ops.ensureMonth(d, i.month);
     const id = nextId(d, "income");
     const ordem = d.incomes.filter((x) => x.month === i.month).reduce((m, x) => Math.max(m, x.ordem), 0) + 1;
-    d.incomes.push({ ...i, id, ordem, auto: i.auto ?? false });
+    const { marcou: _marcou, ...ganho } = i, marcou = marcaDoGanho(null, i);
+    d.incomes.push({ ...ganho, id, ordem, auto: i.auto ?? false, ...(marcou == null ? {} : { marcou }) });
     return [{ op: "deleteIncome", id }];
   },
 
@@ -484,7 +506,8 @@ export const ops = {
     const i = byId(d.incomes, id);
     if (i < 0) return [];
     const prev = { ...d.incomes[i] };
-    d.incomes[i] = { ...prev, ...patch };
+    const { marcou: _marcou, ...novo } = { ...prev, ...patch }, marcou = "marcou" in patch ? patch.marcou : prev.auto ? undefined : marcaDoGanho(prev, novo);
+    d.incomes[i] = { ...novo, ...(marcou == null ? {} : { marcou }) };
     return [{ op: "restoreIncome", row: prev }];
   },
 

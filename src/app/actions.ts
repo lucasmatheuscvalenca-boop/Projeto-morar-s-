@@ -1171,8 +1171,10 @@ export async function toggleFaturaAction(f: FormData) {
   const { chaveFaturaPaga } = await import("@/lib/finance");
   const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal"), { marcarComOSaldo } = await import("@/lib/jaNoSaldo");
   await mutate((d) => {
+    const ja = Boolean(d.faturasPagas[chave] || d.faturasParciais?.[chave]);
     if (pago) marcarComOSaldo(d, todayISO(), `fatura:${chave}`, null, () => { d.faturasPagas[chave] = true; return []; });
     else delete d.faturasPagas[chave];
+    ops.faturaDepois(d, chave, ja);
     ops.atividade(d);
   });
   done();

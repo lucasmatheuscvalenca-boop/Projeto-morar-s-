@@ -178,6 +178,41 @@ const SONHO_DE_GANHAR = /^(?:eu )?(?:quero|queria|gostaria de|preciso|pretendo|s
 const POR_CONTA = /\b(?:sou|trabalho (?:de|como)) (?:freela\w*|autonom[oa]|motorista|diarista|manicure|entregador\w*|vendedor\w*)\b|\bum mes\b.*\bout?ro\b|\bnao tenho (?:salario|renda) fix[oa]\b/;
 /** "minha comissão atrasou", "o salário ainda não caiu". */
 const ATRASOU = /\b(?:atrasou|atrasaram|vai atrasar|(?:ainda )?nao (?:caiu|veio|entrou)(?: ainda)?|(?:ainda nao|nao) (?:me )?(?:pagaram|depositaram)|ainda nao recebi)\b|(?:\b(?:salario|pagamento|ordenado|comissao|adiantamento)\b.*|^(?:eu )?)\bnao recebi(?: ainda| viu)*[.! ]*$/;
+/** A mesma resposta do "ainda não" à pergunta se já caiu. */
+export const NAO_CAIU_AINDA = "Tudo bem. Quando cair, é só me contar.";
+const NAO_CAIU = /\b(?:nao|nem|n|num) (?:me )?(?:caiu|veio|entrou|chegou|recebi|pagou|pagaram|depositou|depositaram)\b(?! (?:tudo|tod[oa]|inteir[oa]|complet[oa]|errad[oa]|certo))|\b(?:nada (?:caiu|veio|entrou)|(?:caiu|veio|entrou|recebi) nada|nada ainda)\b|(?<!\b(?:nao|nunca|nem) )\b(?:atrasou|atrasaram|vao? atrasar|vai atrasar|(?:ta|esta|veio) atrasad[oa])\b/;
+/** O que pode vir em volta sem dizer de que dinheiro ela fala. */
+const SEM_NOME = /\b(?:ainda|ate agora|por enquanto|hoje|aqui|nada|nenhum|nenhuma|ninguem|dinheiro|pagamento|n?es[st]e mes|do mes|eu|me|mas|e|poxa|olha|viu|entao|o|a|os|as|meu|minha|do|da|de|na conta)\b|[^a-z0-9 ]/g;
+const DO_TRABALHO = /\b(?:salario|ordenado|pagamento(?! d[aeo]s? (?!mes\b))|empresa|firma|patrao|patroa|chefe|me pagaram|depositaram)\b/;
+/** De outra pessoa, de outro mês, ou só uma suposição: não é o dinheiro dela que não caiu agora. */
+const NAO_E_DELA = /\b(?:dele|dela|deles|delas|d[oa] (?:meu|minha) (?!trabalho|empresa|chefe|patrao|patroa|servico|emprego)|mes passado|ano passado)\b|^(?:e |mas )?(?:se|quando|sera|caso|sempre|todo mes)\b/;
+/**
+ * "O salário ainda não caiu", "caiu nada", "o João ainda não me pagou", dito sem o app perguntar: de quais ganhos deste mês ela fala. Sem
+ * dizer de qual, são os que já passaram do dia. O que ainda não chegou no dia só entra quando ela diz que vai atrasar. Vazio: a frase é outra coisa.
+ */
+export function quaisNaoCairam<T extends { descricao: string; tipo: string; dia?: number | null }>(texto: string, abertos: T[], hoje: string): T[] {
+  const f = fold(semInternetes(texto)).replace(/\s+/g, " ").trim(), mes = fold(monthName(hoje)).split(" ")[0];
+  if (f.length > 200 || !NAO_CAIU.test(f) || /\b(?:ne|hein|sera|certo|ou nao|foi|viu)\s*\?/.test(f)) return [];
+  const dia = Number(hoje.slice(8, 10)), semODia = (n: string) => fold(n).replace(/ ?\(dia \d+\)$/, "").trim();
+  // (o nome com número, "semana 2", só vale inteiro: "essa semana não caiu nada" não fala dele)
+  const palavras = (i: T) => { const n = semODia(i.descricao); return /\d/.test(n) ? [n] : n.split(/[^a-z0-9]+/).filter((p) => p.length > 2 && !/^(?:das|dos|para|com|mes|dia|conta|dinheiro|pagamento)$/.test(p)); };
+  const tem = (t: string, p: string) => new RegExp(`(?<![a-z0-9])${p.replace(/[^a-z0-9 ]/g, ".")}(?![a-z0-9])`).test(t);
+  const doDia = abertos.filter((i) => i.dia != null), passaram = doDia.filter((i) => i.dia! <= dia), fixos = passaram.filter((i) => i.tipo === "Fixo");
+  const citados = (t: string): T[] => {
+    const cabem = /\batras/.test(t) ? doDia : passaram, peloNome = cabem.filter((i) => palavras(i).some((p) => tem(t, p)));
+    if (peloNome.length || !DO_TRABALHO.test(t)) return peloNome;
+    const salario = cabem.filter((i) => i.tipo === "Fixo" && /\b(?:salario|ordenado|pagamento)\b/.test(fold(i.descricao)));
+    return salario.length ? salario : fixos.length === 1 ? fixos : [];
+  };
+  const meses = Array.from({ length: 12 }, (_, k) => fold(monthName(`2026-${String(k + 1).padStart(2, "0")}`)).split(" ")[0]).filter((x) => x !== mes);
+  const partes = f.split(/(?<=\?)|[,;.!\n]+|\b(?:mas|porque|pq|pois|entao|e)\b/).map((p) => p.trim()).filter((p) => !p.endsWith("?") && NAO_CAIU.test(p) && !NAO_E_DELA.test(p) && !meses.some((x) => tem(p, x)));
+  const ditos = partes.flatMap(citados);
+  if (ditos.length || !partes.length) return [...new Set(ditos)];
+  // "meu salário, nada ainda"; e "caiu nada ainda", sem nome nenhum
+  const sobra = f.replace(NAO_CAIU, " ").replace(SEM_NOME, " ").replace(/\s+/g, " ").trim();
+  if (sobra) return citados(sobra).filter((i) => palavras(i).some((p) => sobra === p) || sobra === semODia(i.descricao) || DO_TRABALHO.test(sobra));
+  return /\batras/.test(f) ? [] : passaram;
+}
 /** "e tem o 13º": o 13 é o nome, não o valor. */
 const soO13 = (f: string) => /\b(?:13(?: ?(?:o|º|°))?(?: salario)?|decimo terceiro)(?![\d.,])/.test(f) && !/\b13 (?:reais|conto|n[oa]|de|em|d[oa]|com)\b/.test(f) && !/\d/.test(f.replace(/\b13(?: ?(?:o|º|°))?\b/g, " ").replace(/\bdias? \d{1,2}\b/g, " "));
 /** "pedi demissão hoje": não é uma compra (perguntava "Quanto foi?", e os 800 do acerto viravam um gasto "Demissão"). */
@@ -337,7 +372,8 @@ function seGuardar(f: string, valor: number, { sobra, separado, guardado }: Sobr
 
 const SEM_FIXO: RespostaLivre = { texto: "Entendi: cada mês vem de um jeito. Então vá me contando quando cair: *recebi 300 da Ana*. Eu somo e digo quanto dá para gastar com o que já entrou.\nSe alguma parte tem dia certo, me diga também: *recebo comissão dia 20, que varia*." };
 
-export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
+/** `naoCaiu`: o app já leu que é de um dinheiro que não caiu, e guardou (quaisNaoCairam). */
+export function respostaLivre(texto: string, s: OQueSei, naoCaiu = false): RespostaLivre {
   const f = fold(texto).replace(/\s+/g, " ").trim();
   if (/^(?:blz|beleza|ok blz|blz entao)[\s.!]*$/.test(f)) return { texto: "Beleza! Quando gastar, receber ou ficar na dúvida, é só mandar." };
   const meuNome = !/\d|\?/.test(f) ? texto.trim().match(/(?:^|[\s,!.])(?:(?:eu )?sou [oa]|me chamo|meu nome [eé])\s+(\p{L}{2,20})[\s.!]*$/iu)?.[1] : null;
@@ -450,11 +486,12 @@ export function respostaLivre(texto: string, s: OQueSei): RespostaLivre {
     const conta = oNomeado(s.contas, f);
     if (conta) return { texto: `*${entrada(conta)}*.`, botoes: [CONTAS, GASTAR] };
   }
-  if (ATRASOU.test(f)) {
+  if (naoCaiu || ATRASOU.test(f)) {
     // "ainda não me pagaram", sem o nome: com um ganho fixo só por cair neste mês, é dele que ela fala
     const fixos = (s.entradas ?? []).filter((m) => valorCerto(m) && m.data.slice(0, 7) === s.hoje?.slice(0, 7));
     const dela = oNomeado(s.entradas, f) ?? oNomeado(s.fontes, f) ?? (fixos.length === 1 && (/\b(?:pagaram|depositaram|ordenado|empresa|patrao|patroa|chefe|firma)\b|\bpagamento\b(?! d[aeo]s?\b)/.test(f) || /^(?:eu )?(?:ainda )?nao recebi(?: ainda| viu| nada)*[.! ]*$/.test(f)) ? fixos[0] : undefined);
     if (dela && valorCerto(dela) && s.hoje) return { texto: fixoAtrasado(s, dela, f), botoes: [CONTAS, GASTAR] };
+    if (naoCaiu) return { texto: NAO_CAIU_AINDA, botoes: [CONTAS, GASTAR] };
     return dela
       ? { texto: `Tudo bem, ainda não conto com *${dela.nome.toLowerCase()}*. Quando cair, mande *recebi ${dela.semValor ? "500" : Math.round(Math.abs(dela.valor)).toLocaleString("pt-BR")} de ${dela.nome.toLowerCase()}*.\n${doLivre(s)}`, botoes: [CONTAS, GASTAR] }
       : { texto: `Entendi. Quando cair, é só me dizer quanto foi.\n${doLivre(s)}`, botoes: [CONTAS, GASTAR] };

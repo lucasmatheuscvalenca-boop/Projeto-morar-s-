@@ -56,7 +56,7 @@ function semFolga(x: DiaAFrente, hoje: string): string {
   const mes = virou(x.data, hoje) ? mesDe(x.data) : "este mês", { livre } = livreDoMes(x.m), { sobra } = sobraDoMes(x.m);
   if (sobra < -0.004) return `${mes} está no vermelho, faltam *${money(-sobra)}* para pagar tudo.`;
   if (livre <= 0.004) return `o livre ${virou(x.data, hoje) ? `de ${mes}` : "deste mês"} acabou${sobra > 0.004 ? ", e o que sobra está separado para guardar" : ""}.`;
-  return `o que está na conta já tem destino até o dinheiro cair${diaDeCair(x.aperto) ? `, dia ${diaDeCair(x.aperto)}` : ""}.`;
+  return `o que está na conta já tem destino até o dinheiro cair${diaDeCair(x.aperto, x.data, hoje) ? `, dia ${diaDeCair(x.aperto, x.data, hoje)}` : ""}.`;
 }
 
 /** As contas de amanhã (ou do fim de semana): "Amanhã vence a internet, R$ 100,00, que já está separada." */
@@ -82,7 +82,7 @@ function amanha(d: Pessoa, c: Computed, hoje: string, x: DiaAFrente, semGastar =
   if (x.valor == null) return novo ? `Amanhã já é ${mesDe(x.data)}, e ainda não tem ganho de ${mesDe(x.data)} anotado.\n${FALTA_GANHO}` : FALTA_GANHO;
   if (x.valor <= 0.004) return novo ? `Amanhã já é ${mesDe(x.data)}, e não tem folga: ${semFolga(x, hoje)}` : `Amanhã não tem folga: ${semFolga(x, hoje)}`;
   const v = `*${money(x.valor)}*`, resta = r2(h.limite - h.gasto);
-  if (novo) return `Amanhã já é ${mesDe(x.data)}: dá ${v} por dia${diaDeCair(x.aperto) ? ` até o dinheiro cair, dia ${diaDeCair(x.aperto)}` : ", pelo que está previsto para o mês"}.`;
+  if (novo) return `Amanhã já é ${mesDe(x.data)}: dá ${v} por dia${diaDeCair(x.aperto, x.data, hoje) ? ` até o dinheiro cair, dia ${diaDeCair(x.aperto, x.data, hoje)}` : ", pelo que está previsto para o mês"}.`;
   // até ontem o dia vinha do que está na conta: o número de amanhã depende do dinheiro que cai lá
   const cai = h.aperto && !h.aperto.semData && h.aperto.dias === 1 && !h.aperto.proximoMes ? x.m.incomes.find((i) => i.falta > 0.005 && i.dia === parseISO(x.data).d) : undefined;
   if (cai) return `Amanhã dá ${v}, já contando com ${art(cai.descricao)} ${minusc(cai.descricao)}, que cai amanhã.`;

@@ -391,7 +391,7 @@ function CartaoSemana({ s }: { s: SemanaDados }) {
           <span style={{ fontSize: 30, lineHeight: "36px", fontWeight: 600, color: s.livre < 0 ? C.vermelho : C.texto }}>{brl(s.livre)}</span>
         </div>
         {/* na largura toda: "R$ 30,00 por dia até o dinheiro cair (dia 20)", como no app, não cabe ao lado do valor */}
-        {s.porDia ? <span style={{ ...UMA_LINHA, fontSize: 21, lineHeight: "30px", color: C.apagado }}>{`${brl(s.porDia)} por dia ${s.entra ? `até o dinheiro cair (dia ${s.entra})` : "até o fim"}`}</span> : null}
+        {s.porDia ? <span style={{ ...UMA_LINHA, fontSize: queCabe(porDiaDaSemana(s), 21), lineHeight: "30px", color: C.apagado }}>{porDiaDaSemana(s)}</span> : null}
       </div>
     </div>
   );
@@ -738,6 +738,9 @@ const TOM = {
 /** A largura útil do card (640 menos as margens de 32 dos lados). */
 const UTIL = LARGURA - 64;
 /** Linhas do texto como ele vai desenhado (com o espaço que segura o R$ e a última palavra). */
+/** O tamanho da letra para a frase caber numa linha só ("dia 25 de fevereiro" é mais comprido que "dia 25"). */
+const queCabe = (t: string, tamanho: number) => Math.min(tamanho, Math.floor((tamanho * UTIL) / Math.max(1, larguraDoTexto(t, tamanho, 400))));
+const porDiaDaSemana = (s: SemanaDados) => `${brl(s.porDia ?? 0)} por dia ${s.entra ? `até o dinheiro cair (dia ${s.entra})` : "até o fim"}`;
 const linhasCoord = (t: string, tamanho: number, peso: 400 | 600 | 700, largura: number) => linhasNaLargura(semPalavraSozinha(t || " "), tamanho, peso, largura);
 
 /** A altura de cada caixa dos lados (todas ficam da altura da maior). */
@@ -968,7 +971,7 @@ function CartaoValorDoDia({ c }: { c: CartaoGastar }) {
       </div>
       {sub ? (
         <div style={{ display: "flex", marginTop: 2, flexShrink: 0 }}>
-          <span style={{ fontSize: 25, lineHeight: "34px", color: corSub }}>{sub}</span>
+          <span style={{ fontSize: queCabe(sub, 25), lineHeight: "34px", color: corSub }}>{sub}</span>
         </div>
       ) : null}
       <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>

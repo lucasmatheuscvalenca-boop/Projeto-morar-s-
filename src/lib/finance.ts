@@ -55,6 +55,9 @@ export interface Income {
   jaNaConta?: boolean;
   /** "A comissão é para a viagem": para onde ela disse que este dinheiro vai (dinheiroComDono.ts). */
   dono?: ComDono;
+  /** Já estava esperado, e ela marcou que caiu: dentro do mês dele (true) ou depois que ele acabou (false). Sem isto, foi anotado
+   *  já recebido ("recebi 100 de freela"), ou é de antes de 30/12/2026. Diz se ela costuma marcar o que recebe (ganhosDeAntes.ts). */
+  marcou?: boolean;
 }
 
 /** Ganho fixo que se repete todo mês (o que os meses novos copiam). */
@@ -118,6 +121,8 @@ export interface RecurringPaid {
   recurringId: number;
   month: string;
   pago: boolean;
+  /** ela só marcou depois que o mês da conta acabou */
+  depois?: true;
 }
 
 export interface Bill {
@@ -128,6 +133,8 @@ export interface Bill {
   dia: number | null;
   valor: number;
   pago: boolean;
+  /** paga, mas ela só marcou depois que o mês da conta acabou */
+  pagoDepois?: true;
   /** Compra no cartão de crédito: entra na fatura, então não soma de novo nas contas. */
   noCartao: boolean;
   origem: string; // app | whatsapp | planilha
@@ -267,6 +274,8 @@ export interface Dataset {
   settings: Settings;
   /** Faturas do cartão já pagas, pelo mês do vencimento. */
   faturasPagas?: Record<string, boolean>;
+  /** As que ela só marcou depois que o mês do vencimento acabou, pela mesma chave. */
+  faturasDepois?: Record<string, true>;
   /** Parte já paga das faturas que ainda não foram pagas todas. */
   faturasParciais?: Record<string, number>;
   /** Faturas cujo total a pessoa informou, pela mesma chave. */
@@ -294,6 +303,8 @@ export interface RecurringItemView {
   /** ela disse que paga em outro mês: o dia (AAAA-MM-DD) */
   vence?: string;
   pago: boolean;
+  /** paga, mas ela só marcou depois que o mês acabou */
+  pagoDepois?: true;
   status: StatusConta;
   cat: string;
   /** a conta fixa da fatura ("Cartão de crédito"), com cartão cadastrado: é a previsão (este é o valor dela); `valor` é
@@ -626,6 +637,7 @@ export function faturasDaPrevisao(ds: DsContas, recurringId: number, key: string
 export function recurringForMonth(ds: DsContas, key: string, today: string): RecurringItemView[] {
   const regras = ds.regras;
   const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
+  const depois = new Set(ds.recurringPaid.filter((p) => p.pago && p.depois).map((p) => `${p.recurringId}:${p.month}`));
   const out: RecurringItemView[] = [];
   for (const agora of [...ds.recurring].sort(byOrder)) {
     const r = comoEra(agora, key);
@@ -646,6 +658,7 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
       valor: vezes != null ? r2(valor * vezes) : valor,
       ...(vezes != null ? { vezes } : {}),
       pago,
+      ...(depois.has(`${r.id}:${key}`) ? { pagoDepois: true as const } : {}),
       status: billStatus(pago, r.dia, key, today),
       cat: categoriaDe(r, regras),
     });
@@ -961,7 +974,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
           pago: pagoF, noCartao: false, origem: "cartao", createdAt: "", categoria: "Fatura do cartão", cartaoId: cart.id,
           status: billStatus(pagoF, cart.vencimento, key, today), cat: "Fatura do cartão", fatura: true,
           ...(!pagoF && itens.some((i) => i.aindaVem) ? { porVir: sum(itens.filter((i) => i.aindaVem).map((i) => i.valor)) } : {}),
-          ...(parcial > 0.004 ? { pagoParcial: parcial } : {}),
+          ...(parcial > 0.004 ? { pagoParcial: parcial } : {}), ...(ds.faturasDepois?.[chaveF] ? { pagoDepois: true as const } : {}),
         });
       }
     });

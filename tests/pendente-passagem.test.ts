@@ -42,6 +42,12 @@ describe("quem nunca marcou nada desde agosto", () => {
     await pessoa(agosto(false), "2026-12-30", async (f) => {
       await f.dia("2027-01-01", 11); const r = await rodarIniciativa({ hoje: "2027-01-01", hora: 11, agora: new Date() });
       assert.match(r!.texto.replace(/\u00a0/g, " "), /^Dezembro acabou e você não me disse se pagou \*a luz\* \(R\$ 200,00\) e \*a internet\* \(R\$ 100,00\) nem se recebeu \*o salário\* \(R\$ 3\.000,00\)\./); assert.doesNotMatch(r!.texto, ANTES);
+      // "já paguei todas" são as duas de dezembro
+      await f.diz("já paguei todas"); assert.deepEqual([...new Set((await f.ler()).recurringPaid.map((p) => p.month))], ["2026-12"]);
+    });
+    // e em 1/12 não há mensagem de novembro: ele já tinha saído da frente
+    await pessoa((d) => { agosto(false)(d); d.months.pop(); d.incomes = d.incomes.filter((i) => i.month < "2026-12"); d.bills.pop(); }, "2026-11-30", async (f) => {
+      await f.dia("2026-12-01", 11); assert.equal(await rodarIniciativa({ hoje: "2026-12-01", hora: 11, agora: new Date() }), null);
     });
   });
 });
@@ -60,12 +66,46 @@ describe("dizer o que caiu ou o que pagou não mexe em agosto a novembro", () =>
       assert.deepEqual(d.incomes.filter((i) => i.status !== "Pendente" && !i.auto).map((i) => i.month), ["2027-01"]);
       assert.ok(d.recurringPaid.every((p) => p.month >= "2026-12"));
     });
+    // quem marca quase tudo, e deixou desde agosto o salário e a internet: em 1/1 são os de dezembro, e não os de agosto
+    await pessoa((d) => { agosto(true)(d); for (const i of d.incomes) if (i.descricao === "Salário") i.status = "Pendente"; for (const [k, m] of MESES.entries()) d.incomes.push(ganho(30 + k, m, "Pensão", 500, 3, "Recebido", { tipo: "Fixo" })); }, "2026-12-30", async (f) => {
+      await f.dia("2027-01-01"); await f.diz("recebi o salário"); await f.diz("paguei a internet"); const d = await f.ler();
+      assert.deepEqual(d.incomes.filter((i) => i.descricao === "Salário" && i.status === "Recebido").map((i) => i.month), ["2026-12"]);
+      assert.deepEqual(d.recurringPaid.filter((p) => p.recurringId === 12 && p.pago).map((p) => p.month), ["2026-12"]);
+    });
   });
   it("a reforma de outubro, marcada pela tela em janeiro: fica em outubro, e janeiro não ganha 800", async () => {
     const acoes = await import("../src/app/actions");
     await pessoa(agosto(false), "2026-12-30", async (f) => {
       await f.dia("2027-01-02"); const antes = await f.livre("2027-01"), campos = new FormData(); campos.set("id", "9"); await acoes.receiveIncomeAction(campos);
       const i = (await f.ler()).incomes.find((x) => x.id === 9)!; assert.deepEqual([i.month, i.status], ["2026-10", "Recebido"]); assert.equal(await f.livre("2027-01"), antes);
+    });
+  });
+});
+
+describe("cada lugar que olha os meses de antes para em dezembro", () => {
+  // um valor só de cada mês, para a diferença do saldo dizer de qual conta (ou de qual dinheiro) se fala
+  const so = (d: Doc) => { agosto(false)(d); d.bills.push(...[["2026-10", "Seguro de outubro", 77], ["2026-12", "Dentista", 55]].map(([m, nome, v], k) => gasto(50 + k, m as string, nome as string, v as number, 15, { tipo: "Fixa", pago: false }))); d.incomes.push(ganho(8, "2026-12", "Freela", 640, 18, "Pendente")); };
+  const saldos = (mes: string, depois: number) => async (f: import("./pendente-base").Pessoa) => { await f.diz("saldo 2000"); await f.dia(`${mes}-02`); return f.diz(`saldo ${2000 + depois}`); };
+  it("faltou no saldo: a pergunta \"já pagou?\" é da conta de dezembro, em janeiro e em fevereiro, e nunca da de outubro", async () => {
+    for (const mes of ["2027-01", "2027-02"]) {
+      await pessoa(so, "2026-12-30", async (f) => { const r = await saldos(mes, -55)(f); assert.match(r, /entista/, `${mes}: ${r}`); });
+      await pessoa(so, "2026-12-30", async (f) => { const r = await saldos(mes, -77)(f); assert.doesNotMatch(r, /eguro/, `${mes}: ${r}`); assert.equal((await f.ler()).saldos.at(-1)!.pergunta, undefined); });
+    }
+  });
+  it("sobrou no saldo: a pergunta \"já caiu?\" é do freela de dezembro, e nunca da reforma de outubro", async () => {
+    for (const mes of ["2027-01", "2027-02"]) {
+      await pessoa(so, "2026-12-30", async (f) => { const r = await saldos(mes, 640)(f); assert.match(r, /[Ff]reela/, `${mes}: ${r}`); });
+      await pessoa(so, "2026-12-30", async (f) => { const r = await saldos(mes, 800)(f); assert.doesNotMatch(r, /[Rr]eforma/, `${mes}: ${r}`); });
+    }
+  });
+  it("\"não paguei a luz de outubro\" não vira conta de agora; a de dezembro, sim", async () => {
+    for (const [mes, guarda] of [["outubro", undefined], ["dezembro", { "rec:11:2026-12": "" }]] as const) await pessoa(agosto(false), "2026-12-30", async (f) => {
+      await f.dia("2027-01-02"); await f.diz(`não paguei a luz de ${mes}`); assert.deepEqual((await f.ler()).aindaDevo, guarda, mes);
+    });
+  });
+  it("\"vou pagar a luz de outubro dia 10\" também não; a de dezembro, sim", async () => {
+    for (const [mes, guarda] of [["outubro", undefined], ["dezembro", { "rec:11:2026-12": "2027-01-10" }]] as const) await pessoa(agosto(false), "2026-12-30", async (f) => {
+      await f.dia("2027-01-02"); await f.diz(`vou pagar a luz de ${mes} dia 10`); assert.deepEqual((await f.ler()).aindaDevo, guarda, mes);
     });
   });
 });

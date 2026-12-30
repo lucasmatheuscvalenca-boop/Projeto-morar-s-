@@ -426,6 +426,8 @@ export interface Doc {
   loginFalhas: Record<string, { n: number; desde: number; bloqueadoAte?: number; /** janela própria (ms), para o limite geral */ janela?: number }>;
   /** Faturas do cartão já pagas, pelo mês do vencimento. */
   faturasPagas: Record<string, boolean>;
+  /** As que ela só marcou (inteiras ou em parte) depois que o mês do vencimento acabou, pela mesma chave. */
+  faturasDepois?: Record<string, true>;
   /** Parte da fatura já paga ("paguei 300 da fatura", "adiantei 34"), pela mesma chave de faturasPagas. */
   faturasParciais?: Record<string, number>;
   /** Faturas cujo total a pessoa informou ("fatura de dezembro 1500"), pela mesma chave: o valor e quando. */

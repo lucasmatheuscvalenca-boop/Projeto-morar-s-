@@ -6,11 +6,11 @@
 //
 // Até o próximo dinheiro cair, o "por dia" é o que está na conta (menos as contas que vencem antes) dividido pelos
 // dias até lá, quando isso é menos que o livre do mês por dia: o livre conta com o ganho que ainda não caiu.
-import { addMonths, daysInMonth, diaLocal, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
+import { addMonths, daysInMonth, diaLocal, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
 import { juntasPorMes, nomeComMes, tirarDeAntes, type ContasAntigas } from "./contasAbertas";
 import { faltaComDono, pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
 import { computeAll, datasNoMes, entraSemDono, fixoDeTodoMes, type Computed, type IncomeView, type MonthView } from "./finance";
-import { marcaGanhos, refDoGanho } from "./ganhosDeAntes";
+import { marcaGanho, refDoGanho } from "./ganhosDeAntes";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
 import { saldoDeHoje, saldoPeloAnotado, tiradasDoSaldo, type ContasTiradas } from "./saldo";
@@ -67,20 +67,29 @@ export interface Projecao {
   tiradas?: ContasTiradas;
 }
 
-/** O dia em que o dinheiro cai, para escrever (null: ninguém sabe o dia). */
-export const diaDeCair = (a: Pick<Aperto, "entra" | "semData"> | null | undefined): number | null => (a && !a.semData ? a.entra : null);
+/**
+ * O dia em que o dinheiro cai, para escrever: 20, ou "5 de fevereiro" quando é de outro mês (null: ninguém sabe o dia). `dia` é o do
+ * aperto; `hoje`, o de quem lê, quando a conta é de um dia mais à frente ("amanhã já é janeiro").
+ */
+export function diaDeCair(a: Pick<Aperto, "entra" | "semData" | "proximoMes"> | null | undefined, dia: string, hoje = dia): number | string | null {
+  if (!a || a.semData) return null;
+  const mes = addMonths(monthKeyOf(dia), a.proximoMes ? 1 : 0);
+  return mes === monthKeyOf(hoje) ? a.entra : `${a.entra} de ${monthName(mes).toLowerCase()}`;
+}
 
 type DocSaldo = Pick<Doc, "saldos" | "settings" | "emprestimos">;
 
 /**
  * O que passou do dia neste mês e ela não disse se caiu, sem o que já tem dono (Lucas, 30/12; antes contava como o de hoje). `fora`: não é
- * dinheiro que já existe, e entra quando ela disser. `contei`: quem não marca recebimento (nenhum no mês passado nem neste) quase sempre já
- * recebeu, e segue contando com ele, com o aviso; até ela dizer que não caiu, ou mandar o saldo do dia dele em diante, que é o que existe.
+ * dinheiro que já existe, e entra quando ela disser. `contei`: quem não costuma marcar (nenhum assim no mês passado nem neste: `marcaGanho`)
+ * quase sempre já recebeu, e segue contando com ele, com o aviso; até ela dizer que não caiu, ou mandar o saldo do dia dele em diante, que
+ * é o que existe. O do próprio dia só fica fora quando ela já disse que não caiu.
  */
 export function oQuePassouDoDia(c: Computed, m: MonthView, doc: Pick<Doc, "saldos">, hoje: string): { fora: IncomeView[]; contei: IncomeView[] } {
-  const passaram = m.key !== monthKeyOf(hoje) ? [] : m.incomes.filter((i) => i.falta > 0.005 && i.dia != null && i.dia < parseISO(hoje).d);
-  const marca = c.months.some((v) => (v.key === m.key || v.key === addMonths(m.key, -1)) && marcaGanhos(v)), em = doc.saldos.at(-1)?.em, conferiu = em ? diaLocal(em) : "";
-  const conta = (i: IncomeView) => !marca && !(refDoGanho(i.id) in (c.ds?.aindaDevo ?? {})) && conferiu < `${m.key}-${String(i.dia).padStart(2, "0")}`;
+  const { d: dia } = parseISO(hoje), disseQueNao = (i: IncomeView) => refDoGanho(i.id) in (c.ds?.aindaDevo ?? {});
+  const passaram = m.key !== monthKeyOf(hoje) ? [] : m.incomes.filter((i) => i.falta > 0.005 && i.dia != null && (i.dia < dia || (i.dia === dia && disseQueNao(i))));
+  const deLa = c.months.filter((v) => v.key === m.key || v.key === addMonths(m.key, -1)), em = doc.saldos.at(-1)?.em, conferiu = em ? diaLocal(em) : "";
+  const conta = (i: IncomeView) => !deLa.some((v) => marcaGanho(v, i.tipo === "Fixo")) && !disseQueNao(i) && conferiu < `${m.key}-${String(i.dia).padStart(2, "0")}`;
   return { fora: passaram.filter((i) => !conta(i)), contei: passaram.filter(conta) };
 }
 /** Para a frase: o nome, quanto falta (sem o que já tem dono) e o dia. */
@@ -91,7 +100,7 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   if (m.key !== monthKeyOf(hoje)) return null;
   const comeco = doc.settings.comecoEm && /^\d{4}-\d{2}/.test(doc.settings.comecoEm) ? doc.settings.comecoEm.slice(0, 7) : null;
   const { y, m: mo, d: hojeDia } = parseISO(hoje), ultimo = daysInMonth(y, mo);
-  const { fora } = oQuePassouDoDia(c, m, doc, hoje), passou = (i: IncomeView) => fora.includes(i), naoCaiu = paraAFrase(fora);
+  const { fora, contei } = oQuePassouDoDia(c, m, doc, hoje), passou = (i: IncomeView) => fora.includes(i), naoCaiu = paraAFrase(fora);
   let base: number | null;
   if (doc.saldos.length) {
     // o saldo de hoje parte do que o banco mostrou na última conferência (não do que o app esperava)
@@ -143,7 +152,8 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   // (quem nunca disse o saldo: o que existe é só pelo anotado, e o que não caiu sai também do livre, com a parte dele que iria para guardar)
   const ja = m.guardado ?? 0, tira = doc.saldos.length ? 0 : naoCaiu.reduce((a, x) => a + x.valor, 0);
   const livre = r2(livreDoMes(m).livre - tira + Math.max(ja, m.guardadoPrevisto) - Math.max(ja, m.guardadoPrevisto - tira * m.metaGuardar));
-  const separado = separadoNaConta(c, m), existe = [...eventos.values()].flat().reduce((a, e) => a + (e.comDono ? 0 : e.valor + (e.doSeparado ?? 0)), base - separado);
+  // (nem o anotado serve, com o app contando com um ganho que ela não marca: os dos meses de antes também não estão lá)
+  const separado = separadoNaConta(c, m), semBase = !doc.saldos.length && contei.length > 0, existe = semBase ? livre : [...eventos.values()].flat().reduce((a, e) => a + (e.comDono ? 0 : e.valor + (e.doSeparado ?? 0)), base - separado);
   return { base, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), separado, ...(tiradas ? { tiradas } : {}), ...(antigas.length ? { antigas: juntasPorMes(antigas) } : {}), ...(naoCaiu.length ? { naoCaiu } : {}), livre: naoCaiu.length ? r2(Math.min(livre, existe)) : livre, /** o `livre` daqui é o que existe na conta, e não o do mês */ doQueExiste: existe < livre - 0.004, proximo: () => proximoDinheiro(c, m, doc.settings) };
 }
 
@@ -263,9 +273,10 @@ export function projecaoSaldo(c: Computed, m: MonthView, doc: DocSaldo, hoje: st
 }
 
 /** "gastando só o livre (R$ 80,00 por dia)" ou, com aperto, "gastando só o de cada dia (R$ 33,00 até o dia 14)". */
-export function gastandoTexto(p: Pick<Projecao, "porDia" | "aperto">): string {
+export function gastandoTexto(p: Pick<Projecao, "porDia" | "aperto" | "dias">): string {
   if (p.porDia <= 0) return "sem gastar mais nada";
-  return p.aperto ? `gastando só o de cada dia (${money(p.porDia)} por dia ${diaDeCair(p.aperto) ? `até o dinheiro cair, dia ${p.aperto.entra}` : "até o fim do mês"})` : `gastando só o livre (${money(p.porDia)} por dia)`;
+  const cai = diaDeCair(p.aperto, p.dias[0].data);
+  return p.aperto ? `gastando só o de cada dia (${money(p.porDia)} por dia ${cai ? `até o dinheiro cair, dia ${cai}` : "até o fim do mês"})` : `gastando só o livre (${money(p.porDia)} por dia)`;
 }
 
 /** A resposta da conversa: "como fica meu saldo até o fim do mês?" */

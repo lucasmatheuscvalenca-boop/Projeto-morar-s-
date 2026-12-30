@@ -29,7 +29,7 @@ export interface SemanaDados {
   /** quanto dá por dia até o fim do mês (null sem folga) */
   porDia: number | null;
   /** com aperto: o dia em que o próximo dinheiro cai (até lá, o valor do dia vem do que está na conta) */
-  entra: number | null;
+  entra: number | string | null;
   /** as contas em aberto de hoje até 3 dias depois */
   contas: ({ nome: string; valor: number; data: string } & Pick<ContaAberta, "aConfirmar" | "soAConfirmar">)[];
   /** na primeira sexta do mês: a economia achada no mês que passou (uma linha, sem mensagem nova) */
@@ -94,7 +94,7 @@ export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null, apert
     livre: semGanhoNoMes(m, dia) ? m.contas : livre,
     ...(semGanhoNoMes(m, dia) ? { faltaGanho: true as const } : {}),
     porDia: livre > 0.004 ? hojeDoMes(m, dia, undefined, aperto).porDia : null,
-    entra: livre > 0.004 && hojeDoMes(m, dia, undefined, aperto).entra != null ? diaDeCair(aperto) : null,
+    entra: livre > 0.004 && hojeDoMes(m, dia, undefined, aperto).entra != null ? diaDeCair(aperto, dia) : null,
     contas,
   };
 }

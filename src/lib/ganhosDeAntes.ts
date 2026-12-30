@@ -19,8 +19,13 @@ export function ganhosDeAntes(c: Computed, hoje: string): IncomeView[] {
   });
 }
 
-/** Ela marcou algum recebimento neste mês? "Recebi a comissão" começa pelo mais antigo destes; quem não marca nada fala do último. */
-export const marcaGanhos = (m: MonthView): boolean => m.incomes.some((i) => !i.auto && i.recebido > 0.004);
+/**
+ * Neste mês ela marcou, dentro dele, que caiu o que já estava esperado? É de quem costuma marcar: o que ela não marcou não caiu. Anotar
+ * dinheiro que entrou ("recebi 100 de freela") não diz isso, e responder "já caiu" depois da virada também não (`marcou`, em finance.ts).
+ * `todoMes`: a dúvida é de um ganho de todo mês, e só outro assim responde.
+ */
+export const marcaGanho = (m: MonthView, todoMes: boolean): boolean =>
+  m.incomes.some((i) => !i.auto && i.recebido > 0.004 && (i.tipo === "Fixo" ? i.marcou !== false : !todoMes && (i.marcou ?? i.status === "Parcial")));
 
 /** Como o ganho é guardado no que ela disse que ainda não caiu (`aindaDevo`) e no que o saldo já tinha (`jaSem`). */
 export const refDoGanho = (id: number): string => `inc:${id}`;

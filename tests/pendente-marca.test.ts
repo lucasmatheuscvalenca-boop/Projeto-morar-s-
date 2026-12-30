@@ -1,0 +1,97 @@
+// Quem "marca o que recebe" (contador, 30/12): anotar dinheiro que entrou não é marcar o que era esperado. A pessoa é a de pendente-base.ts,
+// com salário de 3.200 no dia 5, que ela nunca marcou, aluguel de 900 no dia 10, internet de 100 no dia 20 e 260 na conta em 31/12.
+// O livre de janeiro é 3.200 − 1.000 = 2.200. Contas feitas à mão.
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { base, conta, ganho, pessoa, type Doc, type Pessoa } from "./pendente-base";
+
+const nunca = (mexe: (d: Doc) => void = () => {}) => base({ tudo: true, semComissao: true, mexe: (d) => {
+  for (const i of d.incomes) Object.assign(i, { ganhoManual: 3200, status: "Pendente" });
+  d.recurring = [conta(11, "Aluguel", 900, 10), conta(12, "Internet", 100, 20)];
+  for (const b of d.bills) b.valor = b.month === "2026-12" ? 1940 : 2200;
+  mexe(d);
+} });
+const HOJE = "quanto posso gastar hoje?", CONTEI = "Contei o salário (R$ 3.200,00), que era para dia 5 e você não me confirmou.", NAO = /Não contei o salário/;
+/** O número e a frase dele, em todo lugar que fala do por dia: a resposta, o resumo, o cartão e o que quem conversa lê. */
+async function confere(f: Pessoa, hoje: string, porDia: number, contei = true) {
+  const { getComputed } = await import("../src/lib/repo"), { apertoDoMes } = await import("../src/lib/projecao"), { cartaoGastar } = await import("../src/lib/cartaoConversa");
+  assert.equal((await f.foto()).porDia, porDia, hoje);
+  for (const r of [await f.diz(HOJE), await f.diz("resumo")]) { assert.equal(r.includes(CONTEI), contei, `${hoje}: ${r}`); (contei ? assert.doesNotMatch : assert.match)(r, NAO, `${hoje}: ${r}`); }
+  const { doc, c } = await getComputed(hoje), m = c.months.find((v) => v.key === hoje.slice(0, 7))!, cartao = cartaoGastar(m, 0, hoje, apertoDoMes(c, m, doc, hoje));
+  assert.equal(Math.round((cartao.porDia ?? 0) * 100) / 100, porDia, `cartão, ${hoje}`);
+  assert.match(await f.quadro(), contei ? /Salário R\$ 3\.200,00, dia 5\/1\. Contado no livre e no por dia/ : /Salário R\$ 3\.200,00, dia 5\/1\. Não conte como dinheiro que ela já tem/, hoje);
+}
+
+describe("quem nunca marca o salário segue contando com ele, com o aviso", () => {
+  it("\"recebi 100 de freela\" no dia 2 ou no dia 6: soma os 100, e o salário fica", async () => {
+    for (const dia of ["2027-01-02", "2027-01-06"]) await pessoa(nunca(), "2026-12-31", async (f) => {
+      await f.dia(dia); await f.diz("recebi 100 de freela"); await f.dia("2027-01-06"); await confere(f, "2027-01-06", 88.46); // 2.300 ÷ 26
+    });
+  });
+  it("o freela de 100 recebido em dezembro: 91,67 em 8/1, com o salário", async () => {
+    // já anotado antes desta versão, ou dito em dezembro. 2.200 ÷ 24
+    await pessoa(nunca((d) => { d.incomes.push(ganho(9, "2026-12", "Freela", 100, 15, "Recebido")); }), "2026-12-31", async (f) => { await f.dia("2027-01-08"); await confere(f, "2027-01-08", 91.67); });
+    await pessoa(nunca(), "2026-12-28", async (f) => { await f.diz("recebi 100 de freela"); await f.dia("2027-01-08"); await confere(f, "2027-01-08", 91.67); });
+  });
+  it("\"Já caiu\" do salário de dezembro, tocado em 1/1: 84,62 em 6/1", async () => {
+    const { marcarRecebido } = await import("../src/lib/receberDeAntes");
+    for (const toca of [(f: Pessoa) => f.diz("recebi salário de dezembro"), (f: Pessoa) => f.muda((d) => { marcarRecebido(d, 3, "2027-01-01"); })]) await pessoa(nunca(), "2026-12-31", async (f) => {
+      await f.dia("2027-01-01"); await toca(f); assert.ok((await f.ler()).incomes.some((i) => i.id === 3 && i.status === "Recebido")); await f.dia("2027-01-06");
+      const { porDia } = await f.foto(); await confere(f, "2027-01-06", porDia); assert.equal(porDia, 84.62); // 2.200 ÷ 26
+    });
+  });
+  it("\"recebi 30 de volta do Bruno\" em 6/1: soma os 30", async () => {
+    await pessoa(nunca(), "2026-12-31", async (f) => { await f.dia("2027-01-06"); await f.diz("recebi 30 de volta do Bruno"); await confere(f, "2027-01-06", 85.77); }); // 2.230 ÷ 26
+  });
+  it("a comissão que ela esperava e marcou não fala do salário, mas fala da comissão do mês que vem", async () => {
+    const comissoes = nunca((d) => { d.incomes.push(ganho(9, "2026-12", "Comissão", 800, 22, "Pendente"), ganho(10, "2027-01", "Comissão", 500, 4, "Pendente")); });
+    // 2.700 de livre: sem a comissão de janeiro, 2.200 ÷ 26; com ela, 2.700 ÷ 26
+    for (const [fala, porDia] of [["recebi a comissão", 84.62], ["recebi 100 de freela", 103.85]] as const) await pessoa(comissoes, "2026-12-28", async (f) => {
+      await f.diz(fala); await f.dia("2027-01-06"); assert.equal((await f.foto()).porDia, porDia, fala); const r = await f.diz(HOJE), marca = fala === "recebi a comissão";
+      assert.match(r, marca ? /Contei o salário \(R\$ 3\.200,00\), que era para dia 5/ : /Contei o salário \(R\$ 3\.200,00\) e a comissão \(R\$ 500,00\)/, r);
+      (marca ? assert.match : assert.doesNotMatch)(r, /Não contei a comissão \(R\$ 500,00\)/, r);
+    });
+  });
+});
+
+describe("quem marca o salário e não marcou o de janeiro segue sem ele", () => {
+  it("disse \"recebi o salário\" em dezembro, ou já estava marcado antes desta versão", async () => {
+    await pessoa(nunca(), "2026-12-28", async (f) => { await f.diz("recebi o salário"); await f.dia("2027-01-06"); await confere(f, "2027-01-06", 0, false); });
+    await pessoa(nunca((d) => { for (const i of d.incomes) i.status = "Recebido"; }), "2026-12-31", async (f) => { await f.dia("2027-01-06"); await confere(f, "2027-01-06", 0, false); });
+  });
+  it("corrigir em janeiro o valor do que marcou em dezembro não apaga a marca; e o mês novo não a leva junto", async () => {
+    const { ops } = await import("../src/lib/repo");
+    await pessoa(nunca(), "2026-12-28", async (f) => {
+      await f.diz("recebi o salário"); await f.dia("2027-01-06"); await f.muda((d) => { ops.updateIncome(d, 3, { ganhoManual: 3150 }); });
+      const d = await f.ler(); assert.equal(d.incomes.find((i) => i.id === 3)!.marcou, true); assert.ok(d.incomes.filter((i) => i.month === "2027-01").every((i) => !("marcou" in i)));
+      assert.equal((await f.foto()).porDia, 0);
+    });
+  });
+  it("\"desfazer\" volta: sem a marca, o salário de janeiro conta de novo", async () => {
+    await pessoa(nunca(), "2026-12-28", async (f) => { await f.diz("recebi o salário"); await f.diz("desfazer"); await f.dia("2027-01-06"); await confere(f, "2027-01-06", 84.62); });
+  });
+});
+
+describe("as contas, do mesmo jeito", () => {
+  // luz de 200 e internet de 100 de dezembro sem marcar; 3.000 − 2.800 = 200 na conta, até 4/1
+  const sem = (mexe: (d: Doc) => void = () => {}) => base({ nunca: true, mercado: 2800, semComissao: true, mexe });
+  it("pagar em janeiro a internet de dezembro responde só por ela: a luz não sai do por dia", async () => {
+    await pessoa(sem(), "2026-12-31", async (f) => { await f.dia("2027-01-01"); assert.equal((await f.foto()).porDia, 50); await f.diz("paguei a internet de dezembro"); assert.equal((await f.foto()).porDia, 25); }); // (200 − 100) ÷ 4
+  });
+  it("pagar a internet em dezembro é de quem marca: a luz sai", async () => {
+    await pessoa(sem(), "2026-12-28", async (f) => { await f.diz("paguei a internet"); await f.dia("2027-01-01"); assert.equal((await f.foto()).porDia, 0); }); // 200 − 100 − 200
+  });
+  it("um gasto anotado em dezembro não é uma conta marcada", async () => {
+    await pessoa(sem(), "2026-12-28", async (f) => { await f.diz("gastei 40 na farmácia"); await f.dia("2027-01-01"); assert.equal((await f.foto()).porDia, 40); }); // 160 ÷ 4
+  });
+  it("a fatura de dezembro, paga em janeiro, também responde só por ela; paga em parte em dezembro, é de quem marca", async () => {
+    const { ops } = await import("../src/lib/repo");
+    const cartao = sem((d) => { d.settings.cartao = { fechamento: 3, vencimento: 15 } as never; d.bills.push({ ...d.bills[0], id: 50, month: "2026-11", conta: "Tênis", valor: 60, dia: 20, noCartao: true }); });
+    for (const [marca, quando] of [[(d: Doc) => ops.setFaturaPaga(d, "2026-12", true), "2027-01-01"], [(d: Doc) => ops.setFaturaParcial(d, "2026-12", 30), "2026-12-28"]] as const) await pessoa(cartao, "2026-12-28", async (f) => {
+      if (quando > "2027") await f.dia(quando);
+      const { getComputed } = await import("../src/lib/repo"), { tirarDeAntes } = await import("../src/lib/contasAbertas");
+      await f.muda((d) => { marca(d); }); await f.dia("2027-01-01"); const { c, doc } = await getComputed("2027-01-01"), nomes = tirarDeAntes(c, "2027-01-01").map((x) => x.nome);
+      assert.ok(c.months.some((m) => m.avulsas.some((b) => b.fatura && b.month === "2026-12")), JSON.stringify(doc.settings.cartao)); assert.equal(nomes.includes("Luz"), quando < "2027", nomes.join());
+    });
+  });
+});

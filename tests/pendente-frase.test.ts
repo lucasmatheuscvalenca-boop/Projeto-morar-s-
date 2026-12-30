@@ -6,14 +6,15 @@ import { base, conta, ganho, gasto, limpo, pessoa, type Doc, type Pessoa } from 
 /** Autônomo: 350 por semana, aluguel de 600 no dia 5 e MEI de 75,90 no dia 20. Ficou o MEI de dezembro; em janeiro, a semana do dia 8. */
 const autonomo = (d: Doc) => {
   base({ tudo: true, semComissao: true })(d);
-  const semanas = (m: string, dias: number[], id: number) => dias.map((dia, k) => ganho(id + k, m, `Semana ${k + 1}`, 350, dia, "Recebido"));
+  // (já esperadas, e marcadas por ela dentro do mês)
+  const semanas = (m: string, dias: number[], id: number) => dias.map((dia, k) => ganho(id + k, m, `Semana ${k + 1}`, 350, dia, "Recebido", { marcou: true }));
   d.incomes = [...semanas("2026-11", [6, 13, 20, 27], 70), ...semanas("2026-12", [4, 11, 18, 26], 80)];
   d.recurring = [conta(11, "Aluguel", 600, 5, { inicio: "2026-11-01" }), conta(12, "MEI", 75.9, 20, { inicio: "2026-11-01" })];
   d.recurringPaid = [["2026-11", 11], ["2026-11", 12], ["2026-12", 11]].map(([month, recurringId]) => ({ recurringId, month, pago: true }) as never);
   d.bills = [gasto(40, "2026-11", "Mercado", 500, 9), gasto(41, "2026-12", "Mercado", 410, 9)];
 };
 const janeiro = (d: Doc) => {
-  for (const [k, dia] of [2, 8, 15, 22, 29].entries()) d.incomes.push(ganho(90 + k, "2027-01", `Semana ${k + 1}`, 350, dia, dia === 8 ? "Pendente" : "Recebido"));
+  for (const [k, dia] of [2, 8, 15, 22, 29].entries()) d.incomes.push(ganho(90 + k, "2027-01", `Semana ${k + 1}`, 350, dia, dia === 8 ? "Pendente" : "Recebido", dia === 8 ? {} : { marcou: true }));
   for (const id of [11, 12]) d.recurringPaid.push({ recurringId: id, month: "2027-01", pago: true } as never);
   d.bills.push(gasto(42, "2027-01", "Mercado", 90, 6));
 };
@@ -77,4 +78,18 @@ describe("o mesmo dinheiro numa linha só, em 30 e 31/12", () => {
       }
     });
   });
+});
+
+it("em 20/1, o próximo dinheiro é o de fevereiro: o dia leva o mês, e não se confunde com o salário do dia 5 que não caiu", async () => {
+  await pessoa(base({ tudo: true, semComissao: true }), "2026-12-31", async (f) => {
+    await f.dia("2027-01-10"); await f.diz("paguei a luz"); await f.dia("2027-01-20"); await f.diz("paguei a internet"); await f.diz("saldo 800");
+    assert.equal((await f.foto()).porDia, 50); // 800 em 16 dias: 12 de janeiro e 4 de fevereiro
+    const falas: Record<string, string> = { ...await tudoQueFala(f, "2027-01-20"), resumo: await f.diz("resumo"), semanaDita: await f.diz("resumo da semana"), saldo: await f.diz("como fica meu saldo até o fim do mês?") };
+    for (const [onde, t] of Object.entries(falas)) assert.doesNotMatch(t, /cair,? \(?dia 5(?! de fevereiro)|"entra":5/, `${onde}: ${t}`);
+    for (const onde of ["quanto posso gastar hoje?", "quanto posso gastar?", "semana", "previsao", "resumo", "semanaDita", "saldo"]) assert.match(falas[onde], /dia 5 de fevereiro/, `${onde}: ${falas[onde]}`);
+    assert.match(falas.cartao, /"entra":"5 de fevereiro"/); assert.match(falas["quanto posso gastar hoje?"], /salário \(R\$ 3\.000,00\), que era para o dia 5\./);
+  });
+  // no mesmo mês, o dia vai sozinho; e quem pergunta em dezembro por um dia de janeiro lê o mês
+  const { diaDeCair } = await import("../src/lib/projecao");
+  assert.deepEqual([diaDeCair({ entra: 20 }, "2027-01-12"), diaDeCair({ entra: 5, proximoMes: true }, "2026-12-20"), diaDeCair({ entra: 8 }, "2027-01-02", "2026-12-31"), diaDeCair({ entra: 31, semData: true }, "2027-01-12"), diaDeCair(null, "2027-01-12")], [20, "5 de janeiro", "8 de janeiro", null, null]);
 });

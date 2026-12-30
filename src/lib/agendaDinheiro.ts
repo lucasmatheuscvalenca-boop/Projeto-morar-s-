@@ -7,6 +7,7 @@ import { donoDeTodoMes, foraDoDiaADia, type DadosDoDono } from "./destinoDoDono"
 import { chaveDoDono, faltaComDono } from "./dinheiroComDono";
 import { computeAll, datasNoMes, fixoDeTodoMes, type Computed, type Dataset, type MonthView } from "./finance";
 import { quedasDoMes, type FonteRenda } from "./fontes";
+import { refDoGanho } from "./ganhosDeAntes";
 import { r2 } from "./money";
 import type { Doc } from "./store";
 
@@ -67,7 +68,8 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
       if (i.auto || (!montado && !fixoDeTodoMes(i))) continue;
       const dia = i.dia ?? (i.tipo === "Fixo" ? d.settings.diaFixo : null);
       const cai = montado ? i.falta : i.ganho, dele = montado ? faltaComDono(i) : donoDeTodoMes(d.separa, i) ? i.ganho : 0;
-      poe(em(dia), i.descricao, cai - dele, venceu(dia));
+      // (o do próprio dia, com ela já tendo dito que não caiu, também atrasou)
+      poe(em(dia), i.descricao, cai - dele, montado && dia && em(dia) === hoje && refDoGanho(i.id) in (ds.aindaDevo ?? {}) ? { atrasada: isoDate(y, m, Math.min(ultimo, dia)) } : venceu(dia));
       if (i.dono) poe(em(dia), i.descricao, dele, { comDono: true, para: i.dono.para, ...(dia ? {} : { semDia: true as const }), ...(i.dono.guardado != null ? { guarda: true as const } : {}) });
     }
     // "a comissão é para a viagem" vale também para a que ainda vai cair. O que paga uma conta do mês continua contando

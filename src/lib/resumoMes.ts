@@ -35,7 +35,7 @@ export interface ResumoDados {
  * Quanto dá por dia no mês de hoje: o número do resumo (o texto e o cartão da conversa do app usam este mesmo).
  * Com aperto, é o que cabe na conta até o dinheiro cair (`entra` é o dia). null fora do mês de hoje.
  */
-export function porDiaDoResumo(m: MonthView, hoje: string, aperto: Aperto | null = null): { valor: number; entra: number | null } | "sem folga" | null {
+export function porDiaDoResumo(m: MonthView, hoje: string, aperto: Aperto | null = null): { valor: number; entra: number | string | null } | "sem folga" | null {
   const atual = monthKeyOf(hoje);
   const passado = m.key < atual || m.status === "finalizado";
   const futuro = !passado && m.key > atual;
@@ -43,7 +43,7 @@ export function porDiaDoResumo(m: MonthView, hoje: string, aperto: Aperto | null
   const dias = diasAteFim(m, hoje);
   if (passado || futuro || dias <= 0 || semGanhoNoMes(m, hoje)) return null;
   if (livre < -0.004) return "sem folga";
-  return aperto && aperto.porDia < livre / dias ? { valor: aperto.porDia, entra: diaDeCair(aperto) } : { valor: livre / dias, entra: null };
+  return aperto && aperto.porDia < livre / dias ? { valor: aperto.porDia, entra: diaDeCair(aperto, hoje) } : { valor: livre / dias, entra: null };
 }
 
 export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, aperto: Aperto | null = null): ResumoDados {

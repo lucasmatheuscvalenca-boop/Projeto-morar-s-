@@ -16,8 +16,8 @@ import type { Explica } from "./descobrir";
 export interface CartaoGastar {
   /** quanto dá por dia (null: sem folga, ou fora do mês de hoje) */
   porDia: number | null;
-  /** com aperto: o dia em que o dinheiro cai (até lá, conta só o que está na conta) */
-  entra: number | null;
+  /** com aperto: o dia em que o dinheiro cai, com o mês se for outro (até lá, conta só o que está na conta) */
+  entra: string | number | null;
   semFolga: boolean;
   livre: { rotulo: string; valor: number };
   aPagar: number;
@@ -206,7 +206,7 @@ export function cartaoHoje(m: MonthView, hoje: string, aperto: Aperto | null): C
   const sobra = Math.round((h.limite - h.gasto) * 100) / 100;
   return {
     porDia: semFolga || semGanho ? null : Math.max(0, sobra),
-    entra: diaDeCair(aperto),
+    entra: diaDeCair(aperto, hoje),
     semFolga,
     livre: livreConversa(m, hoje),
     aPagar: m.aPagar,

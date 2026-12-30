@@ -135,13 +135,13 @@ describe("quem nunca marca recebimento", () => {
     await vive(nunca, [["2027-01-06", "saldo 3460"]], async (f) => { assert.equal((await f.foto()).porDia, 82); assert.ok(!(await f.diz(HOJE)).includes("Contei o salário")); });
     await vive(nunca, [["2027-01-08", "saldo 0"]], async (f) => { assert.equal((await f.foto()).porDia, 0); });
   });
-  it("respondeu que não caiu, ou marcou um recebimento: não conta mais", async () => {
+  it("respondeu que não caiu: não conta mais. Anotou outro dinheiro: segue contando", async () => {
     await pessoa(nunca, "2026-12-31", async (f) => {
       await f.dia("2027-01-06"); await f.muda((d) => { d.esperando = { nome: "", entrada: false, um: ["recebi o salário"], em: new Date().toISOString() } as never; });
       const r = await f.diz("ainda não"); assert.match(r, /Tudo bem\. Quando cair, é só me contar\./, r); assert.equal((await f.foto()).porDia, 0);
       assert.match(await f.diz(HOJE), /Não contei o salário/);
       await f.diz("desfazer"); assert.equal((await f.foto()).porDia, 84.62);
     });
-    await pessoa(nunca, "2026-12-31", async (f) => { await f.dia("2027-01-06"); await f.diz("recebi 100 de freela"); assert.equal((await f.foto()).porDia, 0); assert.match(await f.diz(HOJE), /Não contei o salário/); });
+    await pessoa(nunca, "2026-12-31", async (f) => { await f.dia("2027-01-06"); await f.diz("recebi 100 de freela"); assert.equal((await f.foto()).porDia, 88.46); /* 2.300 ÷ 26 */ assert.ok((await f.diz(HOJE)).includes(CONTEI)); });
   });
 });

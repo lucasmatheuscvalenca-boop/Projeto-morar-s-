@@ -128,7 +128,7 @@ export type Intent =
   | { kind: "remarcar"; titulo: string; data: string | null; hora: string | null; /** "para o dia 10", só o número: o novo dia de vencer, se for uma conta fixa */ diaDito?: number; /** o mesmo pedido lido como gasto anotado no dia errado */ gasto?: Extract<Intent, { kind: "mudarDia" }> }
   /** "já paguei a luz?", "quando vence a internet?", "não paguei a luz", "paguei metade da luz": fala da conta, não é pagamento */
   /** "ainda não", quando o app perguntou se já caiu: o dinheiro deixa de contar, e a resposta é `diz` */
-  | { kind: "naoCaiu"; nomes: string[]; diz: string }
+  | { kind: "naoCaiu"; nomes: string[]; diz: string; /** dito sem o app perguntar: quais são (conversaLivre.ts). `texto`: a frase dela, quando ninguém respondeu ainda */ ids?: number[]; texto?: string }
   | { kind: "contaStatus"; conta: string; tipo: "pergunta" | "naoPaguei" | "parte" }
   | { kind: "contaStatus"; conta: string; tipo: "adiar"; /** o dia em que ela vai pagar; sem o dia ("mês que vem"), o de sempre */ para: DiaNovo }
   /** "a luz veio 210": o valor da conta neste mês (ainda a pagar); sem conta com esse nome, é um gasto */

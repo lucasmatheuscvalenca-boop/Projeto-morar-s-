@@ -94,8 +94,8 @@ export const mesesDeAntes = (c: Computed, hoje: string): MonthView[] => c.months
  */
 export const vencidasDeAntes = (c: Computed, hoje: string): ContaAberta[] => porData(mesesDeAntes(c, hoje).flatMap((m) => contasAbertasDoMes(m, true)).filter((a) => !a.previsto));
 
-/** Ela marcou alguma conta neste mês? Quem não marca nenhuma quase sempre já pagou: a conta fica à vista, e só sai do que dá por dia quando ela responder. */
-const marcaContas = (m: MonthView): boolean => m.recorrentes.some((r) => r.pago) || m.avulsas.some((b) => (b.fatura ? b.pago || Boolean(b.pagoParcial) : b.pago && b.tipo === "Fixa"));
+/** Ela marcou alguma conta deste mês, dentro dele (a resposta de depois da virada fala só daquela conta)? Quem não marca nenhuma quase sempre já pagou: a conta fica à vista, e só sai do que dá por dia quando ela responder. */
+const marcaContas = (m: MonthView): boolean => m.recorrentes.some((r) => r.pago && !r.pagoDepois) || m.avulsas.some((b) => !b.pagoDepois && (b.fatura ? b.pago || Boolean(b.pagoParcial) : b.pago && b.tipo === "Fixa"));
 
 /** As dos meses que passaram que saem do que está na conta: as de quem marca as contas, e as que ela disse que ainda não pagou. */
 export function tirarDeAntes(c: Computed, hoje: string): ContaAberta[] {

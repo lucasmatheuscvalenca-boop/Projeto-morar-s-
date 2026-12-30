@@ -18,7 +18,7 @@ export function receberAgora(d: Doc, i: IncomeView, valor: number, data: string)
   const row = d.incomes.find((x) => x.id === i.id)!, mes = monthKeyOf(data), dia = parseISO(data).d, inteiro = valor >= i.falta - 0.005;
   if (inteiro && i.recebido < 0.005) {
     const undo = ops.moverGanho(d, i.id, mes);
-    undo.push(...ops.updateIncome(d, i.id, { status: "Recebido", valorRecebido: null, dia, ...(Math.abs(valor - i.ganho) > 0.005 ? { ganhoManual: valor } : {}) }));
+    undo.push(...ops.updateIncome(d, i.id, { status: "Recebido", valorRecebido: null, dia, marcou: false, ...(Math.abs(valor - i.ganho) > 0.005 ? { ganhoManual: valor } : {}) }));
     return { undo, id: i.id };
   }
   const fica = r2(i.ganho - Math.min(valor, i.falta)), undo = ops.updateIncome(d, i.id, { ganhoManual: fica, ...(inteiro ? { status: "Recebido", valorRecebido: null } : {}) });
@@ -45,9 +45,9 @@ export function jaNoSaldoDela(d: Doc, id: number, jaTinha: number, hoje: string)
   if (i) receberComOSaldo(d, hoje, id, r2(i.recebido - jaTinha), diaDoGanho(d, i));
 }
 
-/** "Ainda não", na pergunta se já caiu: os deste mês deixam de contar até caírem (projecao.ts). O de um mês que passou já não contava. */
-export function aindaNaoCaiu(d: Doc, c: Computed, nomes: string[], hoje: string): UndoOp[] {
+/** "Ainda não", na pergunta se já caiu, ou "o salário ainda não caiu", dito por ela (`ids`): os deste mês deixam de contar até caírem (projecao.ts). O de um mês que passou já não contava. */
+export function aindaNaoCaiu(d: Doc, c: Computed, nomes: string[], hoje: string, ids?: number[]): UndoOp[] {
   const mes = monthKeyOf(hoje), abertos = c.months.find((v) => v.key === mes)?.incomes.filter((i) => !i.auto && i.falta > 0.004) ?? [];
-  const refs = nomes.flatMap((n) => { const dito = mesDito(n, hoje), i = dito && dito.key !== mes ? null : bestMatch(dito?.nome ?? n, abertos, (x) => x.descricao); return i && !(refDoGanho(i.id) in (d.aindaDevo ?? {})) ? [refDoGanho(i.id)] : []; });
+  const refs = ids ? abertos.filter((i) => ids.includes(i.id) && !(refDoGanho(i.id) in (d.aindaDevo ?? {}))).map((i) => refDoGanho(i.id)) : nomes.flatMap((n) => { const dito = mesDito(n, hoje), i = dito && dito.key !== mes ? null : bestMatch(dito?.nome ?? n, abertos, (x) => x.descricao); return i && !(refDoGanho(i.id) in (d.aindaDevo ?? {})) ? [refDoGanho(i.id)] : []; });
   return refs.map((ref) => aindaDeve(d, ref, "")).slice(0, 1);
 }

@@ -874,7 +874,7 @@ describe("9. o app não supõe, pergunta: a pergunta fica no saldo, e só vale n
       ["saldo 680", "O app esperava R$ 1.280,00 e o banco mostra R$ 680,00. Diferença: -R$ 600,00.\n\nSaiu mais do que o anotado: algum gasto (ou um Pix para alguém) ficou de fora, ou um ganho entrou a mais. Mande o que faltou, ou lançar diferença para eu lançar como gasto em Outros."],
       ["2026-12-14", ""],
       ["saldo 620", "O app esperava R$ 1.280,00 e o banco mostra R$ 620,00. Diferença: -R$ 660,00.\n\nSaiu mais do que o anotado: algum gasto ficou de fora, ou um ganho entrou a mais. Mande o que faltou, ou lançar diferença para eu lançar como gasto em Outros."],
-      ["e amanhã?", "Amanhã não tem folga: o que está na conta já tem destino até o dinheiro cair, dia 8."],
+      ["e amanhã?", "Amanhã não tem folga: o que está na conta já tem destino até o dinheiro cair, dia 8 de janeiro."],
       ["como fica meu saldo até o fim do mês?", "Saldo na conta até o fim de dezembro\nHoje: R$ 620,00 (pelo que foi anotado desde a última conferência).\n28/12: Aluguel −R$ 1.100,00 → -R$ 480,00\n\nAtenção: mesmo sem gastar mais nada, fica negativo no dia 28/12, quando vencem contas antes de o dinheiro entrar. O mais apertado é 28/12: -R$ 480,00."],
       ["lançar diferença", "Lancei a diferença: R$ 660,00 como gasto em Outros.\n\nLivre no mês: -R$ 600,00\n\nErrou? Mande desfazer."],
       ["paguei o aluguel", "Paga: Aluguel · R$ 1.100,00\n\nLivre no mês: -R$ 600,00\n\nErrou? Mande desfazer."],
