@@ -74,6 +74,7 @@ Atualizado em: 30/12/2026
   - nome pela metade com número ("comissão 302", "paguei a parcela 3" da "Parcela 3 do sofá") ainda lê o número como valor;
   - o que não caiu, segunda parte (antes de 1/2): "salário atrasado" e "o salário de 3000 ainda não caiu" não param de contar, e a resposta diz "segura até ele cair"; "o resto do salário" com dia não é guardado; "o salário de dezembro não caiu, vai cair dia 9" muda o de janeiro;
   - **primeiro da fila:** conta marcada como paga, saldo dito depois, e então "não paguei a luz": o app soma a conta de volta no saldo dito (200 vira 400), e o valor por dia sai para mais (25 em vez de 0). Já é assim no ar; visto em 30/12;
+  - "o salário não caiu, marquei errado", com dois ganhos de nome parecido (um marcado por engano, outro ainda por cair): o app entende que é o que ainda falta e não desfaz a marca errada. Já é assim no ar; visto em 30/12 (na segunda parte, no modo teste, está sendo consertado);
   - com o cérebro, "o salário só cai dia 20" com parte já recebida ainda muda o do mês seguinte;
   - "posso comprar?" com o salário só no dia 20 e o banco com o valor exato da compra diz "Cabe" (visto em 30/12);
   - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
