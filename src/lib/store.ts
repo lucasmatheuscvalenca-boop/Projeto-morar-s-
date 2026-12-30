@@ -85,6 +85,8 @@ export interface Usuario {
   rendaEm?: string;
   /** O dia em que o WhatsApp foi ligado (AAAA-MM-DD; quem ligou antes de existir isto fica sem). */
   zapEm?: string;
+  /** O último dia em que o app não atendeu esta pessoa em alguma coisa (AAAA-MM-DD): só para contar cada uma uma vez por dia (escuta.ts). */
+  escutaEm?: string;
   /** O dia em que quem cuida do app tocou em "Lembrar" do passo que falta (some de "Precisa de você" por 3 dias). */
   lembradoZapEm?: string;
   /** O dia em que a pessoa abriu o app pela tela de início pela primeira vez (o app está "na tela"). */
@@ -549,7 +551,7 @@ export interface Doc {
   /** Só no documento do administrador: quantas mensagens o app mandou no WhatsApp no mês (a Meta dá 1.000 grátis por número). */
   zapMes?: { mes: string; n: number };
   /** quantas vezes por dia (AAAA-MM-DD) o app não atendeu, por tipo, somando todo mundo: só o número (escuta.ts). Só no documento de quem administra */
-  escuta?: Record<string, Partial<Record<import("./escuta").Sinal, number>>>;
+  escuta?: Record<string, import("./escuta").DiaDaEscuta>;
   revisaoExtrato?: { em: string; itens: { n: number; grupo: "conta" | "ganho"; nome: string; texto: string; undo: UndoOp[] }[] };
   /**
    * Gastos do extrato com o mesmo valor de algo já anotado, mas com outro nome: o app pergunta se é o mesmo

@@ -12,6 +12,7 @@ import { decrypt } from "@/lib/secrets";
 import { ErroAudio, ouvir } from "@/lib/stt";
 import { todayISO } from "@/lib/dates";
 import { registrarErro } from "@/lib/erros";
+import { contarSinais } from "@/lib/escuta";
 import { ligarZapPorCodigo, situacao } from "@/lib/acesso";
 import { lerPedidoDoApp } from "@/lib/cancelarApp";
 import { naVez } from "@/lib/fila";
@@ -138,6 +139,7 @@ async function ler(cfg: WaEffective, to: string, msg: IncomingMessage, teste?: C
     }
     await registrarErro("whatsapp: processar a mensagem", e);
     await sendText(cfg, to, "Deu um erro aqui e não consegui anotar. Tente de novo em instantes.");
+    await contarSinais(["deu_erro"]);
   };
   try {
     if (teste) await prepararTeste(teste, msg.enviadaEm);
@@ -165,6 +167,7 @@ async function ler(cfg: WaEffective, to: string, msg: IncomingMessage, teste?: C
       } catch (e) {
         if (!(e instanceof ErroAudio)) throw e;
         await sendText(cfg, to, e.message);
+        await contarSinais(["sem_audio"]);
         return;
       }
       if (texto == null) {
@@ -176,6 +179,7 @@ async function ler(cfg: WaEffective, to: string, msg: IncomingMessage, teste?: C
       }
       if (!texto) {
         await sendText(cfg, to, "Não consegui entender o áudio. Tente de novo, mais perto do microfone.");
+        await contarSinais(["sem_audio"]);
         return;
       }
       // demorou demais para ouvir e a decisão saiu sem o texto: "modo teste" e "sair do teste" ainda valem, e não são

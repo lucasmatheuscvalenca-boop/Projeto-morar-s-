@@ -8,12 +8,14 @@ import type { RunOpts, RunResult } from "./commands";
 import { addDays, addMonths, monthName, todayISO } from "./dates";
 import { jaAvisou } from "./naoFaz";
 import { nomesNaFrase, pediuMudanca, pedidoFirme, promessasDe, type Promessa } from "./promessa";
-import { ADMIN, mutateDe, noModoTeste, readDoc, type Doc } from "./store";
+import { ADMIN, mutateDe, noModoTeste, readDoc, usuarioAtual, type Doc } from "./store";
 import { fold, tokens } from "./text";
 
-export const SINAIS = ["nao_entendeu", "prometeu", "desfez", "repetiu", "recusou", "sem_cerebro"] as const;
+export const SINAIS = ["nao_entendeu", "prometeu", "desfez", "repetiu", "recusou", "sem_cerebro", "reclamou", "sem_audio", "deu_erro"] as const;
 export type Sinal = (typeof SINAIS)[number];
-const EM_PALAVRAS: Record<Sinal, string> = { nao_entendeu: "não entendeu", prometeu: "disse que fez e não fez", desfez: "desfeito em 10 min", repetiu: "pedido repetido", recusou: "disse que não faz", sem_cerebro: "sem o cérebro" };
+const EM_PALAVRAS: Record<Sinal, string> = { nao_entendeu: "não entendeu", prometeu: "disse que fez e não fez", desfez: "desfeito em 10 min", repetiu: "pedido repetido", recusou: "disse que não faz", sem_cerebro: "sem o cérebro", reclamou: "ela reclamou ou corrigiu", sem_audio: "áudio não entendido", deu_erro: "deu erro" };
+/** Quantos sinais saíram da conta de quem administra (que testa o app), e em quantas pessoas os outros caíram, uma vez por dia cada. */
+export type DiaDaEscuta = Partial<Record<Sinal | "seus" | "pessoas", number>>;
 const DIAS_GUARDADOS = 30, DESFEZ_MS = 10 * 60_000, REPETIU_MS = 5 * 60_000;
 
 /** O que só quem está lendo a mensagem sabe, e o fim dela precisa. */
@@ -28,16 +30,19 @@ export async function contarSinais(quais: Iterable<Sinal>, hoje = todayISO()): P
   const lista = [...new Set(quais)];
   // a conta de mentira do modo teste não é gente usando
   if (!lista.length || noModoTeste()) return;
+  const id = await usuarioAtual();
   await mutateDe(ADMIN, (d) => {
-    const dias = (d.escuta ??= {}), dia = (dias[hoje] ??= {});
-    for (const s of lista) dia[s] = (dia[s] ?? 0) + 1;
+    const dias = (d.escuta ??= {}), dia = (dias[hoje] ??= {}), pessoa = id === ADMIN ? undefined : d.usuarios?.find((u) => u.id === id);
+    if (id === ADMIN) dia.seus = (dia.seus ?? 0) + lista.length;
+    else for (const s of lista) dia[s] = (dia[s] ?? 0) + 1;
+    if (pessoa && pessoa.escutaEm !== hoje) { pessoa.escutaEm = hoje; dia.pessoas = (dia.pessoas ?? 0) + 1; }
     for (const k of Object.keys(dias)) if (k <= addDays(hoje, -DIAS_GUARDADOS)) delete dias[k];
   }).catch((e) => console.error("[escuta]", (e as Error)?.message));
 }
 /** "não atendidos em 7 dias: não entendeu 3, disse que fez e não fez 0, …", somando todo mundo. */
 export function linhaDaEscuta(d: Pick<Doc, "escuta">, hoje = todayISO()): string {
-  const desde = addDays(hoje, -6), dias = Object.entries(d.escuta ?? {}).filter(([k]) => k >= desde && k <= hoje);
-  return `não atendidos em 7 dias: ${SINAIS.map((s) => `${EM_PALAVRAS[s]} ${dias.reduce((n, [, x]) => n + (x[s] ?? 0), 0)}`).join(", ")}`;
+  const desde = addDays(hoje, -6), dias = Object.entries(d.escuta ?? {}).filter(([k]) => k >= desde && k <= hoje), soma = (s: keyof DiaDaEscuta) => dias.reduce((n, [, x]) => n + (x[s] ?? 0), 0);
+  return `não atendidos em 7 dias: ${SINAIS.map((s) => `${EM_PALAVRAS[s]} ${soma(s)}`).join(", ")}; pessoas por dia, somadas: ${soma("pessoas")}; na conta de quem administra: ${soma("seus")}`;
 }
 
 // ───────── o que mudou nos dados dela ─────────
@@ -150,6 +155,18 @@ const SEM_RESPOSTA = /^(?:essa eu nao peguei|nao peguei essa|essa eu ainda nao s
 const DISSE_QUE_NAO = /\bnao (?:mexi|mudei|alterei|anotei|gravei|troquei|fiz|foi|deu|da|consegui|encontrei|achei|tem|existe|vejo)\b|\bsem mexer\b/;
 const NAO_FAZ = /\b(?:nao (?:consigo|faco|tenho como|sei fazer|cuido|mexo)|(?:isso|essa|esse) (?:eu )?(?:ainda )?nao (?:da|faco|consigo)|(?:o )?(?:app|aplicativo) (?:ainda )?nao)\b/;
 
+/** O app procurou, não achou e contou que não mexeu: "Não achei esse dinheiro… não mudei nada". */
+const NAO_ACHOU = /\bnao (?:achei|encontrei)\b[\s\S]*\bnao (?:mudei|mexi|alterei)\b/;
+/** "Não foi isso que eu falei", "você não entendeu nada", "tá errado isso aí", "quero falar com uma pessoa". */
+const RECLAMA = /\bnao (?:foi|era|e) (?:nada )?(?:isso|disso)\b|\b(?:voce|vc|ce) (?:nao (?:me )?(?:entendeu|entende|(?:ta|esta) entendendo)|entendeu (?:tudo )?errado|errou)\b|\b(?:ta|esta|ficou|anotou)(?: tudo)? errad[oa]\b|\b(?:isso|voce|vc|app|aqui) nao (?:funciona|funcionou|serve)\b|\bfalar com (?:uma? |alguma )?(?:pessoa|humano|atendente|alguem|gente)\b/;
+const CORRIGE = /^\W*(?:nao|errado|opa|ei)[ ,.!]+(?:(?:foi|foram|era|eram|sao)\b|eu (?:falei|disse)\b|quis dizer\b)/;
+/** Logo depois de uma resposta do banqueiro. "Não, foi no débito" para uma pergunta dele é resposta, e não correção. */
+export function reclamou(antes: Pick<Doc, "conversa">, texto: string, quando = Date.now()): boolean {
+  const ultima = antes.conversa.at(-1), f = fold(texto);
+  if (ultima?.de !== "banqueiro" || quando - Date.parse(ultima.at) > DESFEZ_MS) return false;
+  return RECLAMA.test(f) || (CORRIGE.test(f) && !/\?[\s*_.]*$/.test(ultima.texto));
+}
+
 /** O que o app gravou há até 10 minutos saiu: pelo desfazer ou apagado. */
 export function desfezHaPouco(antes: Doc, depois: Doc, quando = Date.now()): boolean {
   const novas = antes.actions.filter((a) => !a.undone && a.undo?.length && quando - Date.parse(a.createdAt) <= DESFEZ_MS);
@@ -194,11 +211,12 @@ async function conferir(texto: string, opts: RunOpts, antes: Doc, o: Ouvido, r: 
     const falsas = o.cru ? promessasDe(o.cru, { mensagem: texto, nomes }).filter((p) => p.verbo && !/\b(?:esta|estao|ta|tao)\b/.test(fold(p.frase)) && !foiFeito(p, mudou, nomes) && !jaTinhaFeito(p, texto, antes, nomes, hoje) && !jaEAssim(p, texto, antes, nomes, hoje)) : [];
     if (falsas.length) sinais.add("prometeu");
     if (repetiuOPedido(antes, texto, nomes)) sinais.add("repetiu");
+    if (reclamou(antes, texto)) sinais.add("reclamou");
   }
   if (!opts.botao && !sinais.has("prometeu")) {
     if (jaAvisou(r.reply) || NAO_FAZ.test(dito)) sinais.add("recusou");
     // pediu para mexer, e só teve conversa: nada foi feito, nem perguntado
-    else if (NAO_PEGOU.test(dito) || (escrita && mudou.nada && r.claude && !/\?/.test(r.reply) && r.intents.length > 0 && r.intents.every((i) => i.kind === "conversa" || i.kind === "desconhecido") && !SO_QUER.test(fold(texto)) && pedidoFirme(texto, nomes))) sinais.add("nao_entendeu");
+    else if (NAO_PEGOU.test(dito) || (mudou.nada && NAO_ACHOU.test(dito)) || (escrita && mudou.nada && r.claude && !/\?/.test(r.reply) && r.intents.length > 0 && r.intents.every((i) => i.kind === "conversa" || i.kind === "desconhecido") && !SO_QUER.test(fold(texto)) && pedidoFirme(texto, nomes))) sinais.add("nao_entendeu");
   }
   await contarSinais(sinais, hoje);
 }

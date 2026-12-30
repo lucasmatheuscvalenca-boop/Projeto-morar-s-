@@ -42,7 +42,8 @@ const NAO_E_O_DIA = /\b(?:(?:era|seria|ia ser|ia cair|(?:nao|nem) (?:e|eh|cai|ve
 /**
  * As datas que ela disse sem dizer o número: "atrasou pra segunda", "amanhã", "daqui a três dias", "no fim do mês". O cérebro
  * escreve o dia, e o app só aceita se for um destes. "Segunda que vem" pode ser a próxima ou a outra: valem as duas. O dia que era
- * ("era segunda, ficou pra sexta") e a "segunda parcela" não são data.
+ * ("era segunda, ficou pra sexta"), a "segunda parcela" e "atrasa mais 2 dias"
+ * (que conta do dia antigo, e não de hoje) não são data.
  */
 export function datasSemNumero(mensagem: string, hoje: string): string[] {
   const t = fold(mensagem).replace(/\s+/g, " ").replace(NAO_E_O_DIA, " "), r: string[] = [], n = (v: string) => POR_EXTENSO[v] ?? Number(v);
@@ -52,8 +53,8 @@ export function datasSemNumero(mensagem: string, hoje: string): string[] {
     const falta = (SEMANA.indexOf(m[1]) - weekday(hoje) + 7) % 7 || 7;
     r.push(addDays(hoje, falta), ...(m[2] ? [addDays(hoje, falta + 7)] : []));
   }
-  for (const m of t.matchAll(/\b(?:daqui (?:a |ha )?|em |mais )(\d{1,2}|[a-z]+) (dias?|semanas?)\b/g)) { const q = n(m[1]); if (q > 0 && q <= 60) r.push(addDays(hoje, m[2].startsWith("s") ? q * 7 : q)); }
-  const fim = /\b(?:fim|final) d[oe] (?:(proximo )?mes(?: (que vem|seguinte))?|(outro) mes)\b/.exec(t);
+  for (const m of t.matchAll(/\b(?:daqui (?:a |ha )?|em )(\d{1,2}|[a-z]+) (dias?|semanas?)\b/g)) { const q = n(m[1]); if (q > 0 && q <= 60) r.push(addDays(hoje, m[2].startsWith("s") ? q * 7 : q)); }
+  const fim = /\b(?:fim|final|ultimo dia) d[oe] (?:(proximo )?mes(?: (que vem|seguinte))?|(outro) mes)\b/.exec(t);
   if (fim) { const k = addMonths(monthKeyOf(hoje), fim[1] || fim[2] || fim[3] ? 1 : 0), { y, m } = parseISO(`${k}-01`); r.push(`${k}-${daysInMonth(y, m)}`); }
   return r;
 }

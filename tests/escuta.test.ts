@@ -55,7 +55,9 @@ const dela = async () => { const { comUsuario, readDoc } = await loja(); return 
 const muda = async (fn: (d: import("../src/lib/store").Doc) => void) => { const { comUsuario, mutate } = await loja(); await comUsuario(quem, () => mutate(fn)); };
 /** a tela conta no dia de verdade; a conversa do teste, em HOJE */
 const desfezNaTela = async () => { const { ADMIN, readDocDe } = await loja(); return Object.values((await readDocDe(ADMIN)).escuta ?? {}).reduce((n, x) => n + (x.desfez ?? 0), 0); };
-const conta = async () => { const { ADMIN, readDocDe } = await loja(); return (await readDocDe(ADMIN)).escuta?.[HOJE] ?? {}; };
+const tudo = async () => { const { ADMIN, readDocDe } = await loja(); return (await readDocDe(ADMIN)).escuta?.[HOJE] ?? {}; };
+/** só os tipos: as pessoas e a conta de quem administra têm teste próprio */
+const conta = async () => { const { pessoas: _p, seus: _s, ...x } = await tudo(); return x; };
 const ultimoGasto = (d: import("../src/lib/store").Doc) => d.bills.at(-1)!.id;
 const dados = (d: import("../src/lib/store").Doc) => JSON.stringify([d.incomes, d.bills, d.recurring, d.recurringPaid, d.metas, d.months]);
 
@@ -197,7 +199,7 @@ test("quem administra também: o gasto do Claude e as contas do app não passam 
   try {
     responde = { resposta: "Renomeei a comissão para bônus." };
     assert.equal((await manda("renomeia a comissão pra bônus")).reply, "Renomeei a comissão para bônus.");
-    assert.equal((await conta()).prometeu, 1);
+    assert.deepEqual(await tudo(), { seus: 1 }, "o que é dele não se mistura com o das outras pessoas");
   } finally { quem = eu; await mutateDe(ADMIN, (d) => { Object.assign(d, { incomes: [], recurring: [], months: [], metas: [], conversa: [], actions: [] }); }); }
 });
 
@@ -274,19 +276,38 @@ test("a reserva: sem a chave, tudo responde igual e só conta o que não entende
 
 test("só números, e a linha do registro soma os 7 dias; o modo teste não entra; documento antigo abre", async () => {
   const { ADMIN, TESTE, comUsuario, mutateDe, readDocDe } = await loja(), { contarSinais, linhaDaEscuta, SINAIS } = await import("../src/lib/escuta"), { linhaDaConferencia } = await import("../src/lib/conferencia");
-  assert.match(linhaDaConferencia(await readDocDe(ADMIN), HOJE), /não atendidos em 7 dias: não entendeu 0, disse que fez e não fez 0, desfeito em 10 min 0, pedido repetido 0, disse que não faz 0, sem o cérebro 0 \| cupom/);
+  assert.match(linhaDaConferencia(await readDocDe(ADMIN), HOJE), /não atendidos em 7 dias: não entendeu 0, disse que fez e não fez 0, desfeito em 10 min 0, pedido repetido 0, disse que não faz 0, sem o cérebro 0, ela reclamou ou corrigiu 0, áudio não entendido 0, deu erro 0; pessoas por dia, somadas: 0; na conta de quem administra: 0 \| cupom/);
   responde = { resposta: "Renomeei a comissão." };
   await manda("renomeia a comissão pra Fulana de Tal 98765");
-  await contarSinais(["prometeu"], "2026-12-08");
-  await contarSinais(["prometeu"], "2026-12-07");
-  await contarSinais(["recusou"], "2026-11-01");
-  await contarSinais(["recusou"], HOJE);
+  await comUsuario(quem, async () => { await contarSinais(["prometeu"], "2026-12-08"); await contarSinais(["prometeu"], "2026-12-07"); await contarSinais(["recusou"], "2026-11-01"); await contarSinais(["recusou"], HOJE); });
   await comUsuario(TESTE, () => contarSinais(["prometeu", "nao_entendeu"], HOJE));
   const e = (await readDocDe(ADMIN)).escuta!;
   assert.deepEqual(Object.keys(e).sort(), ["2026-12-07", "2026-12-08", HOJE], "o que passou de 30 dias sai");
-  for (const [dia, x] of Object.entries(e)) { assert.match(dia, /^\d{4}-\d\d-\d\d$/); for (const [k, v] of Object.entries(x)) { assert.ok((SINAIS as readonly string[]).includes(k)); assert.equal(typeof v, "number"); } }
+  for (const [dia, x] of Object.entries(e)) { assert.match(dia, /^\d{4}-\d\d-\d\d$/); for (const [k, v] of Object.entries(x)) { assert.ok([...SINAIS, "pessoas", "seus"].includes(k)); assert.equal(typeof v, "number"); } }
   assert.match(linhaDaEscuta({ escuta: e }, HOJE), /disse que fez e não fez 2, .*disse que não faz 1/, "do dia 8 ao 14");
   assert.doesNotMatch(linhaDaConferencia(await readDocDe(ADMIN), HOJE), /Fulana|98765|omiss/i);
   await mutateDe(ADMIN, (d) => { delete d.escuta; });
   assert.ok(linhaDaConferencia(await readDocDe(ADMIN), HOJE));
+});
+
+test("reclamou ou corrigiu logo depois da resposta: conta; conversa e resposta a uma pergunta dele, não", async () => {
+  const { reclamou } = await import("../src/lib/escuta"), agora = Date.parse("2026-12-14T15:00:00Z");
+  const fala = (texto: string, min = 1) => ({ conversa: [{ de: "banqueiro" as const, texto, at: new Date(agora - min * 60_000).toISOString(), via: "whatsapp" as const }] });
+  const ANOTOU = "Anotado: R$ 45,00 · Mercado";
+  for (const t of ["não foi isso que eu falei", "você não entendeu nada", "tá errado isso aí", "não, foi 54", "não foi isso que perguntei, quero o uber", "quero falar com uma pessoa, isso aqui não funciona", "vc entendeu errado", "Não era isso", "não, eu falei 54"]) assert.ok(reclamou(fala(ANOTOU), t, agora), t);
+  for (const t of ["mercado 60", "não paguei a luz", "não vou receber mais nada em dezembro", "obrigada", "não quero mais o lembrete", "quanto eu gastei?", "a pessoa do freela pagou"]) assert.equal(reclamou(fala(ANOTOU), t, agora), false, t);
+  assert.equal(reclamou(fala("Foi no cartão?"), "não, foi no débito", agora), false); assert.ok(reclamou(fala("O que você quer mudar?"), "não foi isso que eu falei", agora));
+  assert.equal(reclamou(fala(ANOTOU, 30), "não foi isso que eu falei", agora), false); assert.equal(reclamou({ conversa: [] }, "não foi isso", agora), false);
+  responde = { resposta: "Desculpa! O que eu devo corrigir?" };
+  await manda("mercado 45"); assert.deepEqual(await conta(), {});
+  await manda("não foi isso que eu falei"); assert.deepEqual(await tudo(), { reclamou: 1, pessoas: 1 });
+});
+
+test("cada pessoa conta uma vez por dia, e o que não é dela não aparece", async () => {
+  const { ADMIN, comUsuario, readDocDe } = await loja(), { contarSinais } = await import("../src/lib/escuta"), { criarUsuario } = await import("../src/lib/usuarios");
+  const outra = (await criarUsuario("Outra Pessoa", `escutab${n}`, `senha-escutab-${n}-123`)).usuario!.id;
+  for (const id of [quem, quem, outra]) await comUsuario(id, () => contarSinais(["sem_audio"], HOJE));
+  await comUsuario(outra, () => contarSinais(["deu_erro"], HOJE)); await comUsuario(ADMIN, () => contarSinais(["deu_erro", "sem_audio"], HOJE));
+  assert.deepEqual(await tudo(), { sem_audio: 3, deu_erro: 1, pessoas: 2, seus: 2 });
+  assert.equal((await readDocDe(ADMIN)).usuarios!.find((u) => u.id === outra)!.escutaEm, HOJE);
 });
