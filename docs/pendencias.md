@@ -76,6 +76,10 @@ Atualizado em: 30/12/2026
   - com o cérebro, "o salário só cai dia 20" com parte já recebida ainda muda o do mês seguinte;
   - "posso comprar?" com o salário só no dia 20 e o banco com o valor exato da compra diz "Cabe" (visto em 30/12);
   - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
+  - contas e recebimentos sem resposta, **segunda parte (antes de 1/2)**, da conferência final de 30/12: pergunta final no último dia do mês; "ainda vale?" na segunda virada; botões "Outro dia" e "Não vai mais"; o total das repetidas ("2 aluguéis"); os mesmos avisos para o recebimento atrasado; "já paguei todas" depois de 20 horas ou com outra mensagem no meio; sem o cérebro, "o que eu tenho atrasado?", "a comissão não vai mais cair" e "não vou pagar a internet de dezembro"; "vou pagar a luz e a internet dia 10" (duas contas) só cria lembrete;
+  - **antes de 1/1, se der:** quem usa só o WhatsApp e recebe 4 avisos por dia não recebe a mensagem de quando o mês acaba (ela espera o resumo das 8h, que só sai com aparelho ligado);
+  - comissão sem data, no último dia do mês, ainda conta no valor por dia mesmo depois de "a comissão ainda não caiu" (já é assim no ar; visto em 30/12);
+  - na tela de dezembro com os dados de teste, "Sobrou" dá R$ 60,00 a menos do que entrou menos o que saiu: descobrir se é o que foi guardado (visto em 30/12).
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
 - [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
 - [ ] Conferir num iPhone de verdade a seta do "Instalar o app" (iOS 26 com a barra compacta, "Embaixo" e "No alto") e no iPad do Lucas. O site não consegue saber onde fica a barra do Safari; o "Não achou aí? Mostrar outro lugar" cobre os outros jeitos e o app lembra o escolhido.
