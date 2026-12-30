@@ -5,6 +5,7 @@
 // sai: agora a fatura é a soma das compras do banco. O que já estava anotado (mesmo valor, até 3 dias de diferença) não
 // entra de novo. Antes, o arquivo da fatura passava pelo leitor do extrato da conta, e cada compra do cartão virava
 // gasto da conta (contando em dobro com a fatura).
+import { TOTAL_DO_CADASTRO } from "./totalDaFatura";
 import { addDays, addMonths, dataDoBanco, daysInMonth, isoDate, mesNoAlcance, monthDiff, monthKeyOf, monthName, parseISO, todayISO } from "./dates";
 import { avisoDaRegra, regraDaFatura } from "./donoConversa";
 import { aindaVem, cartaoDaCompra, cartaoDaPrevisao, chaveFaturaPaga, contaNoMes, faturaDaCompra, faturasDoCartao, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
@@ -210,8 +211,6 @@ export function montarFatura(linhas: LinhaFatura[]): FaturaLida {
   return { compras: ordenadas, pagamentos: pagamentos.sort((a, b) => a.data.localeCompare(b.data)), estornosSoltos, devolvidas };
 }
 
-/** A linha que o cadastro do cartão põe com a fatura dita (commands.ts). */
-const TOTAL_DO_CADASTRO = "Compras no cartão até agora";
 const dataDe = (b: Pick<Bill, "month" | "dia">) => {
   const { y, m } = parseISO(`${b.month}-01`);
   return isoDate(y, m, Math.min(Math.max(1, b.dia ?? 1), daysInMonth(y, m)));

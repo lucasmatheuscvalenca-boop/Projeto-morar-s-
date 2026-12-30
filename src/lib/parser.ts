@@ -26,6 +26,11 @@ export type AlvoLancamento = "ganho" | "gasto" | "conta_fixa";
 export type TipoPergunta = "maiores" | "comparar" | "comprometido" | "categoriaMeses" | "porForma" | "saldoDias" | "relatorio";
 
 export type DesteAno = "paga" | "parte" | "aberta" | "duvida" | "fora";
+/**
+ * O que é o valor da fatura, quando a frase não diz que é o total: a diferença ("mais", "menos"), uma compra ou outra fatura ("soma"),
+ * nada que dê o total ("pergunta"), ou não se sabe ("subiu", "desceu", "sobra"): aí ele só vale se couber no que já há (totalDaFatura.ts).
+ */
+export type FaturaMudou = "mais" | "menos" | "soma" | "pergunta" | "subiu" | "desceu" | "sobra";
 export type Intent =
   | { kind: "gasto"; valor: number; descricao: string; data: string; noCartao: boolean; parcelas?: number; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** escolhida pelo Claude (senão, pelo nome) */ categoria?: string; /** já era a categoria do gasto que está sendo refeito: fica, mesmo que o nome diga outra */ mesmoGrupo?: true; /** como pagou */ forma?: Forma; /** de qual banco saiu */ banco?: string; /** de qual cartão (o nome que a pessoa disse) */ cartao?: string; /** "internet 99 dia 30" dito no dia 28, sem "gastei": pode ser o dia 30 que ainda vem */ aindaVem?: string; /** ela disse que foi hoje */ diaDito?: true; /** a compra prevista de que o app perguntou, pelo número dela */ daCompra?: number }
   | { kind: "pagar"; descricao: string; valor: number | null; data: string; /** "paguei o tênis no pix": não foi no cartão */ forma?: "pix" | "debito" | "dinheiro"; /** o mês da conta, quando a pessoa disse ("o aluguel de janeiro") */ mesCerto?: string; /** o mês que está na frase, e não no nome: quem leu devolveu só "Aluguel" (contasConversa.ts) */ mesDito?: string; /** "já paguei só 40": uma parte, e o resto continua em aberto */ parte?: true; /** "adiantei 100 da fatura": é a que ainda vem, e nunca a do mês passado */ adiantou?: true; /** "paguei 50 no mercado no crédito": sem uma conta com esse nome, é uma compra no cartão */ noCartao?: Extract<Intent, { kind: "gasto" }>; /** ela disse que foi hoje */ diaDito?: true; /** "paguei hoje", "paguei agora" */ agora?: true; /** a compra prevista de que o app perguntou, pelo número dela, e nunca pelo nome */ daCompra?: number }
@@ -96,9 +101,9 @@ export type Intent =
       proxima?: true;
     }
   /** Cartão de crédito: dia em que fecha, dia em que vence e/ou o valor da fatura que está aberta agora. */
-  | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null; /** o nome do cartão, quando a pessoa disse ("meu cartão do Itaú") */ nome?: string }
+  | { kind: "cartao"; fechamento: number | null; vencimento: number | null; fatura: number | null; /** o nome do cartão, quando a pessoa disse ("meu cartão do Itaú") */ nome?: string; /** "a fatura aumentou 100": o valor é a diferença, e não o total (totalDaFatura.ts) */ mudou?: FaturaMudou; /** o botão já fez a conta com esta diferença */ dif?: number; /** de que cartão é: do que já está aqui, de outro, ou uma de duas faturas ditas juntas */ de?: "mesmo" | "outro" | "varios" }
   /** O valor da fatura que a pessoa vai pagar num mês ("fatura de janeiro 1800"): não é gasto de hoje. mes null = a próxima a pagar. */
-  | { kind: "faturaMes"; mes: string | null; valor: number; cartao?: string }
+  | { kind: "faturaMes"; mes: string | null; valor: number; cartao?: string; /** como no cartão: o valor é a diferença */ mudou?: FaturaMudou; /** o botão já fez a conta com esta diferença */ dif?: number }
   /** "posso gastar 200 num jantar?": responde se cabe no livre do mês, sem lançar nada */
   | { kind: "possoGastar"; valor: number; descricao: string | null; /** "100 por semana": o valor é de cada vez, até o fim do mês */ cada?: "dia" | "semana" }
   | { kind: "saldo"; valor: number; /** cada banco, quando a pessoa mandou separado ("Itaú 0, Inter 120") */ bancos?: { nome: string; valor: number }[] }
@@ -1070,6 +1075,14 @@ function tirarBancoDaDescricao(desc: string, meio: { banco?: string; cartao?: st
   // procura no texto sem acento (mesmas posições) e corta o original
   const m = new RegExp(`(?:\\s+(?:no|na|do|da|pelo|pela|via|com o|com a))?\\s+(?:${BANCOS_RE}|${alvo})\\b.*$`).exec(fold(desc));
   return (m ? desc.slice(0, m.index) : desc).trim() || desc;
+}
+
+/** O fim do botão que soma ou tira: " (+410)". O "fatura" vem conferido por último: no começo, uma mensagem gigante era relida a cada espaço. */
+export const SOMA_DO_BOTAO = / \(([+-])(\d[\d.,]*)\)$(?<=\bfatura\b.*)/;
+/** O botão "É o mesmo", de quando ela disse um nome e o cartão daqui ainda não tem: troca o total e dá o nome (commands.ts, totalDito). */
+function oMesmoCartao(raw: string): Intent | null {
+  const m = raw.trim().match(/^o cart[ãa]o (.{1,30}) é o mesmo: fatura ([\d.,]+)$/i), fatura = m && parseValor(m[2]);
+  return fatura ? { kind: "cartao", fechamento: null, vencimento: null, fatura, nome: nomeBanco(m[1]), de: "mesmo" } : null;
 }
 
 function lerCartao(f: string): Intent | null {
@@ -2522,6 +2535,9 @@ function lerTroca(f: string, raw: string): Intent | null {
 const PRECO_QUE_ERA = /^([^\n]*\b(?:comprei|paguei|gastei|levei|peguei)\b[^\n]*\d[^\n]*?)\s*[,;.]\s+(?:e |mas |que )?(?:(?:(?:à|a) vista|parcelad[oa]|no (?:pix|cart[aã]o|cr[eé]dito|d[eé]bito|boleto)|em dinheiro|em (?:at[eé] )?\d{1,2} ?(?:x|vezes))\s+)?(?:era|sairia|ficava|ficaria|custava|custaria|sa[ií]a|seria)\s+(?:por |a )?(?:r\$ ?)?\d[\d.,]*(?: mil| reais)?(?:\s+(?:(?:à|a) vista|parcelad[oa]|no (?:pix|cart[aã]o|cr[eé]dito|d[eé]bito|boleto)|em dinheiro|em (?:at[eé] )?\d{1,2} ?(?:x|vezes)))?[.!]*$/i;
 
 export function parseMessage(text: string, today: string): Intent[] {
+  // o botão "fatura de janeiro 1.130 (+410)": o total pronto e a diferença, para refazer a conta se a fatura mudou antes do toque
+  const conta = text?.match(SOMA_DO_BOTAO), dif = conta && parseValor(conta[2]);
+  if (conta && dif) return parseMessage(text.replace(SOMA_DO_BOTAO, ""), today).map((i) => (i.kind === "cartao" || i.kind === "faturaMes" ? { ...i, dif: conta[1] === "-" ? -dif : dif } : i));
   const inteiro = (text ?? "").trim().replace(PRECO_QUE_ERA, "$1");
   // "a segunda parcela do 13, 1.250": o 13 é o décimo terceiro, nunca um valor
   const semOi = semCumprimento(inteiro);
@@ -2693,7 +2709,7 @@ function lerMensagem(text: string, today: string, semDestino = false): Intent[] 
   }
   if (RE.nada.test(f)) return [{ kind: "nada" }];
   // cartão de crédito: "a fatura do cartão tá 650 e fecha dia 5", "meu cartão vence dia 12"
-  const cartao = lerCartao(f);
+  const cartao = oMesmoCartao(raw) ?? lerCartao(f);
   if (cartao) return [cartao];
   // "posso gastar 200 num jantar?", "dá pra gastar 150?", "cabe um tênis de 300?"
   // ("consigo viver com 50 por dia?", "e se eu receber 2 mil?", "e se eu usar o 13º?" não são um gasto)
