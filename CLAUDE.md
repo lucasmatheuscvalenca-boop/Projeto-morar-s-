@@ -96,7 +96,7 @@ Pedido pelo Lucas em 26/12: **sempre** usar os agentes para implementar. Quem é
 - Eles são imparciais: elogio e crítica com prova.
 - Rodam dentro da conversa, sem custo novo, mas gastam o limite do plano do Lucas.
 - Nesta conversa um agente recém-criado pode não aparecer pelo nome: use um agente comum e mande ler o arquivo dele.
-- **Widget "Escritório agora"** (pedido do Lucas em 30/12): página particular nos artefatos dele (achar pelo nome) com quantos agentes estão trabalhando, de qual equipe, o que cada um faz e em que passo está. Atualizar a cada agente que começa ou termina: ler e regravar o documento `quadro/agora` do banco da página, com `atualizado` na hora certa. Só agente de verdade conta, e o texto é em português simples, sem dado de pessoa.
+- **Widget "Escritório agora"** (pedido do Lucas em 30/12): página particular nos artefatos dele (achar pelo nome) com quantos agentes estão trabalhando, de qual equipe, o que cada um faz e em que passo está. Atualizar a cada agente que começa ou termina: ler e regravar o documento `quadro/agora` do banco da página, com `atualizado` na hora certa. Só agente de verdade conta, e o texto é em português simples, sem dado de pessoa. Os mesmos dados vão também para os dois widgets da tela inicial, "Escritório agora (Android)" e "Escritório agora (iPad)": neles, regravar só o `data.json` com `publish_files`, sem mexer no resto. Os links não ficam aqui.
 
 ## O banqueiro que conversa (WhatsApp e app)
 
