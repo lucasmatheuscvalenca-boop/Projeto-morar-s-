@@ -70,6 +70,7 @@ Atualizado em: 30/12/2026
   - "adiantei 53,20 da fatura de janeiro", com só R$ 49,90 anotados nela: dá a fatura inteira como paga e some com a previsão (visto em 30/12; entra no passo de contas e gastos);
   - "recebi o salário e hoje paguei a luz", com o salário já no saldo dito: soma o salário de novo (sem o "hoje", acerta; visto em 30/12);
   - sem o cérebro, "recebi a comissão e gastei 30 no mercado" anota R$ 30,00 da comissão e perde o gasto (já é assim no ar; visto em 30/12);
+  - sem o cérebro, "já paguei só 500 do aluguel" marca o aluguel inteiro como pago (avisa e tem "desfazer"; já é assim no ar; visto em 30/12);
   - nome pela metade com número ("comissão 302", "paguei a parcela 3" da "Parcela 3 do sofá") ainda lê o número como valor;
   - o que não caiu, segunda parte (antes de 1/2): "salário atrasado" e "o salário de 3000 ainda não caiu" não param de contar, e a resposta diz "segura até ele cair"; "o resto do salário" com dia não é guardado; "o salário de dezembro não caiu, vai cair dia 9" muda o de janeiro;
   - **primeiro da fila:** conta marcada como paga, saldo dito depois, e então "não paguei a luz": o app soma a conta de volta no saldo dito (200 vira 400), e o valor por dia sai para mais (25 em vez de 0). Já é assim no ar; visto em 30/12;
