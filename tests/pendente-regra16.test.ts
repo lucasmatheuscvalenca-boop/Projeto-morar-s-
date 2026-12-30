@@ -74,7 +74,8 @@ describe("ela disse que não pagou", () => {
       if (saldo) await f.diz("saldo 200");
       await f.dia("2027-01-01"); assert.equal(await porDia(f), 25);
       assert.match(await f.diz("não paguei a luz de dezembro"), /^Voltei Luz de dezembro para em aberto/);
-      assert.equal(await porDia(f), 25); // 400 − 300 = 100 em 4 dias assert.match(await f.diz(HOJE), /Tirei também a luz \(R\$ 200,00\) e a internet \(R\$ 100,00\), de dezembro/);
+      assert.equal(await porDia(f), 25); // 400 − 300 = 100 em 4 dias
+      assert.match(await f.diz(HOJE), /Tirei também a luz \(R\$ 200,00\) e a internet \(R\$ 100,00\), de dezembro/);
       await f.diz("desfazer"); assert.equal(await porDia(f), 25); assert.equal((await f.ler()).aindaDevo, undefined);
     });
   });
