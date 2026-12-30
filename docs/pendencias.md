@@ -71,6 +71,7 @@ Atualizado em: 30/12/2026
   - "recebi o salário e hoje paguei a luz", com o salário já no saldo dito: soma o salário de novo (sem o "hoje", acerta; visto em 30/12);
   - sem o cérebro, "recebi a comissão e gastei 30 no mercado" anota R$ 30,00 da comissão e perde o gasto (já é assim no ar; visto em 30/12);
   - nome pela metade com número ("comissão 302", "paguei a parcela 3" da "Parcela 3 do sofá") ainda lê o número como valor;
+  - o que não caiu, segunda parte (antes de 1/2): "salário atrasado" e "o salário de 3000 ainda não caiu" não param de contar, e a resposta diz "segura até ele cair"; "o resto do salário" com dia não é guardado; "o salário de dezembro não caiu, vai cair dia 9" muda o de janeiro;
   - "posso comprar?" com o salário só no dia 20 e o banco com o valor exato da compra diz "Cabe" (visto em 30/12);
   - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
