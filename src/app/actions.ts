@@ -1525,7 +1525,7 @@ export async function apagarMesAction(f: FormData) {
     const undo: UndoOp[] = [];
     for (const b of d.bills.filter((x) => x.month === mes)) undo.push({ op: "restoreBill", row: { ...b } });
     for (const i of d.incomes.filter((x) => x.month === mes)) undo.push({ op: "restoreIncome", row: { ...i } });
-    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago });
+    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago, em: p.paidAt });
     const m = d.months.find((x) => x.key === mes);
     if (m && m.guardado != null) undo.push({ op: "setGuardado", month: mes, value: m.guardado });
     d.bills = d.bills.filter((x) => x.month !== mes);
@@ -1533,8 +1533,8 @@ export async function apagarMesAction(f: FormData) {
     d.recurringPaid = d.recurringPaid.filter((x) => x.month !== mes);
     if (m) m.guardado = null;
     // as marcas da fatura do mês também voltam no Desfazer (antes a fatura paga voltava como "a pagar")
-    for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) { undo.push({ op: "setFaturaPaga", chave: k, pago: d.faturasPagas[k] }); delete d.faturasPagas[k]; }
-    for (const k of Object.keys(d.faturasParciais ?? {})) if (k.startsWith(mes)) { undo.push({ op: "setFaturaParcial", chave: k, valor: d.faturasParciais![k] }); delete d.faturasParciais![k]; }
+    for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) { undo.push({ op: "setFaturaPaga", chave: k, pago: d.faturasPagas[k], depois: Boolean(d.faturasDepois?.[k]) }); delete d.faturasPagas[k]; }
+    for (const k of Object.keys(d.faturasParciais ?? {})) if (k.startsWith(mes)) { undo.push({ op: "setFaturaParcial", chave: k, valor: d.faturasParciais![k], depois: Boolean(d.faturasDepois?.[k]) }); delete d.faturasParciais![k]; }
     for (const k of Object.keys(d.faturasInformadas ?? {})) if (k.startsWith(mes)) { undo.push({ op: "setFaturaInformada", chave: k, valor: d.faturasInformadas![k] }); delete d.faturasInformadas![k]; }
     d.mesesFechados = (d.mesesFechados ?? []).filter((x) => x !== mes);
     ops.log(d, "app", `Mês apagado: ${mes}`, undo);

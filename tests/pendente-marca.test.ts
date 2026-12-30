@@ -3,7 +3,7 @@
 // O livre de janeiro é 3.200 − 1.000 = 2.200. Contas feitas à mão.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { base, conta, ganho, pessoa, type Doc, type Pessoa } from "./pendente-base";
+import { base, conta, ganho, gasto, pessoa, type Doc, type Pessoa } from "./pendente-base";
 
 const nunca = (mexe: (d: Doc) => void = () => {}) => base({ tudo: true, semComissao: true, mexe: (d) => {
   for (const i of d.incomes) Object.assign(i, { ganhoManual: 3200, status: "Pendente" });
@@ -93,5 +93,35 @@ describe("as contas, do mesmo jeito", () => {
       await f.muda((d) => { marca(d); }); await f.dia("2027-01-01"); const { c, doc } = await getComputed("2027-01-01"), nomes = tirarDeAntes(c, "2027-01-01").map((x) => x.nome);
       assert.ok(c.months.some((m) => m.avulsas.some((b) => b.fatura && b.month === "2026-12")), JSON.stringify(doc.settings.cartao)); assert.equal(nomes.includes("Luz"), quando < "2027", nomes.join());
     });
+  });
+});
+
+describe("começou a marcar só em janeiro, sem saldo dito (contador, 30/12)", () => {
+  // a autônoma: cinco semanas de 350 por mês (dias 1, 8, 15, 22 e 29), aluguel de 600 e MEI de 75,90 pagos, mercado de 800 em dezembro e de 90 em
+  // janeiro; novembro sobrou 224,10. O livre de janeiro é 1.750 − 765,90 = 984,10; a semana 2, que ela não marcou, fica de fora (634,10), com o aviso
+  const MESES = ["2026-11", "2026-12", "2027-01"], SEMANAS = [1, 8, 15, 22, 29].map((dia, n) => [n + 1, dia] as const);
+  const autonoma = (dezembro: "Recebido" | "Pendente") => (d: Doc) => {
+    base({ tudo: true, semComissao: true })(d); d.settings.comecoEm = d.comecoFeito = "2026-11-01T12:00:00Z";
+    d.months = MESES.map((key) => ({ key, guardado: 0 })) as Doc["months"]; d.recurring = [conta(11, "Aluguel", 600, 5, { inicio: "2026-11-01" }), conta(12, "MEI", 75.9, 20, { inicio: "2026-11-01" })];
+    d.incomes = [ganho(1, "2026-11", "Semana", 1400, 5, "Recebido")].concat(SEMANAS.flatMap(([n, dia]) => [ganho(10 + n, "2026-12", `Semana ${n}`, 350, dia, dezembro), ganho(20 + n, "2027-01", `Semana ${n}`, 350, dia, "Pendente")]));
+    d.bills = [gasto(41, "2026-11", "Mercado", 500, 10), gasto(42, "2026-12", "Mercado", 800, 10), gasto(43, "2027-01", "Mercado", 90, 6)];
+    d.recurringPaid = MESES.flatMap((month) => [11, 12].map((recurringId) => ({ recurringId, month, pago: true, paidAt: `${month}-20T12:00:00Z` })));
+  };
+  const marcando = (dezembro: "Recebido" | "Pendente", fn: (f: Pessoa, porDia: Record<number, number>) => Promise<void>) => pessoa(autonoma(dezembro), "2027-01-01", async (f) => {
+    const { ops } = await import("../src/lib/repo"), porDia: Record<number, number> = {};
+    for (const [n, dia] of SEMANAS) { await f.dia(`2027-01-${String(dia).padStart(2, "0")}`); if (n === 2) continue; await f.muda((d) => { ops.updateIncome(d, 20 + n, { status: "Recebido" }); }); porDia[dia] = (await f.foto()).porDia; }
+    await f.dia("2027-01-31"); porDia[31] = (await f.foto()).porDia; await fn(f, porDia);
+  });
+  it("o por dia não zera: 37,30 em 15/1 e 634,10 em 31/1, igual a quem marcou dezembro", async () => {
+    for (const dezembro of ["Recebido", "Pendente"] as const) await marcando(dezembro, async (f, porDia) => {
+      assert.deepEqual([porDia[15], porDia[22], porDia[29], porDia[31]], [37.3, 63.41, 211.37, 634.1], dezembro); // 634,10 ÷ 17, 10, 3 e 1
+      assert.match(await f.diz(HOJE), /Não contei a semana 2 \(R\$ 350,00\)/);
+    });
+  });
+  it("com o saldo dito, vale o saldo", async () => {
+    await marcando("Pendente", async (f) => { await f.diz("saldo 1248,20"); assert.equal((await f.foto()).porDia, 984.1); await f.diz("saldo 200"); assert.equal((await f.foto()).porDia, 200); });
+  });
+  it("e o salário que não caiu segue sem contar: saldo 0 dito, salário do dia 5, dia 8", async () => {
+    await pessoa(nunca(), "2026-12-31", async (f) => { await f.dia("2027-01-06"); await f.diz("saldo 0"); await f.dia("2027-01-08"); assert.equal((await f.foto()).porDia, 0); });
   });
 });

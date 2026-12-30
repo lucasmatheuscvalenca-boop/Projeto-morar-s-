@@ -180,38 +180,52 @@ const POR_CONTA = /\b(?:sou|trabalho (?:de|como)) (?:freela\w*|autonom[oa]|motor
 const ATRASOU = /\b(?:atrasou|atrasaram|vai atrasar|(?:ainda )?nao (?:caiu|veio|entrou)(?: ainda)?|(?:ainda nao|nao) (?:me )?(?:pagaram|depositaram)|ainda nao recebi)\b|(?:\b(?:salario|pagamento|ordenado|comissao|adiantamento)\b.*|^(?:eu )?)\bnao recebi(?: ainda| viu)*[.! ]*$/;
 /** A mesma resposta do "ainda não" à pergunta se já caiu. */
 export const NAO_CAIU_AINDA = "Tudo bem. Quando cair, é só me contar.";
-const NAO_CAIU = /\b(?:nao|nem|n|num) (?:me )?(?:caiu|veio|entrou|chegou|recebi|pagou|pagaram|depositou|depositaram)\b(?! (?:tudo|tod[oa]|inteir[oa]|complet[oa]|errad[oa]|certo))|\b(?:nada (?:caiu|veio|entrou)|(?:caiu|veio|entrou|recebi) nada|nada ainda)\b|(?<!\b(?:nao|nunca|nem) )\b(?:atrasou|atrasaram|vao? atrasar|vai atrasar|(?:ta|esta|veio) atrasad[oa])\b/;
-/** O que pode vir em volta sem dizer de que dinheiro ela fala. */
-const SEM_NOME = /\b(?:ainda|ate agora|por enquanto|hoje|aqui|nada|nenhum|nenhuma|ninguem|dinheiro|pagamento|n?es[st]e mes|do mes|eu|me|mas|e|poxa|olha|viu|entao|o|a|os|as|meu|minha|do|da|de|na conta)\b|[^a-z0-9 ]/g;
-const DO_TRABALHO = /\b(?:salario|ordenado|pagamento(?! d[aeo]s? (?!mes\b))|empresa|firma|patrao|patroa|chefe|me pagaram|depositaram)\b/;
-/** De outra pessoa, de outro mês, ou só uma suposição: não é o dinheiro dela que não caiu agora. */
-const NAO_E_DELA = /\b(?:dele|dela|deles|delas|d[oa] (?:meu|minha) (?!trabalho|empresa|chefe|patrao|patroa|servico|emprego)|mes passado|ano passado)\b|^(?:e |mas )?(?:se|quando|sera|caso|sempre|todo mes)\b/;
+const CAIR = "(?:caiu|veio|entrou|chegou|recebi|pagou|pagaram|depositou|depositaram)";
+/** Diz que caiu ("caiu hoje", "já tá na conta"), sem o "não" na frente. */
+const CAIU_SIM = new RegExp(String.raw`(?<!\b(?:nao|nem|n|num)(?: ainda)?(?: me)? )\b${CAIR}\b(?! nada\b)|(?<!\bnao )\bja (?:ta|esta) na conta\b`);
+const NAO_CAIU = new RegExp(String.raw`\b(?:nao|nem|n|num) (?:ainda )?(?:me )?${CAIR}\b|\b${CAIR} nada\b|\bnada\b(?=.*\b(?:ainda|ate agora)\b)|\b(?:ainda|ate agora)\b.*\bnada\b`);
+const ATRASADO = /(?<!\b(?:nao|nunca|nem) )\b(?:atrasou|vai atrasar|(?:ta|esta) atrasad[oa])\b/;
+/** O que pode vir em volta do nome sem mudar o que ela diz. Sobrou outra palavra ("o almoço", "inteiro", "se", "do meu marido"), é outra coisa. */
+const EM_VOLTA = /\b(?:ainda|ate agora|ate hoje|por enquanto|hoje|aqui|nada|infelizmente|tambem|d?n?es[st]e mes|do mes|eu|me|oi|bom dia|boa (?:tarde|noite)|poxa|putz|nossa|aff+|olha|viu|entao|gente|cara|o|a|meu|minha|do|da|de|na (?:minha )?conta|(?:pra|para) mim|dinheiro|pagamento|empresa|firma|patrao|patroa|chefe|k{2,}|rs+)\b/g;
 /**
- * "O salário ainda não caiu", "caiu nada", "o João ainda não me pagou", dito sem o app perguntar: de quais ganhos deste mês ela fala. Sem
- * dizer de qual, são os que já passaram do dia. O que ainda não chegou no dia só entra quando ela diz que vai atrasar. Vazio: a frase é outra coisa.
+ * "O salário ainda não caiu", "o João ainda não me pagou", dito sem o app perguntar: de qual ganho deste mês ela fala. Só quando a frase
+ * diz UM ganho esperado pelo nome ("o salário" e "a comissão" valem quando há um só) e nega que ele caiu, sem dizer mais nada dele. Na
+ * dúvida, vazio, e nada muda: "nada ainda" responde a "gastou algo?", "não caiu ontem, caiu hoje" diz que caiu, e em "o João não me pagou
+ * o almoço" o dinheiro é outro (revisor, 30/12). O que ainda não chegou no dia só entra quando ela diz que vai atrasar.
  */
-export function quaisNaoCairam<T extends { descricao: string; tipo: string; dia?: number | null }>(texto: string, abertos: T[], hoje: string): T[] {
-  const f = fold(semInternetes(texto)).replace(/\s+/g, " ").trim(), mes = fold(monthName(hoje)).split(" ")[0];
-  if (f.length > 200 || !NAO_CAIU.test(f) || /\b(?:ne|hein|sera|certo|ou nao|foi|viu)\s*\?/.test(f)) return [];
-  const dia = Number(hoje.slice(8, 10)), semODia = (n: string) => fold(n).replace(/ ?\(dia \d+\)$/, "").trim();
-  // (o nome com número, "semana 2", só vale inteiro: "essa semana não caiu nada" não fala dele)
-  const palavras = (i: T) => { const n = semODia(i.descricao); return /\d/.test(n) ? [n] : n.split(/[^a-z0-9]+/).filter((p) => p.length > 2 && !/^(?:das|dos|para|com|mes|dia|conta|dinheiro|pagamento)$/.test(p)); };
-  const tem = (t: string, p: string) => new RegExp(`(?<![a-z0-9])${p.replace(/[^a-z0-9 ]/g, ".")}(?![a-z0-9])`).test(t);
-  const doDia = abertos.filter((i) => i.dia != null), passaram = doDia.filter((i) => i.dia! <= dia), fixos = passaram.filter((i) => i.tipo === "Fixo");
-  const citados = (t: string): T[] => {
-    const cabem = /\batras/.test(t) ? doDia : passaram, peloNome = cabem.filter((i) => palavras(i).some((p) => tem(t, p)));
-    if (peloNome.length || !DO_TRABALHO.test(t)) return peloNome;
-    const salario = cabem.filter((i) => i.tipo === "Fixo" && /\b(?:salario|ordenado|pagamento)\b/.test(fold(i.descricao)));
-    return salario.length ? salario : fixos.length === 1 ? fixos : [];
+export function quaisNaoCairam<T extends { descricao: string; tipo: string; dia?: number | null }>(texto: string, abertos: T[], hoje: string, outros: { ganhos?: string[]; contas?: string[]; devem?: string[] } = {}): T[] {
+  const f = fold(semInternetes(texto)).replace(/[*_"“”'’]/g, "").replace(/\bordenado\b/g, "salario").replace(/\s+/g, " ").trim();
+  if (f.length > 200 || (!NAO_CAIU.test(f) && !ATRASADO.test(f)) || /\b(?:ne|hein|sera|certo|ou nao|foi|viu)\s*\?/.test(f)) return [];
+  const tem = (t: string, p: string) => new RegExp(`(?<![a-z0-9])${p.replace(/[^a-z0-9 ]/g, ".")}(?![a-z0-9])`).test(t), semODia = (n: string) => fold(n).replace(/ ?\(dia \d+\)$/, "").trim();
+  // (de "semana 2" e "13º", só o nome inteiro: "essa semana não caiu nada" não fala dele)
+  const palavras = (n: string) => semODia(n).split(/[^a-z0-9]+/).filter((p) => p.length > 2 && !/^\d|^(?:das|dos|para|com|mes|dia|conta|dinheiro|pagamento|semana|quinzena|parcela|diaria)$/.test(p));
+  const ditas = (t: string, n: string) => (tem(t, semODia(n)) ? [semODia(n), ...palavras(n)] : palavras(n).filter((p) => tem(t, p)));
+  const doGanho = (t: string, i: T) => { const d = ditas(t, i.descricao); return d.length || i.tipo !== "Comissão" || !tem(t, "comissao") ? d : ["comissao"]; };
+  const dia = Number(hoje.slice(8, 10)), mes = fold(monthName(hoje)).split(" ")[0];
+  const partes = f.split(/(?<=\?)|[,;.!:\n]+|\b(?:mas|porque|pq|pois|entao|e|porem|so que)\b/).map((p) => p.replace(/[^a-z0-9ºª? ]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const sobra = (t: string, ditos: string[]) => ditos.reduce((r, p) => r.replace(new RegExp(`(?<![a-z0-9])${p.replace(/[^a-z0-9 ]/g, ".")}(?![a-z0-9])`, "g"), " "), t.replace(NAO_CAIU, (x) => x.replace(new RegExp(String.raw`\b(?:nao|nem|n|num|${CAIR})\b`, "g"), " ")).replace(ATRASADO, " ")).replace(new RegExp(String.raw`\bde ${mes}\b`), " ").replace(EM_VOLTA, " ").trim();
+  /** De qual ela fala neste pedaço: o que tem mais palavras ditas, se for um só. */
+  const qual = (t: string): { i: T; ditos: string[] } | null => {
+    const atrasou = ATRASADO.test(t), cabem = abertos.filter((i) => i.dia == null || i.dia <= dia), vao = atrasou && !cabem.some((i) => doGanho(t, i).length) ? abertos : cabem;
+    const achados = vao.map((i) => ({ i, ditos: doGanho(t, i) })).filter((x) => x.ditos.length), mais = Math.max(0, ...achados.map((x) => x.ditos.length)), um = achados.filter((x) => x.ditos.length === mais);
+    if (um.length !== 1 || um[0].i.dia == null) return null;
+    const { i, ditos } = um[0], inteiro = tem(t, semODia(i.descricao)), primeira = palavras(i.descricao)[0];
+    // de "Aluguel do João", o João sozinho só vale para quem paga; e se ele deve a ela, ou se há uma conta com esse nome, pode ser disso
+    if (!inteiro && !ditos.includes(primeira) && ditos[0] !== "comissao" && !/\b(?:pagou|depositou)\b/.test(t)) return null;
+    if (!inteiro && ((outros.devem ?? []).some((n) => ditos.some((p) => palavras(n).includes(p))) || (outros.contas ?? []).some((n) => ditos.every((p) => palavras(n).includes(p))))) return null;
+    return { i, ditos };
   };
-  const meses = Array.from({ length: 12 }, (_, k) => fold(monthName(`2026-${String(k + 1).padStart(2, "0")}`)).split(" ")[0]).filter((x) => x !== mes);
-  const partes = f.split(/(?<=\?)|[,;.!\n]+|\b(?:mas|porque|pq|pois|entao|e)\b/).map((p) => p.trim()).filter((p) => !p.endsWith("?") && NAO_CAIU.test(p) && !NAO_E_DELA.test(p) && !meses.some((x) => tem(p, x)));
-  const ditos = partes.flatMap(citados);
-  if (ditos.length || !partes.length) return [...new Set(ditos)];
-  // "meu salário, nada ainda"; e "caiu nada ainda", sem nome nenhum
-  const sobra = f.replace(NAO_CAIU, " ").replace(SEM_NOME, " ").replace(/\s+/g, " ").trim();
-  if (sobra) return citados(sobra).filter((i) => palavras(i).some((p) => sobra === p) || sobra === semODia(i.descricao) || DO_TRABALHO.test(sobra));
-  return /\batras/.test(f) ? [] : passaram;
+  const so = (t: string | undefined) => Boolean(t) && !t!.endsWith("?") && !NAO_CAIU.test(t!) && !ATRASADO.test(t!) && !CAIU_SIM.test(t!) && Boolean(qual(t!)) && !sobra(t!, qual(t!)!.ditos);
+  const ditos = partes.flatMap((p, n) => {
+    if (p.endsWith("?") || (!NAO_CAIU.test(p) && !ATRASADO.test(p))) return [];
+    // "meu salário, nada ainda", "ainda não caiu, o salário"
+    const t = qual(p) ? p : so(partes[n - 1]) ? `${partes[n - 1]} ${p}` : so(partes[n + 1]) ? `${p} ${partes[n + 1]}` : p, x = qual(t);
+    return x && !sobra(t, x.ditos) ? [x.i] : [];
+  }), um = [...new Set(ditos)];
+  if (um.length !== 1) return [];
+  // diz também que caiu ("não caiu no Nubank, caiu no Inter")? Só não atrapalha se for de outra coisa que o app conhece
+  const deOutra = (p: string) => !doGanho(p, um[0]).length && [...abertos.filter((i) => i !== um[0]).map((i) => i.descricao), ...(outros.ganhos ?? []), ...(outros.contas ?? [])].some((n) => ditas(p, n).length);
+  return partes.some((p) => CAIU_SIM.test(p) && !deOutra(p)) ? [] : um;
 }
 /** "e tem o 13º": o 13 é o nome, não o valor. */
 const soO13 = (f: string) => /\b(?:13(?: ?(?:o|º|°))?(?: salario)?|decimo terceiro)(?![\d.,])/.test(f) && !/\b13 (?:reais|conto|n[oa]|de|em|d[oa]|com)\b/.test(f) && !/\d/.test(f.replace(/\b13(?: ?(?:o|º|°))?\b/g, " ").replace(/\bdias? \d{1,2}\b/g, " "));

@@ -95,6 +95,9 @@ export function oQuePassouDoDia(c: Computed, m: MonthView, doc: Pick<Doc, "saldo
 /** Para a frase: o nome, quanto falta (sem o que já tem dono) e o dia. */
 export const paraAFrase = (ganhos: IncomeView[]): NonNullable<Aperto["naoCaiu"]> => ganhos.map((i) => ({ nome: i.descricao, valor: r2(i.falta - faltaComDono(i)), dia: i.dia! })).filter((x) => x.valor > 0.004);
 
+/** Acabou com dinheiro esperado e nada marcado como recebido? O anotado dele tem os gastos sem o que os pagou: não diz o que há na conta. */
+const semNadaMarcado = (v: MonthView): boolean => { const dela = v.incomes.filter((i) => !i.auto && i.ganho > 0.004); return dela.length > 0 && dela.every((i) => i.recebido < 0.005); };
+
 /** O saldo de hoje e o que entra e sai em cada dia que falta (null sem conferência com o banco). */
 function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar = false) {
   if (m.key !== monthKeyOf(hoje)) return null;
@@ -152,9 +155,10 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   // (quem nunca disse o saldo: o que existe é só pelo anotado, e o que não caiu sai também do livre, com a parte dele que iria para guardar)
   const ja = m.guardado ?? 0, tira = doc.saldos.length ? 0 : naoCaiu.reduce((a, x) => a + x.valor, 0);
   const livre = r2(livreDoMes(m).livre - tira + Math.max(ja, m.guardadoPrevisto) - Math.max(ja, m.guardadoPrevisto - tira * m.metaGuardar));
-  // (nem o anotado serve, com o app contando com um ganho que ela não marca: os dos meses de antes também não estão lá)
-  const separado = separadoNaConta(c, m), semBase = !doc.saldos.length && contei.length > 0, existe = semBase ? livre : [...eventos.values()].flat().reduce((a, e) => a + (e.comDono ? 0 : e.valor + (e.doSeparado ?? 0)), base - separado);
-  return { base, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), separado, ...(tiradas ? { tiradas } : {}), ...(antigas.length ? { antigas: juntasPorMes(antigas) } : {}), ...(naoCaiu.length ? { naoCaiu } : {}), livre: naoCaiu.length ? r2(Math.min(livre, existe)) : livre, /** o `livre` daqui é o que existe na conta, e não o do mês */ doQueExiste: existe < livre - 0.004, proximo: () => proximoDinheiro(c, m, doc.settings) };
+  // (nem o anotado serve, com o app contando com um ganho que ela não marca, ou depois de um mês em que ela não marcou nenhum)
+  const semBase = !doc.saldos.length && (contei.length > 0 || c.months.some((v) => v.key < m.key && (!comeco || v.key >= comeco) && semNadaMarcado(v)));
+  const separado = separadoNaConta(c, m), existe = semBase ? livre : [...eventos.values()].flat().reduce((a, e) => a + (e.comDono ? 0 : e.valor + (e.doSeparado ?? 0)), base - separado);
+  return { base, semBase, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), separado, ...(tiradas ? { tiradas } : {}), ...(antigas.length ? { antigas: juntasPorMes(antigas) } : {}), ...(naoCaiu.length ? { naoCaiu } : {}), livre: naoCaiu.length ? r2(Math.min(livre, existe)) : livre, /** o `livre` daqui é o que existe na conta, e não o do mês */ doQueExiste: existe < livre - 0.004, proximo: () => proximoDinheiro(c, m, doc.settings) };
 }
 
 /**
@@ -209,6 +213,8 @@ function calcularAperto(m: MonthView, hoje: string, b: NonNullable<ReturnType<ty
   const semEle = b.naoCaiu && diasMes > 0 ? Math.max(0, b.livre) / diasMes : Infinity;
   const oMenor = (x: Aperto | null): Aperto | null =>
     semEle < (x ? x.porDia : porDiaMes) - 0.005 ? { porDia: r2(semEle), disponivel: r2(Math.min(b.livre, x?.disponivel ?? Infinity)), ate: ultimo, entra: ultimo, dias: diasMes, semData: true, ...(b.doQueExiste ? comAntigas : comNaoCaiu) } : x;
+  // sem saber o que há na conta, não há aperto: só sai o que ela disse que não caiu, ou que era para ter caído
+  if (b.semBase) return oMenor(null);
   // não entra mais nada neste mês: o que está na conta tem de durar até o primeiro dinheiro do mês que vem (em 28/12,
   // com o salário só em 5/1, os R$ 800 livres de dezembro não são para gastar em 4 dias, e sim em 8)
   const proximo = entra == null ? b.proximo() : null;

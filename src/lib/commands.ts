@@ -70,6 +70,7 @@ import { contaContada, respostaDaContaDita } from "./contaContada";
 import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, NAO_CAIU_AINDA, quaisNaoCairam, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { citados, deixaUmDeFora, fraseDeAdiar, lerAdiamento, quaisSao, qualDasDuas, semOMes, type Adiamento } from "./adiado";
 import { adiantado, alvo as alvoDe, aMelhor, caiuAntes, caiuNoExtrato, comODestino, chegouMais, daVirada, deQualMes, DO_TRABALHO, donosDasEntradas, entradaAParte, falaDeMes, oQueCaiu, parteDoValor, pedidoDaResposta, respostaDoQueCaiu, semODia, semOsGanhosDela, soUmMes, temONome, type Caindo, type Caiu, type PerguntaDoQueCaiu } from "./caiuQual";
+import { lerComONome, semValorDoNome } from "./nomeComNumero";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
 import { cabeNoSeparado, contarNaMeta, devolverAoLivre, guardadoEmLinha, guardouOuNao, jaGuardou, lerLiberar, liberar, mesmaRegra, nomeDoTipo, paraOndeFoi, pedeContarNaMeta, refazSeparado, separadoEmLinha, tirarDoSeparado, vaiSerSeparado, quandoCair } from "./donoConversa";
 import { guardadosPorFora } from "./dinheiroComDono";
@@ -2489,13 +2490,13 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const abertoBruto = aberto ? d.incomes.find((i) => i.id === aberto.id) : undefined;
       if (aberto && abertoBruto) {
         if (it.valor == null) return `Quanto caiu de *${aberto.descricao}*? Mande com o valor: *recebi 450 do ${aberto.descricao}*.`;
-        const original = { ...abertoBruto };
+        const original = ops.voltaGanho(d, { ...abertoBruto });
         const muda = aberto.month !== cur.key;
         const ordem = d.incomes.filter((x) => x.month === cur.key).reduce((mx, x) => Math.max(mx, x.ordem), 0) + 1;
         ops.updateIncome(d, aberto.id, { ganhoManual: it.valor, status: "Recebido", valorRecebido: null, ...(muda ? { month: cur.key, ordem, movidoDe: aberto.month } : {}) });
         const recibo: Recibo = { tipo: "recebido", conta: aberto.descricao, valor: it.valor, cat: "Ganho", data: today, como: "comissão do contrato" };
         const foi = vaiPara(d, c, cur, { id: aberto.id, nome: "Comissão", valor: it.valor, para: it.para });
-        return { line: `Recebido de *${aberto.descricao}*: ${money(it.valor)}, a comissão do contrato de ${money(aberto.valorSistema ?? 0)}.${foi.texto}`, undo: [{ op: "restoreIncome", row: original }, ...foi.undo], ...noSaldoDela(d, it, aberto, aberto.id, it.valor, today), month: cur.key, recibo };
+        return { line: `Recebido de *${aberto.descricao}*: ${money(it.valor)}, a comissão do contrato de ${money(aberto.valorSistema ?? 0)}.${foi.texto}`, undo: [original, ...foi.undo], ...noSaldoDela(d, it, aberto, aberto.id, it.valor, today), month: cur.key, recibo };
       }
       // o botão "Salário" tocado duas vezes: 2.500 de 2.800 não viram 5.000. A segunda metade (1.400 e 1.400) cabe, e entra
       if (hit && it.valor != null && !hit.auto && hit.tipo === "Fixo" && Math.abs(hit.recebido - it.valor) < 0.005 && hit.recebido + it.valor > hit.ganho + 0.005) return perguntarOuSomar(chegouMais(hit, caindo, it.valor));
@@ -2543,7 +2544,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       const proxHit = adiado ?? (prox && it.de && !it.novo ? bestMatch(it.de, prox.incomes.filter((i) => i.tipo === "Comissão" && i.falta > 0.004 && i.recebido < 0.005), (i) => i.descricao) : null);
       const bruto = proxHit ? d.incomes.find((i) => i.id === proxHit.id) : undefined;
       if (prox && proxHit && bruto) {
-        const original = { ...bruto };
+        const original = ops.voltaGanho(d, { ...bruto });
         const ordem = d.incomes.filter((x) => x.month === cur.key).reduce((mx, x) => Math.max(mx, x.ordem), 0) + 1;
         ops.updateIncome(d, proxHit.id, { month: cur.key, ordem, ...(adiado ? { movidoDe: adiado.movidoDe === cur.key ? undefined : adiado.movidoDe, dia: parseISO(caiuEm).d } : { movidoDe: prox.key }) });
         const r = receive(d, { ...proxHit, month: cur.key }, it.valor), nele = noSaldoDela(d, it, { ...proxHit, month: cur.key }, proxHit.id, it.valor ?? proxHit.falta, today);
@@ -2554,7 +2555,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         const recibo: Recibo = { tipo: "recebido", conta: proxHit.descricao, valor: it.valor ?? proxHit.falta, cat: "Ganho", data: today, como: `previsto para ${prox.label.toLowerCase()}` };
         return {
           line: `Recebido de *${proxHit.descricao}*: ${r.texto}. Estava previsto para ${prox.label.toLowerCase()}; como já caiu, passei para ${cur.label.toLowerCase()}.${resto.length ? ` O resto continua em ${prox.label.toLowerCase()}.` : ""}${foi.texto}`,
-          undo: [...resto, { op: "restoreIncome", row: original }, ...foi.undo],
+          undo: [...resto, original, ...foi.undo],
           ...nele,
           month: cur.key,
           recibo,
@@ -3763,6 +3764,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     // "pd compra um tenis de 300", sem ninguém para ler: é o "posso comprar?", e nunca um gasto
     const compra = podeComprar(text);
     if (compra) return runTextJunto(compra, { ...opts, rotulo: opts.rotulo ?? text });
+    // "recebi a semana 5", como o próprio app manda escrever: o número é do nome, e não R$ 5,00 (nomeComNumero.ts)
+    const comNome = lerComONome(text, antes, today);
+    if (comNome) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: comNome });
     // "tudo que falta receber só vem dia 10 de janeiro": o que ela esperava muda de data (adiado.ts)
     const adia = lerAdiamento(text, today);
     if (adia) {
@@ -5506,7 +5510,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     if (n > Number(today.slice(8, 10)) && n <= 31) intents = [{ kind: "ganhoFixo", descricao: intents[0].de, valor: intents[0].valor, dia: n, parcelas: 1 }];
   }
   // "na verdade 2.600", "vem 2.600", lido como um ganho de uma vez só com o nome do salário que ainda não caiu: é ele, e não outro
-  if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado) intents = comOMesDito(oMesmoGanho(intents, text, doc, today, opts.agora), text, today);
+  if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado) intents = comOMesDito(oMesmoGanho(semValorDoNome(intents, text, doc, today), text, doc, today, opts.agora), text, today);
   // "o salário só vai cair dia 8": o dia vale mesmo que ninguém tenha guardado (saía só uma frase, e o dia sumia)
   const diaDito = opts.intents || opts.anexo || gruposExtrato || esperado || intents.some((i) => i.kind !== "desconhecido" && i.kind !== "conversa" && !(i.kind === "ganhoFixo" && !i.vem)) ? null : diaNovoDoGanho(text, doc.incomes, today);
   if (diaDito) {
@@ -5527,14 +5531,16 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // "o salário ainda não caiu", "caiu nada", sem o app ter perguntado: guarda na hora, como a resposta à pergunta, e o dinheiro sai do que
   // dá por dia (projecao.ts). Quem leu já respondeu? A resposta é a dela; senão, a do app
   const lidos: Intent[] = intents, doDinheiro = ["consulta", "possoGastar", "pergunta", "gasto", "pagar", "contaStatus", "guardar", "recebimento"];
-  const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : quaisNaoCairam(text, cur0.incomes.filter((i) => !i.auto && i.falta > 0.004), today);
+  const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : quaisNaoCairam(text, cur0.incomes.filter((i) => !i.auto && i.falta > 0.004), today, { ganhos: cur0.incomes.filter((i) => !i.auto && i.falta <= 0.004).map((i) => i.descricao), contas: [...doc.recurring.map((r) => r.conta), ...cur0.avulsas.map((b) => b.conta)], devem: abertos(doc).map((e) => e.pessoa) });
   const deNada = (i: Intent) => i.kind === "recebimento" && i.valor == null && /^nada\b/.test(fold(i.de ?? ""));
-  const naoCairam = dela.filter((i) => ![...lidos.flatMap((x) => (x.kind === "recebimento" && !deNada(x) ? [x.de ?? i.descricao] : [])), ...(opts.veio?.comando ? [opts.veio.comando] : [])].some((x) => bestMatch(x, [i], (y) => y.descricao)));
+  // ("meu salário n caiu", e quem leu achou que caiu: a frase nega, e ele não entra)
+  const eDele = (x: string, i: { descricao: string }) => Boolean(bestMatch(x, [i], (y) => y.descricao)), naoCairam = dela.filter((i) => !opts.veio?.comando || !eDele(opts.veio.comando, i));
+  const contraria = (x: Intent) => x.kind === "recebimento" && !deNada(x) && naoCairam.some((i) => !x.de || eDele(x.de, i));
   if (naoCairam.length) {
     // (quanto dá para gastar, na resposta de quem leu, ainda era com esse dinheiro: aí quem responde é o app)
     const comEle = (t?: string) => /R\$\s?\d[^!?\n]*\bpor dia\b|(?:gastar|dá )[^.!?\n]*R\$/i.test(t ?? "");
     if (opts.veio && comEle(opts.veio.fala)) opts.veio.fala = undefined;
-    const resto = lidos.filter((i) => i.kind !== "desconhecido" && !deNada(i) && !(i.kind === "conversa" && comEle(i.texto))), sozinha = !resto.length && !opts.veio?.comando;
+    const resto = lidos.filter((i) => i.kind !== "desconhecido" && !deNada(i) && !contraria(i) && !(i.kind === "conversa" && comEle(i.texto))), sozinha = !resto.length && !opts.veio?.comando;
     intents = [{ kind: "naoCaiu", nomes: naoCairam.map((i) => i.descricao), ids: naoCairam.map((i) => i.id), diz: resto.some((i) => i.kind === "conversa") || opts.veio?.fala ? "" : NAO_CAIU_AINDA, ...(sozinha ? { texto: text } : {}) }, ...resto];
   }
   // "acho que esse mês vem uns 1.100": ela não tem certeza, e o livre não conta com esse dinheiro antes de cair (previsto.ts)

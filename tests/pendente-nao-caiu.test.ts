@@ -1,5 +1,6 @@
 // "O salário ainda não caiu", dito sem o app perguntar (revisor, 30/12): para de contar na hora, igual à resposta da pergunta. A pessoa é a de
 // pendente-base.ts, que nunca marcou recebimento: salário de 3.000 no dia 5, luz de 200 e internet de 100. O livre de janeiro é 2.700.
+// Só vale quando a frase diz UM ganho esperado pelo nome e nega que ele caiu; na dúvida, nada muda (terceira volta do revisor).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { base, ganho, pessoa, type Doc, type Pessoa } from "./pendente-base";
@@ -12,7 +13,7 @@ const LEU = { resposta: "Poxa, vamos com calma até ele cair." };
 
 describe("para de contar na hora", () => {
   it("cada jeito de dizer, com e sem quem lê: o por dia cai, a resposta seguinte diz \"Não contei\", e desfazer volta", async () => {
-    for (const fala of ["o salário ainda não caiu", "Meu salário atrasou", "meu salário ainda não caiu!", "caiu nada", "não caiu nada ainda", "ainda não recebi", "não recebi o salário ainda", "ainda não me pagaram", "nada ainda do salário", "a empresa ainda não depositou"])
+    for (const fala of ["o salário ainda não caiu", "Meu salário atrasou", "meu salário ainda não caiu!", "não recebi o salário ainda", "nada ainda do salário"])
       for (const leu of [null, LEU]) await em("2027-01-06", async (f) => {
         assert.equal((await f.foto()).porDia, 103.85); assert.match(await f.diz(HOJE), CONTEI); // 2.700 ÷ 26
         const r = await f.diz(fala, leu); assert.match(r, leu ? /^Poxa, vamos com calma até ele cair\.$/ : /segura até ele cair|^Tudo bem\. Quando cair, é só me contar\.$/, `${fala}: ${r}`);
@@ -43,7 +44,94 @@ describe("para de contar na hora", () => {
   });
 });
 
-it("o que não é o dinheiro dela, agora, não mexe em nada", async () => {
-  for (const fala of ["o salário já caiu?", "o salário não caiu, né?", "será que o salário não caiu", "o salário do meu marido não caiu", "o salário de novembro não caiu", "o salário não atrasou", "não caiu tudo", "a luz ainda não veio", "o Bruno não me pagou", "minha encomenda atrasou", "não recebi o cartão novo", "se o salário não caiu eu ligo lá", "todo mês o salário atrasa", "gastei 50 no mercado"])
-    for (const leu of [null, LEU]) await em("2027-01-06", async (f) => { await f.diz(fala, leu); assert.equal((await f.ler()).aindaDevo, undefined, fala); });
+// três esperados, e uma conta que também se chama aluguel
+const TRES = nunca((d) => {
+  d.incomes.push(ganho(20, "2027-01", "Aluguel do João", 300, 4, "Pendente"), ganho(21, "2027-01", "Comissão", 200, 3, "Pendente", { tipo: "Comissão" }), ganho(22, "2027-01", "Freela 2 do site", 150, 2, "Pendente"));
+  d.recurring.push({ ...d.recurring[0], id: 14, conta: "Aluguel", dia: 25 });
+});
+const PARA: [de: string, falas: string[]][] = [
+  ["Salário", ["o salário ainda não caiu", "salario ainda n caiu", "meu salário, nada ainda", "nada ainda do salário", "ainda nada do salário", "não caiu nada do salário ainda", "ainda não me pagaram o salário", "a empresa ainda não pagou o salário", "o salário não caiu na conta", "o salário de janeiro ainda não caiu", "poxa, o salário não caiu hoje", "não caiu ainda, o salário", "o salário tá atrasado", "o salário vai atrasar", "o ordenado ainda não caiu", "o salário não caiu, quanto posso gastar?", "gastei 30 no mercado e o salário ainda não caiu", "a comissão caiu, mas o salário não caiu", "a luz veio 200 e o salário não caiu", "Não caiu o salário. O que eu faço?"]],
+  ["Comissão", ["a comissão ainda não caiu", "minha comissão atrasou"]],
+  ["Aluguel do João", ["o João ainda não me pagou", "o João não pagou o aluguel", "o aluguel do João não caiu"]],
+  ["Freela 2 do site", ["o freela 2 do site não caiu"]],
+];
+const NAO_MEXE = [
+  // não diz de qual
+  "nada ainda", "hoje nada ainda", "nada ainda hoje", "nada por enquanto", "não entrou nada hoje", "caiu nada", "não caiu nada ainda", "ainda não recebi", "ainda não me pagaram", "a empresa ainda não depositou", "não caiu tudo", "essa semana não caiu nada",
+  // diz que caiu
+  "o salário não caiu ontem, caiu hoje", "o salário não caiu no Nubank, caiu no Inter", "o salário caiu, não veio atrasado", "o salário caiu e não veio desconto", "não atrasou, o salário caiu", "o salário não caiu mas já tá na conta", "o salário não caiu inteiro", "o salário não veio, veio só metade", "o salário não atrasou", "o salário não tá atrasado",
+  // é de outra coisa
+  "ainda não gastei nada", "ainda não gastei nada do salário", "o João não me pagou o almoço", "o João não me pagou de volta", "o João não veio hoje", "o Bruno não me pagou", "o aluguel atrasou", "o site não entrou", "o salário não veio com o aumento", "não veio o desconto no salário", "a luz ainda não veio", "minha encomenda atrasou", "não recebi o cartão novo",
+  // é de outra pessoa ou de outro mês
+  "o salário do meu marido não caiu", "o salário da minha mãe atrasou", "o salário de novembro não caiu", "a comissão do Pedro não caiu", "todo mês o salário atrasa",
+  // pergunta ou supõe
+  "o salário já caiu?", "o salário não caiu?", "o salário não caiu, né?", "será que o salário não caiu", "se o salário não caiu eu ligo lá", "acho que o salário não caiu",
+];
+describe("a frase diz UM ganho pelo nome, e nega que ele caiu", () => {
+  it("para de contar esse, e só ele", async () => {
+    for (const [de, falas] of PARA) for (const fala of falas) for (const leu of [null, LEU]) await em("2027-01-06", async (f) => {
+      await f.diz(fala, leu); const d = await f.ler(), janeiro = d.incomes.filter((i) => i.month === "2027-01" && d.aindaDevo && `inc:${i.id}` in d.aindaDevo);
+      assert.deepEqual(janeiro.map((i) => i.descricao), [de], fala); assert.equal(janeiro[0].status, "Pendente", fala);
+    }, TRES);
+  });
+  it("na dúvida, nada muda: nem o que está anotado, nem o por dia", async () => {
+    for (const fala of NAO_MEXE) for (const leu of [null, LEU]) await em("2027-01-06", async (f) => {
+      const antes = (await f.foto()).porDia; await f.diz(fala, leu); assert.equal((await f.ler()).aindaDevo, undefined, fala); assert.equal((await f.foto()).porDia, antes, fala);
+    }, TRES);
+  });
+  it("\"nada ainda\" segue valendo como resposta, quando a pergunta era se o dinheiro caiu", async () => {
+    await em("2027-01-06", async (f) => {
+      await f.muda((d) => { d.esperando = { nome: "Salário", entrada: true, em: new Date().toISOString() } as never; }); await f.diz("nada ainda"); assert.equal((await f.foto()).porDia, 0);
+    });
+  });
+  it("se o João também deve a ela, pode ser disso", async () => {
+    await em("2027-01-06", async (f) => { await f.diz("emprestei 50 pro João"); await f.diz("o João ainda não me pagou"); assert.equal((await f.ler()).aindaDevo, undefined); }, comJoao);
+  });
+});
+
+describe("o dia novo encerra o \"não caiu\", e desfazer devolve", () => {
+  const marca = base({ tudo: true, semComissao: true }), naTela = (dia: string, mais: Record<string, string> = {}) => async (f: Pessoa) => {
+    const acoes = await import("../src/app/actions"), i = (await f.ler()).incomes.find((x) => x.month === "2027-01" && x.descricao === "Salário")!, c = new FormData();
+    for (const [k, v] of Object.entries({ id: String(i.id), month: i.month, descricao: i.descricao, tipo: i.tipo, ganhoManual: "3000", status: "Pendente", dia, ...mais })) c.set(k, v);
+    await acoes.saveIncomeAction(c);
+  };
+  it("dito ou mudado na tela: no dia 9, o de sempre; depois, quem nunca marca segue com ele, e quem marca, não", async () => {
+    for (const muda of [(f: Pessoa) => f.diz("o salário só cai dia 9"), naTela("9")]) for (const [ini, depois] of [[nunca(), [122.73, 225, 2700]], [marca, [0, 0, 0]]] as const) await em("2027-01-05", async (f) => {
+      await f.diz("o salário ainda não caiu"); assert.equal((await f.foto()).porDia, 0); await muda(f); assert.equal((await f.ler()).aindaDevo, undefined);
+      await f.dia("2027-01-09"); assert.equal((await f.foto()).porDia, 117.39); // 2.700 ÷ 23
+      for (const [n, dia] of ["10", "20", "31"].entries()) { await f.dia(`2027-01-${dia}`); assert.equal((await f.foto()).porDia, depois[n], `${dia}/1`); }
+    }, ini);
+  });
+  it("desfazer o dia novo, a marca ou a exclusão traz o \"não caiu\" de volta; mudar só o valor não encerra", async () => {
+    const { ops } = await import("../src/lib/repo");
+    const id = async (f: Pessoa) => (await f.ler()).incomes.find((x) => x.month === "2027-01" && x.descricao === "Salário")!.id;
+    for (const muda of [(f: Pessoa) => f.diz("o salário só cai dia 9"), naTela("9"), (f: Pessoa) => f.diz("recebi o salário"), naTela("5", { status: "Recebido" }), async (f: Pessoa) => { const k = await id(f); await f.muda((d) => { ops.log(d, "app", "Ganho excluído", ops.deleteIncome(d, k)); }); }, async (f: Pessoa) => { const k = await id(f); await f.muda((d) => { ops.log(d, "app", "Passado para fevereiro", ops.moverGanho(d, k, "2027-02")); }); }]) await em("2027-01-06", async (f) => {
+      await f.diz("o salário ainda não caiu"); const era = (await f.ler()).aindaDevo; assert.deepEqual(Object.keys(era!), [`inc:${await id(f)}`]);
+      await muda(f); assert.equal((await f.ler()).aindaDevo, undefined); await f.diz("desfazer"); assert.deepEqual((await f.ler()).aindaDevo, era); assert.equal((await f.foto()).porDia, 0);
+    });
+    await em("2027-01-06", async (f) => { await f.diz("o salário ainda não caiu"); await naTela("5", { ganhoManual: "3100" })(f); assert.ok((await f.ler()).aindaDevo); assert.equal((await f.foto()).porDia, 0); });
+  });
+});
+
+describe("desfazer devolve quando a conta foi marcada", () => {
+  // só a luz foi paga, e dentro de dezembro: é ela que diz que a pessoa marca o que paga
+  const soLuz = base({ semComissao: true });
+  it("a luz de dezembro, desmarcada por engano em 2/1", async () => {
+    await pessoa(soLuz, "2026-12-30", async (f) => {
+      await f.dia("2027-01-02"); const antes = (await f.foto()).porDia, paga = (await f.ler()).recurringPaid; assert.equal(antes, 33.33); // (200 na conta − 100 da internet de dezembro) ÷ 3 dias até o salário
+      await f.diz("não paguei a luz de dezembro"); assert.notEqual((await f.foto()).porDia, antes);
+      await f.diz("desfazer"); assert.equal((await f.foto()).porDia, antes); assert.deepEqual((await f.ler()).recurringPaid, paga);
+    });
+  });
+  it("a fatura, inteira ou em parte, e a conta fixa que ela encerrou", async () => {
+    const { ops } = await import("../src/lib/repo");
+    await pessoa(soLuz, "2026-12-30", async (f) => {
+      await f.muda((d) => { ops.setFaturaPaga(d, "2026-12", true); ops.setFaturaParcial(d, "2026-11", 50); }); await f.dia("2027-01-02");
+      for (const muda of [(d: Doc) => ops.setFaturaPaga(d, "2026-12", false), (d: Doc) => ops.setFaturaParcial(d, "2026-11", 0), (d: Doc) => ops.setFaturaPaga(d, "2026-10", true), (d: Doc) => ops.encerrarFixa(d, 11, "2027-01", "2026-11")]) {
+        const antes = await f.ler(); await f.muda((d) => { ops.log(d, "app", "teste", muda(d)); }); await f.muda((d) => { ops.undoLast(d); }); const agora = await f.ler();
+        for (const k of ["faturasPagas", "faturasParciais", "faturasDepois"] as const) assert.deepEqual(agora[k] ?? {}, antes[k] ?? {}, `${k}, ${muda}`);
+        const pagas = (d: Doc) => d.recurringPaid.map((p) => `${p.recurringId} ${p.month} ${p.pago} ${p.paidAt}`).sort(); assert.deepEqual(pagas(agora), pagas(antes), String(muda));
+      }
+    });
+  });
 });

@@ -69,6 +69,8 @@ Atualizado em: 30/12/2026
   - "paguei 500 da fatura dia 30/12", com o banco já sem os 500, desconta outra vez;
   - "adiantei 53,20 da fatura de janeiro", com só R$ 49,90 anotados nela: dá a fatura inteira como paga e some com a previsão (visto em 30/12; entra no passo de contas e gastos);
   - "recebi o salário e hoje paguei a luz", com o salário já no saldo dito: soma o salário de novo (sem o "hoje", acerta; visto em 30/12);
+  - sem o cérebro, "recebi a comissão e gastei 30 no mercado" anota R$ 30,00 da comissão e perde o gasto (já é assim no ar; visto em 30/12);
+  - nome pela metade com número ("comissão 302", "paguei a parcela 3" da "Parcela 3 do sofá") ainda lê o número como valor;
   - "posso comprar?" com o salário só no dia 20 e o banco com o valor exato da compra diz "Cabe" (visto em 30/12);
   - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).

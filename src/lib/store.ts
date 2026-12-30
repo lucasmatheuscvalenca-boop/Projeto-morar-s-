@@ -24,8 +24,10 @@ export type UndoOp =
   | { op: "deleteBill"; id: number }
   | { op: "restoreBill"; row: Bill }
   | { op: "deleteIncome"; id: number }
-  | { op: "restoreIncome"; row: Income }
-  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean }
+  /** `disse`: ela tinha dito que ele ainda não caiu (`aindaDevo`), e o que mudou encerrou isso */
+  | { op: "restoreIncome"; row: Income; disse?: string }
+  /** `em`: quando ela tinha marcado como paga (dentro do mês, ou só depois dele: `pagoDepois`) */
+  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean; em?: string | null }
   | { op: "setGuardado"; month: string; value: number | null }
   | { op: "setMetaAtual"; id: number; value: number }
   | { op: "deleteRecurring"; id: number }
@@ -36,8 +38,9 @@ export type UndoOp =
   | { op: "setEmprestimos"; value: Emprestimo[] }
   | { op: "setCompromissos"; value: Compromisso[] }
   | { op: "setAindaDevo"; value: Record<string, string> | undefined }
-  | { op: "setFaturaPaga"; chave: string; pago: boolean }
-  | { op: "setFaturaParcial"; chave: string; valor: number }
+  /** `depois`: ela estava em `faturasDepois` */
+  | { op: "setFaturaPaga"; chave: string; pago: boolean; depois?: boolean }
+  | { op: "setFaturaParcial"; chave: string; valor: number; depois?: boolean }
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
   /** "tira do saldo" (tiraDoSaldo.ts): só o `jaSem` destas contas volta a ser o que era naquele saldo; o resto dele fica como está */

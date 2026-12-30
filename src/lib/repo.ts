@@ -13,6 +13,7 @@ import { corrigirVr, temVrErrado } from "./vr";
 import { avisosDeFabrica } from "./meuJeito";
 import { contaDesmarcada, contaPaga } from "./parcelaPaga";
 import { fold } from "./text";
+import { refDoGanho } from "./ganhosDeAntes";
 
 export type { UndoOp } from "./store";
 export type { Backup } from "./backup";
@@ -303,7 +304,7 @@ export const ops = {
     const ate = ultimoMes ?? addMonths(ops.mesSemPagar(d, id, mesAtual), -1);
     const fim = (ultimoMes || pagos.length) && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
     const sai = d.recurringPaid.filter((p) => p.recurringId === id && (!fim || p.month > fim));
-    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true }))];
+    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true, em: p.paidAt }))];
     d.recurringPaid = d.recurringPaid.filter((p) => !sai.includes(p));
     if (fim) r.fim = fim;
     else d.recurring.splice(i, 1);
@@ -324,25 +325,30 @@ export const ops = {
     const novas = marcada && (ja ? era : jaAcabou(chave.slice(0, 7))) ? { ...outras, [chave]: true as const } : outras;
     if (Object.keys(novas).length) d.faturasDepois = novas; else delete d.faturasDepois;
   },
+  /** Desfazer: a fatura volta a ser a de antes, marcada dentro do mês ou só depois dele. */
+  voltaFaturaDepois(d: Doc, chave: string, depois: boolean): void {
+    const { [chave]: _agora, ...outras } = d.faturasDepois ?? {}, novas = depois ? { ...outras, [chave]: true as const } : outras;
+    if (Object.keys(novas).length) d.faturasDepois = novas; else delete d.faturasDepois;
+  },
   /** Fatura de um cartão paga (ou não) num mês: a chave é a de chaveFaturaPaga. */
   setFaturaPaga(d: Doc, chave: string, pago: boolean): UndoOp[] {
     d.faturasPagas ??= {};
-    const prev = d.faturasPagas[chave] ?? false;
+    const prev = d.faturasPagas[chave] ?? false, depois = Boolean(d.faturasDepois?.[chave]);
     if (pago) ops.mesDoPagamento(d, chave.slice(0, 7));
     if (pago) d.faturasPagas[chave] = true;
     else delete d.faturasPagas[chave];
     ops.faturaDepois(d, chave, prev || Boolean(d.faturasParciais?.[chave]));
-    return [{ op: "setFaturaPaga", chave, pago: prev }];
+    return [{ op: "setFaturaPaga", chave, pago: prev, depois }];
   },
   /** O quanto já foi pago de uma fatura que ainda não foi paga toda (0 apaga). */
   setFaturaParcial(d: Doc, chave: string, valor: number): UndoOp[] {
     d.faturasParciais ??= {};
-    const prev = d.faturasParciais[chave] ?? 0;
+    const prev = d.faturasParciais[chave] ?? 0, depois = Boolean(d.faturasDepois?.[chave]);
     if (valor > 0.004) ops.mesDoPagamento(d, chave.slice(0, 7));
     if (valor > 0.004) d.faturasParciais[chave] = Math.round(valor * 100) / 100;
     else delete d.faturasParciais[chave];
     ops.faturaDepois(d, chave, prev > 0 || Boolean(d.faturasPagas?.[chave]));
-    return [{ op: "setFaturaParcial", chave, valor: prev }];
+    return [{ op: "setFaturaParcial", chave, valor: prev, depois }];
   },
   /** O total que a pessoa informou de uma fatura (nulo apaga a marca). */
   setFaturaInformada(d: Doc, chave: string, valor: FaturaInformada | null): UndoOp[] {
@@ -365,14 +371,14 @@ export const ops = {
   setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean): UndoOp[] {
     if (pago) ops.mesDoPagamento(d, month);
     const i = d.recurringPaid.findIndex((p) => p.recurringId === recurringId && p.month === month);
-    const prev = i >= 0 ? d.recurringPaid[i].pago : false;
+    const prev = i >= 0 ? d.recurringPaid[i].pago : false, em = i >= 0 ? d.recurringPaid[i].paidAt : null;
     const row = { recurringId, month, pago, paidAt: pago ? new Date().toISOString() : null };
     if (i >= 0) d.recurringPaid[i] = row;
     else d.recurringPaid.push(row);
     // a parcela de uma dívida: pagar a conta é pagar a dívida, e desmarcar devolve
     if (pago && !prev) contaPaga(d, recurringId, month);
     else if (!pago && prev) contaDesmarcada(d, recurringId, month);
-    return [{ op: "setRecurringPaid", recurringId, month, pago: prev }];
+    return [{ op: "setRecurringPaid", recurringId, month, pago: prev, em }];
   },
 
   addIncome(d: Doc, i: Omit<Income, "id" | "ordem" | "auto"> & { auto?: boolean }): UndoOp[] {
@@ -502,13 +508,27 @@ export const ops = {
     return i ? ops.updateIncome(d, i.id, { status: "Recebido", valorRecebido: null }) : [];
   },
 
+  /** O desfazer de uma mudança neste ganho: ele como está agora, e se ela disse que ainda não caiu. */
+  voltaGanho(d: Doc, row: Income): Extract<UndoOp, { op: "restoreIncome" }> {
+    const disse = d.aindaDevo?.[refDoGanho(row.id)];
+    return { op: "restoreIncome", row, ...(disse == null ? {} : { disse }) };
+  },
+  /** O "ainda não caiu" dela acabou. */
+  esqueceQueNaoCaiu(d: Doc, id: number): void {
+    const { [refDoGanho(id)]: era, ...outros } = d.aindaDevo ?? {};
+    if (era == null) return;
+    if (Object.keys(outros).length) d.aindaDevo = outros; else delete d.aindaDevo;
+  },
   updateIncome(d: Doc, id: number, patch: Partial<Omit<Income, "id">>): UndoOp[] {
     const i = byId(d.incomes, id);
     if (i < 0) return [];
     const prev = { ...d.incomes[i] };
     const { marcou: _marcou, ...novo } = { ...prev, ...patch }, marcou = "marcou" in patch ? patch.marcou : prev.auto ? undefined : marcaDoGanho(prev, novo);
     d.incomes[i] = { ...novo, ...(marcou == null ? {} : { marcou }) };
-    return [{ op: "restoreIncome", row: prev }];
+    const volta = ops.voltaGanho(d, prev);
+    // "ainda não caiu" valia para o dia de antes: com o dia novo, o mês novo ou a marca de que caiu, vale a regra de sempre (projecao.ts)
+    if ((novo.dia ?? null) !== (prev.dia ?? null) || novo.month !== prev.month || (novo.status !== prev.status && novo.status !== "Pendente")) ops.esqueceQueNaoCaiu(d, id);
+    return [volta];
   },
 
   deleteIncome(d: Doc, id: number): UndoOp[] {
@@ -517,8 +537,9 @@ export const ops = {
     const { dono, id: _id } = d.incomes[i];
     // o que tinha ido deste ganho para uma meta sai dela (menos o que ela já gastou ou liberou)
     const daMeta = dono?.separa && dono.meta != null ? r2(Math.min((dono.guardado ?? 0) - somaDe(dono.liberou), restaNaMeta(d, dono.meta))) : 0;
-    const [prev] = d.incomes.splice(i, 1);
-    return [{ op: "restoreIncome", row: prev }, ...(daMeta > 0.004 ? ops.somarNaMeta(d, dono!.meta!, -daMeta) : [])];
+    const [prev] = d.incomes.splice(i, 1), volta = ops.voltaGanho(d, prev);
+    ops.esqueceQueNaoCaiu(d, id);
+    return [volta, ...(daMeta > 0.004 ? ops.somarNaMeta(d, dono!.meta!, -daMeta) : [])];
   },
 
   /** Põe (ou tira) dinheiro numa meta dela. */
@@ -622,10 +643,13 @@ export const ops = {
         const i = byId(d.incomes, op.row.id);
         if (i >= 0) d.incomes[i] = op.row;
         else d.incomes.push(op.row);
+        if (op.disse != null) d.aindaDevo = { ...d.aindaDevo, [refDoGanho(op.row.id)]: op.disse };
         return;
       }
       case "setRecurringPaid":
         ops.setRecurringPaid(d, op.recurringId, op.month, op.pago);
+        // paga em dezembro e desmarcada por engano em janeiro: volta com o dia em que ela marcou, e não com o de hoje
+        if (op.pago && op.em) d.recurringPaid = d.recurringPaid.map((p) => (p.recurringId === op.recurringId && p.month === op.month ? { ...p, paidAt: op.em! } : p));
         return;
       case "setGuardado": {
         const m = d.months.find((x) => x.key === op.month);
@@ -670,9 +694,11 @@ export const ops = {
       }
       case "setFaturaPaga":
         ops.setFaturaPaga(d, op.chave, op.pago);
+        if (op.depois != null) ops.voltaFaturaDepois(d, op.chave, op.depois);
         return;
       case "setFaturaParcial":
         ops.setFaturaParcial(d, op.chave, op.valor);
+        if (op.depois != null) ops.voltaFaturaDepois(d, op.chave, op.depois);
         return;
       case "setFaturaInformada":
         ops.setFaturaInformada(d, op.chave, op.valor);
