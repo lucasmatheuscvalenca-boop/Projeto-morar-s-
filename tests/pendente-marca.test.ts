@@ -125,3 +125,55 @@ describe("começou a marcar só em janeiro, sem saldo dito (contador, 30/12)", (
     await pessoa(nunca(), "2026-12-31", async (f) => { await f.dia("2027-01-06"); await f.diz("saldo 0"); await f.dia("2027-01-08"); assert.equal((await f.foto()).porDia, 0); });
   });
 });
+
+describe("sem saldo dito, o anotado só deixa de servir de partida depois de um mês passado sem nada marcado, e nunca dá mais do que dava (contador e revisor, 30/12)", () => {
+  // salário de 3.200 no dia 5, contas de 1.000. Outubro fecha em zero: tudo marcado e mercado de 2.200, ou o que `outubro` disser
+  type Mes = { marcou?: boolean; mercado?: number; pagou?: boolean };
+  const viveu = (x: { outubro?: Mes; novembro?: Mes; dezembro?: Mes }) => nunca((d) => {
+    const meses = Object.entries({ "2026-10": x.outubro, "2026-11": x.novembro, "2026-12": x.dezembro }).map(([k, v]) => [k, { marcou: true, mercado: k === "2026-12" ? 1940 : 2200, pagou: true, ...v }] as const);
+    for (const i of d.incomes) i.status = Object.fromEntries(meses)[i.month].marcou ? "Recebido" : "Pendente";
+    d.bills = meses.filter(([, v]) => v.mercado).map(([k, v], n) => gasto(40 + n, k, "Mercado", v.mercado, 10));
+    d.recurringPaid = meses.filter(([, v]) => v.pagou).flatMap(([month]) => [11, 12].map((recurringId) => ({ recurringId, month, pago: true, paidAt: `${month}-20T12:00:00Z` })));
+  });
+  const nosDias = async (f: Pessoa, dias: Record<string, number>, oQue = "") => { for (const [dia, porDia] of Object.entries(dias)) { await f.dia(dia); assert.equal((await f.foto()).porDia, porDia, `${dia} ${oQue}`); } };
+  const TENIS = "posso comprar um tênis de 300?";
+  // em 31/12, 100 na conta: novembro deixou 1.200, e dezembro gastou 1.100 sem o salário cair
+  const atrasouEmDezembro = viveu({ novembro: { mercado: 1000 }, dezembro: { marcou: false, mercado: 100 } });
+  it("o salário de dezembro não caiu, com 100 na conta: 25,00 em 1/1 e 33,33 em 2/1, dito em 28/12, dito em 2/1 ou calada", async () => {
+    await pessoa(atrasouEmDezembro, "2026-12-28", async (f) => {
+      await f.diz("o salário ainda não caiu"); await nosDias(f, { "2027-01-01": 25 }); assert.match(await f.diz(TENIS), /não na conta agora/); await nosDias(f, { "2027-01-02": 33.33 }); // 100 ÷ 4 e ÷ 3
+    });
+    for (const fala of [null, "o salário de dezembro ainda não caiu", "o salário do mês passado não caiu"]) await pessoa(atrasouEmDezembro, "2026-12-31", async (f) => {
+      await f.dia("2027-01-02"); if (fala) await f.diz(fala); await nosDias(f, { "2027-01-02": 33.33 }, fala ?? ""); assert.match(await f.diz(TENIS), /não na conta agora/);
+    });
+  });
+  it("e dito de dezembro em janeiro fica guardado, só dele: com o de janeiro também atrasado, segue o que está na conta", async () => {
+    for (const fala of ["o salário de dezembro ainda não caiu", "o salário do mês passado não caiu"]) for (const leu of [null, { resposta: "Poxa." }]) await pessoa(atrasouEmDezembro, "2026-12-31", async (f) => {
+      await f.dia("2027-01-02"); await f.diz(fala, leu); const de = (await f.ler()).incomes.find((i) => i.month === "2026-12" && !i.auto)!; assert.deepEqual((await f.ler()).aindaDevo, { [`inc:${de.id}`]: "" }, fala);
+      await f.diz("desfazer"); assert.equal((await f.ler()).aindaDevo, undefined, fala);
+    });
+    for (const fala of ["o salário de novembro ainda não caiu", "o salário de dezembro do meu marido não caiu", "o salário de dezembro já caiu?"]) await pessoa(atrasouEmDezembro, "2026-12-31", async (f) => { await f.dia("2027-01-02"); await f.diz(fala); assert.equal((await f.ler()).aindaDevo, undefined, fala); });
+  });
+  it("um mês antigo sem marcar e sem gasto não desliga a conta: 32,50, 52,00 e, depois do salário, 492,00", async () => {
+    for (const x of [{ outubro: { marcou: false, mercado: 0, pagou: false } }, { outubro: { marcou: false, mercado: 0, pagou: false }, novembro: { marcou: false, mercado: 0, pagou: false } }]) await pessoa(viveu(x), "2026-12-28", async (f) => {
+      await nosDias(f, { "2026-12-28": 32.5, "2026-12-31": 52, "2027-01-01": 65 }); // 260 ÷ 8, ÷ 5 e ÷ 4
+      await f.dia("2027-01-05"); await f.diz("recebi o salário"); await nosDias(f, { "2027-01-28": 307.5, "2027-01-31": 492 }); // 2.460 ÷ 8 e ÷ 5
+    });
+  });
+  it("começou em novembro, não marcou novembro e marcou o resto: continua o que o app já mostrava", async () => {
+    await pessoa(viveu({ outubro: { marcou: false, mercado: 0, pagou: false }, novembro: { marcou: false } }), "2026-12-28", async (f) => {
+      await nosDias(f, { "2026-12-28": 0, "2026-12-30": 0, "2026-12-31": 0, "2027-01-02": 0 }); await f.dia("2027-01-05"); await f.diz("recebi o salário"); await nosDias(f, { "2027-01-08": 0, "2027-01-31": 0 });
+    });
+  });
+  it("em nenhum jeito de marcar ele passa do livre repartido pelos dias, e só com o de agora atrasado ele deixa o anotado", async () => {
+    const { ops } = await import("../src/lib/repo");
+    for (const novembro of [true, false]) for (const dezembro of [true, false]) for (const janeiro of [true, false]) await pessoa(viveu({ novembro: { marcou: novembro }, dezembro: { marcou: dezembro } }), "2026-12-31", async (f) => {
+      for (const dia of ["2026-12-31", "2027-01-02", "2027-01-05", "2027-01-08", "2027-01-31"]) {
+        await f.dia(dia); if (janeiro && dia === "2027-01-05") await f.muda((d) => { ops.updateIncome(d, d.incomes.find((i) => i.month === "2027-01" && !i.auto)!.id, { status: "Recebido" }); });
+        const { porDia, livre, dias, saldo } = await f.foto(), quem = `${dia}, ${[novembro, dezembro, janeiro]}`; assert.ok(porDia <= Math.max(0, livre) / dias + 0.005, quem);
+        // com tudo o que já era para cair marcado ou ainda por vir, vale o que está na conta: no negativo, zero
+        if (saldo < 0 && (dia < "2027-01-05" ? dezembro : janeiro)) assert.equal(porDia, 0, quem);
+      }
+    });
+  });
+});

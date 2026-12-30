@@ -79,6 +79,12 @@ describe("a frase diz UM ganho pelo nome, e nega que ele caiu", () => {
       const antes = (await f.foto()).porDia; await f.diz(fala, leu); assert.equal((await f.ler()).aindaDevo, undefined, fala); assert.equal((await f.foto()).porDia, antes, fala);
     }, TRES);
   });
+  it("\"veio\", \"chegou\" e \"atrasou\" também são de gente e de coisa: com um nome assim, só \"não caiu\", \"não pagou\" e \"não depositou\"", async () => {
+    const NOMES = ["João", "Uber", "Bolsa", "Presente"], ini = nunca((d) => { d.incomes.push(...["Pensão da Bia", ...NOMES].map((n, k) => ganho(20 + k, "2027-01", n, 300, 4, "Pendente"))); });
+    const guarda = (fala: string, de: string[]) => em("2027-01-06", async (f) => { await f.diz(fala); const d = await f.ler(); assert.deepEqual(d.incomes.filter((i) => `inc:${i.id}` in (d.aindaDevo ?? {})).map((i) => i.descricao), de, fala); }, ini);
+    for (const n of NOMES) { for (const x of ["não veio hoje", "atrasou", "não chegou", "ainda não chegou"]) await guarda(`o ${n} ${x}`, []); for (const x of ["não caiu", "não pagou", "ainda não depositou"]) await guarda(`o ${n} ${x}`, [n]); }
+    for (const x of ["não veio", "atrasou", "não chegou"]) { await guarda(`a pensão ${x}`, ["Pensão da Bia"]); await guarda(`o salário ${x}`, ["Salário"]); }
+  });
   it("\"nada ainda\" segue valendo como resposta, quando a pergunta era se o dinheiro caiu", async () => {
     await em("2027-01-06", async (f) => {
       await f.muda((d) => { d.esperando = { nome: "Salário", entrada: true, em: new Date().toISOString() } as never; }); await f.diz("nada ainda"); assert.equal((await f.foto()).porDia, 0);
@@ -101,6 +107,20 @@ describe("o dia novo encerra o \"não caiu\", e desfazer devolve", () => {
       await f.dia("2027-01-09"); assert.equal((await f.foto()).porDia, 117.39); // 2.700 ÷ 23
       for (const [n, dia] of ["10", "20", "31"].entries()) { await f.dia(`2027-01-${dia}`); assert.equal((await f.foto()).porDia, depois[n], `${dia}/1`); }
     }, ini);
+  });
+  it("dito de qualquer jeito, com e sem quem lê: \"vou receber\", \"recebo\", \"cai\", \"entra\", \"me pagam\", \"vão me pagar\" (contador, 30/12)", async () => {
+    const JEITOS = ["NOME só cai dia 9", "vou receber NOME dia 9", "recebo NOME dia 9", "NOME cai dia 9", "NOME vai cair dia 9", "NOME entra dia 9", "NOME vai entrar dia 9", "me pagam NOME dia 9", "vão me pagar NOME dia 9", "dia 9 eu vou receber NOME", "vai cair dia 9, NOME", "vou receber NOME no dia 9 de janeiro"];
+    for (const [nome, i] of [["o salário", "Salário"], ["o meu salário", "Salário"], ["a comissão", "Comissão"], ["o aluguel do João", "Aluguel do João"]] as const) for (const jeito of [...JEITOS, ...(i === "Salário" ? ["a empresa vai pagar NOME dia 9", "NOME vai ser dia 9", "não caiu ainda, vou receber NOME dia 9"] : [])]) for (const leu of [null, { resposta: "Combinado!" }]) await em("2027-01-05", async (f) => {
+      const fala = jeito.replace("NOME", nome), ver = async () => { const d = await f.ler(), x = d.incomes.find((y) => y.month === "2027-01" && y.descricao === i)!; return [x.dia, x.status, `inc:${x.id}` in (d.aindaDevo ?? {})]; };
+      await f.diz(`${nome} ainda não caiu`); const era = await ver(); assert.equal(era[2], true, fala); await f.diz(fala, leu); assert.deepEqual(await ver(), [9, "Pendente", false], `${fala} ${leu ? "(conversou)" : ""}`);
+      await f.diz("desfazer"); assert.deepEqual(await ver(), era, fala);
+    }, TRES);
+    await em("2027-01-05", async (f) => { await f.diz("o salário ainda não caiu"); assert.equal((await f.foto()).porDia, 0); await f.diz("vou receber o salário dia 9"); await f.dia("2027-01-09"); assert.equal((await f.foto()).porDia, 117.39); }); // 2.700 ÷ 23
+  });
+  it("e só quando diz o dia de um deles: pergunta, dois juntos, de outra pessoa, de outra coisa, dia que passou, não mudam nada", async () => {
+    for (const fala of ["vou receber o salário dia 9?", "quando vou receber o salário?", "vou receber o salário do meu marido dia 9", "quando eu receber o salário dia 9 pago a luz", "vou receber o salário e a comissão dia 9", "vou receber dia 9", "recebo dia 9", "quero receber o salário dia 9", "vou receber o salário dia 3", "vou receber o salário todo dia 9", "se eu receber o salário dia 9 dá?", "o aluguel vai sair dia 9", "o João vem dia 9", "vou receber o João dia 9"]) for (const leu of [null, { resposta: "Certo!" }]) await em("2027-01-05", async (f) => {
+      const ver = async () => (await f.ler()).incomes.filter((i) => i.month >= "2027-01" && !i.auto).map((i) => [i.descricao, i.month, i.dia]); const era = await ver(); await f.diz("o salário ainda não caiu"); await f.diz(fala, leu); assert.deepEqual(await ver(), era, fala); assert.ok((await f.ler()).aindaDevo, fala);
+    }, TRES);
   });
   it("desfazer o dia novo, a marca ou a exclusão traz o \"não caiu\" de volta; mudar só o valor não encerra", async () => {
     const { ops } = await import("../src/lib/repo");

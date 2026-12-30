@@ -67,7 +67,7 @@ import { lerComCerteza, nomeEstranho, podeNaoSerDinheiro, valoresDaFrase } from 
 import { fraseInteira, perguntaDaMudanca } from "./continuacao";
 import { cobrancaAParte, contaDita, eOutraConta, nomeDito, perguntaQualConta, semOQueVemJunto } from "./mesmaConta";
 import { contaContada, respostaDaContaDita } from "./contaContada";
-import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, NAO_CAIU_AINDA, quaisNaoCairam, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
+import { compraSemPreco, contaDeDividir, contaUmaSituacao, conversaCurta, ehPergunta, numeroQueNaoEDinheiro, perguntaDeOutraPessoa, NAO_CAIU_AINDA, quaisNaoCairam, diaDoEsperado, respostaLivre, soCumprimento, type OQueSei, emReais } from "./conversaLivre";
 import { citados, deixaUmDeFora, fraseDeAdiar, lerAdiamento, quaisSao, qualDasDuas, semOMes, type Adiamento } from "./adiado";
 import { adiantado, alvo as alvoDe, aMelhor, caiuAntes, caiuNoExtrato, comODestino, chegouMais, daVirada, deQualMes, DO_TRABALHO, donosDasEntradas, entradaAParte, falaDeMes, oQueCaiu, parteDoValor, pedidoDaResposta, respostaDoQueCaiu, semODia, semOsGanhosDela, soUmMes, temONome, type Caindo, type Caiu, type PerguntaDoQueCaiu } from "./caiuQual";
 import { lerComONome, semValorDoNome } from "./nomeComNumero";
@@ -103,7 +103,7 @@ import { PERGUNTAS_POR_MES, responderPergunta } from "./perguntaLivre";
 import { explicar } from "./ajuda";
 import { abertos, acharEmprestimo, devolver, emAberto, emprestar, quemMeDeveTexto } from "./emprestimos";
 import { mesesQueContam, nomeComMes, vencidasDeAntes, vencidasParaAvisar, type ContaAberta } from "./contasAbertas";
-import { entraAgora, ganhosDeAntes, marcaGanho } from "./ganhosDeAntes";
+import { refDoGanho, entraAgora, ganhosDeAntes, marcaGanho } from "./ganhosDeAntes";
 import { aindaNaoCaiu, diaDoGanho, receberAgora } from "./receberDeAntes";
 import { apertoDeHoje, apertoDoMes, diaDeCair, oQuePassouDoDia, paraAFrase, projecaoSaldo, textoProjecao, type Aperto } from "./projecao";
 import { acharCompromisso, adicionarCompromisso, agendaTexto, avisoDoLembrete, horaBonita, minutoDoDia, proximosCompromissos, quandoOuRepete, quandoTexto } from "./compromissos";
@@ -1480,6 +1480,20 @@ function comoFicaOMes(m: MonthView): string {
   return `As contas continuam cabendo: pagando tudo, sobram ${money(sobra)}. Só faltam ${money(-livre)} para guardar os ${money(separado)} que estão separados.`;
 }
 
+/** O que mais ela tem com nome, para "o João não pagou" e "o aluguel cai dia 9" não serem lidos do ganho errado (conversaLivre.ts). */
+const outrosNomes = (d: Doc, cur: MonthView) => ({ ganhos: cur.incomes.filter((i) => !i.auto && i.falta <= 0.004).map((i) => i.descricao), contas: [...d.recurring.map((r) => r.conta), ...cur.avulsas.map((b) => b.conta)], devem: abertos(d).map((e) => e.pessoa) });
+/**
+ * "Vou receber o salário dia 9": o mesmo que "só cai dia 9", neste mês (conversaLivre.ts). Null: a frase é outra coisa. Sem quem leia (`sozinho`),
+ * "recebo o salário dia 9" segue sendo o dia de todo mês, que já tem leitura própria.
+ */
+function diaNovoDito(text: string, d: Doc, c: Computed, cur: MonthView, today: string, sozinho = false): Intent | null {
+  const atrasou = (i: IncomeView) => (i.dia ?? 99) <= parseISO(today).d || refDoGanho(i.id) in (d.aindaDevo ?? {});
+  const x = diaDoEsperado(text, cur.incomes.filter((i) => !i.auto && i.falta > 0.004), today, (i) => atrasou(i) && !(sozinho && i.tipo === "Fixo"), outrosNomes(d, cur));
+  if (!x) return null;
+  if (x.i.tipo === "Fixo") return comDiaNovo(x.i.descricao, x.dia, d.incomes, today);
+  const q = quemAdia({ quem: fold(x.i.descricao), mes: cur.key, dia: x.dia, oQue: false, dinheiro: true, varios: false }, d, c, cur, today);
+  return q && !("texto" in q) ? q : null;
+}
 /**
  * De quais ganhos a frase fala: os que faltam receber neste mês (com os dos meses de antes que estão no "Saldo do mês anterior"), a
  * comissão que varia e ainda não veio, ou, sem nenhum deles, os que ela já tinha passado para a frente. `comando`: quem escolheu a frase foi
@@ -3773,6 +3787,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
       const { c } = await getComputed(today), q = quemAdia(adia, antes, c, c.overview.atual ?? c.months[c.months.length - 1], today, opts.semCerebro === "comando" ? opts.rotulo ?? text : undefined);
       if (q) return "texto" in q ? direto(q.texto, undefined, q.botoes ? { botoes: q.botoes } : undefined) : runTextJunto(text, { ...opts, intents: [q], rotulo: opts.rotulo ?? text });
     }
+    // "vou receber o salário dia 9", sem o "só"
+    const { c: cDela } = await getComputed(today), curDela = cDela.overview.atual, diaDito = curDela ? diaNovoDito(text, antes, cDela, curDela, today, true) : null;
+    if (diaDito) return runTextJunto(text, { ...opts, intents: [diaDito], rotulo: opts.rotulo ?? text });
     // "vou pagar a internet só dia 10": o dia da conta muda, só neste mês (antes virava o lembrete "Pagar a internet só")
     const outroDia = opts.semCerebro === "comando" ? null : lerAdiarConta(text, (await getComputed(today)).c, today);
     if (outroDia) return runTextJunto(text, { ...opts, intents: [outroDia], rotulo: opts.rotulo ?? text });
@@ -5512,7 +5529,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // "na verdade 2.600", "vem 2.600", lido como um ganho de uma vez só com o nome do salário que ainda não caiu: é ele, e não outro
   if (!opts.intents && !opts.anexo && !gruposExtrato && !esperado) intents = comOMesDito(oMesmoGanho(semValorDoNome(intents, text, doc, today), text, doc, today, opts.agora), text, today);
   // "o salário só vai cair dia 8": o dia vale mesmo que ninguém tenha guardado (saía só uma frase, e o dia sumia)
-  const diaDito = opts.intents || opts.anexo || gruposExtrato || esperado || intents.some((i) => i.kind !== "desconhecido" && i.kind !== "conversa" && !(i.kind === "ganhoFixo" && !i.vem)) ? null : diaNovoDoGanho(text, doc.incomes, today);
+  const diaDito = opts.intents || opts.anexo || gruposExtrato || esperado ? null : (intents.some((i) => i.kind !== "desconhecido" && i.kind !== "conversa" && !(i.kind === "ganhoFixo" && !i.vem)) ? null : diaNovoDoGanho(text, doc.incomes, today))
+    // ("vou receber o salário dia 9", e quem leu só conversou, ou foi mostrar o que falta receber)
+    ?? (intents.every((i) => i.kind === "desconhecido" || i.kind === "conversa" || (i.kind === "consulta" && i.tipo === "receber")) ? diaNovoDito(text, doc, c0, cur0, today) : null);
   if (diaDito) {
     intents = [diaDito];
     if (opts.veio) opts.veio.fala = undefined;
@@ -5531,7 +5550,10 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   // "o salário ainda não caiu", "caiu nada", sem o app ter perguntado: guarda na hora, como a resposta à pergunta, e o dinheiro sai do que
   // dá por dia (projecao.ts). Quem leu já respondeu? A resposta é a dela; senão, a do app
   const lidos: Intent[] = intents, doDinheiro = ["consulta", "possoGastar", "pergunta", "gasto", "pagar", "contaStatus", "guardar", "recebimento"];
-  const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : quaisNaoCairam(text, cur0.incomes.filter((i) => !i.auto && i.falta > 0.004), today, { ganhos: cur0.incomes.filter((i) => !i.auto && i.falta <= 0.004).map((i) => i.descricao), contas: [...doc.recurring.map((r) => r.conta), ...cur0.avulsas.map((b) => b.conta)], devem: abertos(doc).map((e) => e.pessoa) });
+  const quais = (v: MonthView | undefined, t: string, dia: string) => quaisNaoCairam(t, v?.incomes.filter((i) => !i.auto && i.falta > 0.004) ?? [], dia, outrosNomes(doc, cur0));
+  // ("o salário de dezembro não caiu", dito em janeiro: é o do mês que acabou, lido como no último dia dele)
+  const passado = c0.months.find((v) => v.key === addMonths(cur0.key, -1)), doPassado = passado && new RegExp(String.raw`\bd[eo] (?:${fold(monthName(passado.key)).split(" ")[0]}|m[eê]s passado)\b`, "i");
+  const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : passado && doPassado?.test(text) ? quais(passado, text.replace(doPassado, `de ${monthName(passado.key).split(" ")[0].toLowerCase()}`), passado.last) : quais(cur0, text, today);
   const deNada = (i: Intent) => i.kind === "recebimento" && i.valor == null && /^nada\b/.test(fold(i.de ?? ""));
   // ("meu salário n caiu", e quem leu achou que caiu: a frase nega, e ele não entra)
   const eDele = (x: string, i: { descricao: string }) => Boolean(bestMatch(x, [i], (y) => y.descricao)), naoCairam = dela.filter((i) => !opts.veio?.comando || !eDele(opts.veio.comando, i));

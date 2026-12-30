@@ -175,7 +175,7 @@ export const ops = {
         // só o que se repete: o ganho que veio de outro mês ("Cai em janeiro") não se copia
         for (const i of d.incomes.filter((x) => x.month === modelo && fixoDeTodoMes(x))) {
           // o que ficou separado foi o daquele mês; o deste nasce com o mesmo dono, se ela ainda diz que é para lá
-          const { dono, marcou: _marcou, ...resto } = i, segue = dono && donoDeTodoMes(d.separa, i);
+          const { dono, marcou: _marcou, adiou: _adiou, ...resto } = i, segue = dono && donoDeTodoMes(d.separa, i);
           d.incomes.push({ ...resto, id: nextId(d, "income"), month: k, status: "Pendente", valorRecebido: null, obs: null, ...(segue ? { dono: { para: dono.para, separa: true as const, ...(dono.guardado != null ? { guardado: 0 } : {}), ...(dono.meta != null ? { meta: dono.meta } : {}) } } : {}) });
         }
       }
@@ -524,7 +524,8 @@ export const ops = {
     if (i < 0) return [];
     const prev = { ...d.incomes[i] };
     const { marcou: _marcou, ...novo } = { ...prev, ...patch }, marcou = "marcou" in patch ? patch.marcou : prev.auto ? undefined : marcaDoGanho(prev, novo);
-    d.incomes[i] = { ...novo, ...(marcou == null ? {} : { marcou }) };
+    const adiou = !prev.auto && prev.status === "Pendente" && novo.status === "Pendente" && novo.month === prev.month && prev.dia != null && (novo.dia ?? 0) > prev.dia;
+    d.incomes[i] = { ...novo, ...(marcou == null ? {} : { marcou }), ...(adiou ? { adiou } : {}) };
     const volta = ops.voltaGanho(d, prev);
     // "ainda não caiu" valia para o dia de antes: com o dia novo, o mês novo ou a marca de que caiu, vale a regra de sempre (projecao.ts)
     if ((novo.dia ?? null) !== (prev.dia ?? null) || novo.month !== prev.month || (novo.status !== prev.status && novo.status !== "Pendente")) ops.esqueceQueNaoCaiu(d, id);

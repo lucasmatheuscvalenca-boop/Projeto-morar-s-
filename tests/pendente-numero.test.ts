@@ -49,6 +49,40 @@ describe("a frase com o nome faz o mesmo que com um nome sem número", () => {
   });
 });
 
+describe("o número do fim do nome não come o valor (revisor, 30/12)", () => {
+  // cada jeito de escrever um valor que começa pelo número do nome, e o que ele vale. Null: não disse valor, e é o esperado inteiro (350)
+  const JEITOS: [jeito: string, vale: (n: number) => number | null][] = [
+    ["N.500", (n) => n * 1000 + 500], ["N500", (n) => n * 1000 + 500], ["N.500,00", (n) => n * 1000 + 500], ["N.500,75", (n) => n * 1000 + 500.75], ["N.500 reais", (n) => n * 1000 + 500], ["R$ N.500", (n) => n * 1000 + 500], ["R$N.500", (n) => n * 1000 + 500], ["de N.500", (n) => n * 1000 + 500],
+    ["N mil", (n) => n * 1000], ["Nmil", (n) => n * 1000], ["N mil reais", (n) => n * 1000], ["Nk", (n) => n * 1000], ["N,5 mil", (n) => n * 1000 + 500], ["N,5k", (n) => n * 1000 + 500], ["N5", (n) => n * 10 + 5], ["N50", (n) => n * 100 + 50],
+    ["N,50", (n) => n + 0.5], ["R$ N", (n) => n], ["R$ N,00", (n) => n], ["N reais", (n) => n], ["N conto", (n) => n],
+    // aqui o número é do nome, e o valor vem depois
+    ["N de 500", () => 500], ["N 500", () => 500], ["N, 500", () => 500], ["N 2.500", () => 2500], ["N 500 reais", () => 500], ["N de 1,5 mil", () => 1500],
+    ["N", () => null], ["N!", () => null], ["N de dezembro", () => null],
+  ];
+  const eles = (nome: string) => { const n = Number(nome.match(/\d+$/)![0]), base = nome.replace(/\d+$/, "").toLowerCase(); return JEITOS.map(([j, vale]) => ({ dito: base + j.replace("N", String(n)), vale: vale(n) })); };
+  for (const nome of ["Comissão 2", "Semana 1", "Venda 3", "Freela do site 4"]) it(`recebi: ${nome}`, async () => {
+    for (const { dito, vale } of eles(nome)) for (const [comeco, fim] of [["recebi ", ""], ["recebi a ", " hoje"], ["caiu a ", ""]] as const) await pessoa(doc(nome, false), "2026-12-28", async (f) => {
+      const fala = comeco + dito + fim; await f.dia("2026-12-31"); const { saldo } = await f.foto(), r = await f.diz(fala); assert.equal((await f.foto()).saldo, Math.round((saldo + (vale ?? 350)) * 100) / 100, `${fala}: ${r}`);
+      assert.notEqual((await f.ler()).incomes.find((i) => i.id === 9)!.status, "Pendente", fala); await f.diz("desfazer"); assert.equal((await f.foto()).saldo, saldo, fala);
+    });
+  });
+  it("\"4x\" não é valor: entra o esperado inteiro, ou nada", async () => {
+    for (const nome of ["Comissão 2", "Freela do site 4"]) await pessoa(doc(nome, false), "2026-12-31", async (f) => { const { saldo } = await f.foto(); await f.diz(`recebi ${nome.toLowerCase()}x`); assert.ok([saldo, saldo + 350].includes((await f.foto()).saldo), nome); });
+  });
+  it("com quem lê: o valor que ele entendeu fica", async () => {
+    const acao = (valor: number) => ({ tipo: "recebimento", valor, descricao: "Comissão", categoria: "", data: "", parcelas: 0, noCartao: false, banco: "", dia: 0, ate: "", desde: "" });
+    for (const [fala, valor] of [["recebi comissão 2.500", 2500], ["recebi a comissão 2 mil hoje, até que enfim", 2000], ["recebi comissão 2,5 mil", 2500]] as const) await pessoa(doc("Comissão 2", false), "2026-12-31", async (f) => {
+      const { saldo } = await f.foto(); await f.diz(fala, { acoes: [acao(valor)], resposta: "Boa!" }); assert.equal((await f.foto()).saldo, saldo + valor, fala);
+    });
+  });
+  for (const [nome, liso] of [["Escola 1", "Escola nova"], ["Cartão 2", "Cartão extra"]] as const) it(`paguei: ${nome}, igual a ${liso}`, async () => {
+    for (const { dito, vale } of eles(nome)) {
+      const faz = async (n: string, t: string) => { let r = "", x = ""; await pessoa(doc(n, true), "2026-12-28", async (f) => { await f.dia("2026-12-31"); r = await f.diz(t); x = await anotado(f, n); }); return { r, x }; };
+      const deles = `paguei ${liso.toLowerCase()}${vale == null ? "" : ` ${String(vale).replace(".", ",")}`}`, a = await faz(nome, `paguei ${dito}`), b = await faz(liso, deles); assert.equal(a.x, b.x, `"paguei ${dito}": ${a.r}\n"${deles}": ${b.r}`);
+    }
+  });
+});
+
 describe("os números do contador: 31/12, 200 na conta e a Semana 5 de 350", () => {
   const em = (dia: string, fn: (f: Pessoa) => Promise<void>) => pessoa(doc("Semana 5", false), "2026-12-28", async (f) => { await f.dia(dia); await fn(f); });
   it("\"recebi a semana 5\": os 350, e desfazer volta", async () => {

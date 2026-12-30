@@ -95,8 +95,15 @@ export function oQuePassouDoDia(c: Computed, m: MonthView, doc: Pick<Doc, "saldo
 /** Para a frase: o nome, quanto falta (sem o que já tem dono) e o dia. */
 export const paraAFrase = (ganhos: IncomeView[]): NonNullable<Aperto["naoCaiu"]> => ganhos.map((i) => ({ nome: i.descricao, valor: r2(i.falta - faltaComDono(i)), dia: i.dia! })).filter((x) => x.valor > 0.004);
 
-/** Acabou com dinheiro esperado e nada marcado como recebido? O anotado dele tem os gastos sem o que os pagou: não diz o que há na conta. */
-const semNadaMarcado = (v: MonthView): boolean => { const dela = v.incomes.filter((i) => !i.auto && i.ganho > 0.004); return dela.length > 0 && dela.every((i) => i.recebido < 0.005); };
+/**
+ * O mês passado acabou com dinheiro esperado, nada marcado como recebido, e com o que saiu anotado: o anotado fica negativo sem motivo, e não
+ * diz o que há na conta. Se ela disse que não caiu (ou deu outro dia, ou outro mês), o negativo é de verdade, e ele serve.
+ */
+function semPartida(c: Computed, m: MonthView, comeco: string | null): boolean {
+  const key = addMonths(m.key, -1), v = c.months.find((x) => x.key === key), dela = v?.incomes.filter((i) => !i.auto && i.falta > 0.004) ?? [];
+  const disse = (i: IncomeView) => refDoGanho(i.id) in (c.ds?.aindaDevo ?? {}) || Boolean(i.adiou);
+  return Boolean(v && (!comeco || key >= comeco) && v.pago > 0.004 && v.recebido < 0.005) && dela.some((i) => i.dia != null) && !dela.some(disse) && !c.months.some((x) => x.incomes.some((i) => i.movidoDe === key));
+}
 
 /** O saldo de hoje e o que entra e sai em cada dia que falta (null sem conferência com o banco). */
 function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar = false) {
@@ -155,8 +162,9 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   // (quem nunca disse o saldo: o que existe é só pelo anotado, e o que não caiu sai também do livre, com a parte dele que iria para guardar)
   const ja = m.guardado ?? 0, tira = doc.saldos.length ? 0 : naoCaiu.reduce((a, x) => a + x.valor, 0);
   const livre = r2(livreDoMes(m).livre - tira + Math.max(ja, m.guardadoPrevisto) - Math.max(ja, m.guardadoPrevisto - tira * m.metaGuardar));
-  // (nem o anotado serve, com o app contando com um ganho que ela não marca, ou depois de um mês em que ela não marcou nenhum)
-  const semBase = !doc.saldos.length && (contei.length > 0 || c.months.some((v) => v.key < m.key && (!comeco || v.key >= comeco) && semNadaMarcado(v)));
+  // (nem o anotado serve, com o app contando com um ganho que ela não marca, ou depois de um mês em que ela não marcou nenhum. Este só com um
+  // ganho deste mês que passou do dia: fora dele o número subia, e na dúvida vale o menor)
+  const semBase = !doc.saldos.length && (contei.length > 0 || (naoCaiu.length > 0 && semPartida(c, m, comeco)));
   const separado = separadoNaConta(c, m), existe = semBase ? livre : [...eventos.values()].flat().reduce((a, e) => a + (e.comDono ? 0 : e.valor + (e.doSeparado ?? 0)), base - separado);
   return { base, semBase, eventos, hojeDia, ultimo, y, mo, semData: semData.has(ultimo) && !comData.has(ultimo), separado, ...(tiradas ? { tiradas } : {}), ...(antigas.length ? { antigas: juntasPorMes(antigas) } : {}), ...(naoCaiu.length ? { naoCaiu } : {}), livre: naoCaiu.length ? r2(Math.min(livre, existe)) : livre, /** o `livre` daqui é o que existe na conta, e não o do mês */ doQueExiste: existe < livre - 0.004, proximo: () => proximoDinheiro(c, m, doc.settings) };
 }

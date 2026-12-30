@@ -58,6 +58,8 @@ export interface Income {
   /** Já estava esperado, e ela marcou que caiu: dentro do mês dele (true) ou depois que ele acabou (false). Sem isto, foi anotado
    *  já recebido ("recebi 100 de freela"), ou é de antes de 30/12/2026. Diz se ela costuma marcar o que recebe (ganhosDeAntes.ts). */
   marcou?: boolean;
+  /** Ainda sem cair, ela passou ele para um dia mais tarde, no mesmo mês: é dizer que no dia de antes ele não caiu (projecao.ts). */
+  adiou?: true;
 }
 
 /** Ganho fixo que se repete todo mês (o que os meses novos copiam). */

@@ -1,6 +1,6 @@
 // Dizer que caiu o recebimento de um mês que passou (ganhosDeAntes.ts): grava onde ele entra, e o que o saldo já tinha dele.
 import { dataNoMes } from "./agendaDoMes";
-import { monthKeyOf, parseISO } from "./dates";
+import { addMonths, monthKeyOf, parseISO } from "./dates";
 import { aindaDeve, mesDito } from "./contasConversa";
 import { computeAll, type Computed, type IncomeView } from "./finance";
 import { entraAgora, ganhosDeAntes, refDoGanho } from "./ganhosDeAntes";
@@ -45,9 +45,12 @@ export function jaNoSaldoDela(d: Doc, id: number, jaTinha: number, hoje: string)
   if (i) receberComOSaldo(d, hoje, id, r2(i.recebido - jaTinha), diaDoGanho(d, i));
 }
 
-/** "Ainda não", na pergunta se já caiu, ou "o salário ainda não caiu", dito por ela (`ids`): os deste mês deixam de contar até caírem (projecao.ts). O de um mês que passou já não contava. */
+/**
+ * "Ainda não", na pergunta se já caiu, ou "o salário ainda não caiu", dito por ela (`ids`): os deste mês deixam de contar até caírem
+ * (projecao.ts). O de um mês que passou já não contava, e fica guardado que ele não caiu mesmo.
+ */
 export function aindaNaoCaiu(d: Doc, c: Computed, nomes: string[], hoje: string, ids?: number[]): UndoOp[] {
-  const mes = monthKeyOf(hoje), abertos = c.months.find((v) => v.key === mes)?.incomes.filter((i) => !i.auto && i.falta > 0.004) ?? [];
-  const refs = ids ? abertos.filter((i) => ids.includes(i.id) && !(refDoGanho(i.id) in (d.aindaDevo ?? {}))).map((i) => refDoGanho(i.id)) : nomes.flatMap((n) => { const dito = mesDito(n, hoje), i = dito && dito.key !== mes ? null : bestMatch(dito?.nome ?? n, abertos, (x) => x.descricao); return i && !(refDoGanho(i.id) in (d.aindaDevo ?? {})) ? [refDoGanho(i.id)] : []; });
-  return refs.map((ref) => aindaDeve(d, ref, "")).slice(0, 1);
+  const mes = monthKeyOf(hoje), doMes = (k: string) => c.months.find((v) => v.key === k)?.incomes.filter((i) => !i.auto && i.falta > 0.004) ?? [];
+  const caem = ids ? [...doMes(addMonths(mes, -1)), ...doMes(mes)].filter((i) => ids.includes(i.id)) : nomes.flatMap((n) => { const dito = mesDito(n, hoje), i = bestMatch(dito?.nome ?? n, doMes(dito?.key ?? mes), (x) => x.descricao); return i ? [i] : []; });
+  return caem.map((i) => refDoGanho(i.id)).filter((ref) => !(ref in (d.aindaDevo ?? {}))).map((ref) => aindaDeve(d, ref, "")).slice(0, 1);
 }

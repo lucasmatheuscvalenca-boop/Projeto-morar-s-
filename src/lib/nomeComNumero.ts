@@ -30,8 +30,13 @@ function nomesDela(d: Nomes, hoje: string): string[] {
   const todos = [...d.incomes.filter((i) => !i.auto && conta(i.month)).map((i) => i.descricao), ...d.recurring.map((r) => r.conta), ...d.bills.filter((b) => conta(b.month) && (!b.pago || b.tipo === "Fixa")).map((b) => b.conta)];
   return [...new Set(todos)].filter(temNumero).sort((a, b) => b.length - a.length);
 }
+/**
+ * O número do fim do nome é o começo de um valor? "Comissão 2.500", "2,50", "2 mil", "2 reais", "2 e 500", "2x", "2%", "2 dias": aí ele não é do
+ * nome, e quem lê é a leitura de sempre (com a "Comissão 2", "recebi comissão 2.500" anotava R$ 500,00: revisor, 30/12).
+ */
+const SEGUE = String.raw`(?![.,/:]\d| ?(?:mil|k|r\$|reais|real|centavos?|contos?|pilas?|paus?|mangos?|x|vezes|parcelas|%|por cento|milh(?:ao|oes)|horas|dias|semanas|meses)(?![a-z])| e (?:mei[oa]|\d{2,3})(?![\d.,]*\d)(?! d[aeo]s? [a-z]))`;
 /** O nome na frase, inteiro (ou cortado como o app escreve nos botões), do jeito que ela digitar o "º". */
-const naFrase = (nome: string) => new RegExp(`(?<![a-z0-9])(?:${[...new Set([nome, nomeCurto(nome)])].filter(temNumero).map((n) => fold(n).trim().replace(/[^a-z0-9ºª° ]/g, ".").replace(/[ºª°]/g, "[ºª°oa]")).join("|")})(?![a-z0-9])`, "g");
+const naFrase = (nome: string) => new RegExp(`(?<![a-z0-9]|\\d[.,]|r\\$ ?)(?:${[...new Set([nome, nomeCurto(nome)])].filter(temNumero).map((n) => fold(n).trim().replace(/[^a-z0-9ºª° ]/g, ".").replace(/[ºª°]/g, "[ºª°oa]") + (/\d$/.test(n.trim()) ? SEGUE : "")).join("|")})(?![a-z0-9])`, "g");
 
 /** A frase sem os números dos nomes, e quais nomes saíram. Null: nenhum nome com número nela. */
 function semOsNomes(texto: string, d: Nomes, hoje: string): { frase: string; nomes: Map<string, string> } | null {
