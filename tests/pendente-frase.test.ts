@@ -60,7 +60,7 @@ describe("a frase só cita o que entrou na conta", () => {
       const { getComputed } = await import("../src/lib/repo"), { apertoDoMes } = await import("../src/lib/projecao"), { cartaoHoje } = await import("../src/lib/cartaoConversa"), { legendaDoValor } = await import("../src/lib/cartaoZap");
       const { doc, c } = await getComputed("2027-01-31"), m = c.months.find((v) => v.key === "2027-01")!, k = cartaoHoje(m, "2027-01-31", apertoDoMes(c, m, doc, "2027-01-31"));
       assert.deepEqual([k.semFolga, k.entra, legendaDoValor(k)], [true, null, "a conta aperta até o dinheiro cair"]);
-      assert.match(await f.diz("quanto posso gastar hoje?"), /já tem destino até o dinheiro cair\./);
+      assert.match(await f.diz("quanto posso gastar hoje?"), /não gastar: sem a semana 2, não há folga\. O mês tem R\$ 984,10 livres, contando com esse dinheiro\./);
     });
   });
 });

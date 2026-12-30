@@ -41,7 +41,7 @@ describe("quem nunca marcou nada desde agosto", () => {
     const { rodarIniciativa } = await import("../src/lib/rodarIniciativa");
     await pessoa(agosto(false), "2026-12-30", async (f) => {
       await f.dia("2027-01-01", 11); const r = await rodarIniciativa({ hoje: "2027-01-01", hora: 11, agora: new Date() });
-      assert.match(r!.texto.replace(/\u00a0/g, " "), /^Dezembro acabou e você não me disse se pagou \*a luz\* \(R\$ 200,00\) e \*a internet\* \(R\$ 100,00\) nem se recebeu \*o salário\* \(R\$ 3\.000,00\)\./); assert.doesNotMatch(r!.texto, ANTES);
+      assert.match(r!.texto.replace(/\u00a0/g, " "), /^Dezembro acabou, e ficou sem resposta:\nA pagar: \*luz\* \(R\$ 200,00\) e \*internet\* \(R\$ 100,00\)\nA receber: \*salário\* \(R\$ 3\.000,00\)\n/); assert.doesNotMatch(r!.texto, ANTES);
       // "já paguei todas" são as duas de dezembro
       await f.diz("já paguei todas"); assert.deepEqual([...new Set((await f.ler()).recurringPaid.map((p) => p.month))], ["2026-12"]);
     });

@@ -108,7 +108,7 @@ import { aindaNaoCaiu, diaDoGanho, receberAgora } from "./receberDeAntes";
 import { apertoDeHoje, apertoDoMes, diaDeCair, oQuePassouDoDia, paraAFrase, projecaoSaldo, textoProjecao, type Aperto } from "./projecao";
 import { acharCompromisso, adicionarCompromisso, agendaTexto, avisoDoLembrete, horaBonita, minutoDoDia, proximosCompromissos, quandoOuRepete, quandoTexto } from "./compromissos";
 import { TEXTO_FALHA, tipoDaFalha, type FalhaClaude } from "./ai";
-import { comArtigo, comMaiuscula, deQuem, fraseDaPergunta, fraseDasAntigas, fraseDasQueFicam, fraseDasTiradas, fraseDoAcerto, fraseDoQueContei, fraseDoQueNaoCaiu, fraseDoQueSobrou, oNomeDela } from "./coordenador";
+import { comArtigo, comMaiuscula, deQuem, fraseDaPergunta, fraseDasAntigas, fraseDasQueFicam, fraseDasTiradas, fraseDoAcerto, fraseDoQueContei, fraseDoQueNaoCaiu, fraseDoQueSobrou, oNomeDela, semOQueNaoCaiu } from "./coordenador";
 import { diferencaLancada, marcarComOSaldo, receberComOSaldo } from "./jaNoSaldo";
 import { antesDoTeste } from "./modoTeste";
 import { fraseDoQueFicou, lerTiraDoSaldo, tirarDoSaldo } from "./tiraDoSaldo";
@@ -491,7 +491,7 @@ export function hojeTexto(m: MonthView, today: string, aperto: Aperto | null = n
   const soAConta = semFolga && livre > 0.004 && entra != null, aoDia = diaDeCair(aperto, today) ? ` (dia ${diaDeCair(aperto, today)})` : "";
   if (!h.itens.length)
     return soAConta
-      ? `Nada lançado hoje ainda. Hoje o ideal é não gastar: o que está na conta já tem destino até o dinheiro cair${aoDia}. O mês tem ${money(livre)} livres, contando com ele.\nSe não gastou nada, mande "nada hoje".`
+      ? `Nada lançado hoje ainda. Hoje o ideal é não gastar: ${aperto?.naoCaiu ? `${semOQueNaoCaiu(aperto.naoCaiu)}, não há folga` : `o que está na conta já tem destino até o dinheiro cair${aoDia}`}. O mês tem ${money(livre)} livres, contando com ${aperto?.naoCaiu ? "esse dinheiro" : "ele"}.\nSe não gastou nada, mande "nada hoje".`
       : semFolga
       ? `Nada lançado hoje ainda. Hoje o ideal é não gastar: o mês está sem folga (livre ${money(livre)}).\nSe não gastou nada, mande "nada hoje".`
       : `Nada lançado hoje ainda. Para hoje dá *${money(h.limite)}*.${cai ? ` Até o dinheiro cair (dia ${cai}), conto só o que está na conta.` : ""}\nSe não gastou nada, mande "nada hoje".`;
@@ -499,7 +499,7 @@ export function hojeTexto(m: MonthView, today: string, aperto: Aperto | null = n
   const sobra = r2(h.limite - h.gasto);
   const doSeparado = r2(h.itens.reduce((a, b) => a + (b.noCartao ? 0 : b.doDono?.valor ?? 0), 0)), jaPrevisto = r2(h.previsto - doSeparado);
   const previsto = (doSeparado > 0.004 ? `\n${money(doSeparado)} vieram do que você tinha separado: não contam no de hoje.` : "") + (jaPrevisto > 0.004 ? `\n${money(jaPrevisto)} já estavam previstos: saíram do livre quando você anotou, não contam no de hoje.` : "");
-  const conta = soAConta ? `a conta está sem folga até o dinheiro cair${aoDia}` : semFolga ? "o mês está sem folga" : sobra >= -0.004 ? `sobram ${money(sobra)} para hoje` : `passou ${money(-sobra)} do de hoje`;
+  const conta = soAConta ? (aperto?.naoCaiu ? `${semOQueNaoCaiu(aperto.naoCaiu)}, não há folga` : `a conta está sem folga até o dinheiro cair${aoDia}`) : semFolga ? "o mês está sem folga" : sobra >= -0.004 ? `sobram ${money(sobra)} para hoje` : `passou ${money(-sobra)} do de hoje`;
   const cartao = h.noCartaoDepois > 0.004 ? `\n${money(h.noCartaoDepois)} no cartão vão para a fatura do mês que vem.` : "";
   return `*Hoje*\n${linhas.join("\n")}\nSaiu *${money(h.gasto)}*${semFolga ? "" : ` de ${money(h.limite)}`}: ${conta}.${previsto}${cartao}\n\nLivre no mês: ${money(livre)} · ${porDia}`;
 }
@@ -3682,7 +3682,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     // com a lista esperando o "sim", só o que fala do salário é da pergunta do dinheiro que caiu ("é o de janeiro"); e a lista continua lá
     const e = antes.esperando, fDela = fold(text).replace(/[.!\s]+$/, "");
     const parada = e?.caiu?.depois && (falaDeMes(fDela) || /\b(?:salario|adiant|antes$)/.test(fDela) || e.caiu.opcoes.some((o) => o.texto === text)) ? e.caiu.depois : null;
-    const lido = antes.esperando?.um || antes.esperando?.comprou || antes.esperando?.era || antes.esperando?.caiu || antes.esperando?.qualDia || antes.esperando?.refaz || /^(?:paguei|recebi) /.test(antes.esperando?.sim ?? "") ? respostaDoEsperado(text, parada ? { ...antes, conversa: [], esperando: { ...e!, em: parada } } : antes, today, opts.agora ?? new Date()) : null;
+    const dito = antes.esperando?.um || antes.esperando?.comprou || antes.esperando?.era || antes.esperando?.caiu || antes.esperando?.qualDia || antes.esperando?.refaz || /^(?:paguei|recebi) /.test(antes.esperando?.sim ?? "") ? respostaDoEsperado(text, parada ? { ...antes, conversa: [], esperando: { ...e!, em: parada } } : antes, today, opts.agora ?? new Date()) : null;
+    // sem certeza ("as duas", de três coisas), quem lê primeiro é o cérebro
+    const lido = dito?.duvida && !opts.semCerebro && (await temCerebro(antes, today)) ? null : dito;
     const doDia = parada && lido && "espera" in lido && lido.espera ? null : lido;
     const daLista = parada && antes.listaPendente ? `\n\nA lista de antes (${antes.listaPendente.intents.length} lançamentos) continua esperando: responda *sim* para gravar ou *cancela* para deixar para lá.` : "";
     const contas = contasPagasEmLista(text, antes, today), pedidos = contas ?? (doDia ? ("intents" in doDia ? doDia.intents : null) : botaoDaCompra(text, antes, today) ?? jaPagouAsAntigas(fDela, antes, today));
@@ -4668,7 +4670,8 @@ function ficaAqui(text: string, d: Doc, opts: RunOpts, today: string): boolean {
     const vale = (o: { em: string } | undefined, h: number) => Boolean(o) && agora.getTime() - Date.parse(o!.em) < h * 3600_000;
     if (vale(d.duvidasExtrato, 72) && f.length <= 40 && responderDuvidas(text, d.duvidasExtrato!.itens)) return true;
     if (vale(d.revisaoExtrato, 72) && f.length <= 40 && responderRevisao(text, d.revisaoExtrato!)) return true;
-    if (respostaDoEsperado(text, d, today, agora) || fraseCompletada(text, d.esperando, d.conversa, agora, today) || precoDaCompra(text, d.esperando, d.conversa, agora)) return true;
+    const doQuePerguntou = respostaDoEsperado(text, d, today, agora);
+    if ((doQuePerguntou && !doQuePerguntou.duvida) || fraseCompletada(text, d.esperando, d.conversa, agora, today) || precoDaCompra(text, d.esperando, d.conversa, agora)) return true;
     if (respostaDoGrupo(text, d.separa, agora, (em) => d.conversa.some((m) => Date.parse(m.at) > Date.parse(em) + 15_000))) return true;
     if (esperaASeparacao(d, agora) && NAO_SEPARA.test(seco.replace(/[.!,]+/g, ""))) return true;
     if (mesesDoHistorico(d.historico).length && escolhaDosMeses(text, faltaEscolherMeses(d))) return true;
@@ -4717,7 +4720,8 @@ function oQueEspera(d: Doc, today: string, agora: Date): { texto: string; contex
     else if (divida && e.adianta) l.push(`A parcela de ${divida.nome} deste mês já está paga: se este pagamento é a de ${monthName(e.adianta.mes).toLowerCase()}. "comando", se for: *paguei a parcela do ${divida.nome.toLowerCase()} de ${monthName(e.adianta.mes).split(" ")[0].toLowerCase()}*. Se for o mesmo pagamento, só diga que nada mudou.`);
     else if (divida && e.qual) { contextos.push("parcela"); l.push(`Qual destas contas é a parcela de ${divida.nome}: ${e.qual.map((id) => d.recurring.find((r) => r.id === id)?.conta).filter(Boolean).join("; ")}. "comando", com o nome dela: *a parcela do ${divida.nome.toLowerCase()} é a conta aluguel*.`); }
     else if (divida) { contextos.push("parcela"); l.push(`Se a parcela de ${money(divida.parcela ?? 0)} de ${divida.nome} já está nas contas do mês. "comando": *a parcela do ${divida.nome.toLowerCase()} já está nas contas* ou *a parcela do ${divida.nome.toLowerCase()} não está nas contas*. Se ela disser o dia, ponha no fim: *, dia 10*. Não crie a conta por ação: a frase já cria.`); }
-    else if (e.um) l.push(`O que já aconteceu disto: ${e.um.join("; ")}.`);
+    else if (e.um && e.muda) l.push(`Qual destas muda para ${e.muda.dia ? `dia ${e.muda.dia} de ` : ""}${monthName(e.muda.mes).toLowerCase()}, e ainda não mudou: ${e.um.map((x) => x.slice(7)).join("; ")}. O nome sozinho é a que muda de data, e não uma que ela pagou ou que caiu. "comando": *vou pagar a luz dia 10* ou *a comissão só cai dia 10*.`);
+    else if (e.um) l.push(e.comoFicou ? `Como ficou cada uma destas, se já aconteceu ou mudou de dia: ${e.um.map((x) => x.slice(7)).join("; ")}. O nome ou um "sim" sozinho não diz qual dos dois: pergunte.` : `O que já aconteceu disto: ${e.um.join("; ")}.`);
     else if (e.separa) l.push("Como ela separa o dinheiro dela, com as palavras dela.");
     else if (e.compra) l.push(`Quanto custa: ${e.nome}.`);
     else if (e.refaz) l.push(`${e.refaz.falta === "dia" ? "Em que dia foi" : "Quanto foi"}${e.nome ? `: ${e.nome}` : ""} (ainda não foi anotado).`);

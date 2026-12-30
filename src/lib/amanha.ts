@@ -2,7 +2,7 @@
 // conta nova: é a mesma de "quanto dá hoje?" (hojeDoMes), feita com a data de amanhã e o mês que o app vai ter lá.
 // Função pura, testada em tests/amanha.test.ts.
 import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, type ContaAberta } from "./contasAbertas";
-import { art, fraseCurtaDasAntigas, minusc } from "./coordenador";
+import { art, fraseCurtaDasAntigas, fraseDoQueNaoCaiu, minusc } from "./coordenador";
 import type { Vem } from "./daPraGastar";
 import { addDays, formatDay, monthKeyOf, monthName, parseISO, weekday } from "./dates";
 import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes, sobraDoMes } from "./diaADia";
@@ -56,6 +56,9 @@ function semFolga(x: DiaAFrente, hoje: string): string {
   const mes = virou(x.data, hoje) ? mesDe(x.data) : "este mês", { livre } = livreDoMes(x.m), { sobra } = sobraDoMes(x.m);
   if (sobra < -0.004) return `${mes} está no vermelho, faltam *${money(-sobra)}* para pagar tudo.`;
   if (livre <= 0.004) return `o livre ${virou(x.data, hoje) ? `de ${mes}` : "deste mês"} acabou${sobra > 0.004 ? ", e o que sobra está separado para guardar" : ""}.`;
+  // o que já passou do dia hoje (o que é para cair hoje ainda pode cair até lá)
+  const fora = virou(x.data, hoje) ? [] : (x.aperto?.naoCaiu ?? []).filter((i) => i.dia < parseISO(hoje).d);
+  if (fora.length) return minusc(fraseDoQueNaoCaiu(fora));
   return `o que está na conta já tem destino até o dinheiro cair${diaDeCair(x.aperto, x.data, hoje) ? `, dia ${diaDeCair(x.aperto, x.data, hoje)}` : ""}.`;
 }
 

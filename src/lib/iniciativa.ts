@@ -115,22 +115,27 @@ function daVirada(d: DocIniciativa, ds: Partial<Dataset>, hoje: string): Iniciat
   const c = computeAll(ds as Dataset, hoje);
   const contas = vencidasDeAntes(c, hoje).filter((a) => a.mes === mes && !(a.ref in (d.aindaDevo ?? {}))), ganhos = ganhosDeAntes(c, hoje).filter((i) => i.month === mes).map((i) => ({ nome: i.descricao, valor: i.falta }));
   if (!contas.length && !ganhos.length) return null;
-  const nomeDele = monthName(mes).toLowerCase(), curto = (x: { nome: string }) => minusc(nomeCurto(x.nome)), varios = contas.length + ganhos.length > 1;
+  const nomeDele = monthName(mes).toLowerCase(), curto = (x: { nome: string }) => minusc(nomeCurto(x.nome));
   const lista = (l: { nome: string; valor: number }[], um: string, muitos: string) => {
-    const resto = l.slice(NOMES_NA_VIRADA), n = [...l.slice(0, NOMES_NA_VIRADA).map((x) => `*${oNomeDela(x.nome)}* (${money(x.valor)})`), ...(resto.length ? [`mais ${resto.length} ${resto.length > 1 ? muitos : um} (${money(resto.reduce((s, x) => s + x.valor, 0))})`] : [])];
+    const resto = l.slice(NOMES_NA_VIRADA), n = [...l.slice(0, NOMES_NA_VIRADA).map((x) => `*${curto(x)}* (${money(x.valor)})`), ...(resto.length ? [`mais ${resto.length} ${resto.length > 1 ? muitos : um} (${money(resto.reduce((s, x) => s + x.valor, 0))})`] : [])];
     return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n.at(-1)}` : n[0];
   };
-  const oQue = [...(contas.length ? [`se pagou ${lista(contas, "conta", "contas")}`] : []), ...(ganhos.length ? [`se recebeu ${lista(ganhos, "recebimento", "recebimentos")}`] : [])].join(" nem ");
-  const paguei = contas.length ? `paguei ${oNomeDela(curto(contas[0]))}` : "", caiu = ganhos.length ? `${comArtigo(curto(ganhos[0]))} caiu` : "";
-  const manda = [...(contas.length > 1 ? ["já paguei todas"] : []), ...(paguei ? [paguei] : []), ...(caiu ? [caiu] : [])].map((x) => `*${x}*`);
+  // só frases que existem para ela, e cada uma, mandada de volta, funciona
+  const manda = [
+    ...(contas.length ? [contas.length > 1 ? "já paguei todas" : `já paguei ${oNomeDela(curto(contas[0]))} de ${nomeDele}`] : []), ...(ganhos.length ? [`${comArtigo(curto(ganhos[0]))} caiu`] : []),
+    contas.length ? `vou pagar ${oNomeDela(curto(contas[0]))} dia 10` : `${comArtigo(curto(ganhos[0]))} só cai dia 10`,
+  ].map((x) => `*${x}*`);
   // o botão diz o mês: amanhã, e com a de janeiro também em aberto, continua sendo a de dezembro
   const todas = `paguei ${contas.map(curto).join(", ").replace(/, ([^,]*)$/, " e $1")} de ${nomeDele}`;
   return {
     chave,
     titulo: `${comMaiuscula(nomeDele)} acabou`,
-    texto: `${comMaiuscula(nomeDele)} acabou e você não me disse ${oQue}. Por isso ${varios ? "passaram" : "passou"} para ${monthName(hoje).toLowerCase()}, e ${varios ? "ficam" : "fica"} na lista até você me dizer.\n`
-      + `${contas.length && ganhos.length ? "Já aconteceu" : contas.length ? "Já pagou" : "Já caiu"}? Mande ${manda.length > 1 ? `${manda.slice(0, -1).join(", ")} ou ${manda.at(-1)}` : manda[0]}. Se mudou o dia: *${paguei ? `vou pagar ${oNomeDela(curto(contas[0]))} dia 10` : `${comArtigo(curto(ganhos[0]))} só cai dia 10`}*.`,
-    espera: { nome: "", entrada: false, um: [...contas.map((a) => `paguei ${curto(a)} de ${nomeDele}`), ...ganhos.map((i) => `recebi ${curto(i)} de ${nomeDele}`)].slice(0, 40) },
+    texto: [
+      `${comMaiuscula(nomeDele)} acabou, e ficou sem resposta:`,
+      ...(contas.length ? [`A pagar: ${lista(contas, "conta", "contas")}`] : []), ...(ganhos.length ? [`A receber: ${lista(ganhos, "recebimento", "recebimentos")}`] : []),
+      `Passei para ${monthName(hoje).toLowerCase()}, para não sumir. Como ficou? Mande ${manda.slice(0, -1).join(", ")} ou ${manda.at(-1)}.`,
+    ].join("\n"),
+    espera: { nome: "", entrada: false, um: [...contas.map((a) => `paguei ${curto(a)} de ${nomeDele}`), ...ganhos.map((i) => `recebi ${curto(i)} de ${nomeDele}`)].slice(0, 40), comoFicou: true },
     botoes: [
       ...(contas.length && todas.length <= 200 ? [{ titulo: contas.length > 1 ? "Já paguei todas" : "Já paguei", texto: todas }] : []),
       ...(ganhos.length === 1 ? [{ titulo: "Já caiu", texto: `recebi ${curto(ganhos[0])} de ${nomeDele}` }] : []),
@@ -212,6 +217,10 @@ export interface Esperando {
   separa?: true;
   /** "já caiu?" e "já pagou?": cada coisa perguntada, com o pedido que dá baixa nela ("recebi ana", "paguei natação") */
   um?: string[];
+  /** "Qual muda para dia 10: Luz ou Internet?": o dia que ela já disse. A resposta (uma delas, ou todas de `um`) muda a data, e nunca dá baixa */
+  muda?: DiaNovo;
+  /** "Como ficou?", do mês que virou: "a comissão" ou "sim" sozinho não diz se caiu, e o app pergunta em vez de dar baixa */
+  comoFicou?: true;
   /** "quanto você já pagou?": a resposta é uma parte, e o resto continua em aberto */
   parte?: true;
   /** "O tênis de R$ 200,00 foi comprado?": o previsto no cartão de que o app perguntou */
@@ -320,7 +329,13 @@ function feito(pedido: string, hoje: string, d: Partial<Doc>): Intent[] {
   return f?.completo ? [{ kind: "fontes", fontes: f.fontes }] : parseMessage(pedido, hoje);
 }
 
-interface RespostaDoDia { sim: boolean; tudo: boolean; caiu: boolean; paguei: boolean; nomes: number[]; so: boolean; metade: boolean; parte: boolean; valor: number | null; data?: string }
+const TUDO = "tudo|todos|todas|ambos|ambas|(?:os|as) (?:dois|duas|tres|quatro|cinco)", CAIU = "caiu|cairam|recebi|entrou|entraram|pagou|pagaram|(?:ta|esta) na conta", PAGUEI = "paguei|pagamos|quitei|pag[ao]s?|quitad[ao]s?";
+/** "as duas" depois de três coisas, ou "todas" com um dinheiro no meio: não dá para saber de quais ela fala. */
+const quantas = (dito: string): number | null => { const n = ["dois", "tres", "quatro", "cinco"].findIndex((x) => dito.endsWith(x)); return /(?:duas|amb[ao]s)$/.test(dito) ? 2 : n < 0 ? null : n + 2; };
+const naoDaPara = (dito: string, sao: { entrada: boolean }[], verbo: boolean): boolean => (quantas(dito) ?? sao.length) !== sao.length || (!verbo && /^todas$/.test(dito) && sao.some((x) => x.entrada) && sao.some((x) => !x.entrada));
+/** O nome da pergunta, com o artigo que vier antes. */
+const nomeNoTexto = (n: string) => `(?:(?:o dinheiro|os|as|o|a) )?(?:d[aeo]s? )?${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`;
+interface RespostaDoDia { sim: boolean; tudo: boolean; /** como ela disse: "todas", "as duas" */ dito: string; caiu: boolean; paguei: boolean; nomes: number[]; so: boolean; metade: boolean; parte: boolean; valor: number | null; data?: string; /** o dia que ela disse ainda vem */ vem?: DiaNovo }
 /** A resposta ao "já caiu?" e ao "já pagou?", pedaço por pedaço. O que sobra sem nome diz que a mensagem é outra coisa: null. */
 function lerRespostaDoDia(f: string, nomes: string[], hoje: string, /** a pergunta é do mês que passou: "dia 30", em 1/1, é o de dezembro */ deAntes = false): RespostaDoDia | null {
   let s = ` ${f.replace(/,(?!\d)|(?<!\d),|;/g, " ")} `.replace(/\s+/g, " ").replace(/ /g, "  ");
@@ -329,21 +344,24 @@ function lerRespostaDoDia(f: string, nomes: string[], hoje: string, /** a pergun
     if (m) s = s.replace(new RegExp(` (?:${re.replace(/ /g, " +")}) `, "g"), " ");
     return m;
   };
-  const r: RespostaDoDia = { sim: false, tudo: false, caiu: false, paguei: false, nomes: [], so: false, metade: false, parte: false, valor: null };
+  const r: RespostaDoDia = { sim: false, tudo: false, dito: "", caiu: false, paguei: false, nomes: [], so: false, metade: false, parte: false, valor: null };
   const jeito = nomes.map((n, i) => ({ i, n: fold(n).trim() })).sort((a, b) => b.n.length - a.n.length);
-  for (const { i, n } of jeito) if (n && tira(`(?:(?:o dinheiro|os|as|o|a) )?(?:d[aeo]s? )?${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)) r.nomes.push(i);
+  for (const { i, n } of jeito) if (n && tira(nomeNoTexto(n))) r.nomes.push(i);
+  r.nomes.sort((a, b) => a - b); // na ordem da pergunta
   tira("(?:no|em|com|por|pelo) (?:pix|dinheiro|debito|boleto)");
   r.metade = Boolean(tira("(?:a )?metade(?: (?:dele|dela|do valor))?"));
   r.parte = Boolean(tira("(?:uma |a )?part(?:e|inha)(?: (?:dele|dela|do valor))?|(?:um )?(?:pouco|pouquinho|pedaco)"));
-  r.tudo = Boolean(tira("tudo|todos|todas|ambos|ambas|(?:os|as) (?:dois|duas|tres|quatro|cinco)"));
+  r.dito = tira(TUDO)?.[0].trim().replace(/ +/g, " ") ?? ""; r.tudo = r.dito !== "";
   r.so = Boolean(tira("so|apenas|somente"));
-  r.caiu = Boolean(tira("caiu|cairam|recebi|entrou|entraram|pagou|pagaram|(?:ta|esta) na conta"));
+  r.caiu = Boolean(tira(CAIU));
   tira("(?:na|em)(?: minha)? conta");
   const dia = tira("(?:no )?dia (\\d{1,2})|(ontem)|(anteontem)|(hoje)"), comMes = deAntes && !dia ? tira("(?:(?:no )?dia )?(\\d{1,2})/(\\d{1,2})") : null;
   if (dia) r.data = dia[2] ? addDays(hoje, -1) : dia[3] ? addDays(hoje, -2) : dia[4] || Number(dia[1]) > Number(hoje.slice(8)) || !Number(dia[1]) ? undefined : `${hoje.slice(0, 8)}${dia[1].padStart(2, "0")}`;
   if (deAntes && dia?.[1] && Number(dia[1]) > Number(hoje.slice(8))) r.data = diaQueJaFoi(Number(dia[1]), Number(addMonths(monthKeyOf(hoje), -1).slice(5)), hoje);
   if (comMes) r.data = diaQueJaFoi(Number(comMes[1]), Number(comMes[2]), hoje);
-  r.paguei = Boolean(tira("paguei|pagamos|quitei|pag[ao]s?|quitad[ao]s?"));
+  const vem = dia?.[1] && Number(dia[1]) > Number(hoje.slice(8)) ? lerDiaNovo(`dia ${dia[1]}`, hoje) : comMes ? lerDiaNovo(`${comMes[1]}/${comMes[2]}`, hoje) : null;
+  if (vem?.dia && dataDe(vem) > hoje) r.vem = vem;
+  r.paguei = Boolean(tira(PAGUEI));
   // o número escrito por extenso só depois: "as duas" é quantas, e não quanto
   s = ` ${fold(numerosDaPergunta(s.replace(/\s+/g, " ").trim()))} `.replace(/ /g, "  ");
   const v = tira("(?:uns |umas |r\\$(?: )?)?(\\d[\\d.]*(?:,\\d{1,2})?)(?: (?:reais|real|conto|contos))?");
@@ -352,6 +370,63 @@ function lerRespostaDoDia(f: string, nomes: string[], hoje: string, /** a pergun
   r.sim = Boolean(tira("sim|s|ss|ja|isso|aham|uhum|claro")) || Boolean(foi);
   tira("eu|opa|ele|ela|eles|elas|certinho|e|mas");
   return s.trim() || !(r.sim || r.tudo || r.caiu || r.paguei || r.nomes.length || r.metade || r.parte || r.valor || r.data) ? null : r;
+}
+
+interface Pedaco { nomes: number[]; tudo: string | null; paguei: boolean; caiu: boolean; sim: boolean; nao: boolean; /** o verbo veio antes do nome */ antes: boolean; /** ligado ao de trás por "e" */ e: boolean; data?: string; usado?: true }
+/**
+ * "já paguei todas e a comissão caiu", "todas menos a luz", "paguei a luz e a internet, a comissão não": o que ela disse de cada coisa,
+ * pedaço por pedaço. "duvida": é disto que ela fala, e não dá para saber de qual. Null: tem outro assunto na mensagem.
+ */
+function emPedacos(f: string, itens: { nome: string; entrada: boolean }[], hoje: string, deAntes: boolean): { foi: { i: number; data?: string }[]; nao: number[] } | "duvida" | null {
+  let s = ` ${f.replace(/,(?!\d)|(?<!\d),|;/g, " , ")} `.replace(/\s+/g, " ").replace(/ /g, "  ");
+  const troca = (re: string, por: string | ((m: string[]) => string)) => { s = s.replace(new RegExp(` (?:${re.replace(/ /g, " +")}) `, "g"), (...m) => ` ${typeof por === "string" ? por : por(m as string[])} `); };
+  for (const { i, n } of itens.map((x, i) => ({ i, n: fold(x.nome).trim() })).sort((a, b) => b.n.length - a.n.length)) if (n) troca(nomeNoTexto(n), `#${i}`);
+  troca("(?:no )?dia (\\d{1,2})|(\\d{1,2})/(\\d{1,2})|(ontem)|(anteontem)|(hoje)", ([m, dia, d, mes, ontem, ante, agora]) => {
+    if (agora) return "";
+    const n = Number(dia), quando = ontem ? addDays(hoje, -1) : ante ? addDays(hoje, -2) : mes ? diaQueJaFoi(Number(d), Number(mes), hoje) : n > Number(hoje.slice(8)) ? (deAntes ? diaQueJaFoi(n, Number(addMonths(monthKeyOf(hoje), -1).slice(5)), hoje) : undefined) : diaQueJaFoi(n, Number(hoje.slice(5, 7)), hoje);
+    return quando ? `@${quando}` : m.trim();
+  });
+  troca("(?:no|em|com|por|pelo) (?:pix|dinheiro|debito|boleto)|(?:na|em) minha conta", "");
+  troca("(?:todas )?as contas", "*contas"); troca("nenhum|nenhuma|nada", "nao *tudo"); troca(TUDO, (m) => `*${m[0].trim().replace(/ +/g, "_")}`);
+  troca("menos|exceto|tirando|fora", ", falta"); troca("falta(?:m|ou|ram)?(?: so)?(?: pagar| cair)?", "nao"); troca("mas|so|apenas|somente", ",");
+  troca(CAIU, "C"); troca(PAGUEI, "P"); troca("sim|s|ss|ja|isso|aham|uhum|claro|foi|foram|deu|ta|tao|esta|estao", "S"); troca("nao|nem", "N"); troca("eu|opa|ele|ela|eles|elas|certinho|tambem|ainda|que", "");
+  const novo = (e: boolean): Pedaco => ({ nomes: [], tudo: null, paguei: false, caiu: false, sim: false, nao: false, antes: false, e }), vazio = (x: Pedaco) => !x.nomes.length && !x.tudo && !x.paguei && !x.caiu && !x.sim && !x.nao && !x.data;
+  const l = [novo(false)];
+  for (const t of s.trim().split(/\s+/)) {
+    const x = l[l.length - 1];
+    if (t === "," || t === "e") { if (vazio(x)) x.e = x.e && t === "e"; else l.push(novo(t === "e")); continue; }
+    if (t[0] === "#") x.nomes.push(Number(t.slice(1))); else if (t[0] === "*") { if (x.tudo) return "duvida"; x.tudo = t.slice(1).replace(/_/g, " "); } else if (t[0] === "@") x.data = t.slice(1);
+    else if (t === "P" || t === "C" || t === "N" || t === "S") { x[t === "P" ? "paguei" : t === "C" ? "caiu" : t === "N" ? "nao" : "sim"] = true; if (!x.nomes.length && !x.tudo) x.antes = true; }
+    else return null;
+  }
+  if (vazio(l[l.length - 1])) l.pop();
+  const coisas = l.reduce((n, x) => n + x.nomes.length + (x.tudo ? 1 : 0), 0), duvida = coisas > 1 ? "duvida" : null;
+  const diz = (x: Pedaco) => x.paguei || x.caiu || x.sim || x.nao || x.tudo != null, serve = (i: number, x: Pedaco) => x.paguei === x.caiu || itens[i].entrada === x.caiu;
+  // o nome solto é do pedaço vizinho: do que está ligado por "e", ou do único em que ele cabe
+  for (let k = 0; k < l.length; k++) {
+    const x = l[k];
+    if (diz(x) || !x.nomes.length) { if (!diz(x)) return duvida; continue; }
+    let a = k - 1, b = k + 1;
+    while (a >= 0 && !diz(l[a])) a--;
+    while (b < l.length && !diz(l[b])) b++;
+    const cabe = (y: Pedaco | undefined) => (y && x.nomes.every((i) => serve(i, y)) ? y : null), tras = cabe(l[a]), frente = l[b] && !(l[b].antes && (l[b].nomes.length || l[b].tudo)) && !(l[b].tudo && !l[b].nao) ? cabe(l[b]) : null;
+    const juntoDeTras = l.slice(a + 1, k + 1).every((y) => y.e), juntoDaFrente = l.slice(k + 1, b + 1).every((y) => y.e);
+    const dele = !tras || !frente ? tras ?? frente : tras.nao === frente.nao || (juntoDeTras && !juntoDaFrente) ? tras : juntoDaFrente && !juntoDeTras ? frente : null;
+    if (!dele) return duvida;
+    if (x.data && dele === tras) dele.data ??= x.data;
+    Object.assign(x, { paguei: dele.paguei, caiu: dele.caiu, nao: dele.nao, sim: true, data: x.data ?? dele.data }); dele.usado = true;
+  }
+  const foi = new Map<number, string | undefined>(), nao = new Set<number>(), dito = new Set(l.flatMap((x) => x.nomes));
+  for (const x of l) {
+    if (x.nomes.length && x.tudo) return duvida;
+    for (const i of x.nomes) { if (x.nao ? foi.has(i) : nao.has(i)) return duvida; if (x.nao) nao.add(i); else foi.set(i, x.data); }
+    if (x.nomes.length || (!x.tudo && (x.usado || (x.sim && !x.paguei && !x.caiu && !x.nao)))) continue;
+    // "todas", ou só o verbo: as que ele alcança e que ela não disse pelo nome
+    const sao = itens.map((y, i) => ({ ...y, i })).filter((y) => (x.tudo === "contas" ? !y.entrada : x.paguei === x.caiu || y.entrada === x.caiu));
+    if (!sao.length || (x.tudo && x.tudo !== "contas" && naoDaPara(x.tudo, sao, x.paguei || x.caiu)) || (!x.tudo && (!(x.paguei || x.caiu) || (x.caiu && !x.nao && sao.filter((y) => !dito.has(y.i)).length > 1)))) return duvida;
+    for (const { i } of sao) if (!dito.has(i)) { if (x.nao ? foi.has(i) : nao.has(i)) return duvida; if (x.nao) nao.add(i); else foi.set(i, x.data); }
+  }
+  return foi.size ? { foi: [...foi].map(([i, data]) => ({ i, ...(data ? { data } : {}) })).sort((a, b) => a.i - b.i), nao: [...nao].sort((a, b) => a - b) } : null;
 }
 
 /** O dia dito, no ano em que ele já foi. O que não existe ("31/11"), não. */
@@ -382,17 +457,82 @@ function outroDia(f: string, hoje: string): { recebe: boolean; paga: boolean; pa
   return !m[1] && !m[2] && /^dia \d+$/.test(f) && Number(f.slice(4)) <= Number(hoje.slice(8)) ? null : { recebe: Boolean(m[1]), paga: Boolean(m[2]), para };
 }
 const dataDe = (x: DiaNovo): string => `${x.mes}-${String(x.dia).padStart(2, "0")}`;
+interface ItemDaPergunta { pedido: string; nome: string; entrada: boolean }
+const semO = (nome: string) => nome.replace(/^o /, "");
+const emLista = (l: ItemDaPergunta[], ou: string) => { const n = l.map((x) => comMaiuscula(semO(x.nome))); return n.length > 1 ? `${n.slice(0, -1).join(", ")} ${ou} ${n.at(-1)}` : n[0]; };
+/** "Qual muda para dia 10 de janeiro?": guarda o dia, para a resposta mudar a data. O nome sozinho dava baixa na conta, e no que ainda não caiu. */
+function perguntaQualMuda(itens: ItemDaPergunta[], para: DiaNovo, /** ela só disse "sim" */ curta = false): RespostaEsperada {
+  const dito = `${para.dia ? `dia ${para.dia} de ` : ""}${monthName(para.mes).toLowerCase()}`;
+  return {
+    reply: curta ? `Qual delas: ${emLista(itens, "ou")}? Se for tudo, mande *tudo*.` : `Qual muda para ${dito}: ${emLista(itens, "ou")}? Ainda não mudei nada.`,
+    espera: { nome: "", entrada: false, um: itens.map((x) => x.pedido), muda: para },
+    botoes: itens.slice(0, 3).map((x) => ({ titulo: comMaiuscula(semO(x.nome)).slice(0, 20), texto: x.entrada ? `${semO(x.nome)} passa para ${dito.replace(/^dia /, "")}` : `vou pagar ${semO(x.nome)} ${dito}` })),
+  };
+}
+/** Os pedidos que mudam estes de data. Null: algum deles não está mais em aberto. */
+function mudaPara(itens: ItemDaPergunta[], para: DiaNovo, d: Partial<Doc>, hoje: string): { intents: Intent[] } | null {
+  const mes = monthKeyOf(hoje), abertos = (d.incomes ?? []).filter((i) => !i.auto && i.status !== "Recebido" && i.month <= mes), comMes = (i: { descricao: string; month: string }) => `${i.descricao} de ${monthName(i.month)}`;
+  const ids: number[] = [], fontes: string[] = [];
+  for (const nome of itens.filter((x) => x.entrada).map((x) => semO(x.nome))) {
+    const livres = abertos.filter((y) => !ids.includes(y.id)), i = livres.find((y) => fold(comMes(y)) === fold(nome)) ?? bestMatch(nome, [...livres].sort((a, b) => b.month.localeCompare(a.month)), (y) => y.descricao), fonte = i ? undefined : (d.fontes ?? []).find((y) => ehDaFonte(nome, y));
+    if (i) ids.push(i.id); else if (fonte) fontes.push(fonte.id); else return null;
+  }
+  const contas: Intent[] = itens.filter((x) => !x.entrada).map((x) => ({ kind: "contaStatus", conta: semO(x.nome), tipo: "adiar", para }));
+  return { intents: [...contas, ...(ids.length || fontes.length ? [{ kind: "adiarGanhos" as const, ids, fontes, tudo: false, ...para }] : [])] };
+}
 /** O que muda de data, com o dia que ela disse: a conta, ou o recebimento. Com mais de um na pergunta, qual. Null: ela não disse outro dia. */
-function respostaComDia(f: string, itens: { pedido: string; nome: string; entrada: boolean }[], d: Partial<Doc>, hoje: string): RespostaEsperada | null {
+function respostaComDia(f: string, itens: ItemDaPergunta[], d: Partial<Doc>, hoje: string): RespostaEsperada | null {
   const novo = outroDia(f, hoje), cabem = novo ? itens.filter((x) => (novo.recebe ? x.entrada : novo.paga ? !x.entrada : true)) : [];
   if (!novo || !cabem.length) return null;
-  const dito = `${novo.para.dia ? `dia ${novo.para.dia} de ` : ""}${monthName(novo.para.mes).toLowerCase()}`;
-  if (cabem.length > 1) return { reply: `Qual muda para ${dito}: ${cabem.map((x) => comMaiuscula(x.nome.replace(/^o /, ""))).join(" ou ")}? Ainda não mudei nada.`, espera: { nome: "", entrada: false, um: cabem.map((x) => x.pedido) }, botoes: cabem.slice(0, 3).map((x) => ({ titulo: comMaiuscula(x.nome.replace(/^o /, "")).slice(0, 20), texto: x.entrada ? `${x.nome.replace(/^o /, "")} passa para ${dito.replace(/^dia /, "")}` : `vou pagar ${x.nome.replace(/^o /, "")} ${dito}` })) };
-  const [x] = cabem, nome = x.nome.replace(/^o /, "");
-  if (!x.entrada) return { intents: [{ kind: "contaStatus", conta: nome, tipo: "adiar", para: novo.para }] };
-  const mes = monthKeyOf(hoje), abertos = (d.incomes ?? []).filter((i) => !i.auto && i.status !== "Recebido" && i.month <= mes), comMes = (i: { descricao: string; month: string }) => `${i.descricao} de ${monthName(i.month)}`;
-  const i = abertos.find((y) => fold(comMes(y)) === fold(nome)) ?? bestMatch(nome, [...abertos].sort((a, b) => b.month.localeCompare(a.month)), (y) => y.descricao), fonte = i ? undefined : (d.fontes ?? []).find((y) => ehDaFonte(nome, y));
-  return i || fonte ? { intents: [{ kind: "adiarGanhos", ids: i ? [i.id] : [], fontes: fonte ? [fonte.id] : [], tudo: false, ...novo.para }] } : null;
+  return cabem.length > 1 ? perguntaQualMuda(cabem, novo.para) : mudaPara(cabem, novo.para, d, hoje);
+}
+
+/** De dois dias, o que ainda vem está mais perto de hoje que o que já foi. */
+const maisPerto = (vem: string, foi: string, hoje: string) => Date.parse(vem) - Date.parse(hoje) < Date.parse(hoje) - Date.parse(foi);
+const JA_FOI = new RegExp(`\\b(?:${CAIU}|${PAGUEI}|veio|vieram)\\b`), AINDA_VAI = "vou (?:conseguir )?pagar|consigo pagar|vou receber|recebo|(?:vai|vao) cair|cai|caem|muda|passa|passam|fica|ficam";
+/** De quais ela fala, o que mais ela disse, e a frase sem isso: "a luz, mas dia 12" é a luz, e sobra "dia 12". */
+function quaisEDia(f: string, itens: ItemDaPergunta[]): { sao: number[]; tudo: string; resto: string } {
+  const nomes = itens.map((x) => fold(semO(x.nome)).trim()), doMes = nomes[0].match(DO_MES)?.[0];
+  let s = ` ${f.replace(/,(?!\d)|(?<!\d),|;/g, " ")} `.replace(/\s+/g, " ").replace(/ /g, "  ");
+  const tira = (re: string) => { const m = s.match(new RegExp(` (?:${re.replace(/ /g, " +")}) `)); if (m) s = s.replace(m[0], " "); return m?.[0].trim().replace(/ +/g, " ") ?? ""; };
+  const curtos = nomes.map((n, i) => (doMes && nomes.every((x) => x.endsWith(doMes)) ? { i, n: n.slice(0, -doMes.length), mes: `(?:${doMes})?` } : { i, n, mes: "" }));
+  const sao = curtos.sort((a, b) => b.n.length - a.n.length).filter(({ n, mes }) => n && tira(nomeNoTexto(n) + mes)).map((x) => x.i), tudo = tira(`(?:${TUDO})(?: el[ae]s)?`);
+  tira(`(?:(?:eu|ela|ele|elas|eles) )?(?:so )?(?:${AINDA_VAI}|pago|mude|mudar|passar|pode(?: ser| mudar)?|quero(?: mudar)?)`);
+  for (let x = " "; x;) x = tira("mas|e|so|apenas|somente|sim|isso|por favor|entao|tambem|eu|a conta d[aeo]");
+  return { sao, tudo, resto: s.replace(/\s+/g, " ").trim() };
+}
+/** "vou pagar a luz dia 10", "a comissão só cai dia 10", com a pergunta no ar: o nome e o dia que ainda vem. */
+function nomeComDia(f: string, itens: ItemDaPergunta[], d: Partial<Doc>, hoje: string): RespostaEsperada | null {
+  if (!new RegExp(`\\b(?:${AINDA_VAI})\\b`).test(f)) return null;
+  const { sao, tudo, resto } = quaisEDia(f, itens), para = sao.length && !tudo && resto ? lerDiaNovo(resto, hoje) : null;
+  return para && (para.dia == null || dataDe(para) > hoje) ? mudaPara(itens.filter((_, i) => sao.includes(i)), para, d, hoje) : null;
+}
+/**
+ * A resposta a "Qual muda para dia 10: Luz ou Internet?": "a luz", "só a internet", "as duas", "todas menos a luz", "a segunda", "a luz, mas
+ * dia 12". Muda a data, e nunca dá baixa. "já foi": ela disse que pagou, ou que caiu. Null: é outro assunto.
+ */
+function qualMuda(f: string, itens: ItemDaPergunta[], para: DiaNovo, d: Partial<Doc>, hoje: string): RespostaEsperada | "já foi" | null {
+  if (/^(?:(?:(?:ainda )?nao(?: (?:muda|mexe|precisa|quero|paguei|recebi|caiu))?|n|nem|nenhum[ao]?|nada|esquece|cancela|deixa(?: (?:assim|quieto|pra la|para la|como (?:esta|ta)))?)(?: (?:ainda|isso|d[ao]s (?:dois|duas)|d[ae]l[ae]s))?[ ,]*)+$/.test(f)) return { reply: "Certo, não mudei nada." };
+  if (/^(?:(?:sim|s|ss|ja|isso(?: mesmo)?|pode(?: ser| mudar| sim)?|muda|quero|claro|ok|aham|uhum|por favor)[ ,]*)+$/.test(f)) return perguntaQualMuda(itens, para, true);
+  const menos = f.match(/^(.+?),? (?:menos|exceto|tirando|fora) (.+)$/), x = quaisEDia(menos?.[1] ?? f, itens), fora = menos ? quaisEDia(menos[2], itens) : null;
+  if (fora && (!x.tudo || x.sao.length || !fora.sao.length || fora.tudo || fora.resto)) return null;
+  const n = f.match(/^(?:[oa] )?(?:(1|primeir[oa])|(2|segund[oa])|(3|terceir[oa]))(?: opcao)?$/), numero = n ? (n[1] ? 0 : n[2] ? 1 : 2) : -1;
+  let { sao, resto } = numero >= 0 && itens[numero] ? { sao: [numero], resto: "" } : x;
+  // só um pedaço do nome ("o nubank"), quando é de uma só
+  if (!sao.length && !x.tudo && resto) {
+    const [, nome, quando] = resto.match(/^(.*?)((?:\b(?:(?:pra|para|no) )?(?:dia \d|amanha|semana que|mes que|proxim)|\d{1,2}\/).*)?$/)!, ditas = nome.split(" ").filter((p) => !/^(?:o|a|os|as|d[aeo]s?|conta|dinheiro|)$/.test(p));
+    const cabem = ditas.length ? itens.flatMap((y, i) => (ditas.every((p) => fold(y.nome).split(" ").includes(p)) ? [i] : [])) : [];
+    if (cabem.length === 1) { sao = cabem; resto = quando ?? ""; } else if (cabem.length) return perguntaQualMuda(itens, para);
+  }
+  const novo = /^(?:(?:pra|para|pro|o|a|no|na|em|de) ?)*$/.test(resto) ? para : lerDiaNovo(resto, hoje);
+  if (!novo || (novo.dia != null && dataDe(novo) <= hoje)) {
+    if (JA_FOI.test(f)) return "já foi";
+    // "a luz não, só a internet": é desta pergunta, e o app não sabe ler
+    return (sao.length || x.tudo) && /^(?:(?:nao|n|nem)\b ?)+$/.test(resto) ? { ...perguntaQualMuda(itens, para), duvida: true } : null;
+  }
+  if (x.tudo && (sao.length ? sao.length !== itens.length : (quantas(x.tudo) ?? itens.length) !== itens.length)) return { ...perguntaQualMuda(itens, novo, true), duvida: true };
+  const quais = itens.filter((_, i) => (x.tudo ? !fora?.sao.includes(i) : sao.includes(i)));
+  return quais.length ? mudaPara(quais, novo, d, hoje) : perguntaQualMuda(itens, novo);
 }
 
 /**
@@ -406,27 +546,52 @@ function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: strin
   const f = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim();
   // "O salário já caiu?", da iniciativa: aqui, só o "metade" (o resto é com quem pergunta "quanto foi?")
   const doValor = !pedidos.length && e.entrada && e.nome && !e.fixo && !e.faixa && (/\b(?:metade|parte)\b/.test(f) || Boolean(outroDia(f, hoje)));
-  if ((!pedidos.length && !doValor) || f.length > 60) return null;
-  const itens = (doValor ? [`recebi ${e.nome}`] : pedidos).map((pedido) => ({ pedido, nome: pedido.slice(7), entrada: pedido.startsWith("recebi ") }));
-  const caem = itens.filter((x) => x.entrada), pagos = itens.filter((x) => !x.entrada), novo = respostaComDia(f, itens, d, hoje);
+  if ((!pedidos.length && !doValor) || f.length > (pedidos.length > 1 ? 160 : 60)) return null;
+  const itens: ItemDaPergunta[] = (doValor ? [`recebi ${e.nome}`] : pedidos).map((pedido) => ({ pedido, nome: pedido.slice(7), entrada: pedido.startsWith("recebi ") }));
+  const caem = itens.filter((x) => x.entrada), pagos = itens.filter((x) => !x.entrada), novo = e.muda && /^[oa] segund[oa]$/.test(f) ? null : respostaComDia(f, itens, d, hoje) ?? nomeComDia(f, itens, d, hoje); // ("a segunda" da pergunta, e não segunda-feira)
   if (novo) return novo;
+  // "Qual muda para dia 10?": o nome sozinho muda a data. Só dá baixa se ela disser que pagou, ou que caiu
+  if (e.muda) { const r = qualMuda(f, itens, e.muda, d, hoje); if (r !== "já foi") return r; }
   if (/^(?:(?:nao|n),? )?(?:eu )?(?:ainda )?(?:nao|n)(?: (?:paguei|caiu|recebi|veio|entrou|pagou|foi pag[ao]|(?:ta|esta) pag[ao]))?(?: (?:ele|ela|isso|essa|esse|nenhum|nenhuma|nada))?(?: ainda(?: nao)?)?$|^nada ainda$|^(?:nenhum|nenhuma)(?: (?:deles|delas))?(?: ainda)?$/.test(f)
     || (caem.length && /^(?:atrasou|vai atrasar)$/.test(f)) || (pagos.length && /^(?:nao,? )?(?:eu )?(?:ainda )?vou pagar(?: (?:ele|ela|hoje|amanha|depois|mais tarde|essa semana|semana que vem|dia \d{1,2}))?$/.test(f)))
     return caem.length ? { intents: [{ kind: "naoCaiu", nomes: caem.map((x) => x.nome), diz: pagos.length ? "Certo, fica como está." : "Tudo bem. Quando cair, é só me contar." }] } : { reply: "Certo, fica como está." };
   // "paguei a internet", "já paguei todas de dezembro": a resposta diz o mês ou não diz, e é a da pergunta
   const doMes = fold(itens[0].nome).match(DO_MES)?.[0] ?? "", todos = doMes !== "" && itens.every((x) => fold(x.nome).endsWith(doMes));
-  const r = todos ? lerRespostaDoDia(f.replace(new RegExp(`${doMes}\\b`, "g"), ""), itens.map((x) => fold(x.nome).slice(0, -doMes.length).replace(/^o /, "")), hoje, true) : lerRespostaDoDia(f, itens.map((x) => x.nome.replace(/^o /, "")), hoje);
+  const [fala, chamados] = todos ? [f.replace(new RegExp(`${doMes}\\b`, "g"), ""), itens.map((x) => semO(fold(x.nome).slice(0, -doMes.length)))] : [f, itens.map((x) => semO(x.nome))];
+  const espera = (l: typeof itens, parte = false): Omit<Esperando, "em"> => ({ nome: "", entrada: false, um: l.map((x) => x.pedido), ...(parte ? { parte: true as const } : {}) });
+  const qual = (l: typeof itens): RespostaEsperada => ({ reply: `Qual: ${emLista(l, "ou")}? Se foi tudo, mande *tudo*.`, espera: espera(l), botoes: l.slice(0, 3).map((x) => ({ titulo: `${x.entrada ? "Caiu" : "Paguei"}: ${comMaiuscula(semO(x.nome))}`.slice(0, 20), texto: x.pedido })) });
+  const r = lerRespostaDoDia(fala, chamados, hoje, todos);
+  // "já paguei todas e a comissão caiu": havendo um nome, o "todas" se perdia. "paguei a luz e recebi": o "recebi" também
+  const perde = r != null && (r.nomes.length ? r.tudo || (r.paguei && r.caiu && new Set(r.nomes.map((i) => itens[i].entrada)).size === 1) : r.paguei && r.caiu && !r.tudo && caem.length > 0 && pagos.length > 0), partes = !r || perde ? emPedacos(fala, chamados.map((nome, i) => ({ nome, entrada: itens[i].entrada })), hoje, todos) : null;
+  // (depois de "Qual muda para dia 10?", "a luz, já paguei a internet" fala das duas coisas, e o app não sabe ler)
+  if (e.muda && (perde || partes || (r && r.nomes.length > 1 && /[,;]|\bmas\b/.test(f)))) return { ...perguntaQualMuda(itens, e.muda), duvida: true };
+  if (partes === "duvida" || (perde && !partes)) return { ...qual(itens), duvida: true };
+  if (partes) {
+    const nao = partes.nao.map((i) => itens[i]), semCair = nao.filter((x) => x.entrada), eles = semCair.map((x) => `*${comArtigo(minusc(todos ? semO(x.nome).slice(0, -doMes.length) : semO(x.nome)))}*`);
+    return { intents: [
+      ...partes.foi.map(({ i, data }): Intent => (itens[i].entrada ? { kind: "recebimento", de: itens[i].nome, valor: null, ...(data ? { data } : {}) } : { kind: "pagar", descricao: itens[i].nome, valor: null, data: data ?? hoje })),
+      ...nao.filter((x) => !x.entrada).map((x): Intent => ({ kind: "contaStatus", conta: semO(x.nome), tipo: "naoPaguei" })),
+      ...(semCair.length ? [{ kind: "naoCaiu" as const, nomes: semCair.map((x) => x.nome), diz: `Tudo bem. Quando ${eles.length > 1 ? `${eles.slice(0, -1).join(", ")} e ${eles.at(-1)} caírem` : `${eles[0]} cair`}, é só me contar.` }] : []),
+    ] };
+  }
   if (!r) return null;
   // "paguei", quando a pergunta é o que caiu, é de outra coisa; e "caiu", quando é o que ela pagou, também
   const cabem = r.nomes.length ? r.nomes.map((i) => itens[i]) : r.caiu && !r.paguei ? caem : r.paguei && !r.caiu ? pagos : itens;
   if (!cabem.length) return null;
-  const nomes = (l: typeof itens, ou: string) => { const n = l.map((x) => comMaiuscula(x.nome.replace(/^o /, ""))); return n.length > 1 ? `${n.slice(0, -1).join(", ")} ${ou} ${n.at(-1)}` : n[0]; };
-  const espera = (l: typeof itens, parte = false): Omit<Esperando, "em"> => ({ nome: "", entrada: false, um: l.map((x) => x.pedido), ...(parte ? { parte: true as const } : {}) });
+  // "as duas", de três coisas; "todas", com um dinheiro no meio: de quais ela fala?
+  if (r.tudo && naoDaPara(r.dito, cabem, r.paguei || r.caiu)) return { ...qual(itens), duvida: true };
+  if (e.comoFicou && (/^(?:sim|s|ss|isso(?: mesmo)?)$/.test(f) || (r.nomes.length && !(r.sim || r.tudo || r.caiu || r.paguei || r.metade || r.parte || r.valor != null || r.data || r.vem)))) {
+    const um = cabem.length === 1, nome = comArtigo(minusc(semO(cabem[0].nome).slice(0, -doMes.length)));
+    return { reply: `${emLista(cabem, "e")}: ${cabem.every((x) => !x.entrada) ? "já pagou" : cabem.some((x) => !x.entrada) ? "já aconteceu" : um ? "já caiu" : "já caíram"}? Mande *${um ? "sim" : "tudo"}*, ou o dia: *${cabem[0].entrada ? `${nome} só cai dia 10` : `vou pagar ${nome} dia 10`}*.`, espera: espera(cabem), duvida: true };
+  }
+  // "a comissão só dia 10", "a luz dia 10", em 1/1: ainda vem, e dava baixa. Sem o "só", vale o dia mais perto, e quem lê primeiro é quem conversa
+  const vem = r.vem && (r.nomes.length || r.tudo) && !r.paguei && !r.caiu && !r.sim && r.valor == null && !r.metade && !r.parte && (r.so || !r.data || maisPerto(dataDe(r.vem), r.data, hoje)) ? mudaPara(cabem, r.vem, d, hoje) : null;
+  if (vem) return r.so || !r.data ? vem : { ...vem, duvida: true };
   const pedacos = r.metade || r.parte || r.valor != null;
-  if (cabem.length > 1 && pedacos) return { reply: `De qual: ${nomes(cabem, "ou")}? Mande o nome e o valor, por exemplo: *${cabem[0].nome.replace(/^o /, "")} ${r.valor ? String(r.valor).replace(".", ",") : 50}*.`, espera: espera(cabem, true) };
+  if (cabem.length > 1 && pedacos) return { reply: `De qual: ${emLista(cabem, "ou")}? Mande o nome e o valor, por exemplo: *${cabem[0].nome.replace(/^o /, "")} ${r.valor ? String(r.valor).replace(".", ",") : 50}*.`, espera: espera(cabem, true) };
   // "Algum destes já caiu?" e um "já" sozinho: não dá para saber qual ("Você já pagou a natação e o judô?" e "já" são os dois)
-  if (cabem.length > 1 && !r.nomes.length && !r.tudo && cabem.some((x) => x.entrada))
-    return { reply: `Qual: ${nomes(cabem, "ou")}? Se foi tudo, mande *tudo*.`, espera: espera(cabem), botoes: cabem.slice(0, 3).map((x) => ({ titulo: `${x.entrada ? "Caiu" : "Paguei"}: ${comMaiuscula(x.nome.replace(/^o /, ""))}`.slice(0, 20), texto: x.pedido })) };
+  if (cabem.length > 1 && !r.nomes.length && !r.tudo && (e.muda || cabem.some((x) => x.entrada)))
+    return qual(cabem);
   const total = cabem.length === 1 ? quantoFaltava(cabem[0].nome, cabem[0].entrada, d, hoje) : null;
   if ((r.parte || (r.metade && !total) || (e.parte && r.valor == null && !r.metade && !r.tudo)) && r.valor == null) return { reply: `Quanto ${cabem[0].entrada ? "já caiu" : "você já pagou"}? Pode mandar só o valor.`, espera: espera(cabem, true) };
   const valor = r.metade ? Math.round(total! * 50) / 100 : r.valor;
@@ -547,7 +712,7 @@ function comOResto(texto: string, hoje: string, responde: (t: string) => Respost
 }
 
 /** O que fazer com a resposta: os pedidos, ou uma frase (que pode deixar outra pergunta no ar). */
-export type RespostaEsperada = { intents: Intent[]; /** a pergunta não foi respondida, e continua no ar */ continua?: true } | { reply: string; espera?: Omit<Esperando, "em">; botoes?: { titulo: string; texto: string }[] };
+export type RespostaEsperada = ({ intents: Intent[]; /** a pergunta não foi respondida, e continua no ar */ continua?: true } | { reply: string; espera?: Omit<Esperando, "em">; botoes?: { titulo: string; texto: string }[] }) & { /** o app não tem certeza: quem lê primeiro é quem conversa, e isto só vale sem ele */ duvida?: true };
 
 /**
  * "Quanto foi?" respondido só com o número ("45", "foi 45,90", "caiu 480"), se a pergunta foi a última coisa dita.

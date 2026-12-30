@@ -11,7 +11,7 @@ import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO }
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 import { semGuardar, type Computed, type Dataset, type MonthView } from "./finance";
 import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar } from "./contasAbertas";
-import { fraseCurtaDasAntigas } from "./coordenador";
+import { fraseCurtaDasAntigas, fraseDoQueNaoCaiu } from "./coordenador";
 import { focoEmFrase } from "./focoNumeros";
 import { money, r2 } from "./money";
 import { perfilDe } from "./perfil";
@@ -202,8 +202,10 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       const convite = sem >= 1 ? ` Se lembrar de algum gasto de ${sem === 1 ? "ontem" : "ontem ou de anteontem"}, mande ${ondeAnotar}.` : "";
       // a mesma conta do cartão Hoje do app: o que já foi anotado hoje não diminui o valor do dia
       // (até o próximo dinheiro cair, o valor do dia vem do que está na conta)
-      const h = hojeDoMes(m, hoje, TIMEZONE, apertoDe(m));
-      const cai = h.entra != null ? diaDeCair(apertoDe(m), hoje) : null, ateCair = cai ? ` Até o dinheiro cair (dia ${cai}), conte só com o que está na conta.` : "";
+      const aperto = apertoDe(m), h = hojeDoMes(m, hoje, TIMEZONE, aperto);
+      // o salário do dia 5 que ela não disse se caiu fica de fora do valor de hoje: diz, logo depois do número
+      const naoContei = aperto?.naoCaiu ? ` ${fraseDoQueNaoCaiu(aperto.naoCaiu).replace(/\*/g, '"')}` : "";
+      const cai = h.entra != null ? diaDeCair(aperto, hoje) : null, ateCair = cai ? ` Até o dinheiro cair (dia ${cai}), conte só com o que está na conta.` : "";
       const jaSaiu = h.gasto > 0.004 ? ` Já saiu ${money(h.gasto)}.` : "";
       const receber = m.aReceber > 0.004 ? ` (contando ${money(m.aReceber)} que ainda vai receber)` : "";
       const contas = `as contas${semGuardar(m) ? "" : " e o guardado"}`;
@@ -212,8 +214,8 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         (livre > 0.004
           ? daManha
             // a notificação mostra o começo do texto: o número, as contas e só depois o mês
-            ? `Hoje você pode gastar até ${money(h.limite)}${anotado}.${jaSaiu}${vence}${ateCair} No mês ficam livres ${money(livre)} até ${ate}${vence ? "" : `, já separando ${contas}`}${receber}.`
-            : `Hoje você pode gastar até ${money(h.limite)}${anotado}.${jaSaiu}${ateCair} No mês ficam livres ${money(livre)} até ${ate}, já separando ${contas}${receber}.${vence}`
+            ? `Hoje você pode gastar até ${money(h.limite)}${anotado}.${jaSaiu}${naoContei}${vence}${ateCair} No mês ficam livres ${money(livre)} até ${ate}${vence ? "" : `, já separando ${contas}`}${receber}.`
+            : `Hoje você pode gastar até ${money(h.limite)}${anotado}.${jaSaiu}${naoContei}${ateCair} No mês ficam livres ${money(livre)} até ${ate}, já separando ${contas}${receber}.${vence}`
           : `Hoje o ideal é não gastar${anotado}: ${contas} já ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}.${vence}`) + convite,
         convite,
       );

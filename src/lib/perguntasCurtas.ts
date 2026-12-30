@@ -1,5 +1,6 @@
 // Perguntas de uma linha com resposta de uma linha: "pedi muito delivery?" e "trabalhei, mereço?".
 import { categoriaValida, falaDeEntrega, temNoNome } from "./categorias";
+import { semOQueNaoCaiu } from "./coordenador";
 import { monthKeyOf, monthName } from "./dates";
 import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes, sobraDoMes } from "./diaADia";
 import type { MonthView } from "./finance";
@@ -27,6 +28,7 @@ export function merecoTexto(m: MonthView, today: string, aperto: Aperto | null):
   const resta = r2(h.limite - h.gasto);
   if (resta > 0.004) return `Merece, até *${money(resta)}* hoje.`;
   if (livre <= 0.004) return `Merece, sim. Só que o livre deste mês acabou${sobra > 0.004 ? ", e o que sobra está separado para guardar" : ""}. ${DE_GRACA}`;
+  if (h.limite <= 0.004 && aperto?.naoCaiu) return `Merece, sim. Só que, ${semOQueNaoCaiu(aperto.naoCaiu)}, não há folga agora. ${DE_GRACA}`;
   if (h.limite <= 0.004) return `Merece, sim. Só que o que está na conta já tem destino até o dinheiro cair${diaDeCair(aperto, today) ? `, dia ${diaDeCair(aperto, today)}` : ""}. ${DE_GRACA}`;
   return `Merece, sim. Só que o de hoje já foi: saíram *${money(h.gasto)}*, e dava *${money(h.limite)}*.${h.dias > 1 && h.porDia > 0.004 ? " Amanhã tem mais." : ""}`;
 }

@@ -2,10 +2,10 @@
 // Agenda e na pergunta ela aparece sempre. O salário é 3.000 no dia 5, a luz 200 no dia 10 e a internet 100 no dia 20. Contas feitas à mão.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { base, gasto, limpo, pessoa, type Doc, type Pessoa } from "./pendente-base";
+import { base, conta, gasto, limpo, pessoa, type Doc, type Pessoa } from "./pendente-base";
 
 const HOJE = "quanto posso gastar hoje?", LISTA = "o que falta pagar?", TENIS = "posso comprar um tênis de 300?";
-const TIROU = /Tirei também|Já contando/, FICOU = /Não tirei/;
+const TIROU = /Tirei também|Já contando/, FICOU = /Este valor ainda não desconta/;
 const porDia = async (f: Pessoa) => (await f.foto()).porDia;
 /** O salário de janeiro caiu no dia 5, e ela marcou. */
 const comSalario = async (f: Pessoa) => { await f.dia("2027-01-05"); await f.diz("recebi o salário"); };
@@ -42,12 +42,27 @@ describe("a conta em aberto do mês passado, no que dá por dia", () => {
       await f.dia("2027-01-08"); assert.equal(await porDia(f), 112.5); await naLista(f, "Internet"); // o livre: 2.700 em 24
       for (const t of [HOJE, "quanto posso gastar?", "posso gastar 50?", TENIS]) {
         const r = await f.diz(t); assert.doesNotMatch(r, TIROU, r);
-        assert.match(r, /Não tirei a luz \(R\$ 200,00\) e a internet \(R\$ 100,00\), de dezembro, que continuam na lista\. Já pagou\? Mande, por exemplo: paguei a luz de dezembro\./, r);
+        assert.match(r, /Este valor ainda não desconta a luz e a internet de dezembro \(R\$ 300,00\), que estão sem resposta\. Já pagou\? Mande paguei a luz e a internet de dezembro\./, r);
       }
       // o que a frase manda dizer funciona, e a frase passa a falar só da que ficou
       await f.diz("paguei a luz de dezembro"); const r = await f.diz(HOJE);
-      assert.match(r, /Não tirei a internet de dezembro \(R\$ 100,00\), que continua na lista\. Já pagou\? Mande paguei a internet de dezembro\./, r);
+      assert.match(r, /Este valor ainda não desconta a internet de dezembro \(R\$ 100,00\), que está sem resposta\. Já pagou\? Mande paguei a internet de dezembro\./, r);
       await f.diz("paguei a internet de dezembro"); assert.doesNotMatch(await f.diz(HOJE), FICOU);
+    });
+  });
+  it("a frase diz quais e quanto, e a que ela manda dizer marca todas as que a frase disse", async () => {
+    const extra = (nomes: string[]) => (d: Doc) => { nuncaMarca()(d); nomes.forEach((n, i) => d.recurring.push(conta(13 + i, n, 50, 15))); };
+    for (const [nomes, frase, manda, pagas] of [
+      [[], "a luz e a internet de dezembro (R$ 300,00), que estão", "Já pagou? Mande paguei a luz e a internet de dezembro.", 2],
+      [["Água"], "a luz, a água e a internet de dezembro (R$ 350,00), que estão", "Já pagou? Mande paguei a luz, a água e a internet de dezembro.", 3],
+      // muitas: o total, e a primeira de exemplo
+      [["Água", "Gás", "Netflix"], "5 contas de dezembro (R$ 450,00), que estão", "Já pagou? Mande, por exemplo: paguei a luz de dezembro.", 1],
+      // com o nome repetido, a frase com todas não saberia qual
+      [["Escola", "Escola"], "4 contas de dezembro (R$ 400,00), que estão", "Já pagou? Mande, por exemplo: paguei a luz de dezembro.", 1],
+    ] as const) for (const claude of [null, { resposta: "Combinado." }]) await pessoa(extra([...nomes]), "2026-12-31", async (f) => {
+      await f.diz("saldo 900"); await comSalario(f); await f.dia("2027-01-08"); const antes = await porDia(f), r = await f.diz(HOJE);
+      assert.ok(r.includes(`Este valor ainda não desconta ${frase} sem resposta. ${manda}`), r);
+      await f.diz(manda.match(/paguei .*(?=\.$)/)![0], manda.includes("exemplo") ? null : claude); assert.equal((await f.ler()).recurringPaid.filter((p) => p.pago && p.month === "2026-12").length, pagas, manda); assert.equal(await porDia(f), antes);
     });
   });
   it("o saldo dito antes do vencimento não diz nada da conta que ainda ia vencer", async () => {
@@ -55,7 +70,7 @@ describe("a conta em aberto do mês passado, no que dá por dia", () => {
     await pessoa(nuncaMarca(), "2026-12-15", async (f) => {
       await f.diz("saldo 500"); await f.dia("2027-01-01"); assert.equal(await porDia(f), 50);
       await comSalario(f); await f.dia("2027-01-08"); assert.equal(await porDia(f), 110.71);
-      const r = await f.diz(HOJE); assert.match(r, /Tirei também a internet de dezembro \(R\$ 100,00\)/, r); assert.match(r, /Não tirei a luz de dezembro \(R\$ 200,00\), que continua na lista/, r);
+      const r = await f.diz(HOJE); assert.match(r, /Tirei também a internet de dezembro \(R\$ 100,00\)/, r); assert.match(r, /Este valor ainda não desconta a luz de dezembro \(R\$ 200,00\), que está sem resposta/, r);
     });
   });
   it("em fevereiro e em março vale a mesma regra, e a de dezembro não some da lista", async () => {
@@ -106,7 +121,7 @@ describe("ela disse que não pagou", () => {
       await f.diz("saldo 500"); await comSalario(f); await f.dia("2027-01-08"); assert.equal(await porDia(f), 112.5);
       for (const pago of ["1", "0"]) { const t = new FormData(); t.set("id", "12"); t.set("month", "2026-12"); t.set("pago", pago); await acoes.toggleRecurringAction(t); }
       assert.equal(await porDia(f), 110.71); // 3.500 − 100 − 300 de janeiro = 3.100 em 28
-      const r = await f.diz(HOJE); assert.match(r, /Tirei também a internet de dezembro/, r); assert.match(r, /Não tirei a luz de dezembro/, r);
+      const r = await f.diz(HOJE); assert.match(r, /Tirei também a internet de dezembro/, r); assert.match(r, /Este valor ainda não desconta a luz de dezembro/, r);
       await f.diz("desfazer"); await f.diz("desfazer"); assert.equal(await porDia(f), 112.5); assert.equal((await f.ler()).aindaDevo, undefined);
     });
   });

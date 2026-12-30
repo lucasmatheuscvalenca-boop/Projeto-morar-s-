@@ -48,9 +48,11 @@ export const toque = (html: string, rotulo: RegExp): FormData | null => {
 // quem lê está fora do ar: o app lê sozinho. Com `saida`, devolve o que o teste pediu
 type Saida = Record<string, unknown>;
 const nada = { acoes: [], fontes: [], sobre: [], comando: "", separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "" };
+/** o que o app mandou para quem lê, na última vez */
+export const mandou = { texto: "" };
 const cerebro = (saida: Saida | null) => {
   const cabeca = { "content-type": "application/json", "x-should-retry": "false" };
-  globalThis.fetch = (async () => saida
+  globalThis.fetch = (async (_url: unknown, o?: { body?: unknown }) => (mandou.texto = String(o?.body ?? ""), saida)
     ? new Response(JSON.stringify({ id: "msg", type: "message", role: "assistant", model: "m", content: [{ type: "text", text: JSON.stringify({ ...nada, ...saida }) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } }), { headers: cabeca })
     : new Response(JSON.stringify({ type: "error", error: { type: "api_error", message: "falhou" } }), { status: 400, headers: cabeca })) as typeof fetch;
 };
@@ -96,7 +98,8 @@ export interface Pessoa {
   dia: (d: string, hora?: number) => Promise<void>;
   /** um mês inteiro bem vivido: o salário cai no dia 5, as duas contas são pagas e o mercado leva 2.600 (sobram 100) */
   vive: (mes: string) => Promise<void>;
-  diz: (t: string, saida?: Saida | null) => Promise<string>;
+  /** no WhatsApp; com "app", na conversa do app */
+  diz: (t: string, saida?: Saida | null, canal?: "whatsapp" | "app") => Promise<string>;
   ler: () => Promise<Doc>;
   muda: (g: (d: Doc) => void) => Promise<unknown>;
   foto: () => Promise<Foto>;
@@ -135,10 +138,10 @@ export async function pessoa(ini: (d: Doc) => void, comeca: string, fn: (f: Pess
           d.bills.push(gasto(100 + Number(mes.slice(5)), mes, "Mercado", 2600, 9));
         });
       },
-      diz: async (t, saida = null) => {
+      diz: async (t, saida = null, canal = "whatsapp") => {
         cerebro(saida);
         let r: Awaited<ReturnType<typeof runText>>;
-        try { r = await runText(t, { source: "whatsapp", today: hoje, hora, agora: new Date() }); } finally { cerebro(null); }
+        try { r = await runText(t, { source: canal, today: hoje, hora, agora: new Date() }); } finally { cerebro(null); }
         agora += 30_000;
         return r.reply.replace(/\u00a0/g, " ").replace(/\*/g, "");
       },

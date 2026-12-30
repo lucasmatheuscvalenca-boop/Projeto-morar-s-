@@ -253,11 +253,12 @@ export function fraseDasAntigas({ mes, contas }: { /** vazio: são de meses dife
   const nomes = contas.map((x) => `${oNomeDela(x.nome)} (${money(x.valor)})`);
   return `Tirei também ${contas.length > 3 ? `${contas.length} contas ${deMes} (${money(soma)})` : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}${mes && `, ${deMes}`}`}, que aqui ainda estão em aberto. Se já pagou, me diz.`;
 }
-/** O contrário: a que está na lista e não saiu do valor (contasAbertas.ts, `ficamNaLista`). Diz, e pergunta. */
+/** O contrário: a que está na lista e não saiu do valor (contasAbertas.ts, `ficamNaLista`). Diz, e pergunta, com a frase que marca todas (`contasPagasEmLista`). */
 export function fraseDasQueFicam({ mes, contas }: { mes: string; contas: { nome: string; valor: number }[] }): string {
-  const deMes = mes ? ` de ${monthName(mes).toLowerCase()}` : "", os = contas.map((x) => `${oNomeDela(x.nome)} (${money(x.valor)})`), uma = contas.length === 1;
-  const quais = uma ? `${oNomeDela(contas[0].nome)}${deMes} (${money(contas[0].valor)})` : contas.length > 3 ? `${contas.length} contas${deMes || " de meses passados"} (${money(r2(contas.reduce((a, x) => a + x.valor, 0)))})` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}${deMes && `,${deMes}`}`;
-  return `Não tirei ${quais}, que ${uma ? "continua" : "continuam"} na lista. Já pagou? Mande${uma ? "" : ", por exemplo:"} *paguei ${oNomeDela(contas[0].nome)}${deMes}*.`;
+  const deMes = mes ? ` de ${monthName(mes).toLowerCase()}` : "", os = contas.map((x) => oNomeDela(x.nome)), uma = contas.length === 1, muitas = contas.length > 3, juntas = uma ? os[0] : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}`;
+  // de meses diferentes, com o nome repetido ou com uma fatura no meio, a frase com todas não marca: vai a primeira, de exemplo
+  const todas = uma || (!muitas && mes !== "" && new Set(os).size === os.length && !contas.some((x) => /^fatura /i.test(x.nome)));
+  return `Este valor ainda não desconta ${muitas ? `${contas.length} contas${deMes || " de meses passados"}` : `${juntas}${deMes}`} (${money(r2(contas.reduce((a, x) => a + x.valor, 0)))}), que ${uma ? "está" : "estão"} sem resposta. Já pagou? Mande${todas ? "" : ", por exemplo:"} *paguei ${todas ? juntas : os[0]}${deMes}*.`;
 }
 /** A mesma, curta, para "e amanhã?" e o aviso da noite: "Já contando o aluguel de dezembro, que ainda está em aberto." */
 export function fraseCurtaDasAntigas({ mes, contas }: { mes: string; contas: { nome: string }[] }): string {
@@ -265,12 +266,17 @@ export function fraseCurtaDasAntigas({ mes, contas }: { mes: string; contas: { n
   return `Já contando ${os.length === 1 ? `${os[0]} ${deMes}, que ainda está` : `${os.length > 3 ? `${os.length} contas ${deMes}` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}${mes && `, ${deMes}`}`}, que ainda estão`} em aberto.`;
 }
 /**
- * "Não contei a comissão (R$ 800,00), que era para o dia 22. Se já caiu, manda *recebi a comissão*.": o dinheiro que passou do dia e
+ * "Não contei a comissão (R$ 800,00), que era para o dia 22. Já caiu? Mande *recebi a comissão*.": o dinheiro que passou do dia e
  * ela não disse se caiu não entra no que dá por dia, e a resposta diz por que o número é menor.
  */
 export function fraseDoQueNaoCaiu(ganhos: { nome: string; valor: number; dia: number }[]): string {
   const soma = r2(ganhos.reduce((a, x) => a + x.valor, 0)), um = ganhos.length === 1, os = ganhos.map((x) => `${comArtigo(x.nome)} (${money(x.valor)})`);
-  return `Não contei ${um ? `${os[0]}, que era para o dia ${ganhos[0].dia}` : `${ganhos.length > 3 ? `${ganhos.length} ganhos (${money(soma)})` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}`}, que já passaram do dia`}. Se já caiu, manda *recebi ${comArtigo(ganhos[0].nome)}*.`;
+  return `Não contei ${um ? `${os[0]}, que era para o dia ${ganhos[0].dia}` : `${ganhos.length > 3 ? `${ganhos.length} ganhos (${money(soma)})` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}`}, que já passaram do dia`}. Já caiu? Mande *recebi ${comArtigo(ganhos[0].nome)}*.`;
+}
+/** O motivo de não ter folga quando esse dinheiro ficou de fora: "sem o salário". O que está na conta pode até sobrar, e não é dele que se fala. */
+export function semOQueNaoCaiu(ganhos: { nome: string }[]): string {
+  const os = ganhos.map((x) => comArtigo(x.nome));
+  return `sem ${os.length > 3 ? "o que já passou do dia de cair" : os.length > 1 ? `${os.slice(0, -1).join(", ")} e ${os.at(-1)}` : os[0]}`;
 }
 /** O espelho: quem não marca recebimento quase sempre já recebeu. O dinheiro segue contado, e a resposta diz. */
 export function fraseDoQueContei(ganhos: { nome: string; valor: number; dia: number }[]): string {
