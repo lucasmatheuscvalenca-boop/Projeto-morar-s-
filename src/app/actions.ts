@@ -523,7 +523,7 @@ export async function saveIncomeAction(f: FormData) {
       delete patch.ganhoManual;
     }
     // "Cai em": o mês em que o dinheiro entra na conta
-    const caiEm = str(f, "caiEm"), hoje = todayISO(), { jaNoSaldoDela } = await import("@/lib/receberDeAntes");
+    const caiEm = str(f, "caiEm"), hoje = todayISO(), { jaNoSaldoDela, voltouAFaltar } = await import("@/lib/receberDeAntes");
     await act("app", `Ganho editado: ${fields.descricao}`, (d) => {
       const antes = d.incomes.find((x) => x.id === id);
       const copia = antes ? { ...antes } : null;
@@ -533,6 +533,7 @@ export async function saveIncomeAction(f: FormData) {
       // o fixo que muda aqui muda também nos próximos meses que já estavam montados
       if (copia && depois) undo.push(...ops.fixoAdiante(d, copia, depois));
       if (isMonthKey(caiEm)) undo.push(...ops.moverGanho(d, id, caiEm));
+      if (copia) undo.push(...voltouAFaltar(d, copia, hoje));
       return comARegra(d, undo);
     });
   } else if (isMonthKey(month)) {

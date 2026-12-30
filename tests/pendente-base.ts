@@ -21,7 +21,7 @@ const Real = Date;
 let agora = +new Real("2026-12-12T15:00:00Z");
 class Parado extends Real { constructor(...a: any[]) { if (a.length) super(...(a as [any])); else super(agora); } static now() { return agora; } }
 (globalThis as any).Date = Parado;
-export const relogio = (dia: string, hora = 12) => { agora = +new Real(`${dia}T${String(hora + 3).padStart(2, "0")}:00:00Z`); };
+export const relogio = (dia: string, hora = 12) => { agora = +new Real(`${dia}T00:00:00Z`) + (hora + 3) * 3600_000; };
 
 const pedir = createRequire(__filename);
 pedir.extensions[".css"] = () => {};

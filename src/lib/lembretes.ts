@@ -55,12 +55,13 @@ export function janelaDaHora(hora: number): number | null {
  * Nos 4 por dia, a pergunta do dia, o passo do começo e o ano que acabou não somam um quinto aviso: ocupam a vez do
  * meio-dia ou das 18h que ainda está livre. Nos outros modos, qualquer hora serve.
  */
-export function temVez(doc: Pick<Doc, "lembretes" | "sent" | "recurring" | "incomes">, hoje: string, janela: number | null): boolean {
+export function temVez(doc: Pick<Doc, "lembretes" | "sent" | "recurring" | "incomes" | "push">, hoje: string, janela: number | null): boolean {
   if (!quatroPorDia(doc)) return true;
   if ((janela !== 12 && janela !== 18) || doc.sent.includes(`lembrete:${hoje}:${janela}`)) return false;
   const abertura = janelaDaAbertura(doc.lembretes);
-  // o resumo da manhã não chegou (aparelho fora do ar): a vez é das contas que ele diria
-  const naoChegou = abertura != null && abertura < janela && !doc.sent.includes(`lembrete:${hoje}:${abertura}`) && !contaNova(doc);
+  // o resumo da manhã não chegou (aparelho fora do ar): a vez é das contas que ele diria. Quem usa só o WhatsApp não tem
+  // aparelho, e não há resumo para esperar: a vez está livre
+  const naoChegou = Boolean(doc.push?.length) && abertura != null && abertura < janela && !doc.sent.includes(`lembrete:${hoje}:${abertura}`) && !contaNova(doc);
   return janela !== abertura && !naoChegou;
 }
 

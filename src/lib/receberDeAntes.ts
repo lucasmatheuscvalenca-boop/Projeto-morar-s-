@@ -2,7 +2,7 @@
 import { dataNoMes } from "./agendaDoMes";
 import { addMonths, monthKeyOf, parseISO } from "./dates";
 import { aindaDeve, mesDito } from "./contasConversa";
-import { computeAll, type Computed, type IncomeView } from "./finance";
+import { computeAll, type Computed, type Income, type IncomeView } from "./finance";
 import { entraAgora, ganhosDeAntes, refDoGanho } from "./ganhosDeAntes";
 import { receberComOSaldo } from "./jaNoSaldo";
 import { r2 } from "./money";
@@ -43,6 +43,18 @@ export function marcarRecebido(d: Doc, id: number, hoje: string): UndoOp[] {
 export function jaNoSaldoDela(d: Doc, id: number, jaTinha: number, hoje: string): void {
   const i = computeAll(datasetOf(d), hoje).months.flatMap((m) => m.incomes).find((x) => x.id === id);
   if (i) receberComOSaldo(d, hoje, id, r2(i.recebido - jaTinha), diaDoGanho(d, i));
+}
+
+/**
+ * Tirou a marca de que caiu no formulário do ganho (Recebido vira Pendente, ou só uma parte): é ela dizendo que o que falta não caiu, como
+ * na conversa. Sem guardar isso, o que já passou do dia contava como dinheiro que cai hoje, e o valor por dia subia. O que ainda vai
+ * chegar no dia dele segue a regra de sempre. `era`: o ganho antes de mudar.
+ */
+export function voltouAFaltar(d: Doc, era: Income, hoje: string): UndoOp[] {
+  const i = d.incomes.find((x) => x.id === era.id), ref = refDoGanho(era.id);
+  if (!i || i.auto || era.status === "Pendente" || i.status === "Recebido" || i.status === era.status || ref in (d.aindaDevo ?? {})) return [];
+  const data = dataNoMes(i.month, i.dia ?? null);
+  return i.month < monthKeyOf(hoje) || (data != null && data <= hoje) ? [aindaDeve(d, ref, "")] : [];
 }
 
 /**
