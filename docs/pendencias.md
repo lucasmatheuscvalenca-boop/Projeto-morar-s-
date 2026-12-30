@@ -68,6 +68,8 @@ Atualizado em: 30/12/2026
   - "não paguei a água", depois o botão "Paguei" da fatura e "desfazer": o desfazer mexe no valor da fatura;
   - "paguei 500 da fatura dia 30/12", com o banco já sem os 500, desconta outra vez;
   - "adiantei 53,20 da fatura de janeiro", com só R$ 49,90 anotados nela: dá a fatura inteira como paga e some com a previsão (visto em 30/12; entra no passo de contas e gastos);
+  - "recebi o salário e hoje paguei a luz", com o salário já no saldo dito: soma o salário de novo (sem o "hoje", acerta; visto em 30/12);
+  - "posso comprar?" com o salário só no dia 20 e o banco com o valor exato da compra diz "Cabe" (visto em 30/12);
   - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
 - [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
