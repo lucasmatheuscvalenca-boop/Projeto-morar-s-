@@ -52,6 +52,10 @@ Atualizado em: 29/12/2026
   - pagar só uma parte marca a conta inteira;
   - na tela, o botão "Lançar" da conferência do saldo não fala da conta que pode explicar a diferença (muda o visual: mostrar ao Lucas antes);
   - o botão "Paguei" da fatura, na tela, não tem desfazer.
+  - **dinheiro a mais (achado em 30/12):** marcar a conta como paga, mandar o saldo do banco (que bateu) e desmarcar a conta soma o valor dela de novo ao saldo;
+  - "não paguei a água", depois o botão "Paguei" da fatura e "desfazer": o desfazer mexe no valor da fatura;
+  - "paguei 500 da fatura dia 30/12", com o banco já sem os 500, desconta outra vez;
+  - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
 - [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
 - [ ] Conferir num iPhone de verdade a seta do "Instalar o app" (iOS 26 com a barra compacta, "Embaixo" e "No alto") e no iPad do Lucas. O site não consegue saber onde fica a barra do Safari; o "Não achou aí? Mostrar outro lugar" cobre os outros jeitos e o app lembra o escolhido.
