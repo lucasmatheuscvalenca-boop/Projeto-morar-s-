@@ -67,6 +67,7 @@ Atualizado em: 30/12/2026
   - **dinheiro a mais (achado em 30/12):** marcar a conta como paga, mandar o saldo do banco (que bateu) e desmarcar a conta soma o valor dela de novo ao saldo;
   - "não paguei a água", depois o botão "Paguei" da fatura e "desfazer": o desfazer mexe no valor da fatura;
   - "paguei 500 da fatura dia 30/12", com o banco já sem os 500, desconta outra vez;
+  - "adiantei 53,20 da fatura de janeiro", com só R$ 49,90 anotados nela: dá a fatura inteira como paga e some com a previsão (visto em 30/12; entra no passo de contas e gastos);
   - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
 - [ ] Conferir o primeiro pagamento real por Pix que renova sozinho (depois que o Lucas ligar e testar).
