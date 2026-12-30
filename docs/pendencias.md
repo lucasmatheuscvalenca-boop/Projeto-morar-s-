@@ -80,7 +80,12 @@ Atualizado em: 30/12/2026
   - "já paguei as duas" e "só o aluguel" não são entendidos como resposta da pergunta.
   - contas e recebimentos sem resposta, **segunda parte (antes de 1/2)**, da conferência final de 30/12: pergunta final no último dia do mês; "ainda vale?" na segunda virada; botões "Outro dia" e "Não vai mais"; o total das repetidas ("2 aluguéis"); os mesmos avisos para o recebimento atrasado; "já paguei todas" depois de 20 horas ou com outra mensagem no meio; sem o cérebro, "o que eu tenho atrasado?", "a comissão não vai mais cair" e "não vou pagar a internet de dezembro"; "vou pagar a luz e a internet dia 10" (duas contas) só cria lembrete;
   - contas e recebimentos sem resposta, o que o revisor deixou em 30/12 (nada é pior do que já está no ar): "paguei a luz, a internet só dia 10" com o cérebro ainda marca as duas; "tudo pago menos a luz", na pergunta de qual muda de dia, muda as outras; "recebi o aluguel e paguei a luz", com conta e recebimento de mesmo nome, marca a conta; "a luz veio 250" marca como paga; "paguei a luz do Bruno", sem o cérebro, marca a luz da casa; "as duas" com um item só responde estranho; "uber de 25" depois de "diga qual com o valor", sem o cérebro, anota mais R$ 25,00;
-  - **antes de 1/1, se der:** quem usa só o WhatsApp e recebe 4 avisos por dia não recebe a mensagem de quando o mês acaba (ela espera o resumo das 8h, que só sai com aparelho ligado);
+  - [x] quem usa só o WhatsApp e recebe 4 avisos por dia não recebia a mensagem de quando o mês acaba: resolvido em 30/12 (ce02ead);
+  - com dois ou mais recebimentos em aberto (comissão de 800 e aula de 300), "recebi 3000" depois da mensagem pergunta "De qual: Aula ou Comissão?", sem falar do salário (visto em 30/12);
+  - depois de "De qual?", responder só "o salário" devia usar o valor que a pessoa já disse (visto em 30/12);
+  - quem usa só o WhatsApp, com a trava de 900 mensagens do mês ligada: a pergunta não sai, mas conta como feita (visto em 30/12);
+  - desfazer uma mudança que também trocou o mês do recebimento deixa o valor por dia diferente do de antes (visto em 30/12);
+  - quem não tem nada previsto para o mês seguinte (vive de comissão ou bico): o valor por dia sai alto, porque as contas do mês seguinte não entram na conta (visto em 30/12);
   - comissão sem data, no último dia do mês, ainda conta no valor por dia mesmo depois de "a comissão ainda não caiu" (já é assim no ar; visto em 30/12);
   - na tela de dezembro com os dados de teste, "Sobrou" dá R$ 60,00 a menos do que entrou menos o que saiu: descobrir se é o que foi guardado (visto em 30/12).
 - [ ] Montar os vídeos curtos (depende dos áudios do Lucas).
