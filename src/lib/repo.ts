@@ -1,3 +1,4 @@
+import { faltaComDono } from "./dinheiroComDono";
 import { contaNovaNoFixo, voltarSeparacao } from "./separar";
 import { donoDeTodoMes } from "./destinoDoDono";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
@@ -374,9 +375,11 @@ export const ops = {
       const ganho = i.ganhoManual ?? (i.tipo === "Comissão" && i.valorSistema != null ? r2(i.valorSistema * d.settings.taxaComissao) : 0);
       const falta = r2(ganho - recebido);
       if (falta <= 0.004) return [];
+      // o que era da viagem continua da viagem: só a parte do dono que ainda não caiu
+      const resta = i.dono?.separa ? faltaComDono({ dono: i.dono, ganho, recebido }) : 0, dono = resta > 0.004 ? { para: i.dono!.para, separa: true as const, so: resta, ...(i.dono!.meta != null ? { meta: i.dono!.meta } : {}), ...(i.dono!.guardado != null ? { guardado: 0 } : {}) } : undefined;
       const nota = `O restante (${falta.toFixed(2).replace(".", ",")}) passou para ${monthName(para).toLowerCase()}.`;
       const undo = ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null, ganhoManual: recebido, obs: i.obs ? `${i.obs} ${nota}` : nota });
-      undo.push(...ops.addIncome(d, { month: para, descricao: `${i.descricao} (restante)`, tipo: i.tipo, valorSistema: null, ganhoManual: falta, status: "Pendente", valorRecebido: null, obs: `Restante de ${monthName(i.month).toLowerCase()}.`, movidoDe: i.month }));
+      undo.push(...ops.addIncome(d, { month: para, descricao: `${i.descricao} (restante)`, tipo: i.tipo, valorSistema: null, ganhoManual: falta, status: "Pendente", valorRecebido: null, obs: `Restante de ${monthName(i.month).toLowerCase()}.`, movidoDe: i.month, ...(dono ? { dono } : {}) }));
       return undo;
     }
     // voltando para o mês de origem, volta a ser o ganho de todo mês

@@ -109,7 +109,7 @@ function atrasado(i: IncomeView, k: Caindo): boolean {
 }
 
 /** De duas partes por cair, qual é a deste dinheiro: a do valor dele (ou quase), a do dia dele, e a mais antiga. */
-const aMelhor = (k: Caindo, valor: number | null) => (x: IncomeView, y: IncomeView) => {
+export const aMelhor = (k: Caindo, valor: number | null) => (x: IncomeView, y: IncomeView) => {
   const nota = (i: IncomeView) => (valor != null && igual(valor, i.falta) ? 0 : valor != null && quase(valor, i.falta) ? 1 : 2);
   return nota(x) - nota(y) || Number(perto(y, k)) - Number(perto(x, k)) || (faltam(x, k) ?? 99) - (faltam(y, k) ?? 99);
 };

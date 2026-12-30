@@ -33,6 +33,8 @@ export type Intent =
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true; /** tirou, e o gasto veio na mesma mensagem */ comGasto?: true }
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
+  /** "Tudo que falta receber só vem dia 10 de janeiro": estes ganhos (e estas fontes que variam) mudam de data. `dia` null: ela não disse */
+  | { kind: "adiarGanhos"; ids: number[]; fontes: string[]; tudo: boolean; mes: string; dia: number | null }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
   | { kind: "contaFixa"; conta: string; valor: number; dia: number | null; parcelas: number | null; /** quanto as parcelas passam do preço que ela disse */ juros?: number; /** o grupo da compra que virou parcelas */ categoria?: string; /** qual parcela é a deste mês (padrão 1) */ parcelaAtual?: number; /** "a partir de dezembro": AAAA-MM */ aPartirDe?: string; /** toda semana: 0 = domingo … 6 = sábado */ semana?: number; /** todo ano: o próximo mês em que vence (AAAA-MM) */ anual?: string; /** e a deste ano: já paga, paga em parte, ainda a pagar, na dúvida, ou à parte do que já está anotado (contaDoAno.ts) */ desteAno?: DesteAno; /** quanto ela disse que já pagou da deste ano */ pago?: number }
   /** Conta de uma vez só, com vencimento e aviso ("me lembra de pagar o IPVA dia 20, 1.340") */
