@@ -52,7 +52,7 @@ async function manda(texto: string, claude: Record<string, unknown> | null = nul
     try {
       const r = await runText(texto, { source: "whatsapp", today: HOJE, hora: 12, agora: new Date("2026-12-14T15:00:00Z") });
       const d = (await readDoc()) as any;
-      return { reply: String(r.reply).replace(/\u00a0/g, " "), zap: String(r.whatsapp ?? r.reply), gastos: d.bills.map((b: any) => [b.conta, b.valor]).sort(), ganhos: d.incomes.filter((i: any) => i.id !== 1 && !i.auto).map((i: any) => [i.descricao, i.ganhoManual]), doc: JSON.stringify(d), saiu };
+      return { reply: String(r.reply).replace(/\u00a0/g, " "), zap: String(r.whatsapp ?? r.reply), gastos: d.bills.map((b: any) => [b.conta, b.valor]).sort(), ganhos: d.incomes.filter((i: any) => i.id !== 1 && !i.auto).map((i: any) => [i.descricao, i.ganhoManual]), doc: JSON.stringify(d).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "(hora)"), saiu };
     } finally { leu = null; }
   });
 }
