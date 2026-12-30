@@ -34,6 +34,8 @@ export interface TesteDoZap extends Comeco {
   /** o mês (AAAA-MM) em que ele já ficou sabendo que o teste chegou ao limite do Claude */
   limite?: string;
 }
+/** Foi dito na conta dele antes de o modo teste abrir (ou, já fechado, antes de ele sair)? Depois do teste, ninguém está respondendo àquilo. */
+export const antesDoTeste = (d: Pick<Doc, "whatsapp">, em: string): boolean => Date.parse(em) < (d.whatsapp?.teste?.saiu ?? d.whatsapp?.teste?.entrou ?? 0);
 
 /** Um passo: ler a mensagem (na conta de mentira, quando tem `teste`) ou só dizer uma coisa. */
 export type Passo = { ler: IncomingMessage; teste?: Comeco } | { dizer: string; botoes?: BotaoConversa[]; teste: boolean };

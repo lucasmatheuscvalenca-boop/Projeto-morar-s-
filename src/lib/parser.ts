@@ -107,6 +107,8 @@ export type Intent =
   /** mudar um lançamento que já existe: valor, nome ou dia ("o pix do Marcos do dia 3 foi 140") */
   | { kind: "corrigir"; alvo: AlvoLancamento | null; descricao: string | null; valor: number | null; mes: string | null; dia: number | null; valorNovo: number | null; descricaoNova: string | null; /** "o uber foi 32": sem um uber de agora há pouco para corrigir, é um gasto novo */ seNao?: Extract<Intent, { kind: "gasto" }>; /** "não, o mercado foi 88": está corrigindo, e não contando outro */ corrigindo?: true; /** a conta fixa muda só a partir deste mês (AAAA-MM) */ desde?: string }
   | { kind: "lancarDiferenca" }
+  /** "tira do saldo": as contas marcadas que tinham ficado de fora do último saldo; ou só o que dizer, sem tirar nada (tiraDoSaldo.ts) */
+  | { kind: "tiraDoSaldo"; refs: string[]; diz?: string }
   /** "me paga 400 todo mês", de quem tem um salário anotado: pergunta de quem é, sem mexer nele (enganos.ts). dias: quando vem em duas vezes */
   | { kind: "liberar"; /** "libera o da viagem": de onde (donoConversa.ts) */ de: string; valor: number | null }
   | { kind: "contarNaMeta" }

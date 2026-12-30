@@ -154,7 +154,10 @@ const pagos = (d: Doc, desde = "2026-12") => [
 /** Marcou como paga, e o app não sabe se o saldo que ela mandou já estava sem esse dinheiro. */
 const tirou = (t: Tipo, v: Virada, saldo: string, em: string) => `Tirei ${ARTIGO[t]} de ${v.nome} do saldo de R$ ${saldo}, que você me mandou em ${em}. Se ele já estava sem esse dinheiro, me manda o saldo de agora.`;
 /** Mandou o saldo de novo, e ele já estava sem o dinheiro. */
-const acertado = (t: Tipo) => `Acertado. O dinheiro d${ARTIGO[t]} já tinha saído antes. Se foi outro dinheiro que entrou, me diz quanto.`;
+const OUTRO = "Se foi outro dinheiro que entrou, manda recebi ";
+const acertado = (t: Tipo, valor = "1.300") => `Acertado. O dinheiro d${ARTIGO[t]} já tinha saído antes. ${OUTRO}${valor}.`;
+/** Marcou como paga a conta de que o app tinha perguntado: o dinheiro não sai de novo, e a resposta diz. */
+const ficou = (quais: string, saldo: string, em: string) => `Não tirei ${quais} do saldo de R$ ${saldo}: o dinheiro já tinha saído quando você me mandou esse saldo, em ${em}. Se saiu depois, manda tira do saldo.`;
 const frase = (t: Tipo, v: Virada) => `Tirei também ${ARTIGO[t]} de ${v.nome} (R$ 1.300,00), que aqui ainda está em aberto. Se já pagou, me diz.`;
 
 /** A mesma fala lida pelo próprio app e por quem lê, que devolve a frase do comando. */
@@ -187,7 +190,7 @@ describe("2. a previsão do saldo e o saldo do banco", () => {
       const saldo = 2100 - falta, onde = `conta de ${valor}, faltaram ${falta}`;
       const s = await f.diz(`saldo ${saldo}`); assert.match(s, /Diferença: -/, onde); assert.equal(/É o valor do dentista/.test(s), saiu, onde);
       const r = await f.diz("já paguei o dentista de dezembro");
-      assert.deepEqual([(await f.foto()).previsao!.base, /do saldo/.test(r)], [saiu ? saldo : saldo - valor, !saiu], `${onde}: ${r}`);
+      assert.deepEqual([(await f.foto()).previsao!.base, /^Tirei o dentista de dezembro do saldo/m.test(r), /^Não tirei o dentista de dezembro do saldo/m.test(r)], [saiu ? saldo : saldo - valor, !saiu, saiu], `${onde}: ${r}`);
     });
   });
 });
@@ -293,7 +296,7 @@ describe("7. pagou pelo banco, mandou o saldo, e só depois disse que pagou", ()
         for (const [antes, fala] of [[LISTA, "já paguei"], [LISTA, `paguei ${FALA[t]} de ${v.nome}`], [HOJE, `já paguei ${FALA[t]} de ${v.nome}`]]) {
           await f.diz(antes);
           const r = await f.diz(fala);
-          assert.doesNotMatch(r, /do saldo|antes/, `${qual}, ${fala}`);
+          assert.ok(r.includes(ficou(`${ARTIGO[t]} de ${v.nome}`, "800,00", `1/${Number(um.slice(5, 7))}`)), `${qual}, ${fala}: ${r}`); assert.doesNotMatch(r, /^Tirei|saído antes/m, `${qual}, ${fala}`);
           assert.deepEqual([await semIcone(f), pagos(await f.ler(), velho(v))], [dia1, [velho(v)]], `${qual}, ${fala}`);
           assert.doesNotMatch(`${await f.diz(HOJE)} ${await f.quadro()}`, /Tirei|tiradas dele/);
           await f.diz("desfazer");
@@ -400,7 +403,7 @@ describe("7. pagou pelo banco, mandou o saldo, e só depois disse que pagou", ()
     ] as [string, Saida | null, number, number, number, boolean][]) await pessoa(base("avulsa", DEZ), ultimo(DEZ), async (f) => {
       await f.dia(no(DEZ, dia)); await f.diz(`saldo ${saldo}`); if (dia < 3) await f.dia(no(DEZ, 3));
       const r = await f.diz(fala, saida);
-      assert.deepEqual([pagos(await f.ler()), (await f.foto()).previsao!.base, /do saldo/.test(r)], [["2026-12"], fica, diz], `${fala}, ${saldo}: ${r}`);
+      assert.deepEqual([pagos(await f.ler()), (await f.foto()).previsao!.base, /^Tirei/m.test(r), /^Não tirei/m.test(r)], [["2026-12"], fica, diz, fala === "já paguei"], `${fala}, ${saldo}: ${r}`);
     });
     // no primeiro saldo não há com o que comparar: vale o dia que ela disse
     await pessoa((d) => { base("avulsa", DEZ)(d); d.incomes = []; }, ultimo(DEZ), async (f) => { await f.dia(no(DEZ, 1)); assert.match(await f.diz("saldo 700"), /^Anotei o saldo/); await f.diz("paguei dentista dia 29/12"); assert.deepEqual([pagos(await f.ler()), (await f.foto()).previsao!.base], [["2026-12"], 700]); });
@@ -513,7 +516,7 @@ describe("7. pagou pelo banco, mandou o saldo, e só depois disse que pagou", ()
       await f.dia(no(DEZ, 1)); await f.diz("saldo 700");
       assert.match(await f.diz("paguei 1400 do dentista de dezembro"), /Tirei o dentista de dezembro do saldo de R\$ 700,00/);
       assert.equal((await f.foto()).previsao!.base, -700);
-      assert.equal(await f.diz("saldo 700"), acertado("avulsa")); await f.diz("desfazer");
+      assert.equal(await f.diz("saldo 700"), acertado("avulsa", "1.400")); await f.diz("desfazer");
       await f.diz("desfazer");
       const b = (await f.ler()).bills.find((x) => x.id === 50)!;
       assert.deepEqual([b.valor, b.pago], [1300, false]);
@@ -543,7 +546,7 @@ describe("7. pagou pelo banco, mandou o saldo, e só depois disse que pagou", ()
       assert.ok(r.includes(tirou(t, v, "800,00", `1/${Number(v.novo.slice(5))}`)), `${qual}: ${r}`);
       assert.deepEqual([(await f.foto()).previsao!.base, (await f.foto()).livre], [-500, Math.round((livre - 1300) * 100) / 100], qual);
       const s = await f.diz("saldo 800");
-      assert.equal(s, `O app esperava -R$ 500,00 e o banco mostra R$ 800,00. Diferença: R$ 1.300,00.\n\nEntrou mais do que o anotado. O Gasto não anotado de R$ 1.300,00 e ${ARTIGO[t]} parecem o mesmo dinheiro, contado duas vezes: se for, mande apagar gasto não anotado. Se foi outro dinheiro que entrou, me diz quanto.`, qual);
+      assert.equal(s, `O app esperava -R$ 500,00 e o banco mostra R$ 800,00. Diferença: R$ 1.300,00.\n\nEntrou mais do que o anotado. O Gasto não anotado de R$ 1.300,00 e ${ARTIGO[t]} parecem o mesmo dinheiro, contado duas vezes: se for, mande apagar gasto não anotado. ${OUTRO}1.300.`, qual);
       // apagado, o livre e o saldo voltam ao certo, e a conferência seguinte bate
       await f.diz("apagar gasto não anotado");
       assert.deepEqual([(await f.foto()).previsao!.base, (await f.foto()).livre], [800, livre], qual);
@@ -635,7 +638,7 @@ describe("8. \"já paguei\" marca só as que o app disse, e a ordem é a das dat
         assert.equal(r.split("Tirei o dentista, a escola de inglês e o gás, de dezembro, do saldo de R$ 1.300,00, que você me mandou em 1/1. Se ele já estava sem esse dinheiro, me manda o saldo de agora.").length, 2, r);
         if (fala === "já paguei") { await f.diz("desfazer"); await f.diz("quanto posso gastar hoje?"); }
       }
-      assert.equal(await f.diz("saldo 1300"), "Acertado. O dinheiro do dentista, da escola de inglês e do gás já tinha saído antes. Se foi outro dinheiro que entrou, me diz quanto.");
+      assert.equal(await f.diz("saldo 1300"), `Acertado. O dinheiro do dentista, da escola de inglês e do gás já tinha saído antes. ${OUTRO}1.500.`);
     });
   });
   it("da mais antiga para a mais nova, no \"Pede atenção\" e na lista da conversa", async () => {
@@ -683,7 +686,7 @@ describe("9. o app não supõe, pergunta: a pergunta fica no saldo, e só vale n
       await f.dia(em); const r = await f.diz("saldo 800"), onde = `${em}, ${t}, ${fala}`;
       assert.equal(r, `O app esperava R$ 2.100,00 e o banco mostra R$ 800,00. Diferença: -R$ 1.300,00.\n\nÉ o valor d${ARTIGO[t]}${deDez}, que aqui ainda está em aberto. Já pagou? Manda já paguei.`, onde);
       const { previsao, livre } = await f.foto(); assert.equal(previsao!.menor, -500, onde);
-      const p = await f.diz(fala), x = await f.foto(); assert.doesNotMatch(p, /Tirei|do saldo/, onde);
+      const p = await f.diz(fala), x = await f.foto(); assert.ok(p.includes(ficou(`${ARTIGO[t]}${deDez}`, "800,00", deDez ? "1/1" : "29/12")), `${onde}: ${p}`); assert.doesNotMatch(p, /^Tirei/m, onde);
       assert.deepEqual([pagos(await f.ler()), x.previsao!.base, x.previsao!.fim, x.livre], [["2026-12"], 800, previsao!.fim + 1300, livre], `${onde}: ${p}`);
       assert.match(await f.diz("saldo 800"), /^Bateu/, onde);
     });
@@ -796,7 +799,7 @@ describe("9. o app não supõe, pergunta: a pergunta fica no saldo, e só vale n
   it("depois de \"Acertado\", se foi outro dinheiro que entrou, ela diz e a conferência seguinte bate", async () => {
     for (const [nome, valor, ganho] of [["Internet", 95, "recebi 95 do João ontem"], ["Aluguel", 1300, "recebi 1300 de comissão ontem"]] as const) await pessoa(noDiaDez(nome, valor), "2026-12-12", async (f) => {
       assert.match(await f.diz(`saldo ${800 + valor}`), /^Bateu/); await f.dia("2026-12-13"); await f.diz(`paguei ${nome.toLowerCase()}`); await f.dia("2026-12-15");
-      const r = await f.diz(`saldo ${800 + valor}`); assert.match(r, /^Acertado\. O dinheiro d[oa] \S+ já tinha saído antes\. Se foi outro dinheiro que entrou, me diz quanto\.$/, r);
+      const r = await f.diz(`saldo ${800 + valor}`); assert.equal(r, `Acertado. O dinheiro ${nome === "Aluguel" ? "do aluguel" : "da internet"} já tinha saído antes. ${OUTRO}${valor === 95 ? "95" : "1.300"}.`);
       await f.diz(ganho); assert.equal((await f.foto()).previsao!.base, 800 + valor, nome);
       assert.match(await f.diz(`saldo ${800 + valor}`), /^Bateu/, nome);
     });
@@ -902,10 +905,264 @@ describe("9. o app não supõe, pergunta: a pergunta fica no saldo, e só vale n
   it("lançou, marcou e mandou o saldo: \"lançar diferença\" de novo repete o conselho, e não cria nada", async () => {
     for (const [nome, saldo, valor] of [["k1", "180", "1.100"], ["lia", "118,65", "900"]] as const) for (const onde of ["conversa", "tela"]) await pessoa(gente(nome), "2026-12-31", async (f) => {
       await f.dia(UM); await f.diz(`saldo ${saldo}`); await f.diz("lançar diferença"); await f.dia(DOIS); await f.diz("paguei o aluguel de dezembro"); await f.dia(TRES); await f.diz(`saldo ${saldo}`); const { livre, previsao } = await f.foto();
-      assert.equal(onde === "tela" ? (await naTela(Number(valor.replace(".", ""))))?.replace(/\u00a0/g, " ") : await f.diz("lançar diferença"), `O Gasto não anotado de R$ ${valor},00 e o aluguel parecem o mesmo dinheiro, contado duas vezes: se for, mande apagar gasto não anotado. Se foi outro dinheiro que entrou, me diz quanto.`, onde);
+      assert.equal(onde === "tela" ? (await naTela(Number(valor.replace(".", ""))))?.replace(/\u00a0/g, " ") : await f.diz("lançar diferença"), `O Gasto não anotado de R$ ${valor},00 e o aluguel parecem o mesmo dinheiro, contado duas vezes: se for, mande apagar gasto não anotado. ${OUTRO}${valor}.`, onde);
       assert.deepEqual([(await f.foto()).livre, (await f.foto()).previsao!.base, (await f.ler()).incomes.some((i) => /Entrada não anotada/.test(i.descricao))], [livre, previsao!.base, false]); assert.equal(previsao!.base, Number(saldo.replace(",", ".")));
       // apagado, o livre e o saldo ficam certos
       await f.diz("apagar gasto não anotado"); assert.deepEqual([(await f.foto()).livre, (await f.foto()).previsao!.base], [Math.round((livre + Number(valor.replace(".", ""))) * 100) / 100, previsao!.base]);
+    });
+  });
+});
+
+describe("10. \"Não tirei o aluguel do saldo… manda tira do saldo\": o app avisa, e só tira a que ficou de fora", () => {
+  const UM = "2027-01-01", TRES = "2027-01-03", ANO = ["2026-10", "2026-11", "2026-12"];
+  type Nome = "aluguel" | "agua" | "sofa" | "dentista" | "escola" | "fatura";
+  const FIXAS = { aluguel: [10, "Aluguel", 1300, 28], agua: [12, "Água", 60, 15], sofa: [13, "Sofá", 400, 20] } as const, SOLTAS = { dentista: [50, "Dentista", 60, 27], escola: [51, "Escola", 250, 26] } as const, ID: Record<string, number> = { aluguel: 10, agua: 12, sofa: 13, dentista: 50, escola: 51 };
+  /** Com tudo de dezembro pago sobram 800 na conta (e `extra`): o app espera isso mais as que estão em aberto e já saíram do mês. */
+  const casa = (abertas: Nome[], o: { pagas?: Nome[]; extra?: number; livro?: boolean } = {}) => (d: Doc) => {
+    base("avulsa", DEZ, { sobra: 800 })(d); d.bills = d.bills.filter((b) => b.id !== 50);
+    const todas = [...abertas, ...(o.pagas ?? [])], valor = (x: Nome) => (x === "fatura" ? 900 : x in FIXAS ? FIXAS[x as "agua"][2] : SOLTAS[x as "escola"][2]), daSoma = (x: Nome, month: string) => x in FIXAS || month === "2026-12", ganho = 1120 + todas.reduce((t, x) => t + valor(x), 0);
+    for (const [k, [id, nome, v, dia]] of Object.entries(FIXAS)) if (todas.includes(k as Nome)) { d.recurring.push(conta(id, nome, v, dia)); for (const month of ANO) if (month !== "2026-12" || o.pagas?.includes(k as Nome)) d.recurringPaid.push({ recurringId: id, month, pago: true, paidAt: `${month}-20T12:00:00Z` }); }
+    for (const [k, [id, nome, v, dia]] of Object.entries(SOLTAS)) if (todas.includes(k as Nome)) d.bills.push({ id, month: "2026-12", conta: nome, tipo: "Fixa", dia, valor: v, pago: false, noCartao: false, origem: "app", obs: null, createdAt: "2026-12-12T12:00:00Z" } as unknown as Doc["bills"][number]);
+    if (todas.includes("fatura")) { d.settings.cartao = nubank(); d.bills.push(compra(45, "2026-12", "Geladeira", 900, 8)); if (o.livro) d.bills.push(compra(46, "2026-12", "Livro", 70, 26)); }
+    for (const i of d.incomes) i.ganhoManual = ganho;
+    for (const b of d.bills) if (b.conta === "Mercado") b.valor = ganho - 1020 - todas.filter((x) => daSoma(x, b.month)).reduce((t, x) => t + valor(x), 0);
+    if (o.extra) d.incomes.push({ ...d.incomes.at(-1)!, id: 9, descricao: "Venda", tipo: "Outro", ganhoManual: o.extra });
+  };
+  /** O saldo, o livre e as contas pagas de dezembro e de janeiro (as de sempre, luz e mercado, ficam de fora). */
+  const ve = async (f: Pessoa) => {
+    const { getComputed } = await import("../src/lib/repo"), { c } = await getComputed(new Date().toISOString().slice(0, 10)), x = await f.foto();
+    const pagas = (k: string) => c.months.filter((m) => m.key === k).flatMap((m) => [...m.recorrentes.filter((r) => r.pago && r.recurring.id !== 11).map((r) => r.recurring.conta), ...m.avulsas.filter((b) => b.pago && b.conta !== "Mercado").map((b) => b.conta)]).sort().join(", ");
+    return { saldo: x.previsao?.base ?? null, livre: x.livre, dez: pagas("2026-12"), jan: pagas("2027-01") };
+  };
+  const saldoDe = async (f: Pessoa) => (await ve(f)).saldo;
+  const botao = async (q: Nome, pago: "0" | "1") => { const a = await import("../src/app/actions"), x = new FormData(); for (const [k, v] of Object.entries({ id: String(ID[q] ?? ""), month: "2026-12", cartao: "principal", pago })) x.set(k, v); await (q === "fatura" ? a.toggleFaturaAction : q in FIXAS ? a.toggleRecurringAction : a.toggleBillAction)(x); };
+  const foto = async (f: Pessoa, hoje: string, data: string | null) => {
+    const { runText } = await import("../src/lib/commands"); cerebro({ extrato: [], fatura: [], acoes: [acao({ tipo: "pagar_conta", descricao: "Aluguel", valor: 1300, data })] });
+    try { return (await runText("", { source: "whatsapp", today: hoje, hora: 12, agora: new Date(), anexo: { base64: Buffer.from("foto").toString("base64"), mime: "image/jpeg" }, rotulo: "Foto do comprovante" })).reply.replace(/\u00a0/g, " ").replace(/\*/g, ""); } finally { cerebro(null); }
+  };
+  const teste = async (f: Pessoa, text: string) => { const { decidir } = await import("../src/lib/modoTeste"); agora += 30_000; await f.muda((d) => { decidir(d, { id: text, from: "5500000000000", type: "text", text }); }); agora += 30_000; };
+  const saiu = (quais: string, saldo: string) => `Tirei ${quais} do saldo de R$ ${saldo}, que você me mandou em 1/1. Se ele já estava sem esse dinheiro, me manda o saldo de agora.`;
+  /** No dia 1, com o saldo mandado: abre a conversa. */
+  const comSaldo = (abertas: Nome[], saldo: number, fn: (f: Pessoa) => Promise<void>, o: Parameters<typeof casa>[1] = {}) => pessoa(casa(abertas, o), ultimo(DEZ), async (f) => { await f.dia(UM); await f.diz(`saldo ${saldo}`); await fn(f); });
+
+  it("o aviso diz todas as que ficaram, com o mês; e, na mesma mensagem, a que saiu e a que não saiu", async () => {
+    for (const [abertas, saldo, fala, frases] of [
+      [["aluguel", "agua"], 800, "já paguei", [ficou("a água e o aluguel, de dezembro,", "800,00", "1/1")]],
+      [["fatura"], 800, "já paguei", [ficou("a fatura Nubank de dezembro", "800,00", "1/1")]], [["fatura"], 800, "paguei a fatura de dezembro", [ficou("a fatura Nubank de dezembro", "800,00", "1/1")]],
+      [["aluguel", "agua", "escola", "fatura"], 800, "já paguei", [ficou("a água, a escola, o aluguel e a fatura Nubank, de dezembro,", "800,00", "1/1")]],
+      [["aluguel", "dentista"], 860, "paguei o aluguel e o dentista de dezembro", [saiu("o dentista de dezembro", "860,00"), ficou("o aluguel de dezembro", "860,00", "1/1")]],
+    ] as [Nome[], number, string, string[]][]) await comSaldo(abertas, saldo, async (f) => {
+      const r = await f.diz(fala); for (const x of frases) assert.equal(r.split(x).length, 2, `${abertas}: ${r}`);
+      assert.equal(r.split("do saldo de").length - 1, frases.length, r); assert.equal(await saldoDe(f), 800, r);
+    });
+    // quem disse que pagou hoje, ou num dia de antes, ouve o mesmo que ouvia
+    for (const fala of ["paguei o aluguel de dezembro hoje", "paguei o aluguel dia 30"]) await comSaldo(["aluguel"], 800, async (f) => assert.doesNotMatch(await f.diz(fala), /Não tirei/));
+  });
+
+  it("\"tira do saldo\" tira uma vez só, não mexe no livre nem na conta paga, e \"desfazer\" devolve", async () => {
+    for (const t of TIPOS) for (const saida of [null, { resposta: "Certo, tirei!" }]) await pessoa(base(t, DEZ, { sobra: 800 }), ultimo(DEZ), async (f) => {
+      const agoraE = async () => [(await f.foto()).previsao!.base, (await f.foto()).livre, pagos(await f.ler())], nota = tirou(t, DEZ, "800,00", "1/1"), ja = `${ARTIGO[t][0].toUpperCase()}${ARTIGO[t].slice(1)} de dezembro já saiu do saldo de R$ 800,00. Não mexi em nada.`;
+      await f.dia(UM); await f.diz("saldo 800"); await f.diz("já paguei"); const { livre } = await f.foto();
+      assert.equal(await f.diz("tira do saldo", saida), nota); assert.deepEqual(await agoraE(), [-500, livre, ["2026-12"]], t);
+      for (const x of ["tira do saldo", `tira ${ARTIGO[t]} do saldo`]) { assert.equal(await f.diz(x, saida), ja); assert.deepEqual(await agoraE(), [-500, livre, ["2026-12"]], `${t}, ${x}`); }
+      await f.diz("desfazer"); assert.deepEqual(await agoraE(), [800, livre, ["2026-12"]], t);
+      assert.equal(await f.diz(`tira ${ARTIGO[t]} de dezembro do saldo`, saida), nota); assert.equal((await agoraE())[0], -500, t);
+      // não era: o saldo de agora acerta, e aí não sobra nada para tirar
+      assert.equal(await f.diz("saldo 800"), acertado(t)); await f.diz("tira do saldo", saida); assert.deepEqual(await agoraE(), [800, livre, ["2026-12"]], t);
+    });
+  });
+
+  it("só estas frases tiram; as parecidas não mexem no saldo", async () => {
+    await comSaldo(["aluguel"], 800, async (f) => {
+      await f.diz("já paguei");
+      for (const x of ["tira do saldo", "Tira do saldo.", "tira isso do saldo", "pode tirar do saldo", "por favor, tira o aluguel do saldo", "retira o aluguel do saldo, por favor!", "desconta do saldo", "pode descontar o aluguel de dezembro do saldo"]) {
+        assert.equal(await f.diz(x), saiu("o aluguel de dezembro", "800,00"), x); assert.equal(await saldoDe(f), -500, x); await f.diz("desfazer"); assert.equal(await saldoDe(f), 800, x);
+      }
+      for (const x of ["não tira do saldo", "tira do saldo?", "tirei do saldo", "tira 50 do saldo", "tira o aluguel do saldo de 800", "saiu depois", "foi hoje", "sim"]) { await f.diz(x); assert.equal(await saldoDe(f), 800, x); }
+    });
+  });
+
+  it("com o nome: a que já saiu não leva outra junto, e a que não bate só mostra a que ficou", async () => {
+    // só o aluguel tinha faltado: o dentista saiu quando ela marcou. O banco tem 2.040
+    for (const meio of ["", "quanto posso gastar hoje?"]) await comSaldo(["aluguel", "dentista"], 2100, async (f) => {
+      await f.diz("paguei o dentista de dezembro"); await f.diz("paguei o aluguel de dezembro"); if (meio) await f.diz(meio); const antes = await ve(f); assert.equal(antes.saldo, 2040);
+      for (const x of ["tira o dentista do saldo", "tira o dentista de dezembro do saldo"]) { assert.equal(await f.diz(x), "O dentista de dezembro já saiu do saldo de R$ 2.100,00. Não mexi em nada."); assert.deepEqual(await ve(f), antes, x); }
+      for (const x of ["tira o aluguel de janeiro do saldo", "tira o gás do saldo", "tira a luz de janeiro do saldo", "tira as contas do saldo"]) { assert.equal(await f.diz(x), "Não mexi no saldo de R$ 2.100,00. O que não saiu dele: o aluguel de dezembro. Se é isso, manda tira o aluguel do saldo."); assert.deepEqual(await ve(f), antes, x); }
+      await f.diz("tira o aluguel do saldo"); assert.deepEqual(await ve(f), { ...antes, saldo: 740 }); await f.diz("desfazer"); assert.deepEqual(await ve(f), antes);
+    }, { extra: 1240 });
+    // as duas tinham faltado: cada nome tira a sua, sem nome tira as duas, e "desfazer" devolve só o que aquela mensagem tirou
+    await comSaldo(["aluguel", "dentista"], 2040, async (f) => {
+      await f.diz("já paguei"); assert.equal(await saldoDe(f), 2040);
+      for (const [x, fica] of [["tira o dentista do saldo", 1980], ["tira o aluguel do saldo", 740], ["tira do saldo", 680]] as const) { for (const _ of [1, 2]) { await f.diz(x); assert.equal(await saldoDe(f), fica, x); } await f.diz("desfazer"); assert.equal(await saldoDe(f), 2040, x); }
+      await f.diz("tira o dentista do saldo"); await f.diz("tira o aluguel do saldo"); assert.equal(await saldoDe(f), 680); await f.diz("desfazer"); assert.equal(await saldoDe(f), 1980); await f.diz("desfazer"); assert.equal(await saldoDe(f), 2040);
+    }, { extra: 1240 });
+  });
+
+  it("sem o nome, tira as da última \"Não tirei\", e não outra que ficou de antes", async () => {
+    await comSaldo(["aluguel", "agua"], 800, async (f) => {
+      await f.diz("paguei a água de dezembro"); await f.diz("paguei o aluguel de dezembro");
+      assert.equal(await f.diz("tira do saldo"), saiu("o aluguel de dezembro", "800,00"));
+      for (const meio of ["", "quanto posso gastar hoje?"]) { if (meio) await f.diz(meio); assert.equal(await f.diz("tira do saldo"), "O aluguel de dezembro já saiu do saldo de R$ 800,00. Não mexi em nada. O que não saiu dele: a água de dezembro. Se é isso, manda tira a água do saldo."); assert.equal(await saldoDe(f), -500); }
+      await f.diz("tira a água do saldo"); assert.equal(await saldoDe(f), -560);
+    });
+    // marcadas no botão, sem frase nenhuma: uma só, tira; duas, ela diz qual
+    await comSaldo(["aluguel", "agua"], 800, async (f) => {
+      await botao("agua", "1"); await botao("aluguel", "1"); assert.equal(await f.diz("tira do saldo"), "Não mexi no saldo de R$ 800,00. O que não saiu dele: a água e o aluguel, de dezembro. Se é isso, manda tira a água do saldo."); assert.equal(await saldoDe(f), 800);
+      await botao("agua", "0"); await f.diz("tira do saldo"); assert.equal(await saldoDe(f), -500);
+    });
+    // a frase é de dezembro, sem o mês, e ela responde em janeiro
+    await pessoa(casa(["aluguel", "agua"]), "2026-12-29", async (f) => {
+      await f.diz("saldo 800"); assert.ok((await f.diz("já paguei")).includes(ficou("a água e o aluguel", "800,00", "29/12"))); await f.dia(UM);
+      assert.match(await f.diz("tira do saldo"), /^Tirei a água e o aluguel, de dezembro, do saldo de R\$ 800,00, que você me mandou em 29\/12\./); assert.equal(await saldoDe(f), -560);
+    });
+  });
+
+  it("nomes parecidos, dois cartões e a mesma conta em dois meses: na dúvida não tira, e diz qual falar", async () => {
+    // "Água" e "Água da loja"
+    const loja = (d: Doc) => { casa(["agua"])(d); d.bills.push({ id: 60, month: "2026-12", conta: "Água da loja", tipo: "Fixa", dia: 16, valor: 90, pago: false, noCartao: false, origem: "app", obs: null, createdAt: "2026-12-12T12:00:00Z" } as unknown as Doc["bills"][number]); d.bills.find((b) => b.id === 42)!.valor -= 90; };
+    await pessoa(loja, ultimo(DEZ), async (f) => {
+      await f.dia(UM); await f.diz("saldo 800"); assert.ok((await f.diz("já paguei")).includes(ficou("a água e a água da loja, de dezembro,", "800,00", "1/1")));
+      for (const [x, fica] of [["tira a água do saldo", 740], ["tira a água da loja do saldo", 710], ["tira do saldo", 650]] as const) { await f.diz(x); assert.equal(await saldoDe(f), fica, x); await f.diz("desfazer"); }
+      // a da loja foi a última que ele falou
+      await f.diz("desfazer"); await f.diz("paguei a água de dezembro"); await f.diz("paguei a água da loja de dezembro"); await f.diz("tira do saldo"); assert.equal(await saldoDe(f), 710);
+    });
+    const cartoes = (d: Doc) => { casa(["fatura"])(d); delete (d.settings as { cartao?: unknown }).cartao; d.settings.cartoes = [["c1", "Nubank"], ["c2", "Inter"]].map(([id, nome]) => ({ id, nome, limite: null, fechamento: 20, vencimento: 28, desde: "2026-10-01" })) as unknown as Doc["settings"]["cartoes"]; d.bills.find((b) => b.id === 45)!.cartaoId = "c1"; d.bills.push({ ...compra(47, "2026-12", "Tênis", 200, 8), cartaoId: "c2" }); };
+    await pessoa(cartoes, ultimo(DEZ), async (f) => {
+      await f.dia(UM); const s = (await f.diz("saldo 600"), await f.diz("já paguei")); assert.match(s, /^Não tirei a fatura \S+ e a fatura \S+, de dezembro, do saldo/m);
+      assert.match(await f.diz("tira a fatura do saldo"), /^Não mexi no saldo de R\$ 600,00\. O que não saiu dele: a fatura/); assert.equal(await saldoDe(f), 600);
+      await f.diz("tira a fatura inter do saldo"); assert.equal(await saldoDe(f), 400);
+    });
+    // o aluguel do dia 1: o de dezembro e o de janeiro venceram, e faltaram os dois
+    const doDiaUm = (d: Doc) => { casa(["aluguel"])(d); for (const r of d.recurring) if (r.id === 10) r.dia = 1; };
+    await pessoa(doDiaUm, ultimo(DEZ), async (f) => {
+      await f.dia(UM); await f.diz("saldo -500"); assert.ok((await f.diz("já paguei")).includes(ficou("o aluguel de dezembro e o aluguel", "-500,00", "1/1").replace("R$ -", "-R$ ")), "os dois");
+      assert.match(await f.diz("tira o aluguel do saldo"), /O que não saiu dele: o aluguel de dezembro e o aluguel\. Se é isso, manda tira o aluguel de dezembro do saldo\.$/); assert.equal(await saldoDe(f), -500);
+      assert.match(await f.diz("tira o aluguel de janeiro do saldo"), /^Tirei o aluguel do saldo/); assert.equal(await saldoDe(f), -1800); await f.diz("desfazer"); await f.diz("tira do saldo"); assert.equal(await saldoDe(f), -3100);
+    });
+  });
+
+  it("a frase que ele manda copiar é lida de volta, com qualquer nome de conta", async () => {
+    const nomes = ["Netflix", "Vivo 5G", "99 Táxi", "Escola (Ana)", "Água e luz", "Luz da loja", "Remédios", "IPTU 2026"];
+    const muitas = (d: Doc) => { casa([])(d); for (const [i, nome] of nomes.entries()) d.bills.push({ id: 60 + i, month: "2026-12", conta: nome, tipo: "Fixa", dia: 16, valor: 10 + i, pago: false, noCartao: false, origem: "app", obs: null, createdAt: "2026-12-12T12:00:00Z" } as unknown as Doc["bills"][number]); };
+    const soma = nomes.reduce((t, _, i) => t + 10 + i, 0), mercado = (d: Doc) => { muitas(d); d.bills.find((b) => b.id === 42)!.valor -= soma; };
+    await pessoa(mercado, ultimo(DEZ), async (f) => {
+      await f.dia(UM); await f.diz("saldo 800"); const r = await f.diz("já paguei"); assert.match(r, /^Não tirei .*Netflix.* do saldo de R\$ 800,00/m); assert.equal(await saldoDe(f), 800);
+      await f.diz("tira do saldo"); assert.equal(await saldoDe(f), 800 - soma); await f.diz("desfazer");
+      // um por um, com a frase da resposta, até acabar
+      for (let falta = nomes.length, saldo = 800; falta; falta--) { const manda = /manda (tira .+ do saldo)\.$/.exec(await f.diz("tira o que falta do saldo"))![1]; assert.match(await f.diz(manda), /^Tirei /, manda); const s = (await saldoDe(f))!; assert.ok(s < saldo && saldo - s < 18, manda); saldo = s; }
+      assert.equal(await saldoDe(f), 800 - soma);
+    });
+  });
+
+  it("sem conta de fora, \"tira a água do saldo\" não apaga o gasto que \"lançar diferença\" criou", async () => {
+    await comSaldo(["agua"], 700, async (f) => {
+      await f.diz("lançar diferença"); const antes = await ve(f); assert.match(antes.jan, /Gasto não anotado/);
+      for (const x of ["tira a água do saldo", "tira do saldo"]) { assert.equal(await f.diz(x), "Não mexi no saldo de R$ 700,00: nenhuma conta ficou de fora dele."); assert.deepEqual(await ve(f), antes, x); }
+    });
+  });
+
+  it("o desfazer do \"tira do saldo\" não traz de volta o saldo de antes, nem mexe em outra conta", async () => {
+    await comSaldo(["aluguel", "dentista"], 2100, async (f) => {
+      await f.diz("já paguei"); await f.diz("tira do saldo"); assert.equal(await saldoDe(f), 800); await f.diz("paguei o dentista de dezembro"); assert.equal(await saldoDe(f), 740);
+      await f.diz("desfazer"); assert.equal(await saldoDe(f), 800); await f.diz("desfazer"); assert.equal(await saldoDe(f), 2100); await f.diz("paguei o dentista de dezembro"); assert.equal(await saldoDe(f), 2040);
+    }, { extra: 1240 });
+    // outro saldo entrou depois, sem passar pela conversa: ele fica, e só a conta daquele volta
+    await comSaldo(["aluguel"], 800, async (f) => {
+      await f.diz("já paguei"); await f.diz("tira do saldo"); const novo = { ...(await f.ler()).saldos.at(-1)!, em: new Date(agora).toISOString(), saldo: 555, jaSem: undefined };
+      await f.muda((d) => { d.saldos.push(novo); }); await f.diz("desfazer"); const s = (await f.ler()).saldos; assert.deepEqual([s.length, s.at(-1)!.saldo, s.at(-1)!.jaSem, s.at(-2)!.jaSem], [2, 555, undefined, { "rec:10:2026-12": 1300 }]);
+    });
+    // desmarcada e marcada de novo na tela: cada "desfazer" volta um passo
+    await comSaldo(["aluguel"], 800, async (f) => {
+      await f.diz("já paguei"); await f.diz("tira do saldo"); const passos = [await ve(f)]; await botao("aluguel", "0"); passos.push(await ve(f)); await botao("aluguel", "1"); assert.equal(await saldoDe(f), 800);
+      for (const x of passos.reverse()) { await f.diz("desfazer"); assert.deepEqual(await ve(f), x); } assert.equal(await saldoDe(f), -500);
+    });
+  });
+
+  it("entrou no modo teste e saiu: \"já paguei\", \"não paguei\" e \"tira do saldo\" não respondem ao que foi dito antes", async () => {
+    // a pergunta do saldo, e a da frase "Tirei também o aluguel… Se já pagou, me diz."
+    for (const [saldo, depois] of [[800, ""], [2100, "como fica meu saldo até o fim do mês?"]] as const) for (const passos of [["modo teste", "sair do teste"], ["modo teste"]]) await comSaldo(["aluguel"], saldo, async (f) => {
+      if (depois) assert.match(await f.diz(depois), /Se já pagou, me diz/); const antes = await ve(f); for (const x of passos) await teste(f, x);
+      for (const x of ["já paguei", "não paguei ainda", "tira do saldo"]) { await f.diz(x); assert.deepEqual(await ve(f), antes, `${saldo}, ${passos}, ${x}`); }
+      // com o nome, marca, e o número é o mesmo de antes
+      const r = await f.diz("paguei o aluguel de dezembro"); assert.deepEqual([(await ve(f)).dez, await saldoDe(f), /^Não tirei/m.test(r)], ["Aluguel", 800, saldo === 800], r);
+    });
+    await comSaldo(["aluguel"], 800, async (f) => {
+      await f.diz("já paguei"); for (const x of ["modo teste", "sair do teste"]) await teste(f, x);
+      await f.diz("tira do saldo"); assert.equal(await saldoDe(f), 800); await f.diz("tira o aluguel do saldo"); assert.equal(await saldoDe(f), -500);
+    });
+  });
+
+  it("\"tira o aluguel\", sem \"do saldo\", logo depois do aviso: pergunta, e não encerra a conta de todo mês", async () => {
+    const fim = async (f: Pessoa, nome: string) => (await f.ler()).recurring.find((r) => r.conta === nome)?.fim, APAGAR = { acoes: [acao({ tipo: "apagar", descricao: "Aluguel", alvo: "conta_fixa" })] };
+    for (const x of ["tira o aluguel", "tira o aluguel de dezembro", "então tira o aluguel", "pode tirar o aluguel"]) for (const saida of [null, APAGAR]) await comSaldo(["aluguel"], 800, async (f) => {
+      const antes = await fim(f, "Aluguel"); await f.diz("já paguei"); const { livre } = await f.foto(), r = await f.diz(x, saida);
+      assert.match(r, /Tiro o aluguel do saldo ou das contas de todo mês\? Manda \*?tira o aluguel do saldo\*? ou \*?apaga a conta aluguel\*?\./, x);
+      assert.deepEqual([await saldoDe(f), (await f.foto()).livre, await fim(f, "Aluguel")], [800, livre, antes], x);
+      await f.diz("ok, tira o aluguel do saldo"); assert.deepEqual([await saldoDe(f), await fim(f, "Aluguel")], [-500, antes], x);
+    });
+    // a fatura não é conta de todo mês: não oferece apagar
+    await comSaldo(["fatura"], 800, async (f) => { await f.diz("já paguei"); const r = await f.diz("tira a fatura"); assert.match(r, /^Se é para tirar a fatura[^.]* do saldo, manda \*?tira a fatura[^.]* do saldo\*?\.$/i); assert.equal(await saldoDe(f), 800); await f.diz(/manda \*?(tira [^.*]+)/.exec(r)![1]); assert.equal(await saldoDe(f), -100); });
+    // responder só o pedaço da pergunta também vale; sem a pergunta antes, "do saldo" não tira nada
+    for (const x of ["do saldo", "é do saldo", "tira do saldo"]) await comSaldo(["aluguel", "agua"], 800, async (f) => { for (const y of ["já paguei", "tira o aluguel", x]) await f.diz(y); assert.equal(await saldoDe(f), -500, x); await f.diz("desfazer"); assert.equal(await saldoDe(f), 800, x); });
+    await comSaldo(["aluguel"], 800, async (f) => { const antes = await fim(f, "Aluguel"); for (const y of ["já paguei", "tira o aluguel"]) await f.diz(y); assert.match(await f.diz("das contas de todo mês"), /manda \*?apaga a conta aluguel\*?\.$/); assert.deepEqual([await saldoDe(f), await fim(f, "Aluguel")], [800, antes]); });
+    await comSaldo(["aluguel"], 800, async (f) => { await f.diz("já paguei"); await f.diz("do saldo"); assert.equal(await saldoDe(f), 800); });
+    // a outra saída da pergunta, e a mesma frase sem o aviso antes: encerra a conta, como sempre
+    await comSaldo(["aluguel"], 800, async (f) => { const antes = await fim(f, "Aluguel"); for (const x of ["já paguei", "tira o aluguel", "apaga a conta aluguel"]) await f.diz(x); assert.equal(await saldoDe(f), 800); assert.notEqual(await fim(f, "Aluguel"), antes); });
+    await comSaldo(["aluguel"], 800, async (f) => { const antes = await fim(f, "Aluguel"); await f.diz("tira o aluguel"); assert.notEqual(await fim(f, "Aluguel"), antes); });
+  });
+
+  it("a frase que o app manda copiar anota o ganho certo", async () => {
+    for (const [valor, texto] of [[1300, "1.300"], [1234.56, "1.234,56"]] as const) await pessoa((d) => { base("fixa", DEZ, { sobra: 800 })(d); for (const r of d.recurring) if (r.id === 10) r.valor = valor; }, ultimo(DEZ), async (f) => {
+      await f.dia(UM); const s = 800 + 1300; await f.diz(`saldo ${s}`); await f.diz("paguei o aluguel de dezembro"); const { livre } = await f.foto();
+      const r = await f.diz(`saldo ${s}`); assert.ok(r.endsWith(`${OUTRO}${texto}.`), r); await f.diz(/manda (recebi [\d.,]*\d)/.exec(r)![1]);
+      // (30% do que entra vai para guardar)
+      assert.deepEqual([await saldoDe(f), (await f.foto()).livre], [s, Math.round((livre + valor * 0.7) * 100) / 100]);
+    });
+  });
+
+  it("igual ao que era: o mês trocado, o comprovante, o extrato e marcar de novo dão os mesmos números", async () => {
+    // "de janeiro" é o de janeiro: o de dezembro, que ficou de fora, continua onde estava
+    await comSaldo(["aluguel"], 800, async (f) => { await f.diz("já paguei"); await f.diz("paguei o aluguel de janeiro hoje"); assert.deepEqual(await ve(f), { saldo: -500, livre: 214, dez: "Aluguel", jan: "Aluguel" }); });
+    await comSaldo(["fatura"], 800, async (f) => { await f.diz("já paguei"); await f.diz("paguei a fatura nubank de janeiro hoje"); assert.deepEqual(await ve(f), { saldo: 730, livre: 1164, dez: "Fatura Nubank", jan: "Fatura Nubank" }); }, { livro: true });
+    // a água de 60 e a fatura de 900 na pergunta: a água pela conversa, a fatura no botão, e "desfazer"
+    await comSaldo(["agua", "fatura"], 800, async (f) => { await f.diz("paguei a água de dezembro"); await botao("fatura", "1"); assert.equal(await saldoDe(f), 800); await f.diz("desfazer"); assert.deepEqual([await saldoDe(f), (await ve(f)).dez], [800, "Fatura Nubank"]); });
+    // o comprovante, com a pergunta viva: sem data, de hoje ou de antes, o saldo não muda
+    for (const [dia, data] of [[TRES, null], [UM, null], [UM, UM], [UM, "2026-12-30"], [TRES, "2026-12-30"], [TRES, TRES]] as [string, string | null][]) await comSaldo(["aluguel"], 2100, async (f) => {
+      if (dia !== UM) await f.dia(dia); await foto(f, dia, data); assert.deepEqual([await saldoDe(f), (await ve(f)).dez], [2100, "Aluguel"], `${dia}, ${data}`);
+    }, { extra: 1300 });
+    // o extrato com o aluguel pago em 28/12, e o saldo de 1/1, com a falta dele, sem falta nenhuma e com outra
+    for (const saldo of [800, 2100, 1300, 500]) await comSaldo(["aluguel"], saldo, async (f) => {
+      falha = 400; try { await f.diz(["10", "11", "12"].flatMap((m) => [`05/${m}/2026 SALARIO 2.420,00`, `22/${m}/2026 LUZ -180,00`, `28/${m}/2026 ALUGUEL -1.300,00`]).join("\n")); } finally { falha = 500; }
+      assert.deepEqual([await saldoDe(f), (await ve(f)).dez], [saldo, "Aluguel"], `saldo ${saldo}`);
+    });
+    // marcar, desfazer e marcar de novo, na conversa e no botão
+    await comSaldo(["aluguel"], 2100, async (f) => {
+      for (const x of ["já paguei", "desfazer", "paguei o aluguel de dezembro", "desfazer"]) { await f.diz(x); assert.equal(await saldoDe(f), 2100, x); }
+      for (const x of ["1", "0", "1"] as const) { await botao("aluguel", x); assert.deepEqual([await saldoDe(f), (await ve(f)).dez], [2100, x === "1" ? "Aluguel" : ""]); }
+    }, { extra: 1300 });
+  });
+  it("em sequências sorteadas sem \"tira do saldo\", o saldo, o livre e as contas pagas são os do app de antes do aviso", async () => {
+    // cada passo e, depois do "=", o saldo, o livre e o que está pago em dezembro (e, depois da barra, em janeiro), tirados do app antigo
+    for (const [abertas, saldo, passos] of [
+      [["aluguel", "agua", "sofa", "escola", "fatura"], 2410, "paguei a escola de dezembro = 2160 881 Escola ; saiu depois = 2160 881 Escola ; paguei a fatura de dezembro = 1260 881 Escola, Fatura Nubank ; gastei 60 no mercado = 1200 821 Escola, Fatura Nubank ; saldo 800 = 800 821 Escola, Fatura Nubank ; desfazer = 1200 821 Escola, Fatura Nubank"],
+      [["aluguel", "agua", "sofa", "escola"], 2500, "botão escola 0 = 2500 251 ; paguei a água dia 30/12 = 2500 251 Água ; paguei a escola de dezembro hoje = 2250 251 Escola, Água ; paguei o aluguel de dezembro = 950 251 Aluguel, Escola, Água ; não paguei ainda = 950 251 Aluguel, Escola, Água ; saiu depois = 950 251 Aluguel, Escola, Água"],
+      [["aluguel", "agua", "sofa", "fatura"], 2160, "já paguei = 2160 706 ; paguei a fatura de dezembro hoje = 1260 706 Fatura Nubank ; saldo 800 = 800 706 Fatura Nubank ; botão agua 0 = 800 706 Fatura Nubank ; paguei o aluguel de dezembro = 800 706 Aluguel, Fatura Nubank ; botão aluguel 0 = 800 706 Fatura Nubank"],
+      [["aluguel", "fatura"], 800, "já paguei = 800 844 Aluguel, Fatura Nubank ; saldo 800 = 800 844 Aluguel, Fatura Nubank ; desfazer = 800 844 Aluguel, Fatura Nubank ; gastei 60 no mercado = 740 784 Aluguel, Fatura Nubank ; botão fatura 0 = 740 784 Aluguel ; lançar diferença = 740 -1416 Aluguel | lançada"],
+      [["agua", "sofa", "escola"], 1260, "botão sofa 1 = 860 641 Sofá ; paguei a água de dezembro = 800 641 Sofá, Água ; botão escola 1 = 800 641 Escola, Sofá, Água ; lançar diferença = 800 641 Escola, Sofá, Água ; desfazer = 800 641 Sofá, Água ; não paguei o sofá de dezembro = 1200 641 Água"],
+      [["aluguel", "sofa", "escola", "fatura"], 1050, "já paguei = 1050 899 Aluguel, Fatura Nubank, Sofá ; já paguei = 1050 899 Aluguel, Fatura Nubank, Sofá ; botão fatura 0 = 1050 899 Aluguel, Sofá ; lançar diferença = 1050 -1701 Aluguel, Sofá | lançada ; não paguei ainda = 1050 -1701 Aluguel, Sofá | lançada ; paguei o aluguel de dezembro = 1050 -1701 Aluguel, Sofá | lançada"],
+      [["aluguel", "sofa", "escola", "fatura"], 1050, "paguei o aluguel de dezembro = 1050 899 Aluguel ; desfazer = 1050 899 ; paguei a fatura de dezembro = 1050 899 Fatura Nubank ; botão escola 0 = 1050 899 Fatura Nubank ; botão aluguel 1 = 1050 899 Aluguel, Fatura Nubank ; desfazer = 1050 899 Fatura Nubank"],
+      [["aluguel", "agua", "fatura"], 800, "gastei 60 no mercado = 740 766 ; desfazer = 800 826 ; paguei o aluguel de dezembro = 800 826 Aluguel ; saiu depois = 800 826 Aluguel ; botão aluguel 1 = 800 826 Aluguel ; já paguei = 800 826 Aluguel"],
+      [["agua", "sofa"], 800, "botão sofa 1 = 800 466 Sofá ; já paguei = 800 466 Sofá, Água ; saldo 800 = 800 466 Sofá, Água ; desfazer = 800 466 Sofá, Água ; não paguei o sofá de dezembro = 800 466 Água ; saldo 2100 = 2100 466 Água"],
+      [["aluguel", "sofa", "escola"], 2500, "já paguei = 2500 269 Escola ; paguei o sofá de dezembro = 2100 269 Escola, Sofá ; paguei o aluguel de dezembro = 800 269 Aluguel, Escola, Sofá ; desfazer = 2100 269 Escola, Sofá ; não paguei ainda = 2100 269 Escola, Sofá ; lançar diferença = 2100 269 Escola, Sofá"],
+      [["agua", "sofa", "escola", "fatura"], 800, "saiu depois = 800 1271 ; não paguei ainda = 800 1271 ; já paguei = 800 1271 ; paguei a escola de dezembro = 800 1271 Escola ; não paguei ainda = 800 1271 Escola ; paguei a água de dezembro = 800 1271 Escola, Água"],
+      [["fatura"], 800, "não paguei a fatura de dezembro = 800 1234 ; paguei a fatura de dezembro = -100 1234 Fatura Nubank ; saldo 800 = 800 1234 Fatura Nubank ; gastei 60 no mercado = 740 1174 Fatura Nubank ; botão fatura 1 = 740 1174 Fatura Nubank ; botão fatura 1 = 740 1174 Fatura Nubank"],
+      [["aluguel"], 800, "botão aluguel 0 = 800 214 ; lançar diferença = 800 -1086  | lançada ; desfazer = 800 214 ; gastei 60 no mercado = 740 154 ; paguei o aluguel dia 30/12 = 740 154 Aluguel ; botão aluguel 0 = 740 154"],
+      [["agua"], 860, "gastei 60 no mercado = 800 526 ; saldo 2100 = 2100 526 ; já paguei = 2100 526 ; não paguei ainda = 2100 526 ; botão agua 1 = 2040 526 Água ; desfazer = 2100 526"],
+    ] as [Nome[], number, string][]) await comSaldo(abertas, saldo, async (f) => {
+      for (const [i, x] of passos.split(" ; ").entries()) {
+        const [fala, certo] = x.split(" = "), [b, q, v] = fala.split(" "); if (b === "botão") await botao(q as Nome, v as "1"); else await f.diz(fala);
+        const e = await ve(f); assert.equal(`${e.saldo} ${e.livre} ${e.dez}${e.jan ? ` | ${e.jan}` : ""}`.replace("Gasto não anotado (conferência do saldo)", "lançada").replace("  ", " ").trim(), certo.replace("  ", " "), `${abertas}, ${saldo}, passo ${i + 1}: ${passos}`);
+      }
     });
   });
 });

@@ -139,6 +139,9 @@ export function jaExplicada(c: Computed, ult: ConferenciaSaldo): string {
   const pagas = Object.entries(ult.jaSem ?? {}).flatMap(([ref, v]) => (v > 0 && contaPagaDaRef(c, ref)?.nome) || []);
   return pagas.length && doTamanho(marcadasDepois(c, ult), -(ult.diferenca ?? 0)) ? `Essa diferença já é o dinheiro ${eDe(pagas)}, que você marcou. Não precisa lançar.` : "";
 }
+/** As que ela marcou depois do último saldo, com o app já sabendo ou em dúvida: `fora`, a que não saiu dele, porque ele já estava sem esse dinheiro. */
+export const marcadasNoSaldo = (c: Computed, ant: ConferenciaSaldo | undefined): { nome: string; mes: string; ref: string; fora: boolean }[] =>
+  Object.entries(ant?.jaSem ?? {}).flatMap(([ref, v]) => { const x = v !== 0 && contaPagaDaRef(c, ref); return x ? [{ ...x, ref, fora: v > 0 }] : []; });
 /** As que ela marcou depois do último saldo e saíram dele, sem o app saber se ele já estava sem esse dinheiro. */
 const tiradas = (c: Computed, ant: ConferenciaSaldo | undefined) =>
   Object.entries(ant?.jaSem ?? {}).flatMap(([ref, v]) => { const x = v < 0 && contaPagaDaRef(c, ref); return x ? [{ ...x, ref, valor: -v }] : []; });
@@ -149,7 +152,7 @@ export function tiradasDoSaldo(c: Computed, saldos: ConferenciaSaldo[], hoje: st
   const nomes = tiradas(c, ant).filter((x) => x.mes === mes).map((x) => x.nome);
   return ant && nomes.length ? { mes, nomes, saldo: ant.saldo, em: diaDa(ant.em) } : null;
 }
-export interface ContasTiradas { mes: string; nomes: string[]; saldo: number; em: string }
+export interface ContasTiradas { /** vazio: cada nome já diz o seu, se precisa */ mes: string; nomes: string[]; saldo: number; em: string }
 
 /** Sem conferência com o banco: o que deve estar na conta só pelo que foi anotado (recebido menos pago e guardado). */
 export function saldoPeloAnotado(doc: Pick<Doc, "emprestimos">, c: Computed, comeco: string | null = null): number {

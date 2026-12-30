@@ -39,6 +39,8 @@ export type UndoOp =
   | { op: "setFaturaParcial"; chave: string; valor: number }
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
+  /** "tira do saldo" (tiraDoSaldo.ts): só o `jaSem` destas contas volta a ser o que era naquele saldo; o resto dele fica como está */
+  | { op: "voltaNoSaldo"; em: string; jaSem: Record<string, number> }
   | { op: "setMetaGuardar"; value: number; desde?: string }
   | { op: "setFontes"; value: import("./fontes").FonteRenda[]; sobre?: string[]; guardadoBase?: number | null }
   | { op: "setDividas"; value: import("./coordenador").Divida[]; pagas: import("./coordenador").DividaPaga[] }

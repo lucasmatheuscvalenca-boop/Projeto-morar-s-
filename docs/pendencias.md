@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 29/12/2026
+Atualizado em: 30/12/2026
 
 ## Com o Lucas
 
@@ -44,9 +44,12 @@ Atualizado em: 29/12/2026
 
 ## Com o Claude
 
+- [x] 30/12: **o app diz quando não tira do saldo.** Quem marca como paga uma conta do mês passado, depois de mandar um saldo em que o dinheiro já tinha saído, lê "Não tirei o aluguel de dezembro do saldo…" e pode mandar "tira do saldo". "Tira o aluguel", logo depois desse aviso, pergunta se é do saldo ou das contas de todo mês (antes encerrava a conta). Depois do modo teste, "já paguei" não marca conta de verdade.
+- [ ] **Salário contado duas vezes no saldo (achado em 30/12, já era assim):** a pessoa manda o saldo do banco com o salário já dentro e depois diz "recebi o salário": o valor é somado de novo. As contas já têm esse cuidado, os recebimentos não. Vai junto com a regra dos pendentes.
+- [ ] **"Tira do saldo", o que falta:** responder "saiu depois" ou "saiu hoje" logo depois do aviso ainda não tira; e com outra mensagem no meio, "tira o aluguel" volta a encerrar a conta de todo mês.
 - [ ] **Virada do mês, detalhes que ficaram (29/12).** A conta do mês passado que ficou em aberto já é contada na primeira semana do mês novo. Falta decidir ou arrumar:
   - as contas sem dia marcado e as semanais do mês passado ainda não entram;
-  - no dia 8 ela sai da conta do dia, mesmo sem ter sido paga (continua na Agenda);
+  - no dia 8 ela sai da conta do dia, mesmo sem ter sido paga (e da Agenda também: corrigido aqui em 30/12). Vai mudar com a regra dos pendentes, aprovada em 29/12: a conta fica em todo lugar até a pessoa dizer que pagou;
   - "apaga o dentista de dezembro" responde que não achou em janeiro, e "apaga o aluguel" em 1/1 olha só o mês novo;
   - "quanto está minha fatura?" e o resumo da semana não falam da antiga;
   - pagar só uma parte marca a conta inteira;

@@ -675,6 +675,9 @@ export const ops = {
         d.theme = op.theme;
         return;
       }
+      case "voltaNoSaldo":
+        d.saldos = d.saldos.map((s) => (s.em === op.em ? { ...s, jaSem: { ...s.jaSem, ...op.jaSem } } : s));
+        return;
       case "setSaldos": {
         d.saldos = op.value;
         // a pergunta do começo era sobre a conferência que saiu

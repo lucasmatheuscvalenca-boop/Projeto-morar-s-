@@ -12,7 +12,7 @@ import type { Movimento } from "./agendaDinheiro";
 import { addMonths, monthDiff, monthName } from "./dates";
 import { botaoDe, comVerTudo } from "./descobrir";
 import { NOMES_DE_FONTE } from "./fontes";
-import { money, r2 } from "./money";
+import { money, numBR, r2 } from "./money";
 import { marcaDe } from "./marcas";
 import type { ContasTiradas } from "./saldo";
 import { fold } from "./text";
@@ -259,10 +259,17 @@ export function fraseCurtaDasAntigas({ mes, contas }: { mes: string; contas: { n
   return `Já contando ${os.length === 1 ? `${os[0]} ${deMes}, que ainda está` : `${os.length > 3 ? `${os.length} contas` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)},`} ${deMes}, que ainda estão`} em aberto.`;
 }
 /** Marcou como paga a do mês passado, e não dá para saber se o saldo que ela mandou já estava sem esse dinheiro: diz de onde saiu, e a saída. */
-export function fraseDasTiradas({ mes, nomes, saldo, em }: ContasTiradas): string {
-  const deMes = `de ${monthName(mes).toLowerCase()}`, os = nomes.map(oNomeDela);
-  const quais = os.length > 3 ? `${os.length} contas ${deMes}` : os.length > 1 ? `${os.slice(0, -1).join(", ")} e ${os.at(-1)}, ${deMes},` : `${os[0]} ${deMes}`;
-  return `Tirei ${quais} do saldo de ${money(saldo)}, que você me mandou em ${diaMes(em)}. Se ele já estava sem esse dinheiro, me manda o saldo de agora.`;
+export function fraseDasTiradas(x: ContasTiradas): string {
+  return `Tirei ${x.nomes.length > 3 ? `${x.nomes.length} contas${x.mes && ` de ${monthName(x.mes).toLowerCase()}`}` : quaisContas(x)} do saldo de ${money(x.saldo)}, que você me mandou em ${diaMes(x.em)}. Se ele já estava sem esse dinheiro, me manda o saldo de agora.`;
+}
+/** Marcou a conta de que o app tinha perguntado: o dinheiro não sai de novo. A resposta diz quais (todas, pelo nome), e a saída (tiraDoSaldo.ts). */
+export function fraseDasQueFicaram(x: ContasTiradas): string {
+  return `Não tirei ${quaisContas(x)} do saldo de ${money(x.saldo)}: o dinheiro já tinha saído quando você me mandou esse saldo, em ${diaMes(x.em)}. Se saiu depois, manda *tira do saldo*.`;
+}
+/** "o aluguel de dezembro", "o aluguel e a água, de dezembro," */
+export function quaisContas({ mes, nomes }: ContasTiradas): string {
+  const deMes = mes && ` de ${monthName(mes).toLowerCase()}`, os = nomes.map(oNomeDela);
+  return os.length > 1 ? `${os.slice(0, -1).join(", ")} e ${os.at(-1)}${deMes && `,${deMes},`}` : `${os[0]}${deMes}`;
 }
 const diaMes = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 /** "do aluguel e da luz" */
@@ -277,11 +284,13 @@ export function fraseDaPergunta(contas: { nome: string; data: string | null }[],
 }
 /** A conta que ela marcou e o "Gasto não anotado" que ela lançou antes, do mesmo valor. */
 export const fraseRepetida = (nome: string, valor: number): string =>
-  `O *Gasto não anotado* de ${money(valor)} e ${oNomeDela(nome)} parecem o mesmo dinheiro, contado duas vezes: se for, mande *apagar gasto não anotado*. Se foi outro dinheiro que entrou, me diz quanto.`;
+  `O *Gasto não anotado* de ${money(valor)} e ${oNomeDela(nome)} parecem o mesmo dinheiro, contado duas vezes: se for, mande *apagar gasto não anotado*. ${outroDinheiro(valor)}`;
 /** Mandou o saldo de novo, e ele já estava sem o dinheiro das contas que o app tinha tirado na dúvida. */
-export function fraseDoAcerto(nomes: string[]): string {
-  return `Acertado. O dinheiro ${eDe(nomes)} já tinha saído antes. Se foi outro dinheiro que entrou, me diz quanto.`;
+export function fraseDoAcerto(nomes: string[], valor: number): string {
+  return `Acertado. O dinheiro ${eDe(nomes)} já tinha saído antes. ${outroDinheiro(valor)}`;
 }
+/** (com o valor escrito: quem respondia só "1300" tinha um gasto anotado) */
+const outroDinheiro = (valor: number): string => `Se foi outro dinheiro que entrou, manda *recebi ${numBR(valor).replace(/,00$/, "")}*.`;
 /** "o dinheiro da comissão", "do aluguel", "da mãe": de quem ou de quê. O nome de uma pessoa vai com "de", sem adivinhar se é homem ou mulher. */
 export function deQuem(nome: string): string {
   const um = nome.trim().split(/\s+/)[0] ?? "", f = fold(um);

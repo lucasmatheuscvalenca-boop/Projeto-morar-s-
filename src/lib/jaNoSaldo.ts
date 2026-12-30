@@ -13,11 +13,12 @@ import type { ConferenciaSaldo, Doc, UndoOp } from "./store";
  * saldo.ts), ou o `dia` em que pagou é de antes dele, e faltou esse dinheiro nele. Nos outros casos sai do saldo. Na dúvida (ela já tinha
  * vencido no dia dele), fica negativo: a resposta conta, e o próximo saldo acerta. Só vale enquanto a conta está paga.
  */
-export function marcarComOSaldo(d: Doc, hoje: string, ref: string, dia: string | null, marca: () => UndoOp[], /** quem disse o dia foi ela, e não o extrato: o do vencimento não vale como o do pagamento, "hoje" é depois do saldo, e o de antes só vale se faltou esse dinheiro */ dito = false): { undo: UndoOp[]; tirei?: boolean } {
+export function marcarComOSaldo(d: Doc, hoje: string, ref: string, dia: string | null, marca: () => UndoOp[], /** quem disse o dia foi ela, e não o extrato: o do vencimento não vale como o do pagamento, "hoje" é depois do saldo, e o de antes só vale se faltou esse dinheiro */ dito = false): { undo: UndoOp[]; tirei?: boolean; /** não saiu, porque o app tinha perguntado dela: a resposta conta (tiraDoSaldo.ts) */ ficou?: string } {
   const conf = d.saldos.at(-1), c = conf ? computeAll(datasetOf(d), hoje) : null;
   const m = c?.months.find((v) => v.key <= monthKeyOf(hoje) && saiDaConta(v).some((x) => x.ref === ref)), conta = m && saiDaConta(m).find((x) => x.ref === ref);
   if (!conf || !c || !m || !conta) return { undo: marca() };
-  const { [ref]: _, ...jaSem } = conf.jaSem ?? {}, conferiu = diaLocal(conf.em), agora = dito && dia === hoje;
+  const { [ref]: era0, ...jaSem } = conf.jaSem ?? {}, tirou = era0 < 0 && d.actions.some((a) => !a.undone && a.undo?.some((o) => o.op === "voltaNoSaldo" && o.em === conf.em && ref in o.jaSem)) ? era0 : 0;
+  const conferiu = diaLocal(conf.em), agora = dito && dia === hoje;
   const semDia = !agora && (!dia || dia === conferiu || (dito && dia === conta.data)), foiAntes = !semDia && dia! < conferiu;
   const podia = m.key === monthKeyOf(hoje) ? (conta.data ?? monthLast(m.key)) <= conferiu : conferiu >= `${m.key}-01`;
   // (a diferença daquele saldo já virou um gasto do tamanho dela: pode ser o mesmo dinheiro, e o dia não tira a dúvida)
@@ -26,7 +27,9 @@ export function marcarComOSaldo(d: Doc, hoje: string, ref: string, dia: string |
   const era = saldoDeHoje(d, c)!, undo = marca(), saiu = r2(era - saldoDeHoje(d, computeAll(datasetOf(d), hoje))!);
   if (saiu > 0.004 && (antes || (podia && (semDia || dia! <= conferiu)))) jaSem[ref] = antes ? saiu : -saiu;
   if (!Object.keys(jaSem).length) delete conf.jaSem;
-  return { undo, tirei: jaSem[ref] < 0 };
+  // desmarcada depois do "tira do saldo" e marcada de novo: desfeito isto, ela volta a ser a que tinha saído
+  if (tirou) undo.push({ op: "voltaNoSaldo", em: conf.em, jaSem: { [ref]: tirou } });
+  return { undo, tirei: jaSem[ref] < 0, ...(semDia && jaSem[ref] > 0 ? { ficou: ref } : {}) };
 }
 
 /** "Já pagou?" "Não": a pergunta daquele saldo acaba. */
