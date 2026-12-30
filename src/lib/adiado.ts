@@ -1,7 +1,7 @@
 // "Tudo que falta receber só vem dia 10 de janeiro": o dinheiro que ela esperava muda de data. Quem entende é o cérebro, que escolhe
 // a frase de comandos.ts; aqui o app lê essa frase e, sem ele, só o que não pode ser outra coisa (a frase inteira cabe na forma, ou
 // não é). Quem grava é commands.ts, em "adiarGanhos". Funções puras, testadas em tests/recebimento-adiado*.test.ts.
-import { addMonths, daysInMonth, monthKeyOf, monthName, parseISO } from "./dates";
+import { addDays, addMonths, daysInMonth, monthKeyOf, monthName, parseISO, weekday } from "./dates";
 import type { IncomeView } from "./finance";
 import { numerosFalados } from "./falado";
 import { parseValor } from "./money";
@@ -35,12 +35,32 @@ function quando(t: string, hoje: string): { mes: string; dia: number | null; dit
   return (dia != null && (dia < 1 || dia > daysInMonth(y, m))) || (mes === atual && dia == null) ? null : { mes, dia, dito: meses.size > 0 };
 }
 
+const SEMANA = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+const POR_EXTENSO: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, quinze: 15, vinte: 20 };
+
+/**
+ * As datas que ela disse sem dizer o número: "atrasou pra segunda", "amanhã", "daqui a três dias", "no fim do mês". O cérebro
+ * escreve o dia, e o app só aceita se for um destes. "Segunda que vem" pode ser a próxima ou a outra: valem as duas.
+ */
+export function datasSemNumero(mensagem: string, hoje: string): string[] {
+  const t = fold(mensagem).replace(/\s+/g, " "), r: string[] = [], n = (v: string) => POR_EXTENSO[v] ?? Number(v);
+  if (/\bamanha\b/.test(t)) r.push(addDays(hoje, /\bdepois de amanha\b/.test(t) ? 2 : 1));
+  if (/\bhoje\b/.test(t)) r.push(hoje);
+  for (const m of t.matchAll(/\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)s?(?:[- ]feira)?( que vem| da (?:outra semana|semana que vem))?/g)) {
+    const falta = (SEMANA.indexOf(m[1]) - weekday(hoje) + 7) % 7 || 7;
+    r.push(addDays(hoje, falta), ...(m[2] ? [addDays(hoje, falta + 7)] : []));
+  }
+  for (const m of t.matchAll(/\b(?:daqui (?:a |ha )?|em |mais )(\d{1,2}|[a-z]+) (dias?|semanas?)\b/g)) { const q = n(m[1]); if (q > 0 && q <= 60) r.push(addDays(hoje, m[2].startsWith("s") ? q * 7 : q)); }
+  if (/\b(?:fim|final) d[oe] mes\b/.test(t)) { const { y, m } = parseISO(hoje); r.push(`${monthKeyOf(hoje)}-${daysInMonth(y, m)}`); }
+  return r;
+}
+
 /** A frase que o app entende sempre: a dos botões, a que o cérebro escolhe e a que espera o dia. */
 export const fraseDeAdiar = (nomes: string[] | null, mes: string, dia: number | string | null): string =>
   `${nomes?.join(" e ") ?? "o que falta receber"} ${(nomes?.length ?? 1) > 1 ? "passam" : "passa"} para ${dia ? `${dia} de ` : ""}${monthName(mes).toLowerCase()}`;
 
 export function lerAdiamento(texto: string, hoje: string): Adiamento | null {
-  const f = fold(numerosFalados(texto)).replace(/[*"“”]/g, "").replace(/\s+/g, " ").replace(/[.! ]+$/, "").trim();
+  const f = fold(numerosFalados(texto)).replace(/[*"“”ºª]/g, "").replace(/\s+/g, " ").replace(/[.! ]+$/, "").trim();
   if (f.length > 200 || /\?|\b(?:nao|nem|nunca|se|quando)\b/.test(f)) return null;
   const seco = SEM_DIZER.exec(f), m = seco ? null : FORMA.exec(f), quem = seco?.[1] ?? m?.[1], data = quem ? quando(seco?.[2] ?? m![4], hoje) : null;
   if (!quem || !data) return null;
@@ -68,9 +88,9 @@ export function quaisSao<T extends { descricao: string; month: string; movidoDe?
   if (!a.quem) return l.length ? { lista: l } : null;
   const vale = (v: string) => (i: T) => [i.falta, i.ganho].some((x) => Math.abs(x - (parseValor(v) ?? -1)) < 0.005);
   const um = (dito: string): T[] => {
-    const nome = dito.replace(/^(?:[ao]s?|meus?|minhas?) /, ""), igual = l.filter((i) => fold(i.descricao) === nome);
+    const nome = dito.replace(/^(?:[ao]s?|meus?|minhas?) /, ""), igual = l.filter((i) => fold(i.descricao).replace(/[ºª]/g, "") === nome);
     const [, semValor, valor] = nome.match(/^(.+?) de (?:r\$ ?)?(\d[\d.,]*)(?: reais)?$/) ?? [, nome], mes = mesNoNome(semValor!), base = semOMes(semValor!), ditas = base.split(" ").filter((p) => !/^(?:[ao]s?|d[eao]s?)$/.test(p));
-    const dele = (i: T) => { const n = fold(semOMes(i.descricao)), p = n.split(/[^a-z0-9]+/); return n === base || ((a.dinheiro || comando != null) && ditas[0] === p[0] && ditas.every((x) => p.includes(x))); };
+    const dele = (i: T) => { const n = fold(semOMes(i.descricao)).replace(/[ºª]/g, ""), p = n.split(/[^a-z0-9]+/); return n === base || ((a.dinheiro || comando != null) && ditas[0] === p[0] && ditas.every((x) => p.includes(x))); };
     let r = (igual.length ? igual : l.filter(dele)).filter((i) => (!mes || igual.length || mesDo(i) === mes) && (!valor || igual.length || vale(valor)(i)));
     // a frase do cérebro não disse qual: o valor ou o mês que ela escreveu
     for (const certo of comando == null || r.length < 2 ? [] : [(i: T) => (comando.match(/\d[\d.,]*\d/g) ?? []).some((v) => vale(v)(i)), (i: T) => mesDo(i) !== Number(a.mes.slice(5)) && fold(comando).includes(MESES[mesDo(i) - 1])]) { const s = r.filter(certo); if (s.length) r = s; }

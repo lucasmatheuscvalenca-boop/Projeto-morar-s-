@@ -1,0 +1,93 @@
+{
+  "nome": "Iracema",
+  "seq": {"income":11,"recurring":8,"bill":6,"action":0,"meta":2},
+  "months": [
+    {"key":"2026-11","guardado":null,"createdAt":"2026-11-01T12:00:00.000Z"},
+    {"key":"2026-12","guardado":null,"createdAt":"2026-12-01T12:00:00.000Z"}
+  ],
+  "incomes": [
+    {"id":1,"month":"2026-11","descricao":"Saldo do mês anterior","tipo":"Saldo anterior","valorSistema":null,"ganhoManual":null,"status":"Pendente","valorRecebido":null,"auto":true,"ordem":0,"obs":"Automático: o que ficar a receber em outubro depois do dia 15."},
+    {"month":"2026-11","descricao":"Aposentadoria","tipo":"Fixo","valorSistema":null,"ganhoManual":1830,"status":"Recebido","valorRecebido":null,"obs":null,"dia":4,"id":2,"ordem":1,"auto":false},
+    {"month":"2026-11","descricao":"Pensão","tipo":"Fixo","valorSistema":null,"ganhoManual":1100,"status":"Recebido","valorRecebido":null,"obs":null,"dia":7,"id":3,"ordem":2,"auto":false},
+    {"month":"2026-11","descricao":"Aluguel do quartinho (Valdir)","tipo":"Fixo","valorSistema":null,"ganhoManual":550,"status":"Recebido","valorRecebido":null,"obs":null,"dia":10,"id":4,"ordem":3,"auto":false},
+    {"id":5,"month":"2026-12","descricao":"Saldo do mês anterior","tipo":"Saldo anterior","valorSistema":null,"ganhoManual":null,"status":"Pendente","valorRecebido":null,"auto":true,"ordem":0,"obs":"Automático: o que ficar a receber em novembro depois do dia 15."},
+    {"month":"2026-12","descricao":"Aposentadoria","tipo":"Fixo","valorSistema":null,"ganhoManual":1830,"status":"Recebido","valorRecebido":null,"obs":null,"dia":4,"id":9,"ordem":1,"auto":false},
+    {"month":"2026-12","descricao":"Pensão","tipo":"Fixo","valorSistema":null,"ganhoManual":1100,"status":"Recebido","valorRecebido":null,"obs":null,"dia":7,"id":10,"ordem":2,"auto":false},
+    {"month":"2026-12","descricao":"Aluguel do quartinho (Valdir)","tipo":"Fixo","valorSistema":null,"ganhoManual":550,"status":"Pendente","valorRecebido":null,"obs":null,"dia":10,"id":11,"ordem":3,"auto":false}
+  ],
+  "recurring": [
+    {"conta":"Empréstimo do banco","valor":310,"inicio":"2025-11-04","parcelas":36,"tipo":"Parcela","dia":4,"id":1,"ordem":1},
+    {"conta":"Plano de saúde","valor":690,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":10,"id":2,"ordem":2},
+    {"conta":"Farmácia","valor":215,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":15,"valoresAntes":[{"ate":"2026-11","valor":240}],"id":3,"ordem":3},
+    {"conta":"Luz","valor":118.7,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":18,"valoresAntes":[{"ate":"2026-11","valor":109.8}],"id":4,"ordem":4},
+    {"conta":"Água","valor":54.3,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":18,"id":5,"ordem":5},
+    {"conta":"Telefone","valor":49.9,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":20,"id":6,"ordem":6},
+    {"conta":"Gás","valor":110,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":22,"id":7,"ordem":7},
+    {"conta":"Faxineira (Marlene)","valor":160,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":23,"id":8,"ordem":8}
+  ],
+  "recurringPaid": [
+    {"recurringId":1,"month":"2026-11","pago":true,"paidAt":"2026-11-04T12:00:00.000Z"},
+    {"recurringId":1,"month":"2026-12","pago":true,"paidAt":"2026-12-04T12:00:00.000Z"},
+    {"recurringId":2,"month":"2026-11","pago":true,"paidAt":"2026-11-10T12:00:00.000Z"},
+    {"recurringId":2,"month":"2026-12","pago":true,"paidAt":"2026-12-10T12:00:00.000Z"},
+    {"recurringId":3,"month":"2026-11","pago":true,"paidAt":"2026-11-15T12:00:00.000Z"},
+    {"recurringId":4,"month":"2026-11","pago":true,"paidAt":"2026-11-18T12:00:00.000Z"},
+    {"recurringId":5,"month":"2026-11","pago":true,"paidAt":"2026-11-18T12:00:00.000Z"},
+    {"recurringId":6,"month":"2026-11","pago":true,"paidAt":"2026-11-20T12:00:00.000Z"},
+    {"recurringId":7,"month":"2026-11","pago":true,"paidAt":"2026-11-22T12:00:00.000Z"},
+    {"recurringId":8,"month":"2026-11","pago":true,"paidAt":"2026-11-23T12:00:00.000Z"}
+  ],
+  "bills": [
+    {"id":1,"month":"2026-11","conta":"Outros gastos","tipo":"Variável","dia":28,"valor":1381,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-11-28T12:00:00.000Z"},
+    {"id":2,"month":"2026-12","conta":"Feira","tipo":"Variável","dia":5,"valor":72,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-05T12:00:00.000Z"},
+    {"id":3,"month":"2026-12","conta":"Dízimo","tipo":"Variável","dia":6,"valor":100,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-06T12:00:00.000Z"},
+    {"id":4,"month":"2026-12","conta":"Mercado","tipo":"Variável","dia":8,"valor":380,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-08T12:00:00.000Z"},
+    {"id":5,"month":"2026-12","conta":"Feira","tipo":"Variável","dia":9,"valor":65,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-09T12:00:00.000Z"},
+    {"id":6,"month":"2026-12","conta":"Presente da afilhada","tipo":"Variável","dia":10,"valor":60,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-10T12:00:00.000Z"}
+  ],
+  "settings": {"taxaComissao":0.1,"metaGuardar":0,"mesesReserva":6,"diaSaldoAnterior":15,"diaFixo":1,"diaComissao":15,"comecoEm":"2026-11-01","guardarEscolha":"2026-11-01","perfil":"clt","recebe":"fixo"},
+  "faturasPagas": {},
+  "faturasInformadas": {},
+  "emprestimos": [
+    {"id":1,"pessoa":"Igor (neto)","valor":100,"data":"2026-12-01","devolvido":0,"vence":"2026-12-15"},
+    {"id":2,"pessoa":"Igor (neto)","valor":100,"data":"2026-12-01","devolvido":0,"vence":"2027-01-15"},
+    {"id":3,"pessoa":"Igor (neto)","valor":100,"data":"2026-12-01","devolvido":0,"vence":"2027-02-15"}
+  ],
+  "metas": [
+    {"id":1,"nome":"Presente dos netos","alvo":400,"prazo":"2027-12","atual":250},
+    {"id":2,"nome":"Dentista","alvo":1200,"prazo":"2027-12","atual":0}
+  ],
+  "categoriasProprias": ["Família"],
+  "regrasCategoria": [
+    {"termo":"casa","categoria":"Casa","nome":true,"auto":true},
+    {"termo":"luz","categoria":"Casa"},
+    {"termo":"água","categoria":"Casa"},
+    {"termo":"telefone","categoria":"Casa"},
+    {"termo":"gás","categoria":"Casa"},
+    {"termo":"faxineira","categoria":"Casa"},
+    {"termo":"Mercado","categoria":"Casa","tudo":true},
+    {"termo":"feira","categoria":"Casa"},
+    {"termo":"internet","categoria":"Casa","auto":true},
+    {"termo":"wifi","categoria":"Casa","auto":true},
+    {"termo":"diarista","categoria":"Casa","auto":true},
+    {"termo":"faxina","categoria":"Casa","auto":true},
+    {"termo":"saude","categoria":"Saúde","nome":true,"auto":true},
+    {"termo":"plano de saúde","categoria":"Saúde"},
+    {"termo":"farmácia","categoria":"Saúde"},
+    {"termo":"dentista","categoria":"Saúde"},
+    {"termo":"familia","categoria":"Família","nome":true,"auto":true},
+    {"termo":"presente da afilhada","categoria":"Família"},
+    {"termo":"dízimo","categoria":"Outros"},
+    {"termo":"empréstimo do banco","categoria":"Outros"}
+  ],
+  "separa": {"grupos":["Casa","Saúde","Família"],"em":"2026-11-03T12:00:00.000Z","perguntou":["Empréstimo do banco"],"divisao":["Casa","Saúde","Família"]},
+  "atividade": {"dias":{"2026-11-28":1,"2026-12-05":1,"2026-12-06":1,"2026-12-08":1,"2026-12-09":1,"2026-12-10":1},"ultima":"2026-12-11T12:00:00.000Z"},
+  "lembretes": {"modo":"3x"},
+  "dicas": {"vistas":[],"desligadas":true},
+  "comecoFeito": "2026-11-01",
+  "semCartao": true,
+  "zapVideo": "2026-11-01T12:00:00.000Z",
+  "zapBoasVindas": "2026-11-01T12:00:00.000Z",
+  "perguntouSepara": "2026-11-02T12:00:00.000Z",
+  "perguntouMeses": "2026-11-02T12:00:00.000Z"
+}

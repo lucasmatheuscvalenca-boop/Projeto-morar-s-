@@ -1,0 +1,95 @@
+{
+  "nome": "Rafael",
+  "seq": {"income":10,"recurring":8,"bill":13,"action":0,"meta":1},
+  "months": [
+    {"key":"2026-11","guardado":null,"createdAt":"2026-11-01T12:00:00.000Z"},
+    {"key":"2026-12","guardado":null,"createdAt":"2026-12-01T12:00:00.000Z"}
+  ],
+  "incomes": [
+    {"id":1,"month":"2026-11","descricao":"Saldo do mês anterior","tipo":"Saldo anterior","valorSistema":null,"ganhoManual":null,"status":"Pendente","valorRecebido":null,"auto":true,"ordem":0,"obs":"Automático: o que ficar a receber em outubro depois do dia 15."},
+    {"month":"2026-11","descricao":"Salário","tipo":"Fixo","valorSistema":null,"ganhoManual":2600,"status":"Recebido","valorRecebido":null,"obs":null,"dia":5,"id":2,"ordem":1,"auto":false},
+    {"month":"2026-11","descricao":"13º, primeira parcela","tipo":"Outro","valorSistema":null,"ganhoManual":1950,"status":"Recebido","valorRecebido":null,"obs":null,"dia":27,"id":3,"ordem":2,"auto":false},
+    {"month":"2026-11","descricao":"Vale","tipo":"Fixo","valorSistema":null,"ganhoManual":1300,"status":"Recebido","valorRecebido":null,"obs":null,"dia":20,"id":4,"ordem":3,"auto":false},
+    {"id":5,"month":"2026-12","descricao":"Saldo do mês anterior","tipo":"Saldo anterior","valorSistema":null,"ganhoManual":null,"status":"Pendente","valorRecebido":null,"auto":true,"ordem":0,"obs":"Automático: o que ficar a receber em novembro depois do dia 15."},
+    {"month":"2026-12","descricao":"Salário","tipo":"Fixo","valorSistema":null,"ganhoManual":2600,"status":"Recebido","valorRecebido":null,"obs":null,"dia":5,"id":8,"ordem":1,"auto":false},
+    {"month":"2026-12","descricao":"13º, segunda parcela","tipo":"Outro","valorSistema":null,"ganhoManual":1450,"status":"Pendente","valorRecebido":null,"obs":null,"dia":18,"id":9,"ordem":2,"auto":false},
+    {"month":"2026-12","descricao":"Vale","tipo":"Fixo","valorSistema":null,"ganhoManual":1300,"status":"Pendente","valorRecebido":null,"obs":null,"dia":20,"id":10,"ordem":3,"auto":false}
+  ],
+  "recurring": [
+    {"conta":"Celular","valor":55,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":8,"id":1,"ordem":1},
+    {"conta":"Aluguel","valor":1150,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":10,"id":2,"ordem":2},
+    {"conta":"Faculdade","valor":320,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":10,"id":3,"ordem":3},
+    {"conta":"Luz","valor":186.4,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":15,"valoresAntes":[{"ate":"2026-11","valor":171.2}],"id":4,"ordem":4},
+    {"conta":"Internet","valor":99.9,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":15,"id":5,"ordem":5},
+    {"conta":"Academia","valor":89.9,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":20,"id":6,"ordem":6},
+    {"conta":"Empréstimo","valor":240,"inicio":"2026-09-22","parcelas":8,"tipo":"Parcela","dia":22,"id":7,"ordem":7},
+    {"conta":"Fatura do cartão","valor":874.3,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":17,"id":8,"ordem":8}
+  ],
+  "recurringPaid": [
+    {"recurringId":1,"month":"2026-11","pago":true,"paidAt":"2026-11-08T12:00:00.000Z"},
+    {"recurringId":1,"month":"2026-12","pago":true,"paidAt":"2026-12-08T12:00:00.000Z"},
+    {"recurringId":2,"month":"2026-11","pago":true,"paidAt":"2026-11-10T12:00:00.000Z"},
+    {"recurringId":2,"month":"2026-12","pago":true,"paidAt":"2026-12-10T12:00:00.000Z"},
+    {"recurringId":3,"month":"2026-11","pago":true,"paidAt":"2026-11-10T12:00:00.000Z"},
+    {"recurringId":4,"month":"2026-11","pago":true,"paidAt":"2026-11-15T12:00:00.000Z"},
+    {"recurringId":5,"month":"2026-11","pago":true,"paidAt":"2026-11-15T12:00:00.000Z"},
+    {"recurringId":6,"month":"2026-11","pago":true,"paidAt":"2026-11-20T12:00:00.000Z"},
+    {"recurringId":7,"month":"2026-11","pago":true,"paidAt":"2026-11-22T12:00:00.000Z"}
+  ],
+  "bills": [
+    {"id":1,"month":"2026-10","conta":"Tênis","tipo":"Variável","dia":24,"valor":360,"pago":true,"noCartao":true,"origem":"app","createdAt":"2026-10-24T12:00:00.000Z","parcelas":3,"forma":"credito"},
+    {"id":2,"month":"2026-08","conta":"Geladeira","tipo":"Variável","dia":22,"valor":2100,"pago":true,"noCartao":true,"origem":"app","createdAt":"2026-08-22T12:00:00.000Z","parcelas":10,"forma":"credito"},
+    {"id":3,"month":"2026-11","conta":"Outras compras no cartão","tipo":"Variável","dia":9,"valor":544.3,"pago":true,"noCartao":true,"origem":"app","createdAt":"2026-11-10T12:00:00.000Z","forma":"credito","categoria":"Fatura do cartão","ajusteFatura":"2026-11"},
+    {"id":4,"month":"2026-12","conta":"Outras compras no cartão","tipo":"Variável","dia":9,"valor":544.3,"pago":true,"noCartao":true,"origem":"app","createdAt":"2026-12-10T12:00:00.000Z","forma":"credito","categoria":"Fatura do cartão","ajusteFatura":"2026-12"},
+    {"id":5,"month":"2026-11","conta":"Mercado","tipo":"Variável","dia":7,"valor":640,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-11-07T12:00:00.000Z"},
+    {"id":6,"month":"2026-11","conta":"Uber","tipo":"Variável","dia":14,"valor":96,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-11-14T12:00:00.000Z"},
+    {"id":7,"month":"2026-11","conta":"Outros gastos","tipo":"Variável","dia":28,"valor":1183.7,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-11-28T12:00:00.000Z"},
+    {"id":8,"month":"2026-12","conta":"Cinema","tipo":"Variável","dia":5,"valor":56,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-05T12:00:00.000Z"},
+    {"id":9,"month":"2026-12","conta":"Mercado","tipo":"Variável","dia":6,"valor":312.5,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-06T12:00:00.000Z"},
+    {"id":10,"month":"2026-12","conta":"Uber","tipo":"Variável","dia":9,"valor":25,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-09T12:00:00.000Z"},
+    {"id":11,"month":"2026-12","conta":"Lanche","tipo":"Variável","dia":10,"valor":42,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-10T12:00:00.000Z"},
+    {"id":12,"month":"2026-12","conta":"Uber","tipo":"Variável","dia":11,"valor":18,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-11T12:00:00.000Z"},
+    {"id":13,"month":"2026-12","conta":"Farmácia","tipo":"Variável","dia":11,"valor":64.9,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-11T12:00:00.000Z"}
+  ],
+  "settings": {"taxaComissao":0.1,"metaGuardar":0,"mesesReserva":6,"diaSaldoAnterior":15,"diaFixo":1,"diaComissao":15,"comecoEm":"2026-11-01","guardarEscolha":"2026-11-01","perfil":"clt","recebe":"fixo","cartao":{"fechamento":10,"vencimento":17,"limite":null,"desde":"2026-08-01","nome":"Cartão"}},
+  "faturasPagas": {"2026-09":true,"2026-10":true,"2026-11":true},
+  "faturasInformadas": {"2026-11":{"valor":874.3,"em":"2026-11-10T12:00:00.000Z","dia":"2026-11-10"},"2026-12":{"valor":874.3,"em":"2026-12-10T12:00:00.000Z","dia":"2026-12-10"}},
+  "emprestimos": [
+    {"id":1,"pessoa":"Wesley","valor":150,"data":"2026-12-01","devolvido":0,"vence":"2026-12-20"}
+  ],
+  "metas": [
+    {"id":1,"nome":"Viagem","alvo":3000,"prazo":"2027-07","atual":1150}
+  ],
+  "categoriasProprias": ["Estudo"],
+  "regrasCategoria": [
+    {"termo":"casa","categoria":"Casa","nome":true,"auto":true},
+    {"termo":"aluguel","categoria":"Casa"},
+    {"termo":"luz","categoria":"Casa"},
+    {"termo":"internet","categoria":"Casa"},
+    {"termo":"celular","categoria":"Casa"},
+    {"termo":"Mercado","categoria":"Casa","tudo":true},
+    {"termo":"wifi","categoria":"Casa","auto":true},
+    {"termo":"diarista","categoria":"Casa","auto":true},
+    {"termo":"faxina","categoria":"Casa","auto":true},
+    {"termo":"estudo","categoria":"Estudo","nome":true,"auto":true},
+    {"termo":"faculdade","categoria":"Estudo"},
+    {"termo":"lazer","categoria":"Lazer","nome":true,"auto":true},
+    {"termo":"cinema","categoria":"Lazer"},
+    {"termo":"lanche","categoria":"Lazer"},
+    {"termo":"uber","categoria":"Lazer"},
+    {"termo":"academia","categoria":"Lazer"},
+    {"termo":"bar","categoria":"Lazer","auto":true},
+    {"termo":"show","categoria":"Lazer","auto":true},
+    {"termo":"farmácia","categoria":"Outros"},
+    {"termo":"empréstimo","categoria":"Outros"}
+  ],
+  "separa": {"grupos":["Casa","Estudo","Lazer"],"em":"2026-11-03T12:00:00.000Z","perguntou":["Empréstimo"],"divisao":["Casa","Estudo","Lazer"]},
+  "atividade": {"dias":{"2026-11-07":1,"2026-11-14":1,"2026-11-28":1,"2026-12-05":1,"2026-12-06":1,"2026-12-09":1,"2026-12-10":1,"2026-12-11":1},"ultima":"2026-12-11T12:00:00.000Z"},
+  "lembretes": {"modo":"3x"},
+  "dicas": {"vistas":[],"desligadas":true},
+  "comecoFeito": "2026-11-01",
+  "zapVideo": "2026-11-01T12:00:00.000Z",
+  "zapBoasVindas": "2026-11-01T12:00:00.000Z",
+  "perguntouSepara": "2026-11-02T12:00:00.000Z",
+  "perguntouMeses": "2026-11-02T12:00:00.000Z"
+}

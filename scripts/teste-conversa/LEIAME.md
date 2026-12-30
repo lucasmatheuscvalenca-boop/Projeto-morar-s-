@@ -45,3 +45,22 @@ Se o app faz outro pedido na mesma frase (para refazer a resposta, por exemplo),
 
 - Para ver a reserva (o app sem o cérebro), rode as mesmas frases sem `--cerebro`.
 - Isto testa as instruções e a conferência do app. Não prova o que o modelo de verdade vai responder: isso só se vê com uso real.
+
+## A prova (muitos pedidos, corrigidos em parte sozinhos)
+
+Pedidos de seis pessoas inventadas, cada um na conta dela e do zero, com a resposta certa ao lado. Em `prova/`:
+
+- `contas/*.json`: as contas, no formato do app. Saem de `montar-contas.ts`; `conferir-contas.ts` compara com os totais da folha e vê se cada pedido aponta para uma linha que existe.
+- `pedidos-a.json`: a frase, o certo, o grave e, em `muda`, o que tem de mudar nos dados (a escrita está explicada em `foto.ts`).
+- `amostra-40.txt`: 40 pedidos, pelo menos 2 de cada tipo.
+
+```
+npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/prova/provar.ts --saida /tmp/prova.txt
+npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/prova/provar.ts --pedidos 1,5,10-20 --tipo data --pessoa rafael
+npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/prova/provar.ts --lista scripts/teste-conversa/prova/amostra-40.txt --cerebro PASTA
+```
+
+- Com `--cerebro` funciona como no `conversar.ts`: `A001-pedido.txt`, `A001-formato.json`, `A001-resposta.json`. A tela só diz o que falta. A pasta nunca tem a resposta certa, mas `prova/` tem: quem faz o papel do cérebro não abre `prova/`.
+- Terminou? O mesmo comando com `--saida ARQUIVO` (fora da pasta do cérebro) escreve a correção: o que a pessoa leu, o que mudou de quanto para quanto, o livre de dezembro e janeiro, e se "desfazer" devolveu tudo.
+- Nota com "?" ou "ler" é para uma pessoa conferir. O teste não julga se o texto está bom.
+- `--prova ARQUIVO` usa outros pedidos no mesmo formato; `--juntos 2` usa menos a máquina (o máximo é 3).

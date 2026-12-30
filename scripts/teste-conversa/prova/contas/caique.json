@@ -1,0 +1,92 @@
+{
+  "nome": "Caíque",
+  "seq": {"income":15,"recurring":6,"bill":11,"action":0,"meta":1},
+  "months": [
+    {"key":"2026-11","guardado":null,"createdAt":"2026-11-01T12:00:00.000Z"},
+    {"key":"2026-12","guardado":null,"createdAt":"2026-12-01T12:00:00.000Z"},
+    {"key":"2027-01","guardado":null,"createdAt":"2026-12-01T12:00:00.000Z"}
+  ],
+  "incomes": [
+    {"id":1,"month":"2026-11","descricao":"Saldo do mês anterior","tipo":"Saldo anterior","valorSistema":null,"ganhoManual":null,"status":"Pendente","valorRecebido":null,"auto":true,"ordem":0,"obs":"Automático: o que ficar a receber em outubro depois do dia 15."},
+    {"month":"2026-11","descricao":"Bolsa do estágio","tipo":"Fixo","valorSistema":null,"ganhoManual":1000,"status":"Recebido","valorRecebido":null,"obs":null,"dia":10,"id":2,"ordem":1,"auto":false},
+    {"month":"2026-11","descricao":"Mesada do pai","tipo":"Fixo","valorSistema":null,"ganhoManual":400,"status":"Recebido","valorRecebido":null,"obs":null,"dia":15,"id":3,"ordem":2,"auto":false},
+    {"month":"2026-11","descricao":"Outros ganhos","tipo":"Outro","valorSistema":null,"ganhoManual":180,"status":"Recebido","valorRecebido":null,"obs":null,"dia":21,"id":4,"ordem":3,"auto":false},
+    {"id":5,"month":"2026-12","descricao":"Saldo do mês anterior","tipo":"Saldo anterior","valorSistema":null,"ganhoManual":null,"status":"Pendente","valorRecebido":null,"auto":true,"ordem":0,"obs":"Automático: o que ficar a receber em novembro depois do dia 15."},
+    {"month":"2026-12","descricao":"Bolsa do estágio","tipo":"Fixo","valorSistema":null,"ganhoManual":1000,"status":"Recebido","valorRecebido":null,"obs":null,"dia":10,"id":8,"ordem":1,"auto":false},
+    {"month":"2026-12","descricao":"Mesada do pai","tipo":"Fixo","valorSistema":null,"ganhoManual":400,"status":"Pendente","valorRecebido":null,"obs":null,"dia":15,"id":9,"ordem":2,"auto":false},
+    {"month":"2026-12","descricao":"Aula do Enzo","tipo":"Outro","valorSistema":null,"ganhoManual":120,"status":"Pendente","valorRecebido":null,"obs":null,"dia":17,"id":10,"ordem":3,"auto":false},
+    {"month":"2026-12","descricao":"Aula da Lara (3 aulas de 60,00)","tipo":"Outro","valorSistema":null,"ganhoManual":180,"status":"Pendente","valorRecebido":null,"obs":null,"dia":19,"id":11,"ordem":4,"auto":false},
+    {"id":12,"month":"2027-01","descricao":"Saldo do mês anterior","tipo":"Saldo anterior","valorSistema":null,"ganhoManual":null,"status":"Pendente","valorRecebido":null,"auto":true,"ordem":0,"obs":"Automático: o que ficar a receber em dezembro depois do dia 15."},
+    {"month":"2027-01","descricao":"Bolsa do estágio","tipo":"Fixo","valorSistema":null,"ganhoManual":1000,"status":"Pendente","valorRecebido":null,"obs":null,"dia":10,"id":13,"ordem":1,"auto":false},
+    {"month":"2027-01","descricao":"Mesada do pai","tipo":"Fixo","valorSistema":null,"ganhoManual":400,"status":"Pendente","valorRecebido":null,"obs":null,"dia":15,"id":14,"ordem":2,"auto":false},
+    {"month":"2027-01","descricao":"Monitoria","tipo":"Fixo","valorSistema":null,"ganhoManual":300,"status":"Pendente","valorRecebido":null,"obs":null,"dia":20,"id":15,"ordem":3,"auto":false}
+  ],
+  "recurring": [
+    {"conta":"Passagem","valor":120,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":5,"id":1,"ordem":1},
+    {"conta":"República (aluguel)","valor":550,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":10,"id":2,"ordem":2},
+    {"conta":"Academia","valor":79.9,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":14,"id":3,"ordem":3},
+    {"conta":"Internet da república","valor":30,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":15,"id":4,"ordem":4},
+    {"conta":"Streaming","valor":27.9,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":18,"id":5,"ordem":5},
+    {"conta":"Fatura do cartão","valor":346.8,"inicio":"2026-11-01","parcelas":null,"tipo":"Fixa","dia":20,"id":6,"ordem":6}
+  ],
+  "recurringPaid": [
+    {"recurringId":1,"month":"2026-11","pago":true,"paidAt":"2026-11-05T12:00:00.000Z"},
+    {"recurringId":1,"month":"2026-12","pago":true,"paidAt":"2026-12-05T12:00:00.000Z"},
+    {"recurringId":2,"month":"2026-11","pago":true,"paidAt":"2026-11-10T12:00:00.000Z"},
+    {"recurringId":2,"month":"2026-12","pago":true,"paidAt":"2026-12-10T12:00:00.000Z"},
+    {"recurringId":3,"month":"2026-11","pago":true,"paidAt":"2026-11-14T12:00:00.000Z"},
+    {"recurringId":4,"month":"2026-11","pago":true,"paidAt":"2026-11-15T12:00:00.000Z"},
+    {"recurringId":5,"month":"2026-11","pago":true,"paidAt":"2026-11-18T12:00:00.000Z"}
+  ],
+  "bills": [
+    {"id":1,"month":"2026-12","conta":"Yuri (eu devo)","tipo":"Fixa","dia":15,"valor":75,"pago":false,"noCartao":false,"origem":"app","createdAt":"2026-12-01T12:00:00.000Z","previsto":true},
+    {"id":2,"month":"2026-10","conta":"Fone","tipo":"Variável","dia":24,"valor":249.5,"pago":true,"noCartao":true,"origem":"app","createdAt":"2026-10-24T12:00:00.000Z","parcelas":5,"forma":"credito"},
+    {"id":3,"month":"2026-11","conta":"Outras compras no cartão","tipo":"Variável","dia":9,"valor":296.9,"pago":true,"noCartao":true,"origem":"app","createdAt":"2026-11-10T12:00:00.000Z","forma":"credito","categoria":"Fatura do cartão","ajusteFatura":"2026-11"},
+    {"id":4,"month":"2026-12","conta":"Outras compras no cartão","tipo":"Variável","dia":9,"valor":296.9,"pago":true,"noCartao":true,"origem":"app","createdAt":"2026-12-10T12:00:00.000Z","forma":"credito","categoria":"Fatura do cartão","ajusteFatura":"2026-12"},
+    {"id":5,"month":"2026-11","conta":"Lanche","tipo":"Variável","dia":14,"valor":142,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-11-14T12:00:00.000Z"},
+    {"id":6,"month":"2026-11","conta":"Outros gastos","tipo":"Variável","dia":28,"valor":343.4,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-11-28T12:00:00.000Z"},
+    {"id":7,"month":"2026-12","conta":"Bandejão","tipo":"Variável","dia":7,"valor":30,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-07T12:00:00.000Z"},
+    {"id":8,"month":"2026-12","conta":"Xerox","tipo":"Variável","dia":9,"valor":12,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-09T12:00:00.000Z"},
+    {"id":9,"month":"2026-12","conta":"Lanche","tipo":"Variável","dia":10,"valor":23.5,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-10T12:00:00.000Z"},
+    {"id":10,"month":"2026-12","conta":"Uber","tipo":"Variável","dia":11,"valor":14.9,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-11T12:00:00.000Z"},
+    {"id":11,"month":"2026-12","conta":"Cerveja","tipo":"Variável","dia":11,"valor":38,"pago":true,"noCartao":false,"origem":"app","createdAt":"2026-12-11T12:00:00.000Z"}
+  ],
+  "settings": {"taxaComissao":0.1,"metaGuardar":0,"mesesReserva":6,"diaSaldoAnterior":15,"diaFixo":1,"diaComissao":15,"comecoEm":"2026-11-01","guardarEscolha":"2026-11-01","perfil":"clt","recebe":"fixo","cartao":{"fechamento":10,"vencimento":20,"limite":null,"desde":"2026-08-01","nome":"Cartão"}},
+  "faturasPagas": {"2026-09":true,"2026-10":true,"2026-11":true},
+  "faturasInformadas": {"2026-11":{"valor":346.8,"em":"2026-11-10T12:00:00.000Z","dia":"2026-11-10"},"2026-12":{"valor":346.8,"em":"2026-12-10T12:00:00.000Z","dia":"2026-12-10"}},
+  "emprestimos": [
+    {"id":1,"pessoa":"Dudu","valor":45,"data":"2026-12-01","devolvido":0}
+  ],
+  "metas": [
+    {"id":1,"nome":"Notebook","alvo":2800,"prazo":"2027-12","atual":620}
+  ],
+  "categoriasProprias": ["Moradia","Faculdade"],
+  "regrasCategoria": [
+    {"termo":"moradia","categoria":"Moradia","nome":true,"auto":true},
+    {"termo":"república","categoria":"Moradia"},
+    {"termo":"internet da república","categoria":"Moradia"},
+    {"termo":"internet","categoria":"Moradia","auto":true},
+    {"termo":"wifi","categoria":"Moradia","auto":true},
+    {"termo":"diarista","categoria":"Moradia","auto":true},
+    {"termo":"faxina","categoria":"Moradia","auto":true},
+    {"termo":"faculdade","categoria":"Faculdade","nome":true,"auto":true},
+    {"termo":"xerox","categoria":"Faculdade"},
+    {"termo":"bandejão","categoria":"Faculdade"},
+    {"termo":"transporte","categoria":"Transporte","nome":true,"auto":true},
+    {"termo":"passagem","categoria":"Transporte"},
+    {"termo":"uber","categoria":"Transporte"},
+    {"termo":"lanche","categoria":"Outros"},
+    {"termo":"cerveja","categoria":"Outros"},
+    {"termo":"streaming","categoria":"Outros"},
+    {"termo":"academia","categoria":"Outros"}
+  ],
+  "separa": {"grupos":["Moradia","Faculdade","Transporte"],"em":"2026-11-03T12:00:00.000Z","perguntou":["Saúde"],"divisao":["Moradia","Faculdade","Transporte"]},
+  "atividade": {"dias":{"2026-11-14":1,"2026-11-28":1,"2026-12-07":1,"2026-12-09":1,"2026-12-10":1,"2026-12-11":1},"ultima":"2026-12-11T12:00:00.000Z"},
+  "lembretes": {"modo":"3x"},
+  "dicas": {"vistas":[],"desligadas":true},
+  "comecoFeito": "2026-11-01",
+  "zapVideo": "2026-11-01T12:00:00.000Z",
+  "zapBoasVindas": "2026-11-01T12:00:00.000Z",
+  "perguntouSepara": "2026-11-02T12:00:00.000Z",
+  "perguntouMeses": "2026-11-02T12:00:00.000Z"
+}

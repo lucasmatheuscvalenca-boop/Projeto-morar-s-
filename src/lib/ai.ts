@@ -1044,7 +1044,7 @@ export function daConversa(
   const data = validDate(o.retorno.data.trim()), pergunta = o.retorno.pergunta.trim();
   const serve = data && data > sabe.hoje && data <= addDays(sabe.hoje, 31) && pergunta.length >= 8 && pergunta.length <= 140 && pergunta.endsWith("?") && !/\d{3}|R\$/.test(pergunta);
   const certa = serve ? respostaSegura(pergunta, { quadro: "", mensagem: "" }) : null;
-  const comando = o.comando?.trim() ? comandoValido(o.comando, { mensagem: sabe.mensagem, conversa, aberto: sabe.esperando ?? "", quadro: sabe.quadro ?? "", contextos: sabe.contextos ?? [] }) : null;
+  const comando = o.comando?.trim() ? comandoValido(o.comando, { mensagem: sabe.mensagem, conversa, aberto: sabe.esperando ?? "", quadro: sabe.quadro ?? "", contextos: sabe.contextos ?? [], hoje: sabe.hoje }) : null;
   const dita = o.resposta.trim() ? conferirResposta(o.resposta, { quadro: sabe.quadro ?? "", mensagem: sabe.mensagem, conversa, hoje: sabe.hoje, prometeu: Boolean(data && certa) }) : null;
   return {
     resposta: dita && "texto" in dita ? dita.texto : null,

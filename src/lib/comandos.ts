@@ -3,6 +3,8 @@
 // escreve as instruções e confere o que voltou: só passa o que está aqui, com números que ela disse.
 import { numerosDitos, numerosNovos, valoresFalados } from "./quadro";
 import { FRASE_CANCELAR, FRASE_DEVOLVER, pediuMesmo } from "./cancelarApp";
+import { datasSemNumero } from "./adiado";
+import { monthName } from "./dates";
 import { fold } from "./text";
 
 /** O que precisa estar em aberto na conversa para a frase valer. */
@@ -111,7 +113,7 @@ export const exemplosDosComandos = (): { frase: string; so?: Contexto[] }[] => C
 /** Na mesma mensagem ("tira o uber, a farmácia foi 22 e pode gravar"): primeiro acerta, depois tira de baixo para cima, e o ok vai no fim. */
 const ordem = (f: string): number => (/^o \d{1,2} e /.test(f) ? 0 : /^tira o \d/.test(f) ? 1 - Number(f.match(/\d+/)![0]) / 100 : /^(?:sim|cancela)$/.test(f) ? 3 : 2);
 
-interface OQueSeSabe { mensagem: string; conversa: string; aberto: string; quadro: string; contextos: Contexto[] }
+interface OQueSeSabe { mensagem: string; conversa: string; aberto: string; quadro: string; contextos: Contexto[]; hoje?: string }
 
 /**
  * A frase que voltou da leitura, conferida: está na lista, o que ela pede em aberto existe, e nenhum número saiu do
@@ -137,14 +139,17 @@ export function semOQueFazer(dito: string, contextos: readonly Contexto[]): bool
 
 function umaValida(frase: string, sabe: OQueSeSabe): string | null {
   if (frase.length > 160) return null;
-  const f = fold(frase).replace(/[?!.\s]+$/, ""), mensagem = fold(sabe.mensagem);
+  const f = fold(frase).replace(/[?!.\s]+$/, "").replace(/[ºª]/g, ""), mensagem = fold(sabe.mensagem);
   const c = COMANDOS.find((x) => x.re.test(f));
   if (!c || (c.so && !c.so.some((x) => sabe.contextos.includes(x)))) return null;
   if (c.dito && !(typeof c.dito === "function" ? c.dito(mensagem, f) : c.dito.test(mensagem))) return null;
   // o número da linha ("tira a padaria" é "tira o 2") vem da lista em aberto. Do quadro, só o que é valor: o nome de uma
   // conta pode vir de fora ("PIX JOAO 90.000") e não vira dívida de ninguém
   const ditos = [sabe.mensagem, sabe.conversa, sabe.aberto, c.pergunta ? sabe.quadro : (sabe.quadro.match(/R\$\s*\d[\d.]*(?:,\d{1,2})?/g) ?? []).join("\n")];
-  const novos = numerosNovos(frase, ditos);
+  // "atrasou pra segunda" vira "passa para 14 de dezembro": o dia que ela não disse em número vale quando o app chega ao mesmo
+  const dia = sabe.hoje ? f.match(new RegExp(` passam? para (\\d{1,2}) de (${MES})(?: de 20\\d\\d)?$`)) : null;
+  const certo = dia && datasSemNumero(sabe.mensagem, sabe.hoje!).some((d) => Number(d.slice(8)) === Number(dia[1]) && fold(monthName(d.slice(0, 7))) === dia[2]);
+  const novos = numerosNovos(certo ? f.slice(0, dia!.index) : frase, ditos);
   if (!novos.length) return frase;
   const falados = valoresFalados(sabe.mensagem, numerosDitos([sabe.mensagem, sabe.conversa, sabe.aberto]));
   return novos.every((n) => falados.some((v) => Math.abs(v - n) < 0.011)) ? frase : null;
