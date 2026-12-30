@@ -7,6 +7,7 @@ import { emReais } from "./conversaLivre";
 import { comArtigo } from "./coordenador";
 import { addMonths, daysInMonth, isoDate, monthKeyOf, monthName, parseISO } from "./dates";
 import type { Computed, Dataset, Income, IncomeView, MonthView } from "./finance";
+import { ganhosDeAntes } from "./ganhosDeAntes";
 import type { Esperando } from "./iniciativa";
 import { money, r2 } from "./money";
 import type { Intent } from "./parser";
@@ -132,7 +133,8 @@ export function parteDoValor(achou: IncomeView, k: Caindo, valor: number | null,
 export function oQueCaiu(k: Caindo, valor: number, doTrabalho = false): { eh: IncomeView } | { todas: IncomeView[] } | { pergunta: PerguntaDoQueCaiu; qual?: IncomeView[] } | null {
   const virou = daVirada(k, valor);
   if (virou) return { eh: virou };
-  const abertos = [...doMes(k, addMonths(k.cur.key, -1)).filter((i) => perto(i, k) || atrasado(i, k)), ...k.cur.incomes].filter((i) => !i.auto && i.falta > 0.004);
+  // a comissão de um mês que passou, que ela ainda não disse se caiu, só entra na pergunta com o valor dela
+  const antes = addMonths(k.cur.key, -1), abertos = [...ganhosDeAntes(k.c, `${k.cur.key}-01`).filter((i) => (i.month === antes && (perto(i, k) || atrasado(i, k))) || (!fixo(i) && igual(i.falta, valor))), ...k.cur.incomes].filter((i) => !i.auto && i.falta > 0.004);
   // de duas partes do mesmo ganho, a do mês mais antigo, e nele a que mais parece: é a que o botão marca
   const umDeCada = (l: IncomeView[]) => l.filter((x, n) => l.findIndex((y) => semODia(y.descricao) === semODia(x.descricao)) === n)
     .map((x) => irmaos(x, l).filter((y) => y.month === x.month).sort(aMelhor(k, valor))[0] ?? x);

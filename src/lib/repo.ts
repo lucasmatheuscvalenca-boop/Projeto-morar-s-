@@ -44,6 +44,7 @@ export function datasetOf(d: Doc): Dataset {
     faturasInformadas: d.faturasInformadas ?? {},
     regras: d.regrasCategoria ?? [],
     ...(d.separa ? { separa: d.separa } : {}),
+    ...(d.aindaDevo ? { aindaDevo: d.aindaDevo } : {}),
   };
 }
 
@@ -542,6 +543,7 @@ export const ops = {
     delete d.faturaPendente;
     delete d.pagamentosFatura;
     delete d.retrato;
+    delete d.aindaDevo;
     delete d.historico;
     delete d.fontes;
     delete d.sobre;
@@ -637,6 +639,10 @@ export const ops = {
       }
       case "setCompromissos": {
         d.compromissos = op.value;
+        return;
+      }
+      case "setAindaDevo": {
+        d.aindaDevo = op.value;
         return;
       }
       case "setFaturaPaga":

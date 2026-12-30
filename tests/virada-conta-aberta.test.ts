@@ -197,10 +197,11 @@ describe("2. a previsão do saldo e o saldo do banco", () => {
 
 describe("5. as listas e a tela do mês", () => {
   const pede = (html: string) => trecho(html, "Pede atenção", "</section>");
-  it("\"contas de fevereiro\" e a lista depois da primeira semana não trazem a de dezembro", async () => {
+  it("\"contas de fevereiro\" não traz a de dezembro; a lista de janeiro traz, depois da primeira semana também", async () => {
     await pessoa(base("avulsa", DEZ), ultimo(DEZ), async (f) => {
       await f.dia(no(DEZ, 1)); assert.doesNotMatch(await f.diz("contas de fevereiro"), /De dezembro, em aberto/);
-      await f.dia(no(DEZ, 8)); assert.doesNotMatch(await f.diz("quais contas vencem?"), /De dezembro, em aberto/);
+      // (era só até o dia 7: Lucas, 30/12, sem prazo)
+      await f.dia(no(DEZ, 8)); assert.match(await f.diz("quais contas vencem?"), /De dezembro, em aberto/);
     });
   });
   it("\"Pede atenção\" traz a conta com o mês escrito, e o \"Paguei\" marca o mês dela", async () => {
@@ -224,7 +225,7 @@ describe("5. as listas e a tela do mês", () => {
         campos.set("pago", "0"); await daVez(campos);
       }
       await f.dia(no(v, 8));
-      assert.doesNotMatch(limpo(pede(await f.mes())), new RegExp(`de ${v.nome}`), qual);
+      assert.match(limpo(pede(await f.mes())), new RegExp(`${NOME[t]} de ${v.nome}`), qual);
     }));
   });
   it("com mais de três antigas, mostra três, e o resto está na Agenda, que as tem", async () => {
@@ -262,7 +263,7 @@ describe("6. o que quem lê recebe", () => {
       assert.ok(pagos(await f.ler()).includes(velho(v)), `${qual}: ${cmd}`);
       assert.doesNotMatch(await f.quadro(), /ainda em aberto aqui/, qual);
       await f.diz("desfazer"); await f.dia(no(v, 8));
-      assert.doesNotMatch(await f.quadro(), /ainda em aberto aqui/, qual);
+      assert.match(await f.quadro(), new RegExp(`De ${v.nome}, ainda em aberto aqui: ${NOME[t]}`), qual);
     }));
   });
 });
@@ -588,8 +589,8 @@ describe("7. pagou pelo banco, mandou o saldo, e só depois disse que pagou", ()
     // [dia, já estava paga em, o que o extrato mostra, o que fica pago]
     for (const [dia, antes, linhas, fica] of [
       [2, [], `28/12/2026 ALUGUEL -1.300,00\n${EM2}`, ["2026-12", "2027-01"]], [6, [], EM2, ["2026-12"]],
-      // depois da primeira semana o app já não conta com a de dezembro: é a de janeiro, como sempre foi
-      [8, [], EM2, ["2027-01"]], [12, [], `28/12/2026 ALUGUEL -1.300,00\n${EM2}`, ["2027-01"]],
+      // depois da primeira semana também: a de dezembro continua em aberto até ela dizer (Lucas, 30/12)
+      [8, [], EM2, ["2026-12"]], [12, [], `28/12/2026 ALUGUEL -1.300,00\n${EM2}`, ["2027-01"]],
       [3, ["2026-12"], EM2, ["2026-12", "2027-01"]], [3, ["2027-01"], EM2, ["2027-01"]], [29, ["2026-12"], "28/01/2027 ALUGUEL -1.300,00", ["2026-12", "2027-01"]], [29, [], "28/01/2027 ALUGUEL -1.300,00", ["2027-01"]],
     ] as [number, string[], string, string[]][]) await pessoa(base("fixa", DEZ), ultimo(DEZ), async (f) => {
       await f.dia(no(DEZ, dia));
@@ -604,12 +605,14 @@ describe("8. \"já paguei\" marca só as que o app disse, e a ordem é a das dat
   const outra = (nome: string, mais: object) => (d: Doc) => { base("avulsa", DEZ)(d); d.recurring.push(conta(12, nome, 100, 1, { dia: null, ...mais } as Partial<Conta>)); d.recurringPaid.push(...["2026-10", "2026-11"].map((month) => ({ recurringId: 12, month, pago: true, paidAt: `${month}-10T12:00:00Z` }))); };
   const de12 = (d: Doc) => [pagos(d), d.recurringPaid.filter((p) => p.recurringId === 12 && p.pago && p.month > "2026-11").length, d.bills.filter((b) => b.id === 51 && b.pago).length];
   it("a conta sem dia e a semanal da lista de janeiro não são marcadas em dezembro", async () => {
-    for (const ini of [outra("Escola", {}), outra("Faxina", { semana: 5 })]) for (const [fala, saida] of lidas("o que falta pagar?")) await pessoa(ini, ultimo(DEZ), async (f) => {
+    // (a de dezembro paga: a em aberto, mesmo sem dia, também está na lista dela, e o "já paguei" a marca)
+    const paga = (ini: (d: Doc) => void) => (d: Doc) => { ini(d); d.recurringPaid.push({ recurringId: 12, month: "2026-12", pago: true, paidAt: "2026-12-10T12:00:00Z" }); };
+    for (const ini of [paga(outra("Escola", {})), paga(outra("Faxina", { semana: 5 }))]) for (const [fala, saida] of lidas("o que falta pagar?")) await pessoa(ini, ultimo(DEZ), async (f) => {
       await f.dia(no(DEZ, 1));
       const r = await f.diz("o que falta pagar?", saida);
       assert.match(r, /(?:Escola|Faxina): R\$[\s\S]*De dezembro, em aberto\nDentista: R\$ 1\.300,00/, r);
       await f.diz("já paguei");
-      assert.deepEqual(de12(await f.ler()), [["2026-12"], 0, 0], fala);
+      assert.deepEqual(de12(await f.ler()), [["2026-12"], 1, 0], fala);
     });
   });
   it("nem a que tem o nome dentro do nome da outra", async () => {
@@ -619,7 +622,8 @@ describe("8. \"já paguei\" marca só as que o app disse, e a ordem é a das dat
     }, ultimo(DEZ), async (f) => {
       await f.dia(no(DEZ, 1));
       const r = await f.diz(pergunta); await f.diz("já paguei");
-      assert.deepEqual(de12(await f.ler()), [["2026-12"], fixa === "paga" ? 1 : 0, 0], `${curta} ${fixa} e ${longa}: ${r}`);
+      // a curta não tem dia, e a de dezembro em aberto também foi dita (Lucas, 30/12): marca as duas, cada uma uma vez
+      assert.deepEqual(de12(await f.ler()), [["2026-12"], fixa ? 1 : 0, fixa ? 0 : 1], `${curta} ${fixa} e ${longa}: ${r}`);
     });
   });
   it("com duas ou três na frase, marca as que ela disse; a frase da parte também", async () => {
@@ -712,7 +716,8 @@ describe("9. o app não supõe, pergunta: a pergunta fica no saldo, e só vale n
     for (const fala of ["já paguei", "já paguei o aluguel e a luz de dezembro"]) await pessoa(gente("k3"), "2026-12-31", async (f) => {
       assert.match(await f.diz("saldo 2.225,20"), /^Bateu/); await f.dia(UM); assert.match(await f.diz("saldo 1.125,20"), /É o valor do aluguel de dezembro, que/); await f.dia(TRES);
       assert.ok((await f.diz("saldo 937,80")).endsWith("É o valor da luz e do aluguel, de dezembro, que aqui ainda estão em aberto. Já pagou? Manda já paguei."));
-      assert.equal((await f.foto()).porDia, 0); await f.diz(fala); assert.equal((await f.foto()).previsao!.base, 937.8); assert.match(await f.quadro(), /Dentista/); assert.match(await f.diz("saldo 937,80"), /^Bateu/);
+      // ela não marcou conta nenhuma em dezembro: nada disso sai do por dia até ela responder (Lucas, 30/12). 4.500 − 1.287,40 − 900 = 2.312,60 em 29 dias
+      assert.equal((await f.foto()).porDia, 79.74); await f.diz(fala); assert.equal((await f.foto()).previsao!.base, 937.8); assert.match(await f.quadro(), /Dentista/); assert.match(await f.diz("saldo 937,80"), /^Bateu/);
     });
   });
   it("\"Tirei o aluguel do saldo\" aparece quando ela marca, e depois só na primeira semana", async () => {

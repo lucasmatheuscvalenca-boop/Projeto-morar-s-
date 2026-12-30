@@ -21,7 +21,8 @@ export function mesParaFechar(hoje: string): string {
  */
 export function livreQueSobrou(d: Doc, mes: string, hoje: string): number {
   const m = computeAll(datasetOf(d), hoje).months.find((v) => v.key === mes);
-  return m ? r2(Math.max(0, Math.min(livreDoMes(m).livre, m.gasteComoQuiser))) : 0;
+  // a conta que ainda está em aberto vai sair deste dinheiro (e o que não caiu não está nele)
+  return m ? r2(Math.max(0, Math.min(livreDoMes(m).livre, m.gasteComoQuiser - m.aPagar))) : 0;
 }
 
 /**

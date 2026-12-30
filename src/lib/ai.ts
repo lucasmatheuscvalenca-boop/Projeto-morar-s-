@@ -1462,7 +1462,8 @@ export async function aiParse(
         const repete = rep ? completarRepeticao(rep, validDate(a.data)) : null;
         const data = repete ? primeiroDia(repete, validDate(a.data) ?? ctx.today) : validDate(a.data);
         const antes = hora ? lerAntes(fold(text)) : null;
-        intents.push({ kind: "compromisso", tipo: a.tipo, titulo: desc.slice(0, 80), data, hora, ...(antes && antes.min < 1440 ? { antes: antes.min } : {}), ...(repete ? { repete } : rep ? { data: null, repeteFalta: rep.pede ?? "semana" } : {}) });
+        const f = fold(text), vaiPagar = a.tipo === "compromisso" && !hora && !rep && /\b(?:vou (?:so )?(?:conseguir )?|consigo )pagar\b/.test(f) && !/\b(?:me )?lembr|\bmarca\b|\bagenda\b/.test(f);
+        intents.push({ kind: "compromisso", tipo: a.tipo, titulo: desc.slice(0, 80), data, hora, ...(vaiPagar ? { vaiPagar: true as const } : {}), ...(antes && antes.min < 1440 ? { antes: antes.min } : {}), ...(repete ? { repete } : rep ? { data: null, repeteFalta: rep.pede ?? "semana" } : {}) });
         break;
       }
       case "ver_agenda":

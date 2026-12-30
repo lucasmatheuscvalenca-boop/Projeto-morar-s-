@@ -1007,10 +1007,12 @@ describe("15. o destino de um dinheiro só não vale para os meses que vêm", ()
     assert.equal(computePlano(ds, c, doc.metas).meses[0].entraFixo, 0);
     assert.deepEqual(proximosMovimentos(doc, ds, c, HOJE, 2).filter((m) => m.data.startsWith(JAN) && m.valor > 0).map((m) => [m.nome, m.valor, m.comDono ?? false]), [["Salário", 2800, true]]);
   }, (d) => { salario(12)(d); d.separa = { grupos: [], ganhos: [{ nome: "Salário", para: "viagem" }], em: "2026-12-01" } as unknown as Doc["separa"]; }));
-  for (const perfil of ["clt", "comissao"] as const) it(`na virada do mês (${perfil}), os 600 que não caíram passam para janeiro`, () => pessoa(async (f) => {
+  for (const perfil of ["clt", "comissao"] as const) it(`na virada do mês (${perfil}), os 600 que não caíram continuam esperando em dezembro, à vista, e não viram dinheiro de janeiro (regra de 30/12)`, () => pessoa(async (f) => {
     await f.diz("caiu 400 de comissão, é pra viagem", fazer(caiu(400, "Comissão")));
     const jan = await f.mes(JAN, "2027-01-20");
-    assert.equal(jan.incomes.find((i) => i.auto)?.ganho, 600);
+    assert.equal(jan.incomes.find((i) => i.auto)?.ganho, 0);
+    const { ganhosDeAntes } = await import("../src/lib/ganhosDeAntes"), { getComputed } = await import("../src/lib/repo");
+    assert.deepEqual(ganhosDeAntes((await getComputed("2027-01-20")).c, "2027-01-20").map((i) => [i.descricao, i.month, i.falta]), [["Comissão", "2026-12", 600]]);
   }, (d) => { d.settings.perfil = perfil; d.incomes.push(previsto(2, "Comissão", 1000)); }));
 });
 

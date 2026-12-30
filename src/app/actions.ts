@@ -519,12 +519,13 @@ export async function saveIncomeAction(f: FormData) {
       delete patch.ganhoManual;
     }
     // "Cai em": o mês em que o dinheiro entra na conta
-    const caiEm = str(f, "caiEm");
+    const caiEm = str(f, "caiEm"), hoje = todayISO(), { jaNoSaldoDela } = await import("@/lib/receberDeAntes");
     await act("app", `Ganho editado: ${fields.descricao}`, (d) => {
       const antes = d.incomes.find((x) => x.id === id);
       const copia = antes ? { ...antes } : null;
       const undo = ops.updateIncome(d, id, patch);
       const depois = d.incomes.find((x) => x.id === id);
+      if (copia && copia.status !== "Recebido" && depois?.status === "Recebido" && !depois.auto) jaNoSaldoDela(d, id, copia.status === "Parcial" ? copia.valorRecebido ?? 0 : 0, hoje);
       // o fixo que muda aqui muda também nos próximos meses que já estavam montados
       if (copia && depois) undo.push(...ops.fixoAdiante(d, copia, depois));
       if (isMonthKey(caiEm)) undo.push(...ops.moverGanho(d, id, caiEm));
@@ -597,7 +598,8 @@ export async function receiveIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
   // (negativo: a Agenda mostrou um mês que ainda não abriu)
-  await act("app", "Ganho recebido", (d) => comARegra(d, id < 0 ? ops.receberAdiante(d, str(f, "mes"), str(f, "nome"), todayISO(), int(f, "dia"), Number(str(f, "valor"))) : ops.updateIncome(d, id, { status: "Recebido", valorRecebido: null })));
+  const { marcarRecebido } = await import("@/lib/receberDeAntes");
+  await act("app", "Ganho recebido", (d) => comARegra(d, id < 0 ? ops.receberAdiante(d, str(f, "mes"), str(f, "nome"), todayISO(), int(f, "dia"), Number(str(f, "valor"))) : marcarRecebido(d, id, todayISO())));
   done();
 }
 
@@ -1211,7 +1213,7 @@ export async function lancarDiferencaAction(
   // a diferença é a da última conferência, e vai uma vez só (aqui ou pela conversa)
   const { doc, c } = await (await import("@/lib/repo")).getComputed(), ultima = doc.saldos.at(-1);
   if (!ultima || ultima.lancada || ultima.diferenca == null || Math.abs(ultima.diferenca - pedida) >= 0.01) return { feito: "Essa diferença já foi lançada." };
-  const { GASTO_LANCADO, jaExplicada } = await import("@/lib/saldo"), { diferencaLancada } = await import("@/lib/jaNoSaldo"), ja = jaExplicada(c, ultima);
+  const { ENTRADA_LANCADA, GASTO_LANCADO, jaExplicada } = await import("@/lib/saldo"), { diferencaLancada } = await import("@/lib/jaNoSaldo"), ja = jaExplicada(c, ultima);
   if (ja) return { feito: ja.replace(/\*/g, "") };
   const dif = ultima.diferenca;
   const valor = Math.round(Math.abs(dif) * 100) / 100;
@@ -1220,7 +1222,7 @@ export async function lancarDiferencaAction(
     if (!ult0 || ult0.lancada) return [];
     const undo = dif < 0
       ? ops.addBill(d, { month, conta: GASTO_LANCADO, valor, dia: parseISO(hoje).d, pago: true, origem: "app", categoria: "Outros" })
-      : ops.addIncome(d, { month, descricao: "Entrada não anotada (conferência do saldo)", tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null });
+      : ops.addIncome(d, { month, descricao: ENTRADA_LANCADA, tipo: "Outro", valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, obs: null });
     return [diferencaLancada(d, dif), ...undo];
   });
   done();

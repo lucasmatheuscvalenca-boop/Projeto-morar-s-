@@ -28,7 +28,7 @@ import { CatIcon, MarcaIcon } from "./CatIcon";
 import { AbrirConversa, ContaNumero, SwipeMes, SwipeRow } from "./Gestos";
 import { SaldoForm } from "./SaldoForm";
 import { addDays, addMonths, isoDate, monthDiff, monthKeyOf, monthLabel, monthName, parseISO, TIMEZONE } from "@/lib/dates";
-import { vencidasDoMesPassado } from "@/lib/contasAbertas";
+import { nomeComMes, vencidasDeAntes } from "@/lib/contasAbertas";
 import { money, pct } from "@/lib/money";
 import { ensureMonth, getComputed, mesDoComeco } from "@/lib/repo";
 import { mesesDoHistorico, mesPassado } from "@/lib/historico";
@@ -313,7 +313,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   // ── Contas: as fixas, as parcelas, a fatura e as contas avulsas (os gastos do dia a dia ficam em "Para onde vai") ──
   const linhas: LinhaConta[] = [
     ...m.recorrentes.map((r) => ({
-      chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, data: venceEm(r.recurring.dia), pago: r.pago,
+      chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, data: r.vence ?? venceEm(r.recurring.dia), pago: r.pago,
       sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? (r.valor < r.previsaoFatura - 0.004 ? `resto da previsão de ${money(r.previsaoFatura)}` : "previsão do cartão") : undefined,
       tipo: "rec" as const, id: r.recurring.id, cat: r.cat,
       // a conta fixa que prevê a fatura ("Cartão de crédito"): o símbolo do banco do cartão
@@ -323,7 +323,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
       const cartao = b.fatura ? (b.cartaoId ?? "principal") : undefined;
       const fv = cartao ? faturaDoCartao(cartao) : null;
       return {
-        chave: b.fatura ? `fatura:${cartao}` : `b${b.id}`, nome: b.conta, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: venceEm(b.dia), pago: b.pago,
+        chave: b.fatura ? `fatura:${cartao}` : `b${b.id}`, nome: b.conta, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: b.vence ?? venceEm(b.dia), pago: b.pago,
         sub: fv
           ? `${fv.itens.length} ${fv.itens.length === 1 ? "compra" : "compras"}${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""}`
           : b.previsto && b.tipo === "Variável" ? "previsto" : undefined,
@@ -335,16 +335,15 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   const abertas = linhas.filter((l) => !l.pago);
   const vencidas = abertas.filter((l) => l.data && l.data < hoje).length;
   // ── Pede atenção: as contas vencidas e as que vencem hoje, com o "Paguei" ao lado ──
-  // (na primeira semana, primeiro as do mês passado que ficaram em aberto: na lista de Contas, que é deste mês, elas não estão)
-  const mAntes = c.months.find((v) => v.key === addMonths(m.key, -1));
-  const doPassado: LinhaConta[] = !ehAtual || !mAntes ? [] : vencidasDoMesPassado(c, hoje).flatMap((a): LinhaConta[] => {
-    const [tipo, id] = a.ref.split(":"), nome = `${a.nome} de ${monthName(mAntes.key).toLowerCase()}`, igual = { chave: a.id, nome, valor: a.valor, data: a.data, pago: false, mes: mAntes.key };
+  // (primeiro as dos meses que passaram e ficaram em aberto: na lista de Contas, que é deste mês, elas não estão)
+  const doPassado: LinhaConta[] = !ehAtual ? [] : vencidasDeAntes(c, hoje).flatMap((a): LinhaConta[] => {
+    const mAntes = c.months.find((v) => v.key === a.mes)!, [tipo, id] = a.ref.split(":"), nome = nomeComMes(a), igual = { chave: a.id, nome, valor: a.valor, data: a.data, pago: false, mes: mAntes.key };
     const r = tipo === "rec" ? mAntes.recorrentes.find((x) => x.recurring.id === Number(id)) : undefined;
     if (r) return [{ ...igual, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, tipo: "rec" as const, id: r.recurring.id, cat: r.cat }];
     const b = mAntes.avulsas.find((x) => a.id === `b${x.id}:${mAntes.key}`), cartao = b?.fatura ? b.cartaoId ?? "principal" : undefined;
     return b ? [{ ...igual, tipo: cartao ? "fatura" as const : "bill" as const, id: b.id, b, cartao, cat: b.cat, banco: cartao ? bancoDosCartoes.find((x) => x.id === cartao)?.banco ?? null : b.banco ?? null }] : [];
   });
-  const urgentes = ehAtual ? [...doPassado, ...abertas.filter((l) => l.data != null && l.data <= hoje)] : [];
+  const urgentes = ehAtual ? [...doPassado.filter((l) => l.data == null || l.data <= hoje), ...abertas.filter((l) => l.data != null && l.data <= hoje)] : [];
   // no celular a lista começa pelas três próximas (ou, com tudo pago, pelas três primeiras)
   const naPrevia = new Set((abertas.length ? abertas : linhas).slice(0, 3).map((l) => l.chave));
   const somaL = (ls: LinhaConta[]) => ls.reduce((a, l) => a + l.valor, 0);
@@ -515,8 +514,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   const valorLongo = (v: number) => Math.abs(v) >= 99_999.995;
   // Uma conta em "Pede atenção": a marca, o nome, quando venceu, o valor e o "Paguei" (marca como paga, como o círculo)
   const linhaAtencao = (l: LinhaConta) => {
-    const venceu = l.data! < hoje;
-    const qd = <span className={venceu ? "neg" : "vence-hoje"}>{l.mes ? `venceu ${ddmm(l.data!)}` : venceu ? `venceu dia\u00a0${Number(l.data!.slice(8, 10))}` : "vence hoje"}</span>;
+    const venceu = Boolean(l.mes) || l.data! < hoje;
+    const qd = <span className={venceu ? "neg" : "vence-hoje"}>{l.mes ? (l.data ? `venceu ${ddmm(l.data)}` : "sem dia") : venceu ? `venceu dia\u00a0${Number(l.data!.slice(8, 10))}` : "vence hoje"}</span>;
     const rotulo = l.tipo === "fatura" ? `Marcar a ${minusc(l.nome)} como paga` : `Marcar ${l.nome} como paga`;
     return (
       <div className={`at-l${valorLongo(l.valor) ? " at-longo" : ""}`} key={`at-${l.chave}`}>

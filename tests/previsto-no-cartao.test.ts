@@ -175,6 +175,8 @@ describe("o previsto no cartão que não aconteceu", () => {
     const p = await pergunta("2026-12-19");
     assert.equal(p.texto, "O tênis de R$ 200,00 foi comprado?");
     assert.deepEqual(p.botoes, [{ titulo: "Sim", texto: "paguei tênis" }, { titulo: "Não", texto: "apaga o gasto tênis" }]);
+    // (as contas de dezembro pagas: senão, em 2/1 sai a mensagem da troca do mês, pendente-aviso.test.ts)
+    await (await import("../src/lib/store")).mutate((d: D) => { d.recurringPaid.push(...d.recurring.map((r: D) => ({ recurringId: r.id, month: "2026-12", pago: true }))); });
     for (const dia of ["2026-12-20", "2026-12-21", "2027-01-02"]) assert.equal((await pergunta(dia)).texto, null, dia);
     assert.deepEqual(await meses("2027-01"), [[200, 885]]);
   });

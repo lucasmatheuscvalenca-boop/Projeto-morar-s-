@@ -19,6 +19,11 @@ after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const HOJE = "2026-12-14";
 const AGORA = new Date("2026-12-14T15:00:00Z");
+// o relógio do app anda com o dia de cada mensagem: o saldo mandado em 14/12 é de 14/12, e não do dia em que o teste roda
+const Real = Date;
+let relogio: number | null = null;
+class Relogio extends Real { constructor(...a: any[]) { if (a.length) super(...(a as [any])); else super(relogio ?? Real.now()); } static now() { return relogio ?? Real.now(); } }
+(globalThis as any).Date = Relogio;
 const acao = (o: Record<string, unknown>) => ({
   tipo: "gasto", valor: null, descricao: null, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null,
   categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "", ...o,
@@ -55,7 +60,7 @@ async function comPessoa<R>(dia: number, fn: (f: F) => Promise<R>, extra?: (d: a
       extra?.(d);
     });
     let k = 0;
-    return fn({ ler: readDoc, diz: (t, hoje = HOJE, volta = FORA) => com(volta, async () => limpo((await runText(t, { source: "whatsapp", today: hoje, hora: 12, agora: new Date(AGORA.getTime() + ++k * 60_000) })).reply)) });
+    return fn({ ler: readDoc, diz: (t, hoje = HOJE, volta = FORA) => com(volta, async () => { relogio = Real.parse(`${hoje}T15:00:00Z`) + ++k * 60_000; try { return limpo((await runText(t, { source: "whatsapp", today: hoje, hora: 12, agora: new Date() })).reply); } finally { relogio = null; } }) });
   });
 }
 const livre = (d: any) => livreDoMes(computeAll(datasetOf(d), "2026-12-14").months.find((m) => m.key === "2026-12")!).livre;

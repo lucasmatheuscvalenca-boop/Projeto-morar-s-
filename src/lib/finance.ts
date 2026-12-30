@@ -275,6 +275,8 @@ export interface Dataset {
   regras?: RegraCat[];
   /** Para onde ela disse que vai cada ganho: o Plano usa nos meses que ainda não chegaram. */
   separa?: Separa;
+  /** As contas que ela disse que ainda não pagou, e o dia em que vai pagar (contasAbertas.ts). */
+  aindaDevo?: Record<string, string>;
 }
 
 export interface IncomeView extends Income {
@@ -289,6 +291,8 @@ export interface RecurringItemView {
   valor: number;
   /** conta de toda semana: quantas vezes cai neste mês */
   vezes?: number;
+  /** ela disse que paga em outro mês: o dia (AAAA-MM-DD) */
+  vence?: string;
   pago: boolean;
   status: StatusConta;
   cat: string;
@@ -300,6 +304,8 @@ export interface RecurringItemView {
 export interface BillView extends Bill {
   status: StatusConta;
   cat: string;
+  /** ela disse que paga em outro mês: o dia (AAAA-MM-DD) */
+  vence?: string;
   /** Linha criada pelo app (a fatura do cartão), não um lançamento. */
   fatura?: boolean;
   /** Na fatura ainda em aberto: a parte que já foi paga ("paguei 300 da fatura"). Falta valor − pagoParcial. */
@@ -849,6 +855,27 @@ export function comOsMeses(ds: Dataset, c: Computed, keys: string[]): Computed {
   return faltam.length ? computeAll({ ...ds, months: [...ds.months, ...faltam.map((key) => ({ key, guardado: null }))] }, c.today) : c;
 }
 
+/** "Vou pagar só dia 10": o dia da conta em aberto é o que ela disse. No mesmo mês, é o dia dela; em outro (`vence`), ela continua nas contas do mês de onde é. */
+function comODiaDela(m: MonthView, disse: Dataset["aindaDevo"], today: string): void {
+  if (!disse) return;
+  const novo = (ref: string): { data: string; dia: number | null } | null => { const data = disse[ref]; return data ? { data, dia: monthKeyOf(data) === m.key ? parseISO(data).d : null } : null; };
+  const status = (data: string): StatusConta => (today > data ? "Vencida" : "A vencer");
+  for (const r of m.recorrentes) {
+    const n = r.pago ? null : novo(`rec:${r.recurring.id}:${m.key}`);
+    if (n) { r.status = status(n.data); if (n.dia) r.recurring = { ...r.recurring, dia: n.dia }; else r.vence = n.data; }
+  }
+  for (const b of m.avulsas) {
+    const n = b.pago ? null : novo(b.fatura ? `fatura:${chaveFaturaPaga(m.key, b.cartaoId ?? "principal")}` : `bill:${b.id}`);
+    if (n) { b.status = status(n.data); if (n.dia) b.dia = n.dia; else b.vence = n.data; }
+  }
+}
+
+/**
+ * O primeiro mês em que o que ficou a receber não vira ganho do mês seguinte sozinho depois do dia 15 ("Saldo do mês anterior"): contava
+ * nos dois meses, e como dinheiro que ela já tem. Os meses de antes ficam como estavam.
+ */
+const SEM_SALDO_ANTERIOR = "2027-01";
+
 export function computeAll(ds: Dataset, today: string): Computed {
   const s = ds.settings;
   const holidays = holidaySet(ds, today);
@@ -882,7 +909,9 @@ export function computeAll(ds: Dataset, today: string): Computed {
       .map((i) => {
         let ganho: number;
         // quem vive de salário fixo: o salário não marcado como recebido não entra de novo no mês seguinte (só o que não é fixo passa)
-        if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => p.auto || p.tipo !== "Fixo").reduce((t, p) => t + p.falta - faltaComDono(p), 0)) : r2(prevCal.aReceber - prevCal.incomes.reduce((t, p) => t + faltaComDono(p), 0));
+        // de janeiro de 2027 em diante nada passa sozinho: o que não caiu continua no mês dele até ela dizer (ganhosDeAntes.ts)
+        if (i.auto && i.status === "Pendente" && key >= SEM_SALDO_ANTERIOR) ganho = 0;
+        else if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => p.auto || p.tipo !== "Fixo").reduce((t, p) => t + p.falta - faltaComDono(p), 0)) : r2(prevCal.aReceber - prevCal.incomes.reduce((t, p) => t + faltaComDono(p), 0));
         else if (i.ganhoManual != null) ganho = i.ganhoManual;
         else if (i.tipo === "Comissão" && i.valorSistema != null) ganho = r2(i.valorSistema * s.taxaComissao);
         else ganho = 0;
@@ -1028,6 +1057,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
     views.push(view);
     byKey.set(key, view);
   }
+
+  for (const v of views) comODiaDela(v, ds.aindaDevo, today);
 
   // Início: reserva de emergência = 6 × média das contas dos meses já começados
   const totalGuardado = views.length ? views[views.length - 1].guardadoAcumulado : 0;

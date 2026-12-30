@@ -12,7 +12,8 @@ import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { contasNaAgenda, dataNoMes, type ContaNaAgenda } from "@/lib/agendaDoMes";
 import { mesCalculado } from "@/lib/perguntas";
-import { DIAS_DO_MES_PASSADO } from "@/lib/contasAbertas";
+import { nomeComMes } from "@/lib/contasAbertas";
+import { doMesDele, ganhosDeAntes } from "@/lib/ganhosDeAntes";
 
 export const dynamic = "force-dynamic";
 
@@ -36,23 +37,25 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   const doApp = (key: string) => (key < mesAtual ? c.months.find((v) => v.key === key) : mesCalculado(c, ds, key, hoje));
   const agenda = proximosCompromissos(doc, hoje, 400, true).filter((x) => x.data.startsWith(mes));
   const itens: ContaNaAgenda[] = [];
-  // do mês passado, na primeira semana, só o que venceu e ficou sem pagar (a luz do dia 28 não some no dia 1); o
+  // dos meses que passaram, o que ficou sem pagar, com o mês escrito, até ela dizer (a luz do dia 28 não some no dia 1); o
   // gasto previsto que não aconteceu não é conta vencida
-  const mesPassado = addMonths(mesAtual, -1);
-  const meses = mes === mesAtual && parseISO(hoje).d <= DIAS_DO_MES_PASSADO ? [mesPassado, mes] : [mes];
-  for (const key of meses) {
-    const m = doApp(key);
-    if (!m) continue;
-    itens.push(...contasNaAgenda(m).filter((i) => key !== mesPassado || (i.data != null && i.data < hoje && !i.previsto)));
-  }
+  // (a que ela disse que paga em outro mês aparece lá, no dia que disse)
+  const antes = c.months.filter((m) => m.key < mes && m.key <= mesAtual), noMes = (i: ContaNaAgenda) => (i.data && i.data >= `${mesAtual}-01` ? i.data.startsWith(mes) : mes === mesAtual);
+  for (const v of antes) itens.push(...contasNaAgenda(v, true).filter((i) => !i.previsto && noMes(i)).map((i) => ({ ...i, nome: nomeComMes(i) })));
+  const m = doApp(mes);
+  if (m) itens.push(...contasNaAgenda(m).filter((i) => !i.data || i.data.startsWith(mes)));
   // o que falta receber no mês: o fixo cai no dia dele (ou no dia do fixo em Ajustes); o resto fica sem dia certo
   const receber = (doApp(mes)?.incomes ?? [])
     .filter((i) => !i.auto && i.falta > 0)
     .map((i) => ({ id: i.id, nome: i.descricao, dia: i.dia, valor: i.falta, data: dataNoMes(mes, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
 
+  // o que era para ter caído num mês que passou: com o mês escrito, e fora do "A receber" de cima (ninguém sabe se já veio)
+  const queNaoCaiu = (mes === mesAtual ? ganhosDeAntes(c, hoje) : [])
+    .map((i) => ({ id: i.id, nome: `${i.descricao}${doMesDele(i)}`, dia: i.dia, valor: i.falta, data: dataNoMes(i.month, i.dia ?? (i.tipo === "Fixo" ? (doc.settings.diaFixo ?? null) : null)) }));
+
   const soma = (l: { valor: number }[]) => l.reduce((s, i) => s + i.valor, 0);
   // também as deste mês: no celular elas ficavam só como um ponto num dia que já passou
-  const vencidas = (mes === mesAtual ? itens : []).filter((i) => i.data && i.data < hoje && !i.previsto).sort((a, b) => (a.data ?? "").localeCompare(b.data ?? ""));
+  const vencidas = (mes === mesAtual ? itens : []).filter((i) => (i.data ? i.data < hoje : i.mes < mes) && !i.previsto).sort((a, b) => (a.data ?? `${a.mes}-99`).localeCompare(b.data ?? `${b.mes}-99`));
   const doMes = itens.filter((i) => i.mes === mes);
 
   const linhaItem = (i: ContaNaAgenda) => (
@@ -166,7 +169,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
     const dia = isoDate(y, mo, d);
     rotulos[dia] = rotuloDia(dia);
     const comps = agenda.filter((x) => x.data === dia);
-    const contas = doMes.filter((i) => i.data === dia);
+    const contas = itens.filter((i) => i.data === dia);
     const entram = receber.filter((r) => r.data === dia);
     if (!comps.length && !contas.length && !entram.length) continue;
     marcas[dia] = [
@@ -179,7 +182,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   }
   const comDia = Object.keys(marcas).sort();
   const inicial = mes === mesAtual ? hoje : (comDia[0] ?? `${mes}-01`);
-  const semDia = [...doMes.filter((i) => !i.data).map(linhaItem), ...receber.filter((r) => !r.data).map(linhaReceber)];
+  const semDia = [...doMes.filter((i) => !i.data).map(linhaItem), ...queNaoCaiu.map(linhaReceber), ...receber.filter((r) => !r.data).map(linhaReceber)];
   const aSeguir = comDia.filter((d) => d > hoje);
   const nomeMes = monthLabel(mes).split(" ")[0].toLowerCase();
 

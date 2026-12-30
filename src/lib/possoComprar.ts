@@ -172,8 +172,8 @@ function faltaAntesDeCair(ctx: ContextoCoord, preco: number): { porque: string |
   const entradas = a.movimentos.filter((m) => m.valor > 0), certas = entradas.some((m) => !m.varia) ? entradas.filter((m) => !m.varia) : entradas;
   // o de hoje (ou o atrasado) ainda não está na mão. O dinheiro que se espera é o maior que vem: a mesada do dia 14 não é o salário do dia 20
   const naoCaiu = certas.find((m) => m.data === a.hoje), vem = certas.filter((m) => m.data > a.hoje && m.data <= addDays(a.hoje, 35)), maior = vem.length ? vem.reduce((x, m) => (m.valor > x.valor ? m : x)) : undefined;
-  // (em 1/1, o que sobrou de dezembro ainda está na conta: o mês novo não sabe, e o que há "até o dinheiro cair" sabe)
-  const antes = a.movimentos.filter((m) => m.valor < 0 && vem.length && m.data < vem[0].data).reduce((x, m) => x + m.valor, 0), pelaCaixa = ctx.caixa && vem.length ? ctx.caixa.disponivel - antes : -Infinity;
+  // (em 1/1, o que sobrou de dezembro ainda está na conta: o mês novo não sabe, e o que há "até o dinheiro cair" sabe. Com o salário atrasado ele para no zero, e não mede)
+  const antes = a.movimentos.filter((m) => m.valor < 0 && vem.length && m.data < vem[0].data).reduce((x, m) => x + m.valor, 0), pelaCaixa = ctx.caixa && vem.length && !naoCaiu?.atrasada ? ctx.caixa.disponivel - antes : -Infinity;
   // a conta que ficou do mês passado sai uma vez só: o que o saldo do banco (ou o "até o dinheiro cair") já tirou não sai de novo
   const deAntes = ctx.deAntes ?? 0, peloMes = a.base + (a.semGuardar ?? 0) - Math.max(0, deAntes - (a.tirou ?? 0)), naCaixa = pelaCaixa - Math.max(0, deAntes - (ctx.naCaixa ?? 0));
   let mao = r2(ctx.guardado + Math.max(peloMes, naCaixa) - preco);
@@ -201,8 +201,8 @@ export function livreEm(ctx: ContextoCoord): DiaDeComprar[] {
   const a = ctx.agenda;
   if (!a) return [];
   const livre = livreNoDia(ctx, a);
-  // a comissão que costuma cair hoje ainda não foi anotada: só conta depois que cair
-  const deHoje = r2(a.movimentos.filter((m) => m.data === a.hoje && m.varia && m.valor > 0).reduce((x, m) => x + m.valor, 0));
+  // a comissão que costuma cair hoje ainda não foi anotada, e o salário já passou do dia sem ela dizer que caiu: só conta depois que cair
+  const deHoje = r2(a.movimentos.filter((m) => m.data === a.hoje && (m.varia || m.atrasada) && m.valor > 0).reduce((x, m) => x + m.valor, 0));
   const entradas = a.movimentos.filter((m) => m.valor > 0 && (m.data > a.hoje || (m.varia && m.data === a.hoje)) && addDays(m.data, 35) <= a.ate);
   const datas = [...new Set(entradas.map((m) => m.data))];
   return [

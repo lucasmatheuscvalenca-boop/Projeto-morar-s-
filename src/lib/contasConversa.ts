@@ -3,12 +3,13 @@
 // duas contas numa frase ("paguei a luz e a internet") e o último lançamento, para "o certo é 32".
 import { addMonths, isoDate, daysInMonth, monthKeyOf, monthName, parseISO, addDays } from "./dates";
 import type { ContaNaAgenda } from "./agendaDoMes";
+import { mesesQueContam } from "./contasAbertas";
 import { antesTexto, linhaDaConta } from "./compromissos";
 import { chaveFaturaPaga, contaNoMes, valorNoMes, type Computed, type MonthView } from "./finance";
 import { naoFoiPaga } from "./jaNoSaldo";
 import { perguntadas } from "./saldo";
 import { money, r2 } from "./money";
-import { mesMaisProximo, type Intent } from "./parser";
+import { lerDiaNovo, mesMaisProximo, type Intent } from "./parser";
 import { ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
 import { bestMatch, fold, sobraDoNome } from "./text";
@@ -65,6 +66,8 @@ export interface ContaAchada {
   valor: number;
   pago: boolean;
   dia: number | null;
+  /** o dia que ela disse, em outro mês */
+  vence?: string;
   mes: string;
   rec?: MonthView["recorrentes"][number];
   bill?: MonthView["avulsas"][number];
@@ -72,8 +75,8 @@ export interface ContaAchada {
 
 function contasDe(m: MonthView): ContaAchada[] {
   return [
-    ...m.recorrentes.map((r) => ({ nome: r.recurring.conta, valor: r.valor, pago: r.pago, dia: r.recurring.dia ?? null, mes: m.key, rec: r })),
-    ...m.avulsas.map((b) => ({ nome: b.conta, valor: b.pago ? b.valor : r2(b.valor - (b.pagoParcial ?? 0)), pago: b.pago, dia: b.dia ?? null, mes: m.key, bill: b })),
+    ...m.recorrentes.map((r) => ({ nome: r.recurring.conta, valor: r.valor, pago: r.pago, dia: r.recurring.dia ?? null, ...(r.vence ? { vence: r.vence } : {}), mes: m.key, rec: r })),
+    ...m.avulsas.map((b) => ({ nome: b.conta, valor: b.pago ? b.valor : r2(b.valor - (b.pagoParcial ?? 0)), pago: b.pago, dia: b.dia ?? null, ...(b.vence ? { vence: b.vence } : {}), mes: m.key, bill: b })),
   ];
 }
 
@@ -97,8 +100,10 @@ export function acharConta(m: MonthView | undefined, nome: string): ContaAchada 
   );
 }
 
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 /** "vence dia 10", "venceu dia 10", "vence hoje" */
 function vencimento(x: ContaAchada, today: string): string {
+  if (x.vence) return `, fica para ${ddmm(x.vence)}`;
   if (!x.dia) return "";
   const { y, m } = parseISO(`${x.mes}-01`);
   const data = isoDate(y, m, Math.min(x.dia, daysInMonth(y, m)));
@@ -108,12 +113,13 @@ function vencimento(x: ContaAchada, today: string): string {
 const semConta = (nome: string, m: MonthView, contas: (m: MonthView) => string) => `Não achei “${nome}” nas suas contas de ${nomeDoMes(m.key)}.\n\n${contas(m)}`;
 
 /** "já paguei a luz?", "quando vence a internet?", "não paguei a luz", "paguei metade da luz". */
-export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d: Doc, c: Computed, cur: MonthView, today: string, contasTexto: (m: MonthView) => string): { line: string; undo: UndoOp[]; month: string; quieto?: string } | string {
+export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus"; tipo: "pergunta" | "naoPaguei" | "parte" }>, d: Doc, c: Computed, cur: MonthView, today: string, contasTexto: (m: MonthView) => string): { line: string; undo: UndoOp[]; month: string; quieto?: string } | string {
   const dito = mesDito(it.conta, today);
   const nome = dito?.nome ?? it.conta;
   const m = (dito && c.months.find((v) => v.key === dito.key)) || cur;
   const achada = acharConta(m, nome);
-  const passada = dito ? null : acharConta(c.months.find((v) => v.key === addMonths(m.key, -1)), nome);
+  // (a que ficou em aberto há mais tempo; sem nenhuma, a do mês passado)
+  const passados = dito ? [] : c.months.filter((v) => v.key < m.key), contam = mesesQueContam(c, today), passada = acharConta(passados.find((v) => contam.has(v.key) && acharConta(v, nome)?.pago === false) ?? passados.at(-1), nome);
   const vencida = passada && !passada.pago ? passada : null;
   if (it.tipo === "pergunta") {
     const x = achada ?? passada;
@@ -126,7 +132,9 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d:
     const volta = x.rec && contaNoMes(x.rec.recurring, seguinte);
     return `*${x.nome}* de ${nomeDoMes(x.mes)}: *paga*, ${money(x.valor)}.${volta ? ` A próxima é em ${nomeDoMes(seguinte)}${x.dia ? `, dia ${x.dia}` : ""}.` : ""}${vencida ? `\nA de ${nomeDoMes(vencida.mes)} ainda está em aberto (${money(vencida.valor)}).` : ""}`;
   }
-  const x = achada && !achada.pago ? achada : (vencida ?? achada);
+  // "não paguei a internet", em 1/1, com a de dezembro em aberto e a de janeiro só no dia 20: é a de dezembro
+  const aindaVence = Boolean(achada && vencida && contam.has(vencida.mes) && achada.mes === monthKeyOf(today) && (achada.dia ?? 99) > parseISO(today).d);
+  const x = achada && !achada.pago && !aindaVence ? achada : (vencida ?? achada);
   if (!x) return `Não tenho “${nome}” nas contas de ${nomeDoMes(m.key)}. Se é uma conta para pagar, mande com o valor e o dia, por exemplo: *${nome.toLowerCase()} 180 vence dia 28*.`;
   if (it.tipo === "parte") {
     if (x.bill?.fatura) return `Quanto você pagou da fatura? Mande com o valor, por exemplo: *paguei 300 da fatura*.`;
@@ -135,10 +143,12 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d:
   }
   // não paguei
   const volte = `Quando pagar, mande *paguei ${x.nome.toLowerCase()}*.`;
-  const ref = x.rec ? `rec:${x.rec.recurring.id}:${x.mes}` : x.bill!.fatura ? `fatura:${chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal")}` : `bill:${x.bill!.id}`, perguntou = perguntadas(d, c).some((a) => a.ref === ref), acaba = naoFoiPaga(d, ref);
+  const ref = refDa(x), perguntou = perguntadas(d, c).some((a) => a.ref === ref), acaba = naoFoiPaga(d, ref);
   if (!x.pago) {
     const line = `Certo: *${x.nome}* de ${nomeDoMes(x.mes)} segue em aberto, ${money(x.valor)}${vencimento(x, today)}. ${volte}`;
-    return perguntou ? { line: `${line}\n\nEntão os ${money(-d.saldos.at(-1)!.diferenca!)} que faltaram no saldo são outra coisa: mande o que faltou, ou *lançar diferença*.`, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : line;
+    // de um mês que passou, dito por ela: sai do que dá por dia, mesmo de quem não marca conta (contasAbertas.ts)
+    if (x.mes < monthKeyOf(today) && !(ref in (d.aindaDevo ?? {}))) acaba.push(aindaDeve(d, ref, ""));
+    return acaba.length && !perguntou ? { line, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : perguntou ? { line: `${line}\n\nEntão os ${money(-d.saldos.at(-1)!.diferenca!)} que faltaram no saldo são outra coisa: mande o que faltou, ou *lançar diferença*.`, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : line;
   }
   if (x.bill && !x.bill.fatura && !x.bill.previsto && x.bill.tipo === "Variável")
     return `*${x.nome}* está anotado como gasto (${money(x.valor)}${x.dia ? `, dia ${x.dia}` : ""}). Se ele não aconteceu, mande *apaga ${x.nome.toLowerCase()}*.`;
@@ -149,6 +159,57 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus" }>, d:
       : ops.updateBill(d, x.bill!.id, { pago: false });
   undo.push(...acaba);
   return { line: `Voltei *${x.nome}* de ${nomeDoMes(x.mes)} para *em aberto*: ${money(x.valor)}${vencimento(x, today)}. ${volte}`, undo, month: x.mes };
+}
+
+const refDa = (x: ContaAchada): string => (x.rec ? `rec:${x.rec.recurring.id}:${x.mes}` : x.bill!.fatura ? `fatura:${chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal")}` : `bill:${x.bill!.id}`);
+/** Ela disse que ainda não pagou esta, e o dia em que vai pagar (ou vazio). As últimas 60. */
+function aindaDeve(d: Doc, ref: string, quando: string | null): UndoOp {
+  const era = d.aindaDevo, { [ref]: _antes, ...outras } = era ?? {}, novas = { ...outras, ...(quando == null ? {} : { [ref]: quando }) };
+  if (Object.keys(novas).length) d.aindaDevo = Object.fromEntries(Object.entries(novas).slice(-60)); else delete d.aindaDevo;
+  return { op: "setAindaDevo", value: era };
+}
+
+/** A conta em aberto com esse nome: a do mês dito. Sem ele, a deste mês, se já passou do dia; senão, a do último mês que ficou em aberto. O gasto previsto não é conta. */
+function aberta(c: Computed, cur: MonthView, conta: string, today: string): ContaAchada | null {
+  const dito = mesDito(conta, today), contam = mesesQueContam(c, today), antes = c.months.filter((v) => v.key < cur.key).reverse();
+  const em = (v: MonthView | undefined) => { const x = acharConta(v, dito?.nome ?? conta); return x && !x.pago && !(x.bill?.previsto && x.bill.tipo === "Variável") ? x : null; };
+  if (dito) return em(c.months.find((v) => v.key === dito.key));
+  const agora = em(cur), passada = antes.filter((v) => contam.has(v.key)).map(em).find(Boolean) ?? null;
+  return agora && (!passada || (agora.dia ?? 99) <= parseISO(today).d) ? agora : passada ?? em(antes[0]);
+}
+
+/** "Vou pagar a internet só dia 10", "a internet eu só consigo pagar mês que vem": a frase inteira, de uma conta em aberto daqui. Senão, null. */
+export function lerAdiarConta(texto: string, c: Computed, today: string): Extract<Intent, { tipo: "adiar" }> | null {
+  const f = fold(texto).replace(/\s+/g, " ").replace(/[.! ]+$/, "").trim(), VOU = "(?:eu )?(?:acho que )?(?:so )?(?:vou (?:conseguir )?|consigo )pagar", ART = "(?:o |a |os |as |minha |meu )?(?:conta d[aeo] |boleto d[aeo] )?", cur = c.overview.atual;
+  if (!cur || f.length > 120 || /\?|\n/.test(texto)) return null;
+  const m = f.match(new RegExp(`^(?:(?:nao|n|ainda nao),? )?${VOU} (?:so )?${ART}([a-z].*?)(?<! d[eo]) ((?:so |somente |la |n[oa] |em |pr[oa] |para (?:o )?)*(?:dia|amanha|depois de|semana|mes|proxim[oa]|segunda|terca|quarta|quinta|sexta|sabado|domingo|\\d{1,2}\\/|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\\b.*|(?:n[oa] |para (?:o )?)?\\d{1,2}\\/\\d{1,2})$`))
+    ?? f.match(new RegExp(`^(?:eu )?(?:ainda )?nao paguei ${ART}([a-z].*?),? (?:e |mas )?${VOU} (.+)$`)) ?? f.match(new RegExp(`^${ART}([a-z].*?),? ${VOU} (.+)$`));
+  const para = m && lerDiaNovo(m[2], today), nome = m?.[1].replace(/ so$/, "").trim() ?? "";
+  if (!para || /\d/.test(nome)) return null;
+  const x = aberta(c, cur, nome, today);
+  return x && !sobraDoNome(mesDito(nome, today)?.nome ?? nome, x.nome).length ? { kind: "contaStatus", conta: nome, tipo: "adiar", para } : null;
+}
+
+/**
+ * O dia em que ela vai pagar: muda só a deste mês (ou a do mês que passou), e a conta de todo mês continua no dia dela. Indo para outro
+ * mês, continua nas contas do mês de onde é, para a soma dos meses não mudar, e aparece no dia novo.
+ */
+export function adiarConta(it: Extract<Intent, { tipo: "adiar" }>, d: Doc, c: Computed, cur: MonthView, today: string, contasTexto: (m: MonthView) => string): { line: string; undo: UndoOp[]; month: string } | string {
+  const x = aberta(c, cur, it.conta, today);
+  if (!x) return semConta(mesDito(it.conta, today)?.nome ?? it.conta, cur, contasTexto);
+  const de = `*${x.nome}* de ${nomeDoMes(x.mes)}`, dia = it.para.dia ?? x.dia;
+  if (x.rec?.recurring.semana != null) return `${de} é de toda semana, e eu não sei mudar um dia só. Não mudei nada.`;
+  if (dia == null) {
+    d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), frase: `vou pagar ${x.nome.toLowerCase()} de ${nomeDoMes(x.mes)} dia {dia} de ${nomeDoMes(it.para.mes)}` };
+    return `Que dia de ${nomeDoMes(it.para.mes)} você paga ${de}? Pode mandar só o dia.`;
+  }
+  const { y, m } = parseISO(`${it.para.mes}-01`), data = isoDate(y, m, Math.min(dia, daysInMonth(y, m))), dele = parseISO(`${x.mes}-01`), era = x.vence ?? (x.dia ? isoDate(dele.y, dele.m, Math.min(x.dia, daysInMonth(dele.y, dele.m))) : null);
+  if (data < today || it.para.mes > addMonths(monthKeyOf(today), 6)) return `Essa data já passou ou está longe demais. Que dia você paga ${de}?`;
+  if (data === era) return `${de} já está para ${ddmm(data)}. Não mudei nada.`;
+  const ref = refDa(x), undo = naoFoiPaga(d, ref), noMes = data.startsWith(x.mes), sozinha = x.bill && !x.bill.fatura;
+  if (sozinha && noMes) { undo.push(...ops.updateBill(d, x.bill!.id, { dia })); if (ref in (d.aindaDevo ?? {})) undo.push(aindaDeve(d, ref, null)); }
+  else undo.push(aindaDeve(d, ref, data));
+  return { line: `Certo: ${de} fica para *${ddmm(data)}*${era ? ` (era ${ddmm(era)})` : ""}.${sozinha ? "" : " Nos outros meses, o dia é o de sempre."}${noMes ? "" : ` Ela continua nas contas de ${nomeDoMes(x.mes)}.`} Quando pagar, mande *paguei ${x.nome.toLowerCase()}*.`, undo, month: x.mes };
 }
 
 /** "a luz veio 210": o valor da conta fixa neste mês (nos outros, o cadastrado), sem marcar como paga. null: não há conta fixa com esse nome. */
@@ -194,7 +255,7 @@ export function separarPagamentos(lista: Intent[], c: Computed, cur: MonthView, 
   return lista.flatMap((it) => {
     if (it.kind !== "pagar" || it.valor != null || !/\s+e\s+|,/i.test(it.descricao)) return [it];
     const partes = it.descricao.split(/\s*,\s*(?:e\s+)?|\s+e\s+/i).map((p) => p.replace(/^(?:a|o|as|os)\s+/i, "").trim()).filter(Boolean);
-    const contas = [cur, c.months.find((v) => v.key === addMonths(cur.key, -1))].filter((m): m is MonthView => Boolean(m)).flatMap(contasDe).filter((x) => x.rec || !x.pago);
+    const contas = [cur, ...c.months.filter((v) => v.key < cur.key)].flatMap(contasDe).filter((x) => x.rec || !x.pago);
     if (partes.length < 2 || contas.some((x) => fold(x.nome).trim() === fold(it.descricao).trim())) return [it];
     // o mês dito no fim vale para todas ("a luz e a internet de novembro")
     const mes = mesDito(partes[partes.length - 1], today);

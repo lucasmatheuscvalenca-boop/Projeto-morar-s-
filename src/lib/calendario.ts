@@ -60,17 +60,17 @@ export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Com
       if (r.recurring.semana != null) {
         for (const data of datasNoMes(r.recurring.semana, m.key, r.recurring.inicio))
           out.push({ uid: `rec-${r.recurring.id}-${data}`, data, titulo: `${r.recurring.conta} · ${money(r.recurring.valor)}${pago}`, descricao: "Conta de toda semana · Meu Banqueiro", aviso: !r.pago });
-      } else if (r.recurring.dia != null) {
-        out.push({ uid: `rec-${r.recurring.id}-${m.key}`, data: dataDo(r.recurring.dia), titulo: `${r.recurring.conta} · ${money(r.valor)}${pago}`, descricao: `${r.parcela !== "—" ? `Parcela ${r.parcela} · ` : ""}Conta fixa · Meu Banqueiro`, aviso: !r.pago });
+      } else if (r.vence || r.recurring.dia != null) {
+        out.push({ uid: `rec-${r.recurring.id}-${m.key}`, data: r.vence ?? dataDo(r.recurring.dia!), titulo: `${r.recurring.conta} · ${money(r.valor)}${pago}`, descricao: `${r.parcela !== "—" ? `Parcela ${r.parcela} · ` : ""}Conta fixa · Meu Banqueiro`, aviso: !r.pago });
       }
     }
     for (const b of m.avulsas) {
-      if (b.dia == null || b.pago) continue;
+      if ((b.dia == null && !b.vence) || b.pago) continue;
       if (b.fatura) {
         const f = b.cartaoId && b.cartaoId !== "principal" ? m.faturasExtras.find((x) => x.cartaoId === b.cartaoId) : m.fatura;
-        out.push({ uid: `fatura-${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `-${b.cartaoId}` : ""}`, data: f?.vence ?? dataDo(b.dia), titulo: `${b.conta} · ${money(b.valor - (b.pagoParcial ?? 0))}`, descricao: `${f?.itens.length ?? 0} compras${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""} · Meu Banqueiro`, aviso: true });
+        out.push({ uid: `fatura-${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `-${b.cartaoId}` : ""}`, data: b.vence ?? f?.vence ?? dataDo(b.dia!), titulo: `${b.conta} · ${money(b.valor - (b.pagoParcial ?? 0))}`, descricao: `${f?.itens.length ?? 0} compras${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""} · Meu Banqueiro`, aviso: true });
       }
-      else out.push({ uid: `bill-${b.id}`, data: dataDo(b.dia), titulo: `${b.conta} · ${money(b.valor)}`, descricao: "Conta a pagar · Meu Banqueiro", aviso: true });
+      else out.push({ uid: `bill-${b.id}`, data: b.vence ?? dataDo(b.dia!), titulo: `${b.conta} · ${money(b.valor)}`, descricao: "Conta a pagar · Meu Banqueiro", aviso: true });
     }
     for (const i of m.incomes) {
       if (i.auto || i.falta < 0.005 || i.dia == null) continue;

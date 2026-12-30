@@ -27,16 +27,17 @@ export function dataNoMes(key: string, dia: number | null | undefined): string |
 }
 
 /** O que falta pagar no mês: as contas que voltam (a semanal, uma vez por dia em que cai), as avulsas, as faturas e o previsto (o do cartão vem marcado). */
-export function contasNaAgenda(m: MonthView): ContaNaAgenda[] {
+export function contasNaAgenda(m: MonthView, /** o mês já acabou: a de toda semana é uma linha só, com o que ficou */ acabou = false): ContaNaAgenda[] {
   const key = m.key, itens: ContaNaAgenda[] = [];
   for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana != null))
-    for (const data of datasNoMes(r.recurring.semana as number, key, r.recurring.inicio))
+    if (acabou) itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: datasNoMes(r.recurring.semana as number, key, r.recurring.inicio).at(-1) ?? null, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
+    else for (const data of datasNoMes(r.recurring.semana as number, key, r.recurring.inicio))
       itens.push({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor: r.recurring.valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
   for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana == null))
-    itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: dataNoMes(key, r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
+    itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: r.vence ?? dataNoMes(key, r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
   for (const b of m.avulsas.filter((x) => !x.pago))
     itens.push({
-      chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: dataNoMes(key, b.dia), mes: key,
+      chave: b.fatura ? `f:${key}:${b.cartaoId ?? "principal"}` : `b${b.id}`, nome: b.conta, cat: b.cat, valor: b.pagoParcial ? b.valor - b.pagoParcial : b.valor, data: b.vence ?? dataNoMes(key, b.dia), mes: key,
       sub: b.fatura && m.fatura ? `${m.fatura.itens.length} compras${b.pagoParcial ? ` · ${money(b.pagoParcial)} já pago` : ""}` : undefined,
       ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
       form: b.fatura ? { tipo: "fatura", cartao: b.cartaoId ?? "principal" } : { tipo: "bill", id: b.id },

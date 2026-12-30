@@ -246,17 +246,25 @@ export const oNomeDela = (nome: string): string => (/^fatura /i.test(nome) ? `a 
  * "Tirei também o aluguel de dezembro (R$ 1.300,00), que aqui ainda está em aberto. Se já pagou, me diz.": vai com o número que
  * contou com ela. Quem pagou quase sempre só esqueceu de marcar: o app pergunta, e não acusa.
  */
-export function fraseDasAntigas({ mes, contas }: { mes: string; contas: { nome: string; valor: number }[] }, /** só esta parte saiu: o resto, o dinheiro daquele mês cobre */ parte = Infinity): string {
-  const deMes = `de ${monthName(mes).toLowerCase()}`, soma = r2(contas.reduce((a, x) => a + x.valor, 0)), uma = contas.length === 1;
+export function fraseDasAntigas({ mes, contas }: { /** vazio: são de meses diferentes, e cada nome já diz o seu */ mes: string; contas: { nome: string; valor: number }[] }, /** só esta parte saiu: o resto, o dinheiro daquele mês cobre */ parte = Infinity): string {
+  const deMes = mes ? `de ${monthName(mes).toLowerCase()}` : "de meses passados", soma = r2(contas.reduce((a, x) => a + x.valor, 0)), uma = contas.length === 1;
   if (parte < soma - 0.004) return `Tirei também ${money(parte)} para ${uma ? `${oNomeDela(contas[0].nome)} ${deMes}` : `as ${contas.length} contas ${deMes}`}, que aqui ainda ${uma ? "está" : "estão"} em aberto. Se já pagou, me diz.`;
   if (uma) return `Tirei também ${oNomeDela(contas[0].nome)} ${deMes} (${money(soma)}), que aqui ainda está em aberto. Se já pagou, me diz.`;
   const nomes = contas.map((x) => `${oNomeDela(x.nome)} (${money(x.valor)})`);
-  return `Tirei também ${contas.length > 3 ? `${contas.length} contas ${deMes} (${money(soma)})` : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}, ${deMes}`}, que aqui ainda estão em aberto. Se já pagou, me diz.`;
+  return `Tirei também ${contas.length > 3 ? `${contas.length} contas ${deMes} (${money(soma)})` : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}${mes && `, ${deMes}`}`}, que aqui ainda estão em aberto. Se já pagou, me diz.`;
 }
 /** A mesma, curta, para "e amanhã?" e o aviso da noite: "Já contando o aluguel de dezembro, que ainda está em aberto." */
 export function fraseCurtaDasAntigas({ mes, contas }: { mes: string; contas: { nome: string }[] }): string {
-  const deMes = `de ${monthName(mes).toLowerCase()}`, os = contas.map((x) => oNomeDela(x.nome));
-  return `Já contando ${os.length === 1 ? `${os[0]} ${deMes}, que ainda está` : `${os.length > 3 ? `${os.length} contas` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)},`} ${deMes}, que ainda estão`} em aberto.`;
+  const deMes = mes ? `de ${monthName(mes).toLowerCase()}` : "de meses passados", os = contas.map((x) => oNomeDela(x.nome));
+  return `Já contando ${os.length === 1 ? `${os[0]} ${deMes}, que ainda está` : `${os.length > 3 ? `${os.length} contas ${deMes}` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}${mes && `, ${deMes}`}`}, que ainda estão`} em aberto.`;
+}
+/**
+ * "Não contei a comissão (R$ 800,00), que era para o dia 22. Se já caiu, manda *recebi a comissão*.": o dinheiro que passou do dia e
+ * ela não disse se caiu não entra no que dá por dia, e a resposta diz por que o número é menor.
+ */
+export function fraseDoQueNaoCaiu(ganhos: { nome: string; valor: number; dia: number }[]): string {
+  const soma = r2(ganhos.reduce((a, x) => a + x.valor, 0)), um = ganhos.length === 1, os = ganhos.map((x) => `${comArtigo(x.nome)} (${money(x.valor)})`);
+  return `Não contei ${um ? `${os[0]}, que era para o dia ${ganhos[0].dia}` : `${ganhos.length > 3 ? `${ganhos.length} ganhos (${money(soma)})` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}`}, que já passaram do dia`}. Se já caiu, manda *recebi ${comArtigo(ganhos[0].nome)}*.`;
 }
 /** Marcou como paga a do mês passado, e não dá para saber se o saldo que ela mandou já estava sem esse dinheiro: diz de onde saiu, e a saída. */
 export function fraseDasTiradas(x: ContasTiradas): string {
@@ -265,6 +273,18 @@ export function fraseDasTiradas(x: ContasTiradas): string {
 /** Marcou a conta de que o app tinha perguntado: o dinheiro não sai de novo. A resposta diz quais (todas, pelo nome), e a saída (tiraDoSaldo.ts). */
 export function fraseDasQueFicaram(x: ContasTiradas): string {
   return `Não tirei ${quaisContas(x)} do saldo de ${money(x.saldo)}: o dinheiro já tinha saído quando você me mandou esse saldo, em ${diaMes(x.em)}. Se saiu depois, manda *tira do saldo*.`;
+}
+/** O espelho das duas, para o ganho que ela marcou depois de mandar o saldo. */
+export function fraseDoQueNaoSomou(x: ContasTiradas): string {
+  return `Não somei ${quaisContas(x)} ao saldo de ${money(x.saldo)}: o dinheiro já estava nele quando você me mandou esse saldo, em ${diaMes(x.em)}. Se caiu depois, manda *põe no saldo*.`;
+}
+export function fraseDoQueSomou(x: ContasTiradas): string {
+  return `Somei ${quaisContas(x)} ao saldo de ${money(x.saldo)}, que você me mandou em ${diaMes(x.em)}. Se ele já estava com esse dinheiro, me manda o saldo de agora.`;
+}
+/** O que veio a mais no saldo é bem o valor de ganhos que ela não disse se caíram: fala deles, em vez de sugerir lançar a diferença. */
+export function fraseDoQueSobrou(ganhos: { nome: string; mes: string }[], hoje: string): string {
+  const nomes = ganhos.map((x) => x.nome + (x.mes < hoje.slice(0, 7) ? ` de ${monthName(x.mes).toLowerCase()}` : "")), um = nomes.length === 1;
+  return `É o valor ${eDe(nomes)}, que aqui ainda não ${um ? "caiu" : "caíram"}. Já ${um ? "caiu" : "caíram"}? Manda *recebi ${comArtigo(nomes[0])}*.`;
 }
 /** "o aluguel de dezembro", "o aluguel e a água, de dezembro," */
 export function quaisContas({ mes, nomes }: ContasTiradas): string {

@@ -35,6 +35,7 @@ export type UndoOp =
   | { op: "setCartoes"; value: NonNullable<Settings["cartoes"]> }
   | { op: "setEmprestimos"; value: Emprestimo[] }
   | { op: "setCompromissos"; value: Compromisso[] }
+  | { op: "setAindaDevo"; value: Record<string, string> | undefined }
   | { op: "setFaturaPaga"; chave: string; pago: boolean }
   | { op: "setFaturaParcial"; chave: string; valor: number }
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
@@ -382,6 +383,8 @@ export interface Doc {
   seqCompromisso?: number;
   /** Quem me deve: dinheiro emprestado (não é gasto nem ganho). */
   emprestimos?: Emprestimo[];
+  /** As contas que ela disse que ainda não pagou ("rec:12:2026-12"), com o dia em que vai pagar (AAAA-MM-DD, ou vazio): só a daquele mês muda. Na virada, saem do que dá por dia mesmo de quem não marca conta (contasAbertas.ts). */
+  aindaDevo?: Record<string, string>;
   /** Dívidas com juros que a pessoa contou ("empréstimo 4.000 a 3% ao mês"): o coordenador monta a ordem de pagar. */
   dividas?: import("./coordenador").Divida[];
   /** As que já acabaram (quanto eram): o andamento do plano para sair do vermelho. */
@@ -668,7 +671,7 @@ export interface ConferenciaSaldo {
   bancos?: { nome: string; valor: number }[];
   /** a conta dos totais (VERSAO_TOTAIS em saldo.ts); sem número, a antiga (só os meses já começados) */
   v?: number;
-  /** contas marcadas como pagas depois desta conferência (jaNoSaldo.ts): quanto ela já não tinha ou, com menos, quanto saiu dela na dúvida */
+  /** contas marcadas como pagas depois desta conferência (jaNoSaldo.ts): quanto ela já não tinha ou, com menos, quanto saiu dela na dúvida. E os ganhos ("inc:5"): quanto ela já tinha ou, com menos, quanto somou nela depois, porque a pessoa pediu */
   jaSem?: Record<string, number>;
   /** contas vencidas em aberto que somam o que faltou neste saldo (a referência e o valor): a resposta perguntou se ela já pagou. Não muda número nenhum; só vale na hora de marcar */
   pergunta?: Record<string, number>;

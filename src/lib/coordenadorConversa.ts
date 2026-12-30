@@ -16,8 +16,8 @@ import { descontoTemPrazo, falaDoDesconto, lerPrazo, PERGUNTA_DO_PRAZO, prazoNaF
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
 import { apertoDoMes, projecaoSaldo } from "./projecao";
-import { tirarDoMesPassado, tiradasDoSaldo } from "./saldo";
-import { saiDaConta, type ContaAberta } from "./contasAbertas";
+import { tiradasDoSaldo } from "./saldo";
+import { juntasPorMes, mesesDeAntes, tirarDeAntes, type ContaAberta } from "./contasAbertas";
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { cabeNoSeparado, separadoPara } from "./donoConversa";
 import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
@@ -76,8 +76,8 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
   // o que há na conta: o livre do mês sem o que ainda vai entrar e com o que ainda vai sair (e nunca mais que o banco mostrou)
   const doMes = movimentos.filter((m) => m.data.startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
   const peloMes = r2(livreDoMes(cur).livre - doMes);
-  // (menos a conta do mês passado que ainda vai sair dele: o livre deste mês não sabe dela)
-  const saldo = projecaoSaldo(c, cur, d, hoje)?.base ?? null, banco = saldo == null ? null : r2(saldo - separadoNaConta(c, cur)), antigas = soma(tirarDoMesPassado(c, hoje));
+  // (menos a conta de um mês que passou e ainda vai sair dele: o livre deste mês não sabe dela)
+  const saldo = projecaoSaldo(c, cur, d, hoje)?.base ?? null, banco = saldo == null ? null : r2(saldo - separadoNaConta(c, cur)), antigas = soma(tirarDeAntes(c, hoje));
   const na = (v: number, sai = antigas) => (banco == null ? v : Math.min(r2(banco - sai), v)), base = na(peloMes), tudo = peloMes + guardarHoje, tirou = r2(na(tudo, 0) - na(tudo));
   return { hoje, base, semGuardar: r2(na(tudo) - base), ...(tirou > 0.004 ? { tirou } : {}), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
 }
@@ -88,9 +88,9 @@ const soma = (xs: ContaAberta[]) => r2(xs.reduce((t, x) => t + x.valor, 0));
  * O que ficou sem pagar num mês que já passou. Se o dinheiro daquele mês cobria, ele ainda está na conta (ou ela pagou e não marcou).
  * Sem o que entrou nele, ou com mais guardado do que entrou, o app não sabe: não tira nada.
  */
-function faltouPagar(m: MonthView | undefined): number {
-  if (!m || m.comeco || m.recebido <= Math.max(0, m.guardado ?? 0)) return 0;
-  return r2(Math.min(soma(saiDaConta(m)), Math.max(0, (m.guardado ?? 0) - m.restantePrevisto)));
+function faltouPagar(c: Computed, hoje: string): number {
+  const antigas = tirarDeAntes(c, hoje);
+  return r2(mesesDeAntes(c, hoje).reduce((t, m) => t + (m.comeco || m.recebido <= Math.max(0, m.guardado ?? 0) ? 0 : Math.min(soma(antigas.filter((a) => a.mes === m.key)), Math.max(0, (m.guardado ?? 0) - m.restantePrevisto))), 0));
 }
 
 export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: string, cdi: number | null = null): ContextoCoord {
@@ -120,7 +120,7 @@ export function contextoDoCoordenador(d: Doc, ds: Dataset, c: Computed, hoje: st
     ...(caixa && aperto?.antigas ? { naCaixa: r2(aperto.antigas.contas.reduce((t, x) => t + x.valor, 0)) } : {}),
     guardado: guardadoDaPessoa(d, r2(c.overview.totalGuardado)),
     ...(guardadoDaPessoa(d, r2(c.overview.totalGuardado)) > c.overview.totalGuardado + 0.004 ? { guardadoDeOnde: c.overview.totalGuardado > 0.004 ? "com o que você me contou" : "você me contou" } : {}),
-    deAntes: faltouPagar(c.months.find((m) => m.key === addMonths(atual, -1))),
+    deAntes: faltouPagar(c, hoje),
     custoMes: r2(Math.max(0, c.overview.mediaContas)),
     mesesReserva: d.settings.mesesReserva || 6,
     metas: d.metas.map((m) => ({ nome: m.nome, alvo: m.alvo, atual: m.atual, prazo: m.prazo })),
@@ -450,14 +450,14 @@ async function continuaAUltima(texto: string): Promise<PedidoCoord | null> {
   return u && Date.now() - Date.parse(u.em) < 2 * 3_600_000 ? continuaCompra(texto, u) : null;
 }
 
-/** A conta que ficou do mês passado mudou a resposta (sem ela, a mesma conta daria outra)? Então a resposta diz, e pergunta se já foi paga. */
+/** A conta que ficou de um mês que passou mudou a resposta (sem ela, a mesma conta daria outra)? Então a resposta diz, e pergunta se já foi paga. */
 function contouComAsAntigas(c: Computed, hoje: string, r: RespostaCoord, deAntes: number | undefined, semElas: (c: Computed) => RespostaCoord): string {
-  const mes = addMonths(monthKeyOf(hoje), -1), m = c.months.find((x) => x.key === mes), contas = m ? saiDaConta(m) : [];
-  if (!m || !contas.length) return "";
-  const pagas = { ...m, recorrentes: m.recorrentes.filter((x) => x.pago), avulsas: m.avulsas.filter((x) => x.pago) };
-  if (JSON.stringify(semElas({ ...c, months: c.months.map((x) => (x === m ? pagas : x)) }).cartao) === JSON.stringify(r.cartao)) return "";
+  const contas = tirarDeAntes(c, hoje), deAntesDele = new Set(mesesDeAntes(c, hoje));
+  if (!contas.length) return "";
+  const pagas = (m: MonthView) => ({ ...m, recorrentes: m.recorrentes.filter((x) => x.pago), avulsas: m.avulsas.filter((x) => x.pago) });
+  if (JSON.stringify(semElas({ ...c, months: c.months.map((x) => (deAntesDele.has(x) ? pagas(x) : x)) }).cartao) === JSON.stringify(r.cartao)) return "";
   // da reserva sai só o que o dinheiro daquele mês não cobriu
-  return fraseDasAntigas({ mes, contas }, deAntes && /Reserva depois|a reserva fica/.test(JSON.stringify([r.cartao.lados, r.cartao.porque])) ? deAntes : undefined);
+  return fraseDasAntigas(juntasPorMes(contas), deAntes && /Reserva depois|a reserva fica/.test(JSON.stringify([r.cartao.lados, r.cartao.porque])) ? deAntes : undefined);
 }
 
 /** Responde a uma pergunta do coordenador (ou guarda a dívida contada). null: a mensagem é outra coisa. */

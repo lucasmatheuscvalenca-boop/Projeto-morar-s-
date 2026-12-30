@@ -36,6 +36,8 @@ export interface Backup {
   categoriasProprias?: Doc["categoriasProprias"];
   regrasCategoria?: Doc["regrasCategoria"];
   separa?: Doc["separa"];
+  /** as contas que ela disse que ainda não pagou, e o dia em que vai pagar */
+  aindaDevo?: Doc["aindaDevo"];
 }
 
 const doJeito = (j: Jeito | undefined): Backup["jeito"] => {
@@ -66,6 +68,7 @@ export function docToBackup(d: Doc): Backup {
     ...(d.categoriasProprias?.length ? { categoriasProprias: d.categoriasProprias } : {}),
     ...(d.regrasCategoria?.length ? { regrasCategoria: d.regrasCategoria } : {}),
     ...(d.separa ? { separa: { ...d.separa, esperando: undefined } } : {}),
+    ...(d.aindaDevo && Object.keys(d.aindaDevo).length ? { aindaDevo: d.aindaDevo } : {}),
   };
 }
 
@@ -98,6 +101,7 @@ const SchemaBackup = z.looseObject({
   sobre: lista(z.string()),
   jeito: z.object({ foco: z.object({ tipo: z.enum(FOCOS as [Foco, ...Foco[]]), em: z.string() }).optional(), primeiro: z.enum(BLOCOS as [Bloco, ...Bloco[]]).optional(), esconde: z.array(z.enum(BLOCOS as [Bloco, ...Bloco[]])).optional(), curto: z.literal(true).optional() }).optional(),
   categoriasProprias: lista(z.string().max(40)),
+  aindaDevo: z.record(z.string().max(60), z.string().regex(/^(?:\d{4}-\d{2}-\d{2})?$/)).optional(),
   regrasCategoria: lista(z.object({ termo: z.string().max(60), categoria: z.string().max(40), auto: z.literal(true).optional(), tudo: z.literal(true).optional(), nome: z.literal(true).optional() })),
   separa: z.object({ grupos: z.array(z.string().max(40)).max(20), ganhos: z.array(z.object({ nome: z.string().max(60), para: z.string().max(80) })).max(20).optional(), divisao: z.array(z.string().max(40)).max(20).optional(), perguntou: z.array(z.string()).optional(), em: z.string() }).optional(),
 });
@@ -135,6 +139,8 @@ export function docFromBackup(entrada: Backup, base: Doc): Doc {
   if (b.categoriasProprias) base.categoriasProprias = b.categoriasProprias;
   if (b.regrasCategoria) base.regrasCategoria = b.regrasCategoria;
   if (b.separa) base.separa = b.separa;
+  // (é das contas do arquivo: as de antes não existem mais)
+  base.aindaDevo = b.aindaDevo;
   // o que estava pela metade na conversa era sobre os dados de antes
   base.revisaoExtrato = undefined;
   base.cartaoPendente = undefined;

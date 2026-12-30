@@ -15,7 +15,7 @@ import { perguntaDaCompra } from "./iniciativa";
 import { registrarErro } from "./erros";
 import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
-import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasDoMesPassado } from "./contasAbertas";
+import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar } from "./contasAbertas";
 import { avisosDoAno } from "./contasFixas";
 import { ehAssinatura } from "./assinaturas";
 import { BOTOES_DA_CONTA, chaveDaVencida, contasDaManha, escolherRecados, numaFrase, quatroPorDia, recado, type Recado } from "./quatroAvisos";
@@ -68,10 +68,9 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   const url = `/mes/${m.key}`;
 
   // Contas com dia de vencimento (cada uma sabe qual conta os botões "Paguei" e "Amanhã" mexem)
-  // as deste mês e, no fim do mês, as do começo do mês que vem (aluguel do dia 1 avisado no dia 29); no começo do
-  // mês, as do mês passado que venceram e ficaram sem pagar (a do dia 31 só vira vencida no dia 1)
-  const doPassado = vencidasDoMesPassado(c, today);
-  const abertas = [...doPassado, ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))];
+  // as deste mês e, no fim do mês, as do começo do mês que vem (aluguel do dia 1 avisado no dia 29), e as dos
+  // meses que passaram e ficaram sem pagar (a do dia 31 só vira vencida no dia 1)
+  const abertas = [...vencidasParaAvisar(c, today), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))];
   const doc = await readDoc();
   const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
   const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));
@@ -122,7 +121,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
       payload: { title: em3.length === 1 ? (em3[0].previsto ? `Daqui a 3 dias: ${em3[0].nome}` : `${em3[0].nome} vence em 3 dias`) : "Daqui a 3 dias", body: emLinha(em3), url: "/agenda", tag: "contas-3" },
     });
   // as que ainda não foram avisadas: uma sai sozinha, com os botões; duas ou mais, num aviso só, com a lista
-  const chaveDe = (a: (typeof vencidas)[number]) => chaveDaVencida(a, m.key, doPassado);
+  const chaveDe = chaveDaVencida;
   const novas = vencidas.filter((a) => !jaLembrada(a) && !doc.sent.includes(chaveDe(a)));
   const dia = (a: { data: string | null }) => `${a.data!.slice(8, 10)}/${a.data!.slice(5, 7)}`;
   const juntas = novas.filter((a) => !a.previsto);

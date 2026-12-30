@@ -2,14 +2,14 @@
 // ("Não tirei o aluguel…"), e daqui sai a volta, para quando o dinheiro saiu depois. É uma leitura fechada: só estas frases, e só a
 // conta que ficou de fora daquele saldo. Na dúvida não tira nada, e diz qual ficou de fora.
 import { mesDito } from "./contasConversa";
-import { comMaiuscula, fraseDasQueFicaram, fraseDasTiradas, oNomeDela, quaisContas } from "./coordenador";
+import { comMaiuscula, fraseDasQueFicaram, fraseDasTiradas, fraseDoQueNaoSomou, fraseDoQueSomou, oNomeDela, quaisContas } from "./coordenador";
 import { diaLocal, monthName } from "./dates";
 import { computeAll, type Computed } from "./finance";
 import { antesDoTeste } from "./modoTeste";
 import { money } from "./money";
 import type { Intent } from "./parser";
 import { datasetOf } from "./repo";
-import { marcadasNoSaldo, type ContasTiradas } from "./saldo";
+import { ganhosNoSaldo, marcadasNoSaldo, type ContasTiradas } from "./saldo";
 import type { ConferenciaSaldo, Doc, UndoOp } from "./store";
 import { fold } from "./text";
 
@@ -34,8 +34,20 @@ const comMes = (x: Marcada) => `${x.nome} de ${monthName(x.mes).toLowerCase()}`;
 
 /** As que acabaram de ser marcadas e não saíram do saldo: "Não tirei o aluguel de dezembro do saldo de R$ 800,00: …". */
 export function fraseDoQueFicou(d: Doc, c: Computed, refs: string[], hoje: string): string {
-  const s = d.saldos.at(-1), delas = marcadasNoSaldo(c, s).filter((x) => x.fora && refs.includes(x.ref));
-  return s && delas.length ? fraseDasQueFicaram(naFrase(s, delas, hoje)) : "";
+  const s = d.saldos.at(-1), fora = (x: Marcada) => x.fora && refs.includes(x.ref), delas = marcadasNoSaldo(c, s).filter(fora), ganhos = ganhosNoSaldo(c, s).filter(fora);
+  return !s ? "" : [delas.length && fraseDasQueFicaram(naFrase(s, delas, hoje)), ganhos.length && fraseDoQueNaoSomou(naFrase(s, ganhos, hoje))].filter(Boolean).join("\n\n");
+}
+
+/** "põe no saldo", "soma o salário no saldo", "pode colocar isso no saldo": o ganho que não somou, porque o dinheiro já estava lá. */
+const POE = /^(?:(?:por favor|pode|entao|sim|ok),? )*(?:poe|por|bota|botar|coloca|colocar|soma|somar)(?: (?:isso|(?:[oa]s? )?(?!isso )([^?]+)))? (?:n?o|ao) saldo(?:,? por favor)?$/;
+function lerPoeNoSaldo(frase: string, d: Doc, hoje: string): Extract<Intent, { kind: "tiraDoSaldo" }> | null {
+  const m = POE.exec(fold(frase).replace(/\s+/g, " ").trim()), s = d.saldos.at(-1);
+  if (!m || (m[1] && SO_VALOR.test(m[1])) || !s) return null;
+  const ganhos: Marcada[] = ganhosNoSaldo(computeAll(datasetOf(d), hoje), s), fora = ganhos.filter((x) => x.fora), ditos = m[1] ? comONome(m[1], ganhos, hoje) : ganhos, dela = ditos.filter((x) => x.fora);
+  const diz = (texto: string) => ({ kind: "tiraDoSaldo" as const, refs: [], diz: texto }), noSaldo = `saldo de ${money(s.saldo)}`;
+  if (dela.length === 1 || (dela.length && !m[1] && dela.every((x) => x.nome === dela[0].nome))) return { kind: "tiraDoSaldo", refs: dela.map((x) => x.ref) };
+  if (fora.length) return diz(`Não mexi no ${noSaldo}. O que não somou nele: ${quaisContas(naFrase(s, fora, hoje)).replace(/,$/, "")}. Se é isso, manda *põe ${oNomeDela(fora[0].nome)} no saldo*.`);
+  return ditos.length ? diz(`${comMaiuscula(quaisContas(naFrase(s, ditos, hoje)))} já somou no ${noSaldo}. Não mexi em nada.`) : m[1] ? null : diz(`Não mexi no ${noSaldo}: nenhum ganho ficou de fora dele.`);
 }
 
 /** As contas da última "Não tirei … do saldo", desde o último saldo (e desde o modo teste, se ele abriu depois). null: não houve. */
@@ -68,6 +80,8 @@ const asOutras = (c: Computed, contas: Marcada[], hoje: string): Marcada[] => c.
 
 /** O que fazer com a frase. null: não é uma destas, ou o nome não é de conta nenhuma e nada ficou de fora; segue como sempre. */
 export function lerTiraDoSaldo(frase: string, d: Doc, hoje: string): Extract<Intent, { kind: "tiraDoSaldo" }> | null {
+  const poe = lerPoeNoSaldo(frase, d, hoje);
+  if (poe) return poe;
   const disse = d.conversa.filter((x) => x.de === "banqueiro").at(-1), perg = disse && !antesDoTeste(d, disse.at) ? /Tiro (.+?) do saldo ou das contas de todo mês\?/.exec(disse.texto) : null;
   // "do saldo", "das contas de todo mês" e "tira do saldo", respondendo à pergunta: é da conta de que ela fala
   if (perg && /^(?:(?:e|so|sim|ok|tira|tirar),? )*(?:d?as contas|d?a conta)(?: (?:de|do) todo mes| fixas?)?$/.test(frase.trim())) return { kind: "tiraDoSaldo", refs: [], diz: `Para tirar ${perg[1]} das contas de todo mês, manda *apaga a conta ${perg[1].replace(/^[oa]s? /i, "").toLowerCase()}*.` };
@@ -102,11 +116,12 @@ export function lerTiraDoSaldo(frase: string, d: Doc, hoje: string): Extract<Int
   return diz(fora.length ? `Não mexi no ${noSaldo}. ${oQueFicou()}` : contas.length ? jaSaiu(contas) : nenhuma);
 }
 
-/** Tira do último saldo as contas que tinham ficado de fora, uma vez só. O "desfazer" devolve só elas. */
+/** Tira do último saldo as contas que tinham ficado de fora (ou soma nele os ganhos), uma vez só. O "desfazer" devolve só elas. */
 export function tirarDoSaldo(d: Doc, c: Computed, refs: string[], hoje: string): { line: string; undo: UndoOp[]; quieto: string } | null {
-  const s = d.saldos.at(-1), delas = marcadasNoSaldo(c, s).filter((x) => x.fora && refs.includes(x.ref));
+  const s = d.saldos.at(-1), soma = refs.some((r) => r.startsWith("inc:")), delas: Marcada[] = (soma ? ganhosNoSaldo(c, s) : marcadasNoSaldo(c, s)).filter((x) => x.fora && refs.includes(x.ref));
   if (!s || !delas.length) return null;
   const era = Object.fromEntries(delas.map((x) => [x.ref, s.jaSem![x.ref]]));
   d.saldos = [...d.saldos.slice(0, -1), { ...s, jaSem: { ...s.jaSem, ...Object.fromEntries(Object.entries(era).map(([ref, v]) => [ref, -v])) } }];
-  return { line: fraseDasTiradas(naFrase(s, delas, hoje)), undo: [{ op: "voltaNoSaldo", em: s.em, jaSem: era }], quieto: `tirar ${quaisContas(naFrase(s, delas, hoje))} do saldo de ${money(s.saldo)}` };
+  const x = naFrase(s, delas, hoje);
+  return { line: soma ? fraseDoQueSomou(x) : fraseDasTiradas(x), undo: [{ op: "voltaNoSaldo", em: s.em, jaSem: era }], quieto: soma ? `somar ${quaisContas(x)} ao saldo de ${money(s.saldo)}` : `tirar ${quaisContas(x)} do saldo de ${money(s.saldo)}` };
 }

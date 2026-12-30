@@ -1,6 +1,6 @@
 // As contas ainda não pagas, com a data em que vencem. Inclui as do começo do mês que vem quando a data
 // pedida já passa da virada (o aluguel do dia 1 é avisado nos dias 29, 30 e 31, não só no dia 1).
-import { addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
+import { addMonths, daysInMonth, isoDate, monthKeyOf, monthName, parseISO } from "./dates";
 import { computeAll, type Computed, type Dataset, type MonthView } from "./finance";
 import { aindaGuardado } from "./dinheiroComDono";
 import { money } from "./money";
@@ -8,6 +8,8 @@ import { money } from "./money";
 export interface ContaAberta {
   /** único entre os meses (vira parte da chave do aviso) */
   id: string;
+  /** o mês de onde ela é (AAAA-MM) */
+  mes: string;
   /** o que os botões "Paguei" e "Amanhã" do aviso mexem */
   ref: string;
   nome: string;
@@ -54,16 +56,17 @@ export function contasAbertasDoMes(m: MonthView, outroMes = false): ContaAberta[
   const suf = outroMes ? `:${m.key}` : "";
   return [
     ...m.recorrentes.filter((r) => !r.pago).map((r) => ({
-      id: `r${r.recurring.id}${suf}`, ref: `rec:${r.recurring.id}:${m.key}`, nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia ?? null, data: data(r.recurring.dia),
+      id: `r${r.recurring.id}${suf}`, mes: m.key, ref: `rec:${r.recurring.id}:${m.key}`, nome: r.recurring.conta, valor: r.valor, dia: r.recurring.dia ?? null, data: r.vence ?? data(r.recurring.dia),
     })),
     ...m.avulsas.filter((b) => !b.pago).map((b) => ({
       id: `b${b.id}${suf}`,
+      mes: m.key,
       ref: b.fatura ? `fatura:${m.key}${b.cartaoId && b.cartaoId !== "principal" ? `:${b.cartaoId}` : ""}` : `bill:${b.id}`,
-      nome: b.conta, ...daFatura(m, b, b.pagoParcial ? r2(b.valor - b.pagoParcial) : b.valor), dia: b.dia ?? null, data: data(b.dia),
+      nome: b.conta, ...daFatura(m, b, b.pagoParcial ? r2(b.valor - b.pagoParcial) : b.valor), dia: b.dia ?? null, data: b.vence ?? data(b.dia),
       ...(b.previsto && b.tipo === "Variável" ? { previsto: true } : {}),
       ...(b.codigo ? { codigo: b.codigo } : {}),
     })),
-    ...(m.previstosNoCartao ?? []).map((b) => ({ id: `b${b.id}${suf}`, ref: `bill:${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia ?? null, data: data(b.dia), previsto: true, noCartao: true as const })),
+    ...(m.previstosNoCartao ?? []).map((b) => ({ id: `b${b.id}${suf}`, mes: m.key, ref: `bill:${b.id}`, nome: b.conta, valor: b.valor, dia: b.dia ?? null, data: data(b.dia), previsto: true, noCartao: true as const })),
   ];
 }
 
@@ -80,21 +83,44 @@ export function contasDoProximoMes(c: Computed, ds: Dataset | null | undefined, 
   return contasAbertasDoMes(m, true).filter((a) => a.data != null && a.data <= ate);
 }
 
-/** Até que dia do mês novo as contas do mês passado sem pagar continuam aparecendo: a primeira semana. */
-export const DIAS_DO_MES_PASSADO = 7;
+/** Os meses que já acabaram, desde que ela começou no app: o que ficou sem resposta em cada um continua à vista. */
+export const mesesDeAntes = (c: Computed, hoje: string): MonthView[] => c.months.filter((m) => m.key < monthKeyOf(hoje));
 
 /**
- * As contas do mês passado que venceram e continuam sem pagar (a luz do dia 28 que ficou para trás): seguem no
- * ícone, na Agenda e nos avisos na primeira semana do mês novo. Antes, no dia 1 elas sumiam de tudo. Depois da
- * primeira semana saem (a conta de um mês atrás que ninguém marcou quase sempre já foi paga e só faria barulho).
- * O gasto previsto que não aconteceu não entra (não é conta vencida). Da mais antiga para a mais nova.
+ * As contas dos meses que passaram e que ela ainda não disse se pagou (a luz do dia 28 que ficou para trás): seguem na conversa, na
+ * Agenda, no mês, no ícone e nos avisos até ela dizer (Lucas, 30/12). Antes sumiam no dia 8. Cada uma continua sendo do mês dela
+ * (`mes`): no mês novo ela aparece à parte, e não entra nas contas dele. O gasto previsto que não aconteceu não é conta. Da mais
+ * antiga para a mais nova; a que não tem dia, depois das do mês dela.
  */
-export function vencidasDoMesPassado(c: Computed, hoje: string): ContaAberta[] {
-  if (parseISO(hoje).d > DIAS_DO_MES_PASSADO) return [];
-  const key = addMonths(monthKeyOf(hoje), -1);
-  const m = c.months.find((v) => v.key === key);
-  if (!m) return [];
-  return porData(contasAbertasDoMes(m, true).filter((a) => a.data != null && a.data < hoje && !a.previsto));
+export const vencidasDeAntes = (c: Computed, hoje: string): ContaAberta[] => porData(mesesDeAntes(c, hoje).flatMap((m) => contasAbertasDoMes(m, true)).filter((a) => !a.previsto));
+
+/** Ela marcou alguma conta neste mês? Quem não marca nenhuma quase sempre já pagou: a conta fica à vista, e só sai do que dá por dia quando ela responder. */
+const marcaContas = (m: MonthView): boolean => m.recorrentes.some((r) => r.pago) || m.avulsas.some((b) => (b.fatura ? b.pago || Boolean(b.pagoParcial) : b.pago && b.tipo === "Fixa"));
+
+/** As dos meses que passaram que saem do que está na conta: as de quem marca as contas, e as que ela disse que ainda não pagou. */
+export function tirarDeAntes(c: Computed, hoje: string): ContaAberta[] {
+  const deve = c.ds?.aindaDevo ?? {};
+  return porData(mesesDeAntes(c, hoje).flatMap((m) => saiDaConta(m).filter((a) => marcaContas(m) || a.ref in deve)));
+}
+/**
+ * As do ícone e dos avisos: as mesmas, e as do mês passado na primeira semana, de todo mundo. De quem não marca conta nenhuma, as
+ * outras ficam nas listas e não fazem barulho todo dia.
+ */
+export function vencidasParaAvisar(c: Computed, hoje: string): ContaAberta[] {
+  const deve = c.ds?.aindaDevo ?? {}, marca = new Set(mesesDeAntes(c, hoje).filter(marcaContas).map((m) => m.key)), passado = parseISO(hoje).d <= 7 ? addMonths(monthKeyOf(hoje), -1) : "";
+  return vencidasDeAntes(c, hoje).filter((a) => marca.has(a.mes) || a.ref in deve || a.mes === passado);
+}
+/** "Paguei a luz", em aberto em mais de um mês que passou: a mais antiga. Só dos meses destas: quem não marca nada pagou a de agora, e não a de três meses atrás. */
+export const mesesQueContam = (c: Computed, hoje: string): Set<string> => new Set(vencidasParaAvisar(c, hoje).map((a) => a.mes));
+
+/** As contas em aberto dos meses que passaram que entraram numa conta de agora, e o mês delas (AAAA-MM). De meses diferentes, `mes` vai vazio e cada nome diz o seu ("Internet de novembro"). */
+export interface ContasAntigas { mes: string; contas: { nome: string; valor: number }[] }
+/** "Internet de dezembro": a de um mês que passou vai sempre com o mês escrito. */
+export const nomeComMes = (a: { nome: string; mes: string }): string => `${a.nome} de ${monthName(a.mes).toLowerCase()}`;
+/** Para a frase: o mês uma vez só, se são todas do mesmo. */
+export function juntasPorMes(contas: ContaAberta[]): ContasAntigas {
+  const um = contas.every((a) => a.mes === contas[0].mes);
+  return { mes: um ? contas[0]?.mes ?? "" : "", contas: contas.map((a) => ({ nome: um ? a.nome : nomeComMes(a), valor: a.valor })) };
 }
 
 /** O que ainda sai da conta do banco: o que a meta da conta paga está guardado, e só sai de lá quando ela paga. Da mais antiga para a mais nova. */
@@ -102,4 +128,4 @@ export function saiDaConta(m: MonthView): ContaAberta[] {
   const daMeta = new Map(m.avulsas.map((b) => [`b${b.id}:${m.key}`, aindaGuardado(b)]));
   return porData(contasAbertasDoMes(m, true).filter((a) => !a.previsto).map((a) => ({ ...a, valor: r2(a.valor - (daMeta.get(a.id) ?? 0)) })).filter((a) => a.valor > 0.004));
 }
-const porData = (contas: ContaAberta[]) => contas.sort((a, b) => (a.data ?? "9").localeCompare(b.data ?? "9"));
+const porData = (contas: ContaAberta[]) => { const em = (a: ContaAberta) => a.data ?? `${a.mes}-99`; return contas.sort((a, b) => em(a).localeCompare(em(b))); };

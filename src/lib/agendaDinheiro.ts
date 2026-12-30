@@ -28,7 +28,7 @@ export interface Movimento {
   guarda?: true;
   /** com dono, e ela não disse o dia: a `data` é só o fim do mês */
   semDia?: true;
-  /** conta que já venceu e ainda não foi paga: o dia em que venceu (em `data` ela conta como hoje) */
+  /** já passou do dia: a conta que venceu e não foi paga, ou o dinheiro que era para ter caído e ela não disse se caiu. O dia que era (em `data` vai hoje) */
   atrasada?: string;
 }
 
@@ -47,7 +47,7 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
     const ultimo = daysInMonth(y, m);
     const em = (dia: number | null | undefined) => {
       const dt = isoDate(y, m, Math.min(ultimo, Math.max(1, dia ?? ultimo)));
-      // o que atrasou neste mês conta como hoje
+      // o que atrasou neste mês vai com a data de hoje (o dinheiro que não caiu não entra em conta nenhuma: vai marcado com `atrasada`)
       return dt < hoje ? hoje : dt;
     };
     const venceu = (dia: number | null | undefined): Partial<Movimento> => {
@@ -65,7 +65,7 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
       if (i.auto || (!montado && !fixoDeTodoMes(i))) continue;
       const dia = i.dia ?? (i.tipo === "Fixo" ? d.settings.diaFixo : null);
       const cai = montado ? i.falta : i.ganho, dele = montado ? faltaComDono(i) : donoDeTodoMes(d.separa, i) ? i.ganho : 0;
-      poe(em(dia), i.descricao, cai - dele);
+      poe(em(dia), i.descricao, cai - dele, venceu(dia));
       if (i.dono) poe(em(dia), i.descricao, dele, { comDono: true, para: i.dono.para, ...(dia ? {} : { semDia: true as const }), ...(i.dono.guardado != null ? { guarda: true as const } : {}) });
     }
     // "a comissão é para a viagem" vale também para a que ainda vai cair. O que paga uma conta do mês continua contando
@@ -83,9 +83,9 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
       if (rv.recurring.semana != null) {
         const datas = datasNoMes(rv.recurring.semana, key, rv.recurring.inicio);
         for (const dt of datas) poe(dt < hoje ? hoje : dt, rv.recurring.conta, -(rv.valor / Math.max(1, datas.length)));
-      } else poe(em(rv.recurring.dia), rv.recurring.conta, -rv.valor, venceu(rv.recurring.dia));
+      } else poe(rv.vence ?? em(rv.recurring.dia), rv.recurring.conta, -rv.valor, rv.vence ? undefined : venceu(rv.recurring.dia));
     }
-    for (const b of mv?.avulsas ?? []) if (!b.pago) poe(em(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), venceu(b.dia));
+    for (const b of mv?.avulsas ?? []) if (!b.pago) poe(b.vence ?? em(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), b.vence ? undefined : venceu(b.dia));
   }
   return out.sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor);
 }

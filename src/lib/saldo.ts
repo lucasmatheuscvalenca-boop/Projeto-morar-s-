@@ -3,7 +3,7 @@
 // explicada: anotar depois o gasto que faltava zera a diferença na conferência seguinte.
 import { AJUSTE_LIVRE, guardadoNoMes, type Computed, type Income, type MonthView } from "./finance";
 import { r2 } from "./money";
-import { DIAS_DO_MES_PASSADO, saiDaConta, type ContaAberta } from "./contasAbertas";
+import { mesesDeAntes, saiDaConta, type ContaAberta } from "./contasAbertas";
 import { addMonths, monthKeyOf, monthName, parseISO, TIMEZONE } from "./dates";
 import { eDe, fraseRepetida } from "./coordenador";
 import { diaDoGasto } from "./diaDoGasto";
@@ -93,12 +93,9 @@ function explicam<T extends { valor: number }>(contas: T[], falta: number): T[][
   return falta < 1 ? [] : juntas.filter((xs) => xs.length && doTamanho(soma(xs), falta)).sort((a, b) => longe(a) - longe(b));
 }
 
-/** As vencidas do mês passado em aberto (vencidasDoMesPassado), com o que sai do que está na conta. */
-export const tirarDoMesPassado = (c: Computed, hoje: string): ContaAberta[] => (parseISO(hoje).d > DIAS_DO_MES_PASSADO ? [] : c.months.filter((m) => m.key === addMonths(monthKeyOf(hoje), -1)).flatMap(saiDaConta).filter((a) => a.data != null && a.data < hoje));
-
 /** Guarda a conferência. O que faltou é o valor de uma conta vencida em aberto, ou de algumas juntas? A resposta pergunta delas, e a pergunta fica no saldo. Se há mais de um jeito de somar, não pergunta. */
 export function guardarSaldo(d: Doc, c: Computed, hoje: string, registro: ConferenciaSaldo): ContaAberta[] {
-  const mes = monthKeyOf(hoje), abertas = c.months.filter((m) => m.key === mes || m.key === addMonths(mes, -1)).flatMap(saiDaConta).filter((a) => a.data != null && a.data <= hoje);
+  const mes = monthKeyOf(hoje), abertas = [...mesesDeAntes(c, hoje), ...c.months.filter((m) => m.key === mes)].flatMap(saiDaConta).filter((a) => a.data != null && a.data <= hoje);
   const explica = explicam(abertas, -(registro.diferenca ?? 0)), contas = explica.length === 1 ? explica[0] : [];
   d.saldos = [...d.saldos, { ...registro, ...(contas.length ? { pergunta: Object.fromEntries(contas.map((a) => [a.ref, a.valor])) } : {}) }].slice(-24);
   return contas;
@@ -111,12 +108,16 @@ export function perguntadas(d: Pick<Doc, "saldos">, c: Computed): ContaAberta[] 
   if ([-(s.diferenca ?? 0), ...Object.values(pergunta)].some((x) => valores.some((v) => doTamanho(x, v)))) return [];
   return c.months.flatMap(saiDaConta).filter((a) => pergunta[a.ref] != null && doTamanho(pergunta[a.ref], a.valor));
 }
+/** Quanto do que faltou naquele saldo já se sabe: os gastos de antes dele e as contas que ele já não tinha, menos o ganho que ele já tinha. */
+const jaExplicou = (c: Computed, s: ConferenciaSaldo): number => r2(jaNoSaldoDoBanco(c, s.em) + marcadasDepois(c, s) - recebidasNela(c, s));
 /** Naquele saldo faltou pelo menos o valor desta conta, sem contar o que já se explicou? Na primeira conferência não há com o que comparar. */
 export const faltouNele = (c: Computed, s: ConferenciaSaldo, valor: number): boolean =>
-  s.diferenca == null || r2(-s.diferenca - jaNoSaldoDoBanco(c, s.em) - marcadasDepois(c, s)) >= valor - margem(valor);
+  s.diferenca == null || r2(-s.diferenca - jaExplicou(c, s)) >= valor - margem(valor);
 
 /** O nome do gasto que "lançar diferença" cria. */
 export const GASTO_LANCADO = "Gasto não anotado (conferência do saldo)";
+/** E o do ganho. */
+export const ENTRADA_LANCADA = "Entrada não anotada (conferência do saldo)";
 const lancou = (ms: MonthView[], valor: number): boolean => ms.some((m) => m.avulsas.some((b) => b.conta === GASTO_LANCADO && doTamanho(valor, b.valor)));
 /** A diferença lançada como gasto neste mês, do tamanho desta conta? Com a conta marcada também, o mesmo dinheiro sai duas vezes do mês. */
 export const lancouNoMes = (c: Computed, valor: number): boolean => lancou(c.overview.atual ? [c.overview.atual] : [], valor);
@@ -133,9 +134,40 @@ function contaPagaDaRef(c: Computed, ref: string): { nome: string; mes: string }
 }
 /** O que ela marcou como pago depois da conferência, e que o banco já não mostrava nela (jaNoSaldo.ts). A desmarcada não conta. */
 const marcadasDepois = (c: Computed, ant: ConferenciaSaldo): number => r2(Object.entries(ant.jaSem ?? {}).reduce((t, [ref, v]) => t + (v > 0 && contaPagaDaRef(c, ref) ? v : 0), 0));
+/** O ganho da referência ("inc:5"), se já caiu: o nome, o mês e quanto caiu dele. */
+function ganhoDaRef(c: Computed, ref: string): { nome: string; mes: string; valor: number } | null {
+  const id = ref.startsWith("inc:") ? Number(ref.slice(4)) : NaN;
+  for (const m of c.months) { const i = m.incomes.find((x) => x.id === id && x.recebido > 0.004); if (i) return { nome: i.descricao, mes: m.key, valor: i.recebido }; }
+  return null;
+}
+/** O espelho das contas: o que ela marcou como recebido depois da conferência, e que já estava nela. O desmarcado não conta. */
+const recebidasNela = (c: Computed, ant: ConferenciaSaldo): number => r2(Object.entries(ant.jaSem ?? {}).reduce((t, [ref, v]) => t + (v > 0 ? Math.min(v, ganhoDaRef(c, ref)?.valor ?? 0) : 0), 0));
+/** Os ganhos marcados depois do último saldo: `fora`, o que não somou nele, porque o dinheiro já estava lá. */
+export const ganhosNoSaldo = (c: Computed, ant: ConferenciaSaldo | undefined): { nome: string; mes: string; ref: string; fora: boolean }[] =>
+  Object.entries(ant?.jaSem ?? {}).flatMap(([ref, v]) => { const x = v !== 0 && ganhoDaRef(c, ref); return x ? [{ nome: x.nome, mes: x.mes, ref, fora: v > 0 }] : []; });
+/**
+ * O dinheiro deste ganho já estava no saldo que ela mandou? O que veio a mais nele é bem o valor do ganho; ou ele era para ter caído até
+ * aquele dia (ou caiu, pelo que ela disse) e o que veio a mais dá para pelo menos a metade. Na primeira conferência, o que veio a mais é
+ * o saldo todo. Na dúvida, estava: dinheiro que não existe é o pior erro, e a resposta diz como somar.
+ */
+export function jaEstavaNele(c: Computed, s: ConferenciaSaldo, valor: number, /** o dia dele: o que ela disse, ou o de sempre */ dia: string | null, dito: boolean): boolean {
+  const conferiu = diaDa(s.em);
+  if (dia && dia > conferiu && dito) return false;
+  if (dito && dia && dia < conferiu) return true;
+  const aMais = r2((s.diferenca ?? s.saldo) + jaExplicou(c, s));
+  return (s.diferenca != null && doTamanho(valor, aMais)) || (dia != null && dia <= conferiu && aMais >= valor / 2);
+}
+/** Os ganhos com dia marcado (ou de um mês que passou), ainda sem cair, que somam o que veio a mais neste saldo: a resposta pergunta, em vez de mandar lançar a diferença. */
+export function sobrouDoGanho(c: Computed, hoje: string, diferenca: number | null): { nome: string; mes: string }[] {
+  const mes = monthKeyOf(hoje), abertos = c.months.filter((v) => v.key <= mes).flatMap((v) => v.incomes.filter((i) => !i.auto && i.falta > 0.004 && (v.key < mes || i.dia != null)).map((i) => ({ nome: i.descricao, mes: v.key, valor: i.falta })));
+  const explica = explicam(abertos, diferenca ?? 0);
+  return explica.length === 1 ? explica[0] : [];
+}
 /** "Lançar diferença", quando ela já se explicou: o gasto lançado antes que repete uma conta, ou a conta que ela marcou. A resposta diz isso, e nada é lançado. */
 export function jaExplicada(c: Computed, ult: ConferenciaSaldo): string {
   if (ult.aMais?.lancado) return fraseRepetida(ult.aMais.lancado, ult.diferenca!);
+  const caiu = ganhosNoSaldo(c, ult).filter((x) => x.fora);
+  if (caiu.length && doTamanho(recebidasNela(c, ult), ult.diferenca ?? 0)) return `Essa diferença já é o dinheiro ${eDe(caiu.map((x) => x.nome))}, que você marcou. Não precisa lançar.`;
   const pagas = Object.entries(ult.jaSem ?? {}).flatMap(([ref, v]) => (v > 0 && contaPagaDaRef(c, ref)?.nome) || []);
   return pagas.length && doTamanho(marcadasDepois(c, ult), -(ult.diferenca ?? 0)) ? `Essa diferença já é o dinheiro ${eDe(pagas)}, que você marcou. Não precisa lançar.` : "";
 }
@@ -145,9 +177,11 @@ export const marcadasNoSaldo = (c: Computed, ant: ConferenciaSaldo | undefined):
 /** As que ela marcou depois do último saldo e saíram dele, sem o app saber se ele já estava sem esse dinheiro. */
 const tiradas = (c: Computed, ant: ConferenciaSaldo | undefined) =>
   Object.entries(ant?.jaSem ?? {}).flatMap(([ref, v]) => { const x = v < 0 && contaPagaDaRef(c, ref); return x ? [{ ...x, ref, valor: -v }] : []; });
+/** Até que dia do mês novo a resposta ainda conta que tirou do saldo uma conta já paga do mês passado: a primeira semana. (Não é prazo de conta em aberto, que não tem.) */
+const DIAS_DO_AVISO = 7;
 /** As do mês passado, para a resposta contar. */
 export function tiradasDoSaldo(c: Computed, saldos: ConferenciaSaldo[], hoje: string, /** na resposta de quem acabou de marcar; depois, só na primeira semana */ agora = false): ContasTiradas | null {
-  if (!agora && parseISO(hoje).d > DIAS_DO_MES_PASSADO) return null;
+  if (!agora && parseISO(hoje).d > DIAS_DO_AVISO) return null;
   const ant = saldos.at(-1), mes = addMonths(hoje.slice(0, 7), -1);
   const nomes = tiradas(c, ant).filter((x) => x.mes === mes).map((x) => x.nome);
   return ant && nomes.length ? { mes, nomes, saldo: ant.saldo, em: diaDa(ant.em) } : null;
@@ -174,7 +208,7 @@ export function saldoDeHoje(doc: Pick<Doc, "saldos" | "emprestimos">, c: Compute
   // na mesma conta com que ela foi guardada
   const t = totaisComEmprestimos(doc, c, comeco, versaoDe(ant));
   const jaNoBanco = jaNoSaldoDoBanco(c, ant.em) + marcadasDepois(c, ant);
-  return r2(ant.saldo + (t.recebido - ant.recebido) - (t.pago - ant.pago - jaNoBanco) - (t.guardado - ant.guardado) - explicouDepois(c, ant, t.recebido));
+  return r2(ant.saldo + (t.recebido - ant.recebido - recebidasNela(c, ant)) - (t.pago - ant.pago - jaNoBanco) - (t.guardado - ant.guardado) - explicouDepois(c, ant, t.recebido));
 }
 
 /**
@@ -210,7 +244,9 @@ export function conferirSaldo(doc: Pick<Doc, "saldos" | "emprestimos">, c: Compu
   const compras = jaNoSaldoDoBanco(c, ant.em), jaNoBanco = (!ant.lancada && ant.diferenca == null ? compras : 0) + Math.max(0, r2(marcadasDepois(c, ant) - Math.max(0, -dif - compras)));
   // compara com a anterior na conta dela (a guardada antes da mudança, na conta antiga); a nova já vai na conta nova
   const ta = versaoDe(ant) === VERSAO_TOTAIS ? t : totaisComEmprestimos(doc, c, comeco, versaoDe(ant));
-  const esperado = r2(base + (ta.recebido - ant.recebido) - (ta.pago - ant.pago - jaNoBanco) - (ta.guardado - ant.guardado) - (ant.aMais?.lancado ? 0 : explicouDepois(c, ant, ta.recebido)));
+  // e o ganho marcado depois, que já estava nele, explica o que veio a mais: o que passa disso não soma de novo
+  const jaVeio = Math.max(0, r2(recebidasNela(c, ant) - Math.max(0, dif)));
+  const esperado = r2(base + (ta.recebido - ant.recebido - jaVeio) - (ta.pago - ant.pago - jaNoBanco) - (ta.guardado - ant.guardado) - (ant.aMais?.lancado ? 0 : explicouDepois(c, ant, ta.recebido)));
   const diferenca = r2(saldo - esperado);
   return { resultado: { primeira: false, saldo, esperado, diferenca, desde: ant.em }, registro: { ...registro, diferenca, ...(repetida ? { aMais: { valor: repetida.valor, ate: ultimoGanho(c), lancado: repetida.nome } } : {}) } };
 }

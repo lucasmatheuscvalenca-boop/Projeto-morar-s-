@@ -5,7 +5,7 @@ import { diaLocal, monthKeyOf, monthLast } from "./dates";
 import { computeAll } from "./finance";
 import { r2 } from "./money";
 import { datasetOf } from "./repo";
-import { faltouNele, lancouNoMes, perguntadas, saldoDeHoje } from "./saldo";
+import { faltouNele, jaEstavaNele, lancouNoMes, perguntadas, saldoDeHoje } from "./saldo";
 import type { ConferenciaSaldo, Doc, UndoOp } from "./store";
 
 /**
@@ -30,6 +30,25 @@ export function marcarComOSaldo(d: Doc, hoje: string, ref: string, dia: string |
   // desmarcada depois do "tira do saldo" e marcada de novo: desfeito isto, ela volta a ser a que tinha saído
   if (tirou) undo.push({ op: "voltaNoSaldo", em: conf.em, jaSem: { [ref]: tirou } });
   return { undo, tirei: jaSem[ref] < 0, ...(semDia && jaSem[ref] > 0 ? { ficou: ref } : {}) };
+}
+
+/**
+ * O espelho, para o dinheiro que entra: ela mandou o saldo já com o salário, e só depois disse que ele caiu. Marcar somava de novo
+ * (3.260 viravam 6.460). Chamada depois de marcar o ganho `id`, com o `valor` que acabou de entrar. `dito`: o `dia` é o que ela disse;
+ * senão, é o dia dele. Se o dinheiro já estava no saldo, fica anotado nele, e a resposta conta (tiraDoSaldo.ts).
+ */
+export function receberComOSaldo(d: Doc, hoje: string, id: number, valor: number, dia: string | null, dito = false): { ficou?: string } {
+  const conf = d.saldos.at(-1), ref = `inc:${id}`;
+  if (!conf || valor < 0.005) return {};
+  const { [ref]: era = 0, ...jaSem } = conf.jaSem ?? {}, c = computeAll(datasetOf(d), hoje), caiu = c.months.flatMap((m) => m.incomes).find((i) => i.id === id)?.recebido ?? 0;
+  // o que já estava anotado dele vale até o que tinha caído antes de agora (o desmarcado não conta)
+  const antes = Math.min(Math.max(0, era), Math.max(0, r2(caiu - valor)));
+  conf.jaSem = antes > 0.004 ? { ...jaSem, [ref]: antes } : jaSem;
+  // (o que veio a mais naquele saldo já tinha outra explicação, com este valor: saldo.ts conta uma vez só)
+  const ja = !(conf.aMais && Math.abs(conf.aMais.valor - valor) < 2) && jaEstavaNele(c, conf, valor, dia, dito);
+  if (ja) conf.jaSem = { ...conf.jaSem, [ref]: r2(antes + valor) };
+  if (!Object.keys(conf.jaSem).length) delete conf.jaSem;
+  return ja ? { ficou: ref } : {};
 }
 
 /** "Já pagou?" "Não": a pergunta daquele saldo acaba. */

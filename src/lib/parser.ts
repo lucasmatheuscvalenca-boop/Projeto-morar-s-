@@ -64,7 +64,7 @@ export type Intent =
   | { kind: "devolucao"; pessoa: string; valor: number | null; /** "o João vai me devolver 100 sexta": ainda não caiu. O dia, ou "" */ vai?: string }
   | { kind: "quemDeve" }
   /** Agenda: "marca consulta dia 15 às 14h" (compromisso) e "me lembra de ligar pro João amanhã às 10h" (lembrete) */
-  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** "me lembra em fevereiro": o mês dito, sem o dia (AAAA-MM) */ mes?: string; /** "toda segunda", "todo dia às 8h" */ repete?: Repeticao; /** "me lembra 30 minutos antes" */ antes?: number; /** pediu para repetir, mas falta o dia (ou são vários horários por dia) */ repeteFalta?: FaltaRepeticao }
+  | { kind: "compromisso"; tipo: "compromisso" | "lembrete"; titulo: string; data: string | null; hora: string | null; /** "só vou conseguir pagar a luz dia 10": se for uma conta daqui, é o dia dela que muda */ vaiPagar?: true; /** "me lembra em fevereiro": o mês dito, sem o dia (AAAA-MM) */ mes?: string; /** "toda segunda", "todo dia às 8h" */ repete?: Repeticao; /** "me lembra 30 minutos antes" */ antes?: number; /** pediu para repetir, mas falta o dia (ou são vários horários por dia) */ repeteFalta?: FaltaRepeticao }
   /** "o que tenho na agenda?", "o que tenho amanhã?" */
   | { kind: "verAgenda"; data: string | null }
   /** "desmarca a consulta" */
@@ -128,6 +128,7 @@ export type Intent =
   | { kind: "remarcar"; titulo: string; data: string | null; hora: string | null; /** "para o dia 10", só o número: o novo dia de vencer, se for uma conta fixa */ diaDito?: number; /** o mesmo pedido lido como gasto anotado no dia errado */ gasto?: Extract<Intent, { kind: "mudarDia" }> }
   /** "já paguei a luz?", "quando vence a internet?", "não paguei a luz", "paguei metade da luz": fala da conta, não é pagamento */
   | { kind: "contaStatus"; conta: string; tipo: "pergunta" | "naoPaguei" | "parte" }
+  | { kind: "contaStatus"; conta: string; tipo: "adiar"; /** o dia em que ela vai pagar; sem o dia ("mês que vem"), o de sempre */ para: DiaNovo }
   /** "a luz veio 210": o valor da conta neste mês (ainda a pagar); sem conta com esse nome, é um gasto */
   | { kind: "valorDaConta"; conta: string; valor: number; data: string; /** "a luz vai dar 200 sexta": ainda vem, e nunca é um gasto de hoje. O dia, o mês (AAAA-MM) ou "" */ vem?: string }
   /** Como a pessoa recebe ("comissão dia 20, varia de 800 a 1.500") e o que ela contou da vida dela */
@@ -1556,6 +1557,15 @@ function lerQuando(t: string, today: string, lembrete = false, mesSolto: string 
     hora = hh(h, mi);
   }
   return { data, hora, usados, meiaNoite };
+}
+
+export interface DiaNovo { mes: string; dia: number | null }
+/** "dia 8", "lá pro dia 10 de janeiro", "semana que vem", "mês que vem": um dia, ou só o mês, e mais nada. `f` já vem sem acento. */
+export function lerDiaNovo(f: string, today: string): DiaNovo | null {
+  const t = f.replace(/[.! ]+$/, "").trim(), q = lerQuando(t, today), LIGA = /\b(?:pra|para|pro|por|la|so|somente|ate|as|a|o|no|na|em|de|do|dia|mais ou menos)\b|[ ,]/g;
+  if (q.data) return !q.hora && diaExiste(q.data) && !semTrechos(t, q.usados).replace(LIGA, "") ? { mes: monthKeyOf(q.data), dia: parseISO(q.data).d } : null;
+  const m = t.match(new RegExp(`\\b(?:mes que vem|proximo mes|${NOME_DE_MES})\\b`)), mes = m && !t.replace(m[0], "").replace(LIGA, "") ? mesMaisProximo(m[0], today) : null;
+  return mes && mes > monthKeyOf(today) ? { mes, dia: null } : null;
 }
 
 /** Tira os trechos usados (data, hora, comando) do texto original, nas mesmas posições do texto sem acento. */

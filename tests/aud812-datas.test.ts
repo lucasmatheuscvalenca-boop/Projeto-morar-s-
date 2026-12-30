@@ -198,9 +198,9 @@ test("#5 a luz de dezembro vencida e não paga continua no ícone, nos avisos e 
       assert.equal(vencida!.ref, "rec:10:2026-12", "o \"Paguei\" do aviso marca a luz de dezembro");
       const l = escolherLembrete(c, doc, hoje, 12, { ds });
       assert.match(l.payload.title, /Luz venceu dia \d\d\/12/);
-      // só na primeira semana: no dia 8 a conta de dezembro que ninguém marcou sai (não faz barulho o mês inteiro)
+      // e no dia 8 também: quem marca as contas vê a de dezembro até dizer que pagou (Lucas, 30/12; antes saía no dia 8)
       const dia8 = await getComputed("2027-01-08");
-      assert.equal(contasDoBadge(dia8.c, "2027-01-08", dia8.ds), 0);
+      assert.equal(contasDoBadge(dia8.c, "2027-01-08", dia8.ds), 1);
     },
   );
 });

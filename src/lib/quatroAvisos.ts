@@ -1,7 +1,7 @@
 // Quem está nos 4 avisos por dia (8h, 12h, 18h e 22h) recebe 4, e não 4 mais um por conta: as contas entram no resumo da
 // manhã, e o que mais o app tem a dizer entra no texto de um dos quatro ou espera o dia seguinte. Função pura.
-import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasDoMesPassado, type ContaAberta } from "./contasAbertas";
-import { addDays, addMonths, monthKeyOf } from "./dates";
+import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar, type ContaAberta } from "./contasAbertas";
+import { addDays, monthKeyOf } from "./dates";
 import type { Computed, Dataset, MonthView } from "./finance";
 import { money } from "./money";
 import type { PushPayload } from "./push";
@@ -14,9 +14,8 @@ export const BOTOES_DA_CONTA = [{ acao: "paguei", titulo: "Paguei" }, { acao: "a
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const juntar = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
 
-/** A marca de "esta conta vencida já foi avisada" (a do mês passado usa a daquele mês: o que já saiu lá não se repete). */
-export const chaveDaVencida = (a: ContaAberta, mes: string, doPassado: ContaAberta[]): string =>
-  doPassado.includes(a) ? `vencida:${addMonths(mes, -1)}:${a.id.split(":")[0]}` : `vencida:${mes}:${a.id}`;
+/** A marca de "esta conta vencida já foi avisada" (a de um mês que passou usa a daquele mês: o que já saiu lá não se repete). */
+export const chaveDaVencida = (a: ContaAberta): string => `vencida:${a.mes}:${a.id.split(":")[0]}`;
 
 export interface ContasDaManha {
   /** "Para pagar hoje: … Ainda em aberto: … Amanhã: … Daqui a 3 dias: …" (vazio sem contas) */
@@ -46,15 +45,14 @@ function lista(l: ContaAberta[], detalhe: (a: ContaAberta) => string = () => "",
  */
 export function contasDaManha(c: Computed, m: MonthView, ds: Dataset | null | undefined, sent: string[], hoje: string, soNovas = false): ContasDaManha {
   const adiada = (ref: string) => sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) >= hoje);
-  const doPassado = vencidasDoMesPassado(c, hoje);
-  const abertas = [...doPassado, ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, hoje, addDays(hoje, 3))].filter((a) => a.data != null && !adiada(a.ref));
+  const abertas = [...vencidasParaAvisar(c, hoje), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, hoje, addDays(hoje, 3))].filter((a) => a.data != null && !adiada(a.ref));
   const deHoje = abertas.filter((a) => a.data === hoje);
   const amanha = abertas.filter((a) => a.data === addDays(hoje, 1));
   const em3 = abertas.filter((a) => a.data === addDays(hoje, 3));
   // o gasto previsto que não aconteceu não é conta vencida: vai à parte, uma vez (notify.ts)
   // (a que venceu por último vem primeiro: se a lista não couber inteira, somem as que ela já leu nos outros dias)
   const passou = abertas.filter((a) => (a.data as string) < hoje && !a.previsto).sort((a, b) => b.data!.localeCompare(a.data!));
-  const nova = (a: ContaAberta) => !sent.includes(chaveDaVencida(a, m.key, doPassado));
+  const nova = (a: ContaAberta) => !sent.includes(chaveDaVencida(a));
   const vencidas = soNovas ? passou.filter(nova) : passou;
   const contas = [...deHoje, ...vencidas];
   const umaSo = contas.length === 1 ? contas[0] : null;
@@ -84,7 +82,7 @@ export function contasDaManha(c: Computed, m: MonthView, ds: Dataset | null | un
     texto: partes.join(" "),
     titulo,
     uma: umaSo ? { acoes: BOTOES_DA_CONTA, ref: umaSo.ref, ...(boleto ? { url: boleto } : {}) } : null,
-    chaves: [...[...contas, ...amanha].map((a) => `lembconta:${hoje}:${a.ref}`), ...vencidas.map((a) => chaveDaVencida(a, m.key, doPassado))],
+    chaves: [...[...contas, ...amanha].map((a) => `lembconta:${hoje}:${a.ref}`), ...vencidas.map(chaveDaVencida)],
   };
 }
 
