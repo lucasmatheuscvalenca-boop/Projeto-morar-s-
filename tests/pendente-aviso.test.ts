@@ -29,6 +29,14 @@ describe("a mensagem da troca do mês", () => {
       const c = (await f.ler()).conversa.find((m) => /Dezembro acabou/.test(m.texto))!; assert.deepEqual(c.cartoes?.botoes, [{ titulo: "Já paguei", texto: "paguei internet de dezembro" }, { titulo: "Já caiu", texto: "recebi comissão de dezembro" }]);
     });
   });
+  it("o botão \"Já paguei todas\" paga todas, com número no nome e com duas \"Escola\"; de novo, não paga as de janeiro", async () => {
+    await em("2027-01-02", async (f) => {
+      await noDia(f, "2027-01-02"); const b = (await f.ler()).conversa.find((m) => /Dezembro acabou/.test(m.texto))!.cartoes!.botoes![0]; assert.equal(b.titulo, "Já paguei todas");
+      const pagas = async () => (await f.ler()).recurringPaid.filter((p) => p.pago && p.month >= "2026-12").map((p) => `${p.recurringId}:${p.month}`).sort();
+      const r = await f.diz(b.texto); assert.deepEqual(await pagas(), [11, 12, 13, 14, 15].map((id) => `${id}:2026-12`), `${b.texto}\n${r}`);
+      await f.diz(b.texto); assert.deepEqual(await pagas(), [11, 12, 13, 14, 15].map((id) => `${id}:2026-12`));
+    }, base({ nunca: true, semComissao: true, mexe: (d) => { d.recurring.push(conta(13, "Parcela 2 do carro", 500, 12), conta(14, "Escola", 300, 7), conta(15, "Escola", 250, 8)); } }));
+  });
   it("em cada virada, só o que é do mês que acabou de acabar", async () => {
     for (const [dia, mes, passado] of [["2027-02-01", "2027-01", "Janeiro"], ["2027-03-01", "2027-02", "Fevereiro"]] as const) await em("2027-01-01", async (f) => {
       if (mes === "2027-02") { await f.dia("2027-01-28"); await f.vive("2027-01"); }

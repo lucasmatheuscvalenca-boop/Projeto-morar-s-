@@ -20,7 +20,7 @@ import { numerosDaPergunta } from "./parser";
 import { pesaNoMes } from "./perguntas";
 import { tirarDeAntes, vencidasDeAntes } from "./contasAbertas";
 import { ganhosDeAntes } from "./ganhosDeAntes";
-import { apertoDoMes, type Aperto } from "./projecao";
+import { apertoDoMes, oQuePassouDoDia, paraAFrase, type Aperto } from "./projecao";
 import type { Doc, MensagemConversa } from "./store";
 import { semSegredos } from "./segredos";
 import { cortar, fold } from "./text";
@@ -53,15 +53,19 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
     if (vem) l.push(vem);
   }
   const movs = proximosMovimentos(d, ds, c, hoje, 2);
-  const entra = movs.filter((m) => (m.valor > 0 || m.semValor) && !m.atrasada).slice(0, 6), semCair = movs.filter((m) => m.valor > 0 && m.atrasada);
+  const entra = movs.filter((m) => (m.valor > 0 || m.semValor) && !m.atrasada).slice(0, 6), contei = new Set(oQuePassouDoDia(c, cur, d, hoje).contei.map((i) => i.descricao));
   const todasSaidas = movs.filter((m) => m.valor < 0);
   const sai = todasSaidas.slice(0, 10), resto = todasSaidas.slice(10);
   if (entra.length) l.push(`Vai entrar: ${entra.map((m) => `${ddmm(m.data)} ${cortar(m.nome, 30)} ${m.semValor ? "(não se sabe quanto)" : `${money(m.valor)}${m.previsto ? " (deve entrar: foi o que a pessoa disse, sem certeza, e ainda não está no livre)" : m.comDono ? " (ela já disse para onde vai: não está no livre)" : m.varia ? " (valor que varia: esta é a previsão pelos meses fracos, e ainda não está no livre)" : m.data.startsWith(atual) ? " (já contado no livre)" : ""}`}`).join("; ")}.`);
-  if (semCair.length) l.push(`Era para ter caído, e ela não disse se caiu: ${semCair.slice(0, 6).map((m) => `${cortar(m.nome, 30)} ${money(m.valor)}, dia ${ddmm(m.atrasada!)}`).join("; ")}. Não conte como dinheiro que ela já tem: pergunte. Se já caiu, "comando": *recebi ${cortar(semCair[0].nome, 30).toLowerCase()}*.`);
+  // (de quem não marca recebimento, o que passou do dia segue contado: projecao.ts)
+  for (const contou of [false, true]) {
+    const semCair = movs.filter((m) => m.valor > 0 && m.atrasada && contei.has(m.nome) === contou);
+    if (semCair.length) l.push(`Era para ter caído, e ela não disse se caiu: ${semCair.slice(0, 6).map((m) => `${cortar(m.nome, 30)} ${money(m.valor)}, dia ${ddmm(m.atrasada!)}`).join("; ")}. ${contou ? "Contado no livre e no por dia, sem ela ter confirmado: ela não costuma marcar o que recebe." : "Não conte como dinheiro que ela já tem: pergunte."} Se já caiu, "comando": *recebi ${cortar(semCair[0].nome, 30).toLowerCase()}*.`);
+  }
   if (sai.length) l.push(`Vai sair: ${sai.map((m) => `${m.atrasada ? `atrasada desde ${ddmm(m.atrasada)}:` : ddmm(m.data)} ${cortar(m.nome, 30)} ${money(-m.valor)}`).join("; ")}${resto.length ? `; e mais ${resto.length} ${resto.length === 1 ? "conta" : "contas"}, somando ${money(r2(-resto.reduce((a, m) => a + m.valor, 0)))}` : ""}. Tudo isso já está descontado do livre.`);
   const doMes = todasSaidas.filter((m) => m.data.startsWith(atual));
   if (doMes.length) l.push(`Ainda falta pagar neste mês: ${money(r2(-doMes.reduce((a, m) => a + m.valor, 0)))} (${doMes.length} ${doMes.length === 1 ? "conta" : "contas"}).`);
-  else if (cur.recorrentes.length) l.push("As contas deste mês já estão todas pagas.");
+  else if (cur.recorrentes.length && !todasSaidas.some((m) => m.de === atual)) l.push("As contas deste mês já estão todas pagas.");
   // a de um mês que passou e ficou em aberto vai à parte: não sai do livre deste mês, e pode ser que ela só não tenha marcado
   const antigas = vencidasDeAntes(c, hoje), saem = new Set(tirarDeAntes(c, hoje).map((a) => a.ref)), mesPassado = monthName(addMonths(atual, -1)).toLowerCase();
   const meses = [...new Set(antigas.map((a) => a.mes))], muitoAntes = antigas.filter((a) => !meses.slice(-3).includes(a.mes));

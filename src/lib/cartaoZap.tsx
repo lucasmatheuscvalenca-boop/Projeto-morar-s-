@@ -931,6 +931,15 @@ export async function retroPng(r: RetroDados): Promise<Buffer> {
 /** O valor com o "R$" grudado no número (a linha nunca quebra entre os dois). */
 const brlJunto = (v: number) => brl(v).replace(" ", "\u00a0");
 
+/** A linha embaixo do número grande. Sem dia para o dinheiro cair (`entra` null), não inventa um. */
+export function legendaDoValor(c: CartaoGastar): string {
+  const passou = c.hoje?.passou ?? 0;
+  if (passou > 0.004) return `passou ${brl(passou)} do valor de hoje`;
+  if (c.porDia != null) return c.entra != null ? `até o dinheiro cair, dia ${c.entra}` : "e o mês fecha no azul";
+  if (!c.semFolga) return "";
+  return c.livre.valor > 0.004 ? `a conta aperta até o dinheiro cair${c.entra != null ? `, dia ${c.entra}` : ""}` : "o mês está no vermelho";
+}
+
 /**
  * O cartão do "quanto dá para gastar hoje": o valor do dia em destaque, até quando ele vale e, embaixo, o livre do
  * mês, o que falta pagar e o que falta receber (os mesmos números do cartão da conversa do app).
@@ -942,13 +951,7 @@ function CartaoValorDoDia({ c }: { c: CartaoGastar }) {
   const tag = porDia ? (c.hoje ? "HOJE DÁ PARA GASTAR" : "DÁ PARA GASTAR POR DIA") : c.semFolga ? (c.hoje ? "HOJE" : "QUANTO DÁ PARA GASTAR") : c.livre.rotulo.toUpperCase();
   const corTag = c.semFolga && !porDia ? C.vermelho : C.verde;
   const grande = porDia ? brl(c.porDia!) : c.semFolga ? "Sem folga" : brl(c.livre.valor);
-  const sub = passou > 0.004
-    ? `passou ${brl(passou)} do valor de hoje`
-    : porDia
-      ? c.entra != null ? `até o dinheiro cair, dia ${c.entra}` : "e o mês fecha no azul"
-      : c.semFolga
-        ? c.livre.valor > 0.004 && c.entra != null ? `a conta aperta até o dinheiro cair, dia ${c.entra}` : "o mês está no vermelho"
-        : "";
+  const sub = legendaDoValor(c);
   const corSub = passou > 0.004 ? C.vermelho : porDia && c.entra == null ? C.verde : C.apagado;
   const linhas: [string, number, boolean][] = [
     [c.livre.rotulo, c.livre.valor, neg],

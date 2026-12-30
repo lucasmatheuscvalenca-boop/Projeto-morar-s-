@@ -1,12 +1,14 @@
 // Dizer que caiu o recebimento de um mês que passou (ganhosDeAntes.ts): grava onde ele entra, e o que o saldo já tinha dele.
 import { dataNoMes } from "./agendaDoMes";
 import { monthKeyOf, parseISO } from "./dates";
-import { computeAll, type IncomeView } from "./finance";
-import { entraAgora, ganhosDeAntes } from "./ganhosDeAntes";
+import { aindaDeve, mesDito } from "./contasConversa";
+import { computeAll, type Computed, type IncomeView } from "./finance";
+import { entraAgora, ganhosDeAntes, refDoGanho } from "./ganhosDeAntes";
 import { receberComOSaldo } from "./jaNoSaldo";
 import { r2 } from "./money";
 import { datasetOf, ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
+import { bestMatch } from "./text";
 
 /**
  * Caiu agora: o ganho sai do mês dele e entra no de `data`, já recebido. Se caiu só uma parte, ela entra agora e o resto continua
@@ -41,4 +43,11 @@ export function marcarRecebido(d: Doc, id: number, hoje: string): UndoOp[] {
 export function jaNoSaldoDela(d: Doc, id: number, jaTinha: number, hoje: string): void {
   const i = computeAll(datasetOf(d), hoje).months.flatMap((m) => m.incomes).find((x) => x.id === id);
   if (i) receberComOSaldo(d, hoje, id, r2(i.recebido - jaTinha), diaDoGanho(d, i));
+}
+
+/** "Ainda não", na pergunta se já caiu: os deste mês deixam de contar até caírem (projecao.ts). O de um mês que passou já não contava. */
+export function aindaNaoCaiu(d: Doc, c: Computed, nomes: string[], hoje: string): UndoOp[] {
+  const mes = monthKeyOf(hoje), abertos = c.months.find((v) => v.key === mes)?.incomes.filter((i) => !i.auto && i.falta > 0.004) ?? [];
+  const refs = nomes.flatMap((n) => { const dito = mesDito(n, hoje), i = dito && dito.key !== mes ? null : bestMatch(dito?.nome ?? n, abertos, (x) => x.descricao); return i && !(refDoGanho(i.id) in (d.aindaDevo ?? {})) ? [refDoGanho(i.id)] : []; });
+  return refs.map((ref) => aindaDeve(d, ref, "")).slice(0, 1);
 }

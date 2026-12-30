@@ -8,20 +8,20 @@ import {
   cabeAMais, fraseDasAntigas, fraseDasTiradas, frasesDoPlano, linhaDoDia, ondeUsarExtra, ordemDasDividas, planoDaMeta, planoDeSaida, situacaoReserva, textoDoCoordenador, feminino, mesLongo, pctMes,
   type AgendaCoord, type ContextoCoord, type Divida, type RespostaCoord,
 } from "./coordenador";
-import { gastoNoDiaADia, proximosMovimentos } from "./agendaDinheiro";
+import { gastoNoDiaADia, proximosMovimentos, type Movimento } from "./agendaDinheiro";
 import { comoFicaADivida, extraDaConversa, lerPagandoMais, lerPagouParcela, lerRespostaDaParcela, pagandoNoMes, pagarParcela, parcelaNasContas, parcelaSemResposta, perguntaDaParcela, perguntouAgora, porNasContas } from "./dividaNoMes";
 import { acabou, baixarParcela, contaDaParcela, contaDesmarcada, contaPaga, contasParecidas, mesmoNome, mesmoValor, parcelaPagaNo } from "./parcelaPaga";
 import { diaLongo, doDono, naoPodeEsperar, possoComprar } from "./possoComprar";
 import { descontoTemPrazo, falaDoDesconto, lerPrazo, PERGUNTA_DO_PRAZO, prazoNaFrase } from "./prazoDoDesconto";
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
-import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
-import { apertoDoMes, projecaoSaldo } from "./projecao";
+import { addDays, addMonths, daysBetween, daysInMonth, diaLocal, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
+import { apertoDoMes, oQuePassouDoDia, projecaoSaldo } from "./projecao";
 import { tiradasDoSaldo } from "./saldo";
 import { juntasPorMes, mesesDeAntes, tirarDeAntes, type ContaAberta } from "./contasAbertas";
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { cabeNoSeparado, separadoPara } from "./donoConversa";
 import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
-import { comOsMeses, contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, valorNoMes, type Computed, type Dataset, type MonthView } from "./finance";
+import { comOsMeses, contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, valorNoMes, type Computed, type Dataset, type IncomeView, type MonthView } from "./finance";
 import { rendaDasFontes } from "./fontes";
 import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
@@ -68,17 +68,29 @@ function agendaDaPessoa(d: Doc, ds: Dataset, c: Computed, cur: MonthView, hoje: 
   const vem = addMonths(atual, 1);
   // a fatura sai inteira, mas a compra que é do separado quem paga é ele, e não o que entra
   if (ds.bills.some((b) => b.doDono)) for (const x of comOsMeses(ds, c, Array.from({ length: 8 }, (_, k) => addMonths(atual, k))).months) for (const b of x.avulsas) {
-    const cobre = pagaOSeparado(b), sai = r2((b.pagoParcial ?? 0) - b.valor), m = cobre ? movimentos.find((y) => y.nome === b.conta && y.valor === sai && y.data.startsWith(x.key)) : undefined;
+    const cobre = pagaOSeparado(b), sai = r2((b.pagoParcial ?? 0) - b.valor), m = cobre ? movimentos.find((y) => y.nome === b.conta && y.valor === sai && (y.de ?? y.data).startsWith(x.key)) : undefined;
     if (m && !(m.valor = r2(m.valor + cobre))) movimentos.splice(movimentos.indexOf(m), 1);
   }
   const entraNoQueVem = movimentos.filter((m) => m.valor > 0 && m.data.startsWith(vem)).reduce((a, m) => a + m.valor, 0);
   if (entraNoQueVem <= 0.004 || entraNoQueVem < rendaDoMesQueVem * 0.85) return null;
   // o que há na conta: o livre do mês sem o que ainda vai entrar e com o que ainda vai sair (e nunca mais que o banco mostrou)
-  const doMes = movimentos.filter((m) => m.data.startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
-  const peloMes = r2(livreDoMes(cur).livre - doMes);
+  const doMes = movimentos.filter((m) => (m.de ?? m.data).startsWith(atual) && !m.varia).reduce((a, m) => a + m.valor, 0);
+  // o que passou do dia sem ela dizer que caiu: de quem não marca recebimento, conta como o de hoje; o dos outros, só depois que cair
+  const passou = oQuePassouDoDia(c, cur, d, hoje), tem = (l: IncomeView[], m: Movimento) => l.some((i) => i.descricao === m.nome), atrasados = movimentos.filter((m) => m.valor > 0 && m.atrasada);
+  for (const m of atrasados) if (tem(passou.contei, m)) delete m.atrasada;
   // (menos a conta de um mês que passou e ainda vai sair dele: o livre deste mês não sabe dela)
   const saldo = projecaoSaldo(c, cur, d, hoje)?.base ?? null, banco = saldo == null ? null : r2(saldo - separadoNaConta(c, cur)), antigas = soma(tirarDeAntes(c, hoje));
-  const na = (v: number, sai = antigas) => (banco == null ? v : Math.min(r2(banco - sai), v)), base = na(peloMes), tudo = peloMes + guardarHoje, tirou = r2(na(tudo, 0) - na(tudo));
+  const na = (v: number, sai = antigas) => (banco == null ? v : Math.min(r2(banco - sai), v)), semEles = r2(livreDoMes(cur).livre - doMes), fora = banco == null ? [] : atrasados.filter((m) => tem(passou.fora, m));
+  // (com o saldo do banco, o que existe é ele: não falta o que não foi marcado. O que a conta já cobre não entra de novo quando cair, e nada
+  // dele entra se o saldo é do dia em que ele era para cair, ou de depois)
+  const peloMes = r2(semEles + fora.reduce((a, m) => a + m.valor, 0));
+  let cobre = r2(na(peloMes) - na(semEles));
+  for (const m of fora) {
+    const usa = diaLocal(d.saldos.at(-1)!.em) >= m.atrasada! ? m.valor : Math.min(m.valor, cobre);
+    cobre = r2(Math.max(0, cobre - usa));
+    if (!(m.valor = r2(m.valor - usa))) movimentos.splice(movimentos.indexOf(m), 1);
+  }
+  const base = na(peloMes), tudo = peloMes + guardarHoje, tirou = r2(na(tudo, 0) - na(tudo));
   return { hoje, base, semGuardar: r2(na(tudo) - base), ...(tirou > 0.004 ? { tirou } : {}), movimentos, ate: monthLast(addMonths(atual, 3)), longe: monthLast(addMonths(atual, 7)), diaADia: gastoNoDiaADia(d, c, hoje), fatura: primeiraFatura(d, hoje) };
 }
 

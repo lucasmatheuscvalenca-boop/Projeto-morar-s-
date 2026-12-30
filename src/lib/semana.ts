@@ -8,7 +8,7 @@ import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
 import type { Computed, Dataset } from "./finance";
 import { money } from "./money";
-import type { Aperto } from "./projecao";
+import { diaDeCair, type Aperto } from "./projecao";
 
 export interface SemanaDados {
   /** o primeiro e o último dia (o último é hoje) */
@@ -94,7 +94,7 @@ export function dadosSemana(c: Computed, dia: string, ds?: Dataset | null, apert
     livre: semGanhoNoMes(m, dia) ? m.contas : livre,
     ...(semGanhoNoMes(m, dia) ? { faltaGanho: true as const } : {}),
     porDia: livre > 0.004 ? hojeDoMes(m, dia, undefined, aperto).porDia : null,
-    entra: livre > 0.004 ? hojeDoMes(m, dia, undefined, aperto).entra : null,
+    entra: livre > 0.004 && hojeDoMes(m, dia, undefined, aperto).entra != null ? diaDeCair(aperto) : null,
     contas,
   };
 }

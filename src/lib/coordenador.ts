@@ -266,6 +266,11 @@ export function fraseDoQueNaoCaiu(ganhos: { nome: string; valor: number; dia: nu
   const soma = r2(ganhos.reduce((a, x) => a + x.valor, 0)), um = ganhos.length === 1, os = ganhos.map((x) => `${comArtigo(x.nome)} (${money(x.valor)})`);
   return `Não contei ${um ? `${os[0]}, que era para o dia ${ganhos[0].dia}` : `${ganhos.length > 3 ? `${ganhos.length} ganhos (${money(soma)})` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}`}, que já passaram do dia`}. Se já caiu, manda *recebi ${comArtigo(ganhos[0].nome)}*.`;
 }
+/** O espelho: quem não marca recebimento quase sempre já recebeu. O dinheiro segue contado, e a resposta diz. */
+export function fraseDoQueContei(ganhos: { nome: string; valor: number; dia: number }[]): string {
+  const soma = r2(ganhos.reduce((a, x) => a + x.valor, 0)), os = ganhos.map((x) => `${comArtigo(x.nome)} (${money(x.valor)})`);
+  return `Contei ${os.length === 1 ? `${os[0]}, que era para dia ${ganhos[0].dia}` : `${os.length > 3 ? `${os.length} ganhos (${money(soma)})` : `${os.slice(0, -1).join(", ")} e ${os.at(-1)}`}, que já passaram do dia`} e você não me confirmou.`;
+}
 /** Marcou como paga a do mês passado, e não dá para saber se o saldo que ela mandou já estava sem esse dinheiro: diz de onde saiu, e a saída. */
 export function fraseDasTiradas(x: ContasTiradas): string {
   return `Tirei ${x.nomes.length > 3 ? `${x.nomes.length} contas${x.mes && ` de ${monthName(x.mes).toLowerCase()}`}` : quaisContas(x)} do saldo de ${money(x.saldo)}, que você me mandou em ${diaMes(x.em)}. Se ele já estava sem esse dinheiro, me manda o saldo de agora.`;

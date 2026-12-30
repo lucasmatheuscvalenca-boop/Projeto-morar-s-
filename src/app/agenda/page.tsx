@@ -12,7 +12,7 @@ import { money } from "@/lib/money";
 import { getComputed } from "@/lib/repo";
 import { contasNaAgenda, dataNoMes, type ContaNaAgenda } from "@/lib/agendaDoMes";
 import { mesCalculado } from "@/lib/perguntas";
-import { nomeComMes } from "@/lib/contasAbertas";
+import { mesesDeAntes, nomeComMes } from "@/lib/contasAbertas";
 import { doMesDele, ganhosDeAntes } from "@/lib/ganhosDeAntes";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<{
   // dos meses que passaram, o que ficou sem pagar, com o mês escrito, até ela dizer (a luz do dia 28 não some no dia 1); o
   // gasto previsto que não aconteceu não é conta vencida
   // (a que ela disse que paga em outro mês aparece lá, no dia que disse)
-  const antes = c.months.filter((m) => m.key < mes && m.key <= mesAtual), noMes = (i: ContaNaAgenda) => (i.data && i.data >= `${mesAtual}-01` ? i.data.startsWith(mes) : mes === mesAtual);
+  const antes = [...mesesDeAntes(c, hoje), ...c.months.filter((m) => m.key === mesAtual)].filter((m) => m.key < mes), noMes = (i: ContaNaAgenda) => (i.data && i.data >= `${mesAtual}-01` ? i.data.startsWith(mes) : mes === mesAtual);
   for (const v of antes) itens.push(...contasNaAgenda(v, true).filter((i) => !i.previsto && noMes(i)).map((i) => ({ ...i, nome: nomeComMes(i) })));
   const m = doApp(mes);
   if (m) itens.push(...contasNaAgenda(m).filter((i) => !i.data || i.data.startsWith(mes)));

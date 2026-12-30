@@ -2,7 +2,7 @@
 // Cada atualização (lançar, pagar, receber, guardar, "nada hoje") diminui os lembretes;
 // no dia seguinte tudo recomeça. Todo dia, mesmo atualizando, chegam a abertura (8h: quanto dá para gastar hoje)
 // e o fechamento (22h: quanto gastou e quanto sobra). Função pura (planejar) + execução (rodarLembretes).
-import { apertoDoMes } from "./projecao";
+import { apertoDoMes, diaDeCair } from "./projecao";
 import { hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { diaDoGasto } from "./diaDoGasto";
 import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO } from "./dates";
@@ -203,7 +203,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
       // a mesma conta do cartão Hoje do app: o que já foi anotado hoje não diminui o valor do dia
       // (até o próximo dinheiro cair, o valor do dia vem do que está na conta)
       const h = hojeDoMes(m, hoje, TIMEZONE, apertoDe(m));
-      const ateCair = h.entra ? ` Até o dinheiro cair (dia ${h.entra}), conte só com o que está na conta.` : "";
+      const cai = h.entra != null ? diaDeCair(apertoDe(m)) : null, ateCair = cai ? ` Até o dinheiro cair (dia ${cai}), conte só com o que está na conta.` : "";
       const jaSaiu = h.gasto > 0.004 ? ` Já saiu ${money(h.gasto)}.` : "";
       const receber = m.aReceber > 0.004 ? ` (contando ${money(m.aReceber)} que ainda vai receber)` : "";
       const contas = `as contas${semGuardar(m) ? "" : " e o guardado"}`;
@@ -245,7 +245,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
         : livre > 0.004
           // os dias de amanhã até a véspera de o dinheiro cair (com os do mês que vem, quando ele só cai lá)
           ? aperto && aperto.dias > 1 && Math.max(0, aperto.disponivel) / (aperto.dias - 1) < livre / (ultimoDia - d)
-            ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.dias - 1))}: até o dinheiro cair (dia ${aperto.entra}), só o que está na conta.${aperto.antigas ? ` ${fraseCurtaDasAntigas(aperto.antigas)}` : ""} No mês ficam livres ${money(livre)} até ${ate}.`
+            ? `Amanhã você pode gastar até ${money(Math.max(0, aperto.disponivel) / (aperto.dias - 1))}: ${diaDeCair(aperto) ? `até o dinheiro cair (dia ${aperto.entra}), ` : ""}só o que está na conta.${aperto.antigas ? ` ${fraseCurtaDasAntigas(aperto.antigas)}` : ""} No mês ficam livres ${money(livre)} até ${ate}.`
             : `Amanhã você pode gastar até ${money(livre / (ultimoDia - d))}: ficam livres ${money(livre)} até ${ate}.`
           : `As contas${semGuardar(m) ? "" : " e o guardado"} ${livre < -0.004 ? `passam do que entra em ${money(-livre)}` : "levam tudo o que entra"}: segure os gastos.`;
     return {

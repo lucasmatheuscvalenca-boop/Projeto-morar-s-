@@ -67,7 +67,8 @@ test("a resposta que é só o número vai para o que foi perguntado", () => {
   for (const [t, v] of [["480", 480], ["caiu 480", 480], ["sim, 1.250,50", 1250.5], ["já, foi 2 mil", 2000], ["480 reais", 480]] as const)
     assert.deepEqual(respostaDoEsperado(t, espera({}), HOJE, agora), { intents: [{ kind: "recebimento", de: "Comissão", valor: v }] }, t);
   assert.deepEqual(respostaDoEsperado("foi 35", espera({ nome: "Mecânico", entrada: false }), HOJE, agora), { intents: [{ kind: "gasto", valor: 35, descricao: "Mecânico", data: HOJE, noCartao: false }] });
-  assert.match((respostaDoEsperado("ainda não caiu", espera({}), HOJE, agora) as any).reply, /Quando cair/);
+  // "ainda não" também é guardado (o app deixa de contar com ele), e a resposta é a mesma
+  const ainda = (respostaDoEsperado("ainda não caiu", espera({}), HOJE, agora) as any).intents; assert.deepEqual(ainda.map((i: any) => [i.kind, i.nomes]), [["naoCaiu", ["Comissão"]]]); assert.match(ainda[0].diz, /Quando cair/);
   // outra coisa, outra conversa no meio, ou tarde demais: segue o caminho normal
   assert.equal(respostaDoEsperado("mercado 45", espera({}), HOJE, agora), null);
   assert.equal(respostaDoEsperado("45", espera({}, [{ de: "banqueiro", texto: "Anotado", at: "2026-12-18T17:30:00Z", via: "app" }]), HOJE, agora), null);

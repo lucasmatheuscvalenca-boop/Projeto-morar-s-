@@ -412,7 +412,7 @@ function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: strin
   if (novo) return novo;
   if (/^(?:(?:nao|n),? )?(?:eu )?(?:ainda )?(?:nao|n)(?: (?:paguei|caiu|recebi|veio|entrou|pagou|foi pag[ao]|(?:ta|esta) pag[ao]))?(?: (?:ele|ela|isso|essa|esse|nenhum|nenhuma|nada))?(?: ainda(?: nao)?)?$|^nada ainda$|^(?:nenhum|nenhuma)(?: (?:deles|delas))?(?: ainda)?$/.test(f)
     || (caem.length && /^(?:atrasou|vai atrasar)$/.test(f)) || (pagos.length && /^(?:nao,? )?(?:eu )?(?:ainda )?vou pagar(?: (?:ele|ela|hoje|amanha|depois|mais tarde|essa semana|semana que vem|dia \d{1,2}))?$/.test(f)))
-    return { reply: pagos.length ? "Certo, fica como está." : "Tudo bem. Quando cair, é só me contar." };
+    return caem.length ? { intents: [{ kind: "naoCaiu", nomes: caem.map((x) => x.nome), diz: pagos.length ? "Certo, fica como está." : "Tudo bem. Quando cair, é só me contar." }] } : { reply: "Certo, fica como está." };
   // "paguei a internet", "já paguei todas de dezembro": a resposta diz o mês ou não diz, e é a da pergunta
   const doMes = fold(itens[0].nome).match(DO_MES)?.[0] ?? "", todos = doMes !== "" && itens.every((x) => fold(x.nome).endsWith(doMes));
   const r = todos ? lerRespostaDoDia(f.replace(new RegExp(`${doMes}\\b`, "g"), ""), itens.map((x) => fold(x.nome).slice(0, -doMes.length).replace(/^o /, "")), hoje, true) : lerRespostaDoDia(f, itens.map((x) => x.nome.replace(/^o /, "")), hoje);
@@ -477,6 +477,13 @@ function respostaDaCompra(texto: string, e: Esperando, d: Partial<Doc>, hoje: st
 const HOJE_DITO = /\b(?:hoje|hj|agora|agorinha|acabei de)\b/;
 /** Ela disse que foi hoje? (o "hoje" de "quanto posso gastar hoje?" é de outra coisa) */
 export const disseHoje = (texto: string): boolean => HOJE_DITO.test(fold(texto).replace(/\b(?:quanto|posso|da (?:pra|para)|sobr\w+)\b[^.!?]*/g, " "));
+/** Ela disse que caiu hoje? Também "dia 6", dito no dia 6. Com mais coisa na mensagem (`junto`), só no pedaço que fala do que caiu: "recebi o salário e gastei 20 no mercado hoje" não diz. */
+export function caiuHoje(texto: string, hoje: string, junto = false): boolean {
+  const [, m, dia] = hoje.split("-").map(Number), mes = fold(monthName(monthKeyOf(hoje)));
+  const NO_DIA = new RegExp(`(?<!\\bdo )\\bdia 0?${dia}\\b(?!\\/|(?: de| do)? (?!${mes})(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\\b)|\\b0?${dia}\\/0?${m}\\b|\\b0?${dia} de ${mes}\\b`);
+  const pedacos = junto ? fold(texto).split(/[.;,!?\n]+|\be (?=(?:ja |eu )*(?:paguei|gastei|comprei|guardei|saiu|quitei)\b)/).filter((p) => /\b(?:receb|caiu|cairam|entr(?:ou|aram)|ping|ganhei|chegou|veio|pagaram|me pag)/.test(p)) : [texto];
+  return pedacos.some((p) => disseHoje(p) || NO_DIA.test(fold(p)));
+}
 /** "dia 25", "25", "foi hoje", "ontem": o dia que ela tinha dito, ou o mais perto para trás. */
 function diaQueFoi(f: string, previsto: string, hoje: string): string | null {
   const m = f.match(/^(?:(?:foi|comprei|gastei|paguei|no|na|em|sim|isso),? )*(?:(hoje|hj|agora)|(ontem)|(anteontem)|(?:dia )?(\d{1,2})(?:\/\d{1,2})?)(?: (?:mesmo|cedo|de manha|de tarde|a tarde|de noite|a noite))?$/);
@@ -511,21 +518,25 @@ export function comACompra(intents: Intent[], texto: string, d: Pick<Doc, "bills
 /**
  * "paguei água, luz e escola da ana", o texto do botão "Já paguei todas" (e a mesma lista escrita): se a frase é só nomes de
  * contas dela, cada um dá baixa na sua, sem outra leitura. Quem lia por pedaços se perdia com quatro contas e com "água e esgoto".
+ * "… de dezembro", no fim, é o mês de todas. O nome pode ter número ("parcela 2 do carro") e se repetir (duas "escola").
  */
 export function contasPagasEmLista(texto: string, d: Pick<Doc, "recurring" | "bills">, hoje: string): Intent[] | null {
-  let resto = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim().match(/^(?:(?:ja|eu) )*paguei (\D+)$/)?.[1] ?? "";
+  let resto = fold(texto).replace(/\s+/g, " ").replace(/[.!]+$/, "").trim().match(/^(?:(?:ja|eu) )*paguei (.+)$/)?.[1] ?? "";
   if (!resto) return null;
-  const mes = monthKeyOf(hoje), contas = [...d.recurring.filter((r) => !(r.fim && r.fim < mes)), ...d.bills.filter((b) => !b.pago)].map((x) => x.conta);
+  const mesDito = Array.from({ length: 12 }, (_, k) => addMonths(monthKeyOf(hoje), -k)).find((k) => resto.endsWith(` de ${fold(monthName(k))}`)), noFim = mesDito ? ` de ${fold(monthName(mesDito))}` : "";
+  const mes = mesDito ?? monthKeyOf(hoje), contas = [...d.recurring.filter((r) => !(r.fim && r.fim < mes)), ...d.bills.filter((b) => !b.pago)].map((x) => x.conta);
   const nomes = [...new Set(contas.flatMap((n) => [fold(n).trim(), fold(nomeCurto(n)).trim()]))].filter(Boolean).sort((a, b) => b.length - a.length);
   const achou: string[] = [];
+  let comMes = false;
   while (resto) {
     resto = resto.replace(/^(?:o|a|os|as) /, "");
-    const n = nomes.find((x) => resto.startsWith(x) && /^(?:$|,| e )/.test(resto.slice(x.length)));
+    const n = nomes.find((x) => resto.startsWith(x) && (/^(?:$|,| e )/.test(resto.slice(x.length)) || (noFim !== "" && resto.slice(x.length) === noFim)));
     if (!n) return null;
     achou.push(n);
-    resto = resto.slice(n.length).replace(/^(?:, ?(?:e )?| e )/, "");
+    comMes = noFim !== "" && resto.slice(n.length) === noFim;
+    resto = comMes ? "" : resto.slice(n.length).replace(/^(?:, ?(?:e )?| e )/, "");
   }
-  return achou.length > 1 || / e /.test(achou[0]) ? achou.map((descricao) => ({ kind: "pagar", descricao, valor: null, data: hoje })) : null;
+  return achou.length > 1 || / e /.test(achou[0]) ? achou.map((descricao) => ({ kind: "pagar", descricao, valor: null, data: hoje, ...(comMes ? { mesDito } : {}) })) : null;
 }
 
 /** "já, e gastei 20 no mercado": o que a resposta faz, e o que veio junto. Null: não é uma resposta com mais alguma coisa. */
@@ -591,7 +602,7 @@ export function respostaDoEsperado(texto: string, d: Pick<Doc, "conversa"> & Par
     const x = faixaDita(f);
     return x ? { intents: [{ kind: "fontes", fontes: [{ nome: e.nome, dias: [], fixo: false, de: x[0], ate: x[1] }] }] } : null;
   }
-  if (e.entrada && !e.fixo && /^(?:(?:ainda )?nao(?: caiu| recebi| veio| entrou)?(?: ainda)?|ainda nao(?: caiu)?|nada ainda|nao caiu nada|atrasou|vai atrasar|so amanha|amanha)$/.test(f)) return { reply: `Tudo bem. Quando cair, é só me dizer quanto foi.` };
+  if (e.entrada && !e.fixo && /^(?:(?:ainda )?nao(?: caiu| recebi| veio| entrou)?(?: ainda)?|ainda nao(?: caiu)?|nada ainda|nao caiu nada|atrasou|vai atrasar|so amanha|amanha)$/.test(f)) return { intents: [{ kind: "naoCaiu", nomes: [e.nome], diz: "Tudo bem. Quando cair, é só me dizer quanto foi." }] };
   // "60 no cartão", "38 em 2x": o valor e como pagou; o nome é o que ela já tinha dito (sumia, e ficava "Gasto")
   const comMeio = !e.entrada && !e.fixo ? f.match(/^(?:(?:ah|olha|foi|foram|deu|ficou|custou|paguei|gastei|uns|r\$|,)\s*)*(\d[\d.,]*(?: reais)? (?:(?:n[oa]|em|com|de|pel[oa]) )?(?:cartao|credito|debito|pix|dinheiro|vr|va|vale(?: refeicao| alimentacao)?|\d{1,2} ?(?:x|vezes))(?: (?:n[oa]|d[oae]|em) [a-z0-9 ]{1,20})?)$/)?.[1] : null;
   const lido = comMeio ? parseMessage(`${e.nome} ${comMeio}`, hoje) : [];

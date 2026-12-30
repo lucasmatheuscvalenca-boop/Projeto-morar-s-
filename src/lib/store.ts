@@ -383,7 +383,7 @@ export interface Doc {
   seqCompromisso?: number;
   /** Quem me deve: dinheiro emprestado (não é gasto nem ganho). */
   emprestimos?: Emprestimo[];
-  /** As contas que ela disse que ainda não pagou ("rec:12:2026-12"), com o dia em que vai pagar (AAAA-MM-DD, ou vazio): só a daquele mês muda. Na virada, saem do que dá por dia mesmo de quem não marca conta (contasAbertas.ts). */
+  /** As contas que ela disse que ainda não pagou ("rec:12:2026-12"), com o dia em que vai pagar (AAAA-MM-DD, ou vazio): só a daquele mês muda. Na virada, saem do que dá por dia mesmo de quem não marca conta (contasAbertas.ts). E os recebimentos que ela disse que ainda não caíram ("inc:5", vazio): deixam de contar mesmo para quem não marca recebimento (projecao.ts). */
   aindaDevo?: Record<string, string>;
   /** Dívidas com juros que a pessoa contou ("empréstimo 4.000 a 3% ao mês"): o coordenador monta a ordem de pagar. */
   dividas?: import("./coordenador").Divida[];
@@ -673,6 +673,8 @@ export interface ConferenciaSaldo {
   v?: number;
   /** contas marcadas como pagas depois desta conferência (jaNoSaldo.ts): quanto ela já não tinha ou, com menos, quanto saiu dela na dúvida. E os ganhos ("inc:5"): quanto ela já tinha ou, com menos, quanto somou nela depois, porque a pessoa pediu */
   jaSem?: Record<string, number>;
+  /** dos ganhos de `jaSem`, quanto já tinha caído antes, fora dele ("inc:5"): 1.000 em 5/1, e os 2.200 que faltavam já no saldo de 8/1. Desfeito, os 1.000 continuam recebidos, e não são os do saldo */
+  caiuAntes?: Record<string, number>;
   /** contas vencidas em aberto que somam o que faltou neste saldo (a referência e o valor): a resposta perguntou se ela já pagou. Não muda número nenhum; só vale na hora de marcar */
   pergunta?: Record<string, number>;
   /** o que veio a mais neste saldo e pareceu ser uma conta tirada antes: ela pode contar depois que era outro dinheiro. `lancado`: a conta que o gasto lançado repete */

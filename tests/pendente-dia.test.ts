@@ -55,10 +55,11 @@ describe("a conta: \"vou pagar dia 10\"", () => {
     await em("2026-12-28", async (f) => { const r = await f.diz("olha, a internet acho que só vou conseguir pagar lá pro dia 10", { acoes: [agendou("Pagar a internet só")] }); assert.match(r, /Internet de dezembro.*10\/01/, r); assert.equal((await f.ler()).compromissos?.length ?? 0, 0); });
   });
   it("em aberto em mais de um mês: a que já passou do dia agora; antes disso, a do mês que acabou", async () => {
-    const novembro = base({ mexe: (d) => { d.recurringPaid = d.recurringPaid.filter((p) => !(p.recurringId === 12 && p.month === "2026-11")); } });
-    for (const [dia, fala, ref] of [["2027-01-02", "vou pagar a internet dia 10", "rec:12:2026-12"], ["2027-01-02", "vou pagar a internet de novembro dia 10", "rec:12:2026-11"], ["2027-01-22", "vou pagar a internet dia 30", ""]] as const) await em(dia, async (f) => {
-      const r = await f.diz(fala), d = await f.ler(); assert.deepEqual(Object.keys(d.aindaDevo ?? {}), [ref || "rec:12:2027-01"], `${dia}, ${fala}: ${r}`);
-    }, novembro);
+    // a internet de dezembro e a de janeiro em aberto
+    for (const [dia, fala, ref] of [["2027-02-02", "vou pagar a internet dia 10", "rec:12:2027-01"], ["2027-02-02", "vou pagar a internet de dezembro dia 10", "rec:12:2026-12"], ["2027-01-22", "vou pagar a internet dia 30", "rec:12:2027-01"]] as const) await em("2027-01-22", async (f) => {
+      await f.muda((d) => { d.recurringPaid.push({ recurringId: 11, month: "2027-01", pago: true, paidAt: "2027-01-10T12:00:00Z" }); });
+      if (dia > "2027-01-22") await f.dia(dia); const r = await f.diz(fala), d = await f.ler(); assert.deepEqual(Object.keys(d.aindaDevo ?? {}), [ref], `${dia}, ${fala}: ${r}`);
+    });
   });
   it("o que não é conta daqui continua sendo lembrete, e \"muda a internet para dia 10\" muda todos os meses", async () => {
     await em("2026-12-28", async (f) => { await f.diz("olha, acho que vou pagar o dentista lá pro dia 10", { acoes: [agendou("Pagar o dentista")] }); await f.diz("então me lembra da internet lá pro dia 10", { acoes: [agendou("Pagar a internet")] }); assert.equal((await f.ler()).compromissos?.length, 2); assert.equal((await f.ler()).aindaDevo, undefined); });

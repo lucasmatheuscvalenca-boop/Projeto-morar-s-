@@ -6,7 +6,7 @@ import { monthKeyOf, monthName, todayISO } from "./dates";
 import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import type { MonthView } from "./finance";
 import { money } from "./money";
-import type { Aperto } from "./projecao";
+import { diaDeCair, type Aperto } from "./projecao";
 import { dadosResumo, porDiaDoResumo, textoResumo } from "./resumoMes";
 import { ehLinhaDoRecibo } from "./reciboTexto";
 import type { MensagemConversa, Recibo } from "./store";
@@ -206,7 +206,7 @@ export function cartaoHoje(m: MonthView, hoje: string, aperto: Aperto | null): C
   const sobra = Math.round((h.limite - h.gasto) * 100) / 100;
   return {
     porDia: semFolga || semGanho ? null : Math.max(0, sobra),
-    entra: h.entra ?? aperto?.entra ?? null,
+    entra: diaDeCair(aperto),
     semFolga,
     livre: livreConversa(m, hoje),
     aPagar: m.aPagar,

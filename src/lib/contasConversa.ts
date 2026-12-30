@@ -3,9 +3,9 @@
 // duas contas numa frase ("paguei a luz e a internet") e o último lançamento, para "o certo é 32".
 import { addMonths, isoDate, daysInMonth, monthKeyOf, monthName, parseISO, addDays } from "./dates";
 import type { ContaNaAgenda } from "./agendaDoMes";
-import { mesesQueContam } from "./contasAbertas";
+import { mesesDeAntes, mesesQueContam } from "./contasAbertas";
 import { antesTexto, linhaDaConta } from "./compromissos";
-import { chaveFaturaPaga, contaNoMes, valorNoMes, type Computed, type MonthView } from "./finance";
+import { chaveFaturaPaga, contaNoMes, passaAdiante, valorNoMes, type Computed, type MonthView } from "./finance";
 import { naoFoiPaga } from "./jaNoSaldo";
 import { perguntadas } from "./saldo";
 import { money, r2 } from "./money";
@@ -147,7 +147,7 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus"; tipo:
   if (!x.pago) {
     const line = `Certo: *${x.nome}* de ${nomeDoMes(x.mes)} segue em aberto, ${money(x.valor)}${vencimento(x, today)}. ${volte}`;
     // de um mês que passou, dito por ela: sai do que dá por dia, mesmo de quem não marca conta (contasAbertas.ts)
-    if (x.mes < monthKeyOf(today) && !(ref in (d.aindaDevo ?? {}))) acaba.push(aindaDeve(d, ref, ""));
+    if (passaAdiante(x.mes, today) && !(ref in (d.aindaDevo ?? {}))) acaba.push(aindaDeve(d, ref, ""));
     return acaba.length && !perguntou ? { line, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : perguntou ? { line: `${line}\n\nEntão os ${money(-d.saldos.at(-1)!.diferenca!)} que faltaram no saldo são outra coisa: mande o que faltou, ou *lançar diferença*.`, undo: acaba, month: x.mes, quieto: `a sua resposta sobre ${x.nome}` } : line;
   }
   if (x.bill && !x.bill.fatura && !x.bill.previsto && x.bill.tipo === "Variável")
@@ -163,7 +163,7 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus"; tipo:
 
 const refDa = (x: ContaAchada): string => (x.rec ? `rec:${x.rec.recurring.id}:${x.mes}` : x.bill!.fatura ? `fatura:${chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal")}` : `bill:${x.bill!.id}`);
 /** Ela disse que ainda não pagou esta, e o dia em que vai pagar (ou vazio). As últimas 60. */
-function aindaDeve(d: Doc, ref: string, quando: string | null): UndoOp {
+export function aindaDeve(d: Doc, ref: string, quando: string | null): UndoOp {
   const era = d.aindaDevo, { [ref]: _antes, ...outras } = era ?? {}, novas = { ...outras, ...(quando == null ? {} : { [ref]: quando }) };
   if (Object.keys(novas).length) d.aindaDevo = Object.fromEntries(Object.entries(novas).slice(-60)); else delete d.aindaDevo;
   return { op: "setAindaDevo", value: era };
@@ -171,9 +171,9 @@ function aindaDeve(d: Doc, ref: string, quando: string | null): UndoOp {
 
 /** A conta em aberto com esse nome: a do mês dito. Sem ele, a deste mês, se já passou do dia; senão, a do último mês que ficou em aberto. O gasto previsto não é conta. */
 function aberta(c: Computed, cur: MonthView, conta: string, today: string): ContaAchada | null {
-  const dito = mesDito(conta, today), contam = mesesQueContam(c, today), antes = c.months.filter((v) => v.key < cur.key).reverse();
+  const dito = mesDito(conta, today), contam = mesesQueContam(c, today), antes = mesesDeAntes(c, today).reverse();
   const em = (v: MonthView | undefined) => { const x = acharConta(v, dito?.nome ?? conta); return x && !x.pago && !(x.bill?.previsto && x.bill.tipo === "Variável") ? x : null; };
-  if (dito) return em(c.months.find((v) => v.key === dito.key));
+  if (dito) return em(c.months.find((v) => v.key === dito.key && (v.key >= cur.key || passaAdiante(v.key, today))));
   const agora = em(cur), passada = antes.filter((v) => contam.has(v.key)).map(em).find(Boolean) ?? null;
   return agora && (!passada || (agora.dia ?? 99) <= parseISO(today).d) ? agora : passada ?? em(antes[0]);
 }

@@ -5,7 +5,7 @@ import { monthKeyOf, monthName } from "./dates";
 import { livreDoMes, diasAteFim, semGanhoNoMes } from "./diaADia";
 import { semGuardar, type MonthView } from "./finance";
 import { money, pct } from "./money";
-import type { Aperto } from "./projecao";
+import { diaDeCair, type Aperto } from "./projecao";
 
 export interface LinhaResumo {
   rotulo: string;
@@ -43,7 +43,7 @@ export function porDiaDoResumo(m: MonthView, hoje: string, aperto: Aperto | null
   const dias = diasAteFim(m, hoje);
   if (passado || futuro || dias <= 0 || semGanhoNoMes(m, hoje)) return null;
   if (livre < -0.004) return "sem folga";
-  return aperto && aperto.porDia < livre / dias ? { valor: aperto.porDia, entra: aperto.entra } : { valor: livre / dias, entra: null };
+  return aperto && aperto.porDia < livre / dias ? { valor: aperto.porDia, entra: diaDeCair(aperto) } : { valor: livre / dias, entra: null };
 }
 
 export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, aperto: Aperto | null = null): ResumoDados {

@@ -4,7 +4,7 @@ import { monthKeyOf, monthName } from "./dates";
 import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes, sobraDoMes } from "./diaADia";
 import type { MonthView } from "./finance";
 import { money, r2 } from "./money";
-import type { Aperto } from "./projecao";
+import { diaDeCair, type Aperto } from "./projecao";
 
 /** Quantos pedidos de entrega no mês, e quanto deu. Null: ela não perguntou de delivery (ou tem uma categoria com esse nome). */
 export function entregasTexto(m: MonthView, filtro: string | undefined, today: string, proprias?: readonly string[]): string | null {
@@ -27,6 +27,6 @@ export function merecoTexto(m: MonthView, today: string, aperto: Aperto | null):
   const resta = r2(h.limite - h.gasto);
   if (resta > 0.004) return `Merece, até *${money(resta)}* hoje.`;
   if (livre <= 0.004) return `Merece, sim. Só que o livre deste mês acabou${sobra > 0.004 ? ", e o que sobra está separado para guardar" : ""}. ${DE_GRACA}`;
-  if (h.limite <= 0.004) return `Merece, sim. Só que o que está na conta já tem destino até o dinheiro cair${aperto?.entra ? `, dia ${aperto.entra}` : ""}. ${DE_GRACA}`;
+  if (h.limite <= 0.004) return `Merece, sim. Só que o que está na conta já tem destino até o dinheiro cair${diaDeCair(aperto) ? `, dia ${diaDeCair(aperto)}` : ""}. ${DE_GRACA}`;
   return `Merece, sim. Só que o de hoje já foi: saíram *${money(h.gasto)}*, e dava *${money(h.limite)}*.${h.dias > 1 && h.porDia > 0.004 ? " Amanhã tem mais." : ""}`;
 }

@@ -3,6 +3,7 @@
 import { saiDaConta } from "./contasAbertas";
 import { diaLocal, monthKeyOf, monthLast } from "./dates";
 import { computeAll } from "./finance";
+import { refDoGanho } from "./ganhosDeAntes";
 import { r2 } from "./money";
 import { datasetOf } from "./repo";
 import { faltouNele, jaEstavaNele, lancouNoMes, perguntadas, saldoDeHoje } from "./saldo";
@@ -38,16 +39,18 @@ export function marcarComOSaldo(d: Doc, hoje: string, ref: string, dia: string |
  * senão, é o dia dele. Se o dinheiro já estava no saldo, fica anotado nele, e a resposta conta (tiraDoSaldo.ts).
  */
 export function receberComOSaldo(d: Doc, hoje: string, id: number, valor: number, dia: string | null, dito = false): { ficou?: string } {
-  const conf = d.saldos.at(-1), ref = `inc:${id}`;
+  const conf = d.saldos.at(-1), ref = refDoGanho(id);
   if (!conf || valor < 0.005) return {};
   const { [ref]: era = 0, ...jaSem } = conf.jaSem ?? {}, c = computeAll(datasetOf(d), hoje), caiu = c.months.flatMap((m) => m.incomes).find((i) => i.id === id)?.recebido ?? 0;
   // o que já estava anotado dele vale até o que tinha caído antes de agora (o desmarcado não conta)
-  const antes = Math.min(Math.max(0, era), Math.max(0, r2(caiu - valor)));
+  const antes = Math.min(Math.max(0, era), Math.max(0, r2(caiu - valor - (conf.caiuAntes?.[ref] ?? 0))));
   conf.jaSem = antes > 0.004 ? { ...jaSem, [ref]: antes } : jaSem;
   // (o que veio a mais naquele saldo já tinha outra explicação, com este valor: saldo.ts conta uma vez só)
   const ja = !(conf.aMais && Math.abs(conf.aMais.valor - valor) < 2) && jaEstavaNele(c, conf, valor, dia, dito);
   if (ja) conf.jaSem = { ...conf.jaSem, [ref]: r2(antes + valor) };
   if (!Object.keys(conf.jaSem).length) delete conf.jaSem;
+  const { [ref]: _era, ...outros } = conf.caiuAntes ?? {}, foraDele = ja ? r2(caiu - valor - antes) : antes > 0.004 ? conf.caiuAntes?.[ref] ?? 0 : 0;
+  if (foraDele > 0.004) conf.caiuAntes = { ...outros, [ref]: foraDele }; else if (Object.keys(outros).length) conf.caiuAntes = outros; else delete conf.caiuAntes;
   return ja ? { ficou: ref } : {};
 }
 

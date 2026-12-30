@@ -871,10 +871,13 @@ function comODiaDela(m: MonthView, disse: Dataset["aindaDevo"], today: string): 
 }
 
 /**
- * O primeiro mês em que o que ficou a receber não vira ganho do mês seguinte sozinho depois do dia 15 ("Saldo do mês anterior"): contava
- * nos dois meses, e como dinheiro que ela já tem. Os meses de antes ficam como estavam.
+ * O primeiro mês cujo pendente (conta sem pagar, recebimento sem cair) passa para os meses seguintes até ela responder (30/12/2026). O dos
+ * meses de antes já tinha saído da frente dela pela regra antiga, e não volta em lugar nenhum. Também por isso, depois dele o que ficou a
+ * receber não vira mais ganho do mês seguinte sozinho ("Saldo do mês anterior"): contava nos dois, e como dinheiro que ela já tem.
  */
-const SEM_SALDO_ANTERIOR = "2027-01";
+const PRIMEIRO_MES_QUE_PASSA = "2026-12";
+/** O pendente deste mês passou para o de hoje? */
+export const passaAdiante = (mes: string, hoje: string): boolean => mes >= PRIMEIRO_MES_QUE_PASSA && mes < monthKeyOf(hoje);
 
 export function computeAll(ds: Dataset, today: string): Computed {
   const s = ds.settings;
@@ -910,7 +913,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
         let ganho: number;
         // quem vive de salário fixo: o salário não marcado como recebido não entra de novo no mês seguinte (só o que não é fixo passa)
         // de janeiro de 2027 em diante nada passa sozinho: o que não caiu continua no mês dele até ela dizer (ganhosDeAntes.ts)
-        if (i.auto && i.status === "Pendente" && key >= SEM_SALDO_ANTERIOR) ganho = 0;
+        if (i.auto && i.status === "Pendente" && key > PRIMEIRO_MES_QUE_PASSA) ganho = 0;
         else if (i.auto) ganho = !saldoAtivo || !prevCal ? 0 : salarioFixo ? r2(prevCal.incomes.filter((p) => p.auto || p.tipo !== "Fixo").reduce((t, p) => t + p.falta - faltaComDono(p), 0)) : r2(prevCal.aReceber - prevCal.incomes.reduce((t, p) => t + faltaComDono(p), 0));
         else if (i.ganhoManual != null) ganho = i.ganhoManual;
         else if (i.tipo === "Comissão" && i.valorSistema != null) ganho = r2(i.valorSistema * s.taxaComissao);

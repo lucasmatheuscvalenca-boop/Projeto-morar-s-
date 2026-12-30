@@ -89,11 +89,11 @@ describe("à vista até ela dizer, com o mês escrito", () => {
     await emCada(base(), async (f, dia) => { const r = await f.diz(HOJE); assert.match(r, /Não contei a comissão \(R\$ 800,00\)/, `${dia}: ${r}`); }, DIAS.slice(0, 2));
   });
   it("duas contas com o mesmo nome aparecem as duas, com o mês; e as de dois meses, cada uma no seu", async () => {
-    await pessoa(base({ mexe: (d) => { d.recurringPaid = d.recurringPaid.filter((p) => !(p.month === "2026-11" && p.recurringId === 12)); } }), "2026-12-31", async (f) => {
-      await f.dia("2027-01-21"); await f.muda((d) => { d.recurringPaid.push({ recurringId: 11, month: "2027-01", pago: true, paidAt: "2027-01-10T12:00:00Z" }); });
-      const r = await f.diz(LISTA); assert.match(r, /De novembro, em aberto[\s\S]*Internet[\s\S]*De dezembro, em aberto[\s\S]*Internet/, r);
-      const ag = limpo(await f.agenda()); for (const x of ["Internet de novembro", "Internet de dezembro"]) assert.equal(ag.split(x).length - 1, 1, `${x}: ${ag.slice(0, 700)}`);
-      const p = pede(await f.mes()); assert.match(p, /Internet de novembro.*Internet de dezembro/); assert.equal(p.split("Internet").length - 1, 3, p);
+    await pessoa(base(), "2026-12-31", async (f) => {
+      await ate(f, "2027-02-01"); await f.dia("2027-02-21"); await f.muda((d) => { d.recurringPaid = [...d.recurringPaid.filter((p) => !(p.recurringId === 12 && p.month === "2027-01")), { recurringId: 11, month: "2027-02", pago: true, paidAt: "2027-02-10T12:00:00Z" }]; });
+      const r = await f.diz(LISTA); assert.match(r, /De dezembro, em aberto[\s\S]*Internet[\s\S]*De janeiro, em aberto[\s\S]*Internet/, r);
+      const ag = limpo(await f.agenda()); for (const x of ["Internet de dezembro", "Internet de janeiro"]) assert.equal(ag.split(x).length - 1, 1, `${x}: ${ag.slice(0, 700)}`);
+      const p = pede(await f.mes()); assert.match(p, /Internet de dezembro.*Internet de janeiro/); assert.equal(p.split("Internet").length - 1, 3, p);
     });
   });
   it("a conta sem dia marcado também passa", async () => {
@@ -197,8 +197,11 @@ describe("no mesmo mês", () => {
       assert.match(await f.diz("posso comprar um tênis de 300?"), /^Cabe: pode comprar à vista hoje/);
     });
   });
-  it("sem nenhum dinheiro anotado antes, também não", async () => {
-    await pessoa((d) => { base({ tudo: true, semComissao: true })(d); d.incomes = [ganho(1, "2026-12", "Salário", 3000, 5, "Pendente", { tipo: "Fixo" })]; d.bills = []; d.recurringPaid = []; d.months = [{ key: "2026-12", guardado: 0 }]; d.settings.comecoEm = "2026-12-01T12:00:00Z"; }, "2026-12-08", async (f) => { assert.equal((await f.foto()).porDia, 0); });
+  it("sem nenhum dinheiro anotado antes: conta com ele, até ela mandar o saldo do dia 5 em diante", async () => {
+    await pessoa((d) => { base({ tudo: true, semComissao: true })(d); d.incomes = [ganho(1, "2026-12", "Salário", 3000, 5, "Pendente", { tipo: "Fixo" })]; d.bills = []; d.recurringPaid = []; d.months = [{ key: "2026-12", guardado: 0 }]; d.settings.comecoEm = "2026-12-01T12:00:00Z"; }, "2026-12-08", async (f) => {
+      assert.equal((await f.foto()).porDia, 112.5); // 3.000 − 300 = 2.700 em 24 dias
+      await f.diz("saldo 0"); assert.equal((await f.foto()).porDia, 0);
+    });
   });
 });
 

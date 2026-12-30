@@ -30,6 +30,8 @@ export interface Movimento {
   semDia?: true;
   /** já passou do dia: a conta que venceu e não foi paga, ou o dinheiro que era para ter caído e ela não disse se caiu. O dia que era (em `data` vai hoje) */
   atrasada?: string;
+  /** a conta que ela vai pagar em outro mês ("só dia 10 de fevereiro"): o mês (AAAA-MM) de que ela é, e de cujo livre já saiu */
+  de?: string;
 }
 
 type DadosDaAgenda = Pick<Doc, "settings" | "incomes" | "historico"> & { fontes?: FonteRenda[] } & Partial<DadosDoDono>;
@@ -83,9 +85,9 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
       if (rv.recurring.semana != null) {
         const datas = datasNoMes(rv.recurring.semana, key, rv.recurring.inicio);
         for (const dt of datas) poe(dt < hoje ? hoje : dt, rv.recurring.conta, -(rv.valor / Math.max(1, datas.length)));
-      } else poe(rv.vence ?? em(rv.recurring.dia), rv.recurring.conta, -rv.valor, rv.vence ? undefined : venceu(rv.recurring.dia));
+      } else poe(rv.vence ?? em(rv.recurring.dia), rv.recurring.conta, -rv.valor, rv.vence ? { de: key } : venceu(rv.recurring.dia));
     }
-    for (const b of mv?.avulsas ?? []) if (!b.pago) poe(b.vence ?? em(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), b.vence ? undefined : venceu(b.dia));
+    for (const b of mv?.avulsas ?? []) if (!b.pago) poe(b.vence ?? em(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), b.vence ? { de: key } : venceu(b.dia));
   }
   return out.sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor);
 }

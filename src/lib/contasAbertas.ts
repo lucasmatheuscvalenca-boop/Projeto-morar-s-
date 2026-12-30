@@ -1,7 +1,7 @@
 // As contas ainda não pagas, com a data em que vencem. Inclui as do começo do mês que vem quando a data
 // pedida já passa da virada (o aluguel do dia 1 é avisado nos dias 29, 30 e 31, não só no dia 1).
 import { addMonths, daysInMonth, isoDate, monthKeyOf, monthName, parseISO } from "./dates";
-import { computeAll, type Computed, type Dataset, type MonthView } from "./finance";
+import { computeAll, passaAdiante, type Computed, type Dataset, type MonthView } from "./finance";
 import { aindaGuardado } from "./dinheiroComDono";
 import { money } from "./money";
 
@@ -83,8 +83,8 @@ export function contasDoProximoMes(c: Computed, ds: Dataset | null | undefined, 
   return contasAbertasDoMes(m, true).filter((a) => a.data != null && a.data <= ate);
 }
 
-/** Os meses que já acabaram, desde que ela começou no app: o que ficou sem resposta em cada um continua à vista. */
-export const mesesDeAntes = (c: Computed, hoje: string): MonthView[] => c.months.filter((m) => m.key < monthKeyOf(hoje));
+/** Os meses que já acabaram e passam adiante (finance.ts): o que ficou sem resposta em cada um continua à vista. */
+export const mesesDeAntes = (c: Computed, hoje: string): MonthView[] => c.months.filter((m) => passaAdiante(m.key, hoje));
 
 /**
  * As contas dos meses que passaram e que ela ainda não disse se pagou (a luz do dia 28 que ficou para trás): seguem na conversa, na

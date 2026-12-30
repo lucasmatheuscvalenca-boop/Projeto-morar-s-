@@ -25,6 +25,8 @@ export interface Caiu {
   valor: number | null;
   /** o dia em que caiu */
   em?: string;
+  /** ela disse que foi hoje */
+  agora?: true;
   /** a pergunta de novo, em uma ou duas frases: para quem respondeu "sim" sem dizer qual, e para quem mudou de assunto */
   curta: string;
   opcoes: Opcao[];
@@ -134,7 +136,7 @@ export function oQueCaiu(k: Caindo, valor: number, doTrabalho = false): { eh: In
   const virou = daVirada(k, valor);
   if (virou) return { eh: virou };
   // a comissão de um mês que passou, que ela ainda não disse se caiu, só entra na pergunta com o valor dela
-  const antes = addMonths(k.cur.key, -1), abertos = [...ganhosDeAntes(k.c, `${k.cur.key}-01`).filter((i) => (i.month === antes && (perto(i, k) || atrasado(i, k))) || (!fixo(i) && igual(i.falta, valor))), ...k.cur.incomes].filter((i) => !i.auto && i.falta > 0.004);
+  const antes = doMes(k, addMonths(k.cur.key, -1)).filter((i) => perto(i, k) || atrasado(i, k)), abertos = [...ganhosDeAntes(k.c, `${k.cur.key}-01`).filter((i) => !fixo(i) && igual(i.falta, valor) && !antes.some((x) => x.id === i.id)), ...antes, ...k.cur.incomes].filter((i) => !i.auto && i.falta > 0.004);
   // de duas partes do mesmo ganho, a do mês mais antigo, e nele a que mais parece: é a que o botão marca
   const umDeCada = (l: IncomeView[]) => l.filter((x, n) => l.findIndex((y) => semODia(y.descricao) === semODia(x.descricao)) === n)
     .map((x) => irmaos(x, l).filter((y) => y.month === x.month).sort(aMelhor(k, valor))[0] ?? x);
@@ -360,7 +362,7 @@ export const comODestino = (q: Caiu, xs: Intent[]): Intent[] => (q.para ? xs.map
 /** O que a resposta pede: o ganho daquela opção, no mês dele, com o valor que caiu no dia em que caiu. Null: a opção não é de um ganho. */
 export function pedidoDaResposta(q: Caiu, texto: string, hoje: string): Extract<Intent, { kind: "recebimento" }> | null {
   const doMes = q.meses?.find((x) => x.texto === texto && x.alvo), dele = (doMes ?? q.opcoes.find((x) => x.texto === texto))?.alvo;
-  return dele ? { kind: "recebimento", de: "", valor: q.valor, alvo: dele, ...(doMes ? { mesCerto: true as const } : {}), ...(q.em && q.em !== hoje ? { data: q.em } : {}) } : null;
+  return dele ? { kind: "recebimento", de: "", valor: q.valor, alvo: dele, ...(doMes ? { mesCerto: true as const } : {}), ...(q.em && q.em !== hoje ? { data: q.em } : q.agora ? { agora: true as const } : {}) } : null;
 }
 /** "é o do dia 30", "Pagamento do dia 15", "o do dia 30 de dezembro" */
 const DO_DIA = new RegExp(`^(?:(?:o|a|do|da|de|meu) )*(.*?) ?\\(?(?:(?:do|no|de) )?dia (\\d{1,2})\\)?(?: de (${MESES}))?$`);
