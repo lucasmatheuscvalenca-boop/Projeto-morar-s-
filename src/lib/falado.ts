@@ -68,7 +68,14 @@ function lerCorrida(p: string[], centavos: boolean, preco = false): Lido | null 
   return { valor: v, texto: String(v), palavras: i };
 }
 
+const FEIRA = ["", "", "segunda", "terça", "quarta", "quinta", "sexta"];
+/** "2ª feira", "ficou pra 6ª": é o dia da semana, e não R$ 2,00. "2ª parcela" e "2ª via" ficam como estão. */
+export const feiraPorExtenso = (t: string): string => t
+  .replace(/(?<![\p{L}\d.,/])([2-6])\s?[ªa][\s-]*feira(s?)(?!\p{L})/giu, (_, n: string, s: string) => `${FEIRA[Number(n)]}-feira${s}`)
+  .replace(/(?<!\p{L})((?:pra|para|na|nessa|nesta|essa|esta|at[eé]|s[oó]|toda|cada|desde|da|de|a|e|ou|pr[oó]xima)\s+)([2-6])\s?ª(?=\s*(?:$|[,.;!?)]|(?:que vem|agora|sem falta|mesmo|viu|t[aá]|de manh[aã]|[aà] tarde|de tarde|[aà] noite|de noite|(?:a|e|ou|at[eé]) [2-6]\s?ª)(?!\p{L})))/giu, (_, antes: string, n: string) => `${antes}${FEIRA[Number(n)]}`);
+
 export function numerosFalados(texto: string): string {
+  if (/ª|feira/i.test(texto ?? "")) texto = feiraPorExtenso(texto);
   const f = fold(texto ?? "");
   if (f.length !== texto.length || f.length > 1500) return texto;
   let out = "", fim = 0;

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { base, com, dir, ganho, pessoa, type Fala } from "./rev-lib";
 import { datasSemNumero } from "../src/lib/adiado";
 import { comandoValido } from "../src/lib/comandos";
+import { feiraPorExtenso } from "../src/lib/falado";
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const SAB = "2026-12-12"; // sábado
 const dia = async (f: Fala, nome: string) => { const i = (await f.ler()).incomes.find((x: any) => x.descricao === nome); return `${i.month} ${i.dia}`; };
@@ -39,4 +40,14 @@ test("nome com º: \"o 13º passa para 21 de dezembro\" acha o 13º que falta, e
     const r = await f.diz("o 13 cai dia 18 mesmo ou é 21? pera, é 21, o rh confirmou", { comando: "o 13º passa para 21 de dezembro" });
     assert.equal(await dia(f, "13º, segunda parcela"), "2026-12 21", r); assert.equal(await dia(f, "13º, primeira parcela"), "2026-12 1");
   });
+});
+
+test("\"2ª\" é segunda-feira, e não um ganho de R$ 2,00 (achado do CEO em 30/12)", async () => {
+  for (const [t, certo] of [["a comissão ficou pra 2ª", "a comissão ficou pra segunda"], ["só vem 6ª feira", "só vem sexta-feira"], ["só vem 6a-feira", "só vem sexta-feira"], ["trabalho de 2ª a 6ª", "trabalho de segunda a sexta"], ["cai na 5ª que vem", "cai na quinta que vem"],
+    ["paguei a 2ª parcela", "paguei a 2ª parcela"], ["recebi a 2ª parte de 300", "recebi a 2ª parte de 300"], ["manda a 2ª via", "manda a 2ª via"], ["gastei 2 na feira", "gastei 2 na feira"], ["paguei 12a feira 30", "paguei 12a feira 30"]]) assert.equal(feiraPorExtenso(t), certo, t);
+  for (const t of ["a comissão ficou pra 2ª", "a comissão só vem 6ª feira", "a comissão atrasou, só 3ª"]) await pessoa(SAB, base, async (f) => {
+    const antes = (await f.ler()).incomes.filter((i: any) => !i.auto).length, r = await f.diz(t);
+    assert.equal((await f.ler()).incomes.filter((i: any) => !i.auto).length, antes, `${t}: ${r}`); assert.equal((await f.ler()).bills.length, 0, `${t}: ${r}`); assert.doesNotMatch(r, /R\$ [2-6],00/, r);
+  });
+  await pessoa(SAB, base, async (f) => { const r = await f.diz("a comissão ficou pra 2ª", { comando: "a comissão passa para 14 de dezembro" }); assert.equal(await dia(f, "Comissão"), "2026-12 14", r); });
 });
