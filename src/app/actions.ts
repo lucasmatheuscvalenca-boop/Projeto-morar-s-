@@ -7,6 +7,7 @@ import { chegadaAtiva, comecoAtivo, mesesDoComeco, mesesPorExtenso, passosDaCheg
 import { confirmarVr, separarVr } from "@/lib/vr";
 import { deSempre } from "@/lib/deSempre";
 import { desfazerDoCartao, estadoDosCartoes } from "@/lib/desfazerCartao";
+import { contarDesfeito } from "@/lib/escuta";
 import { novoToken } from "@/lib/atalho";
 import { acertarCasa, anotarNaCasa, apagarDaCasa, mostrarPixNaCasa } from "@/lib/casa";
 import { lerChavePix } from "@/lib/cobrar";
@@ -392,8 +393,9 @@ export async function toggleBillAction(f: FormData) {
 export async function deleteBillAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
-  const { mudarCompra } = await import("@/lib/compraNaFatura");
+  const { mudarCompra } = await import("@/lib/compraNaFatura"), antes = await readDoc();
   await act("app", "Conta apagada", (d) => mudarCompra(d, id, null).undo);
+  await contarDesfeito(antes);
   done();
 }
 
@@ -462,7 +464,9 @@ export async function saveRecurringAction(f: FormData) {
 
 export async function deleteRecurringAction(f: FormData) {
   const id = int(f, "id");
+  const antes = await readDoc();
   if (id) await deleteRecurring(id);
+  await contarDesfeito(antes);
   done();
 }
 
@@ -600,10 +604,12 @@ export async function receiveIncomeAction(f: FormData) {
 export async function deleteIncomeAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
+  const doc = await readDoc();
   await act("app", "Ganho apagado", (d) => {
     const antes = d.incomes.find((x) => x.id === id) ?? null;
     return [...ops.deleteIncome(d, id), ...ops.fixoAdiante(d, antes, null)];
   });
+  await contarDesfeito(doc);
   done();
 }
 
@@ -1119,12 +1125,14 @@ export async function semCartaoAction() {
 
 /** Desfaz o último registro. Pelo cartão (com `acao`): só se o que ele anotou ainda for o último (senão não mexe em nada). */
 export async function desfazerConversaAction(acao?: number) {
+  const antes = await readDoc();
   const s = acao == null ? await undoLast() : typeof acao === "number" ? await mutate((d) => desfazerDoCartao(d, acao)) : null;
   if (s) {
     const agora = new Date().toISOString();
     await mutate((d) => {
       d.conversa = [...d.conversa, { de: "voce" as const, texto: "desfazer", at: agora, via: "app" as const }, { de: "banqueiro" as const, texto: `Desfeito: ${s}`, at: agora, via: "app" as const }].slice(-120);
     });
+    await contarDesfeito(antes);
   }
   done();
   return conversaAction();

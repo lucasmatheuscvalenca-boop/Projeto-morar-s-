@@ -12,7 +12,8 @@ const dia = async (f: Fala, nome: string) => { const i = (await f.ler()).incomes
 
 test("as datas ditas sem número, com o mês e o ano virando", () => {
   for (const [t, certo] of [["atrasou pra segunda", ["2026-12-14"]], ["só sexta-feira", ["2026-12-18"]], ["só sábado", ["2026-12-19"]], ["amanhã", ["2026-12-13"]], ["depois de amanhã", ["2026-12-14"]], ["daqui a três dias", ["2026-12-15"]],
-    ["daqui a 2 semanas", ["2026-12-26"]], ["no fim do mês", ["2026-12-31"]], ["segunda que vem", ["2026-12-14", "2026-12-21"]], ["quando der", []], ["segunda parcela", ["2026-12-14"]]] as [string, string[]][]) assert.deepEqual(datasSemNumero(t, SAB), certo, t);
+    ["daqui a 2 semanas", ["2026-12-26"]], ["no fim do mês", ["2026-12-31"]], ["segunda que vem", ["2026-12-14", "2026-12-21"]], ["quando der", []], ["segunda parcela", []], ["a segunda via do boleto", []],
+    ["era segunda, ficou pra sexta", ["2026-12-18"]], ["cai sexta em vez de segunda", ["2026-12-18"]], ["não é mais na quinta, é na terça", ["2026-12-15"]], ["no fim do mês que vem", ["2027-01-31"]], ["final do próximo mês", ["2027-01-31"]]] as [string, string[]][]) assert.deepEqual(datasSemNumero(t, SAB), certo, t);
   assert.deepEqual(datasSemNumero("só sexta", "2026-12-30"), ["2027-01-01"]); assert.deepEqual(datasSemNumero("daqui a dez dias", "2026-12-30"), ["2027-01-09"]);
   assert.deepEqual(datasSemNumero("no final do mês", "2027-02-10"), ["2027-02-28"]);
 });
@@ -21,7 +22,7 @@ test("o app aceita o dia que o cérebro calculou, e só ele", () => {
   const vale = (frase: string, mensagem: string) => comandoValido(frase, { mensagem, conversa: "", aberto: "", quadro: "", contextos: [], hoje: SAB });
   assert.ok(vale("a comissão passa para 14 de dezembro", "a comissão atrasou pra segunda"));
   assert.ok(vale("a comissão e a aula particular passam para 18 de dezembro", "a comissão e a aula só caem sexta"));
-  for (const [f, m] of [["a comissão passa para 15 de dezembro", "a comissão atrasou pra segunda"], ["a comissão passa para 14 de janeiro", "a comissão atrasou pra segunda"], ["a comissão passa para 14 de dezembro", "a comissão atrasou"], ["a comissão de 900 passa para 14 de dezembro", "a comissão atrasou pra segunda"]]) assert.equal(vale(f, m), null, `${f} / ${m}`);
+  for (const [f, m] of [["a comissão passa para 15 de dezembro", "a comissão atrasou pra segunda"], ["a comissão passa para 14 de janeiro", "a comissão atrasou pra segunda"], ["a comissão passa para 14 de dezembro", "a comissão atrasou"], ["a comissão passa para 14 de dezembro", "a comissão era segunda, ficou pra sexta"], ["a comissão de 900 passa para 14 de dezembro", "a comissão atrasou pra segunda"]]) assert.equal(vale(f, m), null, `${f} / ${m}`);
 });
 
 test("muda o dia de verdade, e desfazer devolve", async () => {

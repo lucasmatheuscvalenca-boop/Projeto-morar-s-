@@ -139,7 +139,7 @@ test("senha, CPF, cartão e chave Pix não chegam a quem lê, nem ficam na conve
   ]) await comPessoa(async ({ ler }) => comClaude([{ resposta: "Certo, me conta mais." }], async (ped) => {
     await real(dito); await real("e como tá minha vida financeira, hein?");
     for (const p of ped) assert.doesNotMatch(JSON.stringify(p.messages) + JSON.stringify(p.system.at(-1)), segredos, dito);
-    assert.doesNotMatch(JSON.stringify((await ler()).conversa), segredos, dito);
+    assert.doesNotMatch(JSON.stringify((await ler()).conversa.map((m: { texto: string }) => m.texto)), segredos, dito); // sem a hora: ".387Z" parecia um CPF
   }));
 });
 test("esconder segredo não mexe em dinheiro, data nem telefone de compromisso", async () => {

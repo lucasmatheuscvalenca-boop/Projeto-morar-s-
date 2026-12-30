@@ -32,6 +32,7 @@ import { disseQueApagou, disseQueCancelou, FRASE_SE_APAGA, fraseDoPedido } from 
 import { comandosEmTexto, comandoValido, semOQueFazer, type Contexto } from "./comandos";
 import { comOJeito, gastosDaFrase } from "./comoPagou";
 import { money } from "./money";
+import { ouvir } from "./escuta";
 import { jaAvisou, NAO_ANOTEI_O_QUE_RECEBEU, naoFazEmTexto, pedidoNaMensagem, recebeuNoPedido, semOAviso } from "./naoFaz";
 import { conferirResposta, conversaParaConferir, falaSegura, numerosDitos, respostaSegura, semAFraseErrada, valoresQuePode, type Fala } from "./quadro";
 import { limparSobre } from "./sobreMim";
@@ -1257,6 +1258,7 @@ export async function aiParse(
     if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
     if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
     out = res.parsed_output;
+    ouvir({ cru: res.parsed_output.resposta });
     mais = daConversa(res.parsed_output, { hoje: ctx.today, mensagem: text, quadro: ctx.quadro, conversa: ctx.conversa, esperando: ctx.esperando, contextos: ctx.contextos });
     // um número que não bate não derruba a resposta inteira: quem escreveu corrige uma vez, no mesmo prazo e no mesmo teto.
     // Só quando a resposta é tudo o que ela vai receber (com uma ação, quem responde é o app)

@@ -48,6 +48,7 @@ import { PEDE_VR_SEPARADO, separarVr } from "./vr";
 import { numerosFalados } from "./falado";
 import { contasPelaFrente } from "./agendaDoMes";
 import { jaTemEsse } from "./ganhoComDestino";
+import { comEscuta, ouvir, ouvirTeto } from "./escuta";
 import { contaNoBoleto, contasNoPedido, NAO_ANOTEI_O_QUE_RECEBEU, pedidoNaMensagem, recebeuNoPedido } from "./naoFaz";
 import { querEmprestimo } from "./outraHistoria";
 import { lerOutraHistoria, salarioDeNovo } from "./outraHistoriaConversa";
@@ -3509,11 +3510,11 @@ export function runText(text: string, opts: RunOpts = { source: "app" }): Promis
   // "meu banqueiro, padaria 14": o chamado sai antes de ler (na conversa fica como a pessoa escreveu)
   const digitada = !opts.anexo && !opts.extratoArquivo && !opts.intents && !opts.aproximacao;
   const pedido = digitada ? numerosFalados(semChamar(text)) : text;
-  return juntarLeituras(async () => {
+  return juntarLeituras(() => comEscuta(pedido, opts, async () => {
     const pergunta = digitada ? (await readDoc()).esperando : undefined;
     const r = await runTextJunto(semEnchimento(pedido), pedido === text ? opts : { ...opts, rotulo: opts.rotulo ?? text });
     return pergunta?.caiu && !pergunta.caiu.avisou ? lembrarDoQueCaiu(r, pergunta as Esperando & { caiu: Caiu }, opts) : r;
-  });
+  }));
 }
 
 /** Ela mudou de assunto com "De onde veio?" no ar: a resposta é a do assunto novo, e uma vez só diz que o dinheiro não está anotado. */
@@ -4726,6 +4727,7 @@ function nomeDoOutroGanho(incomes: MonthView["incomes"], nome: string, valor: nu
 export async function temCerebro(d: Doc, today: string): Promise<boolean> {
   const id = await usuarioAtual(), admin = id === ADMIN;
   const ai = aiState(admin ? d : await readDocDe(ADMIN), today, admin ? undefined : { id, anexo: false, chegouEm: d.settings.comecoEm });
+  ouvirTeto(ai.motivo);
   return Boolean(ai.ligado && ai.key);
 }
 
@@ -5042,7 +5044,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     await registrar(reply);
     return { reply, changed: false, headline: "", intents: [], claude: false };
   };
-  if (opts.anexo && !(ai.ligado && ai.key)) return semLeitura(ai.motivo);
+  if (opts.anexo && !(ai.ligado && ai.key)) { ouvirTeto(ai.motivo); return semLeitura(ai.motivo); }
   // a pergunta que o leitor do app não entendeu por inteiro ("quanto gastei com mercado antes do feriado?"): o Claude só
   // traduz o que somar e de quando a quando (não vê os lançamentos), e a conta é do app. Com um limite por mês
   const lancou = (xs: Intent[]) => xs.some((i) => LANCAMENTO.has(i.kind));
@@ -5208,6 +5210,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         { today, model, pessoa: quemUsa, documento: Boolean(opts.anexo), usd },
         () => aiParse(paraLer, contexto, { ...comoLer, reservado: usd, ...(opts.anexo ? {} : { diaNovo: (nome: string, dia: number, mes?: string) => (DE_TODO_MES.test(fold(text)) ? null : comDiaNovo(nome, dia, doc.incomes, today, mes ?? mesDoDia(text, dia, today))) }) }),
       );
+      if (vez || ai.leve) ouvir({ semCerebro: true });
       intents = estornoComoEntrada(r.intents, pre);
       // "1.500 em 5x de 300" lido como 5 vezes de 1.500: vale a frase dela
       if (!opts.anexo) intents = conferirParcelas(intents, numerosDaPergunta(text));
@@ -5287,6 +5290,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       break;
     }
   }
+  if (cerebros.length && !intents) ouvir({ semCerebro: true });
   // o mesmo ganho, no mesmo valor, lido como novo em janeiro: junto da frase que muda a data, ou no lugar dela, contava duas vezes
   if (viaClaude && intents && opts.veio && !opts.anexo) {
     const frase = (opts.veio.comando ?? "").split("; ").find((x) => / passam? para /.test(fold(x))), a = lerAdiamento(frase ?? text, today), q = a && quemAdia(a, doc, c0, cur0, today, frase && text);

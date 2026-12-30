@@ -38,12 +38,14 @@ function quando(t: string, hoje: string): { mes: string; dia: number | null; dit
 const SEMANA = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
 const POR_EXTENSO: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, quinze: 15, vinte: 20 };
 
+const NAO_E_O_DIA = /\b(?:(?:era|seria|ia ser|ia cair|(?:nao|nem) (?:e|eh|cai|vem|vai ser|vai cair)(?: mais)?|em vez de|inves de|(?:no|em) lugar de)(?: (?:n?a|n?o|pr[ao]|para))? (?:hoje|amanha|domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:[- ]feira)?|(?:segunda|terca|quarta|quinta|sexta) (?:parcela|via|vez|parte|metade|quinzena|prestacao|opcao|conta|cota))\b/g;
 /**
  * As datas que ela disse sem dizer o número: "atrasou pra segunda", "amanhã", "daqui a três dias", "no fim do mês". O cérebro
- * escreve o dia, e o app só aceita se for um destes. "Segunda que vem" pode ser a próxima ou a outra: valem as duas.
+ * escreve o dia, e o app só aceita se for um destes. "Segunda que vem" pode ser a próxima ou a outra: valem as duas. O dia que era
+ * ("era segunda, ficou pra sexta") e a "segunda parcela" não são data.
  */
 export function datasSemNumero(mensagem: string, hoje: string): string[] {
-  const t = fold(mensagem).replace(/\s+/g, " "), r: string[] = [], n = (v: string) => POR_EXTENSO[v] ?? Number(v);
+  const t = fold(mensagem).replace(/\s+/g, " ").replace(NAO_E_O_DIA, " "), r: string[] = [], n = (v: string) => POR_EXTENSO[v] ?? Number(v);
   if (/\bamanha\b/.test(t)) r.push(addDays(hoje, /\bdepois de amanha\b/.test(t) ? 2 : 1));
   if (/\bhoje\b/.test(t)) r.push(hoje);
   for (const m of t.matchAll(/\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)s?(?:[- ]feira)?( que vem| da (?:outra semana|semana que vem))?/g)) {
@@ -51,7 +53,8 @@ export function datasSemNumero(mensagem: string, hoje: string): string[] {
     r.push(addDays(hoje, falta), ...(m[2] ? [addDays(hoje, falta + 7)] : []));
   }
   for (const m of t.matchAll(/\b(?:daqui (?:a |ha )?|em |mais )(\d{1,2}|[a-z]+) (dias?|semanas?)\b/g)) { const q = n(m[1]); if (q > 0 && q <= 60) r.push(addDays(hoje, m[2].startsWith("s") ? q * 7 : q)); }
-  if (/\b(?:fim|final) d[oe] mes\b/.test(t)) { const { y, m } = parseISO(hoje); r.push(`${monthKeyOf(hoje)}-${daysInMonth(y, m)}`); }
+  const fim = /\b(?:fim|final) d[oe] (?:(proximo )?mes(?: (que vem|seguinte))?|(outro) mes)\b/.exec(t);
+  if (fim) { const k = addMonths(monthKeyOf(hoje), fim[1] || fim[2] || fim[3] ? 1 : 0), { y, m } = parseISO(`${k}-01`); r.push(`${k}-${daysInMonth(y, m)}`); }
   return r;
 }
 
