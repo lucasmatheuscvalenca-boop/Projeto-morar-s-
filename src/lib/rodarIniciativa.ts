@@ -7,7 +7,7 @@ import { pushAll } from "./push";
 import { datasetOf } from "./repo";
 import { comEnviado, mutate, readDoc, trimTail } from "./store";
 import { janelaDaAbertura, janelaDaHora, temVez } from "./lembretes";
-import { avisoNoZap } from "./zapAvisos";
+import { avisoNoZap, janelaAberta } from "./zapAvisos";
 
 export async function rodarIniciativa(opts: { hoje?: string; hora?: number; agora?: Date; simular?: boolean } = {}): Promise<{ texto: string; zap: boolean; aparelhos: number } | null> {
   const agora = opts.agora ?? new Date();
@@ -16,6 +16,8 @@ export async function rodarIniciativa(opts: { hoje?: string; hora?: number; agor
   const doc = await readDoc();
   // nos 4 por dia, a pergunta só sai na vez do meio-dia ou das 18h (no lugar do lembrete, nunca a mais)
   if (!temVez(doc, hoje, janelaDaHora(hora))) return null;
+  // só WhatsApp, e a janela da Meta fechada: ela não veria a pergunta, e a mensagem seguinte viraria a resposta. Espera ela escrever
+  if (!doc.push?.length && doc.whatsapp?.waId && !janelaAberta(doc, agora.getTime())) return null;
   const antes = escolherIniciativa(doc, datasetOf(doc), hoje, hora, agora);
   if (!antes) return null;
   if (opts.simular) return { texto: antes.texto, zap: false, aparelhos: 0 };

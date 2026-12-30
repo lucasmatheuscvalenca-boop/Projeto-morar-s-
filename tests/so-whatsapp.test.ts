@@ -53,11 +53,24 @@ describe("de 1 a 6 de janeiro, aviso por aviso", () => {
       assert.equal((await f.ler()).sent.filter((x) => /^iniciativa:/.test(x)).length, 3);
     });
   });
-  it("e, se ela não escreve mais, para depois de duas sem resposta, como em qualquer outro jeito de avisar", async () => {
+  it("e, se ela não escreve mais, nada sai depois que a janela da Meta fecha, e nada conta como perguntado", async () => {
+    // a última mensagem foi em 31/12, às 20h: em 1/1 a janela ainda está aberta; no dia 2, a pergunta ficaria só no app, sem ela ver
     for (const modo of ["3x", "2h"] as const) await comoE(quem(modo, false), async (l, f) => {
-      assert.deepEqual(l, [ANO, `1, ${modo === "3x" ? 12 : 10}h, WhatsApp Dezembro acabou, e ficou sem resposta`], modo); // no dia 2 a janela da Meta já fechou: fica na conversa do app
-      assert.deepEqual((await f.ler()).sent.filter((x) => /^iniciativa:/.test(x)), ["iniciativa:2027-01-01", "iniciativa:2027-01-02"], modo);
+      assert.deepEqual(l, [ANO, `1, ${modo === "3x" ? 12 : 10}h, WhatsApp Dezembro acabou, e ficou sem resposta`], modo);
+      assert.deepEqual((await f.ler()).sent.filter((x) => /^iniciativa:/.test(x)), ["iniciativa:2027-01-01"], modo);
     }, false);
+  });
+  it("com a janela fechada em 1/1, a mensagem do mês que acabou espera ela voltar a escrever, e o que ela escreve antes não é lido como resposta", async () => {
+    const { rodarIniciativa } = await import("../src/lib/rodarIniciativa"), { ADMIN, mutateDe, usuarioAtual } = await import("../src/lib/store");
+    const roda = async (f: Pessoa, dia: string, hora: number) => { await f.dia(dia, hora); meta(); saiu = []; await rodarIniciativa({ hoje: dia, hora, agora: new Date() }); return saiu.map((x) => x.split("\n")[0]); };
+    for (const modo of ["3x", "2h"] as const) await pessoa((d) => { quem(modo, false)(d); delete d.retornos; d.whatsapp.ultimaEntrada = "2026-12-30T23:00:00Z"; }, "2026-12-31", async (f) => {
+      const hora = modo === "3x" ? 12 : 10, uid = await usuarioAtual(); await mutateDe(ADMIN, (x) => { x.usuarios!.find((y) => y.id === uid)!.whatsapp = NUMERO; });
+      for (const dia of ["2027-01-01", "2027-01-02"]) assert.deepEqual(await roda(f, dia, hora), [], `${modo} ${dia}`);
+      let d = await f.ler(); assert.ok(!d.sent.some((x) => /^iniciativa:|^virada:/.test(x)), modo); assert.equal(d.esperando, undefined, modo);
+      await f.dia("2027-01-03", 9); await f.muda((x) => { x.whatsapp.ultimaEntrada = new Date().toISOString(); });
+      const r = await f.diz("já paguei", null, "whatsapp"); d = await f.ler(); assert.ok(!d.recurringPaid.some((p) => p.pago && p.month === "2026-12" && [11, 12].includes(p.recurringId)), r);
+      assert.deepEqual(await roda(f, "2027-01-03", hora), ["WhatsApp Dezembro acabou, e ficou sem resposta:"], modo);
+    });
   });
   it("só WhatsApp, de 2 em 2 horas: igual ao que era", async () => {
     await comoE(quem("2h", false), (l) => assert.deepEqual(l, [ANO, "1, 10h, WhatsApp Dezembro acabou, e ficou sem resposta", "2, 10h, WhatsApp Conseguiu negociar o cartão", "4, 13h, WhatsApp Freela costuma cair hoje"]));

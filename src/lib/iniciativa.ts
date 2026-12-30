@@ -601,6 +601,8 @@ function respostaDoDia(texto: string, e: Esperando, d: Partial<Doc>, hoje: strin
   if ((r.parte || (r.metade && !total) || (e.parte && r.valor == null && !r.metade && !r.tudo)) && r.valor == null) return { reply: `Quanto ${cabem[0].entrada ? "já caiu" : "você já pagou"}? Pode mandar só o valor.`, espera: espera(cabem, true) };
   const valor = r.metade ? Math.round(total! * 50) / 100 : r.valor;
   if (valor != null && !(valor > 0)) return null;
+  // "recebi 3000", sem o nome, e o que falta são 800: é outro dinheiro (o salário)
+  if (e.comoFicou && cabem[0].entrada && !r.nomes.length && valor != null && total != null && valor > total * 1.2) return null;
   // só o número: é a resposta quando é parecido com o que falta. "25" depois de "Já pagou o aluguel?" não paga nada sozinho
   if (valor != null && !r.metade && !e.parte && !(r.sim || r.caiu || r.paguei || r.so || r.nomes.length) && !(total && valor >= total * 0.7 && valor <= total * 1.2)) return null;
   const parte = valor != null && !cabem[0].entrada && total != null && valor < total - 0.005 && (r.metade || r.so || e.parte || valor < total * 0.7);

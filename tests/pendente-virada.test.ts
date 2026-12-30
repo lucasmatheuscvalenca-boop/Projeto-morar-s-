@@ -3,7 +3,7 @@
 // caiu não conta como dinheiro que já existe. Os totais dos meses não mudam com a passagem. Contas feitas à mão em cada caso.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { base, conta, ganho, gasto, limpo, pessoa, toque, trecho, type Pessoa } from "./pendente-base";
+import { base, conta, ganho, gasto, limpo, pessoa, toque, trecho, type Doc, type Pessoa } from "./pendente-base";
 
 const DIAS = ["2026-12-28", "2026-12-31", "2027-01-01", "2027-01-08", "2027-01-31", "2027-02-01", "2027-03-01"] as const;
 /** Anda até o dia, com janeiro e fevereiro vividos: em 8/1 só o salário caiu; em 31/1 e depois, o mês está pago. */
@@ -214,3 +214,18 @@ it("o que sobrou de dezembro, no fechamento: sem a conta que ainda vai sair e se
   });
 });
 void conta;
+
+describe("dinheiro bem maior do que o que faltava, sem dizer o nome, não é a resposta da mensagem do mês que acabou", () => {
+  it("\"recebi 3000\" é o salário, e não a comissão de 800 (o revisor, 30/12)", async () => {
+    const { rodarIniciativa } = await import("../src/lib/rodarIniciativa");
+    const caso = async (fala: string, fn: (d: Doc, r: string) => void, claude: unknown = null) => pessoa(base({ nunca: true }), "2026-12-28", async (f) => {
+      await f.dia("2027-01-01", 13); assert.match((await rodarIniciativa({ hoje: "2027-01-01", hora: 13, agora: new Date() }))?.texto ?? "", /A receber: \*comissão\*/); await f.dia("2027-01-01", 15);
+      const r = await f.diz(fala, claude as null, "whatsapp"); fn(await f.ler(), r);
+    });
+    // a que cai muda para o mês em que caiu
+    const com = (d: Doc) => d.incomes.filter((i) => i.descricao === "Comissão").sort((a, b) => a.id - b.id)[0];
+    for (const claude of [null, { resposta: "Combinado." }]) for (const fala of ["recebi 3000", "caiu 3000"]) await caso(fala, (d, r) => { assert.equal(com(d).status, "Pendente", `${fala}: ${r}`); assert.equal(com(d).ganhoManual, 800, `${fala}: ${r}`); }, claude);
+    // o parecido, e o que ela diz pelo nome, seguem valendo
+    for (const fala of ["recebi 800", "recebi 900", "recebi 3000 da comissão"]) await caso(fala, (d, r) => assert.equal(com(d).status, "Recebido", `${fala}: ${r}`));
+  });
+});
