@@ -44,6 +44,14 @@ Atualizado em: 31/12/2026
 
 ## Com o Claude
 
+- [ ] **Depois da lista de contas (31/12)**, tudo já era assim antes:
+  - "diarista 150 dia 8 e dia 22": a resposta diz as duas, e fica só a do dia 22;
+  - "aluguel 900 dia 5 pago" na 1ª linha dá a lista toda como paga; "900 aluguel dia 5" e "aluguel 900 05/01" entram como pagos ou repetidos;
+  - "recebo 1500 dia 20 e pago aluguel 950 dia 5" ainda ouve "já aconteceram?"; "emprestei 200 pro Rui dia 28" vira "Rui dia 28"; "total 1090" no fim da lista entra como gasto;
+  - sem quem leia (o Claude fora do ar): "contas de janeiro: aluguel 900, fatura 260", sem os dias, vira fatura de 900; "esse mês aluguel 950" muda todos os meses; "errei a padaria, era 41" vira outro gasto;
+  - "só esse mês: aluguel 990 dia 5", sozinha, ainda ouve "já aconteceu em 5/12?"; mensagem gigante só de números demora (na lista de contas, isso já foi consertado);
+  - "Já paguei todas", no dia 5, não fala do aluguel de janeiro; "Sobrou em dezembro: -R$ 1.500,00" devia ser "Faltou";
+  - a parcela perde 1 centavo em algumas divisões (a última compensa); gasto com data anterior ao cadastro do cartão diz "entra na fatura" e não entra.
 - [x] 30/12: **o app diz quando não tira do saldo.** Quem marca como paga uma conta do mês passado, depois de mandar um saldo em que o dinheiro já tinha saído, lê "Não tirei o aluguel de dezembro do saldo…" e pode mandar "tira do saldo". "Tira o aluguel", logo depois desse aviso, pergunta se é do saldo ou das contas de todo mês (antes encerrava a conta). Depois do modo teste, "já paguei" não marca conta de verdade.
 - [ ] **Prova de entendimento** (30/12): 120 pedidos escritos pelo Juiz sem ver o código, em `scripts/teste-conversa/prova/` (outros 80 ficam guardados fora do repositório, e são eles que decidem). Na amostra de 40, com o cérebro simulado: 25 certos, 6 pela metade, 7 sem fazer, 2 erros graves. Sem o cérebro: 8 certos em 120.
   - [x] data dita sem número ("atrasou pra segunda", "daqui a três dias", "no fim do mês") e nome com º ("o 13º"): o app barrava o que o cérebro tinha entendido;
@@ -59,6 +67,8 @@ Atualizado em: 31/12/2026
   - **conta prevista paga no crédito** ("paguei o oculista no crédito em 3x"): vai para a fatura certa, inteira ou parcelada, e não sai do saldo do banco.
   - **"não foi no cartão, foi no débito" e depois "desfazer":** a compra volta como estava. Antes, sumia dos dois lados.
   - ficou para depois (igual ao que já estava no ar): com "já pagou?" de outra conta aberto, "paguei a faxina" ainda fecha o mês; com 360 previstos, "paguei 100 do oculista", sem "só", fecha a conta em 100; com dois cartões, "inter" sozinho, sem o cérebro, não é entendido.
+- [x] 31/12: **lista de contas do dia 1º.** "Aluguel 900 dia 5" e "escola 700 dia 7", em linhas ou numa linha só, entravam como pagas em dezembro, ou ouviam "já aconteceu ou ainda vai acontecer?". Agora mudam a conta que já existe, ou o app pergunta "são contas de todo mês, ou só desta vez?" antes de gravar. Quando quem lê já entendeu, vale o que ele leu. "E o aluguel é 900 dia 5" também vira conta; "só esse mês" muda só aquele mês; "já tá tudo pago" não vira conta em aberto. 193 testes; revisor, Juiz e uma prova com 55 listas lidas por quem nunca as viu.
+- [x] 31/12: **do dia 1º ao dia 5.** Quem respondeu "vou pagar tudo dia 5" e manda "paguei aluguel" no dia marca o de dezembro, e não o de janeiro; os avisos dizem o mês na frase que ensinam. 124 testes; revisor, CEO e Juiz. Bateria inteira: 4.186 testes.
 - [x] 31/12: **mudar, dividir e apagar contas conversando, só no modo teste.** "A luz agora é 220 todo mês", "a internet passou pro dia 20", "divide o aluguel com a minha irmã", "tira a academia" e "deixa a luz como tava". O app mostra como era e como ficou, e tudo volta com "desfazer". Fora do modo teste nada muda. 3.869 testes; revisor, CEO e Juiz.
 - [x] 31/12: **resposta do dia 1º: o que ela ainda vai pagar não sai mais como pago.** "Gás hoje, consórcio já paguei" marca só o consórcio; "não paguei nada ainda, vou pagar tudo dia 5" passa todas para o dia 5; "já paguei uma faxina de dezembro" e "paguei a faxina, a segunda do mês" são uma semana, e não o mês; "sim?" ou "deu 55?" na pergunta da fatura não troca o total; "a faxina agora é 120" continua de toda semana. 3.764 testes; revisor, CEO e Juiz.
   - o CEO segurou a primeira versão por três erros novos, já corrigidos e com teste: "a faxina agora é 480 mensais" virava R$ 480 por semana; "já paguei o plano do celular", com o plano de saúde em aberto, não anotava janeiro; "não vou pagar tudo dia 5" passava todas para o dia 5.

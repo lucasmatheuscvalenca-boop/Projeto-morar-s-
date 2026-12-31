@@ -139,11 +139,11 @@ export type Intent =
   | { kind: "contaStatus"; conta: string; tipo: "pergunta" | "naoPaguei" | "parte" }
   | { kind: "contaStatus"; conta: string; tipo: "adiar"; /** o dia em que ela vai pagar; sem o dia ("mês que vem"), o de sempre */ para: DiaNovo }
   /** "a luz veio 210": o valor da conta neste mês (ainda a pagar); sem conta com esse nome, é um gasto */
-  | { kind: "valorDaConta"; conta: string; valor: number; data: string; /** "a luz vai dar 200 sexta": ainda vem, e nunca é um gasto de hoje. O dia, o mês (AAAA-MM) ou "" */ vem?: string }
+  | { kind: "valorDaConta"; conta: string; valor: number; data: string; /** "a luz vai dar 200 sexta": ainda vem, e nunca é um gasto de hoje. O dia, o mês (AAAA-MM) ou "" */ vem?: string; /** "a luz é 180 dia 12": o dia que ela disse, para avisar se o da conta é outro */ dia?: number }
   /** Como a pessoa recebe ("comissão dia 20, varia de 800 a 1.500") e o que ela contou da vida dela */
   | { kind: "fontes"; fontes: import("./fontes").FonteDita[]; sobre?: string[]; /** o pedaço que o próprio app não entendeu */ faltou?: string; /** o que ela só acha que vem: guarda sem contar no livre (previsto.ts) */ previsto?: import("./previsto").Previsto; /** "a comissão não vem mais": o que sai, ou a pergunta (naoVem.ts) */ tirar?: import("./naoVem").Tirar }
   /** Conversa: a resposta já vem pronta (não anota nada) */
-  | { kind: "conversa"; texto: string }
+  | { kind: "conversa"; texto: string; /** a pergunta é destas contas: "são de todo mês, ou só desta vez?" (conferir.ts) */ contas?: import("./conferir").ContaPerguntada[] }
   /** "sexta eu te pergunto como foi": a pergunta que o app faz depois, por conta própria */
   | { kind: "retorno"; data: string; pergunta: string; /** veio com um pedido de mudança: na conta de teste, onde o app não chama, diz o que faria (mudancas.ts) */ noTeste?: true }
   | { kind: "obrigado" }
@@ -1920,6 +1920,7 @@ function lerContaStatus(f: string, raw: string): Intent | null {
   if (!pergunta) return null;
   m =
     t.match(new RegExp(`^(?:sera que )?(?:eu )?(?:ja )?paguei ${ART}(.{2,40}?)${FIM}$`)) ??
+    t.match(new RegExp(`^(?!(?:quais|qual|quem|quant|quando|onde|como|o que|que|tudo|tod[ao]s|contas)\\b)${ART}([a-z].{1,40}?),? (?:sera que )?(?:eu )?(?:ja (?:eu )?)?paguei${FIM}$`)) ??
     t.match(new RegExp(`^(?:ja )?(?:esta|ta|foi) pag[ao]s? ${ART}(.{2,40}?)${FIM}$`)) ??
     t.match(new RegExp(`^${ART}(.{2,40}?) (?:ja )?(?:esta|ta|foi)(?: ja)? pag[ao]s?${FIM}$`));
   return m ? lido(m[1], "pergunta") : null;
@@ -2632,7 +2633,8 @@ function lerMensagem(text: string, today: string, semDestino = false): Intent[] 
   const ajuste = lerAjustesConversa(f, raw);
   if (ajuste) return [ajuste];
   // "fatura de janeiro 1800", "a fatura do mês que vem vai ser 1.800": o valor da fatura daquele mês (não é gasto de hoje)
-  if (hasAmount) {
+  // (no meio de uma lista de contas não: o valor da primeira, "aluguel 900", virava o da fatura, e as outras contas sumiam)
+  if (hasAmount && !(raw.split(/\n|[;:]|,(?!\d)|\se\s/).filter((x) => /\d/.test(x) && !/\b(?:fatura|cartao)\b/.test(fold(x))).some((x) => /^(?:[oa] |minha |meu )?(?:aluguel|luz|energia|agua|gas|internet|condominio|escola|creche|faculdade|academia|telefone|celular|plano de saude|prestacao|financiamento)\b.*\d.*\bdia \d/.test(fold(x).replace(/^[-–•*\s]*(?:\d{1,2}[.)]\s+)?/, ""))))) {
     const fm = lerFaturaDoMes(f, today);
     if (fm) return [fm];
   }

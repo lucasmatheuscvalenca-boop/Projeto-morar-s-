@@ -15,7 +15,7 @@ import { perguntaDaCompra } from "./iniciativa";
 import { registrarErro } from "./erros";
 import { usaWhatsapp } from "./usuarios";
 import { abertos, emAberto } from "./emprestimos";
-import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar } from "./contasAbertas";
+import { comMesSeRepete, contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar } from "./contasAbertas";
 import { avisosDoAno } from "./contasFixas";
 import { ehAssinatura } from "./assinaturas";
 import { BOTOES_DA_CONTA, chaveDaVencida, contasDaManha, escolherRecados, numaFrase, quatroPorDia, recado, type Recado } from "./quatroAvisos";
@@ -70,7 +70,7 @@ export async function buildDailyAlerts(today: string): Promise<Pending[]> {
   // Contas com dia de vencimento (cada uma sabe qual conta os botões "Paguei" e "Amanhã" mexem)
   // as deste mês e, no fim do mês, as do começo do mês que vem (aluguel do dia 1 avisado no dia 29), e as dos
   // meses que passaram e ficaram sem pagar (a do dia 31 só vira vencida no dia 1)
-  const abertas = [...vencidasParaAvisar(c, today), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))];
+  const abertas = comMesSeRepete([...vencidasParaAvisar(c, today), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, today, addDays(today, 3))]);
   const doc = await readDoc();
   const adiada = (ref: string) => doc.sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) > today);
   const lembrarDeNovo = abertas.filter((a) => doc.sent.includes(`adiado:${a.ref}:${today}`));

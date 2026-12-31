@@ -91,6 +91,10 @@ export function jeitoDeEscrever(t: string): string {
   return t
     // "sim, uber 20": o "sim" é da conversa, e não do nome
     .replace(/^\s*(?:sim|aham|uhum|ok)[\s,.!]+(?!card\b)(?=\p{L}[^\n]*\d)/iu, "")
+    // "e o aluguel é 900 dia 5", "ah, uber 25": o começo da fala virava parte do nome ("Ah e uber"). Pergunta continua inteira
+    .replace(/^[^\S\n]*(?:(?:e|a[ií]|da[ií]|ah|ent[aã]o|tamb[eé]m)(?:[^\S\n]|[,.!]){1,5}){1,4}(?=\p{L}[^\n]*\d)(?![^\n]*\?)/gimu, "")
+    // "tem o aluguel, 900 dia 5": é quanto ele é
+    .replace(/^tem\s+([oa]\s+\p{L}[\p{L} ]{1,38}?),?\s+(?=(?:r\$ ?)?\d[\d.,]*(?: reais)?,? dia \d{1,2}[.! ]*$)/iu, "$1 é ")
     .replace(/(^|[^\p{L}\p{N}])(?:qnt|qnto|qto|qts|qnts)(?![\p{L}\p{N}])/giu, "$1quanto")
     .replace(/(^|[^\p{L}\p{N}])hj(?![\p{L}\p{N}])/giu, "$1hoje")
     .replace(/(^|[^\p{L}\p{N}])(?:amnh|amn)(?![\p{L}\p{N}])/giu, "$1amanhã")

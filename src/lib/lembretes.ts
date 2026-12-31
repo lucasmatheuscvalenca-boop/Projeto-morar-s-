@@ -10,7 +10,7 @@ import { addDays, addMonths, daysInMonth, hourIn, parseISO, TIMEZONE, todayISO }
 /** Os minutos da hora agora, no fuso do app. */
 const minutoIn = (agora: Date = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, minute: "2-digit" }).format(agora));
 import { semGuardar, type Computed, type Dataset, type MonthView } from "./finance";
-import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar } from "./contasAbertas";
+import { comMesSeRepete, contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar } from "./contasAbertas";
 import { fraseCurtaDasAntigas, fraseDoQueNaoCaiu } from "./coordenador";
 import { focoEmFrase } from "./focoNumeros";
 import { money, r2 } from "./money";
@@ -156,7 +156,7 @@ export function escolherLembrete(c: Computed, doc: Pick<Doc, "atividade" | "sent
   // as contas com dia deste mês, as dos meses que passaram e ficaram em aberto e, no fim do mês, as do começo do mês que
   // vem que vencem até amanhã
   const abertas = m
-    ? [...vencidasParaAvisar(c, hoje), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, opcoes.ds, hoje, addDays(hoje, 1))].filter((a): a is typeof a & { data: string } => a.data != null)
+    ? comMesSeRepete([...vencidasParaAvisar(c, hoje), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, opcoes.ds, hoje, addDays(hoje, 1))]).filter((a): a is typeof a & { data: string } => a.data != null)
     : [];
   const listaContas = (l: { nome: string; valor: number; data?: string }[]) =>
     l.slice(0, 2).map((a) => `${a.nome}${a.data && l.filter((x) => x.nome === a.nome).length > 1 ? ` de ${a.data.slice(8, 10)}/${a.data.slice(5, 7)}` : ""} (${money(a.valor)})`).join(", ") + (l.length > 2 ? ` e mais ${l.length - 2}` : "");

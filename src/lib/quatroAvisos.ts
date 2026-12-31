@@ -1,6 +1,6 @@
 // Quem está nos 4 avisos por dia (8h, 12h, 18h e 22h) recebe 4, e não 4 mais um por conta: as contas entram no resumo da
 // manhã, e o que mais o app tem a dizer entra no texto de um dos quatro ou espera o dia seguinte. Função pura.
-import { contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar, type ContaAberta } from "./contasAbertas";
+import { comMesSeRepete, contasAbertasDoMes, contasDoProximoMes, foraDaFatura, vencidasParaAvisar, type ContaAberta } from "./contasAbertas";
 import { addDays, monthKeyOf } from "./dates";
 import type { Computed, Dataset, MonthView } from "./finance";
 import { money } from "./money";
@@ -45,7 +45,7 @@ function lista(l: ContaAberta[], detalhe: (a: ContaAberta) => string = () => "",
  */
 export function contasDaManha(c: Computed, m: MonthView, ds: Dataset | null | undefined, sent: string[], hoje: string, soNovas = false): ContasDaManha {
   const adiada = (ref: string) => sent.some((k) => k.startsWith(`adiado:${ref}:`) && k.slice(-10) >= hoje);
-  const abertas = [...vencidasParaAvisar(c, hoje), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, hoje, addDays(hoje, 3))].filter((a) => a.data != null && !adiada(a.ref));
+  const abertas = comMesSeRepete([...vencidasParaAvisar(c, hoje), ...contasAbertasDoMes(m), ...contasDoProximoMes(c, ds, hoje, addDays(hoje, 3))]).filter((a) => a.data != null && !adiada(a.ref));
   const deHoje = abertas.filter((a) => a.data === hoje);
   const amanha = abertas.filter((a) => a.data === addDays(hoje, 1));
   const em3 = abertas.filter((a) => a.data === addDays(hoje, 3));

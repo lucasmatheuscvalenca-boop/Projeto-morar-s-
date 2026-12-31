@@ -1,6 +1,6 @@
 // As contas ainda não pagas, com a data em que vencem. Inclui as do começo do mês que vem quando a data
 // pedida já passa da virada (o aluguel do dia 1 é avisado nos dias 29, 30 e 31, não só no dia 1).
-import { addMonths, daysInMonth, isoDate, monthKeyOf, monthName, parseISO } from "./dates";
+import { addDays, addMonths, daysBetween, daysInMonth, isoDate, monthKeyOf, monthName, parseISO } from "./dates";
 import { computeAll, passaAdiante, type Computed, type Dataset, type MonthView } from "./finance";
 import { aindaGuardado } from "./dinheiroComDono";
 import { money } from "./money";
@@ -123,10 +123,29 @@ export function vencidasParaAvisar(c: Computed, hoje: string): ContaAberta[] {
 /** "Paguei a luz", em aberto em mais de um mês que passou: a mais antiga. Só dos meses destas: quem não marca nada pagou a de agora, e não a de três meses atrás. */
 export const mesesQueContam = (c: Computed, hoje: string): Set<string> => new Set(vencidasParaAvisar(c, hoje).map((a) => a.mes));
 
+/**
+ * "Vou pagar tudo dia 5", dito em 1/1: até 20 dias depois do dia que ela combinou (`vence`), "paguei aluguel" é o do mês que passou, e não o deste.
+ * Vale o dia mais perto: em 20/1, com a internet de janeiro vencendo hoje (`desta`), "paguei internet" é a de janeiro, como o aviso pede.
+ */
+export const aindaCombinada = (vence: string | undefined, dia: string, desta?: string | null): boolean =>
+  Boolean(vence && dia <= addDays(vence, 20) && !(desta && Math.abs(daysBetween(desta, dia)) < Math.abs(daysBetween(vence, dia))));
+/** O dia em que a conta do mês vence (AAAA-MM-DD): o que ela combinou, ou o de sempre. */
+export const venceEm = (mes: string, dia: number | null | undefined, vence?: string): string | null => {
+  if (vence || dia == null) return vence ?? null;
+  const { y, m } = parseISO(`${mes}-01`); return isoDate(y, m, Math.min(Math.max(1, dia), daysInMonth(y, m)));
+};
+
 /** As contas em aberto dos meses que passaram que entraram numa conta de agora, e o mês delas (AAAA-MM). De meses diferentes, `mes` vai vazio e cada nome diz o seu ("Internet de novembro"). */
 export interface ContasAntigas { mes: string; contas: { nome: string; valor: number }[] }
 /** "Internet de dezembro": a de um mês que passou vai sempre com o mês escrito. */
 export const nomeComMes = (a: { nome: string; mes: string }): string => `${a.nome} de ${monthName(a.mes).toLowerCase()}`;
+/** Ela combinou outro dia para esta ("vou pagar tudo dia 5"): a data não é a de sempre. */
+const mudouDeDia = (a: ContaAberta): boolean => a.data != null && a.data !== venceEm(a.mes, a.dia);
+/**
+ * A de dezembro, combinada para o dia 5, e a de janeiro, as duas em aberto: cada uma diz o mês dela, para a frase que o aviso pede ("mande *paguei escola de
+ * janeiro*") marcar a que ele mostrou. Em 6/1, "Escola vence amanhã… mande *paguei escola*" marcava a de dezembro. Sem nada combinado, só no mesmo dia.
+ */
+export const comMesSeRepete = <T extends ContaAberta>(l: T[]): T[] => l.map((a) => (!a.previsto && l.some((x) => !x.previsto && x.mes !== a.mes && x.nome === a.nome && (x.data === a.data || mudouDeDia(x) || mudouDeDia(a))) ? { ...a, nome: nomeComMes(a) } : a));
 /** Para a frase: o mês uma vez só, se são todas do mesmo. */
 export function juntasPorMes(contas: ContaAberta[]): ContasAntigas {
   const um = contas.every((a) => a.mes === contas[0].mes);

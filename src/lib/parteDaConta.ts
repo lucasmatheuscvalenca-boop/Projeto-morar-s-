@@ -375,6 +375,10 @@ const QUE = "o que|oq|de que|que|qual|quais|quantos?|quantas?|quando|onde|aonde|
 const COMECA = new RegExp(`^(?:${QUE}|(?:as )?contas)\\b`), DEPOIS_COMECA = /^(?:o que|oq|qual|quais|quantos?|quantas?|por que|que (?:dia|horas|mes))\b/, TERMINA = new RegExp(`\\b(?:${QUE})$`);
 /** "O que falta eu pago dia 20" conta, e não pergunta */
 const O_QUE_FALTA = /\b(?:o )?que (?:ainda )?(?:falt|rest)\w*/, CONTA_DO_QUE_FALTA = new RegExp(`^${O_QUE_FALTA.source}\\b.*\\b(?:pago|paguei|pagarei|vou pagar|quito|quitei|fica)\\b`);
+/** "Academia cancelei", "a faxina tô devendo uma": o nome da conta e um verbo que não é de pagar. ("Paguei a escola que tava devendo" pagou.) */
+export const NAO_FOI_PAGA = /(?<!\bque (?:eu )?)(?:\bcancel(?:ei|amos|ad[oa])\b|\b(?:to|tou|estou|fiquei|ainda) devendo\b|\b(?:ainda|so) devo\b)/;
+/** "O aluguel já paguei?" pergunta, e não é resposta nem pagamento. "Já paguei, tá?" conta. */
+export const terminaPerguntando = (texto: string): boolean => { const t = texto.replace(/\s+/g, " ").trim(); return t.endsWith("?") && t.replace(TA_BOM, "").trim().endsWith("?"); };
 export function perguntou(texto: string): boolean {
   const f = fold(texto.replace(TA_BOM, "")).replace(/\s+/g, " ").replace(/[\s.!]+$/, "").trim();
   return NA_DUVIDA.test(f) || TERMINA.test(f) || f.split(LIGA).filter((_, k) => k % 2 === 0).some((x, k) => { const y = x.trim().replace(ANTES_DO_QUE, ""); return (k ? DEPOIS_COMECA : COMECA).test(y) && !CONTA_DO_QUE_FALTA.test(y); });

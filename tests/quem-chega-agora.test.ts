@@ -122,7 +122,8 @@ describe("quem está no começo ouve o mesmo que quem já usa", () => {
   it("\"luz 190 dia 20\" no começo é a conta que ela está contando, e não uma dúvida de mês", async () => {
     const [cheia] = await conversa(["luz 190 dia 20"], { comeco: true, vazia: false }), [vazia] = await conversa(["luz 190 dia 20"], { comeco: true, vazia: true });
     for (const r of [cheia, vazia]) assert.doesNotMatch(r.reply, /já aconteceu/);
-    assert.deepEqual(cheia.doc.bills.map((b) => [b.month, b.dia, b.valor]), [[MES, 20, 190]], cheia.reply);
+    // é quanto a Luz dela é neste mês: um lançamento a mais deixava as duas em aberto, a de 180 e a de 190
+    assert.deepEqual([cheia.doc.bills.length, cheia.doc.recurring.find((r) => r.conta === "Luz")?.valoresMes?.[MES]], [0, 190], cheia.reply);
     assert.match(vazia.reply, /é uma conta de todo mês, ou só desta vez\?/);
   });
   it("nenhuma resposta às perguntas do começo é lida como pedido, nem como boleto dela", async () => {
