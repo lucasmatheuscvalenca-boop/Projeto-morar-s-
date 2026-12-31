@@ -566,6 +566,17 @@ test("a mesma pergunta, e ela pergunta de volta ou desabafa: a fatura fica como 
     const antes = await foto(quem), r = await manda(frase, cerebro ? [] : null, quem); assert.equal(await foto(quem), antes, `${onde}: ${frase} → ${r.texto}`);
   });
 });
+// "sim?" e "deu 55?" trocavam a fatura de R$ 873,40 por R$ 55,00: pergunta não grava. Com "tá?" ou "ok?" no fim, a resposta é ela
+test("a mesma pergunta, respondida com outra pergunta: a fatura não muda, e o sim de depois ainda vale", async () => {
+  const PERGUNTAS = ["sim?", "deu 55?", "55?", "foi?", "isso?", "isso mesmo?", "foi 55 mesmo?", "deu 55 reais?", "certo?", "pode?", "ok?", "deu?", "é 55?"], VALEM = ["sim, tá?", "sim, ok?", "deu 55"];
+  for (const cerebro of [false, true]) for (const frase of [...PERGUNTAS, ...VALEM]) await todos(cerebro ? "com o cérebro" : "sem o cérebro", (d) => informada(d, 873.4), async (quem, onde) => {
+    await manda("tira o netflix da fatura", [cartao({ valor: 55 })], quem); await manda("55", cerebro ? [] : null, quem);
+    const antes = await foto(quem), r = await manda(frase, cerebro ? [] : null, quem), em = `${onde}: ${frase} → ${r.texto}`;
+    if (VALEM.includes(frase)) return assert.equal(await fatura(quem), 55, em);
+    assert.equal(await foto(quem), antes, em); assert.doesNotMatch(r.texto, /^(?:Anotad|Atualiz|Pronto)/, em);
+    { await manda("sim", cerebro ? [] : null, quem); assert.equal(await fatura(quem), 55, `${em}, e depois sim`); }
+  });
+});
 test("mensagem gigante: o fim do botão \"(+410)\" não relê o texto a cada espaço", async () => {
   const { SOMA_DO_BOTAO } = await import("../src/lib/parser");
   assert.deepEqual("fatura de janeiro 1.130 (+410)".match(SOMA_DO_BOTAO)?.slice(1), ["+", "410"]);

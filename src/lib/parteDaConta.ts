@@ -72,26 +72,60 @@ export function motivoCurto(texto: string): string {
     .replace(new RegExp(`[\\s,]+(?:${este},?\\s+)?veio\\s+(?=(?:s[oó]\\s+)?${valor})`, "i"), ", ficou ");
 }
 
-/** O "já pagou?" do app (o do dia 1º) ainda está no ar: a resposta é da conta do mês, e não de uma semana. */
-export const respondeAoJaPagou = (d: Pick<Doc, "esperando">, agora = new Date()): boolean => Boolean(d.esperando?.um && agora.getTime() - Date.parse(d.esperando.em) < 20 * 3600_000);
-const QUANTAS: Record<string, number> = { uma: 1, um: 1, duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5 };
+/** As contas do "já pagou?" do app (o do dia 1º) que ainda está no ar: a resposta é da conta do mês, e não de uma semana. A de outra conta, não. */
+const contasDoJaPagou = (d: Pick<Doc, "esperando">, agora: Date): string[] => (d.esperando?.um && agora.getTime() - Date.parse(d.esperando.em) < 20 * 3600_000 ? d.esperando.um.filter((x) => x.startsWith("paguei ")).map((x) => x.slice(7)) : []);
+const NOME_DO_MES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro", MES_DITO = new RegExp(`\\b(?:mes|meses|${NOME_DO_MES})\\b`), DO_MES_DITO = new RegExp(`\\b(?:d[eo]|em|no) (?:mes passado|${NOME_DO_MES})\\b`);
+/** "faxina" e "Faxina de dezembro" são a mesma; "faxina da casa" e "faxina da loja", não. */
+const mesmaConta = (a: string, b: string): boolean => {
+  const [x, y] = [a, b].map((n) => tokens(n).filter((t) => !MES_DITO.test(t))), cabe = (p: string[], q: string[]) => p.length > 0 && p.every((t) => q.some((u) => t === u || `${t}s` === u || t === `${u}s`));
+  return cabe(x, y) || cabe(y, x);
+};
+const QUANTAS: Record<string, number> = { uma: 1, um: 1, primeira: 1, segunda: 1, terceira: 1, quarta: 1, quinta: 1, ultima: 1, duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5 };
+/** "paguei a faxina, a segunda do mês", "foi a última de dezembro": uma semana. ("a segunda e a terceira do mês" são duas: fica como estava) */
+const UMA_DO_MES = new RegExp(`(?<!\\be )\\b(?:uma|a (?:primeira|segunda|terceira|quarta|quinta|ultima|[1-5] ?[ªa])) d[eo] (?:mes|${NOME_DO_MES})\\b`);
 /**
- * "Paguei a faxina", sem o valor: na conta de toda semana, é uma semana, como "paguei a faxina 100". "Duas semanas da faxina" são duas. Com o mês
- * ("a faxina do mês", "de dezembro"), "todas as faxinas" ou "quitei a faxina", é o mês. Quem sabe se a conta é de toda semana é o commands.ts.
+ * "Paguei a faxina", sem o valor: na conta de toda semana, é uma semana, como "paguei a faxina 100". "Duas semanas da faxina" são duas, e "uma
+ * faxina de dezembro", uma. Com o mês e sem dizer quantas ("a faxina do mês", "de dezembro"), "todas as faxinas", "quitei a faxina" ou na resposta
+ * ao "já pagou?" dela, é o mês. Quem sabe se a conta é de toda semana é o commands.ts.
  */
-export function quantasSemanas(intents: Intent[], texto: string): Intent[] {
+export function quantasSemanas(intents: Intent[], texto: string, d: Pick<Doc, "esperando" | "recurring">, agora = new Date()): Intent[] {
   const pagam = intents.filter((i): i is Pagar => i.kind === "pagar"), f = fold(texto).replace(/\s+/g, " ");
-  if (!pagam.length || texto.length > RESPOSTA_ATE || /\b(?:mes|meses|tudo|tod[ao]s?|inteir[ao]s?|complet[ao]s?|resto|restante|outras|demais|quitei|quitada|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(f)) return intents;
-  const m = pagam.length === 1 ? f.match(/\b(\d|uma?|duas|dois|tres|quatro|cinco) ((?:semana|diaria)s?|vezes|[a-z]{3,}s)\b/) : null, n = m && (/^(?:semana|diaria|vezes)/.test(m[2]) || tokens(pagam[0].descricao).some((x) => x === m[2] || `${x}s` === m[2])) ? QUANTAS[m[1]] ?? Number(m[1]) : 0;
+  if (!pagam.length || texto.length > RESPOSTA_ATE || /\b(?:tudo|tod[ao]s?|inteir[ao]s?|complet[ao]s?|resto|restante|outras|demais)\b/.test(f)) return intents;
+  // ("de uma vez" é tudo junto, e não uma semana)
+  const ditas = [...f.matchAll(new RegExp(`\\b(\\d|${Object.keys(QUANTAS).join("|")}) (?:d[ao]s )?([a-z]{3,})\\b`, "g"))], ehDela = (x: RegExpMatchArray) => tokens(pagam[0].descricao).some((t) => t === x[2] || `${t}s` === x[2]);
+  const m = pagam.length > 1 ? undefined : ditas.find((x) => (x[2] === "vez" ? !f.slice(0, x.index).endsWith("de ") : /^(?:(?:semana|diaria)s?|vezes)$/.test(x[2]) || ehDela(x))), n = m ? QUANTAS[m[1]] ?? Number(m[1]) : pagam.length === 1 && UMA_DO_MES.test(f) ? 1 : 0;
+  const comMes = MES_DITO.test(f), perguntadas = contasDoJaPagou(d, agora);
   return intents.map((i) => {
-    if (i.kind !== "pagar" || i.certa || i.resto || i.toda || i.mesCerto || i.mesDito || i.daCompra != null) return i;
+    if (i.kind !== "pagar" || i.certa || i.resto || i.daCompra != null) return i;
+    const dela = perguntadas.find((x) => mesmaConta(x, i.descricao)), quantas = n > 0 && d.recurring.some((r) => r.semana != null && mesmaConta(r.conta, i.descricao));
+    if ((comMes || dela || i.toda || i.mesCerto || i.mesDito || /\bquit(?:ei|ada)\b/.test(f)) && !quantas) return i;
     // "paguei 2 faxinas": o 2 é quantas, e não R$ 2,00
-    if (n && (i.valor == null || (i.valor === n && (f.match(/\d+/g) ?? []).length <= 1))) return { ...i, valor: null, semanas: n, descricao: i.descricao.replace(/\s+(?:\d+|uma|duas|tr[eê]s|quatro|cinco)\s+(?:semanas?|vezes|di[aá]rias?)$/i, "") };
+    if (n && (i.valor == null || (i.valor === n && (f.match(/\d+/g) ?? []).length <= 1))) {
+      // o mês é o que ela disse, em qualquer lugar da frase, ou o da pergunta: "já paguei uma faxina", com a de dezembro no ar
+      const onde = !quantas || i.mesCerto || i.mesDito || MES_DITO.test(fold(i.descricao)) || /\b(?:com|salario|comissao)\b/.test(f) ? "" : comMes ? f : /\b(?:hoje|hj|agora)\b/.test(f) ? "" : fold(dela ?? ""), mes = onde.match(DO_MES_DITO)?.[0], mesDito = i.mesDito ?? (mes ? mesMaisProximo(mes, i.data) : null);
+      return { ...i, valor: null, semanas: n, toda: undefined, ...(mesDito ? { mesDito } : {}), descricao: i.descricao.replace(/\s+(?:\d+|uma|duas|tr[eê]s|quatro|cinco)\s+(?:semanas?|vezes|di[aá]rias?)$/i, "") };
+    }
     // "paguei as faxinas" são todas
     return i.valor == null && !new RegExp(`\\bas (?:\\w+ )?(?:${tokens(i.descricao).join("|") || "-"})s?\\b`).test(f) ? { ...i, semanas: 1 } : i;
   });
 }
 
+/**
+ * "A faxina agora é 120", e quem leu devolveu uma conta fixa sem o dia da semana: ela virava R$ 120,00 por mês. A que já é de toda semana continua
+ * sendo, com o preço novo, como o app lê sozinho. Com "por mês", o dia do mês ou as parcelas, é ela que mudou de jeito.
+ */
+export function continuaDeTodaSemana(intents: Intent[], texto: string, contas: Recurring[], hoje: string): Intent[] {
+  // ("a partir do mês que vem" é quando o preço muda, e não de quanto em quanto tempo)
+  const f = fold(texto).replace(/\s+/g, " ").replace(/\b(?:a partir )?(?:d[eo]|n[eo]|em) (?:proximo mes|mes que vem|outro mes)\b/g, "");
+  if (/\b(?:mes|meses|mensa(?:l|is)\w*|quinzen\w*|dias|todo dia|parcel\w*|vezes|no total|ao todo|de (?:15|quinze) em (?:15|quinze)|(?:2|3|duas|tres) semanas|semana sim)\b/.test(f)) return intents;
+  return intents.map((i) => {
+    if (i.kind !== "contaFixa" || i.semana != null || i.dia != null || i.anual || i.parcelas) return i;
+    const r = contas.find((x) => x.semana != null && fold(x.conta).trim() === fold(i.conta).trim() && !(x.fim && x.fim < monthKeyOf(hoje)));
+    // (mais que o dobro é o preço do mês: "cadastra a faxina 480", com a de R$ 100,00 por semana)
+    if (!r || i.valor > 2 * valorNoMes(r, monthKeyOf(hoje))) return i;
+    return Math.abs(valorNoMes(r, monthKeyOf(hoje)) - i.valor) < 0.005 ? { ...i, semana: r.semana! } : { kind: "corrigir", alvo: "conta_fixa", descricao: r.conta, valor: null, mes: null, dia: null, valorNovo: i.valor, descricaoNova: null, ...(i.aPartirDe && i.aPartirDe > monthKeyOf(hoje) ? { desde: i.aPartirDe.slice(0, 7) } : {}) };
+  });
+}
 /** "paguei o resto do aluguel", "quitei o que faltava do aluguel", "terminei de pagar o aluguel" ("acabei de pagar o aluguel" é só "paguei agora") */
 const oResto = (c: { de: string; nome: string }) => `\\b(?:paguei|pagamos|quitei|(?:terminei|acabei|terminamos|acabamos) de (?:pagar|quitar)) (?:[oa] )?(?:${RESTO}|que (?:faltava|falta|faltou|restava)|resto)(?: (?:pagar|ainda))? ${c.de}|\\b(?:terminei|terminamos) de (?:pagar|quitar) (?:(?:[oa]s?|d[aeo]s?|meu|minha|conta|parcela) )*${c.nome}`;
 /** "paguei 190 no mercado" diz onde gastou, e "tenho que pagar 360 do oculista" é uma conta: as duas coisas mudam o que fecha o previsto. */
@@ -341,7 +375,7 @@ const QUE = "o que|oq|de que|que|qual|quais|quantos?|quantas?|quando|onde|aonde|
 const COMECA = new RegExp(`^(?:${QUE}|(?:as )?contas)\\b`), DEPOIS_COMECA = /^(?:o que|oq|qual|quais|quantos?|quantas?|por que|que (?:dia|horas|mes))\b/, TERMINA = new RegExp(`\\b(?:${QUE})$`);
 /** "O que falta eu pago dia 20" conta, e não pergunta */
 const O_QUE_FALTA = /\b(?:o )?que (?:ainda )?(?:falt|rest)\w*/, CONTA_DO_QUE_FALTA = new RegExp(`^${O_QUE_FALTA.source}\\b.*\\b(?:pago|paguei|pagarei|vou pagar|quito|quitei|fica)\\b`);
-function perguntou(texto: string): boolean {
+export function perguntou(texto: string): boolean {
   const f = fold(texto.replace(TA_BOM, "")).replace(/\s+/g, " ").replace(/[\s.!]+$/, "").trim();
   return NA_DUVIDA.test(f) || TERMINA.test(f) || f.split(LIGA).filter((_, k) => k % 2 === 0).some((x, k) => { const y = x.trim().replace(ANTES_DO_QUE, ""); return (k ? DEPOIS_COMECA : COMECA).test(y) && !CONTA_DO_QUE_FALTA.test(y); });
 }
