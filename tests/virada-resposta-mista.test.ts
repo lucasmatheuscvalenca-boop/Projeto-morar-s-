@@ -400,7 +400,8 @@ describe("\"a creche pago dia 20\" (e não \"paga\") é o que ela ainda vai paga
   fica("mes", ["falta o condomínio, as outras pagas dia 20", "falta o condomínio, as outras paguei dia 20"], { pagas: ["Creche 12", "Dentista 12", "Farmácia 12", "Internet 12", "Luz 12"] }, [/Condomínio de dezembro segue em aberto/]);
   // "a creche pago dia 30" diz que o "pago" é o que vem: a farmácia do dia 10 também, e o app dava baixa nela. E "pago a creche dia 10", com uma que falta, também vem
   fica("comumMes", ["a creche pago dia 30, a farmácia pago dia 10", "o condomínio pago dia 30, o dentista pago dia 10"], {}, [/^Qual: /], SEM);
-  fica("comumMes", ["a creche pago dia 30, a farmácia pago dia 10", "o condomínio pago dia 30, o dentista pago dia 10", "falta a creche, pago a farmácia dia 10"], {}, [], { leitores: [COM] });
+  fica("comumMes", ["a creche pago dia 30, a farmácia pago dia 10", "o condomínio pago dia 30, o dentista pago dia 10"], {}, [], { leitores: [COM] });
+  fica("comumMes", ["falta a creche, pago a farmácia dia 10"], { dias: { "Farmácia": DEZ } }, [/Creche de dezembro segue em aberto/]);
   // sem a pergunta no ar, dava baixa no condomínio
   fica("janeiro", ["falta o condomínio, o resto pago dia 5", "falta o condomínio, as outras pago dia 5"], {}, [/^(?!Paga)/]);
 });
@@ -439,4 +440,39 @@ describe("\"a creche paga dia 28, o condomínio pago dia 10\", em 1/1: os dois j
   fica("mes", ["a creche paga dia 28, o condomínio pago dia 10"], {}, [], { leitores: [COM] });
   // com a palavra que diz que já foi, é baixa
   fica("mes", ["a creche foi paga dia 28, o condomínio foi pago dia 10"], { pagas: ["Condomínio 12", "Creche 12"] });
+});
+
+describe("\"dentista dia 10, creche dia 12, condomínio já paguei\": o que tem só o dia ainda vem", () => {
+  const DOZE = "2027-01-12", TRES = { pagas: ["Condomínio 12"], dias: { Dentista: DEZ, Creche: DOZE } }, DUAS = { pagas: ["Luz 12"], dias: { Dentista: DEZ } };
+  const TODAS_AS_TRES = [
+    "dentista dia 10, creche dia 12, condomínio já paguei", "o dentista dia 10, a creche dia 12, o condomínio já paguei", "dentista dia 10, creche dia 12 e condomínio já paguei", "o condomínio já paguei, dentista dia 10, creche dia 12",
+    "condomínio pago, dentista dia 10, creche dia 12", "paguei o condomínio, dentista dia 10, creche dia 12", "dentista dia 10, creche dia 12, paguei o condomínio", "dentista dia 10\ncreche dia 12\ncondomínio já paguei", "dentista dia 10 creche dia 12 condomínio já paguei",
+  ];
+  const AS_DUAS = ["a luz já paguei, o dentista dia 10", "dentista dia 10, luz já foi", "luz foi, dentista dia 10", "luz já paguei ontem, dentista dia 10"], COM_OK = ["luz ok, dentista dia 10", "dentista dia 10, luz ok"];
+  // com a pergunta no ar, e em 28/12, sem ela. O Claude no ar, só dizendo "Combinado.", e fora: o app dava baixa nas três
+  for (const fala of TODAS_AS_TRES) for (const tipo of ["mes", "comumMes"] as const) fica(tipo, [fala], TRES, [/^Paga: Condomínio/, /Dentista de dezembro fica para 10\/01/, /Creche de dezembro fica para 12\/01/]);
+  for (const fala of AS_DUAS) for (const tipo of ["mes", "comumMes"] as const) fica(tipo, [fala], { ...DUAS }, [/^Paga: Luz/, /Dentista de dezembro fica para 10\/01/]);
+  // "ok" é a resposta da pergunta. Sem ela, pode ser o cadastro que ela confere ("aluguel 1200 todo dia 15, escola 700 todo dia 20", "aluguel ok, escola dia 25")
+  fica("mes", COM_OK, { ...DUAS }, [/^Paga: Luz/, /Dentista de dezembro fica para 10\/01/]);
+  fica("comumMes", COM_OK, {});
+  // em 28/12, sem a pergunta, com o dia em que ela venceu (o dentista no dia 9, a creche no dia 7): pagou no dia dele, ou só em janeiro? Não adivinha
+  fica("comumMes", ["paguei o condomínio, dentista dia 9, creche dia 7", "dentista dia 9, condomínio já paguei"], {}, [/^Qual: /], SEM);
+  fica("mes", ["paguei o condomínio, dentista dia 9, creche dia 7"], { pagas: ["Condomínio 12"], dias: { Dentista: "2027-01-09", Creche: "2027-01-07" } });
+  for (const tipo of ["mes", "comumMes"] as const) fica(tipo, ["dentista e creche dia 10, condomínio já paguei"], { pagas: ["Condomínio 12"], dias: { Dentista: DEZ, Creche: DEZ } }, [/^Paga: Condomínio/]);
+  fica("mes", ["dentista dia 10, creche dia 12, o resto já paguei", "o resto já paguei, dentista dia 10 e creche dia 12"], { pagas: ["Condomínio 12", "Farmácia 12", "Internet 12", "Luz 12"], dias: { Dentista: DEZ, Creche: DOZE } });
+  fica("comumMes", ["dentista dia 10, creche dia 12, o resto já paguei"], {}, [/^Qual: /], SEM);
+  // cada uma no dia dela (a creche ia para o dia 10)
+  fica("mes", ["dentista dia 10 e creche dia 12"], { dias: { Dentista: DEZ, Creche: DOZE } });
+  fica("mes", ["falta a luz, pago o dentista dia 10"], { dias: { Dentista: DEZ } }, [/Luz de dezembro segue em aberto/]);
+  fica("comumMes", ["falta a luz, pago o dentista dia 10"], { dias: { Dentista: DEZ } }, [/Luz de dezembro segue em aberto/]);
+  fica("mes", ["a pensão dia 10, a luz já paguei"], { pagas: ["Luz 12"], falta: ["Faxina 2026-12-21", "Pensão 2027-01-10"] });
+  // o dia que passou por perto continua sendo baixa; longe dos dois lados, pergunta
+  fica("mes", ["dentista dia 28, luz já foi"], { pagas: ["Dentista 12", "Luz 12"] });
+  fica("mes", ["dentista dia 28, creche dia 12, luz já paguei"], { pagas: ["Dentista 12", "Luz 12"], dias: { Creche: DOZE } });
+  fica("mes", ["dentista dia 20, luz já foi", "dentista dia 10 e creche dia 28", "dentista dia 10, creche dia 20, luz já paguei"], {}, [/^Qual: /], SEM);
+  fica("comumMes", ["dentista dia 20, luz já paguei", "dentista dia 10, creche dia 28, luz já paguei"], {}, [/^Qual: /], SEM);
+  // uma conta que o app não conhece: não dá baixa nas que têm só o dia
+  for (const tipo of ["mes", "comumMes"] as const) fica(tipo, ["dentista dia 10, creche dia 12, consórcio já paguei"], {}, [/^Qual: /], SEM);
+  // a lista do que ela já pagou, com o dia de cada uma, não vira o que vem
+  for (const fala of ["paguei a luz dia 5, dentista dia 10, creche dia 12", "luz dia 5, dentista dia 10, já paguei", "paguei a luz e o dentista dia 10"]) fica("mes", [fala], {}, [/^Qual: /], SEM);
 });
