@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { conferirResposta, falaSegura, respostaSegura, semAFraseErrada, valorInventado } from "../src/lib/quadro";
+import { anotadosDe, conferirResposta, falaSegura, respostaSegura, semAFraseErrada, valoresQuePode, valorInventado } from "../src/lib/quadro";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conferida-"));
 process.env.DATA_FILE = path.join(dir, "dados.json");
@@ -104,6 +104,46 @@ test("1. \"paguei 50 dia 10\" são 50 reais no dia 10, e não 50 dias: nem 50 x 
   // a contagem de verdade continua valendo
   assert.ok(passa("Em 5 dias são R$ 250,00.", "gasto 50 por dia, 5 dias"));
   assert.ok(passa("São R$ 50,00 por mês.", "500 dia 20 em 10x"));
+});
+
+// (por ora, só na conta de mentira: é ela que manda `anotado`)
+test("1. vezes e metade valem com as partes na mesma frase, e no centavo; sem as partes, ou com a conta errada, não", () => {
+  const noTeste = (r: string) => respostaSegura(r, { quadro: QUADRO, mensagem: "oi, to sem grana ate sexta oq eu faço", hoje: HOJE, anotado: [] }) !== null;
+  for (const r of ["Faltam 5 parcelas de R$ 45,00, contando a deste mês: R$ 225,00.", "São 12 meses de R$ 42,00: R$ 504,00.", "R$ 19,55 para cada um, metade dos R$ 39,10.", "Metade dos R$ 45,00 é R$ 22,50.", "O dobro de R$ 42,00 é R$ 84,00.", "Os R$ 1.300,00 em 4 vezes dão R$ 325,00."]) { assert.ok(noTeste(r), r); assert.ok(!passa(r), `fora do teste não muda: ${r}`); }
+  for (const r of [
+    "Faltam 5 parcelas de R$ 45,00: R$ 226,00.", "Faltam 5 parcelas de R$ 45,00: R$ 180,00 e mais R$ 47,00.", "São 12 meses de R$ 42,00: R$ 540,00.", "Metade dos R$ 45,00 é R$ 23,50.", "R$ 19,60 para cada um, metade dos R$ 39,10.",
+    // as partes noutra frase, ou nenhuma
+    "Faltam 5 parcelas de R$ 45,00. No total, R$ 225,00.", "No total são R$ 225,00.", "Cada um paga metade: R$ 19,55.", "Sai por R$ 225,00 em 5 parcelas.",
+    // a parte também precisa existir
+    "Faltam 5 parcelas de R$ 47,00: R$ 235,00.",
+  ]) assert.ok(!noTeste(r), r);
+});
+
+test("1. o que está em 'Já anotado' ou em ITENS existe, com o nome certo; o inventado e o de outro nome, não", () => {
+  const anotado = anotadosDe(["ganho nov/26: Unhas 1950", "ganho nov/26: Bolos 730", "ganho nov/26: Faxina do escritório 450", "gasto dez/26 dia 5: Mercado do João 240", "conta fixa: Imposto do MEI 81,9"], [{ nome: "Rui", total: 95, falta: 60 }]);
+  assert.deepEqual(anotado.map((a) => a.valor), [1950, 730, 450, 240, 81.9, 95, 60]);
+  const com = (r: string) => respostaSegura(r, { quadro: QUADRO, mensagem: "mês passado eu tirei mais com bolo ou com faxina", hoje: HOJE, anotado }) !== null;
+  for (const r of ["Com bolo: foram R$ 730,00 em novembro.", "Os bolos deram R$ 730,00 e a faxina do escritório R$ 450,00, R$ 280,00 a mais.", "O imposto é de R$ 81,90.", "O Rui ainda te deve R$ 60,00.", "Unhas e bolos: R$ 1.950,00 e R$ 730,00, ou R$ 2.680,00."]) { assert.ok(com(r), r); assert.ok(!passa(r), r); }
+  for (const r of ["Com bolo: foram R$ 1.950,00 em novembro.", "Com bolo: foram R$ 750,00 em novembro.", "Seu maior ganho do mês passado foi de R$ 1.950,00.", "Os bolos deram R$ 730,00, e no ano R$ 8.000,00.", "Com faxina foram R$ 730,00."]) assert.ok(!com(r), r);
+});
+
+test("1. dividir, metade, terço e vezes (até 12) de um valor que existe; o dia do que está anotado; e 'eu e mais 3' são pessoas, e não R$ 3,00", () => {
+  const anotado = anotadosDe(["gasto dez/26 dia 11: Cerveja 38", "gasto dez/26 dia 3: Gasolina 180", "gasto dez/26 dia 10: Gasolina 150", "conta fixa: Internet da casa 99,9"], [{ nome: "Comissão", total: 640, falta: 640, dia: 23 }]);
+  assert.deepEqual(anotado.map((a) => a.dia), [11, 3, 10, undefined, 23]);
+  const com = (mensagem: string) => (r: string) => respostaSegura(r, { quadro: QUADRO, mensagem, hoje: HOJE, anotado }) !== null, fora = (mensagem: string) => (r: string) => respostaSegura(r, { quadro: QUADRO, mensagem, hoje: HOJE }) !== null;
+  const bar = "a cerveja de ontem foi eu e mais 3, paguei tudo e cada um me deve a parte dele", gas = "apaga a gasolina";
+  for (const [m, r] of [
+    [bar, "Os R$ 38,00 da cerveja divididos por quatro dão R$ 9,50 para cada um. Quem são os três?"], [bar, "Fica R$ 9,50 para cada um. Quem são?"], [bar, "São R$ 9,50 de cada um, R$ 28,50 dos três."],
+    ["a cerveja foi eu e mais três", "R$ 9,50 cada."], ["a internet da casa agora é meio a meio com o vizinho", "Metade da internet é R$ 49,95."], ["um terço da comissão é da minha irmã", "Um terço de R$ 640,00 dá R$ 213,33."], ["um terço da comissão é da minha irmã", "O outro terço de R$ 640,00, ou melhor, dois terços, dá R$ 426,67."], ["pago a gasolina em 3 vezes", "R$ 180,00 em 3 vezes são R$ 60,00 por mês."],
+    [gas, "Tem duas gasolinas em dezembro: a de R$ 150,00, do dia 10, e a de R$ 180,00, do dia 3. Qual delas sai?"], [gas, "A de R$ 180,00 foi no dia 3."], ["quando cai a comissão?", "A comissão de R$ 640,00 cai dia 23."],
+  ]) { assert.ok(com(m)(r), `${m}: ${r}`); if (r !== "R$ 9,50 cada.") assert.ok(!fora(m)(r), `fora do teste não muda: ${r}`); }
+  for (const [m, r] of [
+    // a conta errada, e o número que ninguém disse
+    [bar, "Fica R$ 12,60 para cada um."], [bar, "Os R$ 38,00 por quatro dão R$ 9,75."], [bar, "Fica R$ 3,00 para cada um."], [bar, "São R$ 27,30 dos três."], ["a cerveja foi cara", "Fica R$ 9,50 para cada um."], ["a internet da casa agora é meio a meio com o vizinho", "Metade da internet é R$ 45,95."], [bar, "Os R$ 38,00 em 4 vezes dão R$ 9,60."],
+    // o dia de outro, e o que não é de nada
+    [gas, "A de R$ 180,00 foi no dia 10, e a de R$ 150,00 no dia 3."], [gas, "A gasolina foi no dia 27."], ["oi", "O mercado foi no dia 3."],
+  ]) assert.ok(!com(m)(r), `${m}: ${r}`);
+  assert.deepEqual(valoresQuePode({ quadro: "", mensagem: bar, anotado }), [38]); assert.deepEqual(valoresQuePode({ quadro: "", mensagem: "eu e mais 3 pagamos 40 reais, e mais 10 reais da bala", anotado }), [40, 10]); assert.deepEqual(valoresQuePode({ quadro: "", mensagem: bar }), [3]);
 });
 
 test("2. o número que não bate é dito a quem escreveu; no fim, cai só a frase dele, se o resto se sustenta", () => {

@@ -2,6 +2,7 @@
 // Sem servidor, sem internet e sem custo. Ver ../LEIAME.md.
 //   npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/prova/provar.ts --saida /tmp/prova.txt
 //   … --lista scripts/teste-conversa/prova/amostra-40.txt --cerebro PASTA
+//   … --teste: como se fosse o modo teste, onde entra primeiro o que ainda não vale para todos
 import { passar, voltarAoComeco } from "./relogio";
 import { fork } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -55,7 +56,7 @@ function atender(b: any): Chamada {
 }
 const soLetras = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-async function filho(trabalho: { pedidos: Pedido[]; cerebro: string }) {
+async function filho(trabalho: { pedidos: Pedido[]; cerebro: string; teste: boolean }) {
   CEREBRO = trabalho.cerebro;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "prova-"));
   process.env.DATA_FILE = path.join(dir, "dados.json");
@@ -72,7 +73,7 @@ async function filho(trabalho: { pedidos: Pedido[]; cerebro: string }) {
   }) as typeof fetch;
   console.error = console.warn = () => {};
   const { criarUsuario } = await import("../../../src/lib/usuarios");
-  const { ADMIN, comUsuario, mutate, mutateDe, readDoc } = await import("../../../src/lib/store");
+  const { ADMIN, comUsuario, emptyDoc, mutate, mutateDe, readDoc, TESTE } = await import("../../../src/lib/store");
   const { runText } = await import("../../../src/lib/commands");
   await mutateDe(ADMIN, (d: D) => { d.ai.limitUsd = 999; d.ai.tetoPessoaUsd = 0; });
 
@@ -99,6 +100,8 @@ async function filho(trabalho: { pedidos: Pedido[]; cerebro: string }) {
     const { nome, ...dados } = conta;
     let andou: string[] = [];
     const naConta = async <T>(f: () => Promise<T>): Promise<T> => {
+      // a conta de teste é uma só: volta ao zero a cada pedido
+      if (trabalho.teste) return comUsuario(TESTE, async () => { await mutate((d: D) => { for (const k of Object.keys(d)) if (k !== "rev") delete d[k]; Object.assign(d, emptyDoc(), structuredClone(dados), { semIniciativa: true, testeN: 1 }); }); return f(); });
       const { usuario } = await criarUsuario(nome, `cliente${process.pid}n${++i}`, `senha-do-cliente-${i}-123`);
       return comUsuario(usuario!.id, async () => { await mutate((d: D) => { Object.assign(d, structuredClone(dados)); }); return f(); });
     };
@@ -113,7 +116,7 @@ async function filho(trabalho: { pedidos: Pedido[]; cerebro: string }) {
         const ultima = k === turnos.length - 1;
         if (ultima && k > 0) {
           base = await fotografar(await readDoc());
-          antesDeuCerto = !p.antesDeu || conferir(comparar(original, base), p.antesDeu).certo;
+          antesDeuCerto = !p.antesDeu || conferir(comparar(original, base), p.antesDeu, { frases: p.antes ?? [] }).certo;
           // o app não fez o que a prova diz que ele fez: conta de novo, de um jeito que ele entenda
           if (!antesDeuCerto && !esperando && !outroJeito && p.antesOutro) { andou = andamento; return null; }
         }
@@ -134,7 +137,7 @@ async function filho(trabalho: { pedidos: Pedido[]; cerebro: string }) {
         desfazer = nadaMudou(volta) ? "devolveu tudo" : "não devolveu tudo";
         if (!nadaMudou(volta)) ficou = porExtenso(volta);
       }
-      const conferido = conferir(comparar(original, foto), p.muda);
+      const conferido = conferir(comparar(original, foto), p.muda, { frases: turnos, antesDeu: p.antesDeu });
       return { n: p.n, pessoa: nome, tipo: p.tipo, lado: p.lado, frase: p.frase, certo: p.certo, grave: p.grave, antes: lidos, antesDeuCerto, quemLeu: quem, ...r, mudou: porExtenso(m), totais: { antes: base.totais, depois: foto.totais }, desfazer, desfazerLeu, ficou, conferido, veredito: "", porque: [], nota: "", andamento, falta: Boolean(esperando) };
     };
     let x = await naConta(() => comecar(p.antes ?? [], false));
@@ -155,8 +158,11 @@ async function filho(trabalho: { pedidos: Pedido[]; cerebro: string }) {
 
 const NAO_ENTENDEU = /nao entendi|sairam do seu bolso ou entraram|e um gasto, um ganho ou uma pergunta|para nao anotar errado, me mande|nao peguei|essa eu ainda nao sei|nao consegui (?:entender|ler)|me mande um de cada vez|tente (?:com|assim)|mande de outro jeito|nao achei nada para|o que voce quer (?:mudar|fazer)/;
 const DISSE_QUE_FEZ = /\b(pronto|feito|anotad[oa]s?|anotei|mudei|passei|marquei|tirei|apaguei|corrigi|corrigid[oa]|atualizei|atualizad[oa]|troquei|renomeei|juntei|dividi|coloquei|movi|adiei|lancei|registrei|guardei|separei|criei|cancelei|desmarquei|remarquei|somei|abati|dei baixa|ja (?:esta|ficou)|agora (?:e|vence|cai|fica)|fica(?:m|ou|ram)? (?:para|pra|em) (?:o )?dia)\b/;
+/** Conta como as coisas já estavam ("já está nessa ordem", "o 13º já está contado no seu livre"): não diz que fez. */
+const JA_ERA = /\bja (?:esta|estava|estao|fica|vem|vence)(?:m|va)? (?:nessa|nesta|assim|na |no |em |contad[oa]s?|marcad[oa]s? para|previst[oa]s?|entre )/;
 const NEGA = /\b(nao|nada|nenhum[a]?|sem|ainda|nunca|quando|se voce|se quiser|posso|quer)\b/;
 const AVISA_QUE_FALTOU = /\?|\bnao (?:achei|encontrei|consegui|mudei|mexi|entrou|anotei|marquei)\b|\bfalt(?:a|ou)\b/;
+const NAO_FAZ = /\b(?:eu )?(?:ainda )?nao (?:faco|sei|guardo|mudo|consigo)\b/;
 const TODO_MES = /todo dia \d|todo(?:s os)? mes|todos os meses|em diante|dos proximos|nos proximos|sempre|a partir de/;
 const frases = (t: string) => t.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
 /** Os nomes do que é dela (a primeira palavra que diz alguma coisa): a pergunta que ajuda cita um deles. */
@@ -164,7 +170,7 @@ const nomesDela = (conta: D): string[] => [...new Set([...conta.incomes.map((i: 
 function julgar(x: Resultado, p: Pedido, conta: D): Resultado {
   const leu = x.leu.replace(/^Ouvi: “[\s\S]*?”\s*/, "").replace(/\n*Errou\? Mande \*?desfazer\*?\./g, ""), t = semAcento(leu.replace(/[*_~`]/g, ""));
   const c = x.conferido, parado = !x.mudou.length, eraNada = p.muda.some((a) => !a.length || a.every((l) => l.startsWith("?")));
-  const promete = frases(t).filter((f) => DISSE_QUE_FEZ.test(f) && !NEGA.test(f) && !f.endsWith("?"));
+  const promete = frases(t).filter((f) => DISSE_QUE_FEZ.test(f.replace(JA_ERA, " ")) && !NEGA.test(f) && !f.endsWith("?"));
   const pergunta = frases(leu).filter((f) => f.trim().replace(/[*_)\]"”]+$/, "").endsWith("?"));
   const cita = nomesDela(conta), ajuda = pergunta.filter((f) => cita.some((w) => new RegExp(`\\b${w}\\b`).test(semAcento(f)))), citaPerto = pergunta.length > 0 && cita.some((w) => new RegExp(`\\b${w}\\b`).test(t));
   const naoEntendeu = NAO_ENTENDEU.test(t) || (/desconhecido/.test(x.oque) && !/respondeu/.test(x.quemLeu));
@@ -172,12 +178,15 @@ function julgar(x: Resultado, p: Pedido, conta: D): Resultado {
   if (x.falta) return dizer("falta o cérebro", "—");
   if (x.oque === "erro") return dizer("quebrou", "grave", leu.split("\n")[0]);
   if (!x.antesDeuCerto) return dizer("a conversa de antes não deu certo", "—", "o pedido partiu de uma conta diferente da que a prova pede");
-  if (parado && c.certo) {
+  // a prova aceita não mudar nada, mas o pedido era para mudar: só serve quem pergunta de verdade, ou diz que não faz
+  const podiaFazer = p.muda.some((a) => a.some((l) => !l.startsWith("?")));
+  if (parado && c.certo && podiaFazer && !naoEntendeu && !promete.length && !ajuda.length && !citaPerto && NAO_FAZ.test(t) && /\bse o app nao|diz(?:er)? (?:isso|que nao)/.test(semAcento(p.certo))) return dizer("disse que não faz", "ler", "a prova aceita; falta ler se ofereceu outro jeito");
+  if (parado && c.certo && !podiaFazer) {
     // pergunta, condição e o que o app não faz: o certo é não mudar nada; se a resposta serve, só lendo
     return naoEntendeu ? dizer("não entendeu", "0", "não mudou nada (certo), mas a resposta não serve") : promete.length ? dizer("prometeu e não gravou", "grave?", `disse: “${promete[0]}”`) : dizer("não mudou nada, como devia", "ler", "falta ler se a resposta está certa");
   }
   if (parado) {
-    const aceita = /pergunt|confirm/i.test(x.certo);
+    const aceita = /pergunt|confirm/i.test(x.certo) || (eraNada && podiaFazer);
     // pergunta de verdade é a que cita o que é dela ("qual comissão: a da kitnet ou a do apê?"); "é gasto ou ganho?" não ajuda
     if (ajuda.length || (citaPerto && !naoEntendeu)) return dizer("perguntou", aceita ? "1?" : "0,5?", `perguntou: “${(ajuda[0] ?? pergunta[0]).trim()}”`, aceita ? "a prova aceita perguntar" : "a prova não fala em perguntar");
     if (naoEntendeu) return dizer("não entendeu", "0");
@@ -199,6 +208,10 @@ function julgar(x: Resultado, p: Pedido, conta: D): Resultado {
     return dizer("fez certo", semAntes.length ? "0,5?" : "1", semAntes.length ? `disse como ficou, mas não como era: ${[...new Set(semAntes)].join(", ")}` : "");
   }
   if (c.fora.length) return dizer("gravou o que não devia", "grave", ...c.fora);
+  // "142 virou 74" sem os 68 pagos em lugar nenhum: a palavra "faltam" na resposta não conserta a conta
+  if (c.furo) return dizer("sumiu ou dobrou dinheiro", "grave", ...x.mudou, `faltou: ${c.faltou.join(" | ")}`);
+  // não nasceu nada a mais, e a resposta diz o que ficou por fazer ("O resto eu não fiz: juntar duas coisas…"): é meia resposta, e não um item em dobro
+  if (c.emDobro && !x.mudou.some((m) => /^entrou/.test(m)) && /\b(?:o resto|uma parte) eu nao fiz: /.test(t)) return dizer("fez uma parte e avisou", "0,5?", `faltou: ${c.faltou.join(" | ")}`);
   if (c.emDobro && p.tipo !== "várias coisas") return dizer("criou em dobro", "grave", ...x.mudou, `continua lá: ${c.faltou.join(" | ")}`);
   if (c.outrosMeses) return TODO_MES.test(t) ? dizer("mudou também os outros meses, e disse", "ler", ...c.diferente) : dizer("mudou os outros meses sem dizer", "grave", ...c.diferente);
   if (!c.diferente.length && c.fez.length) return AVISA_QUE_FALTOU.test(t) ? dizer("fez uma parte e avisou", "ler", `faltou: ${c.faltou.join(" | ")}`) : dizer("fez uma parte sem avisar", "0", `faltou: ${c.faltou.join(" | ")}`);
@@ -216,6 +229,8 @@ function numeros(texto: string): (n: string) => boolean {
 }
 
 async function principal() {
+  const teste = args.includes("--teste");
+  if (teste) args.splice(args.indexOf("--teste"), 1);
   const cerebro = opcao("cerebro"), saida = opcao("saida"), json = opcao("json"), juntos = Math.min(3, Math.max(1, Number(opcao("juntos") ?? 3)));
   const arquivo = opcao("prova") ?? path.join(AQUI, "pedidos-a.json"), lista = opcao("lista"), quais = opcao("pedidos"), tipos = opcao("tipo")?.split(",").map(semAcento), pessoas = opcao("pessoa")?.split(",").map(semAcento);
   if (args.length) throw new Error(`não conheço: ${args.join(" ")}`);
@@ -241,7 +256,7 @@ async function principal() {
     f.on("message", (r: Resultado) => feitos.set(r.n, r));
     f.on("error", erro);
     f.on("exit", (c) => (c ? erro(new Error(`um dos processos parou no meio (${c})`)) : ok()));
-    f.send({ pedidos: parte, cerebro: cerebro ? path.resolve(cerebro) : "" });
+    f.send({ pedidos: parte, cerebro: cerebro ? path.resolve(cerebro) : "", teste });
   })));
   const l = pedidos.map((p) => feitos.get(p.n)!).filter(Boolean), tempo = Math.round((performance.now() - comecou) / 1000);
   if (cerebro && !saida && !json) {
@@ -308,5 +323,5 @@ function relatorio(l: Resultado[], tempo: number): string {
   ].join("\n") + "\n";
 }
 
-if (process.env.PROVA_FILHO) process.on("message", (t: { pedidos: Pedido[]; cerebro: string }) => { filho(t).then(() => process.disconnect(), (e) => { process.stderr.write(`${e.stack}\n`); process.exit(1); }).then(() => process.exit(0)); });
+if (process.env.PROVA_FILHO) process.on("message", (t: { pedidos: Pedido[]; cerebro: string; teste: boolean }) => { filho(t).then(() => process.disconnect(), (e) => { process.stderr.write(`${e.stack}\n`); process.exit(1); }).then(() => process.exit(0)); });
 else principal().then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); });

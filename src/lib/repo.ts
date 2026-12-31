@@ -62,6 +62,7 @@ export function datasetOf(d: Doc): Dataset {
     faturasPagas: d.faturasPagas,
     ...(d.faturasDepois ? { faturasDepois: d.faturasDepois } : {}),
     faturasParciais: d.faturasParciais ?? {},
+    ...(d.testeN ? { teste: true as const } : {}),
     faturasInformadas: d.faturasInformadas ?? {},
     regras: d.regrasCategoria ?? [],
     ...(d.separa ? { separa: d.separa } : {}),
@@ -151,6 +152,8 @@ export interface NewBill {
   previsto?: boolean;
   /** o previsto vai ser no cartão (finance.ts: Bill.vaiNoCartao) */
   vaiNoCartao?: boolean;
+  /** a parte já paga de uma conta que continua em aberto (finance.ts: Bill.parteDe) */
+  parteDe?: string;
   /** o valor que a pessoa disse da fatura deste mês (AAAA-MM) */
   ajusteFatura?: string;
   /** veio do arquivo da fatura do banco: a fatura (AAAA-MM) em que o banco pôs a compra */
@@ -228,6 +231,7 @@ export const ops = {
       ...(b.daSemana ? { daSemana: b.daSemana } : {}),
       ...(b.abateu ? { abateu: b.abateu } : {}),
       ...(b.aPagar ? { aPagar: true } : {}),
+      ...(b.parteDe ? { parteDe: b.parteDe } : {}),
       ...(b.vaiNoCartao && b.noCartao ? { vaiNoCartao: true } : {}),
       ...(b.ajusteFatura ? { ajusteFatura: b.ajusteFatura } : {}),
       ...(b.noCartao && b.faturaDoBanco ? { faturaDoBanco: b.faturaDoBanco } : {}),

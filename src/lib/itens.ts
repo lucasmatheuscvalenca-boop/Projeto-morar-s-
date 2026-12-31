@@ -9,8 +9,13 @@ import { entraAgora } from "./ganhosDeAntes";
 import type { Doc } from "./store";
 import { cortar, fold } from "./text";
 
-/** G: o que ela recebe. R: a renda que varia, sem valor certo. E: o que devem a ela. (C, A e P, contas e gastos, entram aqui.) */
-export type Tipo = "G" | "R" | "E";
+/** Não dá para fazer. `formato`: o cérebro errou o código ou a forma, e ganha uma segunda chance. */
+export class Recusa extends Error { constructor(m: string, readonly formato = false) { super(m); } }
+
+/** G: o que ela recebe. R: a renda que varia, sem valor certo. E: o que devem a ela. As contas dela (contasPlano.ts): C, a de todo mês ou parcela; V, a mesma, de um mês que passou; A, a avulsa; F, a fatura. */
+export type Tipo = "G" | "R" | "E" | "C" | "V" | "A" | "F";
+/** É o que ela paga? (o resto é o que ela recebe) */
+export const ehConta = (x: { tipo: Tipo }): boolean => "CVAF".includes(x.tipo);
 export interface ItemDela {
   codigo: string;
   tipo: Tipo;
@@ -28,15 +33,25 @@ export interface ItemDela {
   entraAgora?: true;
   /** é só a parte que caiu e entrou noutro mês (receberDeAntes.ts): o ganho de onde ela saiu, e o que ele ainda espera */
   resto?: { codigo: string; id: number; falta: number; /** já tinha caído outra parte dele */ outras?: true };
+  /** na conta: a linha do mês (a mesma referência dos avisos), e o que limita o que dá para mudar nela */
+  ref?: string;
+  semana?: true;
+  aberta?: true;
+  divida?: true;
   /** como estava quando a lista foi montada: se mudar uma vírgula, a mudança não vale mais */
   marca: string;
   linha: string;
 }
 
-const MAX_LINHAS = 90;
+const MAX_LINHAS = 90, MAX_CONTAS = 60;
+/** As que cabem no pedido: só destas o cérebro sabe o código. */
+function cabem<T extends Pick<ItemDela, "codigo">>(itens: T[]): T[] {
+  const conta = (i: T) => ehConta({ tipo: i.codigo[0] as Tipo });
+  return [...itens.filter((i) => !conta(i)).slice(0, MAX_LINHAS), ...itens.filter(conta).slice(0, MAX_CONTAS)];
+}
 /** O nome vem de fora (extrato, Pix): vai curto, numa linha só e sem o que parece formato. É dado, e não instrução. */
 export const nomeLimpo = (t: string): string => cortar(t.replace(/[|;*_~`<>{}[\]\n\r"“”]+/g, " ").replace(/\s+/g, " ").trim(), 60);
-const numero = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2)).replace(".", ",");
+export const numero = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2)).replace(".", ",");
 
 /** O ganho de onde saiu a parte que entrou noutro mês: o que mudou na mesma vez em que ela nasceu. Ele mesmo: caiu inteiro, não é parte. Undefined: o registro não diz. */
 export function ganhoDaParte(actions: Doc["actions"] | undefined, y: Pick<Income, "id" | "descricao" | "movidoDe">): number | undefined {
@@ -65,12 +80,13 @@ export function itensDela(d: Doc, c: Computed, hoje: string): ItemDela[] {
     });
   }
   for (const e of d.emprestimos ?? []) {
-    const falta = emAberto(e);
-    if (falta <= 0.004) continue;
+    const aberto = emAberto(e), falta = aberto > 0.004 ? aberto : 0;
+    // quem pagou tudo hoje ainda está na lista: "foi engano, o Rui não pagou"
+    if (!falta && (e.quitadoEm !== hoje || e.devolvido <= 0.004)) continue;
     itens.push({
       codigo: `E${e.id}`, tipo: "E", id: e.id, nome: nomeLimpo(e.pessoa), mes: e.vence?.slice(0, 7) ?? null, dia: e.vence ? Number(e.vence.slice(8, 10)) : null, total: e.valor, falta, fixo: false,
       marca: JSON.stringify([e.pessoa, e.valor, e.devolvido, e.vence ?? null]),
-      linha: [`deve a ela ${falta < e.valor - 0.004 ? `${numero(falta)} de ${numero(e.valor)}` : `| ${numero(e.valor)}`}`, ...(e.vence ? [monthShort(e.vence), `dia ${Number(e.vence.slice(8, 10))}`] : ["sem data"])].join(" | "),
+      linha: [!falta ? `já pagou hoje | ${numero(e.valor)}` : `deve a ela ${falta < e.valor - 0.004 ? `${numero(falta)} de ${numero(e.valor)}` : `| ${numero(e.valor)}`}`, ...(e.vence ? [monthShort(e.vence), `dia ${Number(e.vence.slice(8, 10))}`] : ["sem data"])].join(" | "),
     });
   }
   (d.fontes ?? []).forEach((f, n) => {
@@ -85,14 +101,14 @@ export function itensDela(d: Doc, c: Computed, hoje: string): ItemDela[] {
 
 /** A lista como vai no pedido. O que não coube é dito: quem lê não pode achar que viu tudo. */
 export function listaDeItens(itens: ItemDela[]): string {
-  const fora = itens.length - MAX_LINHAS;
-  return [...itens.slice(0, MAX_LINHAS).map((i) => `${i.codigo} ${i.nome} | ${i.linha}`), ...(fora > 0 ? [`e mais ${fora} fora da lista`] : [])].join("\n") || "nenhum";
+  const vao = cabem(itens), fora = itens.length - vao.length;
+  return [...vao.map((i) => `${i.codigo} ${i.nome} | ${i.linha}`), ...(fora > 0 ? [`e mais ${fora} fora da lista`] : [])].join("\n") || "nenhum";
 }
 
 const soLetras = (t: string) => fold(t).replace(/[^a-z0-9]+/g, "");
 /** "G12 Comissão": o item da lista, se o código e o nome são do mesmo. */
 export function acharItem<T extends Pick<ItemDela, "codigo" | "nome">>(dito: string, itens: T[]): T | null {
   const m = dito.split("|")[0].match(/^\s*([A-Z])\s?(\d+)\b[\s:.-]*(.+)$/);
-  const i = m && itens.slice(0, MAX_LINHAS).find((x) => x.codigo === `${m[1]}${m[2]}`);
+  const i = m && cabem(itens).find((x) => x.codigo === `${m[1]}${m[2]}`);
   return i && soLetras(i.nome) === soLetras(m[3]) ? i : null;
 }

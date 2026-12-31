@@ -128,7 +128,7 @@ export type Intent =
   | { kind: "fecharMes"; mes: string | null }
   /** Dinheiro de passagem: "os 368 do Lucas são para o meu pai" (entrou e sai para outra pessoa; não conta) */
   | { kind: "repasse"; valor: number | null; de: string | null; para: string | null }
-  | { kind: "desfazer"; /** "apaga o último": depois de uma correção, sai o lançamento inteiro */ apagar?: true }
+  | { kind: "desfazer"; /** "apaga o último": depois de uma correção, sai o lançamento inteiro */ apagar?: true; /** junto com outra coisa, na mesma mensagem (voltarAntes.ts) */ volta?: import("./voltarAntes").Volta; /** "deixa como tava": a frase dela. Volta tudo o que ela mudou seguido na mesma coisa */ comoEra?: string }
   /** "foi ontem", "uber e lanche foram ontem", "o pix foi dia 2": o gasto anotado no dia errado vai para o dia certo */
   | { kind: "mudarDia"; nomes: string[]; data: string }
   /** "muda o dentista para dia 29", "adia a consulta para sexta às 15h": outro dia (ou hora) para o que está na agenda */

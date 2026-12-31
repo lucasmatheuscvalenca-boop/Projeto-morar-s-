@@ -29,12 +29,13 @@ import { cortar, fold } from "./text";
 import type { FonteDita } from "./fontes";
 import { pedidoDoCerebro } from "./meuJeito";
 import { disseQueApagou, disseQueCancelou, FRASE_SE_APAGA, fraseDoPedido } from "./cancelarApp";
+import { lerVolta, pedeComoEra, type Volta } from "./voltarAntes";
 import { comandosEmTexto, comandoValido, semOQueFazer, type Contexto } from "./comandos";
 import { comOJeito, gastosDaFrase } from "./comoPagou";
 import { money } from "./money";
 import { ouvir } from "./escuta";
 import { jaAvisou, NAO_ANOTEI_O_QUE_RECEBEU, naoFazEmTexto, pedidoNaMensagem, recebeuNoPedido, semOAviso } from "./naoFaz";
-import { conferirResposta, conversaParaConferir, falaSegura, numerosDitos, respostaSegura, semAFraseErrada, valoresQuePode, type Fala } from "./quadro";
+import { anotadosDe, conferirResposta, conversaParaConferir, falaSegura, numerosDitos, respostaSegura, semAFraseErrada, valoresQuePode, type Anotado, type Fala } from "./quadro";
 import { limparSobre } from "./sobreMim";
 import { listaDeItens, type ItemDela } from "./itens";
 import { CamposDoPlano, COMO_MUDAR, problemaDoPlano, type Plano } from "./mudancas";
@@ -1026,7 +1027,7 @@ const pareceFeito = (t: string) => fold(t).split(/(?<=[.!?])\s+/).some((x) => (/
 /** O que veio além das ações: a resposta da hora, como a pessoa recebe, o que lembrar e quando perguntar de novo. */
 export function daConversa(
   o: Omit<z.infer<typeof Saida>, "acoes" | "comando"> & { comando?: string },
-  sabe: { hoje: string; mensagem: string; quadro?: string; conversa?: AiContext["conversa"]; esperando?: string; contextos?: Contexto[] },
+  sabe: { hoje: string; mensagem: string; quadro?: string; conversa?: AiContext["conversa"]; esperando?: string; contextos?: Contexto[]; anotado?: Anotado[] },
 ): { resposta: string | null; /** os números da resposta que não bateram com nada */ errados: string[]; /** a mesma resposta, quando serve de frase antes do que o app respondeu */ fala: string | null; comando: string | null; /** pediu uma coisa que o app faz, mas a frase não passou na conferência (vazio: nada foi recusado) */ recusado: string; /** ele deu a conta dela por apagada, e quem apaga é uma pessoa */ apagou: boolean; fontes: FonteDita[]; sobre: string[]; retorno: { data: string; pergunta: string } | null; separa: PedidoSeparar | null } {
   const dia = (n: number) => Number.isInteger(n) && n >= 1 && n <= 31;
   const conversa = conversaParaConferir(sabe.conversa ?? []);
@@ -1053,7 +1054,7 @@ export function daConversa(
   const serve = data && data > sabe.hoje && data <= addDays(sabe.hoje, 31) && pergunta.length >= 8 && pergunta.length <= 140 && pergunta.endsWith("?") && !/\d{3}|R\$/.test(pergunta);
   const certa = serve ? respostaSegura(pergunta, { quadro: "", mensagem: "" }) : null;
   const comando = o.comando?.trim() ? comandoValido(o.comando, { mensagem: sabe.mensagem, conversa, aberto: sabe.esperando ?? "", quadro: sabe.quadro ?? "", contextos: sabe.contextos ?? [], hoje: sabe.hoje }) : null;
-  const dita = o.resposta.trim() ? conferirResposta(o.resposta, { quadro: sabe.quadro ?? "", mensagem: sabe.mensagem, conversa, hoje: sabe.hoje, prometeu: Boolean(data && certa) }) : null;
+  const dita = o.resposta.trim() ? conferirResposta(o.resposta, { quadro: sabe.quadro ?? "", mensagem: sabe.mensagem, conversa, hoje: sabe.hoje, prometeu: Boolean(data && certa), anotado: sabe.anotado }) : null;
   return {
     resposta: dita && "texto" in dita ? dita.texto : null,
     errados: dita && "numeros" in dita ? dita.numeros : [],
@@ -1174,7 +1175,7 @@ async function segundaVolta(client: Anthropic, pedido: Anthropic.MessageCreatePa
   }
 }
 
-const dizerONumero = (errados: string[], valores: number[]) => `Ela não recebeu a sua "resposta": ${errados.map((n) => `"${n}"`).join(", ")} não bate com o QUADRO, com a mensagem nem com a CONVERSA. Escreva a "resposta" de novo, uma última vez, com o resto igual: tire o que não bate ou ponha o número certo. Valores que existem: ${valores.map((v) => money(v)).join("; ") || "nenhum"}. Soma ou diferença só vale com o nome ou o valor de cada parte na mesma frase.`;
+const dizerONumero = (errados: string[], valores: number[], divide: boolean) => `Ela não recebeu a sua "resposta": ${errados.map((n) => `"${n}"`).join(", ")} não bate com o QUADRO, com a mensagem nem com a CONVERSA. Escreva a "resposta" de novo, uma última vez, com o resto igual: tire o que não bate ou ponha o número certo. Valores que existem: ${valores.map((v) => money(v)).join("; ") || "nenhum"}. ${divide ? "Soma, diferença, metade, vezes ou dividido (até 12) só vale" : "Soma ou diferença só vale"} com o nome ou o valor de cada parte na mesma frase.`;
 const dizerOPlano = (problema: string) => `Nada foi mudado ainda. Em "mudancas": ${problema}. Escreva tudo de novo, uma última vez, com o resto igual: copie código e nome como estão em ITENS e use só as formas da instrução. Se não estiver na lista, deixe "mudancas" vazio e ponha "fora_da_lista" em "naoDeu".`;
 
 /** "Como eu tô?": o app mostraria o resumo dele. */
@@ -1186,7 +1187,7 @@ export async function aiParse(
   text: string,
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo; pessoa?: string; /** como a pessoa contou que recebe, para o extrato (fontes.ts) */ renda?: string; /** a segunda tentativa, no modelo leve: a pessoa já esperou */ rapido?: boolean; /** quanto está reservado no teto para esta mensagem (US$): a correção de um número só acontece se couber */ reservado?: number; /** "o salário só vai cair dia 8", sem o valor: o ganho já cadastrado, no dia novo (previsto.ts) */ diaNovo?: (nome: string, dia: number, mes?: string) => Intent | null },
-): Promise<{ intents: Intent[]; costUsd: number; /** o que o app faz sozinho (comandos.ts) */ comando?: string; /** a frase de gente, antes do que o app respondeu */ fala?: string; /** o que ele diria, se nem a leitura do app entender */ reserva?: string; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura; /** o que mudar no que ela já tem: quem confere e grava é o app (mudancas.ts) */ plano?: Plano; /** com o plano, as frases que não estão na lista: o app faz, se souber, ou diz que não fez */ sobrou?: string }> {
+): Promise<{ intents: Intent[]; costUsd: number; /** voltar o que estava no ar antes do resto (só na conta de mentira) */ volta?: Volta; /** o que o app faz sozinho (comandos.ts) */ comando?: string; /** a frase de gente, antes do que o app respondeu */ fala?: string; /** o que ele diria, se nem a leitura do app entender */ reserva?: string; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura; /** o que mudar no que ela já tem: quem confere e grava é o app (mudancas.ts) */ plano?: Plano; /** com o plano, as frases que não estão na lista: o app faz, se souber, ou diz que não fez */ sobrou?: string }> {
   // mensagem de texto: a pessoa está esperando, então são no máximo 26 s contando a segunda tentativa, e depois o modelo
   // leve tem mais 14; foto e PDF têm o prazo deles (lerDocumento)
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.rapido ? 14_000 : 20_000, maxRetries: opts.rapido ? 0 : 1 });
@@ -1280,12 +1281,14 @@ export async function aiParse(
     }
     out = lida;
     if (!plano) ouvir({ cru: lida.resposta });
-    mais = daConversa(lida, { hoje: ctx.today, mensagem: text, quadro: ctx.quadro, conversa: ctx.conversa, esperando: ctx.esperando, contextos: ctx.contextos });
+    // (por ora só na conta de mentira, que é quem recebe ITENS)
+    const anotado = ctx.itens ? anotadosDe(ctx.anotados, ctx.itens) : undefined;
+    mais = daConversa(lida, { hoje: ctx.today, anotado, mensagem: text, quadro: ctx.quadro, conversa: ctx.conversa, esperando: ctx.esperando, contextos: ctx.contextos });
     // um número que não bate não derruba a resposta inteira: quem escreveu corrige uma vez, no mesmo prazo e no mesmo teto.
     // Só quando a resposta é tudo o que ela vai receber (com uma ação, quem responde é o app)
     if (!plano && !problema && mais.errados.length && !mais.comando && !mais.recusado && !mais.separa && !mais.fontes.length && out.acoes.every((a) => a.tipo === "desconhecido" || a.tipo === "ajuda")) {
-      const sabe = { quadro: ctx.quadro ?? "", mensagem: text, conversa: conversaParaConferir(ctx.conversa ?? []), hoje: ctx.today, prometeu: Boolean(mais.retorno) };
-      const outra = await segundaVolta(client, pedido, res, { dizer: dizerONumero(mais.errados, valoresQuePode(sabe)), ate, cabe: opts.reservado == null ? Infinity : opts.reservado - costUsd });
+      const sabe = { quadro: ctx.quadro ?? "", mensagem: text, conversa: conversaParaConferir(ctx.conversa ?? []), hoje: ctx.today, prometeu: Boolean(mais.retorno), anotado };
+      const outra = await segundaVolta(client, pedido, res, { dizer: dizerONumero(mais.errados, valoresQuePode(sabe), Boolean(anotado)), ate, cabe: opts.reservado == null ? Infinity : opts.reservado - costUsd });
       costUsd += outra.costUsd;
       // errou de novo: sai só a frase do número errado, se o resto se sustenta
       const nova = outra.saida?.resposta.trim();
@@ -1503,6 +1506,23 @@ export async function aiParse(
         intents.push({ kind: "desconhecido", texto: opts.anexo && desc ? desc.slice(0, 60) : text });
     }
   }
+  // "confundi, 22 é o imposto. O aluguel tava certo": a volta e o pedido novo, na mesma mensagem. O que volta, e o que dizer, é o app que sabe
+  // (com uma lista para conferir no ar, o "cancela" é dela)
+  let volta: Volta | undefined;
+  if (mais && ctx.itens && !opts.anexo && !ctx.contextos?.some((x) => x === "lista" || x === "revisao")) {
+    const frases = (mais.comando ?? mais.recusado).split(/\s*;\s*/).filter(Boolean), outras = frases.filter((x) => !lerVolta(x)), pede = frases.map(lerVolta).find(Boolean) ?? (intents.some((i) => i.kind === "desfazer") ? "desfazer" : undefined);
+    // "deixa como tava que eu vou pagar é amanhã": ainda não pagou
+    if (pede && pedeComoEra(text) && /\bvou pagar\b|\bpago (?:so |e )?(?:amanha|depois)\b/.test(fold(text))) for (let n = intents.length; n--; ) if (intents[n].kind === "pagar") intents.splice(n, 1);
+    if (pede && (plano?.mudancas.length || outras.length || intents.some((i) => !["desfazer", "conversa", "desconhecido", "ajuda"].includes(i.kind)))) {
+      volta = pede;
+      for (let n = intents.length; n--; ) if (intents[n].kind === "desfazer") intents.splice(n, 1);
+      if (mais.comando) mais.comando = outras.join("; ") || null; else mais.recusado = outras.join("; ");
+    } else if (pede && pedeComoEra(text)) {
+      // só isso, "deixa como tava": volta o que ela mudou, mesmo sem nada esperando o ok dela
+      for (let n = intents.length; n--; ) if (["desfazer", "conversa", "desconhecido"].includes(intents[n].kind)) intents.splice(n, 1);
+      intents.push({ kind: "desfazer" }); mais.comando = null; mais.recusado = "";
+    }
+  }
   if (mais) {
     const { fontes, sobre, retorno } = mais;
     // com um plano, as regras de texto abaixo não se metem: quem diz o que mudou, ou por que não, é o app
@@ -1511,7 +1531,7 @@ export async function aiParse(
     const certas = frases.flatMap((x) => x.certa ?? []).join("; "), sobrou = frases.filter((x) => !x.certa).map((x) => x.x).join("; ");
     if (plano) return {
       intents: [...intents.filter((i) => i.kind !== "desconhecido" && i.kind !== "ajuda"), ...(!plano.naoDeu && intents.some((i) => i.kind === "desconhecido") ? [{ kind: "conversa" as const, texto: "Uma parte do que você pediu eu não fiz. Me manda só ela, com outras palavras?" }] : []), ...(mais.separa ? [{ kind: "separar" as const, pedido: mais.separa }] : []), ...(fontes.length || sobre.length ? [{ kind: "fontes" as const, fontes, ...(sobre.length ? { sobre } : {}) }] : []), ...(retorno ? [{ kind: "retorno" as const, ...retorno }] : [])],
-      costUsd, plano, ...(mais.comando || certas ? { comando: mais.comando ?? certas } : {}), ...(sobrou ? { sobrou } : {}), ...(mais.fala ? { fala: mais.fala } : {}),
+      costUsd, plano, ...(volta ? { volta } : {}), ...(mais.comando || certas ? { comando: mais.comando ?? certas } : {}), ...(sobrou ? { sobrou } : {}), ...(mais.fala ? { fala: mais.fala } : {}),
     };
     const { separa, intents: lidos, depois } = opts.anexo ? { separa: mais.separa, intents, depois: undefined } : juntarDestino(text, intents, mais.separa);
     // "não sei" e "ajuda" dão lugar à resposta escrita na hora; com uma ação de verdade, vale só ela (o número da
@@ -1575,7 +1595,7 @@ export async function aiParse(
     if (porFazer) delete junto.fala;
     // ele escreveu a resposta inteira, com os números conferidos: é ela que vai, e não o resumo do app
     if (resposta && !fala && !comando && !deFora.length && !fontes.length && !porFazer && reais.length && reais.every(MOSTRA_O_MES) && /R\$/.test(resposta)) return { intents: [{ kind: "conversa", texto: resposta }, ...extras], costUsd };
-    if (reais.length || fontes.length || comando) return { intents: [...reais, ...extras, ...semFazer], costUsd, ...junto };
+    if (reais.length || fontes.length || comando) return { intents: [...reais, ...extras, ...semFazer], costUsd, ...(volta ? { volta } : {}), ...junto };
     // o que ela pediu não passou na conferência: a frase de gente sozinha pareceria que foi feito. Uma pergunta de volta serve
     if (mais.recusado && !naoFaco) {
       const segura = resposta && !pareceFeito(resposta) ? resposta : null;

@@ -2,6 +2,6 @@
 
 Cópias de segurança do que ainda não foi publicado, para não se perder se a máquina de trabalho sumir. Saem daqui quando cada parte for ao ar.
 
-Para abrir: `gunzip -c parte3a.patch.gz | patch -p1`, sobre a versão `1d2b328`.
+Para abrir: `gunzip -c dia5.patch.gz | patch -p1`, sobre a versão que tem "mudar, dividir e apagar contas conversando".
 
-- `parte3a.patch.gz`: mudar, dividir e apagar contas (só no modo teste). Já revisado; falta a bateria inteira, o CEO e o Juiz.
+- `dia5.patch.gz`: do dia 1º ao dia 5 (a conta que ela combinou de pagar depois). Já revisado; falta a bateria inteira, o CEO e o Juiz.

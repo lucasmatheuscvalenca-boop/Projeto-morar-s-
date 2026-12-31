@@ -4,7 +4,7 @@ import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from
 import { comoEra, contaNoMes, valorNoMes, vezesNoMes, type Recurring, type RecurringPaid } from "./finance";
 import { r2 } from "./money";
 
-type R = Pick<Recurring, "id" | "conta" | "valor" | "inicio" | "parcelas" | "dia" | "semana" | "fim" | "valoresAntes" | "valoresMes" | "inteira" | "anual" | "jeitosAntes">;
+type R = Pick<Recurring, "id" | "conta" | "valor" | "inicio" | "parcelas" | "dia" | "semana" | "fim" | "valoresAntes" | "valoresMes" | "inteira" | "anual" | "jeitosAntes" | "pula">;
 
 /** Quanto a conta leva num mês (0 se não vale naquele mês). A de toda semana soma as vezes em que cai. */
 export function valorDaContaNoMes(r: R, key: string): number {

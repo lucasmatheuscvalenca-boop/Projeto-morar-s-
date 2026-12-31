@@ -63,6 +63,8 @@ export interface ActionLog {
   junto?: string;
   /** anotado de novo no lugar destas ("não foi no cartão, foi no débito"), e o que as traz de volta (contrario.ts) */
   refez?: { ids: number[]; volta: UndoOp[] };
+  /** a mudança, pedida na conversa, de uma coisa só: qual ("deixa como tava" volta ao que era antes de todas as seguidas dela) */
+  item?: { id: string; nome: string };
 }
 
 export interface PushSub {
@@ -602,6 +604,8 @@ export interface Doc {
   jeito?: import("./meuJeito").Jeito;
   /** "Quanto foi?": a resposta pode ser só o número */
   esperando?: import("./iniciativa").Esperando;
+  /** as últimas perguntas com botões do que mudar, para o botão de uma que ficou para trás responder a ela, e não à última (mudancas.ts) */
+  perguntas?: import("./mudancas").PerguntaDoPlano[];
   /** o app perguntou "Cancelo a sua assinatura?": quando, e de qual assinatura. Só o "sim" a essa pergunta cancela (suporte.ts) */
   cancelaRenovacao?: { em: string; assinatura: string };
   /** o app perguntou "Apago todas?" do que foi anotado hoje: quando, e quais. Só o "sim" a essa pergunta apaga (apagarDia.ts) */

@@ -27,7 +27,7 @@ const pede = (d: Doc, p: Plano, texto: string, mais: Partial<PedidoDePlano> = {}
 const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const liso = (t: string) => t.replace(/\u00a0/g, " ").replace(/\*/g, "");
 /** Tudo dela, sem a ordem das listas nem o que não é dado (a pergunta no ar, os contadores). */
-const tudo = (d: Doc) => JSON.stringify(Object.entries(d).filter(([k, v]) => v !== undefined && !["seq", "rev", "esperando"].includes(k)).sort().map(([k, v]) => [k, Array.isArray(v) && v.every((x) => x && typeof x === "object" && "id" in x) ? [...v].sort((a, b) => String(a.id).localeCompare(String(b.id))) : v]));
+const tudo = (d: Doc) => JSON.stringify(Object.entries(d).filter(([k, v]) => v !== undefined && !["seq", "rev", "esperando", "perguntas"].includes(k)).sort().map(([k, v]) => [k, Array.isArray(v) && v.every((x) => x && typeof x === "object" && "id" in x) ? [...v].sort((a, b) => String(a.id).localeCompare(String(b.id))) : v]));
 /** Os meses que nasceram no caminho são cópias do modelo: não contam como mudança. */
 const comMeses = (d: Doc, igualA: Doc) => { const c = structuredClone(d); for (const m of igualA.months.map((x) => x.key).sort()) ops.ensureMonth(c, m); return c; };
 const desfaz = (d: Doc, undo: Parameters<typeof ops.applyUndo>[1][]) => { for (const op of structuredClone(undo).reverse()) ops.applyUndo(d, op); };
@@ -321,7 +321,7 @@ test("condição, dúvida, dois para apagar, cinco de uma vez, uma parte grande 
     ["priscila", (d) => [muda("mes", "+1", itens(d).filter((i) => i.tipo === "G" && i.falta), { vale: "so_este" })], "tudo atrasou um mês, ficou pra janeiro", /São 5 de uma vez/],
     ["priscila", (d) => [muda("valor", "1000", acha(d, "Salário"), { vale: "so_este" })], "o salário vai ser 1000 em dezembro", /parte grande/],
     ["priscila", (d) => [muda("valor", "720", acha(d, "Freela"))], "o freela vai ser 720", /Entendi certo/, { leve: true }],
-    ["priscila", (d) => [muda("valor", "250", acha(d, "condomínio"))], "a parte do tiago no condomínio é 250", /só em dezembro ou todo mês/],
+    ["priscila", (d) => [muda("valor", "250", acha(d, "condomínio"))], "a parte do tiago no condomínio é 250 todo mês", /só em dezembro ou todo mês/],
   ];
   for (const [quem, m, frase, porque, mais] of casos) {
     const d = conta(quem), antes = tudo(d), r = pede(d, plano(...m(d)), frase, mais);
@@ -360,18 +360,22 @@ test("'tudo menos X': o que ficou de fora é dito pelo nome", () => {
 
 test("naoDeu: cada motivo tem a verdade dele, nada é gravado, e com outra coisa feita não diz 'não mudei nada'", () => {
   const d = conta("priscila"), antes = tudo(d), textos = new Set<string>();
-  for (const naoDeu of ["condicao", "mover_mes", "mudar_dia", "pagar_parte", "juntar", "fora_da_lista", "pagar_por_ela", "outro"] as const) {
+  for (const naoDeu of ["condicao", "juntar", "fora_da_lista", "pagar_por_ela", "outro"] as const) {
     const r = pede(d, { mudancas: [], naoDeu }, "qualquer coisa"), s = pede(d, { mudancas: [], naoDeu }, "qualquer coisa", { comOutras: true });
     assert.match(r.texto, /^\p{Lu}.+Não mudei nada\.$/su, naoDeu);
     assert.match(s.texto, /^Uma parte eu não fiz: /, naoDeu);
     assert.doesNotMatch(s.texto, /Não mudei nada/);
     textos.add(r.texto);
   }
-  assert.equal(textos.size, 8);
+  assert.equal(textos.size, 5);
   assert.equal(tudo(d), antes);
   // fez uma parte e a outra não dava: conta as duas
-  const e = conta("priscila"), r = pede(e, { mudancas: [muda("valor", "720", acha(e, "Freela"))], naoDeu: "juntar" }, "o freela é 720 e junta com o salário");
-  assert.match(r.texto, /^Mudei: .*O resto eu não fiz: juntar/s);
+  const e = conta("priscila"), r = pede(e, { mudancas: [muda("valor", "720", acha(e, "Freela"))], naoDeu: "outro" }, "o freela é 720 e põe uma foto nele");
+  assert.match(r.texto, /^Mudei: .*O resto eu não fiz: isso eu ainda não faço/s);
+  // juntar: o que sobra do pedido é outra coisa. Nada muda antes do "sim", e "não" deixa como está
+  const j = conta("priscila"), junta = tudo(j), q = pede(j, { mudancas: [muda("valor", "720", acha(j, "Freela"))], naoDeu: "juntar" }, "junta o freela com o salário, fica 720");
+  assert.equal(tudo(j), junta); assert.match(q.texto, /^Ainda não mudei nada\..*O resto eu não faço: juntar.*Faço só isso\?$/s);
+  assert.ok(aperta(j, "pode mudar").undo.length); assert.equal(acha(j, "Freela").total, 720);
 });
 
 test("mudou de mês sem o dia: fica sem dia, ele pergunta, e 'dia 10' completa", () => {
@@ -743,13 +747,13 @@ const semSalario = (l: string[]) => l.filter((x) => !x.includes("|Salário|"));
 
 test("cada linha do plano vale no mês dela: o que caiu é de dezembro, e o que ela disse de janeiro começa em janeiro", () => {
   const d5 = "daqui_em_diante" as const, so = "so_este" as const, jan = { vale: d5, desde: JAN };
-  const casos: { frase: string; ate?: string; plano: (g1: ItemDela, jan1?: ItemDela) => Mudanca[]; aperta?: string; pergunta?: RegExp; fica: string[] }[] = [
+  const casos: { frase: string; ate?: string; plano: (g1: ItemDela, jan1?: ItemDela) => Mudanca[]; aperta?: string; pergunta?: RegExp; /** já fez, e o botão é a oferta */ feito?: true; fica: string[] }[] = [
     { frase: "a mesada caiu hoje, e a partir de janeiro vai ser 500", plano: (i) => [muda("feito", "sim", i), muda("valor", "500", i, jan)], fica: ["400|25|caiu", "500|25|falta", "500|25|falta"] },
     { frase: "a mesada caiu hoje, e a partir de janeiro vai ser 500", ate: JAN, plano: (i, j) => [muda("feito", "sim", i), muda("valor", "500", j!, jan)], fica: ["400|25|caiu", "500|25|falta", "500|25|falta"] },
     { frase: "a mesada caiu hoje, daqui pra frente é 500", plano: (i) => [muda("feito", "sim", i), muda("valor", "500", i, { vale: d5 })], pergunta: /O de dezembro caiu com R\$ 400,00, ou já com R\$ 500,00\?/, aperta: "foram R$ 400,00", fica: ["400|25|caiu", "500|25|falta", "500|25|falta"] },
     { frase: "a mesada caiu hoje, daqui pra frente é 500", plano: (i) => [muda("feito", "sim", i), muda("valor", "500", i, { vale: d5 })], aperta: "foram R$ 500,00", fica: ["500|25|caiu", "500|25|falta", "500|25|falta"] },
-    { frase: "a mesada já caiu, e é 420", plano: (i) => [muda("feito", "sim", i), muda("valor", "420", i)], pergunta: /É só em dezembro ou todo mês\?/, aperta: "todo mês", fica: ["420|25|caiu", "420|25|falta", "420|25|falta"] },
-    { frase: "a mesada já caiu, e é 420", plano: (i) => [muda("feito", "sim", i), muda("valor", "420", i)], aperta: "só em dezembro", fica: ["420|25|caiu", "400|25|falta", "400|25|falta"] },
+    { frase: "a mesada já caiu, e é 420", plano: (i) => [muda("feito", "sim", i), muda("valor", "420", i)], feito: true, aperta: "todo mês", fica: ["420|25|caiu", "420|25|falta", "420|25|falta"] },
+    { frase: "a mesada já caiu, e é 420", plano: (i) => [muda("feito", "sim", i), muda("valor", "420", i)], fica: ["420|25|caiu", "400|25|falta", "400|25|falta"] },
     { frase: "a mesada veio 350 este mês, e a partir de janeiro vai ser 500", plano: (i) => [muda("valor", "350", i, { vale: so }), muda("valor", "500", i, jan)], fica: ["350|25|falta", "500|25|falta", "500|25|falta"] },
     { frase: "a mesada veio 350, e a partir de janeiro 500", plano: (i) => [muda("valor", "350", i), muda("valor", "500", i, jan)], fica: ["350|25|falta", "500|25|falta", "500|25|falta"] },
     { frase: "a mesada este mês vem dia 28, e a partir de janeiro é dia 10", plano: (i) => [muda("dia", "28", i, { vale: so }), muda("dia", "10", i, jan)], fica: ["400|28|falta", "400|10|falta", "400|10|falta"] },
@@ -760,10 +764,11 @@ test("cada linha do plano vale no mês dela: o que caiu é de dezembro, e o que 
     { frase: "não vou mais receber a mesada", ate: JAN, plano: (i, j) => [{ ...muda("", "", [i, j!], { vale: d5 }), faz: "apagar" }], fica: ["", "", ""] },
     { frase: "não vou mais receber a mesada", ate: JAN, plano: (i, j) => [{ ...muda("", "", [i, j!]), faz: "apagar" }], aperta: "todo mês", fica: ["", "", ""] },
   ];
-  for (const { frase, ate, plano: p, aperta: botao, pergunta, fica } of casos) {
+  for (const { frase, ate, plano: p, aperta: botao, pergunta, feito, fica } of casos) {
     const d = soMesada(ate ?? "2026-12"), zero = JSON.parse(JSON.stringify(d)) as Doc, l = itens(d).filter((i) => i.nome === "Mesada"), de = (m: string) => l.find((i) => i.mes === m);
     let r = pede(d, plano(...p(de("2026-12")!, de(JAN))), frase);
-    if (botao) { assert.equal(r.undo.length, 0, `${frase}: ${r.texto}`); if (pergunta) assert.match(liso(r.texto), pergunta); r = aperta(d, botao); }
+    const jaFez = feito ? [...r.undo] : [];
+    if (botao) { assert.equal(r.undo.length > 0, Boolean(feito), `${frase}: ${r.texto}`); if (pergunta) assert.match(liso(r.texto), pergunta); r = aperta(d, botao); r.undo.unshift(...jaFez); }
     assert.ok(r.undo.length, `${frase}: ${r.texto}`);
     const vejo = semSalario(daMesada(d));
     assert.deepEqual(["2026-12", JAN, "2027-02"].map((m) => vejo.filter((x) => x.startsWith(m)).map((x) => x.split("|").slice(2).join("|")).join(" + ")), fica, `${frase} ${botao ?? ""}\n${liso(r.texto)}`);
@@ -839,6 +844,9 @@ test("sorteio: planos de uma a quatro linhas do mesmo item, cada uma com o seu m
     let r = pede(d, plano(...mudancas), frase); const undo = [...r.undo];
     // a pergunta não grava nada; o primeiro botão é o que ela disse
     for (let v = 0; v < 3 && !undo.length && d.esperando?.plano?.opcoes.length; v++) { perguntou++; assert.deepEqual(daMesada(d), daMesada(zero), `perguntou e gravou: ${como}`); const l = d.esperando.plano.opcoes, c = regras.find((x) => x.calou), b = l.find((x) => /todo mês/i.test(x.texto)); if (c && b) botoes++; r = aperta(d, (c && b && c.sempre ? b : l[0]).texto); undo.push(...r.undo); }
+    // já fez só neste mês, e ela queria sempre: aperta o "Todo mês" que ele ofereceu (o que mudou por último se desfaz primeiro)
+    const mudo = regras.find((x) => x.calou && x.sempre);
+    if (undo.length && mudo && d.esperando?.plano?.oferta === "todos") { botoes++; undo.push(...aperta(d, "todo mês").undo); }
     if (!undo.length) { nao.push(`${como}: ${liso(r.texto)}`); assert.deepEqual(daMesada(d), daMesada(zero), `recusou e gravou: ${como}`); continue; }
     gravou++; juntos.add(regras.map((x) => `${x.campo}${x.sempre ? "+" : ""}`).sort().join());
     // o valor de "daqui em diante" que pega o mês que já caiu: ela apertou "já caiu com o novo"
@@ -850,4 +858,47 @@ test("sorteio: planos de uma a quatro linhas do mesmo item, cada uma com o seu m
   assert.ok(gravou > 1350, `gravou só ${gravou}; ${nao.slice(0, 12).join("\n")}`);
   assert.ok(juntos.size > 100, `só ${juntos.size} combinações`);
   assert.ok(perguntou > 0 && botoes > 40, `${perguntou} perguntas, ${botoes} de "todo mês"`);
+});
+
+test("dois nomes para o mesmo item na mesma frase: vale o último em cada mês; e as partes de todo mês caem nos dias do mês delas, mesmo com outra mudança no meio", () => {
+  for (const ate of ["2026-12", JAN]) {
+    const G = (d: Doc) => itens(d).find((x) => x.nome === "Mesada")!, sempre = { vale: "daqui_em_diante" as const }, nomes = (d: Doc) => semSalario(daMesada(d)).slice(0, 3).map((x) => x.split("|")[1].replace(/ \(.*/, ""));
+    let d = soMesada(ate), r = pede(d, plano(muda("nome", "Ajuda da avó", G(d)), muda("nome", "Pix da mãe", G(d))), "a mesada agora chama ajuda da avó, não, chama pix da mãe"); assert.ok(r.undo.length, r.texto); assert.deepEqual(nomes(d), ["Pix da mãe", "Pix da mãe", "Pix da mãe"], r.texto);
+    d = soMesada(ate); const zero = structuredClone(d); r = pede(d, plano(muda("nome", "Ajuda da avó", G(d), sempre), { ...muda("", `metade ${JAN}-15; metade ${JAN}-27`, G(d), { ...sempre, desde: JAN }), faz: "dividir" }, muda("nome", "Pix da mãe", G(d), { ...sempre, desde: JAN })), "a mesada agora chama ajuda da avó, e a partir de janeiro vem metade dia 15 e metade dia 27, e a partir de janeiro chama pix da mãe");
+    assert.ok(r.undo.length, r.texto); assert.deepEqual(nomes(d), ["Ajuda da avó", "Pix da mãe", "Pix da mãe"], r.texto); desfaz(d, r.undo); assert.deepEqual(daMesada(d), daMesada(zero));
+    // já em duas partes desde dezembro, e o nome novo só a partir de janeiro: as duas partes mudam de nome, com o valor novo
+    d = soMesada(ate); r = pede(d, plano({ ...muda("", "metade 2026-12-14; metade 2026-12-28", G(d), { ...sempre, desde: "2026-12" }), faz: "dividir" }, muda("nome", "Pix da mãe", G(d), { ...sempre, desde: JAN }), muda("valor", "350", G(d), sempre)), "a mesada a partir de dezembro vem metade dia 14 e metade dia 28, e a partir de janeiro chama pix da mãe, e é 350 todo mês");
+    assert.ok(r.undo.length, r.texto); assert.deepEqual(semSalario(daMesada(d)).slice(0, 6).map((x) => x.split("|").slice(1, 4).join(" ")), [...["(1 de 2) 175 14", "(2 de 2) 175 28"].map((x) => `Mesada ${x}`), ...[1, 2].flatMap(() => ["(1 de 2) 175 14", "(2 de 2) 175 28"].map((x) => `Pix da mãe ${x}`))], r.texto); desfaz(d, r.undo); assert.deepEqual(daMesada(d), daMesada(zero));
+    // dividida de um jeito desde dezembro, e de outro depois (só num mês, ou dali em diante): cada mês fica com as partes dele
+    for (const [frase, segunda, fev, mar] of [
+      ["a mesada a partir de dezembro vem metade dia 14 e metade dia 28, e a partir de fevereiro vem 100 dia 10 e 300 dia 20", ["100 2027-02-10; 300 2027-02-20", { ...sempre, desde: "2027-02" }], "100 10 300 20", "100 10 300 20"],
+      ["a mesada a partir de dezembro vem metade dia 14 e metade dia 28, e a de fevereiro vem metade dia 10 e metade dia 20", ["metade 2027-02-10; metade 2027-02-20", { vale: "so_este", desde: "2027-02" }], "200 10 200 20", "200 14 200 28"],
+      ["a mesada a de dezembro é 420, e a partir de dezembro vem metade dia 14 e metade dia 28, e a partir de janeiro vem metade dia 10 e metade dia 20", null, "200 10 200 20", "200 10 200 20"],
+    ] as [string, [string, Partial<Mudanca>] | null, string, string][]) {
+      d = soMesada(ate); const ps = [{ ...muda("", "metade 2026-12-14; metade 2026-12-28", G(d), { ...sempre, desde: "2026-12" }), faz: "dividir" as const }, ...(segunda ? [{ ...muda("", segunda[0], G(d), segunda[1]), faz: "dividir" as const }] : [muda("valor", "420", G(d), { vale: "so_este", desde: "2026-12" }), { ...muda("", "metade 2027-01-10; metade 2027-01-20", G(d), { ...sempre, desde: JAN }), faz: "dividir" as const }])];
+      r = pede(d, plano(...ps), frase); assert.ok(r.undo.length, `${frase}: ${r.texto}`); assert.doesNotMatch(liso(r.texto), /Nos outros meses/); const noMes = (m: string) => semSalario(daMesada(d)).filter((x) => x.startsWith(m)).map((x) => x.split("|").slice(2, 4).join(" ")).join(" ");
+      assert.deepEqual([noMes("2026-12"), noMes("2027-02"), noMes("2027-03")], [segunda ? "200 14 200 28" : "210 14 210 28", fev, mar], `${frase}\n${r.texto}`); desfaz(d, r.undo); assert.deepEqual(daMesada(d), daMesada(zero));
+    }
+    // a partir de janeiro em duas partes; a de janeiro em outros dias, e a de fevereiro com outro valor
+    d = soMesada(ate); const partes = (a: string, b: string, mais: Partial<Mudanca>): Mudanca => ({ ...muda("", `metade ${JAN}-${a}; metade ${JAN}-${b}`, G(d), { desde: JAN, ...mais }), faz: "dividir" });
+    r = pede(d, plano(partes("15", "30", sempre), muda("valor", "420", G(d), sempre), muda("valor", "440", G(d), { vale: "so_este", desde: "2027-02" }), partes("14", "28", { vale: "so_este" })), "a mesada a partir de janeiro vem metade dia 15 e metade dia 30, e agora é 420, e a de fevereiro é 440, e a de janeiro vem metade dia 14 e metade dia 28");
+    for (let k = 0; k < 2 && !r.undo.length && d.esperando?.plano; k++) r = aperta(d, d.esperando.plano.opcoes[0].texto); assert.ok(r.undo.length, r.texto);
+    assert.deepEqual(semSalario(daMesada(d)).slice(0, 7).map((x) => x.split("|").filter((_, k) => k === 0 || k === 2 || k === 3).join(" ")), ["2026-12 420 25", `${JAN} 210 14`, `${JAN} 210 28`, "2027-02 220 15", "2027-02 220 28", "2027-03 210 15", "2027-03 210 30"], r.texto);
+    // um nome agora e outro a partir de janeiro, com o valor sem dizer se é sempre: "todo mês" também é um botão, e cada mês fica com o nome dele
+    for (const [frase, ps, dez] of [
+      ["a mesada já caiu, e é 510, e agora chama ajuda da avó, e a partir de janeiro chama pix da mãe", [muda("feito", "sim", G(d)), muda("valor", "510", G(d))], "510 25"],
+      ["a mesada a de dezembro vem metade dia 15 e metade dia 27, e é 500, e agora chama ajuda da avó, e a partir de janeiro chama pix da mãe", [{ ...muda("", "metade 2026-12-15; metade 2026-12-27", G(d), { vale: "so_este" }), faz: "dividir" }, muda("valor", "500", G(d))], "250 15 250 27"],
+    ] as [string, Mudanca[], string][]) {
+      d = soMesada(ate); r = pede(d, plano(...ps, muda("nome", "Ajuda da avó", G(d), sempre), muda("nome", "Pix da mãe", G(d), { ...sempre, desde: JAN })), frase); const undo = [...r.undo], valor = ps[1].para;
+      if (d.esperando?.plano?.opcoes.length) { if (!undo.length) assert.deepEqual(d.esperando.plano.opcoes.map((o) => o.texto.split(" · ")[0]), ["só em dezembro", "todo mês"], frase); r = aperta(d, "todo mês"); undo.push(...r.undo); }
+      const linhas = semSalario(daMesada(d)), noMes = (m: string) => linhas.filter((x) => x.startsWith(m)).map((x) => x.split("|").slice(2, 4).join(" ")).join(" "); assert.ok(undo.length, `${frase}: ${r.texto}`);
+      assert.deepEqual([nomes(d)[0], ...linhas.filter((x) => !x.startsWith("2026-12")).map((x) => x.split("|").slice(1, 4).join(" "))], ["Ajuda da avó", ...[1, 2, 3, 4].map(() => `Pix da mãe ${valor} 25`)], `${frase}\n${r.texto}`); assert.equal(noMes("2026-12"), dez, frase); desfaz(d, undo); assert.deepEqual(daMesada(d), daMesada(zero));
+    }
+    // um nome agora, dividida a partir de janeiro, e outro nome a partir de fevereiro: as partes de janeiro levam o primeiro nome
+    d = soMesada(ate); r = pede(d, plano(muda("nome", "Ajuda da avó", G(d)), { ...muda("", `metade ${JAN}-15; metade ${JAN}-27`, G(d), { ...sempre, desde: JAN }), faz: "dividir" }, muda("nome", "Pix da mãe", G(d), { ...sempre, desde: "2027-02" })), "a mesada chama ajuda da avó, e a partir de janeiro vem metade dia 15 e metade dia 27, e a partir de fevereiro chama pix da mãe");
+    assert.ok(r.undo.length, r.texto); assert.deepEqual(semSalario(daMesada(d)).slice(0, 5).map((x) => x.split("|").slice(0, 2).join(" ")), ["2026-12 Ajuda da avó", ...[1, 2].map((k) => `${JAN} Ajuda da avó (${k} de 2)`), ...[1, 2].map((k) => `2027-02 Pix da mãe (${k} de 2)`)], r.texto); desfaz(d, r.undo); assert.deepEqual(daMesada(d), daMesada(zero));
+    // em partes todo mês, o nome novo e a divisão de janeiro: as partes de fevereiro em diante também mudam de nome
+    d = soMesada(ate); r = pede(d, plano(muda("valor", "510", G(d), sempre), { ...muda("", "metade 2026-12-15; metade 2026-12-27", G(d), sempre), faz: "dividir" }, muda("nome", "Pix da mãe", G(d), { ...sempre, desde: JAN }), partes("10", "20", { vale: "so_este" })), "a mesada é 510 todo mês, e agora vem metade dia 15 e metade dia 27, e a partir de janeiro chama pix da mãe, e a de janeiro vem metade dia 10 e metade dia 20");
+    assert.ok(r.undo.length, r.texto); assert.deepEqual(semSalario(daMesada(d)).slice(0, 6).map((x) => x.split("|").slice(0, 4).join(" ")), ["2026-12 Mesada (1 de 2) 255 15", "2026-12 Mesada (2 de 2) 255 27", `${JAN} Pix da mãe (1 de 2) 255 10`, `${JAN} Pix da mãe (2 de 2) 255 20`, "2027-02 Pix da mãe (1 de 2) 255 15", "2027-02 Pix da mãe (2 de 2) 255 27"], r.texto); desfaz(d, r.undo); assert.deepEqual(daMesada(d), daMesada(zero));
+  }
 });

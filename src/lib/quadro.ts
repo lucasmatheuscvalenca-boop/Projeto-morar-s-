@@ -275,7 +275,7 @@ const FALA_DO_LIVRE: ["pode" | "sobra" | "conta", string][] = [
  * "A luz é R$ 1.300,00", com a luz de R$ 180 e o aluguel de R$ 1.300: o valor existe, mas é de outra conta. Só olha o valor
  * colado no nome; numa soma ("internet e luz: R$ 280,00") não dá para dizer de quem é.
  */
-function contaTrocada(t: string, sabe: { quadro: string; mensagem: string; conversa?: string }): boolean {
+function contaTrocada(t: string, sabe: { quadro: string; mensagem: string; conversa?: string; anotado?: Anotado[] }): boolean {
   const f = fold(t).replace(/\*/g, "");
   const pedacos = sabe.quadro.split(/;|\n|\.\s/).map((x) => fold(x));
   const nomes = new Set([...sabe.quadro.matchAll(/(?:^|[ :;])(?:atrasada desde \d{1,2}\/\d{1,2}:|\d{1,2}\/\d{1,2}) ([^;:\n]+?) R\$/g)].map((m) => fold(m[1]).replace(/…$/, "").trim()).filter((n) => n.length >= 3));
@@ -285,6 +285,8 @@ function contaTrocada(t: string, sabe: { quadro: string; mensagem: string; conve
     const certos = [...pedacos.filter((p) => p.includes(nome)).flatMap((p) => [...p.matchAll(new RegExp(REAIS, "g"))].map((m) => valor(m[1].replace(/[.,]$/, "")) * (m[2] ? 1000 : 1))), ...falados];
     for (const m of f.matchAll(new RegExp(String.raw`(?<![a-z])${nome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?: (?:e|de|custa|sai(?: por)?|fica em|esta em|vem|foi|deu|veio|que e))*(?::| \()?\s*(?:de |por )?${REAIS}(?!\d|,\d|\s*(?:por|ao|a|/|para|pra) ?(?:dia|semana|pessoa|cada)| (?:a mais|a menos|mais (?:car|barat|que|do que)|menos (?:que|do que)))`, "g"))) {
       if (/(?:\be|,|\+|\bmais|\bcom)\s+(?:(?:o|a|os|as|sua|seu|do|da)\s+)?$/.test(f.slice(Math.max(0, m.index! - 14), m.index!))) continue;
+      // "metade da internet é R$ 49,95": é uma parte dela (quem confere a conta é `existe`)
+      if (sabe.anotado && /\b(?:metade|terco|quarto|parte|dobro|triplo) d[aeo]s? (?:sua |seu |minha |meu )?$/.test(f.slice(0, m.index!))) continue;
       const v = valor(m[1].replace(/[.,]$/, "")) * (m[2] ? 1000 : 1);
       // "R$ 100 da internet mais R$ 180 da luz: R$ 280": é a soma do que veio antes
       const antes = ate(m.index!);
@@ -443,7 +445,7 @@ function diaTrocado(t: string, itens: Item[], ditos: (n: number) => boolean): st
 }
 
 /** O que a resposta chama de "livre" e de "guardado" é mesmo o livre e o guardado do quadro (ou o que sobra depois do valor dito). */
-function lugarCerto(t: string, sabe: { quadro: string; mensagem: string; conversa?: string }, ditos: number[]): boolean {
+function lugarCerto(t: string, sabe: { quadro: string; mensagem: string; conversa?: string; anotado?: Anotado[] }, ditos: number[]): boolean {
   if (!limiteCerto(t, sabe, ditos) || contaTrocada(t, sabe)) return false;
   const f = fold(t).replace(/\*/g, "");
   const R = "r\\$\\s*(\\d[\\d.]*(?:,\\d{1,2})?)(\\s*mil\\b)?";
@@ -462,7 +464,30 @@ function lugarCerto(t: string, sabe: { quadro: string; mensagem: string; convers
     && confere([`${R} (?:ja )?guardad[oa]s?\\b`, `\\bguardad[oa]s?(?: hoje| agora)?(?: e| sao)?(?: de|:)? ${R}`, `\\b(?:sua )?reserva (?:e|esta|tem)(?: de| em)? ${R}`], linha(/Guardado: R\$[^\n]*|Metas:[^\n]*|guardad[oa]s?[^\n]*/gi));
 }
 
-interface Sabe { quadro: string; mensagem: string; conversa?: string; hoje?: string; prometeu?: boolean; /** do quadro e da conversa, valem só as datas (a frase que vem antes do recibo não traz valor) */ soDatas?: boolean }
+/** Um lançamento que quem escreve recebeu fora do quadro ("Já anotado", ITENS): o nome, o valor e o dia dele. */
+export interface Anotado { nome: string; valor: number; dia?: number | null }
+/** "ganho nov/26: Bolos 730" → Bolos, 730 */
+export const anotadosDe = (linhas: string[] = [], itens: { nome: string; total: number; falta: number; dia?: number | null }[] = []): Anotado[] => [
+  ...linhas.flatMap((x) => { const m = x.match(/^([^:]*):\s*(.+)\s(\d[\d.]*(?:,\d{1,2})?)$/), dia = m?.[1].match(/\bdia (\d{1,2})\b/)?.[1]; return m ? [{ nome: m[2], valor: valor(m[3]), ...(dia ? { dia: Number(dia) } : {}) }] : []; }),
+  ...itens.flatMap((i) => [...new Set([i.total, i.falta])].map((v) => ({ nome: i.nome, valor: v, ...(i.dia ? { dia: i.dia } : {}) }))),
+].filter((a) => a.valor > 0);
+/** As palavras de um nome sem o plural, para achar "bolo" em "Bolos" ("Rui", "luz" e "gás" também são nomes). */
+const raizes = (x: string) => fold(x).split(/[^a-z0-9]+/).filter((p) => p.length > 2 && !/^(?:d[oa]s|n[oa]s|com|por|que|uma|el[ea]|mes|dia|ano|sem|seu|sua|meu|foi|sao|tem)$/.test(p)).map((p) => p.replace(/(?:oes|aes|s)$/, ""));
+/** De duas a doze partes: "por quatro", "em 3 vezes", "metade", "um terço". "Eu e mais 3" são quatro. */
+const ATE_12: Record<string, number> = { dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
+const N12 = String.raw`(\d{1,2}|${Object.keys(ATE_12).join("|")})\b(?! ?(?:reais|mil|contos?|pilas?|paus?|de [a-z]+eiro|[,./]\d))`;
+function partesDitas(t: string): number[] {
+  const f = fold(t).replace(/\*/g, ""), n = (x: string) => ATE_12[x] ?? Number(x);
+  return semRepetidos([
+    ...[...f.matchAll(new RegExp(String.raw`\b(?:por|entre|em|somos|nos|d?[ao]s) (?:nos |os |as )?${N12}`, "g"))].map((m) => n(m[1])),
+    ...[...f.matchAll(new RegExp(String.raw`\b${N12} ?(?:x\b|vezes|partes?|pessoas|amig[oa]s|colegas|parcelas|meses)`, "g"))].map((m) => n(m[1])),
+    ...[...f.matchAll(new RegExp(String.raw`\be (?:com )?mais ${N12}`, "g"))].flatMap((m) => [n(m[1]), n(m[1]) + 1]),
+    ...(/\b(?:metade|meio a meio|dobro)\b/.test(f) ? [2] : []), ...(/\b(?:tercos?|triplo)\b/.test(f) ? [3] : []), ...(/\b(?:um quarto|quarta parte)\b/.test(f) ? [4] : []),
+  ]).filter((x) => x >= 2 && x <= 12);
+}
+/** "Eu e mais 3", "somos 4": quantas pessoas, e não R$ 3,00. */
+const semAsPessoas = (t: string) => t.replace(/\b(e (?:com )?mais|somos(?: em)?|n[oó]s) (?:\d{1,2}|duas|dois|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)\b(?!\s*(?:reais|mil\b|contos?|pilas?|paus?|[,.]\d))/gi, "$1");
+interface Sabe { quadro: string; mensagem: string; conversa?: string; hoje?: string; prometeu?: boolean; /** do quadro e da conversa, valem só as datas (a frase que vem antes do recibo não traz valor) */ soDatas?: boolean; anotado?: Anotado[] }
 /** Só as datas de um texto: "15/12; dia 10". */
 const datasDe = (t: string) => [...t.matchAll(/\b\d{1,2}\/\d{1,2}\b|\bdias? \d{1,2}(?:(?:, | e )\d{1,2})*\b/gi)].map((m) => m[0]).join("; ");
 /** O pedaço da frase antes e depois de um lugar do texto. */
@@ -513,7 +538,7 @@ export function conferirResposta(resposta: string, sabe: Sabe): { texto: string 
   if (/(?<![\wà-ú])excluí(?![\wà-ú])/i.test(semExemplos(t)) || prometeOQueNaoFaz(t)) return NAO;
   const inteiro = sabe.quadro, itens = itensDoQuadro(inteiro);
   if (sabe.soDatas) sabe = { ...sabe, quadro: datasDe(sabe.quadro), conversa: datasDe(sabe.conversa ?? "") };
-  const ditos = [...dinheiroDe(sabe.mensagem, false)].filter((n) => n > 0);
+  const ditos = [...dinheiroDe(sabe.anotado ? semAsPessoas(sabe.mensagem) : sabe.mensagem, false)].filter((n) => n > 0);
   const todos = new Set([...numerosDe(sabe.quadro), ...numerosDe(sabe.mensagem), ...numerosDe(sabe.conversa ?? "")]);
   const dinheiro = [...new Set([...dinheiroDe(sabe.quadro, true), ...ditos, ...dinheiroDe(sabe.conversa ?? "", true)])].filter((n) => n > 0);
   const vezes = [...new Set([...contagensDe(sabe.mensagem), ...contagensDe(sabe.quadro)])];
@@ -521,7 +546,8 @@ export function conferirResposta(resposta: string, sabe: Sabe): { texto: string 
   // o que se multiplica: o valor por dia do quadro, o que ela separa para guardar e o que ela disse
   const porVez = [...ditos, ...[...sabe.quadro.matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?)(?= por dia)|Separado para guardar neste mês: R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor((m[1] ?? m[2]).replace(/\.$/, "")))].filter((n) => n > 0);
   const contagens = [...new Set([...contagensDe(t), ...vezes])];
-  const naResposta = [...new Set([...t.matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor(m[1].replace(/\.$/, ""))))].filter((v) => v > 0 && dinheiro.some((x) => Math.abs(x - v) < 0.011));
+  const anotado = sabe.soDatas ? [] : sabe.anotado ?? [];
+  const naResposta = [...new Set([...t.matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor(m[1].replace(/\.$/, ""))))].filter((v) => v > 0 && (dinheiro.some((x) => Math.abs(x - v) < 0.011) || anotado.some((a) => Math.abs(a.valor - v) < 0.011)));
   const mostrados: number[] = [];
   const porDia = Math.min(...[...sabe.quadro.matchAll(/R\$\s*(\d[\d.]*(?:,\d{1,2})?) por dia\b/g)].map((m) => valor(m[1])), Infinity);
   const livreAgora = valor(sabe.quadro.match(/Livre até o fim de [^:\n]*: R\$\s*(\d[\d.]*(?:,\d{1,2})?)/)?.[1] ?? "0");
@@ -538,6 +564,22 @@ export function conferirResposta(resposta: string, sabe: Sabe): { texto: string 
     // "a internet e a academia somam R$ 180,00": existe, mas é a luz
     if (!sabe.soDatas && !ditos.some(perto) && (EH_A_SOMA[0].test(antes) || EH_A_SOMA[1].test(depois)) && citados(`${antes} , ${depois}`, itens).filter((i) => i.valores.length).length > 1) return false;
     if (dinheiro.some(perto) || ditos.some(perto)) return true;
+    const frase = `${antes} , ${depois}`;
+    // o que está anotado existe; se a frase fala pelo nome, é o valor desse nome: "com bolo, R$ 1.950,00" é o da unha
+    // (a frase sem nome nenhum fala do que ela perguntou: "a de R$ 180,00 é a do dia 3")
+    const daqui = anotado.filter((a) => perto(a.valor)), falamDe = (x: string) => { const palavras = new Set(raizes(x)); return daqui.length ? anotado.filter((a) => raizes(a.nome).some((p) => palavras.has(p))) : []; }, naFrase = falamDe(frase), falados = naFrase.length ? naFrase : falamDe(sabe.mensagem);
+    if (daqui.length && falados.some((a) => daqui.includes(a))) return true;
+    // "5 parcelas de R$ 240,00: R$ 1.200,00", "metade dos R$ 79,90 dá R$ 39,95": as partes estão na frase, e a conta fecha no centavo
+    if (sabe.anotado && !sabe.soDatas) {
+      const partes = [...frase.matchAll(/r\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor(m[1].replace(/[.,]$/, ""))).filter((a) => a > 0 && Math.abs(a - v) > 0.004 && naResposta.some((x) => Math.abs(x - a) < 0.011));
+      const vezesDaFrase = [...contagensDe(frase), ...(/\b(?:metade|dobro)\b/.test(frase) ? [2] : []), ...(/\btriplo\b/.test(frase) ? [3] : [])];
+      if (partes.some((a) => vezesDaFrase.some((n) => Math.abs(a * n - v) < 0.006 || Math.abs(v * n - a) < 0.006 * n))) return true;
+    }
+    // "os R$ 38,00 por quatro dão R$ 9,50", "metade", "3 vezes": de um valor que existe e de que se está falando, em até 12 partes
+    if (sabe.anotado && !sabe.soDatas) {
+      const partes = partesDitas(`${frase} , ${sabe.mensagem}`), ditas = new Set(raizes(`${frase} , ${sabe.mensagem}`)), deles = [...ditos, ...[...frase.matchAll(/r\$\s*(\d[\d.]*(?:,\d{1,2})?)/g)].map((m) => valor(m[1].replace(/[.,]$/, ""))).filter((a) => Math.abs(a - v) > 0.004 && [...naResposta, ...mostrados].some((x) => Math.abs(x - a) < 0.011)), ...anotado.filter((a) => raizes(a.nome).some((p) => ditas.has(p))).map((a) => a.valor)];
+      if (partes.some((n) => deles.some((a) => Math.abs(v * n - a) < 0.0051 * n || Math.abs(a * n - v) < 0.006 || Math.abs(a - a / n - v) < 0.006))) return true;
+    }
     // "entram 2.800 e saem 1.300: sobram 1.500": a conta entre dois números do quadro vale quando os dois estão na resposta
     if (naResposta.some((a, i) => naResposta.some((b, k) => k !== i && (Math.abs(a - b - v) < 0.011 || Math.abs(a + b - v) < 0.011)))) return true;
     // "13 dias a R$ 6,73", "7 meses guardando 200": o valor por dia ou por mês, vezes o que está escrito na própria resposta
@@ -564,7 +606,14 @@ export function conferirResposta(resposta: string, sabe: Sabe): { texto: string 
     numeros.push(...(culpadas.length ? culpadas : reais(t)));
     if (!numeros.length) return NAO;
   }
-  const outroDia = diaTrocado(t, itens, (n) => new RegExp(String.raw`\bdias?\b[^.!?\n]{0,12}\b${n}\b`).test(fold(`${sabe.mensagem}\n${sabe.conversa ?? ""}`)));
+  // "a Gasolina de R$ 180,00 foi dia 3": o dia do que está anotado vale para ele, pelo nome ou pelo valor; o dia da outra Gasolina, não
+  const diaAnotado = (n: number, antes: string, depois: string): "é" | "de outro" | "" => {
+    const frase = `${antes} , ${depois}`, ditas = new Set(raizes(`${frase} , ${sabe.mensagem}`)), reais = (x: string) => [...x.matchAll(/r\$\s*(\d[\d.]*(?:,\d{1,2})?)/gi)].map((m) => valor(m[1].replace(/[.,]$/, ""))), vale = (v: number) => (a: Anotado) => Math.abs(a.valor - v) < 0.011;
+    const citados = anotado.filter((a) => raizes(a.nome).some((p) => ditas.has(p))), ultimo = depois ? reais(antes).pop() : undefined, doValor = ultimo == null ? [] : (citados.length ? citados : anotado).filter(vale(ultimo)), eDele = (l: Anotado[]) => l.some((a) => a.dia === n);
+    if (doValor.length) return eDele(doValor) ? "é" : doValor.every((a) => a.dia) && eDele(citados) ? "de outro" : "";
+    return eDele(citados.length ? citados : anotado.filter((a) => reais(frase).some((v) => vale(v)(a)))) ? "é" : "";
+  };
+  const outroDia = diaTrocado(t, itens, (n) => new RegExp(String.raw`\bdias?\b[^.!?\n]{0,12}\b${n}\b`).test(fold(`${sabe.mensagem}\n${sabe.conversa ?? ""}`)) || diaAnotado(n, t, "") === "é");
   if (outroDia) numeros.push(`dia ${outroDia}`);
   // porcentagem: a que foi dita, ou a parte que um valor da mensagem é de outro
   for (const m of t.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|por cento)/g)) {
@@ -583,7 +632,7 @@ export function conferirResposta(resposta: string, sabe: Sabe): { texto: string 
   const prazoCerto = (n: number) => n > 0 && n <= 366 && Boolean(sabe.hoje) && [n, n - 1].some((k) => todos.has(Number(addDays(sabe.hoje!, k).slice(8, 10))));
   for (const m of t.matchAll(/\bdias?\s+(\d{1,2})\b(?:\s*(?:e|ou)\s*(\d{1,2})\b)?|\b(\d{1,2})\/\d{1,2}\b|\b(\d{1,2})º?\s+de\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)/gi)) {
     uma(m);
-    if ([m[1], m[2], m[3], m[4]].some((x) => x != null && !diaCerto(Number(x)))) numeros.push(m[0].trim());
+    if ([m[1], m[2], m[3], m[4]].some((x) => { const dele = x == null ? "é" : anotado.length ? diaAnotado(Number(x), ...emVolta(t, m.index!, m.index! + m[0].length)) : ""; return dele === "de outro" || (!dele && !diaCerto(Number(x))); })) numeros.push(m[0].trim());
   }
   // os outros números: quantidade grande ou "faltam 12 dias" também precisa existir (menos o ano e o telefone do CVV)
   for (const m of t.matchAll(NUM)) {
@@ -634,8 +683,8 @@ export function semAFraseErrada(resposta: string, sabe: Sabe): string | null {
   return PEDE_NUMERO.test(fold(sabe.mensagem)) && !/\d/.test(r.texto) ? null : r.texto;
 }
 /** Os valores em dinheiro que uma resposta pode usar, para quem escreve corrigir a dele. */
-export const valoresQuePode = (sabe: Pick<Sabe, "quadro" | "mensagem" | "conversa">): number[] =>
-  semRepetidos([...dinheiroDe(sabe.mensagem, false), ...dinheiroDe(sabe.quadro, true), ...dinheiroDe(sabe.conversa ?? "", true)]).filter((v) => v > 0).slice(0, 40);
+export const valoresQuePode = (sabe: Pick<Sabe, "quadro" | "mensagem" | "conversa" | "anotado">): number[] =>
+  semRepetidos([...dinheiroDe(sabe.anotado ? semAsPessoas(sabe.mensagem) : sabe.mensagem, false), ...(sabe.anotado ?? []).filter((a) => raizes(a.nome).some((p) => raizes(sabe.mensagem).includes(p))).map((a) => a.valor), ...dinheiroDe(sabe.quadro, true), ...dinheiroDe(sabe.conversa ?? "", true)]).filter((v) => v > 0).slice(0, 40);
 
 /**
  * A linha de gente que vem antes do que o app respondeu ("Que bom que consertaram!"). Curta, sem dizer que anotou (o

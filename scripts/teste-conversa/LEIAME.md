@@ -60,6 +60,7 @@ npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/prova/provar.ts --p
 npx tsx --tsconfig tsconfig.test.json scripts/teste-conversa/prova/provar.ts --lista scripts/teste-conversa/prova/amostra-40.txt --cerebro PASTA
 ```
 
+- Com `--teste`, cada pedido roda na conta do modo teste: é onde entra primeiro o que ainda não vale para todos (hoje, mudar por `mudancas`).
 - Com `--cerebro` funciona como no `conversar.ts`: `A001-pedido.txt`, `A001-formato.json`, `A001-resposta.json`. A tela só diz o que falta. A pasta nunca tem a resposta certa, mas `prova/` tem: quem faz o papel do cérebro não abre `prova/`.
 - Terminou? O mesmo comando com `--saida ARQUIVO` (fora da pasta do cérebro) escreve a correção: o que a pessoa leu, o que mudou de quanto para quanto, o livre de dezembro e janeiro, e se "desfazer" devolveu tudo.
 - Nota com "?" ou "ler" é para uma pessoa conferir. O teste não julga se o texto está bom.

@@ -88,6 +88,8 @@ export interface Recurring {
   valoresMes?: Record<string, number>;
   /** só no cálculo (repo.datasetOf), nunca guardado: quanto ela é no mês pago em partes, com o que já saiu. O `valoresMes` guarda só o que falta */
   inteira?: Record<string, number>;
+  /** Os meses (AAAA-MM) em que ela não cai: foi para outro mês, ou ela não paga neste (contasPlano.ts). */
+  pula?: string[];
   /** Conta de todo ano (IPVA, seguro, anuidade): cai só no mês do começo, um ano depois do outro. */
   anual?: boolean;
   /** Como ela era até o mês `ate` (inclusive), quando deixou de ser de toda semana, de todo mês ou de todo ano. */
@@ -114,9 +116,9 @@ export function valorNoMes(agora: Pick<Recurring, "valor" | "valoresAntes" | "va
 }
 
 /** A conta fixa vale neste mês? (depois do começo, dentro das parcelas e antes do fim) */
-export function contaNoMes(agora: Pick<Recurring, "inicio" | "parcelas" | "fim" | "anual" | "jeitosAntes">, key: string): boolean {
+export function contaNoMes(agora: Pick<Recurring, "inicio" | "parcelas" | "fim" | "anual" | "jeitosAntes" | "pula">, key: string): boolean {
   const r = comoEra(agora, key);
-  if (!r.inicio) return false;
+  if (!r.inicio || r.pula?.includes(key)) return false;
   const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
   return k >= 1 && (r.parcelas == null || k <= r.parcelas) && !(r.fim && key > r.fim) && (!r.anual || (k - 1) % 12 === 0);
 }
@@ -165,6 +167,8 @@ export interface Bill {
   /** O previsto que vai ser no cartão ("sexta vou gastar 200 no cartão"): até acontecer, ainda não é compra. O gasto marcado
    *  "Compra no cartão" pela tela, sem esta marca, já é. */
   vaiNoCartao?: boolean;
+  /** A parte já paga de uma conta que continua em aberto: a referência dela ("rec:4:2026-12", "bill:7"), a mesma dos avisos. */
+  parteDe?: string;
   /** O valor que estava previsto, quando saiu diferente (a diferença é gasto do dia: a mais tira, a menos devolve). */
   previstoValor?: number;
   /** O pagamento de uma conta de toda semana ("paguei a faxina 100"): de qual conta, quantas vezes ele cobriu, e quanto ainda falta
@@ -293,6 +297,8 @@ export interface Dataset {
   faturasDepois?: Record<string, true>;
   /** Parte já paga das faturas que ainda não foram pagas todas. */
   faturasParciais?: Record<string, number>;
+  /** a conta de mentira (modoTeste.ts): por ora só nela a fatura que ainda não fechou, já coberta pelo que ela adiantou, não conta como paga */
+  teste?: true;
   /** Faturas cujo total a pessoa informou, pela mesma chave. */
   faturasInformadas?: Record<string, FaturaInformada>;
   /** As regras de categoria da pessoa ("padaria" → Mercado). */
@@ -340,6 +346,8 @@ export interface BillView extends Bill {
   fatura?: boolean;
   /** Na fatura ainda em aberto: a parte que já foi paga ("paguei 300 da fatura"). Falta valor − pagoParcial. */
   pagoParcial?: number;
+  /** A fatura ainda não fechou, e o que ela adiantou já cobre as compras: por ora não falta nada, mas ela não está paga. */
+  adiantada?: true;
   /** Na fatura ainda em aberto: a parte do valor que ela ia comprar e não confirmou. Não é do banco, e não entra no que ela paga. */
   porVir?: number;
   /** quanto desta conta (ou das compras desta fatura) sai do dinheiro que ela tinha separado (dinheiroComDono.ts) */
@@ -585,13 +593,15 @@ function cartoesDasPrevisoes(nomes: (string | null)[], cartoes: CartaoCfg[]): (s
   return alvo.map((a) => (a == null ? null : a === "*" ? (resto.length ? resto : cartoes.map((c) => c.id)) : [a]));
 }
 
-type DsContas = Pick<Dataset, "recurring" | "recurringPaid" | "regras"> & Partial<Pick<Dataset, "settings" | "bills" | "faturasPagas" | "faturasParciais">>;
+type DsContas = Pick<Dataset, "recurring" | "recurringPaid" | "regras"> & Partial<Pick<Dataset, "settings" | "bills" | "faturasPagas" | "faturasParciais" | "teste">>;
 
 /** A fatura do cartão no mês está paga: marcada como paga, ou paga em partes até cobrir tudo. */
 function faturaPaga(ds: Pick<DsContas, "faturasPagas" | "faturasParciais">, key: string, cartaoId: string, valor: number): boolean {
   const chave = chaveFaturaPaga(key, cartaoId);
-  return (ds.faturasPagas?.[chave] ?? false) || (valor > 0.004 && (ds.faturasParciais?.[chave] ?? 0) >= valor - 0.005);
+  return (ds.faturasPagas?.[chave] ?? false) || cobreAFatura(ds.faturasParciais?.[chave], valor);
 }
+/** O que ela já pagou cobre todas as compras da fatura. Antes de fechar, isso é adiantamento: ela ainda não está paga. */
+const cobreAFatura = (parcial: number | undefined, valor: number) => valor > 0.004 && (parcial ?? 0) >= valor - 0.005;
 
 /**
  * Com cartão cadastrado, a conta fixa da fatura ("Cartão de crédito 650") é só a previsão: a fatura de verdade (as compras
@@ -608,7 +618,7 @@ function semFaturaDupla(ds: DsContas, key: string, today: string, itens: Recurri
   const cobre = cartoesDasPrevisoes(itens.map((r) => (r.recurring.parcelas == null ? r.recurring.conta : null)), cartoes);
   if (!cobre.some(Boolean)) return itens;
   const valorDe = faturaDoMesPorCartao({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
-  const paga = (c: CartaoCfg) => faturaPaga(ds, key, c.id, valorDe.get(c.id) ?? 0);
+  const paga = (c: CartaoCfg) => faturaPaga(ds, key, c.id, valorDe.get(c.id) ?? 0) && (!ds.teste || fechada(c) || Boolean(ds.faturasPagas?.[chaveFaturaPaga(key, c.id)]));
   // o arquivo da fatura do banco chegou (as compras dele estão no app): a fatura de verdade é conhecida e a previsão sai.
   // Antes a previsão ficava com o total do dia do arquivo e, quando uma compra anotada em dobro era apagada depois, ela
   // cobria a diferença: a fatura diminuía e o mês continuava contando o total velho.
@@ -635,7 +645,8 @@ function semFaturaDupla(ds: DsContas, key: string, today: string, itens: Recurri
       out.push(r);
       return;
     }
-    const total = r2(grupo.reduce((s, c) => s + (valorDe.get(c.id) ?? 0), 0));
+    // (o que ela adiantou antes de fechar abate da previsão, mesmo passando do que já comprou)
+    const total = r2(grupo.reduce((s, c) => { const v = valorDe.get(c.id) ?? 0; return s + (paga(c) || fechada(c) ? v : Math.max(v, v > 0.004 ? ds.faturasParciais?.[chaveFaturaPaga(key, c.id)] ?? 0 : 0)); }, 0));
     const g = ids.join(",");
     const resto = restos.get(g) ?? total;
     // fechada sem nenhuma compra anotada nela, o app não sabe se ela veio vazia ou se as compras não foram anotadas: a
@@ -661,7 +672,7 @@ export function faturasDaPrevisao(ds: DsContas, recurringId: number, key: string
   const cobre = cartoesDasPrevisoes(ativas.map((x) => x.conta), cartoes)[ativas.indexOf(r)];
   if (!cobre) return [];
   const valorDe = faturaDoMesPorCartao({ bills: ds.bills, settings: ds.settings, regras: ds.regras }, key);
-  return cobre.filter((id) => (valorDe.get(id) ?? 0) > 0.004 && !faturaPaga(ds, key, id, valorDe.get(id) ?? 0)).map((id) => chaveFaturaPaga(key, id));
+  return cobre.filter((id) => (valorDe.get(id) ?? 0) > 0.004 && !(ds.teste ? ds.faturasPagas?.[chaveFaturaPaga(key, id)] : faturaPaga(ds, key, id, valorDe.get(id) ?? 0))).map((id) => chaveFaturaPaga(key, id));
 }
 
 export function recurringForMonth(ds: DsContas, key: string, today: string): RecurringItemView[] {
@@ -675,7 +686,7 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
     const k = monthDiff(r.inicio.slice(0, 7), key) + 1;
     if (k < 1) continue;
     if (r.parcelas != null && k > r.parcelas) continue;
-    if (r.fim && key > r.fim) continue;
+    if ((r.fim && key > r.fim) || r.pula?.includes(key)) continue;
     if (r.anual && (k - 1) % 12 !== 0) continue;
     const pago = paid.get(`${r.id}:${key}`) ?? false;
     // toda semana: o valor de cada vez vezes quantas vezes o dia cai no mês (a partir do começo)
@@ -998,10 +1009,12 @@ export function computeAll(ds: Dataset, today: string): Computed {
       const pf = parseISO(mesFecha);
       const fecha = isoDate(pf.y, pf.m, Math.min(cart.fechamento, daysInMonth(pf.y, pf.m)));
       const chaveF = chaveFaturaPaga(key, cart.id);
-      const valorF = sum(itens.map((i) => i.valor));
-      // pagou uma parte ("paguei 300 da fatura"): o resto continua a pagar; se a parte já cobre tudo, está paga
+      const compradoF = sum(itens.map((i) => i.valor));
+      // pagou uma parte ("paguei 300 da fatura"): o resto continua a pagar; se a parte já cobre tudo, não falta nada
       const parcialF = ds.faturasParciais?.[chaveF] ?? 0;
-      const pagoF = (ds.faturasPagas?.[chaveF] ?? false) || (valorF > 0.004 && parcialF >= valorF - 0.005);
+      const pagoF = (ds.faturasPagas?.[chaveF] ?? false) || cobreAFatura(parcialF, compradoF);
+      // antes de fechar, é adiantamento: conta o que saiu, mesmo passando do que já foi comprado, e a compra nova volta a ficar a pagar
+      const adiantou = Boolean(ds.teste) && pagoF && !ds.faturasPagas?.[chaveF] && today < fecha, valorF = adiantou ? r2(Math.max(compradoF, parcialF)) : compradoF;
       const parcial = pagoF ? 0 : r2(Math.min(parcialF, valorF));
       const fv: FaturaView = { month: key, valor: valorF, itens, pago: pagoF, fecha, vence, aberta: today < fecha, ...(parcial > 0.004 ? { pagoParcial: parcial } : {}) };
       if (idx === 0) fatura = fv;
@@ -1014,7 +1027,7 @@ export function computeAll(ds: Dataset, today: string): Computed {
           pago: pagoF, noCartao: false, origem: "cartao", createdAt: "", categoria: "Fatura do cartão", cartaoId: cart.id,
           status: billStatus(pagoF, cart.vencimento, key, today), cat: "Fatura do cartão", fatura: true,
           ...(!pagoF && itens.some((i) => i.aindaVem) ? { porVir: sum(itens.filter((i) => i.aindaVem).map((i) => i.valor)) } : {}),
-          ...(parcial > 0.004 ? { pagoParcial: parcial } : {}), ...(ds.faturasDepois?.[chaveF] ? { pagoDepois: true as const } : {}),
+          ...(parcial > 0.004 ? { pagoParcial: parcial } : {}), ...(ds.faturasDepois?.[chaveF] ? { pagoDepois: true as const } : {}), ...(adiantou ? { adiantada: true as const } : {}),
         });
       }
     });

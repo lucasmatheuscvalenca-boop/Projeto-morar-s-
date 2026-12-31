@@ -64,9 +64,9 @@ beforeEach(async () => {
     comum = r.usuario.id;
   }
   await s.mutateDe(s.ADMIN, (d) => { delete d.escuta; d.ai = { model: "claude-opus-5-5", limitUsd: 100, periodo: "mensal", tetoPessoaUsd: 5 }; d.aiUsage = { totalUsd: 0, byMonth: {}, calls: 0, avisos: [] }; delete d.saude; });
-  for (const q of [comum, TESTE]) await s.mutateDe(q, preencher);
+  for (const q of [comum, TESTE]) await s.mutateDe(q, (d) => { preencher(d); if (q === TESTE) d.testeN = 1; });
 });
-const zerar = async () => { const { mutateDe } = await loja(); pedidos = []; for (const q of [comum, TESTE]) await mutateDe(q, preencher); };
+const zerar = async () => { const { mutateDe } = await loja(); pedidos = []; for (const q of [comum, TESTE]) await mutateDe(q, (d) => { preencher(d); if (q === TESTE) d.testeN = 1; }); };
 const manda = async (texto: string, r: Saida | null | (Saida | null)[] = {}, quem = TESTE, hoje = HOJE, source: "whatsapp" | "app" = "whatsapp") => {
   respostas = [r].flat(); pedidos = [];
   const { comUsuario } = await loja(), { runText } = await import("../src/lib/commands");
@@ -178,7 +178,7 @@ test("a pergunta e o sim, o não e outro assunto, pela conversa", async () => {
 test("naoDeu: a verdade no lugar da promessa, seja qual for a frase dele, e nada muda", async () => {
   for (const [msg, naoDeu, resposta, certo] of [
     ["se a comissão não cair até quinta, só vem dia 10", "condicao", "Combinado, se não cair eu passo para o dia 10!", /pedido com “se”.*Não mudei nada\./s],
-    ["joga a luz pra janeiro", "mover_mes", "Passei a luz para janeiro.", /passar uma conta para outro mês.*Não mudei nada\./si],
+    ["junta a luz com a internet", "juntar", "Juntei as duas.", /juntar duas coisas numa só.*Não mudei nada\./si],
     ["faz um pix pro rui de 30", "pagar_por_ela", "Feito!", /sempre com você.*Não mudei nada\./s],
   ] as const) {
     await zerar();
@@ -188,6 +188,21 @@ test("naoDeu: a verdade no lugar da promessa, seja qual for a frase dele, e nada
     assert.equal(dados(await dela()), antes, msg);
     assert.equal((await dela()).conversa.at(-1)!.texto, r.reply);
   }
+});
+
+test("o que não dá, com a coisa perto: a verdade do app primeiro, e depois a oferta dele; a frase que diz que fez não sai", async () => {
+  for (const [msg, naoDeu, resposta, sai] of [
+    ["bota a luz só de dois em dois meses", "outro", "Dá para tirar a luz só dos meses em que ela não vem.", true], ["faz um pix pro rui de 30", "pagar_por_ela", "Quando você fizer o Pix, me diz que eu anoto.", true], ["paga tudo aí", "pagar_por_ela", "Você já pagou alguma, ou ainda vai pagar?", true],
+    ["junta a luz com a internet", "juntar", "Juntei as duas, posso fazer mais alguma coisa?", false], ["bota a luz só de dois em dois meses", "outro", "Combinado, dá para fazer assim.", false], ["junta a luz com a internet", "juntar", "Um boleto a menos é sempre bom.", false],
+  ] as const) {
+    await zerar(); const antes = dados(await dela()), r = await manda(msg, { naoDeu, resposta }); assert.equal(r.reply.includes(resposta), sai, `${msg}: ${r.reply}`); assert.match(r.reply, sai ? /(?:Não mudei nada\. \S|\S Não mudei nada\.$)/ : naoDeu === "outro" ? /Não mudei nada\. Dá para mudar o valor, o dia, o mês ou o nome, dividir e tirar\.$/ : /Não mudei nada\.$/); assert.equal(dados(await dela()), antes); assert.equal((await dela()).conversa.at(-1)!.texto, r.reply);
+  }
+  // com a oferta de todo mês, a frase de gente continua saindo: a mudança já foi feita
+  await zerar(); const r = await manda("a luz passa pro dia 22", { mudancas: [linha(LUZ, "dia", "22")], resposta: "Depois do vale fica mais folgado." }); assert.match(liso(r.reply), /^Depois do vale fica mais folgado\.\n\nMudei: Luz.*mande todo mês\.$/s); assert.equal((await dela()).conversa.at(-1)!.texto, r.reply);
+  // "deixa como tava": quem leu escolheu "cancela", e a mudança que acabou de ser feita volta
+  const { aindaDevo } = await dela(); assert.ok(aindaDevo?.["rec:12:2026-12"]); const c = await manda("desisti, deixa como tava", { comando: "cancela" }); assert.match(c.reply, /[Dd]esf/); assert.equal((await dela()).aindaDevo?.["rec:12:2026-12"], undefined, c.reply);
+  // e sem o "cancela": o dia de antes é o que estava lá, duas mudanças atrás, e não pergunta a data
+  await zerar(); await manda("a luz passa pro dia 20", { mudancas: [linha(LUZ, "dia", "20")] }); await manda("não pera 20 não 22", { mudancas: [linha(LUZ, "dia", "22")] }); const v = await manda("quer saber, deixa como tava no começo", { mudancas: [linha(LUZ, "dia", "18", { vale: "so_este" })] }); assert.match(liso(v.reply), /Mudei: Luz .*para 18 de dezembro/, v.reply);
 });
 
 test("na mesma mensagem: o gasto entra, a mudança também, e o que não deu é dito sem negar o resto", async () => {
@@ -364,10 +379,10 @@ test("a pergunta do plano continua de pé com outra coisa na mesma mensagem, e o
   await manda("pode mudar");
   assert.equal((await dela()).incomes.find((i) => i.id === 2)!.ganhoManual, 4000);
   // frase que não é do app, e número que ela não disse: não faz, e diz qual
-  for (const [comando, frase] of [["transforma o freela em meta", "o freela é 550, e transforma em meta"], ["emprestei 777 para o Rui", "o freela é 550, e emprestei pro rui"]]) {
+  for (const [comando, frase, dela] of [["transforma o freela em meta", "o freela é 550, e transforma em meta", "transforma em meta"], ["emprestei 777 para o Rui", "o freela é 550, e emprestei pro rui", "emprestei pro rui"]]) {
     await zerar();
-    const s = await manda(frase, { comando, mudancas: [linha(FREELA, "valor", "550")] }), d = await dela();
-    assert.match(s.reply, /Uma parte eu não fiz: /, s.reply); assert.ok(s.reply.includes(comando), s.reply);
+    const s = await manda(frase, { comando, mudancas: [linha(FREELA, "valor", "550")] }), d = await (await loja()).readDocDe(TESTE);
+    assert.ok(s.reply.includes(`Uma parte eu não fiz: *${dela}*`), s.reply); assert.ok(!s.reply.includes(comando), s.reply);
     assert.deepEqual([d.incomes.find((i) => i.id === 3)!.ganhoManual, d.emprestimos!.length], [550, 1]);
   }
   // o mesmo dinheiro com outro valor não entra duas vezes, e ela fica sabendo
@@ -386,8 +401,8 @@ test("com outra coisa na mensagem, a pergunta do plano é a última coisa que el
     [", e gastei 25 no uber dia 31 de novembro", { acoes: [acao({ descricao: "Uber", valor: 25, data: "2026-11-31" })] }, null],
   ];
   const perguntas: [string, unknown[], RegExp, string, (d: Doc) => boolean][] = [
-    ["a comissão vai ser 4000", [linha(COMISSAO, "valor", "4000")], /(?:Isto eu ainda não mudei|Ainda não mudei nada)\. Entendi:\s+Comissão[^]*Posso mudar\?$/, "pode mudar", (d) => d.incomes.find((i) => i.id === 2)!.ganhoManual === 4000],
-    ["tudo que eu tenho pra receber passa pro dia 29", [linha([COMISSAO, FREELA, "G5 Bolo da Rita"], "dia", "29")], /Bolo da Rita é de janeiro: [^]*Mudo também\?$/, "muda também", (d) => d.incomes.find((i) => i.id === 5)!.dia === 29],
+    ["a comissão vai ser 4000", [linha(COMISSAO, "valor", "4000")], /(?:Isto eu ainda não mudei|Ainda não mudei nada)\. Entendi:\s+Comissão[^]*Posso mudar\?$/, "pode mudar · Comissão, R$ 4.000,00", (d) => d.incomes.find((i) => i.id === 2)!.ganhoManual === 4000],
+    ["tudo que eu tenho pra receber passa pro dia 29", [linha([COMISSAO, FREELA, "G5 Bolo da Rita"], "dia", "29")], /Bolo da Rita é de janeiro: [^]*Mudo também\?$/, "muda também · Bolo da Rita, dia 29", (d) => d.incomes.find((i) => i.id === 5)!.dia === 29],
   ];
   for (const source of ["whatsapp", "app"] as const) for (const [frase, mudancas, fim, sim, certo] of perguntas) for (const [mais, saida, antes] of junto) {
     await zerar();
@@ -591,8 +606,8 @@ test("'ainda não caiu' de dois, junto de outra mudança ou de um pedido que o a
   assert.deepEqual([await marcados(), (await dela()).incomes.find((i) => i.id === 4)!.ganhoManual], [["inc:2"], 350]);
   assert.match(liso(valor.reply), /conta com a comissão.*Mudei: Bônus: de R\$ 300,00 para R\$ 350,00/s);
   // com uma parte que o app não faz
-  await comBonus(); const parte = await manda("o bônus ainda não caiu e muda a luz pra dia 20 só esse mês", { mudancas: [linha(BONUS, "feito", "nao")], naoDeu: "mudar_dia" }, TESTE, DIA29);
-  assert.deepEqual(await marcados(), ["inc:4"]); assert.match(liso(parte.reply), /conta com o bônus.*Uma parte eu não fiz: mudar o dia/s);
+  await comBonus(); const parte = await manda("o bônus ainda não caiu e bota a luz só de dois em dois meses", { mudancas: [linha(BONUS, "feito", "nao")], naoDeu: "outro" }, TESTE, DIA29);
+  assert.deepEqual(await marcados(), ["inc:4"]); assert.match(liso(parte.reply), /conta com o bônus.*Uma parte eu não fiz: isso eu ainda não faço/s);
   // com a data nova, é ela que vale
   await comBonus(); await manda("a comissão ainda não caiu, só vem dia 30", { mudancas: [linha(COMISSAO, "feito", "nao"), linha(COMISSAO, "dia", "30")] }, TESTE, DIA29);
   assert.deepEqual([await marcados(), (await dela()).incomes.find((i) => i.id === 2)!.dia], [[], 30]);
@@ -799,7 +814,8 @@ test("o botão diz de qual dinheiro é: tocado duas vezes, ou trocado, só mexe 
     for (const b of [NAO_AULA, SIM_AULA]) assert.equal(liso((await diz(b)).reply), "Agora está assim: da Aula da Lara já caíram R$ 600,00. Se não foi assim, é só me dizer quanto foi.");
     assert.equal(await tudoDela(), tudo);
     await comBonus(emParte); await diz("o rui não me pagou nada", naoCaiu(RUI)); await diz("não, foram 90"); const quitado = await tudoDela();
-    for (const b of [NAO_RUI, SIM_RUI]) { const r = await diz(b); assert.match(r.reply, /^Isso mudou depois que eu perguntei, e não mexi em nada\./); assert.equal(pedidos.length, 0); } assert.equal(await tudoDela(), quitado);
+    // (quem pagou tudo hoje continua na lista: ouve como está, igual ao ganho que já caiu inteiro)
+    for (const b of [NAO_RUI, SIM_RUI]) { const r = await diz(b); assert.equal(liso(r.reply), "Agora está assim: de Rui já voltaram R$ 90,00. Se não foi assim, é só me dizer quanto foi."); assert.equal(pedidos.length, 0); } assert.equal(await tudoDela(), quitado);
   }
 });
 
@@ -1088,9 +1104,9 @@ test("'só este mês' e depois 'é todo mês': os meses que vêm mudam também, 
     // o dia
     await comPensao(mes, 700); await diz("a pensão esse mês é dia 25", vale("dia", "25", SO_ESTE)); await diz("na verdade vai ser sempre dia 25 agora", vale("dia", "25", SEMPRE)); assert.deepEqual(await pensao(), [`${mes}-25 700`, `${seguinte}-25 700`], hoje);
   }
-  // o botão, e ela muda de ideia
-  const diz = fala("2027-01-04"); await comPensao("2027-01", 700); const p = await diz("a pensão vai vir 850", vale("valor", "850")), so = p.botoes?.find((b) => /^Só em janeiro/i.test(b.titulo)); assert.ok(so, p.reply);
-  await diz(so.texto); assert.deepEqual(await pensao(), ["2027-01-10 850", "2027-02-10 700"]); await diz("não, é todo mês", vale("valor", "850", SEMPRE)); assert.deepEqual(await pensao(), ["2027-01-10 850", "2027-02-10 850"]);
+  // sem dizer: só neste mês, na hora, com o botão "Todo mês". Ela muda de ideia
+  const diz = fala("2027-01-04"); await comPensao("2027-01", 700); const p = await diz("a pensão vai vir 850", vale("valor", "850")); assert.deepEqual(p.botoes?.map((b) => b.titulo), ["Todo mês"], p.reply); assert.match(liso(p.reply), /^Mudei: Pensão: de R\$ 700,00 para R\$ 850,00, só em janeiro\..*Se for todo mês, mande todo mês\.$/s);
+  assert.deepEqual(await pensao(), ["2027-01-10 850", "2027-02-10 700"]); await diz("não, é todo mês", vale("valor", "850", SEMPRE)); assert.deepEqual(await pensao(), ["2027-01-10 850", "2027-02-10 850"]);
 });
 
 test("'é todo mês' com o valor que já é: muda do primeiro mês diferente, e pergunta quando só um mês no meio é diferente", async () => {
@@ -1152,4 +1168,333 @@ test("a aula que não é parte de outra: a que caiu inteira, a que já pagou tud
   }
   // sem o registro (já saiu das últimas 300 mudanças): o app não adivinha
   await comAulas(true); await naoCaiuMesmo(await diz(ENGANO, naoCaiu("G31 Aula"))); assert.deepEqual((await aulas()).slice(0, 2), ["22 2026-12 480 0", "23 2026-12 180 0"]);
+});
+
+// ───────── as contas (contasPlano.ts) ─────────
+
+const LUZ = "C12 Luz", ALUGUEL = "C10 Aluguel", parteDe = (item: string, para: string) => ({ ...linha(item, "", para), faz: "dividir" });
+/** (desmarcar deixa a linha "não paga", como o caminho de sempre: não é dado dela) */
+const semMarca = (d: Doc) => dados({ ...d, recurringPaid: d.recurringPaid.filter((p) => p.pago) });
+const contasDe = (d: Doc) => ({ contas: d.recurring.map((r) => [r.conta, r.valor, r.valoresMes ?? {}, r.pula ?? []]), pagas: d.recurringPaid.filter((p) => p.pago).map((p) => `${p.recurringId} ${p.month}`).sort(), soltas: d.bills.map((b) => [b.conta, b.month, b.dia, b.valor, b.pago, b.tipo, b.previsto ?? false]) });
+
+test("a conta paga pelo plano deixa a conta, o livre, o por dia e o saldo como o caminho de sempre; a parte paga sai do saldo e do que falta uma vez só", async (t) => {
+  const { saldoDeHoje } = await import("../src/lib/saldo"), { computeAll } = await import("../src/lib/finance"), { datasetOf } = await import("../src/lib/repo"), { porDiaDoResumo } = await import("../src/lib/resumoMes"), { livreDoMes } = await import("../src/lib/diaADia");
+  t.mock.timers.enable({ apis: ["Date"], now: AGORA });
+  const DIA = "2026-12-21", ve = async (q: string) => { const d = await dela(q), c = computeAll(datasetOf(d), DIA), m = c.overview.atual!, por = porDiaDoResumo(m, DIA); return { ...contasDe(d), saldo: saldoDeHoje(d, c), livre: livreDoMes(m).livre, falta: m.aPagar, pago: m.pago, porDia: por && typeof por === "object" ? por.valor : por, jaSem: d.saldos.at(-1)?.jaSem ?? {} }; };
+  const comSaldo = async (q: string, saldo: [string, number] | null) => { if (saldo) { t.mock.timers.setTime(Date.parse(`${saldo[0]}T13:00:00Z`)); await manda(`saldo ${saldo[1]}`, null, q, saldo[0]); } t.mock.timers.setTime(Date.parse(`${DIA}T15:00:00Z`)); };
+  for (const saldo of [null, ["2026-12-19", 2000], [DIA, 2000]] as ([string, number] | null)[]) {
+    // (a frase seca o app lê sozinho, também no teste: a comparação é com a mesma coisa dita de um jeito que só o cérebro entende)
+    for (const [frase, solta, itens] of [["paguei a luz", "opa, da luz já dei conta viu, tá paga", LUZ], ["paguei a luz hoje", "opa, da luz já dei conta hoje, tá paga viu", LUZ], ["paguei a luz de dezembro; paguei o aluguel de dezembro", "opa, da luz e do aluguel de dezembro já dei conta, tão pagos viu", [LUZ, ALUGUEL]]] as [string, string, string | string[]][]) {
+      t.mock.timers.setTime(+AGORA); await zerar();
+      const ficou: unknown[] = [], disse: string[] = [];
+      for (const q of [comum, TESTE]) { await comSaldo(q, saldo); for (const f of q === comum ? frase.split("; ") : [solta]) disse.push(liso((await manda(f, q === comum ? null : { mudancas: [linha(itens, "feito", "sim")] }, q, DIA)).reply)); ficou.push(await ve(q)); }
+      assert.ok(pedidos.length === 1, `${solta}: não passou pelo cérebro`);
+      assert.deepEqual(ficou[1], ficou[0], `saldo ${saldo}, "${frase}"\n${disse.join("\n")}`);
+    }
+    // a parte: o livre e o por dia ficam (a conta já estava separada), o saldo desce o que saiu, e o que falta pagar também
+    for (const [item, v] of [[LUZ, 100], [ALUGUEL, 500]] as const) {
+      t.mock.timers.setTime(+AGORA); await zerar(); await comSaldo(TESTE, saldo);
+      const antes = await ve(TESTE), r = await manda(`paguei ${v} de ${item.slice(4)} hoje`, { mudancas: [parteDe(item, `${v} pago; resto`)] }, TESTE, DIA), depois = await ve(TESTE);
+      assert.deepEqual([depois.livre, depois.porDia, depois.falta, depois.pago, depois.saldo], [antes.livre, antes.porDia, antes.falta - v, antes.pago + v, antes.saldo == null ? null : antes.saldo - v], `saldo ${saldo}, ${v} de ${item}: ${liso(r.reply)}`);
+    }
+  }
+});
+
+test("paguei 500 do aluguel, pela conversa: diz quanto falta, a conta continua aberta, o resto fecha, e cada 'desfazer' volta um", async () => {
+  const zero = semMarca(await dela()), r = await manda("paguei 500 do aluguel hoje", { mudancas: [parteDe(ALUGUEL, "500 pago; resto")], resposta: "Boa." });
+  assert.match(liso(r.reply), /Anotei: Aluguel \(R\$ 1\.200,00\): pagos R\$ 500,00, faltam R\$ 700,00, para 30 de dezembro/); const meio = semMarca(await dela());
+  await manda("e agora?", { resposta: "Vamos ver." }); assert.match(pedidos[0].system[3].text, /C10 Aluguel \| a pagar 700 de 1200 \| Dez\/26 \| dia 30 \| todo mês/);
+  const f = await manda("paguei o resto do aluguel", { mudancas: [linha(ALUGUEL, "feito", "sim")] }); assert.match(liso(f.reply), /Aluguel \(faltavam R\$ 700,00\): paga/);
+  await manda("desfazer"); assert.equal(semMarca(await dela()), meio); await manda("desfazer"); assert.equal(semMarca(await dela()), zero);
+});
+
+test("dia, valor e outro mês, pela conversa: o botão, o dia que faltava e o desfazer", async () => {
+  const luz = async () => (await dela()).recurring.find((r) => r.id === 12)!;
+  // o dia novo, sem dizer até quando: faz na hora, só neste mês, e oferece todo mês. O "todo mês" dela não gasta outra leitura
+  const inicio = semMarca(await dela()), dias = async () => [(await luz()).dia, (await dela()).aindaDevo?.["rec:12:2026-12"]];
+  let r = await manda("a luz agora é dia 22", { mudancas: [linha(LUZ, "dia", "22")] }); assert.match(liso(r.reply), /^Mudei: Luz \(R\$ 180,00\): do dia 18 para 22 de dezembro, só em dezembro\..*Se for todo mês, mande todo mês\.$/s); assert.deepEqual(r.botoes?.map((b) => b.titulo), ["Todo mês"]); assert.deepEqual(await dias(), [18, "2026-12-22"]);
+  const so = semMarca(await dela()); r = await manda("todo mês"); assert.equal(pedidos.length, 0); assert.match(liso(r.reply), /Luz .*do dia 18 para 22 de janeiro, de janeiro em diante\. A de dezembro fica como estava/); assert.deepEqual(await dias(), [22, "2026-12-22"]);
+  await manda("desfazer"); assert.equal(semMarca(await dela()), so); await manda("desfazer"); assert.equal(semMarca(await dela()), inicio); await zerar();
+  // com outra coisa na mensagem, a oferta é a última linha, e o "todo mês" ainda vale; o que ela manda depois não é resposta
+  r = await manda("a luz passa pro dia 22 e gastei 30 no mercado", { acoes: [acao({ descricao: "Mercado", valor: 30 })], mudancas: [linha(LUZ, "dia", "22")] }); assert.match(liso(r.reply), /Se for todo mês, mande todo mês\.$/); assert.equal((await dela()).bills.length, 3); await manda("todo mês"); assert.deepEqual(await dias(), [22, "2026-12-22"]); await zerar();
+  await manda("a luz passa pro dia 22", { mudancas: [linha(LUZ, "dia", "22")] }); await manda("uber 25"); assert.equal(pedidos.length, 0, "a oferta não é uma pergunta no ar"); assert.deepEqual([...(await dias()), (await dela()).bills.length], [18, "2026-12-22", 3]); await zerar();
+  // "20 não, 22": a segunda mensagem acerta o dia, sem perguntar de novo; e quem lê sabe o que ficou no ar
+  await manda("passa a luz pro dia vinte", { mudancas: [linha(LUZ, "dia", "20")] }); r = await manda("não pera 20 não 22", { mudancas: [linha(LUZ, "dia", "22")] }); assert.match(pedidos[0].system[3].text, /Se o que mudou só neste mês vale para todos \(Luz, dia 20, só em dezembro\)/);
+  assert.match(liso(r.reply), /Mudei: Luz .*do dia 20 para 22 de dezembro, só em dezembro/); assert.deepEqual(await dias(), [18, "2026-12-22"]); await zerar();
+  // "joga a luz pra janeiro": agora ele faz, e quem disse que faz é o app
+  const zero = semMarca(await dela()); r = await manda("joga a luz pro começo de janeiro", { mudancas: [linha(LUZ, "mes", "2027-01")], resposta: "Passei!" });
+  assert.match(liso(r.reply), /Ainda não mudei nada\. Em que dia de janeiro você paga Luz/); assert.doesNotMatch(r.reply, /Passei!/); assert.equal(semMarca(await dela()), zero);
+  r = await manda("dia 5", {}); assert.match(liso(r.reply), /Mudei: Luz \(R\$ 180,00\): de 18 de dezembro para 5 de janeiro/); const d = await dela(); assert.deepEqual([d.bills.at(-1)!.conta, d.bills.at(-1)!.month, d.bills.at(-1)!.dia, d.recurring.find((x) => x.id === 12)!.pula], ["Luz de dezembro", "2027-01", 5, ["2026-12"]]);
+  await manda("desfazer"); assert.equal(semMarca(await dela()), zero);
+});
+
+test("a segunda mensagem corrige a primeira: volta o que era sem perguntar a data, e um nome quase igual pergunta antes de desfazer", async () => {
+  // "o aluguel tava certo": o dia de antes não foi dito, e é o que estava lá
+  const dia = async (id: number) => (await dela()).recurring.find((x) => x.id === id)!.dia, antes = [await dia(10), await dia(12)];
+  await manda("muda o aluguel pro dia 22"); assert.equal(await dia(10), 22, "a frase que o app já conhece muda todo mês");
+  let r = await manda("vixe confundi, 22 é a luz. o aluguel tava certo", { mudancas: [linha(ALUGUEL, "dia", "30", { vale: "daqui_em_diante" }), linha(LUZ, "dia", "22", { vale: "daqui_em_diante" })] });
+  assert.match(liso(r.reply), /Mudei:\n• Aluguel .*para 30 de dezembro, de dezembro em diante\.\n• Luz .*para 22 de dezembro, de dezembro em diante/, r.reply); assert.deepEqual([await dia(10), await dia(12)], [30, 22]); assert.deepEqual(antes, [30, 18]);
+  // um dia que ela não disse, e que nunca foi o dele, continua perguntando
+  await zerar(); await manda("muda o aluguel pro dia 22"); r = await manda("vixe confundi, o aluguel tava certo", { mudancas: [linha(ALUGUEL, "dia", "28", { vale: "daqui_em_diante" })] }); assert.match(r.reply, /A data é essa\?/); assert.equal(await dia(10), 22);
+  // "rui não, ruy": nada é desfeito antes de ela dizer se é o nome ou outra pessoa
+  const deve = async () => { const e = (await dela()).emprestimos![0]; return [e.pessoa, e.devolvido]; };
+  const nomes = async () => { await zerar(); const { mutateDe } = await loja(); await mutateDe(TESTE, (d) => { d.emprestimos![0].pessoa = "Dudu"; }); await manda("opa, o dudu me pagou viu", { mudancas: [linha("E1 Dudu", "feito", "sim")] }); assert.deepEqual(await deve(), ["Dudu", 90]); return manda("dudu não, duda", { mudancas: [linha("E1 Dudu", "feito", "nao")] }); };
+  r = await nomes(); assert.match(liso(r.reply), /^Ainda não mudei nada\..*Dudu é Duda com o nome errado, ou foi outra pessoa que pagou\?$/s, r.reply); assert.deepEqual(r.botoes?.map((b) => b.titulo), ["O nome é Duda", "Foi outra pessoa", "Deixa como está"]); assert.deepEqual(await deve(), ["Dudu", 90]);
+  r = await manda("o nome é Duda"); assert.match(liso(r.reply), /Dudu.*agora é Duda/); assert.deepEqual(await deve(), ["Duda", 90]);
+  await nomes(); await manda("foi outra pessoa"); assert.deepEqual(await deve(), ["Dudu", 0]);
+  // sem outro nome, "foi engano" desfaz direto
+  await zerar(); await manda("opa, o rui me pagou viu", { mudancas: [linha(RUI, "feito", "sim")] }); r = await manda("me enganei, ele não pagou", { mudancas: [linha(RUI, "feito", "nao")] }); assert.deepEqual(await deve(), ["Rui", 0], r.reply);
+});
+
+test("o mesmo pagamento vindo do plano e de uma ação, de uma frase ou como gasto entra uma vez só; e o que é outra coisa não some", async () => {
+  for (const mais of [{ acoes: [acao({ tipo: "pagar_conta", descricao: "Luz", valor: 180 })] }, { acoes: [acao({ tipo: "gasto", descricao: "Luz", valor: 180 })] }, { comando: "paguei a luz" }, {}] as Saida[]) {
+    await zerar(); const r = await manda("opa, da luz já dei conta viu, 180", { ...mais, mudancas: [linha(LUZ, "feito", "sim")] }), d = await dela(); assert.equal(pedidos.length, 1);
+    assert.deepEqual([d.bills.length, d.recurringPaid.filter((p) => p.recurringId === 12 && p.pago).length], [2, 1], `${JSON.stringify(mais).slice(0, 80)}: ${r.reply}`);
+  }
+  for (const mais of [{ acoes: [acao({ tipo: "gasto", descricao: "Luz", valor: 100 })] }, { acoes: [acao({ tipo: "pagar_conta", descricao: "Luz", valor: 100 })] }] as Saida[]) {
+    await zerar(); const r = await manda("opa, dei 100 pra luz, falta o resto", { ...mais, mudancas: [parteDe(LUZ, "100 pago; resto")] }), d = await dela(); assert.equal(pedidos.length, 1); assert.deepEqual([d.bills.length, d.bills.at(-1)!.valor, d.recurring.find((x) => x.id === 12)!.valoresMes], [3, 100, { "2026-12": 80 }], r.reply);
+  }
+  // o plano diz o valor, e a ação diz que pagou
+  await zerar(); let r = await manda("a luz veio 214 e eu já paguei", { acoes: [acao({ tipo: "pagar_conta", descricao: "Luz", valor: 214 })], mudancas: [linha(LUZ, "valor", "214", { vale: "so_este" })] }), d = await dela();
+  assert.deepEqual([d.recurring.find((x) => x.id === 12)!.valoresMes, d.recurringPaid.some((p) => p.recurringId === 12 && p.pago), d.bills.length], [{ "2026-12": 214 }, true, 2], r.reply);
+  // outra coisa junto: as duas acontecem, num desfazer só
+  await zerar(); const zero = semMarca(await dela()); r = await manda("opa, da luz já dei conta e gastei 30 no mercado", { acoes: [acao({ descricao: "Mercado", valor: 30 })], mudancas: [linha(LUZ, "feito", "sim")] }); d = await dela(); assert.equal(pedidos.length, 1);
+  assert.deepEqual([d.bills.length, d.recurringPaid.some((p) => p.recurringId === 12 && p.pago)], [3, true], r.reply); await manda("desfazer"); assert.equal(semMarca(await dela()), zero);
+});
+
+test("na conversa, o valor de um mês que passou, dito pelo nome, sai na primeira vez no modo teste; o de outro nome, não; e para os outros nada muda", async () => {
+  const { mutateDe } = await loja(), poe = (d: Doc) => { d.incomes.push(...([["Unhas", 1950], ["Bolos", 730]] as const).map(([descricao, v], i) => ({ ...d.incomes[0], id: 20 + i, month: "2026-11", descricao, tipo: "Outro" as const, ganhoManual: v }))); };
+  for (const [quem, resposta, leituras] of [[TESTE, "Com bolo: foram R$ 730,00 em novembro.", 1], [TESTE, "Com bolo: foram R$ 1.950,00 em novembro.", 2], [comum, "Com bolo: foram R$ 730,00 em novembro.", 2]] as const) {
+    await zerar(); await mutateDe(quem, poe); const r = await manda("mês passado eu tirei mais com bolo ou com faxina", [{ resposta }, { resposta: "Com bolo." }], quem);
+    assert.equal(pedidos.length, leituras, r.reply); if (leituras === 1) assert.match(r.reply, /R\$ 730,00 em novembro/); else assert.doesNotMatch(r.reply, /1\.950/);
+  }
+});
+
+test("quem pagou hoje continua na lista até o fim do dia: 'foi engano, o rui não pagou' volta o que ele deve", async () => {
+  const rui = async () => { const e = (await dela()).emprestimos![0]; return [e.valor, e.devolvido, e.quitadoEm ?? null]; };
+  await manda("o rui me pagou", { mudancas: [linha(RUI, "feito", "sim")] }); assert.deepEqual(await rui(), [90, 90, HOJE]);
+  const r = await manda("ih, foi engano, o rui não pagou não", { mudancas: [linha(RUI, "feito", "nao")] });
+  assert.match(pedidos[0].system[3].text, /\nE1 Rui \| já pagou hoje \| 90 \| Dez\/26 \| dia 22/); assert.deepEqual(await rui(), [90, 0, null], r.reply); assert.match(liso(r.reply), /Rui \(R\$ 90,00\): voltou para o que te devem/);
+  // no dia seguinte, sai da lista
+  await manda("o rui me pagou", { mudancas: [linha(RUI, "feito", "sim")] }); await manda("oi", { resposta: "Oi." }, TESTE, "2026-12-13"); assert.doesNotMatch(pedidos[0].system[3].text, /E1 Rui/);
+});
+
+test("mudou de dezembro em diante: a frase de gente sai, o botão é 'Só em dezembro', e 'só esse mês' vale sem gastar outra leitura", async () => {
+  const S = { vale: "daqui_em_diante" }, plano = { mudancas: [linha("C12 Luz", "valor", "200", S)], resposta: "Essa luz não dá sossego." }, luz = async () => { const { ops } = await import("../src/lib/repo"), { computeAll } = await import("../src/lib/finance"), { datasetOf } = await import("../src/lib/repo"), d = structuredClone(await dela()); for (const m of ["2027-01", "2027-02"]) ops.ensureMonth(d, m); return computeAll(datasetOf(d), HOJE).months.filter((m) => m.key >= "2026-12").map((m) => m.recorrentes.find((r) => r.recurring.conta === "Luz")?.valor); };
+  for (const [resposta, le] of [["só esse mês", 0], ["só em dezembro", 0]] as const) {
+    await zerar(); const antes = dados(await dela()), r = await manda("a luz subiu de novo, agora tá 200", plano);
+    assert.match(liso(r.reply), /^Essa luz não dá sossego\.\n\nMudei: Luz: de R\$ 180,00 para R\$ 200,00, de dezembro em diante\..*Se for só este mês, mande só em dezembro\.$/s); assert.deepEqual(r.botoes, [{ titulo: "Só em dezembro", texto: "só em dezembro · Luz" }]); assert.deepEqual(await luz(), [200, 200, 200]);
+    const s = await manda(resposta, { resposta: "não devia ler" }); assert.equal(pedidos.length, le, resposta); assert.match(liso(s.reply), /^Certo, só em dezembro\. /); assert.deepEqual(await luz(), [200, 180, 180]);
+    await manda("desfazer"); assert.deepEqual(await luz(), [200, 200, 200]); await manda("desfazer"); assert.equal(dados(await dela()), antes);
+  }
+  // dito de outro jeito, quem lê sabe o que está no ar e o que mandar
+  await zerar(); await manda("a luz subiu de novo, agora tá 200", plano); await manda("não moça, mês que vem volta ao que era", { mudancas: [linha("C12 Luz", "valor", "180", { ...S, desde: "2027-01" })] });
+  assert.match(pedidos[0].system[3].text, /é só deste \(Luz, .*de dezembro em diante\)\. Se ela disser que é só este, mande "mudancas" com o de antes \(valor 180\), "daqui_em_diante" e "desde" 2027-01/); assert.deepEqual(await luz(), [200, 180, 180]);
+  // "sim" e "ok" não mudam mais nada
+  await zerar(); await manda("a luz subiu de novo, agora tá 200", plano); await manda("ok", { resposta: "Certo." }); assert.deepEqual(await luz(), [200, 200, 200]);
+});
+
+test("o plano muda sem perguntar, e a volta vai junto até para quem já anotou bastante; no gasto comum, segue a regra de sempre", async () => {
+  const { mutateDe } = await loja(), muitas = (d: Doc) => { d.actions = Array.from({ length: 14 }, (_, k) => ({ id: k + 1, source: "whatsapp", text: "x", summary: "x", createdAt: "2026-12-01T12:00:00Z", undo: [], undone: false })) as never; };
+  await mutateDe(TESTE, muitas); const r = await manda("a comissão vem dia 22", { mudancas: [linha(COMISSAO, "dia", "22")] }); assert.match(r.reply, /Errou\? Mande \*desfazer\*\./);
+  await zerar(); await mutateDe(TESTE, muitas); const s = await manda("uber 25"); assert.doesNotMatch(s.reply, /Errou\?/);
+});
+
+test("o que não dá: a frase de quem leu diz o que não dá e o que é perto; o 'isso eu ainda não faço' não sai repetido", async () => {
+  const antes = dados(await dela()), fala = "De dois em dois meses eu não faço. Dá para tirar a luz só dos meses em que ela não vem.";
+  const r = await manda("bota a luz só de dois em dois meses", { naoDeu: "outro", resposta: fala }); assert.equal(r.reply, `${fala} Não mudei nada.`); assert.equal(dados(await dela()), antes);
+  const s = await manda("bota a luz só de dois em dois meses", { naoDeu: "outro" }); assert.equal(s.reply, "Isso eu ainda não faço por aqui. Não mudei nada. Dá para mudar o valor, o dia, o mês ou o nome, dividir e tirar.");
+  const p = await manda("paga tudo aí", { naoDeu: "pagar_por_ela" }); assert.equal(p.reply, "Pagar, transferir e cobrar é sempre com você: eu anoto e lembro. Não mudei nada. Quando fizer, me avisa que eu marco.");
+});
+
+test("o botão de antes, tocado depois de outra mudança ou de outra pergunta: vale só para a dele, sem ler de novo, e a pergunta de agora continua", async () => {
+  const { comUsuario } = await loja(), { runText } = await import("../src/lib/commands"), { ops } = await import("../src/lib/repo");
+  const toca = async (b: { texto: string } | undefined) => { assert.ok(b); pedidos = []; const r = await comUsuario(TESTE, () => runText(b.texto, { source: "whatsapp", today: HOJE, hora: 12, agora: AGORA, botao: true })); assert.equal(pedidos.length, 0, "o toque não passa por quem lê"); return r; };
+  const { computeAll } = await import("../src/lib/finance"), { datasetOf } = await import("../src/lib/repo");
+  const conta = async (nome: string) => { const d = structuredClone(await dela()); ops.ensureMonth(d, "2027-01"); return computeAll(datasetOf(d), HOJE).months.filter((m) => m.key >= "2026-12").map((m) => m.recorrentes.find((r) => r.recurring.conta === nome)!.valor); };
+  const veio = (nome: string, cod: string, v: string) => manda(`${nome} veio ${v}`, { mudancas: [linha(cod, "valor", v)] });
+  const zero = dados(await dela()), luz = await veio("a luz", "C12 Luz", "214"), aluguel = await veio("o aluguel", "C10 Aluguel", "1250");
+  assert.deepEqual([luz.botoes, aluguel.botoes].map((b) => b?.map((x) => x.texto)), [["todo mês · Luz, R$ 214,00"], ["todo mês · Aluguel, R$ 1.250,00"]]);
+  const r = await toca(luz.botoes![0]); assert.match(liso(r.reply), /^Mudei: Luz: de R\$ 180,00 para R\$ 214,00, de janeiro em diante/); assert.deepEqual([await conta("Luz"), await conta("Aluguel")], [[214, 214], [1250, 1200]]);
+  // tocado de novo, já está; e "todo mês", escrito, é do aluguel, que foi o último
+  assert.match(liso((await toca(luz.botoes![0])).reply), /já está assim/i); await manda("todo mês"); assert.equal(pedidos.length, 0); assert.deepEqual([await conta("Luz"), await conta("Aluguel")], [[214, 214], [1250, 1250]]);
+  for (let k = 0; k < 4; k++) await manda("desfazer"); assert.equal(dados(await dela()), zero);
+  // desfeita a mudança, o botão dela não faz mais nada
+  assert.match((await toca(luz.botoes![0])).reply, /^Não mudei nada/); assert.equal(dados(await dela()), zero);
+  // com outra pergunta do app no ar ("foi só uma parte?"), a dela continua valendo
+  await zerar(); const l2 = await veio("a luz", "C12 Luz", "214"), p = await manda("paguei 500 do aluguel", { acoes: [acao({ tipo: "pagar_conta", descricao: "Aluguel", valor: 500 })] }); assert.match(p.reply, /Foi só uma parte/); assert.ok((await dela()).esperando?.pagou);
+  await toca(l2.botoes![0]); assert.deepEqual(await conta("Luz"), [214, 214]); assert.ok((await dela()).esperando?.pagou, "a pergunta do aluguel sumiu"); const pagou = async () => (await dela()).bills.filter((b) => b.conta === "Aluguel").map((b) => b.valor); assert.deepEqual(await pagou(), []); await toca(p.botoes![0]); assert.deepEqual(await pagou(), [500]);
+  // e o contrário: o botão do aluguel, com a oferta da luz no ar
+  await zerar(); const q = await manda("paguei 500 do aluguel", { acoes: [acao({ tipo: "pagar_conta", descricao: "Aluguel", valor: 500 })] }), l3 = await veio("a luz", "C12 Luz", "214"); await toca(q.botoes![0]); assert.deepEqual([await conta("Luz"), await pagou()], [[214, 180], [500]]); await toca(l3.botoes![0]); assert.deepEqual(await conta("Luz"), [214, 214]);
+  // "Pode mudar" e depois "Deixa como está" da mesma pergunta: já mudou, e a resposta não diz que ficou como estava
+  await zerar(); const acha = await manda("acho que a luz é 230", { mudancas: [linha("C12 Luz", "valor", "230", { vale: "so_este" })] }), [sim, deixa] = [acha.botoes!.find((b) => b.titulo === "Pode mudar"), acha.botoes!.find((b) => b.titulo === "Deixa como está")];
+  await toca(sim); assert.deepEqual(await conta("Luz"), [230, 180]); assert.equal(liso((await toca(deixa)).reply), "Não mudei nada agora: isso você já tinha respondido."); assert.deepEqual(await conta("Luz"), [230, 180]);
+});
+
+const COMO_TAVA = { comando: "cancela", resposta: "Pagar antes também é bom." }, oMesDela = async () => { const d = await dela(), { computeAll } = await import("../src/lib/finance"), { datasetOf, ops } = await import("../src/lib/repo"); ops.ensureMonth(d, "2027-01"); ops.ensureMonth(d, "2027-02"); const c = computeAll(datasetOf(d), HOJE); return JSON.stringify([d.aindaDevo ?? {}, c.months.filter((m) => m.key >= "2026-12").map((m) => [m.key, m.recorrentes.map((r) => [r.recurring.conta, r.valor, r.recurring.dia, r.pago]), m.avulsas.map((b) => [b.conta, b.valor, b.dia, b.pago]), m.incomes.filter((x) => !x.auto).map((x) => [x.descricao, x.ganho, x.dia, x.status]).sort()])]); };
+test("'deixa como tava', depois de mudar a mesma coisa duas vezes seguidas: volta ao que era antes das duas, e um 'desfazer' devolve de uma vez", async () => {
+  const zero = await oMesDela(), par = async (a: Saida, b: Saida) => { await zerar(); const x = await manda("a luz é dia 20", a), um = await oMesDela(), y = await manda("não pera, a luz é dia 22", b), dois = await oMesDela(); assert.notEqual(um, zero, x.reply); assert.notEqual(dois, um, y.reply); return { um, dois }; };
+  const M = (...mudancas: unknown[]): Saida => ({ mudancas }), dia = (cod: string, v: string, mais = {}) => linha(cod, "dia", v, mais), LUZ = "C12 Luz", FALAS = ["ah quer saber, deixa como tava que eu vou pagar é amanhã mesmo", "deixa como era", "esquece, deixa quieto", "bota do jeito que tava"];
+  for (const [a, b, diz] of [
+    ["a luz é dia 20", "não pera, vinte não, vinte e dois", /^[^]*Luz voltou para o dia 18\./], ["a luz deu 200", "não, 210", /Luz voltou para R\$ 180,00\./], ["a comissão é dia 22", "não, dia 23", /Comissão voltou para o dia 20\./], ["a comissão vai ser 900", "aliás, 950", /Comissão voltou para R\$ 800,00\./],
+    ["a comissão vem dia 5 de janeiro", "não, dia 10 de janeiro", /Comissão voltou /], ["a comissão chama bônus", "não, chama prêmio", /Prêmio voltou a ser Comissão \(R\$ 800,00, 20 de dezembro\)\./i], ["a luz é dia 20", "e deu 200", /Luz voltou ao que era: R\$ 180,00, 18 de dezembro\./],
+    ["a comissão vai ser 900", "e vem metade dia 20 e metade dia 28", /Comissão voltou ao que era: R\$ 800,00, 20 de dezembro\./],
+  ] as [string, string, RegExp][]) {
+    const G = "G2 Comissão", v = (t: string) => t.match(/\d+(?!.*\d)/)?.[0] ?? "", so = { vale: "so_este" };
+    const faz = (t: string, outra: string): unknown => /luz/.test(outra) ? (/deu|210/.test(t) ? linha(LUZ, "valor", v(t)) : dia(LUZ, /vinte e dois/.test(t) ? "22" : v(t))) : /janeiro/.test(t) ? linha(G, "mes", `2027-01-${v(t).padStart(2, "0")}`) : /chama/.test(t) ? linha(G, "nome", t.split(" ").at(-1)!) : /metade/.test(t) ? { ...linha(G, "", t.match(/\d+/g)!.map((x) => `metade 2026-12-${x}`).join("; "), so), faz: "dividir" } : /dia/.test(t) ? dia(G, v(t)) : linha(G, "valor", v(t));
+    for (const fala of FALAS.slice(0, /luz é dia 20/.test(a) ? 4 : 1)) {
+      await zerar(); const x = await manda(a, M(faz(a, a))), um = await oMesDela(); let seg = faz(b, a) as { itens: string[] };
+      if (/chama/.test(b)) { const { itensDoPlano } = await import("../src/lib/mudancas"), { computeAll } = await import("../src/lib/finance"), { datasetOf } = await import("../src/lib/repo"), d = await dela(), l = itensDoPlano(d, computeAll(datasetOf(d), HOJE), HOJE).filter((i) => /^(?:Comissão|Bônus)/i.test(i.nome)); seg = { ...seg, itens: [`${l[0].codigo} ${l[0].nome}`] }; }
+      const y = await manda(b, M(seg)), dois = await oMesDela(); assert.notEqual(um, zero, `${a}: ${x.reply}`); assert.notEqual(dois, um, `${b}: ${y.reply}`);
+      const r = await manda(fala, COMO_TAVA); assert.equal(await oMesDela(), zero, `${a} / ${b} / ${fala}: ${r.reply}`); assert.match(liso(r.reply), diz); assert.doesNotMatch(r.reply, /cancela|não fiz|Marquei|paga\b/);
+      // de novo, já está como era; e o "desfazer" volta as duas de uma vez, depois uma de cada vez, como sempre
+      assert.match(liso((await manda(fala, COMO_TAVA)).reply), /já está como era/); assert.equal(await oMesDela(), zero);
+      await manda("desfazer"); assert.equal(await oMesDela(), dois, r.reply); await manda("desfazer"); assert.equal(await oMesDela(), um); await manda("desfazer"); assert.equal(await oMesDela(), zero);
+    }
+  }
+  // o "todo mês" tocado no meio também volta; "desfazer" ou "cancela", secos, continuam voltando um passo
+  await zerar(); await manda("a luz é dia 20", M(dia(LUZ, "20"))); await manda("todo mês"); await manda("deixa como tava", COMO_TAVA); assert.equal(await oMesDela(), zero);
+  for (const seco of ["desfazer", "cancela"]) { const { um } = await par(M(dia(LUZ, "20")), M(dia(LUZ, "22"))); await manda(seco, { comando: "desfazer" }); assert.equal(await oMesDela(), um, seco); }
+  // sem ninguém para ler, a frase dela basta; e "deixa como está" não volta nada
+  await par(M(dia(LUZ, "20")), M(dia(LUZ, "22"))); const s = await manda("deixa como tava", null); assert.equal(await oMesDela(), zero, s.reply); const { dois } = await par(M(dia(LUZ, "20")), M(dia(LUZ, "22"))); await manda("deixa como está", null); assert.equal(await oMesDela(), dois);
+  // com uma pergunta no ar, é dela que ela desistiu: o que já tinha mudado fica. E quem lê marcar a luz como paga não vale: ela só vai pagar amanhã
+  for (const lido of [COMO_TAVA, null]) { const { dois } = await par(M(dia(LUZ, "20")), M(dia(LUZ, "22"))), p = await manda("acho que o aluguel é 1300", M(linha("C10 Aluguel", "valor", "1300", { vale: "so_este" }))); assert.match(p.reply, /\?/); await manda("deixa como tava", lido); assert.equal(await oMesDela(), dois); assert.equal((await dela()).esperando, undefined); }
+  await par(M(dia(LUZ, "20")), M(dia(LUZ, "22"))); const amanha = await manda(FALAS[0], { ...COMO_TAVA, acoes: [acao({ tipo: "pagar_conta", descricao: "Luz", valor: 180, data: "2026-12-13" })] }); assert.equal((await dela()).recurringPaid.some((x) => x.recurringId === 12 && x.pago), false, amanha.reply); assert.equal(await oMesDela(), zero, amanha.reply);
+  // junto de outra mudança, na mesma mensagem
+  await par(M(dia(LUZ, "20")), M(dia(LUZ, "22"))); const j = await manda("deixa a luz como tava, e o aluguel é dia 28", { comando: "cancela", mudancas: [dia("C10 Aluguel", "28")] }), d = await dela(); assert.deepEqual([d.aindaDevo?.["rec:12:2026-12"], d.aindaDevo?.["rec:10:2026-12"]], [undefined, "2026-12-28"], j.reply);
+});
+test("'deixa a luz como tava' só mexe na luz: não apaga outra coisa, nem um pagamento por baixo, e um 'desfazer' sempre devolve", async () => {
+  const LUZ = "C12 Luz", ALUGUEL = "C10 Aluguel", M = (...mudancas: unknown[]): Saida => ({ mudancas }), gastos = async () => (await dela()).bills.length, zero = await oMesDela(), tinha = await gastos();
+  const mercado = () => manda("gastei 50 no mercado", { acoes: [acao({ descricao: "Mercado", valor: 50 })] });
+  // a luz não mudou, e o último passo é de outra coisa: o gasto fica, e a resposta diz que não mudou
+  for (const lido of [COMO_TAVA, { comando: "desfazer" }, null]) {
+    await zerar(); await mercado(); const r = await manda("deixa a luz como tava", lido); assert.equal(await gastos(), tinha + 1, r.reply); assert.match(liso(r.reply), /Não mudei Luz/);
+    await zerar(); await manda("o aluguel é 1300", M(linha(ALUGUEL, "valor", "1300"))); const era = await oMesDela(), a = await manda("a luz deixa como tava", lido); assert.equal(await oMesDela(), era, a.reply); assert.match(liso(a.reply), /Não mudei Luz/);
+  }
+  // junto de outro pedido: só o outro é feito
+  await zerar(); await mercado(); const j = await manda("deixa a luz como tava, e o aluguel é 1300", { comando: "cancela", ...M(linha(ALUGUEL, "valor", "1300")) }); assert.equal(await gastos(), tinha + 1, j.reply); assert.match(liso(j.reply), /Não mudei Luz[^]*Aluguel[^]*1\.300,00/);
+  // duas numa mensagem só: com o nome de uma, nenhuma volta sem ela saber; sem nome, voltam as duas, e o "desfazer" devolve
+  await zerar(); await manda("a luz veio 214 e o aluguel 1300", M(linha(LUZ, "valor", "214"), linha(ALUGUEL, "valor", "1300"))); const duas = await oMesDela(); assert.notEqual(duas, zero);
+  const u = await manda("a luz deixa como tava", COMO_TAVA); assert.equal(await oMesDela(), duas, u.reply); assert.match(liso(u.reply), /Não mudei Luz/);
+  await manda("deixa como tava", COMO_TAVA); assert.equal(await oMesDela(), zero); await manda("desfazer"); assert.equal(await oMesDela(), duas);
+  // o que ela já pagou da conta não some por baixo da volta do valor
+  await zerar(); await manda("paguei 80 da luz, falta o resto", M({ ...linha(LUZ, "", "80 pago; resto"), faz: "dividir" })); const paga80 = await oMesDela(), b = await gastos(); assert.equal(b, tinha + 1);
+  await manda("a luz veio 214", M(linha(LUZ, "valor", "214"))); const v = await manda("deixa a luz como tava", COMO_TAVA); assert.deepEqual([await gastos(), await oMesDela()], [b, paga80], v.reply);
+  // e o pagamento sozinho, se foi a última coisa, ainda volta
+  await zerar(); await manda("paguei a luz", null); const pg = await manda("deixa a luz como tava", COMO_TAVA); assert.equal((await dela()).recurringPaid.some((x) => x.recurringId === 12 && x.month === "2026-12" && x.pago), false, pg.reply); assert.equal(await oMesDela(), zero);
+});
+test("'deixa como tava' com outra coisa no meio: volta só o último passo, diz o que voltou e pergunta da outra; com o nome, volta a que ela disse", async () => {
+  const LUZ = "C12 Luz", dia = (cod: string, v: string): Saida => ({ mudancas: [linha(cod, "dia", v)] }), zero = await oMesDela(), da = async (id: number) => (await dela()).aindaDevo?.[`rec:${id}:2026-12`]?.slice(8) ?? String((await dela()).recurring.find((x) => x.id === id)!.dia);
+  const mercado = () => manda("gastei 50 no mercado", { acoes: [acao({ descricao: "Mercado", valor: 50 })] });
+  // outra conta no meio
+  await manda("a luz é dia 20", dia(LUZ, "20")); await manda("o aluguel é dia 28", dia("C10 Aluguel", "28")); let r = await manda("deixa como tava", COMO_TAVA); assert.deepEqual([await da(12), await da(10)], ["20", "30"], r.reply);
+  assert.match(liso(r.reply), /Aluguel voltou para o dia 30\.[^]*Você também mudou Luz, que antes era dia 18\. É para voltar para lá\?$/); assert.deepEqual(r.botoes?.map((b) => b.titulo), ["Volta como era", "Deixa como está"]);
+  const meio = await oMesDela(); await manda("sim", null); assert.equal(await oMesDela(), zero); await manda("desfazer"); assert.equal(await oMesDela(), meio);
+  // o botão faz o mesmo, sem passar por quem lê; e "deixa como está" não muda nada
+  for (const [k, fica] of [[0, zero], [1, meio]] as const) {
+    await zerar(); await manda("a luz é dia 20", dia(LUZ, "20")); await manda("o aluguel é dia 28", dia("C10 Aluguel", "28")); r = await manda("deixa como tava", COMO_TAVA); pedidos = [];
+    const { comUsuario } = await loja(), { runText } = await import("../src/lib/commands"), t = await comUsuario(TESTE, () => runText(r.botoes![k].texto, { source: "whatsapp", today: HOJE, hora: 12, agora: AGORA, botao: true })); assert.equal(await oMesDela(), fica, t.reply); assert.equal(pedidos.length, 0);
+  }
+  // um gasto no meio, e a mesma conta antes e depois dele: um passo só, e a pergunta
+  await zerar(); await manda("a luz é dia 20", dia(LUZ, "20")); await mercado(); await manda("a luz é dia 22", dia(LUZ, "22")); r = await manda("deixa como tava", COMO_TAVA); assert.equal(await da(12), "20", r.reply); assert.match(liso(r.reply), /Luz voltou para o dia 20\.[^]*Luz, que antes era dia 18\. É para voltar para lá\?$/); await manda("sim", null); assert.deepEqual([await da(12), (await dela()).bills.length], ["18", 3]);
+  // o gasto por último: é ele que volta, e a pergunta é da luz
+  await zerar(); await manda("a luz é dia 20", dia(LUZ, "20")); await mercado(); r = await manda("deixa como tava", COMO_TAVA); assert.deepEqual([await da(12), (await dela()).bills.length], ["20", 2], r.reply); assert.match(liso(r.reply), /Desfeito: Anotado: R\$ 50,00[^]*Luz, que antes era dia 18/);
+  // com o nome, é a luz, e o gasto fica
+  await zerar(); await manda("a luz é dia 20", dia(LUZ, "20")); await manda("a luz é dia 22", dia(LUZ, "22")); await mercado(); r = await manda("a luz deixa como tava", COMO_TAVA); assert.deepEqual([await da(12), (await dela()).bills.length], ["18", 3], r.reply);
+  // duas depois do gasto: ainda é um passo só, e a pergunta diz de onde ela saiu
+  await zerar(); await manda("a luz é dia 20", dia(LUZ, "20")); await mercado(); await manda("a luz é dia 22", dia(LUZ, "22")); await manda("a luz é dia 23", dia(LUZ, "23")); r = await manda("deixa como tava", COMO_TAVA); assert.equal(await da(12), "22", r.reply); assert.match(liso(r.reply), /Luz, que antes era dia 18\./);
+  // o dia que ela mudou depois em outra conta fica, e um "desfazer" devolve só a luz
+  await zerar(); await manda("a luz é dia 20", dia(LUZ, "20")); await manda("o aluguel é dia 28", dia("C10 Aluguel", "28")); r = await manda("a luz deixa como tava", COMO_TAVA); assert.deepEqual([await da(12), await da(10)], ["18", "28"], r.reply); await manda("desfazer"); assert.deepEqual([await da(12), await da(10)], ["20", "28"]);
+  // mudada na tela: o que ela fez lá não volta junto
+  const { mutateDe } = await loja(), { ops } = await import("../src/lib/repo"); await zerar(); await manda("a luz é dia 20", dia(LUZ, "20")); await manda("a luz é dia 22", dia(LUZ, "22")); await mutateDe(TESTE, (d) => { ops.log(d, "app", "Luz", ops.mudarValorFixa(d, 12, 190, "2026-12")); });
+  const tela = await oMesDela(); r = await manda("deixa a luz como tava", COMO_TAVA); assert.equal(await oMesDela(), tela); assert.match(liso(r.reply), /Não mudei nada: Luz mudou de outro jeito depois disso\. Me diz como era/); r = await manda("deixa como tava", COMO_TAVA); assert.equal((await dela()).recurring.find((x) => x.id === 12)!.valor, 180); assert.equal(await da(12), "22", r.reply);
+});
+test("'deixa como tava' na conta deste mês já paga: a mudança só valia para a frente, ela volta e o app diz como ficou, e o 'desfazer' devolve", async () => {
+  const { mutateDe } = await loja(), { ops } = await import("../src/lib/repo"), LUZ = "C12 Luz", tudo = async () => { const d = await dela(); return JSON.stringify([d.recurring, d.aindaDevo ?? {}, d.bills.length]); };
+  const paga = async () => { await zerar(); await mutateDe(TESTE, (d) => { ops.setRecurringPaid(d, 12, "2026-12", true); }); };
+  const daqui = { vale: "daqui_em_diante", desde: "2027-01" };
+  for (const [frase, faz, diz] of [
+    ["a luz agora é 220 todo mês", linha(LUZ, "valor", "220", daqui), /Luz de janeiro voltou para R\$ 180,00\./], ["a luz passou pro dia 25 todo mês", linha(LUZ, "dia", "25", daqui), /Luz de janeiro voltou para o dia 18\./],
+    ["tira a luz", { ...linha(LUZ, "", "", daqui), faz: "apagar" }, /Luz voltou ao que era: R\$ 180,00, 18 de janeiro\./],
+  ] as [string, unknown, RegExp][]) for (const lido of [{ comando: "cancela" }, null] as (Saida | null)[]) {
+    await paga(); const zero = await tudo(), m = await manda(frase, { mudancas: [faz] }), um = await tudo(); assert.notEqual(um, zero, m.reply);
+    const r = await manda("deixa como tava", lido); assert.equal(await tudo(), zero, r.reply); assert.match(liso(r.reply), diz); assert.doesNotMatch(liso(r.reply), /Não mudei nada/);
+    // de novo, já está; e o "desfazer" devolve a mudança
+    assert.match(liso((await manda("deixa como tava", lido)).reply), /já está como era|Não mudei nada|Ainda não mexi|nada/i); assert.equal(await tudo(), zero); await manda("desfazer"); assert.equal(await tudo(), um, r.reply);
+  }
+  // duas seguidas na mesma conta: volta ao que era antes das duas, e diz o valor
+  await paga(); const zero = await tudo(); await manda("a luz agora é 220 todo mês", { mudancas: [linha(LUZ, "valor", "220", daqui)] }); await manda("230 na verdade", { mudancas: [linha(LUZ, "valor", "230", daqui)] });
+  const r = await manda("deixa como tava", { comando: "cancela" }); assert.equal(await tudo(), zero, r.reply); assert.match(liso(r.reply), /Luz de janeiro voltou para R\$ 180,00\./);
+});
+test("volta uma e muda outra na mesma mensagem: primeiro volta o que estava no ar, depois muda, a resposta mostra os dois, e um 'desfazer' devolve os dois", async () => {
+  const dia = async (id: number) => { const d = await dela(); return d.aindaDevo?.[`rec:${id}:2026-12`] ?? d.recurring.find((x) => x.id === id)!.dia; }, foto = async () => { const d = await dela(); return semMarca(d) + JSON.stringify(d.aindaDevo ?? {}); }, poe = () => manda("aluguel dia 22", { mudancas: [linha(ALUGUEL, "dia", "22")] }), FRASE = "vixe confundi, 22 é a luz. o aluguel tava certo";
+  const zero = await foto(), luz22 = [linha(LUZ, "dia", "22")];
+  // o cérebro escreve "cancela" ou "desfazer", numa frase ou numa ação, com a oferta de "todo mês" no ar
+  for (const volta of [{ comando: "cancela" }, { comando: "desfazer" }, { comando: "Desfaz." }, { acoes: [acao({ tipo: "desfazer" })] }] as Saida[]) {
+    await zerar(); await poe(); const meio = await foto(); assert.notEqual(meio, zero, "o aluguel não mudou");
+    const r = await manda(FRASE, { ...volta, mudancas: luz22, resposta: "Com tanta conta, é fácil trocar." }), t = liso(r.reply), onde = `${JSON.stringify(volta).slice(0, 60)}: ${t}`;
+    assert.deepEqual([await dia(10), await dia(12)], [30, "2026-12-22"], onde); assert.match(t, /Desfeito: Aluguel .*dia 30 para 22 de dezembro.*\n\nMudei: Luz .*dia 18 para 22 de dezembro, só em dezembro\.[^]*Se for todo mês, mande todo mês\.$/, onde); assert.doesNotMatch(t, /não fiz|cancela|Desfaz\./i, onde); assert.deepEqual(r.botoes?.map((b) => b.texto), ["todo mês · Luz, dia 22"]);
+    // o "todo mês" agora é da luz
+    const oferta = await foto(); await manda("todo mês"); assert.deepEqual([(await dela()).recurring.find((x) => x.id === 12)!.dia, (await dela()).recurring.find((x) => x.id === 10)!.dia], [22, 30]); await manda("desfazer"); assert.equal(await foto(), oferta);
+    // a mensagem inteira volta de uma vez, e a de antes, no outro "desfazer"
+    await manda("desfazer"); assert.equal(await foto(), meio, onde); await manda("desfazer"); assert.equal(await foto(), zero, onde);
+  }
+  // com ações no lugar do plano: "não era o aluguel, era 22 de uber"
+  for (const volta of [{ comando: "cancela" }, { comando: "desfazer" }]) {
+    await zerar(); await poe(); const meio = await foto(), r = await manda("não, confundi: foi 22 de uber, o aluguel tava certo", { ...volta, acoes: [acao({ descricao: "Uber", valor: 22 })] }); assert.equal(await dia(10), 30, r.reply); assert.equal((await dela()).bills.length, 3); assert.match(liso(r.reply), /Desfeito: Aluguel[^]*Uber/); assert.doesNotMatch(r.reply, /não fiz|cancela/i);
+    await manda("desfazer"); assert.equal(await foto(), meio, r.reply);
+  }
+  // o plano e uma ação junto, e o "todo mês" já tocado: volta a conta como ela era antes das duas
+  await zerar(); await poe(); await manda("todo mês"); let r = await manda(`${FRASE}, e gastei 30 no mercado`, { comando: "cancela", mudancas: luz22, acoes: [acao({ descricao: "Mercado", valor: 30 })] }); assert.deepEqual([(await dela()).recurring.find((x) => x.id === 10)!.dia, await dia(10), await dia(12), (await dela()).bills.length], [30, 30, "2026-12-22", 3], r.reply); assert.doesNotMatch(r.reply, /não fiz/);
+  // o plano também arruma a que voltou: já está certa, e nada é feito duas vezes
+  await zerar(); await poe(); r = await manda(FRASE, { comando: "cancela", mudancas: [linha(ALUGUEL, "dia", "30"), ...luz22] }); assert.deepEqual([await dia(10), await dia(12)], [30, "2026-12-22"], r.reply);
+  // com uma pergunta sem resposta, nada tinha mudado: ela sai do ar, e o resto é feito
+  await zerar(); await mandaPergunta(); const antes = (await dela()).actions.length; r = await manda("não, deixa a comissão. a luz é que é dia 22", { comando: "cancela", mudancas: luz22 }); assert.deepEqual([(await dela()).incomes.find((i) => i.id === 2)!.ganhoManual, await dia(12), (await dela()).actions.length], [800, "2026-12-22", antes + 1], r.reply); assert.match(r.reply, /ficou como estava/); assert.doesNotMatch(r.reply, /não fiz|cancela/i);
+  // sem nada para voltar, ela fica sabendo, sem ler o nome do comando; e o que é de outra conversa não volta
+  await zerar(); r = await manda("cancela, a luz é dia 22", { comando: "cancela", mudancas: luz22 }); assert.equal(await dia(12), "2026-12-22"); assert.match(liso(r.reply), /Uma parte eu não fiz: não achei o que é para voltar ao que era/); assert.doesNotMatch(r.reply, /cancela/i);
+  const { mutateDe } = await loja(); await zerar(); await poe(); await mutateDe(TESTE, (d) => { const ha = (seg: number) => new Date(Date.now() - seg * 1000).toISOString(); d.actions.at(-1)!.createdAt = ha(90); d.conversa.forEach((m) => { m.at = ha(90); }); d.conversa.push({ de: "voce", texto: "bom dia", at: ha(30), via: "whatsapp" }); });
+  r = await manda("cancela, a luz é dia 22", { comando: "cancela", mudancas: luz22 }); assert.deepEqual([await dia(10), await dia(12)], ["2026-12-22", "2026-12-22"], r.reply); assert.match(r.reply, /não achei o que é para voltar/);
+  // o nome de um comando nunca aparece: o que não deu para fazer é dito com as palavras dela
+  await zerar(); for (const [comando, frase, diz] of [["tira o 2", "a luz é dia 22, e tira o segundo da lista", /não entendi tudo o que você pediu|tira o segundo da lista/], ["sim", "a luz é dia 22, beleza", /não entendi tudo/], ["zera o mercado", "a luz é dia 22 e o mercado zera pra mim", /o mercado zera pra mim/]] as const) { r = await manda(frase, { comando, mudancas: luz22 }); assert.ok(!r.reply.includes(`*${comando}*`), r.reply); if (/não fiz/.test(r.reply)) assert.match(r.reply, diz); }
+  // a volta vale mesmo quando o resto precisa de resposta
+  await zerar(); await poe(); r = await manda("confundi, o aluguel tava certo, acho que é a comissão que é 4000", { comando: "cancela", mudancas: [linha(COMISSAO, "valor", "4000")] }); assert.equal(await dia(10), 30); assert.match(liso(r.reply), /Desfeito: Aluguel[^]*Isto eu ainda não mudei[^]*Posso mudar\?$/); await manda("sim"); assert.equal((await dela()).incomes.find((i) => i.id === 2)!.ganhoManual, 4000);
+});
+
+test("a mesma frase mandada duas vezes seguidas não soma duas vezes: pergunta, e só repete se ela tocar; 'mais 400' e a frase depois de desfazer são feitas na hora", async () => {
+  const frase = "paguei 400 do aluguel, falta o resto", plano = { mudancas: [parteDe(ALUGUEL, "400 pago; resto")] }, pagou = async () => (await dela()).bills.filter((b) => b.conta === "Aluguel" && b.pago).map((b) => b.valor), zero = semMarca(await dela());
+  await manda(frase, plano); assert.deepEqual(await pagou(), [400]);
+  for (const outra of [frase, "Paguei 400 do aluguel,  falta o resto"]) { const r = await manda(outra, plano); assert.deepEqual(await pagou(), [400], r.reply); assert.match(liso(r.reply), /Isso você já me disse agora há pouco, e eu já anotei\. Faço de novo\?$/); assert.deepEqual(r.botoes?.map((b) => b.titulo), ["Faz de novo", "Deixa como está"]); }
+  await manda("deixa como está"); assert.deepEqual(await pagou(), [400]);
+  let r = await manda(frase, plano); await manda(r.botoes![0].texto); assert.deepEqual(await pagou(), [400, 400]); await manda("desfazer"); assert.deepEqual(await pagou(), [400]);
+  // desfeita, a frase de novo é a primeira
+  await manda("desfazer"); assert.equal(semMarca(await dela()), zero); r = await manda(frase, plano); assert.deepEqual(await pagou(), [400], r.reply);
+  // dita de outro jeito, é mais uma parte
+  r = await manda("paguei mais 400 do aluguel", { mudancas: [parteDe(ALUGUEL, "400 pago; resto")] }); assert.deepEqual(await pagou(), [400, 400], r.reply);
+});
+
+test("o que não deu é dito uma vez só: com a frase de quem leu, o 'Uma parte eu não fiz' do app não vai junto; se a frase não diz, vai", async () => {
+  const naoDa = "Trocar o nome dessa dívida eu não consigo, ela continua como empréstimo da cunhada. Mas quando você falar da Socorro, já sei que é ela.", frase = "aquele empréstimo da cunhada bota o nome dela é socorro", sobre = ["a cunhada que emprestou o dinheiro se chama Socorro"];
+  let r = await manda(frase, { sobre, naoDeu: "fora_da_lista", resposta: naoDa }), t = liso(r.reply); assert.ok(t.includes(naoDa), t); assert.match(t, /Socorro\. Vou levar isso em conta/); assert.doesNotMatch(t, /Uma parte eu não fiz|não achei isso/, t); assert.equal((await dela()).sobre?.length, 1);
+  // a frase não diz o que ficou de fora: quem diz é o app
+  for (const resposta of ["", "Que bom que ela ajudou.", "Não dá para gastar mais nada este mês."]) { await zerar(); r = await manda(frase, { sobre, naoDeu: "fora_da_lista", resposta }); assert.match(liso(r.reply), /Uma parte eu não fiz: não achei isso no que você tem anotado\. Me diz o nome ou o valor\?/, resposta); }
+  // com uma mudança feita, e sem mais nada feito
+  await zerar(); r = await manda("a luz é dia 22, e bota o nome da dívida de socorro", { mudancas: [linha(LUZ, "dia", "22", { vale: "so_este" })], naoDeu: "outro", resposta: "O nome da dívida eu não troco por aqui." }); t = liso(r.reply); assert.match(t, /O nome da dívida eu não troco por aqui\.[^]*Mudei: Luz/); assert.doesNotMatch(t, /isso eu ainda não faço/, t);
+  await zerar(); r = await manda(frase, { naoDeu: "fora_da_lista", resposta: naoDa }); t = liso(r.reply); assert.equal(t, `${naoDa} Não mudei nada.`);
+});
+const mandaPergunta = () => manda("a comissão vai ser 4000", { mudancas: [linha(COMISSAO, "valor", "4000")] });
+
+test("a conta que ela passou para o mês que vem, paga antes: é ela que fica paga, e não um gasto novo; sem o cérebro também, e fora do modo teste nada muda", async () => {
+  const { mutateDe } = await loja(), { ops } = await import("../src/lib/repo"), novo = async () => { await zerar(); for (const q of [comum, TESTE]) await mutateDe(q, (d) => { for (const r of d.recurring) ops.setRecurringPaid(d, r.id, "2026-11", true); }); };
+  const luzes = async (quem = TESTE) => (await dela(quem)).bills.filter((b) => /luz/i.test(b.conta)).map((b) => `${b.month} ${b.conta} ${b.valor} ${b.pago ? "paga" : "aberta"}`);
+  for (const frase of ["paguei a luz", "paguei a luz de dezembro", "paguei 180 da luz"]) {
+    await novo(); await manda("a luz desse mês eu só pago dia 5 de janeiro", { mudancas: [linha(LUZ, "mes", "2027-01-05")] }); assert.deepEqual(await luzes(), ["2027-01 Luz de dezembro 180 aberta"]);
+    const r = await manda(frase, null); assert.match(liso(r.reply), /^Paga: Luz de dezembro/, `${frase}: ${r.reply}`); assert.deepEqual(await luzes(), ["2027-01 Luz de dezembro 180 paga"], frase);
+    await manda("desfazer", null); assert.deepEqual(await luzes(), ["2027-01 Luz de dezembro 180 aberta"]);
+  }
+  // uma parte paga e o resto adiado: "paguei a luz" é o resto
+  await novo(); await manda("paguei 100 da luz, o resto só dia 5 de janeiro", { mudancas: [parteDe(LUZ, "100 pago; resto 2027-01-05")] }); await manda("paguei a luz", null); assert.ok((await luzes()).includes("2027-01 Luz de dezembro 80 paga"), (await luzes()).join());
+  // a avulsa que só tem o mesmo nome, com outro valor, não é ela; e fora do modo teste segue como sempre
+  const avulsa = async (quem: string) => mutateDe(quem, (d) => { ops.addBill(d, { month: "2027-01", conta: "Dentista", valor: 200, dia: 5 }); }), dentista = async (quem = TESTE) => (await dela(quem)).bills.filter((b) => b.conta === "Dentista").map((b) => `${b.month} ${b.valor} ${b.pago ? "paga" : "aberta"}`).sort();
+  await novo(); await avulsa(TESTE); await manda("paguei 90 do dentista", null); assert.deepEqual(await dentista(), ["2026-12 90 paga", "2027-01 200 aberta"]);
+  await novo(); await avulsa(comum); const r = await manda("paguei o dentista", null, comum); assert.match(liso(r.reply), /^Quanto foi\?/); assert.deepEqual(await dentista(comum), ["2027-01 200 aberta"]);
 });
