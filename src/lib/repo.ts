@@ -5,13 +5,13 @@ import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup
 import { addMonths, diaLocal, isMonthKey, mesNoAlcance, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
 import { conferirSaldo } from "./saldo";
-import { comoEra, valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
+import { comoEra, valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, pagasNaSemana, recurringForMonth, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
 import { nomeBeneficio } from "./beneficio";
 import { corrigirVr, temVrErrado } from "./vr";
 import { avisosDeFabrica } from "./meuJeito";
-import { contaDesmarcada, contaPaga } from "./parcelaPaga";
+import { acertaADivida, contaDesmarcada, contaPaga, fechouPeloPreco, parteDaFixa, somaDasPartes } from "./parcelaPaga";
 import { fold } from "./text";
 import { refDoGanho } from "./ganhosDeAntes";
 
@@ -35,6 +35,16 @@ function marcaDoGanho(antes: Income | null, depois: Pick<Income, "month" | "stat
   return jaAcabou((antes ?? depois).month) ? false : antes ? true : undefined;
 }
 
+/** As contas fixas pagas em partes, com o valor inteiro de cada mês (o que falta mais o que já saiu), para a tela Contas fixas e a previsão. */
+function comAInteira(d: Doc): Recurring[] {
+  return d.recurring.map((r) => {
+    const partes = d.bills.filter((b) => b.daSemana?.rec === r.id || parteDaFixa(d, b, r)), fechou = r.semana == null ? [] : d.recurringPaid.filter((p) => p.recurringId === r.id && p.pago && p.valor != null).map((p) => p.month);
+    if (!partes.length && !fechou.length) return r;
+    const meses = new Set([...partes.map((b) => b.month), ...fechou]);
+    return { ...r, inteira: Object.fromEntries([...meses].map((k) => [k, r2(partes.reduce((s, b) => (b.month === k ? s + b.valor : s), recurringForMonth({ ...d, recurring: [r] }, k, `${k}-01`)[0]?.valor ?? 0))])) };
+  });
+}
+
 export function datasetOf(d: Doc): Dataset {
   // meses de antes de a pessoa começar no app não contam (o dinheiro daquele mês não está aqui)
   const desde = mesDoComeco(d), saldo = d.saldos?.at(-1)?.em;
@@ -43,8 +53,8 @@ export function datasetOf(d: Doc): Dataset {
     months: d.months.filter((m) => conta(m.key)).map((m) => ({ key: m.key, guardado: m.guardado ?? null })),
     // dinheiro de passagem (entrou e saiu para outra pessoa) não conta em nada: nem ganho, nem 30%, nem gasto
     incomes: d.incomes.filter((i) => conta(i.month) && !i.repasse),
-    recurring: d.recurring,
-    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.pago && p.paidAt && jaAcabou(p.month, diaLocal(p.paidAt)) ? { depois: true as const } : {}) })),
+    recurring: comAInteira(d),
+    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.pago && p.paidAt && jaAcabou(p.month, diaLocal(p.paidAt)) ? { depois: true as const } : {}) })),
     // compra no cartão de antes do começo entra (só) na fatura que vence depois dele
     bills: d.bills.filter((b) => (conta(b.month) || b.noCartao) && !b.repasse),
     holidays: d.holidays,
@@ -116,6 +126,12 @@ export interface NewBill {
   tipo?: "Fixa" | "Variável";
   dia?: number | null;
   valor: number;
+  /** o pagamento de uma conta de toda semana (finance.ts: Bill.daSemana) */
+  daSemana?: Bill["daSemana"];
+  /** o pagamento de uma dívida (parcelaPaga.ts) */
+  abateu?: Bill["abateu"];
+  /** o previsto que é uma conta, e não um gasto */
+  aPagar?: true;
   pago?: boolean;
   noCartao?: boolean;
   origem?: string;
@@ -209,6 +225,9 @@ export const ops = {
       ...(b.cartaoId ? { cartaoId: b.cartaoId } : {}),
       ...(b.repasse ? { repasse: true } : {}),
       ...(b.previsto ? { previsto: true } : {}),
+      ...(b.daSemana ? { daSemana: b.daSemana } : {}),
+      ...(b.abateu ? { abateu: b.abateu } : {}),
+      ...(b.aPagar ? { aPagar: true } : {}),
       ...(b.vaiNoCartao && b.noCartao ? { vaiNoCartao: true } : {}),
       ...(b.ajusteFatura ? { ajusteFatura: b.ajusteFatura } : {}),
       ...(b.noCartao && b.faturaDoBanco ? { faturaDoBanco: b.faturaDoBanco } : {}),
@@ -229,7 +248,8 @@ export const ops = {
     // a compra do arquivo da fatura que mudou de dia, de cartão ou saiu do cartão: a fatura volta a ser a das datas do app
     const mudou = (k: "month" | "dia" | "cartaoId" | "noCartao" | "parcelas") => k in patch && (patch[k] ?? null) !== (prev[k] ?? null);
     if (prev.faturaDoBanco && !("faturaDoBanco" in patch) && (["month", "dia", "cartaoId", "noCartao", "parcelas"] as const).some(mudou)) delete d.bills[i].faturaDoBanco;
-    return [{ op: "restoreBill", row: prev }];
+    // a parte paga de uma dívida, corrigida ou desmarcada: a dívida acompanha
+    return [{ op: "restoreBill", row: prev }, ...acertaADivida(d, prev, d.bills[i])];
   },
 
   deleteBill(d: Doc, id: number): UndoOp[] {
@@ -237,7 +257,7 @@ export const ops = {
     if (i < 0) return [];
     const [prev] = d.bills.splice(i, 1);
     // o que tinha saído de uma meta dela volta para a meta
-    return [{ op: "restoreBill", row: prev }, ...(prev.doDono?.meta != null ? ops.somarNaMeta(d, prev.doDono.meta, prev.doDono.valor) : [])];
+    return [{ op: "restoreBill", row: prev }, ...acertaADivida(d, prev, null), ...(prev.doDono?.meta != null ? ops.somarNaMeta(d, prev.doDono.meta, prev.doDono.valor) : [])];
   },
 
   /**
@@ -259,6 +279,41 @@ export const ops = {
       r.valoresAntes = [...(r.valoresAntes ?? []), { ate: ultimoPassado, valor: passado }];
     r.valor = valor;
     return [{ op: "restoreRecurring", row: prev }];
+  },
+
+  /** O preço novo, com uma parte da conta deste mês já paga: falta o preço novo menos a parte. Se a parte já paga tudo, a conta fecha. */
+  precoComParte(d: Doc, id: number, valor: number, mes: string): UndoOp[] {
+    const r = d.recurring.find((x) => x.id === id), ja = r ? somaDasPartes(d, r, mes) : 0, p = d.recurringPaid.find((x) => x.recurringId === id && x.month === mes && x.pago), reabre = fechouPeloPreco(d, id, mes);
+    // já paga de verdade: não muda, mas se ela desmarcar vale o preço novo
+    if (r && p?.cheia != null && !reabre) { p.cheia = valor; return []; }
+    if (!r || !ja || (p && !reabre)) return [];
+    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r, valoresMes: { ...r.valoresMes } } }, ...(reabre ? ops.setRecurringPaid(d, id, mes, false) : [])], resta = Math.max(0, r2(valor - ja));
+    r.valoresMes = { ...r.valoresMes, [mes]: resta };
+    return resta > 0.004 ? undo : [...undo, ...ops.setRecurringPaid(d, id, mes, true, undefined, valor)];
+  },
+
+  /**
+   * A tela não entra no Desfazer: mudou o preço (ou o dia, ou o nome) de uma conta com partes, e desfazer a parte trazia a conta de antes, com
+   * o preço velho junto. O que o Desfazer das partes guarda passa a ser a conta de agora; `muda`: quanto ela ficou mais cara neste mês.
+   */
+  telaNoDesfazer(d: Doc, id: number, mes: string, muda: number): void {
+    const r = d.recurring.find((x) => x.id === id)!, vivas = d.actions.filter((a) => !a.undone && a.undo), daConta = (a: (typeof vivas)[number]) => a.undo!.some((u) => u.op === "restoreRecurring" && u.row.id === id);
+    const nome = fold(r.conta).trim(), eram = vivas.filter(daConta).flatMap((a) => { const antes = a.undo!.find((u) => u.op === "restoreRecurring" && u.row.id === id) as { row: Recurring }; return a.undo!.flatMap((u) => (u.op === "restoreBill" && parteDaFixa(d, u.row, antes.row) ? [u.row.id] : [])); });
+    const partes = new Set([...eram, ...d.bills.filter((b) => b.month === mes && parteDaFixa(d, b, r)).map((b) => b.id)]);
+    for (const a of vivas.filter(daConta)) if (a.undo!.some((u) => (u.op === "deleteBill" && partes.has(u.id)) || (u.op === "restoreBill" && partes.has(u.row.id)))) a.undo = a.undo!.map((u) => {
+      if (u.op === "restoreBill" && partes.has(u.row.id) && fold(u.row.conta).trim() !== nome && !u.row.conta.startsWith("Dívida: ")) return { ...u, row: { ...u.row, conta: r.conta } };
+      if (u.op !== "restoreRecurring" || u.row.id !== id) return u;
+      const { valoresMes, fim, ordem } = u.row, era = valoresMes?.[mes];
+      return { ...u, row: { ...r, fim, ordem, valoresMes: era == null || Math.abs(era) < 0.005 ? valoresMes : { ...valoresMes, [mes]: r2(era + muda) } } };
+    });
+  },
+
+  /** A conta mudou de nome: as partes já pagas dela vão junto, porque é pelo nome que o app as acha. */
+  partesComONome(d: Doc, id: number, nome: string): UndoOp[] {
+    const r = d.recurring.find((x) => x.id === id), partes = r && r.conta !== nome ? d.bills.filter((b) => fold(b.conta).trim() === fold(r.conta).trim() && parteDaFixa(d, b, r)) : [];
+    const undo: UndoOp[] = partes.map((b) => ({ op: "restoreBill", row: { ...b } }));
+    for (const b of partes) b.conta = nome;
+    return undo;
   },
 
   /** A conta passa a cair de outro jeito a partir de `mes` (toda semana, todo mês): até o mês anterior, fica como era. */
@@ -307,7 +362,7 @@ export const ops = {
     const ate = ultimoMes ?? addMonths(ops.mesSemPagar(d, id, mesAtual), -1);
     const fim = (ultimoMes || pagos.length) && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
     const sai = d.recurringPaid.filter((p) => p.recurringId === id && (!fim || p.month > fim));
-    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true, em: p.paidAt }))];
+    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}) }))];
     d.recurringPaid = d.recurringPaid.filter((p) => !sai.includes(p));
     if (fim) r.fim = fim;
     else d.recurring.splice(i, 1);
@@ -371,17 +426,28 @@ export const ops = {
     if (faturas.length) return faturas.flatMap((chave) => ops.setFaturaPaga(d, chave, true));
     return ops.setRecurringPaid(d, recurringId, month, pago);
   },
-  setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean): UndoOp[] {
+  /** `valor`: só na conta de toda semana, o que saiu ao fechar o mês. Sem ele, é o que faltava. `inteira`: a de todo mês paga em partes, quanto ela é. */
+  setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean, valor?: number, inteira?: number): UndoOp[] {
     if (pago) ops.mesDoPagamento(d, month);
+    // com semanas já pagas, fica guardado quanto faltava: apagar uma delas depois não muda este pagamento
+    const falta = pago && valor == null && pagasNaSemana(d.bills, recurringId, month).length ? recurringForMonth(d, month, `${month}-01`).find((r) => r.recurring.id === recurringId && !r.pago)?.valor : undefined, saiu = pago ? valor ?? falta : undefined;
     const i = d.recurringPaid.findIndex((p) => p.recurringId === recurringId && p.month === month);
-    const prev = i >= 0 ? d.recurringPaid[i].pago : false, em = i >= 0 ? d.recurringPaid[i].paidAt : null;
-    const row = { recurringId, month, pago, paidAt: pago ? new Date().toISOString() : null };
+    const prev = i >= 0 ? d.recurringPaid[i].pago : false, em = i >= 0 ? d.recurringPaid[i].paidAt : null, era = i >= 0 ? d.recurringPaid[i].valor : undefined;
+    const rec = d.recurring.find((x) => x.id === recurringId), partes = rec ? somaDasPartes(d, rec, month) : 0, eraCheia = i >= 0 ? d.recurringPaid[i].cheia : undefined, undo: UndoOp[] = [];
+    const cheia = pago ? inteira ?? (partes ? r2(rec!.valoresMes![month] + partes) : undefined) : undefined;
+    // desmarcou a que foi paga em partes: falta a conta inteira menos as partes que ainda existem, e não só o último pagamento
+    if (!pago && prev && eraCheia != null && rec?.valoresMes?.[month] != null && Math.abs(rec.valoresMes[month] + partes - eraCheia) > 0.004) {
+      const { [month]: _ultimo, ...outros } = rec.valoresMes, resta = Math.max(0, r2(eraCheia - partes));
+      undo.push({ op: "restoreRecurring", row: { ...rec, valoresMes: { ...rec.valoresMes } } });
+      rec.valoresMes = !partes && Math.abs(valorNoMes({ ...rec, valoresMes: undefined }, month) - resta) < 0.005 ? outros : { ...outros, [month]: resta };
+    }
+    const row = { recurringId, month, pago, paidAt: pago ? new Date().toISOString() : null, ...(saiu != null ? { valor: saiu } : {}), ...(cheia != null ? { cheia } : {}) };
     if (i >= 0) d.recurringPaid[i] = row;
     else d.recurringPaid.push(row);
     // a parcela de uma dívida: pagar a conta é pagar a dívida, e desmarcar devolve
     if (pago && !prev) contaPaga(d, recurringId, month);
     else if (!pago && prev) contaDesmarcada(d, recurringId, month);
-    return [{ op: "setRecurringPaid", recurringId, month, pago: prev, em }];
+    return [...undo, { op: "setRecurringPaid", recurringId, month, pago: prev, em, ...(era != null ? { valor: era } : {}), ...(eraCheia != null ? { cheia: eraCheia } : {}) }];
   },
 
   addIncome(d: Doc, i: Omit<Income, "id" | "ordem" | "auto"> & { auto?: boolean }): UndoOp[] {
@@ -651,7 +717,7 @@ export const ops = {
         return;
       }
       case "setRecurringPaid":
-        ops.setRecurringPaid(d, op.recurringId, op.month, op.pago);
+        ops.setRecurringPaid(d, op.recurringId, op.month, op.pago, op.valor, op.cheia);
         // paga em dezembro e desmarcada por engano em janeiro: volta com o dia em que ela marcou, e não com o de hoje
         if (op.pago && op.em) d.recurringPaid = d.recurringPaid.map((p) => (p.recurringId === op.recurringId && p.month === op.month ? { ...p, paidAt: op.em! } : p));
         return;
@@ -771,11 +837,25 @@ export const ops = {
     for (const k of chaves.slice(0, Math.max(0, chaves.length - 60))) delete d.atividade.dias[k];
   },
 
-  /** `junto`: só desfaz se o próximo ainda é daquela mensagem (o registro sem nada para desfazer não conta). */
-  undoLast(d: Doc, junto?: string): string | null {
+  /** `junto`: só desfaz se o próximo ainda é daquela mensagem (o registro sem nada para desfazer não conta). `soTira`: o que ele tinha refeito não volta. */
+  undoLast(d: Doc, junto?: string, soTira = false): string | null {
     const a = [...d.actions].reverse().find((x) => !x.undone && x.undo);
     if (!a || (junto && a.junto !== junto)) return null;
+    const peloPreco = () => (d.recurringPaid ?? []).filter((p) => fechouPeloPreco(d, p.recurringId, p.month)), tinha = peloPreco();
     for (const op of [...(a.undo ?? [])].reverse()) ops.applyUndo(d, op);
+    // "não foi no cartão, foi no débito", desfeito: a compra no cartão volta a valer
+    if (a.refez && !soTira) {
+      for (const op of [...a.refez.volta].reverse()) ops.applyUndo(d, op);
+      for (const x of d.actions) if (a.refez.ids.includes(x.id)) x.undone = false;
+    }
+    // a conta que tinha fechado só porque o preço já estava todo pago: o que falta é o preço de agora menos as partes que ficaram
+    for (const { recurringId, month } of new Set([...tinha, ...peloPreco()])) {
+      const r = d.recurring.find((x) => x.id === recurringId);
+      if (!r || !d.recurringPaid.some((p) => p.recurringId === recurringId && p.month === month && p.pago)) continue;
+      const partes = somaDasPartes(d, r, month), resta = r2(valorNoMes({ ...r, valoresMes: undefined }, month) - partes), { [month]: _era, ...outros } = r.valoresMes ?? {};
+      if (resta > 0.004) ops.setRecurringPaid(d, recurringId, month, false);
+      r.valoresMes = partes ? { ...outros, [month]: Math.max(0, resta) } : outros;
+    }
     a.undone = true;
     return a.summary;
   },
@@ -799,7 +879,7 @@ export const ops = {
     const nova = vivas.findIndex((a) => !corrige(a, id));
     if (nova < 1 || !vivas[nova].undo!.some((u) => u.op === "deleteBill" && u.id === id)) return null;
     const { conta, valor } = d.bills.find((x) => x.id === id)!;
-    for (let i = 0; i <= nova; i++) ops.undoLast(d);
+    for (let i = 0; i <= nova; i++) ops.undoLast(d, undefined, true);
     return { nome: conta, valor };
   },
 };
@@ -829,9 +909,14 @@ export async function saveRecurring(r: Omit<Recurring, "id" | "ordem"> & { id?: 
       const i = byId(d.recurring, r.id);
       if (i >= 0) {
         // o valor novo vale deste mês em diante (os meses que passaram ficam com o de antes)
-        const mesmoComeco = monthKeyOf(d.recurring[i].inicio) === monthKeyOf(r.inicio);
+        const mesmoComeco = monthKeyOf(d.recurring[i].inicio) === monthKeyOf(r.inicio), mudou = Math.abs(d.recurring[i].valor - r.valor) > 0.004, este = monthKeyOf(todayISO()), antes = d.recurring[i];
+        // quanto ela era neste mês, com as partes
+        const era = d.recurringPaid.find((p) => p.recurringId === r.id && p.month === este && p.pago)?.cheia ?? r2(valorNoMes(antes, este) + somaDasPartes(d, antes, este));
         if (mesmoComeco) ops.mudarValorFixa(d, r.id, r.valor, monthKeyOf(todayISO()));
+        if (mesmoComeco && mudou) ops.precoComParte(d, r.id, r.valor, monthKeyOf(todayISO()));
+        ops.partesComONome(d, r.id, r.conta);
         d.recurring[i] = { ...d.recurring[i], ...r, id: r.id, ...(mesmoComeco ? { valoresAntes: d.recurring[i].valoresAntes } : {}) };
+        if (mesmoComeco && r.semana == null) ops.telaNoDesfazer(d, r.id, este, mudou ? r2(r.valor - era) : 0);
       }
     } else {
       const ordem = d.recurring.reduce((m, x) => Math.max(m, x.ordem), 0) + 1;

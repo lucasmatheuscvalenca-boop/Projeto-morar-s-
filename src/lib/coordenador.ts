@@ -58,6 +58,8 @@ export interface Divida {
   suaConta?: true;
   /** o mês em que ela contou o saldo: as parcelas de antes já estavam nele */
   mes?: string;
+  /** quando ela disse este saldo: um pagamento de antes já estava nele, e apagá-lo não devolve nada */
+  disseEm?: string;
   /** quanto cada parcela paga tirou do saldo, por mês: a do mesmo mês não conta duas vezes, e desmarcar devolve (parcelaPaga.ts) */
   pagas?: Record<string, number>;
 }

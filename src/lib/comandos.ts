@@ -8,7 +8,7 @@ import { monthName } from "./dates";
 import { fold } from "./text";
 
 /** O que precisa estar em aberto na conversa para a frase valer. */
-export type Contexto = "lista" | "duvidas" | "revisao" | "sim" | "compra" | "ultimo" | "parcela";
+export type Contexto = "lista" | "duvidas" | "revisao" | "sim" | "compra" | "ultimo" | "parcela" | "parte";
 
 interface Comando {
   /** a frase, como vai nas instruções */
@@ -58,6 +58,9 @@ const COMANDOS: Comando[] = [
   { frase: "e se eu pagar 300 a mais na dívida?", quando: "", noQuadro: true, re: new RegExp(`^e se eu pagar ${N} a mais na divida$`), exemplos: ["e se eu pagar 300 a mais na dívida?"], pergunta: true },
   { frase: "a parcela do empréstimo já está nas contas", quando: "", noQuadro: true, re: new RegExp(`^a parcela d[aeo] ${NOME}? (?:ja|nao) esta nas contas(?:, dia \\d{1,2})?$`), exemplos: [], so: ["parcela"] },
   { frase: "a parcela do empréstimo é a conta aluguel", quando: "", noQuadro: true, re: new RegExp(`^a parcela d[aeo] ${NOME}? e a conta .{2,40}$`), exemplos: [], so: ["parcela"] },
+  { frase: "paguei uma parte de aluguel, 500", quando: "", noQuadro: true, re: new RegExp(`^paguei (?:(?:mais )?uma parte|o resto) de .{2,60}, ${N}$`), exemplos: [], so: ["parte"] },
+  { frase: "paguei aluguel, ficou em 500", quando: "", noQuadro: true, re: new RegExp(`^paguei .{2,60}, ficou em ${N}$`), exemplos: [], so: ["parte"] },
+  { frase: "foi só uma parte de aluguel, 500", quando: "", noQuadro: true, re: new RegExp(`^foi so uma parte de .{2,60}, ${N}$`), exemplos: [], so: ["parte"] },
   { frase: "paguei a parcela do empréstimo", quando: "", noQuadro: true, re: new RegExp(`^paguei a parcela d[aeo] ${NOME}$`), exemplos: [], dito: /\b(?:pag(?:uei|ou|amos|o|a)|caiu|cairam|debit\w+|descont\w+|saiu|foi|adiant\w+|quitei|ja)\b/ },
   { frase: "o desconto vale até 20/01", quando: "", noQuadro: true, re: /^o desconto vale ate \d{1,2}\/\d{1,2}$/, exemplos: [], so: ["compra"] },
   { frase: "quitei a dívida do empréstimo", quando: "ela terminou de pagar uma dívida que tinha contado", re: new RegExp(`^quitei a divida d[aeo] ${NOME}$`), exemplos: ["quitei a dívida do empréstimo"], dito: /\b(?:quit\w+|pagu?\w*|acab\w+|termin\w+|livr\w+|zer(?:ei|ou|ada|amos)|fim)\b/ },

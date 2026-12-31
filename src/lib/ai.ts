@@ -1302,9 +1302,13 @@ export async function aiParse(
       case "gasto":
         if (valor) intents.push({ kind: "gasto", valor, descricao: desc || "Gasto", data, noCartao: a.no_cartao, ...(a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.categoria && a.categoria !== "Outros" ? { categoria: a.categoria } : {}), ...(a.forma ? { forma: a.forma } : {}), ...(a.banco?.trim() ? { banco: nomeBanco(a.banco) } : {}), ...(a.cartao?.trim() ? { cartao: nomeBanco(a.cartao) } : {}) });
         break;
-      case "pagar_conta":
-        intents.push({ kind: "pagar", descricao: desc, valor, data, ...(a.forma === "pix" || a.forma === "debito" || a.forma === "dinheiro" ? { forma: a.forma } : {}) });
+      case "pagar_conta": {
+        const fora = a.forma === "pix" || a.forma === "debito" || a.forma === "dinheiro" ? a.forma : null;
+        // "paguei o oculista no crédito em 3x": a compra é da fatura, e não dinheiro que saiu da conta ("paguei a fatura do cartão" é a fatura mesmo; só o nome do banco, "paguei no Itaú", não diz que foi no crédito)
+        const noCredito = !fora && (a.no_cartao || a.forma === "credito" || (a.cartao?.trim() && (a.parcelas ?? 1) > 1)) && !/\b(?:fatura|cartao|credito)\b/.test(fold(desc));
+        intents.push({ kind: "pagar", descricao: desc, valor, data, ...(fora ? { forma: fora } : {}), ...(noCredito ? { noCartao: { kind: "gasto", valor: valor ?? 0, descricao: desc || "Gasto", data, noCartao: true, ...(a.parcelas && a.parcelas > 1 ? { parcelas: Math.min(48, Math.round(a.parcelas)) } : {}), ...(a.cartao?.trim() ? { cartao: nomeBanco(a.cartao) } : {}) } } : {}) });
         break;
+      }
       case "recebimento":
         intents.push({ kind: "recebimento", de: desc, valor, ...(data < ctx.today || !diaExiste(data) ? { data } : {}) });
         break;

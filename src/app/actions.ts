@@ -38,6 +38,7 @@ import { ADMIN, BLOQUEADO, backupDoc, comUsuario, exigirAdmin, juntarLeituras, l
 import { apagarUsuario, confereSenha, criarUsuario, definirAtivo, definirSenha, definirSenhaDoAdmin, chaveDaConta, entrarComSenha, marcarPasskey, SENHA_MIN, SENHA_MIN_ADMIN, senhaDoAdminConfere } from "@/lib/usuarios";
 import { aplicarJeito, estadoDoJeito, temJeito } from "@/lib/meuJeito";
 import { mesmaRegra, refazSeparado } from "@/lib/donoConversa";
+import { apagaPagamentosDoMes } from "@/lib/parcelaPaga";
 import { aplicarSeparacao } from "@/lib/separar";
 import { THEME_COOKIE, THEMES } from "@/lib/themes";
 import { autoSetup, normalizeBR, sendHello } from "@/lib/whatsapp";
@@ -1527,10 +1528,11 @@ export async function apagarMesAction(f: FormData) {
   const mes = str(f, "mes");
   if (!isMonthKey(mes) || fold(str(f, "confirma")).trim() !== "apagar") return;
   await mutate((d) => {
-    const undo: UndoOp[] = [];
-    for (const b of d.bills.filter((x) => x.month === mes)) undo.push({ op: "restoreBill", row: { ...b } });
+    const lancamentos = d.bills.filter((x) => x.month === mes).map((b) => ({ op: "restoreBill" as const, row: { ...b } }));
+    // o que foi pago volta para as dívidas, e a conta paga em partes volta a ser a inteira
+    const undo: UndoOp[] = [...apagaPagamentosDoMes(d, mes), ...lancamentos];
     for (const i of d.incomes.filter((x) => x.month === mes)) undo.push({ op: "restoreIncome", row: { ...i } });
-    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago, em: p.paidAt });
+    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}) });
     const m = d.months.find((x) => x.key === mes);
     if (m && m.guardado != null) undo.push({ op: "setGuardado", month: mes, value: m.guardado });
     d.bills = d.bills.filter((x) => x.month !== mes);

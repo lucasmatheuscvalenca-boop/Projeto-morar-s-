@@ -86,6 +86,8 @@ export interface Recurring {
   valoresAntes?: { ate: string; valor: number }[];
   /** O valor só de um mês (AAAA-MM → valor): "a fatura de janeiro vai ser 1.800" muda janeiro e deixa os outros meses. */
   valoresMes?: Record<string, number>;
+  /** só no cálculo (repo.datasetOf), nunca guardado: quanto ela é no mês pago em partes, com o que já saiu. O `valoresMes` guarda só o que falta */
+  inteira?: Record<string, number>;
   /** Conta de todo ano (IPVA, seguro, anuidade): cai só no mês do começo, um ano depois do outro. */
   anual?: boolean;
   /** Como ela era até o mês `ate` (inclusive), quando deixou de ser de toda semana, de todo mês ou de todo ano. */
@@ -125,6 +127,10 @@ export interface RecurringPaid {
   pago: boolean;
   /** ela só marcou depois que o mês da conta acabou */
   depois?: true;
+  /** conta de toda semana: quanto saiu ao fechar o mês, sem o que ela já tinha pago semana a semana. Vazio: as vezes do mês */
+  valor?: number;
+  /** conta de todo mês paga em partes: quanto ela é neste mês, com as partes. Desmarcada, falta isso menos as partes que ainda existem */
+  cheia?: number;
 }
 
 export interface Bill {
@@ -161,6 +167,13 @@ export interface Bill {
   vaiNoCartao?: boolean;
   /** O valor que estava previsto, quando saiu diferente (a diferença é gasto do dia: a mais tira, a menos devolve). */
   previstoValor?: number;
+  /** O pagamento de uma conta de toda semana ("paguei a faxina 100"): de qual conta, quantas vezes ele cobriu, e quanto ainda falta
+   *  delas (50 de uma faxina de 100: uma vez, faltam 50; negativo, pagou o que faltava de antes). Apagou o pagamento, a vez volta. */
+  daSemana?: { rec: number; vezes: number; falta?: number };
+  /** Pagou uma dívida: qual, e quanto saiu dela. Corrigido, desmarcado ou apagado, a dívida acompanha (parcelaPaga.ts). */
+  abateu?: { divida: string; valor: number };
+  /** O previsto que é uma conta ("dia 22 tenho que pagar 360 do oculista"), e não um gasto que ela ia fazer ("vou gastar 200 no mercado"). */
+  aPagar?: true;
   /** Saiu do que ela tinha separado para isto ("gastei 300 na viagem"): o livre não cai de novo (dinheiroComDono.ts). */
   doDono?: DoDono;
   /** O valor que a pessoa disse da fatura de um mês (AAAA-MM): no cartão, é a parte da fatura que não foi anotada
@@ -302,8 +315,10 @@ export interface RecurringItemView {
   recurring: Recurring;
   parcela: string; // "2/3" ou "—"
   valor: number;
-  /** conta de toda semana: quantas vezes cai neste mês */
+  /** conta de toda semana: quantas vezes cai neste mês (sem as já pagas) */
   vezes?: number;
+  /** conta de toda semana paga semana a semana: quanto já saiu, quantas vezes, e o que falta de uma paga em parte (e qual delas) */
+  jaSaiu?: { valor: number; vezes: number; falta: number; qual: number };
   /** ela disse que paga em outro mês: o dia (AAAA-MM-DD) */
   vence?: string;
   pago: boolean;
@@ -507,6 +522,17 @@ export function datasNoMes(semana: number, key: string, inicio: string): string[
   return out;
 }
 
+/** Os pagamentos do mês de uma conta de toda semana, uma semana de cada vez. O desmarcado na tela fica a pagar sozinho, e não volta para ela. */
+export const pagasNaSemana = (bills: Bill[] | undefined, rec: number, key: string): Bill[] => (bills ?? []).filter((b) => b.daSemana?.rec === rec && b.month === key);
+
+/** Os dias em que a conta de toda semana ainda cai no mês, e quanto sai em cada um. As semanas já pagas saem, da mais antiga para a mais nova. */
+export function quedasDaSemana(rv: Pick<RecurringItemView, "recurring" | "valor" | "jaSaiu">, key: string): { data: string; valor: number }[] {
+  const datas = datasNoMes(rv.recurring.semana as number, key, rv.recurring.inicio), ja = rv.jaSaiu;
+  if (!ja) return datas.map((data) => ({ data, valor: rv.valor / Math.max(1, datas.length) }));
+  const abertas = datas.slice(ja.vezes), dela = datas[Math.min(ja.qual, datas.length) - 1] ?? datas[0], cada = abertas.length ? (rv.valor - ja.falta) / abertas.length : 0;
+  return [...(Math.abs(ja.falta) > 0.004 && dela ? [{ data: dela, valor: abertas.length ? ja.falta : rv.valor }] : []), ...abertas.map((data) => ({ data, valor: cada }))];
+}
+
 /** "Cartão de crédito", "Cartão", "Fatura", "Fatura do cartão": o nome não diz de qual cartão é. */
 const PREVISAO_SEM_NOME = /^(?:fatura(?: (?:do|de|da))?(?: cartao(?: de credito)?)?|cartao(?: de credito)?)$/;
 const limpaNome = (s: string) => fold(s).trim().replace(/\s+/g, " ");
@@ -641,8 +667,8 @@ export function faturasDaPrevisao(ds: DsContas, recurringId: number, key: string
 export function recurringForMonth(ds: DsContas, key: string, today: string): RecurringItemView[] {
   const regras = ds.regras;
   const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
-  const depois = new Set(ds.recurringPaid.filter((p) => p.pago && p.depois).map((p) => `${p.recurringId}:${p.month}`));
-  const out: RecurringItemView[] = [];
+  const depois = new Set(ds.recurringPaid.filter((p) => p.pago && p.depois).map((p) => `${p.recurringId}:${p.month}`)), fechou = new Map(ds.recurringPaid.filter((p) => p.pago && p.valor != null).map((p) => [`${p.recurringId}:${p.month}`, p.valor!]));
+  const semanas = (ds.bills ?? []).filter((b) => b.daSemana && b.month === key), out: RecurringItemView[] = [];
   for (const agora of [...ds.recurring].sort(byOrder)) {
     const r = comoEra(agora, key);
     if (!r.conta || !r.inicio) continue;
@@ -655,12 +681,22 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
     // toda semana: o valor de cada vez vezes quantas vezes o dia cai no mês (a partir do começo)
     const vezes = r.semana != null ? vezesNoMes(r.semana, key, r.inicio) : undefined;
     if (vezes === 0) continue;
-    const valor = valorNoMes(r, key);
+    // menos o que ela já pagou, semana a semana: cada pagamento é um lançamento, e aqui fica só o que falta (também se, no meio do mês, ela
+    // passou a cair uma vez por mês)
+    const pagas = pagasNaSemana(semanas, r.id, key), jaSaiu = pagas.length ? { valor: 0, vezes: 0, falta: 0, qual: 0 } : undefined;
+    for (const b of jaSaiu ? pagas : []) {
+      const { vezes: n, falta = 0 } = b.daSemana!;
+      Object.assign(jaSaiu!, { valor: r2(jaSaiu!.valor + (b.pago ? b.valor : 0)), vezes: jaSaiu!.vezes + n, falta: r2(jaSaiu!.falta + falta), ...(falta > 0 ? { qual: jaSaiu!.vezes + n } : {}) });
+    }
+    const valor = valorNoMes(r, key), abertas = vezes != null ? Math.max(0, vezes - (jaSaiu?.vezes ?? 0)) : undefined;
+    const noMes = fechou.get(`${r.id}:${key}`) ?? (abertas != null ? Math.max(0, r2(valor * abertas + (jaSaiu?.falta ?? 0))) : jaSaiu ? Math.max(0, r2(valor - pagas.reduce((s, b) => s + b.valor, 0))) : valor);
+    if (jaSaiu && noMes < 0.005) continue;
     out.push({
       recurring: r,
       parcela: r.parcelas == null ? "—" : `${k}/${r.parcelas}`,
-      valor: vezes != null ? r2(valor * vezes) : valor,
-      ...(vezes != null ? { vezes } : {}),
+      valor: noMes,
+      ...(abertas != null ? { vezes: abertas } : {}),
+      ...(jaSaiu && abertas != null ? { jaSaiu } : {}),
       pago,
       ...(depois.has(`${r.id}:${key}`) ? { pagoDepois: true as const } : {}),
       status: billStatus(pago, r.dia, key, today),

@@ -43,7 +43,8 @@ const valorRecibo = (r: Recibo) => (r.tipo === "recebido" ? "+" : "") + brl(r.va
 export function tituloRecibos(recibos: Recibo[]): string {
   const tipos = [...new Set(recibos.map((r) => r.tipo ?? "gasto"))];
   const n = recibos.length;
-  return n === 1 ? ROTULO_RECIBO[tipos[0]]
+  // "paguei 500 do aluguel": a conta continua em aberto, com o que falta na linha de baixo
+  return n === 1 ? (tipos[0] === "paga" && /^parte\b|\bfaltam R\$/.test(recibos[0].como ?? "") ? "Parte da conta paga" : ROTULO_RECIBO[tipos[0]])
     : tipos.length === 1 && tipos[0] === "gasto" ? `${n} gastos anotados`
     : tipos.length === 1 && tipos[0] === "paga" ? `${n} contas pagas`
     : `${n} lançamentos anotados`;

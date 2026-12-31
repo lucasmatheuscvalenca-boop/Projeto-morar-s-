@@ -14,6 +14,7 @@ import { datasetOf, ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
 import { bestMatch, fold, sobraDoNome } from "./text";
 import { cobrancaAParte, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
+import { jaSaiuDela } from "./parteDaConta";
 
 const nomeDoMes = (k: string) => monthName(k).toLowerCase();
 const MESES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
@@ -51,7 +52,7 @@ export function comOMesDito(intents: Intent[], texto: string, today: string): In
       // "paguei a net de janeiro", e a conta se chama Internet: com uma só, vale o que vem depois do "paguei"
       const fim = Math.max(-1, ...meu.map((p) => { const k = antes.lastIndexOf(p); return k < 0 ? -1 : k + p.length; }), ...(contas.length === 1 ? [...antes.matchAll(/\b(?:pag\w+|quitei|adiantei)\b/g)].map((x) => x.index + x[0].length) : []));
       const meio = fim < 0 ? "" : antes.slice(fim);
-      if (fim < 0 || DE_OUTRA_COISA.test(meio) || /(?<!r\$ ?)\b\d{1,2} $/.test(antes)) continue;
+      if (fim < 0 || DE_OUTRA_COISA.test(meio) || (/(?<!r\$ ?)\b\d{1,2} $/.test(antes) && !(/\d$/.test(i.descricao.trim()) && antes.trimEnd().endsWith(fold(i.descricao).trim())))) continue; // "Curso 2 de janeiro": o 2 é do nome
       const sobra = meio.split(/[^a-z0-9]+/).filter((p) => p && !LIGA.has(p) && !/^\d+$/.test(p) && !todos.has(p));
       const mes = sobra.length > (contas.length === 1 && !/,|\be\b/.test(meio) ? 2 : 0) ? null : mesMaisProximo(m[0], today);
       if (mes) return { ...i, mesDito: mes };
@@ -139,7 +140,7 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus"; tipo:
   if (it.tipo === "parte") {
     if (x.bill?.fatura) return `Quanto você pagou da fatura? Mande com o valor, por exemplo: *paguei 300 da fatura*.`;
     if (x.pago) return `*${x.nome}* de ${nomeDoMes(x.mes)} está como paga inteira (${money(x.valor)}). Se ainda falta uma parte, mande *não paguei ${x.nome.toLowerCase()}*.`;
-    return `Certo: deixei *${x.nome}* em aberto (${money(x.valor)}${vencimento(x, today)}). Conta paga em duas vezes eu só marco inteira: quando pagar o resto, mande *paguei ${x.nome.toLowerCase()}*.`;
+    return `*${x.nome}* de ${nomeDoMes(x.mes)} aqui ${x.valor > 0 ? `está com *${money(x.valor)}*` : "está sem valor"}, em aberto. Quanto você pagou? Mande, por exemplo: *paguei uma parte de ${x.nome.toLowerCase()} de ${monthName(x.mes).split(" ")[0].toLowerCase()}, ${Math.max(1, Math.round(x.valor / 2))}*. Ainda não mudei nada.`;
   }
   // não paguei
   const volte = `Quando pagar, mande *paguei ${x.nome.toLowerCase()}*.`;
@@ -230,14 +231,17 @@ export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: 
   if (eOutraConta(conta, x.nome)) { const v = String(valor).replace(".", ","); return perguntaQualConta(conta, { nome: x.nome, valor: x.valor }, `${x.nome.toLowerCase()} veio ${v}`, { frase: `gastei ${v} com ${nomeDito(conta)}`, titulo: "Foi outro gasto" }); }
   const quando = nomeDoMes(x.mes);
   const depois = x.pago ? "Ela já estava paga: agora conta com esse valor." : `Segue em aberto${vencimento(x, today)}: quando pagar, mande *paguei ${x.nome.toLowerCase()}*.`;
+  // com uma parte já paga, o valor que ela diz é o da conta toda, e a conta guarda só o que falta: somava os dois
+  const rec = x.rec && d.recurring.find((r) => r.id === x.rec!.recurring.id), ja = jaSaiuDela(d, x.nome, x.mes, x.bill ? x.bill.id : rec), resta = r2(valor - ja);
+  const saiu = !ja ? "" : x.pago ? "" : ` Já saíram ${money(ja)} e faltam *${money(resta)}*.`;
   // já paga e com outro valor: "agora conta com esse valor"
-  if (Math.abs(x.valor - valor) < 0.005) return `*${x.nome}* de ${quando} já está com ${money(valor)}. ${x.pago ? "E já está paga." : depois}`;
-  if (x.bill) return { line: `*${x.nome}* de ${quando}: ${money(x.valor)} → *${money(valor)}*. ${depois}`, undo: ops.updateBill(d, x.bill.id, { valor }), month: x.mes };
-  const rec = d.recurring.find((r) => r.id === x.rec!.recurring.id);
+  if (Math.abs(x.valor + ja - valor) < 0.005) return `*${x.nome}* de ${quando} já está com ${money(valor)}.${saiu} ${x.pago ? "E já está paga." : depois}`;
+  if (ja && resta < 0.005) return `Já saíram *${money(ja)}* de *${x.nome}* de ${quando}: com a conta em *${money(valor)}*, não falta nada. Ainda não mudei nada. Se algum pagamento está errado, me diga qual.`;
+  if (x.bill) return { line: `*${x.nome}* de ${quando}: ${money(r2(x.valor + ja))} → *${money(valor)}*.${saiu} ${depois}`, undo: ops.updateBill(d, x.bill.id, { valor: resta }), month: x.mes };
   if (!rec) return null;
   const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...rec, ...(rec.valoresMes ? { valoresMes: { ...rec.valoresMes } } : {}) } }];
-  rec.valoresMes = { ...rec.valoresMes, [x.mes]: valor };
-  return { line: `*${x.nome}* de ${quando}: *${money(valor)}* (o cadastrado é ${money(valorNoMes({ valor: rec.valor, valoresAntes: rec.valoresAntes }, x.mes))} e nos outros meses não muda). ${depois}`, undo, month: x.mes };
+  rec.valoresMes = { ...rec.valoresMes, [x.mes]: resta };
+  return { line: `*${x.nome}* de ${quando}: *${money(valor)}* (o cadastrado é ${money(valorNoMes({ valor: rec.valor, valoresAntes: rec.valoresAntes }, x.mes))} e nos outros meses não muda).${saiu} ${depois}`, undo, month: x.mes };
 }
 
 /**

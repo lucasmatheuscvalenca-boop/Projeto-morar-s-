@@ -486,7 +486,7 @@ describe("7. a conta que volta de outro jeito: o que já foi pago fica como foi"
       assert.deepEqual(await linha(f, "2027-02", "Faxina", "2027-02-10"), [[400, false]]);
     }, (d) => { d.recurring.push(conta(12, "Faxina", 300, 10, { inicio: "2027-01-01" })); }));
     it(`${como}: 100 por semana, paga e apagada, vira 300 por mês`, () => pessoa(async (f) => {
-      await f.diz("paguei a faxina");
+      await f.diz("paguei a faxina do mês");
       await f.diz("apaga a faxina");
       await f.diz("faxina 300 todo dia 10", com ? todoDia(300) : null);
       assert.deepEqual(await linha(f, MES), [[400, true]], "as 4 sextas de dezembro, pagas");
@@ -502,7 +502,7 @@ describe("7. a conta que volta de outro jeito: o que já foi pago fica como foi"
   }
   for (const [como, saida] of [["quem lê", (v: number) => todoDia(v)], ["sem ninguém", () => null]] as [string, (v: number) => Saida | null][])
     it(`${como}: "faxina 400 todo dia 10", que era 100 por semana e já foi paga: janeiro é 400, e não 2.000`, () => pessoa(async (f) => {
-      await f.diz("paguei a faxina");
+      await f.diz("paguei a faxina do mês");
       await f.diz("faxina 400 todo dia 10", saida(400));
       assert.deepEqual(await linha(f, MES), [[400, true]]);
       assert.deepEqual(await linha(f, JAN, "Faxina", JANEIRO), [[400, false]]);
@@ -510,7 +510,7 @@ describe("7. a conta que volta de outro jeito: o que já foi pago fica como foi"
     }, semanal));
   it("paga, e só o dia da semana ou o valor muda: o mês pago fica com o que foi pago, e o desfazer volta tudo", async () => {
     await pessoa(async (f) => {
-      await f.diz("paguei a faxina");
+      await f.diz("paguei a faxina do mês");
       const antes = await f.ler();
       await f.diz("faxina 100 toda quinta");
       // dezembro de 2026 tem 4 sextas e 5 quintas

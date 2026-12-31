@@ -1,7 +1,7 @@
 // As contas que a Agenda mostra. A tela (app/agenda) e a conversa ("o que tenho dia 8?", "o que vence nos próximos dias?")
 // leem daqui: antes a conversa só via os compromissos, e a conta que a tela mostrava não existia para ela.
 import { addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
-import { datasNoMes, DIAS_SEMANA, type Computed, type Dataset, type MonthView } from "./finance";
+import { datasNoMes, DIAS_SEMANA, quedasDaSemana, type Computed, type Dataset, type MonthView } from "./finance";
 import { money } from "./money";
 import { mesCalculado } from "./perguntas";
 
@@ -31,8 +31,8 @@ export function contasNaAgenda(m: MonthView, /** o mês já acabou: a de toda se
   const key = m.key, itens: ContaNaAgenda[] = [];
   for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana != null))
     if (acabou) itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: datasNoMes(r.recurring.semana as number, key, r.recurring.inicio).at(-1) ?? null, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
-    else for (const data of datasNoMes(r.recurring.semana as number, key, r.recurring.inicio))
-      itens.push({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor: r.recurring.valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
+    else for (const { data, valor } of r.jaSaiu ? quedasDaSemana(r, key) : datasNoMes(r.recurring.semana as number, key, r.recurring.inicio).map((data) => ({ data, valor: r.recurring.valor })))
+      itens.push({ chave: `r${r.recurring.id}:${data}`, nome: r.recurring.conta, cat: r.cat, valor, data, mes: key, sub: `toda ${DIAS_SEMANA[r.recurring.semana as number]}`, form: { tipo: "rec", id: r.recurring.id } });
   for (const r of m.recorrentes.filter((x) => !x.pago && x.recurring.semana == null))
     itens.push({ chave: `r${r.recurring.id}:${key}`, nome: r.recurring.conta, cat: r.cat, valor: r.valor, data: r.vence ?? dataNoMes(key, r.recurring.dia), mes: key, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : undefined, form: { tipo: "rec", id: r.recurring.id } });
   for (const b of m.avulsas.filter((x) => !x.pago))

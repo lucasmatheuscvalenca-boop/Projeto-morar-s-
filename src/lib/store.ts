@@ -27,7 +27,7 @@ export type UndoOp =
   /** `disse`: ela tinha dito que ele ainda não caiu (`aindaDevo`), e o que mudou encerrou isso */
   | { op: "restoreIncome"; row: Income; disse?: string }
   /** `em`: quando ela tinha marcado como paga (dentro do mês, ou só depois dele: `pagoDepois`) */
-  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean; em?: string | null }
+  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean; em?: string | null; valor?: number; cheia?: number }
   | { op: "setGuardado"; month: string; value: number | null }
   | { op: "setMetaAtual"; id: number; value: number }
   | { op: "deleteRecurring"; id: number }
@@ -61,6 +61,8 @@ export interface ActionLog {
   createdAt: string;
   /** veio na mesma mensagem que outras: o "desfaz" volta todas */
   junto?: string;
+  /** anotado de novo no lugar destas ("não foi no cartão, foi no débito"), e o que as traz de volta (contrario.ts) */
+  refez?: { ids: number[]; volta: UndoOp[] };
 }
 
 export interface PushSub {

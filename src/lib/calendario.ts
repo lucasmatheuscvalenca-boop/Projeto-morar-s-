@@ -4,7 +4,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { addDays, addMonths, daysInMonth, isoDate, monthKeyOf, parseISO } from "./dates";
 import type { Compromisso } from "./compromissos";
 import { regraDoCalendario } from "./repeticao";
-import { datasNoMes, type Computed, type Dataset, type MonthView } from "./finance";
+import { datasNoMes, quedasDaSemana, type Computed, type Dataset, type MonthView } from "./finance";
 import { mesCalculado } from "./perguntas";
 import { money } from "./money";
 import { ADMIN, listarUsuarios, readDocDe, type Doc } from "./store";
@@ -58,8 +58,9 @@ export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Com
     for (const r of m.recorrentes) {
       const pago = r.pago ? " ✓" : "";
       if (r.recurring.semana != null) {
+        const abertas = new Set(r.pago ? [] : quedasDaSemana(r, m.key).map((x) => x.data));
         for (const data of datasNoMes(r.recurring.semana, m.key, r.recurring.inicio))
-          out.push({ uid: `rec-${r.recurring.id}-${data}`, data, titulo: `${r.recurring.conta} · ${money(r.recurring.valor)}${pago}`, descricao: "Conta de toda semana · Meu Banqueiro", aviso: !r.pago });
+          out.push({ uid: `rec-${r.recurring.id}-${data}`, data, titulo: `${r.recurring.conta} · ${money(r.recurring.valor)}${abertas.has(data) ? "" : " ✓"}`, descricao: "Conta de toda semana · Meu Banqueiro", aviso: abertas.has(data) });
       } else if (r.vence || r.recurring.dia != null) {
         out.push({ uid: `rec-${r.recurring.id}-${m.key}`, data: r.vence ?? dataDo(r.recurring.dia!), titulo: `${r.recurring.conta} · ${money(r.valor)}${pago}`, descricao: `${r.parcela !== "—" ? `Parcela ${r.parcela} · ` : ""}Conta fixa · Meu Banqueiro`, aviso: !r.pago });
       }

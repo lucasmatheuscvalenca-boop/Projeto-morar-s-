@@ -22,6 +22,8 @@ import { ehDaFonte, lerFontesInteiro, quedasDoMes } from "./fontes";
 import { ganhosDeAntes } from "./ganhosDeAntes";
 import { lerMeuJeito } from "./meuJeito";
 import { money, parseValor } from "./money";
+import { respostaComMaisDela, respostaDaParte, totalComMaisDela, type PagouQuanto } from "./parteDaConta";
+import { confereOTotal } from "./totalDaFatura";
 import { lerSeparacao, sabeParaSeparar } from "./separar";
 import { lerDiaNovo, numerosDaPergunta, parseMessage, type DiaNovo, type Intent } from "./parser";
 import type { Doc } from "./store";
@@ -248,8 +250,13 @@ export interface Esperando {
   semAnotar?: true;
   /** "Posso mudar?": o plano de quem lê, que só espera o sim dela (mudancas.ts) */
   plano?: import("./mudancas").PlanoEsperando;
+  /** "Foi só uma parte, ou o aluguel ficou em R$ 500,00?": o que ela pagou, que ainda não foi marcado (parteDaConta.ts) */
+  pagou?: PagouQuanto;
   /** falta um pedaço da frase ({v}: o valor; {dia}: o dia): a resposta completa, e a frase inteira é lida de novo */
   frase?: string;
+  /** na pergunta do total da fatura: quanto ela tem aqui, e o total bem menor que ela mandou e o app perguntou se é isso mesmo (totalDaFatura.ts) */
+  tinha?: number;
+  confere?: string;
 }
 
 /** "uns mil e duzentos", "dois mil e quinhentos em dez vezes": o valor falado sozinho, com ou sem rodeio, em algarismos. */
@@ -267,6 +274,7 @@ export function fraseCompletada(texto: string, e: Esperando | undefined, convers
   const em = Date.parse(e.em);
   if (agora.getTime() - em > VALE_POR.entrada || conversa.some((m) => Date.parse(m.at) > em + 15_000)) return null;
   const f = valorFalado(texto);
+  if (e.confere && /^(?:sim|s|ss|isso|isso mesmo|deu|deu sim|foi|e isso|ok|aham|uhum|certo|pode)$/.test(f)) return e.confere;
   // "me lembra de pagar o condomínio" → "Para quando?" → "dia 10", "amanhã às 9h", "sexta"
   if (e.frase.includes("{quando}")) {
     const m = f.replace(/[.!]+$/, "").match(/^(?:(?:pode ser|e|eh|no|na|pra|para|la pelo|so)[ ,]+)*(?:(?:o )?(?:dia )?(\d{1,2})|(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|hoje|amanha|depois de amanha|(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?))((?:,? (?:de (?:manha|tarde|noite)|(?:as|a) \d{1,2}(?:[:h]\d{0,2})?(?: horas?)?))?)$/), dia = Number(m?.[1] ?? 1);
@@ -319,7 +327,7 @@ const VALE_POR = { entrada: 20 * 3600_000, gasto: 2 * 3600_000 };
 /** A pergunta ainda está no ar: faz pouco tempo, e nada foi dito depois dela. */
 function valeAinda(e: Esperando, conversa: { at: string }[], agora: Date): boolean {
   const em = Date.parse(e.em);
-  return agora.getTime() - em <= (e.entrada || e.sim || e.um || e.comprou || e.qualDia || e.refaz || e.caiu ? VALE_POR.entrada : VALE_POR.gasto) && !conversa.some((m) => Date.parse(m.at) > em + 15_000);
+  return agora.getTime() - em <= (e.entrada || e.sim || e.um || e.comprou || e.qualDia || e.pagou || e.refaz || e.caiu ? VALE_POR.entrada : VALE_POR.gasto) && !conversa.some((m) => Date.parse(m.at) > em + 15_000);
 }
 
 /** O pedido que o "sim" confirma, lido como se a pessoa tivesse escrito. */
@@ -1012,7 +1020,8 @@ export function contasPagasEmLista(texto: string, d: Pick<Doc, "recurring" | "bi
 
 /** "já, e gastei 20 no mercado": o que a resposta faz, e o que veio junto. Null: não é uma resposta com mais alguma coisa. */
 function comOResto(texto: string, hoje: string, responde: (t: string) => RespostaEsperada | null): [Intent[], Intent[]] | null {
-  const m = texto.match(/^\s*([^,;.\n]{1,40}?)(?:\s*[,;.\n]\s*(?:(?:e|mas)\s+)?|\s+e\s+)(\S.{3,})$/i);
+  // (a vírgula dos centavos não separa: "paguei 914,82 do aluguel" não é "paguei 914" e "82 do aluguel")
+  const m = texto.match(/^\s*((?:[^,;.\n]|(?<=\d)[,.](?=\d)){1,40}?)(?:\s*(?:[;\n]|(?<!\d)[,.]|[,.](?!\d))\s*(?:(?:e|mas)\s+)?|\s+e\s+)(\S.{3,})$/i);
   const ja = m ? responde(m[1]) : null, mais = ja && "intents" in ja ? parseMessage(m![2], hoje) : [];
   return ja && "intents" in ja && mais.length && mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor) ? [ja.intents, mais] : null;
 }
@@ -1084,7 +1093,18 @@ function daPergunta(texto: string, d: Pick<Doc, "conversa"> & Partial<Doc>, hoje
     if (!mais.length || !mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor)) return null;
     return { intents: mais, ...(mesmo(mais) ? {} : { continua: true as const }) };
   }
+  if (e.confere && /^(?:nao|n|nao foi|nao deu|deixa(?: como (?:esta|ta)| assim| pra la| para la| quieto)?|cancela|esquece(?: isso)?)$/.test(f)) return { reply: "Certo, fica como está." };
+  if (e.confere && e.frase?.includes("{v}") && e.tinha && !fraseCompletada(texto, e, d.conversa, agora, hoje)) {
+    const r = totalComMaisDela(texto, e.tinha, (v) => e.frase!.replace("{v}", String(v).replace(".", ",")), parseValor(e.confere.split(" ").at(-1)!) ?? 0, hoje);
+    if (r !== "denovo") return r;
+    const q = confereOTotal({ tinha: e.tinha }, e.confere);
+    return q && { reply: q.texto, botoes: q.botoes, espera: e };
+  }
   if (e.compra || e.frase || e.divida || e.plano) return null;
+  if (e.pagou) {
+    const r = respostaDaParte(texto, e.pagou, hoje, e.em) ?? respostaComMaisDela(texto, e.pagou, hoje, e.em);
+    return r && "fica" in r ? { reply: r.reply, botoes: r.botoes, espera: e } : r;
+  }
   if (e.refaz) {
     if (/^(?:nao|n|nao sei|nao lembro|nada|deixa(?: pra la| para la| assim| quieto)?|esquece(?: isso)?|cancela)(?:,? nao anota)?$/.test(f)) return { reply: "Tudo bem, não anotei." };
     const intents = respostaDoQueFaltou(texto, e.refaz, hoje);

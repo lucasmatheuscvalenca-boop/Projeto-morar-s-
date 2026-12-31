@@ -5,7 +5,7 @@
 import { addMonths, daysInMonth, isoDate, monthDiff, monthKeyOf, parseISO } from "./dates";
 import { donoDeTodoMes, foraDoDiaADia, type DadosDoDono } from "./destinoDoDono";
 import { chaveDoDono, faltaComDono } from "./dinheiroComDono";
-import { computeAll, datasNoMes, fixoDeTodoMes, type Computed, type Dataset, type MonthView } from "./finance";
+import { computeAll, fixoDeTodoMes, quedasDaSemana, type Computed, type Dataset, type MonthView } from "./finance";
 import { quedasDoMes, type FonteRenda } from "./fontes";
 import { refDoGanho } from "./ganhosDeAntes";
 import { r2 } from "./money";
@@ -85,8 +85,7 @@ export function proximosMovimentos(d: DadosDaAgenda, ds: Dataset, c: Computed, h
     for (const rv of mv?.recorrentes ?? []) {
       if (rv.pago) continue;
       if (rv.recurring.semana != null) {
-        const datas = datasNoMes(rv.recurring.semana, key, rv.recurring.inicio);
-        for (const dt of datas) poe(dt < hoje ? hoje : dt, rv.recurring.conta, -(rv.valor / Math.max(1, datas.length)));
+        for (const x of quedasDaSemana(rv, key)) poe(x.data < hoje ? hoje : x.data, rv.recurring.conta, -x.valor);
       } else poe(rv.vence ?? em(rv.recurring.dia), rv.recurring.conta, -rv.valor, rv.vence ? { de: key } : venceu(rv.recurring.dia));
     }
     for (const b of mv?.avulsas ?? []) if (!b.pago) poe(b.vence ?? em(b.dia), b.conta, -(b.valor - (b.pagoParcial ?? 0)), b.vence ? { de: key } : venceu(b.dia));

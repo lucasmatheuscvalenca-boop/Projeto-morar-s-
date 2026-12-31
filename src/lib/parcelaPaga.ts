@@ -2,7 +2,7 @@
 // tela, o extrato) passa por ops.setRecurringPaid, e é de lá que a dívida anda: uma vez por mês, e volta se for desmarcada.
 import type { Divida } from "./coordenador";
 import { monthDiff } from "./dates";
-import { contaNoMes, ehContaDaFatura, listaCartoes, valorNoMes, type Recurring } from "./finance";
+import { contaNoMes, ehContaDaFatura, listaCartoes, valorNoMes, type Bill, type Recurring } from "./finance";
 import { r2 } from "./money";
 import type { Doc, UndoOp } from "./store";
 import { fold } from "./text";
@@ -29,17 +29,58 @@ export function contasParecidas(d: Pick<Doc, "recurring" | "dividas" | "settings
   return { iguais: parecidas.filter((r) => longe(r) <= parcela * 0.01), parecidas };
 }
 
+/** O pagamento de uma parte da parcela, feito pelo nome da dívida ("paguei 130 da dívida do empréstimo"). */
+export const nomeDoPagamento = (x: Pick<Divida, "nome">) => `Dívida: ${x.nome}`;
+/** Este lançamento é uma parte paga desta conta? Tem o nome dela ou, se ela é a parcela de uma dívida, o da dívida. */
+export function parteDaFixa(d: Partial<Pick<Doc, "recurring" | "dividas">>, b: Bill, r: Recurring): boolean {
+  if (!b.previsto || b.tipo !== "Fixa" || b.noCartao || b.daSemana || r.semana != null || r.valoresMes?.[b.month] == null) return false;
+  const nome = fold(b.conta).trim();
+  return nome === fold(r.conta).trim() || Boolean(d.dividas?.some((x) => fold(nomeDoPagamento(x)).trim() === nome && contaDaParcela({ recurring: d.recurring ?? [] }, x, b.month)?.id === r.id));
+}
+
+/** Quanto da conta de todo mês já é parte dela neste mês (com a que ela desmarcou). */
+export const somaDasPartes = (d: Pick<Doc, "bills"> & Partial<Pick<Doc, "recurring" | "dividas">>, r: Recurring, mes: string): number => r2(d.bills.reduce((s, b) => (b.month === mes && parteDaFixa(d, b, r) ? s + b.valor : s), 0));
+/** O mês desta conta fechou só porque o preço novo já estava todo pago: não teve um último pagamento. Mudou o preço, ou saiu uma parte: reabre. */
+export const fechouPeloPreco = (d: Pick<Doc, "recurring" | "recurringPaid">, id: number, mes: string): boolean =>
+  d.recurringPaid.some((p) => p.recurringId === id && p.month === mes && p.pago && p.cheia != null) && (d.recurring.find((r) => r.id === id)?.valoresMes?.[mes] ?? 1) < 0.005;
+
+/** De qual dívida este lançamento saiu, e quanto. O de antes desta marca: o Desfazer daquele pagamento diz qual era. */
+function abateu(d: Pick<Doc, "actions" | "recurring">, b: Bill): NonNullable<Bill["abateu"]> | null {
+  if (b.abateu) return b.abateu;
+  if (!b.previsto || b.tipo !== "Fixa" || b.noCartao || b.daSemana) return null;
+  const undo = d.actions.findLast((a) => !a.undone && a.undo?.some((u) => u.op === "deleteBill" && u.id === b.id))?.undo, era = undo?.find((u) => u.op === "setDividas"), nome = fold(b.conta).trim();
+  const x = era?.value.find((y) => [nomeDoPagamento(y), contaDaParcela(d, y, b.month)?.conta ?? ""].some((n) => fold(n).trim() === nome));
+  return x ? { divida: x.id, valor: b.valor } : null;
+}
+/** O saldo que ela disse depois deste pagamento já contava com ele. */
+const contava = (x: Divida, b: Bill) => x.disseEm != null && b.createdAt < x.disseEm;
+/** O pagamento mudou (`agora` null: foi apagado): a dívida anda só a diferença, e o lançamento guarda quanto saiu dela. */
+export function acertaADivida(d: Doc, antes: Bill, agora: Bill | null): UndoOp[] {
+  const era = abateu(d, antes);
+  if (!era) return [];
+  const novo = agora ? Math.max(0, r2(era.valor + agora.valor - antes.valor)) : 0, volta = r2((antes.pago ? era.valor : 0) - (agora?.pago ? novo : 0));
+  if (agora) agora.abateu = { ...era, valor: novo };
+  const x = d.dividas?.find((y) => y.id === era.divida);
+  if (!x || Math.abs(volta) < 0.005 || contava(x, antes)) return [];
+  const undo: UndoOp[] = [{ op: "setDividas", value: d.dividas!, pagas: d.dividasPagas ?? [] }];
+  d.dividas = d.dividas!.map((y) => (y.id === x.id ? { ...y, saldo: Math.max(0, r2(y.saldo + volta)) } : y));
+  return undo;
+}
+/** Quanto da parcela deste mês já saiu da dívida, em partes. */
+const emPartes = (d: Pick<Doc, "bills" | "actions" | "recurring">, x: Divida, mes: string): number => r2(d.bills.reduce((s, b) => { const a = b.month === mes && b.pago && b.previsto && !contava(x, b) ? abateu(d, b) : null; return a?.divida === x.id ? s + a.valor : s; }, 0));
+
 /**
  * Pagou a parcela de `mes`: o saldo anda uma vez só por mês. A parcela paga primeiro os juros do mês e só o resto sai da dívida,
  * como no plano (sem isso, uma dívida de 13 parcelas "acabava" na décima). Na última, a dívida e a conta dela acabam juntas.
+ * Paga em duas vezes, os juros são os mesmos: um mês só, sobre a dívida de antes da primeira parte.
  * Devolve como a conta estava, se ela acabou: quem baixa sem passar por setRecurringPaid precisa disso no Desfazer.
  */
 export function baixarParcela(d: Doc, x: Divida, mes: string, valor: number): UndoOp[] {
   if (x.pagas?.[mes] != null) return [];
   // pagou tudo o que faltava: acabou, e não sobram os juros deste mês
-  const r = contaDaParcela(d, x, mes), novo = valor >= x.saldo - 0.004 ? 0 : r2(x.saldo * (1 + x.juros) - valor);
+  const r = contaDaParcela(d, x, mes), ja = emPartes(d, x, mes), novo = valor >= x.saldo - 0.004 ? 0 : r2((x.saldo + ja) * (1 + x.juros) - ja - valor);
   // o banco disse quantas são: paga a última, o que sobrar é só arredondamento
-  const ultimaDoBanco = r?.parcelas != null && monthDiff(r.inicio.slice(0, 7), mes) + 1 >= r.parcelas && novo < valor;
+  const ultimaDoBanco = r?.parcelas != null && monthDiff(r.inicio.slice(0, 7), mes) + 1 >= r.parcelas && novo < ja + valor;
   if (novo > 0.004 && !ultimaDoBanco) {
     const nova: Divida = { ...x, saldo: novo, comeco: Math.max(x.comeco ?? x.saldo, novo), pagas: { ...x.pagas, [mes]: r2(x.saldo - novo) }, ...(r && x.conta !== r.id ? { conta: r.id, suaConta: true as const } : {}) };
     d.dividas = d.dividas!.map((y) => (y.id === x.id ? nova : y));
@@ -88,11 +129,39 @@ export function dividaSemConta(d: Pick<Doc, "recurring" | "recurringPaid" | "div
   return x && (parcelaPagaNo(d, x, mes) || (!contaDaParcela(d, x, mes) && !d.recurring.some((y) => fold(y.conta).trim() === n && !acabou(y, mes)))) ? x.nome : null;
 }
 /** Pagou só uma parte da conta que é a parcela: a parte já sai da dívida, e o resto quando ela terminar de pagar. */
-export function partePaga(d: Doc, id: number, mes: string, valor: number): UndoOp[] {
+export function partePaga(d: Doc, id: number, mes: string, valor: number, bill: number | undefined): UndoOp[] {
   const x = d.dividas?.find((y) => contaDaParcela(d, y, mes)?.id === id && ((y.parcela ?? 0) > 0.004 || y.conta === id));
   if (!x || valor >= x.saldo || mes < (x.mes ?? x.em.slice(0, 7))) return [];
   const undo: UndoOp[] = [{ op: "setDividas", value: d.dividas!, pagas: d.dividasPagas ?? [] }];
   d.dividas = d.dividas!.map((y) => (y.id === x.id ? { ...y, saldo: r2(y.saldo - valor) } : y));
+  const b = d.bills.find((y) => y.id === bill);
+  if (b) b.abateu = { divida: x.id, valor };
+  return undo;
+}
+/** O mês da parcela que foi paga entre `x`, a dívida de antes, e `agora`. */
+export const parcelaNova = (x: Divida, agora: Divida) => Object.keys(agora.pagas ?? {}).find((k) => x.pagas?.[k] == null);
+/** Quanto era a dívida antes dessa parcela, com as partes dela que já tinham saído: é daí que saem os juros. */
+export function antesDaParcela(d: Pick<Doc, "bills" | "actions" | "recurring">, x: Divida, agora: Divida): number {
+  const mes = parcelaNova(x, agora);
+  return r2(x.saldo + (mes ? emPartes(d, x, mes) : 0));
+}
+/**
+ * O mês apagado: o que foi pago nele volta para as dívidas, e a conta paga em partes volta a ser a inteira (o mês dela guardava só o que
+ * faltava, e a parte ia embora junto). Chamado antes de os lançamentos e as marcas saírem.
+ */
+export function apagaPagamentosDoMes(d: Doc, mes: string): UndoOp[] {
+  const pagas = d.recurringPaid.filter((p) => p.month === mes && p.pago).map((p) => p.recurringId), partes = new Map<number, number>();
+  for (const r of d.recurring) { const l = d.bills.filter((b) => b.month === mes && parteDaFixa(d, b, r)); if (l.length) partes.set(r.id, r2(l.reduce((s, b) => s + b.valor, 0))); }
+  const undo: UndoOp[] = [...(d.dividas || d.dividasPagas ? [{ op: "setDividas" as const, value: d.dividas ?? [], pagas: d.dividasPagas ?? [] }] : []), ...d.recurring.filter((r) => pagas.includes(r.id) || partes.has(r.id)).map((r) => ({ op: "restoreRecurring" as const, row: { ...r, ...(r.valoresMes ? { valoresMes: { ...r.valoresMes } } : {}) } }))];
+  for (const id of pagas) contaDesmarcada(d, id, mes);
+  for (const b of d.bills.filter((x) => x.month === mes)) acertaADivida(d, b, null);
+  // (a que fechou em partes, com as partes já apagadas, também: o mês dela só guarda o último pagamento)
+  for (const p of d.recurringPaid) if (p.month === mes && p.pago && p.cheia != null && !partes.has(p.recurringId) && d.recurring.some((r) => r.id === p.recurringId && r.valoresMes?.[mes] != null)) partes.set(p.recurringId, 0);
+  for (const [id, soma] of partes) {
+    const r = d.recurring.find((y) => y.id === id)!, { [mes]: resta, ...outros } = r.valoresMes!, era = r2(resta + soma);
+    // em aberto, o que falta mais o que saiu é a conta deste mês, mesmo com outro valor dito para ele; já paga, vale o de sempre
+    r.valoresMes = pagas.includes(id) || Math.abs(era - valorNoMes({ ...r, valoresMes: undefined }, mes)) < 0.005 ? outros : { ...outros, [mes]: era };
+  }
   return undo;
 }
 /** A parcela deste mês já foi paga? (pela conta ou direto pela dívida) */

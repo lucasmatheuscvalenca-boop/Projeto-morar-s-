@@ -5,6 +5,7 @@
 import { addDays, addMonths, diaLocal, monthKeyOf, parseISO } from "./dates";
 import { aindaVem, cartaoDaCompra, chaveFaturaPaga, dataDaCompra, faturasDoCartao, faturasInformadas, listaCartoes, mesDaFatura, type Bill, type CartaoCfg } from "./finance";
 import { r2 } from "./money";
+import { acertaOResto } from "./parteDaConta";
 import { ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
 
@@ -61,7 +62,11 @@ export function mudarCompra(d: Doc, id: number, patch: Partial<Omit<Bill, "id" |
   const cartoes = listaCartoes(d.settings);
   const informadas = antes ? faturasInformadas(antes, d.bills, cartoes, d.faturasInformadas) : [];
   const copia = antes ? { ...antes } : null;
-  if (!copia || !informadas.length) return { undo: patch ? ops.updateBill(d, id, patch) : ops.deleteBill(d, id), mantidas: [] };
+  if (!copia || !informadas.length) {
+    // uma parte de conta ("paguei só 500 do aluguel"): o que falta dela acompanha
+    const resto = copia && (copia.pago || copia.tipo === "Fixa") && copia.previsto && !copia.noCartao && (!patch || patch.valor != null) ? acertaOResto(d, copia, patch ? patch.valor! : 0) : [];
+    return { undo: [...resto, ...(patch ? ops.updateBill(d, id, patch) : ops.deleteBill(d, id))], mantidas: [] };
+  }
   const cartId = cartaoDaCompra(copia, cartoes);
   const cart = cartoes.find((c) => c.id === cartId);
   if (!cart) return { undo: patch ? ops.updateBill(d, id, patch) : ops.deleteBill(d, id), mantidas: [] };

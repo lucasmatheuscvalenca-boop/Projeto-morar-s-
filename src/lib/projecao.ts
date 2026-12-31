@@ -9,7 +9,7 @@
 import { addMonths, daysInMonth, diaLocal, isoDate, monthDiff, monthKeyOf, monthName, parseISO } from "./dates";
 import { juntasPorMes, nomeComMes, tirarDeAntes, type ContasAntigas } from "./contasAbertas";
 import { faltaComDono, pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
-import { computeAll, datasNoMes, entraSemDono, fixoDeTodoMes, type Computed, type IncomeView, type MonthView } from "./finance";
+import { computeAll, datasNoMes, entraSemDono, fixoDeTodoMes, quedasDaSemana, valorNoMes, type Computed, type IncomeView, type MonthView } from "./finance";
 import { marcaGanho, refDoGanho } from "./ganhosDeAntes";
 import { diasAteFim, livreDoMes } from "./diaADia";
 import { money, r2 } from "./money";
@@ -146,8 +146,7 @@ function montar(c: Computed, m: MonthView, doc: DocSaldo, hoje: string, estimar 
   for (const rv of m.recorrentes) {
     if (rv.pago) continue;
     if (rv.recurring.semana != null) {
-      const datas = datasNoMes(rv.recurring.semana, m.key, rv.recurring.inicio);
-      for (const dt of datas) poe(dia(parseISO(dt).d), rv.recurring.conta, -(rv.valor / Math.max(1, datas.length)));
+      for (const x of quedasDaSemana(rv, m.key)) poe(dia(parseISO(x.data).d), rv.recurring.conta, -x.valor);
     } else poe(dia(rv.recurring.dia), rv.recurring.conta, -rv.valor);
   }
   // a fatura paga em parte: a parte paga já saiu da conta, sai só o resto
@@ -198,8 +197,9 @@ function proximoDinheiro(c: Computed, m: MonthView, settings: DocSaldo["settings
   for (const rv of origem.recorrentes) {
     if (montado ? rv.pago : !continua(rv.recurring)) continue;
     if (rv.recurring.semana != null) {
-      const vezes = datasNoMes(rv.recurring.semana, origem.key, rv.recurring.inicio).length;
-      for (const dt of datasNoMes(rv.recurring.semana, key, rv.recurring.inicio)) if (parseISO(dt).d < entra) antes += rv.valor / Math.max(1, vezes);
+      // (com este mês de modelo, são as semanas do outro inteiras, mesmo com as deste já pagas)
+      const quedas = montado ? quedasDaSemana(rv, key) : datasNoMes(rv.recurring.semana, key, rv.recurring.inicio).map((data) => ({ data, valor: valorNoMes(rv.recurring, key) }));
+      for (const x of quedas) if (parseISO(x.data).d < entra) antes += x.valor;
     } else if (rv.recurring.dia != null && Math.min(ultimo, rv.recurring.dia) < entra) antes += rv.valor;
   }
   if (montado) for (const b of origem.avulsas) if (!b.pago && b.dia != null && Math.min(ultimo, b.dia) < entra) antes += b.valor - (b.pagoParcial ?? 0) - pagaOSeparado(b);

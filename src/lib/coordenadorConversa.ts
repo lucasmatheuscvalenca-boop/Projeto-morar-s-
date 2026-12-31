@@ -10,7 +10,7 @@ import {
 } from "./coordenador";
 import { gastoNoDiaADia, proximosMovimentos, type Movimento } from "./agendaDinheiro";
 import { comoFicaADivida, extraDaConversa, lerPagandoMais, lerPagouParcela, lerRespostaDaParcela, pagandoNoMes, pagarParcela, parcelaNasContas, parcelaSemResposta, perguntaDaParcela, perguntouAgora, porNasContas } from "./dividaNoMes";
-import { acabou, baixarParcela, contaDaParcela, contaDesmarcada, contaPaga, contasParecidas, mesmoNome, mesmoValor, parcelaPagaNo } from "./parcelaPaga";
+import { acabou, baixarParcela, contaDaParcela, contaDesmarcada, contaPaga, contasParecidas, mesmoNome, mesmoValor, nomeDoPagamento, parcelaPagaNo } from "./parcelaPaga";
 import { diaLongo, doDono, naoPodeEsperar, possoComprar } from "./possoComprar";
 import { descontoTemPrazo, falaDoDesconto, lerPrazo, PERGUNTA_DO_PRAZO, prazoNaFrase } from "./prazoDoDesconto";
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
@@ -25,6 +25,7 @@ import { comOsMeses, contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, 
 import { rendaDasFontes } from "./fontes";
 import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
+import { jaSaiuDela } from "./parteDaConta";
 import { getComputed, ops } from "./repo";
 import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { guardadoDaPessoa } from "./sobreMim";
@@ -166,6 +167,7 @@ export function guardarDivida(d: Doc, ja: Divida | null, x: { nome: string; sald
     ...(ja?.suaConta ? { suaConta: true as const } : {}),
     ...(ja?.pagas ? { pagas: ja.pagas } : {}),
     mes: contou || !ja ? monthKeyOf(hoje) : ja.mes ?? ja.em.slice(0, 7),
+    ...(!ja || (contou && Math.abs(x.saldo - ja.saldo) > 0.004) ? { disseEm: new Date().toISOString() } : ja.disseEm ? { disseEm: ja.disseEm } : {}),
   };
   // a parcela mudou: a conta que o app criou para ela muda junto
   if (ja?.conta && !ja.suaConta && x.parcela && x.parcela !== ja.parcela) ops.mudarValorFixa(d, ja.conta, x.parcela, monthKeyOf(hoje));
@@ -517,7 +519,10 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     // o valor é o da parcela: é ela, e o mesmo pagamento não sai duas vezes
     if (pedido.tipo === "abaterDivida" && !pedido.aMais) {
       const d = await readDoc(), l = d.dividas ?? [], alvo = pedido.nome ? acharDivida(l, pedido.nome) : l.length === 1 ? l[0] : null, parcela = alvo && valorDaParcela(d, alvo, monthKeyOf(hoje));
-      const r = alvo && parcela && mesmoValor(pedido.valor, parcela) ? await pagouParcela({ divida: alvo, mes: null, valor: pedido.valor }, hoje, origem) : null;
+      // com uma parte já paga ("paguei só 200 do empréstimo"), o valor da parcela inteira, dito depois, é o que faltava dela
+      const conta = alvo && parcela ? contaDaParcela(d, alvo, monthKeyOf(hoje)) : undefined, ja = conta ? jaSaiuDela(d, conta.conta, monthKeyOf(hoje), conta) : 0;
+      const valor = ja && mesmoValor(pedido.valor, r2(parcela! + ja)) ? parcela! : pedido.valor;
+      const r = alvo && parcela && mesmoValor(valor, parcela) ? await pagouParcela({ divida: alvo, mes: null, valor }, hoje, origem) : null;
       if (r) return r;
     }
     const feito = await mutate((d) => {
@@ -538,7 +543,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       else if (!andou) guardarDivida(d, alvo, { nome: alvo.nome, saldo: novo, juros: alvo.juros, parcela: alvo.parcela }, hoje, pedido.tipo === "saldoDivida");
       // a parcela que ela disse que já está nas contas, sem o app achar qual é: só o que passa dela é gasto novo
       const contada = pedido.tipo === "abaterDivida" && !pedido.aMais && alvo.nasContas && !parcelaPagaNo(d, alvo, monthKeyOf(hoje)) ? Math.min(pedido.valor, alvo.parcela ?? 0) : 0;
-      if (pedido.tipo === "abaterDivida" && !baixa && pedido.valor - contada > 0.004) undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: `Dívida: ${alvo.nome}`, valor: r2(pedido.valor - contada), dia: parseISO(hoje).d, pago: true, origem }));
+      if (pedido.tipo === "abaterDivida" && !baixa && pedido.valor - contada > 0.004) undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: nomeDoPagamento(alvo), valor: r2(pedido.valor - contada), dia: parseISO(hoje).d, pago: true, origem, ...(!andou && novo > 0.004 ? { abateu: { divida: alvo.id, valor: pedido.valor } } : {}) }));
       const pago = pedido.tipo === "abaterDivida" ? `Anotei *${money(pedido.valor)}* para *${alvo.nome}*. ` : "";
       const texto = novo <= 0.004 ? `${pago}Quitada! Uma dívida a menos.` : pedido.tipo === "abaterDivida" ? pago + (andou ? comoFicaADivida(lista, d, true) : `Faltam *${money(novo)}*.`) : `Atualizei: *${alvo.nome}*, ${novo < alvo.saldo ? "agora faltam" : "faltam"} *${money(novo)}*.`;
       ops.log(d, origem, plain(texto), undo);

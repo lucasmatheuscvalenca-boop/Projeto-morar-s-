@@ -120,9 +120,12 @@ describe("pagar conta fixa", () => {
     });
   });
 
-  test("valor muito diferente: não inventa, diz o que fez", async () => {
+  // até 30/12 ele marcava a conta inteira como paga e mandava desfazer se fosse só uma parte. Agora pergunta antes: quem
+  // pagava 500 de um aluguel de 1.200 e não lia o aviso ficava com o aluguel como pago, e sem lembrete do resto
+  test("valor muito diferente: não inventa, pergunta se foi uma parte, e nada fica como pago", async () => {
     await pessoa(async ({ faz, ler }) => {
-      assert.match(await faz(pagar("Internet", 15)), /marquei a conta inteira como paga.*desfazer/s);
+      assert.match(await faz(pagar("Internet", 15)), /Foi só uma parte, ou a internet ficou em \*R\$\s15,00\*\? Ainda não mudei nada\./);
+      assert.deepEqual(pagas(await ler()), []);
       assert.equal((await ler()).recurring.find((x: any) => x.id === 102).valoresMes?.[MES], undefined);
     });
   });

@@ -148,3 +148,9 @@ export const longeDe = (valor: number, tem: number): boolean => tem > 0.004 && M
 /** A pergunta de quando não dá para saber o total novo. `qual`: "fatura do cartão Itaú de dezembro". */
 export const quantoDeuNoTotal = (qual: string, mes: string, estava: number): string =>
   `A fatura de *${mes}* está ${estava > 0.004 ? `com *${money(estava)}*` : "sem valor"} aqui. Quanto ela deu no total? Mande, por exemplo: *${qual} ${estava > 0.004 ? "1.400" : "900"}*. Ainda não mudei nada.`;
+/** "55", depois de "Quanto ela deu no total?", com R$ 873,40 na fatura: pode ser o que saiu dela. Pergunta uma vez antes de trocar. */
+export function confereOTotal(e: { tinha?: number; confere?: string }, completa: string): { texto: string; botoes: { titulo: string; texto: string }[] } | null {
+  const valor = parseValor(completa.split(" ").at(-1)!), sim = `Sim, deu ${money(valor ?? 0)}`;
+  if (!valor || e.confere || !e.tinha || valor >= e.tinha / 2) return null;
+  return { texto: `A fatura toda deu *${money(valor)}*? Aqui ela está com *${money(e.tinha)}*. Ainda não mudei nada.`, botoes: [{ titulo: sim.length > 20 ? "Sim, é isso" : sim, texto: completa }, { titulo: "Não, deixa assim", texto: "deixa como está" }] };
+}

@@ -528,6 +528,44 @@ test("duas perguntas abertas: o segundo toque soma no que o primeiro deixou, e o
     assert.equal(await fatura(quem), 1750, onde);
   });
 });
+
+// "Quanto ela deu no total?" e só o valor do que saiu dela ("55"): trocava a fatura inteira por R$ 55,00
+test("o número bem menor que a fatura, depois de 'Quanto ela deu no total?': confirma uma vez antes de trocar", async () => {
+  const PEDE = /^A fatura toda deu R\$ 55,00\? Aqui ela está com R\$ 873,40\. Ainda não mudei nada\./;
+  for (const cerebro of [false, true]) for (const [resposta, final] of [["sim", 55], ["botão 0", 55], ["55", 55], ["botão 1", 873.4], ["não", 873.4], ["820", 820], ["deixa como está", 873.4]] as const) await todos(`${cerebro ? "com" : "sem"} o cérebro, ${resposta}`, (d) => informada(d, 873.4), async (quem, onde) => {
+    const antes = await foto(quem), q = await manda("tira o netflix da fatura", [cartao({ valor: 55 })], quem);
+    assert.match(q.texto, /está com R\$ 873,40 aqui\. Quanto ela deu no total\?/, onde);
+    const r = await manda("55", cerebro ? [] : null, quem);
+    assert.match(r.texto, PEDE, onde); assert.equal(await foto(quem), antes, onde);
+    assert.deepEqual(r.botoes?.map((b) => b.titulo.replace(/\u00a0/g, " ")), ["Sim, deu R$ 55,00", "Não, deixa assim"], onde);
+    const k = resposta.match(/^botão (\d)$/)?.[1], f = await manda(k ? r.botoes![Number(k)].texto : resposta, cerebro ? [{ ...cartao({ valor: final }), tipo: "cartao" }] : null, quem);
+    assert.equal(await fatura(quem), final, `${onde}: ${f.texto}`);
+    if (final === 873.4) assert.equal(await foto(quem), antes, onde);
+  });
+  // metade ou mais: troca direto, como antes
+  await todos("440", (d) => informada(d, 873.4), async (quem, onde) => {
+    await manda("tira o netflix da fatura", [cartao({ valor: 55 })], quem); await manda("440", null, quem); assert.equal(await fatura(quem), 440, onde);
+  });
+});
+// a mesma pergunta, respondida com mais alguma coisa: "foi só uma parte, ainda falta 700" anotava um gasto de R$ 700,00 ("Parte e ainda falta")
+for (const [resposta, final, outros = [], pergunta] of [
+  ["sim, 55", 55], ["sim, não falta nada", 55], ["sim, desconto de 818,40", 55], ["sim, e mercado 45", 55, ["Mercado 45"]], ["não, foi só uma parte", 873.4], ["não, foi só uma parte, faltam 300", 873.4], ["foi só uma parte, ainda falta 700", 873.4], ["não, faltam 300", 873.4],
+  ["não, 820", 820], ["não, e gastei 20 na farmácia", 873.4, ["Farmácia 20"]], ["sim, minha irmã paga 818,40", 55], ["sim, faltam 300", 873.4, [], true], ["sim, tive estorno de 100", 873.4, [], true], ["sim, o resto dia 25", 873.4, [], true],
+] as [string, number, string[]?, boolean?][]) test(`"A fatura toda deu R$ 55,00?" e "${resposta}": ${final}${outros.length ? ` e ${outros[0]}` : ""}${pergunta ? ", e pergunta de novo" : ""}`, async () => {
+  for (const cerebro of [false, true]) await todos(cerebro ? "com o cérebro" : "sem o cérebro", (d) => informada(d, 873.4), async (quem, onde) => {
+    await manda("tira o netflix da fatura", [cartao({ valor: 55 })], quem); await manda("55", cerebro ? [] : null, quem);
+    const eram = new Set((await dela(quem)).bills.map((b) => b.id)), r = await manda(resposta, cerebro ? [] : null, quem), em = `${onde} → ${r.texto}`;
+    assert.deepEqual([await fatura(quem), (await dela(quem)).bills.filter((b) => !eram.has(b.id) && !b.ajusteFatura).map((b) => `${b.conta} ${b.valor}`)], [final, outros], em);
+    if (pergunta) { assert.match(r.texto, /^A fatura toda deu R\$ 55,00\? Aqui ela está com R\$ 873,40\. Ainda não mudei nada\./, em); await manda("sim", cerebro ? [] : null, quem); assert.equal(await fatura(quem), 55, em); }
+  });
+});
+// "não sobrou nada" e "não falta mais nada né" trocavam a fatura de R$ 873,40 por R$ 55,00
+test("a mesma pergunta, e ela pergunta de volta ou desabafa: a fatura fica como está, e nada é anotado", async () => {
+  for (const frase of ["sim, 55?", "sim, não falta nada né", "não falta mais nada né", "não sobrou nada", "não sobrou dinheiro", "sobrou 700", "ainda falta 700 né", "foi só uma parte, ainda falta 700?", "acho que falta 300", "será que falta 700", "é a fatura toda?", "que fatura?", "por que 55?"]) for (const cerebro of [false, true]) await todos(cerebro ? "com o cérebro" : "sem o cérebro", (d) => informada(d, 873.4), async (quem, onde) => {
+    await manda("tira o netflix da fatura", [cartao({ valor: 55 })], quem); await manda("55", cerebro ? [] : null, quem);
+    const antes = await foto(quem), r = await manda(frase, cerebro ? [] : null, quem); assert.equal(await foto(quem), antes, `${onde}: ${frase} → ${r.texto}`);
+  });
+});
 test("mensagem gigante: o fim do botão \"(+410)\" não relê o texto a cada espaço", async () => {
   const { SOMA_DO_BOTAO } = await import("../src/lib/parser");
   assert.deepEqual("fatura de janeiro 1.130 (+410)".match(SOMA_DO_BOTAO)?.slice(1), ["+", "410"]);

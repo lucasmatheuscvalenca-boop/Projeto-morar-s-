@@ -8,7 +8,7 @@ import { computeAll, contaNoMes, ehContaDaFatura, entraSemDono, listaCartoes, va
 import { money, r2 } from "./money";
 import { apertoDoMes } from "./projecao";
 import { datasetOf, ops } from "./repo";
-import { acabou, contaDaParcela, mesmoNome, mesmoValor } from "./parcelaPaga";
+import { acabou, antesDaParcela, contaDaParcela, mesmoNome, mesmoValor, nomeDoPagamento, parcelaNova } from "./parcelaPaga";
 import type { Doc, UndoOp } from "./store";
 import { fold } from "./text";
 
@@ -106,19 +106,19 @@ export function pagarParcela(d: Doc, x: Divida, valor: number, hoje: string, ori
   if (resta > era * 0.05) {
     // só uma parte: ela sai, e o resto da parcela continua a pagar
     r.valoresMes = { ...r.valoresMes, [mes]: resta };
-    return [...undo, ...ops.addBill(d, { month: mes, conta: `Dívida: ${x.nome}`, valor, dia: Number(hoje.slice(8, 10)), pago: true, tipo: "Fixa", previsto: true, origem })];
+    return [...undo, ...ops.addBill(d, { month: mes, conta: nomeDoPagamento(x), valor, dia: Number(hoje.slice(8, 10)), pago: true, tipo: "Fixa", previsto: true, origem, abateu: { divida: x.id, valor } })];
   }
   if (Math.abs(resta) > 0.004) r.valoresMes = { ...r.valoresMes, [mes]: valor };
   return [...undo, ...ops.setRecurringPaid(d, r.id, mes, true)];
 }
 
 /** Como a dívida ficou depois de a parcela ser paga. `antes`: a lista de antes. "": nenhuma andou. */
-export function comoFicaADivida(antes: Divida[] | undefined, d: Pick<Doc, "dividas">, soEla = false): string {
-  const x = (antes ?? []).find((y) => d.dividas?.find((z) => z.id === y.id)?.saldo !== y.saldo), agora = x && d.dividas?.find((z) => z.id === x.id);
+export function comoFicaADivida(antes: Divida[] | undefined, d: Pick<Doc, "dividas" | "bills" | "actions" | "recurring">, soEla = false): string {
+  const x = (antes ?? []).find((y) => { const z = d.dividas?.find((w) => w.id === y.id); return !z || z.saldo !== y.saldo || parcelaNova(y, z); }), agora = x && d.dividas?.find((z) => z.id === x.id);
   if (!x) return "";
   if (!agora) return `Era a última: ${soEla ? "essa dívida" : `a dívida *${x.nome}*`} acabou, e a parcela sai das contas daqui para a frente.`;
-  const juros = r2(x.saldo * x.juros), faltam = `${soEla ? "Faltam" : `Dívida *${x.nome}*: faltam`} *${money(agora.saldo)}*`;
-  return agora.saldo > x.saldo ? `${faltam}: os juros do mês (${money(juros)}) foram maiores que a parcela.` : `${faltam}${juros >= 0.01 ? ` (${money(juros)} da parcela foram juros)` : ""}.`;
+  const era = antesDaParcela(d, x, agora), juros = r2(era * x.juros), faltam = `${soEla ? "Faltam" : `Dívida *${x.nome}*: faltam`} *${money(agora.saldo)}*`;
+  return agora.saldo > era ? `${faltam}: os juros do mês (${money(juros)}) foram maiores que a parcela.` : `${faltam}${juros >= 0.01 ? ` (${money(juros)} da parcela foram juros)` : ""}.`;
 }
 
 const MESES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";

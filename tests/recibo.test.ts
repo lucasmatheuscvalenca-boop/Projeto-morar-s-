@@ -65,3 +65,14 @@ test("na conversa: conta paga, recebido e guardado também saem com o cartão; n
     assert.deepEqual(d.conversa[d.conversa.length - 1].recibos?.map((x) => [x.tipo, x.valor]), [["guardado", 300]]);
   });
 });
+
+test("pagou só uma parte: o cartão não diz que a conta está paga", async () => {
+  const { tituloRecibos } = await import("../src/lib/reciboTexto");
+  const r = { tipo: "paga" as const, conta: "Condomínio", valor: 500, cat: "Casa", data: "2026-12-12" };
+  assert.equal(tituloRecibos([{ ...r, como: "parte · faltam R$ 700,00" }]), "Parte da conta paga");
+  // a faxina paga uma semana de cada vez, com o valor diferente do que está aqui
+  assert.equal(tituloRecibos([{ ...r, como: "aqui era R$ 100,00 · faltam R$ 300,00" }]), "Parte da conta paga");
+  assert.equal(tituloRecibos([{ ...r, como: "aqui era R$ 100,00" }]), "Conta paga");
+  assert.equal(tituloRecibos([r]), "Conta paga");
+  assert.equal(tituloRecibos([{ ...r, como: "aqui era R$ 600,00" }]), "Conta paga");
+});

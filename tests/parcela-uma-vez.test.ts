@@ -225,8 +225,8 @@ test("9. pagar a mais e pagar uma parte continuam valendo, e o que não é parce
     const antes = await livre();
     await diz("paguei 150 da dívida do empréstimo"); assert.equal(await livre(), antes);
     await diz("paguei o empréstimo"); assert.equal(await livre(), antes); assert.deepEqual(pagas(await ler()), ["90 2026-12"]);
-    // (4.000 − 150) com os juros do mês, menos os 250 que faltavam
-    assert.equal((await ler()).dividas[0].saldo, 3715.5);
+    // 150 e depois 250 são a mesma parcela de 400: os juros do mês são um só, sobre os 4.000 de antes da primeira parte
+    assert.equal((await ler()).dividas[0].saldo, DEPOIS);
   }, com);
   for (const t of ["paguei o empréstimo do joão", "paguei a luz", "paguei a fatura", "emprestei 100 para o joão"]) await pessoa(async ({ diz, ler }) => { await diz(t); assert.equal((await ler()).dividas[0].saldo, 4000, t); assert.deepEqual(pagas(await ler()), [], t); }, com);
   // quem não tem dívida ouve o de sempre
