@@ -3,7 +3,7 @@
 Lista única do que está parado. Quem mexe: o Claude (nas sessões e no agente semanal de pendências).
 Regras: nada de dado pessoal aqui. Item feito ganha [x] e a data; depois de um mês, some.
 
-Atualizado em: 30/12/2026
+Atualizado em: 31/12/2026
 
 ## Com o Lucas
 
@@ -51,7 +51,9 @@ Atualizado em: 30/12/2026
   - falta na data: "vai atrasar mais 2 dias" (conta do dia antigo), "depois do natal", "semana que vem"; o recibo pode dizer o dia da semana e o dia antigo ("segunda, 14 de dezembro; era dia 20"), e o desfazer, para que dia voltou;
   - barrado pelo revisor: trocar a resposta por "não mexi em nada" quando parece promessa (48 de 155 conversas perdiam uma resposta boa). A verdade virá de um campo que o cérebro preenche, junto com as ações gerais;
   - falta: vários ganhos de uma vez, dinheiro emprestado que muda de data, "todas as contas do dia 15 passam para o 20", conta de todo mês que muda de dia só num mês, presente dividido, pergunta que compara duas coisas.
-- [ ] **Antes de 1/1: "só pago dia 10" não é pagamento.** Com a pergunta da virada aberta, "o condomínio só pago dia 10" marca como pago, e "não paguei o condomínio nem o dentista, só pago dia 10" marca todas as outras. Já era assim antes de 30/12; em conserto.
+- [x] 31/12: **"só pago dia 10" não é pagamento.** "O condomínio só pago dia 10", "não paguei o condomínio nem o dentista, só pago dia 10", "deixei pra pagar" e "só pago quando cair" não marcam mais como pago: o app muda a data só daquele mês. "Tudo só pago dia 10" passa todas; "as outras já paguei" marca as outras; "paguei tudo menos o gás, pago dia 10" marca o resto e passa o gás; "a escola tá paga, amanhã pago o gás" marca só a escola; "eu pago a luz", sem dia, pergunta. Quando "pago dia 20" pode ser o que passou ou o que vem, e os dois estão longe, o app pergunta. "A escola paga dia 28, a luz pago dia 10" marca só a escola. Em 11.634 frases sorteadas, baixa errada: 276 antes, 64 agora (1 delas o app antigo acertava). "A luz pago dia 30", dito em janeiro, continua sendo o dia 30 que passou.
+  - ficou para depois (igual ao que já estava no ar), sempre sem o cérebro: "o nubank só pago dia 10" ainda dá baixa na fatura; "nem a luz foi paga" paga a luz; "a luz pago até dia 10" e "a luz pago na sexta" pagam a luz; "pago tudo dia 10" paga tudo; "o condomínio ficou pra dia 10", em dia comum, muda todos os meses; "não consigo pagar o condomínio dia 10" não é entendido; "a luz já paguei, o gás dia 10", "dia 10 pago o gás", "o gás pago na segunda" e "falta a luz, pago o gás dia 10" pagam o gás.
+  - **primeira da próxima leva:** "gás dia 10, escola dia 12, consórcio já paguei" dá baixa nas três, até com o cérebro no ar. Também: "nem o gás nem a escola, pago tudo dia 10" paga as outras; "o plano dental eu nem pago mais" paga.
 - [x] 30/12: **pagar uma conta e deixar a outra.** "Paguei a luz, a internet só dia 10", "tudo pago menos a luz" e "recebi o aluguel e paguei a luz" marcam só o que a pessoa disse, com ou sem vírgula; na dúvida, o app pergunta. "Seguro do carro" não marca mais o "Carro".
 - [x] 30/12: **o total da fatura troca, em vez de somar.** "A fatura fechou em 1.400" vira o total; "cobraram 100 de juros" soma; "tira o Netflix da fatura" não apaga mais a fatura inteira. Com mais de um cartão, ou quando não dá para saber, pergunta com botões.
   - ficou para depois (nada é pior do que já estava no ar): sem o cérebro, "paguei condomínio gás academia" paga só o primeiro e não avisa dos outros; "falta dinheiro pra pagar o gás" paga o gás; "paguei a academia o condomínio ainda não" paga o condomínio; "falta a academia o condomínio já paguei" paga a academia; "paguei tudo falta a academia e o condomínio", sem vírgula, não é entendido;

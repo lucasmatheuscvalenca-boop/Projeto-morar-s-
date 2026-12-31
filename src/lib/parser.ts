@@ -1868,10 +1868,10 @@ function lerContaQueVence(f: string, raw: string, today: string): Intent | null 
 
 /** O que ela diz que fez, e o "não" colado nele: "a luz eu ainda não paguei", "o tênis eu não comprei", "paguei não". */
 const FEITOS = "(?:paguei|quitei|gastei|comprei|recebi|ganhei|guardei)";
-const NEGADO = new RegExp(String.raw`\b(?:nao|n|nem|nunca)\s+(?:(?:eu|ainda|nem|consegui)\s+)*${FEITOS}\b|\b${FEITOS}\s+nao\b`, "g"), FEITO = new RegExp(String.raw`\b${FEITOS}\b`, "g");
+const NEGADO = new RegExp(String.raw`\b(?:nao|n|nem|nunca)\s+(?:(?:eu|ainda|nem|consegui)\s+)*${FEITOS}\b|\b${FEITOS}\s+nao\b|\b(?:nao|nunca)\s+pago\b`, "g"), FEITO = new RegExp(String.raw`\b${FEITOS}\b`, "g");
 /** Todo verbo da frase está negado: nada aconteceu, e nada é anotado como feito. */
 const soNegado = (f: string): boolean => { const n = f.match(NEGADO)?.length ?? 0; return n > 0 && n >= (f.match(FEITO)?.length ?? 0); };
-const SOBRAS_DO_NAO = /\b(?:ops|opa|epa|eita|putz|eu|ja|ainda|nao|n|nem|nunca|menos|exceto|consegui|pagar|paguei|quitei|viu|ta|ne|tambem|tb|hoje|ontem)\b/g;
+const SOBRAS_DO_NAO = /\b(?:ops|opa|epa|eita|putz|eu|ja|ainda|nao|n|nem|nunca|menos|exceto|consegui|pagar|paguei|pago|quitei|viu|ta|ne|tambem|tb|hoje|ontem)\b/g;
 /**
  * "a luz eu ainda não paguei", "paguei a academia mas a luz não": cada conta com o que ela disse dela. O "não" segue até o próximo
  * verbo sem ele, e a conta dita antes do verbo é da parte que vem. Null: nenhum "não" no pagamento.
